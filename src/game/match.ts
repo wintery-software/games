@@ -126,6 +126,8 @@ export class Match {
 
   /** Show where the balls go after contact. */
   assist = true
+  /** The device's lean, read every frame (glass-tilt.ts keeps it); the table's lamp moves with it. */
+  tilt: { x: number; y: number } = { x: 0, y: 0 }
   /** Seconds per shot off the table, 0 for no clock. (Online, the room keeps the clock.) */
   clock = 0
   turnEnds: number | null = null
@@ -195,6 +197,7 @@ export class Match {
         // Online, each player sees the other's line too.
         guide: this.mode !== 'demo' && !this.held && (this.isHuman() || this.mode === 'online') && this.phase === 'aim',
         assist: this.assist,
+        tilt: this.tilt,
         hand: this.mode !== 'demo' && !this.held && this.isHuman() && this.phase === 'aim' && this.rules.ballInHand !== null,
         kitchen: this.rules.ballInHand === 'kitchen',
         time: this.time,

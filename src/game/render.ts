@@ -85,7 +85,21 @@ export type Scene = {
   /** Placing is limited to behind the head string. */
   kitchen: boolean
   time: number
+  /** How the device leans from how it is held, on screen axes (-1..1; see glass-tilt.ts): the lamp seems to move to the side that rose. */
+  tilt?: { x: number; y: number }
 }
+
+/** The lamp, on screen axes: up and to the left, towards the viewer. Its light on a ball and the ball's shadow move with a tilt. */
+const LAMP_X = -0.42
+const LAMP_Y = -0.55
+const LAMP_Z = 0.72
+/** How far a full tilt moves the lamp (on screen axes), and the most it can be moved from straight above. */
+const LAMP_MOVE = 0.4
+const LAMP_MOST = 0.8
+/** The lamp's light on the cloth at a full tilt, at its brightest. */
+const SHEEN = 0.12
+/** A ball's sprite is this much brighter than its colour, and its shade (`lit`) this much darker: a shade above 1 can then still light it. */
+const ALBEDO = 1.1
 
 export class Renderer {
   canvas: HTMLCanvasElement
@@ -101,6 +115,16 @@ export class Renderer {
   sprites = new Map<number, Sprite>()
   spriteSize = 0
   shadow: HTMLCanvasElement | null = null
+  /**
+   * The lamp's light on a ball, the same for every ball (it depends on where the lamp is, not on
+   * how the ball has turned): `shade` darkens it away from the lamp (multiplied), `light` adds its
+   * highlight and rim. Painted again only when the lamp moves; each ball's own sprite holds just its colours.
+   */
+  lit: { shade: HTMLCanvasElement; light: HTMLCanvasElement; key: number } | null = null
+  /** Where each ball on the table was drawn this frame (device px, x then y), for the layers laid over it. */
+  private spots = new Float64Array(64)
+  /** A soft patch of light on the cloth, shown as the lamp moves with a tilt. */
+  sheen: HTMLCanvasElement | null = null
   pad = 0
 
   constructor(canvas: HTMLCanvasElement) {
@@ -328,6 +352,76 @@ export class Renderer {
     g.fillStyle = grad
     g.fillRect(0, 0, ss, ss)
     this.shadow = sh
+    this.lit = null
+    // Made again at the new size the first time it is needed (never, without a tilt).
+    this.sheen = null
+  }
+
+  /** The lamp's light on the cloth. At the size it is drawn, with its strength in it: drawn unscaled and at whole pixels, it is a plain copy. */
+  private makeSheen() {
+    const sheen = document.createElement('canvas')
+    const sw = (this.rotated ? W * 0.84 : L * 0.6) * this.scale * this.dpr
+    const shh = (this.rotated ? L * 0.6 : W * 0.84) * this.scale * this.dpr
+    sheen.width = Math.ceil(sw)
+    sheen.height = Math.ceil(shh)
+    const k = sheen.getContext('2d')!
+    k.setTransform(sw / 2, 0, 0, shh / 2, sw / 2, shh / 2)
+    const glow = k.createRadialGradient(0, 0, 0, 0, 0, 1)
+    glow.addColorStop(0, `rgba(186, 230, 253, ${SHEEN})`)
+    glow.addColorStop(0.5, `rgba(186, 230, 253, ${SHEEN * 0.4})`)
+    glow.addColorStop(1, 'rgba(186, 230, 253, 0)')
+    k.fillStyle = glow
+    k.fillRect(-1, -1, 2, 2)
+    return sheen
+  }
+
+  /** Paints the lamp's light on a ball (see `lit`) for a lamp at (lx, ly, lz), screen axes. */
+  private paintLit(lx: number, ly: number, lz: number, key: number) {
+    const size = this.spriteSize
+    const lit = this.lit ?? { shade: document.createElement('canvas'), light: document.createElement('canvas'), key }
+    for (const c of [lit.shade, lit.light]) if (c.width !== size) c.width = c.height = size
+    const gs = lit.shade.getContext('2d')!
+    const gl = lit.light.getContext('2d')!
+    const shade = gs.createImageData(size, size)
+    const light = gl.createImageData(size, size)
+    const sd = shade.data
+    const ld = light.data
+    const rad = (D * this.scale * this.dpr) / 2
+    const mid = size / 2
+    const hl = Math.hypot(lx, ly, lz + 1)
+    const hx = lx / hl, hy = ly / hl, hz = (lz + 1) / hl
+    for (let py = 0; py < size; py++) {
+      for (let px = 0; px < size; px++) {
+        const sx = (px + 0.5 - mid) / rad
+        const sy = (py + 0.5 - mid) / rad
+        const r2 = sx * sx + sy * sy
+        const r1 = Math.sqrt(r2)
+        if (r1 > 1 + 1 / rad) continue
+        // Coverage at the edge, as the ball's own sprite has it.
+        const a = Math.max(0, Math.min(1, r1 > 1 ? 1 - (r1 - 1) * rad : (1 - r1) * rad + 0.5))
+        const nz = Math.sqrt(Math.max(0, 1 - r2))
+        const diff = Math.max(0, sx * lx + sy * ly + nz * lz)
+        const i = (py * size + px) * 4
+        // The sprite's colours are ALBEDO bright, so a shade of 1 at most covers the lit side too.
+        const v = Math.min(255, ((0.32 + 0.78 * diff) / ALBEDO) * 255)
+        sd[i] = sd[i + 1] = sd[i + 2] = v
+        sd[i + 3] = a * 255
+        // Light to add, per channel; stored as a colour and the alpha it is added with.
+        const spec = Math.pow(Math.max(0, sx * hx + sy * hy + nz * hz), 70) * 0.95
+        const rim = Math.pow(1 - nz, 3) * 0.25
+        const add = [spec + rim * 0.4, spec + rim * 0.5, spec + rim * 0.7]
+        const most = Math.min(1, Math.max(add[0], add[1], add[2]) * a)
+        if (most < 1 / 255) continue
+        ld[i] = Math.min(255, ((add[0] * a) / most) * 255)
+        ld[i + 1] = Math.min(255, ((add[1] * a) / most) * 255)
+        ld[i + 2] = Math.min(255, ((add[2] * a) / most) * 255)
+        ld[i + 3] = most * 255
+      }
+    }
+    gs.putImageData(shade, 0, 0)
+    gl.putImageData(light, 0, 0)
+    lit.key = key
+    this.lit = lit
   }
 
   private sprite(n: number): Sprite {
@@ -382,10 +476,6 @@ export class Renderer {
     const white: [number, number, number] = [246, 246, 240]
     const stripe = isStripe(n)
     const m = s.m
-    // Light from the upper left, towards the viewer.
-    const lx = -0.42, ly = -0.55, lz = 0.72
-    const hl = Math.hypot(lx, ly, lz + 1)
-    const hx = lx / hl, hy = ly / hl, hz = (lz + 1) / hl
     for (let py = 0; py < size; py++) {
       for (let px = 0; px < size; px++) {
         const sx = (px + 0.5 - c) / rad
@@ -404,14 +494,11 @@ export class Renderer {
         if (n === 0) col = white
         else if (stripe && Math.abs(bz) > 0.5) col = white
         if (n !== 0 && bx > 0.9) col = white
-        const diff = Math.max(0, sx * lx + sy * ly + nz * lz)
-        const spec = Math.pow(Math.max(0, sx * hx + sy * hy + nz * hz), 70)
-        const rim = Math.pow(1 - nz, 3) * 0.25
-        const shade = 0.32 + 0.78 * diff
+        // Its colour alone: the lamp's light is laid over it in draw (see `lit`).
         const i = (py * size + px) * 4
-        data[i] = Math.min(255, col[0] * shade + 255 * (spec * 0.95 + rim * 0.4))
-        data[i + 1] = Math.min(255, col[1] * shade + 255 * (spec * 0.95 + rim * 0.5))
-        data[i + 2] = Math.min(255, col[2] * shade + 255 * (spec * 0.95 + rim * 0.7))
+        data[i] = Math.min(255, col[0] * ALBEDO)
+        data[i + 1] = Math.min(255, col[1] * ALBEDO)
+        data[i + 2] = Math.min(255, col[2] * ALBEDO)
         const a = r2 > 1 ? 1 - (Math.sqrt(r2) - 1) * rad : Math.min(1, (1 - Math.sqrt(r2)) * rad + 0.5)
         data[i + 3] = Math.max(0, Math.min(255, a * 255))
       }
@@ -452,7 +539,45 @@ export class Renderer {
 
     const d = this.dpr
     const size = this.spriteSize
-    const shadowOff = this.worldDir(0.28 * R, 0.42 * R)
+    // Where the lamp is, moved by a tilt to the side that rose: a few numbers a frame, nothing repainted.
+    const tx = scene.tilt?.x ?? 0
+    const ty = scene.tilt?.y ?? 0
+    let mx = -tx * LAMP_MOVE
+    let my = -ty * LAMP_MOVE
+    const lean = Math.hypot(LAMP_X + mx, LAMP_Y + my)
+    if (lean > LAMP_MOST) {
+      mx = ((LAMP_X + mx) * LAMP_MOST) / lean - LAMP_X
+      my = ((LAMP_Y + my) * LAMP_MOST) / lean - LAMP_Y
+    }
+    const lx = LAMP_X + mx
+    const ly = LAMP_Y + my
+    // The light on a ball is painted again only when the lamp has moved a step (1/32 on each axis: under half a device pixel of highlight).
+    const qx = Math.round(lx * 32)
+    const qy = Math.round(ly * 32)
+    const key = qx * 1000 + qy
+    if (!this.lit || this.lit.key !== key) {
+      const ax = qx / 32
+      const ay = qy / 32
+      this.paintLit(ax, ay, Math.sqrt(Math.max(0, 1 - ax * ax - ay * ay)), key)
+    }
+    const lit = this.lit!
+    // Shadows fall away from the lamp.
+    const shadowOff = this.worldDir((0.28 - mx * 0.7) * R, (0.42 - my * 0.7) * R)
+
+    // The lamp's light on the cloth, where it has moved to: only while tilted.
+    const moved = Math.hypot(tx, ty)
+    if (moved > 0.02) {
+      this.sheen ??= this.makeSheen()
+      // On the table's own axes, and kept on the cloth.
+      const at = this.worldDir(-tx * L * 0.15, -ty * L * 0.15)
+      const ox = Math.max(-L * 0.15, Math.min(L * 0.15, at[0]))
+      const oy = Math.max(-W * 0.07, Math.min(W * 0.07, at[1]))
+      const c = this.toScreen(L / 2 + ox, W / 2 + oy)
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      ctx.globalAlpha = Math.min(1, moved)
+      ctx.drawImage(this.sheen, Math.round(c.x * d - this.sheen.width / 2), Math.round(c.y * d - this.sheen.height / 2))
+      ctx.globalAlpha = 1
+    }
 
     // Shadows first, then balls.
     this.setWorld()
@@ -464,13 +589,23 @@ export class Renderer {
       ctx.drawImage(this.shadow!, p.x * d - size, p.y * d - size * 0.95, size * 2, size * 1.9)
       ctx.globalAlpha = 1
     }
+    const spots = this.spots
+    let n = 0
     for (const b of scene.balls) {
       if (!b.on) continue
       const s = this.roll(b)
       if (s.dirty) this.paintSprite(b.n, s)
       const p = this.toScreen(b.x, b.y)
-      ctx.drawImage(s.canvas, Math.round(p.x * d - size / 2), Math.round(p.y * d - size / 2))
+      const x = (spots[n++] = Math.round(p.x * d - size / 2))
+      const y = (spots[n++] = Math.round(p.y * d - size / 2))
+      ctx.drawImage(s.canvas, x, y)
     }
+    // The lamp's light on each: its shade, then its highlight (one composite switch for each).
+    ctx.globalCompositeOperation = 'multiply'
+    for (let i = 0; i < n; i += 2) ctx.drawImage(lit.shade, spots[i], spots[i + 1])
+    ctx.globalCompositeOperation = 'lighter'
+    for (let i = 0; i < n; i += 2) ctx.drawImage(lit.light, spots[i], spots[i + 1])
+    ctx.globalCompositeOperation = 'source-over'
     // Balls in a pocket (see Match.sink). Below the felt a ball shows only within the hole, a
     // little smaller for being further down, and darker in the pocket's shadow. Nothing fades.
     for (const k of scene.sinking) {
@@ -491,6 +626,11 @@ export class Renderer {
         ctx.clip()
       }
       ctx.drawImage(s.canvas, p.x * d - (size * sc) / 2, p.y * d - (size * sc) / 2, size * sc, size * sc)
+      ctx.globalCompositeOperation = 'multiply'
+      ctx.drawImage(lit.shade, p.x * d - (size * sc) / 2, p.y * d - (size * sc) / 2, size * sc, size * sc)
+      ctx.globalCompositeOperation = 'lighter'
+      ctx.drawImage(lit.light, p.x * d - (size * sc) / 2, p.y * d - (size * sc) / 2, size * sc, size * sc)
+      ctx.globalCompositeOperation = 'source-over'
       if (k.depth > 0) {
         ctx.fillStyle = `rgba(0, 0, 0, ${0.1 + 0.55 * k.depth})`
         ctx.beginPath()
@@ -557,7 +697,7 @@ export class Renderer {
     ctx.globalAlpha = scene.cueAlpha
     // Its shadow on the cloth.
     ctx.save()
-    const so = this.worldDir(10, 26)
+    const so = this.worldDir(10 - mx * 30, 26 - my * 30)
     ctx.translate(so[0], so[1])
     ctx.globalAlpha = scene.cueAlpha * 0.35
     const shade = ctx.createLinearGradient(at(0, 0)[0], at(0, 0)[1], at(len, 0)[0], at(len, 0)[1])

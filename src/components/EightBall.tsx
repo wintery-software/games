@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { GlassButton, GlassCard, GlassLens } from '@/components/liquid-glass'
-import { askGlassTilt, startGlassTilt } from '@/components/liquid-glass/glass-tilt'
+import { askGlassTilt, glassTilt, startGlassTilt } from '@/components/liquid-glass/glass-tilt'
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { GlassActionButton } from '@/components/liquid-glass/glass-action-button'
@@ -750,6 +750,7 @@ export default function EightBall() {
     match.current = m
     m.soundOn = settings.effects
     m.assist = assist
+    m.tilt = glassTilt
     m.level = settings.level
     if (vs !== 'online') m.setClock(settings.clockOn ? settings.clock : 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps

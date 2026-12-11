@@ -15,6 +15,9 @@ const HELD = 1.6
 
 let stop: (() => void) | null = null
 
+/** The lean the glass is drawn with now (as GlassEngine.tilt takes it), for anything else on the page lit by the same light to read each frame. */
+export const glassTilt = { x: 0, y: 0 }
+
 /** Asks for the motion sensor where the browser wants that (iOS), from a press. True once it may be read. */
 export async function askGlassTilt(): Promise<boolean> {
   const ask = (globalThis.DeviceMotionEvent as Asking | undefined)?.requestPermission
@@ -60,13 +63,16 @@ export function startGlassTilt(): () => void {
     if (!raf)
       raf = requestAnimationFrame(() => {
         raf = 0
-        engine.tilt((fx - hx) / FULL, (fy - hy) / FULL)
+        glassTilt.x = Math.max(-1, Math.min(1, (fx - hx) / FULL))
+        glassTilt.y = Math.max(-1, Math.min(1, (fy - hy) / FULL))
+        engine.tilt(glassTilt.x, glassTilt.y)
       })
   }
   addEventListener('devicemotion', motion)
   const end = () => {
     removeEventListener('devicemotion', motion)
     cancelAnimationFrame(raf)
+    glassTilt.x = glassTilt.y = 0
     engine.tilt(0, 0)
     if (stop === end) stop = null
   }
