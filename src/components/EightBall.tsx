@@ -257,8 +257,8 @@ function NoteText({ note }: { note: Note }) {
 }
 
 /** Resolves once the other side is ready: the computer takes a moment, a second player on the same device already is. */
-function waitForOpponent(vs: 'cpu' | 'duo') {
-  return new Promise<void>((done) => window.setTimeout(done, vs === 'cpu' ? 600 : 0))
+function waitForOpponent(vs: 'ai' | 'duo') {
+  return new Promise<void>((done) => window.setTimeout(done, vs === 'ai' ? 600 : 0))
 }
 
 function ShareIcon() {
@@ -456,10 +456,10 @@ function SettingsPanel({
 }
 
 export default function EightBall() {
-  const [vs] = useState<'cpu' | 'duo' | 'online'>(() => {
+  const [vs] = useState<'ai' | 'duo' | 'online'>(() => {
     const q = new URLSearchParams(location.search)
     if (q.get('room') || q.get('vs') === 'online') return 'online'
-    return q.get('vs') === 'duo' ? 'duo' : 'cpu'
+    return q.get('vs') === 'duo' ? 'duo' : 'ai'
   })
   // Online: the room, this player's seat in it, and who sits where.
   const [code, setCode] = useState<string | null>(() => new URLSearchParams(location.search).get('room')?.toUpperCase() ?? null)
@@ -479,7 +479,7 @@ export default function EightBall() {
     })
 
   const names: [string, string] = (() => {
-    if (vs === 'cpu') return ['你', `电脑 (${LEVEL_NAME[settings.level]})`]
+    if (vs === 'ai') return ['你', `电脑 (${LEVEL_NAME[settings.level]})`]
     if (vs === 'duo') return ['玩家 1', '玩家 2']
     const n: [string, string] = ['', '']
     const them = ids[seat === 0 ? 1 : 0]
@@ -781,7 +781,7 @@ export default function EightBall() {
     lastUi.current = u
     setUi(u)
     if (!was || was.winner !== null || was.phase !== 'moving' || u.winner === null) return
-    const mine = vs === 'duo' || u.winner === (vs === 'cpu' ? 0 : seatRef.current)
+    const mine = vs === 'duo' || u.winner === (vs === 'ai' ? 0 : seatRef.current)
     if (!mine) return
     setConfetti((n) => n + 1)
     sound.cheer()
@@ -814,7 +814,7 @@ export default function EightBall() {
             />
           </div>
         </div>
-        <SettingsPanel onCover={(o) => match.current?.setCovered(o)} level={vs === 'cpu' ? settings.level : undefined} settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} dark={dark} />
+        <SettingsPanel onCover={(o) => match.current?.setCovered(o)} level={vs === 'ai' ? settings.level : undefined} settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} dark={dark} />
       </header>
 
       {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
@@ -825,7 +825,7 @@ export default function EightBall() {
         <Pop show={over} delay="250ms">
           <GlassCard className="flex h-10 items-center rounded-full px-5 text-[15px] font-semibold">{winText}</GlassCard>
         </Pop>
-        {vs === 'cpu' && readyShown && (
+        {vs === 'ai' && readyShown && (
           <div inert={started} className={`leave ${started ? 'leave-out' : ''}`}>
             <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />
           </div>

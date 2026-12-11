@@ -8,7 +8,7 @@ import { apply, judge, newBalls, newRules, other, targets, timeOut, type Foul, t
 import { sound, unlock } from './sound'
 import { D, HEAD_X, L, R, W } from './table'
 
-export type Mode = 'cpu' | 'duo' | 'demo' | 'online'
+export type Mode = 'ai' | 'duo' | 'demo' | 'online'
 
 export type Ui = {
   turn: Player
@@ -227,7 +227,7 @@ export class Match {
 
   isHuman(p: Player = this.rules.turn) {
     if (this.mode === 'demo') return false
-    if (this.mode === 'cpu') return p === 0
+    if (this.mode === 'ai') return p === 0
     if (this.mode === 'online') return p === this.seat
     return true
   }
@@ -278,7 +278,7 @@ export class Match {
 
   /** A new turn for a player at this device: the clock starts, if there is one. */
   private startClock() {
-    const on = this.clock > 0 && (this.mode === 'cpu' || this.mode === 'duo') && !this.held && this.phase === 'aim' && this.isHuman() && this.rules.winner === null
+    const on = this.clock > 0 && (this.mode === 'ai' || this.mode === 'duo') && !this.held && this.phase === 'aim' && this.isHuman() && this.rules.winner === null
     this.turnEnds = on ? performance.now() + this.clock * 1000 : null
   }
 

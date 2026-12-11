@@ -64,7 +64,7 @@ export default function BilliardsMenu() {
                 </GlassButton>
                 <div className="mt-3 flex gap-3">
                   <GlassButton asChild size="lg" material="clear" className="flex-1">
-                    <a href="/billiards/eight-ball/?vs=cpu" data-nav>
+                    <a href="/billiards/eight-ball/?vs=ai" data-nav>
                       人机对战
                     </a>
                   </GlassButton>

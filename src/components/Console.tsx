@@ -15,7 +15,7 @@ const GAMES: Game[] = [
     href: '/billiards/',
     icon: <BallIcon n={8} number size={52} />,
     activities: [
-      { href: '/billiards/eight-ball/?vs=cpu', mode: '中式八球', vs: '人机对战', icon: <BallIcon n={8} number size={34} /> },
+      { href: '/billiards/eight-ball/?vs=ai', mode: '中式八球', vs: '人机对战', icon: <BallIcon n={8} number size={34} /> },
       {
         href: '/billiards/eight-ball/?vs=duo',
         mode: '中式八球',
