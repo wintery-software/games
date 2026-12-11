@@ -1,0 +1,154 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Geist", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+/* Soft ice light behind everything, so the glass has something to bend. */
+.ambient {
+  background:
+    radial-gradient(55% 45% at 12% 0%, rgb(186 230 253 / 0.6), transparent 70%),
+    radial-gradient(45% 40% at 100% 100%, rgb(125 211 252 / 0.3), transparent 70%);
+}
+@media (prefers-color-scheme: dark) {
+  .ambient {
+    background:
+      radial-gradient(55% 45% at 12% 0%, rgb(3 105 161 / 0.32), transparent 70%),
+      radial-gradient(45% 40% at 100% 100%, rgb(56 189 248 / 0.12), transparent 70%);
+  }
+}
+
+/* The game starts the way a phone opens to its home screen: the ready slider drops away, and the
+   controls come in from a little larger and out of focus, one after the other. */
+.leave {
+  transition:
+    opacity 0.32s ease 0.22s,
+    translate 0.5s cubic-bezier(0.32, 0.72, 0, 1) 0.22s,
+    filter 0.32s ease 0.22s;
+}
+.leave-out {
+  opacity: 0;
+  translate: 0 28px;
+  filter: blur(6px);
+}
+.enter {
+  opacity: 0;
+  scale: 1.14;
+  filter: blur(10px);
+  transition:
+    opacity 0.45s ease var(--enter-delay, 0s),
+    scale 0.75s cubic-bezier(0.32, 0.72, 0, 1) var(--enter-delay, 0s),
+    filter 0.55s cubic-bezier(0.32, 0.72, 0, 1) var(--enter-delay, 0s);
+}
+.enter-in {
+  opacity: 1;
+  scale: none;
+  filter: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .leave-out,
+  .enter {
+    translate: none;
+    scale: none;
+    filter: none;
+  }
+}
+
+/* Page to page, like a console changing screens. */
+@view-transition {
+  navigation: auto;
+}
+::view-transition-old(root) {
+  animation: screen-out 0.26s cubic-bezier(0.4, 0, 1, 1) both;
+}
+::view-transition-new(root) {
+  animation: screen-in 0.46s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes screen-out {
+  to {
+    opacity: 0;
+    transform: scale(0.985);
+  }
+}
+@keyframes screen-in {
+  from {
+    opacity: 0;
+    transform: scale(1.02);
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}
+.rise {
+  animation: rise 0.8s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation-delay: var(--d, 0ms);
+}
+
+@keyframes float {
+  50% {
+    translate: 0 -8px;
+  }
+}
+.stage {
+  animation: float 9s ease-in-out infinite;
+}
+
+/* The game's scene comes up slowly behind the home screen. */
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    scale: 1.06;
+  }
+}
+.hero-in {
+  animation: hero-in 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+@keyframes tile-name {
+  from {
+    opacity: 0;
+    translate: -10px 0;
+  }
+}
+.tile-name {
+  animation: tile-name 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.25s both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-in,
+  .tile-name,
+  .rise,
+  .stage,
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none;
+  }
+}
+
+@keyframes ball-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+.ball-in {
+  animation: ball-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ball-in {
+    animation: none;
+  }
+}

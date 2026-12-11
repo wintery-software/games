@@ -1,0 +1,42 @@
+// The player's choices, kept in this browser.
+
+import { LEVELS, type Level } from './ai'
+
+export type Settings = {
+  music: boolean
+  effects: boolean
+  /** After-contact lines: where the object ball goes, and the cue ball off it. The aim line and the ghost ball always show. Online, the room's creator sets it for both players. */
+  assist: boolean
+  /** Letting go of the power slider does not strike; a button does. Against stray touches. */
+  shootButton: boolean
+  /** Glass follows the device's lean (motion sensor). */
+  tilt: boolean
+  clockOn: boolean
+  /** Seconds a shot may take. Online, the room's creator sets it for both players. */
+  clock: number
+  /** The computer's level. */
+  level: Level
+}
+
+export const CLOCKS = [15, 30, 45, 60] as const
+
+const KEY = 'games:settings'
+
+export function loadSettings(): Settings {
+  // The single sound switch there was before.
+  const sound = localStorage.getItem('games:sound') !== 'off'
+  const base: Settings = { music: sound, effects: sound, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal' }
+  try {
+    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>
+    const s = { ...base, ...saved }
+    if (!(CLOCKS as readonly number[]).includes(s.clock)) s.clock = 30
+    if (!LEVELS.includes(s.level)) s.level = 'normal'
+    return s
+  } catch {
+    return base
+  }
+}
+
+export function saveSettings(s: Settings) {
+  localStorage.setItem(KEY, JSON.stringify(s))
+}
