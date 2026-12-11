@@ -345,6 +345,7 @@ function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => 
   return (
     <GlassSelect
       label="电脑难度"
+      tempo="quick"
       className="!w-auto gap-0 [&>:first-child]:sr-only [&>button]:h-10 [&>button]:gap-2"
       options={LEVELS.map((l) => ({ value: l, label: `电脑 (${LEVEL_NAME[l]})` }))}
       value={level}
