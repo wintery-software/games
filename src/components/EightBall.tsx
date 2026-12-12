@@ -550,7 +550,7 @@ function SettingsMenu({
         )}
         <GlassMenuSeparator />
         <GlassMenuCheckboxItem value="assist" disabled={roomLocked} checked={assist} onCheckedChange={onAssist}>
-          击球后轨迹
+          碰撞后走向
         </GlassMenuCheckboxItem>
         <GlassMenuSeparator />
         <GlassMenuGroup>
@@ -594,13 +594,15 @@ export default function EightBall() {
       return next
     })
 
+  // Who is who, and no more: the turn pill shows whose turn it is (the computer's level is chosen
+  // before the game, and its colour marks the hardest).
   const names: [string, string] = (() => {
-    if (vs === 'ai') return ['你', `电脑 (${LEVEL_NAME[settings.level]})`]
+    if (vs === 'ai') return ['你', '电脑']
     if (vs === 'duo') return ['玩家 1', '玩家 2']
     const n: [string, string] = ['', '']
     const them = ids[seat === 0 ? 1 : 0]
     n[seat] = '你'
-    n[seat === 0 ? 1 : 0] = them ? `用户 ${them}` : ''
+    n[seat === 0 ? 1 : 0] = them ? '对手' : ''
     return n
   })()
   const match = useRef<Match | null>(null)
