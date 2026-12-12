@@ -29,6 +29,14 @@ function pick(n: number, k: number) {
   return Math.max(0, Math.min(n - 1, Math.round(at)))
 }
 
+/**
+ * A pot at this speed (mm/s, as the ball enters the pocket) sounds in full; the long rattle plays
+ * from POT_RATTLE of it (about 4,800 mm/s: a full-ball pot at three quarters of the cue's power
+ * or more). Half power once gave the rattle almost every time.
+ */
+const POT_FULL = 6000
+const POT_RATTLE = 0.8
+
 let ctx: AudioContext | null = null
 let out: AudioNode | null = null
 let clips: Partial<Record<Kind, AudioBuffer[]>> = {}
@@ -259,7 +267,8 @@ function play(kind: Kind, v: number) {
 
   const k = Math.max(0, Math.min(1, v))
   const src = ctx.createBufferSource()
-  src.buffer = bufs[pick(bufs.length, k)]
+  // The long rattle only for a hard pot (see POT_RATTLE); the rest drop in with the short knock.
+  src.buffer = bufs[kind === 'pocket' ? (k > POT_RATTLE + (Math.random() - 0.5) * 0.08 ? 1 : 0) : pick(bufs.length, k)]
   const tone = ctx.createBiquadFilter()
   tone.type = 'lowpass'
   tone.Q.value = 0.5
@@ -288,7 +297,8 @@ function play(kind: Kind, v: number) {
 export const sound = {
   ball: (speed: number) => speed > 30 && play('ball', speed / 4000),
   cushion: (speed: number) => speed > 60 && play('cushion', speed / 4000),
-  pocket: (speed: number) => play('pocket', speed / 3500),
+  /** `speed`: the ball's as it enters the pocket, mm/s. */
+  pocket: (speed: number) => play('pocket', speed / POT_FULL),
   cue: (power: number) => play('cue', 0.25 + 0.75 * power),
   /** The cue ball went down. */
   aww: () => cheerOrSigh('aww', 0.25, 0.75),
