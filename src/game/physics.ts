@@ -201,16 +201,29 @@ export function step(sim: Sim, dt = DT) {
     }
   }
 
-  // Pockets: a ball whose centre passes the cushion line drops.
+  // Pockets: a ball drops when its centre passes the cushion line, or when its centre is over the
+  // hole itself (past the edge where the slate is cut away) and it goes slowly enough to tip in,
+  // not ride over: then nothing holds it up.
   for (const b of balls) {
     if (!b.on) continue
-    if (b.x < 0 || b.x > L || b.y < 0 || b.y > W) {
+    if (b.x < 0 || b.x > L || b.y < 0 || b.y > W || overHole(b)) {
       b.on = false
       ev.potted.push(b.n)
       if (b.n === 0) ev.scratch = true
       sim.onHit?.('pocket', len(b.vx, b.vy), b)
     }
   }
+}
+
+/** A ball this slow (mm/s) or slower whose centre is over a pocket's hole falls in (see step). */
+const TIP_IN = 1500
+
+function overHole(b: Ball) {
+  // Only near the cushions: the holes reach no further in.
+  if (b.x > 80 && b.x < L - 80 && b.y > 80 && b.y < W - 80) return false
+  if (b.vx * b.vx + b.vy * b.vy > TIP_IN * TIP_IN) return false
+  const p = nearestPocket(b.x, b.y)
+  return Math.hypot(b.x - p.x, b.y - p.y) < p.r
 }
 
 export function nearestPocket(x: number, y: number) {
