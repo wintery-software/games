@@ -16,7 +16,7 @@ export function Clock() {
   return <time className="font-mono text-[15px] text-slate-500 tabular-nums dark:text-slate-400">{now}</time>
 }
 
-/** A billiard ball, flat but lit. */
+/** A billiard ball, flat but lit. Every ball but the cue wears its white spot; `number` prints the number on it. */
 export function BallIcon({ n, size = 20, number = false, className = '' }: { n: number; size?: number; number?: boolean; className?: string }) {
   const id = useId().replace(/:/g, '')
   const color = BALL_COLORS[n]
@@ -36,7 +36,7 @@ export function BallIcon({ n, size = 20, number = false, className = '' }: { n: 
       <g clipPath={`url(#c${id})`}>
         <rect width="20" height="20" fill={stripe || n === 0 ? '#f6f6f0' : color} />
         {stripe && <rect y="5.2" width="20" height="9.6" fill={color} />}
-        {number && n !== 0 && <circle cx="10" cy="10" r="4.4" fill="#f6f6f0" />}
+        {n !== 0 && <circle cx="10" cy="10" r="4.4" fill="#f6f6f0" />}
         {number && n !== 0 && (
           <text x="10" y="10.4" textAnchor="middle" dominantBaseline="middle" fontSize={n >= 10 ? 4.6 : 5.6} fontWeight="600" fill="#0f172a" fontFamily="Geist, ui-sans-serif, sans-serif">
             {n}
