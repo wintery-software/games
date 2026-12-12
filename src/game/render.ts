@@ -1,8 +1,6 @@
 // Fits the table to its canvas, has stage.ts draw it in 3D under the canvas, and draws over it the
 // ring round a cue ball in hand and the aim line.
 
-import { BACKDROP_EVENT } from '@/components/liquid-glass/glass-layer'
-
 import type { Ball } from './physics'
 import { Stage } from './stage'
 import { D, FRAME, HEAD_X, L, POCKETS, R, W } from './table'
@@ -91,8 +89,9 @@ export class Renderer {
       canvas.before(gl)
       this.glCanvas = gl
       // The page's ice-blue glow (see global.css's .ambient) lies under the hall, out of sight; but the
-      // glass bends the page as it is laid out, not this canvas, so it would still show in the glass
-      // (blue in the back button, there at the top left where the glow is brightest). Away while the hall is there.
+      // glass bends the page as it is laid out, not this canvas (whose picture it cannot read), so the
+      // glow would still show in the glass: blue in the back button, at the top left where the glow is
+      // brightest. Away while the hall is there.
       if (wide) {
         this.ambient = document.querySelector<HTMLElement>('.ambient')
         if (this.ambient) this.ambient.style.visibility = 'hidden'
@@ -231,8 +230,7 @@ export class Renderer {
       const p = this.placed
       if (r.left !== p.x || r.top !== p.y || this.glCanvas.clientWidth !== p.w || this.glCanvas.clientHeight !== p.h) this.placeStage()
     }
-    // The hall behind the page drew something new: the glass over it bends a picture of it, to be taken again.
-    if (stage.render(scene, stick) && this.wide) dispatchEvent(new Event(BACKDROP_EVENT))
+    stage.render(scene, stick)
     if (cue && cue.on) this.marks(scene, cue)
   }
 

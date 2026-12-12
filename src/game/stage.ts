@@ -1461,9 +1461,7 @@ export class Stage {
     this.room = room
     // Smoothed edges everywhere: a pocket's round edge shows steps even on a sharp screen, and a
     // phone's GPU (which draws the screen tile by tile) smooths them at little cost.
-    // (Behind the page, the hall's picture is kept after it is shown, so that the glass over it can read
-    // it and bend it: see render.ts.)
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: room })
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' })
     this.gl.setClearColor(0x000000, 0)
     this.gl.toneMapping = THREE.CustomToneMapping
     // (AgX keeps more of the highlights than the curve before it, and is brighter in the middle for it.)
@@ -1918,14 +1916,13 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
     this.leaning = { x: tx, y: ty }
   }
 
-  /** Draws the picture, if anything in it changed: whether it did. */
   render(scene: Scene, cue: { tipX: number; tipY: number; dx: number; dy: number } | null) {
     // Nothing moved since the last frame: the picture stands.
     const now = performance.now()
     if (this.chalk.step(now)) this.stale = true
     if (this.fadeRubs(now)) this.stale = true
     const sig = this.signature(scene, cue)
-    if (!this.stale && sig.length === this.last.length && sig.every((v, i) => v === this.last[i])) return false
+    if (!this.stale && sig.length === this.last.length && sig.every((v, i) => v === this.last[i])) return
     this.last = sig
     this.stale = false
 
@@ -1961,7 +1958,6 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
     }
     this.pace()
     this.post.render()
-    return true
   }
 
   /** A shot struck from (x, y) at `power` (0–1): its mark on the cloth (see drawMark). */

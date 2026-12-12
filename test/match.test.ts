@@ -8,6 +8,7 @@ vi.mock('../src/game/render', () => ({
     dispose() {}
     resize() {}
     draw() {}
+    mark() {}
     drain() {
       return { x: 0, y: -100 }
     }
