@@ -1,4 +1,4 @@
-// The look's settings that can be changed as the game runs: the lights, the shadows, the balls' gloss
+// The look's settings that can be changed as the game runs: the lights, the shadows, the rail's relief, the balls' gloss
 // and the camera's side of the picture (see stage.ts and post.ts). Each has its value here, the one the
 // game is played with; on the dev server a panel (see DevPanel.tsx) changes them live, and keeps what
 // was changed in this browser until it is put back. Only the engine's settings: nothing here paints
@@ -20,6 +20,9 @@ export const KNOBS = {
   shadowDark: { group: '阴影', label: '浓度', value: 1, min: 0, max: 1, step: 0.01 },
   shadowBias: { group: '阴影', label: 'bias', value: -0.0004, min: -0.003, max: 0.001, step: 0.0001 },
   shadowNormalBias: { group: '阴影', label: 'normal bias', value: 0.6, min: 0, max: 3, step: 0.05 },
+
+  woodBump: { group: '材质', label: '木纹深度 (mm)', value: 0.15, min: 0, max: 1, step: 0.01 },
+  leatherBump: { group: '材质', label: '皮革颗粒高度 (mm)', value: 1, min: 0, max: 2, step: 0.05 },
 
   ballRough: { group: '球', label: '球面粗糙度', value: 0.07, min: 0, max: 1, step: 0.01 },
   ballCoatRough: { group: '球', label: '清漆粗糙度', value: 0.03, min: 0, max: 1, step: 0.01 },

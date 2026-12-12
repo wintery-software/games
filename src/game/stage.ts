@@ -575,66 +575,100 @@ function bedTexture(k = 1, marks: Mark[] = []) {
 /**
  * Lacquered mahogany, a strip of it 3 m long and 150 mm wide that repeats: wavy grain running along
  * it, the darker and lighter bands that the grain makes, mahogany's ribbon figure across it (which the
- * lacquer makes shimmer), and its open pores as short dark dashes.
+ * lacquer makes shimmer), and its open pores as short dark dashes. As `relief`, the same strip as a
+ * height (white high, for a bump map): the grain's dark lines sunk as grooves, its pale ones raised,
+ * the pores as pits; the bands and the figure are colour only.
  */
-function woodTexture(k = 1) {
+function paintWood(g: CanvasRenderingContext2D, relief: boolean) {
   const rnd = seeded(9)
-  // Drawn at 2048 × 256 and k times as fine.
   const w = 2048
   const h = 256
-  const t = canvasTexture(w * k, h * k, (g) => {
-    g.scale(k, k)
-    g.fillStyle = `rgb(${PLAIN}, ${PLAIN}, ${PLAIN})`
-    g.fillRect(0, 0, w, h)
-    // Whole waves along the strip, so that it repeats without a seam.
-    const wave = () => {
-      const k1 = 1 + Math.floor(rnd() * 3)
-      const k2 = 4 + Math.floor(rnd() * 6)
-      const a1 = rnd() * 6
-      const a2 = rnd() * 1.5
-      const p1 = rnd() * Math.PI * 2
-      const p2 = rnd() * Math.PI * 2
-      return (x: number) => Math.sin((x / w) * Math.PI * 2 * k1 + p1) * a1 + Math.sin((x / w) * Math.PI * 2 * k2 + p2) * a2
-    }
-    const line = (y: number, width: number, style: string) => {
-      const f = wave()
-      g.strokeStyle = style
-      g.lineWidth = width
-      for (const dy of [-h, 0, h]) {
-        g.beginPath()
-        for (let x = 0; x <= w; x += 8) {
-          const yy = y + dy + f(x)
-          if (x) g.lineTo(x, yy)
-          else g.moveTo(x, yy)
-        }
-        g.stroke()
+  g.fillStyle = relief ? 'rgb(150, 150, 150)' : `rgb(${PLAIN}, ${PLAIN}, ${PLAIN})`
+  g.fillRect(0, 0, w, h)
+  // Whole waves along the strip, so that it repeats without a seam.
+  const wave = () => {
+    const k1 = 1 + Math.floor(rnd() * 3)
+    const k2 = 4 + Math.floor(rnd() * 6)
+    const a1 = rnd() * 6
+    const a2 = rnd() * 1.5
+    const p1 = rnd() * Math.PI * 2
+    const p2 = rnd() * Math.PI * 2
+    return (x: number) => Math.sin((x / w) * Math.PI * 2 * k1 + p1) * a1 + Math.sin((x / w) * Math.PI * 2 * k2 + p2) * a2
+  }
+  const line = (y: number, width: number, style: string | null) => {
+    const f = wave()
+    if (!style) return
+    g.strokeStyle = style
+    g.lineWidth = width
+    for (const dy of [-h, 0, h]) {
+      g.beginPath()
+      for (let x = 0; x <= w; x += 8) {
+        const yy = y + dy + f(x)
+        if (x) g.lineTo(x, yy)
+        else g.moveTo(x, yy)
       }
+      g.stroke()
     }
-    // Bands, wide and soft, then the grain lines.
-    for (let i = 0; i < 34; i++) line(rnd() * h, 8 + rnd() * 26, rnd() < 0.55 ? `rgba(40, 10, 0, ${0.06 + rnd() * 0.1})` : `rgba(255, 200, 160, ${0.05 + rnd() * 0.08})`)
-    for (let i = 0; i < 70; i++) line(rnd() * h, 0.8 + rnd() * 2, rnd() < 0.7 ? `rgba(50, 15, 5, ${0.08 + rnd() * 0.16})` : `rgba(255, 215, 180, ${0.06 + rnd() * 0.1})`)
-    // Ribbon figure: soft stripes across the grain, by turns lighter and darker.
-    let x = 0
-    let light = true
-    while (x < w) {
-      const width = 20 + rnd() * 70
+  }
+  // Bands, wide and soft, then the grain lines. (Each draw takes its numbers whether it is drawn or
+  // not, so that the two pictures stay the same wood.)
+  for (let i = 0; i < 34; i++) {
+    const y = rnd()
+    const width = 8 + rnd() * 26
+    const dark = rnd() < 0.55
+    const a = dark ? 0.06 + rnd() * 0.1 : 0.05 + rnd() * 0.08
+    line(y * h, width, relief ? null : dark ? `rgba(40, 10, 0, ${a})` : `rgba(255, 200, 160, ${a})`)
+  }
+  for (let i = 0; i < 70; i++) {
+    const y = rnd()
+    const width = 0.8 + rnd() * 2
+    const dark = rnd() < 0.7
+    const a = dark ? 0.08 + rnd() * 0.16 : 0.06 + rnd() * 0.1
+    line(y * h, relief ? width + 1 : width, relief ? (dark ? `rgba(0, 0, 0, ${Math.min(1, a * 3)})` : `rgba(255, 255, 255, ${Math.min(1, a * 3)})`) : dark ? `rgba(50, 15, 5, ${a})` : `rgba(255, 215, 180, ${a})`)
+  }
+  // Ribbon figure: soft stripes across the grain, by turns lighter and darker.
+  let x = 0
+  let light = true
+  while (x < w) {
+    const width = 20 + rnd() * 70
+    const a = 0.04 + rnd() * 0.06
+    if (!relief) {
       const gr = g.createLinearGradient(x, 0, x + width, 0)
       const c = light ? '255, 210, 170' : '30, 5, 0'
-      const a = 0.04 + rnd() * 0.06
       gr.addColorStop(0, `rgba(${c}, 0)`)
       gr.addColorStop(0.5, `rgba(${c}, ${a})`)
       gr.addColorStop(1, `rgba(${c}, 0)`)
       g.fillStyle = gr
       g.fillRect(x, 0, width, h)
-      x += width * 0.8
-      light = !light
     }
-    // Pores.
-    for (let i = 0; i < 2500; i++) {
-      g.fillStyle = `rgba(30, 8, 0, ${0.12 + rnd() * 0.25})`
-      g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 9, 0.8 + rnd() * 0.6)
-    }
+    x += width * 0.8
+    light = !light
+  }
+  // Pores.
+  for (let i = 0; i < 2500; i++) {
+    const a = 0.12 + rnd() * 0.25
+    g.fillStyle = relief ? `rgba(0, 0, 0, ${Math.min(1, a * 2.5)})` : `rgba(30, 8, 0, ${a})`
+    g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 9, 0.8 + rnd() * 0.6)
+  }
+}
+
+/** The mahogany's colour (see paintWood), drawn at 2048 × 256 and k times as fine. */
+function woodTexture(k = 1) {
+  const t = canvasTexture(2048 * k, 256 * k, (g) => {
+    g.scale(k, k)
+    paintWood(g, false)
   })
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  return t
+}
+
+/** The mahogany's grain as a height, white high (see paintWood): the rail's bump map. */
+function woodRelief() {
+  const t = canvasTexture(2048, 256, (g) => {
+    // Softened a little: worn grain has no sharp edges.
+    g.filter = 'blur(0.8px)'
+    paintWood(g, true)
+  }, false)
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   return t
 }
@@ -1198,7 +1232,6 @@ function hall(cloth: boolean) {
  * cells of a jittered grid (so that it tiles), each domed. LEATHER_TILE mm a side.
  */
 const LEATHER_TILE = 40
-const LEATHER_BUMP = 0.15
 function leatherTexture() {
   const N = 256
   const G = 13
@@ -1244,6 +1277,8 @@ function leatherTexture() {
   return t
 }
 let leather: THREE.Texture | undefined
+/** How high the leather's pebbles stand (mm), for every material with shells (see tuning.ts). */
+const leatherBump = { value: tuning.leatherBump }
 
 /**
  * Years of use on the rail and the pockets' leather, a picture over the rail in the world's mm
@@ -1344,6 +1379,7 @@ function shells(mat: THREE.MeshPhysicalMaterial) {
     shader.uniforms.shellReach = { value: reach }
     shader.uniforms.shellColor = { value: new THREE.Color(SHELL) }
     shader.uniforms.shellGrain = { value: (leather ??= leatherTexture()) }
+    shader.uniforms.leatherBump = leatherBump
     shader.uniforms.railWear = { value: (wear ??= railWear()) }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vShellAt;')
@@ -1355,6 +1391,7 @@ varying vec2 vShellAt;
 uniform vec4 shellReach[ ${POCKETS.length} ];
 uniform vec3 shellColor;
 uniform sampler2D shellGrain;
+uniform float leatherBump;
 uniform sampler2D railWear;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float shell = 0.0;
@@ -1385,19 +1422,30 @@ diffuseColor.rgb *= 1.0 - 0.35 * min( 1.0, used.b ) * shell;`)
 roughnessFactor = mix( roughnessFactor, mix( 0.7, 0.42, grain ), shell );
 roughnessFactor = mix( roughnessFactor, 0.62, worn );
 roughnessFactor = mix( roughnessFactor, 0.3, min( 1.0, used.b ) * shell );`)
-      // The pebbles, LEATHER_BUMP mm high, tilt the surface (as three's bump map does, after Mikkelsen,
-      // but in mm: as steep on any screen).
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-{
-  vec3 sx = dFdx( - vViewPosition );
-  vec3 sy = dFdy( - vViewPosition );
-  vec3 r1 = cross( sy, normal );
-  vec3 r2 = cross( normal, sx );
-  float det = dot( sx, r1 ) * faceDirection;
-  vec2 dh = grainSlope * ${LEATHER_BUMP.toFixed(2)} * shell;
-  vec3 grad = sign( det ) * ( dh.x * r1 + dh.y * r2 );
-  normal = normalize( abs( det ) * normal - grad );
-}`)
+      // The pebbles, leatherBump mm high, tilt the surface; off the leather, the wood's grain does, from
+      // its bump map (bumpScale mm deep). As three's bump map does, after Mikkelsen, but here so that the
+      // grain stops at the leather's edge. The lacquer over them follows them (below).
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#if defined( USE_NORMALMAP_OBJECTSPACE ) || defined( USE_NORMALMAP_TANGENTSPACE )
+#include <normal_fragment_maps>
+#endif
+vec3 reliefSx = dFdx( - vViewPosition );
+vec3 reliefSy = dFdy( - vViewPosition );
+vec3 reliefR1 = cross( reliefSy, normal );
+vec3 reliefR2 = cross( normal, reliefSx );
+float reliefDet = dot( reliefSx, reliefR1 ) * faceDirection;
+vec2 reliefDh = grainSlope * leatherBump * shell;
+#ifdef USE_BUMPMAP
+reliefDh += dHdxy_fwd() * ( 1.0 - shell );
+#endif
+vec3 reliefGrad = sign( reliefDet ) * ( reliefDh.x * reliefR1 + reliefDh.y * reliefR2 );
+normal = normalize( abs( reliefDet ) * normal - reliefGrad );`,
+      )
+      .replace('#include <clearcoat_normal_fragment_begin>', `#include <clearcoat_normal_fragment_begin>
+#ifdef USE_CLEARCOAT
+clearcoatNormal = normalize( abs( reliefDet ) * clearcoatNormal - reliefGrad );
+#endif`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
 // Worn thin, the lacquer is mostly gone: little of its gloss, and none of it spread into a haze.
 material.clearcoat *= ( 1.0 - 0.8 * shell ) * ( 1.0 - 0.9 * worn );`)
@@ -1547,7 +1595,7 @@ export class Stage {
       uv.setXY(i, alongY ? z / 3000 : x / 3000, (alongY ? x : z) / 150)
     }
     // Lacquered to a deep gloss: the canopy, straight overhead, shows in it only on the rounded edges.
-    const wood = new THREE.MeshPhysicalMaterial({ color: lifted(WOOD), map: woodTexture(), roughness: 0.55, specularIntensity: 0.4, clearcoat: 1, clearcoatRoughness: 0.12 })
+    const wood = new THREE.MeshPhysicalMaterial({ color: lifted(WOOD), map: woodTexture(), bumpMap: woodRelief(), bumpScale: tuning.woodBump, roughness: 0.55, specularIntensity: 0.4, clearcoat: 1, clearcoatRoughness: 0.12 })
     shells(wood)
     this.woodMat = wood
     const rail = new THREE.Mesh(railGeo, wood)
@@ -2208,6 +2256,12 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
         break
       case 'shadowNormalBias':
         this.lamp.shadow.normalBias = t.shadowNormalBias
+        break
+      case 'woodBump':
+        this.woodMat.bumpScale = t.woodBump
+        break
+      case 'leatherBump':
+        leatherBump.value = t.leatherBump
         break
       case 'ballRough':
       case 'ballCoatRough':
