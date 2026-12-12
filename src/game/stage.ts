@@ -20,7 +20,8 @@ import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
 import { Post } from './post'
-import { Chalk, type Rub } from './props'
+import { Chalk, type Layer, type Rub } from './props'
+import { type Key, kelvinColor, onTuning, tuning } from './tuning'
 import type { Scene, Sinking } from './render'
 import { BALL_COLORS, CUSHION, D, FOOT_X, FRAME, HEAD_X, L, POCKET_DEPTH, POCKETS, R, RAIL, W, cushionPolys, isStripe, type Pocket } from './table'
 
@@ -28,14 +29,9 @@ import { BALL_COLORS, CUSHION, D, FOOT_X, FRAME, HEAD_X, L, POCKET_DEPTH, POCKET
 const CANOPY_H = 1000
 const CANOPY_L = 2600
 const CANOPY_W = 1300
-/**
- * The lamps' light: warm, as old bulbs in a hall that has had them for years (4500 K), and
- * low, the hall dim round a table that is only just lit; the cool light thrown back in the shadows (see
- * the HemisphereLight) against it. How bright the canopy's panel is, and the lamp that casts the shadows.
- */
-const LAMP_COLOR = 0xffdbba
-const CANOPY_LIGHT = 1.7
-const LAMP_LIGHT = 0.8
+// The lamps' light (see tuning.ts: kelvin, canopy, lamp): warm, as old bulbs in a hall that has had them
+// for years, and low, the hall dim round a table that is only just lit; the cool light thrown back in the
+// shadows (bounce) against it.
 /** Heights over the cloth (mm): the cushions' nose and back, the rail's top. */
 const NOSE_H = 36
 const BACK_H = 41
@@ -62,6 +58,12 @@ const LEAN = 500
 const SHUTTER = 1 / 60
 /** How many shots' marks the cloth keeps (see Stage.mark): the oldest go when there are more. */
 const MARKS = 400
+/**
+ * Shots struck in the same place (within MARK_NEAR mm) wear it no deeper than this many marks: a cloth
+ * wears pale where it is struck most, the spot where the break is played, and no paler than so.
+ */
+const MARK_DEPTH = 4
+const MARK_NEAR = 10
 /** At most this many copies of a fast ball, besides itself, make its smear (see Stage.place). */
 const GHOSTS = 7
 
@@ -74,7 +76,7 @@ const SLOW = 36
 /**
  * The lamp's shadow map (texels along the table): this fine (about 3 mm a texel at the cloth, over all
  * the cue can reach: see SHADOW_SPAN), and halved on a device too slow for it (see pace), down to SHADOW_MIN.
- * (A shadow's edge is soft, SHADOW_SOFT mm, a few texels even at this size. three softens it with
+ * (A shadow's edge is soft, tuning.shadowSoft mm, a few texels even at this size. three softens it with
  * five samples spread over that width: the fewer texels it is, the closer together, and the faster.)
  */
 const SHADOW = 2048
@@ -83,20 +85,17 @@ const SHADOW_MIN = 512
 const FLOOR = 790
 /**
  * The lamp that casts the shadows: a spotlight off the table's middle towards the screen's top left (mm,
- * for each mm up, along the table's length and across it), as lamps in a room seldom hang dead over it:
+ * for each mm up, along the table's length and across it: tuning.along, tuning.across), as lamps in a room seldom hang dead over it:
  * every shadow falls a little to the bottom right, the cushions' and the rails' too. No further off, and
  * the less of it across the table, the narrower way: the camera hangs over the middle, and the lamp's
  * reflection in the lacquer would land on a rail, a white patch there, rather than on the cloth.
  *
  * It is far off (LAMP_H mm up), so that its light is all but parallel: every shadow falls the same way.
  * (Near, its shadows would spread out from under it, the way of the rails off to each side.) Its beam
- * lights all of the table evenly, and from just past the table's corners it fades out (LAMP_FADE, as a
+ * lights all of the table evenly, and from just past the table's corners it fades out (tuning.fade, as a
  * share of the corners' angle off its middle), so the floor round the table falls off into the dark hall.
  */
-const LIGHT_ALONG = 0.08
-const LIGHT_ACROSS = 0.05
 const LAMP_H = 40000
-const LAMP_FADE = 0.4
 /**
  * What the shadow map spans (mm at the cloth): the table, rails and all, and round it as far as the cue
  * reaches past the rail (its length and its pull, from a cue ball at the cushion), over the floor.
@@ -104,8 +103,6 @@ const LAMP_FADE = 0.4
 const SHADOW_REACH = 1500
 const SHADOW_SPAN = ((L + FRAME * 2 + SHADOW_REACH * 2) * LAMP_H) / (LAMP_H + FLOOR)
 const SHADOW_SPAN_W = ((W + FRAME * 2 + SHADOW_REACH * 2) * LAMP_H) / (LAMP_H + FLOOR)
-/** How soft the shadows' edges are (mm on the table): the canopy is wide, so they are soft. */
-const SHADOW_SOFT = 8
 
 const CLOTH = '#1d9a4d'
 const WOOD = '#4a0f1d'
@@ -116,13 +113,14 @@ type P = [number, number]
 
 // The grade's curve, as a film camera's: AgX, which rolls bright colours off towards white as film does
 // (and keeps a saturated green from going flat and electric), then an S-curve for contrast, deeper
-// darks and brighter lights round an unchanged middle. The rest of the grade is post.ts's.
+// darks and brighter lights round an unchanged middle (how much: tuning.curve, set on post.ts's OutputPass). The rest of the grade is post.ts's.
 THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
   'vec3 CustomToneMapping( vec3 color ) { return color; }',
-  `vec3 CustomToneMapping( vec3 color ) {
+  `uniform float toneCurve;
+  vec3 CustomToneMapping( vec3 color ) {
     vec3 c = AgXToneMapping( color );
     vec3 g = pow( saturate( c ), vec3( 1.0 / 2.2 ) );
-    g = mix( g, g * g * ( 3.0 - 2.0 * g ), 0.8 );
+    g = mix( g, g * g * ( 3.0 - 2.0 * g ), toneCurve );
     return pow( g, vec3( 2.2 ) );
   }`,
 )
@@ -306,8 +304,9 @@ function seeded(seed: number) {
 }
 
 /**
- * What a shot leaves on the cloth where the cue ball stood: the faintest pale mark where it was driven
- * into the cloth (the harder, the less faint), and now and then a speck of chalk off it. On the bed's
+ * What a shot leaves on the cloth where the cue ball stood: a faint pale mark where it was driven into
+ * the cloth (the harder, the paler), and now and then a speck of chalk off it. One alone is hard to see;
+ * where shots are struck again and again (the break) the cloth wears visibly pale, so far (MARK_DEPTH). On the bed's
  * picture (see bedTexture), as it is drawn: 2048 px over L + 2 CUSHION mm, the cloth's edge at CUSHION.
  */
 type Mark = { x: number; y: number; power: number; chalk: number; turn: number }
@@ -325,7 +324,7 @@ const RUB_HOLD = 0.6
 const RUB_FADE = 2.4
 /** A rub is drawn in pieces this long (s), each fading on its own. */
 const RUB_PIECE = 0.25
-type RubPiece = { cloth: boolean; t: number; pts: { x: number; z: number }[]; seed: number }
+type RubPiece = { on: Layer; t: number; pts: { x: number; z: number }[]; seed: number }
 
 /**
  * What chalk catches on: the tops of the cloth's nap and the wood's grain take it, the hollows between
@@ -366,7 +365,7 @@ function chalkGrain() {
   return t
 }
 
-function drawRubs(g: CanvasRenderingContext2D, pieces: RubPiece[], now: number) {
+function drawRubs(g: CanvasRenderingContext2D, pieces: RubPiece[], now: number, on: Layer) {
   g.setTransform(1, 0, 0, 1, 0, 0)
   g.clearRect(0, 0, g.canvas.width, g.canvas.height)
   g.setTransform(1 / RUB_MM, 0, 0, 1 / RUB_MM, FRAME / RUB_MM, FRAME / RUB_MM)
@@ -389,6 +388,7 @@ function drawRubs(g: CanvasRenderingContext2D, pieces: RubPiece[], now: number) 
       })
       g.stroke()
     }
+    // (Nothing over a pocket's hole: see the end.)
     // How much chalk is laid on (the alpha; see chalkGrain for how it shows): most down the middle of
     // the chalk's face, thinning to its edges, and more in a few streaks where it pressed harder.
     g.strokeStyle = `rgba(58, 120, 228, ${0.4 * a})`
@@ -404,15 +404,34 @@ function drawRubs(g: CanvasRenderingContext2D, pieces: RubPiece[], now: number) 
       path(((k / 233280) * 2 - 1) * 7)
     }
   }
+  // The chalk's face can hang over an edge: what it rubbed there is on nothing, so it is not drawn. Not
+  // over a pocket's hole; on a cushion's layer, only on the cushions (not in a pocket's mouth between them).
+  if (on === 'cushion') {
+    g.globalCompositeOperation = 'destination-in'
+    g.beginPath()
+    for (const poly of cushionPolys()) {
+      poly.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
+      g.closePath()
+    }
+    g.fill()
+  }
+  g.globalCompositeOperation = 'destination-out'
+  for (const p of POCKETS) {
+    g.beginPath()
+    g.arc(p.x, p.y, p.r, 0, Math.PI * 2)
+    g.fill()
+  }
+  g.globalCompositeOperation = 'source-over'
 }
 function drawMark(g: CanvasRenderingContext2D, m: Mark) {
   const sx = 2048 / (L + CUSHION * 2)
   const sy = 1024 / (W + CUSHION * 2)
   const x = (m.x + CUSHION) * sx
   const y = (m.y + CUSHION) * sy
-  const r = (5 + m.power * 4) * sx
+  const r = (8 + m.power * 6) * sx
   const gr = g.createRadialGradient(x, y, 0, x, y, r)
-  gr.addColorStop(0, `rgba(255, 255, 250, ${0.025 + m.power * 0.04})`)
+  gr.addColorStop(0, `rgba(255, 255, 250, ${0.05 + m.power * 0.06})`)
+  gr.addColorStop(0.5, `rgba(255, 255, 250, ${(0.05 + m.power * 0.06) * 0.6})`)
   gr.addColorStop(1, 'rgba(255, 255, 250, 0)')
   g.fillStyle = gr
   g.fillRect(x - r, y - r, r * 2, r * 2)
@@ -1394,6 +1413,9 @@ export class Stage {
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera()
   private lamp: THREE.SpotLight
+  private canopy!: THREE.RectAreaLight
+  private bounce = new THREE.HemisphereLight('#3a4258', '#123d26', 0.5)
+  private untune: () => void
   /** The hall round the table (wide pictures only: see the constructor). */
   private room: boolean
   private chalk!: Chalk
@@ -1427,7 +1449,7 @@ export class Stage {
   private marks: Mark[] = []
   /** Chalk rubbed on (see drawRubs): its pieces, and the canvases they are drawn on over the cloth and the rail. */
   private rubs: RubPiece[] = []
-  private rubOn: { cloth: THREE.Mesh; rail: THREE.Mesh } | null = null
+  private rubOn: Record<Layer, THREE.Mesh> | null = null
   private grain: THREE.Texture | null = null
   private leaning = { x: 0, y: 0 }
   private frameAt = 0
@@ -1439,11 +1461,12 @@ export class Stage {
     this.room = room
     // Smoothed edges everywhere: a pocket's round edge shows steps even on a sharp screen, and a
     // phone's GPU (which draws the screen tile by tile) smooths them at little cost.
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' })
+    // (Behind the page, the hall's picture is kept after it is shown, so that the glass over it can read
+    // it and bend it: see render.ts.)
+    this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: room })
     this.gl.setClearColor(0x000000, 0)
     this.gl.toneMapping = THREE.CustomToneMapping
     // (AgX keeps more of the highlights than the curve before it, and is brighter in the middle for it.)
-    this.gl.toneMappingExposure = 0.8
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = THREE.PCFShadowMap
     const pmrem = new THREE.PMREMGenerator(this.gl)
@@ -1456,28 +1479,30 @@ export class Stage {
     // rails, which see less of it, on a cushion's face from the far side, and in a ball or a rail as
     // the panel's own shape.
     RectAreaLightUniformsLib.init()
-    const canopy = new THREE.RectAreaLight(LAMP_COLOR, CANOPY_LIGHT, CANOPY_L, CANOPY_W)
+    const canopy = (this.canopy = new THREE.RectAreaLight(0xffffff, 1, CANOPY_L, CANOPY_W))
     // Over the middle, not off with the lamp: as big as the table, moved off it hung over a rail and
     // showed in the lacquer as a white patch.
     canopy.position.set(L / 2, CANOPY_H, W / 2)
     canopy.rotation.x = -Math.PI / 2
     // A panel casts no shadow in three: a light from it does, from the same way (see placeLights), soft round the edge.
     // (No dimmer with distance: its light on the table is as strong as if it hung right over it.)
-    this.lamp = new THREE.SpotLight(LAMP_COLOR, LAMP_LIGHT, 0, Math.PI / 8, 0, 0)
+    this.lamp = new THREE.SpotLight(0xffffff, 1, 0, Math.PI / 8, 0, 0)
     this.lamp.target.position.set(L / 2, 0, W / 2)
     this.lamp.castShadow = true
     // (Looking straight down, which way is up in its picture has to be said.)
     this.lamp.shadow.camera.up.set(0, 0, -1)
     this.placeLights(false)
-    this.lamp.shadow.bias = -0.0004
-    this.lamp.shadow.normalBias = 0.6
     this.shadowSize(SHADOW)
-    this.lamp.shadow.intensity = 1
     // Light thrown back off the cloth, the walls and the ceiling reaches into every shadow a little.
-    this.scene.add(canopy, this.lamp, this.lamp.target, new THREE.HemisphereLight('#3a4258', '#123d26', 0.5))
+    this.scene.add(canopy, this.lamp, this.lamp.target, this.bounce)
 
     this.buildTable()
     this.post = new Post(this.gl, this.scene, this.camera)
+    // The settings that can be changed as it runs (see tuning.ts): all as they are now, then each as it changes.
+    for (const k of Object.keys(tuning) as Key[]) this.tune(k)
+    this.untune = onTuning((k) => this.tune(k))
+    // For the dev server's panel (see DevPanel.tsx).
+    if (import.meta.env.DEV && room) (window as unknown as { stage?: Stage }).stage = this
     this.cueMat = new THREE.MeshPhysicalMaterial({ map: cueTexture(), envMap: this.mirror, transparent: true, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.15 })
     this.cue = this.buildCue()
     this.newRack()
@@ -1560,9 +1585,9 @@ export class Stage {
 
     if (this.room) this.buildRoom(wood)
     // Chalk, left on the rail, to be played with (see props.ts).
-    this.chalk = new Chalk(L * 0.56, -(FRAME + CUSHION) / 2, 0.35, RAIL_H)
+    this.chalk = new Chalk(L * 0.56, -(FRAME + CUSHION) / 2, 0.35, { rail: RAIL_H, nose: NOSE_H + 3, back: BACK_H })
     this.scene.add(this.chalk.group)
-    this.rubOn = { cloth: this.rubLayer(true), rail: this.rubLayer(false) }
+    this.rubOn = { cloth: this.rubLayer('cloth'), cushion: this.rubLayer('cushion'), rail: this.rubLayer('rail') }
 
     // Sights: mother-of-pearl diamonds set into the rail.
     const pearl = new THREE.MeshPhysicalMaterial({ color: '#f3efe6', roughness: 0.2, clearcoat: 1, iridescence: 1, iridescenceIOR: 1.35, iridescenceThicknessMinimum: 200, iridescenceThicknessMaximum: 600 })
@@ -1699,7 +1724,8 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
       let mat = this.ballMats.get(n)
       if (!mat) {
         // Transparent so that, smeared by a fast shot, a ball lets the cloth show through it (see place).
-        mat = new THREE.MeshPhysicalMaterial({ map: ballTexture(n), envMap: this.mirror, roughness: 0.07, clearcoat: 1, clearcoatRoughness: 0.03, transparent: true })
+        mat = new THREE.MeshPhysicalMaterial({ map: ballTexture(n), envMap: this.mirror, transparent: true })
+        this.ballLook(mat)
         this.ballMats.set(n, mat)
       }
       const mesh = new THREE.Mesh(this.ballGeo, mat)
@@ -1780,11 +1806,11 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
   }
 
   /**
-   * The lamp off the middle towards the screen's top left (see LIGHT_ALONG): on a turned
+   * The lamp off the middle towards the screen's top left (see LAMP_H): on a turned
    * table (rotated, the table's length up the screen) the screen's left is the table's -y and its top the table's +x.
    */
   private placeLights(rotated: boolean) {
-    const [ox, oy] = rotated ? [LIGHT_ALONG, -LIGHT_ACROSS] : [-LIGHT_ALONG, -LIGHT_ACROSS]
+    const [ox, oy] = rotated ? [tuning.along, -tuning.across] : [-tuning.along, -tuning.across]
     const lamp = this.lamp
     lamp.position.set(L / 2 + ox * LAMP_H, LAMP_H, W / 2 + oy * LAMP_H)
     lamp.target.updateMatrixWorld()
@@ -1797,8 +1823,8 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
     for (const [x, z] of [[-F, -F], [L + F, -F], [-F, W + F], [L + F, W + F]]) {
       corner = Math.max(corner, axis.angleTo(new THREE.Vector3(x, RAIL_H, z).sub(lamp.position)))
     }
-    lamp.angle = corner * (1 + LAMP_FADE)
-    lamp.penumbra = LAMP_FADE / (1 + LAMP_FADE)
+    lamp.angle = Math.min(Math.PI / 2 - 0.01, corner * (1 + tuning.fade))
+    lamp.penumbra = 1 - corner / lamp.angle
     // Its shadow map: the table and the floor round it (SHADOW_SPAN at the cloth, its map as much longer
     // than wide), seen from the lamp.
     const shadow = lamp.shadow
@@ -1855,7 +1881,7 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
   private shadowSize(size: number) {
     const shadow = this.lamp.shadow
     shadow.mapSize.set(size, Math.ceil((size * SHADOW_SPAN_W) / SHADOW_SPAN))
-    shadow.radius = (SHADOW_SOFT * size) / SHADOW_SPAN
+    shadow.radius = (tuning.shadowSoft * size) / SHADOW_SPAN
     shadow.aspect = SHADOW_SPAN / SHADOW_SPAN_W / (shadow.mapSize.x / shadow.mapSize.y)
     shadow.map?.dispose()
     shadow.map = null
@@ -1892,13 +1918,14 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
     this.leaning = { x: tx, y: ty }
   }
 
+  /** Draws the picture, if anything in it changed: whether it did. */
   render(scene: Scene, cue: { tipX: number; tipY: number; dx: number; dy: number } | null) {
     // Nothing moved since the last frame: the picture stands.
     const now = performance.now()
     if (this.chalk.step(now)) this.stale = true
     if (this.fadeRubs(now)) this.stale = true
     const sig = this.signature(scene, cue)
-    if (!this.stale && sig.length === this.last.length && sig.every((v, i) => v === this.last[i])) return
+    if (!this.stale && sig.length === this.last.length && sig.every((v, i) => v === this.last[i])) return false
     this.last = sig
     this.stale = false
 
@@ -1934,10 +1961,13 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
     }
     this.pace()
     this.post.render()
+    return true
   }
 
   /** A shot struck from (x, y) at `power` (0–1): its mark on the cloth (see drawMark). */
   mark(x: number, y: number, power: number) {
+    // Worn as pale as it gets here already: no more.
+    if (this.marks.filter((o) => Math.hypot(o.x - x, o.y - y) < MARK_NEAR).length >= MARK_DEPTH) return
     const m: Mark = { x, y, power, chalk: Math.random(), turn: Math.random() * Math.PI * 2 }
     this.marks.push(m)
     if (this.marks.length > MARKS) this.marks.shift()
@@ -1950,6 +1980,17 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
     this.stale = true
   }
 
+  /**
+   * (The dev server's, see DevPanel.tsx.) `n` shots as a night's play strikes them: a third breaking from
+   * behind the head string, about the middle; the rest from wherever the cue ball came to rest.
+   */
+  simulateMarks(n: number) {
+    for (let i = 0; i < n; i++) {
+      if (Math.random() < 0.33) this.mark(HEAD_X - Math.random() * 60, W / 2 + (Math.random() - 0.5) * 160, 0.85 + Math.random() * 0.15)
+      else this.mark(R + Math.random() * (L - R * 2), R + Math.random() * (W - R * 2), 0.15 + Math.random() * 0.6)
+    }
+  }
+
   /** The ray from the camera through the canvas's point (x, y) (CSS px). */
   private aimRay(x: number, y: number) {
     const { w, h } = this.size
@@ -1958,10 +1999,10 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
   }
 
   /**
-   * A layer for chalk rubbed on (see drawRubs), lying just over the cloth or the rail's top: a canvas
-   * over the whole table, seen only where there is chalk on it, and only while there is.
+   * A layer for chalk rubbed on (see drawRubs), lying just over the cloth, the cushions' tops or the
+   * rail's top: a canvas over the whole table, seen only where there is chalk on it, and only while there is.
    */
-  private rubLayer(cloth: boolean) {
+  private rubLayer(on: Layer) {
     const EX = L + FRAME * 2
     const EZ = W + FRAME * 2
     const canvas = document.createElement('canvas')
@@ -1971,8 +2012,28 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
     map.colorSpace = THREE.SRGBColorSpace
     map.flipY = false
     let geo: THREE.BufferGeometry
-    if (cloth) geo = new THREE.PlaneGeometry(L, W).rotateX(-Math.PI / 2).translate(L / 2, 0.3, W / 2)
-    else {
+    // (The cloth's goes out under the cushions to the bed's edge: between a pocket's jaws it is the bed's.)
+    if (on === 'cloth') geo = new THREE.PlaneGeometry(L + CUSHION * 2, W + CUSHION * 2).rotateX(-Math.PI / 2).translate(L / 2, 0.3, W / 2)
+    else if (on === 'cushion') {
+      // The cushions' tops, from their noses (at the cloth's edge) up to their backs (at the rail): four
+      // slopes round the cloth, a little over the rubber's top.
+      const C = CUSHION
+      const inner = [[0, 0], [L, 0], [L, W], [0, W]]
+      const outer = [[-C, -C], [L + C, -C], [L + C, W + C], [-C, W + C]]
+      const p: number[] = []
+      for (let i = 0; i < 4; i++) {
+        const j = (i + 1) % 4
+        const a = [inner[i][0], NOSE_H + 4, inner[i][1]]
+        const b = [inner[j][0], NOSE_H + 4, inner[j][1]]
+        const c = [outer[j][0], BACK_H + 1, outer[j][1]]
+        const d = [outer[i][0], BACK_H + 1, outer[i][1]]
+        // Face up.
+        p.push(...a, ...b, ...c, ...a, ...c, ...d)
+      }
+      geo = new THREE.BufferGeometry()
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3))
+      geo.computeVertexNormals()
+    } else {
       const C = CUSHION
       // Drawn in (x, -z), so that laid flat, face up, its y is the world's z.
       const at = (x: number, z: number) => new THREE.Vector2(x, -z)
@@ -2014,21 +2075,21 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
   private rub(r: Rub, now: number) {
     const last = this.rubs[this.rubs.length - 1]
     const end = last?.pts[last.pts.length - 1]
-    if (last && last.cloth === r.cloth && end.x === r.x0 && end.z === r.z0 && now - last.t < RUB_PIECE * 1000) last.pts.push({ x: r.x1, z: r.z1 })
+    if (last && last.on === r.on && end.x === r.x0 && end.z === r.z0 && now - last.t < RUB_PIECE * 1000) last.pts.push({ x: r.x1, z: r.z1 })
     // A new piece, carrying on from where the last one ended.
-    else this.rubs.push({ cloth: r.cloth, t: now, pts: [{ x: r.x0, z: r.z0 }, { x: r.x1, z: r.z1 }], seed: (Math.random() * 233280) | 0 })
+    else this.rubs.push({ on: r.on, t: now, pts: [{ x: r.x0, z: r.z0 }, { x: r.x1, z: r.z1 }], seed: (Math.random() * 233280) | 0 })
   }
 
   /** Redraws the chalk rubbed on, as faded as it is by `now` (ms), dropping what has gone: whether any is left. */
   private fadeRubs(now: number) {
     if (!this.rubOn) return false
     this.rubs = this.rubs.filter((p) => now - p.t < (RUB_HOLD + RUB_FADE) * 1000)
-    for (const cloth of [true, false]) {
-      const mesh = cloth ? this.rubOn.cloth : this.rubOn.rail
-      const pieces = this.rubs.filter((p) => p.cloth === cloth)
+    for (const on of ['cloth', 'cushion', 'rail'] as const) {
+      const mesh = this.rubOn[on]
+      const pieces = this.rubs.filter((p) => p.on === on)
       if (!pieces.length && !mesh.visible) continue
       const map = (mesh.material as THREE.MeshStandardMaterial).map as THREE.CanvasTexture
-      drawRubs((map.image as HTMLCanvasElement).getContext('2d')!, pieces, now)
+      drawRubs((map.image as HTMLCanvasElement).getContext('2d')!, pieces, now, on)
       map.needsUpdate = true
       mesh.visible = pieces.length > 0
     }
@@ -2044,17 +2105,18 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
   /** Takes hold of a thing to play with under the canvas's point (x, y), if there is one there: whether there was. */
   grab(x: number, y: number) {
     if (!this.chalk.hit(this.aimRay(x, y))) return false
-    const p = this.onLevel(x, y, RAIL_H)
+    const p = this.onLevel(x, y, this.chalk.level)
     if (!p) return false
     this.chalk.grab(p)
     this.stale = true
     return true
   }
 
-  /** Moves what is held to under the canvas's point (x, y): on the rail's top, or down on the cloth. */
+  /** Moves what is held to under the canvas's point (x, y), on the table's top there, at whatever height it is. */
   hold(x: number, y: number) {
-    let p = this.onLevel(x, y, RAIL_H)
-    if (p && this.chalk.over(p)) p = this.onLevel(x, y, 0)
+    // Where the finger's ray meets the table: at the height it is where the ray meets that height, twice over.
+    let p = this.onLevel(x, y, this.chalk.level)
+    for (let i = 0; i < 2 && p; i++) p = this.onLevel(x, y, this.chalk.under(p))
     const r = p && this.chalk.drag(p)
     if (r) this.rub(r, performance.now())
     this.stale = true
@@ -2112,7 +2174,66 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
     return Float64Array.from(v)
   }
 
+  /** Puts the setting `k` (see tuning.ts) into the picture. */
+  private tune(k: Key) {
+    const t = tuning
+    switch (k) {
+      case 'kelvin': {
+        const [r, g, b] = kelvinColor(t.kelvin)
+        this.canopy.color.setRGB(r, g, b, THREE.SRGBColorSpace)
+        this.lamp.color.setRGB(r, g, b, THREE.SRGBColorSpace)
+        break
+      }
+      case 'canopy':
+        this.canopy.intensity = t.canopy
+        break
+      case 'lamp':
+        this.lamp.intensity = t.lamp
+        break
+      case 'bounce':
+        this.bounce.intensity = t.bounce
+        break
+      case 'exposure':
+        this.gl.toneMappingExposure = t.exposure
+        break
+      case 'along':
+      case 'across':
+      case 'fade':
+        this.placeLights(this.view.rotated)
+        break
+      case 'shadowSoft':
+        this.lamp.shadow.radius = (t.shadowSoft * this.lamp.shadow.mapSize.x) / SHADOW_SPAN
+        break
+      case 'shadowDark':
+        this.lamp.shadow.intensity = t.shadowDark
+        break
+      case 'shadowBias':
+        this.lamp.shadow.bias = t.shadowBias
+        break
+      case 'shadowNormalBias':
+        this.lamp.shadow.normalBias = t.shadowNormalBias
+        break
+      case 'ballRough':
+      case 'ballCoatRough':
+      case 'ballCoat':
+        for (const b of this.balls.values()) this.ballLook(b.mat)
+        for (const b of this.balls.values()) for (const g of b.ghosts) this.ballLook(g.material as THREE.MeshPhysicalMaterial)
+        break
+      default:
+        this.post.tune(k)
+    }
+    this.stale = true
+  }
+
+  /** A ball's gloss, as the settings have it (see tuning.ts). */
+  private ballLook(m: THREE.MeshPhysicalMaterial) {
+    m.roughness = tuning.ballRough
+    m.clearcoat = tuning.ballCoat
+    m.clearcoatRoughness = tuning.ballCoatRough
+  }
+
   dispose() {
+    this.untune()
     this.post.dispose()
     this.gl.dispose()
     // Browsers allow only so many live contexts: give this one back now, not when it is collected.

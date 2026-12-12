@@ -11,6 +11,7 @@ import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, Gla
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassToast, GlassToaster, GlassToastTitle, toast } from '@/components/liquid-glass/glass-toast'
 import Confetti from '@/components/Confetti'
+import DevPanel from '@/components/DevPanel'
 import TableCanvas from '@/components/TableCanvas'
 import { BackButton, BackIcon, BallIcon } from '@/components/ui'
 import { LEVEL_NAME, LEVELS, type Level } from '@/game/ai'
@@ -976,6 +977,8 @@ export default function EightBall() {
       </div>
 
       <Confetti shots={confetti} />
+      {/* The look's settings, on the dev server only (see tuning.ts). */}
+      {import.meta.env.DEV && <DevPanel />}
 
       <footer className="px-[max(3vw,12px)] pb-[max(12px,env(safe-area-inset-bottom))] text-[13px] text-slate-500 dark:text-slate-400">
         <a href="https://wintery.io" className="underline-offset-[3px] hover:text-slate-900 hover:underline dark:hover:text-slate-100">
