@@ -11,6 +11,7 @@ Every control on the site comes from Liquid Glass UI, in `src/components/liquid-
 - Never edit files in `src/components/liquid-glass`, and never write a glass effect of your own. Customise only through documented props, `className` (`bg-*`, `text-*`, width, position) and `--glass-tint`.
 - Pick the component by what it holds: a value among several is `GlassSelect`; a few plain actions are `GlassDropdownMenu`; checkbox or radio items, groups or submenus are `GlassMenu` (the settings menu); a little more about one control is `GlassPopover`; a task the page waits on is `GlassDialog`.
 - One height per row, 40 or 48 px, set with `size`. Never override a control's height or scale it. A row with a `GlassSelect` is a 48 px row.
+- Icons come from Hugeicons, as in the kit's docs: `<HugeiconsIcon icon={…Icon} />` from `@hugeicons/react` and `@hugeicons/core-free-icons`. Never draw one; a kit control sizes its icon, so set no size inside one.
 - An icon alone is round as the docs write it: `GlassButton` with `className="w-10 !px-0"` at `md` (`w-12` at `lg`); `GlassMenuTrigger` and `GlassPopoverTrigger` with `className="w-12 px-0"`. It needs an `aria-label`.
 - Keep separate glass controls at least 8 px apart; closer, they melt into one body.
 - Use `disabled` on a control that cannot be used, never `opacity-*`.
