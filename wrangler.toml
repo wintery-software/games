@@ -1,4 +1,6 @@
 name = "games"
+# The Wintery Software account: the login can see more than one.
+account_id = "1007604128ff3f3342cfc40d3baa1e30"
 main = "worker/index.ts"
 compatibility_date = "2026-11-01"
 workers_dev = false
