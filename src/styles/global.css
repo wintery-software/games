@@ -5,8 +5,21 @@
   --font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
 }
 
+/* Dark with the system, or always on a page that says so (class="dark" on <html>: the billiards room is dim). */
+@custom-variant dark {
+  @media (prefers-color-scheme: dark) {
+    @slot;
+  }
+  &:where(.dark, .dark *) {
+    @slot;
+  }
+}
+
 :root {
   color-scheme: light dark;
+}
+:root.dark {
+  color-scheme: dark;
 }
 
 html {
@@ -18,9 +31,7 @@ html {
   background:
     radial-gradient(55% 45% at 12% 0%, rgb(186 230 253 / 0.6), transparent 70%),
     radial-gradient(45% 40% at 100% 100%, rgb(125 211 252 / 0.3), transparent 70%);
-}
-@media (prefers-color-scheme: dark) {
-  .ambient {
+  @variant dark {
     background:
       radial-gradient(55% 45% at 12% 0%, rgb(3 105 161 / 0.32), transparent 70%),
       radial-gradient(45% 40% at 100% 100%, rgb(56 189 248 / 0.12), transparent 70%);

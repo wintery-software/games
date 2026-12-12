@@ -22,12 +22,14 @@ import type { Group } from '@/game/rules'
 import { CLOCKS, loadSettings, saveSettings, type Settings } from '@/game/settings'
 import { armAudio, enableMusic, preloadMusic, setEffects, setMusic, sound, unlock } from '@/game/sound'
 
+/** Dark with the system, or always where the page is (class="dark" on <html>, see Layout). */
 function useDark() {
   const [dark, setDark] = useState(false)
   useEffect(() => {
     const q = matchMedia('(prefers-color-scheme: dark)')
-    setDark(q.matches)
-    const on = () => setDark(q.matches)
+    const night = document.documentElement.classList.contains('dark')
+    setDark(night || q.matches)
+    const on = () => setDark(night || q.matches)
     q.addEventListener('change', on)
     return () => q.removeEventListener('change', on)
   }, [])

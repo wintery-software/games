@@ -3,17 +3,27 @@ import '@/styles/global.css'
 
 interface Props {
   title: string
+  /** Dark whatever the system says. */
+  night?: boolean
 }
-const { title } = Astro.props
+const { title, night = false } = Astro.props
 ---
 
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" class={night ? 'dark' : undefined}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#070b14" media="(prefers-color-scheme: dark)" />
+    {
+      night ? (
+        <meta name="theme-color" content="#070b14" />
+      ) : (
+        <>
+          <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
+          <meta name="theme-color" content="#070b14" media="(prefers-color-scheme: dark)" />
+        </>
+      )
+    }
     <title>{title}</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
