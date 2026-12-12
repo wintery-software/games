@@ -427,7 +427,6 @@ function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => 
       tempo="quick"
       className={`!w-52 gap-0 [&>:first-child]:sr-only [&>button]:h-10 [&>button]:gap-2 ${level === 'unbeatable' ? '[&>button]:!text-red-700 dark:[&>button]:!text-red-600' : ''}`}
       options={LEVELS.map((l) => ({ value: l, label: levelLabel(l, `电脑 (${LEVEL_NAME[l]})`) }))}
-
       value={level}
       onValueChange={(v) => v && onLevel(v as Level)}
     />
@@ -855,7 +854,12 @@ export default function EightBall() {
     return () => ro.disconnect()
   }, [])
 
-  const winText = ui?.winner == null ? '' : names[ui.winner] === '你' ? '你赢了' : `${names[ui.winner]} 获胜`
+  const winText =
+    ui?.winner == null ? '' : (
+      <>
+        {names[ui.winner]}<span className="text-green-600 dark:text-green-400">赢了</span>
+      </>
+    )
   const over = started && ui?.winner != null
 
   // A game won at this screen: confetti and the crowd's cheer. Won by the computer or the other
