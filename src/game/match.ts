@@ -48,7 +48,7 @@ type Shot = Extract<FromRoom, { t: 'shot' }>
 type Timeout = Extract<FromRoom, { t: 'timeout' }>
 
 type AiStep = {
-  stage: 'think' | 'place' | 'turn' | 'charge' | 'hold'
+  stage: 'think' | 'place' | 'look' | 'turn' | 'charge' | 'hold'
   t: number
   /** The search while it runs, a few simulated shots a frame. */
   mind?: Generator<void, Plan>
@@ -642,8 +642,10 @@ export class Match {
 
   private update(dt: number) {
     this.time += dt
-    // No cue on the table until the players are ready, nor while the cue ball is being placed.
-    const placing = this.drag === 'cue' || this.ai?.stage === 'place' || (this.theyPlace && !this.isHuman())
+    // No cue on the table until the players are ready, nor while the cue ball is being placed. With
+    // the cue ball in hand, the computer takes up its cue only once it has placed it and looked the shot over.
+    const aiHand = this.ai?.stage === 'place' || this.ai?.stage === 'look' || (this.ai?.stage === 'think' && this.rules.ballInHand !== null)
+    const placing = this.drag === 'cue' || aiHand || (this.theyPlace && !this.isHuman())
     const resting = this.ai?.stage === 'think' && this.ai.t < AI_REST * this.aiSlow()
     const wantCue = !this.held && !placing && !resting && (this.phase === 'aim' || this.phase === 'stroke') ? 1 : 0
     // In after a shot, gently; out the moment it strikes the cue ball, quickly.
@@ -924,9 +926,10 @@ export class Match {
           ai.look = lookTime(r.value.hard)
         }
       }
-      if (!ai.plan || ai.t < (AI_REST + ai.look!) * slow) return
+      // With the cue ball in hand it looks the shot over once the ball is placed (see 'look').
+      if (!ai.plan || ai.t < (AI_REST + (ai.plan.place ? 0 : ai.look!)) * slow) return
       const p = ai.plan
-      this.ai = { stage: p.place ? 'place' : 'turn', t: 0, plan: p, from: { x: cue.x, y: cue.y, angle: this.aim } }
+      this.ai = { stage: p.place ? 'place' : 'turn', t: 0, plan: p, look: ai.look, from: { x: cue.x, y: cue.y, angle: this.aim } }
       return
     }
     const p = ai.plan!
@@ -935,7 +938,11 @@ export class Match {
       const k = ease(Math.min(1, ai.t / (0.5 * slow)))
       cue.x = from.x + (p.place!.x - from.x) * k
       cue.y = from.y + (p.place!.y - from.y) * k
-      if (k >= 1) this.ai = { ...ai, stage: 'turn', t: 0 }
+      if (k >= 1) this.ai = { ...ai, stage: 'look', t: 0 }
+      return
+    }
+    if (ai.stage === 'look') {
+      if (ai.t >= ai.look! * slow) this.ai = { ...ai, stage: 'turn', t: 0 }
       return
     }
     if (ai.stage === 'turn') {
