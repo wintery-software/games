@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { advise, Blackjack, chipsFor, score, type EventKind } from '../src/cards/blackjack'
+import { advise, Blackjack, chipsFor, hidden, score, Table, type EventKind } from '../src/cards/blackjack'
 import { seeded, Shoe, type Card, type Rank, type Suit } from '../src/cards/deck'
 
 const c = (rank: Rank, suit: Suit = 's', id = 0): Card => ({ rank, suit, id })
@@ -149,6 +149,19 @@ describe('a round', () => {
     expect(kinds(g)).toEqual(['clear', 'bet'])
   })
 
+  test('a chip taken back off the circle goes back to the player, only before the deal', () => {
+    const g = new Blackjack({ bankroll: 100, shoe: rigged([10, 10, 9, 7]) })
+    g.addChip(25)
+    g.addChip(5)
+    expect(g.removeChip(25)).toBe(true)
+    expect(g.bet).toBe(5)
+    expect(g.bankroll).toBe(95)
+    expect(g.removeChip(25)).toBe(false)
+    g.deal()
+    expect(g.removeChip(5)).toBe(false)
+    expect(g.bankroll).toBe(95)
+  })
+
   test('the same bet again, or doubled, only with the chips to cover it', () => {
     const g = table([10, 10, 9, 7], 150, 100)
     g.stand()
@@ -178,5 +191,101 @@ describe('a round', () => {
     // Basic strategy loses about half a percent: well within ±15% of 100,000 wagered.
     expect(Math.abs(g.bankroll - 1e7)).toBeLessThan(15000)
     expect(Number.isInteger(g.bankroll)).toBe(true)
+  })
+})
+
+describe('a table of several players', () => {
+  /** Seats 6 (first base) and 2 at a rigged table, each betting 100. */
+  function two(ranks: Rank[]) {
+    const t = new Table({ shoe: rigged(ranks) })
+    t.sit(6, 1000)
+    t.sit(2, 1000)
+    t.addChip(6, 100)
+    t.addChip(2, 100)
+    t.deal()
+    return t
+  }
+  const ranks = (cards: { card: Card }[]) => cards.map((x) => x.card.rank)
+
+  test('the cards go round from the dealer\'s left, a card each then a second each, the dealer\'s second face down', () => {
+    // Seat 6, seat 2, dealer up, seat 6, seat 2, dealer hole.
+    const t = two([10, 9, 6, 7, 8, 10])
+    expect(ranks(t.seats[6]!.hands[0].cards)).toEqual([10, 7])
+    expect(ranks(t.seats[2]!.hands[0].cards)).toEqual([9, 8])
+    expect(ranks(t.dealer)).toEqual([6, 10])
+    expect(t.dealer[1].up).toBe(false)
+    expect(t.turn).toBe(6)
+  })
+
+  test('each seat plays in turn; out of turn is refused; then the dealer plays and pays everyone', () => {
+    // Seat 6: 10 + 7 = 17; seat 2: 9 + 8 = 17; dealer 6 + 10 = 16, draws 10: bust.
+    const t = two([10, 9, 6, 7, 8, 10, 10])
+    expect(t.stand(2)).toBe(false)
+    expect(t.stand(6)).toBe(true)
+    expect(t.turn).toBe(2)
+    expect(t.stand(2)).toBe(true)
+    expect(t.phase).toBe('done')
+    expect(t.seats[6]!.bankroll).toBe(1100)
+    expect(t.seats[2]!.bankroll).toBe(1100)
+  })
+
+  test('a seat with no bet sits the round out', () => {
+    const t = new Table({ shoe: rigged([10, 6, 7, 10]) })
+    t.sit(6, 1000)
+    t.sit(2, 1000)
+    t.addChip(6, 100)
+    t.deal()
+    expect(t.seats[2]!.hands).toEqual([])
+    expect(t.turn).toBe(6)
+  })
+
+  test('insurance waits for everyone asked; time running out declines for those still to say', () => {
+    // Dealer shows an ace, no blackjack under it.
+    const t = two([10, 9, 1, 7, 8, 9])
+    expect(t.phase).toBe('insurance')
+    expect(t.insure(6, true)).toBe(true)
+    expect(t.phase).toBe('insurance')
+    expect(t.declineInsurance()).toBe(true)
+    expect(t.phase).toBe('play')
+    expect(t.seats[6]!.bankroll).toBe(850)
+    expect(t.seats[2]!.bankroll).toBe(900)
+  })
+
+  test('a seat out of time stands on every hand it has left', () => {
+    const t = two([10, 9, 6, 7, 8, 10, 10])
+    expect(t.standAll(6)).toBe(true)
+    expect(t.turn).toBe(2)
+  })
+
+  test('a player gets up with their chips between rounds, not while theirs are in play', () => {
+    const t = two([10, 9, 6, 7, 8, 10, 10])
+    expect(t.leave(6)).toBe(false)
+    t.stand(6)
+    t.stand(2)
+    expect(t.leave(6)).toBe(true)
+    expect(t.seats[6]).toBeNull()
+  })
+
+  test('players are sent the dealer\'s hole card only once it is face up', () => {
+    const t = two([10, 9, 6, 7, 8, 10, 10])
+    const shown = hidden(t.snap())
+    expect(shown.dealer[1].card.rank).toBe(1)
+    expect(shown.dealer[1].card.id).toBe(t.dealer[1].card.id)
+    expect(shown.dealer[0].card.rank).toBe(6)
+  })
+
+  test('a table kept as data plays on as it would have', () => {
+    const t = two([10, 9, 6, 7, 8, 10, 10])
+    const again = new Table({}, JSON.parse(JSON.stringify(t.state())))
+    t.stand(6)
+    again.stand(6)
+    t.stand(2)
+    again.stand(2)
+    expect(again.snap()).toEqual(t.snap())
+  })
+
+  test('a shuffled shoe numbers its cards by their place in it', () => {
+    const shoe = new Shoe(6, seeded(3))
+    expect(shoe.cards.map((x) => x.id)).toEqual(shoe.cards.map((_, i) => i))
   })
 })

@@ -1,0 +1,405 @@
+// An online blackjack table: one Durable Object per table, up to seven players, each on their own
+// device. The table deals, plays the dealer and settles, with the same rules as the single-player
+// game (src/cards/blackjack.ts); the players only say what they do (src/cards/net.ts). The dealer's
+// hole card and the shoe stay here: a player is sent a card only once it is face up.
+//
+// The chips are the players' accounts' (worker/auth.ts): taken from the account as the player sits
+// down (the account is then at this table, and can sit at no other), written back to it whenever
+// none are in play, and given back with the seat.
+//
+// Clocks, once two or more sit here: the deal comes when every player at the table (and here) is
+// ready, or BET_MS after the first chip is down; insurance waits INSURANCE_MS; each decision
+// TURN_MS, after which the hand stands. Alone, nothing is timed (but a player who has gone).
+// A player who has gone keeps their seat for HOLD_MS; a table nobody is at goes after IDLE_MS.
+
+import { DurableObject } from 'cloudflare:workers'
+
+import { CHIPS, SEAT_COUNT, Table, hidden, type Chip, type TableEvent, type TableState } from '../src/cards/blackjack'
+import { START, type FromTable, type Info, type ToTable } from '../src/cards/net'
+import { isUserId } from '../src/game/net'
+
+const BET_MS = 15_000
+const INSURANCE_MS = 10_000
+const TURN_MS = 20_000
+/** A player not here when their turn comes gets this long (they may be on their way back). */
+const AWAY_TURN_MS = 5_000
+const HOLD_MS = 3 * 60_000
+const IDLE_MS = 30 * 60_000
+/** About how long a step takes to be shown on the players' screens (ms): a clock starts once they have seen it all. */
+const STEP_MS = 420
+
+type TableEnv = { DB: D1Database; TABLES: DurableObjectNamespace<CardTable> }
+
+type Saved = {
+  code: string
+  table: TableState
+  /** Who sits in each seat (user ids), and their names. */
+  ids: (string | null)[]
+  names: string[]
+  /** The chips each seat's account was last written with. */
+  paid: number[]
+  ready: boolean[]
+  /** When each seat's player went (epoch ms); 0 while they are here. */
+  away: number[]
+  clock: 'bet' | 'insurance' | 'turn' | null
+  /** When the clock runs out (epoch ms). */
+  deadline: number
+  touched: number
+}
+
+/** Shuffles from the platform's random numbers: nobody can work the shoe out. */
+const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
+
+export class CardTable extends DurableObject<TableEnv> {
+  saved: Saved | null = null
+  table: Table | null = null
+
+  constructor(ctx: DurableObjectState, env: TableEnv) {
+    super(ctx, env)
+    ctx.blockConcurrencyWhile(async () => {
+      this.saved = (await ctx.storage.get<Saved>('table')) ?? null
+      if (this.saved) this.table = new Table({ rnd }, this.saved.table)
+    })
+  }
+
+  /** Called by the Worker for a new code. False if the code is already a table. */
+  async create(code: string) {
+    if (this.saved) return false
+    this.table = new Table({ rnd })
+    this.saved = {
+      code,
+      table: this.table.state(),
+      ids: Array(SEAT_COUNT).fill(null),
+      names: Array(SEAT_COUNT).fill(''),
+      paid: Array(SEAT_COUNT).fill(0),
+      ready: Array(SEAT_COUNT).fill(false),
+      away: Array(SEAT_COUNT).fill(0),
+      clock: null,
+      deadline: 0,
+      touched: Date.now(),
+    }
+    await this.save()
+    await this.ctx.storage.setAlarm(Date.now() + IDLE_MS)
+    return true
+  }
+
+  /** Whether this player still has a seat here (to go back to it). */
+  async back(id: string) {
+    return !!this.saved && this.saved.ids.includes(id)
+  }
+
+  async fetch(request: Request) {
+    const id = request.headers.get('X-User-Id') ?? ''
+    const [client, server] = Object.values(new WebSocketPair())
+    const saved = this.saved
+    if (!saved || !this.table || !isUserId(id)) {
+      // Accepted only to say why, then closed.
+      server.accept()
+      send(server, { t: 'error', code: 'missing' })
+      server.close(4004, 'missing')
+      return new Response(null, { status: 101, webSocket: client })
+    }
+    // The same player in another tab: the newer one is the one at the table.
+    for (const old of this.ctx.getWebSockets(id)) {
+      send(old, { t: 'error', code: 'replaced' })
+      old.close(4000, 'replaced')
+    }
+    this.ctx.acceptWebSocket(server, [id])
+    const name = decodeURIComponent(request.headers.get('X-User-Name') ?? '')
+    server.serializeAttachment({ name })
+    const seat = saved.ids.indexOf(id)
+    if (seat >= 0) {
+      saved.away[seat] = 0
+      saved.names[seat] = name
+    }
+    saved.touched = Date.now()
+    // Back at the table on their own turn: their clock starts again (if there is one: see after).
+    if (seat >= 0 && saved.clock === 'turn' && this.table.turn === seat) saved.deadline = Date.now() + TURN_MS
+    send(server, { t: 'hello', snap: hidden(this.table.snap()), info: this.info() })
+    await this.after()
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
+    const saved = this.saved
+    const table = this.table
+    if (!saved || !table || typeof data !== 'string' || data.length > 500) return
+    let msg: ToTable
+    try {
+      msg = JSON.parse(data)
+    } catch {
+      return
+    }
+    const id = this.ctx.getTags(ws)[0]
+    const seat = saved.ids.indexOf(id)
+    saved.touched = Date.now()
+    const wasDone = table.phase === 'done'
+
+    if (msg.t === 'sit') {
+      const s = msg.seat
+      if (seat >= 0 || !Number.isInteger(s) || s < 0 || s >= SEAT_COUNT || saved.ids[s]) return
+      // The account's chips come to the table with it (none if they are at another).
+      const out = await this.checkOut(id)
+      if (typeof out === 'string') return send(ws, { t: 'elsewhere', code: out })
+      if (out === null) return
+      if (saved.ids[s] || saved.ids.includes(id) || !table.sit(s, out)) {
+        await this.checkIn(id, out)
+        return
+      }
+      saved.ids[s] = id
+      saved.names[s] = (ws.deserializeAttachment() as { name?: string } | null)?.name ?? ''
+      saved.paid[s] = out
+      saved.ready[s] = false
+      saved.away[s] = 0
+    } else if (seat < 0) {
+      // Watching only: nothing else to say.
+      return
+    } else if (msg.t === 'leave') {
+      if (!(await this.stand(seat))) return
+    } else if (msg.t === 'chip') {
+      if (!CHIPS.includes(msg.chip as Chip)) return
+      if (!(msg.off ? table.removeChip(seat, msg.chip) : table.addChip(seat, msg.chip))) return
+      saved.ready[seat] = false
+    } else if (msg.t === 'clear') {
+      if (!table.clearBet(seat)) return
+      saved.ready[seat] = false
+    } else if (msg.t === 'rebet') {
+      if ((msg.times !== 1 && msg.times !== 2) || !table.rebet(seat, msg.times)) return
+      saved.ready[seat] = false
+    } else if (msg.t === 'ready') {
+      if (table.phase !== 'bet' && table.phase !== 'done') return
+      if (!table.bet(seat) && !table.rebet(seat, 1)) return
+    } else if (msg.t === 'insure') {
+      if (!table.insure(seat, !!msg.take)) return
+    } else if (msg.t === 'move') {
+      const ok =
+        msg.move === 'hit' ? table.hit(seat)
+        : msg.move === 'stand' ? table.stand(seat)
+        : msg.move === 'double' ? table.double(seat)
+        : msg.move === 'split' ? table.split(seat)
+        : false
+      if (!ok) return
+    } else if (msg.t === 'refill') {
+      const s = table.seat(seat)
+      if (!s || s.bankroll + table.bet(seat) >= CHIPS[0] || !table.refill(seat, START)) return
+    } else return
+
+    // The first chip of a new round clears the last one away: nobody is ready for it yet.
+    if (wasDone && table.phase === 'bet') saved.ready.fill(false)
+    if (msg.t === 'ready') saved.ready[seat] = true
+    await this.after()
+  }
+
+  async webSocketClose(ws: WebSocket) {
+    const saved = this.saved
+    if (!saved || !this.table) return
+    const id = this.ctx.getTags(ws)[0]
+    const seat = saved.ids.indexOf(id)
+    if (seat >= 0 && !this.online(seat, ws)) saved.away[seat] = Date.now()
+    saved.touched = Date.now()
+    await this.after()
+  }
+
+  async webSocketError(ws: WebSocket) {
+    await this.webSocketClose(ws)
+  }
+
+  async alarm() {
+    const saved = this.saved
+    const table = this.table
+    if (!saved || !table) return
+    const now = Date.now()
+    if (this.sockets().length === 0 && now - saved.touched >= IDLE_MS) {
+      // (Anyone still sat here by now has had their chips' round played out: they go back to their accounts.)
+      for (let s = 0; s < SEAT_COUNT; s++) {
+        const id = saved.ids[s]
+        if (id) await this.checkIn(id, table.chipsOf(s))
+      }
+      await this.ctx.storage.deleteAll()
+      this.saved = null
+      this.table = null
+      return
+    }
+    // Players gone too long give up their seats, once their chips are not in play.
+    for (let s = 0; s < SEAT_COUNT; s++) if (saved.ids[s] && saved.away[s] && now - saved.away[s] >= HOLD_MS) await this.stand(s)
+    if (saved.clock && now >= saved.deadline) {
+      if (saved.clock === 'bet') this.deal()
+      else if (saved.clock === 'insurance') table.declineInsurance()
+      else table.standAll(table.turn)
+      saved.clock = null
+    }
+    await this.after()
+  }
+
+  // ── The game ──────────────────────────────────────────────────────────────
+
+  /** Deals: players not here take their chips back off the circle and sit the round out. */
+  private deal() {
+    const saved = this.saved!
+    const table = this.table!
+    for (let s = 0; s < SEAT_COUNT; s++) if (saved.ids[s] && !this.online(s)) table.clearBet(s)
+    table.deal()
+  }
+
+  /** After any change: the deal if everyone is ready, the clocks, and the players told. */
+  private async after() {
+    const saved = this.saved!
+    const table = this.table!
+    if (table.phase === 'bet' && table.canDeal()) {
+      const here = saved.ids.map((id, s) => !!id && this.online(s))
+      if (here.some(Boolean) && here.every((h, s) => !h || saved.ready[s])) this.deal()
+    }
+    const events = table.drain()
+    // Each clock starts once the players have seen what came before it. Alone at the table, only a
+    // player who has gone is timed.
+    const shown = Date.now() + events.length * STEP_MS
+    const was = saved.clock
+    const crowd = saved.ids.filter(Boolean).length >= 2
+    const gone = (s: number) => !!saved.ids[s] && !this.online(s)
+    if (!crowd && !(table.phase === 'play' && gone(table.turn)) && !(table.phase === 'insurance' && saved.ids.some((_, s) => table.asked(s) && gone(s)))) {
+      saved.clock = null
+    } else if (table.phase === 'bet') {
+      if (!table.canDeal()) saved.clock = null
+      else if (was !== 'bet') {
+        saved.clock = 'bet'
+        saved.deadline = shown + BET_MS
+      }
+    } else if (table.phase === 'insurance') {
+      if (was !== 'insurance') {
+        saved.clock = 'insurance'
+        saved.deadline = shown + INSURANCE_MS
+      }
+    } else if (table.phase === 'play') {
+      // A clock for each decision.
+      if (was !== 'turn' || events.length) {
+        saved.clock = 'turn'
+        saved.deadline = shown + (this.online(table.turn) ? TURN_MS : AWAY_TURN_MS)
+      }
+    } else saved.clock = null
+    if (table.phase !== 'bet' && table.phase !== 'done') saved.ready.fill(false)
+
+    saved.table = table.state()
+    await this.payOut()
+    if (events.length) this.broadcastEvents(events)
+    else this.broadcast({ t: 'info', info: this.info() })
+    await this.save()
+    await this.schedule()
+  }
+
+  // ── Accounts ──────────────────────────────────────────────────────────────
+
+  /**
+   * The account's chips, now at this table; or the code of another table it is still sat at (an
+   * account at a table it has no seat at any more is taken from it); null for no account.
+   */
+  private async checkOut(id: string): Promise<number | string | null> {
+    const db = this.env.DB
+    const code = this.saved!.code
+    const take = (at: string | null) =>
+      db.prepare('UPDATE users SET at = ? WHERE id = ? AND at IS ? RETURNING chips').bind(code, id, at).first<{ chips: number }>()
+    const row = await db.prepare('SELECT at FROM users WHERE id = ?').bind(id).first<{ at: string | null }>()
+    if (!row) return null
+    if (row.at && row.at !== code && (await this.env.TABLES.getByName(row.at).back(id))) return row.at
+    return (await take(row.at))?.chips ?? null
+  }
+
+  /** The chips back to the account, which leaves this table. */
+  private async checkIn(id: string, chips: number) {
+    await this.env.DB.prepare('UPDATE users SET chips = ?, at = NULL WHERE id = ? AND at = ?').bind(chips, id, this.saved!.code).run()
+  }
+
+  /** The seat's player gets up, their chips back to their account (not while they are in play). */
+  private async stand(s: number) {
+    const saved = this.saved!
+    const table = this.table!
+    const id = saved.ids[s]
+    const chips = table.chipsOf(s)
+    if (!id || !table.leave(s)) return false
+    saved.ids[s] = null
+    saved.names[s] = ''
+    saved.ready[s] = false
+    saved.away[s] = 0
+    await this.checkIn(id, chips)
+    return true
+  }
+
+  /** The accounts written with their chips, while none are in play. */
+  private async payOut() {
+    const saved = this.saved!
+    const table = this.table!
+    if (table.phase !== 'bet' && table.phase !== 'done') return
+    const writes: D1PreparedStatement[] = []
+    for (let s = 0; s < SEAT_COUNT; s++) {
+      const id = saved.ids[s]
+      const chips = table.chipsOf(s)
+      if (!id || chips === saved.paid[s]) continue
+      saved.paid[s] = chips
+      writes.push(this.env.DB.prepare('UPDATE users SET chips = ? WHERE id = ? AND at = ?').bind(chips, id, saved.code))
+    }
+    if (writes.length) await this.env.DB.batch(writes)
+  }
+
+  private info(except?: WebSocket): Info {
+    const saved = this.saved!
+    const table = this.table!
+    const turn = table.turn
+    return {
+      players: saved.ids.map((id, s) => {
+        const seat = table.seat(s)
+        return id && seat ? { id, name: saved.names[s], online: this.online(s, except), ready: saved.ready[s], lastBet: seat.lastBet, asked: table.asked(s) } : null
+      }),
+      phase: table.phase,
+      turn,
+      clock: saved.clock ? { kind: saved.clock, left: Math.max(0, saved.deadline - Date.now()) } : null,
+      moves: turn >= 0 ? { double: table.canDouble(turn), split: table.canSplit(turn) } : null,
+    }
+  }
+
+  // ── Plumbing ──────────────────────────────────────────────────────────────
+
+  private sockets(except?: WebSocket) {
+    return this.ctx.getWebSockets().filter((ws) => ws !== except && ws.readyState === WebSocket.OPEN)
+  }
+
+  /** The seat's player is here (a socket open), leaving out `except` (one closing). */
+  private online(s: number, except?: WebSocket) {
+    const id = this.saved!.ids[s]
+    return !!id && this.ctx.getWebSockets(id).some((ws) => ws !== except && ws.readyState === WebSocket.OPEN)
+  }
+
+  private broadcastEvents(events: TableEvent[]) {
+    this.broadcast({ t: 'play', events: events.map((e) => ({ kind: e.kind, snap: hidden(e.snap) })), info: this.info() })
+  }
+
+  private broadcast(msg: FromTable, except?: WebSocket) {
+    const data = JSON.stringify(msg)
+    for (const ws of this.sockets(except)) ws.send(data)
+  }
+
+  private async save() {
+    if (this.saved) await this.ctx.storage.put('table', this.saved)
+  }
+
+  /** One alarm: the clock, a seat held for a player who went, or the table cleared once everybody has gone. */
+  private async schedule() {
+    const saved = this.saved
+    if (!saved) return
+    const times = [saved.touched + IDLE_MS]
+    if (this.sockets().length && saved.clock) times.push(saved.deadline)
+    {
+      // (A seat whose chips are in play is given up once the round is over: see after.)
+      for (let s = 0; s < SEAT_COUNT; s++) {
+        if (saved.ids[s] && saved.away[s] && !(this.table?.playing(s) && saved.away[s] + HOLD_MS <= Date.now())) times.push(saved.away[s] + HOLD_MS)
+      }
+    }
+    await this.ctx.storage.setAlarm(Math.max(Date.now() + 50, Math.min(...times)))
+  }
+}
+
+function send(ws: WebSocket, msg: FromTable) {
+  try {
+    ws.send(JSON.stringify(msg))
+  } catch {
+    // Closed already.
+  }
+}

@@ -4,7 +4,10 @@ export type Suit = 's' | 'h' | 'd' | 'c'
 /** 1 is the ace, 11 to 13 the jack, queen and king. */
 export type Rank = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13
 
-/** A card, and which one of the shoe it is (`id`: unique in a shoe, so a card on the table is known by it). */
+/**
+ * A card, and which one of the shoe it is: `id` is its place in the shoe once shuffled, so a card on
+ * the table is known by it, and a card face down tells nothing by it.
+ */
 export type Card = { rank: Rank; suit: Suit; id: number }
 
 export const SUITS: Suit[] = ['s', 'h', 'd', 'c']
@@ -46,7 +49,19 @@ export class Shoe {
       const j = Math.floor(rnd() * (i + 1))
       ;[this.cards[i], this.cards[j]] = [this.cards[j], this.cards[i]]
     }
+    this.cards.forEach((c, i) => (c.id = i))
     this.cut = Math.round(this.cards.length * penetration)
+  }
+
+  /** The shoe as data, and back (an online table's, kept between its wakings). */
+  state() {
+    return { cards: this.cards, next: this.next, cut: this.cut }
+  }
+
+  static restore(s: { cards: Card[]; next: number; cut: number }) {
+    const shoe = Object.create(Shoe.prototype) as Shoe
+    Object.assign(shoe, { cards: s.cards, next: s.next, cut: s.cut, decks: Math.round(s.cards.length / 52) })
+    return shoe
   }
 
   draw(): Card {

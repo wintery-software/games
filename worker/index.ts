@@ -1,8 +1,10 @@
-// games.wintery.io: the static site, plus online rooms for eight-ball.
+// games.wintery.io: the static site, plus online rooms for eight-ball and online blackjack tables.
 //
 //   POST /api/rooms            makes a room and answers { code }
 //   GET  /api/rooms/:code/ws   joins it over a WebSocket (?id=<user id>)
 //   GET  /api/rooms/:code      answers { back }: whether that player should go back in (?id=<user id>)
+//
+//   POST /api/tables, GET /api/tables/:code/ws, GET /api/tables/:code: the same for blackjack (worker/cards.ts).
 //
 // Each room is one Durable Object. It holds the table, plays every shot itself with the same
 // physics and rules as the page, and passes each player's aim to the other as it changes.
@@ -12,10 +14,15 @@ import { DurableObject } from 'cloudflare:workers'
 import { CODE_ALPHABET, CODE_LENGTH, ROOM_CLOCKS, isCode, isUserId, type FromRoom, type Seats, type Stroke, type ToRoom } from '../src/game/net'
 import { DT, MAX_SPEED, cloneBalls, freeSpot, isMoving, kick, newEvents, step, type Ball, type Sim } from '../src/game/physics'
 import { apply, judge, newBalls, newRules, other, timeOut, type Player, type Rules } from '../src/game/rules'
+import { handleAuth, userOf, type AuthEnv } from './auth'
+import { CardTable } from './cards'
 
-interface Env {
+export { CardTable }
+
+interface Env extends AuthEnv {
   ASSETS: Fetcher
   ROOMS: DurableObjectNamespace<Room>
+  TABLES: DurableObjectNamespace<CardTable>
 }
 
 /** A room nobody is in is removed after this long. */
@@ -45,6 +52,19 @@ type Saved = {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
+    const auth = await handleAuth(request, env)
+    if (auth) return auth
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
+    // Every room and table is for players signed in.
+    const user = await userOf(request, env)
+    if (!user) return new Response('Signed out', { status: 401 })
+    /** The request on to a room or table, saying who it is from (set here only: the objects are reached through this Worker alone). */
+    const as = () => {
+      const r = new Request(request)
+      r.headers.set('X-User-Id', user.id)
+      r.headers.set('X-User-Name', encodeURIComponent(user.name))
+      return r
+    }
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       const asked = (await request.json().catch(() => ({}))) as { clock?: unknown; assist?: unknown }
       const clock = typeof asked.clock === 'number' && ROOM_CLOCKS.includes(asked.clock) ? asked.clock : 30
@@ -59,17 +79,34 @@ export default {
     if (ws) {
       const code = ws[1].toUpperCase()
       if (!isCode(code) || request.headers.get('Upgrade') !== 'websocket') return new Response('Bad request', { status: 400 })
-      return env.ROOMS.getByName(code).fetch(request)
+      return env.ROOMS.getByName(code).fetch(as())
     }
     const peek = url.pathname.match(/^\/api\/rooms\/([^/]+)$/)
     if (peek && request.method === 'GET') {
       const code = peek[1].toUpperCase()
-      const id = url.searchParams.get('id') ?? ''
-      if (!isCode(code) || !isUserId(id)) return new Response('Bad request', { status: 400 })
-      return Response.json({ back: await env.ROOMS.getByName(code).back(id) })
+      if (!isCode(code)) return new Response('Bad request', { status: 400 })
+      return Response.json({ back: await env.ROOMS.getByName(code).back(user.id) })
     }
-    if (url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 })
-    return env.ASSETS.fetch(request)
+    if (url.pathname === '/api/tables' && request.method === 'POST') {
+      for (let i = 0; i < 8; i++) {
+        const code = newCode()
+        if (await env.TABLES.getByName(code).create(code)) return Response.json({ code })
+      }
+      return new Response('No table free', { status: 503 })
+    }
+    const tableWs = url.pathname.match(/^\/api\/tables\/([^/]+)\/ws$/)
+    if (tableWs) {
+      const code = tableWs[1].toUpperCase()
+      if (!isCode(code) || request.headers.get('Upgrade') !== 'websocket') return new Response('Bad request', { status: 400 })
+      return env.TABLES.getByName(code).fetch(as())
+    }
+    const tablePeek = url.pathname.match(/^\/api\/tables\/([^/]+)$/)
+    if (tablePeek && request.method === 'GET') {
+      const code = tablePeek[1].toUpperCase()
+      if (!isCode(code)) return new Response('Bad request', { status: 400 })
+      return Response.json({ back: await env.TABLES.getByName(code).back(user.id) })
+    }
+    return new Response('Not found', { status: 404 })
   },
 } satisfies ExportedHandler<Env>
 
@@ -125,7 +162,7 @@ export class Room extends DurableObject<Env> {
   }
 
   async fetch(request: Request) {
-    const id = new URL(request.url).searchParams.get('id') ?? ''
+    const id = request.headers.get('X-User-Id') ?? ''
     const [client, server] = Object.values(new WebSocketPair())
     const room = this.room
     let seat: Player | null = null

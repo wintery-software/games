@@ -1,15 +1,19 @@
 // The card room's things in 3D (three.js), at their real sizes in mm: cards, clay chips, the
-// dealer's chip tray, the shoe, the discard holder, and the blackjack table itself with its padded
-// armrest, the stools round it and the carpet under it. Printed surfaces come from art.ts.
+// dealer's chip tray, the shoe, the discard holder, the table's limit sign, and the blackjack table
+// itself with its padded armrest, and the carpet under it. Printed surfaces come from art.ts, and
+// what years of play have left on them (scratches, worn leather, the felt's nap) from wear.ts.
 //
 // Axes: X across the table (the player's right), Y up from the felt, Z towards the player.
 
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
+import { MAHOGANY, MAHOGANY_STRIP, lifted, mahoganyTexture } from '@/game/surfaces'
+
 import { CHIPS, type Chip } from './blackjack'
-import { ARC_R, ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, FELT_X, FELT_Z0, FELT_Z1, TABLE_CHORD, canvas, paintBack, paintCarpet, paintChipEdge, paintChipFace, paintFace, paintFelt } from './art'
+import { ARC_R, ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, FELT_X, FELT_Z0, FELT_Z1, SEATS, TABLE_CHORD, canvas, paintLimitSign, paintBack, paintCarpet, paintChipEdge, paintChipFace, paintFace, paintFelt } from './art'
 import { seeded, type Card } from './deck'
+import { armrestWear, cardFinish, feltNap, leatherSurface, scuffs } from './wear'
 
 export const CARD_T = 0.32
 /** How much a card lying on the felt is cupped: its long edges this much (mm) higher than its middle. */
@@ -96,9 +100,32 @@ export function cardGeometry() {
   return geo
 }
 
-/** Casino stock: a plastic-coated paper with a low sheen, which catches the lights as a card turns. */
+/** The cards' embossed finish (see wear.ts), one for every card: its picture over the card's 0–1. */
+let finish: THREE.Texture | undefined
+function cardFinishMap() {
+  if (!finish) {
+    const f = cardFinish()
+    finish = f.map
+    finish.repeat.set(CARD_W / f.mm, CARD_H / f.mm)
+  }
+  return finish
+}
+
+/**
+ * Casino stock: a plastic-coated paper with a low sheen, which catches the lights as a card turns,
+ * pressed with a fine dimpled finish (which shows in the sheen, not the print).
+ */
 function cardMaterial(map: THREE.Texture) {
-  return new THREE.MeshPhysicalMaterial({ map, alphaTest: 0.5, roughness: 0.42, specularIntensity: 0.7, clearcoat: 0.32, clearcoatRoughness: 0.3 })
+  return new THREE.MeshPhysicalMaterial({
+    map,
+    alphaTest: 0.5,
+    roughness: 0.42,
+    specularIntensity: 0.7,
+    clearcoat: 0.32,
+    clearcoatRoughness: 0.3,
+    normalMap: cardFinishMap(),
+    normalScale: new THREE.Vector2(0.18, 0.18),
+  })
 }
 
 const faces = new Map<string, THREE.MeshPhysicalMaterial>()
@@ -194,7 +221,6 @@ export const TRAY = { x: 0, z: TABLE_CHORD + 74, w: 520, d: 140, h: 26 }
 /** The tray's ten tubes, left to right, and what is in each. */
 export const TRAY_TUBES: Chip[] = [1000, 500, 100, 100, 25, 25, 5, 5, 1, 1]
 const TUBE_R = CHIP_D / 2 + 1.2
-const ONE = new THREE.Vector3(1, 1, 1)
 /** The shoe: where its mouth is, and which way it faces (radians about Y, 0 = towards the player). */
 export const SHOE = { x: 590, z: -300, turn: 1.91 }
 export const DISCARD = { x: -585, z: -295, turn: 0.35 }
@@ -246,85 +272,6 @@ function normalFromHeight(src: HTMLCanvasElement, k: number) {
   )
 }
 
-/** Leather's pebbled grain as a normal map, tiling. */
-function grainNormal(seed: number, cells = 14) {
-  const N = 256
-  const rnd = seeded(seed)
-  const pts: [number, number][] = []
-  for (let j = 0; j < cells; j++) for (let i = 0; i < cells; i++) pts.push([(i + 0.15 + rnd() * 0.7) / cells, (j + 0.15 + rnd() * 0.7) / cells])
-  const height = new Float32Array(N * N)
-  for (let y = 0; y < N; y++) {
-    for (let x = 0; x < N; x++) {
-      const u = (x + 0.5) / N
-      const v = (y + 0.5) / N
-      const gi = Math.floor(u * cells)
-      const gj = Math.floor(v * cells)
-      let f1 = 9
-      let f2 = 9
-      for (let dj = -1; dj <= 1; dj++) {
-        for (let di = -1; di <= 1; di++) {
-          const ci = (gi + di + cells) % cells
-          const cj = (gj + dj + cells) % cells
-          const [sx, sy] = pts[cj * cells + ci]
-          const d = Math.hypot(sx + Math.floor((gi + di) / cells) - u, sy + Math.floor((gj + dj) / cells) - v) * cells
-          if (d < f1) {
-            f2 = f1
-            f1 = d
-          } else if (d < f2) f2 = d
-        }
-      }
-      height[y * N + x] = Math.min(1, (f2 - f1) * 4) * (1 - 0.3 * f1 * f1)
-    }
-  }
-  const c = canvas(N, N, (g) => {
-    const img = g.createImageData(N, N)
-    for (let y = 0; y < N; y++) {
-      for (let x = 0; x < N; x++) {
-        const h = (dx: number, dy: number) => height[((y + dy + N) % N) * N + ((x + dx + N) % N)]
-        const nx = (h(-1, 0) - h(1, 0)) * 1.6
-        const ny = (h(0, -1) - h(0, 1)) * 1.6
-        const l = Math.hypot(nx, ny, 1)
-        const k = (y * N + x) * 4
-        img.data[k] = ((nx / l) * 0.5 + 0.5) * 255
-        img.data[k + 1] = ((-ny / l) * 0.5 + 0.5) * 255
-        img.data[k + 2] = (1 / l) * 0.5 * 255 + 127
-        img.data[k + 3] = 255
-      }
-    }
-    g.putImageData(img, 0, 0)
-  })
-  const t = texture(c, false)
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  return t
-}
-
-/** Lacquered mahogany: grain running along, in a strip that repeats. */
-function woodMap() {
-  const rnd = seeded(9)
-  const c = canvas(1024, 128, (g) => {
-    g.fillStyle = '#5a2412'
-    g.fillRect(0, 0, 1024, 128)
-    for (let i = 0; i < 60; i++) {
-      const y = rnd() * 128
-      const a1 = rnd() * 5
-      const k = 1 + Math.floor(rnd() * 3)
-      const p = rnd() * Math.PI * 2
-      g.strokeStyle = rnd() < 0.6 ? `rgba(30,8,0,${0.1 + rnd() * 0.2})` : `rgba(255,190,140,${0.05 + rnd() * 0.08})`
-      g.lineWidth = 0.6 + rnd() * 3
-      g.beginPath()
-      for (let x = 0; x <= 1024; x += 8) g.lineTo(x, y + Math.sin((x / 1024) * Math.PI * 2 * k + p) * a1)
-      g.stroke()
-    }
-    for (let i = 0; i < 1500; i++) {
-      g.fillStyle = `rgba(20,5,0,${0.15 + rnd() * 0.25})`
-      g.fillRect(rnd() * 1024, rnd() * 128, 2 + rnd() * 6, 0.7)
-    }
-  })
-  const t = texture(c)
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
-  return t
-}
-
 /** The felt's picture, as fine as the GPU allows up to 2.4 px a mm. */
 function feltMap(maxSize: number) {
   const k = Math.min(2.4, maxSize / (FELT_X * 2))
@@ -334,27 +281,90 @@ function feltMap(maxSize: number) {
 }
 
 /**
+ * A lathed rail's UVs in the wood's own measure (MAHOGANY_STRIP): round its arc (`phi` radians, measured
+ * at radius `r`) and down its profile `pts` (as given to the lathe, outside in).
+ */
+function woodUV(geo: THREE.BufferGeometry, pts: [number, number][], phi: number, r: number) {
+  // (The lathe takes the profile reversed: see buildTable's lathe. Its v is the point's index along it.)
+  const prof = pts.slice().reverse()
+  const along = [0]
+  for (let j = 1; j < prof.length; j++) along.push(along[j - 1] + Math.hypot(prof[j][0] - prof[j - 1][0], prof[j][1] - prof[j - 1][1]))
+  const uv = geo.getAttribute('uv')
+  for (let i = 0; i < uv.count; i++) {
+    const j = Math.round(uv.getY(i) * (prof.length - 1))
+    uv.setXY(i, (uv.getX(i) * phi * r) / MAHOGANY_STRIP.length, along[j] / MAHOGANY_STRIP.width)
+  }
+  uv.needsUpdate = true
+}
+
+/**
  * The table: printed felt, the padded black armrest round the players' arc over a mahogany
  * trim, and the dealer's straight wooden edge. Underneath, the apron, out of sight.
  */
 export function buildTable(maxTexture: number) {
   const group = new THREE.Group()
+  const nap = feltNap(23)
+  nap.map.repeat.set((FELT_X * 2) / nap.mm, (FELT_Z1 - FELT_Z0) / nap.mm)
   const felt = new THREE.Mesh(
     feltGeometry(),
-    new THREE.MeshPhysicalMaterial({ map: feltMap(maxTexture), roughness: 0.92, sheen: 0.5, sheenRoughness: 0.7, sheenColor: new THREE.Color('#2f7d5a'), specularIntensity: 0.25 }),
+    new THREE.MeshPhysicalMaterial({
+      map: feltMap(maxTexture),
+      normalMap: nap.map,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.94,
+      sheen: 0.6,
+      sheenRoughness: 0.65,
+      sheenColor: new THREE.Color('#2f7d5a'),
+      specularIntensity: 0.2,
+    }),
   )
   felt.receiveShadow = true
   group.add(felt)
 
-  // The armrest: a padded roll, turned round the arc's centre over the angles the arc spans.
+  // The armrest: a padded roll, turned round the arc's centre over the angles the arc spans. Its
+  // profile (r out from the felt's edge, y up): tucked into the felt at the inside, rising in a full
+  // roll (two panels and a top, welted where they meet) and falling to the wood at the outside.
   const a = Math.acos((TABLE_CHORD - ARC_Z) / ARC_R)
   const R = ARC_R
-  const pad: [number, number][] = [
-    [R - 6, -1], [R - 2, 8], [R + 4, 22], [R + 16, 38], [R + 36, 48], [R + 62, RAIL_TOP], [R + 90, RAIL_TOP - 3],
-    [R + 112, RAIL_TOP - 14], [R + 124, RAIL_TOP - 30], [R + 128, RAIL_TOP - 46], [R + 126, -6], [R + 120, -14],
-  ]
-  const lathe = (pts: [number, number][], mat: THREE.Material, seg = 160) => {
-    const geo = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg, -a, a * 2)
+  const roll: [number, number][] = []
+  roll.push([-6, -2], [-3, 4])
+  // The roll: a superellipse, fuller than a circle, from its inner side over the top to its outer.
+  const cx = 62
+  const cy = 12
+  const rx = 64
+  const ry = RAIL_TOP - cy
+  for (let k = 0; k <= 48; k++) {
+    const t = Math.PI - (k / 48) * Math.PI
+    const c = Math.cos(t)
+    const s = Math.sin(t)
+    roll.push([cx + rx * Math.sign(c) * Math.abs(c) ** 0.8, cy + ry * Math.abs(s) ** 0.8])
+  }
+  roll.push([cx + rx + 2, 0], [cx + rx, -10], [cx + rx - 6, -14])
+  // Evenly along its length, so the leather's picture (v down the profile) is not stretched anywhere.
+  const lens = [0]
+  for (let k = 1; k < roll.length; k++) lens.push(lens[k - 1] + Math.hypot(roll[k][0] - roll[k - 1][0], roll[k][1] - roll[k - 1][1]))
+  const total = lens[lens.length - 1]
+  const pad: [number, number][] = []
+  for (let k = 0, seg = 0; k <= 120; k++) {
+    const want = (k / 120) * total
+    while (seg < roll.length - 2 && lens[seg + 1] < want) seg++
+    const f = (want - lens[seg]) / (lens[seg + 1] - lens[seg] || 1)
+    pad.push([R + roll[seg][0] + (roll[seg + 1][0] - roll[seg][0]) * f, roll[seg][1] + (roll[seg + 1][1] - roll[seg][1]) * f])
+  }
+  // Where along the profile the welts are: a third of the way round the roll from each side.
+  const at = (t: number) => {
+    const p = [cx + rx * Math.sign(Math.cos(t)) * Math.abs(Math.cos(t)) ** 0.8, cy + ry * Math.abs(Math.sin(t)) ** 0.8]
+    let best = 0
+    pad.forEach(([r, y], k) => {
+      if (Math.hypot(r - R - p[0], y - p[1]) < Math.hypot(pad[best][0] - R - p[0], pad[best][1] - p[1])) best = k
+    })
+    // From the outer edge, as the lathe has it.
+    return 1 - best / 120
+  }
+  // (A lathe faces out to the right of the way its profile runs: from the outside in, so these face
+  // up and out. The picture's v runs the same way, from the outer edge.)
+  const lathe = (pts: [number, number][], mat: THREE.Material, seg = 240) => {
+    const geo = new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)).reverse(), seg, -a, a * 2)
     const m = new THREE.Mesh(geo, mat)
     m.position.z = ARC_Z
     m.castShadow = true
@@ -362,21 +372,44 @@ export function buildTable(maxTexture: number) {
     group.add(m)
     return m
   }
-  const leatherGrain = grainNormal(17, 18)
-  // The lathe's v runs along the profile, u round the arc: tile the grain about every 12 mm.
-  leatherGrain.repeat.set((2 * a * (R + 70)) / 12, 160 / 12)
-  const leather = new THREE.MeshPhysicalMaterial({ color: '#0b0a09', roughness: 0.48, normalMap: leatherGrain, normalScale: new THREE.Vector2(0.3, 0.3), clearcoat: 0.3, clearcoatRoughness: 0.4, specularIntensity: 0.6 })
+  const tile = 40
+  const surface = leatherSurface(17, total, tile, [at((Math.PI * 2) / 3), at(Math.PI / 3)])
+  surface.repeat.set(Math.round((2 * a * (R + cx)) / tile), 1)
+  const worn = armrestWear(31, -a, a, SEATS, at(Math.PI / 2), 0.5)
+  const leather = new THREE.MeshPhysicalMaterial({
+    color: '#1b1815',
+    map: worn.color,
+    roughness: 1,
+    roughnessMap: worn.rough,
+    normalMap: surface,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    clearcoat: 0.25,
+    clearcoatRoughness: 0.45,
+    specularIntensity: 0.6,
+  })
   lathe(pad, leather)
-  const wood = woodMap()
-  wood.repeat.set(6, 1)
-  const woodMat = new THREE.MeshPhysicalMaterial({ map: wood, roughness: 0.45, clearcoat: 1, clearcoatRoughness: 0.12 })
-  lathe([[R + 120, -14], [R + 132, -16], [R + 138, -26], [R + 138, -52], [R + 132, -60], [R + 40, -62]], woodMat)
+  // The pool table's lacquered mahogany (src/game/surfaces.ts), its UVs in the wood's own measure;
+  // the lacquer scuffed where dealers' and players' hands go.
+  const lacquer = scuffs(41, 0.1, 220)
+  lacquer.repeat.set(MAHOGANY_STRIP.length / 220, MAHOGANY_STRIP.width / 220)
+  const woodMat = new THREE.MeshPhysicalMaterial({
+    color: lifted(MAHOGANY),
+    map: mahoganyTexture(2),
+    roughness: 0.55,
+    specularIntensity: 0.4,
+    clearcoat: 1,
+    clearcoatRoughness: 1,
+    clearcoatRoughnessMap: lacquer,
+  })
+  const rim = cx + rx - 6
+  const trim: [number, number][] = [[R + rim, -14], [R + rim + 10, -15], [R + rim + 17, -22], [R + rim + 19, -34], [R + rim + 17, -50], [R + rim + 10, -58], [R + rim, -61], [R + 40, -62]]
+  woodUV(lathe(trim, woodMat).geometry, trim, a * 2, R + rim + 10)
 
   // The dealer's side: a straight wooden edge along the chord, its corners rounded.
   {
     const s = new THREE.Shape()
-    const x0 = -(R + 140)
-    const x1 = R + 140
+    const x0 = -(R + rim + 19)
+    const x1 = R + rim + 19
     const z0 = TABLE_CHORD - 110
     const z1 = TABLE_CHORD + 4
     const r = 40
@@ -387,23 +420,42 @@ export function buildTable(maxTexture: number) {
     s.lineTo(x0, -z1)
     s.lineTo(x0, -z0 - r)
     s.quadraticCurveTo(x0, -z0, x0 + r, -z0)
-    const geo = new THREE.ExtrudeGeometry(s, { depth: 54, bevelEnabled: true, bevelThickness: 6, bevelSize: 6, bevelSegments: 4, curveSegments: 12 })
+    // Its top a little proud of the felt, every edge rounded over.
+    const geo = new THREE.ExtrudeGeometry(s, { depth: 46, bevelEnabled: true, bevelThickness: 12, bevelSize: 10, bevelSegments: 8, curveSegments: 16 })
     geo.rotateX(-Math.PI / 2)
-    geo.translate(0, -60, 0)
+    geo.translate(0, -50, 0)
     const p = geo.getAttribute('position')
     const uv = geo.getAttribute('uv')
-    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / 600, p.getZ(i) / 140)
+    // The grain along it; across the top, and down the sides.
+    for (let i = 0; i < p.count; i++) uv.setXY(i, p.getX(i) / MAHOGANY_STRIP.length, (p.getZ(i) + p.getY(i)) / MAHOGANY_STRIP.width)
     const edge = new THREE.Mesh(geo, woodMat)
     edge.receiveShadow = true
+    edge.castShadow = true
     group.add(edge)
   }
   return group
 }
 
+/** How deep a tube is cut into the tray's top (mm), and the air between chips racked in it. */
+const TUBE_SINK = 4
+const TUBE_GAP = 0.12
+/** Chips one tube holds, end to end. */
+export const TUBE_HOLDS = Math.floor((TRAY.d - 12) / (CHIP_T + TUBE_GAP))
+
 /**
- * The dealer's chip tray: a smoked acrylic block with ten tubes running towards the player, each a
- * row of chips lying on their edges. Returns the tray and the chips in it (instanced, by value).
+ * Where chip k of tube i lies (world mm), counted from the back of the tube (the dealer's side):
+ * the middle of its back face, the chip on its edge in the tube's floor, its face towards the player.
  */
+export function tubeSlot(i: number, k: number) {
+  const pitch = TRAY.w / TRAY_TUBES.length
+  return {
+    x: TRAY.x - TRAY.w / 2 + pitch * (i + 0.5),
+    y: TRAY.h + TUBE_SINK - (TUBE_R - CHIP_D / 2),
+    z: TRAY.z - TRAY.d / 2 + 6 + k * (CHIP_T + TUBE_GAP),
+  }
+}
+
+/** The dealer's chip tray: a smoked acrylic block with ten tubes running towards the player (the chips in it are the room's). */
 export function buildTray() {
   const { w, d, h } = TRAY
   const group = new THREE.Group()
@@ -413,7 +465,7 @@ export function buildTray() {
   s.lineTo(w / 2, 0)
   s.lineTo(w / 2, h)
   const pitch = w / TRAY_TUBES.length
-  const sink = 4
+  const sink = TUBE_SINK
   for (let i = TRAY_TUBES.length - 1; i >= 0; i--) {
     const cx = -w / 2 + pitch * (i + 0.5)
     const dy = sink
@@ -431,39 +483,15 @@ export function buildTray() {
   s.closePath()
   const geo = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: true, bevelThickness: 2, bevelSize: 1.5, bevelSegments: 2, curveSegments: 8 })
   geo.translate(0, 0, -d / 2)
-  const acrylic = new THREE.MeshPhysicalMaterial({ color: '#0d0d0f', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, specularIntensity: 1 })
+  // (The extrusion's picture coordinates are mm.)
+  const worn = scuffs(52, 0.08)
+  worn.repeat.set(1 / 160, 1 / 160)
+  const acrylic = new THREE.MeshPhysicalMaterial({ color: '#0d0d0f', roughness: 1, roughnessMap: worn, clearcoat: 1, clearcoatRoughness: 0.6, clearcoatRoughnessMap: worn, specularIntensity: 1 })
   const tray = new THREE.Mesh(geo, acrylic)
   tray.receiveShadow = true
   tray.castShadow = true
   group.add(tray)
 
-  // The chips: each tube a row on their edges, faces towards the player, of some length.
-  const rnd = seeded(5)
-  const per = new Map<Chip, THREE.Matrix4[]>()
-  const m = new THREE.Matrix4()
-  const q = new THREE.Quaternion()
-  for (let i = 0; i < TRAY_TUBES.length; i++) {
-    const chip = TRAY_TUBES[i]
-    const cx = -w / 2 + pitch * (i + 0.5)
-    const n = Math.floor(24 + rnd() * 16)
-    const list = per.get(chip) ?? []
-    for (let k = 0; k < n; k++) {
-      // Lying on its edge, its axis (Y) along Z, resting in the tube's floor; each a little turned, as racked by hand.
-      q.setFromEuler(new THREE.Euler(Math.PI / 2, (rnd() - 0.5) * 0.02, rnd() * Math.PI * 2))
-      const z = d / 2 - 6 - (k + 1) * (CHIP_T + 0.05)
-      m.compose(new THREE.Vector3(cx, h + sink - (TUBE_R - CHIP_D / 2), z), q, ONE)
-      list.push(m.clone())
-    }
-    per.set(chip, list)
-  }
-  const chipGeo = chipGeometry()
-  for (const [chip, list] of per) {
-    const inst = new THREE.InstancedMesh(chipGeo, chipMaterials(chip), list.length)
-    list.forEach((mm, i) => inst.setMatrixAt(i, mm))
-    inst.castShadow = true
-    inst.receiveShadow = true
-    group.add(inst)
-  }
   group.position.set(TRAY.x, 0, TRAY.z)
   return group
 }
@@ -483,7 +511,9 @@ export function buildShoe() {
   // Along is +Z (back), up Y, across X.
   geo.rotateY(-Math.PI / 2)
   geo.translate(59, 0, 0)
-  const acrylic = new THREE.MeshPhysicalMaterial({ color: '#121214', roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.04, specularIntensity: 1 })
+  const worn = scuffs(53, 0.06)
+  worn.repeat.set(1 / 160, 1 / 160)
+  const acrylic = new THREE.MeshPhysicalMaterial({ color: '#121214', roughness: 1, roughnessMap: worn, clearcoat: 1, clearcoatRoughness: 0.6, clearcoatRoughnessMap: worn, specularIntensity: 1 })
   const body = new THREE.Mesh(geo, acrylic)
   body.castShadow = true
   body.receiveShadow = true
@@ -528,7 +558,8 @@ function stackSideMap() {
  */
 export function buildDiscard() {
   const group = new THREE.Group()
-  const clear = new THREE.MeshPhysicalMaterial({ color: '#a8b4c0', roughness: 0.05, transparent: true, opacity: 0.18, clearcoat: 1, depthWrite: false, side: THREE.DoubleSide })
+  const worn = scuffs(54, 0.05, 90)
+  const clear = new THREE.MeshPhysicalMaterial({ color: '#a8b4c0', roughness: 1, roughnessMap: worn, transparent: true, opacity: 0.18, clearcoat: 1, clearcoatRoughness: 0.6, clearcoatRoughnessMap: worn, depthWrite: false, side: THREE.DoubleSide })
   const W = CARD_W + 10
   const D = CARD_H + 10
   const H = 110
@@ -562,13 +593,46 @@ export function buildDiscard() {
   return { group, setDiscards, top }
 }
 
+/** Where the table's limit sign stands, on the dealer's side, left of the tray, facing the players. */
+export const SIGN = { x: -370, z: TABLE_CHORD + 62, turn: 0.12 }
+
+/** The table's limits, printed on a card in a clear acrylic stand. */
+export function buildLimitSign() {
+  const group = new THREE.Group()
+  const W = 100
+  const H = 76
+  const lean = 0.26
+  const print = new THREE.CanvasTexture(canvas(500, 380, (g) => paintLimitSign(g, 500, 380)))
+  print.colorSpace = THREE.SRGBColorSpace
+  print.anisotropy = anisotropy
+  const card = new THREE.Mesh(new THREE.PlaneGeometry(W - 8, H - 8), new THREE.MeshPhysicalMaterial({ map: print, roughness: 0.55, clearcoat: 0.6, clearcoatRoughness: 0.2 }))
+  const worn = scuffs(55, 0.05, 80)
+  const clear = new THREE.MeshPhysicalMaterial({ color: '#c4ccd4', roughness: 1, roughnessMap: worn, transparent: true, opacity: 0.22, clearcoat: 1, clearcoatRoughness: 0.5, clearcoatRoughnessMap: worn, depthWrite: false })
+  // The stand: a sheet bent into an L, leaning back, the card inside its front.
+  const front = new THREE.Mesh(new THREE.BoxGeometry(W, H, 3), clear)
+  const foot = new THREE.Mesh(new THREE.BoxGeometry(W, 3, 46), clear)
+  const face = new THREE.Group()
+  front.position.y = H / 2
+  card.position.set(0, H / 2, -1.7)
+  card.rotation.y = 0
+  face.add(front, card)
+  face.rotation.x = -lean
+  face.position.z = -20
+  foot.position.set(0, 1.5, 0)
+  card.castShadow = true
+  group.add(face, foot)
+  group.position.set(SIGN.x, 0, SIGN.z)
+  group.rotation.y = SIGN.turn
+  return group
+}
+
 /** The carpet under it all, the floor 760 mm below the felt. */
 export function buildFloor() {
   const t = texture(canvas(512, 512, (g) => paintCarpet(g, 512)))
   t.wrapS = t.wrapT = THREE.RepeatWrapping
   // A tile every 450 mm.
   t.repeat.set(6000 / 450, 6000 / 450)
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshStandardMaterial({ map: t, color: '#9a9a9a', roughness: 1 }))
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), new THREE.MeshStandardMaterial({ map: t, color: '#5c5c5c', roughness: 1 }))
   floor.rotation.x = -Math.PI / 2
   floor.position.y = -760
   floor.receiveShadow = true

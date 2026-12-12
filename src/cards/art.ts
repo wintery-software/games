@@ -104,29 +104,33 @@ function fillPip(g: G, suit: Suit, x: number, y: number, size: number, flip = fa
 
 const SERIF = '"Times New Roman", Times, "Liberation Serif", "Noto Serif", Georgia, serif'
 
-/** The corner: rank above a small pip, at the top left (and, turned round, the bottom right). */
+/**
+ * The corner: rank above its pip, at the top left (and, turned round, the bottom right). A casino
+ * deck's "jumbo" index, twice a home deck's, so the card reads across the table and on the cameras.
+ */
 function index(g: G, card: Card) {
   const label = rankLabel(card.rank)
   g.save()
-  g.font = `700 9.6px ${SERIF}`
+  g.font = `700 16px ${SERIF}`
   g.textAlign = 'center'
   g.textBaseline = 'alphabetic'
   // A 10 is squeezed to the width of one figure, as on a real card.
-  const squeeze = label.length > 1 ? 0.72 : 1
-  g.translate(5.6, 11.2)
-  g.scale(squeeze, 1.06)
+  const squeeze = label.length > 1 ? 0.6 : 1
+  g.translate(7.8, 16.6)
+  g.scale(squeeze, 1.05)
   g.fillText(label, 0, 0)
   g.restore()
-  fillPip(g, card.suit, 5.6, 16.4, 5.4)
+  fillPip(g, card.suit, 7.8, 25.2, 9)
 }
 
 /** Where the pips of 2 to 10 go, in mm on the card; those in the lower half are turned round. */
 function pipLayout(r: number): [number, number][] {
-  const L = 19.2
+  // Clear of the jumbo index in the corners.
+  const L = 21.5
   const M = CARD_W / 2
-  const R = CARD_W - 19.2
-  const top = 17.5
-  const bot = CARD_H - 17.5
+  const R = CARD_W - 21.5
+  const top = 16.5
+  const bot = CARD_H - 16.5
   const mid = CARD_H / 2
   const q1 = top + (bot - top) / 3
   const q2 = top + ((bot - top) * 2) / 3
@@ -337,6 +341,53 @@ function courtHalf(g: G, rank: Rank, suit: Suit, x0: number, y0: number, x1: num
   fillPip(g, suit, x0 + 3.6, y0 + 4.2, 4.6)
 }
 
+/**
+ * The ace of spades, in the old American manner: a great spade with a white line inside its edge and
+ * a fountain of white scrolls up its middle, in an oval wreath of scrolls between two fine rules.
+ */
+function aceOfSpades(g: G) {
+  const cx = CARD_W / 2
+  const cy = CARD_H / 2
+  g.lineCap = 'round'
+  g.strokeStyle = INK_BLACK
+  g.lineWidth = 0.3
+  for (const [rx, ry] of [[18.6, 22.2], [22.6, 26.2]]) {
+    g.beginPath()
+    g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2)
+    g.stroke()
+  }
+  g.lineWidth = 0.2
+  const n = 52
+  for (let k = 0; k < n; k++) {
+    const a = (k / n) * Math.PI * 2
+    scroll(g, cx + Math.cos(a) * 20.6, cy + Math.sin(a) * 24.2, a + (k % 2 ? 0.9 : -0.9), 3.4, k % 2 ? 1 : -1)
+  }
+  g.fillStyle = INK_BLACK
+  fillPip(g, 's', cx, cy, 31)
+  g.save()
+  pip(g, 's', cx, cy, 31)
+  g.clip()
+  g.strokeStyle = PAPER
+  g.lineWidth = 0.4
+  pip(g, 's', cx, cy - 0.4, 27.5)
+  g.stroke()
+  g.lineWidth = 0.32
+  for (const hand of [1, -1]) {
+    for (let k = 0; k < 4; k++) {
+      const y = cy + 7 - k * 4.6
+      const s = 8.5 - k * 1.3
+      scroll(g, cx, y, -Math.PI / 2 + hand * 1.05, s, -hand)
+    }
+  }
+  g.beginPath()
+  g.moveTo(cx, cy + 9)
+  g.lineTo(cx, cy - 10)
+  g.stroke()
+  g.fillStyle = PAPER
+  fillPip(g, 's', cx, cy - 12, 3.2)
+  g.restore()
+}
+
 /** A card's face (rounded corners clear), to fit a canvas of w × h px. */
 export function paintFace(g: G, card: Card, w: number, h: number) {
   g.save()
@@ -355,28 +406,19 @@ export function paintFace(g: G, card: Card, w: number, h: number) {
   const r = card.rank
   if (r === 1) {
     // The ace of spades is the deck's own, large and ornate; the other aces a plain large pip.
-    const size = card.suit === 's' ? 30 : 15
-    fillPip(g, card.suit, CARD_W / 2, CARD_H / 2, size)
-    if (card.suit === 's') {
-      g.strokeStyle = PAPER
-      g.lineWidth = 0.5
-      pip(g, 's', CARD_W / 2, CARD_H / 2 - 0.6, 22)
-      g.stroke()
-      g.strokeStyle = INK_BLACK
-      g.lineWidth = 0.3
-      g.beginPath()
-      g.ellipse(CARD_W / 2, CARD_H / 2, 19.5, 21.5, 0, 0, Math.PI * 2)
-      g.stroke()
-    }
+    if (card.suit === 's') aceOfSpades(g)
+    else fillPip(g, card.suit, CARD_W / 2, CARD_H / 2, 20)
   } else if (r <= 10) {
-    const size = 11
+    // A 9 and a 10 a little smaller, to fit their two middle pips.
+    const size = r >= 9 ? 12 : 13
     for (const [x, y] of pipLayout(r)) fillPip(g, card.suit, x, y, size, y > CARD_H / 2 + 0.5)
   } else {
     // The court: framed, its upper half and the same turned round.
-    const x0 = 11.6
-    const x1 = CARD_W - 11.6
-    const y0 = 12.2
-    const y1 = CARD_H - 12.2
+    // Clear of the jumbo index.
+    const x0 = 15.6
+    const x1 = CARD_W - 15.6
+    const y0 = 8
+    const y1 = CARD_H - 8
     const ym = CARD_H / 2
     g.save()
     g.beginPath()
@@ -405,76 +447,164 @@ export function paintFace(g: G, card: Card, w: number, h: number) {
   g.restore()
 }
 
+/** A scroll, stroked: a stem that curls round into a spiral, from (x, y), facing `a`, `s` long; `hand` ±1 the way it curls. */
+function scroll(g: G, x: number, y: number, a: number, s: number, hand: number) {
+  g.save()
+  g.translate(x, y)
+  g.rotate(a)
+  g.scale(s, s * hand)
+  g.beginPath()
+  g.moveTo(0, 0)
+  g.bezierCurveTo(0.35, -0.05, 0.62, 0.05, 0.72, 0.28)
+  g.bezierCurveTo(0.8, 0.48, 0.62, 0.6, 0.5, 0.5)
+  g.bezierCurveTo(0.42, 0.42, 0.5, 0.33, 0.58, 0.38)
+  g.restore()
+  g.stroke()
+}
+
 /**
- * The deck's back: a white border round a deep red panel of fine diamond lattice, a double rule
- * inside its edge and a medallion in the middle (the same turned round, so it has no up or down).
+ * The deck's back, in the classic American poker style: a white border round a field of fine red line
+ * work — scrolls curling out from every crossing of a lattice — framed by a ribbon of scrollwork, with
+ * a rosette in each corner and an oval medallion in the middle. Drawn the same turned round, so it has
+ * no up or down. (The pattern is this deck's own.)
  */
-export function paintBack(g: G, w: number, h: number, color = '#9c1a2b') {
+export function paintBack(g: G, w: number, h: number, color = '#b3122e') {
   g.save()
   g.clearRect(0, 0, w, h)
   g.scale(w / CARD_W, h / CARD_H)
   paper(g, seeded(3))
-  const m = 3.6
-  rounded(g, m, m, CARD_W - m * 2, CARD_H - m * 2, 1.6)
+  const cx = CARD_W / 2
+  const cy = CARD_H / 2
+  const m = 4.2
+  const x0 = m
+  const y0 = m
+  const x1 = CARD_W - m
+  const y1 = CARD_H - m
+  g.lineCap = 'round'
+  g.lineJoin = 'round'
+
+  // The field: red, and white line work over it.
+  rounded(g, x0, y0, x1 - x0, y1 - y0, 1.2)
   g.fillStyle = color
   g.fill()
   g.save()
   g.clip()
-  // The lattice: two sets of fine diagonals, and a dot where they cross.
-  g.strokeStyle = 'rgba(255, 236, 228, 0.55)'
-  g.lineWidth = 0.22
-  const step = 2.6
+  const white = 'rgba(255, 250, 244, 0.92)'
+  g.strokeStyle = white
+  const curl = (x: number, y: number, a: number, s: number, hand: number) => scroll(g, x, y, a, s, hand)
+  // Every 5 mm a knot of four scrolls, one to each side, and a diamond lattice joining the knots.
+  const step = 5
+  g.lineWidth = 0.2
   g.beginPath()
   for (let k = -CARD_H; k < CARD_W + CARD_H; k += step) {
-    g.moveTo(k, 0)
-    g.lineTo(k - CARD_H, CARD_H)
-    g.moveTo(k - CARD_H, 0)
-    g.lineTo(k, CARD_H)
+    g.moveTo(cx + k - CARD_H, cy - CARD_H)
+    g.lineTo(cx + k + CARD_H, cy + CARD_H)
+    g.moveTo(cx + k + CARD_H, cy - CARD_H)
+    g.lineTo(cx + k - CARD_H, cy + CARD_H)
   }
   g.stroke()
-  g.fillStyle = 'rgba(255, 236, 228, 0.7)'
-  for (let y = 0; y < CARD_H; y += step) {
-    for (let x = (Math.round(y / step) % 2) * (step / 2); x < CARD_W; x += step) {
+  g.lineWidth = 0.17
+  for (let j = -30; j <= 30; j++) {
+    for (let i = -30; i <= 30; i++) {
+      // The knots sit where the lattice's lines cross: on a grid turned 45°.
+      const x = cx + (i + j) * (step / 2)
+      const y = cy + (j - i) * (step / 2)
+      if (x < x0 - 3 || x > x1 + 3 || y < y0 - 3 || y > y1 + 3) continue
+      for (let q = 0; q < 4; q++) {
+        const a = (q * Math.PI) / 2
+        curl(x, y, a, 2.1, 1)
+        curl(x, y, a, 2.1, -1)
+      }
       g.beginPath()
       g.arc(x, y, 0.32, 0, Math.PI * 2)
+      g.fillStyle = white
       g.fill()
     }
   }
   g.restore()
-  g.strokeStyle = PAPER
-  g.lineWidth = 0.5
-  rounded(g, m + 1.6, m + 1.6, CARD_W - m * 2 - 3.2, CARD_H - m * 2 - 3.2, 1)
+
+  // The frame: a red band with a running scroll along it, white rules either side.
+  const band = 2.6
+  g.lineWidth = band
+  g.strokeStyle = color
+  rounded(g, x0 + 2.4 + band / 2, y0 + 2.4 + band / 2, x1 - x0 - 4.8 - band, y1 - y0 - 4.8 - band, 1)
   g.stroke()
-  g.lineWidth = 0.22
-  rounded(g, m + 2.5, m + 2.5, CARD_W - m * 2 - 5, CARD_H - m * 2 - 5, 0.8)
+  g.strokeStyle = white
+  g.lineWidth = 0.3
+  rounded(g, x0 + 2.4, y0 + 2.4, x1 - x0 - 4.8, y1 - y0 - 4.8, 1.4)
   g.stroke()
-  // The medallion.
-  const cx = CARD_W / 2
-  const cy = CARD_H / 2
+  rounded(g, x0 + 2.4 + band, y0 + 2.4 + band, x1 - x0 - 4.8 - band * 2, y1 - y0 - 4.8 - band * 2, 0.8)
+  g.stroke()
+  g.lineWidth = 0.16
+  const run = (ax: number, ay: number, bx: number, by: number) => {
+    const len = Math.hypot(bx - ax, by - ay)
+    const n = Math.round(len / 2.4)
+    const a = Math.atan2(by - ay, bx - ax)
+    for (let k = 0; k < n; k++) {
+      const t = (k + 0.5) / n
+      curl(ax + (bx - ax) * t, ay + (by - ay) * t, a, 1.5, k % 2 ? 1 : -1)
+    }
+  }
+  const r0 = 2.4 + band / 2
+  run(x0 + r0 + 3, y0 + r0, x1 - r0 - 3, y0 + r0)
+  run(x1 - r0 - 3, y1 - r0, x0 + r0 + 3, y1 - r0)
+  run(x1 - r0, y0 + r0 + 3, x1 - r0, y1 - r0 - 3)
+  run(x0 + r0, y1 - r0 - 3, x0 + r0, y0 + r0 + 3)
+  // A rosette at each corner.
+  for (const [x, y] of [[x0 + r0, y0 + r0], [x1 - r0, y0 + r0], [x0 + r0, y1 - r0], [x1 - r0, y1 - r0]]) {
+    g.beginPath()
+    g.arc(x, y, 2.6, 0, Math.PI * 2)
+    g.fillStyle = color
+    g.fill()
+    g.lineWidth = 0.3
+    g.stroke()
+    g.lineWidth = 0.18
+    for (let k = 0; k < 8; k++) {
+      const a = (k * Math.PI) / 4
+      g.beginPath()
+      g.ellipse(x + Math.cos(a) * 1.25, y + Math.sin(a) * 1.25, 1.05, 0.45, a, 0, Math.PI * 2)
+      g.stroke()
+    }
+    g.beginPath()
+    g.arc(x, y, 0.45, 0, Math.PI * 2)
+    g.fillStyle = white
+    g.fill()
+  }
+
+  // The medallion: an oval of red, ringed in white, with a wreath of scrolls and a star of eight points.
+  const rx = 10.5
+  const ry = 14
   g.beginPath()
-  g.ellipse(cx, cy, 11, 14, 0, 0, Math.PI * 2)
+  g.ellipse(cx, cy, rx + 1.4, ry + 1.4, 0, 0, Math.PI * 2)
   g.fillStyle = color
   g.fill()
-  g.strokeStyle = PAPER
-  g.lineWidth = 0.6
+  g.strokeStyle = white
+  g.lineWidth = 0.35
   g.stroke()
-  g.lineWidth = 0.25
+  g.lineWidth = 0.2
   g.beginPath()
-  g.ellipse(cx, cy, 9.4, 12.4, 0, 0, Math.PI * 2)
+  g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2)
   g.stroke()
-  g.fillStyle = PAPER
-  for (const flip of [false, true]) {
-    g.save()
-    if (flip) {
-      g.translate(cx, cy)
-      g.rotate(Math.PI)
-      g.translate(-cx, -cy)
-    }
-    fillPip(g, 's', cx, cy - 6, 5.4)
-    g.restore()
+  g.lineWidth = 0.16
+  for (let k = 0; k < 28; k++) {
+    const a = (k / 28) * Math.PI * 2
+    curl(cx + Math.cos(a) * (rx - 1.2), cy + Math.sin(a) * (ry - 1.2), a + Math.PI / 2, 1.6, k % 2 ? 1 : -1)
   }
-  fillPip(g, 'h', cx - 4.6, cy, 4.2)
-  fillPip(g, 'd', cx + 4.6, cy, 4.2)
+  g.beginPath()
+  for (let k = 0; k < 16; k++) {
+    const a = (k / 16) * Math.PI * 2 - Math.PI / 2
+    const r = k % 2 ? 2.6 : 7.4
+    g.lineTo(cx + Math.cos(a) * r * 0.85, cy + Math.sin(a) * r)
+  }
+  g.closePath()
+  g.fillStyle = white
+  g.fill()
+  g.beginPath()
+  g.ellipse(cx, cy, 2.2, 2.6, 0, 0, Math.PI * 2)
+  g.fillStyle = color
+  g.fill()
+  g.lineWidth = 0.25
+  g.stroke()
   g.restore()
 }
 
@@ -709,6 +839,54 @@ export function paintFelt(g: G, w: number, h: number) {
     g.fillStyle = gr
     g.fillRect(x - r, z - r, r * 2, r * 2)
   }
+  // Years of play, in the cloth itself (its colour, not light on it): where forearms and chips are
+  // pushed about in front of each seat and the dealer's hands work, the nap is rubbed flat and its dye
+  // faded paler; in the circles, the rings stacks of chips leave; and lint, and the odd speck of dirt.
+  const fade = (x: number, z: number, rx: number, rz: number, turn: number, alpha: number) => {
+    g.save()
+    g.translate(x, z)
+    g.rotate(turn)
+    g.scale(rx, rz)
+    const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1)
+    gr.addColorStop(0, `rgba(120,150,130,${alpha})`)
+    gr.addColorStop(0.6, `rgba(120,150,130,${alpha * 0.45})`)
+    gr.addColorStop(1, 'rgba(120,150,130,0)')
+    g.fillStyle = gr
+    g.fillRect(-1, -1, 2, 2)
+    g.restore()
+  }
+  for (const a of SEATS) {
+    const [x, z] = onArc(a, SEAT_R + 120)
+    fade(x, z, 150 + rnd() * 40, 75 + rnd() * 20, -a, 0.06 + rnd() * 0.03)
+    const [cx, cz] = onArc(a, SEAT_R)
+    fade(cx, cz, 60, 60, 0, 0.04)
+  }
+  fade(0, TABLE_CHORD + 200, 330, 85, 0, 0.06)
+  for (const a of SEATS) {
+    const [x, z] = onArc(a, SEAT_R)
+    for (let k = 0; k < 3; k++) {
+      g.beginPath()
+      g.arc(x + (rnd() - 0.5) * 18, z + (rnd() - 0.5) * 18, CHIP_D / 2 - 0.5, 0, Math.PI * 2)
+      g.strokeStyle = `rgba(150,175,160,${0.03 + rnd() * 0.03})`
+      g.lineWidth = 1.2
+      g.stroke()
+    }
+  }
+  g.lineCap = 'round'
+  for (let i = 0; i < 160; i++) {
+    const x = (rnd() - 0.5) * FELT_X * 1.9
+    const z = FELT_Z0 + rnd() * (FELT_Z1 - FELT_Z0)
+    const dark = rnd() < 0.2
+    g.strokeStyle = dark ? `rgba(25,18,12,${0.4 + rnd() * 0.3})` : `rgba(225,220,205,${0.25 + rnd() * 0.3})`
+    g.lineWidth = dark ? 0.8 : 0.35
+    g.beginPath()
+    g.moveTo(x, z)
+    // A curl of thread, or a speck.
+    const l = dark ? 0.6 : 2 + rnd() * 5
+    g.quadraticCurveTo(x + (rnd() - 0.5) * l * 2, z + (rnd() - 0.5) * l * 2, x + (rnd() - 0.5) * l * 2, z + (rnd() - 0.5) * l * 2)
+    g.stroke()
+  }
+
   // Betting circles: a bold ring and a fine one inside it.
   for (const a of SEATS) {
     const [x, z] = onArc(a, SEAT_R)
@@ -751,6 +929,35 @@ export function paintFelt(g: G, w: number, h: number) {
     g.lineTo(x + Math.cos(a) * l, z + Math.sin(a) * l)
     g.stroke()
   }
+  g.restore()
+}
+
+/** The table's limit sign, `w` × `h` px: a printed card, as a casino prints them. */
+export function paintLimitSign(g: G, w: number, h: number) {
+  const s = w / 100
+  g.save()
+  g.scale(s, s)
+  g.fillStyle = '#f1ead8'
+  g.fillRect(0, 0, 100, 76)
+  g.fillStyle = '#0d3b2a'
+  g.fillRect(3, 3, 94, 70)
+  g.strokeStyle = 'rgba(226, 182, 82, 0.95)'
+  g.lineWidth = 0.6
+  g.strokeRect(5.5, 5.5, 89, 65)
+  g.fillStyle = 'rgba(226, 182, 82, 0.95)'
+  g.textAlign = 'center'
+  g.font = `700 9px ${SERIF}`
+  g.fillText('BLACKJACK', 50, 20)
+  g.fillStyle = '#f1ead8'
+  g.font = `600 5.2px ${SERIF}`
+  g.fillText('TABLE MINIMUM', 50, 33)
+  g.font = `700 13px ${SERIF}`
+  g.fillText('$1', 50, 46)
+  g.font = `600 5.2px ${SERIF}`
+  g.fillText('MAXIMUM  $1,000', 50, 58)
+  g.font = `italic 400 4px ${SERIF}`
+  g.fillStyle = 'rgba(241, 234, 216, 0.75)'
+  g.fillText('6 decks · dealer stands on all 17s', 50, 66)
   g.restore()
 }
 
