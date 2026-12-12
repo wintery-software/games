@@ -1,25 +1,23 @@
-// Glass that follows the device's lean: the motion sensor's pull of gravity, on the screen's own
-// axes, less a slow average of it (how the device is held). What is left is how it leans or
-// shakes right now, and the engine turns every glass's light and bend with it (GlassEngine.tilt).
-// iOS asks the person first, and only on a press and over https: call `askGlassTilt` from one.
-
-import { getGlassEngine } from './engine'
+// The device's lean: the motion sensor's pull of gravity, on the screen's own axes, less a slow
+// average of it (how the device is held). What is left is how it leans right now; the 3D camera
+// leans with it (stage.ts), and nothing else does. iOS asks the person first, and only on a press and over
+// https: call `askTilt` from one.
 
 type Asking = { requestPermission?: () => Promise<'granted' | 'denied'> }
 
 /** A lean of this much gravity on the screen counts in full. */
-const FULL = 0.35
-/** Seconds the reading and the way it is held take to follow the sensor. */
-const QUICK = 0.06
+const FULL = 0.25
+/** Seconds the reading and the way it is held take to follow the sensor (slow enough that a shaking hand does not shake the camera). */
+const QUICK = 0.2
 const HELD = 1.6
 
 let stop: (() => void) | null = null
 
-/** The lean the glass is drawn with now (as GlassEngine.tilt takes it), for anything else on the page lit by the same light to read each frame. */
-export const glassTilt = { x: 0, y: 0 }
+/** The lean now, on screen axes, -1..1 each (0, 0: as held), to read each frame. */
+export const tilt = { x: 0, y: 0 }
 
 /** Asks for the motion sensor where the browser wants that (iOS), from a press. True once it may be read. */
-export async function askGlassTilt(): Promise<boolean> {
+export async function askTilt(): Promise<boolean> {
   const ask = (globalThis.DeviceMotionEvent as Asking | undefined)?.requestPermission
   if (!ask) return typeof DeviceMotionEvent !== 'undefined'
   try {
@@ -29,11 +27,10 @@ export async function askGlassTilt(): Promise<boolean> {
   }
 }
 
-/** Starts following the device's lean; the function returned stops it and puts the glass back. */
-export function startGlassTilt(): () => void {
+/** Starts following the device's lean; the function returned stops it and sets it back to none. */
+export function startTilt(): () => void {
   stop?.()
-  const engine = getGlassEngine()
-  if (!engine || typeof DeviceMotionEvent === 'undefined' || matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {}
+  if (typeof DeviceMotionEvent === 'undefined' || matchMedia('(prefers-reduced-motion: reduce)').matches) return () => {}
   let fx = 0
   let fy = 0
   let hx = 0
@@ -63,17 +60,15 @@ export function startGlassTilt(): () => void {
     if (!raf)
       raf = requestAnimationFrame(() => {
         raf = 0
-        glassTilt.x = Math.max(-1, Math.min(1, (fx - hx) / FULL))
-        glassTilt.y = Math.max(-1, Math.min(1, (fy - hy) / FULL))
-        engine.tilt(glassTilt.x, glassTilt.y)
+        tilt.x = Math.max(-1, Math.min(1, (fx - hx) / FULL))
+        tilt.y = Math.max(-1, Math.min(1, (fy - hy) / FULL))
       })
   }
   addEventListener('devicemotion', motion)
   const end = () => {
     removeEventListener('devicemotion', motion)
     cancelAnimationFrame(raf)
-    glassTilt.x = glassTilt.y = 0
-    engine.tilt(0, 0)
+    tilt.x = tilt.y = 0
     if (stop === end) stop = null
   }
   stop = end

@@ -49,5 +49,10 @@ export default function TableCanvas({ mode, names, sound, still, held, onReady, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  return <canvas ref={ref} role="img" aria-label={label} className={`block size-full touch-none select-none ${className}`} />
+  // The renderer puts its 3D canvas in here, under this one.
+  return (
+    <div className="relative size-full">
+      <canvas ref={ref} role="img" aria-label={label} className={`absolute inset-0 block size-full touch-none select-none ${className}`} />
+    </div>
+  )
 }

@@ -6,7 +6,7 @@ import { cloneBalls, cueVelocity, DT, freeSpot, isMoving, kick, nearestPocket, n
 import { Renderer, type Sinking } from './render'
 import { apply, judge, newBalls, newRules, other, targets, timeOut, type Foul, type Group, type Player, type Rules, type Verdict } from './rules'
 import { sound, unlock } from './sound'
-import { D, HEAD_X, L, R, W } from './table'
+import { D, HEAD_X, L, POCKET_DEPTH, R, W } from './table'
 
 export type Mode = 'ai' | 'duo' | 'demo' | 'online'
 
@@ -55,6 +55,12 @@ type AiStep = {
   plan?: Plan
   from?: { x: number; y: number; angle: number }
 }
+
+/** Gravity (mm/s²), and the step a falling ball is moved by (s). */
+const G = 9810
+const SINK_STEP = 1 / 480
+/** How fast (1/s) a ball on a hole's edge loses its motion along the edge (see fall). */
+const RIM_RUB = 30
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
@@ -126,7 +132,7 @@ export class Match {
 
   /** Show where the balls go after contact. */
   assist = true
-  /** The device's lean, read every frame (glass-tilt.ts keeps it); the table's lamp moves with it. */
+  /** The device's lean, read every frame (tilt.ts keeps it); the 3D camera leans with it. */
   tilt: { x: number; y: number } = { x: 0, y: 0 }
   /** Seconds per shot off the table, 0 for no clock. (Online, the room keeps the clock.) */
   clock = 0
@@ -156,7 +162,7 @@ export class Match {
     this.soundOn = opts.sound ?? true
     this.still = opts.still ?? false
     this.held = opts.held ?? false
-    this.renderer = new Renderer(canvas)
+    this.renderer = new Renderer(canvas, mode !== 'demo')
     this.sim = {
       balls: this.balls,
       spin: { x: 0, y: 0 },
@@ -164,15 +170,12 @@ export class Match {
       onHit: (kind, speed, b) => {
         if (kind === 'pocket') {
           const p = nearestPocket(b.x, b.y)
-          this.sinking.push({ n: b.n, x: b.x, y: b.y, vx: b.vx, vy: b.vy, px: p.x, py: p.y, r: p.r, depth: 0, t: 0, out: null })
+          this.sinking.push({ n: b.n, x: b.x, y: b.y, vx: b.vx, vy: b.vy, px: p.x, py: p.y, r: p.r, z: 0, vz: 0, depth: 0, speed, inside: false, knocked: false, t: 0, out: null })
         }
         if (!this.soundOn) return
         if (kind === 'ball') sound.ball(speed)
         else if (kind === 'cushion') sound.cushion(speed)
-        else {
-          sound.pocket(speed)
-          if (b.n === 0 && this.mode !== 'demo') sound.aww()
-        }
+        // The pocket sounds when the ball hits it (see sink), a moment after this.
       },
     }
     this.aimAtRack()
@@ -222,6 +225,7 @@ export class Match {
     clearTimeout(this.restartTimer)
     clearInterval(this.watch)
     this.unbind?.()
+    this.renderer.dispose()
   }
 
   resize(w: number, h: number) {
@@ -352,7 +356,7 @@ export class Match {
     this.spin = { x: 0, y: 0 }
     this.sinking = []
     this.ai = null
-    this.renderer.sprites.clear()
+    this.renderer.newRack()
     this.aimAtRack()
     this.startClock()
     this.emit()
@@ -376,7 +380,7 @@ export class Match {
     this.power = 0
     this.stroke = 0
     this.spin = { x: 0, y: 0 }
-    this.renderer.sprites.clear()
+    this.renderer.newRack()
     if (t.rules.breaking) this.aimAtRack()
     else this.aimAtTarget()
     this.emit()
@@ -624,6 +628,8 @@ export class Match {
     const wantCue = !this.held && !placing && (this.phase === 'aim' || this.phase === 'stroke') ? 1 : 0
     // In after a shot, gently; out the moment it strikes the cue ball, quickly.
     this.cueAlpha += (wantCue - this.cueAlpha) * Math.min(1, dt * (wantCue ? 7 : 14))
+    // Close enough is there: a still picture needs no new frame.
+    if (Math.abs(wantCue - this.cueAlpha) < 0.004) this.cueAlpha = wantCue
     if (this.phase === 'moving' && this.cueAlpha < 0.02) this.cueAlpha = 0
 
     if (this.phase === 'stroke') {
@@ -652,61 +658,122 @@ export class Match {
   }
 
   /**
-   * A potted ball, moment by moment. It keeps the speed it came with; a slow one tips over the lip.
-   * Over the hole it drops, and the back of the pocket stops it with a small knock. At the bottom it
-   * rolls off into its pipe, which runs under the table to below its middle, and goes from view
-   * under the edge of the hole.
+   * A potted ball, moment by moment, as a real one falls. Before it is wholly over the hole it rolls
+   * over the hole's edge, pivoting on it, and drops only as far as the edge lets it; a fast one flies
+   * clear of the edge. Then nothing holds it up: it falls with gravity, keeping its speed across, till
+   * it hits the back of the pocket (the leather round the hole) or the bottom, and bounces a little
+   * off each. The first knock is what you hear. At rest on the bottom it rolls off into its pipe,
+   * which runs under the table, and goes from view under the edge of the hole.
    */
   private sink(dt: number) {
     const drain = this.renderer.drain()
     for (const s of this.sinking) {
       s.t += dt
-      let rx = s.x - s.px
-      let ry = s.y - s.py
-      let dist = Math.hypot(rx, ry) || 1
-      if (!s.out) {
-        if (dist < s.r) s.depth = Math.min(1, s.depth + dt * 5)
-        else {
-          // On the lip: it tips in.
-          s.vx -= (rx / dist) * 1500 * dt
-          s.vy -= (ry / dist) * 1500 * dt
+      // Small steps: a fast ball crosses a hole in a few hundredths of a second.
+      const n = Math.ceil(dt / SINK_STEP)
+      for (let i = 0; i < n; i++) this.fall(s, dt / n, drain)
+      s.depth = Math.min(1, s.z / D)
+    }
+    this.sinking = this.sinking.filter((s) => !(s.out && Math.hypot(s.x - s.px, s.y - s.py) > s.r + R) && s.t <= 3)
+  }
+
+  private fall(s: Sinking, dt: number, drain: { x: number; y: number }) {
+    const rx = s.x - s.px
+    const ry = s.y - s.py
+    const dist = Math.hypot(rx, ry) || 1
+    const nx = rx / dist
+    const ny = ry / dist
+    if (s.out) {
+      // Down the pipe: it slopes towards the drain.
+      s.vx += s.out.x * 1600 * dt
+      s.vy += s.out.y * 1600 * dt
+      const side = Math.exp(-dt * 6)
+      const along = s.vx * s.out.x + s.vy * s.out.y
+      s.vx = s.out.x * along + (s.vx - s.out.x * along) * side
+      s.vy = s.out.y * along + (s.vy - s.out.y * along) * side
+      s.x += s.vx * dt
+      s.y += s.vy * dt
+      return
+    }
+    // How far the ball's middle is in over the hole's edge.
+    const over = s.r - dist
+    // Within a hair of wholly over, it is off the edge.
+    if (!s.inside && over >= R - 2) s.inside = true
+    if (!s.inside) {
+      if (over <= 0) {
+        // Still on the cloth before the hole: the slate is bevelled down into it, and the cloth slows it.
+        const rub = Math.exp(-dt * 4)
+        s.vx = s.vx * rub - nx * 1500 * dt
+        s.vy = s.vy * rub - ny * 1500 * dt
+        s.z = s.vz = 0
+      } else {
+        // On the edge: gravity turns it over the edge, inwards, and it drops no lower than the edge lets it.
+        const sin = over / R
+        const lip = R - Math.sqrt(R * R - over * over)
+        s.vz += G * dt
+        s.z += s.vz * dt
+        if (s.z >= lip) {
+          s.z = lip
+          s.vz = 0
+          // (At least as hard as the bevel pulls, so that it never balances on the edge.)
+          const a = Math.max(1500, (5 / 7) * G * sin * Math.sqrt(1 - sin * sin))
+          const rub = Math.exp(-dt * 4)
+          s.vx = s.vx * rub - nx * a * dt
+          s.vy = s.vy * rub - ny * a * dt
+          // A real ball does not ride round the hole's edge: the jaws and the pocket's leather stop
+          // it, so its motion along the edge dies fast and it tips in near where it came over.
+          const along = s.vy * nx - s.vx * ny
+          const lose = 1 - Math.exp(-dt * RIM_RUB)
+          s.vx += ny * along * lose
+          s.vy -= nx * along * lose
         }
-        // The back of the pocket: the ball stays wholly inside the hole.
-        const back = s.r - R
-        const outward = s.vx * rx + s.vy * ry
-        if (s.depth > 0 && dist > back && outward > 0) {
-          const nx = rx / dist
-          const ny = ry / dist
-          const vn = s.vx * nx + s.vy * ny
-          s.vx = (s.vx - vn * nx) * 0.4 - vn * nx * 0.15
-          s.vy = (s.vy - vn * ny) * 0.4 - vn * ny * 0.15
-          s.x = s.px + nx * back
-          s.y = s.py + ny * back
-        }
-        if (s.depth > 0) {
-          const drag = Math.exp(-dt * 7)
-          s.vx *= drag
-          s.vy *= drag
-        }
-        if (s.depth >= 1) {
-          // The pipe leaves the bottom of the pocket towards the drain.
+      }
+    } else {
+      s.vz += G * dt
+      s.z += s.vz * dt
+    }
+    // The pocket's wall all round, from the moment it is potted: the jaws' and the back's leather
+    // above the cloth, the pocket below. Going out against it, the ball is thrown back in; the leather
+    // gives, taking most of the speed into it and some along it. (Even a ball that only grazes the
+    // hole's edge goes in, as the rules have it.) Down in the hole, which narrows a little going down
+    // (see Stage), the ball stays wholly inside it.
+    const wall = s.r * (1 - 0.28 * Math.min(1, s.z / POCKET_DEPTH)) - R
+    const outward = s.vx * nx + s.vy * ny
+    if (dist > wall && outward > 0) {
+      this.knock(s, outward)
+      s.vx = (s.vx - outward * nx) * 0.6 - outward * nx * 0.3
+      s.vy = (s.vy - outward * ny) * 0.6 - outward * ny * 0.3
+      if (s.inside) {
+        s.x = s.px + nx * wall
+        s.y = s.py + ny * wall
+      }
+    }
+    if (s.inside) {
+      if (s.z >= POCKET_DEPTH) {
+        s.z = POCKET_DEPTH
+        if (s.vz > 0) this.knock(s, s.vz)
+        s.vz = s.vz > 500 ? -s.vz * 0.3 : 0
+        // On the bottom it rubs to a stop, then rolls off.
+        const rub = Math.exp(-dt * 9)
+        s.vx *= rub
+        s.vy *= rub
+        if (s.vz === 0 && Math.hypot(s.vx, s.vy) < 150) {
           const ex = drain.x - s.px
           const ey = drain.y - s.py
           const e = Math.hypot(ex, ey) || 1
           s.out = { x: ex / e, y: ey / e }
         }
-      } else {
-        s.vx += s.out.x * 1600 * dt
-        s.vy += s.out.y * 1600 * dt
-        const side = Math.exp(-dt * 6)
-        const along = s.vx * s.out.x + s.vy * s.out.y
-        s.vx = s.out.x * along + (s.vx - s.out.x * along) * side
-        s.vy = s.out.y * along + (s.vy - s.out.y * along) * side
       }
-      s.x += s.vx * dt
-      s.y += s.vy * dt
     }
-    this.sinking = this.sinking.filter((s) => !(s.out && Math.hypot(s.x - s.px, s.y - s.py) > s.r + R) && s.t <= 3)
+    s.x += s.vx * dt
+    s.y += s.vy * dt
+  }
+
+  /** The ball hits the pocket: the first time, at the speed it came in with, it sounds. */
+  private knock(s: Sinking, speed: number) {
+    if (s.knocked || speed < 100) return
+    s.knocked = true
+    if (this.soundOn) sound.pocket(s.speed)
   }
 
   private release() {
@@ -757,7 +824,7 @@ export class Match {
     } else {
       this.phase = 'aim'
       if (v.rerack) {
-        this.renderer.sprites.clear()
+        this.renderer.newRack()
         this.aimAtRack()
         this.note({ kind: 'rerack', text: '开球无效 · 换人开球' })
       } else {

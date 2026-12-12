@@ -1,14 +1,13 @@
 // Draws the table, the balls (each a small 3D sphere that rolls), the cue and the aim line.
 
 import type { Ball } from './physics'
+import { Stage } from './stage'
 import { BALL_COLORS, CUSHION, FRAME, HEAD_X, FOOT_X, L, POCKETS, R, D, W, cushionPolys, isStripe } from './table'
 
 type Mat = Float64Array // 3×3, row-major, body → world
 
 const FELT = '#0b5f8f'
 const CUSHION_TOP = '#0a5683'
-const RAIL_A = '#1e293b'
-const RAIL_B = '#0b1220'
 
 function hexRgb(hex: string): [number, number, number] {
   const n = parseInt(hex.slice(1), 16)
@@ -58,13 +57,81 @@ function orthonormalize(m: Mat) {
   m[2] = z[0]; m[5] = z[1]; m[8] = z[2]
 }
 
+/** A tile of grey noise, `alpha` of 255, for laying over the cloth. */
+function noiseTile(size: number, alpha: number, rnd: () => number) {
+  const c = document.createElement('canvas')
+  c.width = c.height = size
+  const g = c.getContext('2d')!
+  const img = g.createImageData(size, size)
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = rnd() * 255
+    img.data[i] = img.data[i + 1] = img.data[i + 2] = v
+    img.data[i + 3] = alpha
+  }
+  g.putImageData(img, 0, 0)
+  return c
+}
+
+/** Ebony: near black, with long fine streaks of grain along x, wavering a little. Tiles along x. */
+function woodGrain(rnd: () => number) {
+  const c = document.createElement('canvas')
+  c.width = 1024
+  c.height = 128
+  const g = c.getContext('2d')!
+  g.fillStyle = '#1a1511'
+  g.fillRect(0, 0, c.width, c.height)
+  for (let i = 0; i < 160; i++) {
+    const y = rnd() * c.height
+    const light = rnd() < 0.5
+    g.strokeStyle = light ? `rgba(120, 96, 78, ${0.05 + rnd() * 0.12})` : `rgba(0, 0, 0, ${0.15 + rnd() * 0.3})`
+    g.lineWidth = 0.4 + rnd() * 1.6
+    const amp = rnd() * 3
+    const waves = 1 + Math.floor(rnd() * 3)
+    const phase = rnd() * Math.PI * 2
+    g.beginPath()
+    for (let x = 0; x <= c.width; x += 16) {
+      const yy = y + Math.sin((x / c.width) * Math.PI * 2 * waves + phase) * amp
+      if (x) g.lineTo(x, yy)
+      else g.moveTo(x, yy)
+    }
+    g.stroke()
+  }
+  return c
+}
+
 type Sprite = { canvas: HTMLCanvasElement; dirty: boolean; m: Mat; turns: number }
+
+/** The lamp's light on a ball from one direction: `shade` darkens it away from the lamp (multiplied), `light` adds its highlight and rim. */
+type Lit = { shade: HTMLCanvasElement; light: HTMLCanvasElement }
 
 /**
  * A ball in a pocket: where it is and how it moves (mm, mm/s), its hole (centre and radius), how far
  * down it has dropped (0 on the felt, 1 at the bottom), and, once down, the way to its pipe.
  */
-export type Sinking = { n: number; x: number; y: number; vx: number; vy: number; px: number; py: number; r: number; depth: number; t: number; out: { x: number; y: number } | null }
+/**
+ * A ball going down a pocket (see Match.sink): where it is and how fast it goes (mm, mm/s), its pocket's
+ * middle and radius; `z` how far it has dropped and `vz` how fast it drops; `depth` the same as 0 to 1,
+ * for the flat drawing; `speed` how fast it came in; `inside` once it is wholly over the hole; `knocked`
+ * once it has hit the pocket; `out` the way it leaves along the pipe at the bottom.
+ */
+export type Sinking = {
+  n: number
+  x: number
+  y: number
+  vx: number
+  vy: number
+  px: number
+  py: number
+  r: number
+  z: number
+  vz: number
+  depth: number
+  speed: number
+  inside: boolean
+  knocked: boolean
+  t: number
+  out: { x: number; y: number } | null
+}
 
 export type Scene = {
   balls: Ball[]
@@ -85,19 +152,27 @@ export type Scene = {
   /** Placing is limited to behind the head string. */
   kitchen: boolean
   time: number
-  /** How the device leans from how it is held, on screen axes (-1..1; see glass-tilt.ts): the lamp seems to move to the side that rose. */
+  /** How the device leans from how it is held, on screen axes (-1..1; see tilt.ts): the 3D camera leans with it (see Stage). */
   tilt?: { x: number; y: number }
 }
 
-/** The lamp, on screen axes: up and to the left, towards the viewer. Its light on a ball and the ball's shadow move with a tilt. */
-const LAMP_X = -0.42
-const LAMP_Y = -0.55
-const LAMP_Z = 0.72
-/** How far a full tilt moves the lamp (on screen axes), and the most it can be moved from straight above. */
-const LAMP_MOVE = 0.4
-const LAMP_MOST = 0.8
-/** The lamp's light on the cloth at a full tilt, at its brightest. */
-const SHEEN = 0.12
+/**
+ * The lamp: one point of light over the middle of the table, this high above the balls' centres
+ * (mm). Each ball is lit from where it stands, and its shadow falls straight away from the lamp,
+ * longer the further out it is.
+ */
+const LAMP_H = 900
+/** How high the cue lies over the cloth, for its shadow (mm). */
+const CUE_H = 34
+/** A ball's light is painted for directions this many steps apart (per unit, on screen): finer than a device pixel of highlight. */
+const LIT_STEPS = 24
+/** At most this many lights are painted in one frame (a ball waiting for its own keeps the one it had), and this many are kept. */
+const LIT_PER_FRAME = 6
+const LIT_KEEP = 160
+/** The cue's length (mm) and its half thickness along it: thin at the tip, thick at the butt; CUE_HALF holds it with room. */
+const CUE_LEN = 1380
+const cueHalf = (x: number) => 6 + (x / CUE_LEN) * 9
+const CUE_HALF = 16
 /** A ball's sprite is this much brighter than its colour, and its shade (`lit`) this much darker: a shade above 1 can then still light it. */
 const ALBEDO = 1.1
 
@@ -116,20 +191,60 @@ export class Renderer {
   spriteSize = 0
   shadow: HTMLCanvasElement | null = null
   /**
-   * The lamp's light on a ball, the same for every ball (it depends on where the lamp is, not on
-   * how the ball has turned): `shade` darkens it away from the lamp (multiplied), `light` adds its
-   * highlight and rim. Painted again only when the lamp moves; each ball's own sprite holds just its colours.
+   * The lamp's light on a ball depends on where the ball stands, not on how it has turned: one is
+   * painted for each direction the lamp is seen from (in steps, see LIT_STEPS) and shared by every
+   * ball there. Each ball's own sprite holds just its colours. Oldest first, for dropping.
    */
-  lit: { shade: HTMLCanvasElement; light: HTMLCanvasElement; key: number } | null = null
-  /** Where each ball on the table was drawn this frame (device px, x then y), for the layers laid over it. */
+  private lits = new Map<number, Lit>()
+  /** The light each ball was last drawn with, for a frame that has painted its share already. */
+  private ballLit = new Map<number, Lit>()
+  private painted = 0
+  /** Where each ball on the table was drawn this frame (device px, x then y), and its light. */
   private spots = new Float64Array(64)
-  /** A soft patch of light on the cloth, shown as the lamp moves with a tilt. */
-  sheen: HTMLCanvasElement | null = null
+  private spotLit: Lit[] = []
+  /** The cue, drawn once at this size (makeCue), and its shadow's fill. */
+  private cueImg: HTMLCanvasElement | null = null
+  private cueShadow: CanvasGradient | null = null
   pad = 0
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** The table, balls and cue in 3D, on a canvas under this one; this one then draws only the marks over them. Null where WebGL is missing. */
+  private stage: Stage | null = null
+  private glCanvas: HTMLCanvasElement | null = null
+  /**
+   * The 3D picture over the whole window, under everything on the page (the cue reaches well past the
+   * table, and is drawn whole); else just over this canvas, as in the small table on the home page.
+   */
+  private wide: boolean
+  /** Where this canvas was on the window, and the window's size, when the 3D picture was lined up with it (CSS px). */
+  private placed = { x: NaN, y: NaN, w: 0, h: 0 }
+
+  constructor(canvas: HTMLCanvasElement, wide = false) {
     this.canvas = canvas
     this.ctx = canvas.getContext('2d')!
+    this.wide = wide
+    const gl = document.createElement('canvas')
+    if (wide) gl.style.cssText = 'position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1'
+    else gl.className = canvas.className
+    gl.setAttribute('aria-hidden', 'true')
+    gl.style.pointerEvents = 'none'
+    try {
+      this.stage = new Stage(gl)
+      canvas.before(gl)
+      this.glCanvas = gl
+    } catch {
+      this.stage = null
+    }
+  }
+
+  /** Every ball turned some new way, for a new rack. */
+  newRack() {
+    this.sprites.clear()
+    this.stage?.newRack()
+  }
+
+  dispose() {
+    this.stage?.dispose()
+    this.glCanvas?.remove()
   }
 
   resize(w: number, h: number, dpr: number) {
@@ -157,6 +272,25 @@ export class Renderer {
     this.inverse = this.matrix.inverse()
     this.bg = null
     this.spriteSize = 0
+    this.placeStage()
+  }
+
+  /** Lines the 3D picture up with this canvas: the same world at the same place on the screen. */
+  private placeStage() {
+    const stage = this.stage
+    if (!stage) return
+    if (!this.wide || !this.glCanvas) {
+      const c = this.toWorld(this.w / 2, this.h / 2)
+      stage.resize(this.w, this.h, this.dpr, this.scale, c.x, c.y, this.rotated)
+      return
+    }
+    const r = this.canvas.getBoundingClientRect()
+    const w = this.glCanvas.clientWidth
+    const h = this.glCanvas.clientHeight
+    this.placed = { x: r.left, y: r.top, w, h }
+    // The window's middle, in this canvas's CSS px.
+    const c = this.toWorld(w / 2 - r.left, h / 2 - r.top)
+    stage.resize(w, h, this.dpr, this.scale, c.x, c.y, this.rotated)
   }
 
   toWorld(cx: number, cy: number) {
@@ -199,65 +333,122 @@ export class Renderer {
     g.setTransform(m.a * d, m.b * d, m.c * d, m.d * d, m.e * d, m.f * d)
     const px = 1 / (this.scale * d)
 
-    // Rail.
+    const C = CUSHION
+    const F = FRAME
+    let seed = 7
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+
+    // Rail: ebony under lacquer, the grain running along each rail (mitred at the corners).
     const outer = new Path2D()
-    outer.roundRect(-FRAME, -FRAME, L + FRAME * 2, W + FRAME * 2, 70)
+    outer.roundRect(-F, -F, L + F * 2, W + F * 2, 70)
     g.save()
-    g.shadowColor = 'rgba(2, 6, 23, 0.32)'
-    g.shadowBlur = this.pad * 0.7 * d
+    g.shadowColor = 'rgba(0, 0, 0, 0.55)'
+    g.shadowBlur = this.pad * 0.8 * d
     g.shadowOffsetY = this.pad * 0.35 * d
-    const rail = g.createLinearGradient(0, -FRAME, 0, W + FRAME)
-    rail.addColorStop(0, RAIL_A)
-    rail.addColorStop(1, RAIL_B)
-    g.fillStyle = rail
+    g.fillStyle = '#15110e'
     g.fill(outer)
     g.restore()
-    // A fine light edge around the rail, and an inner bevel.
-    g.lineWidth = 2 * px
-    g.strokeStyle = 'rgba(148, 163, 184, 0.35)'
+    const grain = woodGrain(rnd)
+    const rails: { poly: [number, number][]; along: 'x' | 'y'; out: [number, number, number, number] }[] = [
+      { poly: [[-F, -F], [L + F, -F], [L + C, -C], [-C, -C]], along: 'x', out: [0, -F, 0, -C] },
+      { poly: [[-F, W + F], [L + F, W + F], [L + C, W + C], [-C, W + C]], along: 'x', out: [0, W + F, 0, W + C] },
+      { poly: [[-F, -F], [-C, -C], [-C, W + C], [-F, W + F]], along: 'y', out: [-F, 0, -C, 0] },
+      { poly: [[L + F, -F], [L + C, -C], [L + C, W + C], [L + F, W + F]], along: 'y', out: [L + F, 0, L + C, 0] },
+    ]
+    g.save()
+    g.clip(outer)
+    for (const r of rails) {
+      const path = new Path2D()
+      r.poly.forEach(([x, y], i) => (i ? path.lineTo(x, y) : path.moveTo(x, y)))
+      path.closePath()
+      const pat = g.createPattern(grain, 'repeat')!
+      // The grain's canvas: 1024 px along the wood (3 m), 128 across (150 mm).
+      const sx = 3000 / grain.width
+      const sy = 150 / grain.height
+      pat.setTransform(r.along === 'x' ? new DOMMatrix([sx, 0, 0, sy, -F, r.out[1] < 0 ? -F : W + C]) : new DOMMatrix([0, sx, sy, 0, r.out[0] < 0 ? -F : L + C, -F]))
+      g.fillStyle = pat
+      g.fill(path)
+      // Lacquer over a rounded top: dark at the outer edge, a broad glow and a bright line where
+      // it turns towards the lamp, dark again where it meets the cushion.
+      const [x0, y0, x1, y1] = r.out
+      const lac = g.createLinearGradient(x0, y0, x1, y1)
+      lac.addColorStop(0, 'rgba(0, 0, 0, 0.5)')
+      lac.addColorStop(0.07, 'rgba(255, 255, 255, 0.06)')
+      lac.addColorStop(0.25, 'rgba(0, 0, 0, 0.05)')
+      lac.addColorStop(0.62, 'rgba(226, 238, 255, 0.07)')
+      lac.addColorStop(0.75, 'rgba(226, 238, 255, 0.16)')
+      lac.addColorStop(0.81, 'rgba(226, 238, 255, 0.03)')
+      lac.addColorStop(1, 'rgba(0, 0, 0, 0.45)')
+      g.fillStyle = lac
+      g.fill(path)
+    }
+    // The lamp seen in the lacquer: a long soft reflection in the middle of each rail.
+    const glare = (x: number, y: number, rx: number, ry: number) => {
+      g.save()
+      g.translate(x, y)
+      g.scale(rx, ry)
+      const gr = g.createRadialGradient(0, 0, 0, 0, 0, 1)
+      gr.addColorStop(0, 'rgba(214, 232, 255, 0.16)')
+      gr.addColorStop(0.5, 'rgba(214, 232, 255, 0.05)')
+      gr.addColorStop(1, 'rgba(214, 232, 255, 0)')
+      g.fillStyle = gr
+      g.fillRect(-1, -1, 2, 2)
+      g.restore()
+    }
+    const lip = C + (F - C) * 0.3
+    glare(L * 0.27, -lip, L * 0.2, 22)
+    glare(L * 0.73, -lip, L * 0.2, 22)
+    glare(L * 0.27, W + lip, L * 0.2, 22)
+    glare(L * 0.73, W + lip, L * 0.2, 22)
+    glare(-lip, W / 2, 22, W * 0.32)
+    glare(L + lip, W / 2, 22, W * 0.32)
+    g.restore()
+    g.lineWidth = 1.5 * px
+    g.strokeStyle = 'rgba(203, 213, 225, 0.22)'
     g.stroke(outer)
-    const inner = new Path2D()
-    inner.roundRect(-CUSHION - 10, -CUSHION - 10, L + (CUSHION + 10) * 2, W + (CUSHION + 10) * 2, 18)
-    g.strokeStyle = 'rgba(2, 6, 23, 0.6)'
-    g.lineWidth = 6
-    g.stroke(inner)
 
-    // Bed.
+    // Bed: the cloth, the lamp's pool of light on it, and its weave.
     g.fillStyle = FELT
-    g.fillRect(-CUSHION, -CUSHION, L + CUSHION * 2, W + CUSHION * 2)
-    // The lamp over the table: an ellipse of light, darker towards the cushions.
+    g.fillRect(-C, -C, L + C * 2, W + C * 2)
     g.save()
     g.translate(L / 2, W / 2)
     g.scale(1, W / L)
     const lamp = g.createRadialGradient(0, 0, 0, 0, 0, L * 0.62)
-    lamp.addColorStop(0, 'rgba(125, 211, 252, 0.13)')
+    lamp.addColorStop(0, 'rgba(125, 211, 252, 0.14)')
     lamp.addColorStop(0.45, 'rgba(125, 211, 252, 0.04)')
-    lamp.addColorStop(0.8, 'rgba(2, 20, 40, 0.22)')
-    lamp.addColorStop(1, 'rgba(2, 20, 40, 0.38)')
+    lamp.addColorStop(0.8, 'rgba(2, 20, 40, 0.24)')
+    lamp.addColorStop(1, 'rgba(2, 20, 40, 0.42)')
     g.fillStyle = lamp
-    g.fillRect(-L / 2 - CUSHION, -L / 2 - CUSHION, L + CUSHION * 2, L + CUSHION * 2)
+    g.fillRect(-L / 2 - C, -L / 2 - C, L + C * 2, L + C * 2)
     g.restore()
-    // Cloth grain.
-    const noise = document.createElement('canvas')
-    noise.width = noise.height = 96
-    const ng = noise.getContext('2d')!
-    const img = ng.createImageData(96, 96)
-    for (let i = 0; i < img.data.length; i += 4) {
-      const v = Math.random() * 255
-      img.data[i] = img.data[i + 1] = img.data[i + 2] = v
-      img.data[i + 3] = 14
-    }
-    ng.putImageData(img, 0, 0)
     g.save()
     g.beginPath()
-    g.rect(-CUSHION, -CUSHION, L + CUSHION * 2, W + CUSHION * 2)
+    g.rect(-C, -C, L + C * 2, W + C * 2)
     g.clip()
     g.setTransform(1, 0, 0, 1, 0, 0)
-    g.fillStyle = g.createPattern(noise, 'repeat')!
     g.globalCompositeOperation = 'overlay'
+    // Fibres, a device pixel each, and a soft mottle a few millimetres across.
+    g.fillStyle = g.createPattern(noiseTile(128, 22, rnd), 'repeat')!
+    g.fillRect(0, 0, c.width, c.height)
+    const mottle = g.createPattern(noiseTile(48, 12, rnd), 'repeat')!
+    const ms = Math.max(2, 6 * this.scale * d)
+    mottle.setTransform(new DOMMatrix([ms, 0, 0, ms, 0, 0]))
+    g.fillStyle = mottle
     g.fillRect(0, 0, c.width, c.height)
     g.restore()
     g.setTransform(m.a * d, m.b * d, m.c * d, m.d * d, m.e * d, m.f * d)
+    // Where the cloth runs under the cushions' noses, the lamp reaches less of it.
+    const under = (x0: number, y0: number, x1: number, y1: number, rx: number, ry: number, rw: number, rh: number) => {
+      const gr = g.createLinearGradient(x0, y0, x1, y1)
+      gr.addColorStop(0, 'rgba(0, 10, 25, 0.32)')
+      gr.addColorStop(1, 'rgba(0, 10, 25, 0)')
+      g.fillStyle = gr
+      g.fillRect(rx, ry, rw, rh)
+    }
+    under(0, 0, 0, 22, 0, 0, L, 22)
+    under(0, W, 0, W - 22, 0, W - 22, L, 22)
+    under(0, 0, 22, 0, 0, 0, 22, W)
+    under(L, 0, L - 22, 0, L - 22, 0, 22, W)
 
     // Head string and spots.
     g.strokeStyle = 'rgba(224, 242, 254, 0.14)'
@@ -277,48 +468,144 @@ export class Renderer {
       g.fill()
     }
 
-    // Cushions, each with a lit nose.
+    // Cushions: cloth over rubber, sloping up from a lit nose to where they meet the rail.
     for (const poly of cushionPolys()) {
       g.beginPath()
       poly.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
       g.closePath()
-      g.fillStyle = CUSHION_TOP
+      // Straight out from the nose, C deep: the same all along the cushion.
+      const nx = (poly[0][0] + poly[1][0]) / 2
+      const ny = (poly[0][1] + poly[1][1]) / 2
+      const ex = poly[1][0] - poly[0][0]
+      const ey = poly[1][1] - poly[0][1]
+      const el = Math.hypot(ex, ey)
+      const out = ey * (poly[3][0] - poly[0][0]) - ex * (poly[3][1] - poly[0][1]) > 0 ? 1 : -1
+      const slope = g.createLinearGradient(nx, ny, nx + ((ey * out) / el) * C, ny - ((ex * out) / el) * C)
+      slope.addColorStop(0, '#1782bd')
+      slope.addColorStop(0.12, '#0c6a9d')
+      slope.addColorStop(0.55, CUSHION_TOP)
+      slope.addColorStop(1, '#053251')
+      g.fillStyle = slope
       g.fill()
       g.beginPath()
       g.moveTo(poly[0][0], poly[0][1])
       g.lineTo(poly[1][0], poly[1][1])
-      g.strokeStyle = 'rgba(186, 230, 253, 0.28)'
-      g.lineWidth = 2.5 * px
+      g.strokeStyle = 'rgba(186, 230, 253, 0.42)'
+      g.lineWidth = 2 * px
       g.stroke()
     }
+    // The rail's edge over the cushions.
+    g.strokeStyle = 'rgba(0, 0, 0, 0.55)'
+    g.lineWidth = 3
+    g.strokeRect(-C, -C, L + C * 2, W + C * 2)
 
-    // Pockets.
+    // Castings: brushed steel over the rail at each pocket.
+    g.save()
+    const ring = new Path2D()
+    ring.addPath(outer)
+    ring.rect(-C, -C, L + C * 2, W + C * 2)
+    g.clip(ring, 'evenodd')
+    const steel = (x0: number, y0: number, x1: number, y1: number) => {
+      const gr = g.createLinearGradient(x0, y0, x1, y1)
+      gr.addColorStop(0, '#232a33')
+      gr.addColorStop(0.24, '#77818e')
+      gr.addColorStop(0.42, '#38414c')
+      gr.addColorStop(0.6, '#97a1ad')
+      gr.addColorStop(0.8, '#363f4a')
+      gr.addColorStop(1, '#5a6573')
+      return gr
+    }
+    const cast = (path: Path2D, fill: CanvasGradient) => {
+      g.fillStyle = fill
+      g.fill(path)
+      g.save()
+      g.clip(path)
+      // Brushed: fine lines across it.
+      g.globalAlpha = 0.07
+      g.strokeStyle = '#ffffff'
+      g.lineWidth = 0.6
+      for (let i = 0; i < 70; i++) {
+        const t = rnd()
+        g.beginPath()
+        g.moveTo(-F - 40 + t * (L + F * 2 + 80), -F - 40)
+        g.lineTo(-F - 40 + t * (L + F * 2 + 80) + 30, W + F + 40)
+        g.stroke()
+      }
+      g.restore()
+      g.strokeStyle = 'rgba(2, 6, 23, 0.7)'
+      g.lineWidth = 2 * px
+      g.stroke(path)
+    }
+    const CAP = 104
+    for (const [cx, cy, sx, sy] of [
+      [0, 0, 1, 1],
+      [L, 0, -1, 1],
+      [0, W, 1, -1],
+      [L, W, -1, -1],
+    ]) {
+      const path = new Path2D()
+      const x = sx > 0 ? -F : cx - CAP
+      const y = sy > 0 ? -F : cy - CAP
+      const radii = [sx > 0 && sy > 0 ? 70 : 14, sx < 0 && sy > 0 ? 70 : 14, sx < 0 && sy < 0 ? 70 : 14, sx > 0 && sy < 0 ? 70 : 14]
+      path.roundRect(x, y, F + CAP, F + CAP, radii)
+      cast(path, steel(cx - sx * F, cy - sy * F, cx + sx * CAP, cy + sy * CAP))
+    }
+    for (const [y, h] of [
+      [-F, F - C],
+      [W + C, F - C],
+    ]) {
+      const path = new Path2D()
+      path.roundRect(L / 2 - 105, y, 210, h, 14)
+      cast(path, steel(L / 2 - 105, y, L / 2 + 105, y + h))
+    }
+    g.restore()
+
+    // Pockets: leather-lined holes; the wall away from the lamp catches its light.
     for (const p of POCKETS) {
-      const grad = g.createRadialGradient(p.x, p.y, p.r * 0.2, p.x, p.y, p.r)
+      const grad = g.createRadialGradient(p.x, p.y, p.r * 0.15, p.x, p.y, p.r)
       grad.addColorStop(0, '#000000')
-      grad.addColorStop(0.75, '#020617')
-      grad.addColorStop(1, '#0f172a')
+      grad.addColorStop(0.7, '#020306')
+      grad.addColorStop(0.86, '#15110d')
+      grad.addColorStop(0.95, '#2b221b')
+      grad.addColorStop(1, '#0a0b0f')
       g.fillStyle = grad
       g.beginPath()
       g.arc(p.x, p.y, p.r, 0, Math.PI * 2)
       g.fill()
-      g.strokeStyle = 'rgba(148, 163, 184, 0.22)'
+      const away = Math.atan2(p.y - W / 2, p.x - L / 2)
+      g.strokeStyle = 'rgba(255, 236, 214, 0.16)'
+      g.lineWidth = 4
+      g.beginPath()
+      g.arc(p.x, p.y, p.r - 6, away - 0.9, away + 0.9)
+      g.stroke()
+      g.strokeStyle = 'rgba(2, 6, 23, 0.8)'
       g.lineWidth = 2 * px
+      g.beginPath()
+      g.arc(p.x, p.y, p.r, 0, Math.PI * 2)
       g.stroke()
     }
 
-    // Sights on the rail.
-    g.fillStyle = 'rgba(224, 242, 254, 0.75)'
+    // Sights: mother-of-pearl, set into the rail.
     const sight = (x: number, y: number) => {
-      g.beginPath()
-      g.moveTo(x, y - 9)
-      g.lineTo(x + 6, y)
-      g.lineTo(x, y + 9)
-      g.lineTo(x - 6, y)
-      g.closePath()
-      g.fill()
+      const path = new Path2D()
+      path.moveTo(x, y - 11)
+      path.lineTo(x + 7, y)
+      path.lineTo(x, y + 11)
+      path.lineTo(x - 7, y)
+      path.closePath()
+      const pearl = g.createLinearGradient(x - 7, y - 11, x + 7, y + 11)
+      pearl.addColorStop(0, '#f8fafc')
+      pearl.addColorStop(0.35, '#dbeafe')
+      pearl.addColorStop(0.55, '#ede9fe')
+      pearl.addColorStop(0.75, '#e0f2fe')
+      pearl.addColorStop(1, '#cbd5e1')
+      g.fillStyle = pearl
+      g.fill(path)
+      g.strokeStyle = 'rgba(0, 0, 0, 0.6)'
+      g.lineWidth = 1.5 * px
+      g.stroke(path)
     }
-    const mid = CUSHION + (FRAME - CUSHION) * 0.5
+    const mid = C + (F - C) * 0.5
     for (let i = 1; i < 8; i++) {
       if (i === 4) continue
       const x = (L / 8) * i
@@ -352,34 +639,40 @@ export class Renderer {
     g.fillStyle = grad
     g.fillRect(0, 0, ss, ss)
     this.shadow = sh
-    this.lit = null
-    // Made again at the new size the first time it is needed (never, without a tilt).
-    this.sheen = null
+    this.lits.clear()
+    this.ballLit.clear()
+    this.cueImg = null
   }
 
-  /** The lamp's light on the cloth. At the size it is drawn, with its strength in it: drawn unscaled and at whole pixels, it is a plain copy. */
-  private makeSheen() {
-    const sheen = document.createElement('canvas')
-    const sw = (this.rotated ? W * 0.84 : L * 0.6) * this.scale * this.dpr
-    const shh = (this.rotated ? L * 0.6 : W * 0.84) * this.scale * this.dpr
-    sheen.width = Math.ceil(sw)
-    sheen.height = Math.ceil(shh)
-    const k = sheen.getContext('2d')!
-    k.setTransform(sw / 2, 0, 0, shh / 2, sw / 2, shh / 2)
-    const glow = k.createRadialGradient(0, 0, 0, 0, 0, 1)
-    glow.addColorStop(0, `rgba(186, 230, 253, ${SHEEN})`)
-    glow.addColorStop(0.5, `rgba(186, 230, 253, ${SHEEN * 0.4})`)
-    glow.addColorStop(1, 'rgba(186, 230, 253, 0)')
-    k.fillStyle = glow
-    k.fillRect(-1, -1, 2, 2)
-    return sheen
+  /** The light on ball `n` from a lamp (vx, vy, vz) mm away from it, in world axes. */
+  private litFor(n: number, vx: number, vy: number, vz: number): Lit {
+    const l = Math.hypot(vx, vy, vz)
+    const [sx, sy] = this.screenDir(vx / l, vy / l)
+    const qx = Math.round(sx * LIT_STEPS)
+    const qy = Math.round(sy * LIT_STEPS)
+    const key = qx * 1000 + qy
+    let lit = this.lits.get(key)
+    if (lit) {
+      this.lits.delete(key)
+    } else {
+      const had = this.ballLit.get(n)
+      if (this.painted >= LIT_PER_FRAME && had) return had
+      this.painted++
+      const ax = qx / LIT_STEPS
+      const ay = qy / LIT_STEPS
+      lit = this.paintLit(ax, ay, Math.sqrt(Math.max(0, 1 - ax * ax - ay * ay)))
+      if (this.lits.size >= LIT_KEEP) this.lits.delete(this.lits.keys().next().value!)
+    }
+    this.lits.set(key, lit)
+    this.ballLit.set(n, lit)
+    return lit
   }
 
-  /** Paints the lamp's light on a ball (see `lit`) for a lamp at (lx, ly, lz), screen axes. */
-  private paintLit(lx: number, ly: number, lz: number, key: number) {
+  /** Paints the lamp's light on a ball (see `lits`) for a lamp in the direction (lx, ly, lz), screen axes. */
+  private paintLit(lx: number, ly: number, lz: number): Lit {
     const size = this.spriteSize
-    const lit = this.lit ?? { shade: document.createElement('canvas'), light: document.createElement('canvas'), key }
-    for (const c of [lit.shade, lit.light]) if (c.width !== size) c.width = c.height = size
+    const lit: Lit = { shade: document.createElement('canvas'), light: document.createElement('canvas') }
+    for (const c of [lit.shade, lit.light]) c.width = c.height = size
     const gs = lit.shade.getContext('2d')!
     const gl = lit.light.getContext('2d')!
     const shade = gs.createImageData(size, size)
@@ -420,8 +713,7 @@ export class Renderer {
     }
     gs.putImageData(shade, 0, 0)
     gl.putImageData(light, 0, 0)
-    lit.key = key
-    this.lit = lit
+    return lit
   }
 
   private sprite(n: number): Sprite {
@@ -530,6 +822,7 @@ export class Renderer {
   }
 
   draw(scene: Scene) {
+    if (this.stage) return this.draw3d(this.stage, scene)
     const ctx = this.ctx
     if (!this.bg) this.drawTable()
     this.ensureSprites()
@@ -539,72 +832,53 @@ export class Renderer {
 
     const d = this.dpr
     const size = this.spriteSize
-    // Where the lamp is, moved by a tilt to the side that rose: a few numbers a frame, nothing repainted.
-    const tx = scene.tilt?.x ?? 0
-    const ty = scene.tilt?.y ?? 0
-    let mx = -tx * LAMP_MOVE
-    let my = -ty * LAMP_MOVE
-    const lean = Math.hypot(LAMP_X + mx, LAMP_Y + my)
-    if (lean > LAMP_MOST) {
-      mx = ((LAMP_X + mx) * LAMP_MOST) / lean - LAMP_X
-      my = ((LAMP_Y + my) * LAMP_MOST) / lean - LAMP_Y
-    }
-    const lx = LAMP_X + mx
-    const ly = LAMP_Y + my
-    // The light on a ball is painted again only when the lamp has moved a step (1/32 on each axis: under half a device pixel of highlight).
-    const qx = Math.round(lx * 32)
-    const qy = Math.round(ly * 32)
-    const key = qx * 1000 + qy
-    if (!this.lit || this.lit.key !== key) {
-      const ax = qx / 32
-      const ay = qy / 32
-      this.paintLit(ax, ay, Math.sqrt(Math.max(0, 1 - ax * ax - ay * ay)), key)
-    }
-    const lit = this.lit!
-    // Shadows fall away from the lamp.
-    const shadowOff = this.worldDir((0.28 - mx * 0.7) * R, (0.42 - my * 0.7) * R)
+    // The lamp, over the middle of the table.
+    const lampX = L / 2
+    const lampY = W / 2
+    this.painted = 0
 
-    // The lamp's light on the cloth, where it has moved to: only while tilted.
-    const moved = Math.hypot(tx, ty)
-    if (moved > 0.02) {
-      this.sheen ??= this.makeSheen()
-      // On the table's own axes, and kept on the cloth.
-      const at = this.worldDir(-tx * L * 0.15, -ty * L * 0.15)
-      const ox = Math.max(-L * 0.15, Math.min(L * 0.15, at[0]))
-      const oy = Math.max(-W * 0.07, Math.min(W * 0.07, at[1]))
-      const c = this.toScreen(L / 2 + ox, W / 2 + oy)
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
-      ctx.globalAlpha = Math.min(1, moved)
-      ctx.drawImage(this.sheen, Math.round(c.x * d - this.sheen.width / 2), Math.round(c.y * d - this.sheen.height / 2))
-      ctx.globalAlpha = 1
-    }
-
-    // Shadows first, then balls.
-    this.setWorld()
+    // Shadows first, then balls. Each falls straight away from the lamp: its centre's shadow lands
+    // R / LAMP_H of the way further out (the centre is R over the cloth), and the further out, the
+    // lower the light comes in and the longer the shadow, and the fainter for being spread.
     for (const b of scene.balls) {
       if (!b.on) continue
-      const p = this.toScreen(b.x + shadowOff[0], b.y + shadowOff[1])
-      ctx.setTransform(1, 0, 0, 1, 0, 0)
-      ctx.globalAlpha = 0.9
-      ctx.drawImage(this.shadow!, p.x * d - size, p.y * d - size * 0.95, size * 2, size * 1.9)
-      ctx.globalAlpha = 1
+      const ox = b.x - lampX
+      const oy = b.y - lampY
+      const dist = Math.hypot(ox, oy)
+      const [ux, uy] = dist > 1 ? this.screenDir(ox / dist, oy / dist) : [1, 0]
+      const stretch = Math.sqrt(1 + (dist / LAMP_H) ** 2)
+      const p = this.toScreen(b.x + (ox * R) / LAMP_H, b.y + (oy * R) / LAMP_H)
+      ctx.setTransform(ux * stretch, uy * stretch, -uy, ux, p.x * d, p.y * d)
+      ctx.globalAlpha = 0.95 / Math.sqrt(stretch)
+      ctx.drawImage(this.shadow!, -size, -size * 0.95, size * 2, size * 1.9)
     }
+    // Where each touches the cloth, a small dark patch the lamp cannot reach.
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.globalAlpha = 0.75
+    for (const b of scene.balls) {
+      if (!b.on) continue
+      const p = this.toScreen(b.x, b.y)
+      ctx.drawImage(this.shadow!, p.x * d - size * 0.55, p.y * d - size * 0.55, size * 1.1, size * 1.1)
+    }
+    ctx.globalAlpha = 1
     const spots = this.spots
+    const spotLit = this.spotLit
     let n = 0
     for (const b of scene.balls) {
       if (!b.on) continue
       const s = this.roll(b)
       if (s.dirty) this.paintSprite(b.n, s)
       const p = this.toScreen(b.x, b.y)
+      spotLit[n >> 1] = this.litFor(b.n, lampX - b.x, lampY - b.y, LAMP_H)
       const x = (spots[n++] = Math.round(p.x * d - size / 2))
       const y = (spots[n++] = Math.round(p.y * d - size / 2))
       ctx.drawImage(s.canvas, x, y)
     }
     // The lamp's light on each: its shade, then its highlight (one composite switch for each).
     ctx.globalCompositeOperation = 'multiply'
-    for (let i = 0; i < n; i += 2) ctx.drawImage(lit.shade, spots[i], spots[i + 1])
+    for (let i = 0; i < n; i += 2) ctx.drawImage(spotLit[i >> 1].shade, spots[i], spots[i + 1])
     ctx.globalCompositeOperation = 'lighter'
-    for (let i = 0; i < n; i += 2) ctx.drawImage(lit.light, spots[i], spots[i + 1])
+    for (let i = 0; i < n; i += 2) ctx.drawImage(spotLit[i >> 1].light, spots[i], spots[i + 1])
     ctx.globalCompositeOperation = 'source-over'
     // Balls in a pocket (see Match.sink). Below the felt a ball shows only within the hole, a
     // little smaller for being further down, and darker in the pocket's shadow. Nothing fades.
@@ -616,6 +890,7 @@ export class Renderer {
       const s = this.sprite(k.n)
       if (s.dirty) this.paintSprite(k.n, s)
       const p = this.toScreen(k.x, k.y)
+      const lit = this.litFor(k.n, lampX - k.x, lampY - k.y, LAMP_H)
       const sc = 1 - 0.2 * k.depth
       ctx.save()
       // Just over the lip it is still at the felt and shows whole; lower, the edge of the hole hides it.
@@ -643,9 +918,83 @@ export class Renderer {
 
     const cue = scene.balls.find((b) => b.n === 0)
     if (!cue || !cue.on) return
+    this.marks(scene, cue)
+    if (scene.aim === null || scene.cueAlpha <= 0) return
+    const dx = Math.cos(scene.aim)
+    const dy = Math.sin(scene.aim)
+
+    // The cue: drawn once (makeCue), turned to the aim. Its lit side faces the lamp.
+    const pull = 18 + scene.power * 260 + scene.stroke
+    const from = scene.cueAt ?? cue
+    const tipX = from.x - dx * (R + pull)
+    const tipY = from.y - dy * (R + pull)
+    this.cueImg ??= this.makeCue()
+    const midX = tipX - dx * CUE_LEN * 0.3
+    const midY = tipY - dy * CUE_LEN * 0.3
+    // Which side of the cue the lamp is on: +1 on (-dy, dx), the side the drawing's light (its -y) lands on once turned.
+    const side = -dy * (lampX - midX) + dx * (lampY - midY) >= 0 ? 1 : -1
+    const angle = Math.atan2(-dy, -dx)
+    ctx.save()
+    // Its shadow on the cloth, away from the lamp as the balls' are.
+    const k = CUE_H / LAMP_H
+    ctx.translate((midX - lampX) * k, (midY - lampY) * k)
+    ctx.translate(tipX, tipY)
+    ctx.rotate(angle)
+    ctx.globalAlpha = scene.cueAlpha * 0.4
+    ctx.fillStyle = this.cueShadow ??= (() => {
+      const g = ctx.createLinearGradient(0, 0, CUE_LEN, 0)
+      g.addColorStop(0, '#020617')
+      g.addColorStop(0.72, '#020617')
+      g.addColorStop(1, 'rgba(2, 6, 23, 0)')
+      return g
+    })()
+    ctx.beginPath()
+    ctx.moveTo(0, -cueHalf(0) - 2)
+    ctx.lineTo(CUE_LEN, -cueHalf(CUE_LEN) - 2)
+    ctx.lineTo(CUE_LEN, cueHalf(CUE_LEN) + 2)
+    ctx.lineTo(0, cueHalf(0) + 2)
+    ctx.closePath()
+    ctx.fill()
+    ctx.restore()
+    ctx.save()
+    ctx.translate(tipX, tipY)
+    ctx.rotate(angle)
+    ctx.scale(1, side)
+    ctx.globalAlpha = scene.cueAlpha
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(this.cueImg, 0, -CUE_HALF, CUE_LEN, CUE_HALF * 2)
+    ctx.restore()
+  }
+
+  /** The table in 3D (stage.ts), then over it the ring round a cue ball in hand and the aim's guide. */
+  private draw3d(stage: Stage, scene: Scene) {
+    const ctx = this.ctx
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
+    const cue = scene.balls.find((b) => b.n === 0)
+    let stick = null
+    if (cue && cue.on && scene.aim !== null && scene.cueAlpha > 0) {
+      const dx = Math.cos(scene.aim)
+      const dy = Math.sin(scene.aim)
+      const pull = 18 + scene.power * 260 + scene.stroke
+      const from = scene.cueAt ?? cue
+      stick = { tipX: from.x - dx * (R + pull), tipY: from.y - dy * (R + pull), dx, dy }
+    }
+    if (this.wide && this.glCanvas) {
+      // This canvas can move on the window, or the window change size, without this canvas changing its own.
+      const r = this.canvas.getBoundingClientRect()
+      const p = this.placed
+      if (r.left !== p.x || r.top !== p.y || this.glCanvas.clientWidth !== p.w || this.glCanvas.clientHeight !== p.h) this.placeStage()
+    }
+    stage.render(scene, stick)
+    if (cue && cue.on) this.marks(scene, cue)
+  }
+
+  /** The ring round a cue ball in hand (and the head's area, when it must go there), and the aim's guide. */
+  private marks(scene: Scene, cue: Ball) {
+    const ctx = this.ctx
     this.setWorld()
     const px = 1 / this.scale
-
     if (scene.hand) {
       const pulse = 0.5 + 0.5 * Math.sin(scene.time * 4)
       ctx.strokeStyle = `rgba(186, 230, 253, ${0.45 + pulse * 0.35})`
@@ -654,82 +1003,154 @@ export class Renderer {
       ctx.arc(cue.x, cue.y, R + 10 + pulse * 6, 0, Math.PI * 2)
       ctx.stroke()
       if (scene.kitchen) {
+        // The kitchen, but not over the pockets' holes.
+        ctx.save()
+        ctx.beginPath()
+        ctx.rect(0, 0, HEAD_X, W)
+        ctx.clip()
+        for (const p of POCKETS) {
+          ctx.moveTo(p.x + p.r, p.y)
+          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2)
+        }
         ctx.fillStyle = 'rgba(186, 230, 253, 0.05)'
-        ctx.fillRect(0, 0, HEAD_X, W)
+        ctx.fill('evenodd')
+        ctx.restore()
       }
     }
-
-    if (scene.aim === null) return
-    const dx = Math.cos(scene.aim)
-    const dy = Math.sin(scene.aim)
-
     // The guide stays while the cue ball is placed, with the cue lifted off the table.
-    if (scene.guide) this.drawGuide(scene, cue, dx, dy, px)
-    if (scene.cueAlpha <= 0) return
+    if (scene.aim !== null && scene.guide) this.drawGuide(scene, cue, Math.cos(scene.aim), Math.sin(scene.aim), px)
+  }
 
-    // The cue.
-    const pull = 18 + scene.power * 260 + scene.stroke
-    const from = scene.cueAt ?? cue
-    const tipX = from.x - dx * (R + pull)
-    const tipY = from.y - dy * (R + pull)
-    const len = 1380
-    const nx = -dy
-    const ny = dx
-    const at = (dist: number, half: number): [number, number, number, number] => {
-      const x = tipX - dx * dist
-      const y = tipY - dy * dist
-      return [x + nx * half, y + ny * half, x - nx * half, y - ny * half]
+  /**
+   * The cue, lying along +x from its tip at 0, its light side up (-y), at the canvas's own
+   * resolution: leather tip, ivory ferrule, maple shaft, a steel joint, an ebony forearm with
+   * inlaid points, a linen wrap and an ebony butt that fades out (the cue never ends at the edge).
+   * Then each of its slices is shaded as the round thing it is.
+   */
+  private makeCue() {
+    const k = this.scale * this.dpr
+    const c = document.createElement('canvas')
+    c.width = Math.ceil(CUE_LEN * k)
+    c.height = Math.ceil(CUE_HALF * 2 * k)
+    const g = c.getContext('2d')!
+    g.setTransform(k, 0, 0, k, 0, CUE_HALF * k)
+    const outline = () => {
+      g.beginPath()
+      g.moveTo(1.5, -cueHalf(0) + 0.6)
+      g.quadraticCurveTo(0, 0, 1.5, cueHalf(0) - 0.6)
+      for (const x of [CUE_LEN]) g.lineTo(x, cueHalf(x))
+      g.lineTo(CUE_LEN, -cueHalf(CUE_LEN))
+      g.closePath()
     }
-    const width = (dist: number) => 6 + (dist / len) * 9
-    const band = (from: number, to: number, fill: string | CanvasGradient) => {
-      const a = at(from, width(from))
-      const b = at(to, width(to))
-      ctx.beginPath()
-      ctx.moveTo(a[0], a[1])
-      ctx.lineTo(b[0], b[1])
-      ctx.lineTo(b[2], b[3])
-      ctx.lineTo(a[2], a[3])
-      ctx.closePath()
-      ctx.fillStyle = fill
-      ctx.fill()
+    outline()
+    g.save()
+    g.clip()
+    const at = (f: number) => f * CUE_LEN
+    const part = (from: number, to: number, fill: string | CanvasGradient) => {
+      g.fillStyle = fill
+      g.fillRect(from, -CUE_HALF, to - from, CUE_HALF * 2)
     }
-    ctx.save()
-    ctx.globalAlpha = scene.cueAlpha
-    // Its shadow on the cloth.
-    ctx.save()
-    const so = this.worldDir(10 - mx * 30, 26 - my * 30)
-    ctx.translate(so[0], so[1])
-    ctx.globalAlpha = scene.cueAlpha * 0.35
-    const shade = ctx.createLinearGradient(at(0, 0)[0], at(0, 0)[1], at(len, 0)[0], at(len, 0)[1])
-    shade.addColorStop(0, '#020617')
-    shade.addColorStop(0.75, '#020617')
-    shade.addColorStop(1, 'rgba(2, 6, 23, 0)')
-    band(0, len, shade)
-    ctx.restore()
-    const shaft = ctx.createLinearGradient(at(0, 0)[0], at(0, 0)[1], at(len, 0)[0], at(len, 0)[1])
-    shaft.addColorStop(0, '#efe3cc')
-    shaft.addColorStop(0.55, '#dcc7a1')
-    shaft.addColorStop(0.56, '#e2e8f0')
-    shaft.addColorStop(0.575, '#e2e8f0')
-    shaft.addColorStop(0.58, '#1e293b')
-    shaft.addColorStop(0.78, 'rgba(15, 23, 42, 1)')
-    // The butt fades out, so the cue never ends at the canvas edge.
-    shaft.addColorStop(1, 'rgba(15, 23, 42, 0)')
-    band(0, len, shaft)
-    band(0, 9, '#38bdf8')
-    band(9, 30, '#f1f5f9')
-    band(len * 0.66, len * 0.672, '#0369a1')
-    band(len * 0.7, len * 0.705, 'rgba(3, 105, 161, 0.8)')
-    // Light along one side.
-    const a = at(30, width(30) * 0.35)
-    const b = at(len * 0.56, width(len * 0.56) * 0.35)
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.35)'
-    ctx.lineWidth = 2 * px
-    ctx.beginPath()
-    ctx.moveTo(a[0], a[1])
-    ctx.lineTo(b[0], b[1])
-    ctx.stroke()
-    ctx.restore()
+    // Maple: pale, a little warmer towards the joint, with a few long faint grain lines.
+    const maple = g.createLinearGradient(0, 0, at(0.56), 0)
+    maple.addColorStop(0, '#f3e7cf')
+    maple.addColorStop(1, '#dfc699')
+    part(0, at(0.56), maple)
+    g.strokeStyle = 'rgba(146, 108, 60, 0.16)'
+    g.lineWidth = 0.35
+    let seed = 11
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
+    for (let i = 0; i < 9; i++) {
+      const y = (rnd() - 0.5) * 2 * cueHalf(at(0.3))
+      g.beginPath()
+      g.moveTo(30, y * 0.6)
+      g.bezierCurveTo(at(0.2), y + rnd() - 0.5, at(0.4), y * 1.1, at(0.56), y * (cueHalf(at(0.56)) / cueHalf(at(0.3))))
+      g.stroke()
+    }
+    // Tip and ferrule.
+    part(0, 9, '#1e4f9c')
+    part(9, 30, '#f4efe4')
+    // Steel joint.
+    const steel = g.createLinearGradient(at(0.56), 0, at(0.58), 0)
+    steel.addColorStop(0, '#94a3b8')
+    steel.addColorStop(0.3, '#f1f5f9')
+    steel.addColorStop(0.55, '#64748b')
+    steel.addColorStop(1, '#cbd5e1')
+    part(at(0.56), at(0.58), steel)
+    // Ebony from there to the butt, with grain.
+    part(at(0.58), CUE_LEN, '#17120f')
+    g.strokeStyle = 'rgba(120, 96, 80, 0.18)'
+    g.lineWidth = 0.4
+    for (let i = 0; i < 7; i++) {
+      const y = (rnd() - 0.5) * 2 * cueHalf(at(0.8))
+      g.beginPath()
+      g.moveTo(at(0.58), y * 0.8)
+      g.bezierCurveTo(at(0.7), y + rnd() - 0.5, at(0.85), y, CUE_LEN, y * 1.05)
+      g.stroke()
+    }
+    // Inlaid points: long sharp prongs of pale wood reaching from the wrap towards the tip, each
+    // with a fine veneer of the accent around it.
+    for (const [y, inset] of [[-0.55, 0], [0, 0.02], [0.55, 0]] as const) {
+      const base = at(0.66)
+      const top = at(0.59 + inset)
+      const half = cueHalf(base)
+      for (const [fill, grow] of [['#0369a1', 1.4], ['#efe3cc', 0]] as const) {
+        g.beginPath()
+        g.moveTo(base, (y - 0.3) * half - grow * 0.4)
+        g.lineTo(top - grow * 2, y * cueHalf(top))
+        g.lineTo(base, (y + 0.3) * half + grow * 0.4)
+        g.closePath()
+        g.fillStyle = fill
+        g.fill()
+      }
+    }
+    // Rings either side of the wrap, and the wrap: dark linen, wound.
+    part(at(0.66), at(0.672), '#0369a1')
+    part(at(0.672), at(0.676), '#e2e8f0')
+    part(at(0.676), at(0.86), '#1b2333')
+    g.strokeStyle = 'rgba(148, 163, 184, 0.14)'
+    g.lineWidth = 0.5
+    for (let x = at(0.676); x < at(0.86); x += 2.2) {
+      g.beginPath()
+      g.moveTo(x, -CUE_HALF)
+      g.lineTo(x + 3, CUE_HALF)
+      g.stroke()
+    }
+    part(at(0.86), at(0.864), '#e2e8f0')
+    part(at(0.864), at(0.872), '#0369a1')
+    // Round: each slice lit from above (-y), with a sharp highlight, a soft one, and dark edges.
+    g.globalCompositeOperation = 'source-atop'
+    const slices = 48
+    for (let i = 0; i < slices; i++) {
+      const x0 = (CUE_LEN / slices) * i
+      const x1 = x0 + CUE_LEN / slices + 0.5
+      const h = cueHalf((x0 + x1) / 2)
+      const shade = g.createLinearGradient(0, -h, 0, h)
+      shade.addColorStop(0, 'rgba(2, 6, 23, 0.55)')
+      shade.addColorStop(0.12, 'rgba(255, 255, 255, 0.05)')
+      shade.addColorStop(0.24, 'rgba(255, 255, 255, 0.6)')
+      shade.addColorStop(0.32, 'rgba(255, 255, 255, 0.12)')
+      shade.addColorStop(0.62, 'rgba(2, 6, 23, 0.08)')
+      shade.addColorStop(0.86, 'rgba(2, 6, 23, 0.35)')
+      shade.addColorStop(1, 'rgba(2, 6, 23, 0.7)')
+      g.fillStyle = shade
+      g.fillRect(x0, -h, x1 - x0, h * 2)
+    }
+    // Chalk on the tip: a dusting.
+    g.globalCompositeOperation = 'source-atop'
+    for (let i = 0; i < 40; i++) {
+      g.fillStyle = `rgba(147, 197, 253, ${0.15 + rnd() * 0.25})`
+      g.fillRect(rnd() * 8, (rnd() - 0.5) * 2 * cueHalf(4), 0.6, 0.6)
+    }
+    g.restore()
+    // The butt fades out.
+    g.globalCompositeOperation = 'destination-in'
+    const fade = g.createLinearGradient(0, 0, CUE_LEN, 0)
+    fade.addColorStop(0, '#000')
+    fade.addColorStop(0.8, '#000')
+    fade.addColorStop(1, 'rgba(0, 0, 0, 0)')
+    g.fillStyle = fade
+    g.fillRect(0, -CUE_HALF, CUE_LEN, CUE_HALF * 2)
+    return c
   }
 
   private drawGuide(scene: Scene, cue: Ball, dx: number, dy: number, px: number) {

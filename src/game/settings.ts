@@ -9,7 +9,7 @@ export type Settings = {
   assist: boolean
   /** Letting go of the power slider does not strike; a button does. Against stray touches. */
   shootButton: boolean
-  /** Glass follows the device's lean (motion sensor). */
+  /** The table's light and shadows follow the device's lean (motion sensor). */
   tilt: boolean
   clockOn: boolean
   /** Seconds a shot may take. Online, the room's creator sets it for both players. */

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { GlassButton, GlassCard, GlassLens } from '@/components/liquid-glass'
-import { askGlassTilt, glassTilt, startGlassTilt } from '@/components/liquid-glass/glass-tilt'
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { GlassActionButton } from '@/components/liquid-glass/glass-action-button'
@@ -19,6 +18,7 @@ import type { Match, Note, Ui } from '@/game/match'
 import type { FromRoom } from '@/game/net'
 import { createRoom, lastRoom, RoomLink, roomToGoBackTo, userId } from '@/game/room'
 import type { Group } from '@/game/rules'
+import { askTilt, startTilt, tilt } from '@/game/tilt'
 import { CLOCKS, loadSettings, saveSettings, type Settings } from '@/game/settings'
 import { armAudio, enableMusic, preloadMusic, setEffects, setMusic, sound, unlock } from '@/game/sound'
 
@@ -750,14 +750,14 @@ export default function EightBall() {
     })
 
   useEffect(() => setMusic(settings.music), [settings.music])
-  // Glass follows the phone's lean. iOS asks first, and only from a tap: the first one after this.
+  // The 3D camera leans with the phone. iOS asks first, and only from a tap: the first one after this.
   useEffect(() => {
     if (!settings.tilt || !matchMedia('(pointer: coarse)').matches) return
     let end = () => {}
     let gone = false
     const go = () =>
-      void askGlassTilt().then((ok) => {
-        if (ok && !gone) end = startGlassTilt()
+      void askTilt().then((ok) => {
+        if (ok && !gone) end = startTilt()
       })
     const asks = typeof (globalThis.DeviceMotionEvent as { requestPermission?: unknown } | undefined)?.requestPermission === 'function'
     if (asks) addEventListener('touchend', go, { once: true })
@@ -834,7 +834,7 @@ export default function EightBall() {
     match.current = m
     m.soundOn = settings.effects
     m.assist = assist
-    m.tilt = glassTilt
+    m.tilt = tilt
     m.level = settings.level
     if (vs !== 'online') m.setClock(settings.clockOn ? settings.clock : 0)
     // eslint-disable-next-line react-hooks/exhaustive-deps

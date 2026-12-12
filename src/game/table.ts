@@ -59,6 +59,9 @@ export const SEGMENTS: Seg[] = (() => {
   return s
 })()
 
+/** How far below the cloth a pocket's bottom is (mm). */
+export const POCKET_DEPTH = 150
+
 /** Where each pocket's hole is drawn, and what the computer aims at. */
 export type Pocket = { x: number; y: number; r: number; ax: number; ay: number; middle: boolean }
 
