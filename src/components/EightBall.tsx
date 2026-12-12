@@ -7,6 +7,7 @@ import { GlassActionButton } from '@/components/liquid-glass/glass-action-button
 import { GlassPopover, GlassPopoverContent, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassToast, GlassToaster, GlassToastTitle, toast } from '@/components/liquid-glass/glass-toast'
@@ -15,7 +16,8 @@ import TableCanvas from '@/components/TableCanvas'
 import { BackButton, BackIcon, BallIcon } from '@/components/ui'
 import { LEVEL_NAME, LEVELS, type Level } from '@/game/ai'
 import type { Match, Note, Ui } from '@/game/match'
-import type { FromRoom } from '@/game/net'
+import type { FromRoom, Table } from '@/game/net'
+import { parseSeed, position } from '@/game/position'
 import { createRoom, lastRoom, RoomLink, roomToGoBackTo, userId } from '@/game/room'
 import type { Group } from '@/game/rules'
 import { askTilt, startTilt, tilt } from '@/game/tilt'
@@ -433,6 +435,63 @@ function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => 
   )
 }
 
+function HashIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+      <path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18" />
+    </svg>
+  )
+}
+
+/**
+ * Before the game: a seed, to play its table (position.ts) instead of a fresh rack. Nothing changes
+ * till it is confirmed (the button, or Enter); an empty seed is a fresh rack. The button shows the
+ * seed in force.
+ */
+function SeedPicker({ text, seed, onText, onApply, onCover }: { text: string; seed: number | null; onText: (t: string) => void; onApply: () => void; onCover: (open: boolean) => void }) {
+  const [open, setOpen] = useState(false)
+  const bad = text !== '' && parseSeed(text) === null
+  const show = (o: boolean) => {
+    setOpen(o)
+    onCover(o)
+  }
+  const apply = () => {
+    if (bad) return
+    onApply()
+    show(false)
+  }
+  return (
+    <GlassPopover open={open} onOpenChange={show}>
+      <GlassPopoverTrigger aria-label="种子">
+        <HashIcon />
+        {seed}
+      </GlassPopoverTrigger>
+      <GlassPopoverContent over="edge" side="bottom" align="end">
+        <GlassInput
+          aria-label="种子"
+          placeholder="种子"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={10}
+          aria-invalid={bad}
+          className="w-full"
+          clearLabel="清除"
+          value={text}
+          onValueChange={(v: string) => onText(v.replace(/\D/g, '').slice(0, 10))}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            e.preventDefault()
+            apply()
+          }}
+        />
+        <GlassButton material="tinted" disabled={bad} className="w-full bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950" onClick={apply}>
+          确定
+        </GlassButton>
+      </GlassPopoverContent>
+    </GlassPopover>
+  )
+}
+
 function GearIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -794,6 +853,21 @@ export default function EightBall() {
 
   const canControl = started && !!ui && ui.human && ui.phase === 'aim' && ui.winner === null
 
+  // Off line, before the game: a seed, once confirmed, sets the table (position.ts); a played one
+  // comes by its shots, played out fast. Another game starts from it again.
+  const [seedText, setSeedText] = useState('')
+  const [seed, setSeed] = useState<number | null>(null)
+  const from = useRef<Table | undefined>(undefined)
+  const applySeed = () => {
+    const n = seedText === '' ? null : parseSeed(seedText)
+    if (started || (seedText !== '' && n === null)) return
+    const table = n === null ? undefined : position(n)
+    from.current = table
+    setSeed(n)
+    if (table?.replay) match.current?.replay(table.replay, table)
+    else match.current?.newGame(table)
+  }
+
   // Keyboard: arrows aim, space charges and shoots.
   const charging = useRef<number | null>(null)
   useEffect(() => {
@@ -879,9 +953,14 @@ export default function EightBall() {
     setConfetti((n) => n + 1)
     sound.cheer()
   }
+  // The replay's progress, kept while its pill goes away.
+  const lastReplay = useRef({ shot: 1, of: 1 })
+  if (ui?.replay) lastReplay.current = ui.replay
+  const replay = lastReplay.current
+
   const again = vs === 'online' ? rematch : async () => {
     unlock()
-    window.setTimeout(() => match.current?.newGame(), 450)
+    window.setTimeout(() => match.current?.newGame(from.current), 450)
   }
 
   return (
@@ -920,9 +999,10 @@ export default function EightBall() {
         <Pop show={over} delay="250ms">
           <GlassCard className="flex h-10 items-center rounded-full px-5 text-[15px] font-semibold">{winText}</GlassCard>
         </Pop>
-        {vs === 'ai' && readyShown && (
-          <div inert={started} className={`leave ${started ? 'leave-out' : ''}`}>
-            <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />
+        {vs !== 'online' && readyShown && (
+          <div inert={started} className={`leave flex items-center gap-2 ${started ? 'leave-out' : ''}`}>
+            {vs === 'ai' && <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />}
+            <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />
           </div>
         )}
         {/* Online, before the game: the room's code and its link, to send to the other player. */}
@@ -934,6 +1014,18 @@ export default function EightBall() {
       </div>
 
       <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1">
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center [&_button]:pointer-events-auto">
+          <Pop show={!started && !!ui?.replay}>
+            <GlassCard className="flex h-10 items-center gap-2.5 rounded-full pr-1 pl-4">
+              <span className="text-[15px] font-semibold tabular-nums">
+                {replay.shot} / {replay.of}
+              </span>
+              <GlassButton size="sm" material="clear" onClick={() => match.current?.skipReplay()}>
+                跳过
+              </GlassButton>
+            </GlassCard>
+          </Pop>
+        </div>
         <TableCanvas
           mode={vs}
           names={names}
