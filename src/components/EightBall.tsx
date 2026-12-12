@@ -148,10 +148,36 @@ function useCoarse() {
 
 type SpinXY = { x: number; y: number }
 
-/** The face of the cue ball, with the dot where the cue will strike it. Set by pressing or dragging on it, if `onSpin` is given. */
+/**
+ * The face of the cue ball, with the dot where the cue will strike it. Set by pressing or dragging
+ * on it, if `onSpin` is given. While a drag is on, the dot is moved here, straight on the page, and
+ * follows the pointer at once; the match hears of it once a frame (each time the page's controls
+ * are drawn again, too slow to wait for).
+ */
 function SpinFace({ spin, size, onSpin }: { spin: SpinXY; size: number; onSpin?: (s: SpinXY) => void }) {
   const ref = useRef<HTMLDivElement>(null)
-  const dragging = useRef(false)
+  const dotRef = useRef<HTMLSpanElement>(null)
+  const [held, setHeld] = useState(false)
+  const pending = useRef<SpinXY | null>(null)
+  const frame = useRef(0)
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  const tell = (s: SpinXY) => {
+    pending.current = s
+    if (frame.current) return
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0
+      if (pending.current) onSpin!(pending.current)
+      pending.current = null
+    })
+  }
+  const end = () => {
+    if (!held) return
+    cancelAnimationFrame(frame.current)
+    frame.current = 0
+    if (pending.current) onSpin!(pending.current)
+    pending.current = null
+    setHeld(false)
+  }
   const set = (e: React.PointerEvent) => {
     const r = ref.current!.getBoundingClientRect()
     let x = ((e.clientX - r.left) / r.width) * 2 - 1
@@ -162,7 +188,10 @@ function SpinFace({ spin, size, onSpin }: { spin: SpinXY; size: number; onSpin?:
       y = (y / d) * 0.78
     }
     // Screen up is a hit above centre: follow.
-    onSpin!({ x, y: -y })
+    const el = dotRef.current!
+    el.style.left = `${50 + x * 50}%`
+    el.style.top = `${50 + y * 50}%`
+    tell({ x, y: -y })
   }
   const dot = size >= 100 ? 'size-5 ring-[3px]' : 'size-2.5 ring-2'
   return (
@@ -176,13 +205,14 @@ function SpinFace({ spin, size, onSpin }: { spin: SpinXY; size: number; onSpin?:
       onPointerDown={
         onSpin &&
         ((e) => {
-          dragging.current = true
           e.currentTarget.setPointerCapture(e.pointerId)
+          setHeld(true)
           set(e)
         })
       }
-      onPointerMove={onSpin && ((e) => dragging.current && set(e))}
-      onPointerUp={() => (dragging.current = false)}
+      onPointerMove={onSpin && ((e) => held && set(e))}
+      onPointerUp={end}
+      onPointerCancel={end}
       onDoubleClick={onSpin && (() => onSpin({ x: 0, y: 0 }))}
     >
       {/* Faint rings at a third and two thirds of the way out, to place the dot by. */}
@@ -192,8 +222,10 @@ function SpinFace({ spin, size, onSpin }: { spin: SpinXY; size: number; onSpin?:
           <span className="absolute inset-[24%] rounded-full border border-slate-400/30" />
         </>
       )}
+      {/* Eased only when it moves by itself (back to the centre after a shot), never behind the pointer. */}
       <span
-        className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-700 ring-white transition-[left,top] duration-150 ease-out ${dot}`}
+        ref={dotRef}
+        className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-700 ring-white ${held ? '' : 'transition-[left,top] duration-150 ease-out'} ${dot}`}
         style={{ left: `${50 + spin.x * 50}%`, top: `${50 - spin.y * 50}%` }}
       />
     </div>
