@@ -1,3 +1,5 @@
+import { AngryIcon, ArrowLeft01Icon, EvilIcon, HashtagIcon, NeutralIcon, Settings01Icon, Share03Icon, SmileIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { GlassButton, GlassCard, GlassLens } from '@/components/liquid-glass'
@@ -12,7 +14,7 @@ import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, G
 import { GlassToast, GlassToaster, GlassToastTitle, toast } from '@/components/liquid-glass/glass-toast'
 import Confetti from '@/components/Confetti'
 import TableCanvas from '@/components/TableCanvas'
-import { BackButton, BackIcon, BallIcon } from '@/components/ui'
+import { BackButton, BallIcon } from '@/components/ui'
 import { LEVEL_NAME, LEVELS, type Level } from '@/game/ai'
 import type { Match, Note, Ui } from '@/game/match'
 import type { FromRoom, Table } from '@/game/net'
@@ -310,16 +312,6 @@ function waitForOpponent(vs: 'ai' | 'duo') {
   return new Promise<void>((done) => window.setTimeout(done, vs === 'ai' ? 600 : 0))
 }
 
-function ShareIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M12 3v12" />
-      <path d="M7.5 7.5L12 3l4.5 4.5" />
-      <path d="M5 12v6a2 2 0 002 2h10a2 2 0 002-2v-6" />
-    </svg>
-  )
-}
-
 /** The share sheet where there is one; else the link goes on the clipboard. */
 async function share(url: string) {
   if (navigator.share) {
@@ -348,7 +340,7 @@ async function share(url: string) {
 
 function RoomCode({ code }: { code: string }) {
   return (
-    <GlassButton size="lg" material="clear" icon={<ShareIcon />} aria-label={`分享房间 ${code}`} onClick={() => share(`${location.origin}/billiards/eight-ball/?room=${code}`)}>
+    <GlassButton size="lg" material="clear" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${code}`} onClick={() => share(`${location.origin}/billiards/eight-ball/?room=${code}`)}>
       <span className="font-normal text-slate-500 dark:text-slate-400">房间</span>
       <span className="font-mono text-[17px] tracking-[0.12em]">{code}</span>
     </GlassButton>
@@ -395,7 +387,7 @@ function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover: (open: bo
   return (
     <GlassDropdownMenu over="edge" tempo="quick" onOpenChange={onCover}>
       <GlassDropdownMenuTrigger className="h-12 w-12 px-0" aria-label="返回">
-        <BackIcon />
+        <HugeiconsIcon icon={ArrowLeft01Icon} />
       </GlassDropdownMenuTrigger>
       {/* The harmless one first: it opens where the button was, under a second tap. */}
       <GlassDropdownMenuContent side="bottom" align="start">
@@ -411,45 +403,11 @@ function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover: (open: bo
 /** A level's own colour, where it has one: the unbeatable computer's name is a deep red. */
 const LEVEL_TONE: Partial<Record<Level, string>> = { unbeatable: 'text-red-700 dark:text-red-600' }
 
-/** The computer's face at each level, from a smile to a devil, drawn as the site's other icons are. */
+/** The computer's face at each level, from a smile to a devil. */
+const LEVEL_FACE = { easy: SmileIcon, normal: NeutralIcon, insane: AngryIcon, unbeatable: EvilIcon } satisfies Record<Level, unknown>
+
 function LevelFace({ level }: { level: Level }) {
-  const eyes = (y: number) => (
-    <>
-      <circle cx="9" cy={y} r="1" fill="currentColor" stroke="none" />
-      <circle cx="15" cy={y} r="1" fill="currentColor" stroke="none" />
-    </>
-  )
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-4 shrink-0" aria-hidden>
-      {level === 'easy' && (
-        <>
-          <circle cx="12" cy="12" r="9" />
-          {eyes(10)}
-          <path d="M8.5 14a4 4 0 0 0 7 0" />
-        </>
-      )}
-      {level === 'normal' && (
-        <>
-          <circle cx="12" cy="12" r="9" />
-          {eyes(10)}
-          <path d="M9 15h6" />
-        </>
-      )}
-      {level === 'insane' && (
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <path d="m7.5 9 3 1.5M16.5 9l-3 1.5M8.5 16.5a4 4 0 0 1 7 0" />
-        </>
-      )}
-      {level === 'unbeatable' && (
-        <>
-          <path d="M6.6 7.4C4.6 6.6 3.6 4.6 4 2.5c1 1.4 2.6 2.2 4.4 2.3M17.4 7.4c2-.8 3-2.8 2.6-4.9-1 1.4-2.6 2.2-4.4 2.3" />
-          <circle cx="12" cy="13" r="8" />
-          <path d="m8.5 10.5 2.5 1.3M15.5 10.5 13 11.8M8.5 15.5q3.5 3 7 0" />
-        </>
-      )}
-    </svg>
-  )
+  return <HugeiconsIcon icon={LEVEL_FACE[level]} size={16} className="shrink-0" aria-hidden />
 }
 
 /** A level's face and name, in its colour. */
@@ -477,14 +435,6 @@ function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => 
   )
 }
 
-function HashIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-      <path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18" />
-    </svg>
-  )
-}
-
 /**
  * Before the game: a seed, to play its table (position.ts) instead of a fresh rack. Nothing changes
  * till it is confirmed (the button, or Enter); an empty seed is a fresh rack. The button shows the
@@ -505,7 +455,7 @@ function SeedPicker({ text, seed, onText, onApply, onCover }: { text: string; se
   return (
     <GlassPopover open={open} onOpenChange={show}>
       <GlassPopoverTrigger aria-label="种子" className={seed === null ? 'w-12 px-0' : ''}>
-        <HashIcon />
+        <HugeiconsIcon icon={HashtagIcon} />
         {seed}
       </GlassPopoverTrigger>
       <GlassPopoverContent over="edge" side="bottom" align="end">
@@ -531,15 +481,6 @@ function SeedPicker({ text, seed, onText, onApply, onCover }: { text: string; se
         </GlassButton>
       </GlassPopoverContent>
     </GlassPopover>
-  )
-}
-
-function GearIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M12.22 2h-.44a2 2 0 00-2 2v.18a2 2 0 01-1 1.73l-.43.25a2 2 0 01-2 0l-.15-.08a2 2 0 00-2.73.73l-.22.38a2 2 0 00.73 2.73l.15.1a2 2 0 011 1.72v.51a2 2 0 01-1 1.74l-.15.09a2 2 0 00-.73 2.73l.22.38a2 2 0 002.73.73l.15-.08a2 2 0 012 0l.43.25a2 2 0 011 1.73V20a2 2 0 002 2h.44a2 2 0 002-2v-.18a2 2 0 011-1.73l.43-.25a2 2 0 012 0l.15.08a2 2 0 002.73-.73l.22-.39a2 2 0 00-.73-2.73l-.15-.08a2 2 0 01-1-1.74v-.5a2 2 0 011-1.74l.15-.09a2 2 0 00.73-2.73l-.22-.38a2 2 0 00-2.73-.73l-.15.08a2 2 0 01-2 0l-.43-.25a2 2 0 01-1-1.73V4a2 2 0 00-2-2z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
   )
 }
 
@@ -574,7 +515,7 @@ function SettingsMenu({
   return (
     <GlassMenu onOpenChange={(open) => onCover(open)}>
       <GlassMenuTrigger aria-label="设置" className="w-12 px-0">
-        <GearIcon />
+        <HugeiconsIcon icon={Settings01Icon} />
       </GlassMenuTrigger>
       <GlassMenuContent align="end">
         <GlassMenuCheckboxItem value="music" checked={settings.music} onCheckedChange={(v) => onChange({ music: v })}>
