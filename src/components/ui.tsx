@@ -2,8 +2,11 @@ import { useEffect, useId, useState, type ReactNode } from 'react'
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassButton } from '@/components/liquid-glass'
+import { GlassButton, setGlassTempo } from '@/components/liquid-glass'
 import { BALL_COLORS, isStripe } from '@/game/table'
+
+// Every glass motion on the site plays at the kit's quick tempo. Every page's island loads this file.
+setGlassTempo('quick')
 
 export const COL = 'mx-auto w-full max-w-[1280px] px-[max(5vw,16px)]'
 

@@ -385,7 +385,7 @@ const REFUSAL: Record<Refusal, string> = {
  */
 function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover: (open: boolean) => void }) {
   return (
-    <GlassDropdownMenu over="edge" tempo="quick" onOpenChange={onCover}>
+    <GlassDropdownMenu over="edge" onOpenChange={onCover}>
       <GlassDropdownMenuTrigger className="h-12 w-12 px-0" aria-label="返回">
         <HugeiconsIcon icon={ArrowLeft01Icon} />
       </GlassDropdownMenuTrigger>
@@ -426,7 +426,6 @@ function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => 
   return (
     <GlassSelect
       label="电脑难度"
-      tempo="quick"
       className={`!w-52 gap-0 [&>:first-child]:sr-only [&>button]:gap-2 ${level === 'unbeatable' ? '[&>button]:!text-red-700 dark:[&>button]:!text-red-600' : ''}`}
       options={LEVELS.map((l) => ({ value: l, label: levelLabel(l, `电脑 (${LEVEL_NAME[l]})`) }))}
       value={level}
@@ -513,7 +512,7 @@ function SettingsMenu({
 }) {
   const coarse = useCoarse()
   return (
-    <GlassMenu tempo="quick" onOpenChange={(open) => onCover(open)}>
+    <GlassMenu onOpenChange={(open) => onCover(open)}>
       <GlassMenuTrigger aria-label="设置" className="w-12 px-0">
         <HugeiconsIcon icon={Settings01Icon} />
       </GlassMenuTrigger>
