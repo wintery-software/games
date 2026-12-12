@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { LEVELS, type Level } from '../src/game/ai'
 import type { PositionKind } from '../src/game/position'
 import { exam, type Exam } from './arena'
+import { json, record } from './bench'
 
 /** Positions in each exam. */
 const EXAM = 40
@@ -18,7 +19,7 @@ const seeds = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
 
 /**
  * The exam on one kind of position. `npm test`: each level runs the table further than the one
- * below it. `npm run bench`: a table of what each level did (POSITIONS positions, 40 unless set).
+ * below it. `npm run bench`: a table of what each level did (POSITIONS positions, 40 unless set), kept in bench/.
  * One file a kind, so the kinds run side by side.
  */
 export function examTests(kind: PositionKind) {
@@ -37,6 +38,8 @@ export function examTests(kind: PositionKind) {
     const n = Number(process.env.POSITIONS ?? EXAM)
     const row = (e: Exam) =>
       `${e.level.padEnd(10)} first shot kept ${String(e.firstKept).padStart(3)}   run ${String(e.run).padStart(4)}   won ${String(e.won).padStart(3)}   fouls ${String(e.fouls).padStart(3)}   think ${String(Math.round(e.ms / Math.max(1, e.shots))).padStart(4)} ms`
-    console.log([`${n} ${kind} positions:`, ...LEVELS.map((level) => row(exam(level, seeds(n), kind)))].join('\n'))
+    const exams = LEVELS.map((level) => exam(level, seeds(n), kind))
+    console.log([`${n} ${kind} positions:`, ...exams.map(row)].join('\n'))
+    record(`exam-${kind}.json`, json({ positions: n, exams }))
   }, 0)
 }
