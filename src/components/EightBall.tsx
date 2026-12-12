@@ -862,8 +862,8 @@ export default function EightBall() {
     )
   const over = started && ui?.winner != null
 
-  // A game won at this screen: confetti and the crowd's cheer. Won by the computer or the other
-  // player online: the crowd boos. (Not when a finished game is merely loaded.)
+  // A game won at this screen: confetti and the crowd's cheer. Won by the other player online: the
+  // crowd boos. Won by the computer: nothing. (Not when a finished game is merely loaded.)
   const [confetti, setConfetti] = useState(0)
   const lastUi = useRef<Ui | null>(null)
   const onUi = (u: Ui) => {
@@ -873,7 +873,7 @@ export default function EightBall() {
     if (!was || was.winner !== null || was.phase !== 'moving' || u.winner === null) return
     const mine = vs === 'duo' || u.winner === (vs === 'ai' ? 0 : seatRef.current)
     if (!mine) {
-      sound.boo()
+      if (vs === 'online') sound.boo()
       return
     }
     setConfetti((n) => n + 1)
