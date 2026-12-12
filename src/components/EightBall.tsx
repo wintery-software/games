@@ -347,13 +347,10 @@ async function share(url: string) {
 
 function RoomCode({ code }: { code: string }) {
   return (
-    <GlassCard className="flex h-10 items-center gap-2.5 rounded-full pr-1 pl-4">
-      <span className="text-[15px] text-slate-500 dark:text-slate-400">房间</span>
-      <span className="font-mono text-[17px] font-semibold tracking-[0.12em]">{code}</span>
-      <GlassButton size="sm" material="clear" className="w-8 !px-0" aria-label="分享" onClick={() => share(`${location.origin}/billiards/eight-ball/?room=${code}`)}>
-        <ShareIcon />
-      </GlassButton>
-    </GlassCard>
+    <GlassButton size="lg" material="clear" icon={<ShareIcon />} aria-label={`分享房间 ${code}`} onClick={() => share(`${location.origin}/billiards/eight-ball/?room=${code}`)}>
+      <span className="font-normal text-slate-500 dark:text-slate-400">房间</span>
+      <span className="font-mono text-[17px] tracking-[0.12em]">{code}</span>
+    </GlassButton>
   )
 }
 
@@ -1010,14 +1007,16 @@ export default function EightBall() {
       <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1">
         <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center [&_button]:pointer-events-auto">
           <Pop show={!started && !!ui?.replay}>
-            <GlassCard className="flex h-10 items-center gap-2.5 rounded-full pr-1 pl-4">
-              <span className="text-[15px] font-semibold tabular-nums">
-                {replay.shot} / {replay.of}
-              </span>
-              <GlassButton size="sm" material="clear" onClick={() => match.current?.skipReplay()}>
+            <div className="flex items-center gap-2">
+              <GlassCard className="flex h-10 items-center rounded-full px-4">
+                <span className="text-[15px] font-semibold tabular-nums">
+                  {replay.shot} / {replay.of}
+                </span>
+              </GlassCard>
+              <GlassButton size="md" material="clear" onClick={() => match.current?.skipReplay()}>
                 跳过
               </GlassButton>
-            </GlassCard>
+            </div>
           </Pop>
         </div>
         <TableCanvas
