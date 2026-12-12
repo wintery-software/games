@@ -284,10 +284,9 @@ function lifted(color: string) {
 }
 
 /**
- * The bed's cloth, all of it in one picture (about 1.3 mm a pixel, or k times as fine), as a camera sees a table in use:
- * the nap a little uneven, in wide soft patches and in streaks running from the head to the foot, and
- * the rack's outline drawn round the foot spot. (Nothing a pixel small: drawn at about a pixel of the
- * screen, it would only flicker as grain.)
+ * The bed's cloth, all of it in one picture (about 1.3 mm a pixel, or k times as fine): a worsted cloth's
+ * colour a shade uneven in wide soft patches (but no streaks: it has no nap to lie in them), and the
+ * rack's outline drawn round the foot spot in pencil.
  */
 function bedTexture(k = 1) {
   const C = CUSHION
@@ -303,26 +302,17 @@ function bedTexture(k = 1) {
     g.scale(k, k)
     g.fillStyle = `rgb(${PLAIN}, ${PLAIN}, ${PLAIN})`
     g.fillRect(0, 0, cw, ch)
-    const blob = (x: number, y: number, r: number, rgb: string, a: number) => {
+    // Wide patches a shade lighter or darker.
+    for (let i = 0; i < 320; i++) {
+      const x = rnd() * cw
+      const y = rnd() * ch
+      const r = 40 + rnd() * 200
       const gr = g.createRadialGradient(x, y, 0, x, y, r)
-      gr.addColorStop(0, `rgba(${rgb}, ${a})`)
+      const rgb = rnd() < 0.5 ? '255, 255, 255' : '0, 0, 0'
+      gr.addColorStop(0, `rgba(${rgb}, ${0.008 + rnd() * 0.014})`)
       gr.addColorStop(1, `rgba(${rgb}, 0)`)
       g.fillStyle = gr
       g.fillRect(x - r, y - r, r * 2, r * 2)
-    }
-    // The nap: wide patches a shade lighter or darker, and streaks along it.
-    for (let i = 0; i < 320; i++) blob(rnd() * cw, rnd() * ch, 40 + rnd() * 200, rnd() < 0.5 ? '255, 255, 255' : '0, 0, 0', 0.008 + rnd() * 0.014)
-    g.lineCap = 'round'
-    for (let i = 0; i < 1200; i++) {
-      const x = rnd() * cw
-      const y = rnd() * ch
-      const len = 10 + rnd() * 120
-      g.strokeStyle = rnd() < 0.5 ? `rgba(255, 255, 255, ${0.01 + rnd() * 0.025})` : `rgba(0, 0, 0, ${0.01 + rnd() * 0.02})`
-      g.lineWidth = 1 + rnd() * 2
-      g.beginPath()
-      g.moveTo(x, y)
-      g.lineTo(x + len, y + (rnd() - 0.5) * 3)
-      g.stroke()
     }
     // The rack's outline, in pencil, a millimetre outside the balls.
     {
