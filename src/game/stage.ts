@@ -5,8 +5,11 @@
 // middles the picture lines up with the 2D world exactly (render.ts keeps the mapping and draws the aim on top).
 //
 // What makes it look filmed: the canopy lights the cloth evenly and shows in every ball as a soft
-// bright window; highlights bloom a little, as they do in a lens; a fast ball smears along its way, as
-// it does in a 1/60 s exposure; and the colour is graded as a broadcast camera's is, plain and a little soft.
+// bright window; a fast ball smears along its way, as it does in a 1/60 s exposure; and the colour is
+// graded as a broadcast camera's is, plain and a little soft.
+//
+// All light and shade is three's, from the lights and the shapes: none is painted on (no drawn shadow,
+// highlight, glow or darkening; see CLAUDE.md).
 //
 // The look follows a tournament table: wine-red lacquered mahogany rails, tournament green cloth,
 // leather shells over the pockets, mother-of-pearl sights, a 2540 × 1270 mm bed.
@@ -66,6 +69,18 @@ const SHADOW_MIN = 512
 /** What the shadow map spans (mm): the table, rails and all, a little over. */
 const SHADOW_SPAN = L + FRAME * 2 + 40
 const SHADOW_SPAN_W = W + FRAME * 2 + 40
+/**
+ * The lamp that casts the shadows hangs off the table's middle towards the screen's top left (mm, for
+ * each mm up, along the screen's left and up), as lamps in a room seldom hang dead over it: every shadow
+ * falls a little to the bottom right, the cushions' and the rails' too. LAMP_H is how high it hangs, as
+ * a direction (see placeLights). No further off: the camera hangs over the middle, and the lamp's
+ * reflection in the lacquer would land on a rail, a white patch there, rather than on the cloth.
+ */
+const LIGHT_LEFT = 0.15
+const LIGHT_UP = 0.1
+const LAMP_H = 1500
+/** How far nearer or further than its middle the table, tilted to the lamp, lies from it (mm): its shadow map's depth reaches that far either way. */
+const LAMP_SPREAD = (L / 2 + FRAME) * Math.hypot(LIGHT_LEFT, LIGHT_UP)
 /** How soft the shadows' edges are (mm on the table): the canopy is wide, so they are soft. */
 const SHADOW_SOFT = 8
 
@@ -527,18 +542,6 @@ function cueTexture() {
   })
 }
 
-/** A soft dark spot, for where a ball meets the cloth and for the table's shadow on the page. */
-function softSpot(size: number, inner: number) {
-  return canvasTexture(size, size, (g, w) => {
-    const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2)
-    gr.addColorStop(0, 'rgba(0, 0, 0, 1)')
-    gr.addColorStop(inner, 'rgba(0, 0, 0, 0.6)')
-    gr.addColorStop(1, 'rgba(0, 0, 0, 0)')
-    g.fillStyle = gr
-    g.fillRect(0, 0, w, w)
-  })
-}
-
 /**
  * Where the cue's tip is, at (x, y), how high (mm), and how steeply the cue rises from it, going back
  * along (ux, uy), as a player holds it over the table's edge. It lies at the cue ball's middle rising
@@ -579,19 +582,6 @@ function cuePose(x: number, y: number, ux: number, uy: number, balls: Scene['bal
   let slope = Math.tan(CUE_RISE)
   for (const [d, top] of over) if (d > 0) slope = Math.max(slope, (top - h) / d)
   return { h, rise: Math.min(Math.atan(slope), 1.2) }
-}
-
-/** A highlight's bloom: bright in the middle, its glow falling off fast. */
-function glowTexture() {
-  return canvasTexture(64, 64, (g, w) => {
-    const gr = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2)
-    gr.addColorStop(0, 'rgba(255, 255, 255, 1)')
-    gr.addColorStop(0.12, 'rgba(255, 255, 255, 0.55)')
-    gr.addColorStop(0.35, 'rgba(255, 255, 255, 0.12)')
-    gr.addColorStop(1, 'rgba(255, 255, 255, 0)')
-    g.fillStyle = gr
-    g.fillRect(0, 0, w, w)
-  })
 }
 
 /** How much of its picture's width the head string's mark takes, and a spot's (see inkLine, inkSpot). */
@@ -694,16 +684,14 @@ function cushionGeometry(poly: P[]) {
   // (How far in from the nose (mm), height.) The nose is rounded by the shared normals.
   // The rubber's face is cut back under its nose, which is rounded: where it turns up towards the light it catches more light than the top.
   const C = CUSHION
-  const profile: [number, number][] = [
-    [0.14 * C, 0],
-    [0.05 * C, NOSE_H - 22],
-    [0.01 * C, NOSE_H - 10],
-    [0, NOSE_H - 5],
-    [0.012 * C, NOSE_H - 1],
-    [0.04 * C, NOSE_H + 1.5],
-    [0.1 * C, NOSE_H + 3],
-    [C, BACK_H],
-  ]
+  // The nose a round of NOSE_R from under it (cut back towards the bed) over to the top, finely enough
+  // that its shading turns smoothly: in a few facets it showed as stripes along the cushion.
+  const NOSE_R = 6
+  const round: [number, number][] = Array.from({ length: 13 }, (_, i) => {
+    const t = (-70 + (160 * i) / 12) * (Math.PI / 180)
+    return [NOSE_R - NOSE_R * Math.cos(t), NOSE_H - 3 + NOSE_R * Math.sin(t)]
+  })
+  const profile: [number, number][] = [[0.14 * C, 0], [0.06 * C, NOSE_H - 20], ...round, [0.3 * C, NOSE_H + 3.6], [C, BACK_H]]
   const [n0, n1, b1, b0] = poly
   const mid: P = [(n0[0] + n1[0] + b0[0] + b1[0]) / 4, (n0[1] + n1[1] + b0[1] + b1[1]) / 4]
   // The nose's three lines, jaw, nose, jaw, each a point, a direction, and the way into the rubber.
@@ -891,8 +879,6 @@ float stitch = 0.0;
 // How many mm a pixel spans here: the shell's edge is never sharper than a pixel, and a stitch line thinner than one fades.
 float px = max( length( fwidth( vShellAt ) ), 1e-3 );
 float soft = max( 0.6, px * 0.75 );
-// How far in from the shell's edge (mm): the leather is rolled over there, a little darker.
-float edge = 0.0;
 for ( int i = 0; i < ${POCKETS.length}; i ++ ) {
   vec2 d = abs( vShellAt - shellReach[ i ].xy ) / shellReach[ i ].zw;
   // A rounded square: 1 at its edge.
@@ -900,13 +886,12 @@ for ( int i = 0; i < ${POCKETS.length}; i ++ ) {
   float mm = ( 1.0 - e ) * min( shellReach[ i ].z, shellReach[ i ].w );
   shell = max( shell, smoothstep( - soft, soft, mm ) );
   stitch = max( stitch, smoothstep( max( 1.0, px ), 0.0, abs( mm - 9.0 ) ) * min( 1.0, 1.2 / px ) );
-  edge = max( edge, mm );
 }
-// The grain: darker in its creases, and (below) the light catching on its pebbles.
+// The grain: its pebbles tilt the surface (below), and the lights show them.
 vec2 grainAt = vShellAt / ${LEATHER_TILE.toFixed(1)};
 float grain = texture2D( shellGrain, grainAt ).r;
 vec2 grainSlope = vec2( texture2D( shellGrain, grainAt + dFdx( grainAt ) ).r - grain, texture2D( shellGrain, grainAt + dFdy( grainAt ) ).r - grain );
-diffuseColor.rgb = mix( diffuseColor.rgb, shellColor * ( 1.0 - 0.2 * stitch ) * mix( 0.62, 1.0, smoothstep( 0.0, 12.0, edge ) ) * mix( 0.72, 1.06, grain ), shell );`)
+diffuseColor.rgb = mix( diffuseColor.rgb, shellColor * ( 1.0 - 0.2 * stitch ), shell );`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix( roughnessFactor, mix( 0.7, 0.42, grain ), shell );')
       // The pebbles, LEATHER_BUMP mm high, tilt the surface (as three's bump map does, after Mikkelsen,
       // but in mm: as steep on any screen).
@@ -925,37 +910,7 @@ diffuseColor.rgb = mix( diffuseColor.rgb, shellColor * ( 1.0 - 0.2 * stitch ) * 
   }
 }
 
-/** A strip of the bed along a cushion's nose, `width` mm out from it: v runs 0 at the nose to 1 at its far edge. */
-function footGeometry(poly: P[], width: number) {
-  const [n0, n1, b1, b0] = poly
-  let ix = -(n1[1] - n0[1])
-  let iz = n1[0] - n0[0]
-  const len = Math.hypot(ix, iz)
-  ix /= len
-  iz /= len
-  // Away from the cushion's back.
-  const bx = (b0[0] + b1[0]) / 2 - (n0[0] + n1[0]) / 2
-  const bz = (b0[1] + b1[1]) / 2 - (n0[1] + n1[1]) / 2
-  if (ix * bx + iz * bz > 0) {
-    ix = -ix
-    iz = -iz
-  }
-  // A little under the nose too, so no light line shows between.
-  const s = -3
-  const pos = [
-    n0[0] + ix * s, 0.3, n0[1] + iz * s,
-    n1[0] + ix * s, 0.3, n1[1] + iz * s,
-    n1[0] + ix * width, 0.3, n1[1] + iz * width,
-    n0[0] + ix * width, 0.3, n0[1] + iz * width,
-  ]
-  const geo = new THREE.BufferGeometry()
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 1, 1, 1, 1, 0, 0, 0], 2))
-  geo.setIndex([0, 2, 1, 0, 3, 2, 0, 1, 2, 0, 2, 3])
-  return geo
-}
-
-type BallMesh = { mesh: THREE.Mesh; ghosts: THREE.Mesh[]; spot: THREE.Mesh; glow: THREE.Sprite; mat: THREE.MeshPhysicalMaterial; q: THREE.Quaternion; x: number; y: number }
+type BallMesh = { mesh: THREE.Mesh; ghosts: THREE.Mesh[]; mat: THREE.MeshPhysicalMaterial; q: THREE.Quaternion; x: number; y: number }
 
 export class Stage {
   private gl: THREE.WebGLRenderer
@@ -968,9 +923,6 @@ export class Stage {
   private cue: THREE.Group
   private cueMat: THREE.MeshPhysicalMaterial
   private ballGeo = new THREE.SphereGeometry(R, 40, 28)
-  private spotGeo = new THREE.PlaneGeometry(R * 2.6, R * 2.6)
-  private spotMat: THREE.MeshBasicMaterial
-  private glowMat: THREE.SpriteMaterial
   private ballMats = new Map<number, THREE.MeshPhysicalMaterial>()
   /** What was drawn last: nothing new, nothing drawn. */
   private last = new Float64Array(0)
@@ -1017,12 +969,14 @@ export class Stage {
     // the panel's own shape.
     RectAreaLightUniformsLib.init()
     const canopy = new THREE.RectAreaLight(0xfff4e8, CANOPY_LIGHT, CANOPY_L, CANOPY_W)
+    // Over the middle, not off with the lamp: as big as the table, moved off it hung over a rail and
+    // showed in the lacquer as a white patch.
     canopy.position.set(L / 2, CANOPY_H, W / 2)
     canopy.rotation.x = -Math.PI / 2
-    // A panel casts no shadow in three: a light straight down from it does, under each ball, soft round the edge.
+    // A panel casts no shadow in three: a light from it does, from the same way (see placeLights), soft round the edge.
     this.lamp = new THREE.DirectionalLight(0xfff4e8, 1)
-    this.lamp.position.set(L / 2, 1500, W / 2)
     this.lamp.target.position.set(L / 2, 0, W / 2)
+    this.placeLights(false)
     this.lamp.castShadow = true
     const shade = this.lamp.shadow.camera
     // (Looking straight down, which way is up in its picture has to be said.)
@@ -1032,8 +986,8 @@ export class Stage {
     shade.top = SHADOW_SPAN_W / 2
     shade.bottom = -SHADOW_SPAN_W / 2
     // Only what is near the cloth casts a shadow: a cue held high casts none worth showing under so wide a light.
-    shade.near = 1500 - 300
-    shade.far = 1500 + POCKET_DEPTH + 100
+    shade.near = LAMP_H - 300 - LAMP_SPREAD
+    shade.far = Math.hypot(LAMP_H * LIGHT_LEFT, LAMP_H, LAMP_H * LIGHT_UP) + POCKET_DEPTH + 100 + LAMP_SPREAD
     this.lamp.shadow.bias = -0.0004
     this.lamp.shadow.normalBias = 0.6
     this.shadowSize(SHADOW)
@@ -1042,8 +996,6 @@ export class Stage {
     this.scene.add(canopy, this.lamp, this.lamp.target, new THREE.HemisphereLight('#3a4258', '#123d26', 0.5))
 
     this.buildTable()
-    this.spotMat = new THREE.MeshBasicMaterial({ map: softSpot(64, 0.35), transparent: true, depthWrite: false, opacity: 0.6, color: 0x000000 })
-    this.glowMat = new THREE.SpriteMaterial({ map: glowTexture(), color: 0xfff4e6, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.5, toneMapped: false })
     this.cueMat = new THREE.MeshPhysicalMaterial({ map: cueTexture(), envMap: this.mirror, transparent: true, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.15 })
     this.cue = this.buildCue()
     this.newRack()
@@ -1062,21 +1014,13 @@ export class Stage {
     bed.castShadow = true
     this.scene.add(bed)
 
-    // Cushions, and along the foot of each the cloth a little darker, where the light is hidden from it.
-    const foot = new THREE.MeshBasicMaterial({ color: 0x000000, alphaMap: canvasTexture(4, 64, (g, w, h) => {
-      const fade = g.createLinearGradient(0, 0, 0, h)
-      fade.addColorStop(0, '#fff')
-      fade.addColorStop(0.35, '#666')
-      fade.addColorStop(1, '#000')
-      g.fillStyle = fade
-      g.fillRect(0, 0, w, h)
-    }, false), transparent: true, opacity: 0.55, depthWrite: false })
+    // Cushions.
     for (const poly of cushionPolys()) {
       const m = new THREE.Mesh(cushionGeometry(poly), cloth)
-      // (With the light straight down, a cushion's shadow is under it: it need cast none.)
+      // The lights off to one side (see placeLights): on the cloth beside it on that side, its shadow.
+      m.castShadow = true
       m.receiveShadow = true
       this.scene.add(m)
-      this.scene.add(new THREE.Mesh(footGeometry(poly, 18), foot))
     }
 
     // The rail: lacquered mahogany, its edges rounded, cut for the pockets; the grain runs round the table.
@@ -1102,6 +1046,7 @@ export class Stage {
     shells(wood)
     this.woodMat = wood
     const rail = new THREE.Mesh(railGeo, wood)
+    rail.castShadow = true
     rail.receiveShadow = true
     this.scene.add(rail)
 
@@ -1227,13 +1172,8 @@ export class Stage {
       }
       const mesh = new THREE.Mesh(this.ballGeo, mat)
       mesh.castShadow = true
-      const spot = new THREE.Mesh(this.spotGeo, this.spotMat)
-      spot.rotation.x = -Math.PI / 2
-      spot.position.y = 0.4
-      const glow = new THREE.Sprite(this.glowMat.clone())
-      glow.scale.setScalar(R * 1.6)
-      this.scene.add(mesh, spot, glow)
-      b = { mesh, ghosts: [], spot, glow, mat, q: new THREE.Quaternion().random(), x: NaN, y: NaN }
+      this.scene.add(mesh)
+      b = { mesh, ghosts: [], mat, q: new THREE.Quaternion().random(), x: NaN, y: NaN }
       this.balls.set(n, b)
     }
     return b
@@ -1242,8 +1182,6 @@ export class Stage {
   private axis = new THREE.Vector3()
   private turn = new THREE.Quaternion()
 
-  private toLamp = new THREE.Vector3()
-  private toCamera = new THREE.Vector3()
   private along = new THREE.Vector3()
   private spinAxis = new THREE.Vector3()
   private spin = new THREE.Quaternion()
@@ -1279,13 +1217,6 @@ export class Stage {
       mat.opacity = 1 / (i + 1)
       mat.depthWrite = copies === 1
     }
-    // The highlight: on the ball, half way between the way up to the canopy and the way to the camera.
-    this.toLamp.set(0, 1, 0)
-    this.toCamera.set(this.camera.position.x - x, this.camera.position.y - y, this.camera.position.z - z).normalize()
-    const n = this.toLamp.add(this.toCamera).normalize()
-    m.glow.position.set(x + n.x * R, y + n.y * R + 2, z + n.z * R)
-    m.glow.material.opacity = (this.glowMat.opacity * R * 2) / (R * 2 + smear)
-    m.glow.visible = true
   }
 
   /** The i-th copy of a ball, for its smear (see place): no shadow of its own, drawn after the ones before it. */
@@ -1320,11 +1251,23 @@ export class Stage {
    * Sizes the drawing to the canvas, `w` × `h` CSS px at `dpr`, `scale` CSS px per mm, centred on
    * the world point (cx, cy), with the world's x across the screen, or up it when `rotated`.
    */
+  /**
+   * The lamp off the middle towards the screen's top left (see LIGHT_LEFT): on a turned
+   * table (rotated, the table's length up the screen) the screen's left is the table's -y and its top the table's +x.
+   */
+  private placeLights(rotated: boolean) {
+    const [ox, oy] = rotated ? [LIGHT_UP, -LIGHT_LEFT] : [-LIGHT_LEFT, -LIGHT_UP]
+    this.lamp.position.set(L / 2 + ox * LAMP_H, LAMP_H, W / 2 + oy * LAMP_H)
+    this.lamp.target.updateMatrixWorld()
+    this.stale = true
+  }
+
   resize(w: number, h: number, dpr: number, scale: number, cx: number, cy: number, rotated: boolean) {
     this.ratio = Math.min(this.ratio, dpr)
     this.size = { w, h }
     this.gl.setPixelRatio(this.ratio)
     this.gl.setSize(w, h, false)
+    if (rotated !== this.view.rotated) this.placeLights(rotated)
     this.view = { w, h, scale, cx, cy, rotated }
     this.inkSize(scale)
     this.aim(0, 0)
@@ -1416,8 +1359,6 @@ export class Stage {
       const m = this.ball(b.n)
       this.roll(m, b.x, b.y)
       this.place(m, b.x, R, b.y, b.vx, 0, b.vy)
-      m.spot.visible = true
-      m.spot.position.set(b.x, 0.4, b.y)
       seen.add(b.n)
     }
     for (const k of scene.sinking) this.sink(k, seen)
@@ -1425,8 +1366,6 @@ export class Stage {
       if (seen.has(n)) continue
       m.mesh.visible = false
       for (const g of m.ghosts) g.visible = false
-      m.spot.visible = false
-      m.glow.visible = false
       m.x = m.y = NaN
     }
 
@@ -1457,11 +1396,8 @@ export class Stage {
         // First the shadows a little coarser.
         this.shadowSize(shadow.mapSize.x / 2)
         this.slow = true
-      } else if (this.lamp.castShadow) {
-        // Then none from the canopy (with its light straight down, they are mostly under the balls,
-        // and the dark spot each ball sits in stays): half the work of a frame on a slow GPU.
-        this.lamp.castShadow = false
       } else if (this.ratio > 1) {
+        // (Never no shadows: none are drawn by hand to stand in for them.)
         this.ratio = Math.max(1, this.ratio - 0.25)
         this.gl.setPixelRatio(this.ratio)
         this.gl.setSize(this.size.w, this.size.h, false)
@@ -1475,9 +1411,6 @@ export class Stage {
     const m = this.ball(k.n)
     this.roll(m, k.x, k.y)
     this.place(m, k.x, R - k.z, k.y, k.out ? 0 : k.vx, k.out ? 0 : -k.vz, k.out ? 0 : k.vy)
-    // Down in the pocket the canopy's light hardly reaches it.
-    m.glow.material.opacity *= Math.max(0, 1 - k.z / (R * 1.5))
-    m.spot.visible = false
     seen.add(k.n)
   }
 
