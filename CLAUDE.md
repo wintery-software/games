@@ -41,7 +41,7 @@ The menus play films of the scenes, not live 3D, from the R2 bucket behind media
 
 - Follow Apple's Human Interface Guidelines.
 - Colours: slate neutrals, with the sky accent (`sky-700` light, `sky-400` dark).
-- No explanatory or filler text in the UI: only what is needed. UI text is Simplified Chinese.
+- No explanatory or filler text in the UI: only what is needed. UI text is formal written Simplified Chinese.
 
 ## Checks
 

@@ -6,8 +6,8 @@ export default defineConfig({
   site: 'https://games.wintery.io',
   integrations: [react()],
   devToolbar: { enabled: false },
-  // Phones on the home network open the dev server as http://pi:4399.
-  server: { port: 4399, allowedHosts: ['pi'] },
+  // Phones on the home network open the dev server by the machine's name: http://pi:4399 or http://winter-pc:4399.
+  server: { port: 4399, allowedHosts: ['pi', 'winter-pc'] },
   vite: {
     plugins: [tailwindcss()],
     // Online rooms run in `wrangler dev` on 8787 while the pages come from here.

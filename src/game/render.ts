@@ -102,6 +102,11 @@ export class Renderer {
   /** Brings the page's glow back (see the constructor). */
   private ambient: (() => void) | null = null
 
+  /** The table is drawn without the graphics card (see Stage.software). */
+  get software() {
+    return this.stage?.software ?? false
+  }
+
   /** Every ball turned some new way, for a new rack. */
   newRack() {
     this.stage?.newRack()
@@ -197,10 +202,6 @@ export class Renderer {
   }
 
 
-  drain() {
-    return this.rotated ? { x: -FRAME, y: W / 2 } : { x: L / 2, y: W + FRAME }
-  }
-
   private setWorld() {
     const m = this.matrix
     const d = this.dpr
@@ -241,7 +242,7 @@ export class Renderer {
     ctx.font = '500 15px Geist, ui-sans-serif, sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText('这个浏览器无法显示球台（需要 WebGL 2）', this.w / 2, this.h / 2)
+    ctx.fillText('需要 WebGL 2', this.w / 2, this.h / 2)
   }
 
   /** The ring round a cue ball in hand (and the head's area, when it must go there), and the aim's guide. */

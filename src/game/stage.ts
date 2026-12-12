@@ -22,7 +22,7 @@ import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLigh
 import { sceneReady } from '@/layouts/curtain'
 import { Post } from './post'
 import { compileFor, quiet } from './warm'
-import { MAHOGANY, PLAIN, canvasTexture, lifted, mahoganyTexture } from './surfaces'
+import { MAHOGANY, PLAIN, canvasTexture, lifted, mahoganyRelief, mahoganyTexture } from './surfaces'
 import { Chalk, type Layer, type Rub } from './props'
 import { type Key, kelvinColor, onTuning, tuning } from './tuning'
 import type { Scene, Sinking } from './render'
@@ -1111,7 +1111,6 @@ function hall(cloth: boolean) {
  * cells of a jittered grid (so that it tiles), each domed. LEATHER_TILE mm a side.
  */
 const LEATHER_TILE = 40
-const LEATHER_BUMP = 0.15
 function leatherTexture() {
   const N = 256
   const G = 13
@@ -1157,6 +1156,8 @@ function leatherTexture() {
   return t
 }
 let leather: THREE.Texture | undefined
+/** How high the leather's pebbles stand (mm), for every material with shells (see tuning.ts). */
+const leatherBump = { value: tuning.leatherBump }
 
 /**
  * Years of use on the rail and the pockets' leather, a picture over the rail in the world's mm
@@ -1257,6 +1258,7 @@ function shells(mat: THREE.MeshPhysicalMaterial) {
     shader.uniforms.shellReach = { value: reach }
     shader.uniforms.shellColor = { value: new THREE.Color(SHELL) }
     shader.uniforms.shellGrain = { value: (leather ??= leatherTexture()) }
+    shader.uniforms.leatherBump = leatherBump
     shader.uniforms.railWear = { value: (wear ??= railWear()) }
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec2 vShellAt;')
@@ -1268,6 +1270,7 @@ varying vec2 vShellAt;
 uniform vec4 shellReach[ ${POCKETS.length} ];
 uniform vec3 shellColor;
 uniform sampler2D shellGrain;
+uniform float leatherBump;
 uniform sampler2D railWear;`)
       .replace('#include <color_fragment>', `#include <color_fragment>
 float shell = 0.0;
@@ -1298,19 +1301,30 @@ diffuseColor.rgb *= 1.0 - 0.35 * min( 1.0, used.b ) * shell;`)
 roughnessFactor = mix( roughnessFactor, mix( 0.7, 0.42, grain ), shell );
 roughnessFactor = mix( roughnessFactor, 0.62, worn );
 roughnessFactor = mix( roughnessFactor, 0.3, min( 1.0, used.b ) * shell );`)
-      // The pebbles, LEATHER_BUMP mm high, tilt the surface (as three's bump map does, after Mikkelsen,
-      // but in mm: as steep on any screen).
-      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-{
-  vec3 sx = dFdx( - vViewPosition );
-  vec3 sy = dFdy( - vViewPosition );
-  vec3 r1 = cross( sy, normal );
-  vec3 r2 = cross( normal, sx );
-  float det = dot( sx, r1 ) * faceDirection;
-  vec2 dh = grainSlope * ${LEATHER_BUMP.toFixed(2)} * shell;
-  vec3 grad = sign( det ) * ( dh.x * r1 + dh.y * r2 );
-  normal = normalize( abs( det ) * normal - grad );
-}`)
+      // The pebbles, leatherBump mm high, tilt the surface; off the leather, the wood's grain does, from
+      // its bump map (bumpScale mm deep). As three's bump map does, after Mikkelsen, but here so that the
+      // grain stops at the leather's edge. The lacquer over them follows them (below).
+      .replace(
+        '#include <normal_fragment_maps>',
+        `#if defined( USE_NORMALMAP_OBJECTSPACE ) || defined( USE_NORMALMAP_TANGENTSPACE )
+#include <normal_fragment_maps>
+#endif
+vec3 reliefSx = dFdx( - vViewPosition );
+vec3 reliefSy = dFdy( - vViewPosition );
+vec3 reliefR1 = cross( reliefSy, normal );
+vec3 reliefR2 = cross( normal, reliefSx );
+float reliefDet = dot( reliefSx, reliefR1 ) * faceDirection;
+vec2 reliefDh = grainSlope * leatherBump * shell;
+#ifdef USE_BUMPMAP
+reliefDh += dHdxy_fwd() * ( 1.0 - shell );
+#endif
+vec3 reliefGrad = sign( reliefDet ) * ( reliefDh.x * reliefR1 + reliefDh.y * reliefR2 );
+normal = normalize( abs( reliefDet ) * normal - reliefGrad );`,
+      )
+      .replace('#include <clearcoat_normal_fragment_begin>', `#include <clearcoat_normal_fragment_begin>
+#ifdef USE_CLEARCOAT
+clearcoatNormal = normalize( abs( reliefDet ) * clearcoatNormal - reliefGrad );
+#endif`)
       .replace('#include <lights_physical_fragment>', `#include <lights_physical_fragment>
 // Worn thin, the lacquer is mostly gone: little of its gloss, and none of it spread into a haze.
 material.clearcoat *= ( 1.0 - 0.8 * shell ) * ( 1.0 - 0.9 * worn );`)
@@ -1321,6 +1335,8 @@ type BallMesh = { mesh: THREE.Mesh; ghosts: THREE.Mesh[]; mat: THREE.MeshPhysica
 
 export class Stage {
   private gl: THREE.WebGLRenderer
+  /** Drawn by the processor, not a graphics card: the browser's hardware acceleration is off (or it has no driver for the card). */
+  readonly software: boolean
   /** The camera's side of the picture: occlusion, bloom, tone mapping and the grade (see post.ts). */
   private post: Post
   private scene = new THREE.Scene()
@@ -1378,6 +1394,10 @@ export class Stage {
     // likes, and a browser may clear a picture not kept as soon as it is on the screen (WebKit does):
     // the glass would picture black, and flicker.
     this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }))
+    const ctx = this.gl.getContext()
+    const named = ctx.getExtension('WEBGL_debug_renderer_info')
+    const device = String(ctx.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : ctx.RENDERER))
+    this.software = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(device)
     this.gl.setClearColor(0x000000, 0)
     this.gl.toneMapping = THREE.CustomToneMapping
     // (AgX keeps more of the highlights than the curve before it, and is brighter in the middle for it.)
@@ -1479,7 +1499,7 @@ export class Stage {
       uv.setXY(i, alongY ? z / 3000 : x / 3000, (alongY ? x : z) / 150)
     }
     // Lacquered to a deep gloss: the canopy, straight overhead, shows in it only on the rounded edges.
-    const wood = new THREE.MeshPhysicalMaterial({ color: lifted(MAHOGANY), map: mahoganyTexture(), roughness: 0.55, specularIntensity: 0.4, clearcoat: 1, clearcoatRoughness: 0.12 })
+    const wood = new THREE.MeshPhysicalMaterial({ color: lifted(MAHOGANY), map: mahoganyTexture(), bumpMap: mahoganyRelief(), bumpScale: tuning.woodBump, roughness: 0.55, specularIntensity: 0.4, clearcoat: 1, clearcoatRoughness: 0.12 })
     shells(wood)
     this.woodMat = wood
     const rail = new THREE.Mesh(railGeo, wood)
@@ -2146,6 +2166,12 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
         break
       case 'shadowNormalBias':
         this.lamp.shadow.normalBias = t.shadowNormalBias
+        break
+      case 'woodBump':
+        this.woodMat.bumpScale = t.woodBump
+        break
+      case 'leatherBump':
+        leatherBump.value = t.leatherBump
         break
       case 'ballRough':
       case 'ballCoatRough':

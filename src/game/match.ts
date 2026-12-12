@@ -731,7 +731,8 @@ export class Match {
     const aiHand = this.ai?.stage === 'place' || this.ai?.stage === 'look' || (this.ai?.stage === 'think' && this.rules.ballInHand !== null)
     const placing = this.drag === 'cue' || aiHand || (this.theyPlace && !this.isHuman())
     const resting = this.ai?.stage === 'think' && this.ai.t < AI_REST * this.aiSlow()
-    // The cue all through the aim and the stroke (a replay's too, which plays while the match is held).
+    // The cue while the shot is aimed and through the stroke (a replay's too, which plays while the
+    // match is held).
     const wantCue = (!this.held || this.replaying !== null) && !placing && !resting && (this.phase === 'aim' || this.phase === 'stroke') ? 1 : 0
     // In after a shot, gently; out the moment it strikes the cue ball, quickly.
     this.cueAlpha += (wantCue - this.cueAlpha) * Math.min(1, dt * (wantCue ? 7 : 14))
@@ -771,27 +772,26 @@ export class Match {
    * clear of the edge. Then nothing holds it up: it falls with gravity, keeping its speed across, till
    * it hits the back of the pocket (the leather round the hole) or the bottom, and bounces a little
    * off each. The first knock is what you hear. At rest on the bottom it rolls off into its pipe,
-   * which runs under the table, and goes from view under the edge of the hole.
+   * which runs under the table to the trough in the middle of the left end, and goes from view under the edge of the hole.
    */
   private sink(dt: number) {
-    const drain = this.renderer.drain()
     for (const s of this.sinking) {
       s.t += dt
       // Small steps: a fast ball crosses a hole in a few hundredths of a second.
       const n = Math.ceil(dt / SINK_STEP)
-      for (let i = 0; i < n; i++) this.fall(s, dt / n, drain)
+      for (let i = 0; i < n; i++) this.fall(s, dt / n)
     }
     this.sinking = this.sinking.filter((s) => !(s.out && Math.hypot(s.x - s.px, s.y - s.py) > s.r + R) && s.t <= 3)
   }
 
-  private fall(s: Sinking, dt: number, drain: { x: number; y: number }) {
+  private fall(s: Sinking, dt: number) {
     const rx = s.x - s.px
     const ry = s.y - s.py
     const dist = Math.hypot(rx, ry) || 1
     const nx = rx / dist
     const ny = ry / dist
     if (s.out) {
-      // Down the pipe: it slopes towards the drain.
+      // Down the pipe: it slopes towards the trough.
       s.vx += s.out.x * 1600 * dt
       s.vy += s.out.y * 1600 * dt
       const side = Math.exp(-dt * 6)
@@ -865,10 +865,10 @@ export class Match {
         s.vx *= rub
         s.vy *= rub
         if (s.vz === 0 && Math.hypot(s.vx, s.vy) < 150) {
-          const ex = drain.x - s.px
-          const ey = drain.y - s.py
-          const e = Math.hypot(ex, ey) || 1
-          s.out = { x: ex / e, y: ey / e }
+          // The pipes run under the table to the trough in the middle of the left end (x = 0),
+          // whichever way the table is shown: from the left corners along that end, inwards; from
+          // the others along the table's length, leftwards.
+          s.out = s.px < L / 4 ? { x: 0, y: Math.sign(W / 2 - s.py) } : { x: -1, y: 0 }
         }
       }
     }

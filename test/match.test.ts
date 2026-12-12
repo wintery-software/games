@@ -9,9 +9,6 @@ vi.mock('../src/game/render', () => ({
     resize() {}
     draw() {}
     mark() {}
-    drain() {
-      return { x: 0, y: -100 }
-    }
     toWorld() {
       return { x: 0, y: 0 }
     }
