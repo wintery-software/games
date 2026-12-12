@@ -181,6 +181,15 @@ const lightOf = new WeakMap<Element, () => void>()
  */
 export const lightGlass = (host: Element) => lightOf.get(host)?.()
 
+/**
+ * Dispatched on the window when a canvas behind clear glass has drawn something new (a 3D scene,
+ * a video): the glass bends what is behind it as a picture of the page, taken when the page changes,
+ * and a canvas changes without the page knowing. Clear glass takes its picture again, at most every
+ * BACKDROP_MS (ms), and once more after the last change. (`live` takes it every frame regardless.)
+ */
+export const BACKDROP_EVENT = 'glass-backdrop'
+const BACKDROP_MS = 33
+
 /** A pulse: the glass swells as if hovered and pressed for this long (seconds, unless `pulseHold` says otherwise), then lets go. */
 const PULSE = 0.16
 /** A droplet melting in: the glass nods once it is this far in (0–1 of the way out). */
@@ -1245,6 +1254,22 @@ export function GlassLayer({
       engine.wake()
     }
     if (clear) addEventListener('scroll', onScroll, { passive: true, capture: true })
+    // Something drawn on a canvas behind the glass changed (a 3D scene: see BACKDROP_EVENT): the
+    // picture of the page is taken again, at most every BACKDROP_MS, and once more after the last change.
+    let backdropTimer = 0
+    const onBackdrop = () => {
+      if (backdropTimer) return
+      backdropTimer = window.setTimeout(
+        () => {
+          backdropTimer = 0
+          page.stale = true
+          view.repaint = true
+          engine.wake()
+        },
+        Math.max(0, BACKDROP_MS - (performance.now() - page.at)),
+      )
+    }
+    if (clear) addEventListener(BACKDROP_EVENT, onBackdrop)
     engine.add(view)
 
     return () => {
@@ -1256,6 +1281,8 @@ export function GlassLayer({
       host.removeEventListener('glass-measure', dirty)
       mo.disconnect()
       removeEventListener('scroll', onScroll, { capture: true })
+      removeEventListener(BACKDROP_EVENT, onBackdrop)
+      clearTimeout(backdropTimer)
       target.removeEventListener('pointerdown', onDown)
       target.removeEventListener('pointerup', onUp)
       target.removeEventListener('pointercancel', onUp)
