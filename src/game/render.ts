@@ -85,7 +85,7 @@ export class Renderer {
     gl.setAttribute('aria-hidden', 'true')
     gl.style.pointerEvents = 'none'
     try {
-      this.stage = new Stage(gl)
+      this.stage = new Stage(gl, wide)
       canvas.before(gl)
       this.glCanvas = gl
     } catch {
@@ -145,6 +145,35 @@ export class Renderer {
     // The window's middle, in this canvas's CSS px.
     const c = this.toWorld(w / 2 - r.left, h / 2 - r.top)
     stage.resize(w, h, this.dpr, this.scale, c.x, c.y, this.rotated)
+  }
+
+  /** The window's point (clientX, clientY), on the 3D picture's canvas (CSS px). */
+  private onStage(cx: number, cy: number) {
+    const r = this.glCanvas!.getBoundingClientRect()
+    return { x: cx - r.left, y: cy - r.top }
+  }
+
+  /** Takes hold of a thing to play with at the window's point (clientX, clientY), if one is there: whether one was (see props.ts). */
+  grab(cx: number, cy: number) {
+    if (!this.stage) return false
+    const p = this.onStage(cx, cy)
+    return this.stage.grab(p.x, p.y)
+  }
+
+  /** Moves what is held to the window's point (clientX, clientY). */
+  hold(cx: number, cy: number) {
+    const p = this.onStage(cx, cy)
+    this.stage?.hold(p.x, p.y)
+  }
+
+  /** A shot struck from (x, y) at `power`: its faint mark on the cloth (see Stage.mark). */
+  mark(x: number, y: number, power: number) {
+    this.stage?.mark(x, y, power)
+  }
+
+  /** Lets go of what is held. */
+  letGo() {
+    this.stage?.letGo()
   }
 
   toWorld(cx: number, cy: number) {

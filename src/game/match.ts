@@ -95,6 +95,8 @@ export class Match {
   stroke = 0
   strokeT = 0
   cueAlpha = 0
+  /** A thing to play with held (see props.ts): where the finger went down, and whether it has moved since. */
+  prop: { x: number; y: number; moved: boolean } | null = null
   /** The cue ball's place at the strike; the cue stays there while it fades. */
   cueFrom: { x: number; y: number } | null = null
   sinking: Sinking[] = []
@@ -561,7 +563,14 @@ export class Match {
     }
     const down = (e: PointerEvent) => {
       unlock()
-      if (!this.canControl() || this.covered || performance.now() < this.coveredUntil) return
+      if (this.covered || performance.now() < this.coveredUntil) return
+      // The things lying about can be played with whenever, whoever's turn it is.
+      if (this.renderer.grab(e.clientX, e.clientY)) {
+        this.prop = { x: e.clientX, y: e.clientY, moved: false }
+        c.setPointerCapture(e.pointerId)
+        return
+      }
+      if (!this.canControl()) return
       const p = pos(e)
       const cue = this.balls.find((b) => b.n === 0)!
       const px = 1 / this.renderer.scale // world units per screen pixel
@@ -574,6 +583,11 @@ export class Match {
       c.setPointerCapture(e.pointerId)
     }
     const move = (e: PointerEvent) => {
+      if (this.prop) {
+        if (Math.hypot(e.clientX - this.prop.x, e.clientY - this.prop.y) > 6) this.prop.moved = true
+        if (this.prop.moved) this.renderer.hold(e.clientX, e.clientY)
+        return
+      }
       if (!this.drag || !this.canControl()) return
       const p = pos(e)
       const from = this.dragFrom
@@ -595,6 +609,10 @@ export class Match {
       }
     }
     const up = () => {
+      if (this.prop) {
+        this.renderer.letGo()
+        this.prop = null
+      }
       this.drag = null
     }
     const wheel = (e: WheelEvent) => {
@@ -650,7 +668,8 @@ export class Match {
     const aiHand = this.ai?.stage === 'place' || this.ai?.stage === 'look' || (this.ai?.stage === 'think' && this.rules.ballInHand !== null)
     const placing = this.drag === 'cue' || aiHand || (this.theyPlace && !this.isHuman())
     const resting = this.ai?.stage === 'think' && this.ai.t < AI_REST * this.aiSlow()
-    const wantCue = !this.held && !placing && !resting && (this.phase === 'aim' || this.phase === 'stroke') ? 1 : 0
+    // The cue only once the shot is being played: as the power is put on, and through the stroke.
+    const wantCue = !this.held && !placing && !resting && ((this.phase === 'aim' && this.power > 0) || this.phase === 'stroke') ? 1 : 0
     // In after a shot, gently; out the moment it strikes the cue ball, quickly.
     this.cueAlpha += (wantCue - this.cueAlpha) * Math.min(1, dt * (wantCue ? 7 : 14))
     // Close enough is there: a still picture needs no new frame.
@@ -838,6 +857,7 @@ export class Match {
     this.jeered = false
     const cue = this.balls.find((b) => b.n === 0)
     this.cueFrom = cue ? { x: cue.x, y: cue.y } : null
+    if (cue) this.renderer.mark(cue.x, cue.y, this.power)
     if (this.mode === 'online') {
       // Theirs as the room sent it; ours worked out once, sent, and played from the same numbers.
       let s = this.theirs
