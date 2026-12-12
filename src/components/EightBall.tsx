@@ -405,12 +405,13 @@ function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover: (open: bo
 }
 
 /** The computer's seat before the game, as a lobby has it: who sits there, at what level. */
+/** One width for every level, wide enough for the longest: the list opens as wide as the control. */
 function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => void }) {
   return (
     <GlassSelect
       label="电脑难度"
       tempo="quick"
-      className="!w-auto gap-0 [&>:first-child]:sr-only [&>button]:h-10 [&>button]:gap-2"
+      className="!w-52 gap-0 [&>:first-child]:sr-only [&>button]:h-10 [&>button]:gap-2"
       options={LEVELS.map((l) => ({ value: l, label: `电脑 (${LEVEL_NAME[l]})` }))}
       value={level}
       onValueChange={(v) => v && onLevel(v as Level)}
