@@ -22,7 +22,7 @@ export type Stroke = { a: number; p: number; s: Spin; vx: number; vy: number; c:
 
 export type Table = { balls: Ball[]; rules: Rules }
 
-export type ToRoom = { t: 'ready' } | ({ t: 'live' } & Live) | ({ t: 'shot' } & Stroke) | { t: 'rematch' } | { t: 'clock'; clock: number } | { t: 'assist'; on: boolean }
+export type ToRoom = { t: 'ready' } | ({ t: 'live' } & Live) | ({ t: 'shot' } & Stroke) | { t: 'rematch' } | { t: 'clock'; clock: number } | { t: 'assist'; on: boolean } | { t: 'end' }
 
 export type Seats = { ids: [string | null, string | null]; online: [boolean, boolean] }
 
@@ -37,3 +37,5 @@ export type FromRoom =
   | ({ t: 'shot'; by: Player; verdict: Verdict; left: number | null } & Stroke & Table)
   | ({ t: 'timeout'; by: Player; left: number | null } & Table)
   | { t: 'error'; code: 'missing' | 'full' | 'replaced' }
+  /** A player quit the game: the room is gone, for both. */
+  | { t: 'ended' }

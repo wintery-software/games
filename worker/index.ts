@@ -2,6 +2,7 @@
 //
 //   POST /api/rooms            makes a room and answers { code }
 //   GET  /api/rooms/:code/ws   joins it over a WebSocket (?id=<user id>)
+//   GET  /api/rooms/:code      answers { back }: whether that player should go back in (?id=<user id>)
 //
 // Each room is one Durable Object. It holds the table, plays every shot itself with the same
 // physics and rules as the page, and passes each player's aim to the other as it changes.
@@ -60,6 +61,13 @@ export default {
       if (!isCode(code) || request.headers.get('Upgrade') !== 'websocket') return new Response('Bad request', { status: 400 })
       return env.ROOMS.getByName(code).fetch(request)
     }
+    const peek = url.pathname.match(/^\/api\/rooms\/([^/]+)$/)
+    if (peek && request.method === 'GET') {
+      const code = peek[1].toUpperCase()
+      const id = url.searchParams.get('id') ?? ''
+      if (!isCode(code) || !isUserId(id)) return new Response('Bad request', { status: 400 })
+      return Response.json({ back: await env.ROOMS.getByName(code).back(id) })
+    }
     if (url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 })
     return env.ASSETS.fetch(request)
   },
@@ -102,6 +110,18 @@ export class Room extends DurableObject<Env> {
     await this.save()
     await this.ctx.storage.setAlarm(Date.now() + IDLE_MS)
     return true
+  }
+
+  /**
+   * Whether a player who sits here and opened the online game again should be put back in: a game
+   * under way, a room still waiting for its game, or a finished game with the other player still here.
+   */
+  async back(id: string) {
+    const room = this.room
+    if (!room) return false
+    const seat = room.ids.indexOf(id)
+    if (seat === -1) return false
+    return !room.started || this.live() || this.seats().online[other(seat as Player)]
   }
 
   async fetch(request: Request) {
@@ -186,6 +206,16 @@ export class Room extends DurableObject<Env> {
       room.assist = msg.on
       this.broadcast({ t: 'assist', on: room.assist })
       await this.save()
+      return
+    }
+
+    if (msg.t === 'end') {
+      // Either player may quit: the room goes, and both are sent away.
+      this.broadcast({ t: 'ended' })
+      for (const s of this.ctx.getWebSockets()) s.close(4001, 'ended')
+      this.room = null
+      await this.ctx.storage.deleteAlarm()
+      await this.ctx.storage.deleteAll()
       return
     }
 

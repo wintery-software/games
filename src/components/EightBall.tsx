@@ -8,15 +8,16 @@ import { GlassActionButton } from '@/components/liquid-glass/glass-action-button
 import { GlassPopover, GlassPopoverContent, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { GlassTabs } from '@/components/liquid-glass/glass-tabs'
+import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassToast, GlassToaster, GlassToastTitle, toast } from '@/components/liquid-glass/glass-toast'
 import Confetti from '@/components/Confetti'
 import TableCanvas from '@/components/TableCanvas'
-import { BackButton, BallIcon } from '@/components/ui'
+import { BackButton, BackIcon, BallIcon } from '@/components/ui'
 import { LEVEL_NAME, LEVELS, type Level } from '@/game/ai'
 import type { Match, Note, Ui } from '@/game/match'
 import type { FromRoom } from '@/game/net'
-import { createRoom, RoomLink, userId } from '@/game/room'
+import { createRoom, lastRoom, RoomLink, roomToGoBackTo, userId } from '@/game/room'
 import type { Group } from '@/game/rules'
 import { CLOCKS, loadSettings, saveSettings, type Settings } from '@/game/settings'
 import { armAudio, enableMusic, preloadMusic, setEffects, setMusic, sound, unlock } from '@/game/sound'
@@ -332,12 +333,34 @@ function Pop({ show, delay = '0ms', children }: { show: boolean; delay?: string;
   )
 }
 
-type Refusal = 'missing' | 'full' | 'replaced' | 'failed'
+type Refusal = 'missing' | 'full' | 'replaced' | 'failed' | 'ended'
 const REFUSAL: Record<Refusal, string> = {
   missing: '房间不存在',
   full: '房间已满',
   replaced: '已在其他页面打开',
   failed: '无法创建房间',
+  ended: '对方已退出游戏',
+}
+
+/**
+ * Online, the back button asks first: step away (the game waits, and opening the online game
+ * again goes back to it), or quit, which ends the room for both players.
+ */
+function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover: (open: boolean) => void }) {
+  return (
+    <GlassDropdownMenu over="edge" tempo="quick" onOpenChange={onCover}>
+      <GlassDropdownMenuTrigger className="!size-10 !px-0" aria-label="返回">
+        <BackIcon />
+      </GlassDropdownMenuTrigger>
+      {/* The harmless one first: it opens where the button was, under a second tap. */}
+      <GlassDropdownMenuContent side="bottom" align="start">
+        <GlassDropdownMenuItem onSelect={() => (location.href = '/billiards/')}>暂时离开</GlassDropdownMenuItem>
+        <GlassDropdownMenuItem destructive onSelect={onQuit}>
+          退出游戏
+        </GlassDropdownMenuItem>
+      </GlassDropdownMenuContent>
+    </GlassDropdownMenu>
+  )
 }
 
 /** The computer's seat before the game, as a lobby has it: who sits there, at what level. */
@@ -548,14 +571,17 @@ export default function EightBall() {
 
   // ── Online ────────────────────────────────────────────────────────────────
 
-  // "?vs=online" makes a room, and the address becomes the room's link.
+  // "?vs=online" goes back to the room this player is still in (left by a reload or a back by
+  // mistake), or makes a new one; either way the address becomes the room's link.
   useEffect(() => {
     if (vs !== 'online' || code) return
     let gone = false
-    createRoom(settings.clockOn ? settings.clock : 0, settings.assist)
+    roomToGoBackTo()
+      .then((c) => c ?? createRoom(settings.clockOn ? settings.clock : 0, settings.assist))
       .then((c) => {
         if (gone) return
         history.replaceState(null, '', `?room=${c}`)
+        lastRoom.set(c)
         setCode(c)
       })
       .catch(() => !gone && setRefusal('failed'))
@@ -586,6 +612,7 @@ export default function EightBall() {
         setRoomAssist(m.on)
         break
       case 'state':
+        if (code) lastRoom.set(code)
         setRoomClock(m.clock)
         setRoomAssist(m.assist ?? true)
         seatRef.current = m.seat
@@ -633,7 +660,13 @@ export default function EightBall() {
         mt?.fromRoom(m)
         restartClock(m.left)
         break
+      case 'ended':
+        lastRoom.clear()
+        if (quitting.current) location.href = '/billiards/'
+        else setRefusal('ended')
+        break
       case 'error':
+        if (m.code !== 'replaced' && code === lastRoom.get()) lastRoom.clear()
         setRefusal(m.code)
         break
     }
@@ -658,6 +691,15 @@ export default function EightBall() {
       link.current = null
     }
   }, [vs, code])
+
+  // Quit: the room tells both players it has gone; this one leaves when it hears so (or soon anyway, off the network).
+  const quitting = useRef(false)
+  const quit = () => {
+    quitting.current = true
+    lastRoom.clear()
+    link.current?.send({ t: 'end' })
+    window.setTimeout(() => (location.href = '/billiards/'), 1500)
+  }
 
   const rematch = () =>
     new Promise<void>((done) => {
@@ -804,7 +846,7 @@ export default function EightBall() {
       </GlassToaster>
 
       <header className="flex items-center gap-3 px-[max(3vw,12px)] pt-[max(14px,env(safe-area-inset-top))]">
-        <BackButton href="/billiards/" label="返回" />
+        {vs === 'online' ? <LeaveMenu onQuit={quit} onCover={(o) => match.current?.setCovered(o)} /> : <BackButton href="/billiards/" label="返回" />}
         <div className="flex min-w-0 flex-1 justify-center">
           <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
             <Turn

@@ -12,6 +12,27 @@ export function userId() {
   return id
 }
 
+/** The room this player last sat in, so the online game can take them back to it. */
+export const lastRoom = {
+  get: () => localStorage.getItem('games:room'),
+  set: (code: string) => localStorage.setItem('games:room', code),
+  clear: () => localStorage.removeItem('games:room'),
+}
+
+/** The room this player should go back to instead of making a new one, if any. */
+export async function roomToGoBackTo(): Promise<string | null> {
+  const code = lastRoom.get()
+  if (!code) return null
+  try {
+    const res = await fetch(`/api/rooms/${code}?id=${userId()}`)
+    if (res.ok && ((await res.json()) as { back: boolean }).back) return code
+  } catch {
+    return null
+  }
+  lastRoom.clear()
+  return null
+}
+
 /** Makes a room with a shot clock of `clock` seconds (0: none), and the lines after contact shown or not. */
 export async function createRoom(clock: number, assist: boolean): Promise<string> {
   const res = await fetch('/api/rooms', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clock, assist }) })
@@ -24,7 +45,7 @@ export class RoomLink {
   private retry = 0
   private timer = 0
   private closed = false
-  /** The room said no for good (no such room, full, or this player opened it elsewhere). */
+  /** The room said no for good (no such room, full, or this player opened it elsewhere), or it was ended. */
   private refused = false
 
   constructor(
@@ -68,7 +89,7 @@ export class RoomLink {
     }
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data) as FromRoom
-      if (m.t === 'error') this.refused = true
+      if (m.t === 'error' || m.t === 'ended') this.refused = true
       this.on(m)
     }
     ws.onclose = () => {
