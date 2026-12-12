@@ -1,130 +1,134 @@
-// The card room's sounds, made by code: a card sliding out of the shoe across the felt, a card
-// snapped over, and clay chips clicking onto each other and clattering into a stack.
+import { onAudio } from '@/components/audio'
+import { bytes } from '@/layouts/files'
+
+// The card room's sounds: recordings of real cards and clay chips on a table.
 //
-// Each is a few short buffers of samples, made once with a little variation, so no two deals sound
-// quite alike. Browsers start audio only after a gesture: `armSound` waits for the first.
+// The clips in public/sounds/cards are from Kenney's "Casino Audio" (kenney.nl/assets/casino-audio),
+// CC0 (public domain), cut to start on the sound and made mono: card-slide (a card dealt across
+// the felt), card-place (a card turned over onto it), chip-lay (a chip set on the felt), chips-stack
+// (a chip set on a stack) and chips-handle (a handful of chips gathered up).
+//
+// They play through the site's one audio context (audio.ts), which a gesture starts; the clips are
+// decoded once it is there.
+
+const FILES = {
+  deal: names('card-slide', 8),
+  flip: names('card-place', 4),
+  chip1: names('chip-lay', 3),
+  chip2: names('chips-stack', 6),
+  chip3: names('chips-handle', 6),
+}
+type Name = keyof typeof FILES
+
+function names(stem: string, n: number) {
+  return Array.from({ length: n }, (_, i) => `${stem}-${i + 1}`)
+}
 
 let ctx: AudioContext | null = null
 let out: GainNode | null = null
 let on = true
-const bank = new Map<string, AudioBuffer[]>()
+const bank = new Map<Name, AudioBuffer[]>()
 
 export function setSound(enabled: boolean) {
   on = enabled
 }
 
-/** Starts audio on the page's first touch, click or key. */
-export function armSound() {
-  const start = () => {
-    if (!ctx) {
-      ctx = new AudioContext()
-      const comp = ctx.createDynamicsCompressor()
-      comp.threshold.value = -14
-      comp.ratio.value = 4
-      out = ctx.createGain()
-      out.gain.value = 0.8
-      out.connect(comp).connect(ctx.destination)
-      make(ctx)
-    }
-    void ctx.resume()
-  }
-  for (const ev of ['pointerdown', 'keydown'] as const) addEventListener(ev, start, { passive: true })
-  return () => {
-    for (const ev of ['pointerdown', 'keydown'] as const) removeEventListener(ev, start)
-  }
+// On the site's one audio context (audio.ts): a chain of its own on each, and the clips decoded once.
+if (typeof window !== 'undefined')
+  onAudio(
+    (c) => {
+      ctx = c
+      const comp = c.createDynamicsCompressor()
+      comp.threshold.value = -16
+      comp.ratio.value = 3
+      comp.attack.value = 0.002
+      out = c.createGain()
+      out.gain.value = 0.9
+      // Dry, and a little of the room.
+      const room = c.createConvolver()
+      room.buffer = roomResponse(c)
+      const wet = c.createGain()
+      wet.gain.value = 0.12
+      out.connect(comp)
+      out.connect(room).connect(wet).connect(comp)
+      comp.connect(c.destination)
+      if (!bank.size) void load(c)
+    },
+    () => {
+      ctx = null
+      out = null
+    },
+  )
+
+/** Fetches every clip now, in the background, so they are there at the first card (components/preload.ts). */
+export function preloadSounds() {
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+  return Promise.all(Object.values(FILES).flatMap((files) => files.map((f) => bytes(`${base}/sounds/cards/${f}.mp3`).catch(() => null))))
 }
 
-function make(c: AudioContext) {
-  const sr = c.sampleRate
-  let seed = 9
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-  const buf = (secs: number, fill: (d: Float32Array) => void) => {
-    const b = c.createBuffer(1, Math.ceil(secs * sr), sr)
-    fill(b.getChannelData(0))
-    return b
-  }
-  // A one-pole filter's state, run over noise: lowpass `k` (0–1, higher is brighter).
-  const filtered = (d: Float32Array, from: number, to: number, k: (t: number) => number, gain: (t: number) => number) => {
-    let lp = 0
-    let lp2 = 0
-    for (let i = from; i < to && i < d.length; i++) {
-      const t = (i - from) / sr
-      const n = rnd() * 2 - 1
-      lp += (n - lp) * k(t)
-      // Lowpass twice and take the difference: a band.
-      lp2 += (lp - lp2) * k(t) * 0.25
-      d[i] += (lp - lp2) * gain(t)
-    }
-  }
-  const click = (d: Float32Array, at: number, f: number, amp: number) => {
-    const from = Math.floor(at * sr)
-    const partials = [f, f * 1.47, f * 2.09, f * 2.71]
-    for (let i = from; i < d.length && i < from + sr * 0.06; i++) {
-      const t = (i - from) / sr
-      let s = 0
-      partials.forEach((p, k) => (s += Math.sin(2 * Math.PI * p * t) * Math.exp(-t * (90 + k * 40)) / (k + 1)))
-      // The contact: a tick of noise at the start.
-      s += (rnd() * 2 - 1) * Math.exp(-t * 900) * 0.8
-      d[i] += s * amp
-    }
-  }
-  const deal: AudioBuffer[] = []
-  for (let v = 0; v < 4; v++) {
-    const len = 0.16 + rnd() * 0.05
-    deal.push(
-      buf(len + 0.05, (d) => {
-        // The slide: a soft hiss rising and falling.
-        filtered(d, 0, Math.floor(len * sr), () => 0.35 + rnd() * 0.05, (t) => 0.5 * Math.sin(Math.PI * Math.min(1, t / len)) ** 1.5)
-        // And it lands: a soft pat.
-        filtered(d, Math.floor(len * 0.85 * sr), d.length, () => 0.15, (t) => 0.9 * Math.exp(-t * 60))
-      }),
-    )
-  }
-  const flip: AudioBuffer[] = []
-  for (let v = 0; v < 3; v++) {
-    flip.push(
-      buf(0.12, (d) => {
-        filtered(d, 0, d.length, () => 0.6, (t) => 1.2 * Math.exp(-t * 140))
-        filtered(d, Math.floor(0.05 * sr), d.length, () => 0.2, (t) => 0.7 * Math.exp(-t * 80))
-      }),
-    )
-  }
-  const chips = (n: number, spread: number) => {
-    const list: AudioBuffer[] = []
-    for (let v = 0; v < 4; v++) {
-      list.push(
-        buf(spread + 0.12, (d) => {
-          for (let i = 0; i < n; i++) click(d, i === 0 ? 0 : rnd() * spread, 2600 + rnd() * 900, 0.35 * (i === 0 ? 1 : 0.5 + rnd() * 0.5))
+async function load(c: AudioContext) {
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+  await Promise.all(
+    (Object.keys(FILES) as Name[]).map(async (name) => {
+      const bufs = await Promise.all(
+        FILES[name].map(async (file) => {
+          try {
+            return await c.decodeAudioData(await bytes(`${base}/sounds/cards/${file}.mp3`))
+          } catch {
+            return null
+          }
         }),
       )
-    }
-    return list
-  }
-  bank.set('deal', deal)
-  bank.set('flip', flip)
-  bank.set('chip1', chips(1, 0))
-  bank.set('chip2', chips(2, 0.05))
-  bank.set('chip3', chips(7, 0.16))
+      bank.set(name, bufs.filter((b): b is AudioBuffer => b !== null))
+    }),
+  )
 }
 
-function play(name: string, gain = 1) {
+/** A small, soft room: a casino floor's carpet and low ceiling, its tail a third of a second. */
+function roomResponse(c: AudioContext) {
+  const sr = c.sampleRate
+  const len = Math.ceil(sr * 0.38)
+  const b = c.createBuffer(2, len, sr)
+  for (let ch = 0; ch < 2; ch++) {
+    const d = b.getChannelData(ch)
+    const pre = Math.floor(sr * 0.008)
+    // Noise, dulled (a one-pole lowpass: the carpet takes the top), dying away.
+    let y = 0
+    for (let i = pre; i < len; i++) {
+      const t = (i - pre) / sr
+      y += 0.45 * (Math.random() * 2 - 1 - y)
+      d[i] = y * Math.exp(-t * 14) * (1 - Math.exp(-t * 400))
+    }
+  }
+  return b
+}
+
+/** The last clip each sound played, so the same one never plays twice running. */
+const last = new Map<Name, number>()
+
+function play(name: Name, gain = 1) {
   if (!on || !ctx || !out || ctx.state !== 'running') return
   const list = bank.get(name)
-  if (!list) return
+  if (!list?.length) return
+  let i = Math.floor(Math.random() * list.length)
+  if (list.length > 1 && i === last.get(name)) i = (i + 1) % list.length
+  last.set(name, i)
   const src = ctx.createBufferSource()
-  src.buffer = list[Math.floor(Math.random() * list.length)]
-  src.playbackRate.value = 0.94 + Math.random() * 0.12
+  src.buffer = list[i]
+  src.playbackRate.value = 0.97 + Math.random() * 0.06
   const g = ctx.createGain()
-  g.gain.value = gain
-  src.connect(g).connect(out)
+  g.gain.value = gain * (0.85 + Math.random() * 0.15)
+  const pan = ctx.createStereoPanner()
+  pan.pan.value = (Math.random() - 0.5) * 0.3
+  src.connect(g).connect(pan).connect(out)
   src.start()
 }
 
 export function cardSound(kind: 'deal' | 'flip') {
-  play(kind)
+  play(kind, kind === 'deal' ? 0.75 : 0.8)
 }
 
 /** One chip set down (1), set on a stack (2), or a handful swept up (3). */
 export function chipSound(kind: 1 | 2 | 3) {
-  play(`chip${kind}`, kind === 3 ? 0.8 : 1)
+  play(`chip${kind}`, kind === 3 ? 0.85 : 0.9)
 }

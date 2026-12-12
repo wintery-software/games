@@ -1,3 +1,6 @@
+import { askedAt, onAudio, wake } from '@/components/audio'
+import { bytes } from '@/layouts/files'
+
 // Recorded table sounds: ball on ball, cushion, pocket and the cue tip.
 //
 // The clips in public/sounds are cut from CC0 (public domain) recordings on Freesound:
@@ -11,9 +14,7 @@
 // couple people", 333389 "Boo 3 surprised"; nice-1, nice-2: 333414 "Murmur 3 approval" (its first
 // 2.6 seconds), 333418 "Woo 1 just guys".
 //
-// Browsers only start audio from a user gesture, and iOS also needs a sound played inside that
-// gesture and plays Web Audio through the ringer channel unless the page asks for playback.
-// `armAudio()` listens for the first gesture anywhere on the page and does all of that.
+// They play through the site's one audio context (audio.ts), which a gesture starts.
 
 type Kind = 'ball' | 'cushion' | 'pocket' | 'cue'
 
@@ -52,23 +53,33 @@ const lastTake: Partial<Record<Crowd, number>> = {}
 /** Table sounds and the crowd off. */
 let muted = false
 let musicOff = false
-let asked = -Infinity
 let voices = 0
 // Hits in one physics frame arrive together: up to three of a kind play at once, a few ms apart.
 const last: Record<Kind, { t: number; n: number }> = { ball: { t: 0, n: 0 }, cushion: { t: 0, n: 0 }, pocket: { t: 0, n: 0 }, cue: { t: 0, n: 0 } }
 
-// Background music: public/music/caromhall.m4a, a plain (unfragmented) remux of Caromhall.m4a,
-// with an Opus copy for browsers without AAC. It is decoded into a buffer and played by the same
-// context as the table sounds. The game page starts it from its start button, a real gesture.
+// Background music: media/caromhall.m4a, cut by scripts/music.mjs into parts of a few seconds each
+// (public/music, AAC, with Opus copies for browsers without AAC). Decoded whole, the 111 s would be
+// 41 MB of samples, and more than twice that while decoding: enough, on top of the table's picture,
+// for iOS to end the page. So only the part playing and the next are decoded, and the parts are
+// played one after another by the same context as the table sounds, each mixed into the next over
+// the little each runs past its end. (Played by a media element instead, which decodes as it goes,
+// the music would be the phone's "now playing", on its lock screen.) The game page starts it from
+// its start button, a real gesture.
+const MUSIC = { parts: 8, length: 13.940655, overlap: 0.1 }
+const MUSIC_LOOP = MUSIC.parts * MUSIC.length
 let wantMusic = false
-let musicBuf: AudioBuffer | null = null
-let musicLoading = false
-// The file starts downloading with the page; it is decoded once a gesture makes a context.
-let musicBytes: Promise<ArrayBuffer> | null = null
-let musicSrc: AudioBufferSourceNode | null = null
-let musicGain: GainNode | null = null
+let musicOn = false
+/** Playing: the context's time the track's start was at. */
+let musicZero = 0
+/** Stopped: how far into the track it was. */
 let musicAt = 0
-let musicStart = 0
+let musicGain: GainNode | null = null
+let musicTimer = 0
+/** Each stop makes the decoding under way for the last play come to nothing. */
+let musicRun = 0
+/** The parts decoded (by their count from the track's start, on through each loop), and their sources. */
+const parts = new Map<number, Promise<AudioBuffer | null>>()
+const partSources = new Map<number, AudioBufferSourceNode>()
 
 /** Table sounds and the crowd. */
 export function setEffects(on: boolean) {
@@ -80,11 +91,18 @@ export function setMusic(on: boolean) {
   syncMusic()
 }
 
-/** Starts downloading the music, so it is ready when the game starts. */
+/** The music's parts, in the format this browser should decode first, then the other. */
+function partFiles(n: number) {
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+  const probe = document.createElement('audio')
+  const aacFirst = probe.canPlayType('audio/mp4; codecs="mp4a.40.2"') || !probe.canPlayType('audio/webm; codecs="opus"')
+  return (aacFirst ? ['m4a', 'webm'] : ['webm', 'm4a']).map((ext) => `${base}/music/caromhall-${n % MUSIC.parts}.${ext}`)
+}
+
+/** Starts downloading the music, so it is ready when the game starts (the files only: small). */
 export function preloadMusic() {
-  if (musicBuf || musicBytes) return
-  musicBytes = fetchBytes(musicFiles()[0])
-  musicBytes.catch(() => {})
+  if (typeof window === 'undefined') return
+  for (let n = 0; n < MUSIC.parts; n++) bytes(partFiles(n)[0]).catch(() => {})
 }
 
 /** Plays background music, fading in, until the returned function stops it. */
@@ -100,60 +118,93 @@ export function enableMusic() {
   }
 }
 
-/** Music file names, the format this browser should decode first. */
-function musicFiles() {
-  const base = import.meta.env.BASE_URL.replace(/\/$/, '')
-  const probe = document.createElement('audio')
-  const aacFirst = probe.canPlayType('audio/mp4; codecs="mp4a.40.2"') || !probe.canPlayType('audio/webm; codecs="opus"')
-  return (aacFirst ? ['m4a', 'webm'] : ['webm', 'm4a']).map((ext) => `${base}/music/caromhall.${ext}`)
+/** Part `k` (counted on through every loop), decoded: once, and let go once it has played. */
+function part(c: AudioContext, k: number) {
+  let p = parts.get(k)
+  if (!p) {
+    const [first, second] = partFiles(k)
+    p = bytes(first)
+      .then((b) => c.decodeAudioData(b))
+      .catch(() => bytes(second).then((b) => c.decodeAudioData(b)))
+      .catch(() => null)
+    parts.set(k, p)
+  }
+  return p
 }
 
-const fetchBytes = (url: string) => fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(url))))
-
-async function loadMusic(c: AudioContext) {
-  musicLoading = true
-  const [first, second] = musicFiles()
-  try {
-    musicBuf = await c.decodeAudioData(await (musicBytes ?? fetchBytes(first)))
-  } catch {
-    try {
-      musicBuf = await c.decodeAudioData(await fetchBytes(second))
-    } catch {
-      // No music: the table sounds still work.
-    }
+/** Puts part `k` on: from where the track is now if it should be playing already, mixed in and out over its overlaps. */
+function playPart(c: AudioContext, k: number, buffer: AudioBuffer) {
+  const { length, overlap } = MUSIC
+  const from = musicZero + k * length - overlap
+  const to = musicZero + (k + 1) * length + overlap
+  const now = c.currentTime
+  if (now >= to - overlap) return
+  const src = c.createBufferSource()
+  src.buffer = buffer
+  const env = c.createGain()
+  if (k > 0 && now < from + overlap) {
+    env.gain.setValueAtTime(0, from)
+    env.gain.linearRampToValueAtTime(1, from + 2 * overlap)
   }
-  musicBytes = null
-  syncMusic()
+  env.gain.setValueAtTime(1, to - 2 * overlap)
+  env.gain.linearRampToValueAtTime(0, to)
+  src.connect(env).connect(musicGain!)
+  src.start(Math.max(now, from), Math.max(0, now - from))
+  src.stop(to)
+  src.onended = () => {
+    env.disconnect()
+    if (partSources.get(k) === src) partSources.delete(k)
+    parts.delete(k)
+  }
+  partSources.set(k, src)
+}
+
+/** While the music plays: the part now and the next are on, or being decoded to be. */
+function keepPlaying() {
+  if (!ctx || !musicOn) return
+  const c = ctx
+  const run = musicRun
+  const now = Math.floor((c.currentTime - musicZero) / MUSIC.length)
+  for (const k of [now, now + 1]) {
+    if (partSources.has(k)) continue
+    void part(c, k).then((buffer) => {
+      if (buffer && run === musicRun && musicOn && !partSources.has(k)) playPart(c, k, buffer)
+    })
+  }
 }
 
 function syncMusic() {
   if (!ctx) return
-  if (wantMusic && !musicBuf && !musicLoading) void loadMusic(ctx)
-  const on = wantMusic && !musicOff && document.visibilityState === 'visible' && ctx.state === 'running'
+  const c = ctx
+  const on = wantMusic && !musicOff && document.visibilityState === 'visible' && c.state === 'running'
+  if (on === musicOn) return
+  musicOn = on
+  musicRun++
   if (!on) {
-    if (musicSrc && musicBuf) {
-      musicAt = (ctx.currentTime - musicStart) % musicBuf.duration
-      musicSrc.stop()
-      musicSrc.disconnect()
-      musicSrc = null
-    }
+    musicAt = (((c.currentTime - musicZero) % MUSIC_LOOP) + MUSIC_LOOP) % MUSIC_LOOP
+    clearInterval(musicTimer)
+    for (const src of partSources.values()) src.stop()
+    partSources.clear()
+    parts.clear()
     return
   }
-  if (musicSrc || !musicBuf) return
   if (!musicGain) {
-    musicGain = ctx.createGain()
-    musicGain.connect(ctx.destination)
+    musicGain = c.createGain()
+    musicGain.connect(c.destination)
   }
-  const g = musicGain.gain
-  g.cancelScheduledValues(ctx.currentTime)
-  g.setValueAtTime(0, ctx.currentTime)
-  g.linearRampToValueAtTime(0.3, ctx.currentTime + 3)
-  musicSrc = ctx.createBufferSource()
-  musicSrc.buffer = musicBuf
-  musicSrc.loop = true
-  musicSrc.connect(musicGain)
-  musicSrc.start(0, musicAt)
-  musicStart = ctx.currentTime - musicAt
+  // On from where it was left, once its part is decoded, fading in.
+  const run = musicRun
+  const k = Math.floor(musicAt / MUSIC.length)
+  void part(c, k).then(() => {
+    if (run !== musicRun) return
+    musicZero = c.currentTime - musicAt
+    const g = musicGain!.gain
+    g.cancelScheduledValues(c.currentTime)
+    g.setValueAtTime(0, c.currentTime)
+    g.linearRampToValueAtTime(0.3, c.currentTime + 3)
+    keepPlaying()
+    musicTimer = window.setInterval(keepPlaying, 500)
+  })
 }
 
 /** A master chain: a compressor so a busy break never clips. */
@@ -170,14 +221,21 @@ function makeOut(c: BaseAudioContext) {
   return gain
 }
 
+/** Fetches every clip and the music now, in the background, so they are there when the game starts (components/preload.ts). */
+export function preloadSounds() {
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+  const files = [...Object.values(FILES).flatMap((names) => names.map((n) => `${base}/sounds/${n}.wav`)), ...Object.values(CROWD).flatMap((names) => names.map((n) => `${base}/sounds/${n}.mp3`))]
+  preloadMusic()
+  return Promise.all(files.map((f) => bytes(f).catch(() => null)))
+}
+
 async function load(c: AudioContext) {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '')
   await Promise.all([
     ...(Object.keys(FILES) as Kind[]).map(async (kind) => {
       const bufs = await Promise.all(
         FILES[kind].map(async (name) => {
-          const res = await fetch(`${base}/sounds/${name}.wav`)
-          return c.decodeAudioData(await res.arrayBuffer())
+          return c.decodeAudioData(await bytes(`${base}/sounds/${name}.wav`))
         }),
       )
       clips = { ...clips, [kind]: bufs }
@@ -185,8 +243,7 @@ async function load(c: AudioContext) {
     ...(Object.keys(CROWD) as Crowd[]).map(async (name) => {
       crowd[name] = await Promise.all(
         CROWD[name].map(async (file) => {
-          const res = await fetch(`${base}/sounds/${file}.mp3`)
-          return c.decodeAudioData(await res.arrayBuffer())
+          return c.decodeAudioData(await bytes(`${base}/sounds/${file}.mp3`))
         }),
       )
     }),
@@ -253,46 +310,34 @@ function cheerOrSigh(name: Crowd, delay: number, level: number) {
 }
 
 /**
- * Starts audio if it is not running. Only a real user gesture can do that: a click, a key, the
- * end of a touch, or a mouse button going down. A finger going down (pointerdown on touch) does
- * not count, so this is tried again on each of those until the context runs, and again after iOS
- * stops it (a call, the app in the background).
+ * Starts audio if it is not running (the site's one context, audio.ts): from a user gesture, as the
+ * start button. Every gesture on the page tries too, and again after iOS stops it.
  */
 export function unlock() {
   if (typeof window === 'undefined') return
-  if (!ctx) {
-    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext
-    if (!AC) return
-    ctx = new AC({ latencyHint: 'interactive' })
-    out = makeOut(ctx)
-    void load(ctx)
-    // Music follows the context: it starts when the context runs and stops when iOS suspends it.
-    ctx.addEventListener('statechange', syncMusic)
-    // iOS 17+: play through the media channel, so the silent switch does not mute the game.
-    const session = (navigator as unknown as { audioSession?: { type: string } }).audioSession
-    if (session) session.type = 'playback'
-  }
+  wake()
   syncMusic()
-  if (ctx.state === 'running' || ctx.state === 'closed') return
-  asked = performance.now()
-  void ctx.resume().catch(() => {})
-  // A silent sample inside the gesture: older iOS opens the output only then.
-  const src = ctx.createBufferSource()
-  src.buffer = ctx.createBuffer(1, 1, 22050)
-  src.connect(ctx.destination)
-  src.start(0)
 }
 
-/** Unlocks audio on every gesture that may start it, for as long as the page is open. */
-export function armAudio() {
-  const go = () => unlock()
-  const opts = { capture: true, passive: true }
-  const events = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const
-  for (const e of events) window.addEventListener(e, go, opts)
-  return () => {
-    for (const e of events) window.removeEventListener(e, go, opts)
-  }
-}
+// On each context: the table's chain, music that follows it (on while it runs, off while iOS
+// suspends it), and the clips decoded once. As it goes, the music stops where it is.
+if (typeof window !== 'undefined')
+  onAudio(
+    (c) => {
+      ctx = c
+      out = makeOut(c)
+      hall = null
+      crowdVoice = null
+      musicGain = null
+      c.addEventListener('statechange', syncMusic)
+      if (!clips.ball) void load(c)
+    },
+    () => {
+      syncMusic()
+      ctx = null
+      out = null
+    },
+  )
 
 /**
  * Plays one clip. `v` is how hard the hit was, 0 to 1: it sets the level, and a soft hit also
@@ -302,7 +347,7 @@ function play(kind: Kind, v: number) {
   if (!ctx || !out || muted) return
   // A gesture that just asked the context to start may still be waiting for it: sounds made
   // then (the cue on the finger that let go of the power slider) start with it.
-  if (ctx.state !== 'running' && performance.now() - asked > 500) return
+  if (ctx.state !== 'running' && performance.now() - askedAt() > 500) return
   const bufs = clips[kind]
   if (!bufs?.length || voices > 12) return
   const at = last[kind]
