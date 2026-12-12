@@ -1,8 +1,9 @@
 ---
-import BilliardsMenu from '@/components/BilliardsMenu'
+import App from '@/components/App'
+import { SCREENS } from '@/components/nav'
 import Layout from '@/layouts/Layout.astro'
 ---
 
-<Layout title="台球 · Games" night>
-  <BilliardsMenu client:load />
+<Layout title={SCREENS['/billiards/'].title} color={SCREENS['/billiards/'].color} night>
+  <App client:load path="/billiards/" />
 </Layout>

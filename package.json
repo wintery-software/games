@@ -6,14 +6,18 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "wrangler dev",
+    "film": "node scripts/film.mjs",
     "deploy": "wrangler deploy",
     "test": "vitest run",
-    "bench": "BENCH=1 vitest run --silent=false"
+    "bench": "BENCH=1 vitest run --silent=false",
+    "films:upload": "node scripts/upload-films.mjs"
   },
   "dependencies": {
     "@astrojs/react": "7.1.9",
     "@hugeicons/core-free-icons": "4.5.0",
     "@hugeicons/react": "1.1.11",
+    "@simplewebauthn/browser": "^14.2.0",
+    "@simplewebauthn/server": "^14.2.0",
     "@tailwindcss/vite": "4.3.5",
     "@ui-sdk/core": "0.1.0-beta.13",
     "@ui-sdk/react": "0.1.0-beta.13",
@@ -28,6 +32,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@types/three": "^0.187.0",
+    "playwright-core": "1.66.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2",
     "wrangler": "4.173.1"

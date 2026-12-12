@@ -1,0 +1,35 @@
+import { useEffect } from 'react'
+
+import RoomCanvas from '@/components/RoomCanvas'
+import type { Scene } from '@/components/Scenes'
+import TableCanvas from '@/components/TableCanvas'
+
+// The menus' scenes drawn live, as they stand behind the menus, for filming (scripts/film.mjs): the
+// films the menus play (Scenes.tsx, public/films) are made from this page. On the dev server only.
+
+/** Where the card room's camera keeps the table: right of the words on a wide screen, above them on a narrow one (CSS px). */
+function heroInsets(w: number, h: number) {
+  return w >= 1024 ? { top: h * 0.08, bottom: h * 0.06, left: w * 0.38 } : { top: 200, bottom: h * 0.4 }
+}
+
+export default function FilmStage({ scene }: { scene: Scene }) {
+  // Ready to film once the scene has drawn (layouts/curtain.ts).
+  useEffect(() => {
+    const ready = () => ((window as { __booted?: boolean }).__booted = true)
+    addEventListener('scene-ready', ready, { once: true })
+    return () => removeEventListener('scene-ready', ready)
+  }, [])
+  return (
+    <div data-scene={scene} className="fixed inset-0">
+      {scene === 'pool' ? (
+        // The pool hall over the whole window (TableCanvas's wide picture); the table where this box is.
+        <div className="absolute top-[23%] left-[-16%] aspect-[16/9] w-[132%] sm:top-[14%] sm:left-[-6%] sm:w-[112%] lg:top-[7%] lg:right-[1%] lg:bottom-[9%] lg:left-[36%] lg:aspect-auto lg:w-auto">
+          <TableCanvas mode="demo" wide sound={false} />
+        </div>
+      ) : (
+        // The card room's camera over the whole screen; the table to the right of the words.
+        <RoomCanvas demo sound={false} insets={heroInsets} />
+      )}
+    </div>
+  )
+}

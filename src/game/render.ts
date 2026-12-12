@@ -1,6 +1,8 @@
 // Fits the table to its canvas, has stage.ts draw it in 3D under the canvas, and draws over it the
 // ring round a cue ball in hand and the aim line.
 
+import { hideAmbient } from '@/layouts/ambient'
+import { sceneReady } from '@/layouts/curtain'
 import type { Ball } from './physics'
 import { Stage } from './stage'
 import { D, FRAME, HEAD_X, L, POCKETS, R, W } from './table'
@@ -88,21 +90,17 @@ export class Renderer {
       this.stage = new Stage(gl, wide)
       canvas.before(gl)
       this.glCanvas = gl
-      // The page's ice-blue glow (see global.css's .ambient) lies under the hall, out of sight; but the
-      // glass bends the page as it is laid out, not this canvas (whose picture it cannot read), so the
-      // glow would still show in the glass: blue in the back button, at the top left where the glow is
-      // brightest. Away while the hall is there.
-      if (wide) {
-        this.ambient = document.querySelector<HTMLElement>('.ambient')
-        if (this.ambient) this.ambient.style.visibility = 'hidden'
-      }
+      // The page's glow, away while the hall is over it (see layouts/ambient.ts).
+      if (wide) this.ambient = hideAmbient()
     } catch {
       this.stage = null
+      // (No 3D: nothing will draw, so nothing to wait for.)
+      sceneReady(canvas)
     }
   }
 
-  /** The page's glow, hidden under the hall (see the constructor). */
-  private ambient: HTMLElement | null = null
+  /** Brings the page's glow back (see the constructor). */
+  private ambient: (() => void) | null = null
 
   /** Every ball turned some new way, for a new rack. */
   newRack() {
@@ -112,7 +110,7 @@ export class Renderer {
   dispose() {
     this.stage?.dispose()
     this.glCanvas?.remove()
-    if (this.ambient) this.ambient.style.visibility = ''
+    this.ambient?.()
   }
 
   resize(w: number, h: number, dpr: number) {

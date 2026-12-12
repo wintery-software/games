@@ -1,0 +1,168 @@
+// Films the menus' scenes for the menus to play (components/Scenes.tsx): the game's own 3D picture,
+// drawn live on the dev server's film page (components/FilmStage.tsx), filmed frame by frame on a
+// clock of its own, so each frame is 1/60 s after the last however long it takes to draw, and made
+// into a loop that runs on without a seam: of what was filmed, the two frames most alike (and most
+// at rest) within the lengths allowed are where the loop starts and ends, and the end is mixed into
+// the start over a moment, a cut the live scene makes too, when a game ends and the balls are racked.
+//
+//   npm run dev                      (the film page is on the dev server only)
+//   chrome --remote-debugging-port=9222    (a Chrome that draws on the GPU)
+//   node scripts/film.mjs <pool|blackjack> <portrait|landscape> [--take 1] [--cdp http://127.0.0.1:9222] [--base http://localhost:4321]
+//
+// Writes films/<scene>-<shape>-<take>.mp4 and .jpg (its first frame, shown until the film plays).
+// Every take is a game of its own (the scene plays as it likes), so the menus can play a different one each time.
+// Needs ffmpeg with libx264.
+
+import { spawn } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { chromium } from 'playwright-core'
+
+// The screens filmed for (CSS px and device pixel ratio): a phone held upright, a desktop screen.
+const SHAPES = {
+  portrait: { width: 390, height: 844, scale: 1080 / 390 },
+  landscape: { width: 1920, height: 1080, scale: 1 },
+}
+
+// Each loop starts in the scene's first `starts` s and runs between `shortest` and `longest` s (the
+// pool hall from its rack, through the break and a few shots; the card room two rounds or so); its
+// last `fade` s go over into its first.
+const LOOPS = {
+  pool: { starts: 2, shortest: 25, longest: 32, fade: 0.8 },
+  blackjack: { starts: 12, shortest: 13, longest: 30, fade: 0.8 },
+}
+
+const [scene, shape] = process.argv.slice(2)
+const flag = (name, fallback) => {
+  const i = process.argv.indexOf(`--${name}`)
+  return i > 0 ? process.argv[i + 1] : fallback
+}
+if (!LOOPS[scene] || !SHAPES[shape]) throw new Error('usage: node scripts/film.mjs <pool|blackjack> <portrait|landscape>')
+const cdp = flag('cdp', 'http://127.0.0.1:9222')
+const base = flag('base', 'http://localhost:4321')
+const take = flag('take', '1')
+const { width, height, scale } = SHAPES[shape]
+const { starts, shortest, longest, fade } = LOOPS[scene]
+
+/** The page's own clock, moved on by hand (`__step`): time, timers and frames. */
+function clock() {
+  const t0 = performance.now()
+  const d0 = Date.now()
+  let now = 0
+  performance.now = () => t0 + now
+  Date.now = () => d0 + Math.floor(now)
+  const timers = new Map()
+  let nextTimer = 1e6
+  const add = (fn, ms, args, every) => {
+    const id = nextTimer++
+    timers.set(id, { at: now + Math.max(0, +ms || 0), fn, args, every })
+    return id
+  }
+  window.setTimeout = (fn, ms, ...args) => add(fn, ms, args, 0)
+  window.setInterval = (fn, ms, ...args) => add(fn, ms, args, Math.max(1, +ms || 0))
+  window.clearTimeout = window.clearInterval = (id) => void timers.delete(id)
+  let frames = new Map()
+  let nextFrame = 1
+  window.requestAnimationFrame = (cb) => {
+    const id = nextFrame++
+    frames.set(id, cb)
+    return id
+  }
+  window.cancelAnimationFrame = (id) => void frames.delete(id)
+  window.__step = (dt) => {
+    const until = now + dt
+    for (;;) {
+      let first = null
+      let firstId = 0
+      for (const [id, t] of timers) if (t.at <= until && (!first || t.at < first.at)) [first, firstId] = [t, id]
+      if (!first) break
+      now = Math.max(now, first.at)
+      if (first.every) first.at += first.every
+      else timers.delete(firstId)
+      if (typeof first.fn === 'function') first.fn(...first.args)
+    }
+    now = until
+    const due = [...frames.values()]
+    frames = new Map()
+    for (const cb of due) cb(t0 + now)
+  }
+}
+
+const run = (args, input) =>
+  new Promise((resolve, reject) => {
+    const p = spawn('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', ...args], { stdio: [input ? 'pipe' : 'ignore', 'inherit', 'inherit'] })
+    p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg ${code}`))))
+    if (input) input(p.stdin)
+  })
+
+const work = mkdtempSync(join(tmpdir(), 'film-'))
+const raw = join(work, 'raw.mp4')
+const browser = await chromium.connectOverCDP(cdp)
+try {
+  const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale })
+  await context.addInitScript(clock)
+  const page = await context.newPage()
+  await page.goto(`${base}/film/${scene}/`, { waitUntil: 'domcontentloaded', timeout: 120000 })
+  while (!(await page.evaluate(() => window.__booted === true))) await page.evaluate(() => window.__step(1000 / 60))
+
+  // Every frame that may be in the loop, nearly losslessly.
+  const frames = Math.round((starts + longest + fade + 0.5) * 60)
+  await run(['-f', 'image2pipe', '-framerate', '60', '-c:v', 'mjpeg', '-i', '-', '-vf', 'crop=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'fast', '-crf', '8', '-pix_fmt', 'yuv420p', raw], async (stdin) => {
+    for (let i = 0; i < frames; i++) {
+      await page.evaluate(() => window.__step(1000 / 60))
+      const jpg = await page.screenshot({ type: 'jpeg', quality: 95 })
+      if (!stdin.write(jpg)) await new Promise((r) => stdin.once('drain', r))
+    }
+    stdin.end()
+  })
+  await context.close()
+} finally {
+  await browser.close()
+}
+
+// Where the loop starts and ends: the pair of frames least apart, and least moving, read small and grey.
+const W = 108
+const H = 234
+const small = join(work, 'small.gray')
+await run(['-i', raw, '-vf', `scale=${W}:${H},format=gray`, '-f', 'rawvideo', small])
+const grey = readFileSync(small)
+const size = W * H
+const apart = (i, j) => {
+  let sum = 0
+  for (let k = 0; k < size; k++) sum += Math.abs(grey[i * size + k] - grey[j * size + k])
+  return sum / size
+}
+const moving = (i) => (i > 0 ? apart(i, i - 1) : 0)
+const last = grey.length / size - Math.ceil(fade * 60) - 1
+let best = { score: Infinity, start: 0, end: 0 }
+for (let a = 1; a < starts * 60; a += 3)
+  for (let b = a + shortest * 60; b <= Math.min(last, a + longest * 60); b += 3) {
+    const score = apart(a, b) + 2 * (moving(a) + moving(b))
+    if (score < best.score) best = { score, start: a, end: b }
+  }
+console.log(`loop: ${(best.start / 60).toFixed(2)} s to ${(best.end / 60).toFixed(2)} s`)
+
+// The loop starts `fade` s in (so its first frame is the scene's own) and ends with its last `fade` s
+// going over into its first, which is where it starts again.
+mkdirSync('films', { recursive: true })
+const out = `films/${scene}-${shape}-${take}`
+const F = fade.toFixed(3)
+const S0 = (best.start / 60).toFixed(3)
+const S1 = (best.start / 60 + fade).toFixed(3)
+const E0 = (best.end / 60).toFixed(3)
+const E1 = (best.end / 60 + fade).toFixed(3)
+await run([
+  '-i', raw,
+  '-filter_complex',
+  `[0]split=3[a][b][c];` +
+    `[a]trim=start=${S1}:end=${E0},setpts=PTS-STARTPTS[body];` +
+    `[b]trim=start=${E0}:end=${E1},setpts=PTS-STARTPTS[tail];` +
+    `[c]trim=start=${S0}:end=${S1},setpts=PTS-STARTPTS[head];` +
+    `[tail][head]blend=all_expr='A*(1-T/${F})+B*(T/${F})'[seam];` +
+    `[body][seam]concat=n=2:v=1[v]`,
+  '-map', '[v]', '-an', '-c:v', 'libx264', '-preset', 'slow', '-crf', '23', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${out}.mp4`,
+])
+await run(['-i', `${out}.mp4`, '-frames:v', '1', '-q:v', '3', `${out}.jpg`])
+rmSync(work, { recursive: true, force: true })
+console.log(`${out}.mp4, ${out}.jpg`)

@@ -82,6 +82,9 @@ const AI_LOOK_MAX = 2.2
 const lookTime = (hard = 0.5) => Math.min(AI_LOOK_MAX, (AI_LOOK + hard * AI_PONDER) * (0.75 + Math.random() * 0.5))
 
 /** A replay runs this many times as fast as life, and the computer looks each shot over this long (s). */
+// A touch screen is a phone's or a tablet's, whose page has far less memory than a computer's: the
+// picture is drawn at no more than 2 device px per CSS px there (its buffers grow with the square).
+const PHONE = typeof matchMedia === 'undefined' ? { matches: false } : matchMedia('(pointer: coarse)')
 const REPLAY_SPEED = 4
 const REPLAY_LOOK = 0.2
 
@@ -117,6 +120,8 @@ export class Match {
   raf = 0
   last = 0
   visible = true
+  /** Nothing drawn and nothing played while set (a scene kept for later, out of sight). */
+  paused = false
   ai: AiStep | null = null
   /** How well the computer plays. */
   level: Level = 'normal'
@@ -181,6 +186,8 @@ export class Match {
       sound?: boolean
       still?: boolean
       held?: boolean
+      /** The hall over the whole window (see Renderer); the default everywhere but the home page's demo. */
+      wide?: boolean
     },
   ) {
     this.canvas = canvas
@@ -193,7 +200,7 @@ export class Match {
     this.soundOn = opts.sound ?? true
     this.still = opts.still ?? false
     this.held = opts.held ?? false
-    this.renderer = new Renderer(canvas, mode !== 'demo')
+    this.renderer = new Renderer(canvas, opts.wide ?? mode !== 'demo')
     this.sim = {
       balls: this.balls,
       spin: { x: 0, y: 0 },
@@ -219,8 +226,12 @@ export class Match {
       this.raf = requestAnimationFrame(tick)
       const dt = Math.min(0.05, this.last ? (t - this.last) / 1000 : 0)
       this.last = t
-      if (!this.visible) return
+      if (!this.visible || this.paused) return
       this.update(dt)
+      // Under a menu or a popover, while the table waits for a shot, the picture holds still: the glass
+      // over it pictures what is behind it, and a picture that changes (the camera's grain, a lean
+      // of the phone) is pictured again on every frame.
+      if (this.covered && this.phase === 'aim') return
       this.renderer.draw({
         balls: this.balls,
         sinking: this.sinking,
@@ -261,7 +272,7 @@ export class Match {
   }
 
   resize(w: number, h: number) {
-    this.renderer.resize(w, h, Math.min(window.devicePixelRatio || 1, 2.5))
+    this.renderer.resize(w, h, Math.min(window.devicePixelRatio || 1, PHONE.matches ? 2 : 2.5))
   }
 
   isHuman(p: Player = this.rules.turn) {
@@ -720,9 +731,8 @@ export class Match {
     const aiHand = this.ai?.stage === 'place' || this.ai?.stage === 'look' || (this.ai?.stage === 'think' && this.rules.ballInHand !== null)
     const placing = this.drag === 'cue' || aiHand || (this.theyPlace && !this.isHuman())
     const resting = this.ai?.stage === 'think' && this.ai.t < AI_REST * this.aiSlow()
-    // The cue only once the shot is being played: as the power is put on, and through the stroke
-    // (a replay's too, which plays while the match is held).
-    const wantCue = (!this.held || this.replaying !== null) && !placing && !resting && ((this.phase === 'aim' && this.power > 0) || this.phase === 'stroke') ? 1 : 0
+    // The cue all through the aim and the stroke (a replay's too, which plays while the match is held).
+    const wantCue = (!this.held || this.replaying !== null) && !placing && !resting && (this.phase === 'aim' || this.phase === 'stroke') ? 1 : 0
     // In after a shot, gently; out the moment it strikes the cue ball, quickly.
     this.cueAlpha += (wantCue - this.cueAlpha) * Math.min(1, dt * (wantCue ? 7 : 14))
     // Close enough is there: a still picture needs no new frame.

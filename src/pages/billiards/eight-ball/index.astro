@@ -1,8 +1,9 @@
 ---
-import EightBall from '@/components/EightBall'
+import App from '@/components/App'
+import { SCREENS } from '@/components/nav'
 import Layout from '@/layouts/Layout.astro'
 ---
 
-<Layout title="中式八球 · Games" night>
-  <EightBall client:only="react" />
+<Layout title={SCREENS['/billiards/eight-ball/'].title} color={SCREENS['/billiards/eight-ball/'].color} night game>
+  <App client:load path="/billiards/eight-ball/" />
 </Layout>

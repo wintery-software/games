@@ -1,8 +1,9 @@
 ---
-import CardRoomMenu from '@/components/CardRoomMenu'
+import App from '@/components/App'
+import { SCREENS } from '@/components/nav'
 import Layout from '@/layouts/Layout.astro'
 ---
 
-<Layout title="棋牌 · Games" night>
-  <CardRoomMenu client:load />
+<Layout title={SCREENS['/cards/'].title} color={SCREENS['/cards/'].color} night>
+  <App client:load path="/cards/" />
 </Layout>

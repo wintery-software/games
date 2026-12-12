@@ -1,19 +1,26 @@
 import { useEffect } from 'react'
 
+import { go } from '@/components/nav'
+import { uiSound } from '@/components/uiSound'
+
 // Console-style navigation: arrows (or a gamepad's d-pad and stick) move focus between
-// [data-nav] elements, Enter / A opens, Escape / B goes back.
-export function useNav(back?: string) {
+// [data-nav] elements, Enter / A opens, Escape / B goes back. `on`: only the screen in front listens
+// (the menus are kept, out of sight, after they are left: see App).
+export function useNav(back?: string, on = true) {
   useEffect(() => {
-    const items = () => [...document.querySelectorAll<HTMLElement>('[data-nav]')].filter((el) => el.offsetParent !== null)
+    if (!on) return
+    // (Not a screen still being made out of sight: see App.)
+    const items = () => [...document.querySelectorAll<HTMLElement>('[data-nav]')].filter((el) => el.offsetParent !== null && !el.closest('[inert]'))
     const move = (dir: number) => {
       const list = items()
       if (!list.length) return
       const i = list.indexOf(document.activeElement as HTMLElement)
       const next = i === -1 ? list[0] : list[(i + dir + list.length) % list.length]
+      if (next !== document.activeElement) uiSound('move')
       next.focus({ preventScroll: false })
     }
     const goBack = () => {
-      if (back) location.href = back
+      if (back) go(back)
     }
     const onKey = (e: KeyboardEvent) => {
       if (e.altKey || e.ctrlKey || e.metaKey) return
@@ -64,5 +71,5 @@ export function useNav(back?: string) {
       window.removeEventListener('gamepadconnected', onPad)
       cancelAnimationFrame(raf)
     }
-  }, [back])
+  }, [back, on])
 }

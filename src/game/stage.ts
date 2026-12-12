@@ -19,7 +19,10 @@
 import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
+import { sceneReady } from '@/layouts/curtain'
 import { Post } from './post'
+import { compileFor, quiet } from './warm'
+import { MAHOGANY, PLAIN, canvasTexture, lifted, mahoganyTexture } from './surfaces'
 import { Chalk, type Layer, type Rub } from './props'
 import { type Key, kelvinColor, onTuning, tuning } from './tuning'
 import type { Scene, Sinking } from './render'
@@ -105,7 +108,6 @@ const SHADOW_SPAN = ((L + FRAME * 2 + SHADOW_REACH * 2) * LAMP_H) / (LAMP_H + FL
 const SHADOW_SPAN_W = ((W + FRAME * 2 + SHADOW_REACH * 2) * LAMP_H) / (LAMP_H + FLOOR)
 
 const CLOTH = '#1d9a4d'
-const WOOD = '#4a0f1d'
 /** The pockets' leather shells. */
 const SHELL = '#c9bda7'
 
@@ -289,16 +291,6 @@ function roundRect(shape: THREE.Shape, x: number, y: number, w: number, h: numbe
 }
 
 /** A canvas of `w` × `h` drawn by `paint`, as a texture. */
-function canvasTexture(w: number, h: number, paint: (g: CanvasRenderingContext2D, w: number, h: number) => void, srgb = true) {
-  const c = document.createElement('canvas')
-  c.width = w
-  c.height = h
-  paint(c.getContext('2d')!, w, h)
-  const t = new THREE.CanvasTexture(c)
-  if (srgb) t.colorSpace = THREE.SRGBColorSpace
-  return t
-}
-
 function seeded(seed: number) {
   return () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
 }
@@ -467,18 +459,6 @@ function clothTexture() {
 }
 
 /**
- * How light the cloth and wood pictures are where nothing marks them (0 to 255). Below white, so that
- * a mark can be lighter as well as darker; the material's colour is raised to match (see `lifted`).
- */
-const PLAIN = 200
-
-/** A colour raised so that times a picture at PLAIN it comes out as itself. */
-function lifted(color: string) {
-  const plain = new THREE.Color().setRGB(PLAIN / 255, PLAIN / 255, PLAIN / 255, THREE.SRGBColorSpace)
-  return new THREE.Color(color).multiplyScalar(1 / plain.r)
-}
-
-/**
  * The bed's cloth, all of it in one picture (about 1.3 mm a pixel, or k times as fine): a worsted cloth's
  * colour a shade uneven in wide soft patches (but no streaks: it has no nap to lie in them), and the
  * rack's outline drawn round the foot spot in pencil.
@@ -569,73 +549,6 @@ function bedTexture(k = 1, marks: Mark[] = []) {
   // The bed's UVs are its points in mm, (x, -y): one picture over the whole bed.
   t.repeat.set(1 / (L + C * 2), 1 / (W + C * 2))
   t.offset.set(C / (L + C * 2), (W + C) / (W + C * 2))
-  return t
-}
-
-/**
- * Lacquered mahogany, a strip of it 3 m long and 150 mm wide that repeats: wavy grain running along
- * it, the darker and lighter bands that the grain makes, mahogany's ribbon figure across it (which the
- * lacquer makes shimmer), and its open pores as short dark dashes.
- */
-function woodTexture(k = 1) {
-  const rnd = seeded(9)
-  // Drawn at 2048 × 256 and k times as fine.
-  const w = 2048
-  const h = 256
-  const t = canvasTexture(w * k, h * k, (g) => {
-    g.scale(k, k)
-    g.fillStyle = `rgb(${PLAIN}, ${PLAIN}, ${PLAIN})`
-    g.fillRect(0, 0, w, h)
-    // Whole waves along the strip, so that it repeats without a seam.
-    const wave = () => {
-      const k1 = 1 + Math.floor(rnd() * 3)
-      const k2 = 4 + Math.floor(rnd() * 6)
-      const a1 = rnd() * 6
-      const a2 = rnd() * 1.5
-      const p1 = rnd() * Math.PI * 2
-      const p2 = rnd() * Math.PI * 2
-      return (x: number) => Math.sin((x / w) * Math.PI * 2 * k1 + p1) * a1 + Math.sin((x / w) * Math.PI * 2 * k2 + p2) * a2
-    }
-    const line = (y: number, width: number, style: string) => {
-      const f = wave()
-      g.strokeStyle = style
-      g.lineWidth = width
-      for (const dy of [-h, 0, h]) {
-        g.beginPath()
-        for (let x = 0; x <= w; x += 8) {
-          const yy = y + dy + f(x)
-          if (x) g.lineTo(x, yy)
-          else g.moveTo(x, yy)
-        }
-        g.stroke()
-      }
-    }
-    // Bands, wide and soft, then the grain lines.
-    for (let i = 0; i < 34; i++) line(rnd() * h, 8 + rnd() * 26, rnd() < 0.55 ? `rgba(40, 10, 0, ${0.06 + rnd() * 0.1})` : `rgba(255, 200, 160, ${0.05 + rnd() * 0.08})`)
-    for (let i = 0; i < 70; i++) line(rnd() * h, 0.8 + rnd() * 2, rnd() < 0.7 ? `rgba(50, 15, 5, ${0.08 + rnd() * 0.16})` : `rgba(255, 215, 180, ${0.06 + rnd() * 0.1})`)
-    // Ribbon figure: soft stripes across the grain, by turns lighter and darker.
-    let x = 0
-    let light = true
-    while (x < w) {
-      const width = 20 + rnd() * 70
-      const gr = g.createLinearGradient(x, 0, x + width, 0)
-      const c = light ? '255, 210, 170' : '30, 5, 0'
-      const a = 0.04 + rnd() * 0.06
-      gr.addColorStop(0, `rgba(${c}, 0)`)
-      gr.addColorStop(0.5, `rgba(${c}, ${a})`)
-      gr.addColorStop(1, `rgba(${c}, 0)`)
-      g.fillStyle = gr
-      g.fillRect(x, 0, width, h)
-      x += width * 0.8
-      light = !light
-    }
-    // Pores.
-    for (let i = 0; i < 2500; i++) {
-      g.fillStyle = `rgba(30, 8, 0, ${0.12 + rnd() * 0.25})`
-      g.fillRect(rnd() * w, rnd() * h, 2 + rnd() * 9, 0.8 + rnd() * 0.6)
-    }
-  })
-  t.wrapS = t.wrapT = THREE.RepeatWrapping
   return t
 }
 
@@ -1459,9 +1372,12 @@ export class Stage {
   /** With `room`, the hall's floor round the table (the picture fills the window); else the table alone, on nothing. */
   constructor(canvas: HTMLCanvasElement, room = false) {
     this.room = room
-    // Smoothed edges everywhere: a pocket's round edge shows steps even on a sharp screen, and a
-    // phone's GPU (which draws the screen tile by tile) smooths them at little cost.
-    this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' })
+    // Not multisampled: the scene is drawn into the post-processing's multisampled buffer (see post.ts),
+    // and only its finished picture comes to the canvas, which has no edges left to smooth. The picture
+    // is kept once shown: the glass over the table reads it (liquid-glass/dom-snapshot.ts), whenever it
+    // likes, and a browser may clear a picture not kept as soon as it is on the screen (WebKit does):
+    // the glass would picture black, and flicker.
+    this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }))
     this.gl.setClearColor(0x000000, 0)
     this.gl.toneMapping = THREE.CustomToneMapping
     // (AgX keeps more of the highlights than the curve before it, and is brighter in the middle for it.)
@@ -1504,7 +1420,23 @@ export class Stage {
     this.cueMat = new THREE.MeshPhysicalMaterial({ map: cueTexture(), envMap: this.mirror, transparent: true, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.15 })
     this.cue = this.buildCue()
     this.newRack()
+    // Every ball made now, and every shader compiled away from the page where the browser can (its
+    // parallel compile): the first frame waits for them, not the page round it.
+    for (let n = 0; n <= 15; n++) this.ball(n).mesh.visible = false
+    void compileFor(this.gl, this.scene, this.camera, this.post.target).then(
+      () => {
+        this.compiled = true
+        this.stale = true
+        // Once through the camera's passes now, unseen, for their shaders to be made too: the page may
+        // be being made ready out of sight (launch.ts), where no frame is asked for until it is opened.
+        this.post.render()
+      },
+      () => (this.compiled = true),
+    )
   }
+
+  /** The scene's shaders are compiled (see the constructor): until then nothing is drawn. */
+  private compiled = false
 
   private buildTable() {
     const C = CUSHION
@@ -1547,7 +1479,7 @@ export class Stage {
       uv.setXY(i, alongY ? z / 3000 : x / 3000, (alongY ? x : z) / 150)
     }
     // Lacquered to a deep gloss: the canopy, straight overhead, shows in it only on the rounded edges.
-    const wood = new THREE.MeshPhysicalMaterial({ color: lifted(WOOD), map: woodTexture(), roughness: 0.55, specularIntensity: 0.4, clearcoat: 1, clearcoatRoughness: 0.12 })
+    const wood = new THREE.MeshPhysicalMaterial({ color: lifted(MAHOGANY), map: mahoganyTexture(), roughness: 0.55, specularIntensity: 0.4, clearcoat: 1, clearcoatRoughness: 0.12 })
     shells(wood)
     this.woodMat = wood
     const rail = new THREE.Mesh(railGeo, wood)
@@ -1871,7 +1803,7 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
         mat.needsUpdate = true
       }
       swap(this.bedMat, bedTexture(k, this.marks))
-      swap(this.woodMat, woodTexture(k))
+      swap(this.woodMat, mahoganyTexture(k))
     }
   }
 
@@ -1917,12 +1849,17 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
   }
 
   render(scene: Scene, cue: { tipX: number; tipY: number; dx: number; dy: number } | null) {
+    if (!this.compiled) return
     // Nothing moved since the last frame: the picture stands.
     const now = performance.now()
     if (this.chalk.step(now)) this.stale = true
     if (this.fadeRubs(now)) this.stale = true
     const sig = this.signature(scene, cue)
-    if (!this.stale && sig.length === this.last.length && sig.every((v, i) => v === this.last[i])) return
+    if (!this.stale && sig.length === this.last.length && sig.every((v, i) => v === this.last[i])) {
+      // The camera still sends its frames: the same picture, with new noise.
+      this.post.present()
+      return
+    }
     this.last = sig
     this.stale = false
 
@@ -1958,6 +1895,7 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
     }
     this.pace()
     this.post.render()
+    sceneReady(this.gl.domElement)
   }
 
   /** A shot struck from (x, y) at `power` (0–1): its mark on the cloth (see drawMark). */

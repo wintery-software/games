@@ -1,0 +1,156 @@
+import { type CSSProperties, useContext, useEffect, useRef, useState } from 'react'
+
+import { type Art, artSrc } from '@/components/art'
+import { Front } from '@/components/Bar'
+import { GlassButton, GlassCard } from '@/components/liquid-glass'
+import { launch } from '@/components/launch'
+import { type Scene, useScene } from '@/components/Scenes'
+import { uiSound } from '@/components/uiSound'
+import { useNav } from '@/components/useNav'
+
+// A console's menu, the whole screen of it: a row of tiles, the picked one's own scene playing behind
+// everything (Scenes.tsx, kept for every menu), its name large, a button to start it and cards for its
+// other ways to play. The home page lists the rooms (台球, 棋牌) and each room lists its games.
+
+export type { Scene }
+
+export type Activity = { href: string; title: string; note?: string; art: Art }
+
+export type Entry = {
+  id: string
+  name: string
+  art: Art
+  /** The tile's own colour behind its icon (a class). */
+  tile: string
+  scene: Scene
+  /** The large button: what it says and opens. */
+  start: { label: string; href: string }
+  /** A line under the name, if it needs one. */
+  note?: string
+  activities: Activity[]
+}
+
+const PAD = 'px-[max(4vw,20px)]'
+
+const d = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties
+
+/** `back`: where Escape (or a gamepad's B) goes up to. */
+export default function ConsoleMenu({ entries, back }: { entries: Entry[]; back?: string }) {
+  const [selected, setSelected] = useState(0)
+  // Something opened: the scenes rest, so the next screen is made the sooner.
+  const [leaving, setLeaving] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const entry = entries[selected]
+  // Which entry was picked when a tile was pressed: pressing focuses the tile, which picks it, before the click.
+  const pressedFrom = useRef<number | null>(null)
+  // Kept after it is left (App.tsx): in front again, as it was, its scene playing again.
+  const front = useContext(Front)
+  useEffect(() => {
+    if (front) setLeaving(false)
+  }, [front])
+  useScene(entry.scene, leaving)
+  useNav(back, front)
+
+  useEffect(() => {
+    root.current?.querySelector<HTMLElement>('[data-nav]')?.focus({ preventScroll: true })
+  }, [])
+
+  /** The picked tile's icon, which comes forward when something is opened. */
+  const tileIcon = useRef<HTMLSpanElement>(null)
+  const open = (href: string, from: HTMLElement | null) => {
+    if (launch(href, from)) setLeaving(true)
+  }
+
+  return (
+    <div ref={root} className="relative isolate flex h-dvh flex-col overflow-hidden">
+      {/* Over the picked entry's scene (Scenes.tsx), behind everything here. */}
+      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
+        {/* Shade only where the words are, so they read over the scene; never a frame round it. */}
+        <div className="absolute inset-0 bg-gradient-to-r from-[#070b14]/80 via-[#070b14]/35 via-30% to-transparent to-55% max-lg:hidden" />
+        <div className="absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-[#070b14]/85 via-[#070b14]/60 via-45% to-transparent lg:h-[40%]" />
+        {/* From the page's own colour at the very top (nav.ts SCREENS: the status bar's, on an iPhone app). */}
+        <div className="absolute inset-x-0 top-0 h-[22%] bg-gradient-to-b from-[#070b14] to-transparent" />
+      </div>
+
+      {/* Room for the top bar (Bar.tsx): the way back, or the site's name. */}
+      <div aria-hidden className="h-(--bar) shrink-0" />
+
+      <nav aria-label="游戏" className={`${PAD} rise mt-[clamp(12px,3vh,40px)] flex shrink-0 items-center gap-4`} style={d(60)}>
+        {entries.map((g, i) => {
+          const on = i === selected
+          return (
+            // A tile only picks its entry: the start button opens it.
+            <button
+              key={g.id}
+              type="button"
+              data-nav
+              aria-label={g.name}
+              aria-pressed={on}
+              onFocus={() => setSelected(i)}
+              onPointerDown={() => (pressedFrom.current = selected)}
+              onClick={() => {
+                const before = pressedFrom.current ?? selected
+                pressedFrom.current = null
+                if (before !== i) uiSound('move')
+                setSelected(i)
+              }}
+              className="group relative shrink-0 rounded-[26px] p-1 outline-none"
+            >
+              <span aria-hidden className={`pointer-events-none absolute inset-0 rounded-[26px] ring-2 ring-sky-600/80 transition-opacity duration-300 dark:ring-sky-400/80 ${on ? 'opacity-100' : 'opacity-0'}`} />
+              <GlassCard className={`rounded-[22px] p-[6px] transition-[width,height] duration-500 ease-[cubic-bezier(.2,.8,.2,1)] ${on ? 'size-[88px] sm:size-[104px]' : 'size-[68px] sm:size-[80px]'}`}>
+                <span data-icon ref={on ? tileIcon : undefined} className={`grid size-full place-items-center rounded-[17px] ${g.tile}`}>
+                  <img src={artSrc(g.art)} alt="" draggable={false} className="size-full transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] group-hover:rotate-[-12deg]" />
+                </span>
+              </GlassCard>
+            </button>
+          )
+        })}
+        <span key={entry.id} className="tile-name text-[17px] font-semibold tracking-[-0.01em]">
+          {entry.name}
+        </span>
+      </nav>
+
+      {/* The words at the bottom; what is left above them is the scene's. */}
+      <main className={`${PAD} flex min-h-0 flex-1 flex-col justify-end pb-[max(clamp(16px,4vh,48px),env(safe-area-inset-bottom))]`}>
+        <h1 key={entry.id} className="rise text-[clamp(44px,min(10vw,9dvh),140px)] leading-[0.9] font-semibold tracking-[-0.05em]" style={d(140)}>
+          {entry.name}
+        </h1>
+        {entry.note && (
+          <p key={`${entry.id}-note`} className="rise mt-4 text-[15px] text-slate-300" style={d(170)}>
+            {entry.note}
+          </p>
+        )}
+        <div className="rise mt-[clamp(16px,3vh,32px)]" style={d(200)}>
+          <GlassButton size="xl" material="tinted" data-nav onClick={() => open(entry.start.href, tileIcon.current)} className="min-w-[160px] bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950">
+            {entry.start.label}
+          </GlassButton>
+        </div>
+        {entry.activities.length > 0 && (
+          // Two to a row on a phone; on a wider screen, each its own size, side by side.
+          <ul className="rise mt-[clamp(16px,4vh,48px)] grid grid-cols-2 gap-3 sm:flex sm:flex-wrap sm:gap-4" style={d(260)}>
+            {entry.activities.map((a) => (
+              <li key={a.href} className="min-w-0">
+                <button
+                  type="button"
+                  data-nav
+                  onClick={(e) => open(a.href, e.currentTarget.querySelector('[data-icon]'))}
+                  className="group block w-full rounded-[26px] text-left outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:focus-visible:ring-sky-400"
+                >
+                  <GlassCard className="flex w-full items-center gap-3 rounded-[26px] p-3 transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] group-hover:-translate-y-1 sm:w-[260px] sm:gap-4 sm:pr-6">
+                    <span data-icon className={`grid size-12 shrink-0 place-items-center rounded-[14px] sm:size-14 sm:rounded-[16px] ${entry.tile}`}>
+                      <img src={artSrc(a.art)} alt="" draggable={false} className="size-full" />
+                    </span>
+                    <span className="min-w-0">
+                      <span className="block text-[16px] font-semibold tracking-[-0.01em]">{a.title}</span>
+                      {a.note && <span className="block text-[13px] opacity-60">{a.note}</span>}
+                    </span>
+                  </GlassCard>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </main>
+    </div>
+  )
+}

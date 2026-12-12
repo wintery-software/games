@@ -5,33 +5,79 @@ interface Props {
   title: string
   /** Dark whatever the system says. */
   night?: boolean
+  /** A game's own page: none of the menus' moving light (App.tsx keeps these as the screen changes). */
+  game?: boolean
+  /** The page's colour, and the browser's round it (components/nav.ts SCREENS). */
+  color: string
 }
-const { title, night = false } = Astro.props
+const { title, night = false, game = false, color } = Astro.props
+
+// Every Chinese character the site writes, read from its own source as it is built: the Chinese face
+// is fetched as one small file holding just these (not in slices as words first need them, each word
+// drawn first in another font and then changed).
+const sources = import.meta.glob<string>(['/src/**/*.{ts,tsx,astro}', '!/src/components/liquid-glass/**'], { query: '?raw', import: 'default', eager: true })
+const han = [...new Set(Object.values(sources).join('').match(/[\u3000-\u303f\u4e00-\u9fff\uff00-\uffef]/gu) ?? [])].sort().join('')
 ---
 
 <!doctype html>
-<html lang="zh-CN" class={night ? 'dark' : undefined}>
+<!-- Every screen is one window high and never scrolls; nor does the page bounce past its ends (a picture fixed to the window would lag behind it). -->
+<html lang="zh-CN" class:list={['overscroll-none', { dark: night || game }]} style={`background-color:${color}`}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-    {
-      night ? (
-        <meta name="theme-color" content="#070b14" />
-      ) : (
-        <>
-          <meta name="theme-color" content="#f8fafc" media="(prefers-color-scheme: light)" />
-          <meta name="theme-color" content="#070b14" media="(prefers-color-scheme: dark)" />
-        </>
-      )
-    }
+    <meta name="theme-color" content={color} />
     <title>{title}</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <!-- An app of its own once added to the home screen (components/Install.tsx tells how). No status-bar style: WebKit has deprecated black-translucent and blurs the page under it; without it the status bar takes the page's colour and the page starts below it. -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Games" />
+    <script is:inline>
+      // The browser's offer to install the site comes before the page's own code has run: kept here for components/Install.tsx.
+      addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault()
+        window.__installOffer = e
+        dispatchEvent(new Event('install-offer'))
+      })
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&family=Noto+Sans+SC:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&display=swap" rel="stylesheet" />
+    <link href={`https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&display=swap&text=${encodeURIComponent(han)}`} rel="stylesheet" />
   </head>
-  <body class="overflow-x-clip bg-slate-50 font-sans text-slate-900 antialiased dark:bg-[#070b14] dark:text-slate-100">
-    <div aria-hidden="true" class="ambient pointer-events-none fixed inset-0 -z-10"></div>
+  <body class:list={['overflow-hidden overscroll-none font-sans antialiased', game ? 'text-slate-100' : 'bg-slate-50 text-slate-900 dark:bg-[#070b14] dark:text-slate-100']}>
+    <div aria-hidden="true" class="ambient pointer-events-none fixed inset-0 -z-10" style={game ? 'display:none' : undefined}>
+      <div class="flow flow-a" />
+      <div class="flow flow-b" />
+      <div class="flow flow-c" />
+    </div>
     <slot />
+    <!-- The loading screen, from the first paint until the first screen is whole (layouts/boot.ts), and no longer than a few seconds whatever happens. Its icon and bar show on the visit's first load only. -->
+    <div id="boot" aria-hidden="true" class="boot fixed inset-0 z-[200] grid place-items-center" style={`background-color:${color}`}>
+      <div class="flex flex-col items-center gap-6">
+        <img src="/favicon.svg" alt="" width="72" height="72" class="rounded-[18px]" />
+        <div class="boot-track"><div class="boot-bar" /></div>
+      </div>
+    </div>
+    <script is:inline>
+      for (const boot of [document.getElementById('boot')]) {
+        // The icon and the bar are for the site's first load: later in the visit (a reload) the page's colour alone covers it.
+        try {
+          if (sessionStorage.getItem('opened')) boot.firstElementChild.remove()
+          sessionStorage.setItem('opened', '1')
+        } catch {}
+        const open = () => {
+          boot.style.opacity = '0'
+          window.setTimeout(() => boot.remove(), 500)
+        }
+        if (window.__booted) open()
+        else {
+          addEventListener('booted', open, { once: true })
+          window.setTimeout(open, 10000)
+        }
+      }
+    </script>
   </body>
 </html>

@@ -1,0 +1,74 @@
+
+// The site is one page: going from screen to screen changes the address and what is shown, never
+// loading a page again (App.tsx shows the screen for the address). Nothing on it is a link: every way
+// to another screen is a button that calls `go`.
+
+/**
+ * The screens, by path: each one's page title; its name in the top bar (Bar.tsx), if it shows one;
+ * the screen its back button goes up to; whether it is a game (no menu glow); and the page's colour.
+ *
+ * The colour is the page's own and the browser's round it: on an iPhone, an app on the home screen
+ * draws nothing under the status bar, which takes the page's colour (WebKit bug 317153). So it is the
+ * colour the screen's picture has at its top edge, and the two meet without a line: a menu's own top
+ * (ConsoleMenu.tsx), the top of a game's scene as it is drawn.
+ */
+export const SCREENS: Record<string, { title: string; name?: string; parent?: string; game?: boolean; color: string }> = {
+  '/': { title: 'Games', color: '#070b14' },
+  '/billiards/': { title: '台球 · Games', name: '台球', parent: '/', color: '#070b14' },
+  '/cards/': { title: '棋牌 · Games', name: '棋牌', parent: '/', color: '#070b14' },
+  // (Its bar holds the two players in the middle instead.)
+  '/billiards/eight-ball/': { title: '中式八球 · Games', parent: '/billiards/', game: true, color: '#040303' },
+  // The card room's wall.
+  '/cards/blackjack/': { title: '21点 · Games', name: '21点', parent: '/cards/', game: true, color: '#0f0d0b' },
+}
+
+/** The screen's path for a path written with or without its last slash, or null if it is none of the site's. */
+export function screenOf(path: string) {
+  const p = path.endsWith('/') ? path : `${path}/`
+  return p in SCREENS ? p : null
+}
+
+/**
+ * The black a launch puts over the screen (launch.ts): the change waits under it until `done`, and
+ * until the new screen's scene has drawn, then `lift` takes it away.
+ */
+export type Cover = { done: Promise<void>; lift: () => void }
+
+type Change = { url: string; cover?: Cover }
+
+const listeners = new Set<(c: Change) => void>()
+
+/** Hears every change of screen asked for (App). */
+export function onGo(fn: (c: Change) => void) {
+  listeners.add(fn)
+  return () => {
+    listeners.delete(fn)
+  }
+}
+
+/**
+ * Goes to `href`, one of the site's screens: App puts it in place, and the address follows it in the
+ * browser's history. The browser never loads a page for it; anything that is not a screen is not gone to.
+ */
+export function go(href: string, cover?: Cover) {
+  const url = new URL(href, location.href)
+  const path = url.origin === location.origin ? screenOf(url.pathname) : null
+  if (!path || !listeners.size) {
+    cover?.lift()
+    return
+  }
+  const to = path + url.search
+  const here = location.pathname + location.search
+  if (!cover && to === here) return
+  // Back to the screen just before this one (a back button): the browser's own step back, so that
+  // its back button does not then lead into the screen just left.
+  if (!cover && (history.state as Entry | null)?.from === to) {
+    history.back()
+    return
+  }
+  history.pushState({ from: here } satisfies Entry, '', to + url.hash)
+  for (const fn of listeners) fn({ url: to, cover })
+}
+
+/** What the site keeps in each of its history entries: the screen it was opened from. */
+type Entry = { from: string }

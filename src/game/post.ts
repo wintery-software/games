@@ -9,6 +9,9 @@
 //   → tone mapping and sRGB (three's OutputPass, with the grade's curve: see stage.ts)
 //   → the grade: shadows a little cool, highlights a little warm; and the lens's colour fringe towards
 //     the corners
+//   → the film: (if wanted) an edge enhancement and a green cast, blacks a hair above black, and fine
+//     grain, new FPS times a second, so this last pass runs again even while the scene's picture
+//     stands. The card room has the same grade (film.ts, shared with src/cards/room.ts).
 //
 // No darkening towards the corners (a vignette): that is the lamp's, its beam falling off over the
 // floor round the table (see stage.ts).
@@ -18,9 +21,10 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
-import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 
+import { FILM_GLSL } from './film'
 import { type Key, tuning } from './tuning'
 
 // Its settings are tuning.ts's: the occlusion's reach (aoRadius, mm round a point) and how thick it takes
@@ -30,14 +34,25 @@ import { type Key, tuning } from './tuning'
 // tone curve's contrast; the split toning; saturation; and how far apart the lens parts red and blue in
 // its corners (fringe, of the picture's half diagonal).
 
+/** New grain this many times a second, as film's frames. */
+const FPS = 24
+
 const grade = {
   uniforms: {
     tDiffuse: { value: null },
     // The picture's half width and height, over its half diagonal: a corner is 1 from the middle.
     shape: { value: new THREE.Vector2(1, 1) },
+    // One device pixel, in the picture's 0 to 1.
+    texel: { value: new THREE.Vector2(1, 1) },
     fringe: { value: 0 },
     split: { value: 1 },
     saturation: { value: 1 },
+    tint: { value: 0 },
+    sharpen: { value: 0 },
+    lift: { value: 0 },
+    noise: { value: 0 },
+    // The frame the camera is on (whole numbers, FPS a second): the noise is new at each.
+    frame: { value: 0 },
   },
   vertexShader: /* glsl */ `
     varying vec2 vUv;
@@ -51,7 +66,14 @@ const grade = {
     uniform float fringe;
     uniform float split;
     uniform float saturation;
+    uniform vec2 texel;
+    uniform float tint;
+    uniform float sharpen;
+    uniform float lift;
+    uniform float noise;
+    uniform float frame;
     varying vec2 vUv;
+    ${FILM_GLSL}
     void main() {
       vec2 d = ( vUv - 0.5 ) * 2.0 * shape;
       float r = length( d );
@@ -60,10 +82,15 @@ const grade = {
       vec4 c = texture2D( tDiffuse, vUv );
       c.r = texture2D( tDiffuse, vUv + shift ).r;
       c.b = texture2D( tDiffuse, vUv - shift ).b;
-      // Split toning: the shadows towards teal, the highlights towards amber; then colour a little held back, as film's is.
-      float l = dot( c.rgb, vec3( 0.2126, 0.7152, 0.0722 ) );
-      c.rgb *= mix( vec3( 1.0 ), mix( vec3( 0.93, 1.0, 1.07 ), vec3( 1.06, 1.0, 0.92 ), smoothstep( 0.1, 0.75, l ) ), split );
-      c.rgb = max( mix( vec3( l ), c.rgb, saturation ), 0.0 );
+      // The camera's edge enhancement: what differs from round it, more so.
+      vec3 round = ( texture2D( tDiffuse, vUv + vec2( texel.x * 1.5, 0.0 ) ).rgb + texture2D( tDiffuse, vUv - vec2( texel.x * 1.5, 0.0 ) ).rgb
+        + texture2D( tDiffuse, vUv + vec2( 0.0, texel.y * 1.5 ) ).rgb + texture2D( tDiffuse, vUv - vec2( 0.0, texel.y * 1.5 ) ).rgb ) * 0.25;
+      c.rgb = max( c.rgb + ( c.rgb - round ) * sharpen, 0.0 );
+      // A security camera's colour, a hair green; then the film both rooms are shot on (film.ts).
+      c.rgb *= mix( vec3( 1.0 ), vec3( 0.96, 1.0, 0.99 ), tint );
+      c.rgb = filmGrade( c.rgb, split, saturation, lift );
+      c.rgb = filmGrain( c.rgb, floor( vUv / texel ), frame, noise );
+      c.a = 1.0;
       gl_FragColor = c;
     }`,
 }
@@ -72,14 +99,36 @@ export class Post {
   private composer: EffectComposer
   private ao: GTAOPass
   private bloom: UnrealBloomPass
-  private grade: ShaderPass
+  private grade: FullScreenQuad
+  private gradeMat: THREE.ShaderMaterial
   private output: OutputPass
+  private gl: THREE.WebGLRenderer
+  /** The camera's frame the picture last went out at (see present). */
+  private sent = -1
+  /** Reduced motion: the noise holds still. */
+  private still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  /** Where the scene is drawn: the composer's one multisampled buffer (see render). */
+  private drawn: THREE.WebGLRenderTarget
+
+  /** Where the scene is drawn (for its shaders to be compiled for it: see warm.ts). */
+  get target() {
+    return this.drawn
+  }
 
   constructor(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
     // Linear light, above 1 where it is brighter than white, for the bloom and the tone mapping to work on;
     // multisampled, as the canvas itself is no longer drawn into but this.
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
+    this.gl = gl
     this.composer = new EffectComposer(gl, target)
+    // Only the scene's own drawing is multisampled; the passes after it draw whole-screen quads, which have
+    // no edges to smooth. So of the composer's two buffers only the one the scene goes into is, and the
+    // other is a quarter of the memory (on a phone, at 2× and up, a multisampled buffer is a great deal).
+    this.composer.renderTarget1.samples = 0
+    this.drawn = this.composer.renderTarget2
+    // The composer's picture stays in its buffer, for the grade to go over again each frame (see present).
+    this.composer.renderToScreen = false
     this.composer.addPass(new RenderPass(scene, camera))
     this.ao = new GTAOPass(scene, camera, 1, 1)
     this.ao.output = GTAOPass.OUTPUT.Default
@@ -90,15 +139,15 @@ export class Post {
     // The tone curve's contrast (see stage.ts).
     this.output.uniforms.toneCurve = { value: 0 }
     this.composer.addPass(this.output)
-    this.grade = new ShaderPass(grade)
-    this.composer.addPass(this.grade)
-    for (const k of ['aoRadius', 'bloom', 'bloomRadius', 'bloomFrom', 'bloomKnee', 'curve', 'split', 'saturation', 'fringe'] as const) this.tune(k)
+    this.gradeMat = new THREE.ShaderMaterial({ ...grade, uniforms: THREE.UniformsUtils.clone(grade.uniforms), depthTest: false, depthWrite: false })
+    this.grade = new FullScreenQuad(this.gradeMat)
+    for (const k of ['aoRadius', 'bloom', 'bloomRadius', 'bloomFrom', 'bloomKnee', 'curve', 'split', 'saturation', 'fringe', 'tint', 'sharpen', 'lift', 'noise'] as const) this.tune(k)
   }
 
   /** Puts the setting `k` (see tuning.ts) into the picture, if it is one of the camera's. */
   tune(k: Key) {
     const t = tuning
-    const g = this.grade.uniforms
+    const g = this.gradeMat.uniforms
     switch (k) {
       case 'ao':
         this.ao.enabled = t.ao > 0
@@ -125,6 +174,10 @@ export class Post {
       case 'split':
       case 'saturation':
       case 'fringe':
+      case 'tint':
+      case 'sharpen':
+      case 'lift':
+      case 'noise':
         g[k].value = t[k]
         break
     }
@@ -135,7 +188,8 @@ export class Post {
     this.composer.setPixelRatio(ratio)
     this.composer.setSize(w, h)
     const diagonal = Math.hypot(w, h)
-    this.grade.uniforms.shape.value.set(w / diagonal, h / diagonal)
+    this.gradeMat.uniforms.shape.value.set(w / diagonal, h / diagonal)
+    this.gradeMat.uniforms.texel.value.set(1 / (w * ratio), 1 / (h * ratio))
   }
 
   /** Whether the ambient occlusion is worked out: the costliest pass, given up first on a slow GPU (see Stage.pace). */
@@ -147,13 +201,38 @@ export class Post {
     this.ao.enabled = on
   }
 
+  /** The scene's picture, made again, then sent out. */
   render() {
+    // The scene goes into the buffer read first (see EffectComposer's RenderPass): the multisampled one.
+    if (this.composer.readBuffer !== this.drawn) this.composer.swapBuffers()
     this.composer.render()
+    this.send()
+  }
+
+  /** The picture as it stands, sent out again if the camera has come to a new frame (new noise); whether it was. */
+  present() {
+    if (this.still || this.frame() === this.sent) return false
+    this.send()
+    return true
+  }
+
+  private frame() {
+    return this.still ? 0 : Math.floor((performance.now() / 1000) * FPS)
+  }
+
+  private send() {
+    this.sent = this.frame()
+    this.gradeMat.uniforms.tDiffuse.value = this.composer.readBuffer.texture
+    this.gradeMat.uniforms.frame.value = this.sent % 1000
+    this.gl.setRenderTarget(null)
+    this.grade.render(this.gl)
   }
 
   dispose() {
     this.ao.dispose()
     this.bloom.dispose()
+    this.grade.dispose()
+    this.gradeMat.dispose()
     this.composer.dispose()
   }
 }

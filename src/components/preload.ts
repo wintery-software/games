@@ -1,0 +1,25 @@
+// Once the first screen is up (layouts/boot.ts), everything any other screen needs is fetched behind
+// it, one thing at a time and only while the page is idle: the games' code, the menu sounds' hall,
+// the glass's code its sliders and switches load, and every sound and the music. Opening anything
+// then waits on nothing but making its scene.
+
+const idle = () => new Promise<void>((r) => ('requestIdleCallback' in window ? requestIdleCallback(() => r(), { timeout: 1000 }) : setTimeout(r, 50)))
+
+let started = false
+
+/** Fetches what every screen needs, in the background (once). `code`: the screens' own code, first. */
+export async function preloadAll(code: (() => Promise<unknown>)[]) {
+  if (started) return
+  started = true
+  const steps = [
+    ...code,
+    () => import('@/components/uiSound').then((m) => m.prepareUiSound()),
+    () => import('@/components/liquid-glass/controls/glass/runtime'),
+    () => import('@/game/sound').then((m) => m.preloadSounds()),
+    () => import('@/cards/sound').then((m) => m.preloadSounds()),
+  ]
+  for (const step of steps) {
+    await idle()
+    await step().catch(() => {})
+  }
+}

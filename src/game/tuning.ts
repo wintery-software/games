@@ -4,6 +4,8 @@
 // was changed in this browser until it is put back. Only the engine's settings: nothing here paints
 // light on (see CLAUDE.md).
 
+import { FILM } from './film'
+
 export type Knob = { label: string; group: string; value: number; min: number; max: number; step: number }
 
 export const KNOBS = {
@@ -32,10 +34,14 @@ export const KNOBS = {
   bloomRadius: { group: '后期', label: '泛光半径', value: 0.45, min: 0, max: 1, step: 0.01 },
   bloomFrom: { group: '后期', label: '泛光阈值', value: 1.1, min: 0, max: 5, step: 0.05 },
   bloomKnee: { group: '后期', label: '泛光渐入宽度', value: 1, min: 0, max: 3, step: 0.05 },
-  curve: { group: '后期', label: 'S 曲线对比', value: 0.8, min: 0, max: 1, step: 0.01 },
-  split: { group: '后期', label: '冷暖分离', value: 1, min: 0, max: 3, step: 0.05 },
-  saturation: { group: '后期', label: '饱和度', value: 1, min: 0, max: 2, step: 0.01 },
+  curve: { group: '后期', label: 'S 曲线对比', value: FILM.curve, min: 0, max: 1, step: 0.01 },
+  split: { group: '后期', label: '冷暖分离', value: FILM.split, min: 0, max: 3, step: 0.05 },
+  saturation: { group: '后期', label: '饱和度', value: FILM.saturation, min: 0, max: 2, step: 0.01 },
   fringe: { group: '后期', label: '色散', value: 0.001, min: 0, max: 0.01, step: 0.0001 },
+  tint: { group: '后期', label: '偏绿', value: 0, min: 0, max: 2, step: 0.05 },
+  sharpen: { group: '后期', label: '锐化', value: 0, min: 0, max: 1.5, step: 0.05 },
+  lift: { group: '后期', label: '黑位抬升', value: FILM.lift, min: 0, max: 0.15, step: 0.005 },
+  noise: { group: '后期', label: '胶片颗粒', value: FILM.grain, min: 0, max: 0.2, step: 0.005 },
 } satisfies Record<string, Knob>
 
 export type Key = keyof typeof KNOBS

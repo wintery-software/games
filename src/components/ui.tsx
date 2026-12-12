@@ -3,6 +3,7 @@ import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, setGlassTempo } from '@/components/liquid-glass'
+import { go } from '@/components/nav'
 import { BALL_COLORS, isStripe } from '@/game/table'
 
 // Every glass motion on the site plays at the kit's quick tempo. Every page's island loads this file.
@@ -45,19 +46,17 @@ export function BallIcon({ n, size = 20, number = false, className = '' }: { n: 
 /** An icon alone, round: `w-10 !px-0` at `md` as the kit's docs write it, `w-12` at `lg` (a 48 px row). */
 export function BackButton({ href, label, size = 'md' }: { href: string; label: string; size?: 'md' | 'lg' }) {
   return (
-    <GlassButton asChild size={size} material="clear" className={`!px-0 ${size === 'lg' ? 'w-12' : 'w-10'}`}>
-      <a href={href} aria-label={label}>
-        <HugeiconsIcon icon={ArrowLeft01Icon} />
-      </a>
+    <GlassButton size={size} material="clear" aria-label={label} onClick={() => go(href)} className={`!px-0 ${size === 'lg' ? 'w-12' : 'w-10'}`}>
+      <HugeiconsIcon icon={ArrowLeft01Icon} />
     </GlassButton>
   )
 }
 
 export function Brand({ children }: { children?: ReactNode }) {
   return (
-    <a href="/" className="flex items-center gap-2.5 text-[16px] font-semibold tracking-[-0.01em]">
+    <span className="flex items-center gap-2.5 text-[16px] font-semibold tracking-[-0.01em]">
       <img src="/favicon.svg" alt="" width="26" height="26" className="rounded-[7px]" />
       {children ?? 'Games'}
-    </a>
+    </span>
   )
 }

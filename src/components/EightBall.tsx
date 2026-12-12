@@ -15,16 +15,19 @@ import { GlassToast, GlassToaster, GlassToastTitle, toast } from '@/components/l
 import Confetti from '@/components/Confetti'
 import DevPanel from '@/components/DevPanel'
 import TableCanvas from '@/components/TableCanvas'
-import { BackButton, BallIcon } from '@/components/ui'
+import { BallIcon } from '@/components/ui'
 import { LEVEL_NAME, LEVELS, type Level } from '@/game/ai'
 import type { Match, Note, Ui } from '@/game/match'
 import type { FromRoom, Table } from '@/game/net'
 import { parseSeed, position } from '@/game/position'
 import { createRoom, lastRoom, RoomLink, roomToGoBackTo, userId } from '@/game/room'
+import { share } from '@/components/share'
 import type { Group } from '@/game/rules'
 import { askTilt, startTilt, tilt } from '@/game/tilt'
 import { CLOCKS, loadSettings, saveSettings, type Settings } from '@/game/settings'
-import { armAudio, enableMusic, preloadMusic, setEffects, setMusic, sound, unlock } from '@/game/sound'
+import { BarBack, BarEnd, BarMiddle } from '@/components/Bar'
+import { go as goTo } from '@/components/nav'
+import { enableMusic, preloadMusic, setEffects, setMusic, sound, unlock } from '@/game/sound'
 
 /** Dark with the system, or always where the page is (class="dark" on <html>, see Layout). */
 function useDark() {
@@ -313,32 +316,6 @@ function waitForOpponent(vs: 'ai' | 'duo') {
   return new Promise<void>((done) => window.setTimeout(done, vs === 'ai' ? 600 : 0))
 }
 
-/** The share sheet where there is one; else the link goes on the clipboard. */
-async function share(url: string) {
-  if (navigator.share) {
-    try {
-      await navigator.share({ url })
-      return
-    } catch (e) {
-      if ((e as Error).name === 'AbortError') return
-    }
-  }
-  try {
-    await navigator.clipboard.writeText(url)
-  } catch {
-    // No clipboard API off https (a LAN address in development): the old way.
-    const t = document.createElement('textarea')
-    t.value = url
-    t.style.position = 'fixed'
-    t.style.opacity = '0'
-    document.body.append(t)
-    t.select()
-    document.execCommand('copy')
-    t.remove()
-  }
-  toast('已复制链接', { duration: 2000 })
-}
-
 function RoomCode({ code }: { code: string }) {
   return (
     <GlassButton size="lg" material="clear" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${code}`} onClick={() => share(`${location.origin}/billiards/eight-ball/?room=${code}`)}>
@@ -392,7 +369,7 @@ function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover: (open: bo
       </GlassDropdownMenuTrigger>
       {/* The harmless one first: it opens where the button was, under a second tap. */}
       <GlassDropdownMenuContent side="bottom" align="start">
-        <GlassDropdownMenuItem onSelect={() => (location.href = '/billiards/')}>暂时离开</GlassDropdownMenuItem>
+        <GlassDropdownMenuItem onSelect={() => goTo('/billiards/')}>暂时离开</GlassDropdownMenuItem>
         <GlassDropdownMenuItem destructive onSelect={onQuit}>
           退出游戏
         </GlassDropdownMenuItem>
@@ -602,7 +579,6 @@ export default function EightBall() {
   const [roomAssist, setRoomAssist] = useState(true)
   const dark = useDark()
 
-  useEffect(() => armAudio(), [])
   // Glass measures its control with the page's transforms in, and only again when the control's
   // size changes: one measured while it scaled or slid in (.enter, .leave in global.css) would be
   // drawn too big and off centre for good. When such a move ends, every glass measures again.
@@ -658,7 +634,7 @@ export default function EightBall() {
       .then((c) => c ?? createRoom(settings.clockOn ? settings.clock : 0, settings.assist))
       .then((c) => {
         if (gone) return
-        history.replaceState(null, '', `?room=${c}`)
+        history.replaceState(history.state, '', `?room=${c}`)
         lastRoom.set(c)
         setCode(c)
       })
@@ -740,7 +716,7 @@ export default function EightBall() {
         break
       case 'ended':
         lastRoom.clear()
-        if (quitting.current) location.href = '/billiards/'
+        if (quitting.current) goTo('/billiards/')
         else setRefusal('ended')
         break
       case 'error':
@@ -772,11 +748,14 @@ export default function EightBall() {
 
   // Quit: the room tells both players it has gone; this one leaves when it hears so (or soon anyway, off the network).
   const quitting = useRef(false)
+  // (Not to the menu from wherever the player has gone since.)
+  const here = useRef(true)
+  useEffect(() => () => void (here.current = false), [])
   const quit = () => {
     quitting.current = true
     lastRoom.clear()
     link.current?.send({ t: 'end' })
-    window.setTimeout(() => (location.href = '/billiards/'), 1500)
+    window.setTimeout(() => here.current && goTo('/billiards/'), 1500)
   }
 
   const rematch = () =>
@@ -942,7 +921,7 @@ export default function EightBall() {
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
+    <div className="flex h-dvh flex-col overflow-hidden pb-[max(12px,env(safe-area-inset-bottom))]">
       <GlassToaster side="top" align="center" offset={toastAt} maxVisible={1} labels={{ less: '收起', clear: '清除' }} gather={false} className="pointer-events-none">
         {() => (
           <GlassToast className="pointer-events-none [&>button[aria-label=Close]]:hidden">
@@ -951,24 +930,30 @@ export default function EightBall() {
         )}
       </GlassToaster>
 
-      <header className="flex items-center gap-3 px-[max(3vw,12px)] pt-[max(14px,env(safe-area-inset-top))]">
-        {vs === 'online' ? <LeaveMenu onQuit={quit} onCover={(o) => match.current?.setCovered(o)} /> : <BackButton href="/billiards/" label="返回" size="lg" />}
-        <div className="flex min-w-0 flex-1 justify-center">
-          <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
-            <Turn
-              names={names}
-              marks={[null, vs === 'ai' ? <LevelFace level={settings.level} /> : null]}
-              tones={['', vs === 'ai' ? (LEVEL_TONE[settings.level] ?? '') : '']}
-              groups={ui?.groups ?? [null, null]}
-              turn={ui ? (ui.winner ?? ui.turn) : null}
-              deadline={started && ui?.phase === 'aim' && ui.winner === null ? (vs === 'online' ? deadline : ui.deadline) : null}
-              total={clock}
-              thinking={started && !!ui?.thinking && ui.winner === null}
-            />
-          </div>
+      {/* Room for the top bar (Bar.tsx); in it, the two players in the middle and the settings at the end. */}
+      <div aria-hidden className="h-(--bar) shrink-0" />
+      {vs === 'online' && (
+        <BarBack>
+          <LeaveMenu onQuit={quit} onCover={(o) => match.current?.setCovered(o)} />
+        </BarBack>
+      )}
+      <BarMiddle>
+        <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
+          <Turn
+            names={names}
+            marks={[null, vs === 'ai' ? <LevelFace level={settings.level} /> : null]}
+            tones={['', vs === 'ai' ? (LEVEL_TONE[settings.level] ?? '') : '']}
+            groups={ui?.groups ?? [null, null]}
+            turn={ui ? (ui.winner ?? ui.turn) : null}
+            deadline={started && ui?.phase === 'aim' && ui.winner === null ? (vs === 'online' ? deadline : ui.deadline) : null}
+            total={clock}
+            thinking={started && !!ui?.thinking && ui.winner === null}
+          />
         </div>
+      </BarMiddle>
+      <BarEnd>
         <SettingsMenu onCover={(o) => match.current?.setCovered(o)} settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />
-      </header>
+      </BarEnd>
 
       {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
       <div ref={row} className="mt-3 grid h-12 items-center justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1">
@@ -1052,17 +1037,11 @@ export default function EightBall() {
       {/* The look's settings, on the dev server only (see tuning.ts). */}
       {import.meta.env.DEV && <DevPanel />}
 
-      <footer className="px-[max(3vw,12px)] pb-[max(12px,env(safe-area-inset-bottom))] text-[13px] text-slate-500 dark:text-slate-400">
-        <a href="https://wintery.io" className="underline-offset-[3px] hover:text-slate-900 hover:underline dark:hover:text-slate-100">
-          wintery.io
-        </a>
-      </footer>
-
       <GlassDialog alert open={refusal !== null}>
         <GlassDialogContent>
           <GlassDialogTitle>{refusal ? REFUSAL[refusal] : ''}</GlassDialogTitle>
           <GlassDialogFooter>
-            <GlassDialogClose onClick={() => (location.href = '/billiards/')}>返回</GlassDialogClose>
+            <GlassDialogClose onClick={() => goTo('/billiards/')}>返回</GlassDialogClose>
           </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>

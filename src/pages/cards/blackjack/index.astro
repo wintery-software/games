@@ -1,8 +1,9 @@
 ---
-import Blackjack from '@/components/Blackjack'
+import App from '@/components/App'
+import { SCREENS } from '@/components/nav'
 import Layout from '@/layouts/Layout.astro'
 ---
 
-<Layout title="21点 · Games" night>
-  <Blackjack client:only="react" />
+<Layout title={SCREENS['/cards/blackjack/'].title} color={SCREENS['/cards/blackjack/'].color} night game>
+  <App client:load path="/cards/blackjack/" />
 </Layout>

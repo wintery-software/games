@@ -9,6 +9,10 @@ type Props = {
   sound?: boolean
   still?: boolean
   held?: boolean
+  /** The hall over the whole window, the table where this canvas is. */
+  wide?: boolean
+  /** Kept, but neither drawn nor played (out of sight). */
+  paused?: boolean
   onReady?: (m: Match) => void
   onUi?: (ui: Ui) => void
   onNote?: (n: Note) => void
@@ -18,8 +22,9 @@ type Props = {
   label?: string
 }
 
-export default function TableCanvas({ mode, names, sound, still, held, onReady, onUi, onNote, onLive, onStroke, className = '', label }: Props) {
+export default function TableCanvas({ mode, names, sound, still, held, wide, paused = false, onReady, onUi, onNote, onLive, onStroke, className = '', label }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
+  const match = useRef<Match | null>(null)
   const handlers = useRef({ onUi, onNote, onLive, onStroke })
   handlers.current = { onUi, onNote, onLive, onStroke }
 
@@ -30,6 +35,7 @@ export default function TableCanvas({ mode, names, sound, still, held, onReady, 
       sound,
       still,
       held,
+      wide,
       onUi: (ui) => handlers.current.onUi?.(ui),
       onNote: (n) => handlers.current.onNote?.(n),
       onLive: (l) => handlers.current.onLive?.(l),
@@ -39,15 +45,22 @@ export default function TableCanvas({ mode, names, sound, still, held, onReady, 
     const ro = new ResizeObserver(fit)
     ro.observe(canvas)
     fit()
+    m.paused = paused
+    match.current = m
     m.start()
     onReady?.(m)
     return () => {
       ro.disconnect()
       m.destroy()
+      match.current = null
     }
     // The match lives as long as the canvas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  useEffect(() => {
+    if (match.current) match.current.paused = paused
+  }, [paused])
 
   // The renderer puts its 3D canvas in here, under this one.
   return (
