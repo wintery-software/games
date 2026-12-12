@@ -15,6 +15,7 @@ Every control on the site comes from Liquid Glass UI, in `src/components/liquid-
 - An icon alone is round as the docs write it: `GlassButton` with `className="w-10 !px-0"` at `md` (`w-12` at `lg`); `GlassMenuTrigger` and `GlassPopoverTrigger` with `className="w-12 px-0"`. It needs an `aria-label`.
 - Keep separate glass controls at least 8 px apart; closer, they melt into one body.
 - Use `disabled` on a control that cannot be used, never `opacity-*`.
+- Every glass motion plays at the quick tempo: `setGlassTempo('quick')` runs once, in `src/components/ui.tsx`, which every page's island imports. Never pass `tempo` to a component.
 
 ## Look and copy
 
