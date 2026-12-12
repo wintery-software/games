@@ -15,7 +15,7 @@ Every control on the site comes from Liquid Glass UI, in `src/components/liquid-
 - An icon alone is round as the docs write it: `GlassButton` with `className="w-10 !px-0"` at `md` (`w-12` at `lg`); `GlassMenuTrigger` and `GlassPopoverTrigger` with `className="w-12 px-0"`. It needs an `aria-label`.
 - Keep separate glass controls at least 8 px apart; closer, they melt into one body.
 - Use `disabled` on a control that cannot be used, never `opacity-*`.
-- Every glass motion plays at the quick tempo: `setGlassTempo('quick')` runs once, in `src/components/ui.tsx`, which every page's island imports. Never pass `tempo` to a component.
+- Every glass motion plays at the quick tempo: `setGlassTempo('quick')` runs once, in `src/components/ui.tsx`, which every page's island imports. A popover is the one exception: `GlassPopover` takes `tempo="default"`. Pass `tempo` to no other component.
 
 ## Rendering: no hand-drawn light or shadow
 
@@ -35,14 +35,18 @@ If something looks wrong, fix the scene instead: move or resize the lights, cast
 (`castShadow` / `receiveShadow`), refine the geometry, or tune the shadow map. A texture may carry a
 material's own colour and pattern (wood figure, cloth nap, ink marks), never light falling on it.
 
+The menus play films of the scenes, not live 3D, from the R2 bucket behind media.wintery.io. After changing what a scene shows, film them again with `npm run film` (`scripts/film.mjs`), upload them with `npm run films:upload` into the next numbered folder, and move `FILMS` in `src/components/Scenes.tsx` to it.
+
 ## Look and copy
 
+- Follow Apple's Human Interface Guidelines.
 - Colours: slate neutrals, with the sky accent (`sky-700` light, `sky-400` dark).
 - No explanatory or filler text in the UI: only what is needed. UI text is Simplified Chinese.
 
 ## Checks
 
 - `npx astro sync && npx tsc --noEmit -p .`, `npm test` (about 2 minutes) and `npm run build`. `npm run bench` runs long benchmarks and is not needed for ordinary changes.
+- Test and screenshot pages in a browser that renders on the GPU, never on a software renderer.
 - A push to `main` deploys to production through `.github/workflows/ci.yml`. Never push to `main` without being asked, and never run `wrangler deploy` by hand.
 
 ## Commits
