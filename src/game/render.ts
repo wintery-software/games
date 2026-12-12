@@ -199,10 +199,6 @@ export class Renderer {
   }
 
 
-  drain() {
-    return this.rotated ? { x: -FRAME, y: W / 2 } : { x: L / 2, y: W + FRAME }
-  }
-
   private setWorld() {
     const m = this.matrix
     const d = this.dpr
