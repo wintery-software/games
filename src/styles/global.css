@@ -193,3 +193,18 @@ html {
     animation: none;
   }
 }
+
+/* The surveillance camera's recording light, blinking once a second. */
+@keyframes rec {
+  50% {
+    opacity: 0.15;
+  }
+}
+.rec {
+  animation: rec 1s steps(1, end) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rec {
+    animation: none;
+  }
+}
