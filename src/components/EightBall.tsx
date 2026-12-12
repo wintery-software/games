@@ -248,18 +248,18 @@ function SpinPad({ spin, enabled, onSpin, onCover }: { spin: SpinXY; enabled: bo
       </div>
     )
   }
-  // The button is the ball: its glass is the ball's size and lies under it, there only to grow into the popover.
+  // A round glass button, as the kit's docs write an icon alone, with the ball in it.
   return (
-    <div className={dim}>
-      <GlassPopover onOpenChange={onCover}>
-        <GlassPopoverTrigger className="!size-11 !border-0 !bg-transparent !px-0" aria-label="杆法">
-          <SpinFace spin={spin} size={44} />
-        </GlassPopoverTrigger>
-        <GlassPopoverContent over="edge" side="top" align="start" className="!w-auto !p-5">
+    <GlassPopover onOpenChange={onCover}>
+      <GlassPopoverTrigger className="w-12 px-0" aria-label="杆法" disabled={!enabled}>
+        <SpinFace spin={spin} size={32} />
+      </GlassPopoverTrigger>
+      <GlassPopoverContent over="edge" side="top" align="start">
+        <div className="flex justify-center">
           <SpinFace spin={spin} size={Math.min(220, Math.round(innerWidth * 0.56))} onSpin={onSpin} />
-        </GlassPopoverContent>
-      </GlassPopover>
-    </div>
+        </div>
+      </GlassPopoverContent>
+    </GlassPopover>
   )
 }
 
