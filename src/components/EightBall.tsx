@@ -429,9 +429,10 @@ function GearIcon() {
 }
 
 /**
- * The game's settings, in a popover from the header: this player's, then the game's (the
- * computer's level, the lines after contact, the shot clock). The game's hold still while a game
- * is played, in every mode; online they are the room's, which only its creator can change.
+ * The game's settings, in a popover from the header: this player's, then the game's (the lines
+ * after contact, the shot clock; the computer's level is chosen above the table, before the game).
+ * The game's hold still while a game is played, in every mode; online they are the room's, which
+ * only its creator can change.
  */
 function SettingsPanel({
   settings,
@@ -443,11 +444,8 @@ function SettingsPanel({
   roomLocked,
   dark,
   onCover,
-  level,
 }: {
   onCover: (open: boolean) => void
-  /** Against the computer: its level. */
-  level?: Level
   settings: Settings
   onChange: (s: Partial<Settings>) => void
   /** The lines after contact, in force. */
@@ -486,19 +484,6 @@ function SettingsPanel({
         )}
         <div role="separator" className="mx-1 h-px bg-slate-900/10 dark:bg-white/10" />
         <div inert={roomLocked} className={`flex flex-col gap-3 transition-opacity ${roomLocked ? 'opacity-40' : ''}`}>
-          {level && (
-            <>
-              <GlassTabs
-                aria-label="电脑难度"
-                size="sm"
-                className="w-full [&>*]:flex-1 [&>*]:!px-0"
-                options={LEVELS.map((l) => ({ value: l, label: LEVEL_NAME[l] }))}
-                value={level}
-                onValueChange={(v) => onChange({ level: v })}
-              />
-              <div role="separator" className="mx-1 h-px bg-slate-900/10 dark:bg-white/10" />
-            </>
-          )}
           <div className={row}>
             <Switch label="击球后轨迹" labelSide="left" size="sm" color={color} theme={theme} checked={assist} onChange={onAssist} />
           </div>
@@ -903,7 +888,7 @@ export default function EightBall() {
             />
           </div>
         </div>
-        <SettingsPanel onCover={(o) => match.current?.setCovered(o)} level={vs === 'ai' ? settings.level : undefined} settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} dark={dark} />
+        <SettingsPanel onCover={(o) => match.current?.setCovered(o)} settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} dark={dark} />
       </header>
 
       {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
