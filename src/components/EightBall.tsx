@@ -257,6 +257,13 @@ function SpinPad({ spin, enabled, onSpin, onCover }: { spin: SpinXY; enabled: bo
   )
 }
 
+/**
+ * The game's action buttons (ready, another game), in the accent. The glass body starts 24px
+ * before the label but ends 17px after it: 7px more after the label (its box has -16px margins)
+ * puts the label in the middle.
+ */
+const ACTION = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950 [&>span:has(>.invisible)]:!mr-[-9px]'
+
 /** A note, coloured: a foul in red, a group by its ball. */
 function NoteText({ note }: { note: Note }) {
   const red = 'text-red-600 dark:text-red-400'
@@ -943,7 +950,7 @@ export default function EightBall() {
         {readyShown && (
           <div inert={started} className={`leave self-center justify-self-center ${started ? 'leave-out' : ''}`}>
             {/* No `sweep`: the page stays still, as it does for the notes. */}
-            <GlassActionButton size="lg" material="tinted" className="bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950" pendingLabel="等待对手" successLabel="开始" onAction={ready}>
+            <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" successLabel="开始" onAction={ready}>
               准备
             </GlassActionButton>
           </div>
@@ -951,7 +958,7 @@ export default function EightBall() {
         {/* The game is over: the controls step aside for another game. */}
         <div className="self-center justify-self-center">
           <Pop show={over} delay="700ms">
-            <GlassActionButton size="lg" material="tinted" className="bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950" pendingLabel="等待对手" onAction={again}>
+            <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" onAction={again}>
               再来一局
             </GlassActionButton>
           </Pop>
