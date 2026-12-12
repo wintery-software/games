@@ -720,9 +720,9 @@ export class Match {
     const aiHand = this.ai?.stage === 'place' || this.ai?.stage === 'look' || (this.ai?.stage === 'think' && this.rules.ballInHand !== null)
     const placing = this.drag === 'cue' || aiHand || (this.theyPlace && !this.isHuman())
     const resting = this.ai?.stage === 'think' && this.ai.t < AI_REST * this.aiSlow()
-    // The cue only once the shot is being played: as the power is put on, and through the stroke
-    // (a replay's too, which plays while the match is held).
-    const wantCue = (!this.held || this.replaying !== null) && !placing && !resting && ((this.phase === 'aim' && this.power > 0) || this.phase === 'stroke') ? 1 : 0
+    // The cue while the shot is aimed and through the stroke (a replay's too, which plays while the
+    // match is held).
+    const wantCue = (!this.held || this.replaying !== null) && !placing && !resting && (this.phase === 'aim' || this.phase === 'stroke') ? 1 : 0
     // In after a shot, gently; out the moment it strikes the cue ball, quickly.
     this.cueAlpha += (wantCue - this.cueAlpha) * Math.min(1, dt * (wantCue ? 7 : 14))
     // Close enough is there: a still picture needs no new frame.
