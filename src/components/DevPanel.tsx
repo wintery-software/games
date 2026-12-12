@@ -33,12 +33,12 @@ export default function DevPanel() {
       onKeyUp={(e) => e.stopPropagation()}
     >
       <button type="button" className="flex w-full items-center justify-between px-3 py-2 font-medium" onClick={() => setOpen(!open)}>
-        <span>开发者面板{changed.length ? ` · 改了 ${changed.length} 项` : ''}</span>
+        <span>开发者面板{changed.length ? ` · 已修改 ${changed.length} 项` : ''}</span>
         <span>{open ? '收起' : '展开'}</span>
       </button>
       {open && (
         <div className="max-h-[70vh] overflow-y-auto px-3 pb-3">
-          <div className="mb-2 flex gap-2">
+          <div className="mb-2 flex flex-wrap gap-2 [&>button]:whitespace-nowrap">
             <button
               type="button"
               className="rounded-md bg-slate-800 px-2 py-1 hover:bg-slate-700 disabled:opacity-40"
@@ -51,13 +51,13 @@ export default function DevPanel() {
                 })
               }}
             >
-              {copied ? '已复制' : '复制改动'}
+              {copied ? '已复制' : '复制修改项'}
             </button>
             <button type="button" className="rounded-md bg-slate-800 px-2 py-1 hover:bg-slate-700 disabled:opacity-40" disabled={!changed.length} onClick={() => changed.forEach((k) => set(k, DEFAULTS[k]))}>
-              全部恢复默认
+              全部恢复默认值
             </button>
-            <button type="button" className="rounded-md bg-slate-800 px-2 py-1 hover:bg-slate-700" title="在台呢上留下 100 杆的击球印子（刷新页面清除）" onClick={() => (window as unknown as { stage?: { simulateMarks(n: number): void } }).stage?.simulateMarks(100)}>
-              模拟 100 杆
+            <button type="button" className="rounded-md bg-slate-800 px-2 py-1 hover:bg-slate-700" title="在台呢上生成 100 杆的击球痕迹（刷新页面后清除）" onClick={() => (window as unknown as { stage?: { simulateMarks(n: number): void } }).stage?.simulateMarks(100)}>
+              模拟 100 杆击球痕迹
             </button>
           </div>
           {GROUPS.map((group) => (
@@ -73,7 +73,7 @@ export default function DevPanel() {
                       <span className="flex gap-2 tabular-nums">
                         {shown(k, values[k])}
                         {off && (
-                          <button type="button" className="text-slate-400 hover:text-slate-100" title={`默认 ${shown(k, DEFAULTS[k])}`} onClick={() => set(k, DEFAULTS[k])}>
+                          <button type="button" className="text-slate-400 hover:text-slate-100" title={`恢复默认值 ${shown(k, DEFAULTS[k])}`} onClick={() => set(k, DEFAULTS[k])}>
                             ↺
                           </button>
                         )}
