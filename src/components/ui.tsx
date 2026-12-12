@@ -1,22 +1,16 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
+import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassButton } from '@/components/liquid-glass'
+import { GlassButton, setGlassTempo } from '@/components/liquid-glass'
 import { BALL_COLORS, isStripe } from '@/game/table'
+
+// Every glass motion on the site plays at the kit's quick tempo. Every page's island loads this file.
+setGlassTempo('quick')
 
 export const COL = 'mx-auto w-full max-w-[1280px] px-[max(5vw,16px)]'
 
-export function Clock() {
-  const [now, setNow] = useState('')
-  useEffect(() => {
-    const tick = () => setNow(new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }))
-    tick()
-    const t = window.setInterval(tick, 5000)
-    return () => clearInterval(t)
-  }, [])
-  return <time className="font-mono text-[15px] text-slate-500 tabular-nums dark:text-slate-400">{now}</time>
-}
-
-/** A billiard ball, flat but lit. */
+/** A billiard ball, flat but lit. Every ball but the cue wears its white spot; `number` prints the number on it. */
 export function BallIcon({ n, size = 20, number = false, className = '' }: { n: number; size?: number; number?: boolean; className?: string }) {
   const id = useId().replace(/:/g, '')
   const color = BALL_COLORS[n]
@@ -36,7 +30,7 @@ export function BallIcon({ n, size = 20, number = false, className = '' }: { n: 
       <g clipPath={`url(#c${id})`}>
         <rect width="20" height="20" fill={stripe || n === 0 ? '#f6f6f0' : color} />
         {stripe && <rect y="5.2" width="20" height="9.6" fill={color} />}
-        {number && n !== 0 && <circle cx="10" cy="10" r="4.4" fill="#f6f6f0" />}
+        {n !== 0 && <circle cx="10" cy="10" r="4.4" fill="#f6f6f0" />}
         {number && n !== 0 && (
           <text x="10" y="10.4" textAnchor="middle" dominantBaseline="middle" fontSize={n >= 10 ? 4.6 : 5.6} fontWeight="600" fill="#0f172a" fontFamily="Geist, ui-sans-serif, sans-serif">
             {n}
@@ -48,19 +42,12 @@ export function BallIcon({ n, size = 20, number = false, className = '' }: { n: 
   )
 }
 
-export function BackIcon() {
+/** An icon alone, round: `w-10 !px-0` at `md` as the kit's docs write it, `w-12` at `lg` (a 48 px row). */
+export function BackButton({ href, label, size = 'md' }: { href: string; label: string; size?: 'md' | 'lg' }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M15 5l-7 7 7 7" />
-    </svg>
-  )
-}
-
-export function BackButton({ href, label }: { href: string; label: string }) {
-  return (
-    <GlassButton asChild size="md" material="clear" className="!px-0 w-10">
+    <GlassButton asChild size={size} material="clear" className={`!px-0 ${size === 'lg' ? 'w-12' : 'w-10'}`}>
       <a href={href} aria-label={label}>
-        <BackIcon />
+        <HugeiconsIcon icon={ArrowLeft01Icon} />
       </a>
     </GlassButton>
   )

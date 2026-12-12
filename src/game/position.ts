@@ -1,11 +1,15 @@
 // A table from a number: the same seed gives the same position on every run and every device. The
 // tests play the computer levels on these; a player can type a seed to play one.
-import { plan } from './ai'
-import { freeSpot, simulate, type Ball } from './physics'
+import { plan, type Plan } from './ai'
+import { cloneBalls, freeSpot, simulate, type Ball } from './physics'
 import { apply, judge, newBalls, newRules, type Group, type Player, type Rules } from './rules'
 import { L, POCKETS, R, W } from './table'
 
-export type Position = { balls: Ball[]; rules: Rules }
+/** One shot of a played position: the table it was played on, and how. */
+export type ReplayShot = { from: { balls: Ball[]; rules: Rules }; plan: Plan }
+
+/** The table, and for a `played` one the shots that led to it, from the rack on. */
+export type Position = { balls: Ball[]; rules: Rules; replay?: ReplayShot[] }
 
 /**
  * How the position is made. `played`: a break and a few shots by the easy computer, so it looks
@@ -16,6 +20,14 @@ export type PositionKind = 'played' | 'scattered'
 
 /** The largest seed (the seeds are whole numbers from 0 to this). */
 export const MAX_SEED = 2 ** 32 - 1
+
+/** The seed in a player's text, or null if it is not one: a whole number from 0 to MAX_SEED, in digits. */
+export function parseSeed(text: string): number | null {
+  const t = text.trim()
+  if (!/^\d{1,10}$/.test(t)) return null
+  const n = Number(t)
+  return n <= MAX_SEED ? n : null
+}
 
 /** Random numbers that come out the same on every run for the same seed (mulberry32). */
 export function seeded(seed: number) {
@@ -50,6 +62,7 @@ function played(random: () => number): Position {
   return withRandom(random, () => {
     let balls = newBalls()
     let rules = newRules(random() < 0.5 ? 0 : 1)
+    const replay: ReplayShot[] = []
     // The break, then 2 to 11 shots; a shot that would end the game is not played.
     const shots = 3 + Math.floor(random() * 10)
     for (let i = 0; i < 40 && (i < shots || rules.breaking); i++) {
@@ -65,10 +78,11 @@ function played(random: () => number): Position {
       const v = judge(rules, table, sim.ev)
       const next = apply(rules, sim.balls, v)
       if (next.winner !== null) break
+      replay.push({ from: { balls: cloneBalls(balls), rules }, plan: p })
       balls = sim.balls
       rules = next
     }
-    return { balls, rules }
+    return { balls, rules, replay }
   })
 }
 
