@@ -30,6 +30,16 @@ type Brain = {
   safety: boolean
   /** The best few shots are played again this far off line, each way; the one that holds up best is taken. */
   check: number
+  /**
+   * How many of its best shots it plays one shot further: from where the balls stop, it looks for
+   * its next shot, and the shot is worth what that next one is. 0: the table left is judged by its
+   * lines alone.
+   */
+  ahead: number
+  /** Breaks played out to choose one from, at each of five spots. 0: it breaks straight at the head ball. */
+  breaks: number
+  /** With no straight pot, shots fanned out over each ball it may hit. 0: none. */
+  spray: number
   /** Errors of the hand: aim in radians, power as a fraction. */
   aim: number
   power: number
@@ -40,8 +50,8 @@ const FOLLOW: Spin = { x: 0, y: 0.55 }
 const DRAW: Spin = { x: 0, y: -0.55 }
 
 const BRAINS: Record<Level, Brain> = {
-  easy: { lines: 2, spots: 2, powers: [0.32, 0.46], spins: [CENTRE], leave: 0, safety: false, check: 0, aim: 0.02, power: 0.14 },
-  normal: { lines: 5, spots: 4, powers: [0.2, 0.3, 0.42, 0.58], spins: [CENTRE, FOLLOW, DRAW], leave: 1, safety: true, check: 0, aim: 0.006, power: 0.04 },
+  easy: { lines: 2, spots: 2, powers: [0.32, 0.46], spins: [CENTRE], leave: 0, safety: false, check: 0, ahead: 0, breaks: 0, spray: 0, aim: 0.02, power: 0.14 },
+  normal: { lines: 5, spots: 4, powers: [0.2, 0.3, 0.42, 0.58], spins: [CENTRE, FOLLOW, DRAW], leave: 1, safety: true, check: 0, ahead: 0, breaks: 0, spray: 0, aim: 0.006, power: 0.04 },
   insane: {
     lines: 6,
     spots: 5,
@@ -50,10 +60,14 @@ const BRAINS: Record<Level, Brain> = {
     leave: 1.4,
     safety: true,
     check: 0.004,
+    ahead: 0,
+    breaks: 0,
+    spray: 0,
     aim: 0.0012,
     power: 0.015,
   },
-  // Past Warcraft III's levels: it plays out more pots, plans its next shot harder, and hardly misses.
+  // Past Warcraft III's levels: it chooses its break, plans its next shot, fans out over the table
+  // when no straight pot is left, and its hand never misses the line it chose.
   unbeatable: {
     lines: 8,
     spots: 6,
@@ -61,11 +75,17 @@ const BRAINS: Record<Level, Brain> = {
     spins: [CENTRE, FOLLOW, DRAW, { x: 0, y: -0.85 }],
     leave: 1.7,
     safety: true,
-    check: 0.003,
-    aim: 0.0003,
-    power: 0.006,
+    check: 0,
+    ahead: 5,
+    breaks: 5,
+    spray: 25,
+    aim: 0,
+    power: 0,
   },
 }
+
+/** The search for the shot after this one (see Brain.ahead): quick, and with no further look. */
+const NEXT: Brain = { lines: 3, spots: 0, powers: [0.22, 0.36, 0.52], spins: [CENTRE, FOLLOW, DRAW], leave: 1, safety: false, check: 0, ahead: 0, breaks: 0, spray: 0, aim: 0, power: 0 }
 
 const cueOf = (balls: Ball[]) => balls.find((b) => b.n === 0)!
 
@@ -152,7 +172,7 @@ type Scored = { plan: Plan; score: number }
  * The search, one simulated shot per step: the game runs it a few steps a frame, so the table
  * keeps moving while the computer thinks.
  */
-function* bestShot(rules: Rules, balls: Ball[], brain: Brain, lineCount: number): Generator<void, Scored> {
+function* bestShot(rules: Rules, balls: Ball[], brain: Brain, lineCount: number, ahead = brain.ahead, spray = brain.spray): Generator<void, Scored> {
   const cue = cueOf(balls)
   const tried: Scored[] = []
   const score = (angle: number, power: number, spin: Spin) => {
@@ -169,6 +189,21 @@ function* bestShot(rules: Rules, balls: Ball[], brain: Brain, lineCount: number)
   for (const c of lines(rules, balls).slice(0, lineCount)) {
     for (const power of brain.powers) {
       for (const spin of brain.spins) yield* tryShot(c.angle, power, spin, lineHard(c))
+    }
+  }
+  if (spray && (top()?.score ?? -Infinity) < 300) {
+    // No straight pot keeps the table: fans out over every ball it may hit, and the table finds the
+    // banks, kisses and plants that geometry does not. The fan thins out over many balls.
+    const all = targets(rules, balls)
+    const fan = Math.max(9, Math.min(spray, Math.round((spray * 5) / all.length)))
+    for (const n of all) {
+      const t = balls.find((b) => b.n === n)!
+      const base = Math.atan2(t.y - cue.y, t.x - cue.x)
+      const half = Math.asin(Math.min(1, D / Math.max(Math.hypot(t.x - cue.x, t.y - cue.y), D))) * 0.97
+      for (let i = 0; i < fan; i++) {
+        const angle = base + half * ((2 * i) / (fan - 1) - 1)
+        for (const power of [0.3, 0.5, 0.75]) yield* tryShot(angle, power, CENTRE)
+      }
     }
   }
   if ((top()?.score ?? -Infinity) < 100) {
@@ -190,19 +225,31 @@ function* bestShot(rules: Rules, balls: Ball[], brain: Brain, lineCount: number)
   }
   if (!tried.length) return { plan: { angle: 0, power: 0.4, spin: CENTRE }, score: -Infinity }
 
+  if (!brain.check && !ahead) return top()!
+  const best = [...tried].sort((a, b) => b.score - a.score).slice(0, Math.max(4, ahead))
   if (brain.check) {
     // A shot that only works dead on line is a gamble: the best few are played a hair off it
     // both ways, and each is worth its worst result.
-    const best = [...tried].sort((a, b) => b.score - a.score).slice(0, 4)
     for (const b of best) {
       for (const d of [-brain.check, brain.check]) {
         b.score = Math.min(b.score, score(b.plan.angle + d, b.plan.power, b.plan.spin))
         yield
       }
     }
-    return best.reduce((a, b) => (b.score > a.score ? b : a))
+    best.sort((a, b) => b.score - a.score)
   }
-  return top()!
+  // The best few that keep the table (and do not win it) are worth what the shot after them is.
+  for (const b of best.slice(0, ahead)) {
+    if (b.score < 300 || b.score >= 10000) continue
+    const sim = simulate(balls, b.plan.angle, b.plan.power, b.plan.spin)
+    const table = cloneBalls(sim.balls)
+    const after = apply(rules, table, judge(rules, balls, sim.ev))
+    yield
+    if (after.turn !== rules.turn || after.winner !== null) continue
+    const next = yield* bestShot(after, table, NEXT, NEXT.lines)
+    b.score = 300 + Math.max(-300, next.score)
+  }
+  return best.reduce((a, b) => (b.score > a.score ? b : a))
 }
 
 /** Spots worth putting the cue ball on with ball in hand. */
@@ -255,7 +302,26 @@ export function* think(rules: Rules, table: Ball[], level: Level): Generator<voi
       place = from
     }
     const angle = Math.atan2(apex.y - from.y, apex.x - from.x) + (Math.random() - 0.5) * 0.004
-    return wobble({ angle, power: 0.96, spin: { x: 0, y: -0.15 }, place, hard: 0 }, brain.aim, brain.power)
+    let best: Scored = { plan: { angle, power: 0.96, spin: { x: 0, y: -0.15 }, place, hard: 0 }, score: -Infinity }
+    if (brain.breaks) {
+      // Plays a few breaks out and keeps the one that pots a ball and leaves the best shot after it.
+      const spots = rules.ballInHand ? [-240, -120, 0, 120, 240].map((d) => ({ x: HEAD_X - 120, y: W / 2 + d })) : [from]
+      for (const at of spots) {
+        const moved = cloneBalls(balls)
+        const cue = cueOf(moved)
+        cue.x = at.x
+        cue.y = at.y
+        const aim = Math.atan2(apex.y - at.y, apex.x - at.x)
+        for (let k = 0; k < brain.breaks; k++) {
+          const p: Plan = { angle: aim + (k / (brain.breaks - 1) - 0.5) * 0.02, power: 0.96, spin: { x: 0, y: -0.15 }, place: rules.ballInHand ? at : undefined, hard: 0 }
+          const sim = simulate(moved, p.angle, p.power, p.spin)
+          const score = value(rules, moved, sim.balls, sim.ev, brain.leave)
+          if (score > best.score) best = { plan: p, score }
+          yield
+        }
+      }
+    }
+    return wobble(best.plan, brain.aim, brain.power)
   }
   if (rules.ballInHand) {
     let best: Scored | null = null
@@ -264,7 +330,8 @@ export function* think(rules: Rules, table: Ball[], level: Level): Generator<voi
       const cue = cueOf(moved)
       cue.x = spot.x
       cue.y = spot.y
-      const r = yield* bestShot(rules, moved, brain, Math.min(3, brain.lines))
+      // Each spot is put behind a pot, so it plays no fan from there.
+      const r = yield* bestShot(rules, moved, brain, Math.min(3, brain.lines), Math.min(2, brain.ahead), 0)
       if (!best || r.score > best.score) best = { plan: { ...r.plan, place: spot }, score: r.score }
     }
     if (best) return wobble(best.plan, brain.aim, brain.power)
