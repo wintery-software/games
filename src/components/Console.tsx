@@ -32,7 +32,7 @@ const GAMES: Game[] = [
 ]
 
 const PAD = 'px-[max(4vw,20px)]'
-const FELT = 'bg-[radial-gradient(120%_100%_at_50%_25%,#0b6aa0,#063a5c)]'
+const FELT = 'bg-[radial-gradient(120%_100%_at_50%_25%,#1b7347,#0a3a22)]'
 const d = (ms: number) => ({ '--d': `${ms}ms` }) as CSSProperties
 
 function useReducedMotion() {

@@ -20,7 +20,7 @@ function RackArt() {
   }
   const size = 9 // % of the art's width per ball
   return (
-    <div className="relative aspect-[16/10] overflow-hidden rounded-[22px] bg-[radial-gradient(120%_100%_at_50%_30%,#0b6aa0,#063a5c)] ring-1 ring-black/10 ring-inset">
+    <div className="relative aspect-[16/10] overflow-hidden rounded-[22px] bg-[radial-gradient(120%_100%_at_50%_30%,#1b7347,#0a3a22)] ring-1 ring-black/10 ring-inset">
       {balls.map((b) => (
         <span
           key={b.n}
