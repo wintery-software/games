@@ -1456,6 +1456,8 @@ type BallMesh = { mesh: THREE.Mesh; ghosts: THREE.Mesh[]; mat: THREE.MeshPhysica
 
 export class Stage {
   private gl: THREE.WebGLRenderer
+  /** Drawn by the processor, not a graphics card: the browser's hardware acceleration is off (or it has no driver for the card). */
+  readonly software: boolean
   /** The camera's side of the picture: occlusion, bloom, tone mapping and the grade (see post.ts). */
   private post: Post
   private scene = new THREE.Scene()
@@ -1510,6 +1512,10 @@ export class Stage {
     // Smoothed edges everywhere: a pocket's round edge shows steps even on a sharp screen, and a
     // phone's GPU (which draws the screen tile by tile) smooths them at little cost.
     this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' })
+    const ctx = this.gl.getContext()
+    const named = ctx.getExtension('WEBGL_debug_renderer_info')
+    const device = String(ctx.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : ctx.RENDERER))
+    this.software = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(device)
     this.gl.setClearColor(0x000000, 0)
     this.gl.toneMapping = THREE.CustomToneMapping
     // (AgX keeps more of the highlights than the curve before it, and is brighter in the middle for it.)

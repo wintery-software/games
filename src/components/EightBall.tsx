@@ -881,6 +881,12 @@ export default function EightBall() {
     }
   }, [])
 
+  // Drawn without the graphics card: said once the toaster is up (it is not yet when the match is ready).
+  const [software, setSoftware] = useState(false)
+  useEffect(() => {
+    if (software) toast('请开启浏览器的硬件加速', { duration: 6000 })
+  }, [software])
+
   const onReady = useCallback((m: Match) => {
     match.current = m
     m.soundOn = settings.effects
@@ -888,6 +894,7 @@ export default function EightBall() {
     m.tilt = tilt
     m.level = settings.level
     if (vs !== 'online') m.setClock(settings.clockOn ? settings.clock : 0)
+    setSoftware(m.renderer.software)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   // A note passes: it leaves after 2 s and lets touches through to the table.
