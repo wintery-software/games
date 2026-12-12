@@ -71,7 +71,7 @@ function ShotClock({ deadline, total }: { deadline: number; total: number }) {
  * Whose turn it is: the kit's travelling lens moves to the shooter. A player's pill carries the shot
  * clock; on the computer's turn, till it strikes, a light passes along its name.
  */
-function Turn({ names, tones, groups, turn, deadline, total, thinking }: { names: [string, string]; tones: [string, string]; groups: [Group | null, Group | null]; turn: 0 | 1 | null; deadline: number | null; total: number; thinking: boolean }) {
+function Turn({ names, marks, tones, groups, turn, deadline, total, thinking }: { names: [string, string]; marks: [React.ReactNode, React.ReactNode]; tones: [string, string]; groups: [Group | null, Group | null]; turn: 0 | 1 | null; deadline: number | null; total: number; thinking: boolean }) {
   return (
     <div role="radiogroup" aria-label="轮次" data-glass-host="" className="pointer-events-none relative isolate inline-flex items-center gap-1 rounded-full bg-black/[0.05] p-1 dark:bg-white/[0.08]">
       <GlassLens value={turn} />
@@ -82,6 +82,7 @@ function Turn({ names, tones, groups, turn, deadline, total, thinking }: { names
           {turn === i && thinking && <span className="absolute inset-0 z-10 rounded-full bg-sky-100 transition-opacity [[data-glass-moving]_&]:opacity-0 dark:bg-sky-900/70" />}
           {/* Red 3 and 11 stand for the groups: red reads on white and on dark glass, where yellow is lost on white. */}
           {groups[i] && <BallIcon n={groups[i] === 'solid' ? 3 : 11} size={16} className="relative z-20" />}
+          {marks[i] && <span className={`relative z-20 flex ${tones[i]}`}>{marks[i]}</span>}
           <span className={`relative z-20 text-[15px] font-semibold whitespace-nowrap ${turn === i && thinking ? 'thinking' : tones[i]}`}>{name}</span>
           {turn === i && deadline !== null && total > 0 && <ShotClock deadline={deadline} total={total} />}
         </span>
@@ -410,10 +411,55 @@ function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover: (open: bo
 /** A level's own colour, where it has one: the unbeatable computer's name is a deep red. */
 const LEVEL_TONE: Partial<Record<Level, string>> = { unbeatable: 'text-red-700 dark:text-red-600' }
 
-/** A level's name, in its colour. */
+/** The computer's face at each level, from a smile to a devil, drawn as the site's other icons are. */
+function LevelFace({ level }: { level: Level }) {
+  const eyes = (y: number) => (
+    <>
+      <circle cx="9" cy={y} r="1" fill="currentColor" stroke="none" />
+      <circle cx="15" cy={y} r="1" fill="currentColor" stroke="none" />
+    </>
+  )
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="size-4 shrink-0" aria-hidden>
+      {level === 'easy' && (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          {eyes(10)}
+          <path d="M8.5 14a4 4 0 0 0 7 0" />
+        </>
+      )}
+      {level === 'normal' && (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          {eyes(10)}
+          <path d="M9 15h6" />
+        </>
+      )}
+      {level === 'insane' && (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="m7.5 9 3 1.5M16.5 9l-3 1.5M8.5 16.5a4 4 0 0 1 7 0" />
+        </>
+      )}
+      {level === 'unbeatable' && (
+        <>
+          <path d="M6.6 7.4C4.6 6.6 3.6 4.6 4 2.5c1 1.4 2.6 2.2 4.4 2.3M17.4 7.4c2-.8 3-2.8 2.6-4.9-1 1.4-2.6 2.2-4.4 2.3" />
+          <circle cx="12" cy="13" r="8" />
+          <path d="m8.5 10.5 2.5 1.3M15.5 10.5 13 11.8M8.5 15.5q3.5 3 7 0" />
+        </>
+      )}
+    </svg>
+  )
+}
+
+/** A level's face and name, in its colour. */
 function levelLabel(l: Level, text: string) {
-  const tone = LEVEL_TONE[l]
-  return tone ? <span className={tone}>{text}</span> : text
+  return (
+    <span className={`inline-flex items-center gap-2 ${LEVEL_TONE[l] ?? ''}`}>
+      <LevelFace level={l} />
+      {text}
+    </span>
+  )
 }
 
 /** The computer's seat before the game, as a lobby has it: who sits there, at what level. */
@@ -970,6 +1016,7 @@ export default function EightBall() {
           <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
             <Turn
               names={names}
+              marks={[null, vs === 'ai' ? <LevelFace level={settings.level} /> : null]}
               tones={['', vs === 'ai' ? (LEVEL_TONE[settings.level] ?? '') : '']}
               groups={ui?.groups ?? [null, null]}
               turn={ui ? (ui.winner ?? ui.turn) : null}
