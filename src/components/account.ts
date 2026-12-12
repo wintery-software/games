@@ -1,0 +1,130 @@
+// The account this browser is signed in as (worker/auth.ts): known once the page has asked, and
+// kept here for every screen. Signing in is with a passkey or with Google.
+
+import { useSyncExternalStore } from 'react'
+
+import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
+
+export type User = { id: string; name: string; chips: number }
+type State = { user: User | null; google: boolean; asking?: Asking | null }
+/** A game asked for while signed out: where it is, and what opens it once signed in. */
+type Asking = { href: string; then: () => void }
+
+/** Null until the page has asked. */
+let state: State | null = null
+const listeners = new Set<() => void>()
+
+function set(next: State) {
+  const was = state
+  state = { ...next, asking: next.asking === undefined ? (was?.asking ?? null) : next.asking }
+  // Signed in for a game: it opens.
+  if (!was?.user && state.user && state.asking) {
+    const { then } = state.asking
+    state = { ...state, asking: null }
+    queueMicrotask(then)
+  }
+  for (const l of listeners) l()
+}
+
+/** Asks who this browser is signed in as. */
+export async function loadAccount() {
+  try {
+    const res = await fetch('/api/me', { cache: 'no-store' })
+    set(res.ok ? ((await res.json()) as State) : { user: null, google: false })
+  } catch {
+    set({ user: null, google: false })
+  }
+  return state!
+}
+
+export function account() {
+  return state?.user ?? null
+}
+
+/** Signed out, a game asks to sign in first; `then` opens it once signed in. */
+export function askToSignIn(href: string, then: () => void) {
+  set({ user: null, google: state?.google ?? false, asking: { href, then } })
+}
+
+/** The sign-in given up: the game is not opened. */
+export function cancelSignIn() {
+  if (state) set({ ...state, asking: null })
+}
+
+/** The account (undefined while the page asks), whether Google sign-in is set up, and the game waiting on a sign-in. */
+export function useAccount() {
+  const s = useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    () => state,
+    () => null,
+  )
+  return { user: s ? s.user : undefined, google: s?.google ?? false, asking: s?.asking ?? null }
+}
+
+/** (With the page's address: on a local server, the Worker cannot see it; worker/auth.ts.) */
+const post = (path: string, body: object = {}) =>
+  fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, origin: location.origin }) })
+
+/** What went wrong signing in, for the page to say; null when the person cancelled. */
+export type Failure = 'unknown' | 'failed' | 'name' | null
+
+function failure(e: unknown): Failure {
+  // The system's own sheet, closed or timed out: nothing to say.
+  return e instanceof Error && (e.name === 'NotAllowedError' || e.name === 'AbortError') ? null : 'failed'
+}
+
+/** Signs in with any passkey this site has on the device (the system asks which). */
+export async function signInWithPasskey(): Promise<Failure | 'ok'> {
+  try {
+    const { ticket, options } = await (await post('/api/auth/passkey/sign-in')).json()
+    const response = await startAuthentication({ optionsJSON: options })
+    const res = await post('/api/auth/passkey/sign-in/verify', { ticket, response })
+    if (res.status === 404) return 'unknown'
+    if (!res.ok) return 'failed'
+    set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
+    return 'ok'
+  } catch (e) {
+    return failure(e)
+  }
+}
+
+/** A new passkey: a new account by this name, or (signed in) another way into this one. */
+export async function createPasskey(name?: string): Promise<Failure | 'ok'> {
+  try {
+    const start = await post('/api/auth/passkey/new', { name })
+    if (start.status === 400) return 'name'
+    const { ticket, options } = await start.json()
+    const response = await startRegistration({ optionsJSON: options })
+    const res = await post('/api/auth/passkey/new/verify', { ticket, response })
+    if (!res.ok) return 'failed'
+    set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
+    return 'ok'
+  } catch (e) {
+    return failure(e)
+  }
+}
+
+/** To Google and back, signed in (or, signed in already, with Google added to the account): to `back`, or this page. */
+export function signInWithGoogle(back = location.pathname + location.search) {
+  location.assign(`/api/auth/google?back=${encodeURIComponent(back)}&origin=${encodeURIComponent(location.origin)}`)
+}
+
+export async function signOut() {
+  await post('/api/auth/sign-out').catch(() => {})
+  set({ user: null, google: state?.google ?? false })
+}
+
+export async function rename(name: string): Promise<boolean> {
+  const res = await post('/api/me/name', { name })
+  if (!res.ok) return false
+  set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
+  return true
+}
+
+/** The chips, as the server now has them (after a game). */
+export async function refreshAccount() {
+  if (state?.user) await loadAccount()
+}

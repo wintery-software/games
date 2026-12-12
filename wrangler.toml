@@ -22,3 +22,19 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
+
+# One object per online blackjack table.
+[[durable_objects.bindings]]
+name = "TABLES"
+class_name = "CardTable"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["CardTable"]
+
+# Accounts (migrations/): applied by CI before each deploy.
+[[d1_databases]]
+binding = "DB"
+database_name = "games"
+database_id = "1676dbd0-d3f8-4042-9dfb-faeba2754cad"
+migrations_dir = "migrations"

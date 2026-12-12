@@ -1,6 +1,10 @@
 node_modules/
 .wrangler/
-.dev.vars
-.env
+.dev.vars*
+.env*
+!.env.example
 dist/
 .astro/
+
+# Films of the scenes, uploaded to R2 (scripts/upload-films.mjs)
+/films/

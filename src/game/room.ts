@@ -1,15 +1,12 @@
 // The page's end of an online room: who this player is, and a WebSocket that comes back when it drops.
 
+import { account } from '@/components/account'
+
 import type { FromRoom, ToRoom } from './net'
 
-/** This browser's player id, eight hex digits, kept for good. (crypto.randomUUID needs https; this works on a LAN address too.) */
+/** This player's id: their account's (the server knows it by the sign-in cookie, worker/auth.ts). */
 export function userId() {
-  let id = localStorage.getItem('games:id')
-  if (!id || !/^[0-9a-f]{8}$/.test(id)) {
-    id = Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('')
-    localStorage.setItem('games:id', id)
-  }
-  return id
+  return account()?.id ?? ''
 }
 
 /** The room this player last sat in, so the online game can take them back to it. */
@@ -24,7 +21,7 @@ export async function roomToGoBackTo(): Promise<string | null> {
   const code = lastRoom.get()
   if (!code) return null
   try {
-    const res = await fetch(`/api/rooms/${code}?id=${userId()}`)
+    const res = await fetch(`/api/rooms/${code}`)
     if (res.ok && ((await res.json()) as { back: boolean }).back) return code
   } catch {
     return null
@@ -40,7 +37,8 @@ export async function createRoom(clock: number, assist: boolean): Promise<string
   return ((await res.json()) as { code: string }).code
 }
 
-export class RoomLink {
+/** A WebSocket to a room (eight-ball's, by default) or a blackjack table (`base` '/api/tables', with its own messages). */
+export class RoomLink<In extends { t: string } = FromRoom, Out = ToRoom> {
   private ws: WebSocket | null = null
   private retry = 0
   private timer = 0
@@ -51,15 +49,16 @@ export class RoomLink {
   constructor(
     private code: string,
     private id: string,
-    private on: (m: FromRoom) => void,
+    private on: (m: In) => void,
     private onLink: (up: boolean) => void,
+    private base = '/api/rooms',
   ) {
     this.open()
     addEventListener('online', this.now)
     document.addEventListener('visibilitychange', this.now)
   }
 
-  send(m: ToRoom) {
+  send(m: Out) {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify(m))
   }
 
@@ -80,7 +79,7 @@ export class RoomLink {
   }
 
   private open() {
-    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/api/rooms/${this.code}/ws?id=${this.id}`
+    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${this.base}/${this.code}/ws`
     const ws = new WebSocket(url)
     this.ws = ws
     ws.onopen = () => {
@@ -88,7 +87,7 @@ export class RoomLink {
       this.onLink(true)
     }
     ws.onmessage = (e) => {
-      const m = JSON.parse(e.data) as FromRoom
+      const m = JSON.parse(e.data) as In
       if (m.t === 'error' || m.t === 'ended') this.refused = true
       this.on(m)
     }

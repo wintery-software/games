@@ -1,0 +1,2 @@
+# Copied from the main checkout into each worktree Claude Code makes (gitignored files only).
+.env

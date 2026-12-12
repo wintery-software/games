@@ -11,8 +11,8 @@ export const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
 export const CODE_LENGTH = 6
 export const isCode = (s: string) => new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`).test(s)
 
-/** A player's id: eight hex digits, shown as "用户 xxxxxxxx". */
-export const isUserId = (s: string) => /^[0-9a-f]{8}$/.test(s)
+/** A player's id: their account's, sixteen hex digits (worker/auth.ts). */
+export const isUserId = (s: string) => /^[0-9a-f]{16}$/.test(s)
 
 /** The shooter's hands, about ten times a second: aim, power, spin and, with the ball in hand, where the cue ball is. */
 export type Live = { a: number; p: number; s: Spin; c: { x: number; y: number } | null; h: boolean }
