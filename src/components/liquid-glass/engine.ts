@@ -286,12 +286,6 @@ export type GlassEngine = {
    * what is left of the light would go out in one frame.
    */
   lit: (view: GlassView) => boolean
-  /**
-   * How the device leans away from how it is held, in screen axes (-1..1 each; 0, 0 = as held):
-   * the way the weight has moved. Every glass's rim light turns to the side that rose and its
-   * bend leans to the side that fell, as on glass moved under a fixed light. Without a cursor only.
-   */
-  tilt: (x: number, y: number) => void
   /** Any CSS colour (oklch, var(), color-mix…) → 0..1 RGBA. */
   resolveColor: (css: string) => Rgba
 }
@@ -937,7 +931,6 @@ uniform vec2 uBlobShape, uBlobNeck, uBlobFade;
 uniform float uRim, uCaustic, uInner, uTopRefl, uTopBase, uRimWidth, uFresnel;
 uniform float uShadow, uShadowSoft, uShadowOffset, uShadowFlush;
 uniform float uLightMix, uEdgeClear;
-uniform vec2 uTilt;
 uniform vec3 uSurface, uColor, uBorder;
 uniform float uBorderWidth, uBorderAlpha;
 // An outline (GlassLens.outline): its colour and opacity, and its width.
@@ -1457,7 +1450,7 @@ void main() {
       bendEdge = 1.0 - smoothstep(0.0, uBand, -fd);
     }
     vec2 magnified = local / (uMag * h + 1.0);
-    vec2 bend = -bendDir * refract * pow(bendEdge, bendCurve) * (1.0 + 0.45 * dot(bendDir, uTilt));
+    vec2 bend = -bendDir * refract * pow(bendEdge, bendCurve);
     float split = uDisp * 0.35 * (1.0 - own);
     float lod = max(mix(uBlurCenter, uBlurEdge, pow(bendEdge, 1.3)) + blurShift, 0.0);
     vec2 at = uCenter + magnified;
@@ -2092,9 +2085,6 @@ function createEngine(): GlassEngine | null {
 
   // Cursor light: shared, fades in on the first mouse move, out when the pointer leaves.
   const pointer = { x: 0, y: 0, active: false, moved: false, mix: 0 }
-  // Tilt (GlassEngine.tilt): how far the device leans from how it is held.
-  const tilt = { x: 0, y: 0, moved: false }
-
   // Pointer light (LIGHT). `beam` is the pointer that lights: where it is, what it is over
   // and which pointer is held (`id`, -1 = none).
   // Each lit view keeps its own light: how bright (a spring), where on the glass, and why.
@@ -2345,9 +2335,6 @@ function createEngine(): GlassEngine | null {
     const mix = m.cursorLight ? pointer.mix : 0
     const step = (a: number) => (Math.round(a * (360 / Math.PI)) * Math.PI) / 360
     if (mix > 0 && d > 0.5) return { aim: step(Math.atan2(dy, dx)), mix }
-    // Tilted: the light, from above as held, moves to the side that rose, and the rim leans to it the further it goes.
-    const lean = Math.hypot(tilt.x, tilt.y)
-    if (lean > 0.01) return { aim: step(Math.atan2(-1 - tilt.y * 2, -tilt.x * 2)), mix: Math.min(2.5, lean * 5) }
     return { aim: -Math.PI / 2, mix }
   }
   /** A glass's light of a press (LIGHT) as its shader takes it (uLight): centre and radius (canvas px, from the lens centre) and how white; null while it is out. */
@@ -2540,7 +2527,7 @@ function createEngine(): GlassEngine | null {
     const s = r.magnify >= 0 ? 1 : 1 / (1 + r.magnify)
     const hx = Math.max(m.hx, unit / 2) + 2
     const hy = Math.max(m.hy, unit / 2) + 2
-    const push = Math.abs(r.refract) * (1.45 + 0.35 * Math.abs(r.dispersion)) * unit
+    const push = Math.abs(r.refract) * (1 + 0.35 * Math.abs(r.dispersion)) * unit
     const lod = Math.max(r.blurCenter, r.blurEdge) + Math.log2(Math.max((unit * dpr) / 2.27, 1e-3))
     const reach = 2 ** (Math.ceil(Math.max(lod, 0)) + 2) + 4
     // (A reading past the canvas is one of its edge.)
@@ -2910,7 +2897,6 @@ function createEngine(): GlassEngine | null {
     const { aim, mix: lightMix } = aimOf(m)
     set('uLightDir', Math.cos(aim), Math.sin(aim))
     set('uLightMix', lightMix)
-    set('uTilt', tilt.x, tilt.y)
     const glow = m.glow ?? flashOf(v)
     set('uGlow', (glow?.x ?? 0) / unit, (glow?.y ?? 0) / unit, (glow?.r ?? 0) / unit, Math.max(0, glow?.amount ?? 0))
     set('uGlowHalo', glow?.halo ? (glow.halo.around === 'blob' && blob ? 2 : 1) : 0, clamp(glow?.halo?.amount ?? 0))
@@ -3079,9 +3065,8 @@ function createEngine(): GlassEngine | null {
     const before = pointer.mix
     pointer.mix += (target - pointer.mix) * Math.min(1, dt * 6)
     if (Math.abs(pointer.mix - target) < 0.002) pointer.mix = target
-    const relight = pointer.moved || pointer.mix !== before || tilt.moved
+    const relight = pointer.moved || pointer.mix !== before
     pointer.moved = false
-    tilt.moved = false
     let running = pointer.mix !== target
     busy = ranLast || running
     // Motion from outside the engine first: the glass it moves is measured and drawn after it, on this frame.
@@ -3536,15 +3521,6 @@ function createEngine(): GlassEngine | null {
       if (dead) startCoast()
       else wake()
       return () => void drivers.delete(step)
-    },
-    tilt: (x, y) => {
-      x = clamp(x, -1, 1)
-      y = clamp(y, -1, 1)
-      if (Math.abs(x - tilt.x) < 0.005 && Math.abs(y - tilt.y) < 0.005) return
-      tilt.x = x
-      tilt.y = y
-      tilt.moved = true
-      wake()
     },
     resolveColor,
   }
