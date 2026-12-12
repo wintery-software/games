@@ -1,0 +1,58 @@
+// The site as an app (manifest.webmanifest): what it has fetched is kept, so it opens fast and,
+// once seen, without a network.
+//
+// - /_astro/ (built files, their names change with their contents): from the cache, else fetched and kept;
+// - pages: from the network, so a new version is seen at once; the kept copy when offline;
+// - everything else of the site's (sounds, music, icons): the kept copy at once, fetched again behind it.
+// The online game's /api is never touched.
+
+const CACHE = 'games-v1'
+
+self.addEventListener('install', () => self.skipWaiting())
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(
+    (async () => {
+      for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key)
+      await self.clients.claim()
+    })(),
+  )
+})
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request
+  const url = new URL(req.url)
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') || req.headers.has('range')) return
+  if (req.mode === 'navigate') e.respondWith(networkFirst(req))
+  else if (url.pathname.startsWith('/_astro/')) e.respondWith(cacheFirst(req))
+  else e.respondWith(staleWhileRevalidate(e, req))
+})
+
+async function keep(req, res) {
+  if (res.ok && res.type === 'basic') await (await caches.open(CACHE)).put(req, res.clone())
+  return res
+}
+
+async function networkFirst(req) {
+  try {
+    return await keep(req, await fetch(req))
+  } catch (err) {
+    const kept = (await caches.match(req, { ignoreSearch: true })) ?? (await caches.match('/'))
+    if (kept) return kept
+    throw err
+  }
+}
+
+async function cacheFirst(req) {
+  return (await caches.match(req)) ?? keep(req, await fetch(req))
+}
+
+async function staleWhileRevalidate(e, req) {
+  const kept = await caches.match(req)
+  const fresh = fetch(req).then((res) => keep(req, res))
+  if (kept) {
+    e.waitUntil(fresh.catch(() => {}))
+    return kept
+  }
+  return fresh
+}
