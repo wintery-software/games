@@ -1,0 +1,41 @@
+{
+  "positions": 40,
+  "exams": [
+    {
+      "level": "easy",
+      "positions": 40,
+      "firstKept": 25,
+      "run": 40,
+      "fouls": 2,
+      "won": 1,
+      "shots": 80
+    },
+    {
+      "level": "normal",
+      "positions": 40,
+      "firstKept": 21,
+      "run": 60,
+      "fouls": 3,
+      "won": 8,
+      "shots": 100
+    },
+    {
+      "level": "insane",
+      "positions": 40,
+      "firstKept": 30,
+      "run": 92,
+      "fouls": 2,
+      "won": 16,
+      "shots": 132
+    },
+    {
+      "level": "unbeatable",
+      "positions": 40,
+      "firstKept": 38,
+      "run": 163,
+      "fouls": 0,
+      "won": 39,
+      "shots": 203
+    }
+  ]
+}

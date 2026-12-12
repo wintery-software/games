@@ -1,0 +1,133 @@
+{
+  "games": 24,
+  "levels": [
+    "easy",
+    "normal",
+    "insane",
+    "unbeatable"
+  ],
+  "wins": [
+    [
+      0,
+      1,
+      1,
+      0
+    ],
+    [
+      23,
+      0,
+      6,
+      0
+    ],
+    [
+      23,
+      18,
+      0,
+      1
+    ],
+    [
+      24,
+      24,
+      23,
+      0
+    ]
+  ],
+  "matches": [
+    [
+      {
+        "level": "easy",
+        "shots": 212,
+        "kept": 92,
+        "fouls": 8,
+        "wins": 1
+      },
+      {
+        "level": "normal",
+        "shots": 284,
+        "kept": 156,
+        "fouls": 12,
+        "wins": 23
+      }
+    ],
+    [
+      {
+        "level": "easy",
+        "shots": 132,
+        "kept": 55,
+        "fouls": 1,
+        "wins": 1
+      },
+      {
+        "level": "insane",
+        "shots": 241,
+        "kept": 154,
+        "fouls": 5,
+        "wins": 23
+      }
+    ],
+    [
+      {
+        "level": "easy",
+        "shots": 19,
+        "kept": 10,
+        "fouls": 1,
+        "wins": 0
+      },
+      {
+        "level": "unbeatable",
+        "shots": 183,
+        "kept": 156,
+        "fouls": 0,
+        "wins": 24
+      }
+    ],
+    [
+      {
+        "level": "normal",
+        "shots": 146,
+        "kept": 89,
+        "fouls": 5,
+        "wins": 6
+      },
+      {
+        "level": "insane",
+        "shots": 208,
+        "kept": 144,
+        "fouls": 4,
+        "wins": 18
+      }
+    ],
+    [
+      {
+        "level": "normal",
+        "shots": 15,
+        "kept": 8,
+        "fouls": 1,
+        "wins": 0
+      },
+      {
+        "level": "unbeatable",
+        "shots": 184,
+        "kept": 159,
+        "fouls": 0,
+        "wins": 24
+      }
+    ],
+    [
+      {
+        "level": "insane",
+        "shots": 13,
+        "kept": 8,
+        "fouls": 0,
+        "wins": 1
+      },
+      {
+        "level": "unbeatable",
+        "shots": 188,
+        "kept": 163,
+        "fouls": 0,
+        "wins": 23
+      }
+    ]
+  ]
+}
