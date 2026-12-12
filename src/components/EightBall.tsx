@@ -1,4 +1,4 @@
-import { AngryIcon, ArrowLeft01Icon, EvilIcon, HashtagIcon, NeutralIcon, Settings01Icon, Share03Icon, SmileIcon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, EvilIcon, HashtagIcon, NeutralIcon, Settings01Icon, Share03Icon, SkullIcon, SmileIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -403,8 +403,8 @@ function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover: (open: bo
 /** A level's own colour, where it has one: the unbeatable computer's name is a deep red. */
 const LEVEL_TONE: Partial<Record<Level, string>> = { unbeatable: 'text-red-700 dark:text-red-600' }
 
-/** The computer's face at each level, from a smile to a devil. */
-const LEVEL_FACE = { easy: SmileIcon, normal: NeutralIcon, insane: AngryIcon, unbeatable: EvilIcon } satisfies Record<Level, unknown>
+/** The computer's face at each level, from a smile to a skull. */
+const LEVEL_FACE = { easy: SmileIcon, normal: NeutralIcon, insane: EvilIcon, unbeatable: SkullIcon } satisfies Record<Level, unknown>
 
 function LevelFace({ level }: { level: Level }) {
   return <HugeiconsIcon icon={LEVEL_FACE[level]} size={16} className="shrink-0" aria-hidden />
