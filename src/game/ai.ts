@@ -5,7 +5,8 @@ import { cloneBalls, freeSpot, simulate, type Ball, type Spin } from './physics'
 import { apply, groupBalls, judge, targets, type Rules } from './rules'
 import { D, HEAD_X, L, POCKETS, R, W } from './table'
 
-export type Plan = { angle: number; power: number; spin: Spin; place?: { x: number; y: number } }
+/** `hard`: how hard the chosen shot is, 0 to 1 (the game lets the computer look a hard one over longer). */
+export type Plan = { angle: number; power: number; spin: Spin; place?: { x: number; y: number }; hard?: number }
 
 type Line = { score: number; angle: number; target: number }
 
@@ -107,6 +108,14 @@ function lines(rules: Rules, balls: Ball[]): Line[] {
   return out.sort((a, b) => b.score - a.score)
 }
 
+/**
+ * How hard a pot is, 0 to 1: a short straight pot is 0, a long thin cut near 1. The black 8 is a
+ * little harder still: it decides the game.
+ */
+function lineHard(c: Line) {
+  return Math.min(1, Math.max(0, 1 - c.score / 0.7) + (c.target === 8 ? 0.25 : 0))
+}
+
 /** How good a table is for whoever shoots next. */
 function ease(rules: Rules, balls: Ball[]) {
   const l = lines(rules, balls)
@@ -138,15 +147,16 @@ function* bestShot(rules: Rules, balls: Ball[], brain: Brain, lineCount: number)
     const sim = simulate(balls, angle, power, spin)
     return value(rules, balls, sim.balls, sim.ev, brain.leave)
   }
-  function* tryShot(angle: number, power: number, spin: Spin) {
-    tried.push({ plan: { angle, power, spin }, score: score(angle, power, spin) })
+  // A shot with no pot in it (a safety) is the hardest to choose.
+  function* tryShot(angle: number, power: number, spin: Spin, hard = 1) {
+    tried.push({ plan: { angle, power, spin, hard }, score: score(angle, power, spin) })
     yield
   }
   const top = () => tried.reduce<Scored | null>((a, b) => (!a || b.score > a.score ? b : a), null)
 
   for (const c of lines(rules, balls).slice(0, lineCount)) {
     for (const power of brain.powers) {
-      for (const spin of brain.spins) yield* tryShot(c.angle, power, spin)
+      for (const spin of brain.spins) yield* tryShot(c.angle, power, spin, lineHard(c))
     }
   }
   if ((top()?.score ?? -Infinity) < 100) {
@@ -233,7 +243,7 @@ export function* think(rules: Rules, table: Ball[], level: Level): Generator<voi
       place = from
     }
     const angle = Math.atan2(apex.y - from.y, apex.x - from.x) + (Math.random() - 0.5) * 0.004
-    return wobble({ angle, power: 0.96, spin: { x: 0, y: -0.15 }, place }, brain.aim, brain.power)
+    return wobble({ angle, power: 0.96, spin: { x: 0, y: -0.15 }, place, hard: 0 }, brain.aim, brain.power)
   }
   if (rules.ballInHand) {
     let best: Scored | null = null

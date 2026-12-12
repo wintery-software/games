@@ -53,6 +53,8 @@ type AiStep = {
   /** The search while it runs, a few simulated shots a frame. */
   mind?: Generator<void, Plan>
   plan?: Plan
+  /** How long it looks this shot over (s), once it has chosen it. */
+  look?: number
   from?: { x: number; y: number; angle: number }
 }
 
@@ -61,6 +63,18 @@ const G = 9810
 const SINK_STEP = 1 / 480
 /** How fast (1/s) a ball on a hole's edge loses its motion along the edge (see fall). */
 const RIM_RUB = 30
+
+/**
+ * After the balls stop, the computer stands back AI_REST (s) before it takes up its cue, as a
+ * player would. Then it looks the shot over before it turns the cue: AI_LOOK for the easiest shot,
+ * AI_PONDER more for the hardest, a quarter more or less at random, and never over AI_LOOK_MAX.
+ */
+const AI_REST = 0.8
+const AI_LOOK = 0.35
+const AI_PONDER = 1.5
+const AI_LOOK_MAX = 2.2
+
+const lookTime = (hard = 0.5) => Math.min(AI_LOOK_MAX, (AI_LOOK + hard * AI_PONDER) * (0.75 + Math.random() * 0.5))
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
@@ -630,7 +644,8 @@ export class Match {
     this.time += dt
     // No cue on the table until the players are ready, nor while the cue ball is being placed.
     const placing = this.drag === 'cue' || this.ai?.stage === 'place' || (this.theyPlace && !this.isHuman())
-    const wantCue = !this.held && !placing && (this.phase === 'aim' || this.phase === 'stroke') ? 1 : 0
+    const resting = this.ai?.stage === 'think' && this.ai.t < AI_REST * this.aiSlow()
+    const wantCue = !this.held && !placing && !resting && (this.phase === 'aim' || this.phase === 'stroke') ? 1 : 0
     // In after a shot, gently; out the moment it strikes the cue ball, quickly.
     this.cueAlpha += (wantCue - this.cueAlpha) * Math.min(1, dt * (wantCue ? 7 : 14))
     // Close enough is there: a still picture needs no new frame.
@@ -887,11 +902,16 @@ export class Match {
     this.ai = { stage: 'think', t: 0 }
   }
 
+  /** The demo on the home page plays at a gentler pace. */
+  private aiSlow() {
+    return this.mode === 'demo' ? 1.5 : 1
+  }
+
   private stepAi(dt: number) {
     const ai = this.ai!
     ai.t += dt
     const cue = this.balls.find((b) => b.n === 0)!
-    const slow = this.mode === 'demo' ? 1.5 : 1
+    const slow = this.aiSlow()
     if (ai.stage === 'think') {
       if (!ai.plan) {
         ai.mind ??= think(this.rules, this.balls, this.level)
@@ -899,9 +919,12 @@ export class Match {
         const until = performance.now() + 7
         let r = ai.mind.next()
         while (!r.done && performance.now() < until) r = ai.mind.next()
-        if (r.done) ai.plan = r.value
+        if (r.done) {
+          ai.plan = r.value
+          ai.look = lookTime(r.value.hard)
+        }
       }
-      if (!ai.plan || ai.t < 0.55 * slow) return
+      if (!ai.plan || ai.t < (AI_REST + ai.look!) * slow) return
       const p = ai.plan
       this.ai = { stage: p.place ? 'place' : 'turn', t: 0, plan: p, from: { x: cue.x, y: cue.y, angle: this.aim } }
       return
