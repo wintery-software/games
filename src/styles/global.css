@@ -138,7 +138,37 @@ html {
   animation: tile-name 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) 0.25s both;
 }
 
+/* The computer choosing its shot: its name in the shot clock's blue, with a light passing along it again and again. */
+@keyframes think {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+.thinking {
+  --think-text: #0369a1;
+  --think-light: #38bdf8;
+  background: linear-gradient(90deg, var(--think-text) 30%, var(--think-light) 50%, var(--think-text) 70%) 0 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: think 1.2s linear infinite;
+}
+.thinking:where(.dark, .dark *) {
+  --think-text: #7dd3fc;
+  --think-light: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  .thinking {
+    --think-text: #7dd3fc;
+    --think-light: #ffffff;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .thinking,
   .hero-in,
   .tile-name,
   .rise,

@@ -66,17 +66,22 @@ function ShotClock({ deadline, total }: { deadline: number; total: number }) {
   )
 }
 
-/** Whose turn it is: the kit's travelling lens moves to the shooter. Online, the shooter's pill carries the shot clock. */
-function Turn({ names, groups, turn, deadline, total }: { names: [string, string]; groups: [Group | null, Group | null]; turn: 0 | 1 | null; deadline: number | null; total: number }) {
+/**
+ * Whose turn it is: the kit's travelling lens moves to the shooter. A player's pill carries the shot
+ * clock; on the computer's turn, till it strikes, a light passes along its name.
+ */
+function Turn({ names, groups, turn, deadline, total, thinking }: { names: [string, string]; groups: [Group | null, Group | null]; turn: 0 | 1 | null; deadline: number | null; total: number; thinking: boolean }) {
   return (
     <div role="radiogroup" aria-label="轮次" data-glass-host="" className="pointer-events-none relative isolate inline-flex items-center gap-1 rounded-full bg-black/[0.05] p-1 dark:bg-white/[0.08]">
       <GlassLens value={turn} />
       {names.map((name, i) => (
-        <span key={i} role="radio" aria-checked={turn === i} className="relative flex h-10 items-center gap-2 rounded-full px-4 sm:px-5">
+        <span key={i} role="radio" aria-checked={turn === i} aria-busy={turn === i && thinking} className="relative flex h-10 items-center gap-2 rounded-full px-4 sm:px-5">
           {turn === i && <span data-glass-highlight="" className="absolute inset-0 rounded-full bg-white shadow-sm transition-opacity [[data-glass-moving]_&]:opacity-0 dark:bg-neutral-700" />}
+          {/* The computer thinking: the pill in the shot clock's pale blue, all of it. */}
+          {turn === i && thinking && <span className="absolute inset-0 z-10 rounded-full bg-sky-100 transition-opacity [[data-glass-moving]_&]:opacity-0 dark:bg-sky-900/70" />}
           {/* Red 3 and 11 stand for the groups: red reads on white and on dark glass, where yellow is lost on white. */}
           {groups[i] && <BallIcon n={groups[i] === 'solid' ? 3 : 11} size={16} className="relative z-20" />}
-          <span className="relative z-20 text-[15px] font-semibold whitespace-nowrap">{name}</span>
+          <span className={`relative z-20 text-[15px] font-semibold whitespace-nowrap ${turn === i && thinking ? 'thinking' : ''}`}>{name}</span>
           {turn === i && deadline !== null && total > 0 && <ShotClock deadline={deadline} total={total} />}
         </span>
       ))}
@@ -885,6 +890,7 @@ export default function EightBall() {
               turn={ui ? (ui.winner ?? ui.turn) : null}
               deadline={started && ui?.phase === 'aim' && ui.winner === null ? (vs === 'online' ? deadline : ui.deadline) : null}
               total={clock}
+              thinking={started && !!ui?.thinking && ui.winner === null}
             />
           </div>
         </div>

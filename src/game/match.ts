@@ -25,6 +25,8 @@ export type Ui = {
   spin: Spin
   /** Off the table (computer and two players on one device): when the shot clock runs out, on performance.now()'s clock. */
   deadline: number | null
+  /** The computer's turn, from the moment the balls stop till it strikes. */
+  thinking: boolean
 }
 
 /** A short message about the last shot. `text` is the plain wording; the other fields let the page colour it. */
@@ -272,6 +274,7 @@ export class Match {
       power: this.phase === 'aim' ? this.power : 0,
       spin: this.spin,
       deadline: this.turnEnds,
+      thinking: this.ai !== null,
     }
   }
 
@@ -902,6 +905,7 @@ export class Match {
   private maybeAi() {
     if (this.mode === 'online' || this.still || this.held || this.phase !== 'aim' || this.isHuman() || this.rules.winner !== null) return
     this.ai = { stage: 'think', t: 0 }
+    this.emit()
   }
 
   /** The demo on the home page plays at a gentler pace. */
