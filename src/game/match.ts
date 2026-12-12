@@ -6,7 +6,7 @@ import { cloneBalls, cueVelocity, DT, freeSpot, isMoving, kick, nearestPocket, n
 import { Renderer, type Sinking } from './render'
 import { apply, groupBalls, judge, newBalls, newRules, other, targets, timeOut, type Foul, type Group, type Player, type Rules, type Verdict } from './rules'
 import { sound, unlock } from './sound'
-import { D, HEAD_X, L, POCKET_DEPTH, R, W } from './table'
+import { HEAD_X, L, POCKET_DEPTH, R, W } from './table'
 
 export type Mode = 'ai' | 'duo' | 'demo' | 'online'
 
@@ -190,7 +190,7 @@ export class Match {
       onHit: (kind, speed, b) => {
         if (kind === 'pocket') {
           const p = nearestPocket(b.x, b.y)
-          this.sinking.push({ n: b.n, x: b.x, y: b.y, vx: b.vx, vy: b.vy, px: p.x, py: p.y, r: p.r, z: 0, vz: 0, depth: 0, speed, inside: false, knocked: false, t: 0, out: null })
+          this.sinking.push({ n: b.n, x: b.x, y: b.y, vx: b.vx, vy: b.vy, px: p.x, py: p.y, r: p.r, z: 0, vz: 0, speed, inside: false, knocked: false, t: 0, out: null })
         }
         if (!this.soundOn) return
         if (kind === 'ball') sound.ball(speed)
@@ -697,7 +697,6 @@ export class Match {
       // Small steps: a fast ball crosses a hole in a few hundredths of a second.
       const n = Math.ceil(dt / SINK_STEP)
       for (let i = 0; i < n; i++) this.fall(s, dt / n, drain)
-      s.depth = Math.min(1, s.z / D)
     }
     this.sinking = this.sinking.filter((s) => !(s.out && Math.hypot(s.x - s.px, s.y - s.py) > s.r + R) && s.t <= 3)
   }
