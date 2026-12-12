@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
@@ -9,17 +9,6 @@ import { BALL_COLORS, isStripe } from '@/game/table'
 setGlassTempo('quick')
 
 export const COL = 'mx-auto w-full max-w-[1280px] px-[max(5vw,16px)]'
-
-export function Clock() {
-  const [now, setNow] = useState('')
-  useEffect(() => {
-    const tick = () => setNow(new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }))
-    tick()
-    const t = window.setInterval(tick, 5000)
-    return () => clearInterval(t)
-  }, [])
-  return <time className="font-mono text-[15px] text-slate-500 tabular-nums dark:text-slate-400">{now}</time>
-}
 
 /** A billiard ball, flat but lit. Every ball but the cue wears its white spot; `number` prints the number on it. */
 export function BallIcon({ n, size = 20, number = false, className = '' }: { n: number; size?: number; number?: boolean; className?: string }) {

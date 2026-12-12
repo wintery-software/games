@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
-import { BackButton, BallIcon, Clock, COL } from '@/components/ui'
+import { BackButton, BallIcon, COL } from '@/components/ui'
 import { useNav } from '@/components/useNav'
 import { rackOrder } from '@/game/table'
 
@@ -47,7 +47,6 @@ export default function BilliardsMenu() {
           <BackButton href="/" label="返回" size="lg" />
           <h1 className="text-[22px] font-semibold tracking-[-0.02em]">台球</h1>
         </div>
-        <Clock />
       </header>
 
       <main className={`${COL} flex flex-1 items-center py-12`}>

@@ -2,7 +2,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
 import TableCanvas from '@/components/TableCanvas'
-import { BallIcon, Brand, Clock } from '@/components/ui'
+import { BallIcon, Brand } from '@/components/ui'
 import { useNav } from '@/components/useNav'
 
 type Activity = { href: string; mode: string; vs: string; icon: ReactNode }
@@ -47,15 +47,6 @@ function useReducedMotion() {
   return reduced
 }
 
-function Hint({ k, children }: { k: string; children: ReactNode }) {
-  return (
-    <span className="flex items-center gap-2">
-      <kbd className="grid h-6 min-w-6 place-items-center rounded-full bg-slate-900 px-1.5 font-sans text-[11px] font-semibold text-white dark:bg-slate-100 dark:text-slate-900">{k}</kbd>
-      {children}
-    </span>
-  )
-}
-
 export default function Console() {
   const [selected, setSelected] = useState(0)
   const [ready, setReady] = useState(false)
@@ -84,7 +75,6 @@ export default function Console() {
 
       <header className={`${PAD} flex items-center justify-between pt-[max(20px,env(safe-area-inset-top))]`}>
         <Brand />
-        <Clock />
       </header>
 
       <nav aria-label="游戏" className={`${PAD} rise mt-[clamp(20px,4vh,40px)] flex items-center gap-4`} style={d(60)}>
@@ -147,10 +137,6 @@ export default function Console() {
         <a href="https://wintery.io" className="underline-offset-[3px] hover:text-slate-900 hover:underline dark:hover:text-slate-100">
           wintery.io
         </a>
-        <span className="flex items-center gap-5 [@media(pointer:coarse)]:hidden">
-          <Hint k="←→">选择</Hint>
-          <Hint k="A">开始</Hint>
-        </span>
       </footer>
     </div>
   )
