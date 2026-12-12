@@ -8,7 +8,8 @@
 // pity moan). cheer: 333404 "Cheer 2.wav" by jayfrosting (a small audience cheering). From the
 // same audience, cut to their first seconds: boo-1, boo-2, boo-3: 333391 "Boo 1 very angry",
 // 333388 "Boo 4 disapproval", 333390 "Boo 2 disgusted"; jeer-1, jeer-2: 333393 "Boo 5 only a
-// couple people", 333389 "Boo 3 surprised".
+// couple people", 333389 "Boo 3 surprised"; nice-1, nice-2: 333414 "Murmur 3 approval" (its first
+// 2.6 seconds), 333418 "Woo 1 just guys".
 //
 // Browsers only start audio from a user gesture, and iOS also needs a sound played inside that
 // gesture and plays Web Audio through the ringer channel unless the page asks for playback.
@@ -43,9 +44,9 @@ const POT_RATTLE = 0.8
 let ctx: AudioContext | null = null
 let out: AudioNode | null = null
 let clips: Partial<Record<Kind, AudioBuffer[]>> = {}
-type Crowd = 'aww' | 'cheer' | 'boo' | 'jeer'
+type Crowd = 'aww' | 'cheer' | 'boo' | 'jeer' | 'nice'
 /** Each reaction's recordings: one of them, never the same twice running when there are more. */
-const CROWD: Record<Crowd, string[]> = { aww: ['aww'], cheer: ['cheer'], boo: ['boo-1', 'boo-2', 'boo-3'], jeer: ['jeer-1', 'jeer-2'] }
+const CROWD: Record<Crowd, string[]> = { aww: ['aww'], cheer: ['cheer'], boo: ['boo-1', 'boo-2', 'boo-3'], jeer: ['jeer-1', 'jeer-2'], nice: ['nice-1', 'nice-2'] }
 const crowd: Partial<Record<Crowd, AudioBuffer[]>> = {}
 const lastTake: Partial<Record<Crowd, number>> = {}
 /** Table sounds and the crowd off. */
@@ -356,4 +357,6 @@ export const sound = {
   boo: () => cheerOrSigh('boo', 0.2, 0.8),
   /** A big mistake by either player: the cue ball down, or the black 8 down too early. */
   jeer: () => cheerOrSigh('jeer', 0.35, 0.7),
+  /** A good shot by either player: two balls or more in one shot, or a fourth ball in a row. Quieter than a win. */
+  nice: () => cheerOrSigh('nice', 0.15, 0.6),
 }

@@ -85,6 +85,8 @@ export class Match {
   before: Ball[] = []
   /** The crowd jeered this shot already: a scratch and a lost black 8 together get one jeer. */
   private jeered = false
+  /** Object balls the player at the table potted in a row this turn, for the crowd's approval. */
+  private streak = { by: -1, balls: 0 }
   time = 0
   acc = 0
   raf = 0
@@ -791,6 +793,21 @@ export class Match {
     return g === null || groupBalls(this.before, g).length > 0
   }
 
+  /**
+   * The crowd approves a good shot by either player, about once a game: two balls or more potted
+   * in one shot, or the fourth ball in a row in one turn. Not on the break, and not on the shot
+   * that wins, which gets the cheer.
+   */
+  private approve(was: Rules, v: Verdict) {
+    const potted = this.before.filter((b) => b.on && b.n !== 0 && b.n !== 8 && !this.balls.some((x) => x.n === b.n && x.on)).length
+    if (this.streak.by !== was.turn) this.streak = { by: was.turn, balls: 0 }
+    const from = this.streak.balls
+    const good = !was.breaking && v.keep && !v.foul
+    this.streak.balls = good ? from + potted : 0
+    if (!good || v.winner !== null || this.mode === 'demo' || !this.soundOn) return
+    if (potted >= 2 || (from < 4 && from + potted >= 4)) sound.nice()
+  }
+
   private jeer() {
     if (this.jeered) return
     this.jeered = true
@@ -840,6 +857,7 @@ export class Match {
     this.power = 0
     this.stroke = 0
     this.spin = { x: 0, y: 0 }
+    this.approve(was, v)
     if (v.winner !== null) {
       this.phase = 'over'
       if (this.mode === 'demo') this.restartTimer = window.setTimeout(() => this.newGame(), 2600)
