@@ -10,12 +10,11 @@ const bench = !!process.env.BENCH
 const CHECK = 12
 
 describe.skipIf(bench)('each level beats the one below it', () => {
-  // The lower level, the higher, and the least the higher must win of CHECK games. Unbeatable is
-  // not yet clearly stronger than insane (12 to 12 over 24 games), so it must only hold its own.
+  // The lower level, the higher, and the least the higher must win of CHECK games.
   const ladder = [
     ['easy', 'normal', 9],
     ['normal', 'insane', 7],
-    ['insane', 'unbeatable', 5],
+    ['insane', 'unbeatable', 10],
   ] as const
   for (const [low, high, least] of ladder) {
     test(`${high} wins ${least} or more of ${CHECK} games against ${low}`, () => {

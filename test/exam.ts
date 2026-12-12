@@ -7,12 +7,11 @@ import { exam, type Exam } from './arena'
 const EXAM = 40
 
 // Each level plays the same positions till it gives up the table. A stronger level keeps the table
-// for more shots in all: by these factors over the level below it. Unbeatable is not yet clearly
-// stronger than insane, so it must only stay close.
+// for more shots in all: by these factors over the level below it.
 const LADDER: [Level, Level, number][] = [
   ['easy', 'normal', 1.3],
   ['normal', 'insane', 1.3],
-  ['insane', 'unbeatable', 0.9],
+  ['insane', 'unbeatable', 1.3],
 ]
 
 const seeds = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
