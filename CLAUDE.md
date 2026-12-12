@@ -38,7 +38,7 @@ material's own colour and pattern (wood figure, cloth nap, ink marks), never lig
 ## Look and copy
 
 - Colours: slate neutrals, with the sky accent (`sky-700` light, `sky-400` dark).
-- No explanatory or filler text in the UI: only what is needed. UI text is Simplified Chinese.
+- No explanatory or filler text in the UI: only what is needed. UI text is formal written Simplified Chinese.
 
 ## Checks
 
