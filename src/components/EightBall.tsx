@@ -70,7 +70,7 @@ function ShotClock({ deadline, total }: { deadline: number; total: number }) {
  * Whose turn it is: the kit's travelling lens moves to the shooter. A player's pill carries the shot
  * clock; on the computer's turn, till it strikes, a light passes along its name.
  */
-function Turn({ names, groups, turn, deadline, total, thinking }: { names: [string, string]; groups: [Group | null, Group | null]; turn: 0 | 1 | null; deadline: number | null; total: number; thinking: boolean }) {
+function Turn({ names, tones, groups, turn, deadline, total, thinking }: { names: [string, string]; tones: [string, string]; groups: [Group | null, Group | null]; turn: 0 | 1 | null; deadline: number | null; total: number; thinking: boolean }) {
   return (
     <div role="radiogroup" aria-label="轮次" data-glass-host="" className="pointer-events-none relative isolate inline-flex items-center gap-1 rounded-full bg-black/[0.05] p-1 dark:bg-white/[0.08]">
       <GlassLens value={turn} />
@@ -81,7 +81,7 @@ function Turn({ names, groups, turn, deadline, total, thinking }: { names: [stri
           {turn === i && thinking && <span className="absolute inset-0 z-10 rounded-full bg-sky-100 transition-opacity [[data-glass-moving]_&]:opacity-0 dark:bg-sky-900/70" />}
           {/* Red 3 and 11 stand for the groups: red reads on white and on dark glass, where yellow is lost on white. */}
           {groups[i] && <BallIcon n={groups[i] === 'solid' ? 3 : 11} size={16} className="relative z-20" />}
-          <span className={`relative z-20 text-[15px] font-semibold whitespace-nowrap ${turn === i && thinking ? 'thinking' : ''}`}>{name}</span>
+          <span className={`relative z-20 text-[15px] font-semibold whitespace-nowrap ${turn === i && thinking ? 'thinking' : tones[i]}`}>{name}</span>
           {turn === i && deadline !== null && total > 0 && <ShotClock deadline={deadline} total={total} />}
         </span>
       ))}
@@ -409,6 +409,15 @@ function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover: (open: bo
   )
 }
 
+/** A level's own colour, where it has one: the unbeatable computer's name is a deep red. */
+const LEVEL_TONE: Partial<Record<Level, string>> = { unbeatable: 'text-red-700 dark:text-red-600' }
+
+/** A level's name, in its colour. */
+function levelLabel(l: Level, text: string) {
+  const tone = LEVEL_TONE[l]
+  return tone ? <span className={tone}>{text}</span> : text
+}
+
 /** The computer's seat before the game, as a lobby has it: who sits there, at what level. */
 /** One width for every level, wide enough for the longest: the list opens as wide as the control. */
 function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => void }) {
@@ -416,8 +425,9 @@ function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => 
     <GlassSelect
       label="电脑难度"
       tempo="quick"
-      className="!w-52 gap-0 [&>:first-child]:sr-only [&>button]:h-10 [&>button]:gap-2"
-      options={LEVELS.map((l) => ({ value: l, label: `电脑 (${LEVEL_NAME[l]})` }))}
+      className={`!w-52 gap-0 [&>:first-child]:sr-only [&>button]:h-10 [&>button]:gap-2 ${level === 'unbeatable' ? '[&>button]:!text-red-700 dark:[&>button]:!text-red-600' : ''}`}
+      options={LEVELS.map((l) => ({ value: l, label: levelLabel(l, `电脑 (${LEVEL_NAME[l]})`) }))}
+
       value={level}
       onValueChange={(v) => v && onLevel(v as Level)}
     />
@@ -886,6 +896,7 @@ export default function EightBall() {
           <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
             <Turn
               names={names}
+              tones={['', vs === 'ai' ? (LEVEL_TONE[settings.level] ?? '') : '']}
               groups={ui?.groups ?? [null, null]}
               turn={ui ? (ui.winner ?? ui.turn) : null}
               deadline={started && ui?.phase === 'aim' && ui.winner === null ? (vs === 'online' ? deadline : ui.deadline) : null}

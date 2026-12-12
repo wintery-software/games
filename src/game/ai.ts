@@ -10,12 +10,12 @@ export type Plan = { angle: number; power: number; spin: Spin; place?: { x: numb
 
 type Line = { score: number; angle: number; target: number }
 
-export type Level = 'easy' | 'normal' | 'insane'
+export type Level = 'easy' | 'normal' | 'insane' | 'unbeatable'
 
-export const LEVELS: Level[] = ['easy', 'normal', 'insane']
+export const LEVELS: Level[] = ['easy', 'normal', 'insane', 'unbeatable']
 
-/** As Warcraft III names its computer players. */
-export const LEVEL_NAME: Record<Level, string> = { easy: '简单的', normal: '中等难度的', insane: '令人发狂的' }
+/** As Warcraft III names its computer players, and one more past its hardest. */
+export const LEVEL_NAME: Record<Level, string> = { easy: '简单的', normal: '中等难度的', insane: '令人发狂的', unbeatable: '无法战胜的' }
 
 type Brain = {
   /** Pots played out, best first by geometry. */
@@ -52,6 +52,18 @@ const BRAINS: Record<Level, Brain> = {
     check: 0.004,
     aim: 0.0012,
     power: 0.015,
+  },
+  // Past Warcraft III's levels: it plays out more pots, plans its next shot harder, and hardly misses.
+  unbeatable: {
+    lines: 8,
+    spots: 6,
+    powers: [0.14, 0.2, 0.27, 0.35, 0.44, 0.55, 0.7],
+    spins: [CENTRE, FOLLOW, DRAW, { x: 0, y: -0.85 }],
+    leave: 1.7,
+    safety: true,
+    check: 0.003,
+    aim: 0.0003,
+    power: 0.006,
   },
 }
 
