@@ -513,7 +513,7 @@ function SettingsMenu({
 }) {
   const coarse = useCoarse()
   return (
-    <GlassMenu onOpenChange={(open) => onCover(open)}>
+    <GlassMenu tempo="quick" onOpenChange={(open) => onCover(open)}>
       <GlassMenuTrigger aria-label="设置" className="w-12 px-0">
         <HugeiconsIcon icon={Settings01Icon} />
       </GlassMenuTrigger>
