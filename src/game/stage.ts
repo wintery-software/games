@@ -604,6 +604,87 @@ function glowTexture() {
   })
 }
 
+/** How much of its picture's width the head string's mark takes, and a spot's (see inkLine, inkSpot). */
+const INK_LINE = 0.5
+const INK_SPOT = 0.6
+
+/**
+ * The fibres of the nap through a mark's edge, and the specks where the mark did not take: one stroke of
+ * the given length out from (x, y) along (dx, dy), a little crooked, as a fibre lies.
+ */
+function fibres(g: CanvasRenderingContext2D, rnd: () => number, n: number, at: () => [number, number, number, number], len: number) {
+  g.lineCap = 'round'
+  for (let i = 0; i < n; i++) {
+    const [x, y, dx, dy] = at()
+    const l = len * (0.3 + rnd())
+    const bend = (rnd() - 0.5) * 0.5
+    g.strokeStyle = `rgba(255, 255, 255, ${0.25 + rnd() * 0.5})`
+    g.lineWidth = 0.6 + rnd() * 0.9
+    g.beginPath()
+    g.moveTo(x, y)
+    g.quadraticCurveTo(x + dx * l * 0.5 - dy * l * bend, y + dy * l * 0.5 + dx * l * bend, x + dx * l, y + dy * l)
+    g.stroke()
+  }
+}
+
+/** Where a mark did not take on the cloth: small specks rubbed out of it, more of them where it thins. */
+function specks(g: CanvasRenderingContext2D, rnd: () => number, n: number, w: number, h: number) {
+  g.globalCompositeOperation = 'destination-out'
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = `rgba(0, 0, 0, ${0.15 + rnd() * 0.45})`
+    g.beginPath()
+    g.ellipse(rnd() * w, rnd() * h, 0.4 + rnd() * 1.4, 0.3 + rnd() * 0.8, rnd() * Math.PI, 0, Math.PI * 2)
+    g.fill()
+  }
+  g.globalCompositeOperation = 'source-over'
+}
+
+/**
+ * The head string's mark (an alpha map): across the picture, a band INK_LINE of its width, soft at its
+ * edges and fraying into the fibres of the nap, which runs along the table, across the line; along the
+ * picture, the line's length.
+ */
+function inkLine() {
+  const rnd = seeded(23)
+  return canvasTexture(48, 2048, (g, w, h) => {
+    const band = (w * INK_LINE) / 2
+    const across = g.createLinearGradient(0, 0, w, 0)
+    across.addColorStop(0.5 - INK_LINE / 2, 'rgba(255, 255, 255, 0)')
+    across.addColorStop(0.5 - INK_LINE / 2 + 0.06, 'rgba(255, 255, 255, 0.85)')
+    across.addColorStop(0.5, '#fff')
+    across.addColorStop(0.5 + INK_LINE / 2 - 0.06, 'rgba(255, 255, 255, 0.85)')
+    across.addColorStop(0.5 + INK_LINE / 2, 'rgba(255, 255, 255, 0)')
+    g.fillStyle = across
+    g.fillRect(0, 0, w, h)
+    // Fibres out of both edges, along the nap.
+    fibres(g, rnd, 2600, () => {
+      const side = rnd() < 0.5 ? -1 : 1
+      return [w / 2 + side * band * (0.6 + rnd() * 0.4), rnd() * h, side, (rnd() - 0.5) * 0.3]
+    }, band * 0.7)
+    specks(g, rnd, 1800, w, h)
+  }, false)
+}
+
+/** A spot's mark (an alpha map): a disc INK_SPOT of the picture across, its edge frayed into the nap. */
+function inkSpot() {
+  const rnd = seeded(29)
+  return canvasTexture(128, 128, (g, w, h) => {
+    const r = (w * INK_SPOT) / 2
+    const disc = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, r)
+    disc.addColorStop(0, '#fff')
+    disc.addColorStop(0.82, 'rgba(255, 255, 255, 0.92)')
+    disc.addColorStop(1, 'rgba(255, 255, 255, 0)')
+    g.fillStyle = disc
+    g.fillRect(0, 0, w, h)
+    fibres(g, rnd, 260, () => {
+      const a = rnd() * Math.PI * 2
+      const at = r * (0.85 + rnd() * 0.15)
+      return [w / 2 + Math.cos(a) * at, h / 2 + Math.sin(a) * at, Math.cos(a), Math.sin(a) + (rnd() - 0.5) * 0.4]
+    }, r * 0.22)
+    specks(g, rnd, 90, w, h)
+  }, false)
+}
+
 /** How round a cushion's knuckle is, where its nose turns into the jaw (mm). */
 const KNUCKLE = 12
 
@@ -918,6 +999,9 @@ export class Stage {
   private woodMat!: THREE.MeshPhysicalMaterial
   private size = { w: 1, h: 1 }
   private view = { w: 1, h: 1, scale: 1, cx: L / 2, cy: W / 2, rotated: false }
+  /** The head string and the spots on the cloth, sized to the screen (see inkSize). */
+  private headString: THREE.Mesh | null = null
+  private spots: THREE.Mesh[] = []
   private leaning = { x: 0, y: 0 }
   private frameAt = 0
   private frames = 0
@@ -1084,20 +1168,40 @@ export class Stage {
       sight(L + mid, (W / 4) * i, true)
     }
 
-    // Spots and the head string, printed on the cloth.
-    const ink = new THREE.MeshBasicMaterial({ color: '#e8f5ec', transparent: true, opacity: 0.4, depthWrite: false })
+    // Spots and the head string, marked on the cloth: lit as the cloth is, shadowed by the balls, and
+    // with the nap's fibres through their edges (see inkLine, inkSpot). Sized to the screen (see inkSize).
+    const ink = (alphaMap: THREE.Texture, opacity: number) =>
+      new THREE.MeshStandardMaterial({ color: '#f1f4ec', alphaMap, transparent: true, opacity, roughness: 1, depthWrite: false })
+    const spotInk = ink(inkSpot(), 0.85)
     for (const [x, y] of [
       [L / 4, W / 2],
       [(L * 3) / 4, W / 2],
       [L / 2, W / 2],
     ]) {
-      const dot = new THREE.Mesh(flat(new THREE.CircleGeometry(5, 16), 0.2), ink)
+      const dot = new THREE.Mesh(flat(new THREE.PlaneGeometry(1, 1), 0.2), spotInk)
       dot.position.set(x, 0, y)
+      dot.receiveShadow = true
       this.scene.add(dot)
+      this.spots.push(dot)
     }
-    const line = new THREE.Mesh(flat(new THREE.PlaneGeometry(1.6, W), 0.15), new THREE.MeshBasicMaterial({ color: '#e8f5ec', transparent: true, opacity: 0.16, depthWrite: false }))
+    const line = new THREE.Mesh(flat(new THREE.PlaneGeometry(1, W), 0.15), ink(inkLine(), 0.6))
     line.position.set(L / 4, 0, W / 2)
+    line.receiveShadow = true
     this.scene.add(line)
+    this.headString = line
+    this.inkSize(this.view.scale)
+  }
+
+  /**
+   * The head string about 2 CSS px wide and the spots 3 in radius (`scale` CSS px a mm), and never finer
+   * than 3 and 9 mm: drawn in mm alone, on a phone's table they come out a fraction of a pixel and vanish.
+   * (Their pictures hold the mark in the middle INK_LINE and INK_SPOT of their width, the fibres round it.)
+   */
+  private inkSize(scale: number) {
+    const w = Math.max(3, 2 / scale)
+    const r = Math.max(9, 3 / scale)
+    this.headString?.scale.set(w / INK_LINE, 1, 1)
+    for (const dot of this.spots) dot.scale.set((r * 2) / INK_SPOT, 1, (r * 2) / INK_SPOT)
   }
 
   private buildCue() {
@@ -1232,6 +1336,7 @@ export class Stage {
     this.gl.setPixelRatio(this.ratio)
     this.gl.setSize(w, h, false)
     this.view = { w, h, scale, cx, cy, rotated }
+    this.inkSize(scale)
     this.aim(0, 0)
     this.sharpen(scale * this.ratio)
     this.stale = true
