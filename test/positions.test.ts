@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { D, L, R, W } from '../src/game/table'
-import { position, type PositionKind } from '../src/game/position'
+import { MAX_SEED, parseSeed, position, type PositionKind } from '../src/game/position'
 
 const KINDS: PositionKind[] = ['played', 'scattered']
 const seeds = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
@@ -30,4 +30,13 @@ describe('a seed gives one position', () => {
       }
     }, 60_000)
   }
+})
+
+describe('a seed as a player types it', () => {
+  test('a whole number from 0 to MAX_SEED, in digits', () => {
+    expect(parseSeed('0')).toBe(0)
+    expect(parseSeed(' 42 ')).toBe(42)
+    expect(parseSeed(String(MAX_SEED))).toBe(MAX_SEED)
+    for (const t of ['', ' ', '-1', '1.5', '1e3', '0x10', 'abc', String(MAX_SEED + 1), '99999999999']) expect(parseSeed(t)).toBeNull()
+  })
 })

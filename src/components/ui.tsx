@@ -1,7 +1,12 @@
 import { useEffect, useId, useState, type ReactNode } from 'react'
+import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassButton } from '@/components/liquid-glass'
+import { GlassButton, setGlassTempo } from '@/components/liquid-glass'
 import { BALL_COLORS, isStripe } from '@/game/table'
+
+// Every glass motion on the site plays at the kit's quick tempo. Every page's island loads this file.
+setGlassTempo('quick')
 
 export const COL = 'mx-auto w-full max-w-[1280px] px-[max(5vw,16px)]'
 
@@ -48,19 +53,12 @@ export function BallIcon({ n, size = 20, number = false, className = '' }: { n: 
   )
 }
 
-export function BackIcon() {
+/** An icon alone, round: `w-10 !px-0` at `md` as the kit's docs write it, `w-12` at `lg` (a 48 px row). */
+export function BackButton({ href, label, size = 'md' }: { href: string; label: string; size?: 'md' | 'lg' }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M15 5l-7 7 7 7" />
-    </svg>
-  )
-}
-
-export function BackButton({ href, label }: { href: string; label: string }) {
-  return (
-    <GlassButton asChild size="md" material="clear" className="!px-0 w-10">
+    <GlassButton asChild size={size} material="clear" className={`!px-0 ${size === 'lg' ? 'w-12' : 'w-10'}`}>
       <a href={href} aria-label={label}>
-        <BackIcon />
+        <HugeiconsIcon icon={ArrowLeft01Icon} />
       </a>
     </GlassButton>
   )

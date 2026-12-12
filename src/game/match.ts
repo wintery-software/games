@@ -2,6 +2,7 @@
 
 import { think, type Level, type Plan } from './ai'
 import type { FromRoom, Live, Stroke, Table } from './net'
+import type { ReplayShot } from './position'
 import { cloneBalls, cueVelocity, DT, freeSpot, isMoving, kick, nearestPocket, newEvents, step, strike, type Ball, type Sim, type Spin } from './physics'
 import { Renderer, type Sinking } from './render'
 import { apply, groupBalls, judge, newBalls, newRules, other, targets, timeOut, type Foul, type Group, type Player, type Rules, type Verdict } from './rules'
@@ -27,6 +28,8 @@ export type Ui = {
   deadline: number | null
   /** The computer's turn, from the moment the balls stop till it strikes. */
   thinking: boolean
+  /** A seed's shots being played out before the game (see replay): the shot under way, of how many. */
+  replay: { shot: number; of: number } | null
 }
 
 /** A short message about the last shot. `text` is the plain wording; the other fields let the page colour it. */
@@ -77,6 +80,10 @@ const AI_PONDER = 1.5
 const AI_LOOK_MAX = 2.2
 
 const lookTime = (hard = 0.5) => Math.min(AI_LOOK_MAX, (AI_LOOK + hard * AI_PONDER) * (0.75 + Math.random() * 0.5))
+
+/** A replay runs this many times as fast as life, and the computer looks each shot over this long (s). */
+const REPLAY_SPEED = 4
+const REPLAY_LOOK = 0.2
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
@@ -136,6 +143,8 @@ export class Match {
   still: boolean
   /** Waiting for the players: drawn, but nobody can shoot until `begin()`. */
   held: boolean
+  /** Before the game: the shots that led to a seed's position, played out (see replay), and that position. */
+  replaying: { shots: ReplayShot[]; next: number; end: Table } | null = null
 
   // Online: this page plays one seat; the room plays every shot and has the last word on how it ended.
   seat: Player = 0
@@ -194,7 +203,7 @@ export class Match {
           const p = nearestPocket(b.x, b.y)
           this.sinking.push({ n: b.n, x: b.x, y: b.y, vx: b.vx, vy: b.vy, px: p.x, py: p.y, r: p.r, z: 0, vz: 0, speed, inside: false, knocked: false, t: 0, out: null })
         }
-        if (!this.soundOn) return
+        if (!this.loud()) return
         if (kind === 'ball') sound.ball(speed)
         else if (kind === 'cushion') sound.cushion(speed)
         // The pocket sounds when the ball hits it (see sink), a moment after this.
@@ -277,7 +286,13 @@ export class Match {
       spin: this.spin,
       deadline: this.turnEnds,
       thinking: this.ai !== null,
+      replay: this.replaying ? { shot: Math.max(1, this.replaying.next), of: this.replaying.shots.length } : null,
     }
+  }
+
+  /** Sounds play: they are on, and this is not a replay. */
+  private loud() {
+    return this.soundOn && !this.replaying
   }
 
   private emit() {
@@ -285,7 +300,7 @@ export class Match {
   }
 
   private note(body: NoteBody) {
-    if (this.mode === 'demo') return
+    if (this.mode === 'demo' || this.replaying) return
     this.onNote({ ...body, id: ++this.noteId } as Note)
   }
 
@@ -294,6 +309,7 @@ export class Match {
   /** Lets the held match start. */
   begin() {
     if (!this.held) return
+    this.skipReplay()
     this.held = false
     this.startClock()
     this.emit()
@@ -369,22 +385,57 @@ export class Match {
     this.emit()
   }
 
-  newGame() {
+  /** A new game: a fresh rack, or the table `from` (a seed's position, see position.ts) as it is there. */
+  newGame(from?: Table) {
     clearTimeout(this.restartTimer)
+    this.replaying = null
     const breaker = this.rules.winner === null ? 0 : other(this.rules.breaker)
-    this.balls = newBalls()
+    this.balls = from ? cloneBalls(from.balls) : newBalls()
     this.sim.balls = this.balls
-    this.rules = newRules(breaker)
+    this.rules = from ? { ...from.rules, groups: [...from.rules.groups] } : newRules(breaker)
     this.phase = 'aim'
     this.power = 0
     this.spin = { x: 0, y: 0 }
     this.sinking = []
     this.ai = null
+    this.drag = null
     this.renderer.newRack()
-    this.aimAtRack()
+    if (this.rules.breaking) this.aimAtRack()
+    else this.aimAtTarget()
     this.startClock()
     this.emit()
     this.maybeAi()
+  }
+
+  /**
+   * Before the game: plays `shots` (a seed's, see position.ts) on the table, REPLAY_SPEED times as
+   * fast and without sound, as the computer plays, and ends on `end`, the seed's position.
+   */
+  replay(shots: ReplayShot[], end: Table) {
+    if (!this.held || shots.length === 0) return this.newGame(end)
+    this.newGame(shots[0].from)
+    this.replaying = { shots, next: 0, end }
+    this.emit()
+  }
+
+  /** Ends a replay at once, on its position. */
+  skipReplay() {
+    if (this.replaying) this.newGame(this.replaying.end)
+  }
+
+  /** The replay's next shot, from the table it was played on; after the last, its position. */
+  private replayNext() {
+    const r = this.replaying!
+    const shot = r.shots[r.next++]
+    if (!shot) return this.newGame(r.end)
+    // The table as it was: the same as here, but for a bad break, which racks the balls anew at random.
+    this.balls = cloneBalls(shot.from.balls)
+    this.sim.balls = this.balls
+    this.rules = { ...shot.from.rules, groups: [...shot.from.rules.groups] }
+    if (this.rules.breaking) this.aimAtRack()
+    else this.aimAtTarget()
+    this.ai = { stage: 'think', t: 0, plan: shot.plan, look: REPLAY_LOOK }
+    this.emit()
   }
 
   // ── Online ──────────────────────────────────────────────────────────────────
@@ -662,14 +713,16 @@ export class Match {
   // ── The loop ────────────────────────────────────────────────────────────────
 
   private update(dt: number) {
+    if (this.replaying) dt *= REPLAY_SPEED
     this.time += dt
     // No cue on the table until the players are ready, nor while the cue ball is being placed. With
     // the cue ball in hand, the computer takes up its cue only once it has placed it and looked the shot over.
     const aiHand = this.ai?.stage === 'place' || this.ai?.stage === 'look' || (this.ai?.stage === 'think' && this.rules.ballInHand !== null)
     const placing = this.drag === 'cue' || aiHand || (this.theyPlace && !this.isHuman())
     const resting = this.ai?.stage === 'think' && this.ai.t < AI_REST * this.aiSlow()
-    // The cue only once the shot is being played: as the power is put on, and through the stroke.
-    const wantCue = !this.held && !placing && !resting && ((this.phase === 'aim' && this.power > 0) || this.phase === 'stroke') ? 1 : 0
+    // The cue only once the shot is being played: as the power is put on, and through the stroke
+    // (a replay's too, which plays while the match is held).
+    const wantCue = (!this.held || this.replaying !== null) && !placing && !resting && ((this.phase === 'aim' && this.power > 0) || this.phase === 'stroke') ? 1 : 0
     // In after a shot, gently; out the moment it strikes the cue ball, quickly.
     this.cueAlpha += (wantCue - this.cueAlpha) * Math.min(1, dt * (wantCue ? 7 : 14))
     // Close enough is there: a still picture needs no new frame.
@@ -697,6 +750,7 @@ export class Match {
     this.sink(dt)
 
     if (this.ai) this.stepAi(dt)
+    else if (this.replaying && this.phase === 'aim') this.replayNext()
     if (this.mode === 'online' && this.canControl()) this.sendLive(dt)
     if (this.turnEnds !== null && this.phase === 'aim' && performance.now() >= this.turnEnds) this.outOfTime()
   }
@@ -816,7 +870,7 @@ export class Match {
   private knock(s: Sinking, speed: number) {
     if (s.knocked || speed < 100) return
     s.knocked = true
-    if (this.soundOn) sound.pocket(s.speed)
+    if (this.loud()) sound.pocket(s.speed)
   }
 
   /**
@@ -842,7 +896,7 @@ export class Match {
     const from = this.streak.balls
     const good = !was.breaking && v.keep && !v.foul
     this.streak.balls = good ? from + potted : 0
-    if (!good || v.winner !== null || this.mode === 'demo' || !this.soundOn) return
+    if (!good || v.winner !== null || this.mode === 'demo' || !this.loud()) return
     if (potted >= 2 || (from < 4 && from + potted >= 4)) sound.nice()
   }
 
@@ -871,7 +925,7 @@ export class Match {
     } else {
       strike(this.sim, this.aim, this.power, this.spin)
     }
-    if (this.soundOn) sound.cue(this.power)
+    if (this.loud()) sound.cue(this.power)
     this.phase = 'moving'
     this.acc = 0
     this.emit()
@@ -992,7 +1046,11 @@ export class Match {
       this.ai = null
       this.aim = p.angle
       this.power = p.power
-      this.shoot()
+      if (!this.replaying) return this.shoot()
+      // A replay plays while the match is held, where shoot() does nothing.
+      this.phase = 'stroke'
+      this.strokeT = 0
+      this.emit()
     }
   }
 }

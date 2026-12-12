@@ -1,22 +1,25 @@
+import { ArrowLeft01Icon, EvilIcon, HashtagIcon, NeutralIcon, Settings01Icon, Share03Icon, SkullIcon, SmileIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { GlassButton, GlassCard, GlassLens } from '@/components/liquid-glass'
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
-import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { GlassActionButton } from '@/components/liquid-glass/glass-action-button'
 import { GlassPopover, GlassPopoverContent, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
-import { GlassTabs } from '@/components/liquid-glass/glass-tabs'
+import { GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSeparator, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassToast, GlassToaster, GlassToastTitle, toast } from '@/components/liquid-glass/glass-toast'
 import Confetti from '@/components/Confetti'
 import DevPanel from '@/components/DevPanel'
 import TableCanvas from '@/components/TableCanvas'
-import { BackButton, BackIcon, BallIcon } from '@/components/ui'
+import { BackButton, BallIcon } from '@/components/ui'
 import { LEVEL_NAME, LEVELS, type Level } from '@/game/ai'
 import type { Match, Note, Ui } from '@/game/match'
-import type { FromRoom } from '@/game/net'
+import type { FromRoom, Table } from '@/game/net'
+import { parseSeed, position } from '@/game/position'
 import { createRoom, lastRoom, RoomLink, roomToGoBackTo, userId } from '@/game/room'
 import type { Group } from '@/game/rules'
 import { askTilt, startTilt, tilt } from '@/game/tilt'
@@ -71,7 +74,7 @@ function ShotClock({ deadline, total }: { deadline: number; total: number }) {
  * Whose turn it is: the kit's travelling lens moves to the shooter. A player's pill carries the shot
  * clock; on the computer's turn, till it strikes, a light passes along its name.
  */
-function Turn({ names, tones, groups, turn, deadline, total, thinking }: { names: [string, string]; tones: [string, string]; groups: [Group | null, Group | null]; turn: 0 | 1 | null; deadline: number | null; total: number; thinking: boolean }) {
+function Turn({ names, marks, tones, groups, turn, deadline, total, thinking }: { names: [string, string]; marks: [React.ReactNode, React.ReactNode]; tones: [string, string]; groups: [Group | null, Group | null]; turn: 0 | 1 | null; deadline: number | null; total: number; thinking: boolean }) {
   return (
     <div role="radiogroup" aria-label="轮次" data-glass-host="" className="pointer-events-none relative isolate inline-flex items-center gap-1 rounded-full bg-black/[0.05] p-1 dark:bg-white/[0.08]">
       <GlassLens value={turn} />
@@ -82,6 +85,7 @@ function Turn({ names, tones, groups, turn, deadline, total, thinking }: { names
           {turn === i && thinking && <span className="absolute inset-0 z-10 rounded-full bg-sky-100 transition-opacity [[data-glass-moving]_&]:opacity-0 dark:bg-sky-900/70" />}
           {/* Red 3 and 11 stand for the groups: red reads on white and on dark glass, where yellow is lost on white. */}
           {groups[i] && <BallIcon n={groups[i] === 'solid' ? 3 : 11} size={16} className="relative z-20" />}
+          {marks[i] && <span className={`relative z-20 flex ${tones[i]}`}>{marks[i]}</span>}
           <span className={`relative z-20 text-[15px] font-semibold whitespace-nowrap ${turn === i && thinking ? 'thinking' : tones[i]}`}>{name}</span>
           {turn === i && deadline !== null && total > 0 && <ShotClock deadline={deadline} total={total} />}
         </span>
@@ -248,18 +252,18 @@ function SpinPad({ spin, enabled, onSpin, onCover }: { spin: SpinXY; enabled: bo
       </div>
     )
   }
-  // The button is the ball: its glass is the ball's size and lies under it, there only to grow into the popover.
+  // A round glass button, as the kit's docs write an icon alone, with the ball in it.
   return (
-    <div className={dim}>
-      <GlassPopover onOpenChange={onCover}>
-        <GlassPopoverTrigger className="!size-11 !border-0 !bg-transparent !px-0" aria-label="杆法">
-          <SpinFace spin={spin} size={44} />
-        </GlassPopoverTrigger>
-        <GlassPopoverContent over="edge" side="top" align="start" className="!w-auto !p-5">
+    <GlassPopover onOpenChange={onCover}>
+      <GlassPopoverTrigger className="w-12 px-0" aria-label="杆法" disabled={!enabled}>
+        <SpinFace spin={spin} size={32} />
+      </GlassPopoverTrigger>
+      <GlassPopoverContent over="edge" side="top" align="start">
+        <div className="flex justify-center">
           <SpinFace spin={spin} size={Math.min(220, Math.round(innerWidth * 0.56))} onSpin={onSpin} />
-        </GlassPopoverContent>
-      </GlassPopover>
-    </div>
+        </div>
+      </GlassPopoverContent>
+    </GlassPopover>
   )
 }
 
@@ -309,16 +313,6 @@ function waitForOpponent(vs: 'ai' | 'duo') {
   return new Promise<void>((done) => window.setTimeout(done, vs === 'ai' ? 600 : 0))
 }
 
-function ShareIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M12 3v12" />
-      <path d="M7.5 7.5L12 3l4.5 4.5" />
-      <path d="M5 12v6a2 2 0 002 2h10a2 2 0 002-2v-6" />
-    </svg>
-  )
-}
-
 /** The share sheet where there is one; else the link goes on the clipboard. */
 async function share(url: string) {
   if (navigator.share) {
@@ -347,13 +341,10 @@ async function share(url: string) {
 
 function RoomCode({ code }: { code: string }) {
   return (
-    <GlassCard className="flex h-10 items-center gap-2.5 rounded-full pr-1 pl-4">
-      <span className="text-[15px] text-slate-500 dark:text-slate-400">房间</span>
-      <span className="font-mono text-[17px] font-semibold tracking-[0.12em]">{code}</span>
-      <GlassButton size="sm" material="clear" className="w-8 !px-0" aria-label="分享" onClick={() => share(`${location.origin}/billiards/eight-ball/?room=${code}`)}>
-        <ShareIcon />
-      </GlassButton>
-    </GlassCard>
+    <GlassButton size="lg" material="clear" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${code}`} onClick={() => share(`${location.origin}/billiards/eight-ball/?room=${code}`)}>
+      <span className="font-normal text-slate-500 dark:text-slate-400">房间</span>
+      <span className="font-mono text-[17px] tracking-[0.12em]">{code}</span>
+    </GlassButton>
   )
 }
 
@@ -395,9 +386,9 @@ const REFUSAL: Record<Refusal, string> = {
  */
 function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover: (open: boolean) => void }) {
   return (
-    <GlassDropdownMenu over="edge" tempo="quick" onOpenChange={onCover}>
-      <GlassDropdownMenuTrigger className="!size-10 !px-0" aria-label="返回">
-        <BackIcon />
+    <GlassDropdownMenu over="edge" onOpenChange={onCover}>
+      <GlassDropdownMenuTrigger className="h-12 w-12 px-0" aria-label="返回">
+        <HugeiconsIcon icon={ArrowLeft01Icon} />
       </GlassDropdownMenuTrigger>
       {/* The harmless one first: it opens where the button was, under a second tap. */}
       <GlassDropdownMenuContent side="bottom" align="start">
@@ -413,10 +404,21 @@ function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover: (open: bo
 /** A level's own colour, where it has one: the unbeatable computer's name is a deep red. */
 const LEVEL_TONE: Partial<Record<Level, string>> = { unbeatable: 'text-red-700 dark:text-red-600' }
 
-/** A level's name, in its colour. */
+/** The computer's face at each level, from a smile to a skull. */
+const LEVEL_FACE = { easy: SmileIcon, normal: NeutralIcon, insane: EvilIcon, unbeatable: SkullIcon } satisfies Record<Level, unknown>
+
+function LevelFace({ level }: { level: Level }) {
+  return <HugeiconsIcon icon={LEVEL_FACE[level]} size={16} className="shrink-0" aria-hidden />
+}
+
+/** A level's face and name, in its colour. */
 function levelLabel(l: Level, text: string) {
-  const tone = LEVEL_TONE[l]
-  return tone ? <span className={tone}>{text}</span> : text
+  return (
+    <span className={`inline-flex items-center gap-2 ${LEVEL_TONE[l] ?? ''}`}>
+      <LevelFace level={l} />
+      {text}
+    </span>
+  )
 }
 
 /** The computer's seat before the game, as a lobby has it: who sits there, at what level. */
@@ -425,8 +427,7 @@ function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => 
   return (
     <GlassSelect
       label="电脑难度"
-      tempo="quick"
-      className={`!w-52 gap-0 [&>:first-child]:sr-only [&>button]:h-10 [&>button]:gap-2 ${level === 'unbeatable' ? '[&>button]:!text-red-700 dark:[&>button]:!text-red-600' : ''}`}
+      className={`!w-52 gap-0 [&>:first-child]:sr-only [&>button]:gap-2 ${level === 'unbeatable' ? '[&>button]:!text-red-700 dark:[&>button]:!text-red-600' : ''}`}
       options={LEVELS.map((l) => ({ value: l, label: levelLabel(l, `电脑 (${LEVEL_NAME[l]})`) }))}
       value={level}
       onValueChange={(v) => v && onLevel(v as Level)}
@@ -434,22 +435,62 @@ function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => 
   )
 }
 
-function GearIcon() {
+/**
+ * Before the game: a seed, to play its table (position.ts) instead of a fresh rack. Nothing changes
+ * till it is confirmed (the button, or Enter); an empty seed is a fresh rack. The button shows the
+ * seed in force.
+ */
+function SeedPicker({ text, seed, onText, onApply, onCover }: { text: string; seed: number | null; onText: (t: string) => void; onApply: () => void; onCover: (open: boolean) => void }) {
+  const [open, setOpen] = useState(false)
+  const bad = text !== '' && parseSeed(text) === null
+  const show = (o: boolean) => {
+    setOpen(o)
+    onCover(o)
+  }
+  const apply = () => {
+    if (bad) return
+    onApply()
+    show(false)
+  }
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M12.22 2h-.44a2 2 0 00-2 2v.18a2 2 0 01-1 1.73l-.43.25a2 2 0 01-2 0l-.15-.08a2 2 0 00-2.73.73l-.22.38a2 2 0 00.73 2.73l.15.1a2 2 0 011 1.72v.51a2 2 0 01-1 1.74l-.15.09a2 2 0 00-.73 2.73l.22.38a2 2 0 002.73.73l.15-.08a2 2 0 012 0l.43.25a2 2 0 011 1.73V20a2 2 0 002 2h.44a2 2 0 002-2v-.18a2 2 0 011-1.73l.43-.25a2 2 0 012 0l.15.08a2 2 0 002.73-.73l.22-.39a2 2 0 00-.73-2.73l-.15-.08a2 2 0 01-1-1.74v-.5a2 2 0 011-1.74l.15-.09a2 2 0 00.73-2.73l-.22-.38a2 2 0 00-2.73-.73l-.15.08a2 2 0 01-2 0l-.43-.25a2 2 0 01-1-1.73V4a2 2 0 00-2-2z" />
-      <circle cx="12" cy="12" r="3" />
-    </svg>
+    <GlassPopover open={open} onOpenChange={show}>
+      <GlassPopoverTrigger aria-label="种子" className={seed === null ? 'w-12 px-0' : ''}>
+        <HugeiconsIcon icon={HashtagIcon} />
+        {seed}
+      </GlassPopoverTrigger>
+      <GlassPopoverContent over="edge" side="bottom" align="end">
+        <GlassInput
+          aria-label="种子"
+          placeholder="种子"
+          inputMode="numeric"
+          autoComplete="off"
+          maxLength={10}
+          aria-invalid={bad}
+          className="w-full"
+          clearLabel="清除"
+          value={text}
+          onValueChange={(v: string) => onText(v.replace(/\D/g, '').slice(0, 10))}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return
+            e.preventDefault()
+            apply()
+          }}
+        />
+        <GlassButton material="tinted" disabled={bad} className="w-full bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950" onClick={apply}>
+          确定
+        </GlassButton>
+      </GlassPopoverContent>
+    </GlassPopover>
   )
 }
 
 /**
- * The game's settings, in a popover from the header: this player's, then the game's (the lines
- * after contact, the shot clock; the computer's level is chosen above the table, before the game).
- * The game's hold still while a game is played, in every mode; online they are the room's, which
- * only its creator can change.
+ * The game's settings, in a menu from the header: this player's, then the game's (the lines after
+ * contact, the shot clock; the computer's level is chosen above the table, before the game). The
+ * game's hold still while a game is played, in every mode; online they are the room's, which only
+ * its creator can change.
  */
-function SettingsPanel({
+function SettingsMenu({
   settings,
   onChange,
   assist,
@@ -457,7 +498,6 @@ function SettingsPanel({
   clock,
   onClock,
   roomLocked,
-  dark,
   onCover,
 }: {
   onCover: (open: boolean) => void
@@ -470,54 +510,48 @@ function SettingsPanel({
   clock: number
   onClock: (seconds: number) => void
   roomLocked: boolean
-  dark: boolean
 }) {
-  const color = dark ? '#38bdf8' : '#0369a1'
-  const theme = dark ? 'dark' : 'light'
-  const row = 'flex items-center px-1 [&>div]:w-full [&>div]:justify-between'
-  const seconds = clock || settings.clock
   const coarse = useCoarse()
   return (
-    <GlassPopover onOpenChange={onCover}>
-      <GlassPopoverTrigger className="!size-10 !px-0" aria-label="设置">
-        <GearIcon />
-      </GlassPopoverTrigger>
-      <GlassPopoverContent over="edge" side="bottom" align="end" className="w-64">
-        <div className={row}>
-          <Switch label="音乐" labelSide="left" size="sm" color={color} theme={theme} checked={settings.music} onChange={(v) => onChange({ music: v })} />
-        </div>
-        <div className={row}>
-          <Switch label="音效" labelSide="left" size="sm" color={color} theme={theme} checked={settings.effects} onChange={(v) => onChange({ effects: v })} />
-        </div>
-        <div className={row}>
-          <Switch label="击球按钮" labelSide="left" size="sm" color={color} theme={theme} checked={settings.shootButton} onChange={(v) => onChange({ shootButton: v })} />
-        </div>
+    <GlassMenu onOpenChange={(open) => onCover(open)}>
+      <GlassMenuTrigger aria-label="设置" className="w-12 px-0">
+        <HugeiconsIcon icon={Settings01Icon} />
+      </GlassMenuTrigger>
+      <GlassMenuContent align="end">
+        <GlassMenuCheckboxItem value="music" checked={settings.music} onCheckedChange={(v) => onChange({ music: v })}>
+          音乐
+        </GlassMenuCheckboxItem>
+        <GlassMenuCheckboxItem value="effects" checked={settings.effects} onCheckedChange={(v) => onChange({ effects: v })}>
+          音效
+        </GlassMenuCheckboxItem>
+        <GlassMenuCheckboxItem value="shootButton" checked={settings.shootButton} onCheckedChange={(v) => onChange({ shootButton: v })}>
+          击球按钮
+        </GlassMenuCheckboxItem>
         {coarse && (
-          <div className={row}>
-            <Switch label="重力感应" labelSide="left" size="sm" color={color} theme={theme} checked={settings.tilt} onChange={(v) => onChange({ tilt: v })} />
-          </div>
+          <GlassMenuCheckboxItem value="tilt" checked={settings.tilt} onCheckedChange={(v) => onChange({ tilt: v })}>
+            重力感应
+          </GlassMenuCheckboxItem>
         )}
-        <div role="separator" className="mx-1 h-px bg-slate-900/10 dark:bg-white/10" />
-        <div inert={roomLocked} className={`flex flex-col gap-3 transition-opacity ${roomLocked ? 'opacity-40' : ''}`}>
-          <div className={row}>
-            <Switch label="击球后轨迹" labelSide="left" size="sm" color={color} theme={theme} checked={assist} onChange={onAssist} />
-          </div>
-          <div className={row}>
-            <Switch label="倒计时" labelSide="left" size="sm" color={color} theme={theme} checked={clock > 0} onChange={(v) => onClock(v ? seconds : 0)} />
-          </div>
-          {clock > 0 && (
-            <GlassTabs
-              aria-label="每杆秒数"
-              size="sm"
-              className="w-full [&>*]:flex-1"
-              options={CLOCKS.map((n) => ({ value: String(n), label: `${n} 秒` }))}
-              value={String(clock)}
-              onValueChange={(v) => onClock(Number(v))}
-            />
-          )}
-        </div>
-      </GlassPopoverContent>
-    </GlassPopover>
+        <GlassMenuSeparator />
+        <GlassMenuCheckboxItem value="assist" disabled={roomLocked} checked={assist} onCheckedChange={onAssist}>
+          碰撞后走向
+        </GlassMenuCheckboxItem>
+        <GlassMenuSeparator />
+        <GlassMenuGroup>
+          <GlassMenuLabel>倒计时</GlassMenuLabel>
+          <GlassMenuRadioGroup value={String(clock)} onValueChange={(v) => onClock(Number(v))}>
+            <GlassMenuRadioItem value="0" disabled={roomLocked}>
+              关
+            </GlassMenuRadioItem>
+            {CLOCKS.map((n) => (
+              <GlassMenuRadioItem key={n} value={String(n)} disabled={roomLocked}>
+                {n} 秒
+              </GlassMenuRadioItem>
+            ))}
+          </GlassMenuRadioGroup>
+        </GlassMenuGroup>
+      </GlassMenuContent>
+    </GlassMenu>
   )
 }
 
@@ -544,13 +578,15 @@ export default function EightBall() {
       return next
     })
 
+  // Who is who, and no more: the turn pill shows whose turn it is (the computer's level is chosen
+  // before the game, and its colour marks the hardest).
   const names: [string, string] = (() => {
-    if (vs === 'ai') return ['你', `电脑 (${LEVEL_NAME[settings.level]})`]
+    if (vs === 'ai') return ['你', '电脑']
     if (vs === 'duo') return ['玩家 1', '玩家 2']
     const n: [string, string] = ['', '']
     const them = ids[seat === 0 ? 1 : 0]
     n[seat] = '你'
-    n[seat === 0 ? 1 : 0] = them ? `用户 ${them}` : ''
+    n[seat === 0 ? 1 : 0] = them ? '对手' : ''
     return n
   })()
   const match = useRef<Match | null>(null)
@@ -795,6 +831,21 @@ export default function EightBall() {
 
   const canControl = started && !!ui && ui.human && ui.phase === 'aim' && ui.winner === null
 
+  // Off line, before the game: a seed, once confirmed, sets the table (position.ts); a played one
+  // comes by its shots, played out fast. Another game starts from it again.
+  const [seedText, setSeedText] = useState('')
+  const [seed, setSeed] = useState<number | null>(null)
+  const from = useRef<Table | undefined>(undefined)
+  const applySeed = () => {
+    const n = seedText === '' ? null : parseSeed(seedText)
+    if (started || (seedText !== '' && n === null)) return
+    const table = n === null ? undefined : position(n)
+    from.current = table
+    setSeed(n)
+    if (table?.replay) match.current?.replay(table.replay, table)
+    else match.current?.newGame(table)
+  }
+
   // Keyboard: arrows aim, space charges and shoots.
   const charging = useRef<number | null>(null)
   useEffect(() => {
@@ -880,9 +931,14 @@ export default function EightBall() {
     setConfetti((n) => n + 1)
     sound.cheer()
   }
+  // The replay's progress, kept while its pill goes away.
+  const lastReplay = useRef({ shot: 1, of: 1 })
+  if (ui?.replay) lastReplay.current = ui.replay
+  const replay = lastReplay.current
+
   const again = vs === 'online' ? rematch : async () => {
     unlock()
-    window.setTimeout(() => match.current?.newGame(), 450)
+    window.setTimeout(() => match.current?.newGame(from.current), 450)
   }
 
   return (
@@ -896,11 +952,12 @@ export default function EightBall() {
       </GlassToaster>
 
       <header className="flex items-center gap-3 px-[max(3vw,12px)] pt-[max(14px,env(safe-area-inset-top))]">
-        {vs === 'online' ? <LeaveMenu onQuit={quit} onCover={(o) => match.current?.setCovered(o)} /> : <BackButton href="/billiards/" label="返回" />}
+        {vs === 'online' ? <LeaveMenu onQuit={quit} onCover={(o) => match.current?.setCovered(o)} /> : <BackButton href="/billiards/" label="返回" size="lg" />}
         <div className="flex min-w-0 flex-1 justify-center">
           <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
             <Turn
               names={names}
+              marks={[null, vs === 'ai' ? <LevelFace level={settings.level} /> : null]}
               tones={['', vs === 'ai' ? (LEVEL_TONE[settings.level] ?? '') : '']}
               groups={ui?.groups ?? [null, null]}
               turn={ui ? (ui.winner ?? ui.turn) : null}
@@ -910,20 +967,21 @@ export default function EightBall() {
             />
           </div>
         </div>
-        <SettingsPanel onCover={(o) => match.current?.setCovered(o)} settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} dark={dark} />
+        <SettingsMenu onCover={(o) => match.current?.setCovered(o)} settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />
       </header>
 
       {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
-      <div ref={row} className="mt-3 grid h-10 justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1">
+      <div ref={row} className="mt-3 grid h-12 items-center justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1">
         <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '340ms' } as React.CSSProperties}>
           {ui && ui.winner === null && <Targets balls={ui.targets} />}
         </div>
         <Pop show={over} delay="250ms">
           <GlassCard className="flex h-10 items-center rounded-full px-5 text-[15px] font-semibold">{winText}</GlassCard>
         </Pop>
-        {vs === 'ai' && readyShown && (
-          <div inert={started} className={`leave ${started ? 'leave-out' : ''}`}>
-            <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />
+        {vs !== 'online' && readyShown && (
+          <div inert={started} className={`leave flex items-center gap-2 ${started ? 'leave-out' : ''}`}>
+            {vs === 'ai' && <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />}
+            <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />
           </div>
         )}
         {/* Online, before the game: the room's code and its link, to send to the other player. */}
@@ -935,6 +993,20 @@ export default function EightBall() {
       </div>
 
       <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1">
+        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center [&_button]:pointer-events-auto">
+          <Pop show={!started && !!ui?.replay}>
+            <div className="flex items-center gap-2">
+              <GlassCard className="flex h-10 items-center rounded-full px-4">
+                <span className="text-[15px] font-semibold tabular-nums">
+                  {replay.shot} / {replay.of}
+                </span>
+              </GlassCard>
+              <GlassButton size="md" material="clear" onClick={() => match.current?.skipReplay()}>
+                跳过
+              </GlassButton>
+            </div>
+          </Pop>
+        </div>
         <TableCanvas
           mode={vs}
           names={names}

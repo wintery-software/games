@@ -44,7 +44,7 @@ export default function BilliardsMenu() {
     <div className="flex min-h-dvh flex-col">
       <header className={`${COL} flex items-center justify-between gap-4 pt-[max(22px,env(safe-area-inset-top))]`}>
         <div className="flex items-center gap-4">
-          <BackButton href="/" label="返回" />
+          <BackButton href="/" label="返回" size="lg" />
           <h1 className="text-[22px] font-semibold tracking-[-0.02em]">台球</h1>
         </div>
         <Clock />
