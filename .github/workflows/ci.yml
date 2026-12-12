@@ -16,6 +16,8 @@ jobs:
           node-version: 26
           cache: npm
       - run: npm ci
+      # Astro writes the types of import.meta.env and the like into .astro/, which git does not keep.
+      - run: npx astro sync
       - run: npx tsc --noEmit -p .
       # Each computer level against the one below it (see test/levels.test.ts).
       - run: npm test
