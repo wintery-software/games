@@ -56,9 +56,10 @@ export function BackIcon() {
   )
 }
 
-export function BackButton({ href, label }: { href: string; label: string }) {
+/** An icon alone, round: `w-10 !px-0` at `md` as the kit's docs write it, `w-12` at `lg` (a 48 px row). */
+export function BackButton({ href, label, size = 'md' }: { href: string; label: string; size?: 'md' | 'lg' }) {
   return (
-    <GlassButton asChild size="md" material="clear" className="!px-0 w-10">
+    <GlassButton asChild size={size} material="clear" className={`!px-0 ${size === 'lg' ? 'w-12' : 'w-10'}`}>
       <a href={href} aria-label={label}>
         <BackIcon />
       </a>

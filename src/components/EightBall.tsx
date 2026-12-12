@@ -2,11 +2,10 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { GlassButton, GlassCard, GlassLens } from '@/components/liquid-glass'
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
-import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { GlassActionButton } from '@/components/liquid-glass/glass-action-button'
 import { GlassPopover, GlassPopoverContent, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
-import { GlassTabs } from '@/components/liquid-glass/glass-tabs'
+import { GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSeparator, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
@@ -397,7 +396,7 @@ const REFUSAL: Record<Refusal, string> = {
 function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover: (open: boolean) => void }) {
   return (
     <GlassDropdownMenu over="edge" tempo="quick" onOpenChange={onCover}>
-      <GlassDropdownMenuTrigger className="!size-10 !px-0" aria-label="返回">
+      <GlassDropdownMenuTrigger className="h-12 w-12 px-0" aria-label="返回">
         <BackIcon />
       </GlassDropdownMenuTrigger>
       {/* The harmless one first: it opens where the button was, under a second tap. */}
@@ -427,7 +426,7 @@ function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => 
     <GlassSelect
       label="电脑难度"
       tempo="quick"
-      className={`!w-52 gap-0 [&>:first-child]:sr-only [&>button]:h-10 [&>button]:gap-2 ${level === 'unbeatable' ? '[&>button]:!text-red-700 dark:[&>button]:!text-red-600' : ''}`}
+      className={`!w-52 gap-0 [&>:first-child]:sr-only [&>button]:gap-2 ${level === 'unbeatable' ? '[&>button]:!text-red-700 dark:[&>button]:!text-red-600' : ''}`}
       options={LEVELS.map((l) => ({ value: l, label: levelLabel(l, `电脑 (${LEVEL_NAME[l]})`) }))}
       value={level}
       onValueChange={(v) => v && onLevel(v as Level)}
@@ -462,7 +461,7 @@ function SeedPicker({ text, seed, onText, onApply, onCover }: { text: string; se
   }
   return (
     <GlassPopover open={open} onOpenChange={show}>
-      <GlassPopoverTrigger aria-label="种子">
+      <GlassPopoverTrigger aria-label="种子" className={seed === null ? 'w-12 px-0' : ''}>
         <HashIcon />
         {seed}
       </GlassPopoverTrigger>
@@ -502,12 +501,12 @@ function GearIcon() {
 }
 
 /**
- * The game's settings, in a popover from the header: this player's, then the game's (the lines
- * after contact, the shot clock; the computer's level is chosen above the table, before the game).
- * The game's hold still while a game is played, in every mode; online they are the room's, which
- * only its creator can change.
+ * The game's settings, in a menu from the header: this player's, then the game's (the lines after
+ * contact, the shot clock; the computer's level is chosen above the table, before the game). The
+ * game's hold still while a game is played, in every mode; online they are the room's, which only
+ * its creator can change.
  */
-function SettingsPanel({
+function SettingsMenu({
   settings,
   onChange,
   assist,
@@ -515,7 +514,6 @@ function SettingsPanel({
   clock,
   onClock,
   roomLocked,
-  dark,
   onCover,
 }: {
   onCover: (open: boolean) => void
@@ -528,54 +526,48 @@ function SettingsPanel({
   clock: number
   onClock: (seconds: number) => void
   roomLocked: boolean
-  dark: boolean
 }) {
-  const color = dark ? '#38bdf8' : '#0369a1'
-  const theme = dark ? 'dark' : 'light'
-  const row = 'flex items-center px-1 [&>div]:w-full [&>div]:justify-between'
-  const seconds = clock || settings.clock
   const coarse = useCoarse()
   return (
-    <GlassPopover onOpenChange={onCover}>
-      <GlassPopoverTrigger className="!size-10 !px-0" aria-label="设置">
+    <GlassMenu onOpenChange={(open) => onCover(open)}>
+      <GlassMenuTrigger aria-label="设置" className="w-12 px-0">
         <GearIcon />
-      </GlassPopoverTrigger>
-      <GlassPopoverContent over="edge" side="bottom" align="end" className="w-64">
-        <div className={row}>
-          <Switch label="音乐" labelSide="left" size="sm" color={color} theme={theme} checked={settings.music} onChange={(v) => onChange({ music: v })} />
-        </div>
-        <div className={row}>
-          <Switch label="音效" labelSide="left" size="sm" color={color} theme={theme} checked={settings.effects} onChange={(v) => onChange({ effects: v })} />
-        </div>
-        <div className={row}>
-          <Switch label="击球按钮" labelSide="left" size="sm" color={color} theme={theme} checked={settings.shootButton} onChange={(v) => onChange({ shootButton: v })} />
-        </div>
+      </GlassMenuTrigger>
+      <GlassMenuContent align="end">
+        <GlassMenuCheckboxItem value="music" checked={settings.music} onCheckedChange={(v) => onChange({ music: v })}>
+          音乐
+        </GlassMenuCheckboxItem>
+        <GlassMenuCheckboxItem value="effects" checked={settings.effects} onCheckedChange={(v) => onChange({ effects: v })}>
+          音效
+        </GlassMenuCheckboxItem>
+        <GlassMenuCheckboxItem value="shootButton" checked={settings.shootButton} onCheckedChange={(v) => onChange({ shootButton: v })}>
+          击球按钮
+        </GlassMenuCheckboxItem>
         {coarse && (
-          <div className={row}>
-            <Switch label="重力感应" labelSide="left" size="sm" color={color} theme={theme} checked={settings.tilt} onChange={(v) => onChange({ tilt: v })} />
-          </div>
+          <GlassMenuCheckboxItem value="tilt" checked={settings.tilt} onCheckedChange={(v) => onChange({ tilt: v })}>
+            重力感应
+          </GlassMenuCheckboxItem>
         )}
-        <div role="separator" className="mx-1 h-px bg-slate-900/10 dark:bg-white/10" />
-        <div inert={roomLocked} className={`flex flex-col gap-3 transition-opacity ${roomLocked ? 'opacity-40' : ''}`}>
-          <div className={row}>
-            <Switch label="击球后轨迹" labelSide="left" size="sm" color={color} theme={theme} checked={assist} onChange={onAssist} />
-          </div>
-          <div className={row}>
-            <Switch label="倒计时" labelSide="left" size="sm" color={color} theme={theme} checked={clock > 0} onChange={(v) => onClock(v ? seconds : 0)} />
-          </div>
-          {clock > 0 && (
-            <GlassTabs
-              aria-label="每杆秒数"
-              size="sm"
-              className="w-full [&>*]:flex-1"
-              options={CLOCKS.map((n) => ({ value: String(n), label: `${n} 秒` }))}
-              value={String(clock)}
-              onValueChange={(v) => onClock(Number(v))}
-            />
-          )}
-        </div>
-      </GlassPopoverContent>
-    </GlassPopover>
+        <GlassMenuSeparator />
+        <GlassMenuCheckboxItem value="assist" disabled={roomLocked} checked={assist} onCheckedChange={onAssist}>
+          击球后轨迹
+        </GlassMenuCheckboxItem>
+        <GlassMenuSeparator />
+        <GlassMenuGroup>
+          <GlassMenuLabel>倒计时</GlassMenuLabel>
+          <GlassMenuRadioGroup value={String(clock)} onValueChange={(v) => onClock(Number(v))}>
+            <GlassMenuRadioItem value="0" disabled={roomLocked}>
+              关
+            </GlassMenuRadioItem>
+            {CLOCKS.map((n) => (
+              <GlassMenuRadioItem key={n} value={String(n)} disabled={roomLocked}>
+                {n} 秒
+              </GlassMenuRadioItem>
+            ))}
+          </GlassMenuRadioGroup>
+        </GlassMenuGroup>
+      </GlassMenuContent>
+    </GlassMenu>
   )
 }
 
@@ -974,7 +966,7 @@ export default function EightBall() {
       </GlassToaster>
 
       <header className="flex items-center gap-3 px-[max(3vw,12px)] pt-[max(14px,env(safe-area-inset-top))]">
-        {vs === 'online' ? <LeaveMenu onQuit={quit} onCover={(o) => match.current?.setCovered(o)} /> : <BackButton href="/billiards/" label="返回" />}
+        {vs === 'online' ? <LeaveMenu onQuit={quit} onCover={(o) => match.current?.setCovered(o)} /> : <BackButton href="/billiards/" label="返回" size="lg" />}
         <div className="flex min-w-0 flex-1 justify-center">
           <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
             <Turn
@@ -988,11 +980,11 @@ export default function EightBall() {
             />
           </div>
         </div>
-        <SettingsPanel onCover={(o) => match.current?.setCovered(o)} settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} dark={dark} />
+        <SettingsMenu onCover={(o) => match.current?.setCovered(o)} settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />
       </header>
 
       {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
-      <div ref={row} className="mt-3 grid h-10 justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1">
+      <div ref={row} className="mt-3 grid h-12 items-center justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1">
         <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '340ms' } as React.CSSProperties}>
           {ui && ui.winner === null && <Targets balls={ui.targets} />}
         </div>
