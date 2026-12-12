@@ -4,7 +4,7 @@ import { think, type Level, type Plan } from './ai'
 import type { FromRoom, Live, Stroke, Table } from './net'
 import { cloneBalls, cueVelocity, DT, freeSpot, isMoving, kick, nearestPocket, newEvents, step, strike, type Ball, type Sim, type Spin } from './physics'
 import { Renderer, type Sinking } from './render'
-import { apply, judge, newBalls, newRules, other, targets, timeOut, type Foul, type Group, type Player, type Rules, type Verdict } from './rules'
+import { apply, groupBalls, judge, newBalls, newRules, other, targets, timeOut, type Foul, type Group, type Player, type Rules, type Verdict } from './rules'
 import { sound, unlock } from './sound'
 import { D, HEAD_X, L, POCKET_DEPTH, R, W } from './table'
 
@@ -83,6 +83,8 @@ export class Match {
   cueFrom: { x: number; y: number } | null = null
   sinking: Sinking[] = []
   before: Ball[] = []
+  /** The crowd jeered this shot already: a scratch and a lost black 8 together get one jeer. */
+  private jeered = false
   time = 0
   acc = 0
   raf = 0
@@ -176,6 +178,7 @@ export class Match {
         if (kind === 'ball') sound.ball(speed)
         else if (kind === 'cushion') sound.cushion(speed)
         // The pocket sounds when the ball hits it (see sink), a moment after this.
+        else if (this.blunder(b.n)) this.jeer()
       },
     }
     this.aimAtRack()
@@ -776,8 +779,27 @@ export class Match {
     if (this.soundOn) sound.pocket(s.speed)
   }
 
+  /**
+   * A ball in a pocket that the crowd jeers, for either player: the cue ball, or the black 8 before
+   * the shooter's group is cleared (that loses the game). A small foul gets no jeer.
+   */
+  private blunder(n: number) {
+    if (this.mode === 'demo') return false
+    if (n === 0) return true
+    if (n !== 8 || this.rules.breaking) return false
+    const g = this.rules.groups[this.rules.turn]
+    return g === null || groupBalls(this.before, g).length > 0
+  }
+
+  private jeer() {
+    if (this.jeered) return
+    this.jeered = true
+    sound.jeer()
+  }
+
   private release() {
     this.before = cloneBalls(this.balls)
+    this.jeered = false
     const cue = this.balls.find((b) => b.n === 0)
     this.cueFrom = cue ? { x: cue.x, y: cue.y } : null
     if (this.mode === 'online') {

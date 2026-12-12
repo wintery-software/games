@@ -5,7 +5,10 @@
 // by Za-Games. cushion: 42364 "pool-ball-bounce-off-rail" and cue: 42365 "pool-ball-strike" by
 // mccarthy@bedmas.com. pocket-1, pocket-2: 763601 "Pool Ball Sinking" by ChloePieterse.
 // The crowd, also CC0 on Freesound: aww: 124996 "aww.wav" by phmiller42 (a small audience's
-// pity moan). cheer: 333404 "Cheer 2.wav" by jayfrosting (a small audience cheering).
+// pity moan). cheer: 333404 "Cheer 2.wav" by jayfrosting (a small audience cheering). From the
+// same audience, cut to their first seconds: boo-1, boo-2, boo-3: 333391 "Boo 1 very angry",
+// 333388 "Boo 4 disapproval", 333390 "Boo 2 disgusted"; jeer-1, jeer-2: 333393 "Boo 5 only a
+// couple people", 333389 "Boo 3 surprised".
 //
 // Browsers only start audio from a user gesture, and iOS also needs a sound played inside that
 // gesture and plays Web Audio through the ringer channel unless the page asks for playback.
@@ -40,8 +43,11 @@ const POT_RATTLE = 0.8
 let ctx: AudioContext | null = null
 let out: AudioNode | null = null
 let clips: Partial<Record<Kind, AudioBuffer[]>> = {}
-type Crowd = 'aww' | 'cheer'
-const crowd: Partial<Record<Crowd, AudioBuffer>> = {}
+type Crowd = 'aww' | 'cheer' | 'boo' | 'jeer'
+/** Each reaction's recordings: one of them, never the same twice running when there are more. */
+const CROWD: Record<Crowd, string[]> = { aww: ['aww'], cheer: ['cheer'], boo: ['boo-1', 'boo-2', 'boo-3'], jeer: ['jeer-1', 'jeer-2'] }
+const crowd: Partial<Record<Crowd, AudioBuffer[]>> = {}
+const lastTake: Partial<Record<Crowd, number>> = {}
 /** Table sounds and the crowd off. */
 let muted = false
 let musicOff = false
@@ -175,32 +181,74 @@ async function load(c: AudioContext) {
       )
       clips = { ...clips, [kind]: bufs }
     }),
-    ...(['aww', 'cheer'] as Crowd[]).map(async (name) => {
-      const res = await fetch(`${base}/sounds/${name}.mp3`)
-      crowd[name] = await c.decodeAudioData(await res.arrayBuffer())
+    ...(Object.keys(CROWD) as Crowd[]).map(async (name) => {
+      crowd[name] = await Promise.all(
+        CROWD[name].map(async (file) => {
+          const res = await fetch(`${base}/sounds/${file}.mp3`)
+          return c.decodeAudioData(await res.arrayBuffer())
+        }),
+      )
     }),
   ])
 }
 
-/** The people round the table: one reaction at a time, a moment after what they react to. */
-let crowdVoice: AudioBufferSourceNode | null = null
+/**
+ * The people round the table: one reaction at a time, a moment after what they react to. Each
+ * clip ends in a long fade, and the hall (a reverb) carries on a moment after it; a reaction cut
+ * short by the next fades out over CROWD_OUT seconds.
+ */
+const CROWD_OUT = 0.6
+let crowdVoice: { src: AudioBufferSourceNode; gain: GainNode } | null = null
+let hall: { input: GainNode } | null = null
+
+/** A hall's reverb: a burst of noise dying away over about two seconds, a little of it mixed in. */
+function makeHall(c: AudioContext, to: AudioNode) {
+  const len = Math.round(c.sampleRate * 2.2)
+  const ir = c.createBuffer(2, len, c.sampleRate)
+  for (let ch = 0; ch < 2; ch++) {
+    const d = ir.getChannelData(ch)
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.exp((-i / c.sampleRate) * 3.2)
+  }
+  const verb = c.createConvolver()
+  verb.buffer = ir
+  const wet = c.createGain()
+  wet.gain.value = 0.22
+  const input = c.createGain()
+  input.connect(to)
+  input.connect(verb).connect(wet).connect(to)
+  return { input }
+}
+
 function cheerOrSigh(name: Crowd, delay: number, level: number) {
   if (!ctx || !out || muted || ctx.state !== 'running') return
-  const buf = crowd[name]
-  if (!buf) return
-  crowdVoice?.stop()
+  const takes = crowd[name]
+  if (!takes?.length) return
+  let take = Math.floor(Math.random() * takes.length)
+  if (takes.length > 1 && take === lastTake[name]) take = (take + 1 + Math.floor(Math.random() * (takes.length - 1))) % takes.length
+  lastTake[name] = take
+  const buf = takes[take]
+  const now = ctx.currentTime
+  if (crowdVoice) {
+    const { src, gain } = crowdVoice
+    gain.gain.cancelScheduledValues(now)
+    gain.gain.setValueAtTime(gain.gain.value, now)
+    gain.gain.linearRampToValueAtTime(0, now + CROWD_OUT)
+    src.stop(now + CROWD_OUT)
+  }
+  hall ??= makeHall(ctx, out)
   const src = ctx.createBufferSource()
   src.buffer = buf
   src.playbackRate.value = 0.97 + Math.random() * 0.06
   const gain = ctx.createGain()
   gain.gain.value = level
-  src.connect(gain).connect(out)
+  src.connect(gain).connect(hall.input)
+  const voice = { src, gain }
   src.onended = () => {
     src.disconnect()
-    if (crowdVoice === src) crowdVoice = null
+    if (crowdVoice === voice) crowdVoice = null
   }
-  crowdVoice = src
-  src.start(ctx.currentTime + delay)
+  crowdVoice = voice
+  src.start(now + delay)
 }
 
 /**
@@ -304,4 +352,8 @@ export const sound = {
   aww: () => cheerOrSigh('aww', 0.25, 0.75),
   /** Somebody at this screen won. */
   cheer: () => cheerOrSigh('cheer', 0.1, 0.8),
+  /** Nobody at this screen won: the computer or the other player online did. */
+  boo: () => cheerOrSigh('boo', 0.2, 0.8),
+  /** A big mistake by either player: the cue ball down, or the black 8 down too early. */
+  jeer: () => cheerOrSigh('jeer', 0.35, 0.7),
 }
