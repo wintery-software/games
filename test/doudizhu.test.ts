@@ -133,6 +133,19 @@ describe('a deal', () => {
     expect(t.snap().shown).toHaveLength(3)
   })
 
+  test('every step shows whose turn it is after it', () => {
+    for (let g = 0; g < 20; g++) {
+      const t = new Table({ rnd: seeded(300 + g) })
+      t.deal()
+      t.drain()
+      while (t.phase !== 'done') {
+        playBot(t, t.turn)
+        const steps = t.drain()
+        expect(steps[steps.length - 1].snap.turn).toBe(t.turn)
+      }
+    }
+  })
+
   test('a 3 ends the bidding; nobody bidding deals again', () => {
     const t = new Table({ rnd: seeded(3) })
     t.deal()

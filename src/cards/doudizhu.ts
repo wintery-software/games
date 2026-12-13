@@ -412,14 +412,14 @@ export class Table {
   bid(s: number, n: number) {
     if (!this.canBid(s, n)) return false
     this.bids[s] = n
+    // The next to bid, if the bidding goes on: the step shows whose turn it is now.
+    const t = next(s)
+    const more = n !== 3 && this.bids[t] === null
+    this.turn = more ? t : -1
     this.emit('bid')
+    if (more) return true
     if (n === 3) {
       this.crown(s)
-      return true
-    }
-    const t = next(s)
-    if (this.bids[t] === null) {
-      this.turn = t
       return true
     }
     // Everybody has bid once.
