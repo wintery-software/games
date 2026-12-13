@@ -124,11 +124,11 @@ function Targets({ balls, upright }: { balls: number[]; upright?: boolean }) {
  */
 function Power({ power, enabled, dark, button, onPower, onShoot }: { power: number; enabled: boolean; dark: boolean; button: boolean; onPower: (p: number) => void; onShoot: () => void }) {
   return (
-    // Held sideways, in the controls' column (SIDE wide), the strike button over the slider.
+    // Held sideways, in the controls' column, the strike button over the slider (short: the table has the width).
     <div className={`flex items-center gap-4 transition-opacity duration-300 landscape-phone:flex-col-reverse landscape-phone:items-center landscape-phone:gap-3 ${enabled ? '' : 'pointer-events-none opacity-50'}`}>
       <div
         // The label is for screen readers only: the cue drawing back on the table says what this is.
-        className={`relative ${button ? 'w-[min(42vw,360px)]' : 'w-[min(56vw,420px)]'} landscape-phone:w-52 [&>div>div:first-child]:sr-only`}
+        className={`relative ${button ? 'w-[min(42vw,360px)]' : 'w-[min(56vw,420px)]'} landscape-phone:w-36 [&>div>div:first-child]:sr-only`}
         onPointerDown={() => unlock()}
         onPointerUp={button ? undefined : onShoot}
       >
@@ -965,7 +965,7 @@ export default function EightBall() {
         {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
         <div
           ref={row}
-          className="mt-3 grid h-12 items-center justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1 landscape-phone:absolute landscape-phone:top-[calc(var(--bar)+8px)] landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:z-10 landscape-phone:mt-0 landscape-phone:h-auto landscape-phone:w-52 landscape-phone:items-start landscape-phone:px-0"
+          className="mt-3 grid h-12 items-center justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1 landscape-phone:absolute landscape-phone:top-[calc(var(--bar)+8px)] landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:z-10 landscape-phone:mt-0 landscape-phone:h-auto landscape-phone:w-auto landscape-phone:items-start landscape-phone:justify-items-end landscape-phone:px-0"
         >
           {!sideways && (
             <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '340ms' } as React.CSSProperties}>
@@ -989,7 +989,7 @@ export default function EightBall() {
           )}
         </div>
 
-        <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1 landscape-phone:absolute landscape-phone:top-(--bar) landscape-phone:bottom-0 landscape-phone:left-[calc(max(12px,env(safe-area-inset-left))+72px)] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+216px)] landscape-phone:p-0">
+        <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1 landscape-phone:absolute landscape-phone:top-(--bar) landscape-phone:bottom-0 landscape-phone:left-[calc(max(12px,env(safe-area-inset-left))+72px)] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+152px)] landscape-phone:p-0">
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center [&_button]:pointer-events-auto">
             <Pop show={!started && !!ui?.replay}>
               <div className="flex items-center gap-2">
@@ -1029,7 +1029,7 @@ export default function EightBall() {
             </div>
           </div>
           {readyShown && (
-            <div inert={started} className={`leave pointer-events-auto self-center justify-self-center landscape-phone:flex landscape-phone:w-52 landscape-phone:justify-center landscape-phone:self-end landscape-phone:justify-self-end ${started ? 'leave-out' : ''}`}>
+            <div inert={started} className={`leave pointer-events-auto self-center justify-self-center landscape-phone:flex landscape-phone:w-36 landscape-phone:justify-center landscape-phone:self-end landscape-phone:justify-self-end ${started ? 'leave-out' : ''}`}>
               {/* No `sweep`: the page stays still, as it does for the notes. */}
               <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" successLabel="开始" onAction={ready}>
                 准备
@@ -1037,7 +1037,7 @@ export default function EightBall() {
             </div>
           )}
           {/* The game is over: the controls step aside for another game. */}
-          <div className="pointer-events-auto self-center justify-self-center landscape-phone:flex landscape-phone:w-52 landscape-phone:justify-center landscape-phone:self-end landscape-phone:justify-self-end">
+          <div className="pointer-events-auto self-center justify-self-center landscape-phone:flex landscape-phone:w-36 landscape-phone:justify-center landscape-phone:self-end landscape-phone:justify-self-end">
             <Pop show={over} delay="700ms">
               <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" onAction={again}>
                 再来一局
