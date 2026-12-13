@@ -3,6 +3,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { GlassButton, GlassCard, GlassLens } from '@/components/liquid-glass'
+import { useLandscapePhone } from '@/components/layout'
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
 import { GlassActionButton } from '@/components/liquid-glass/glass-action-button'
 import { GlassPopover, GlassPopoverContent, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
@@ -100,13 +101,17 @@ function Turn({ names, marks, tones, groups, turn, deadline, total, thinking }: 
   )
 }
 
-/** The balls the shooter may play, in number order. */
-function Targets({ balls }: { balls: number[] }) {
+/** The balls the shooter may play, in number order: in a row, or `upright`, in a column (two, past eight balls). */
+function Targets({ balls, upright }: { balls: number[]; upright?: boolean }) {
   return (
-    <GlassCard className="flex h-10 items-center gap-1 rounded-full px-3 sm:gap-1.5" aria-label="目标球" role="list">
+    <GlassCard
+      className={upright ? 'grid grid-flow-col grid-rows-[repeat(8,auto)] gap-1 rounded-full px-2.5 py-3' : 'flex h-10 items-center gap-1 rounded-full px-3 sm:gap-1.5'}
+      aria-label="目标球"
+      role="list"
+    >
       {balls.map((n) => (
         <span key={n} role="listitem" aria-label={String(n)} className="ball-in">
-          <BallIcon n={n} number size={22} className="max-sm:size-[19px]" />
+          <BallIcon n={n} number size={22} className={upright ? 'size-[19px]' : 'max-sm:size-[19px]'} />
         </span>
       ))}
     </GlassCard>
@@ -119,10 +124,11 @@ function Targets({ balls }: { balls: number[] }) {
  */
 function Power({ power, enabled, dark, button, onPower, onShoot }: { power: number; enabled: boolean; dark: boolean; button: boolean; onPower: (p: number) => void; onShoot: () => void }) {
   return (
-    <div className={`flex items-center gap-4 transition-opacity duration-300 ${enabled ? '' : 'pointer-events-none opacity-50'}`}>
+    // Held sideways, in the controls' column (SIDE wide), the strike button over the slider.
+    <div className={`flex items-center gap-4 transition-opacity duration-300 landscape-phone:flex-col-reverse landscape-phone:items-center landscape-phone:gap-3 ${enabled ? '' : 'pointer-events-none opacity-50'}`}>
       <div
         // The label is for screen readers only: the cue drawing back on the table says what this is.
-        className={`relative ${button ? 'w-[min(42vw,360px)]' : 'w-[min(56vw,420px)]'} [&>div>div:first-child]:sr-only`}
+        className={`relative ${button ? 'w-[min(42vw,360px)]' : 'w-[min(56vw,420px)]'} landscape-phone:w-52 [&>div>div:first-child]:sr-only`}
         onPointerDown={() => unlock()}
         onPointerUp={button ? undefined : onShoot}
       >
@@ -593,6 +599,7 @@ export default function EightBall() {
   /** Online: whether the room shows the lines after contact. */
   const [roomAssist, setRoomAssist] = useState(true)
   const dark = useDark()
+  const sideways = useLandscapePhone()
 
   // Glass measures its control with the page's transforms in, and only again when the control's
   // size changes: one measured while it scaled or slid in (.enter, .leave in global.css) would be
@@ -920,9 +927,18 @@ export default function EightBall() {
 
   return (
     <GameBase dev={DEV} statusBelow={row}>
-      <div className="flex h-dvh flex-col overflow-hidden pb-[max(12px,env(safe-area-inset-bottom))]">
+      {/* A phone held sideways (landscape-phone, components/layout.ts): the table between two columns, the
+          target balls and the spin at the left, the rest at the right, the power at the bottom of it. */}
+      <div className="flex h-dvh flex-col overflow-hidden pb-[max(12px,env(safe-area-inset-bottom))] landscape-phone:relative landscape-phone:block landscape-phone:pb-0">
         {/* Room for the top bar (Bar.tsx); in it, the two players in the middle and the settings at the end. */}
         <div aria-hidden className="h-(--bar) shrink-0" />
+        {sideways && (
+          <div className="absolute top-[calc(var(--bar)+8px)] left-[max(12px,env(safe-area-inset-left))] z-10 flex w-16 justify-center">
+            <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '340ms' } as React.CSSProperties}>
+              {ui && ui.winner === null && <Targets balls={ui.targets} upright />}
+            </div>
+          </div>
+        )}
         {vs === 'online' && (
           <BarBack>
             <LeaveMenu onQuit={quit} onCover={(o) => match.current?.setCovered(o)} />
@@ -947,15 +963,20 @@ export default function EightBall() {
         </BarEnd>
 
         {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
-        <div ref={row} className="mt-3 grid h-12 items-center justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1">
-          <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '340ms' } as React.CSSProperties}>
-            {ui && ui.winner === null && <Targets balls={ui.targets} />}
-          </div>
+        <div
+          ref={row}
+          className="mt-3 grid h-12 items-center justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1 landscape-phone:absolute landscape-phone:top-[calc(var(--bar)+8px)] landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:z-10 landscape-phone:mt-0 landscape-phone:h-auto landscape-phone:w-52 landscape-phone:items-start landscape-phone:px-0"
+        >
+          {!sideways && (
+            <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '340ms' } as React.CSSProperties}>
+              {ui && ui.winner === null && <Targets balls={ui.targets} />}
+            </div>
+          )}
           <Pop show={over} delay="250ms">
             <GlassCard className="flex h-10 items-center rounded-full px-5 text-[15px] font-semibold">{winText}</GlassCard>
           </Pop>
           {vs !== 'online' && readyShown && (
-            <div inert={started} className={`leave flex items-center gap-2 ${started ? 'leave-out' : ''}`}>
+            <div inert={started} className={`leave flex items-center gap-2 landscape-phone:flex-col landscape-phone:items-end ${started ? 'leave-out' : ''}`}>
               {vs === 'ai' && <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />}
               <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />
             </div>
@@ -968,7 +989,7 @@ export default function EightBall() {
           )}
         </div>
 
-        <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1">
+        <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1 landscape-phone:absolute landscape-phone:top-(--bar) landscape-phone:bottom-0 landscape-phone:left-[calc(max(12px,env(safe-area-inset-left))+72px)] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+216px)] landscape-phone:p-0">
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center [&_button]:pointer-events-auto">
             <Pop show={!started && !!ui?.replay}>
               <div className="flex items-center gap-2">
@@ -997,17 +1018,18 @@ export default function EightBall() {
         </main>
 
         {/* One place at the bottom: the ready button first; once both sides are ready, it leaves and the controls come in (.enter, .leave in global.css). */}
-        <div className="grid px-3 pt-1 pb-2 [&>*]:col-start-1 [&>*]:row-start-1">
-          <div inert={!started || over} className={`leave flex items-center justify-center gap-5 ${over ? 'leave-out' : ''}`}>
-            <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '380ms' } as React.CSSProperties}>
+        {/* Held sideways: the spin in the bottom left corner, the power and the buttons in the bottom right. */}
+        <div className="grid px-3 pt-1 pb-2 [&>*]:col-start-1 [&>*]:row-start-1 landscape-phone:pointer-events-none landscape-phone:absolute landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:bottom-[max(12px,env(safe-area-inset-bottom))] landscape-phone:left-[max(12px,env(safe-area-inset-left))] landscape-phone:z-10 landscape-phone:p-0">
+          <div inert={!started || over} className={`leave flex items-center justify-center gap-5 landscape-phone:items-end landscape-phone:justify-between ${over ? 'leave-out' : ''}`}>
+            <div className={`enter pointer-events-auto landscape-phone:flex landscape-phone:w-16 landscape-phone:justify-center ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '380ms' } as React.CSSProperties}>
               <SpinPad spin={ui?.spin ?? { x: 0, y: 0 }} enabled={canControl} onSpin={(s) => match.current?.setSpin(s)} onCover={(o) => match.current?.setCovered(o)} />
             </div>
-            <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '460ms' } as React.CSSProperties}>
+            <div className={`enter pointer-events-auto ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '460ms' } as React.CSSProperties}>
               <Power power={ui?.power ?? 0} enabled={canControl} dark={dark} button={settings.shootButton} onPower={(p) => match.current?.setPower(p)} onShoot={() => match.current?.shoot()} />
             </div>
           </div>
           {readyShown && (
-            <div inert={started} className={`leave self-center justify-self-center ${started ? 'leave-out' : ''}`}>
+            <div inert={started} className={`leave pointer-events-auto self-center justify-self-center landscape-phone:flex landscape-phone:w-52 landscape-phone:justify-center landscape-phone:self-end landscape-phone:justify-self-end ${started ? 'leave-out' : ''}`}>
               {/* No `sweep`: the page stays still, as it does for the notes. */}
               <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" successLabel="开始" onAction={ready}>
                 准备
@@ -1015,7 +1037,7 @@ export default function EightBall() {
             </div>
           )}
           {/* The game is over: the controls step aside for another game. */}
-          <div className="self-center justify-self-center">
+          <div className="pointer-events-auto self-center justify-self-center landscape-phone:flex landscape-phone:w-52 landscape-phone:justify-center landscape-phone:self-end landscape-phone:justify-self-end">
             <Pop show={over} delay="700ms">
               <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" onAction={again}>
                 再来一局
