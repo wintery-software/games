@@ -84,6 +84,20 @@
       "minimum": 20,
       "maximum": 70,
       "multipleOf": 1
+    },
+    "zoom": {
+      "description": "镜头 · 缩放（默认 1）",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 3,
+      "multipleOf": 0.05
+    },
+    "zoomTall": {
+      "description": "镜头 · 竖屏 · 缩放（默认 1.35）",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 3,
+      "multipleOf": 0.05
     }
   },
   "required": [

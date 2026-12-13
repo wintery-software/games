@@ -215,7 +215,7 @@ export class Room {
   private framed = 0
   private lastTick = 0
   /** The camera as it was when the seat changed, gliding from there to its new place (see setSeat). */
-  private glide: { pos: THREE.Vector3; quat: THREE.Quaternion; off: [number, number]; t0: number } | null = null
+  private glide: { pos: THREE.Vector3; quat: THREE.Quaternion; off: [number, number]; fov: number; t0: number } | null = null
   /** The device's lean the camera was last framed for. */
   private leaning = { x: 0, y: 0 }
   /** Each chip's copies for its smear, the i-th drawn over the ones before it (see drawChips). */
@@ -267,7 +267,7 @@ export class Room {
     const tune = (k: RenderingKey | keyof typeof T) => {
       if (isRenderingKey(k) || isRigKey(k)) applyRendering(k, renderingTuning.values, T, parts)
       else if (k === 'fov') this.camera.fov = T.fov
-      if (k === 'fov' || k === 'elevation' || k === 'elevationTall' || k === 'lean') this.frame(this.size.w, this.size.h)
+      if (k === 'fov' || k === 'elevation' || k === 'elevationTall' || k === 'zoom' || k === 'zoomTall' || k === 'lean') this.frame(this.size.w, this.size.h)
       this.dirty = true
     }
     for (const k of [...Object.keys(renderingTuning.values), ...Object.keys(T)] as (RenderingKey | keyof typeof T)[]) tune(k)
@@ -338,6 +338,7 @@ export class Room {
    */
   private frame(w: number, h: number) {
     const cam = this.camera
+    cam.fov = T.fov
     // From behind the player's own seat (the middle one's view, turned round the arc to it), or from the middle.
     const whole = this.me === null || (this.o.whole?.(w, h) ?? false)
     const turn = whole ? 0 : SEATS[this.me!]
@@ -358,30 +359,18 @@ export class Room {
     let half = reach ? Math.max(210, Math.min(reach, 210 + (aspect - 0.46) * 700)) : Math.max(300, Math.min(760, 300 + (aspect - 0.55) * 560))
     // Not sat down: every seat's circle in the picture, to choose one.
     if (this.me === null) half = Math.max(half, SEAT_R * Math.sin(SEATS[SEATS.length - 1]) + 90)
-    // From the tray (or, in close, from just over the dealer's cards) to the player's chips: as seen from
-    // the seat, the dealer's cards where they lie from it.
-    let z0 = reach ? DEALER[1] - CARD_H * 0.9 : TRAY.z - 30
-    if (reach && turn) {
-      for (const x of [DEALER[0] - CARD_W, DEALER[0] + 4 * DEALER_STEP + CARD_W]) {
-        for (const z of [DEALER[1] - CARD_H * 0.9, DEALER[1] + CARD_H / 2]) {
-          const [lx, lz] = turned(-turn, x, z)
-          z0 = Math.min(z0, lz)
-          half = Math.max(half, Math.abs(lx) + 30)
-        }
-      }
-    }
+    // From the tray (or, in close, from just over the dealer's cards) to the player's chips, framed as from
+    // the middle seat, then turned round the arc to the player's own (below): every seat seen from the same
+    // height and distance, as a player sits at each the same.
+    const z0 = reach ? DEALER[1] - CARD_H * 0.9 : TRAY.z - 30
     const z1 = BANK_Z + (this.o.compact ? 106 : 60)
-    const [tx, tz] = turned(turn, 0, (z0 + z1) / 2 + 10)
-    const target = new THREE.Vector3(tx, 0, tz)
+    const target = new THREE.Vector3(0, 0, (z0 + z1) / 2 + 10)
     const tall = Math.min(1, Math.max(0, (1.2 - aspect) / 0.6))
     const up = T.elevation + (T.elevationTall - T.elevation) * tall
-    const dir = new THREE.Vector3(Math.cos(up) * Math.sin(turn), Math.sin(up), Math.cos(up) * Math.cos(turn))
+    const dir = new THREE.Vector3(0, Math.sin(up), Math.cos(up))
     const pts = [
       [-half, 0, z0], [half, 0, z0], [-half, 0, z1], [half, 0, z1], [-half * 0.8, 60, z0], [half * 0.8, 60, z0],
-    ].map(([x, y, z]) => {
-      const [wx, wz] = turned(turn, x, z)
-      return new THREE.Vector3(wx, y, wz)
-    })
+    ].map(([x, y, z]) => new THREE.Vector3(x, y, z))
     let lo = -1
     let hi = 1
     let west = -1
@@ -411,20 +400,89 @@ export class Room {
       if (fits(mid)) far = mid
       else near = mid
     }
+    // Then nearer by the zoom (what is framed above fills the clear part at 1; past it, its edges go off it).
+    far /= T.zoom + (T.zoomTall - T.zoom) * tall
     fits(far)
     // Shift the lens (as a tilt-shift does) to put the table in the middle of the clear part.
     const shift = (yt + yb) / 2 - (hi + lo) / 2
     const across = (xl + xr) / 2 - (east + west) / 2
     this.framed = turn
-    // The player's own turn, from there: round the arc's middle, as the seats are, at the same height and distance.
-    const v = this.view
-    if (v) {
-      const a = turn + v
-      const [vx, vz] = turned(v, target.x, target.z)
+    // The player's own seat, and any turn they gave it, from there: round the arc's middle, as the seats
+    // are, at the same height and distance.
+    const a = turn + this.view
+    if (a) {
+      const [vx, vz] = turned(a, target.x, target.z)
       target.set(vx, 0, vz)
       dir.set(Math.cos(up) * Math.sin(a), Math.sin(up), Math.cos(up) * Math.cos(a))
       cam.position.copy(target).addScaledVector(dir, far)
       cam.lookAt(target)
+    }
+    cam.setViewOffset(w, h, (-across * w) / 2, (shift * h) / 2, w, h)
+    cam.updateMatrixWorld()
+    // In close from a seat off the middle, the dealer's cards lie off to one side and farther off: the camera
+    // stays where it is, as high as from any seat, turns its head to have them and the player's own place
+    // (the circle, the cards in front of it and the chips) in the middle of the picture, as the player
+    // there would, and widens the lens as far as it takes to have them all.
+    if (reach && turn) {
+      const near = (x: number, z: number) => {
+        const [px, pz] = turned(a, x, z)
+        return new THREE.Vector3(px, 0, pz)
+      }
+      const x0 = this.o.compact ? BANK_X0_COMPACT : BANK_X0
+      const keep = [
+        new THREE.Vector3(DEALER[0] - CARD_W / 2, 0, DEALER[1] - CARD_H / 2),
+        new THREE.Vector3(DEALER[0] + 3 * DEALER_STEP + CARD_W / 2, 0, DEALER[1] - CARD_H / 2),
+        new THREE.Vector3(DEALER[0] - CARD_W / 2, 0, DEALER[1] + CARD_H / 2),
+        new THREE.Vector3(DEALER[0] + 3 * DEALER_STEP + CARD_W / 2, 0, DEALER[1] + CARD_H / 2),
+        // The far end of a hand of three, laid out in front of the circle (see cardPose).
+        near(-CARD_W, SEAT[1] - 51 - CARD_H + 2 * FAN[1]),
+        near(CARD_W + 2 * FAN[0], SEAT[1] - 51 - CARD_H + 2 * FAN[1]),
+        near(x0 - CHIP_D / 2, BANK_Z + CHIP_D / 2),
+        near(x0 + 3 * BANK_STEP + CHIP_D / 2, BANK_Z + CHIP_D / 2),
+      ]
+      const box = () => {
+        cam.updateProjectionMatrix()
+        cam.updateMatrixWorld()
+        let [x1, x2, y1, y2] = [Infinity, -Infinity, Infinity, -Infinity]
+        for (const p of keep) {
+          const q = p.clone().project(cam)
+          x1 = Math.min(x1, q.x)
+          x2 = Math.max(x2, q.x)
+          y1 = Math.min(y1, q.y)
+          y2 = Math.max(y2, q.y)
+        }
+        return { x1, x2, y1, y2 }
+      }
+      const upright = new THREE.Vector3(0, 1, 0)
+      const aim = (axis: THREE.Vector3, angle: number) => {
+        target.sub(cam.position).applyAxisAngle(axis, angle).add(cam.position)
+        cam.lookAt(target)
+      }
+      // Turned and tilted till what it keeps is in the middle of the clear part (a few steps: each nearly there).
+      for (let i = 0; i < 4; i++) {
+        const b = box()
+        const halfV = THREE.MathUtils.degToRad(cam.fov) / 2
+        const halfH = Math.atan(Math.tan(halfV) * cam.aspect)
+        aim(upright, -((b.x1 + b.x2) / 2 - (xl + xr) / 2) * halfH)
+        cam.updateMatrixWorld()
+        const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0)
+        aim(right, ((b.y1 + b.y2) / 2 - (yb + yt) / 2) * halfV)
+      }
+      const fit = () => {
+        const b = box()
+        return b.x1 > xl * 0.94 && b.x2 < xr * 0.94 && b.y2 < yt - 0.06 && b.y1 > yb + 0.04
+      }
+      if (!fit()) {
+        let short = T.fov
+        let enough = T.fov + 50
+        for (let i = 0; i < 20; i++) {
+          cam.fov = (short + enough) / 2
+          if (fit()) enough = cam.fov
+          else short = cam.fov
+        }
+        cam.fov = enough
+      }
+      cam.updateProjectionMatrix()
       cam.updateMatrixWorld()
     }
     // Moved with the device's lean, to the side that rose, still looking at the same point: the table seen
@@ -464,6 +522,7 @@ export class Room {
     const r = a.r + (b.r - a.r) * k
     cam.position.set(Math.sin(angle) * r, a.y + (b.y - a.y) * k, ARC_Z + Math.cos(angle) * r)
     cam.quaternion.slerpQuaternions(g.quat, cam.quaternion.clone(), k)
+    cam.fov = g.fov + (cam.fov - g.fov) * k
     const ox = g.off[0] + ((cam.view?.offsetX ?? 0) - g.off[0]) * k
     const oy = g.off[1] + ((cam.view?.offsetY ?? 0) - g.off[1]) * k
     cam.setViewOffset(w, h, ox, oy, w, h)
@@ -529,7 +588,7 @@ export class Room {
     if (s === this.me) return
     const cam = this.camera
     // From where it is now (once there is a picture: not as the table first opens).
-    if (this.compiled && !this.o.still) this.glide = { pos: cam.position.clone(), quat: cam.quaternion.clone(), off: [cam.view?.offsetX ?? 0, cam.view?.offsetY ?? 0], t0: performance.now() }
+    if (this.compiled && !this.o.still) this.glide = { pos: cam.position.clone(), quat: cam.quaternion.clone(), off: [cam.view?.offsetX ?? 0, cam.view?.offsetY ?? 0], fov: cam.fov, t0: performance.now() }
     this.me = s
     this.view = 0
     this.viewBack = false
