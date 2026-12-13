@@ -125,10 +125,9 @@ function Targets({ balls, upright }: { balls: number[]; upright?: boolean }) {
  * further down (a finger pulled up from the bottom edge is the phone's own gesture), under the strike button.
  */
 function Power({ power, enabled, dark, button, upright, onPower, onShoot }: { power: number; enabled: boolean; dark: boolean; button: boolean; upright: boolean; onPower: (p: number) => void; onShoot: () => void }) {
-  // While a finger drags it across, the slider shows its own value: the match's comes back a frame or more late,
-  // and set into the slider then, it would pull the thumb back behind the finger.
-  const [held, setHeld] = useState<number | null>(null)
-  const holding = useRef(false)
+  // Held sideways, the slider is turned upright and its box reads the finger (UprightPower): what the slider reads
+  // itself, across, is wrong, so a value it sets is put right at once (a value passed in anew sets it back).
+  const [nudge, setNudge] = useState(0)
   const slider = (
     <RangeSlider
       label="力度"
@@ -136,17 +135,10 @@ function Power({ power, enabled, dark, button, upright, onPower, onShoot }: { po
       size="sm"
       color={dark ? '#38bdf8' : '#0369a1'}
       theme={dark ? 'dark' : 'light'}
-      value={held ?? Math.round(power * 100)}
-      onChange={(v) => {
-        if (holding.current) setHeld(v)
-        onPower(v / 100)
-      }}
+      value={Math.round(power * 100) + (upright ? (nudge % 2) * 1e-6 : 0)}
+      onChange={upright ? () => setNudge((n) => n + 1) : (v) => onPower(v / 100)}
     />
   )
-  const letGo = () => {
-    holding.current = false
-    setHeld(null)
-  }
   // Marks at 25, 50 and 75 under the track (the value runs the track's full width).
   const marks = [25, 50, 75].map((n) => <span key={n} aria-hidden className="pointer-events-none absolute bottom-0 h-1 w-px -translate-x-1/2 rounded-full bg-slate-400/70 dark:bg-slate-500" style={{ left: `${n}%` }} />)
   return (
@@ -173,16 +165,9 @@ function Power({ power, enabled, dark, button, upright, onPower, onShoot }: { po
       ) : (
         <div
           // The label is for screen readers only: the cue drawing back on the table says what this is.
-          className={`relative touch-none ${button ? 'w-[min(42vw,360px)]' : 'w-[min(56vw,420px)]'} [&>div>div:first-child]:sr-only`}
-          onPointerDown={() => {
-            unlock()
-            holding.current = true
-          }}
-          onPointerUp={() => {
-            letGo()
-            if (!button) onShoot()
-          }}
-          onPointerCancel={letGo}
+          className={`relative ${button ? 'w-[min(42vw,360px)]' : 'w-[min(56vw,420px)]'} [&>div>div:first-child]:sr-only`}
+          onPointerDown={() => unlock()}
+          onPointerUp={button ? undefined : onShoot}
         >
           {slider}
           {marks}
@@ -196,7 +181,7 @@ function Power({ power, enabled, dark, button, upright, onPower, onShoot }: { po
  * The power slider turned to run downwards (`children`: the slider, as it is laid out across), in a box as tall
  * as its length that reads the finger itself, up and down, as the slider reads it across: from the thumb, a
  * drag from where it is; elsewhere, straight there. A finger on the slider is the slider's too, so its thumb
- * turns to glass while held; the value is this box's, set after the slider's own (which reads across).
+ * turns to glass while held; the value is this box's alone (the slider's own, read across, is put right: Power).
  */
 function UprightPower({ power, onPower, onShoot, children }: { power: number; onPower: (p: number) => void; onShoot?: () => void; children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
@@ -221,9 +206,11 @@ function UprightPower({ power, onPower, onShoot, children }: { power: number; on
         drag.current = { id: e.pointerId, y0: f, from: near ? power : clamp(f) }
         if (!near) onPower(clamp(f))
       }}
-      onPointerMove={(e) => {
+      // Before the slider hears it (its moves are read across, a frame late): the finger's move is this box's alone.
+      onPointerMoveCapture={(e) => {
         const d = drag.current
         if (!d || e.pointerId !== d.id) return
+        e.stopPropagation()
         onPower(clamp(d.from + at(e).f - d.y0))
       }}
       onPointerUp={(e) => {
