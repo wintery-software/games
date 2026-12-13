@@ -105,7 +105,7 @@ function lerpAngle(a: number, b: number, t: number) {
  * dark room, rows of warm downlights in the ceiling, banks of slot machines glowing red, blue and
  * gold along the walls, and the bright light box right overhead.
  */
-function casino() {
+export function casino() {
   const scene = new THREE.Scene()
   const room = new THREE.Mesh(new THREE.BoxGeometry(30, 6, 30), new THREE.MeshBasicMaterial({ color: '#0c0908', side: THREE.BackSide }))
   room.position.y = 2

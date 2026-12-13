@@ -1,0 +1,682 @@
+// The dou dizhu table in 3D, seen from the player's own side, a little above their hand: the table
+// and the other two players' places beyond it, the player's own cards held up in front of the camera
+// (their faces to it, fanned across the bottom of the picture, in two rows on a narrow screen).
+//
+// It is lit as the blackjack room is (room.ts), by a light box over the table and a lamp straight
+// from it for the shadows, wide enough to take in the player's hand; the picture is the same film.
+//
+// The room plays the game's log (doudizhu.ts) back step by step: each step's snapshot is the table
+// as it should be, and every card moves from where it is to where the snapshot has it — out of the
+// deck to the hands, into the middle as it is played, onto the pile, and back into the deck.
+
+import * as THREE from 'three'
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
+
+import { CARD_H, CARD_W } from './art'
+import { FELT, buildDdzTable } from './ddzProps'
+import { ddzTuning } from './ddzTuning'
+import { seeded, type Card } from './deck'
+import { SEATS, type EventKind, type Snap, type TableCard, type TableEvent } from './doudizhu'
+import { CARD_T, backMaterial, buildFloor, cardGeometry, edgeMaterial, faceMaterial, setAnisotropy } from './props'
+import { casino } from './room'
+import { cardSound } from './sound'
+import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/game/rendering'
+import { Pacer } from '@/game/pace'
+import { Post } from '@/game/post'
+import { sceneReady } from '@/layouts/curtain'
+import { compileFor, quiet } from '@/game/warm'
+
+const T = ddzTuning.values
+/** At most this many device pixels in the picture (a 4K screen's), for the GPU. */
+const MAX_PX = 8.3e6
+
+/** Where the deck stands between deals, and the three cards lie during the bidding (mm). */
+const DECK: [number, number] = [0, -40]
+const BOTTOM: [number, number] = [0, -250]
+const BOTTOM_STEP = 76
+/** Played cards cleared away: a loose heap, face up, at the far side. */
+const PILE: [number, number] = [0, -330]
+/** A play's cards, a step apart (mm); each seat's play anchored towards its own side (by its seat as seen: 0 the player, 1 right, 2 left). */
+const PLAY_STEP = 19
+const PLAY_AT: [number, number][] = [
+  [0, 120],
+  [300, -110],
+  [-300, -230],
+]
+/** The others' hands: face down in a fan along their sides. */
+const HELD_X = 360
+const HELD_STEP = 13
+/** The player's own cards, as a fraction of a card's height: their rows' overlap, and how far a chosen card rises. */
+const ROW_RISE = 0.42
+const CHOSEN_RISE = 0.2
+/** Each card's step across its row, as a fraction of its width: the least it may be, and the most. */
+const STEP_MIN = 0.3
+const STEP_MAX = 0.44
+/** The hand's lowest point is kept this high over the baize (mm): it is held over the table, never through it. */
+const HAND_CLEAR = 140
+
+type Pose = { p: THREE.Vector3; q: THREE.Quaternion }
+
+/** Where a card belongs: each place's pose is worked out when it is needed (the player's hand moves with the camera). */
+type Slot =
+  | { at: 'deck'; i: number }
+  | { at: 'mine'; i: number; n: number; chosen: boolean }
+  | { at: 'held'; seat: number; i: number; n: number; up: boolean }
+  | { at: 'played'; seat: number; i: number; n: number }
+  | { at: 'bottom'; i: number; up: boolean }
+  | { at: 'pile'; i: number }
+
+type Move = { from: Pose; t0: number; dur: number; lift: number; done?: () => void }
+
+type CardObj = {
+  mesh: THREE.Mesh
+  /** The card it is now, once dealt (null: one of the deck's, face down). */
+  card: Card | null
+  slot: Slot
+  pose: Pose
+  move?: Move
+}
+
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+
+export type DdzRoomOptions = {
+  /** The steps are played as they start: the page shows the table they lead to. */
+  onStep?: (e: TableEvent) => void
+  /** Nothing left to play. */
+  onIdle?: () => void
+  still?: boolean
+  sound?: boolean
+  /** The seat the picture is taken from (-1: someone watching, from seat 0's place). */
+  seat?: number
+  /** CSS px of the picture kept clear of the table above (under the page's own row) and below the hand (its controls). */
+  top?: number | (() => number)
+  bottom?: number | (() => number)
+  /** The device's lean, read each frame (see src/game/tilt.ts). */
+  tilt?: { x: number; y: number }
+  /** The hand's height on the screen changed (CSS px: see handHeight). */
+  onLayout?: (handHeight: number) => void
+}
+
+/** A deck's 54 cards: the table has the same cards all the time, in the deck or dealt. */
+const DECK_SIZE = 54
+
+export class DdzRoom {
+  private gl: THREE.WebGLRenderer
+  private scene = new THREE.Scene()
+  private camera = new THREE.PerspectiveCamera(T.fov, 1, 40, 12000)
+  private post: Post
+  private ratio = 3
+  private cap = 3
+  private pacer = new Pacer([
+    () => {
+      if (!this.post.occlusion) return false
+      this.post.occlusion = false
+      this.dirty = true
+      return true
+    },
+    () => {
+      if (this.ratio <= 1) return false
+      this.cap = Math.max(1, this.ratio - 0.25)
+      this.resize(this.size.w, this.size.h)
+      return true
+    },
+  ])
+  private cardGeo: THREE.BufferGeometry
+  private objs: CardObj[] = []
+  /** The dealt cards, by id. */
+  private byId = new Map<number, CardObj>()
+  private queue: TableEvent[] = []
+  private playing: { e: TableEvent; until: number } | null = null
+  private snap: Snap | null = null
+  private chosen = new Set<number>()
+  private raf = 0
+  private dirty = true
+  private size = { w: 1, h: 1 }
+  private disposed = false
+  private compiled = false
+  private me: number
+  private leaning = { x: 0, y: 0 }
+  private untune: () => void = () => {}
+  /** The player's hand, as laid out for this picture: each card's middle on the screen (CSS px), its width, and the scale it is held at. */
+  private handLayout = { cw: 80, rows: 1, k: 1, depth: 600 }
+  private canvas: HTMLCanvasElement
+  /** Nothing drawn and nothing played while set (a scene kept for later, out of sight). */
+  paused = false
+
+  constructor(
+    canvas: HTMLCanvasElement,
+    private o: DdzRoomOptions = {},
+  ) {
+    this.canvas = canvas
+    this.me = Math.max(0, o.seat ?? 0)
+    this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }))
+    this.gl.toneMapping = THREE.CustomToneMapping
+    this.gl.shadowMap.enabled = true
+    this.gl.shadowMap.type = THREE.PCFShadowMap
+    setAnisotropy(Math.min(8, this.gl.capabilities.getMaxAnisotropy()))
+
+    const pmrem = new THREE.PMREMGenerator(this.gl)
+    this.scene.environment = pmrem.fromScene(casino(), 0.02).texture
+    pmrem.dispose()
+    this.scene.background = new THREE.Color('#050404')
+
+    // A card room lights its table: a light box over it, and a lamp straight from it for the shadows, its
+    // beam wide enough to take in the players' hands held over the table's edge, and falling off past them.
+    RectAreaLightUniformsLib.init()
+    const box = new THREE.RectAreaLight(0xffffff, 1, 1100, 1100)
+    box.position.set(0, 1250, 0)
+    box.rotation.x = -Math.PI / 2
+    const lamp = new THREE.SpotLight(0xffffff, 1, 0, 0.78, 0.6, 0)
+    lamp.position.set(40, 1300, 60)
+    lamp.target.position.set(0, 0, 80)
+    lamp.castShadow = true
+    lamp.shadow.camera.near = 600
+    lamp.shadow.camera.far = 2600
+    lamp.shadow.mapSize.set(2048, 2048)
+    const hemi = new THREE.HemisphereLight('#4a3c30', '#200a0e', 1)
+    this.scene.add(box, lamp, lamp.target, hemi, this.camera)
+    this.post = new Post(this.gl, this.scene, this.camera, renderingTuning.values, o.still)
+    const parts = { gl: this.gl, scene: this.scene, post: this.post, fill: box, key: lamp, bounce: hemi, shadowSpan: () => 2 * lamp.position.y * Math.tan(lamp.angle) }
+    const tune = (k: RenderingKey | keyof typeof T) => {
+      if (isRenderingKey(k) || isRigKey(k)) applyRendering(k, renderingTuning.values, T, parts)
+      else this.refit()
+      this.dirty = true
+    }
+    for (const k of [...Object.keys(renderingTuning.values), ...Object.keys(T)] as (RenderingKey | keyof typeof T)[]) tune(k)
+    const unlook = renderingTuning.on(tune)
+    const untune = ddzTuning.on(tune)
+    this.untune = () => {
+      unlook()
+      untune()
+    }
+
+    this.scene.add(buildDdzTable(), buildFloor())
+    this.cardGeo = cardGeometry()
+    // Turned about the card's middle (its thickness), so a flip keeps it in place.
+    this.cardGeo.translate(0, -CARD_T / 2, 0)
+    for (let i = 0; i < DECK_SIZE; i++) {
+      const mesh = new THREE.Mesh(this.cardGeo, [backMaterial(), backMaterial(), edgeMaterial()])
+      mesh.castShadow = mesh.receiveShadow = true
+      this.scene.add(mesh)
+      const slot: Slot = { at: 'deck', i }
+      const c: CardObj = { mesh, card: null, slot, pose: this.poseOf(slot) }
+      this.objs.push(c)
+      this.place(c)
+    }
+  }
+
+  // The picture.
+
+  resize(w: number, h: number) {
+    if (w < 2 || h < 2) return
+    this.size = { w, h }
+    this.ratio = Math.min(this.cap, devicePixelRatio || 1, Math.sqrt(MAX_PX / (w * h)))
+    this.gl.setPixelRatio(this.ratio)
+    this.gl.setSize(w, h, false)
+    this.post.setSize(w, h, this.ratio)
+    this.refit()
+  }
+
+  /** The picture taken again (its size, the settings, or the hand changed). */
+  refit() {
+    this.layoutHand()
+    this.frame()
+    this.dirty = true
+  }
+
+  /** The seat the picture is taken from. */
+  setSeat(s: number) {
+    const me = Math.max(0, s)
+    if (me === this.me) return
+    this.me = me
+    this.refit()
+    if (this.snap) this.arrange(performance.now(), true)
+  }
+
+  /** Seat s as seen from here: 0 the player, 1 on their right (next to play), 2 on their left. */
+  private seen(s: number) {
+    return (s - this.me + SEATS) % SEATS
+  }
+
+  private inset(v: number | (() => number) | undefined) {
+    return typeof v === 'function' ? v() : (v ?? 0)
+  }
+
+  /** The player's cards across the bottom of the picture: how wide each is, and in how many rows (see poseOf). */
+  private layoutHand() {
+    const { w, h } = this.size
+    const n = Math.max(1, this.snap?.hands[this.me]?.length ?? 17)
+    const tall = w / h < 1
+    const room = w - 24
+    let cw = Math.min(tall ? T.handTall : T.hand, h * 0.17)
+    let rows = 1
+    if (n > 1 && (room - cw) / (n - 1) < cw * STEP_MIN) {
+      // Fit in one row with smaller cards, or else two rows.
+      const one = room / (1 + (n - 1) * STEP_MIN)
+      if (one >= cw * 0.8) cw = one
+      else {
+        rows = 2
+        const per = Math.ceil(n / 2)
+        cw = Math.min(cw, room / (1 + (per - 1) * STEP_MIN))
+      }
+    }
+    const was = this.handHeight
+    this.handLayout = { ...this.handLayout, cw, rows }
+    if (Math.abs(this.handHeight - was) > 0.5) this.o.onLayout?.(this.handHeight)
+  }
+
+  /** The hand's height on the screen (CSS px), from the bottom: the page puts its controls over it. */
+  get handHeight() {
+    const { cw, rows } = this.handLayout
+    const ch = (cw * CARD_H) / CARD_W
+    return ch * (1 + CHOSEN_RISE) + (rows - 1) * ch * ROW_RISE
+  }
+
+  /**
+   * Points the camera: from over the player's side, down at T.elevation, as near as it can be with the
+   * baize in the clear part of the picture, between the page's row at the top and the hand at the bottom.
+   */
+  private frame() {
+    const { w, h } = this.size
+    const cam = this.camera
+    cam.fov = T.fov
+    cam.aspect = w / h
+    cam.clearViewOffset()
+    const top = Math.min(this.inset(this.o.top), h * 0.3)
+    const bottom = Math.min(this.inset(this.o.bottom) + this.handHeight * 0.8, h * 0.6)
+    const yt = 1 - (2 * top) / h
+    const yb = -1 + (2 * bottom) / h
+    const tall = Math.min(1, Math.max(0, (1.2 - w / h) / 0.6))
+    const up = T.elevation + (T.elevationTall - T.elevation) * tall
+    // On a narrow screen, the middle of the table, the others' plays and the edges of their hands; on a wide one, the whole of it.
+    const half = tall > 0.5 ? 340 : FELT + 40
+    const z0 = -FELT - 20
+    const z1 = FELT * 0.55
+    const target = new THREE.Vector3(0, 0, (z0 + z1) / 2)
+    const dir = new THREE.Vector3(0, Math.sin(up), Math.cos(up))
+    const pts = [
+      [-half, 0, z0], [half, 0, z0], [-half, 0, z1], [half, 0, z1],
+    ].map(([x, y, z]) => new THREE.Vector3(x, y, z))
+    let lo = -1
+    let hi = 1
+    const fits = (dist: number) => {
+      cam.position.copy(target).addScaledVector(dir, dist)
+      cam.lookAt(target)
+      cam.updateProjectionMatrix()
+      cam.updateMatrixWorld()
+      lo = Infinity
+      hi = -Infinity
+      let west = Infinity
+      let east = -Infinity
+      for (const p of pts) {
+        const q = p.clone().project(cam)
+        west = Math.min(west, q.x)
+        east = Math.max(east, q.x)
+        lo = Math.min(lo, q.y)
+        hi = Math.max(hi, q.y)
+      }
+      return east - west < 1.92 && hi - lo < (yt - yb) * 0.96
+    }
+    let near = 300
+    let far = 12000
+    for (let i = 0; i < 40; i++) {
+      const mid = (near + far) / 2
+      if (fits(mid)) far = mid
+      else near = mid
+    }
+    fits(far)
+    // The lens shifted (as a tilt-shift does) to put the baize in the middle of the clear part.
+    const shift = (yt + yb) / 2 - (hi + lo) / 2
+    // Moved with the device's lean, still looking at the same point.
+    const { x: lx, y: ly } = this.leaning
+    if (lx || ly) {
+      const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0)
+      const above = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1)
+      cam.position.addScaledVector(right, -lx * T.lean).addScaledVector(above, ly * T.lean)
+      cam.lookAt(target)
+    }
+    cam.setViewOffset(w, h, 0, (shift * h) / 2, w, h)
+    cam.updateProjectionMatrix()
+    cam.updateMatrixWorld()
+    // The hand: as far from the lens as makes a card cw px wide at its real size, unless that would put it
+    // into the table; then nearer, and held smaller (k), its lowest point HAND_CLEAR mm over the baize.
+    const { cw } = this.handLayout
+    const tan = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)
+    const full = (CARD_W * h) / (2 * cw * tan)
+    const ray = this.screenRay(w / 2, h - 4)
+    const down = -ray.y
+    const most = down > 0 ? (cam.position.y - HAND_CLEAR) / down : Infinity
+    // (The ray's length to depth `d` along the view: d / cos of its angle off the axis.)
+    const axis = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
+    const depthMost = most * ray.dot(axis)
+    const k = Math.min(1, depthMost / full)
+    this.handLayout = { ...this.handLayout, k, depth: full * k }
+    for (const c of this.objs) if (c.slot.at === 'mine' && !c.move) this.place(c, true)
+  }
+
+  /** The way into the scene through a point of the picture (CSS px from its top left), as a unit vector. */
+  private screenRay(x: number, y: number) {
+    const { w, h } = this.size
+    const v = new THREE.Vector3((x / w) * 2 - 1, 1 - (y / h) * 2, 0.5).unproject(this.camera)
+    return v.sub(this.camera.position).normalize()
+  }
+
+  /** A point `depth` mm in front of the lens (along its axis), through a point of the picture (CSS px). */
+  private atScreen(x: number, y: number, depth: number) {
+    const ray = this.screenRay(x, y)
+    const axis = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion)
+    return this.camera.position.clone().addScaledVector(ray, depth / ray.dot(axis))
+  }
+
+  // Where things go.
+
+  private euler = new THREE.Euler(0, 0, 0, 'YZX')
+
+  /** A card lying on the baize at (x, z), turned `yaw`, face up or down, `y` mm up. */
+  private flat(x: number, z: number, yaw: number, up: boolean, y = 0): Pose {
+    this.euler.set(0, yaw, up ? 0 : Math.PI)
+    return { p: new THREE.Vector3(x, CARD_T / 2 + 0.2 + y + (up ? 0 : 0.5), z), q: new THREE.Quaternion().setFromEuler(this.euler) }
+  }
+
+  /** A seat's place on the table as seen (0: the player's, 1 right, 2 left): x, z turned round to it. */
+  private poseOf(slot: Slot): Pose {
+    switch (slot.at) {
+      case 'deck':
+        return this.flat(DECK[0], DECK[1], 0.08, false, slot.i * CARD_T * 1.05)
+      case 'bottom':
+        return this.flat(BOTTOM[0] + (slot.i - 1) * BOTTOM_STEP, BOTTOM[1], 0, slot.up)
+      case 'pile': {
+        const r = seeded(slot.i * 31 + 7)
+        return this.flat(PILE[0] + (r() - 0.5) * 120, PILE[1] + (r() - 0.5) * 70, (r() - 0.5) * 1.2, true, slot.i * CARD_T * 1.1)
+      }
+      case 'played': {
+        const v = this.seen(slot.seat)
+        const [ax, az] = PLAY_AT[v]
+        const width = (slot.n - 1) * PLAY_STEP
+        // The player's own in the middle; the right's growing left from their side, the left's growing right.
+        const x0 = v === 0 ? ax - width / 2 : v === 1 ? ax - width : ax
+        return this.flat(x0 + slot.i * PLAY_STEP, az, 0, true, slot.i * 0.4)
+      }
+      case 'held': {
+        const v = this.seen(slot.seat)
+        const side = v === 1 ? 1 : -1
+        const z = (slot.i - (slot.n - 1) / 2) * HELD_STEP
+        // Lying along their side of the table, each a little over the one before.
+        return this.flat(side * HELD_X, z, side * (Math.PI / 2), slot.up, slot.i * 0.45)
+      }
+      case 'mine':
+        return this.handPose(slot)
+    }
+  }
+
+  /** The player's own card i of n: held up facing the lens, fanned across the bottom of the picture. */
+  private handPose(slot: Extract<Slot, { at: 'mine' }>): Pose {
+    const { w, h } = this.size
+    const { cw, rows, k, depth } = this.handLayout
+    const ch = (cw * CARD_H) / CARD_W
+    const per = rows === 2 ? Math.ceil(slot.n / 2) : slot.n
+    const row = rows === 2 && slot.i >= per ? 1 : 0
+    const j = row ? slot.i - per : slot.i
+    const inRow = rows === 2 ? (row ? slot.n - per : per) : slot.n
+    const step = inRow > 1 ? Math.min(cw * STEP_MAX, (w - 24 - cw) / (inRow - 1)) : 0
+    const x = w / 2 + (j - (inRow - 1) / 2) * step
+    // The back row above the front one; a chosen card raised.
+    const base = h - 6 - ch * (1 + CHOSEN_RISE) + ch / 2 + ch * CHOSEN_RISE
+    const y = base - (rows === 2 && row === 0 ? ch * ROW_RISE : 0) - (slot.chosen ? ch * CHOSEN_RISE : 0)
+    // Each card a little nearer the lens than the one under it, the front row nearer than the back.
+    const p = this.atScreen(x, y, depth - (row * 30 + j * 0.8) * k)
+    // Face to the lens: the card's face (+y) along the camera's back (+z), its top (-z) up.
+    const q = this.camera.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2))
+    return { p, q }
+  }
+
+  private place(c: CardObj, fresh = false) {
+    if (fresh) c.pose = this.poseOf(c.slot)
+    c.mesh.position.copy(c.pose.p)
+    c.mesh.quaternion.copy(c.pose.q)
+    const s = c.slot.at === 'mine' ? this.handLayout.k : 1
+    c.mesh.scale.setScalar(s)
+  }
+
+  // Choosing cards.
+
+  /** The player's chosen cards (raised). */
+  setChosen(ids: Iterable<number>) {
+    this.chosen = new Set(ids)
+    if (this.snap) this.arrange(performance.now(), false, 140)
+  }
+
+  /** The player's own card under a point of the page (CSS px), if any: the front one where they overlap. */
+  pick(px: number, py: number): number | null {
+    const r = this.canvas.getBoundingClientRect()
+    const ray = new THREE.Raycaster()
+    ray.setFromCamera(new THREE.Vector2(((px - r.left) / r.width) * 2 - 1, 1 - ((py - r.top) / r.height) * 2), this.camera)
+    const mine = this.objs.filter((c) => c.slot.at === 'mine' && c.card)
+    const hits = ray.intersectObjects(
+      mine.map((c) => c.mesh),
+      false,
+    )
+    const hit = hits[0]
+    return hit ? (mine.find((c) => c.mesh === hit.object)?.card?.id ?? null) : null
+  }
+
+  // Playing the log.
+
+  play(events: TableEvent[]) {
+    this.queue.push(...events)
+    if (!this.playing) this.advance(performance.now())
+  }
+
+  /** Shows a table at once, nothing moving (a page coming back to a game). */
+  show(snap: Snap) {
+    this.queue = []
+    this.playing = null
+    this.snap = snap
+    this.layoutHand()
+    this.frame()
+    this.arrange(performance.now(), true)
+  }
+
+  get busy() {
+    return !!this.playing || this.queue.length > 0
+  }
+
+  private advance(now: number) {
+    const e = this.queue.shift()
+    if (!e) {
+      this.playing = null
+      this.o.onIdle?.()
+      return
+    }
+    this.o.onStep?.(e)
+    this.snap = e.snap
+    const handWas = this.handLayout.cw
+    this.layoutHand()
+    if (this.handLayout.cw !== handWas) this.frame()
+    const dur = this.arrange(now, false, 0, e.kind)
+    this.playing = { e, until: now + dur }
+  }
+
+  /** Every card sent to its place in the snapshot shown; how long that takes (ms). */
+  private arrange(now: number, instant: boolean, quick = 0, kind?: EventKind): number {
+    const snap = this.snap!
+    const want = new Map<number, { slot: Slot; t: TableCard }>()
+    snap.hands.forEach((hand, s) =>
+      hand.forEach((t, i) => {
+        const slot: Slot = s === this.me ? { at: 'mine', i, n: hand.length, chosen: this.chosen.has(t.card.id) } : { at: 'held', seat: s, i, n: hand.length, up: t.up }
+        want.set(t.card.id, { slot, t })
+      }),
+    )
+    snap.bottom.forEach((t, i) => want.set(t.card.id, { slot: { at: 'bottom', i, up: t.up }, t }))
+    snap.played.forEach((p, s) => {
+      if (!p || p === 'pass') return
+      p.cards.forEach((card, i) => want.set(card.id, { slot: { at: 'played', seat: s, i, n: p.cards.length }, t: { card, up: true } }))
+    })
+    snap.pile.forEach((card, i) => want.set(card.id, { slot: { at: 'pile', i }, t: { card, up: true } }))
+
+    let end = 0
+    const go = (c: CardObj, slot: Slot, delay: number, dur: number, lift: number) => {
+      c.slot = slot
+      if (instant) {
+        c.move = undefined
+        this.place(c, true)
+        return
+      }
+      const to = this.poseOf(slot)
+      if (c.pose.p.distanceTo(to.p) < 0.01 && c.pose.q.angleTo(to.q) < 0.001 && !c.move) {
+        this.place(c, true)
+        return
+      }
+      c.move = { from: { p: c.pose.p.clone(), q: c.pose.q.clone() }, t0: now + delay, dur, lift }
+      end = Math.max(end, delay + dur)
+    }
+
+    // Cards no longer out go back to the deck, the last of them on top.
+    const free: CardObj[] = []
+    for (const [id, c] of this.byId) {
+      if (want.has(id)) continue
+      this.byId.delete(id)
+      c.card = null
+      free.push(c)
+    }
+    const deck = this.objs.filter((c) => !c.card)
+    // The deck's order: those already in it, then those gathered back.
+    const inDeck = deck.filter((c) => !free.includes(c)).sort((a, b) => (a.slot.at === 'deck' && b.slot.at === 'deck' ? a.slot.i - b.slot.i : 0))
+    const stack = [...inDeck, ...free]
+    stack.forEach((c, i) => {
+      const was = c.slot
+      const gathered = free.includes(c)
+      const slot: Slot = { at: 'deck', i }
+      if (gathered) {
+        this.setFace(c, null)
+        go(c, slot, 80 + (i - inDeck.length) * 12, 520, 30)
+      } else if (was.at !== 'deck' || was.i !== i) go(c, slot, 0, 300, 4)
+    })
+
+    // Dealt now: off the top of the deck, one to each seat in turn.
+    let dealt = 0
+    const order = [...want.entries()].filter(([id]) => !this.byId.has(id))
+    // (In the order they are dealt round: the hands' cards by their place, then the three.)
+    order.sort(([, a], [, b]) => rank(a.slot) - rank(b.slot))
+    for (const [id, { slot, t }] of order) {
+      const c = stack.pop() ?? this.objs.find((o) => !o.card)
+      if (!c) break
+      c.card = t.card
+      this.byId.set(id, c)
+      this.setFace(c, t.card)
+      const delay = instant ? 0 : dealt * 42
+      go(c, slot, delay, 460, slot.at === 'mine' ? 60 : 30)
+      if (!instant && this.o.sound !== false && dealt % 3 === 0) window.setTimeout(() => cardSound('deal'), delay + 30)
+      dealt++
+    }
+
+    // The rest: wherever the snapshot has them now.
+    let flips = 0
+    for (const [id, { slot, t }] of want) {
+      const c = this.byId.get(id)!
+      if (order.some(([o]) => o === id)) continue
+      // A card face down is known only once it is turned (see doudizhu.ts, hidden).
+      if (t.up && (!c.card || c.card.rank !== t.card.rank || c.card.suit !== t.card.suit)) this.setFace(c, t.card)
+      c.card = t.card
+      const same = JSON.stringify(c.slot) === JSON.stringify(slot)
+      if (same && !instant) continue
+      const flipping = upOf(c.slot) !== upOf(slot)
+      if (flipping && !instant && this.o.sound !== false) window.setTimeout(() => cardSound('flip'), 150 + flips * 40)
+      const toHand = slot.at === 'mine' && c.slot.at !== 'mine'
+      go(c, slot, quick ? 0 : flipping ? flips++ * 40 : 0, quick || (flipping ? 520 : toHand ? 520 : 380), flipping ? CARD_W / 2 : slot.at === 'played' ? 40 : 10)
+    }
+    this.dirty = true
+    const minimum: Partial<Record<EventKind, number>> = { deal: 1200, reveal: 700, take: 600, settle: 900, redeal: 500, clear: 500 }
+    return instant ? 0 : Math.max(end, (kind && minimum[kind]) ?? 260) + 40
+  }
+
+  /** A card's face: the card's picture, or the back's for one not known. */
+  private setFace(c: CardObj, card: Card | null) {
+    const mats = c.mesh.material as THREE.Material[]
+    mats[0] = card && card.rank ? faceMaterial(card) : backMaterial()
+  }
+
+  // Drawing.
+
+  start() {
+    const done = () => {
+      this.compiled = true
+      this.dirty = true
+      if (!this.paused && !this.disposed) this.tick(performance.now())
+    }
+    void compileFor(this.gl, this.scene, this.camera, this.post.target).then(done, done)
+    const loop = (now: number) => {
+      this.raf = requestAnimationFrame(loop)
+      if (this.paused || !this.compiled || this.disposed) return
+      this.tick(now)
+    }
+    this.raf = requestAnimationFrame(loop)
+  }
+
+  private tick(now: number) {
+    const tilt = this.o.tilt
+    if (tilt && (tilt.x !== this.leaning.x || tilt.y !== this.leaning.y)) {
+      this.leaning = { x: tilt.x, y: tilt.y }
+      this.frame()
+      this.dirty = true
+    }
+    if (this.playing && now >= this.playing.until) this.advance(now)
+    let moving = false
+    for (const c of this.objs) moving = this.step(c, now) || moving
+    if (moving || this.dirty) {
+      this.post.render()
+      this.dirty = false
+      this.pacer.frame()
+    } else if (!this.post.present()) return
+    sceneReady(this.gl.domElement)
+  }
+
+  private step(c: CardObj, now: number) {
+    const m = c.move
+    if (!m) return false
+    if (now < m.t0) return true
+    const t = Math.min(1, (now - m.t0) / m.dur)
+    const k = ease(t)
+    // To where its place is now (the hand moves with the camera).
+    const to = this.poseOf(c.slot)
+    c.pose.p.lerpVectors(m.from.p, to.p, k)
+    c.pose.p.y += Math.sin(Math.PI * t) * m.lift
+    c.pose.q.slerpQuaternions(m.from.q, to.q, k)
+    this.place(c)
+    // Into the hand it is drawn at the hand's scale, out of it at the table's: grown or shrunk on the way.
+    const fromHand = m.from.p.distanceTo(this.camera.position) < this.handLayout.depth * 1.6
+    const toHand = c.slot.at === 'mine'
+    if (fromHand !== toHand) c.mesh.scale.setScalar(toHand ? 1 + (this.handLayout.k - 1) * k : this.handLayout.k + (1 - this.handLayout.k) * k)
+    if (t >= 1) {
+      c.move = undefined
+      this.place(c, true)
+      m.done?.()
+    }
+    return true
+  }
+
+  stop() {
+    cancelAnimationFrame(this.raf)
+  }
+
+  dispose() {
+    this.disposed = true
+    this.untune()
+    this.stop()
+    this.post.dispose()
+    this.gl.dispose()
+    this.gl.forceContextLoss()
+  }
+}
+
+/** Whether a place has the card face up. */
+function upOf(s: Slot) {
+  return s.at === 'mine' || s.at === 'played' || s.at === 'pile' || ((s.at === 'held' || s.at === 'bottom') && s.up)
+}
+
+/** The order cards come out of the deck in a deal: round the seats a card at a time, then the three. */
+function rank(s: Slot) {
+  if (s.at === 'mine' || s.at === 'held') return s.i * SEATS + ('seat' in s ? s.seat : 0)
+  if (s.at === 'bottom') return 1000 + s.i
+  return 2000
+}
