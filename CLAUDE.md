@@ -19,7 +19,7 @@ Every control on the site comes from Liquid Glass UI, in `src/components/liquid-
 
 ## Games: GameBase
 
-Every game's screen is set in `GameBase` (`src/components/GameBase.tsx`). It gives each game the same top bar, so a game never builds these itself:
+Every game's screen is set in `GameBase` (`src/components/GameBase.tsx`). It gives each game the same top bar: the way back at the top left, the settings at the top right (held sideways, the top and the bottom of the bar's column). Both ends of the bar are GameBase's: a game never puts anything in `BarBack` or `BarEnd`, only in `BarMiddle`, and adds its own settings through `menu`, under the shared ones. A game never builds these itself:
 
 - The way back: the bar's own back button; for a room that can be left for a while or quit, pass `onQuit` and GameBase shows the menu for both.
 - The room's code and its link to share: pass `room` (`{ code, link }`) while others may still join.
