@@ -17,6 +17,15 @@ Every control on the site comes from Liquid Glass UI, in `src/components/liquid-
 - Use `disabled` on a control that cannot be used, never `opacity-*`.
 - Every glass motion plays at the quick tempo: `setGlassTempo('quick')` runs once, in `src/components/ui.tsx`, which every page's island imports. A popover is the one exception: `GlassPopover` takes `tempo="default"`. Pass `tempo` to no other component.
 
+## Games: GameBase
+
+Every game's screen is set in `GameBase` (`src/components/GameBase.tsx`). It gives each game the same top bar, so a game never builds these itself:
+
+- The way back: the bar's own back button; for a room that can be left for a while or quit, pass `onQuit` and GameBase shows the menu for both.
+- The room's code and its link to share: pass `room` (`{ code, link }`) while others may still join.
+- The settings menu: the settings every game shares (sound, music with `music`, tilt on a phone) come first, kept in `useSettings()` (`src/components/useSettings.ts`); a game's own items go in `menu`, after them.
+- The status toasts and the dev panel.
+
 ## Rendering: no hand-drawn light or shadow
 
 The billiards table is drawn in 3D by three.js (`src/game/stage.ts`). All light and shade must come
