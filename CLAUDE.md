@@ -17,6 +17,15 @@ Every control on the site comes from Liquid Glass UI, in `src/components/liquid-
 - Use `disabled` on a control that cannot be used, never `opacity-*`.
 - Every glass motion plays at the quick tempo: `setGlassTempo('quick')` runs once, in `src/components/ui.tsx`, which every page's island imports. A popover is the one exception: `GlassPopover` takes `tempo="default"`. Pass `tempo` to no other component.
 
+## Games: GameBase
+
+Every game's screen is set in `GameBase` (`src/components/GameBase.tsx`). It gives each game the same top bar, so a game never builds these itself:
+
+- The way back: the bar's own back button; for a room that can be left for a while or quit, pass `onQuit` and GameBase shows the menu for both.
+- The room's code and its link to share: pass `room` (`{ code, link }`) while others may still join.
+- The settings menu: the settings every game shares (sound, music with `music`, tilt on a phone) come first, kept in `useSettings()` (`src/components/useSettings.ts`); a game's own items go in `menu`, after them; the account (its name, a new name, signing out) comes last.
+- The status toasts and the dev panel.
+
 ## Rendering: no hand-drawn light or shadow
 
 The billiards table is drawn in 3D by three.js (`src/game/stage.ts`). All light and shade must come
@@ -36,6 +45,14 @@ If something looks wrong, fix the scene instead: move or resize the lights, cast
 material's own colour and pattern (wood figure, cloth nap, ink marks), never light falling on it.
 
 The menus play films of the scenes, not live 3D, from the R2 bucket behind media.wintery.io. After changing what a scene shows, film them again with `npm run film` (`scripts/film.mjs`), upload them with `npm run films:upload` into the next numbered folder, and move `FILMS` in `src/components/Scenes.tsx` to it.
+
+## Layouts
+
+Every game has its own layout for each screen: a computer's, a phone held upright, and a phone held sideways. A new game ships with all three; a phone held sideways never falls back to another layout.
+
+- A phone held sideways is `(orientation: landscape) and (max-height: 540px)`: the `landscape-phone:` variant in CSS (`src/styles/global.css`), and `LANDSCAPE_PHONE`, `isLandscapePhone()` and `useLandscapePhone()` in script (`src/components/layout.ts`). Never write the query again.
+- Held sideways, the top bar stays; a game's row under it moves into the bar or a column, and its controls go in columns beside the table (the actions on the right), with the 3D picture framed in what they leave.
+- Check each layout on a phone, both ways round, before a game is done.
 
 ## Look and copy
 

@@ -1,0 +1,33 @@
+import { useSyncExternalStore } from 'react'
+
+import { DEFAULTS, loadSettings, saveSettings, type Settings } from '@/game/settings'
+
+// The player's settings (src/game/settings.ts), one copy for the page: the menu GameBase shows and the
+// game's own items in it change the same settings, and every game reads them from here.
+
+let current: Settings | null = null
+const listeners = new Set<() => void>()
+
+function get() {
+  return (current ??= loadSettings())
+}
+
+/** Changes the settings, and keeps them in this browser. */
+export function changeSettings(p: Partial<Settings>) {
+  current = { ...get(), ...p }
+  saveSettings(current)
+  for (const l of listeners) l()
+}
+
+/** The settings, and the way to change them. */
+export function useSettings(): [Settings, typeof changeSettings] {
+  const s = useSyncExternalStore(
+    (l) => {
+      listeners.add(l)
+      return () => listeners.delete(l)
+    },
+    get,
+    () => DEFAULTS,
+  )
+  return [s, changeSettings]
+}

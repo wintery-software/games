@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { CenterFocusIcon, Share03Icon, VolumeHighIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons'
+import { CenterFocusIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
@@ -12,9 +12,8 @@ import RoomCanvas from '@/components/RoomCanvas'
 import GameBase from '@/components/GameBase'
 import { useReconnecting } from '@/components/status'
 import { cardsTuning } from '@/cards/tuning'
-import { BarEnd } from '@/components/Bar'
+import { isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { go, holdScreen, SCREENS } from '@/components/nav'
-import { share } from '@/components/share'
 import { CHIPS, DEAL_ORDER, LIMIT, SOLO, score, type Chip, type Move, type SeatView, type Snap, type TableEvent } from '@/cards/blackjack'
 import type { FromTable, Info, ToTable } from '@/cards/net'
 import { START } from '@/cards/net'
@@ -22,9 +21,8 @@ import { createTable, lastTable, seatName, tableToGoBackTo } from '@/cards/onlin
 import type { Room } from '@/cards/room'
 import { setSound } from '@/cards/sound'
 import { RoomLink, userId } from '@/game/room'
-import { loadSettings } from '@/game/settings'
 import { tilt } from '@/game/tilt'
-import { useTilt } from '@/components/useTilt'
+import { useSettings } from '@/components/useSettings'
 
 // Blackjack, at a table on the server (worker/cards.ts): alone, or with up to six others, each on
 // their own device, invited by the table's code. The chips are the account's (worker/auth.ts).
@@ -33,11 +31,19 @@ import { useTilt } from '@/components/useTilt'
 // player's own seat, their cards and chips as large as alone at the table, with the dealer's cards
 // beyond; the other seats are a row of small buttons under the top bar (each one's total, bet and
 // how it came out, the seat playing lit), and any of them opens into that seat's cards at full size.
-// A wide screen has the whole table in the picture, every seat at its circle.
+// A wide screen has the whole table in the picture, every seat at its circle. A phone held sideways is
+// seen as one held upright, from the player's own seat, the screen's height: the other seats in a column
+// beside the top bar's (at the left), the controls in a column at the right, the table framed between them.
 
-const SOUND_KEY = 'games:blackjack'
-/** The bottom of the picture the controls cover (CSS px). */
+/** How high over the bottom the button back to one's own view sits, clear of the controls (CSS px). */
 const BOTTOM = 230
+/**
+ * What the controls take of the picture over their padding (CSS px): on a phone the totals, the chips and one row
+ * of buttons, as they usually are, and a little room; the table is framed in the rest, as large as it fits there.
+ */
+const CONTROLS = 152
+/** The controls' column on a phone held sideways (CSS px, besides the screen's edge). */
+const SIDE = 236
 
 const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在另一张牌桌入座' } as const
 type Refusal = keyof typeof REFUSAL
@@ -53,16 +59,8 @@ const DRAG_PX = 6
 /** A drag across the whole picture turns the camera this far round the table (radians). */
 const LOOK_ACROSS = 2.4
 
-/** Wide pictures show the whole table, once others sit at it; narrow ones, and alone, the player's own seat. */
-const whole = (w: number, h: number) => w / h >= 1
-
-function soundOn() {
-  try {
-    return (JSON.parse(localStorage.getItem(SOUND_KEY) ?? '{}') as { sound?: boolean }).sound !== false
-  } catch {
-    return true
-  }
-}
+/** Wide pictures show the whole table, once others sit at it; narrow ones, a phone's, and alone, the player's own seat. */
+const whole = (w: number, h: number) => w / h >= 1 && !isLandscapePhone()
 
 /** A seat's hands, as a short line: each hand's total and how it came out. */
 function handsLine(seat: SeatView) {
@@ -128,9 +126,6 @@ function SeatButton({ name, seat, playing, online, ready, left }: { name: string
 
 export default function BlackjackOnline() {
   const [me] = useState(() => userId())
-  // The camera leans with the phone, as in every game (the player's choice, in the pool hall's settings).
-  const [leans] = useState(() => loadSettings().tilt)
-  useTilt(leans)
   const [code, setCode] = useState<string | null>(() => new URLSearchParams(location.search).get('table')?.toUpperCase() ?? null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   // The table this player's account still sits at, when they tried to sit here.
@@ -142,7 +137,9 @@ export default function BlackjackOnline() {
   const [up, setUp] = useState(true)
   useReconnecting(!up)
   const [idle, setIdle] = useState(true)
-  const [sound, setSoundState] = useState(soundOn)
+  // The sounds, as the player set them in the settings menu (GameBase).
+  const [{ effects }] = useSettings()
+  useEffect(() => setSound(effects), [effects])
   const [net, setNet] = useState<number | null>(null)
   const room = useRef<Room | null>(null)
   /** Fingers (or the mouse) down on the table: where each went down and was last. */
@@ -159,6 +156,7 @@ export default function BlackjackOnline() {
   /** This player made the table: they sit down at it straight away. */
   const made = useRef(false)
   const strip = useRef<HTMLDivElement>(null)
+  const controls = useRef<HTMLDivElement>(null)
   const seatRefs = useRef(new Map<number, HTMLElement>())
   /** The chips this player had before the round, to show what it came to. */
   const before = useRef(0)
@@ -168,7 +166,9 @@ export default function BlackjackOnline() {
   const crowd = (info?.players.filter(Boolean).length ?? 0) >= 2
   const crowdRef = useRef(crowd)
   crowdRef.current = crowd
-  useEffect(() => room.current?.refit(), [crowd])
+  // A phone held sideways: the other seats and the controls in columns either side (see the top of this file).
+  const sideways = useLandscapePhone()
+  useEffect(() => room.current?.refit(), [crowd, sideways])
   // A new seat is seen from its own place (the room puts the camera back itself).
   useEffect(() => setLooked(false), [seat])
   const mine = seat >= 0 ? (snap?.seats[seat] ?? null) : null
@@ -186,11 +186,6 @@ export default function BlackjackOnline() {
   useEffect(() => {
     if (!playing) setAskLeave(false)
   }, [playing])
-
-  useEffect(() => {
-    setSound(sound)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   // No table named (?table=<code>, an invitation): back to the one this player still sits at, or a new one.
   useEffect(() => {
@@ -406,13 +401,6 @@ export default function BlackjackOnline() {
     return () => removeEventListener('keydown', onKey)
   })
 
-  const toggleSound = () => {
-    const on = !sound
-    setSoundState(on)
-    setSound(on)
-    localStorage.setItem(SOUND_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(SOUND_KEY) ?? '{}'), sound: on }))
-  }
-
   // The row of other seats: those sat at, in the order cards go round; empty ones too while this player has no seat.
   const others = DEAL_ORDER.filter((s) => s !== seat && info?.players[s])
   // The free seats, offered on the table: to sit at, or, sat already and not in a round, to move to.
@@ -429,8 +417,21 @@ export default function BlackjackOnline() {
     : info.turn >= 0 ? `轮到 ${info.players[info.turn]?.name || seatName(info.turn)} · 还剩 ${left} 秒`
     : null
 
+  const seatButtons = others.map((s) => {
+    const p = info?.players[s]
+    const view = snap?.seats[s]
+    return (
+      <div key={s} className="shrink-0" ref={(el) => {
+          if (el) seatRefs.current.set(s, el)
+          else seatRefs.current.delete(s)
+        }}>
+        {p && view && <SeatButton name={p.name || seatName(s)} seat={view} playing={turn === s} online={p.online} ready={p.ready} left={turn === s ? left : null} />}
+      </div>
+    )
+  })
+
   return (
-    <GameBase dev={DEV} statusBelow={strip}>
+    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/blackjack/?table=${code}` } : null}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div
           className="absolute inset-0"
@@ -448,36 +449,29 @@ export default function BlackjackOnline() {
             seat={seat >= 0 ? seat : null}
             whole={(w, h) => crowdRef.current && whole(w, h)}
             compact
-            insets={() => ({ top: (strip.current?.getBoundingClientRect().bottom ?? 120) + 8, bottom: BOTTOM })}
+            insets={(w) => {
+              // Under the other seats' row, or with nobody else at the table, right under the top bar.
+              const r = strip.current?.getBoundingClientRect()
+              const c = controls.current
+              const pad = c ? parseFloat(getComputedStyle(c).paddingBottom) || 14 : 14
+              // Held sideways: the screen's height, between the other seats' column (or the bar's, with nobody else) and
+              // the controls'.
+              if (isLandscapePhone())
+                return { top: (r ? r.top : 8) + 8, bottom: pad, left: (r ? (crowdRef.current ? r.right : r.left) : 60) + 8, right: c ? w - c.getBoundingClientRect().left : SIDE }
+              return { top: (r ? (crowdRef.current ? r.bottom : r.top) : 120) + 8, bottom: CONTROLS + pad }
+            }}
             reach={470}
             tilt={tilt}
             label="21点牌桌"
           />
         </div>
 
-        <BarEnd>
-          {code && !refusal && (
-            <GlassButton size="lg" material="clear" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享牌桌 ${code}`} onClick={() => share(`${location.origin}/cards/blackjack/?table=${code}`)}>
-              <span className="font-mono text-[17px] tracking-[0.12em]">{code}</span>
-            </GlassButton>
-          )}
-          <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={sound ? VolumeHighIcon : VolumeMute02Icon} />} onClick={toggleSound} aria-label={sound ? '关闭声音' : '打开声音'} aria-pressed={sound} />
-        </BarEnd>
-
-        {/* The other seats, under the top bar. */}
-        <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex h-12 gap-2 overflow-x-auto px-[max(4vw,20px)] [scrollbar-width:none]">
-          {others.map((s) => {
-            const p = info?.players[s]
-            const view = snap?.seats[s]
-            return (
-              <div key={s} className="shrink-0" ref={(el) => {
-                  if (el) seatRefs.current.set(s, el)
-                  else seatRefs.current.delete(s)
-                }}>
-                {p && view && <SeatButton name={p.name || seatName(s)} seat={view} playing={turn === s} online={p.online} ready={p.ready} left={turn === s ? left : null} />}
-              </div>
-            )
-          })}
+        {/* The other seats: a row under the top bar, or held sideways, a column right of the bar's (var(--side)). */}
+        <div
+          ref={strip}
+          className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex h-12 gap-2 overflow-x-auto px-[max(4vw,20px)] [scrollbar-width:none] landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-auto landscape-phone:bottom-[max(8px,env(safe-area-inset-bottom))] landscape-phone:left-[calc(var(--side)+8px)] landscape-phone:h-auto landscape-phone:flex-col landscape-phone:items-start landscape-phone:overflow-x-visible landscape-phone:overflow-y-auto landscape-phone:px-0"
+        >
+          {seatButtons}
         </div>
 
         {/* The free seats, lit on the table (see offer, above), for a screen reader as buttons. */}
@@ -489,16 +483,24 @@ export default function BlackjackOnline() {
           ))}
         </div>
 
-        {/* Back to one's own view, once the camera has been moved: at the side, over the table (the bar is full on a phone). */}
+        {/* Back to one's own view, once the camera has been moved: at the side, over the table (the bar is full on a
+            phone); held sideways, at the bottom left, by the bar's column. */}
         {looked && (
-          <div className="absolute right-3" style={{ bottom: BOTTOM }}>
+          <div
+            className="absolute right-3 landscape-phone:right-auto landscape-phone:bottom-[max(14px,env(safe-area-inset-bottom))] landscape-phone:left-[calc(var(--side)+8px)]"
+            style={sideways ? undefined : { bottom: BOTTOM }}
+          >
             <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={CenterFocusIcon} />} onClick={lookBack} aria-label="重置视角" />
           </div>
         )}
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/75 via-black/30 to-transparent landscape-phone:top-0 landscape-phone:left-auto landscape-phone:h-auto landscape-phone:w-[44%] landscape-phone:bg-gradient-to-l" />
 
-        <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 px-3 pb-[max(14px,env(safe-area-inset-bottom))]">
+        {/* The controls: at the bottom, or held sideways, in a column at the right (SIDE wide). */}
+        <div
+          ref={controls}
+          className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 px-3 pb-[max(14px,env(safe-area-inset-bottom))] landscape-phone:top-(--bar) landscape-phone:left-auto landscape-phone:w-[calc(236px+max(12px,env(safe-area-inset-right)))] landscape-phone:justify-end landscape-phone:pr-[max(12px,env(safe-area-inset-right))] landscape-phone:pl-0"
+        >
           {/* The totals, the money, and the clock. */}
           <div className="flex min-h-9 flex-wrap items-center justify-center gap-1.5" aria-live="polite">
             {snap && <Total label="庄家" cards={snap.dealer} dealer />}

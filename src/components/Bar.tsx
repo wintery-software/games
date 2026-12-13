@@ -50,6 +50,18 @@ export function BarBack({ children }: { children: ReactNode }) {
 /** A slot's box: it takes no touches itself, its things do. */
 const SLOT = 'pointer-events-none flex items-center [&>*]:pointer-events-auto'
 
+/**
+ * A game's bar on a phone held sideways: a column at the left, the height of the screen, so the game has all of it
+ * from the top (var(--bar) is then only the edge, and var(--side) the column's right; global.css). The way back at
+ * the top, the screen's things in the middle (stacked: a game lays them out upright), its end at the bottom; no name.
+ */
+const COLUMN = {
+  header: 'landscape-phone:right-auto landscape-phone:bottom-0 landscape-phone:h-auto landscape-phone:flex-col landscape-phone:items-center landscape-phone:gap-2 landscape-phone:pt-[max(8px,env(safe-area-inset-top))] landscape-phone:pr-0 landscape-phone:pb-[max(8px,env(safe-area-inset-bottom))] landscape-phone:pl-[max(12px,env(safe-area-inset-left))]',
+  slot: 'landscape-phone:h-auto landscape-phone:flex-col landscape-phone:gap-2',
+  name: 'landscape-phone:hidden',
+  middle: 'landscape-phone:min-h-0 landscape-phone:w-full',
+}
+
 /** The bar over the screens (`children`), for the screen in front at `path`. */
 export function TopBar({ path, children }: { path: string; children: ReactNode }) {
   const [back, setBack] = useState<HTMLElement | null>(null)
@@ -57,23 +69,28 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
   const [end, setEnd] = useState<HTMLElement | null>(null)
   const [own, setOwn] = useState(0)
   const value = useMemo(() => ({ slots: { back, middle, end }, ownBack: (by: number) => setOwn((n) => n + by) }), [back, middle, end])
-  const { name, parent } = SCREENS[path]
+  const { name, parent, game = false } = SCREENS[path]
+  const c = game ? COLUMN : { header: '', slot: '', name: '', middle: '' }
   return (
     <Bar.Provider value={value}>
       {children}
       {/* Over the screens as a menu changes (global.css), as it is over them the rest of the time. */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex h-(--bar) items-end gap-3 px-[max(4vw,20px)]" style={{ viewTransitionName: 'bar' }}>
-        <div className={`${SLOT} h-12 shrink-0 gap-4`}>
+      <header
+        data-game={game || undefined}
+        className={`pointer-events-none fixed inset-x-0 top-0 z-30 flex h-(--bar) items-end gap-3 pr-[max(4vw,20px,env(safe-area-inset-right))] pl-[max(4vw,20px,env(safe-area-inset-left))] ${c.header}`}
+        style={{ viewTransitionName: 'bar' }}
+      >
+        <div className={`${SLOT} h-12 shrink-0 gap-4 ${c.slot}`}>
           <div ref={setBack} className={`${SLOT} empty:hidden`} />
           {own === 0 && (parent ? <BackButton href={parent} label="返回" size="lg" /> : <Brand />)}
           {name && (
-            <span key={path} className="bar-in text-[18px] font-semibold tracking-[-0.01em]" style={{ viewTransitionName: 'bar-title' }}>
+            <span key={path} className={`bar-in text-[18px] font-semibold tracking-[-0.01em] ${c.name}`} style={{ viewTransitionName: 'bar-title' }}>
               {name}
             </span>
           )}
         </div>
-        <div ref={setMiddle} className={`${SLOT} h-12 min-w-0 flex-1 justify-center`} />
-        <div ref={setEnd} className={`${SLOT} h-12 shrink-0 gap-3`} />
+        <div ref={setMiddle} className={`${SLOT} h-12 min-w-0 flex-1 justify-center ${c.slot} ${c.middle}`} />
+        <div ref={setEnd} className={`${SLOT} h-12 shrink-0 gap-3 ${c.slot}`} />
       </header>
     </Bar.Provider>
   )

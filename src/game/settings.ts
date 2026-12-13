@@ -22,10 +22,13 @@ export const CLOCKS = [15, 30, 45, 60] as const
 
 const KEY = 'games:settings'
 
+/** Before the player has chosen anything (and off the browser, where nothing is kept). */
+export const DEFAULTS: Settings = { music: true, effects: true, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal' }
+
 export function loadSettings(): Settings {
   // The single sound switch there was before.
   const sound = localStorage.getItem('games:sound') !== 'off'
-  const base: Settings = { music: sound, effects: sound, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal' }
+  const base: Settings = { ...DEFAULTS, music: sound, effects: sound }
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>
     const s = { ...base, ...saved }

@@ -1,15 +1,15 @@
-import { ArrowLeft01Icon, EvilIcon, HashtagIcon, NeutralIcon, Settings01Icon, Share03Icon, SkullIcon, SmileIcon } from '@hugeicons/core-free-icons'
+import { EvilIcon, HashtagIcon, NeutralIcon, SkullIcon, SmileIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 import { GlassButton, GlassCard, GlassLens } from '@/components/liquid-glass'
+import { useLandscapePhone } from '@/components/layout'
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
 import { GlassActionButton } from '@/components/liquid-glass/glass-action-button'
 import { GlassPopover, GlassPopoverContent, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
-import { GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSeparator, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
+import { GlassMenuCheckboxItem, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSeparator } from '@/components/liquid-glass/glass-menu'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
-import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { notify, useReconnecting } from '@/components/status'
 import Confetti from '@/components/Confetti'
@@ -23,12 +23,12 @@ import type { Match, Note, Ui } from '@/game/match'
 import type { FromRoom, Table } from '@/game/net'
 import { parseSeed, position } from '@/game/position'
 import { createRoom, lastRoom, RoomLink, roomToGoBackTo, userId } from '@/game/room'
-import { share } from '@/components/share'
 import type { Group } from '@/game/rules'
 import { tilt } from '@/game/tilt'
-import { useTilt } from '@/components/useTilt'
-import { CLOCKS, loadSettings, saveSettings, type Settings } from '@/game/settings'
-import { BarBack, BarEnd, BarMiddle } from '@/components/Bar'
+import { useCoarse } from '@/components/useCoarse'
+import { CLOCKS, type Settings } from '@/game/settings'
+import { useSettings } from '@/components/useSettings'
+import { BarMiddle } from '@/components/Bar'
 import { go as goTo } from '@/components/nav'
 import { enableMusic, preloadMusic, setEffects, setMusic, sound, unlock } from '@/game/sound'
 
@@ -80,12 +80,13 @@ function ShotClock({ deadline, total }: { deadline: number; total: number }) {
  * Whose turn it is: the kit's travelling lens moves to the shooter. A player's pill carries the shot
  * clock; on the computer's turn, till it strikes, a light passes along its name.
  */
-function Turn({ names, marks, tones, groups, turn, deadline, total, thinking }: { names: [string, string]; marks: [React.ReactNode, React.ReactNode]; tones: [string, string]; groups: [Group | null, Group | null]; turn: 0 | 1 | null; deadline: number | null; total: number; thinking: boolean }) {
+function Turn({ names, marks, tones, groups, turn, deadline, total, thinking, upright }: { names: [string, string]; marks: [React.ReactNode, React.ReactNode]; tones: [string, string]; groups: [Group | null, Group | null]; turn: 0 | 1 | null; deadline: number | null; total: number; thinking: boolean; upright?: boolean }) {
+  // `upright`: the two players one over the other (a phone held sideways).
   return (
-    <div role="radiogroup" aria-label="轮次" data-glass-host="" className="pointer-events-none relative isolate inline-flex items-center gap-1 rounded-full bg-black/[0.05] p-1 dark:bg-white/[0.08]">
+    <div role="radiogroup" aria-label="轮次" data-glass-host="" className={`pointer-events-none relative isolate inline-flex gap-1 bg-black/[0.05] p-1 dark:bg-white/[0.08] ${upright ? 'flex-col items-stretch rounded-[24px]' : 'items-center rounded-full'}`}>
       <GlassLens value={turn} />
       {names.map((name, i) => (
-        <span key={i} role="radio" aria-checked={turn === i} aria-busy={turn === i && thinking} className="relative flex h-10 items-center gap-2 rounded-full px-4 sm:px-5">
+        <span key={i} role="radio" aria-checked={turn === i} aria-busy={turn === i && thinking} className={`relative flex h-10 items-center gap-2 rounded-full ${upright ? 'justify-center px-3' : 'px-4 sm:px-5'}`}>
           {turn === i && <span data-glass-highlight="" className="absolute inset-0 rounded-full bg-white shadow-sm transition-opacity [[data-glass-moving]_&]:opacity-0 dark:bg-neutral-700" />}
           {/* The computer thinking: the pill in the shot clock's pale blue, all of it. */}
           {turn === i && thinking && <span className="absolute inset-0 z-10 rounded-full bg-sky-100 transition-opacity [[data-glass-moving]_&]:opacity-0 dark:bg-sky-900/70" />}
@@ -100,13 +101,17 @@ function Turn({ names, marks, tones, groups, turn, deadline, total, thinking }: 
   )
 }
 
-/** The balls the shooter may play, in number order. */
-function Targets({ balls }: { balls: number[] }) {
+/** The balls the shooter may play, in number order: in a row, or `upright`, in a column (two, past eight balls). */
+function Targets({ balls, upright }: { balls: number[]; upright?: boolean }) {
   return (
-    <GlassCard className="flex h-10 items-center gap-1 rounded-full px-3 sm:gap-1.5" aria-label="目标球" role="list">
+    <GlassCard
+      className={upright ? 'grid grid-flow-col grid-rows-[repeat(8,auto)] gap-1 rounded-full px-2.5 py-3' : 'flex h-10 items-center gap-1 rounded-full px-3 sm:gap-1.5'}
+      aria-label="目标球"
+      role="list"
+    >
       {balls.map((n) => (
         <span key={n} role="listitem" aria-label={String(n)} className="ball-in">
-          <BallIcon n={n} number size={22} className="max-sm:size-[19px]" />
+          <BallIcon n={n} number size={22} className={upright ? 'size-[19px]' : 'max-sm:size-[19px]'} />
         </span>
       ))}
     </GlassCard>
@@ -116,27 +121,20 @@ function Targets({ balls }: { balls: number[] }) {
 /**
  * The power slider. Letting go of it strikes, unless the player asked for a strike button (a stray
  * touch then only sets the power): the button strikes, once there is power to strike with.
+ * `upright` (a phone held sideways): the slider turned to run down the controls' column, more power the
+ * further down (a finger pulled up from the bottom edge is the phone's own gesture), under the strike button.
  */
-function Power({ power, enabled, dark, button, onPower, onShoot }: { power: number; enabled: boolean; dark: boolean; button: boolean; onPower: (p: number) => void; onShoot: () => void }) {
+function Power({ power, enabled, dark, button, upright, onPower, onShoot }: { power: number; enabled: boolean; dark: boolean; button: boolean; upright: boolean; onPower: (p: number) => void; onShoot: () => void }) {
+  const slider = <RangeSlider label="力度" showValue={false} size="sm" color={dark ? '#38bdf8' : '#0369a1'} theme={dark ? 'dark' : 'light'} value={Math.round(power * 100)} onChange={(v) => onPower(v / 100)} />
+  // Marks at 25, 50 and 75 under the track (the value runs the track's full width).
+  const marks = [25, 50, 75].map((n) => <span key={n} aria-hidden className="pointer-events-none absolute bottom-0 h-1 w-px -translate-x-1/2 rounded-full bg-slate-400/70 dark:bg-slate-500" style={{ left: `${n}%` }} />)
   return (
-    <div className={`flex items-center gap-4 transition-opacity duration-300 ${enabled ? '' : 'pointer-events-none opacity-50'}`}>
-      <div
-        // The label is for screen readers only: the cue drawing back on the table says what this is.
-        className={`relative ${button ? 'w-[min(42vw,360px)]' : 'w-[min(56vw,420px)]'} [&>div>div:first-child]:sr-only`}
-        onPointerDown={() => unlock()}
-        onPointerUp={button ? undefined : onShoot}
-      >
-        <RangeSlider label="力度" showValue={false} size="sm" color={dark ? '#38bdf8' : '#0369a1'} theme={dark ? 'dark' : 'light'} value={Math.round(power * 100)} onChange={(v) => onPower(v / 100)} />
-        {/* Marks at 25, 50 and 75 under the track (the value runs the track's full width). */}
-        {[25, 50, 75].map((n) => (
-          <span key={n} aria-hidden className="pointer-events-none absolute bottom-0 h-1 w-px -translate-x-1/2 rounded-full bg-slate-400/70 dark:bg-slate-500" style={{ left: `${n}%` }} />
-        ))}
-      </div>
+    <div className={`flex items-center gap-4 transition-opacity duration-300 ${upright ? 'flex-col' : ''} ${enabled ? '' : 'pointer-events-none opacity-50'}`}>
       {button && (
         <GlassButton
           size="lg"
           material="tinted"
-          className="bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950"
+          className={`bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950 ${upright ? '' : 'order-last'}`}
           disabled={power < 0.02}
           onClick={() => {
             unlock()
@@ -146,20 +144,73 @@ function Power({ power, enabled, dark, button, onPower, onShoot }: { power: numb
           击球
         </GlassButton>
       )}
+      {upright ? (
+        <UprightPower power={power} onPower={onPower} onShoot={button ? undefined : onShoot}>
+          {slider}
+          {marks}
+        </UprightPower>
+      ) : (
+        <div
+          // The label is for screen readers only: the cue drawing back on the table says what this is.
+          className={`relative ${button ? 'w-[min(42vw,360px)]' : 'w-[min(56vw,420px)]'} [&>div>div:first-child]:sr-only`}
+          onPointerDown={() => unlock()}
+          onPointerUp={button ? undefined : onShoot}
+        >
+          {slider}
+          {marks}
+        </div>
+      )}
     </div>
   )
 }
 
-/** Touch screens: a finger is too big for the small ball, so a tap opens a large one. */
-function useCoarse() {
-  const [coarse, setCoarse] = useState(() => matchMedia('(pointer: coarse)').matches)
-  useEffect(() => {
-    const q = matchMedia('(pointer: coarse)')
-    const on = () => setCoarse(q.matches)
-    q.addEventListener('change', on)
-    return () => q.removeEventListener('change', on)
-  }, [])
-  return coarse
+/**
+ * The power slider turned to run downwards (`children`: the slider, as it is laid out across), in a box as tall
+ * as its length that reads the finger itself, up and down, as the slider reads it across: from the thumb, a
+ * drag from where it is; elsewhere, straight there. A finger on the slider is the slider's too, so its thumb
+ * turns to glass while held; the value is this box's, set after the slider's own (which reads across).
+ */
+function UprightPower({ power, onPower, onShoot, children }: { power: number; onPower: (p: number) => void; onShoot?: () => void; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ id: number; y0: number; from: number } | null>(null)
+  const at = (e: React.PointerEvent) => {
+    const r = box.current!.getBoundingClientRect()
+    return { f: (e.clientY - r.top) / r.height, h: r.height }
+  }
+  const clamp = (f: number) => Math.min(1, Math.max(0, f))
+  return (
+    <div
+      ref={box}
+      className="relative w-12 cursor-grab touch-none select-none [--len:min(220px,calc(100dvh-160px))]"
+      style={{ height: 'var(--len)' }}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || drag.current) return
+        unlock()
+        // Held by the slider (it takes the finger on its track), or else by this box.
+        if (!(e.target as Element).hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId)
+        const { f, h } = at(e)
+        const near = Math.abs(f - power) * h < 24
+        drag.current = { id: e.pointerId, y0: f, from: near ? power : clamp(f) }
+        if (!near) onPower(clamp(f))
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current
+        if (!d || e.pointerId !== d.id) return
+        onPower(clamp(d.from + at(e).f - d.y0))
+      }}
+      onPointerUp={(e) => {
+        if (drag.current?.id !== e.pointerId) return
+        drag.current = null
+        onShoot?.()
+      }}
+      onPointerCancel={() => (drag.current = null)}
+    >
+      {/* Its start at the top. The label is for screen readers only. */}
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rotate-90 [&>div>div:first-child]:sr-only" style={{ width: 'var(--len)' }}>
+        {children}
+      </div>
+    </div>
+  )
 }
 
 type SpinXY = { x: number; y: number }
@@ -249,6 +300,7 @@ function SpinFace({ spin, size, onSpin }: { spin: SpinXY; size: number; onSpin?:
 }
 
 function SpinPad({ spin, enabled, onSpin, onCover }: { spin: SpinXY; enabled: boolean; onSpin: (s: SpinXY) => void; onCover: (open: boolean) => void }) {
+  // Touch screens: a finger is too big for the small ball, so a tap opens a large one.
   const coarse = useCoarse()
   const dim = `transition-opacity duration-300 ${enabled ? '' : 'pointer-events-none opacity-50'}`
   if (!coarse) {
@@ -319,15 +371,6 @@ function waitForOpponent(vs: 'ai' | 'duo') {
   return new Promise<void>((done) => window.setTimeout(done, vs === 'ai' ? 600 : 0))
 }
 
-function RoomCode({ code }: { code: string }) {
-  return (
-    <GlassButton size="lg" material="clear" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${code}`} onClick={() => share(`${location.origin}/billiards/eight-ball/?room=${code}`)}>
-      <span className="font-normal text-slate-500 dark:text-slate-400">房间</span>
-      <span className="font-mono text-[17px] tracking-[0.12em]">{code}</span>
-    </GlassButton>
-  )
-}
-
 /** Comes in the way the controls do (.enter in global.css) while `show` is on, and goes the way it came. */
 function Pop({ show, delay = '0ms', children }: { show: boolean; delay?: string; children: React.ReactNode }) {
   const [mounted, setMounted] = useState(show)
@@ -358,27 +401,6 @@ const REFUSAL: Record<Refusal, string> = {
   replaced: '已在其他页面打开',
   failed: '无法创建房间',
   ended: '对方已退出游戏',
-}
-
-/**
- * Online, the back button asks first: step away (the game waits, and opening the online game
- * again goes back to it), or quit, which ends the room for both players.
- */
-function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover: (open: boolean) => void }) {
-  return (
-    <GlassDropdownMenu over="edge" onOpenChange={onCover}>
-      <GlassDropdownMenuTrigger className="h-12 w-12 px-0" aria-label="返回">
-        <HugeiconsIcon icon={ArrowLeft01Icon} />
-      </GlassDropdownMenuTrigger>
-      {/* The harmless one first: it opens where the button was, under a second tap. */}
-      <GlassDropdownMenuContent side="bottom" align="start">
-        <GlassDropdownMenuItem onSelect={() => goTo('/billiards/')}>暂时离开</GlassDropdownMenuItem>
-        <GlassDropdownMenuItem destructive onSelect={onQuit}>
-          退出游戏
-        </GlassDropdownMenuItem>
-      </GlassDropdownMenuContent>
-    </GlassDropdownMenu>
-  )
 }
 
 /** A level's own colour, where it has one: the unbeatable computer's name is a deep red. */
@@ -465,12 +487,12 @@ function SeedPicker({ text, seed, onText, onApply, onCover }: { text: string; se
 }
 
 /**
- * The game's settings, in a menu from the header: this player's, then the game's (the lines after
- * contact, the shot clock; the computer's level is chosen above the table, before the game). The
- * game's hold still while a game is played, in every mode; online they are the room's, which only
- * its creator can change.
+ * The game's own items in the settings menu (GameBase), after the ones every game shares: this player's
+ * strike button, then the game's settings (the lines after contact, the shot clock; the computer's level
+ * is chosen above the table, before the game). The game's hold still while a game is played, in every
+ * mode; online they are the room's, which only its creator can change.
  */
-function SettingsMenu({
+function GameItems({
   settings,
   onChange,
   assist,
@@ -478,9 +500,7 @@ function SettingsMenu({
   clock,
   onClock,
   roomLocked,
-  onCover,
 }: {
-  onCover: (open: boolean) => void
   settings: Settings
   onChange: (s: Partial<Settings>) => void
   /** The lines after contact, in force. */
@@ -491,47 +511,30 @@ function SettingsMenu({
   onClock: (seconds: number) => void
   roomLocked: boolean
 }) {
-  const coarse = useCoarse()
   return (
-    <GlassMenu onOpenChange={(open) => onCover(open)}>
-      <GlassMenuTrigger aria-label="设置" className="w-12 px-0">
-        <HugeiconsIcon icon={Settings01Icon} />
-      </GlassMenuTrigger>
-      <GlassMenuContent align="end">
-        <GlassMenuCheckboxItem value="music" checked={settings.music} onCheckedChange={(v) => onChange({ music: v })}>
-          音乐
-        </GlassMenuCheckboxItem>
-        <GlassMenuCheckboxItem value="effects" checked={settings.effects} onCheckedChange={(v) => onChange({ effects: v })}>
-          音效
-        </GlassMenuCheckboxItem>
-        <GlassMenuCheckboxItem value="shootButton" checked={settings.shootButton} onCheckedChange={(v) => onChange({ shootButton: v })}>
-          击球按钮
-        </GlassMenuCheckboxItem>
-        {coarse && (
-          <GlassMenuCheckboxItem value="tilt" checked={settings.tilt} onCheckedChange={(v) => onChange({ tilt: v })}>
-            重力感应
-          </GlassMenuCheckboxItem>
-        )}
-        <GlassMenuSeparator />
-        <GlassMenuCheckboxItem value="assist" disabled={roomLocked} checked={assist} onCheckedChange={onAssist}>
-          击球辅助线
-        </GlassMenuCheckboxItem>
-        <GlassMenuSeparator />
-        <GlassMenuGroup>
-          <GlassMenuLabel>倒计时</GlassMenuLabel>
-          <GlassMenuRadioGroup value={String(clock)} onValueChange={(v) => onClock(Number(v))}>
-            <GlassMenuRadioItem value="0" disabled={roomLocked}>
-              关
+    <>
+      <GlassMenuCheckboxItem value="shootButton" checked={settings.shootButton} onCheckedChange={(v) => onChange({ shootButton: v })}>
+        击球按钮
+      </GlassMenuCheckboxItem>
+      <GlassMenuSeparator />
+      <GlassMenuCheckboxItem value="assist" disabled={roomLocked} checked={assist} onCheckedChange={onAssist}>
+        击球辅助线
+      </GlassMenuCheckboxItem>
+      <GlassMenuSeparator />
+      <GlassMenuGroup>
+        <GlassMenuLabel>倒计时</GlassMenuLabel>
+        <GlassMenuRadioGroup value={String(clock)} onValueChange={(v) => onClock(Number(v))}>
+          <GlassMenuRadioItem value="0" disabled={roomLocked}>
+            关
+          </GlassMenuRadioItem>
+          {CLOCKS.map((n) => (
+            <GlassMenuRadioItem key={n} value={String(n)} disabled={roomLocked}>
+              {n} 秒
             </GlassMenuRadioItem>
-            {CLOCKS.map((n) => (
-              <GlassMenuRadioItem key={n} value={String(n)} disabled={roomLocked}>
-                {n} 秒
-              </GlassMenuRadioItem>
-            ))}
-          </GlassMenuRadioGroup>
-        </GlassMenuGroup>
-      </GlassMenuContent>
-    </GlassMenu>
+          ))}
+        </GlassMenuRadioGroup>
+      </GlassMenuGroup>
+    </>
   )
 }
 
@@ -562,13 +565,7 @@ export default function EightBall() {
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   const link = useRef<RoomLink | null>(null)
 
-  const [settings, setSettings] = useState(loadSettings)
-  const change = (p: Partial<Settings>) =>
-    setSettings((s) => {
-      const next = { ...s, ...p }
-      saveSettings(next)
-      return next
-    })
+  const [settings, change] = useSettings()
 
   // Who is who, and no more: the turn pill shows whose turn it is (the computer's level is chosen
   // before the game, and its colour marks the hardest).
@@ -593,6 +590,7 @@ export default function EightBall() {
   /** Online: whether the room shows the lines after contact. */
   const [roomAssist, setRoomAssist] = useState(true)
   const dark = useDark()
+  const sideways = useLandscapePhone()
 
   // Glass measures its control with the page's transforms in, and only again when the control's
   // size changes: one measured while it scaled or slid in (.enter, .leave in global.css) would be
@@ -782,8 +780,6 @@ export default function EightBall() {
     })
 
   useEffect(() => setMusic(settings.music), [settings.music])
-  // The 3D camera leans with the phone.
-  useTilt(settings.tilt)
   useEffect(() => {
     setEffects(settings.effects)
     if (match.current) match.current.soundOn = settings.effects
@@ -918,18 +914,8 @@ export default function EightBall() {
     window.setTimeout(() => match.current?.newGame(from.current), 450)
   }
 
-  return (
-    <GameBase dev={DEV} statusBelow={row}>
-      <div className="flex h-dvh flex-col overflow-hidden pb-[max(12px,env(safe-area-inset-bottom))]">
-        {/* Room for the top bar (Bar.tsx); in it, the two players in the middle and the settings at the end. */}
-        <div aria-hidden className="h-(--bar) shrink-0" />
-        {vs === 'online' && (
-          <BarBack>
-            <LeaveMenu onQuit={quit} onCover={(o) => match.current?.setCovered(o)} />
-          </BarBack>
-        )}
-        <BarMiddle>
-          <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
+  const turnEl = (
+    <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
             <Turn
               names={names}
               marks={[null, vs === 'ai' ? <LevelFace level={settings.level} /> : null]}
@@ -939,36 +925,56 @@ export default function EightBall() {
               deadline={started && ui?.phase === 'aim' && ui.winner === null ? (vs === 'online' ? deadline : ui.deadline) : null}
               total={clock}
               thinking={started && !!ui?.thinking && ui.winner === null}
+      upright={sideways}
             />
           </div>
-        </BarMiddle>
-        <BarEnd>
-          <SettingsMenu onCover={(o) => match.current?.setCovered(o)} settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />
-        </BarEnd>
+  )
+
+  return (
+    <GameBase
+      dev={DEV}
+      statusBelow={sideways ? undefined : row}
+      // Online, before the game: the room's code and its link, to send to the other player.
+      room={vs === 'online' && code && !started ? { code, link: `${location.origin}/billiards/eight-ball/?room=${code}` } : null}
+      music
+      menu={<GameItems settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />}
+      onQuit={vs === 'online' ? quit : undefined}
+      onCover={(o) => match.current?.setCovered(o)}
+    >
+      {/* A phone held sideways (landscape-phone, components/layout.ts): the table the screen's height, between the
+          top bar's column (Bar.tsx) and the game's at the left (whose turn, the target balls, the choices before the
+          game) and the controls' at the right (the spin, the power, the buttons). */}
+      <div className="flex h-dvh flex-col overflow-hidden pb-[max(12px,env(safe-area-inset-bottom))] landscape-phone:relative landscape-phone:block landscape-phone:pb-0">
+        {/* Room for the top bar (Bar.tsx); in it, the two players in the middle (the rest is GameBase's). */}
+        <div aria-hidden className="h-(--bar) shrink-0" />
+        {/* Whose turn: in the middle of the top bar, or held sideways, at the top of the game's column left of the table
+            (right of the bar's column, var(--side)). */}
+        {sideways ? (
+          <div className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] z-10 flex w-24 justify-center">{turnEl}</div>
+        ) : (
+          <BarMiddle>{turnEl}</BarMiddle>
+        )}
 
         {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
-        <div ref={row} className="mt-3 grid h-12 items-center justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1">
+        <div
+          ref={row}
+          className="mt-3 grid h-12 items-center justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1 landscape-phone:absolute landscape-phone:top-[calc(max(8px,env(safe-area-inset-top))+104px)] landscape-phone:left-[calc(var(--side)+8px)] landscape-phone:z-10 landscape-phone:mt-0 landscape-phone:h-auto landscape-phone:w-auto landscape-phone:min-w-24 landscape-phone:items-start landscape-phone:justify-items-center landscape-phone:px-0"
+        >
           <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '340ms' } as React.CSSProperties}>
-            {ui && ui.winner === null && <Targets balls={ui.targets} />}
+            {ui && ui.winner === null && <Targets balls={ui.targets} upright={sideways} />}
           </div>
           <Pop show={over} delay="250ms">
             <GlassCard className="flex h-10 items-center rounded-full px-5 text-[15px] font-semibold">{winText}</GlassCard>
           </Pop>
           {vs !== 'online' && readyShown && (
-            <div inert={started} className={`leave flex items-center gap-2 ${started ? 'leave-out' : ''}`}>
+            <div inert={started} className={`leave flex items-center gap-2 landscape-phone:flex-col landscape-phone:items-start ${started ? 'leave-out' : ''}`}>
               {vs === 'ai' && <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />}
               <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />
             </div>
           )}
-          {/* Online, before the game: the room's code and its link, to send to the other player. */}
-          {vs === 'online' && code && readyShown && (
-            <div inert={started} className={`leave ${started ? 'leave-out' : ''}`}>
-              <RoomCode code={code} />
-            </div>
-          )}
         </div>
 
-        <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1">
+        <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1 landscape-phone:absolute landscape-phone:top-(--bar) landscape-phone:bottom-0 landscape-phone:left-[calc(var(--side)+112px)] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+88px)] landscape-phone:p-0">
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center [&_button]:pointer-events-auto">
             <Pop show={!started && !!ui?.replay}>
               <div className="flex items-center gap-2">
@@ -997,17 +1003,18 @@ export default function EightBall() {
         </main>
 
         {/* One place at the bottom: the ready button first; once both sides are ready, it leaves and the controls come in (.enter, .leave in global.css). */}
-        <div className="grid px-3 pt-1 pb-2 [&>*]:col-start-1 [&>*]:row-start-1">
-          <div inert={!started || over} className={`leave flex items-center justify-center gap-5 ${over ? 'leave-out' : ''}`}>
-            <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '380ms' } as React.CSSProperties}>
+        {/* Held sideways: a column at the right, the spin over the power (upright), the buttons at its foot. */}
+        <div className="grid px-3 pt-1 pb-2 [&>*]:col-start-1 [&>*]:row-start-1 landscape-phone:pointer-events-none landscape-phone:absolute landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:bottom-[max(12px,env(safe-area-inset-bottom))] landscape-phone:z-10 landscape-phone:justify-items-end landscape-phone:p-0">
+          <div inert={!started || over} className={`leave flex items-center justify-center gap-5 landscape-phone:w-20 landscape-phone:flex-col landscape-phone:gap-3 ${over ? 'leave-out' : ''}`}>
+            <div className={`enter pointer-events-auto ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '380ms' } as React.CSSProperties}>
               <SpinPad spin={ui?.spin ?? { x: 0, y: 0 }} enabled={canControl} onSpin={(s) => match.current?.setSpin(s)} onCover={(o) => match.current?.setCovered(o)} />
             </div>
-            <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '460ms' } as React.CSSProperties}>
-              <Power power={ui?.power ?? 0} enabled={canControl} dark={dark} button={settings.shootButton} onPower={(p) => match.current?.setPower(p)} onShoot={() => match.current?.shoot()} />
+            <div className={`enter pointer-events-auto ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '460ms' } as React.CSSProperties}>
+              <Power power={ui?.power ?? 0} enabled={canControl} dark={dark} button={settings.shootButton} upright={sideways} onPower={(p) => match.current?.setPower(p)} onShoot={() => match.current?.shoot()} />
             </div>
           </div>
           {readyShown && (
-            <div inert={started} className={`leave self-center justify-self-center ${started ? 'leave-out' : ''}`}>
+            <div inert={started} className={`leave pointer-events-auto self-center justify-self-center landscape-phone:self-end landscape-phone:justify-self-end ${started ? 'leave-out' : ''}`}>
               {/* No `sweep`: the page stays still, as it does for the notes. */}
               <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" successLabel="开始" onAction={ready}>
                 准备
@@ -1015,7 +1022,7 @@ export default function EightBall() {
             </div>
           )}
           {/* The game is over: the controls step aside for another game. */}
-          <div className="self-center justify-self-center">
+          <div className="pointer-events-auto self-center justify-self-center landscape-phone:self-end landscape-phone:justify-self-end">
             <Pop show={over} delay="700ms">
               <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" onAction={again}>
                 再来一局
