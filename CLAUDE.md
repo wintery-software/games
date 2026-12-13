@@ -51,7 +51,7 @@ The menus play films of the scenes, not live 3D, from the R2 bucket behind media
 Every game has its own layout for each screen: a computer's, a phone held upright, and a phone held sideways. A new game ships with all three; a phone held sideways never falls back to another layout.
 
 - A phone held sideways is `(orientation: landscape) and (max-height: 540px)`: the `landscape-phone:` variant in CSS (`src/styles/global.css`), and `LANDSCAPE_PHONE`, `isLandscapePhone()` and `useLandscapePhone()` in script (`src/components/layout.ts`). Never write the query again.
-- Held sideways, the top bar stays; a game's row under it moves into the bar or a column, and its controls go in columns beside the table (the actions on the right), with the 3D picture framed in what they leave.
+- Held sideways, a game's top bar becomes a column at the left (`Bar.tsx`): the way back at the top, the settings at the bottom. The game keeps clear of `var(--side)`, the column's right edge: its top things go in a column beside it, its controls in a column at the right, and the table takes the screen's full height between them.
 - Check each layout on a phone, both ways round, before a game is done.
 
 ## Look and copy
