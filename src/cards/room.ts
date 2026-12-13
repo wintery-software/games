@@ -400,8 +400,9 @@ export class Room {
       if (fits(mid)) far = mid
       else near = mid
     }
-    // Then nearer by the zoom (what is framed above fills the clear part at 1; past it, its edges go off it).
-    far /= T.zoom + (T.zoomTall - T.zoom) * tall
+    // In close, then nearer by the zoom (what is framed above fills the clear part at 1; past it, its edges
+    // go off it). Not the whole table's picture: that has every seat in it, to choose one.
+    if (reach) far /= T.zoom + (T.zoomTall - T.zoom) * tall
     fits(far)
     // Shift the lens (as a tilt-shift does) to put the table in the middle of the clear part.
     const shift = (yt + yb) / 2 - (hi + lo) / 2
