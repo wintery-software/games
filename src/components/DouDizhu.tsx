@@ -329,7 +329,7 @@ export default function DouDizhu() {
             onIdle={onIdle}
             onLayout={setHandHeight}
             seat={seat}
-            top={() => (strip.current?.getBoundingClientRect().bottom ?? 120) + 8}
+            top={() => (strip.current?.getBoundingClientRect().bottom ?? 120) + 64}
             bottom={CONTROLS}
             tilt={tilt}
             label="斗地主牌桌"
@@ -341,17 +341,6 @@ export default function DouDizhu() {
             <GlassButton size="lg" material="clear" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享牌桌 ${code}`} onClick={() => share(`${location.origin}/cards/doudizhu/?table=${code}`)}>
               <span className="font-mono text-[17px] tracking-[0.12em]">{code}</span>
             </GlassButton>
-          )}
-          {seat >= 0 && (
-            <GlassButton
-              size="lg"
-              material={player?.auto ? 'tinted' : 'clear'}
-              className={`w-12 !px-0 ${player?.auto ? ACCENT : ''}`}
-              icon={<HugeiconsIcon icon={BotIcon} />}
-              onClick={() => send({ t: 'auto', on: !player?.auto })}
-              aria-label="托管"
-              aria-pressed={!!player?.auto}
-            />
           )}
           <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={sound ? VolumeHighIcon : VolumeMute02Icon} />} onClick={toggleSound} aria-label={sound ? '关闭声音' : '打开声音'} aria-pressed={sound} />
         </BarEnd>
@@ -369,6 +358,20 @@ export default function DouDizhu() {
           )}
           {snap && info ? <Other snap={snap} info={info} seat={right} turn={turnSeat === right} left={left} align="right" /> : <span />}
         </div>
+        {/* 托管, under the right-hand player (the top bar has no room for it on a phone). */}
+        {seat >= 0 && (
+          <div className="absolute right-[max(4vw,12px)] top-[calc(var(--bar)+64px)]">
+            <GlassButton
+              size="lg"
+              material={player?.auto ? 'tinted' : 'clear'}
+              className={`w-12 !px-0 ${player?.auto ? ACCENT : ''}`}
+              icon={<HugeiconsIcon icon={BotIcon} />}
+              onClick={() => send({ t: 'auto', on: !player?.auto })}
+              aria-label="托管"
+              aria-pressed={!!player?.auto}
+            />
+          </div>
+        )}
         {snap && snap.shown.length > 0 && (
           <div className="absolute inset-x-0 top-[calc(var(--bar)+64px)] flex justify-center sm:hidden">
             <GlassCard className="flex h-10 items-center gap-1.5 rounded-full px-3">

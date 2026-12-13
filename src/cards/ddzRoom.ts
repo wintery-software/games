@@ -35,17 +35,21 @@ const DECK: [number, number] = [0, -40]
 const BOTTOM: [number, number] = [0, -250]
 const BOTTOM_STEP = 76
 /** Played cards cleared away: a loose heap, face up, at the far side. */
-const PILE: [number, number] = [0, -330]
-/** A play's cards, a step apart (mm); each seat's play anchored towards its own side (by its seat as seen: 0 the player, 1 right, 2 left). */
+const PILE: [number, number] = [0, -395]
+/** A play's cards, a step apart (mm). */
 const PLAY_STEP = 19
-const PLAY_AT: [number, number][] = [
-  [0, 120],
-  [300, -110],
-  [-300, -230],
-]
 /** The others' hands: face down in a fan along their sides. */
-const HELD_X = 360
 const HELD_STEP = 13
+
+/**
+ * Where things lie on a wide picture and on a narrow one (which has less of the table's width in it):
+ * each seat's play (by its seat as seen: 0 the player, 1 right, 2 left), anchored towards its own side
+ * and clear of the others' hands, which lie along the sides (x, and the middle of their fan, z).
+ */
+const LAYOUTS = {
+  wide: { play: [[0, 120], [255, -150], [-255, -270]] as [number, number][], held: [372, 0] as [number, number] },
+  tall: { play: [[0, 60], [235, -175], [-235, -300]] as [number, number][], held: [282, 55] as [number, number] },
+}
 /** The player's own cards, as a fraction of a card's height: their rows' overlap, and how far a chosen card rises. */
 const ROW_RISE = 0.42
 const CHOSEN_RISE = 0.2
@@ -217,10 +221,16 @@ export class DdzRoom {
     this.refit()
   }
 
-  /** The picture taken again (its size, the settings, or the hand changed). */
+  /** Where things lie on the table, for the picture's shape (see LAYOUTS). */
+  private get layout() {
+    return this.size.w / this.size.h < 1 ? LAYOUTS.tall : LAYOUTS.wide
+  }
+
+  /** The picture taken again (its size, the settings, or the hand changed); every card still in its place put there again (the places move with its shape). */
   refit() {
     this.layoutHand()
     this.frame()
+    for (const c of this.objs) if (!c.move) this.place(c, true)
     this.dirty = true
   }
 
@@ -289,7 +299,7 @@ export class DdzRoom {
     const tall = Math.min(1, Math.max(0, (1.2 - w / h) / 0.6))
     const up = T.elevation + (T.elevationTall - T.elevation) * tall
     // On a narrow screen, the middle of the table, the others' plays and the edges of their hands; on a wide one, the whole of it.
-    const half = tall > 0.5 ? 340 : FELT + 40
+    const half = tall > 0.5 ? 345 : FELT + 40
     const z0 = -FELT - 20
     const z1 = FELT * 0.55
     const target = new THREE.Vector3(0, 0, (z0 + z1) / 2)
@@ -352,6 +362,7 @@ export class DdzRoom {
     const k = Math.min(1, depthMost / full)
     this.handLayout = { ...this.handLayout, k, depth: full * k }
     for (const c of this.objs) if (c.slot.at === 'mine' && !c.move) this.place(c, true)
+    this.dirty = true
   }
 
   /** The way into the scene through a point of the picture (CSS px from its top left), as a unit vector. */
@@ -387,11 +398,11 @@ export class DdzRoom {
         return this.flat(BOTTOM[0] + (slot.i - 1) * BOTTOM_STEP, BOTTOM[1], 0, slot.up)
       case 'pile': {
         const r = seeded(slot.i * 31 + 7)
-        return this.flat(PILE[0] + (r() - 0.5) * 120, PILE[1] + (r() - 0.5) * 70, (r() - 0.5) * 1.2, true, slot.i * CARD_T * 1.1)
+        return this.flat(PILE[0] + (r() - 0.5) * 110, PILE[1] + (r() - 0.5) * 36, (r() - 0.5) * 1.2, true, slot.i * CARD_T * 1.1)
       }
       case 'played': {
         const v = this.seen(slot.seat)
-        const [ax, az] = PLAY_AT[v]
+        const [ax, az] = this.layout.play[v]
         const width = (slot.n - 1) * PLAY_STEP
         // The player's own in the middle; the right's growing left from their side, the left's growing right.
         const x0 = v === 0 ? ax - width / 2 : v === 1 ? ax - width : ax
@@ -400,9 +411,10 @@ export class DdzRoom {
       case 'held': {
         const v = this.seen(slot.seat)
         const side = v === 1 ? 1 : -1
-        const z = (slot.i - (slot.n - 1) / 2) * HELD_STEP
+        const [hx, hz] = this.layout.held
+        const z = hz + (slot.i - (slot.n - 1) / 2) * HELD_STEP
         // Lying along their side of the table, each a little over the one before.
-        return this.flat(side * HELD_X, z, side * (Math.PI / 2), slot.up, slot.i * 0.45)
+        return this.flat(side * hx, z, side * (Math.PI / 2), slot.up, slot.i * 0.45)
       }
       case 'mine':
         return this.handPose(slot)
