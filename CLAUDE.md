@@ -37,6 +37,14 @@ material's own colour and pattern (wood figure, cloth nap, ink marks), never lig
 
 The menus play films of the scenes, not live 3D, from the R2 bucket behind media.wintery.io. After changing what a scene shows, film them again with `npm run film` (`scripts/film.mjs`), upload them with `npm run films:upload` into the next numbered folder, and move `FILMS` in `src/components/Scenes.tsx` to it.
 
+## Layouts
+
+Every game has its own layout for each screen: a computer's, a phone held upright, and a phone held sideways. A new game ships with all three; a phone held sideways never falls back to another layout.
+
+- A phone held sideways is `(orientation: landscape) and (max-height: 540px)`: the `landscape-phone:` variant in CSS (`src/styles/global.css`), and `LANDSCAPE_PHONE`, `isLandscapePhone()` and `useLandscapePhone()` in script (`src/components/layout.ts`). Never write the query again.
+- Held sideways, the top bar stays; a game's row under it moves into the bar or a column, and its controls go in columns beside the table (the actions on the right), with the 3D picture framed in what they leave.
+- Check each layout on a phone, both ways round, before a game is done.
+
 ## Look and copy
 
 - Follow Apple's Human Interface Guidelines.
