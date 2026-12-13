@@ -173,7 +173,7 @@ function Power({ power, enabled, dark, button, upright, onPower, onShoot }: { po
       ) : (
         <div
           // The label is for screen readers only: the cue drawing back on the table says what this is.
-          className={`relative ${button ? 'w-[min(42vw,360px)]' : 'w-[min(56vw,420px)]'} [&>div>div:first-child]:sr-only`}
+          className={`relative touch-none ${button ? 'w-[min(42vw,360px)]' : 'w-[min(56vw,420px)]'} [&>div>div:first-child]:sr-only`}
           onPointerDown={() => {
             unlock()
             holding.current = true
