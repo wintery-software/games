@@ -6,11 +6,12 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
-import { createPasskey, signInWithGoogle, signInWithPasskey, type Failure } from '@/components/account'
+import { createPasskey, signInAsDev, signInWithGoogle, signInWithPasskey, type Failure } from '@/components/account'
 
 // Signing in, asked for as a game opens (every game is played as an account: its chips, its name at
 // a table); the menus are open to anyone. With a passkey this device has for the site, or with
-// Google; or a new account, with a passkey made for it. `back` is where Google comes back to.
+// Google; or a new account, with a passkey made for it. `back` is where Google comes back to. On a
+// local server set up for it (`dev`), by a name alone: the same name, the same account.
 
 const SAY: Record<Exclude<Failure, null>, string> = {
   unknown: '此通行密钥未注册',
@@ -21,7 +22,7 @@ const SAY: Record<Exclude<Failure, null>, string> = {
 /** The accent, as the site's action buttons. */
 const ACCENT = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950'
 
-export default function SignIn({ open, google, back, onCancel }: { open: boolean; google: boolean; back: string; onCancel: () => void }) {
+export default function SignIn({ open, google, dev = false, back, onCancel }: { open: boolean; google: boolean; dev?: boolean; back: string; onCancel: () => void }) {
   const [making, setMaking] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -47,9 +48,22 @@ export default function SignIn({ open, google, back, onCancel }: { open: boolean
   return (
     <GlassDialog open={open} onOpenChange={(o) => !o && !busy && onCancel()}>
       <GlassDialogContent className="w-[min(92vw,380px)]">
-        <GlassDialogTitle>{making ? '创建账号' : '登录'}</GlassDialogTitle>
+        <GlassDialogTitle>{dev ? '开发者登录' : making ? '创建账号' : '登录'}</GlassDialogTitle>
         {said && <GlassDialogDescription className="text-red-600 dark:text-red-400">{said}</GlassDialogDescription>}
-        {making ? (
+        {dev ? (
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void run(() => signInAsDev(name))
+            }}
+          >
+            <GlassInput size="lg" className="w-full" placeholder="昵称" maxLength={12} autoComplete="nickname" value={name} onValueChange={(v) => setName(String(v ?? ''))} clearLabel="清除" />
+            <GlassButton size="lg" material="tinted" type="submit" className={`w-full ${ACCENT}`} disabled={busy || !name.trim()}>
+              登录
+            </GlassButton>
+          </form>
+        ) : making ? (
           <form
             className="flex flex-col gap-3"
             onSubmit={(e) => {

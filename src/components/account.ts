@@ -1,12 +1,13 @@
 // The account this browser is signed in as (worker/auth.ts): known once the page has asked, and
-// kept here for every screen. Signing in is with a passkey or with Google.
+// kept here for every screen. Signing in is with a passkey or with Google; on a local server set up
+// for it, by a name alone.
 
 import { useSyncExternalStore } from 'react'
 
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 
 export type User = { id: string; name: string; chips: number }
-type State = { user: User | null; google: boolean; asking?: Asking | null }
+type State = { user: User | null; google: boolean; dev?: boolean; asking?: Asking | null }
 /** A game asked for while signed out: where it is, and what opens it once signed in. */
 type Asking = { href: string; then: () => void }
 
@@ -16,7 +17,7 @@ const listeners = new Set<() => void>()
 
 function set(next: State) {
   const was = state
-  state = { ...next, asking: next.asking === undefined ? (was?.asking ?? null) : next.asking }
+  state = { ...next, dev: next.dev ?? was?.dev ?? false, asking: next.asking === undefined ? (was?.asking ?? null) : next.asking }
   // Signed in for a game: it opens.
   if (!was?.user && state.user && state.asking) {
     const { then } = state.asking
@@ -51,7 +52,7 @@ export function cancelSignIn() {
   if (state) set({ ...state, asking: null })
 }
 
-/** The account (undefined while the page asks), whether Google sign-in is set up, and the game waiting on a sign-in. */
+/** The account (undefined while the page asks), whether Google sign-in is set up, whether a name alone signs in (a local server's), and the game waiting on a sign-in. */
 export function useAccount() {
   const s = useSyncExternalStore(
     (l) => {
@@ -61,7 +62,7 @@ export function useAccount() {
     () => state,
     () => null,
   )
-  return { user: s ? s.user : undefined, google: s?.google ?? false, asking: s?.asking ?? null }
+  return { user: s ? s.user : undefined, google: s?.google ?? false, dev: s?.dev ?? false, asking: s?.asking ?? null }
 }
 
 /** (With the page's address: on a local server, the Worker cannot see it; worker/auth.ts.) */
@@ -104,6 +105,19 @@ export async function createPasskey(name?: string): Promise<Failure | 'ok'> {
     return 'ok'
   } catch (e) {
     return failure(e)
+  }
+}
+
+/** Signs in by a name alone, the name's own account (a local server's developer sign-in). */
+export async function signInAsDev(name: string): Promise<Failure | 'ok'> {
+  try {
+    const res = await post('/api/auth/dev', { name })
+    if (res.status === 400) return 'name'
+    if (!res.ok) return 'failed'
+    set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
+    return 'ok'
+  } catch {
+    return 'failed'
   }
 }
 

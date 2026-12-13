@@ -1,7 +1,7 @@
 // Accounts: everyone signs in, with a passkey (WebAuthn) or with Google (OpenID Connect). A browser
 // signed in holds a random token in an HttpOnly cookie; the database keeps only its hash.
 //
-//   GET  /api/me                              { user: { id, name, chips } | null, google }
+//   GET  /api/me                              { user: { id, name, chips } | null, google, dev }
 //   POST /api/me/name                         { name }: a new name
 //   POST /api/auth/passkey/new                { name }: options for a new passkey (a new account, or
 //                                             another passkey for the one signed in)
@@ -9,6 +9,7 @@
 //   POST /api/auth/passkey/sign-in            options for signing in with any passkey of this site
 //   POST /api/auth/passkey/sign-in/verify     { ticket, response }
 //   GET  /api/auth/google?back=/path          to Google, and back to /api/auth/google/callback, then to `back`
+//   POST /api/auth/dev                        { name }: a local server's developer sign-in (DEV_SIGN_IN)
 //   POST /api/auth/sign-out
 
 import {
@@ -28,7 +29,15 @@ export interface AuthEnv {
   GOOGLE_CLIENT_SECRET?: string
   /** On a local server, the addresses its pages are at, comma-separated (in .env, never deployed). */
   DEV_ORIGINS?: string
+  /**
+   * On a local server, 1 to sign in by a name alone, the same name being the same account (in .env,
+   * never deployed). Only with DEV_ORIGINS: the site itself never has it.
+   */
+  DEV_SIGN_IN?: string
 }
+
+/** Signing in by a name alone: a local server's, set up for it. */
+const devSignIn = (env: AuthEnv) => env.DEV_SIGN_IN === '1' && !!env.DEV_ORIGINS
 
 /** Where the site is served. */
 const SITE = 'https://games.wintery.io'
@@ -152,7 +161,10 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
   const rpID = origin === SITE ? PASSKEY_DOMAIN : new URL(origin).hostname
 
   if (path === '/api/me' && request.method === 'GET') {
-    return json({ user: await userOf(request, env), google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) }, { headers: { 'Cache-Control': 'no-store' } })
+    return json(
+      { user: await userOf(request, env), google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), dev: devSignIn(env) },
+      { headers: { 'Cache-Control': 'no-store' } },
+    )
   }
 
   if (path === '/api/me/name' && request.method === 'POST') {
@@ -168,6 +180,20 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     const token = cookie(request, COOKIE)
     if (token) await env.DB.prepare('DELETE FROM sessions WHERE hash = ?').bind(await sha256(token)).run()
     return json({ ok: true }, { headers: { 'Set-Cookie': setCookie(origin, COOKIE, '', 0) } })
+  }
+
+  // ── A developer, by name (a local server's) ─────────────────────────────────
+
+  if (path === '/api/auth/dev' && request.method === 'POST') {
+    if (!devSignIn(env)) return bad('not found', 404)
+    const name = cleanName(((await request.json().catch(() => ({}))) as { name?: unknown }).name)
+    if (!name) return bad('name')
+    // The account is the name's: the same name signs in to it again, from any browser. (An id as any
+    // account's, sixteen hex digits: the tables take no other.)
+    const userId = (await sha256(`dev:${name}`)).slice(0, 16)
+    await env.DB.prepare('INSERT OR IGNORE INTO users (id, name, created) VALUES (?, ?, ?)').bind(userId, name, now()).run()
+    const headers = { 'Set-Cookie': await signIn(origin, env, userId) }
+    return json({ user: await env.DB.prepare('SELECT id, name, chips FROM users WHERE id = ?').bind(userId).first<User>() }, { headers })
   }
 
   // ── Passkeys ──────────────────────────────────────────────────────────────

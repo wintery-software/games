@@ -78,7 +78,7 @@ export default function App({ path }: { path: string }) {
   // The menus' scenes: made with the page under a menu, after it is up under a game.
   const [scenesOn, setScenesOn] = useState(!SCREENS[pathOf(path)].game)
   const scenesDrawn = useRef<() => void>(() => {})
-  const { user, google, asking } = useAccount()
+  const { user, google, dev, asking } = useAccount()
   const now = useRef({ front, next })
   now.current = { front, next }
 
@@ -266,6 +266,7 @@ export default function App({ path }: { path: string }) {
         <SignIn
           open={!!asking || (user === null && !!SCREENS[frontPath].game)}
           google={google}
+          dev={dev}
           // The address as it is: the first screen's url has only its path, not an invitation's ?table= or ?room=.
           back={asking?.href ?? location.pathname + location.search}
           onCancel={() => {
