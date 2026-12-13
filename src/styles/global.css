@@ -5,6 +5,10 @@
   --font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
 }
 
+/* A phone held sideways: a landscape screen too short for the layout of a computer's. Every game has its own
+   layout for it (and for a phone held upright). The same query in script: LANDSCAPE_PHONE (components/layout.ts). */
+@custom-variant landscape-phone (@media (orientation: landscape) and (max-height: 540px));
+
 /* Dark with the system, or always on a page that says so (class="dark" on <html>: the billiards room is dim). */
 @custom-variant dark {
   @media (prefers-color-scheme: dark) {
@@ -258,6 +262,10 @@ html {
 /* The top bar (Bar.tsx): its height, room every screen leaves at its top; and its title coming in as the screen changes. */
 :root {
   --bar: calc(max(20px, env(safe-area-inset-top)) + 48px);
+  /* Held sideways, a phone shows no status bar: the bar nearer the top, the height for the game. */
+  @variant landscape-phone {
+    --bar: calc(max(8px, env(safe-area-inset-top)) + 48px);
+  }
 }
 @keyframes bar-in {
   from {

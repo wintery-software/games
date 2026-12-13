@@ -62,7 +62,7 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
     <Bar.Provider value={value}>
       {children}
       {/* Over the screens as a menu changes (global.css), as it is over them the rest of the time. */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex h-(--bar) items-end gap-3 px-[max(4vw,20px)]" style={{ viewTransitionName: 'bar' }}>
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex h-(--bar) items-end gap-3 pr-[max(4vw,20px,env(safe-area-inset-right))] pl-[max(4vw,20px,env(safe-area-inset-left))]" style={{ viewTransitionName: 'bar' }}>
         <div className={`${SLOT} h-12 shrink-0 gap-4`}>
           <div ref={setBack} className={`${SLOT} empty:hidden`} />
           {own === 0 && (parent ? <BackButton href={parent} label="返回" size="lg" /> : <Brand />)}
