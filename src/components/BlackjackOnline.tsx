@@ -36,8 +36,13 @@ import { useTilt } from '@/components/useTilt'
 // A wide screen has the whole table in the picture, every seat at its circle.
 
 const SOUND_KEY = 'games:blackjack'
-/** The bottom of the picture the controls cover (CSS px). */
+/** How high over the bottom the button back to one's own view sits, clear of the controls (CSS px). */
 const BOTTOM = 230
+/**
+ * What the controls take of the picture over their padding (CSS px): on a phone the totals, the chips and one row
+ * of buttons, as they usually are, and a little room; the table is framed in the rest, as large as it fits there.
+ */
+const CONTROLS = 152
 
 const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在另一张牌桌入座' } as const
 type Refusal = keyof typeof REFUSAL
@@ -159,6 +164,7 @@ export default function BlackjackOnline() {
   /** This player made the table: they sit down at it straight away. */
   const made = useRef(false)
   const strip = useRef<HTMLDivElement>(null)
+  const controls = useRef<HTMLDivElement>(null)
   const seatRefs = useRef(new Map<number, HTMLElement>())
   /** The chips this player had before the round, to show what it came to. */
   const before = useRef(0)
@@ -448,7 +454,12 @@ export default function BlackjackOnline() {
             seat={seat >= 0 ? seat : null}
             whole={(w, h) => crowdRef.current && whole(w, h)}
             compact
-            insets={() => ({ top: (strip.current?.getBoundingClientRect().bottom ?? 120) + 8, bottom: BOTTOM })}
+            insets={() => {
+              // Under the other seats' row, or with nobody else at the table, right under the top bar.
+              const r = strip.current?.getBoundingClientRect()
+              const pad = controls.current ? parseFloat(getComputedStyle(controls.current).paddingBottom) || 14 : 14
+              return { top: (r ? (crowdRef.current ? r.bottom : r.top) : 120) + 8, bottom: CONTROLS + pad }
+            }}
             reach={470}
             tilt={tilt}
             label="21点牌桌"
@@ -498,7 +509,7 @@ export default function BlackjackOnline() {
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
 
-        <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 px-3 pb-[max(14px,env(safe-area-inset-bottom))]">
+        <div ref={controls} className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 px-3 pb-[max(14px,env(safe-area-inset-bottom))]">
           {/* The totals, the money, and the clock. */}
           <div className="flex min-h-9 flex-wrap items-center justify-center gap-1.5" aria-live="polite">
             {snap && <Total label="庄家" cards={snap.dealer} dealer />}

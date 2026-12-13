@@ -93,7 +93,7 @@
       "multipleOf": 0.05
     },
     "zoomTall": {
-      "description": "镜头 · 竖屏近景 · 缩放（默认 1.35）",
+      "description": "镜头 · 竖屏近景 · 缩放（默认 1.5）",
       "type": "number",
       "minimum": 0.5,
       "maximum": 3,
