@@ -496,55 +496,89 @@ export function buildTray() {
   return group
 }
 
+/** The shoe's lean: the cards in it, and its front plate, slope back this far from flat (radians). */
+const SHOE_LEAN = 0.62
+/** The shoe's size (mm): its length from the mouth back, its width, its height, and its acrylic's thickness. */
+const SHOE_L = 360
+const SHOE_W = 120
+const SHOE_H = 106
+const SHOE_T = 7
+/** The floor's top: the cards stand on it. */
+const SHOE_FLOOR = 9.5
+/** The front card's foot, on the floor (mm from the mouth). */
+const SHOE_FOOT = 30
+/** The front plate's lower edge: the card is drawn out under it, through the mouth. */
+const SHOE_SLOT = 17
+/** The cards in a full shoe, and how many lie behind the cut card (a quarter: see blackjack.ts). */
+export const SHOE_CARDS = 312
+const SHOE_CUT = 78
+
 /**
- * The shoe: a smoked acrylic box, its front a ramp the cards slide down, the next card's back
- * showing on it. Its local -Z is its front, its mouth at the origin.
+ * Smoked acrylic, as a shoe is made of: clear, darkened through its thickness, its surface glossy with
+ * the fine scratches of use.
  */
-export function buildShoe() {
-  const group = new THREE.Group()
-  // The side profile in (along, up): from the mouth (0) back to 360 mm.
-  const s = new THREE.Shape()
-  const pts: [number, number][] = [[0, 0], [0, 14], [34, 34], [110, 92], [360, 104], [360, 0]]
-  pts.forEach(([l, y], i) => (i ? s.lineTo(l, y) : s.moveTo(l, y)))
-  s.closePath()
-  const geo = new THREE.ExtrudeGeometry(s, { depth: 118, bevelEnabled: true, bevelThickness: 3, bevelSize: 3, bevelSegments: 3, curveSegments: 4 })
-  // Along is +Z (back), up Y, across X.
-  geo.rotateY(-Math.PI / 2)
-  geo.translate(59, 0, 0)
-  const worn = scuffs(53, 0.06)
-  worn.repeat.set(1 / 160, 1 / 160)
-  const acrylic = new THREE.MeshPhysicalMaterial({ color: '#121214', roughness: 1, roughnessMap: worn, clearcoat: 1, clearcoatRoughness: 0.6, clearcoatRoughnessMap: worn, specularIntensity: 1 })
-  const body = new THREE.Mesh(geo, acrylic)
-  body.castShadow = true
-  body.receiveShadow = true
-  group.add(body)
-  // The cards inside, seen through the ramp's slot: the top one's back, on the slope.
-  const slope = Math.atan2(92 - 34, 110 - 34)
-  const card = new THREE.Mesh(cardGeometry(), [faceMaterial({ rank: 1, suit: 's', id: -1 }), backMaterial(), edgeMaterial()])
-  card.rotation.order = 'YXZ'
-  card.rotation.set(-slope, 0, Math.PI)
-  card.position.set(0, (34 + 92) / 2 + 1.5, (34 + 110) / 2)
-  card.scale.set(0.98, 1, 0.98)
-  group.add(card)
-  // A brass finger-notch plate at the mouth.
-  const plate = new THREE.Mesh(new THREE.BoxGeometry(112, 3, 22), new THREE.MeshPhysicalMaterial({ color: '#b8913f', metalness: 1, roughness: 0.32 }))
-  plate.position.set(0, 13, 6)
-  plate.rotation.x = -0.55
-  group.add(plate)
-  group.position.set(SHOE.x, 0, SHOE.z)
-  group.rotation.y = SHOE.turn
-  return group
+function smokedAcrylic(seed: number) {
+  const worn = scuffs(seed, 0.05, 140)
+  return new THREE.MeshPhysicalMaterial({
+    color: '#ffffff',
+    transmission: 1,
+    thickness: SHOE_T,
+    ior: 1.49,
+    attenuationColor: '#202024',
+    attenuationDistance: 5,
+    roughness: 1,
+    roughnessMap: worn,
+    specularIntensity: 1,
+  })
 }
 
-/** Card edges seen from the side of a stack: fine lines of paper. */
-function stackSideMap() {
+/** Clear acrylic, as a discard holder is made of. */
+function clearAcrylic(seed: number) {
+  const worn = scuffs(seed, 0.04, 120)
+  return new THREE.MeshPhysicalMaterial({
+    color: '#ffffff',
+    transmission: 1,
+    thickness: 6,
+    ior: 1.49,
+    attenuationColor: '#d8e6e8',
+    attenuationDistance: 120,
+    roughness: 1,
+    roughnessMap: worn,
+    specularIntensity: 1,
+  })
+}
+
+/** A plate cut from `shape` (mm, x across and y up), `depth` thick, its edges rounded as acrylic's are polished. */
+function plate(shape: THREE.Shape, depth: number, round = 1.6) {
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: depth - 2 * round, bevelEnabled: true, bevelThickness: round, bevelSize: round, bevelSegments: 3, curveSegments: 12 })
+  geo.translate(0, 0, round)
+  return geo
+}
+
+/** A rectangle's outline, corners rounded by r. */
+function roundRect<T extends THREE.Path>(s: T, x0: number, y0: number, x1: number, y1: number, r: number) {
+  s.moveTo(x0 + r, y0)
+  s.lineTo(x1 - r, y0)
+  s.quadraticCurveTo(x1, y0, x1, y0 + r)
+  s.lineTo(x1, y1 - r)
+  s.quadraticCurveTo(x1, y1, x1 - r, y1)
+  s.lineTo(x0 + r, y1)
+  s.quadraticCurveTo(x0, y1, x0, y1 - r)
+  s.lineTo(x0, y0 + r)
+  s.quadraticCurveTo(x0, y0, x0 + r, y0)
+  return s
+}
+
+/** Card edges seen from the side of a stack: fine lines of paper, across the picture (`across`) or down it. */
+function stackSideMap(across = true) {
   const rnd = seeded(12)
   const t = texture(
-    canvas(16, 256, (g) => {
-      for (let y = 0; y < 256; y++) {
+    canvas(across ? 16 : 256, across ? 256 : 16, (g) => {
+      for (let i = 0; i < 256; i++) {
         const v = 205 + rnd() * 40
         g.fillStyle = `rgb(${v},${v - 3},${v - 10})`
-        g.fillRect(0, y, 16, 1)
+        if (across) g.fillRect(0, i, 16, 1)
+        else g.fillRect(i, 0, 1, 16)
       }
     }),
   )
@@ -553,25 +587,220 @@ function stackSideMap() {
 }
 
 /**
- * The discard holder: a clear acrylic cup the used cards go into, face down. Returns it, and the
- * stack of cards in it, whose height `setDiscards` sets.
+ * Cards standing in the shoe, `d` mm of them along the floor: a box sheared so that each card leans back at
+ * SHOE_LEAN, its foot on the floor. Its faces: the long edges (±x), the ends (±y), the front card's back (-z)
+ * and the last card (+z).
+ */
+function leaningStack(w: number, len: number, d: number) {
+  const geo = new THREE.BoxGeometry(1, 1, 1)
+  const p = geo.getAttribute('position')
+  const c = Math.cos(SHOE_LEAN)
+  const n = Math.sin(SHOE_LEAN)
+  for (let i = 0; i < p.count; i++) {
+    const s = (p.getY(i) + 0.5) * len
+    const h = (p.getZ(i) + 0.5) * d
+    p.setXYZ(i, p.getX(i) * w, s * n, s * c + h)
+  }
+  geo.computeVertexNormals()
+  return geo
+}
+
+/**
+ * The shoe, after a casino's six-deck dealing shoe: a box of smoked acrylic, its front plate sloping back
+ * at the cards' lean, with a window onto the next card's back and a thumb notch over the mouth, where the
+ * dealer draws the card out under it. The cards stand in it leaning back, a yellow cut card among them, a
+ * weighted follower with a chrome knob behind them pressing them to the front. Its local -Z is its front,
+ * its mouth at the origin. Returns it, and `setLeft`, for the cards left in it.
+ */
+export function buildShoe() {
+  const group = new THREE.Group()
+  const acrylic = smokedAcrylic(53)
+  const c = Math.cos(SHOE_LEAN)
+  const n = Math.sin(SHOE_LEAN)
+  const inner = SHOE_W / 2 - SHOE_T
+  const add = (geo: THREE.BufferGeometry, m: THREE.Material) => {
+    const mesh = new THREE.Mesh(geo, m)
+    mesh.castShadow = true
+    mesh.receiveShadow = true
+    group.add(mesh)
+    return mesh
+  }
+
+  // The front plate: its inner face on the front card, from just above the mouth up to the top.
+  const t0 = (SHOE_SLOT - SHOE_FLOOR - 0.6 * c) / n
+  const zIn = SHOE_FOOT - 0.6 * n + t0 * c
+  const len = (SHOE_H - SHOE_SLOT - SHOE_T * c) / n
+  const front = new THREE.Shape()
+  const notch = 17
+  front.moveTo(-inner, 0)
+  front.lineTo(-notch, 0)
+  front.absarc(0, 0, notch, Math.PI, 0, true)
+  front.lineTo(inner, 0)
+  front.lineTo(inner, len)
+  front.lineTo(-inner, len)
+  front.closePath()
+  front.holes.push(roundRect(new THREE.Path(), -27, 26, 27, 78, 9))
+  const frontGeo = plate(front, SHOE_T)
+  frontGeo.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, n, c), new THREE.Vector3(0, c, -n)).setPosition(0, SHOE_SLOT, zIn))
+  add(frontGeo, acrylic)
+
+  // The sides: the front plate's slope at the front, the top level behind it.
+  const zOut = zIn - SHOE_T * n
+  const yOut = SHOE_SLOT + SHOE_T * c
+  const zTop = zOut + ((SHOE_H - yOut) / n) * c
+  const side = new THREE.Shape()
+  side.moveTo(0, 0)
+  side.lineTo(SHOE_L, 0)
+  side.lineTo(SHOE_L, SHOE_H)
+  side.lineTo(zTop, SHOE_H)
+  side.lineTo(zOut, yOut)
+  side.lineTo(4, SHOE_FLOOR + 2)
+  side.lineTo(0, SHOE_FLOOR)
+  side.closePath()
+  for (const x of [-inner, SHOE_W / 2]) {
+    const g = plate(side, SHOE_T, 2.2)
+    // The shape's (along, up) to the shoe's (z, y); its thickness across, towards -x.
+    g.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0)).setPosition(x, 0, 0))
+    add(g, acrylic)
+  }
+
+  // The floor, its front a lip the drawn card slides off; a bridge across the top behind the front plate;
+  // the back. Behind the bridge the shoe is open, where it is filled, and the follower's knob stands up.
+  const box = (w: number, h: number, d: number, x: number, y: number, z: number, r = 1.2) => {
+    const s = roundRect(new THREE.Shape(), -w / 2, -h / 2, w / 2, h / 2, Math.min(r * 2, h / 2 - 0.1))
+    const g = plate(s, d, r)
+    g.translate(x, y, z - d / 2)
+    return add(g, acrylic)
+  }
+  box(2 * inner + 2, SHOE_FLOOR, SHOE_L, 0, SHOE_FLOOR / 2, SHOE_L / 2)
+  const topEnd = zTop + 30
+  box(2 * inner + 2, SHOE_T, topEnd - zTop + 6, 0, SHOE_H - SHOE_T / 2, (zTop - 6 + topEnd) / 2)
+  box(2 * inner + 2, SHOE_H - SHOE_FLOOR - 30, SHOE_T, 0, SHOE_FLOOR + (SHOE_H - SHOE_FLOOR - 30) / 2, SHOE_L - SHOE_T / 2)
+
+  // A brass plate on the lip, worn by the cards drawn over it.
+  const brass = new THREE.MeshPhysicalMaterial({ color: '#b8913f', metalness: 1, roughness: 0.3, roughnessMap: scuffs(56, 0.28, 120) })
+  const lip = roundRect(new THREE.Shape(), -inner + 4, -11, inner - 4, 11, 4)
+  const lipGeo = plate(lip, 1.6, 0.5)
+  lipGeo.rotateX(-Math.PI / 2)
+  lipGeo.translate(0, SHOE_FLOOR, 12)
+  add(lipGeo, brass)
+
+  // The cards, the cut card among them, and the follower behind.
+  const sidesA = stackSideMap(false)
+  const sidesB = stackSideMap(true)
+  const edgeA = new THREE.MeshStandardMaterial({ map: sidesA, roughness: 0.8 })
+  const edgeB = new THREE.MeshStandardMaterial({ map: sidesB, roughness: 0.8 })
+  const cards = new THREE.Mesh(new THREE.BufferGeometry(), [edgeA, edgeA, edgeB, edgeB, edgeA, backMaterial()])
+  cards.castShadow = true
+  cards.receiveShadow = true
+  cards.position.set(0, SHOE_FLOOR, SHOE_FOOT)
+  group.add(cards)
+  const yellow = new THREE.MeshPhysicalMaterial({ color: '#e7c11c', roughness: 0.35, clearcoat: 0.6 })
+  const cut = new THREE.Mesh(leaningStack(CARD_W + 2, CARD_H + 7, 0.6), yellow)
+  cut.castShadow = true
+  group.add(cut)
+
+  const black = new THREE.MeshPhysicalMaterial({ color: '#0c0c0e', roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.3 })
+  const chrome = new THREE.MeshPhysicalMaterial({ color: '#d9dde2', metalness: 1, roughness: 0.12 })
+  const follower = new THREE.Group()
+  const rise = 72
+  const run = rise / Math.tan(SHOE_LEAN)
+  const wedge = new THREE.Shape()
+  wedge.moveTo(0, 0)
+  wedge.lineTo(run + 28, 0)
+  wedge.lineTo(run + 28, rise)
+  wedge.lineTo(run, rise)
+  wedge.closePath()
+  const wedgeGeo = plate(wedge, 2 * inner - 6, 2.5)
+  wedgeGeo.applyMatrix4(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), new THREE.Vector3(-1, 0, 0)).setPosition(inner - 3, 0, 0))
+  const body = new THREE.Mesh(wedgeGeo, black)
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(7, 9, 34, 32), chrome)
+  stem.position.set(0, rise + 17, run + 12)
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(14, 32, 16), chrome)
+  knob.scale.y = 0.75
+  knob.position.set(0, rise + 38, run + 12)
+  for (const m of [body, stem, knob]) {
+    m.castShadow = true
+    m.receiveShadow = true
+    follower.add(m)
+  }
+  follower.position.y = SHOE_FLOOR
+  group.add(follower)
+
+  let shown = -1
+  const setLeft = (left: number) => {
+    const k = Math.max(0, Math.min(SHOE_CARDS, Math.round(left)))
+    if (k === shown) return
+    shown = k
+    const d = Math.max(0.01, (k * CARD_T) / n)
+    cards.geometry.dispose()
+    cards.geometry = leaningStack(CARD_W, CARD_H, d)
+    cards.visible = k > 0
+    sidesA.repeat.set(d / 20, 1)
+    sidesB.repeat.set(1, d / 20)
+    cut.visible = k > SHOE_CUT
+    cut.position.set(0, SHOE_FLOOR, SHOE_FOOT + ((k - SHOE_CUT) * CARD_T) / n)
+    follower.position.z = SHOE_FOOT + d + 0.5
+  }
+  setLeft(SHOE_CARDS)
+
+  group.position.set(SHOE.x, 0, SHOE.z)
+  group.rotation.y = SHOE.turn
+  return { group, setLeft }
+}
+
+/** The discard holder's base, under the cards (mm). */
+export const DISCARD_FLOOR = 12
+
+/**
+ * The discard holder, after a casino's: a tall box of clear acrylic on a thick base, the used cards lying
+ * in it face down, a slot down its front for the dealer's fingers. Returns it, and the stack of cards in
+ * it, whose height `setDiscards` sets.
  */
 export function buildDiscard() {
   const group = new THREE.Group()
-  const worn = scuffs(54, 0.05, 90)
-  const clear = new THREE.MeshPhysicalMaterial({ color: '#a8b4c0', roughness: 1, roughnessMap: worn, transparent: true, opacity: 0.18, clearcoat: 1, clearcoatRoughness: 0.6, clearcoatRoughnessMap: worn, depthWrite: false, side: THREE.DoubleSide })
-  const W = CARD_W + 10
-  const D = CARD_H + 10
-  const H = 110
-  const wall = (w: number, d: number, x: number, z: number) => {
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, H, d), clear)
-    m.position.set(x, H / 2, z)
+  const clear = clearAcrylic(54)
+  const T = 6
+  const W = CARD_W + 8
+  const D = CARD_H + 8
+  const H = 150
+  const add = (geo: THREE.BufferGeometry) => {
+    const m = new THREE.Mesh(geo, clear)
+    m.receiveShadow = true
     group.add(m)
   }
-  wall(W, 4, 0, -D / 2)
-  wall(4, D, -W / 2, 0)
-  wall(4, D, W / 2, 0)
-  wall(W, 4, 0, D / 2)
+  // The base, a little wider than the walls.
+  const base = plate(roundRect(new THREE.Shape(), -(W / 2 + T + 6), -(D / 2 + T + 6), W / 2 + T + 6, D / 2 + T + 6, 8), DISCARD_FLOOR, 2.5)
+  base.rotateX(-Math.PI / 2)
+  add(base)
+  // The walls: the back (towards the players) and sides whole, the front (the dealer's side) with its slot.
+  const wall = (shape: THREE.Shape, w: number, at: (g: THREE.BufferGeometry) => void) => {
+    const g = plate(shape, T, 1.4)
+    at(g)
+    add(g)
+    return w
+  }
+  const rect = (w: number) => roundRect(new THREE.Shape(), -w / 2, 0, w / 2, H, 2)
+  wall(rect(W + 2 * T), W, (g) => g.translate(0, DISCARD_FLOOR, D / 2))
+  for (const sx of [-1, 1]) {
+    wall(rect(D), D, (g) => {
+      g.rotateY(Math.PI / 2)
+      g.translate(sx > 0 ? W / 2 : -W / 2 - T, DISCARD_FLOOR, 0)
+    })
+  }
+  const slot = 16
+  const front = new THREE.Shape()
+  front.moveTo(-W / 2 - T, 0)
+  front.lineTo(W / 2 + T, 0)
+  front.lineTo(W / 2 + T, H)
+  front.lineTo(slot, H)
+  front.lineTo(slot, 38)
+  front.absarc(0, 38, slot, 0, Math.PI, true)
+  front.lineTo(-slot, H)
+  front.lineTo(-W / 2 - T, H)
+  front.closePath()
+  wall(front, W, (g) => g.translate(0, DISCARD_FLOOR, -D / 2 - T))
+
   const sides = stackSideMap()
   const stackMat = new THREE.MeshStandardMaterial({ map: sides, roughness: 0.8 })
   const stack = new THREE.Mesh(new THREE.BoxGeometry(CARD_W, 1, CARD_H), [stackMat, stackMat, backMaterial(), stackMat, stackMat, stackMat])
@@ -584,12 +813,12 @@ export function buildDiscard() {
     const h = Math.max(0.01, n * CARD_T)
     stack.visible = n > 0
     stack.scale.y = h
-    stack.position.y = h / 2 + 2
+    stack.position.y = DISCARD_FLOOR + h / 2 + 0.3
     sides.repeat.set(1, h / 20)
   }
   setDiscards(0)
   // Where the next discard lands, in the room.
-  const top = (n: number) => new THREE.Vector3(DISCARD.x, n * CARD_T + 2, DISCARD.z)
+  const top = (n: number) => new THREE.Vector3(DISCARD.x, DISCARD_FLOOR + n * CARD_T + 0.3, DISCARD.z)
   return { group, setDiscards, top }
 }
 

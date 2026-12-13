@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://games.wintery.io/settings/billiards.schema.json",
+  "title": "台球",
+  "description": "盖过代码中默认值（常量）的设置：只写与默认值不同的项。",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "const": "./billiards.schema.json"
+    },
+    "fill": {
+      "description": "灯光 · 灯箱 · 亮度（默认 1.7）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 5,
+      "multipleOf": 0.01
+    },
+    "key": {
+      "description": "灯光 · 聚光灯 · 亮度（默认 0.8）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4,
+      "multipleOf": 0.01
+    },
+    "bounce": {
+      "description": "灯光 · 环境光 · 亮度（默认 0.5）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "multipleOf": 0.01
+    },
+    "env": {
+      "description": "灯光 · 环境反射 · 强度（默认 1）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "multipleOf": 0.01
+    },
+    "shadowBias": {
+      "description": "阴影 · 深度偏移（默认 -0.0004）",
+      "type": "number",
+      "minimum": -0.003,
+      "maximum": 0.001,
+      "multipleOf": 0.00001
+    },
+    "shadowNormalBias": {
+      "description": "阴影 · 法线偏移（默认 0.6）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "multipleOf": 0.05
+    },
+    "lean": {
+      "description": "镜头 · 手机倾斜时镜头平移 (mm)（默认 500）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000,
+      "multipleOf": 5
+    },
+    "along": {
+      "description": "灯光位置 · 聚光灯 · 沿长边偏移 (÷ 灯高)（默认 0.08）",
+      "type": "number",
+      "minimum": -0.3,
+      "maximum": 0.3,
+      "multipleOf": 0.01
+    },
+    "across": {
+      "description": "灯光位置 · 聚光灯 · 沿短边偏移 (÷ 灯高)（默认 0.05）",
+      "type": "number",
+      "minimum": -0.3,
+      "maximum": 0.3,
+      "multipleOf": 0.01
+    },
+    "fade": {
+      "description": "灯光位置 · 聚光灯 · 桌外渐暗范围（默认 0.4）",
+      "type": "number",
+      "minimum": 0.05,
+      "maximum": 1.5,
+      "multipleOf": 0.05
+    },
+    "woodBump": {
+      "description": "材质 · 木纹 · 深度 (mm)（默认 0.15）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "multipleOf": 0.01
+    },
+    "leatherBump": {
+      "description": "材质 · 皮革颗粒 · 高度 (mm)（默认 1）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "multipleOf": 0.05
+    },
+    "ballRough": {
+      "description": "材质 · 球面 · 粗糙度（默认 0.07）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "multipleOf": 0.01
+    },
+    "ballCoatRough": {
+      "description": "材质 · 清漆 · 粗糙度（默认 0.03）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "multipleOf": 0.01
+    },
+    "ballCoat": {
+      "description": "材质 · 清漆 · 强度（默认 1）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "multipleOf": 0.01
+    }
+  },
+  "required": [
+    "$schema"
+  ],
+  "additionalProperties": false
+}

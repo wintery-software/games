@@ -4,13 +4,14 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "vitest run test/settings.test.ts && astro build",
     "preview": "wrangler dev",
     "film": "node scripts/film.mjs",
     "deploy": "wrangler deploy",
     "test": "vitest run",
     "bench": "BENCH=1 vitest run --silent=false",
-    "films:upload": "node scripts/upload-films.mjs"
+    "films:upload": "node scripts/upload-films.mjs",
+    "settings:serve": "node scripts/settings-server.mjs"
   },
   "dependencies": {
     "@astrojs/react": "7.1.9",
@@ -32,6 +33,7 @@
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@types/three": "^0.187.0",
+    "ajv": "8.20.0",
     "playwright-core": "1.66.0",
     "typescript": "7.0.2",
     "vitest": "5.1.2",

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { Share03Icon, VolumeHighIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons'
+import { CenterFocusIcon, Share03Icon, VolumeHighIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
@@ -9,6 +9,8 @@ import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigg
 import { Action, OUTCOME, TONE, Total, money } from '@/components/BlackjackParts'
 import { CardArt, ChipArt } from '@/components/CardArt'
 import RoomCanvas from '@/components/RoomCanvas'
+import GameBase from '@/components/GameBase'
+import { cardsTuning } from '@/cards/tuning'
 import { BarEnd } from '@/components/Bar'
 import { go, holdScreen, SCREENS } from '@/components/nav'
 import { share } from '@/components/share'
@@ -19,6 +21,9 @@ import { createTable, lastTable, seatName, tableToGoBackTo } from '@/cards/onlin
 import type { Room } from '@/cards/room'
 import { setSound } from '@/cards/sound'
 import { RoomLink, userId } from '@/game/room'
+import { loadSettings } from '@/game/settings'
+import { tilt } from '@/game/tilt'
+import { useTilt } from '@/components/useTilt'
 
 // Blackjack, at a table on the server (worker/cards.ts): alone, or with up to six others, each on
 // their own device, invited by the table's code. The chips are the account's (worker/auth.ts).
@@ -38,6 +43,14 @@ type Refusal = keyof typeof REFUSAL
 
 /** The accent, for the seat whose turn it is (as the site's action buttons). */
 const ACCENT = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950'
+
+/** The card room's look, on the dev server's panel. */
+const DEV = { tunables: [cardsTuning] }
+
+/** A finger's move (CSS px) before it drags the camera rather than taps. */
+const DRAG_PX = 6
+/** A drag across the whole picture turns the camera this far round the table (radians). */
+const LOOK_ACROSS = 2.4
 
 /** Wide pictures show the whole table, once others sit at it; narrow ones, and alone, the player's own seat. */
 const whole = (w: number, h: number) => w / h >= 1
@@ -114,6 +127,9 @@ function SeatButton({ name, seat, playing, online, ready, left }: { name: string
 
 export default function BlackjackOnline() {
   const [me] = useState(() => userId())
+  // The camera leans with the phone, as in every game (the player's choice, in the pool hall's settings).
+  const [leans] = useState(() => loadSettings().tilt)
+  useTilt(leans)
   const [code, setCode] = useState<string | null>(() => new URLSearchParams(location.search).get('table')?.toUpperCase() ?? null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   // The table this player's account still sits at, when they tried to sit here.
@@ -127,6 +143,12 @@ export default function BlackjackOnline() {
   const [sound, setSoundState] = useState(soundOn)
   const [net, setNet] = useState<number | null>(null)
   const room = useRef<Room | null>(null)
+  /** Fingers (or the mouse) down on the table: where each went down and was last. */
+  const pointers = useRef(new Map<number, { x: number; y: number; x0: number; y0: number }>())
+  /** The fingers on the table now are dragging the camera, not tapping. */
+  const dragged = useRef(false)
+  /** The camera is where the player moved it, not their own view. */
+  const [looked, setLooked] = useState(false)
   const link = useRef<RoomLink<FromTable, ToTable> | null>(null)
   /** The table's state that came with steps still being shown: it is the table's once they have been. */
   const pending = useRef<{ info: Info; at: number } | null>(null)
@@ -145,6 +167,8 @@ export default function BlackjackOnline() {
   const crowdRef = useRef(crowd)
   crowdRef.current = crowd
   useEffect(() => room.current?.refit(), [crowd])
+  // A new seat is seen from its own place (the room puts the camera back itself).
+  useEffect(() => setLooked(false), [seat])
   const mine = seat >= 0 ? (snap?.seats[seat] ?? null) : null
   // This player's chips are riding on the round being played: leaving is asked about first.
   const playing = (info?.phase === 'insurance' || info?.phase === 'play') && !!mine?.hands[0]?.cards.length
@@ -259,10 +283,22 @@ export default function BlackjackOnline() {
   const onReady = (r: Room) => {
     room.current = r
     if (first.current) r.show(first.current)
+    r.offer(offered.current)
   }
   const onStep = (e: TableEvent) => {
     setSnap(e.snap)
-    const s = seat >= 0 ? e.snap.seats[seat] : null
+    // This player moved: the table and the page take the new seat as the chips start over to it (the camera
+    // glides there with them), not once they are there.
+    let at = seat
+    const p = pending.current
+    if (e.kind === 'seat' && p) {
+      const next = p.info.players.findIndex((x) => x?.id === me)
+      if (next !== seat && next >= 0 && e.snap.seats[next]) {
+        apply(p.info, p.at)
+        at = next
+      }
+    }
+    const s = at >= 0 ? e.snap.seats[at] : null
     if (!s) return
     if (e.kind === 'collect') setNet(s.bankroll - before.current)
     if (e.kind === 'clear' || e.kind === 'bet' || e.kind === 'unbet' || e.kind === 'seat') {
@@ -297,11 +333,50 @@ export default function BlackjackOnline() {
     return hit
   }
   const onTableClick = (e: React.MouseEvent) => {
+    // (The end of a drag of the camera, not a tap.)
+    if (dragged.current) return
     const hit = pointAt(e)
-    if (hit) send({ t: 'chip', chip: hit.chip, off: hit.from === 'bet' })
+    if (hit) return send({ t: 'chip', chip: hit.chip, off: hit.from === 'bet' })
+    const s = up ? (room.current?.pickSeat(e.clientX, e.clientY) ?? null) : null
+    if (s !== null) send({ t: 'sit', seat: s })
+  }
+
+  // The camera, turned by hand round the table: a finger (or the mouse) dragged across. A tap is still a tap:
+  // a drag starts once the finger has gone DRAG_PX.
+  const lookBy = (turn: number) => {
+    const r = room.current
+    if (!r) return
+    r.look(turn)
+    setLooked(r.looking)
+  }
+  const lookBack = () => {
+    room.current?.lookBack()
+    setLooked(false)
+  }
+  const onTableDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    if (!pointers.current.size) dragged.current = false
+    pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY })
+    e.currentTarget.setPointerCapture(e.pointerId)
   }
   const onTableMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.style.cursor = e.pointerType === 'mouse' && pointAt(e) ? 'pointer' : ''
+    const el = e.currentTarget
+    const pts = pointers.current
+    const p = pts.get(e.pointerId)
+    if (p) {
+      if (!dragged.current && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < DRAG_PX) return
+      dragged.current = true
+      if (pts.size === 1) lookBy((-(e.clientX - p.x) / el.clientWidth) * LOOK_ACROSS)
+      p.x = e.clientX
+      p.y = e.clientY
+      el.style.cursor = e.pointerType === 'mouse' ? 'grabbing' : ''
+      return
+    }
+    el.style.cursor = e.pointerType === 'mouse' ? (pointAt(e) || room.current?.pickSeat(e.clientX, e.clientY) != null ? 'pointer' : 'grab') : ''
+  }
+  const onTableUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    pointers.current.delete(e.pointerId)
+    if (e.pointerType === 'mouse') e.currentTarget.style.cursor = 'grab'
   }
   const move = (m: Move) => myTurn && send({ t: 'move', move: m })
 
@@ -337,7 +412,13 @@ export default function BlackjackOnline() {
   }
 
   // The row of other seats: those sat at, in the order cards go round; empty ones too while this player has no seat.
-  const others = DEAL_ORDER.filter((s) => s !== seat && (info?.players[s] || seat < 0))
+  const others = DEAL_ORDER.filter((s) => s !== seat && info?.players[s])
+  // The free seats, offered on the table: to sit at, or, sat already and not in a round, to move to.
+  const offer = info && !refusal && !playing ? DEAL_ORDER.filter((s) => !info.players[s]) : []
+  const offerKey = offer.join()
+  const offered = useRef(offer)
+  offered.current = offer
+  useEffect(() => room.current?.offer(offered.current), [offerKey])
   const clockText =
     left === null || !info?.clock ? null
     : info.clock.kind === 'bet' ? `${left} 秒后发牌`
@@ -347,171 +428,191 @@ export default function BlackjackOnline() {
     : null
 
   return (
-    <div className="relative h-dvh overflow-hidden bg-black text-white">
-      <div className="absolute inset-0" onClick={onTableClick} onPointerMove={onTableMove}>
-        <RoomCanvas
-          onReady={onReady}
-          onStep={onStep}
-          onIdle={onIdle}
-          sound
-          seat={seat >= 0 ? seat : null}
-          whole={(w, h) => crowdRef.current && whole(w, h)}
-          compact
-          insets={() => ({ top: (strip.current?.getBoundingClientRect().bottom ?? 120) + 8, bottom: BOTTOM })}
-          reach={470}
-          label="21点牌桌"
-        />
-      </div>
+    <GameBase dev={DEV}>
+      <div className="relative h-dvh overflow-hidden bg-black text-white">
+        <div
+          className="absolute inset-0"
+          onClick={onTableClick}
+          onPointerDown={onTableDown}
+          onPointerMove={onTableMove}
+          onPointerUp={onTableUp}
+          onPointerCancel={onTableUp}
+        >
+          <RoomCanvas
+            onReady={onReady}
+            onStep={onStep}
+            onIdle={onIdle}
+            sound
+            seat={seat >= 0 ? seat : null}
+            whole={(w, h) => crowdRef.current && whole(w, h)}
+            compact
+            insets={() => ({ top: (strip.current?.getBoundingClientRect().bottom ?? 120) + 8, bottom: BOTTOM })}
+            reach={470}
+            tilt={tilt}
+            label="21点牌桌"
+          />
+        </div>
 
-      <BarEnd>
-        {code && !refusal && (
-          <GlassButton size="lg" material="clear" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享牌桌 ${code}`} onClick={() => share(`${location.origin}/cards/blackjack/?table=${code}`)}>
-            <span className="font-mono text-[17px] tracking-[0.12em]">{code}</span>
-          </GlassButton>
-        )}
-        <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={sound ? VolumeHighIcon : VolumeMute02Icon} />} onClick={toggleSound} aria-label={sound ? '关闭声音' : '打开声音'} aria-pressed={sound} />
-      </BarEnd>
+        <BarEnd>
+          {code && !refusal && (
+            <GlassButton size="lg" material="clear" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享牌桌 ${code}`} onClick={() => share(`${location.origin}/cards/blackjack/?table=${code}`)}>
+              <span className="font-mono text-[17px] tracking-[0.12em]">{code}</span>
+            </GlassButton>
+          )}
+          <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={sound ? VolumeHighIcon : VolumeMute02Icon} />} onClick={toggleSound} aria-label={sound ? '关闭声音' : '打开声音'} aria-pressed={sound} />
+        </BarEnd>
 
-      {/* The other seats, under the top bar. */}
-      <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex h-12 gap-2 overflow-x-auto px-[max(4vw,20px)] [scrollbar-width:none]">
-        {others.map((s) => {
-          const p = info?.players[s]
-          const view = snap?.seats[s]
-          return (
-            <div key={s} className="shrink-0" ref={(el) => {
-                if (el) seatRefs.current.set(s, el)
-                else seatRefs.current.delete(s)
-              }}>
-              {p && view ? (
-                <SeatButton name={p.name || seatName(s)} seat={view} playing={turn === s} online={p.online} ready={p.ready} left={turn === s ? left : null} />
-              ) : (
-                <GlassButton size="lg" material="clear" onClick={() => send({ t: 'sit', seat: s })} disabled={!up}>
-                  入座 {seatName(s)}
-                </GlassButton>
-              )}
-            </div>
-          )
-        })}
-      </div>
+        {/* The other seats, under the top bar. */}
+        <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex h-12 gap-2 overflow-x-auto px-[max(4vw,20px)] [scrollbar-width:none]">
+          {others.map((s) => {
+            const p = info?.players[s]
+            const view = snap?.seats[s]
+            return (
+              <div key={s} className="shrink-0" ref={(el) => {
+                  if (el) seatRefs.current.set(s, el)
+                  else seatRefs.current.delete(s)
+                }}>
+                {p && view && <SeatButton name={p.name || seatName(s)} seat={view} playing={turn === s} online={p.online} ready={p.ready} left={turn === s ? left : null} />}
+              </div>
+            )
+          })}
+        </div>
 
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
-
-      <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 px-3 pb-[max(14px,env(safe-area-inset-bottom))]">
-        {/* The totals, the money, and the clock. */}
-        <div className="flex min-h-9 flex-wrap items-center justify-center gap-1.5" aria-live="polite">
-          {snap && <Total label="庄家" cards={snap.dealer} dealer />}
-          {mine?.hands.map((h, j) => (
-            <Total key={j} label={mine.hands.length > 1 ? `第${j + 1}手` : '你'} cards={h.cards} outcome={h.outcome} active={mine.hands.length > 1 && mine.active === j && info?.turn === seat} />
+        {/* The free seats, lit on the table (see offer, above), for a screen reader as buttons. */}
+        <div className="sr-only">
+          {offer.map((s) => (
+            <GlassButton key={s} onClick={() => send({ t: 'sit', seat: s })} disabled={!up}>
+              {`${seat < 0 ? '入座' : '换到'} ${seatName(s)}`}
+            </GlassButton>
           ))}
-          {net !== null && (
-            <span className={`rise rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums ${net > 0 ? 'text-emerald-300' : net < 0 ? 'text-rose-300' : 'text-slate-200'}`}>
-              {net > 0 ? `+${money(net)}` : net < 0 ? `−${money(-net)}` : '±$0'}
-            </span>
-          )}
-          {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
-          {!up && <span className="rounded-full bg-black/40 px-3 py-1 text-[14px] text-white/80">正在重新连接</span>}
         </div>
 
-        {mine && (
-          <GlassCard className="flex h-10 items-center gap-2 rounded-full px-4">
-            <ChipArt chip={100} size={20} />
-            <span className="text-[15px] font-semibold tabular-nums">{money(mine.bankroll)}</span>
-          </GlassCard>
-        )}
-
-        {myTurn && (
-          <div className="flex flex-wrap justify-center gap-2.5">
-            <Action tinted onClick={() => move('hit')} hint="H">要牌</Action>
-            <Action stop onClick={() => move('stand')} hint="S">停牌</Action>
-            <Action onClick={() => move('double')} disabled={!info?.moves?.double} hint="D">加倍</Action>
-            <Action onClick={() => move('split')} disabled={!info?.moves?.split} hint="P">分牌</Action>
+        {/* Back to one's own view, once the camera has been moved: at the side, over the table (the bar is full on a phone). */}
+        {looked && (
+          <div className="absolute right-3" style={{ bottom: BOTTOM }}>
+            <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={CenterFocusIcon} />} onClick={lookBack} aria-label="重置视角" />
           </div>
         )}
 
-        {asked && (
-          <div className="flex flex-col items-center gap-2.5">
-            <span className="text-[14px] text-white/80">庄家亮出 A，是否买保险？保险金 {money(Math.floor((mine?.hands[0]?.stake ?? 0) / 2))}，赔率 2 比 1</span>
-            <div className="flex gap-2.5">
-              <Action tinted onClick={() => send({ t: 'insure', take: true })} hint="Y">买保险</Action>
-              <Action onClick={() => send({ t: 'insure', take: false })} hint="N">不买</Action>
-            </div>
-          </div>
-        )}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/75 via-black/30 to-transparent" />
 
-        {mine && betting && !broke && (
-          <div className="flex flex-wrap justify-center gap-2.5">
-            {myBet ? (
-              <Action onClick={() => send({ t: 'clear' })} disabled={!!player?.ready}>撤回下注</Action>
-            ) : (
-              <Action onClick={() => send({ t: 'rebet', times: 2 })} disabled={!lastBet || mine.bankroll < lastBet * 2}>{lastBet ? `双倍下注 ${money(lastBet * 2)}` : '双倍下注'}</Action>
+        <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 px-3 pb-[max(14px,env(safe-area-inset-bottom))]">
+          {/* The totals, the money, and the clock. */}
+          <div className="flex min-h-9 flex-wrap items-center justify-center gap-1.5" aria-live="polite">
+            {snap && <Total label="庄家" cards={snap.dealer} dealer />}
+            {mine?.hands.map((h, j) => (
+              <Total key={j} label={mine.hands.length > 1 ? `第${j + 1}手` : '你'} cards={h.cards} outcome={h.outcome} active={mine.hands.length > 1 && mine.active === j && info?.turn === seat} />
+            ))}
+            {net !== null && (
+              <span className={`rise rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums ${net > 0 ? 'text-emerald-300' : net < 0 ? 'text-rose-300' : 'text-slate-200'}`}>
+                {net > 0 ? `+${money(net)}` : net < 0 ? `−${money(-net)}` : '±$0'}
+              </span>
             )}
-            <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || (!myBet && (!lastBet || mine.bankroll < lastBet))} hint="Enter">
-              {player?.ready ? '已准备' : myBet || !lastBet ? '准备' : `重复下注 ${money(lastBet)}`}
-            </Action>
+            {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
+            {!up && <span className="rounded-full bg-black/40 px-3 py-1 text-[14px] text-white/80">正在重新连接</span>}
           </div>
-        )}
 
-        {broke && (
-          <div className="flex flex-col items-center gap-2.5">
-            <span className="text-[14px] text-white/80">筹码已输光</span>
-            <Action tinted onClick={() => send({ t: 'refill' })}>
-              领取 {money(START)} 筹码
-            </Action>
+          {mine && (
+            <GlassCard className="flex h-10 items-center gap-2 rounded-full px-4">
+              <ChipArt chip={100} size={20} />
+              <span className="text-[15px] font-semibold tabular-nums">{money(mine.bankroll)}</span>
+            </GlassCard>
+          )}
+
+          {myTurn && (
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <Action tinted onClick={() => move('hit')} hint="H">要牌</Action>
+              <Action stop onClick={() => move('stand')} hint="S">停牌</Action>
+              <Action onClick={() => move('double')} disabled={!info?.moves?.double} hint="D">加倍</Action>
+              <Action onClick={() => move('split')} disabled={!info?.moves?.split} hint="P">分牌</Action>
+            </div>
+          )}
+
+          {asked && (
+            <div className="flex flex-col items-center gap-2.5">
+              <span className="text-[14px] text-white/80">庄家亮出 A，是否买保险？保险金 {money(Math.floor((mine?.hands[0]?.stake ?? 0) / 2))}，赔率 2 比 1</span>
+              <div className="flex gap-2.5">
+                <Action tinted onClick={() => send({ t: 'insure', take: true })} hint="Y">买保险</Action>
+                <Action onClick={() => send({ t: 'insure', take: false })} hint="N">不买</Action>
+              </div>
+            </div>
+          )}
+
+          {mine && betting && !broke && (
+            <div className="flex flex-wrap justify-center gap-2.5">
+              {myBet ? (
+                <Action onClick={() => send({ t: 'clear' })} disabled={!!player?.ready}>撤回下注</Action>
+              ) : (
+                <Action onClick={() => send({ t: 'rebet', times: 2 })} disabled={!lastBet || mine.bankroll < lastBet * 2}>{lastBet ? `双倍下注 ${money(lastBet * 2)}` : '双倍下注'}</Action>
+              )}
+              <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || (!myBet && (!lastBet || mine.bankroll < lastBet))} hint="Enter">
+                {player?.ready ? '已准备' : myBet || !lastBet ? '准备' : `重复下注 ${money(lastBet)}`}
+              </Action>
+            </div>
+          )}
+
+          {broke && (
+            <div className="flex flex-col items-center gap-2.5">
+              <span className="text-[14px] text-white/80">筹码已输光</span>
+              <Action tinted onClick={() => send({ t: 'refill' })}>
+                领取 {money(START)} 筹码
+              </Action>
+            </div>
+          )}
+        </div>
+        <GlassDialog alert open={askLeave} onOpenChange={setAskLeave}>
+          <GlassDialogContent>
+            <GlassDialogTitle>本局尚未结束，确定离开吗？</GlassDialogTitle>
+            <GlassDialogDescription>你将不再要牌，按当前点数与庄家比牌。</GlassDialogDescription>
+            <GlassDialogFooter>
+              <GlassDialogClose>取消</GlassDialogClose>
+              <GlassDialogClose
+                variant="destructive"
+                onClick={() => {
+                  goingAnyway.current = true
+                  go(SCREENS['/cards/blackjack/'].parent ?? '/')
+                }}
+              >
+                离开
+              </GlassDialogClose>
+            </GlassDialogFooter>
+          </GlassDialogContent>
+        </GlassDialog>
+        {/* Over the table, which stays as it is under it. */}
+        {refusal && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black">
+            <span className="text-[17px]">{REFUSAL[refusal]}</span>
+            {refusal === 'elsewhere' && (
+              <Action
+                tinted
+                onClick={() => {
+                  const c = elsewhere.current!
+                  setRefusal(null)
+                  history.replaceState(history.state, '', `?table=${c}`)
+                  setCode(c)
+                }}
+              >
+                回到原桌
+              </Action>
+            )}
+            {refusal === 'elsewhere' && <Action onClick={() => setRefusal(null)}>留在本桌</Action>}
+            {refusal !== 'replaced' && refusal !== 'elsewhere' && (
+              <Action
+                tinted
+                onClick={() => {
+                  setRefusal(null)
+                  made.current = true
+                  lastTable.clear()
+                  history.replaceState(history.state, '', location.pathname)
+                  setCode(null)
+                }}
+              >
+                新开一桌
+              </Action>
+            )}
           </div>
         )}
       </div>
-      <GlassDialog alert open={askLeave} onOpenChange={setAskLeave}>
-        <GlassDialogContent>
-          <GlassDialogTitle>本局尚未结束，确定离开吗？</GlassDialogTitle>
-          <GlassDialogDescription>你将不再要牌，按当前点数与庄家比牌。</GlassDialogDescription>
-          <GlassDialogFooter>
-            <GlassDialogClose>取消</GlassDialogClose>
-            <GlassDialogClose
-              variant="destructive"
-              onClick={() => {
-                goingAnyway.current = true
-                go(SCREENS['/cards/blackjack/'].parent ?? '/')
-              }}
-            >
-              离开
-            </GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
-      {/* Over the table, which stays as it is under it. */}
-      {refusal && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black">
-          <span className="text-[17px]">{REFUSAL[refusal]}</span>
-          {refusal === 'elsewhere' && (
-            <Action
-              tinted
-              onClick={() => {
-                const c = elsewhere.current!
-                setRefusal(null)
-                history.replaceState(history.state, '', `?table=${c}`)
-                setCode(c)
-              }}
-            >
-              回到原桌
-            </Action>
-          )}
-          {refusal === 'elsewhere' && <Action onClick={() => setRefusal(null)}>留在本桌</Action>}
-          {refusal !== 'replaced' && refusal !== 'elsewhere' && (
-            <Action
-              tinted
-              onClick={() => {
-                setRefusal(null)
-                made.current = true
-                lastTable.clear()
-                history.replaceState(history.state, '', location.pathname)
-                setCode(null)
-              }}
-            >
-              新开一桌
-            </Action>
-          )}
-        </div>
-      )}
-    </div>
+    </GameBase>
   )
 }

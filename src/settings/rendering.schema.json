@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://games.wintery.io/settings/rendering.schema.json",
+  "title": "所有游戏",
+  "description": "盖过代码中默认值（常量）的设置：只写与默认值不同的项。",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "const": "./rendering.schema.json"
+    },
+    "exposure": {
+      "description": "镜头 · 曝光（默认 0.8）",
+      "type": "number",
+      "minimum": 0.2,
+      "maximum": 2,
+      "multipleOf": 0.01
+    },
+    "shutter": {
+      "description": "镜头 · 快门速度 (1/x 秒，运动模糊)（默认 60）",
+      "type": "number",
+      "minimum": 15,
+      "maximum": 1000,
+      "multipleOf": 1
+    },
+    "curve": {
+      "description": "色彩 · S 曲线对比度（默认 0.5）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "multipleOf": 0.01
+    },
+    "split": {
+      "description": "色彩 · 冷暖色调分离（默认 0.6）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "multipleOf": 0.05
+    },
+    "saturation": {
+      "description": "色彩 · 饱和度（默认 0.95）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "multipleOf": 0.01
+    },
+    "tint": {
+      "description": "色彩 · 偏绿（默认 0）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "multipleOf": 0.05
+    },
+    "lift": {
+      "description": "色彩 · 黑位抬升（默认 0.01）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 0.15,
+      "multipleOf": 0.005
+    },
+    "noise": {
+      "description": "色彩 · 胶片颗粒（默认 0.012）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 0.2,
+      "multipleOf": 0.001
+    },
+    "fringe": {
+      "description": "色彩 · 色散（默认 0.001）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 0.01,
+      "multipleOf": 0.0001
+    },
+    "sharpen": {
+      "description": "色彩 · 锐化（默认 0）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1.5,
+      "multipleOf": 0.05
+    },
+    "kelvin": {
+      "description": "灯光 · 灯光色温 (K)（默认 4500）",
+      "type": "number",
+      "minimum": 2500,
+      "maximum": 7500,
+      "multipleOf": 50
+    },
+    "shadowSoft": {
+      "description": "阴影 · 边缘柔化 (mm)（默认 8）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 40,
+      "multipleOf": 0.5
+    },
+    "shadowDark": {
+      "description": "阴影 · 浓度（默认 1）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "multipleOf": 0.01
+    },
+    "ao": {
+      "description": "环境光遮蔽与泛光 · 环境光遮蔽 · 开关（默认 1）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "multipleOf": 1
+    },
+    "aoRadius": {
+      "description": "环境光遮蔽与泛光 · 环境光遮蔽 · 半径 (mm)（默认 40）",
+      "type": "number",
+      "minimum": 5,
+      "maximum": 150,
+      "multipleOf": 1
+    },
+    "aoThickness": {
+      "description": "环境光遮蔽与泛光 · 环境光遮蔽 · 厚度 (mm)（默认 20）",
+      "type": "number",
+      "minimum": 1,
+      "maximum": 100,
+      "multipleOf": 1
+    },
+    "bloom": {
+      "description": "环境光遮蔽与泛光 · 泛光 · 强度（默认 0.28）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "multipleOf": 0.01
+    },
+    "bloomRadius": {
+      "description": "环境光遮蔽与泛光 · 泛光 · 半径（默认 0.45）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "multipleOf": 0.01
+    },
+    "bloomFrom": {
+      "description": "环境光遮蔽与泛光 · 泛光 · 阈值（默认 1.1）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 5,
+      "multipleOf": 0.05
+    },
+    "bloomKnee": {
+      "description": "环境光遮蔽与泛光 · 泛光 · 渐入宽度（默认 1）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "multipleOf": 0.05
+    }
+  },
+  "required": [
+    "$schema"
+  ],
+  "additionalProperties": false
+}

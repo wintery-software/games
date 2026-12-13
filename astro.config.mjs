@@ -2,6 +2,8 @@ import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 
+import { settings } from './scripts/settings.mjs';
+
 export default defineConfig({
   site: 'https://games.wintery.io',
   integrations: [react()],
@@ -9,7 +11,8 @@ export default defineConfig({
   // Phones on the home network open the dev server by the machine's name: http://pi:4399 or http://winter-pc:4399.
   server: { port: 4399, allowedHosts: ['pi', 'winter-pc'] },
   vite: {
-    plugins: [tailwindcss()],
+    // The settings files: checked against their schemas, and written by the dev server's panel (see scripts/settings.mjs).
+    plugins: [tailwindcss(), settings()],
     // Online rooms run in `wrangler dev` on 8787 while the pages come from here.
     server: { proxy: { '/api': { target: 'http://127.0.0.1:8787', ws: true } } },
     // Bundled up front with React: one found later is bundled on its own with a second React, and

@@ -24,10 +24,12 @@ type Props = {
   seat?: number | null
   whole?: (w: number, h: number) => boolean
   compact?: boolean
+  /** The device's lean, read each frame (see RoomOptions.tilt). */
+  tilt?: { x: number; y: number }
 }
 
 /** The card room's camera picture, filling its box. */
-export default function RoomCanvas({ demo, still, sound = true, onReady, onStep, onIdle, label, className = '', insets, paused = false, reach, seat, whole, compact }: Props) {
+export default function RoomCanvas({ demo, still, sound = true, onReady, onStep, onIdle, label, className = '', insets, paused = false, reach, seat, whole, compact, tilt }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const roomRef = useRef<Room | null>(null)
   const handlers = useRef({ onStep, onIdle })
@@ -35,7 +37,7 @@ export default function RoomCanvas({ demo, still, sound = true, onReady, onStep,
 
   useEffect(() => {
     const canvas = ref.current!
-    const room = new Room(canvas, { still, insets, reach, seat, whole, compact, sound: sound && !demo, onStep: (e) => handlers.current.onStep?.(e), onIdle: () => handlers.current.onIdle?.() })
+    const room = new Room(canvas, { still, insets, reach, seat, whole, compact, tilt, sound: sound && !demo, onStep: (e) => handlers.current.onStep?.(e), onIdle: () => handlers.current.onIdle?.() })
     const fit = () => room.resize(canvas.clientWidth, canvas.clientHeight)
     const ro = new ResizeObserver(fit)
     ro.observe(canvas)

@@ -15,29 +15,54 @@ import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
 import { ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, SEATS, SEAT_R, onArc } from './art'
-import { CHIPS, SEAT_COUNT, SOLO, chipsFor, type Chip, type EventKind, type Snap, type TableCard, type TableEvent } from './blackjack'
+import { CHIPS, SEAT_COUNT, SOLO, chipsFor, type Chip, type EventKind, type SeatView, type Snap, type TableCard, type TableEvent } from './blackjack'
 import { seeded } from './deck'
-import { FILM, FILM_GLSL } from '@/game/film'
+import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/game/rendering'
+import { Pacer } from '@/game/pace'
+import { Post } from '@/game/post'
 import { sceneReady } from '@/layouts/curtain'
 import { compileFor, quiet } from '@/game/warm'
-import { CARD_T, DISCARD, SHOE, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometry, chipMaterials, edgeMaterial, faceMaterial, setAnisotropy, warmChips } from './props'
+import { CARD_T, DISCARD, DISCARD_FLOOR, SHOE, SHOE_CARDS, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometry, chipMaterials, edgeMaterial, faceMaterial, setAnisotropy, warmChips } from './props'
 import { cardSound, chipSound } from './sound'
+import { cardsTuning } from './tuning'
 
 /**
- * The camera: how steeply it looks down (radians from level; on a tall narrow screen, steeper, so the
- * table's depth fills more of the height), and its lens (vertical field of view, degrees).
+ * The look's settings (see tuning.ts): among them the camera, how steeply it looks down (radians from level;
+ * on a tall narrow screen, steeper, so the table's depth fills more of the height), and its lens (vertical
+ * field of view, degrees); the lights; the exposure.
  */
-const ELEVATION = 0.98
-const ELEVATION_TALL = 1.22
-const FOV = 38
-/** The film grain's rate: new grain this many times a second. */
-const GRAIN_FPS = 24
+const T = cardsTuning.values
+/**
+ * How far the player may turn the camera from their own view (see Room.look), round the players' arc: until
+ * an end seat is in the middle of the picture (radians from the middle seat).
+ */
+const LOOK_TURN = SEATS[SEATS.length - 1]
+/** How quickly the camera goes back to the player's own view (ms to get most of the way). */
+const LOOK_BACK_MS = 110
+/**
+ * A free seat's circle lit, to sit at or move to: a ring of light set into the felt over its printed
+ * ring (an inlay that gives off light: the lens's glow round it is the grade's, see post), breathing.
+ */
+const OFFER_RING: [number, number] = [45.2, 48.6]
+const OFFER_LIGHT = '#38bdf8'
+/**
+ * Its glow, from dimmest to brightest (as fractions of the setting, T.seatGlow): bright enough, at its
+ * brightest, to be past where the lens's bloom takes it (the rendering settings' bloomFrom), so that it glows.
+ */
+const OFFER_GLOW: [number, number] = [0.4, 1]
+const OFFER_BREATH_MS = 2600
+/** The camera's glide to a new seat (ms): round the table's arc, as the seats are. */
+const GLIDE_MS = 900
+/** A moved player's chips, sliding to their new seat (ms). */
+const MOVE_MS = 760
+/**
+ * A moving card or chip smears as on film while the shutter is open (1 / the rendering settings' shutter s): drawn at
+ * points along its way, at most this many copies besides itself, one every SMEAR_STEP mm of it (see smear).
+ */
+const GHOSTS = 7
+const SMEAR_STEP = 4
 /** At most this many device pixels in the picture (a 4K screen's), for the GPU. */
 const MAX_PX = 8.3e6
-/** The grade, as the pool hall's defaults (src/game/tuning.ts): the same film for both rooms. */
-const GRADE = { fringe: 0.001, bloom: 0.28, ...FILM }
-/** The camera's exposure: a casino is dim, and is shot for its tables, the room round them left dark. */
-const EXPOSURE = 0.62
 
 /**
  * The middle seat's betting circle. Each seat's things are placed as the middle seat's would be, then
@@ -62,7 +87,7 @@ const BANK_STACK = 20
 type Pose = { x: number; y: number; z: number; yaw: number; flip: number }
 type Move = { from: Pose; to: Pose; t0: number; dur: number; lift: number; done?: () => void }
 
-type CardObj = { id: number; card: TableCard['card']; mesh: THREE.Mesh; pose: Pose; move?: Move; leaving?: boolean }
+type CardObj = { id: number; card: TableCard['card']; mesh: THREE.Mesh; pose: Pose; move?: Move; leaving?: boolean; ghosts?: THREE.Mesh[] }
 type ChipObj = { chip: Chip; pose: Pose; jx: number; jz: number; move?: Move; leaving?: boolean }
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
@@ -113,42 +138,6 @@ function casino() {
   return scene
 }
 
-/** The camera's picture, from the scene's: lens, sharpening, grade and sensor noise (see the file's top). */
-const POST_VERT = /* glsl */ `
-varying vec2 vUv;
-void main() {
-  vUv = uv;
-  gl_Position = vec4(position.xy, 0.0, 1.0);
-}`
-
-const POST_FRAG = /* glsl */ `
-precision highp float;
-#include <tonemapping_pars_fragment>
-uniform sampler2D tScene;
-uniform vec2 uRes;
-uniform float uAspect;
-uniform float uGrain;
-varying vec2 vUv;
-
-${FILM_GLSL}
-void main() {
-  // The lens parts red and blue a little towards the corners.
-  vec2 d = (vUv - 0.5) * 2.0 * vec2(uAspect, 1.0) / length(vec2(uAspect, 1.0));
-  vec2 shift = (vUv - 0.5) * dot(d, d) * ${GRADE.fringe.toFixed(4)};
-  vec3 c = vec3(texture2D(tScene, vUv + shift).r, texture2D(tScene, vUv).g, texture2D(tScene, vUv - shift).b);
-  // A lens's glow round what the lights made brighter than the screen can show.
-  vec3 glow = textureLod(tScene, vUv, 3.0).rgb * 0.5 + textureLod(tScene, vUv, 5.0).rgb * 0.5;
-  c += max(glow - 1.1, 0.0) * ${GRADE.bloom.toFixed(3)};
-  // Film's curve (AgX, as the pool hall's: see src/game/stage.ts), then an S for contrast.
-  c = AgXToneMapping(c * ${EXPOSURE.toFixed(3)});
-  c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));
-  c = mix(c, c * c * (3.0 - 2.0 * c), ${GRADE.curve.toFixed(3)});
-  // The pool hall's film (src/game/film.ts).
-  c = filmGrade(c, ${GRADE.split.toFixed(3)}, ${GRADE.saturation.toFixed(3)}, ${GRADE.lift.toFixed(4)});
-  c = filmGrain(c, floor(vUv * uRes), uGrain, ${GRADE.grain.toFixed(4)});
-  gl_FragColor = vec4(c, 1.0);
-}`
-
 export type RoomOptions = {
   /** The steps are played as they start: the page shows the table they lead to. */
   onStep?: (e: TableEvent) => void
@@ -167,6 +156,8 @@ export type RoomOptions = {
   whole?: (w: number, h: number) => boolean
   /** Each player's chips in rows of four, in their own seat's width: for a table with other players at it. */
   compact?: boolean
+  /** The device's lean, read each frame (see src/game/tilt.ts): the camera moves with it, by the rig's lean. */
+  tilt?: { x: number; y: number }
 }
 
 export type Insets = { top?: number; bottom?: number; left?: number; right?: number }
@@ -174,13 +165,31 @@ export type Insets = { top?: number; bottom?: number; left?: number; right?: num
 export class Room {
   private gl: THREE.WebGLRenderer
   private scene = new THREE.Scene()
-  private camera = new THREE.PerspectiveCamera(FOV, 1, 60, 12000)
-  private rt: THREE.WebGLRenderTarget
-  private post: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
-  private postScene = new THREE.Scene()
-  private postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  private camera = new THREE.PerspectiveCamera(T.fov, 1, 60, 12000)
+  /** The camera's side of the picture, as every game's: occlusion, bloom, tone mapping and the grade (see src/game/post.ts). */
+  private post: Post
+  /** Device px per CSS px: the screen's (up to 3, and MAX_PX in all), lower on a device too slow for it (see pacer). */
+  private ratio = 3
+  /** The most ratio may be: lowered on a device too slow (see pacer). */
+  private cap = 3
+  /** While frames come one after another, too slow: first no ambient occlusion, then fewer pixels (see src/game/pace.ts). */
+  private pacer = new Pacer([
+    () => {
+      if (!this.post.occlusion) return false
+      this.post.occlusion = false
+      this.dirty = true
+      return true
+    },
+    () => {
+      if (this.ratio <= 1) return false
+      this.cap = Math.max(1, this.ratio - 0.25)
+      this.resize(this.size.w, this.size.h)
+      return true
+    },
+  ])
   private cardGeo: THREE.BufferGeometry
   private discard: ReturnType<typeof buildDiscard>
+  private shoe: ReturnType<typeof buildShoe>
   private cards = new Map<number, CardObj>()
   private chips = new Map<string, ChipObj[]>()
   private flying: ChipObj[] = []
@@ -198,6 +207,22 @@ export class Room {
   private disposed = false
   /** The seat the picture is taken from (see RoomOptions.seat). */
   private me: number | null
+  /** The camera turned by the player from their own view, round the arc (radians; see look). */
+  private view = 0
+  /** Going back to the player's own view. */
+  private viewBack = false
+  /** The camera's own turn, as framed (before the player's). */
+  private framed = 0
+  private lastTick = 0
+  /** The camera as it was when the seat changed, gliding from there to its new place (see setSeat). */
+  private glide: { pos: THREE.Vector3; quat: THREE.Quaternion; off: [number, number]; t0: number } | null = null
+  /** The device's lean the camera was last framed for. */
+  private leaning = { x: 0, y: 0 }
+  /** Each chip's copies for its smear, the i-th drawn over the ones before it (see drawChips). */
+  private chipGhosts = new Map<Chip, THREE.InstancedMesh[]>()
+  private untune: () => void = () => {}
+  /** Each seat's ring of light (see offer). */
+  private rings: THREE.Mesh<THREE.RingGeometry, THREE.MeshStandardMaterial>[] = []
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -206,30 +231,15 @@ export class Room {
     this.canvas = canvas
     this.me = o.seat === undefined ? SOLO : o.seat
     this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }))
-    this.gl.toneMapping = THREE.NoToneMapping
+    this.gl.toneMapping = THREE.CustomToneMapping
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = THREE.PCFShadowMap
     setAnisotropy(Math.min(8, this.gl.capabilities.getMaxAnisotropy()))
     const maxTex = this.gl.capabilities.maxTextureSize
 
-    this.rt = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter })
-    this.post = new THREE.Mesh(
-      new THREE.PlaneGeometry(2, 2),
-      new THREE.ShaderMaterial({
-        vertexShader: POST_VERT,
-        fragmentShader: POST_FRAG,
-        uniforms: { tScene: { value: this.rt.texture }, uRes: { value: new THREE.Vector2(1, 1) }, uAspect: { value: 1 }, uGrain: { value: 0 } },
-        depthTest: false,
-        depthWrite: false,
-        toneMapped: false,
-      }),
-    )
-    this.post.frustumCulled = false
-    this.postScene.add(this.post)
 
     const pmrem = new THREE.PMREMGenerator(this.gl)
     this.scene.environment = pmrem.fromScene(casino(), 0.02).texture
-    this.scene.environmentIntensity = 0.28
     pmrem.dispose()
     this.scene.background = new THREE.Color('#050404')
 
@@ -237,23 +247,51 @@ export class Room {
     // straight from it for the shadows (a panel casts none in three), its beam falling off past the
     // table's edge, so the floor round it is dark.
     RectAreaLightUniformsLib.init()
-    const box = new THREE.RectAreaLight(0xffdcb4, 1.1, 1300, 600)
+    const box = new THREE.RectAreaLight(0xffffff, 1, 1300, 600)
     box.position.set(0, 1150, -40)
     box.rotation.x = -Math.PI / 2
-    const sun = new THREE.SpotLight(0xffdcb4, 1.25, 0, 0.62, 0.75, 0)
+    const sun = new THREE.SpotLight(0xffffff, 1, 0, 0.62, 0.75, 0)
     sun.position.set(60, 1150, -120)
     sun.target.position.set(0, 0, -20)
     sun.castShadow = true
     sun.shadow.camera.near = 700
     sun.shadow.camera.far = 2600
     sun.shadow.mapSize.set(2048, 2048)
-    sun.shadow.radius = 5
-    sun.shadow.bias = -0.00008
-    sun.shadow.normalBias = 0.5
     // The casino's dim glow, into every shadow a little.
-    this.scene.add(box, sun, sun.target, new THREE.HemisphereLight('#4a3c30', '#200a0e', 0.08))
+    const hemi = new THREE.HemisphereLight('#4a3c30', '#200a0e', 1)
+    this.scene.add(box, sun, sun.target, hemi)
+    this.post = new Post(this.gl, this.scene, this.camera, renderingTuning.values, o.still)
+    // The settings (see tuning.ts): all as they are now, then each as it changes on the dev server's panel.
+    // The shadow map's width on the table, for its softness in mm: the beam's, where it meets the felt.
+    const parts = { gl: this.gl, scene: this.scene, post: this.post, fill: box, key: sun, bounce: hemi, shadowSpan: () => 2 * sun.position.y * Math.tan(sun.angle) }
+    const tune = (k: RenderingKey | keyof typeof T) => {
+      if (isRenderingKey(k) || isRigKey(k)) applyRendering(k, renderingTuning.values, T, parts)
+      else if (k === 'fov') this.camera.fov = T.fov
+      if (k === 'fov' || k === 'elevation' || k === 'elevationTall' || k === 'lean') this.frame(this.size.w, this.size.h)
+      this.dirty = true
+    }
+    for (const k of [...Object.keys(renderingTuning.values), ...Object.keys(T)] as (RenderingKey | keyof typeof T)[]) tune(k)
+    const unlook = renderingTuning.on(tune)
+    const untune = cardsTuning.on(tune)
+    this.untune = () => {
+      unlook()
+      untune()
+    }
 
-    this.scene.add(buildTable(maxTex), buildTray(), buildShoe(), buildFloor(), buildLimitSign())
+    // The seats' rings of light, out till a seat is offered.
+    const ringGeo = new THREE.RingGeometry(OFFER_RING[0], OFFER_RING[1], 96)
+    ringGeo.rotateX(-Math.PI / 2)
+    const ringMat = new THREE.MeshStandardMaterial({ color: '#0b1a22', emissive: OFFER_LIGHT, emissiveIntensity: OFFER_GLOW[0] * T.seatGlow, roughness: 0.4 })
+    for (const a of SEATS) {
+      const ring = new THREE.Mesh(ringGeo, ringMat)
+      const [x, z] = onArc(a, SEAT_R)
+      ring.position.set(x, 0.3, z)
+      ring.visible = false
+      this.rings.push(ring)
+      this.scene.add(ring)
+    }
+    this.shoe = buildShoe()
+    this.scene.add(buildTable(maxTex), buildTray(), this.shoe.group, buildFloor(), buildLimitSign())
     this.discard = buildDiscard()
     this.scene.add(this.discard.group)
 
@@ -285,22 +323,16 @@ export class Room {
     if (w < 2 || h < 2) return
     this.size = { w, h }
     // As sharp as the screen, a phone's 3× too (with MAX_PX the limit on the whole).
-    const dpr = Math.min(devicePixelRatio || 1, 3)
-    this.gl.setPixelRatio(dpr)
+    this.ratio = Math.min(this.cap, devicePixelRatio || 1, Math.sqrt(MAX_PX / (w * h)))
+    this.gl.setPixelRatio(this.ratio)
     this.gl.setSize(w, h, false)
-    // As sharp as the screen (up to a 4K screen's pixels).
-    const s = Math.min(dpr, Math.sqrt(MAX_PX / (w * h)))
-    const rw = Math.max(2, Math.round(w * s))
-    const rh = Math.max(2, Math.round(h * s))
-    this.rt.setSize(rw, rh)
-    this.post.material.uniforms.uRes.value.set(rw, rh)
-    this.post.material.uniforms.uAspect.value = w / h
+    this.post.setSize(w, h, this.ratio)
     this.frame(w, h)
     this.dirty = true
   }
 
   /**
-   * Points the camera: from over the players' side, down at ELEVATION, as near as it can be with
+   * Points the camera: from over the players' side, down at T.elevation, as near as it can be with
    * what matters in the picture — on a wide screen the whole table from the shoe to the discards,
    * on a narrow one the dealer's cards, the circle and the player's chips.
    */
@@ -322,7 +354,10 @@ export class Room {
     const xr = 1 - (2 * Math.min(right, w * 0.3)) / w
     // How much of the table: all of it on a wide picture (if the words take a side, the table still has the rest
     // of the room round it), on a narrow one the dealer's cards, the circle and the chips.
-    let half = Math.max(300, Math.min(reach ?? 760, 300 + (aspect - 0.55) * 560))
+    // (In close on a phone, the seat's own cards and chips across it: the camera can be moved for the rest.)
+    let half = reach ? Math.max(210, Math.min(reach, 210 + (aspect - 0.46) * 700)) : Math.max(300, Math.min(760, 300 + (aspect - 0.55) * 560))
+    // Not sat down: every seat's circle in the picture, to choose one.
+    if (this.me === null) half = Math.max(half, SEAT_R * Math.sin(SEATS[SEATS.length - 1]) + 90)
     // From the tray (or, in close, from just over the dealer's cards) to the player's chips: as seen from
     // the seat, the dealer's cards where they lie from it.
     let z0 = reach ? DEALER[1] - CARD_H * 0.9 : TRAY.z - 30
@@ -339,7 +374,7 @@ export class Room {
     const [tx, tz] = turned(turn, 0, (z0 + z1) / 2 + 10)
     const target = new THREE.Vector3(tx, 0, tz)
     const tall = Math.min(1, Math.max(0, (1.2 - aspect) / 0.6))
-    const up = ELEVATION + (ELEVATION_TALL - ELEVATION) * tall
+    const up = T.elevation + (T.elevationTall - T.elevation) * tall
     const dir = new THREE.Vector3(Math.cos(up) * Math.sin(turn), Math.sin(up), Math.cos(up) * Math.cos(turn))
     const pts = [
       [-half, 0, z0], [half, 0, z0], [-half, 0, z1], [half, 0, z1], [-half * 0.8, 60, z0], [half * 0.8, 60, z0],
@@ -380,7 +415,111 @@ export class Room {
     // Shift the lens (as a tilt-shift does) to put the table in the middle of the clear part.
     const shift = (yt + yb) / 2 - (hi + lo) / 2
     const across = (xl + xr) / 2 - (east + west) / 2
+    this.framed = turn
+    // The player's own turn, from there: round the arc's middle, as the seats are, at the same height and distance.
+    const v = this.view
+    if (v) {
+      const a = turn + v
+      const [vx, vz] = turned(v, target.x, target.z)
+      target.set(vx, 0, vz)
+      dir.set(Math.cos(up) * Math.sin(a), Math.sin(up), Math.cos(up) * Math.cos(a))
+      cam.position.copy(target).addScaledVector(dir, far)
+      cam.lookAt(target)
+      cam.updateMatrixWorld()
+    }
+    // Moved with the device's lean, to the side that rose, still looking at the same point: the table seen
+    // a little from that side, as through a window.
+    const { x: lx, y: ly } = this.leaning
+    if (lx || ly) {
+      const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0)
+      const above = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1)
+      cam.position.addScaledVector(right, -lx * T.lean).addScaledVector(above, ly * T.lean)
+      cam.lookAt(target)
+      cam.updateMatrixWorld()
+    }
     cam.setViewOffset(w, h, (-across * w) / 2, (shift * h) / 2, w, h)
+    cam.updateMatrixWorld()
+    this.glideTo(w, h)
+  }
+
+  /**
+   * Partway from where the camera was when the seat changed to where frame has just put it: round the
+   * arc's middle (its angle, distance and height each eased from the one to the other, so it swings round
+   * the table rather than cutting across it), turning as it goes.
+   */
+  private glideTo(w: number, h: number) {
+    const g = this.glide
+    if (!g) return
+    const t = Math.min(1, (performance.now() - g.t0) / GLIDE_MS)
+    if (t >= 1) {
+      this.glide = null
+      return
+    }
+    const k = ease(t)
+    const cam = this.camera
+    const polar = (p: THREE.Vector3) => ({ a: Math.atan2(p.x, p.z - ARC_Z), r: Math.hypot(p.x, p.z - ARC_Z), y: p.y })
+    const a = polar(g.pos)
+    const b = polar(cam.position)
+    const angle = a.a + lerpAngle(0, b.a - a.a, k)
+    const r = a.r + (b.r - a.r) * k
+    cam.position.set(Math.sin(angle) * r, a.y + (b.y - a.y) * k, ARC_Z + Math.cos(angle) * r)
+    cam.quaternion.slerpQuaternions(g.quat, cam.quaternion.clone(), k)
+    const ox = g.off[0] + ((cam.view?.offsetX ?? 0) - g.off[0]) * k
+    const oy = g.off[1] + ((cam.view?.offsetY ?? 0) - g.off[1]) * k
+    cam.setViewOffset(w, h, ox, oy, w, h)
+    cam.updateMatrixWorld()
+  }
+
+  /** The seats offered to sit at (or move to): their circles lit (see OFFER_RING). */
+  offer(seats: number[]) {
+    this.rings.forEach((r, s) => (r.visible = seats.includes(s)))
+    this.dirty = true
+  }
+
+  /** The offered seat whose circle is at a point on the page (CSS px), if any. */
+  pickSeat(px: number, py: number): number | null {
+    const r = this.canvas.getBoundingClientRect()
+    let best: number | null = null
+    let bestD = Infinity
+    this.rings.forEach((ring, s) => {
+      if (!ring.visible) return
+      const [x, z] = onArc(SEATS[s], SEAT_R)
+      const c = this.v.set(x, 0, z).project(this.camera)
+      const cx = r.left + ((c.x + 1) / 2) * r.width
+      const cy = r.top + ((1 - c.y) / 2) * r.height
+      const e = this.v.set(x + OFFER_RING[1], 0, z).project(this.camera)
+      const rad = Math.max(22, Math.hypot(r.left + ((e.x + 1) / 2) * r.width - cx, r.top + ((1 - e.y) / 2) * r.height - cy) * 1.25)
+      const d = Math.hypot(px - cx, py - cy)
+      if (d < rad && d < bestD) {
+        bestD = d
+        best = s
+      }
+    })
+    return best
+  }
+
+  /** Turns the camera round the table from where it is, as the player drags (radians), no further than LOOK_TURN. */
+  look(turn: number) {
+    const f = this.framed
+    this.view = Math.max(-LOOK_TURN - f, Math.min(LOOK_TURN - f, this.view + turn))
+    this.viewBack = false
+    this.frame(this.size.w, this.size.h)
+    this.dirty = true
+  }
+
+  /** Back to the player's own view (`now`: at once, not moving there). */
+  lookBack(now = false) {
+    if (now) {
+      this.view = 0
+      this.viewBack = false
+      this.frame(this.size.w, this.size.h)
+      this.dirty = true
+    } else this.viewBack = true
+  }
+
+  /** The camera is somewhere the player moved it, not their own view. */
+  get looking() {
+    return !this.viewBack && this.view !== 0
   }
 
   // Where things go on the table.
@@ -388,7 +527,12 @@ export class Room {
   /** The picture is taken from this seat now (null: from the middle, the whole table). */
   setSeat(s: number | null) {
     if (s === this.me) return
+    const cam = this.camera
+    // From where it is now (once there is a picture: not as the table first opens).
+    if (this.compiled && !this.o.still) this.glide = { pos: cam.position.clone(), quat: cam.quaternion.clone(), off: [cam.view?.offsetX ?? 0, cam.view?.offsetY ?? 0], t0: performance.now() }
     this.me = s
+    this.view = 0
+    this.viewBack = false
     this.frame(this.size.w, this.size.h)
     this.dirty = true
   }
@@ -750,6 +894,9 @@ export class Room {
     }
     if (e.kind === 'clear' || e.kind === 'shuffle') window.setTimeout(() => this.discard.setDiscards(snap.discards), instant ? 0 : end)
     if (instant) this.discard.setDiscards(snap.discards)
+    // The shoe: what is neither out on the table nor in the discards (a new shoe once shuffled).
+    const out = snap.dealer.length + snap.seats.reduce((a, s) => a + (s?.hands.reduce((b, h) => b + h.cards.length, 0) ?? 0), 0)
+    this.shoe.setLeft(SHOE_CARDS - snap.discards - out)
 
     // Chips: each seat's, keyed '<seat>/<what>'.
     const stacks = new Map<string, number>()
@@ -776,9 +923,23 @@ export class Room {
         this.chips.set(`${key}:a`, old)
       }
     }
+    // A player who moved to another seat: their chips slide over with them, their own stacks and their bet.
+    const moved = prev && e.kind === 'seat' && !instant ? this.movedSeat(prev, snap) : null
+    if (moved) {
+      const [from, to] = moved
+      for (const [k, list] of [...this.chips]) {
+        if (!k.startsWith(`${from}/`)) continue
+        this.chips.delete(k)
+        const key = `${to}${k.slice(String(from).length)}`
+        this.chips.set(key, list)
+        this.restack(key, list, k.includes('/bank') ? 1 : this.handsAt(to), at(pause, MOVE_MS), instant, undefined, MOVE_MS)
+      }
+      if (this.o.sound !== false) window.setTimeout(() => chipSound(2), pause + MOVE_MS - 80)
+    }
     // A player who got up: their chips go with them. One who sat down, or was given chips, has them at once.
     for (let s = 0; s < SEAT_COUNT; s++) {
       const seat = snap.seats[s]
+      if (moved && s === moved[1]) continue
       if (!seat) {
         for (const k of [...this.chips.keys()]) if (k.startsWith(`${s}/`)) this.chips.delete(k)
       } else if (instant || !prev?.seats[s] || (e.kind === 'seat' && this.bankSum(s) !== seat.bankroll)) this.setBank(s, seat.bankroll)
@@ -857,7 +1018,7 @@ export class Room {
   }
 
   private discardPose(n: number): Pose {
-    return { x: DISCARD.x, y: n * CARD_T + 3, z: DISCARD.z, yaw: DISCARD.turn, flip: Math.PI }
+    return { x: DISCARD.x, y: DISCARD_FLOOR + n * CARD_T + 1, z: DISCARD.z, yaw: DISCARD.turn, flip: Math.PI }
   }
 
   private addCard(t: TableCard, at: Pose): CardObj {
@@ -875,6 +1036,10 @@ export class Room {
     const c = this.cards.get(id)
     if (!c) return
     this.scene.remove(c.mesh)
+    for (const g of c.ghosts ?? []) {
+      this.scene.remove(g)
+      for (const m of g.material as THREE.Material[]) m.dispose()
+    }
     this.cards.delete(id)
   }
 
@@ -894,15 +1059,26 @@ export class Room {
   }
 
   /** Sets a stack's chips moving to their places in it, bottom up (just `only`, if given). */
-  private restack(key: string, list: ChipObj[], n: number, t0: number, instant: boolean, only?: ChipObj) {
+  private restack(key: string, list: ChipObj[], n: number, t0: number, instant: boolean, only?: ChipObj, dur = 420) {
     const [x, z] = this.stackAt(key, n)
     list.forEach((c, i) => {
       if (only && c !== only) return
       const to: Pose = { x: x + c.jx, y: i * (CHIP_T + 0.04), z: z + c.jz, yaw: c.pose.yaw, flip: 0 }
       const p = c.move?.to ?? c.pose
       if (Math.abs(p.x - to.x) + Math.abs(p.y - to.y) + Math.abs(p.z - to.z) + Math.abs(p.flip) < 0.01) return
-      this.moveChip(c, to, t0, 420, only ? 50 : 10, undefined, instant)
+      this.moveChip(c, to, t0, dur, only ? 50 : dur > 420 ? 24 : 10, undefined, instant)
     })
+  }
+
+  /** The seats a player moved from and to between two snapshots (see Table.move): one left, one taken, the same chips. */
+  private movedSeat(prev: Snap, snap: Snap): [number, number] | null {
+    const left = prev.seats.flatMap((s, i) => (s && !snap.seats[i] ? [i] : []))
+    const took = snap.seats.flatMap((s, i) => (s && !prev.seats[i] ? [i] : []))
+    if (left.length !== 1 || took.length !== 1) return null
+    const a = prev.seats[left[0]]!
+    const b = snap.seats[took[0]]!
+    const stake = (v: SeatView) => v.hands.reduce((t, h) => t + h.stake, 0)
+    return a.bankroll === b.bankroll && stake(a) === stake(b) ? [left[0], took[0]] : null
   }
 
   private moveChip(c: ChipObj, to: Pose, t0: number, dur: number, lift: number, done: (() => void) | undefined, instant: boolean) {
@@ -963,7 +1139,7 @@ export class Room {
       // sight (launch.ts), where no frame is asked for until it is opened.
       if (!this.paused && !this.disposed) this.tick(performance.now())
     }
-    void Promise.all([compileFor(this.gl, this.scene, this.camera, this.rt), compileFor(this.gl, this.postScene, this.postCamera, null)]).then(done, done)
+    void compileFor(this.gl, this.scene, this.camera, this.post.target).then(done, done)
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop)
       if (this.paused || !this.compiled || this.disposed) return
@@ -973,24 +1149,52 @@ export class Room {
   }
 
   private tick(now: number) {
+    const dt = Math.min(100, now - (this.lastTick || now))
+    this.lastTick = now
+    if (this.viewBack) {
+      this.view *= Math.exp(-dt / LOOK_BACK_MS)
+      if (Math.abs(this.view) < 1e-3) {
+        this.view = 0
+        this.viewBack = false
+      }
+      this.frame(this.size.w, this.size.h)
+      this.dirty = true
+    }
+    // A lit circle breathes (held at its brightest with reduced motion).
+    if (this.rings.some((r) => r.visible)) {
+      const k = this.o.still ? 1 : 0.5 + 0.5 * Math.sin((now / OFFER_BREATH_MS) * Math.PI * 2)
+      this.rings[0].material.emissiveIntensity = (OFFER_GLOW[0] + (OFFER_GLOW[1] - OFFER_GLOW[0]) * k) * T.seatGlow
+      if (!this.o.still) this.dirty = true
+    }
+    // Gliding to a new seat: framed again each frame, partway.
+    if (this.glide) {
+      this.frame(this.size.w, this.size.h)
+      this.dirty = true
+    }
+    // The camera leans with the device.
+    const tilt = this.o.tilt
+    if (tilt && (tilt.x !== this.leaning.x || tilt.y !== this.leaning.y)) {
+      this.leaning = { x: tilt.x, y: tilt.y }
+      this.frame(this.size.w, this.size.h)
+      this.dirty = true
+    }
     if (this.playing && now >= this.playing.until) this.advance(now)
     let moving = false
-    for (const c of [...this.cards.values()]) moving = this.stepCard(c, now) || moving
+    for (const c of [...this.cards.values()]) {
+      moving = this.stepCard(c, now) || moving
+      this.smearCard(c, now)
+    }
     for (const list of [...this.chips.values(), this.flying, ...this.tubes]) for (const c of list) moving = this.stepChip(c, now) || moving
     const fresh = moving || this.dirty
     if (fresh) {
-      this.drawChips()
-      this.gl.setRenderTarget(this.rt)
-      this.gl.render(this.scene, this.camera)
-      this.gl.setRenderTarget(null)
+      this.drawChips(now)
+      this.post.render()
       this.dirty = false
+      this.pacer.frame()
+    } else if (!this.post.present()) {
+      // The picture goes out again only when it changed, or when the grain does (not with reduced motion).
+      return
     }
-    // The picture goes out again when it changed, or when the grain does (not with reduced motion).
-    const grain = this.o.still ? 0 : Math.floor((now / 1000) * GRAIN_FPS) % 1000
-    const u = this.post.material.uniforms
-    if (!fresh && grain === u.uGrain.value) return
-    u.uGrain.value = grain
-    this.gl.render(this.postScene, this.postCamera)
     sceneReady(this.gl.domElement)
   }
 
@@ -1015,9 +1219,7 @@ export class Room {
     const m = c.move
     if (!m) return false
     if (now < m.t0) return true
-    const { p, done } = this.pose(m, now)
-    // Turning over, it rises on its edge, clear of the felt.
-    p.y += Math.abs(Math.sin(p.flip)) * (CARD_W / 2)
+    const { p, done } = this.cardAt(m, now)
     c.pose = p
     this.placeCard(c)
     if (done) {
@@ -1029,15 +1231,79 @@ export class Room {
     return true
   }
 
+  /** Where a card on its move is at `now`. */
+  private cardAt(m: Move, now: number) {
+    const at = this.pose(m, now)
+    // Turning over, it rises on its edge, clear of the felt.
+    at.p.y += Math.abs(Math.sin(at.p.flip)) * (CARD_W / 2)
+    return at
+  }
+
   private euler = new THREE.Euler(0, 0, 0, 'YZX')
 
   private placeCard(c: CardObj) {
-    const p = c.pose
+    this.placeCardMesh(c.mesh, c.pose)
+  }
+
+  private placeCardMesh(mesh: THREE.Object3D, p: Pose) {
     // Face down, the cupped card rests on its edges.
     const y = p.y + (1 - Math.cos(p.flip)) * 0.25
-    c.mesh.position.set(p.x, y, p.z)
+    mesh.position.set(p.x, y, p.z)
     this.euler.set(0, p.yaw, p.flip)
-    c.mesh.quaternion.setFromEuler(this.euler)
+    mesh.quaternion.setFromEuler(this.euler)
+  }
+
+  /**
+   * How a thing on its move `m` smears at `now`, as the pool hall's balls do (src/game/stage.ts): the
+   * shutter's times, as fractions of it from its middle, to draw it at (the first, its middle, is the
+   * thing itself), as many as its way while the shutter is open takes (SMEAR_STEP mm apart, at most GHOSTS
+   * more). Its way counts a card's turning too, by how far its corner goes.
+   */
+  private smear(m: Move | undefined, now: number, at: (m: Move, t: number) => Pose): number[] {
+    if (!m || now < m.t0 || now > m.t0 + m.dur) return [0]
+    const open = 1000 / renderingTuning.values.shutter
+    const a = at(m, now - open / 2)
+    const b = at(m, now + open / 2)
+    const way = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) + (Math.abs(b.flip - a.flip) + Math.abs(b.yaw - a.yaw)) * (CARD_H / 2)
+    const copies = way < SMEAR_STEP ? 1 : Math.min(GHOSTS + 1, 1 + Math.ceil(way / SMEAR_STEP))
+    // From the middle out, each side by turns.
+    return Array.from({ length: copies }, (_, i) => (copies === 1 ? 0 : ((i % 2 ? 1 : -1) * Math.ceil(i / 2)) / (copies - 1) - (copies % 2 ? 0 : 1 / (copies - 1) / 2)))
+  }
+
+  /** A card's smear (see smear): its copies, each a little see-through, the i-th at 1 / (i + 1), so all of them make the average. */
+  private smearCard(c: CardObj, now: number) {
+    const times = this.smear(c.move, now, (m, t) => this.cardAt(m, t).p)
+    if (times.length === 1 && !c.ghosts) return
+    const open = 1000 / renderingTuning.values.shutter
+    for (let i = 1; i <= GHOSTS; i++) {
+      if (i >= times.length) {
+        if (c.ghosts?.[i - 1]) c.ghosts[i - 1].visible = false
+        continue
+      }
+      const g = this.cardGhost(c, i)
+      this.placeCardMesh(g, this.cardAt(c.move!, now + times[i] * open).p)
+      g.visible = true
+    }
+  }
+
+  private cardGhost(c: CardObj, i: number) {
+    c.ghosts ??= []
+    let g = c.ghosts[i - 1]
+    if (!g) {
+      const mats = (c.mesh.material as THREE.Material[]).map((m) => {
+        const k = m.clone()
+        k.transparent = true
+        k.opacity = 1 / (i + 1)
+        k.depthWrite = false
+        return k
+      })
+      g = new THREE.Mesh(this.cardGeo, mats)
+      // No shadow of its own; drawn after the copies before it.
+      g.renderOrder = i
+      this.scene.add(g)
+      c.ghosts[i - 1] = g
+    }
+    return g
   }
 
   private stepChip(c: ChipObj, now: number) {
@@ -1059,20 +1325,33 @@ export class Room {
   private v = new THREE.Vector3()
   private one = new THREE.Vector3(1, 1, 1)
 
-  private drawChips() {
+  private drawChips(now: number) {
     const count = new Map<Chip, number>()
     for (const c of CHIPS) count.set(c, 0)
+    const ghostCount = new Map<THREE.InstancedMesh, number>()
+    const open = 1000 / renderingTuning.values.shutter
+    const matrix = (p: Pose) => {
+      this.euler.set(0, p.yaw, 0)
+      this.q.setFromEuler(this.euler)
+      // A chip coming from or going to the tray turns to lie on its edge there.
+      if (p.flip) this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), p.flip))
+      return this.m.compose(this.v.set(p.x, p.y, p.z), this.q, this.one)
+    }
     const put = (c: ChipObj) => {
       const mesh = this.chipMeshes.get(c.chip)!
       const i = count.get(c.chip)!
       if (i >= mesh.instanceMatrix.count) return
-      this.euler.set(0, c.pose.yaw, 0)
-      this.q.setFromEuler(this.euler)
-      // A chip coming from or going to the tray turns to lie on its edge there.
-      if (c.pose.flip) this.q.premultiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), c.pose.flip))
-      this.m.compose(this.v.set(c.pose.x, c.pose.y, c.pose.z), this.q, this.one)
-      mesh.setMatrixAt(i, this.m)
+      mesh.setMatrixAt(i, matrix(c.pose))
       count.set(c.chip, i + 1)
+      // Its smear (see smear), the i-th copy of every chip of its kind in one mesh, see-through at 1 / (i + 1).
+      const times = this.smear(c.move, now, (m, t) => this.pose(m, t).p)
+      for (let g = 1; g < times.length; g++) {
+        const ghost = this.chipGhost(c.chip, g)
+        const n = ghostCount.get(ghost) ?? 0
+        if (n >= ghost.instanceMatrix.count) continue
+        ghost.setMatrixAt(n, matrix(this.pose(c.move!, now + times[g] * open).p))
+        ghostCount.set(ghost, n + 1)
+      }
     }
     for (const list of this.chips.values()) for (const c of list) put(c)
     for (const c of this.flying) put(c)
@@ -1081,6 +1360,36 @@ export class Room {
       mesh.count = count.get(chip)!
       mesh.instanceMatrix.needsUpdate = true
     }
+    for (const list of this.chipGhosts.values()) {
+      for (const ghost of list) {
+        ghost.count = ghostCount.get(ghost) ?? 0
+        ghost.instanceMatrix.needsUpdate = true
+      }
+    }
+  }
+
+  /** The i-th copies of the chips of one kind, for their smear (see drawChips): no shadow of their own. */
+  private chipGhost(chip: Chip, i: number) {
+    let list = this.chipGhosts.get(chip)
+    if (!list) this.chipGhosts.set(chip, (list = []))
+    let g = list[i - 1]
+    if (!g) {
+      const base = this.chipMeshes.get(chip)!
+      const mats = (Array.isArray(base.material) ? base.material : [base.material]).map((m) => {
+        const k = m.clone()
+        k.transparent = true
+        k.opacity = 1 / (i + 1)
+        k.depthWrite = false
+        return k
+      })
+      g = new THREE.InstancedMesh(base.geometry, mats.length === 1 ? mats[0] : mats, 60)
+      g.count = 0
+      g.frustumCulled = false
+      g.renderOrder = i
+      this.scene.add(g)
+      list[i - 1] = g
+    }
+    return g
   }
 
   stop() {
@@ -1089,8 +1398,9 @@ export class Room {
 
   dispose() {
     this.disposed = true
+    this.untune()
     this.stop()
-    this.rt.dispose()
+    this.post.dispose()
     this.gl.dispose()
     this.gl.forceContextLoss()
   }

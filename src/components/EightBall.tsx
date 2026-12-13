@@ -13,7 +13,9 @@ import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, Gla
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassToast, GlassToaster, GlassToastTitle, toast } from '@/components/liquid-glass/glass-toast'
 import Confetti from '@/components/Confetti'
-import DevPanel from '@/components/DevPanel'
+import GameBase from '@/components/GameBase'
+import { billiardsTuning } from '@/game/tuning'
+import type { DevConfig } from '@/game/tunable'
 import TableCanvas from '@/components/TableCanvas'
 import { BallIcon } from '@/components/ui'
 import { LEVEL_NAME, LEVELS, type Level } from '@/game/ai'
@@ -23,7 +25,8 @@ import { parseSeed, position } from '@/game/position'
 import { createRoom, lastRoom, RoomLink, roomToGoBackTo, userId } from '@/game/room'
 import { share } from '@/components/share'
 import type { Group } from '@/game/rules'
-import { askTilt, startTilt, tilt } from '@/game/tilt'
+import { tilt } from '@/game/tilt'
+import { useTilt } from '@/components/useTilt'
 import { CLOCKS, loadSettings, saveSettings, type Settings } from '@/game/settings'
 import { BarBack, BarEnd, BarMiddle } from '@/components/Bar'
 import { go as goTo } from '@/components/nav'
@@ -532,6 +535,18 @@ function SettingsMenu({
   )
 }
 
+/** The pool hall's look, and its marks made at will, on the dev server's panel. */
+const DEV: DevConfig = {
+  tunables: [billiardsTuning],
+  actions: [
+    {
+      label: '模拟 100 杆击球痕迹',
+      title: '在台呢上生成 100 杆的击球痕迹（刷新页面后清除）',
+      run: () => (window as unknown as { stage?: { simulateMarks(n: number): void } }).stage?.simulateMarks(100),
+    },
+  ],
+}
+
 export default function EightBall() {
   const [vs] = useState<'ai' | 'duo' | 'online'>(() => {
     const q = new URLSearchParams(location.search)
@@ -765,24 +780,8 @@ export default function EightBall() {
     })
 
   useEffect(() => setMusic(settings.music), [settings.music])
-  // The 3D camera leans with the phone. iOS asks first, and only from a tap: the first one after this.
-  useEffect(() => {
-    if (!settings.tilt || !matchMedia('(pointer: coarse)').matches) return
-    let end = () => {}
-    let gone = false
-    const go = () =>
-      void askTilt().then((ok) => {
-        if (ok && !gone) end = startTilt()
-      })
-    const asks = typeof (globalThis.DeviceMotionEvent as { requestPermission?: unknown } | undefined)?.requestPermission === 'function'
-    if (asks) addEventListener('touchend', go, { once: true })
-    else go()
-    return () => {
-      gone = true
-      removeEventListener('touchend', go)
-      end()
-    }
-  }, [settings.tilt])
+  // The 3D camera leans with the phone.
+  useTilt(settings.tilt)
   useEffect(() => {
     setEffects(settings.effects)
     if (match.current) match.current.soundOn = settings.effects
@@ -928,130 +927,130 @@ export default function EightBall() {
   }
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden pb-[max(12px,env(safe-area-inset-bottom))]">
-      <GlassToaster side="top" align="center" offset={toastAt} maxVisible={1} labels={{ less: '收起', clear: '清除' }} gather={false} className="pointer-events-none">
-        {() => (
-          <GlassToast className="pointer-events-none [&>button[aria-label=Close]]:hidden">
-            <GlassToastTitle />
-          </GlassToast>
+    <GameBase dev={DEV}>
+      <div className="flex h-dvh flex-col overflow-hidden pb-[max(12px,env(safe-area-inset-bottom))]">
+        <GlassToaster side="top" align="center" offset={toastAt} maxVisible={1} labels={{ less: '收起', clear: '清除' }} gather={false} className="pointer-events-none">
+          {() => (
+            <GlassToast className="pointer-events-none [&>button[aria-label=Close]]:hidden">
+              <GlassToastTitle />
+            </GlassToast>
+          )}
+        </GlassToaster>
+
+        {/* Room for the top bar (Bar.tsx); in it, the two players in the middle and the settings at the end. */}
+        <div aria-hidden className="h-(--bar) shrink-0" />
+        {vs === 'online' && (
+          <BarBack>
+            <LeaveMenu onQuit={quit} onCover={(o) => match.current?.setCovered(o)} />
+          </BarBack>
         )}
-      </GlassToaster>
-
-      {/* Room for the top bar (Bar.tsx); in it, the two players in the middle and the settings at the end. */}
-      <div aria-hidden className="h-(--bar) shrink-0" />
-      {vs === 'online' && (
-        <BarBack>
-          <LeaveMenu onQuit={quit} onCover={(o) => match.current?.setCovered(o)} />
-        </BarBack>
-      )}
-      <BarMiddle>
-        <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
-          <Turn
-            names={names}
-            marks={[null, vs === 'ai' ? <LevelFace level={settings.level} /> : null]}
-            tones={['', vs === 'ai' ? (LEVEL_TONE[settings.level] ?? '') : '']}
-            groups={ui?.groups ?? [null, null]}
-            turn={ui ? (ui.winner ?? ui.turn) : null}
-            deadline={started && ui?.phase === 'aim' && ui.winner === null ? (vs === 'online' ? deadline : ui.deadline) : null}
-            total={clock}
-            thinking={started && !!ui?.thinking && ui.winner === null}
-          />
-        </div>
-      </BarMiddle>
-      <BarEnd>
-        <SettingsMenu onCover={(o) => match.current?.setCovered(o)} settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />
-      </BarEnd>
-
-      {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
-      <div ref={row} className="mt-3 grid h-12 items-center justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1">
-        <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '340ms' } as React.CSSProperties}>
-          {ui && ui.winner === null && <Targets balls={ui.targets} />}
-        </div>
-        <Pop show={over} delay="250ms">
-          <GlassCard className="flex h-10 items-center rounded-full px-5 text-[15px] font-semibold">{winText}</GlassCard>
-        </Pop>
-        {vs !== 'online' && readyShown && (
-          <div inert={started} className={`leave flex items-center gap-2 ${started ? 'leave-out' : ''}`}>
-            {vs === 'ai' && <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />}
-            <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />
+        <BarMiddle>
+          <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
+            <Turn
+              names={names}
+              marks={[null, vs === 'ai' ? <LevelFace level={settings.level} /> : null]}
+              tones={['', vs === 'ai' ? (LEVEL_TONE[settings.level] ?? '') : '']}
+              groups={ui?.groups ?? [null, null]}
+              turn={ui ? (ui.winner ?? ui.turn) : null}
+              deadline={started && ui?.phase === 'aim' && ui.winner === null ? (vs === 'online' ? deadline : ui.deadline) : null}
+              total={clock}
+              thinking={started && !!ui?.thinking && ui.winner === null}
+            />
           </div>
-        )}
-        {/* Online, before the game: the room's code and its link, to send to the other player. */}
-        {vs === 'online' && code && readyShown && (
-          <div inert={started} className={`leave ${started ? 'leave-out' : ''}`}>
-            <RoomCode code={code} />
-          </div>
-        )}
-      </div>
+        </BarMiddle>
+        <BarEnd>
+          <SettingsMenu onCover={(o) => match.current?.setCovered(o)} settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />
+        </BarEnd>
 
-      <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1">
-        <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center [&_button]:pointer-events-auto">
-          <Pop show={!started && !!ui?.replay}>
-            <div className="flex items-center gap-2">
-              <GlassCard className="flex h-10 items-center rounded-full px-4">
-                <span className="text-[15px] font-semibold tabular-nums">
-                  {replay.shot} / {replay.of}
-                </span>
-              </GlassCard>
-              <GlassButton size="md" material="clear" onClick={() => match.current?.skipReplay()}>
-                跳过
-              </GlassButton>
+        {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
+        <div ref={row} className="mt-3 grid h-12 items-center justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1">
+          <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '340ms' } as React.CSSProperties}>
+            {ui && ui.winner === null && <Targets balls={ui.targets} />}
+          </div>
+          <Pop show={over} delay="250ms">
+            <GlassCard className="flex h-10 items-center rounded-full px-5 text-[15px] font-semibold">{winText}</GlassCard>
+          </Pop>
+          {vs !== 'online' && readyShown && (
+            <div inert={started} className={`leave flex items-center gap-2 ${started ? 'leave-out' : ''}`}>
+              {vs === 'ai' && <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />}
+              <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />
             </div>
-          </Pop>
+          )}
+          {/* Online, before the game: the room's code and its link, to send to the other player. */}
+          {vs === 'online' && code && readyShown && (
+            <div inert={started} className={`leave ${started ? 'leave-out' : ''}`}>
+              <RoomCode code={code} />
+            </div>
+          )}
         </div>
-        <TableCanvas
-          mode={vs}
-          names={names}
-          held
-          onReady={onReady}
-          onUi={onUi}
-          onNote={onNote}
-          onLive={(l) => link.current?.send({ t: 'live', ...l })}
-          onStroke={(st) => link.current?.send({ t: 'shot', ...st })}
-          label="中式八球"
-        />
-      </main>
 
-      {/* One place at the bottom: the ready button first; once both sides are ready, it leaves and the controls come in (.enter, .leave in global.css). */}
-      <div className="grid px-3 pt-1 pb-2 [&>*]:col-start-1 [&>*]:row-start-1">
-        <div inert={!started || over} className={`leave flex items-center justify-center gap-5 ${over ? 'leave-out' : ''}`}>
-          <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '380ms' } as React.CSSProperties}>
-            <SpinPad spin={ui?.spin ?? { x: 0, y: 0 }} enabled={canControl} onSpin={(s) => match.current?.setSpin(s)} onCover={(o) => match.current?.setCovered(o)} />
+        <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1">
+          <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center [&_button]:pointer-events-auto">
+            <Pop show={!started && !!ui?.replay}>
+              <div className="flex items-center gap-2">
+                <GlassCard className="flex h-10 items-center rounded-full px-4">
+                  <span className="text-[15px] font-semibold tabular-nums">
+                    {replay.shot} / {replay.of}
+                  </span>
+                </GlassCard>
+                <GlassButton size="md" material="clear" onClick={() => match.current?.skipReplay()}>
+                  跳过
+                </GlassButton>
+              </div>
+            </Pop>
           </div>
-          <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '460ms' } as React.CSSProperties}>
-            <Power power={ui?.power ?? 0} enabled={canControl} dark={dark} button={settings.shootButton} onPower={(p) => match.current?.setPower(p)} onShoot={() => match.current?.shoot()} />
+          <TableCanvas
+            mode={vs}
+            names={names}
+            held
+            onReady={onReady}
+            onUi={onUi}
+            onNote={onNote}
+            onLive={(l) => link.current?.send({ t: 'live', ...l })}
+            onStroke={(st) => link.current?.send({ t: 'shot', ...st })}
+            label="中式八球"
+          />
+        </main>
+
+        {/* One place at the bottom: the ready button first; once both sides are ready, it leaves and the controls come in (.enter, .leave in global.css). */}
+        <div className="grid px-3 pt-1 pb-2 [&>*]:col-start-1 [&>*]:row-start-1">
+          <div inert={!started || over} className={`leave flex items-center justify-center gap-5 ${over ? 'leave-out' : ''}`}>
+            <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '380ms' } as React.CSSProperties}>
+              <SpinPad spin={ui?.spin ?? { x: 0, y: 0 }} enabled={canControl} onSpin={(s) => match.current?.setSpin(s)} onCover={(o) => match.current?.setCovered(o)} />
+            </div>
+            <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '460ms' } as React.CSSProperties}>
+              <Power power={ui?.power ?? 0} enabled={canControl} dark={dark} button={settings.shootButton} onPower={(p) => match.current?.setPower(p)} onShoot={() => match.current?.shoot()} />
+            </div>
+          </div>
+          {readyShown && (
+            <div inert={started} className={`leave self-center justify-self-center ${started ? 'leave-out' : ''}`}>
+              {/* No `sweep`: the page stays still, as it does for the notes. */}
+              <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" successLabel="开始" onAction={ready}>
+                准备
+              </GlassActionButton>
+            </div>
+          )}
+          {/* The game is over: the controls step aside for another game. */}
+          <div className="self-center justify-self-center">
+            <Pop show={over} delay="700ms">
+              <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" onAction={again}>
+                再来一局
+              </GlassActionButton>
+            </Pop>
           </div>
         </div>
-        {readyShown && (
-          <div inert={started} className={`leave self-center justify-self-center ${started ? 'leave-out' : ''}`}>
-            {/* No `sweep`: the page stays still, as it does for the notes. */}
-            <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" successLabel="开始" onAction={ready}>
-              准备
-            </GlassActionButton>
-          </div>
-        )}
-        {/* The game is over: the controls step aside for another game. */}
-        <div className="self-center justify-self-center">
-          <Pop show={over} delay="700ms">
-            <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" onAction={again}>
-              再来一局
-            </GlassActionButton>
-          </Pop>
-        </div>
+
+        <Confetti shots={confetti} />
+
+        <GlassDialog alert open={refusal !== null}>
+          <GlassDialogContent>
+            <GlassDialogTitle>{refusal ? REFUSAL[refusal] : ''}</GlassDialogTitle>
+            <GlassDialogFooter>
+              <GlassDialogClose onClick={() => goTo('/billiards/')}>返回</GlassDialogClose>
+            </GlassDialogFooter>
+          </GlassDialogContent>
+        </GlassDialog>
       </div>
-
-      <Confetti shots={confetti} />
-      {/* The look's settings, on the dev server only (see tuning.ts). */}
-      {import.meta.env.DEV && <DevPanel />}
-
-      <GlassDialog alert open={refusal !== null}>
-        <GlassDialogContent>
-          <GlassDialogTitle>{refusal ? REFUSAL[refusal] : ''}</GlassDialogTitle>
-          <GlassDialogFooter>
-            <GlassDialogClose onClick={() => goTo('/billiards/')}>返回</GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
-    </div>
+    </GameBase>
   )
 }

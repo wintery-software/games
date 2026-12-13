@@ -24,7 +24,9 @@ import { Post } from './post'
 import { compileFor, quiet } from './warm'
 import { MAHOGANY, PLAIN, canvasTexture, lifted, mahoganyRelief, mahoganyTexture } from './surfaces'
 import { Chalk, type Layer, type Rub } from './props'
-import { type Key, kelvinColor, onTuning, tuning } from './tuning'
+import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from './rendering'
+import { Pacer } from './pace'
+import { type Key, onTuning, tuning } from './tuning'
 import type { Scene, Sinking } from './render'
 import { BALL_COLORS, CUSHION, D, FOOT_X, FRAME, HEAD_X, L, POCKET_DEPTH, POCKETS, R, RAIL, W, cushionPolys, isStripe, type Pocket } from './table'
 
@@ -52,13 +54,9 @@ const CUE_LIFT = 200
 // ball's side away from the middle, and the more a ball at the table's far side hides its own shadow
 // (on the side away from the lamp), while one on the near side shows all of its.
 const CAMERA_H = 5000
-/**
- * A full lean of the device (see tilt.ts) moves the camera this far (mm) to the side that rose, still
- * looking straight down, as if the screen were a window onto the table: the rails, the pockets and the
- * highlights shift a little, the balls do not.
- */
-const LEAN = 500
-const SHUTTER = 1 / 60
+// (A full lean of the device, see tilt.ts, moves the camera tuning.lean mm to the side that rose, still
+// looking straight down, as if the screen were a window onto the table: the rails, the pockets and the
+// highlights shift a little, the balls do not. Its shutter is open 1 / rendering.shutter s: see shutter.)
 /** How many shots' marks the cloth keeps (see Stage.mark): the oldest go when there are more. */
 const MARKS = 400
 /**
@@ -112,20 +110,6 @@ const CLOTH = '#1d9a4d'
 const SHELL = '#c9bda7'
 
 type P = [number, number]
-
-// The grade's curve, as a film camera's: AgX, which rolls bright colours off towards white as film does
-// (and keeps a saturated green from going flat and electric), then an S-curve for contrast, deeper
-// darks and brighter lights round an unchanged middle (how much: tuning.curve, set on post.ts's OutputPass). The rest of the grade is post.ts's.
-THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
-  'vec3 CustomToneMapping( vec3 color ) { return color; }',
-  `uniform float toneCurve;
-  vec3 CustomToneMapping( vec3 color ) {
-    vec3 c = AgXToneMapping( color );
-    vec3 g = pow( saturate( c ), vec3( 1.0 / 2.2 ) );
-    g = mix( g, g * g * ( 3.0 - 2.0 * g ), toneCurve );
-    return pow( g, vec3( 2.2 ) );
-  }`,
-)
 
 // The lamp has a size. three lights a surface from a spot as from a point, and in something as glossy as
 // a ball that shines back as a highlight a fraction of a pixel across, which flickers on and off as the
@@ -1381,9 +1365,37 @@ export class Stage {
   private rubOn: Record<Layer, THREE.Mesh> | null = null
   private grain: THREE.Texture | null = null
   private leaning = { x: 0, y: 0 }
-  private frameAt = 0
-  private frames = 0
-  private spent = 0
+  /** How long the camera's shutter is open (s): what a moving ball smears over (see place). */
+  private get shutter() {
+    return 1 / renderingTuning.values.shutter
+  }
+  /** While frames come one after another, too slow: first the shadows a little coarser (halving, down to SHADOW_MIN), then no ambient occlusion, the costliest of the camera's passes (the shadow map stays: never no shadows, as none are drawn by hand to stand in for them), then fewer pixels (see ratio). */
+  private pacer = new Pacer(
+    [
+      () => {
+        const shadow = this.lamp.shadow
+        if (shadow.mapSize.x <= SHADOW_MIN) return false
+        this.shadowSize(shadow.mapSize.x / 2)
+        return true
+      },
+      () => {
+        if (!this.post.occlusion) return false
+        this.post.occlusion = false
+        this.stale = true
+        return true
+      },
+      () => {
+        if (this.ratio <= 1) return false
+        this.ratio = Math.max(1, this.ratio - 0.25)
+        this.gl.setPixelRatio(this.ratio)
+        this.gl.setSize(this.size.w, this.size.h, false)
+        this.post.setSize(this.size.w, this.size.h, this.ratio)
+        return true
+      },
+    ],
+    FRAMES,
+    SLOW,
+  )
 
   /** With `room`, the hall's floor round the table (the picture fills the window); else the table alone, on nothing. */
   constructor(canvas: HTMLCanvasElement, room = false) {
@@ -1431,10 +1443,15 @@ export class Stage {
     this.scene.add(canopy, this.lamp, this.lamp.target, this.bounce)
 
     this.buildTable()
-    this.post = new Post(this.gl, this.scene, this.camera)
+    this.post = new Post(this.gl, this.scene, this.camera, renderingTuning.values)
     // The settings that can be changed as it runs (see tuning.ts): all as they are now, then each as it changes.
-    for (const k of Object.keys(tuning) as Key[]) this.tune(k)
-    this.untune = onTuning((k) => this.tune(k))
+    for (const k of [...Object.keys(renderingTuning.values), ...Object.keys(tuning)] as (RenderingKey | Key)[]) this.tune(k)
+    const unlook = renderingTuning.on((k) => this.tune(k))
+    const untune = onTuning((k) => this.tune(k))
+    this.untune = () => {
+      unlook()
+      untune()
+    }
     // For the dev server's panel (see DevPanel.tsx).
     if (import.meta.env.DEV && room) (window as unknown as { stage?: Stage }).stage = this
     this.cueMat = new THREE.MeshPhysicalMaterial({ map: cueTexture(), envMap: this.mirror, transparent: true, roughness: 0.38, clearcoat: 0.7, clearcoatRoughness: 0.15 })
@@ -1696,14 +1713,14 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
 
   /**
    * A ball at (x, y, z) in three's axes, going at (vx, vy, vz) mm/s. While the shutter is open it
-   * goes v × SHUTTER and turns as it rolls: it is drawn at points along that way, as many as it
+   * goes v × this.shutter and turns as it rolls: it is drawn at points along that way, as many as it
    * takes to look smooth, each turned as it would be there, and averaged (the i-th drawn over the
    * others at 1 / i), so that it smears as it does on film and the cloth shows through the smear.
    * Its highlight, where the canopy shows in it, blooms.
    */
   private place(m: BallMesh, x: number, y: number, z: number, vx: number, vy: number, vz: number) {
     const v = Math.hypot(vx, vy, vz)
-    const smear = Math.min(v * SHUTTER, R * 6)
+    const smear = Math.min(v * this.shutter, R * 6)
     const copies = smear < 1 ? 1 : Math.min(GHOSTS + 1, 2 + Math.ceil(smear / (R * 0.4)))
     if (copies > 1) this.along.set(vx / v, vy / v, vz / v)
     // It rolls about the level line square to its way.
@@ -1831,7 +1848,7 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
   private shadowSize(size: number) {
     const shadow = this.lamp.shadow
     shadow.mapSize.set(size, Math.ceil((size * SHADOW_SPAN_W) / SHADOW_SPAN))
-    shadow.radius = (tuning.shadowSoft * size) / SHADOW_SPAN
+    shadow.radius = (renderingTuning.values.shadowSoft * size) / SHADOW_SPAN
     shadow.aspect = SHADOW_SPAN / SHADOW_SPAN_W / (shadow.mapSize.x / shadow.mapSize.y)
     shadow.map?.dispose()
     shadow.map = null
@@ -1853,7 +1870,7 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
     cam.updateMatrixWorld()
     const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0)
     const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1)
-    cam.position.addScaledVector(right, -tx * LEAN).addScaledVector(up, ty * LEAN)
+    cam.position.addScaledVector(right, -tx * tuning.lean).addScaledVector(up, ty * tuning.lean)
     cam.updateMatrixWorld()
     const ox = (cx - cam.position.x) * right.x + (cy - cam.position.z) * right.z
     const oy = (cx - cam.position.x) * up.x + (cy - cam.position.z) * up.z
@@ -2083,30 +2100,7 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
   }
 
   private pace() {
-    const now = performance.now()
-    const gap = now - this.frameAt
-    this.frameAt = now
-    if (gap > 100) return
-    this.spent += gap
-    if (++this.frames < FRAMES) return
-    if (this.spent / this.frames > SLOW) {
-      const shadow = this.lamp.shadow
-      if (shadow.mapSize.x > SHADOW_MIN) {
-        // First the shadows a little coarser.
-        this.shadowSize(shadow.mapSize.x / 2)
-      } else if (this.post.occlusion) {
-        // Then no ambient occlusion, the costliest of the camera's passes (the shadow map stays:
-        // never no shadows, as none are drawn by hand to stand in for them).
-        this.post.occlusion = false
-        this.stale = true
-      } else if (this.ratio > 1) {
-        this.ratio = Math.max(1, this.ratio - 0.25)
-        this.gl.setPixelRatio(this.ratio)
-        this.gl.setSize(this.size.w, this.size.h, false)
-        this.post.setSize(this.size.w, this.size.h, this.ratio)
-      }
-    }
-    this.frames = this.spent = 0
+    this.pacer.frame()
   }
 
   /** A ball in a pocket: falling into the hole, then rolling off under the table (out of sight under the cloth). */
@@ -2123,49 +2117,26 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
     const fine = (x: number) => Math.round(x * 1e4)
     const v: number[] = [fine(scene.tilt?.x ?? 0), fine(scene.tilt?.y ?? 0), fine(scene.cueAlpha), cue ? mm(cue.tipX) : -1e9, cue ? mm(cue.tipY) : 0, cue ? fine(cue.dx) : 0, cue ? fine(cue.dy) : 0]
     // And how far each is smeared (a ball can stop where it was last drawn going).
-    for (const b of scene.balls) v.push(b.on ? mm(b.x) : -1e9, mm(b.y), Math.round(Math.hypot(b.vx, b.vy) * SHUTTER))
-    for (const k of scene.sinking) v.push(k.n, mm(k.x), mm(k.y), mm(k.z), Math.round(Math.hypot(k.vx, k.vy, k.vz) * SHUTTER))
+    for (const b of scene.balls) v.push(b.on ? mm(b.x) : -1e9, mm(b.y), Math.round(Math.hypot(b.vx, b.vy) * this.shutter))
+    for (const k of scene.sinking) v.push(k.n, mm(k.x), mm(k.y), mm(k.z), Math.round(Math.hypot(k.vx, k.vy, k.vz) * this.shutter))
     return Float64Array.from(v)
   }
 
   /** Puts the setting `k` (see tuning.ts) into the picture. */
-  private tune(k: Key) {
+  private tune(k: RenderingKey | Key) {
     const t = tuning
+    // The rendering every game shares, and the hall's rig (see rendering.ts).
+    if (k === 'lean') this.leaning = { x: NaN, y: NaN }
+    if (isRenderingKey(k) || isRigKey(k)) {
+      applyRendering(k, renderingTuning.values, t, { gl: this.gl, scene: this.scene, post: this.post, fill: this.canopy, key: this.lamp, bounce: this.bounce, shadowSpan: () => SHADOW_SPAN })
+      this.stale = true
+      return
+    }
     switch (k) {
-      case 'kelvin': {
-        const [r, g, b] = kelvinColor(t.kelvin)
-        this.canopy.color.setRGB(r, g, b, THREE.SRGBColorSpace)
-        this.lamp.color.setRGB(r, g, b, THREE.SRGBColorSpace)
-        break
-      }
-      case 'canopy':
-        this.canopy.intensity = t.canopy
-        break
-      case 'lamp':
-        this.lamp.intensity = t.lamp
-        break
-      case 'bounce':
-        this.bounce.intensity = t.bounce
-        break
-      case 'exposure':
-        this.gl.toneMappingExposure = t.exposure
-        break
       case 'along':
       case 'across':
       case 'fade':
         this.placeLights(this.view.rotated)
-        break
-      case 'shadowSoft':
-        this.lamp.shadow.radius = (t.shadowSoft * this.lamp.shadow.mapSize.x) / SHADOW_SPAN
-        break
-      case 'shadowDark':
-        this.lamp.shadow.intensity = t.shadowDark
-        break
-      case 'shadowBias':
-        this.lamp.shadow.bias = t.shadowBias
-        break
-      case 'shadowNormalBias':
-        this.lamp.shadow.normalBias = t.shadowNormalBias
         break
       case 'woodBump':
         this.woodMat.bumpScale = t.woodBump
@@ -2179,8 +2150,6 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
         for (const b of this.balls.values()) this.ballLook(b.mat)
         for (const b of this.balls.values()) for (const g of b.ghosts) this.ballLook(g.material as THREE.MeshPhysicalMaterial)
         break
-      default:
-        this.post.tune(k)
     }
     this.stale = true
   }

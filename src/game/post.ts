@@ -1,20 +1,21 @@
-// The camera's side of the picture (see stage.ts): what a film camera and its lens do to the light
-// that reaches them, after three has lit the scene. Nothing here lights the table: the ambient
+// The camera's side of the picture, the same for every game's scene (the pool hall's, stage.ts; the card
+// room's, src/cards/room.ts): what a film camera and its lens do to the light that reaches them, after
+// three has lit the scene. Nothing here lights the table: the ambient
 // occlusion is three's, worked out from the scene's own depth and normals, and the bloom spreads only
 // what the scene's lights made bright. The rest is the lens and the grade.
 //
 //   the scene, in HDR (4× multisampled)
 //   → ambient occlusion: light the room cannot reach into a ball's contact or a cushion's foot
 //   → bloom: a lens's glow round what is brighter than the screen can show
-//   → tone mapping and sRGB (three's OutputPass, with the grade's curve: see stage.ts)
+//   → tone mapping and sRGB (three's OutputPass, with the grade's curve: below)
 //   → the grade: shadows a little cool, highlights a little warm; and the lens's colour fringe towards
 //     the corners
 //   → the film: (if wanted) an edge enhancement and a green cast, blacks a hair above black, and fine
 //     grain, new FPS times a second, so this last pass runs again even while the scene's picture
-//     stands. The card room has the same grade (film.ts, shared with src/cards/room.ts).
+//     stands (film.ts).
 //
-// No darkening towards the corners (a vignette): that is the lamp's, its beam falling off over the
-// floor round the table (see stage.ts).
+// No darkening towards the corners (a vignette): that is the lamps', their beams falling off over the
+// floor round the tables.
 
 import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
@@ -25,9 +26,24 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 
 import { FILM_GLSL } from './film'
-import { type Key, tuning } from './tuning'
+import type { RenderingKey, RenderingValues } from './rendering'
 
-// Its settings are tuning.ts's: the occlusion's reach (aoRadius, mm round a point) and how thick it takes
+// The grade's curve, as a film camera's: AgX, which rolls bright colours off towards white as film does
+// (and keeps a saturated green from going flat and electric), then an S-curve for contrast, deeper
+// darks and brighter lights round an unchanged middle (how much: the setting curve, on the OutputPass).
+// The rest of the grade is the grade pass's, below. (A renderer that uses it: THREE.CustomToneMapping.)
+THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(
+  'vec3 CustomToneMapping( vec3 color ) { return color; }',
+  `uniform float toneCurve;
+  vec3 CustomToneMapping( vec3 color ) {
+    vec3 c = AgXToneMapping( color );
+    vec3 g = pow( saturate( c ), vec3( 1.0 / 2.2 ) );
+    g = mix( g, g * g * ( 3.0 - 2.0 * g ), toneCurve );
+    return pow( g, vec3( 2.2 ) );
+  }`,
+)
+
+// Its settings are rendering.ts's: the occlusion's reach (aoRadius, mm round a point) and how thick it takes
 // what it finds to be (aoThickness); the bloom's strength, width (0 to 1), from how bright (bloomFrom,
 // linear, before the exposure) and how far over that it takes to come in fully (bloomKnee, so that a
 // highlight a little brighter or dimmer from frame to frame does not blink its glow on and off); the
@@ -105,8 +121,9 @@ export class Post {
   private gl: THREE.WebGLRenderer
   /** The camera's frame the picture last went out at (see present). */
   private sent = -1
-  /** Reduced motion: the noise holds still. */
-  private still = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+  /** Reduced motion (or a picture asked to be still): the noise holds still. */
+  private still: boolean
+  private values: RenderingValues
 
   /** Where the scene is drawn: the composer's one multisampled buffer (see render). */
   private drawn: THREE.WebGLRenderTarget
@@ -116,7 +133,10 @@ export class Post {
     return this.drawn
   }
 
-  constructor(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera) {
+  /** The passes for `scene` through `camera`, with the shared settings in `values` (see rendering.ts). */
+  constructor(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, values: RenderingValues, still = false) {
+    this.values = values
+    this.still = still || (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)
     // Linear light, above 1 where it is brighter than white, for the bloom and the tone mapping to work on;
     // multisampled, as the canvas itself is no longer drawn into but this.
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
@@ -136,17 +156,17 @@ export class Post {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0, 0, 0)
     this.composer.addPass(this.bloom)
     this.output = new OutputPass()
-    // The tone curve's contrast (see stage.ts).
+    // The tone curve's contrast (see above).
     this.output.uniforms.toneCurve = { value: 0 }
     this.composer.addPass(this.output)
     this.gradeMat = new THREE.ShaderMaterial({ ...grade, uniforms: THREE.UniformsUtils.clone(grade.uniforms), depthTest: false, depthWrite: false })
     this.grade = new FullScreenQuad(this.gradeMat)
-    for (const k of ['aoRadius', 'bloom', 'bloomRadius', 'bloomFrom', 'bloomKnee', 'curve', 'split', 'saturation', 'fringe', 'tint', 'sharpen', 'lift', 'noise'] as const) this.tune(k)
+    for (const k of ['ao', 'aoRadius', 'bloom', 'bloomRadius', 'bloomFrom', 'bloomKnee', 'curve', 'split', 'saturation', 'fringe', 'tint', 'sharpen', 'lift', 'noise'] as const) this.tune(k)
   }
 
-  /** Puts the setting `k` (see tuning.ts) into the picture, if it is one of the camera's. */
-  tune(k: Key) {
-    const t = tuning
+  /** Puts the setting `k` (see rendering.ts) into the picture, if it is one of the camera's. */
+  tune(k: RenderingKey) {
+    const t = this.values
     const g = this.gradeMat.uniforms
     switch (k) {
       case 'ao':

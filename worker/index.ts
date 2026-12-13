@@ -23,6 +23,8 @@ interface Env extends AuthEnv {
   ASSETS: Fetcher
   ROOMS: DurableObjectNamespace<Room>
   TABLES: DurableObjectNamespace<CardTable>
+  /** On a local server only (.env): where the dev panel's settings files are written (scripts/settings-server.mjs). */
+  SETTINGS_SERVER?: string
 }
 
 /** A room nobody is in is removed after this long. */
@@ -55,6 +57,11 @@ export default {
     const auth = await handleAuth(request, env)
     if (auth) return auth
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
+    // The dev panel's settings files, written on this machine: a local server's only (the site has no such address).
+    if (url.pathname.startsWith('/api/settings/')) {
+      if (!env.SETTINGS_SERVER) return new Response('Not found', { status: 404 })
+      return fetch(new Request(env.SETTINGS_SERVER + url.pathname, request))
+    }
     // Every room and table is for players signed in.
     const user = await userOf(request, env)
     if (!user) return new Response('Signed out', { status: 401 })
