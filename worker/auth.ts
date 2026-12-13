@@ -1,7 +1,8 @@
 // Accounts: everyone signs in, with a passkey (WebAuthn) or with Google (OpenID Connect). A browser
 // signed in holds a random token in an HttpOnly cookie; the database keeps only its hash.
 //
-//   GET  /api/me                              { user: { id, name, chips } | null, google }
+//   GET  /api/me                              { user: { id, name, chips } | null, google, dev }
+//   POST /api/auth/dev                        { name }: on a local server only, signed in by name alone
 //   POST /api/me/name                         { name }: a new name
 //   POST /api/auth/passkey/new                { name }: options for a new passkey (a new account, or
 //                                             another passkey for the one signed in)
@@ -152,7 +153,21 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
   const rpID = origin === SITE ? PASSKEY_DOMAIN : new URL(origin).hostname
 
   if (path === '/api/me' && request.method === 'GET') {
-    return json({ user: await userOf(request, env), google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) }, { headers: { 'Cache-Control': 'no-store' } })
+    return json(
+      { user: await userOf(request, env), google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), dev: !!env.DEV_ORIGINS },
+      { headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
+
+  // A local server only (DEV_ORIGINS is never set on the site): the account by this name, or a new one.
+  if (path === '/api/auth/dev' && request.method === 'POST') {
+    if (!env.DEV_ORIGINS) return bad('not found', 404)
+    const name = cleanName(((await request.json().catch(() => ({}))) as { name?: unknown }).name)
+    if (!name) return bad('name')
+    const found = await env.DB.prepare('SELECT id FROM users WHERE name = ? ORDER BY created LIMIT 1').bind(name).first<{ id: string }>()
+    const id = found?.id ?? (await newUser(env, name))
+    const user = await env.DB.prepare('SELECT id, name, chips FROM users WHERE id = ?').bind(id).first<User>()
+    return json({ user }, { headers: { 'Set-Cookie': await signIn(origin, env, id) } })
   }
 
   if (path === '/api/me/name' && request.method === 'POST') {

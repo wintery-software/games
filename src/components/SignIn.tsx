@@ -6,7 +6,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
-import { createPasskey, signInWithGoogle, signInWithPasskey, type Failure } from '@/components/account'
+import { createPasskey, signInAsDev, signInWithGoogle, signInWithPasskey, type Failure } from '@/components/account'
 
 // Signing in, asked for as a game opens (every game is played as an account: its chips, its name at
 // a table); the menus are open to anyone. With a passkey this device has for the site, or with
@@ -21,7 +21,7 @@ const SAY: Record<Exclude<Failure, null>, string> = {
 /** The accent, as the site's action buttons. */
 const ACCENT = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950'
 
-export default function SignIn({ open, google, back, onCancel }: { open: boolean; google: boolean; back: string; onCancel: () => void }) {
+export default function SignIn({ open, google, dev, back, onCancel }: { open: boolean; google: boolean; dev: boolean; back: string; onCancel: () => void }) {
   const [making, setMaking] = useState(false)
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -63,6 +63,20 @@ export default function SignIn({ open, google, back, onCancel }: { open: boolean
             </GlassButton>
             <GlassButton size="lg" material="clear" type="button" className="w-full" onClick={() => setMaking(false)} disabled={busy}>
               已有账号
+            </GlassButton>
+          </form>
+        ) : dev ? (
+          // A local server: by name alone (worker/auth.ts).
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void run(() => signInAsDev(name))
+            }}
+          >
+            <GlassInput size="lg" className="w-full" placeholder="昵称" maxLength={12} autoComplete="nickname" autoFocus value={name} onValueChange={(v) => setName(String(v ?? ''))} clearLabel="清除" />
+            <GlassButton size="lg" material="tinted" type="submit" className={`w-full ${ACCENT}`} disabled={busy || !name.trim()}>
+              开发者登录
             </GlassButton>
           </form>
         ) : (
