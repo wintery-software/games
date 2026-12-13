@@ -65,6 +65,16 @@ export default function GameBase({
   const [settings] = useSettings()
   // The 3D camera leans with the phone, in every game.
   useTilt(TILT_ENABLED && settings.tilt)
+  // Safari pinches the page whatever touch-action says (global.css): not in a game.
+  useEffect(() => {
+    const stop = (e: Event) => {
+      if (document.querySelector('header[data-game]')) e.preventDefault()
+    }
+    for (const kind of ['gesturestart', 'gesturechange']) document.addEventListener(kind, stop, { passive: false })
+    return () => {
+      for (const kind of ['gesturestart', 'gesturechange']) document.removeEventListener(kind, stop)
+    }
+  }, [])
   const [at, setAt] = useState(16)
   useEffect(() => {
     const fit = () => {
