@@ -18,6 +18,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { CHIPS, SEAT_COUNT, Table, hidden, type Chip, type TableEvent, type TableState } from '../src/cards/blackjack'
 import { START, type FromTable, type Info, type ToTable } from '../src/cards/net'
 import { isUserId } from '../src/game/net'
+import { checkIn, checkOut, pageOf, writeChips, type SeatsEnv } from './seats'
 
 const BET_MS = 15_000
 const INSURANCE_MS = 10_000
@@ -29,7 +30,7 @@ const IDLE_MS = 30 * 60_000
 /** About how long a step takes to be shown on the players' screens (ms): a clock starts once they have seen it all. */
 const STEP_MS = 420
 
-type TableEnv = { DB: D1Database; TABLES: DurableObjectNamespace<CardTable> }
+type TableEnv = SeatsEnv
 
 type Saved = {
   code: string
@@ -163,11 +164,11 @@ export class CardTable extends DurableObject<TableEnv> {
       this.moving.add(id)
       try {
         // The account's chips come to the table with it (none if they are at another).
-        const out = await this.checkOut(id)
-        if (typeof out === 'string') return send(ws, { t: 'elsewhere', code: out })
+        const out = await checkOut(this.env, saved.code, id)
+        if (out && typeof out === 'object') return send(ws, { t: 'elsewhere', code: out.elsewhere, href: pageOf(out.elsewhere) })
         if (out === null) return
         if (saved.ids[s] || !table.sit(s, out)) {
-          await this.checkIn(id, out)
+          await checkIn(this.env, saved.code, id, out)
           return
         }
         saved.ids[s] = id
@@ -245,7 +246,7 @@ export class CardTable extends DurableObject<TableEnv> {
       table.drain()
       for (let s = 0; s < SEAT_COUNT; s++) {
         const id = saved.ids[s]
-        if (id) await this.checkIn(id, table.chipsOf(s))
+        if (id) await checkIn(this.env, saved.code, id, table.chipsOf(s))
       }
       await this.ctx.storage.deleteAll()
       this.saved = null
@@ -324,27 +325,7 @@ export class CardTable extends DurableObject<TableEnv> {
     await this.schedule()
   }
 
-  // ── Accounts ──────────────────────────────────────────────────────────────
-
-  /**
-   * The account's chips, now at this table; or the code of another table it is still sat at (an
-   * account at a table it has no seat at any more is taken from it); null for no account.
-   */
-  private async checkOut(id: string): Promise<number | string | null> {
-    const db = this.env.DB
-    const code = this.saved!.code
-    const take = (at: string | null) =>
-      db.prepare('UPDATE users SET at = ? WHERE id = ? AND at IS ? RETURNING chips').bind(code, id, at).first<{ chips: number }>()
-    const row = await db.prepare('SELECT at FROM users WHERE id = ?').bind(id).first<{ at: string | null }>()
-    if (!row) return null
-    if (row.at && row.at !== code && (await this.env.TABLES.getByName(row.at).back(id))) return row.at
-    return (await take(row.at))?.chips ?? null
-  }
-
-  /** The chips back to the account, which leaves this table. */
-  private async checkIn(id: string, chips: number) {
-    await this.env.DB.prepare('UPDATE users SET chips = ?, at = NULL WHERE id = ? AND at = ?').bind(chips, id, this.saved!.code).run()
-  }
+  // ── Accounts (worker/seats.ts) ────────────────────────────────────────────
 
   /** The seat's player gets up, their chips back to their account (not while they are in play). */
   private async stand(s: number) {
@@ -361,7 +342,7 @@ export class CardTable extends DurableObject<TableEnv> {
     // Still this table's (back) till its account has the chips: no other table takes it with the old count meanwhile.
     this.moving.add(id)
     try {
-      await this.checkIn(id, chips)
+      await checkIn(this.env, saved.code, id, chips)
     } finally {
       this.moving.delete(id)
     }
@@ -380,7 +361,7 @@ export class CardTable extends DurableObject<TableEnv> {
       const chips = table.chipsOf(s)
       if (!id || chips === saved.paid[s]) continue
       paid.push([s, chips])
-      writes.push(this.env.DB.prepare('UPDATE users SET chips = ? WHERE id = ? AND at = ?').bind(chips, id, saved.code))
+      writes.push(writeChips(this.env, saved.code, id, chips))
     }
     if (!writes.length) return
     await this.env.DB.batch(writes)

@@ -50,5 +50,5 @@ export type FromTable =
   | { t: 'play'; events: TableEvent[]; info: Info }
   | { t: 'info'; info: Info }
   | { t: 'error'; code: 'missing' | 'replaced' }
-  /** The player's account is sat at another table still (its code): it cannot sit here too. */
-  | { t: 'elsewhere'; code: string }
+  /** The player's account is sat at another table still (its code, and its page: it may be another game's): it cannot sit here too. */
+  | { t: 'elsewhere'; code: string; href?: string }

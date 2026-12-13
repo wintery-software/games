@@ -134,7 +134,7 @@ export default function BlackjackOnline() {
   const [code, setCode] = useState<string | null>(() => new URLSearchParams(location.search).get('table')?.toUpperCase() ?? null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   // The table this player's account still sits at, when they tried to sit here.
-  const elsewhere = useRef<string | null>(null)
+  const elsewhere = useRef<{ code: string; href?: string } | null>(null)
   const [snap, setSnap] = useState<Snap | null>(null)
   const [info, setInfo] = useState<Info | null>(null)
   const [deadline, setDeadline] = useState<number | null>(null)
@@ -252,7 +252,7 @@ export default function BlackjackOnline() {
           if (m.code === 'missing') lastTable.clear()
           setRefusal(m.code)
         } else if (m.t === 'elsewhere') {
-          elsewhere.current = m.code
+          elsewhere.current = { code: m.code, href: m.href }
           setRefusal('elsewhere')
         }
       },
@@ -587,7 +587,9 @@ export default function BlackjackOnline() {
               <Action
                 tinted
                 onClick={() => {
-                  const c = elsewhere.current!
+                  const { code: c, href } = elsewhere.current!
+                  // At another game's table: to its page.
+                  if (href && !href.startsWith('/cards/blackjack/')) return go(href)
                   setRefusal(null)
                   history.replaceState(history.state, '', `?table=${c}`)
                   setCode(c)

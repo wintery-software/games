@@ -1,0 +1,50 @@
+// What an online dou dizhu table and its players say to each other over the WebSocket (see
+// worker/doudizhu.ts). (The page's end of making one and going back to it: online.ts.)
+
+import type { Phase, Snap, TableEvent } from './doudizhu'
+
+export type ToDdz =
+  /** Ready for the next deal. */
+  | { t: 'ready' }
+  | { t: 'bid'; n: number }
+  | { t: 'play'; ids: number[] }
+  | { t: 'pass' }
+  /** 托管: a robot plays for this player till they take over again. */
+  | { t: 'auto'; on: boolean }
+  | { t: 'leave' }
+  | { t: 'refill' }
+
+/** Who sits in a seat (a seat nobody sits in is a robot's: null). */
+export type DdzPlayer = {
+  id: string
+  /** Their account's name. */
+  name: string
+  online: boolean
+  ready: boolean
+  /** A robot is playing for them (托管). */
+  auto: boolean
+}
+
+/** The clock that runs: for a bid, a play, or everyone to be ready for the next deal. */
+export type DdzClock = { kind: 'bid' | 'play' | 'ready'; left: number }
+
+/** The table's state beyond its cards. `clock.left` is in ms from when it was sent. */
+export type DdzInfo = {
+  players: (DdzPlayer | null)[]
+  /** The seat of the player it is sent to (-1: watching, till a seat is free between deals). */
+  seat: number
+  phase: Phase
+  turn: number
+  clock: DdzClock | null
+}
+
+export type FromDdz =
+  | { t: 'hello'; snap: Snap; info: DdzInfo }
+  | { t: 'play'; events: TableEvent[]; info: DdzInfo }
+  | { t: 'info'; info: DdzInfo }
+  | { t: 'error'; code: 'missing' | 'replaced' }
+  /** The player's account is sat at another table still: its page. */
+  | { t: 'elsewhere'; href: string }
+
+/** About how long the room takes to show each kind of step (ms): the table's clocks start once it has all been shown. */
+export const STEP_MS: Partial<Record<TableEvent['kind'], number>> & { other: number } = { deal: 2800, settle: 1600, reveal: 1000, take: 800, redeal: 900, clear: 700, other: 450 }

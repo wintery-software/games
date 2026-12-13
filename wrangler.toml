@@ -32,6 +32,15 @@ class_name = "CardTable"
 tag = "v2"
 new_sqlite_classes = ["CardTable"]
 
+# One object per online dou dizhu table.
+[[durable_objects.bindings]]
+name = "DDZ"
+class_name = "DdzTable"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["DdzTable"]
+
 # Accounts (migrations/): applied by CI before each deploy.
 [[d1_databases]]
 binding = "DB"
