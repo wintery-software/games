@@ -49,7 +49,7 @@ export default function SignIn({ open, google, dev = false, back, onCancel }: { 
   return (
     <GlassDialog open={open} onOpenChange={(o) => !o && !busy && onCancel()}>
       <GlassDialogContent className="w-[min(92vw,380px)]">
-        <GlassDialogTitle>{page === 'dev' ? '开发者登录' : page === 'new' ? '创建账号' : '登录'}</GlassDialogTitle>
+        <GlassDialogTitle>{page === 'dev' ? 'dev' : page === 'new' ? '创建账号' : '登录'}</GlassDialogTitle>
         {said && <GlassDialogDescription className="text-red-600 dark:text-red-400">{said}</GlassDialogDescription>}
         {page === 'dev' ? (
           <form
