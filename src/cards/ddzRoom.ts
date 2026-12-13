@@ -48,7 +48,7 @@ const HELD_STEP = 13
  */
 const LAYOUTS = {
   wide: { play: [[0, 120], [255, -150], [-255, -270]] as [number, number][], held: [372, 0] as [number, number] },
-  tall: { play: [[0, 60], [235, -175], [-235, -300]] as [number, number][], held: [282, 55] as [number, number] },
+  tall: { play: [[0, 60], [185, -175], [-185, -300]] as [number, number][], held: [282, 55] as [number, number] },
 }
 /** The player's own cards, as a fraction of a card's height: their rows' overlap, and how far a chosen card rises. */
 const ROW_RISE = 0.42
@@ -95,8 +95,9 @@ export type DdzRoomOptions = {
   /** CSS px of the picture kept clear of the table above (under the page's own row) and below the hand (its controls). */
   top?: number | (() => number)
   bottom?: number | (() => number)
-  /** CSS px of the picture kept clear of the table at each side, above the hand (the page's columns on a phone held sideways). */
-  sides?: number | (() => number)
+  /** CSS px of the picture kept clear of the table and the hand at the left and the right (the page's columns on a phone held sideways). */
+  left?: number | (() => number)
+  right?: number | (() => number)
   /** The device's lean, read each frame (see src/game/tilt.ts). */
   tilt?: { x: number; y: number }
   /** The hand's height on the screen changed (CSS px: see handHeight). */
@@ -225,7 +226,13 @@ export class DdzRoom {
 
   /** Where things lie on the table, for the picture's shape (see LAYOUTS). */
   private get layout() {
-    return this.size.w / this.size.h < 1 ? LAYOUTS.tall : LAYOUTS.wide
+    return this.clear.w / this.size.h < 1 ? LAYOUTS.tall : LAYOUTS.wide
+  }
+
+  /** The part of the picture's width between the page's columns: where it starts, and how wide it is. */
+  private get clear() {
+    const l = this.inset(this.o.left)
+    return { l, w: Math.max(120, this.size.w - l - this.inset(this.o.right)) }
   }
 
   /** The picture taken again (its size, the settings, or the hand changed); every card still in its place put there again (the places move with its shape). */
@@ -297,10 +304,11 @@ export class DdzRoom {
     cam.clearViewOffset()
     const top = Math.min(this.inset(this.o.top), h * 0.3)
     const bottom = Math.min(this.inset(this.o.bottom) + this.handHeight * 0.8, h * 0.6)
-    const across = Math.max(0.4, 1 - (2 * this.inset(this.o.sides)) / w) * 1.92
+    const { l, w: cw0 } = this.clear
+    const across = (cw0 / w) * 1.92
     const yt = 1 - (2 * top) / h
     const yb = -1 + (2 * bottom) / h
-    const tall = Math.min(1, Math.max(0, (1.2 - w / h) / 0.6))
+    const tall = Math.min(1, Math.max(0, (1.2 - cw0 / h) / 0.6))
     const up = T.elevation + (T.elevationTall - T.elevation) * tall
     // On a narrow screen, the middle of the table, the others' plays and the edges of their hands; on a wide one, the whole of it.
     const half = tall > 0.5 ? 345 : FELT + 40
@@ -341,6 +349,8 @@ export class DdzRoom {
     fits(far)
     // The lens shifted (as a tilt-shift does) to put the baize in the middle of the clear part.
     const shift = (yt + yb) / 2 - (hi + lo) / 2
+    // And across, to the middle of the part between the page's columns.
+    const across0 = ((l + cw0 / 2) / w) * 2 - 1
     // Moved with the device's lean, still looking at the same point.
     const { x: lx, y: ly } = this.leaning
     if (lx || ly) {
@@ -349,7 +359,7 @@ export class DdzRoom {
       cam.position.addScaledVector(right, -lx * T.lean).addScaledVector(above, ly * T.lean)
       cam.lookAt(target)
     }
-    cam.setViewOffset(w, h, 0, (shift * h) / 2, w, h)
+    cam.setViewOffset(w, h, (-across0 * w) / 2, (shift * h) / 2, w, h)
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
     // The hand: as far from the lens as makes a card cw px wide at its real size, unless that would put it
@@ -357,7 +367,7 @@ export class DdzRoom {
     const { cw } = this.handLayout
     const tan = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)
     const full = (CARD_W * h) / (2 * cw * tan)
-    const ray = this.screenRay(w / 2, h - 4)
+    const ray = this.screenRay(this.clear.l + this.clear.w / 2, h - 4)
     const down = -ray.y
     const most = down > 0 ? (cam.position.y - HAND_CLEAR) / down : Infinity
     // (The ray's length to depth `d` along the view: d / cos of its angle off the axis.)
@@ -434,8 +444,9 @@ export class DdzRoom {
     const row = rows === 2 && slot.i >= per ? 1 : 0
     const j = row ? slot.i - per : slot.i
     const inRow = rows === 2 ? (row ? slot.n - per : per) : slot.n
-    const step = inRow > 1 ? Math.min(cw * STEP_MAX, (w - 24 - cw) / (inRow - 1)) : 0
-    const x = w / 2 + (j - (inRow - 1) / 2) * step
+    const { l, w: room } = this.clear
+    const step = inRow > 1 ? Math.min(cw * STEP_MAX, (room - 24 - cw) / (inRow - 1)) : 0
+    const x = l + room / 2 + (j - (inRow - 1) / 2) * step
     // The back row above the front one; a chosen card raised.
     const base = h - 6 - ch * (1 + CHOSEN_RISE) + ch / 2 + ch * CHOSEN_RISE
     const y = base - (rows === 2 && row === 0 ? ch * ROW_RISE : 0) - (slot.chosen ? ch * CHOSEN_RISE : 0)

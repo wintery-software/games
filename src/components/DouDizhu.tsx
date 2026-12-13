@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { BotIcon, Share03Icon, VolumeHighIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons'
+import { BotIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
@@ -10,9 +10,9 @@ import { CardArt, ChipArt } from '@/components/CardArt'
 import DdzCanvas from '@/components/DdzCanvas'
 import GameBase from '@/components/GameBase'
 import { useReconnecting } from '@/components/status'
-import { BarEnd } from '@/components/Bar'
 import { go, holdScreen, SCREENS } from '@/components/nav'
-import { share } from '@/components/share'
+import { useSettings } from '@/components/useSettings'
+import { isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { useTilt } from '@/components/useTilt'
 import { options } from '@/cards/ddzBot'
 import type { DdzRoom } from '@/cards/ddzRoom'
@@ -34,12 +34,11 @@ import { tilt } from '@/game/tilt'
 // card or puts it back, a finger drawn across them chooses (or puts back) each it passes. The two
 // others are at the top, each on their own side, with how many cards they hold and what they did.
 
-const SOUND_KEY = 'games:doudizhu'
 /** What the controls over the hand take of the picture's bottom (CSS px). */
 const CONTROLS = 120
-const SHORT = '(orientation: landscape) and (max-height: 540px)'
-/** A side column's width on a phone held sideways: two actions abreast. */
-const SIDE = 200
+/** Held sideways, the controls' column at the right: two actions abreast (px), and what it keeps from the table with its margin. */
+const SIDE = 204
+const SIDE_KEPT = SIDE + 20
 
 const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在另一张牌桌入座' } as const
 type Refusal = keyof typeof REFUSAL
@@ -51,14 +50,6 @@ const DEV = { tunables: [ddzTuning] }
 
 const money = (n: number) => n.toLocaleString('en-US')
 
-function soundOn() {
-  try {
-    return (JSON.parse(localStorage.getItem(SOUND_KEY) ?? '{}') as { sound?: boolean }).sound !== false
-  } catch {
-    return true
-  }
-}
-
 /** What a seat last did, in a word or two: its bid, or a pass. */
 function said(snap: Snap, s: number) {
   if (snap.phase === 'bid') {
@@ -69,21 +60,28 @@ function said(snap: Snap, s: number) {
 }
 
 /** One of the others, at the top: name, side, cards left, what they did, their clock. */
-function Other({ snap, info, seat, turn, left, align }: { snap: Snap; info: DdzInfo; seat: number; turn: boolean; left: number | null; align: 'left' | 'right' }) {
+function Other({ snap, info, seat, turn, left, align, stacked = false }: { snap: Snap; info: DdzInfo; seat: number; turn: boolean; left: number | null; align: 'left' | 'right'; stacked?: boolean }) {
   const p = info.players[seat]
   const name = p?.name || '机器人'
   const role = snap.landlord < 0 ? null : snap.landlord === seat ? '地主' : '农民'
   const word = said(snap, seat)
   const count = snap.hands[seat]?.length ?? 0
+  const end = align === 'right'
+  // Two lines (the name over the rest) on a narrow screen and in the column held sideways; else one pill.
+  const flow = stacked
+    ? 'flex-col items-start gap-0.5 rounded-2xl px-3 py-1.5 text-[13px]'
+    : `max-sm:flex-col max-sm:gap-0.5 max-sm:rounded-2xl max-sm:px-3 max-sm:py-1.5 max-sm:text-[13px] ${end ? 'max-sm:items-end sm:flex-row-reverse' : 'max-sm:items-start'} sm:h-12 sm:items-center sm:gap-2 sm:rounded-full sm:px-4 sm:text-[15px]`
   return (
-    <GlassCard className={`flex h-12 items-center gap-2 rounded-full px-4 text-[15px] ${turn ? ACCENT : ''} ${align === 'right' ? 'flex-row-reverse' : ''}`}>
+    <GlassCard className={`flex whitespace-nowrap ${flow} ${turn ? ACCENT : ''}`}>
       <span className="max-w-[7em] truncate font-semibold">{name}</span>
-      {role && <span className={role === '地主' ? 'text-amber-300' : 'opacity-70'}>{role}</span>}
-      {count > 0 && snap.phase !== 'done' && <span className="tabular-nums opacity-80">{count} 张</span>}
-      {p && !p.online && <span className="opacity-60">离线</span>}
-      {p?.auto && <span className="opacity-60">托管</span>}
-      {word && <span className="opacity-80">{word}</span>}
-      {turn && left !== null && <span className="tabular-nums">{left} 秒</span>}
+      <span className={`flex gap-1.5 sm:gap-2 ${end && !stacked ? 'sm:flex-row-reverse' : ''}`}>
+        {role && <span className={role === '地主' ? 'text-amber-300' : 'opacity-70'}>{role}</span>}
+        {count > 0 && snap.phase !== 'done' && <span className="tabular-nums opacity-80">{count} 张</span>}
+        {p && !p.online && <span className="opacity-60">离线</span>}
+        {p?.auto && <span className="opacity-60">托管</span>}
+        {word && <span className="opacity-80">{word}</span>}
+        {turn && left !== null && <span className="tabular-nums">{left} 秒</span>}
+      </span>
     </GlassCard>
   )
 }
@@ -102,7 +100,9 @@ export default function DouDizhu() {
   const [up, setUp] = useState(true)
   useReconnecting(!up)
   const [idle, setIdle] = useState(true)
-  const [sound, setSoundState] = useState(soundOn)
+  // The sounds, as the player set them in the settings menu (GameBase).
+  const [{ effects }] = useSettings()
+  useEffect(() => setSound(effects), [effects])
   const [chosen, setChosen] = useState<number[]>([])
   const [handHeight, setHandHeight] = useState(160)
   const hint = useRef(-1)
@@ -111,14 +111,15 @@ export default function DouDizhu() {
   const pending = useRef<{ info: DdzInfo; at: number } | null>(null)
   const first = useRef<Snap | null>(null)
   const strip = useRef<HTMLDivElement>(null)
-  // A phone held sideways: the controls in columns at the sides, the table between them.
-  const [short, setShort] = useState(() => matchMedia(SHORT).matches)
+  const sideways = useLandscapePhone()
+  // The table framed again as the others' column (held sideways) or row changes size.
   useEffect(() => {
-    const q = matchMedia(SHORT)
-    const on = () => setShort(q.matches)
-    q.addEventListener('change', on)
-    return () => q.removeEventListener('change', on)
-  }, [])
+    const el = strip.current
+    if (!el) return
+    const ro = new ResizeObserver(() => room.current?.refit())
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [sideways])
   /** A finger drawn across the hand: the cards it has passed, and whether it chooses them or puts them back. */
   const sweep = useRef<{ seen: Set<number>; choose: boolean } | null>(null)
 
@@ -132,11 +133,6 @@ export default function DouDizhu() {
   useEffect(() => {
     if (!live) setAskLeave(false)
   }, [live])
-
-  useEffect(() => {
-    setSound(sound)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   // No table named (?table=<code>, an invitation): back to the one this player still sits at, or a new one.
   useEffect(() => {
@@ -310,12 +306,6 @@ export default function DouDizhu() {
     return () => removeEventListener('keydown', onKey)
   })
 
-  const toggleSound = () => {
-    const on = !sound
-    setSoundState(on)
-    setSound(on)
-    localStorage.setItem(SOUND_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(SOUND_KEY) ?? '{}'), sound: on }))
-  }
 
   const right = seat >= 0 ? (seat + 1) % SEATS : 1
   const leftSeat = seat >= 0 ? (seat + 2) % SEATS : 2
@@ -342,16 +332,16 @@ export default function DouDizhu() {
     />
   )
   const shownPill = snap && snap.shown.length > 0 && (
-    <GlassCard className="flex h-10 items-center gap-1.5 rounded-full px-3">
+    <GlassCard className="flex items-center gap-1.5 rounded-2xl px-2.5 py-1.5">
       {snap.shown.map((c) => (
-        <CardArt key={c.id} card={c} width={18} className="rounded-[2px]" />
+        <CardArt key={c.id} card={c} width={30} className="rounded-[3px]" />
       ))}
       <span className="pl-1 text-[15px] font-semibold tabular-nums">×{snap.times}</span>
     </GlassCard>
   )
 
   return (
-    <GameBase dev={DEV} statusBelow={strip}>
+    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}` } : null}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div className="absolute inset-0" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <DdzCanvas
@@ -360,45 +350,53 @@ export default function DouDizhu() {
             onIdle={onIdle}
             onLayout={setHandHeight}
             seat={seat}
-            top={() => (matchMedia(SHORT).matches ? (strip.current?.getBoundingClientRect().top ?? 60) : (strip.current?.getBoundingClientRect().bottom ?? 120) + 64)}
-            bottom={() => (matchMedia(SHORT).matches ? 0 : CONTROLS)}
-            sides={() => (matchMedia(SHORT).matches ? SIDE + 24 : 0)}
+            // Held sideways: the screen's height, between the others' column (right of the bar's) and the controls'.
+            top={() => (isLandscapePhone() ? 8 : (strip.current?.getBoundingClientRect().bottom ?? 120) + 74)}
+            bottom={() => (isLandscapePhone() ? 0 : CONTROLS)}
+            left={() => (isLandscapePhone() ? (strip.current?.getBoundingClientRect().right ?? 200) + 8 : 0)}
+            right={() => (isLandscapePhone() ? SIDE_KEPT : 0)}
             tilt={tilt}
             label="斗地主牌桌"
           />
         </div>
 
-        <BarEnd>
-          {code && !refusal && (
-            <GlassButton size="lg" material="clear" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享牌桌 ${code}`} onClick={() => share(`${location.origin}/cards/doudizhu/?table=${code}`)}>
-              <span className="font-mono text-[17px] tracking-[0.12em]">{code}</span>
-            </GlassButton>
-          )}
-          {seat >= 0 && short && autoButton}
-          <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={sound ? VolumeHighIcon : VolumeMute02Icon} />} onClick={toggleSound} aria-label={sound ? '关闭声音' : '打开声音'} aria-pressed={sound} />
-        </BarEnd>
 
-        {/* The two others, each on their own side; between them the three cards and the multiple. */}
-        <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex items-start justify-between gap-2 px-[max(4vw,12px)]">
-          {snap && info ? <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} left={left} align="left" /> : <span />}
-          {snap && snap.shown.length > 0 && !short && (
-            <GlassCard className="flex h-12 items-center gap-1.5 rounded-full px-3 max-sm:hidden">
-              {snap.shown.map((c) => (
-                <CardArt key={c.id} card={c} width={22} className="rounded-[2px]" />
-              ))}
-              <span className="pl-1 text-[15px] font-semibold tabular-nums">×{snap.times}</span>
-            </GlassCard>
-          )}
-          {snap && info ? <Other snap={snap} info={info} seat={right} turn={turnSeat === right} left={left} align="right" /> : <span />}
-        </div>
-        {/* 托管, under the right-hand player (the top bar has no room for it on a phone held upright). */}
-        {seat >= 0 && !short && <div className="absolute right-[max(4vw,12px)] top-[calc(var(--bar)+64px)]">{autoButton}</div>}
-        {!short && <div className="absolute inset-x-0 top-[calc(var(--bar)+64px)] flex justify-center sm:hidden">{shownPill}</div>}
+        {/* The two others, each on their own side, and between them the three cards and the multiple; held sideways, a column right of the bar's (var(--side)). */}
+        {sideways ? (
+          <div ref={strip} className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] flex flex-col items-start gap-2">
+            {snap && info && <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} left={left} align="left" stacked />}
+            {snap && info && <Other snap={snap} info={info} seat={right} turn={turnSeat === right} left={left} align="left" stacked />}
+            {shownPill}
+          </div>
+        ) : (
+          <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex items-start justify-between gap-2 px-[max(4vw,12px)]">
+            {snap && info ? <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} left={left} align="left" /> : <span />}
+            {snap && snap.shown.length > 0 && (
+              <GlassCard className="flex h-12 items-center gap-1.5 rounded-full px-3 max-sm:hidden">
+                {snap.shown.map((c) => (
+                  <CardArt key={c.id} card={c} width={22} className="rounded-[2px]" />
+                ))}
+                <span className="pl-1 text-[15px] font-semibold tabular-nums">×{snap.times}</span>
+              </GlassCard>
+            )}
+            {snap && info ? <Other snap={snap} info={info} seat={right} turn={turnSeat === right} left={left} align="right" /> : <span />}
+          </div>
+        )}
+        {/* 托管: under the right-hand player; held sideways, at the top of the controls' column. */}
+        {seat >= 0 && (
+          <div className="absolute top-[calc(var(--bar)+64px)] right-[max(4vw,12px)] landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[max(12px,env(safe-area-inset-right))]">
+            {autoButton}
+          </div>
+        )}
+        {!sideways && <div className="absolute inset-x-0 top-[calc(var(--bar)+64px)] flex justify-center sm:hidden">{shownPill}</div>}
 
-        {/* Over the hand: what is happening, and what the player may do (on a phone held sideways, in columns at its sides). */}
-        <div className={short ? 'absolute inset-x-[max(4vw,12px)] flex items-end justify-between gap-2' : 'absolute inset-x-0 flex flex-col items-center gap-3 px-3'} style={{ bottom: handHeight + 10 }} aria-live="polite">
-          <div className={short ? 'flex flex-col items-start gap-1.5' : 'flex min-h-9 flex-wrap items-center justify-center gap-1.5'} style={short ? { width: SIDE } : undefined}>
-            {short && shownPill}
+        {/* Over the hand: what is happening, and what the player may do; held sideways, a column at the right. */}
+        <div
+          className={sideways ? 'absolute right-[max(12px,env(safe-area-inset-right))] bottom-[max(10px,env(safe-area-inset-bottom))] flex flex-col items-end gap-2' : 'absolute inset-x-0 flex flex-col items-center gap-3 px-3'}
+          style={sideways ? { width: SIDE } : { bottom: handHeight + 10 }}
+          aria-live="polite"
+        >
+          <div className={sideways ? 'flex flex-col items-end gap-1.5' : 'flex min-h-9 flex-wrap items-center justify-center gap-1.5'}>
             {snap && seat >= 0 && snap.landlord >= 0 && (
               <span className={`rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold ${snap.landlord === seat ? 'text-amber-300' : ''}`}>{snap.landlord === seat ? '地主' : '农民'}</span>
             )}
@@ -418,40 +416,38 @@ export default function DouDizhu() {
             {myTurn && chosenKind && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold">{KIND_NAME[chosenKind.kind]}</span>}
             {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
           </div>
-          <div className={short ? 'flex flex-wrap justify-end gap-2' : 'contents'} style={short ? { width: SIDE } : undefined}>
-            {myTurn && phase === 'bid' && (
-              <div className={short ? 'contents' : 'flex flex-wrap justify-center gap-2.5'}>
-                <Action onClick={() => send({ t: 'bid', n: 0 })} hint="0">不叫</Action>
-                {[1, 2, 3].map((n) => (
-                  <Action key={n} tinted={n === 3} onClick={() => send({ t: 'bid', n })} disabled={n <= Math.max(0, ...(snap?.bids.map((b) => b ?? 0) ?? [0]))} hint={String(n)}>
-                    {n} 分
-                  </Action>
-                ))}
-              </div>
-            )}
+          {myTurn && phase === 'bid' && (
+            <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'flex flex-wrap justify-center gap-2.5'}>
+              <Action onClick={() => send({ t: 'bid', n: 0 })} hint="0">不叫</Action>
+              {[1, 2, 3].map((n) => (
+                <Action key={n} tinted={n === 3} onClick={() => send({ t: 'bid', n })} disabled={n <= Math.max(0, ...(snap?.bids.map((b) => b ?? 0) ?? [0]))} hint={String(n)}>
+                  {n} 分
+                </Action>
+              ))}
+            </div>
+          )}
 
-            {myTurn && phase === 'play' && (
-              <div className={short ? 'contents' : 'flex flex-wrap justify-center gap-2.5'}>
-                <Action onClick={pass} disabled={!mayPass} hint="Space">不出</Action>
-                <Action onClick={nextHint} hint="H">提示</Action>
-                <Action tinted onClick={playChosen} disabled={!playable} hint="Enter">出牌</Action>
-              </div>
-            )}
+          {myTurn && phase === 'play' && (
+            <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'flex flex-wrap justify-center gap-2.5'}>
+              <Action onClick={pass} disabled={!mayPass} hint="Space">不出</Action>
+              <Action onClick={nextHint} hint="H">提示</Action>
+              <Action tinted onClick={playChosen} disabled={!playable} hint="Enter">出牌</Action>
+            </div>
+          )}
 
-            {seat >= 0 && !live && !broke && (
-              <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || !up} hint="Enter">
-                {player?.ready ? '已准备' : '开始'}
-              </Action>
-            )}
+          {seat >= 0 && !live && !broke && (
+            <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || !up} hint="Enter">
+              {player?.ready ? '已准备' : '开始'}
+            </Action>
+          )}
 
-            {broke && (
-              <Action tinted onClick={() => send({ t: 'refill' })}>
-                领取 {money(START)} 筹码
-              </Action>
-            )}
+          {broke && (
+            <Action tinted onClick={() => send({ t: 'refill' })}>
+              领取 {money(START)} 筹码
+            </Action>
+          )}
 
-            {seat < 0 && info && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px]">观战中</span>}
-          </div>
+          {seat < 0 && info && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px]">观战中</span>}
         </div>
 
         <GlassDialog alert open={askLeave} onOpenChange={setAskLeave}>

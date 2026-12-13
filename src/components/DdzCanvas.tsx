@@ -21,13 +21,14 @@ type Props = {
   seat?: number
   top?: number | (() => number)
   bottom?: number | (() => number)
-  sides?: number | (() => number)
+  left?: number | (() => number)
+  right?: number | (() => number)
   tilt?: { x: number; y: number }
   paused?: boolean
 }
 
 /** The dou dizhu table's camera picture, filling its box. */
-export default function DdzCanvas({ demo, still, sound = true, onReady, onStep, onIdle, onLayout, label, className = '', seat, top, bottom, sides, tilt, paused = false }: Props) {
+export default function DdzCanvas({ demo, still, sound = true, onReady, onStep, onIdle, onLayout, label, className = '', seat, top, bottom, left, right, tilt, paused = false }: Props) {
   const ref = useRef<HTMLCanvasElement>(null)
   const roomRef = useRef<DdzRoom | null>(null)
   const handlers = useRef({ onStep, onIdle, onLayout })
@@ -35,7 +36,7 @@ export default function DdzCanvas({ demo, still, sound = true, onReady, onStep, 
 
   useEffect(() => {
     const canvas = ref.current!
-    const room = new DdzRoom(canvas, { still, seat, top, bottom, sides, tilt, sound: sound && !demo, onLayout: (h) => handlers.current.onLayout?.(h), onStep: (e) => handlers.current.onStep?.(e), onIdle: () => handlers.current.onIdle?.() })
+    const room = new DdzRoom(canvas, { still, seat, top, bottom, left, right, tilt, sound: sound && !demo, onLayout: (h) => handlers.current.onLayout?.(h), onStep: (e) => handlers.current.onStep?.(e), onIdle: () => handlers.current.onIdle?.() })
     const fit = () => room.resize(canvas.clientWidth, canvas.clientHeight)
     const ro = new ResizeObserver(fit)
     ro.observe(canvas)
