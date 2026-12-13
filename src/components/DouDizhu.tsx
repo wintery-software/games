@@ -13,7 +13,6 @@ import { useReconnecting } from '@/components/status'
 import { go, holdScreen, SCREENS } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { isLandscapePhone, useLandscapePhone } from '@/components/layout'
-import { useTilt } from '@/components/useTilt'
 import { options } from '@/cards/ddzBot'
 import type { DdzRoom } from '@/cards/ddzRoom'
 import { ddzTuning } from '@/cards/ddzTuning'
@@ -24,7 +23,6 @@ import { START } from '@/cards/net'
 import { createDdz, ddzToGoBackTo, lastDdz } from '@/cards/online'
 import { setSound } from '@/cards/sound'
 import { RoomLink, userId } from '@/game/room'
-import { loadSettings } from '@/game/settings'
 import { tilt } from '@/game/tilt'
 
 // Dou dizhu, at a table on the server (worker/doudizhu.ts): alone with two robots, or with one or two
@@ -88,8 +86,6 @@ function Other({ snap, info, seat, turn, left, align, stacked = false }: { snap:
 
 export default function DouDizhu() {
   const [me] = useState(() => userId())
-  const [leans] = useState(() => loadSettings().tilt)
-  useTilt(leans)
   const [code, setCode] = useState<string | null>(() => new URLSearchParams(location.search).get('table')?.toUpperCase() ?? null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   const elsewhere = useRef<string | null>(null)
