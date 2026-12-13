@@ -11,6 +11,7 @@ import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescripti
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuItem, GlassMenuLabel, GlassMenuSeparator, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { GlassToast, GlassToaster, GlassToastTitle } from '@/components/liquid-glass/glass-toast'
+import { useLandscapePhone } from '@/components/layout'
 import { go, SCREENS, screenOf } from '@/components/nav'
 import { share } from '@/components/share'
 import { useCoarse } from '@/components/useCoarse'
@@ -106,9 +107,10 @@ export default function GameBase({
 /** The room's code: a tap shares its link (or copies it). */
 function RoomCode({ room }: { room: Room }) {
   return (
-    <GlassButton size="lg" material="clear" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${room.code}`} onClick={() => share(room.link)}>
-      <span className="font-normal text-slate-500 max-sm:hidden dark:text-slate-400">房间</span>
-      <span className="font-mono text-[17px] tracking-[0.12em]">{room.code}</span>
+    // Held sideways, in the bar's column (Bar.tsx), the icon alone.
+    <GlassButton size="lg" material="clear" className="landscape-phone:w-12 landscape-phone:!px-0" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${room.code}`} onClick={() => share(room.link)}>
+      <span className="font-normal text-slate-500 max-sm:hidden landscape-phone:hidden dark:text-slate-400">房间</span>
+      <span className="font-mono text-[17px] tracking-[0.12em] landscape-phone:hidden">{room.code}</span>
     </GlassButton>
   )
 }
@@ -138,13 +140,15 @@ function SettingsMenu({ music, onCover, children }: { music: boolean; onCover?: 
   const coarse = useCoarse()
   const { user } = useAccount()
   const [renaming, setRenaming] = useState(false)
+  const sideways = useLandscapePhone()
   return (
     <>
       <GlassMenu onOpenChange={onCover}>
         <GlassMenuTrigger aria-label="设置" className="w-12 px-0">
           <HugeiconsIcon icon={Settings01Icon} />
         </GlassMenuTrigger>
-        <GlassMenuContent align="end">
+        {/* Held sideways, from the bottom of the bar's column (Bar.tsx), out to its right. */}
+        <GlassMenuContent side={sideways ? 'right' : 'bottom'} align="end">
           {music && (
             <GlassMenuCheckboxItem value="music" checked={settings.music} onCheckedChange={(v) => change({ music: v })}>
               音乐

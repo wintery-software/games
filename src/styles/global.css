@@ -267,6 +267,14 @@ html {
     --bar: calc(max(8px, env(safe-area-inset-top)) + 48px);
   }
 }
+/* A game held sideways: its bar is a column at the left (Bar.tsx), so nothing is left at the top but the edge;
+   --side is where the column ends, for the game to keep clear of. */
+:root:has(header[data-game]) {
+  @variant landscape-phone {
+    --bar: env(safe-area-inset-top, 0px);
+    --side: calc(max(12px, env(safe-area-inset-left)) + 48px);
+  }
+}
 @keyframes bar-in {
   from {
     opacity: 0;
