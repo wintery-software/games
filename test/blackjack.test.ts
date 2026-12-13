@@ -266,6 +266,21 @@ describe('a table of several players', () => {
     expect(t.seats[6]).toBeNull()
   })
 
+  test('a player moves to an empty seat with their chips and bet, not while theirs are in play, nor to a taken seat', () => {
+    const t = new Table({ shoe: rigged([10, 9, 6, 7, 8, 10, 10]) })
+    t.sit(6, 1000)
+    t.sit(2, 1000)
+    t.addChip(6, 100)
+    expect(t.move(6, 2)).toBe(false)
+    expect(t.move(6, 4)).toBe(true)
+    expect(t.seats[6]).toBeNull()
+    expect(t.chipsOf(4)).toBe(1000)
+    expect(t.bet(4)).toBe(100)
+    t.addChip(2, 100)
+    t.deal()
+    expect(t.move(4, 5)).toBe(false)
+  })
+
   test('players are sent the dealer\'s hole card only once it is face up', () => {
     const t = two([10, 9, 6, 7, 8, 10, 10])
     const shown = hidden(t.snap())

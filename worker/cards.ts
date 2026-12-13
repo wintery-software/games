@@ -145,10 +145,21 @@ export class CardTable extends DurableObject<TableEnv> {
     saved.touched = Date.now()
     const wasDone = table.phase === 'done'
 
-    if (msg.t === 'sit') {
+    if (msg.t === 'sit' && seat >= 0) {
+      // Sat here already: to another seat, with everything the seat's player has (not while their chips are in play).
+      const s = msg.seat
+      if (this.moving.has(id) || saved.ids[s] || !table.move(seat, s)) return
+      for (const k of ['ids', 'names', 'paid', 'ready', 'away', 'leaving'] as const) {
+        const list = saved[k] as unknown[] | undefined
+        if (!list) continue
+        list[s] = list[seat]
+        list[seat] = k === 'ids' ? null : k === 'names' ? '' : k === 'paid' || k === 'away' ? 0 : false
+      }
+      saved.ready[s] = false
+    } else if (msg.t === 'sit') {
       const s = msg.seat
       // (One sit at a time for an account: a second, while the first waits on D1, would find the account here already.)
-      if (seat >= 0 || this.moving.has(id) || !Number.isInteger(s) || s < 0 || s >= SEAT_COUNT || saved.ids[s]) return
+      if (this.moving.has(id) || !Number.isInteger(s) || s < 0 || s >= SEAT_COUNT || saved.ids[s]) return
       this.moving.add(id)
       try {
         // The account's chips come to the table with it (none if they are at another).

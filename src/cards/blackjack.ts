@@ -240,6 +240,16 @@ export class Table {
     return true
   }
 
+  /** The player moves to an empty seat, with all they have at theirs (not while their chips are in play). */
+  move(from: number, to: number) {
+    const seat = this.seats[from]
+    if (!seat || this.playing(from) || !Number.isInteger(to) || to < 0 || to >= SEAT_COUNT || this.seats[to]) return false
+    this.seats[to] = seat
+    this.seats[from] = null
+    this.emit('seat')
+    return true
+  }
+
   /** More chips for a seat that has run out (between rounds). */
   refill(s: number, amount: number) {
     const seat = this.seats[s]
