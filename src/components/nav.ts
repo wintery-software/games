@@ -20,6 +20,7 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   '/billiards/eight-ball/': { title: '中式八球 · Games', parent: '/billiards/', game: true, color: '#040303' },
   // The card room's wall.
   '/cards/blackjack/': { title: '21点 · Games', name: '21点', parent: '/cards/', game: true, color: '#0f0d0b' },
+  '/cards/doudizhu/': { title: '斗地主 · Games', name: '斗地主', parent: '/cards/', game: true, color: '#0f0d0b' },
 }
 
 /** The screen's path for a path written with or without its last slash, or null if it is none of the site's. */

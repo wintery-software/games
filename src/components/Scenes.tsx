@@ -10,9 +10,9 @@ import { hideAmbient } from '@/layouts/ambient'
 // and keeps its graphics for the glass over it.
 
 /** A scene a menu can have behind it. */
-export type Scene = 'pool' | 'blackjack'
+export type Scene = 'pool' | 'blackjack' | 'doudizhu'
 
-const ALL: Scene[] = ['pool', 'blackjack']
+const ALL: Scene[] = ['pool', 'blackjack', 'doudizhu']
 
 export type SceneWish = { scene: Scene; resting: boolean } | null
 

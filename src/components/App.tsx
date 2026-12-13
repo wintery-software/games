@@ -33,6 +33,7 @@ import { booted, fontsReady } from '@/layouts/boot'
 const GAMES = {
   '/billiards/eight-ball/': () => import('@/components/EightBall'),
   '/cards/blackjack/': () => import('@/components/BlackjackOnline'),
+  '/cards/doudizhu/': () => import('@/components/DouDizhu'),
 }
 
 const VIEWS: Record<string, ComponentType> = {
@@ -41,6 +42,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/cards/': CardRoomMenu,
   '/billiards/eight-ball/': lazy(GAMES['/billiards/eight-ball/']),
   '/cards/blackjack/': lazy(GAMES['/cards/blackjack/']),
+  '/cards/doudizhu/': lazy(GAMES['/cards/doudizhu/']),
 }
 
 type Shown = { key: number; url: string; cover?: Cover }

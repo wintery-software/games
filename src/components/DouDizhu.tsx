@@ -1,0 +1,485 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+
+import { BotIcon, Share03Icon, VolumeHighIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
+
+import { GlassButton, GlassCard } from '@/components/liquid-glass'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { Action } from '@/components/BlackjackParts'
+import { CardArt, ChipArt } from '@/components/CardArt'
+import DdzCanvas from '@/components/DdzCanvas'
+import GameBase from '@/components/GameBase'
+import { useReconnecting } from '@/components/status'
+import { BarEnd } from '@/components/Bar'
+import { go, holdScreen, SCREENS } from '@/components/nav'
+import { share } from '@/components/share'
+import { useTilt } from '@/components/useTilt'
+import { options } from '@/cards/ddzBot'
+import type { DdzRoom } from '@/cards/ddzRoom'
+import { ddzTuning } from '@/cards/ddzTuning'
+import type { DdzInfo, FromDdz, ToDdz } from '@/cards/ddzNet'
+import { BASE, KIND_NAME, SEATS, readAs, canPlay, type Combo, type Snap, type TableEvent } from '@/cards/doudizhu'
+import type { Card } from '@/cards/deck'
+import { START } from '@/cards/net'
+import { createDdz, ddzToGoBackTo, lastDdz } from '@/cards/online'
+import { setSound } from '@/cards/sound'
+import { RoomLink, userId } from '@/game/room'
+import { loadSettings } from '@/game/settings'
+import { tilt } from '@/game/tilt'
+
+// Dou dizhu, at a table on the server (worker/doudizhu.ts): alone with two robots, or with one or two
+// others, each on their own device, invited by the table's code. The chips are the account's.
+//
+// The player's own cards are held up across the bottom of the picture (ddzRoom.ts): a tap chooses a
+// card or puts it back, a finger drawn across them chooses (or puts back) each it passes. The two
+// others are at the top, each on their own side, with how many cards they hold and what they did.
+
+const SOUND_KEY = 'games:doudizhu'
+/** What the controls over the hand take of the picture's bottom (CSS px). */
+const CONTROLS = 120
+
+const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在另一张牌桌入座' } as const
+type Refusal = keyof typeof REFUSAL
+
+/** The accent, for the seat whose turn it is. */
+const ACCENT = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950'
+
+const DEV = { tunables: [ddzTuning] }
+
+const money = (n: number) => n.toLocaleString('en-US')
+
+function soundOn() {
+  try {
+    return (JSON.parse(localStorage.getItem(SOUND_KEY) ?? '{}') as { sound?: boolean }).sound !== false
+  } catch {
+    return true
+  }
+}
+
+/** What a seat last did, in a word or two: its bid, or a pass. */
+function said(snap: Snap, s: number) {
+  if (snap.phase === 'bid') {
+    const b = snap.bids[s]
+    return b === null ? null : b ? `${b} 分` : '不叫'
+  }
+  return snap.played[s] === 'pass' ? '不出' : null
+}
+
+/** One of the others, at the top: name, side, cards left, what they did, their clock. */
+function Other({ snap, info, seat, turn, left, align }: { snap: Snap; info: DdzInfo; seat: number; turn: boolean; left: number | null; align: 'left' | 'right' }) {
+  const p = info.players[seat]
+  const name = p?.name || '机器人'
+  const role = snap.landlord < 0 ? null : snap.landlord === seat ? '地主' : '农民'
+  const word = said(snap, seat)
+  const count = snap.hands[seat]?.length ?? 0
+  return (
+    <GlassCard className={`flex h-12 items-center gap-2 rounded-full px-4 text-[15px] ${turn ? ACCENT : ''} ${align === 'right' ? 'flex-row-reverse' : ''}`}>
+      <span className="max-w-[7em] truncate font-semibold">{name}</span>
+      {role && <span className={role === '地主' ? 'text-amber-300' : 'opacity-70'}>{role}</span>}
+      {count > 0 && snap.phase !== 'done' && <span className="tabular-nums opacity-80">{count} 张</span>}
+      {p && !p.online && <span className="opacity-60">离线</span>}
+      {p?.auto && <span className="opacity-60">托管</span>}
+      {word && <span className="opacity-80">{word}</span>}
+      {turn && left !== null && <span className="tabular-nums">{left} 秒</span>}
+    </GlassCard>
+  )
+}
+
+export default function DouDizhu() {
+  const [me] = useState(() => userId())
+  const [leans] = useState(() => loadSettings().tilt)
+  useTilt(leans)
+  const [code, setCode] = useState<string | null>(() => new URLSearchParams(location.search).get('table')?.toUpperCase() ?? null)
+  const [refusal, setRefusal] = useState<Refusal | null>(null)
+  const elsewhere = useRef<string | null>(null)
+  const [snap, setSnap] = useState<Snap | null>(null)
+  const [info, setInfo] = useState<DdzInfo | null>(null)
+  const [deadline, setDeadline] = useState<number | null>(null)
+  const [now, setNow] = useState(() => Date.now())
+  const [up, setUp] = useState(true)
+  useReconnecting(!up)
+  const [idle, setIdle] = useState(true)
+  const [sound, setSoundState] = useState(soundOn)
+  const [chosen, setChosen] = useState<number[]>([])
+  const [handHeight, setHandHeight] = useState(160)
+  const hint = useRef(-1)
+  const room = useRef<DdzRoom | null>(null)
+  const link = useRef<RoomLink<FromDdz, ToDdz> | null>(null)
+  const pending = useRef<{ info: DdzInfo; at: number } | null>(null)
+  const first = useRef<Snap | null>(null)
+  const strip = useRef<HTMLDivElement>(null)
+  /** A finger drawn across the hand: the cards it has passed, and whether it chooses them or puts them back. */
+  const sweep = useRef<{ seen: Set<number>; choose: boolean } | null>(null)
+
+  const seat = info?.seat ?? -1
+  const live = info?.phase === 'bid' || info?.phase === 'play'
+  const liveRef = useRef(live)
+  liveRef.current = live && seat >= 0
+  const [askLeave, setAskLeave] = useState(false)
+  const goingAnyway = useRef(false)
+  useEffect(() => holdScreen(() => (code && liveRef.current && !goingAnyway.current ? { stay: `/cards/doudizhu/?table=${code}`, ask: () => setAskLeave(true) } : null)), [code])
+  useEffect(() => {
+    if (!live) setAskLeave(false)
+  }, [live])
+
+  useEffect(() => {
+    setSound(sound)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  // No table named (?table=<code>, an invitation): back to the one this player still sits at, or a new one.
+  useEffect(() => {
+    if (code) return
+    let on = true
+    ddzToGoBackTo()
+      .then((c) => c ?? createDdz())
+      .then((c) => {
+        if (!on) return
+        history.replaceState(history.state, '', `?table=${c}`)
+        setCode(c)
+      })
+      .catch(() => on && setRefusal('failed'))
+    return () => {
+      on = false
+    }
+  }, [code])
+
+  const apply = (i: DdzInfo, at: number) => {
+    setInfo(i)
+    setDeadline(i.clock ? at + i.clock.left : null)
+  }
+
+  useEffect(() => {
+    if (!code) return
+    lastDdz.set(code)
+    const l = new RoomLink<FromDdz, ToDdz>(
+      code,
+      me,
+      (m) => {
+        const at = Date.now()
+        if (m.t === 'hello') {
+          pending.current = null
+          setIdle(true)
+          first.current = m.snap
+          room.current?.setSeat(m.info.seat)
+          room.current?.show(m.snap)
+          setSnap(m.snap)
+          apply(m.info, at)
+        } else if (m.t === 'play') {
+          pending.current = { info: m.info, at }
+          setIdle(false)
+          // A new seat is seen from its own place before its cards come.
+          room.current?.setSeat(m.info.seat)
+          room.current?.play(m.events)
+        } else if (m.t === 'info') {
+          if (room.current?.busy) pending.current = { info: m.info, at }
+          else apply(m.info, at)
+        } else if (m.t === 'error') {
+          if (m.code === 'missing') lastDdz.clear()
+          setRefusal(m.code)
+        } else if (m.t === 'elsewhere') {
+          elsewhere.current = m.href
+          setRefusal('elsewhere')
+        }
+      },
+      setUp,
+      '/api/doudizhu',
+    )
+    link.current = l
+    return () => {
+      l.send({ t: 'leave' })
+      l.close()
+      link.current = null
+    }
+  }, [code, me])
+
+  useEffect(() => {
+    if (deadline === null) return
+    const t = window.setInterval(() => setNow(Date.now()), 250)
+    return () => clearInterval(t)
+  }, [deadline])
+  const left = deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000))
+
+  const onReady = (r: DdzRoom) => {
+    room.current = r
+    if (first.current) r.show(first.current)
+  }
+  const onStep = (e: TableEvent) => setSnap(e.snap)
+  const onIdle = () => {
+    setIdle(true)
+    const p = pending.current
+    pending.current = null
+    if (p) apply(p.info, p.at)
+  }
+
+  const send = (m: ToDdz) => link.current?.send(m)
+  const hand: Card[] = useMemo(() => (seat >= 0 && snap ? snap.hands[seat].map((t) => t.card) : []), [snap, seat])
+  // Chosen cards still in the hand only.
+  useEffect(() => {
+    setChosen((c) => {
+      const kept = c.filter((id) => hand.some((h) => h.id === id))
+      return kept.length === c.length ? c : kept
+    })
+  }, [hand])
+  useEffect(() => room.current?.setChosen(chosen), [chosen])
+
+  const phase = info?.phase ?? 'wait'
+  const myTurn = idle && seat >= 0 && info?.turn === seat && snap?.turn === seat
+  const against: Combo | null = useMemo(() => {
+    if (!snap || snap.lead < 0 || snap.lead === seat) return null
+    const p = snap.played[snap.lead]
+    return p && p !== 'pass' ? p.combo : null
+  }, [snap, seat])
+  const hints = useMemo(() => (myTurn && phase === 'play' ? options(hand, against) : []), [myTurn, phase, hand, against])
+  useEffect(() => {
+    hint.current = -1
+  }, [hints])
+  const chosenCards = hand.filter((c) => chosen.includes(c.id))
+  const playable = myTurn && phase === 'play' && chosenCards.length > 0 && canPlay(chosenCards, against)
+  const chosenKind = chosenCards.length ? readAs(chosenCards, against) : null
+  const mayPass = myTurn && phase === 'play' && !!against
+  const chips = seat >= 0 ? (snap?.chips[seat] ?? null) : null
+  const broke = seat >= 0 && !live && chips !== null && chips < BASE
+  const player = seat >= 0 ? info?.players[seat] : null
+
+  const playChosen = () => {
+    if (!playable) return
+    send({ t: 'play', ids: chosen })
+    setChosen([])
+  }
+  const pass = () => {
+    if (!mayPass) return
+    send({ t: 'pass' })
+    setChosen([])
+  }
+  const nextHint = () => {
+    if (!hints.length) return pass()
+    hint.current = (hint.current + 1) % hints.length
+    setChosen(hints[hint.current].map((c) => c.id))
+  }
+
+  // Choosing cards: a tap, or a finger drawn across them.
+  const toggle = (id: number, choose?: boolean) => setChosen((c) => ((choose ?? !c.includes(id)) ? (c.includes(id) ? c : [...c, id]) : c.filter((x) => x !== id)))
+  const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    const id = room.current?.pick(e.clientX, e.clientY) ?? null
+    if (id === null) return
+    const choose = !chosen.includes(id)
+    sweep.current = { seen: new Set([id]), choose }
+    toggle(id, choose)
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = sweep.current
+    const id = room.current?.pick(e.clientX, e.clientY) ?? null
+    if (e.pointerType === 'mouse' && !s) e.currentTarget.style.cursor = id !== null ? 'pointer' : ''
+    if (!s || id === null || s.seen.has(id)) return
+    s.seen.add(id)
+    toggle(id, s.choose)
+  }
+  const onUp = () => {
+    sweep.current = null
+  }
+
+  // Keys: Enter plays, Space passes, H hints; 0–3 bid; Enter is ready between deals.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (refusal || e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement)?.closest?.('input, textarea, button, a')) return
+      const k = e.key.toLowerCase()
+      if (myTurn && phase === 'bid' && /^[0-3]$/.test(k)) send({ t: 'bid', n: Number(k) })
+      else if (myTurn && phase === 'play') {
+        if (k === 'enter') playChosen()
+        else if (k === ' ') {
+          e.preventDefault()
+          pass()
+        } else if (k === 'h') nextHint()
+      } else if (!live && seat >= 0 && k === 'enter' && !player?.ready && !broke) send({ t: 'ready' })
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  })
+
+  const toggleSound = () => {
+    const on = !sound
+    setSoundState(on)
+    setSound(on)
+    localStorage.setItem(SOUND_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(SOUND_KEY) ?? '{}'), sound: on }))
+  }
+
+  const right = seat >= 0 ? (seat + 1) % SEATS : 1
+  const leftSeat = seat >= 0 ? (seat + 2) % SEATS : 2
+  const turnSeat = idle ? (info?.turn ?? -1) : -1
+  const result = snap?.phase === 'done' ? snap.result : null
+  const mine = seat >= 0 && result ? result.deltas[seat] : null
+  const won = seat >= 0 && result ? (snap!.landlord === seat) === result.landlordWins : null
+  const myWord = seat >= 0 && snap ? said(snap, seat) : null
+  const clockText =
+    left === null || !info?.clock ? null
+    : info.clock.kind === 'ready' ? `${left} 秒后开始`
+    : myTurn ? `还剩 ${left} 秒`
+    : null
+
+  return (
+    <GameBase dev={DEV} statusBelow={strip}>
+      <div className="relative h-dvh overflow-hidden bg-black text-white">
+        <div className="absolute inset-0" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+          <DdzCanvas
+            onReady={onReady}
+            onStep={onStep}
+            onIdle={onIdle}
+            onLayout={setHandHeight}
+            seat={seat}
+            top={() => (strip.current?.getBoundingClientRect().bottom ?? 120) + 8}
+            bottom={CONTROLS}
+            tilt={tilt}
+            label="斗地主牌桌"
+          />
+        </div>
+
+        <BarEnd>
+          {code && !refusal && (
+            <GlassButton size="lg" material="clear" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享牌桌 ${code}`} onClick={() => share(`${location.origin}/cards/doudizhu/?table=${code}`)}>
+              <span className="font-mono text-[17px] tracking-[0.12em]">{code}</span>
+            </GlassButton>
+          )}
+          {seat >= 0 && (
+            <GlassButton
+              size="lg"
+              material={player?.auto ? 'tinted' : 'clear'}
+              className={`w-12 !px-0 ${player?.auto ? ACCENT : ''}`}
+              icon={<HugeiconsIcon icon={BotIcon} />}
+              onClick={() => send({ t: 'auto', on: !player?.auto })}
+              aria-label="托管"
+              aria-pressed={!!player?.auto}
+            />
+          )}
+          <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={sound ? VolumeHighIcon : VolumeMute02Icon} />} onClick={toggleSound} aria-label={sound ? '关闭声音' : '打开声音'} aria-pressed={sound} />
+        </BarEnd>
+
+        {/* The two others, each on their own side; between them the three cards and the multiple. */}
+        <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex items-start justify-between gap-2 px-[max(4vw,12px)]">
+          {snap && info ? <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} left={left} align="left" /> : <span />}
+          {snap && snap.shown.length > 0 && (
+            <GlassCard className="flex h-12 items-center gap-1.5 rounded-full px-3 max-sm:hidden">
+              {snap.shown.map((c) => (
+                <CardArt key={c.id} card={c} width={22} className="rounded-[2px]" />
+              ))}
+              <span className="pl-1 text-[15px] font-semibold tabular-nums">×{snap.times}</span>
+            </GlassCard>
+          )}
+          {snap && info ? <Other snap={snap} info={info} seat={right} turn={turnSeat === right} left={left} align="right" /> : <span />}
+        </div>
+        {snap && snap.shown.length > 0 && (
+          <div className="absolute inset-x-0 top-[calc(var(--bar)+64px)] flex justify-center sm:hidden">
+            <GlassCard className="flex h-10 items-center gap-1.5 rounded-full px-3">
+              {snap.shown.map((c) => (
+                <CardArt key={c.id} card={c} width={18} className="rounded-[2px]" />
+              ))}
+              <span className="pl-1 text-[15px] font-semibold tabular-nums">×{snap.times}</span>
+            </GlassCard>
+          </div>
+        )}
+
+        {/* Over the hand: what is happening, and what the player may do. */}
+        <div className="absolute inset-x-0 flex flex-col items-center gap-3 px-3" style={{ bottom: handHeight + 10 }} aria-live="polite">
+          <div className="flex min-h-9 flex-wrap items-center justify-center gap-1.5">
+            {snap && seat >= 0 && snap.landlord >= 0 && (
+              <span className={`rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold ${snap.landlord === seat ? 'text-amber-300' : ''}`}>{snap.landlord === seat ? '地主' : '农民'}</span>
+            )}
+            {chips !== null && (
+              <span className="flex items-center gap-1.5 rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">
+                <ChipArt chip={100} size={18} />
+                {money(chips)}
+              </span>
+            )}
+            {mine !== null && (
+              <span className={`rise rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums ${won ? 'text-emerald-300' : 'text-rose-300'}`}>
+                {won ? '胜' : '负'} {mine > 0 ? `+${money(mine)}` : mine < 0 ? `−${money(-mine)}` : '±0'} · ×{result!.times}
+                {result!.spring && ` · ${result!.spring === 'spring' ? '春天' : '反春'}`}
+              </span>
+            )}
+            {myWord && !myTurn && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold">{myWord}</span>}
+            {myTurn && chosenKind && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold">{KIND_NAME[chosenKind.kind]}</span>}
+            {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
+          </div>
+
+          {myTurn && phase === 'bid' && (
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <Action onClick={() => send({ t: 'bid', n: 0 })} hint="0">不叫</Action>
+              {[1, 2, 3].map((n) => (
+                <Action key={n} tinted={n === 3} onClick={() => send({ t: 'bid', n })} disabled={n <= Math.max(0, ...(snap?.bids.map((b) => b ?? 0) ?? [0]))} hint={String(n)}>
+                  {n} 分
+                </Action>
+              ))}
+            </div>
+          )}
+
+          {myTurn && phase === 'play' && (
+            <div className="flex flex-wrap justify-center gap-2.5">
+              <Action onClick={pass} disabled={!mayPass} hint="Space">不出</Action>
+              <Action onClick={nextHint} hint="H">提示</Action>
+              <Action tinted onClick={playChosen} disabled={!playable} hint="Enter">出牌</Action>
+            </div>
+          )}
+
+          {seat >= 0 && !live && !broke && (
+            <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || !up} hint="Enter">
+              {player?.ready ? '已准备' : '开始'}
+            </Action>
+          )}
+
+          {broke && (
+            <Action tinted onClick={() => send({ t: 'refill' })}>
+              领取 {money(START)} 筹码
+            </Action>
+          )}
+
+          {seat < 0 && info && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px]">观战中</span>}
+        </div>
+
+        <GlassDialog alert open={askLeave} onOpenChange={setAskLeave}>
+          <GlassDialogContent>
+            <GlassDialogTitle>本局尚未结束，确定离开吗？</GlassDialogTitle>
+            <GlassDialogDescription>离开后本局由托管打完。</GlassDialogDescription>
+            <GlassDialogFooter>
+              <GlassDialogClose>取消</GlassDialogClose>
+              <GlassDialogClose
+                variant="destructive"
+                onClick={() => {
+                  goingAnyway.current = true
+                  go(SCREENS['/cards/doudizhu/'].parent ?? '/')
+                }}
+              >
+                离开
+              </GlassDialogClose>
+            </GlassDialogFooter>
+          </GlassDialogContent>
+        </GlassDialog>
+
+        {refusal && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black">
+            <span className="text-[17px]">{REFUSAL[refusal]}</span>
+            {refusal === 'elsewhere' && (
+              <Action tinted onClick={() => go(elsewhere.current!)}>
+                回到原桌
+              </Action>
+            )}
+            {refusal !== 'replaced' && refusal !== 'elsewhere' && (
+              <Action
+                tinted
+                onClick={() => {
+                  setRefusal(null)
+                  lastDdz.clear()
+                  history.replaceState(history.state, '', location.pathname)
+                  setCode(null)
+                }}
+              >
+                新开一桌
+              </Action>
+            )}
+          </div>
+        )}
+      </div>
+    </GameBase>
+  )
+}

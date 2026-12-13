@@ -7,7 +7,7 @@
 //
 //   npm run dev                      (the film page is on the dev server only)
 //   chrome --remote-debugging-port=9222    (a Chrome that draws on the GPU)
-//   node scripts/film.mjs <pool|blackjack> <portrait|landscape> [--take 1] [--cdp http://127.0.0.1:9222] [--base http://localhost:4321]
+//   node scripts/film.mjs <pool|blackjack|doudizhu> <portrait|landscape> [--take 1] [--cdp http://127.0.0.1:9222] [--base http://localhost:4321]
 //
 // Writes films/<scene>-<shape>-<take>.mp4 and .jpg (its first frame, shown until the film plays).
 // Every take is a game of its own (the scene plays as it likes), so the menus can play a different one each time.
@@ -31,6 +31,7 @@ const SHAPES = {
 const LOOPS = {
   pool: { starts: 2, shortest: 25, longest: 32, fade: 0.8 },
   blackjack: { starts: 12, shortest: 13, longest: 30, fade: 0.8 },
+  doudizhu: { starts: 4, shortest: 20, longest: 40, fade: 0.8 },
 }
 
 const [scene, shape] = process.argv.slice(2)
@@ -38,7 +39,7 @@ const flag = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`)
   return i > 0 ? process.argv[i + 1] : fallback
 }
-if (!LOOPS[scene] || !SHAPES[shape]) throw new Error('usage: node scripts/film.mjs <pool|blackjack> <portrait|landscape>')
+if (!LOOPS[scene] || !SHAPES[shape]) throw new Error('usage: node scripts/film.mjs <pool|blackjack|doudizhu> <portrait|landscape>')
 const cdp = flag('cdp', 'http://127.0.0.1:9222')
 const base = flag('base', 'http://localhost:4321')
 const take = flag('take', '1')
