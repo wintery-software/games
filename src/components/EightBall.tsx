@@ -80,12 +80,13 @@ function ShotClock({ deadline, total }: { deadline: number; total: number }) {
  * Whose turn it is: the kit's travelling lens moves to the shooter. A player's pill carries the shot
  * clock; on the computer's turn, till it strikes, a light passes along its name.
  */
-function Turn({ names, marks, tones, groups, turn, deadline, total, thinking }: { names: [string, string]; marks: [React.ReactNode, React.ReactNode]; tones: [string, string]; groups: [Group | null, Group | null]; turn: 0 | 1 | null; deadline: number | null; total: number; thinking: boolean }) {
+function Turn({ names, marks, tones, groups, turn, deadline, total, thinking, upright }: { names: [string, string]; marks: [React.ReactNode, React.ReactNode]; tones: [string, string]; groups: [Group | null, Group | null]; turn: 0 | 1 | null; deadline: number | null; total: number; thinking: boolean; upright?: boolean }) {
+  // `upright`: the two players one over the other (a phone held sideways).
   return (
-    <div role="radiogroup" aria-label="轮次" data-glass-host="" className="pointer-events-none relative isolate inline-flex items-center gap-1 rounded-full bg-black/[0.05] p-1 dark:bg-white/[0.08]">
+    <div role="radiogroup" aria-label="轮次" data-glass-host="" className={`pointer-events-none relative isolate inline-flex gap-1 bg-black/[0.05] p-1 dark:bg-white/[0.08] ${upright ? 'flex-col items-stretch rounded-[24px]' : 'items-center rounded-full'}`}>
       <GlassLens value={turn} />
       {names.map((name, i) => (
-        <span key={i} role="radio" aria-checked={turn === i} aria-busy={turn === i && thinking} className="relative flex h-10 items-center gap-2 rounded-full px-4 sm:px-5">
+        <span key={i} role="radio" aria-checked={turn === i} aria-busy={turn === i && thinking} className={`relative flex h-10 items-center gap-2 rounded-full ${upright ? 'justify-center px-3' : 'px-4 sm:px-5'}`}>
           {turn === i && <span data-glass-highlight="" className="absolute inset-0 rounded-full bg-white shadow-sm transition-opacity [[data-glass-moving]_&]:opacity-0 dark:bg-neutral-700" />}
           {/* The computer thinking: the pill in the shot clock's pale blue, all of it. */}
           {turn === i && thinking && <span className="absolute inset-0 z-10 rounded-full bg-sky-100 transition-opacity [[data-glass-moving]_&]:opacity-0 dark:bg-sky-900/70" />}
@@ -180,7 +181,7 @@ function UprightPower({ power, onPower, onShoot, children }: { power: number; on
   return (
     <div
       ref={box}
-      className="relative w-12 cursor-grab touch-none select-none [--len:min(220px,calc(100dvh-var(--bar)-150px))]"
+      className="relative w-12 cursor-grab touch-none select-none [--len:min(220px,calc(100dvh-160px))]"
       style={{ height: 'var(--len)' }}
       onPointerDown={(e) => {
         if (e.button !== 0 || drag.current) return
@@ -913,31 +914,8 @@ export default function EightBall() {
     window.setTimeout(() => match.current?.newGame(from.current), 450)
   }
 
-  return (
-    <GameBase
-      dev={DEV}
-      statusBelow={row}
-      // Online, before the game: the room's code and its link, to send to the other player.
-      room={vs === 'online' && code && !started ? { code, link: `${location.origin}/billiards/eight-ball/?room=${code}` } : null}
-      music
-      menu={<GameItems settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />}
-      onQuit={vs === 'online' ? quit : undefined}
-      onCover={(o) => match.current?.setCovered(o)}
-    >
-      {/* A phone held sideways (landscape-phone, components/layout.ts): the table between two columns, the
-          target balls and the spin at the left, the rest at the right, the power at the bottom of it. */}
-      <div className="flex h-dvh flex-col overflow-hidden pb-[max(12px,env(safe-area-inset-bottom))] landscape-phone:relative landscape-phone:block landscape-phone:pb-0">
-        {/* Room for the top bar (Bar.tsx); in it, the two players in the middle (the rest is GameBase's). */}
-        <div aria-hidden className="h-(--bar) shrink-0" />
-        {sideways && (
-          <div className="absolute top-[calc(var(--bar)+8px)] left-[max(12px,env(safe-area-inset-left))] z-10 flex w-16 justify-center">
-            <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '340ms' } as React.CSSProperties}>
-              {ui && ui.winner === null && <Targets balls={ui.targets} upright />}
-            </div>
-          </div>
-        )}
-        <BarMiddle>
-          <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
+  const turnEl = (
+    <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
             <Turn
               names={names}
               marks={[null, vs === 'ai' ? <LevelFace level={settings.level} /> : null]}
@@ -947,32 +925,56 @@ export default function EightBall() {
               deadline={started && ui?.phase === 'aim' && ui.winner === null ? (vs === 'online' ? deadline : ui.deadline) : null}
               total={clock}
               thinking={started && !!ui?.thinking && ui.winner === null}
+      upright={sideways}
             />
           </div>
-        </BarMiddle>
+  )
+
+  return (
+    <GameBase
+      dev={DEV}
+      statusBelow={sideways ? undefined : row}
+      // Online, before the game: the room's code and its link, to send to the other player.
+      room={vs === 'online' && code && !started ? { code, link: `${location.origin}/billiards/eight-ball/?room=${code}` } : null}
+      music
+      menu={<GameItems settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />}
+      onQuit={vs === 'online' ? quit : undefined}
+      onCover={(o) => match.current?.setCovered(o)}
+    >
+      {/* A phone held sideways (landscape-phone, components/layout.ts): the table the screen's height, between the
+          top bar's column (Bar.tsx) and the game's at the left (whose turn, the target balls, the choices before the
+          game) and the controls' at the right (the spin, the power, the buttons). */}
+      <div className="flex h-dvh flex-col overflow-hidden pb-[max(12px,env(safe-area-inset-bottom))] landscape-phone:relative landscape-phone:block landscape-phone:pb-0">
+        {/* Room for the top bar (Bar.tsx); in it, the two players in the middle (the rest is GameBase's). */}
+        <div aria-hidden className="h-(--bar) shrink-0" />
+        {/* Whose turn: in the middle of the top bar, or held sideways, at the top of the game's column left of the table
+            (right of the bar's column, var(--side)). */}
+        {sideways ? (
+          <div className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] z-10 flex w-24 justify-center">{turnEl}</div>
+        ) : (
+          <BarMiddle>{turnEl}</BarMiddle>
+        )}
 
         {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
         <div
           ref={row}
-          className="mt-3 grid h-12 items-center justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1 landscape-phone:absolute landscape-phone:top-[calc(var(--bar)+8px)] landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:z-10 landscape-phone:mt-0 landscape-phone:h-auto landscape-phone:w-auto landscape-phone:items-start landscape-phone:justify-items-end landscape-phone:px-0"
+          className="mt-3 grid h-12 items-center justify-items-center px-3 [&>*]:col-start-1 [&>*]:row-start-1 landscape-phone:absolute landscape-phone:top-[calc(max(8px,env(safe-area-inset-top))+104px)] landscape-phone:left-[calc(var(--side)+8px)] landscape-phone:z-10 landscape-phone:mt-0 landscape-phone:h-auto landscape-phone:w-auto landscape-phone:min-w-24 landscape-phone:items-start landscape-phone:justify-items-center landscape-phone:px-0"
         >
-          {!sideways && (
-            <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '340ms' } as React.CSSProperties}>
-              {ui && ui.winner === null && <Targets balls={ui.targets} />}
-            </div>
-          )}
+          <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '340ms' } as React.CSSProperties}>
+            {ui && ui.winner === null && <Targets balls={ui.targets} upright={sideways} />}
+          </div>
           <Pop show={over} delay="250ms">
             <GlassCard className="flex h-10 items-center rounded-full px-5 text-[15px] font-semibold">{winText}</GlassCard>
           </Pop>
           {vs !== 'online' && readyShown && (
-            <div inert={started} className={`leave flex items-center gap-2 landscape-phone:flex-col landscape-phone:items-end ${started ? 'leave-out' : ''}`}>
+            <div inert={started} className={`leave flex items-center gap-2 landscape-phone:flex-col landscape-phone:items-start ${started ? 'leave-out' : ''}`}>
               {vs === 'ai' && <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />}
               <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />
             </div>
           )}
         </div>
 
-        <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1 landscape-phone:absolute landscape-phone:top-(--bar) landscape-phone:bottom-0 landscape-phone:left-[calc(max(12px,env(safe-area-inset-left))+72px)] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+88px)] landscape-phone:p-0">
+        <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1 landscape-phone:absolute landscape-phone:top-(--bar) landscape-phone:bottom-0 landscape-phone:left-[calc(var(--side)+112px)] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+88px)] landscape-phone:p-0">
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center [&_button]:pointer-events-auto">
             <Pop show={!started && !!ui?.replay}>
               <div className="flex items-center gap-2">
@@ -1001,10 +1003,10 @@ export default function EightBall() {
         </main>
 
         {/* One place at the bottom: the ready button first; once both sides are ready, it leaves and the controls come in (.enter, .leave in global.css). */}
-        {/* Held sideways: the spin in the bottom left corner, the power (upright) and the buttons in the bottom right. */}
-        <div className="grid px-3 pt-1 pb-2 [&>*]:col-start-1 [&>*]:row-start-1 landscape-phone:pointer-events-none landscape-phone:absolute landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:bottom-[max(12px,env(safe-area-inset-bottom))] landscape-phone:left-[max(12px,env(safe-area-inset-left))] landscape-phone:z-10 landscape-phone:p-0">
-          <div inert={!started || over} className={`leave flex items-center justify-center gap-5 landscape-phone:items-end landscape-phone:justify-between ${over ? 'leave-out' : ''}`}>
-            <div className={`enter pointer-events-auto landscape-phone:flex landscape-phone:w-16 landscape-phone:justify-center ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '380ms' } as React.CSSProperties}>
+        {/* Held sideways: a column at the right, the spin over the power (upright), the buttons at its foot. */}
+        <div className="grid px-3 pt-1 pb-2 [&>*]:col-start-1 [&>*]:row-start-1 landscape-phone:pointer-events-none landscape-phone:absolute landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:bottom-[max(12px,env(safe-area-inset-bottom))] landscape-phone:z-10 landscape-phone:justify-items-end landscape-phone:p-0">
+          <div inert={!started || over} className={`leave flex items-center justify-center gap-5 landscape-phone:w-20 landscape-phone:flex-col landscape-phone:gap-3 ${over ? 'leave-out' : ''}`}>
+            <div className={`enter pointer-events-auto ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '380ms' } as React.CSSProperties}>
               <SpinPad spin={ui?.spin ?? { x: 0, y: 0 }} enabled={canControl} onSpin={(s) => match.current?.setSpin(s)} onCover={(o) => match.current?.setCovered(o)} />
             </div>
             <div className={`enter pointer-events-auto ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '460ms' } as React.CSSProperties}>

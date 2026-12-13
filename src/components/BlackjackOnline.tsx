@@ -12,7 +12,6 @@ import RoomCanvas from '@/components/RoomCanvas'
 import GameBase from '@/components/GameBase'
 import { useReconnecting } from '@/components/status'
 import { cardsTuning } from '@/cards/tuning'
-import { BarMiddle } from '@/components/Bar'
 import { isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { go, holdScreen, SCREENS } from '@/components/nav'
 import { CHIPS, DEAL_ORDER, LIMIT, SOLO, score, type Chip, type Move, type SeatView, type Snap, type TableEvent } from '@/cards/blackjack'
@@ -33,8 +32,8 @@ import { useSettings } from '@/components/useSettings'
 // beyond; the other seats are a row of small buttons under the top bar (each one's total, bet and
 // how it came out, the seat playing lit), and any of them opens into that seat's cards at full size.
 // A wide screen has the whole table in the picture, every seat at its circle. A phone held sideways is
-// seen as one held upright, from the player's own seat, with the other seats' row in the top bar and the
-// controls in a column at the right, the table framed in what they leave.
+// seen as one held upright, from the player's own seat, the screen's height: the other seats in a column
+// beside the top bar's (at the left), the controls in a column at the right, the table framed between them.
 
 /** How high over the bottom the button back to one's own view sits, clear of the controls (CSS px). */
 const BOTTOM = 230
@@ -167,7 +166,7 @@ export default function BlackjackOnline() {
   const crowd = (info?.players.filter(Boolean).length ?? 0) >= 2
   const crowdRef = useRef(crowd)
   crowdRef.current = crowd
-  // A phone held sideways: the other seats in the top bar, the controls at the side (see the top of this file).
+  // A phone held sideways: the other seats and the controls in columns either side (see the top of this file).
   const sideways = useLandscapePhone()
   useEffect(() => room.current?.refit(), [crowd, sideways])
   // A new seat is seen from its own place (the room puts the camera back itself).
@@ -432,7 +431,7 @@ export default function BlackjackOnline() {
   })
 
   return (
-    <GameBase dev={DEV} statusBelow={strip} room={code && !refusal ? { code, link: `${location.origin}/cards/blackjack/?table=${code}` } : null}>
+    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/blackjack/?table=${code}` } : null}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div
           className="absolute inset-0"
@@ -455,8 +454,10 @@ export default function BlackjackOnline() {
               const r = strip.current?.getBoundingClientRect()
               const c = controls.current
               const pad = c ? parseFloat(getComputedStyle(c).paddingBottom) || 14 : 14
-              // Held sideways: under the top bar (the row is in it), and left of the controls' column.
-              if (isLandscapePhone()) return { top: (r ? r.bottom : 56) + 8, bottom: pad, right: c ? w - c.getBoundingClientRect().left : SIDE }
+              // Held sideways: the screen's height, between the other seats' column (or the bar's, with nobody else) and
+              // the controls'.
+              if (isLandscapePhone())
+                return { top: (r ? r.top : 8) + 8, bottom: pad, left: (r ? (crowdRef.current ? r.right : r.left) : 60) + 8, right: c ? w - c.getBoundingClientRect().left : SIDE }
               return { top: (r ? (crowdRef.current ? r.bottom : r.top) : 120) + 8, bottom: CONTROLS + pad }
             }}
             reach={470}
@@ -465,18 +466,13 @@ export default function BlackjackOnline() {
           />
         </div>
 
-        {/* The other seats: under the top bar, or held sideways, in it. */}
-        {sideways ? (
-          <BarMiddle>
-            <div ref={strip} className="flex h-12 max-w-full min-w-0 gap-2 overflow-x-auto [scrollbar-width:none]">
-              {seatButtons}
-            </div>
-          </BarMiddle>
-        ) : (
-          <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex h-12 gap-2 overflow-x-auto px-[max(4vw,20px)] [scrollbar-width:none]">
-            {seatButtons}
-          </div>
-        )}
+        {/* The other seats: a row under the top bar, or held sideways, a column right of the bar's (var(--side)). */}
+        <div
+          ref={strip}
+          className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex h-12 gap-2 overflow-x-auto px-[max(4vw,20px)] [scrollbar-width:none] landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-auto landscape-phone:bottom-[max(8px,env(safe-area-inset-bottom))] landscape-phone:left-[calc(var(--side)+8px)] landscape-phone:h-auto landscape-phone:flex-col landscape-phone:items-start landscape-phone:overflow-x-visible landscape-phone:overflow-y-auto landscape-phone:px-0"
+        >
+          {seatButtons}
+        </div>
 
         {/* The free seats, lit on the table (see offer, above), for a screen reader as buttons. */}
         <div className="sr-only">
@@ -488,10 +484,10 @@ export default function BlackjackOnline() {
         </div>
 
         {/* Back to one's own view, once the camera has been moved: at the side, over the table (the bar is full on a
-            phone); held sideways, at the bottom left. */}
+            phone); held sideways, at the bottom left, by the bar's column. */}
         {looked && (
           <div
-            className="absolute right-3 landscape-phone:right-auto landscape-phone:bottom-[max(14px,env(safe-area-inset-bottom))] landscape-phone:left-[max(12px,env(safe-area-inset-left))]"
+            className="absolute right-3 landscape-phone:right-auto landscape-phone:bottom-[max(14px,env(safe-area-inset-bottom))] landscape-phone:left-[calc(var(--side)+8px)]"
             style={sideways ? undefined : { bottom: BOTTOM }}
           >
             <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={CenterFocusIcon} />} onClick={lookBack} aria-label="重置视角" />
