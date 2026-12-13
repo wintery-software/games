@@ -26,6 +26,13 @@
   color-scheme: dark;
 }
 
+/* The site is a full-screen app: no touch on it is the browser's (no pan, pinch or double-tap zoom, pull to refresh;
+   html and body are overscroll-none in Layout.astro, and Safari's pinch is stopped there). A scroll container in it,
+   such as a menu, still scrolls. */
+body {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
 html {
   -webkit-text-size-adjust: 100%;
 }
@@ -274,12 +281,6 @@ html {
     --bar: env(safe-area-inset-top, 0px);
     --side: calc(max(12px, env(safe-area-inset-left)) + 48px);
   }
-}
-/* A game is a full-screen app: no touch on it is the browser's (no pan, pinch or double-tap zoom, pull to refresh;
-   html and body are overscroll-none in Layout.astro). A scroll container in it, such as a menu, still scrolls. */
-:root:has(header[data-game]) body {
-  touch-action: none;
-  -webkit-touch-callout: none;
 }
 @keyframes bar-in {
   from {

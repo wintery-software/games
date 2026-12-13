@@ -35,6 +35,10 @@ const han = [...new Set(Object.values(sources).join('').match(/[\u3000-\u303f\u4
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Games" />
     <script is:inline>
+      // Safari pinches the page whatever touch-action says (global.css): never on this site.
+      for (const kind of ['gesturestart', 'gesturechange']) document.addEventListener(kind, (e) => e.preventDefault(), { passive: false })
+    </script>
+    <script is:inline>
       // The browser's offer to install the site comes before the page's own code has run: kept here for components/Install.tsx.
       addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault()
