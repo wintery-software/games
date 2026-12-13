@@ -428,8 +428,93 @@ export default function BlackjackOnline() {
     )
   })
 
+  // The controls, in both their forms (GameBase): at the foot, or held sideways, in a column at the right (SIDE wide).
+  const controlItems = (
+    <>
+      {/* The totals, the money, and the clock. */}
+      <div className="flex min-h-9 flex-wrap items-center justify-center gap-1.5" aria-live="polite">
+        {snap && <Total label="庄家" cards={snap.dealer} dealer />}
+        {mine?.hands.map((h, j) => (
+          <Total key={j} label={mine.hands.length > 1 ? `第${j + 1}手` : '你'} cards={h.cards} outcome={h.outcome} active={mine.hands.length > 1 && mine.active === j && info?.turn === seat} />
+        ))}
+        {net !== null && (
+          <span className={`rise rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums ${net > 0 ? 'text-emerald-300' : net < 0 ? 'text-rose-300' : 'text-slate-200'}`}>
+            {net > 0 ? `+${money(net)}` : net < 0 ? `−${money(-net)}` : '±$0'}
+          </span>
+        )}
+        {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
+      </div>
+
+      {/* The money, and back to one's own view once the camera has been moved (a control: with the others). */}
+      {(mine || looked) && (
+        <div className="flex items-center gap-2">
+          {mine && (
+            <GlassCard className="flex h-10 items-center gap-2 rounded-full px-4">
+              <ChipArt chip={100} size={20} />
+              <span className="text-[15px] font-semibold tabular-nums">{money(mine.bankroll)}</span>
+            </GlassCard>
+          )}
+          {looked && <GlassButton size="md" material="clear" className="w-10 !px-0" icon={<HugeiconsIcon icon={CenterFocusIcon} />} onClick={lookBack} aria-label="重置视角" />}
+        </div>
+      )}
+
+      {myTurn && (
+        <div className="flex flex-wrap justify-center gap-2.5">
+          <Action tinted onClick={() => move('hit')} hint="H">要牌</Action>
+          <Action stop onClick={() => move('stand')} hint="S">停牌</Action>
+          <Action onClick={() => move('double')} disabled={!info?.moves?.double} hint="D">加倍</Action>
+          <Action onClick={() => move('split')} disabled={!info?.moves?.split} hint="P">分牌</Action>
+        </div>
+      )}
+
+      {asked && (
+        <div className="flex flex-col items-center gap-2.5">
+          <span className="text-[14px] text-white/80">庄家亮出 A，是否买保险？保险金 {money(Math.floor((mine?.hands[0]?.stake ?? 0) / 2))}，赔率 2 比 1</span>
+          <div className="flex gap-2.5">
+            <Action tinted onClick={() => send({ t: 'insure', take: true })} hint="Y">买保险</Action>
+            <Action onClick={() => send({ t: 'insure', take: false })} hint="N">不买</Action>
+          </div>
+        </div>
+      )}
+
+      {mine && betting && !broke && (
+        <div className="flex flex-wrap justify-center gap-2.5">
+          {myBet ? (
+            <Action onClick={() => send({ t: 'clear' })} disabled={!!player?.ready}>撤回下注</Action>
+          ) : (
+            <Action onClick={() => send({ t: 'rebet', times: 2 })} disabled={!lastBet || mine.bankroll < lastBet * 2}>{lastBet ? `双倍下注 ${money(lastBet * 2)}` : '双倍下注'}</Action>
+          )}
+          <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || (!myBet && (!lastBet || mine.bankroll < lastBet))} hint="Enter">
+            {player?.ready ? '已准备' : myBet || !lastBet ? '准备' : `重复下注 ${money(lastBet)}`}
+          </Action>
+        </div>
+      )}
+
+      {broke && (
+        <div className="flex flex-col items-center gap-2.5">
+          <span className="text-[14px] text-white/80">筹码已输光</span>
+          <Action tinted onClick={() => send({ t: 'refill' })}>
+            领取 {money(START)} 筹码
+          </Action>
+        </div>
+      )}
+    </>
+  )
+  const controlForms = {
+    upright: (
+      <div ref={sideways ? undefined : controls} className="flex flex-col items-center gap-3">
+        {controlItems}
+      </div>
+    ),
+    sideways: (
+      <div ref={sideways ? controls : undefined} className="flex flex-col items-center gap-3" style={{ width: SIDE }}>
+        {controlItems}
+      </div>
+    ),
+  }
+
   return (
-    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/blackjack/?table=${code}` } : null}>
+    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/blackjack/?table=${code}` } : null} controls={refusal ? undefined : controlForms}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div
           className="absolute inset-0"
@@ -483,79 +568,6 @@ export default function BlackjackOnline() {
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/75 via-black/30 to-transparent landscape-phone:top-0 landscape-phone:left-auto landscape-phone:h-auto landscape-phone:w-[44%] landscape-phone:bg-gradient-to-l" />
 
-        {/* The controls: at the bottom, or held sideways, in a column at the right (SIDE wide). */}
-        <div
-          ref={controls}
-          className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 px-3 pb-[max(14px,env(safe-area-inset-bottom))] landscape-phone:top-(--bar) landscape-phone:left-auto landscape-phone:w-[calc(236px+max(12px,env(safe-area-inset-right)))] landscape-phone:justify-end landscape-phone:pr-[max(12px,env(safe-area-inset-right))] landscape-phone:pl-0"
-        >
-          {/* The totals, the money, and the clock. */}
-          <div className="flex min-h-9 flex-wrap items-center justify-center gap-1.5" aria-live="polite">
-            {snap && <Total label="庄家" cards={snap.dealer} dealer />}
-            {mine?.hands.map((h, j) => (
-              <Total key={j} label={mine.hands.length > 1 ? `第${j + 1}手` : '你'} cards={h.cards} outcome={h.outcome} active={mine.hands.length > 1 && mine.active === j && info?.turn === seat} />
-            ))}
-            {net !== null && (
-              <span className={`rise rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums ${net > 0 ? 'text-emerald-300' : net < 0 ? 'text-rose-300' : 'text-slate-200'}`}>
-                {net > 0 ? `+${money(net)}` : net < 0 ? `−${money(-net)}` : '±$0'}
-              </span>
-            )}
-            {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
-          </div>
-
-          {/* The money, and back to one's own view once the camera has been moved (a control: with the others). */}
-          {(mine || looked) && (
-            <div className="flex items-center gap-2">
-              {mine && (
-                <GlassCard className="flex h-10 items-center gap-2 rounded-full px-4">
-                  <ChipArt chip={100} size={20} />
-                  <span className="text-[15px] font-semibold tabular-nums">{money(mine.bankroll)}</span>
-                </GlassCard>
-              )}
-              {looked && <GlassButton size="md" material="clear" className="w-10 !px-0" icon={<HugeiconsIcon icon={CenterFocusIcon} />} onClick={lookBack} aria-label="重置视角" />}
-            </div>
-          )}
-
-          {myTurn && (
-            <div className="flex flex-wrap justify-center gap-2.5">
-              <Action tinted onClick={() => move('hit')} hint="H">要牌</Action>
-              <Action stop onClick={() => move('stand')} hint="S">停牌</Action>
-              <Action onClick={() => move('double')} disabled={!info?.moves?.double} hint="D">加倍</Action>
-              <Action onClick={() => move('split')} disabled={!info?.moves?.split} hint="P">分牌</Action>
-            </div>
-          )}
-
-          {asked && (
-            <div className="flex flex-col items-center gap-2.5">
-              <span className="text-[14px] text-white/80">庄家亮出 A，是否买保险？保险金 {money(Math.floor((mine?.hands[0]?.stake ?? 0) / 2))}，赔率 2 比 1</span>
-              <div className="flex gap-2.5">
-                <Action tinted onClick={() => send({ t: 'insure', take: true })} hint="Y">买保险</Action>
-                <Action onClick={() => send({ t: 'insure', take: false })} hint="N">不买</Action>
-              </div>
-            </div>
-          )}
-
-          {mine && betting && !broke && (
-            <div className="flex flex-wrap justify-center gap-2.5">
-              {myBet ? (
-                <Action onClick={() => send({ t: 'clear' })} disabled={!!player?.ready}>撤回下注</Action>
-              ) : (
-                <Action onClick={() => send({ t: 'rebet', times: 2 })} disabled={!lastBet || mine.bankroll < lastBet * 2}>{lastBet ? `双倍下注 ${money(lastBet * 2)}` : '双倍下注'}</Action>
-              )}
-              <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || (!myBet && (!lastBet || mine.bankroll < lastBet))} hint="Enter">
-                {player?.ready ? '已准备' : myBet || !lastBet ? '准备' : `重复下注 ${money(lastBet)}`}
-              </Action>
-            </div>
-          )}
-
-          {broke && (
-            <div className="flex flex-col items-center gap-2.5">
-              <span className="text-[14px] text-white/80">筹码已输光</span>
-              <Action tinted onClick={() => send({ t: 'refill' })}>
-                领取 {money(START)} 筹码
-              </Action>
-            </div>
-          )}
-        </div>
         <GlassDialog alert open={askLeave} onOpenChange={setAskLeave}>
           <GlassDialogContent>
             <GlassDialogTitle>本局尚未结束，确定离开吗？</GlassDialogTitle>

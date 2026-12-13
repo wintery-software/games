@@ -336,8 +336,85 @@ export default function DouDizhu() {
     </GlassCard>
   )
 
+  // What is happening, and what the player may do, in both forms (GameBase): over the hand, with 托管 at their right;
+  // held sideways, a column at the right, 托管 at its top.
+  const statusItems = (
+    <>
+      <div className={sideways ? 'flex flex-col items-end gap-1.5' : 'flex min-h-9 flex-wrap items-center justify-center gap-1.5'}>
+        {snap && seat >= 0 && snap.landlord >= 0 && (
+          <span className={`rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold ${snap.landlord === seat ? 'text-amber-300' : ''}`}>{snap.landlord === seat ? '地主' : '农民'}</span>
+        )}
+        {chips !== null && (
+          <span className="flex items-center gap-1.5 rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">
+            <ChipArt chip={100} size={18} />
+            {money(chips)}
+          </span>
+        )}
+        {mine !== null && (
+          <span className={`rise rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums ${won ? 'text-emerald-300' : 'text-rose-300'}`}>
+            {won ? '胜' : '负'} {mine > 0 ? `+${money(mine)}` : mine < 0 ? `−${money(-mine)}` : '±0'} · ×{result!.times}
+            {result!.spring && ` · ${result!.spring === 'spring' ? '春天' : '反春'}`}
+          </span>
+        )}
+        {myWord && !myTurn && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold">{myWord}</span>}
+        {myTurn && chosenKind && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold">{KIND_NAME[chosenKind.kind]}</span>}
+        {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
+      </div>
+      {myTurn && phase === 'bid' && (
+        <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'flex flex-wrap justify-center gap-2.5'}>
+          <Action onClick={() => send({ t: 'bid', n: 0 })} hint="0">不叫</Action>
+          {[1, 2, 3].map((n) => (
+            <Action key={n} tinted={n === 3} onClick={() => send({ t: 'bid', n })} disabled={n <= Math.max(0, ...(snap?.bids.map((b) => b ?? 0) ?? [0]))} hint={String(n)}>
+              {n} 分
+            </Action>
+          ))}
+        </div>
+      )}
+
+      {myTurn && phase === 'play' && (
+        <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'flex flex-wrap justify-center gap-2.5'}>
+          <Action onClick={pass} disabled={!mayPass} hint="Space">不出</Action>
+          <Action onClick={nextHint} hint="H">提示</Action>
+          <Action tinted onClick={playChosen} disabled={!playable} hint="Enter">出牌</Action>
+        </div>
+      )}
+
+      {seat >= 0 && !live && !broke && (
+        <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || !up} hint="Enter">
+          {player?.ready ? '已准备' : '开始'}
+        </Action>
+      )}
+
+      {broke && (
+        <Action tinted onClick={() => send({ t: 'refill' })}>
+          领取 {money(START)} 筹码
+        </Action>
+      )}
+
+      {seat < 0 && info && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px]">观战中</span>}
+    </>
+  )
+  const controlForms = {
+    upright: (
+      // Lifted over the hand, which takes no touch from here (the foot's own padding is in the lift).
+      <div className="!pointer-events-none relative flex w-full flex-col items-center gap-3 [&>*]:pointer-events-auto" aria-live="polite">
+        {seat >= 0 && <div className="absolute -top-3 right-[max(4vw,12px)]">{autoButton}</div>}
+        {statusItems}
+        <div aria-hidden className="!pointer-events-none" style={{ height: `max(0px, calc(${handHeight + 10}px - max(12px, env(safe-area-inset-bottom)) - 20px))` }} />
+      </div>
+    ),
+    sideways: (
+      <div className="!pointer-events-none flex h-[calc(100dvh-max(8px,env(safe-area-inset-top))-max(8px,env(safe-area-inset-bottom)))] flex-col items-end justify-between [&>*]:pointer-events-auto">
+        {seat >= 0 ? autoButton : <span />}
+        <div className="flex flex-col items-end gap-2" style={{ width: SIDE }} aria-live="polite">
+          {statusItems}
+        </div>
+      </div>
+    ),
+  }
+
   return (
-    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}` } : null}>
+    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}` } : null} controls={refusal ? undefined : controlForms}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div className="absolute inset-0" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <DdzCanvas
@@ -378,71 +455,7 @@ export default function DouDizhu() {
             {snap && info ? <Other snap={snap} info={info} seat={right} turn={turnSeat === right} left={left} align="right" /> : <span />}
           </div>
         )}
-        {/* 托管, with the controls: held sideways, at the top of their column at the right. */}
-        {seat >= 0 && sideways && <div className="absolute top-[max(8px,env(safe-area-inset-top))] right-[max(12px,env(safe-area-inset-right))]">{autoButton}</div>}
         {!sideways && <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--bar)+64px)] flex justify-center sm:hidden">{shownPill}</div>}
-
-        {/* Over the hand: what is happening, and what the player may do; held sideways, a column at the right. */}
-        <div
-          className={sideways ? 'absolute right-[max(12px,env(safe-area-inset-right))] bottom-[max(10px,env(safe-area-inset-bottom))] flex flex-col items-end gap-2' : 'absolute inset-x-0 flex flex-col items-center gap-3 px-3'}
-          style={sideways ? { width: SIDE } : { bottom: handHeight + 10 }}
-          aria-live="polite"
-        >
-          {/* 托管, at the right of what is happening. */}
-          {seat >= 0 && !sideways && <div className="absolute -top-3 right-[max(4vw,12px)]">{autoButton}</div>}
-          <div className={sideways ? 'flex flex-col items-end gap-1.5' : 'flex min-h-9 flex-wrap items-center justify-center gap-1.5'}>
-            {snap && seat >= 0 && snap.landlord >= 0 && (
-              <span className={`rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold ${snap.landlord === seat ? 'text-amber-300' : ''}`}>{snap.landlord === seat ? '地主' : '农民'}</span>
-            )}
-            {chips !== null && (
-              <span className="flex items-center gap-1.5 rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">
-                <ChipArt chip={100} size={18} />
-                {money(chips)}
-              </span>
-            )}
-            {mine !== null && (
-              <span className={`rise rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums ${won ? 'text-emerald-300' : 'text-rose-300'}`}>
-                {won ? '胜' : '负'} {mine > 0 ? `+${money(mine)}` : mine < 0 ? `−${money(-mine)}` : '±0'} · ×{result!.times}
-                {result!.spring && ` · ${result!.spring === 'spring' ? '春天' : '反春'}`}
-              </span>
-            )}
-            {myWord && !myTurn && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold">{myWord}</span>}
-            {myTurn && chosenKind && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold">{KIND_NAME[chosenKind.kind]}</span>}
-            {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
-          </div>
-          {myTurn && phase === 'bid' && (
-            <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'flex flex-wrap justify-center gap-2.5'}>
-              <Action onClick={() => send({ t: 'bid', n: 0 })} hint="0">不叫</Action>
-              {[1, 2, 3].map((n) => (
-                <Action key={n} tinted={n === 3} onClick={() => send({ t: 'bid', n })} disabled={n <= Math.max(0, ...(snap?.bids.map((b) => b ?? 0) ?? [0]))} hint={String(n)}>
-                  {n} 分
-                </Action>
-              ))}
-            </div>
-          )}
-
-          {myTurn && phase === 'play' && (
-            <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'flex flex-wrap justify-center gap-2.5'}>
-              <Action onClick={pass} disabled={!mayPass} hint="Space">不出</Action>
-              <Action onClick={nextHint} hint="H">提示</Action>
-              <Action tinted onClick={playChosen} disabled={!playable} hint="Enter">出牌</Action>
-            </div>
-          )}
-
-          {seat >= 0 && !live && !broke && (
-            <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || !up} hint="Enter">
-              {player?.ready ? '已准备' : '开始'}
-            </Action>
-          )}
-
-          {broke && (
-            <Action tinted onClick={() => send({ t: 'refill' })}>
-              领取 {money(START)} 筹码
-            </Action>
-          )}
-
-          {seat < 0 && info && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px]">观战中</span>}
-        </div>
 
         <GlassDialog alert open={askLeave} onOpenChange={setAskLeave}>
           <GlassDialogContent>
