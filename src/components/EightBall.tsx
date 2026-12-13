@@ -460,7 +460,7 @@ function SeedPicker({ text, seed, onText, onApply, onCover }: { text: string; se
         <HugeiconsIcon icon={HashtagIcon} />
         {seed}
       </GlassPopoverTrigger>
-      <GlassPopoverContent over="edge" side="bottom" align="end">
+      <GlassPopoverContent over="edge" side="top" align="end">
         <GlassInput
           aria-label="种子"
           placeholder="种子"
@@ -980,11 +980,6 @@ export default function EightBall() {
           <Pop show={over} delay="250ms">
             <GlassCard className="flex h-10 items-center rounded-full px-5 text-[15px] font-semibold">{winText}</GlassCard>
           </Pop>
-          {vs !== 'online' && readyShown && (
-            <div inert={started} className={`leave flex items-center gap-2 landscape-phone:flex-col landscape-phone:items-start ${started ? 'leave-out' : ''}`}>
-              <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />
-            </div>
-          )}
         </div>
 
         <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1 landscape-phone:absolute landscape-phone:top-(--bar) landscape-phone:bottom-0 landscape-phone:left-[calc(var(--side)+112px)] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+88px)] landscape-phone:p-0">
@@ -996,9 +991,6 @@ export default function EightBall() {
                     {replay.shot} / {replay.of}
                   </span>
                 </GlassCard>
-                <GlassButton size="md" material="clear" onClick={() => match.current?.skipReplay()}>
-                  跳过
-                </GlassButton>
               </div>
             </Pop>
           </div>
@@ -1026,8 +1018,16 @@ export default function EightBall() {
               <Power power={ui?.power ?? 0} enabled={canControl} dark={dark} button={settings.shootButton} upright={sideways} onPower={(p) => match.current?.setPower(p)} onShoot={() => match.current?.shoot()} />
             </div>
           </div>
+          {/* Before the game, with the ready button: skipping the replay of the last one, and the seed (a controls' row,
+              or held sideways, a column at the foot of theirs). */}
           {readyShown && (
-            <div inert={started} className={`leave pointer-events-auto self-center justify-self-center landscape-phone:self-end landscape-phone:justify-self-end ${started ? 'leave-out' : ''}`}>
+            <div inert={started} className={`leave pointer-events-auto flex items-center gap-2 self-center justify-self-center landscape-phone:flex-col landscape-phone:items-end landscape-phone:self-end landscape-phone:justify-self-end ${started ? 'leave-out' : ''}`}>
+              <Pop show={!started && !!ui?.replay}>
+                <GlassButton size="lg" material="clear" onClick={() => match.current?.skipReplay()}>
+                  跳过
+                </GlassButton>
+              </Pop>
+              {vs !== 'online' && <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />}
               {/* No `sweep`: the page stays still, as it does for the notes. */}
               <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" successLabel="开始" onAction={ready}>
                 准备

@@ -35,8 +35,6 @@ import { useSettings } from '@/components/useSettings'
 // seen as one held upright, from the player's own seat, the screen's height: the other seats in a column
 // beside the top bar's (at the left), the controls in a column at the right, the table framed between them.
 
-/** How high over the bottom the button back to one's own view sits, clear of the controls (CSS px). */
-const BOTTOM = 230
 /**
  * What the controls take of the picture over their padding (CSS px): on a phone the totals, the chips and one row
  * of buttons, as they usually are, and a little room; the table is framed in the rest, as large as it fits there.
@@ -483,17 +481,6 @@ export default function BlackjackOnline() {
           ))}
         </div>
 
-        {/* Back to one's own view, once the camera has been moved: at the side, over the table (the bar is full on a
-            phone); held sideways, at the bottom left, by the bar's column. */}
-        {looked && (
-          <div
-            className="absolute right-3 landscape-phone:right-auto landscape-phone:bottom-[max(14px,env(safe-area-inset-bottom))] landscape-phone:left-[calc(var(--side)+8px)]"
-            style={sideways ? undefined : { bottom: BOTTOM }}
-          >
-            <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={CenterFocusIcon} />} onClick={lookBack} aria-label="重置视角" />
-          </div>
-        )}
-
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/75 via-black/30 to-transparent landscape-phone:top-0 landscape-phone:left-auto landscape-phone:h-auto landscape-phone:w-[44%] landscape-phone:bg-gradient-to-l" />
 
         {/* The controls: at the bottom, or held sideways, in a column at the right (SIDE wide). */}
@@ -515,11 +502,17 @@ export default function BlackjackOnline() {
             {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
           </div>
 
-          {mine && (
-            <GlassCard className="flex h-10 items-center gap-2 rounded-full px-4">
-              <ChipArt chip={100} size={20} />
-              <span className="text-[15px] font-semibold tabular-nums">{money(mine.bankroll)}</span>
-            </GlassCard>
+          {/* The money, and back to one's own view once the camera has been moved (a control: with the others). */}
+          {(mine || looked) && (
+            <div className="flex items-center gap-2">
+              {mine && (
+                <GlassCard className="flex h-10 items-center gap-2 rounded-full px-4">
+                  <ChipArt chip={100} size={20} />
+                  <span className="text-[15px] font-semibold tabular-nums">{money(mine.bankroll)}</span>
+                </GlassCard>
+              )}
+              {looked && <GlassButton size="md" material="clear" className="w-10 !px-0" icon={<HugeiconsIcon icon={CenterFocusIcon} />} onClick={lookBack} aria-label="重置视角" />}
+            </div>
           )}
 
           {myTurn && (
