@@ -382,12 +382,8 @@ export default function DouDizhu() {
             {snap && info ? <Other snap={snap} info={info} seat={right} turn={turnSeat === right} left={left} align="right" /> : <span />}
           </div>
         )}
-        {/* 托管: under the right-hand player; held sideways, at the top of the controls' column. */}
-        {seat >= 0 && (
-          <div className="absolute top-[calc(var(--bar)+64px)] right-[max(4vw,12px)] landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[max(12px,env(safe-area-inset-right))]">
-            {autoButton}
-          </div>
-        )}
+        {/* 托管, with the controls: held sideways, at the top of their column at the right. */}
+        {seat >= 0 && sideways && <div className="absolute top-[max(8px,env(safe-area-inset-top))] right-[max(12px,env(safe-area-inset-right))]">{autoButton}</div>}
         {!sideways && <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--bar)+64px)] flex justify-center sm:hidden">{shownPill}</div>}
 
         {/* Over the hand: what is happening, and what the player may do; held sideways, a column at the right. */}
@@ -396,6 +392,8 @@ export default function DouDizhu() {
           style={sideways ? { width: SIDE } : { bottom: handHeight + 10 }}
           aria-live="polite"
         >
+          {/* 托管, at the right of what is happening. */}
+          {seat >= 0 && !sideways && <div className="absolute -top-3 right-[max(4vw,12px)]">{autoButton}</div>}
           <div className={sideways ? 'flex flex-col items-end gap-1.5' : 'flex min-h-9 flex-wrap items-center justify-center gap-1.5'}>
             {snap && seat >= 0 && snap.landlord >= 0 && (
               <span className={`rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold ${snap.landlord === seat ? 'text-amber-300' : ''}`}>{snap.landlord === seat ? '地主' : '农民'}</span>
