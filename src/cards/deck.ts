@@ -1,8 +1,12 @@
-// Playing cards: the 52 of a French deck, and a dealing shoe of several decks shuffled together.
+// Playing cards: the 52 of a French deck (and its two jokers, for dou dizhu), and a dealing shoe of
+// several decks shuffled together.
 
 export type Suit = 's' | 'h' | 'd' | 'c'
-/** 1 is the ace, 11 to 13 the jack, queen and king. */
-export type Rank = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13
+/**
+ * 1 is the ace, 11 to 13 the jack, queen and king; 14 and 15 the jokers, the black (小王) and the red (大王),
+ * which a joker's suit says too ('s' and 'h': it is printed in that ink).
+ */
+export type Rank = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15
 
 /**
  * A card, and which one of the shoe it is: `id` is its place in the shoe once shuffled, so a card on
@@ -15,9 +19,17 @@ export const RANKS: Rank[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]
 
 export const isRed = (s: Suit) => s === 'h' || s === 'd'
 
-/** The corner index: A, 2 … 10, J, Q, K. */
+export const isJoker = (c: Card) => c.rank >= 14
+
+/** The two jokers, black then red. */
+export const JOKERS: Omit<Card, 'id'>[] = [
+  { rank: 14, suit: 's' },
+  { rank: 15, suit: 'h' },
+]
+
+/** The corner index: A, 2 … 10, J, Q, K (a joker's is printed down its side: see art.ts). */
 export function rankLabel(r: Rank) {
-  return r === 1 ? 'A' : r === 11 ? 'J' : r === 12 ? 'Q' : r === 13 ? 'K' : String(r)
+  return r === 1 ? 'A' : r === 11 ? 'J' : r === 12 ? 'Q' : r === 13 ? 'K' : r >= 14 ? 'JOKER' : String(r)
 }
 
 export const SUIT_NAME: Record<Suit, string> = { s: '黑桃', h: '红桃', d: '方块', c: '梅花' }

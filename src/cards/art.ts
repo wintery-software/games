@@ -109,6 +109,7 @@ const SERIF = '"Times New Roman", Times, "Liberation Serif", "Noto Serif", Georg
  * deck's "jumbo" index, twice a home deck's, so the card reads across the table and on the cameras.
  */
 function index(g: G, card: Card) {
+  if (card.rank >= 14) return jokerIndex(g)
   const label = rankLabel(card.rank)
   g.save()
   g.font = `700 16px ${SERIF}`
@@ -121,6 +122,133 @@ function index(g: G, card: Card) {
   g.fillText(label, 0, 0)
   g.restore()
   fillPip(g, card.suit, 7.8, 25.2, 9)
+}
+
+/** A joker's corner: JOKER down the side, a letter under the other. */
+function jokerIndex(g: G) {
+  g.save()
+  g.font = `700 7.4px ${SERIF}`
+  g.textAlign = 'center'
+  g.textBaseline = 'alphabetic'
+  ;[...'JOKER'].forEach((ch, i) => g.fillText(ch, 6.4, 10.4 + i * 7.2))
+  g.restore()
+}
+
+/**
+ * A joker's picture: a jester, head and shoulders, in a cap of three points with a bell on each, and
+ * a ruff of points round the neck. The red joker (大王) in the court's colours; the black (小王) in
+ * black ink alone.
+ */
+function jester(g: G, red: boolean) {
+  const cx = CARD_W / 2 + 2
+  const ink = red ? INK_RED : INK_BLACK
+  const a = red ? INK_RED : INK_BLACK
+  const b = red ? BLUE : PAPER
+  const c = red ? GOLD : INK_BLACK
+  const stroke = (w = 0.35) => {
+    g.lineWidth = w
+    g.strokeStyle = INK_BLACK
+    g.stroke()
+  }
+  g.save()
+  g.lineJoin = 'round'
+  // Shoulders, in halves of two colours.
+  const sy = 64
+  g.beginPath()
+  g.moveTo(cx - 22, 82)
+  g.quadraticCurveTo(cx - 21, sy, cx, sy - 2)
+  g.lineTo(cx, 82)
+  g.closePath()
+  g.fillStyle = a
+  g.fill()
+  stroke()
+  g.beginPath()
+  g.moveTo(cx + 22, 82)
+  g.quadraticCurveTo(cx + 21, sy, cx, sy - 2)
+  g.lineTo(cx, 82)
+  g.closePath()
+  g.fillStyle = b
+  g.fill()
+  stroke()
+  // The ruff: a ring of points.
+  g.beginPath()
+  const n = 9
+  for (let i = 0; i <= n * 2; i++) {
+    const t = Math.PI * (0.06 + (0.88 * i) / (n * 2))
+    const r = i % 2 ? 9 : 17
+    const x = cx - Math.cos(t) * r * 1.1
+    const y = 56 + Math.sin(t) * r * 0.5
+    if (i) g.lineTo(x, y)
+    else g.moveTo(x, y)
+  }
+  g.closePath()
+  g.fillStyle = c
+  g.fill()
+  stroke()
+  // The face.
+  g.beginPath()
+  g.ellipse(cx, 45, 7.6, 9.2, 0, 0, Math.PI * 2)
+  g.fillStyle = red ? SKIN : PAPER
+  g.fill()
+  stroke()
+  // Eyes, brows, a grin.
+  g.fillStyle = INK_BLACK
+  for (const s of [-1, 1]) {
+    g.beginPath()
+    g.ellipse(cx + s * 2.9, 43.6, 0.75, 1, 0, 0, Math.PI * 2)
+    g.fill()
+    g.beginPath()
+    g.moveTo(cx + s * 1.4, 41)
+    g.quadraticCurveTo(cx + s * 3, 39.6, cx + s * 4.6, 40.8)
+    stroke(0.4)
+  }
+  g.beginPath()
+  g.moveTo(cx - 3.8, 48.4)
+  g.quadraticCurveTo(cx, 52.4, cx + 3.8, 48.4)
+  stroke(0.5)
+  // Cheeks.
+  if (red) {
+    g.fillStyle = 'rgba(200,16,46,0.35)'
+    for (const s of [-1, 1]) {
+      g.beginPath()
+      g.arc(cx + s * 4.6, 47.4, 1.4, 0, Math.PI * 2)
+      g.fill()
+    }
+  }
+  // The cap: a band, and three points curling out, the middle one up, a bell at each tip.
+  const tips: [number, number, string][] = [
+    [cx - 21, 30, a],
+    [cx + 1, 12, b],
+    [cx + 22, 28, a],
+  ]
+  for (const [tx, ty, col] of tips) {
+    g.beginPath()
+    g.moveTo(cx - 8, 37.6)
+    g.quadraticCurveTo((cx + tx) / 2 - 2, ty + 12, tx, ty)
+    g.quadraticCurveTo((cx + tx) / 2 + 3, ty + 14, cx + 8, 37.6)
+    g.closePath()
+    g.fillStyle = col
+    g.fill()
+    stroke()
+  }
+  for (const [tx, ty] of tips) {
+    g.beginPath()
+    g.arc(tx, ty, 2.2, 0, Math.PI * 2)
+    g.fillStyle = c === INK_BLACK ? INK_BLACK : GOLD
+    g.fill()
+    stroke(0.3)
+  }
+  g.beginPath()
+  g.moveTo(cx - 8.6, 38.4)
+  g.quadraticCurveTo(cx, 34.6, cx + 8.6, 38.4)
+  g.lineTo(cx + 8.2, 35.4)
+  g.quadraticCurveTo(cx, 31.6, cx - 8.2, 35.4)
+  g.closePath()
+  g.fillStyle = c
+  g.fill()
+  stroke()
+  g.restore()
+  g.fillStyle = ink
 }
 
 /** Where the pips of 2 to 10 go, in mm on the card; those in the lower half are turned round. */
@@ -404,7 +532,8 @@ export function paintFace(g: G, card: Card, w: number, h: number) {
   g.restore()
 
   const r = card.rank
-  if (r === 1) {
+  if (r >= 14) jester(g, r === 15)
+  else if (r === 1) {
     // The ace of spades is the deck's own, large and ornate; the other aces a plain large pip.
     if (card.suit === 's') aceOfSpades(g)
     else fillPip(g, card.suit, CARD_W / 2, CARD_H / 2, 20)
