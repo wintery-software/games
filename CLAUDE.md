@@ -23,7 +23,7 @@ Every game's screen is set in `GameBase` (`src/components/GameBase.tsx`). It giv
 
 - The way back: the bar's own back button; for a room that can be left for a while or quit, pass `onQuit` and GameBase shows the menu for both.
 - The room's code and its link to share: pass `room` (`{ code, link }`) while others may still join.
-- The settings menu: the settings every game shares (sound, music with `music`, tilt on a phone) come first, kept in `useSettings()` (`src/components/useSettings.ts`); a game's own items go in `menu`, after them; the account (its name, a new name, signing out) comes last.
+- The settings menu: the settings every game shares (sound, and music with `music`; tilt is off for now, `TILT_OFFERED` in `useTilt.ts`) come first, kept in `useSettings()` (`src/components/useSettings.ts`); a game's own items go in `menu`, after them; the account (its name, a new name, signing out) comes last.
 - The status toasts and the dev panel.
 
 ## Rendering: no hand-drawn light or shadow
