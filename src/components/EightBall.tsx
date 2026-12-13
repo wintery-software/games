@@ -930,9 +930,9 @@ export default function EightBall() {
   }
 
   // Before a game against the computer, its level, where whose turn it is shows once the game is on (held sideways,
-  // from the left of the game's column, wider than it, over the table before the game).
-  const levelEl = vs === 'ai' && readyShown && (
-    <div inert={started} className={`leave justify-self-center landscape-phone:absolute landscape-phone:top-0 landscape-phone:left-0 ${started ? 'leave-out' : ''}`}>
+  // in the controls' column over the ready button instead).
+  const levelEl = vs === 'ai' && readyShown && !sideways && (
+    <div inert={started} className={`leave justify-self-center ${started ? 'leave-out' : ''}`}>
       <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />
     </div>
   )
@@ -1042,6 +1042,7 @@ export default function EightBall() {
                   跳过
                 </GlassButton>
               </Pop>
+              {sideways && vs === 'ai' && <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />}
               {vs !== 'online' && <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />}
               {/* No `sweep`: the page stays still, as it does for the notes. */}
               <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" successLabel="开始" onAction={ready}>
