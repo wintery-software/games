@@ -388,7 +388,7 @@ export default function DouDizhu() {
             {autoButton}
           </div>
         )}
-        {!sideways && <div className="absolute inset-x-0 top-[calc(var(--bar)+64px)] flex justify-center sm:hidden">{shownPill}</div>}
+        {!sideways && <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--bar)+64px)] flex justify-center sm:hidden">{shownPill}</div>}
 
         {/* Over the hand: what is happening, and what the player may do; held sideways, a column at the right. */}
         <div
