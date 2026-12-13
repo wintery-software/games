@@ -21,6 +21,7 @@ import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingT
 import { Pacer } from '@/game/pace'
 import { Post } from '@/game/post'
 import { sceneReady } from '@/layouts/curtain'
+import { isLandscapePhone } from '@/components/layout'
 import { compileFor, quiet } from '@/game/warm'
 import { CARD_T, DISCARD, DISCARD_FLOOR, SHOE, SHOE_CARDS, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometry, chipMaterials, edgeMaterial, faceMaterial, setAnisotropy, warmChips } from './props'
 import { cardSound, chipSound } from './sound'
@@ -352,7 +353,7 @@ export class Room {
     const yt = 1 - (2 * Math.min(top, h * 0.3)) / h
     const yb = -1 + (2 * Math.min(bottom, h * 0.4)) / h
     const xl = -1 + (2 * Math.min(left, w * 0.6)) / w
-    const xr = 1 - (2 * Math.min(right, w * 0.3)) / w
+    const xr = 1 - (2 * Math.min(right, w * 0.45)) / w
     // How much of the table: all of it on a wide picture (if the words take a side, the table still has the rest
     // of the room round it), on a narrow one the dealer's cards, the circle and the chips.
     // (In close on a phone, the seat's own cards and chips across it: the camera can be moved for the rest.)
@@ -401,8 +402,8 @@ export class Room {
       else near = mid
     }
     // In close, then nearer by the zoom (what is framed above fills the clear part at 1; past it, its edges
-    // go off it). Not the whole table's picture: that has every seat in it, to choose one.
-    if (reach) far /= T.zoom + (T.zoomTall - T.zoom) * tall
+    // go off it; a phone held sideways, its own zoom). Not the whole table's picture: that has every seat in it, to choose one.
+    if (reach) far /= isLandscapePhone() ? T.zoomSideways : T.zoom + (T.zoomTall - T.zoom) * tall
     fits(far)
     // Shift the lens (as a tilt-shift does) to put the table in the middle of the clear part.
     const shift = (yt + yb) / 2 - (hi + lo) / 2
