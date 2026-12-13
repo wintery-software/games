@@ -167,7 +167,8 @@ function Power({ power, enabled, dark, button, upright, onPower, onShoot }: { po
 /**
  * The power slider turned to run downwards (`children`: the slider, as it is laid out across), in a box as tall
  * as its length that reads the finger itself, up and down, as the slider reads it across: from the thumb, a
- * drag from where it is; elsewhere, straight there.
+ * drag from where it is; elsewhere, straight there. A finger on the slider is the slider's too, so its thumb
+ * turns to glass while held; the value is this box's, set after the slider's own (which reads across).
  */
 function UprightPower({ power, onPower, onShoot, children }: { power: number; onPower: (p: number) => void; onShoot?: () => void; children: React.ReactNode }) {
   const box = useRef<HTMLDivElement>(null)
@@ -185,7 +186,8 @@ function UprightPower({ power, onPower, onShoot, children }: { power: number; on
       onPointerDown={(e) => {
         if (e.button !== 0 || drag.current) return
         unlock()
-        e.currentTarget.setPointerCapture(e.pointerId)
+        // Held by the slider (it takes the finger on its track), or else by this box.
+        if (!(e.target as Element).hasPointerCapture(e.pointerId)) e.currentTarget.setPointerCapture(e.pointerId)
         const { f, h } = at(e)
         const near = Math.abs(f - power) * h < 24
         drag.current = { id: e.pointerId, y0: f, from: near ? power : clamp(f) }
@@ -204,7 +206,7 @@ function UprightPower({ power, onPower, onShoot, children }: { power: number; on
       onPointerCancel={() => (drag.current = null)}
     >
       {/* Its start at the top. The label is for screen readers only. */}
-      <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rotate-90 [&>div>div:first-child]:sr-only" style={{ width: 'var(--len)' }}>
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rotate-90 [&>div>div:first-child]:sr-only" style={{ width: 'var(--len)' }}>
         {children}
       </div>
     </div>
