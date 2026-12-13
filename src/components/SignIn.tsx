@@ -11,7 +11,7 @@ import { createPasskey, signInAsDev, signInWithGoogle, signInWithPasskey, type F
 // Signing in, asked for as a game opens (every game is played as an account: its chips, its name at
 // a table); the menus are open to anyone. With a passkey this device has for the site, or with
 // Google; or a new account, with a passkey made for it. `back` is where Google comes back to. On a
-// local server set up for it (`dev`), by a name alone: the same name, the same account.
+// local server set up for it (`dev`), also by a name alone: the same name, the same account.
 
 const SAY: Record<Exclude<Failure, null>, string> = {
   unknown: '此通行密钥未注册',
@@ -23,7 +23,8 @@ const SAY: Record<Exclude<Failure, null>, string> = {
 const ACCENT = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950'
 
 export default function SignIn({ open, google, dev = false, back, onCancel }: { open: boolean; google: boolean; dev?: boolean; back: string; onCancel: () => void }) {
-  const [making, setMaking] = useState(false)
+  /** What the dialog shows: the ways to sign in, a new account, or a developer's name (`dev`). */
+  const [page, setPage] = useState<'sign-in' | 'new' | 'dev'>('sign-in')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
@@ -48,9 +49,9 @@ export default function SignIn({ open, google, dev = false, back, onCancel }: { 
   return (
     <GlassDialog open={open} onOpenChange={(o) => !o && !busy && onCancel()}>
       <GlassDialogContent className="w-[min(92vw,380px)]">
-        <GlassDialogTitle>{dev ? '开发者登录' : making ? '创建账号' : '登录'}</GlassDialogTitle>
+        <GlassDialogTitle>{page === 'dev' ? '开发者登录' : page === 'new' ? '创建账号' : '登录'}</GlassDialogTitle>
         {said && <GlassDialogDescription className="text-red-600 dark:text-red-400">{said}</GlassDialogDescription>}
-        {dev ? (
+        {page === 'dev' ? (
           <form
             className="flex flex-col gap-3"
             onSubmit={(e) => {
@@ -62,8 +63,11 @@ export default function SignIn({ open, google, dev = false, back, onCancel }: { 
             <GlassButton size="lg" material="tinted" type="submit" className={`w-full ${ACCENT}`} disabled={busy || !name.trim()}>
               登录
             </GlassButton>
+            <GlassButton size="lg" material="clear" type="button" className="w-full" onClick={() => setPage('sign-in')} disabled={busy}>
+              返回
+            </GlassButton>
           </form>
-        ) : making ? (
+        ) : page === 'new' ? (
           <form
             className="flex flex-col gap-3"
             onSubmit={(e) => {
@@ -75,7 +79,7 @@ export default function SignIn({ open, google, dev = false, back, onCancel }: { 
             <GlassButton size="lg" material="tinted" type="submit" className={`w-full ${ACCENT}`} icon={<HugeiconsIcon icon={FingerPrintIcon} />} disabled={busy || !name.trim()}>
               创建通行密钥
             </GlassButton>
-            <GlassButton size="lg" material="clear" type="button" className="w-full" onClick={() => setMaking(false)} disabled={busy}>
+            <GlassButton size="lg" material="clear" type="button" className="w-full" onClick={() => setPage('sign-in')} disabled={busy}>
               已有账号
             </GlassButton>
           </form>
@@ -90,9 +94,15 @@ export default function SignIn({ open, google, dev = false, back, onCancel }: { 
                 使用 Google 登录
               </GlassButton>
             )}
-            <GlassButton size="lg" material="clear" className="w-full" onClick={() => setMaking(true)} disabled={busy}>
+            <GlassButton size="lg" material="clear" className="w-full" onClick={() => setPage('new')} disabled={busy}>
               创建账号
             </GlassButton>
+            {/* A local server's, set up for it (/api/me says). */}
+            {dev && (
+              <GlassButton size="lg" material="clear" className="w-full" onClick={() => setPage('dev')} disabled={busy}>
+                dev
+              </GlassButton>
+            )}
           </div>
         )}
         {/* As wide as the buttons above it (the footer reaches past the pane's padding). */}
