@@ -285,11 +285,20 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
   if (path === '/api/auth/google/callback' && request.method === 'GET') {
     const state = url.searchParams.get('state')
     const code = url.searchParams.get('code')
-    const failed = (why: string) => new Response(null, { status: 302, headers: { Location: `/?signin=${why}` } })
+    // Back where the sign-in was asked for (an invitation's address with it), saying it failed.
+    let back = '/'
+    const failed = (why: string) => {
+      const to = new URL(back, url.origin)
+      to.searchParams.set('signin', why)
+      return new Response(null, { status: 302, headers: { Location: to.pathname + to.search } })
+    }
     if (!state || state !== cookie(request, 'gstate')) return failed('state')
     const rows = await env.DB.prepare("DELETE FROM tickets WHERE kind = 'google' AND challenge = ? AND expires > ? RETURNING data").bind(state, now()).first<{ data: string }>()
-    if (!rows || !code || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return failed('google')
+    if (!rows) return failed('google')
     const t = JSON.parse(rows.data) as { verifier: string; origin: string; back: string }
+    back = t.back
+    // (No code: the player said no on Google's page.)
+    if (!code || !env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return failed('google')
     const res = await fetch('https://oauth2.googleapis.com/token', {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },

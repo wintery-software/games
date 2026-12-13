@@ -260,7 +260,8 @@ export default function App({ path }: { path: string }) {
         <SignIn
           open={!!asking || (user === null && !!SCREENS[frontPath].game)}
           google={google}
-          back={asking?.href ?? front.url}
+          // The address as it is: the first screen's url has only its path, not an invitation's ?table= or ?room=.
+          back={asking?.href ?? location.pathname + location.search}
           onCancel={() => {
             cancelSignIn()
             if (SCREENS[frontPath].game) go(SCREENS[frontPath].parent ?? '/')
