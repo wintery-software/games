@@ -15,7 +15,7 @@ const KNOBS = {
   elevationTall: { group: '镜头', label: '竖屏 · 俯角 (弧度)', value: 1.22, min: 0.5, max: 1.5, step: 0.01 },
   fov: { group: '镜头', label: '视场角 (度)', value: 38, min: 20, max: 70, step: 1 },
   zoom: { group: '镜头', label: '近景 · 缩放', value: 1, min: 0.5, max: 3, step: 0.05 },
-  zoomTall: { group: '镜头', label: '竖屏近景 · 缩放', value: 1.35, min: 0.5, max: 3, step: 0.05 },
+  zoomTall: { group: '镜头', label: '竖屏近景 · 缩放', value: 1.5, min: 0.5, max: 3, step: 0.05 },
 } satisfies Record<string, Knob>
 
 /** The card room's settings, for its scene and the dev panel. */
