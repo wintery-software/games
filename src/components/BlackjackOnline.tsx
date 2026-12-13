@@ -10,6 +10,7 @@ import { Action, OUTCOME, TONE, Total, money } from '@/components/BlackjackParts
 import { CardArt, ChipArt } from '@/components/CardArt'
 import RoomCanvas from '@/components/RoomCanvas'
 import GameBase from '@/components/GameBase'
+import { useReconnecting } from '@/components/status'
 import { cardsTuning } from '@/cards/tuning'
 import { BarEnd } from '@/components/Bar'
 import { go, holdScreen, SCREENS } from '@/components/nav'
@@ -139,6 +140,7 @@ export default function BlackjackOnline() {
   const [deadline, setDeadline] = useState<number | null>(null)
   const [now, setNow] = useState(() => Date.now())
   const [up, setUp] = useState(true)
+  useReconnecting(!up)
   const [idle, setIdle] = useState(true)
   const [sound, setSoundState] = useState(soundOn)
   const [net, setNet] = useState<number | null>(null)
@@ -428,7 +430,7 @@ export default function BlackjackOnline() {
     : null
 
   return (
-    <GameBase dev={DEV}>
+    <GameBase dev={DEV} statusBelow={strip}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div
           className="absolute inset-0"
@@ -509,7 +511,6 @@ export default function BlackjackOnline() {
               </span>
             )}
             {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
-            {!up && <span className="rounded-full bg-black/40 px-3 py-1 text-[14px] text-white/80">正在重新连接</span>}
           </div>
 
           {mine && (

@@ -11,7 +11,7 @@ import { GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, Gla
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
-import { GlassToast, GlassToaster, GlassToastTitle, toast } from '@/components/liquid-glass/glass-toast'
+import { notify, useReconnecting } from '@/components/status'
 import Confetti from '@/components/Confetti'
 import GameBase from '@/components/GameBase'
 import { billiardsTuning } from '@/game/tuning'
@@ -662,6 +662,8 @@ export default function EightBall() {
   const seatRef = useRef<0 | 1>(0)
   const theirsOnline = useRef<boolean | null>(null)
   const linkDown = useRef(false)
+  const [down, setDown] = useState(false)
+  useReconnecting(down)
   const rematchWait = useRef<(() => void) | null>(null)
   const restartClock = (left: number | null) => setDeadline(left === null ? null : performance.now() + left)
   const seen = (online: [boolean, boolean]) => {
@@ -669,7 +671,7 @@ export default function EightBall() {
     const was = theirsOnline.current
     theirsOnline.current = on
     if (was === null || was === on) return
-    toast(on ? '对手已上线' : '对手已离线', { duration: 2000 })
+    notify(on ? '对手已上线' : '对手已离线')
   }
   const fromRoom = (m: FromRoom) => {
     const mt = match.current
@@ -750,8 +752,8 @@ export default function EightBall() {
       userId(),
       (m) => onRoom.current(m),
       (up) => {
-        if (!up && !linkDown.current) toast('连接已断开', { duration: 2000 })
         linkDown.current = !up
+        setDown(!up)
       },
     )
     link.current = l
@@ -862,7 +864,7 @@ export default function EightBall() {
   // Drawn without the graphics card: said once the toaster is up (it is not yet when the match is ready).
   const [software, setSoftware] = useState(false)
   useEffect(() => {
-    if (software) toast('请开启浏览器的硬件加速', { duration: 6000 })
+    if (software) notify('请开启浏览器的硬件加速', 6000)
   }, [software])
 
   const onReady = useCallback((m: Match) => {
@@ -876,20 +878,10 @@ export default function EightBall() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
   // A note passes: it leaves after 2 s and lets touches through to the table.
-  const onNote = useCallback((n: Note) => toast(<NoteText note={n} />, { duration: 2000 }), [])
+  const onNote = useCallback((n: Note) => notify(<NoteText note={n} />), [])
 
-  // Notes land just under the target row, clear of the turn indicator.
+  // The status lands just under the target row, clear of the turn indicator (see GameBase).
   const row = useRef<HTMLDivElement>(null)
-  const [toastAt, setToastAt] = useState(16)
-  useEffect(() => {
-    const el = row.current
-    if (!el) return
-    const fit = () => setToastAt(Math.round(el.getBoundingClientRect().bottom + 12))
-    fit()
-    const ro = new ResizeObserver(fit)
-    ro.observe(document.documentElement)
-    return () => ro.disconnect()
-  }, [])
 
   const winText =
     ui?.winner == null ? '' : (
@@ -927,16 +919,8 @@ export default function EightBall() {
   }
 
   return (
-    <GameBase dev={DEV}>
+    <GameBase dev={DEV} statusBelow={row}>
       <div className="flex h-dvh flex-col overflow-hidden pb-[max(12px,env(safe-area-inset-bottom))]">
-        <GlassToaster side="top" align="center" offset={toastAt} maxVisible={1} labels={{ less: '收起', clear: '清除' }} gather={false} className="pointer-events-none">
-          {() => (
-            <GlassToast className="pointer-events-none [&>button[aria-label=Close]]:hidden">
-              <GlassToastTitle />
-            </GlassToast>
-          )}
-        </GlassToaster>
-
         {/* Room for the top bar (Bar.tsx); in it, the two players in the middle and the settings at the end. */}
         <div aria-hidden className="h-(--bar) shrink-0" />
         {vs === 'online' && (

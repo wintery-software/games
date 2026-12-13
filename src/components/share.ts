@@ -1,6 +1,6 @@
 // Sharing a link to an online room or table.
 
-import { toast } from '@/components/liquid-glass/glass-toast'
+import { notify } from '@/components/status'
 
 /** The share sheet where there is one; else the link goes on the clipboard. */
 export async function share(url: string) {
@@ -25,5 +25,5 @@ export async function share(url: string) {
     document.execCommand('copy')
     t.remove()
   }
-  toast('链接已复制', { duration: 2000 })
+  notify('链接已复制')
 }
