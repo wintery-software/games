@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { CenterFocusIcon, Share03Icon, VolumeHighIcon, VolumeMute02Icon } from '@hugeicons/core-free-icons'
+import { CenterFocusIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
@@ -12,10 +12,9 @@ import RoomCanvas from '@/components/RoomCanvas'
 import GameBase from '@/components/GameBase'
 import { useReconnecting } from '@/components/status'
 import { cardsTuning } from '@/cards/tuning'
-import { BarEnd, BarMiddle } from '@/components/Bar'
+import { BarMiddle } from '@/components/Bar'
 import { isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { go, holdScreen, SCREENS } from '@/components/nav'
-import { share } from '@/components/share'
 import { CHIPS, DEAL_ORDER, LIMIT, SOLO, score, type Chip, type Move, type SeatView, type Snap, type TableEvent } from '@/cards/blackjack'
 import type { FromTable, Info, ToTable } from '@/cards/net'
 import { START } from '@/cards/net'
@@ -23,9 +22,8 @@ import { createTable, lastTable, seatName, tableToGoBackTo } from '@/cards/onlin
 import type { Room } from '@/cards/room'
 import { setSound } from '@/cards/sound'
 import { RoomLink, userId } from '@/game/room'
-import { loadSettings } from '@/game/settings'
 import { tilt } from '@/game/tilt'
-import { useTilt } from '@/components/useTilt'
+import { useSettings } from '@/components/useSettings'
 
 // Blackjack, at a table on the server (worker/cards.ts): alone, or with up to six others, each on
 // their own device, invited by the table's code. The chips are the account's (worker/auth.ts).
@@ -38,7 +36,6 @@ import { useTilt } from '@/components/useTilt'
 // seen as one held upright, from the player's own seat, with the other seats' row in the top bar and the
 // controls in a column at the right, the table framed in what they leave.
 
-const SOUND_KEY = 'games:blackjack'
 /** How high over the bottom the button back to one's own view sits, clear of the controls (CSS px). */
 const BOTTOM = 230
 /**
@@ -65,14 +62,6 @@ const LOOK_ACROSS = 2.4
 
 /** Wide pictures show the whole table, once others sit at it; narrow ones, a phone's, and alone, the player's own seat. */
 const whole = (w: number, h: number) => w / h >= 1 && !isLandscapePhone()
-
-function soundOn() {
-  try {
-    return (JSON.parse(localStorage.getItem(SOUND_KEY) ?? '{}') as { sound?: boolean }).sound !== false
-  } catch {
-    return true
-  }
-}
 
 /** A seat's hands, as a short line: each hand's total and how it came out. */
 function handsLine(seat: SeatView) {
@@ -138,9 +127,6 @@ function SeatButton({ name, seat, playing, online, ready, left }: { name: string
 
 export default function BlackjackOnline() {
   const [me] = useState(() => userId())
-  // The camera leans with the phone, as in every game (the player's choice, in the pool hall's settings).
-  const [leans] = useState(() => loadSettings().tilt)
-  useTilt(leans)
   const [code, setCode] = useState<string | null>(() => new URLSearchParams(location.search).get('table')?.toUpperCase() ?? null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   // The table this player's account still sits at, when they tried to sit here.
@@ -152,7 +138,9 @@ export default function BlackjackOnline() {
   const [up, setUp] = useState(true)
   useReconnecting(!up)
   const [idle, setIdle] = useState(true)
-  const [sound, setSoundState] = useState(soundOn)
+  // The sounds, as the player set them in the settings menu (GameBase).
+  const [{ effects }] = useSettings()
+  useEffect(() => setSound(effects), [effects])
   const [net, setNet] = useState<number | null>(null)
   const room = useRef<Room | null>(null)
   /** Fingers (or the mouse) down on the table: where each went down and was last. */
@@ -199,11 +187,6 @@ export default function BlackjackOnline() {
   useEffect(() => {
     if (!playing) setAskLeave(false)
   }, [playing])
-
-  useEffect(() => {
-    setSound(sound)
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
 
   // No table named (?table=<code>, an invitation): back to the one this player still sits at, or a new one.
   useEffect(() => {
@@ -419,13 +402,6 @@ export default function BlackjackOnline() {
     return () => removeEventListener('keydown', onKey)
   })
 
-  const toggleSound = () => {
-    const on = !sound
-    setSoundState(on)
-    setSound(on)
-    localStorage.setItem(SOUND_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(SOUND_KEY) ?? '{}'), sound: on }))
-  }
-
   // The row of other seats: those sat at, in the order cards go round; empty ones too while this player has no seat.
   const others = DEAL_ORDER.filter((s) => s !== seat && info?.players[s])
   // The free seats, offered on the table: to sit at, or, sat already and not in a round, to move to.
@@ -456,7 +432,7 @@ export default function BlackjackOnline() {
   })
 
   return (
-    <GameBase dev={DEV} statusBelow={strip}>
+    <GameBase dev={DEV} statusBelow={strip} room={code && !refusal ? { code, link: `${location.origin}/cards/blackjack/?table=${code}` } : null}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div
           className="absolute inset-0"
@@ -488,15 +464,6 @@ export default function BlackjackOnline() {
             label="21点牌桌"
           />
         </div>
-
-        <BarEnd>
-          {code && !refusal && (
-            <GlassButton size="lg" material="clear" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享牌桌 ${code}`} onClick={() => share(`${location.origin}/cards/blackjack/?table=${code}`)}>
-              <span className="font-mono text-[17px] tracking-[0.12em]">{code}</span>
-            </GlassButton>
-          )}
-          <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={sound ? VolumeHighIcon : VolumeMute02Icon} />} onClick={toggleSound} aria-label={sound ? '关闭声音' : '打开声音'} aria-pressed={sound} />
-        </BarEnd>
 
         {/* The other seats: under the top bar, or held sideways, in it. */}
         {sideways ? (

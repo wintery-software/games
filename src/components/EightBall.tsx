@@ -1,4 +1,4 @@
-import { ArrowLeft01Icon, EvilIcon, HashtagIcon, NeutralIcon, Settings01Icon, Share03Icon, SkullIcon, SmileIcon } from '@hugeicons/core-free-icons'
+import { EvilIcon, HashtagIcon, NeutralIcon, SkullIcon, SmileIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -8,9 +8,8 @@ import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
 import { GlassActionButton } from '@/components/liquid-glass/glass-action-button'
 import { GlassPopover, GlassPopoverContent, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
-import { GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSeparator, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
+import { GlassMenuCheckboxItem, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSeparator } from '@/components/liquid-glass/glass-menu'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
-import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { notify, useReconnecting } from '@/components/status'
 import Confetti from '@/components/Confetti'
@@ -24,12 +23,12 @@ import type { Match, Note, Ui } from '@/game/match'
 import type { FromRoom, Table } from '@/game/net'
 import { parseSeed, position } from '@/game/position'
 import { createRoom, lastRoom, RoomLink, roomToGoBackTo, userId } from '@/game/room'
-import { share } from '@/components/share'
 import type { Group } from '@/game/rules'
 import { tilt } from '@/game/tilt'
-import { useTilt } from '@/components/useTilt'
-import { CLOCKS, loadSettings, saveSettings, type Settings } from '@/game/settings'
-import { BarBack, BarEnd, BarMiddle } from '@/components/Bar'
+import { useCoarse } from '@/components/useCoarse'
+import { CLOCKS, type Settings } from '@/game/settings'
+import { useSettings } from '@/components/useSettings'
+import { BarMiddle } from '@/components/Bar'
 import { go as goTo } from '@/components/nav'
 import { enableMusic, preloadMusic, setEffects, setMusic, sound, unlock } from '@/game/sound'
 
@@ -156,18 +155,6 @@ function Power({ power, enabled, dark, button, onPower, onShoot }: { power: numb
   )
 }
 
-/** Touch screens: a finger is too big for the small ball, so a tap opens a large one. */
-function useCoarse() {
-  const [coarse, setCoarse] = useState(() => matchMedia('(pointer: coarse)').matches)
-  useEffect(() => {
-    const q = matchMedia('(pointer: coarse)')
-    const on = () => setCoarse(q.matches)
-    q.addEventListener('change', on)
-    return () => q.removeEventListener('change', on)
-  }, [])
-  return coarse
-}
-
 type SpinXY = { x: number; y: number }
 
 /**
@@ -255,6 +242,7 @@ function SpinFace({ spin, size, onSpin }: { spin: SpinXY; size: number; onSpin?:
 }
 
 function SpinPad({ spin, enabled, onSpin, onCover }: { spin: SpinXY; enabled: boolean; onSpin: (s: SpinXY) => void; onCover: (open: boolean) => void }) {
+  // Touch screens: a finger is too big for the small ball, so a tap opens a large one.
   const coarse = useCoarse()
   const dim = `transition-opacity duration-300 ${enabled ? '' : 'pointer-events-none opacity-50'}`
   if (!coarse) {
@@ -325,15 +313,6 @@ function waitForOpponent(vs: 'ai' | 'duo') {
   return new Promise<void>((done) => window.setTimeout(done, vs === 'ai' ? 600 : 0))
 }
 
-function RoomCode({ code }: { code: string }) {
-  return (
-    <GlassButton size="lg" material="clear" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${code}`} onClick={() => share(`${location.origin}/billiards/eight-ball/?room=${code}`)}>
-      <span className="font-normal text-slate-500 dark:text-slate-400">房间</span>
-      <span className="font-mono text-[17px] tracking-[0.12em]">{code}</span>
-    </GlassButton>
-  )
-}
-
 /** Comes in the way the controls do (.enter in global.css) while `show` is on, and goes the way it came. */
 function Pop({ show, delay = '0ms', children }: { show: boolean; delay?: string; children: React.ReactNode }) {
   const [mounted, setMounted] = useState(show)
@@ -364,27 +343,6 @@ const REFUSAL: Record<Refusal, string> = {
   replaced: '已在其他页面打开',
   failed: '无法创建房间',
   ended: '对方已退出游戏',
-}
-
-/**
- * Online, the back button asks first: step away (the game waits, and opening the online game
- * again goes back to it), or quit, which ends the room for both players.
- */
-function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover: (open: boolean) => void }) {
-  return (
-    <GlassDropdownMenu over="edge" onOpenChange={onCover}>
-      <GlassDropdownMenuTrigger className="h-12 w-12 px-0" aria-label="返回">
-        <HugeiconsIcon icon={ArrowLeft01Icon} />
-      </GlassDropdownMenuTrigger>
-      {/* The harmless one first: it opens where the button was, under a second tap. */}
-      <GlassDropdownMenuContent side="bottom" align="start">
-        <GlassDropdownMenuItem onSelect={() => goTo('/billiards/')}>暂时离开</GlassDropdownMenuItem>
-        <GlassDropdownMenuItem destructive onSelect={onQuit}>
-          退出游戏
-        </GlassDropdownMenuItem>
-      </GlassDropdownMenuContent>
-    </GlassDropdownMenu>
-  )
 }
 
 /** A level's own colour, where it has one: the unbeatable computer's name is a deep red. */
@@ -471,12 +429,12 @@ function SeedPicker({ text, seed, onText, onApply, onCover }: { text: string; se
 }
 
 /**
- * The game's settings, in a menu from the header: this player's, then the game's (the lines after
- * contact, the shot clock; the computer's level is chosen above the table, before the game). The
- * game's hold still while a game is played, in every mode; online they are the room's, which only
- * its creator can change.
+ * The game's own items in the settings menu (GameBase), after the ones every game shares: this player's
+ * strike button, then the game's settings (the lines after contact, the shot clock; the computer's level
+ * is chosen above the table, before the game). The game's hold still while a game is played, in every
+ * mode; online they are the room's, which only its creator can change.
  */
-function SettingsMenu({
+function GameItems({
   settings,
   onChange,
   assist,
@@ -484,9 +442,7 @@ function SettingsMenu({
   clock,
   onClock,
   roomLocked,
-  onCover,
 }: {
-  onCover: (open: boolean) => void
   settings: Settings
   onChange: (s: Partial<Settings>) => void
   /** The lines after contact, in force. */
@@ -497,47 +453,30 @@ function SettingsMenu({
   onClock: (seconds: number) => void
   roomLocked: boolean
 }) {
-  const coarse = useCoarse()
   return (
-    <GlassMenu onOpenChange={(open) => onCover(open)}>
-      <GlassMenuTrigger aria-label="设置" className="w-12 px-0">
-        <HugeiconsIcon icon={Settings01Icon} />
-      </GlassMenuTrigger>
-      <GlassMenuContent align="end">
-        <GlassMenuCheckboxItem value="music" checked={settings.music} onCheckedChange={(v) => onChange({ music: v })}>
-          音乐
-        </GlassMenuCheckboxItem>
-        <GlassMenuCheckboxItem value="effects" checked={settings.effects} onCheckedChange={(v) => onChange({ effects: v })}>
-          音效
-        </GlassMenuCheckboxItem>
-        <GlassMenuCheckboxItem value="shootButton" checked={settings.shootButton} onCheckedChange={(v) => onChange({ shootButton: v })}>
-          击球按钮
-        </GlassMenuCheckboxItem>
-        {coarse && (
-          <GlassMenuCheckboxItem value="tilt" checked={settings.tilt} onCheckedChange={(v) => onChange({ tilt: v })}>
-            重力感应
-          </GlassMenuCheckboxItem>
-        )}
-        <GlassMenuSeparator />
-        <GlassMenuCheckboxItem value="assist" disabled={roomLocked} checked={assist} onCheckedChange={onAssist}>
-          击球辅助线
-        </GlassMenuCheckboxItem>
-        <GlassMenuSeparator />
-        <GlassMenuGroup>
-          <GlassMenuLabel>倒计时</GlassMenuLabel>
-          <GlassMenuRadioGroup value={String(clock)} onValueChange={(v) => onClock(Number(v))}>
-            <GlassMenuRadioItem value="0" disabled={roomLocked}>
-              关
+    <>
+      <GlassMenuCheckboxItem value="shootButton" checked={settings.shootButton} onCheckedChange={(v) => onChange({ shootButton: v })}>
+        击球按钮
+      </GlassMenuCheckboxItem>
+      <GlassMenuSeparator />
+      <GlassMenuCheckboxItem value="assist" disabled={roomLocked} checked={assist} onCheckedChange={onAssist}>
+        击球辅助线
+      </GlassMenuCheckboxItem>
+      <GlassMenuSeparator />
+      <GlassMenuGroup>
+        <GlassMenuLabel>倒计时</GlassMenuLabel>
+        <GlassMenuRadioGroup value={String(clock)} onValueChange={(v) => onClock(Number(v))}>
+          <GlassMenuRadioItem value="0" disabled={roomLocked}>
+            关
+          </GlassMenuRadioItem>
+          {CLOCKS.map((n) => (
+            <GlassMenuRadioItem key={n} value={String(n)} disabled={roomLocked}>
+              {n} 秒
             </GlassMenuRadioItem>
-            {CLOCKS.map((n) => (
-              <GlassMenuRadioItem key={n} value={String(n)} disabled={roomLocked}>
-                {n} 秒
-              </GlassMenuRadioItem>
-            ))}
-          </GlassMenuRadioGroup>
-        </GlassMenuGroup>
-      </GlassMenuContent>
-    </GlassMenu>
+          ))}
+        </GlassMenuRadioGroup>
+      </GlassMenuGroup>
+    </>
   )
 }
 
@@ -568,13 +507,7 @@ export default function EightBall() {
   const [refusal, setRefusal] = useState<Refusal | null>(null)
   const link = useRef<RoomLink | null>(null)
 
-  const [settings, setSettings] = useState(loadSettings)
-  const change = (p: Partial<Settings>) =>
-    setSettings((s) => {
-      const next = { ...s, ...p }
-      saveSettings(next)
-      return next
-    })
+  const [settings, change] = useSettings()
 
   // Who is who, and no more: the turn pill shows whose turn it is (the computer's level is chosen
   // before the game, and its colour marks the hardest).
@@ -789,8 +722,6 @@ export default function EightBall() {
     })
 
   useEffect(() => setMusic(settings.music), [settings.music])
-  // The 3D camera leans with the phone.
-  useTilt(settings.tilt)
   useEffect(() => {
     setEffects(settings.effects)
     if (match.current) match.current.soundOn = settings.effects
@@ -926,11 +857,20 @@ export default function EightBall() {
   }
 
   return (
-    <GameBase dev={DEV} statusBelow={row}>
+    <GameBase
+      dev={DEV}
+      statusBelow={row}
+      // Online, before the game: the room's code and its link, to send to the other player.
+      room={vs === 'online' && code && !started ? { code, link: `${location.origin}/billiards/eight-ball/?room=${code}` } : null}
+      music
+      menu={<GameItems settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />}
+      onQuit={vs === 'online' ? quit : undefined}
+      onCover={(o) => match.current?.setCovered(o)}
+    >
       {/* A phone held sideways (landscape-phone, components/layout.ts): the table between two columns, the
           target balls and the spin at the left, the rest at the right, the power at the bottom of it. */}
       <div className="flex h-dvh flex-col overflow-hidden pb-[max(12px,env(safe-area-inset-bottom))] landscape-phone:relative landscape-phone:block landscape-phone:pb-0">
-        {/* Room for the top bar (Bar.tsx); in it, the two players in the middle and the settings at the end. */}
+        {/* Room for the top bar (Bar.tsx); in it, the two players in the middle (the rest is GameBase's). */}
         <div aria-hidden className="h-(--bar) shrink-0" />
         {sideways && (
           <div className="absolute top-[calc(var(--bar)+8px)] left-[max(12px,env(safe-area-inset-left))] z-10 flex w-16 justify-center">
@@ -938,11 +878,6 @@ export default function EightBall() {
               {ui && ui.winner === null && <Targets balls={ui.targets} upright />}
             </div>
           </div>
-        )}
-        {vs === 'online' && (
-          <BarBack>
-            <LeaveMenu onQuit={quit} onCover={(o) => match.current?.setCovered(o)} />
-          </BarBack>
         )}
         <BarMiddle>
           <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
@@ -958,9 +893,6 @@ export default function EightBall() {
             />
           </div>
         </BarMiddle>
-        <BarEnd>
-          <SettingsMenu onCover={(o) => match.current?.setCovered(o)} settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />
-        </BarEnd>
 
         {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
         <div
@@ -979,12 +911,6 @@ export default function EightBall() {
             <div inert={started} className={`leave flex items-center gap-2 landscape-phone:flex-col landscape-phone:items-end ${started ? 'leave-out' : ''}`}>
               {vs === 'ai' && <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />}
               <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />
-            </div>
-          )}
-          {/* Online, before the game: the room's code and its link, to send to the other player. */}
-          {vs === 'online' && code && readyShown && (
-            <div inert={started} className={`leave ${started ? 'leave-out' : ''}`}>
-              <RoomCode code={code} />
             </div>
           )}
         </div>
