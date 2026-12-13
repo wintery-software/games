@@ -52,6 +52,7 @@ Every game has its own layout for each screen: a computer's, a phone held uprigh
 
 - A phone held sideways is `(orientation: landscape) and (max-height: 540px)`: the `landscape-phone:` variant in CSS (`src/styles/global.css`), and `LANDSCAPE_PHONE`, `isLandscapePhone()` and `useLandscapePhone()` in script (`src/components/layout.ts`). Never write the query again.
 - Held sideways, a game's top bar becomes a column at the left (`Bar.tsx`): the way back at the top, the settings at the bottom. The game keeps clear of `var(--side)`, the column's right edge: its top things go in a column beside it, its controls in a column at the right, and the table takes the screen's full height between them.
+- A game's controls, every button that acts in it (its moves, ready, again, skip, back to one's own view, a seed), go in the bar at the foot held upright and in the column at the right held sideways; none float over the table. The top bar's middle is for the game's state (whose turn, the seats) and the level chosen before a game.
 - Check each layout on a phone, both ways round, before a game is done.
 
 ## Look and copy
