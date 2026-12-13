@@ -16,7 +16,7 @@ import { go, SCREENS, screenOf } from '@/components/nav'
 import { share } from '@/components/share'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
-import { useTilt } from '@/components/useTilt'
+import { TILT_ENABLED, useTilt } from '@/components/useTilt'
 import { renderingTuning } from '@/game/rendering'
 import type { DevConfig } from '@/game/tunable'
 
@@ -64,7 +64,7 @@ export default function GameBase({
 }) {
   const [settings] = useSettings()
   // The 3D camera leans with the phone, in every game.
-  useTilt(settings.tilt)
+  useTilt(TILT_ENABLED && settings.tilt)
   const [at, setAt] = useState(16)
   useEffect(() => {
     const fit = () => {
@@ -157,7 +157,7 @@ function SettingsMenu({ music, onCover, children }: { music: boolean; onCover?: 
           <GlassMenuCheckboxItem value="effects" checked={settings.effects} onCheckedChange={(v) => change({ effects: v })}>
             音效
           </GlassMenuCheckboxItem>
-          {coarse && (
+          {TILT_ENABLED && coarse && (
             <GlassMenuCheckboxItem value="tilt" checked={settings.tilt} onCheckedChange={(v) => change({ tilt: v })}>
               重力感应
             </GlassMenuCheckboxItem>

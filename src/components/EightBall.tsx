@@ -460,7 +460,7 @@ function SeedPicker({ text, seed, onText, onApply, onCover }: { text: string; se
         <HugeiconsIcon icon={HashtagIcon} />
         {seed}
       </GlassPopoverTrigger>
-      <GlassPopoverContent over="edge" side="bottom" align="end">
+      <GlassPopoverContent over="edge" side="top" align="end">
         <GlassInput
           aria-label="种子"
           placeholder="种子"
@@ -914,6 +914,20 @@ export default function EightBall() {
     window.setTimeout(() => match.current?.newGame(from.current), 450)
   }
 
+  // Before a game against the computer, its level, where whose turn it is shows once the game is on (held sideways,
+  // from the left of the game's column, wider than it, over the table before the game).
+  const levelEl = vs === 'ai' && readyShown && (
+    <div inert={started} className={`leave justify-self-center landscape-phone:absolute landscape-phone:top-0 landscape-phone:left-0 ${started ? 'leave-out' : ''}`}>
+      <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />
+    </div>
+  )
+  /** Whose turn it is, and before the game the computer's level, in one place. */
+  const top = (turn: React.ReactNode) => (
+    <div className="grid items-center [&>*]:col-start-1 [&>*]:row-start-1">
+      {turn}
+      {levelEl}
+    </div>
+  )
   const turnEl = (
     <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
             <Turn
@@ -947,12 +961,12 @@ export default function EightBall() {
       <div className="flex h-dvh flex-col overflow-hidden pb-[max(12px,env(safe-area-inset-bottom))] landscape-phone:relative landscape-phone:block landscape-phone:pb-0">
         {/* Room for the top bar (Bar.tsx); in it, the two players in the middle (the rest is GameBase's). */}
         <div aria-hidden className="h-(--bar) shrink-0" />
-        {/* Whose turn: in the middle of the top bar, or held sideways, at the top of the game's column left of the table
-            (right of the bar's column, var(--side)). */}
+        {/* Whose turn (before a game against the computer, its level): in the middle of the top bar, or held sideways, at
+            the top of the game's column left of the table (right of the bar's column, var(--side)). */}
         {sideways ? (
-          <div className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] z-10 flex w-24 justify-center">{turnEl}</div>
+          <div className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] z-10 flex w-24 justify-center">{top(<div className="justify-self-center">{turnEl}</div>)}</div>
         ) : (
-          <BarMiddle>{turnEl}</BarMiddle>
+          <BarMiddle>{top(<div className="justify-self-center">{turnEl}</div>)}</BarMiddle>
         )}
 
         {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
@@ -966,12 +980,6 @@ export default function EightBall() {
           <Pop show={over} delay="250ms">
             <GlassCard className="flex h-10 items-center rounded-full px-5 text-[15px] font-semibold">{winText}</GlassCard>
           </Pop>
-          {vs !== 'online' && readyShown && (
-            <div inert={started} className={`leave flex items-center gap-2 landscape-phone:flex-col landscape-phone:items-start ${started ? 'leave-out' : ''}`}>
-              {vs === 'ai' && <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />}
-              <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />
-            </div>
-          )}
         </div>
 
         <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1 landscape-phone:absolute landscape-phone:top-(--bar) landscape-phone:bottom-0 landscape-phone:left-[calc(var(--side)+112px)] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+88px)] landscape-phone:p-0">
@@ -983,9 +991,6 @@ export default function EightBall() {
                     {replay.shot} / {replay.of}
                   </span>
                 </GlassCard>
-                <GlassButton size="md" material="clear" onClick={() => match.current?.skipReplay()}>
-                  跳过
-                </GlassButton>
               </div>
             </Pop>
           </div>
@@ -1013,8 +1018,16 @@ export default function EightBall() {
               <Power power={ui?.power ?? 0} enabled={canControl} dark={dark} button={settings.shootButton} upright={sideways} onPower={(p) => match.current?.setPower(p)} onShoot={() => match.current?.shoot()} />
             </div>
           </div>
+          {/* Before the game, with the ready button: skipping the replay of the last one, and the seed (a controls' row,
+              or held sideways, a column at the foot of theirs). */}
           {readyShown && (
-            <div inert={started} className={`leave pointer-events-auto self-center justify-self-center landscape-phone:self-end landscape-phone:justify-self-end ${started ? 'leave-out' : ''}`}>
+            <div inert={started} className={`leave pointer-events-auto flex items-center gap-2 self-center justify-self-center landscape-phone:flex-col landscape-phone:items-end landscape-phone:self-end landscape-phone:justify-self-end ${started ? 'leave-out' : ''}`}>
+              <Pop show={!started && !!ui?.replay}>
+                <GlassButton size="lg" material="clear" onClick={() => match.current?.skipReplay()}>
+                  跳过
+                </GlassButton>
+              </Pop>
+              {vs !== 'online' && <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />}
               {/* No `sweep`: the page stays still, as it does for the notes. */}
               <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" successLabel="开始" onAction={ready}>
                 准备
