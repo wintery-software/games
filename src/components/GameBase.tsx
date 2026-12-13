@@ -1,8 +1,8 @@
-import { type ReactNode, type RefObject, useEffect, useState } from 'react'
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react'
 import { ArrowLeft01Icon, Settings01Icon, Share03Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { BarBack, BarEnd } from '@/components/Bar'
+import { BarBack, BarEnd, BarMiddle } from '@/components/Bar'
 import { rename, signOut, useAccount } from '@/components/account'
 import DevPanel from '@/components/DevPanel'
 import { GlassButton } from '@/components/liquid-glass'
@@ -33,6 +33,13 @@ const STATUS_GAP = 12
 export type Room = { code: string; link: string }
 
 /**
+ * A thing a game hands GameBase to place, in both its forms, always: as it is laid out on a phone held upright
+ * (and on a larger screen), and on a phone held sideways (landscape-phone, layout.ts), where only round 48 px
+ * icon buttons fit the columns. GameBase shows the one the screen calls for.
+ */
+export type Forms = { upright: ReactNode; sideways: ReactNode }
+
+/**
  * What every game's screen is set in: the game; its status, in toasts, the same in every game (see
  * status.ts), at the top in the middle, just under `statusBelow` (the game's own top row; under the bar
  * without one); and on the dev server the panel (the same for every game), with the settings every game
@@ -42,6 +49,11 @@ export type Room = { code: string; link: string }
  * away or to quit the room); at the end the room's code to share (`room`, while others may still join),
  * then the settings menu: the player's settings every game shares (`music` for a game that has music),
  * then the game's own items (`menu`). `onCover` hears a menu open over the game, and close.
+ *
+ * The game's own things, each in both its forms (Forms): `middle`, in the middle of the top bar, or held sideways
+ * at the top right of the bar's column; `controls`, the game's actions, in a bar at the foot of the screen (its
+ * height is var(--foot), for the game to keep clear of), or held sideways in a column at the right, the bar's
+ * column mirrored (var(--end) is where it begins, from the right; global.css).
  */
 export default function GameBase({
   dev,
@@ -49,6 +61,8 @@ export default function GameBase({
   room,
   music = false,
   menu,
+  middle,
+  controls,
   onQuit,
   onCover,
   children,
@@ -58,11 +72,14 @@ export default function GameBase({
   room?: Room | null
   music?: boolean
   menu?: ReactNode
+  middle?: Forms
+  controls?: Forms
   onQuit?: () => void
   onCover?: (open: boolean) => void
   children: ReactNode
 }) {
   const [settings] = useSettings()
+  const sideways = useLandscapePhone()
   // The 3D camera leans with the phone, in every game.
   useTilt(TILT_ENABLED && settings.tilt)
   const [at, setAt] = useState(16)
@@ -88,6 +105,13 @@ export default function GameBase({
         )}
       </GlassToaster>
       {children}
+      {middle &&
+        (sideways ? (
+          <div className="pointer-events-none fixed top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] z-20 [&>*]:pointer-events-auto">{middle.sideways}</div>
+        ) : (
+          <BarMiddle>{middle.upright}</BarMiddle>
+        ))}
+      {controls && (sideways ? <EndColumn>{controls.sideways}</EndColumn> : <Foot>{controls.upright}</Foot>)}
       {onQuit && (
         <BarBack>
           <LeaveMenu onQuit={onQuit} onCover={onCover} />
@@ -101,6 +125,36 @@ export default function GameBase({
       </BarEnd>
       {DEV_PANEL && dev && <DevPanel config={{ ...dev, tunables: [renderingTuning, ...dev.tunables] }} />}
     </>
+  )
+}
+
+/** The game's controls at the foot of the screen; their height is var(--foot) on the page. */
+function Foot({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const root = document.documentElement.style
+    const ro = new ResizeObserver(() => root.setProperty('--foot', `${Math.ceil(el.getBoundingClientRect().height)}px`))
+    ro.observe(el)
+    return () => {
+      ro.disconnect()
+      root.removeProperty('--foot')
+    }
+  }, [])
+  return (
+    <div ref={box} className="pointer-events-none fixed inset-x-0 bottom-0 z-20 flex flex-col items-center px-3 pt-1 pb-[calc(max(12px,env(safe-area-inset-bottom))+8px)] [&>*]:pointer-events-auto">
+      {children}
+    </div>
+  )
+}
+
+/** Held sideways, the game's controls in a column at the right, as the bar's column is at the left (Bar.tsx). */
+function EndColumn({ children }: { children: ReactNode }) {
+  return (
+    <div className="pointer-events-none fixed top-0 right-0 bottom-0 z-20 flex flex-col items-end justify-end gap-2 pt-[max(8px,env(safe-area-inset-top))] pr-[max(12px,env(safe-area-inset-right))] pb-[max(8px,env(safe-area-inset-bottom))] [&>*]:pointer-events-auto">
+      {children}
+    </div>
   )
 }
 

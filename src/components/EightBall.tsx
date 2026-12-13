@@ -1,4 +1,4 @@
-import { EvilIcon, HashtagIcon, NeutralIcon, SkullIcon, SmileIcon } from '@hugeicons/core-free-icons'
+import { EvilIcon, HashtagIcon, HourglassIcon, NeutralIcon, NextIcon, PlayIcon, Refresh01Icon, SkullIcon, SmileIcon, Target02Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -8,7 +8,7 @@ import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
 import { GlassActionButton } from '@/components/liquid-glass/glass-action-button'
 import { GlassPopover, GlassPopoverContent, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
-import { GlassMenuCheckboxItem, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSeparator } from '@/components/liquid-glass/glass-menu'
+import { GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSeparator, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { notify, useReconnecting } from '@/components/status'
@@ -28,7 +28,6 @@ import { tilt } from '@/game/tilt'
 import { useCoarse } from '@/components/useCoarse'
 import { CLOCKS, type Settings } from '@/game/settings'
 import { useSettings } from '@/components/useSettings'
-import { BarMiddle } from '@/components/Bar'
 import { go as goTo } from '@/components/nav'
 import { enableMusic, preloadMusic, setEffects, setMusic, sound, unlock } from '@/game/sound'
 
@@ -147,14 +146,17 @@ function Power({ power, enabled, dark, button, upright, onPower, onShoot }: { po
         <GlassButton
           size="lg"
           material="tinted"
-          className={`bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950 ${upright ? '' : 'order-last'}`}
+          // Held sideways, in the controls' column: the icon alone.
+          className={`bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950 ${upright ? 'w-12 !px-0' : 'order-last'}`}
+          icon={upright ? <HugeiconsIcon icon={Target02Icon} /> : undefined}
+          aria-label={upright ? '击球' : undefined}
           disabled={power < 0.02}
           onClick={() => {
             unlock()
             onShoot()
           }}
         >
-          击球
+          {upright ? null : '击球'}
         </GlassButton>
       )}
       {upright ? (
@@ -448,6 +450,56 @@ function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => 
       options={LEVELS.map((l) => ({ value: l, label: levelLabel(l, `电脑 (${LEVEL_NAME[l]})`) }))}
       value={level}
       onValueChange={(v) => v && onLevel(v as Level)}
+    />
+  )
+}
+
+/** Held sideways, the computer's level as its face alone, in a round button; the levels in a menu. */
+function LevelMenu({ level, onLevel, onCover }: { level: Level; onLevel: (l: Level) => void; onCover: (open: boolean) => void }) {
+  return (
+    <GlassMenu onOpenChange={onCover}>
+      <GlassMenuTrigger aria-label={`电脑难度 ${LEVEL_NAME[level]}`} className={`w-12 px-0 ${LEVEL_TONE[level] ?? ''}`}>
+        <HugeiconsIcon icon={LEVEL_FACE[level]} />
+      </GlassMenuTrigger>
+      <GlassMenuContent side="left" align="end">
+        <GlassMenuGroup>
+          <GlassMenuLabel>电脑难度</GlassMenuLabel>
+          <GlassMenuRadioGroup value={level} onValueChange={(v) => v && onLevel(v as Level)}>
+            {LEVELS.map((l) => (
+              <GlassMenuRadioItem key={l} value={l}>
+                {levelLabel(l, LEVEL_NAME[l])}
+              </GlassMenuRadioItem>
+            ))}
+          </GlassMenuRadioGroup>
+        </GlassMenuGroup>
+      </GlassMenuContent>
+    </GlassMenu>
+  )
+}
+
+/**
+ * Held sideways, an action in a round button, its icon alone (GlassActionButton has no upright form): while it
+ * runs an hourglass, once done a check.
+ */
+function RoundAction({ label, icon, onAction }: { label: string; icon: typeof PlayIcon; onAction: () => unknown }) {
+  const [state, setState] = useState<'idle' | 'pending' | 'done'>('idle')
+  return (
+    <GlassButton
+      size="lg"
+      material="tinted"
+      className="w-12 !px-0 bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950"
+      icon={<HugeiconsIcon icon={state === 'pending' ? HourglassIcon : state === 'done' ? Tick02Icon : icon} />}
+      aria-label={label}
+      disabled={state !== 'idle'}
+      onClick={async () => {
+        setState('pending')
+        try {
+          await onAction()
+          setState('done')
+        } catch {
+          setState('idle')
+        }
+      }}
     />
   )
 }
@@ -943,7 +995,7 @@ export default function EightBall() {
       {levelEl}
     </div>
   )
-  const turnEl = (
+  const turnEl = (upright: boolean) => (
     <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '300ms' } as React.CSSProperties}>
             <Turn
               names={names}
@@ -954,10 +1006,78 @@ export default function EightBall() {
               deadline={started && ui?.phase === 'aim' && ui.winner === null ? (vs === 'online' ? deadline : ui.deadline) : null}
               total={clock}
               thinking={started && !!ui?.thinking && ui.winner === null}
-      upright={sideways}
+              upright={upright}
             />
           </div>
   )
+  const seedEl = vs !== 'online' && <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />
+  const spinEl = <SpinPad spin={ui?.spin ?? { x: 0, y: 0 }} enabled={canControl} onSpin={(s) => match.current?.setSpin(s)} onCover={(o) => match.current?.setCovered(o)} />
+  const powerEl = (upright: boolean) => (
+    <Power power={ui?.power ?? 0} enabled={canControl} dark={dark} button={settings.shootButton} upright={upright} onPower={(p) => match.current?.setPower(p)} onShoot={() => match.current?.shoot()} />
+  )
+  const enter = (delay: string, el: React.ReactNode) => (
+    <div className={`enter ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': delay } as React.CSSProperties}>
+      {el}
+    </div>
+  )
+  // The controls, in both their forms (GameBase): in one place, the ready button first; once both sides are ready, it
+  // leaves and the spin and the power come in (.enter, .leave in global.css); once the game is over, they step aside
+  // for another game. Each form keeps them all in one cell, so the place keeps its size throughout.
+  const controls = {
+    upright: (
+      <div className="grid w-full [&>*]:col-start-1 [&>*]:row-start-1">
+        <div inert={!started || over} className={`leave flex items-center justify-center gap-5 ${over ? 'leave-out' : ''}`}>
+          {enter('380ms', spinEl)}
+          {enter('460ms', powerEl(false))}
+        </div>
+        {/* Before the game, with the ready button: skipping the replay of the last one, and the seed. */}
+        {readyShown && (
+          <div inert={started} className={`leave flex items-center gap-2 self-center justify-self-center ${started ? 'leave-out' : ''}`}>
+            <Pop show={!started && !!ui?.replay}>
+              <GlassButton size="lg" material="clear" onClick={() => match.current?.skipReplay()}>
+                跳过
+              </GlassButton>
+            </Pop>
+            {seedEl}
+            {/* No `sweep`: the page stays still, as it does for the notes. */}
+            <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" successLabel="开始" onAction={ready}>
+              准备
+            </GlassActionButton>
+          </div>
+        )}
+        <div className="self-center justify-self-center">
+          <Pop show={over} delay="700ms">
+            <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" onAction={again}>
+              再来一局
+            </GlassActionButton>
+          </Pop>
+        </div>
+      </div>
+    ),
+    // Round icon buttons, stacked at the foot of the column: the spin over the power, which runs downwards; before the
+    // game, the computer's level, the seed and the ready button.
+    sideways: (
+      <div className="grid justify-items-end [&>*]:col-start-1 [&>*]:row-start-1 [&>*]:self-end">
+        <div inert={!started || over} className={`leave flex flex-col items-center gap-3 ${over ? 'leave-out' : ''}`}>
+          {enter('380ms', spinEl)}
+          {enter('460ms', powerEl(true))}
+        </div>
+        {readyShown && (
+          <div inert={started} className={`leave flex flex-col items-end gap-2 ${started ? 'leave-out' : ''}`}>
+            <Pop show={!started && !!ui?.replay}>
+              <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={NextIcon} />} aria-label="跳过" onClick={() => match.current?.skipReplay()} />
+            </Pop>
+            {vs === 'ai' && <LevelMenu level={settings.level} onLevel={(level) => change({ level })} onCover={(o) => match.current?.setCovered(o)} />}
+            {seedEl}
+            <RoundAction label="准备" icon={PlayIcon} onAction={ready} />
+          </div>
+        )}
+        <Pop show={over} delay="700ms">
+          <RoundAction label="再来一局" icon={Refresh01Icon} onAction={again} />
+        </Pop>
+      </div>
+    ),
+  }
 
   return (
     <GameBase
@@ -967,22 +1087,22 @@ export default function EightBall() {
       room={vs === 'online' && code && !started ? { code, link: `${location.origin}/billiards/eight-ball/?room=${code}` } : null}
       music
       menu={<GameItems settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />}
+      // Whose turn (before a game against the computer, its level): in the middle of the top bar, or held sideways, at
+      // the top of the game's column left of the table.
+      middle={{
+        upright: top(<div className="justify-self-center">{turnEl(false)}</div>),
+        sideways: <div className="flex w-24 justify-center">{top(<div className="justify-self-center">{turnEl(true)}</div>)}</div>,
+      }}
+      controls={controls}
       onQuit={vs === 'online' ? quit : undefined}
       onCover={(o) => match.current?.setCovered(o)}
     >
       {/* A phone held sideways (landscape-phone, components/layout.ts): the table the screen's height, between the
           top bar's column (Bar.tsx) and the game's at the left (whose turn, the target balls, the choices before the
           game) and the controls' at the right (the spin, the power, the buttons). */}
-      <div className="flex h-dvh flex-col overflow-hidden pb-[max(12px,env(safe-area-inset-bottom))] landscape-phone:relative landscape-phone:block landscape-phone:pb-0">
+      <div className="flex h-dvh flex-col overflow-hidden landscape-phone:relative landscape-phone:block">
         {/* Room for the top bar (Bar.tsx); in it, the two players in the middle (the rest is GameBase's). */}
         <div aria-hidden className="h-(--bar) shrink-0" />
-        {/* Whose turn (before a game against the computer, its level): in the middle of the top bar, or held sideways, at
-            the top of the game's column left of the table (right of the bar's column, var(--side)). */}
-        {sideways ? (
-          <div className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] z-10 flex w-24 justify-center">{top(<div className="justify-self-center">{turnEl}</div>)}</div>
-        ) : (
-          <BarMiddle>{top(<div className="justify-self-center">{turnEl}</div>)}</BarMiddle>
-        )}
 
         {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
         <div
@@ -997,7 +1117,7 @@ export default function EightBall() {
           </Pop>
         </div>
 
-        <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1 landscape-phone:absolute landscape-phone:top-(--bar) landscape-phone:bottom-0 landscape-phone:left-[calc(var(--side)+112px)] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+88px)] landscape-phone:p-0">
+        <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1 landscape-phone:absolute landscape-phone:top-(--bar) landscape-phone:bottom-0 landscape-phone:left-[calc(var(--side)+112px)] landscape-phone:right-[calc(var(--end)+8px)] landscape-phone:p-0">
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center [&_button]:pointer-events-auto">
             <Pop show={!started && !!ui?.replay}>
               <div className="flex items-center gap-2">
@@ -1022,43 +1142,8 @@ export default function EightBall() {
           />
         </main>
 
-        {/* One place at the bottom: the ready button first; once both sides are ready, it leaves and the controls come in (.enter, .leave in global.css). */}
-        {/* Held sideways: a column at the right, the spin over the power (upright), the buttons at its foot. */}
-        <div className="grid px-3 pt-1 pb-2 [&>*]:col-start-1 [&>*]:row-start-1 landscape-phone:pointer-events-none landscape-phone:absolute landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:bottom-[max(12px,env(safe-area-inset-bottom))] landscape-phone:z-10 landscape-phone:justify-items-end landscape-phone:p-0">
-          <div inert={!started || over} className={`leave flex items-center justify-center gap-5 landscape-phone:w-20 landscape-phone:flex-col landscape-phone:gap-3 ${over ? 'leave-out' : ''}`}>
-            <div className={`enter pointer-events-auto ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '380ms' } as React.CSSProperties}>
-              <SpinPad spin={ui?.spin ?? { x: 0, y: 0 }} enabled={canControl} onSpin={(s) => match.current?.setSpin(s)} onCover={(o) => match.current?.setCovered(o)} />
-            </div>
-            <div className={`enter pointer-events-auto ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '460ms' } as React.CSSProperties}>
-              <Power power={ui?.power ?? 0} enabled={canControl} dark={dark} button={settings.shootButton} upright={sideways} onPower={(p) => match.current?.setPower(p)} onShoot={() => match.current?.shoot()} />
-            </div>
-          </div>
-          {/* Before the game, with the ready button: skipping the replay of the last one, and the seed (a controls' row,
-              or held sideways, a column at the foot of theirs). */}
-          {readyShown && (
-            <div inert={started} className={`leave pointer-events-auto flex items-center gap-2 self-center justify-self-center landscape-phone:flex-col landscape-phone:items-end landscape-phone:self-end landscape-phone:justify-self-end ${started ? 'leave-out' : ''}`}>
-              <Pop show={!started && !!ui?.replay}>
-                <GlassButton size="lg" material="clear" onClick={() => match.current?.skipReplay()}>
-                  跳过
-                </GlassButton>
-              </Pop>
-              {sideways && vs === 'ai' && <LevelSelect level={settings.level} onLevel={(level) => change({ level })} />}
-              {vs !== 'online' && <SeedPicker text={seedText} seed={seed} onText={setSeedText} onApply={applySeed} onCover={(o) => match.current?.setCovered(o)} />}
-              {/* No `sweep`: the page stays still, as it does for the notes. */}
-              <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" successLabel="开始" onAction={ready}>
-                准备
-              </GlassActionButton>
-            </div>
-          )}
-          {/* The game is over: the controls step aside for another game. */}
-          <div className="pointer-events-auto self-center justify-self-center landscape-phone:self-end landscape-phone:justify-self-end">
-            <Pop show={over} delay="700ms">
-              <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" onAction={again}>
-                再来一局
-              </GlassActionButton>
-            </Pop>
-          </div>
-        </div>
+        {/* Room for the controls at the foot (GameBase). */}
+        <div aria-hidden className="h-(--foot) shrink-0 landscape-phone:hidden" />
 
         <Confetti shots={confetti} />
 

@@ -275,11 +275,13 @@ html {
   }
 }
 /* A game held sideways: its bar is a column at the left (Bar.tsx), so nothing is left at the top but the edge;
-   --side is where the column ends, for the game to keep clear of. */
+   --side is where the column ends, for the game to keep clear of. Its controls are a column at the right
+   (GameBase.tsx), the bar's mirrored: --end is where that column begins, from the right. */
 :root:has(header[data-game]) {
   @variant landscape-phone {
     --bar: env(safe-area-inset-top, 0px);
     --side: calc(max(12px, env(safe-area-inset-left)) + 48px);
+    --end: calc(max(12px, env(safe-area-inset-right)) + 48px);
   }
 }
 @keyframes bar-in {
