@@ -242,7 +242,7 @@ export class Renderer {
     ctx.font = '500 15px Geist, ui-sans-serif, sans-serif'
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText('需要 WebGL 2', this.w / 2, this.h / 2)
+    ctx.fillText('浏览器不支持 WebGL 2', this.w / 2, this.h / 2)
   }
 
   /** The ring round a cue ball in hand (and the head's area, when it must go there), and the aim's guide. */

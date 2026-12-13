@@ -43,7 +43,7 @@ type NoteBody = Note extends infer N ? (N extends Note ? Omit<N, 'id'> : never) 
 
 const FOUL: Record<Foul, string> = {
   scratch: '母球落袋',
-  miss: '未碰到球',
+  miss: '空杆',
   wrong: '先碰非目标球',
   rail: '无球碰库',
   timeout: '超时',
@@ -969,10 +969,10 @@ export class Match {
       if (v.rerack) {
         this.renderer.newRack()
         this.aimAtRack()
-        this.note({ kind: 'rerack', text: '开球无效 · 换人开球' })
+        this.note({ kind: 'rerack', text: '开球无效 · 对方重新开球' })
       } else {
         if (v.foul) this.note({ kind: 'foul', who: shooter, detail: FOUL[v.foul], text: `${shooter} 犯规 · ${FOUL[v.foul]}` })
-        else if (v.assign) this.note({ kind: 'assign', who: shooter, group: v.assign, text: `${shooter} · ${v.assign === 'solid' ? '全色' : '花色'}` })
+        else if (v.assign) this.note({ kind: 'assign', who: shooter, group: v.assign, text: `${shooter}打${v.assign === 'solid' ? '全色' : '花色'}` })
         else if (v.respotEight) this.note({ kind: 'eight', text: '黑八复位' })
         this.aimAtTarget()
       }

@@ -25,5 +25,5 @@ export async function share(url: string) {
     document.execCommand('copy')
     t.remove()
   }
-  toast('已复制链接', { duration: 2000 })
+  toast('链接已复制', { duration: 2000 })
 }

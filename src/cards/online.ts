@@ -29,4 +29,4 @@ export async function createTable(): Promise<string> {
 }
 
 /** A seat's name at the table: numbered as the cards go round, from the dealer's left. */
-export const seatName = (s: number) => `座位 ${7 - s}`
+export const seatName = (s: number) => `${7 - s} 号位`

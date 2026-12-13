@@ -33,7 +33,7 @@ const SOUND_KEY = 'games:blackjack'
 /** The bottom of the picture the controls cover (CSS px). */
 const BOTTOM = 230
 
-const REFUSAL = { missing: '牌桌不存在', replaced: '已在其他页面打开', failed: '无法创建牌桌', elsewhere: '你在另一桌仍有座位' } as const
+const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在另一张牌桌入座' } as const
 type Refusal = keyof typeof REFUSAL
 
 /** The accent, for the seat whose turn it is (as the site's action buttons). */
@@ -340,10 +340,10 @@ export default function BlackjackOnline() {
   const others = DEAL_ORDER.filter((s) => s !== seat && (info?.players[s] || seat < 0))
   const clockText =
     left === null || !info?.clock ? null
-    : info.clock.kind === 'bet' ? `发牌 · ${left} 秒`
-    : info.clock.kind === 'insurance' ? `保险 · ${left} 秒`
-    : myTurn ? `轮到你 · ${left} 秒`
-    : info.turn >= 0 ? `${info.players[info.turn]?.name || seatName(info.turn)} · ${left} 秒`
+    : info.clock.kind === 'bet' ? `${left} 秒后发牌`
+    : info.clock.kind === 'insurance' ? `${left} 秒内决定是否买保险`
+    : myTurn ? `轮到你 · 还剩 ${left} 秒`
+    : info.turn >= 0 ? `轮到 ${info.players[info.turn]?.name || seatName(info.turn)} · 还剩 ${left} 秒`
     : null
 
   return (
@@ -359,7 +359,7 @@ export default function BlackjackOnline() {
           compact
           insets={() => ({ top: (strip.current?.getBoundingClientRect().bottom ?? 120) + 8, bottom: BOTTOM })}
           reach={470}
-          label="21点牌桌的监控画面"
+          label="21点牌桌"
         />
       </div>
 
@@ -386,7 +386,7 @@ export default function BlackjackOnline() {
                 <SeatButton name={p.name || seatName(s)} seat={view} playing={turn === s} online={p.online} ready={p.ready} left={turn === s ? left : null} />
               ) : (
                 <GlassButton size="lg" material="clear" onClick={() => send({ t: 'sit', seat: s })} disabled={!up}>
-                  入座 · {seatName(s)}
+                  入座 {seatName(s)}
                 </GlassButton>
               )}
             </div>
@@ -430,7 +430,7 @@ export default function BlackjackOnline() {
 
         {asked && (
           <div className="flex flex-col items-center gap-2.5">
-            <span className="text-[14px] text-white/80">庄家明牌是 A，要买保险吗？（{money(Math.floor((mine?.hands[0]?.stake ?? 0) / 2))}，赔 2 比 1）</span>
+            <span className="text-[14px] text-white/80">庄家亮出 A，是否买保险？保险金 {money(Math.floor((mine?.hands[0]?.stake ?? 0) / 2))}，赔率 2 比 1</span>
             <div className="flex gap-2.5">
               <Action tinted onClick={() => send({ t: 'insure', take: true })} hint="Y">买保险</Action>
               <Action onClick={() => send({ t: 'insure', take: false })} hint="N">不买</Action>
@@ -441,9 +441,9 @@ export default function BlackjackOnline() {
         {mine && betting && !broke && (
           <div className="flex flex-wrap justify-center gap-2.5">
             {myBet ? (
-              <Action onClick={() => send({ t: 'clear' })} disabled={!!player?.ready}>清除</Action>
+              <Action onClick={() => send({ t: 'clear' })} disabled={!!player?.ready}>撤回下注</Action>
             ) : (
-              <Action onClick={() => send({ t: 'rebet', times: 2 })} disabled={!lastBet || mine.bankroll < lastBet * 2}>加倍重复</Action>
+              <Action onClick={() => send({ t: 'rebet', times: 2 })} disabled={!lastBet || mine.bankroll < lastBet * 2}>{lastBet ? `双倍下注 ${money(lastBet * 2)}` : '双倍下注'}</Action>
             )}
             <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || (!myBet && (!lastBet || mine.bankroll < lastBet))} hint="Enter">
               {player?.ready ? '已准备' : myBet || !lastBet ? '准备' : `重复下注 ${money(lastBet)}`}
@@ -453,9 +453,9 @@ export default function BlackjackOnline() {
 
         {broke && (
           <div className="flex flex-col items-center gap-2.5">
-            <span className="text-[14px] text-white/80">筹码输光了。</span>
+            <span className="text-[14px] text-white/80">筹码已输光</span>
             <Action tinted onClick={() => send({ t: 'refill' })}>
-              再领 {money(START)} 筹码
+              领取 {money(START)} 筹码
             </Action>
           </div>
         )}
@@ -495,7 +495,7 @@ export default function BlackjackOnline() {
               回到原桌
             </Action>
           )}
-          {refusal === 'elsewhere' && <Action onClick={() => setRefusal(null)}>留在此桌</Action>}
+          {refusal === 'elsewhere' && <Action onClick={() => setRefusal(null)}>留在本桌</Action>}
           {refusal !== 'replaced' && refusal !== 'elsewhere' && (
             <Action
               tinted

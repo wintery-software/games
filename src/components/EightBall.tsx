@@ -100,7 +100,7 @@ function Turn({ names, marks, tones, groups, turn, deadline, total, thinking }: 
 /** The balls the shooter may play, in number order. */
 function Targets({ balls }: { balls: number[] }) {
   return (
-    <GlassCard className="flex h-10 items-center gap-1 rounded-full px-3 sm:gap-1.5" aria-label="可打的球" role="list">
+    <GlassCard className="flex h-10 items-center gap-1 rounded-full px-3 sm:gap-1.5" aria-label="目标球" role="list">
       {balls.map((n) => (
         <span key={n} role="listitem" aria-label={String(n)} className="ball-in">
           <BallIcon n={n} number size={22} className="max-sm:size-[19px]" />
@@ -290,7 +290,7 @@ function NoteText({ note }: { note: Note }) {
     case 'assign':
       return (
         <span className="inline-flex items-center gap-1.5">
-          {note.who} ·
+          {note.who} 打
           <BallIcon n={note.group === 'solid' ? 3 : 11} size={16} />
           {note.group === 'solid' ? '全色' : '花色'}
         </span>
@@ -298,7 +298,7 @@ function NoteText({ note }: { note: Note }) {
     case 'rerack':
       return (
         <span>
-          <span className={red}>开球无效</span> · 换人开球
+          <span className={red}>开球无效</span> · 对方重新开球
         </span>
       )
     case 'eight':
@@ -511,7 +511,7 @@ function SettingsMenu({
         )}
         <GlassMenuSeparator />
         <GlassMenuCheckboxItem value="assist" disabled={roomLocked} checked={assist} onCheckedChange={onAssist}>
-          碰撞后走向
+          击球辅助线
         </GlassMenuCheckboxItem>
         <GlassMenuSeparator />
         <GlassMenuGroup>
@@ -654,7 +654,7 @@ export default function EightBall() {
     const was = theirsOnline.current
     theirsOnline.current = on
     if (was === null || was === on) return
-    toast(on ? '对手上线' : '对手离线', { duration: 2000 })
+    toast(on ? '对手已上线' : '对手已离线', { duration: 2000 })
   }
   const fromRoom = (m: FromRoom) => {
     const mt = match.current
@@ -735,7 +735,7 @@ export default function EightBall() {
       userId(),
       (m) => onRoom.current(m),
       (up) => {
-        if (!up && !linkDown.current) toast('连接中断', { duration: 2000 })
+        if (!up && !linkDown.current) toast('连接已断开', { duration: 2000 })
         linkDown.current = !up
       },
     )
