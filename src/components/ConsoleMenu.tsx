@@ -97,7 +97,9 @@ export default function ConsoleMenu({ entries, back }: { entries: Entry[]; back?
               className="group relative shrink-0 rounded-[26px] p-1 outline-none"
             >
               <span aria-hidden className={`pointer-events-none absolute inset-0 rounded-[26px] ring-2 ring-sky-600/80 transition-opacity duration-300 dark:ring-sky-400/80 ${on ? 'opacity-100' : 'opacity-0'}`} />
-              <GlassCard className={`rounded-[22px] p-[6px] transition-[width,height] duration-500 ease-[cubic-bezier(.2,.8,.2,1)] ${on ? 'size-[88px] sm:size-[104px]' : 'size-[68px] sm:size-[80px]'}`}>
+              {/* Its size changes at once: glass that changes size takes a new picture of the film behind it
+                  on every frame, which a phone cannot keep up with (a stutter on each pick). */}
+              <GlassCard className={`rounded-[22px] p-[6px] ${on ? 'size-[88px] sm:size-[104px]' : 'size-[68px] sm:size-[80px]'}`}>
                 <span data-icon ref={on ? tileIcon : undefined} className={`grid size-full place-items-center rounded-[17px] ${g.tile}`}>
                   <img src={artSrc(g.art)} alt="" draggable={false} className="size-full transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] group-hover:rotate-[-12deg]" />
                 </span>
