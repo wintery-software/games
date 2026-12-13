@@ -121,28 +121,20 @@ function Targets({ balls, upright }: { balls: number[]; upright?: boolean }) {
 /**
  * The power slider. Letting go of it strikes, unless the player asked for a strike button (a stray
  * touch then only sets the power): the button strikes, once there is power to strike with.
+ * `upright` (a phone held sideways): the slider turned to run down the controls' column, more power the
+ * further down (a finger pulled up from the bottom edge is the phone's own gesture), under the strike button.
  */
-function Power({ power, enabled, dark, button, onPower, onShoot }: { power: number; enabled: boolean; dark: boolean; button: boolean; onPower: (p: number) => void; onShoot: () => void }) {
+function Power({ power, enabled, dark, button, upright, onPower, onShoot }: { power: number; enabled: boolean; dark: boolean; button: boolean; upright: boolean; onPower: (p: number) => void; onShoot: () => void }) {
+  const slider = <RangeSlider label="力度" showValue={false} size="sm" color={dark ? '#38bdf8' : '#0369a1'} theme={dark ? 'dark' : 'light'} value={Math.round(power * 100)} onChange={(v) => onPower(v / 100)} />
+  // Marks at 25, 50 and 75 under the track (the value runs the track's full width).
+  const marks = [25, 50, 75].map((n) => <span key={n} aria-hidden className="pointer-events-none absolute bottom-0 h-1 w-px -translate-x-1/2 rounded-full bg-slate-400/70 dark:bg-slate-500" style={{ left: `${n}%` }} />)
   return (
-    // Held sideways, in the controls' column, the strike button over the slider (short: the table has the width).
-    <div className={`flex items-center gap-4 transition-opacity duration-300 landscape-phone:flex-col-reverse landscape-phone:items-center landscape-phone:gap-3 ${enabled ? '' : 'pointer-events-none opacity-50'}`}>
-      <div
-        // The label is for screen readers only: the cue drawing back on the table says what this is.
-        className={`relative ${button ? 'w-[min(42vw,360px)]' : 'w-[min(56vw,420px)]'} landscape-phone:w-36 [&>div>div:first-child]:sr-only`}
-        onPointerDown={() => unlock()}
-        onPointerUp={button ? undefined : onShoot}
-      >
-        <RangeSlider label="力度" showValue={false} size="sm" color={dark ? '#38bdf8' : '#0369a1'} theme={dark ? 'dark' : 'light'} value={Math.round(power * 100)} onChange={(v) => onPower(v / 100)} />
-        {/* Marks at 25, 50 and 75 under the track (the value runs the track's full width). */}
-        {[25, 50, 75].map((n) => (
-          <span key={n} aria-hidden className="pointer-events-none absolute bottom-0 h-1 w-px -translate-x-1/2 rounded-full bg-slate-400/70 dark:bg-slate-500" style={{ left: `${n}%` }} />
-        ))}
-      </div>
+    <div className={`flex items-center gap-4 transition-opacity duration-300 ${upright ? 'flex-col' : ''} ${enabled ? '' : 'pointer-events-none opacity-50'}`}>
       {button && (
         <GlassButton
           size="lg"
           material="tinted"
-          className="bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950"
+          className={`bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950 ${upright ? '' : 'order-last'}`}
           disabled={power < 0.02}
           onClick={() => {
             unlock()
@@ -152,6 +144,69 @@ function Power({ power, enabled, dark, button, onPower, onShoot }: { power: numb
           击球
         </GlassButton>
       )}
+      {upright ? (
+        <UprightPower power={power} onPower={onPower} onShoot={button ? undefined : onShoot}>
+          {slider}
+          {marks}
+        </UprightPower>
+      ) : (
+        <div
+          // The label is for screen readers only: the cue drawing back on the table says what this is.
+          className={`relative ${button ? 'w-[min(42vw,360px)]' : 'w-[min(56vw,420px)]'} [&>div>div:first-child]:sr-only`}
+          onPointerDown={() => unlock()}
+          onPointerUp={button ? undefined : onShoot}
+        >
+          {slider}
+          {marks}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/**
+ * The power slider turned to run downwards (`children`: the slider, as it is laid out across), in a box as tall
+ * as its length that reads the finger itself, up and down, as the slider reads it across: from the thumb, a
+ * drag from where it is; elsewhere, straight there.
+ */
+function UprightPower({ power, onPower, onShoot, children }: { power: number; onPower: (p: number) => void; onShoot?: () => void; children: React.ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ id: number; y0: number; from: number } | null>(null)
+  const at = (e: React.PointerEvent) => {
+    const r = box.current!.getBoundingClientRect()
+    return { f: (e.clientY - r.top) / r.height, h: r.height }
+  }
+  const clamp = (f: number) => Math.min(1, Math.max(0, f))
+  return (
+    <div
+      ref={box}
+      className="relative w-12 cursor-grab touch-none select-none [--len:min(220px,calc(100dvh-var(--bar)-150px))]"
+      style={{ height: 'var(--len)' }}
+      onPointerDown={(e) => {
+        if (e.button !== 0 || drag.current) return
+        unlock()
+        e.currentTarget.setPointerCapture(e.pointerId)
+        const { f, h } = at(e)
+        const near = Math.abs(f - power) * h < 24
+        drag.current = { id: e.pointerId, y0: f, from: near ? power : clamp(f) }
+        if (!near) onPower(clamp(f))
+      }}
+      onPointerMove={(e) => {
+        const d = drag.current
+        if (!d || e.pointerId !== d.id) return
+        onPower(clamp(d.from + at(e).f - d.y0))
+      }}
+      onPointerUp={(e) => {
+        if (drag.current?.id !== e.pointerId) return
+        drag.current = null
+        onShoot?.()
+      }}
+      onPointerCancel={() => (drag.current = null)}
+    >
+      {/* Its start at the top. The label is for screen readers only. */}
+      <div className="pointer-events-none absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 rotate-90 [&>div>div:first-child]:sr-only" style={{ width: 'var(--len)' }}>
+        {children}
+      </div>
     </div>
   )
 }
@@ -989,7 +1044,7 @@ export default function EightBall() {
           )}
         </div>
 
-        <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1 landscape-phone:absolute landscape-phone:top-(--bar) landscape-phone:bottom-0 landscape-phone:left-[calc(max(12px,env(safe-area-inset-left))+72px)] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+152px)] landscape-phone:p-0">
+        <main className="relative min-h-0 flex-1 px-[max(2vw,8px)] pt-1 landscape-phone:absolute landscape-phone:top-(--bar) landscape-phone:bottom-0 landscape-phone:left-[calc(max(12px,env(safe-area-inset-left))+72px)] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+88px)] landscape-phone:p-0">
           <div className="pointer-events-none absolute inset-x-0 bottom-4 z-10 flex justify-center [&_button]:pointer-events-auto">
             <Pop show={!started && !!ui?.replay}>
               <div className="flex items-center gap-2">
@@ -1018,18 +1073,18 @@ export default function EightBall() {
         </main>
 
         {/* One place at the bottom: the ready button first; once both sides are ready, it leaves and the controls come in (.enter, .leave in global.css). */}
-        {/* Held sideways: the spin in the bottom left corner, the power and the buttons in the bottom right. */}
+        {/* Held sideways: the spin in the bottom left corner, the power (upright) and the buttons in the bottom right. */}
         <div className="grid px-3 pt-1 pb-2 [&>*]:col-start-1 [&>*]:row-start-1 landscape-phone:pointer-events-none landscape-phone:absolute landscape-phone:right-[max(12px,env(safe-area-inset-right))] landscape-phone:bottom-[max(12px,env(safe-area-inset-bottom))] landscape-phone:left-[max(12px,env(safe-area-inset-left))] landscape-phone:z-10 landscape-phone:p-0">
           <div inert={!started || over} className={`leave flex items-center justify-center gap-5 landscape-phone:items-end landscape-phone:justify-between ${over ? 'leave-out' : ''}`}>
             <div className={`enter pointer-events-auto landscape-phone:flex landscape-phone:w-16 landscape-phone:justify-center ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '380ms' } as React.CSSProperties}>
               <SpinPad spin={ui?.spin ?? { x: 0, y: 0 }} enabled={canControl} onSpin={(s) => match.current?.setSpin(s)} onCover={(o) => match.current?.setCovered(o)} />
             </div>
             <div className={`enter pointer-events-auto ${started ? 'enter-in' : ''}`} style={{ '--enter-delay': '460ms' } as React.CSSProperties}>
-              <Power power={ui?.power ?? 0} enabled={canControl} dark={dark} button={settings.shootButton} onPower={(p) => match.current?.setPower(p)} onShoot={() => match.current?.shoot()} />
+              <Power power={ui?.power ?? 0} enabled={canControl} dark={dark} button={settings.shootButton} upright={sideways} onPower={(p) => match.current?.setPower(p)} onShoot={() => match.current?.shoot()} />
             </div>
           </div>
           {readyShown && (
-            <div inert={started} className={`leave pointer-events-auto self-center justify-self-center landscape-phone:flex landscape-phone:w-36 landscape-phone:justify-center landscape-phone:self-end landscape-phone:justify-self-end ${started ? 'leave-out' : ''}`}>
+            <div inert={started} className={`leave pointer-events-auto self-center justify-self-center landscape-phone:self-end landscape-phone:justify-self-end ${started ? 'leave-out' : ''}`}>
               {/* No `sweep`: the page stays still, as it does for the notes. */}
               <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" successLabel="开始" onAction={ready}>
                 准备
@@ -1037,7 +1092,7 @@ export default function EightBall() {
             </div>
           )}
           {/* The game is over: the controls step aside for another game. */}
-          <div className="pointer-events-auto self-center justify-self-center landscape-phone:flex landscape-phone:w-36 landscape-phone:justify-center landscape-phone:self-end landscape-phone:justify-self-end">
+          <div className="pointer-events-auto self-center justify-self-center landscape-phone:self-end landscape-phone:justify-self-end">
             <Pop show={over} delay="700ms">
               <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" onAction={again}>
                 再来一局
