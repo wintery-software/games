@@ -19,12 +19,14 @@ Every control on the site comes from Liquid Glass UI, in `src/components/liquid-
 
 ## Games: GameBase
 
-Every game's screen is set in `GameBase` (`src/components/GameBase.tsx`). It gives each game the same top bar: the way back at the top left, the settings at the top right (held sideways, the top and the bottom of the bar's column). Both ends of the bar are GameBase's: a game never puts anything in `BarBack` or `BarEnd`, only in `BarMiddle`, and adds its own settings through `menu`, under the shared ones. A game never builds these itself:
+Every game's screen is set in `GameBase` (`src/components/GameBase.tsx`). It gives each game the same top bar: the way back at the top left, the settings at the top right (held sideways, the top and the bottom of the bar's column). The bar is GameBase's: a game never puts anything in `BarBack`, `BarMiddle` or `BarEnd`, and adds its own settings through `menu`, under the shared ones. A game never builds these itself:
 
 - The way back: the bar's own back button; for a room that can be left for a while or quit, pass `onQuit` and GameBase shows the menu for both.
 - The room's code and its link to share: pass `room` (`{ code, link }`) while others may still join.
 - The settings menu: the settings every game shares (sound, and music with `music`; tilt is off for now, `TILT_ENABLED` in `useTilt.ts`) come first, kept in `useSettings()` (`src/components/useSettings.ts`); a game's own items go in `menu`, after them; the account (its name, a new name, signing out) comes last.
 - The status toasts and the dev panel.
+
+A game hands GameBase its own things to place: `middle` for the bar's middle and `controls` for its controls. Each is given in both its forms, always, as `{ upright, sideways }` (the type `Forms`): one laid out for a phone held upright and a computer, one for a phone held sideways. GameBase shows the one the screen calls for and puts it in its place (see Layouts).
 
 ## Rendering: no hand-drawn light or shadow
 
@@ -52,7 +54,7 @@ Every game has its own layout for each screen: a computer's, a phone held uprigh
 
 - A phone held sideways is `(orientation: landscape) and (max-height: 540px)`: the `landscape-phone:` variant in CSS (`src/styles/global.css`), and `LANDSCAPE_PHONE`, `isLandscapePhone()` and `useLandscapePhone()` in script (`src/components/layout.ts`). Never write the query again.
 - Held sideways, a game's top bar becomes a column at the left (`Bar.tsx`): the way back at the top, the settings at the bottom. The game keeps clear of `var(--side)`, the column's right edge: its top things go in a column beside it, its controls in a column at the right, and the table takes the screen's full height between them.
-- A game's controls, every button that acts in it (its moves, ready, again, skip, back to one's own view, a seed), go in the bar at the foot held upright and in the column at the right held sideways; none float over the table. The top bar's middle is for the game's state (whose turn, the seats) and the level chosen before a game.
+- A game's controls, every button that acts in it (its moves, ready, again, skip, back to one's own view, a seed), go through GameBase's `controls`: in the bar at the foot held upright (the game keeps clear of `var(--foot)`), and in the column at the right held sideways (it keeps clear of `var(--end)`); none float over the table. The sideways column mirrors the bar's: round 48 px icon buttons, stacked. A control that has no upright form, a select or an action button, becomes a round icon button there, with a menu for what the select held. The top bar's middle is for the game's state (whose turn, the seats) and the level chosen before a game.
 - The site is a full-screen app: no touch on any page is the browser's (no pan, zoom, pull to refresh or rubber-banding). `global.css` and `Layout.astro` do this for every page; a page never turns it back on. Only a scroll container in it, such as a menu, scrolls.
 - Check each layout on a phone, both ways round, before a game is done.
 
