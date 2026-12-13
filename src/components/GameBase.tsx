@@ -3,10 +3,13 @@ import { ArrowLeft01Icon, Settings01Icon, Share03Icon } from '@hugeicons/core-fr
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { BarBack, BarEnd } from '@/components/Bar'
+import { rename, signOut, useAccount } from '@/components/account'
 import DevPanel from '@/components/DevPanel'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
-import { GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuSeparator, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
+import { GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuItem, GlassMenuLabel, GlassMenuSeparator, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { GlassToast, GlassToaster, GlassToastTitle } from '@/components/liquid-glass/glass-toast'
 import { go, SCREENS, screenOf } from '@/components/nav'
 import { share } from '@/components/share'
@@ -129,36 +132,114 @@ function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover?: (open: b
   )
 }
 
-/** The settings menu: the player's settings every game shares, then the game's own (`children`). */
+/** The settings menu: the player's settings every game shares, then the game's own (`children`), then the account's. */
 function SettingsMenu({ music, onCover, children }: { music: boolean; onCover?: (open: boolean) => void; children?: ReactNode }) {
   const [settings, change] = useSettings()
   const coarse = useCoarse()
+  const { user } = useAccount()
+  const [renaming, setRenaming] = useState(false)
   return (
-    <GlassMenu onOpenChange={onCover}>
-      <GlassMenuTrigger aria-label="设置" className="w-12 px-0">
-        <HugeiconsIcon icon={Settings01Icon} />
-      </GlassMenuTrigger>
-      <GlassMenuContent align="end">
-        {music && (
-          <GlassMenuCheckboxItem value="music" checked={settings.music} onCheckedChange={(v) => change({ music: v })}>
-            音乐
+    <>
+      <GlassMenu onOpenChange={onCover}>
+        <GlassMenuTrigger aria-label="设置" className="w-12 px-0">
+          <HugeiconsIcon icon={Settings01Icon} />
+        </GlassMenuTrigger>
+        <GlassMenuContent align="end">
+          {music && (
+            <GlassMenuCheckboxItem value="music" checked={settings.music} onCheckedChange={(v) => change({ music: v })}>
+              音乐
+            </GlassMenuCheckboxItem>
+          )}
+          <GlassMenuCheckboxItem value="effects" checked={settings.effects} onCheckedChange={(v) => change({ effects: v })}>
+            音效
           </GlassMenuCheckboxItem>
-        )}
-        <GlassMenuCheckboxItem value="effects" checked={settings.effects} onCheckedChange={(v) => change({ effects: v })}>
-          音效
-        </GlassMenuCheckboxItem>
-        {coarse && (
-          <GlassMenuCheckboxItem value="tilt" checked={settings.tilt} onCheckedChange={(v) => change({ tilt: v })}>
-            重力感应
-          </GlassMenuCheckboxItem>
-        )}
-        {children && (
-          <>
-            <GlassMenuSeparator />
-            {children}
-          </>
-        )}
-      </GlassMenuContent>
-    </GlassMenu>
+          {coarse && (
+            <GlassMenuCheckboxItem value="tilt" checked={settings.tilt} onCheckedChange={(v) => change({ tilt: v })}>
+              重力感应
+            </GlassMenuCheckboxItem>
+          )}
+          {children && (
+            <>
+              <GlassMenuSeparator />
+              {children}
+            </>
+          )}
+          {user && (
+            <>
+              <GlassMenuSeparator />
+              <GlassMenuGroup>
+                <GlassMenuLabel>{user.name}</GlassMenuLabel>
+                <GlassMenuItem value="rename" onSelect={() => setRenaming(true)}>
+                  修改昵称
+                </GlassMenuItem>
+                <GlassMenuItem value="signOut" destructive onSelect={() => void signOut()}>
+                  退出登录
+                </GlassMenuItem>
+              </GlassMenuGroup>
+            </>
+          )}
+        </GlassMenuContent>
+      </GlassMenu>
+      {user && (
+        <Rename
+          open={renaming}
+          name={user.name}
+          onClose={() => {
+            setRenaming(false)
+            onCover?.(false)
+          }}
+          onOpen={() => onCover?.(true)}
+        />
+      )}
+    </>
+  )
+}
+
+/** A new name for the account, as the sign-in asks for one (1 to 12 characters; the server says). */
+function Rename({ open, name, onOpen, onClose }: { open: boolean; name: string; onOpen: () => void; onClose: () => void }) {
+  const [value, setValue] = useState(name)
+  const [busy, setBusy] = useState(false)
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!open) return
+    setValue(name)
+    setFailed(false)
+    onOpen()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open])
+  const save = async () => {
+    setBusy(true)
+    const ok = await rename(value).catch(() => false)
+    setBusy(false)
+    if (ok) onClose()
+    else setFailed(true)
+  }
+  return (
+    <GlassDialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
+      <GlassDialogContent className="w-[min(92vw,380px)]">
+        <GlassDialogTitle>修改昵称</GlassDialogTitle>
+        {failed && <GlassDialogDescription className="text-red-600 dark:text-red-400">昵称需为 1 至 12 个字</GlassDialogDescription>}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void save()
+          }}
+        >
+          <GlassInput size="lg" className="w-full" placeholder="昵称" maxLength={12} autoComplete="nickname" value={value} onValueChange={(v) => setValue(String(v ?? ''))} clearLabel="清除" />
+        </form>
+        <GlassDialogFooter>
+          <GlassDialogClose disabled={busy}>取消</GlassDialogClose>
+          <GlassButton
+            size="md"
+            material="tinted"
+            className="bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950"
+            disabled={busy || !value.trim() || value.trim() === name}
+            onClick={() => void save()}
+          >
+            保存
+          </GlassButton>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
   )
 }
