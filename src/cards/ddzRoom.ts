@@ -95,6 +95,8 @@ export type DdzRoomOptions = {
   /** CSS px of the picture kept clear of the table above (under the page's own row) and below the hand (its controls). */
   top?: number | (() => number)
   bottom?: number | (() => number)
+  /** CSS px of the picture kept clear of the table at each side, above the hand (the page's columns on a phone held sideways). */
+  sides?: number | (() => number)
   /** The device's lean, read each frame (see src/game/tilt.ts). */
   tilt?: { x: number; y: number }
   /** The hand's height on the screen changed (CSS px: see handHeight). */
@@ -258,7 +260,8 @@ export class DdzRoom {
     const n = Math.max(1, this.snap?.hands[this.me]?.length ?? 17)
     const tall = w / h < 1
     const room = w - 24
-    let cw = Math.min(tall ? T.handTall : T.hand, h * 0.17)
+    // (A phone held sideways: less of its little height.)
+    let cw = Math.min(tall ? T.handTall : T.hand, h * (w > h && h <= 540 ? 0.15 : 0.17))
     let rows = 1
     if (n > 1 && (room - cw) / (n - 1) < cw * STEP_MIN) {
       // Fit in one row with smaller cards, or else two rows.
@@ -294,6 +297,7 @@ export class DdzRoom {
     cam.clearViewOffset()
     const top = Math.min(this.inset(this.o.top), h * 0.3)
     const bottom = Math.min(this.inset(this.o.bottom) + this.handHeight * 0.8, h * 0.6)
+    const across = Math.max(0.4, 1 - (2 * this.inset(this.o.sides)) / w) * 1.92
     const yt = 1 - (2 * top) / h
     const yb = -1 + (2 * bottom) / h
     const tall = Math.min(1, Math.max(0, (1.2 - w / h) / 0.6))
@@ -325,7 +329,7 @@ export class DdzRoom {
         lo = Math.min(lo, q.y)
         hi = Math.max(hi, q.y)
       }
-      return east - west < 1.92 && hi - lo < (yt - yb) * 0.96
+      return east - west < across && hi - lo < (yt - yb) * 0.96
     }
     let near = 300
     let far = 12000
