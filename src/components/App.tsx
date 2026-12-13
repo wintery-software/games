@@ -7,7 +7,7 @@ import { Front, TopBar } from '@/components/Bar'
 import BilliardsMenu from '@/components/BilliardsMenu'
 import CardRoomMenu from '@/components/CardRoomMenu'
 import Console from '@/components/Console'
-import { go, onGo, screenOf, SCREENS, type Cover } from '@/components/nav'
+import { go, held, onGo, screenOf, SCREENS, type Cover } from '@/components/nav'
 import { preloadAll } from '@/components/preload'
 import { Scenes, SceneSet, type SceneWish } from '@/components/Scenes'
 import SignIn from '@/components/SignIn'
@@ -132,6 +132,12 @@ export default function App({ path }: { path: string }) {
     const off = onGo(({ url, cover }) => change(url, cover))
     // The browser's own back and forward: the screen for the address, or the home screen for one that is none.
     const onPop = () => {
+      // A screen holding its place: the step back is undone, and the screen asks instead.
+      const h = held()
+      if (h) {
+        history.pushState({ from: location.pathname + location.search }, '', h.stay)
+        return h.ask()
+      }
       const p = screenOf(location.pathname)
       if (p) return change(p + location.search)
       history.replaceState(null, '', '/')

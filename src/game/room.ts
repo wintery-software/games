@@ -87,6 +87,8 @@ export class RoomLink<In extends { t: string } = FromRoom, Out = ToRoom> {
       this.onLink(true)
     }
     ws.onmessage = (e) => {
+      // (A socket let go of, or replaced: what it still brings is no longer this page's.)
+      if (this.closed || this.ws !== ws) return
       const m = JSON.parse(e.data) as In
       if (m.t === 'error' || m.t === 'ended') this.refused = true
       this.on(m)

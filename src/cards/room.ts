@@ -653,6 +653,8 @@ export class Room {
 
   /** Shows a table at once, with nothing moving (a page coming back to a game). */
   show(snap: Snap) {
+    this.queue = []
+    this.playing = null
     this.apply({ kind: 'clear', snap }, performance.now(), true)
   }
 

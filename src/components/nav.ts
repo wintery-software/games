@@ -46,6 +46,22 @@ export function onGo(fn: (c: Change) => void) {
   }
 }
 
+/** A screen that is not to be left just now: where to stay, and what to ask instead. */
+export type Hold = { stay: string; ask: () => void }
+
+let hold: (() => Hold | null) | null = null
+
+/** The screen in front holds its place while `fn` says so (a round being played); undone by what it returns. */
+export function holdScreen(fn: () => Hold | null) {
+  hold = fn
+  return () => {
+    if (hold === fn) hold = null
+  }
+}
+
+/** Whether the screen in front holds its place now, and how (asked before going, and by App on the browser's own step back). */
+export const held = () => hold?.() ?? null
+
 /**
  * Goes to `href`, one of the site's screens: App puts it in place, and the address follows it in the
  * browser's history. The browser never loads a page for it; anything that is not a screen is not gone to.
@@ -60,6 +76,12 @@ export function go(href: string, cover?: Cover) {
   const to = path + url.search
   const here = location.pathname + location.search
   if (!cover && to === here) return
+  const h = held()
+  if (h) {
+    cover?.lift()
+    h.ask()
+    return
+  }
   // Back to the screen just before this one (a back button): the browser's own step back, so that
   // its back button does not then lead into the screen just left.
   if (!cover && (history.state as Entry | null)?.from === to) {

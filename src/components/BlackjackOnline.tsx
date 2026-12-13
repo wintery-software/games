@@ -4,11 +4,13 @@ import { Share03Icon, VolumeHighIcon, VolumeMute02Icon } from '@hugeicons/core-f
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
 import { Action, OUTCOME, TONE, Total, money } from '@/components/BlackjackParts'
 import { CardArt, ChipArt } from '@/components/CardArt'
 import RoomCanvas from '@/components/RoomCanvas'
 import { BarEnd } from '@/components/Bar'
+import { go, holdScreen, SCREENS } from '@/components/nav'
 import { share } from '@/components/share'
 import { CHIPS, DEAL_ORDER, LIMIT, SOLO, score, type Chip, type Move, type SeatView, type Snap, type TableEvent } from '@/cards/blackjack'
 import type { FromTable, Info, ToTable } from '@/cards/net'
@@ -144,6 +146,20 @@ export default function BlackjackOnline() {
   crowdRef.current = crowd
   useEffect(() => room.current?.refit(), [crowd])
   const mine = seat >= 0 ? (snap?.seats[seat] ?? null) : null
+  // This player's chips are riding on the round being played: leaving is asked about first.
+  const playing = (info?.phase === 'insurance' || info?.phase === 'play') && !!mine?.hands[0]?.cards.length
+  const playingRef = useRef(playing)
+  playingRef.current = playing
+  const [askLeave, setAskLeave] = useState(false)
+  /** Leaving anyway: the screen no longer holds its place. */
+  const goingAnyway = useRef(false)
+  useEffect(
+    () => holdScreen(() => (code && playingRef.current && !goingAnyway.current ? { stay: `/cards/blackjack/?table=${code}`, ask: () => setAskLeave(true) } : null)),
+    [code],
+  )
+  useEffect(() => {
+    if (!playing) setAskLeave(false)
+  }, [playing])
 
   useEffect(() => {
     setSound(sound)
@@ -185,7 +201,9 @@ export default function BlackjackOnline() {
       (m) => {
         const at = Date.now()
         if (m.t === 'hello') {
+          // The table as it is now (any steps still being shown are dropped: see show).
           pending.current = null
+          setIdle(true)
           first.current = m.snap
           room.current?.show(m.snap)
           setSnap(m.snap)
@@ -216,7 +234,9 @@ export default function BlackjackOnline() {
       '/api/tables',
     )
     link.current = l
+    // Gone from the table (back, or to another): up from the seat, so the account can sit elsewhere.
     return () => {
+      l.send({ t: 'leave' })
       l.close()
       link.current = null
     }
@@ -288,7 +308,7 @@ export default function BlackjackOnline() {
   // Keys: H hit, S stand, D double, P split, Y/N insurance, Space or Enter ready; 1–6 the chips.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement)?.closest?.('input, textarea')) return
+      if (refusal || e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement)?.closest?.('input, textarea')) return
       const k = e.key.toLowerCase()
       if (myTurn) {
         if (k === 'h') move('hit')
@@ -314,41 +334,6 @@ export default function BlackjackOnline() {
     setSoundState(on)
     setSound(on)
     localStorage.setItem(SOUND_KEY, JSON.stringify({ ...JSON.parse(localStorage.getItem(SOUND_KEY) ?? '{}'), sound: on }))
-  }
-
-  if (refusal) {
-    return (
-      <div className="flex h-dvh flex-col items-center justify-center gap-4 bg-black text-white">
-        <span className="text-[17px]">{REFUSAL[refusal]}</span>
-        {refusal === 'elsewhere' && (
-          <Action
-            tinted
-            onClick={() => {
-              const c = elsewhere.current!
-              setRefusal(null)
-              history.replaceState(history.state, '', `?table=${c}`)
-              setCode(c)
-            }}
-          >
-            回到原桌
-          </Action>
-        )}
-        {refusal !== 'replaced' && refusal !== 'elsewhere' && (
-          <Action
-            tinted
-            onClick={() => {
-              setRefusal(null)
-              made.current = true
-              lastTable.clear()
-              history.replaceState(history.state, '', location.pathname)
-              setCode(null)
-            }}
-          >
-            新开一桌
-          </Action>
-        )}
-      </div>
-    )
   }
 
   // The row of other seats: those sat at, in the order cards go round; empty ones too while this player has no seat.
@@ -379,7 +364,7 @@ export default function BlackjackOnline() {
       </div>
 
       <BarEnd>
-        {code && (
+        {code && !refusal && (
           <GlassButton size="lg" material="clear" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享牌桌 ${code}`} onClick={() => share(`${location.origin}/cards/blackjack/?table=${code}`)}>
             <span className="font-mono text-[17px] tracking-[0.12em]">{code}</span>
           </GlassButton>
@@ -475,6 +460,58 @@ export default function BlackjackOnline() {
           </div>
         )}
       </div>
+      <GlassDialog alert open={askLeave} onOpenChange={setAskLeave}>
+        <GlassDialogContent>
+          <GlassDialogTitle>本局尚未结束，确定离开吗？</GlassDialogTitle>
+          <GlassDialogDescription>你将不再要牌，按当前点数与庄家比牌。</GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>取消</GlassDialogClose>
+            <GlassDialogClose
+              variant="destructive"
+              onClick={() => {
+                goingAnyway.current = true
+                go(SCREENS['/cards/blackjack/'].parent ?? '/')
+              }}
+            >
+              离开
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+      {/* Over the table, which stays as it is under it. */}
+      {refusal && (
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black">
+          <span className="text-[17px]">{REFUSAL[refusal]}</span>
+          {refusal === 'elsewhere' && (
+            <Action
+              tinted
+              onClick={() => {
+                const c = elsewhere.current!
+                setRefusal(null)
+                history.replaceState(history.state, '', `?table=${c}`)
+                setCode(c)
+              }}
+            >
+              回到原桌
+            </Action>
+          )}
+          {refusal === 'elsewhere' && <Action onClick={() => setRefusal(null)}>留在此桌</Action>}
+          {refusal !== 'replaced' && refusal !== 'elsewhere' && (
+            <Action
+              tinted
+              onClick={() => {
+                setRefusal(null)
+                made.current = true
+                lastTable.clear()
+                history.replaceState(history.state, '', location.pathname)
+                setCode(null)
+              }}
+            >
+              新开一桌
+            </Action>
+          )}
+        </div>
+      )}
     </div>
   )
 }
