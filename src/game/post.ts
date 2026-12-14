@@ -225,7 +225,17 @@ export class Post {
   render() {
     // The scene goes into the buffer read first (see EffectComposer's RenderPass): the multisampled one.
     if (this.composer.readBuffer !== this.drawn) this.composer.swapBuffers()
-    this.composer.render()
+    // The scene is drawn twice (the picture, then its normals for the occlusion), the shadows the same in
+    // both: worked out for the first only.
+    const shadows = this.gl.shadowMap
+    const auto = shadows.autoUpdate
+    shadows.autoUpdate = false
+    shadows.needsUpdate = auto || shadows.needsUpdate
+    try {
+      this.composer.render()
+    } finally {
+      shadows.autoUpdate = auto
+    }
     this.send()
   }
 
