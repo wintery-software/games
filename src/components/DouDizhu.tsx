@@ -98,7 +98,7 @@ function Other({ snap, info, seat, turn, align, stacked = false }: { snap: Snap;
   const end = align === 'right'
   // Two lines (the name over the rest) on a narrow screen and in the column held sideways; else one pill.
   const flow = stacked
-    ? 'flex-col items-start gap-0.5 rounded-2xl px-3 py-1.5 text-[13px]'
+    ? `flex-col ${end ? 'items-end' : 'items-start'} gap-0.5 rounded-2xl px-3 py-1.5 text-[13px]`
     : `max-sm:flex-col max-sm:gap-0.5 max-sm:rounded-2xl max-sm:px-3 max-sm:py-1.5 max-sm:text-[13px] ${end ? 'max-sm:items-end sm:flex-row-reverse' : 'max-sm:items-start'} sm:h-12 sm:items-center sm:gap-2 sm:rounded-full sm:px-4 sm:text-[15px]`
   return (
     <GlassCard className={`flex whitespace-nowrap ${flow} ${turn ? ACCENT : ''}`}>
@@ -673,13 +673,19 @@ export default function DouDizhu() {
             )
           })()}
 
-        {/* The two others, each on their own side, and between them the three cards and the multiple; held sideways, a column right of the bar's (var(--side)). */}
+        {/* The two others, each on their own side, and between them the three cards and the multiple. Held sideways:
+            the one at the left at the top left, right of the bar's column (var(--side)), the three cards under it; the
+            one at the right at the top right, left of the controls' column (SIDE wide, at the screen's right margin). */}
         {sideways ? (
-          <div ref={strip} className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] flex flex-col items-start gap-2">
-            {snap && info && <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} align="left" stacked />}
-            {snap && info && <Other snap={snap} info={info} seat={right} turn={turnSeat === right} align="left" stacked />}
-            {shownPill}
-          </div>
+          <>
+            <div ref={strip} className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] flex flex-col items-start gap-2">
+              {snap && info && <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} align="left" stacked />}
+              {shownPill}
+            </div>
+            <div className="absolute top-[max(8px,env(safe-area-inset-top))] flex flex-col items-end" style={{ right: `calc(max(12px, env(safe-area-inset-right)) + ${SIDE + 8}px)` }}>
+              {snap && info && <Other snap={snap} info={info} seat={right} turn={turnSeat === right} align="right" stacked />}
+            </div>
+          </>
         ) : (
           <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex items-start justify-between gap-2 px-[max(4vw,12px)]">
             {snap && info ? <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} align="left" /> : <span />}
