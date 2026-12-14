@@ -22,7 +22,7 @@ import { playBot } from '../src/cards/ddzBot'
 // browser's, which do not go together: it is brought in by a path the site's check does not follow, and typed here
 // for what the tests use of it.
 const worker = (path: string) => import(/* @vite-ignore */ path)
-type Saved = { ids: (string | null)[]; leaving?: boolean[]; auto: boolean[]; clock: string | null; deadline: number }
+type Saved = { ids: (string | null)[]; leaving?: boolean[]; ready: boolean[]; host?: string | null; auto: boolean[]; clock: string | null; deadline: number }
 type Any = {
   saved: Saved | null
   create(code: string): Promise<boolean>
@@ -267,6 +267,7 @@ describe('dou dizhu, then blackjack (留在本桌)', () => {
   test('in a deal nobody else plays in: the robots play it out at once, it is settled, and the player sits here', async () => {
     const r = await room(['a'])
     const ddz = await sitDdz(r, 'DD01', ['a'])
+    ddz.table!.throwChip(10)
     ddz.table!.deal()
     go(r.ddz.get('DD01')!, 'a')
     const { t, ctx } = r.bj.get('BJ01')!
@@ -356,6 +357,7 @@ describe('退出游戏', () => {
   test('dou dizhu, alone in a deal: played out at once and settled, and the chips back to the account', async () => {
     const r = await room(['a'])
     const ddz = await sitDdz(r, 'DD01', ['a'])
+    ddz.table!.throwChip(10)
     ddz.table!.deal()
     await say(ddz, r.ddz.get('DD01')!.ctx.sockets[0], { t: 'leave' })
     expect(ddz.table!.live).toBe(false)
@@ -376,6 +378,58 @@ describe('退出游戏', () => {
   })
 })
 
+describe('dou dizhu, 底分 thrown by the host', () => {
+  test('only the host throws, never more than the fewest chips here; the others take it or send it back; then the deal', async () => {
+    const r = await room(['a', 'b'])
+    const ddz = await sitDdz(r, 'DD01', ['a', 'b'])
+    const [wa, wb] = r.ddz.get('DD01')!.ctx.sockets
+    const t = ddz.table!
+    expect(ddz.saved!.host).toBe('a')
+    t.setChips(1, 300)
+    await say(ddz, wb, { t: 'chip', chip: 100 })
+    expect(t.base).toBe(0)
+    for (let i = 0; i < 4; i++) await say(ddz, wa, { t: 'chip', chip: 100 })
+    await say(ddz, wa, { t: 'chip', chip: 1 })
+    await say(ddz, wa, { t: 'chip', chip: 7 })
+    expect(t.pot).toEqual([100, 100, 100])
+    expect(wb.sent.at(-1)).toMatchObject({ info: { host: 0 } })
+    // Taken only once the host's is thrown; sent back, the host's 开始 is undone.
+    await say(ddz, wb, { t: 'ready' })
+    expect(ddz.saved!.ready).toEqual([false, false, false])
+    await say(ddz, wa, { t: 'ready' })
+    expect(ddz.saved!.ready[0]).toBe(true)
+    await say(ddz, wb, { t: 'refuse' })
+    expect(ddz.saved!.ready).toEqual([false, false, false])
+    // Changed: taken again by everyone.
+    await say(ddz, wa, { t: 'ready' })
+    await say(ddz, wb, { t: 'ready' })
+    expect(t.live).toBe(true)
+    expect(t.base).toBe(300)
+    await say(ddz, wa, { t: 'chip', chip: 100 })
+    expect(t.base).toBe(300)
+  })
+
+  test('a player with fewer sits down: the last chips thrown taken back till it fits; the host gone, the next one sat is', async () => {
+    const r = await room(['a', 'b'])
+    const ddz = await sitDdz(r, 'DD01', ['a'])
+    const { ctx } = r.ddz.get('DD01')!
+    const wa = ctx.sockets[0]
+    for (let i = 0; i < 3; i++) await say(ddz, wa, { t: 'chip', chip: 100 })
+    await say(ddz, wa, { t: 'ready' })
+    // (Alone with the robots: dealt at once. Played out, and a deal again later.)
+    expect(ddz.table!.live).toBe(true)
+    for (let guard = 0; ddz.table!.live && guard < 300; guard++) playBot(ddz.table!, ddz.table!.turn)
+    ddz.table!.setChips(0, 1000)
+    r.users.get('b')!.chips = 250
+    come({ ctx }, 'b')
+    await say(ddz, ctx.sockets.at(-1)!, { t: 'release' })
+    expect(ddz.saved!.ids).toEqual(['a', 'b', null])
+    expect(ddz.table!.pot).toEqual([100, 100])
+    await say(ddz, wa, { t: 'leave' })
+    expect(ddz.saved!.host).toBe('b')
+  })
+})
+
 describe('dou dizhu, the clock of each turn', () => {
   /** The robots' turns played (their short pause run out) till it is seat 0's. */
   async function toSeat0(ddz: DdzTable) {
@@ -391,6 +445,7 @@ describe('dou dizhu, the clock of each turn', () => {
     const r = await room(['a'])
     const ddz = await sitDdz(r, 'DD01', ['a'])
     const { ctx } = r.ddz.get('DD01')!
+    await say(ddz, ctx.sockets[0], { t: 'chip', chip: 5 })
     await say(ddz, ctx.sockets[0], { t: 'ready' })
     expect(ddz.table!.live).toBe(true)
     await toSeat0(ddz)
@@ -417,6 +472,7 @@ describe('dou dizhu, the clock of each turn', () => {
     const r = await room(['a'])
     const ddz = await sitDdz(r, 'DD01', ['a'])
     const ws = r.ddz.get('DD01')!.ctx.sockets[0]
+    await say(ddz, ws, { t: 'chip', chip: 5 })
     await say(ddz, ws, { t: 'ready' })
     await toSeat0(ddz)
     await say(ddz, ws, { t: 'auto', on: true })
@@ -458,6 +514,7 @@ describe('the dev panel\'s chips', () => {
     expect(ddz.table!.chips[0]).toBe(1500)
     expect(r.users.get('a')).toMatchObject({ chips: 1500, at: `${DDZ}DD01` })
     expect(ws.sent.at(-1)?.t).toBe('play')
+    ddz.table!.throwChip(10)
     ddz.table!.deal()
     // (Never under what the deal would cost lost now: 底分 times 1, while it is bid for.)
     await expect(devChips(r.env, 'a')).resolves.toEqual({ chips: 1500, floor: 10 })
@@ -553,13 +610,14 @@ describe('blackjack, all in', () => {
 })
 
 describe('the dev panel\'s chips, never under what the game needs', () => {
-  test('dou dizhu: between deals, 底分; in a deal, what it would cost lost now, the landlord twice a farmer\'s', async () => {
+  test('dou dizhu: between deals, nothing; in a deal, what it would cost lost now, the landlord twice a farmer\'s', async () => {
     const r = await room(['a'])
     const ddz = await sitDdz(r, 'DD01', ['a'])
-    await expect(changeChips(r.env, 'a', { set: 3 })).resolves.toBe(10)
-    await expect(changeChips(r.env, 'a', { add: -100 })).resolves.toBe(10)
+    await expect(changeChips(r.env, 'a', { set: 3 })).resolves.toBe(3)
+    await expect(changeChips(r.env, 'a', { add: -100 })).resolves.toBe(0)
     ddz.table!.setChips(0, 5000)
     const t = ddz.table!
+    t.throwChip(10)
     t.deal()
     // The player bids 3 and is the landlord, if the bidding comes to them; the robots pass.
     for (let guard = 0; t.phase === 'bid' && guard < 10; guard++) t.bid(t.turn, t.turn === 0 ? 3 : 0)

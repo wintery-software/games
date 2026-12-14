@@ -12,7 +12,8 @@
 import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
-import { CARD_H, CARD_W, courtsLoaded } from './art'
+import { CARD_H, CARD_W, CHIP_D, courtsLoaded } from './art'
+import { DdzChips, type Side } from './ddzChips'
 import { FELT, buildDdzTable } from './ddzProps'
 import { ddzTuning } from './ddzTuning'
 import { seeded, type Card } from './deck'
@@ -72,7 +73,7 @@ type Slot =
   | { at: 'deck'; i: number }
   | { at: 'mine'; i: number; n: number; chosen: boolean }
   | { at: 'held'; seat: number; i: number; n: number; up: boolean }
-  | { at: 'played'; seat: number; i: number; n: number }
+  | { at: 'played'; seat: number; i: number; n: number; back?: number }
   | { at: 'bottom'; i: number; up: boolean }
   | { at: 'pile'; i: number }
 
@@ -183,6 +184,11 @@ export class DdzRoom {
   /** Where the player's own play lies (z, mm): in front of their hand, as the picture shows it. */
   private mineZ = 200
   private canvas: HTMLCanvasElement
+  /** 底分's chips, and the player's own to throw it from (see ddzChips.ts). */
+  private chips: DdzChips
+  /** The table's host's seat (-1: none), and whether the player sits at the table (not watching). */
+  private host = -1
+  private seated: boolean
   /** Nothing drawn and nothing played while set (a scene kept for later, out of sight). */
   paused = false
 
@@ -192,6 +198,7 @@ export class DdzRoom {
   ) {
     this.canvas = canvas
     this.me = Math.max(0, o.seat ?? 0)
+    this.seated = (o.seat ?? 0) >= 0
     // The picture is kept once shown, as the pool table's is (game/stage.ts): the glass over the room
     // reads it whenever it likes, and WebKit clears a picture not kept, so the glass would show black.
     this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true }))
@@ -224,6 +231,9 @@ export class DdzRoom {
     const hemi = new THREE.HemisphereLight('#4a3c30', '#200a0e', 1)
     this.scene.add(box, lamp, lamp.target, hemi, this.camera)
     this.post = new Post(this.gl, this.scene, this.camera, renderingTuning.values, o.still)
+    // (Before the picture is first taken, which lays out the player's chips: see frame.)
+    this.chips = new DdzChips(this.scene)
+    this.chips.sound = o.sound !== false
     const parts = { gl: this.gl, scene: this.scene, post: this.post, fill: box, key: lamp, bounce: hemi, shadowSpan: () => 2 * lamp.position.y * Math.tan(lamp.angle) }
     const tune = (k: RenderingKey | keyof typeof T) => {
       if (isRenderingKey(k) || isRigKey(k)) applyRendering(k, renderingTuning.values, T, parts)
@@ -364,9 +374,13 @@ export class DdzRoom {
   /** The seat the picture is taken from. */
   setSeat(s: number) {
     const me = Math.max(0, s)
-    if (me === this.me) return
-    this.me = me
-    this.refit()
+    const seated = s >= 0
+    if (seated === this.seated && me === this.me) return
+    this.seated = seated
+    if (me !== this.me) {
+      this.me = me
+      this.refit()
+    }
     if (this.snap) this.arrange(performance.now(), true)
   }
 
@@ -565,6 +579,8 @@ export class DdzRoom {
     const over = this.screenRay(this.clear.l + this.clear.w / 2, h - 6 - this.handHeight - this.inset(this.o.bottom) - MINE_GAP)
     const onBaize = over.y < 0 ? cam.position.z + over.z * (-cam.position.y / over.y) : FELT
     this.mineZ = Math.max(-40, Math.min(onBaize, FELT - 20) - CARD_H / 2)
+    // The player's chips between deals where their play lies in a deal, their front row's near edge at the play's.
+    this.chips.layout(this.mineZ + CARD_H / 2 - CHIP_D / 2, this.layout === LAYOUTS.tall)
     for (const c of this.objs) if (c.slot.at === 'played' && !c.move) this.place(c, true)
     for (const c of this.objs) if (c.slot.at === 'mine' && !c.move) this.place(c, true)
     this.dirty = true
@@ -607,7 +623,7 @@ export class DdzRoom {
       }
       case 'played': {
         const v = this.seen(slot.seat)
-        const [ax, az] = v === 0 ? [0, this.mineZ] : this.layout.play[v - 1]
+        const [ax, az] = v === 0 ? [0, this.mineZ - (slot.back ?? 0)] : this.layout.play[v - 1]
         const width = (slot.n - 1) * PLAY_STEP
         // The player's own in the middle; the right's growing left from their side, the left's growing right.
         const x0 = v === 0 ? ax - width / 2 : v === 1 ? ax - width : ax
@@ -763,6 +779,8 @@ export class DdzRoom {
   /** Every card sent to its place in the snapshot shown; how long that takes (ms). */
   private arrange(now: number, instant: boolean, quick = 0, kind?: EventKind): number {
     const snap = this.snap!
+    // The chips first: where the player's own play lies depends on theirs.
+    const chipped = this.setChips(now, instant)
     const want = new Map<number, { slot: Slot; t: TableCard }>()
     snap.hands.forEach((hand, s) =>
       hand.forEach((t, i) => {
@@ -773,11 +791,13 @@ export class DdzRoom {
     snap.bottom.forEach((t, i) => want.set(t.card.id, { slot: { at: 'bottom', i, up: t.up }, t }))
     snap.played.forEach((p, s) => {
       if (!p || p === 'pass') return
-      p.cards.forEach((card, i) => want.set(card.id, { slot: { at: 'played', seat: s, i, n: p.cards.length }, t: { card, up: true } }))
+      // The player's own behind their chips while these are out (see setChips).
+      const back = s === this.me ? this.chips.depth : 0
+      p.cards.forEach((card, i) => want.set(card.id, { slot: { at: 'played', seat: s, i, n: p.cards.length, ...(back ? { back } : {}) }, t: { card, up: true } }))
     })
     snap.pile.forEach((card, i) => want.set(card.id, { slot: { at: 'pile', i }, t: { card, up: true } }))
 
-    let end = 0
+    let end = chipped
     const go = (c: CardObj, slot: Slot, delay: number, dur: number, lift: number) => {
       c.slot = slot
       if (instant) {
@@ -866,6 +886,37 @@ export class DdzRoom {
     return instant ? 0 : Math.max(end, (kind && minimum[kind]) ?? 260) + 40
   }
 
+  /** The table's host (-1: none): their chips come from their side. */
+  setHost(s: number) {
+    if (s === this.host) return
+    this.host = s
+    if (this.snap) this.arrange(performance.now(), false)
+  }
+
+  /**
+   * The chips as the snapshot shown has them: 底分's, and between deals, while the player is the host, their own off
+   * the table to throw it from. How long their moves take (ms).
+   */
+  private setChips(now: number, instant: boolean) {
+    const snap = this.snap!
+    const live = snap.phase === 'bid' || snap.phase === 'play'
+    const mine = this.seated && this.host === this.me
+    const bank = mine && !live ? Math.max(0, (snap.chips[this.me] ?? 0) - snap.base) : null
+    const side = (this.host >= 0 ? this.seen(this.host) : 0) as Side
+    this.dirty = true
+    return this.chips.set(snap.pot ?? [], bank, side, now, instant)
+  }
+
+  /** What the player touches of the chips at a point of the page (CSS px): one of their stacks (a chip of its value to throw), or 底分 (its top chip back). */
+  pickChip(px: number, py: number) {
+    const r = this.canvas.getBoundingClientRect()
+    const v = new THREE.Vector3()
+    return this.chips.pick(px, py, (x, y, z) => {
+      v.set(x, y, z).project(this.camera)
+      return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]
+    })
+  }
+
   /** A card's face: the card's picture, or the back's for one not known. */
   private setFace(c: CardObj, card: Card | null) {
     c.passed = undefined
@@ -910,8 +961,10 @@ export class DdzRoom {
     let moving = false
     for (const c of this.objs) moving = this.step(c, now) || moving
     for (const c of this.objs) moving = this.stepPassed(c, now) || moving
+    moving = this.chips.step(now) || moving
     if (moving || this.dirty) {
       this.sync()
+      this.chips.draw()
       this.post.render()
       this.dirty = false
       this.pacer.frame()
@@ -1072,6 +1125,7 @@ export class DdzRoom {
     this.stop()
     this.post.dispose()
     this.layers.dispose()
+    this.chips.dispose()
     this.gl.dispose()
     this.gl.forceContextLoss()
   }

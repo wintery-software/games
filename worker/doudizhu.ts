@@ -8,7 +8,9 @@
 // down, written back to it between deals, and given back with the seat.
 //
 // A player comes to the table and sits in a free seat, if there is one and no deal is on; otherwise
-// they watch, and sit once the deal is over. The deal comes when every player here is ready. Each
+// they watch, and sit once the deal is over. Before each deal the table's host (whoever sat first, while they sit
+// here) throws chips on the table for 底分, never more than the fewest chips at the table, and presses 开始; each
+// other player here takes it (确认) or sends it back (拒绝). The deal comes when every player here is ready. Each
 // player's every bid and play has its clock, BID_MS and TURN_MS, alone with the robots too, and gone
 // too (a phone puts the page away and comes back): the robot plays that turn only once it runs out.
 // Once two or more players are here, READY_MS from the first one ready, after which those not ready
@@ -18,7 +20,8 @@ import { DurableObject } from 'cloudflare:workers'
 
 import { DDZ_LEVELS, playAt, type DdzLevel } from '../src/cards/ddzAi'
 import { playBot } from '../src/cards/ddzBot'
-import { BASE, SEATS, Table, hidden, type TableEvent, type TableState } from '../src/cards/doudizhu'
+import { CHIPS } from '../src/cards/blackjack'
+import { SEATS, Table, hidden, type TableEvent, type TableState } from '../src/cards/doudizhu'
 import { BID_MS, STEP_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '../src/cards/ddzNet'
 import { START } from '../src/cards/net'
 import { isUserId } from '../src/game/net'
@@ -53,6 +56,8 @@ type Saved = {
   face?: number
   /** The robots' level (the plain robot's: normal, if none was chosen). */
   level?: DdzLevel
+  /** The table's host, who throws 底分: whoever sat first, while they sit here (user id). */
+  host?: string | null
   touched: number
 }
 
@@ -203,9 +208,24 @@ export class DdzTable extends DurableObject<SeatsEnv> {
       return await this.after()
     }
 
+    const host = this.hostSeat()
     if (msg.t === 'ready') {
-      if (table.live || saved.ready[seat] || (table.chips[seat] ?? 0) < BASE) return
+      if (table.live || saved.ready[seat]) return
+      // The host's 开始, with 底分 thrown; another's 确认, once the host's is, with the chips to cover it.
+      if (seat === host ? table.base < CHIPS[0] || table.base > this.most() : !saved.ready[host] || (table.chips[seat] ?? 0) < table.base) return
       saved.ready[seat] = true
+    } else if (msg.t === 'chip' || msg.t === 'unchip' || msg.t === 'clear') {
+      if (table.live || seat !== host) return
+      if (msg.t === 'chip') {
+        // (Never more than the fewest chips at the table.)
+        const chip = Number(msg.chip)
+        if (!(CHIPS as readonly number[]).includes(chip) || table.base + chip > this.most() || !table.throwChip(chip)) return
+      } else if (!(msg.t === 'unchip' ? table.takeChip() : table.clearPot())) return
+      // 底分 changed: taken again by everyone.
+      saved.ready.fill(false)
+    } else if (msg.t === 'refuse') {
+      if (table.live || seat === host || !saved.ready[host]) return
+      saved.ready.fill(false)
     } else if (msg.t === 'bid') {
       if (table.turn !== seat || !table.bid(seat, Number(msg.n))) return
     } else if (msg.t === 'play') {
@@ -220,7 +240,7 @@ export class DdzTable extends DurableObject<SeatsEnv> {
       await this.giveUp(seat)
     } else if (msg.t === 'refill') {
       // Out of chips between deals, and with a claim left on the account (one at a time: a second tap meanwhile asks for nothing).
-      const broke = (s: number) => !table.live && (table.chips[s] ?? 0) < BASE
+      const broke = (s: number) => !table.live && (table.chips[s] ?? 0) < CHIPS[0]
       if (!broke(seat) || this.claiming.has(id)) return
       this.claiming.add(id)
       try {
@@ -290,6 +310,19 @@ export class DdzTable extends DurableObject<SeatsEnv> {
 
   // ── The game ──────────────────────────────────────────────────────────────
 
+  /** The seat of the table's host (-1: nobody sits here). */
+  private hostSeat() {
+    const saved = this.saved!
+    return saved.host ? saved.ids.indexOf(saved.host) : -1
+  }
+
+  /** The most 底分 may be: the fewest chips of those sat here (a robot's have no end). */
+  private most() {
+    const saved = this.saved!
+    const table = this.table!
+    return Math.min(...[0, 1, 2].map((s) => (saved.ids[s] ? (table.chips[s] ?? Infinity) : Infinity)))
+  }
+
   /** Whether the robot plays seat s at once: nobody sits there, or its player asked it to (托管) or got up. A player who has only gone keeps their turn's clock. */
   private robot(s: number) {
     const saved = this.saved!
@@ -305,9 +338,19 @@ export class DdzTable extends DurableObject<SeatsEnv> {
       // Out of the game now: those who got up during the deal, and those gone longer than their seat is held.
       for (let s = 0; s < SEATS; s++) if (saved.ids[s] && (saved.leaving[s] || (saved.away[s] && now - saved.away[s] >= HOLD_MS))) await this.stand(s)
       await this.seatWatchers(closing)
-      // Everyone here ready: the deal.
+      // The host: whoever sat first, while they sit here; then whoever sits first of those left, by seat. A new host
+      // throws 底分 again, from the chips the last one threw.
+      if (!saved.host || !saved.ids.includes(saved.host)) {
+        saved.host = saved.ids.find(Boolean) ?? null
+        saved.ready.fill(false)
+      }
+      // 底分 never more than the fewest chips at the table (someone with fewer sat down, or lost): the last chips thrown
+      // taken back till it fits, and taken again by everyone.
+      if (table.fitPot(this.most())) saved.ready.fill(false)
+      // Everyone here ready, the host's 底分 thrown and taken: the deal.
       const here = [0, 1, 2].filter((s) => saved.ids[s] && this.online(s, closing))
-      if (here.length && here.every((s) => saved.ready[s])) {
+      const host = this.hostSeat()
+      if (here.length && host >= 0 && saved.ready[host] && table.base >= CHIPS[0] && here.every((s) => saved.ready[s])) {
         for (let s = 0; s < SEATS; s++) saved.ready[s] = false
         table.deal()
       }
@@ -453,6 +496,7 @@ export class DdzTable extends DurableObject<SeatsEnv> {
         ? { kind: saved.clock === 'robot' ? (table.phase === 'bid' ? 'bid' : 'play') : saved.clock, left: Math.max(0, (saved.face ?? saved.deadline) - Date.now()) }
         : null,
       level: saved.level ?? 'normal',
+      host: this.hostSeat(),
     }
   }
 

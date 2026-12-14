@@ -9,7 +9,7 @@
 // kind. A bomb (four of a kind) beats anything but a higher bomb and the rocket (both jokers), which
 // beats everything. The first side out of cards wins.
 //
-// The stake is the bid times 底分 (BASE chips), doubled for every bomb or rocket played and for a
+// The stake is the bid times 底分 (`base`: the chips the table's host threw on it before the deal), doubled for every bomb or rocket played and for a
 // spring (春天: the landlord goes out and the farmers never played; or 反春: the landlord played
 // only their first lead), the doubling stopping at CAP. Each farmer pays the landlord the stake, or is
 // paid it. Nobody loses more chips than they have: a landlord short of the farmers' two stakes pays
@@ -21,8 +21,6 @@
 import { JOKERS, RANKS, SUITS, seeded, type Card } from './deck'
 
 export const SEATS = 3
-/** 底分: chips a point of the bid is worth. */
-export const BASE = 10
 /** The most the bid is multiplied by (倍数封顶), however many bombs. */
 export const CAP = 64
 export const HAND = 17
@@ -110,16 +108,20 @@ export type Snap = {
   times: number
   /** Each seat's chips (null: no end of them, a robot's). */
   chips: (number | null)[]
+  /** The chips the host threw on the table, the first thrown first: 底分 is what they come to. */
+  pot: number[]
+  /** 底分: what a point of the bid is worth (0: no chips thrown yet). */
+  base: number
   result: Result | null
 }
 
 /**
- * What happened: a seat's chips changed (`seat`), the cards gathered up (`clear`) and dealt (`deal`),
+ * What happened: a seat's chips changed (`seat`), 底分 thrown or taken back (`bet`), the cards gathered up (`clear`) and dealt (`deal`),
  * a bid, the cards thrown in and dealt again for want of one (`redeal`), the three turned up
  * (`reveal`) and taken into the landlord's hand (`take`), a play, a pass, and the end (`settle`:
  * every hand shown, the chips changing hands).
  */
-export type EventKind = 'seat' | 'clear' | 'deal' | 'bid' | 'redeal' | 'reveal' | 'take' | 'play' | 'pass' | 'sweep' | 'settle'
+export type EventKind = 'seat' | 'bet' | 'clear' | 'deal' | 'bid' | 'redeal' | 'reveal' | 'take' | 'play' | 'pass' | 'sweep' | 'settle'
 export type TableEvent = { kind: EventKind; snap: Snap }
 
 // Cards.
@@ -264,6 +266,8 @@ export type TableState = {
   first: number
   /** How many plays the landlord and the farmers made (for the spring). */
   plays: [number, number]
+  /** The chips thrown for 底分 (none in a table saved before they were). */
+  pot?: number[]
 }
 
 export type TableOptions = {
@@ -296,6 +300,7 @@ export class Table {
   result: Result | null = null
   first = -1
   plays: [number, number] = [0, 0]
+  pot: number[] = []
   private log: TableEvent[] = []
   private rnd: () => number
   private makeDeck: () => Card[]
@@ -307,8 +312,8 @@ export class Table {
   }
 
   state(): TableState {
-    const { phase, hands, bottom, three, shown, played, pile, bids, landlord, turn, lead, times, chips, result, first, plays } = this
-    return structuredClone({ phase, hands, bottom, three, shown, played, pile, bids, landlord, turn, lead, times, chips, result, first, plays })
+    const { phase, hands, bottom, three, shown, played, pile, bids, landlord, turn, lead, times, chips, result, first, plays, pot } = this
+    return structuredClone({ phase, hands, bottom, three, shown, played, pile, bids, landlord, turn, lead, times, chips, result, first, plays, pot })
   }
 
   snap(): Snap {
@@ -325,6 +330,8 @@ export class Table {
       lead: this.lead,
       times: this.times,
       chips: this.chips,
+      pot: this.pot,
+      base: this.base,
       result: this.result,
     })
   }
@@ -352,12 +359,49 @@ export class Table {
 
   /**
    * The fewest chips seat s is to be left with by hand (the dev panel): in a deal, what it would cost them were it lost
-   * now (the landlord pays both farmers); between deals, 底分, to play the next.
+   * now (the landlord pays both farmers); between deals, none (底分 is then made to fit the chips at the table).
    */
   floor(s: number) {
-    if (!this.live) return BASE
-    const stake = BASE * Math.min(this.times, CAP)
+    if (!this.live) return 0
+    const stake = this.base * Math.min(this.times, CAP)
     return s === this.landlord ? stake * 2 : stake
+  }
+
+  /** 底分: what the chips thrown on the table come to. */
+  get base() {
+    return this.pot.reduce((t, c) => t + c, 0)
+  }
+
+  /** A chip thrown on the table for 底分 (between deals only: never changed under a deal on). */
+  throwChip(chip: number) {
+    if (this.live || !Number.isInteger(chip) || chip <= 0) return false
+    this.pot.push(chip)
+    this.emit('bet')
+    return true
+  }
+
+  /** The last chip thrown taken back off the top. */
+  takeChip() {
+    if (this.live || !this.pot.length) return false
+    this.pot.pop()
+    this.emit('bet')
+    return true
+  }
+
+  /** Every chip thrown taken back. */
+  clearPot() {
+    if (this.live || !this.pot.length) return false
+    this.pot = []
+    this.emit('bet')
+    return true
+  }
+
+  /** 底分 brought down to `most` at the most: the last chips thrown taken back off the top till it fits. */
+  fitPot(most: number) {
+    if (this.live || this.base <= most) return false
+    while (this.base > most) this.pot.pop()
+    this.emit('bet')
+    return true
   }
 
   /** A player's chips set by hand (the dev panel), in a deal too: it is settled on what they have when it ends. */
@@ -536,7 +580,7 @@ export class Table {
     if (landlordWins && this.plays[1] === 0) spring = 'spring'
     if (!landlordWins && this.plays[0] === 1) spring = 'anti'
     if (spring) this.times *= 2
-    const stake = BASE * Math.min(this.times, CAP)
+    const stake = this.base * Math.min(this.times, CAP)
     const deltas = [0, 0, 0]
     const has = (s: number) => this.chips[s] ?? Infinity
     const farmers = [0, 1, 2].filter((s) => s !== L)

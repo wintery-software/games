@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import { botMove, bidFor, largestPlay, options, playBot } from '../src/cards/ddzBot'
 import { seeded, type Card, type Rank } from '../src/cards/deck'
-import { BASE, beats, canPlay, hidden, newDeck, readAs, readings, Table, value, valueName, type Combo, type EventKind } from '../src/cards/doudizhu'
+import { beats, canPlay, hidden, newDeck, readAs, readings, Table, value, valueName, type Combo, type EventKind } from '../src/cards/doudizhu'
 
 /** Cards by their names: 3–10, J, Q, K, A, 2, and the jokers as w (小王) and W (大王). */
 function hand(names: string, from = 0): Card[] {
@@ -187,6 +187,10 @@ describe('a deal', () => {
     // The landlord holds a bomb and goes out without the farmers playing a card.
     const t = new Table({ deck: rigged(['3 3 3 3 4 4 4 4 5 5 5 6 6 6 7 7 7', '8', '9'], '10 10 10'), rnd: () => 0 })
     t.chips = [1000, 1000, 1000]
+    // 底分 thrown: 25 and 5.
+    t.throwChip(25)
+    t.throwChip(5)
+    const BASE = 30
     t.deal()
     t.bid(0, 1)
     t.bid(1, 0)
@@ -217,6 +221,7 @@ describe('a deal', () => {
   test('nobody loses more than they have; a robot has no end of chips', () => {
     const t = new Table({ rnd: seeded(9) })
     t.chips = [5, null, 30]
+    t.throwChip(10)
     t.deal()
     t.bid(t.turn, 3)
     for (let guard = 0; t.phase === 'play' && guard < 500; guard++) playBot(t, t.turn)
@@ -226,6 +231,47 @@ describe('a deal', () => {
     expect(t.chips[2]).toBeGreaterThanOrEqual(0)
     expect(t.chips[1]).toBeNull()
     expect(d[0] + d[1] + d[2]).toBe(0)
+  })
+
+  test('底分 is the chips thrown, between deals only; a bid of x is x times it', () => {
+    // The landlord bids 3 and wins with no bomb and no spring: each farmer pays 3 × 底分.
+    const t = new Table({ deck: rigged(['3 3 3 3 4 4 4 4 5 5 5 6 6 6 7 7 7', '8', '9'], '10 10 10'), rnd: () => 0 })
+    t.chips = [1000, 1000, 1000]
+    expect(t.base).toBe(0)
+    expect(t.throwChip(100)).toBe(true)
+    expect(t.throwChip(5)).toBe(true)
+    expect(t.throwChip(0)).toBe(false)
+    expect(t.throwChip(2.5)).toBe(false)
+    expect(t.drain().map((e) => [e.kind, e.snap.base, e.snap.pot])).toEqual([
+      ['bet', 100, [100]],
+      ['bet', 105, [100, 5]],
+    ])
+    // The last thrown taken back off the top; all taken back.
+    expect(t.takeChip()).toBe(true)
+    expect(t.pot).toEqual([100])
+    expect(t.clearPot()).toBe(true)
+    expect(t.takeChip()).toBe(false)
+    expect(t.base).toBe(0)
+    // Made to fit the fewest chips at the table: the last thrown off the top till it does.
+    for (const c of [100, 25, 5, 5]) t.throwChip(c)
+    expect(t.fitPot(130)).toBe(true)
+    expect(t.pot).toEqual([100, 25, 5])
+    expect(t.fitPot(130)).toBe(false)
+    t.clearPot()
+    t.throwChip(10)
+    t.deal()
+    // Never changed under a deal on.
+    expect(t.throwChip(5)).toBe(false)
+    expect(t.takeChip()).toBe(false)
+    expect(t.fitPot(1)).toBe(false)
+    t.bid(0, 3)
+    expect(t.times).toBe(3)
+    for (let guard = 0; t.phase === 'play' && guard < 500; guard++) playBot(t, t.turn)
+    const { landlordWins, times, deltas } = t.result!
+    expect(deltas[0]).toBe((landlordWins ? 2 : -2) * 10 * Math.min(times, 64))
+    expect(deltas.reduce((a, b) => a + b, 0)).toBe(0)
+    // Kept for the next deal.
+    expect(t.base).toBe(10)
   })
 
   test('a player sees their own hand, the backs of the others, and every hand at the end', () => {
@@ -293,6 +339,7 @@ describe('the robots', () => {
     for (let g = 0; g < 300; g++) {
       const t = new Table({ rnd: seeded(100 + g) })
       t.chips = [1000, 1000, 1000]
+      t.throwChip(10)
       t.deal()
       let moves = 0
       while (t.phase !== 'done') {

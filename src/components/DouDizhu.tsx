@@ -21,7 +21,8 @@ import type { DdzRoom } from '@/cards/ddzRoom'
 import { ddzTuning } from '@/cards/ddzTuning'
 import { BID_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '@/cards/ddzNet'
 import { predict, sameStep } from '@/cards/ddzPredict'
-import { BASE, SEATS, readAs, canPlay, type Combo, type Snap, type TableEvent } from '@/cards/doudizhu'
+import { CHIPS } from '@/cards/blackjack'
+import { SEATS, readAs, canPlay, type Combo, type Snap, type TableEvent } from '@/cards/doudizhu'
 import type { Card } from '@/cards/deck'
 import { CLAIMS, START } from '@/cards/net'
 import { refreshAccount, useAccount } from '@/components/account'
@@ -236,6 +237,8 @@ export default function DouDizhu() {
     }
   }, [code])
 
+  /** The table's host as last told (for a room made after: see onReady). */
+  const hostNow = useRef(-1)
   const apply = (i: DdzInfo, at: number) => {
     setInfo(i)
     setDeadline(i.clock ? at + i.clock.left : null)
@@ -261,7 +264,9 @@ export default function DouDizhu() {
           told.current = m.snap
           bidsSeen.current = m.snap.bids
           landed([])
+          hostNow.current = m.info.host
           room.current?.setSeat(m.info.seat)
+          room.current?.setHost(m.info.host)
           room.current?.show(m.snap)
           setSnap(m.snap)
           apply(m.info, at)
@@ -269,10 +274,14 @@ export default function DouDizhu() {
           pending.current = { info: m.info, at }
           setIdle(false)
           // A new seat is seen from its own place before its cards come.
+          hostNow.current = m.info.host
           room.current?.setSeat(m.info.seat)
+          room.current?.setHost(m.info.host)
           told.current = m.events[m.events.length - 1]?.snap ?? told.current
           room.current?.play(landed(m.events))
         } else if (m.t === 'info') {
+          hostNow.current = m.info.host
+          room.current?.setHost(m.info.host)
           if (room.current?.busy) pending.current = { info: m.info, at }
           else apply(m.info, at)
         } else if (m.t === 'error') {
@@ -302,6 +311,7 @@ export default function DouDizhu() {
 
   const onReady = (r: DdzRoom) => {
     room.current = r
+    r.setHost(hostNow.current)
     if (first.current) r.show(first.current)
   }
   /** The bids as the table last showed them: whose a bid step is (see onStep). */
@@ -391,7 +401,15 @@ export default function DouDizhu() {
   const chosenKind = chosenCards.length ? readAs(chosenCards, against) : null
   const mayPass = myTurn && phase === 'play' && !!against
   const chips = seat >= 0 ? (snap?.chips[seat] ?? null) : null
-  const broke = seat >= 0 && !live && chips !== null && chips < BASE
+  const broke = seat >= 0 && !live && chips !== null && chips < CHIPS[0]
+  // 底分: the host throws it (a chip at a time, from their stacks on the table), and the others take it (确认) or send it
+  // back (拒绝); never more than the fewest chips at the table (worker/doudizhu.ts).
+  const host = info?.host ?? -1
+  const hosting = seat >= 0 && host === seat
+  const hostReady = host >= 0 && !!info?.players[host]?.ready
+  const base = snap?.base ?? 0
+  const most = Math.min(...[0, 1, 2].map((s) => (info?.players[s] ? (snap?.chips[s] ?? Infinity) : Infinity)))
+  const iReady = !!info?.players[seat]?.ready
   // How many of the account's claims (领取) are taken: asked again as the chips run out, and once more chips came.
   const claims = useAccount().user?.claims ?? 0
   useEffect(() => void refreshAccount(), [broke])
@@ -415,8 +433,13 @@ export default function DouDizhu() {
 
   // Choosing cards: a tap, or a finger drawn across them.
   const toggle = (id: number, choose?: boolean) => setChosen((c) => ((choose ?? !c.includes(id)) ? (c.includes(id) ? c : [...c, id]) : c.filter((x) => x !== id)))
+  /** The host's chip under a point between deals: one of their stacks (a chip of it thrown, as far as the fewest chips here go), or 底分 (its top chip back). */
+  const chipAt = (x: number, y: number) => (hosting && !live && !broke ? (room.current?.pickChip(x, y) ?? null) : null)
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
+    const hit = chipAt(e.clientX, e.clientY)
+    if (hit === 'pot') return send({ t: 'unchip' })
+    if (hit) return base + hit.chip <= most ? send({ t: 'chip', chip: hit.chip }) : undefined
     const id = room.current?.pick(e.clientX, e.clientY) ?? null
     if (id === null) return
     const choose = !chosen.includes(id)
@@ -429,7 +452,10 @@ export default function DouDizhu() {
     const s = sweep.current
     const r = room.current
     if (!s) {
-      if (e.pointerType === 'mouse') e.currentTarget.style.cursor = r?.pick(e.clientX, e.clientY) != null ? 'pointer' : ''
+      if (e.pointerType === 'mouse') {
+        const hit = chipAt(e.clientX, e.clientY)
+        e.currentTarget.style.cursor = r?.pick(e.clientX, e.clientY) != null || hit === 'pot' || (hit && base + hit.chip <= most) ? 'pointer' : ''
+      }
       return
     }
     if (!r) return
@@ -472,7 +498,7 @@ export default function DouDizhu() {
           e.preventDefault()
           pass()
         } else if (k === 'h') nextHint()
-      } else if (!live && seat >= 0 && k === 'enter' && !player?.ready && !broke) send({ t: 'ready' })
+      } else if (!live && seat >= 0 && k === 'enter' && !player?.ready && !broke && (hosting ? base > 0 : hostReady)) send({ t: 'ready' })
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
@@ -568,13 +594,30 @@ export default function DouDizhu() {
       )}
 
       {seat >= 0 && !live && !broke && (
-        // Between deals, 开始; held sideways, the robots' level beside it, its face alone, in a menu (upright, the
-        // level is in the top bar: see levelForms).
-        <div className={`flex items-center gap-2.5 ${sideways ? 'justify-end' : 'justify-center'}`}>
+        // Between deals: the host's 撤回 and 开始 (底分 thrown); the others' 拒绝 and 确认, once the host's is thrown.
+        // Held sideways, the robots' level beside them, its face alone, in a menu (upright, the level is in the top
+        // bar: see levelForms).
+        <div className={`flex items-center gap-2.5 ${sideways ? 'flex-wrap justify-end' : 'justify-center'}`}>
           {sideways && levelShown && <LevelMenu level={level} onLevel={onLevel} side="left" />}
-          <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || !up} hint="Enter">
-            {player?.ready ? '已准备' : '开始'}
-          </Action>
+          {hosting ? (
+            <>
+              <Action onClick={() => send({ t: 'clear' })} disabled={!base || !up}>
+                撤回
+              </Action>
+              <Action tinted onClick={() => send({ t: 'ready' })} disabled={iReady || !base || !up} hint="Enter">
+                {iReady ? '已准备' : '开始'}
+              </Action>
+            </>
+          ) : (
+            <>
+              <Action onClick={() => send({ t: 'refuse' })} disabled={!hostReady || iReady || !up}>
+                拒绝
+              </Action>
+              <Action tinted onClick={() => send({ t: 'ready' })} disabled={!hostReady || iReady || !up || (chips ?? 0) < base} hint="Enter">
+                {iReady ? '已确认' : hostReady ? `确认 ${money(base)}` : '确认'}
+              </Action>
+            </>
+          )}
         </div>
       )}
 
