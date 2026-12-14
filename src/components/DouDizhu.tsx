@@ -4,8 +4,8 @@ import { ArrowUp01Icon, BotIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
-import { LevelMenu, LevelSelect } from '@/components/Levels'
-import type { Level } from '@/game/ai'
+import { LEVEL_TONE, LevelFace, LevelMenu, LevelSelect } from '@/components/Levels'
+import { LEVEL_NAME, type Level } from '@/game/ai'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { Action } from '@/components/BlackjackParts'
 import { CardArt, ChipArt } from '@/components/CardArt'
@@ -85,10 +85,14 @@ function said(snap: Snap, s: number) {
   return snap.played[s] === 'pass' ? '不出' : null
 }
 
-/** One of the others, at the top: name, side, what they did (whose turn it is: lit; its clock is in the middle of the table). */
+/**
+ * One of the others, at the top: name, side, what they did (whose turn it is: lit; its clock is in the middle of the
+ * table). A robot's name has its level's face before it, in its colour, as the computer's has at the pool table.
+ */
 function Other({ snap, info, seat, turn, align, stacked = false }: { snap: Snap; info: DdzInfo; seat: number; turn: boolean; align: 'left' | 'right'; stacked?: boolean }) {
   const p = info.players[seat]
   const name = p?.name || '机器人'
+  const level = p ? null : (info.level ?? 'normal')
   const role = snap.landlord < 0 ? null : snap.landlord === seat ? '地主' : '农民'
   const word = said(snap, seat)
   const end = align === 'right'
@@ -98,7 +102,10 @@ function Other({ snap, info, seat, turn, align, stacked = false }: { snap: Snap;
     : `max-sm:flex-col max-sm:gap-0.5 max-sm:rounded-2xl max-sm:px-3 max-sm:py-1.5 max-sm:text-[13px] ${end ? 'max-sm:items-end sm:flex-row-reverse' : 'max-sm:items-start'} sm:h-12 sm:items-center sm:gap-2 sm:rounded-full sm:px-4 sm:text-[15px]`
   return (
     <GlassCard className={`flex whitespace-nowrap ${flow} ${turn ? ACCENT : ''}`}>
-      <span className="max-w-[7em] truncate font-semibold">{name}</span>
+      <span className={`flex max-w-[8.5em] items-center gap-1.5 font-semibold ${level ? (LEVEL_TONE[level] ?? '') : ''}`} aria-label={level ? `${name} ${LEVEL_NAME[level]}` : undefined}>
+        {level && <LevelFace level={level} />}
+        <span className="truncate">{name}</span>
+      </span>
       <span className={`flex gap-1.5 sm:gap-2 ${end && !stacked ? 'sm:flex-row-reverse' : ''}`}>
         {role && <span className={role === '地主' ? 'text-amber-300' : 'opacity-70'}>{role}</span>}
         {p && !p.online && <span className="opacity-60">离线</span>}
