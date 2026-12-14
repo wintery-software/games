@@ -1,6 +1,6 @@
 // What the single-player and online blackjack pages share: a total, an action button, money.
 
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import { HugeiconsIcon } from '@hugeicons/react'
 
@@ -39,6 +39,11 @@ const TINT = { go: 'bg-emerald-400 text-emerald-950', stop: 'bg-rose-500 text-wh
 
 type Icon = Parameters<typeof HugeiconsIcon>[0]['icon']
 
+/** A labelled action's width: at least this, its padding narrower on a phone. */
+const SIZE = 'min-w-[96px] max-sm:min-w-[74px] max-sm:px-4'
+/** Set inside ActionRow's measure: each Action there is its label's box alone, with no glass. */
+const Measuring = createContext(false)
+
 /** An action: its label, or (`icon` and `label`, with `iconOnly`) its icon alone, round, the label said to a screen reader. */
 export function Action({
   children,
@@ -61,6 +66,8 @@ export function Action({
   label?: string
   iconOnly?: boolean
 }) {
+  // In ActionRow's measure, its width and nothing more: glass there, hidden under the row that shows, would melt into it.
+  if (useContext(Measuring)) return <span className={`inline-flex h-12 items-center px-6 text-[15px] font-semibold whitespace-nowrap ${SIZE}`}>{children}</span>
   if (iconOnly && icon)
     return (
       <GlassButton
@@ -79,7 +86,7 @@ export function Action({
     <GlassButton
       size="lg"
       material={tinted || stop ? 'tinted' : 'clear'}
-      className={`min-w-[96px] max-sm:min-w-[74px] max-sm:px-4 ${stop ? TINT.stop : tinted ? TINT.go : ''}`}
+      className={`${SIZE} ${stop ? TINT.stop : tinted ? TINT.go : ''}`}
       disabled={disabled}
       onClick={onClick}
       aria-keyshortcuts={hint}
@@ -111,7 +118,7 @@ export function ActionRow({ actions, room }: { actions: (iconOnly: boolean) => R
     <div className="relative flex justify-center gap-2.5">
       {/* The row with its labels, out of sight: the width it would take. */}
       <div ref={probe} aria-hidden inert className="pointer-events-none invisible absolute top-0 left-0 flex w-max gap-2.5">
-        {actions(false)}
+        <Measuring.Provider value>{actions(false)}</Measuring.Provider>
       </div>
       {actions(!fits)}
     </div>
