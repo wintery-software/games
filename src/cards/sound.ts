@@ -9,8 +9,8 @@ import { bytes } from '@/layouts/files'
 // (a chip set on a stack) and chips-handle (a handful of chips gathered up).
 //
 // The sounds not recorded are made here: a win's, two small coins (coinSamples), soft and short, as a
-// round is quick and it is heard often; and dou dizhu's bids (bidSamples), clean electronic chimes, a
-// beep a point rising, and two falling for no bid.
+// round is quick and it is heard often; and dou dizhu's bids (bidSamples), a xylophone's notes, a note a
+// point rising, and two falling for no bid or a pass.
 //
 // They play through the site's one audio context (audio.ts), which a gesture starts; the clips are
 // decoded once it is there.
@@ -152,10 +152,10 @@ export function winSound() {
   play('coin', 0.1)
 }
 
-/** A bid of `points` (1 to 3; 0, no bid), as it shows on the table: see bidSamples. */
+/** A bid of `points` (1 to 3; 0, no bid, or a pass in play), as it shows on the table: see bidSamples. */
 export function bidSound(points: number, inMs = 0) {
   const n = Math.max(0, Math.min(3, Math.round(points))) as 0 | 1 | 2 | 3
-  play(`bid${n}`, n ? 0.2 : 0.22, inMs, true)
+  play(`bid${n}`, 0.28, inMs, true)
 }
 
 function coinBuffer(c: AudioContext, variant: number) {
@@ -168,47 +168,40 @@ function buffer(c: AudioContext, d: Float32Array) {
   return b
 }
 
-/** A bid's beeps, BID_STEP s apart: their pitches (Hz), rising (A5, C♯6, E6: a major chord going up). */
-export const BID_NOTES = [880, 1108.73, 1318.51]
-export const BID_STEP = 0.11
-/** No bid's two beeps, falling a fifth (D5, then G4), NO_BID_STEP s apart. */
-export const NO_BID_NOTES = [587.33, 392]
-export const NO_BID_STEP = 0.13
+/** No bid's (and a pass's) two notes, falling a fourth (A4, then E4); a bid's, the same upwards, a note a point (E4, A4, D5). */
+export const NO_BID_NOTES = [440, 329.63]
+export const BID_NOTES = [329.63, 440, 587.33]
+/** Each note this long after the one before (s). */
+export const BID_STEP = 0.15
 
 /**
- * A bid's chime: a beep a point (1 to 3), each a clean tone (a sine with a little of its octave) with a
- * 4 ms onset, falling away over 90 ms, each higher than the one before (BID_NOTES). No bid (0): two
- * duller beeps (a sine with a soft third harmonic: a triangle's, its top taken off), 100 ms each, the
- * second a fifth below the first (NO_BID_NOTES). Its peak is 1 (play sets the level).
+ * A bid's notes as a xylophone's: each struck (a 6 ms tap of the mallet, then its bar ringing: its note,
+ * and the bar's next mode two octaves up, which dies first), gone in 300 ms, the next sounding over its
+ * tail. No bid falls a fourth; a bid rises by fourths, a note a point. Its peak is 1 (play sets the level).
  */
 export function bidSamples(sr: number, points: number) {
-  const no = points <= 0
-  const notes = no ? NO_BID_NOTES : BID_NOTES.slice(0, Math.min(3, points))
-  const step = no ? NO_BID_STEP : BID_STEP
-  const len = no ? 0.1 : 0.09
-  const partials = no
-    ? [
-        { ratio: 1, amp: 1 },
-        { ratio: 3, amp: 0.08 },
-      ]
-    : [
-        { ratio: 1, amp: 1 },
-        { ratio: 2, amp: 0.12 },
-      ]
-  const n = Math.ceil(sr * (step * (notes.length - 1) + len + 0.01))
+  const notes = points <= 0 ? NO_BID_NOTES : BID_NOTES.slice(0, Math.min(3, points))
+  const len = 0.3
+  const modes = [
+    { ratio: 1, amp: 1, tau: 0.1 },
+    { ratio: 4, amp: 0.22, tau: 0.02 },
+  ]
+  const n = Math.ceil(sr * (BID_STEP * (notes.length - 1) + len + 0.02))
   const d = new Float32Array(n)
+  // The mallet's tap: noise, the same each time.
+  let seed = 1
+  const noise = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * 2 - 1
   notes.forEach((f, k) => {
-    const i0 = Math.round(k * step * sr)
+    const i0 = Math.round(k * BID_STEP * sr)
     const end = Math.min(n, i0 + Math.ceil(len * sr))
     for (let i = i0; i < end; i++) {
       const t = (i - i0) / sr
-      // In over 4 ms (no click), then a chime's falling away, or no bid's flat beep let go over its last
-      // half; both at nothing by the end.
-      const out = Math.min(1, (len - t) / (len / 2)) ** 2
-      const env = Math.min(1, t / 0.004) * (no ? out : Math.exp(-t / 0.035) * Math.min(1, (len - t) / 0.02))
+      // In over 2 ms, then dying away, at nothing by the end.
+      const shape = Math.min(1, t / 0.002) * Math.min(1, (len - t) / 0.03)
       let v = 0
-      for (const p of partials) v += p.amp * Math.sin((2 * Math.PI * f * p.ratio * (i - i0)) / sr)
-      d[i] += env * v
+      for (const m of modes) v += m.amp * Math.exp(-t / m.tau) * Math.sin(2 * Math.PI * f * m.ratio * t)
+      if (t < 0.006) v += 0.1 * noise() * (1 - t / 0.006)
+      d[i] += shape * v
     }
   })
   let peak = 0
