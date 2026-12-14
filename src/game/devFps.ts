@@ -1,5 +1,5 @@
 // Development only: the page's frame rate at its top, as the phone shows it, so that it can be read on a
-// real one: over the last second, frames a second, how many came late (over 1.5 × the usual frame) and the
+// real one: ten times a second, over the last half second: frames a second, how many came late (over 1.5 × the usual frame) and the
 // slowest (ms). Wherever the dev panel is (DEV_PANEL, devTools.ts), shown unless turned off in the panel
 // (kept on the device). With `?off=ao,bloom,shadows,msaa,grain` the camera's passes named are left out
 // (see post.ts), to see what each costs there. Never on the site.
@@ -10,6 +10,10 @@ export const OFF: Set<string> =
   DEV_PANEL && typeof location !== 'undefined' ? new Set((new URLSearchParams(location.search).get('off') ?? '').split(',').filter(Boolean)) : new Set()
 
 const KEY = 'dev.fps'
+
+/** The readout is over the last WINDOW ms, new every SHOW ms. */
+const WINDOW = 500
+const SHOW = 100
 
 /** Whether the frame rate is shown (the panel's switch; on until turned off). */
 export function fpsShown() {
@@ -34,19 +38,20 @@ export function devFps(on = fpsShown()) {
   el.style.cssText =
     'position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 4px);transform:translateX(-50%);z-index:99999;pointer-events:none;font:600 12px ui-monospace,monospace;color:#fff;background:rgb(0 0 0 / .6);padding:2px 6px;border-radius:6px;white-space:pre'
   document.body.appendChild(el)
+  const frames: { at: number; gap: number }[] = []
   let last = 0
-  let gaps: number[] = []
-  let since = performance.now()
+  let shown = 0
   const tick = (now: number) => {
-    if (last) gaps.push(now - last)
+    if (last) frames.push({ at: now, gap: now - last })
     last = now
-    if (now - since >= 1000 && gaps.length) {
-      const sorted = [...gaps].sort((a, b) => a - b)
-      const median = sorted[sorted.length >> 1]
+    while (frames.length && frames[0].at < now - WINDOW) frames.shift()
+    if (now - shown >= SHOW && frames.length) {
+      shown = now
+      const gaps = frames.map((f) => f.gap).sort((a, b) => a - b)
+      const median = gaps[gaps.length >> 1]
       const late = gaps.filter((g) => g > median * 1.5).length
-      el.textContent = `${Math.round((gaps.length * 1000) / (now - since))} fps · ${late} dropped · max ${Math.round(sorted[sorted.length - 1])} ms${OFF.size ? ` · off: ${[...OFF].join(',')}` : ''}`
-      gaps = []
-      since = now
+      const span = Math.min(WINDOW, now - frames[0].at + frames[0].gap)
+      el.textContent = `${Math.round((frames.length * 1000) / span)} fps · ${late} dropped · max ${Math.round(gaps[gaps.length - 1])} ms${OFF.size ? ` · off: ${[...OFF].join(',')}` : ''}`
     }
     raf = requestAnimationFrame(tick)
   }
