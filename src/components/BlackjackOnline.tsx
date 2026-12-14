@@ -43,7 +43,7 @@ const CONTROLS = 152
 /** The controls' column on a phone held sideways (CSS px, besides the screen's edge). */
 const SIDE = 236
 
-const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在另一张牌桌入座' } as const
+const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在另一张牌桌入座', later: '另一张牌桌的本局结束后即可入座' } as const
 type Refusal = keyof typeof REFUSAL
 
 /** The accent, for the seat whose turn it is (as the site's action buttons). */
@@ -126,8 +126,8 @@ export default function BlackjackOnline() {
   const [me] = useState(() => userId())
   const [code, setCode] = useState<string | null>(() => new URLSearchParams(location.search).get('table')?.toUpperCase() ?? null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
-  // The table this player's account still sits at, when they tried to sit here.
-  const elsewhere = useRef<{ code: string; href?: string } | null>(null)
+  // The table this player's account still sits at, when they tried to sit here (in `seat`).
+  const elsewhere = useRef<{ code: string; href?: string; seat?: number } | null>(null)
   const [snap, setSnap] = useState<Snap | null>(null)
   const [info, setInfo] = useState<Info | null>(null)
   const [deadline, setDeadline] = useState<number | null>(null)
@@ -213,6 +213,9 @@ export default function BlackjackOnline() {
     setDeadline(i.clock ? at + i.clock.left : null)
   }
 
+  /** The table on this page now: the link to the one before knows from it whether the player went to another (see below). */
+  const codeNow = useRef(code)
+  codeNow.current = code
   useEffect(() => {
     if (!code) return
     lastTable.set(code)
@@ -247,17 +250,18 @@ export default function BlackjackOnline() {
           if (m.code === 'missing') lastTable.clear()
           setRefusal(m.code)
         } else if (m.t === 'elsewhere') {
-          elsewhere.current = { code: m.code, href: m.href }
-          setRefusal('elsewhere')
+          elsewhere.current = { code: m.code, href: m.href, seat: m.seat }
+          setRefusal(m.later ? 'later' : 'elsewhere')
         }
       },
       setUp,
       '/api/tables',
     )
     link.current = l
-    // Gone from the table (back, or to another): up from the seat, so the account can sit elsewhere.
+    // Off to another table on this page: up from the seat here, so the account can sit there. Off the screen, the seat
+    // is kept, as 暂时离开 keeps it (退出游戏 gives it up: quit).
     return () => {
-      l.send({ t: 'leave' })
+      if (codeNow.current !== code) l.send({ t: 'leave' })
       l.close()
       link.current = null
     }
@@ -316,6 +320,12 @@ export default function BlackjackOnline() {
   }
 
   const send = (m: ToTable) => link.current?.send(m)
+  // 退出游戏: up from the seat (a round on is played out at once if nobody else here is in it), then back.
+  const quit = () => {
+    send({ t: 'leave' })
+    goingAnyway.current = true
+    go(SCREENS['/cards/blackjack/'].parent ?? '/')
+  }
   const phase = info?.phase ?? 'bet'
   const betting = phase === 'bet' || phase === 'done'
   const myBet = phase === 'bet' ? (mine?.hands[0]?.stake ?? 0) : 0
@@ -522,7 +532,7 @@ export default function BlackjackOnline() {
   }
 
   return (
-    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/blackjack/?table=${code}` } : null} bottom={refusal ? undefined : controlForms}>
+    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/blackjack/?table=${code}` } : null} bottom={refusal ? undefined : controlForms} inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div
           className="absolute inset-0"
@@ -598,7 +608,7 @@ export default function BlackjackOnline() {
         {refusal && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black">
             <span className="text-[17px]">{REFUSAL[refusal]}</span>
-            {refusal === 'elsewhere' && (
+            {(refusal === 'elsewhere' || refusal === 'later') && (
               <Action
                 tinted
                 onClick={() => {
@@ -613,8 +623,19 @@ export default function BlackjackOnline() {
                 回到原桌
               </Action>
             )}
-            {refusal === 'elsewhere' && <Action onClick={() => setRefusal(null)}>留在本桌</Action>}
-            {refusal !== 'replaced' && refusal !== 'elsewhere' && (
+            {/* The seat there given up, to sit here: at once, or once its round is over if others play on in it (the table says so). */}
+            {(refusal === 'elsewhere' || refusal === 'later') && (
+              <Action
+                onClick={() => {
+                  const seatTried = elsewhere.current?.seat
+                  setRefusal(null)
+                  if (seatTried !== undefined) send({ t: 'sit', seat: seatTried, release: true })
+                }}
+              >
+                留在本桌
+              </Action>
+            )}
+            {refusal !== 'replaced' && refusal !== 'elsewhere' && refusal !== 'later' && (
               <Action
                 tinted
                 onClick={() => {

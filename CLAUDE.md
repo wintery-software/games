@@ -21,7 +21,7 @@ Every control on the site comes from Liquid Glass UI, in `src/components/liquid-
 
 Every game's screen is set in `GameBase` (`src/components/GameBase.tsx`). It gives each game the same top bar: the way back at the top left, the settings at the top right (held sideways, the top and the bottom of the bar's column). The bar is GameBase's: a game never puts anything in `BarBack`, `BarMiddle` or `BarEnd`, and adds its own settings through `menu`, under the shared ones. A game never builds these itself:
 
-- The way back: the bar's own back button; for a room that can be left for a while or quit, pass `onQuit` and GameBase shows the menu for both.
+- The way back: the bar's own back button while nothing is in progress. While a game is in progress (a seat held, or a hand, deal, round or match on), its back button offers to quit the game, which gives up the seat and settles what is in play, and, where the game keeps the player's place while they are gone, to step away for a while. Every game passes `inGame` for this, null while nothing is in progress.
 - The room's code and its link to share: pass `room` (`{ code, link }`) while others may still join.
 - The settings menu: the settings every game shares (sound, and music with `music`; tilt is off for now, `TILT_ENABLED` in `useTilt.ts`) come first, kept in `useSettings()` (`src/components/useSettings.ts`); a game's own items go in `menu`, after them; the account (its name, a new name, signing out) comes last.
 - The status toasts and the dev panel.

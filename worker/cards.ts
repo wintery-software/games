@@ -18,7 +18,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { CHIPS, SEAT_COUNT, Table, hidden, type Chip, type TableEvent, type TableState } from '../src/cards/blackjack'
 import { START, type FromTable, type Info, type ToTable } from '../src/cards/net'
 import { isUserId } from '../src/game/net'
-import { checkIn, checkOut, pageOf, writeChips, type SeatsEnv } from './seats'
+import { checkIn, checkOut, pageOf, releaseElsewhere, releaseWay, writeChips, type SeatsEnv } from './seats'
 
 const BET_MS = 15_000
 const INSURANCE_MS = 10_000
@@ -97,6 +97,18 @@ export class CardTable extends DurableObject<TableEnv> {
     return !!this.saved && (this.saved.ids.includes(id) || this.moving.has(id))
   }
 
+  /** This player's seat given up, for them to sit at another table (worker/seats.ts): true once it is (see giveUp). */
+  async release(id: string) {
+    const saved = this.saved
+    if (!saved || !this.table) return true
+    const seat = saved.ids.indexOf(id)
+    if (seat < 0) return !this.moving.has(id)
+    saved.touched = Date.now()
+    const up = await this.giveUp(seat)
+    await this.after()
+    return up
+  }
+
   async fetch(request: Request) {
     const id = request.headers.get('X-User-Id') ?? ''
     const [client, server] = Object.values(new WebSocketPair())
@@ -163,9 +175,12 @@ export class CardTable extends DurableObject<TableEnv> {
       if (this.moving.has(id) || !Number.isInteger(s) || s < 0 || s >= SEAT_COUNT || saved.ids[s]) return
       this.moving.add(id)
       try {
+        // Its seat at another table given up first, if the player asked (留在本桌): up there once its round is over, if others play on in it.
+        const still = msg.release ? await releaseElsewhere(this.env, saved.code, id) : null
+        if (still) return send(ws, { t: 'elsewhere', code: still, href: pageOf(still), seat: s, later: true })
         // The account's chips come to the table with it (none if they are at another).
         const out = await checkOut(this.env, saved.code, id)
-        if (out && typeof out === 'object') return send(ws, { t: 'elsewhere', code: out.elsewhere, href: pageOf(out.elsewhere) })
+        if (out && typeof out === 'object') return send(ws, { t: 'elsewhere', code: out.elsewhere, href: pageOf(out.elsewhere), seat: s })
         if (out === null) return
         if (saved.ids[s] || !table.sit(s, out)) {
           await checkIn(this.env, saved.code, id, out)
@@ -183,8 +198,7 @@ export class CardTable extends DurableObject<TableEnv> {
       // Watching only: nothing else to say.
       return
     } else if (msg.t === 'leave') {
-      // In play: up once the round is over (after).
-      if (!(await this.stand(seat))) (saved.leaving ??= Array(SEAT_COUNT).fill(false))[seat] = true
+      await this.giveUp(seat)
     } else if (msg.t === 'chip') {
       if (!CHIPS.includes(msg.chip as Chip)) return
       if (!(msg.off ? table.removeChip(seat, msg.chip) : table.addChip(seat, msg.chip))) return
@@ -278,6 +292,9 @@ export class CardTable extends DurableObject<TableEnv> {
   private async after() {
     const saved = this.saved!
     const table = this.table!
+    // Those who got up during the round ask for no more: each of their hands stands as it is, and they take no insurance.
+    for (let s = 0; s < SEAT_COUNT; s++) if (saved.leaving?.[s] && table.asked(s)) table.insure(s, false)
+    for (let guard = 0; table.phase === 'play' && saved.leaving?.[table.turn] && guard < SEAT_COUNT; guard++) table.standAll(table.turn)
     // Out of play now: those who got up during the round, and those gone longer than their seat is held.
     const now = Date.now()
     for (let s = 0; s < SEAT_COUNT; s++) {
@@ -326,6 +343,26 @@ export class CardTable extends DurableObject<TableEnv> {
   }
 
   // ── Accounts (worker/seats.ts) ────────────────────────────────────────────
+
+  /**
+   * The seat's player gives it up (seats.ts, Release): with none of their chips in play, up at once; in a round
+   * nobody else here is in, the round played out at once (every hand stands) and settled, then up; else up once it
+   * is over (their hands stand meanwhile: see after). True once they are up.
+   */
+  private async giveUp(s: number) {
+    const saved = this.saved!
+    const table = this.table!
+    const way = releaseWay(table.playing(s), saved.ids.some((id, o) => o !== s && !!id && table.playing(o) && this.online(o)))
+    if (way === 'playOut') {
+      while (table.phase === 'insurance' || table.phase === 'play') {
+        if (!(table.phase === 'insurance' ? table.declineInsurance() : table.standAll(table.turn))) break
+      }
+    }
+    if (way !== 'later' && (await this.stand(s))) return true
+    const leaving = (saved.leaving ??= Array(SEAT_COUNT).fill(false))
+    leaving[s] = true
+    return false
+  }
 
   /** The seat's player gets up, their chips back to their account (not while they are in play). */
   private async stand(s: number) {

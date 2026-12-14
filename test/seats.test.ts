@@ -1,0 +1,402 @@
+// A seat at one card table given up to sit at another (留在本桌), and a seat quit (退出游戏): the tables
+// themselves (worker/cards.ts, worker/doudizhu.ts) with their accounts' seats (worker/seats.ts), over a
+// D1 and Durable Object platform made up here, small enough for what they use of it.
+
+import { describe, expect, test, vi } from 'vitest'
+
+vi.mock('cloudflare:workers', () => ({
+  DurableObject: class {
+    constructor(
+      public ctx: unknown,
+      public env: unknown,
+    ) {}
+  },
+}))
+
+import { Table as Blackjack } from '../src/cards/blackjack'
+import { Table as Ddz } from '../src/cards/doudizhu'
+import { seeded } from '../src/cards/deck'
+
+// The Worker's code is checked with the platform's types (worker/tsconfig.json), the site's and these tests with the
+// browser's, which do not go together: it is brought in by a path the site's check does not follow, and typed here
+// for what the tests use of it.
+const worker = (path: string) => import(/* @vite-ignore */ path)
+type Saved = { ids: (string | null)[]; leaving?: boolean[]; auto: boolean[]; clock: string | null; deadline: number }
+type Any = {
+  saved: Saved | null
+  create(code: string): Promise<boolean>
+  alarm(): Promise<void>
+  webSocketMessage(ws: WebSocket, data: string): Promise<void>
+  webSocketClose(ws: WebSocket): Promise<void>
+}
+type CardTable = Any & { table: Blackjack | null }
+type DdzTable = Any & { table: Ddz | null; saved: (Saved & { leaving: boolean[] }) | null }
+type SeatsEnv = unknown
+const { CardTable } = (await worker('../worker/cards.ts')) as { CardTable: new (ctx: unknown, env: unknown) => CardTable }
+const { DdzTable } = (await worker('../worker/doudizhu.ts')) as { DdzTable: new (ctx: unknown, env: unknown) => DdzTable }
+const { DDZ, checkOut, releaseWay } = (await worker('../worker/seats.ts')) as {
+  DDZ: string
+  checkOut: (env: SeatsEnv, at: string, id: string) => Promise<number | { elsewhere: string } | null>
+  releaseWay: (inPlay: boolean, othersHere: boolean) => string
+}
+
+type Row = { chips: number; at: string | null }
+
+/** D1, for the few statements seats.ts makes. */
+function fakeDb(users: Map<string, Row>) {
+  const exec = (sql: string, args: unknown[]) => {
+    if (sql === 'SELECT at FROM users WHERE id = ?') {
+      const row = users.get(args[0] as string)
+      return row ? { at: row.at } : null
+    }
+    if (sql === 'UPDATE users SET at = ? WHERE id = ? AND at IS ? RETURNING chips') {
+      const [at, id, from] = args as [string, string, string | null]
+      const row = users.get(id)
+      if (!row || row.at !== from) return null
+      row.at = at
+      return { chips: row.chips }
+    }
+    if (sql === 'UPDATE users SET chips = ?, at = NULL WHERE id = ? AND at = ?') {
+      const [chips, id, at] = args as [number, string, string]
+      const row = users.get(id)
+      if (row && row.at === at) Object.assign(row, { chips, at: null })
+      return null
+    }
+    if (sql === 'UPDATE users SET chips = ? WHERE id = ? AND at = ?') {
+      const [chips, id, at] = args as [number, string, string]
+      const row = users.get(id)
+      if (row && row.at === at) row.chips = chips
+      return null
+    }
+    throw new Error(`unexpected SQL: ${sql}`)
+  }
+  const prepare = (sql: string) => ({
+    bind: (...args: unknown[]) => ({ first: async () => exec(sql, args), run: async () => (exec(sql, args), { success: true }) }),
+  })
+  return { prepare, batch: async (stmts: { run: () => Promise<unknown> }[]) => Promise.all(stmts.map((s) => s.run())) }
+}
+
+/** A player's WebSocket: open, and what the table sent it. */
+type Socket = {
+  id: string
+  readyState: number
+  sent: { t: string; [k: string]: unknown }[]
+  send: (d: string) => void
+  attachment: unknown
+  serializeAttachment: (a: unknown) => void
+  deserializeAttachment: () => unknown
+}
+const socket = (id: string): Socket => {
+  const ws: Socket = {
+    id,
+    readyState: WebSocket.OPEN,
+    sent: [],
+    send: (d) => ws.sent.push(JSON.parse(d)),
+    attachment: { name: id },
+    serializeAttachment: (a) => void (ws.attachment = structuredClone(a)),
+    deserializeAttachment: () => ws.attachment,
+  }
+  return ws
+}
+
+function fakeCtx() {
+  const store = new Map<string, unknown>()
+  const sockets: Socket[] = []
+  return {
+    sockets,
+    storage: {
+      get: async (k: string) => store.get(k),
+      put: async (k: string, v: unknown) => void store.set(k, structuredClone(v)),
+      deleteAll: async () => store.clear(),
+      setAlarm: async () => {},
+    },
+    blockConcurrencyWhile: (fn: () => Promise<void>) => fn(),
+    getWebSockets: (tag?: string) => sockets.filter((ws) => !tag || ws.id === tag),
+    getTags: (ws: Socket) => [ws.id],
+  }
+}
+
+type Ctx = ReturnType<typeof fakeCtx>
+
+/** The card room: two tables of each game, and the accounts. */
+async function room(players: string[]) {
+  const users = new Map(players.map((id) => [id, { chips: 1000, at: null } as Row]))
+  const bj = new Map<string, { t: CardTable; ctx: Ctx }>()
+  const ddz = new Map<string, { t: DdzTable; ctx: Ctx }>()
+  const env = {
+    DB: fakeDb(users),
+    TABLES: { getByName: (code: string) => bj.get(code)!.t },
+    DDZ: { getByName: (code: string) => ddz.get(code)!.t },
+  } as unknown as SeatsEnv
+  const settle = () => new Promise((done) => setTimeout(done))
+  for (const code of ['BJ01', 'BJ02']) {
+    const ctx = fakeCtx()
+    const t = new CardTable(ctx, env)
+    await settle()
+    await t.create(code)
+    bj.set(code, { t, ctx })
+  }
+  for (const code of ['DD01', 'DD02']) {
+    const ctx = fakeCtx()
+    const t = new DdzTable(ctx, env)
+    await settle()
+    await t.create(code)
+    ddz.set(code, { t, ctx })
+  }
+  return { users, bj, ddz, env }
+}
+
+type Room = Awaited<ReturnType<typeof room>>
+
+/** A player comes to a table (a socket open there). */
+function come(table: { ctx: Ctx }, id: string) {
+  const ws = socket(id)
+  table.ctx.sockets.push(ws)
+  return ws
+}
+
+/** A player goes from a table (its socket closed). */
+function go(table: { ctx: Ctx }, id: string) {
+  for (const ws of table.ctx.sockets) if (ws.id === id) ws.readyState = WebSocket.CLOSED
+}
+
+const say = (t: CardTable | DdzTable, ws: Socket, msg: object) => t.webSocketMessage(ws as unknown as WebSocket, JSON.stringify(msg))
+
+/** Sits each player at the dou dizhu table (the others' seats are the robots'), as it seats those watching. */
+async function sitDdz(r: Room, code: string, ids: string[]) {
+  const { t, ctx } = r.ddz.get(code)!
+  for (const id of ids) {
+    come({ ctx }, id)
+    await say(t, ctx.sockets.at(-1)!, { t: 'release' })
+  }
+  expect(t.saved!.ids.filter(Boolean)).toEqual(ids)
+  return t
+}
+
+/** Sits each player at the blackjack table, from seat 0 on. */
+async function sitBj(r: Room, code: string, ids: string[]) {
+  const { t, ctx } = r.bj.get(code)!
+  for (const [s, id] of ids.entries()) await say(t, come({ ctx }, id), { t: 'sit', seat: s })
+  expect(t.saved!.ids.slice(0, ids.length)).toEqual(ids)
+  return t
+}
+
+/** A blackjack round dealt to every player at the table, with each of them in it (a shoe that leaves them all to play). */
+function dealBj(t: CardTable, seats: number[]) {
+  for (let seed = 1; seed < 500; seed++) {
+    const table = new Blackjack({ rnd: seeded(seed) })
+    for (const s of seats) {
+      table.sit(s, t.table!.chipsOf(s))
+      table.addChip(s, 100)
+    }
+    table.deal()
+    if (table.phase === 'play' && seats.every((s) => table.playing(s))) {
+      table.drain()
+      t.table = table
+      return
+    }
+  }
+  throw new Error('no shoe found')
+}
+
+describe('how a seat is given up', () => {
+  test('nothing in play: up at once; in play alone: played out first; in play with others: up once it is over', () => {
+    expect(releaseWay(false, false)).toBe('stand')
+    expect(releaseWay(false, true)).toBe('stand')
+    expect(releaseWay(true, false)).toBe('playOut')
+    expect(releaseWay(true, true)).toBe('later')
+  })
+})
+
+describe('dou dizhu, then blackjack (留在本桌)', () => {
+  test('the seat at another table holds the account there: it cannot sit here, and is told which seat it tried', async () => {
+    const r = await room(['a'])
+    await sitDdz(r, 'DD01', ['a'])
+    const { t, ctx } = r.bj.get('BJ01')!
+    const ws = come({ ctx }, 'a')
+    await say(t, ws, { t: 'sit', seat: 3 })
+    expect(ws.sent.at(-1)).toMatchObject({ t: 'elsewhere', code: `${DDZ}DD01`, href: '/cards/doudizhu/?table=DD01', seat: 3 })
+    expect(t.saved!.ids[3]).toBeNull()
+    expect(r.users.get('a')!.at).toBe(`${DDZ}DD01`)
+  })
+
+  test('between deals: up there at once, and sat here with the chips', async () => {
+    const r = await room(['a'])
+    const ddz = await sitDdz(r, 'DD01', ['a'])
+    go(r.ddz.get('DD01')!, 'a')
+    const { t, ctx } = r.bj.get('BJ01')!
+    await say(t, come({ ctx }, 'a'), { t: 'sit', seat: 3, release: true })
+    expect(ddz.saved!.ids).toEqual([null, null, null])
+    expect(t.saved!.ids[3]).toBe('a')
+    expect(t.table!.chipsOf(3)).toBe(1000)
+    expect(r.users.get('a')!.at).toBe('BJ01')
+  })
+
+  test('in a deal nobody else plays in: the robots play it out at once, it is settled, and the player sits here', async () => {
+    const r = await room(['a'])
+    const ddz = await sitDdz(r, 'DD01', ['a'])
+    ddz.table!.deal()
+    go(r.ddz.get('DD01')!, 'a')
+    const { t, ctx } = r.bj.get('BJ01')!
+    await say(t, come({ ctx }, 'a'), { t: 'sit', seat: 3, release: true })
+    expect(ddz.table!.live).toBe(false)
+    expect(ddz.table!.snap().phase).toBe('done')
+    expect(ddz.saved!.ids).toEqual([null, null, null])
+    expect(t.saved!.ids[3]).toBe('a')
+    // What the deal came to went back to the account, and came here with it.
+    expect(t.table!.chipsOf(3)).toBe(r.users.get('a')!.chips)
+    expect(t.table!.chipsOf(3)).not.toBe(1000)
+    expect(r.users.get('a')!.at).toBe('BJ01')
+  })
+
+  test('in a deal another player plays on in: up once it is over, and told so; then it may sit here', async () => {
+    const r = await room(['a', 'b'])
+    const ddz = await sitDdz(r, 'DD01', ['a', 'b'])
+    ddz.table!.deal()
+    go(r.ddz.get('DD01')!, 'a')
+    const { t, ctx } = r.bj.get('BJ01')!
+    const ws = come({ ctx }, 'a')
+    await say(t, ws, { t: 'sit', seat: 3, release: true })
+    expect(ws.sent.at(-1)).toMatchObject({ t: 'elsewhere', code: `${DDZ}DD01`, seat: 3, later: true })
+    expect(ddz.table!.live).toBe(true)
+    expect(ddz.saved!.leaving[0]).toBe(true)
+    expect(t.saved!.ids[3]).toBeNull()
+    expect(r.users.get('a')!.at).toBe(`${DDZ}DD01`)
+    // The deal played to its end (the robot plays for the one who got up), and they are up.
+    for (let guard = 0; ddz.table!.live && guard < 300; guard++) {
+      ddz.saved!.deadline = 0
+      await ddz.alarm()
+    }
+    expect(ddz.table!.live).toBe(false)
+    expect(ddz.saved!.ids).toEqual([null, 'b', null])
+    expect(r.users.get('a')!.at).toBeNull()
+    await say(t, ws, { t: 'sit', seat: 3, release: true })
+    expect(t.saved!.ids[3]).toBe('a')
+  })
+})
+
+describe('blackjack, then dou dizhu (留在本桌)', () => {
+  test('between rounds: up there at once, and sat here with the chips', async () => {
+    const r = await room(['a'])
+    const bj = await sitBj(r, 'BJ01', ['a'])
+    go(r.bj.get('BJ01')!, 'a')
+    const ddz = await sitDdz(r, 'DD01', ['a'])
+    expect(bj.saved!.ids[0]).toBeNull()
+    expect(ddz.table!.snap().chips[0]).toBe(1000)
+    expect(r.users.get('a')!.at).toBe(`${DDZ}DD01`)
+  })
+
+  test('in a round nobody else is in: played out at once (every hand stands), settled, and the player sits here', async () => {
+    const r = await room(['a'])
+    const bj = await sitBj(r, 'BJ01', ['a'])
+    dealBj(bj, [0])
+    go(r.bj.get('BJ01')!, 'a')
+    const ddz = await sitDdz(r, 'DD01', ['a'])
+    expect(bj.table!.phase).toBe('done')
+    expect(bj.saved!.ids[0]).toBeNull()
+    expect(ddz.table!.snap().chips[0]).toBe(r.users.get('a')!.chips)
+    expect(r.users.get('a')!.at).toBe(`${DDZ}DD01`)
+  })
+
+  test('in a round another player is in: up once it is over, and told so; their hands stand meanwhile', async () => {
+    const r = await room(['a', 'b'])
+    const bj = await sitBj(r, 'BJ01', ['a', 'b'])
+    dealBj(bj, [0, 1])
+    go(r.bj.get('BJ01')!, 'a')
+    const { t, ctx } = r.ddz.get('DD01')!
+    const ws = come({ ctx }, 'a')
+    await say(t, ws, { t: 'release' })
+    expect(ws.sent.at(-1)).toMatchObject({ t: 'elsewhere', href: '/cards/blackjack/?table=BJ01', later: true })
+    expect(t.saved!.ids).toEqual([null, null, null])
+    expect(bj.saved!.ids[0]).toBe('a')
+    expect(bj.saved!.leaving![0]).toBe(true)
+    // The player who got up asks for no more cards: the turn is the other's (or the round is over).
+    expect(bj.table!.phase === 'done' || bj.table!.turn === 1).toBe(true)
+    if (bj.table!.phase === 'play') await say(bj, r.bj.get('BJ01')!.ctx.sockets.find((s) => s.id === 'b')!, { t: 'move', move: 'stand' })
+    expect(bj.table!.phase).toBe('done')
+    expect(bj.saved!.ids[0]).toBeNull()
+    await say(t, ws, { t: 'release' })
+    expect(t.saved!.ids[0]).toBe('a')
+  })
+})
+
+describe('退出游戏', () => {
+  test('dou dizhu, alone in a deal: played out at once and settled, and the chips back to the account', async () => {
+    const r = await room(['a'])
+    const ddz = await sitDdz(r, 'DD01', ['a'])
+    ddz.table!.deal()
+    await say(ddz, r.ddz.get('DD01')!.ctx.sockets[0], { t: 'leave' })
+    expect(ddz.table!.live).toBe(false)
+    expect(ddz.saved!.ids).toEqual([null, null, null])
+    expect(r.users.get('a')!.at).toBeNull()
+    expect(r.users.get('a')!.chips).not.toBe(1000)
+  })
+
+  test('blackjack, alone in a round: played out at once and settled, and the chips back to the account', async () => {
+    const r = await room(['a'])
+    const bj = await sitBj(r, 'BJ01', ['a'])
+    dealBj(bj, [0])
+    await say(bj, r.bj.get('BJ01')!.ctx.sockets[0], { t: 'leave' })
+    expect(bj.table!.phase).toBe('done')
+    expect(bj.saved!.ids[0]).toBeNull()
+    expect(r.users.get('a')!.at).toBeNull()
+    await expect(checkOut(r.env, 'BJ02', 'a')).resolves.toBeTypeOf('number')
+  })
+})
+
+describe('dou dizhu, the clock of each turn', () => {
+  /** The robots' turns played (their short pause run out) till it is seat 0's. */
+  async function toSeat0(ddz: DdzTable) {
+    for (let guard = 0; ddz.table!.live && ddz.table!.turn !== 0 && guard < 50; guard++) {
+      expect(ddz.saved!.clock).toBe('robot')
+      ddz.saved!.deadline = 0
+      await ddz.alarm()
+    }
+    expect(ddz.table!.turn).toBe(0)
+  }
+
+  test('alone with the robots, each turn of the player has its 30 seconds, gone or here; the robot plays it only once they run out, and 托管 stays off', async () => {
+    const r = await room(['a'])
+    const ddz = await sitDdz(r, 'DD01', ['a'])
+    const { ctx } = r.ddz.get('DD01')!
+    await say(ddz, ctx.sockets[0], { t: 'ready' })
+    expect(ddz.table!.live).toBe(true)
+    await toSeat0(ddz)
+    expect(ddz.saved!.clock).toBe('bid')
+    expect(ddz.saved!.deadline - Date.now()).toBeGreaterThanOrEqual(29_000)
+    // Sent to the player, for their seconds.
+    expect(ctx.sockets[0].sent.at(-1)).toMatchObject({ info: { clock: { kind: 'bid' } } })
+    const deadline = ddz.saved!.deadline
+    // The page put away (the socket closed): the clock runs on, and the turn stays theirs.
+    go({ ctx }, 'a')
+    await ddz.webSocketClose(ctx.sockets[0] as unknown as WebSocket)
+    await ddz.alarm()
+    expect(ddz.saved!.clock).toBe('bid')
+    expect(ddz.saved!.deadline).toBe(deadline)
+    expect(ddz.table!.turn).toBe(0)
+    // Run out: the robot bids for them, that once.
+    ddz.saved!.deadline = 0
+    await ddz.alarm()
+    expect(ddz.table!.snap().bids[0]).not.toBeNull()
+    expect(ddz.saved!.auto[0]).toBe(false)
+  })
+
+  test('on 托管, the robot plays the turn after its short pause', async () => {
+    const r = await room(['a'])
+    const ddz = await sitDdz(r, 'DD01', ['a'])
+    const ws = r.ddz.get('DD01')!.ctx.sockets[0]
+    await say(ddz, ws, { t: 'ready' })
+    await toSeat0(ddz)
+    await say(ddz, ws, { t: 'auto', on: true })
+    expect(ddz.saved!.clock).toBe('robot')
+    expect(ddz.saved!.deadline - Date.now()).toBeLessThan(10_000)
+  })
+
+  test('quitting between deals: up, and not sat down again by the page still open', async () => {
+    const r = await room(['a'])
+    const ddz = await sitDdz(r, 'DD01', ['a'])
+    await say(ddz, r.ddz.get('DD01')!.ctx.sockets[0], { t: 'leave' })
+    expect(ddz.saved!.ids).toEqual([null, null, null])
+    expect(r.users.get('a')!.at).toBeNull()
+  })
+})

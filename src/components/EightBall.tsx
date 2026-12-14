@@ -1109,7 +1109,9 @@ export default function EightBall() {
       bottomLeft={bottomLeft}
       bottom={bottom}
       bottomRight={bottomRight}
-      onQuit={vs === 'online' ? quit : undefined}
+      // Online, the room is held for this player while they are gone; a game here, against the computer or two at one
+      // screen, is not kept: quitting it is all there is.
+      inGame={vs === 'online' ? { quit, away: true } : started && !over ? { quit: () => goTo('/billiards/'), away: false } : null}
       onCover={(o) => match.current?.setCovered(o)}
     >
       {/* A phone held sideways (landscape-phone, components/layout.ts): the table the screen's height, between the

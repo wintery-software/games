@@ -7,7 +7,9 @@ import type { Chip, Move, Phase, Snap, TableEvent } from './blackjack'
 export const START = 1000
 
 export type ToTable =
-  | { t: 'sit'; seat: number }
+  /** `release`: the account's seat at another table given up first (留在本桌; worker/seats.ts). */
+  | { t: 'sit'; seat: number; release?: boolean }
+  /** Up from the seat (退出游戏): a round on is played out at once if nobody else here is in it, else up once it is over. */
   | { t: 'leave' }
   | { t: 'chip'; chip: Chip; off?: boolean }
   | { t: 'clear' }
@@ -50,5 +52,8 @@ export type FromTable =
   | { t: 'play'; events: TableEvent[]; info: Info }
   | { t: 'info'; info: Info }
   | { t: 'error'; code: 'missing' | 'replaced' }
-  /** The player's account is sat at another table still (its code, and its page: it may be another game's): it cannot sit here too. */
-  | { t: 'elsewhere'; code: string; href?: string }
+  /**
+   * The player's account is sat at another table still (its code, and its page: it may be another game's): it cannot
+   * sit here too, in the seat it tried (`seat`). `later`: that seat is given up, but only once the round there is over.
+   */
+  | { t: 'elsewhere'; code: string; href?: string; seat?: number; later?: boolean }

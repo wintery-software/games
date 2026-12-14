@@ -64,7 +64,6 @@ function Other({ snap, info, seat, turn, left, align, stacked = false }: { snap:
   const name = p?.name || '机器人'
   const role = snap.landlord < 0 ? null : snap.landlord === seat ? '地主' : '农民'
   const word = said(snap, seat)
-  const count = snap.hands[seat]?.length ?? 0
   const end = align === 'right'
   // Two lines (the name over the rest) on a narrow screen and in the column held sideways; else one pill.
   const flow = stacked
@@ -154,6 +153,9 @@ export default function DouDizhu() {
     setDeadline(i.clock ? at + i.clock.left : null)
   }
 
+  /** The table on this page now: the link to the one before knows from it whether the player went to another (see below). */
+  const codeNow = useRef(code)
+  codeNow.current = code
   useEffect(() => {
     if (!code) return
     lastDdz.set(code)
@@ -162,6 +164,8 @@ export default function DouDizhu() {
       me,
       (m) => {
         const at = Date.now()
+        // Sat here after all (留在本桌): nothing in the way any more.
+        if ('info' in m && m.info.seat >= 0) setRefusal((r) => (r === 'elsewhere' || r === 'later' ? null : r))
         if (m.t === 'hello') {
           pending.current = null
           setIdle(true)
@@ -184,7 +188,8 @@ export default function DouDizhu() {
           setRefusal(m.code)
         } else if (m.t === 'elsewhere') {
           elsewhere.current = m.href
-          setRefusal('elsewhere')
+          // (Said again each time the table seats its watchers: a seat there given up once its deal is over stays so.)
+          setRefusal((r) => (m.later ? 'later' : r === 'later' ? r : 'elsewhere'))
         }
       },
       setUp,
@@ -192,7 +197,9 @@ export default function DouDizhu() {
     )
     link.current = l
     return () => {
-      l.send({ t: 'leave' })
+      // Off to another table on this page: up from the seat here. Off the screen, the seat is kept, as 暂时离开 keeps it
+      // (退出游戏 gives it up: quit).
+      if (codeNow.current !== code) l.send({ t: 'leave' })
       l.close()
       link.current = null
     }
@@ -225,6 +232,12 @@ export default function DouDizhu() {
   }
 
   const send = (m: ToDdz) => link.current?.send(m)
+  // 退出游戏: up from the seat (a deal on is played out at once if nobody else here plays in it), then back.
+  const quit = () => {
+    send({ t: 'leave' })
+    goingAnyway.current = true
+    go(SCREENS['/cards/doudizhu/'].parent ?? '/')
+  }
   const hand: Card[] = useMemo(() => (seat >= 0 && snap ? snap.hands[seat].map((t) => t.card) : []), [snap, seat])
   // Chosen cards still in the hand only.
   useEffect(() => {
@@ -427,7 +440,7 @@ export default function DouDizhu() {
   }
 
   return (
-    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}` } : null} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={handHeight + 10}>
+    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}` } : null} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={handHeight + 10} inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div className="absolute inset-0" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <DdzCanvas
@@ -448,19 +461,6 @@ export default function DouDizhu() {
             label="斗地主牌桌"
           />
         </div>
-
-
-        {/* The two others, each on their own side, and between them the three cards and the multiple; held sideways, a column right of the bar's (var(--side)). */}
-        {sideways ? (
-          <div ref={strip} className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] flex flex-col items-start gap-2">
-            {snap && info && <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} left={left} align="left" stacked />}
-            {snap && info && <Other snap={snap} info={info} seat={right} turn={turnSeat === right} left={left} align="left" stacked />}
-            {shownPill}
-          </div>
-        ) : (
-          <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex items-start justify-between gap-2 px-[max(4vw,12px)]">
-            {snap && info ? <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} left={left} align="left" /> : <span />}
-            {snap && snap.shown.length > 0 && (
         {/* How many cards each of the others holds, by their hand on the table. */}
         {snap?.phase !== 'done' &&
           [leftSeat, right].map((s) => {
@@ -476,6 +476,19 @@ export default function DouDizhu() {
               )
             )
           })}
+
+
+        {/* The two others, each on their own side, and between them the three cards and the multiple; held sideways, a column right of the bar's (var(--side)). */}
+        {sideways ? (
+          <div ref={strip} className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] flex flex-col items-start gap-2">
+            {snap && info && <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} left={left} align="left" stacked />}
+            {snap && info && <Other snap={snap} info={info} seat={right} turn={turnSeat === right} left={left} align="left" stacked />}
+            {shownPill}
+          </div>
+        ) : (
+          <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex items-start justify-between gap-2 px-[max(4vw,12px)]">
+            {snap && info ? <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} left={left} align="left" /> : <span />}
+            {snap && snap.shown.length > 0 && (
               <GlassCard className="flex h-12 items-center gap-1.5 rounded-full px-3 max-sm:hidden">
                 {snap.shown.map((c) => (
                   <CardArt key={c.id} card={c} width={22} className="rounded-[2px]" />
@@ -510,12 +523,23 @@ export default function DouDizhu() {
         {refusal && (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black">
             <span className="text-[17px]">{REFUSAL[refusal]}</span>
-            {refusal === 'elsewhere' && (
-              <Action tinted onClick={() => go(elsewhere.current!)}>
-                回到原桌
-              </Action>
+            {(refusal === 'elsewhere' || refusal === 'later') && (
+              <>
+                <Action tinted onClick={() => go(elsewhere.current!)}>
+                  回到原桌
+                </Action>
+                {/* The seat there given up, to sit here: at once, or once its deal is over if others play on in it (the table says so). */}
+                <Action
+                  onClick={() => {
+                    setRefusal(null)
+                    send({ t: 'release' })
+                  }}
+                >
+                  留在本桌
+                </Action>
+              </>
             )}
-            {refusal !== 'replaced' && refusal !== 'elsewhere' && (
+            {refusal !== 'replaced' && refusal !== 'elsewhere' && refusal !== 'later' && (
               <Action
                 tinted
                 onClick={() => {

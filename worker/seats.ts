@@ -1,6 +1,8 @@
 // An account's chips at the card room's tables: taken from the account as it sits down at one (the
 // account is then at that table, `users.at`, and can sit at no other), and given back as it gets up.
 // `at` names the table: a blackjack table by its code, a dou dizhu table by its code after DDZ.
+// A player who would sit at one while their account is at another may give that seat up from here
+// (releaseElsewhere).
 
 import type { CardTable } from './cards'
 import type { DdzTable } from './doudizhu'
@@ -15,6 +17,28 @@ export const pageOf = (at: string) => (at.startsWith(DDZ) ? `/cards/doudizhu/?ta
 /** Whether the account still has a seat at the table `at`. */
 function seatedAt(env: SeatsEnv, at: string, id: string) {
   return at.startsWith(DDZ) ? env.DDZ.getByName(at.slice(DDZ.length)).back(id) : env.TABLES.getByName(at).back(id)
+}
+
+/**
+ * How a player's seat is given up (each table's `release`, and its player's 退出游戏): with none of their
+ * chips in play, up at once (`stand`); in play with no other player here in it to wait for, the round played
+ * out at once and settled, then up (`playOut`); in play with others, up once the round is over (`later`),
+ * the table playing for them meanwhile.
+ */
+export type Release = 'stand' | 'playOut' | 'later'
+
+export const releaseWay = (inPlay: boolean, othersHere: boolean): Release => (!inPlay ? 'stand' : othersHere ? 'later' : 'playOut')
+
+/**
+ * For the account to sit at the table `at` (留在本桌): its seat at any other table given up (see Release).
+ * Null once it is free to sit here; else the table it is still at, till the round there is over.
+ */
+export async function releaseElsewhere(env: SeatsEnv, at: string, id: string): Promise<string | null> {
+  const row = await env.DB.prepare('SELECT at FROM users WHERE id = ?').bind(id).first<{ at: string | null }>()
+  if (!row?.at || row.at === at) return null
+  const from = row.at
+  const up = await (from.startsWith(DDZ) ? env.DDZ.getByName(from.slice(DDZ.length)).release(id) : env.TABLES.getByName(from).release(id))
+  return up ? null : from
 }
 
 /**

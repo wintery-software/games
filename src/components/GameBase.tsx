@@ -49,13 +49,20 @@ export type Forms = { upright: ReactNode; sideways: ReactNode }
 export type Places = { topLeft?: Forms; top?: Forms; topRight?: Forms; bottomLeft?: Forms; bottom?: Forms; bottomRight?: Forms }
 
 /**
+ * A game in progress: a seat held, or a hand, deal, round or match on. The way back then offers to quit it (`quit`:
+ * gives up the seat and settles what is in play, then goes back), and, where the game keeps the player's place while
+ * they are gone (`away`), to step away for a while.
+ */
+export type InGame = { quit: () => void; away: boolean }
+
+/**
  * What every game's screen is set in: the game; its status, in toasts, the same in every game (see
  * status.ts), at the top in the middle, just under `statusBelow` (the game's own top row; under the bar
  * without one); and on the dev server the panel (the same for every game), with the settings every game
  * shares first, then the settings and actions the game hands it.
  *
- * In the top bar, the same in every game: the way back (the bar's own, or with `onQuit`, a menu to step
- * away or to quit the room); at the end the room's code to share (`room`, while others may still join),
+ * In the top bar, the same in every game: the way back (the bar's own with nothing in progress, `inGame`
+ * null; else a menu to quit the game, or to step away from it); at the end the room's code to share (`room`, while others may still join),
  * then the settings menu: the player's settings every game shares (`music` for a game that has music),
  * then the game's own items (`menu`). `onCover` hears a menu open over the game, and close.
  *
@@ -79,7 +86,7 @@ export default function GameBase({
   bottom,
   bottomRight,
   footLift = 0,
-  onQuit,
+  inGame,
   onCover,
   children,
 }: {
@@ -89,7 +96,8 @@ export default function GameBase({
   music?: boolean
   menu?: ReactNode
   footLift?: number
-  onQuit?: () => void
+  /** Always given, so no game forgets it: null with nothing in progress. */
+  inGame: InGame | null
   onCover?: (open: boolean) => void
   children: ReactNode
 } & Places) {
@@ -129,9 +137,9 @@ export default function GameBase({
         ) : (
           <Foot left={form(bottomLeft)} middle={form(bottom)} right={form(bottomRight)} lift={footLift} />
         ))}
-      {onQuit && (
+      {inGame && (
         <BarBack>
-          <LeaveMenu onQuit={onQuit} onCover={onCover} />
+          <LeaveMenu inGame={inGame} onCover={onCover} />
         </BarBack>
       )}
       <BarEnd>
@@ -245,8 +253,8 @@ function RoomCode({ room }: { room: Room }) {
   )
 }
 
-/** Back from a room: to step away (going back to it later finds it again), or to quit it, which ends it for everyone. */
-function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover?: (open: boolean) => void }) {
+/** Back from a game in progress: to step away (going back to it later finds it again), where the game allows, or to quit it. */
+function LeaveMenu({ inGame, onCover }: { inGame: InGame; onCover?: (open: boolean) => void }) {
   const up = SCREENS[screenOf(location.pathname) ?? '/']?.parent ?? '/'
   return (
     <GlassDropdownMenu over="edge" onOpenChange={onCover}>
@@ -255,8 +263,8 @@ function LeaveMenu({ onQuit, onCover }: { onQuit: () => void; onCover?: (open: b
       </GlassDropdownMenuTrigger>
       {/* The harmless one first: it opens where the button was, under a second tap. */}
       <GlassDropdownMenuContent side="bottom" align="start">
-        <GlassDropdownMenuItem onSelect={() => go(up)}>暂时离开</GlassDropdownMenuItem>
-        <GlassDropdownMenuItem destructive onSelect={onQuit}>
+        {inGame.away && <GlassDropdownMenuItem onSelect={() => go(up)}>暂时离开</GlassDropdownMenuItem>}
+        <GlassDropdownMenuItem destructive onSelect={inGame.quit}>
           退出游戏
         </GlassDropdownMenuItem>
       </GlassDropdownMenuContent>

@@ -1,6 +1,7 @@
 // An online dou dizhu table: one Durable Object per table, three seats, each player on their own
 // device. A seat nobody sits in is a robot's (src/cards/ddzBot.ts), so one player alone can play,
-// and a player who has gone, or turned on 托管, or whose time ran out, is played for by the robot.
+// and a player who turned on 托管 or got up during the deal is played for by the robot, as is the
+// one turn of a player whose time ran out (托管 is not turned on for it).
 // The table deals and keeps the cards; a player is sent the others' cards only face down (hidden).
 //
 // The chips are the players' accounts' (worker/seats.ts): taken from the account as the player sits
@@ -20,7 +21,7 @@ import { BASE, SEATS, Table, hidden, type TableEvent, type TableState } from '..
 import { STEP_MS, type DdzInfo, type FromDdz, type ToDdz } from '../src/cards/ddzNet'
 import { START } from '../src/cards/net'
 import { isUserId } from '../src/game/net'
-import { DDZ, checkIn, checkOut, pageOf, writeChips, type SeatsEnv } from './seats'
+import { DDZ, checkIn, checkOut, pageOf, releaseElsewhere, releaseWay, writeChips, type SeatsEnv } from './seats'
 
 const BID_MS = 30_000
 const TURN_MS = 30_000
@@ -101,6 +102,18 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     return !!this.saved && (this.saved.ids.includes(id) || this.moving.has(id))
   }
 
+  /** This player's seat given up, for them to sit at another table (worker/seats.ts): true once it is (see giveUp). */
+  async release(id: string) {
+    const saved = this.saved
+    if (!saved || !this.table) return true
+    const seat = saved.ids.indexOf(id)
+    if (seat < 0) return !this.moving.has(id)
+    saved.touched = Date.now()
+    const up = await this.giveUp(seat)
+    await this.after()
+    return up
+  }
+
   async fetch(request: Request) {
     const id = request.headers.get('X-User-Id') ?? ''
     const [client, server] = Object.values(new WebSocketPair())
@@ -146,8 +159,14 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     const id = this.ctx.getTags(ws)[0]
     const seat = saved.ids.indexOf(id)
     saved.touched = Date.now()
-    // Watching only: nothing to say.
-    if (seat < 0) return
+    if (seat < 0) {
+      // Watching only: nothing to say, but to give up a seat at another table to sit here (留在本桌).
+      if (msg.t !== 'release') return
+      ws.serializeAttachment({ ...(ws.deserializeAttachment() as object | null), left: false })
+      const still = await releaseElsewhere(this.env, this.at, id)
+      if (still) return send(ws, { t: 'elsewhere', href: pageOf(still), later: true })
+      return await this.after()
+    }
 
     if (msg.t === 'ready') {
       if (table.live || saved.ready[seat] || (table.chips[seat] ?? 0) < BASE) return
@@ -161,8 +180,9 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     } else if (msg.t === 'auto') {
       saved.auto[seat] = !!msg.on
     } else if (msg.t === 'leave') {
-      // In a deal: up once it is over (the robot plays for them meanwhile).
-      if (!(await this.stand(seat))) saved.leaving[seat] = true
+      // (Watching from here on, till this page goes: not sat down again between deals.)
+      ws.serializeAttachment({ ...(ws.deserializeAttachment() as object | null), left: true })
+      await this.giveUp(seat)
     } else if (msg.t === 'refill') {
       if (table.live || (table.chips[seat] ?? 0) >= BASE) return
       table.setChips(seat, (table.chips[seat] ?? 0) + START)
@@ -271,7 +291,7 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     const table = this.table!
     for (const ws of this.sockets(closing)) {
       const id = this.ctx.getTags(ws)[0]
-      if (saved.ids.includes(id) || this.moving.has(id)) continue
+      if (saved.ids.includes(id) || this.moving.has(id) || (ws.deserializeAttachment() as { left?: boolean } | null)?.left) continue
       const s = saved.ids.indexOf(null)
       if (s < 0 || table.live) return
       this.moving.add(id)
@@ -299,6 +319,21 @@ export class DdzTable extends DurableObject<SeatsEnv> {
         this.moving.delete(id)
       }
     }
+  }
+
+  /**
+   * The seat's player gives it up (seats.ts, Release): between deals, up at once; in a deal nobody else here plays
+   * in, the deal played out at once by the robots and settled, then up; else up once it is over (the robot plays for
+   * them meanwhile). True once they are up.
+   */
+  private async giveUp(s: number) {
+    const saved = this.saved!
+    const table = this.table!
+    const way = releaseWay(table.live, [0, 1, 2].some((o) => o !== s && this.online(o)))
+    if (way === 'playOut') for (let guard = 0; table.live && guard < 300; guard++) playBot(table, table.turn)
+    if (way !== 'later' && (await this.stand(s))) return true
+    saved.leaving[s] = true
+    return false
   }
 
   /** The seat's player gets up, their chips back to their account (not during a deal): the robot's seat again. */

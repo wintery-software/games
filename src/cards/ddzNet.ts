@@ -11,8 +11,11 @@ export type ToDdz =
   | { t: 'pass' }
   /** 托管: a robot plays for this player till they take over again. */
   | { t: 'auto'; on: boolean }
+  /** Up from the seat (退出游戏): a deal on is played out at once if nobody else here plays in it, else up once it is over. */
   | { t: 'leave' }
   | { t: 'refill' }
+  /** Watching, sat at another table still: that seat given up, to sit here (留在本桌; worker/seats.ts). */
+  | { t: 'release' }
 
 /** Who sits in a seat (a seat nobody sits in is a robot's: null). */
 export type DdzPlayer = {
@@ -43,8 +46,8 @@ export type FromDdz =
   | { t: 'play'; events: TableEvent[]; info: DdzInfo }
   | { t: 'info'; info: DdzInfo }
   | { t: 'error'; code: 'missing' | 'replaced' }
-  /** The player's account is sat at another table still: its page. */
-  | { t: 'elsewhere'; href: string }
+  /** The player's account is sat at another table still: its page. `later`: that seat is given up, but only once the round there is over. */
+  | { t: 'elsewhere'; href: string; later?: boolean }
 
 /** About how long the room takes to show each kind of step (ms): the table's clocks start once it has all been shown. */
 export const STEP_MS: Partial<Record<TableEvent['kind'], number>> & { other: number } = { deal: 2800, settle: 1600, reveal: 1000, take: 800, redeal: 900, clear: 700, sweep: 600, other: 450 }
