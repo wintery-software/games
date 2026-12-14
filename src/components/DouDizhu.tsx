@@ -32,6 +32,7 @@ import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
 import { ACCENT } from '@/components/accent'
 import { useSecondsLeft } from '@/components/countdown'
+import { money as dollars } from '@/cards/money'
 import { CLEAR_OPTICS, CLEAR_TINT, Pill, PillPlace, tone } from '@/components/Pill'
 
 // Dou dizhu, at a table on the server (worker/doudizhu.ts): alone with two robots, or with one or two
@@ -80,7 +81,8 @@ const DEV = { tunables: [ddzTuning] }
 /** How long the player's own move, shown ahead, waits for the server to take it (ms; see move). */
 const ANSWER_MS = 4000
 
-const money = (n: number) => n.toLocaleString('en-US')
+// (As blackjack writes them, from a million up in millions or billions: 99.89M; with no dollar sign.)
+const money = (n: number) => dollars(n).replace('$', '')
 
 /** What a seat last did, in a word or two: its bid, or a pass. */
 function said(snap: Snap, s: number) {
@@ -525,6 +527,8 @@ export default function DouDizhu() {
       {/* Each a pill of glass, 8 px apart (closer, glass melts into one). */}
       <div className={sideways ? 'flex flex-col items-end gap-2' : 'flex min-h-10 flex-wrap items-center justify-center gap-2'}>
         {snap && seat >= 0 && snap.landlord >= 0 && <Pill>{snap.landlord === seat ? <span className="text-amber-300">地主</span> : '农民'}</Pill>}
+        {/* (While the bidding is on, the side's place kept too, as wide as the word's at the right: the chips in the middle.) */}
+        {snap && seat >= 0 && snap.landlord < 0 && live && !sideways && <PillPlace>农民</PillPlace>}
         {chips !== null && (
           <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />
         )}
