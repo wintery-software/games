@@ -26,7 +26,7 @@ Every game's screen is set in `GameBase` (`src/components/GameBase.tsx`). It giv
 - The settings menu: the settings every game shares (sound, and music with `music`; tilt is off for now, `TILT_ENABLED` in `useTilt.ts`) come first, kept in `useSettings()` (`src/components/useSettings.ts`); a game's own items go in `menu`, after them; the account (its name, a new name, signing out) comes last.
 - The status toasts and the dev panel.
 
-A game hands GameBase its own things to place: `middle` for the bar's middle and `controls` for its controls. Each is given in both its forms, always, as `{ upright, sideways }` (the type `Forms`): one laid out for a phone held upright and a computer, one for a phone held sideways. GameBase shows the one the screen calls for and puts it in its place (see Layouts).
+A game hands GameBase its own things to place: `middle` for the bar's middle and `controls` for its controls. Each is given in both its forms, always, as `{ upright, sideways }` (the type `Forms`): one laid out for a phone held upright and a computer, one for a phone held sideways. GameBase shows the one the screen calls for and puts it in its place: `middle` always in the top bar, in its middle, or held sideways in the middle of the bar's column, between the way back and the settings (so its sideways form is round 48 px icon buttons too); `controls` as Layouts says.
 
 ## Rendering: no hand-drawn light or shadow
 
