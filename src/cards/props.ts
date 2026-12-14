@@ -509,24 +509,31 @@ export function chipGeometryFor(chip: Chip) {
 }
 
 let flakeMap: THREE.Texture | null = null
-let turnedMap: THREE.Texture | null = null
+let turnedMaps: { normal: THREE.DataTexture; rough: THREE.DataTexture } | null = null
 
 /**
- * A metal chip's faces, turned on a lathe round the print (a normal map, in the faces' own picture of the chip):
+ * A metal chip's faces (two maps, in the faces' own picture of the chip): turned on a lathe round the print, in
  * concentric ridges, each tilting the polish in and out from the middle, so the ring mirrors the lights above in
- * rings rather than all of it at once; the middle under the print flat (frosted: see frost); and a few flakes in it
- * all (see flakes).
+ * rings rather than all of it at once; the middle under the print frosted, as a proof coin's relief is, so the print
+ * reads on it; and a few flakes in it all (see flakes). The normals (normal) and the roughness (rough, in its green
+ * as three reads it) each made smaller step by step for the picture of a chip farther off: where the ridges are too
+ * fine to see, the normals averaged, and the roughness made as much greater as the ridges' slopes scatter the light
+ * (the averaged normal's shortening, after Toksvig), so a far chip's ring is satin, not a mirror again.
  */
 function turned() {
-  if (turnedMap) return turnedMap
+  if (turnedMaps) return turnedMaps
   const n = 1024
-  const data = new Uint8Array(n * n * 4)
   const R = CHIP_D / 2
   /** Ridges this far apart (mm), and the most each tilts the face (radians). */
   const PITCH = 1.1
   const TILT = 0.38
+  /** The ring's polish and the middle's frost (roughness). */
+  const POLISH = 0.06
+  const FROST = 0.55
   const rnd = seeded(11)
-  const put = (o: number, x: number, y: number, z: number) => data.set([Math.round((x * 0.5 + 0.5) * 255), Math.round((y * 0.5 + 0.5) * 255), Math.round((z * 0.5 + 0.5) * 255), 255], o)
+  // Level 0: each texel's normal (x, y, z) and its own GGX alpha (roughness squared).
+  let nrm = new Float32Array(n * n * 3)
+  let alpha = new Float32Array(n * n)
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       // The face's picture spans the chip (u to +x, v to -z: see chipGeometry): mm from its middle.
@@ -535,45 +542,58 @@ function turned() {
       const r = Math.hypot(x, y)
       const t = r > R || r < R * PRINT ? 0 : TILT * Math.sin(((r - R * PRINT) / PITCH) * Math.PI * 2)
       const k = r > 0 ? Math.sin(t) / r : 0
-      put((j * n + i) * 4, x * k, y * k, Math.cos(t))
+      const o = j * n + i
+      nrm.set([x * k, y * k, Math.cos(t)], o * 3)
+      alpha[o] = (r < R * PRINT ? FROST : POLISH) ** 2
     }
   for (let k = 0; k < n * n * 0.004; k++) {
     const tilt = 0.25 + rnd() * 0.45
     const az = rnd() * Math.PI * 2
-    put((Math.floor(rnd() * n) * n + Math.floor(rnd() * n)) * 4, Math.sin(tilt) * Math.cos(az), Math.sin(tilt) * Math.sin(az), Math.cos(tilt))
+    nrm.set([Math.sin(tilt) * Math.cos(az), Math.sin(tilt) * Math.sin(az), Math.cos(tilt)], (Math.floor(rnd() * n) * n + Math.floor(rnd() * n)) * 3)
   }
-  const t = new THREE.DataTexture(data, n, n)
-  t.minFilter = THREE.LinearMipmapLinearFilter
-  t.generateMipmaps = true
-  t.anisotropy = anisotropy
-  t.needsUpdate = true
-  return (turnedMap = t)
-}
-
-const frosts = new Map<number, THREE.Texture>()
-
-/**
- * A metal chip's faces' roughness (in their green, as three reads it): the ring polished to `rough`, the middle under
- * the print frosted, as a proof coin's relief is, so the print reads on it.
- */
-function frost(rough: number) {
-  let t = frosts.get(rough)
-  if (t) return t
-  const n = 256
-  const data = new Uint8Array(n * n * 4)
-  const R = CHIP_D / 2
-  for (let j = 0; j < n; j++)
-    for (let i = 0; i < n; i++) {
-      const r = Math.hypot((i + 0.5) / n - 0.5, (j + 0.5) / n - 0.5) * CHIP_D
-      data.set([255, Math.round((r < R * PRINT ? 0.45 : rough) * 255), 255, 255], (j * n + i) * 4)
+  const normals: { data: Uint8Array; width: number; height: number }[] = []
+  const roughs: { data: Uint8Array; width: number; height: number }[] = []
+  for (let m = n; ; m >>= 1) {
+    const nd = new Uint8Array(m * m * 4)
+    const rd = new Uint8Array(m * m * 4)
+    for (let o = 0; o < m * m; o++) {
+      const [x, y, z] = [nrm[o * 3], nrm[o * 3 + 1], nrm[o * 3 + 2]]
+      const len = Math.min(1, Math.hypot(x, y, z)) || 1
+      nd.set([Math.round((x / len) * 127.5 + 127.5), Math.round((y / len) * 127.5 + 127.5), Math.round((z / len) * 127.5 + 127.5), 255], o * 4)
+      // The normals' spread, from how much shorter their average is: added to the alpha's own.
+      const a = Math.min(1, Math.sqrt(alpha[o] ** 2 + (2 * (1 - len)) / len))
+      rd.set([255, Math.round(Math.sqrt(a) * 255), 255, 255], o * 4)
     }
-  t = new THREE.DataTexture(data, n, n)
-  t.minFilter = THREE.LinearMipmapLinearFilter
-  t.magFilter = THREE.LinearFilter
-  t.generateMipmaps = true
-  t.needsUpdate = true
-  frosts.set(rough, t)
-  return t
+    normals.push({ data: nd, width: m, height: m })
+    roughs.push({ data: rd, width: m, height: m })
+    if (m === 1) break
+    // The next level: each 2 × 2 averaged (the normals not made unit again: their shortening is the spread).
+    const h = m >> 1
+    const nn = new Float32Array(h * h * 3)
+    const na = new Float32Array(h * h)
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < h; i++) {
+        const q = j * h + i
+        for (const o of [2 * j * m + 2 * i, 2 * j * m + 2 * i + 1, (2 * j + 1) * m + 2 * i, (2 * j + 1) * m + 2 * i + 1]) {
+          for (let c = 0; c < 3; c++) nn[q * 3 + c] += nrm[o * 3 + c] / 4
+          na[q] += Math.sqrt(alpha[o]) / 4
+        }
+        na[q] **= 2
+      }
+    nrm = nn
+    alpha = na
+  }
+  const map = (levels: typeof normals) => {
+    const t = new THREE.DataTexture(levels[0].data, n, n)
+    t.mipmaps = levels as unknown as THREE.DataTexture['mipmaps']
+    t.minFilter = THREE.LinearMipmapLinearFilter
+    t.magFilter = THREE.LinearFilter
+    t.generateMipmaps = false
+    t.anisotropy = anisotropy
+    t.needsUpdate = true
+    return t
+  }
+  return (turnedMaps = { normal: map(normals), rough: map(roughs) })
 }
 
 /**
@@ -617,7 +637,7 @@ function premiumMaterials(chip: Chip, p: Premium): THREE.Material[] {
   })
   if (p.kind === 'metal') {
     const edge = new THREE.MeshPhysicalMaterial({ color: p.color, metalness: 1, roughness: p.rough, normalMap: flakes() })
-    const face = new THREE.MeshPhysicalMaterial({ color: p.color, metalness: 1, roughness: 1, roughnessMap: frost(p.rough), normalMap: turned() })
+    const face = new THREE.MeshPhysicalMaterial({ color: p.color, metalness: 1, roughness: 1, roughnessMap: turned().rough, normalMap: turned().normal })
     return [edge, face, face, print, print]
   }
   // A stone: its colour deep in it, its cut polished to a mirror (each facet throws back the room's lights).
