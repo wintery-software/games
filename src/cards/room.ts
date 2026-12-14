@@ -100,9 +100,7 @@ const CHIPS_EASE = 10.5
  * more of them the longer, at first about 55 ms a chip, then less and less, never past CHIPS_MAX_MS (a tall stack
  * pushed across as one too).
  */
-const chipsMs = (n: number) => (n >= CHIPS_FLAT ? CHIPS_MAX_MS : CHIP_MS + (CHIPS_MAX_MS - CHIP_MS) * (1 - Math.exp(-Math.max(0, n - 1) / CHIPS_EASE)))
-/** From this many chips on (68), the time is within 1 ms of CHIPS_MAX_MS: just that, not worked out. */
-const CHIPS_FLAT = Math.ceil(1 + CHIPS_EASE * Math.log(CHIPS_MAX_MS - CHIP_MS))
+const chipsMs = (n: number) => CHIP_MS + (CHIPS_MAX_MS - CHIP_MS) * (1 - Math.exp(-Math.max(0, n - 1) / CHIPS_EASE))
 /** Of n chips going one after another (to or off a stack, counted out, given as change), how long after the first the i-th leaves. */
 const spread = (i: number, n: number) => (n > 1 ? (i * (chipsMs(n) - CHIP_MS)) / (n - 1) : 0)
 /** No closer than this one after another, a chip's sound: more at once would be one loud noise (ms). */
