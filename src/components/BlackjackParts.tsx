@@ -10,8 +10,7 @@ import { score, type Outcome, type Snap } from '@/cards/blackjack'
 export const OUTCOME: Record<Outcome, string> = { blackjack: 'Blackjack', win: '赢', push: '平', lose: '输', bust: '爆牌' }
 export const TONE: Record<Outcome, string> = { blackjack: 'text-amber-300', win: 'text-emerald-300', push: 'text-slate-200', lose: 'text-rose-300', bust: 'text-rose-300' }
 
-/** Dollars, as the table's chips and its limit sign count them. */
-export const money = (n: number) => `$${n.toLocaleString('en-US')}`
+export { money } from '@/cards/money'
 
 /** What the header and the controls cover of the camera's picture (CSS px). */
 export const INSETS = { top: 96, bottom: 220 }
