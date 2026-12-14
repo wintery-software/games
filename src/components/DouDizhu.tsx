@@ -105,7 +105,7 @@ function Other({ snap, info, seat, turn, align, stacked = false }: { snap: Snap;
     ? `flex-col ${end ? 'items-end' : 'items-start'} gap-0.5 rounded-2xl px-3 py-1.5 text-[13px]`
     : `max-sm:flex-col max-sm:gap-0.5 max-sm:rounded-2xl max-sm:px-3 max-sm:py-1.5 max-sm:text-[13px] ${end ? 'max-sm:items-end sm:flex-row-reverse' : 'max-sm:items-start'} sm:h-12 sm:items-center sm:gap-2 sm:rounded-full sm:px-4 sm:text-[15px]`
   return (
-    <GlassCard className={`flex whitespace-nowrap ${flow} ${turn ? ACCENT : ''}`}>
+    <GlassCard material={turn ? 'tinted' : 'clear'} className={`flex whitespace-nowrap ${flow} ${turn ? ACCENT : ''}`}>
       <span className={`flex max-w-[8.5em] items-center gap-1.5 font-semibold ${level ? (LEVEL_TONE[level] ?? '') : ''}`} aria-label={level ? `${name} ${LEVEL_NAME[level]}` : undefined}>
         {level && <LevelFace level={level} />}
         <span className="truncate">{name}</span>
