@@ -5,6 +5,7 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type Reac
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton } from '@/components/liquid-glass'
+import { Pill, tone } from '@/components/Pill'
 import { score, type Outcome, type Snap } from '@/cards/blackjack'
 
 export const OUTCOME: Record<Outcome, string> = { blackjack: 'Blackjack', win: '赢', push: '平', lose: '输', bust: '爆牌' }
@@ -17,7 +18,7 @@ export const INSETS = { top: 96, bottom: 220 }
 /** The camera in close to the play, the cards and chips large: the betting circle and the hands either side of it, the tray's edge (mm). */
 export const REACH = 470
 
-/** One total: the dealer's or a hand's, with how it came out. */
+/** One total: the dealer's or a hand's, with how it came out, in a pill of glass. */
 export function Total({ label, cards, outcome, active, dealer }: { label: string; cards: Snap['dealer']; outcome?: Outcome | null; active?: boolean; dealer?: boolean }) {
   const up = cards.filter((t) => t.up).map((t) => t.card)
   if (!cards.length) return null
@@ -26,11 +27,12 @@ export function Total({ label, cards, outcome, active, dealer }: { label: string
   const open = dealer ? total < 17 : outcome == null
   const shown = soft && total < 21 && up.length > 1 && open ? `${total - 10}/${total}` : String(total)
   return (
-    <span className={`flex items-center gap-2 rounded-full px-3 py-1 ${active ? 'bg-white/15 ring-1 ring-white/30' : ''}`}>
-      <span className="text-[13px] text-white/60">{label}</span>
-      <span className="text-[17px] font-semibold tabular-nums">{up.length ? shown : '—'}</span>
-      {outcome && <span className={`text-[14px] font-semibold ${TONE[outcome]}`}>{OUTCOME[outcome]}</span>}
-    </span>
+    // The hand being played, of two or more, lit.
+    <Pill lit={active}>
+      <span className={`text-[13px] font-normal ${tone(active, 'opacity-60')}`}>{label}</span>
+      <span className="text-[17px] tabular-nums">{up.length ? shown : '—'}</span>
+      {outcome && <span className={`text-[14px] ${tone(active, TONE[outcome])}`}>{OUTCOME[outcome]}</span>}
+    </Pill>
   )
 }
 

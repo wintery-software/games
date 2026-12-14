@@ -32,6 +32,7 @@ import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
 import { ACCENT } from '@/components/accent'
 import { useSecondsLeft } from '@/components/countdown'
+import { Pill, PillPlace } from '@/components/Pill'
 
 // Dou dizhu, at a table on the server (worker/doudizhu.ts): alone with two robots, or with one or two
 // others, each on their own device, invited by the table's code. The chips are the account's.
@@ -520,26 +521,21 @@ export default function DouDizhu() {
 
   const statusItems = (
     <>
-      <div className={sideways ? 'flex flex-col items-end gap-1.5' : 'flex min-h-9 flex-wrap items-center justify-center gap-1.5'}>
-        {snap && seat >= 0 && snap.landlord >= 0 && (
-          <span className={`rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold ${snap.landlord === seat ? 'text-amber-300' : ''}`}>{snap.landlord === seat ? '地主' : '农民'}</span>
-        )}
+      {/* Each a pill of glass, 8 px apart (closer, glass melts into one). */}
+      <div className={sideways ? 'flex flex-col items-end gap-2' : 'flex min-h-10 flex-wrap items-center justify-center gap-2'}>
+        {snap && seat >= 0 && snap.landlord >= 0 && <Pill className={snap.landlord === seat ? 'text-amber-300' : ''}>{snap.landlord === seat ? '地主' : '农民'}</Pill>}
         {chips !== null && (
-          <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="px-3 py-1" />
+          <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />
         )}
         {mine !== null && (
-          <span className={`rise rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums ${won ? 'text-emerald-300' : 'text-rose-300'}`}>
+          <Pill className={`rise tabular-nums ${won ? 'text-emerald-300' : 'text-rose-300'}`}>
             {won ? '胜' : '负'} · ×{result!.times}
             {result!.spring && ` · ${result!.spring === 'spring' ? '春天' : '反春'}`}
-          </span>
+          </Pill>
         )}
-        {/* (Its place kept, empty, while a deal is on: the others in the row never move.) */}
-        {(myWord || live) && (
-          <span className={`rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold ${myWord && !myTurn ? '' : 'invisible'}`} aria-hidden={!(myWord && !myTurn)}>
-            {myWord ?? '不出'}
-          </span>
-        )}
-        {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
+        {/* (Its place kept, with no glass, while a deal is on: the others in the row never move.) */}
+        {(myWord || live) && (myWord && !myTurn ? <Pill>{myWord}</Pill> : <PillPlace>{myWord ?? '不出'}</PillPlace>)}
+        {clockText && <Pill className="tabular-nums">{clockText}</Pill>}
       </div>
       {/* Through the bidding and the play, the player's buttons keep their place (off out of their turn, hidden under
           托管): the row over them never moves. */}
@@ -580,7 +576,7 @@ export default function DouDizhu() {
         </Action>
       )}
 
-      {seat < 0 && info && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px]">观战中</span>}
+      {seat < 0 && info && <Pill className="font-normal">观战中</Pill>}
     </>
   )
   // In GameBase's foot, lifted over the hand: 托管 at its left, what is happening and what the player may do in its

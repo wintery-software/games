@@ -26,6 +26,7 @@ import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
 import { useSettings } from '@/components/useSettings'
 import { useSecondsLeft } from '@/components/countdown'
+import { Pill } from '@/components/Pill'
 
 // Blackjack, at a table on the server (worker/cards.ts): alone, or with up to six others, each on
 // their own device, invited by the table's code. The chips are the account's (worker/auth.ts).
@@ -478,12 +479,13 @@ export default function BlackjackOnline() {
   const controlItems = (
     <>
       {/* The totals, the money, and the clock. */}
-      <div className="flex min-h-9 flex-wrap items-center justify-center gap-1.5" aria-live="polite">
+      {/* Each a pill of glass, 8 px apart (closer, glass melts into one). */}
+      <div className="flex min-h-10 flex-wrap items-center justify-center gap-2" aria-live="polite">
         {snap && <Total label="庄家" cards={snap.dealer} dealer />}
         {mine?.hands.map((h, j) => (
           <Total key={j} label={mine.hands.length > 1 ? `第${j + 1}手` : '你'} cards={h.cards} outcome={h.outcome} active={mine.hands.length > 1 && mine.active === j && info?.turn === seat} />
         ))}
-        {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
+        {clockText && <Pill className="tabular-nums">{clockText}</Pill>}
       </div>
 
       {/* The money, and what the last round came to beside it. */}
