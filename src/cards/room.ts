@@ -849,7 +849,7 @@ export class Room {
       }
     })
     if (!instant && this.o.sound !== false) {
-      for (const d of [180, 330]) window.setTimeout(() => chipSound(3), Math.max(0, t0 - performance.now()) + d)
+      for (const d of [180, 330]) chipSound(3, Math.max(0, t0 - performance.now()) + d)
     }
   }
 
@@ -1282,7 +1282,7 @@ export class Room {
         at(delay, more ? DRAW_MS + flight * DEAL_OVERLAP : dur)
         this.draws.push(now + delay)
         // Its slide out of the shoe and across the felt.
-        if (this.o.sound !== false) window.setTimeout(() => cardSound('deal'), delay + 20)
+        if (this.o.sound !== false) cardSound('deal', delay + 20)
         dealt++
         continue
       }
@@ -1295,7 +1295,7 @@ export class Room {
       const target = c.move?.to ?? p
       if (Math.abs(target.x - to.x) + Math.abs(target.z - to.z) + Math.abs(target.y - to.y) > 0.01 || Math.abs(target.flip - to.flip) > 0.01) {
         const flipping = Math.abs(target.flip - to.flip) > 0.01
-        if (flipping && this.o.sound !== false && !instant) window.setTimeout(() => cardSound('flip'), pause + 150)
+        if (flipping && this.o.sound !== false && !instant) cardSound('flip', pause + 150)
         this.moveCard(c, to, at(pause, flipping ? 520 : 380), flipping ? 520 : 380, flipping ? 8 : 14, undefined, instant)
       }
     }
@@ -1347,7 +1347,7 @@ export class Room {
         this.chips.set(key, list)
         this.restack(key, list, k.includes('/bank') ? 1 : this.handsAt(to), at(pause, MOVE_MS), instant, undefined, MOVE_MS)
       }
-      if (this.o.sound !== false) window.setTimeout(() => chipSound(2), pause + MOVE_MS - 80)
+      if (this.o.sound !== false) chipSound(2, pause + MOVE_MS - 80)
     }
     // A player who got up: their chips go with them. One who sat down, or was given chips, has them at once.
     for (let s = 0; s < SEAT_COUNT; s++) {
@@ -1406,11 +1406,11 @@ export class Room {
       add.forEach((c, i) => {
         const delay = pause + (remove.length ? 220 : 0) + order * 30 + lead + i * 55
         kept.push(c)
-        if (this.o.sound !== false && !instant) window.setTimeout(() => chipSound(i === add.length - 1 ? 2 : 1), delay + 380)
+        if (this.o.sound !== false && !instant) chipSound(i === add.length - 1 ? 2 : 1, delay + 380)
         this.restack(key, kept, n, at(delay, 420), instant, c)
       })
       if (!add.length) this.restack(key, kept, n, at(pause, 360), instant)
-      if (remove.length && this.o.sound !== false && !instant) window.setTimeout(() => chipSound(3), pause + 300)
+      if (remove.length && this.o.sound !== false && !instant) chipSound(3, pause + 300)
       order++
     }
 

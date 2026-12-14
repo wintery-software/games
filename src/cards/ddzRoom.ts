@@ -637,7 +637,7 @@ export class DdzRoom {
       this.setFace(c, t.card)
       const delay = instant ? 0 : dealt * 42
       go(c, slot, delay, 460, slot.at === 'mine' ? 60 : 30)
-      if (!instant && this.o.sound !== false && dealt % 3 === 0) window.setTimeout(() => cardSound('deal'), delay + 30)
+      if (!instant && this.o.sound !== false && dealt % 3 === 0) cardSound('deal', delay + 30)
       dealt++
     }
 
@@ -655,7 +655,7 @@ export class DdzRoom {
       if (same && !instant) continue
       const flipping = upOf(c.slot) !== upOf(slot)
       const played = slot.at === 'played' && c.slot.at !== 'played'
-      if (flipping && !played && !instant && this.o.sound !== false) window.setTimeout(() => cardSound('flip'), 150 + flips * 40)
+      if (flipping && !played && !instant && this.o.sound !== false) cardSound('flip', 150 + flips * 40)
       const toHand = slot.at === 'mine' && c.slot.at !== 'mine'
       // Within the hand, straight across its face (raised or put back): no lift, which would bring it through the cards before it.
       const inHand = slot.at === 'mine' && c.slot.at === 'mine'
@@ -667,7 +667,7 @@ export class DdzRoom {
       go(c, slot, delay, dur, flipping ? CARD_W / 2 : slot.at === 'played' ? 40 : swept ? 24 : inHand ? 0 : 10)
     }
     // A play: one sound as its cards come down on the baize.
-    if (landing && !instant && this.o.sound !== false) window.setTimeout(() => cardSound('play'), landing)
+    if (landing && !instant && this.o.sound !== false) cardSound('play', landing)
     this.dirty = true
     const minimum: Partial<Record<EventKind, number>> = { deal: 1200, reveal: 700, take: 600, sweep: 500, settle: 900, redeal: 500, clear: 500 }
     return instant ? 0 : Math.max(end, (kind && minimum[kind]) ?? 260) + 40

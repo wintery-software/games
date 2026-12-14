@@ -110,7 +110,12 @@ function roomResponse(c: AudioContext) {
 /** The last clip each sound played, so the same one never plays twice running. */
 const last = new Map<Name, number>()
 
-function play(name: Name, gain = 1) {
+/**
+ * Plays `name` in `inMs` ms: on the audio clock, not a timer, which a busy page runs late (a phone's above
+ * all), so that it is heard as the cards it goes with move; and as much sooner as the device takes to
+ * sound it (its output latency), so that it comes out at that moment and not after.
+ */
+function play(name: Name, gain = 1, inMs = 0) {
   if (!on || !ctx || !out || ctx.state !== 'running') return
   const list = bank.get(name)
   if (!list?.length) return
@@ -125,18 +130,18 @@ function play(name: Name, gain = 1) {
   const pan = ctx.createStereoPanner()
   pan.pan.value = (Math.random() - 0.5) * 0.3
   src.connect(g).connect(pan).connect(out)
-  src.start()
+  src.start(ctx.currentTime + Math.max(0, inMs / 1000 - (ctx.outputLatency || 0)))
 }
 
-/** A card dealt across the felt, turned onto it, or a play's cards set down on it (one sound for them all). */
-export function cardSound(kind: 'deal' | 'flip' | 'play') {
-  if (kind === 'play') play('flip', 0.7)
-  else play(kind, kind === 'deal' ? 0.75 : 0.8)
+/** A card dealt across the felt, turned onto it, or a play's cards set down on it (one sound for them all), in `inMs` ms. */
+export function cardSound(kind: 'deal' | 'flip' | 'play', inMs = 0) {
+  if (kind === 'play') play('flip', 0.7, inMs)
+  else play(kind, kind === 'deal' ? 0.75 : 0.8, inMs)
 }
 
-/** One chip set down (1), set on a stack (2), or a handful swept up (3). */
-export function chipSound(kind: 1 | 2 | 3) {
-  play(`chip${kind}`, kind === 3 ? 0.85 : 0.9)
+/** One chip set down (1), set on a stack (2), or a handful swept up (3), in `inMs` ms. */
+export function chipSound(kind: 1 | 2 | 3, inMs = 0) {
+  play(`chip${kind}`, kind === 3 ? 0.85 : 0.9, inMs)
 }
 
 /** The player's own hand or deal won: two small coins, one just after the other. */
