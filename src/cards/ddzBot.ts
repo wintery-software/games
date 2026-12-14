@@ -147,6 +147,26 @@ export function options(hand: readonly Card[], against: Combo | null): Card[][] 
   return out
 }
 
+/**
+ * Of cards a finger swept across, the play to choose: the one that uses the most of them, the higher at
+ * a tie (a bomb over the rest), that may be made now (over `against`, one of its kind before a bomb or
+ * the rocket). Null: none.
+ */
+export function largestPlay(cards: readonly Card[], against: Combo | null): Card[] | null {
+  let best: Card[] | null = null
+  let bestKey: number[] = []
+  for (const p of options(cards, against)) {
+    const c = readAs(p, against)!
+    const key = [!against || c.kind === against.kind ? 1 : 0, p.length, c.kind === 'bomb' || c.kind === 'rocket' ? 1 : 0, c.top]
+    const i = key.findIndex((k, j) => k !== bestKey[j])
+    if (!best || (i >= 0 && key[i] > bestKey[i])) {
+      best = p
+      bestKey = key
+    }
+  }
+  return best
+}
+
 /** How strong a hand is to bid on: its jokers, 2s, aces and bombs. */
 export function strength(hand: readonly Card[]) {
   const by = byValue(hand)

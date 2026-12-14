@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
 
-import { botMove, bidFor, options, playBot } from '../src/cards/ddzBot'
+import { botMove, bidFor, largestPlay, options, playBot } from '../src/cards/ddzBot'
 import { seeded, type Card, type Rank } from '../src/cards/deck'
-import { BASE, beats, canPlay, hidden, newDeck, readAs, readings, Table, value, type Combo, type EventKind } from '../src/cards/doudizhu'
+import { BASE, beats, canPlay, hidden, newDeck, readAs, readings, Table, value, valueName, type Combo, type EventKind } from '../src/cards/doudizhu'
 
 /** Cards by their names: 3–10, J, Q, K, A, 2, and the jokers as w (小王) and W (大王). */
 function hand(names: string, from = 0): Card[] {
@@ -286,5 +286,34 @@ describe('the robots', () => {
       expect(t.chips.reduce((a, b) => a! + b!, 0)).toBe(3000)
       expect(t.hands.some((h) => h.length === 0)).toBe(true)
     }
+  })
+})
+
+describe('largestPlay: of the cards a finger swept, the largest play', () => {
+  const pick = (names: string, against: Combo | null = null) =>
+    largestPlay(hand(names), against)
+      ?.map((c) => valueName(value(c)))
+      .join(' ') ?? null
+  test('the longest straight, one card of each value', () => {
+    expect(pick('K Q Q J J 10 10 9 9 8 7 7 6 5')).toBe('5 6 7 8 9 10 J Q K')
+  })
+  test('a chain of pairs over the straight it holds', () => {
+    expect(pick('5 5 6 6 7 7 8')).toBe('5 5 6 6 7 7')
+  })
+  test('a plane with its wings', () => {
+    expect(pick('3 3 3 4 4 4 9 J')).toBe('3 3 3 4 4 4 9 J')
+  })
+  test('a bomb over a trio with one', () => {
+    expect(pick('9 9 9 9 K')).toBe('9 9 9 9')
+  })
+  test('at a tie of size, the higher', () => {
+    expect(pick('5 5 8 8')).toBe('8 8')
+  })
+  test('following: a play of its kind that beats it, before a bomb', () => {
+    expect(pick('4 4 4 4 9 9 6 6', read('5 5'))).toBe('9 9')
+    expect(pick('4 4 4 4 3 3', read('5 5'))).toBe('4 4 4 4')
+  })
+  test('nothing that may be played: none', () => {
+    expect(pick('3 3 4 4', read('K K'))).toBe(null)
   })
 })

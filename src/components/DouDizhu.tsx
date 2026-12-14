@@ -13,7 +13,7 @@ import { useReconnecting } from '@/components/status'
 import { go, holdScreen, SCREENS } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
-import { options } from '@/cards/ddzBot'
+import { largestPlay, options } from '@/cards/ddzBot'
 import type { DdzRoom } from '@/cards/ddzRoom'
 import { ddzTuning } from '@/cards/ddzTuning'
 import { BID_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '@/cards/ddzNet'
@@ -126,7 +126,7 @@ export default function DouDizhu() {
     return () => ro.disconnect()
   }, [sideways])
   /** A finger drawn across the hand: the cards it has passed, and whether it chooses them or puts them back. */
-  const sweep = useRef<{ seen: Set<number>; choose: boolean; x: number; y: number } | null>(null)
+  const sweep = useRef<{ seen: Set<number>; choose: boolean; x: number; y: number; before: number[] } | null>(null)
 
   const seat = info?.seat ?? -1
   const seatRef = useRef(seat)
@@ -343,7 +343,7 @@ export default function DouDizhu() {
     const id = room.current?.pick(e.clientX, e.clientY) ?? null
     if (id === null) return
     const choose = !chosen.includes(id)
-    sweep.current = { seen: new Set([id]), choose, x: e.clientX, y: e.clientY }
+    sweep.current = { seen: new Set([id]), choose, x: e.clientX, y: e.clientY, before: chosen }
     toggle(id, choose)
     e.currentTarget.setPointerCapture(e.pointerId)
   }
@@ -363,8 +363,17 @@ export default function DouDizhu() {
       s.y = p.clientY
     }
   }
+  // A finger drawn across several cards to choose them: of those, the largest play that may be made is chosen,
+  // the rest go back down; none there, the hand stays as it was.
   const onUp = () => {
+    const s = sweep.current
     sweep.current = null
+    if (!s?.choose || s.seen.size < 2) return
+    const best = largestPlay(
+      hand.filter((c) => s.seen.has(c.id)),
+      phase === 'play' ? against : null,
+    )
+    setChosen(best ? [...s.before.filter((id) => !s.seen.has(id)), ...best.map((c) => c.id)] : s.before)
   }
 
   // Keys: Enter plays, Space passes, H hints; 0–3 bid; Enter is ready between deals.
