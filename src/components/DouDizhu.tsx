@@ -630,36 +630,43 @@ export default function DouDizhu() {
           />
         </div>
         {/* How many cards each of the others holds, by their hand on the table: three backs fanned as in a hand,
-            the number under them; smaller on a phone. */}
+            the number under them; smaller on a phone, and held sideways, the number beside them (a short screen). */}
         {snap?.phase !== 'done' &&
           [leftSeat, right].map((s) => {
             const n = snap?.hands[s]?.length ?? 0
             const r = room.current
-            const at = n && r ? r.heldEnd(s) : null
-            if (!r || !at) return null
-            // Centred under their hand, never down on the player's hand nor within 8 px of a control under it: where there
-            // is no room (a phone held sideways, or a short screen), drawn up closer to their hand.
+            const box = n && r ? r.heldBox(s) : null
+            if (!r || !box) return null
+            // Clear of their hand as long as it gets (one place however many it holds: it never moves in a deal), and 8 px
+            // from any glass: past its near end, with room there before the controls and the player's hand; else past
+            // its far end. Upright on a phone, always past the far end: the controls at the foot change through a deal
+            // (the bids two by two, then 地主 and the chips), and the count would have to move with them.
             const small = sideways || r.view.w < 640
-            const [tall, half] = small ? [59, 24] : [78, 32]
+            const [tall, half] = sideways ? [35, 40] : small ? [59, 24] : [78, 32]
+            const glass = [...document.querySelectorAll('[data-glass-host]')].map((b) => b.getBoundingClientRect()).filter((c) => c.width)
+            const across = (x: number, c: DOMRect) => c.right + 8 > x - half && c.left - 8 < x + half
             let floor = r.view.h - handHeight - 8
-            for (const b of document.querySelectorAll('[data-glass-host]')) {
-              const c = b.getBoundingClientRect()
-              if (c.width && c.bottom > at.y && c.right + 8 > at.x - half && c.left - 8 < at.x + half) floor = Math.min(floor, c.top - 8)
-            }
-            const top = Math.min(at.y, floor - tall)
+            for (const c of glass) if (c.bottom > box.b && across(box.near.x, c)) floor = Math.min(floor, c.top - 8)
+            let ceiling = 8
+            for (const c of glass) if (c.top < box.t && across(box.far.x, c)) ceiling = Math.max(ceiling, c.bottom + 8)
+            const below = box.b + 8
+            const above = box.t - 8 - tall
+            const upright = !sideways && r.view.w < 640
+            const at =
+              !upright && below + tall <= floor ? { x: box.near.x, y: below }
+              : above >= ceiling ? { x: box.far.x, y: above }
+              : { x: box.near.x, y: Math.min(below, floor - tall) }
             return (
-              at && (
-                <div key={s} className="pointer-events-none absolute flex w-16 origin-top -translate-x-1/2 scale-75 flex-col items-center sm:scale-100 landscape-phone:scale-75" style={{ left: at.x, top }} aria-label={`${n} 张`}>
-                  <div className="relative h-[46px] w-[62px]">
-                    {FAN.map((deg) => (
-                      <div key={deg} className="absolute top-[1px] left-[23px] flex" style={{ transform: `rotate(${deg}deg)`, transformOrigin: '13px 60px' }}>
-                        <CardArt card={null} width={26} className="rounded-[4px]" />
-                      </div>
-                    ))}
-                  </div>
-                  <span className="font-num text-[32px] leading-none font-bold text-white">{n}</span>
+              <div key={s} className={`pointer-events-none absolute flex origin-top -translate-x-1/2 scale-75 items-center ${sideways ? 'gap-1' : 'w-16 flex-col sm:scale-100'}`} style={{ left: at.x, top: at.y }} aria-label={`${n} 张`}>
+                <div className="relative h-[46px] w-[62px]">
+                  {FAN.map((deg) => (
+                    <div key={deg} className="absolute top-[1px] left-[23px] flex" style={{ transform: `rotate(${deg}deg)`, transformOrigin: '13px 60px' }}>
+                      <CardArt card={null} width={26} className="rounded-[4px]" />
+                    </div>
+                  ))}
                 </div>
-              )
+                <span className="font-num text-[32px] leading-none font-bold text-white">{n}</span>
+              </div>
             )
           })}
 

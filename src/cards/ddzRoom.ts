@@ -386,6 +386,34 @@ export class DdzRoom {
   }
 
   /**
+   * One of the others' hands as long as a hand gets (the landlord's twenty) on the screen (CSS px): the box round it,
+   * its near end's middle (`near`) and its far end's (`far`), so the page puts the count of its cards clear of it
+   * however many it holds. Null for the player's own seat, or no cards.
+   */
+  heldBox(s: number): { l: number; t: number; r: number; b: number; near: { x: number; y: number }; far: { x: number; y: number } } | null {
+    const v = this.seen(s)
+    if (v === 0 || !this.snap?.hands[s]?.length) return null
+    const [hx, hz] = this.layout.held
+    const x = (v === 1 ? 1 : -1) * hx
+    // (Each card lies across the table there: its length along x, its width along z; each a little over the one before.)
+    const half = ((HAND + 3 - 1) / 2) * HELD_STEP + CARD_W / 2
+    const top = (HAND + 3) * 0.45 + CARD_T
+    const out = (px: number, py: number, pz: number) => {
+      const p = new THREE.Vector3(px, py, pz).project(this.camera)
+      return { x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h }
+    }
+    const corners = [-1, 1].flatMap((i) => [-1, 1].flatMap((k) => [0, top].map((y) => out(x + (i * CARD_H) / 2, y, hz + k * half))))
+    return {
+      l: Math.min(...corners.map((p) => p.x)),
+      t: Math.min(...corners.map((p) => p.y)),
+      r: Math.max(...corners.map((p) => p.x)),
+      b: Math.max(...corners.map((p) => p.y)),
+      near: out(x, 0, hz + half),
+      far: out(x, top, hz - half),
+    }
+  }
+
+  /**
    * The outer side of one of the others' hands, half way along it, on the screen (CSS px): where the page puts their
    * tag held sideways, beside their hand. Null for the player's own seat.
    */
