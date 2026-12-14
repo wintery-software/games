@@ -62,7 +62,7 @@ const han = [...new Set(Object.values(sources).join('').match(/[\u3000-\u303f\u4
       <div class="flow flow-c" />
     </div>
     <slot />
-    <!-- The loading screen, from the first paint until the first screen is whole (layouts/boot.ts), and no longer than a few seconds whatever happens. Its icon and bar show on the visit's first load only. -->
+    <!-- The loading screen, from the first paint until the first screen is whole (layouts/boot.ts), and no longer than a few seconds whatever happens. Its icon shows on every load, its bar on the visit's first only. -->
     <div id="boot" aria-hidden="true" class="boot fixed inset-0 z-[200] grid place-items-center" style={`background-color:${color}`}>
       <div class="flex flex-col items-center gap-6">
         <img src="/favicon.svg" alt="" width="72" height="72" class="rounded-[18px]" />
@@ -71,9 +71,9 @@ const han = [...new Set(Object.values(sources).join('').match(/[\u3000-\u303f\u4
     </div>
     <script is:inline>
       for (const boot of [document.getElementById('boot')]) {
-        // The icon and the bar are for the site's first load: later in the visit (a reload) the page's colour alone covers it.
+        // The icon stays until the page is whole; the bar is for the site's first load only.
         try {
-          if (sessionStorage.getItem('opened')) boot.firstElementChild.remove()
+          if (sessionStorage.getItem('opened')) boot.querySelector('.boot-track').remove()
           sessionStorage.setItem('opened', '1')
         } catch {}
         const open = () => {
