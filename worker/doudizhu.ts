@@ -27,6 +27,8 @@ import { DDZ, checkIn, checkOut, chipsAfter, claim, unclaim, pageOf, releaseElse
 const READY_MS = 20_000
 /** A robot's pause before it moves, as a player would (ms). */
 const BOT_MS = 1100
+/** How long past a robot's move its clock still shows the whole first second (ms; see after). */
+const FACE_HOLD_MS = 600
 const HOLD_MS = 3 * 60_000
 const IDLE_MS = 30 * 60_000
 
@@ -322,7 +324,9 @@ export class DdzTable extends DurableObject<SeatsEnv> {
         const fresh = events.length > 0 || saved.clock === null || saved.clock === 'ready'
         saved.clock = kind
         saved.deadline = shown + (kind === 'robot' ? BOT_MS : kind === 'bid' ? BID_MS : TURN_MS)
-        saved.face = kind !== 'robot' ? saved.deadline : fresh || !saved.face ? shown + (table.phase === 'bid' ? BID_MS : TURN_MS) : saved.face
+        // A robot's is a whole clock, its first second held past the robot's move (BOT_MS, and FACE_HOLD_MS for the
+        // message on its way): a second ticked off just as it plays showed for a blink, and then the clock was gone.
+        saved.face = kind !== 'robot' ? saved.deadline : fresh || !saved.face ? shown + BOT_MS + FACE_HOLD_MS - 1000 + (table.phase === 'bid' ? BID_MS : TURN_MS) : saved.face
       }
     } else if (!table.live && crowd && saved.ready.some(Boolean)) {
       if (saved.clock !== 'ready') {
