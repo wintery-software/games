@@ -85,7 +85,7 @@ function SeatButton({ name, seat, playing, online, ready, left }: { name: string
   const quiet = playing ? 'font-normal' : 'font-normal text-white/60'
   return (
     <GlassPopover tempo="default">
-      <GlassPopoverTrigger className={`shrink-0 gap-2 px-4 ${playing ? '[&_span]:text-sky-400' : ''}`}>
+      <GlassPopoverTrigger className={`shrink-0 gap-2 px-4 ${playing ? '[&_span]:text-sky-700 dark:[&_span]:text-sky-300' : ''}`}>
         <span className={quiet}>{name}</span>
         {line}
         {!online && <span className={quiet}>离线</span>}
