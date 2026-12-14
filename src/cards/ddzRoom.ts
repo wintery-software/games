@@ -92,7 +92,7 @@ type CardObj = {
 }
 
 /** A card a finger has passed over, choosing: its face's colour (a state of the card, as a chosen one is raised). */
-const PASSED = 0.8
+const PASSED = 0.55
 /** How long a card takes to darken or come back (ms). */
 const PASSED_MS = 80
 
