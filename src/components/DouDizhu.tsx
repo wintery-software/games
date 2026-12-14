@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
 
 import { ArrowUp01Icon, BotIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -47,6 +47,25 @@ type Refusal = keyof typeof REFUSAL
 /** The accent, for the seat whose turn it is. */
 /** The others' cards left: three backs fanned as in a hand (degrees, round a point below them). */
 const FAN = [-24, -6, 12]
+
+/**
+ * The clock's number. It reads the seconds from ClockFace, not from its own props, so that to the button it is the
+ * same label all along: a new number shows at once, not coming in as a button's new label does (GlassSwap). Each
+ * digit in a slot of its own, one figure wide, centred: the tens stay put while the units change.
+ */
+const ClockFace = createContext({ left: 0, mine: false })
+function ClockDigits() {
+  const { left, mine } = useContext(ClockFace)
+  return (
+    <span className={`flex ${mine ? 'text-sky-700 dark:text-sky-400' : ''}`}>
+      {Array.from(String(left), (d, i) => (
+        <span key={i} className="w-[1ch] text-center">
+          {d}
+        </span>
+      ))}
+    </span>
+  )
+}
 const ACCENT = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950'
 
 const DEV = { tunables: [ddzTuning] }
@@ -610,9 +629,11 @@ export default function DouDizhu() {
               <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: at.x, top: at.y }} aria-live="off">
                 {/* A round glass button as the kit draws one, clear over the table (redrawn as plays land under it: clockGlass);
                     a tap on it does nothing but the glass's own answer. Its number in the accent on the player's turn. */}
-                <GlassButton ref={clockGlass} size="lg" className="pointer-events-auto w-12 !px-0 font-num text-[19px] font-bold" onClick={() => {}} aria-label={`剩余 ${turnLeft} 秒`}>
-                  <span className={myTurn ? 'text-sky-700 dark:text-sky-400' : ''}>{turnLeft}</span>
-                </GlassButton>
+                <ClockFace value={{ left: turnLeft, mine: myTurn }}>
+                  <GlassButton ref={clockGlass} size="lg" className="pointer-events-auto w-12 !px-0 font-num text-[19px] font-bold" onClick={() => {}} aria-label={`剩余 ${turnLeft} 秒`}>
+                    <ClockDigits />
+                  </GlassButton>
+                </ClockFace>
                 <div className="absolute inset-0 transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `rotate(${arrow.current}deg)` }}>
                   <HugeiconsIcon icon={ArrowUp01Icon} size={18} strokeWidth={3} className={`absolute -top-[17px] left-1/2 -translate-x-1/2 ${myTurn ? 'text-sky-700 dark:text-sky-400' : 'text-white'}`} />
                 </div>
