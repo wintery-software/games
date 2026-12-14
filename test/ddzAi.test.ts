@@ -1,9 +1,12 @@
 import { describe, expect, test } from 'vitest'
 
-import { fewestPlays, playAt, type DdzLevel } from '../src/cards/ddzAi'
-import { playBot } from '../src/cards/ddzBot'
+import { DDZ_LEVELS, fewestPlays, playAt } from '../src/cards/ddzAi'
 import { seeded, type Card, type Rank } from '../src/cards/deck'
 import { Table, value } from '../src/cards/doudizhu'
+import { json, record } from './benchmark'
+import { match } from './ddzArena'
+
+const benchmark = !!process.env.BENCHMARK
 
 /** Cards by their names: 3–10, J, Q, K, A, 2, and the jokers as w (小王) and W (大王). */
 function hand(names: string): Card[] {
@@ -34,27 +37,6 @@ describe('the fewest plays a hand needs', () => {
   })
 })
 
-/** Deals played out with the bidding by the plain robot, `a` in one side's seats and `b` in the other's, each deal both ways round: how often `a`'s side wins. */
-function match(a: DdzLevel, b: DdzLevel, deals: number) {
-  let wins = 0
-  for (let d = 0; d < deals; d++) {
-    const base = new Table({ rnd: seeded(500 + d) })
-    base.deal()
-    while (base.phase === 'bid') playBot(base, base.turn)
-    for (const aLandlord of [true, false]) {
-      const t = new Table({ rnd: seeded(d) }, base.state())
-      const rnd = seeded(d * 7 + 1)
-      for (let moves = 0; t.phase === 'play'; moves++) {
-        const s = t.turn
-        expect(playAt(t, s, (s === t.landlord) === aLandlord ? a : b, rnd)).toBe(true)
-        expect(moves).toBeLessThan(400)
-      }
-      if (t.result!.landlordWins === aLandlord) wins++
-    }
-  }
-  return wins / (deals * 2)
-}
-
 describe('the robots’ levels', () => {
   test('every level plays whole deals, every move allowed', () => {
     for (const level of ['easy', 'normal', 'insane'] as const) {
@@ -80,8 +62,44 @@ describe('the robots’ levels', () => {
       }
     }
   }, 60_000)
-  test('each level beats the one below it', () => {
-    expect(match('normal', 'easy', 100)).toBeGreaterThan(0.85)
-    expect(match('insane', 'normal', 300)).toBeGreaterThan(0.53)
+})
+
+describe.skipIf(benchmark)('each level beats the one below it', () => {
+  test('normal over easy, insane over normal', () => {
+    const share = (r: ReturnType<typeof match>) => r.a / r.games
+    expect(share(match('normal', 'easy', 100))).toBeGreaterThan(0.85)
+    expect(share(match('insane', 'normal', 300))).toBeGreaterThan(0.54)
   }, 60_000)
 })
+
+// `npm run benchmark`: every level against every other, DEALS deals each (both ways round; 300 unless set, a third of
+// that against the search, which takes a while), as a table of win rates kept in benchmark/.
+test.runIf(benchmark)('every level against every other', () => {
+  const deals = Number(process.env.DEALS ?? 300)
+  const pct = (n: number, of: number) => `${((n / Math.max(1, of)) * 100).toFixed(1)}%`
+  const wins = DDZ_LEVELS.map(() => DDZ_LEVELS.map(() => 0))
+  const games = DDZ_LEVELS.map(() => DDZ_LEVELS.map(() => 0))
+  const matches: unknown[] = []
+  for (let i = 0; i < DDZ_LEVELS.length; i++) {
+    for (let j = i + 1; j < DDZ_LEVELS.length; j++) {
+      const [a, b] = [DDZ_LEVELS[i], DDZ_LEVELS[j]]
+      const r = match(a, b, a === 'unbeatable' || b === 'unbeatable' ? Math.ceil(deals / 3) : deals)
+      wins[i][j] = r.a
+      wins[j][i] = r.b
+      games[i][j] = games[j][i] = r.games
+      matches.push({ levels: [a, b], ...r })
+      console.log(`${b} against ${a}: ${pct(r.b, r.games)} of ${r.games} games`)
+    }
+  }
+  const cell = (i: number, j: number) => (i === j ? '—' : pct(wins[i][j], games[i][j]))
+  record('ddz-levels.json', json({ deals, levels: DDZ_LEVELS, wins, games, matches }))
+  record('ddz-win-rates.md', [
+    '# Dou dizhu: win rates',
+    '',
+    `Written by \`npm run benchmark\`. Each level against each other over ${deals} deals (${Math.ceil(deals / 3)} against unbeatable, the search), each deal played twice: once with one level as the landlord and the other as both farmers, once the other way round; the bidding by the plain robot, so both get the same hands. Each cell is the share of the games the row's side won against the column's.`,
+    '',
+    `| | ${DDZ_LEVELS.join(' | ')} |`,
+    `|---|${DDZ_LEVELS.map(() => '---:').join('|')}|`,
+    ...DDZ_LEVELS.map((level, i) => `| **${level}** | ${DDZ_LEVELS.map((_, j) => cell(i, j)).join(' | ')} |`),
+  ].join('\n'))
+}, 0)

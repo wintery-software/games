@@ -1,13 +1,15 @@
 name: Benchmark
 
 # benchmark/ holds what `npm run benchmark` found: the win rates of the computer levels against each other,
-# and what each did from the exam positions. The benchmark is seeded, so this checks that benchmark/ is
-# what the code in the same commit finds. It runs only when something the benchmark depends on changes.
+# and what each did from the exam positions; and dou dizhu's robots at their levels. The benchmark is seeded,
+# so this checks that benchmark/ is what the code in the same commit finds. It runs only when something the
+# benchmark depends on changes.
 on:
   push:
     branches: [main]
     paths:
       - 'src/game/**'
+      - 'src/cards/**'
       - 'test/**'
       - 'benchmark/**'
       - 'package-lock.json'
@@ -15,6 +17,7 @@ on:
   pull_request:
     paths:
       - 'src/game/**'
+      - 'src/cards/**'
       - 'test/**'
       - 'benchmark/**'
       - 'package-lock.json'
