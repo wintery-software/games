@@ -32,7 +32,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 
 import { FILM_GLSL } from './film'
-import { SETTLE_MS, settleGlass } from './glassSettle'
+import { SETTLE_MS, settleGlass, type Region } from './glassSettle'
 import { OFF, devFps } from './devFps'
 import { DEV_PANEL } from './devTools'
 import { PASSES, gpuTimer, type Time } from './gpuTimer'
@@ -196,6 +196,15 @@ const grade = {
     }`,
 }
 
+/** A light that casts shadows, or a thing that casts one, as castersMoved found it: its key, and for a thing where it was (an instanced mesh's instances too). */
+type Caster = { key: number[]; light: boolean; world?: THREE.Matrix4; geometry?: THREE.BufferGeometry; at?: Float32Array | null }
+
+function same(a: ArrayLike<number>, b: ArrayLike<number>) {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
+  return true
+}
+
 export class Post {
   private composer: EffectComposer
   private ao: GTAOPass
@@ -218,8 +227,10 @@ export class Post {
   /** Where the scene is drawn: the composer's one multisampled buffer (see render). */
   private drawn: THREE.WebGLRenderTarget
   private scene: THREE.Scene
-  /** Where every light that casts a shadow, and everything that casts one, was when the shadow maps were last worked out (see castersMoved). */
-  private casters: number[] = []
+  /** Where every light that casts a shadow, and everything that casts one, was when the shadow maps were last worked out, by id (see castersMoved). */
+  private casters = new Map<number, Caster>()
+  /** Where on the picture what casts a shadow changed since the glass over it last read it (see castersMoved); null: anywhere, or not known. */
+  private changed: Region | null | undefined
 
   /** Whether the camera moved since the picture before (see aim). */
   private cameraMoved = false
@@ -388,9 +399,15 @@ export class Post {
     this.aim()
     // The table moved (its camera, or anything that casts a shadow: cards, chips, balls): once it rests,
     // the glass over it reads it again.
+    // Only the glass over the part that changed, when that is known: the casters', not the camera's, nor shadows asked for.
     if (due || this.cameraMoved) {
+      if (this.cameraMoved || !auto || this.changed === undefined) this.changed = null
       clearTimeout(this.settling)
-      this.settling = window.setTimeout(() => settleGlass(this.gl.domElement), SETTLE_MS)
+      this.settling = window.setTimeout(() => {
+        const where = this.changed
+        this.changed = undefined
+        settleGlass(this.gl.domElement, where)
+      }, SETTLE_MS)
     }
     this.send()
     this.smeared = this.gradeMat.uniforms.motion.value > 0
@@ -424,39 +441,122 @@ export class Post {
   /**
    * Whether the shadow maps would come out other than they last did: a light that casts shadows, or
    * something that casts one, has come, gone, moved or changed its shape, or a map is still to be made.
+   * Where on the picture that was goes into `changed` (see draw): each thing that came, went, moved or
+   * changed where it was and where it is now (an instanced mesh's, each instance that did), with room
+   * round it for its shadow; a light, a map to be made, or anything out of the camera's sight: anywhere.
    */
   private castersMoved() {
     this.scene.updateMatrixWorld()
-    const k: number[] = []
+    const now = new Map<number, Caster>()
     let missing = false
     this.scene.traverseVisible((o) => {
       if (!o.castShadow) return
-      k.push(o.id, ...o.matrixWorld.elements)
       const light = o as THREE.Light & { shadow?: THREE.LightShadow }
       if (light.isLight) {
+        const k: number[] = [...o.matrixWorld.elements]
         const s = light.shadow
-        if (!s) return
-        if (!s.map) missing = true
-        const spot = light as THREE.SpotLight
-        const ss = s as THREE.SpotLightShadow
-        k.push(s.mapSize.x, s.mapSize.y, s.radius, s.blurSamples, ss.focus ?? 0, ss.aspect ?? 0, spot.angle ?? 0, spot.distance ?? 0, ...s.camera.projectionMatrix.elements)
-        if (spot.target) k.push(...spot.target.matrixWorld.elements)
+        if (s) {
+          if (!s.map) missing = true
+          const spot = light as THREE.SpotLight
+          const ss = s as THREE.SpotLightShadow
+          k.push(s.mapSize.x, s.mapSize.y, s.radius, s.blurSamples, ss.focus ?? 0, ss.aspect ?? 0, spot.angle ?? 0, spot.distance ?? 0, ...s.camera.projectionMatrix.elements)
+          if (spot.target) k.push(...spot.target.matrixWorld.elements)
+        }
+        now.set(o.id, { key: k, light: true })
         return
       }
       const m = o as THREE.Mesh
+      const k: number[] = [...o.matrixWorld.elements]
       if (m.geometry) k.push(m.geometry.id, (m.geometry.attributes.position as THREE.BufferAttribute | undefined)?.version ?? 0, m.geometry.drawRange.start, m.geometry.drawRange.count)
       for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) k.push(mat.id, mat.version, mat.visible ? 1 : 0, mat.side)
-      const inst = o as THREE.InstancedMesh
       // (Each instance where it is: an instanced mesh's matrices are often sent again unchanged.)
-      if (inst.isInstancedMesh) {
-        k.push(inst.count)
-        const at = inst.instanceMatrix.array
-        for (let i = 0, n = Math.min(at.length, inst.count * 16); i < n; i++) k.push(at[i])
-      }
+      const inst = o as THREE.InstancedMesh
+      const at = inst.isInstancedMesh ? (inst.instanceMatrix.array as Float32Array).slice(0, inst.count * 16) : null
+      now.set(o.id, { key: k, light: false, world: o.matrixWorld.clone(), geometry: m.geometry, at })
     })
     const was = this.casters
-    this.casters = k
-    return missing || k.length !== was.length || k.some((v, i) => v !== was[i])
+    this.casters = now
+    let moved = missing
+    let anywhere = missing
+    const parts: Region[] = []
+    const all = (c: Caster) => {
+      if (c.light) return (anywhere = true)
+      const n = c.at ? c.at.length / 16 : 1
+      for (let i = 0; i < n; i++) if (!this.place(c, i, parts)) anywhere = true
+    }
+    for (const [id, c] of now) {
+      const w = was.get(id)
+      if (!w) {
+        moved = true
+        all(c)
+      } else if (!same(c.key, w.key)) {
+        moved = true
+        all(w)
+        all(c)
+      } else if (c.at && !same(c.at, w.at!)) {
+        moved = true
+        // The instances that are not where one was before, and those where none is now (the same ones, in another order, are none).
+        const before = new Map<string, number[]>()
+        for (let i = 0; i < w.at!.length / 16; i++) {
+          const sig = w.at!.subarray(i * 16, i * 16 + 16).join()
+          const list = before.get(sig)
+          if (list) list.push(i)
+          else before.set(sig, [i])
+        }
+        for (let i = 0; i < c.at.length / 16; i++) {
+          const list = before.get(c.at.subarray(i * 16, i * 16 + 16).join())
+          if (list?.length) list.pop()
+          else if (!this.place(c, i, parts)) anywhere = true
+        }
+        for (const list of before.values()) for (const i of list) if (!this.place(w, i, parts)) anywhere = true
+      }
+    }
+    for (const [id, w] of was)
+      if (!now.has(id)) {
+        moved = true
+        all(w)
+      }
+    if (moved) {
+      if (anywhere || this.changed === null) this.changed = null
+      else for (const r of parts) this.changed = this.changed ? { left: Math.min(this.changed.left, r.left), top: Math.min(this.changed.top, r.top), right: Math.max(this.changed.right, r.right), bottom: Math.max(this.changed.bottom, r.bottom) } : r
+    }
+    return moved
+  }
+
+  private sphere = new THREE.Sphere()
+  private corner = new THREE.Vector3()
+  private instance = new THREE.Matrix4()
+  private size = new THREE.Vector2()
+
+  /**
+   * Where the `i`-th instance of a caster (or it, not instanced) lies on the picture (CSS px), as the camera sees it
+   * now, with its own size again all round for its shadow and the occlusion at its foot: into `parts`. False if
+   * that is not known (no shape, or not all of it in front of the camera).
+   */
+  private place(c: Caster, i: number, parts: Region[]) {
+    const g = c.geometry
+    if (!g) return false
+    if (!g.boundingSphere) g.computeBoundingSphere()
+    const s = this.sphere.copy(g.boundingSphere!)
+    if (c.at) s.applyMatrix4(this.instance.fromArray(c.at, i * 16))
+    s.applyMatrix4(c.world!)
+    const r = s.radius * 2
+    this.gl.getSize(this.size)
+    const out = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity }
+    for (let k = 0; k < 8; k++) {
+      const p = this.corner.set(s.center.x + (k & 1 ? r : -r), s.center.y + (k & 2 ? r : -r), s.center.z + (k & 4 ? r : -r))
+      p.applyMatrix4(this.camera.matrixWorldInverse)
+      if (p.z >= 0) return false
+      p.applyMatrix4(this.camera.projectionMatrix)
+      const x = ((p.x + 1) / 2) * this.size.x
+      const y = ((1 - p.y) / 2) * this.size.y
+      out.left = Math.min(out.left, x)
+      out.right = Math.max(out.right, x)
+      out.top = Math.min(out.top, y)
+      out.bottom = Math.max(out.bottom, y)
+    }
+    parts.push(out)
+    return true
   }
 
   /**
