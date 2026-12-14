@@ -55,9 +55,11 @@ const ROW_RISE = 0.42
 const CHOSEN_RISE = 0.2
 /** Each card's step across its row, as a fraction of its width: the least it may be, and the most. */
 const STEP_MIN = 0.3
-const STEP_MAX = 0.44
+const STEP_MAX = 0.5
 /** The hand's lowest point is kept this high over the baize (mm): it is held over the table, never through it. */
 const HAND_CLEAR = 140
+/** Each of the player's cards this much (mm) nearer the lens than the one under it. */
+const HAND_STEP = 1.4
 
 type Pose = { p: THREE.Vector3; q: THREE.Quaternion }
 
@@ -450,10 +452,11 @@ export class DdzRoom {
     const step = inRow > 1 ? Math.min(cw * STEP_MAX, (room - 24 - cw) / (inRow - 1)) : 0
     const x = l + room / 2 + (j - (inRow - 1) / 2) * step
     // The back row above the front one; a chosen card raised.
-    const base = h - 6 - ch * (1 + CHOSEN_RISE) + ch / 2 + ch * CHOSEN_RISE
+    const base = h - this.foot - ch * (1 + CHOSEN_RISE) + ch / 2 + ch * CHOSEN_RISE
     const y = base - (rows === 2 && row === 0 ? ch * ROW_RISE : 0) - (slot.chosen ? ch * CHOSEN_RISE : 0)
-    // Each card a little nearer the lens than the one under it, the front row nearer than the back.
-    const p = this.atScreen(x, y, depth - (row * 30 + j * 0.8) * k)
+    // Each card a little nearer the lens than the one under it (more than a card's thickness and its
+    // cupping, so none goes through the next), the front row nearer than the back.
+    const p = this.atScreen(x, y, depth - (row * 30 + j * HAND_STEP) * k)
     // Face to the lens: the card's face (+y) along the camera's back (+z), its top (-z) up.
     const q = this.camera.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2))
     return { p, q }
