@@ -57,7 +57,7 @@ function dress(path: string) {
   const { title, game = false, color } = SCREENS[path]
   document.title = title
   document.documentElement.style.backgroundColor = color
-  for (const c of ['bg-slate-50', 'text-slate-900', 'dark:bg-[#070b14]', 'dark:text-slate-100']) document.body.classList.toggle(c, !game)
+  for (const c of ['bg-slate-50', 'text-slate-900', 'dark:bg-[#040303]', 'dark:text-slate-100']) document.body.classList.toggle(c, !game)
   document.body.classList.toggle('text-slate-100', game)
   const glow = document.querySelector<HTMLElement>('.ambient')
   if (glow) glow.style.display = game ? 'none' : ''

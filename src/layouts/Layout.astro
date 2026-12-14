@@ -55,7 +55,7 @@ const han = [...new Set(Object.values(sources).join('').match(/[\u3000-\u303f\u4
     <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono&display=swap" rel="stylesheet" />
     <link href={`https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;600&display=swap&text=${encodeURIComponent(han)}`} rel="stylesheet" />
   </head>
-  <body class:list={['overflow-hidden overscroll-none font-sans antialiased', game ? 'text-slate-100' : 'bg-slate-50 text-slate-900 dark:bg-[#070b14] dark:text-slate-100']}>
+  <body class:list={['overflow-hidden overscroll-none font-sans antialiased', game ? 'text-slate-100' : 'bg-slate-50 text-slate-900 dark:bg-[#040303] dark:text-slate-100']}>
     <div aria-hidden="true" class="ambient pointer-events-none fixed inset-0 -z-10" style={game ? 'display:none' : undefined}>
       <div class="flow flow-a" />
       <div class="flow flow-b" />
