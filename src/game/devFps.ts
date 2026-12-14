@@ -18,6 +18,8 @@ const STORAGE_KEY = 'games:dev-fps'
  */
 const LOOKBACK_WINDOW_MS = 10000
 const SAMPLE_INTERVAL_MS = 250
+/** The frames of the first WARMUP_MS after the bar comes up (or the page comes back into sight) are not counted: they are the page's loading, as a benchmark's warm-up is. */
+const WARMUP_MS = 3000
 const MAX_FRAMES = 4096
 /** The readout's words (slate-400); its figures are white. */
 const LABEL_COLOR = '#94a3b8'
@@ -76,6 +78,12 @@ export function devFps(on = fpsShown()) {
     }
     last = now
     if (!since) since = now
+    // Still warming up: what was counted is thrown away, until the warm-up is over.
+    if (now - since < WARMUP_MS) {
+      count = 0
+      samples = []
+      sample = { at: now, frames: 0 }
+    }
     if (!second.at) second.at = now
     if (!sample.at) sample.at = now
     // The frame rate every SAMPLE_INTERVAL_MS, for the slowest and the fastest.
@@ -84,7 +92,7 @@ export function devFps(on = fpsShown()) {
       if (samples.length > LOOKBACK_WINDOW_MS / SAMPLE_INTERVAL_MS) samples.shift()
       sample = { at: now, frames: 0 }
     }
-    if (now - second.at >= SHOW_INTERVAL_MS && count) {
+    if (now - second.at >= SHOW_INTERVAL_MS) {
       const fps = (second.frames * 1000) / (now - second.at)
       second = { at: now, frames: 0 }
       const gaps: number[] = []
@@ -102,13 +110,14 @@ export function devFps(on = fpsShown()) {
       const min = samples.length ? Math.min(...samples) : fps
       const max = samples.length ? Math.max(...samples) : fps
       // Each figure after its label: the figures white, the labels and dots muted.
+      // Warming up (nothing counted yet): only this second's.
+      const counted = (v: number) => (gaps.length ? `${r(v)}` : '–')
       const parts: [string, string][] = [
         ['fps ', `${r(fps)}`],
-        [' · avg ', `${r(avg)}`],
-        [' · min ', `${r(min)}`],
-        [' · max ', `${r(max)}`],
-        // Only once a whole window has been counted: before, its slowest frames are the page's loading.
-        [' · 1% low ', now - since >= LOOKBACK_WINDOW_MS ? `${r(low)}` : '–'],
+        [' · avg ', counted(avg)],
+        [' · min ', counted(min)],
+        [' · max ', counted(max)],
+        [' · 1% low ', counted(low)],
       ]
       if (OFF.size) parts.push([' · off ', [...OFF].join(',')])
       el.replaceChildren(
