@@ -80,8 +80,8 @@ export async function unclaim(env: SeatsEnv, id: string) {
 
 // ── The dev panel's chips ────────────────────────────────────────────────────
 
-/** The most chips the dev panel gives an account. */
-export const CHIPS_MAX = 1_000_000_000
+/** The most chips the dev panel gives an account: ten of the largest chip ($1B), one stack of them on the table. */
+export const CHIPS_MAX = 10_000_000_000
 
 /** An account's chips changed by hand (the dev panel, on a local server): set to a number, or added to (taken off, below 0). */
 export type ChipsChange = { set: number } | { add: number }

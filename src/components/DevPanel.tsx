@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent }
 
 import { changeChips, readChips, resetClaims, useAccount } from '@/components/account'
 import { CLAIMS } from '@/cards/net'
+import { chipsTyped } from '@/cards/money'
 import { fpsShown, setFpsShown } from '@/game/devFps'
 import type { DevConfig, Tunable } from '@/game/tunable'
 
@@ -105,8 +106,8 @@ function DevPanel({ config }: { config: DevConfig }) {
     if (open) void readChips().then((f) => f !== null && setFloor(f))
   }, [open])
 
-  /** The number typed: a whole number of chips, 0 or more; null for anything else. */
-  const typed = /^\d+$/.test(amount.trim()) && Number.isSafeInteger(Number(amount)) ? Number(amount) : null
+  /** The number typed: a whole number of chips, 0 or more, in thousands, millions or billions too (5K, 2.5M, 10B); null for anything else. */
+  const typed = chipsTyped(amount)
   const change = async (c: { set: number } | { add: number }) => {
     setChanging(true)
     setChipsStatus('')
@@ -220,7 +221,10 @@ function DevPanel({ config }: { config: DevConfig }) {
                 {/* 16 px: smaller, iOS zooms the page in to type in it. */}
                 <input
                   type="text"
-                  inputMode="numeric"
+                  inputMode="text"
+                  autoCapitalize="characters"
+                  autoCorrect="off"
+                  spellCheck={false}
                   aria-label="筹码数"
                   className="w-0 min-w-0 flex-1 rounded-md bg-slate-800 px-2 py-0.5 text-[16px] tabular-nums outline-none focus:ring-1 focus:ring-sky-400"
                   value={amount}
