@@ -22,7 +22,6 @@ const INK_BLACK = '#16161a'
 const PAPER = '#fbfaf5'
 const GOLD = '#e2b13c'
 const BLUE = '#23408f'
-const SKIN = '#f4d3a9'
 
 type G = CanvasRenderingContext2D
 
@@ -135,8 +134,8 @@ function jokerIndex(g: G) {
 }
 
 /**
- * A joker's picture: a jester, head and shoulders, in a cap of three points with a bell on each, and
- * a ruff of points round the neck. The red joker (大王) in the court's colours; the black (小王) in
+ * A joker's picture: a jester, head and shoulders, a golden retriever in a cap of three points with
+ * a bell on each, and a ruff of points round the neck. The red joker (大王) in the court's colours; the black (小王) in
  * black ink alone.
  */
 function jester(g: G, red: boolean) {
@@ -170,51 +169,21 @@ function jester(g: G, red: boolean) {
   g.fillStyle = b
   g.fill()
   stroke()
-  // The ruff: a ring of points.
+  // The ruff: a ring of points round the neck, the head over its upper half.
   g.beginPath()
-  const n = 9
-  for (let i = 0; i <= n * 2; i++) {
-    const t = Math.PI * (0.06 + (0.88 * i) / (n * 2))
+  const n = 14
+  for (let i = 0; i < n * 2; i++) {
+    const t = (Math.PI * i) / n
     const r = i % 2 ? 9 : 17
-    const x = cx - Math.cos(t) * r * 1.1
-    const y = 56 + Math.sin(t) * r * 0.5
-    if (i) g.lineTo(x, y)
-    else g.moveTo(x, y)
+    g.lineTo(cx + Math.cos(t) * r * 1.1, 55 + Math.sin(t) * r * 0.5)
   }
   g.closePath()
   g.fillStyle = c
   g.fill()
   stroke()
-  // The face.
-  g.beginPath()
-  g.ellipse(cx, 45, 7.6, 9.2, 0, 0, Math.PI * 2)
-  g.fillStyle = red ? SKIN : PAPER
-  g.fill()
-  stroke()
-  // Eyes, brows, a grin.
-  g.fillStyle = INK_BLACK
-  for (const s of [-1, 1]) {
-    g.beginPath()
-    g.ellipse(cx + s * 2.9, 43.6, 0.75, 1, 0, 0, Math.PI * 2)
-    g.fill()
-    g.beginPath()
-    g.moveTo(cx + s * 1.4, 41)
-    g.quadraticCurveTo(cx + s * 3, 39.6, cx + s * 4.6, 40.8)
-    stroke(0.4)
-  }
-  g.beginPath()
-  g.moveTo(cx - 3.8, 48.4)
-  g.quadraticCurveTo(cx, 52.4, cx + 3.8, 48.4)
-  stroke(0.5)
-  // Cheeks.
-  if (red) {
-    g.fillStyle = 'rgba(200,16,46,0.35)'
-    for (const s of [-1, 1]) {
-      g.beginPath()
-      g.arc(cx + s * 4.6, 47.4, 1.4, 0, Math.PI * 2)
-      g.fill()
-    }
-  }
+  // The head: a golden retriever's, grinning, the red joker's golden, the black's in ink.
+  retriever(g, cx, 45.6, 1.6, red ? COATS[11] : COAT_INK, true)
+  g.lineJoin = 'round'
   // The cap: a band, and three points curling out, the middle one up, a bell at each tip.
   const tips: [number, number, string][] = [
     [cx - 21, 30, a],
@@ -296,10 +265,170 @@ function paper(g: G, rnd: () => number) {
   g.restore()
 }
 
+/** A golden retriever's coat, as printed: fur, ears, muzzle, and the fine line drawn in the fur. */
+type Coat = { fur: string; ear: string; muzzle: string; line: string }
+
+/** The court's dogs: the king a deep red-gold, grey at the muzzle; the queen pale gold; the jack between. */
+const COATS: Record<11 | 12 | 13, Coat> = {
+  11: { fur: '#e0a547', ear: '#cf8f35', muzzle: '#f5dfae', line: '#7a4a14' },
+  12: { fur: '#ebbf6c', ear: '#dba552', muzzle: '#f9ebcb', line: '#80501a' },
+  13: { fur: '#d4963c', ear: '#bf7f2c', muzzle: '#f1e3c4', line: '#6c3e10' },
+}
+
+/** The black joker's dog, in black ink alone. */
+const COAT_INK: Coat = { fur: PAPER, ear: PAPER, muzzle: PAPER, line: INK_BLACK }
+
+/**
+ * A golden retriever's head, face on, `k` times its court size (about 14 mm across the ears) and
+ * centred at (x, y) between its eyes: a broad crown of golden fur, long feathered ears falling
+ * beside the cheeks, a paler muzzle, a dark nose and eyes, and a friendly mouth, its tongue out if
+ * `grin`. Flat colours and line, as printed.
+ */
+function retriever(g: G, x: number, y: number, k: number, coat: Coat, grin: boolean) {
+  g.save()
+  g.translate(x, y)
+  g.scale(k, k)
+  g.lineJoin = 'round'
+  g.lineCap = 'round'
+  const outline = (w = 0.26) => {
+    g.lineWidth = w
+    g.strokeStyle = INK_BLACK
+    g.stroke()
+  }
+  const fur = (w = 0.16) => {
+    g.lineWidth = w
+    g.strokeStyle = coat.line
+    g.stroke()
+  }
+  // The head: a broad dome, full cheeks, and a ruff of fur under the jaw.
+  g.beginPath()
+  g.moveTo(0, -5.6)
+  g.bezierCurveTo(3.3, -5.6, 4.9, -3.9, 4.9, -1.1)
+  g.bezierCurveTo(4.9, 1.6, 4.6, 3.4, 3.7, 4.7)
+  g.quadraticCurveTo(3.6, 5.7, 2.6, 5.8)
+  g.quadraticCurveTo(2.2, 6.7, 1.1, 6.5)
+  g.quadraticCurveTo(0, 7.2, -1.1, 6.5)
+  g.quadraticCurveTo(-2.2, 6.7, -2.6, 5.8)
+  g.quadraticCurveTo(-3.6, 5.7, -3.7, 4.7)
+  g.bezierCurveTo(-4.6, 3.4, -4.9, 1.6, -4.9, -1.1)
+  g.bezierCurveTo(-4.9, -3.9, -3.3, -5.6, 0, -5.6)
+  g.closePath()
+  g.fillStyle = coat.fur
+  g.fill()
+  outline()
+  // The furrow up the brow, and the fur's lie over the crown of the head.
+  g.beginPath()
+  g.moveTo(0, -2.2)
+  g.lineTo(0, -3.6)
+  g.moveTo(-1.2, -4.6)
+  g.quadraticCurveTo(-0.6, -4.1, -0.5, -3.3)
+  g.moveTo(1.2, -4.6)
+  g.quadraticCurveTo(0.6, -4.1, 0.5, -3.3)
+  fur(0.14)
+  // The muzzle: narrow between the eyes, broad and round over the mouth.
+  g.beginPath()
+  g.moveTo(-0.85, -1.9)
+  g.quadraticCurveTo(-1.1, 0.1, -2.3, 1.0)
+  g.bezierCurveTo(-3.7, 1.9, -3.7, 4.7, -1.8, 5.4)
+  g.quadraticCurveTo(0, 6.1, 1.8, 5.4)
+  g.bezierCurveTo(3.7, 4.7, 3.7, 1.9, 2.3, 1.0)
+  g.quadraticCurveTo(1.1, 0.1, 0.85, -1.9)
+  g.closePath()
+  g.fillStyle = coat.muzzle
+  g.fill()
+  fur(0.2)
+  // Whisker spots.
+  g.fillStyle = coat.line
+  for (const s of [-1, 1]) {
+    for (const [px, py] of [[1.5, 3.3], [2.2, 3.0], [1.9, 3.8]]) {
+      g.beginPath()
+      g.arc(s * px, py, 0.13, 0, Math.PI * 2)
+      g.fill()
+    }
+  }
+  // The mouth, and the tongue.
+  if (grin) {
+    g.beginPath()
+    g.moveTo(-0.95, 4.0)
+    g.bezierCurveTo(-1.05, 5.9, 1.05, 5.9, 0.95, 4.0)
+    g.closePath()
+    g.fillStyle = coat === COAT_INK ? PAPER : '#e2707c'
+    g.fill()
+    outline(0.18)
+    g.beginPath()
+    g.moveTo(0, 4.3)
+    g.lineTo(0, 5.0)
+    outline(0.12)
+  }
+  g.beginPath()
+  g.moveTo(0, 2.9)
+  g.lineTo(0, 3.7)
+  g.moveTo(-2.1, 3.5)
+  g.quadraticCurveTo(-1.0, 4.6, 0, 3.7)
+  g.quadraticCurveTo(1.0, 4.6, 2.1, 3.5)
+  outline(0.22)
+  // The nose: broad, dark, rounded below.
+  g.beginPath()
+  g.moveTo(-1.45, 1.15)
+  g.quadraticCurveTo(0, 0.6, 1.45, 1.15)
+  g.quadraticCurveTo(1.75, 1.6, 1.2, 2.3)
+  g.quadraticCurveTo(0.5, 3.0, 0, 3.0)
+  g.quadraticCurveTo(-0.5, 3.0, -1.2, 2.3)
+  g.quadraticCurveTo(-1.75, 1.6, -1.45, 1.15)
+  g.closePath()
+  g.fillStyle = '#211510'
+  g.fill()
+  outline(0.18)
+  // Eyes, dark brown and set a little aslant, and the brows' tufts.
+  for (const s of [-1, 1]) {
+    g.beginPath()
+    g.ellipse(s * 2.05, -0.95, 0.8, 0.66, s * 0.18, 0, Math.PI * 2)
+    g.fillStyle = coat === COAT_INK ? INK_BLACK : '#3a2010'
+    g.fill()
+    outline(0.18)
+    g.beginPath()
+    g.arc(s * 2.05, -0.95, 0.42, 0, Math.PI * 2)
+    g.fillStyle = INK_BLACK
+    g.fill()
+    g.beginPath()
+    g.moveTo(s * 1.2, -2.15)
+    g.quadraticCurveTo(s * 2.0, -2.75, s * 2.9, -2.25)
+    fur(0.2)
+  }
+  // The ears: soft, folding over at the top of the head and hanging close beside the cheeks to the
+  // jaw, their ends feathered.
+  for (const s of [-1, 1]) {
+    g.save()
+    g.scale(s, 1)
+    g.beginPath()
+    g.moveTo(-2.4, -5.1)
+    g.quadraticCurveTo(-5.2, -5.6, -6.0, -3.4)
+    g.bezierCurveTo(-6.9, -1.4, -6.9, 1.4, -6.3, 3.0)
+    g.quadraticCurveTo(-6.5, 3.9, -5.8, 4.1)
+    g.quadraticCurveTo(-5.4, 4.9, -4.6, 4.4)
+    g.quadraticCurveTo(-4.0, 4.3, -4.1, 3.4)
+    g.bezierCurveTo(-3.8, 1.8, -4.0, -0.2, -4.4, -1.4)
+    g.quadraticCurveTo(-4.4, -3.4, -2.4, -5.1)
+    g.closePath()
+    g.fillStyle = coat.ear
+    g.fill()
+    outline(0.24)
+    // The fur's waves down the ear.
+    g.beginPath()
+    g.moveTo(-5.0, -3.2)
+    g.bezierCurveTo(-5.9, -1.2, -5.9, 1.4, -5.4, 3.4)
+    g.moveTo(-4.6, -1.0)
+    g.bezierCurveTo(-4.9, 0.6, -4.8, 2.2, -4.6, 3.6)
+    fur()
+    g.restore()
+  }
+  g.restore()
+}
+
 /**
  * A court figure's upper half, in the frame (x0, y0)–(x1, ym): drawn again turned round for the
- * lower half, as on a real card. King: crown, beard and sword; queen: crown, long hair and a flower;
- * jack: a feathered cap and a halberd.
+ * lower half, as on a real card. Each is a golden retriever in the court's dress. King: crown, ermine
+ * and sword; queen: crown, veil and a flower; jack: a feathered cap and a halberd.
  */
 function courtHalf(g: G, rank: Rank, suit: Suit, x0: number, y0: number, x1: number, ym: number) {
   const ink = isRed(suit) ? INK_RED : INK_BLACK
@@ -337,68 +466,47 @@ function courtHalf(g: G, rank: Rank, suit: Suit, x0: number, y0: number, x1: num
   // Sleeve trim and a band of black and white at the shoulders.
   shape([[x0, robeTop + 9], [cx - 7.3, robeTop + 4], [cx - 6.6, robeTop + 6.5], [x0, robeTop + 12]], rank === 13 ? BLUE : GOLD, 0.22)
   shape([[x1, robeTop + 9], [cx + 7.3, robeTop + 4], [cx + 6.6, robeTop + 6.5], [x1, robeTop + 12]], rank === 13 ? BLUE : GOLD, 0.22)
-  // Collar.
+  // The queen's veil, falling behind the head to the shoulders.
+  if (rank === 12) shape([[cx - 5, headY - 4.6], [cx - 8.8, headY + 4], [cx - 7.2, robeTop + 2.5], [cx + 7.2, robeTop + 2.5], [cx + 8.8, headY + 4], [cx + 5, headY - 4.6]], INK_RED, 0.22)
+  // The ruff of fur at the throat, down into the collar.
+  const coat = COATS[rank as 11 | 12 | 13]
+  g.beginPath()
+  g.moveTo(cx - 4, headY + 3)
+  g.quadraticCurveTo(cx - 5.2, headY + 6, cx - 5.4, robeTop + 1.6)
+  g.lineTo(cx + 5.4, robeTop + 1.6)
+  g.quadraticCurveTo(cx + 5.2, headY + 6, cx + 4, headY + 3)
+  g.closePath()
+  g.fillStyle = coat.fur
+  g.fill()
+  line(0.22)
+  // Collar: the king's of ermine, its black tails on white.
   g.beginPath()
   g.ellipse(cx, robeTop + 0.6, 6.4, 2.4, 0, 0, Math.PI)
   g.fillStyle = rank === 11 ? INK_RED : '#f7f4ea'
   g.fill()
   line(0.24)
-
-  // Hair behind the face.
-  if (rank === 12) {
-    shape([[cx - 5.6, headY - 3], [cx - 7.6, headY + 8], [cx - 4, robeTop + 2], [cx + 4, robeTop + 2], [cx + 7.6, headY + 8], [cx + 5.6, headY - 3]], GOLD, 0.22)
-  } else {
-    shape([[cx - 5.2, headY - 2], [cx - 6.4, headY + 4.5], [cx - 4.5, headY + 6], [cx + 4.5, headY + 6], [cx + 6.4, headY + 4.5], [cx + 5.2, headY - 2]], rank === 13 ? '#7a4a1c' : GOLD, 0.22)
-  }
-  // Face.
-  g.beginPath()
-  g.ellipse(cx, headY, 4.2, 5.4, 0, 0, Math.PI * 2)
-  g.fillStyle = SKIN
-  g.fill()
-  line(0.26)
-  // Eyes, brows, nose and mouth, in fine line.
-  g.strokeStyle = INK_BLACK
-  g.lineWidth = 0.22
-  g.beginPath()
-  g.moveTo(cx - 2.6, headY - 1.4)
-  g.lineTo(cx - 0.9, headY - 1.7)
-  g.moveTo(cx + 0.9, headY - 1.7)
-  g.lineTo(cx + 2.6, headY - 1.4)
-  g.moveTo(cx - 2.3, headY - 0.5)
-  g.lineTo(cx - 1.1, headY - 0.5)
-  g.moveTo(cx + 1.1, headY - 0.5)
-  g.lineTo(cx + 2.3, headY - 0.5)
-  g.moveTo(cx, headY - 1)
-  g.lineTo(cx - 0.6, headY + 1.6)
-  g.lineTo(cx + 0.2, headY + 1.8)
-  g.moveTo(cx - 1.2, headY + 3)
-  g.quadraticCurveTo(cx, headY + 3.5, cx + 1.2, headY + 3)
-  g.stroke()
-  if (rank === 12) {
-    g.fillStyle = 'rgba(200, 16, 46, 0.6)'
-    g.beginPath()
-    g.ellipse(cx, headY + 3.1, 0.9, 0.35, 0, 0, Math.PI * 2)
-    g.fill()
-  }
-  // The king's beard.
   if (rank === 13) {
-    shape([[cx - 4, headY + 1.6], [cx - 3.3, headY + 6.8], [cx, headY + 8.4], [cx + 3.3, headY + 6.8], [cx + 4, headY + 1.6], [cx + 1.6, headY + 3.6], [cx - 1.6, headY + 3.6]], '#f1e6c8', 0.22)
-    g.beginPath()
-    for (let i = -2; i <= 2; i++) {
-      g.moveTo(cx + i * 0.9, headY + 4.2)
-      g.lineTo(cx + i * 1.05, headY + 7.4)
+    g.fillStyle = INK_BLACK
+    for (const [dx, dy] of [[-4.2, 1.2], [-1.4, 2.0], [1.4, 2.0], [4.2, 1.2]]) {
+      g.beginPath()
+      g.moveTo(cx + dx, robeTop + dy - 0.5)
+      g.lineTo(cx + dx + 0.35, robeTop + dy + 0.55)
+      g.lineTo(cx + dx - 0.35, robeTop + dy + 0.55)
+      g.closePath()
+      g.fill()
     }
-    line(0.14)
   }
+  // The head: a golden retriever's, the jack's grinning.
+  retriever(g, cx, headY, 1, coat, rank === 11)
   // Headwear.
   if (rank === 11) {
     // A cap with a band and a feather.
-    shape([[cx - 5, headY - 3.2], [cx - 4.4, headY - 7.6], [cx + 4.8, headY - 8.2], [cx + 5.4, headY - 3.2]], INK_RED, 0.26)
-    shape([[cx - 5.4, headY - 3.6], [cx + 5.8, headY - 3.6], [cx + 5.8, headY - 2.4], [cx - 5.4, headY - 2.4]], GOLD, 0.2)
+    shape([[cx - 5, headY - 4], [cx - 4.4, headY - 8.4], [cx + 4.8, headY - 9], [cx + 5.4, headY - 4]], INK_RED, 0.26)
+    shape([[cx - 5.4, headY - 4.4], [cx + 5.8, headY - 4.4], [cx + 5.8, headY - 3.2], [cx - 5.4, headY - 3.2]], GOLD, 0.2)
     g.beginPath()
-    g.moveTo(cx + 3.5, headY - 7.8)
-    g.quadraticCurveTo(cx + 9, headY - 11, cx + 11.5, headY - 6.5)
-    g.quadraticCurveTo(cx + 8, headY - 8.6, cx + 4.6, headY - 6.4)
+    g.moveTo(cx + 3.5, headY - 8.6)
+    g.quadraticCurveTo(cx + 9, headY - 11.8, cx + 11.5, headY - 7.3)
+    g.quadraticCurveTo(cx + 8, headY - 9.4, cx + 4.6, headY - 7.2)
     g.closePath()
     g.fillStyle = BLUE
     g.fill()
