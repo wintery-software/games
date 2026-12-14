@@ -32,6 +32,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 
 import { FILM_GLSL } from './film'
+import { SETTLE_MS, settleGlass } from './glassSettle'
 import { OFF, devFps } from './devFps'
 import { DEV_PANEL } from './devTools'
 import { PASSES, gpuTimer, type Time } from './gpuTimer'
@@ -220,6 +221,11 @@ export class Post {
   /** Where every light that casts a shadow, and everything that casts one, was when the shadow maps were last worked out (see castersMoved). */
   private casters: number[] = []
 
+  /** Whether the camera moved since the picture before (see aim). */
+  private cameraMoved = false
+  /** Waits for the picture to rest, for the glass over it to read it again (see glassSettle.ts). */
+  private settling = 0
+
   /** Where the scene is drawn (for its shaders to be compiled for it: see warm.ts). */
   get target() {
     return this.drawn
@@ -380,6 +386,12 @@ export class Post {
       shadows.autoUpdate = auto
     }
     this.aim()
+    // The table moved (its camera, or anything that casts a shadow: cards, chips, balls): once it rests,
+    // the glass over it reads it again.
+    if (due || this.cameraMoved) {
+      clearTimeout(this.settling)
+      this.settling = window.setTimeout(() => settleGlass(this.gl.domElement), SETTLE_MS)
+    }
     this.send()
     this.smeared = this.gradeMat.uniforms.motion.value > 0
     // A picture sent out again is of a still camera.
@@ -397,7 +409,8 @@ export class Post {
     const gap = now - this.seenAt
     const cam = this.camera
     const view = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
-    const moved = this.seenAt > 0 && gap < 100 && !this.still && this.ao.enabled && !view.equals(this.seen)
+    this.cameraMoved = !view.equals(this.seen)
+    const moved = this.seenAt > 0 && gap < 100 && !this.still && this.ao.enabled && this.cameraMoved
     g.motion.value = moved ? (CAMERA_SMEAR * Math.min(gap, 1000 / this.values.shutter)) / gap : 0
     if (moved) {
       g.tDepth.value = this.ao.depthTexture
@@ -478,6 +491,7 @@ export class Post {
   }
 
   dispose() {
+    clearTimeout(this.settling)
     this.ao.dispose()
     this.bloom.dispose()
     this.grade.dispose()
