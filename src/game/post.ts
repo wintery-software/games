@@ -14,8 +14,8 @@
 //   → one pass onto the page, each pixel read once: the occlusion put in, tone mapping and sRGB (with the
 //     grade's curve: below), the grade (shadows a little cool, highlights a little warm), the lens's
 //     colour fringe towards the corners, and the film: (if wanted) an edge enhancement and a green
-//     cast, blacks a hair above black, and fine grain, new FPS times a second, so this last pass runs
-//     again even while the scene's picture stands (film.ts).
+//     cast, blacks a hair above black, and fine grain, new at most FPS times a second while the
+//     picture moves, and still with it (film.ts).
 //
 // On a phone the picture is millions of pixels, and each pass over all of them is read and written in
 // memory: that, not the scene, is what a frame costs there. So every whole-picture pass that only copies
@@ -443,11 +443,15 @@ export class Post {
     return missing || k.length !== was.length || k.some((v, i) => v !== was[i])
   }
 
-  /** The picture as it stands, sent out again if the camera has come to a new frame (new noise); whether it was. */
+  /**
+   * The picture as it stands, sent out again; whether it was. It no longer is: the grain is new only with
+   * a new picture, not FPS times a second over a still one too. Sending it out again cost a whole-screen pass
+   * each time, and each one had every glass control over the canvas copy the page under it again (a
+   * read of the GPU's picture, on a phone the dearest thing it does); a still grain does not show.
+   * (The render loops still ask; once they no longer do, this goes.)
+   */
   present() {
-    if (this.still || this.frame() === this.sent) return false
-    this.send()
-    return true
+    return false
   }
 
   private frame() {
