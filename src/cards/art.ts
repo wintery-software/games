@@ -7,6 +7,7 @@
 
 import { isRed, rankLabel, seeded, type Card, type Rank, type Suit } from './deck'
 import type { Chip } from './blackjack'
+import { GLYPHS } from './glyphs'
 
 /** A poker-size casino card (mm), its corners this round. */
 export const CARD_W = 63
@@ -105,33 +106,38 @@ function fillPip(g: G, suit: Suit, x: number, y: number, size: number, flip = fa
 const SERIF = '"Times New Roman", Times, "Liberation Serif", "Noto Serif", Georgia, serif'
 
 /**
+ * Text in the index's letters (glyphs.ts), centred on x, its baseline at y, its capitals `cap` mm
+ * tall; drawn narrower if it would be wider than `maxW`.
+ */
+function letters(g: G, text: string, x: number, y: number, cap: number, maxW = Infinity) {
+  const chars = [...text]
+  // Figures side by side sit a little closer, as on a printed index.
+  const track = chars.length > 1 ? -0.08 : 0
+  const w = chars.reduce((sum, ch) => sum + GLYPHS[ch].w, 0) + track * (chars.length - 1)
+  const squeeze = Math.min(1, maxW / (w * cap))
+  g.save()
+  g.translate(x - (w * cap * squeeze) / 2, y)
+  g.scale(cap * squeeze, cap)
+  for (const ch of chars) {
+    g.fill(new Path2D(GLYPHS[ch].d))
+    g.translate(GLYPHS[ch].w + track, 0)
+  }
+  g.restore()
+}
+
+/**
  * The corner: rank above its pip, at the top left (and, turned round, the bottom right). A casino
  * deck's "jumbo" index, twice a home deck's, so the card reads across the table and on the cameras.
  */
 function index(g: G, card: Card) {
   if (card.rank >= 14) return jokerIndex(g)
-  const label = rankLabel(card.rank)
-  g.save()
-  g.font = `700 16px ${SERIF}`
-  g.textAlign = 'center'
-  g.textBaseline = 'alphabetic'
-  // A 10 is squeezed to the width of one figure, as on a real card.
-  const squeeze = label.length > 1 ? 0.6 : 1
-  g.translate(7.8, 16.6)
-  g.scale(squeeze, 1.05)
-  g.fillText(label, 0, 0)
-  g.restore()
+  letters(g, rankLabel(card.rank), 7.8, 16.6, 11, 11)
   fillPip(g, card.suit, 7.8, 25.2, 9)
 }
 
 /** A joker's corner: JOKER down the side, a letter under the other. */
 function jokerIndex(g: G) {
-  g.save()
-  g.font = `700 7.4px ${SERIF}`
-  g.textAlign = 'center'
-  g.textBaseline = 'alphabetic'
-  ;[...'JOKER'].forEach((ch, i) => g.fillText(ch, 6.4, 10.4 + i * 7.2))
-  g.restore()
+  ;[...'JOKER'].forEach((ch, i) => letters(g, ch, 6.4, 10.4 + i * 7.2, 5.2))
 }
 
 /**
