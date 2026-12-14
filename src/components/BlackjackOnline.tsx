@@ -455,21 +455,22 @@ export default function BlackjackOnline() {
         {mine?.hands.map((h, j) => (
           <Total key={j} label={mine.hands.length > 1 ? `第${j + 1}手` : '你'} cards={h.cards} outcome={h.outcome} active={mine.hands.length > 1 && mine.active === j && info?.turn === seat} />
         ))}
-        {net !== null && (
-          <span className={`rise rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums ${net > 0 ? 'text-emerald-300' : net < 0 ? 'text-rose-300' : 'text-slate-200'}`}>
-            {net > 0 ? `+${money(net)}` : net < 0 ? `−${money(-net)}` : '±$0'}
-          </span>
-        )}
         {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
       </div>
 
-      {/* The money, and back to one's own view once the camera has been moved (a control: with the others). */}
+      {/* The money, and what the last round came to beside it; and back to one's own view once the camera has been moved
+          (a control: with the others). */}
       {(mine || looked) && (
         <div className="flex items-center gap-2">
           {mine && (
             <GlassCard className="flex h-10 items-center gap-2 rounded-full px-4">
               <ChipArt chip={100} size={20} />
               <span className="text-[15px] font-semibold tabular-nums">{money(mine.bankroll)}</span>
+              {net !== null && (
+                <span className={`rise text-[15px] font-semibold tabular-nums ${net > 0 ? 'text-emerald-300' : net < 0 ? 'text-rose-300' : 'text-slate-200'}`}>
+                  {net > 0 ? `+${money(net)}` : net < 0 ? `−${money(-net)}` : '±$0'}
+                </span>
+              )}
             </GlassCard>
           )}
           {looked && <GlassButton size="md" material="clear" className="w-10 !px-0" icon={<HugeiconsIcon icon={CenterFocusIcon} />} onClick={lookBack} aria-label="重置视角" />}
