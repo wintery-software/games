@@ -32,6 +32,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 
 import { FILM_GLSL } from './film'
+import { OFF, devFps } from './devFps'
 import { PASSES, gpuTimer, type Time } from './gpuTimer'
 import type { RenderingKey, RenderingValues } from './rendering'
 
@@ -227,7 +228,7 @@ export class Post {
     this.still = still || (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)
     // Linear light, above 1 where it is brighter than white, for the bloom and the tone mapping to work on;
     // multisampled, as the canvas itself is no longer drawn into but this.
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: OFF.has('msaa') ? 0 : 4 })
     this.gl = gl
     this.camera = camera
     this.composer = new EffectComposer(gl, target)
@@ -264,6 +265,10 @@ export class Post {
     })
     this.grade = new FullScreenQuad(this.gradeMat)
     if (PASSES) this.time = this.timed()
+    // Development only: the frame rate on the page, and passes left out to see what they cost (devFps.ts).
+    devFps()
+    if (OFF.has('grain')) this.still = true
+    if (OFF.has('shadows')) gl.shadowMap.enabled = false
     for (const k of ['ao', 'aoRadius', 'bloom', 'bloomRadius', 'bloomFrom', 'bloomKnee', 'curve', 'split', 'saturation', 'fringe', 'tint', 'sharpen', 'lift', 'noise'] as const) this.tune(k)
   }
 
@@ -273,7 +278,7 @@ export class Post {
     const g = this.gradeMat.uniforms
     switch (k) {
       case 'ao':
-        this.ao.enabled = t.ao > 0
+        this.ao.enabled = t.ao > 0 && !OFF.has('ao')
         break
       case 'aoRadius':
       case 'aoThickness':
@@ -281,6 +286,7 @@ export class Post {
         break
       case 'bloom':
         this.bloom.strength = t.bloom
+        this.bloom.enabled = !OFF.has('bloom')
         break
       case 'bloomRadius':
         this.bloom.radius = t.bloomRadius
@@ -323,7 +329,7 @@ export class Post {
   }
 
   set occlusion(on: boolean) {
-    this.ao.enabled = on
+    this.ao.enabled = on && !OFF.has('ao')
   }
 
   /** Development only: the GPU's time over each pass (see gpuTimer.ts). */
