@@ -117,6 +117,16 @@ const last = new Map<Name, number>()
  * all), so that it is heard as the cards it goes with move; and as much sooner as the device takes to
  * sound it (its output latency), so that it comes out at that moment and not after.
  */
+/** The sounds set to start later, each with when (see hush). */
+const later = new Map<AudioBufferSourceNode, number>()
+
+/** Every sound still to come, not played after all (what it went with shown at once instead). */
+export function hush() {
+  if (!ctx) return
+  for (const [src, at] of later) if (at > ctx.currentTime) src.stop()
+  later.clear()
+}
+
 function play(name: Name, gain = 1, inMs = 0, exact = false) {
   if (!on || !ctx || !out || ctx.state !== 'running') return
   const list = bank.get(name)
@@ -133,7 +143,12 @@ function play(name: Name, gain = 1, inMs = 0, exact = false) {
   const pan = ctx.createStereoPanner()
   pan.pan.value = exact ? 0 : (Math.random() - 0.5) * 0.3
   src.connect(g).connect(pan).connect(out)
-  src.start(ctx.currentTime + Math.max(0, inMs / 1000 - (ctx.outputLatency || 0)))
+  const at = ctx.currentTime + Math.max(0, inMs / 1000 - (ctx.outputLatency || 0))
+  src.start(at)
+  if (inMs > 0) {
+    later.set(src, at)
+    src.onended = () => later.delete(src)
+  }
 }
 
 /** A card dealt across the felt, turned onto it, or a play's cards set down on it (one sound for them all), in `inMs` ms. */

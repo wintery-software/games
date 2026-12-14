@@ -26,7 +26,7 @@ import { isLandscapePhone } from '@/components/layout'
 import { compileFor, quiet } from '@/game/warm'
 import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometryFor, chipMaterials, edgeMaterial, faceMaterial, setAnisotropy, warmChips, warmFaces } from './props'
 import { chipWay } from './chipWay'
-import { cardSound, chipSound } from './sound'
+import { cardSound, chipSound, hush } from './sound'
 import { cardsTuning } from './tuning'
 
 /**
@@ -1320,8 +1320,23 @@ export class Room {
     const last = this.queue.at(-1) ?? this.playing?.e
     if (!last) return
     for (const e of this.queue) this.o.onStep?.(e)
+    // (Nor heard: the sounds still to come with it.)
+    hush()
+    this.land()
     this.show(last.snap)
     this.o.onIdle?.()
+  }
+
+  /** Every card and chip on its way put down where it was going, at once. */
+  private land() {
+    // (Twice: a move's end may send it on again, a chip sent away behind the table.)
+    for (let pass = 0; pass < 2; pass++) {
+      for (const list of this.chips.values()) for (const c of list) this.stepChip(c, Infinity)
+      for (const c of [...this.flying]) this.stepChip(c, Infinity)
+      for (const list of this.tubes) for (const c of list) this.stepChip(c, Infinity)
+      for (const c of this.cards.values()) this.stepCard(c, Infinity)
+    }
+    this.dirty = true
   }
 
   /** Only chips going on or off the circle are moving (more of them may come at once: see play). */
