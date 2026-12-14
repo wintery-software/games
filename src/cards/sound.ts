@@ -142,6 +142,11 @@ export function cardSound(kind: 'deal' | 'flip' | 'play', inMs = 0) {
   else play(kind, kind === 'deal' ? 0.75 : 0.8, inMs)
 }
 
+/** One card of a whole deal, in `inMs` ms: much softer than a card on its own, so that a deal, each card heard, is a riffle and not a clatter. */
+export function dealSound(inMs = 0) {
+  play('deal', 0.25, inMs)
+}
+
 /** One chip set down (1), set on a stack (2), or a handful swept up (3), in `inMs` ms. */
 export function chipSound(kind: 1 | 2 | 3, inMs = 0) {
   play(`chip${kind}`, kind === 3 ? 0.85 : 0.9, inMs)

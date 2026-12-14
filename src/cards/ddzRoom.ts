@@ -19,7 +19,7 @@ import { JOKERS, RANKS, SUITS, seeded, type Card } from './deck'
 import { HAND, SEATS, type EventKind, type Snap, type TableCard, type TableEvent } from './doudizhu'
 import { CARD_T, backMaterial, buildFloor, cardGeometry, edgeMaterial, faceMaterial, setAnisotropy, warmFaces } from './props'
 import { casino } from './room'
-import { cardSound } from './sound'
+import { cardSound, dealSound } from './sound'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/game/rendering'
 import { Pacer } from '@/game/pace'
 import { GHOSTS, ghostMaterial, shutterMs, smearTimes } from '@/game/smear'
@@ -649,7 +649,8 @@ export class DdzRoom {
       this.setFace(c, t.card)
       const delay = instant ? 0 : dealt * 42
       go(c, slot, delay, 460, slot.at === 'mine' ? 60 : 30)
-      if (!instant && this.o.sound !== false && dealt % 3 === 0) cardSound('deal', delay + 30)
+      // Each card heard, softly: the deal a riffle.
+      if (!instant && this.o.sound !== false) dealSound(delay + 30)
       dealt++
     }
 
