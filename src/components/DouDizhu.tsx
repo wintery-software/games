@@ -18,7 +18,7 @@ import type { DdzRoom } from '@/cards/ddzRoom'
 import { ddzTuning } from '@/cards/ddzTuning'
 import type { DdzInfo, FromDdz, ToDdz } from '@/cards/ddzNet'
 import { predict, sameStep } from '@/cards/ddzPredict'
-import { BASE, KIND_NAME, SEATS, readAs, canPlay, type Combo, type Snap, type TableEvent } from '@/cards/doudizhu'
+import { BASE, SEATS, readAs, canPlay, type Combo, type Snap, type TableEvent } from '@/cards/doudizhu'
 import type { Card } from '@/cards/deck'
 import { START } from '@/cards/net'
 import { along, swept } from '@/cards/sweep'
@@ -439,7 +439,6 @@ export default function DouDizhu() {
           </span>
         )}
         {myWord && !myTurn && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold">{myWord}</span>}
-        {myTurn && chosenKind && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold">{KIND_NAME[chosenKind.kind]}</span>}
         {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
       </div>
       {myTurn && !player?.auto && phase === 'bid' && (
