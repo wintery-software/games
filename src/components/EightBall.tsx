@@ -142,23 +142,6 @@ function Power({ power, enabled, dark, button, upright, onPower, onShoot }: { po
   const marks = [25, 50, 75].map((n) => <span key={n} aria-hidden className="pointer-events-none absolute bottom-0 h-1 w-px -translate-x-1/2 rounded-full bg-slate-400/70 dark:bg-slate-500" style={{ left: `${n}%` }} />)
   return (
     <div className={`flex items-center gap-4 transition-opacity duration-300 ${upright ? 'flex-col' : ''} ${enabled ? '' : 'pointer-events-none opacity-50'}`}>
-      {button && (
-        <GlassButton
-          size="lg"
-          material="tinted"
-          // Held sideways, in the controls' column: the icon alone.
-          className={`bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950 ${upright ? 'w-12 !px-0' : 'order-last'}`}
-          icon={upright ? <HugeiconsIcon icon={Target02Icon} /> : undefined}
-          aria-label={upright ? '击球' : undefined}
-          disabled={power < 0.02}
-          onClick={() => {
-            unlock()
-            onShoot()
-          }}
-        >
-          {upright ? null : '击球'}
-        </GlassButton>
-      )}
       {upright ? (
         <UprightPower power={power} onPower={onPower} onShoot={button ? undefined : onShoot}>
           {slider}
@@ -451,6 +434,26 @@ function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => 
       value={level}
       onValueChange={(v) => v && onLevel(v as Level)}
     />
+  )
+}
+
+/** The strike button, for a player who asked for one (the power slider's release then strikes no more). Held sideways, the icon alone. */
+function Shoot({ power, enabled, upright, onShoot }: { power: number; enabled: boolean; upright: boolean; onShoot: () => void }) {
+  return (
+    <GlassButton
+      size="lg"
+      material="tinted"
+      className={`bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950 ${upright ? 'w-12 !px-0' : ''}`}
+      icon={upright ? <HugeiconsIcon icon={Target02Icon} /> : undefined}
+      aria-label={upright ? '击球' : undefined}
+      disabled={!enabled || power < 0.02}
+      onClick={() => {
+        unlock()
+        onShoot()
+      }}
+    >
+      {upright ? null : '击球'}
+    </GlassButton>
   )
 }
 
@@ -1024,60 +1027,65 @@ export default function EightBall() {
   // The controls, in both their forms (GameBase): in one place, the ready button first; once both sides are ready, it
   // leaves and the spin and the power come in (.enter, .leave in global.css); once the game is over, they step aside
   // for another game. Each form keeps them all in one cell, so the place keeps its size throughout.
-  const controls = {
-    upright: (
-      <div className="grid w-full [&>*]:col-start-1 [&>*]:row-start-1">
-        <div inert={!started || over} className={`leave flex items-center justify-center gap-5 ${over ? 'leave-out' : ''}`}>
-          {enter('380ms', spinEl)}
-          {enter('460ms', powerEl(false))}
+  const shootEl = (upright: boolean) => settings.shootButton && <Shoot power={ui?.power ?? 0} enabled={canControl} upright={upright} onShoot={() => match.current?.shoot()} />
+  /** One place's things in one cell: before the game, during it, and once it is over, each coming in as the last leaves (.enter, .leave in global.css), so the place keeps its size. */
+  const cell = (before: React.ReactNode, during: React.ReactNode, after: React.ReactNode, column: boolean) => (
+    <div className="grid place-items-center [&>*]:col-start-1 [&>*]:row-start-1">
+      {during && (
+        <div inert={!started || over} className={`leave ${over ? 'leave-out' : ''}`}>
+          {during}
         </div>
-        {/* Before the game, with the ready button: skipping the replay of the last one, and the seed. */}
-        {readyShown && (
-          <div inert={started} className={`leave flex items-center gap-2 self-center justify-self-center ${started ? 'leave-out' : ''}`}>
-            <Pop show={!started && !!ui?.replay}>
-              <GlassButton size="lg" material="clear" onClick={() => match.current?.skipReplay()}>
-                跳过
-              </GlassButton>
-            </Pop>
-            {seedEl}
-            {/* No `sweep`: the page stays still, as it does for the notes. */}
-            <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" successLabel="开始" onAction={ready}>
-              准备
-            </GlassActionButton>
-          </div>
-        )}
-        <div className="self-center justify-self-center">
-          <Pop show={over} delay="700ms">
-            <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" onAction={again}>
-              再来一局
-            </GlassActionButton>
-          </Pop>
+      )}
+      {readyShown && before && (
+        <div inert={started} className={`leave flex items-center gap-2 ${column ? 'flex-col' : ''} ${started ? 'leave-out' : ''}`}>
+          {before}
         </div>
-      </div>
+      )}
+      {after}
+    </div>
+  )
+  // The controls, in GameBase's places at the foot (held sideways, the column at the right): at its left the seed
+  // (and skipping the replay of the last game), then the spin; in its middle the ready button, then the power, then
+  // another game; at its right the strike button, for a player who asked for one.
+  const skip = (round: boolean) => (
+    <Pop show={!started && !!ui?.replay}>
+      {round ? (
+        <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={NextIcon} />} aria-label="跳过" onClick={() => match.current?.skipReplay()} />
+      ) : (
+        <GlassButton size="lg" material="clear" onClick={() => match.current?.skipReplay()}>
+          跳过
+        </GlassButton>
+      )}
+    </Pop>
+  )
+  const bottomLeft = {
+    upright: cell(<>{skip(false)}{seedEl}</>, enter('380ms', spinEl), null, false),
+    sideways: cell(<>{skip(true)}{seedEl}</>, enter('380ms', spinEl), null, true),
+  }
+  const bottom = {
+    upright: cell(
+      // No `sweep`: the page stays still, as it does for the notes.
+      <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" successLabel="开始" onAction={ready}>
+        准备
+      </GlassActionButton>,
+      enter('460ms', powerEl(false)),
+      <Pop show={over} delay="700ms">
+        <GlassActionButton size="lg" material="tinted" className={ACTION} pendingLabel="等待对手" onAction={again}>
+          再来一局
+        </GlassActionButton>
+      </Pop>,
+      false,
     ),
-    // Round icon buttons, stacked at the foot of the column: the spin over the power, which runs downwards; before the
-    // game, the seed and the ready button.
-    sideways: (
-      <div className="grid justify-items-end [&>*]:col-start-1 [&>*]:row-start-1 [&>*]:self-end">
-        <div inert={!started || over} className={`leave flex flex-col items-center gap-3 ${over ? 'leave-out' : ''}`}>
-          {enter('380ms', spinEl)}
-          {enter('460ms', powerEl(true))}
-        </div>
-        {readyShown && (
-          <div inert={started} className={`leave flex flex-col items-end gap-2 ${started ? 'leave-out' : ''}`}>
-            <Pop show={!started && !!ui?.replay}>
-              <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={NextIcon} />} aria-label="跳过" onClick={() => match.current?.skipReplay()} />
-            </Pop>
-            {seedEl}
-            <RoundAction label="准备" icon={PlayIcon} onAction={ready} />
-          </div>
-        )}
-        <Pop show={over} delay="700ms">
-          <RoundAction label="再来一局" icon={Refresh01Icon} onAction={again} />
-        </Pop>
-      </div>
+    sideways: cell(
+      <RoundAction label="准备" icon={PlayIcon} onAction={ready} />,
+      enter('460ms', powerEl(true)),
+      <Pop show={over} delay="700ms">
+        <RoundAction label="再来一局" icon={Refresh01Icon} onAction={again} />
+      </Pop>,
+      true,
     ),
   }
+  const bottomRight = settings.shootButton ? { upright: cell(null, enter('540ms', shootEl(false)), null, false), sideways: cell(null, enter('540ms', shootEl(true)), null, true) } : undefined
 
   return (
     <GameBase
@@ -1089,7 +1097,7 @@ export default function EightBall() {
       menu={<GameItems settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />}
       // In the bar's middle, whose turn (before a game against the computer, its level); held sideways, the bar's column
       // takes only the level, as a round button, and whose turn is at the top of the game's column beside it.
-      middle={{
+      top={{
         upright: top(<div className="justify-self-center">{turnEl(false)}</div>),
         sideways:
           vs === 'ai' && readyShown ? (
@@ -1098,7 +1106,9 @@ export default function EightBall() {
             </div>
           ) : null,
       }}
-      controls={controls}
+      bottomLeft={bottomLeft}
+      bottom={bottom}
+      bottomRight={bottomRight}
       onQuit={vs === 'online' ? quit : undefined}
       onCover={(o) => match.current?.setCovered(o)}
     >

@@ -336,8 +336,6 @@ export default function DouDizhu() {
     </GlassCard>
   )
 
-  // What is happening, and what the player may do, in both forms (GameBase): over the hand, with 托管 at their right;
-  // held sideways, a column at the right, 托管 at its top.
   const statusItems = (
     <>
       <div className={sideways ? 'flex flex-col items-end gap-1.5' : 'flex min-h-9 flex-wrap items-center justify-center gap-1.5'}>
@@ -361,7 +359,8 @@ export default function DouDizhu() {
         {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
       </div>
       {myTurn && phase === 'bid' && (
-        <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'flex flex-wrap justify-center gap-2.5'}>
+        // Upright on a phone, two by two: the foot's middle leaves room for 托管 at its left.
+        <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'grid grid-cols-2 gap-2.5 sm:flex sm:justify-center'}>
           <Action onClick={() => send({ t: 'bid', n: 0 })} hint="0">不叫</Action>
           {[1, 2, 3].map((n) => (
             <Action key={n} tinted={n === 3} onClick={() => send({ t: 'bid', n })} disabled={n <= Math.max(0, ...(snap?.bids.map((b) => b ?? 0) ?? [0]))} hint={String(n)}>
@@ -394,27 +393,24 @@ export default function DouDizhu() {
       {seat < 0 && info && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px]">观战中</span>}
     </>
   )
-  const controlForms = {
+  // In GameBase's foot, lifted over the hand: 托管 at its left, what is happening and what the player may do in its
+  // middle; held sideways, the column at the right, 托管 at its top.
+  const autoForms = seat >= 0 ? { upright: autoButton, sideways: autoButton } : undefined
+  const statusForms = {
     upright: (
-      // Lifted over the hand, which takes no touch from here (the foot's own padding is in the lift).
-      <div className="!pointer-events-none relative flex w-full flex-col items-center gap-3 [&>*]:pointer-events-auto" aria-live="polite">
-        {seat >= 0 && <div className="absolute -top-3 right-[max(4vw,12px)]">{autoButton}</div>}
+      <div className="flex flex-col items-center gap-3" aria-live="polite">
         {statusItems}
-        <div aria-hidden className="!pointer-events-none" style={{ height: `max(0px, calc(${handHeight + 10}px - max(12px, env(safe-area-inset-bottom)) - 20px))` }} />
       </div>
     ),
     sideways: (
-      <div className="!pointer-events-none flex h-[calc(100dvh-max(8px,env(safe-area-inset-top))-max(8px,env(safe-area-inset-bottom)))] flex-col items-end justify-between [&>*]:pointer-events-auto">
-        {seat >= 0 ? autoButton : <span />}
-        <div className="flex flex-col items-end gap-2" style={{ width: SIDE }} aria-live="polite">
-          {statusItems}
-        </div>
+      <div className="flex flex-col items-end gap-2" style={{ width: SIDE }} aria-live="polite">
+        {statusItems}
       </div>
     ),
   }
 
   return (
-    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}` } : null} controls={refusal ? undefined : controlForms}>
+    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}` } : null} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={sideways ? 0 : handHeight + 10}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div className="absolute inset-0" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <DdzCanvas

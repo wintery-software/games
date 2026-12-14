@@ -6,12 +6,12 @@ import { BackButton, Brand } from '@/components/ui'
 
 // The top bar: one for the whole site, kept as the screen under it changes (App.tsx), as a phone's
 // navigation bar is. On its left the way back up (at home, the site's name) and the screen's name,
-// which changes in place; the screen puts its own things in the middle and at the end (BarMiddle,
-// BarEnd), and may put its own control in place of the way back (BarBack).
+// which changes in place; the screen puts its own things after them, in the middle and at the end
+// (BarStart, BarMiddle, BarEnd), and may put its own control in place of the way back (BarBack).
 //
 // A screen leaves room for it at its top: var(--bar) (global.css).
 
-type Slots = { back: HTMLElement | null; middle: HTMLElement | null; end: HTMLElement | null }
+type Slots = { back: HTMLElement | null; start: HTMLElement | null; middle: HTMLElement | null; end: HTMLElement | null }
 
 const Bar = createContext<{ slots: Slots; ownBack: (by: number) => void } | null>(null)
 
@@ -23,6 +23,11 @@ function Slot({ at, children }: { at: keyof Slots; children: ReactNode }) {
   const front = useContext(Front)
   const el = bar?.slots[at]
   return front && el ? createPortal(children, el) : null
+}
+
+/** The screen's things at the start of the bar, after the way back and its name. */
+export function BarStart({ children }: { children: ReactNode }) {
+  return <Slot at="start">{children}</Slot>
 }
 
 /** The screen's things in the middle of the bar. */
@@ -65,10 +70,11 @@ const COLUMN = {
 /** The bar over the screens (`children`), for the screen in front at `path`. */
 export function TopBar({ path, children }: { path: string; children: ReactNode }) {
   const [back, setBack] = useState<HTMLElement | null>(null)
+  const [start, setStart] = useState<HTMLElement | null>(null)
   const [middle, setMiddle] = useState<HTMLElement | null>(null)
   const [end, setEnd] = useState<HTMLElement | null>(null)
   const [own, setOwn] = useState(0)
-  const value = useMemo(() => ({ slots: { back, middle, end }, ownBack: (by: number) => setOwn((n) => n + by) }), [back, middle, end])
+  const value = useMemo(() => ({ slots: { back, start, middle, end }, ownBack: (by: number) => setOwn((n) => n + by) }), [back, start, middle, end])
   const { name, parent, game = false } = SCREENS[path]
   const c = game ? COLUMN : { header: '', slot: '', name: '', middle: '' }
   return (
@@ -88,6 +94,7 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
               {name}
             </span>
           )}
+          <div ref={setStart} className={`${SLOT} gap-3 empty:hidden ${c.slot}`} />
         </div>
         <div ref={setMiddle} className={`${SLOT} h-12 min-w-0 flex-1 justify-center ${c.slot} ${c.middle}`} />
         <div ref={setEnd} className={`${SLOT} h-12 shrink-0 gap-3 ${c.slot}`} />

@@ -428,7 +428,7 @@ export default function BlackjackOnline() {
     )
   })
 
-  // The controls, in both their forms (GameBase): at the foot, or held sideways, in a column at the right (SIDE wide).
+  // The controls, in both their forms, in the middle of GameBase's foot (held sideways, of the column at the right, SIDE wide).
   const controlItems = (
     <>
       {/* The totals, the money, and the clock. */}
@@ -514,7 +514,7 @@ export default function BlackjackOnline() {
   }
 
   return (
-    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/blackjack/?table=${code}` } : null} controls={refusal ? undefined : controlForms}>
+    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/blackjack/?table=${code}` } : null} bottom={refusal ? undefined : controlForms}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div
           className="absolute inset-0"
