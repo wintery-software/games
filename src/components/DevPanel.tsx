@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 
 import { fpsShown, setFpsShown } from '@/game/devFps'
 import type { DevConfig, Tunable } from '@/game/tunable'
@@ -8,6 +8,37 @@ import type { DevConfig, Tunable } from '@/game/tunable'
 // src/settings, or put back to the defaults there; and the game's own actions. Never on the built site.
 
 type Values = Record<string, Record<string, number>>
+type Point = { x: number; y: number }
+
+// Where the panel was left on this device, once it has been dragged; until then it keeps its place under the
+// game bar on the right.
+const STORAGE_KEY = 'games:dev-panel'
+/** How far a press must move before it is a drag rather than a tap that opens or closes the panel. */
+const DRAG_PX = 4
+/** The gap kept between the panel and the edges of the screen (and its notch and home bar). */
+const EDGE_PX = 8
+
+const stored = (): Point | null => {
+  try {
+    const p = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? 'null') as Partial<Point> | null
+    return p && Number.isFinite(p.x) && Number.isFinite(p.y) ? { x: p.x!, y: p.y! } : null
+  } catch {
+    return null
+  }
+}
+
+/** The safe-area insets, which only CSS can read: measured off a probe padded by them. */
+const insets = () => {
+  const probe = document.createElement('div')
+  probe.style.cssText =
+    'position:fixed;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'
+  document.body.append(probe)
+  const s = getComputedStyle(probe)
+  const px = (v: string) => parseFloat(v) || 0
+  const r = { top: px(s.paddingTop), right: px(s.paddingRight), bottom: px(s.paddingBottom), left: px(s.paddingLeft) }
+  probe.remove()
+  return r
+}
 
 const read = (tunables: Tunable[]): Values => Object.fromEntries(tunables.map((t) => [t.name, { ...t.values }]))
 
@@ -18,6 +49,63 @@ export default function DevPanel({ config }: { config: DevConfig }) {
   const [, setSaved] = useState(0)
   const [status, setStatus] = useState('')
   const [fps, setFps] = useState(fpsShown)
+  const [pos, setPos] = useState<Point | null>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const header = useRef<HTMLButtonElement>(null)
+  const drag = useRef<{ id: number; from: Point; start: Point; moved: boolean; insets: ReturnType<typeof insets> } | null>(null)
+  // Set by a drag so the click that ends it does not also open or close the panel; cleared by the next press.
+  const dragged = useRef(false)
+
+  /** The point moved as little as needed to keep the whole header on screen, clear of the notch and home bar. */
+  const clamp = (p: Point, inset = insets()): Point => {
+    const w = panel.current?.offsetWidth ?? 0
+    const h = header.current?.offsetHeight ?? 0
+    const x = Math.min(Math.max(p.x, inset.left + EDGE_PX), innerWidth - inset.right - EDGE_PX - w)
+    const y = Math.min(Math.max(p.y, inset.top + EDGE_PX), innerHeight - inset.bottom - EDGE_PX - h)
+    return { x: Math.max(x, inset.left), y: Math.max(y, inset.top) }
+  }
+  const keep = (p: Point | null) => (p ? clamp(p) : null)
+
+  // Read before the first paint, so a panel that was moved does not first flash in its old place.
+  useLayoutEffect(() => setPos(keep(stored())), [])
+  // A turned phone or a narrower window must not leave the header out of reach.
+  useEffect(() => {
+    const fit = () => setPos(keep)
+    addEventListener('resize', fit)
+    addEventListener('orientationchange', fit)
+    return () => {
+      removeEventListener('resize', fit)
+      removeEventListener('orientationchange', fit)
+    }
+  }, [])
+  useLayoutEffect(() => setPos(keep), [open])
+
+  const press = (e: PointerEvent<HTMLButtonElement>) => {
+    dragged.current = false
+    if (e.button !== 0 || !panel.current) return
+    const r = panel.current.getBoundingClientRect()
+    drag.current = { id: e.pointerId, from: { x: e.clientX, y: e.clientY }, start: { x: r.left, y: r.top }, moved: false, insets: insets() }
+    // Captured from the press, so a quick move that leaves the header in one step still drags it.
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const move = (e: PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current
+    if (!d || d.id !== e.pointerId) return
+    const dx = e.clientX - d.from.x
+    const dy = e.clientY - d.from.y
+    if (!d.moved && Math.hypot(dx, dy) < DRAG_PX) return
+    d.moved = dragged.current = true
+    setPos(clamp({ x: d.start.x + dx, y: d.start.y + dy }, d.insets))
+  }
+  // Saved once, when the panel is let go, rather than on every move.
+  const release = (e: PointerEvent<HTMLButtonElement>) => {
+    const d = drag.current
+    if (!d || d.id !== e.pointerId) return
+    drag.current = null
+    if (!d.moved) return
+    const r = panel.current?.getBoundingClientRect()
+    if (r) localStorage.setItem(STORAGE_KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) }))
+  }
 
   const set = (t: Tunable, k: string, v: number) => {
     t.set(k, v)
@@ -51,17 +139,38 @@ export default function DevPanel({ config }: { config: DevConfig }) {
 
   return (
     <div
-      className="fixed top-[calc(env(safe-area-inset-top)+64px)] right-2 z-[60] w-[min(300px,calc(100vw-16px))] rounded-xl bg-slate-950/85 text-[12px] text-slate-200 shadow-xl backdrop-blur"
+      ref={panel}
+      className={`fixed z-[60] flex w-[min(300px,calc(100vw-16px))] flex-col rounded-xl bg-slate-950/85 text-[12px] text-slate-200 shadow-xl backdrop-blur ${pos ? '' : 'top-[calc(env(safe-area-inset-top)+64px)] right-2'}`}
+      // Wherever it is left, the open panel ends above the bottom of the screen and scrolls within.
+      style={
+        pos
+          ? { left: pos.x, top: pos.y, maxHeight: `calc(100dvh - ${pos.y}px - env(safe-area-inset-bottom) - ${EDGE_PX}px)` }
+          : { maxHeight: `calc(100dvh - env(safe-area-inset-top) - 64px - env(safe-area-inset-bottom) - ${EDGE_PX}px)` }
+      }
       // The game's keys (arrows nudge the aim) stay off while a slider has them.
       onKeyDown={(e) => e.stopPropagation()}
       onKeyUp={(e) => e.stopPropagation()}
     >
-      <button type="button" className="flex w-full items-center justify-between px-3 py-2 font-medium" onClick={() => setOpen(!open)}>
+      {/* The header is the handle: a tap opens or closes the panel, a drag moves it. touch-action keeps iOS from
+          scrolling or zooming the page under the finger. */}
+      <button
+        ref={header}
+        type="button"
+        className="flex w-full shrink-0 cursor-grab touch-none items-center justify-between px-3 py-2 font-medium select-none active:cursor-grabbing"
+        onPointerDown={press}
+        onPointerMove={move}
+        onPointerUp={release}
+        onPointerCancel={release}
+        onClick={() => {
+          if (dragged.current) dragged.current = false
+          else setOpen(!open)
+        }}
+      >
         <span>开发者面板{unsaved.length ? ` · 未保存 ${unsaved.length} 项` : ''}</span>
         <span>{open ? '收起' : '展开'}</span>
       </button>
       {open && (
-        <div className="max-h-[70vh] overflow-y-auto px-3 pb-3">
+        <div className="max-h-[70vh] min-h-0 overflow-y-auto px-3 pb-3">
           <div className="mb-2 flex flex-wrap items-center gap-2 [&>button]:whitespace-nowrap">
             <button type="button" className={button} disabled={!unsaved.length} title="写入 src/settings 中的 JSON 文件" onClick={() => void save(tunables.filter((t) => keys(t).some((k) => values[t.name][k] !== t.saved[k])))}>
               保存
