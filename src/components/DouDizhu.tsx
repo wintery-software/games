@@ -542,11 +542,12 @@ export default function DouDizhu() {
             const n = snap?.hands[s]?.length ?? 0
             const r = room.current
             const at = n && r ? r.heldEnd(s) : null
+            if (!r || !at) return null
             // Never down on the player's hand: where there is no room under the others' (a phone held sideways), beside
             // their hand, on its outer side.
-            const tall = sideways || r!.view.w < 640 ? 59 : 78
-            const top = at ? Math.min(at.y, r!.view.h - handHeight - 8 - tall) : 0
-            const aside = at && top < at.y ? (at.x < r!.middle().x ? -1 : 1) * 46 : 0
+            const tall = sideways || r.view.w < 640 ? 59 : 78
+            const top = Math.min(at.y, r.view.h - handHeight - 8 - tall)
+            const aside = top < at.y ? (at.x < r.middle().x ? -1 : 1) * 46 : 0
             return (
               at && (
                 <div key={s} className="pointer-events-none absolute flex w-16 origin-top -translate-x-1/2 scale-75 flex-col items-center sm:scale-100 landscape-phone:scale-75" style={{ left: at.x + aside, top }} aria-label={`${n} 张`}>
