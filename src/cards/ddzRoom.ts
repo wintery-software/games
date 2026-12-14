@@ -601,6 +601,7 @@ export class DdzRoom {
 
     // The rest: wherever the snapshot has them now.
     let flips = 0
+    let landing = 0
     for (const [id, { slot, t }] of want) {
       const c = this.byId.get(id)!
       if (order.some(([o]) => o === id)) continue
@@ -610,10 +611,18 @@ export class DdzRoom {
       const same = JSON.stringify(c.slot) === JSON.stringify(slot)
       if (same && !instant) continue
       const flipping = upOf(c.slot) !== upOf(slot)
-      if (flipping && !instant && this.o.sound !== false) window.setTimeout(() => cardSound('flip'), 150 + flips * 40)
+      const played = slot.at === 'played' && c.slot.at !== 'played'
+      if (flipping && !played && !instant && this.o.sound !== false) window.setTimeout(() => cardSound('flip'), 150 + flips * 40)
       const toHand = slot.at === 'mine' && c.slot.at !== 'mine'
-      go(c, slot, quick ? 0 : flipping ? flips++ * 40 : 0, quick || (flipping ? 520 : toHand ? 520 : 380), flipping ? CARD_W / 2 : slot.at === 'played' ? 40 : 10)
+      // Within the hand, straight across its face (raised or put back): no lift, which would bring it through the cards before it.
+      const inHand = slot.at === 'mine' && c.slot.at === 'mine'
+      const delay = quick ? 0 : flipping ? flips++ * 40 : 0
+      const dur = quick || (flipping ? 520 : toHand ? 520 : 380)
+      if (played) landing = Math.max(landing, delay + dur * 0.8)
+      go(c, slot, delay, dur, flipping ? CARD_W / 2 : slot.at === 'played' ? 40 : inHand ? 0 : 10)
     }
+    // A play: one sound as its cards come down on the baize.
+    if (landing && !instant && this.o.sound !== false) window.setTimeout(() => cardSound('play'), landing)
     this.dirty = true
     const minimum: Partial<Record<EventKind, number>> = { deal: 1200, reveal: 700, take: 600, settle: 900, redeal: 500, clear: 500 }
     return instant ? 0 : Math.max(end, (kind && minimum[kind]) ?? 260) + 40

@@ -124,8 +124,10 @@ function play(name: Name, gain = 1) {
   src.start()
 }
 
-export function cardSound(kind: 'deal' | 'flip') {
-  play(kind, kind === 'deal' ? 0.75 : 0.8)
+/** A card dealt across the felt, turned onto it, or a play's cards set down on it (one sound for them all). */
+export function cardSound(kind: 'deal' | 'flip' | 'play') {
+  if (kind === 'play') play('flip', 0.7)
+  else play(kind, kind === 'deal' ? 0.75 : 0.8)
 }
 
 /** One chip set down (1), set on a stack (2), or a handful swept up (3). */
