@@ -82,10 +82,11 @@ function handsLine(seat: SeatView) {
 function SeatButton({ name, seat, playing, online, ready, left }: { name: string; seat: SeatView; playing: boolean; online: boolean; ready: boolean; left: number | null }) {
   const line = handsLine(seat)
   // The seat playing in the accent, with its seconds: its words, as a popover's button is clear glass, with no fill of its own.
+  // The dark tier's sky 300 whatever the page's theme: the glass is always dark over the room.
   const quiet = playing ? 'font-normal' : 'font-normal text-white/60'
   return (
     <GlassPopover tempo="default">
-      <GlassPopoverTrigger className={`shrink-0 gap-2 px-4 ${playing ? '[&_span]:text-sky-700 dark:[&_span]:text-sky-300' : ''}`}>
+      <GlassPopoverTrigger className={`shrink-0 gap-2 px-4 ${playing ? '[&_span]:text-sky-300' : ''}`}>
         <span className={quiet}>{name}</span>
         {line}
         {!online && <span className={quiet}>离线</span>}
