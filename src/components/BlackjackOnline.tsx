@@ -545,7 +545,7 @@ export default function BlackjackOnline() {
         <div className="flex flex-col items-center gap-2.5">
           <span className="text-[14px] text-white/80">筹码已输光</span>
           <Action tinted onClick={() => send({ t: 'refill' })} disabled={claims >= CLAIMS}>
-            领取 {money(START)} 筹码 ({claims}/{CLAIMS})
+            {`领取 ${money(START)} 筹码 (${claims}/${CLAIMS})`}
           </Action>
         </div>
       )}

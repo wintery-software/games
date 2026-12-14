@@ -553,7 +553,7 @@ export default function DouDizhu() {
           <Action onClick={() => move({ t: 'bid', n: 0 })} disabled={!myTurn} hint="0">不叫</Action>
           {[1, 2, 3].map((n) => (
             <Action key={n} tinted={n === 3} onClick={() => move({ t: 'bid', n })} disabled={!myTurn || n <= Math.max(0, ...(snap?.bids.map((b) => b ?? 0) ?? [0]))} hint={String(n)}>
-              {n} 分
+              {`${n} 分`}
             </Action>
           ))}
         </div>
@@ -580,7 +580,7 @@ export default function DouDizhu() {
 
       {broke && (
         <Action tinted onClick={() => send({ t: 'refill' })} disabled={claims >= CLAIMS}>
-          领取 {money(START)} 筹码 ({claims}/{CLAIMS})
+          {`领取 ${money(START)} 筹码 (${claims}/${CLAIMS})`}
         </Action>
       )}
 
