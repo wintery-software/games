@@ -57,9 +57,8 @@ type Refusal = keyof typeof REFUSAL
 const FAN = [-24, -6, 12]
 
 /**
- * The clock's number. It reads the seconds from ClockFace, not from its own props, so that to the button it is the
- * same label all along: a new number shows at once, not coming in as a button's new label does (GlassSwap). Each
- * digit in a slot of its own, one figure wide, centred: the tens stay put while the units change.
+ * The clock's number, read from ClockFace. Each digit in a slot of its own, one figure wide, centred: the tens stay
+ * put while the units change.
  */
 const ClockFace = createContext<{ left: number | null }>({ left: 0 })
 function ClockDigits() {
@@ -194,11 +193,11 @@ export default function DouDizhu() {
   /** The turn clock's arrow, in degrees from straight up, counted on round (it turns the short way). */
   const arrow = useRef(0)
   /** The clock's glass: told to draw again, and so to picture the table under it again, while a move lands under it. */
-  const clockGlass = useRef<HTMLButtonElement>(null)
+  const clockGlass = useRef<HTMLDivElement>(null)
   useEffect(() => {
     let n = 0
     const id = window.setInterval(() => {
-      clockGlass.current?.dispatchEvent(new Event('glass-measure'))
+      clockGlass.current?.querySelector('[data-glass-host]')?.dispatchEvent(new Event('glass-measure'))
       if (++n >= 12) clearInterval(id)
     }, 120)
     return () => clearInterval(id)
@@ -678,12 +677,15 @@ export default function DouDizhu() {
             arrow.current += ((((deg - arrow.current) % 360) + 540) % 360) - 180
             return (
               <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: at.x, top: at.y }} aria-live="off">
-                {/* A round glass button as the kit draws one, clear over the table (redrawn as plays land under it: clockGlass);
-                    a tap on it does nothing but the glass's own answer. On the player's turn, tinted glass in the accent, its arrow in the same colour. */}
+                {/* A round of the kit's glass card, 48 px as a large control is, clear over the table (redrawn as plays land
+                    under it: clockGlass): nothing to press. On the player's turn, tinted glass in the accent, its arrow in
+                    the same colour. (Not the kit's badge: its text flows, and a number that flows and ticks cannot be read.) */}
                 <ClockFace value={{ left: clockShown ? turnLeft : null }}>
-                  <GlassButton ref={clockGlass} size="lg" material={myTurn ? 'tinted' : 'clear'} className={`pointer-events-auto w-12 !px-0 font-num text-[19px] font-bold ${myTurn ? ACCENT : ''}`} onClick={() => {}} aria-label={clockShown ? `剩余 ${turnLeft} 秒` : '倒计时'}>
-                    <ClockDigits />
-                  </GlassButton>
+                  <div ref={clockGlass} role="timer" aria-label={clockShown ? `剩余 ${turnLeft} 秒` : '倒计时'}>
+                    <GlassCard material={myTurn ? 'tinted' : 'clear'} tint={myTurn ? undefined : CLEAR_TINT} optics={myTurn ? undefined : CLEAR_OPTICS} className={`flex size-12 items-center justify-center rounded-full font-num text-[19px] font-bold ${myTurn ? ACCENT : ''}`}>
+                      <ClockDigits />
+                    </GlassCard>
+                  </div>
                 </ClockFace>
                 <div className="absolute inset-0 transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `rotate(${arrow.current}deg)` }}>
                   <HugeiconsIcon icon={ArrowUp01Icon} size={18} strokeWidth={3} className={`absolute -top-[17px] left-1/2 -translate-x-1/2 ${myTurn ? 'text-sky-200 dark:text-sky-300' : 'text-white'}`} />
