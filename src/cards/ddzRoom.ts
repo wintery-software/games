@@ -294,6 +294,15 @@ export class DdzRoom {
     return { x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h }
   }
 
+  /** Where seat s sits, on the screen (CSS px): the others at their hands on the table, the player at the foot. */
+  seatAt(s: number): { x: number; y: number } {
+    const v = this.seen(s)
+    if (v === 0) return { x: this.size.w / 2, y: this.size.h }
+    const [hx, hz] = this.layout.held
+    const p = new THREE.Vector3((v === 1 ? 1 : -1) * hx, 0, hz).project(this.camera)
+    return { x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h }
+  }
+
   /** Seat s as seen from here: 0 the player, 1 on their right (next to play), 2 on their left. */
   private seen(s: number) {
     return (s - this.me + SEATS) % SEATS

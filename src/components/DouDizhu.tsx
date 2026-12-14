@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { BotIcon } from '@hugeicons/core-free-icons'
+import { ArrowUp01Icon, BotIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
@@ -126,6 +126,8 @@ export default function DouDizhu() {
     return () => ro.disconnect()
   }, [sideways])
   /** A finger drawn across the hand: the cards it has passed, and whether it chooses them or puts them back. */
+  /** The turn clock's arrow, in degrees from straight up, counted on round (it turns the short way). */
+  const arrow = useRef(0)
   const sweep = useRef<{ seen: Set<number>; choose: boolean; x: number; y: number; before: number[] } | null>(null)
 
   const seat = info?.seat ?? -1
@@ -546,17 +548,27 @@ export default function DouDizhu() {
           })}
 
 
-        {/* The turn's clock, in the middle of the table, between the others' plays: lit on the player's own turn. */}
+        {/* The turn's clock, in the middle of the table, between the others' plays: a round one, its arrow at whoever's
+            turn it is; lit on the player's own turn. */}
         {snap?.phase !== 'done' &&
           turnLeft !== null &&
           (() => {
-            const at = room.current?.middle()
+            const r = room.current
+            const at = r?.middle()
+            if (!r || !at || !info) return null
+            const to = r.seatAt(info.turn)
+            // The arrow turns the short way round to the next player.
+            const deg = (Math.atan2(to.x - at.x, at.y - to.y) * 180) / Math.PI
+            arrow.current += ((((deg - arrow.current) % 360) + 540) % 360) - 180
             return (
-              at && (
-                <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: at.x, top: at.y }} aria-live="off">
-                  <GlassCard material={myTurn ? 'tinted' : 'clear'} className={`min-w-12 rounded-full px-3 py-1 text-center font-num text-[17px] font-bold ${myTurn ? ACCENT : ''}`}>{turnLeft}</GlassCard>
+              <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: at.x, top: at.y }} aria-live="off">
+                <GlassCard material={myTurn ? 'tinted' : 'clear'} className={`flex size-13 items-center justify-center rounded-full p-0 font-num text-[19px] font-bold ${myTurn ? ACCENT : ''}`}>
+                  {turnLeft}
+                </GlassCard>
+                <div className="absolute inset-0 transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `rotate(${arrow.current}deg)` }}>
+                  <HugeiconsIcon icon={ArrowUp01Icon} size={18} strokeWidth={3} className={`absolute -top-[17px] left-1/2 -translate-x-1/2 ${myTurn ? 'text-sky-700 dark:text-sky-400' : 'text-white'}`} />
                 </div>
-              )
+              </div>
             )
           })()}
 
