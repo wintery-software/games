@@ -544,9 +544,10 @@ export default function DouDizhu() {
     </>
   )
   // In GameBase's foot, lifted over the hand: 托管 at its left, what is happening and what the player may do in its
-  // middle; held sideways, the column at the right, 托管 at its top.
-  // (Upright, on the line of the player's buttons, as high as they are.)
-  const autoForms = seat >= 0 ? { upright: autoButton, sideways: autoButton } : undefined
+  // middle; held sideways, the column at the right, 托管 at its top. 托管 only while a deal is on (the bidding and
+  // the play): not before the first, nor between deals. (Upright, on the line of the player's buttons, as high as
+  // they are; the foot's middle stays in the middle whether it is there or not.)
+  const autoForms = seat >= 0 && live ? { upright: autoButton, sideways: autoButton } : undefined
   const statusForms = {
     upright: (
       <div className="flex flex-col items-center gap-3" aria-live="polite">
