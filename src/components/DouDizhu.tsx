@@ -106,13 +106,28 @@ function Other({ snap, info, seat, turn, align, stacked = false }: { snap: Snap;
         {level && <LevelFace level={level} />}
         <span className="truncate">{name}</span>
       </span>
+      {/* Each thing in a place kept as wide as the widest it can hold, and kept when empty: the tag keeps one size
+          through the deal and between deals, and no edge of it moves. */}
       <span className={`flex gap-1.5 sm:gap-2 ${end && !stacked ? 'sm:flex-row-reverse' : ''}`}>
-        {role && <span className={role === '地主' ? 'text-amber-300' : 'opacity-70'}>{role}</span>}
-        {p && !p.online && <span className="opacity-60">离线</span>}
-        {p?.auto && <span className="opacity-60">托管</span>}
-        {word && <span className="opacity-80">{word}</span>}
+        <Kept widest={['地主']}>{role && <span className={role === '地主' ? 'text-amber-300' : 'opacity-70'}>{role}</span>}</Kept>
+        {p && <Kept widest={['离线', '托管']}>{!p.online ? <span className="opacity-60">离线</span> : p.auto && <span className="opacity-60">托管</span>}</Kept>}
+        <Kept widest={['不叫', '3 分']}>{word && <span className="opacity-80">{word}</span>}</Kept>
       </span>
     </GlassCard>
+  )
+}
+
+/** A place as wide as the widest of `widest` (laid out unseen under it), whatever it holds, or nothing. */
+function Kept({ widest, children }: { widest: string[]; children: React.ReactNode }) {
+  return (
+    <span className="grid justify-items-center [&>*]:col-start-1 [&>*]:row-start-1">
+      {widest.map((w) => (
+        <span key={w} className="invisible" aria-hidden>
+          {w}
+        </span>
+      ))}
+      {children}
+    </span>
   )
 }
 
