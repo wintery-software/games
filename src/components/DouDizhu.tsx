@@ -362,17 +362,21 @@ export default function DouDizhu() {
     // Every point of the way since the last event (a fast finger moves far between two), each card on it once.
     const way = e.nativeEvent.getCoalescedEvents?.() ?? []
     for (const p of way.length ? way : [e.nativeEvent]) {
-      for (const id of swept(s.seen, along(s.x, s.y, p.clientX, p.clientY, 6), (x, y) => r.pick(x, y))) toggle(id, s.choose)
+      swept(s.seen, along(s.x, s.y, p.clientX, p.clientY, 6), (x, y) => r.pick(x, y))
       s.x = p.clientX
       s.y = p.clientY
     }
+    // The cards passed over, a little darker till the finger lifts.
+    if (s.seen.size > 1) r.setPassed(s.seen)
   }
-  // A finger drawn across several cards to choose them: of those, the largest play that may be made is chosen,
-  // the rest go back down; none there, the hand stays as it was.
+  // A finger drawn across several cards: to choose them, of those the largest play that may be made is chosen, the
+  // rest go back down (none there, the hand stays as it was); from a chosen card, they all go down.
   const onUp = () => {
     const s = sweep.current
     sweep.current = null
-    if (!s?.choose || s.seen.size < 2) return
+    room.current?.setPassed([])
+    if (!s || s.seen.size < 2) return
+    if (!s.choose) return setChosen(s.before.filter((id) => !s.seen.has(id)))
     const best = largestPlay(
       hand.filter((c) => s.seen.has(c.id)),
       phase === 'play' ? against : null,

@@ -87,7 +87,14 @@ type CardObj = {
   move?: Move
   /** Its copies along its way while it moves, for its smear (see smear). */
   ghosts?: THREE.Mesh[]
+  /** Passed over by a finger choosing cards: its face's own copy, its colour going to `to` from `from` since `t0`. */
+  passed?: { mat: THREE.MeshPhysicalMaterial; from: number; to: number; t0: number }
 }
+
+/** A card a finger has passed over, choosing: its face's colour (a state of the card, as a chosen one is raised). */
+const PASSED = 0.8
+/** How long a card takes to darken or come back (ms). */
+const PASSED_MS = 80
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
@@ -529,6 +536,44 @@ export class DdzRoom {
     if (this.snap) this.arrange(performance.now(), false, 140)
   }
 
+  /** The player's own cards a finger has passed over while choosing: a little darker till it lifts (then none). */
+  setPassed(ids: Iterable<number>) {
+    const on = new Set(ids)
+    const now = performance.now()
+    for (const c of this.objs) {
+      if (c.slot.at !== 'mine' || !c.card) continue
+      const to = on.has(c.card.id) ? PASSED : 1
+      const p = c.passed
+      if ((p?.to ?? 1) === to) continue
+      const level = p ? this.passedLevel(p, now) : 1
+      const mats = c.mesh.material as THREE.Material[]
+      const mat = p?.mat ?? (mats[0] as THREE.MeshPhysicalMaterial).clone()
+      mats[0] = mat
+      c.passed = { mat, from: level, to, t0: now }
+    }
+    this.dirty = true
+  }
+
+  private passedLevel(p: NonNullable<CardObj['passed']>, now: number) {
+    const t = Math.min(1, Math.max(0, (now - p.t0) / PASSED_MS))
+    return p.from + (p.to - p.from) * t
+  }
+
+  /** A passed-over card's colour now; back to its own face once it has come back. True while it changes. */
+  private stepPassed(c: CardObj, now: number) {
+    const p = c.passed
+    if (!p) return false
+    p.mat.color.setScalar(this.passedLevel(p, now))
+    if (now - p.t0 < PASSED_MS) return true
+    if (p.to === 1) {
+      ;(c.mesh.material as THREE.Material[])[0] = c.card && c.card.rank ? faceMaterial(c.card) : backMaterial()
+      p.mat.dispose()
+      c.passed = undefined
+      return true
+    }
+    return false
+  }
+
   /** The player's own card under a point of the page (CSS px), if any: the front one where they overlap. */
   pick(px: number, py: number): number | null {
     const r = this.canvas.getBoundingClientRect()
@@ -688,6 +733,8 @@ export class DdzRoom {
 
   /** A card's face: the card's picture, or the back's for one not known. */
   private setFace(c: CardObj, card: Card | null) {
+    c.passed?.mat.dispose()
+    c.passed = undefined
     const mats = c.mesh.material as THREE.Material[]
     mats[0] = card && card.rank ? faceMaterial(card) : backMaterial()
   }
@@ -721,6 +768,7 @@ export class DdzRoom {
     if (this.playing && now >= this.playing.until) this.advance(now)
     let moving = false
     for (const c of this.objs) moving = this.step(c, now) || moving
+    for (const c of this.objs) moving = this.stepPassed(c, now) || moving
     if (moving || this.dirty) {
       this.post.render()
       this.dirty = false
