@@ -7,10 +7,11 @@
 // down, written back to it between deals, and given back with the seat.
 //
 // A player comes to the table and sits in a free seat, if there is one and no deal is on; otherwise
-// they watch, and sit once the deal is over. The deal comes when every player here is ready. Clocks,
-// once two or more players are here: each bid BID_MS, each play TURN_MS (then the robot plays it),
-// and READY_MS from the first one ready, after which those not ready get up. Alone, nobody is hurried.
-// A player who has gone keeps their seat for HOLD_MS; a table nobody is at goes after IDLE_MS.
+// they watch, and sit once the deal is over. The deal comes when every player here is ready. Each
+// player's every bid and play has its clock, BID_MS and TURN_MS, alone with the robots too, and gone
+// too (a phone puts the page away and comes back): the robot plays that turn only once it runs out.
+// Once two or more players are here, READY_MS from the first one ready, after which those not ready
+// get up. A player who has gone keeps their seat for HOLD_MS; a table nobody is at goes after IDLE_MS.
 
 import { DurableObject } from 'cloudflare:workers'
 
@@ -21,13 +22,11 @@ import { START } from '../src/cards/net'
 import { isUserId } from '../src/game/net'
 import { DDZ, checkIn, checkOut, pageOf, writeChips, type SeatsEnv } from './seats'
 
-const BID_MS = 15_000
-const TURN_MS = 25_000
+const BID_MS = 30_000
+const TURN_MS = 30_000
 const READY_MS = 20_000
 /** A robot's pause before it moves, as a player would (ms). */
 const BOT_MS = 1100
-/** A player not here when their turn comes: the robot plays for them after this long (they may be on their way back). */
-const AWAY_MS = 4000
 const HOLD_MS = 3 * 60_000
 const IDLE_MS = 30 * 60_000
 
@@ -216,10 +215,10 @@ export class DdzTable extends DurableObject<SeatsEnv> {
 
   // ── The game ──────────────────────────────────────────────────────────────
 
-  /** Whether the robot plays seat s: nobody sits there, or its player has gone or asked it to. */
+  /** Whether the robot plays seat s at once: nobody sits there, or its player asked it to (托管) or got up. A player who has only gone keeps their turn's clock. */
   private robot(s: number) {
     const saved = this.saved!
-    return !saved.ids[s] || !this.online(s) || saved.auto[s] || saved.leaving[s]
+    return !saved.ids[s] || saved.auto[s] || saved.leaving[s]
   }
 
   /** After any change: seats taken and given up, the deal if everyone is ready, the clocks, and the players told. */
@@ -242,12 +241,12 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     const shown = now + shownIn(events)
     const crowd = [0, 1, 2].filter((s) => saved.ids[s] && this.online(s, closing)).length >= 2
     if (table.live && table.turn >= 0) {
-      const s = table.turn
-      // A clock for each move (a robot's a short one): started once the players have seen what came before.
-      const kind = this.robot(s) ? 'robot' : !crowd ? null : table.phase === 'bid' ? 'bid' : 'play'
+      // A clock for each move (a robot's a short one): started once the players have seen what came before. (A
+      // player going or coming back starts none: their turn's clock runs on.)
+      const kind = this.robot(table.turn) ? 'robot' : table.phase === 'bid' ? 'bid' : 'play'
       if (events.length || saved.clock !== kind) {
         saved.clock = kind
-        saved.deadline = shown + (kind === 'robot' ? (saved.ids[s] && !this.online(s) && !saved.auto[s] ? AWAY_MS : BOT_MS) : kind === 'bid' ? BID_MS : TURN_MS)
+        saved.deadline = shown + (kind === 'robot' ? BOT_MS : kind === 'bid' ? BID_MS : TURN_MS)
       }
     } else if (!table.live && crowd && saved.ready.some(Boolean)) {
       if (saved.clock !== 'ready') {
