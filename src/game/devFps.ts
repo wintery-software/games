@@ -13,10 +13,10 @@ export const OFF: Set<string> =
 const STORAGE_KEY = 'games:dev-fps'
 
 /**
- * The readout is new every SHOW_INTERVAL_MS. Its average, slowest and fastest, and 1% low are over the last WINDOW_MS
+ * The readout is new every SHOW_INTERVAL_MS. Its average, slowest and fastest, and 1% low are over the last LOOKBACK_WINDOW_MS
  * (at most MAX_FRAMES frames); the slowest and the fastest are of the frame rate taken every SAMPLE_INTERVAL_MS.
  */
-const WINDOW_MS = 10000
+const LOOKBACK_WINDOW_MS = 10000
 const SAMPLE_INTERVAL_MS = 250
 const MAX_FRAMES = 4096
 /** The readout's words (slate-400); its figures are white. */
@@ -46,7 +46,7 @@ export function devFps(on = fpsShown()) {
   el.style.cssText =
     'position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 4px);transform:translateX(-50%);z-index:99999;pointer-events:none;font:600 12px ui-monospace,monospace;color:#fff;background:rgb(0 0 0 / .6);padding:2px 6px;border-radius:6px;white-space:pre'
   document.body.appendChild(el)
-  // Each frame's time and the gap before it, over the last WINDOW_MS (a ring, never more than MAX_FRAMES of
+  // Each frame's time and the gap before it, over the last LOOKBACK_WINDOW_MS (a ring, never more than MAX_FRAMES of
   // them), and each second's frame rate over that time.
   const at = new Float64Array(MAX_FRAMES)
   const gap = new Float32Array(MAX_FRAMES)
@@ -54,12 +54,15 @@ export function devFps(on = fpsShown()) {
   let count = 0
   let samples: number[] = []
   let last = 0
+  // When the frames counted began (the bar came up, or the page came back into sight).
+  let since = 0
   let second = { at: 0, frames: 0 }
   let sample = { at: 0, frames: 0 }
   const tick = (now: number) => {
     // A page that was out of sight starts again: its frames stopped, and that is no slowness.
     if (last && now - last > 1000) {
       count = 0
+      since = 0
       samples = []
       second = { at: 0, frames: 0 }
       sample = { at: 0, frames: 0 }
@@ -72,12 +75,13 @@ export function devFps(on = fpsShown()) {
       sample.frames++
     }
     last = now
+    if (!since) since = now
     if (!second.at) second.at = now
     if (!sample.at) sample.at = now
     // The frame rate every SAMPLE_INTERVAL_MS, for the slowest and the fastest.
     if (now - sample.at >= SAMPLE_INTERVAL_MS) {
       samples.push((sample.frames * 1000) / (now - sample.at))
-      if (samples.length > WINDOW_MS / SAMPLE_INTERVAL_MS) samples.shift()
+      if (samples.length > LOOKBACK_WINDOW_MS / SAMPLE_INTERVAL_MS) samples.shift()
       sample = { at: now, frames: 0 }
     }
     if (now - second.at >= SHOW_INTERVAL_MS && count) {
@@ -86,7 +90,7 @@ export function devFps(on = fpsShown()) {
       const gaps: number[] = []
       for (let k = 1; k <= count; k++) {
         const i = (head - k + MAX_FRAMES) % MAX_FRAMES
-        if (at[i] < now - WINDOW_MS) break
+        if (at[i] < now - LOOKBACK_WINDOW_MS) break
         gaps.push(gap[i])
       }
       const total = gaps.reduce((a, b) => a + b, 0)
@@ -103,7 +107,8 @@ export function devFps(on = fpsShown()) {
         [' · avg ', `${r(avg)}`],
         [' · min ', `${r(min)}`],
         [' · max ', `${r(max)}`],
-        [' · 1% low ', `${r(low)}`],
+        // Only once a whole window has been counted: before, its slowest frames are the page's loading.
+        [' · 1% low ', now - since >= LOOKBACK_WINDOW_MS ? `${r(low)}` : '–'],
       ]
       if (OFF.size) parts.push([' · off ', [...OFF].join(',')])
       el.replaceChildren(
