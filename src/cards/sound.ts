@@ -8,8 +8,9 @@ import { bytes } from '@/layouts/files'
 // the felt), card-place (a card turned over onto it), chip-lay (a chip set on the felt), chips-stack
 // (a chip set on a stack) and chips-handle (a handful of chips gathered up).
 //
-// The one sound not recorded is a win's: two small coins, made here (coinSamples), soft and short, as
-// a round is quick and it is heard often.
+// The sounds not recorded are made here: a win's, two small coins (coinSamples), soft and short, as a
+// round is quick and it is heard often; and dou dizhu's bids (bidSamples), clean electronic chimes, a
+// beep a point rising, and two falling for no bid.
 //
 // They play through the site's one audio context (audio.ts), which a gesture starts; the clips are
 // decoded once it is there.
@@ -21,7 +22,7 @@ const FILES = {
   chip2: names('chips-stack', 6),
   chip3: names('chips-handle', 6),
 }
-type Name = keyof typeof FILES | 'coin'
+type Name = keyof typeof FILES | 'coin' | 'bid0' | 'bid1' | 'bid2' | 'bid3'
 
 function names(stem: string, n: number) {
   return Array.from({ length: n }, (_, i) => `${stem}-${i + 1}`)
@@ -57,6 +58,7 @@ if (typeof window !== 'undefined')
       comp.connect(c.destination)
       if (!bank.size) void load(c)
       if (!bank.has('coin')) bank.set('coin', [0, 1, 2].map((v) => coinBuffer(c, v)))
+      for (const n of [0, 1, 2, 3] as const) if (!bank.has(`bid${n}`)) bank.set(`bid${n}`, [buffer(c, bidSamples(c.sampleRate, n))])
     },
     () => {
       ctx = null
@@ -115,7 +117,7 @@ const last = new Map<Name, number>()
  * all), so that it is heard as the cards it goes with move; and as much sooner as the device takes to
  * sound it (its output latency), so that it comes out at that moment and not after.
  */
-function play(name: Name, gain = 1, inMs = 0) {
+function play(name: Name, gain = 1, inMs = 0, exact = false) {
   if (!on || !ctx || !out || ctx.state !== 'running') return
   const list = bank.get(name)
   if (!list?.length) return
@@ -124,11 +126,12 @@ function play(name: Name, gain = 1, inMs = 0) {
   last.set(name, i)
   const src = ctx.createBufferSource()
   src.buffer = list[i]
-  src.playbackRate.value = 0.97 + Math.random() * 0.06
+  // A recording a little different each time, as real cards are; a chime (exact) always the same.
+  src.playbackRate.value = exact ? 1 : 0.97 + Math.random() * 0.06
   const g = ctx.createGain()
-  g.gain.value = gain * (0.85 + Math.random() * 0.15)
+  g.gain.value = gain * (exact ? 1 : 0.85 + Math.random() * 0.15)
   const pan = ctx.createStereoPanner()
-  pan.pan.value = (Math.random() - 0.5) * 0.3
+  pan.pan.value = exact ? 0 : (Math.random() - 0.5) * 0.3
   src.connect(g).connect(pan).connect(out)
   src.start(ctx.currentTime + Math.max(0, inMs / 1000 - (ctx.outputLatency || 0)))
 }
@@ -149,11 +152,69 @@ export function winSound() {
   play('coin', 0.1)
 }
 
+/** A bid of `points` (1 to 3; 0, no bid), as it shows on the table: see bidSamples. */
+export function bidSound(points: number, inMs = 0) {
+  const n = Math.max(0, Math.min(3, Math.round(points))) as 0 | 1 | 2 | 3
+  play(`bid${n}`, n ? 0.2 : 0.22, inMs, true)
+}
+
 function coinBuffer(c: AudioContext, variant: number) {
-  const d = coinSamples(c.sampleRate, variant)
+  return buffer(c, coinSamples(c.sampleRate, variant))
+}
+
+function buffer(c: AudioContext, d: Float32Array) {
   const b = c.createBuffer(1, d.length, c.sampleRate)
   b.getChannelData(0).set(d)
   return b
+}
+
+/** A bid's beeps, BID_STEP s apart: their pitches (Hz), rising (A5, C♯6, E6: a major chord going up). */
+export const BID_NOTES = [880, 1108.73, 1318.51]
+export const BID_STEP = 0.11
+/** No bid's two beeps, falling a fifth (D5, then G4), NO_BID_STEP s apart. */
+export const NO_BID_NOTES = [587.33, 392]
+export const NO_BID_STEP = 0.13
+
+/**
+ * A bid's chime: a beep a point (1 to 3), each a clean tone (a sine with a little of its octave) with a
+ * 4 ms onset, falling away over 90 ms, each higher than the one before (BID_NOTES). No bid (0): two
+ * duller beeps (a sine with a soft third harmonic: a triangle's, its top taken off), 100 ms each, the
+ * second a fifth below the first (NO_BID_NOTES). Its peak is 1 (play sets the level).
+ */
+export function bidSamples(sr: number, points: number) {
+  const no = points <= 0
+  const notes = no ? NO_BID_NOTES : BID_NOTES.slice(0, Math.min(3, points))
+  const step = no ? NO_BID_STEP : BID_STEP
+  const len = no ? 0.1 : 0.09
+  const partials = no
+    ? [
+        { ratio: 1, amp: 1 },
+        { ratio: 3, amp: 0.08 },
+      ]
+    : [
+        { ratio: 1, amp: 1 },
+        { ratio: 2, amp: 0.12 },
+      ]
+  const n = Math.ceil(sr * (step * (notes.length - 1) + len + 0.01))
+  const d = new Float32Array(n)
+  notes.forEach((f, k) => {
+    const i0 = Math.round(k * step * sr)
+    const end = Math.min(n, i0 + Math.ceil(len * sr))
+    for (let i = i0; i < end; i++) {
+      const t = (i - i0) / sr
+      // In over 4 ms (no click), then a chime's falling away, or no bid's flat beep let go over its last
+      // half; both at nothing by the end.
+      const out = Math.min(1, (len - t) / (len / 2)) ** 2
+      const env = Math.min(1, t / 0.004) * (no ? out : Math.exp(-t / 0.035) * Math.min(1, (len - t) / 0.02))
+      let v = 0
+      for (const p of partials) v += p.amp * Math.sin((2 * Math.PI * f * p.ratio * (i - i0)) / sr)
+      d[i] += env * v
+    }
+  })
+  let peak = 0
+  for (const x of d) peak = Math.max(peak, Math.abs(x))
+  for (let i = 0; i < n; i++) d[i] /= peak
+  return d
 }
 
 /**

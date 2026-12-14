@@ -23,7 +23,7 @@ import type { Card } from '@/cards/deck'
 import { START } from '@/cards/net'
 import { along, swept } from '@/cards/sweep'
 import { createDdz, ddzToGoBackTo, lastDdz } from '@/cards/online'
-import { setSound, winSound } from '@/cards/sound'
+import { bidSound, setSound, winSound } from '@/cards/sound'
 import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
 
@@ -182,6 +182,7 @@ export default function DouDizhu() {
           setIdle(true)
           first.current = m.snap
           told.current = m.snap
+          bidsSeen.current = m.snap.bids
           landed([])
           room.current?.setSeat(m.info.seat)
           room.current?.show(m.snap)
@@ -230,8 +231,16 @@ export default function DouDizhu() {
     room.current = r
     if (first.current) r.show(first.current)
   }
+  /** The bids as the table last showed them: whose a bid step is (see onStep). */
+  const bidsSeen = useRef<(number | null)[]>([null, null, null])
   const onStep = (e: TableEvent) => {
     setSnap(e.snap)
+    // A bid as it shows (the player's own on the tap, shown ahead: see move): its chime.
+    if (e.kind === 'bid') {
+      const s = e.snap.bids.findIndex((b, i) => b !== null && b !== bidsSeen.current[i])
+      if (s >= 0) bidSound(e.snap.bids[s]!)
+    }
+    bidsSeen.current = e.snap.bids
     if (e.kind === 'deal' || e.kind === 'clear') cheered.current = false
     else if (e.kind === 'settle' && !cheered.current && seat >= 0 && (e.snap.result?.deltas[seat] ?? 0) > 0) {
       cheered.current = true
