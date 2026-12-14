@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { ArrowUpDoubleIcon, CenterFocusIcon, Coins02Icon, RepeatIcon, Tick02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
+import { CenterFocusIcon, Coins02Icon, RepeatIcon, Tick02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton } from '@/components/liquid-glass'
@@ -533,12 +533,17 @@ export default function BlackjackOnline() {
       )}
 
       {mine && (betting || ending) && !broke && !dealt && (
-        // Held sideways, or on a narrow phone, where the labels do not fit in one row: each action its icon alone.
+        // Its labels without their amounts where they do not fit in one row with them; held sideways, or on a narrow
+        // phone, where they do not fit even so: each action its icon alone (doubling, ×2).
         <ActionRow
           room={() => (isLandscapePhone() ? SIDE : document.documentElement.clientWidth - FOOT_PAD)}
-          actions={(iconOnly) => {
+          actions={(labels) => {
+            const iconOnly = labels === 'icons'
+            // (Short: without the amounts, on a row too narrow for them, before the icons alone.)
+            const full = labels === 'full'
             const ready = player?.ready ? '已准备' : myBet || !lastBet ? '准备' : `重复下注 ${money(lastBet)}`
             const double = lastBet ? `双倍下注 ${money(lastBet * 2)}` : '双倍下注'
+            const said = (text: string) => (full ? text : text.replace(/ \$.*$/, ''))
             return (
               <>
                 {myBet ? (
@@ -546,8 +551,8 @@ export default function BlackjackOnline() {
                     撤回下注
                   </Action>
                 ) : (
-                  <Action onClick={() => act({ t: 'rebet', times: 2 })} disabled={!lastBet || mine.bankroll < lastBet * 2} icon={ArrowUpDoubleIcon} label={double} iconOnly={iconOnly}>
-                    {double}
+                  <Action onClick={() => act({ t: 'rebet', times: 2 })} disabled={!lastBet || mine.bankroll < lastBet * 2} glyph="×2" label={double} iconOnly={iconOnly}>
+                    {said(double)}
                   </Action>
                 )}
                 <Action onClick={() => act({ t: 'allIn' })} disabled={!!player?.ready || mine.bankroll < CHIPS[0]} icon={Coins02Icon} label="全押" iconOnly={iconOnly}>
@@ -562,7 +567,7 @@ export default function BlackjackOnline() {
                   label={ready}
                   iconOnly={iconOnly}
                 >
-                  {ready}
+                  {said(ready)}
                 </Action>
               </>
             )

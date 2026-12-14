@@ -67,7 +67,10 @@ const SIZE = 'min-w-[96px] max-sm:min-w-[74px] max-sm:px-4'
 /** Set inside ActionRow's measure: each Action there is its label's box alone, with no glass. */
 const Measuring = createContext(false)
 
-/** An action: its label, or (`icon` and `label`, with `iconOnly`) its icon alone, round, the label said to a screen reader. */
+/**
+ * An action: its label, or (`icon` or `glyph`, and `label`, with `iconOnly`) its icon alone, round, the label said to
+ * a screen reader. `glyph`: a sign of a few characters in place of an icon, where it says more (×2).
+ */
 export function Action({
   children,
   onClick,
@@ -76,6 +79,7 @@ export function Action({
   stop,
   hint,
   icon,
+  glyph,
   label,
   iconOnly,
 }: {
@@ -86,24 +90,27 @@ export function Action({
   stop?: boolean
   hint?: string
   icon?: Icon
+  glyph?: string
   label?: string
   iconOnly?: boolean
 }) {
   // In ActionRow's measure, its width and nothing more: glass there, hidden under the row that shows, would melt into it.
   if (useContext(Measuring)) return <span className={`inline-flex h-12 items-center px-6 text-[15px] font-semibold whitespace-nowrap ${SIZE}`}>{children}</span>
-  if (iconOnly && icon)
+  if (iconOnly && (icon || glyph))
     return (
       <GlassButton
         size="lg"
         material={tinted || stop ? 'tinted' : 'clear'}
-        className={`w-12 !px-0 ${stop ? TINT.stop : tinted ? TINT.go : ''}`}
+        className={`w-12 !px-0 ${glyph ? 'text-[17px] font-bold tabular-nums' : ''} ${stop ? TINT.stop : tinted ? TINT.go : ''}`}
         disabled={disabled}
         onClick={onClick}
         aria-keyshortcuts={hint}
         aria-label={label}
         title={label}
-        icon={<HugeiconsIcon icon={icon} />}
-      />
+        icon={glyph ? undefined : <HugeiconsIcon icon={icon!} />}
+      >
+        {glyph && <span aria-hidden>{glyph}</span>}
+      </GlassButton>
     )
   return (
     <GlassButton
@@ -119,31 +126,45 @@ export function Action({
   )
 }
 
+/** How a row of actions is labelled: in full (an amount too), in a word or two, or each by its icon alone. */
+export type Labels = 'full' | 'short' | 'icons'
+
 /**
- * A row of actions, with their labels where it has the room for them (`room`: the width it may take, CSS px), else
- * each its icon alone (a narrow phone; the column held sideways). `actions(iconOnly)` makes the row either way.
+ * A row of actions, labelled as fully as it has the room for (`room`: the width it may take, CSS px): in full, else
+ * without their amounts, else each its icon alone (a narrow phone; the column held sideways). `actions(labels)` makes
+ * the row each way.
  */
-export function ActionRow({ actions, room }: { actions: (iconOnly: boolean) => ReactNode; room: () => number }) {
-  const probe = useRef<HTMLDivElement>(null)
-  const [fits, setFits] = useState(true)
+export function ActionRow({ actions, room }: { actions: (labels: Labels) => ReactNode; room: () => number }) {
+  const full = useRef<HTMLDivElement>(null)
+  const short = useRef<HTMLDivElement>(null)
+  const [labels, setLabels] = useState<Labels>('full')
   useLayoutEffect(() => {
-    const check = () => setFits(!!probe.current && probe.current.offsetWidth <= room())
+    const check = () => {
+      const r = room()
+      setLabels(full.current && full.current.offsetWidth <= r ? 'full' : short.current && short.current.offsetWidth <= r ? 'short' : 'icons')
+    }
     check()
     const seen = new ResizeObserver(check)
-    if (probe.current) seen.observe(probe.current)
+    for (const el of [full.current, short.current]) if (el) seen.observe(el)
     addEventListener('resize', check)
+    // (Measured again once the page's fonts are in: a label is wider or narrower in its own font than in the fallback.)
+    document.fonts?.ready.then(check)
     return () => {
       seen.disconnect()
       removeEventListener('resize', check)
     }
   })
+  const probe = 'pointer-events-none invisible absolute top-0 left-0 flex w-max gap-2.5'
   return (
     <div className="relative flex justify-center gap-2.5">
-      {/* The row with its labels, out of sight: the width it would take. */}
-      <div ref={probe} aria-hidden inert className="pointer-events-none invisible absolute top-0 left-0 flex w-max gap-2.5">
-        <Measuring.Provider value>{actions(false)}</Measuring.Provider>
+      {/* The row with its labels, in full and in short, out of sight: the width each would take. */}
+      <div ref={full} aria-hidden inert className={probe}>
+        <Measuring.Provider value>{actions('full')}</Measuring.Provider>
       </div>
-      {actions(!fits)}
+      <div ref={short} aria-hidden inert className={probe}>
+        <Measuring.Provider value>{actions('short')}</Measuring.Provider>
+      </div>
+      {actions(labels)}
     </div>
   )
 }
