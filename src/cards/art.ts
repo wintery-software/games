@@ -422,10 +422,10 @@ export const CHIP_LOOK: Record<Chip, ChipLook> = {
   50000: { clay: '#7a0a22', spot: '#e2b13c', ink: '#7c0c24', label: '50K' },
   100000: { clay: '#17151b', spot: '#e2b13c', ink: '#17151b', label: '100K' },
   500000: { clay: '#e48aa8', spot: '#e2b13c', ink: '#9b2950', label: '500K' },
-  1000000: { clay: '#0c9a55', spot: '#0c9a55', ink: '#f4f1e8', label: '1M' },
-  5000000: { clay: '#1e4fd6', spot: '#1e4fd6', ink: '#f4f1e8', label: '5M' },
-  10000000: { clay: '#d3123c', spot: '#d3123c', ink: '#f4f1e8', label: '10M' },
-  50000000: { clay: '#2a2233', spot: '#2a2233', ink: '#f4f1e8', label: '50M' },
+  1000000: { clay: '#03582c', spot: '#03582c', ink: '#f4f1e8', label: '1M' },
+  5000000: { clay: '#0b237f', spot: '#0b237f', ink: '#f4f1e8', label: '5M' },
+  10000000: { clay: '#7c0419', spot: '#7c0419', ink: '#f4f1e8', label: '10M' },
+  50000000: { clay: '#100c16', spot: '#100c16', ink: '#f4f1e8', label: '50M' },
   100000000: { clay: '#868b92', spot: '#868b92', ink: '#1e2227', label: '100M' },
   500000000: { clay: '#f2b29c', spot: '#f2b29c', ink: '#4a2219', label: '500M' },
   1000000000: { clay: '#f5c451', spot: '#f5c451', ink: '#4a3608', label: '1B' },
@@ -433,14 +433,16 @@ export const CHIP_LOOK: Record<Chip, ChipLook> = {
 
 /**
  * The chips from a million up, each one material right through: a stone (cut, clear, coloured by its depth) or a
- * polished metal. `ior` and `depth` (mm, how far light goes in it before it is the stone's colour) for the stones.
+ * polished metal. For the stones, `glint` the colour light thrown back from inside the stone has (its own colour,
+ * clear and bright, over the deep colour of the stone itself), `ior` and `depth` (mm, how far light goes in it
+ * before it is the stone's colour).
  */
-export type Premium = { kind: 'gem'; color: string; ior: number; depth: number } | { kind: 'metal'; color: string; rough: number }
+export type Premium = { kind: 'gem'; color: string; glint: string; ior: number; depth: number } | { kind: 'metal'; color: string; rough: number }
 export const PREMIUM: Partial<Record<Chip, Premium>> = {
-  1000000: { kind: 'gem', color: '#0c9a55', ior: 1.57, depth: 1.6 },
-  5000000: { kind: 'gem', color: '#1e4fd6', ior: 1.77, depth: 1.3 },
-  10000000: { kind: 'gem', color: '#d3123c', ior: 1.77, depth: 1.3 },
-  50000000: { kind: 'gem', color: '#2a2233', ior: 1.49, depth: 0.3 },
+  1000000: { kind: 'gem', color: '#03582c', glint: '#19d27a', ior: 1.57, depth: 1.6 },
+  5000000: { kind: 'gem', color: '#0b237f', glint: '#3f78ff', ior: 1.77, depth: 1.3 },
+  10000000: { kind: 'gem', color: '#7c0419', glint: '#ff2a55', ior: 1.77, depth: 1.3 },
+  50000000: { kind: 'gem', color: '#100c16', glint: '#9a90b4', ior: 1.49, depth: 0.3 },
   100000000: { kind: 'metal', color: '#868b92', rough: 0.07 },
   500000000: { kind: 'metal', color: '#f2b29c', rough: 0.05 },
   1000000000: { kind: 'metal', color: '#f5c451', rough: 0.04 },

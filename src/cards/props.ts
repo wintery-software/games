@@ -640,8 +640,16 @@ function premiumMaterials(chip: Chip, p: Premium): THREE.Material[] {
     const face = new THREE.MeshPhysicalMaterial({ color: p.color, metalness: 1, roughness: 1, roughnessMap: turned().rough, normalMap: turned().normal })
     return [edge, face, face, print, print]
   }
-  // A stone: its colour deep in it, its cut polished to a mirror (each facet throws back the room's lights).
-  const gem = new THREE.MeshPhysicalMaterial({ color: p.color, metalness: 0, roughness: 0.02, ior: p.ior, specularIntensity: 0.7 })
+  // A stone: its colour deep in it, its cut polished to a mirror, each facet throwing back the room's lights in the
+  // stone's own colour (as light that went into it and came back out does), not white over it.
+  const gem = new THREE.MeshPhysicalMaterial({
+    color: p.color,
+    metalness: 0,
+    roughness: 0.03,
+    ior: p.ior,
+    specularColor: p.glint,
+    specularIntensity: 1,
+  })
   return [gem, print, print]
 }
 
