@@ -82,7 +82,9 @@ export class Renderer {
     this.ctx = canvas.getContext('2d')!
     this.wide = wide
     const gl = document.createElement('canvas')
-    if (wide) gl.style.cssText = 'position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1'
+    // (Absolute in a page that never scrolls stands where fixed would; glass reads what is fixed
+    // last, over everything, but this in its place under the rest, as on screen.)
+    if (wide) gl.style.cssText = 'position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1'
     else gl.className = canvas.className
     gl.setAttribute('aria-hidden', 'true')
     gl.style.pointerEvents = 'none'
