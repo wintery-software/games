@@ -663,53 +663,56 @@ export default function BlackjackOnline() {
             </GlassDialogFooter>
           </GlassDialogContent>
         </GlassDialog>
-        {/* Over the table, which stays as it is under it. */}
-        {refusal && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black">
-            <span className="text-[17px]">{REFUSAL[refusal]}</span>
-            {(refusal === 'elsewhere' || refusal === 'later') && (
-              <Action
-                tinted
-                onClick={() => {
-                  const { code: c, href } = elsewhere.current!
-                  // At another game's table: to its page.
-                  if (href && !href.startsWith('/cards/blackjack/')) return go(href)
-                  setRefusal(null)
-                  history.replaceState(history.state, '', `?table=${c}`)
-                  setCode(c)
-                }}
-              >
-                回到原桌
-              </Action>
-            )}
-            {/* The seat there given up, to sit here: at once, or once its round is over if others play on in it (the table says so). */}
-            {(refusal === 'elsewhere' || refusal === 'later') && (
-              <Action
-                onClick={() => {
-                  const seatTried = elsewhere.current?.seat
-                  setRefusal(null)
-                  if (seatTried !== undefined) send({ t: 'sit', seat: seatTried, release: true })
-                }}
-              >
-                留在本桌
-              </Action>
-            )}
-            {refusal !== 'replaced' && refusal !== 'elsewhere' && refusal !== 'later' && (
-              <Action
-                tinted
-                onClick={() => {
-                  setRefusal(null)
-                  made.current = true
-                  lastTable.clear()
-                  history.replaceState(history.state, '', location.pathname)
-                  setCode(null)
-                }}
-              >
-                新开一桌
-              </Action>
-            )}
-          </div>
-        )}
+        {/* A table it cannot show: an alert over it, as the pool table's. */}
+        <GlassDialog alert open={refusal !== null}>
+          <GlassDialogContent>
+            <GlassDialogTitle>{refusal ? REFUSAL[refusal] : ''}</GlassDialogTitle>
+            <GlassDialogFooter>
+              {(refusal === 'elsewhere' || refusal === 'later') && (
+                <>
+                  {/* The seat there given up, to sit here: at once, or once its round is over if others play on in it (the table says so). */}
+                  <GlassDialogClose
+                    onClick={() => {
+                      const seatTried = elsewhere.current?.seat
+                      setRefusal(null)
+                      if (seatTried !== undefined) send({ t: 'sit', seat: seatTried, release: true })
+                    }}
+                  >
+                    留在本桌
+                  </GlassDialogClose>
+                  <GlassDialogClose
+                    variant="solid"
+                    onClick={() => {
+                      const { code: c, href } = elsewhere.current!
+                      // At another game's table: to its page.
+                      if (href && !href.startsWith('/cards/blackjack/')) return go(href)
+                      setRefusal(null)
+                      history.replaceState(history.state, '', `?table=${c}`)
+                      setCode(c)
+                    }}
+                  >
+                    回到原桌
+                  </GlassDialogClose>
+                </>
+              )}
+              {refusal === 'replaced' && <GlassDialogClose onClick={() => go(SCREENS['/cards/blackjack/'].parent ?? '/')}>返回</GlassDialogClose>}
+              {(refusal === 'missing' || refusal === 'failed') && (
+                <GlassDialogClose
+                  variant="solid"
+                  onClick={() => {
+                    setRefusal(null)
+                    made.current = true
+                    lastTable.clear()
+                    history.replaceState(history.state, '', location.pathname)
+                    setCode(null)
+                  }}
+                >
+                  新开一桌
+                </GlassDialogClose>
+              )}
+            </GlassDialogFooter>
+          </GlassDialogContent>
+        </GlassDialog>
       </div>
     </GameBase>
   )

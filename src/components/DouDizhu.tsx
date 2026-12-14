@@ -753,40 +753,44 @@ export default function DouDizhu() {
           </GlassDialogContent>
         </GlassDialog>
 
-        {refusal && (
-          <div className="absolute inset-0 flex flex-col items-center justify-center gap-4 bg-black">
-            <span className="text-[17px]">{REFUSAL[refusal]}</span>
-            {(refusal === 'elsewhere' || refusal === 'later') && (
-              <>
-                <Action tinted onClick={() => go(elsewhere.current!)}>
-                  回到原桌
-                </Action>
-                {/* The seat there given up, to sit here: at once, or once its deal is over if others play on in it (the table says so). */}
-                <Action
+        {/* A table it cannot show: an alert over it, as the pool table's. */}
+        <GlassDialog alert open={refusal !== null}>
+          <GlassDialogContent>
+            <GlassDialogTitle>{refusal ? REFUSAL[refusal] : ''}</GlassDialogTitle>
+            <GlassDialogFooter>
+              {(refusal === 'elsewhere' || refusal === 'later') && (
+                <>
+                  {/* The seat there given up, to sit here: at once, or once its deal is over if others play on in it (the table says so). */}
+                  <GlassDialogClose
+                    onClick={() => {
+                      setRefusal(null)
+                      send({ t: 'release' })
+                    }}
+                  >
+                    留在本桌
+                  </GlassDialogClose>
+                  <GlassDialogClose variant="solid" onClick={() => go(elsewhere.current!)}>
+                    回到原桌
+                  </GlassDialogClose>
+                </>
+              )}
+              {refusal === 'replaced' && <GlassDialogClose onClick={() => go(SCREENS['/cards/doudizhu/'].parent ?? '/')}>返回</GlassDialogClose>}
+              {(refusal === 'missing' || refusal === 'failed') && (
+                <GlassDialogClose
+                  variant="solid"
                   onClick={() => {
                     setRefusal(null)
-                    send({ t: 'release' })
+                    lastDdz.clear()
+                    history.replaceState(history.state, '', location.pathname)
+                    setCode(null)
                   }}
                 >
-                  留在本桌
-                </Action>
-              </>
-            )}
-            {refusal !== 'replaced' && refusal !== 'elsewhere' && refusal !== 'later' && (
-              <Action
-                tinted
-                onClick={() => {
-                  setRefusal(null)
-                  lastDdz.clear()
-                  history.replaceState(history.state, '', location.pathname)
-                  setCode(null)
-                }}
-              >
-                新开一桌
-              </Action>
-            )}
-          </div>
-        )}
+                  新开一桌
+                </GlassDialogClose>
+              )}
+            </GlassDialogFooter>
+          </GlassDialogContent>
+        </GlassDialog>
       </div>
     </GameBase>
   )
