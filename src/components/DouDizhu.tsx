@@ -550,7 +550,9 @@ export default function DouDizhu() {
             const [tall, half] = small ? [59, 24] : [78, 32]
             let floor = r.view.h - handHeight - 8
             const auto = document.querySelector('[aria-label="托管"]')?.getBoundingClientRect()
-            if (auto && auto.width && auto.right + 8 > at.x - half - 46 && auto.left - 8 < at.x + half + 46) floor = Math.min(floor, auto.top - 8)
+            // (Only when it is lower than their hand; its mirror too, for the other side: the two kept alike.)
+            const near = (l: number, rt: number) => rt + 8 > at.x - half - 46 && l - 8 < at.x + half + 46
+            if (auto && auto.width && auto.bottom > at.y && (near(auto.left, auto.right) || near(r.view.w - auto.right, r.view.w - auto.left))) floor = Math.min(floor, auto.top - 8)
             const top = Math.min(at.y, floor - tall)
             const out = at.x < r.middle().x ? -1 : 1
             const fits = out < 0 ? at.x - 46 - half >= 8 : at.x + 46 + half <= r.view.w - 8
