@@ -12,7 +12,7 @@ import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescripti
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuItem, GlassMenuLabel, GlassMenuSeparator, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { GlassToast, GlassToaster, GlassToastTitle } from '@/components/liquid-glass/glass-toast'
-import { useLandscapePhone } from '@/components/layout'
+import { useLandscapePhone, useNarrow } from '@/components/layout'
 import { go, SCREENS, screenOf } from '@/components/nav'
 import { share } from '@/components/share'
 import { useCoarse } from '@/components/useCoarse'
@@ -245,11 +245,19 @@ function EndColumn({ top, middle, bottom, lift }: { top: ReactNode; middle: Reac
 
 /** The room's code: a tap shares its link (or copies it). */
 function RoomCode({ room }: { room: Room }) {
+  // Held sideways, in the bar's column (Bar.tsx), the icon alone; so too on a narrow screen with `icon`. (Then no
+  // label at all: an empty one would still take the button's gap, and push the icon off its middle.)
+  const sideways = useLandscapePhone()
+  const narrow = useNarrow()
+  const alone = sideways || (!!room.icon && narrow)
   return (
-    // Held sideways, in the bar's column (Bar.tsx), the icon alone; so too on a narrow screen with `icon`.
-    <GlassButton size="lg" material="clear" className={`landscape-phone:w-12 landscape-phone:!px-0 ${room.icon ? 'max-sm:w-12 max-sm:!px-0' : ''}`} icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${room.code}`} onClick={() => share(room.link)}>
-      <span className="font-normal text-slate-500 max-sm:hidden landscape-phone:hidden dark:text-slate-400">房间</span>
-      <span className={`font-mono text-[17px] tracking-[0.12em] landscape-phone:hidden ${room.icon ? 'max-sm:hidden' : ''}`}>{room.code}</span>
+    <GlassButton size="lg" material="clear" className={alone ? 'w-12 !px-0' : ''} icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${room.code}`} onClick={() => share(room.link)}>
+      {!alone && (
+        <>
+          <span className="font-normal text-slate-500 max-sm:hidden dark:text-slate-400">房间</span>
+          <span className="font-mono text-[17px] tracking-[0.12em]">{room.code}</span>
+        </>
+      )}
     </GlassButton>
   )
 }
