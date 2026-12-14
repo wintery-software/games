@@ -1,8 +1,9 @@
-// Development only: the page's frame rate at its top, as the phone shows it, so that it can be read on a
-// real one: once a second, over the last second: frames a second, how many came late (over 1.5 × the usual frame) and the
-// slowest (ms). Wherever the dev panel is (DEV_PANEL, devTools.ts), shown unless turned off in the panel
-// (kept on the device). With `?off=ao,bloom,shadows,msaa,grain` the camera's passes named are left out
-// (see post.ts), to see what each costs there. Never on the site.
+// Development only: the page's frame rate at its top, as a game's overlay shows it, so that it can be read
+// on a real phone: once a second, that second's frames a second, and since the bar came up (or the page
+// came back into sight) the average, the slowest and fastest second, and the 1% low (the rate over the
+// slowest hundredth of the frames: what a stutter shows in). Wherever the dev panel is (DEV_PANEL), shown
+// unless turned off in the panel (kept on the device). With `?off=ao,bloom,shadows,msaa,grain` the
+// camera's passes named are left out (see post.ts), to see what each costs there. Never on the site.
 
 import { DEV_PANEL } from './devTools'
 
@@ -11,8 +12,9 @@ export const OFF: Set<string> =
 
 const KEY = 'dev.fps'
 
-/** The readout is over the last WINDOW ms, new every SHOW ms. */
-const WINDOW = 1000
+/** The readout is new every SHOW ms. Frame gaps are counted in BIN ms bins up to BINS × BIN. */
+const BIN = 0.25
+const BINS = 1000
 const SHOW = 1000
 
 /** Whether the frame rate is shown (the panel's switch; on until turned off). */
@@ -38,20 +40,54 @@ export function devFps(on = fpsShown()) {
   el.style.cssText =
     'position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 4px);transform:translateX(-50%);z-index:99999;pointer-events:none;font:600 12px ui-monospace,monospace;color:#fff;background:rgb(0 0 0 / .6);padding:2px 6px;border-radius:6px;white-space:pre'
   document.body.appendChild(el)
-  const frames: { at: number; gap: number }[] = []
+  // Every frame's gap since the bar came up, counted in BIN ms bins (one for all those over BINS × BIN,
+  // with their sum), so that the readout costs the same after an hour; and each second's frame rate.
+  const bins = new Uint32Array(BINS + 1)
+  let over = 0
+  let frames = 0
+  let total = 0
   let last = 0
-  let shown = 0
+  let second = { at: 0, frames: 0 }
+  let min = Infinity
+  let max = 0
   const tick = (now: number) => {
-    if (last) frames.push({ at: now, gap: now - last })
+    // A page that was out of sight starts again: its frames stopped, and that is no slowness.
+    if (last && now - last > 1000) {
+      bins.fill(0)
+      over = frames = total = 0
+      second = { at: 0, frames: 0 }
+      min = Infinity
+      max = 0
+    } else if (last) {
+      const gap = now - last
+      const i = Math.floor(gap / BIN)
+      if (i < BINS) bins[i]++
+      else {
+        bins[BINS]++
+        over += gap
+      }
+      frames++
+      total += gap
+      second.frames++
+    }
     last = now
-    while (frames.length && frames[0].at < now - WINDOW) frames.shift()
-    if (now - shown >= SHOW && frames.length) {
-      shown = now
-      const gaps = frames.map((f) => f.gap).sort((a, b) => a - b)
-      const median = gaps[gaps.length >> 1]
-      const late = gaps.filter((g) => g > median * 1.5).length
-      const span = Math.min(WINDOW, now - frames[0].at + frames[0].gap)
-      el.textContent = `${Math.round((frames.length * 1000) / span)} fps · ${late} dropped · max ${Math.round(gaps[gaps.length - 1])} ms${OFF.size ? ` · off: ${[...OFF].join(',')}` : ''}`
+    if (!second.at) second.at = now
+    if (now - second.at >= SHOW && frames) {
+      const fps = (second.frames * 1000) / (now - second.at)
+      min = Math.min(min, fps)
+      max = Math.max(max, fps)
+      second = { at: now, frames: 0 }
+      // The 1% low: the frame rate over the slowest hundredth of the frames.
+      const want = Math.max(1, Math.floor(frames / 100))
+      let n = Math.min(want, bins[BINS])
+      let ms = bins[BINS] ? (over / bins[BINS]) * n : 0
+      for (let i = BINS - 1; i >= 0 && n < want; i--) {
+        const k = Math.min(bins[i], want - n)
+        n += k
+        ms += k * (i + 0.5) * BIN
+      }
+      const r = Math.round
+      el.textContent = `${r(fps)} fps · avg ${r((frames * 1000) / total)} · min ${r(min)} · max ${r(max)} · 1% low ${r((1000 * n) / ms)}${OFF.size ? ` · off: ${[...OFF].join(',')}` : ''}`
     }
     raf = requestAnimationFrame(tick)
   }
