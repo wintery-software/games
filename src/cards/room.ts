@@ -19,6 +19,7 @@ import { CHIPS, SEAT_COUNT, SOLO, chipsFor, type Chip, type EventKind, type Seat
 import { RANKS, SUITS, seeded } from './deck'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/game/rendering'
 import { Pacer } from '@/game/pace'
+import { GHOSTS, smearTimes } from '@/game/smear'
 import { Post } from '@/game/post'
 import { sceneReady } from '@/layouts/curtain'
 import { isLandscapePhone } from '@/components/layout'
@@ -56,12 +57,6 @@ const OFFER_BREATH_MS = 2600
 const GLIDE_MS = 900
 /** A moved player's chips, sliding to their new seat (ms). */
 const MOVE_MS = 760
-/**
- * A moving card or chip smears as on film while the shutter is open (1 / the rendering settings' shutter s): drawn at
- * points along its way, at most this many copies besides itself, one every SMEAR_STEP mm of it (see smear).
- */
-const GHOSTS = 7
-const SMEAR_STEP = 4
 /** At most this many device pixels in the picture (a 4K screen's), for the GPU. */
 const MAX_PX = 8.3e6
 
@@ -1695,8 +1690,8 @@ export class Room {
   /**
    * How a thing on its move `m` smears at `now`, as the pool hall's balls do (src/game/stage.ts): the
    * shutter's times, as fractions of it from its middle, to draw it at (the first, its middle, is the
-   * thing itself), as many as its way while the shutter is open takes (SMEAR_STEP mm apart, at most GHOSTS
-   * more). Its way counts a card's turning too, by how far its corner goes.
+   * thing itself), as many as its way while the shutter is open takes (see smearTimes, src/game/smear.ts).
+   * Its way counts a card's turning too, by how far its corner goes.
    */
   private smear(m: Move | undefined, now: number, at: (m: Move, t: number) => Pose): number[] {
     if (!m || now < m.t0 || now > m.t0 + m.dur) return [0]
@@ -1704,9 +1699,7 @@ export class Room {
     const a = at(m, now - open / 2)
     const b = at(m, now + open / 2)
     const way = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) + (Math.abs(b.flip - a.flip) + Math.abs(b.yaw - a.yaw) + Math.abs((b.tilt ?? 0) - (a.tilt ?? 0))) * (CARD_H / 2)
-    const copies = way < SMEAR_STEP ? 1 : Math.min(GHOSTS + 1, 1 + Math.ceil(way / SMEAR_STEP))
-    // From the middle out, each side by turns.
-    return Array.from({ length: copies }, (_, i) => (copies === 1 ? 0 : ((i % 2 ? 1 : -1) * Math.ceil(i / 2)) / (copies - 1) - (copies % 2 ? 0 : 1 / (copies - 1) / 2)))
+    return smearTimes(way)
   }
 
   /** A card's smear (see smear): its copies, each a little see-through, the i-th at 1 / (i + 1), so all of them make the average. */
