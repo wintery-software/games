@@ -246,7 +246,8 @@ function EndColumn({ top, middle, bottom, lift }: { top: ReactNode; middle: Reac
 function RoomCode({ room }: { room: Room }) {
   return (
     // Held sideways, in the bar's column (Bar.tsx), the icon alone.
-    <GlassButton size="lg" material="clear" className="landscape-phone:w-12 landscape-phone:!px-0" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${room.code}`} onClick={() => share(room.link)}>
+    // (Its glass is the scene's to draw, with the wintery glass renderer: src/glass/wintery.ts.)
+    <GlassButton data-wintery="" size="lg" material="clear" className="landscape-phone:w-12 landscape-phone:!px-0" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${room.code}`} onClick={() => share(room.link)}>
       <span className="font-normal text-slate-500 max-sm:hidden landscape-phone:hidden dark:text-slate-400">房间</span>
       <span className="font-mono text-[17px] tracking-[0.12em] landscape-phone:hidden">{room.code}</span>
     </GlassButton>

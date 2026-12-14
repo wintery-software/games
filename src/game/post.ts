@@ -31,6 +31,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 
+import { WINTERY } from '@/glass/tap'
+
 import { FILM_GLSL } from './film'
 import { OFF, devFps } from './devFps'
 import { DEV_PANEL } from './devTools'
@@ -220,14 +222,26 @@ export class Post {
   /** Where every light that casts a shadow, and everything that casts one, was when the shadow maps were last worked out (see castersMoved). */
   private casters: number[] = []
 
+  /** The wintery glass renderer (src/glass/wintery.ts), once loaded, when this scene draws the glass over it. */
+  private wintery: typeof import('@/glass/wintery') | null = null
+
   /** Where the scene is drawn (for its shaders to be compiled for it: see warm.ts). */
   get target() {
     return this.drawn
   }
 
-  /** The passes for `scene` through `camera`, with the shared settings in `values` (see rendering.ts). */
-  constructor(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, values: RenderingValues, still = false) {
+  /**
+   * The passes for `scene` through `camera`, with the shared settings in `values` (see rendering.ts).
+   * `glass`: the glass of controls over this scene is drawn into its picture, when the app's glass renderer
+   * is wintery (src/config/app.ts).
+   */
+  constructor(gl: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera, values: RenderingValues, still = false, glass = false) {
     this.values = values
+    if (glass && WINTERY)
+      // (Its first glass goes out with the next picture: see present.)
+      void import('@/glass/wintery').then((w) => {
+        if (!this.disposed) this.wintery = w
+      })
     this.still = still || (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches)
     // Linear light, above 1 where it is brighter than white, for the bloom and the tone mapping to work on;
     // multisampled, as the canvas itself is no longer drawn into but this.
@@ -455,7 +469,8 @@ export class Post {
    * grain does not show.
    */
   present() {
-    if (!this.smeared) return false
+    // (Or once the glass over it has changed, when the scene draws it.)
+    if (!this.smeared && !this.wintery?.glassChanged(this.gl)) return false
     this.smeared = false
     this.send()
     return true
@@ -475,9 +490,18 @@ export class Post {
     g.frame.value = this.sent % 1000
     this.gl.setRenderTarget(null)
     for (let i = 0; i < LOAD; i++) this.grade.render(this.gl)
+    const w = this.wintery
+    if (w) {
+      if (this.time) this.time('glass', () => w.drawGlass(this.gl))
+      else w.drawGlass(this.gl)
+    }
   }
 
+  private disposed = false
+
   dispose() {
+    this.disposed = true
+    this.wintery?.releaseGlass(this.gl)
     this.ao.dispose()
     this.bloom.dispose()
     this.grade.dispose()

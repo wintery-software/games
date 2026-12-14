@@ -400,7 +400,7 @@ export class Room {
     // The casino's dim glow, into every shadow a little.
     const hemi = new THREE.HemisphereLight('#4a3c30', '#200a0e', 1)
     this.scene.add(box, sun, sun.target, hemi)
-    this.post = new Post(this.gl, this.scene, this.camera, renderingTuning.values, o.still)
+    this.post = new Post(this.gl, this.scene, this.camera, renderingTuning.values, o.still, true)
     // The settings (see tuning.ts): all as they are now, then each as it changes on the dev server's panel.
     // The shadow map's width on the table, for its softness in mm: the beam's, where it meets the felt.
     const parts = { gl: this.gl, scene: this.scene, post: this.post, fill: box, key: sun, bounce: hemi, shadowSpan: () => 2 * sun.position.y * Math.tan(sun.angle) }
