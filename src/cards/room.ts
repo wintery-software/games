@@ -90,6 +90,8 @@ const BANK_STACK = 20
 const DRAW_MS = 190
 const DEAL_MS: [number, number] = [340, 500]
 const DEAL_LIFT = 6
+/** How long before a dealt card comes down at its place its sound starts: the clips' attack, so it is loudest as it lands (ms). */
+const LAND_LEAD_MS = 40
 /** Of a card's way across the felt, how much is gone when the next card is drawn (one dealt after another, in rhythm). */
 const DEAL_OVERLAP = 0.55
 /**
@@ -1284,8 +1286,8 @@ export class Room {
         this.moveCard(c, to, now + delay, dur, 0, undefined, false, path)
         at(delay, more ? DRAW_MS + flight * DEAL_OVERLAP : dur)
         this.draws.push(now + delay)
-        // Its slide out of the shoe and across the felt.
-        if (this.o.sound !== false) cardSound('deal', delay + 20)
+        // As it comes down at its place, not as it is drawn (the clip's attack a little before: see LAND_LEAD_MS).
+        if (this.o.sound !== false) cardSound('deal', delay + dur - LAND_LEAD_MS)
         dealt++
         continue
       }
