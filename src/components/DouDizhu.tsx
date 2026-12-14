@@ -235,11 +235,12 @@ export default function DouDizhu() {
   const bidsSeen = useRef<(number | null)[]>([null, null, null])
   const onStep = (e: TableEvent) => {
     setSnap(e.snap)
-    // A bid as it shows (the player's own on the tap, shown ahead: see move): its chime.
+    // A bid or a pass as it shows (the player's own on the tap, shown ahead: see move): its chime, a pass's
+    // the same as no bid's.
     if (e.kind === 'bid') {
       const s = e.snap.bids.findIndex((b, i) => b !== null && b !== bidsSeen.current[i])
       if (s >= 0) bidSound(e.snap.bids[s]!)
-    }
+    } else if (e.kind === 'pass') bidSound(0)
     bidsSeen.current = e.snap.bids
     if (e.kind === 'deal' || e.kind === 'clear') cheered.current = false
     else if (e.kind === 'settle' && !cheered.current && seat >= 0 && (e.snap.result?.deltas[seat] ?? 0) > 0) {
