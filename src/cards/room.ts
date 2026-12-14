@@ -1315,22 +1315,13 @@ export class Room {
     this.apply({ kind: 'clear', snap }, performance.now(), true)
   }
 
-  /**
-   * The last round's end, still being shown, shown at once as it ends (the player starting the next round): the page
-   * told each step, then that all is shown. Chips going on or off a circle after it (a bet, all in) are not cut short:
-   * they go on from there, as they would have.
-   */
+  /** What is still being shown, shown at once as it ends (the player starting the next round): the page told each step, then that all is shown. */
   skip() {
-    const steps = [...(this.playing ? [this.playing.e] : []), ...this.queue]
-    const quick = (e: TableEvent) => e.kind === 'bet' || e.kind === 'unbet'
-    let end = steps.length - 1
-    while (end >= 0 && quick(steps[end])) end--
-    if (end < 0) return
-    const rest = steps.slice(end + 1)
-    for (const e of this.queue.slice(0, this.queue.length - rest.length)) this.o.onStep?.(e)
-    this.show(steps[end].snap)
-    if (rest.length) this.play(rest)
-    else this.o.onIdle?.()
+    const last = this.queue.at(-1) ?? this.playing?.e
+    if (!last) return
+    for (const e of this.queue) this.o.onStep?.(e)
+    this.show(last.snap)
+    this.o.onIdle?.()
   }
 
   /** Only chips going on or off the circle are moving (more of them may come at once: see play). */
