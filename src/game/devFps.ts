@@ -14,6 +14,8 @@ const KEY = 'dev.fps'
 
 /** The readout is new every SHOW ms. Frame gaps are counted in BIN ms bins up to BINS × BIN. */
 const BIN = 0.25
+/** The readout's words (slate-400); its figures are white. */
+const MUTED = '#94a3b8'
 const BINS = 1000
 const SHOW = 1000
 
@@ -87,7 +89,25 @@ export function devFps(on = fpsShown()) {
         ms += k * (i + 0.5) * BIN
       }
       const r = Math.round
-      el.textContent = `${r(fps)} fps · avg ${r((frames * 1000) / total)} · min ${r(min)} · max ${r(max)} · 1% low ${r((1000 * n) / ms)}${OFF.size ? ` · off: ${[...OFF].join(',')}` : ''}`
+      // The figures white, the words round them muted.
+      const parts: [string, string][] = [
+        [`${r(fps)}`, ' fps · avg '],
+        [`${r((frames * 1000) / total)}`, ' · min '],
+        [`${r(min)}`, ' · max '],
+        [`${r(max)}`, ' · 1% low '],
+        [`${r((1000 * n) / ms)}`, OFF.size ? ' · off ' : ''],
+      ]
+      if (OFF.size) parts.push([[...OFF].join(','), ''])
+      el.replaceChildren(
+        ...parts.flatMap(([figure, words]) => {
+          const f = document.createElement('span')
+          f.textContent = figure
+          const w = document.createElement('span')
+          w.textContent = words
+          w.style.color = MUTED
+          return [f, w]
+        }),
+      )
     }
     raf = requestAnimationFrame(tick)
   }
