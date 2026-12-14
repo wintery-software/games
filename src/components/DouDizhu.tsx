@@ -32,7 +32,7 @@ import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
 import { ACCENT } from '@/components/accent'
 import { useSecondsLeft } from '@/components/countdown'
-import { Pill, PillPlace } from '@/components/Pill'
+import { Pill, PillPlace, tone } from '@/components/Pill'
 
 // Dou dizhu, at a table on the server (worker/doudizhu.ts): alone with two robots, or with one or two
 // others, each on their own device, invited by the table's code. The chips are the account's.
@@ -95,6 +95,8 @@ function said(snap: Snap, s: number) {
 /**
  * One of the others, at the top: name, side, what they did (whose turn it is: lit; its clock is in the middle of the
  * table). A robot's name has its level's face before it, in its colour, as the computer's has at the pool table.
+ * Lit, all of it is in the accent's own dark text, as on any tinted control: no other colour, nor a fainter one, on
+ * the sky (the face and the words still tell the level and the landlord).
  */
 function Other({ snap, info, seat, turn, align, stacked = false }: { snap: Snap; info: DdzInfo; seat: number; turn: boolean; align: 'left' | 'right'; stacked?: boolean }) {
   const p = info.players[seat]
@@ -109,16 +111,16 @@ function Other({ snap, info, seat, turn, align, stacked = false }: { snap: Snap;
     : `max-sm:flex-col max-sm:gap-0.5 max-sm:rounded-2xl max-sm:px-3 max-sm:py-1.5 max-sm:text-[13px] ${end ? 'max-sm:items-end sm:flex-row-reverse' : 'max-sm:items-start'} sm:h-12 sm:items-center sm:gap-2 sm:rounded-full sm:px-4 sm:text-[15px]`
   return (
     <GlassCard material={turn ? 'tinted' : 'clear'} className={`flex whitespace-nowrap ${flow} ${turn ? ACCENT : ''}`}>
-      <span className={`flex max-w-[8.5em] items-center gap-1.5 font-semibold ${level ? (LEVEL_TONE[level] ?? '') : ''}`} aria-label={level ? `${name} ${LEVEL_NAME[level]}` : undefined}>
+      <span className={`flex max-w-[8.5em] items-center gap-1.5 font-semibold ${level ? tone(turn, LEVEL_TONE[level] ?? '') : ''}`} aria-label={level ? `${name} ${LEVEL_NAME[level]}` : undefined}>
         {level && <LevelFace level={level} />}
         <span className="truncate">{name}</span>
       </span>
       {/* Each thing in a place kept as wide as the widest it can hold, and kept when empty: the tag keeps one size
           through the deal and between deals, and no edge of it moves. */}
       <span className={`flex gap-1.5 sm:gap-2 ${end && !stacked ? 'sm:flex-row-reverse' : ''}`}>
-        <Kept widest={['地主']}>{role && <span className={role === '地主' ? 'text-amber-300' : 'opacity-70'}>{role}</span>}</Kept>
-        {p && <Kept widest={['离线', '托管']}>{!p.online ? <span className="opacity-60">离线</span> : p.auto && <span className="opacity-60">托管</span>}</Kept>}
-        <Kept widest={['不叫', '3 分']}>{word && <span className="opacity-80">{word}</span>}</Kept>
+        <Kept widest={['地主']}>{role && <span className={tone(turn, role === '地主' ? 'text-amber-300' : 'opacity-70')}>{role}</span>}</Kept>
+        {p && <Kept widest={['离线', '托管']}>{(!p.online || p.auto) && <span className={tone(turn, 'opacity-60')}>{p.online ? '托管' : '离线'}</span>}</Kept>}
+        <Kept widest={['不叫', '3 分']}>{word && <span className={tone(turn, 'opacity-80')}>{word}</span>}</Kept>
       </span>
     </GlassCard>
   )
