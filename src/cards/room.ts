@@ -1825,7 +1825,9 @@ export class Room {
         ghostCount.set(ghost, n + 1)
       }
     }
-    for (const list of this.chips.values()) for (const c of list) put(c)
+    // Each stack from its top down: the camera is always above, so a chip hides those under it, and drawn
+    // first, it spares the GPU their hidden faces (a tall stack's many, all in), which then fail the depth test.
+    for (const list of this.chips.values()) for (let i = list.length - 1; i >= 0; i--) put(list[i])
     for (const c of this.flying) put(c)
     for (const list of this.tubes) for (const c of list) put(c)
     for (const [chip, mesh] of this.chipMeshes) {
