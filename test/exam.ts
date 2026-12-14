@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { LEVELS, type Level } from '../src/game/ai'
 import type { PositionKind } from '../src/game/position'
 import { exam, type Exam } from './arena'
-import { json, record } from './bench'
+import { json, record } from './benchmark'
 
 /** Positions in each exam. */
 const EXAM = 40
@@ -19,13 +19,13 @@ const seeds = (n: number) => Array.from({ length: n }, (_, i) => i + 1)
 
 /**
  * The exam on one kind of position. `npm test`: each level runs the table further than the one
- * below it. `npm run bench`: a table of what each level did (POSITIONS positions, 40 unless set), kept in bench/.
+ * below it. `npm run benchmark`: a table of what each level did (POSITIONS positions, 40 unless set), kept in benchmark/.
  * One file a kind, so the kinds run side by side.
  */
 export function examTests(kind: PositionKind) {
-  const bench = !!process.env.BENCH
+  const benchmark = !!process.env.BENCHMARK
 
-  describe.skipIf(bench)(`each level runs the table further than the one below it, from ${kind} positions`, () => {
+  describe.skipIf(benchmark)(`each level runs the table further than the one below it, from ${kind} positions`, () => {
     test(`${EXAM} positions`, () => {
       const runs = new Map(LEVELS.map((l) => [l, exam(l, seeds(EXAM), kind).run]))
       for (const [low, high, factor] of LADDER) {
@@ -34,7 +34,7 @@ export function examTests(kind: PositionKind) {
     }, 0)
   })
 
-  test.runIf(bench)(`every level on the same ${kind} positions`, () => {
+  test.runIf(benchmark)(`every level on the same ${kind} positions`, () => {
     const n = Number(process.env.POSITIONS ?? EXAM)
     const row = (e: Exam) =>
       `${e.level.padEnd(10)} first shot kept ${String(e.firstKept).padStart(3)}   run ${String(e.run).padStart(4)}   won ${String(e.won).padStart(3)}   fouls ${String(e.fouls).padStart(3)}   think ${String(Math.round(e.ms / Math.max(1, e.shots))).padStart(4)} ms`

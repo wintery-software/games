@@ -66,7 +66,7 @@ Every game has its own layout for each screen: a computer's, a phone held uprigh
 
 ## Checks
 
-- `npx astro sync && npx tsc --noEmit -p .`, `npm test` (about 2 minutes) and `npm run build`. `npm run bench` runs long benchmarks and is not needed for ordinary changes.
+- `npx astro sync && npx tsc --noEmit -p .`, `npm test` (about 2 minutes) and `npm run build`. `npm run benchmark` runs long benchmarks and is not needed for ordinary changes.
 - Test and screenshot pages in a browser that renders on the GPU, never on a software renderer.
 - A push to `main` deploys to production through `.github/workflows/ci.yml`. Never push to `main` without being asked, and never run `wrangler deploy` by hand.
 

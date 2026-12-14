@@ -1,17 +1,17 @@
 import { describe, expect, test } from 'vitest'
 import { LEVELS } from '../src/game/ai'
 import { match, type Side } from './arena'
-import { json, record } from './bench'
+import { json, record } from './benchmark'
 
 // `npm test` (and CI): each computer level beats the one below it, over a short seeded match.
-// `npm run bench`: every level against every other, GAMES games each (24 unless set), as a table
-// and a matrix of win rates, both kept in bench/.
-const bench = !!process.env.BENCH
+// `npm run benchmark`: every level against every other, GAMES games each (24 unless set), as a table
+// and a matrix of win rates, both kept in benchmark/.
+const benchmark = !!process.env.BENCHMARK
 
 /** Games in each match of `npm test`. */
 const CHECK = 12
 
-describe.skipIf(bench)('each level beats the one below it', () => {
+describe.skipIf(benchmark)('each level beats the one below it', () => {
   // The lower level, the higher, and the least the higher must win of CHECK games.
   const ladder = [
     ['easy', 'normal', 9],
@@ -26,7 +26,7 @@ describe.skipIf(bench)('each level beats the one below it', () => {
   }
 })
 
-test.runIf(bench)('every level against every other', () => {
+test.runIf(benchmark)('every level against every other', () => {
   const games = Number(process.env.GAMES ?? 24)
   const pct = (n: number, of: number) => `${Math.round((n / Math.max(1, of)) * 100)}%`
   const row = (s: Side) => `${s.level.padEnd(10)} ${String(s.wins).padStart(3)}   kept ${pct(s.kept, s.shots).padStart(4)}   fouls ${pct(s.fouls, s.shots).padStart(3)}   think ${String(Math.round(s.ms / Math.max(1, s.shots))).padStart(4)} ms`
@@ -56,7 +56,7 @@ test.runIf(bench)('every level against every other', () => {
   record('win-rates.md', [
     '# Win rates',
     '',
-    `Written by \`npm run bench\`. Each level against each other over ${games} games, the two taking turns to break; a game stops at 300 shots with no winner. Each cell is the share of the games the row won against the column.`,
+    `Written by \`npm run benchmark\`. Each level against each other over ${games} games, the two taking turns to break; a game stops at 300 shots with no winner. Each cell is the share of the games the row won against the column.`,
     '',
     `| | ${LEVELS.join(' | ')} | All |`,
     `|---|${LEVELS.map(() => '---:').join('|')}|---:|`,
