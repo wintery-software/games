@@ -461,10 +461,19 @@ describe('dou dizhu, the clock of each turn', () => {
     expect(ddz.saved!.clock).toBe('bid')
     expect(ddz.saved!.deadline).toBe(deadline)
     expect(ddz.table!.turn).toBe(0)
-    // Run out: the robot bids for them, that once.
+    // Run out: the robot bids for them, that once. (Its bid the last of three passes, the cards are dealt again: the
+    // bid seen as it happened.)
+    const table = ddz.table!
+    const drain = table.drain.bind(table)
+    const kinds: string[] = []
+    table.drain = () => {
+      const events = drain()
+      kinds.push(...events.map((e) => e.kind))
+      return events
+    }
     ddz.saved!.deadline = 0
     await ddz.alarm()
-    expect(ddz.table!.snap().bids[0]).not.toBeNull()
+    expect(kinds.filter((k) => k === 'bid')).toHaveLength(1)
     expect(ddz.saved!.auto[0]).toBe(false)
   })
 
