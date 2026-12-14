@@ -17,6 +17,7 @@ import { options } from '@/cards/ddzBot'
 import type { DdzRoom } from '@/cards/ddzRoom'
 import { ddzTuning } from '@/cards/ddzTuning'
 import type { DdzInfo, FromDdz, ToDdz } from '@/cards/ddzNet'
+import { predict, sameStep } from '@/cards/ddzPredict'
 import { BASE, KIND_NAME, SEATS, readAs, canPlay, type Combo, type Snap, type TableEvent } from '@/cards/doudizhu'
 import type { Card } from '@/cards/deck'
 import { START } from '@/cards/net'
@@ -46,6 +47,9 @@ type Refusal = keyof typeof REFUSAL
 const ACCENT = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950'
 
 const DEV = { tunables: [ddzTuning] }
+
+/** How long the player's own move, shown ahead, waits for the server to take it (ms; see move). */
+const ANSWER_MS = 4000
 
 const money = (n: number) => n.toLocaleString('en-US')
 
@@ -105,6 +109,11 @@ export default function DouDizhu() {
   const link = useRef<RoomLink<FromDdz, ToDdz> | null>(null)
   const pending = useRef<{ info: DdzInfo; at: number } | null>(null)
   const first = useRef<Snap | null>(null)
+  /** The table as the server last told it: what the player's own move is worked out from (see move). */
+  const told = useRef<Snap | null>(null)
+  /** The player's own move, shown ahead of the server's answer: its steps, and the wait for that answer. */
+  const ahead = useRef<{ steps: TableEvent[]; timer: number } | null>(null)
+  const [waiting, setWaiting] = useState(false)
   /** The coins for this deal's win have played. */
   const cheered = useRef(false)
   const strip = useRef<HTMLDivElement>(null)
@@ -121,6 +130,8 @@ export default function DouDizhu() {
   const sweep = useRef<{ seen: Set<number>; choose: boolean; x: number; y: number } | null>(null)
 
   const seat = info?.seat ?? -1
+  const seatRef = useRef(seat)
+  seatRef.current = seat
   const live = info?.phase === 'bid' || info?.phase === 'play'
   const liveRef = useRef(live)
   liveRef.current = live && seat >= 0
@@ -170,6 +181,8 @@ export default function DouDizhu() {
           pending.current = null
           setIdle(true)
           first.current = m.snap
+          told.current = m.snap
+          landed([])
           room.current?.setSeat(m.info.seat)
           room.current?.show(m.snap)
           setSnap(m.snap)
@@ -179,7 +192,8 @@ export default function DouDizhu() {
           setIdle(false)
           // A new seat is seen from its own place before its cards come.
           room.current?.setSeat(m.info.seat)
-          room.current?.play(m.events)
+          told.current = m.events[m.events.length - 1]?.snap ?? told.current
+          room.current?.play(landed(m.events))
         } else if (m.t === 'info') {
           if (room.current?.busy) pending.current = { info: m.info, at }
           else apply(m.info, at)
@@ -232,6 +246,36 @@ export default function DouDizhu() {
   }
 
   const send = (m: ToDdz) => link.current?.send(m)
+  /**
+   * The player's own move (a bid, a play, a pass): sent, and shown at once as the server will make it
+   * (ddzPredict.ts), not a round trip later, its sound with it. The server's answer then moves nothing
+   * again (see landed); none (it did not take the move), and the table goes back as it was.
+   */
+  const move = (m: ToDdz) => {
+    send(m)
+    const s = told.current
+    const steps = s && !ahead.current ? predict(s, seat, m) : null
+    if (!steps) return
+    setWaiting(true)
+    const timer = window.setTimeout(() => {
+      ahead.current = null
+      setWaiting(false)
+      if (told.current) room.current?.play([{ kind: 'play', snap: told.current }])
+    }, ANSWER_MS)
+    ahead.current = { steps, timer }
+    room.current?.play(steps)
+  }
+  /** The server's steps, less those of the player's own move shown ahead of them (see move), if they are the same. */
+  function landed(events: TableEvent[]) {
+    const a = ahead.current
+    if (!a) return events
+    clearTimeout(a.timer)
+    ahead.current = null
+    setWaiting(false)
+    let i = 0
+    while (i < a.steps.length && i < events.length && sameStep(a.steps[i], events[i], seatRef.current)) i++
+    return i === a.steps.length ? events.slice(i) : events
+  }
   // 退出游戏: up from the seat (a deal on is played out at once if nobody else here plays in it), then back.
   const quit = () => {
     send({ t: 'leave' })
@@ -249,7 +293,7 @@ export default function DouDizhu() {
   useEffect(() => room.current?.setChosen(chosen), [chosen])
 
   const phase = info?.phase ?? 'wait'
-  const myTurn = idle && seat >= 0 && info?.turn === seat && snap?.turn === seat
+  const myTurn = idle && !waiting && seat >= 0 && info?.turn === seat && snap?.turn === seat
   const against: Combo | null = useMemo(() => {
     if (!snap || snap.lead < 0 || snap.lead === seat) return null
     const p = snap.played[snap.lead]
@@ -269,12 +313,12 @@ export default function DouDizhu() {
 
   const playChosen = () => {
     if (!playable) return
-    send({ t: 'play', ids: chosen })
+    move({ t: 'play', ids: chosen })
     setChosen([])
   }
   const pass = () => {
     if (!mayPass) return
-    send({ t: 'pass' })
+    move({ t: 'pass' })
     setChosen([])
   }
   const nextHint = () => {
@@ -319,7 +363,7 @@ export default function DouDizhu() {
     const onKey = (e: KeyboardEvent) => {
       if (refusal || e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement)?.closest?.('input, textarea, button, a')) return
       const k = e.key.toLowerCase()
-      if (myTurn && phase === 'bid' && /^[0-3]$/.test(k)) send({ t: 'bid', n: Number(k) })
+      if (myTurn && phase === 'bid' && /^[0-3]$/.test(k)) move({ t: 'bid', n: Number(k) })
       else if (myTurn && phase === 'play') {
         if (k === 'enter') playChosen()
         else if (k === ' ') {
@@ -391,9 +435,9 @@ export default function DouDizhu() {
       {myTurn && !player?.auto && phase === 'bid' && (
         // Upright on a phone, two by two: the foot's middle leaves room for 托管 at its left.
         <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'grid grid-cols-2 gap-2.5 sm:flex sm:justify-center'}>
-          <Action onClick={() => send({ t: 'bid', n: 0 })} hint="0">不叫</Action>
+          <Action onClick={() => move({ t: 'bid', n: 0 })} hint="0">不叫</Action>
           {[1, 2, 3].map((n) => (
-            <Action key={n} tinted={n === 3} onClick={() => send({ t: 'bid', n })} disabled={n <= Math.max(0, ...(snap?.bids.map((b) => b ?? 0) ?? [0]))} hint={String(n)}>
+            <Action key={n} tinted={n === 3} onClick={() => move({ t: 'bid', n })} disabled={n <= Math.max(0, ...(snap?.bids.map((b) => b ?? 0) ?? [0]))} hint={String(n)}>
               {n} 分
             </Action>
           ))}
