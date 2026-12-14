@@ -53,11 +53,11 @@ const FAN = [-24, -6, 12]
  * same label all along: a new number shows at once, not coming in as a button's new label does (GlassSwap). Each
  * digit in a slot of its own, one figure wide, centred: the tens stay put while the units change.
  */
-const ClockFace = createContext({ left: 0, mine: false })
+const ClockFace = createContext({ left: 0 })
 function ClockDigits() {
-  const { left, mine } = useContext(ClockFace)
+  const { left } = useContext(ClockFace)
   return (
-    <span className={`flex ${mine ? 'text-sky-700 dark:text-sky-400' : ''}`}>
+    <span className="flex">
       {Array.from(String(left), (d, i) => (
         <span key={i} className="w-[1ch] text-center">
           {d}
@@ -628,9 +628,9 @@ export default function DouDizhu() {
             return (
               <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: at.x, top: at.y }} aria-live="off">
                 {/* A round glass button as the kit draws one, clear over the table (redrawn as plays land under it: clockGlass);
-                    a tap on it does nothing but the glass's own answer. Its number in the accent on the player's turn. */}
-                <ClockFace value={{ left: turnLeft, mine: myTurn }}>
-                  <GlassButton ref={clockGlass} size="lg" className="pointer-events-auto w-12 !px-0 font-num text-[19px] font-bold" onClick={() => {}} aria-label={`剩余 ${turnLeft} 秒`}>
+                    a tap on it does nothing but the glass's own answer. On the player's turn, tinted glass in the accent, its arrow in the same colour. */}
+                <ClockFace value={{ left: turnLeft }}>
+                  <GlassButton ref={clockGlass} size="lg" material={myTurn ? 'tinted' : 'clear'} className={`pointer-events-auto w-12 !px-0 font-num text-[19px] font-bold ${myTurn ? ACCENT : ''}`} onClick={() => {}} aria-label={`剩余 ${turnLeft} 秒`}>
                     <ClockDigits />
                   </GlassButton>
                 </ClockFace>
