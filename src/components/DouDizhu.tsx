@@ -20,6 +20,7 @@ import type { DdzInfo, FromDdz, ToDdz } from '@/cards/ddzNet'
 import { BASE, KIND_NAME, SEATS, readAs, canPlay, type Combo, type Snap, type TableEvent } from '@/cards/doudizhu'
 import type { Card } from '@/cards/deck'
 import { START } from '@/cards/net'
+import { along, swept } from '@/cards/sweep'
 import { createDdz, ddzToGoBackTo, lastDdz } from '@/cards/online'
 import { setSound } from '@/cards/sound'
 import { RoomLink, userId } from '@/game/room'
@@ -117,7 +118,7 @@ export default function DouDizhu() {
     return () => ro.disconnect()
   }, [sideways])
   /** A finger drawn across the hand: the cards it has passed, and whether it chooses them or puts them back. */
-  const sweep = useRef<{ seen: Set<number>; choose: boolean } | null>(null)
+  const sweep = useRef<{ seen: Set<number>; choose: boolean; x: number; y: number } | null>(null)
 
   const seat = info?.seat ?? -1
   const live = info?.phase === 'bid' || info?.phase === 'play'
@@ -268,17 +269,25 @@ export default function DouDizhu() {
     const id = room.current?.pick(e.clientX, e.clientY) ?? null
     if (id === null) return
     const choose = !chosen.includes(id)
-    sweep.current = { seen: new Set([id]), choose }
+    sweep.current = { seen: new Set([id]), choose, x: e.clientX, y: e.clientY }
     toggle(id, choose)
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
     const s = sweep.current
-    const id = room.current?.pick(e.clientX, e.clientY) ?? null
-    if (e.pointerType === 'mouse' && !s) e.currentTarget.style.cursor = id !== null ? 'pointer' : ''
-    if (!s || id === null || s.seen.has(id)) return
-    s.seen.add(id)
-    toggle(id, s.choose)
+    const r = room.current
+    if (!s) {
+      if (e.pointerType === 'mouse') e.currentTarget.style.cursor = r?.pick(e.clientX, e.clientY) != null ? 'pointer' : ''
+      return
+    }
+    if (!r) return
+    // Every point of the way since the last event (a fast finger moves far between two), each card on it once.
+    const way = e.nativeEvent.getCoalescedEvents?.() ?? []
+    for (const p of way.length ? way : [e.nativeEvent]) {
+      for (const id of swept(s.seen, along(s.x, s.y, p.clientX, p.clientY, 6), (x, y) => r.pick(x, y))) toggle(id, s.choose)
+      s.x = p.clientX
+      s.y = p.clientY
+    }
   }
   const onUp = () => {
     sweep.current = null
