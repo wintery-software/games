@@ -3,6 +3,18 @@
 @theme {
   --font-sans: "Geist", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
+  /* Counts and clocks on a card table: Inter's digits, proportional (a plain 1). */
+  --font-num: "Inter", "Geist", ui-sans-serif, system-ui, sans-serif;
+}
+
+/* Inter Bold, its ten digits only (SIL Open Font License: fonts/Inter-OFL.txt). */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/inter-700-digits.woff2") format("woff2");
+  unicode-range: U+0030-0039;
 }
 
 /* A phone held sideways: a landscape screen too short for the layout of a computer's. Every game has its own

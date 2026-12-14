@@ -529,7 +529,7 @@ export default function DouDizhu() {
             return (
               at && (
                 <div key={s} className="pointer-events-none absolute -translate-x-1/2" style={{ left: at.x, top: at.y + 4 }} aria-label={`${n} 张`}>
-                  <GlassCard className="rounded-full px-2.5 py-0.5 text-[15px] font-semibold tabular-nums">{n}</GlassCard>
+                  <GlassCard className="rounded-full px-2.5 py-0.5 font-num text-[15px] font-bold">{n}</GlassCard>
                 </div>
               )
             )
@@ -544,7 +544,7 @@ export default function DouDizhu() {
             return (
               at && (
                 <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: at.x, top: at.y }} aria-live="off">
-                  <GlassCard material={myTurn ? 'tinted' : 'clear'} className={`min-w-12 rounded-full px-3 py-1 text-center text-[17px] font-semibold tabular-nums ${myTurn ? ACCENT : ''}`}>{turnLeft}</GlassCard>
+                  <GlassCard material={myTurn ? 'tinted' : 'clear'} className={`min-w-12 rounded-full px-3 py-1 text-center font-num text-[17px] font-bold ${myTurn ? ACCENT : ''}`}>{turnLeft}</GlassCard>
                 </div>
               )
             )

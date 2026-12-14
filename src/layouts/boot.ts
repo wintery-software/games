@@ -20,7 +20,7 @@ export function booted() {
  * and changed. (The Chinese face holds just the site's own characters, Layout.astro, so it is small.)
  */
 export function fontsReady() {
-  const faces = [...['400', '500', '600'].flatMap((w) => [`${w} 16px Geist`, `${w} 16px "Noto Sans SC"`]), '400 16px "Geist Mono"']
+  const faces = [...['400', '500', '600'].flatMap((w) => [`${w} 16px Geist`, `${w} 16px "Noto Sans SC"`]), '400 16px "Geist Mono"', '700 16px Inter']
   // İş: the glass measures its text by these (liquid-glass/dom-snapshot.ts), in a file of their own.
   return Promise.all(faces.map((f) => document.fonts.load(f, 'Aa0İş中').catch(() => []))).then(() => document.fonts.ready)
 }
