@@ -37,6 +37,7 @@ import { OFF, devFps } from './devFps'
 import { DEV_PANEL } from './devTools'
 import { PASSES, gpuTimer, type Time } from './gpuTimer'
 import type { RenderingKey, RenderingValues } from './rendering'
+import { shareTransmission } from './transmission'
 
 // The grade's curve, as a film camera's: AgX, which rolls bright colours off towards white as film does
 // (and keeps a saturated green from going flat and electric), then an S-curve for contrast, deeper
@@ -278,6 +279,8 @@ export class Post {
     this.drawn.resolveStencilBuffer = false
     this.drawn.storeMultisampledDepthBuffer = false
     this.scene = scene
+    // What see-through things show through them is filled from the scene's own opaque things, not drawn again.
+    shareTransmission(gl, scene, this.drawn)
     // The composer's picture stays in its buffer, for the grade to go over again each frame (see present).
     this.composer.renderToScreen = false
     this.composer.addPass(new RenderPass(scene, camera))
