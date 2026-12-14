@@ -234,6 +234,9 @@ export class Post {
 
   /** Whether the camera moved since the picture before (see aim). */
   private cameraMoved = false
+  /** With the occlusion off, the scene's depth for the camera's smear, drawn only while the camera moves (see drawDepth). */
+  private depth: THREE.WebGLRenderTarget | null = null
+  private depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false })
   /** Waits for the picture to rest, for the glass over it to read it again (see glassSettle.ts). */
   private settling = 0
 
@@ -417,8 +420,8 @@ export class Post {
 
   /**
    * The camera's smear for this picture: how far it went since the last (from the depth the occlusion
-   * has), for the share of it the shutter was open. None with the occlusion off (no depth), with reduced
-   * motion, or after a pause (the last picture is too old to say how fast it goes).
+   * has, or with the occlusion off a depth of its own: drawDepth), for the share of it the shutter was
+   * open. None with reduced motion, or after a pause (the last picture is too old to say how fast it goes).
    */
   private aim() {
     const g = this.gradeMat.uniforms
@@ -427,15 +430,37 @@ export class Post {
     const cam = this.camera
     const view = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
     this.cameraMoved = !view.equals(this.seen)
-    const moved = this.seenAt > 0 && gap < 100 && !this.still && this.ao.enabled && this.cameraMoved
+    const moved = this.seenAt > 0 && gap < 100 && !this.still && this.cameraMoved
     g.motion.value = moved ? (CAMERA_SMEAR * Math.min(gap, 1000 / this.values.shutter)) / gap : 0
     if (moved) {
-      g.tDepth.value = this.ao.depthTexture
+      g.tDepth.value = this.ao.enabled ? this.ao.depthTexture : this.drawDepth()
       g.unproject.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse)
       g.reproject.value.copy(this.seen)
     }
     this.seen.copy(view)
     this.seenAt = now
+  }
+
+  /** The scene's depth, at half size (as the occlusion's): only what it hides, no colour, no shadows worked out again. */
+  private drawDepth() {
+    const size = this.gl.getDrawingBufferSize(new THREE.Vector2())
+    const w = Math.max(1, Math.round(size.x / 2))
+    const h = Math.max(1, Math.round(size.y / 2))
+    if (!this.depth) this.depth = new THREE.WebGLRenderTarget(w, h, { depthTexture: new THREE.DepthTexture(w, h) })
+    else if (this.depth.width !== w || this.depth.height !== h) this.depth.setSize(w, h)
+    const shadows = this.gl.shadowMap
+    const auto = shadows.autoUpdate
+    const due = shadows.needsUpdate
+    shadows.autoUpdate = false
+    shadows.needsUpdate = false
+    const was = this.scene.overrideMaterial
+    this.scene.overrideMaterial = this.depthOnly
+    this.gl.setRenderTarget(this.depth)
+    this.gl.render(this.scene, this.camera)
+    this.scene.overrideMaterial = was
+    shadows.autoUpdate = auto
+    shadows.needsUpdate = due
+    return this.depth.depthTexture
   }
 
   /**
@@ -592,6 +617,8 @@ export class Post {
 
   dispose() {
     clearTimeout(this.settling)
+    this.depth?.dispose()
+    this.depthOnly.dispose()
     this.ao.dispose()
     this.bloom.dispose()
     this.grade.dispose()
