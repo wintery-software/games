@@ -87,6 +87,8 @@ const BANK_STEP_COMPACT = 42
 const BANK_MID = 7.5
 const BANK_COLS = 8
 const BANK_COLS_COMPACT = 6
+/** The most rows of them: past the third, they would be on the armrest (see tick: coloured up). */
+const BANK_ROWS = 3
 /** Tallest a stack of the player's own gets before another is started beside it. */
 const BANK_STACK = 20
 /** A chip's own way, to or off a stack (ms). */
@@ -542,7 +544,7 @@ export class Room {
     const z0 = reach ? DEALER[1] - CARD_H * 0.9 : TRAY.z - 30
     // (And every row of the player's own chips past the first one or two.)
     const rows = this.framedRows
-    const key = `${w}x${h}:${rows}:${this.me}:${whole}:${reach}`
+    const key = `${w}x${h}:${top}:${bottom}:${rows}:${this.me}:${whole}:${reach}`
     const extra = tryExtra ?? (this.rowRoom.key === key ? this.rowRoom.extra : 0)
     const z1 = BANK_Z + (this.o.compact ? 106 : 60) + extra
     const target = new THREE.Vector3(0, 0, (z0 + z1) / 2 + 10)
@@ -643,8 +645,11 @@ export class Room {
         // The far end of a hand of three, laid out in front of the circle (see cardPose).
         near(-CARD_W, SEAT[1] - 51 - CARD_H + 2 * FAN[1]),
         near(CARD_W + 2 * FAN[0], SEAT[1] - 51 - CARD_H + 2 * FAN[1]),
+        // Every one of the player's own chips: the first row's and the last row's ends, the whole width across.
+        near(x0 - CHIP_D / 2, BANK_Z - CHIP_D / 2),
+        near(x0 + (this.bankAcross() - 1) * this.bankStep() + CHIP_D / 2, BANK_Z - CHIP_D / 2),
         near(x0 - CHIP_D / 2, BANK_Z + (rows - 1) * BANK_ROW + CHIP_D / 2),
-        near(x0 + (Math.min(4, this.bankAcross()) - 1) * this.bankStep() + CHIP_D / 2, BANK_Z + (rows - 1) * BANK_ROW + CHIP_D / 2),
+        near(x0 + (this.bankAcross() - 1) * this.bankStep() + CHIP_D / 2, BANK_Z + (rows - 1) * BANK_ROW + CHIP_D / 2),
       ]
       const box = () => {
         cam.updateProjectionMatrix()
@@ -810,8 +815,9 @@ export class Room {
     return { pos: cam.position.clone(), quat: cam.quaternion.clone(), off: [cam.view?.offsetX ?? 0, cam.view?.offsetY ?? 0] as [number, number], fov: cam.fov, t0: performance.now() }
   }
 
-  /** The picture taken again, as the `whole` option now has it. */
-  refit() {
+  /** The picture taken again, as the `whole` option (or the insets) now have it; `glide`: gliding there. */
+  refit(glide = false) {
+    if (glide && this.compiled && !this.o.still && !this.glide) this.glide = this.glideFrom()
     this.frame(this.size.w, this.size.h)
     this.dirty = true
   }
@@ -874,12 +880,17 @@ export class Room {
     return this.o.compact ? BANK_STEP_COMPACT : BANK_STEP
   }
 
-  /** The rows of the player's own chips. */
+  /** The rows of the player's own chips (never more than BANK_ROWS: see tick). */
   private bankRows() {
     if (this.me === null) return 1
+    return Math.min(BANK_ROWS, Math.max(1, Math.ceil(this.bankColumns(this.me) / this.bankAcross())))
+  }
+
+  /** The places a seat's own stacks take, up to the last one used. */
+  private bankColumns(s: number) {
     let n = 0
-    for (const [k, list] of this.chips) if (list.length && k.startsWith(`${this.me}/bank:`)) n = Math.max(n, Number(k.slice(k.indexOf(':') + 1)) + 1)
-    return Math.max(1, Math.ceil(n / this.bankAcross()))
+    for (const [k, list] of this.chips) if (list.length && k.startsWith(`${s}/bank:`)) n = Math.max(n, Number(k.slice(k.indexOf(':') + 1)) + 1)
+    return n
   }
 
   /**
@@ -1839,6 +1850,14 @@ export class Room {
       this.breathAt = now
       if (!this.o.still) this.dirty = true
     }
+    // More stacks than three rows hold (a win paid in the tray's chips, a thousand at most, many of them): once the
+    // table is still, changed for the fewest chips that make it, as the dealer colours a player up.
+    if (!this.playing && !this.queue.length)
+      for (let s = 0; s < SEAT_COUNT; s++)
+        if (this.bankColumns(s) > this.bankAcross() * BANK_ROWS) {
+          this.setBank(s, this.bankSum(s))
+          if (this.o.sound !== false) chipSound(2, 0)
+        }
     // The player's chips grown by a row: the picture moved to have every row, gliding there (down by one: once the
     // table is still, not back and forth as change is made).
     const rows = this.me === null ? this.framedRows : this.bankRows()

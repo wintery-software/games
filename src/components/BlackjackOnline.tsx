@@ -185,6 +185,24 @@ export default function BlackjackOnline() {
   // A phone held sideways: the other seats and the controls in columns either side (see the top of this file).
   const sideways = useLandscapePhone()
   useEffect(() => room.current?.refit(), [crowd, sideways])
+  // The controls' height over the table, upright, the most it has been at this size of the screen (see insets): the
+  // picture moved up, gliding, when they grow past it.
+  const footRef = useRef(0)
+  useEffect(() => {
+    const c = controls.current
+    if (!c || sideways) return
+    let size = ''
+    const ro = new ResizeObserver(() => {
+      const now = `${innerWidth}x${innerHeight}`
+      if (now !== size) (size = now), (footRef.current = 0)
+      const foot = Math.ceil(innerHeight - c.getBoundingClientRect().top)
+      if (foot <= footRef.current) return
+      footRef.current = foot
+      room.current?.refit(true)
+    })
+    ro.observe(c)
+    return () => ro.disconnect()
+  }, [sideways])
   // A new seat is seen from its own place (the room puts the camera back itself).
   useEffect(() => setLooked(false), [seat])
   const mine = seat >= 0 ? (snap?.seats[seat] ?? null) : null
@@ -601,7 +619,9 @@ export default function BlackjackOnline() {
               // the controls'.
               if (isLandscapePhone())
                 return { top: (r ? r.top : 8) + 8, bottom: pad, left: (r ? (crowdRef.current ? r.right : r.left) : 60) + 8, right: c ? w - c.getBoundingClientRect().left : SIDE }
-              return { top: (r ? (crowdRef.current ? r.bottom : r.top) : 120) + 8, bottom: CONTROLS + pad }
+              // (As high as the controls are, or have been at this size: a row of them may wrap, the clock's pill
+              // beside the totals; never under them, and not in and out again as they come and go.)
+              return { top: (r ? (crowdRef.current ? r.bottom : r.top) : 120) + 8, bottom: Math.max(CONTROLS + pad, footRef.current) }
             }}
             reach={470}
             tilt={tilt}
