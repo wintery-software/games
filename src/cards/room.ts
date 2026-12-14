@@ -75,11 +75,18 @@ const FAN: [number, number] = [15, -19]
 /** The dealer's first card, and the step to the next. */
 const DEALER: [number, number] = [-52, -186]
 const DEALER_STEP = 42
-/** The player's chips, in a row near the armrest (at a full table, in rows of four: a seat's own width). */
+/**
+ * The player's chips, in rows near the armrest, the first at BANK_Z, each row BANK_ROW nearer the player: eight to a
+ * row BANK_STEP apart centred at BANK_MID (at a full table, six closer together, a seat's own width, centred on it),
+ * fewer if the picture is narrower. Three rows have room for every value's stack.
+ */
 const BANK_Z = 238
-const BANK_X0 = -150
+const BANK_ROW = 46
 const BANK_STEP = 45
-const BANK_X0_COMPACT = -68
+const BANK_STEP_COMPACT = 42
+const BANK_MID = 7.5
+const BANK_COLS = 8
+const BANK_COLS_COMPACT = 6
 /** Tallest a stack of the player's own gets before another is started beside it. */
 const BANK_STACK = 20
 /** Between the chips the dealer counts out to a player given chips again (领取), one after another (ms). */
@@ -298,7 +305,7 @@ export type RoomOptions = {
   seat?: number | null
   /** The whole table in the picture, from the middle, for a picture this size (CSS px): every seat in sight. */
   whole?: (w: number, h: number) => boolean
-  /** Each player's chips in rows of four, in their own seat's width: for a table with other players at it. */
+  /** Each player's chips in rows of six, in their own seat's width: for a table with other players at it. */
   compact?: boolean
   /** The device's lean, read each frame (see src/game/tilt.ts): the camera moves with it, by the rig's lean. */
   tilt?: { x: number; y: number }
@@ -357,6 +364,12 @@ export class Room {
   private viewBack = false
   /** The camera's own turn, as framed (before the player's). */
   private framed = 0
+  /** The most columns of the player's own chips the picture has room for across it, in close (see frame). */
+  private bankFit = Infinity
+  /** The rows of the player's own chips the picture is framed for (see tick). */
+  private framedRows = 1
+  /** How much farther (mm) the picture reaches toward the player to have all of them, for a picture (its key). */
+  private rowRoom = { key: '', extra: 0 }
   private lastTick = 0
   /** The camera as it was when the seat changed, gliding from there to its new place (see setSeat). */
   /** When the offered seats' glow was last made new (see OFFER_BREATH_FRAME_MS). */
@@ -488,7 +501,7 @@ export class Room {
    * what matters in the picture — on a wide screen the whole table from the shoe to the discards,
    * on a narrow one the dealer's cards, the circle and the player's chips.
    */
-  private frame(w: number, h: number) {
+  private frame(w: number, h: number, again = false, tryExtra?: number): void {
     const cam = this.camera
     cam.fov = T.fov
     // From behind the player's own seat (the middle one's view, turned round the arc to it), or from the middle.
@@ -515,7 +528,11 @@ export class Room {
     // the middle seat, then turned round the arc to the player's own (below): every seat seen from the same
     // height and distance, as a player sits at each the same.
     const z0 = reach ? DEALER[1] - CARD_H * 0.9 : TRAY.z - 30
-    const z1 = BANK_Z + (this.o.compact ? 106 : 60)
+    // (And every row of the player's own chips past the first one or two.)
+    const rows = this.framedRows
+    const key = `${w}x${h}:${rows}:${this.me}:${whole}:${reach}`
+    const extra = tryExtra ?? (this.rowRoom.key === key ? this.rowRoom.extra : 0)
+    const z1 = BANK_Z + (this.o.compact ? 106 : 60) + extra
     const target = new THREE.Vector3(0, 0, (z0 + z1) / 2 + 10)
     const tall = Math.min(1, Math.max(0, (1.2 - aspect) / 0.6))
     const up = T.elevation + (T.elevationTall - T.elevation) * tall
@@ -572,6 +589,30 @@ export class Room {
     }
     cam.setViewOffset(w, h, (-across * w) / 2, (shift * h) / 2, w, h)
     cam.updateMatrixWorld()
+    // In close, the player's chips in no more columns than the picture has across (more rows instead, nearer
+    // them): seen from the player's own view, not as they look round.
+    if (this.view === 0) this.fitBank(reach && this.me !== null ? (mid: number, n: number) => {
+      const room = (k: number) => {
+        const x1 = mid - ((k - 1) * this.bankStep()) / 2 - CHIP_D / 2
+        const x2 = mid + ((k - 1) * this.bankStep()) / 2 + CHIP_D / 2
+        for (const [x, y, z] of [[x1, 0, BANK_Z], [x2, 0, BANK_Z], [x1, BANK_STACK * CHIP_T, BANK_Z + (rows - 1) * BANK_ROW], [x2, BANK_STACK * CHIP_T, BANK_Z + (rows - 1) * BANK_ROW]]) {
+          const [px, pz] = turned(a, x, z)
+          const q = new THREE.Vector3(px, y, pz).project(cam)
+          if (q.x < xl * 0.96 || q.x > xr * 0.96) return false
+        }
+        return true
+      }
+      let k = n
+      while (k > 3 && !room(k)) k--
+      return k
+    } : null)
+    // ... and every row of them in the clear part of the picture: if the last is below it, the picture reaching
+    // farther toward the player, a step at a time (worked out once for each picture and number of rows).
+    if (reach && this.me !== null && this.view === 0 && this.rowRoom.key !== key) {
+      const [px, pz] = turned(a, this.o.compact ? 0 : BANK_MID, BANK_Z + (rows - 1) * BANK_ROW + CHIP_D / 2)
+      if (new THREE.Vector3(px, 0, pz).project(cam).y < yb + 0.03 && extra < 240) return this.frame(w, h, again, extra + 20)
+      this.rowRoom = { key, extra }
+    }
     // In close from a seat off the middle, the dealer's cards lie off to one side and farther off: the camera
     // stays where it is, as high as from any seat, turns its head to have them and the player's own place
     // (the circle, the cards in front of it and the chips) in the middle of the picture, as the player
@@ -581,7 +622,7 @@ export class Room {
         const [px, pz] = turned(a, x, z)
         return new THREE.Vector3(px, 0, pz)
       }
-      const x0 = this.o.compact ? BANK_X0_COMPACT : BANK_X0
+      const x0 = this.bankX0()
       const keep = [
         new THREE.Vector3(DEALER[0] - CARD_W / 2, 0, DEALER[1] - CARD_H / 2),
         new THREE.Vector3(DEALER[0] + 3 * DEALER_STEP + CARD_W / 2, 0, DEALER[1] - CARD_H / 2),
@@ -590,8 +631,8 @@ export class Room {
         // The far end of a hand of three, laid out in front of the circle (see cardPose).
         near(-CARD_W, SEAT[1] - 51 - CARD_H + 2 * FAN[1]),
         near(CARD_W + 2 * FAN[0], SEAT[1] - 51 - CARD_H + 2 * FAN[1]),
-        near(x0 - CHIP_D / 2, BANK_Z + CHIP_D / 2),
-        near(x0 + 3 * BANK_STEP + CHIP_D / 2, BANK_Z + CHIP_D / 2),
+        near(x0 - CHIP_D / 2, BANK_Z + (rows - 1) * BANK_ROW + CHIP_D / 2),
+        near(x0 + (Math.min(4, this.bankAcross()) - 1) * this.bankStep() + CHIP_D / 2, BANK_Z + (rows - 1) * BANK_ROW + CHIP_D / 2),
       ]
       const box = () => {
         cam.updateProjectionMatrix()
@@ -652,6 +693,11 @@ export class Room {
     cam.updateMatrixWorld()
     if (this.glide) this.glide.to = { pos: cam.position.clone(), quat: cam.quaternion.clone(), off: [cam.view!.offsetX, cam.view!.offsetY], fov: cam.fov }
     this.glideTo(w, h)
+    // Framed for one number of rows, laid out in another (the columns changed): framed again, once.
+    if (!again && this.me !== null && this.bankRows() !== rows) {
+      this.framedRows = this.bankRows()
+      this.frame(w, h, true)
+    }
   }
 
   /**
@@ -737,14 +783,19 @@ export class Room {
   /** The picture is taken from this seat now (null: from the middle, the whole table). */
   setSeat(s: number | null) {
     if (s === this.me) return
-    const cam = this.camera
     // From where it is now (once there is a picture: not as the table first opens).
-    if (this.compiled && !this.o.still) this.glide = { pos: cam.position.clone(), quat: cam.quaternion.clone(), off: [cam.view?.offsetX ?? 0, cam.view?.offsetY ?? 0], fov: cam.fov, t0: performance.now() }
+    if (this.compiled && !this.o.still) this.glide = this.glideFrom()
     this.me = s
     this.view = 0
     this.viewBack = false
     this.frame(this.size.w, this.size.h)
     this.dirty = true
+  }
+
+  /** A glide from where the camera is now (see glideTo). */
+  private glideFrom() {
+    const cam = this.camera
+    return { pos: cam.position.clone(), quat: cam.quaternion.clone(), off: [cam.view?.offsetX ?? 0, cam.view?.offsetY ?? 0] as [number, number], fov: cam.fov, t0: performance.now() }
   }
 
   /** The picture taken again, as the `whole` option now has it. */
@@ -790,11 +841,47 @@ export class Room {
       default: {
         // The player's own: column j of the row by the armrest.
         const col = Number(j)
-        const across = this.o.compact ? 4 : 8
-        at = [(this.o.compact ? BANK_X0_COMPACT : BANK_X0) + (col % across) * BANK_STEP, BANK_Z + Math.floor(col / across) * 46]
+        const across = this.bankAcross()
+        at = [this.bankX0() + (col % across) * this.bankStep(), BANK_Z + Math.floor(col / across) * BANK_ROW]
       }
     }
     return turned(SEATS[Number(seat)], ...at)
+  }
+
+  /** Columns in each row of the player's own chips (see BANK_COLS). */
+  private bankAcross() {
+    return Math.min(this.o.compact ? BANK_COLS_COMPACT : BANK_COLS, this.bankFit)
+  }
+
+  /** The first column's x. */
+  private bankX0() {
+    return (this.o.compact ? 0 : BANK_MID) - ((this.bankAcross() - 1) * this.bankStep()) / 2
+  }
+
+  private bankStep() {
+    return this.o.compact ? BANK_STEP_COMPACT : BANK_STEP
+  }
+
+  /** The rows of the player's own chips. */
+  private bankRows() {
+    if (this.me === null) return 1
+    let n = 0
+    for (const [k, list] of this.chips) if (list.length && k.startsWith(`${this.me}/bank:`)) n = Math.max(n, Number(k.slice(k.indexOf(':') + 1)) + 1)
+    return Math.max(1, Math.ceil(n / this.bankAcross()))
+  }
+
+  /**
+   * The columns the picture has room for (`fit`, for a row centred at mid and the most there may be; null: as
+   * many as there may be): if that changes, every player's chips moved to their places at once.
+   */
+  private fitBank(fit: ((x0: number, n: number) => number) | null) {
+    const k = fit ? fit(this.o.compact ? 0 : BANK_MID, this.o.compact ? BANK_COLS_COMPACT : BANK_COLS) : Infinity
+    const was = this.bankAcross()
+    this.bankFit = k
+    if (this.bankAcross() === was) return
+    const now = performance.now()
+    for (const [key, list] of this.chips) if (key.includes('/bank') && list.length) this.restack(key, list, 1, now, true)
+    this.dirty = true
   }
 
   /** The number of hands at a seat, in what is shown. */
@@ -1699,6 +1786,15 @@ export class Room {
       this.rings[0].material.emissiveIntensity = (OFFER_GLOW[0] + (OFFER_GLOW[1] - OFFER_GLOW[0]) * k) * T.seatGlow
       this.breathAt = now
       if (!this.o.still) this.dirty = true
+    }
+    // The player's chips grown by a row: the picture moved to have every row, gliding there (down by one: once the
+    // table is still, not back and forth as change is made).
+    const rows = this.me === null ? this.framedRows : this.bankRows()
+    if (rows > this.framedRows || (rows < this.framedRows && !this.playing && !this.queue.length)) {
+      this.framedRows = rows
+      if (this.compiled && !this.o.still && !this.glide) this.glide = this.glideFrom()
+      this.frame(this.size.w, this.size.h)
+      this.dirty = true
     }
     // Gliding to a new seat: partway to where it was framed (not framed again each frame: that reads the
     // page's layout, which the glass over it has just written to).
