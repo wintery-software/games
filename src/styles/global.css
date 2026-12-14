@@ -28,10 +28,21 @@
 
 /* The site is a full-screen app: no touch on it is the browser's (no pan, pinch or double-tap zoom, pull to refresh;
    html and body are overscroll-none in Layout.astro, and Safari's pinch is stopped there). A scroll container in it,
-   such as a menu, still scrolls. */
+   such as a menu, still scrolls. Nothing is selected, called out or flashed by a press, and a long press opens no
+   menu (Layout.astro); only a field takes text. */
 body {
   touch-action: none;
   -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+input,
+textarea,
+[contenteditable] {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
 }
 html {
   -webkit-text-size-adjust: 100%;

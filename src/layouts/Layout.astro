@@ -37,6 +37,10 @@ const han = [...new Set(Object.values(sources).join('').match(/[\u3000-\u303f\u4
     <script is:inline>
       // Safari pinches the page whatever touch-action says (global.css): never on this site.
       for (const kind of ['gesturestart', 'gesturechange']) document.addEventListener(kind, (e) => e.preventDefault(), { passive: false })
+      // Nor a menu for a long press, but in a field (copy, paste).
+      document.addEventListener('contextmenu', (e) => {
+        if (!(e.target instanceof Element && e.target.closest('input, textarea, [contenteditable]'))) e.preventDefault()
+      })
     </script>
     <script is:inline>
       // The browser's offer to install the site comes before the page's own code has run: kept here for components/Install.tsx.
