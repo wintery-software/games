@@ -572,9 +572,9 @@ export default function DouDizhu() {
             const r = room.current
             const at = r?.middle()
             if (!r || !at || !info) return null
-            const to = r.seatAt(info.turn)
-            // The arrow turns the short way round to the next player.
-            const deg = (Math.atan2(to.x - at.x, at.y - to.y) * 180) / Math.PI
+            // The arrow points due west to the player on the left, due east to the one on the right, due south to the
+            // player; it turns the short way round to the next.
+            const deg = info.turn === leftSeat ? -90 : info.turn === right ? 90 : 180
             arrow.current += ((((deg - arrow.current) % 360) + 540) % 360) - 180
             return (
               <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: at.x, top: at.y }} aria-live="off">
