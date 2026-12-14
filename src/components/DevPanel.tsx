@@ -264,22 +264,23 @@ function DevPanel({ config }: { config: DevConfig }) {
             <button type="button" className={button} disabled={!offDefault} title="全部改回代码中的默认值，并写入 JSON 文件" onClick={reset}>
               恢复默认值
             </button>
-            <button
-              type="button"
-              className={button}
-              onClick={() => {
-                setFpsShown(!fps)
-                setFps(!fps)
-              }}
-            >
-              {fps ? '隐藏帧率' : '显示帧率'}
-            </button>
             {actions.map((a) => (
               <button key={a.label} type="button" className={button} title={a.title} onClick={a.run}>
                 {a.label}
               </button>
             ))}
             {status && <span className="text-slate-400">{status}</span>}
+          </div>
+          <div className="mb-3 flex items-center justify-between">
+            <span>帧率</span>
+            <Switch
+              on={fps}
+              label="帧率"
+              onChange={(on) => {
+                setFpsShown(on)
+                setFps(on)
+              }}
+            />
           </div>
           {tunables.map((t) => {
             const groups = [...new Set(keys(t).map((k) => t.knobs[k].group))]
@@ -297,20 +298,35 @@ function DevPanel({ config }: { config: DevConfig }) {
                         const knob = t.knobs[k]
                         const v = values[t.name][k]
                         const off = v !== t.defaults[k]
+                        const back = off && (
+                          <button type="button" className="text-slate-400 hover:text-slate-100" title={`改回默认值 ${shown(knob.step, t.defaults[k])}`} onClick={() => set(t, k, t.defaults[k])}>
+                            ↺
+                          </button>
+                        )
+                        const name = (
+                          <span className={off ? 'text-sky-300' : ''}>
+                            {knob.label}
+                            {v !== t.saved[k] ? ' •' : ''}
+                          </span>
+                        )
+                        // An on/off setting: its name, and a switch at the right.
+                        if (knob.switch)
+                          return (
+                            <div key={k} className="mb-1 flex items-center justify-between">
+                              {name}
+                              <span className="flex items-center gap-2">
+                                {back}
+                                <Switch on={v === 1} label={knob.label} onChange={(on) => set(t, k, on ? 1 : 0)} />
+                              </span>
+                            </div>
+                          )
                         return (
                           <label key={k} className="mb-1 block">
                             <span className="flex justify-between">
-                              <span className={off ? 'text-sky-300' : ''}>
-                                {knob.label}
-                                {v !== t.saved[k] ? ' •' : ''}
-                              </span>
+                              {name}
                               <span className="flex gap-2 tabular-nums">
                                 {shown(knob.step, v)}
-                                {off && (
-                                  <button type="button" className="text-slate-400 hover:text-slate-100" title={`改回默认值 ${shown(knob.step, t.defaults[k])}`} onClick={() => set(t, k, t.defaults[k])}>
-                                    ↺
-                                  </button>
-                                )}
+                                {back}
                               </span>
                             </span>
                             <input type="range" className="w-full accent-sky-300" min={knob.min} max={knob.max} step={knob.step} value={v} onChange={(e) => set(t, k, Number(e.target.value))} />
@@ -325,5 +341,14 @@ function DevPanel({ config }: { config: DevConfig }) {
         </div>
       )}
     </div>
+  )
+}
+
+/** An on/off setting: a plain switch, drawn by hand as the rest of the panel is (no motion: it costs nothing to draw). */
+function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} className={`relative h-4 w-7 shrink-0 rounded-full ${on ? 'bg-sky-400' : 'bg-slate-700'}`} onClick={() => onChange(!on)}>
+      <span className={`absolute top-0.5 size-3 rounded-full bg-white ${on ? 'left-3.5' : 'left-0.5'}`} />
+    </button>
   )
 }

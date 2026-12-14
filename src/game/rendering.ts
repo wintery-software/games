@@ -34,7 +34,7 @@ const RENDERING_KNOBS = {
   shadowSoft: { group: '阴影', label: '边缘柔化 (mm)', value: 8, min: 0, max: 40, step: 0.5 },
   shadowDark: { group: '阴影', label: '浓度', value: 1, min: 0, max: 1, step: 0.01 },
 
-  ao: { group: '环境光遮蔽与泛光', label: '环境光遮蔽 · 开关', value: 1, min: 0, max: 1, step: 1 },
+  ao: { group: '环境光遮蔽与泛光', label: '环境光遮蔽 · 开关', value: 1, min: 0, max: 1, step: 1, switch: true },
   aoRadius: { group: '环境光遮蔽与泛光', label: '环境光遮蔽 · 半径 (mm)', value: 40, min: 5, max: 150, step: 1 },
   aoThickness: { group: '环境光遮蔽与泛光', label: '环境光遮蔽 · 厚度 (mm)', value: 20, min: 1, max: 100, step: 1 },
   bloom: { group: '环境光遮蔽与泛光', label: '泛光 · 强度', value: 0.28, min: 0, max: 2, step: 0.01 },
