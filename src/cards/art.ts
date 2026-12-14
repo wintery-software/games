@@ -21,9 +21,6 @@ export const CHIP_T = 3.3
 const INK_RED = '#c8102e'
 const INK_BLACK = '#16161a'
 const PAPER = '#fbfaf5'
-const GOLD = '#e2b13c'
-const BLUE = '#23408f'
-const SKIN = '#f4d3a9'
 
 type G = CanvasRenderingContext2D
 
@@ -108,123 +105,6 @@ function jokerIndex(g: G) {
   ;[...'JOKER'].forEach((ch, i) => letters(g, ch, 6.4, 10.4 + i * 7.2, 5.2))
 }
 
-/**
- * A joker's picture: a jester, head and shoulders, in a cap of three points with a bell on each, and
- * a ruff of points round the neck. The red joker (大王) in the court's colours; the black (小王) in
- * black ink alone.
- */
-function jester(g: G, red: boolean) {
-  const cx = CARD_W / 2 + 2
-  const ink = red ? INK_RED : INK_BLACK
-  const a = red ? INK_RED : INK_BLACK
-  const b = red ? BLUE : PAPER
-  const c = red ? GOLD : INK_BLACK
-  const stroke = (w = 0.35) => {
-    g.lineWidth = w
-    g.strokeStyle = INK_BLACK
-    g.stroke()
-  }
-  g.save()
-  g.lineJoin = 'round'
-  // Shoulders, in halves of two colours.
-  const sy = 64
-  g.beginPath()
-  g.moveTo(cx - 22, 82)
-  g.quadraticCurveTo(cx - 21, sy, cx, sy - 2)
-  g.lineTo(cx, 82)
-  g.closePath()
-  g.fillStyle = a
-  g.fill()
-  stroke()
-  g.beginPath()
-  g.moveTo(cx + 22, 82)
-  g.quadraticCurveTo(cx + 21, sy, cx, sy - 2)
-  g.lineTo(cx, 82)
-  g.closePath()
-  g.fillStyle = b
-  g.fill()
-  stroke()
-  // The ruff: a ring of points.
-  g.beginPath()
-  const n = 9
-  for (let i = 0; i <= n * 2; i++) {
-    const t = Math.PI * (0.06 + (0.88 * i) / (n * 2))
-    const r = i % 2 ? 9 : 17
-    const x = cx - Math.cos(t) * r * 1.1
-    const y = 56 + Math.sin(t) * r * 0.5
-    if (i) g.lineTo(x, y)
-    else g.moveTo(x, y)
-  }
-  g.closePath()
-  g.fillStyle = c
-  g.fill()
-  stroke()
-  // The face.
-  g.beginPath()
-  g.ellipse(cx, 45, 7.6, 9.2, 0, 0, Math.PI * 2)
-  g.fillStyle = red ? SKIN : PAPER
-  g.fill()
-  stroke()
-  // Eyes, brows, a grin.
-  g.fillStyle = INK_BLACK
-  for (const s of [-1, 1]) {
-    g.beginPath()
-    g.ellipse(cx + s * 2.9, 43.6, 0.75, 1, 0, 0, Math.PI * 2)
-    g.fill()
-    g.beginPath()
-    g.moveTo(cx + s * 1.4, 41)
-    g.quadraticCurveTo(cx + s * 3, 39.6, cx + s * 4.6, 40.8)
-    stroke(0.4)
-  }
-  g.beginPath()
-  g.moveTo(cx - 3.8, 48.4)
-  g.quadraticCurveTo(cx, 52.4, cx + 3.8, 48.4)
-  stroke(0.5)
-  // Cheeks.
-  if (red) {
-    g.fillStyle = 'rgba(200,16,46,0.35)'
-    for (const s of [-1, 1]) {
-      g.beginPath()
-      g.arc(cx + s * 4.6, 47.4, 1.4, 0, Math.PI * 2)
-      g.fill()
-    }
-  }
-  // The cap: a band, and three points curling out, the middle one up, a bell at each tip.
-  const tips: [number, number, string][] = [
-    [cx - 21, 30, a],
-    [cx + 1, 12, b],
-    [cx + 22, 28, a],
-  ]
-  for (const [tx, ty, col] of tips) {
-    g.beginPath()
-    g.moveTo(cx - 8, 37.6)
-    g.quadraticCurveTo((cx + tx) / 2 - 2, ty + 12, tx, ty)
-    g.quadraticCurveTo((cx + tx) / 2 + 3, ty + 14, cx + 8, 37.6)
-    g.closePath()
-    g.fillStyle = col
-    g.fill()
-    stroke()
-  }
-  for (const [tx, ty] of tips) {
-    g.beginPath()
-    g.arc(tx, ty, 2.2, 0, Math.PI * 2)
-    g.fillStyle = c === INK_BLACK ? INK_BLACK : GOLD
-    g.fill()
-    stroke(0.3)
-  }
-  g.beginPath()
-  g.moveTo(cx - 8.6, 38.4)
-  g.quadraticCurveTo(cx, 34.6, cx + 8.6, 38.4)
-  g.lineTo(cx + 8.2, 35.4)
-  g.quadraticCurveTo(cx, 31.6, cx - 8.2, 35.4)
-  g.closePath()
-  g.fillStyle = c
-  g.fill()
-  stroke()
-  g.restore()
-  g.fillStyle = ink
-}
-
 /** Where the pips of 2 to 10 go, in mm on the card; those in the lower half are turned round. */
 function pipLayout(r: number): [number, number][] {
   // Clear of the jumbo index in the corners.
@@ -271,9 +151,11 @@ function paper(g: G, rnd: () => number) {
 }
 
 /**
- * The court cards' pictures: Adrian Kennard's classic English-pattern figures (CC0), one SVG each in
- * public/cards/courts, framed, both halves. Drawn once they have loaded; until then a court shows
- * only its corners, and the cards drawn before are drawn again (see `courtsLoaded`).
+ * The pictures: the court cards' are Adrian Kennard's classic English-pattern figures (CC0), one SVG
+ * each in public/cards/courts, framed, both halves; the jokers' the two sleeping dogs of weat.io, in
+ * colour on the red joker (大王) and in black ink on the black (小王), in public/cards/jokers. Drawn
+ * once they have loaded; until then the card shows only its corners, and the cards drawn before are
+ * drawn again (see `courtsLoaded`).
  */
 const COURT_SVG_W = 168
 const COURT_SVG_H = 264
@@ -294,13 +176,34 @@ export function courtsLoaded() {
         await img.decode()
         courtImages.set(`${suit}${r}`, img)
       }),
+    ).concat(
+      (['red', 'black'] as const).map(async (k) => {
+        const img = new Image()
+        img.src = `/cards/jokers/${k}.png`
+        await img.decode()
+        courtImages.set(k, img)
+      }),
     ),
   ).then(() => {}))
 }
 
-/** Whether a court card's picture is ready to draw. */
-export const courtReady = (card: Card) => card.rank < 11 || card.rank > 13 || courtImages.has(courtKey(card))
-const courtKey = (card: Card) => `${card.suit}${'jqk'[card.rank - 11]}`
+/** Whether a card's picture (a court card's or a joker's) is ready to draw. */
+export const courtReady = (card: Card) => card.rank < 11 || courtImages.has(courtKey(card))
+const courtKey = (card: Card) => (card.rank === 15 ? 'red' : card.rank === 14 ? 'black' : `${card.suit}${'jqk'[card.rank - 11]}`)
+
+/** The jokers' dogs (mm): as wide as the card between the indexes, once each way up. */
+const JOKER_W = 42
+const JOKER_GAP = 14
+
+function jokerPicture(g: G, img: HTMLImageElement) {
+  const h = (JOKER_W * img.naturalHeight) / img.naturalWidth
+  g.drawImage(img, (CARD_W - JOKER_W) / 2, CARD_H / 2 - JOKER_GAP - h / 2, JOKER_W, h)
+  g.save()
+  g.translate(CARD_W, CARD_H)
+  g.rotate(Math.PI)
+  g.drawImage(img, (CARD_W - JOKER_W) / 2, CARD_H / 2 - JOKER_GAP - h / 2, JOKER_W, h)
+  g.restore()
+}
 
 /** A card's face (rounded corners clear), to fit a canvas of w × h px. */
 export function paintFace(g: G, card: Card, w: number, h: number) {
@@ -318,8 +221,11 @@ export function paintFace(g: G, card: Card, w: number, h: number) {
   g.restore()
 
   const r = card.rank
-  if (r >= 14) jester(g, r === 15)
-  else if (r === 1) {
+  if (r >= 14) {
+    const img = courtImages.get(courtKey(card))
+    if (img) jokerPicture(g, img)
+    else void courtsLoaded()
+  } else if (r === 1) {
     // The ace of spades a great pip, the other aces a plain large one.
     fillPip(g, card.suit, CARD_W / 2, CARD_H / 2, card.suit === 's' ? 37 : 20)
   } else if (r <= 10) {
