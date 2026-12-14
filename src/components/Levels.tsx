@@ -47,8 +47,9 @@ export function LevelSelect({ level, onLevel, disabled }: { level: Level; onLeve
 export function LevelMenu({ level, onLevel, onCover, side = 'right' }: { level: Level; onLevel: (l: Level) => void; onCover?: (open: boolean) => void; side?: 'left' | 'right' | 'bottom' }) {
   return (
     <GlassMenu onOpenChange={onCover}>
-      <GlassMenuTrigger aria-label={`电脑难度 ${LEVEL_NAME[level]}`} className={`w-12 px-0 ${LEVEL_TONE[level] ?? ''}`}>
-        <HugeiconsIcon icon={LEVEL_FACE[level]} />
+      <GlassMenuTrigger aria-label={`电脑难度 ${LEVEL_NAME[level]}`} className="w-12 px-0">
+        {/* The level's colour on the face itself: the glass sets the button's own text colour for its tone. */}
+        <HugeiconsIcon icon={LEVEL_FACE[level]} className={LEVEL_TONE[level] ?? ''} />
       </GlassMenuTrigger>
       <GlassMenuContent side={side} align="center">
         <GlassMenuGroup>
