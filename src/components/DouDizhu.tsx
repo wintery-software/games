@@ -446,23 +446,24 @@ export default function DouDizhu() {
         )}
         {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
       </div>
-      {myTurn && !player?.auto && phase === 'bid' && (
+      {/* Through the bidding and the play, the player's buttons stay (off out of their turn): the row over them never moves. */}
+      {live && seat >= 0 && !player?.auto && phase === 'bid' && (
         // Upright on a phone, two by two: the foot's middle leaves room for 托管 at its left.
         <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'grid grid-cols-2 gap-2.5 sm:flex sm:justify-center'}>
-          <Action onClick={() => move({ t: 'bid', n: 0 })} hint="0">不叫</Action>
+          <Action onClick={() => move({ t: 'bid', n: 0 })} disabled={!myTurn} hint="0">不叫</Action>
           {[1, 2, 3].map((n) => (
-            <Action key={n} tinted={n === 3} onClick={() => move({ t: 'bid', n })} disabled={n <= Math.max(0, ...(snap?.bids.map((b) => b ?? 0) ?? [0]))} hint={String(n)}>
+            <Action key={n} tinted={n === 3} onClick={() => move({ t: 'bid', n })} disabled={!myTurn || n <= Math.max(0, ...(snap?.bids.map((b) => b ?? 0) ?? [0]))} hint={String(n)}>
               {n} 分
             </Action>
           ))}
         </div>
       )}
 
-      {myTurn && !player?.auto && phase === 'play' && (
+      {live && seat >= 0 && !player?.auto && phase === 'play' && (
         <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'flex flex-wrap justify-center gap-2.5'}>
-          <Action onClick={pass} disabled={!mayPass} hint="Space">不出</Action>
-          <Action onClick={nextHint} hint="H">提示</Action>
-          <Action tinted onClick={playChosen} disabled={!playable} hint="Enter">出牌</Action>
+          <Action onClick={pass} disabled={!myTurn || !mayPass} hint="Space">不出</Action>
+          <Action onClick={nextHint} disabled={!myTurn} hint="H">提示</Action>
+          <Action tinted onClick={playChosen} disabled={!myTurn || !playable} hint="Enter">出牌</Action>
         </div>
       )}
 
@@ -542,7 +543,7 @@ export default function DouDizhu() {
             return (
               at && (
                 <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: at.x, top: at.y }} aria-live="off">
-                  <GlassCard className={`min-w-12 rounded-full px-3 py-1 text-center text-[17px] font-semibold tabular-nums ${myTurn ? ACCENT : ''}`}>{turnLeft}</GlassCard>
+                  <GlassCard material={myTurn ? 'tinted' : 'clear'} className={`min-w-12 rounded-full px-3 py-1 text-center text-[17px] font-semibold tabular-nums ${myTurn ? ACCENT : ''}`}>{turnLeft}</GlassCard>
                 </div>
               )
             )
