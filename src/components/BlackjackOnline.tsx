@@ -458,23 +458,17 @@ export default function BlackjackOnline() {
         {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
       </div>
 
-      {/* The money, and what the last round came to beside it; and back to one's own view once the camera has been moved
-          (a control: with the others). */}
-      {(mine || looked) && (
-        <div className="flex items-center gap-2">
-          {mine && (
-            <GlassCard className="flex h-10 items-center gap-2 rounded-full px-4">
-              <ChipArt chip={100} size={20} />
-              <span className="text-[15px] font-semibold tabular-nums">{money(mine.bankroll)}</span>
-              {net !== null && (
-                <span className={`rise text-[15px] font-semibold tabular-nums ${net > 0 ? 'text-emerald-300' : net < 0 ? 'text-rose-300' : 'text-slate-200'}`}>
-                  {net > 0 ? `+${money(net)}` : net < 0 ? `−${money(-net)}` : '±$0'}
-                </span>
-              )}
-            </GlassCard>
+      {/* The money, and what the last round came to beside it. */}
+      {mine && (
+        <GlassCard className="flex h-10 items-center gap-2 rounded-full px-4">
+          <ChipArt chip={100} size={20} />
+          <span className="text-[15px] font-semibold tabular-nums">{money(mine.bankroll)}</span>
+          {net !== null && (
+            <span className={`rise text-[15px] font-semibold tabular-nums ${net > 0 ? 'text-emerald-300' : net < 0 ? 'text-rose-300' : 'text-slate-200'}`}>
+              {net > 0 ? `+${money(net)}` : net < 0 ? `−${money(-net)}` : '±$0'}
+            </span>
           )}
-          {looked && <GlassButton size="md" material="clear" className="w-10 !px-0" icon={<HugeiconsIcon icon={CenterFocusIcon} />} onClick={lookBack} aria-label="重置视角" />}
-        </div>
+        </GlassCard>
       )}
 
       {myTurn && (
@@ -569,10 +563,11 @@ export default function BlackjackOnline() {
           />
         </div>
 
-        {/* The other seats: a row under the top bar, or held sideways, a column right of the bar's (var(--side)). */}
+        {/* The other seats: a row under the top bar, or held sideways, a column right of the bar's (var(--side)), over the
+            camera's way back when it is there. */}
         <div
           ref={strip}
-          className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex h-12 gap-2 overflow-x-auto px-[max(4vw,20px)] [scrollbar-width:none] landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-auto landscape-phone:bottom-[max(8px,env(safe-area-inset-bottom))] landscape-phone:left-[calc(var(--side)+8px)] landscape-phone:h-auto landscape-phone:flex-col landscape-phone:items-start landscape-phone:overflow-x-visible landscape-phone:overflow-y-auto landscape-phone:px-0"
+          className={`absolute inset-x-0 top-[calc(var(--bar)+8px)] flex h-12 gap-2 overflow-x-auto px-[max(4vw,20px)] [scrollbar-width:none] landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-auto ${looked ? 'landscape-phone:bottom-[calc(max(8px,env(safe-area-inset-bottom))+56px)]' : 'landscape-phone:bottom-[max(8px,env(safe-area-inset-bottom))]'} landscape-phone:left-[calc(var(--side)+8px)] landscape-phone:h-auto landscape-phone:flex-col landscape-phone:items-start landscape-phone:overflow-x-visible landscape-phone:overflow-y-auto landscape-phone:px-0`}
         >
           {seatButtons}
         </div>
@@ -585,6 +580,20 @@ export default function BlackjackOnline() {
             </GlassButton>
           ))}
         </div>
+
+        {/* Back to one's own view once the camera has been moved: in the bottom left corner, level with the foot's
+            last row; on a narrow phone, whose last row is the width of the screen, level with the chips, the row over
+            it; held sideways, beside the bar's column, level with its last button. */}
+        {looked && (
+          <GlassButton
+            size="md"
+            material="clear"
+            className="fixed bottom-[calc(max(12px,env(safe-area-inset-bottom))+12px)] left-[max(12px,env(safe-area-inset-left))] z-20 w-10 !px-0 portrait:max-sm:bottom-[calc(max(12px,env(safe-area-inset-bottom))+68px)] landscape-phone:bottom-[calc(max(8px,env(safe-area-inset-bottom))+4px)] landscape-phone:left-[calc(var(--side)+8px)]"
+            icon={<HugeiconsIcon icon={CenterFocusIcon} />}
+            onClick={lookBack}
+            aria-label="重置视角"
+          />
+        )}
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/75 via-black/30 to-transparent landscape-phone:top-0 landscape-phone:left-auto landscape-phone:h-auto landscape-phone:w-[44%] landscape-phone:bg-gradient-to-l" />
 
