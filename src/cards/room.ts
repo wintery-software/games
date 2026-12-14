@@ -64,6 +64,8 @@ const GHOSTS = 7
 const SMEAR_STEP = 4
 /** At most this many device pixels in the picture (a 4K screen's), for the GPU. */
 const MAX_PX = 8.3e6
+/** A screen worked by touch: a phone's or a tablet's. */
+const PHONE = typeof matchMedia === 'undefined' ? { matches: false } : matchMedia('(pointer: coarse)')
 
 /**
  * The middle seat's betting circle. Each seat's things are placed as the middle seat's would be, then
@@ -326,7 +328,8 @@ export class Room {
     if (w < 2 || h < 2) return
     this.size = { w, h }
     // As sharp as the screen, a phone's 3× too (with MAX_PX the limit on the whole).
-    this.ratio = Math.min(this.cap, devicePixelRatio || 1, Math.sqrt(MAX_PX / (w * h)))
+    // (On a phone, two device px to the CSS px at most, as the pool hall's (match.ts): three would draw more than twice the pixels, for a difference hard to see at a phone's size.)
+    this.ratio = Math.min(this.cap, devicePixelRatio || 1, PHONE.matches ? 2 : Infinity, Math.sqrt(MAX_PX / (w * h)))
     this.gl.setPixelRatio(this.ratio)
     this.gl.setSize(w, h, false)
     this.post.setSize(w, h, this.ratio)
