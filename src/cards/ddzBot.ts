@@ -130,20 +130,54 @@ const LEADS: [Kind, number[]][] = [
 ]
 
 /**
- * Every play the hand can make now, as cards: over `against`, those of its kind that beat it, lowest
- * first, then the bombs and the rocket; leading, every kind, the bombs and the rocket last.
+ * What a play breaks in the hand, worst first: 4 a bomb or the rocket; 3 a trio; 2 a 2 or a joker
+ * spent; 1 a pair, or a run of five or more it takes a value out of; 0 nothing.
+ */
+function breaks(cards: Card[], kind: Kind, by: Card[][]) {
+  if (kind === 'bomb' || kind === 'rocket') return 0
+  const chain = kind === 'straight' || kind === 'pairs' || kind.startsWith('plane')
+  // The values in a run of five or more (3 to A).
+  const inRun = new Set<number>()
+  for (let v = 3, from = 3; v <= 15; v++) {
+    if (v <= 14 && by[v].length) continue
+    if (v - from >= 5) for (let x = from; x < v; x++) inRun.add(x)
+    from = v + 1
+  }
+  const used = new Map<number, number>()
+  for (const c of cards) used.set(value(c), (used.get(value(c)) ?? 0) + 1)
+  let worst = 0
+  for (const [v, n] of used) {
+    const had = by[v].length
+    let b = 0
+    if (v >= 16 && by[16].length && by[17].length) b = 4
+    else if (n < had) b = had === 4 ? 4 : had === 3 ? 3 : 1
+    else if (v >= 15) b = 2
+    else if (!chain && inRun.has(v)) b = 1
+    worst = Math.max(worst, b)
+  }
+  return worst
+}
+
+/**
+ * Every play the hand can make now, as cards: over `against`, those of its kind that beat it, then the
+ * bombs and the rocket; leading, every kind, the bombs and the rocket last. Within a kind, the plays
+ * that break nothing in the hand first, then those that break more, lowest first at each.
  */
 export function options(hand: readonly Card[], against: Combo | null): Card[][] {
   const by = byValue(hand)
   const out: Card[][] = []
-  const keep = (cards: Card[]) => {
-    const c = readAs(cards, against)
-    if (c && (!against || beats(c, against))) out.push(cards)
+  const keep = (plays: Card[][]) => {
+    const ok: { cards: Card[]; key: number }[] = []
+    for (const cards of plays) {
+      const c = readAs(cards, against)
+      if (c && (!against || beats(c, against))) ok.push({ cards, key: breaks(cards, c.kind, by) * 100 + c.top })
+    }
+    out.push(...ok.sort((a, b) => a.key - b.key).map((o) => o.cards))
   }
-  if (against && against.kind !== 'bomb' && against.kind !== 'rocket') ofKind(by, against.kind, against.len).forEach(keep)
-  if (!against) for (const [kind, lens] of LEADS) for (const len of lens) ofKind(by, kind, len).forEach(keep)
-  ofKind(by, 'bomb', 1).forEach(keep)
-  ofKind(by, 'rocket', 1).forEach(keep)
+  if (against && against.kind !== 'bomb' && against.kind !== 'rocket') keep(ofKind(by, against.kind, against.len))
+  if (!against) for (const [kind, lens] of LEADS) for (const len of lens) keep(ofKind(by, kind, len))
+  keep(ofKind(by, 'bomb', 1))
+  keep(ofKind(by, 'rocket', 1))
   return out
 }
 
@@ -228,7 +262,7 @@ export function botMove(t: Table, s: number): BotMove {
       if (fewest !== left) continue
       const other = plain.filter((o) => readAs(o)!.kind !== kind)
       if (other.length) plain = other
-      else return ids(plain[plain.length - 1])
+      else return ids(plain.reduce((a, b) => (readAs(b)!.top > readAs(a)!.top ? b : a)))
     }
     plain.sort((a, b) => cost(a, by) - cost(b, by))
     return ids(plain[0])
