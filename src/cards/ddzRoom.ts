@@ -296,6 +296,19 @@ export class DdzRoom {
     return { x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h }
   }
 
+  /**
+   * The outer side of one of the others' hands, half way along it, on the screen (CSS px): where the page puts their
+   * tag held sideways, beside their hand. Null for the player's own seat.
+   */
+  heldSide(s: number): { x: number; y: number } | null {
+    const v = this.seen(s)
+    if (v === 0) return null
+    const [hx, hz] = this.layout.held
+    // (Each card lies across the table there: its length along x.)
+    const p = new THREE.Vector3((v === 1 ? 1 : -1) * (hx + CARD_H / 2), 0, hz).project(this.camera)
+    return { x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h }
+  }
+
   /** The middle of the table, between the others' plays, on the screen (CSS px): where the page shows the turn's clock. */
   middle(): { x: number; y: number } {
     const p = new THREE.Vector3(0, 0, this.layout.play[0][1]).project(this.camera)

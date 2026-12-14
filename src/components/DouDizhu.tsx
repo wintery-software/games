@@ -43,6 +43,8 @@ const CONTROLS = 120
 /** Held sideways, the controls' column at the right: two actions abreast (px), and what it keeps from the table with its margin. */
 const SIDE = 204
 const SIDE_KEPT = SIDE + 20
+/** Held sideways, how much of the others' tags may lie over the table's rim, past their hands (px). */
+const RIM = 12
 
 const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在另一张牌桌入座', later: '另一张牌桌的本局结束后即可入座' } as const
 type Refusal = keyof typeof REFUSAL
@@ -163,15 +165,26 @@ export default function DouDizhu() {
   /** The coins for this deal's win have played. */
   const cheered = useRef(false)
   const strip = useRef<HTMLDivElement>(null)
+  /** Held sideways, the others' tags, each beside their hand: the table is kept clear of as much as they take. */
+  const leftTag = useRef<HTMLDivElement>(null)
+  const rightTag = useRef<HTMLDivElement>(null)
   const sideways = useLandscapePhone()
   const narrow = useNarrow()
   // The table framed again as the others' column (held sideways) or row changes size.
+  // (And what is put by the table's places drawn again: see heldSide.)
+  const [, setFramed] = useState(0)
   useEffect(() => {
-    const el = strip.current
-    if (!el) return
-    const ro = new ResizeObserver(() => room.current?.refit())
-    ro.observe(el)
-    return () => ro.disconnect()
+    const again = () => requestAnimationFrame(() => setFramed((n) => n + 1))
+    const ro = new ResizeObserver(() => {
+      room.current?.refit()
+      again()
+    })
+    for (const el of [sideways ? null : strip.current, leftTag.current, rightTag.current]) if (el) ro.observe(el)
+    addEventListener('resize', again)
+    return () => {
+      ro.disconnect()
+      removeEventListener('resize', again)
+    }
   }, [sideways])
   /** A finger drawn across the hand: the cards it has passed, and whether it chooses them or puts them back. */
   /** The turn clock's arrow, in degrees from straight up, counted on round (it turns the short way). */
@@ -610,8 +623,11 @@ export default function DouDizhu() {
             // Held sideways: the screen's height, between the others' column (right of the bar's) and the controls'.
             top={() => (isLandscapePhone() ? 8 : (strip.current?.getBoundingClientRect().bottom ?? 120) + 74)}
             bottom={() => (isLandscapePhone() ? 0 : CONTROLS)}
-            left={() => (isLandscapePhone() ? (strip.current?.getBoundingClientRect().right ?? 200) + 8 : 0)}
-            right={() => (isLandscapePhone() ? SIDE_KEPT : 0)}
+            // Held sideways, clear of the bar's column and the controls', and of the room each of the others' tags
+            // takes beside their hand, less the table's rim it may lie over; the same through the deal (the three
+            // cards' pill, at the top left, is over the far corner of the rim).
+            left={() => (isLandscapePhone() ? cssPx('var(--side)') + (leftTag.current?.offsetWidth ?? 90) - RIM + 8 : 0)}
+            right={() => (isLandscapePhone() ? SIDE_KEPT + (rightTag.current?.offsetWidth ?? 90) - RIM : 0)}
             // Held sideways, the hand along the whole foot of the screen, past the bar's column (the controls' is lifted over it).
             handLeft={() => (isLandscapePhone() ? cssPx('var(--side)') + 8 : 0)}
             handRight={() => (isLandscapePhone() ? cssPx('env(safe-area-inset-right, 0px)') + 8 : 0)}
@@ -682,17 +698,33 @@ export default function DouDizhu() {
           })()}
 
         {/* The two others, each on their own side, and between them the three cards and the multiple. Held sideways:
-            the one at the left at the top left, right of the bar's column (var(--side)), the three cards under it; the
-            one at the right at the top right, left of the controls' column (SIDE wide, at the screen's right margin). */}
+            each beside their hand, half way along it, on its outer side (the one at the left left of it, the one at
+            the right right of it), the three cards at the top left, right of the bar's column (var(--side)). */}
         {sideways ? (
           <>
             <div ref={strip} className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] flex flex-col items-start gap-2">
-              {snap && info && <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} align="left" stacked />}
               {shownPill}
             </div>
-            <div className="absolute top-[max(8px,env(safe-area-inset-top))] flex flex-col items-end" style={{ right: `calc(max(12px, env(safe-area-inset-right)) + ${SIDE + 8}px)` }}>
-              {snap && info && <Other snap={snap} info={info} seat={right} turn={turnSeat === right} align="right" stacked />}
-            </div>
+            {[
+              { s: leftSeat, ref: leftTag, align: 'left' as const },
+              { s: right, ref: rightTag, align: 'right' as const },
+            ].map(({ s, ref, align }) => {
+              // Beside their hand and the count of their cards by it, which sticks out a little past it.
+              const r = room.current
+              const side = r?.heldSide(s)
+              const end = r?.heldEnd(s)
+              const at = side ? { x: align === 'left' ? Math.min(side.x, (end?.x ?? Infinity) - 24) - 8 : Math.max(side.x, (end?.x ?? -Infinity) + 24) + 8, y: side.y } : null
+              return (
+                <div
+                  key={align}
+                  ref={ref}
+                  className={`absolute -translate-y-1/2 ${align === 'left' ? '-translate-x-full' : ''} ${at ? '' : 'invisible'}`}
+                  style={at ? { left: at.x, top: at.y } : { left: 0, top: 0 }}
+                >
+                  {snap && info && <Other snap={snap} info={info} seat={s} turn={turnSeat === s} align={align} stacked />}
+                </div>
+              )
+            })}
           </>
         ) : (
           <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex items-start justify-between gap-2 px-[max(4vw,12px)]">
