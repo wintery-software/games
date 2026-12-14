@@ -540,10 +540,13 @@ export default function DouDizhu() {
         {snap?.phase !== 'done' &&
           [leftSeat, right].map((s) => {
             const n = snap?.hands[s]?.length ?? 0
-            const at = n ? room.current?.heldEnd(s) : null
+            const r = room.current
+            const at = n && r ? r.heldEnd(s) : null
+            // (Never down on the player's hand: a phone held sideways has little room under the others'.)
+            const tall = sideways || r!.view.w < 640 ? 59 : 78
             return (
               at && (
-                <div key={s} className="pointer-events-none absolute flex w-16 origin-top -translate-x-1/2 scale-75 flex-col items-center sm:scale-100 landscape-phone:scale-75" style={{ left: at.x, top: at.y }} aria-label={`${n} 张`}>
+                <div key={s} className="pointer-events-none absolute flex w-16 origin-top -translate-x-1/2 scale-75 flex-col items-center sm:scale-100 landscape-phone:scale-75" style={{ left: at.x, top: Math.min(at.y, r!.view.h - handHeight - 8 - tall) }} aria-label={`${n} 张`}>
                   <div className="relative h-[46px] w-[62px]">
                     {FAN.map((deg) => (
                       <div key={deg} className="absolute top-[1px] left-[23px] flex" style={{ transform: `rotate(${deg}deg)`, transformOrigin: '13px 60px' }}>
