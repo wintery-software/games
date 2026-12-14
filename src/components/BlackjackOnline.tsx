@@ -478,10 +478,11 @@ export default function BlackjackOnline() {
 
       {myTurn && (
         <div className="flex flex-wrap justify-center gap-2.5">
-          <Action tinted onClick={() => move('hit')} hint="H">要牌</Action>
-          <Action stop onClick={() => move('stand')} hint="S">停牌</Action>
-          <Action onClick={() => move('double')} disabled={!info?.moves?.double} hint="D">加倍</Action>
+          {/* 要牌 last: at the right, under the thumb (held sideways, two to a row, at the bottom right). */}
           <Action onClick={() => move('split')} disabled={!info?.moves?.split} hint="P">分牌</Action>
+          <Action onClick={() => move('double')} disabled={!info?.moves?.double} hint="D">加倍</Action>
+          <Action stop onClick={() => move('stand')} hint="S">停牌</Action>
+          <Action tinted onClick={() => move('hit')} hint="H">要牌</Action>
         </div>
       )}
 
