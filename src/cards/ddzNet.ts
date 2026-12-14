@@ -28,6 +28,10 @@ export type DdzPlayer = {
   auto: boolean
 }
 
+/** Each bid's and play's clock (ms). */
+export const BID_MS = 30_000
+export const TURN_MS = 30_000
+
 /** The clock that runs: for a bid, a play, or everyone to be ready for the next deal. */
 export type DdzClock = { kind: 'bid' | 'play' | 'ready'; left: number }
 

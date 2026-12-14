@@ -16,7 +16,7 @@ import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { options } from '@/cards/ddzBot'
 import type { DdzRoom } from '@/cards/ddzRoom'
 import { ddzTuning } from '@/cards/ddzTuning'
-import type { DdzInfo, FromDdz, ToDdz } from '@/cards/ddzNet'
+import { BID_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '@/cards/ddzNet'
 import { predict, sameStep } from '@/cards/ddzPredict'
 import { BASE, SEATS, readAs, canPlay, type Combo, type Snap, type TableEvent } from '@/cards/doudizhu'
 import type { Card } from '@/cards/deck'
@@ -398,7 +398,8 @@ export default function DouDizhu() {
     : info.clock.kind === 'ready' ? `${left} 秒后开始`
     : null
   /** The turn's clock, in the middle of the table (whoever's turn it is). */
-  const turnLeft = left !== null && info?.clock && info.clock.kind !== 'ready' && info.turn >= 0 ? left : null
+  // (Never more than the whole clock: it starts once the last moves have been shown, and the message took a while.)
+  const turnLeft = left !== null && info?.clock && info.clock.kind !== 'ready' && info.turn >= 0 ? Math.min(left, (info.clock.kind === 'bid' ? BID_MS : TURN_MS) / 1000) : null
 
   const autoButton = (
     <GlassButton

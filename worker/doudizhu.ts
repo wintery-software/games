@@ -18,13 +18,11 @@ import { DurableObject } from 'cloudflare:workers'
 
 import { playBot } from '../src/cards/ddzBot'
 import { BASE, SEATS, Table, hidden, type TableEvent, type TableState } from '../src/cards/doudizhu'
-import { STEP_MS, type DdzInfo, type FromDdz, type ToDdz } from '../src/cards/ddzNet'
+import { BID_MS, STEP_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '../src/cards/ddzNet'
 import { START } from '../src/cards/net'
 import { isUserId } from '../src/game/net'
 import { DDZ, checkIn, checkOut, pageOf, releaseElsewhere, releaseWay, writeChips, type SeatsEnv } from './seats'
 
-const BID_MS = 30_000
-const TURN_MS = 30_000
 const READY_MS = 20_000
 /** A robot's pause before it moves, as a player would (ms). */
 const BOT_MS = 1100
