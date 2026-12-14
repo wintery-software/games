@@ -25,6 +25,7 @@ import { setSound, winSound } from '@/cards/sound'
 import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
 import { useSettings } from '@/components/useSettings'
+import { useSecondsLeft } from '@/components/countdown'
 
 // Blackjack, at a table on the server (worker/cards.ts): alone, or with up to six others, each on
 // their own device, invited by the table's code. The chips are the account's (worker/auth.ts).
@@ -135,7 +136,6 @@ export default function BlackjackOnline() {
   const [snap, setSnap] = useState<Snap | null>(null)
   const [info, setInfo] = useState<Info | null>(null)
   const [deadline, setDeadline] = useState<number | null>(null)
-  const [now, setNow] = useState(() => Date.now())
   const [up, setUp] = useState(true)
   useReconnecting(!up)
   const [idle, setIdle] = useState(true)
@@ -289,12 +289,7 @@ export default function BlackjackOnline() {
   }, [code, me])
 
   // The seconds on the clock.
-  useEffect(() => {
-    if (deadline === null) return
-    const t = window.setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(t)
-  }, [deadline])
-  const left = deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000))
+  const left = useSecondsLeft(deadline)
 
   // The seat playing is in sight in the row.
   const turn = idle ? (info?.turn ?? -1) : -1
@@ -461,7 +456,8 @@ export default function BlackjackOnline() {
     left === null || !info?.clock ? null
     : info.clock.kind === 'bet' ? `${left} 秒后发牌`
     : info.clock.kind === 'insurance' ? `${left} 秒内决定是否买保险`
-    : myTurn ? `轮到你 · 还剩 ${left} 秒`
+    // (The player's own turn, as theirs, also while their move is shown: never their own name.)
+    : seat >= 0 && info.turn === seat ? `轮到你 · 还剩 ${left} 秒`
     : info.turn >= 0 ? `轮到 ${info.players[info.turn]?.name || seatName(info.turn)} · 还剩 ${left} 秒`
     : null
 

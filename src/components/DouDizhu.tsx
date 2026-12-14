@@ -31,6 +31,7 @@ import { bidSound, selectSound, setSound, winSound } from '@/cards/sound'
 import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
 import { ACCENT } from '@/components/accent'
+import { useSecondsLeft } from '@/components/countdown'
 
 // Dou dizhu, at a table on the server (worker/doudizhu.ts): alone with two robots, or with one or two
 // others, each on their own device, invited by the table's code. The chips are the account's.
@@ -144,7 +145,6 @@ export default function DouDizhu() {
   const [snap, setSnap] = useState<Snap | null>(null)
   const [info, setInfo] = useState<DdzInfo | null>(null)
   const [deadline, setDeadline] = useState<number | null>(null)
-  const [now, setNow] = useState(() => Date.now())
   const [up, setUp] = useState(true)
   useReconnecting(!up)
   const [idle, setIdle] = useState(true)
@@ -293,12 +293,8 @@ export default function DouDizhu() {
     }
   }, [code, me])
 
-  useEffect(() => {
-    if (deadline === null) return
-    const t = window.setInterval(() => setNow(Date.now()), 250)
-    return () => clearInterval(t)
-  }, [deadline])
-  const left = deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000))
+  // The seconds on the clock.
+  const left = useSecondsLeft(deadline)
 
   const onReady = (r: DdzRoom) => {
     room.current = r
