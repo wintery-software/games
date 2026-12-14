@@ -204,6 +204,9 @@ export class Post {
 
   /** Where the scene is drawn: the composer's one multisampled buffer (see render). */
   private drawn: THREE.WebGLRenderTarget
+  private scene: THREE.Scene
+  /** Where every light that casts a shadow, and everything that casts one, was when the shadow maps were last worked out (see castersMoved). */
+  private casters: number[] = []
 
   /** Where the scene is drawn (for its shaders to be compiled for it: see warm.ts). */
   get target() {
@@ -225,6 +228,13 @@ export class Post {
     // other is a quarter of the memory (on a phone, at 2× and up, a multisampled buffer is a great deal).
     this.composer.renderTarget1.samples = 0
     this.drawn = this.composer.renderTarget2
+    // Its depth is the scene's own, read by nothing after it (the occlusion draws a depth of its own): only
+    // its colour is resolved out of the samples, and its samples' depth is let go once drawn (a phone's GPU,
+    // which draws a tile at a time, then need not write it out to memory).
+    this.drawn.resolveDepthBuffer = false
+    this.drawn.resolveStencilBuffer = false
+    this.drawn.storeMultisampledDepthBuffer = false
+    this.scene = scene
     // The composer's picture stays in its buffer, for the grade to go over again each frame (see present).
     this.composer.renderToScreen = false
     this.composer.addPass(new RenderPass(scene, camera))
@@ -312,11 +322,13 @@ export class Post {
     // The scene goes into the buffer read first (see EffectComposer's RenderPass): the multisampled one.
     if (this.composer.readBuffer !== this.drawn) this.composer.swapBuffers()
     // The scene is drawn twice (the picture, then its normals for the occlusion), the shadows the same in
-    // both: worked out for the first only.
+    // both: worked out for the first only, and only when a light or something that casts a shadow has
+    // moved since they last were (a camera that moves, a glow that breathes, a card's face, change none:
+    // the maps would come out the same).
     const shadows = this.gl.shadowMap
     const auto = shadows.autoUpdate
     shadows.autoUpdate = false
-    shadows.needsUpdate = auto || shadows.needsUpdate
+    shadows.needsUpdate = shadows.needsUpdate || (auto && this.castersMoved())
     try {
       this.composer.render()
     } finally {
@@ -348,6 +360,44 @@ export class Post {
     }
     this.seen.copy(view)
     this.seenAt = now
+  }
+
+  /**
+   * Whether the shadow maps would come out other than they last did: a light that casts shadows, or
+   * something that casts one, has come, gone, moved or changed its shape, or a map is still to be made.
+   */
+  private castersMoved() {
+    this.scene.updateMatrixWorld()
+    const k: number[] = []
+    let missing = false
+    this.scene.traverseVisible((o) => {
+      if (!o.castShadow) return
+      k.push(o.id, ...o.matrixWorld.elements)
+      const light = o as THREE.Light & { shadow?: THREE.LightShadow }
+      if (light.isLight) {
+        const s = light.shadow
+        if (!s) return
+        if (!s.map) missing = true
+        const spot = light as THREE.SpotLight
+        const ss = s as THREE.SpotLightShadow
+        k.push(s.mapSize.x, s.mapSize.y, s.radius, s.blurSamples, ss.focus ?? 0, ss.aspect ?? 0, spot.angle ?? 0, spot.distance ?? 0, ...s.camera.projectionMatrix.elements)
+        if (spot.target) k.push(...spot.target.matrixWorld.elements)
+        return
+      }
+      const m = o as THREE.Mesh
+      if (m.geometry) k.push(m.geometry.id, (m.geometry.attributes.position as THREE.BufferAttribute | undefined)?.version ?? 0, m.geometry.drawRange.start, m.geometry.drawRange.count)
+      for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) k.push(mat.id, mat.version, mat.visible ? 1 : 0, mat.side)
+      const inst = o as THREE.InstancedMesh
+      // (Each instance where it is: an instanced mesh's matrices are often sent again unchanged.)
+      if (inst.isInstancedMesh) {
+        k.push(inst.count)
+        const at = inst.instanceMatrix.array
+        for (let i = 0, n = Math.min(at.length, inst.count * 16); i < n; i++) k.push(at[i])
+      }
+    })
+    const was = this.casters
+    this.casters = k
+    return missing || k.length !== was.length || k.some((v, i) => v !== was[i])
   }
 
   /** The picture as it stands, sent out again if the camera has come to a new frame (new noise); whether it was. */
