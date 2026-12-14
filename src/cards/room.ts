@@ -991,6 +991,12 @@ export class Room {
     return by
   }
 
+  private bankCount(s: number) {
+    let n = 0
+    for (const [k, list] of this.chips) if (k.startsWith(`${s}/bank`)) n += list.length
+    return n
+  }
+
   private bankSum(s: number) {
     let n = 0
     for (const [k, list] of this.chips) if (k.startsWith(`${s}/bank`)) for (const c of list) n += c.chip
@@ -1513,7 +1519,8 @@ export class Room {
             const c = this.takeTray(chip, now + pause, quick)
             moved.push(c)
             from.push({ ...c.pose })
-            this.toBank(s, c, at(pause + k * REFILL_GAP_MS, 420), quick)
+            // (Pushed as one, they are put down at once: no time each.)
+            this.toBank(s, c, quick ? now + pause : at(pause + k * REFILL_GAP_MS, 420), quick)
           }
         if (quick) {
           this.pushAsOne(moved, from, at(pause, PUSH_MS))
@@ -1551,12 +1558,15 @@ export class Room {
         } else more = 0
       }
       // Too many to watch go one by one (a tall stack, all in): pushed across as one, a stack at a time.
-      const quick = instant || remove.length + (more > 0 ? chipsFor(more).length : 0) > MANY_CHIPS
+      // (All the player has, from their stacks: every chip of them, not just the fewest that make it.)
+      const all = more > 0 && !fromTray && more >= this.bankSum(s)
+      const coming = more > 0 ? (all ? this.bankCount(s) : chipsFor(more).length) : 0
+      const quick = instant || remove.length + coming > MANY_CHIPS
       const push = quick && !instant
       // Every chip goes somewhere: to the dealer's tray, or back to the player's stacks, from the top down.
       const left = remove.map((c) => ({ ...c.pose }))
       remove.forEach((c, i) => {
-        const t = at(pause + order * 30 + i * 45, 420)
+        const t = quick ? now + pause : at(pause + order * 30 + i * 45, 420)
         if (toTray) this.toTray(c, t, quick)
         else this.toBank(s, c, t, quick)
       })
@@ -1577,7 +1587,7 @@ export class Room {
         const delay = pause + (remove.length ? 220 : 0) + order * 30 + lead + i * 55
         kept.push(c)
         if (this.o.sound !== false && !quick) chipSound(i === add.length - 1 ? 2 : 1, delay + 380)
-        this.restack(key, kept, n, at(delay, 420), quick, c)
+        this.restack(key, kept, n, quick ? now + delay : at(delay, 420), quick, c)
       })
       if (push && add.length) this.pushAsOne(add, came, at(pause + (remove.length ? PUSH_MS : 0) + order * 30, PUSH_MS))
       if (!add.length) this.restack(key, kept, n, at(pause, 360), instant)
