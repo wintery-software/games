@@ -64,8 +64,6 @@ const GHOSTS = 7
 const SMEAR_STEP = 4
 /** At most this many device pixels in the picture (a 4K screen's), for the GPU. */
 const MAX_PX = 8.3e6
-/** A screen worked by touch: a phone's or a tablet's. */
-const PHONE = typeof matchMedia === 'undefined' ? { matches: false } : matchMedia('(pointer: coarse)')
 
 /**
  * The middle seat's betting circle. Each seat's things are placed as the middle seat's would be, then
@@ -308,22 +306,14 @@ export class Room {
   private camera = new THREE.PerspectiveCamera(T.fov, 1, 60, 12000)
   /** The camera's side of the picture, as every game's: occlusion, bloom, tone mapping and the grade (see src/game/post.ts). */
   private post: Post
-  /** Device px per CSS px: the screen's (up to 3, and MAX_PX in all), lower on a device too slow for it (see pacer). */
+  /** Device px per CSS px: the screen's, MAX_PX in all. */
   private ratio = 3
-  /** The most ratio may be: lowered on a device too slow (see pacer). */
-  private cap = 3
-  /** While frames come one after another, too slow: first no ambient occlusion, then fewer pixels (see src/game/pace.ts). */
+  /** While frames come one after another, too slow: no ambient occlusion (see src/game/pace.ts). The picture is never drawn with fewer pixels than the screen's. */
   private pacer = new Pacer([
     () => {
       if (!this.post.occlusion) return false
       this.post.occlusion = false
       this.dirty = true
-      return true
-    },
-    () => {
-      if (this.ratio <= 1) return false
-      this.cap = Math.max(1, this.ratio - 0.25)
-      this.resize(this.size.w, this.size.h)
       return true
     },
   ])
@@ -473,8 +463,7 @@ export class Room {
     if (w < 2 || h < 2) return
     this.size = { w, h }
     // As sharp as the screen, a phone's 3× too (with MAX_PX the limit on the whole).
-    // (On a phone, two device px to the CSS px at most, as the pool hall's (match.ts): three would draw more than twice the pixels, for a difference hard to see at a phone's size.)
-    this.ratio = Math.min(this.cap, devicePixelRatio || 1, PHONE.matches ? 2 : Infinity, Math.sqrt(MAX_PX / (w * h)))
+    this.ratio = Math.min(devicePixelRatio || 1, Math.sqrt(MAX_PX / (w * h)))
     this.gl.setPixelRatio(this.ratio)
     this.gl.setSize(w, h, false)
     this.post.setSize(w, h, this.ratio)

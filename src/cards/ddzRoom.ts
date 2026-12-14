@@ -30,8 +30,6 @@ import { compileFor, quiet } from '@/game/warm'
 const T = ddzTuning.values
 /** At most this many device pixels in the picture (a 4K screen's), for the GPU. */
 const MAX_PX = 8.3e6
-/** A screen worked by touch: a phone's or a tablet's. */
-const PHONE = typeof matchMedia === 'undefined' ? { matches: false } : matchMedia('(pointer: coarse)')
 
 /** Where the deck stands between deals, and the three cards lie during the bidding (mm). */
 const DECK: [number, number] = [0, -40]
@@ -123,18 +121,11 @@ export class DdzRoom {
   private camera = new THREE.PerspectiveCamera(T.fov, 1, 40, 12000)
   private post: Post
   private ratio = 3
-  private cap = 3
   private pacer = new Pacer([
     () => {
       if (!this.post.occlusion) return false
       this.post.occlusion = false
       this.dirty = true
-      return true
-    },
-    () => {
-      if (this.ratio <= 1) return false
-      this.cap = Math.max(1, this.ratio - 0.25)
-      this.resize(this.size.w, this.size.h)
       return true
     },
   ])
@@ -235,8 +226,7 @@ export class DdzRoom {
   resize(w: number, h: number) {
     if (w < 2 || h < 2) return
     this.size = { w, h }
-    // (On a phone, two device px to the CSS px at most, as the pool hall's (match.ts): three would draw more than twice the pixels, for a difference hard to see at a phone's size.)
-    this.ratio = Math.min(this.cap, devicePixelRatio || 1, PHONE.matches ? 2 : Infinity, Math.sqrt(MAX_PX / (w * h)))
+    this.ratio = Math.min(devicePixelRatio || 1, Math.sqrt(MAX_PX / (w * h)))
     this.gl.setPixelRatio(this.ratio)
     this.gl.setSize(w, h, false)
     this.post.setSize(w, h, this.ratio)
