@@ -8,14 +8,21 @@
 //   npm run dev                      (the film page is on the dev server only)
 //   chrome --remote-debugging-port=9222    (a Chrome that draws on the GPU)
 //   node scripts/film.mjs <pool|blackjack|doudizhu> <portrait|landscape> [--take 1] [--cdp http://127.0.0.1:9222] [--base http://localhost:4321]
+//   node scripts/film.mjs all [--takes 3] [--cdp …] [--base …]
+//
+// `all` films every scene in both shapes, `--takes` takes of each, JOBS at once: each its own
+// process, page and clock in the one Chrome, so what each films is as it would be alone. The time
+// goes on the screenshots (Chrome reads back and encodes each frame), which two pages share well:
+// two at once film about 1.6 times as fast as one after another (some 2 min a take, not 3). No more
+// than two: each take's ffmpeg holds up to 2 GB, and the machine is shared.
 //
 // Writes films/<scene>-<shape>-<take>.mp4 and .jpg (its first frame, shown until the film plays).
 // Every take is a game of its own (the scene plays as it likes), so the menus can play a different one each time.
+// Its frames are kept on the disk while it is filmed (films/.work-*), never in /tmp, which may be held in memory.
 // Needs ffmpeg with libx264.
 
 import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium } from 'playwright-core'
 
@@ -39,7 +46,42 @@ const flag = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`)
   return i > 0 ? process.argv[i + 1] : fallback
 }
-if (!LOOPS[scene] || !SHAPES[shape]) throw new Error('usage: node scripts/film.mjs <pool|blackjack|doudizhu> <portrait|landscape>')
+
+/** Takes filmed at once by `all`. */
+const JOBS = 2
+
+if (scene === 'all') {
+  const takes = Number(flag('takes', '3'))
+  const pass = ['cdp', 'base'].flatMap((name) => (flag(name) ? [`--${name}`, flag(name)] : []))
+  const queue = Object.keys(LOOPS).flatMap((s) => Object.keys(SHAPES).flatMap((h) => Array.from({ length: takes }, (_, t) => [s, h, String(t + 1)])))
+  const failed = []
+  const one = ([s, h, t]) =>
+    new Promise((resolve) => {
+      const name = `${s}-${h}-${t}`
+      const from = Date.now()
+      const p = spawn(process.execPath, [process.argv[1], s, h, '--take', t, ...pass], { stdio: ['ignore', 'pipe', 'pipe'] })
+      for (const stream of [p.stdout, p.stderr]) {
+        let rest = ''
+        stream.on('data', (d) => {
+          const lines = (rest + d).split('\n')
+          rest = lines.pop()
+          for (const line of lines) console.log(`${name}: ${line}`)
+        })
+      }
+      p.on('close', (code) => {
+        if (code !== 0) failed.push(name)
+        console.log(`${name}: ${code === 0 ? 'filmed' : 'failed'} in ${Math.round((Date.now() - from) / 1000)} s`)
+        resolve()
+      })
+    })
+  const started = Date.now()
+  await Promise.all(Array.from({ length: Math.min(JOBS, queue.length) }, async () => {
+    while (queue.length) await one(queue.shift())
+  }))
+  console.log(`${failed.length ? `failed: ${failed.join(', ')}` : 'all filmed'} in ${Math.round((Date.now() - started) / 1000)} s`)
+  process.exit(failed.length ? 1 : 0)
+}
+if (!LOOPS[scene] || !SHAPES[shape]) throw new Error('usage: node scripts/film.mjs <pool|blackjack|doudizhu> <portrait|landscape>, or all')
 const cdp = flag('cdp', 'http://127.0.0.1:9222')
 const base = flag('base', 'http://localhost:4321')
 const take = flag('take', '1')
@@ -97,7 +139,8 @@ const run = (args, input) =>
     if (input) input(p.stdin)
   })
 
-const work = mkdtempSync(join(tmpdir(), 'film-'))
+mkdirSync('films', { recursive: true })
+const work = mkdtempSync(join('films', '.work-'))
 const raw = join(work, 'raw.mp4')
 const browser = await chromium.connectOverCDP(cdp)
 try {
