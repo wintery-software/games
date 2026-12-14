@@ -1,5 +1,5 @@
 // Development only: the page's frame rate at its top, as the phone shows it, so that it can be read on a
-// real one: ten times a second, over the last half second: frames a second, how many came late (over 1.5 × the usual frame) and the
+// real one: once a second, over the last second: frames a second, how many came late (over 1.5 × the usual frame) and the
 // slowest (ms). Wherever the dev panel is (DEV_PANEL, devTools.ts), shown unless turned off in the panel
 // (kept on the device). With `?off=ao,bloom,shadows,msaa,grain` the camera's passes named are left out
 // (see post.ts), to see what each costs there. Never on the site.
@@ -12,8 +12,8 @@ export const OFF: Set<string> =
 const KEY = 'dev.fps'
 
 /** The readout is over the last WINDOW ms, new every SHOW ms. */
-const WINDOW = 500
-const SHOW = 100
+const WINDOW = 1000
+const SHOW = 1000
 
 /** Whether the frame rate is shown (the panel's switch; on until turned off). */
 export function fpsShown() {
