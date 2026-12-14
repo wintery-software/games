@@ -89,8 +89,16 @@ const BANK_COLS = 8
 const BANK_COLS_COMPACT = 6
 /** Tallest a stack of the player's own gets before another is started beside it. */
 const BANK_STACK = 20
-/** Between the chips the dealer counts out to a player given chips again (领取), one after another (ms). */
-const REFILL_GAP_MS = 30
+/**
+ * Chips going one after another (to or off a stack, counted out, given as change): the first to the last leave over
+ * this long, however many (ms): the more of them, the closer one after another, so a move of chips always takes as
+ * long (with a chip's own way, 420 ms, as long as a stack pushed across as one, PUSH_MS).
+ */
+const CHIP_SPREAD_MS = 140
+/** Of n chips going one after another, how long after the first the i-th leaves (see CHIP_SPREAD_MS). */
+const spread = (i: number, n: number) => (n > 1 ? (i * CHIP_SPREAD_MS) / (n - 1) : 0)
+/** No closer than this one after another, a chip's sound: more at once would be one loud noise (ms). */
+const CHIP_SOUND_GAP_MS = 45
 /** More chips than this to one stack, or off it, in one step: not one by one, but pushed across as one (see pushAsOne). */
 const MANY_CHIPS = 40
 /** A stack pushed across as one, from where it stood to where its chips go (ms). */
@@ -1056,8 +1064,8 @@ export class Room {
       const t = t0 + lead
       this.toTray(c, t, instant)
       const back = [...chipsFor(big - left), ...chipsFor(left)]
-      back.forEach((v, k) => this.toBank(s, this.takeTray(v, t + 320, instant), t + 320 + k * 30, instant))
-      lead += 320 + back.length * 30 + 420
+      back.forEach((v, k) => this.toBank(s, this.takeTray(v, t + 320, instant), t + 320 + spread(k, back.length), instant))
+      lead += 320 + CHIP_SPREAD_MS + 420
       stacks = this.bankByValue(s)
     }
     // (Only if the stacks were short of the bankroll, which they never are.)
@@ -1516,7 +1524,8 @@ export class Room {
         // Given chips again (领取): the dealer counts them out of the tray onto the player's stacks, one after another;
         // too many to count, pushed across all at once.
         const given = bankChips(seat.bankroll - this.bankSum(s))
-        const quick = given.reduce((n, [, count]) => n + count, 0) > MANY_CHIPS
+        const total = given.reduce((n, [, count]) => n + count, 0)
+        const quick = total > MANY_CHIPS
         const moved: ChipObj[] = []
         const from: Pose[] = []
         let k = 0
@@ -1526,12 +1535,12 @@ export class Room {
             moved.push(c)
             from.push({ ...c.pose })
             // (Pushed as one, they are put down at once: no time each.)
-            this.toBank(s, c, quick ? now + pause : at(pause + k * REFILL_GAP_MS, 420), quick)
+            this.toBank(s, c, quick ? now + pause : at(pause + spread(k, total), 420), quick)
           }
         if (quick) {
           this.pushAsOne(moved, from, at(pause, PUSH_MS))
           if (this.o.sound !== false) chipSound(3, pause + PUSH_MS - 80)
-        } else if (this.o.sound !== false) for (let i = 0; i < k; i += 4) chipSound(i + 4 >= k ? 2 : 1, pause + i * REFILL_GAP_MS + 380)
+        } else if (this.o.sound !== false) this.chipSounds(k, pause + 380)
       } else if (instant || !prev?.seats[s] || (e.kind === 'seat' && this.bankSum(s) !== seat.bankroll)) this.setBank(s, seat.bankroll)
     }
     const fromTray = e.kind === 'settle' || (e.kind === 'insurance' && snap.seats.some((x) => x && x.insuranceWin > 0))
@@ -1572,7 +1581,7 @@ export class Room {
       // Every chip goes somewhere: to the dealer's tray, or back to the player's stacks, from the top down.
       const left = remove.map((c) => ({ ...c.pose }))
       remove.forEach((c, i) => {
-        const t = quick ? now + pause : at(pause + order * 30 + i * 45, 420)
+        const t = quick ? now + pause : at(pause + order * 30 + spread(i, remove.length), 420)
         if (toTray) this.toTray(c, t, quick)
         else this.toBank(s, c, t, quick)
       })
@@ -1590,11 +1599,11 @@ export class Room {
       }
       const came = add.map((c) => ({ ...c.pose }))
       add.forEach((c, i) => {
-        const delay = pause + (remove.length ? 220 : 0) + order * 30 + lead + i * 55
+        const delay = pause + (remove.length ? 220 : 0) + order * 30 + lead + spread(i, add.length)
         kept.push(c)
-        if (this.o.sound !== false && !quick) chipSound(i === add.length - 1 ? 2 : 1, delay + 380)
         this.restack(key, kept, n, quick ? now + delay : at(delay, 420), quick, c)
       })
+      if (this.o.sound !== false && !quick && add.length) this.chipSounds(add.length, pause + (remove.length ? 220 : 0) + order * 30 + lead + 380)
       if (push && add.length) this.pushAsOne(add, came, at(pause + (remove.length ? PUSH_MS : 0) + order * 30, PUSH_MS))
       if (!add.length) this.restack(key, kept, n, at(pause, 360), instant)
       if (this.o.sound !== false && !instant) {
@@ -1688,6 +1697,19 @@ export class Room {
    * from where they were (`from`), all together and as they stood, to where they go, and there at once in their
    * places (into their own stacks, or the tray's tubes). Leaving a stack, they go as it stood; coming to one, as it will.
    */
+  /** The sounds of n chips set down one after another from `inMs` (see spread), no closer than CHIP_SOUND_GAP_MS; the last a fuller one. */
+  private chipSounds(n: number, inMs: number) {
+    let last = -Infinity
+    for (let i = 0; i < n; i++) {
+      const t = inMs + spread(i, n)
+      if (i === n - 1) chipSound(2, Math.max(t, last + CHIP_SOUND_GAP_MS))
+      else if (t - last >= CHIP_SOUND_GAP_MS) {
+        chipSound(1, t)
+        last = t
+      }
+    }
+  }
+
   private pushAsOne(chips: ChipObj[], from: Pose[], t0: number) {
     if (!chips.length) return
     const to = chips.map((c) => ({ ...c.pose }))
