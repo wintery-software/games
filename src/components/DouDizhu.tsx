@@ -693,8 +693,12 @@ export default function DouDizhu() {
                     the same colour. (Not the kit's badge: its text flows, and a number that flows and ticks cannot be read.) */}
                 <ClockFace value={{ left: clockShown ? turnLeft : null }}>
                   <div ref={clockGlass} role="timer" aria-label={clockShown ? `剩余 ${turnLeft} 秒` : '倒计时'}>
-                    <GlassCard material={myTurn ? 'tinted' : 'clear'} tint={myTurn ? undefined : CLEAR_TINT} optics={myTurn ? undefined : CLEAR_OPTICS} className={`flex size-12 items-center justify-center rounded-full font-num text-[19px] font-bold ${myTurn ? ACCENT : ''}`}>
-                      <ClockDigits />
+                    {/* (One material all along, its tint the accent's on the player's turn: a change of material draws the
+                        glass anew, a frame of it flat as it starts, a jolt as the turn comes and goes.) */}
+                    <GlassCard tint={myTurn ? 0.9 : CLEAR_TINT} optics={CLEAR_OPTICS} className={`flex size-12 items-center justify-center rounded-full font-num text-[19px] font-bold ${myTurn ? '[--glass-tint:#b8e6fe] dark:[--glass-tint:#74d4ff]' : ''}`}>
+                      <span className={myTurn ? 'text-sky-950' : ''}>
+                        <ClockDigits />
+                      </span>
                     </GlassCard>
                   </div>
                 </ClockFace>
