@@ -89,20 +89,24 @@ const BANK_COLS = 8
 const BANK_COLS_COMPACT = 6
 /** Tallest a stack of the player's own gets before another is started beside it. */
 const BANK_STACK = 20
+/** A chip's own way, to or off a stack (ms). */
+const CHIP_MS = 420
+/** The longest a move of chips takes, however many (ms; see chipsMs). */
+const CHIPS_MAX_MS = 1000
+/** How many chips the time a move of chips takes grows over, before it is nearly CHIPS_MAX_MS (see chipsMs). */
+const CHIPS_EASE = 10.5
 /**
- * Chips going one after another (to or off a stack, counted out, given as change): the first to the last leave over
- * this long, however many (ms): the more of them, the closer one after another, so a move of chips always takes as
- * long (with a chip's own way, 420 ms, as long as a stack pushed across as one, PUSH_MS).
+ * How long a move of n chips takes, from the first leaving to the last down (ms): one chip's way, and for more, the
+ * more of them the longer, at first about 55 ms a chip, then less and less, never past CHIPS_MAX_MS (a tall stack
+ * pushed across as one too).
  */
-const CHIP_SPREAD_MS = 140
-/** Of n chips going one after another, how long after the first the i-th leaves (see CHIP_SPREAD_MS). */
-const spread = (i: number, n: number) => (n > 1 ? (i * CHIP_SPREAD_MS) / (n - 1) : 0)
+const chipsMs = (n: number) => CHIP_MS + (CHIPS_MAX_MS - CHIP_MS) * (1 - Math.exp(-Math.max(0, n - 1) / CHIPS_EASE))
+/** Of n chips going one after another (to or off a stack, counted out, given as change), how long after the first the i-th leaves. */
+const spread = (i: number, n: number) => (n > 1 ? (i * (chipsMs(n) - CHIP_MS)) / (n - 1) : 0)
 /** No closer than this one after another, a chip's sound: more at once would be one loud noise (ms). */
 const CHIP_SOUND_GAP_MS = 45
 /** More chips than this to one stack, or off it, in one step: not one by one, but pushed across as one (see pushAsOne). */
 const MANY_CHIPS = 40
-/** A stack pushed across as one, from where it stood to where its chips go (ms). */
-const PUSH_MS = 560
 
 /**
  * A card drawn from the shoe: slid out from the front of the cards in it, down under the front plate and
@@ -1065,7 +1069,7 @@ export class Room {
       this.toTray(c, t, instant)
       const back = [...chipsFor(big - left), ...chipsFor(left)]
       back.forEach((v, k) => this.toBank(s, this.takeTray(v, t + 320, instant), t + 320 + spread(k, back.length), instant))
-      lead += 320 + CHIP_SPREAD_MS + 420
+      lead += 320 + chipsMs(back.length)
       stacks = this.bankByValue(s)
     }
     // (Only if the stacks were short of the bankroll, which they never are.)
@@ -1535,11 +1539,11 @@ export class Room {
             moved.push(c)
             from.push({ ...c.pose })
             // (Pushed as one, they are put down at once: no time each.)
-            this.toBank(s, c, quick ? now + pause : at(pause + spread(k, total), 420), quick)
+            this.toBank(s, c, quick ? now + pause : at(pause + spread(k, total), CHIP_MS), quick)
           }
         if (quick) {
-          this.pushAsOne(moved, from, at(pause, PUSH_MS))
-          if (this.o.sound !== false) chipSound(3, pause + PUSH_MS - 80)
+          this.pushAsOne(moved, from, at(pause, chipsMs(moved.length)))
+          if (this.o.sound !== false) chipSound(3, pause + chipsMs(moved.length) - 80)
         } else if (this.o.sound !== false) this.chipSounds(k, pause + 380)
       } else if (instant || !prev?.seats[s] || (e.kind === 'seat' && this.bankSum(s) !== seat.bankroll)) this.setBank(s, seat.bankroll)
     }
@@ -1581,11 +1585,12 @@ export class Room {
       // Every chip goes somewhere: to the dealer's tray, or back to the player's stacks, from the top down.
       const left = remove.map((c) => ({ ...c.pose }))
       remove.forEach((c, i) => {
-        const t = quick ? now + pause : at(pause + order * 30 + spread(i, remove.length), 420)
+        const t = quick ? now + pause : at(pause + order * 30 + spread(i, remove.length), CHIP_MS)
         if (toTray) this.toTray(c, t, quick)
         else this.toBank(s, c, t, quick)
       })
-      if (push && remove.length) this.pushAsOne(remove, left, at(pause + order * 30, PUSH_MS))
+      const pushOff = chipsMs(remove.length)
+      if (push && remove.length) this.pushAsOne(remove, left, at(pause + order * 30, pushOff))
       const kept = have.filter((c) => !remove.includes(c))
       this.chips.set(key, kept)
       // And every chip comes from somewhere: the tray (paid), or the player's own stacks.
@@ -1601,13 +1606,13 @@ export class Room {
       add.forEach((c, i) => {
         const delay = pause + (remove.length ? 220 : 0) + order * 30 + lead + spread(i, add.length)
         kept.push(c)
-        this.restack(key, kept, n, quick ? now + delay : at(delay, 420), quick, c)
+        this.restack(key, kept, n, quick ? now + delay : at(delay, CHIP_MS), quick, c)
       })
       if (this.o.sound !== false && !quick && add.length) this.chipSounds(add.length, pause + (remove.length ? 220 : 0) + order * 30 + lead + 380)
-      if (push && add.length) this.pushAsOne(add, came, at(pause + (remove.length ? PUSH_MS : 0) + order * 30, PUSH_MS))
+      if (push && add.length) this.pushAsOne(add, came, at(pause + (remove.length ? pushOff : 0) + order * 30, chipsMs(add.length)))
       if (!add.length) this.restack(key, kept, n, at(pause, 360), instant)
       if (this.o.sound !== false && !instant) {
-        if (push) chipSound(3, pause + (remove.length && add.length ? 2 : 1) * PUSH_MS - 80)
+        if (push) chipSound(3, pause + (remove.length ? pushOff : 0) + (add.length ? chipsMs(add.length) : 0) - 80)
         else if (remove.length) chipSound(3, pause + 300)
       }
       order++
@@ -1681,7 +1686,7 @@ export class Room {
   }
 
   /** Sets a stack's chips moving to their places in it, bottom up (just `only`, if given). */
-  private restack(key: string, list: ChipObj[], n: number, t0: number, instant: boolean, only?: ChipObj, dur = 420) {
+  private restack(key: string, list: ChipObj[], n: number, t0: number, instant: boolean, only?: ChipObj, dur = CHIP_MS) {
     const [x, z] = this.stackAt(key, n)
     list.forEach((c, i) => {
       if (only && c !== only) return
@@ -1725,7 +1730,7 @@ export class Room {
       const a: Pose = coming ? { ...end, x: end.x - dx, z: end.z - dz } : { ...from[i] }
       const b: Pose = coming ? end : { ...from[i], x: from[i].x + dx, z: from[i].z + dz }
       c.pose = { ...from[i] }
-      c.move = { from: a, to: end, t0, dur: PUSH_MS, lift: 0, chip: true, path: (t) => (t >= 1 ? end : { ...a, x: a.x + (b.x - a.x) * ease(t), z: a.z + (b.z - a.z) * ease(t) }) }
+      c.move = { from: a, to: end, t0, dur: chipsMs(chips.length), lift: 0, chip: true, path: (t) => (t >= 1 ? end : { ...a, x: a.x + (b.x - a.x) * ease(t), z: a.z + (b.z - a.z) * ease(t) }) }
     })
   }
 
