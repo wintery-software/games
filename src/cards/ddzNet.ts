@@ -47,4 +47,4 @@ export type FromDdz =
   | { t: 'elsewhere'; href: string }
 
 /** About how long the room takes to show each kind of step (ms): the table's clocks start once it has all been shown. */
-export const STEP_MS: Partial<Record<TableEvent['kind'], number>> & { other: number } = { deal: 2800, settle: 1600, reveal: 1000, take: 800, redeal: 900, clear: 700, other: 450 }
+export const STEP_MS: Partial<Record<TableEvent['kind'], number>> & { other: number } = { deal: 2800, settle: 1600, reveal: 1000, take: 800, redeal: 900, clear: 700, sweep: 600, other: 450 }

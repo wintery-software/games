@@ -119,7 +119,7 @@ export type Snap = {
  * (`reveal`) and taken into the landlord's hand (`take`), a play, a pass, and the end (`settle`:
  * every hand shown, the chips changing hands).
  */
-export type EventKind = 'seat' | 'clear' | 'deal' | 'bid' | 'redeal' | 'reveal' | 'take' | 'play' | 'pass' | 'settle'
+export type EventKind = 'seat' | 'clear' | 'deal' | 'bid' | 'redeal' | 'reveal' | 'take' | 'play' | 'pass' | 'sweep' | 'settle'
 export type TableEvent = { kind: EventKind; snap: Snap }
 
 // Cards.
@@ -493,9 +493,14 @@ export class Table {
     this.clearPlayed(s)
     this.played[s] = 'pass'
     this.turn = next(s)
-    // Round to the one who played last: theirs to lead again.
-    if (this.turn === this.lead) this.lead = -1
+    // Round to the one who played last: theirs to lead again, the trick's cards swept onto the pile first.
+    const over = this.turn === this.lead
+    if (over) this.lead = -1
     this.emit('pass')
+    if (over) {
+      for (let t = 0; t < SEATS; t++) this.clearPlayed(t)
+      this.emit('sweep')
+    }
     return true
   }
 
