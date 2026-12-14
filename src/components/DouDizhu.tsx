@@ -4,6 +4,7 @@ import { ArrowUp01Icon, BotIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
+import { LevelMenu, LevelSelect } from '@/components/Levels'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { Action } from '@/components/BlackjackParts'
 import { CardArt, ChipArt } from '@/components/CardArt'
@@ -497,9 +498,18 @@ export default function DouDizhu() {
       )}
 
       {seat >= 0 && !live && !broke && (
-        <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || !up} hint="Enter">
-          {player?.ready ? '已准备' : '开始'}
-        </Action>
+        // Between deals, with a robot at the table: its level beside 开始 (held sideways, its face alone, in a menu).
+        <div className={`flex items-center gap-2.5 ${sideways ? 'justify-end' : 'justify-center'}`}>
+          {info?.players.some((p) => !p) &&
+            (sideways ? (
+              <LevelMenu level={info.level ?? 'normal'} onLevel={(level) => send({ t: 'level', level })} side="left" />
+            ) : (
+              <LevelSelect level={info.level ?? 'normal'} onLevel={(level) => send({ t: 'level', level })} />
+            ))}
+          <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || !up} hint="Enter">
+            {player?.ready ? '已准备' : '开始'}
+          </Action>
+        </div>
       )}
 
       {broke && (

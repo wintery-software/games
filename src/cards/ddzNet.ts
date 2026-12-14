@@ -1,6 +1,7 @@
 // What an online dou dizhu table and its players say to each other over the WebSocket (see
 // worker/doudizhu.ts). (The page's end of making one and going back to it: online.ts.)
 
+import type { Level } from '../game/ai'
 import type { Phase, Snap, TableEvent } from './doudizhu'
 
 export type ToDdz =
@@ -16,6 +17,8 @@ export type ToDdz =
   | { t: 'refill' }
   /** Watching, sat at another table still: that seat given up, to sit here (留在本桌; worker/seats.ts). */
   | { t: 'release' }
+  /** The robots' level (电脑难度), between deals. */
+  | { t: 'level'; level: Level }
 
 /** Who sits in a seat (a seat nobody sits in is a robot's: null). */
 export type DdzPlayer = {
@@ -43,6 +46,8 @@ export type DdzInfo = {
   phase: Phase
   turn: number
   clock: DdzClock | null
+  /** The robots' level: the seats nobody sits in, and a player's who has got up. (托管 and a turn run out play as the plain robot.) */
+  level: Level
 }
 
 export type FromDdz =

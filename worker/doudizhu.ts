@@ -16,6 +16,7 @@
 
 import { DurableObject } from 'cloudflare:workers'
 
+import { DDZ_LEVELS, playAt, type DdzLevel } from '../src/cards/ddzAi'
 import { playBot } from '../src/cards/ddzBot'
 import { BASE, SEATS, Table, hidden, type TableEvent, type TableState } from '../src/cards/doudizhu'
 import { BID_MS, STEP_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '../src/cards/ddzNet'
@@ -48,6 +49,8 @@ type Saved = {
   deadline: number
   /** When the clock the players see runs out (epoch ms): a robot's turn shows a player's whole clock, though it moves sooner. */
   face?: number
+  /** The robots' level (the plain robot's: normal, if none was chosen). */
+  level?: DdzLevel
   touched: number
 }
 
@@ -188,6 +191,9 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     } else if (msg.t === 'refill') {
       if (table.live || (table.chips[seat] ?? 0) >= BASE) return
       table.setChips(seat, (table.chips[seat] ?? 0) + START)
+    } else if (msg.t === 'level') {
+      if (table.live || !DDZ_LEVELS.includes(msg.level)) return
+      saved.level = msg.level
     } else return
     await this.after()
   }
@@ -230,7 +236,13 @@ export class DdzTable extends DurableObject<SeatsEnv> {
       if (clock === 'ready') {
         // Those here and not ready get up, so the others can play.
         for (let s = 0; s < SEATS; s++) if (saved.ids[s] && this.online(s) && !saved.ready[s]) await this.stand(s)
-      } else if (table.live && table.turn >= 0) playBot(table, table.turn)
+      } else if (table.live && table.turn >= 0) {
+        // The robot at the table's level in a seat nobody sits in, or a player's who has got up; the plain robot for
+        // 托管 and for a turn run out.
+        const s = table.turn
+        if (clock === 'robot' && (!saved.ids[s] || saved.leaving[s])) playAt(table, s, saved.level ?? 'normal', rnd)
+        else playBot(table, s)
+      }
     }
     await this.after()
   }
@@ -397,6 +409,7 @@ export class DdzTable extends DurableObject<SeatsEnv> {
       clock: saved.clock
         ? { kind: saved.clock === 'robot' ? (table.phase === 'bid' ? 'bid' : 'play') : saved.clock, left: Math.max(0, (saved.face ?? saved.deadline) - Date.now()) }
         : null,
+      level: saved.level ?? 'normal',
     }
   }
 
