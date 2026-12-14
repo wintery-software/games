@@ -8,6 +8,9 @@ import { bytes } from '@/layouts/files'
 // the felt), card-place (a card turned over onto it), chip-lay (a chip set on the felt), chips-stack
 // (a chip set on a stack) and chips-handle (a handful of chips gathered up).
 //
+// The one sound not recorded is a win's: two small coins, made here (coinSamples), soft and short, as
+// a round is quick and it is heard often.
+//
 // They play through the site's one audio context (audio.ts), which a gesture starts; the clips are
 // decoded once it is there.
 
@@ -18,7 +21,7 @@ const FILES = {
   chip2: names('chips-stack', 6),
   chip3: names('chips-handle', 6),
 }
-type Name = keyof typeof FILES
+type Name = keyof typeof FILES | 'coin'
 
 function names(stem: string, n: number) {
   return Array.from({ length: n }, (_, i) => `${stem}-${i + 1}`)
@@ -53,6 +56,7 @@ if (typeof window !== 'undefined')
       out.connect(room).connect(wet).connect(comp)
       comp.connect(c.destination)
       if (!bank.size) void load(c)
+      if (!bank.has('coin')) bank.set('coin', [0, 1, 2].map((v) => coinBuffer(c, v)))
     },
     () => {
       ctx = null
@@ -69,7 +73,7 @@ export function preloadSounds() {
 async function load(c: AudioContext) {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '')
   await Promise.all(
-    (Object.keys(FILES) as Name[]).map(async (name) => {
+    (Object.keys(FILES) as (keyof typeof FILES)[]).map(async (name) => {
       const bufs = await Promise.all(
         FILES[name].map(async (file) => {
           try {
@@ -133,4 +137,54 @@ export function cardSound(kind: 'deal' | 'flip' | 'play') {
 /** One chip set down (1), set on a stack (2), or a handful swept up (3). */
 export function chipSound(kind: 1 | 2 | 3) {
   play(`chip${kind}`, kind === 3 ? 0.85 : 0.9)
+}
+
+/** The player's own hand or deal won: two small coins, one just after the other. */
+export function winSound() {
+  play('coin', 0.1)
+}
+
+function coinBuffer(c: AudioContext, variant: number) {
+  const d = coinSamples(c.sampleRate, variant)
+  const b = c.createBuffer(1, d.length, c.sampleRate)
+  b.getChannelData(0).set(d)
+  return b
+}
+
+/**
+ * Two coins (one of three takes, each a little different): a light one, and 60 to 80 ms after it a
+ * second a fourth higher. Each rings with a small metal disc's few partials, out of tune with one
+ * another, the high ones dying first; the whole is half a second. Its peak is 1 (play sets the level).
+ */
+export function coinSamples(sr: number, variant: number) {
+  const gap = [0.062, 0.071, 0.078][variant % 3]
+  const tune = [1, 1.012, 0.991][variant % 3]
+  const partials = [
+    { ratio: 1, amp: 1, life: 1 },
+    { ratio: 2.76, amp: 0.32, life: 0.5 },
+    { ratio: 5.4, amp: 0.1, life: 0.25 },
+  ]
+  const strikes = [
+    { at: 0, f: 1318.5 * tune, amp: 0.7, len: 0.28 },
+    { at: gap, f: 1760 * tune, amp: 1, len: 0.44 },
+  ]
+  const n = Math.ceil(sr * (gap + 0.44))
+  const d = new Float32Array(n)
+  for (const s of strikes) {
+    const i0 = Math.round(s.at * sr)
+    for (const p of partials) {
+      const w = (2 * Math.PI * s.f * p.ratio) / sr
+      const life = s.len * p.life
+      const end = Math.min(n, i0 + Math.ceil(life * sr))
+      for (let i = i0; i < end; i++) {
+        const t = (i - i0) / sr
+        // A 2 ms onset, then down 60 dB over its life.
+        d[i] += s.amp * p.amp * Math.min(1, t / 0.002) * Math.exp((-6.9 * t) / life) * Math.sin(w * (i - i0))
+      }
+    }
+  }
+  let peak = 0
+  for (const x of d) peak = Math.max(peak, Math.abs(x))
+  for (let i = 0; i < n; i++) d[i] /= peak
+  return d
 }

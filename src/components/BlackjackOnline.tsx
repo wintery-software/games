@@ -19,7 +19,7 @@ import type { FromTable, Info, ToTable } from '@/cards/net'
 import { START } from '@/cards/net'
 import { createTable, lastTable, seatName, tableToGoBackTo } from '@/cards/online'
 import type { Room } from '@/cards/room'
-import { setSound } from '@/cards/sound'
+import { setSound, winSound } from '@/cards/sound'
 import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
 import { useSettings } from '@/components/useSettings'
@@ -158,6 +158,8 @@ export default function BlackjackOnline() {
   const seatRefs = useRef(new Map<number, HTMLElement>())
   /** The chips this player had before the round, to show what it came to. */
   const before = useRef(0)
+  /** The coins for this round's win have played (once a round, however many hands won). */
+  const cheered = useRef(false)
 
   const seat = info ? info.players.findIndex((p) => p?.id === me) : -1
   // Others at the table: the whole of it in a wide picture (whole, above).
@@ -296,7 +298,12 @@ export default function BlackjackOnline() {
     const s = at >= 0 ? e.snap.seats[at] : null
     if (!s) return
     if (e.kind === 'collect') setNet(s.bankroll - before.current)
+    if (e.kind === 'settle' && !cheered.current && s.hands.some((h) => h.outcome === 'win' || h.outcome === 'blackjack')) {
+      cheered.current = true
+      winSound()
+    }
     if (e.kind === 'clear' || e.kind === 'bet' || e.kind === 'unbet' || e.kind === 'seat') {
+      cheered.current = false
       setNet(null)
       before.current = s.bankroll + (s.hands[0]?.stake ?? 0)
     }

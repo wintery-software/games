@@ -22,7 +22,7 @@ import type { Card } from '@/cards/deck'
 import { START } from '@/cards/net'
 import { along, swept } from '@/cards/sweep'
 import { createDdz, ddzToGoBackTo, lastDdz } from '@/cards/online'
-import { setSound } from '@/cards/sound'
+import { setSound, winSound } from '@/cards/sound'
 import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
 
@@ -107,6 +107,8 @@ export default function DouDizhu() {
   const link = useRef<RoomLink<FromDdz, ToDdz> | null>(null)
   const pending = useRef<{ info: DdzInfo; at: number } | null>(null)
   const first = useRef<Snap | null>(null)
+  /** The coins for this deal's win have played. */
+  const cheered = useRef(false)
   const strip = useRef<HTMLDivElement>(null)
   const sideways = useLandscapePhone()
   // The table framed again as the others' column (held sideways) or row changes size.
@@ -208,7 +210,14 @@ export default function DouDizhu() {
     room.current = r
     if (first.current) r.show(first.current)
   }
-  const onStep = (e: TableEvent) => setSnap(e.snap)
+  const onStep = (e: TableEvent) => {
+    setSnap(e.snap)
+    if (e.kind === 'deal' || e.kind === 'clear') cheered.current = false
+    else if (e.kind === 'settle' && !cheered.current && seat >= 0 && (e.snap.result?.deltas[seat] ?? 0) > 0) {
+      cheered.current = true
+      winSound()
+    }
+  }
   const onIdle = () => {
     setIdle(true)
     const p = pending.current
