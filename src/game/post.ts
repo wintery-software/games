@@ -64,8 +64,8 @@ const FPS = 24
  * open (the rendering settings' shutter), and never longer than MAX_SMEAR of the picture's half
  * diagonal. Faint on purpose: a whole picture smeared as far as a moving card makes one queasy.
  */
-const CAMERA_SMEAR = 0.5
-const MAX_SMEAR = 0.012
+const CAMERA_SMEAR = 0.25
+const MAX_SMEAR = 0.006
 /** Taps along the smear. */
 const SMEAR_TAPS = 8
 

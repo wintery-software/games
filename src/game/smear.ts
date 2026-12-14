@@ -10,6 +10,11 @@ import { renderingTuning } from './rendering'
 /** At most this many copies of a thing besides itself, one every SMEAR_STEP mm of its way. */
 export const GHOSTS = 7
 export const SMEAR_STEP = 4
+/**
+ * The share of the shutter a thing's copies spread over: faint on purpose, as the camera's own smear
+ * (post.ts). A thing too fast for its copies to lie SMEAR_STEP apart over it smears over less, never in steps.
+ */
+export const SMEAR_SHARE = 0.5
 
 /** How long the shutter is open (ms). */
 export function shutterMs() {
@@ -19,10 +24,13 @@ export function shutterMs() {
 /**
  * The shutter's times to draw a thing at that goes `way` mm while it is open, as fractions of it from
  * its middle: the first, its middle, is the thing itself; then from the middle out, each side by turns.
+ * They spread over SMEAR_SHARE of the shutter at most (see there).
  */
 export function smearTimes(way: number): number[] {
-  const copies = way < SMEAR_STEP ? 1 : Math.min(GHOSTS + 1, 1 + Math.ceil(way / SMEAR_STEP))
-  return Array.from({ length: copies }, (_, i) => (copies === 1 ? 0 : ((i % 2 ? 1 : -1) * Math.ceil(i / 2)) / (copies - 1) - (copies % 2 ? 0 : 1 / (copies - 1) / 2)))
+  const share = way > 0 ? Math.min(SMEAR_SHARE, (GHOSTS * SMEAR_STEP) / way) : 0
+  const span = way * share
+  const copies = span < SMEAR_STEP ? 1 : Math.min(GHOSTS + 1, 1 + Math.ceil(span / SMEAR_STEP))
+  return Array.from({ length: copies }, (_, i) => (copies === 1 ? 0 : share * (((i % 2 ? 1 : -1) * Math.ceil(i / 2)) / (copies - 1) - (copies % 2 ? 0 : 1 / (copies - 1) / 2))))
 }
 
 const seen = new WeakMap<THREE.Material, THREE.Material[]>()
