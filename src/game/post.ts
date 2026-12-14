@@ -216,6 +216,17 @@ export class Post {
   /** The camera as the last picture saw it (world to clip), and when (ms; 0: none yet). */
   private seen = new THREE.Matrix4()
   private seenAt = 0
+  /** Whether the ambient occlusion is on (worked out again only when what it sees changed: see layout). */
+  private occluded = true
+  /**
+   * What the occlusion depends on, as the picture it was last worked out for had it: the camera, and the
+   * place, shape and visibility of every mesh (see layoutChanged). A picture that differs from that one only
+   * in colour or light (a seat's breathing glow, a card's face) has the same occlusion, so it is not worked out
+   * again for it: the last one is still in its buffer. (The shadows go by castersMoved, the same way.)
+   */
+  private layout: number[] = []
+  /** The occlusion is to be worked out again, whatever the layout (a new size or setting). */
+  private stale = true
   /** The camera's frame the picture last went out at (see present). */
   private sent = -1
   /** Whether the picture last sent out has the camera's smear over it (see present). */
@@ -300,9 +311,10 @@ export class Post {
   tune(k: RenderingKey) {
     const t = this.values
     const g = this.gradeMat.uniforms
+    this.stale = true
     switch (k) {
       case 'ao':
-        this.ao.enabled = t.ao > 0 && !OFF.has('ao')
+        this.occluded = t.ao > 0 && !OFF.has('ao')
         break
       case 'aoRadius':
       case 'aoThickness':
@@ -338,6 +350,7 @@ export class Post {
 
   /** The picture's size (CSS px) and device px per CSS px. */
   setSize(w: number, h: number, ratio: number) {
+    this.stale = true
     this.composer.setPixelRatio(ratio)
     this.composer.setSize(w, h)
     // The occlusion at half the width and height (the composer gave it the whole picture's).
@@ -349,11 +362,12 @@ export class Post {
 
   /** Whether the ambient occlusion is worked out: the costliest pass, given up first on a slow GPU (see Stage.pace). */
   get occlusion() {
-    return this.ao.enabled
+    return this.occluded
   }
 
   set occlusion(on: boolean) {
-    this.ao.enabled = on && !OFF.has('ao')
+    this.occluded = on && !OFF.has('ao')
+    this.stale = true
   }
 
   /** Development only: the GPU's time over each pass (see gpuTimer.ts). */
@@ -389,6 +403,8 @@ export class Post {
     const auto = shadows.autoUpdate
     shadows.autoUpdate = false
     const due = shadows.needsUpdate || (auto && this.castersMoved())
+    // The occlusion only for a new layout; otherwise the last one, still in its buffer.
+    this.ao.enabled = this.occluded && this.layoutChanged()
     try {
       for (let i = 0; i < LOAD; i++) {
         // The scene goes into the buffer read first (see EffectComposer's RenderPass): the multisampled one.
@@ -433,7 +449,7 @@ export class Post {
     const moved = this.seenAt > 0 && gap < 100 && !this.still && this.cameraMoved
     g.motion.value = moved ? (CAMERA_SMEAR * Math.min(gap, 1000 / this.values.shutter)) / gap : 0
     if (moved) {
-      g.tDepth.value = this.ao.enabled ? this.ao.depthTexture : this.drawDepth()
+      g.tDepth.value = this.occluded ? this.ao.depthTexture : this.drawDepth()
       g.unproject.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse)
       g.reproject.value.copy(this.seen)
     }
@@ -461,6 +477,47 @@ export class Post {
     shadows.autoUpdate = auto
     shadows.needsUpdate = due
     return this.depth.depthTexture
+  }
+
+  /** Whether the layout (see layout) is not that of the picture the occlusion was last worked out for; now noted as it is. */
+  private layoutChanged() {
+    this.scene.updateMatrixWorld()
+    this.camera.updateMatrixWorld()
+    const was = this.layout
+    let n = 0
+    let changed = this.stale
+    const put = (v: number) => {
+      if (was[n] !== v) {
+        was[n] = v
+        changed = true
+      }
+      n++
+    }
+    const all = (a: ArrayLike<number>, to = a.length) => {
+      put(to)
+      for (let i = 0; i < to; i++) put(a[i])
+    }
+    all(this.camera.matrixWorld.elements)
+    all(this.camera.projectionMatrix.elements)
+    this.scene.traverseVisible((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      put(m.id)
+      const geo = m.geometry
+      put(geo.id)
+      put((geo.attributes.position as THREE.BufferAttribute | undefined)?.version ?? 0)
+      put(geo.drawRange.start)
+      put(geo.drawRange.count)
+      all(m.matrixWorld.elements)
+      const i = m as THREE.InstancedMesh
+      if (i.isInstancedMesh) all(i.instanceMatrix.array, i.count * 16)
+    })
+    if (was.length !== n) {
+      was.length = n
+      changed = true
+    }
+    this.stale = false
+    return changed
   }
 
   /**
@@ -608,7 +665,7 @@ export class Post {
     const g = this.gradeMat.uniforms
     g.tDiffuse.value = this.composer.readBuffer.texture
     g.tOcclusion.value = this.ao.pdRenderTarget.texture
-    g.occlusion.value = this.ao.enabled ? 1 : 0
+    g.occlusion.value = this.occluded ? 1 : 0
     g.toneMappingExposure.value = this.gl.toneMappingExposure
     g.frame.value = this.sent % 1000
     this.gl.setRenderTarget(null)
