@@ -1,16 +1,18 @@
 // Development only (`?fps` in the address): the page's frame rate in its corner, as the phone shows it,
 // so that it can be read on a real one: over the last second, frames a second, the median and the
-// slowest frame (ms), and how many frames came late (over 1.5 × the screen's own frame). Not in a build.
+// slowest frame (ms), and how many frames came late (over 1.5 × the screen's own frame). Not in the site's build (see devTools.ts).
 // With `?off=ao,bloom,shadows,msaa,grain` the camera's passes named are left out (see post.ts), to see
 // what each costs there.
 
+import { DEV_TOOLS } from './devTools'
+
 export const OFF: Set<string> =
-  import.meta.env.DEV && typeof location !== 'undefined' ? new Set((new URLSearchParams(location.search).get('off') ?? '').split(',').filter(Boolean)) : new Set()
+  DEV_TOOLS && typeof location !== 'undefined' ? new Set((new URLSearchParams(location.search).get('off') ?? '').split(',').filter(Boolean)) : new Set()
 
 let started = false
 
 export function devFps() {
-  if (started || !import.meta.env.DEV || typeof location === 'undefined' || !new URLSearchParams(location.search).has('fps')) return
+  if (started || !DEV_TOOLS || typeof location === 'undefined' || !new URLSearchParams(location.search).has('fps')) return
   started = true
   const box = document.createElement('div')
   box.style.cssText =

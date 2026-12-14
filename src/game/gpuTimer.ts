@@ -1,12 +1,14 @@
 // Development only (`?passes` in the address): how long the GPU takes over each of the camera's passes
 // and the shadows, measured with the GPU's own clock (EXT_disjoint_timer_query_webgl2). Every second it
-// logs the mean ms of each over the pictures drawn, and keeps them in window.__passes. Not in a build.
+// logs the mean ms of each over the pictures drawn, and keeps them in window.__passes. Not in the site's build (see devTools.ts).
 
 import type * as THREE from 'three'
 
+import { DEV_TOOLS } from './devTools'
+
 type Timed = { label: string; query: WebGLQuery }
 
-export const PASSES = import.meta.env.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).has('passes')
+export const PASSES = DEV_TOOLS && typeof location !== 'undefined' && new URLSearchParams(location.search).has('passes')
 
 /** Times `fn` and what it calls under `label` (nested timings are taken out of their parent's). */
 export type Time = <T>(label: string, fn: () => T) => T
