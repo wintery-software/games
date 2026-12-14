@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { BotIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassBadge, GlassButton, GlassCard } from '@/components/liquid-glass'
+import { GlassButton, GlassCard } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { Action } from '@/components/BlackjackParts'
 import { CardArt, ChipArt } from '@/components/CardArt'
@@ -469,9 +469,7 @@ export default function DouDizhu() {
             return (
               at && (
                 <div key={s} className="pointer-events-none absolute -translate-x-1/2" style={{ left: at.x, top: at.y + 4 }} aria-label={`${n} 张`}>
-                  <GlassBadge speed={0} className="tabular-nums">
-                    {String(n)}
-                  </GlassBadge>
+                  <GlassCard className="rounded-full px-2.5 py-0.5 text-[15px] font-semibold tabular-nums">{n}</GlassCard>
                 </div>
               )
             )
