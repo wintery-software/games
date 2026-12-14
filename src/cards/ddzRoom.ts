@@ -15,9 +15,9 @@ import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLigh
 import { CARD_H, CARD_W, courtsLoaded } from './art'
 import { FELT, buildDdzTable } from './ddzProps'
 import { ddzTuning } from './ddzTuning'
-import { JOKERS, RANKS, SUITS, seeded, type Card } from './deck'
+import { seeded, type Card } from './deck'
 import { HAND, SEATS, type EventKind, type Snap, type TableCard, type TableEvent } from './doudizhu'
-import { CARD_T, backMaterial, buildFloor, cardGeometry, edgeMaterial, faceMaterial, setAnisotropy, warmFaces } from './props'
+import { CARD_T, FaceLayers, FaceLayersMaterial, backMaterial, buildFloor, cardGeometry, edgeMaterial, setAnisotropy, warmFaceLayers } from './props'
 import { casino } from './room'
 import { cardSound, dealSound } from './sound'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/game/rendering'
@@ -79,16 +79,19 @@ type Slot =
 type Move = { from: Pose; t0: number; dur: number; lift: number; done?: () => void }
 
 type CardObj = {
-  mesh: THREE.Mesh
+  /** Where it is (drawn as its instance of the deck: see sync). */
+  mesh: THREE.Object3D
+  /** Its instance in the deck. */
+  i: number
   /** The card it is now, once dealt (null: one of the deck's, face down). */
   card: Card | null
   slot: Slot
   pose: Pose
   move?: Move
-  /** Its copies along its way while it moves, for its smear (see smear). */
-  ghosts?: THREE.Mesh[]
-  /** Passed over by a finger choosing cards: its face's own copy, its colour going to `to` from `from` since `t0`. */
-  passed?: { mat: THREE.MeshPhysicalMaterial; from: number; to: number; t0: number }
+  /** Its copies along its way while it moves, for its smear (see smear): each a deck of one. */
+  ghosts?: THREE.InstancedMesh[]
+  /** Passed over by a finger choosing cards: its face's colour going to `to` from `from` since `t0`. */
+  passed?: { from: number; to: number; t0: number }
 }
 
 /** A card a finger has passed over, choosing: its face's colour (a state of the card, as a chosen one is raised). */
@@ -122,6 +125,9 @@ export type DdzRoomOptions = {
   onLayout?: (handHeight: number) => void
 }
 
+/** The layer of what only the lamp sees, for its shadow (see sync). */
+const SHADOW_LAYER = 1
+
 /** A deck's 54 cards: the table has the same cards all the time, in the deck or dealt. */
 const DECK_SIZE = 54
 
@@ -140,6 +146,19 @@ export class DdzRoom {
     },
   ])
   private cardGeo: THREE.BufferGeometry
+  /**
+   * The deck, all its cards in one instanced mesh: three draws for all of them (faces, backs, edges), where a
+   * mesh a card was three each. Each card's face is a layer of one texture (see FaceLayersMaterial).
+   */
+  private deck: THREE.InstancedMesh
+  /** The deck again, for the lamp's shadow only (see sync). */
+  private shadowDeck: THREE.InstancedMesh
+  private lamp: THREE.SpotLight
+  /** The faces, each a layer of one texture. */
+  private layers: FaceLayers
+  /** Each card's face (its layer) and its darkening (see setPassed), per instance. */
+  private faceLayer: THREE.InstancedBufferAttribute
+  private faceShade: THREE.InstancedBufferAttribute
   private objs: CardObj[] = []
   /** The dealt cards, by id. */
   private byId = new Map<number, CardObj>()
@@ -149,7 +168,7 @@ export class DdzRoom {
   private chosen = new Set<number>()
   private raf = 0
   private dirty = true
-  /** Stops painting the faces ahead (see warmFaces). */
+  /** Stops painting the faces ahead (see warmFaceLayers). */
   private unwarm = () => {}
   private size = { w: 1, h: 1 }
   private disposed = false
@@ -199,6 +218,9 @@ export class DdzRoom {
     lamp.shadow.camera.near = 600
     lamp.shadow.camera.far = 2600
     lamp.shadow.mapSize.set(2048, 2048)
+    // What it sees for its shadow: the deck's shadow is cast by a deck of its own (see sync).
+    lamp.shadow.camera.layers.enable(SHADOW_LAYER)
+    this.lamp = lamp
     const hemi = new THREE.HemisphereLight('#4a3c30', '#200a0e', 1)
     this.scene.add(box, lamp, lamp.target, hemi, this.camera)
     this.post = new Post(this.gl, this.scene, this.camera, renderingTuning.values, o.still)
@@ -220,15 +242,82 @@ export class DdzRoom {
     this.cardGeo = cardGeometry()
     // Turned about the card's middle (its thickness), so a flip keeps it in place.
     this.cardGeo.translate(0, -CARD_T / 2, 0)
+    this.layers = new FaceLayers(this.gl)
+    const back = this.layers.layerOf(null)
+    const geo = this.faceGeometry(DECK_SIZE, back)
+    this.faceLayer = geo.getAttribute('faceLayer') as THREE.InstancedBufferAttribute
+    this.faceShade = geo.getAttribute('faceShade') as THREE.InstancedBufferAttribute
+    this.deck = new THREE.InstancedMesh(geo, [new FaceLayersMaterial(this.layers.texture), backMaterial(), edgeMaterial()], DECK_SIZE)
+    this.deck.receiveShadow = true
+    // (Its cards are all over the table, and move: never left out as off the picture.)
+    this.deck.frustumCulled = false
+    // Placed where the camera is, its cards about the lens (see sync).
+    this.deck.matrixAutoUpdate = false
+    this.shadowDeck = new THREE.InstancedMesh(geo, this.deck.material, DECK_SIZE)
+    this.shadowDeck.castShadow = true
+    this.shadowDeck.frustumCulled = false
+    this.shadowDeck.matrixAutoUpdate = false
+    this.shadowDeck.layers.set(SHADOW_LAYER)
+    this.scene.add(this.deck, this.shadowDeck)
     for (let i = 0; i < DECK_SIZE; i++) {
-      const mesh = new THREE.Mesh(this.cardGeo, [backMaterial(), backMaterial(), edgeMaterial()])
-      mesh.castShadow = mesh.receiveShadow = true
-      this.scene.add(mesh)
       const slot: Slot = { at: 'deck', i }
-      const c: CardObj = { mesh, card: null, slot, pose: this.poseOf(slot) }
+      const c: CardObj = { mesh: new THREE.Object3D(), i, card: null, slot, pose: this.poseOf(slot) }
       this.objs.push(c)
       this.place(c)
     }
+    this.sync()
+  }
+
+  /** The card's shape for `n` instances, each with its face's layer (`layer` to begin with) and no darkening. */
+  private faceGeometry(n: number, layer: number) {
+    const base = this.cardGeo
+    const geo = new THREE.BufferGeometry()
+    // The card's own buffers, shared (sent to the graphics card once).
+    for (const [k, a] of Object.entries(base.attributes)) geo.setAttribute(k, a)
+    geo.setIndex(base.index)
+    for (const g of base.groups) geo.addGroup(g.start, g.count, g.materialIndex)
+    geo.setAttribute('faceLayer', new THREE.InstancedBufferAttribute(new Float32Array(n).fill(layer), 1))
+    geo.setAttribute('faceShade', new THREE.InstancedBufferAttribute(new Float32Array(n).fill(1), 1))
+    return geo
+  }
+
+  /**
+   * The deck's instances where its cards are now. The deck is put where the camera is, and each card about
+   * it: the matrix a card is drawn with is then the one a mesh of its own would have (the camera's and its
+   * own, multiplied out before they go to the GPU), and so is every pixel of it. Its shadow likewise: cast
+   * by a deck seen only by the lamp, put where the lamp's shadow camera is, each card about that.
+   */
+  private sync() {
+    this.camera.updateMatrixWorld()
+    const lens = this.camera.matrixWorld
+    const fromLens = this.camera.matrixWorldInverse
+    // The lamp's shadow camera, as the shadow map will work it out.
+    this.lamp.updateMatrixWorld()
+    this.lamp.target.updateMatrixWorld()
+    this.lamp.shadow.updateMatrices(this.lamp)
+    const lamp = this.lamp.shadow.camera
+    for (const c of this.objs) {
+      c.mesh.updateMatrix()
+      this.deck.setMatrixAt(c.i, aboutLens.multiplyMatrices(fromLens, c.mesh.matrix))
+      this.shadowDeck.setMatrixAt(c.i, aboutLens.multiplyMatrices(lamp.matrixWorldInverse, c.mesh.matrix))
+      for (const g of c.ghosts ?? []) {
+        if (!g.visible) continue
+        g.setMatrixAt(0, aboutLens.multiplyMatrices(fromLens, g.userData.at as THREE.Matrix4))
+        g.instanceMatrix.needsUpdate = true
+        g.matrix.copy(lens)
+        g.matrixWorldNeedsUpdate = true
+        // (Its bounds where it is now: for the order the see-through copies are drawn in.)
+        g.boundingSphere = null
+      }
+    }
+    this.deck.instanceMatrix.needsUpdate = true
+    this.deck.matrix.copy(lens)
+    this.deck.matrixWorldNeedsUpdate = true
+    this.deck.updateMatrixWorld()
+    this.shadowDeck.instanceMatrix.needsUpdate = true
+    this.shadowDeck.matrix.copy(lamp.matrixWorld)
+    this.shadowDeck.matrixWorldNeedsUpdate = true
+    this.shadowDeck.updateMatrixWorld()
   }
 
   // The picture.
@@ -559,10 +648,7 @@ export class DdzRoom {
       const p = c.passed
       if ((p?.to ?? 1) === to) continue
       const level = p ? this.passedLevel(p, now) : 1
-      const mats = c.mesh.material as THREE.Material[]
-      const mat = p?.mat ?? (mats[0] as THREE.MeshPhysicalMaterial).clone()
-      mats[0] = mat
-      c.passed = { mat, from: level, to, t0: now }
+      c.passed = { from: level, to, t0: now }
     }
     this.dirty = true
   }
@@ -576,15 +662,21 @@ export class DdzRoom {
   private stepPassed(c: CardObj, now: number) {
     const p = c.passed
     if (!p) return false
-    p.mat.color.setScalar(this.passedLevel(p, now))
+    this.shade(c, this.passedLevel(p, now))
     if (now - p.t0 < PASSED_MS) return true
     if (p.to === 1) {
-      ;(c.mesh.material as THREE.Material[])[0] = c.card && c.card.rank ? faceMaterial(c.card) : backMaterial()
-      p.mat.dispose()
+      this.shade(c, 1)
       c.passed = undefined
       return true
     }
     return false
+  }
+
+  /** A card's face darkened to `level` (1: not at all). */
+  private shade(c: CardObj, level: number) {
+    if (this.faceShade.getX(c.i) === Math.fround(level)) return
+    this.faceShade.setX(c.i, level)
+    this.faceShade.needsUpdate = true
   }
 
   /** The player's own card under a point of the page (CSS px), if any: the front one where they overlap. */
@@ -592,13 +684,15 @@ export class DdzRoom {
     const r = this.canvas.getBoundingClientRect()
     const ray = new THREE.Raycaster()
     ray.setFromCamera(new THREE.Vector2(((px - r.left) / r.width) * 2 - 1, 1 - ((py - r.top) / r.height) * 2), this.camera)
-    const mine = this.objs.filter((c) => c.slot.at === 'mine' && c.card)
-    const hits = ray.intersectObjects(
-      mine.map((c) => c.mesh),
-      false,
-    )
-    const hit = hits[0]
-    return hit ? (mine.find((c) => c.mesh === hit.object)?.card?.id ?? null) : null
+    this.sync()
+    // (Its bounds as the cards are now.)
+    this.deck.boundingSphere = null
+    const mine = (i: number | undefined) => {
+      const c = i === undefined ? undefined : this.objs[i]
+      return c && c.slot.at === 'mine' && c.card ? c : undefined
+    }
+    const hit = ray.intersectObject(this.deck, false).find((h) => mine(h.instanceId))
+    return hit ? (mine(hit.instanceId)?.card?.id ?? null) : null
   }
 
   // Playing the log.
@@ -746,10 +840,12 @@ export class DdzRoom {
 
   /** A card's face: the card's picture, or the back's for one not known. */
   private setFace(c: CardObj, card: Card | null) {
-    c.passed?.mat.dispose()
     c.passed = undefined
-    const mats = c.mesh.material as THREE.Material[]
-    mats[0] = card && card.rank ? faceMaterial(card) : backMaterial()
+    this.shade(c, 1)
+    const layer = this.layers.layerOf(card && card.rank ? card : null)
+    if (this.faceLayer.getX(c.i) === layer) return
+    this.faceLayer.setX(c.i, layer)
+    this.faceLayer.needsUpdate = true
   }
 
   // Drawing.
@@ -759,7 +855,7 @@ export class DdzRoom {
       this.compiled = true
       this.dirty = true
       this.unwarm()
-      if (!this.disposed) this.unwarm = warmFaces(this.gl, [...SUITS.flatMap((suit) => RANKS.map((rank) => ({ rank, suit }))), ...JOKERS])
+      if (!this.disposed) this.unwarm = warmFaceLayers(this.layers)
       if (!this.paused && !this.disposed) this.tick(performance.now())
     }
     void compileFor(this.gl, this.scene, this.camera, this.post.target).then(done, done)
@@ -787,6 +883,7 @@ export class DdzRoom {
     for (const c of this.objs) moving = this.step(c, now) || moving
     for (const c of this.objs) moving = this.stepPassed(c, now) || moving
     if (moving || this.dirty) {
+      this.sync()
       this.post.render()
       this.dirty = false
       this.pacer.frame()
@@ -898,7 +995,7 @@ export class DdzRoom {
     }
     if (times.length === 1 && !c.ghosts) return
     c.ghosts ??= []
-    const mats = c.mesh.material as THREE.Material[]
+    const mats = this.deck.material as THREE.Material[]
     for (let i = 1; i <= GHOSTS; i++) {
       let g = c.ghosts[i - 1]
       if (i >= times.length) {
@@ -906,7 +1003,10 @@ export class DdzRoom {
         continue
       }
       if (!g) {
-        g = new THREE.Mesh(this.cardGeo)
+        g = new THREE.InstancedMesh(this.faceGeometry(1, this.faceLayer.getX(c.i)), undefined, 1)
+        g.frustumCulled = false
+        g.matrixAutoUpdate = false
+        g.userData.at = new THREE.Matrix4()
         // No shadow of its own; drawn after the copies before it.
         g.renderOrder = i
         this.scene.add(g)
@@ -916,10 +1016,19 @@ export class DdzRoom {
       // the lens than the card, so that a copy lying in its plane is drawn over it all, never in stripes where
       // their depths, worked out apart, come out a hair either way.
       g.material = mats.map((k) => nearer(ghostMaterial(k, i)))
+      const layer = g.geometry.getAttribute('faceLayer') as THREE.InstancedBufferAttribute
+      const shade = g.geometry.getAttribute('faceShade') as THREE.InstancedBufferAttribute
+      if (layer.getX(0) !== this.faceLayer.getX(c.i)) {
+        layer.setX(0, this.faceLayer.getX(c.i))
+        layer.needsUpdate = true
+      }
+      if (shade.getX(0) !== this.faceShade.getX(c.i)) {
+        shade.setX(0, this.faceShade.getX(c.i))
+        shade.needsUpdate = true
+      }
       const p = this.at(c, m!, now + times[i] * open)
-      g.position.copy(p.p)
-      g.quaternion.copy(p.q)
-      g.scale.setScalar(p.s)
+      // Placed about the lens as the deck's cards are (see sync).
+      ;(g.userData.at as THREE.Matrix4).compose(p.p, p.q, ghostScale.setScalar(p.s))
       g.visible = true
     }
   }
@@ -934,6 +1043,7 @@ export class DdzRoom {
     this.untune()
     this.stop()
     this.post.dispose()
+    this.layers.dispose()
     this.gl.dispose()
     this.gl.forceContextLoss()
   }
@@ -945,6 +1055,8 @@ function nearer(m: THREE.Material) {
   m.polygonOffsetUnits = -4
   return m
 }
+const aboutLens = new THREE.Matrix4()
+const ghostScale = new THREE.Vector3()
 
 /** Whether a place has the card face up. */
 function upOf(s: Slot) {

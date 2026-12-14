@@ -12,7 +12,7 @@ import { MAHOGANY, MAHOGANY_STRIP, lifted, mahoganyTexture } from '@/game/surfac
 
 import { CHIPS, type Chip } from './blackjack'
 import { ARC_R, ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, FELT_X, FELT_Z0, FELT_Z1, SEATS, TABLE_CHORD, canvas, courtReady, courtsLoaded, paintLimitSign, paintBack, paintCarpet, paintChipEdge, paintChipFace, paintChipPrint, paintFace, paintFelt, PREMIUM, type Premium } from './art'
-import { seeded, type Card } from './deck'
+import { JOKERS, RANKS, SUITS, seeded, type Card } from './deck'
 import { armrestWear, cardFinish, feltNap, leatherSurface, scuffs } from './wear'
 
 export const CARD_T = 0.32
@@ -116,7 +116,11 @@ function cardFinishMap() {
  * pressed with a fine dimpled finish (which shows in the sheen, not the print).
  */
 function cardMaterial(map: THREE.Texture) {
-  return new THREE.MeshPhysicalMaterial({
+  return new THREE.MeshPhysicalMaterial(cardStock(map))
+}
+
+function cardStock(map: THREE.Texture): THREE.MeshPhysicalMaterialParameters {
+  return {
     map,
     alphaTest: 0.5,
     roughness: 0.42,
@@ -125,7 +129,7 @@ function cardMaterial(map: THREE.Texture) {
     clearcoatRoughness: 0.3,
     normalMap: cardFinishMap(),
     normalScale: new THREE.Vector2(0.18, 0.18),
-  })
+  }
 }
 
 const faces = new Map<string, THREE.MeshPhysicalMaterial>()
@@ -172,6 +176,136 @@ export function warmFaces(gl: THREE.WebGLRenderer, cards: Omit<Card, 'id'>[]): (
 let back: THREE.MeshPhysicalMaterial | undefined
 export function backMaterial() {
   return (back ??= cardMaterial(texture(canvas(...CARD_PX, (g) => paintBack(g, ...CARD_PX)))))
+}
+
+// Every face in one texture: the whole deck in one draw.
+
+/** The faces in the layers of `FaceLayers.texture`, in this order, and the back after them (BACK_LAYER). */
+const LAYER_CARDS: Omit<Card, 'id'>[] = [...SUITS.flatMap((suit) => RANKS.map((rank) => ({ rank, suit }))), ...JOKERS]
+const BACK_LAYER = LAYER_CARDS.length
+
+/**
+ * Each card's face (and the back) as a layer of one array texture, for a deck drawn as one instanced mesh
+ * (see FaceLayersMaterial). A layer is a face's own texture, made as faceMaterial's is (its canvas sent and
+ * its mipmaps made by the graphics card), then copied into the layer a level at a time on the graphics card:
+ * a card looks just as it does drawn on its own, to the pixel.
+ */
+export class FaceLayers {
+  readonly texture: THREE.DataArrayTexture
+  private readonly gl: THREE.WebGLRenderer
+  private readonly painted = new Set<number>()
+  /** Faces painted before their pictures had come (see the constructor). */
+  private readonly early = new Set<number>()
+  private disposed = false
+
+  constructor(gl: THREE.WebGLRenderer) {
+    const [w, h] = CARD_PX
+    this.gl = gl
+    const t = new THREE.DataArrayTexture(null, w, h, BACK_LAYER + 1)
+    // As a canvas's texture (see texture): filtered, with mipmaps, sRGB. Its levels (each half the one
+    // before, rounded down, as the graphics card has them) are room for a face texture's, copied in (see
+    // paint): none is sent from here, nor made.
+    t.magFilter = THREE.LinearFilter
+    t.minFilter = THREE.LinearMipmapLinearFilter
+    t.generateMipmaps = false
+    t.mipmaps = Array.from({ length: Math.floor(Math.log2(Math.max(w, h))) + 1 }, (_, l) => ({ data: new Uint8Array(0), width: Math.max(1, w >> l), height: Math.max(1, h >> l) }))
+    t.source.dataReady = false
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
+    t.colorSpace = THREE.SRGBColorSpace
+    t.anisotropy = anisotropy
+    t.needsUpdate = true
+    gl.initTexture(t)
+    this.texture = t
+    // A court card's picture comes a moment later: the faces painted before it had, painted again once it has.
+    void courtsLoaded().then(() => {
+      for (const i of this.early) this.paint(i)
+      this.early.clear()
+    })
+  }
+
+  /** The layer of a card's face, painted if it is not yet; the back's for a card not known. */
+  layerOf(card: Card | null) {
+    const i = card && card.rank ? LAYER_CARDS.findIndex((c) => c.rank === card.rank && c.suit === card.suit) : BACK_LAYER
+    if (!this.painted.has(i)) this.paint(i)
+    return i
+  }
+
+  /** Paints the next face not yet painted; false once all are. */
+  paintNext() {
+    for (let i = 0; i <= BACK_LAYER; i++)
+      if (!this.painted.has(i)) {
+        this.paint(i)
+        return true
+      }
+    return false
+  }
+
+  private paint(i: number) {
+    if (this.disposed) return
+    const [w, h] = CARD_PX
+    const c = canvas(w, h, (g) => (i === BACK_LAYER ? paintBack(g, w, h) : paintFace(g, { ...LAYER_CARDS[i], id: 0 }, w, h)))
+    const face = texture(c)
+    this.gl.initTexture(face)
+    for (let level = 0; level < this.texture.mipmaps.length; level++) {
+      const { width, height } = this.texture.mipmaps[level] as THREE.CompressedTextureMipmap
+      const region = new THREE.Box2(new THREE.Vector2(), new THREE.Vector2(width, height))
+      this.gl.copyTextureToTexture(face, this.texture, region, new THREE.Vector3(0, 0, i), level, level)
+    }
+    face.dispose()
+    this.painted.add(i)
+    if (i !== BACK_LAYER && !courtReady({ ...LAYER_CARDS[i], id: 0 })) this.early.add(i)
+  }
+
+  dispose() {
+    this.disposed = true
+    this.texture.dispose()
+  }
+}
+
+/**
+ * The card stock of cardMaterial, its picture taken from a layer of a FaceLayers' texture: the layer and a
+ * darkening (1 for none, see setPassed) per instance, in the attributes faceLayer and faceShade. Its clones
+ * (a smear's see-through copies) are the same.
+ */
+export class FaceLayersMaterial extends THREE.MeshPhysicalMaterial {
+  faceLayers: THREE.DataArrayTexture | null
+
+  constructor(faceLayers: THREE.DataArrayTexture | null = null) {
+    super(cardStock(backMaterial().map!))
+    this.faceLayers = faceLayers
+  }
+
+  copy(source: FaceLayersMaterial) {
+    super.copy(source)
+    this.faceLayers = source.faceLayers
+    return this
+  }
+
+  onBeforeCompile(shader: THREE.WebGLProgramParametersWithUniforms) {
+    shader.uniforms.faceLayers = { value: this.faceLayers }
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'attribute float faceLayer;\nattribute float faceShade;\nflat varying float vFaceLayer;\nflat varying float vFaceShade;\nvoid main() {\n\tvFaceLayer = faceLayer;\n\tvFaceShade = faceShade;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'uniform highp sampler2DArray faceLayers;\nflat varying float vFaceLayer;\nflat varying float vFaceShade;\nvoid main() {')
+      .replace('#include <map_fragment>', 'diffuseColor *= texture( faceLayers, vec3( vMapUv, vFaceLayer ) );\n\tdiffuseColor.rgb *= vFaceShade;')
+  }
+
+  customProgramCacheKey() {
+    return 'faceLayers'
+  }
+}
+
+/** Paints the faces of `layers` not yet painted, one while the page is idle at a time. The function returned stops it. */
+export function warmFaceLayers(layers: FaceLayers): () => void {
+  let stopped = false
+  const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 2000 }) : setTimeout(f, 50))
+  const next = () => {
+    if (!stopped && layers.paintNext()) idle(next)
+  }
+  idle(next)
+  return () => {
+    stopped = true
+  }
 }
 
 let edge: THREE.MeshStandardMaterial | undefined
