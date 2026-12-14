@@ -147,6 +147,11 @@ export function dealSound(inMs = 0) {
   play('deal', 0.25, inMs)
 }
 
+/** A card of the hand raised or lowered, or passed over by a finger choosing: soft, a little different each time. */
+export function selectSound() {
+  play('flip', 0.22)
+}
+
 /** One chip set down (1), set on a stack (2), or a handful swept up (3), in `inMs` ms. */
 export function chipSound(kind: 1 | 2 | 3, inMs = 0) {
   play(`chip${kind}`, kind === 3 ? 0.85 : 0.9, inMs)

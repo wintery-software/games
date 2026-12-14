@@ -24,7 +24,7 @@ import type { Card } from '@/cards/deck'
 import { START } from '@/cards/net'
 import { along, swept } from '@/cards/sweep'
 import { createDdz, ddzToGoBackTo, lastDdz } from '@/cards/online'
-import { bidSound, setSound, winSound } from '@/cards/sound'
+import { bidSound, selectSound, setSound, winSound } from '@/cards/sound'
 import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
 
@@ -379,6 +379,7 @@ export default function DouDizhu() {
     const choose = !chosen.includes(id)
     sweep.current = { seen: new Set([id]), choose, x: e.clientX, y: e.clientY, before: chosen }
     toggle(id, choose)
+    selectSound()
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -391,12 +392,14 @@ export default function DouDizhu() {
     if (!r) return
     // Every point of the way since the last event (a fast finger moves far between two), each card on it once.
     const way = e.nativeEvent.getCoalescedEvents?.() ?? []
+    const had = s.seen.size
     for (const p of way.length ? way : [e.nativeEvent]) {
       swept(s.seen, along(s.x, s.y, p.clientX, p.clientY, 6), (x, y) => r.pick(x, y))
       s.x = p.clientX
       s.y = p.clientY
     }
-    // The cards passed over, a little darker till the finger lifts.
+    // Each card newly passed over heard once; the cards passed over, darker till the finger lifts.
+    for (let n = had; n < s.seen.size; n++) selectSound()
     if (s.seen.size > 1) r.setPassed(s.seen)
   }
   // A finger drawn across several cards: to choose them, of those the largest play that may be made is chosen, the
