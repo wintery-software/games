@@ -5,6 +5,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
 import { LevelMenu, LevelSelect } from '@/components/Levels'
+import type { Level } from '@/game/ai'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { Action } from '@/components/BlackjackParts'
 import { CardArt, ChipArt } from '@/components/CardArt'
@@ -13,7 +14,7 @@ import GameBase from '@/components/GameBase'
 import { useReconnecting } from '@/components/status'
 import { go, holdScreen, SCREENS } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
-import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
+import { cssPx, isLandscapePhone, useLandscapePhone, useNarrow } from '@/components/layout'
 import { largestPlay, options } from '@/cards/ddzBot'
 import type { DdzRoom } from '@/cards/ddzRoom'
 import { ddzTuning } from '@/cards/ddzTuning'
@@ -139,6 +140,7 @@ export default function DouDizhu() {
   const cheered = useRef(false)
   const strip = useRef<HTMLDivElement>(null)
   const sideways = useLandscapePhone()
+  const narrow = useNarrow()
   // The table framed again as the others' column (held sideways) or row changes size.
   useEffect(() => {
     const el = strip.current
@@ -451,6 +453,11 @@ export default function DouDizhu() {
   // (Never more than the whole clock: it starts once the last moves have been shown, and the message took a while.)
   const turnLeft = left !== null && info?.clock && info.clock.kind !== 'ready' && info.turn >= 0 ? Math.min(left, (info.clock.kind === 'bid' ? BID_MS : TURN_MS) / 1000) : null
 
+  // The robots' level, chosen between deals while a robot sits at the table.
+  const levelShown = seat >= 0 && !live && !broke && !!info?.players.some((p) => !p)
+  const level = info?.level ?? 'normal'
+  const onLevel = (l: Level) => send({ t: 'level', level: l })
+
   const autoButton = (
     <GlassButton
       size="lg"
@@ -520,14 +527,10 @@ export default function DouDizhu() {
       )}
 
       {seat >= 0 && !live && !broke && (
-        // Between deals, with a robot at the table: its level beside 开始 (held sideways, its face alone, in a menu).
+        // Between deals, 开始; held sideways, the robots' level beside it, its face alone, in a menu (upright, the
+        // level is in the top bar: see levelForms).
         <div className={`flex items-center gap-2.5 ${sideways ? 'justify-end' : 'justify-center'}`}>
-          {info?.players.some((p) => !p) &&
-            (sideways ? (
-              <LevelMenu level={info.level ?? 'normal'} onLevel={(level) => send({ t: 'level', level })} side="left" />
-            ) : (
-              <LevelSelect level={info.level ?? 'normal'} onLevel={(level) => send({ t: 'level', level })} />
-            ))}
+          {sideways && levelShown && <LevelMenu level={level} onLevel={onLevel} side="left" />}
           <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || !up} hint="Enter">
             {player?.ready ? '已准备' : '开始'}
           </Action>
@@ -548,6 +551,9 @@ export default function DouDizhu() {
   // the play): not before the first, nor between deals. (Upright, on the line of the player's buttons, as high as
   // they are; the foot's middle stays in the middle whether it is there or not.)
   const autoForms = seat >= 0 && live ? { upright: autoButton, sideways: autoButton } : undefined
+  // Upright, the robots' level between deals in the top bar's middle, as the pool table's is: a select, or on a
+  // narrow screen its face alone in a round button, the room's code then its share icon alone, to leave it room.
+  const levelForms = { upright: levelShown ? narrow ? <LevelMenu level={level} onLevel={onLevel} side="bottom" /> : <LevelSelect level={level} onLevel={onLevel} /> : null, sideways: null }
   const statusForms = {
     upright: (
       <div className="flex flex-col items-center gap-3" aria-live="polite">
@@ -562,7 +568,7 @@ export default function DouDizhu() {
   }
 
   return (
-    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}` } : null} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
+    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}`, icon: levelShown } : null} top={refusal ? undefined : levelForms} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div className="absolute inset-0" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <DdzCanvas

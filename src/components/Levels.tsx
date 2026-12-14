@@ -43,8 +43,8 @@ export function LevelSelect({ level, onLevel, disabled }: { level: Level; onLeve
   )
 }
 
-/** Held sideways, the computer's level as its face alone, in a round button in the bar's column; the levels in a menu. */
-export function LevelMenu({ level, onLevel, onCover, side = 'right' }: { level: Level; onLevel: (l: Level) => void; onCover?: (open: boolean) => void; side?: 'left' | 'right' }) {
+/** The computer's level as its face alone, in a round button (held sideways, in a column; on a narrow screen, in the bar); the levels in a menu. */
+export function LevelMenu({ level, onLevel, onCover, side = 'right' }: { level: Level; onLevel: (l: Level) => void; onCover?: (open: boolean) => void; side?: 'left' | 'right' | 'bottom' }) {
   return (
     <GlassMenu onOpenChange={onCover}>
       <GlassMenuTrigger aria-label={`电脑难度 ${LEVEL_NAME[level]}`} className={`w-12 px-0 ${LEVEL_TONE[level] ?? ''}`}>
