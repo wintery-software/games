@@ -110,8 +110,8 @@ export function devFps(on = fpsShown()) {
       const min = samples.length ? Math.min(...samples) : fps
       const max = samples.length ? Math.max(...samples) : fps
       // Each figure after its label: the figures white, the labels and dots muted.
-      // Warming up (nothing counted yet): only this second's.
-      const counted = (v: number) => (gaps.length ? `${r(v)}` : '–')
+      // Warming up, or not a whole SHOW_INTERVAL_MS counted since (too few frames to say): only this second's.
+      const counted = (v: number) => (gaps.length && now - since >= WARMUP_MS + SHOW_INTERVAL_MS ? `${r(v)}` : '–')
       const parts: [string, string][] = [
         ['fps ', `${r(fps)}`],
         [' · avg ', counted(avg)],
