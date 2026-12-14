@@ -21,3 +21,14 @@ export function useLandscapePhone() {
   }, [])
   return on
 }
+
+/** A CSS length (`var(--side)`, `env(safe-area-inset-bottom)` …) in CSS px, as the page has it now. */
+export function cssPx(length: string) {
+  if (typeof document === 'undefined') return 0
+  const probe = document.createElement('div')
+  probe.style.cssText = `position: fixed; visibility: hidden; pointer-events: none; width: 0; height: ${length}`
+  document.body.append(probe)
+  const v = probe.getBoundingClientRect().height
+  probe.remove()
+  return v
+}

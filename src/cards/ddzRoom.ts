@@ -24,6 +24,7 @@ import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingT
 import { Pacer } from '@/game/pace'
 import { Post } from '@/game/post'
 import { sceneReady } from '@/layouts/curtain'
+import { cssPx } from '@/components/layout'
 import { compileFor, quiet } from '@/game/warm'
 
 const T = ddzTuning.values
@@ -34,8 +35,8 @@ const MAX_PX = 8.3e6
 const DECK: [number, number] = [0, -40]
 const BOTTOM: [number, number] = [0, -250]
 const BOTTOM_STEP = 76
-/** Played cards cleared away: a loose heap, face up, at the far side. */
-const PILE: [number, number] = [0, -395]
+/** Played cards cleared away: a loose heap, face up, in the middle of the table, beyond the plays. */
+const PILE: [number, number] = [0, -170]
 /** A play's cards, a step apart (mm). */
 const PLAY_STEP = 19
 /** The others' hands: face down in a fan along their sides. */
@@ -43,13 +44,15 @@ const HELD_STEP = 13
 
 /**
  * Where things lie on a wide picture and on a narrow one (which has less of the table's width in it):
- * each seat's play (by its seat as seen: 0 the player, 1 right, 2 left), anchored towards its own side
- * and clear of the others' hands, which lie along the sides (x, and the middle of their fan, z).
+ * the others' plays (right, left), each in front of its hand, towards the middle; and their hands, along
+ * the sides (x, and the middle of their fan, z). The player's own play is in front of their hand (see mineZ).
  */
 const LAYOUTS = {
-  wide: { play: [[0, 120], [255, -150], [-255, -270]] as [number, number][], held: [372, 0] as [number, number] },
-  tall: { play: [[0, 60], [185, -175], [-185, -300]] as [number, number][], held: [282, 55] as [number, number] },
+  wide: { play: [[285, 0], [-285, 0]] as [number, number][], held: [372, 0] as [number, number] },
+  tall: { play: [[195, 20], [-195, 20]] as [number, number][], held: [282, 55] as [number, number] },
 }
+/** The player's own play: this far (CSS px) over the hand and the controls over it, on the baize. */
+const MINE_GAP = 10
 /** The player's own cards, as a fraction of a card's height: their rows' overlap, and how far a chosen card rises. */
 const ROW_RISE = 0.42
 const CHOSEN_RISE = 0.2
@@ -100,6 +103,9 @@ export type DdzRoomOptions = {
   /** CSS px of the picture kept clear of the table and the hand at the left and the right (the page's columns on a phone held sideways). */
   left?: number | (() => number)
   right?: number | (() => number)
+  /** CSS px of the picture kept clear of the hand at the left and the right (by default, none: the whole width). */
+  handLeft?: number | (() => number)
+  handRight?: number | (() => number)
   /** The device's lean, read each frame (see src/game/tilt.ts). */
   tilt?: { x: number; y: number }
   /** The hand's height on the screen changed (CSS px: see handHeight). */
@@ -148,6 +154,10 @@ export class DdzRoom {
   private untune: () => void = () => {}
   /** The player's hand, as laid out for this picture: each card's middle on the screen (CSS px), its width, and the scale it is held at. */
   private handLayout = { cw: 80, rows: 1, k: 1, depth: 600 }
+  /** The space kept under the hand (CSS px): the home indicator's, on a phone. */
+  private foot = 6
+  /** Where the player's own play lies (z, mm): in front of their hand, as the picture shows it. */
+  private mineZ = 200
   private canvas: HTMLCanvasElement
   /** Nothing drawn and nothing played while set (a scene kept for later, out of sight). */
   paused = false
@@ -233,6 +243,12 @@ export class DdzRoom {
     return this.clear.w / this.size.h < 1 ? LAYOUTS.tall : LAYOUTS.wide
   }
 
+  /** The part of the picture's width the hand is held across: where it starts, and how wide it is. */
+  private get band() {
+    const l = this.inset(this.o.handLeft)
+    return { l, w: Math.max(120, this.size.w - l - this.inset(this.o.handRight)) }
+  }
+
   /** The part of the picture's width between the page's columns: where it starts, and how wide it is. */
   private get clear() {
     const l = this.inset(this.o.left)
@@ -270,14 +286,14 @@ export class DdzRoom {
     const { w, h } = this.size
     const n = Math.max(1, this.snap?.hands[this.me]?.length ?? 17)
     const tall = w / h < 1
-    const room = w - 24
-    // (A phone held sideways: less of its little height.)
-    let cw = Math.min(tall ? T.handTall : T.hand, h * (w > h && h <= 540 ? 0.15 : 0.17))
+    const room = this.band.w - 24
+    let cw = Math.min(tall ? T.handTall : T.hand, h * (w > h && h <= 540 ? 0.19 : 0.17))
     let rows = 1
+    this.foot = Math.max(6, cssPx('env(safe-area-inset-bottom, 0px)'))
     if (n > 1 && (room - cw) / (n - 1) < cw * STEP_MIN) {
       // Fit in one row with smaller cards, or else two rows.
       const one = room / (1 + (n - 1) * STEP_MIN)
-      if (one >= cw * 0.8) cw = one
+      if (one >= cw * 0.65) cw = one
       else {
         rows = 2
         const per = Math.ceil(n / 2)
@@ -293,7 +309,7 @@ export class DdzRoom {
   get handHeight() {
     const { cw, rows } = this.handLayout
     const ch = (cw * CARD_H) / CARD_W
-    return ch * (1 + CHOSEN_RISE) + (rows - 1) * ch * ROW_RISE
+    return this.foot - 6 + ch * (1 + CHOSEN_RISE) + (rows - 1) * ch * ROW_RISE
   }
 
   /**
@@ -371,7 +387,7 @@ export class DdzRoom {
     const { cw } = this.handLayout
     const tan = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)
     const full = (CARD_W * h) / (2 * cw * tan)
-    const ray = this.screenRay(this.clear.l + this.clear.w / 2, h - 4)
+    const ray = this.screenRay(this.band.l + this.band.w / 2, h - 4)
     const down = -ray.y
     const most = down > 0 ? (cam.position.y - HAND_CLEAR) / down : Infinity
     // (The ray's length to depth `d` along the view: d / cos of its angle off the axis.)
@@ -379,6 +395,12 @@ export class DdzRoom {
     const depthMost = most * ray.dot(axis)
     const k = Math.min(1, depthMost / full)
     this.handLayout = { ...this.handLayout, k, depth: full * k }
+    // The player's own play: on the baize just over the hand and the controls the page puts over it,
+    // its near edge there, and kept on the baize.
+    const over = this.screenRay(this.clear.l + this.clear.w / 2, h - 6 - this.handHeight - this.inset(this.o.bottom) - MINE_GAP)
+    const onBaize = over.y < 0 ? cam.position.z + over.z * (-cam.position.y / over.y) : FELT
+    this.mineZ = Math.max(-40, Math.min(onBaize, FELT - 20) - CARD_H / 2)
+    for (const c of this.objs) if (c.slot.at === 'played' && !c.move) this.place(c, true)
     for (const c of this.objs) if (c.slot.at === 'mine' && !c.move) this.place(c, true)
     this.dirty = true
   }
@@ -420,7 +442,7 @@ export class DdzRoom {
       }
       case 'played': {
         const v = this.seen(slot.seat)
-        const [ax, az] = this.layout.play[v]
+        const [ax, az] = v === 0 ? [0, this.mineZ] : this.layout.play[v - 1]
         const width = (slot.n - 1) * PLAY_STEP
         // The player's own in the middle; the right's growing left from their side, the left's growing right.
         const x0 = v === 0 ? ax - width / 2 : v === 1 ? ax - width : ax
@@ -444,11 +466,12 @@ export class DdzRoom {
     const { w, h } = this.size
     const { cw, rows, k, depth } = this.handLayout
     const ch = (cw * CARD_H) / CARD_W
-    const per = rows === 2 ? Math.ceil(slot.n / 2) : slot.n
+    // In two rows, the front one the longer: the back row stands inside it, none of it sticking out.
+    const per = rows === 2 ? Math.floor(slot.n / 2) : slot.n
     const row = rows === 2 && slot.i >= per ? 1 : 0
     const j = row ? slot.i - per : slot.i
     const inRow = rows === 2 ? (row ? slot.n - per : per) : slot.n
-    const { l, w: room } = this.clear
+    const { l, w: room } = this.band
     const step = inRow > 1 ? Math.min(cw * STEP_MAX, (room - 24 - cw) / (inRow - 1)) : 0
     const x = l + room / 2 + (j - (inRow - 1) / 2) * step
     // The back row above the front one; a chosen card raised.
@@ -721,3 +744,4 @@ function rank(s: Slot) {
   if (s.at === 'bottom') return 1000 + s.i
   return 2000
 }
+

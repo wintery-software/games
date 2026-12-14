@@ -12,7 +12,7 @@ import GameBase from '@/components/GameBase'
 import { useReconnecting } from '@/components/status'
 import { go, holdScreen, SCREENS } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
-import { isLandscapePhone, useLandscapePhone } from '@/components/layout'
+import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { options } from '@/cards/ddzBot'
 import type { DdzRoom } from '@/cards/ddzRoom'
 import { ddzTuning } from '@/cards/ddzTuning'
@@ -419,7 +419,7 @@ export default function DouDizhu() {
   }
 
   return (
-    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}` } : null} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={sideways ? 0 : handHeight + 10}>
+    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}` } : null} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={handHeight + 10}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div className="absolute inset-0" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <DdzCanvas
@@ -433,6 +433,9 @@ export default function DouDizhu() {
             bottom={() => (isLandscapePhone() ? 0 : CONTROLS)}
             left={() => (isLandscapePhone() ? (strip.current?.getBoundingClientRect().right ?? 200) + 8 : 0)}
             right={() => (isLandscapePhone() ? SIDE_KEPT : 0)}
+            // Held sideways, the hand along the whole foot of the screen, past the bar's column (the controls' is lifted over it).
+            handLeft={() => (isLandscapePhone() ? cssPx('var(--side)') + 8 : 0)}
+            handRight={() => (isLandscapePhone() ? cssPx('env(safe-area-inset-right, 0px)') + 8 : 0)}
             tilt={tilt}
             label="斗地主牌桌"
           />

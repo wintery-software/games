@@ -64,7 +64,7 @@ export type Places = { topLeft?: Forms; top?: Forms; topRight?: Forms; bottomLef
  * the foot, at its left, middle and right (`bottomLeft`, `bottom`, `bottomRight`; a game keeps clear of its
  * height, var(--foot), and may lift it by `footLift` px, over the cards in hand). Held sideways the top bar is
  * the column at the left (Bar.tsx) and the foot the column at the right, the bar's mirrored (var(--end) is
- * where it begins, from the right; global.css).
+ * where it begins, from the right; global.css), its foot lifted by `footLift` px too.
  */
 export default function GameBase({
   dev,
@@ -125,7 +125,7 @@ export default function GameBase({
       {top && <BarMiddle>{form(top)}</BarMiddle>}
       {(bottomLeft || bottom || bottomRight) &&
         (sideways ? (
-          <EndColumn top={form(bottomLeft)} middle={form(bottom)} bottom={form(bottomRight)} />
+          <EndColumn top={form(bottomLeft)} middle={form(bottom)} bottom={form(bottomRight)} lift={footLift} />
         ) : (
           <Foot left={form(bottomLeft)} middle={form(bottom)} right={form(bottomRight)} lift={footLift} />
         ))}
@@ -218,11 +218,15 @@ function Foot({ left, middle, right, lift }: { left: ReactNode; middle: ReactNod
 }
 
 /** Held sideways, the foot's places in a column at the right, as the top bar's are at the left (Bar.tsx). */
-function EndColumn({ top, middle, bottom }: { top: ReactNode; middle: ReactNode; bottom: ReactNode }) {
+function EndColumn({ top, middle, bottom, lift }: { top: ReactNode; middle: ReactNode; bottom: ReactNode; lift: number }) {
   const box = useRef<HTMLDivElement>(null)
-  useFollowGlass(box)
+  useFollowGlass(box, lift)
   return (
-    <div ref={box} className="pointer-events-none fixed top-0 right-0 bottom-0 z-20 grid grid-rows-[1fr_auto_1fr] justify-items-end gap-2 pt-[max(8px,env(safe-area-inset-top))] pr-[max(12px,env(safe-area-inset-right))] pb-[max(8px,env(safe-area-inset-bottom))]">
+    <div
+      ref={box}
+      className={`pointer-events-none fixed top-0 right-0 z-20 grid grid-rows-[1fr_auto_1fr] justify-items-end gap-2 pt-[max(8px,env(safe-area-inset-top))] pr-[max(12px,env(safe-area-inset-right))] ${lift ? 'pb-2' : 'pb-[max(8px,env(safe-area-inset-bottom))]'}`}
+      style={{ bottom: lift }}
+    >
       <div className={`${PLACE} flex-col items-end self-start`}>{top}</div>
       <div className={`${PLACE} flex-col items-end self-center`}>{middle}</div>
       <div className={`${PLACE} flex-col items-end self-end`}>{bottom}</div>
