@@ -446,10 +446,11 @@ export default function DouDizhu() {
         )}
         {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
       </div>
-      {/* Through the bidding and the play, the player's buttons stay (off out of their turn): the row over them never moves. */}
-      {live && seat >= 0 && !player?.auto && phase === 'bid' && (
+      {/* Through the bidding and the play, the player's buttons keep their place (off out of their turn, hidden under
+          托管): the row over them never moves. */}
+      {live && seat >= 0 && phase === 'bid' && (
         // Upright on a phone, two by two: the foot's middle leaves room for 托管 at its left.
-        <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'grid grid-cols-2 gap-2.5 sm:flex sm:justify-center'}>
+        <div className={`${sideways ? 'flex flex-wrap justify-end gap-2' : 'grid grid-cols-2 gap-2.5 sm:flex sm:justify-center'} ${player?.auto ? 'invisible' : ''}`} inert={!!player?.auto}>
           <Action onClick={() => move({ t: 'bid', n: 0 })} disabled={!myTurn} hint="0">不叫</Action>
           {[1, 2, 3].map((n) => (
             <Action key={n} tinted={n === 3} onClick={() => move({ t: 'bid', n })} disabled={!myTurn || n <= Math.max(0, ...(snap?.bids.map((b) => b ?? 0) ?? [0]))} hint={String(n)}>
@@ -459,8 +460,8 @@ export default function DouDizhu() {
         </div>
       )}
 
-      {live && seat >= 0 && !player?.auto && phase === 'play' && (
-        <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'flex flex-wrap justify-center gap-2.5'}>
+      {live && seat >= 0 && phase === 'play' && (
+        <div className={`${sideways ? 'flex flex-wrap justify-end gap-2' : 'flex flex-wrap justify-center gap-2.5'} ${player?.auto ? 'invisible' : ''}`} inert={!!player?.auto}>
           <Action onClick={pass} disabled={!myTurn || !mayPass} hint="Space">不出</Action>
           <Action onClick={nextHint} disabled={!myTurn} hint="H">提示</Action>
           <Action tinted onClick={playChosen} disabled={!myTurn || !playable} hint="Enter">出牌</Action>
