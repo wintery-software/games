@@ -548,23 +548,19 @@ export default function DouDizhu() {
             const r = room.current
             const at = n && r ? r.heldEnd(s) : null
             if (!r || !at) return null
-            // Never down on the player's hand, nor on 托管 at the foot's left: where there is no room under the others'
-            // hand (a phone held sideways, or a short screen), beside it, on its outer side if the screen has room there,
-            // else its inner side.
+            // Centred under their hand, never down on the player's hand nor within 8 px of a control under it: where there
+            // is no room (a phone held sideways, or a short screen), drawn up closer to their hand.
             const small = sideways || r.view.w < 640
             const [tall, half] = small ? [59, 24] : [78, 32]
             let floor = r.view.h - handHeight - 8
-            const auto = document.querySelector('[aria-label="托管"]')?.getBoundingClientRect()
-            // (Only when it is lower than their hand; its mirror too, for the other side: the two kept alike.)
-            const near = (l: number, rt: number) => rt + 8 > at.x - half - 46 && l - 8 < at.x + half + 46
-            if (auto && auto.width && auto.bottom > at.y && (near(auto.left, auto.right) || near(r.view.w - auto.right, r.view.w - auto.left))) floor = Math.min(floor, auto.top - 8)
+            for (const b of document.querySelectorAll('[data-glass-host]')) {
+              const c = b.getBoundingClientRect()
+              if (c.width && c.bottom > at.y && c.right + 8 > at.x - half && c.left - 8 < at.x + half) floor = Math.min(floor, c.top - 8)
+            }
             const top = Math.min(at.y, floor - tall)
-            const out = at.x < r.middle().x ? -1 : 1
-            const fits = out < 0 ? at.x - 46 - half >= 8 : at.x + 46 + half <= r.view.w - 8
-            const aside = top < at.y ? (fits ? out : -out) * 46 : 0
             return (
               at && (
-                <div key={s} className="pointer-events-none absolute flex w-16 origin-top -translate-x-1/2 scale-75 flex-col items-center sm:scale-100 landscape-phone:scale-75" style={{ left: at.x + aside, top }} aria-label={`${n} 张`}>
+                <div key={s} className="pointer-events-none absolute flex w-16 origin-top -translate-x-1/2 scale-75 flex-col items-center sm:scale-100 landscape-phone:scale-75" style={{ left: at.x, top }} aria-label={`${n} 张`}>
                   <div className="relative h-[46px] w-[62px]">
                     {FAN.map((deg) => (
                       <div key={deg} className="absolute top-[1px] left-[23px] flex" style={{ transform: `rotate(${deg}deg)`, transformOrigin: '13px 60px' }}>
