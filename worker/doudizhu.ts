@@ -22,7 +22,7 @@ import { BASE, SEATS, Table, hidden, type TableEvent, type TableState } from '..
 import { BID_MS, STEP_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '../src/cards/ddzNet'
 import { START } from '../src/cards/net'
 import { isUserId } from '../src/game/net'
-import { DDZ, checkIn, checkOut, chipsAfter, claim, unclaim, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type SeatsEnv } from './seats'
+import { DDZ, checkIn, checkOut, chipsAfter, claim, unclaim, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type DevChips, type SeatsEnv } from './seats'
 
 const READY_MS = 20_000
 /** A robot's pause before it moves, as a player would (ms). */
@@ -121,20 +121,30 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     return up
   }
 
+  /** This player's chips, as the dev panel sees them (seats.ts, DevChips; the table's floor). Null with no seat here. */
+  async devChips(id: string): Promise<DevChips | null> {
+    const seat = this.saved ? this.saved.ids.indexOf(id) : -1
+    const table = this.table
+    if (!table || seat < 0) return null
+    return { chips: table.chips[seat] ?? 0, floor: table.floor(seat) }
+  }
+
   /**
-   * The dev panel's change of this player's chips (seats.ts, changeChips), at any time: in a deal, it is settled on
-   * them when it ends. Written back to the account between deals, as ever. Null with no seat here.
+   * The dev panel's change of this player's chips (seats.ts, changeChips), at any time, never under the table's floor:
+   * in a deal, it is settled on them when it ends. Written back to the account between deals, as ever. Null with no
+   * seat here.
    */
-  async changeChips(id: string, change: ChipsChange) {
+  async changeChips(id: string, change: ChipsChange): Promise<DevChips | null> {
     const saved = this.saved
     const table = this.table
     const seat = saved ? saved.ids.indexOf(id) : -1
-    if (!saved || !table || seat < 0) return null
-    const chips = chipsAfter(table.chips[seat] ?? 0, change)
+    const now = await this.devChips(id)
+    if (!saved || !table || !now) return null
+    const chips = chipsAfter(now.chips, change, now.floor)
     if (!table.changeChips(seat, chips)) return null
     saved.touched = Date.now()
     await this.after()
-    return chips
+    return { chips, floor: now.floor }
   }
 
   async fetch(request: Request) {

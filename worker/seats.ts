@@ -94,22 +94,39 @@ export function chipsChange(body: unknown): ChipsChange | null {
   return null
 }
 
-/** The chips after the change: a whole number, from 0 to CHIPS_MAX. */
-export const chipsAfter = (chips: number, change: ChipsChange) => Math.min(CHIPS_MAX, Math.max(0, 'set' in change ? change.set : chips + change.add))
+/**
+ * An account's chips as the dev panel sees them: where they are now (at a table, the seat's), and the fewest it may
+ * leave there (`floor`): what the game being played needs (each table's `devChips`), 0 away from the tables.
+ */
+export type DevChips = { chips: number; floor: number }
+
+/** The chips after the change: a whole number, from `floor` (0 if none) to CHIPS_MAX. */
+export const chipsAfter = (chips: number, change: ChipsChange, floor = 0) => Math.min(CHIPS_MAX, Math.max(floor, 0, 'set' in change ? change.set : chips + change.add))
+
+/** The table the account sits at, if any; null for no account. */
+async function whereIs(env: SeatsEnv, id: string) {
+  return await env.DB.prepare('SELECT chips, at FROM users WHERE id = ?').bind(id).first<{ chips: number; at: string | null }>()
+}
+
+const tableAt = (env: SeatsEnv, at: string) => (at.startsWith(DDZ) ? env.DDZ.getByName(at.slice(DDZ.length)) : env.TABLES.getByName(at))
+
+/** The account's chips, as the dev panel sees them (DevChips); null for no account, or one at a table that has no seat for it any more. */
+export async function devChips(env: SeatsEnv, id: string): Promise<DevChips | null> {
+  const row = await whereIs(env, id)
+  if (!row) return null
+  return row.at ? tableAt(env, row.at).devChips(id) : { chips: row.chips, floor: 0 }
+}
 
 /**
- * The account's chips changed (the dev panel), at any time: where they are, the account's own, or, while it sits at a
- * table, the table's seat (its `changeChips`), which writes them back to the account itself. The chips after it; null
- * for no account, or one at a table that has no seat for it any more.
+ * The account's chips changed (the dev panel), at any time, never below what the game being played needs (DevChips):
+ * where they are, the account's own, or, while it sits at a table, the seat's (the table's `changeChips`), which the
+ * table writes back to the account itself. Null for no account, or one at a table that has no seat for it any more.
  */
-export async function changeChips(env: SeatsEnv, id: string, change: ChipsChange): Promise<number | null> {
-  const row = await env.DB.prepare('SELECT chips, at FROM users WHERE id = ?').bind(id).first<{ chips: number; at: string | null }>()
+export async function changeChips(env: SeatsEnv, id: string, change: ChipsChange): Promise<DevChips | null> {
+  const row = await whereIs(env, id)
   if (!row) return null
-  if (row.at) {
-    const at = row.at
-    return at.startsWith(DDZ) ? env.DDZ.getByName(at.slice(DDZ.length)).changeChips(id, change) : env.TABLES.getByName(at).changeChips(id, change)
-  }
+  if (row.at) return tableAt(env, row.at).changeChips(id, change)
   // (Not if it sat down at a table meanwhile: that table has the chips now.)
   const done = await env.DB.prepare('UPDATE users SET chips = ? WHERE id = ? AND at IS NULL RETURNING chips').bind(chipsAfter(row.chips, change), id).first<{ chips: number }>()
-  return done?.chips ?? null
+  return done ? { chips: done.chips, floor: 0 } : null
 }

@@ -350,6 +350,16 @@ export class Table {
     return p && p !== 'pass' ? p.combo : null
   }
 
+  /**
+   * The fewest chips seat s is to be left with by hand (the dev panel): in a deal, what it would cost them were it lost
+   * now (the landlord pays both farmers); between deals, 底分, to play the next.
+   */
+  floor(s: number) {
+    if (!this.live) return BASE
+    const stake = BASE * Math.min(this.times, CAP)
+    return s === this.landlord ? stake * 2 : stake
+  }
+
   /** A player's chips set by hand (the dev panel), in a deal too: it is settled on what they have when it ends. */
   changeChips(s: number, chips: number) {
     if (s < 0 || s >= SEATS || this.chips[s] === null) return false

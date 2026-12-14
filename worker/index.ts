@@ -18,7 +18,7 @@ import { apply, judge, newBalls, newRules, other, timeOut, type Player, type Rul
 import { handleAuth, userOf, type AuthEnv } from './auth'
 import { CardTable } from './cards'
 import { DdzTable } from './doudizhu'
-import { changeChips, chipsChange } from './seats'
+import { changeChips, chipsChange, devChips } from './seats'
 
 export { CardTable, DdzTable }
 
@@ -77,14 +77,19 @@ export default {
       return r
     }
     // The dev panel's chips: on a local server only (DEV_ORIGINS, as its sign-in by name; never set on the site).
-    if (url.pathname === '/api/dev/chips' && request.method === 'POST') {
+    // (GET: where they are now, at a table the seat's, and the fewest they may be left with; seats.ts, DevChips.)
+    if (url.pathname === '/api/dev/chips' && (request.method === 'GET' || request.method === 'POST')) {
       if (!env.DEV_ORIGINS) return new Response('Not found', { status: 404 })
-      const change = chipsChange(await request.json().catch(() => null))
-      if (!change) return new Response('Bad request', { status: 400 })
-      const chips = await changeChips(env, user.id, change)
+      let now
+      if (request.method === 'GET') now = await devChips(env, user.id)
+      else {
+        const change = chipsChange(await request.json().catch(() => null))
+        if (!change) return new Response('Bad request', { status: 400 })
+        now = await changeChips(env, user.id, change)
+      }
       // (Null: at a table that has no seat for the account any more.)
-      if (chips === null) return Response.json({ error: 'not seated' }, { status: 409 })
-      return Response.json({ user: { ...user, chips } })
+      if (!now) return Response.json({ error: 'not seated' }, { status: 409 })
+      return Response.json({ user: { ...user, chips: now.chips }, floor: now.floor })
     }
     // The dev panel's 领取 claims, all given back: on a local server only.
     if (url.pathname === '/api/dev/claims' && request.method === 'POST') {

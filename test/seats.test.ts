@@ -36,14 +36,19 @@ type SeatsEnv = unknown
 const { CardTable } = (await worker('../worker/cards.ts')) as { CardTable: new (ctx: unknown, env: unknown) => CardTable }
 const { DdzTable } = (await worker('../worker/doudizhu.ts')) as { DdzTable: new (ctx: unknown, env: unknown) => DdzTable }
 type ChipsChange = { set: number } | { add: number }
-const { DDZ, CHIPS_MAX, changeChips, checkOut, chipsChange, releaseWay } = (await worker('../worker/seats.ts')) as {
+type DevChips = { chips: number; floor: number }
+const seats = (await worker('../worker/seats.ts')) as {
   DDZ: string
   CHIPS_MAX: number
-  changeChips: (env: SeatsEnv, id: string, change: ChipsChange) => Promise<number | null>
+  changeChips: (env: SeatsEnv, id: string, change: ChipsChange) => Promise<DevChips | null>
+  devChips: (env: SeatsEnv, id: string) => Promise<DevChips | null>
   checkOut: (env: SeatsEnv, at: string, id: string) => Promise<number | { elsewhere: string } | null>
   chipsChange: (body: unknown) => ChipsChange | null
   releaseWay: (inPlay: boolean, othersHere: boolean) => string
 }
+const { DDZ, CHIPS_MAX, checkOut, chipsChange, devChips, releaseWay } = seats
+/** The dev panel's change of an account's chips: the chips after it (null: none changed). */
+const changeChips = async (env: SeatsEnv, id: string, change: ChipsChange) => (await seats.changeChips(env, id, change))?.chips ?? null
 
 type Row = { chips: number; at: string | null; claims: number }
 
@@ -454,15 +459,17 @@ describe('the dev panel\'s chips', () => {
     expect(r.users.get('a')).toMatchObject({ chips: 1500, at: `${DDZ}DD01` })
     expect(ws.sent.at(-1)?.t).toBe('play')
     ddz.table!.deal()
-    await expect(changeChips(r.env, 'a', { set: 9 })).resolves.toBe(9)
-    expect(ddz.table!.chips[0]).toBe(9)
+    // (Never under what the deal would cost lost now: 底分 times 1, while it is bid for.)
+    await expect(devChips(r.env, 'a')).resolves.toEqual({ chips: 1500, floor: 10 })
+    await expect(changeChips(r.env, 'a', { set: 9 })).resolves.toBe(10)
+    expect(ddz.table!.chips[0]).toBe(10)
     expect(ws.sent.at(-1)?.t).toBe('play')
     // (Written back once the deal is over; the robots play it out here, and nobody loses more than they have.)
     expect(r.users.get('a')!.chips).toBe(1500)
     for (let guard = 0; ddz.table!.live && guard < 300; guard++) playBot(ddz.table!, ddz.table!.turn)
     await say(ddz, ws, { t: 'auto', on: false })
     expect(ddz.table!.chips[0]).toBeGreaterThanOrEqual(0)
-    expect(ddz.table!.chips[0]).toBe(9 + ddz.table!.snap().result!.deltas[0])
+    expect(ddz.table!.chips[0]).toBe(10 + ddz.table!.snap().result!.deltas[0])
     expect(r.users.get('a')!.chips).toBe(ddz.table!.chips[0])
   })
 
@@ -478,8 +485,10 @@ describe('the dev panel\'s chips', () => {
     expect(bj.table!.bet(0)).toBe(0)
     expect(bj.table!.chipsOf(0)).toBe(50)
     expect(r.users.get('a')).toMatchObject({ chips: 50, at: 'BJ01' })
+    await expect(changeChips(r.env, 'a', { set: 0 })).resolves.toBe(1)
     await changeChips(r.env, 'a', { set: 1000 })
     dealBj(bj, [0])
+    await expect(devChips(r.env, 'a')).resolves.toEqual({ chips: 1000 - bj.table!.seat(0)!.hands[0].stake, floor: 0 })
     const stake = bj.table!.seat(0)!.hands[0].stake
     await expect(changeChips(r.env, 'a', { set: 5000 })).resolves.toBe(5000)
     await expect(changeChips(r.env, 'a', { add: -6000 })).resolves.toBe(0)
@@ -500,12 +509,12 @@ describe('领取: chips given again, three times an account in all', () => {
     expect(bj.table!.chipsOf(0)).toBe(1000)
     expect(r.users.get('a')!.claims).toBe(0)
     for (let n = 1; n <= 3; n++) {
-      await changeChips(r.env, 'a', { set: 0 })
+      bj.table!.setChips(0, 0)
       await Promise.all([say(bj, ws, { t: 'refill' }), say(bj, ws, { t: 'refill' })])
       expect(bj.table!.chipsOf(0)).toBe(1000)
       expect(r.users.get('a')!.claims).toBe(n)
     }
-    await changeChips(r.env, 'a', { set: 0 })
+    bj.table!.setChips(0, 0)
     await say(bj, ws, { t: 'refill' })
     expect(bj.table!.chipsOf(0)).toBe(0)
     expect(r.users.get('a')!.claims).toBe(3)
@@ -516,11 +525,11 @@ describe('领取: chips given again, three times an account in all', () => {
     r.users.get('a')!.claims = 2
     const ddz = await sitDdz(r, 'DD01', ['a'])
     const ws = r.ddz.get('DD01')!.ctx.sockets[0]
-    await changeChips(r.env, 'a', { set: 0 })
+    ddz.table!.setChips(0, 0)
     await say(ddz, ws, { t: 'refill' })
     expect(ddz.table!.chips[0]).toBe(1000)
     expect(r.users.get('a')).toMatchObject({ chips: 1000, claims: 3 })
-    await changeChips(r.env, 'a', { set: 0 })
+    ddz.table!.setChips(0, 0)
     await say(ddz, ws, { t: 'refill' })
     expect(ddz.table!.chips[0]).toBe(0)
   })
@@ -540,5 +549,30 @@ describe('blackjack, all in', () => {
     await say(bj, r.bj.get('BJ01')!.ctx.sockets[0], { t: 'allIn' })
     expect(bj.table!.bet(0)).toBe(1000)
     expect(bj.table!.seat(0)!.bankroll).toBe(0)
+  })
+})
+
+describe('the dev panel\'s chips, never under what the game needs', () => {
+  test('dou dizhu: between deals, 底分; in a deal, what it would cost lost now, the landlord twice a farmer\'s', async () => {
+    const r = await room(['a'])
+    const ddz = await sitDdz(r, 'DD01', ['a'])
+    await expect(changeChips(r.env, 'a', { set: 3 })).resolves.toBe(10)
+    await expect(changeChips(r.env, 'a', { add: -100 })).resolves.toBe(10)
+    ddz.table!.setChips(0, 5000)
+    const t = ddz.table!
+    t.deal()
+    // The player bids 3 and is the landlord, if the bidding comes to them; the robots pass.
+    for (let guard = 0; t.phase === 'bid' && guard < 10; guard++) t.bid(t.turn, t.turn === 0 ? 3 : 0)
+    if (t.phase !== 'play') return
+    const landlord = t.snap().landlord
+    const stake = 10 * t.snap().times
+    await expect(devChips(r.env, 'a')).resolves.toEqual({ chips: 5000, floor: landlord === 0 ? stake * 2 : stake })
+    await expect(changeChips(r.env, 'a', { set: 0 })).resolves.toBe(landlord === 0 ? stake * 2 : stake)
+  })
+
+  test('away from the tables: down to 0', async () => {
+    const r = await room(['a'])
+    await expect(devChips(r.env, 'a')).resolves.toEqual({ chips: 1000, floor: 0 })
+    await expect(changeChips(r.env, 'a', { set: 0 })).resolves.toBe(0)
   })
 })

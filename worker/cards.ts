@@ -18,7 +18,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { CHIPS, SEAT_COUNT, Table, hidden, type Chip, type TableEvent, type TableState } from '../src/cards/blackjack'
 import { START, type FromTable, type Info, type ToTable } from '../src/cards/net'
 import { isUserId } from '../src/game/net'
-import { checkIn, checkOut, chipsAfter, claim, unclaim, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type SeatsEnv } from './seats'
+import { checkIn, checkOut, chipsAfter, claim, unclaim, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type DevChips, type SeatsEnv } from './seats'
 
 const BET_MS = 15_000
 const INSURANCE_MS = 10_000
@@ -112,29 +112,38 @@ export class CardTable extends DurableObject<TableEnv> {
   }
 
   /**
-   * The dev panel's change of this player's chips (seats.ts, changeChips), at any time. Between rounds, all of them, the
-   * bet on the circle too; in a round, those in hand, the stakes riding on the hands left as they are. Written back to
-   * the account between rounds, as ever. Null with no seat here.
+   * This player's chips, as the dev panel sees them (seats.ts, DevChips). Between rounds, all of them, the bet on the
+   * circle too, and never under the table's least bet (to play the next round); in a round, those in hand, which may
+   * all go (the stakes were taken off them as they went on the circle). Null with no seat here.
    */
-  async changeChips(id: string, change: ChipsChange) {
+  async devChips(id: string): Promise<DevChips | null> {
+    const table = this.table
+    const seat = this.saved ? this.saved.ids.indexOf(id) : -1
+    const view = table?.seat(seat)
+    if (!table || !view) return null
+    return table.phase === 'bet' || table.phase === 'done' ? { chips: table.chipsOf(seat), floor: CHIPS[0] } : { chips: view.bankroll, floor: 0 }
+  }
+
+  /**
+   * The dev panel's change of this player's chips (seats.ts, changeChips), at any time (see devChips): in a round, the
+   * stakes riding on the hands are left as they are. Written back to the account between rounds, as ever. Null with
+   * no seat here.
+   */
+  async changeChips(id: string, change: ChipsChange): Promise<DevChips | null> {
     const saved = this.saved
     const table = this.table
     const seat = saved ? saved.ids.indexOf(id) : -1
-    const view = table?.seat(seat)
-    if (!saved || !table || !view) return null
-    let chips: number
+    const now = await this.devChips(id)
+    if (!saved || !table || !now) return null
+    const chips = chipsAfter(now.chips, change, now.floor)
     if (table.phase === 'bet' || table.phase === 'done') {
-      chips = chipsAfter(table.chipsOf(seat), change)
       // (A bet more than the chips left comes off its circle: the player is not ready with it any more.)
       if (chips < table.bet(seat)) saved.ready[seat] = false
       if (!table.setChips(seat, chips)) return null
-    } else {
-      chips = chipsAfter(view.bankroll, change)
-      table.setBankroll(seat, chips)
-    }
+    } else table.setBankroll(seat, chips)
     saved.touched = Date.now()
     await this.after()
-    return chips
+    return { chips, floor: now.floor }
   }
 
   async fetch(request: Request) {

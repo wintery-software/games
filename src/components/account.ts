@@ -138,18 +138,32 @@ export async function rename(name: string): Promise<boolean> {
   return true
 }
 
+/** The dev panel's answer (worker/seats.ts, DevChips): the account with its chips where they are, and the fewest they may be left with; null for none. */
+async function devAnswer(res: Response) {
+  if (!res.ok) return null
+  const { user, floor } = (await res.json()) as { user: User; floor: number }
+  set({ user, google: state?.google ?? false })
+  return floor
+}
+
 /**
- * On a local server: the account's chips set, or added to (the dev panel; worker/seats.ts), at any time. At a table,
- * the seat's: in a round, those in hand (not the stakes on its hands). Whether it was done.
+ * On a local server: the account's chips as the dev panel sees them, where they are now (at a table, the seat's; in a
+ * round, those in hand). The fewest they may be left with; null if it could not be asked.
  */
+export async function readChips() {
+  try {
+    return await devAnswer(await fetch('/api/dev/chips', { cache: 'no-store' }))
+  } catch {
+    return null
+  }
+}
+
+/** On a local server: the account's chips set, or added to (the dev panel), at any time, never below what the game needs. As readChips. */
 export async function changeChips(change: { set: number } | { add: number }) {
   try {
-    const res = await post('/api/dev/chips', change)
-    if (!res.ok) return false
-    set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
-    return true
+    return await devAnswer(await post('/api/dev/chips', change))
   } catch {
-    return false
+    return null
   }
 }
 

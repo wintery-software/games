@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 
-import { changeChips, refreshAccount, resetClaims, useAccount } from '@/components/account'
+import { changeChips, readChips, resetClaims, useAccount } from '@/components/account'
 import { CLAIMS } from '@/cards/net'
 import { fpsShown, setFpsShown } from '@/game/devFps'
 import type { DevConfig, Tunable } from '@/game/tunable'
@@ -55,6 +55,8 @@ export default function DevPanel({ config }: { config: DevConfig }) {
   const [amount, setAmount] = useState('')
   const [chipsStatus, setChipsStatus] = useState('')
   const [changing, setChanging] = useState(false)
+  /** The fewest chips the game being played needs: none goes below it (worker/seats.ts, DevChips). */
+  const [floor, setFloor] = useState(0)
   const [pos, setPos] = useState<Point | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const header = useRef<HTMLButtonElement>(null)
@@ -85,9 +87,10 @@ export default function DevPanel({ config }: { config: DevConfig }) {
     }
   }, [])
   useLayoutEffect(() => setPos(keep), [open])
-  // The chips as the server has them now (a table writes them back between rounds), each time the panel opens.
+  // The chips where they are now (at a table, the seat's), and the fewest the game being played needs, each time the
+  // panel opens.
   useEffect(() => {
-    if (open) void refreshAccount()
+    if (open) void readChips().then((f) => f !== null && setFloor(f))
   }, [open])
 
   /** The number typed: a whole number of chips, 0 or more; null for anything else. */
@@ -95,9 +98,10 @@ export default function DevPanel({ config }: { config: DevConfig }) {
   const change = async (c: { set: number } | { add: number }) => {
     setChanging(true)
     setChipsStatus('')
-    const done = await changeChips(c)
+    const f = await changeChips(c)
     setChanging(false)
-    setChipsStatus(done ? '' : '修改失败')
+    if (f !== null) setFloor(f)
+    setChipsStatus(f !== null ? '' : '修改失败')
   }
 
   const press = (e: PointerEvent<HTMLButtonElement>) => {
@@ -209,6 +213,7 @@ export default function DevPanel({ config }: { config: DevConfig }) {
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                 />
+                {floor > 0 && <span className="whitespace-nowrap text-slate-400 tabular-nums">最低 {floor.toLocaleString('zh-CN')}</span>}
                 <button type="button" className={button} disabled={typed === null || changing} onClick={() => void change({ add: typed! })}>
                   增加
                 </button>
