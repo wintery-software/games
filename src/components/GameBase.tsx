@@ -67,7 +67,8 @@ export type InGame = { quit: () => void; away: boolean }
  * the foot, at its left, middle and right (`bottomLeft`, `bottom`, `bottomRight`; a game keeps clear of its
  * height, var(--foot), and may lift it by `footLift` px, over the cards in hand). Held sideways the top bar is
  * the column at the left (Bar.tsx) and the foot the column at the right, the bar's mirrored (var(--end) is
- * where it begins, from the right; global.css), its foot lifted by `footLift` px too.
+ * where it begins, from the right; global.css), its foot lifted by `footLift` px too. `footAlign` 'end' lines the
+ * foot's left and right up with the last row of its middle (a game's buttons), not with the middle of it all.
  */
 export default function GameBase({
   dev,
@@ -82,6 +83,7 @@ export default function GameBase({
   bottom,
   bottomRight,
   footLift = 0,
+  footAlign = 'center',
   inGame,
   onCover,
   children,
@@ -92,6 +94,7 @@ export default function GameBase({
   music?: boolean
   menu?: ReactNode
   footLift?: number
+  footAlign?: 'center' | 'end'
   /** Always given, so no game forgets it: null with nothing in progress. */
   inGame: InGame | null
   onCover?: (open: boolean) => void
@@ -131,7 +134,7 @@ export default function GameBase({
         (sideways ? (
           <EndColumn top={form(bottomLeft)} middle={form(bottom)} bottom={form(bottomRight)} lift={footLift} />
         ) : (
-          <Foot left={form(bottomLeft)} middle={form(bottom)} right={form(bottomRight)} lift={footLift} />
+          <Foot left={form(bottomLeft)} middle={form(bottom)} right={form(bottomRight)} lift={footLift} align={footAlign} />
         ))}
       {inGame && (
         <BarBack>
@@ -191,7 +194,7 @@ function useFollowGlass(box: RefObject<HTMLDivElement | null>, moved?: unknown) 
   }, [box, moved])
 }
 
-function Foot({ left, middle, right, lift }: { left: ReactNode; middle: ReactNode; right: ReactNode; lift: number }) {
+function Foot({ left, middle, right, lift, align }: { left: ReactNode; middle: ReactNode; right: ReactNode; lift: number; align: 'center' | 'end' }) {
   const box = useRef<HTMLDivElement>(null)
   useFollowGlass(box, lift)
   useEffect(() => {
@@ -211,7 +214,7 @@ function Foot({ left, middle, right, lift }: { left: ReactNode; middle: ReactNod
   return (
     <div
       ref={box}
-      className={`pointer-events-none fixed inset-x-0 z-20 grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-3 pt-1 ${lift ? '' : 'pb-[calc(max(12px,env(safe-area-inset-bottom))+8px)]'}`}
+      className={`pointer-events-none fixed inset-x-0 z-20 grid grid-cols-[1fr_auto_1fr] ${align === 'end' ? 'items-end' : 'items-center'} gap-2 px-3 pt-1 ${lift ? '' : 'pb-[calc(max(12px,env(safe-area-inset-bottom))+8px)]'}`}
       style={{ bottom: lift }}
     >
       <div className={`${PLACE} justify-self-start`}>{left}</div>
