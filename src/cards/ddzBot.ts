@@ -238,7 +238,7 @@ function cost(cards: Card[], by: Card[][]) {
 export type BotMove = { bid: number } | { play: number[] } | { pass: true }
 
 /** The robot's move for seat s, whose turn it is. */
-export function botMove(t: Table, s: number): BotMove {
+export function botMove(t: Pick<Table, 'phase' | 'hands' | 'high' | 'against' | 'lead' | 'allies'>, s: number): BotMove {
   const hand = t.hands[s]
   if (t.phase === 'bid') return { bid: bidFor(hand, t.high) }
   const against = t.against
