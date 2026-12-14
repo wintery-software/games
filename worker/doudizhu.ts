@@ -48,6 +48,8 @@ type Saved = {
   clock: 'bid' | 'play' | 'ready' | 'robot' | null
   /** When the clock runs out (epoch ms). */
   deadline: number
+  /** When the clock the players see runs out (epoch ms): a robot's turn shows a player's whole clock, though it moves sooner. */
+  face?: number
   touched: number
 }
 
@@ -267,13 +269,16 @@ export class DdzTable extends DurableObject<SeatsEnv> {
       // player going or coming back starts none: their turn's clock runs on.)
       const kind = this.robot(table.turn) ? 'robot' : table.phase === 'bid' ? 'bid' : 'play'
       if (events.length || saved.clock !== kind) {
+        // (A player handing their turn to the robot keeps the clock they see.)
+        const fresh = events.length > 0 || saved.clock === null || saved.clock === 'ready'
         saved.clock = kind
         saved.deadline = shown + (kind === 'robot' ? BOT_MS : kind === 'bid' ? BID_MS : TURN_MS)
+        saved.face = kind !== 'robot' ? saved.deadline : fresh || !saved.face ? shown + (table.phase === 'bid' ? BID_MS : TURN_MS) : saved.face
       }
     } else if (!table.live && crowd && saved.ready.some(Boolean)) {
       if (saved.clock !== 'ready') {
         saved.clock = 'ready'
-        saved.deadline = shown + READY_MS
+        saved.deadline = saved.face = shown + READY_MS
       }
     } else saved.clock = null
 
@@ -390,8 +395,10 @@ export class DdzTable extends DurableObject<SeatsEnv> {
       seat,
       phase: table.phase,
       turn: table.turn,
-      // (The robot's own pause is not shown.)
-      clock: saved.clock && saved.clock !== 'robot' ? { kind: saved.clock, left: Math.max(0, saved.deadline - Date.now()) } : null,
+      // Every turn shows a player's whole clock, a robot's too (its own short pause is not shown).
+      clock: saved.clock
+        ? { kind: saved.clock === 'robot' ? (table.phase === 'bid' ? 'bid' : 'play') : saved.clock, left: Math.max(0, (saved.face ?? saved.deadline) - Date.now()) }
+        : null,
     }
   }
 
