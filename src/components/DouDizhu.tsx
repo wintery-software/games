@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUp01Icon, BotIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassButton, GlassCard, type GlassOptics } from '@/components/liquid-glass'
+import { GlassButton, GlassCard } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { Action } from '@/components/BlackjackParts'
 import { CardArt, ChipArt } from '@/components/CardArt'
@@ -46,23 +46,6 @@ type Refusal = keyof typeof REFUSAL
 /** The accent, for the seat whose turn it is. */
 /** The others' cards left: three backs fanned as in a hand (degrees, round a point below them). */
 const FAN = [-24, -6, 12]
-/**
- * The clock's glass: a card's, with what the card changes put back to the kit's own glass, as the buttons have it: the
- * bend along the rim, the colour split there, the light on the rim, the shadow; neither the frost nor the card's line.
- */
-const CLOCK_GLASS: GlassOptics = {
-  bendMode: 'edge',
-  refraction: 1,
-  bendDepth: 1,
-  bendCurve: 1.6,
-  dispersion: 0.12,
-  saturation: 1,
-  light: 1,
-  shadow: 1,
-  borderAlpha: 0,
-  outlineAlpha: 0,
-  dark: { tintColor: '#000000' },
-}
 const ACCENT = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950'
 
 const DEV = { tunables: [ddzTuning] }
@@ -147,6 +130,16 @@ export default function DouDizhu() {
   /** A finger drawn across the hand: the cards it has passed, and whether it chooses them or puts them back. */
   /** The turn clock's arrow, in degrees from straight up, counted on round (it turns the short way). */
   const arrow = useRef(0)
+  /** The clock's glass: told to draw again, and so to picture the table under it again, while a move lands under it. */
+  const clockGlass = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    let n = 0
+    const id = window.setInterval(() => {
+      clockGlass.current?.dispatchEvent(new Event('glass-measure'))
+      if (++n >= 12) clearInterval(id)
+    }, 120)
+    return () => clearInterval(id)
+  }, [snap])
   const sweep = useRef<{ seen: Set<number>; choose: boolean; x: number; y: number; before: number[] } | null>(null)
 
   const seat = info?.seat ?? -1
@@ -605,11 +598,11 @@ export default function DouDizhu() {
             arrow.current += ((((deg - arrow.current) % 360) + 540) % 360) - 180
             return (
               <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: at.x, top: at.y }} aria-live="off">
-                {/* Clear glass over the table (the cards played move under it), as clear and lit as the buttons' (CLOCK_GLASS);
-                    its number in the accent on the player's turn. */}
-                <GlassCard live tint={0.6} blur={0} optics={CLOCK_GLASS} className="flex size-12 items-center justify-center rounded-full p-0 font-num text-[19px] font-bold">
+                {/* A round glass button as the kit draws one, clear over the table (redrawn as plays land under it: clockGlass);
+                    a tap on it does nothing but the glass's own answer. Its number in the accent on the player's turn. */}
+                <GlassButton ref={clockGlass} size="lg" className="pointer-events-auto w-12 !px-0 font-num text-[19px] font-bold" onClick={() => {}} aria-label={`剩余 ${turnLeft} 秒`}>
                   <span className={myTurn ? 'text-sky-700 dark:text-sky-400' : ''}>{turnLeft}</span>
-                </GlassCard>
+                </GlassButton>
                 <div className="absolute inset-0 transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `rotate(${arrow.current}deg)` }}>
                   <HugeiconsIcon icon={ArrowUp01Icon} size={18} strokeWidth={3} className={`absolute -top-[17px] left-1/2 -translate-x-1/2 ${myTurn ? 'text-sky-700 dark:text-sky-400' : 'text-white'}`} />
                 </div>
