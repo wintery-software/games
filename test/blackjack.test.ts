@@ -37,6 +37,11 @@ describe('chips', () => {
     expect(chipsFor(137)).toEqual([100, 25, 5, 5, 1, 1])
     expect(chipsFor(0)).toEqual([])
   })
+  test('large amounts in the large chips, up to $1B', () => {
+    expect(chipsFor(65_000)).toEqual([50_000, 10_000, 5000])
+    expect(chipsFor(1_234_000_000)).toEqual([1_000_000_000, 100_000_000, 100_000_000, 10_000_000, 10_000_000, 10_000_000, 1_000_000, 1_000_000, 1_000_000, 1_000_000])
+    expect(chipsFor(3_000_000_000)).toEqual([1_000_000_000, 1_000_000_000, 1_000_000_000])
+  })
 })
 
 describe('a round', () => {

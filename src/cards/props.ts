@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { MAHOGANY, MAHOGANY_STRIP, lifted, mahoganyTexture } from '@/game/surfaces'
 
 import { CHIPS, type Chip } from './blackjack'
-import { ARC_R, ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, FELT_X, FELT_Z0, FELT_Z1, SEATS, TABLE_CHORD, canvas, courtReady, courtsLoaded, paintLimitSign, paintBack, paintCarpet, paintChipEdge, paintChipFace, paintFace, paintFelt } from './art'
+import { ARC_R, ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, FELT_X, FELT_Z0, FELT_Z1, SEATS, TABLE_CHORD, canvas, courtReady, courtsLoaded, paintLimitSign, paintBack, paintCarpet, paintChipEdge, paintChipFace, paintChipPrint, paintFace, paintFelt, PREMIUM, type Premium } from './art'
 import { seeded, type Card } from './deck'
 import { armrestWear, cardFinish, feltNap, leatherSurface, scuffs } from './wear'
 
@@ -217,23 +217,286 @@ export function chipGeometry() {
 
 const chipMats = new Map<Chip, THREE.Material[]>()
 
-/** A chip's materials, for chipGeometry's groups: clay a little waxy, the inlay smoother. */
+/** A clay chip's materials, for chipGeometry's groups: clay a little waxy, the inlay smoother. */
+function clayMaterials(chip: Chip) {
+  const size = 512
+  const face = new THREE.MeshPhysicalMaterial({
+    map: texture(canvas(size, size, (g) => paintChipFace(g, chip, size))),
+    roughnessMap: texture(canvas(size, size, (g) => paintChipFace(g, chip, size, 'rough')), false),
+    // The moulding: the ring of diamonds raised, a groove round it, the inlay set a little down.
+    normalMap: normalFromHeight(canvas(size, size, (g) => paintChipFace(g, chip, size, 'height')), 2.2),
+    roughness: 1,
+    clearcoat: 0.15,
+    clearcoatRoughness: 0.45,
+    specularIntensity: 0.6,
+  })
+  const edge = new THREE.MeshPhysicalMaterial({ map: texture(canvas(1024, 32, (g) => paintChipEdge(g, chip, 1024, 32))), roughness: 0.62, clearcoat: 0.15, clearcoatRoughness: 0.45, specularIntensity: 0.6 })
+  return [edge, face, face]
+}
+
+// The stones and metals, from a million up (see PREMIUM).
+
+/** How much of a chip's radius its printed value covers: the clay chips' inlay's, on every chip. */
+const PRINT = 0.6
+/** A stone's flat middle (its table), round the print; its crown of facets, outside it, this high (mm). */
+const TABLE_SIDES = 40
+const TABLE = ((CHIP_D / 2) * PRINT) / (Math.cos(Math.PI / TABLE_SIDES) * 0.97)
+const CROWN = 1.15
+const GIRDLE = 96
+/** The crown's rings of facets, from the table out (as a share of the way to the girdle). */
+const RINGS = [0.16, 0.33, 0.5, 0.66, 0.82]
+
+/**
+ * A stone chip: the clay chip's size cut as a gem. Each face a flat table, and round it a crown of small facets
+ * in rings, each ring's a little out of step and out of level at random, so no two facets lie at quite the same angle;
+ * a faceted girdle between the faces. Every triangle a flat facet (its own normal), for the lights to catch.
+ */
+function gemGeometry() {
+  const R = CHIP_D / 2
+  const T = CHIP_T
+  const tri: number[] = []
+  const face = (top: boolean, p: THREE.Vector3, q: THREE.Vector3, w: THREE.Vector3, side = false) => {
+    const f = (v: THREE.Vector3) => (top ? v : new THREE.Vector3(v.x, T - v.y, v.z))
+    const A = f(p)
+    let B = f(q)
+    let C = f(w)
+    const n = new THREE.Vector3().subVectors(B, A).cross(new THREE.Vector3().subVectors(C, A))
+    const mid = new THREE.Vector3().add(A).add(B).add(C).divideScalar(3)
+    // Facing out: a face's facets up (down, underneath), the girdle's away from the middle.
+    const out = side ? new THREE.Vector3(mid.x, 0, mid.z) : new THREE.Vector3(0, top ? 1 : -1, 0)
+    if (n.dot(out) < 0) [B, C] = [C, B]
+    tri.push(A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z)
+  }
+  type P = { a: number; v: THREE.Vector3 }
+  const at = (r: number, a: number, y: number): P => ({ a, v: new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r) })
+  const yG = T - CROWN
+  const ring = (n: number, r: number, y: () => number, rnd: () => number, jitter: number) => {
+    const off = rnd() * Math.PI * 2
+    const pts: P[] = []
+    for (let i = 0; i < n; i++) pts.push(at(r * (1 + (rnd() - 0.5) * 0.06 * jitter), off + ((i + (rnd() - 0.5) * jitter) / n) * Math.PI * 2, y()))
+    return pts.sort((p, q) => p.a - q.a)
+  }
+  // Two rings joined by triangles, walking round both by angle.
+  const stitch = (top: boolean, inner: P[], outer: P[]) => {
+    const turn = Math.PI * 2
+    const norm = (a: number) => (((a - inner[0].a) % turn) + turn) % turn
+    const A = inner.map((p) => ({ ...p, t: norm(p.a) })).sort((p, q) => p.t - q.t)
+    const B = outer.map((p) => ({ ...p, t: norm(p.a) })).sort((p, q) => p.t - q.t)
+    let i = 0
+    let j = 0
+    while (i < A.length || j < B.length) {
+      const a0 = A[i % A.length]
+      const a1 = A[(i + 1) % A.length]
+      const b0 = B[j % B.length]
+      const b1 = B[(j + 1) % B.length]
+      const ta = i + 1 < A.length ? a1.t : a1.t + turn
+      const tb = j + 1 < B.length ? b1.t : b1.t + turn
+      if (j >= B.length || (i < A.length && ta < tb)) {
+        face(top, a0.v, a1.v, b0.v)
+        i++
+      } else {
+        face(top, a0.v, b1.v, b0.v)
+        j++
+      }
+    }
+  }
+  const table = ring(TABLE_SIDES, TABLE, () => T, seeded(5), 0)
+  const girdle: P[] = []
+  for (let i = 0; i < GIRDLE; i++) girdle.push(at(R, (i / GIRDLE) * Math.PI * 2, yG))
+  for (const top of [true, false]) {
+    const rnd = seeded(top ? 101 : 202)
+    for (let i = 0; i < table.length; i++) face(top, new THREE.Vector3(0, T, 0), table[i].v, table[(i + 1) % table.length].v)
+    let prev = table
+    for (const u of RINGS) {
+      const r = TABLE + (R - TABLE) * u
+      const n = Math.round(((Math.PI * 2 * r) / 1.55) * (0.85 + rnd() * 0.3))
+      const base = T - CROWN * Math.pow(u, 0.85)
+      const next = ring(n, r, () => Math.min(T - 0.03, base + (rnd() - 0.5) * CROWN * 0.5), rnd, 0.8)
+      stitch(top, prev, next)
+      prev = next
+    }
+    stitch(top, prev, girdle)
+  }
+  for (let i = 0; i < GIRDLE; i++) {
+    const p0 = girdle[i].v
+    const p1 = girdle[(i + 1) % GIRDLE].v
+    const q0 = new THREE.Vector3(p0.x, CROWN, p0.z)
+    const q1 = new THREE.Vector3(p1.x, CROWN, p1.z)
+    face(true, p0, p1, q1, true)
+    face(true, p0, q1, q0, true)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((tri.length / 3) * 2), 2))
+  g.computeVertexNormals()
+  return g
+}
+
+/** The printed value on each face, a hair above it: a disc for the top (+Y) and one for the underside. */
+function printDiscs(r: number) {
+  const top = new THREE.CircleGeometry(r, 64)
+  top.rotateX(-Math.PI / 2)
+  top.translate(0, CHIP_T + 0.01, 0)
+  const under = new THREE.CircleGeometry(r, 64)
+  under.rotateX(Math.PI / 2)
+  under.translate(0, -0.01, 0)
+  return [top.toNonIndexed(), under.toNonIndexed()]
+}
+
+const chipGeos = new Map<string, THREE.BufferGeometry>()
+
+/**
+ * A chip of this value's shape, in groups for chipMaterials: clay (its edge, then its faces), a metal (the clay
+ * chip's edge and faces, then its two prints) or a stone (cut, then its two prints).
+ */
+export function chipGeometryFor(chip: Chip) {
+  const kind = PREMIUM[chip]?.kind ?? 'clay'
+  let g = chipGeos.get(kind)
+  if (!g) {
+    if (kind === 'clay') g = chipGeometry()
+    else if (kind === 'metal') {
+      // The clay chip's own groups kept (edge, top, bottom), the prints after them.
+      const body = chipGeometry()
+      const prints = printDiscs((CHIP_D / 2) * PRINT)
+      g = mergeGeometries([body, ...prints], false)!
+      g.clearGroups()
+      for (const q of body.groups) g.addGroup(q.start, q.count, q.materialIndex)
+      let at = body.getAttribute('position').count
+      prints.forEach((d, i) => {
+        const n = d.getAttribute('position').count
+        g!.addGroup(at, n, 3 + i)
+        at += n
+      })
+    }
+    else g = mergeGeometries([gemGeometry(), ...printDiscs(TABLE * Math.cos(Math.PI / TABLE_SIDES) * 0.97)], true)!
+    chipGeos.set(kind, g)
+  }
+  return g
+}
+
+let flakeMap: THREE.Texture | null = null
+let turnedMap: THREE.Texture | null = null
+
+/**
+ * A metal chip's faces, turned on a lathe round the print (a normal map, in the faces' own picture of the chip):
+ * concentric ridges, each tilting the polish in and out from the middle, so the ring mirrors the lights above in
+ * rings rather than all of it at once; the middle under the print flat (frosted: see frost); and a few flakes in it
+ * all (see flakes).
+ */
+function turned() {
+  if (turnedMap) return turnedMap
+  const n = 1024
+  const data = new Uint8Array(n * n * 4)
+  const R = CHIP_D / 2
+  /** Ridges this far apart (mm), and the most each tilts the face (radians). */
+  const PITCH = 1.1
+  const TILT = 0.38
+  const rnd = seeded(11)
+  const put = (o: number, x: number, y: number, z: number) => data.set([Math.round((x * 0.5 + 0.5) * 255), Math.round((y * 0.5 + 0.5) * 255), Math.round((z * 0.5 + 0.5) * 255), 255], o)
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      // The face's picture spans the chip (u to +x, v to -z: see chipGeometry): mm from its middle.
+      const x = ((i + 0.5) / n - 0.5) * CHIP_D
+      const y = ((j + 0.5) / n - 0.5) * CHIP_D
+      const r = Math.hypot(x, y)
+      const t = r > R || r < R * PRINT ? 0 : TILT * Math.sin(((r - R * PRINT) / PITCH) * Math.PI * 2)
+      const k = r > 0 ? Math.sin(t) / r : 0
+      put((j * n + i) * 4, x * k, y * k, Math.cos(t))
+    }
+  for (let k = 0; k < n * n * 0.004; k++) {
+    const tilt = 0.25 + rnd() * 0.45
+    const az = rnd() * Math.PI * 2
+    put((Math.floor(rnd() * n) * n + Math.floor(rnd() * n)) * 4, Math.sin(tilt) * Math.cos(az), Math.sin(tilt) * Math.sin(az), Math.cos(tilt))
+  }
+  const t = new THREE.DataTexture(data, n, n)
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.generateMipmaps = true
+  t.anisotropy = anisotropy
+  t.needsUpdate = true
+  return (turnedMap = t)
+}
+
+const frosts = new Map<number, THREE.Texture>()
+
+/**
+ * A metal chip's faces' roughness (in their green, as three reads it): the ring polished to `rough`, the middle under
+ * the print frosted, as a proof coin's relief is, so the print reads on it.
+ */
+function frost(rough: number) {
+  let t = frosts.get(rough)
+  if (t) return t
+  const n = 256
+  const data = new Uint8Array(n * n * 4)
+  const R = CHIP_D / 2
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const r = Math.hypot((i + 0.5) / n - 0.5, (j + 0.5) / n - 0.5) * CHIP_D
+      data.set([255, Math.round((r < R * PRINT ? 0.45 : rough) * 255), 255, 255], (j * n + i) * 4)
+    }
+  t = new THREE.DataTexture(data, n, n)
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.magFilter = THREE.LinearFilter
+  t.generateMipmaps = true
+  t.needsUpdate = true
+  frosts.set(rough, t)
+  return t
+}
+
+/**
+ * A metal's polish: a few tiny flakes in it, each tilted its own way (a normal map), for the lights to catch here
+ * and there. Sparse and small, so the metal still reads as a mirror.
+ */
+function flakes() {
+  if (flakeMap) return flakeMap
+  const n = 1024
+  const data = new Uint8Array(n * n * 4)
+  const rnd = seeded(9)
+  for (let i = 0; i < n * n; i++) data.set([128, 128, 255, 255], i * 4)
+  for (let k = 0; k < n * n * 0.005; k++) {
+    const x = Math.floor(rnd() * n)
+    const y = Math.floor(rnd() * n)
+    const tilt = 0.25 + rnd() * 0.45
+    const az = rnd() * Math.PI * 2
+    const v = [Math.sin(tilt) * Math.cos(az), Math.sin(tilt) * Math.sin(az), Math.cos(tilt)].map((c) => Math.round((c * 0.5 + 0.5) * 255))
+    const s = rnd() < 0.15 ? 2 : 1
+    for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) data.set([v[0], v[1], v[2], 255], (((y + dy) % n) * n + ((x + dx) % n)) * 4)
+  }
+  const t = new THREE.DataTexture(data, n, n)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(1.5, 1.5)
+  t.magFilter = THREE.NearestFilter
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.generateMipmaps = true
+  t.anisotropy = anisotropy
+  t.needsUpdate = true
+  return (flakeMap = t)
+}
+
+function premiumMaterials(chip: Chip, p: Premium): THREE.Material[] {
+  const print = new THREE.MeshPhysicalMaterial({
+    map: texture(canvas(512, 512, (g) => paintChipPrint(g, chip, 512))),
+    transparent: true,
+    depthWrite: false,
+    roughness: 0.35,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  })
+  if (p.kind === 'metal') {
+    const edge = new THREE.MeshPhysicalMaterial({ color: p.color, metalness: 1, roughness: p.rough, normalMap: flakes() })
+    const face = new THREE.MeshPhysicalMaterial({ color: p.color, metalness: 1, roughness: 1, roughnessMap: frost(p.rough), normalMap: turned() })
+    return [edge, face, face, print, print]
+  }
+  // A stone: its colour deep in it, its cut polished to a mirror (each facet throws back the room's lights).
+  const gem = new THREE.MeshPhysicalMaterial({ color: p.color, metalness: 0, roughness: 0.02, ior: p.ior, specularIntensity: 0.7 })
+  return [gem, print, print]
+}
+
+/** A chip's materials, for chipGeometryFor's groups. */
 export function chipMaterials(chip: Chip) {
   let m = chipMats.get(chip)
   if (!m) {
-    const size = 512
-    const face = new THREE.MeshPhysicalMaterial({
-      map: texture(canvas(size, size, (g) => paintChipFace(g, chip, size))),
-      roughnessMap: texture(canvas(size, size, (g) => paintChipFace(g, chip, size, 'rough')), false),
-      // The moulding: the ring of diamonds raised, a groove round it, the inlay set a little down.
-      normalMap: normalFromHeight(canvas(size, size, (g) => paintChipFace(g, chip, size, 'height')), 2.2),
-      roughness: 1,
-      clearcoat: 0.15,
-      clearcoatRoughness: 0.45,
-      specularIntensity: 0.6,
-    })
-    const edge = new THREE.MeshPhysicalMaterial({ map: texture(canvas(1024, 32, (g) => paintChipEdge(g, chip, 1024, 32))), roughness: 0.62, clearcoat: 0.15, clearcoatRoughness: 0.45, specularIntensity: 0.6 })
-    m = [edge, face, face]
+    const p = PREMIUM[chip]
+    m = p ? premiumMaterials(chip, p) : clayMaterials(chip)
     chipMats.set(chip, m)
   }
   return m

@@ -63,7 +63,8 @@ export type TableEvent = { kind: EventKind; snap: Snap }
 
 export const DECKS = 6
 export const MAX_HANDS = 4
-export const CHIPS = [1, 5, 25, 100, 500, 1000] as const
+/** The chips' values: clay to $500K, then stones and metals to $1B (see art.ts). */
+export const CHIPS = [1, 5, 25, 100, 500, 1000, 5000, 10_000, 50_000, 100_000, 500_000, 1_000_000, 5_000_000, 10_000_000, 50_000_000, 100_000_000, 500_000_000, 1_000_000_000] as const
 export type Chip = (typeof CHIPS)[number]
 /** The seats at a table (the betting circles on the felt: see art.ts). */
 export const SEAT_COUNT = 7

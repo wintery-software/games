@@ -14,7 +14,7 @@
 import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
-import { ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, SEATS, SEAT_R, courtsLoaded, onArc } from './art'
+import { ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, SEATS, SEAT_R, courtsLoaded, onArc, PREMIUM } from './art'
 import { CHIPS, SEAT_COUNT, SOLO, chipsFor, type Chip, type EventKind, type SeatView, type Snap, type TableCard, type TableEvent } from './blackjack'
 import { RANKS, SUITS, seeded } from './deck'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/game/rendering'
@@ -24,7 +24,7 @@ import { Post } from '@/game/post'
 import { sceneReady } from '@/layouts/curtain'
 import { isLandscapePhone } from '@/components/layout'
 import { compileFor, quiet } from '@/game/warm'
-import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometry, chipMaterials, edgeMaterial, faceMaterial, setAnisotropy, warmChips, warmFaces } from './props'
+import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometryFor, chipMaterials, edgeMaterial, faceMaterial, setAnisotropy, warmChips, warmFaces } from './props'
 import { chipWay } from './chipWay'
 import { cardSound, chipSound } from './sound'
 import { cardsTuning } from './tuning'
@@ -448,9 +448,8 @@ export class Room {
     // Turned about the card's middle (its thickness), so a flip keeps it in place.
     this.cardGeo.translate(0, -CARD_T / 2, 0)
     warmChips()
-    const chipGeo = chipGeometry()
     for (const c of CHIPS) {
-      const m = new THREE.InstancedMesh(chipGeo, chipMaterials(c), 700)
+      const m = new THREE.InstancedMesh(chipGeometryFor(c), chipMaterials(c), PREMIUM[c] ? 60 : 700)
       m.count = 0
       m.castShadow = m.receiveShadow = true
       m.frustumCulled = false
@@ -828,6 +827,8 @@ export class Room {
    * rack's worth brought from behind the table and dropped into its tubes, quickly.
    */
   private takeTray(chip: Chip, t0: number, instant: boolean): ChipObj {
+    // The tray has no tube for the chips from $5K up: they are brought from behind the table.
+    if (!TRAY_TUBES.includes(chip)) return this.newChip(chip, { ...this.backstageMid(), yaw: this.rnd() * Math.PI * 2 })
     if (this.trayHas(chip) < 2) this.fillTray(chip, t0, instant)
     const i = this.tube(chip, true)
     return this.tubes[i].pop() ?? this.newChip(chip, this.tubePose(i, 0))
@@ -835,6 +836,12 @@ export class Room {
 
   /** Into the tray, to the front of its tube (a full tube emptied by half first: the dealer sends the surplus away). */
   private toTray(c: ChipObj, t0: number, instant: boolean) {
+    // (And taken away behind it.)
+    if (!TRAY_TUBES.includes(c.chip)) {
+      this.flying.push(c)
+      this.moveChip(c, { ...this.backstageMid(), yaw: c.pose.yaw }, t0, 420, 50, () => (this.flying = this.flying.filter((f) => f !== c)), instant)
+      return
+    }
     const i = this.tube(c.chip, false)
     const list = this.tubes[i]
     if (list.length >= TUBE_HOLDS) this.creditTray(i, t0, instant)
@@ -846,6 +853,11 @@ export class Room {
   private backstage(i: number): Pose {
     const s = tubeSlot(i, 0)
     return { x: s.x, y: 220, z: TRAY.z - TRAY.d / 2 - 320, yaw: 0, flip: Math.PI / 2 }
+  }
+
+  /** Behind the table, in line with the tray's middle. */
+  private backstageMid(): Pose {
+    return { x: TRAY.x, y: 220, z: TRAY.z - TRAY.d / 2 - 320, yaw: 0, flip: Math.PI / 2 }
   }
 
   private fillTray(chip: Chip, t0: number, instant: boolean) {

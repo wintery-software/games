@@ -405,7 +405,11 @@ export function paintBack(g: G, w: number, h: number, color = '#b3122e') {
 
 type ChipLook = { clay: string; spot: string; ink: string; label: string }
 
-/** House colours: white 1, red 5, green 25, black 100, purple 500, gold 1000. */
+/**
+ * House colours: white 1, red 5, green 25, black 100, purple 500, gold 1000; then the thousands, gold-spotted, in the
+ * order of the stones and metals above them: green 5K, blue 10K, red 50K, black 100K, pink 500K. From a million up the
+ * chips are no longer clay (PREMIUM): their entries here are what a flat picture of one shows.
+ */
 export const CHIP_LOOK: Record<Chip, ChipLook> = {
   1: { clay: '#e9e5d8', spot: '#2a58a6', ink: '#1f3f88', label: '1' },
   5: { clay: '#b11d2a', spot: '#f1eee4', ink: '#a61b27', label: '5' },
@@ -413,6 +417,71 @@ export const CHIP_LOOK: Record<Chip, ChipLook> = {
   100: { clay: '#19191c', spot: '#f1eee4', ink: '#151517', label: '100' },
   500: { clay: '#5b2b84', spot: '#f3c74f', ink: '#4d2272', label: '500' },
   1000: { clay: '#e0a520', spot: '#19191c', ink: '#7a5200', label: '1000' },
+  5000: { clay: '#055a37', spot: '#e2b13c', ink: '#075436', label: '5K' },
+  10000: { clay: '#163a9c', spot: '#e2b13c', ink: '#17337f', label: '10K' },
+  50000: { clay: '#7a0a22', spot: '#e2b13c', ink: '#7c0c24', label: '50K' },
+  100000: { clay: '#17151b', spot: '#e2b13c', ink: '#17151b', label: '100K' },
+  500000: { clay: '#e48aa8', spot: '#e2b13c', ink: '#9b2950', label: '500K' },
+  1000000: { clay: '#0c9a55', spot: '#0c9a55', ink: '#f4f1e8', label: '1M' },
+  5000000: { clay: '#1e4fd6', spot: '#1e4fd6', ink: '#f4f1e8', label: '5M' },
+  10000000: { clay: '#d3123c', spot: '#d3123c', ink: '#f4f1e8', label: '10M' },
+  50000000: { clay: '#2a2233', spot: '#2a2233', ink: '#f4f1e8', label: '50M' },
+  100000000: { clay: '#868b92', spot: '#868b92', ink: '#1e2227', label: '100M' },
+  500000000: { clay: '#f2b29c', spot: '#f2b29c', ink: '#4a2219', label: '500M' },
+  1000000000: { clay: '#f5c451', spot: '#f5c451', ink: '#4a3608', label: '1B' },
+}
+
+/**
+ * The chips from a million up, each one material right through: a stone (cut, clear, coloured by its depth) or a
+ * polished metal. `ior` and `depth` (mm, how far light goes in it before it is the stone's colour) for the stones.
+ */
+export type Premium = { kind: 'gem'; color: string; ior: number; depth: number } | { kind: 'metal'; color: string; rough: number }
+export const PREMIUM: Partial<Record<Chip, Premium>> = {
+  1000000: { kind: 'gem', color: '#0c9a55', ior: 1.57, depth: 1.6 },
+  5000000: { kind: 'gem', color: '#1e4fd6', ior: 1.77, depth: 1.3 },
+  10000000: { kind: 'gem', color: '#d3123c', ior: 1.77, depth: 1.3 },
+  50000000: { kind: 'gem', color: '#2a2233', ior: 1.49, depth: 0.3 },
+  100000000: { kind: 'metal', color: '#868b92', rough: 0.07 },
+  500000000: { kind: 'metal', color: '#f2b29c', rough: 0.05 },
+  1000000000: { kind: 'metal', color: '#f5c451', rough: 0.04 },
+}
+
+/**
+ * The value printed straight on a stone or metal chip (ink alone, the material round it): two rings, the value, and
+ * the room's name round the top, filling `size` px.
+ */
+export function paintChipPrint(g: G, chip: Chip, size: number) {
+  const look = CHIP_LOOK[chip]
+  const r = 11.7
+  g.save()
+  g.clearRect(0, 0, size, size)
+  g.scale(size / (2 * r), size / (2 * r))
+  g.translate(r, r)
+  g.strokeStyle = look.ink
+  g.lineWidth = 0.6
+  g.beginPath()
+  g.arc(0, 0, r - 0.9, 0, Math.PI * 2)
+  g.stroke()
+  g.lineWidth = 0.25
+  g.beginPath()
+  g.arc(0, 0, r - 3.9, 0, Math.PI * 2)
+  g.stroke()
+  g.fillStyle = look.ink
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  const big = look.label.length >= 4 ? 6.2 : look.label.length === 3 ? 7.4 : 9
+  g.font = `700 ${big}px ${SERIF}`
+  g.fillText(look.label, 0, 0.5)
+  g.font = `700 1.75px Geist, "Helvetica Neue", Arial, sans-serif`
+  const word = 'WINTERY · GAMES · '
+  for (let i = 0; i < word.length; i++) {
+    const a = -Math.PI / 2 + ((i - word.length / 2) / word.length) * Math.PI * 2 * 0.98
+    g.save()
+    g.rotate(a + Math.PI / 2)
+    g.fillText(word[i], 0, -(r - 2.35))
+    g.restore()
+  }
+  g.restore()
 }
 
 /** Edge spots round a chip. */
