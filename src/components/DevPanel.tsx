@@ -1,5 +1,6 @@
 import { useState } from 'react'
 
+import { fpsShown, setFpsShown } from '@/game/devFps'
 import type { DevConfig, Tunable } from '@/game/tunable'
 
 // The dev server's panel, the same for every game (GameBase puts it up): the settings every game shares and
@@ -16,6 +17,7 @@ export default function DevPanel({ config }: { config: DevConfig }) {
   const [values, setValues] = useState(() => read(tunables))
   const [, setSaved] = useState(0)
   const [status, setStatus] = useState('')
+  const [fps, setFps] = useState(fpsShown)
 
   const set = (t: Tunable, k: string, v: number) => {
     t.set(k, v)
@@ -66,6 +68,16 @@ export default function DevPanel({ config }: { config: DevConfig }) {
             </button>
             <button type="button" className={button} disabled={!offDefault} title="全部改回代码中的默认值，并写入 JSON 文件" onClick={reset}>
               恢复默认值
+            </button>
+            <button
+              type="button"
+              className={button}
+              onClick={() => {
+                setFpsShown(!fps)
+                setFps(!fps)
+              }}
+            >
+              {fps ? '隐藏帧率' : '显示帧率'}
             </button>
             {actions.map((a) => (
               <button key={a.label} type="button" className={button} title={a.title} onClick={a.run}>

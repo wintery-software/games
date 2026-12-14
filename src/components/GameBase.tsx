@@ -18,14 +18,10 @@ import { share } from '@/components/share'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
 import { TILT_ENABLED, useTilt } from '@/components/useTilt'
+import { DEV_PANEL } from '@/game/devTools'
 import { renderingTuning } from '@/game/rendering'
 import type { DevConfig } from '@/game/tunable'
 
-/**
- * The panel: on the dev server, and on a local build made with PUBLIC_DEV_PANEL=1 in .env (to tune on a phone,
- * which the dev server is slow for). Never on the site itself: the deploys are built without .env.
- */
-const DEV_PANEL = import.meta.env.DEV || (import.meta.env.PUBLIC_DEV_PANEL === '1' && typeof location !== 'undefined' && location.hostname !== 'games.wintery.io')
 
 /** Between the game's top row and the status under it (px). */
 const STATUS_GAP = 12
