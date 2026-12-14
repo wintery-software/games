@@ -6,6 +6,7 @@ import { BarBack, BarEnd, BarMiddle, BarStart } from '@/components/Bar'
 import { rename, signOut, useAccount } from '@/components/account'
 import DevPanel from '@/components/DevPanel'
 import { GlassButton } from '@/components/liquid-glass'
+import { followGlass } from '@/components/liquid-glass/glass-layer'
 import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
@@ -152,8 +153,43 @@ const PLACE = 'pointer-events-none flex items-center gap-2 [&>*]:pointer-events-
  * The bar at the foot: its left, middle and right, the middle in the middle of the screen. `lift`: how far it
  * stands over the screen's foot (px). How far up it reaches is var(--foot) on the page.
  */
+/**
+ * A place's glass is moved by CSS when what is beside it comes, goes or changes size, or the place
+ * itself is lifted: glass is told nothing of a move (it would bend the page where it was), so the
+ * kit follows it (`followGlass`) from the moment anything in the place resizes, transitions or
+ * animates, and when `moved` changes.
+ */
+function useFollowGlass(box: RefObject<HTMLDivElement | null>, moved?: unknown) {
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const follow = () => followGlass(el)
+    const ro = new ResizeObserver(follow)
+    const watch = () => {
+      ro.disconnect()
+      ro.observe(el)
+      for (const cell of el.children) ro.observe(cell)
+    }
+    watch()
+    const mo = new MutationObserver(watch)
+    mo.observe(el, { childList: true })
+    el.addEventListener('transitionrun', follow)
+    el.addEventListener('animationstart', follow)
+    return () => {
+      ro.disconnect()
+      mo.disconnect()
+      el.removeEventListener('transitionrun', follow)
+      el.removeEventListener('animationstart', follow)
+    }
+  }, [box])
+  useEffect(() => {
+    if (box.current) followGlass(box.current)
+  }, [box, moved])
+}
+
 function Foot({ left, middle, right, lift }: { left: ReactNode; middle: ReactNode; right: ReactNode; lift: number }) {
   const box = useRef<HTMLDivElement>(null)
+  useFollowGlass(box, lift)
   useEffect(() => {
     const el = box.current
     if (!el) return
@@ -183,8 +219,10 @@ function Foot({ left, middle, right, lift }: { left: ReactNode; middle: ReactNod
 
 /** Held sideways, the foot's places in a column at the right, as the top bar's are at the left (Bar.tsx). */
 function EndColumn({ top, middle, bottom }: { top: ReactNode; middle: ReactNode; bottom: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null)
+  useFollowGlass(box)
   return (
-    <div className="pointer-events-none fixed top-0 right-0 bottom-0 z-20 grid grid-rows-[1fr_auto_1fr] justify-items-end gap-2 pt-[max(8px,env(safe-area-inset-top))] pr-[max(12px,env(safe-area-inset-right))] pb-[max(8px,env(safe-area-inset-bottom))]">
+    <div ref={box} className="pointer-events-none fixed top-0 right-0 bottom-0 z-20 grid grid-rows-[1fr_auto_1fr] justify-items-end gap-2 pt-[max(8px,env(safe-area-inset-top))] pr-[max(12px,env(safe-area-inset-right))] pb-[max(8px,env(safe-area-inset-bottom))]">
       <div className={`${PLACE} flex-col items-end self-start`}>{top}</div>
       <div className={`${PLACE} flex-col items-end self-center`}>{middle}</div>
       <div className={`${PLACE} flex-col items-end self-end`}>{bottom}</div>
