@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 
+import { changeChips, refreshAccount, useAccount } from '@/components/account'
 import { fpsShown, setFpsShown } from '@/game/devFps'
 import type { DevConfig, Tunable } from '@/game/tunable'
 
@@ -49,6 +50,10 @@ export default function DevPanel({ config }: { config: DevConfig }) {
   const [, setSaved] = useState(0)
   const [status, setStatus] = useState('')
   const [fps, setFps] = useState(fpsShown)
+  const { user } = useAccount()
+  const [amount, setAmount] = useState('')
+  const [chipsStatus, setChipsStatus] = useState('')
+  const [changing, setChanging] = useState(false)
   const [pos, setPos] = useState<Point | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const header = useRef<HTMLButtonElement>(null)
@@ -79,6 +84,20 @@ export default function DevPanel({ config }: { config: DevConfig }) {
     }
   }, [])
   useLayoutEffect(() => setPos(keep), [open])
+  // The chips as the server has them now (a table writes them back between rounds), each time the panel opens.
+  useEffect(() => {
+    if (open) void refreshAccount()
+  }, [open])
+
+  /** The number typed: a whole number of chips, 0 or more; null for anything else. */
+  const typed = /^\d+$/.test(amount.trim()) && Number.isSafeInteger(Number(amount)) ? Number(amount) : null
+  const change = async (c: { set: number } | { add: number }) => {
+    setChanging(true)
+    setChipsStatus('')
+    const done = await changeChips(c)
+    setChanging(false)
+    setChipsStatus(done === 'ok' ? '' : done === 'in play' ? '牌局进行中，本局结束后方可修改' : '修改失败')
+  }
 
   const press = (e: PointerEvent<HTMLButtonElement>) => {
     dragged.current = false
@@ -171,6 +190,37 @@ export default function DevPanel({ config }: { config: DevConfig }) {
       </button>
       {open && (
         <div className="max-h-[70vh] min-h-0 overflow-y-auto px-3 pb-3">
+          {user && (
+            <section className="mb-3">
+              <h2 className="mb-1 flex justify-between font-medium text-slate-100">
+                <span>
+                  账号 <span className="font-normal text-slate-500">{user.name}</span>
+                </span>
+                <span className="font-normal tabular-nums">筹码 {user.chips.toLocaleString('zh-CN')}</span>
+              </h2>
+              <div className="flex items-center gap-2 [&>button]:whitespace-nowrap">
+                {/* 16 px: smaller, iOS zooms the page in to type in it. */}
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  aria-label="筹码数"
+                  className="w-0 min-w-0 flex-1 rounded-md bg-slate-800 px-2 py-0.5 text-[16px] tabular-nums outline-none focus:ring-1 focus:ring-sky-400"
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                />
+                <button type="button" className={button} disabled={typed === null || changing} onClick={() => void change({ add: typed! })}>
+                  增加
+                </button>
+                <button type="button" className={button} disabled={typed === null || changing} onClick={() => void change({ add: -typed! })}>
+                  减少
+                </button>
+                <button type="button" className={button} disabled={typed === null || changing} onClick={() => void change({ set: typed! })}>
+                  设为
+                </button>
+              </div>
+              {chipsStatus && <p className="mt-1 text-slate-400">{chipsStatus}</p>}
+            </section>
+          )}
           <div className="mb-2 flex flex-wrap items-center gap-2 [&>button]:whitespace-nowrap">
             <button type="button" className={button} disabled={!unsaved.length} title="写入 src/settings 中的 JSON 文件" onClick={() => void save(tunables.filter((t) => keys(t).some((k) => values[t.name][k] !== t.saved[k])))}>
               保存

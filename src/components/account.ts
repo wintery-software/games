@@ -137,6 +137,22 @@ export async function rename(name: string): Promise<boolean> {
   return true
 }
 
+/**
+ * On a local server: the account's chips set, or added to (the dev panel; worker/seats.ts). At a table, the seat's
+ * chips, between rounds only ('in play' during one).
+ */
+export async function changeChips(change: { set: number } | { add: number }): Promise<'ok' | 'in play' | 'failed'> {
+  try {
+    const res = await post('/api/dev/chips', change)
+    if (res.status === 409) return 'in play'
+    if (!res.ok) return 'failed'
+    set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
+    return 'ok'
+  } catch {
+    return 'failed'
+  }
+}
+
 /** The chips, as the server now has them (after a game). */
 export async function refreshAccount() {
   if (state?.user) await loadAccount()

@@ -22,7 +22,7 @@ import { BASE, SEATS, Table, hidden, type TableEvent, type TableState } from '..
 import { BID_MS, STEP_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '../src/cards/ddzNet'
 import { START } from '../src/cards/net'
 import { isUserId } from '../src/game/net'
-import { DDZ, checkIn, checkOut, pageOf, releaseElsewhere, releaseWay, writeChips, type SeatsEnv } from './seats'
+import { DDZ, checkIn, checkOut, chipsAfter, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type SeatsEnv } from './seats'
 
 const READY_MS = 20_000
 /** A robot's pause before it moves, as a player would (ms). */
@@ -117,6 +117,19 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     const up = await this.giveUp(seat)
     await this.after()
     return up
+  }
+
+  /** The dev panel's change of this player's chips (seats.ts, changeChips): between deals, written back to the account. Null in a deal, or with no seat here. */
+  async changeChips(id: string, change: ChipsChange) {
+    const saved = this.saved
+    const table = this.table
+    const seat = saved ? saved.ids.indexOf(id) : -1
+    if (!saved || !table || seat < 0 || table.live) return null
+    const chips = chipsAfter(table.chips[seat] ?? 0, change)
+    table.setChips(seat, chips)
+    saved.touched = Date.now()
+    await this.after()
+    return chips
   }
 
   async fetch(request: Request) {

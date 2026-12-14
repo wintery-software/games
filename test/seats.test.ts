@@ -34,9 +34,13 @@ type DdzTable = Any & { table: Ddz | null; saved: (Saved & { leaving: boolean[] 
 type SeatsEnv = unknown
 const { CardTable } = (await worker('../worker/cards.ts')) as { CardTable: new (ctx: unknown, env: unknown) => CardTable }
 const { DdzTable } = (await worker('../worker/doudizhu.ts')) as { DdzTable: new (ctx: unknown, env: unknown) => DdzTable }
-const { DDZ, checkOut, releaseWay } = (await worker('../worker/seats.ts')) as {
+type ChipsChange = { set: number } | { add: number }
+const { DDZ, CHIPS_MAX, changeChips, checkOut, chipsChange, releaseWay } = (await worker('../worker/seats.ts')) as {
   DDZ: string
+  CHIPS_MAX: number
+  changeChips: (env: SeatsEnv, id: string, change: ChipsChange) => Promise<number | null>
   checkOut: (env: SeatsEnv, at: string, id: string) => Promise<number | { elsewhere: string } | null>
+  chipsChange: (body: unknown) => ChipsChange | null
   releaseWay: (inPlay: boolean, othersHere: boolean) => string
 }
 
@@ -45,6 +49,17 @@ type Row = { chips: number; at: string | null }
 /** D1, for the few statements seats.ts makes. */
 function fakeDb(users: Map<string, Row>) {
   const exec = (sql: string, args: unknown[]) => {
+    if (sql === 'SELECT chips, at FROM users WHERE id = ?') {
+      const row = users.get(args[0] as string)
+      return row ? { ...row } : null
+    }
+    if (sql === 'UPDATE users SET chips = ? WHERE id = ? AND at IS NULL RETURNING chips') {
+      const [chips, id] = args as [number, string]
+      const row = users.get(id)
+      if (!row || row.at !== null) return null
+      row.chips = chips
+      return { chips }
+    }
     if (sql === 'SELECT at FROM users WHERE id = ?') {
       const row = users.get(args[0] as string)
       return row ? { at: row.at } : null
@@ -398,5 +413,53 @@ describe('dou dizhu, the clock of each turn', () => {
     await say(ddz, r.ddz.get('DD01')!.ctx.sockets[0], { t: 'leave' })
     expect(ddz.saved!.ids).toEqual([null, null, null])
     expect(r.users.get('a')!.at).toBeNull()
+  })
+})
+
+describe('the dev panel\'s chips', () => {
+  test('what a request may ask for: one whole number, set or added', () => {
+    expect(chipsChange({ set: 5000 })).toEqual({ set: 5000 })
+    expect(chipsChange({ add: -200, origin: 'http://localhost' })).toEqual({ add: -200 })
+    for (const bad of [null, {}, { set: 1.5 }, { add: '5' }, { set: 1, add: 1 }, { set: 1, add: 'x' }, { set: Infinity }]) expect(chipsChange(bad)).toBeNull()
+  })
+
+  test('not at a table: the account\'s own, from 0 to the most there is', async () => {
+    const r = await room(['a'])
+    await expect(changeChips(r.env, 'a', { set: 5000 })).resolves.toBe(5000)
+    await expect(changeChips(r.env, 'a', { add: 250 })).resolves.toBe(5250)
+    await expect(changeChips(r.env, 'a', { add: -9000 })).resolves.toBe(0)
+    await expect(changeChips(r.env, 'a', { set: 2 * CHIPS_MAX })).resolves.toBe(CHIPS_MAX)
+    expect(r.users.get('a')!.chips).toBe(CHIPS_MAX)
+    await expect(changeChips(r.env, 'nobody', { set: 1 })).resolves.toBeNull()
+  })
+
+  test('dou dizhu: the seat\'s, between deals, written back to the account; none during a deal', async () => {
+    const r = await room(['a'])
+    const ddz = await sitDdz(r, 'DD01', ['a'])
+    const ws = r.ddz.get('DD01')!.ctx.sockets[0]
+    await expect(changeChips(r.env, 'a', { add: 500 })).resolves.toBe(1500)
+    expect(ddz.table!.chips[0]).toBe(1500)
+    expect(r.users.get('a')).toEqual({ chips: 1500, at: `${DDZ}DD01` })
+    expect(ws.sent.at(-1)?.t).toBe('play')
+    ddz.table!.deal()
+    await expect(changeChips(r.env, 'a', { set: 9 })).resolves.toBeNull()
+    expect(ddz.table!.chips[0]).toBe(1500)
+  })
+
+  test('blackjack: the seat\'s, bet included, between rounds; a bet more than that comes off its circle; none during a round', async () => {
+    const r = await room(['a'])
+    const bj = await sitBj(r, 'BJ01', ['a'])
+    const ws = r.bj.get('BJ01')!.ctx.sockets[0]
+    await say(bj, ws, { t: 'chip', chip: 100 })
+    await expect(changeChips(r.env, 'a', { add: 1000 })).resolves.toBe(2000)
+    expect(bj.table!.bet(0)).toBe(100)
+    expect(bj.table!.chipsOf(0)).toBe(2000)
+    await expect(changeChips(r.env, 'a', { set: 50 })).resolves.toBe(50)
+    expect(bj.table!.bet(0)).toBe(0)
+    expect(bj.table!.chipsOf(0)).toBe(50)
+    expect(r.users.get('a')).toEqual({ chips: 50, at: 'BJ01' })
+    await changeChips(r.env, 'a', { set: 1000 })
+    dealBj(bj, [0])
+    await expect(changeChips(r.env, 'a', { add: 1 })).resolves.toBeNull()
   })
 })

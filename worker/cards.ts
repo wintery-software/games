@@ -18,7 +18,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { CHIPS, SEAT_COUNT, Table, hidden, type Chip, type TableEvent, type TableState } from '../src/cards/blackjack'
 import { START, type FromTable, type Info, type ToTable } from '../src/cards/net'
 import { isUserId } from '../src/game/net'
-import { checkIn, checkOut, pageOf, releaseElsewhere, releaseWay, writeChips, type SeatsEnv } from './seats'
+import { checkIn, checkOut, chipsAfter, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type SeatsEnv } from './seats'
 
 const BET_MS = 15_000
 const INSURANCE_MS = 10_000
@@ -107,6 +107,21 @@ export class CardTable extends DurableObject<TableEnv> {
     const up = await this.giveUp(seat)
     await this.after()
     return up
+  }
+
+  /** The dev panel's change of this player's chips (seats.ts, changeChips): between rounds, written back to the account. Null in a round, or with no seat here. */
+  async changeChips(id: string, change: ChipsChange) {
+    const saved = this.saved
+    const table = this.table
+    const seat = saved ? saved.ids.indexOf(id) : -1
+    if (!saved || !table || seat < 0 || (table.phase !== 'bet' && table.phase !== 'done')) return null
+    const chips = chipsAfter(table.chipsOf(seat), change)
+    // (A bet more than the chips left comes off its circle: the player is not ready with it any more.)
+    if (chips < table.bet(seat)) saved.ready[seat] = false
+    if (!table.setChips(seat, chips)) return null
+    saved.touched = Date.now()
+    await this.after()
+    return chips
   }
 
   async fetch(request: Request) {

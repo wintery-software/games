@@ -18,6 +18,7 @@ import { apply, judge, newBalls, newRules, other, timeOut, type Player, type Rul
 import { handleAuth, userOf, type AuthEnv } from './auth'
 import { CardTable } from './cards'
 import { DdzTable } from './doudizhu'
+import { changeChips, chipsChange } from './seats'
 
 export { CardTable, DdzTable }
 
@@ -74,6 +75,16 @@ export default {
       r.headers.set('X-User-Id', user.id)
       r.headers.set('X-User-Name', encodeURIComponent(user.name))
       return r
+    }
+    // The dev panel's chips: on a local server only (DEV_ORIGINS, as its sign-in by name; never set on the site).
+    if (url.pathname === '/api/dev/chips' && request.method === 'POST') {
+      if (!env.DEV_ORIGINS) return new Response('Not found', { status: 404 })
+      const change = chipsChange(await request.json().catch(() => null))
+      if (!change) return new Response('Bad request', { status: 400 })
+      const chips = await changeChips(env, user.id, change)
+      // (Null: in play at the table the account sits at.)
+      if (chips === null) return Response.json({ error: 'in play' }, { status: 409 })
+      return Response.json({ user: { ...user, chips } })
     }
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       const asked = (await request.json().catch(() => ({}))) as { clock?: unknown; assist?: unknown }

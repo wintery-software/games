@@ -61,3 +61,39 @@ export async function checkIn(env: SeatsEnv, at: string, id: string, chips: numb
 
 /** The account's chips written, while it is at the table `at`. */
 export const writeChips = (env: SeatsEnv, at: string, id: string, chips: number) => env.DB.prepare('UPDATE users SET chips = ? WHERE id = ? AND at = ?').bind(chips, id, at)
+
+// ── The dev panel's chips ────────────────────────────────────────────────────
+
+/** The most chips the dev panel gives an account. */
+export const CHIPS_MAX = 1_000_000_000
+
+/** An account's chips changed by hand (the dev panel, on a local server): set to a number, or added to (taken off, below 0). */
+export type ChipsChange = { set: number } | { add: number }
+
+/** The change of chips a request's body asks for (one whole number, `set` or `add`); null if it is not one. */
+export function chipsChange(body: unknown): ChipsChange | null {
+  const { set, add } = (body && typeof body === 'object' ? body : {}) as { set?: unknown; add?: unknown }
+  if (Number.isSafeInteger(set) && add === undefined) return { set: set as number }
+  if (Number.isSafeInteger(add) && set === undefined) return { add: add as number }
+  return null
+}
+
+/** The chips after the change: a whole number, from 0 to CHIPS_MAX. */
+export const chipsAfter = (chips: number, change: ChipsChange) => Math.min(CHIPS_MAX, Math.max(0, 'set' in change ? change.set : chips + change.add))
+
+/**
+ * The account's chips changed (the dev panel): where they are, the account's own, or, while it sits at a table, the
+ * table's seat (its `changeChips`), which writes them back to the account itself. The chips after it; null while
+ * they are in play at the table (or for no account).
+ */
+export async function changeChips(env: SeatsEnv, id: string, change: ChipsChange): Promise<number | null> {
+  const row = await env.DB.prepare('SELECT chips, at FROM users WHERE id = ?').bind(id).first<{ chips: number; at: string | null }>()
+  if (!row) return null
+  if (row.at) {
+    const at = row.at
+    return at.startsWith(DDZ) ? env.DDZ.getByName(at.slice(DDZ.length)).changeChips(id, change) : env.TABLES.getByName(at).changeChips(id, change)
+  }
+  // (Not if it sat down at a table meanwhile: that table has the chips now.)
+  const done = await env.DB.prepare('UPDATE users SET chips = ? WHERE id = ? AND at IS NULL RETURNING chips').bind(chipsAfter(row.chips, change), id).first<{ chips: number }>()
+  return done?.chips ?? null
+}
