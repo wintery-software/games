@@ -46,7 +46,7 @@ const LOOK_BACK_MS = 110
  * ring (an inlay that gives off light: the lens's glow round it is the grade's, see post), breathing.
  */
 const OFFER_RING: [number, number] = [45.2, 48.6]
-const OFFER_LIGHT = '#38bdf8'
+const OFFER_LIGHT = '#7dd3fc'
 /**
  * Its glow, from dimmest to brightest (as fractions of the setting, T.seatGlow): bright enough, at its
  * brightest, to be past where the lens's bloom takes it (the rendering settings' bloomFrom), so that it glows.

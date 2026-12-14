@@ -807,7 +807,7 @@ function cueTexture() {
     }
     for (let k = 0; k < 4; k++) {
       const cx = (k + 0.5) * (w / 4)
-      for (const [fill, grow] of [['#0369a1', 2], ['#efe2c8', 0]] as const) {
+      for (const [fill, grow] of [['#7dd3fc', 2], ['#efe2c8', 0]] as const) {
         g.beginPath()
         g.moveTo(cx - 6 - grow, at(0.66))
         g.lineTo(cx, at(0.585) - grow * 3)
@@ -817,7 +817,7 @@ function cueTexture() {
         g.fill()
       }
     }
-    band(at(0.66), at(0.672), '#0369a1')
+    band(at(0.66), at(0.672), '#7dd3fc')
     band(at(0.672), at(0.676), '#e2e8f0')
     band(at(0.676), at(0.86), '#1c2433')
     g.strokeStyle = 'rgba(148, 163, 184, 0.22)'
@@ -829,7 +829,7 @@ function cueTexture() {
       g.stroke()
     }
     band(at(0.86), at(0.864), '#e2e8f0')
-    band(at(0.864), at(0.872), '#0369a1')
+    band(at(0.864), at(0.872), '#7dd3fc')
   })
 }
 
