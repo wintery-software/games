@@ -1,4 +1,4 @@
-import { EvilIcon, HashtagIcon, HourglassIcon, NeutralIcon, NextIcon, PlayIcon, Refresh01Icon, SkullIcon, SmileIcon, Target02Icon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { HashtagIcon, HourglassIcon, NextIcon, PlayIcon, Refresh01Icon, Target02Icon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
@@ -7,7 +7,6 @@ import { useLandscapePhone } from '@/components/layout'
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
 import { GlassActionButton } from '@/components/liquid-glass/glass-action-button'
 import { GlassPopover, GlassPopoverContent, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSeparator, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
@@ -18,7 +17,8 @@ import { billiardsTuning } from '@/game/tuning'
 import type { DevConfig } from '@/game/tunable'
 import TableCanvas from '@/components/TableCanvas'
 import { BallIcon } from '@/components/ui'
-import { LEVEL_NAME, LEVELS, type Level } from '@/game/ai'
+import type { Level } from '@/game/ai'
+import { LEVEL_TONE, LevelFace, LevelMenu, LevelSelect } from '@/components/Levels'
 import type { Match, Note, Ui } from '@/game/match'
 import type { FromRoom, Table } from '@/game/net'
 import { parseSeed, position } from '@/game/position'
@@ -403,40 +403,6 @@ const REFUSAL: Record<Refusal, string> = {
   ended: '对方已退出游戏',
 }
 
-/** A level's own colour, where it has one: the unbeatable computer's name is a deep red. */
-const LEVEL_TONE: Partial<Record<Level, string>> = { unbeatable: 'text-red-700 dark:text-red-600' }
-
-/** The computer's face at each level, from a smile to a skull. */
-const LEVEL_FACE = { easy: SmileIcon, normal: NeutralIcon, insane: EvilIcon, unbeatable: SkullIcon } satisfies Record<Level, unknown>
-
-function LevelFace({ level }: { level: Level }) {
-  return <HugeiconsIcon icon={LEVEL_FACE[level]} size={16} className="shrink-0" aria-hidden />
-}
-
-/** A level's face and name, in its colour. */
-function levelLabel(l: Level, text: string) {
-  return (
-    <span className={`inline-flex items-center gap-2 ${LEVEL_TONE[l] ?? ''}`}>
-      <LevelFace level={l} />
-      {text}
-    </span>
-  )
-}
-
-/** The computer's seat before the game, as a lobby has it: who sits there, at what level. */
-/** One width for every level, wide enough for the longest: the list opens as wide as the control. */
-function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => void }) {
-  return (
-    <GlassSelect
-      label="电脑难度"
-      className={`!w-52 gap-0 [&>:first-child]:sr-only [&>button]:gap-2 ${level === 'unbeatable' ? '[&>button]:!text-red-700 dark:[&>button]:!text-red-600' : ''}`}
-      options={LEVELS.map((l) => ({ value: l, label: levelLabel(l, `电脑 (${LEVEL_NAME[l]})`) }))}
-      value={level}
-      onValueChange={(v) => v && onLevel(v as Level)}
-    />
-  )
-}
-
 /** The strike button, for a player who asked for one (the power slider's release then strikes no more). Held sideways, the icon alone. */
 function Shoot({ power, enabled, upright, onShoot }: { power: number; enabled: boolean; upright: boolean; onShoot: () => void }) {
   return (
@@ -454,30 +420,6 @@ function Shoot({ power, enabled, upright, onShoot }: { power: number; enabled: b
     >
       {upright ? null : '击球'}
     </GlassButton>
-  )
-}
-
-/** Held sideways, the computer's level as its face alone, in a round button in the bar's column; the levels in a menu. */
-function LevelMenu({ level, onLevel, onCover }: { level: Level; onLevel: (l: Level) => void; onCover: (open: boolean) => void }) {
-  return (
-    <GlassMenu onOpenChange={onCover}>
-      <GlassMenuTrigger aria-label={`电脑难度 ${LEVEL_NAME[level]}`} className={`w-12 px-0 ${LEVEL_TONE[level] ?? ''}`}>
-        <HugeiconsIcon icon={LEVEL_FACE[level]} />
-      </GlassMenuTrigger>
-      <GlassMenuContent side="right" align="center">
-        <GlassMenuGroup>
-          <GlassMenuLabel>电脑难度</GlassMenuLabel>
-          <GlassMenuRadioGroup value={level} onValueChange={(v) => v && onLevel(v as Level)}>
-            {LEVELS.map((l) => (
-              // A level picked closes the menu, as the select does held upright.
-              <GlassMenuRadioItem key={l} value={l} closeOnSelect>
-                {levelLabel(l, LEVEL_NAME[l])}
-              </GlassMenuRadioItem>
-            ))}
-          </GlassMenuRadioGroup>
-        </GlassMenuGroup>
-      </GlassMenuContent>
-    </GlassMenu>
   )
 }
 
