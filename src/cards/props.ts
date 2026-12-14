@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { MAHOGANY, MAHOGANY_STRIP, lifted, mahoganyTexture } from '@/game/surfaces'
 
 import { CHIPS, type Chip } from './blackjack'
-import { ARC_R, ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, FELT_X, FELT_Z0, FELT_Z1, SEATS, TABLE_CHORD, canvas, paintLimitSign, paintBack, paintCarpet, paintChipEdge, paintChipFace, paintFace, paintFelt } from './art'
+import { ARC_R, ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, FELT_X, FELT_Z0, FELT_Z1, SEATS, TABLE_CHORD, canvas, courtReady, courtsLoaded, paintLimitSign, paintBack, paintCarpet, paintChipEdge, paintChipFace, paintFace, paintFelt } from './art'
 import { seeded, type Card } from './deck'
 import { armrestWear, cardFinish, feltNap, leatherSurface, scuffs } from './wear'
 
@@ -135,8 +135,16 @@ export function faceMaterial(card: Card) {
   const k = keyOf(card)
   let m = faces.get(k)
   if (!m) {
-    m = cardMaterial(texture(canvas(...CARD_PX, (g) => paintFace(g, card, ...CARD_PX))))
+    const c = canvas(...CARD_PX, (g) => paintFace(g, card, ...CARD_PX))
+    const map = texture(c)
+    m = cardMaterial(map)
     faces.set(k, m)
+    // A court card's picture comes a moment later: drawn again once it has.
+    if (!courtReady(card))
+      void courtsLoaded().then(() => {
+        paintFace(c.getContext('2d')!, card, ...CARD_PX)
+        map.needsUpdate = true
+      })
   }
   return m
 }

@@ -5,7 +5,7 @@
 // Everything is drawn in millimetres (each painter scales its canvas to the real size of the
 // thing), so it comes out the same at any resolution.
 
-import { isRed, rankLabel, seeded, type Card, type Rank, type Suit } from './deck'
+import { isRed, rankLabel, seeded, type Card, type Suit } from './deck'
 import type { Chip } from './blackjack'
 import { GLYPHS } from './glyphs'
 
@@ -37,58 +37,25 @@ function rounded(g: G, x: number, y: number, w: number, h: number, r: number) {
   g.closePath()
 }
 
-/** A suit's pip as a path, `size` mm tall, centred at (x, y). */
-export function pip(g: G, suit: Suit, x: number, y: number, size: number) {
-  g.save()
-  g.translate(x, y)
-  g.scale(size, size)
-  g.beginPath()
-  if (suit === 'h') {
-    g.moveTo(0, 0.5)
-    g.bezierCurveTo(-0.12, 0.36, -0.5, 0.12, -0.5, -0.16)
-    g.bezierCurveTo(-0.5, -0.38, -0.34, -0.5, -0.24, -0.5)
-    g.bezierCurveTo(-0.1, -0.5, -0.02, -0.4, 0, -0.29)
-    g.bezierCurveTo(0.02, -0.4, 0.1, -0.5, 0.24, -0.5)
-    g.bezierCurveTo(0.34, -0.5, 0.5, -0.38, 0.5, -0.16)
-    g.bezierCurveTo(0.5, 0.12, 0.12, 0.36, 0, 0.5)
-  } else if (suit === 'd') {
-    g.moveTo(0, -0.5)
-    g.quadraticCurveTo(0.14, -0.2, 0.38, 0)
-    g.quadraticCurveTo(0.14, 0.2, 0, 0.5)
-    g.quadraticCurveTo(-0.14, 0.2, -0.38, 0)
-    g.quadraticCurveTo(-0.14, -0.2, 0, -0.5)
-  } else if (suit === 's') {
-    g.moveTo(0, -0.5)
-    g.bezierCurveTo(0.12, -0.34, 0.5, -0.12, 0.5, 0.11)
-    g.bezierCurveTo(0.5, 0.3, 0.36, 0.38, 0.24, 0.38)
-    g.bezierCurveTo(0.13, 0.38, 0.06, 0.32, 0.03, 0.25)
-    g.quadraticCurveTo(0.05, 0.42, 0.17, 0.5)
-    g.lineTo(-0.17, 0.5)
-    g.quadraticCurveTo(-0.05, 0.42, -0.03, 0.25)
-    g.bezierCurveTo(-0.06, 0.32, -0.13, 0.38, -0.24, 0.38)
-    g.bezierCurveTo(-0.36, 0.38, -0.5, 0.3, -0.5, 0.11)
-    g.bezierCurveTo(-0.5, -0.12, -0.12, -0.34, 0, -0.5)
-  } else {
-    // Three leaves and a stem.
-    const leaf = (cx: number, cy: number) => {
-      g.moveTo(cx + 0.215, cy)
-      g.arc(cx, cy, 0.215, 0, Math.PI * 2)
-    }
-    leaf(0, -0.27)
-    leaf(-0.255, 0.07)
-    leaf(0.255, 0.07)
-    g.moveTo(-0.12, -0.05)
-    g.lineTo(0.12, -0.05)
-    g.lineTo(0.12, 0.12)
-    g.lineTo(-0.12, 0.12)
-    g.closePath()
-    g.moveTo(0.04, 0.12)
-    g.quadraticCurveTo(0.06, 0.42, 0.17, 0.5)
-    g.lineTo(-0.17, 0.5)
-    g.quadraticCurveTo(-0.06, 0.42, -0.04, 0.12)
-    g.closePath()
+/** Each suit's pip, in a box 1000 units tall centred on 0: full and round, like the index's letters. */
+const SUIT_PATHS: Record<Suit, string> = {
+  s: 'M0,-500 C40,-420 120,-350 220,-270 C340,-175 450,-80 450,110 C450,290 330,390 205,390 C125,390 66,352 36,300 C46,404 112,468 220,500 L-220,500 C-112,468 -46,404 -36,300 C-66,352 -125,390 -205,390 C-330,390 -450,290 -450,110 C-450,-80 -340,-175 -220,-270 C-120,-350 -40,-420 0,-500 Z',
+  h: 'M0,-270 C40,-400 140,-480 260,-480 C400,-480 500,-370 500,-220 C500,40 230,250 0,480 C-230,250 -500,40 -500,-220 C-500,-370 -400,-480 -260,-480 C-140,-480 -40,-400 0,-270 Z',
+  d: 'M-18,-482 C-8,-497 8,-497 18,-482 C150,-300 290,-150 425,-18 C438,-6 438,6 425,18 C290,150 150,300 18,482 C8,497 -8,497 -18,482 C-150,300 -290,150 -425,18 C-438,6 -438,-6 -425,-18 C-290,-150 -150,-300 -18,-482 Z',
+  c: 'M0,-500 C130,-500 235,-395 235,-265 C235,-205 213,-150 176,-108 C200,-116 225,-120 252,-120 C383,-120 490,-13 490,118 C490,249 383,355 252,355 C165,355 89,308 48,238 C56,360 120,450 240,500 L-240,500 C-120,450 -56,360 -48,238 C-89,308 -165,355 -252,355 C-383,355 -490,249 -490,118 C-490,-13 -383,-120 -252,-120 C-225,-120 -200,-116 -176,-108 C-213,-150 -235,-205 -235,-265 C-235,-395 -130,-500 0,-500 Z',
+}
+
+const suitPaths = new Map<Suit, Path2D>()
+
+/** A suit's pip as a path, 1 unit tall, centred on 0. */
+function pipPath(suit: Suit) {
+  let p = suitPaths.get(suit)
+  if (!p) {
+    p = new Path2D()
+    p.addPath(new Path2D(SUIT_PATHS[suit]), new DOMMatrix().scale(1 / 1000))
+    suitPaths.set(suit, p)
   }
-  g.restore()
+  return p
 }
 
 function fillPip(g: G, suit: Suit, x: number, y: number, size: number, flip = false) {
@@ -98,8 +65,9 @@ function fillPip(g: G, suit: Suit, x: number, y: number, size: number, flip = fa
     g.rotate(Math.PI)
     g.translate(-x, -y)
   }
-  pip(g, suit, x, y, size)
-  g.fill()
+  g.translate(x, y)
+  g.scale(size, size)
+  g.fill(pipPath(suit))
   g.restore()
 }
 
@@ -303,224 +271,36 @@ function paper(g: G, rnd: () => number) {
 }
 
 /**
- * A court figure's upper half, in the frame (x0, y0)–(x1, ym): drawn again turned round for the
- * lower half, as on a real card. King: crown, beard and sword; queen: crown, long hair and a flower;
- * jack: a feathered cap and a halberd.
+ * The court cards' pictures: Adrian Kennard's classic English-pattern figures (CC0), one SVG each in
+ * public/cards/courts, framed, both halves. Drawn once they have loaded; until then a court shows
+ * only its corners, and the cards drawn before are drawn again (see `courtsLoaded`).
  */
-function courtHalf(g: G, rank: Rank, suit: Suit, x0: number, y0: number, x1: number, ym: number) {
-  const ink = isRed(suit) ? INK_RED : INK_BLACK
-  const cx = (x0 + x1) / 2
-  const line = (w = 0.28) => {
-    g.lineWidth = w
-    g.strokeStyle = INK_BLACK
-    g.stroke()
-  }
-  const shape = (pts: [number, number][], fill: string, w = 0.28) => {
-    g.beginPath()
-    pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
-    g.closePath()
-    g.fillStyle = fill
-    g.fill()
-    line(w)
-  }
-  const headY = y0 + 12.4
-  // Robe: shoulders out to the frame, in bands of the court's colours.
-  const robeTop = headY + 7.4
-  shape([[x0, ym], [x0, robeTop + 5], [cx - 8, robeTop], [cx + 8, robeTop], [x1, robeTop + 5], [x1, ym]], rank === 12 ? BLUE : INK_RED)
-  // A yellow panel down the middle, with a pattern of the court's colours.
-  shape([[cx - 5.5, robeTop + 1], [cx + 5.5, robeTop + 1], [cx + 7.5, ym], [cx - 7.5, ym]], GOLD)
-  g.fillStyle = rank === 12 ? INK_RED : BLUE
-  for (let y = robeTop + 3.5; y < ym - 1; y += 3.4) {
-    g.beginPath()
-    g.moveTo(cx, y - 1.2)
-    g.lineTo(cx + 1.6, y)
-    g.lineTo(cx, y + 1.2)
-    g.lineTo(cx - 1.6, y)
-    g.closePath()
-    g.fill()
-    line(0.18)
-  }
-  // Sleeve trim and a band of black and white at the shoulders.
-  shape([[x0, robeTop + 9], [cx - 7.3, robeTop + 4], [cx - 6.6, robeTop + 6.5], [x0, robeTop + 12]], rank === 13 ? BLUE : GOLD, 0.22)
-  shape([[x1, robeTop + 9], [cx + 7.3, robeTop + 4], [cx + 6.6, robeTop + 6.5], [x1, robeTop + 12]], rank === 13 ? BLUE : GOLD, 0.22)
-  // Collar.
-  g.beginPath()
-  g.ellipse(cx, robeTop + 0.6, 6.4, 2.4, 0, 0, Math.PI)
-  g.fillStyle = rank === 11 ? INK_RED : '#f7f4ea'
-  g.fill()
-  line(0.24)
+const COURT_SVG_W = 168
+const COURT_SVG_H = 264
+/** The picture's size on the card (mm): the source's frame, made smaller to clear the jumbo index. */
+const COURT_W = (COURT_SVG_W / 240) * CARD_W * 0.86
+const COURT_H = (COURT_SVG_H / COURT_SVG_W) * COURT_W
 
-  // Hair behind the face.
-  if (rank === 12) {
-    shape([[cx - 5.6, headY - 3], [cx - 7.6, headY + 8], [cx - 4, robeTop + 2], [cx + 4, robeTop + 2], [cx + 7.6, headY + 8], [cx + 5.6, headY - 3]], GOLD, 0.22)
-  } else {
-    shape([[cx - 5.2, headY - 2], [cx - 6.4, headY + 4.5], [cx - 4.5, headY + 6], [cx + 4.5, headY + 6], [cx + 6.4, headY + 4.5], [cx + 5.2, headY - 2]], rank === 13 ? '#7a4a1c' : GOLD, 0.22)
-  }
-  // Face.
-  g.beginPath()
-  g.ellipse(cx, headY, 4.2, 5.4, 0, 0, Math.PI * 2)
-  g.fillStyle = SKIN
-  g.fill()
-  line(0.26)
-  // Eyes, brows, nose and mouth, in fine line.
-  g.strokeStyle = INK_BLACK
-  g.lineWidth = 0.22
-  g.beginPath()
-  g.moveTo(cx - 2.6, headY - 1.4)
-  g.lineTo(cx - 0.9, headY - 1.7)
-  g.moveTo(cx + 0.9, headY - 1.7)
-  g.lineTo(cx + 2.6, headY - 1.4)
-  g.moveTo(cx - 2.3, headY - 0.5)
-  g.lineTo(cx - 1.1, headY - 0.5)
-  g.moveTo(cx + 1.1, headY - 0.5)
-  g.lineTo(cx + 2.3, headY - 0.5)
-  g.moveTo(cx, headY - 1)
-  g.lineTo(cx - 0.6, headY + 1.6)
-  g.lineTo(cx + 0.2, headY + 1.8)
-  g.moveTo(cx - 1.2, headY + 3)
-  g.quadraticCurveTo(cx, headY + 3.5, cx + 1.2, headY + 3)
-  g.stroke()
-  if (rank === 12) {
-    g.fillStyle = 'rgba(200, 16, 46, 0.6)'
-    g.beginPath()
-    g.ellipse(cx, headY + 3.1, 0.9, 0.35, 0, 0, Math.PI * 2)
-    g.fill()
-  }
-  // The king's beard.
-  if (rank === 13) {
-    shape([[cx - 4, headY + 1.6], [cx - 3.3, headY + 6.8], [cx, headY + 8.4], [cx + 3.3, headY + 6.8], [cx + 4, headY + 1.6], [cx + 1.6, headY + 3.6], [cx - 1.6, headY + 3.6]], '#f1e6c8', 0.22)
-    g.beginPath()
-    for (let i = -2; i <= 2; i++) {
-      g.moveTo(cx + i * 0.9, headY + 4.2)
-      g.lineTo(cx + i * 1.05, headY + 7.4)
-    }
-    line(0.14)
-  }
-  // Headwear.
-  if (rank === 11) {
-    // A cap with a band and a feather.
-    shape([[cx - 5, headY - 3.2], [cx - 4.4, headY - 7.6], [cx + 4.8, headY - 8.2], [cx + 5.4, headY - 3.2]], INK_RED, 0.26)
-    shape([[cx - 5.4, headY - 3.6], [cx + 5.8, headY - 3.6], [cx + 5.8, headY - 2.4], [cx - 5.4, headY - 2.4]], GOLD, 0.2)
-    g.beginPath()
-    g.moveTo(cx + 3.5, headY - 7.8)
-    g.quadraticCurveTo(cx + 9, headY - 11, cx + 11.5, headY - 6.5)
-    g.quadraticCurveTo(cx + 8, headY - 8.6, cx + 4.6, headY - 6.4)
-    g.closePath()
-    g.fillStyle = BLUE
-    g.fill()
-    line(0.2)
-  } else {
-    const h = rank === 13 ? 6.6 : 5.2
-    const base = headY - 4.4
-    const pts: [number, number][] = [[cx - 4.8, base]]
-    const n = rank === 13 ? 5 : 4
-    for (let i = 0; i <= n; i++) {
-      const x = cx - 4.8 + (9.6 * i) / n
-      pts.push([x, base - h], [x + (i < n ? 4.8 / n : 0), base - h * 0.45])
-    }
-    pts.pop()
-    pts.push([cx + 4.8, base])
-    shape(pts, GOLD, 0.24)
-    shape([[cx - 4.8, base], [cx + 4.8, base], [cx + 4.8, base + 1.3], [cx - 4.8, base + 1.3]], INK_RED, 0.18)
-    g.fillStyle = BLUE
-    for (let i = 0; i < 3; i++) {
-      g.beginPath()
-      g.arc(cx - 2.8 + i * 2.8, base - h * 0.35, 0.55, 0, Math.PI * 2)
-      g.fill()
-    }
-  }
-  // What each holds.
-  if (rank === 13) {
-    // A sword raised behind the head.
-    g.save()
-    g.translate(x0 + 5, ym - 3)
-    g.rotate(-0.32)
-    shape([[-0.7, 0], [-0.7, -24], [0, -26], [0.7, -24], [0.7, 0]], '#cfd6e0', 0.2)
-    shape([[-2.6, 0], [2.6, 0], [2.6, 1], [-2.6, 1]], GOLD, 0.2)
-    g.restore()
-  } else if (rank === 12) {
-    // A flower held up.
-    const fx = x1 - 7.5
-    const fy = robeTop - 2
-    g.beginPath()
-    g.moveTo(fx, fy)
-    g.lineTo(fx - 1.5, ym - 3)
-    g.strokeStyle = '#2f6b2f'
-    g.lineWidth = 0.5
-    g.stroke()
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2
-      g.beginPath()
-      g.ellipse(fx + Math.cos(a) * 1.3, fy + Math.sin(a) * 1.3, 1.2, 0.8, a, 0, Math.PI * 2)
-      g.fillStyle = INK_RED
-      g.fill()
-      line(0.14)
-    }
-    g.beginPath()
-    g.arc(fx, fy, 0.8, 0, Math.PI * 2)
-    g.fillStyle = GOLD
-    g.fill()
-  } else {
-    // A halberd.
-    g.save()
-    g.translate(x1 - 5.5, ym - 2)
-    g.rotate(0.18)
-    shape([[-0.45, 0], [-0.45, -25], [0.45, -25], [0.45, 0]], '#8a5a2b', 0.18)
-    shape([[0.45, -24.5], [3.8, -23], [3.8, -19.5], [0.45, -21]], '#cfd6e0', 0.2)
-    shape([[-0.45, -25], [0, -28], [0.45, -25]], '#cfd6e0', 0.2)
-    g.restore()
-  }
-  // The suit beside the head, as on a real court card.
-  g.fillStyle = ink
-  fillPip(g, suit, x0 + 3.6, y0 + 4.2, 4.6)
+const courtImages = new Map<string, HTMLImageElement>()
+let courtsLoading: Promise<void> | undefined
+
+/** Loads the court pictures (once); resolves when all can be drawn. */
+export function courtsLoaded() {
+  return (courtsLoading ??= Promise.all(
+    (['s', 'h', 'd', 'c'] as Suit[]).flatMap((suit) =>
+      (['j', 'q', 'k'] as const).map(async (r) => {
+        const img = new Image()
+        img.src = `/cards/courts/${suit}${r}.svg`
+        await img.decode()
+        courtImages.set(`${suit}${r}`, img)
+      }),
+    ),
+  ).then(() => {}))
 }
 
-/**
- * The ace of spades, in the old American manner: a great spade with a white line inside its edge and
- * a fountain of white scrolls up its middle, in an oval wreath of scrolls between two fine rules.
- */
-function aceOfSpades(g: G) {
-  const cx = CARD_W / 2
-  const cy = CARD_H / 2
-  g.lineCap = 'round'
-  g.strokeStyle = INK_BLACK
-  g.lineWidth = 0.3
-  for (const [rx, ry] of [[18.6, 22.2], [22.6, 26.2]]) {
-    g.beginPath()
-    g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2)
-    g.stroke()
-  }
-  g.lineWidth = 0.2
-  const n = 52
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2
-    scroll(g, cx + Math.cos(a) * 20.6, cy + Math.sin(a) * 24.2, a + (k % 2 ? 0.9 : -0.9), 3.4, k % 2 ? 1 : -1)
-  }
-  g.fillStyle = INK_BLACK
-  fillPip(g, 's', cx, cy, 31)
-  g.save()
-  pip(g, 's', cx, cy, 31)
-  g.clip()
-  g.strokeStyle = PAPER
-  g.lineWidth = 0.4
-  pip(g, 's', cx, cy - 0.4, 27.5)
-  g.stroke()
-  g.lineWidth = 0.32
-  for (const hand of [1, -1]) {
-    for (let k = 0; k < 4; k++) {
-      const y = cy + 7 - k * 4.6
-      const s = 8.5 - k * 1.3
-      scroll(g, cx, y, -Math.PI / 2 + hand * 1.05, s, -hand)
-    }
-  }
-  g.beginPath()
-  g.moveTo(cx, cy + 9)
-  g.lineTo(cx, cy - 10)
-  g.stroke()
-  g.fillStyle = PAPER
-  fillPip(g, 's', cx, cy - 12, 3.2)
-  g.restore()
-}
+/** Whether a court card's picture is ready to draw. */
+export const courtReady = (card: Card) => card.rank < 11 || card.rank > 13 || courtImages.has(courtKey(card))
+const courtKey = (card: Card) => `${card.suit}${'jqk'[card.rank - 11]}`
 
 /** A card's face (rounded corners clear), to fit a canvas of w × h px. */
 export function paintFace(g: G, card: Card, w: number, h: number) {
@@ -540,44 +320,16 @@ export function paintFace(g: G, card: Card, w: number, h: number) {
   const r = card.rank
   if (r >= 14) jester(g, r === 15)
   else if (r === 1) {
-    // The ace of spades is the deck's own, large and ornate; the other aces a plain large pip.
-    if (card.suit === 's') aceOfSpades(g)
-    else fillPip(g, card.suit, CARD_W / 2, CARD_H / 2, 20)
+    // The ace of spades a great pip, the other aces a plain large one.
+    fillPip(g, card.suit, CARD_W / 2, CARD_H / 2, card.suit === 's' ? 37 : 20)
   } else if (r <= 10) {
     // A 9 and a 10 a little smaller, to fit their two middle pips.
     const size = r >= 9 ? 12 : 13
     for (const [x, y] of pipLayout(r)) fillPip(g, card.suit, x, y, size, y > CARD_H / 2 + 0.5)
   } else {
-    // The court: framed, its upper half and the same turned round.
-    // Clear of the jumbo index.
-    const x0 = 15.6
-    const x1 = CARD_W - 15.6
-    const y0 = 8
-    const y1 = CARD_H - 8
-    const ym = CARD_H / 2
-    g.save()
-    g.beginPath()
-    g.rect(x0, y0, x1 - x0, y1 - y0)
-    g.clip()
-    g.fillStyle = '#fffdf6'
-    g.fillRect(x0, y0, x1 - x0, y1 - y0)
-    courtHalf(g, r, card.suit, x0, y0, x1, ym)
-    g.translate(CARD_W, CARD_H)
-    g.rotate(Math.PI)
-    courtHalf(g, r, card.suit, x0, y0, x1, ym)
-    g.restore()
-    g.strokeStyle = INK_BLACK
-    g.lineWidth = 0.35
-    g.strokeRect(x0, y0, x1 - x0, y1 - y0)
-    g.strokeStyle = BLUE
-    g.lineWidth = 0.6
-    g.strokeRect(x0 - 0.7, y0 - 0.7, x1 - x0 + 1.4, y1 - y0 + 1.4)
-    g.beginPath()
-    g.moveTo(x0, ym)
-    g.lineTo(x1, ym)
-    g.strokeStyle = 'rgba(22,22,26,0.5)'
-    g.lineWidth = 0.2
-    g.stroke()
+    const img = courtImages.get(courtKey(card))
+    if (img) g.drawImage(img, (CARD_W - COURT_W) / 2, (CARD_H - COURT_H) / 2, COURT_W, COURT_H)
+    else void courtsLoaded()
   }
   g.restore()
 }
