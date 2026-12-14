@@ -512,6 +512,24 @@ const SHOE_SLOT = 17
 /** The cards in a full shoe, and how many lie behind the cut card (a quarter: see blackjack.ts). */
 export const SHOE_CARDS = 312
 const SHOE_CUT = 78
+/** The brass plate on the floor's lip (mm): its thickness, and its front and back edges from the mouth. */
+const LIP_T = 1.6
+const LIP: [number, number] = [1, 23]
+/** The front plate's inner face, on the front card: how far along its slope its lower edge is from the floor, and that edge's place (mm from the mouth). */
+const PLATE_T0 = (SHOE_SLOT - SHOE_FLOOR - 0.6 * Math.cos(SHOE_LEAN)) / Math.sin(SHOE_LEAN)
+const PLATE_Z = SHOE_FOOT - 0.6 * Math.sin(SHOE_LEAN) + PLATE_T0 * Math.cos(SHOE_LEAN)
+/**
+ * Where a card is drawn out of the shoe, in the shoe's own space (y up, z back from the mouth): the cards'
+ * lean, the front card's foot, the floor, the brass lip the card slides over (its top, front and back),
+ * and the front plate's lower edge, which the card passes under.
+ */
+export const SHOE_DRAW = {
+  lean: SHOE_LEAN,
+  foot: SHOE_FOOT,
+  floor: SHOE_FLOOR,
+  lip: { top: SHOE_FLOOR + LIP_T, front: LIP[0], back: LIP[1] },
+  edge: { y: SHOE_SLOT, z: PLATE_Z },
+}
 
 /**
  * Smoked acrylic, as a shoe is made of: clear, darkened through its thickness, its surface glossy with
@@ -627,8 +645,7 @@ export function buildShoe() {
   }
 
   // The front plate: its inner face on the front card, from just above the mouth up to the top.
-  const t0 = (SHOE_SLOT - SHOE_FLOOR - 0.6 * c) / n
-  const zIn = SHOE_FOOT - 0.6 * n + t0 * c
+  const zIn = PLATE_Z
   const len = (SHOE_H - SHOE_SLOT - SHOE_T * c) / n
   const front = new THREE.Shape()
   const notch = 17
@@ -679,10 +696,10 @@ export function buildShoe() {
 
   // A brass plate on the lip, worn by the cards drawn over it.
   const brass = new THREE.MeshPhysicalMaterial({ color: '#b8913f', metalness: 1, roughness: 0.3, roughnessMap: scuffs(56, 0.28, 120) })
-  const lip = roundRect(new THREE.Shape(), -inner + 4, -11, inner - 4, 11, 4)
-  const lipGeo = plate(lip, 1.6, 0.5)
+  const lip = roundRect(new THREE.Shape(), -inner + 4, -(LIP[1] - LIP[0]) / 2, inner - 4, (LIP[1] - LIP[0]) / 2, 4)
+  const lipGeo = plate(lip, LIP_T, 0.5)
   lipGeo.rotateX(-Math.PI / 2)
-  lipGeo.translate(0, SHOE_FLOOR, 12)
+  lipGeo.translate(0, SHOE_FLOOR, (LIP[0] + LIP[1]) / 2)
   add(lipGeo, brass)
 
   // The cards, the cut card among them, and the follower behind.
@@ -751,6 +768,9 @@ export function buildShoe() {
 
 /** The discard holder's base, under the cards (mm). */
 export const DISCARD_FLOOR = 12
+/** Its walls' height over the base, and their top over the felt: a card going in is carried over them (mm). */
+const DISCARD_H = 150
+export const DISCARD_RIM = DISCARD_FLOOR + DISCARD_H
 
 /**
  * The discard holder, after a casino's: a tall box of clear acrylic on a thick base, the used cards lying
@@ -763,7 +783,7 @@ export function buildDiscard() {
   const T = 6
   const W = CARD_W + 8
   const D = CARD_H + 8
-  const H = 150
+  const H = DISCARD_H
   const add = (geo: THREE.BufferGeometry) => {
     const m = new THREE.Mesh(geo, clear)
     m.receiveShadow = true

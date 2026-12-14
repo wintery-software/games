@@ -23,7 +23,7 @@ import { Post } from '@/game/post'
 import { sceneReady } from '@/layouts/curtain'
 import { isLandscapePhone } from '@/components/layout'
 import { compileFor, quiet } from '@/game/warm'
-import { CARD_T, DISCARD, DISCARD_FLOOR, SHOE, SHOE_CARDS, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometry, chipMaterials, edgeMaterial, faceMaterial, setAnisotropy, warmChips } from './props'
+import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometry, chipMaterials, edgeMaterial, faceMaterial, setAnisotropy, warmChips } from './props'
 import { cardSound, chipSound } from './sound'
 import { cardsTuning } from './tuning'
 
@@ -87,14 +87,151 @@ const BANK_X0_COMPACT = -68
 /** Tallest a stack of the player's own gets before another is started beside it. */
 const BANK_STACK = 20
 
-type Pose = { x: number; y: number; z: number; yaw: number; flip: number }
-type Move = { from: Pose; to: Pose; t0: number; dur: number; lift: number; done?: () => void }
+/**
+ * A card drawn from the shoe: slid out from the front of the cards in it, down under the front plate and
+ * over the lip onto the felt (ms), then sent across the felt to its place, the farther the longer (ms, at
+ * the least and most), a little off the felt.
+ */
+const DRAW_MS = 190
+const DEAL_MS: [number, number] = [340, 500]
+const DEAL_LIFT = 6
+/** Of a card's way across the felt, how much is gone when the next card is drawn (one dealt after another, in rhythm). */
+const DEAL_OVERLAP = 0.55
+/**
+ * A used card into the discard holder: picked up (raised this far, mm), carried over the holder's walls
+ * and lowered into it onto the others (ms each), one after another (ms apart), all at the same pace so
+ * they land in the order they were picked up.
+ */
+const DISCARD_PICK = 10
+const DISCARD_CARRY_MS = 470
+const DISCARD_DROP_MS = 190
+const DISCARD_GAP = 100
+/** Nearer the holder than this (mm, the card's middle from the holder's), a card is over its walls. */
+const DISCARD_CLEAR = 125
+/** And starts to rise to go over them this far off (mm). */
+const DISCARD_RISE = 240
+/**
+ * How a card's way across the table is chosen (see route): what part of the picture it may not cross
+ * (the page's own things, at its edges: the insets), against how much farther round it goes (px² of the
+ * card under them, each step of its way, against each mm more), and what it may not go through.
+ */
+const ROUTE_DETOUR = 15
+const ROUTE_STEPS = 24
+const ROUTE_HIT = 20000
 
-type CardObj = { id: number; card: TableCard['card']; mesh: THREE.Mesh; pose: Pose; move?: Move; leaving?: boolean; ghosts?: THREE.Mesh[] }
+type Pose = {
+  x: number
+  y: number
+  z: number
+  yaw: number
+  flip: number
+  /** Its far end (its own +z) raised this much (radians): a card standing in the shoe, or coming out of it. */
+  tilt?: number
+}
+/** A move from one pose to another; or along a way of its own (`path`, for the move's time from 0 to 1). */
+type Move = { from: Pose; to: Pose; t0: number; dur: number; lift: number; done?: () => void; path?: (t: number) => Pose }
+
+type CardObj = {
+  id: number
+  card: TableCard['card']
+  mesh: THREE.Mesh
+  pose: Pose
+  move?: Move
+  leaving?: boolean
+  ghosts?: THREE.Mesh[]
+  /** Not seen until then: a card still in the shoe (ms). */
+  hidden?: number
+}
+type XZ = [number, number]
 type ChipObj = { chip: Chip; pose: Pose; jx: number; jz: number; move?: Move; leaving?: boolean }
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 const easeOut = (t: number) => 1 - (1 - t) ** 3
+/** 0 at a, 1 at b, smoothly between (a may be more than b). */
+const smooth = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+
+/**
+ * A way across the table, a cubic Bézier from p0 to p3 (x, z), walked by its length: `at(q)` is the point
+ * a fraction q of its length along it.
+ */
+function bezier(p0: XZ, p1: XZ, p2: XZ, p3: XZ) {
+  const N = 48
+  const pts: XZ[] = []
+  const run = [0]
+  for (let i = 0; i <= N; i++) {
+    const t = i / N
+    const u = 1 - t
+    const a = u * u * u
+    const b = 3 * u * u * t
+    const c = 3 * u * t * t
+    const d = t * t * t
+    pts.push([a * p0[0] + b * p1[0] + c * p2[0] + d * p3[0], a * p0[1] + b * p1[1] + c * p2[1] + d * p3[1]])
+    if (i) run.push(run[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+  }
+  const length = run[N]
+  return {
+    length,
+    at(q: number): XZ {
+      const d = Math.min(1, Math.max(0, q)) * length
+      let i = 1
+      while (i < N && run[i] < d) i++
+      const k = run[i] > run[i - 1] ? (d - run[i - 1]) / (run[i] - run[i - 1]) : 0
+      return [pts[i - 1][0] + (pts[i][0] - pts[i - 1][0]) * k, pts[i - 1][1] + (pts[i][1] - pts[i - 1][1]) * k]
+    },
+  }
+}
+
+/**
+ * A card drawn out of the shoe, in the shoe's own space (see SHOE_DRAW), as its foot (the end nearest the
+ * mouth) goes from where the front card stands to past the lip: its middle's height and place along the
+ * shoe (mm), and how far it leans back (radians). It leans as the cards in the shoe do; drawn, it slides
+ * under the front plate's lower edge, which lays it flatter the farther it comes, over the lip, and tips
+ * down onto the felt, its back end last over the lip's edge. And how far its foot goes (mm).
+ */
+const drawOut = (() => {
+  const D = SHOE_DRAW
+  const n = Math.sin(D.lean)
+  const c = Math.cos(D.lean)
+  // Its middle, between the front card's face and the front plate (with room either side).
+  const off = CARD_T / 2 + 0.1
+  const z0 = D.foot - off * n
+  const footY = (z: number) => D.floor + off * c + (D.lip.top - D.floor) * smooth(D.lip.back + 3, D.lip.back, z)
+  // Its face, under the plate's lower edge: lying no steeper than that lets it.
+  const under = (y: number, z: number) => {
+    const dy = D.edge.y - y
+    const dz = D.edge.z - z
+    const r = Math.hypot(dy, dz)
+    return Math.acos(Math.min(1, (CARD_T / 2 + 0.15) / r)) - Math.atan2(dz, dy)
+  }
+  // Past the lip's edge: on the edge, as low as the plate lets it, its foot coming down to the felt.
+  const rest = CARD_T / 2 + 0.05
+  const yEdge = footY(D.lip.front)
+  const tEdge = Math.min(D.lean, under(yEdge, D.lip.front))
+  const at = (z: number) => {
+    if (z >= D.lip.front) {
+      const y = footY(z)
+      return { y, z, tilt: Math.min(D.lean, under(y, z)) }
+    }
+    const run = D.lip.front - z
+    const y = yEdge - run * Math.tan(tEdge)
+    if (y >= rest) return { y, z, tilt: tEdge }
+    return { y: rest, z, tilt: Math.atan2(yEdge - rest, run) }
+  }
+  // Out once its back end is past the lip's edge.
+  let z1 = D.lip.front - 40
+  while (z1 + CARD_H * Math.cos(at(z1).tilt) > D.lip.front - 2) z1 -= 0.5
+  return {
+    way: z0 - z1,
+    /** At s from 0 (in the shoe) to 1 (out), along its foot's way. */
+    at(s: number) {
+      const f = at(z0 + (z1 - z0) * s)
+      return { y: f.y + (CARD_H / 2) * Math.sin(f.tilt), z: f.z + (CARD_H / 2) * Math.cos(f.tilt), tilt: f.tilt }
+    },
+  }
+})()
 
 function lerpAngle(a: number, b: number, t: number) {
   let d = b - a
@@ -193,6 +330,12 @@ export class Room {
   private cardGeo: THREE.BufferGeometry
   private discard: ReturnType<typeof buildDiscard>
   private shoe: ReturnType<typeof buildShoe>
+  /** The cards in the shoe, once those still to be drawn (at these times, ms) are out of it. */
+  private shoeLeft = SHOE_CARDS
+  private draws: number[] = []
+  /** The cards in the discard holder, and those besides on their way to it (each lands on the one before). */
+  private piled = 0
+  private piling = 0
   private cards = new Map<number, CardObj>()
   private chips = new Map<string, ChipObj[]>()
   private flying: ChipObj[] = []
@@ -836,10 +979,191 @@ export class Room {
     return best
   }
 
-  private shoeMouth(): Pose {
-    const fx = -Math.sin(SHOE.turn)
-    const fz = -Math.cos(SHOE.turn)
-    return { x: SHOE.x + fx * 30, y: 14, z: SHOE.z + fz * 30, yaw: SHOE.turn, flip: Math.PI }
+  // A card's way across the table.
+
+  /** A card face down on the shoe's middle line, its middle at (y, z) of the shoe's own space, leaning back by `tilt`. */
+  private inShoe(y: number, z: number, tilt: number): Pose {
+    // (Its pose's height leaves out the lift placeCardMesh gives a card face down, onto its edges.)
+    return { x: SHOE.x + z * Math.sin(SHOE.turn), y: y - 0.5, z: SHOE.z + z * Math.cos(SHOE.turn), yaw: SHOE.turn, flip: Math.PI, tilt }
+  }
+
+  /**
+   * A card dealt from the shoe to `to`: drawn out from the front of the cards in it (see drawOut), then
+   * across the felt by the clearest of a few ways (see route), each leaving the shoe straight ahead, as the
+   * card came out of it, and bending round to its place. Off the shoe's own speed, it slows to a stop there;
+   * a card dealt face up is turned over on the way, the last part of it. Its way, for the move's time from
+   * 0 to 1; how long that takes (ms); and how long it is across the felt (ms).
+   */
+  private dealPath(to: Pose): { path: (t: number) => Pose; dur: number; flight: number } {
+    const out = drawOut.at(1)
+    const e = this.inShoe(out.y, out.z, out.tilt)
+    const ahead: XZ = [-Math.sin(SHOE.turn), -Math.cos(SHOE.turn)]
+    const p0: XZ = [e.x, e.z]
+    const p3: XZ = [to.x, to.z]
+    const span = Math.hypot(p3[0] - p0[0], p3[1] - p0[1])
+    // Drawn eased in (from still), it leaves the shoe this fast (mm/ms).
+    const v0 = (2 * drawOut.way) / DRAW_MS
+    const tilt = e.tilt ?? 0
+    const ways: { fly: (u: number) => Pose; ms: number; extra: number }[] = []
+    for (const a of [0.08, 0.16, 0.26, 0.38, 0.5, 0.65, 0.8]) {
+      for (const b of [0.15, 0.4]) {
+        const p1: XZ = [p0[0] + ahead[0] * a * span, p0[1] + ahead[1] * a * span]
+        const p2: XZ = [p3[0] + (p1[0] - p3[0]) * b, p3[1] + (p1[1] - p3[1]) * b]
+        const way = bezier(p0, p1, p2, p3)
+        const ms = Math.min(DEAL_MS[1], Math.max(DEAL_MS[0], 220 + way.length * 0.36))
+        // How far along at time u: off at the shoe's speed, to a stop (a cubic Hermite curve).
+        const m0 = Math.min(2.5, (v0 * ms) / way.length)
+        const fly = (u: number): Pose => {
+          const q = (u * u * u - 2 * u * u + u) * m0 + (3 * u * u - 2 * u * u * u)
+          const [x, z] = way.at(q)
+          // Its back end off the lip, it lies flat on the felt.
+          const flat = smooth(0, 0.07, q)
+          return {
+            x,
+            y: e.y + (to.y - e.y) * flat + DEAL_LIFT * Math.sin(Math.PI * q),
+            z,
+            yaw: lerpAngle(e.yaw, to.yaw, smooth(0.05, 0.85, q)),
+            flip: e.flip + (to.flip - e.flip) * smooth(0.42, 0.96, u),
+            tilt: tilt * (1 - flat),
+          }
+        }
+        ways.push({ fly, ms, extra: way.length - span })
+      }
+    }
+    const best = this.route(ways, true)
+    const dur = DRAW_MS + best.ms
+    const path = (t: number): Pose => {
+      const ms = t * dur
+      if (ms >= DRAW_MS) return best.fly((ms - DRAW_MS) / best.ms)
+      const s = ms / DRAW_MS
+      const d = drawOut.at(s * s)
+      return this.inShoe(d.y, d.z, d.tilt)
+    }
+    return { path, dur, flight: best.ms }
+  }
+
+  /**
+   * A used card from where it lies (`from`) into the discard holder, onto the n cards in it: picked up and
+   * turned face down, carried by the clearest of a few ways (see route), rising as it nears the holder to
+   * go over its walls, and lowered into it. Its way, for the move's time from 0 to 1.
+   */
+  private discardPath(from: Pose, n: number): (t: number) => Pose {
+    const hold: XZ = [DISCARD.x, DISCARD.z]
+    const land = this.discard.top(n).y + CARD_T / 2
+    const over = DISCARD_RIM + 5
+    const p0: XZ = [from.x, from.z]
+    const span = Math.max(1, Math.hypot(hold[0] - p0[0], hold[1] - p0[1]))
+    const dir: XZ = [(hold[0] - p0[0]) / span, (hold[1] - p0[1]) / span]
+    const carry = DISCARD_CARRY_MS / (DISCARD_CARRY_MS + DISCARD_DROP_MS)
+    // Lowered from just before it is still over the holder (by the time it is below their top, within a mm of its middle).
+    const lower = carry * 0.8
+    const ways: { fly: (u: number) => Pose; extra: number }[] = []
+    // Each way turning it over as it is picked up, or once it is on its way (up on its edge as it turns,
+    // it may otherwise stand up into the page's things at the picture's edge).
+    for (const turn of [-1.2, -0.8, -0.4, 0, 0.4, 0.8, 1.2]) {
+      for (const [k, f0, f1] of [0.3, 0.55].flatMap((k) => [[k, 0.12, 0.5], [k, 0.32, 0.7], [k, 0.55, 0.9]])) {
+        const c = Math.cos(turn)
+        const s = Math.sin(turn)
+        const p1: XZ = [p0[0] + (dir[0] * c - dir[1] * s) * k * span, p0[1] + (dir[0] * s + dir[1] * c) * k * span]
+        const p2: XZ = [hold[0] + (p1[0] - hold[0]) * 0.25, hold[1] + (p1[1] - hold[1]) * 0.25]
+        const way = bezier(p0, p1, p2, hold)
+        // Where on its way it starts to rise, and where it is over the walls.
+        let rise = 0
+        let clear = 1
+        for (let i = 0; i <= 64; i++) {
+          const [x, z] = way.at(i / 64)
+          const d = Math.hypot(x - hold[0], z - hold[1])
+          if (d <= DISCARD_CLEAR) {
+            clear = i / 64
+            break
+          }
+          if (d > DISCARD_RISE) rise = i / 64
+        }
+        clear = Math.max(clear, 0.3)
+        rise = Math.max(0, Math.min(rise, clear - 0.25))
+        const fly = (u: number): Pose => {
+          const drop = u > lower ? (land - over) * ease((u - lower) / (1 - lower)) : 0
+          if (u >= carry) return { x: hold[0], y: over + drop, z: hold[1], yaw: DISCARD.turn, flip: Math.PI }
+          const q = ease(u / carry)
+          const [x, z] = way.at(q)
+          const base = from.y + DISCARD_PICK * smooth(0, 0.15, q)
+          return {
+            x,
+            y: base + (over - base) * smooth(rise, clear, q) + drop,
+            z,
+            yaw: lerpAngle(from.yaw, DISCARD.turn, smooth(0.1, 0.9, q)),
+            flip: from.flip + (Math.PI - from.flip) * smooth(f0, f1, q),
+          }
+        }
+        ways.push({ fly, extra: way.length - span })
+      }
+    }
+    return this.route(ways, false).fly
+  }
+
+  /**
+   * The clearest of a card's ways across the table (each its poses for its time from 0 to 1): the one
+   * least under the page's own things at the picture's edges (its insets), going least far round, and
+   * through nothing on the table (the tray, the limit sign, stacks of chips, and for a dealt card the discard
+   * holder).
+   */
+  private route<T extends { fly: (u: number) => Pose; extra: number }>(ways: T[], dealing: boolean): T {
+    const { w, h } = this.size
+    const o = this.o.insets
+    const ins = (typeof o === 'function' ? o(w, h) : o) ?? {}
+    const top = Math.min(ins.top ?? 0, h * 0.3)
+    const bottom = Math.min(ins.bottom ?? 0, h * 0.4)
+    const left = Math.min(ins.left ?? 0, w * 0.6)
+    const right = Math.min(ins.right ?? 0, w * 0.45)
+    const boxes: [number, number, number, number, number][] = [
+      [TRAY.x - TRAY.w / 2, TRAY.x + TRAY.w / 2, TRAY.z - TRAY.d / 2, TRAY.z + TRAY.d / 2, TRAY.h + CHIP_D],
+      [SIGN.x - 55, SIGN.x + 55, SIGN.z - 45, SIGN.z + 30, 85],
+    ]
+    if (dealing) boxes.push([DISCARD.x - 70, DISCARD.x + 70, DISCARD.z - 70, DISCARD.z + 70, DISCARD_RIM])
+    const stacks: [number, number, number][] = []
+    for (const list of this.chips.values()) {
+      if (!list.length) continue
+      const p = list[0].move?.to ?? list[0].pose
+      stacks.push([p.x, p.z, list.length * (CHIP_T + 0.04)])
+    }
+    // A card's half-width, round its middle, to keep clear of things by.
+    const r = CARD_W / 2 + 4
+    const under = (x0: number, x1: number, y0: number, y1: number) => {
+      const a = (lo: number, hi: number, a0: number, a1: number) => Math.max(0, Math.min(hi, a1) - Math.max(lo, a0))
+      return a(0, top, y0, y1) * (x1 - x0) + a(h - bottom, h, y0, y1) * (x1 - x0) + a(0, left, x0, x1) * (y1 - y0) + a(w - right, w, x0, x1) * (y1 - y0)
+    }
+    let best = ways[0]
+    let least = Infinity
+    for (const way of ways) {
+      let cost = way.extra * ROUTE_DETOUR
+      for (let i = 1; i <= ROUTE_STEPS; i++) {
+        const p = way.fly(i / ROUTE_STEPS)
+        // From its lowest to its highest: on its edge while turning over (risen by half its width, see cardAt,
+        // and standing as high again), or an end raised.
+        const high = p.y + Math.abs(Math.sin(p.flip)) * CARD_W + Math.abs(Math.sin(p.tilt ?? 0)) * (CARD_H / 2)
+        let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity]
+        for (const [dx, y, dz] of [[-1, 0, 0], [1, 0, 0], [0, 0, -1], [0, 0, 1], [-1, 1, 0], [1, 1, 0], [0, 1, -1], [0, 1, 1]]) {
+          const q = this.v.set(p.x + (dx * CARD_H) / 2, y ? high : p.y, p.z + (dz * CARD_H) / 2).project(this.camera)
+          const sx = ((q.x + 1) / 2) * w
+          const sy = ((1 - q.y) / 2) * h
+          x0 = Math.min(x0, sx)
+          x1 = Math.max(x1, sx)
+          y0 = Math.min(y0, sy)
+          y1 = Math.max(y1, sy)
+        }
+        // Only what is in the picture.
+        ;[x0, x1, y0, y1] = [Math.max(0, x0), Math.min(w, x1), Math.max(0, y0), Math.min(h, y1)]
+        if (x1 > x0 && y1 > y0) cost += under(x0, x1, y0, y1)
+        const low = p.y - 2
+        for (const [bx0, bx1, bz0, bz1, bh] of boxes) if (low < bh && p.x > bx0 - r && p.x < bx1 + r && p.z > bz0 - r && p.z < bz1 + r) cost += ROUTE_HIT
+        for (const [sx, sz, sh] of stacks) if (low < sh && Math.hypot(p.x - sx, p.z - sz) < CHIP_D / 2 + r) cost += ROUTE_HIT
+      }
+      if (cost < least) {
+        least = cost
+        best = way
+      }
+    }
+    return best
   }
 
   // Playing the log.
@@ -924,25 +1248,52 @@ export class Room {
         }),
       ),
     )
-    let leaving = 0
-    for (const [id, c] of this.cards) {
-      if (want.has(id) || c.leaving) continue
+    // Used cards to the discard holder, as a dealer gathers them: the players' from the dealer's right
+    // round to their left, each hand's from its top card down (so none is drawn out from under another),
+    // then the dealer's own; each onto the one before.
+    const gathered = new Map<number, number>()
+    prev?.seats.forEach((seat, s) => seat?.hands.forEach((h, j) => h.cards.forEach((t, i) => gathered.set(t.card.id, s * 1000 + j * 100 + 99 - i))))
+    prev?.dealer.forEach((t, i) => gathered.set(t.card.id, 9000 + 99 - i))
+    const leaving = [...this.cards.values()].filter((c) => !want.has(c.id) && !c.leaving)
+    leaving.sort((a, b) => (gathered.get(a.id) ?? 1e4) - (gathered.get(b.id) ?? 1e4))
+    leaving.forEach((c, i) => {
       c.leaving = true
-      const to = { ...this.discardPose(snap.discards) }
-      this.moveCard(c, to, at(80 + leaving * 40, 520), 520, 40, () => this.removeCard(id), instant)
-      leaving++
-    }
+      const n = this.piling++
+      const first = i === 0
+      const landed = () => {
+        this.removeCard(c.id)
+        // The pile one card higher as the card comes to rest on it.
+        this.discard.setDiscards(++this.piled)
+        if (first && !instant && this.o.sound !== false) cardSound('play')
+      }
+      if (instant) return this.moveCard(c, this.discardPose(n), now, 0, 0, landed, true)
+      const dur = DISCARD_CARRY_MS + DISCARD_DROP_MS
+      this.moveCard(c, this.discardPose(n), at(80 + i * DISCARD_GAP, dur), dur, 0, landed, false, this.discardPath(c.pose, n))
+    })
+    // Cards out of the shoe: each hidden in it till drawn, the cards left in it one fewer as it is (see tick).
+    // While more cards follow, the next is drawn as this one is on its way (see DEAL_OVERLAP).
+    const more = e.kind === 'card' && this.queue[0]?.kind === 'card'
+    if (instant) this.draws = []
     let dealt = 0
     for (const [id, to] of want) {
       let c = this.cards.get(id)
       const t = cardsOf.get(id)!
       if (!c) {
-        c = this.addCard(t, instant ? to : this.shoeMouth())
-        if (!instant) {
-          this.moveCard(c, to, at(dealt * 90, 460), 460, 26, undefined, false)
-          if (this.o.sound !== false) window.setTimeout(() => cardSound('deal'), dealt * 90 + 40)
-          dealt++
-        } else c.pose = { ...to }
+        if (instant) {
+          this.addCard(t, to)
+          continue
+        }
+        const { path, dur, flight } = this.dealPath(to)
+        const delay = dealt * (DRAW_MS + 80)
+        c = this.addCard(t, path(0))
+        c.hidden = now + delay
+        c.mesh.visible = false
+        this.moveCard(c, to, now + delay, dur, 0, undefined, false, path)
+        at(delay, more ? DRAW_MS + flight * DEAL_OVERLAP : dur)
+        this.draws.push(now + delay)
+        // Its slide out of the shoe and across the felt.
+        if (this.o.sound !== false) window.setTimeout(() => cardSound('deal'), delay + 20)
+        dealt++
         continue
       }
       // A card dealt face down is known only once it is turned (online: see blackjack.ts, hidden).
@@ -958,11 +1309,17 @@ export class Room {
         this.moveCard(c, to, at(pause, flipping ? 520 : 380), flipping ? 520 : 380, flipping ? 8 : 14, undefined, instant)
       }
     }
-    if (e.kind === 'clear' || e.kind === 'shuffle') window.setTimeout(() => this.discard.setDiscards(snap.discards), instant ? 0 : end)
-    if (instant) this.discard.setDiscards(snap.discards)
+    // The holder as the table has it once every card is in (emptied for a new shoe).
+    const settle = () => {
+      this.piled = this.piling = snap.discards
+      this.discard.setDiscards(snap.discards)
+    }
+    if (instant) settle()
+    else if (e.kind === 'clear' || e.kind === 'shuffle') window.setTimeout(settle, end)
     // The shoe: what is neither out on the table nor in the discards (a new shoe once shuffled).
     const out = snap.dealer.length + snap.seats.reduce((a, s) => a + (s?.hands.reduce((b, h) => b + h.cards.length, 0) ?? 0), 0)
-    this.shoe.setLeft(SHOE_CARDS - snap.discards - out)
+    this.shoeLeft = SHOE_CARDS - snap.discards - out
+    this.showShoe(now)
 
     // Chips: each seat's, keyed '<seat>/<what>'.
     const stacks = new Map<string, number>()
@@ -1083,8 +1440,15 @@ export class Room {
     this.chips = next
   }
 
+  /** The cards left in the shoe, as many as are still to be drawn back in it. */
+  private showShoe(now: number) {
+    this.draws = this.draws.filter((t) => t > now)
+    this.shoe.setLeft(this.shoeLeft + this.draws.length)
+  }
+
+  /** A card lying face down on the n cards in the discard holder. */
   private discardPose(n: number): Pose {
-    return { x: DISCARD.x, y: DISCARD_FLOOR + n * CARD_T + 1, z: DISCARD.z, yaw: DISCARD.turn, flip: Math.PI }
+    return { x: DISCARD.x, y: this.discard.top(n).y + CARD_T / 2, z: DISCARD.z, yaw: DISCARD.turn, flip: Math.PI }
   }
 
   private addCard(t: TableCard, at: Pose): CardObj {
@@ -1109,15 +1473,18 @@ export class Room {
     this.cards.delete(id)
   }
 
-  private moveCard(c: CardObj, to: Pose, t0: number, dur: number, lift: number, done: (() => void) | undefined, instant: boolean) {
+  private moveCard(c: CardObj, to: Pose, t0: number, dur: number, lift: number, done: (() => void) | undefined, instant: boolean, path?: (t: number) => Pose) {
     if (instant) {
       c.pose = { ...to }
       c.move = undefined
+      // (A card still to be drawn from the shoe is out of it at once too.)
+      c.hidden = undefined
+      c.mesh.visible = true
       this.placeCard(c)
       done?.()
       return
     }
-    c.move = { from: { ...c.pose }, to: { ...to }, t0, dur, lift, done }
+    c.move = { from: { ...c.pose }, to: { ...to }, t0, dur, lift, done, path }
   }
 
   private newChip(chip: Chip, at: Pose): ChipObj {
@@ -1245,6 +1612,7 @@ export class Room {
       this.dirty = true
     }
     if (this.playing && now >= this.playing.until) this.advance(now)
+    if (this.draws.length) this.showShoe(now)
     let moving = false
     for (const c of [...this.cards.values()]) {
       moving = this.stepCard(c, now) || moving
@@ -1266,6 +1634,7 @@ export class Room {
 
   private pose(m: Move, now: number): { p: Pose; done: boolean } {
     const t = Math.min(1, Math.max(0, (now - m.t0) / m.dur))
+    if (m.path) return { p: m.path(t), done: t >= 1 }
     const k = ease(t)
     const { from: a, to: b } = m
     const flip = a.flip + (b.flip - a.flip) * easeOut(t)
@@ -1285,6 +1654,11 @@ export class Room {
     const m = c.move
     if (!m) return false
     if (now < m.t0) return true
+    // Out of the shoe: seen from now on.
+    if (c.hidden !== undefined) {
+      c.hidden = undefined
+      c.mesh.visible = true
+    }
     const { p, done } = this.cardAt(m, now)
     c.pose = p
     this.placeCard(c)
@@ -1306,6 +1680,8 @@ export class Room {
   }
 
   private euler = new THREE.Euler(0, 0, 0, 'YZX')
+  /** A card's turn: about its own length (flip), then its far end raised (tilt), then round (yaw). */
+  private cardEuler = new THREE.Euler(0, 0, 0, 'YXZ')
 
   private placeCard(c: CardObj) {
     this.placeCardMesh(c.mesh, c.pose)
@@ -1315,8 +1691,8 @@ export class Room {
     // Face down, the cupped card rests on its edges.
     const y = p.y + (1 - Math.cos(p.flip)) * 0.25
     mesh.position.set(p.x, y, p.z)
-    this.euler.set(0, p.yaw, p.flip)
-    mesh.quaternion.setFromEuler(this.euler)
+    this.cardEuler.set(-(p.tilt ?? 0), p.yaw, p.flip)
+    mesh.quaternion.setFromEuler(this.cardEuler)
   }
 
   /**
@@ -1330,7 +1706,7 @@ export class Room {
     const open = 1000 / renderingTuning.values.shutter
     const a = at(m, now - open / 2)
     const b = at(m, now + open / 2)
-    const way = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) + (Math.abs(b.flip - a.flip) + Math.abs(b.yaw - a.yaw)) * (CARD_H / 2)
+    const way = Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z) + (Math.abs(b.flip - a.flip) + Math.abs(b.yaw - a.yaw) + Math.abs((b.tilt ?? 0) - (a.tilt ?? 0))) * (CARD_H / 2)
     const copies = way < SMEAR_STEP ? 1 : Math.min(GHOSTS + 1, 1 + Math.ceil(way / SMEAR_STEP))
     // From the middle out, each side by turns.
     return Array.from({ length: copies }, (_, i) => (copies === 1 ? 0 : ((i % 2 ? 1 : -1) * Math.ceil(i / 2)) / (copies - 1) - (copies % 2 ? 0 : 1 / (copies - 1) / 2)))
