@@ -10,22 +10,22 @@ import { DEV_PANEL } from './devTools'
 export const OFF: Set<string> =
   DEV_PANEL && typeof location !== 'undefined' ? new Set((new URLSearchParams(location.search).get('off') ?? '').split(',').filter(Boolean)) : new Set()
 
-const KEY = 'dev.fps'
+const STORAGE_KEY = 'games:dev-fps'
 
 /**
- * The readout is new every SHOW ms. Its average, slowest and fastest, and 1% low are over the last WINDOW
- * ms (at most RING frames); the slowest and the fastest are of the frame rate taken every SAMPLE ms.
+ * The readout is new every SHOW_INTERVAL_MS. Its average, slowest and fastest, and 1% low are over the last WINDOW_MS
+ * (at most MAX_FRAMES frames); the slowest and the fastest are of the frame rate taken every SAMPLE_INTERVAL_MS.
  */
-const WINDOW = 10000
-const SAMPLE = 250
-const RING = 4096
+const WINDOW_MS = 10000
+const SAMPLE_INTERVAL_MS = 250
+const MAX_FRAMES = 4096
 /** The readout's words (slate-400); its figures are white. */
-const MUTED = '#94a3b8'
-const SHOW = 1000
+const LABEL_COLOR = '#94a3b8'
+const SHOW_INTERVAL_MS = 1000
 
 /** Whether the frame rate is shown (the panel's switch; on until turned off). */
 export function fpsShown() {
-  return DEV_PANEL && typeof localStorage !== 'undefined' && localStorage.getItem(KEY) !== 'off'
+  return DEV_PANEL && typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY) !== 'off'
 }
 
 let box: HTMLDivElement | null = null
@@ -46,10 +46,10 @@ export function devFps(on = fpsShown()) {
   el.style.cssText =
     'position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 4px);transform:translateX(-50%);z-index:99999;pointer-events:none;font:600 12px ui-monospace,monospace;color:#fff;background:rgb(0 0 0 / .6);padding:2px 6px;border-radius:6px;white-space:pre'
   document.body.appendChild(el)
-  // Each frame's time and the gap before it, over the last WINDOW ms (a ring, never more than RING of
+  // Each frame's time and the gap before it, over the last WINDOW_MS (a ring, never more than MAX_FRAMES of
   // them), and each second's frame rate over that time.
-  const at = new Float64Array(RING)
-  const gap = new Float32Array(RING)
+  const at = new Float64Array(MAX_FRAMES)
+  const gap = new Float32Array(MAX_FRAMES)
   let head = 0
   let count = 0
   let samples: number[] = []
@@ -66,27 +66,27 @@ export function devFps(on = fpsShown()) {
     } else if (last) {
       at[head] = now
       gap[head] = now - last
-      head = (head + 1) % RING
-      count = Math.min(count + 1, RING)
+      head = (head + 1) % MAX_FRAMES
+      count = Math.min(count + 1, MAX_FRAMES)
       second.frames++
       sample.frames++
     }
     last = now
     if (!second.at) second.at = now
     if (!sample.at) sample.at = now
-    // The frame rate every SAMPLE ms, for the slowest and the fastest.
-    if (now - sample.at >= SAMPLE) {
+    // The frame rate every SAMPLE_INTERVAL_MS, for the slowest and the fastest.
+    if (now - sample.at >= SAMPLE_INTERVAL_MS) {
       samples.push((sample.frames * 1000) / (now - sample.at))
-      if (samples.length > WINDOW / SAMPLE) samples.shift()
+      if (samples.length > WINDOW_MS / SAMPLE_INTERVAL_MS) samples.shift()
       sample = { at: now, frames: 0 }
     }
-    if (now - second.at >= SHOW && count) {
+    if (now - second.at >= SHOW_INTERVAL_MS && count) {
       const fps = (second.frames * 1000) / (now - second.at)
       second = { at: now, frames: 0 }
       const gaps: number[] = []
       for (let k = 1; k <= count; k++) {
-        const i = (head - k + RING) % RING
-        if (at[i] < now - WINDOW) break
+        const i = (head - k + MAX_FRAMES) % MAX_FRAMES
+        if (at[i] < now - WINDOW_MS) break
         gaps.push(gap[i])
       }
       const total = gaps.reduce((a, b) => a + b, 0)
@@ -110,7 +110,7 @@ export function devFps(on = fpsShown()) {
         ...parts.flatMap(([words, figure]) => {
           const w = document.createElement('span')
           w.textContent = words
-          w.style.color = MUTED
+          w.style.color = LABEL_COLOR
           const f = document.createElement('span')
           f.textContent = figure
           return [w, f]
@@ -124,6 +124,6 @@ export function devFps(on = fpsShown()) {
 
 /** The panel's switch: shows or hides the frame rate, and keeps the choice on the device. */
 export function setFpsShown(on: boolean) {
-  localStorage.setItem(KEY, on ? 'on' : 'off')
+  localStorage.setItem(STORAGE_KEY, on ? 'on' : 'off')
   devFps(on)
 }
