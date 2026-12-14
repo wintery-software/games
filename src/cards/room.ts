@@ -1210,6 +1210,15 @@ export class Room {
     this.apply({ kind: 'clear', snap }, performance.now(), true)
   }
 
+  /** What is still being shown, shown at once as it ends (the player starting the next round): the page told each step, then that all is shown. */
+  skip() {
+    const last = this.queue.at(-1) ?? this.playing?.e
+    if (!last) return
+    for (const e of this.queue) this.o.onStep?.(e)
+    this.show(last.snap)
+    this.o.onIdle?.()
+  }
+
   /** Only chips going on or off the circle are moving (more of them may come at once: see play). */
   get betting() {
     const k = this.playing?.e.kind

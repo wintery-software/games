@@ -139,6 +139,8 @@ export default function BlackjackOnline() {
   const [up, setUp] = useState(true)
   useReconnecting(!up)
   const [idle, setIdle] = useState(true)
+  /** The phase the steps being shown lead to (the round over, its end still playing out: the next may be started). */
+  const [coming, setComing] = useState<Info['phase'] | null>(null)
   // The sounds, as the player set them in the settings menu (GameBase).
   const [{ effects }] = useSettings()
   useEffect(() => setSound(effects), [effects])
@@ -256,12 +258,15 @@ export default function BlackjackOnline() {
         } else if (m.t === 'play') {
           pending.current = { info: m.info, at }
           setIdle(false)
+          setComing(m.info.phase)
           setDealt(dealtIn(m.events.at(-1)?.snap, m.info))
           room.current?.play(m.events)
         } else if (m.t === 'info') {
           if (m.info.phase !== 'insurance' && m.info.phase !== 'play') setDealt(false)
-          if (room.current?.busy) pending.current = { info: m.info, at }
-          else apply(m.info, at)
+          if (room.current?.busy) {
+            pending.current = { info: m.info, at }
+            setComing(m.info.phase)
+          } else apply(m.info, at)
         } else if (m.t === 'error') {
           if (m.code === 'missing') lastTable.clear()
           setRefusal(m.code)
@@ -336,6 +341,11 @@ export default function BlackjackOnline() {
   }
 
   const send = (m: ToTable) => link.current?.send(m)
+  /** A bet or the next round asked for while the last one's end still plays: that shown at once, and then asked. */
+  const act = (m: ToTable) => {
+    room.current?.skip()
+    send(m)
+  }
   // 退出游戏: up from the seat (a round on is played out at once if nobody else here is in it), then back.
   const quit = () => {
     send({ t: 'leave' })
@@ -344,6 +354,8 @@ export default function BlackjackOnline() {
   }
   const phase = info?.phase ?? 'bet'
   const betting = phase === 'bet' || phase === 'done'
+  // The round's end still playing out: the next one's bets and 准备 offered already.
+  const ending = !idle && (coming === 'bet' || coming === 'done')
   // The stack on this player's circle, as the table shows it (no cards on it yet): all in, the chips are there, not lost.
   const myBet = mine?.hands[0] && !mine.hands[0].cards.length ? mine.hands[0].stake : 0
   const player = seat >= 0 ? info?.players[seat] : null
@@ -425,10 +437,10 @@ export default function BlackjackOnline() {
       } else if (asked) {
         if (k === 'y') send({ t: 'insure', take: true })
         else if (k === 'n') send({ t: 'insure', take: false })
-      } else if (mine && betting) {
+      } else if (mine && (betting || ending) && !dealt) {
         if ((k === ' ' || k === 'enter') && !(e.target as HTMLElement)?.closest?.('button, a')) {
           e.preventDefault()
-          if (!player?.ready) send({ t: 'ready' })
+          if (!player?.ready) act({ t: 'ready' })
         } else if (/^[1-6]$/.test(k) && canBet(CHIPS[Number(k) - 1])) send({ t: 'chip', chip: CHIPS[Number(k) - 1] as Chip })
       }
     }
@@ -504,7 +516,7 @@ export default function BlackjackOnline() {
         </div>
       )}
 
-      {mine && betting && !broke && !dealt && (
+      {mine && (betting || ending) && !broke && !dealt && (
         // Held sideways, or on a narrow phone, where the labels do not fit in one row: each action its icon alone.
         <ActionRow
           room={() => (isLandscapePhone() ? SIDE : document.documentElement.clientWidth - FOOT_PAD)}
@@ -514,20 +526,20 @@ export default function BlackjackOnline() {
             return (
               <>
                 {myBet ? (
-                  <Action onClick={() => send({ t: 'clear' })} disabled={!!player?.ready} icon={Undo02Icon} label="撤回下注" iconOnly={iconOnly}>
+                  <Action onClick={() => act({ t: 'clear' })} disabled={!!player?.ready} icon={Undo02Icon} label="撤回下注" iconOnly={iconOnly}>
                     撤回下注
                   </Action>
                 ) : (
-                  <Action onClick={() => send({ t: 'rebet', times: 2 })} disabled={!lastBet || mine.bankroll < lastBet * 2} icon={ArrowUpDoubleIcon} label={double} iconOnly={iconOnly}>
+                  <Action onClick={() => act({ t: 'rebet', times: 2 })} disabled={!lastBet || mine.bankroll < lastBet * 2} icon={ArrowUpDoubleIcon} label={double} iconOnly={iconOnly}>
                     {double}
                   </Action>
                 )}
-                <Action onClick={() => send({ t: 'allIn' })} disabled={!!player?.ready || mine.bankroll < CHIPS[0]} icon={Coins02Icon} label="全押" iconOnly={iconOnly}>
+                <Action onClick={() => act({ t: 'allIn' })} disabled={!!player?.ready || mine.bankroll < CHIPS[0]} icon={Coins02Icon} label="全押" iconOnly={iconOnly}>
                   全押
                 </Action>
                 <Action
                   tinted
-                  onClick={() => send({ t: 'ready' })}
+                  onClick={() => act({ t: 'ready' })}
                   disabled={!!player?.ready || (!myBet && (!lastBet || mine.bankroll < lastBet))}
                   hint="Enter"
                   icon={myBet || !lastBet ? Tick02Icon : RepeatIcon}
