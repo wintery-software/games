@@ -231,6 +231,10 @@ export class DdzRoom {
     this.gl.setSize(w, h, false)
     this.post.setSize(w, h, this.ratio)
     this.refit()
+    // A canvas sized again is cleared, and the page shows it as it is at the end of the frame: drawn
+    // again now, not at the next frame (a ResizeObserver's call comes after this frame's drawing), or
+    // the table goes black for a frame.
+    if (this.compiled && !this.paused && !this.disposed) this.tick(performance.now())
   }
 
   /** Where things lie on the table, for the picture's shape (see LAYOUTS). */

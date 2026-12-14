@@ -469,6 +469,10 @@ export class Room {
     this.post.setSize(w, h, this.ratio)
     this.frame(w, h)
     this.dirty = true
+    // A canvas sized again is cleared, and the page shows it as it is at the end of the frame: drawn
+    // again now, not at the next frame (a ResizeObserver's call comes after this frame's drawing), or
+    // the table goes black for a frame.
+    if (this.compiled && !this.paused && !this.disposed) this.tick(performance.now())
   }
 
   /**
