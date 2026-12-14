@@ -208,6 +208,8 @@ export class Post {
   private seenAt = 0
   /** The camera's frame the picture last went out at (see present). */
   private sent = -1
+  /** Whether the picture last sent out has the camera's smear over it (see present). */
+  private smeared = false
   /** Reduced motion (or a picture asked to be still): the noise holds still. */
   private still: boolean
   private values: RenderingValues
@@ -379,7 +381,8 @@ export class Post {
     }
     this.aim()
     this.send()
-    // The grain's frames after it are of a still camera.
+    this.smeared = this.gradeMat.uniforms.motion.value > 0
+    // A picture sent out again is of a still camera.
     this.gradeMat.uniforms.motion.value = 0
   }
 
@@ -444,14 +447,18 @@ export class Post {
   }
 
   /**
-   * The picture as it stands, sent out again; whether it was. It no longer is: the grain is new only with
-   * a new picture, not FPS times a second over a still one too. Sending it out again cost a whole-screen pass
-   * each time, and each one had every glass control over the canvas copy the page under it again (a
-   * read of the GPU's picture, on a phone the dearest thing it does); a still grain does not show.
-   * (The render loops still ask; once they no longer do, this goes.)
+   * The picture as it stands, sent out once more if the camera's smear went over it, now without (the
+   * camera stopped, and nothing on the table may move to draw it again); whether it was. Never for the
+   * grain alone: it is new only with a new picture, not FPS times a second over a still one too. That
+   * cost a whole-screen pass each time, and each one had every glass control over the canvas copy the
+   * page under it again (a read of the GPU's picture, on a phone the dearest thing it does); a still
+   * grain does not show.
    */
   present() {
-    return false
+    if (!this.smeared) return false
+    this.smeared = false
+    this.send()
+    return true
   }
 
   private frame() {
