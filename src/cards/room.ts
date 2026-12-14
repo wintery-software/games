@@ -53,6 +53,8 @@ const OFFER_LIGHT = '#7dd3fc'
  */
 const OFFER_GLOW: [number, number] = [0.4, 1]
 const OFFER_BREATH_MS = 2600
+/** The breathing glow's own frame (ms): 30 a second (at 20 its steps show on the ring). */
+const OFFER_BREATH_FRAME_MS = 33
 /** The camera's glide to a new seat (ms): round the table's arc, as the seats are. */
 const GLIDE_MS = 900
 /** A moved player's chips, sliding to their new seat (ms). */
@@ -348,7 +350,10 @@ export class Room {
   private framed = 0
   private lastTick = 0
   /** The camera as it was when the seat changed, gliding from there to its new place (see setSeat). */
-  private glide: { pos: THREE.Vector3; quat: THREE.Quaternion; off: [number, number]; fov: number; t0: number } | null = null
+  /** When the offered seats' glow was last made new (see OFFER_BREATH_FRAME_MS). */
+  private breathAt = 0
+  /** The glide to a new seat: from where the camera was, to where frame put it (`to`, kept so as not to frame again each frame of it). */
+  private glide: { pos: THREE.Vector3; quat: THREE.Quaternion; off: [number, number]; fov: number; t0: number; to?: { pos: THREE.Vector3; quat: THREE.Quaternion; off: [number, number]; fov: number } } | null = null
   /** The device's lean the camera was last framed for. */
   private leaning = { x: 0, y: 0 }
   /** Each chip's copies for its smear, the i-th drawn over the ones before it (see drawChips). */
@@ -637,6 +642,7 @@ export class Room {
     }
     cam.setViewOffset(w, h, (-across * w) / 2, (shift * h) / 2, w, h)
     cam.updateMatrixWorld()
+    if (this.glide) this.glide.to = { pos: cam.position.clone(), quat: cam.quaternion.clone(), off: [cam.view!.offsetX, cam.view!.offsetY], fov: cam.fov }
     this.glideTo(w, h)
   }
 
@@ -647,26 +653,23 @@ export class Room {
    */
   private glideTo(w: number, h: number) {
     const g = this.glide
-    if (!g) return
+    if (!g?.to) return
+    const to = g.to
     const t = Math.min(1, (performance.now() - g.t0) / GLIDE_MS)
-    if (t >= 1) {
-      this.glide = null
-      return
-    }
     const k = ease(t)
     const cam = this.camera
     const polar = (p: THREE.Vector3) => ({ a: Math.atan2(p.x, p.z - ARC_Z), r: Math.hypot(p.x, p.z - ARC_Z), y: p.y })
     const a = polar(g.pos)
-    const b = polar(cam.position)
+    const b = polar(to.pos)
     const angle = a.a + lerpAngle(0, b.a - a.a, k)
     const r = a.r + (b.r - a.r) * k
-    cam.position.set(Math.sin(angle) * r, a.y + (b.y - a.y) * k, ARC_Z + Math.cos(angle) * r)
-    cam.quaternion.slerpQuaternions(g.quat, cam.quaternion.clone(), k)
-    cam.fov = g.fov + (cam.fov - g.fov) * k
-    const ox = g.off[0] + ((cam.view?.offsetX ?? 0) - g.off[0]) * k
-    const oy = g.off[1] + ((cam.view?.offsetY ?? 0) - g.off[1]) * k
-    cam.setViewOffset(w, h, ox, oy, w, h)
+    if (t >= 1) cam.position.copy(to.pos)
+    else cam.position.set(Math.sin(angle) * r, a.y + (b.y - a.y) * k, ARC_Z + Math.cos(angle) * r)
+    cam.quaternion.slerpQuaternions(g.quat, to.quat, k)
+    cam.fov = g.fov + (to.fov - g.fov) * k
+    cam.setViewOffset(w, h, g.off[0] + (to.off[0] - g.off[0]) * k, g.off[1] + (to.off[1] - g.off[1]) * k, w, h)
     cam.updateMatrixWorld()
+    if (t >= 1) this.glide = null
   }
 
   /** The seats offered to sit at (or move to): their circles lit (see OFFER_RING). */
@@ -1586,14 +1589,19 @@ export class Room {
       this.dirty = true
     }
     // A lit circle breathes (held at its brightest with reduced motion).
-    if (this.rings.some((r) => r.visible)) {
+    // The offered seats' breathing glow: a new picture for it only every OFFER_BREATH_FRAME_MS (a slow
+    // swell does not need the screen's every frame, and each one is the whole picture made again).
+    if (this.rings.some((r) => r.visible) && (this.o.still || this.dirty || now - this.breathAt >= OFFER_BREATH_FRAME_MS)) {
       const k = this.o.still ? 1 : 0.5 + 0.5 * Math.sin((now / OFFER_BREATH_MS) * Math.PI * 2)
       this.rings[0].material.emissiveIntensity = (OFFER_GLOW[0] + (OFFER_GLOW[1] - OFFER_GLOW[0]) * k) * T.seatGlow
+      this.breathAt = now
       if (!this.o.still) this.dirty = true
     }
-    // Gliding to a new seat: framed again each frame, partway.
+    // Gliding to a new seat: partway to where it was framed (not framed again each frame: that reads the
+    // page's layout, which the glass over it has just written to).
     if (this.glide) {
-      this.frame(this.size.w, this.size.h)
+      if (this.glide.to) this.glideTo(this.size.w, this.size.h)
+      else this.frame(this.size.w, this.size.h)
       this.dirty = true
     }
     // The camera leans with the device.
