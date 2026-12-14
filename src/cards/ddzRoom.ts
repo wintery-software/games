@@ -272,6 +272,20 @@ export class DdzRoom {
     if (this.snap) this.arrange(performance.now(), true)
   }
 
+  /**
+   * Just past the near end of one of the others' hands, on the screen (CSS px from the picture's top
+   * left): where the page shows how many cards it holds. Null for the player's own seat, or no cards.
+   */
+  heldEnd(s: number): { x: number; y: number } | null {
+    const v = this.seen(s)
+    const n = this.snap?.hands[s]?.length ?? 0
+    if (v === 0 || !n) return null
+    const [hx, hz] = this.layout.held
+    // (Each card lies across the table there: its width along z.)
+    const p = new THREE.Vector3((v === 1 ? 1 : -1) * hx, 0, hz + ((n - 1) / 2) * HELD_STEP + CARD_W / 2 + 10).project(this.camera)
+    return { x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h }
+  }
+
   /** Seat s as seen from here: 0 the player, 1 on their right (next to play), 2 on their left. */
   private seen(s: number) {
     return (s - this.me + SEATS) % SEATS

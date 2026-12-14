@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { BotIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassButton, GlassCard } from '@/components/liquid-glass'
+import { GlassBadge, GlassButton, GlassCard } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { Action } from '@/components/BlackjackParts'
 import { CardArt, ChipArt } from '@/components/CardArt'
@@ -39,7 +39,7 @@ const CONTROLS = 120
 const SIDE = 204
 const SIDE_KEPT = SIDE + 20
 
-const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在另一张牌桌入座' } as const
+const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在另一张牌桌入座', later: '另一张牌桌的本局结束后即可入座' } as const
 type Refusal = keyof typeof REFUSAL
 
 /** The accent, for the seat whose turn it is. */
@@ -58,7 +58,7 @@ function said(snap: Snap, s: number) {
   return snap.played[s] === 'pass' ? '不出' : null
 }
 
-/** One of the others, at the top: name, side, cards left, what they did, their clock. */
+/** One of the others, at the top: name, side, what they did, their clock. */
 function Other({ snap, info, seat, turn, left, align, stacked = false }: { snap: Snap; info: DdzInfo; seat: number; turn: boolean; left: number | null; align: 'left' | 'right'; stacked?: boolean }) {
   const p = info.players[seat]
   const name = p?.name || '机器人'
@@ -75,7 +75,6 @@ function Other({ snap, info, seat, turn, left, align, stacked = false }: { snap:
       <span className="max-w-[7em] truncate font-semibold">{name}</span>
       <span className={`flex gap-1.5 sm:gap-2 ${end && !stacked ? 'sm:flex-row-reverse' : ''}`}>
         {role && <span className={role === '地主' ? 'text-amber-300' : 'opacity-70'}>{role}</span>}
-        {count > 0 && snap.phase !== 'done' && <span className="tabular-nums opacity-80">{count} 张</span>}
         {p && !p.online && <span className="opacity-60">离线</span>}
         {p?.auto && <span className="opacity-60">托管</span>}
         {word && <span className="opacity-80">{word}</span>}
@@ -462,6 +461,21 @@ export default function DouDizhu() {
           <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex items-start justify-between gap-2 px-[max(4vw,12px)]">
             {snap && info ? <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} left={left} align="left" /> : <span />}
             {snap && snap.shown.length > 0 && (
+        {/* How many cards each of the others holds, by their hand on the table. */}
+        {snap?.phase !== 'done' &&
+          [leftSeat, right].map((s) => {
+            const n = snap?.hands[s]?.length ?? 0
+            const at = n ? room.current?.heldEnd(s) : null
+            return (
+              at && (
+                <div key={s} className="pointer-events-none absolute -translate-x-1/2" style={{ left: at.x, top: at.y + 4 }} aria-label={`${n} 张`}>
+                  <GlassBadge speed={0} className="tabular-nums">
+                    {String(n)}
+                  </GlassBadge>
+                </div>
+              )
+            )
+          })}
               <GlassCard className="flex h-12 items-center gap-1.5 rounded-full px-3 max-sm:hidden">
                 {snap.shown.map((c) => (
                   <CardArt key={c.id} card={c} width={22} className="rounded-[2px]" />
