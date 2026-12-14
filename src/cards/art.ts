@@ -747,7 +747,7 @@ export function paintLimitSign(g: G, w: number, h: number) {
   g.font = `700 13px ${SERIF}`
   g.fillText('$1', 50, 46)
   g.font = `600 5.2px ${SERIF}`
-  g.fillText('MAXIMUM  $1,000', 50, 58)
+  g.fillText('NO MAXIMUM', 50, 58)
   g.font = `italic 400 4px ${SERIF}`
   g.fillStyle = 'rgba(241, 234, 216, 0.75)'
   g.fillText('6 decks · dealer stands on all 17s', 50, 66)

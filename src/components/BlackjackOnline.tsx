@@ -16,7 +16,7 @@ import { useReconnecting } from '@/components/status'
 import { cardsTuning } from '@/cards/tuning'
 import { isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { go, holdScreen, SCREENS } from '@/components/nav'
-import { CHIPS, DEAL_ORDER, LIMIT, SOLO, score, type Chip, type Move, type SeatView, type Snap, type TableEvent } from '@/cards/blackjack'
+import { CHIPS, DEAL_ORDER, SOLO, score, type Chip, type Move, type SeatView, type Snap, type TableEvent } from '@/cards/blackjack'
 import type { FromTable, Info, ToTable } from '@/cards/net'
 import { CLAIMS, START } from '@/cards/net'
 import { createTable, lastTable, seatName, tableToGoBackTo } from '@/cards/online'
@@ -354,7 +354,7 @@ export default function BlackjackOnline() {
   const claims = useAccount().user?.claims ?? 0
   useEffect(() => void refreshAccount(), [broke])
 
-  const canBet = (chip: number) => !!mine && betting && mine.bankroll >= chip && myBet + chip <= LIMIT
+  const canBet = (chip: number) => !!mine && betting && mine.bankroll >= chip
   /** The player's own chips on the felt, and the stack on their circle, are what they bet with. */
   const pointAt = (e: React.PointerEvent | React.MouseEvent) => {
     if (!mine || !betting) return null
@@ -521,7 +521,7 @@ export default function BlackjackOnline() {
                     {double}
                   </Action>
                 )}
-                <Action onClick={() => send({ t: 'allIn' })} disabled={!!player?.ready || mine.bankroll < CHIPS[0] || myBet >= LIMIT} icon={Coins02Icon} label="全押" iconOnly={iconOnly}>
+                <Action onClick={() => send({ t: 'allIn' })} disabled={!!player?.ready || mine.bankroll < CHIPS[0]} icon={Coins02Icon} label="全押" iconOnly={iconOnly}>
                   全押
                 </Action>
                 <Action

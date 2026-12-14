@@ -1861,9 +1861,8 @@ export class Room {
       return this.m.compose(this.v.set(p.x, p.y, p.z), this.q, this.one)
     }
     const put = (c: ChipObj) => {
-      const mesh = this.chipMeshes.get(c.chip)!
       const i = count.get(c.chip)!
-      if (i >= mesh.instanceMatrix.count) return
+      const mesh = this.chipMesh(c.chip, i + 1)
       mesh.setMatrixAt(i, matrix(c.pose))
       count.set(c.chip, i + 1)
       // Its smear (see smear), the i-th copy of every chip of its kind in one mesh, see-through at 1 / (i + 1).
@@ -1891,6 +1890,23 @@ export class Room {
         ghost.instanceMatrix.needsUpdate = true
       }
     }
+  }
+
+  /** The chips of one kind, room for `n` of them (twice as many made room for when more are wanted: all in, however much). */
+  private chipMesh(chip: Chip, n: number) {
+    const mesh = this.chipMeshes.get(chip)!
+    if (n <= mesh.instanceMatrix.count) return mesh
+    const more = new THREE.InstancedMesh(mesh.geometry, mesh.material, Math.max(n, mesh.instanceMatrix.count * 2))
+    more.count = 0
+    // (Those already placed this frame kept.)
+    more.instanceMatrix.array.set(mesh.instanceMatrix.array)
+    more.castShadow = more.receiveShadow = true
+    more.frustumCulled = false
+    this.scene.remove(mesh)
+    mesh.dispose()
+    this.scene.add(more)
+    this.chipMeshes.set(chip, more)
+    return more
   }
 
   /** The i-th copies of the chips of one kind, for their smear (see drawChips): no shadow of their own. */

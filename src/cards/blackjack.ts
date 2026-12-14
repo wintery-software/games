@@ -65,8 +65,6 @@ export const DECKS = 6
 export const MAX_HANDS = 4
 export const CHIPS = [1, 5, 25, 100, 500, 1000] as const
 export type Chip = (typeof CHIPS)[number]
-/** Most a seat may bet on one round. */
-export const LIMIT = 100000
 /** The seats at a table (the betting circles on the felt: see art.ts). */
 export const SEAT_COUNT = 7
 /** The order cards are dealt and hands played in: from the dealer's left round to the dealer's right. */
@@ -312,7 +310,7 @@ export class Table {
 
   canBet(s: number, chip: number) {
     const seat = this.seats[s]
-    return !!seat && (this.phase === 'bet' || this.phase === 'done') && seat.bankroll >= chip && this.bet(s) + chip <= LIMIT
+    return !!seat && (this.phase === 'bet' || this.phase === 'done') && seat.bankroll >= chip
   }
 
   addChip(s: number, chip: Chip) {
@@ -325,10 +323,10 @@ export class Table {
     return true
   }
 
-  /** All the seat's chips on its circle (all in), or as many as the limit takes. */
+  /** All the seat's chips on its circle (all in). */
   canAllIn(s: number) {
     const seat = this.seats[s]
-    return !!seat && (this.phase === 'bet' || this.phase === 'done') && seat.bankroll >= CHIPS[0] && this.bet(s) < LIMIT
+    return !!seat && (this.phase === 'bet' || this.phase === 'done') && seat.bankroll >= CHIPS[0]
   }
 
   allIn(s: number) {
@@ -336,9 +334,8 @@ export class Table {
     this.clearRound()
     const seat = this.seats[s]!
     const h = this.stake(seat)
-    const stake = Math.min(LIMIT, seat.bankroll + h.stake)
-    seat.bankroll -= stake - h.stake
-    h.stake = stake
+    h.stake += seat.bankroll
+    seat.bankroll = 0
     this.emit('bet')
     return true
   }
@@ -371,7 +368,7 @@ export class Table {
     const seat = this.seats[s]
     if (!seat || !seat.lastBet || (this.phase !== 'bet' && this.phase !== 'done')) return false
     const bet = this.bet(s)
-    return seat.bankroll + bet >= seat.lastBet * times && bet !== seat.lastBet * times && seat.lastBet * times <= LIMIT
+    return seat.bankroll + bet >= seat.lastBet * times && bet !== seat.lastBet * times
   }
 
   rebet(s: number, times = 1) {
