@@ -103,6 +103,8 @@ const browser = await chromium.connectOverCDP(cdp)
 try {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale })
   await context.addInitScript(clock)
+  // The dev server's frame rate readout (game/devFps.ts) is no part of the scene.
+  await context.addInitScript(() => localStorage.setItem('games:dev-fps', 'off'))
   const page = await context.newPage()
   await page.goto(`${base}/film/${scene}/`, { waitUntil: 'domcontentloaded', timeout: 120000 })
   while (!(await page.evaluate(() => window.__booted === true))) await page.evaluate(() => window.__step(1000 / 60))
