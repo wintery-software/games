@@ -160,6 +160,15 @@ export default function BlackjackOnline() {
   const before = useRef(0)
   /** The coins for this round's win have played (once a round, however many hands won). */
   const cheered = useRef(false)
+  /**
+   * This player has cards in the round on, as the table has it (ahead of the steps still being shown): from the
+   * moment the deal starts, the controls are the moves, not the bets.
+   */
+  const [dealt, setDealt] = useState(false)
+  const dealtIn = (s: Snap | undefined, i: Info) => {
+    const at = i.players.findIndex((p) => p?.id === me)
+    return (i.phase === 'insurance' || i.phase === 'play') && at >= 0 && !!s?.seats[at]?.hands[0]?.cards.length
+  }
 
   const seat = info ? info.players.findIndex((p) => p?.id === me) : -1
   // Others at the table: the whole of it in a wide picture (whole, above).
@@ -231,6 +240,7 @@ export default function BlackjackOnline() {
           first.current = m.snap
           room.current?.show(m.snap)
           setSnap(m.snap)
+          setDealt(dealtIn(m.snap, m.info))
           apply(m.info, at)
           const sitting = m.info.players.some((p) => p?.id === me)
           // The one who made the table sits in the middle.
@@ -242,8 +252,10 @@ export default function BlackjackOnline() {
         } else if (m.t === 'play') {
           pending.current = { info: m.info, at }
           setIdle(false)
+          setDealt(dealtIn(m.events.at(-1)?.snap, m.info))
           room.current?.play(m.events)
         } else if (m.t === 'info') {
+          if (m.info.phase !== 'insurance' && m.info.phase !== 'play') setDealt(false)
           if (room.current?.busy) pending.current = { info: m.info, at }
           else apply(m.info, at)
         } else if (m.t === 'error') {
@@ -333,7 +345,7 @@ export default function BlackjackOnline() {
   const lastBet = player?.lastBet ?? 0
   const myTurn = idle && phase === 'play' && info?.turn === seat && seat >= 0
   const asked = idle && !!player?.asked
-  const broke = !!mine && betting && mine.bankroll + myBet < CHIPS[0]
+  const broke = !!mine && betting && !dealt && mine.bankroll + myBet < CHIPS[0]
 
   const canBet = (chip: number) => !!mine && betting && mine.bankroll >= chip && myBet + chip <= LIMIT
   /** The player's own chips on the felt, and the stack on their circle, are what they bet with. */
@@ -471,13 +483,14 @@ export default function BlackjackOnline() {
         </GlassCard>
       )}
 
-      {myTurn && (
+      {/* The moves, from the deal on (each one usable on the player's turn), till the next round's bets. */}
+      {(dealt || playing) && !asked && (
         <div className="flex flex-wrap justify-center gap-2.5">
           {/* 要牌 last: at the right, under the thumb (held sideways, two to a row, at the bottom right). */}
-          <Action onClick={() => move('split')} disabled={!info?.moves?.split} hint="P">分牌</Action>
-          <Action onClick={() => move('double')} disabled={!info?.moves?.double} hint="D">加倍</Action>
-          <Action stop onClick={() => move('stand')} hint="S">停牌</Action>
-          <Action tinted onClick={() => move('hit')} hint="H">要牌</Action>
+          <Action onClick={() => move('split')} disabled={!myTurn || !info?.moves?.split} hint="P">分牌</Action>
+          <Action onClick={() => move('double')} disabled={!myTurn || !info?.moves?.double} hint="D">加倍</Action>
+          <Action stop onClick={() => move('stand')} disabled={!myTurn} hint="S">停牌</Action>
+          <Action tinted onClick={() => move('hit')} disabled={!myTurn} hint="H">要牌</Action>
         </div>
       )}
 
@@ -491,7 +504,7 @@ export default function BlackjackOnline() {
         </div>
       )}
 
-      {mine && betting && !broke && (
+      {mine && betting && !broke && !dealt && (
         <div className="flex flex-wrap justify-center gap-2.5">
           {myBet ? (
             <Action onClick={() => send({ t: 'clear' })} disabled={!!player?.ready}>撤回下注</Action>
