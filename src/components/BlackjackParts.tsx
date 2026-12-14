@@ -18,23 +18,27 @@ export const INSETS = { top: 96, bottom: 220 }
 /** The camera in close to the play, the cards and chips large: the betting circle and the hands either side of it, the tray's edge (mm). */
 export const REACH = 470
 
-/** One total: the dealer's or a hand's, with how it came out, in a pill of glass. */
-export function Total({ label, cards, outcome, active, dealer }: { label: string; cards: Snap['dealer']; outcome?: Outcome | null; active?: boolean; dealer?: boolean }) {
+/** One total: the dealer's or a hand's, in a pill of glass: the hand being played, of two or more, lit in the accent; the winner's in green. */
+export function Total({ label, cards, outcome, active, won, dealer }: { label: string; cards: Snap['dealer']; outcome?: Outcome | null; active?: boolean; won?: boolean; dealer?: boolean }) {
   const up = cards.filter((t) => t.up).map((t) => t.card)
   if (!cards.length) return null
   const { total, soft } = score(up)
   // A soft hand still in play shows both totals; the dealer's is settled at 17 or more (it stands on all 17s).
   const open = dealer ? total < 17 : outcome == null
   const shown = soft && total < 21 && up.length > 1 && open ? `${total - 10}/${total}` : String(total)
+  // How it came out, in the colour alone: no word for a loss.
+  const lit = active || (won ? TINT.go : undefined)
   return (
-    // The hand being played, of two or more, lit.
-    <Pill lit={active}>
-      <span className={`text-[13px] font-normal ${tone(active, 'opacity-60')}`}>{label}</span>
+    <Pill lit={lit}>
+      <span className={`text-[13px] font-normal ${tone(lit, 'opacity-60')}`}>{label}</span>
       <span className="text-[17px] tabular-nums">{up.length ? shown : '—'}</span>
-      {outcome && <span className={`text-[14px] ${tone(active, TONE[outcome])}`}>{OUTCOME[outcome]}</span>}
     </Pill>
   )
 }
+
+/** Whose hand won: the player's, a win or a blackjack; the dealer's, every one of the player's hands lost. */
+export const handWon = (outcome?: Outcome | null) => outcome === 'win' || outcome === 'blackjack'
+export const dealerWon = (outcomes: (Outcome | null)[]) => outcomes.length > 0 && outcomes.every((o) => o === 'lose' || o === 'bust')
 
 const TINT = { go: 'bg-emerald-400 text-emerald-950', stop: 'bg-rose-500 text-white' }
 

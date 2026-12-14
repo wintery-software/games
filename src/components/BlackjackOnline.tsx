@@ -6,7 +6,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
-import { Action, ActionRow, OUTCOME, TONE, Total, money } from '@/components/BlackjackParts'
+import { Action, ActionRow, OUTCOME, TONE, Total, dealerWon, handWon, money } from '@/components/BlackjackParts'
 import { refreshAccount, useAccount } from '@/components/account'
 import { CardArt, ChipArt } from '@/components/CardArt'
 import Chips from '@/components/Chips'
@@ -481,9 +481,9 @@ export default function BlackjackOnline() {
       {/* The totals, the money, and the clock. */}
       {/* Each a pill of glass, 8 px apart (closer, glass melts into one). */}
       <div className="flex min-h-10 flex-wrap items-center justify-center gap-2" aria-live="polite">
-        {snap && <Total label="庄家" cards={snap.dealer} dealer />}
+        {snap && <Total label="庄家" cards={snap.dealer} dealer won={!!mine && dealerWon(mine.hands.filter((h) => h.cards.length).map((h) => h.outcome))} />}
         {mine?.hands.map((h, j) => (
-          <Total key={j} label={mine.hands.length > 1 ? `第${j + 1}手` : '你'} cards={h.cards} outcome={h.outcome} active={mine.hands.length > 1 && mine.active === j && info?.turn === seat} />
+          <Total key={j} label={mine.hands.length > 1 ? `第${j + 1}手` : '你'} cards={h.cards} outcome={h.outcome} active={mine.hands.length > 1 && mine.active === j && info?.turn === seat} won={handWon(h.outcome)} />
         ))}
         {clockText && <Pill className="tabular-nums">{clockText}</Pill>}
       </div>

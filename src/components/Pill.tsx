@@ -10,19 +10,20 @@ export const CLEAR_OPTICS = { light: 1, cursorLight: false }
 
 /**
  * A word or a number on its own, in a row of the game's status (a total, a side, a result, a clock): a pill of the
- * kit's glass card, 40 px high as the controls' rows are. `lit`, the accent's tinted glass, its text all in the
- * accent's own dark: whatever colour a child brings is for the clear glass alone (see `tone`).
+ * kit's glass card, 40 px high as the controls' rows are. `lit`, tinted glass: the accent's, or the fill and text
+ * classes given; its text all in that one colour: whatever colour a child brings is for the clear glass alone (see
+ * `tone`).
  */
-export function Pill({ children, lit, className = '', ...rest }: { children: ReactNode; lit?: boolean; className?: string } & Omit<React.HTMLAttributes<HTMLDivElement>, 'children' | 'className'>) {
+export function Pill({ children, lit, className = '', ...rest }: { children: ReactNode; lit?: boolean | string; className?: string } & Omit<React.HTMLAttributes<HTMLDivElement>, 'children' | 'className'>) {
   return (
-    <GlassCard material={lit ? 'tinted' : 'clear'} tint={lit ? undefined : CLEAR_TINT} optics={lit ? undefined : CLEAR_OPTICS} className={`flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-[15px] font-semibold whitespace-nowrap ${lit ? ACCENT : ''} ${className}`} {...rest}>
+    <GlassCard material={lit ? 'tinted' : 'clear'} tint={lit ? undefined : CLEAR_TINT} optics={lit ? undefined : CLEAR_OPTICS} className={`flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-[15px] font-semibold whitespace-nowrap ${lit === true ? ACCENT : lit || ''} ${className}`} {...rest}>
       {children}
     </GlassCard>
   )
 }
 
 /** A colour of the text, or a fainter tone of it, on clear glass only: on the accent's tinted glass, none (its own dark text, all of it). */
-export const tone = (lit: boolean | undefined, colour: string) => (lit ? '' : colour)
+export const tone = (lit: boolean | string | undefined, colour: string) => (lit ? '' : colour)
 
 /**
  * A pill's place kept while it is not shown, as wide and as high, with no glass: a row's others never move.
