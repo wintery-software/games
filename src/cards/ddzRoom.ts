@@ -912,8 +912,10 @@ export class DdzRoom {
         this.scene.add(g)
         c.ghosts[i - 1] = g
       }
-      // The card's own materials, see-through (its face may have turned since the last frame).
-      g.material = mats.map((k) => ghostMaterial(k, i))
+      // The card's own materials, see-through (its face may have turned since the last frame); a hair nearer
+      // the lens than the card, so that a copy lying in its plane is drawn over it all, never in stripes where
+      // their depths, worked out apart, come out a hair either way.
+      g.material = mats.map((k) => nearer(ghostMaterial(k, i)))
       const p = this.at(c, m!, now + times[i] * open)
       g.position.copy(p.p)
       g.quaternion.copy(p.q)
@@ -935,6 +937,13 @@ export class DdzRoom {
     this.gl.dispose()
     this.gl.forceContextLoss()
   }
+}
+
+/** A copy's material put a hair nearer the lens than the card (see smear). */
+function nearer(m: THREE.Material) {
+  m.polygonOffset = true
+  m.polygonOffsetUnits = -4
+  return m
 }
 
 /** Whether a place has the card face up. */
