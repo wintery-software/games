@@ -51,7 +51,7 @@ export type Forms = { upright: ReactNode; sideways: ReactNode }
  * then the game's own items (`menu`). `onCover` hears a menu open over the game, and close.
  *
  * The game's own things, each in both its forms (Forms): `middle`, in the middle of the top bar, or held sideways
- * at the top right of the bar's column; `controls`, the game's actions, in a bar at the foot of the screen (its
+ * in the middle of the bar's column, between the way back and the settings (Bar.tsx); `controls`, the game's actions, in a bar at the foot of the screen (its
  * height is var(--foot), for the game to keep clear of), or held sideways in a column at the right, the bar's
  * column mirrored (var(--end) is where it begins, from the right; global.css).
  */
@@ -105,12 +105,7 @@ export default function GameBase({
         )}
       </GlassToaster>
       {children}
-      {middle &&
-        (sideways ? (
-          <div className="pointer-events-none fixed top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] z-20 [&>*]:pointer-events-auto">{middle.sideways}</div>
-        ) : (
-          <BarMiddle>{middle.upright}</BarMiddle>
-        ))}
+      {middle && <BarMiddle>{sideways ? middle.sideways : middle.upright}</BarMiddle>}
       {controls && (sideways ? <EndColumn>{controls.sideways}</EndColumn> : <Foot>{controls.upright}</Foot>)}
       {onQuit && (
         <BarBack>

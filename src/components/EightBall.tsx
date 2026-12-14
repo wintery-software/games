@@ -454,19 +454,20 @@ function LevelSelect({ level, onLevel }: { level: Level; onLevel: (l: Level) => 
   )
 }
 
-/** Held sideways, the computer's level as its face alone, in a round button; the levels in a menu. */
+/** Held sideways, the computer's level as its face alone, in a round button in the bar's column; the levels in a menu. */
 function LevelMenu({ level, onLevel, onCover }: { level: Level; onLevel: (l: Level) => void; onCover: (open: boolean) => void }) {
   return (
     <GlassMenu onOpenChange={onCover}>
       <GlassMenuTrigger aria-label={`电脑难度 ${LEVEL_NAME[level]}`} className={`w-12 px-0 ${LEVEL_TONE[level] ?? ''}`}>
         <HugeiconsIcon icon={LEVEL_FACE[level]} />
       </GlassMenuTrigger>
-      <GlassMenuContent side="left" align="end">
+      <GlassMenuContent side="right" align="center">
         <GlassMenuGroup>
           <GlassMenuLabel>电脑难度</GlassMenuLabel>
           <GlassMenuRadioGroup value={level} onValueChange={(v) => v && onLevel(v as Level)}>
             {LEVELS.map((l) => (
-              <GlassMenuRadioItem key={l} value={l}>
+              // A level picked closes the menu, as the select does held upright.
+              <GlassMenuRadioItem key={l} value={l} closeOnSelect>
                 {levelLabel(l, LEVEL_NAME[l])}
               </GlassMenuRadioItem>
             ))}
@@ -1055,7 +1056,7 @@ export default function EightBall() {
       </div>
     ),
     // Round icon buttons, stacked at the foot of the column: the spin over the power, which runs downwards; before the
-    // game, the computer's level, the seed and the ready button.
+    // game, the seed and the ready button.
     sideways: (
       <div className="grid justify-items-end [&>*]:col-start-1 [&>*]:row-start-1 [&>*]:self-end">
         <div inert={!started || over} className={`leave flex flex-col items-center gap-3 ${over ? 'leave-out' : ''}`}>
@@ -1067,7 +1068,6 @@ export default function EightBall() {
             <Pop show={!started && !!ui?.replay}>
               <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={NextIcon} />} aria-label="跳过" onClick={() => match.current?.skipReplay()} />
             </Pop>
-            {vs === 'ai' && <LevelMenu level={settings.level} onLevel={(level) => change({ level })} onCover={(o) => match.current?.setCovered(o)} />}
             {seedEl}
             <RoundAction label="准备" icon={PlayIcon} onAction={ready} />
           </div>
@@ -1087,11 +1087,16 @@ export default function EightBall() {
       room={vs === 'online' && code && !started ? { code, link: `${location.origin}/billiards/eight-ball/?room=${code}` } : null}
       music
       menu={<GameItems settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />}
-      // Whose turn (before a game against the computer, its level): in the middle of the top bar, or held sideways, at
-      // the top of the game's column left of the table.
+      // In the bar's middle, whose turn (before a game against the computer, its level); held sideways, the bar's column
+      // takes only the level, as a round button, and whose turn is at the top of the game's column beside it.
       middle={{
         upright: top(<div className="justify-self-center">{turnEl(false)}</div>),
-        sideways: <div className="flex w-24 justify-center">{top(<div className="justify-self-center">{turnEl(true)}</div>)}</div>,
+        sideways:
+          vs === 'ai' && readyShown ? (
+            <div inert={started} className={`leave ${started ? 'leave-out' : ''}`}>
+              <LevelMenu level={settings.level} onLevel={(level) => change({ level })} onCover={(o) => match.current?.setCovered(o)} />
+            </div>
+          ) : null,
       }}
       controls={controls}
       onQuit={vs === 'online' ? quit : undefined}
@@ -1103,6 +1108,8 @@ export default function EightBall() {
       <div className="flex h-dvh flex-col overflow-hidden landscape-phone:relative landscape-phone:block">
         {/* Room for the top bar (Bar.tsx); in it, the two players in the middle (the rest is GameBase's). */}
         <div aria-hidden className="h-(--bar) shrink-0" />
+        {/* Held sideways, whose turn: at the top of the game's column left of the table (right of the bar's, var(--side)). */}
+        {sideways && <div className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] z-10 flex w-24 justify-center">{turnEl(true)}</div>}
 
         {/* The status (turn and target balls) and the controls below come in together when the game starts. */}
         <div
