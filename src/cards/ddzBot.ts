@@ -160,8 +160,8 @@ function breaks(cards: Card[], kind: Kind, by: Card[][]) {
 
 /**
  * Every play the hand can make now, as cards: over `against`, those of its kind that beat it, then the
- * bombs and the rocket; leading, every kind, the bombs and the rocket last. Within a kind, the plays
- * that break nothing in the hand first, then those that break more, lowest first at each.
+ * bombs and the rocket; leading, every kind, the bombs and the rocket last. Within a kind, the lowest
+ * first; of plays as low, the one that breaks least in the hand.
  */
 export function options(hand: readonly Card[], against: Combo | null): Card[][] {
   const by = byValue(hand)
@@ -170,7 +170,7 @@ export function options(hand: readonly Card[], against: Combo | null): Card[][] 
     const ok: { cards: Card[]; key: number }[] = []
     for (const cards of plays) {
       const c = readAs(cards, against)
-      if (c && (!against || beats(c, against))) ok.push({ cards, key: breaks(cards, c.kind, by) * 100 + c.top })
+      if (c && (!against || beats(c, against))) ok.push({ cards, key: c.top * 10 + breaks(cards, c.kind, by) })
     }
     out.push(...ok.sort((a, b) => a.key - b.key).map((o) => o.cards))
   }
