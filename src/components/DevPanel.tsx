@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 
 import { changeChips, readChips, resetClaims, useAccount } from '@/components/account'
 import { CLAIMS } from '@/cards/net'
@@ -19,6 +19,9 @@ const STORAGE_KEY = 'games:dev-panel'
 const DRAG_PX = 4
 /** The gap kept between the panel and the edges of the screen (and its notch and home bar). */
 const EDGE_PX = 8
+
+/** Where a panel that has been moved is: wherever it is left, open, it ends above the bottom of the screen and scrolls within. */
+const place = (p: Point) => ({ left: `${p.x}px`, top: `${p.y}px`, right: 'auto', maxHeight: `calc(100dvh - ${p.y}px - env(safe-area-inset-bottom) - ${EDGE_PX}px)` })
 
 const stored = (): Point | null => {
   try {
@@ -44,7 +47,16 @@ const insets = () => {
 
 const read = (tunables: Tunable[]): Values => Object.fromEntries(tunables.map((t) => [t.name, { ...t.values }]))
 
-export default function DevPanel({ config }: { config: DevConfig }) {
+/** The same settings and actions, in a config made afresh (GameBase makes one each time it draws). */
+const sameConfig = (a: DevConfig, b: DevConfig) => {
+  const same = <T,>(x: T[] = [], y: T[] = []) => x.length === y.length && x.every((v, i) => v === y[i])
+  return same(a.tunables, b.tunables) && same(a.actions, b.actions)
+}
+
+// Drawn again only when its own settings or actions change: not with every change of the game under it.
+export default memo(DevPanel, (a, b) => sameConfig(a.config, b.config))
+
+function DevPanel({ config }: { config: DevConfig }) {
   const { tunables, actions = [] } = config
   const [open, setOpen] = useState(false)
   const [values, setValues] = useState(() => read(tunables))
@@ -60,7 +72,7 @@ export default function DevPanel({ config }: { config: DevConfig }) {
   const [pos, setPos] = useState<Point | null>(null)
   const panel = useRef<HTMLDivElement>(null)
   const header = useRef<HTMLButtonElement>(null)
-  const drag = useRef<{ id: number; from: Point; start: Point; moved: boolean; insets: ReturnType<typeof insets> } | null>(null)
+  const drag = useRef<{ id: number; from: Point; start: Point; moved: boolean; insets: ReturnType<typeof insets>; at?: Point } | null>(null)
   // Set by a drag so the click that ends it does not also open or close the panel; cleared by the next press.
   const dragged = useRef(false)
 
@@ -119,16 +131,20 @@ export default function DevPanel({ config }: { config: DevConfig }) {
     const dy = e.clientY - d.from.y
     if (!d.moved && Math.hypot(dx, dy) < DRAG_PX) return
     d.moved = dragged.current = true
-    setPos(clamp({ x: d.start.x + dx, y: d.start.y + dy }, d.insets))
+    // Moved by its style alone, not drawn again by React each move: its place is kept once it is let go.
+    const p = (d.at = clamp({ x: d.start.x + dx, y: d.start.y + dy }, d.insets))
+    const el = panel.current
+    if (el) Object.assign(el.style, place(p))
   }
-  // Saved once, when the panel is let go, rather than on every move.
+  // Its place kept, and saved, once, when the panel is let go.
   const release = (e: PointerEvent<HTMLButtonElement>) => {
     const d = drag.current
     if (!d || d.id !== e.pointerId) return
     drag.current = null
-    if (!d.moved) return
-    const r = panel.current?.getBoundingClientRect()
-    if (r) localStorage.setItem(STORAGE_KEY, JSON.stringify({ x: Math.round(r.left), y: Math.round(r.top) }))
+    if (!d.moved || !d.at) return
+    const p = { x: Math.round(d.at.x), y: Math.round(d.at.y) }
+    setPos(p)
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(p))
   }
 
   const set = (t: Tunable, k: string, v: number) => {
@@ -164,13 +180,10 @@ export default function DevPanel({ config }: { config: DevConfig }) {
   return (
     <div
       ref={panel}
-      className={`fixed z-[60] flex w-[min(300px,calc(100vw-16px))] flex-col rounded-xl bg-slate-950/85 text-[12px] text-slate-200 shadow-xl backdrop-blur ${pos ? '' : 'top-[calc(env(safe-area-inset-top)+64px)] right-2'}`}
-      // Wherever it is left, the open panel ends above the bottom of the screen and scrolls within.
-      style={
-        pos
-          ? { left: pos.x, top: pos.y, maxHeight: `calc(100dvh - ${pos.y}px - env(safe-area-inset-bottom) - ${EDGE_PX}px)` }
-          : { maxHeight: `calc(100dvh - env(safe-area-inset-top) - 64px - env(safe-area-inset-bottom) - ${EDGE_PX}px)` }
-      }
+      // As cheap to draw over the 3D scene as it can be: opaque, with no blur, shadow or transition, and contained, so
+      // that what changes in it is drawn again alone.
+      className={`fixed z-[60] flex w-[min(300px,calc(100vw-16px))] flex-col rounded-xl bg-slate-950 text-[12px] text-slate-200 [contain:layout_paint] ${pos ? '' : 'top-[calc(env(safe-area-inset-top)+64px)] right-2'}`}
+      style={pos ? place(pos) : { maxHeight: `calc(100dvh - env(safe-area-inset-top) - 64px - env(safe-area-inset-bottom) - ${EDGE_PX}px)` }}
       // The game's keys (arrows nudge the aim) stay off while a slider has them.
       onKeyDown={(e) => e.stopPropagation()}
       onKeyUp={(e) => e.stopPropagation()}
