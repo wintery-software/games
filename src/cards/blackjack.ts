@@ -250,6 +250,15 @@ export class Table {
     return true
   }
 
+  /** The seat's chips in hand made `chips` (the dev panel's, in a round): those riding on its hands stay as they are. */
+  setBankroll(s: number, chips: number) {
+    const seat = this.seats[s]
+    if (!seat) return false
+    seat.bankroll = Math.max(0, Math.floor(chips))
+    this.emit('seat')
+    return true
+  }
+
   /** The seat's chips made `chips`, bet included (the dev panel's, between rounds): a bet more than that comes off its circle. */
   setChips(s: number, chips: number) {
     const seat = this.seats[s]

@@ -119,14 +119,17 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     return up
   }
 
-  /** The dev panel's change of this player's chips (seats.ts, changeChips): between deals, written back to the account. Null in a deal, or with no seat here. */
+  /**
+   * The dev panel's change of this player's chips (seats.ts, changeChips), at any time: in a deal, it is settled on
+   * them when it ends. Written back to the account between deals, as ever. Null with no seat here.
+   */
   async changeChips(id: string, change: ChipsChange) {
     const saved = this.saved
     const table = this.table
     const seat = saved ? saved.ids.indexOf(id) : -1
-    if (!saved || !table || seat < 0 || table.live) return null
+    if (!saved || !table || seat < 0) return null
     const chips = chipsAfter(table.chips[seat] ?? 0, change)
-    table.setChips(seat, chips)
+    if (!table.changeChips(seat, chips)) return null
     saved.touched = Date.now()
     await this.after()
     return chips

@@ -82,9 +82,9 @@ export function chipsChange(body: unknown): ChipsChange | null {
 export const chipsAfter = (chips: number, change: ChipsChange) => Math.min(CHIPS_MAX, Math.max(0, 'set' in change ? change.set : chips + change.add))
 
 /**
- * The account's chips changed (the dev panel): where they are, the account's own, or, while it sits at a table, the
- * table's seat (its `changeChips`), which writes them back to the account itself. The chips after it; null while
- * they are in play at the table (or for no account).
+ * The account's chips changed (the dev panel), at any time: where they are, the account's own, or, while it sits at a
+ * table, the table's seat (its `changeChips`), which writes them back to the account itself. The chips after it; null
+ * for no account, or one at a table that has no seat for it any more.
  */
 export async function changeChips(env: SeatsEnv, id: string, change: ChipsChange): Promise<number | null> {
   const row = await env.DB.prepare('SELECT chips, at FROM users WHERE id = ?').bind(id).first<{ chips: number; at: string | null }>()

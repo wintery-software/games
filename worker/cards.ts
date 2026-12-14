@@ -109,16 +109,27 @@ export class CardTable extends DurableObject<TableEnv> {
     return up
   }
 
-  /** The dev panel's change of this player's chips (seats.ts, changeChips): between rounds, written back to the account. Null in a round, or with no seat here. */
+  /**
+   * The dev panel's change of this player's chips (seats.ts, changeChips), at any time. Between rounds, all of them, the
+   * bet on the circle too; in a round, those in hand, the stakes riding on the hands left as they are. Written back to
+   * the account between rounds, as ever. Null with no seat here.
+   */
   async changeChips(id: string, change: ChipsChange) {
     const saved = this.saved
     const table = this.table
     const seat = saved ? saved.ids.indexOf(id) : -1
-    if (!saved || !table || seat < 0 || (table.phase !== 'bet' && table.phase !== 'done')) return null
-    const chips = chipsAfter(table.chipsOf(seat), change)
-    // (A bet more than the chips left comes off its circle: the player is not ready with it any more.)
-    if (chips < table.bet(seat)) saved.ready[seat] = false
-    if (!table.setChips(seat, chips)) return null
+    const view = table?.seat(seat)
+    if (!saved || !table || !view) return null
+    let chips: number
+    if (table.phase === 'bet' || table.phase === 'done') {
+      chips = chipsAfter(table.chipsOf(seat), change)
+      // (A bet more than the chips left comes off its circle: the player is not ready with it any more.)
+      if (chips < table.bet(seat)) saved.ready[seat] = false
+      if (!table.setChips(seat, chips)) return null
+    } else {
+      chips = chipsAfter(view.bankroll, change)
+      table.setBankroll(seat, chips)
+    }
     saved.touched = Date.now()
     await this.after()
     return chips

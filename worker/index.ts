@@ -82,8 +82,8 @@ export default {
       const change = chipsChange(await request.json().catch(() => null))
       if (!change) return new Response('Bad request', { status: 400 })
       const chips = await changeChips(env, user.id, change)
-      // (Null: in play at the table the account sits at.)
-      if (chips === null) return Response.json({ error: 'in play' }, { status: 409 })
+      // (Null: at a table that has no seat for the account any more.)
+      if (chips === null) return Response.json({ error: 'not seated' }, { status: 409 })
       return Response.json({ user: { ...user, chips } })
     }
     if (url.pathname === '/api/rooms' && request.method === 'POST') {

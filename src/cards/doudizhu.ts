@@ -350,6 +350,14 @@ export class Table {
     return p && p !== 'pass' ? p.combo : null
   }
 
+  /** A player's chips set by hand (the dev panel), in a deal too: it is settled on what they have when it ends. */
+  changeChips(s: number, chips: number) {
+    if (s < 0 || s >= SEATS || this.chips[s] === null) return false
+    this.chips[s] = Math.max(0, Math.floor(chips))
+    this.emit('seat')
+    return true
+  }
+
   /** A seat's chips set (sitting down, getting up, given more): null for no end of them. Not in a deal. */
   setChips(s: number, chips: number | null) {
     if (s < 0 || s >= SEATS || this.live) return false

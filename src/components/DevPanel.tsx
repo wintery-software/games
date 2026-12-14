@@ -96,7 +96,7 @@ export default function DevPanel({ config }: { config: DevConfig }) {
     setChipsStatus('')
     const done = await changeChips(c)
     setChanging(false)
-    setChipsStatus(done === 'ok' ? '' : done === 'in play' ? '牌局进行中，本局结束后方可修改' : '修改失败')
+    setChipsStatus(done ? '' : '修改失败')
   }
 
   const press = (e: PointerEvent<HTMLButtonElement>) => {

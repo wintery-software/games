@@ -16,6 +16,7 @@ vi.mock('cloudflare:workers', () => ({
 import { Table as Blackjack } from '../src/cards/blackjack'
 import { Table as Ddz } from '../src/cards/doudizhu'
 import { seeded } from '../src/cards/deck'
+import { playBot } from '../src/cards/ddzBot'
 
 // The Worker's code is checked with the platform's types (worker/tsconfig.json), the site's and these tests with the
 // browser's, which do not go together: it is brought in by a path the site's check does not follow, and typed here
@@ -433,7 +434,7 @@ describe('the dev panel\'s chips', () => {
     await expect(changeChips(r.env, 'nobody', { set: 1 })).resolves.toBeNull()
   })
 
-  test('dou dizhu: the seat\'s, between deals, written back to the account; none during a deal', async () => {
+  test('dou dizhu: the seat\'s, written back to the account between deals; in a deal too, settled on them', async () => {
     const r = await room(['a'])
     const ddz = await sitDdz(r, 'DD01', ['a'])
     const ws = r.ddz.get('DD01')!.ctx.sockets[0]
@@ -442,11 +443,19 @@ describe('the dev panel\'s chips', () => {
     expect(r.users.get('a')).toEqual({ chips: 1500, at: `${DDZ}DD01` })
     expect(ws.sent.at(-1)?.t).toBe('play')
     ddz.table!.deal()
-    await expect(changeChips(r.env, 'a', { set: 9 })).resolves.toBeNull()
-    expect(ddz.table!.chips[0]).toBe(1500)
+    await expect(changeChips(r.env, 'a', { set: 9 })).resolves.toBe(9)
+    expect(ddz.table!.chips[0]).toBe(9)
+    expect(ws.sent.at(-1)?.t).toBe('play')
+    // (Written back once the deal is over; the robots play it out here, and nobody loses more than they have.)
+    expect(r.users.get('a')!.chips).toBe(1500)
+    for (let guard = 0; ddz.table!.live && guard < 300; guard++) playBot(ddz.table!, ddz.table!.turn)
+    await say(ddz, ws, { t: 'auto', on: false })
+    expect(ddz.table!.chips[0]).toBeGreaterThanOrEqual(0)
+    expect(ddz.table!.chips[0]).toBe(9 + ddz.table!.snap().result!.deltas[0])
+    expect(r.users.get('a')!.chips).toBe(ddz.table!.chips[0])
   })
 
-  test('blackjack: the seat\'s, bet included, between rounds; a bet more than that comes off its circle; none during a round', async () => {
+  test('blackjack: between rounds, the seat\'s all, bet included (a bet more than that comes off its circle); in a round, those in hand', async () => {
     const r = await room(['a'])
     const bj = await sitBj(r, 'BJ01', ['a'])
     const ws = r.bj.get('BJ01')!.ctx.sockets[0]
@@ -460,6 +469,13 @@ describe('the dev panel\'s chips', () => {
     expect(r.users.get('a')).toEqual({ chips: 50, at: 'BJ01' })
     await changeChips(r.env, 'a', { set: 1000 })
     dealBj(bj, [0])
-    await expect(changeChips(r.env, 'a', { add: 1 })).resolves.toBeNull()
+    const stake = bj.table!.seat(0)!.hands[0].stake
+    await expect(changeChips(r.env, 'a', { set: 5000 })).resolves.toBe(5000)
+    await expect(changeChips(r.env, 'a', { add: -6000 })).resolves.toBe(0)
+    await expect(changeChips(r.env, 'a', { add: 700 })).resolves.toBe(700)
+    expect(bj.table!.seat(0)!.bankroll).toBe(700)
+    expect(bj.table!.seat(0)!.hands[0].stake).toBe(stake)
+    // (Written back once the round is over.)
+    expect(r.users.get('a')!.chips).toBe(1000)
   })
 })
