@@ -88,7 +88,10 @@ export class Renderer {
     gl.style.pointerEvents = 'none'
     try {
       this.stage = new Stage(gl, wide)
-      canvas.before(gl)
+      // Over the whole window, it hangs from the body: glass reads the page down through each box
+      // that holds a thing, and a box lower down (this canvas's) would hide the hall from the top bar.
+      if (wide) document.body.prepend(gl)
+      else canvas.before(gl)
       this.glCanvas = gl
       // The page's glow, away while the hall is over it (see layouts/ambient.ts).
       if (wide) this.ambient = hideAmbient()
