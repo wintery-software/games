@@ -543,11 +543,18 @@ export default function DouDizhu() {
             const r = room.current
             const at = n && r ? r.heldEnd(s) : null
             if (!r || !at) return null
-            // Never down on the player's hand: where there is no room under the others' (a phone held sideways), beside
-            // their hand, on its outer side.
-            const tall = sideways || r.view.w < 640 ? 59 : 78
-            const top = Math.min(at.y, r.view.h - handHeight - 8 - tall)
-            const aside = top < at.y ? (at.x < r.middle().x ? -1 : 1) * 46 : 0
+            // Never down on the player's hand, nor on 托管 at the foot's left: where there is no room under the others'
+            // hand (a phone held sideways, or a short screen), beside it, on its outer side if the screen has room there,
+            // else its inner side.
+            const small = sideways || r.view.w < 640
+            const [tall, half] = small ? [59, 24] : [78, 32]
+            let floor = r.view.h - handHeight - 8
+            const auto = document.querySelector('[aria-label="托管"]')?.getBoundingClientRect()
+            if (auto && auto.width && auto.right + 8 > at.x - half - 46 && auto.left - 8 < at.x + half + 46) floor = Math.min(floor, auto.top - 8)
+            const top = Math.min(at.y, floor - tall)
+            const out = at.x < r.middle().x ? -1 : 1
+            const fits = out < 0 ? at.x - 46 - half >= 8 : at.x + 46 + half <= r.view.w - 8
+            const aside = top < at.y ? (fits ? out : -out) * 46 : 0
             return (
               at && (
                 <div key={s} className="pointer-events-none absolute flex w-16 origin-top -translate-x-1/2 scale-75 flex-col items-center sm:scale-100 landscape-phone:scale-75" style={{ left: at.x + aside, top }} aria-label={`${n} 张`}>
