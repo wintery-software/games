@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { ChipArt } from '@/components/CardArt'
+import { GlassCard } from '@/components/liquid-glass'
 
 // The account's chips at a table, and what the last round came to beside them: the same in every game.
 // The number turns like an odometer, one reel per digit; a digit that comes or goes opens or closes its place,
@@ -189,10 +190,10 @@ function Net({ net, money, out, onGone }: { net: number; money: (n: number) => s
 }
 
 /**
- * The chips, and what the last round came to (`net`, or null between rounds): for the inside of a pill, whose
- * width follows them.
+ * The chips, and what the last round came to (`net`, or null between rounds), on a pill of glass that grows and
+ * shrinks with them. `className`: the pill's height and padding.
  */
-export default function Chips({ chips, net, money, size, gap = 'ml-2' }: { chips: number; net: number | null; money: (n: number) => string; size: number; gap?: string }) {
+export default function Chips({ chips, net, money, size, gap = 'ml-2', className = '' }: { chips: number; net: number | null; money: (n: number) => string; size: number; gap?: string; className?: string }) {
   // The result, kept while it closes.
   const [shown, setShown] = useState(net)
   const [leaving, setLeaving] = useState(false)
@@ -204,11 +205,12 @@ export default function Chips({ chips, net, money, size, gap = 'ml-2' }: { chips
     setShown(null)
     setLeaving(false)
   }).current
+  // (Not `live`: like the tables' other glass, it reads what is behind it again as the scene changes, not every frame.)
   return (
-    <span className="flex items-center">
+    <GlassCard className={`flex items-center rounded-full text-[15px] font-semibold tabular-nums ${className}`}>
       <ChipArt chip={100} size={size} />
       <Reel value={chips} format={money} className={gap} />
       {shown !== null && <Net net={shown} money={money} out={leaving} onGone={gone} />}
-    </span>
+    </GlassCard>
   )
 }

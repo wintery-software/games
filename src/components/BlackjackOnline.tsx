@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ArrowUpDoubleIcon, CenterFocusIcon, Coins02Icon, RepeatIcon, Tick02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassButton, GlassCard } from '@/components/liquid-glass'
+import { GlassButton } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
 import { Action, ActionRow, OUTCOME, TONE, Total, money } from '@/components/BlackjackParts'
@@ -479,9 +479,7 @@ export default function BlackjackOnline() {
 
       {/* The money, and what the last round came to beside it. */}
       {mine && (
-        <GlassCard className="flex h-10 items-center rounded-full px-4 text-[15px] font-semibold tabular-nums">
-          <Chips chips={mine.bankroll} net={net} money={money} size={20} />
-        </GlassCard>
+        <Chips chips={mine.bankroll} net={net} money={money} size={20} className="h-10 px-4" />
       )}
 
       {/* The moves, from the deal on (each one usable on the player's turn), till the next round's bets. */}

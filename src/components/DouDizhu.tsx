@@ -529,9 +529,7 @@ export default function DouDizhu() {
           <span className={`rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold ${snap.landlord === seat ? 'text-amber-300' : ''}`}>{snap.landlord === seat ? '地主' : '农民'}</span>
         )}
         {chips !== null && (
-          <span className="flex items-center rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">
-            <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" />
-          </span>
+          <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="px-3 py-1" />
         )}
         {mine !== null && (
           <span className={`rise rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums ${won ? 'text-emerald-300' : 'text-rose-300'}`}>
