@@ -21,6 +21,7 @@ import { TILT_ENABLED, useTilt } from '@/components/useTilt'
 import { DEV_PANEL } from '@/game/devTools'
 import { renderingTuning } from '@/game/rendering'
 import type { DevConfig } from '@/game/tunable'
+import { ACCENT } from '@/components/accent'
 
 
 /** Between the game's top row and the status under it (px). */
@@ -373,7 +374,7 @@ function Rename({ open, name, onOpen, onClose }: { open: boolean; name: string; 
           <GlassButton
             size="md"
             material="tinted"
-            className="bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950"
+            className={ACCENT}
             disabled={busy || !value.trim() || value.trim() === name}
             onClick={() => void save()}
           >

@@ -7,6 +7,7 @@ import { GlassButton } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { createPasskey, signInAsDev, signInWithGoogle, signInWithPasskey, type Failure } from '@/components/account'
+import { ACCENT } from '@/components/accent'
 
 // Signing in, asked for as a game opens (every game is played as an account: its chips, its name at
 // a table); the menus are open to anyone. With a passkey this device has for the site, or with
@@ -19,7 +20,6 @@ const SAY: Record<Exclude<Failure, null>, string> = {
 }
 
 /** The accent, as the site's action buttons. */
-const ACCENT = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950'
 
 export default function SignIn({ open, google, dev, back, onCancel }: { open: boolean; google: boolean; dev: boolean; back: string; onCancel: () => void }) {
   // The main choices, a new account, or (a local server) by name alone.

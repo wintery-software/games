@@ -27,6 +27,7 @@ import { createDdz, ddzToGoBackTo, lastDdz } from '@/cards/online'
 import { bidSound, selectSound, setSound, winSound } from '@/cards/sound'
 import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
+import { ACCENT } from '@/components/accent'
 
 // Dou dizhu, at a table on the server (worker/doudizhu.ts): alone with two robots, or with one or two
 // others, each on their own device, invited by the table's code. The chips are the account's.
@@ -66,7 +67,6 @@ function ClockDigits() {
     </span>
   )
 }
-const ACCENT = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950'
 
 const DEV = { tunables: [ddzTuning] }
 
@@ -638,7 +638,7 @@ export default function DouDizhu() {
                   </GlassButton>
                 </ClockFace>
                 <div className="absolute inset-0 transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `rotate(${arrow.current}deg)` }}>
-                  <HugeiconsIcon icon={ArrowUp01Icon} size={18} strokeWidth={3} className={`absolute -top-[17px] left-1/2 -translate-x-1/2 ${myTurn ? 'text-sky-700 dark:text-sky-400' : 'text-white'}`} />
+                  <HugeiconsIcon icon={ArrowUp01Icon} size={18} strokeWidth={3} className={`absolute -top-[17px] left-1/2 -translate-x-1/2 ${myTurn ? 'text-sky-700 dark:text-sky-300' : 'text-white'}`} />
                 </div>
               </div>
             )

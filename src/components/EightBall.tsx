@@ -30,6 +30,7 @@ import { CLOCKS, type Settings } from '@/game/settings'
 import { useSettings } from '@/components/useSettings'
 import { go as goTo } from '@/components/nav'
 import { enableMusic, preloadMusic, setEffects, setMusic, sound, unlock } from '@/game/sound'
+import { ACCENT } from '@/components/accent'
 
 /** Dark with the system, or always where the page is (class="dark" on <html>, see Layout). */
 function useDark() {
@@ -132,7 +133,7 @@ function Power({ power, enabled, dark, button, upright, onPower, onShoot }: { po
       label="力度"
       showValue={false}
       size="sm"
-      color={dark ? '#38bdf8' : '#0369a1'}
+      color={dark ? '#7dd3fc' : '#0284c7'}
       theme={dark ? 'dark' : 'light'}
       value={Math.round(power * 100) + (upright ? (nudge % 2) * 1e-6 : 0)}
       onChange={upright ? () => setNudge((n) => n + 1) : (v) => onPower(v / 100)}
@@ -292,7 +293,7 @@ function SpinFace({ spin, size, onSpin }: { spin: SpinXY; size: number; onSpin?:
       {/* Eased only when it moves by itself (back to the centre after a shot), never behind the pointer. */}
       <span
         ref={dotRef}
-        className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-700 ring-white ${held ? '' : 'transition-[left,top] duration-150 ease-out'} ${dot}`}
+        className={`absolute -translate-x-1/2 -translate-y-1/2 rounded-full bg-sky-600 ring-white ${held ? '' : 'transition-[left,top] duration-150 ease-out'} ${dot}`}
         style={{ left: `${50 + spin.x * 50}%`, top: `${50 - spin.y * 50}%` }}
       />
     </div>
@@ -330,7 +331,7 @@ function SpinPad({ spin, enabled, onSpin, onCover }: { spin: SpinXY; enabled: bo
  * before the label but ends 17px after it: 7px more after the label (its box has -16px margins)
  * puts the label in the middle.
  */
-const ACTION = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950 [&>span:has(>.invisible)]:!mr-[-9px]'
+const ACTION = `${ACCENT} [&>span:has(>.invisible)]:!mr-[-9px]`
 
 /** A note, coloured: a foul in red, a group by its ball. */
 function NoteText({ note }: { note: Note }) {
@@ -409,7 +410,7 @@ function Shoot({ power, enabled, upright, onShoot }: { power: number; enabled: b
     <GlassButton
       size="lg"
       material="tinted"
-      className={`bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950 ${upright ? 'w-12 !px-0' : ''}`}
+      className={`${ACCENT} ${upright ? 'w-12 !px-0' : ''}`}
       icon={upright ? <HugeiconsIcon icon={Target02Icon} /> : undefined}
       aria-label={upright ? '击球' : undefined}
       disabled={!enabled || power < 0.02}
@@ -433,7 +434,7 @@ function RoundAction({ label, icon, onAction }: { label: string; icon: typeof Pl
     <GlassButton
       size="lg"
       material="tinted"
-      className="w-12 !px-0 bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950"
+      className={`w-12 !px-0 ${ACCENT}`}
       icon={<HugeiconsIcon icon={state === 'pending' ? HourglassIcon : state === 'done' ? Tick02Icon : icon} />}
       aria-label={label}
       disabled={state !== 'idle'}
@@ -491,7 +492,7 @@ function SeedPicker({ text, seed, onText, onApply, onCover }: { text: string; se
             apply()
           }}
         />
-        <GlassButton material="tinted" disabled={bad} className="w-full bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950" onClick={apply}>
+        <GlassButton material="tinted" disabled={bad} className={`w-full ${ACCENT}`} onClick={apply}>
           确定
         </GlassButton>
       </GlassPopoverContent>

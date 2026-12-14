@@ -278,6 +278,9 @@ html {
   width: 40%;
   border-radius: inherit;
   background: var(--color-sky-400);
+  @variant dark {
+    background: var(--color-sky-300);
+  }
   animation: boot-run 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 @keyframes boot-run {
@@ -350,7 +353,7 @@ html {
 }
 .thinking {
   --think-text: #0369a1;
-  --think-light: #38bdf8;
+  --think-light: #7dd3fc;
   background: linear-gradient(90deg, var(--think-text) 30%, var(--think-light) 50%, var(--think-text) 70%) 0 0 / 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;

@@ -14,6 +14,7 @@ import { launch } from "@/components/launch";
 import { type Scene, useScene } from "@/components/Scenes";
 import { uiSound } from "@/components/uiSound";
 import { useNav } from "@/components/useNav";
+import { ACCENT } from "@/components/accent";
 
 // A console's menu, the whole screen of it: a row of tiles, the picked one's own scene playing behind
 // everything (Scenes.tsx, kept for every menu), its name large, a button to start it and cards for its
@@ -123,7 +124,7 @@ export default function ConsoleMenu({
               >
                 <span
                   aria-hidden
-                  className={`pointer-events-none absolute inset-0 rounded-[26px] ring-2 ring-sky-600/80 transition-opacity duration-300 dark:ring-sky-400/80 ${on ? "opacity-100" : "opacity-0"}`}
+                  className={`pointer-events-none absolute inset-0 rounded-[26px] ring-2 ring-sky-600/80 transition-opacity duration-300 dark:ring-sky-300/80 ${on ? "opacity-100" : "opacity-0"}`}
                 />
                 {/* Its size changes at once: glass that changes size takes a new picture of the film behind it
                   on every frame, which a phone cannot keep up with (a stutter on each pick). */}
@@ -185,7 +186,7 @@ export default function ConsoleMenu({
               material="tinted"
               data-nav
               onClick={() => open(entry.start.href, tileIcon.current)}
-              className="min-w-[160px] bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950"
+              className={`min-w-[160px] ${ACCENT}`}
             >
               {entry.start.label}
             </GlassButton>
@@ -205,7 +206,7 @@ export default function ConsoleMenu({
                   onClick={(e) =>
                     open(a.href, e.currentTarget.querySelector("[data-icon]"))
                   }
-                  className="group block w-full rounded-[26px] text-left outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:focus-visible:ring-sky-400"
+                  className="group block w-full rounded-[26px] text-left outline-none focus-visible:ring-2 focus-visible:ring-sky-600 dark:focus-visible:ring-sky-300"
                 >
                   <GlassCard className="flex w-full items-center gap-3 rounded-[26px] p-3 transition-transform duration-500 ease-[cubic-bezier(.2,.8,.2,1)] group-hover:-translate-y-1 sm:w-[260px] sm:gap-4 sm:pr-6">
                     <span

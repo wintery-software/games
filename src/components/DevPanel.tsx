@@ -118,7 +118,7 @@ export default function DevPanel({ config }: { config: DevConfig }) {
                                 )}
                               </span>
                             </span>
-                            <input type="range" className="w-full accent-sky-400" min={knob.min} max={knob.max} step={knob.step} value={v} onChange={(e) => set(t, k, Number(e.target.value))} />
+                            <input type="range" className="w-full accent-sky-300" min={knob.min} max={knob.max} step={knob.step} value={v} onChange={(e) => set(t, k, Number(e.target.value))} />
                           </label>
                         )
                       })}

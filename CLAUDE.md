@@ -61,7 +61,7 @@ Every game has its own layout for each screen: a computer's, a phone held uprigh
 ## Look and copy
 
 - Follow Apple's Human Interface Guidelines.
-- Colours: slate neutrals, with the sky accent (`sky-700` light, `sky-400` dark).
+- Colours: slate neutrals, with the soft candy sky accent: fill `bg-sky-200` (light) / `bg-sky-300` (dark) with `text-sky-950`; accent text `sky-700` light, `sky-300` dark.
 - No explanatory or filler text in the UI: only what is needed. UI text is formal written Simplified Chinese.
 
 ## Checks

@@ -23,6 +23,7 @@ import { setSound, winSound } from '@/cards/sound'
 import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
 import { useSettings } from '@/components/useSettings'
+import { ACCENT } from '@/components/accent'
 
 // Blackjack, at a table on the server (worker/cards.ts): alone, or with up to six others, each on
 // their own device, invited by the table's code. The chips are the account's (worker/auth.ts).
@@ -47,7 +48,6 @@ const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另�
 type Refusal = keyof typeof REFUSAL
 
 /** The accent, for the seat whose turn it is (as the site's action buttons). */
-const ACCENT = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950'
 
 /** The card room's look, on the dev server's panel. */
 const DEV = { tunables: [cardsTuning] }
