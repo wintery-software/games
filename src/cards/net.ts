@@ -5,6 +5,8 @@ import type { Chip, Move, Phase, Snap, TableEvent } from './blackjack'
 
 /** Chips a player is given again when they have run out (an account starts with as many). */
 export const START = 1000
+/** How many times an account is given them (领取), in all. */
+export const CLAIMS = 3
 
 export type ToTable =
   /** `release`: the account's seat at another table given up first (留在本桌; worker/seats.ts). */
@@ -14,6 +16,8 @@ export type ToTable =
   | { t: 'chip'; chip: Chip; off?: boolean }
   | { t: 'clear' }
   | { t: 'rebet'; times: 1 | 2 }
+  /** All the player's chips on their circle (as many as the limit takes). */
+  | { t: 'allIn' }
   /** Ready for the deal: with nothing on the circle, the last round's bet is put there first. */
   | { t: 'ready' }
   | { t: 'insure'; take: boolean }

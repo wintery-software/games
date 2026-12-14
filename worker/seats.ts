@@ -4,6 +4,8 @@
 // A player who would sit at one while their account is at another may give that seat up from here
 // (releaseElsewhere).
 
+import { CLAIMS } from '../src/cards/net'
+
 import type { CardTable } from './cards'
 import type { DdzTable } from './doudizhu'
 
@@ -61,6 +63,20 @@ export async function checkIn(env: SeatsEnv, at: string, id: string, chips: numb
 
 /** The account's chips written, while it is at the table `at`. */
 export const writeChips = (env: SeatsEnv, at: string, id: string, chips: number) => env.DB.prepare('UPDATE users SET chips = ? WHERE id = ? AND at = ?').bind(chips, id, at)
+
+/**
+ * The account given chips again (领取), having run out: one of its CLAIMS taken, if it has one left. How many it has
+ * taken now; null for none left. (The table gives the chips: they are its while the account sits there.)
+ */
+export async function claim(env: SeatsEnv, id: string) {
+  const row = await env.DB.prepare('UPDATE users SET claims = claims + 1 WHERE id = ? AND claims < ? RETURNING claims').bind(id, CLAIMS).first<{ claims: number }>()
+  return row?.claims ?? null
+}
+
+/** The claim given back: the chips were not given after all. */
+export async function unclaim(env: SeatsEnv, id: string) {
+  await env.DB.prepare('UPDATE users SET claims = claims - 1 WHERE id = ? AND claims > 0').bind(id).run()
+}
 
 // ── The dev panel's chips ────────────────────────────────────────────────────
 

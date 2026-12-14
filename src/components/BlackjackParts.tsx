@@ -1,6 +1,8 @@
 // What the single-player and online blackjack pages share: a total, an action button, money.
 
-import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+
+import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton } from '@/components/liquid-glass'
 import { score, type Outcome, type Snap } from '@/cards/blackjack'
@@ -35,7 +37,44 @@ export function Total({ label, cards, outcome, active, dealer }: { label: string
 
 const TINT = { go: 'bg-emerald-400 text-emerald-950', stop: 'bg-rose-500 text-white' }
 
-export function Action({ children, onClick, disabled, tinted, stop, hint }: { children: ReactNode; onClick: () => void; disabled?: boolean; tinted?: boolean; stop?: boolean; hint?: string }) {
+type Icon = Parameters<typeof HugeiconsIcon>[0]['icon']
+
+/** An action: its label, or (`icon` and `label`, with `iconOnly`) its icon alone, round, the label said to a screen reader. */
+export function Action({
+  children,
+  onClick,
+  disabled,
+  tinted,
+  stop,
+  hint,
+  icon,
+  label,
+  iconOnly,
+}: {
+  children: ReactNode
+  onClick: () => void
+  disabled?: boolean
+  tinted?: boolean
+  stop?: boolean
+  hint?: string
+  icon?: Icon
+  label?: string
+  iconOnly?: boolean
+}) {
+  if (iconOnly && icon)
+    return (
+      <GlassButton
+        size="lg"
+        material={tinted || stop ? 'tinted' : 'clear'}
+        className={`w-12 !px-0 ${stop ? TINT.stop : tinted ? TINT.go : ''}`}
+        disabled={disabled}
+        onClick={onClick}
+        aria-keyshortcuts={hint}
+        aria-label={label}
+        title={label}
+        icon={<HugeiconsIcon icon={icon} />}
+      />
+    )
   return (
     <GlassButton
       size="lg"
@@ -47,5 +86,34 @@ export function Action({ children, onClick, disabled, tinted, stop, hint }: { ch
     >
       {children}
     </GlassButton>
+  )
+}
+
+/**
+ * A row of actions, with their labels where it has the room for them (`room`: the width it may take, CSS px), else
+ * each its icon alone (a narrow phone; the column held sideways). `actions(iconOnly)` makes the row either way.
+ */
+export function ActionRow({ actions, room }: { actions: (iconOnly: boolean) => ReactNode; room: () => number }) {
+  const probe = useRef<HTMLDivElement>(null)
+  const [fits, setFits] = useState(true)
+  useLayoutEffect(() => {
+    const check = () => setFits(!!probe.current && probe.current.offsetWidth <= room())
+    check()
+    const seen = new ResizeObserver(check)
+    if (probe.current) seen.observe(probe.current)
+    addEventListener('resize', check)
+    return () => {
+      seen.disconnect()
+      removeEventListener('resize', check)
+    }
+  })
+  return (
+    <div className="relative flex justify-center gap-2.5">
+      {/* The row with its labels, out of sight: the width it would take. */}
+      <div ref={probe} aria-hidden inert className="pointer-events-none invisible absolute top-0 left-0 flex w-max gap-2.5">
+        {actions(false)}
+      </div>
+      {actions(!fits)}
+    </div>
   )
 }

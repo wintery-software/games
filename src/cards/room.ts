@@ -81,6 +81,8 @@ const BANK_STEP = 45
 const BANK_X0_COMPACT = -68
 /** Tallest a stack of the player's own gets before another is started beside it. */
 const BANK_STACK = 20
+/** Between the chips the dealer counts out to a player given chips again (领取), one after another (ms). */
+const REFILL_GAP_MS = 30
 
 /**
  * A card drawn from the shoe: slid out from the front of the cards in it, down under the front plate and
@@ -873,24 +875,22 @@ export class Room {
     return [...this.chips].filter(([k, list]) => k.startsWith(`${s}/bank`) && list.length && list[0].chip === chip)
   }
 
-  private bankHas(s: number, chip: Chip) {
-    return this.bankStacks(s, chip).reduce((n, [, list]) => n + list.length, 0)
+  /** A player's stacks by value, each value's in the order the table keeps them. */
+  private bankByValue(s: number) {
+    const by = new Map<Chip, [string, ChipObj[]][]>()
+    for (const [k, list] of this.chips) {
+      if (!k.startsWith(`${s}/bank`) || !list.length) continue
+      const of = by.get(list[0].chip)
+      if (of) of.push([k, list])
+      else by.set(list[0].chip, [[k, list]])
+    }
+    return by
   }
 
   private bankSum(s: number) {
     let n = 0
     for (const [k, list] of this.chips) if (k.startsWith(`${s}/bank`)) for (const c of list) n += c.chip
     return n
-  }
-
-  /** Off the top of the player's last stack of this value. */
-  private takeBank(s: number, chip: Chip): ChipObj | undefined {
-    const stacks = this.bankStacks(s, chip)
-    const [key, list] = stacks[stacks.length - 1] ?? []
-    if (!key || !list) return undefined
-    const c = list.pop()
-    if (!list.length) this.chips.delete(key)
-    return c
   }
 
   /** Onto the player's stacks: one of its value with room, or a new one in the first free place. */
@@ -915,22 +915,40 @@ export class Room {
     const chips: ChipObj[] = []
     let left = amount
     let lead = 0
-    for (let guard = 0; left > 0 && guard < 24; guard++) {
-      const fits = [...CHIPS].reverse().find((v) => v <= left && this.bankHas(s, v) > 0)
-      if (fits) {
-        chips.push(this.takeBank(s, fits)!)
-        left -= fits
-        continue
+    // The player's stacks of each value, in their order, read once (and again after change, which adds to them):
+    // a chip is taken off the top of the last of its value. Each value as many at once as fit, largest first, so the
+    // work is the chips taken and a step a value, however much is bet (all in, to the limit).
+    let stacks = this.bankByValue(s)
+    const take = (v: Chip) => {
+      const of = stacks.get(v)!
+      const [key, list] = of[of.length - 1]
+      const c = list.pop()!
+      if (!list.length) {
+        this.chips.delete(key)
+        of.pop()
       }
-      const big = CHIPS.find((v) => v > left && this.bankHas(s, v) > 0)
+      return c
+    }
+    const count = (v: Chip) => (stacks.get(v) ?? []).reduce((n, [, list]) => n + list.length, 0)
+    // At most once a value: change is always into smaller ones.
+    for (let round = 0; left > 0 && round <= CHIPS.length; round++) {
+      for (let i = CHIPS.length - 1; i >= 0 && left > 0; i--) {
+        const v = CHIPS[i]
+        const n = Math.min(count(v), Math.floor(left / v))
+        for (let k = 0; k < n; k++) chips.push(take(v))
+        left -= n * v
+      }
+      if (left <= 0) break
+      const big = CHIPS.find((v) => v > left && count(v) > 0)
       if (!big) break
       // The dealer takes it and counts back its worth: what is still to bet in chips that make it, the rest as large as fit.
-      const c = this.takeBank(s, big)!
+      const c = take(big)
       const t = t0 + lead
       this.toTray(c, t, instant)
       const back = [...chipsFor(big - left), ...chipsFor(left)]
       back.forEach((v, k) => this.toBank(s, this.takeTray(v, t + 320, instant), t + 320 + k * 30, instant))
       lead += 320 + back.length * 30 + 420
+      stacks = this.bankByValue(s)
     }
     // (Only if the stacks were short of the bankroll, which they never are.)
     for (const v of chipsFor(left)) chips.push(this.newChip(v, this.bankTop(s, v)))
@@ -1360,6 +1378,12 @@ export class Room {
       if (moved && s === moved[1]) continue
       if (!seat) {
         for (const k of [...this.chips.keys()]) if (k.startsWith(`${s}/`)) this.chips.delete(k)
+      } else if (e.kind === 'refill' && !instant && prev?.seats[s] && seat.bankroll > this.bankSum(s)) {
+        // Given chips again (领取): the dealer counts them out of the tray onto the player's stacks, one after another.
+        let k = 0
+        for (const [chip, count] of bankChips(seat.bankroll - this.bankSum(s)))
+          for (let i = 0; i < count; i++, k++) this.toBank(s, this.takeTray(chip, now + pause, false), at(pause + k * REFILL_GAP_MS, 420), false)
+        if (this.o.sound !== false) for (let i = 0; i < k; i += 4) chipSound(i + 4 >= k ? 2 : 1, pause + i * REFILL_GAP_MS + 380)
       } else if (instant || !prev?.seats[s] || (e.kind === 'seat' && this.bankSum(s) !== seat.bankroll)) this.setBank(s, seat.bankroll)
     }
     const fromTray = e.kind === 'settle' || (e.kind === 'insurance' && snap.seats.some((x) => x && x.insuranceWin > 0))
@@ -1849,12 +1873,16 @@ export class Room {
   }
 }
 
+/** Of each value but the largest, at least this many in a player's stacks, as far as their chips go (see bankChips). */
+const HANDFUL = 6
+
 /**
  * How a player stacks their chips: of each value but the largest, enough to make change and a
  * handful more (so there is some of everything to bet with), and the rest in the largest that fit.
+ * A step a value, each count worked out at once (no chip counted one at a time).
  */
 export function bankChips(amount: number): [Chip, number][] {
-  let left = Math.floor(amount)
+  let left = Math.max(0, Math.floor(amount))
   const out: [Chip, number][] = []
   for (let i = 0; i < CHIPS.length; i++) {
     const d = CHIPS[i]
@@ -1863,7 +1891,9 @@ export function bankChips(amount: number): [Chip, number][] {
     if (!next) n = Math.floor(left / d)
     else {
       n = Math.floor((left % next) / d)
-      while (n < 6 && left - n * d >= next) n += next / d
+      // Short of a handful: as few whole `next`s more of it as make one, as far as the amount goes.
+      const r = next / d
+      if (n < HANDFUL) n += Math.min(Math.ceil((HANDFUL - n) / r), Math.floor((left - n * d) / next)) * r
     }
     if (n) out.push([d, n])
     left -= n * d

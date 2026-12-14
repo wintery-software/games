@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { advise, Blackjack, chipsFor, hidden, score, Table, type EventKind } from '../src/cards/blackjack'
+import { advise, Blackjack, chipsFor, hidden, LIMIT, score, Table, type EventKind } from '../src/cards/blackjack'
 import { seeded, Shoe, type Card, type Rank, type Suit } from '../src/cards/deck'
 
 const c = (rank: Rank, suit: Suit = 's', id = 0): Card => ({ rank, suit, id })
@@ -191,6 +191,34 @@ describe('a round', () => {
     // Basic strategy loses about half a percent: well within ±15% of 100,000 wagered.
     expect(Math.abs(g.bankroll - 1e7)).toBeLessThan(15000)
     expect(Number.isInteger(g.bankroll)).toBe(true)
+  })
+})
+
+describe('all in, and chips given again', () => {
+  test('all in: every chip on the circle, what is on it already counted; as many as the limit takes; not in a round', () => {
+    const t = new Table({ shoe: rigged([10, 9, 6, 7, 8, 10]) })
+    t.sit(6, 1500)
+    t.addChip(6, 100)
+    expect(t.allIn(6)).toBe(true)
+    expect(t.bet(6)).toBe(1500)
+    expect(t.seats[6]!.bankroll).toBe(0)
+    expect(t.canAllIn(6)).toBe(false)
+    t.sit(2, LIMIT + 700)
+    expect(t.allIn(2)).toBe(true)
+    expect(t.bet(2)).toBe(LIMIT)
+    expect(t.seats[2]!.bankroll).toBe(700)
+    expect(t.allIn(2)).toBe(false)
+    t.deal()
+    expect(t.allIn(2)).toBe(false)
+  })
+
+  test("chips given again: the seat's bankroll, as its own event (the room counts them out of the tray)", () => {
+    const t = new Table({ shoe: rigged([]) })
+    t.sit(6, 0)
+    t.drain()
+    expect(t.refill(6, 1000)).toBe(true)
+    expect(t.seats[6]!.bankroll).toBe(1000)
+    expect(t.drain().map((e) => e.kind)).toEqual(['refill'])
   })
 })
 

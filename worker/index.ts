@@ -86,6 +86,12 @@ export default {
       if (chips === null) return Response.json({ error: 'not seated' }, { status: 409 })
       return Response.json({ user: { ...user, chips } })
     }
+    // The dev panel's 领取 claims, all given back: on a local server only.
+    if (url.pathname === '/api/dev/claims' && request.method === 'POST') {
+      if (!env.DEV_ORIGINS) return new Response('Not found', { status: 404 })
+      await env.DB.prepare('UPDATE users SET claims = 0 WHERE id = ?').bind(user.id).run()
+      return Response.json({ user: { ...user, claims: 0 } })
+    }
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       const asked = (await request.json().catch(() => ({}))) as { clock?: unknown; assist?: unknown }
       const clock = typeof asked.clock === 'number' && ROOM_CLOCKS.includes(asked.clock) ? asked.clock : 30

@@ -22,7 +22,7 @@ import { BASE, SEATS, Table, hidden, type TableEvent, type TableState } from '..
 import { BID_MS, STEP_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '../src/cards/ddzNet'
 import { START } from '../src/cards/net'
 import { isUserId } from '../src/game/net'
-import { DDZ, checkIn, checkOut, chipsAfter, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type SeatsEnv } from './seats'
+import { DDZ, checkIn, checkOut, chipsAfter, claim, unclaim, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type SeatsEnv } from './seats'
 
 const READY_MS = 20_000
 /** A robot's pause before it moves, as a player would (ms). */
@@ -64,6 +64,8 @@ export class DdzTable extends DurableObject<SeatsEnv> {
   table: Table | null = null
   /** Accounts on their way onto or off this table's seats (their D1 row being written): still this table's. */
   private moving = new Set<string>()
+  /** Accounts whose claim of chips (领取) is being written. */
+  private claiming = new Set<string>()
 
   constructor(ctx: DurableObjectState, env: SeatsEnv) {
     super(ctx, env)
@@ -205,8 +207,19 @@ export class DdzTable extends DurableObject<SeatsEnv> {
       ws.serializeAttachment({ ...(ws.deserializeAttachment() as object | null), left: true })
       await this.giveUp(seat)
     } else if (msg.t === 'refill') {
-      if (table.live || (table.chips[seat] ?? 0) >= BASE) return
-      table.setChips(seat, (table.chips[seat] ?? 0) + START)
+      // Out of chips between deals, and with a claim left on the account (one at a time: a second tap meanwhile asks for nothing).
+      const broke = (s: number) => !table.live && (table.chips[s] ?? 0) < BASE
+      if (!broke(seat) || this.claiming.has(id)) return
+      this.claiming.add(id)
+      try {
+        if ((await claim(this.env, id)) === null) return
+        // (Still out of chips, and still sat here.)
+        const now = saved.ids.indexOf(id)
+        if (now < 0 || !broke(now)) return await unclaim(this.env, id)
+        table.setChips(now, (table.chips[now] ?? 0) + START)
+      } finally {
+        this.claiming.delete(id)
+      }
     } else if (msg.t === 'level') {
       if (table.live || !DDZ_LEVELS.includes(msg.level)) return
       saved.level = msg.level

@@ -5,7 +5,8 @@ import { useSyncExternalStore } from 'react'
 
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 
-export type User = { id: string; name: string; chips: number }
+/** `claims`: how many times the account has been given chips again (领取; CLAIMS at most). */
+export type User = { id: string; name: string; chips: number; claims: number }
 type State = { user: User | null; google: boolean; dev?: boolean; asking?: Asking | null }
 /** A game asked for while signed out: where it is, and what opens it once signed in. */
 type Asking = { href: string; then: () => void }
@@ -144,6 +145,18 @@ export async function rename(name: string): Promise<boolean> {
 export async function changeChips(change: { set: number } | { add: number }) {
   try {
     const res = await post('/api/dev/chips', change)
+    if (!res.ok) return false
+    set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** On a local server: the account's claims of chips (领取) all given back (the dev panel). */
+export async function resetClaims() {
+  try {
+    const res = await post('/api/dev/claims')
     if (!res.ok) return false
     set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
     return true

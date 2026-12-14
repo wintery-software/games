@@ -18,7 +18,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { CHIPS, SEAT_COUNT, Table, hidden, type Chip, type TableEvent, type TableState } from '../src/cards/blackjack'
 import { START, type FromTable, type Info, type ToTable } from '../src/cards/net'
 import { isUserId } from '../src/game/net'
-import { checkIn, checkOut, chipsAfter, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type SeatsEnv } from './seats'
+import { checkIn, checkOut, chipsAfter, claim, unclaim, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type SeatsEnv } from './seats'
 
 const BET_MS = 15_000
 const INSURANCE_MS = 10_000
@@ -61,6 +61,8 @@ export class CardTable extends DurableObject<TableEnv> {
   table: Table | null = null
   /** Accounts on their way onto or off this table's seats (their D1 row being written): still this table's. */
   private moving = new Set<string>()
+  /** Accounts whose claim of chips (领取) is being written. */
+  private claiming = new Set<string>()
 
   constructor(ctx: DurableObjectState, env: TableEnv) {
     super(ctx, env)
@@ -232,6 +234,9 @@ export class CardTable extends DurableObject<TableEnv> {
     } else if (msg.t === 'clear') {
       if (!table.clearBet(seat)) return
       saved.ready[seat] = false
+    } else if (msg.t === 'allIn') {
+      if (!table.allIn(seat)) return
+      saved.ready[seat] = false
     } else if (msg.t === 'rebet') {
       if ((msg.times !== 1 && msg.times !== 2) || !table.rebet(seat, msg.times)) return
       saved.ready[seat] = false
@@ -249,8 +254,21 @@ export class CardTable extends DurableObject<TableEnv> {
         : false
       if (!ok) return
     } else if (msg.t === 'refill') {
-      const s = table.seat(seat)
-      if (!s || s.bankroll + table.bet(seat) >= CHIPS[0] || !table.refill(seat, START)) return
+      // Out of chips, and with a claim left on the account (one at a time: a second tap meanwhile asks for nothing).
+      const broke = (s: number) => {
+        const v = table.seat(s)
+        return !!v && v.bankroll + table.bet(s) < CHIPS[0]
+      }
+      if (!broke(seat) || this.claiming.has(id)) return
+      this.claiming.add(id)
+      try {
+        if ((await claim(this.env, id)) === null) return
+        // (Still out of chips, in the seat it may have moved from meanwhile.)
+        const now = saved.ids.indexOf(id)
+        if (now < 0 || !broke(now) || !table.refill(now, START)) return await unclaim(this.env, id)
+      } finally {
+        this.claiming.delete(id)
+      }
     } else return
 
     // The first chip of a new round clears the last one away: nobody is ready for it yet.

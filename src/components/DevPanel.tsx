@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 
-import { changeChips, refreshAccount, useAccount } from '@/components/account'
+import { changeChips, refreshAccount, resetClaims, useAccount } from '@/components/account'
+import { CLAIMS } from '@/cards/net'
 import { fpsShown, setFpsShown } from '@/game/devFps'
 import type { DevConfig, Tunable } from '@/game/tunable'
 
@@ -216,6 +217,23 @@ export default function DevPanel({ config }: { config: DevConfig }) {
                 </button>
                 <button type="button" className={button} disabled={typed === null || changing} onClick={() => void change({ set: typed! })}>
                   设为
+                </button>
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-2">
+                <span className="tabular-nums">
+                  已领取 {user.claims}/{CLAIMS} 次
+                </span>
+                <button
+                  type="button"
+                  className={button}
+                  disabled={!user.claims || changing}
+                  onClick={async () => {
+                    setChanging(true)
+                    setChipsStatus((await resetClaims()) ? '' : '重置失败')
+                    setChanging(false)
+                  }}
+                >
+                  重置领取次数
                 </button>
               </div>
               {chipsStatus && <p className="mt-1 text-slate-400">{chipsStatus}</p>}

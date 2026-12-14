@@ -22,7 +22,8 @@ import { BID_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '@/cards
 import { predict, sameStep } from '@/cards/ddzPredict'
 import { BASE, SEATS, readAs, canPlay, type Combo, type Snap, type TableEvent } from '@/cards/doudizhu'
 import type { Card } from '@/cards/deck'
-import { START } from '@/cards/net'
+import { CLAIMS, START } from '@/cards/net'
+import { refreshAccount, useAccount } from '@/components/account'
 import { along, swept } from '@/cards/sweep'
 import { createDdz, ddzToGoBackTo, lastDdz } from '@/cards/online'
 import { bidSound, selectSound, setSound, winSound } from '@/cards/sound'
@@ -55,9 +56,10 @@ const FAN = [-24, -6, 12]
  * same label all along: a new number shows at once, not coming in as a button's new label does (GlassSwap). Each
  * digit in a slot of its own, one figure wide, centred: the tens stay put while the units change.
  */
-const ClockFace = createContext({ left: 0 })
+const ClockFace = createContext<{ left: number | null }>({ left: 0 })
 function ClockDigits() {
   const { left } = useContext(ClockFace)
+  if (left === null) return null
   return (
     <span className="flex">
       {Array.from(String(left), (d, i) => (
@@ -376,6 +378,9 @@ export default function DouDizhu() {
   const mayPass = myTurn && phase === 'play' && !!against
   const chips = seat >= 0 ? (snap?.chips[seat] ?? null) : null
   const broke = seat >= 0 && !live && chips !== null && chips < BASE
+  // How many of the account's claims (领取) are taken: asked again as the chips run out, and once more chips came.
+  const claims = useAccount().user?.claims ?? 0
+  useEffect(() => void refreshAccount(), [broke])
   const player = seat >= 0 ? info?.players[seat] : null
 
   const playChosen = () => {
@@ -474,6 +479,9 @@ export default function DouDizhu() {
   /** The turn's clock, in the middle of the table (whoever's turn it is). */
   // (Never more than the whole clock: it starts once the last moves have been shown, and the message took a while.)
   const turnLeft = left !== null && info?.clock && info.clock.kind !== 'ready' && info.turn >= 0 ? Math.min(left, (info.clock.kind === 'bid' ? BID_MS : TURN_MS) / 1000) : null
+  // Its number only while the turn is on: gone the moment it ends (a move made, the table showing one, the time up), the
+  // next one's once its turn starts, the moves before it shown.
+  const clockShown = turnLeft !== null && turnLeft > 0 && idle && !waiting && snap?.turn === info?.turn
 
   // The robots' level, chosen between deals while a robot sits at the table.
   const levelShown = seat >= 0 && !live && !broke && !!info?.players.some((p) => !p)
@@ -560,8 +568,8 @@ export default function DouDizhu() {
       )}
 
       {broke && (
-        <Action tinted onClick={() => send({ t: 'refill' })}>
-          领取 {money(START)} 筹码
+        <Action tinted onClick={() => send({ t: 'refill' })} disabled={claims >= CLAIMS}>
+          领取 {money(START)} 筹码 ({claims}/{CLAIMS})
         </Action>
       )}
 
@@ -661,8 +669,8 @@ export default function DouDizhu() {
               <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: at.x, top: at.y }} aria-live="off">
                 {/* A round glass button as the kit draws one, clear over the table (redrawn as plays land under it: clockGlass);
                     a tap on it does nothing but the glass's own answer. On the player's turn, tinted glass in the accent, its arrow in the same colour. */}
-                <ClockFace value={{ left: turnLeft }}>
-                  <GlassButton ref={clockGlass} size="lg" material={myTurn ? 'tinted' : 'clear'} className={`pointer-events-auto w-12 !px-0 font-num text-[19px] font-bold ${myTurn ? ACCENT : ''}`} onClick={() => {}} aria-label={`剩余 ${turnLeft} 秒`}>
+                <ClockFace value={{ left: clockShown ? turnLeft : null }}>
+                  <GlassButton ref={clockGlass} size="lg" material={myTurn ? 'tinted' : 'clear'} className={`pointer-events-auto w-12 !px-0 font-num text-[19px] font-bold ${myTurn ? ACCENT : ''}`} onClick={() => {}} aria-label={clockShown ? `剩余 ${turnLeft} 秒` : '倒计时'}>
                     <ClockDigits />
                   </GlassButton>
                 </ClockFace>

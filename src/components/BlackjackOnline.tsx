@@ -1,12 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { CenterFocusIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, CenterFocusIcon, Coins02Icon, RepeatIcon, Tick02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
-import { Action, OUTCOME, TONE, Total, money } from '@/components/BlackjackParts'
+import { Action, ActionRow, OUTCOME, TONE, Total, money } from '@/components/BlackjackParts'
+import { refreshAccount, useAccount } from '@/components/account'
 import { CardArt, ChipArt } from '@/components/CardArt'
 import RoomCanvas from '@/components/RoomCanvas'
 import GameBase from '@/components/GameBase'
@@ -16,7 +17,7 @@ import { isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { go, holdScreen, SCREENS } from '@/components/nav'
 import { CHIPS, DEAL_ORDER, LIMIT, SOLO, score, type Chip, type Move, type SeatView, type Snap, type TableEvent } from '@/cards/blackjack'
 import type { FromTable, Info, ToTable } from '@/cards/net'
-import { START } from '@/cards/net'
+import { CLAIMS, START } from '@/cards/net'
 import { createTable, lastTable, seatName, tableToGoBackTo } from '@/cards/online'
 import type { Room } from '@/cards/room'
 import { setSound, winSound } from '@/cards/sound'
@@ -43,6 +44,8 @@ import { ACCENT } from '@/components/accent'
 const CONTROLS = 152
 /** The controls' column on a phone held sideways (CSS px, besides the screen's edge). */
 const SIDE = 236
+/** What GameBase's foot keeps of the screen's width beside its middle, upright: its padding and the gaps of its columns (CSS px). */
+const FOOT_PAD = 40
 
 const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在另一张牌桌入座', later: '另一张牌桌的本局结束后即可入座' } as const
 type Refusal = keyof typeof REFUSAL
@@ -318,7 +321,7 @@ export default function BlackjackOnline() {
       cheered.current = true
       winSound()
     }
-    if (e.kind === 'clear' || e.kind === 'bet' || e.kind === 'unbet' || e.kind === 'seat') {
+    if (e.kind === 'clear' || e.kind === 'bet' || e.kind === 'unbet' || e.kind === 'seat' || e.kind === 'refill') {
       cheered.current = false
       setNet(null)
       before.current = s.bankroll + (s.hands[0]?.stake ?? 0)
@@ -346,6 +349,9 @@ export default function BlackjackOnline() {
   const myTurn = idle && phase === 'play' && info?.turn === seat && seat >= 0
   const asked = idle && !!player?.asked
   const broke = !!mine && betting && !dealt && mine.bankroll + myBet < CHIPS[0]
+  // How many of the account's claims (领取) are taken: asked again as the chips run out, and once more chips came.
+  const claims = useAccount().user?.claims ?? 0
+  useEffect(() => void refreshAccount(), [broke])
 
   const canBet = (chip: number) => !!mine && betting && mine.bankroll >= chip && myBet + chip <= LIMIT
   /** The player's own chips on the felt, and the stack on their circle, are what they bet with. */
@@ -505,23 +511,48 @@ export default function BlackjackOnline() {
       )}
 
       {mine && betting && !broke && !dealt && (
-        <div className="flex flex-wrap justify-center gap-2.5">
-          {myBet ? (
-            <Action onClick={() => send({ t: 'clear' })} disabled={!!player?.ready}>撤回下注</Action>
-          ) : (
-            <Action onClick={() => send({ t: 'rebet', times: 2 })} disabled={!lastBet || mine.bankroll < lastBet * 2}>{lastBet ? `双倍下注 ${money(lastBet * 2)}` : '双倍下注'}</Action>
-          )}
-          <Action tinted onClick={() => send({ t: 'ready' })} disabled={!!player?.ready || (!myBet && (!lastBet || mine.bankroll < lastBet))} hint="Enter">
-            {player?.ready ? '已准备' : myBet || !lastBet ? '准备' : `重复下注 ${money(lastBet)}`}
-          </Action>
-        </div>
+        // Held sideways, or on a narrow phone, where the labels do not fit in one row: each action its icon alone.
+        <ActionRow
+          room={() => (isLandscapePhone() ? SIDE : document.documentElement.clientWidth - FOOT_PAD)}
+          actions={(iconOnly) => {
+            const ready = player?.ready ? '已准备' : myBet || !lastBet ? '准备' : `重复下注 ${money(lastBet)}`
+            const double = lastBet ? `双倍下注 ${money(lastBet * 2)}` : '双倍下注'
+            return (
+              <>
+                {myBet ? (
+                  <Action onClick={() => send({ t: 'clear' })} disabled={!!player?.ready} icon={Undo02Icon} label="撤回下注" iconOnly={iconOnly}>
+                    撤回下注
+                  </Action>
+                ) : (
+                  <Action onClick={() => send({ t: 'rebet', times: 2 })} disabled={!lastBet || mine.bankroll < lastBet * 2} icon={ArrowUpDoubleIcon} label={double} iconOnly={iconOnly}>
+                    {double}
+                  </Action>
+                )}
+                <Action onClick={() => send({ t: 'allIn' })} disabled={!!player?.ready || mine.bankroll < CHIPS[0] || myBet >= LIMIT} icon={Coins02Icon} label="全押" iconOnly={iconOnly}>
+                  全押
+                </Action>
+                <Action
+                  tinted
+                  onClick={() => send({ t: 'ready' })}
+                  disabled={!!player?.ready || (!myBet && (!lastBet || mine.bankroll < lastBet))}
+                  hint="Enter"
+                  icon={myBet || !lastBet ? Tick02Icon : RepeatIcon}
+                  label={ready}
+                  iconOnly={iconOnly}
+                >
+                  {ready}
+                </Action>
+              </>
+            )
+          }}
+        />
       )}
 
       {broke && (
         <div className="flex flex-col items-center gap-2.5">
           <span className="text-[14px] text-white/80">筹码已输光</span>
-          <Action tinted onClick={() => send({ t: 'refill' })}>
-            领取 {money(START)} 筹码
+          <Action tinted onClick={() => send({ t: 'refill' })} disabled={claims >= CLAIMS}>
+            领取 {money(START)} 筹码 ({claims}/{CLAIMS})
           </Action>
         </div>
       )}
