@@ -9,6 +9,7 @@ import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigg
 import { Action, ActionRow, OUTCOME, TONE, Total, money } from '@/components/BlackjackParts'
 import { refreshAccount, useAccount } from '@/components/account'
 import { CardArt, ChipArt } from '@/components/CardArt'
+import Chips from '@/components/Chips'
 import RoomCanvas from '@/components/RoomCanvas'
 import GameBase from '@/components/GameBase'
 import { useReconnecting } from '@/components/status'
@@ -24,7 +25,6 @@ import { setSound, winSound } from '@/cards/sound'
 import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
 import { useSettings } from '@/components/useSettings'
-import { ACCENT } from '@/components/accent'
 
 // Blackjack, at a table on the server (worker/cards.ts): alone, or with up to six others, each on
 // their own device, invited by the table's code. The chips are the account's (worker/auth.ts).
@@ -81,11 +81,11 @@ function handsLine(seat: SeatView) {
 /** Another player's seat: a button in the row, opening into their cards. */
 function SeatButton({ name, seat, playing, online, ready, left }: { name: string; seat: SeatView; playing: boolean; online: boolean; ready: boolean; left: number | null }) {
   const line = handsLine(seat)
-  // The seat playing in the accent, with its seconds.
+  // The seat playing in the accent, with its seconds: its words, as a popover's button is clear glass, with no fill of its own.
   const quiet = playing ? 'font-normal' : 'font-normal text-white/60'
   return (
     <GlassPopover tempo="default">
-      <GlassPopoverTrigger className={`shrink-0 gap-2 px-4 ${playing ? ACCENT : ''}`}>
+      <GlassPopoverTrigger className={`shrink-0 gap-2 px-4 ${playing ? '[&_span]:text-sky-400' : ''}`}>
         <span className={quiet}>{name}</span>
         {line}
         {!online && <span className={quiet}>离线</span>}
@@ -478,14 +478,8 @@ export default function BlackjackOnline() {
 
       {/* The money, and what the last round came to beside it. */}
       {mine && (
-        <GlassCard className="flex h-10 items-center gap-2 rounded-full px-4">
-          <ChipArt chip={100} size={20} />
-          <span className="text-[15px] font-semibold tabular-nums">{money(mine.bankroll)}</span>
-          {net !== null && (
-            <span className={`rise text-[15px] font-semibold tabular-nums ${net > 0 ? 'text-emerald-300' : net < 0 ? 'text-rose-300' : 'text-slate-200'}`}>
-              {net > 0 ? `+${money(net)}` : net < 0 ? `−${money(-net)}` : '±$0'}
-            </span>
-          )}
+        <GlassCard className="flex h-10 items-center rounded-full px-4 text-[15px] font-semibold tabular-nums">
+          <Chips chips={mine.bankroll} net={net} money={money} size={20} />
         </GlassCard>
       )}
 

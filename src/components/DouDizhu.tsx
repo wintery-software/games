@@ -8,7 +8,8 @@ import { LEVEL_TONE, LevelFace, LevelMenu, LevelSelect } from '@/components/Leve
 import { LEVEL_NAME, type Level } from '@/game/ai'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { Action } from '@/components/BlackjackParts'
-import { CardArt, ChipArt } from '@/components/CardArt'
+import { CardArt } from '@/components/CardArt'
+import Chips from '@/components/Chips'
 import DdzCanvas from '@/components/DdzCanvas'
 import GameBase from '@/components/GameBase'
 import { useReconnecting } from '@/components/status'
@@ -528,14 +529,13 @@ export default function DouDizhu() {
           <span className={`rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold ${snap.landlord === seat ? 'text-amber-300' : ''}`}>{snap.landlord === seat ? '地主' : '农民'}</span>
         )}
         {chips !== null && (
-          <span className="flex items-center gap-1.5 rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">
-            <ChipArt chip={100} size={18} />
-            {money(chips)}
+          <span className="flex items-center rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">
+            <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" />
           </span>
         )}
         {mine !== null && (
           <span className={`rise rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums ${won ? 'text-emerald-300' : 'text-rose-300'}`}>
-            {won ? '胜' : '负'} {mine > 0 ? `+${money(mine)}` : mine < 0 ? `−${money(-mine)}` : '±0'} · ×{result!.times}
+            {won ? '胜' : '负'} · ×{result!.times}
             {result!.spring && ` · ${result!.spring === 'spring' ? '春天' : '反春'}`}
           </span>
         )}
