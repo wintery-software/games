@@ -3,6 +3,11 @@ import type { ReactNode } from 'react'
 import { ACCENT } from '@/components/accent'
 import { GlassCard } from '@/components/liquid-glass'
 
+/** The clear pill's tint (the kit's card: 0.62 over a dark page): more of the table through it, so it reads as glass. */
+export const CLEAR_TINT = 0.3
+/** The clear pill's light: the card's own has none, so it read as a flat dark pill; with the kit's light on its rim it reads as glass. */
+export const CLEAR_OPTICS = { light: 1, cursorLight: false }
+
 /**
  * A word or a number on its own, in a row of the game's status (a total, a side, a result, a clock): a pill of the
  * kit's glass card, 40 px high as the controls' rows are. `lit`, the accent's tinted glass, its text all in the
@@ -10,7 +15,7 @@ import { GlassCard } from '@/components/liquid-glass'
  */
 export function Pill({ children, lit, className = '', ...rest }: { children: ReactNode; lit?: boolean; className?: string } & Omit<React.HTMLAttributes<HTMLDivElement>, 'children' | 'className'>) {
   return (
-    <GlassCard material={lit ? 'tinted' : 'clear'} className={`flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-[15px] font-semibold whitespace-nowrap ${lit ? ACCENT : ''} ${className}`} {...rest}>
+    <GlassCard material={lit ? 'tinted' : 'clear'} tint={lit ? undefined : CLEAR_TINT} optics={lit ? undefined : CLEAR_OPTICS} className={`flex h-10 shrink-0 items-center gap-2 rounded-full px-4 text-[15px] font-semibold whitespace-nowrap ${lit ? ACCENT : ''} ${className}`} {...rest}>
       {children}
     </GlassCard>
   )

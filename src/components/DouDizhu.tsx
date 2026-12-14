@@ -32,7 +32,7 @@ import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
 import { ACCENT } from '@/components/accent'
 import { useSecondsLeft } from '@/components/countdown'
-import { Pill, PillPlace, tone } from '@/components/Pill'
+import { CLEAR_OPTICS, CLEAR_TINT, Pill, PillPlace, tone } from '@/components/Pill'
 
 // Dou dizhu, at a table on the server (worker/doudizhu.ts): alone with two robots, or with one or two
 // others, each on their own device, invited by the table's code. The chips are the account's.
@@ -110,7 +110,7 @@ function Other({ snap, info, seat, turn, align, stacked = false }: { snap: Snap;
     ? `flex-col ${end ? 'items-end' : 'items-start'} gap-0.5 rounded-2xl px-3 py-1.5 text-[13px]`
     : `max-sm:flex-col max-sm:gap-0.5 max-sm:rounded-2xl max-sm:px-3 max-sm:py-1.5 max-sm:text-[13px] ${end ? 'max-sm:items-end sm:flex-row-reverse' : 'max-sm:items-start'} sm:h-12 sm:items-center sm:gap-2 sm:rounded-full sm:px-4 sm:text-[15px]`
   return (
-    <GlassCard material={turn ? 'tinted' : 'clear'} className={`flex whitespace-nowrap ${flow} ${turn ? ACCENT : ''}`}>
+    <GlassCard material={turn ? 'tinted' : 'clear'} tint={turn ? undefined : CLEAR_TINT} optics={turn ? undefined : CLEAR_OPTICS} className={`flex whitespace-nowrap ${flow} ${turn ? ACCENT : ''}`}>
       <span className={`flex max-w-[8.5em] items-center gap-1.5 font-semibold ${level ? tone(turn, LEVEL_TONE[level] ?? '') : ''}`} aria-label={level ? `${name} ${LEVEL_NAME[level]}` : undefined}>
         {level && <LevelFace level={level} />}
         <span className="truncate">{name}</span>
@@ -513,7 +513,7 @@ export default function DouDizhu() {
     />
   )
   const shownPill = snap && snap.shown.length > 0 && (
-    <GlassCard className="flex items-center gap-1.5 rounded-2xl px-2.5 py-1.5">
+    <GlassCard tint={CLEAR_TINT} optics={CLEAR_OPTICS} className="flex items-center gap-1.5 rounded-2xl px-2.5 py-1.5">
       {snap.shown.map((c) => (
         <CardArt key={c.id} card={c} width={30} className="rounded-[3px]" />
       ))}
@@ -525,14 +525,17 @@ export default function DouDizhu() {
     <>
       {/* Each a pill of glass, 8 px apart (closer, glass melts into one). */}
       <div className={sideways ? 'flex flex-col items-end gap-2' : 'flex min-h-10 flex-wrap items-center justify-center gap-2'}>
-        {snap && seat >= 0 && snap.landlord >= 0 && <Pill className={snap.landlord === seat ? 'text-amber-300' : ''}>{snap.landlord === seat ? '地主' : '农民'}</Pill>}
+        {snap && seat >= 0 && snap.landlord >= 0 && <Pill>{snap.landlord === seat ? <span className="text-amber-300">地主</span> : '农民'}</Pill>}
         {chips !== null && (
           <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />
         )}
         {mine !== null && (
-          <Pill className={`rise tabular-nums ${won ? 'text-emerald-300' : 'text-rose-300'}`}>
-            {won ? '胜' : '负'} · ×{result!.times}
-            {result!.spring && ` · ${result!.spring === 'spring' ? '春天' : '反春'}`}
+          <Pill className="rise tabular-nums">
+            {/* (The colour on a span of its own: the glass's own text colour is on the pill.) */}
+            <span className={won ? 'text-emerald-300' : 'text-rose-300'}>
+              {won ? '胜' : '负'} · ×{result!.times}
+              {result!.spring && ` · ${result!.spring === 'spring' ? '春天' : '反春'}`}
+            </span>
           </Pill>
         )}
         {/* (Its place kept, with no glass, while a deal is on: the others in the row never move.) */}
@@ -722,7 +725,7 @@ export default function DouDizhu() {
           <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex items-start justify-between gap-2 px-[max(4vw,12px)]">
             {snap && info ? <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} align="left" /> : <span />}
             {snap && snap.shown.length > 0 && (
-              <GlassCard className="flex h-12 items-center gap-1.5 rounded-full px-3 max-sm:hidden">
+              <GlassCard tint={CLEAR_TINT} optics={CLEAR_OPTICS} className="flex h-12 items-center gap-1.5 rounded-full px-3 max-sm:hidden">
                 {snap.shown.map((c) => (
                   <CardArt key={c.id} card={c} width={22} className="rounded-[2px]" />
                 ))}

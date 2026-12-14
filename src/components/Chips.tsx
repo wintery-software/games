@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { ChipArt } from '@/components/CardArt'
 import { GlassCard } from '@/components/liquid-glass'
+import { CLEAR_OPTICS, CLEAR_TINT } from '@/components/Pill'
 
 // The account's chips at a table, and what the last round came to beside them: the same in every game.
 // The number turns like an odometer, one reel per digit; a digit that comes or goes opens or closes its place,
@@ -207,7 +208,7 @@ export default function Chips({ chips, net, money, size, gap = 'ml-2', className
   }).current
   // (Not `live`: like the tables' other glass, it reads what is behind it again as the scene changes, not every frame.)
   return (
-    <GlassCard className={`flex items-center rounded-full text-[15px] font-semibold tabular-nums ${className}`}>
+    <GlassCard tint={CLEAR_TINT} optics={CLEAR_OPTICS} className={`flex items-center rounded-full text-[15px] font-semibold tabular-nums ${className}`}>
       <ChipArt chip={100} size={size} />
       <Reel value={chips} format={money} className={gap} />
       {shown !== null && <Net net={shown} money={money} out={leaving} onGone={gone} />}
