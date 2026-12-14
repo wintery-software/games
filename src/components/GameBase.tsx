@@ -28,7 +28,8 @@ import { ACCENT } from '@/components/accent'
 const STATUS_GAP = 12
 
 /** An online room: its code, and the link that brings another player into it. */
-export type Room = { code: string; link: string }
+/** A room to share: its code and link; `icon`: on a narrow screen, the share icon alone (to leave the bar's middle room). */
+export type Room = { code: string; link: string; icon?: boolean }
 
 /**
  * A thing a game hands GameBase to place, in both its forms, always: as it is laid out on a phone held upright
@@ -245,10 +246,10 @@ function EndColumn({ top, middle, bottom, lift }: { top: ReactNode; middle: Reac
 /** The room's code: a tap shares its link (or copies it). */
 function RoomCode({ room }: { room: Room }) {
   return (
-    // Held sideways, in the bar's column (Bar.tsx), the icon alone.
-    <GlassButton size="lg" material="clear" className="landscape-phone:w-12 landscape-phone:!px-0" icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${room.code}`} onClick={() => share(room.link)}>
+    // Held sideways, in the bar's column (Bar.tsx), the icon alone; so too on a narrow screen with `icon`.
+    <GlassButton size="lg" material="clear" className={`landscape-phone:w-12 landscape-phone:!px-0 ${room.icon ? 'max-sm:w-12 max-sm:!px-0' : ''}`} icon={<HugeiconsIcon icon={Share03Icon} />} aria-label={`分享房间 ${room.code}`} onClick={() => share(room.link)}>
       <span className="font-normal text-slate-500 max-sm:hidden landscape-phone:hidden dark:text-slate-400">房间</span>
-      <span className="font-mono text-[17px] tracking-[0.12em] landscape-phone:hidden">{room.code}</span>
+      <span className={`font-mono text-[17px] tracking-[0.12em] landscape-phone:hidden ${room.icon ? 'max-sm:hidden' : ''}`}>{room.code}</span>
     </GlassButton>
   )
 }
