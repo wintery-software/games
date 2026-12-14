@@ -141,6 +141,26 @@ export function faceMaterial(card: Card) {
   return m
 }
 
+/**
+ * The faces `cards`, painted and handed to `gl` ahead of the deal, one while the page is idle at a time,
+ * so a deal paints and sends none (a hand of 17 at once held a frame up). The function returned stops it.
+ */
+export function warmFaces(gl: THREE.WebGLRenderer, cards: Omit<Card, 'id'>[]): () => void {
+  let i = 0
+  const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 2000 }) : setTimeout(f, 50))
+  const next = () => {
+    const card = cards[i++]
+    if (!card) return
+    const map = faceMaterial({ ...card, id: 0 }).map
+    if (map) gl.initTexture(map)
+    idle(next)
+  }
+  idle(next)
+  return () => {
+    i = cards.length
+  }
+}
+
 let back: THREE.MeshPhysicalMaterial | undefined
 export function backMaterial() {
   return (back ??= cardMaterial(texture(canvas(...CARD_PX, (g) => paintBack(g, ...CARD_PX)))))

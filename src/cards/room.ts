@@ -16,14 +16,14 @@ import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLigh
 
 import { ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, SEATS, SEAT_R, onArc } from './art'
 import { CHIPS, SEAT_COUNT, SOLO, chipsFor, type Chip, type EventKind, type SeatView, type Snap, type TableCard, type TableEvent } from './blackjack'
-import { seeded } from './deck'
+import { RANKS, SUITS, seeded } from './deck'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/game/rendering'
 import { Pacer } from '@/game/pace'
 import { Post } from '@/game/post'
 import { sceneReady } from '@/layouts/curtain'
 import { isLandscapePhone } from '@/components/layout'
 import { compileFor, quiet } from '@/game/warm'
-import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometry, chipMaterials, edgeMaterial, faceMaterial, setAnisotropy, warmChips } from './props'
+import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometry, chipMaterials, edgeMaterial, faceMaterial, setAnisotropy, warmChips, warmFaces } from './props'
 import { cardSound, chipSound } from './sound'
 import { cardsTuning } from './tuning'
 
@@ -348,6 +348,8 @@ export class Room {
   private snap: Snap | null = null
   private raf = 0
   private dirty = true
+  /** Stops painting the faces ahead (see warmFaces). */
+  private unwarm = () => {}
   private size = { w: 1, h: 1 }
   private rnd = seeded(77)
   private disposed = false
@@ -1568,6 +1570,8 @@ export class Room {
     const done = () => {
       this.compiled = true
       this.dirty = true
+      this.unwarm()
+      if (!this.disposed) this.unwarm = warmFaces(this.gl, SUITS.flatMap((suit) => RANKS.map((rank) => ({ rank, suit }))))
       // The first frame now, not at the next one asked for: the page may be being made ready out of
       // sight (launch.ts), where no frame is asked for until it is opened.
       if (!this.paused && !this.disposed) this.tick(performance.now())
@@ -1840,6 +1844,7 @@ export class Room {
 
   dispose() {
     this.disposed = true
+    this.unwarm()
     this.untune()
     this.stop()
     this.post.dispose()

@@ -15,9 +15,9 @@ import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLigh
 import { CARD_H, CARD_W } from './art'
 import { FELT, buildDdzTable } from './ddzProps'
 import { ddzTuning } from './ddzTuning'
-import { seeded, type Card } from './deck'
+import { JOKERS, RANKS, SUITS, seeded, type Card } from './deck'
 import { SEATS, type EventKind, type Snap, type TableCard, type TableEvent } from './doudizhu'
-import { CARD_T, backMaterial, buildFloor, cardGeometry, edgeMaterial, faceMaterial, setAnisotropy } from './props'
+import { CARD_T, backMaterial, buildFloor, cardGeometry, edgeMaterial, faceMaterial, setAnisotropy, warmFaces } from './props'
 import { casino } from './room'
 import { cardSound } from './sound'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/game/rendering'
@@ -148,6 +148,8 @@ export class DdzRoom {
   private chosen = new Set<number>()
   private raf = 0
   private dirty = true
+  /** Stops painting the faces ahead (see warmFaces). */
+  private unwarm = () => {}
   private size = { w: 1, h: 1 }
   private disposed = false
   private compiled = false
@@ -686,6 +688,8 @@ export class DdzRoom {
     const done = () => {
       this.compiled = true
       this.dirty = true
+      this.unwarm()
+      if (!this.disposed) this.unwarm = warmFaces(this.gl, [...SUITS.flatMap((suit) => RANKS.map((rank) => ({ rank, suit }))), ...JOKERS])
       if (!this.paused && !this.disposed) this.tick(performance.now())
     }
     void compileFor(this.gl, this.scene, this.camera, this.post.target).then(done, done)
@@ -745,6 +749,7 @@ export class DdzRoom {
 
   dispose() {
     this.disposed = true
+    this.unwarm()
     this.untune()
     this.stop()
     this.post.dispose()
