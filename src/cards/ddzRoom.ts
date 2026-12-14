@@ -802,17 +802,66 @@ export class DdzRoom {
   /** Where a card is at `time` on its move `m`: its pose and scale, and how far through the move (0 to 1). */
   private at(c: CardObj, m: Move, time: number) {
     const t = Math.min(1, Math.max(0, (time - m.t0) / m.dur))
-    const k = ease(t)
     // To where its place is now (the hand moves with the camera).
     const to = this.poseOf(c.slot)
-    const p = new THREE.Vector3().lerpVectors(m.from.p, to.p, k)
-    p.y += Math.sin(Math.PI * t) * m.lift
-    const q = new THREE.Quaternion().slerpQuaternions(m.from.q, to.q, k)
-    // Into the hand it is drawn at the hand's scale, out of it at the table's: grown or shrunk on the way.
     const hand = this.handLayout.k
     const fromHand = m.from.p.distanceTo(this.camera.position) < this.handLayout.depth * 1.6
     const toHand = c.slot.at === 'mine'
-    const s = fromHand !== toHand ? (toHand ? 1 + (hand - 1) * k : hand + (1 - hand) * k) : toHand ? hand : 1
+    if (fromHand !== toHand) return this.through(m, to, t, hand, fromHand)
+    const k = ease(t)
+    const p = new THREE.Vector3().lerpVectors(m.from.p, to.p, k)
+    p.y += Math.sin(Math.PI * t) * m.lift
+    const q = new THREE.Quaternion().slerpQuaternions(m.from.q, to.q, k)
+    return { p, q, s: toHand ? hand : 1, t }
+  }
+
+  /**
+   * A card into the hand or out of it, never through the hand's other cards: each stands a little nearer the lens
+   * than the one under it, so a card going straight between the table and its place would pass through those it
+   * overlaps. Out of the hand it first rises straight up the picture, at its own depth, till it is clear of them all
+   * (the back row and a chosen card's rise too), then goes; into the hand it comes to that place over its own, then
+   * straight down into it. Grown or shrunk on the way between the hand's scale and the table's.
+   */
+  private through(m: Move, to: Pose, t: number, hand: number, out: boolean) {
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).multiplyScalar(CARD_H * hand * (1 + ROW_RISE + CHOSEN_RISE) + 4)
+    // The share of the move spent clear of the hand's face, rising out of it or coming down into it.
+    const near = 0.3
+    const p = new THREE.Vector3()
+    const q = new THREE.Quaternion()
+    let s: number
+    if (out) {
+      const way = m.from.p.clone().add(up)
+      if (t < near) {
+        p.lerpVectors(m.from.p, way, ease(t / near))
+        q.copy(m.from.q)
+        s = hand
+      } else {
+        const u = (t - near) / (1 - near)
+        p.lerpVectors(way, to.p, ease(u))
+        p.y += Math.sin(Math.PI * u) * m.lift
+        q.slerpQuaternions(m.from.q, to.q, ease(u))
+        s = hand + (1 - hand) * ease(u)
+      }
+    } else {
+      const way = to.p.clone().add(up)
+      if (t < 1 - near) {
+        // Across the picture in the lens's own terms, at its depth early on: it comes in behind the cards over it
+        // (dealt before it: see rank) and never as near as they are. The lift up the picture, not the room's up, which
+        // would bring it nearer and farther again on the way.
+        const u = t / (1 - near)
+        const a = this.camera.worldToLocal(m.from.p.clone())
+        const b = this.camera.worldToLocal(way)
+        p.set(a.x + (b.x - a.x) * ease(u), a.y + (b.y - a.y) * ease(u) + Math.sin(Math.PI * u) * m.lift, a.z + (b.z - a.z) * ease(Math.min(1, u / 0.5)))
+        this.camera.localToWorld(p)
+        // Turned to the lens by then too: a card still tilted reaches out past its depth, into those under it.
+        q.slerpQuaternions(m.from.q, to.q, ease(Math.min(1, u / 0.5)))
+        s = 1 + (hand - 1) * ease(Math.min(1, u / 0.5))
+      } else {
+        p.lerpVectors(way, to.p, ease((t - (1 - near)) / near))
+        q.copy(to.q)
+        s = hand
+      }
+    }
     return { p, q, s, t }
   }
 
@@ -878,7 +927,10 @@ function upOf(s: Slot) {
 
 /** The order cards come out of the deck in a deal: round the seats a card at a time, then the three. */
 function rank(s: Slot) {
-  if (s.at === 'mine' || s.at === 'held') return s.i * SEATS + ('seat' in s ? s.seat : 0)
+  // The player's own from the top of the hand down (the right, the front row first): each comes in behind those
+  // already there, never through them (see through).
+  if (s.at === 'mine') return (s.n - 1 - s.i) * SEATS
+  if (s.at === 'held') return s.i * SEATS + s.seat
   if (s.at === 'bottom') return 1000 + s.i
   return 2000
 }
