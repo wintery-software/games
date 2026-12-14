@@ -4,8 +4,8 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type Reac
 
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassButton } from '@/components/liquid-glass'
-import { Pill, tone } from '@/components/Pill'
+import { GlassBadge, GlassButton } from '@/components/liquid-glass'
+import { Pill, PillPlace, tone } from '@/components/Pill'
 import { score, type Outcome, type Snap } from '@/cards/blackjack'
 
 export const OUTCOME: Record<Outcome, string> = { blackjack: 'Blackjack', win: '赢', push: '平', lose: '输', bust: '爆牌' }
@@ -18,7 +18,7 @@ export const INSETS = { top: 96, bottom: 220 }
 /** The camera in close to the play, the cards and chips large: the betting circle and the hands either side of it, the tray's edge (mm). */
 export const REACH = 470
 
-/** One total: the dealer's or a hand's, in a pill of glass: the hand being played, of two or more, lit in the accent; the winner's in green. */
+/** One total: the dealer's or a hand's, in a pill of glass: the hand being played, of two or more, lit in the accent; the winner's in a green badge. */
 export function Total({ label, cards, outcome, active, won, dealer }: { label: string; cards: Snap['dealer']; outcome?: Outcome | null; active?: boolean; won?: boolean; dealer?: boolean }) {
   const up = cards.filter((t) => t.up).map((t) => t.card)
   if (!cards.length) return null
@@ -26,15 +26,33 @@ export function Total({ label, cards, outcome, active, won, dealer }: { label: s
   // A soft hand still in play shows both totals; the dealer's is settled at 17 or more (it stands on all 17s).
   const open = dealer ? total < 17 : outcome == null
   const shown = soft && total < 21 && up.length > 1 && open ? `${total - 10}/${total}` : String(total)
-  // How it came out, in the colour alone: no word for a loss.
-  const lit = active || (won ? TINT.go : undefined)
+  const value = up.length ? shown : '—'
+  // How it came out, in the colour alone: no word for a loss. The winner's, the kit's badge: its total flowing
+  // through green glass, over the place the pill took (the row never moves).
+  if (won)
+    return (
+      <span className="relative flex shrink-0">
+        <PillPlace>
+          <span className="flex items-center gap-2">
+            <span className="text-[13px] font-normal">{label}</span>
+            <span className="text-[17px] tabular-nums">{value}</span>
+          </span>
+        </PillPlace>
+        <GlassBadge className={`absolute inset-0 !h-10 !w-full !text-[15px] tabular-nums ${TINT.go}`} dotColor={WON_DOT}>
+          {`${label} ${value}`}
+        </GlassBadge>
+      </span>
+    )
   return (
-    <Pill lit={lit}>
-      <span className={`text-[13px] font-normal ${tone(lit, 'opacity-60')}`}>{label}</span>
-      <span className="text-[17px] tabular-nums">{up.length ? shown : '—'}</span>
+    <Pill lit={active}>
+      <span className={`text-[13px] font-normal ${tone(active, 'opacity-60')}`}>{label}</span>
+      <span className="text-[17px] tabular-nums">{value}</span>
     </Pill>
   )
 }
+
+/** The square between the winner's totals as they flow: a shade of the badge's own green (emerald-700). */
+const WON_DOT = '#047857'
 
 /** Whose hand won: the player's, a win or a blackjack; the dealer's, every one of the player's hands lost. */
 export const handWon = (outcome?: Outcome | null) => outcome === 'win' || outcome === 'blackjack'
