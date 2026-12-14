@@ -564,7 +564,7 @@ export default function DouDizhu() {
             )
           })}
 
-        {/* The turn's clock, in the middle of the table, between the others' plays: a round one, its arrow at whoever's
+        {/* The turn's clock, in the middle of the table, between the others' plays: round glass, its arrow at whoever's
             turn it is; lit on the player's own turn. */}
         {snap?.phase !== 'done' &&
           turnLeft !== null &&
@@ -578,7 +578,8 @@ export default function DouDizhu() {
             arrow.current += ((((deg - arrow.current) % 360) + 540) % 360) - 180
             return (
               <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: at.x, top: at.y }} aria-live="off">
-                <GlassCard material={myTurn ? 'tinted' : 'clear'} className={`flex size-13 items-center justify-center rounded-full p-0 font-num text-[19px] font-bold ${myTurn ? ACCENT : ''}`}>
+                {/* Clear glass over the table (the cards played move under it), tinted with the accent on the player's turn. */}
+                <GlassCard live className={`flex size-13 items-center justify-center rounded-full p-0 font-num text-[19px] font-bold ${myTurn ? '[--glass-tint:var(--color-sky-700)] dark:[--glass-tint:var(--color-sky-400)]' : ''}`}>
                   {turnLeft}
                 </GlassCard>
                 <div className="absolute inset-0 transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `rotate(${arrow.current}deg)` }}>
