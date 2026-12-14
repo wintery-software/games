@@ -14,7 +14,7 @@
 import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
-import { ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, SEATS, SEAT_R, onArc } from './art'
+import { ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, SEATS, SEAT_R, courtsLoaded, onArc } from './art'
 import { CHIPS, SEAT_COUNT, SOLO, chipsFor, type Chip, type EventKind, type SeatView, type Snap, type TableCard, type TableEvent } from './blackjack'
 import { RANKS, SUITS, seeded } from './deck'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/game/rendering'
@@ -1594,6 +1594,10 @@ export class Room {
       if (!this.paused && !this.disposed) this.tick(performance.now())
     }
     void compileFor(this.gl, this.scene, this.camera, this.post.target).then(done, done)
+    // The court cards' and the jokers' pictures come a moment later (see art.ts): the table drawn again once they have.
+    void courtsLoaded().then(() => {
+      this.dirty = true
+    })
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop)
       if (this.paused || !this.compiled || this.disposed) return

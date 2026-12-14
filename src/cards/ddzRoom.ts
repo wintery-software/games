@@ -12,7 +12,7 @@
 import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
-import { CARD_H, CARD_W } from './art'
+import { CARD_H, CARD_W, courtsLoaded } from './art'
 import { FELT, buildDdzTable } from './ddzProps'
 import { ddzTuning } from './ddzTuning'
 import { JOKERS, RANKS, SUITS, seeded, type Card } from './deck'
@@ -763,6 +763,10 @@ export class DdzRoom {
       if (!this.paused && !this.disposed) this.tick(performance.now())
     }
     void compileFor(this.gl, this.scene, this.camera, this.post.target).then(done, done)
+    // The court cards' and the jokers' pictures come a moment later (see art.ts): the table drawn again once they have.
+    void courtsLoaded().then(() => {
+      this.dirty = true
+    })
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop)
       if (this.paused || !this.compiled || this.disposed) return
