@@ -40,7 +40,7 @@ export function Action({ children, onClick, disabled, tinted, stop, hint }: { ch
     <GlassButton
       size="lg"
       material={tinted || stop ? 'tinted' : 'clear'}
-      className={`min-w-[96px] max-sm:h-11 max-sm:min-w-[74px] max-sm:px-4 ${stop ? TINT.stop : tinted ? TINT.go : ''}`}
+      className={`min-w-[96px] max-sm:min-w-[74px] max-sm:px-4 ${stop ? TINT.stop : tinted ? TINT.go : ''}`}
       disabled={disabled}
       onClick={onClick}
       aria-keyshortcuts={hint}
