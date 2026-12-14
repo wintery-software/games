@@ -256,22 +256,28 @@ describe('the robots', () => {
     expect(bidFor(hand('w W 2 2 2 2 A A 3 4 5 6 7 8 9 10 J'), 3)).toBe(0)
   })
 
-  test('the hints over a play: every one beats it, the lowest first, bombs last', () => {
+  test('the hints over a play: every one beats it, a bomb not broken before the rest, bombs last', () => {
     const h = hand('3 3 5 5 9 9 K K 7 7 7 7 w W')
     const opts = options(h, read('4 4'))
     for (const o of opts) expect(canPlay(o, read('4 4'))).toBe(true)
-    expect(opts.map((o) => readAs(o)!.top)).toEqual([5, 7, 9, 13, 7, 17])
+    expect(opts.map((o) => readAs(o)!.top)).toEqual([5, 9, 13, 7, 7, 17])
     expect(opts.map((o) => readAs(o)!.kind)).toEqual(['pair', 'pair', 'pair', 'pair', 'bomb', 'rocket'])
   })
 
   const hints = (names: string, against: string | null) =>
     options(hand(names), against ? read(against) : null).map((o) => o.map((c) => valueName(value(c))).join(' '))
-  test('the hints: the lowest that beats it first, whatever it breaks', () => {
-    expect(hints('6 6 9', '5')).toEqual(['6', '9'])
-    expect(hints('8 8 8 J J', '6 6')).toEqual(['8 8', 'J J'])
-    expect(hints('7 7 7 7 Q Q Q', '5 5 5')).toEqual(['7 7 7', 'Q Q Q', '7 7 7 7'])
+  test('the hints: a lone card before one out of a pair', () => {
+    expect(hints('6 6 9', '5')).toEqual(['9', '6'])
+  })
+  test('the hints: a pair before one out of a trio, a trio before one out of a bomb', () => {
+    expect(hints('8 8 8 J J', '6 6')).toEqual(['J J', '8 8'])
+    expect(hints('7 7 7 7 Q Q Q', '5 5 5')).toEqual(['Q Q Q', '7 7 7', '7 7 7 7'])
+  })
+  test('the hints: a 2 or a joker after the plainer cards, the rocket kept whole', () => {
     expect(hints('2 9 9 w W', '8')).toEqual(['9', '2', '小王', '大王', '小王 大王'])
-    expect(hints('3 4 5 6 7 J', '3')).toEqual(['4', '5', '6', '7', 'J'])
+  })
+  test('the hints: a card out of a run of five after a lone one', () => {
+    expect(hints('3 4 5 6 7 J', '3')).toEqual(['J', '4', '5', '6', '7'])
   })
 
   test('a partner’s play is left alone', () => {
