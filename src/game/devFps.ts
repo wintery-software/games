@@ -89,23 +89,23 @@ export function devFps(on = fpsShown()) {
         ms += k * (i + 0.5) * BIN
       }
       const r = Math.round
-      // The figures white, the words round them muted.
+      // Each figure after its label: the figures white, the labels and dots muted.
       const parts: [string, string][] = [
-        [`${r(fps)}`, ' fps · avg '],
-        [`${r((frames * 1000) / total)}`, ' · min '],
-        [`${r(min)}`, ' · max '],
-        [`${r(max)}`, ' · 1% low '],
-        [`${r((1000 * n) / ms)}`, OFF.size ? ' · off ' : ''],
+        ['fps ', `${r(fps)}`],
+        [' · avg ', `${r((frames * 1000) / total)}`],
+        [' · min ', `${r(min)}`],
+        [' · max ', `${r(max)}`],
+        [' · 1% low ', `${r((1000 * n) / ms)}`],
       ]
-      if (OFF.size) parts.push([[...OFF].join(','), ''])
+      if (OFF.size) parts.push([' · off ', [...OFF].join(',')])
       el.replaceChildren(
-        ...parts.flatMap(([figure, words]) => {
-          const f = document.createElement('span')
-          f.textContent = figure
+        ...parts.flatMap(([words, figure]) => {
           const w = document.createElement('span')
           w.textContent = words
           w.style.color = MUTED
-          return [f, w]
+          const f = document.createElement('span')
+          f.textContent = figure
+          return [w, f]
         }),
       )
     }
