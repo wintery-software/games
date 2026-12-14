@@ -44,6 +44,8 @@ const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另�
 type Refusal = keyof typeof REFUSAL
 
 /** The accent, for the seat whose turn it is. */
+/** The others' cards left: three backs fanned as in a hand (degrees, round a point below them). */
+const FAN = [-24, -6, 12]
 const ACCENT = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950'
 
 const DEV = { tunables: [ddzTuning] }
@@ -533,20 +535,27 @@ export default function DouDizhu() {
             label="斗地主牌桌"
           />
         </div>
-        {/* How many cards each of the others holds, by their hand on the table. */}
+        {/* How many cards each of the others holds, by their hand on the table: three backs fanned as in a hand,
+            the number under them; smaller on a phone. */}
         {snap?.phase !== 'done' &&
           [leftSeat, right].map((s) => {
             const n = snap?.hands[s]?.length ?? 0
             const at = n ? room.current?.heldEnd(s) : null
             return (
               at && (
-                <div key={s} className="pointer-events-none absolute -translate-x-1/2" style={{ left: at.x, top: at.y + 4 }} aria-label={`${n} 张`}>
-                  <GlassCard className="rounded-full px-2.5 py-0.5 font-num text-[15px] font-bold">{n}</GlassCard>
+                <div key={s} className="pointer-events-none absolute flex w-16 origin-top -translate-x-1/2 scale-75 flex-col items-center sm:scale-100 landscape-phone:scale-75" style={{ left: at.x, top: at.y }} aria-label={`${n} 张`}>
+                  <div className="relative h-[46px] w-[62px]">
+                    {FAN.map((deg) => (
+                      <div key={deg} className="absolute top-[1px] left-[23px] flex" style={{ transform: `rotate(${deg}deg)`, transformOrigin: '13px 60px' }}>
+                        <CardArt card={null} width={26} className="rounded-[4px]" />
+                      </div>
+                    ))}
+                  </div>
+                  <span className="font-num text-[32px] leading-none font-bold text-white">{n}</span>
                 </div>
               )
             )
           })}
-
 
         {/* The turn's clock, in the middle of the table, between the others' plays: a round one, its arrow at whoever's
             turn it is; lit on the player's own turn. */}

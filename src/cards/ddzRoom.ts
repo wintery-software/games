@@ -16,7 +16,7 @@ import { CARD_H, CARD_W } from './art'
 import { FELT, buildDdzTable } from './ddzProps'
 import { ddzTuning } from './ddzTuning'
 import { JOKERS, RANKS, SUITS, seeded, type Card } from './deck'
-import { SEATS, type EventKind, type Snap, type TableCard, type TableEvent } from './doudizhu'
+import { HAND, SEATS, type EventKind, type Snap, type TableCard, type TableEvent } from './doudizhu'
 import { CARD_T, backMaterial, buildFloor, cardGeometry, edgeMaterial, faceMaterial, setAnisotropy, warmFaces } from './props'
 import { casino } from './room'
 import { cardSound } from './sound'
@@ -275,8 +275,9 @@ export class DdzRoom {
   }
 
   /**
-   * Just past the near end of one of the others' hands, on the screen (CSS px from the picture's top
-   * left): where the page shows how many cards it holds. Null for the player's own seat, or no cards.
+   * Just past the near end of one of the others' hands as long as a hand gets (the landlord's twenty), on
+   * the screen (CSS px from the picture's top left): where the page shows how many cards it holds, the
+   * same place however many. Null for the player's own seat, or no cards.
    */
   heldEnd(s: number): { x: number; y: number } | null {
     const v = this.seen(s)
@@ -284,7 +285,7 @@ export class DdzRoom {
     if (v === 0 || !n) return null
     const [hx, hz] = this.layout.held
     // (Each card lies across the table there: its width along z.)
-    const p = new THREE.Vector3((v === 1 ? 1 : -1) * hx, 0, hz + ((n - 1) / 2) * HELD_STEP + CARD_W / 2 + 10).project(this.camera)
+    const p = new THREE.Vector3((v === 1 ? 1 : -1) * hx, 0, hz + ((HAND + 3 - 1) / 2) * HELD_STEP + CARD_W / 2 + 10).project(this.camera)
     return { x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h }
   }
 
