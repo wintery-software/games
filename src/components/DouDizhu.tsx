@@ -376,7 +376,7 @@ export default function DouDizhu() {
         {myTurn && chosenKind && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold">{KIND_NAME[chosenKind.kind]}</span>}
         {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
       </div>
-      {myTurn && phase === 'bid' && (
+      {myTurn && !player?.auto && phase === 'bid' && (
         // Upright on a phone, two by two: the foot's middle leaves room for 托管 at its left.
         <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'grid grid-cols-2 gap-2.5 sm:flex sm:justify-center'}>
           <Action onClick={() => send({ t: 'bid', n: 0 })} hint="0">不叫</Action>
@@ -388,7 +388,7 @@ export default function DouDizhu() {
         </div>
       )}
 
-      {myTurn && phase === 'play' && (
+      {myTurn && !player?.auto && phase === 'play' && (
         <div className={sideways ? 'flex flex-wrap justify-end gap-2' : 'flex flex-wrap justify-center gap-2.5'}>
           <Action onClick={pass} disabled={!mayPass} hint="Space">不出</Action>
           <Action onClick={nextHint} hint="H">提示</Action>
