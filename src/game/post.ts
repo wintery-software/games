@@ -9,6 +9,8 @@
 //   → ambient occlusion: light the room cannot reach into a ball's contact or a cushion's foot, worked
 //     out at half the picture's width and height (it is soft: a quarter of the work, the same look)
 //   → bloom: a lens's glow round what is brighter than the screen can show
+//   → while the camera moves, a faint smear along its way (see CAMERA_SMEAR): what moves on the table
+//     smears by itself, its own copies drawn along its way (room.ts, stage.ts)
 //   → one pass onto the page, each pixel read once: the occlusion put in, tone mapping and sRGB (with the
 //     grade's curve: below), the grade (shadows a little cool, highlights a little warm), the lens's
 //     colour fringe towards the corners, and the film: (if wanted) an edge enhancement and a green
@@ -57,12 +59,29 @@ THREE.ShaderChunk.tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars
 /** New grain this many times a second, as film's frames. */
 const FPS = 24
 
+/**
+ * The camera's own smear while it moves: this share of how far the picture goes while the shutter is
+ * open (the rendering settings' shutter), and never longer than MAX_SMEAR of the picture's half
+ * diagonal. Faint on purpose: a whole picture smeared as far as a moving card makes one queasy.
+ */
+const CAMERA_SMEAR = 0.5
+const MAX_SMEAR = 0.012
+/** Taps along the smear. */
+const SMEAR_TAPS = 8
+
 const grade = {
   uniforms: {
     tDiffuse: { value: null },
     // The ambient occlusion (GTAOPass's, denoised), at half the size, and whether there is one.
     tOcclusion: { value: null },
     occlusion: { value: 0 },
+    // The scene's depth (the occlusion's, half size), and while the camera moves, from a pixel's place
+    // now to where the shutter saw it open: the picture's place to the world's, the world's to the
+    // camera's as it was, and how much of that way the smear is (0: still).
+    tDepth: { value: null },
+    unproject: { value: new THREE.Matrix4() },
+    reproject: { value: new THREE.Matrix4() },
+    motion: { value: 0 },
     toneMappingExposure: { value: 1 },
     toneCurve: { value: 0 },
     // The picture's half width and height, over its half diagonal: a corner is 1 from the middle.
@@ -95,6 +114,10 @@ const grade = {
     uniform sampler2D tDiffuse;
     uniform sampler2D tOcclusion;
     uniform float occlusion;
+    uniform sampler2D tDepth;
+    uniform mat4 unproject;
+    uniform mat4 reproject;
+    uniform float motion;
     uniform vec2 shape;
     uniform float fringe;
     uniform float split;
@@ -109,11 +132,24 @@ const grade = {
     #include <tonemapping_pars_fragment>
     #include <colorspace_pars_fragment>
     ${FILM_GLSL}
-    // What the screen shows of the scene's light at uv (as three's OutputPass would have made it): the
-    // occlusion over it, tone mapped (exposure and the curve) and in sRGB.
+    // What the screen shows of the scene's light (as three's OutputPass would have made it): tone mapped
+    // (exposure and the curve) and in sRGB.
+    vec3 display( vec3 light ) {
+      return sRGBTransferOETF( vec4( CustomToneMapping( light ), 1.0 ) ).rgb;
+    }
+    // The same at uv, with the occlusion over it.
     vec3 shown( vec2 uv, float ao ) {
-      vec3 c = texture2D( tDiffuse, uv ).rgb * ao;
-      return sRGBTransferOETF( vec4( CustomToneMapping( c ), 1.0 ) ).rgb;
+      return display( texture2D( tDiffuse, uv ).rgb * ao );
+    }
+    // How far the pixel at uv went while the shutter was open, the camera moving (in the picture's 0 to 1).
+    vec2 smear( vec2 uv ) {
+      vec4 p = unproject * vec4( uv * 2.0 - 1.0, texture2D( tDepth, uv ).r * 2.0 - 1.0, 1.0 );
+      vec4 q = reproject * vec4( p.xyz / p.w, 1.0 );
+      if ( q.w <= 0.0 ) return vec2( 0.0 );
+      vec2 v = ( uv - ( q.xy / q.w * 0.5 + 0.5 ) ) * motion;
+      // In the picture's half diagonals, to be held to MAX_SMEAR of it.
+      float l = length( v / shape * 0.5 );
+      return l > ${MAX_SMEAR.toFixed(4)} ? v * ( ${MAX_SMEAR.toFixed(4)} / l ) : v;
     }
     void main() {
       // Soft, and at half the size: one read for the pixel and the taps round it.
@@ -122,8 +158,16 @@ const grade = {
       float r = length( d );
       // The lens bends red a little less than blue: towards the corners they part.
       vec2 shift = ( vUv - 0.5 ) * r * r * fringe;
-      vec3 c = shown( vUv, ao );
-      if ( fringe > 0.0 ) {
+      vec3 c;
+      vec2 v = motion > 0.0 ? smear( vUv ) : vec2( 0.0 );
+      bool smeared = length( v / texel ) > 1.0;
+      if ( smeared ) {
+        // The light along the pixel's way while the shutter was open, averaged as film adds it up.
+        vec3 sum = vec3( 0.0 );
+        for ( int i = 0; i < ${SMEAR_TAPS}; i++ ) sum += texture2D( tDiffuse, vUv + v * ( ( float( i ) + 0.5 ) / ${SMEAR_TAPS}.0 - 0.5 ) ).rgb;
+        c = display( sum / ${SMEAR_TAPS}.0 * ao );
+      } else c = shown( vUv, ao );
+      if ( fringe > 0.0 && !smeared ) {
         c.r = shown( vUv + shift, ao ).r;
         c.b = shown( vUv - shift, ao ).b;
       }
@@ -148,6 +192,10 @@ export class Post {
   private grade: FullScreenQuad
   private gradeMat: THREE.RawShaderMaterial
   private gl: THREE.WebGLRenderer
+  private camera: THREE.Camera
+  /** The camera as the last picture saw it (world to clip), and when (ms; 0: none yet). */
+  private seen = new THREE.Matrix4()
+  private seenAt = 0
   /** The camera's frame the picture last went out at (see present). */
   private sent = -1
   /** Reduced motion (or a picture asked to be still): the noise holds still. */
@@ -170,6 +218,7 @@ export class Post {
     // multisampled, as the canvas itself is no longer drawn into but this.
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 })
     this.gl = gl
+    this.camera = camera
     this.composer = new EffectComposer(gl, target)
     // Only the scene's own drawing is multisampled; the passes after it draw whole-screen quads, which have
     // no edges to smooth. So of the composer's two buffers only the one the scene goes into is, and the
@@ -273,7 +322,32 @@ export class Post {
     } finally {
       shadows.autoUpdate = auto
     }
+    this.aim()
     this.send()
+    // The grain's frames after it are of a still camera.
+    this.gradeMat.uniforms.motion.value = 0
+  }
+
+  /**
+   * The camera's smear for this picture: how far it went since the last (from the depth the occlusion
+   * has), for the share of it the shutter was open. None with the occlusion off (no depth), with reduced
+   * motion, or after a pause (the last picture is too old to say how fast it goes).
+   */
+  private aim() {
+    const g = this.gradeMat.uniforms
+    const now = performance.now()
+    const gap = now - this.seenAt
+    const cam = this.camera
+    const view = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
+    const moved = this.seenAt > 0 && gap < 100 && !this.still && this.ao.enabled && !view.equals(this.seen)
+    g.motion.value = moved ? (CAMERA_SMEAR * Math.min(gap, 1000 / this.values.shutter)) / gap : 0
+    if (moved) {
+      g.tDepth.value = this.ao.depthTexture
+      g.unproject.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse)
+      g.reproject.value.copy(this.seen)
+    }
+    this.seen.copy(view)
+    this.seenAt = now
   }
 
   /** The picture as it stands, sent out again if the camera has come to a new frame (new noise); whether it was. */
