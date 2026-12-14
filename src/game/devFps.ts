@@ -1,6 +1,6 @@
 // Development only: the page's frame rate at its top, as the phone shows it, so that it can be read on a
-// real one: over the last second, frames a second, the median and the slowest frame (ms), and how many
-// frames came late (over 1.5 × the screen's own frame). Wherever the dev panel is (DEV_PANEL, devTools.ts), shown unless turned off in the panel
+// real one: over the last second, frames a second, how many came late (over 1.5 × the usual frame) and the
+// slowest (ms). Wherever the dev panel is (DEV_PANEL, devTools.ts), shown unless turned off in the panel
 // (kept on the device). With `?off=ao,bloom,shadows,msaa,grain` the camera's passes named are left out
 // (see post.ts), to see what each costs there. Never on the site.
 
@@ -44,7 +44,7 @@ export function devFps(on = fpsShown()) {
       const sorted = [...gaps].sort((a, b) => a - b)
       const median = sorted[sorted.length >> 1]
       const late = gaps.filter((g) => g > median * 1.5).length
-      el.textContent = `${Math.round((gaps.length * 1000) / (now - since))} fps  ${median.toFixed(1)} / ${sorted[sorted.length - 1].toFixed(1)} ms  迟 ${late}${OFF.size ? `  关 ${[...OFF].join(',')}` : ''}`
+      el.textContent = `${Math.round((gaps.length * 1000) / (now - since))} fps · ${late} dropped · max ${Math.round(sorted[sorted.length - 1])} ms${OFF.size ? ` · off: ${[...OFF].join(',')}` : ''}`
       gaps = []
       since = now
     }
