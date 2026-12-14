@@ -25,6 +25,7 @@ import { sceneReady } from '@/layouts/curtain'
 import { isLandscapePhone } from '@/components/layout'
 import { compileFor, quiet } from '@/game/warm'
 import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometry, chipMaterials, edgeMaterial, faceMaterial, setAnisotropy, warmChips, warmFaces } from './props'
+import { chipWay } from './chipWay'
 import { cardSound, chipSound } from './sound'
 import { cardsTuning } from './tuning'
 
@@ -128,7 +129,7 @@ type Pose = {
   tilt?: number
 }
 /** A move from one pose to another; or along a way of its own (`path`, for the move's time from 0 to 1). */
-type Move = { from: Pose; to: Pose; t0: number; dur: number; lift: number; done?: () => void; path?: (t: number) => Pose }
+type Move = { from: Pose; to: Pose; t0: number; dur: number; lift: number; done?: () => void; path?: (t: number) => Pose; chip?: boolean }
 
 type CardObj = {
   id: number
@@ -1540,7 +1541,7 @@ export class Room {
       done?.()
       return
     }
-    c.move = { from: { ...c.pose, yaw: c.pose.yaw }, to: { ...to, yaw: c.pose.yaw + (this.rnd() - 0.5) * 1.5 }, t0, dur, lift, done }
+    c.move = { from: { ...c.pose, yaw: c.pose.yaw }, to: { ...to, yaw: c.pose.yaw + (this.rnd() - 0.5) * 1.5 }, t0, dur, lift, done, chip: true }
   }
 
   /** A player's own chips as they would stack them: a few of each small value and the rest in large (see bankChips). */
@@ -1665,15 +1666,16 @@ export class Room {
   private pose(m: Move, now: number): { p: Pose; done: boolean } {
     const t = Math.min(1, Math.max(0, (now - m.t0) / m.dur))
     if (m.path) return { p: m.path(t), done: t >= 1 }
-    const k = ease(t)
     const { from: a, to: b } = m
+    // A chip over a stack only above its top: never through the chips of the one it leaves or the one it goes to.
+    const { across: k, up } = m.chip ? chipWay(a, b, t) : { across: ease(t), up: ease(t) }
     const flip = a.flip + (b.flip - a.flip) * easeOut(t)
     return {
       p: {
         x: a.x + (b.x - a.x) * k,
-        y: a.y + (b.y - a.y) * k + Math.sin(Math.PI * t) * m.lift,
+        y: a.y + (b.y - a.y) * up + Math.sin(Math.PI * t) * m.lift,
         z: a.z + (b.z - a.z) * k,
-        yaw: lerpAngle(a.yaw, b.yaw, k),
+        yaw: lerpAngle(a.yaw, b.yaw, ease(t)),
         flip,
       },
       done: t >= 1,
