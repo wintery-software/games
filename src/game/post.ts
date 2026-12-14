@@ -32,6 +32,7 @@ import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 
 import { FILM_GLSL } from './film'
+import { PASSES, gpuTimer, type Time } from './gpuTimer'
 import type { RenderingKey, RenderingValues } from './rendering'
 
 // The grade's curve, as a film camera's: AgX, which rolls bright colours off towards white as film does
@@ -262,6 +263,7 @@ export class Post {
       depthWrite: false,
     })
     this.grade = new FullScreenQuad(this.gradeMat)
+    if (PASSES) this.time = this.timed()
     for (const k of ['ao', 'aoRadius', 'bloom', 'bloomRadius', 'bloomFrom', 'bloomKnee', 'curve', 'split', 'saturation', 'fringe', 'tint', 'sharpen', 'lift', 'noise'] as const) this.tune(k)
   }
 
@@ -324,8 +326,31 @@ export class Post {
     this.ao.enabled = on
   }
 
+  /** Development only: the GPU's time over each pass (see gpuTimer.ts). */
+  private time: Time | null = null
+
+  /** Every pass, and the shadows, timed under its name (see gpuTimer.ts); the timer. */
+  private timed(): Time | null {
+    const time = gpuTimer(this.gl)
+    if (!time) return null
+    const wrap = <T extends { render: (...a: never[]) => unknown }>(o: T, label: string) => {
+      const was = o.render.bind(o) as (...a: unknown[]) => unknown
+      o.render = ((...a: unknown[]) => time(label, () => was(...a))) as T['render']
+    }
+    const names = ['scene', 'occlusion', 'bloom']
+    this.composer.passes.forEach((p, i) => wrap(p, names[i] ?? `pass ${i}`))
+    wrap(this.gl.shadowMap, 'shadows')
+    wrap(this.grade, 'grade')
+    return time
+  }
+
   /** The scene's picture, made again, then sent out. */
   render() {
+    if (this.time) this.time('frame', () => this.draw())
+    else this.draw()
+  }
+
+  private draw() {
     // The scene is drawn twice (the picture, then its normals for the occlusion), the shadows the same in
     // both: worked out for the first only, and only when a light or something that casts a shadow has
     // moved since they last were (a camera that moves, a glow that breathes, a card's face, change none:
