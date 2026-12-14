@@ -22,6 +22,7 @@ import { casino } from './room'
 import { cardSound } from './sound'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/game/rendering'
 import { Pacer } from '@/game/pace'
+import { GHOSTS, ghostMaterial, shutterMs, smearTimes } from '@/game/smear'
 import { Post } from '@/game/post'
 import { sceneReady } from '@/layouts/curtain'
 import { cssPx } from '@/components/layout'
@@ -84,6 +85,8 @@ type CardObj = {
   slot: Slot
   pose: Pose
   move?: Move
+  /** Its copies along its way while it moves, for its smear (see smear). */
+  ghosts?: THREE.Mesh[]
 }
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
@@ -715,26 +718,81 @@ export class DdzRoom {
 
   private step(c: CardObj, now: number) {
     const m = c.move
-    if (!m) return false
+    if (!m) {
+      // Put in its place at once (mid-move, say): its smear goes too.
+      if (c.ghosts) this.smear(c, now)
+      return false
+    }
     if (now < m.t0) return true
-    const t = Math.min(1, (now - m.t0) / m.dur)
-    const k = ease(t)
-    // To where its place is now (the hand moves with the camera).
-    const to = this.poseOf(c.slot)
-    c.pose.p.lerpVectors(m.from.p, to.p, k)
-    c.pose.p.y += Math.sin(Math.PI * t) * m.lift
-    c.pose.q.slerpQuaternions(m.from.q, to.q, k)
+    const a = this.at(c, m, now)
+    c.pose.p.copy(a.p)
+    c.pose.q.copy(a.q)
     this.place(c)
-    // Into the hand it is drawn at the hand's scale, out of it at the table's: grown or shrunk on the way.
-    const fromHand = m.from.p.distanceTo(this.camera.position) < this.handLayout.depth * 1.6
-    const toHand = c.slot.at === 'mine'
-    if (fromHand !== toHand) c.mesh.scale.setScalar(toHand ? 1 + (this.handLayout.k - 1) * k : this.handLayout.k + (1 - this.handLayout.k) * k)
-    if (t >= 1) {
+    c.mesh.scale.setScalar(a.s)
+    if (a.t >= 1) {
       c.move = undefined
       this.place(c, true)
       m.done?.()
     }
+    this.smear(c, now)
     return true
+  }
+
+  /** Where a card is at `time` on its move `m`: its pose and scale, and how far through the move (0 to 1). */
+  private at(c: CardObj, m: Move, time: number) {
+    const t = Math.min(1, Math.max(0, (time - m.t0) / m.dur))
+    const k = ease(t)
+    // To where its place is now (the hand moves with the camera).
+    const to = this.poseOf(c.slot)
+    const p = new THREE.Vector3().lerpVectors(m.from.p, to.p, k)
+    p.y += Math.sin(Math.PI * t) * m.lift
+    const q = new THREE.Quaternion().slerpQuaternions(m.from.q, to.q, k)
+    // Into the hand it is drawn at the hand's scale, out of it at the table's: grown or shrunk on the way.
+    const hand = this.handLayout.k
+    const fromHand = m.from.p.distanceTo(this.camera.position) < this.handLayout.depth * 1.6
+    const toHand = c.slot.at === 'mine'
+    const s = fromHand !== toHand ? (toHand ? 1 + (hand - 1) * k : hand + (1 - hand) * k) : toHand ? hand : 1
+    return { p, q, s, t }
+  }
+
+  /**
+   * A moving card's smear, as the blackjack table's (see src/game/smear.ts): its copies along its way
+   * while the shutter is open, each a little see-through, so that all of them make the average. Its way
+   * counts its turning too, by how far its corner goes. None once it has come to rest.
+   */
+  private smear(c: CardObj, now: number) {
+    const m = c.move
+    let times = [0]
+    const open = shutterMs()
+    if (m && !this.o.still) {
+      const a = this.at(c, m, now - open / 2)
+      const b = this.at(c, m, now + open / 2)
+      times = smearTimes(a.p.distanceTo(b.p) + a.q.angleTo(b.q) * (CARD_H / 2))
+    }
+    if (times.length === 1 && !c.ghosts) return
+    c.ghosts ??= []
+    const mats = c.mesh.material as THREE.Material[]
+    for (let i = 1; i <= GHOSTS; i++) {
+      let g = c.ghosts[i - 1]
+      if (i >= times.length) {
+        if (g) g.visible = false
+        continue
+      }
+      if (!g) {
+        g = new THREE.Mesh(this.cardGeo)
+        // No shadow of its own; drawn after the copies before it.
+        g.renderOrder = i
+        this.scene.add(g)
+        c.ghosts[i - 1] = g
+      }
+      // The card's own materials, see-through (its face may have turned since the last frame).
+      g.material = mats.map((k) => ghostMaterial(k, i))
+      const p = this.at(c, m!, now + times[i] * open)
+      g.position.copy(p.p)
+      g.quaternion.copy(p.q)
+      g.scale.setScalar(p.s)
+      g.visible = true
+    }
   }
 
   stop() {
