@@ -66,6 +66,13 @@ const FPS = 24
  */
 const CAMERA_SMEAR = 0.25
 const MAX_SMEAR = 0.006
+/**
+ * Development only: every picture drawn this many times over (`?gpu=N` in the address), so that a fast
+ * GPU takes as long over a frame as a phone's does, to see the games' frame rate there without one. The
+ * work is the same each time (the scene, its shadows when they are due, every pass), so N is roughly how
+ * much slower that phone's GPU is than this one's. Not in a build.
+ */
+const LOAD = import.meta.env.DEV && typeof location !== 'undefined' ? Math.max(1, Math.min(200, Math.round(Number(new URLSearchParams(location.search).get('gpu')) || 1))) : 1
 /** Taps along the smear. */
 const SMEAR_TAPS = 8
 
@@ -319,8 +326,6 @@ export class Post {
 
   /** The scene's picture, made again, then sent out. */
   render() {
-    // The scene goes into the buffer read first (see EffectComposer's RenderPass): the multisampled one.
-    if (this.composer.readBuffer !== this.drawn) this.composer.swapBuffers()
     // The scene is drawn twice (the picture, then its normals for the occlusion), the shadows the same in
     // both: worked out for the first only, and only when a light or something that casts a shadow has
     // moved since they last were (a camera that moves, a glow that breathes, a card's face, change none:
@@ -328,9 +333,14 @@ export class Post {
     const shadows = this.gl.shadowMap
     const auto = shadows.autoUpdate
     shadows.autoUpdate = false
-    shadows.needsUpdate = shadows.needsUpdate || (auto && this.castersMoved())
+    const due = shadows.needsUpdate || (auto && this.castersMoved())
     try {
-      this.composer.render()
+      for (let i = 0; i < LOAD; i++) {
+        // The scene goes into the buffer read first (see EffectComposer's RenderPass): the multisampled one.
+        if (this.composer.readBuffer !== this.drawn) this.composer.swapBuffers()
+        shadows.needsUpdate = due
+        this.composer.render()
+      }
     } finally {
       shadows.autoUpdate = auto
     }
@@ -420,7 +430,7 @@ export class Post {
     g.toneMappingExposure.value = this.gl.toneMappingExposure
     g.frame.value = this.sent % 1000
     this.gl.setRenderTarget(null)
-    this.grade.render(this.gl)
+    for (let i = 0; i < LOAD; i++) this.grade.render(this.gl)
   }
 
   dispose() {
