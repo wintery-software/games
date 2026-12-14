@@ -344,7 +344,8 @@ export default function BlackjackOnline() {
   }
   const phase = info?.phase ?? 'bet'
   const betting = phase === 'bet' || phase === 'done'
-  const myBet = phase === 'bet' ? (mine?.hands[0]?.stake ?? 0) : 0
+  // The stack on this player's circle, as the table shows it (no cards on it yet): all in, the chips are there, not lost.
+  const myBet = mine?.hands[0] && !mine.hands[0].cards.length ? mine.hands[0].stake : 0
   const player = seat >= 0 ? info?.players[seat] : null
   const lastBet = player?.lastBet ?? 0
   const myTurn = idle && phase === 'play' && info?.turn === seat && seat >= 0
