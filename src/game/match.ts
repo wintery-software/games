@@ -82,9 +82,6 @@ const AI_LOOK_MAX = 2.2
 const lookTime = (hard = 0.5) => Math.min(AI_LOOK_MAX, (AI_LOOK + hard * AI_PONDER) * (0.75 + Math.random() * 0.5))
 
 /** A replay runs this many times as fast as life, and the computer looks each shot over this long (s). */
-// A touch screen is a phone's or a tablet's, whose page has far less memory than a computer's: the
-// picture is drawn at no more than 2 device px per CSS px there (its buffers grow with the square).
-const PHONE = typeof matchMedia === 'undefined' ? { matches: false } : matchMedia('(pointer: coarse)')
 const REPLAY_SPEED = 4
 const REPLAY_LOOK = 0.2
 
@@ -272,7 +269,8 @@ export class Match {
   }
 
   resize(w: number, h: number) {
-    this.renderer.resize(w, h, Math.min(window.devicePixelRatio || 1, PHONE.matches ? 2 : 2.5))
+    // As sharp as the screen, a phone's 3× too (see Stage.resize), as the card rooms are.
+    this.renderer.resize(w, h, window.devicePixelRatio || 1)
   }
 
   isHuman(p: Player = this.rules.turn) {

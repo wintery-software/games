@@ -1343,11 +1343,7 @@ export class Stage {
   /** What was drawn last: nothing new, nothing drawn. */
   private last = new Float64Array(0)
   private stale = true
-  /**
-   * Device px per CSS px, the screen's own (up to 3), and lower on a device too slow for it: while frames come one
-   * after another, every FRAMES of them are timed, and over SLOW ms apiece the shadows get coarser
-   * (halving, down to SHADOW_MIN, then none), and after that this steps down by a quarter each time, no lower than 1. (It never steps back up: a picture going soft and sharp by turns is worse.)
-   */
+  /** Device px per CSS px: the screen's own (up to 3), always, however slow the device (see pacer). */
   private ratio = 3
   /** How much finer than at first the cloth and the wood are drawn (see sharpen). */
   private detail = 1
@@ -1369,7 +1365,7 @@ export class Stage {
   private get shutter() {
     return 1 / renderingTuning.values.shutter
   }
-  /** While frames come one after another, too slow: first the shadows a little coarser (halving, down to SHADOW_MIN), then no ambient occlusion, the costliest of the camera's passes (the shadow map stays: never no shadows, as none are drawn by hand to stand in for them), then fewer pixels (see ratio). */
+  /** While frames come one after another (every FRAMES of them timed), over SLOW ms apiece: first the shadows a little coarser (halving, down to SHADOW_MIN), then no ambient occlusion, the costliest of the camera's passes (the shadow map stays: never no shadows, as none are drawn by hand to stand in for them). Never fewer pixels: the picture keeps the screen's own. */
   private pacer = new Pacer(
     [
       () => {
@@ -1382,14 +1378,6 @@ export class Stage {
         if (!this.post.occlusion) return false
         this.post.occlusion = false
         this.stale = true
-        return true
-      },
-      () => {
-        if (this.ratio <= 1) return false
-        this.ratio = Math.max(1, this.ratio - 0.25)
-        this.gl.setPixelRatio(this.ratio)
-        this.gl.setSize(this.size.w, this.size.h, false)
-        this.post.setSize(this.size.w, this.size.h, this.ratio)
         return true
       },
     ],
@@ -1809,7 +1797,7 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
    * the world point (cx, cy), with the world's x across the screen, or up it when `rotated`.
    */
   resize(w: number, h: number, dpr: number, scale: number, cx: number, cy: number, rotated: boolean) {
-    this.ratio = Math.min(this.ratio, dpr)
+    this.ratio = Math.min(3, dpr)
     this.size = { w, h }
     this.gl.setPixelRatio(this.ratio)
     this.gl.setSize(w, h, false)
