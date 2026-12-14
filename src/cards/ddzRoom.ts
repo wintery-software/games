@@ -156,7 +156,9 @@ export class DdzRoom {
   ) {
     this.canvas = canvas
     this.me = Math.max(0, o.seat ?? 0)
-    this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }))
+    // The picture is kept once shown, as the pool table's is (game/stage.ts): the glass over the room
+    // reads it whenever it likes, and WebKit clears a picture not kept, so the glass would show black.
+    this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true }))
     this.gl.toneMapping = THREE.CustomToneMapping
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = THREE.PCFShadowMap
