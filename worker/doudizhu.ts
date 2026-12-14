@@ -109,6 +109,8 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     const seat = saved.ids.indexOf(id)
     if (seat < 0) return !this.moving.has(id)
     saved.touched = Date.now()
+    // A page of theirs still open here watches from now on: it is not sat down again (seatWatchers).
+    for (const ws of this.ctx.getWebSockets(id)) ws.serializeAttachment({ ...(ws.deserializeAttachment() as object | null), left: true })
     const up = await this.giveUp(seat)
     await this.after()
     return up
