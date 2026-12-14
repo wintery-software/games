@@ -288,6 +288,12 @@ export class DdzRoom {
     return { x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h }
   }
 
+  /** The middle of the table, between the others' plays, on the screen (CSS px): where the page shows the turn's clock. */
+  middle(): { x: number; y: number } {
+    const p = new THREE.Vector3(0, 0, this.layout.play[0][1]).project(this.camera)
+    return { x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h }
+  }
+
   /** Seat s as seen from here: 0 the player, 1 on their right (next to play), 2 on their left. */
   private seen(s: number) {
     return (s - this.me + SEATS) % SEATS

@@ -62,8 +62,8 @@ function said(snap: Snap, s: number) {
   return snap.played[s] === 'pass' ? '不出' : null
 }
 
-/** One of the others, at the top: name, side, what they did, their clock. */
-function Other({ snap, info, seat, turn, left, align, stacked = false }: { snap: Snap; info: DdzInfo; seat: number; turn: boolean; left: number | null; align: 'left' | 'right'; stacked?: boolean }) {
+/** One of the others, at the top: name, side, what they did (whose turn it is: lit; its clock is in the middle of the table). */
+function Other({ snap, info, seat, turn, align, stacked = false }: { snap: Snap; info: DdzInfo; seat: number; turn: boolean; align: 'left' | 'right'; stacked?: boolean }) {
   const p = info.players[seat]
   const name = p?.name || '机器人'
   const role = snap.landlord < 0 ? null : snap.landlord === seat ? '地主' : '农民'
@@ -81,7 +81,6 @@ function Other({ snap, info, seat, turn, left, align, stacked = false }: { snap:
         {p && !p.online && <span className="opacity-60">离线</span>}
         {p?.auto && <span className="opacity-60">托管</span>}
         {word && <span className="opacity-80">{word}</span>}
-        {turn && left !== null && <span className="tabular-nums">{left} 秒</span>}
       </span>
     </GlassCard>
   )
@@ -397,8 +396,9 @@ export default function DouDizhu() {
   const clockText =
     left === null || !info?.clock ? null
     : info.clock.kind === 'ready' ? `${left} 秒后开始`
-    : myTurn ? `还剩 ${left} 秒`
     : null
+  /** The turn's clock, in the middle of the table (whoever's turn it is). */
+  const turnLeft = left !== null && info?.clock && info.clock.kind !== 'ready' && info.turn >= 0 ? left : null
 
   const autoButton = (
     <GlassButton
@@ -438,7 +438,12 @@ export default function DouDizhu() {
             {result!.spring && ` · ${result!.spring === 'spring' ? '春天' : '反春'}`}
           </span>
         )}
-        {myWord && !myTurn && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold">{myWord}</span>}
+        {/* (Its place kept, empty, while a deal is on: the others in the row never move.) */}
+        {(myWord || live) && (
+          <span className={`rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold ${myWord && !myTurn ? '' : 'invisible'}`} aria-hidden={!(myWord && !myTurn)}>
+            {myWord ?? '不出'}
+          </span>
+        )}
         {clockText && <span className="rounded-full bg-black/40 px-3 py-1 text-[15px] font-semibold tabular-nums">{clockText}</span>}
       </div>
       {myTurn && !player?.auto && phase === 'bid' && (
@@ -529,16 +534,30 @@ export default function DouDizhu() {
           })}
 
 
+        {/* The turn's clock, in the middle of the table, between the others' plays: lit on the player's own turn. */}
+        {snap?.phase !== 'done' &&
+          turnLeft !== null &&
+          (() => {
+            const at = room.current?.middle()
+            return (
+              at && (
+                <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: at.x, top: at.y }} aria-live="off">
+                  <GlassCard className={`min-w-12 rounded-full px-3 py-1 text-center text-[17px] font-semibold tabular-nums ${myTurn ? ACCENT : ''}`}>{turnLeft}</GlassCard>
+                </div>
+              )
+            )
+          })()}
+
         {/* The two others, each on their own side, and between them the three cards and the multiple; held sideways, a column right of the bar's (var(--side)). */}
         {sideways ? (
           <div ref={strip} className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)] flex flex-col items-start gap-2">
-            {snap && info && <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} left={left} align="left" stacked />}
-            {snap && info && <Other snap={snap} info={info} seat={right} turn={turnSeat === right} left={left} align="left" stacked />}
+            {snap && info && <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} align="left" stacked />}
+            {snap && info && <Other snap={snap} info={info} seat={right} turn={turnSeat === right} align="left" stacked />}
             {shownPill}
           </div>
         ) : (
           <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] flex items-start justify-between gap-2 px-[max(4vw,12px)]">
-            {snap && info ? <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} left={left} align="left" /> : <span />}
+            {snap && info ? <Other snap={snap} info={info} seat={leftSeat} turn={turnSeat === leftSeat} align="left" /> : <span />}
             {snap && snap.shown.length > 0 && (
               <GlassCard className="flex h-12 items-center gap-1.5 rounded-full px-3 max-sm:hidden">
                 {snap.shown.map((c) => (
@@ -547,7 +566,7 @@ export default function DouDizhu() {
                 <span className="pl-1 text-[15px] font-semibold tabular-nums">×{snap.times}</span>
               </GlassCard>
             )}
-            {snap && info ? <Other snap={snap} info={info} seat={right} turn={turnSeat === right} left={left} align="right" /> : <span />}
+            {snap && info ? <Other snap={snap} info={info} seat={right} turn={turnSeat === right} align="right" /> : <span />}
           </div>
         )}
         {!sideways && <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--bar)+64px)] flex justify-center sm:hidden">{shownPill}</div>}
