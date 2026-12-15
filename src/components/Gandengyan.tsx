@@ -7,7 +7,7 @@ import { GlassButton, GlassCard } from '@/components/liquid-glass/index'
 import { GlassMenu, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { Action } from '@/components/BlackjackParts'
-import Chips from '@/components/Chips'
+import Chips, { Reel } from '@/components/Chips'
 import { CardArt } from '@/components/CardArt'
 import { useCardHold } from '@/components/useCardHold'
 import { CardFan, TrapMark } from '@/components/HeldCount'
@@ -82,7 +82,7 @@ function Energy({ n, lit }: { n: number; lit?: boolean }) {
   return (
     <span className={`inline-flex items-center gap-0.5 tabular-nums ${lit ? '' : 'text-yellow-300'}`} aria-label={`能量 ${n}`}>
       <HugeiconsIcon icon={FlashIcon} size={14} strokeWidth={2.4} aria-hidden />
-      {n}
+      <Reel value={n} format={String} />
     </span>
   )
 }
@@ -113,7 +113,7 @@ function arc(a: Spot, b: Spot) {
   return `M ${a.x} ${a.y} Q ${mx} ${my - bow} ${b.x} ${b.y}`
 }
 
-const NEWS_TONE: Record<NewsTone, string> = { gain: 'text-emerald-300', loss: 'text-rose-300', hit: 'text-rose-300', energy: 'text-yellow-300' }
+const NEWS_TONE: Record<NewsTone, string> = { gain: 'text-emerald-300', loss: 'text-rose-300', hit: 'text-rose-300' }
 
 /** How long the page waits for the server to take the player's move before it lets them move again (ms). */
 const ANSWER_MS = 4000
@@ -270,7 +270,6 @@ export default function Gandengyan() {
   const [floating, setFloating] = useState<Floating[]>([])
   const [links, setLinks] = useState<Drawn[]>([])
   const before = useRef<Snap | null>(null)
-  const energyPill = useRef<HTMLDivElement>(null)
   const newsKey = useRef(0)
   const hint = useRef(-1)
   const room = useRef<GandengyanRoom | null>(null)
@@ -406,9 +405,7 @@ export default function Gandengyan() {
     }
     if (r && news.length) {
       const adds = news.map((n) => {
-        // (The energy a play brought the player: over their energy's own pill; held sideways, beside it, clear of the tag over it.)
-        const pill = n.tone === 'energy' && n.seat === seat ? energyPill.current?.getBoundingClientRect() : null
-        const at = pill ? (isLandscapePhone() ? { x: pill.x - 44, y: pill.y + pill.height / 2 + 6 } : { x: pill.x + pill.width / 2, y: pill.y - 28 }) : ((n.minion !== undefined ? r.minionSpot(n.minion) : null) ?? r.seatSpot(n.seat))
+        const at = (n.minion !== undefined ? r.minionSpot(n.minion) : null) ?? r.seatSpot(n.seat)
         const key = ++newsKey.current
         window.setTimeout(() => setFloating((f) => f.filter((x) => x.key !== key)), NEWS_MS)
         return { ...n, key, at }
@@ -695,7 +692,7 @@ export default function Gandengyan() {
       <div className={sideways ? 'flex flex-wrap items-center justify-end gap-2' : 'flex min-h-10 flex-wrap items-center justify-center gap-2'}>
         {snap && live && seat >= 0 && (
           // (In a box of its own: the news of the energy a play brings the player floats from it.)
-          <div ref={energyPill} className="flex">
+          <div className="flex">
             <Pill className={`tabular-nums ${snug}`} aria-label={`能量 ${snap.energy?.[seat] ?? 0} / ${ENERGY_MAX}`}>
               <Energy n={snap.energy?.[seat] ?? 0} />
             </Pill>
@@ -886,7 +883,6 @@ export default function Gandengyan() {
         {floating.map((f) => (
           <div key={f.key} className="float-up pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `clamp(${NEWS_IN}px, ${f.at.x}px, calc(100% - ${NEWS_IN}px))`, top: newsTop(f.at.y, f.row) }} aria-hidden>
             <Pill className="tabular-nums"><span className={`inline-flex items-center gap-0.5 ${NEWS_TONE[f.tone]}`}>
-                {f.tone === 'energy' && <HugeiconsIcon icon={FlashIcon} size={14} strokeWidth={2.4} aria-hidden />}
                 {f.text}
               </span></Pill>
           </div>

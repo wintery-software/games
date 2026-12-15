@@ -7,7 +7,7 @@ import type { Snap, TableEvent } from './game'
 import { SKILLS, type SkillKey } from './skills'
 
 /** Good for the seat it happened to (`gain`), bad (`loss`), the energy a play brought (`energy`), a minion struck (`hit`). */
-export type NewsTone = 'gain' | 'loss' | 'energy' | 'hit'
+export type NewsTone = 'gain' | 'loss' | 'hit'
 
 /** A word over a seat (`seat`), or over one of its minions (`minion`, its id). */
 export type News = { seat: number; minion?: number; text: string; tone: NewsTone }
@@ -18,10 +18,6 @@ export function newsOf(was: Snap | null, e: TableEvent): News[] {
   const now = e.snap
   if (!was || !n) return []
   switch (e.kind) {
-    case 'play': {
-      const gained = (now.energy?.[n.seat] ?? 0) - (was.energy?.[n.seat] ?? 0)
-      return gained > 0 ? [{ seat: n.seat, text: `+${gained}`, tone: 'energy' }] : []
-    }
     case 'draw':
       // (The draw each trick ends with, and a card drawn for want of one to lead with, are no news.)
       return n.skill && n.n ? [{ seat: n.seat, text: `摸 ${n.n} 张`, tone: 'loss' }] : []

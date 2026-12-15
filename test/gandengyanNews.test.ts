@@ -70,7 +70,7 @@ describe('news over the table', () => {
     t.cast(0, idOf(t, 0, 'arcaneBlast'))
     expect(news()).toEqual([{ seat: 1, minion: guard, text: '−1', tone: 'hit' }])
     t.play(0, [t.hands[0].find((c) => 'rank' in c && c.rank === 3)!.id])
-    expect(news()).toContainEqual({ seat: 0, text: '+1', tone: 'energy' })
+    expect(news().filter((n) => n.seat === 0)).toEqual([])
   })
 
   test('the draw a trick ends with is no news', () => {
