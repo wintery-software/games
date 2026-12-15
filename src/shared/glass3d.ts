@@ -53,6 +53,8 @@ let epoch = 1
 const bump = () => {
   epoch++
 }
+/** A control over a scene was moved by script, in the frame the scene is about to draw in: its place is read again for it. */
+export const glassMoved = bump
 /** The transitions and animations running now, by element. */
 const running = new Map<Element, { names: Set<string>; since: number }>()
 /** Past this, a transition or an animation that has said nothing more is taken to have ended (its element went, say). */
@@ -97,7 +99,11 @@ function listen() {
   addEventListener('resize', bump)
   addEventListener('orientationchange', bump)
   addEventListener('scroll', bump, { capture: true, passive: true })
-  observer = new ResizeObserver(bump)
+  // (Told after the frame's layout and before it is painted: a size no change above told of still goes out on this frame.)
+  observer = new ResizeObserver(() => {
+    bump()
+    late()
+  })
   observer.observe(document.documentElement)
   new MutationObserver((list) => {
     for (const m of list)
@@ -107,7 +113,7 @@ function listen() {
         for (const s of scenes) keepOrSkip(s)
         return
       }
-  }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-expanded', 'data-state'] })
+  }).observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-expanded', 'data-state'] })
 }
 
 /** Watched for a change of size: a host and the box it sits in. */
