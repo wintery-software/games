@@ -61,6 +61,9 @@ const EDGE_IN = 8
 const ROW_GAP = 10
 /** The turn's clock with its arrow: this far from its middle to what it must keep clear of (CSS px). */
 const CLOCK_PX = 40
+/** The whirl round it while the order of play is turned round: its middle this far out (CSS px), and its colour where no card says. */
+const WHIRL_PX = 43
+const REVERSED = '#fbbf24'
 
 /**
  * How large things are on the table and where they lie (mm), for the picture and how many play (see planned).
@@ -1167,6 +1170,10 @@ export class GandengyanRoom {
     if (!snap || this.isPlain) return
     const rules = [...new Set(snap.inForce ?? [])].filter((k) => SKILLS[k].isLasting).map((key) => ({ key, vfx: SKILLS[key].vfx }))
     this.fx.settle(now, rules, (seat) => (snap.skips[seat] ?? 0) > 0, { p: new THREE.Vector3(0, 0, this.centre.z), r: (CLOCK_PX - 3) / this.perMm })
+    // The order turned round: told by the card that did it. (With two at the table, a turn is missed instead.)
+    const by = snap.inForce?.find((k) => SKILLS[k].verb === 'reverse')
+    const isTurned = snap.dir === -1 && snap.size > 2
+    this.fx.reverse(now, isTurned ? 1 : null, by ? SKILLS[by].vfx.colour : REVERSED, new THREE.Vector3(0, 0, this.centre.z), WHIRL_PX / this.perMm)
     this.dirty = true
   }
 
@@ -1412,7 +1419,7 @@ export class GandengyanRoom {
     if (isSlam) landing = BOMB_LAND_MS
     if (landing && !instant && this.o.sound !== false) cardSound('play', landing)
     this.dirty = true
-    const minimum: Partial<Record<EventKind, number>> = { deal: 1200, sweep: 320, settle: 900, clear: 500, shuffle: 600, reveal: act?.show ? 0 : 900, hide: 500, effect: 400, hit: 300, die: 400, skip: 400, turn: 0 }
+    const minimum: Partial<Record<EventKind, number>> = { deal: 1200, sweep: 320, settle: 900, clear: 500, shuffle: 600, reveal: act?.show ? 0 : 900, hide: 500, effect: 400, hit: 300, die: 400, skip: 400, turn: 0, expire: -40 }
     return instant ? 0 : Math.max(end, (kind && minimum[kind]) ?? 260) + 40
   }
 

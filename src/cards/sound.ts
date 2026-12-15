@@ -31,6 +31,17 @@ const FILES = {
   trap: ['trap-snap'],
   bomb: ['bomb'],
   bombRumble: ['bomb-rumble'],
+  cardFly: ['card-fly'],
+  trapBanner: ['trap-banner'],
+  minionLand: ['minion-land'],
+  'vfx-tornado': ['vfx-tornado'],
+  'vfx-frost': ['vfx-frost'],
+  'vfx-fire': ['vfx-fire'],
+  'vfx-lightning': ['vfx-lightning'],
+  'vfx-shadow': ['vfx-shadow'],
+  'vfx-light': ['vfx-light'],
+  'vfx-curse': ['vfx-curse'],
+  'vfx-time': ['vfx-time'],
 }
 type Name = keyof typeof FILES | 'coin' | 'bid0' | 'bid1' | 'bid2' | 'bid3' | `skill-${SkillSound}`
 
@@ -220,6 +231,26 @@ export function trapSound(inMs = 0) {
 export function bombSound(inMs = 0) {
   play('bomb', 0.95, inMs)
   play('bombRumble', 0.85, inMs + 90)
+}
+
+/** A skill card's effect (gan deng yan's vfx kinds): a rise, a strike and a tail, recorded and layered, in `inMs` ms (as it rises). */
+export function vfxSound(kind: 'tornado' | 'frost' | 'fire' | 'lightning' | 'shadow' | 'light' | 'curse' | 'time', inMs = 0) {
+  play(`vfx-${kind}`, 0.8, inMs)
+}
+
+/** A card flown out of a player's place to be shown: a short rush of air, in `inMs` ms. */
+export function cardFlySound(inMs = 0) {
+  play('cardFly', 0.45, inMs)
+}
+
+/** A trap's banner: a rush and a struck gong, in `inMs` ms (as it grows). */
+export function trapBannerSound(inMs = 0) {
+  play('trapBanner', 0.6, inMs)
+}
+
+/** A minion thrown down on its place: a heavy thud, sand kicked up and settling, in `inMs` ms (as it lands). */
+export function minionLandSound(inMs = 0) {
+  play('minionLand', 0.8, inMs)
 }
 
 function coinBuffer(c: AudioContext, variant: number) {

@@ -91,6 +91,7 @@ const STEP_MS: Partial<Record<TableEvent['kind'], number>> & { other: number } =
   seat: 0,
   size: 0,
   turn: 0,
+  expire: 0,
   other: 450,
 }
 
@@ -121,6 +122,7 @@ const isGuarded = (e: TableEvent) => e.kind === 'hit' && !!e.note?.skill && e.no
 export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
   const e = queue.shift()
   if (!e) return null
+  if (e.kind === 'expire') return { steps: [{ e, at: 0 }], ms: 0 }
   if (isBombPlay(e)) {
     const steps: Step[] = [{ e, at: 0 }]
     let at = BOMB_LAND_MS + 90
@@ -193,6 +195,6 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
 export function shownIn(events: readonly TableEvent[]) {
   const queue = [...events]
   let ms = 0
-  for (let a = nextAct(queue); a; a = nextAct(queue)) ms += a.ms !== null ? a.ms + 60 : a.steps.reduce((t, s) => t + (STEP_MS[s.e.kind] ?? STEP_MS.other), 0)
+  for (let a = nextAct(queue); a; a = nextAct(queue)) ms += a.ms === 0 ? 0 : a.ms !== null ? a.ms + 60 : a.steps.reduce((t, s) => t + (STEP_MS[s.e.kind] ?? STEP_MS.other), 0)
   return ms
 }

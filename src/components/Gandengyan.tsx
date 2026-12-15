@@ -30,11 +30,12 @@ import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/ganden
 import { BASE, BOARD, CAP, SEATS, SECRETS, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Played, type Snap, type TableEvent } from '@/cards/gandengyan/game'
 import { ENERGY_MAX, RARITY_NAME, SKILL_KIND_NAME, SKILLS, type SkillKey } from '@/cards/gandengyan/skills'
 import { gandengyanOnline } from '@/cards/gandengyan/online'
+import type { VfxKind } from '@/cards/gandengyan/vfx'
 import { CLAIMS, START } from '@/cards/chips'
 import type { Card } from '@/cards/deck'
 import { refreshAccount, useAccount } from '@/components/account'
 import { along, swept } from '@/cards/sweep'
-import { bidSound, bombSound, selectSound, setSound, skillSound, trapSetSound, trapSound, winSound } from '@/cards/sound'
+import { bidSound, bombSound, cardFlySound, minionLandSound, selectSound, setSound, skillSound, trapBannerSound, trapSetSound, trapSound, vfxSound, winSound } from '@/cards/sound'
 import { Link, userId } from '@/shared/online'
 import { Ash } from '@/shared/ash'
 import { Gem } from '@/shared/gem'
@@ -264,6 +265,10 @@ function ShownCard({ show, rest, way, t0, leaves, ash }: Flown & { ash: Ash | nu
     </div>
   )
 }
+
+/** How far into its recording each kind's blow is (ms): it comes with the effect's first step. A minion's too, as it lands. */
+const VFX_BLOW_MS: Record<VfxKind, number> = { tornado: 550, frost: 400, fire: 280, lightning: 120, shadow: 400, light: 40, curse: 180, time: 300 }
+const LAND_LEAD = 140
 
 /** The photo of the trap its banner shows, loaded as the room starts; none there, the banner draws its own. */
 let trapPhoto: HTMLImageElement | null = null
@@ -497,12 +502,15 @@ export default function Gandengyan() {
     if (a.isTrap) {
       const key = ++newsKey.current
       setAlarm(key)
+      if (!still) trapBannerSound(0)
       trapSound(still ? 0 : ALARM_MS.grow * 0.7)
       window.setTimeout(() => setAlarm((k) => (k === key ? 0 : k)), still ? ALARM_PLAIN_MS : ALARM_MS.grow + ALARM_MS.hold + ALARM_MS.shrink)
     }
     if (a.show && !a.isTrap) {
-      // A minion heard as it lands, a spell as its effect rises.
-      skillSound(a.show.leave === 'land' ? 'minion' : 'spell', a.show.leave === 'land' ? a.show.gone - 20 : (a.look?.from ?? a.show.leaves))
+      // A minion heard as it lands, a spell that has no effect of its own as it goes.
+      if (!still) cardFlySound(a.show.from)
+      if (a.show.leave === 'land') minionLandSound(a.show.gone - (still ? 0 : LAND_LEAD))
+      else if (!a.look) skillSound('spell', a.show.leaves)
     }
     if (a.isLaid) {
       const s = a.steps[0].e.note!.seat
@@ -513,6 +521,8 @@ export default function Gandengyan() {
         setLaid((was) => ({ seat: s, key: was.key + 1 }))
       }, LAID_MS.pop)
     }
+    // Each effect heard as it rises, in its kind's recording.
+    if (a.look) vfxSound(a.look.vfx.kind, Math.max(a.look.from - 250, a.look.first - VFX_BLOW_MS[a.look.vfx.kind]))
     const seatOf = a.steps[0].e.note?.seat
     if (a.isBomb && !still && seatOf !== undefined && room.current) setShaken({ key: ++newsKey.current, at: room.current.shakenAt(seatOf) })
   }
