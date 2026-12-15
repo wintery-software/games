@@ -163,12 +163,15 @@ function Other({ snap, info, seat, turn, next, lines }: { snap: Snap; info: Info
       </span>
     </>
   )
+  // 下家: in two lines, beside the name, where there is room: the second line is the widest, and held sideways the tag
+  // shares its row with a button.
+  const after = <Kept widest={['下家']}>{next && <span className={tone(turn, 'text-sky-300')}>下家</span>}</Kept>
   const rest = (
     <>
       <Kept widest={['10 ']}>
         <Energy n={snap.energy?.[seat] ?? 0} lit={turn} />
       </Kept>
-      <Kept widest={['下家']}>{next && <span className={tone(turn, 'text-sky-300')}>下家</span>}</Kept>
+      {lines !== 2 && after}
       {!stacked && <Kept widest={WORDS}>{word && <span className={tone(turn, 'opacity-80')}>{word}</span>}</Kept>}
     </>
   )
@@ -178,6 +181,7 @@ function Other({ snap, info, seat, turn, next, lines }: { snap: Snap; info: Info
       <span className="flex items-center gap-1">
         <span className={`truncate font-semibold ${stacked ? 'max-w-[4em]' : 'max-w-[7em]'}`}>{name}</span>
         {stacked && <Kept widest={WORDS}>{word && <span className={tone(turn, 'opacity-80')}>{word}</span>}</Kept>}
+        {lines === 2 && after}
       </span>
       {lines === 3 ? (
         <>
@@ -765,7 +769,7 @@ export default function Gandengyan() {
   // In GameBase's foot, lifted over the hand: 托管 at its left while a deal is on, what is happening and what the
   // player may do in its middle; held sideways, the column at the right, 托管 at its top.
   // (Its place there as high as the tag beside it, at the right: what is under them clear of both.)
-  const autoForms = seat >= 0 && live ? { upright: autoButton, sideways: <div className="h-14">{autoButton}</div> } : undefined
+  const autoForms = seat >= 0 && live ? { upright: autoButton, sideways: <div className="h-[60px]">{autoButton}</div> } : undefined
   // Upright, how many play in the top bar's middle between deals: a select, or on a narrow screen a round button,
   // the room's code then its share icon alone, to leave it room.
   const sizeForms = { upright: sizeShown ? narrow ? <SizeMenu size={size} sizes={sizes} onSize={onSize} side="bottom" /> : <SizeSelect size={size} sizes={sizes} onSize={onSize} /> : null, sideways: null }
