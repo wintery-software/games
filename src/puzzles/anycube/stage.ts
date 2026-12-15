@@ -25,6 +25,7 @@ import { type RenderingKey, type SceneParts, applyRendering, isRenderingKey, isR
 import { compileFor, quiet } from '@/shared/warm'
 import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, eachInFront, lavaLevel, readLevel, standing, turned } from './game'
 import { chosenSkin } from './chosen'
+import { LavaMaterial, lavaMaps } from './lava'
 import type { Skin } from './skins'
 import { type SurfaceKind, FBM_PERIOD, carpetTextures, fbmTexture, prepare, surface, worldUV } from './textures'
 import { anycubeTuning as T } from './tuning'
@@ -56,8 +57,6 @@ const MOTES = 90
 const MOTES_FROM = 230
 /** How far the camera closes in on the black hole as it swallows the screen, and comes out as it gives it back. */
 const SWALLOW_ZOOM = 1.5
-/** How bright the lava sea glows (a factor on its colour: over 1, brighter than white, for the bloom). */
-const LAVA_GLOW = 2.2
 /** A timed level's time up: how long the lava takes to well up over everything. */
 const FLOOD_MS = 900
 /** Where a timed level's lava starts from: low in the haze, but in sight under a small board. */
@@ -289,14 +288,12 @@ const MOTE_SCRATCH = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new
 
 /** The surfaces world `w` is made of: kind, and whether cracked (see makeWorld). */
 function surfacesOf(w: World): [SurfaceKind, boolean][] {
-  const kinds: [SurfaceKind, boolean][] = [
+  return [
     [w.surface, false],
     [w.surface, true],
     [w.surface === 'clay' ? 'slate' : 'clay', true],
     [w.surface === 'sandstone' ? 'clay' : 'sandstone', false],
   ]
-  if (w.below === 'lava') kinds.push(['lava', false])
-  return kinds
 }
 
 /** The see-through test's scratch (see stepSeeThrough). */
@@ -346,8 +343,8 @@ export class Stage {
   private materials: Record<'column' | 'cracked' | 'quake' | 'brittle' | 'gate' | 'brass' | 'carpet' | 'chrome' | 'button' | 'shard', THREE.MeshPhysicalMaterial>
   private portalMats = PORTAL_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: '#05070a', emissive: c, emissiveIntensity: 2.4, roughness: 0.3, metalness: 0.6 }))
   private lava: THREE.Mesh | null = null
-  /** How far the lava has flowed (s): its shader's. */
-  private lavaFlow = { value: 0 }
+  /** The lava sea's material: made when a level first has lava. */
+  private lavaMaterial: LavaMaterial | null = null
   private lavaY = 0
 
   // The black hole.
@@ -597,7 +594,8 @@ export class Stage {
     this.worldMade = w
     // (Every world's surfaces painted aside meanwhile, the next world's first, so that none stalls its coming in.)
     const i = WORLDS.indexOf(w)
-    prepare([...[...WORLDS.slice(i + 1), ...WORLDS.slice(0, i)].flatMap(surfacesOf), ['lava', false]])
+    prepare([...WORLDS.slice(i + 1), ...WORLDS.slice(0, i)].flatMap(surfacesOf))
+    void lavaMaps().catch(() => {})
     const s = surface(w.surface)
     const set = (m: THREE.MeshPhysicalMaterial, from: ReturnType<typeof surface>, color = w.color) => {
       m.map = from.map
@@ -651,27 +649,12 @@ export class Stage {
     }
     this.lavaLight.intensity = 0
     if (!on) return
-    const s = surface('lava')
-    const tex = (t: THREE.Texture) => {
-      const c = t.clone()
-      c.repeat.set(60000 / 1600, 60000 / 1600)
-      c.needsUpdate = true
-      return c
-    }
-    // (Its own light only: a sea glowing, not lit, so not every pixel of it works out the lights.)
-    const m = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff5a14').multiplyScalar(LAVA_GLOW), map: tex(s.map) })
-    // Flowing: its pattern twice, drifting two ways at two sizes and wavering, the brighter of the two showing.
-    m.onBeforeCompile = (sh) => {
-      sh.uniforms.uFlow = this.lavaFlow
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFlow;').replace(
-        '#include <map_fragment>',
-        `vec2 uvA = vMapUv + vec2(uFlow * 0.05, sin(vMapUv.x * 3.0 + uFlow * 0.7) * 0.04);
-        vec2 uvB = vMapUv * 0.63 + vec2(-uFlow * 0.031, uFlow * 0.022 + sin(vMapUv.y * 2.3 - uFlow * 0.5) * 0.05);
-        vec4 sampledDiffuseColor = max(texture2D(map, uvA), texture2D(map, uvB) * 0.9);
-        diffuseColor *= sampledDiffuseColor;`,
-      )
-    }
-    this.lava = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), m)
+    const b = this.board!
+    this.lavaMaterial ??= new LavaMaterial(this.gl)
+    const feet = [...b.heights].flatMap((h, cell) => (h < 0 ? [] : [{ x: ((cell % b.w) - (b.w - 1) / 2) * CELL, z: (Math.floor(cell / b.w) - (b.d - 1) / 2) * CELL }]))
+    this.lavaMaterial.setColumns(feet, (CELL - GAP) / 2)
+    this.lava = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), this.lavaMaterial)
+    this.lava.receiveShadow = true
     this.lava.rotation.x = -Math.PI / 2
     this.belowGroup.add(this.lava)
     this.lavaLight.intensity = 5
@@ -2241,12 +2224,8 @@ export class Stage {
     this.holeSizeNow = u.uSize.value
     u.uHunger.value = this.urgency
     this.stepMotes(now)
-    // The lava flowing.
-    if (this.lava) {
-      const m = this.lava.material as THREE.MeshBasicMaterial
-      this.lavaFlow.value += dt
-      m.color.set('#ff5a14').multiplyScalar(LAVA_GLOW * (0.95 + Math.sin(now / 700) * 0.07))
-    }
+    // The lava flowing, and hotter as a timed level's rises.
+    if (this.lava) this.lavaMaterial!.step(dt, this.isRising() ? this.urgency : 0)
     for (const c of this.columns.values()) if (c.ring) c.ring.rotation.z += dt * 1.6
   }
 
@@ -2259,6 +2238,7 @@ export class Stage {
       if (o instanceof THREE.Mesh) o.geometry.dispose()
     })
     for (const m of Object.values(this.materials)) m.dispose()
+    this.lavaMaterial?.dispose()
     this.scene.environment?.dispose()
     this.pmrem.dispose()
     this.gl.dispose()

@@ -12,7 +12,7 @@ export const SURFACE_PX = 512
 export const SURFACE_SPAN = 400
 
 /** The surfaces there are. */
-export type SurfaceKind = 'sandstone' | 'slate' | 'obsidian' | 'clay' | 'marble' | 'metal' | 'lava' | 'water'
+export type SurfaceKind = 'sandstone' | 'slate' | 'obsidian' | 'clay' | 'marble' | 'metal' | 'water'
 
 /** The three pictures of a surface: its colour (sRGB), its relief, its roughness (a factor on the material's own). */
 export type Surface = { map: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THREE.Texture }
@@ -184,22 +184,6 @@ function painter(kind: SurfaceKind, cracked: boolean): Paint {
         const g = 118 + s * 40
         const rgb = mix([g, g + 2, g + 6], [10, 10, 12], k)
         return { rgb, height: 0.5 + (s - 0.5) * 0.12 - k * 0.5, rough: 0.28 + s * 0.22 + k * 0.4 }
-      }
-    }
-    case 'lava': {
-      // Molten rock: its colour is how hot it is (its glow is the emissive's: see stage.ts). A dark crust, broken
-      // into ragged plates drifting on it, the molten rock bright in the rifts between them and dull red under thin crust.
-      const plates = cells(5, 113)
-      const warp = fbm(3, 4, 131)
-      return (u, v) => {
-        const wu = u + (warp(u, v) - 0.5) * 0.18
-        const wv = v + (warp(v + 0.37, u + 0.11) - 0.5) * 0.18
-        const [d1, d2] = plates(wu, wv)
-        const rift = 1 - smooth(0.02, 0.16 + grain(u, v) * 0.12, d2 - d1)
-        const thin = smooth(0.45, 0.8, big(u, v))
-        const heat = Math.min(1, rift + thin * 0.35 + fine(u, v) * 0.12)
-        const rgb = mix([22, 10, 8], [255, 150, 50], Math.pow(heat, 1.4))
-        return { rgb, height: (1 - rift) * 0.55 + fine(u, v) * 0.2, rough: 0.3 + (1 - rift) * 0.6 }
       }
     }
     case 'water': {
