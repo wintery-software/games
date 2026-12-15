@@ -33,6 +33,7 @@ import { RoomLink, userId } from '@/game/room'
 import { tilt } from '@/game/tilt'
 import { ACCENT } from '@/components/accent'
 import { useSecondsLeft } from '@/components/countdown'
+import { Seconds } from '@/components/Seconds'
 import { money as dollars } from '@/cards/money'
 import { CLEAR_OPTICS, CLEAR_TINT, Pill, PillPlace, tone } from '@/components/Pill'
 
@@ -514,7 +515,7 @@ export default function DouDizhu() {
   const myWord = seat >= 0 && snap ? said(snap, seat) : null
   const clockText =
     left === null || !info?.clock ? null
-    : info.clock.kind === 'ready' ? `${left} 秒后开始`
+    : info.clock.kind === 'ready' ? <span><Seconds n={left} /> 秒后开始</span>
     : null
   /** The turn's clock, in the middle of the table (whoever's turn it is). */
   // (Never more than the whole clock: it starts once the last moves have been shown, and the message took a while.)

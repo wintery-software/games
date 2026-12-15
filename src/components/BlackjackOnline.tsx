@@ -19,6 +19,7 @@ import { go, holdScreen, SCREENS } from '@/components/nav'
 import { CHIPS, DEAL_ORDER, SOLO, score, type Chip, type Move, type SeatView, type Snap, type TableEvent } from '@/cards/blackjack'
 import type { FromTable, Info, ToTable } from '@/cards/net'
 import { CLAIMS, START } from '@/cards/net'
+import { Seconds } from '@/components/Seconds'
 import { createTable, lastTable, seatName, tableToGoBackTo } from '@/cards/online'
 import type { Room } from '@/cards/room'
 import { setSound, winSound } from '@/cards/sound'
@@ -93,7 +94,11 @@ function SeatButton({ name, seat, playing, online, ready, left }: { name: string
         {line}
         {!online && <span className={quiet}>离线</span>}
         {online && ready && !line && <span className={quiet}>已准备</span>}
-        {playing && left !== null && <span className="font-normal tabular-nums">{left} 秒</span>}
+        {playing && left !== null && (
+          <span className="font-normal">
+            <Seconds n={left} /> 秒
+          </span>
+        )}
       </GlassPopoverTrigger>
       <GlassPopoverContent className="w-auto max-w-[min(92vw,420px)]">
         <GlassPopoverTitle className="flex items-center gap-3">
@@ -473,11 +478,11 @@ export default function BlackjackOnline() {
   useEffect(() => room.current?.offer(offered.current), [offerKey])
   const clockText =
     left === null || !info?.clock ? null
-    : info.clock.kind === 'bet' ? `${left} 秒后发牌`
-    : info.clock.kind === 'insurance' ? `${left} 秒内决定是否买保险`
+    : info.clock.kind === 'bet' ? <><Seconds n={left} /> 秒后发牌</>
+    : info.clock.kind === 'insurance' ? <><Seconds n={left} /> 秒内决定是否买保险</>
     // (The player's own turn, as theirs, also while their move is shown: never their own name.)
-    : seat >= 0 && info.turn === seat ? `轮到你 · 还剩 ${left} 秒`
-    : info.turn >= 0 ? `轮到 ${info.players[info.turn]?.name || seatName(info.turn)} · 还剩 ${left} 秒`
+    : seat >= 0 && info.turn === seat ? <>轮到你 · 还剩 <Seconds n={left} /> 秒</>
+    : info.turn >= 0 ? <>轮到 {info.players[info.turn]?.name || seatName(info.turn)} · 还剩 <Seconds n={left} /> 秒</>
     : null
 
   const seatButtons = others.map((s) => {
