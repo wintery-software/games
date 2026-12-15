@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 
 import { seeded } from '../src/shared/random'
 import { Table, sortHand, type Piece, type Snap, type TableEvent } from '../src/cards/gandengyan/game'
-import { newsOf, type News } from '../src/cards/gandengyan/news'
+import { linkOf, newsOf, type News } from '../src/cards/gandengyan/news'
 import { ENERGY_MAX, isSkillKey, type SkillKey } from '../src/cards/gandengyan/skills'
 import { skillSamples, SKILL_SOUNDS } from '../src/cards/sound'
 import type { Rank } from '../src/cards/deck'
@@ -88,4 +88,34 @@ test('every skill sound is made, its peak 1, and short', () => {
     expect(peak).toBeCloseTo(1, 5)
     expect(d.length / 48000).toBeLessThan(0.8)
   }
+})
+
+describe('links', () => {
+  /** Every link the steps from here make. */
+  function linksOf(t: Table) {
+    let was: Snap = t.snap()
+    return t.drain().flatMap((e: TableEvent) => {
+      const l = linkOf(was, e)
+      was = e.snap
+      return l ? [l] : []
+    })
+  }
+
+  test('a spell: from its caster to whom it reached', () => {
+    const { t } = tableOf(['overload 3 4', '5 6', '7 8'], '9 10 J Q')
+    t.drain()
+    const id = t.hands[0].find((c) => 'skill' in c)!.id
+    t.cast(0, id)
+    expect(linksOf(t)).toEqual([{ from: { seat: 0 }, card: id, skill: 'overload', to: [{ seat: 1 }] }])
+  })
+
+  test('a minion acting: from the minion on the table', () => {
+    const { t } = tableOf(['echoGolem 3 3 4', '5 6', '7 8'], '9 10 J Q')
+    t.drain()
+    const id = t.hands[0].find((c) => 'skill' in c)!.id
+    t.cast(0, id)
+    t.drain()
+    t.play(0, t.hands[0].filter((c) => 'rank' in c && c.rank === 3).map((c) => c.id))
+    expect(linksOf(t)).toContainEqual({ from: { seat: 0, minion: id }, card: id, skill: 'echoGolem', to: [{ seat: 1 }] })
+  })
 })

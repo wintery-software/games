@@ -4,7 +4,7 @@
 // spell's face) is not told again.
 
 import type { Snap, TableEvent } from './game'
-import { SKILLS } from './skills'
+import { SKILLS, type SkillKey } from './skills'
 
 /** Good for the seat it happened to (`gain`), bad (`loss`), the energy a play brought (`energy`), a minion struck (`hit`). */
 export type NewsTone = 'gain' | 'loss' | 'energy' | 'hit'
@@ -60,3 +60,47 @@ export function newsOf(was: Snap | null, e: TableEvent): News[] {
   }
 }
 
+
+/** Where a link starts or ends: a seat's hand, or one of its minions (`minion`, its id). */
+export type LinkEnd = { seat: number; minion?: number }
+
+/**
+ * Where a skill card's doing came from and whom it reached, for the page to draw a line from one to the other: the
+ * card (`card`, its id: a minion on the table, else its player's) of seat `from`, its kind for the colour, and the
+ * hands or minions it reached (none: a rule now in force, the order turned round). A trick's winner striking a
+ * minion is one too, from no card.
+ */
+export type SkillLink = { from: LinkEnd; card?: number; skill?: SkillKey; to: LinkEnd[] }
+
+/** The link of step `e`, the table having been `was` before it (null: none). */
+export function linkOf(was: Snap | null, e: TableEvent): SkillLink | null {
+  const n = e.note
+  if (!was || !n) return null
+  const minionOf = (id?: number) => (id === undefined ? undefined : [...was.boards, ...e.snap.boards].flat().some((m) => m.id === id) ? id : undefined)
+  // From the card, on the table if it is a minion still there, else from its player.
+  const from = (seat: number): LinkEnd => ({ seat, minion: minionOf(n.card) })
+  const link = (seat: number, to: LinkEnd[]): SkillLink => ({ from: from(seat), card: n.card, skill: n.skill, to })
+  switch (e.kind) {
+    case 'hit': {
+      if (n.by === undefined) return null
+      const after = new Map((e.snap.boards[n.seat] ?? []).map((m) => [m.id, m.hp]))
+      const struck = (was.boards[n.seat] ?? []).filter((m) => m.hp > (after.get(m.id) ?? 0)).map((m) => ({ seat: n.seat, minion: m.id }))
+      // (A trick's winner's strike is no skill card's: from the winner, as their play.)
+      return n.card === undefined ? { from: { seat: n.by }, to: struck } : link(n.by, struck)
+    }
+    case 'draw':
+    case 'discard':
+    case 'give':
+      if (!n.skill || n.card === undefined) return null
+      if (n.by === undefined) return link(n.seat, [])
+      return link(n.by, [{ seat: n.seat }])
+    case 'effect':
+      if (!n.skill) return null
+      return n.by === undefined ? link(n.seat, []) : link(n.by, [{ seat: n.seat }])
+    case 'reveal':
+      // A trap sprung (from its player), or turned up by another's card (from theirs, to the trap's player).
+      return n.by === undefined ? { from: { seat: n.seat }, card: n.card, skill: n.skill, to: [] } : { from: { seat: n.by }, skill: undefined, to: [{ seat: n.seat }] }
+    default:
+      return null
+  }
+}
