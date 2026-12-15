@@ -206,14 +206,14 @@ export default function Anycube() {
       }}
     >
       <GlassDialogContent className="w-[min(92vw,360px)] landscape-phone:w-[min(92vw,620px)]">
-        <GlassDialogTitle>选择关卡</GlassDialogTitle>
+        <GlassDialogTitle>选择世界线</GlassDialogTitle>
         {/* Held sideways, the chapters in two columns: all of them within the screen's height. */}
         <div className="mt-3 grid grid-cols-1 gap-2 landscape-phone:grid-cols-2 landscape-phone:gap-x-6">
           {WORLDS.map((w, c) => (
             <div key={w.name} className="flex items-center gap-2">
               <span className="w-10 shrink-0 text-[15px] font-semibold">{w.name}</span>
               {Array.from({ length: CHAPTER_LEVELS }, (_, k) => c * CHAPTER_LEVELS + k).map((i) => (
-                <GlassButton key={i} size="md" material="clear" className="w-10 !px-0 tabular-nums" disabled={i >= open} aria-label={`第 ${i + 1} 关`} onClick={() => pick(i)}>
+                <GlassButton key={i} size="md" material="clear" className="w-10 !px-0 tabular-nums" disabled={i >= open} aria-label={`世界线 ${i + 1}`} onClick={() => pick(i)}>
                   {String(i + 1)}
                 </GlassButton>
               ))}
@@ -357,12 +357,12 @@ export default function Anycube() {
   const world = worldOf(level).name
   const where = (
     <GlassCard className="pointer-events-none flex h-10 items-center gap-2 rounded-full px-4 text-[15px] font-semibold whitespace-nowrap" aria-live="polite">
-      <span>{`${world} · 第 ${level + 1} 关`}</span>
+      <span>{`${world} · 世界线 ${level + 1}`}</span>
       {clock}
     </GlassCard>
   )
   const whereSideways = (
-    <GlassCard className="pointer-events-none flex flex-col items-center gap-0.5 rounded-[24px] px-2 py-2 text-[15px] font-semibold" aria-label={`${world} · 第 ${level + 1} 关`}>
+    <GlassCard className="pointer-events-none flex flex-col items-center gap-0.5 rounded-[24px] px-2 py-2 text-[15px] font-semibold" aria-label={`${world} · 世界线 ${level + 1}`}>
       <span className="tabular-nums">{level + 1}</span>
       {clock && <span className="text-[13px]">{clock}</span>}
     </GlassCard>
