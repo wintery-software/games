@@ -129,6 +129,11 @@ function Other({ snap, info, seat, turn, align, stacked = false }: { snap: Snap;
   )
 }
 
+// Between deals, each pair of buttons as wide as each other whatever they say: the host's (撤回, 开始, 已准备), and the
+// others' (拒绝, 确认 and 底分, at its widest as money writes it).
+const HOST_WIDEST = ['已准备']
+const TAKE_WIDEST = ['确认 999,999', '确认 999.99M']
+
 /** A place as wide as the widest of `widest` (laid out unseen under it), whatever it holds, or nothing. */
 function Kept({ widest, children }: { widest: string[]; children: React.ReactNode }) {
   return (
@@ -600,24 +605,37 @@ export default function DouDizhu() {
         // bar: see levelForms).
         <div className={`flex items-center gap-2.5 ${sideways ? 'flex-wrap justify-end' : 'justify-center'}`}>
           {sideways && levelShown && <LevelMenu level={level} onLevel={onLevel} side="left" />}
+          {/* (Each pair in a grid of its own: the two the width of the wider, the clear glass's edge and all.) */}
           {hosting ? (
-            <>
+            <div className={`grid gap-2.5 ${sideways ? '' : 'grid-cols-2'}`}>
               <Action onClick={() => send({ t: 'clear' })} disabled={!base || !up}>
-                撤回
+                <Kept widest={HOST_WIDEST}>
+                  <span>撤回</span>
+                </Kept>
               </Action>
               <Action tinted onClick={() => send({ t: 'ready' })} disabled={iReady || !base || !up} hint="Enter">
-                {iReady ? '已准备' : '开始'}
+                <Kept widest={HOST_WIDEST}>
+                  <span>{iReady ? '已准备' : '开始'}</span>
+                </Kept>
               </Action>
-            </>
+            </div>
           ) : (
-            <>
+            <div className={`grid gap-2.5 ${sideways ? '' : 'grid-cols-2'}`}>
               <Action onClick={() => send({ t: 'refuse' })} disabled={!hostReady || iReady || !up}>
-                拒绝
+                <span className="tabular-nums">
+                  <Kept widest={TAKE_WIDEST}>
+                    <span>拒绝</span>
+                  </Kept>
+                </span>
               </Action>
               <Action tinted onClick={() => send({ t: 'ready' })} disabled={!hostReady || iReady || !up || (chips ?? 0) < base} hint="Enter">
-                {iReady ? '已确认' : hostReady ? `确认 ${money(base)}` : '确认'}
+                <span className="tabular-nums">
+                  <Kept widest={TAKE_WIDEST}>
+                    <span>{iReady ? '已确认' : hostReady ? `确认 ${money(base)}` : '确认'}</span>
+                  </Kept>
+                </span>
               </Action>
-            </>
+            </div>
           )}
         </div>
       )}
