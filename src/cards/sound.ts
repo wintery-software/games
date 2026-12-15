@@ -51,6 +51,9 @@ function names(stem: string, n: number) {
 
 let ctx: AudioContext | null = null
 let out: GainNode | null = null
+let long: GainNode | null = null
+/** The clips heard on the long recordings' own chain (see onAudio). */
+const LONG: ReadonlySet<Name> = new Set<Name>(['bomb', 'bombRumble', 'minionLand', 'trapBanner', 'vfx-tornado', 'vfx-frost', 'vfx-fire', 'vfx-lightning', 'vfx-shadow', 'vfx-light', 'vfx-curse', 'vfx-time'])
 let on = true
 const bank = new Map<Name, AudioBuffer[]>()
 
@@ -84,6 +87,22 @@ if (typeof window !== 'undefined')
       out.connect(comp)
       out.connect(room).connect(wet).connect(comp)
       comp.connect(c.destination)
+      // The long recordings (an effect, a bomb, a minion landing, a trap's banner) on a chain of their own: a card
+      // laid or a pass heard over one does not press it down, and it plays out whole. Only its own peaks are held.
+      const longComp = c.createDynamicsCompressor()
+      longComp.threshold.value = -6
+      longComp.ratio.value = 4
+      longComp.attack.value = 0.003
+      longComp.release.value = 0.5
+      long = c.createGain()
+      long.gain.value = 0.9
+      const longWet = c.createGain()
+      longWet.gain.value = 0.12
+      const longRoom = c.createConvolver()
+      longRoom.buffer = room.buffer
+      long.connect(longComp)
+      long.connect(longRoom).connect(longWet).connect(longComp)
+      longComp.connect(c.destination)
       if (!bank.size) void load(c)
       if (!bank.has('coin')) bank.set('coin', [0, 1, 2].map((v) => coinBuffer(c, v)))
       for (const n of [0, 1, 2, 3] as const) if (!bank.has(`bid${n}`)) bank.set(`bid${n}`, [buffer(c, bidSamples(c.sampleRate, n))])
@@ -92,6 +111,7 @@ if (typeof window !== 'undefined')
     () => {
       ctx = null
       out = null
+      long = null
     },
   )
 
@@ -171,7 +191,7 @@ function play(name: Name, gain = 1, inMs = 0, exact = false) {
   g.gain.value = gain * (exact ? 1 : 0.85 + Math.random() * 0.15)
   const pan = ctx.createStereoPanner()
   pan.pan.value = exact ? 0 : (Math.random() - 0.5) * 0.3
-  src.connect(g).connect(pan).connect(out)
+  src.connect(g).connect(pan).connect(LONG.has(name) && long ? long : out)
   const at = ctx.currentTime + Math.max(0, inMs / 1000 - (ctx.outputLatency || 0))
   src.start(at)
   if (inMs > 0) {
