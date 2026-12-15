@@ -4,7 +4,7 @@
 // does while it stands, or as it goes (遗言); a secret (陷阱) lies face down in front of its
 // player till what it waits for happens.
 //
-// Each costs energy (能量) to cast: a player gains one for each playing card they play. The better a card, the more
+// Each costs energy (能量) to cast: a player gains one for each play they make and one for each card they draw. The better a card, the more
 // it costs, and the rarer it is in the deck.
 //
 // The words a card's text uses, each for one thing only:
