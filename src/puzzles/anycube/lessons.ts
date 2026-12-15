@@ -12,7 +12,7 @@ const row = (rows: string[], start: [number, number], exit: [number, number], wa
 
 /** Every lesson, in the order they come. */
 export const LESSONS: Lesson[] = [
-  { key: 'move', title: '滑动', text: '一路到底！在屏幕上滑动，Cubico 会一直滑行，直到被挡住。更高的柱子会挡住它，无法跳上。滑进黑洞即过关。', demo: row(['1.', '1.', '11', '2.'], [0, 0], [1, 2], [1, 0]) },
+  { key: 'move', title: '滑动', text: '一路到底！在屏幕上滑动，Cubico 会一直滑行，直到被挡住。更高的柱子会挡住它，无法跳上。滑进虫洞即过关。', demo: row(['1.', '1.', '11', '2.'], [0, 0], [1, 2], [1, 0]) },
   { key: 'drop', title: '落下', text: '小心脚下！滑到更低的柱子上会落下并停下。滑出边缘会坠落，本关重新开始。', demo: row(['122', '1..'], [2, 0], [0, 1], [2, 1]) },
   { key: 'turn', title: '转动视角', text: '换个角度看看！在转动条上滑动或点击两端，可转动视角。挡住 Cubico 的柱子会变成半透明。', demo: row(['121', '1.1', '111'], [0, 2], [2, 0], ['right', 'right', 'left', 'left']) },
   { key: 'arrow', title: '箭头', text: '身不由己！滑到箭头上，会改朝箭头方向滑行。', demo: row(['1112', '..1.', '..2.'], [0, 0], [3, 0], [0], { tiles: ['..v.'] }) },
@@ -25,7 +25,7 @@ export const LESSONS: Lesson[] = [
   { key: 'quake', title: '地震', text: '地动山摇！每滑行几次会发生地震，颜色不同的岩柱随之升起或降下。', demo: row(['11112'], [0, 0], [4, 0], [0, 0], { tiles: ['..Q..'], quake: 1 }) },
   { key: 'portal', title: '传送门', text: '瞬间移动！滑进传送门，会从同色的另一扇传送门出来，方向不变。', demo: row(['11.112'], [0, 0], [5, 0], [0], { tiles: ['.a.a..'] }) },
   { key: 'seen', title: '错觉', text: '眼见为实！画面上看起来相连、且中间未被挡住的两根柱子，就是相连的，可直接滑过去。转动视角，找出新的路。', demo: row(['2...', '..12'], [0, 0], [3, 1], [0], { seen: true }) },
-  { key: 'timed', title: '限时', text: '争分夺秒！在时间用完前滑进黑洞。', demo: row(['1111'], [0, 0], [3, 0], [0]) },
+  { key: 'timed', title: '限时', text: '争分夺秒！在时间用完前滑进虫洞。', demo: row(['1111'], [0, 0], [3, 0], [0]) },
 ]
 
 /** What level `i` asks of the player. */
