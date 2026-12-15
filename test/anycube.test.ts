@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { START_STATE, act, heightOf, lavaLevel, measure, move, readLevel, solve, turned } from '@/puzzles/anycube/game'
-import { LESSONS, lessonsFor } from '@/puzzles/anycube/lessons'
+import { LESSONS, lessonsFor, lessonsOf } from '@/puzzles/anycube/lessons'
 import { LEVELS } from '@/puzzles/anycube/levels'
 import { fuzz, play } from '@/puzzles/anycube/script'
 import { CHAPTER_LEVELS } from '@/puzzles/anycube/worlds'
@@ -275,6 +275,30 @@ describe('the lessons', () => {
       }
       if (shows[l.key]) expect(kinds, l.key).toContain(shows[l.key])
     }
+  })
+
+  test("none's picture is the level it comes on, nor plays its way through it", () => {
+    const board = (l: { rows: string[]; tiles?: string[] }) => {
+      const low = Math.min(...l.rows.join('').replaceAll('.', '').split('').map(Number))
+      return `${l.rows.map((r) => r.replace(/\d/g, (c) => String(Number(c) - low)))}|${l.tiles ?? []}`
+    }
+    LEVELS.forEach((level, i) => {
+      for (const l of lessonsOf(LEVELS, i)) {
+        expect(board(l.demo.level), l.key).not.toBe(board(level))
+        const b = readLevel(level)
+        let at = b.start
+        let state = START_STATE
+        let won = false
+        for (const a of l.demo.way) {
+          const m = act(b, at, a, state)
+          if (m.outcome === 'won') won = true
+          if (m.outcome !== 'stopped') break
+          at = m.end
+          state = m.state
+        }
+        expect(won, l.key).toBe(false)
+      }
+    })
   })
 })
 
