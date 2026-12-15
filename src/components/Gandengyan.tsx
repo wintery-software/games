@@ -626,9 +626,9 @@ export default function Gandengyan() {
   const mineForm = live && snap && (
     <div className="pointer-events-none visible relative size-12">
       {clockOf(from, 48)}
-      <div className="absolute inset-y-0 right-0 flex items-center">
+      <div className={`absolute inset-y-0 flex items-center ${sideways ? 'right-0' : 'left-0'}`}>
         <Pop on={!!myWord && turnSeat !== from}>
-          <Pill className="!px-2.5">{myWord}</Pill>
+          <Pill className="!px-3">{myWord}</Pill>
         </Pop>
       </div>
     </div>
@@ -672,7 +672,7 @@ export default function Gandengyan() {
       {/* Through the deal, the player's buttons keep their place (off out of their turn, hidden under 托管): the row
           over them never moves. The last casts the skill card chosen, or plays the cards chosen. */}
       {live && seat >= 0 && (
-        <div className={`${sideways ? 'flex flex-wrap justify-end gap-2' : 'flex flex-wrap justify-center gap-2.5'} ${player?.auto ? 'invisible' : ''}`} inert={!!player?.auto}>
+        <div className={`${sideways ? 'flex flex-wrap justify-end gap-2' : 'relative flex gap-2.5'} ${player?.auto ? 'invisible' : ''}`} inert={!!player?.auto}>
           <Action onClick={pass} disabled={!mayPass} hint="Space">
             <Kept widest={['不出', '摸牌']}>
               <span>{drawing ? '摸牌' : '不出'}</span>
@@ -683,8 +683,8 @@ export default function Gandengyan() {
               <span>{chosenSkill ? '使用' : '出牌'}</span>
             </Kept>
           </Action>
-          {/* (Held sideways, under them, beside the hand.) */}
-          {sideways && <div className="flex w-full justify-end">{mineForm}</div>}
+          {/* (Beside them, which keep to the middle; held sideways, under them, beside the hand.) */}
+          <div className={sideways ? 'flex w-full justify-end' : 'absolute top-0 left-[calc(100%+10px)]'}>{mineForm}</div>
         </div>
       )}
 
@@ -772,7 +772,7 @@ export default function Gandengyan() {
   }
 
   return (
-    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : far} room={code && !refusal ? { code, link: `${location.origin}/cards/gandengyan/?table=${code}`, icon: sizeShown || rules.length > 0 } : null} top={refusal ? undefined : (topForms ?? sizeForms)} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} bottomRight={refusal || !mineForm ? undefined : { upright: <div className="relative h-12 w-0"><div className="absolute -right-2">{mineForm}</div></div>, sideways: null }} footLift={sideways ? 0 : handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
+    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : far} room={code && !refusal ? { code, link: `${location.origin}/cards/gandengyan/?table=${code}`, icon: sizeShown || rules.length > 0 } : null} top={refusal ? undefined : (topForms ?? sizeForms)} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={sideways ? 0 : handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <GandengyanStage
           ref={stage}
