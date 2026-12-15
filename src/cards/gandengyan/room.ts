@@ -142,12 +142,12 @@ const MINE_GAP = 10
 /** The player's own cards, as a fraction of a card's height: their rows' overlap, and how far a chosen card rises. */
 const ROW_RISE = 0.42
 const CHOSEN_RISE = 0.2
-/** Each card's step across its row, as a fraction of its width: the least it may be, and the most. */
-const STEP_MIN = 0.3
-const STEP_MAX = 0.5
-/** A skill card's step from a skill card before it (its name, across its middle, in the clear), and the gap before the first skill card. */
-const SKILL_STEP = 0.88
-const GROUP_GAP = 0.16
+/**
+ * Each card's step across its row, as a fraction of its width, the least it may be and the most: over a playing card
+ * (its index in the clear), over a skill card (its name, across its middle, in the clear), and from the last playing
+ * card to the first skill card, a little apart.
+ */
+const STEP = { card: { least: 0.3, most: 0.5 }, skill: { least: 0.86, most: 0.88 }, group: { least: 0.36, most: 0.66 } }
 /** The hand's lowest point is kept this high over the baize (mm): it is held over the table, never through it. */
 const HAND_CLEAR = 140
 /** Each of the player's cards this much (mm) nearer the lens than the one under it. */
@@ -582,14 +582,16 @@ export class GandengyanRoom {
     let cw = Math.min(tall ? T.handTall : T.hand, h * (w > h && h <= 540 ? 0.19 : 0.17))
     let rows = 1
     this.foot = Math.max(6, cssPx('env(safe-area-inset-bottom, 0px)'))
-    if (n > 1 && (room - cw) / (n - 1) < cw * STEP_MIN) {
+    // The narrowest a row of `count` cards from the `first` may be, in card widths.
+    const least = (first: number, count: number) => 1 + this.stepKinds(first, count).reduce((t, k) => t + STEP[k].least, 0)
+    if (cw * least(0, n) > room) {
       // Fit in one row with smaller cards, or else two rows.
-      const one = room / (1 + (n - 1) * STEP_MIN)
+      const one = room / least(0, n)
       if (one >= cw * 0.65) cw = one
       else {
         rows = 2
-        const per = Math.ceil(n / 2)
-        cw = Math.min(cw, room / (1 + (per - 1) * STEP_MIN))
+        const per = Math.floor(n / 2)
+        cw = Math.max(cw * 0.65, Math.min(cw, room / Math.max(least(0, per), least(per, n - per))))
       }
     }
     const was = this.handHeight
@@ -759,6 +761,32 @@ export class GandengyanRoom {
     }
   }
 
+  /**
+   * Each card's step from the one before (CSS px), for `n` of the hand's cards from the `first` in a row `room` wide:
+   * a playing card's half a card; a skill card's more, its name in the clear, with a gap between the playing cards
+   * and the skill cards. With less room, the playing cards closer together first, and only then them all.
+   */
+  private handSteps(first: number, n: number, room: number) {
+    const { cw } = this.handLayout
+    const kinds = this.stepKinds(first, n)
+    const most = kinds.reduce((t, k) => t + STEP[k].most, 0) * cw
+    const least = kinds.reduce((t, k) => t + STEP[k].least, 0) * cw
+    const free = Math.max(0, room - cw)
+    const u = most > least ? Math.min(1, Math.max(0, (free - least) / (most - least))) : 1
+    const fit = least > free ? free / least : 1
+    return kinds.map((k) => cw * (STEP[k].least + (STEP[k].most - STEP[k].least) * u) * fit)
+  }
+
+  /** What each card after the first lies over, for `n` of the hand's cards from the `first` (see STEP). */
+  private stepKinds(first: number, n: number) {
+    const hand = this.snap?.hands[this.me] ?? []
+    const isSkillAt = (i: number) => {
+      const p = hand[i]?.card
+      return !!p && isSkill(p)
+    }
+    return Array.from({ length: Math.max(0, n - 1) }, (_, k): keyof typeof STEP => (!isSkillAt(first + k + 1) ? 'card' : isSkillAt(first + k) ? 'skill' : 'group'))
+  }
+
   /** The player's own card i of n: held up facing the lens, fanned across the bottom of the picture. */
   private handPose(slot: Extract<Slot, { at: 'mine' }>): Pose {
     const { h } = this.size
@@ -770,20 +798,10 @@ export class GandengyanRoom {
     const j = row ? slot.i - per : slot.i
     const inRow = rows === 2 ? (row ? slot.n - per : per) : slot.n
     const { l, w: room } = this.band
-    // Each card's step from the one before: a playing card's half a card; a skill card's more, its name in the
-    // clear, and a gap between the playing cards and the skill cards. All closer together alike if they must be.
-    const hand = this.snap?.hands[this.me] ?? []
     const first = row ? per : 0
-    const steps = Array.from({ length: Math.max(0, inRow - 1) }, (_, k) => {
-      const a = hand[first + k]?.card
-      const b = hand[first + k + 1]?.card
-      const skill = !!b && isSkill(b)
-      return cw * (skill ? (a && isSkill(a) ? SKILL_STEP : STEP_MAX + GROUP_GAP) : STEP_MAX)
-    })
-    const wanted = steps.reduce((t, x) => t + x, 0)
-    const fit = wanted > 0 ? Math.min(1, Math.max(0, room - 24 - cw) / wanted) : 1
-    const before = steps.slice(0, j).reduce((t, x) => t + x, 0) * fit
-    const x = l + room / 2 - (wanted * fit) / 2 + before
+    const steps = this.handSteps(first, inRow, room - 24)
+    const before = steps.slice(0, j).reduce((t, x) => t + x, 0)
+    const x = l + room / 2 - steps.reduce((t, x) => t + x, 0) / 2 + before
     // The back row above the front one; a chosen card raised.
     const base = h - this.foot - ch * (1 + CHOSEN_RISE) + ch / 2 + ch * CHOSEN_RISE
     const y = base - (rows === 2 && row === 0 ? ch * ROW_RISE : 0) - (slot.chosen ? ch * CHOSEN_RISE : 0)
