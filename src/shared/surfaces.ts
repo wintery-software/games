@@ -3,15 +3,13 @@
 // build their tables' wood from the same lacquered mahogany.
 
 import * as THREE from 'three'
+import { seeded } from './random'
 
 /** Lacquered mahogany's colour (a picture at PLAIN shows it as itself: see `lifted`). */
 export const MAHOGANY = '#4a0f1d'
 /** The mahogany picture's size (mm): UVs in these units put the grain at its real scale. */
 export const MAHOGANY_STRIP = { length: 3000, width: 150 }
 
-function seeded(seed: number) {
-  return () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-}
 
 /**
  * How light the cloth and wood pictures are where nothing marks them (0 to 255). Below white, so that

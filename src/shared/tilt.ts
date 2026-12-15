@@ -8,8 +8,8 @@ type Asking = { requestPermission?: () => Promise<'granted' | 'denied'> }
 /** A lean of this much gravity on the screen counts in full. */
 const FULL = 0.25
 /** Seconds the reading and the way it is held take to follow the sensor (slow enough that a shaking hand does not shake the camera). */
-const QUICK = 0.2
-const HELD = 1.6
+const QUICK_S = 0.2
+const HELD_S = 1.6
 
 let stop: (() => void) | null = null
 
@@ -53,10 +53,10 @@ export function startTilt(): () => void {
       fy = hy = sy
     }
     last = now
-    fx += (sx - fx) * Math.min(1, dt / QUICK)
-    fy += (sy - fy) * Math.min(1, dt / QUICK)
-    hx += (fx - hx) * Math.min(1, dt / HELD)
-    hy += (fy - hy) * Math.min(1, dt / HELD)
+    fx += (sx - fx) * Math.min(1, dt / QUICK_S)
+    fy += (sy - fy) * Math.min(1, dt / QUICK_S)
+    hx += (fx - hx) * Math.min(1, dt / HELD_S)
+    hy += (fy - hy) * Math.min(1, dt / HELD_S)
     if (!raf)
       raf = requestAnimationFrame(() => {
         raf = 0

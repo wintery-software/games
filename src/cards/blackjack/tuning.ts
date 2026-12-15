@@ -1,11 +1,11 @@
 // The card room's settings (see src/shared/tunable.ts): its rig, the lights and the camera every scene has,
 // at the card room's values (a casino is dim, lit over its tables only, the room round them left dark:
 // src/shared/rendering.ts), then the room's own: the lit seats' glow and the camera. The rendering settings
-// every game shares are rendering.ts's. Defaults here; src/settings/cards.json over them.
+// every game shares are rendering.ts's. Defaults here; src/settings/blackjack.json over them.
 
 import { rigKnobs } from '@/shared/rendering'
 import { tunable, type Knob } from '@/shared/tunable'
-import file from '@/settings/cards.json'
+import file from '@/settings/blackjack.json'
 
 const KNOBS = {
   ...rigKnobs({ fill: 0.85, key: 0.97, bounce: 0.06, env: 0.22, shadowBias: -0.00008, shadowNormalBias: 0.5, lean: 150 }),
@@ -20,4 +20,4 @@ const KNOBS = {
 } satisfies Record<string, Knob>
 
 /** The card room's settings, for its scene and the dev panel. */
-export const cardsTuning = tunable('cards', '21 点', KNOBS, file)
+export const blackjackTuning = tunable('blackjack', '21 点', KNOBS, file)

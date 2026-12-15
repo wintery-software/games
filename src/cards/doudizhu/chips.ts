@@ -9,7 +9,7 @@ import * as THREE from 'three'
 import { CHIP_D, CHIP_T, PREMIUM } from '../art'
 import { CHIPS, type Chip, bankChips } from '../chips'
 import { chipWay } from '../chipWay'
-import { seeded } from '../deck'
+import { seeded } from '@/shared/random'
 import { FELT } from './props'
 import { chipGeometryFor, chipMaterials, warmChips } from '../props'
 import { chipSound } from '../sound'
@@ -41,7 +41,7 @@ const height = (i: number) => i * (CHIP_T + 0.04)
 /** Where the host is, as the picture sees the table: 0 the player, 1 on their right, 2 on their left. */
 export type Side = 0 | 1 | 2
 
-export class DdzChips {
+export class DoudizhuChips {
   private meshes = new Map<Chip, THREE.InstancedMesh>()
   /** 底分's chips, the first thrown at the bottom. */
   private pot: ChipObj[] = []

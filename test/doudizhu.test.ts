@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 
 import { botMove, bidFor, largestPlay, options, playBot } from '../src/cards/doudizhu/bot'
-import { seeded, type Card, type Rank } from '../src/cards/deck'
+import { type Card, type Rank } from '../src/cards/deck'
+import { seeded } from '../src/shared/random'
 import { beats, canPlay, hidden, newDeck, readAs, readings, Table, value, valueName, type Combo, type EventKind } from '../src/cards/doudizhu/game'
 
 /** Cards by their names: 3–10, J, Q, K, A, 2, and the jokers as w (小王) and W (大王). */

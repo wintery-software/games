@@ -6,20 +6,20 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { GlassButton, GlassCard } from '@/components/liquid-glass/index'
 import { LEVEL_TONE, LevelFace, LevelMenu, LevelSelect } from '@/components/Levels'
 import { LEVEL_NAME, type Level } from '@/shared/levels'
-import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { Action } from '@/components/BlackjackParts'
 import { CardArt } from '@/components/CardArt'
 import Chips from '@/components/Chips'
 import DoudizhuCanvas from '@/components/DoudizhuCanvas'
 import GameBase from '@/components/GameBase'
 import { useReconnecting } from '@/components/status'
+import { LeaveTableDialog, TableRefusalDialog, useFindTable, useTableCode, type TableRefusal } from '@/components/CardTableOnline'
 import { go, holdScreen, SCREENS } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { cssPx, isLandscapePhone, useLandscapePhone, useNarrow } from '@/components/layout'
 import { largestPlay, options } from '@/cards/doudizhu/bot'
-import type { DdzRoom } from '@/cards/doudizhu/room'
-import { ddzTuning } from '@/cards/doudizhu/tuning'
-import { BID_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '@/cards/doudizhu/net'
+import type { DoudizhuRoom } from '@/cards/doudizhu/room'
+import { doudizhuTuning } from '@/cards/doudizhu/tuning'
+import { BID_MS, TURN_MS, type Info, type FromTable, type ToTable } from '@/cards/doudizhu/net'
 import { predict, sameStep } from '@/cards/doudizhu/predict'
 import { CHIPS, CLAIMS, START } from '@/cards/chips'
 import { SEATS, canPlay, type Combo, type Snap, type TableEvent } from '@/cards/doudizhu/game'
@@ -51,9 +51,6 @@ const SIDE_KEPT = SIDE + 20
 /** Held sideways, how much of the others' tags may lie over the table's rim, past their hands (px). */
 const RIM = 12
 
-const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在另一张牌桌入座', later: '另一张牌桌的本局结束后即可入座' } as const
-type Refusal = keyof typeof REFUSAL
-
 /** The accent, for the seat whose turn it is. */
 /** The others' cards left: three backs fanned as in a hand (degrees, round a point below them). */
 const FAN = [-24, -6, 12]
@@ -77,7 +74,7 @@ function ClockDigits() {
   )
 }
 
-const DEV = { tunables: [ddzTuning] }
+const DEV_CONFIG = { tunables: [doudizhuTuning] }
 
 /** How long the player's own move, shown ahead, waits for the server to take it (ms; see move). */
 const ANSWER_MS = 4000
@@ -100,7 +97,7 @@ function said(snap: Snap, s: number) {
  * Lit, all of it is in the accent's own dark text, as on any tinted control: no other colour, nor a fainter one, on
  * the sky (the face and the words still tell the level and the landlord).
  */
-function Other({ snap, info, seat, turn, align, stacked = false }: { snap: Snap; info: DdzInfo; seat: number; turn: boolean; align: 'left' | 'right'; stacked?: boolean }) {
+function Other({ snap, info, seat, turn, align, stacked = false }: { snap: Snap; info: Info; seat: number; turn: boolean; align: 'left' | 'right'; stacked?: boolean }) {
   const p = info.players[seat]
   const name = p?.name || '机器人'
   const level = p ? null : (info.level ?? 'normal')
@@ -149,11 +146,11 @@ function Kept({ widest, children }: { widest: string[]; children: React.ReactNod
 
 export default function Doudizhu() {
   const [me] = useState(() => userId())
-  const [code, setCode] = useState<string | null>(() => new URLSearchParams(location.search).get('table')?.toUpperCase() ?? null)
-  const [refusal, setRefusal] = useState<Refusal | null>(null)
+  const [code, setCode] = useTableCode()
+  const [refusal, setRefusal] = useState<TableRefusal | null>(null)
   const elsewhere = useRef<string | null>(null)
   const [snap, setSnap] = useState<Snap | null>(null)
-  const [info, setInfo] = useState<DdzInfo | null>(null)
+  const [info, setInfo] = useState<Info | null>(null)
   const [deadline, setDeadline] = useState<number | null>(null)
   const [up, setUp] = useState(true)
   useReconnecting(!up)
@@ -164,9 +161,9 @@ export default function Doudizhu() {
   const [chosen, setChosen] = useState<number[]>([])
   const [handHeight, setHandHeight] = useState(160)
   const hint = useRef(-1)
-  const room = useRef<DdzRoom | null>(null)
-  const link = useRef<Link<FromDdz, ToDdz> | null>(null)
-  const pending = useRef<{ info: DdzInfo; at: number } | null>(null)
+  const room = useRef<DoudizhuRoom | null>(null)
+  const link = useRef<Link<FromTable, ToTable> | null>(null)
+  const pending = useRef<{ info: Info; at: number } | null>(null)
   const first = useRef<Snap | null>(null)
   /** The table as the server last told it: what the player's own move is worked out from (see move). */
   const told = useRef<Snap | null>(null)
@@ -225,26 +222,11 @@ export default function Doudizhu() {
     if (!live) setAskLeave(false)
   }, [live])
 
-  // No table named (?table=<code>, an invitation): back to the one this player still sits at, or a new one.
-  useEffect(() => {
-    if (code) return
-    let on = true
-    doudizhuOnline.toGoBackTo()
-      .then((c) => c ?? doudizhuOnline.create())
-      .then((c) => {
-        if (!on) return
-        history.replaceState(history.state, '', `?table=${c}`)
-        setCode(c)
-      })
-      .catch(() => on && setRefusal('failed'))
-    return () => {
-      on = false
-    }
-  }, [code])
+  useFindTable(doudizhuOnline, code, setCode, setRefusal)
 
   /** The table's host as last told (for a room made after: see onReady). */
   const hostNow = useRef(-1)
-  const apply = (i: DdzInfo, at: number) => {
+  const apply = (i: Info, at: number) => {
     setInfo(i)
     setDeadline(i.clock ? at + i.clock.left : null)
   }
@@ -255,7 +237,7 @@ export default function Doudizhu() {
   useEffect(() => {
     if (!code) return
     doudizhuOnline.last.set(code)
-    const l = new Link<FromDdz, ToDdz>(
+    const l = new Link<FromTable, ToTable>(
       doudizhuOnline.api,
       code,
       (m) => {
@@ -313,7 +295,7 @@ export default function Doudizhu() {
   // The seconds on the clock.
   const left = useSecondsLeft(deadline)
 
-  const onReady = (r: DdzRoom) => {
+  const onReady = (r: DoudizhuRoom) => {
     room.current = r
     r.setHost(hostNow.current)
     if (first.current) r.show(first.current)
@@ -342,13 +324,13 @@ export default function Doudizhu() {
     if (p) apply(p.info, p.at)
   }
 
-  const send = (m: ToDdz) => link.current?.send(m)
+  const send = (m: ToTable) => link.current?.send(m)
   /**
    * The player's own move (a bid, a play, a pass): sent, and shown at once as the server will make it
    * (doudizhu/predict.ts), not a round trip later, its sound with it. The server's answer then moves nothing
    * again (see landed); none (it did not take the move), and the table goes back as it was.
    */
-  const move = (m: ToDdz) => {
+  const move = (m: ToTable) => {
     send(m)
     const s = told.current
     const steps = s && !ahead.current ? predict(s, seat, m) : null
@@ -668,7 +650,7 @@ export default function Doudizhu() {
   }
 
   return (
-    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}`, icon: levelShown } : null} top={refusal ? undefined : levelForms} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
+    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}`, icon: levelShown } : null} top={refusal ? undefined : levelForms} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div className="absolute inset-0" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <DoudizhuCanvas
@@ -813,63 +795,33 @@ export default function Doudizhu() {
         )}
         {!sideways && <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--bar)+64px)] flex justify-center sm:hidden">{shownPill}</div>}
 
-        <GlassDialog alert open={askLeave} onOpenChange={setAskLeave}>
-          <GlassDialogContent>
-            <GlassDialogTitle>本局尚未结束，确定离开吗？</GlassDialogTitle>
-            <GlassDialogDescription>离开后本局由托管打完。</GlassDialogDescription>
-            <GlassDialogFooter>
-              <GlassDialogClose>取消</GlassDialogClose>
-              <GlassDialogClose
-                variant="destructive"
-                onClick={() => {
-                  goingAnyway.current = true
-                  go(SCREENS['/cards/doudizhu/'].parent ?? '/')
-                }}
-              >
-                离开
-              </GlassDialogClose>
-            </GlassDialogFooter>
-          </GlassDialogContent>
-        </GlassDialog>
+        <LeaveTableDialog
+          open={askLeave}
+          onOpenChange={setAskLeave}
+          what="离开后本局由托管打完。"
+          onLeave={() => {
+            goingAnyway.current = true
+            go(SCREENS['/cards/doudizhu/'].parent ?? '/')
+          }}
+        />
 
-        {/* A table it cannot show: an alert over it, as the pool table's. */}
-        <GlassDialog alert open={refusal !== null}>
-          <GlassDialogContent>
-            <GlassDialogTitle>{refusal ? REFUSAL[refusal] : ''}</GlassDialogTitle>
-            <GlassDialogFooter>
-              {(refusal === 'elsewhere' || refusal === 'later') && (
-                <>
-                  {/* The seat there given up, to sit here: at once, or once its deal is over if others play on in it (the table says so). */}
-                  <GlassDialogClose
-                    onClick={() => {
-                      setRefusal(null)
-                      send({ t: 'release' })
-                    }}
-                  >
-                    留在本桌
-                  </GlassDialogClose>
-                  <GlassDialogClose variant="solid" onClick={() => go(elsewhere.current!)}>
-                    回到原桌
-                  </GlassDialogClose>
-                </>
-              )}
-              {refusal === 'replaced' && <GlassDialogClose onClick={() => go(SCREENS['/cards/doudizhu/'].parent ?? '/')}>返回</GlassDialogClose>}
-              {(refusal === 'missing' || refusal === 'failed') && (
-                <GlassDialogClose
-                  variant="solid"
-                  onClick={() => {
-                    setRefusal(null)
-                    doudizhuOnline.last.clear()
-                    history.replaceState(history.state, '', location.pathname)
-                    setCode(null)
-                  }}
-                >
-                  新开一桌
-                </GlassDialogClose>
-              )}
-            </GlassDialogFooter>
-          </GlassDialogContent>
-        </GlassDialog>
+        <TableRefusalDialog
+          refusal={refusal}
+          stay={() => {
+            setRefusal(null)
+            send({ t: 'release' })
+          }}
+          goBack={() => {
+            go(elsewhere.current!)
+          }}
+          again={() => {
+            setRefusal(null)
+            doudizhuOnline.last.clear()
+            history.replaceState(history.state, '', location.pathname)
+            setCode(null)
+          }}
+          leave={() => go(SCREENS['/cards/doudizhu/'].parent ?? '/')}
+        />
       </div>
     </GameBase>
   )

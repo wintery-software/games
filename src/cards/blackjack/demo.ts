@@ -3,10 +3,10 @@
 
 import { advise, Blackjack, type Phase } from './game'
 import { CHIPS, type Chip } from '../chips'
-import { seeded } from '../deck'
-import type { Room } from './room'
+import { seeded } from '@/shared/random'
+import type { BlackjackRoom } from './room'
 
-export function autoplay(room: Room, still = false) {
+export function autoplay(room: BlackjackRoom, still = false) {
   const rnd = seeded(Date.now() % 100000)
   const g = new Blackjack({ bankroll: 2500, rnd })
   room.show(g.snap())

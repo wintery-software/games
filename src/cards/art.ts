@@ -5,7 +5,8 @@
 // Everything is drawn in millimetres (each painter scales its canvas to the real size of the
 // thing), so it comes out the same at any resolution.
 
-import { isRed, rankLabel, seeded, type Card, type Suit } from './deck'
+import { isRed, rankLabel, type Card, type Suit } from './deck'
+import { seeded } from '@/shared/random'
 import type { Chip } from './chips'
 import { GLYPHS } from './glyphs'
 

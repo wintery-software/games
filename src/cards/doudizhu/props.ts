@@ -45,7 +45,7 @@ function woodUV(geo: THREE.BufferGeometry) {
   uv.needsUpdate = true
 }
 
-export function buildDdzTable() {
+export function buildDoudizhuTable() {
   const group = new THREE.Group()
 
   // The baize: plain green cloth, its nap the blackjack felt's.

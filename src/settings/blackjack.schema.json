@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://games.wintery.io/settings/cards.schema.json",
+  "$id": "https://games.wintery.io/settings/blackjack.schema.json",
   "title": "21 点",
   "description": "盖过代码中默认值（常量）的设置：只写与默认值不同的项。",
   "type": "object",
   "properties": {
     "$schema": {
-      "const": "./cards.schema.json"
+      "const": "./blackjack.schema.json"
     },
     "fill": {
       "description": "灯光 · 灯箱 · 亮度（默认 0.85）",

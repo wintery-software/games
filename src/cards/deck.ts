@@ -34,12 +34,6 @@ export function rankLabel(r: Rank) {
 
 export const SUIT_NAME: Record<Suit, string> = { s: '黑桃', h: '红桃', d: '方块', c: '梅花' }
 
-/** A random number generator in [0, 1) from a seed: the same seed, the same numbers. */
-export function seeded(seed: number) {
-  let s = Math.floor(Math.abs(seed)) % 2147483646 || 1
-  return () => ((s = (s * 16807) % 2147483647) - 1) / 2147483646
-}
-
 /**
  * A shoe of `decks` decks, shuffled, with a cut card placed `penetration` of the way in: once it
  * comes out, the shoe is finished after this round and shuffled again.

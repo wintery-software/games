@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 
 import { quiet } from '@/shared/warm'
-import { seeded } from './deck'
+import { seeded } from '@/shared/random'
 import { setAnisotropy } from './props'
 
 /**

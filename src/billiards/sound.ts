@@ -253,9 +253,9 @@ async function load(c: AudioContext) {
 /**
  * The people round the table: one reaction at a time, a moment after what they react to. Each
  * clip ends in a long fade, and the hall (a reverb) carries on a moment after it; a reaction cut
- * short by the next fades out over CROWD_OUT seconds.
+ * short by the next fades out over CROWD_OUT_S seconds.
  */
-const CROWD_OUT = 0.6
+const CROWD_OUT_S = 0.6
 let crowdVoice: { src: AudioBufferSourceNode; gain: GainNode } | null = null
 let hall: { input: GainNode } | null = null
 
@@ -290,8 +290,8 @@ function cheerOrSigh(name: Crowd, delay: number, level: number) {
     const { src, gain } = crowdVoice
     gain.gain.cancelScheduledValues(now)
     gain.gain.setValueAtTime(gain.gain.value, now)
-    gain.gain.linearRampToValueAtTime(0, now + CROWD_OUT)
-    src.stop(now + CROWD_OUT)
+    gain.gain.linearRampToValueAtTime(0, now + CROWD_OUT_S)
+    src.stop(now + CROWD_OUT_S)
   }
   hall ??= makeHall(ctx, out)
   const src = ctx.createBufferSource()

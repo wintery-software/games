@@ -4,7 +4,6 @@ import { CenterFocusIcon, Coins01Icon, RepeatIcon, Tick02Icon, Undo02Icon } from
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton } from '@/components/liquid-glass/index'
-import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
 import { Action, ActionRow, OUTCOME, TONE, Total, dealerWon, handWon, money } from '@/components/BlackjackParts'
 import { refreshAccount, useAccount } from '@/components/account'
@@ -13,15 +12,16 @@ import Chips from '@/components/Chips'
 import BlackjackCanvas from '@/components/BlackjackCanvas'
 import GameBase from '@/components/GameBase'
 import { useReconnecting } from '@/components/status'
-import { cardsTuning } from '@/cards/blackjack/tuning'
+import { blackjackTuning } from '@/cards/blackjack/tuning'
 import { isLandscapePhone, useLandscapePhone } from '@/components/layout'
+import { LeaveTableDialog, TableRefusalDialog, useFindTable, useTableCode, type TableRefusal } from '@/components/CardTableOnline'
 import { go, holdScreen, SCREENS } from '@/components/nav'
-import { DEAL_ORDER, SOLO, score, type Move, type SeatView, type Snap, type TableEvent } from '@/cards/blackjack/game'
+import { DEAL_ORDER, SOLO_SEAT, score, type Move, type SeatView, type Snap, type TableEvent } from '@/cards/blackjack/game'
 import { CHIPS, type Chip, CLAIMS, START } from '@/cards/chips'
 import type { FromTable, Info, ToTable } from '@/cards/blackjack/net'
 import { Seconds } from '@/components/Seconds'
 import { blackjackOnline, seatName } from '@/cards/blackjack/online'
-import type { Room } from '@/cards/blackjack/room'
+import type { BlackjackRoom } from '@/cards/blackjack/room'
 import { setSound, winSound } from '@/cards/sound'
 import { Link, userId } from '@/shared/online'
 import { tilt } from '@/shared/tilt'
@@ -50,18 +50,15 @@ const SIDE = 236
 /** What GameBase's foot keeps of the screen's width beside its middle, upright: its padding and the gaps of its columns (CSS px). */
 const FOOT_PAD = 40
 
-const REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在另一张牌桌入座', later: '另一张牌桌的本局结束后即可入座' } as const
-type Refusal = keyof typeof REFUSAL
-
 /** The accent, for the seat whose turn it is (as the site's action buttons). */
 
 /** The card room's look, on the dev server's panel. */
-const DEV = { tunables: [cardsTuning] }
+const DEV_CONFIG = { tunables: [blackjackTuning] }
 
 /** A finger's move (CSS px) before it drags the camera rather than taps. */
 const DRAG_PX = 6
 /** A drag across the whole picture turns the camera this far round the table (radians). */
-const LOOK_ACROSS = 2.4
+const LOOK_ACROSS_RAD = 2.4
 
 /** Wide pictures show the whole table, once others sit at it; narrow ones, a phone's, and alone, the player's own seat. */
 const whole = (w: number, h: number) => w / h >= 1 && !isLandscapePhone()
@@ -135,8 +132,8 @@ function SeatButton({ name, seat, playing, online, ready, left }: { name: string
 
 export default function Blackjack() {
   const [me] = useState(() => userId())
-  const [code, setCode] = useState<string | null>(() => new URLSearchParams(location.search).get('table')?.toUpperCase() ?? null)
-  const [refusal, setRefusal] = useState<Refusal | null>(null)
+  const [code, setCode] = useTableCode()
+  const [refusal, setRefusal] = useState<TableRefusal | null>(null)
   // The table this player's account still sits at, when they tried to sit here (in `seat`).
   const elsewhere = useRef<{ code: string; href?: string; seat?: number } | null>(null)
   const [snap, setSnap] = useState<Snap | null>(null)
@@ -151,7 +148,7 @@ export default function Blackjack() {
   const [{ effects }] = useSettings()
   useEffect(() => setSound(effects), [effects])
   const [net, setNet] = useState<number | null>(null)
-  const room = useRef<Room | null>(null)
+  const room = useRef<BlackjackRoom | null>(null)
   /** Fingers (or the mouse) down on the table: where each went down and was last. */
   const pointers = useRef(new Map<number, { x: number; y: number; x0: number; y0: number }>())
   /** The fingers on the table now are dragging the camera, not tapping. */
@@ -226,26 +223,7 @@ export default function Blackjack() {
     if (!playing) setAskLeave(false)
   }, [playing])
 
-  // No table named (?table=<code>, an invitation): back to the one this player still sits at, or a new one.
-  useEffect(() => {
-    if (code) return
-    let live = true
-    blackjackOnline.toGoBackTo()
-      .then(async (c) => {
-        if (c) return c
-        made.current = true
-        return blackjackOnline.create()
-      })
-      .then((c) => {
-        if (!live) return
-        history.replaceState(history.state, '', `?table=${c}`)
-        setCode(c)
-      })
-      .catch(() => live && setRefusal('failed'))
-    return () => {
-      live = false
-    }
-  }, [code])
+  useFindTable(blackjackOnline, code, setCode, setRefusal, () => (made.current = true))
 
   const apply = (i: Info, at: number) => {
     setInfo(i)
@@ -276,7 +254,7 @@ export default function Blackjack() {
           // The one who made the table sits in the middle.
           if (made.current && !sitting) {
             made.current = false
-            const free = [SOLO, 2, 4, 1, 5, 0, 6].find((s) => !m.info.players[s])
+            const free = [SOLO_SEAT, 2, 4, 1, 5, 0, 6].find((s) => !m.info.players[s])
             if (free !== undefined) l.send({ t: 'sit', seat: free })
           }
         } else if (m.t === 'play') {
@@ -320,7 +298,7 @@ export default function Blackjack() {
     if (turn >= 0) seatRefs.current.get(turn)?.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' })
   }, [turn])
 
-  const onReady = (r: Room) => {
+  const onReady = (r: BlackjackRoom) => {
     room.current = r
     if (first.current) r.show(first.current)
     r.offer(offered.current)
@@ -432,7 +410,7 @@ export default function Blackjack() {
     if (p) {
       if (!dragged.current && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < DRAG_PX) return
       dragged.current = true
-      if (pts.size === 1) lookBy((-(e.clientX - p.x) / el.clientWidth) * LOOK_ACROSS)
+      if (pts.size === 1) lookBy((-(e.clientX - p.x) / el.clientWidth) * LOOK_ACROSS_RAD)
       p.x = e.clientX
       p.y = e.clientY
       el.style.cursor = e.pointerType === 'mouse' ? 'grabbing' : ''
@@ -608,7 +586,7 @@ export default function Blackjack() {
   }
 
   return (
-    <GameBase dev={DEV} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/blackjack/?table=${code}` } : null} bottom={refusal ? undefined : controlForms} inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
+    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/blackjack/?table=${code}` } : null} bottom={refusal ? undefined : controlForms} inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div
           className="absolute inset-0"
@@ -679,74 +657,39 @@ export default function Blackjack() {
 
         <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/75 via-black/30 to-transparent landscape-phone:top-0 landscape-phone:left-auto landscape-phone:h-auto landscape-phone:w-[44%] landscape-phone:bg-gradient-to-l" />
 
-        <GlassDialog alert open={askLeave} onOpenChange={setAskLeave}>
-          <GlassDialogContent>
-            <GlassDialogTitle>本局尚未结束，确定离开吗？</GlassDialogTitle>
-            <GlassDialogDescription>你将不再要牌，按当前点数与庄家比牌。</GlassDialogDescription>
-            <GlassDialogFooter>
-              <GlassDialogClose>取消</GlassDialogClose>
-              <GlassDialogClose
-                variant="destructive"
-                onClick={() => {
-                  goingAnyway.current = true
-                  go(SCREENS['/cards/blackjack/'].parent ?? '/')
-                }}
-              >
-                离开
-              </GlassDialogClose>
-            </GlassDialogFooter>
-          </GlassDialogContent>
-        </GlassDialog>
-        {/* A table it cannot show: an alert over it, as the pool table's. */}
-        <GlassDialog alert open={refusal !== null}>
-          <GlassDialogContent>
-            <GlassDialogTitle>{refusal ? REFUSAL[refusal] : ''}</GlassDialogTitle>
-            <GlassDialogFooter>
-              {(refusal === 'elsewhere' || refusal === 'later') && (
-                <>
-                  {/* The seat there given up, to sit here: at once, or once its round is over if others play on in it (the table says so). */}
-                  <GlassDialogClose
-                    onClick={() => {
-                      const seatTried = elsewhere.current?.seat
-                      setRefusal(null)
-                      if (seatTried !== undefined) send({ t: 'sit', seat: seatTried, release: true })
-                    }}
-                  >
-                    留在本桌
-                  </GlassDialogClose>
-                  <GlassDialogClose
-                    variant="solid"
-                    onClick={() => {
-                      const { code: c, href } = elsewhere.current!
-                      // At another game's table: to its page.
-                      if (href && !href.startsWith('/cards/blackjack/')) return go(href)
-                      setRefusal(null)
-                      history.replaceState(history.state, '', `?table=${c}`)
-                      setCode(c)
-                    }}
-                  >
-                    回到原桌
-                  </GlassDialogClose>
-                </>
-              )}
-              {refusal === 'replaced' && <GlassDialogClose onClick={() => go(SCREENS['/cards/blackjack/'].parent ?? '/')}>返回</GlassDialogClose>}
-              {(refusal === 'missing' || refusal === 'failed') && (
-                <GlassDialogClose
-                  variant="solid"
-                  onClick={() => {
-                    setRefusal(null)
-                    made.current = true
-                    blackjackOnline.last.clear()
-                    history.replaceState(history.state, '', location.pathname)
-                    setCode(null)
-                  }}
-                >
-                  新开一桌
-                </GlassDialogClose>
-              )}
-            </GlassDialogFooter>
-          </GlassDialogContent>
-        </GlassDialog>
+        <LeaveTableDialog
+          open={askLeave}
+          onOpenChange={setAskLeave}
+          what="你将不再要牌，按当前点数与庄家比牌。"
+          onLeave={() => {
+            goingAnyway.current = true
+            go(SCREENS['/cards/blackjack/'].parent ?? '/')
+          }}
+        />
+        <TableRefusalDialog
+          refusal={refusal}
+          stay={() => {
+            const seatTried = elsewhere.current?.seat
+            setRefusal(null)
+            if (seatTried !== undefined) send({ t: 'sit', seat: seatTried, release: true })
+          }}
+          goBack={() => {
+            const { code: c, href } = elsewhere.current!
+            // At another game's table: to its page.
+            if (href && !href.startsWith('/cards/blackjack/')) return go(href)
+            setRefusal(null)
+            history.replaceState(history.state, '', `?table=${c}`)
+            setCode(c)
+          }}
+          again={() => {
+            setRefusal(null)
+            made.current = true
+            blackjackOnline.last.clear()
+            history.replaceState(history.state, '', location.pathname)
+            setCode(null)
+          }}
+          leave={() => go(SCREENS['/cards/blackjack/'].parent ?? '/')}
+        />
       </div>
     </GameBase>
   )

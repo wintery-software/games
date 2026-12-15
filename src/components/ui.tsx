@@ -9,7 +9,9 @@ import { BALL_COLORS, isStripe } from '@/billiards/table'
 // Every glass motion on the site plays at the kit's quick tempo. Every page's island loads this file.
 setGlassTempo('quick')
 
-export const COL = 'mx-auto w-full max-w-[1280px] px-[max(5vw,16px)]'
+/** The tiles' backgrounds: the billiards cloth and the card room's. */
+export const FELT_TILE = 'bg-[radial-gradient(120%_100%_at_50%_25%,#1b7347,#0a3a22)]'
+export const CASINO_TILE = 'bg-[radial-gradient(120%_100%_at_50%_25%,#16684a,#082b1f)]'
 
 /** A billiard ball, flat but lit. Every ball but the cue wears its white spot; `number` prints the number on it. */
 export function BallIcon({ n, size = 20, number = false, className = '' }: { n: number; size?: number; number?: boolean; className?: string }) {

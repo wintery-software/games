@@ -1,14 +1,14 @@
 // Development only: the page's frame rate at its top, as a game's overlay shows it, so that it can be read
 // on a real phone: once a second, that second's frames a second, and over the last ten seconds the
 // average, the slowest and fastest quarter second, and the 1% low (the rate over the slowest hundredth of the
-// frames: what a stutter shows in). Wherever the dev panel is (DEV_PANEL), shown
+// frames: what a stutter shows in). Wherever the dev panel is (DEV_PANEL_ENABLED), shown
 // unless turned off in the panel (kept on the device). With `?off=ao,bloom,shadows,msaa,grain,relight` the
 // camera's passes named are left out (see post.ts), to see what each costs there. Never on the site.
 
-import { DEV_PANEL } from './devTools'
+import { DEV_PANEL_ENABLED } from './devTools'
 
 export const OFF: Set<string> =
-  DEV_PANEL && typeof location !== 'undefined' ? new Set((new URLSearchParams(location.search).get('off') ?? '').split(',').filter(Boolean)) : new Set()
+  DEV_PANEL_ENABLED && typeof location !== 'undefined' ? new Set((new URLSearchParams(location.search).get('off') ?? '').split(',').filter(Boolean)) : new Set()
 
 const STORAGE_KEY = 'games:dev-fps'
 
@@ -27,7 +27,7 @@ const SHOW_INTERVAL_MS = 1000
 
 /** Whether the frame rate is shown (the panel's switch; on until turned off). */
 export function fpsShown() {
-  return DEV_PANEL && typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY) !== 'off'
+  return DEV_PANEL_ENABLED && typeof localStorage !== 'undefined' && localStorage.getItem(STORAGE_KEY) !== 'off'
 }
 
 let box: HTMLDivElement | null = null
@@ -35,7 +35,7 @@ let raf = 0
 
 /** Shows the frame rate (if it is to be shown), or stops showing it. */
 export function devFps(on = fpsShown()) {
-  if (!DEV_PANEL || typeof document === 'undefined') return
+  if (!DEV_PANEL_ENABLED || typeof document === 'undefined') return
   if (!on) {
     cancelAnimationFrame(raf)
     raf = 0

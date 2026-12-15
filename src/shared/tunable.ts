@@ -3,7 +3,7 @@
 // Each file has a JSON Schema beside it, made from the knobs (see schemaFor): the build and the tests fail
 // on a file that does not keep to it (see scripts/settings.mjs and test/settings.test.ts).
 //
-// On the dev server, or a local build made with PUBLIC_DEV_PANEL=1 (.env), a panel (see DevPanel.tsx)
+// On the dev server, or a local build made with PUBLIC_DEV_PANEL_ENABLED=1 (.env), a panel (see DevPanel.tsx)
 // changes the settings as the game runs, and writes them to their file. Only the engine's settings: nothing here paints light on (see CLAUDE.md).
 
 /** `switch`: an on/off setting, 0 or 1 (min 0, max 1, step 1), shown on the panel as a switch. */

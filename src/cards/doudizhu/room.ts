@@ -13,10 +13,11 @@ import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
 import { CARD_H, CARD_W, CHIP_D, courtsLoaded } from '../art'
-import { DdzChips, type Side } from './chips'
-import { FELT, buildDdzTable } from './props'
-import { ddzTuning } from './tuning'
-import { seeded, type Card } from '../deck'
+import { DoudizhuChips, type Side } from './chips'
+import { FELT, buildDoudizhuTable } from './props'
+import { doudizhuTuning } from './tuning'
+import { type Card } from '../deck'
+import { seeded } from '@/shared/random'
 import { HAND, SEATS, type EventKind, type Snap, type TableCard, type TableEvent } from './game'
 import { CARD_T, FaceLayers, FaceLayersMaterial, backMaterial, buildFloor, cardGeometry, edgeMaterial, warmFaceLayers } from '../props'
 import { cardRoomRenderer, inCasino } from '../casino'
@@ -30,7 +31,7 @@ import { sceneReady } from '@/layouts/curtain'
 import { cssPx } from '@/components/layout'
 import { compileFor } from '@/shared/warm'
 
-const T = ddzTuning.values
+const T = doudizhuTuning.values
 /** At most this many device pixels in the picture (a 4K screen's), for the GPU. */
 const MAX_PX = 8.3e6
 
@@ -103,7 +104,7 @@ const PASSED_MS = 80
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
-export type DdzRoomOptions = {
+export type DoudizhuRoomOptions = {
   /** The steps are played as they start: the page shows the table they lead to. */
   onStep?: (e: TableEvent) => void
   /** Nothing left to play. */
@@ -133,7 +134,7 @@ const SHADOW_LAYER = 1
 /** A deck's 54 cards: the table has the same cards all the time, in the deck or dealt. */
 const DECK_SIZE = 54
 
-export class DdzRoom {
+export class DoudizhuRoom {
   private gl: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(T.fov, 1, 40, 12000)
@@ -186,7 +187,7 @@ export class DdzRoom {
   private mineZ = 200
   private canvas: HTMLCanvasElement
   /** 底分's chips, and the player's own to throw it from (see doudizhu/chips.ts). */
-  private chips: DdzChips
+  private chips: DoudizhuChips
   /** The table's host's seat (-1: none), and whether the player sits at the table (not watching). */
   private host = -1
   private seated: boolean
@@ -195,7 +196,7 @@ export class DdzRoom {
 
   constructor(
     canvas: HTMLCanvasElement,
-    private o: DdzRoomOptions = {},
+    private o: DoudizhuRoomOptions = {},
   ) {
     this.canvas = canvas
     this.me = Math.max(0, o.seat ?? 0)
@@ -224,7 +225,7 @@ export class DdzRoom {
     this.scene.add(box, lamp, lamp.target, hemi, this.camera)
     this.post = new Post(this.gl, this.scene, this.camera, renderingTuning.values, o.still)
     // (Before the picture is first taken, which lays out the player's chips: see frame.)
-    this.chips = new DdzChips(this.scene)
+    this.chips = new DoudizhuChips(this.scene)
     this.chips.sound = o.sound !== false
     const parts = { gl: this.gl, scene: this.scene, post: this.post, fill: box, key: lamp, bounce: hemi, shadowSpan: () => 2 * lamp.position.y * Math.tan(lamp.angle) }
     const tune = (k: RenderingKey | keyof typeof T) => {
@@ -234,13 +235,13 @@ export class DdzRoom {
     }
     for (const k of [...Object.keys(renderingTuning.values), ...Object.keys(T)] as (RenderingKey | keyof typeof T)[]) tune(k)
     const unlook = renderingTuning.on(tune)
-    const untune = ddzTuning.on(tune)
+    const untune = doudizhuTuning.on(tune)
     this.untune = () => {
       unlook()
       untune()
     }
 
-    this.scene.add(buildDdzTable(), buildFloor())
+    this.scene.add(buildDoudizhuTable(), buildFloor())
     this.cardGeo = cardGeometry()
     // Turned about the card's middle (its thickness), so a flip keeps it in place.
     this.cardGeo.translate(0, -CARD_T / 2, 0)

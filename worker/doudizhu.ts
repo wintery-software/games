@@ -21,7 +21,7 @@ import { LEVELS, type Level } from '../src/shared/levels'
 import { playBot } from '../src/cards/doudizhu/bot'
 import { CHIPS, START } from '../src/cards/chips'
 import { SEATS, Table, hidden, type TableEvent, type TableState } from '../src/cards/doudizhu/game'
-import { BID_MS, STEP_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '../src/cards/doudizhu/net'
+import { BID_MS, STEP_MS, TURN_MS, type Info, type FromTable, type ToTable } from '../src/cards/doudizhu/net'
 import { DOUDIZHU_AT, checkIn, checkOut, pageOf, releaseElsewhere, type DevChips } from './seats'
 import { CardTable, HOLD_MS, IDLE_MS, rnd, send, type SavedSeats } from './table'
 
@@ -50,7 +50,7 @@ type Saved = SavedSeats & {
 
 const shownIn = (events: TableEvent[]) => events.reduce((t, e) => t + (STEP_MS[e.kind] ?? STEP_MS.other), 0)
 
-export class DoudizhuTable extends CardTable<Saved, Table, ToDdz> {
+export class DoudizhuTable extends CardTable<Saved, Table, ToTable> {
   protected get at() {
     return DOUDIZHU_AT + this.saved!.code
   }
@@ -91,7 +91,7 @@ export class DoudizhuTable extends CardTable<Saved, Table, ToDdz> {
     return this.table!.changeChips(seat, chips)
   }
 
-  protected hello(seat: number): FromDdz {
+  protected hello(seat: number): FromTable {
     return { t: 'hello', snap: hidden(this.table!.snap(), seat), info: this.info(seat) }
   }
 
@@ -100,7 +100,7 @@ export class DoudizhuTable extends CardTable<Saved, Table, ToDdz> {
     for (const ws of this.ctx.getWebSockets(id)) ws.serializeAttachment({ ...(ws.deserializeAttachment() as object | null), left: true })
   }
 
-  protected async heard(ws: WebSocket, id: string, seat: number, msg: ToDdz) {
+  protected async heard(ws: WebSocket, id: string, seat: number, msg: ToTable) {
     const saved = this.saved!
     const table = this.table!
     if (seat < 0) {
@@ -337,7 +337,7 @@ export class DoudizhuTable extends CardTable<Saved, Table, ToDdz> {
     this.saved!.auto[s] = false
   }
 
-  private info(seat: number, closing?: WebSocket): DdzInfo {
+  private info(seat: number, closing?: WebSocket): Info {
     const saved = this.saved!
     const table = this.table!
     return {
@@ -357,7 +357,7 @@ export class DoudizhuTable extends CardTable<Saved, Table, ToDdz> {
   // ── Plumbing ──────────────────────────────────────────────────────────────
 
   /** Sends a socket what `msg` makes for its player's seat. */
-  private tell(ws: WebSocket, msg: (seat: number) => FromDdz) {
+  private tell(ws: WebSocket, msg: (seat: number) => FromTable) {
     send(ws, msg(this.saved!.ids.indexOf(this.ctx.getTags(ws)[0])))
   }
 

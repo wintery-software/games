@@ -4,11 +4,11 @@
 
 import type * as THREE from 'three'
 
-import { DEV_PANEL } from './devTools'
+import { DEV_PANEL_ENABLED } from './devTools'
 
 type Timed = { label: string; query: WebGLQuery }
 
-export const PASSES = DEV_PANEL && typeof location !== 'undefined' && new URLSearchParams(location.search).has('passes')
+export const PASSES = DEV_PANEL_ENABLED && typeof location !== 'undefined' && new URLSearchParams(location.search).has('passes')
 
 /** Times `fn` and what it calls under `label` (nested timings are taken out of their parent's). */
 export type Time = <T>(label: string, fn: () => T) => T

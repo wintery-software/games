@@ -15,7 +15,7 @@ vi.mock('cloudflare:workers', () => ({
 
 import { Table as Blackjack } from '../src/cards/blackjack/game'
 import { Table as Ddz } from '../src/cards/doudizhu/game'
-import { seeded } from '../src/cards/deck'
+import { seeded } from '../src/shared/random'
 import { playBot } from '../src/cards/doudizhu/bot'
 
 // The Worker's code is checked with the platform's types (worker/tsconfig.json), the site's and these tests with the
