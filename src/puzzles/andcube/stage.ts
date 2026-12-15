@@ -318,7 +318,7 @@ export class Stage {
 
   // The little cubes.
   private shards: THREE.InstancedMesh
-  private shardState: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; life: number; age: number; size: number; index: number; pull?: Pull }[] = []
+  private shardState: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; life: number; age: number; size: number; index: number; pull?: Pull; isGrit?: boolean }[] = []
 
   // Play.
   private board: Board | null = null
@@ -1004,7 +1004,7 @@ export class Stage {
 
   private addShard(p: THREE.Vector3, v: THREE.Vector3, life: number, pull?: Pull, size?: number) {
     if (this.shards.count >= SHARDS_MAX) return
-    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size: size ?? (pull ? 1.05 : 0.75 + Math.random() * 0.45), index: this.shards.count++, pull })
+    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size: size ?? (pull ? 1.05 : 0.75 + Math.random() * 0.45), index: this.shards.count++, pull, isGrit: size !== undefined })
   }
 
   /** The columns in the order the black hole takes them (nearest first), each with when (ms from the first). */
@@ -1040,6 +1040,17 @@ export class Stage {
     return took
   }
 
+  /** How high the column at (x, z) stands (mm), or far below if none is there. */
+  private solidTop(x: number, z: number) {
+    const b = this.board
+    if (!b) return -Infinity
+    const cx = Math.round(x / CELL + (b.w - 1) / 2)
+    const cz = Math.round(z / CELL + (b.d - 1) / 2)
+    if (cx < 0 || cz < 0 || cx >= b.w || cz >= b.d) return -Infinity
+    const c = this.columns.get(cx + cz * b.w)
+    return c && c.group.visible ? c.group.position.y : -Infinity
+  }
+
   private clearShards() {
     this.shardState = []
     this.shards.count = 0
@@ -1066,7 +1077,24 @@ export class Stage {
         continue
       }
       s.v.y -= g * dt
-      s.p.addScaledVector(s.v, dt)
+      if (s.isGrit) {
+        // Grit stays out of the columns: off a column's side, and lying on its top.
+        const half = (SHARD * s.size) / 2
+        const ahead = s.p.clone().addScaledVector(s.v, dt)
+        const top = this.solidTop(ahead.x, ahead.z)
+        if (ahead.y - half < top) {
+          if (s.p.y - half >= top - 1) {
+            ahead.y = top + half
+            s.v.set(s.v.x * 0.3, 0, s.v.z * 0.3)
+          } else {
+            ahead.x = s.p.x
+            ahead.z = s.p.z
+            s.v.x *= -0.3
+            s.v.z *= -0.3
+          }
+        }
+        s.p.copy(ahead)
+      } else s.p.addScaledVector(s.v, dt)
       s.r.x += s.w.x * dt
       s.r.y += s.w.y * dt
       s.r.z += s.w.z * dt
