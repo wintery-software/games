@@ -1,30 +1,12 @@
 // Robot play, measured for the card editor (design.ts): how often a play passes each test, how long minions live,
 // how long a trap waits, and how often each card's caster went on to win the deal.
 
+import { isAimed, PLAY_TESTS, type Test } from './ability'
 import { playBot } from './bot'
-import { isSkill, pointsOf, Table, type Played } from './game'
+import { passes, Table } from './game'
 import { SKILLS, type SkillKey } from './skills'
-import type { Measures, Test } from './design'
+import type { Measures } from './design'
 import { seeded } from '@/shared/random'
-
-const PRIMES = new Set([2, 3, 5, 7, 11, 13])
-const COMPOSITES = new Set([4, 6, 8, 9, 10, 12])
-
-/** The tests a play passes. */
-function passed(p: Exclude<Played, 'pass'>, left: number): Test[] {
-  const out: Test[] = []
-  const { kind, top } = p.combo
-  out.push(kind)
-  if (kind === 'straight' || kind === 'pairs') out.push('run')
-  const points = pointsOf(top)
-  out.push(points % 2 ? 'odd' : 'even')
-  if (PRIMES.has(points)) out.push('prime')
-  if (COMPOSITES.has(points)) out.push('composite')
-  if (points >= 11 && points <= 13) out.push('royal')
-  out.push(p.cards.length % 2 ? 'oddCount' : 'evenCount')
-  if (left === 1) out.push('lastOne')
-  return out
-}
 
 type Alive = { skill: SkillKey; seat: number; turns: number; tricks: number }
 
@@ -33,7 +15,8 @@ export function measure(size: number, deals: number, seed = 1): Measures {
   const rate: Record<string, number> = {}
   let plays = 0
   let turns = 0
-  let passes = 0
+  let passed = 0
+  let aimed = 0
   const life: Record<number, { turns: number; tricks: number; dies: number; n: number }> = {}
   let trapTurns = 0
   let traps = 0
@@ -66,19 +49,20 @@ export function measure(size: number, deals: number, seed = 1): Measures {
         if (e.kind === 'sweep') for (const a of alive) a.tricks++
         if (e.kind === 'pass') {
           turns++
-          passes++
+          passed++
         }
         if (e.kind === 'play' && n) {
           turns++
           const p = e.snap.played[n.seat]
           if (p && p !== 'pass') {
             plays++
-            const left = e.snap.hands[n.seat].filter((c) => !isSkill(c.card)).length
-            for (const test of passed(p, left)) rate[test] = (rate[test] ?? 0) + 1
+            const act = { seat: n.seat, play: { combo: p.combo, count: p.cards.length, left: e.snap.cardsLeft[n.seat] } }
+            for (const test of PLAY_TESTS) if (passes(test, act)) rate[test] = (rate[test] ?? 0) + 1
           }
         }
         if ((e.kind === 'cast' || e.kind === 'hide') && n?.skill) {
           const kind = SKILLS[n.skill].kind
+          if (isAimed(SKILLS[n.skill])) aimed++
           casts.push({ skill: n.skill, seat: n.seat })
           if (kind === 'minion') alive.push({ skill: n.skill, seat: n.seat, turns: 0, tricks: 0 })
           if (kind === 'secret') waiting.push({ seat: n.seat, turns: 0 })
@@ -109,7 +93,9 @@ export function measure(size: number, deals: number, seed = 1): Measures {
     trapTurns: trapTurns / Math.max(1, traps),
     cards: Object.fromEntries(Object.entries(cards).map(([k, c]) => [k, { casts: c.casts / deals, wins: c.wins / Math.max(1, c.casts) }])),
   }
-  out.rate.pass = passes / Math.max(1, turns)
-  for (const test of ['single', 'pair', 'straight', 'pairs', 'bomb', 'run', 'odd', 'even', 'prime', 'composite', 'royal', 'oddCount', 'evenCount', 'lastOne'] as Test[]) out.rate[test] ??= 0
+  out.rate.pass = passed / Math.max(1, turns)
+  // (A spell aimed at one player: how likely a turn holds one, at the player it is aimed at.)
+  out.rate.targeted = aimed / Math.max(1, turns)
+  for (const test of PLAY_TESTS) out.rate[test] ??= 0
   return out
 }

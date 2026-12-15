@@ -6,6 +6,7 @@
 
 import type { Card } from '../deck'
 import { isSkill, isWild, readAs, value, type Combo, type Kind, type Piece, type Rule, type Skill, type Table } from './game'
+import { isRule } from './ability'
 import { SKILLS } from './skills'
 
 /** A hand's playing cards: the natural ones by value (index: value, 3 to 15), and its jokers. */
@@ -49,7 +50,7 @@ function make(h: Held, kind: Kind, top: number, size: number, wilds: number): Ca
 }
 
 /**
- * Every play these cards hold that may be made over `against` (null: a lead; `loose`: 法则崩坏), the ones a plain
+ * Every play these cards hold that may be made over `against` (null: a lead) under these rules, the ones a plain
  * player would think of first first: beating a play, its own kind before the bombs, each without jokers before
  * with; leading, the plays of the most cards first.
  */
@@ -131,55 +132,62 @@ export function botMove(table: Table, s: number): Card[] | null {
   return [...all].sort((a, b) => score(b) - score(a))[0]
 }
 
-/** How much good casting this skill card now would do seat s (0 or less: none). */
+/**
+ * How much good casting this skill card now would do seat s (0 or less: none), from what it does (ability.ts)
+ * and how things stand: a minion or a trap is good to have down, the dearer the better; a spell by its verb.
+ */
 function castWorth(table: Table, s: number, card: Skill) {
+  const a = SKILLS[card.skill]
+  if (a.kind !== 'spell') return 40 + 5 * a.cost
   const hand = table.hands[s]
-  const info = SKILLS[card.skill]
-  const next = table.next(s)
-  const others = Array.from({ length: table.size }, (_, t) => t).filter((t) => t !== s)
   const left = table.cardsLeft(s)
-  // (Handing hands on, or swapping them: only for one smaller by at least two.)
-  if (card.skill === 'chaosVortex') return left - table.cardsLeft(table.prev(s)) >= 2 ? 65 : 0
-  if (card.skill === 'soulSwap') return left - table.cardsLeft(next) >= 2 ? 90 : 0
-  // (Throwing away its last playing cards wins.)
-  if (card.skill === 'sacrifice') return left <= 2 ? 100 : 80
-  const shed = 0
-  if (card.skill === 'abyssLord') return 75
-  if (info.kind === 'minion') return card.skill === 'scavenger' ? 60 : 50
-  if (info.kind === 'secret') return 45
-  const nearlyOut = table.cardsLeft(next) <= 2 ? 20 : 0
-  switch (card.skill) {
-    case 'overload':
-      return 55 + nearlyOut
-    case 'shadowShift':
-      return 58 + nearlyOut
-    case 'frostNova':
-      return 52 + nearlyOut
-    case 'rewind':
-      return table.size === 2 ? 52 : 30 + nearlyOut
-    case 'lawBreak': {
-      // Worth it when it lets a play through that would not have gone.
-      if (!table.against || table.hasLeeway) return shed
-      return !playsOf(hand, table.against, table.rule).length && playsOf(hand, table.against, { ...table.rule, isLoose: true }).length ? 70 : shed
-    }
-    case 'arcaneBlast':
-      return others.some((t) => table.boards[t].length) ? 40 : shed
-    case 'trueSight':
-      return others.some((t) => table.secrets[t].length) ? 40 : shed
-    case 'doomsday':
-      return others.reduce((n, t) => n + table.boards[t].length, 0) >= 2 ? 60 : shed
-    case 'parityParadox':
-    case 'countParadox':
-      return table.paradoxes.includes(card.skill) ? 0 : 15
-    case 'orderParadox':
-    case 'allParadox': {
-      // Worth it when turning the order round lets a play through that would not have gone.
-      if (!table.against || table.rule.isInverted) return 0
-      return !playsOf(hand, table.against, table.rule).length && playsOf(hand, table.against, { ...table.rule, isInverted: true }).length ? 70 : 0
-    }
-    case 'causeParadox':
+  const seats = table.targets(s, a.who)
+  const foes = seats.filter((t) => t !== s)
+  const isSelf = seats.includes(s)
+  /** One it reaches is nearly out. */
+  const pressing = foes.some((t) => table.cardsLeft(t) <= 2) ? 20 : 0
+  const count = (of: (t: number) => number, among: readonly number[]) => among.reduce((n, t) => n + of(t), 0)
+  const minions = count((t) => table.boards[t].length, foes) - (isSelf ? table.boards[s].length : 0)
+  /** It lets a play through, under rules this way, that would not have gone. */
+  const opens = (r: Rule) => !!table.against && !playsOf(hand, table.against, table.rule).length && playsOf(hand, table.against, { ...table.rule, ...r }).length > 0
+  if (isRule(a.verb) && table.inForce.some((e) => e.skill === card.skill)) return 0
+  switch (a.verb) {
+    case 'draw':
+      return isSelf ? 20 * (foes.length - 1) : foes.length ? 45 + 5 * a.n * foes.length + pressing : 0
+    case 'give':
+      return foes.length ? 58 + pressing : 0
+    case 'skip':
+      return foes.length ? 52 + pressing : 0
+    case 'discardLowest':
+      // (Throwing away its last playing cards wins.)
+      return isSelf ? (left <= a.n ? 100 : 80) : 0
+    case 'damage':
+      return minions > 0 ? 40 : 0
+    case 'destroy':
+      return minions >= 2 ? 60 : 0
+    case 'removeTraps':
+      return count((t) => table.secrets[t].length, foes) ? 40 : 0
+    case 'swapHands':
+      // (Only for a hand smaller by at least two.)
+      return foes.some((t) => left - table.cardsLeft(t) >= 2) ? 90 : 0
+    case 'passHands':
+      // (Its hand comes from the player before.)
+      return left - table.cardsLeft(table.prev(s)) >= 2 ? 65 : 0
+    case 'noDraw':
+      return isSelf ? 30 : 0
+    case 'reverse':
+      return table.size === 2 ? 52 : 30 + (table.cardsLeft(table.next(s)) <= 2 ? 20 : 0)
+    case 'leeway':
+      return opens({ isLoose: true }) ? 70 : 0
+    case 'invertOrder':
+    case 'allRules':
+      return opens({ isInverted: true }) ? 70 : 0
+    case 'swapParity':
+    case 'swapCount':
+      return 15
+    case 'winnerDraws':
       // (Leading, it is likelier to win the trick.)
-      return !table.against && !table.paradoxes.includes(card.skill) ? 35 : 0
+      return table.against ? 0 : 35
     default:
       return 0
   }
