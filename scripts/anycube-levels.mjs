@@ -3,9 +3,9 @@
 // the one taken is the hardest whose fewest moves come onto every tile the level brings in: by the fewest moves,
 // then by the dead ends (places the exit cannot be reached from). The first levels are written by hand, here.
 //
-//   node scripts/anycube-levels.mjs [--seed 1]
+//   node scripts/anycube-levels.mjs [--seed 1] [--keep: keep the levels made before that still play as they say]
 
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 
 import { START_STATE, VIEWS, VOID_DEPTH, act, heightAt, kindsUsed, measure, readLevel, solve } from '../src/puzzles/anycube/game.ts'
 
@@ -57,7 +57,7 @@ const PLAN = [
   { need: ['switch'], size: 5, tiers: 2, want: [2, 4] },
   { need: ['portal'], size: 5, tiers: 2, want: [2, 4] },
   { need: ['quake'], size: 5, tiers: 1, want: [2, 4], quake: 2 },
-  { need: [], size: 4, tiers: 2, want: [3, 5], timed: true },
+  { need: [], size: 4, tiers: 2, want: [3, 5], timed: true, seconds: 10 },
   { need: ['arrow', 'spring', 'brake'], size: 5, tiers: 2, want: [5, 7] },
   // 地震
   { need: ['quake', 'portal'], size: 6, tiers: 2, want: [7, 10], quake: 2 },
@@ -432,8 +432,35 @@ function trim({ rows, tiles, start, exit, lava, ...rest }) {
 
 const out = FIRST.map((level) => ({ ...level, fewest: measure(readLevel(level)).fewest }))
 FIRST.forEach((level) => taken.add(keyOf(level)))
+// With --keep, the levels made before that still play as they say are kept, and only the others made again.
+const KEPT = process.argv.includes('--keep') ? JSON.parse(readFileSync(new URL('../src/puzzles/anycube/levels.json', import.meta.url), 'utf8')) : []
+const used = new Set()
+/** A level made before for the level now made by `plan`: in its place (or its chapter), with the same hazards and things on its way, still as it says. */
+function keptFor(plan) {
+  const at = out.length
+  const from = at < INTRODUCED ? at : INTRODUCED + Math.floor((at - INTRODUCED) / CHAPTER) * CHAPTER
+  const to = at < INTRODUCED ? at + 1 : from + CHAPTER
+  for (let j = from; j < Math.min(to, KEPT.length); j++) {
+    const l = KEPT[j]
+    if (used.has(j) || !!l.seconds !== !!plan.timed || !!l.quake !== !!plan.quake || !!l.lava !== !!(plan.lava || plan.level?.lava)) continue
+    const b = readLevel(l)
+    if (measure(b).fewest !== l.fewest) continue
+    const kinds = kindsUsed(b, solve(b) ?? [])
+    if (!plan.need.every((k) => kinds.has(k))) continue
+    used.add(j)
+    return plan.timed && plan.seconds ? { ...l, seconds: plan.seconds } : l
+  }
+  return null
+}
+
 for (const [i, plan] of PLAN.entries()) {
   const from = Date.now()
+  const kept = KEPT.length ? keptFor(plan) : null
+  if (kept) {
+    taken.add(keyOf(kept))
+    out.push(kept)
+    continue
+  }
   if (plan.level) {
     taken.add(keyOf(plan.level))
     out.push({ ...plan.level, fewest: measure(readLevel(plan.level)).fewest })
@@ -454,7 +481,7 @@ for (const [i, plan] of PLAN.entries()) {
   }
   if (!found) throw new Error(`No board found for level ${out.length + 1}: ${JSON.stringify(plan)}`)
   taken.add(keyOf(found.level))
-  out.push({ ...trim(found.level), ...(plan.timed ? { seconds: secondsFor(found.fewest) } : {}), fewest: found.fewest })
+  out.push({ ...trim(found.level), ...(plan.timed ? { seconds: plan.seconds ?? secondsFor(found.fewest) } : {}), fewest: found.fewest })
   console.log(`${out.length}: ${plan.need.join('+') || 'plain'} · ${found.fewest} moves, ${found.resting} places, ${found.dead} dead ends · ${((Date.now() - from) / 1000).toFixed(1)} s`)
 }
 // Each chapter from the fewest moves to the most, once everything is in (the first three in the order things come in).

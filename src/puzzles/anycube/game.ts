@@ -307,7 +307,8 @@ export function move(b: Board, at: number, dir: Direction, s: State = START_STAT
     const h = heightAt(b, nx, nz, state)
     const top = y + lift
     // Where the next column is not as high (lower, too high, or none): onto what looks to be next to it, if anything does.
-    const seen = h === top || !b.isSeenOn ? null : seenAt(b, nx, nz, top, state, [x, z])
+    // (Not in the air off a spring: no top of its own there for another to look joined to.)
+    const seen = h === top || !b.isSeenOn || lift ? null : seenAt(b, nx, nz, top, state, [x, z])
     if (h > top && !seen) {
       // Against a brittle column: smashed down to the cube's height, the cube where it is.
       const next = nx + nz * b.w
