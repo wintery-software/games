@@ -990,13 +990,13 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     turned(g, 23, 22, 10, () => smallCard(g, 23, 22, 4.4))
     word(g, '!', 35, 10, 10, BLOOD, 900)
   },
-  // 奇数诅咒: odd numbers burn in the air round a figure; hands of bone come up out of the ground for it.
+  // 奇数诅咒: odd points (A, J, K among them) burn in the air round a figure; hands of bone come up out of the ground for it.
   oddCurse(g) {
-    hexed(g, ['1', '3', '5', '7', '9'], '#fde047')
+    hexed(g, ['A', '3', '7', '9', 'K'], '#fde047')
   },
   // 偶数诅咒: the even numbers, the same.
   evenCurse(g) {
-    hexed(g, ['2', '4', '6', '8', '10'], '#93c5fd')
+    hexed(g, ['2', '4', '8', '10', 'Q'], '#93c5fd')
   },
   // 质数诅咒: the primes at the points of a star on the ground, a witch in the middle.
   primeCurse(g) {
@@ -1016,8 +1016,8 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
       ['3', -2.3],
       ['5', -1.6],
       ['7', -0.9],
-      ['11', -0.25],
-      ['13', 0.3],
+      ['J', -0.25],
+      ['K', 0.3],
     ] as const)
       blood(g, n, 21.5 + Math.cos(a) * 17, 17 + Math.sin(a) * 12, 5)
   },
@@ -1025,7 +1025,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
   compositeCurse(g) {
     glow(g, 21.5, 18, 17, '#a21caf', 0.4)
     box(g, 9, 9, 25, 22, 1, 'rgba(15,23,42,0.6)')
-    ;['4', '6', '8', '9', '10', '12'].forEach((n, i) => blood(g, n, 13 + (i % 3) * 8.5, 15 + Math.floor(i / 3) * 9, 5))
+    ;['4', '6', '8', '9', '10', 'Q'].forEach((n, i) => blood(g, n, 13 + (i % 3) * 8.5, 15 + Math.floor(i / 3) * 9, 5))
     for (let x = 9; x <= 34; x += 3.1) line(g, [x, 8, x, 31], 0.55, '#475569')
     line(g, [8, 8, 35, 8], 1, '#334155')
     line(g, [8, 31, 35, 31], 1, '#334155')
@@ -1041,7 +1041,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
   singleCurse(g) {
     glow(g, 21.5, 24, 15, BLOOD, 0.45)
     turned(g, 21.5, 24, -8, () => smallCard(g, 21.5, 24, 8, '#e7e5e4'))
-    word(g, '1', 21.5, 24.6, 6, BLOOD, 900)
+    word(g, 'A', 21.5, 24.6, 6, BLOOD, 900)
     dagger(g, 21.5, 13, 27, 1)
     candle(g, 33, GROUND, 6)
     for (const [x, y] of [
@@ -1122,8 +1122,8 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     const b = scientist(g, 29, GROUND, 13, { left: -40 })
     turned(g, 13, 10, -14, () => smallCard(g, 13, 10, 5.4))
     turned(g, 18.5, 11, 12, () => smallCard(g, 18.5, 11, 5.4))
-    word(g, '1', 13, 10, 3.6, INK, 800)
-    word(g, '1', 18.5, 11, 3.6, INK, 800)
+    word(g, '7', 13, 10, 3.6, INK, 800)
+    word(g, '7', 18.5, 11, 3.6, INK, 800)
     line(g, [b.left.x, b.left.y, 20, 13], 0.3, '#67e8f9')
     spark(g, 15.8, 10.5, 2.4, '#a5f3fc')
   },
