@@ -444,8 +444,10 @@ export class Post {
     const auto = shadows.autoUpdate
     shadows.autoUpdate = false
     const due = shadows.needsUpdate || (auto && this.castersMoved())
-    // The occlusion only for a new layout; otherwise the last one, still in its buffer.
-    this.ao.enabled = this.occluded && this.layoutChanged()
+    // The occlusion only for a new layout; otherwise the last one, still in its buffer. (The layout noted with the
+    // occlusion off too: relight goes by it.)
+    const changed = this.layoutChanged()
+    this.ao.enabled = this.occluded && changed
     try {
       for (let i = 0; i < LOAD; i++) {
         // The scene goes into the buffer read first (see EffectComposer's RenderPass): the multisampled one.
