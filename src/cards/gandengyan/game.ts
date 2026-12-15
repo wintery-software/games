@@ -30,7 +30,7 @@
 import { JOKERS, RANKS, SUITS, type Card } from '../deck'
 import { seeded } from '../../shared/random'
 import { ALL_RULES, ALL_RULES_DRAW, ANSWERS, isAimed, isRule, type Condition, type Test, type Verb, type Who } from './ability'
-import { ENERGY_MAX, SKILLS, SKILL_KEYS, type SkillKey } from './skills'
+import { currentSkills, ENERGY_MAX, skillInfos, SKILLS, SKILL_KEYS, type SkillInfo, type SkillKey, type SkillSet } from './skills'
 
 export const SEATS = 4
 export const HAND = 5
@@ -232,10 +232,10 @@ export function readings(cards: readonly Pick<Card, 'rank'>[]): Combo[] {
 export type Rule = { isLoose?: boolean; isInverted?: boolean; isParitySwapped?: boolean; isCountSwapped?: boolean; winnerDraws?: number }
 
 /** The rules the cards in force make, at a table or in a snap of it. */
-export function ruleOf(t: { inForce?: readonly SkillKey[] }): Rule {
+export function ruleOf(t: { inForce?: readonly SkillKey[] }, skills: Record<SkillKey, SkillInfo> = SKILLS): Rule {
   const rule: Rule = {}
   for (const k of t.inForce ?? []) {
-    const { verb, n } = SKILLS[k]
+    const { verb, n } = skills[k]
     for (const v of verb === 'allRules' ? ALL_RULES : [verb]) {
       if (v === 'leeway') rule.isLoose = true
       else if (v === 'swapParity') rule.isParitySwapped = true
@@ -356,6 +356,8 @@ export type TableState = {
   stall: number
   /** The id the next card shuffled back into the deck is given. */
   nextId: number
+  /** The skill cards as this deal plays them, held from its deal on (see SkillSet; none kept by a table from before). */
+  skills?: SkillSet
 }
 
 /** A card's rule in force, and till when: the end of the turn it was cast in, or, lasting, its caster's next turn. */
@@ -407,6 +409,9 @@ export class Table {
   private log: TableEvent[] = []
   private rnd: () => number
   private makeDeck: () => Piece[]
+  skills?: SkillSet
+  /** Those cards with their text (as SKILLS). */
+  private info: Record<SkillKey, SkillInfo> = SKILLS
 
   constructor(o: TableOptions = {}, state?: TableState) {
     this.rnd = o.rnd ?? seeded(Date.now())
@@ -416,11 +421,23 @@ export class Table {
     this.energy ??= each(() => 0)
     this.inForce ??= []
     this.spared ??= []
+    this.info = skillInfos(this.skills)
+  }
+
+  /** This deal played with these cards instead (the card manager's preview, its stand-ins made plain). */
+  setSkills(set: SkillSet) {
+    this.skills = set
+    this.info = skillInfos(set)
+  }
+
+  /** A skill card as this deal plays it. */
+  card(k: SkillKey): SkillInfo {
+    return this.info[k]
   }
 
   state(): TableState {
-    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, energy, times, chips, result, first, plays, stall, nextId } = this
-    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, energy, times, chips, result, first, plays, stall, nextId })
+    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, energy, times, chips, result, first, plays, stall, nextId, skills } = this
+    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, energy, times, chips, result, first, plays, stall, nextId, skills })
   }
 
   snap(): Snap {
@@ -487,7 +504,7 @@ export class Table {
 
   /** The rules in force now. */
   get rule(): Rule {
-    return ruleOf({ inForce: this.inForce.map((e) => e.skill) })
+    return ruleOf({ inForce: this.inForce.map((e) => e.skill) }, this.info)
   }
 
   /** The play to beat now, if any. */
@@ -570,6 +587,9 @@ export class Table {
   deal() {
     if (this.phase === 'done') this.clear()
     if (this.phase !== 'wait') return false
+    // The skill cards as they stand now, for the whole of this deal.
+    this.skills = currentSkills()
+    this.info = skillInfos(this.skills)
     const deck = this.makeDeck()
     this.nextId = Math.max(-1, ...deck.map((c) => c.id)) + 1
     this.deck = deck.reverse()
@@ -604,8 +624,8 @@ export class Table {
   canCast(s: number, id: number) {
     if (this.phase !== 'play' || this.turn !== s) return false
     const card = this.skillOf(s, id)
-    if (!card || SKILLS[card.skill].cost > this.energy[s]) return false
-    const kind = SKILLS[card.skill].kind
+    if (!card || this.info[card.skill].cost > this.energy[s]) return false
+    const kind = this.info[card.skill].kind
     if (kind === 'minion') return this.boards[s].length < BOARD
     if (kind === 'secret') return this.secrets[s].length < SECRETS && !this.has(s, card.skill)
     return true
@@ -615,7 +635,7 @@ export class Table {
   cast(s: number, id: number) {
     if (!this.canCast(s, id)) return false
     const card = this.skillOf(s, id)!
-    const info = SKILLS[card.skill]
+    const info = this.info[card.skill]
     this.hands[s] = this.hands[s].filter((c) => c.id !== id)
     this.hasCast = true
     this.energy[s] -= info.cost
@@ -740,7 +760,7 @@ export class Table {
       this.expire((e) => e.caster === s && !e.isTrick)
       if (!this.skips[s]) {
         // What its minions do as their player's turn starts.
-        for (const m of [...this.boards[s]]) if (SKILLS[m.skill].timing === 'turnStart') this.act(m.skill, s, -1, m.id)
+        for (const m of [...this.boards[s]]) if (this.info[m.skill].timing === 'turnStart') this.act(m.skill, s, -1, m.id)
         // Whose move it is now, told last: every step before it was taken with the turn still where it was.
         this.emit('turn', { seat: s })
         return
@@ -766,14 +786,14 @@ export class Table {
       this.expire((e) => !!e.isTrick)
     }
     for (const o of this.others(winner)) this.strike(o, { by: winner })
-    for (const t of this.from(winner)) for (const m of [...this.boards[t]]) if (SKILLS[m.skill].timing === 'trickEnd') this.act(m.skill, t, -1, m.id)
+    for (const t of this.from(winner)) for (const m of [...this.boards[t]]) if (this.info[m.skill].timing === 'trickEnd') this.act(m.skill, t, -1, m.id)
     const spared = this.spared
     this.spared = []
     if (this.outs(winner)) return
     // Under a rule that only the winner draws: so many for them, none for the rest.
     const n = this.rule.winnerDraws
     if (n) {
-      const by = this.inForce.find((e) => SKILLS[e.skill].verb === 'winnerDraws' || SKILLS[e.skill].verb === 'allRules')
+      const by = this.inForce.find((e) => this.info[e.skill].verb === 'winnerDraws' || this.info[e.skill].verb === 'allRules')
       this.draw(winner, n, by ? { skill: by.skill } : {})
       return
     }
@@ -810,7 +830,7 @@ export class Table {
 
   /** Whether seat h's card's condition holds for this act. */
   private holds(skill: SkillKey, h: number, act: Act) {
-    const { condition } = SKILLS[skill]
+    const { condition } = this.info[skill]
     return !!condition && this.watches(condition, h, act.seat) && passes(condition.test, act, this.rule)
   }
 
@@ -836,7 +856,7 @@ export class Table {
 
   /** A trap of seat h's that answers this act with this verb, sprung: whether there was one. */
   private answer(h: number, act: Act, verb: Verb) {
-    const trap = this.secrets[h].find((c) => SKILLS[c.skill].verb === verb && this.holds(c.skill, h, act))
+    const trap = this.secrets[h].find((c) => this.info[c.skill].verb === verb && this.holds(c.skill, h, act))
     if (!trap) return false
     this.spring(h, trap.skill)
     return true
@@ -846,9 +866,9 @@ export class Table {
   private react(act: Act) {
     for (const h of this.from(act.seat)) {
       if (this.phase !== 'play') return
-      for (const m of [...this.boards[h]]) if (SKILLS[m.skill].timing === 'when' && this.holds(m.skill, h, act)) this.act(m.skill, h, act.seat, m.id)
+      for (const m of [...this.boards[h]]) if (this.info[m.skill].timing === 'when' && this.holds(m.skill, h, act)) this.act(m.skill, h, act.seat, m.id)
       for (const c of [...this.secrets[h]]) {
-        if (ANSWERS.includes(SKILLS[c.skill].verb) || !this.holds(c.skill, h, act)) continue
+        if (ANSWERS.includes(this.info[c.skill].verb) || !this.holds(c.skill, h, act)) continue
         this.spring(h, c.skill)
         this.act(c.skill, h, act.seat, c.id)
       }
@@ -858,12 +878,12 @@ export class Table {
   /** Seat o's card does what it does (`them`: the player its condition named; `card`: its id). */
   private act(skill: SkillKey, o: number, them = -1, card?: number) {
     if (this.phase !== 'play') return
-    const a = SKILLS[skill]
+    const a = this.info[skill]
     if (isRule(a.verb)) {
       // Each rule it makes is in force as the card that makes it alone would put it (all of them: the cards of each
       // rule it holds); cast again while in force, a rule lasts from this casting instead.
-      const made = a.verb === 'allRules' ? SKILL_KEYS.filter((k) => SKILLS[k].isLasting && (ALL_RULES as readonly Verb[]).includes(SKILLS[k].verb)) : [skill]
-      this.inForce = [...this.inForce.filter((e) => !made.includes(e.skill)), ...made.map((k) => ({ skill: k, caster: o, isLasting: !!SKILLS[k].isLasting }))]
+      const made = a.verb === 'allRules' ? SKILL_KEYS.filter((k) => this.info[k].isLasting && (ALL_RULES as readonly Verb[]).includes(this.info[k].verb)) : [skill]
+      this.inForce = [...this.inForce.filter((e) => !made.includes(e.skill)), ...made.map((k) => ({ skill: k, caster: o, isLasting: !!this.info[k].isLasting }))]
       this.emit('effect', { seat: o, skill, card })
       return
     }
@@ -1002,7 +1022,7 @@ export class Table {
 
   /** One minion of seat o struck for 1: one that guards the others first, else the one that came first. */
   private strike(o: number, why: Omit<Note, 'seat' | 'n'> = {}) {
-    const m = this.boards[o].find((x) => SKILLS[x.skill].verb === 'guard') ?? this.boards[o][0]
+    const m = this.boards[o].find((x) => this.info[x.skill].verb === 'guard') ?? this.boards[o][0]
     if (m) this.hit(o, m.id, why)
   }
 
@@ -1016,7 +1036,7 @@ export class Table {
     this.boards[o] = this.boards[o].filter((x) => x !== m)
     this.pile.push({ skill: m.skill, id: m.id })
     this.emit('die', { seat: o, skill: m.skill })
-    if (SKILLS[m.skill].timing === 'lastWords') this.act(m.skill, o, -1, m.id)
+    if (this.info[m.skill].timing === 'lastWords') this.act(m.skill, o, -1, m.id)
   }
 
   // The end.

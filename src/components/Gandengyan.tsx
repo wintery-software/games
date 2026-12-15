@@ -26,7 +26,7 @@ import { placeOf, type GandengyanRoom, type Place, type Spot } from '@/cards/gan
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/gandengyan/net'
 import { BASE, BOARD, CAP, SEATS, SECRETS, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Snap, type TableEvent } from '@/cards/gandengyan/game'
-import { ENERGY_MAX, SKILL_KEYS, SKILLS } from '@/cards/gandengyan/skills'
+import { ENERGY_MAX, showSkills, SKILL_KEYS, SKILLS } from '@/cards/gandengyan/skills'
 import { gandengyanOnline } from '@/cards/gandengyan/online'
 import { CLAIMS, START } from '@/cards/chips'
 import type { Card } from '@/cards/deck'
@@ -288,6 +288,8 @@ export default function Gandengyan() {
         const at = Date.now()
         // Sat here after all (留在本桌): nothing in the way any more.
         if ('info' in m && m.info.seat >= 0) setRefusal((r) => (r === 'elsewhere' || r === 'later' ? null : r))
+        // The cards as the deal under way plays them (see SkillSet).
+        if ((m.t === 'hello' || m.t === 'play') && m.skills) showSkills(m.skills)
         if (m.t === 'hello') {
           pending.current = null
           setIdle(true)

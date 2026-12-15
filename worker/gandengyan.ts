@@ -90,7 +90,7 @@ export class GandengyanTable extends CardTable<Saved, Table, ToTable> {
   }
 
   protected hello(seat: number): FromTable {
-    return { t: 'hello', snap: hidden(this.table!.snap(), seat), info: this.info(seat) }
+    return { t: 'hello', snap: hidden(this.table!.snap(), seat), info: this.info(seat), skills: this.table!.skills }
   }
 
   /** A page of theirs still open here watches from now on: it is not sat down again (seatWatchers). */
@@ -226,7 +226,9 @@ export class GandengyanTable extends CardTable<Saved, Table, ToTable> {
 
     saved.table = table.state()
     await this.payOut()
-    if (events.length) for (const ws of this.sockets(closing)) this.tell(ws, (s) => ({ t: 'play', events: events.map((e) => hiddenEvent(e, s)), info: this.info(s, closing) }))
+    // (A deal's cards go with it: see SkillSet.)
+    const skills = events.some((e) => e.kind === 'deal') ? table.skills : undefined
+    if (events.length) for (const ws of this.sockets(closing)) this.tell(ws, (s) => ({ t: 'play', events: events.map((e) => hiddenEvent(e, s)), info: this.info(s, closing), skills }))
     else for (const ws of this.sockets(closing)) this.tell(ws, (s) => ({ t: 'info', info: this.info(s, closing) }))
     await this.save()
     await this.schedule()

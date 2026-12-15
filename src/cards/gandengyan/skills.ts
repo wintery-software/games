@@ -144,4 +144,26 @@ export const SKILLS = Object.fromEntries(Object.entries(CARDS).map(([k, c]) => [
 
 export const SKILL_KEYS = Object.keys(SKILLS) as SkillKey[]
 
+/**
+ * The skill cards as one deal plays them: its table holds them from the deal on, so a card changed (the card
+ * manager's 保存) plays so from the next deal, never in one under way.
+ */
+export type SkillSet = Record<SkillKey, SkillCard>
+
+/** The cards as they stand now, for a deal to hold. */
+export function currentSkills(): SkillSet {
+  return structuredClone(Object.fromEntries(SKILL_KEYS.map((k) => [k, cardOf(SKILLS[k])]))) as SkillSet
+}
+const cardOf = ({ text: _, ...card }: SkillInfo): SkillCard => card
+
+/** A deal's cards with their text, as SKILLS has them; a card it lacks, as it stands now. */
+export function skillInfos(set: Partial<SkillSet> | undefined): Record<SkillKey, SkillInfo> {
+  return Object.fromEntries(SKILL_KEYS.map((k) => [k, set?.[k] ? { ...set[k], text: abilityText(set[k]) } : SKILLS[k]])) as Record<SkillKey, SkillInfo>
+}
+
+/** On a player's page: the cards as the deal shown plays them, put in SKILLS for all on the page that draws or names them. */
+export function showSkills(set: Partial<SkillSet>) {
+  for (const k of SKILL_KEYS) if (set[k]) SKILLS[k] = { ...set[k], text: abilityText(set[k]) }
+}
+
 export const isSkillKey = (k: unknown): k is SkillKey => typeof k === 'string' && k in SKILLS
