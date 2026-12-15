@@ -33,7 +33,7 @@ import { CLAIMS, START } from '@/cards/chips'
 import type { Card } from '@/cards/deck'
 import { refreshAccount, useAccount } from '@/components/account'
 import { along, swept } from '@/cards/sweep'
-import { bidSound, bombSound, selectSound, setSound, skillSound, trapSetSound, trapSound, winSound } from '@/cards/sound'
+import { bidSound, bombSound, cardFlySound, minionLandSound, selectSound, setSound, skillSound, trapBannerSound, trapSetSound, trapSound, vfxSound, winSound } from '@/cards/sound'
 import { Link, userId } from '@/shared/online'
 import { Ash } from '@/shared/ash'
 import { framesOf, showAt, snapAt, tossAt, type Box } from '@/shared/fly'
@@ -492,14 +492,19 @@ export default function Gandengyan() {
     if (a.isTrap) {
       const key = ++newsKey.current
       setAlarm(key)
+      if (!still) trapBannerSound(0)
       trapSound(still ? 0 : ALARM_MS.grow * 0.7)
       window.setTimeout(() => setAlarm((k) => (k === key ? 0 : k)), still ? ALARM_PLAIN_MS : ALARM_MS.grow + ALARM_MS.hold + ALARM_MS.shrink)
     }
     if (a.show && !a.isTrap) {
       // A minion heard as it lands, a trap as it is set, a spell as its effect rises.
+      if (!still) cardFlySound(a.show.from)
       if (a.show.leave === 'snap') trapSetSound(a.show.gone - 40)
-      else skillSound(a.show.leave === 'land' ? 'minion' : 'spell', a.show.leave === 'land' ? a.show.gone - 60 : (a.look?.from ?? a.show.leaves))
+      else if (a.show.leave === 'land') minionLandSound(a.show.gone - 60)
+      else if (!a.look) skillSound('spell', a.show.leaves)
     }
+    // Each effect heard as it rises, in its kind's recording.
+    if (a.look) vfxSound(a.look.vfx.kind, a.look.from)
     const seatOf = a.steps[0].e.note?.seat
     if (a.isBomb && !still && seatOf !== undefined && room.current) setShaken({ key: ++newsKey.current, at: room.current.shakenAt(seatOf) })
   }
