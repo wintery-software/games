@@ -7,7 +7,7 @@
 
 import { writeFileSync } from 'node:fs'
 
-import { START_STATE, act, kindsUsed, measure, readLevel, solve } from '../src/puzzles/anycube/game.ts'
+import { START_STATE, VIEWS, VOID_DEPTH, act, heightAt, kindsUsed, measure, readLevel, solve } from '../src/puzzles/anycube/game.ts'
 
 const flag = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -51,7 +51,8 @@ const PLAN = [
   { need: ['spring'], size: 4, tiers: 2, want: [2, 4] },
   { need: ['brittle'], size: 4, tiers: 2, want: [2, 4] },
   { need: ['seen'], size: 4, tiers: 3, want: [2, 4] },
-  { need: [], size: 4, tiers: 3, want: [3, 5], lava: [1, 2] },
+  // (By hand: the lava rises at the first move, over the floor the wrong first move lands on.)
+  { need: [], level: { rows: ['112', '01.'], start: [0, 0], exit: [1, 1], lava: [0, 1], seen: true } },
   // 熔岩
   { need: ['switch'], size: 5, tiers: 2, want: [2, 4] },
   { need: ['portal'], size: 5, tiers: 2, want: [2, 4] },
@@ -296,19 +297,63 @@ function needed(board, level, plan) {
     const plain = level.tiles.map((r) => [...r].map((c) => (CHARS_OF[k].includes(c) ? '.' : c)).join(''))
     if (solve(readLevel({ ...level, tiles: plain }))) return false
   }
-  // (Before the view's ways are taught, no two tops look joined anywhere the cube can go.)
-  if (plan.early && looksJoined(level)) return false
+  // (Before the view's ways are taught, and on the easy levels after the one that teaches them, no two tops look
+  // joined anywhere the cube can go.)
+  if ((plan.early || (plan.easy && !plan.need.includes('seen'))) && looksJoined(level)) return false
+  // (At the start the cube's face is in sight, and on an easy level every tile it brings in.)
+  if (!inSight(board, level, plan)) return false
   // (The level that brings a thing in cannot be passed without coming onto it.)
   if (plan.first && plan.first.some((k) => k !== 'quake' && winsWithout(board, k))) return false
+  // (On an easy level the lava is seen to rise on the way, the way that would win were it still does not, and a
+  // wrong move seldom leaves the cube stuck.)
+  if (plan.easy && level.lava) {
+    let at = board.start
+    let s = START_STATE
+    let rose = false
+    for (const [n, a] of way.entries()) {
+      const m = act(board, at, a, s)
+      if (n < way.length - 1 && m.steps.some((step) => step.kind === 'rise')) rose = true
+      at = m.end
+      s = m.state
+    }
+    const naive = solve(readLevel({ ...level, lava: [level.lava[0], 0] }))
+    return rose && !(naive && wins(board, naive)) && measure(board).dead <= 4
+  }
   const still = { ...level, ...(level.lava ? { lava: [level.lava[0], 0] } : {}), quake: 0 }
   if (!(level.lava?.[1] || level.quake)) return true
   const calm = readLevel(still)
   const naive = solve(calm)
   if (!naive || !wins(board, naive)) return true
-  // (On an easy level the lava's rise changes the way, always.)
-  if (plan.easy && level.lava) return false
   // Or it shuts off more of the board than there would be: more dead ends.
   return measure(board).dead > measure(calm).dead + 2
+}
+
+/**
+ * Whether, from the first view, nothing stands in front of the cube at the start, nor (on an easy level) of the top
+ * of any tile the level brings in: no column, nor the black hole, a column's height above the exit.
+ */
+function inSight(board, level, plan) {
+  const [ax, ay, az] = VIEWS[0]
+  const [ex, ez] = level.exit
+  const h = (x, z) => heightAt(board, x, z) + (x === ex && z === ez ? 1 : 0)
+  const hidden = (x, y, z) => {
+    for (let i = -VOID_DEPTH * 16; i < 0; i++) {
+      const t = (i + 0.5) / 16
+      const at = h(Math.round(x + t * ax), Math.round(z + t * az))
+      if (at >= 0 && y + t * ay < at) return true
+    }
+    return false
+  }
+  const around = [[0, 0], [0.3, 0.3], [-0.3, 0.3], [0.3, -0.3], [-0.3, -0.3]]
+  const [sx, sz] = level.start
+  const sy = heightAt(board, sx, sz)
+  if ([0.2, 0.5, 0.8].some((y) => around.some(([dx, dz]) => hidden(sx + dx, sy + y, sz + dz)))) return false
+  if (!plan.easy || !plan.first) return true
+  const chars = plan.first.map((k) => CHARS_OF[k] ?? '').join('')
+  for (const [z, row] of (level.tiles ?? []).entries())
+    for (const [x, c] of [...row].entries())
+      if (chars.includes(c) && hidden(x, heightAt(board, x, z) + 0.05, z)) return false
+  return true
 }
 
 /** Whether `way` from the start wins. */
@@ -389,6 +434,11 @@ const out = FIRST.map((level) => ({ ...level, fewest: measure(readLevel(level)).
 FIRST.forEach((level) => taken.add(keyOf(level)))
 for (const [i, plan] of PLAN.entries()) {
   const from = Date.now()
+  if (plan.level) {
+    taken.add(keyOf(plan.level))
+    out.push({ ...plan.level, fewest: measure(readLevel(plan.level)).fewest })
+    continue
+  }
   let found = null
   for (let boards = 0; boards < 6000 && !(found && found.fewest >= plan.want[0] && boards >= 300); boards++) {
     const n = plan.size
