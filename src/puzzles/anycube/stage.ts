@@ -60,6 +60,8 @@ const SWALLOW_ZOOM = 1.5
 const LAVA_GLOW = 2.2
 /** A timed level's time up: how long the lava takes to well up over everything. */
 const FLOOD_MS = 900
+/** Where a timed level's lava starts from: low in the haze, but in sight under a small board. */
+const RISE_FROM_Y = -7 * CELL
 /** The portals' colours, a pair each. */
 const PORTAL_COLORS = ['#38bdf8', '#e879f9']
 
@@ -962,13 +964,13 @@ export class Stage {
     return !!this.level?.seconds && !this.board?.lava
   }
 
-  /** A timed level's lava, as far up as the time gone has it: from the columns' feet, in the deep, to just under the lowest top. */
+  /** A timed level's lava, as far up as the time gone has it: from the deep to just under the lowest top. */
   private risenTo() {
     const b = this.board!
     let low = Infinity
     for (const h of b.heights) if (h >= 0) low = Math.min(low, h)
     const top = (low - 0.6) * CELL
-    return FOOT_Y + (top - FOOT_Y) * Math.pow(this.urgency, 0.8)
+    return RISE_FROM_Y + (top - RISE_FROM_Y) * Math.pow(this.urgency, 0.8)
   }
 
   /** A bit of light setting off toward the black hole, from somewhere round it. */
