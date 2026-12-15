@@ -10,8 +10,11 @@ const GAMES: Entry[] = [
     art: 'andcube',
     tile: PUZZLE_TILE,
     scene: 'andcube',
-    start: { label: '开始', href: '/puzzles/andcube/' },
-    activities: [],
+    start: { label: '继续游戏', href: '/puzzles/andcube/' },
+    activities: [
+      { href: '/puzzles/andcube/?level=1', title: '新游戏', art: 'andcube' },
+      { href: '/puzzles/andcube/?pick', title: '选择关卡', art: 'puzzles' },
+    ],
   },
 ]
 
