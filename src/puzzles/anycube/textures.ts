@@ -370,3 +370,51 @@ export function carpetTextures(pile: string): Pick<Surface, 'map' | 'normalMap'>
   }
   return { map: texture(color, true), normalMap: texture(normal, false) }
 }
+
+/** How many of the sky's noise units the baked noise holds across before it repeats. */
+export const FBM_PERIOD = 8
+
+let skyNoise: THREE.DataTexture | null = null
+
+/**
+ * The sky's moving noise, baked once (four octaves of value noise, 512 px, repeating every FBM_PERIOD units both
+ * ways), so that the sky's shader reads it from a texture each frame instead of working it out for every pixel.
+ */
+export function fbmTexture() {
+  if (skyNoise) return skyNoise
+  const n = 512
+  const random = seeded(17)
+  const data = new Uint8Array(n * n)
+  const sum = new Float32Array(n * n)
+  let amp = 0.5
+  for (let o = 0; o < 4; o++) {
+    const cells = FBM_PERIOD << o
+    const lattice = Float32Array.from({ length: cells * cells }, () => random())
+    const at = (i: number, j: number) => lattice[(((j % cells) + cells) % cells) * cells + (((i % cells) + cells) % cells)]
+    for (let y = 0; y < n; y++) {
+      const fy = (y / n) * cells
+      const j = Math.floor(fy)
+      let ty = fy - j
+      ty = ty * ty * (3 - 2 * ty)
+      for (let x = 0; x < n; x++) {
+        const fx = (x / n) * cells
+        const i = Math.floor(fx)
+        let tx = fx - i
+        tx = tx * tx * (3 - 2 * tx)
+        const a = at(i, j) + (at(i + 1, j) - at(i, j)) * tx
+        const b = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * tx
+        sum[y * n + x] += amp * (a + (b - a) * ty)
+      }
+    }
+    amp *= 0.5
+  }
+  for (let i = 0; i < data.length; i++) data[i] = Math.round(Math.min(1, sum[i]) * 255)
+  const fbm = new THREE.DataTexture(data, n, n, THREE.RedFormat, THREE.UnsignedByteType)
+  fbm.wrapS = fbm.wrapT = THREE.RepeatWrapping
+  fbm.magFilter = THREE.LinearFilter
+  fbm.minFilter = THREE.LinearMipmapLinearFilter
+  fbm.generateMipmaps = true
+  fbm.needsUpdate = true
+  skyNoise = fbm
+  return fbm
+}

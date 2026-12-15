@@ -26,7 +26,7 @@ import { compileFor, quiet } from '@/shared/warm'
 import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, eachInFront, lavaLevel, readLevel, standing, turned } from './game'
 import { chosenSkin } from './chosen'
 import type { Skin } from './skins'
-import { type SurfaceKind, carpetTextures, prepare, surface, worldUV } from './textures'
+import { type SurfaceKind, FBM_PERIOD, carpetTextures, fbmTexture, prepare, surface, worldUV } from './textures'
 import { anycubeTuning as T } from './tuning'
 import { type World, WORLDS } from './worlds'
 
@@ -197,7 +197,7 @@ const SKY_MOTION: Record<World['below'], number> = { water: 0, mist: 1, lava: 2,
  */
 function skyMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uTime: { value: 0 }, uMotion: { value: 0 }, uAspect: { value: 1 } },
+    uniforms: { uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uTime: { value: 0 }, uMotion: { value: 0 }, uAspect: { value: 1 }, uFbm: { value: fbmTexture() } },
     depthTest: false,
     depthWrite: false,
     fog: false,
@@ -214,24 +214,11 @@ function skyMaterial() {
       uniform float uTime;
       uniform float uMotion;
       uniform float uAspect;
+      uniform sampler2D uFbm;
       varying vec2 vUv;
       float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) {
-        vec2 i = floor(p);
-        vec2 f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
-      }
-      float fbm(vec2 p) {
-        float v = 0.0;
-        float a = 0.5;
-        for (int i = 0; i < 4; i++) {
-          v += a * noise(p);
-          p = p * 2.03 + 7.1;
-          a *= 0.5;
-        }
-        return v;
-      }
+      // (The noise baked: textures.ts fbmTexture.)
+      float fbm(vec2 p) { return texture2D(uFbm, p / ${FBM_PERIOD.toFixed(1)}).r; }
       // Points of light (embers, stars) on a grid of cells, one at most in each.
       float points(vec2 p, float size, float keep) {
         vec2 g = floor(p);
