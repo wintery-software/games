@@ -269,6 +269,8 @@ describe('the lessons', () => {
       for (const a of l.demo.way) {
         const m = act(b, at, a, state)
         expect(m.outcome, l.key).not.toBe('blocked')
+        // (Each shows its one thing and plays again: none goes into the wormhole.)
+        expect(m.outcome, l.key).not.toBe('won')
         kinds.push(...m.steps.map((s) => s.kind))
         at = m.end
         state = m.state
