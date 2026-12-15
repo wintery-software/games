@@ -13,7 +13,7 @@ import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescripti
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import type { Direction } from '@/puzzles/anycube/game'
-import { type Lesson, forgetLessons, learned, lessonsFor } from '@/puzzles/anycube/lessons'
+import { type Lesson, forgetLessons, learned, lessonsAgain, lessonsFor } from '@/puzzles/anycube/lessons'
 import { LEVELS, loadProgress, passed, reached } from '@/puzzles/anycube/levels'
 import { playSound, setSound } from '@/puzzles/anycube/sound'
 import type { Stage } from '@/puzzles/anycube/stage'
@@ -78,6 +78,8 @@ export default function Anycube() {
   now.current = { level }
   /** When a timed level's time runs out (ms, performance.now's), once it has begun. */
   const deadline = useRef<number | null>(null)
+  /** A timed level's time left while its lessons are looked at again: the clock stopped meanwhile. */
+  const paused = useRef<number | null>(null)
 
   const onReady = useCallback((s: Stage) => {
     stage.current = s
@@ -101,6 +103,7 @@ export default function Anycube() {
     const i = now.current.level
     passed(loadProgress(), i, moves)
     deadline.current = null
+    paused.current = null
     setLeft(null)
     if (i + 1 >= LEVELS.length) return go('/puzzles/')
     setLevel(i + 1)
@@ -142,16 +145,31 @@ export default function Anycube() {
     setLevel(i)
     now.current.level = i
     deadline.current = null
+    paused.current = null
     setLeft(null)
     stage.current?.setLevel(LEVELS[i], i)
   }
-  /** The card in front shown: the next, or the clock started once none is left. */
+  /** The card in front shown: the next, or the clock started (or going on) once none is left. */
   const nextLesson = () => {
     const [first, ...rest] = lessons
     if (first) learned(first.key)
     setLessons(rest)
+    if (rest.length) return
+    if (paused.current !== null) {
+      deadline.current = performance.now() + paused.current
+      paused.current = null
+      return
+    }
     const seconds = LEVELS[now.current.level].seconds
-    if (!rest.length && seconds && deadline.current === null) deadline.current = performance.now() + seconds * 1000
+    if (seconds && deadline.current === null) deadline.current = performance.now() + seconds * 1000
+  }
+  /** The settings' 查看教学: this level's lessons again, its clock stopped while they show. */
+  const showLessons = () => {
+    if (deadline.current !== null) {
+      paused.current = Math.max(0, deadline.current - performance.now())
+      deadline.current = null
+    }
+    setLessons(lessonsAgain(LEVELS, now.current.level))
   }
   const lesson = lessons[0]
   const teacher = (
@@ -359,7 +377,11 @@ export default function Anycube() {
       bottom={{ upright: spinBar, sideways: spinBar }}
       bottomLeft={{ upright: home, sideways: home }}
       menu={
-        <GlassMenuItem
+        <>
+          <GlassMenuItem value="showLessons" onSelect={showLessons}>
+            查看教学
+          </GlassMenuItem>
+          <GlassMenuItem
           value="forgetLessons"
           onSelect={() => {
             forgetLessons()
@@ -368,6 +390,7 @@ export default function Anycube() {
         >
           重置教学
         </GlassMenuItem>
+        </>
       }
     >
       <div className="relative h-dvh overflow-hidden bg-black">

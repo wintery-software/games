@@ -340,7 +340,7 @@ export class Stage {
   private boardGroup = new THREE.Group()
   private belowGroup = new THREE.Group()
   private columns = new Map<number, Column>()
-  private materials: Record<'column' | 'cracked' | 'quake' | 'brittle' | 'gate' | 'brass' | 'rubber' | 'chrome' | 'button' | 'shard', THREE.MeshPhysicalMaterial>
+  private materials: Record<'column' | 'cracked' | 'quake' | 'brittle' | 'gate' | 'brass' | 'carpet' | 'chrome' | 'button' | 'shard', THREE.MeshPhysicalMaterial>
   private portalMats = PORTAL_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: '#05070a', emissive: c, emissiveIntensity: 2.4, roughness: 0.3, metalness: 0.6 }))
   private lava: THREE.Mesh | null = null
   /** How far the lava has flowed (s): its shader's. */
@@ -511,7 +511,7 @@ export class Stage {
       brittle: col(),
       gate: new THREE.MeshPhysicalMaterial({ ...surface('metal'), color: '#c9ccd2', metalness: 1, roughness: 1.1 }),
       brass: new THREE.MeshPhysicalMaterial({ color: '#d4a85a', metalness: 1, roughness: 0.32 }),
-      rubber: new THREE.MeshPhysicalMaterial({ color: '#2a1c1c', metalness: 0, roughness: 0.92, sheen: 0.4, sheenColor: '#553333' }),
+      carpet: new THREE.MeshPhysicalMaterial({ color: '#2a1c1c', metalness: 0, roughness: 0.92, sheen: 0.4, sheenColor: '#553333' }),
       chrome: new THREE.MeshPhysicalMaterial({ color: '#e8eaee', metalness: 1, roughness: 0.12 }),
       button: new THREE.MeshPhysicalMaterial({ color: '#e0412f', metalness: 0, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 }),
       shard: col(),
@@ -807,8 +807,8 @@ export class Stage {
           break
         }
         case 'brake':
-          // A rubber pad.
-          on(new THREE.Mesh(new RoundedBoxGeometry(CELL - 22, 8, CELL - 22, 2, 3), M.rubber), 3)
+          // A carpet: the cube stops on it.
+          on(new THREE.Mesh(new RoundedBoxGeometry(CELL - 22, 8, CELL - 22, 2, 3), M.carpet), 3)
           break
         case 'spring': {
           // A steel plate on a coil.

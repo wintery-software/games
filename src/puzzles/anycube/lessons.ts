@@ -12,13 +12,14 @@ const row = (rows: string[], start: [number, number], exit: [number, number], wa
 
 /** Every lesson, in the order they come. */
 export const LESSONS: Lesson[] = [
-  { key: 'move', title: '滑动', text: '在屏幕上朝一个方向滑动，方块会一直滑到被挡住为止。滑进黑洞即过关。', demo: row(['1111'], [0, 0], [3, 0], [0]) },
-  { key: 'turn', title: '转动视角', text: '沿转动条滑动，或点它的两端，可以转动视角。', demo: row(['121', '1.1', '111'], [0, 2], [2, 0], ['right', 'right', 'left', 'left']) },
+  { key: 'move', title: '滑动', text: '在屏幕上朝一个方向滑动，方块会一直滑到被挡住为止。比方块高的柱子会挡住去路，无法跳上。滑进黑洞即过关。', demo: row(['1112', '..1.'], [0, 0], [2, 1], [0, 1]) },
+  { key: 'drop', title: '落下', text: '滑到较低的柱子上，会落下并停住。滑出边缘会坠落，本关重新开始。', demo: row(['221', '..1'], [0, 0], [2, 1], [0, 1]) },
+  { key: 'turn', title: '转动视角', text: '沿转动条滑动，或点它的两端，可以转动视角。挡住方块的柱子会变为半透明。', demo: row(['121', '1.1', '111'], [0, 2], [2, 0], ['right', 'right', 'left', 'left']) },
   { key: 'arrow', title: '箭头', text: '滑上箭头，会转向箭头所指的方向继续滑行。', demo: row(['1112', '..1.', '..2.'], [0, 0], [3, 0], [0], { tiles: ['..v.'] }) },
   { key: 'cracked', title: '裂缝柱', text: '离开裂缝柱后，它会碎裂坠落，只能踩一次。', demo: row(['1112'], [0, 0], [3, 0], [0], { tiles: ['.c..'] }) },
   { key: 'spring', title: '弹簧', text: '从弹簧上滑出时会被弹高一层，可以滑上更高一格的柱子。', demo: row(['1123'], [0, 0], [3, 0], [0], { tiles: ['.j..'] }) },
   { key: 'brittle', title: '碎石柱', text: '朝更高的碎石柱滑过去，会把它撞碎到和你一样高，你留在原地。', demo: row(['11213'], [0, 0], [4, 0], [0, 0], { tiles: ['..x..'] }) },
-  { key: 'brake', title: '刹车垫', text: '滑到刹车垫上会立刻停下。', demo: row(['1112'], [0, 0], [3, 0], [0], { tiles: ['.o..'] }) },
+  { key: 'brake', title: '地毯', text: '滑到地毯上会立刻停下。', demo: row(['1112'], [0, 0], [3, 0], [0], { tiles: ['.o..'] }) },
   { key: 'lava', title: '岩浆', text: '被岩浆淹没的柱子不能站。岩浆每走几步就会上涨一层。', demo: row(['22222', '0000.'], [4, 0], [0, 0], [2, 2], { tiles: ['..o..'], lava: [0, 1] }) },
   { key: 'switch', title: '开关与闸门', text: '滑过开关，黄色闸门会升起或落下。', demo: row(['11112'], [0, 0], [4, 0], [0], { tiles: ['.s.g.'] }) },
   { key: 'quake', title: '地震', text: '每走几步会发生地震，颜色不同、带裂纹的岩柱随之升起或沉下。', demo: row(['11112'], [0, 0], [4, 0], [0, 0], { tiles: ['..Q..'], quake: 1 }) },
@@ -33,7 +34,8 @@ function asks(level: Level, i: number) {
   const has = (chars: string) => [...chars].some((c) => tiles.includes(c))
   const keys = new Set<string>()
   if (i === 0) keys.add('move')
-  if (i === 1) keys.add('turn')
+  if (i === 1) keys.add('drop')
+  if (i === 2) keys.add('turn')
   if (has('<>^v')) keys.add('arrow')
   if (has('c')) keys.add('cracked')
   if (has('x')) keys.add('brittle')
@@ -60,12 +62,29 @@ function taught(): Set<string> {
   }
 }
 
+/** The lessons level `i` (of `levels`) brings in, shown or not. */
+export function lessonsOf(levels: Level[], i: number): Lesson[] {
+  const before = new Set(levels.slice(0, i).flatMap((l, j) => [...asks(l, j)]))
+  const fresh = asks(levels[i], i)
+  return LESSONS.filter((l) => fresh.has(l.key) && !before.has(l.key))
+}
+
+/** The lessons to look at again on level `i`: what it brings in; else what is on it; else the basics. */
+export function lessonsAgain(levels: Level[], i: number): Lesson[] {
+  const fresh = lessonsOf(levels, i)
+  if (fresh.length) return fresh
+  const on = asks(levels[i], i)
+  const there = LESSONS.filter((l) => on.has(l.key))
+  return there.length ? there : LESSONS.filter((l) => BASICS.includes(l.key))
+}
+
+/** The lessons of what every level has. */
+const BASICS = ['move', 'drop', 'turn']
+
 /** The lessons level `i` (of `levels`) brings in that have not been shown yet. */
 export function lessonsFor(levels: Level[], i: number): Lesson[] {
-  const before = new Set(levels.slice(0, i).flatMap((l, j) => [...asks(l, j)]))
   const shown = taught()
-  const fresh = asks(levels[i], i)
-  return LESSONS.filter((l) => fresh.has(l.key) && !before.has(l.key) && !shown.has(l.key))
+  return lessonsOf(levels, i).filter((l) => !shown.has(l.key))
 }
 
 /** Lesson `key` shown: not again. */

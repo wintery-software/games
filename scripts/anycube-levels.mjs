@@ -26,39 +26,42 @@ function rng() {
 const int = (lo, hi) => lo + Math.floor(rng() * (hi - lo + 1))
 const pick = (a) => a[Math.floor(rng() * a.length)]
 
-/** The first levels, by hand: one move; a stop; a drop. */
+/**
+ * The first levels, by hand, each one of the basics: sliding on until stopped by a higher column; landing on a lower
+ * one (and the edge); turning the view, the way hidden from the first corner.
+ */
 const FIRST = [
-  { rows: ['00000'], start: [0, 0], exit: [4, 0] },
-  { rows: ['1111', '0001', '..0.'], start: [0, 1], exit: [2, 2] },
+  { rows: ['0001', '..0.'], start: [0, 0], exit: [2, 1] },
   { rows: ['1110', '...0'], start: [0, 0], exit: [3, 1] },
+  { rows: ['1111', '0001', '..0.'], start: [0, 1], exit: [2, 2] },
 ]
 
 /**
- * The drawn levels, five to a chapter (the first chapter's first three by hand): the tiles each brings in (all of
- * them on its way; 'seen': a way only the view makes), the board's size, how many raised platforms, the fewest
- * moves wanted, and its hazards: lava (its height, and every how many moves it rises a step), earthquakes (every
- * how many moves), a time limit. A tile or a hazard first comes in on a small board.
+ * The drawn levels, five to a chapter: the tiles each brings in (all of them on its way; 'seen': a way only the
+ * view makes), the board's size, how many raised platforms, the fewest moves wanted, and its hazards: lava (its
+ * height, and every how many moves it rises a step), earthquakes (every how many moves), a time limit. Up to the
+ * fifteenth, each level brings in one thing on a small board that cannot be passed without it; the fifteenth mixes
+ * them; from the sixteenth they get harder.
  */
 const PLAN = [
-  // 石阶: each level from the fourth brings in one thing, so that all of them are in by the fifteenth.
-  { need: ['arrow'], size: 5, tiers: 2, want: [4, 6] },
-  { need: ['cracked'], size: 5, tiers: 1, want: [4, 6] },
+  { need: ['arrow'], size: 4, tiers: 2, want: [2, 4] },
+  { need: ['cracked'], size: 4, tiers: 2, want: [2, 4] },
   // 裂谷
-  { need: ['brake'], size: 5, tiers: 2, want: [4, 6] },
-  { need: ['spring'], size: 5, tiers: 2, want: [4, 6] },
-  { need: ['brittle'], size: 5, tiers: 2, want: [4, 6] },
-  { need: ['seen'], size: 5, tiers: 3, want: [3, 6] },
-  { need: ['cracked', 'spring', 'brake'], size: 6, tiers: 2, want: [7, 10] },
+  { need: ['brake'], size: 4, tiers: 2, want: [2, 4] },
+  { need: ['spring'], size: 4, tiers: 2, want: [2, 4] },
+  { need: ['brittle'], size: 4, tiers: 2, want: [2, 4] },
+  { need: ['seen'], size: 4, tiers: 3, want: [2, 4] },
+  { need: [], size: 4, tiers: 3, want: [2, 5], lava: [1, 3] },
   // 熔岩
-  { need: [], size: 5, tiers: 3, want: [4, 6], lava: [1, 0] },
-  { need: ['switch'], size: 6, tiers: 3, want: [5, 8], lava: [0, 4] },
-  { need: ['portal'], size: 5, tiers: 2, want: [5, 7], lava: [1, 0] },
-  { need: ['quake'], size: 5, tiers: 1, want: [4, 6], quake: 2 },
-  { need: ['arrow', 'spring'], size: 6, tiers: 3, want: [6, 9], lava: [0, 4], timed: true },
+  { need: ['switch'], size: 5, tiers: 2, want: [2, 4] },
+  { need: ['portal'], size: 5, tiers: 2, want: [2, 4] },
+  { need: ['quake'], size: 5, tiers: 1, want: [2, 4], quake: 2 },
+  { need: [], size: 4, tiers: 2, want: [3, 5], timed: true },
+  { need: ['arrow', 'spring', 'brake'], size: 5, tiers: 2, want: [5, 7] },
   // 地震
-  { need: ['quake', 'portal'], size: 6, tiers: 2, want: [8, 11], quake: 2 },
-  { need: ['quake', 'cracked'], size: 6, tiers: 2, want: [9, 12], quake: 3 },
-  { need: ['quake', 'switch'], size: 7, tiers: 2, want: [10, 13], quake: 2 },
+  { need: ['quake', 'portal'], size: 6, tiers: 2, want: [7, 10], quake: 2 },
+  { need: ['quake', 'cracked'], size: 6, tiers: 2, want: [8, 11], quake: 3 },
+  { need: ['quake', 'switch'], size: 7, tiers: 2, want: [9, 12], quake: 2 },
   { need: ['seen', 'brittle'], size: 6, tiers: 3, want: [8, 11] },
   { need: ['switch', 'brake'], size: 6, tiers: 3, want: [9, 12], lava: [0, 4] },
   // 错觉
@@ -78,6 +81,14 @@ const PLAN = [
 // Before the view's ways come in, no level's fewest moves take one.
 const SEEN_FROM = PLAN.findIndex((p) => p.need.includes('seen'))
 PLAN.forEach((p, i) => (p.early = i < SEEN_FROM))
+// The levels up to the fourteenth bring things in: kept easy.
+PLAN.forEach((p, i) => (p.easy = i + FIRST.length < 14))
+// What each level brings in for the first time: those it must not be passed as quickly without.
+PLAN.forEach((p, i) => {
+  const before = new Set(PLAN.slice(0, i).flatMap((q) => q.need))
+  const fresh = p.need.filter((k) => !before.has(k))
+  if (fresh.length) p.first = fresh
+})
 
 /** How many levels a chapter has. */
 const CHAPTER = 5
@@ -185,7 +196,7 @@ function best({ rows, tiles }, plan, tries) {
     if (m.fewest < 2 || m.fewest > hi) continue
     if (!needed(board, level, plan)) continue
     // Under the fewest moves wanted, much less liked than any within them.
-    const score = m.fewest * 10 + Math.min(m.dead, 12) + m.resting / 20 - (m.fewest < lo ? 1000 : 0)
+    const score = scoreOf(m, plan, level)
     if (!top || score > top.score) top = { level, score, ...m }
   }
   return top
@@ -199,10 +210,76 @@ const hazards = (plan) => ({ ...(plan.lava ? { lava: plan.lava } : {}), ...(plan
  * that moves (rising lava, earthquakes) matters: the way that would win were it still does not, or it makes more
  * dead ends than there would be.
  */
+/**
+ * Whether the level can be won without ever coming onto `kind` (a tile's kind, or 'seen'): every place and view it
+ * can reach by moves that do not, up to `depth` moves.
+ */
+function winsWithout(board, kind, depth = 40) {
+  const key = (cell, s) => `${cell}|${s.view}|${s.flipped ? 1 : 0}|${[...s.fallen].sort()}|${[...s.broken].sort()}|${s.moves}`
+  let ring = [[board.start, START_STATE]]
+  const been = new Set([key(board.start, START_STATE)])
+  for (let d = 0; d < depth && ring.length; d++) {
+    const next = []
+    for (const [cell, s] of ring) {
+      for (const a of [0, 1, 2, 3, 'left', 'right']) {
+        const m = act(board, cell, a, s)
+        if (m.touched.has(kind)) continue
+        if (m.outcome === 'won') return true
+        if (m.outcome !== 'stopped') continue
+        const k = key(m.end, m.state)
+        if (been.has(k) || been.size > 300000) continue
+        been.add(k)
+        next.push([m.end, m.state])
+      }
+    }
+    ring = next
+  }
+  return false
+}
+
+/** Whether a move from anywhere the level can reach would go a way only the view makes, were those ways taken. */
+function looksJoined(level) {
+  const board = readLevel({ ...level, seen: true })
+  const key = (cell, s) => `${cell}|${s.view}|${s.flipped ? 1 : 0}|${[...s.fallen].sort()}|${[...s.broken].sort()}|${s.moves}`
+  const todo = [[board.start, START_STATE]]
+  const been = new Set([key(board.start, START_STATE)])
+  while (todo.length) {
+    const [cell, s] = todo.pop()
+    for (const a of [0, 1, 2, 3, 'left', 'right']) {
+      const m = act(board, cell, a, s)
+      if (m.touched.has('seen')) return true
+      if (m.outcome !== 'stopped' || s.moves > 40) continue
+      const k = key(m.end, m.state)
+      if (been.has(k) || been.size > 300000) continue
+      been.add(k)
+      todo.push([m.end, m.state])
+    }
+  }
+  return false
+}
+
+/**
+ * How much a level is liked: the harder the better, by its fewest moves and its dead ends; but a level that brings
+ * something in, the easier to get used to it the better: few columns, few places to be stuck in.
+ */
+function scoreOf(m, plan, level) {
+  const [lo] = plan.want
+  const short = m.fewest < lo ? 1000 : 0
+  if (plan.easy) return -m.dead * 4 - columnsOf(level) - m.resting / 10 - short
+  return m.fewest * 10 + Math.min(m.dead, 12) + m.resting / 20 - short
+}
+
+/** How many columns a level has. */
+const columnsOf = (level) => level.rows.join('').replace(/\./g, '').length
+
 function needed(board, level, plan) {
   const way = solve(board)
   const used = kindsUsed(board, way)
   if (!plan.need.every((k) => used.has(k)) || (plan.early && used.has('seen'))) return false
+  // (Before the view's ways are taught, no two tops look joined anywhere the cube can go.)
+  if (plan.early && looksJoined(level)) return false
+  // (The level that brings a thing in cannot be passed without coming onto it.)
+  if (plan.first && plan.first.some((k) => k !== 'quake' && winsWithout(board, k))) return false
   const still = { ...level, ...(level.lava ? { lava: [level.lava[0], 0] } : {}), quake: 0 }
   if (!(level.lava?.[1] || level.quake)) return true
   const calm = readLevel(still)
@@ -238,7 +315,7 @@ function judge(level, plan) {
   const m = measure(board)
   if (m.fewest < 2 || m.fewest > hi) return null
   if (!needed(board, level, plan)) return null
-  return { level, score: m.fewest * 10 + Math.min(m.dead, 12) + m.resting / 20 - (m.fewest < lo ? 1000 : 0), ...m }
+  return { level, score: scoreOf(m, plan, level), ...m }
 }
 
 /** A board changed a little: a column a step up or down, gone or come back, or a tile moved to another column. */

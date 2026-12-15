@@ -208,8 +208,8 @@ describe('the levels', () => {
     expect(Math.max(...fewest)).toBe(fewest[fewest.length - 1])
   })
 
-  test('the fifteenth level and the last chapter are against the clock', () => {
-    LEVELS.forEach((l, i) => expect(!!l.seconds, `level ${i + 1}`).toBe(i === 14 || i >= LEVELS.length - CHAPTER_LEVELS))
+  test('the fourteenth level and the last chapter are against the clock', () => {
+    LEVELS.forEach((l, i) => expect(!!l.seconds, `level ${i + 1}`).toBe(i === 13 || i >= LEVELS.length - CHAPTER_LEVELS))
   })
 
   test('before the level that teaches illusions, no move from anywhere takes one', () => {
@@ -254,12 +254,13 @@ describe('the lessons', () => {
       }
     })
     expect(seen.get('move')).toBe(1)
-    expect(seen.get('turn')).toBe(2)
-    expect(seen.size).toBe(13)
+    expect(seen.get('drop')).toBe(2)
+    expect(seen.get('turn')).toBe(3)
+    expect(seen.size).toBe(LESSONS.length)
   })
 
   test("each one's picture plays through, showing what it teaches", () => {
-    const shows: Record<string, string> = { arrow: 'turn', cracked: 'crack', spring: 'hop', brake: 'brake', lava: 'rise', switch: 'switch', quake: 'quake', portal: 'portal', seen: 'seen', brittle: 'smash' }
+    const shows: Record<string, string> = { drop: 'drop', arrow: 'turn', cracked: 'crack', spring: 'hop', brake: 'brake', lava: 'rise', switch: 'switch', quake: 'quake', portal: 'portal', seen: 'seen', brittle: 'smash' }
     for (const l of LESSONS) {
       const b = readLevel(l.demo.level)
       let at = b.start
