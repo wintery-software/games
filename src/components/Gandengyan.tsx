@@ -21,7 +21,7 @@ import { go, holdScreen, SCREENS } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { cssPx, isLandscapePhone, useLandscapePhone, useNarrow } from '@/components/layout'
 import { CARD_H, CARD_W } from '@/cards/art'
-import { largestPlay, playsOf } from '@/cards/gandengyan/bot'
+import { largestPlay } from '@/cards/gandengyan/bot'
 import { placeOf, type GandengyanRoom, type Place, type Spot } from '@/cards/gandengyan/room'
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/gandengyan/net'
@@ -222,7 +222,6 @@ export default function Gandengyan() {
   const trapTags = useRef(new Map<number, HTMLElement>())
   const tags = useRef(new Map<number, HTMLElement>())
   const clockSpot = useRef<HTMLDivElement>(null)
-  const hint = useRef(-1)
   const room = useRef<GandengyanRoom | null>(null)
   const link = useRef<Link<FromTable, ToTable> | null>(null)
   const pending = useRef<{ info: Info; at: number } | null>(null)
@@ -399,10 +398,6 @@ export default function Gandengyan() {
   const isLoose = !!snap && !!ruleOf(snap).isLoose
   const isInverted = !!snap && !!ruleOf(snap).isInverted
   const rule = useMemo(() => ({ isLoose, isInverted }), [isLoose, isInverted])
-  const hints = useMemo(() => (myTurn ? playsOf(hand, against, rule) : []), [myTurn, hand, against, rule])
-  useEffect(() => {
-    hint.current = -1
-  }, [hints])
   const chosenPieces = hand.filter((c) => chosen.includes(c.id))
   /** The skill card chosen (alone: see toggle). */
   const chosenSkill = chosenPieces.length === 1 && isSkill(chosenPieces[0]) ? chosenPieces[0] : null
@@ -439,11 +434,6 @@ export default function Gandengyan() {
     if (!mayPass) return
     move({ t: 'pass' })
     setChosen([])
-  }
-  const nextHint = () => {
-    if (!hints.length) return pass()
-    hint.current = (hint.current + 1) % hints.length
-    setChosen(hints[hint.current].map((c) => c.id))
   }
 
   // Choosing cards: a tap, or a finger drawn across them. A skill card is chosen alone.
@@ -532,7 +522,7 @@ export default function Gandengyan() {
   }
 
   const mayReady = !live && seat >= 0 && !iReady && !broke && up
-  // Keys: Enter plays (or casts the skill card chosen), Space passes, H hints; Enter is ready between deals.
+  // Keys: Enter plays (or casts the skill card chosen), Space passes; Enter is ready between deals.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (refusal || e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement)?.closest?.('input, textarea, button, a')) return
@@ -542,7 +532,7 @@ export default function Gandengyan() {
         else if (k === ' ') {
           e.preventDefault()
           pass()
-        } else if (k === 'h') nextHint()
+        }
       } else if (mayReady && k === 'enter') send({ t: 'ready' })
     }
     addEventListener('keydown', onKey)
@@ -688,15 +678,13 @@ export default function Gandengyan() {
               <span>{drawing ? '摸牌' : '不出'}</span>
             </Kept>
           </Action>
-          <Action onClick={nextHint} disabled={!myTurn} hint="H">
-            提示
-          </Action>
-          {sideways && mineForm}
           <Action tinted onClick={act} disabled={chosenSkill ? !castable : !playable} hint="Enter">
             <Kept widest={['出牌', '使用']}>
               <span>{chosenSkill ? '使用' : '出牌'}</span>
             </Kept>
           </Action>
+          {/* (Held sideways, under them, beside the hand.) */}
+          {sideways && <div className="flex w-full justify-end">{mineForm}</div>}
         </div>
       )}
 

@@ -1,5 +1,5 @@
 // The robots at a gan deng yan table (a seat nobody sits at, or a player who has gone or run out of time), and
-// the 提示 button: every play a hand has that may be made now (options), and a plain player's choice among them
+// what a hand may play: every play it has that may be made now (options), and a plain player's choice among them
 // (botMove) and among its skill cards (botCast). It casts what rids it of a card and does it some good, leads
 // the play that rids it of the most cards, beats a play as cheaply as it can, and keeps its jokers and bombs
 // for when someone is nearly out.

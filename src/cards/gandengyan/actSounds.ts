@@ -10,6 +10,9 @@ import type { VfxKind } from './vfx'
 /** How far into its recording each kind's blow is (ms): it comes with the effect's first step. A minion's too, as it lands. */
 const VFX_BLOW_MS: Record<VfxKind, number> = { tornado: 550, frost: 400, fire: 280, lightning: 120, shadow: 400, light: 40, curse: 180, time: 300 }
 const LAND_LEAD = 140
+/** The chimes of a trap's crystal are heard this long into their recording; the stone is at its brightest this long after it starts to light (ms). */
+const CHIME_MS = 97
+const LIT_MS = 60
 
 /**
  * An act's sounds, as it starts: a trap's banner and snap, a trap laid, a card's flight and landing, its effect as it strikes.
@@ -29,7 +32,7 @@ export function actSound(a: Act, still: boolean, rate = 1) {
   }
   if (a.isLaid) {
     trapSetSound(at(LAID_MS.pop))
-    trapGemSound(at(LAID_MS.pop))
+    trapGemSound(Math.max(0, at(LAID_MS.pop + LIT_MS) - CHIME_MS))
   }
   // Each effect in its kind's recording, its blow with the effect's.
   if (a.look) vfxSound(a.look.vfx.kind, Math.max(at(a.look.from - 250), at(a.look.first) - VFX_BLOW_MS[a.look.vfx.kind]))
