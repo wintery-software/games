@@ -18,7 +18,8 @@ import { cssPx, isLandscapePhone, useLandscapePhone, useNarrow } from '@/compone
 import { CARD_H, CARD_W } from '@/cards/art'
 import { paintSkill } from '@/cards/gandengyan/art'
 import { largestPlay, playsOf } from '@/cards/gandengyan/bot'
-import { placeOf, type GandengyanRoom, type Place } from '@/cards/gandengyan/room'
+import { placeOf, type GandengyanRoom, type Place, type Spot } from '@/cards/gandengyan/room'
+import { newsOf, type News, type NewsTone } from '@/cards/gandengyan/news'
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/gandengyan/net'
 import { BASE, BOARD, CAP, SEATS, SECRETS, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Snap, type TableEvent } from '@/cards/gandengyan/game'
@@ -28,7 +29,7 @@ import { CLAIMS, START } from '@/cards/chips'
 import type { Card } from '@/cards/deck'
 import { refreshAccount, useAccount } from '@/components/account'
 import { along, swept } from '@/cards/sweep'
-import { bidSound, selectSound, setSound, winSound } from '@/cards/sound'
+import { bidSound, selectSound, setSound, skillSound, winSound } from '@/cards/sound'
 import { Link, userId } from '@/shared/online'
 import { tilt } from '@/shared/tilt'
 import { ACCENT } from '@/components/accent'
@@ -74,6 +75,15 @@ function Energy({ n, lit }: { n: number; lit?: boolean }) {
     </span>
   )
 }
+
+/** How long a word of news floats over the table (ms; as the float-up animation, global.css), and how far over the one before a second at the same place is (px). */
+const NEWS_MS = 1600
+const NEWS_STEP_PX = 48
+
+/** A word of news (news.ts) floating where it happened. */
+type Floating = News & { key: number; at: Spot; row: number }
+
+const NEWS_TONE: Record<NewsTone, string> = { gain: 'text-emerald-300', loss: 'text-rose-300', hit: 'text-rose-300', energy: 'text-yellow-300' }
 
 /** How long the page waits for the server to take the player's move before it lets them move again (ms). */
 const ANSWER_MS = 4000
@@ -190,6 +200,11 @@ export default function Gandengyan() {
   /** A finger down on a skill card in the hand: chosen as it lifts, unless it was held there (see HOLD_MS). */
   const press = useRef<{ id: number; x: number; y: number; timer: number; isHeld: boolean } | null>(null)
   const [handHeight, setHandHeight] = useState(160)
+  /** The news floating over the table, and the table as it was before the step shown last (to tell what it did). */
+  const [floating, setFloating] = useState<Floating[]>([])
+  const before = useRef<Snap | null>(null)
+  const energyPill = useRef<HTMLDivElement>(null)
+  const newsKey = useRef(0)
   const hint = useRef(-1)
   const room = useRef<GandengyanRoom | null>(null)
   const link = useRef<Link<FromTable, ToTable> | null>(null)
@@ -265,6 +280,7 @@ export default function Gandengyan() {
           setIdle(true)
           answered()
           first.current = m.snap
+          before.current = m.snap
           room.current?.setSeat(m.info.seat)
           room.current?.show(m.snap)
           setSnap(m.snap)
@@ -309,7 +325,28 @@ export default function Gandengyan() {
   }
   const onStep = (e: TableEvent) => {
     setSnap(e.snap)
+    // What the step did to whom, floated where it happened (the room still has the table as it was: its minions where they were).
+    const news = newsOf(before.current, e)
+    before.current = e.snap
+    const r = room.current
+    if (r && news.length) {
+      const adds = news.map((n) => {
+        // (The energy a play brought the player: over their energy's own pill.)
+        const pill = n.tone === 'energy' && n.seat === seat ? energyPill.current?.getBoundingClientRect() : null
+        const at = pill ? { x: pill.x + pill.width / 2, y: pill.y - 28 } : ((n.minion !== undefined ? r.minionSpot(n.minion) : null) ?? r.seatSpot(n.seat))
+        const key = ++newsKey.current
+        window.setTimeout(() => setFloating((f) => f.filter((x) => x.key !== key)), NEWS_MS)
+        return { ...n, key, at }
+      })
+      // Each over the ones still floating at the same place.
+      setFloating((was) => adds.reduce<Floating[]>((out, a) => [...out, { ...a, row: out.filter((f) => f.seat === a.seat && f.minion === a.minion).length }], was))
+    }
     if (e.kind === 'pass' || e.kind === 'skip') bidSound(0)
+    else if (e.kind === 'cast' && e.note?.skill) skillSound(SKILLS[e.note.skill].kind === 'minion' ? 'minion' : 'spell')
+    else if (e.kind === 'hide') skillSound('secret')
+    else if (e.kind === 'reveal') skillSound('reveal')
+    else if (e.kind === 'hit') skillSound('hit')
+    else if (e.kind === 'die') skillSound('die')
     if (e.kind === 'deal' || e.kind === 'clear') cheered.current = false
     else if (e.kind === 'settle' && !cheered.current && seat >= 0 && (e.snap.result?.deltas[seat] ?? 0) > 0) {
       cheered.current = true
@@ -577,9 +614,12 @@ export default function Gandengyan() {
       {/* Each a pill of glass, 8 px apart (closer, glass melts into one). */}
       <div className={sideways ? 'flex flex-col items-end gap-2' : 'flex min-h-10 flex-wrap items-center justify-center gap-2'}>
         {snap && live && seat >= 0 && (
-          <Pill className="tabular-nums" aria-label={`能量 ${snap.energy?.[seat] ?? 0} / ${ENERGY_MAX}`}>
-            <Energy n={snap.energy?.[seat] ?? 0} />
-          </Pill>
+          // (In a box of its own: the news of the energy a play brings the player floats from it.)
+          <div ref={energyPill} className="flex">
+            <Pill className="tabular-nums" aria-label={`能量 ${snap.energy?.[seat] ?? 0} / ${ENERGY_MAX}`}>
+              <Energy n={snap.energy?.[seat] ?? 0} />
+            </Pill>
+          </div>
         )}
         {snap && live && snap.times > 1 && <Pill className="tabular-nums">×{Math.min(snap.times, CAP)}</Pill>}
         {/* The paradoxes in force. */}
@@ -698,6 +738,16 @@ export default function Gandengyan() {
               </span>
             )
           })}
+
+        {/* The news: a word over whom it happened to, rising and gone. */}
+        {floating.map((f) => (
+          <div key={f.key} className="float-up pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: f.at.x, top: f.at.y - f.row * NEWS_STEP_PX }} aria-hidden>
+            <Pill className="tabular-nums"><span className={`inline-flex items-center gap-0.5 ${NEWS_TONE[f.tone]}`}>
+                {f.tone === 'energy' && <HugeiconsIcon icon={FlashIcon} size={14} strokeWidth={2.4} aria-hidden />}
+                {f.text}
+              </span></Pill>
+          </div>
+        ))}
 
         {/* The turn's clock, in the middle of the table: its arrow at whoever's turn it is. */}
         {live && turnLeft !== null && r && info && !face && (

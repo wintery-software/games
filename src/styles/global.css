@@ -331,6 +331,29 @@ html {
   animation-delay: var(--d, 0ms);
 }
 
+/* A word of news over a game's table: in, held, up and away (as long as the page keeps it: NEWS_MS). */
+@keyframes float-up {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  12% {
+    opacity: 1;
+    transform: none;
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-28px);
+  }
+}
+.float-up {
+  animation: float-up 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
 
 @keyframes tile-name {
   from {
@@ -375,6 +398,7 @@ html {
   .thinking,
   .tile-name,
   .rise,
+  .float-up,
   .boot-bar,
   .flow,
   ::view-transition-old(root),

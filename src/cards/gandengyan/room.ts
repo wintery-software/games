@@ -57,6 +57,10 @@ const LAYOUTS = {
   wide: { side: { held: 372, board: 268, play: 178 }, across: { held: 372, board: 264, play: 162 }, near: 0, deck: [306, -318] as [number, number] },
   tall: { side: { held: 286, board: 204, play: 146 }, across: { held: 372, board: 264, play: 162 }, near: 36, deck: [246, -356] as [number, number] },
 }
+/** A minion struck: how far it is knocked round (rad) and up (mm), and how long it takes to come back down (ms). */
+const STRUCK_RAD = 0.32
+const STRUCK_LIFT = 26
+const STRUCK_MS = 420
 /** The player's own play: this far (CSS px) over the hand and the controls over it, on the baize; their minions this far (mm) beyond it. */
 const MINE_GAP = 10
 const MINE_ROW = 96
@@ -184,6 +188,8 @@ export class GandengyanRoom {
   private playing: { e: TableEvent; until: number } | null = null
   private snap: Snap | null = null
   private chosen = new Set<number>()
+  /** Each minion's health as it was last shown (by id): one whose health falls is struck (see arrange). */
+  private health = new Map<number, number>()
   private raf = 0
   private dirty = true
   /** Stops painting the faces ahead (see warmFaceLayers). */
@@ -404,6 +410,31 @@ export class GandengyanRoom {
   /** The middle of the table, on the screen: where the page shows the turn's clock. */
   middle(): Spot {
     return this.project(0, 0, this.layout.near / 2)
+  }
+
+  /**
+   * Where what happens to a seat is told, on the screen: over the middle of the others' hands, and over the player's
+   * own minions' row, just over their hand.
+   */
+  seatSpot(s: number): Spot {
+    const place = this.placeOf(s)
+    const L = this.layout
+    if (place === 'me') return this.project(0, 0, this.mineZ - (CARD_H * TOKEN) / 2)
+    if (place === 'across') return this.project(0, 0, -L.across.held)
+    return this.project((place === 'right' ? 1 : -1) * L.side.held, 0, L.near)
+  }
+
+  /** The middle of a minion on the table, on the screen (null: none with this id). */
+  minionSpot(id: number): Spot | null {
+    let out: Spot | null = null
+    this.snap?.boards.forEach((board, seat) =>
+      board.forEach((m, i) => {
+        if (m.id !== id) return
+        const p = this.poseOf({ at: 'board', seat, i }).p
+        out = this.project(p.x, p.y, p.z)
+      }),
+    )
+    return out
   }
 
   /** Every minion on the table as the picture has it: whose, which, and where its health is printed, on the screen (for its health now). */
@@ -864,6 +895,18 @@ export class GandengyanRoom {
       if (played || down) landing = Math.max(landing, delay + dur * 0.8)
       go(c, slot, delay, dur, flipping ? CARD_W / 2 : played || down ? 40 : inHand ? 0 : 10)
     }
+    // A minion struck: knocked askew and up off the baize, and back down where it lay.
+    const health = new Map(snap.boards.flatMap((b) => b.map((m) => [m.id, m.hp] as const)))
+    for (const [id, hp] of health) {
+      const c = this.byId.get(id)
+      const was = this.health.get(id)
+      if (instant || !c || was === undefined || hp >= was || c.move) continue
+      const to = this.poseOf(c.slot)
+      const askew = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (id % 2 ? 1 : -1) * STRUCK_RAD)
+      c.move = { from: { p: to.p.clone().add(new THREE.Vector3(0, STRUCK_LIFT, 0)), q: askew.multiply(to.q) }, fromScale: c.scale, t0: now, dur: STRUCK_MS, lift: 0 }
+      end = Math.max(end, STRUCK_MS)
+    }
+    this.health = health
     // A play, a minion or a secret: one sound as it comes down on the baize.
     if (landing && !instant && this.o.sound !== false) cardSound('play', landing)
     this.dirty = true

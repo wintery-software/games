@@ -22,7 +22,7 @@ const FILES = {
   chip2: names('chips-stack', 6),
   chip3: names('chips-handle', 6),
 }
-type Name = keyof typeof FILES | 'coin' | 'bid0' | 'bid1' | 'bid2' | 'bid3'
+type Name = keyof typeof FILES | 'coin' | 'bid0' | 'bid1' | 'bid2' | 'bid3' | `skill-${SkillSound}`
 
 function names(stem: string, n: number) {
   return Array.from({ length: n }, (_, i) => `${stem}-${i + 1}`)
@@ -59,6 +59,7 @@ if (typeof window !== 'undefined')
       if (!bank.size) void load(c)
       if (!bank.has('coin')) bank.set('coin', [0, 1, 2].map((v) => coinBuffer(c, v)))
       for (const n of [0, 1, 2, 3] as const) if (!bank.has(`bid${n}`)) bank.set(`bid${n}`, [buffer(c, bidSamples(c.sampleRate, n))])
+      for (const k of SKILL_SOUNDS) if (!bank.has(`skill-${k}`)) bank.set(`skill-${k}`, [buffer(c, skillSamples(c.sampleRate, k))])
     },
     () => {
       ctx = null
@@ -183,6 +184,11 @@ export function bidSound(points: number, inMs = 0) {
   play(`bid${n}`, 0.28, inMs, true)
 }
 
+/** A skill card's doing, as it shows on the table (see skillSamples), in `inMs` ms. */
+export function skillSound(kind: SkillSound, inMs = 0) {
+  play(`skill-${kind}`, kind === 'hit' ? 0.5 : 0.3, inMs, true)
+}
+
 function coinBuffer(c: AudioContext, variant: number) {
   return buffer(c, coinSamples(c.sampleRate, variant))
 }
@@ -266,6 +272,66 @@ export function coinSamples(sr: number, variant: number) {
         d[i] += s.amp * p.amp * Math.min(1, t / 0.002) * Math.exp((-6.9 * t) / life) * Math.sin(w * (i - i0))
       }
     }
+  }
+  let peak = 0
+  for (const x of d) peak = Math.max(peak, Math.abs(x))
+  for (let i = 0; i < n; i++) d[i] /= peak
+  return d
+}
+
+/**
+ * The sounds of a card game's skill cards (gan deng yan's): a spell cast (`spell`), a minion called (`minion`), a
+ * secret laid face down (`secret`) or sprung (`reveal`), a minion struck (`hit`) or gone (`die`).
+ */
+export const SKILL_SOUNDS = ['spell', 'minion', 'secret', 'reveal', 'hit', 'die'] as const
+export type SkillSound = (typeof SKILL_SOUNDS)[number]
+
+/**
+ * A skill card's sound, made as the bids' are, of struck bars and bells: a spell, three glass notes rising
+ * (C6 E6 G6); a minion, a low wooden bar and its fifth (G3, D4); a secret, one low muted note (D4); a secret
+ * sprung, two notes a semitone apart, the second lower (F5, E5) over a mallet's crack; a strike, a thud whose
+ * pitch drops (140 to 55 Hz); a minion gone, a bell's note gliding down an octave and away. Its peak is 1 (play
+ * sets the level).
+ */
+export function skillSamples(sr: number, kind: SkillSound) {
+  type Strike = { at: number; f: number; len: number; amp?: number; modes: { ratio: number; amp: number; tau: number }[]; glide?: number }
+  const glass = [
+    { ratio: 1, amp: 1, tau: 0.22 },
+    { ratio: 2.76, amp: 0.25, tau: 0.06 },
+    { ratio: 5.4, amp: 0.08, tau: 0.03 },
+  ]
+  const wood = [
+    { ratio: 1, amp: 1, tau: 0.09 },
+    { ratio: 3.9, amp: 0.18, tau: 0.015 },
+  ]
+  const strikes: Strike[] =
+    kind === 'spell' ? [1046.5, 1318.5, 1568].map((f, k) => ({ at: k * 0.07, f, len: 0.55, amp: 0.7 + 0.15 * k, modes: glass }))
+    : kind === 'minion' ? [{ at: 0, f: 196, len: 0.35, modes: wood }, { at: 0.09, f: 293.66, len: 0.35, amp: 0.8, modes: wood }]
+    : kind === 'secret' ? [{ at: 0, f: 293.66, len: 0.25, modes: wood }]
+    : kind === 'reveal' ? [{ at: 0, f: 698.46, len: 0.3, modes: wood }, { at: 0.11, f: 659.25, len: 0.4, modes: glass }]
+    : kind === 'hit' ? [{ at: 0, f: 140, len: 0.2, modes: [{ ratio: 1, amp: 1, tau: 0.07 }], glide: 140 / 55 }]
+    : [{ at: 0, f: 880, len: 0.5, amp: 0.8, modes: glass, glide: 2 }]
+  const n = Math.ceil(sr * (Math.max(...strikes.map((s) => s.at + s.len)) + 0.02))
+  const d = new Float32Array(n)
+  let seed = 7
+  const noise = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * 2 - 1
+  for (const s of strikes) {
+    const i0 = Math.round(s.at * sr)
+    const end = Math.min(n, i0 + Math.ceil(s.len * sr))
+    for (const m of s.modes) {
+      let phase = 0
+      for (let i = i0; i < end; i++) {
+        const t = (i - i0) / sr
+        // (Its pitch falling by `glide` over its length, if it glides.)
+        const f = s.f * m.ratio * (s.glide ? s.glide ** (-t / s.len) : 1)
+        phase += (2 * Math.PI * f) / sr
+        const shape = Math.min(1, t / 0.002) * Math.min(1, (s.len - t) / 0.03)
+        d[i] += (s.amp ?? 1) * m.amp * shape * Math.exp(-t / m.tau) * Math.sin(phase)
+      }
+    }
+    // The mallet's tap.
+    const tap = kind === 'reveal' && s.at === 0 ? 0.35 : 0.08
+    for (let i = i0; i < Math.min(n, i0 + Math.ceil(0.006 * sr)); i++) d[i] += tap * noise() * (1 - (i - i0) / (0.006 * sr))
   }
   let peak = 0
   for (const x of d) peak = Math.max(peak, Math.abs(x))
