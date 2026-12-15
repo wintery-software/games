@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Refresh01Icon } from '@hugeicons/core-free-icons'
+import { Refresh01Icon, RotateCcwSquareIcon, RotateCwSquareIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import AndcubeCanvas from '@/components/AndcubeCanvas'
+import AndcubeLesson from '@/components/AndcubeLesson'
 import GameBase from '@/components/GameBase'
 import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
@@ -19,27 +20,14 @@ import { CHAPTER_LEVELS, WORLDS, worldOf } from '@/puzzles/andcube/worlds'
 import type { DevConfig } from '@/shared/tunable'
 
 // andcube: a head slid across a board of columns into a black hole (puzzles/andcube/game.ts). A stroke across the
-// screen, or an arrow key, sends it the way the stroke goes as the camera sees it. A stroke along the screen's foot
-// turns the view round the board by hand, on to the nearest quarter once let go (Q and E: a quarter). A level passed, the next comes in; the last passed, back to the puzzles. Some levels are timed.
+// screen, or an arrow key, sends it the way the stroke goes as the camera sees it. A stroke along the bar at the foot,
+// or a tap on one of its ends, turns the view a quarter round the board (Q and E too). A level passed, the next comes in; the last passed, back to
+// the puzzles. Some levels are timed.
 // Where to begin is chosen in the puzzles' menu (PuzzlesMenu.tsx): on from the level last reached, from the first
 // (?level=1), or from a level chosen here before it begins (?pick); there is no choosing in the game.
 
 /** How far a finger goes before its stroke is a move (CSS px). */
 const STROKE_PX = 18
-
-/** The screen's foot, where a stroke turns the view: its share of the screen's height, and upright at least this (CSS px). */
-const SPIN_SHARE = 0.1
-const SPIN_MIN_PX = 64
-
-/** The height kept clear at the screen's foot for the phone's home bar (CSS px). */
-function safeBottom() {
-  const probe = document.createElement('div')
-  probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom)'
-  document.body.append(probe)
-  const h = probe.getBoundingClientRect().height
-  probe.remove()
-  return h
-}
 
 /** The arrow keys (and W A S D): the way each goes on the screen. */
 const KEYS: Record<string, [number, number]> = {
@@ -166,12 +154,17 @@ export default function Andcube() {
   const lesson = lessons[0]
   const teacher = (
     <GlassDialog open={!!lesson && !picking} onOpenChange={(on) => !on && nextLesson()}>
-      <GlassDialogContent className="w-[min(92vw,360px)]">
-        <GlassDialogTitle>{lesson?.title}</GlassDialogTitle>
-        <GlassDialogDescription>{lesson?.text}</GlassDialogDescription>
-        <GlassDialogFooter>
-          <GlassDialogClose variant="solid">知道了</GlassDialogClose>
-        </GlassDialogFooter>
+      <GlassDialogContent className="w-[min(92vw,360px)] landscape-phone:w-[min(92vw,620px)]">
+        <div className="flex flex-col gap-4 landscape-phone:grid landscape-phone:h-[min(62vh,260px)] landscape-phone:grid-cols-2">
+          {lesson && <AndcubeLesson key={lesson.key} demo={lesson.demo} index={now.current.level} label={lesson.title} />}
+          <div className="flex flex-col gap-4">
+            <GlassDialogTitle>{lesson?.title}</GlassDialogTitle>
+            <GlassDialogDescription>{lesson?.text}</GlassDialogDescription>
+            <GlassDialogFooter className="mt-auto pt-2">
+              <GlassDialogClose variant="solid">知道了</GlassDialogClose>
+            </GlassDialogFooter>
+          </div>
+        </div>
       </GlassDialogContent>
     </GlassDialog>
   )
@@ -226,16 +219,14 @@ export default function Andcube() {
     return () => removeEventListener('keydown', onKey)
   }, [])
 
-  // A stroke: a move once it is long enough, one a stroke; along the foot, a turn of the view. (On the window: the foot
-  // is under the page's bar there, and a finger lifted over a button, or off the screen, ends it too.)
-  const stroke = useRef<{ id: number; x: number; y: number; done: boolean; spin: boolean } | null>(null)
+  // A stroke: a move once it is long enough, one a stroke. (On the window: a finger lifted over a button, or off the
+  // screen, ends it too.)
+  const stroke = useRef<{ id: number; x: number; y: number; done: boolean } | null>(null)
   const onDown = (e: PointerEvent) => {
     // (Over the page's own controls, or with a dialog up, a touch is theirs.)
-    if (document.querySelector('[role=dialog], [role=alertdialog]') || (e.target instanceof Element && e.target.closest('button, a, input, [role=menu], [role=listbox]'))) return
-    if (stroke.current && !stroke.current.done && !stroke.current.spin) return
-    // (Above the home bar, whose sideways swipe is the phone's: the strip counts up from it.)
-    const foot = (isLandscapePhone() ? innerHeight * SPIN_SHARE : Math.max(SPIN_MIN_PX, innerHeight * SPIN_SHARE)) + safeBottom()
-    stroke.current = { id: e.pointerId, x: e.clientX, y: e.clientY, done: false, spin: e.clientY > innerHeight - foot }
+    if (document.querySelector('[role=dialog], [role=alertdialog]') || (e.target instanceof Element && e.target.closest('button, a, input, [role=menu], [role=listbox], [data-spin]'))) return
+    if (stroke.current && !stroke.current.done) return
+    stroke.current = { id: e.pointerId, x: e.clientX, y: e.clientY, done: false }
   }
   const onMove = (e: PointerEvent) => {
     const s = stroke.current
@@ -244,8 +235,7 @@ export default function Andcube() {
     const dy = e.clientY - s.y
     if (Math.hypot(dx, dy) < STROKE_PX || !stage.current) return
     s.done = true
-    // Along the foot: the view a quarter round, the way the finger went. (Nothing while it turns.)
-    if (s.spin) return Math.abs(dx) > Math.abs(dy) && stage.current.turn(dx > 0 ? 1 : -1)
+    // (Nothing while the view turns.)
     if (stage.current.isTurning) return
     send(stage.current.directionOf(dx, dy))
   }
@@ -288,6 +278,47 @@ export default function Andcube() {
   )
 
   const restart = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={Refresh01Icon} />} aria-label="重来" onClick={() => stage.current?.restart()} />
+  // The turning bar at the foot: a stroke along it turns the view a quarter the way it goes; a tap on an end, that end's way.
+  const spin = useRef<{ id: number; x: number; y: number; done: boolean } | null>(null)
+  const spinDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    e.currentTarget.setPointerCapture(e.pointerId)
+    spin.current = { id: e.pointerId, x: e.clientX, y: e.clientY, done: false }
+  }
+  const spinMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = spin.current
+    if (!s || s.id !== e.pointerId || s.done) return
+    const dx = e.clientX - s.x
+    const dy = e.clientY - s.y
+    if (Math.hypot(dx, dy) < STROKE_PX) return
+    s.done = true
+    const along = Math.abs(dx) >= Math.abs(dy) ? dx : dy
+    stage.current?.turn(along > 0 ? 1 : -1)
+  }
+  const spinUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = spin.current
+    spin.current = null
+    if (!s || s.id !== e.pointerId || s.done) return
+    const r = e.currentTarget.getBoundingClientRect()
+    const isFirstEnd = sideways ? e.clientY < r.top + r.height / 2 : e.clientX < r.left + r.width / 2
+    stage.current?.turn(isFirstEnd ? -1 : 1)
+  }
+  const spinBar = (
+    <GlassCard
+      live
+      data-spin
+      role="group"
+      aria-label="转动视角"
+      className={`flex touch-none items-center justify-between rounded-full select-none ${sideways ? 'h-[min(40vh,180px)] w-12 flex-col py-3' : 'h-12 w-[min(60vw,260px)] px-3'}`}
+      onPointerDown={spinDown}
+      onPointerMove={spinMove}
+      onPointerUp={spinUp}
+      onPointerCancel={() => (spin.current = null)}
+    >
+      <HugeiconsIcon icon={RotateCcwSquareIcon} />
+      <span aria-hidden className={`rounded-full bg-current/25 ${sideways ? 'my-2 w-0.5 flex-1' : 'mx-2 h-0.5 flex-1'}`} />
+      <HugeiconsIcon icon={RotateCwSquareIcon} />
+    </GlassCard>
+  )
   const hurry = left !== null && left <= HURRY_S
   const clock = left !== null && <span className={`tabular-nums ${hurry ? 'text-red-600 dark:text-red-400' : ''}`}>{clockText(left)}</span>
   const world = worldOf(level).name
@@ -311,9 +342,11 @@ export default function Andcube() {
       top={{ upright: where, sideways: whereSideways }}
       // (Up in the top bar, the player asked: at the foot, by the turns, it was too easily hit.)
       topRight={{ upright: restart, sideways: restart }}
+      // (A bar of its own to stroke, the player asked: a stroke anywhere along the foot was too easily made by mistake.)
+      bottom={{ upright: spinBar, sideways: spinBar }}
     >
       <div className="relative h-dvh overflow-hidden bg-black">
-        <AndcubeCanvas onReady={onReady} onRest={onRest} onBegin={onBegin} insets={insets} label="andcube" />
+        <AndcubeCanvas onReady={onReady} onRest={onRest} onBegin={onBegin} insets={insets} label="andcube" paused={!!lesson && !picking} />
       </div>
       {picker}
       {teacher}

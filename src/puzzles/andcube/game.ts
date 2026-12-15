@@ -13,7 +13,9 @@
 // - a switch raises every gate that is down and lowers every gate that is up, each time it is gone over;
 // - a gate is a column that stands a step higher while it is up;
 // - a cracked column falls away once the cube has gone off it;
-// - a quake column stands a step higher, or lower, after each earthquake.
+// - a quake column stands a step higher, or lower, after each earthquake;
+// - a brittle column the cube is sent against, higher than it, is smashed down to the cube's height, the cube
+//   staying where it is (a move made).
 //
 // Some boards have a hazard of their own, by the moves made (a turn of the view is not one):
 // - lava, up to a height: a column below it is under it, and a cube that comes into it is lost. It may rise a
@@ -23,8 +25,9 @@
 //
 // The board is seen from one of its four corners, straight along a diagonal, without perspective (isometric): a
 // column's top one step down and one step further away on both ways lies on the screen just where the nearer
-// one's does. Where a move would take the cube off the board, a column top that looks to be next to it, from the
-// corner the board is seen from, is: it slides on onto that. Turning the view is a move of its own.
+// one's does. Where the next column is not as high as the cube (lower, too high, or none), a column top that looks
+// to be next to it, from the corner the board is seen from, is: it slides on onto that. Turning the view is a move
+// of its own.
 //
 // A level is read from two sets of rows, one character a column: the heights (a digit, '.' none), and
 // what is on each (see TILE_CHARS).
@@ -50,11 +53,12 @@ export type Tile =
   | { kind: 'gate'; up: boolean }
   | { kind: 'cracked' }
   | { kind: 'quake'; up: boolean }
+  | { kind: 'brittle' }
 
 export type TileKind = Tile['kind']
 
 /** How each is written in a level's tile rows: '.' a plain column; the arrows by the way they point; a portal's pair by its letter. */
-export const TILE_CHARS = { '>': 'arrow 0', v: 'arrow 1', '<': 'arrow 2', '^': 'arrow 3', o: 'brake', j: 'spring', s: 'switch', g: 'gate down', G: 'gate up', c: 'cracked', q: 'quake down', Q: 'quake up', a: 'portal 0', b: 'portal 1' } as const
+export const TILE_CHARS = { '>': 'arrow 0', v: 'arrow 1', '<': 'arrow 2', '^': 'arrow 3', o: 'brake', j: 'spring', s: 'switch', g: 'gate down', G: 'gate up', c: 'cracked', q: 'quake down', Q: 'quake up', a: 'portal 0', b: 'portal 1', x: 'brittle' } as const
 
 /** A level as it is written: its heights (north to south, each west to east), what is on each column, where the cube starts, and the exit. */
 export type Level = {
@@ -97,9 +101,9 @@ export const VIEWS = [
 export type View = 0 | 1 | 2 | 3
 
 /** What changes on a board as it is played: the corner it is seen from, whether the gates are as they were set out (or the other way), the cracked columns fallen, and the moves made. */
-export type State = { view: View; flipped: boolean; fallen: ReadonlySet<number>; moves: number }
+export type State = { view: View; flipped: boolean; fallen: ReadonlySet<number>; broken: ReadonlyMap<number, number>; moves: number }
 
-export const START_STATE: State = { view: 0, flipped: false, fallen: new Set(), moves: 0 }
+export const START_STATE: State = { view: 0, flipped: false, fallen: new Set(), broken: new Map(), moves: 0 }
 
 /** How high the lava is (columns at a lower height are under it; 0: none). */
 export const lavaLevel = (b: Board, s: State) => (b.lava ? b.lava.from + (b.lava.every ? Math.floor(s.moves / b.lava.every) : 0) : 0)
@@ -111,18 +115,39 @@ export const quakes = (b: Board, s: State) => (b.quake ? Math.floor(s.moves / b.
 export const turned = (s: State, by: -1 | 1): State => ({ ...s, view: (((s.view + by) % 4) + 4) % 4 as View })
 
 /**
- * Where a cube going off the board at (x, z), at height `y`, lands as the view has it: on a column whose top lies
- * where (x, z, y) does on the screen, the nearest of them to the eye; null if none.
+ * Where a cube going on to (x, z) at height `y` from `from`, with no column there that high, lands as the view has
+ * it: on the column top that the eye sees there, the first thing along its way in through (x, z, y); null if what it
+ * meets first is not a top seen whole there (the side of a column, or a top half hidden by one beside it), if the
+ * edge it goes over is hidden, or if there is nothing.
  */
-export function seenAt(b: Board, x: number, z: number, y: number, s: State) {
+export function seenAt(b: Board, x: number, z: number, y: number, s: State, from: [number, number]) {
   const [ax, ay, az] = VIEWS[s.view]
+  // (The edge between where it was and where it goes in sight: nothing stands in front of it.)
+  if (isHidden(b, (x + from[0]) / 2, y, (z + from[1]) / 2, s)) return null
   for (let k = -VOID_DEPTH; k <= VOID_DEPTH; k++) {
-    if (!k) continue
     const cx = x + k * ax
     const cz = z + k * az
-    if (heightAt(b, cx, cz, s) === y + k * ay && y + k * ay >= 0) return { x: cx, z: cz, y: y + k * ay }
+    const cy = y + k * ay
+    if (cy < 0) return null
+    const h = heightAt(b, cx, cz, s)
+    if (h > cy) return null
+    if (h === cy && k) return { x: cx, z: cz, y: cy }
+    // (On to the next point in: by the corner of the two columns beside the way, whose sides hide the next top's half if they stand as high.)
+    if (heightAt(b, cx + ax, cz, s) >= cy || heightAt(b, cx, cz + az, s) >= cy) return null
   }
   return null
+}
+
+/** Whether a column stands in front of (x, y, z) (in steps), as the eye sees it. */
+function isHidden(b: Board, x: number, y: number, z: number, s: State) {
+  const [ax, ay, az] = VIEWS[s.view]
+  // (Sixteen looks a step on the way out to the eye, each between two, so none falls on a column's edge.)
+  for (let i = -VOID_DEPTH * 16; i < 0; i++) {
+    const t = (i + 0.5) / 16
+    const h = heightAt(b, Math.round(x + t * ax), Math.round(z + t * az), s)
+    if (h >= 0 && y + t * ay < h) return true
+  }
+  return false
 }
 
 /** What a move did. */
@@ -131,7 +156,7 @@ export type Outcome = 'blocked' | 'stopped' | 'won' | 'fell'
 /**
  * One step of a move, for it to be shown: slid to a column at the height it was at; dropped to that column's height
  * (or below the board, into the void); thrown up a step by a spring onto the next; gone through a portal; turned by
- * an arrow; the gates flipped by a switch; a cracked column fallen away behind it; stopped by a brake.
+ * an arrow; the gates flipped by a switch; a cracked column fallen away behind it; stopped by a brake; a brittle column smashed down.
  */
 export type Step =
   | { kind: 'slide' | 'drop' | 'hop'; x: number; z: number; y: number }
@@ -140,6 +165,7 @@ export type Step =
   | { kind: 'turn'; dir: Direction }
   | { kind: 'switch'; flipped: boolean }
   | { kind: 'crack'; cell: number }
+  | { kind: 'smash'; cell: number; y: number }
   | { kind: 'brake' }
   | { kind: 'quake' }
   | { kind: 'rise'; level: number }
@@ -169,6 +195,7 @@ function tileOf(c: string | undefined): Tile {
     case 'spring':
     case 'switch':
     case 'cracked':
+    case 'brittle':
       return { kind }
     default:
       return { kind: 'plain' }
@@ -214,6 +241,8 @@ export function isUp(b: Board, cell: number, s: State) {
 /** A column's height now, as it stands (-1 for none, off the board too, or fallen away), lava or not. */
 export function standing(b: Board, cell: number, s: State = START_STATE) {
   if (b.heights[cell] < 0 || s.fallen.has(cell)) return -1
+  const broken = s.broken.get(cell)
+  if (broken !== undefined) return broken
   return b.heights[cell] + (isUp(b, cell, s) ? 1 : 0)
 }
 
@@ -261,7 +290,7 @@ export function move(b: Board, at: number, dir: Direction, s: State = START_STAT
   // (A cube sent round a ring of arrows and springs stops where it comes back to the way it was going round.)
   const been = new Set<string>()
   for (;;) {
-    const here = `${x + z * b.w}|${way}|${lift}|${y}|${state.flipped ? 1 : 0}|${state.fallen.size}`
+    const here = `${x + z * b.w}|${way}|${lift}|${y}|${state.flipped ? 1 : 0}|${state.fallen.size}|${state.broken.size}`
     if (been.has(here)) return { ...end('stopped', x + z * b.w), isLooped: true }
     been.add(here)
     const [dx, dz] = DIRECTIONS[way]
@@ -269,16 +298,28 @@ export function move(b: Board, at: number, dir: Direction, s: State = START_STAT
     const nz = z + dz
     const h = heightAt(b, nx, nz, state)
     const top = y + lift
-    if (h > top) return end(steps.length ? 'stopped' : 'blocked', x + z * b.w)
+    // Where the next column is not as high (lower, too high, or none): onto what looks to be next to it, if anything does.
+    const seen = h === top ? null : seenAt(b, nx, nz, top, state, [x, z])
+    if (h > top && !seen) {
+      // Against a brittle column: smashed down to the cube's height, the cube where it is.
+      const next = nx + nz * b.w
+      if (b.tiles[next].kind === 'brittle') {
+        state = { ...state, broken: new Map(state.broken).set(next, top) }
+        steps.push({ kind: 'smash', cell: next, y: top })
+        touched.add('brittle')
+        return end('stopped', x + z * b.w)
+      }
+      return end(steps.length ? 'stopped' : 'blocked', x + z * b.w)
+    }
     // Off the column it was on: a cracked one falls away behind it.
     crack(x + z * b.w)
     const hopped = lift > 0
     lift = 0
-    // Off the board: onto what looks to be next to it, or into the void.
-    const seen = h < 0 ? seenAt(b, nx, nz, top, state) : null
     let dropped = false
     if (seen) {
-      steps.push({ kind: 'slide', x: nx, z: nz, y: top })
+      // (Shown sliding to whichever of the two is nearer the eye, the same on the screen, so as not to go behind anything.)
+      const isNearer = (seen.x - nx) * VIEWS[state.view][0] < 0
+      steps.push(isNearer ? { kind: 'slide', ...seen } : { kind: 'slide', x: nx, z: nz, y: top })
       steps.push({ kind: 'seen', ...seen })
       touched.add('seen')
       x = seen.x
@@ -336,7 +377,7 @@ export function move(b: Board, at: number, dir: Direction, s: State = START_STAT
 }
 
 /** A place in play: the cube's column and the board's state, as one key. */
-const keyOf = (b: Board, cell: number, s: State) => `${cell}|${s.view}|${s.flipped ? 1 : 0}|${[...s.fallen].sort((a, b) => a - b).join(',')}|${clock(b, s)}`
+const keyOf = (b: Board, cell: number, s: State) => `${cell}|${s.view}|${s.flipped ? 1 : 0}|${[...s.fallen].sort((a, b) => a - b).join(',')}|${[...s.broken].sort((a, b) => a[0] - b[0]).join(';')}|${clock(b, s)}`
 
 /** What of the moves made matters to what comes: how high the lava is and how far to its next step, or where the earthquakes are in their round. */
 function clock(b: Board, s: State) {

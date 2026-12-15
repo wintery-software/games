@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { START_STATE, act, heightOf, lavaLevel, measure, move, readLevel, solve, turned } from '@/puzzles/andcube/game'
-import { lessonsFor } from '@/puzzles/andcube/lessons'
+import { LESSONS, lessonsFor } from '@/puzzles/andcube/lessons'
 import { LEVELS } from '@/puzzles/andcube/levels'
 import { CHAPTER_LEVELS } from '@/puzzles/andcube/worlds'
 
@@ -84,6 +84,15 @@ describe('the tiles', () => {
     expect(there.state.fallen.has(1)).toBe(true)
     expect(move(b, there.end, 2, there.state).outcome).toBe('fell')
   })
+
+  test('a brittle column sent against is smashed down to the cube, the cube where it is', () => {
+    const b = readLevel({ rows: ['0021'], tiles: ['..x.'], start: [0, 0], exit: [3, 0] })
+    const there = move(b, b.start, 0)
+    expect(there).toMatchObject({ outcome: 'stopped', end: 1 })
+    expect(there.steps.map((s) => s.kind)).toEqual(['slide', 'smash'])
+    expect(heightOf(b, 2, there.state)).toBe(0)
+    expect(move(b, there.end, 0, there.state)).toMatchObject({ outcome: 'stopped', end: 2 })
+  })
 })
 
 describe('the hazards', () => {
@@ -123,6 +132,17 @@ describe('the view', () => {
     const m = move(b, b.start, 0)
     expect(m).toMatchObject({ outcome: 'stopped', end: 3 + 1 * 5 })
     expect(m.touched.has('seen')).toBe(true)
+  })
+
+  test('a top half hidden by a column beside the way is no way', () => {
+    const b = readLevel({ ...level, rows: ['11...', '..101', '...0.'] })
+    expect(move(b, b.start, 0).outcome).toBe('fell')
+  })
+
+  test('a top behind a column is no way', () => {
+    // (The column at (2, 1), two high, stands in front of the edge the cube goes over.)
+    const b = readLevel({ ...level, rows: ['11...', '..201', '...0.'] })
+    expect(move(b, b.start, 0).touched.has('seen')).toBe(false)
   })
 
   test('turned away, the way is gone', () => {
@@ -202,6 +222,24 @@ describe('the lessons', () => {
     })
     expect(seen.get('move')).toBe(1)
     expect(seen.get('turn')).toBe(2)
-    expect(seen.size).toBe(12)
+    expect(seen.size).toBe(13)
+  })
+
+  test("each one's picture plays through, showing what it teaches", () => {
+    const shows: Record<string, string> = { arrow: 'turn', cracked: 'crack', spring: 'hop', brake: 'brake', lava: 'rise', switch: 'switch', quake: 'quake', portal: 'portal', seen: 'seen', brittle: 'smash' }
+    for (const l of LESSONS) {
+      const b = readLevel(l.demo.level)
+      let at = b.start
+      let state = START_STATE
+      const kinds: string[] = []
+      for (const a of l.demo.way) {
+        const m = act(b, at, a, state)
+        expect(m.outcome, l.key).not.toBe('blocked')
+        kinds.push(...m.steps.map((s) => s.kind))
+        at = m.end
+        state = m.state
+      }
+      if (shows[l.key]) expect(kinds, l.key).toContain(shows[l.key])
+    }
   })
 })

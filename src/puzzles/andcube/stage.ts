@@ -61,7 +61,7 @@ const PORTAL_COLORS = ['#38bdf8', '#e879f9']
 /** Where the board's middle is: the pictured part of the screen, CSS px from each edge. */
 export type Insets = { top: number; right: number; bottom: number; left: number }
 
-export type Sound = 'slide' | 'impact' | 'land' | 'fall' | 'burn' | 'shatter' | 'win' | 'portal' | 'spring' | 'switch' | 'crack' | 'quake' | 'rise' | 'brake' | 'arrow' | 'seen' | 'turn' | 'appear' | 'tick' | 'tear' | 'emerge'
+export type Sound = 'slide' | 'impact' | 'land' | 'fall' | 'burn' | 'shatter' | 'win' | 'portal' | 'spring' | 'switch' | 'crack' | 'quake' | 'rise' | 'brake' | 'arrow' | 'seen' | 'turn' | 'appear' | 'tick' | 'tear' | 'emerge' | 'smash'
 
 export type StageOptions = {
   insets?: () => Insets
@@ -270,6 +270,18 @@ function skyMaterial() {
  * A piece on its way round and into the black hole (or, `out`, back out of it): where it set off from, about the
  * black hole's middle (`r`, `a`: across, `y`: up), when (s after it was made) and for how long (s).
  */
+/** Where the corners of a box stand on the screen, as a rectangle, and the nearest of them to the eye. */
+function screenRect(camera: THREE.Camera, pts: THREE.Vector3[]) {
+  const p = pts.map((v) => v.clone().project(camera))
+  return { x0: Math.min(...p.map((v) => v.x)), x1: Math.max(...p.map((v) => v.x)), y0: Math.min(...p.map((v) => v.y)), y1: Math.max(...p.map((v) => v.y)), z: Math.min(...p.map((v) => v.z)) }
+}
+
+/** The eight corners of an upright box `w` wide, standing round `c`, from `bottom` to `top`. */
+const boxCorners = (c: THREE.Vector3, w: number, top: number, bottom: number) => [-1, 1].flatMap((dx) => [-1, 1].flatMap((dz) => [top, bottom].map((y) => new THREE.Vector3(c.x + (dx * w) / 2, y, c.z + (dz * w) / 2))))
+
+/** How far see-through a column between the eye and the head is. */
+const SEE_THROUGH_OPACITY = 0.3
+
 type Pull = { r: number; a: number; y: number; lift: number; at: number; s: number; out: boolean }
 
 /** Where a piece is on a pull, `u` of the way in (0: where it set off, 1: in), about the black hole's middle; its size there, 0–1. */
@@ -306,7 +318,7 @@ export class Stage {
   private boardGroup = new THREE.Group()
   private belowGroup = new THREE.Group()
   private columns = new Map<number, Column>()
-  private materials: Record<'column' | 'cracked' | 'quake' | 'gate' | 'brass' | 'rubber' | 'chrome' | 'button' | 'shard', THREE.MeshPhysicalMaterial>
+  private materials: Record<'column' | 'cracked' | 'quake' | 'brittle' | 'gate' | 'brass' | 'rubber' | 'chrome' | 'button' | 'shard', THREE.MeshPhysicalMaterial>
   private portalMats = PORTAL_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: '#05070a', emissive: c, emissiveIntensity: 2.4, roughness: 0.3, metalness: 0.6 }))
   private lava: THREE.Mesh | null = null
   /** How far the lava has flowed (s): its shader's. */
@@ -405,6 +417,10 @@ export class Stage {
   private next: Action | null = null
   /** A level coming in, or going: no moves until it is over. */
   private changing = false
+  /** The columns between the eye and the head, seen through while they are: how far faded, and their own materials for the while. */
+  private seeThrough = new Map<Column, { k: number; mats: { mesh: THREE.Mesh; was: THREE.Material; mat: THREE.Material }[] }>()
+  /** What stands in front of the black hole held unseen as a level comes in: nothing seen through meanwhile. */
+  private isFrontHeld = false
   private anims: Anim[] = []
 
   // The camera.
@@ -469,6 +485,7 @@ export class Stage {
       column: col(),
       cracked: col(),
       quake: col(),
+      brittle: col(),
       gate: new THREE.MeshPhysicalMaterial({ ...surface('metal'), color: '#c9ccd2', metalness: 1, roughness: 1.1 }),
       brass: new THREE.MeshPhysicalMaterial({ color: '#d4a85a', metalness: 1, roughness: 0.32 }),
       rubber: new THREE.MeshPhysicalMaterial({ color: '#2a1c1c', metalness: 0, roughness: 0.92, sheen: 0.4, sheenColor: '#553333' }),
@@ -551,6 +568,11 @@ export class Stage {
     set(this.materials.quake, surface(w.surface === 'clay' ? 'slate' : 'clay', true), '#f2ece6')
     this.materials.quake.metalness = 0
     this.materials.quake.clearcoat = 0
+    // The brittle columns: pale, chalky rock, soft enough to smash.
+    set(this.materials.brittle, surface(w.surface === 'sandstone' ? 'clay' : 'sandstone'), '#efe6d6')
+    this.materials.brittle.metalness = 0
+    this.materials.brittle.clearcoat = 0
+    this.materials.brittle.roughness = 1
     set(this.materials.shard, s)
 
     const env = this.pmrem.fromScene(skyScene(w), 0.02).texture
@@ -680,6 +702,7 @@ export class Stage {
   /** The board as it stands at the start, at once, and the head on its start, ready. */
   private standReady() {
     const b = this.board!
+    this.clearSeeThrough()
     this.settle(0)
     for (const m of this.boardMaterials()) {
       m.transparent = false
@@ -709,6 +732,7 @@ export class Stage {
 
   /** The columns, each with what is on it, and the black hole on the exit's. */
   private buildBoard(b: Board) {
+    this.clearSeeThrough()
     for (const c of this.columns.values()) {
       this.boardGroup.remove(c.group)
       c.group.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose())
@@ -723,7 +747,7 @@ export class Stage {
       // The column from its top down into what lies below; a column that can stand a step higher reaches a step further down.
       const tall = top.y - FOOT_Y
       const geo = worldUV(new RoundedBoxGeometry(CELL - GAP, tall, CELL - GAP, 2, ROUND_R), new THREE.Vector3(top.x, top.y - tall / 2, top.z))
-      const mat = t.kind === 'cracked' ? M.cracked : t.kind === 'gate' ? M.gate : t.kind === 'quake' ? M.quake : M.column
+      const mat = t.kind === 'cracked' ? M.cracked : t.kind === 'gate' ? M.gate : t.kind === 'quake' ? M.quake : t.kind === 'brittle' ? M.brittle : M.column
       const body = new THREE.Mesh(geo, mat)
       body.position.y = -tall / 2
       body.castShadow = body.receiveShadow = true
@@ -919,6 +943,7 @@ export class Stage {
   /** The level comes in: the columns rise into place from below, fading in, nearest first; the camera swings in; the black hole opens; the head drops in. */
   private comeIn() {
     const b = this.board!
+    this.clearSeeThrough()
     this.changing = true
     this.head.visible = false
     this.overAll(false)
@@ -1093,6 +1118,24 @@ export class Stage {
         for (let j = 0; j < across; j++) {
           const p = new THREE.Vector3(top.x - (CELL - GAP) / 2 + step * (i + 0.5), y, top.z - (CELL - GAP) / 2 + step * (j + 0.5))
           this.addShard(p, new THREE.Vector3((rnd() - 0.5) * 0.15, -0.05 - rnd() * 0.2, (rnd() - 0.5) * 0.15), 1.4)
+        }
+  }
+
+  /** A brittle column smashed down to height `y`, the cube coming from `way`: what was above it flying off, on. */
+  private smashColumn(c: Column, y: number, way: Direction) {
+    const top = c.group.position.clone()
+    const to = y * CELL
+    c.group.position.y = to
+    const rnd = Math.random
+    const [dx, dz] = DIRECTIONS[way]
+    const across = 3
+    const step = (CELL - GAP) / across
+    for (let h = top.y - step / 2; h > to; h -= step)
+      for (let i = 0; i < across; i++)
+        for (let j = 0; j < across; j++) {
+          const p = new THREE.Vector3(top.x - (CELL - GAP) / 2 + step * (i + 0.5), h, top.z - (CELL - GAP) / 2 + step * (j + 0.5))
+          const v = new THREE.Vector3(dx * (0.15 + rnd() * 0.25) + (rnd() - 0.5) * 0.25, 0.1 + rnd() * 0.3, dz * (0.15 + rnd() * 0.25) + (rnd() - 0.5) * 0.25)
+          this.addShard(p, v, 1.6, undefined, 0.5 + rnd() * 0.4)
         }
   }
 
@@ -1278,6 +1321,27 @@ export class Stage {
             this.state = { ...this.state, flipped }
             this.settle(260)
           })
+          return
+        }
+        case 'smash': {
+          endRun()
+          const cell = s.cell
+          const y = s.y
+          // (Into it, and back.)
+          const [dx, dz] = DIRECTIONS[way]
+          const back = from
+          const into = from.clone().add(new THREE.Vector3(dx * CELL * 0.2, 0, dz * CELL * 0.2))
+          legs.push({ from, to: into, ms: 80, kind: 'slide' })
+          from = into
+          ev(() => {
+            const c = this.columns.get(cell)
+            this.o.onSound?.('smash')
+            this.shake(0.5, 380)
+            this.squashOn(new THREE.Vector3(DIRECTIONS[way][0], 0, DIRECTIONS[way][1]), 0.45)
+            if (c) this.smashColumn(c, y, way)
+          })
+          legs.push({ from, to: back, ms: 180, kind: 'drop' })
+          from = back
           return
         }
         case 'crack': {
@@ -1584,6 +1648,7 @@ export class Stage {
     this.frame()
     // What stands between the camera and the black hole: unseen while we are in it, coming into sight after.
     const front = this.inFrontOfHole()
+    this.isFrontHeld = true
     // (In so close that the cube fills the screen.)
     const inside = this.screenFilling()
     this.zoom = inside
@@ -1608,6 +1673,7 @@ export class Stage {
             mesh.material = was
             mat.dispose()
           }
+          this.isFrontHeld = false
         })
       }
     }, () => (this.zoom = 1))
@@ -1620,11 +1686,9 @@ export class Stage {
    */
   private inFrontOfHole() {
     this.camera.updateMatrixWorld()
-    const rect = (pts: THREE.Vector3[]) => {
-      const p = pts.map((v) => v.clone().project(this.camera))
-      return { x0: Math.min(...p.map((v) => v.x)), x1: Math.max(...p.map((v) => v.x)), y0: Math.min(...p.map((v) => v.y)), y1: Math.max(...p.map((v) => v.y)), z: Math.min(...p.map((v) => v.z)) }
-    }
-    const box = (c: THREE.Vector3, w: number, top: number, bottom: number) => [-1, 1].flatMap((dx) => [-1, 1].flatMap((dz) => [top, bottom].map((y) => new THREE.Vector3(c.x + (dx * w) / 2, y, c.z + (dz * w) / 2))))
+    this.clearSeeThrough()
+    const rect = (pts: THREE.Vector3[]) => screenRect(this.camera, pts)
+    const box = boxCorners
     const h = this.hole.position
     const hole = rect(box(h, CORE, h.y + CORE / 2, h.y - CORE / 2))
     const holeZ = h.clone().project(this.camera).z
@@ -1644,6 +1708,59 @@ export class Stage {
       })
     }
     return front
+  }
+
+  /** The columns standing between the eye and the head faded to see it through, the rest back as they were. */
+  private stepSeeThrough(dt: number) {
+    const hiding = new Set<Column>()
+    if (this.board && this.head.visible && !this.won && !this.isFrontHeld && !this.pulling) {
+      this.camera.updateMatrixWorld()
+      const p = this.head.position
+      const head = screenRect(this.camera, boxCorners(p, CUBE * 0.7, p.y + CUBE * 0.35, p.y - CUBE * 0.35))
+      const headZ = p.clone().project(this.camera).z
+      for (const c of this.columns.values()) {
+        if (!c.group.visible) continue
+        const q = c.group.position
+        // (Only what is above the head's feet can stand in front of it; the column under it never.)
+        if (q.y <= p.y - CUBE / 2 + 1) continue
+        const r = screenRect(this.camera, boxCorners(q, CORE, q.y, Math.min(q.y, p.y - CUBE / 2)))
+        if (r.z >= headZ || r.x1 < head.x0 || r.x0 > head.x1 || r.y1 < head.y0 || r.y0 > head.y1) continue
+        // (In front of the head: nearer the eye than the head's own place, along the way in.)
+        const fromHead = q.clone().sub(p)
+        const into = this.camera.getWorldDirection(new THREE.Vector3())
+        if (fromHead.dot(into) >= -CELL / 2) continue
+        hiding.add(c)
+      }
+    }
+    for (const c of hiding) {
+      if (this.seeThrough.has(c)) continue
+      const mats: { mesh: THREE.Mesh; was: THREE.Material; mat: THREE.Material }[] = []
+      c.group.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return
+        const mat = (o.material as THREE.Material).clone()
+        mat.transparent = true
+        mats.push({ mesh: o, was: o.material, mat })
+        o.material = mat
+      })
+      this.seeThrough.set(c, { k: 0, mats })
+    }
+    for (const [c, f] of this.seeThrough) {
+      f.k = Math.max(0, Math.min(1, f.k + (hiding.has(c) ? dt : -dt) / 0.2))
+      for (const { mat } of f.mats) mat.opacity = 1 - (1 - SEE_THROUGH_OPACITY) * easeInOut(f.k)
+      if (f.k === 0 && !hiding.has(c)) this.dropSeeThrough(c)
+    }
+  }
+
+  private dropSeeThrough(c: Column) {
+    for (const { mesh, was, mat } of this.seeThrough.get(c)?.mats ?? []) {
+      mesh.material = was
+      mat.dispose()
+    }
+    this.seeThrough.delete(c)
+  }
+
+  private clearSeeThrough() {
+    for (const c of [...this.seeThrough.keys()]) this.dropSeeThrough(c)
   }
 
   /** The level begun again. */
@@ -1689,6 +1806,18 @@ export class Stage {
     this.quarter += by
     this.turning = { from, to: this.quarter * 90, t0: performance.now() }
     this.o.onSound?.('turn')
+  }
+
+  /** Where the head is on the screen (0–1 across and down), and which way `dir` goes there (a unit step, down positive). */
+  wayOnScreen(dir: Direction) {
+    this.camera.updateMatrixWorld()
+    const p = this.head.position.clone().project(this.camera)
+    const [dx, dz] = DIRECTIONS[dir]
+    const q = this.head.position.clone().add(new THREE.Vector3(dx * CELL, 0, dz * CELL)).project(this.camera)
+    const sx = (q.x - p.x) * this.size.w
+    const sy = (p.y - q.y) * this.size.h
+    const n = Math.hypot(sx, sy) || 1
+    return { x: (p.x + 1) / 2, y: (1 - p.y) / 2, dx: sx / n, dy: sy / n }
   }
 
   /** Whether the view is turning: no move is taken meanwhile. */
@@ -1926,6 +2055,7 @@ export class Stage {
     this.anims = [...going, ...this.anims]
     if (this.legs.length || this.after) this.stepHead(now)
     this.stepShards(dt)
+    this.stepSeeThrough(dt)
     this.idle(now, dt)
     this.frame(now)
     this.post.render()

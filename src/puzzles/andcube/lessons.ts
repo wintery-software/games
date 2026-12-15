@@ -1,25 +1,31 @@
 // What a level brings in that none before it had (a kind of column, a hazard, a way to play), each shown once:
 // a card before the level begins that says what it does. Which have been shown is kept in the browser.
 
-import type { Level } from './game'
+import type { Action, Level } from './game'
 import { CHAPTER_LEVELS } from './worlds'
 
-export type Lesson = { key: string; title: string; text: string }
+/** A lesson's picture: a little board played by itself, over and over (`way`: what is done on it, in turn). */
+export type LessonDemo = { level: Level; way: Action[] }
+
+export type Lesson = { key: string; title: string; text: string; demo: LessonDemo }
+
+const row = (rows: string[], start: [number, number], exit: [number, number], way: Action[], more: Partial<Level> = {}): LessonDemo => ({ level: { rows, start, exit, ...more }, way })
 
 /** Every lesson, in the order they come. */
-const LESSONS: Lesson[] = [
-  { key: 'move', title: '滑动', text: '在屏幕上朝一个方向滑动，方块会一直滑到被挡住为止。滑进黑洞即过关。' },
-  { key: 'turn', title: '转动视角', text: '在屏幕最下方左右滑动，可以转动视角。' },
-  { key: 'arrow', title: '箭头', text: '滑上箭头，会转向箭头所指的方向继续滑行。' },
-  { key: 'cracked', title: '裂缝柱', text: '离开裂缝柱后，它会碎裂坠落，只能踩一次。' },
-  { key: 'spring', title: '弹簧', text: '从弹簧上滑出时会被弹高一层，可以滑上更高一格的柱子。' },
-  { key: 'brake', title: '刹车垫', text: '滑到刹车垫上会立刻停下。' },
-  { key: 'lava', title: '岩浆', text: '被岩浆淹没的柱子不能站。岩浆每走几步就会上涨一层。' },
-  { key: 'switch', title: '开关与闸门', text: '停在开关上，黄色闸门会升起或落下。' },
-  { key: 'quake', title: '地震', text: '每走几步会发生地震，红色岩柱随之升起或沉下。' },
-  { key: 'portal', title: '传送门', text: '滑进传送门，会从同色的另一扇门出来，方向不变。' },
-  { key: 'seen', title: '错觉', text: '转动视角后，看起来连在一起的柱子就能走过去。' },
-  { key: 'timed', title: '限时', text: '在时间耗尽前进入黑洞。' },
+export const LESSONS: Lesson[] = [
+  { key: 'move', title: '滑动', text: '在屏幕上朝一个方向滑动，方块会一直滑到被挡住为止。滑进黑洞即过关。', demo: row(['1111'], [0, 0], [3, 0], [0]) },
+  { key: 'turn', title: '转动视角', text: '在底部的转动条上左右滑动，或点它的两端，可以转动视角。', demo: row(['121', '1.1', '111'], [0, 2], [2, 0], ['right', 'right', 'left', 'left']) },
+  { key: 'arrow', title: '箭头', text: '滑上箭头，会转向箭头所指的方向继续滑行。', demo: row(['1112', '..1.', '..2.'], [0, 0], [3, 0], [0], { tiles: ['..v.'] }) },
+  { key: 'cracked', title: '裂缝柱', text: '离开裂缝柱后，它会碎裂坠落，只能踩一次。', demo: row(['1112'], [0, 0], [3, 0], [0], { tiles: ['.c..'] }) },
+  { key: 'spring', title: '弹簧', text: '从弹簧上滑出时会被弹高一层，可以滑上更高一格的柱子。', demo: row(['1123'], [0, 0], [3, 0], [0], { tiles: ['.j..'] }) },
+  { key: 'brittle', title: '碎石柱', text: '朝更高的碎石柱滑过去，会把它撞碎到和你一样高，你留在原地。', demo: row(['11213'], [0, 0], [4, 0], [0, 0], { tiles: ['..x..'] }) },
+  { key: 'brake', title: '刹车垫', text: '滑到刹车垫上会立刻停下。', demo: row(['1112'], [0, 0], [3, 0], [0], { tiles: ['.o..'] }) },
+  { key: 'lava', title: '岩浆', text: '被岩浆淹没的柱子不能站。岩浆每走几步就会上涨一层。', demo: row(['2112'], [0, 0], [3, 0], [0], { lava: [1, 1] }) },
+  { key: 'switch', title: '开关与闸门', text: '停在开关上，黄色闸门会升起或落下。', demo: row(['11112'], [0, 0], [4, 0], [0], { tiles: ['.s.g.'] }) },
+  { key: 'quake', title: '地震', text: '每走几步会发生地震，红色岩柱随之升起或沉下。', demo: row(['11112'], [0, 0], [4, 0], [0, 0], { tiles: ['..Q..'], quake: 1 }) },
+  { key: 'portal', title: '传送门', text: '滑进传送门，会从同色的另一扇门出来，方向不变。', demo: row(['11.112'], [0, 0], [5, 0], [0], { tiles: ['.a.a..'] }) },
+  { key: 'seen', title: '错觉', text: '看起来连在一起、又没有被挡住的柱子，就能直接走过去。', demo: row(['2...', '..12'], [0, 0], [3, 1], [0]) },
+  { key: 'timed', title: '限时', text: '在时间耗尽前进入黑洞。', demo: row(['1111'], [0, 0], [3, 0], [0]) },
 ]
 
 /** What level `i` asks of the player. */
@@ -31,6 +37,7 @@ function asks(level: Level, i: number) {
   if (i === 1) keys.add('turn')
   if (has('<>^v')) keys.add('arrow')
   if (has('c')) keys.add('cracked')
+  if (has('x')) keys.add('brittle')
   if (has('j')) keys.add('spring')
   if (has('o')) keys.add('brake')
   if (level.lava) keys.add('lava')

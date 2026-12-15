@@ -1,6 +1,7 @@
 // andcube playing itself, for the menu's scene: level after level, each solved in its fewest moves.
 
 import { type Action, readLevel, solve } from './game'
+import type { LessonDemo } from './lessons'
 import { LEVELS } from './levels'
 import type { Stage } from './stage'
 
@@ -31,6 +32,51 @@ export function autoplay(stage: Stage) {
         // (A turn of the view leaves the head at rest: the next move after it.)
         if (a === 'left' || a === 'right') window.setTimeout(() => this.onRest(false), 600)
       }, 520)
+    },
+    stop() {
+      clearTimeout(timer)
+    },
+  }
+}
+
+/** How long a finger takes to show what it does before it is done (ms), and the wait after the last of it. */
+const CUE_MS = 650
+const AGAIN_MS = 1400
+
+/**
+ * A lesson's little board played by itself, over and over: each thing done shown by `cue` first (a finger's stroke),
+ * then done; once all is done (or the head lost, or won), the board set out again. `onRest` and `onBegin` are the
+ * stage's.
+ */
+export function lessonPlay(stage: Stage, demo: LessonDemo, index: number, cue: (a: Action) => void) {
+  let i = 0
+  let timer = 0
+  const later = (ms: number, fn: () => void) => {
+    clearTimeout(timer)
+    timer = window.setTimeout(fn, ms)
+  }
+  const again = () => {
+    i = 0
+    stage.setLevel(demo.level, index)
+  }
+  const next = () => {
+    const a = demo.way[i++]
+    if (a === undefined) return later(AGAIN_MS, again)
+    cue(a)
+    later(CUE_MS, () => {
+      stage.act(a)
+      // (A turn of the view leaves the head at rest: the next after it.)
+      if (a === 'left' || a === 'right') later(700, next)
+    })
+  }
+  again()
+  return {
+    onBegin() {
+      i = 0
+    },
+    onRest(won: boolean) {
+      if (won) return later(300, again)
+      later(500, next)
     },
     stop() {
       clearTimeout(timer)

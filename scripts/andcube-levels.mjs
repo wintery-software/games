@@ -47,7 +47,7 @@ const PLAN = [
   { need: ['cracked'], size: 5, tiers: 1, want: [4, 6] },
   { need: ['brake'], size: 5, tiers: 2, want: [5, 7] },
   { need: ['spring'], size: 5, tiers: 2, want: [4, 6] },
-  { need: ['cracked', 'arrow'], size: 6, tiers: 2, want: [7, 9] },
+  { need: ['brittle'], size: 5, tiers: 2, want: [5, 7] },
   { need: ['cracked', 'spring', 'brake'], size: 6, tiers: 2, want: [8, 11] },
   // 熔岩
   { need: [], size: 5, tiers: 3, want: [4, 6], lava: [1, 0] },
@@ -68,7 +68,7 @@ const PLAN = [
   { need: ['seen', 'spring'], size: 7, tiers: 3, want: [10, 13] },
   { need: ['seen', 'portal'], size: 7, tiers: 3, want: [11, 14] },
   // 视界: against the clock.
-  { need: ['cracked', 'brake', 'arrow'], size: 7, tiers: 2, want: [12, 15], timed: true },
+  { need: ['brittle', 'brake', 'arrow'], size: 7, tiers: 2, want: [12, 15], timed: true },
   { need: ['switch', 'spring'], size: 7, tiers: 3, want: [13, 16], timed: true },
   { need: ['quake', 'portal', 'arrow'], size: 7, tiers: 2, want: [14, 17], quake: 3, timed: true },
   { need: ['seen', 'cracked', 'spring'], size: 7, tiers: 3, want: [15, 18], timed: true },
@@ -86,7 +86,7 @@ const CHAPTER = 5
 const secondsFor = (fewest) => Math.ceil((15 + fewest * 4) / 5) * 5
 
 /** How many of each tile a board with it gets. */
-const COUNTS = { arrow: [2, 4], brake: [1, 3], spring: [1, 3], portal: [1, 1], cracked: [2, 5], switch: [1, 2], quake: [3, 6] }
+const COUNTS = { arrow: [2, 4], brake: [1, 3], spring: [1, 3], portal: [1, 1], cracked: [2, 5], switch: [1, 2], quake: [3, 6], brittle: [2, 4] }
 
 /**
  * A board drawn at random: a floor at height 0, `tiers - 1` raised platforms on it, each a step up from what it
@@ -126,6 +126,7 @@ function draw(w, d, tiers, kinds) {
   const put = (c) => {
     const at = free()
     if (at) t[at[1]][at[0]] = c
+    return at
   }
   for (const k of kinds.filter((k) => k in COUNTS)) {
     const [lo, hi] = COUNTS[k]
@@ -134,6 +135,11 @@ function draw(w, d, tiers, kinds) {
       else if (k === 'brake') put('o')
       else if (k === 'spring') put('j')
       else if (k === 'cracked') put('c')
+      else if (k === 'brittle') {
+        // (A wall, a step or two above the column it stood as.)
+        const at = put('x')
+        if (at) h[at[1]][at[0]] = Math.min(9, h[at[1]][at[0]] + int(1, 2))
+      }
       else if (k === 'quake') put(rng() < 0.5 ? 'q' : 'Q')
       else if (k === 'portal') {
         put('a')
