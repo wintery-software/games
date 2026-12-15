@@ -880,7 +880,7 @@ export class Table {
     this.boards[o] = this.boards[o].filter((x) => x !== m)
     this.pile.push({ skill: m.skill, id: m.id })
     this.emit('die', { seat: o, skill: m.skill })
-    if (m.skill === 'wraith') for (const t of this.others(o)) this.draw(t, 1, { skill: m.skill, by: o })
+    if (m.skill === 'wraith') for (const t of this.from(o)) this.draw(t, 1, { skill: m.skill, by: o })
     else if (m.skill === 'selfDestructMech') {
       const all = this.from(o).flatMap((t) => this.boards[t].map((x) => [t, x.id] as const))
       for (const [t, x] of all) this.hit(t, x, { skill: m.skill, by: o })

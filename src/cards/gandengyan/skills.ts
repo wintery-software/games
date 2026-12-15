@@ -99,7 +99,7 @@ export const SKILLS: Record<SkillKey, SkillInfo> = {
   doomsday: { kind: 'spell', name: '末日审判', text: '消灭所有对手的召唤物。', cost: 5, rarity: 'epic', copies: 1 },
   soulSwap: { kind: 'spell', name: '灵魂互换', text: '与下家交换手牌。', cost: 6, rarity: 'legendary', copies: 1 },
 
-  wraith: { kind: 'minion', name: '怨灵', text: '遗言 所有对手各摸 1 张牌。', cost: 0, rarity: 'common', copies: 2, hp: 1 },
+  wraith: { kind: 'minion', name: '怨灵', text: '遗言 所有玩家各摸 1 张牌。', cost: 0, rarity: 'common', copies: 2, hp: 1 },
   ironGuard: { kind: 'minion', name: '铁壁守卫', text: '代替己方其他召唤物承受伤害。', cost: 3, rarity: 'common', copies: 2, hp: 3 },
   stalker: { kind: 'minion', name: '追猎者', text: '下家过牌时，其摸 1 张牌。', cost: 3, rarity: 'rare', copies: 2, hp: 2 },
   echoGolem: { kind: 'minion', name: '回声魔像', text: '你的牌型为对子时，下家摸 1 张牌。', cost: 2, rarity: 'common', copies: 2, hp: 2 },
