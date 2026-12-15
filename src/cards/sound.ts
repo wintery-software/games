@@ -11,7 +11,8 @@ import { bytes } from '@/layouts/files'
 // Gan deng yan's trap and bomb are recordings too, all CC0, cut, made mono and evened out: trap-set (a ratchet
 // strap pulled tight until it catches, BigSoundBank's "Ratchet tensioner", bigsoundbank.com/sound-1824-…),
 // trap-snap (a steel trap's jaws shutting, freesound.org/s/278203, ThePriest909) and bomb (a grenade, freesound.org/s/609587,
-// unfa, its harsh top taken off).
+// unfa, its harsh top taken off), and bomb-rumble (the low roll a blast leaves, a cannon's tail with only its lows kept,
+// freesound.org/s/675608, craigsmith).
 //
 // The sounds not recorded are made here: a win's, two small coins (coinSamples), soft and short, as a
 // round is quick and it is heard often; and dou dizhu's bids (bidSamples), a xylophone's notes, a note a
@@ -29,6 +30,7 @@ const FILES = {
   trapSet: ['trap-set'],
   trap: ['trap-snap'],
   bomb: ['bomb'],
+  bombRumble: ['bomb-rumble'],
 }
 type Name = keyof typeof FILES | 'coin' | 'bid0' | 'bid1' | 'bid2' | 'bid3' | `skill-${SkillSound}`
 
@@ -207,9 +209,10 @@ export function trapSound(inMs = 0) {
   play('trap', 0.6, inMs)
 }
 
-/** A bomb played: a grenade going off, in `inMs` ms. */
+/** A bomb landing: a grenade going off, loud, and a low roll that goes on after it, in `inMs` ms (as it lands). */
 export function bombSound(inMs = 0) {
-  play('bomb', 0.6, inMs)
+  play('bomb', 0.95, inMs)
+  play('bombRumble', 0.85, inMs + 90)
 }
 
 function coinBuffer(c: AudioContext, variant: number) {
