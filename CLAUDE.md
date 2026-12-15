@@ -2,8 +2,8 @@
 
 Astro 7 with React islands and Tailwind CSS v4, served as a Cloudflare Worker. Pages are in `src/pages`, React UI in `src/components`, tests in `test` (Vitest).
 
-- Each game's logic has a folder: `src/billiards` (eight-ball), `src/cards/blackjack`, `src/cards/doudizhu`. What the card games share is in `src/cards`; what every game shares (rendering, online play, settings, dev tools) in `src/shared`. Code two games could use goes there, never copied.
-- The worker (`worker/`) routes `/api/<game>/<code>(/ws)` to a Durable Object per room: `EightBallRoom` (`billiards.ts`), and `BlackjackTable` and `DoudizhuTable`, both built on `CardTable` (`table.ts`). Renaming a Durable Object class takes a `renamed_classes` migration in `wrangler.toml`.
+- Each game's logic has a folder: `src/billiards` (eight-ball), `src/cards/blackjack`, `src/cards/doudizhu`, `src/cards/gandengyan` (gan deng yan with skill cards). What the card games share is in `src/cards`; what every game shares (rendering, online play, settings, dev tools) in `src/shared`. Code two games could use goes there, never copied.
+- The worker (`worker/`) routes `/api/<game>/<code>(/ws)` to a Durable Object per room: `EightBallRoom` (`billiards.ts`), and `BlackjackTable`, `DoudizhuTable` and `GandengyanTable`, all built on `CardTable` (`table.ts`). Renaming a Durable Object class takes a `renamed_classes` migration in `wrangler.toml`.
 
 ## UI: Liquid Glass UI
 
