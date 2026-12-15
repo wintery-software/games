@@ -104,6 +104,9 @@ const STRUCK_MS = 420
 const DROP_HIGH = 420
 const DROP_TILT = 0.15
 const SLAP_MS = 70
+/** And the card jolts where it lies, it alone, less and less (ms): knocked on by this much of the speed it came at, hopping up off the baize (mm), rocking and swung round (rad). */
+const JOLT_MS = 340
+const JOLT = { on: 0.3, hop: 6, rock: 0.055, swing: 0.05 }
 /** Held sideways, the baize ends this far over the hand (CSS px): the frame's near side between them. */
 const LOW_GAP = 12
 /** How much of the table's frame is in the picture at the sides, at least (mm). */
@@ -173,7 +176,7 @@ type Move = {
   /** Coming down into the hand by now. */
   isInto?: boolean
   /** Dropped on the table from where it was shown large on the screen (see dropped). */
-  drop?: State
+  drop?: State & { hard: number }
 }
 
 type CardObj = {
@@ -298,6 +301,27 @@ export class GandengyanRoom {
   private size = { w: 1, h: 1 }
   private disposed = false
   private compiled = false
+  /** The room's own time: the page's (performance.now), as much faster or slower since it was last set (see setTimeScale). */
+  private clockAt = { real: 0, own: 0 }
+  timeScale = 1
+
+  now(real = performance.now()) {
+    return this.clockAt.own + (real - this.clockAt.real) * this.timeScale
+  }
+
+  /** When a moment of the room's time is, on the page's clock. */
+  realOf(own: number) {
+    return this.clockAt.real + (own - this.clockAt.own) / this.timeScale
+  }
+
+  /** How fast everything in the room goes, from now on: 1 as it is, 0.5 half as fast. */
+  setTimeScale(k: number) {
+    if (k === this.timeScale) return
+    const real = performance.now()
+    this.clockAt = { real, own: this.now(real) }
+    this.timeScale = k
+  }
+
   private me: number
   private leaning = { x: 0, y: 0 }
   private untune: () => void = () => {}
@@ -503,7 +527,7 @@ export class GandengyanRoom {
     this.post.setSize(w, h, this.ratio)
     this.refit()
     // A canvas sized again is cleared, and the page shows it as it is at the end of the frame: drawn again now.
-    if (this.compiled && !this.paused && !this.disposed) this.tick(performance.now())
+    if (this.compiled && !this.paused && !this.disposed) this.tick(this.now())
   }
 
   /** A phone held sideways. */
@@ -537,7 +561,7 @@ export class GandengyanRoom {
     if (me === this.me) return
     this.me = me
     this.refit()
-    if (this.snap) this.arrange(performance.now(), true)
+    if (this.snap) this.arrange(this.now(), true)
   }
 
   /** How many seats play. */
@@ -659,7 +683,7 @@ export class GandengyanRoom {
         // (Not one still on its way to its place.)
         const c = this.byId.get(m.id)
         // (Not there yet: shown to all, or falling.)
-        if (c?.slot.at === 'shown' || (c?.move?.drop && performance.now() < c.move.t0 + c.move.dur)) return
+        if (c?.slot.at === 'shown' || (c?.move?.drop && this.now() < c.move.t0 + c.move.dur)) return
         const p = this.poseOf({ at: 'board', seat, i }).p
         out.push({ seat, id: m.id, at: this.project(p.x + (CARD_W / 2 - BADGE_IN) * TOKEN, p.y, p.z - (CARD_H / 2 - BADGE_IN) * TOKEN) })
       }),
@@ -815,7 +839,7 @@ export class GandengyanRoom {
     for (const c of this.objs) if (c.slot.at === 'mine' && !c.move) this.place(c, true)
     this.dirty = true
     if (Math.abs(was.x - x) > 0.5 || Math.abs(was.y - y) > 0.5 || Math.abs(was.z - this.centre.z) > 0.5) {
-      if (this.snap) this.settle(performance.now())
+      if (this.snap) this.settle(this.now())
       this.o.onFrame?.()
     }
   }
@@ -989,13 +1013,13 @@ export class GandengyanRoom {
   /** The player's chosen cards (raised). */
   setChosen(ids: Iterable<number>) {
     this.chosen = new Set(ids)
-    if (this.snap) this.arrange(performance.now(), false, 140)
+    if (this.snap) this.arrange(this.now(), false, 140)
   }
 
   /** The player's own cards a finger has passed over while choosing: a little darker till it lifts (then none). */
   setPassed(ids: Iterable<number>) {
     const on = new Set(ids)
-    const now = performance.now()
+    const now = this.now()
     for (const c of this.objs) {
       if (c.slot.at !== 'mine' || c.id === null) continue
       const to = on.has(c.id) ? PASSED : 1
@@ -1062,7 +1086,7 @@ export class GandengyanRoom {
 
   play(events: TableEvent[]) {
     this.queue.push(...events)
-    if (!this.act) this.begin(performance.now())
+    if (!this.act) this.begin(this.now())
   }
 
   /** Shows a table at once, nothing moving (a page coming back to a game). */
@@ -1074,7 +1098,7 @@ export class GandengyanRoom {
     this.snap = snap
     this.layoutHand()
     this.frame()
-    this.arrange(performance.now(), true)
+    this.arrange(this.now(), true)
     this.settle(0)
   }
 
@@ -1138,9 +1162,8 @@ export class GandengyanRoom {
           this.shownId = null
           c.slot = { at: 'board', seat, i }
           const to = this.poseOf(c.slot)
-          c.move = { from: to, fromScale: 1, speed: null, t0: now, dur: LEAVE_MS.land, lift: 0, drop: at }
-          // The dearer, the heavier.
-          this.fx.shock(new THREE.Vector3(to.p.x, 0, to.p.z), now + LEAVE_MS.land, 0.1 + 0.05 * SKILLS[skill].cost, false)
+          // The dearer, the harder it lands.
+          c.move = { from: to, fromScale: 1, speed: null, t0: now, dur: LEAVE_MS.land, lift: 0, drop: { ...at, hard: 0.7 + 0.1 * SKILLS[skill].cost } }
         }
       }
     }
@@ -1443,7 +1466,7 @@ export class GandengyanRoom {
       this.dirty = true
       this.unwarm()
       if (!this.disposed) this.unwarm = warmFaceLayers(this.layers)
-      if (!this.paused && !this.disposed) this.tick(performance.now())
+      if (!this.paused && !this.disposed) this.tick(this.now())
       // Then what the effects need, and everything else with their lamp on, in the background: none of it waited on as a card is played.
       if (!this.isPlain)
         window.setTimeout(() => {
@@ -1461,7 +1484,7 @@ export class GandengyanRoom {
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop)
       if (this.paused || !this.compiled || this.disposed) return
-      this.tick(now)
+      this.tick(this.now(now))
     }
     this.raf = requestAnimationFrame(loop)
   }
@@ -1538,7 +1561,7 @@ export class GandengyanRoom {
       const at = m.t0 + HAND_OVER * m.dur
       const b = this.at(c, m, at)
       c.move = { from: { p: b.p, q: b.q }, fromScale: b.s, speed: this.speedOf(c, at), t0: at, dur: m.dur * (1 - HAND_OVER) * 2.1, lift: 0, done: m.done, isSeen: true, isInto: c.slot.at === 'mine' }
-    } else if (now - m.t0 >= (m.drop ? m.dur + 4 * SLAP_MS : m.flight ? m.dur : restOf(m.dur))) {
+    } else if (now - m.t0 >= (m.drop ? m.dur + JOLT_MS : m.flight ? m.dur : restOf(m.dur))) {
       c.move = undefined
       this.place(c, true)
     }
@@ -1638,23 +1661,30 @@ export class GandengyanRoom {
   /**
    * A minion dropped on the table from where it was shown, large, on the screen (`from`): at first just where the page
    * has it, turned to the lens, and as fast; then faster and faster, as what falls, to its place, smaller as it is
-   * farther off; one edge of it down first, and slapped flat.
+   * farther off; one edge of it down first, and slapped flat, the card jolting where it lies (JOLT).
    */
-  private dropped(from: State, dur: number, to: Pose, scale: number, ms: number) {
+  private dropped(from: State & { hard: number }, dur: number, to: Pose, scale: number, ms: number) {
     const { camera } = this
     const lens = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion)
     const deep = to.p.clone().sub(camera.position).dot(lens)
     const spot = this.project(to.p.x, to.p.y, to.p.z)
     const { depth: high, focal } = this.held(from.at, 1)
-    const [x, y, w] = falling(from, [spot.x, spot.y, (scale * CARD_W * focal) / deep], dur)(ms)
+    const way = falling(from, [spot.x, spot.y, (scale * CARD_W * focal) / deep], dur)
+    // Landed: on a little by the speed it came at, and back, smaller and smaller swings.
+    const t = Math.max(0, ms - dur)
+    const left = from.hard * Math.exp(-t / 90) * Math.max(0, 1 - t / JOLT_MS)
+    const was = way(dur - 1)
+    const on = (JOLT.on * left * Math.sin(0.07 * t)) / 0.07
+    const [x, y, w] = way(ms).map((at, i) => (t ? at + (at - was[i]) * on : at))
     const u = Math.min(1, ms / dur)
     const depth = high + (deep - high) * u * u
     const p = this.atScreen(x, y, depth)
-    const since = Math.max(0, ms - dur) / SLAP_MS
-    const tilt = DROP_TILT * (since < 1 ? 1 - since : 0.16 * Math.sin(Math.PI * (since - 1)) * Math.exp(1 - since)) * smooth((u - 0.3) / 0.5)
-    const flat = new THREE.Quaternion().setFromAxisAngle(axis.set(1, 0, 0), -Math.abs(tilt)).multiply(to.q)
-    // (Over its near edge, lying on the baize.)
-    p.y += Math.sin(Math.abs(tilt)) * (CARD_H / 2) * scale * u * u
+    const tilt = DROP_TILT * Math.max(0, 1 - t / SLAP_MS) * smooth((u - 0.3) / 0.5)
+    const rock = JOLT.rock * left * Math.sin(0.052 * t)
+    this.euler.set(-tilt, JOLT.swing * left * Math.sin(0.044 * t), rock)
+    const flat = new THREE.Quaternion().setFromEuler(this.euler).multiply(to.q)
+    // (Over the edge that is down, lying on the baize.)
+    p.y += (Math.sin(tilt) * (CARD_H / 2) * u * u + Math.abs(Math.sin(rock)) * (CARD_W / 2)) * scale + JOLT.hop * left * Math.abs(Math.sin(0.036 * t))
     return { p, q: new THREE.Quaternion().slerpQuaternions(this.toLens(true), flat, smooth((u - 0.08) / 0.92)), s: (w * depth) / (focal * CARD_W) }
   }
 

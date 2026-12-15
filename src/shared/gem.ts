@@ -195,8 +195,8 @@ export class Gem {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 26)
   }
 
-  /** Its flash, `ms` long, from now. */
-  flash(ms: number) {
+  /** Its flash, `ms` long, from now (`rate`: how fast). */
+  flash(ms: number, rate = 1) {
     const { canvas } = this
     if (!this.gl) return
     cancelAnimationFrame(this.raf)
@@ -205,7 +205,7 @@ export class Gem {
     canvas.height = Math.round(canvas.clientHeight * ratio)
     const t0 = performance.now()
     const step = () => {
-      const t = performance.now() - t0
+      const t = (performance.now() - t0) * rate
       if (t >= ms) return this.hide()
       this.draw(t, ms)
       canvas.style.visibility = 'visible'
