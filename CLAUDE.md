@@ -47,6 +47,8 @@ Never paint lighting or shading by hand. That rules out, for example:
   (creases, rolled edges, a pool of light);
 - tweaking normals, or turning off a mesh's shadows, to fake the look of the lighting.
 
+A game's effects are the exception (the user's choice, 2026-12-15: 特效放开，做电影级): a skill card's effect, a bomb's blast and the like may glow and bloom, use flipbooks of real fire, smoke and dust, heat-haze distortion, GPU particles and noise-shaded volumes, so long as they are effects passing over the table. The table, the cards and everything that stays on it keep to the rule above, and the light an effect throws on them comes from a real light.
+
 The one thing a scene draws that is not in it is the interface's glass, laid over the finished picture (`src/shared/glass3d.ts`, see Liquid Glass UI): its light is the kit's, and it lights nothing in the scene.
 
 If something looks wrong, fix the scene instead: move or resize the lights, cast and receive shadows
