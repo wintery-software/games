@@ -167,32 +167,101 @@ function skyScene(w: World) {
   return scene
 }
 
-/** The sky behind the board, from the top of the picture to its foot (in space, its stars too). */
-function skyBackdrop(w: World) {
-  const c = document.createElement('canvas')
-  const stars = w.below === 'space'
-  c.width = stars ? 512 : 4
-  c.height = stars ? 1024 : 256
-  const g = c.getContext('2d')!
-  const grad = g.createLinearGradient(0, 0, 0, c.height)
-  grad.addColorStop(0, w.sky[0])
-  grad.addColorStop(0.75, w.sky[1])
-  grad.addColorStop(1, w.sky[1])
-  g.fillStyle = grad
-  g.fillRect(0, 0, c.width, c.height)
-  if (stars) {
-    const rnd = seeded(19)
-    for (let i = 0; i < 700; i++) {
-      const r = rnd() < 0.92 ? 0.6 : 1.3
-      g.fillStyle = `rgba(${210 + rnd() * 45}, ${215 + rnd() * 40}, 255, ${0.25 + rnd() * 0.75})`
-      g.beginPath()
-      g.arc(rnd() * c.width, rnd() * c.height, r, 0, Math.PI * 2)
-      g.fill()
-    }
-  }
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  return t
+/** How each world's sky moves behind the board (the index the sky's shader goes by). */
+const SKY_MOTION: Record<World['below'], number> = { water: 0, mist: 1, lava: 2, desert: 3, clouds: 4, space: 5 }
+
+/**
+ * The sky behind the board, on the whole picture, from its top to its foot, and moving: clouds drifting over a
+ * sunset, mist rolling, smoke and embers going up over the lava, dust blowing over the desert, soft clouds sailing
+ * by, stars twinkling. (The sky's own colours, nothing lit: drawn first, behind all.)
+ */
+function skyMaterial() {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uTime: { value: 0 }, uMotion: { value: 0 }, uAspect: { value: 1 } },
+    depthTest: false,
+    depthWrite: false,
+    fog: false,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = position.xy * 0.5 + 0.5;
+        gl_Position = vec4(position.xy, 1.0, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uTop;
+      uniform vec3 uLow;
+      uniform float uTime;
+      uniform float uMotion;
+      uniform float uAspect;
+      varying vec2 vUv;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x), mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);
+      }
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 4; i++) {
+          v += a * noise(p);
+          p = p * 2.03 + 7.1;
+          a *= 0.5;
+        }
+        return v;
+      }
+      // Points of light (embers, stars) on a grid of cells, one at most in each.
+      float points(vec2 p, float size, float keep) {
+        vec2 g = floor(p);
+        vec2 f = fract(p) - 0.5;
+        float h = hash(g);
+        vec2 o = vec2(hash(g + 1.3), hash(g + 2.7)) - 0.5;
+        return step(keep, h) * smoothstep(size, 0.0, length(f - o * 0.6));
+      }
+      void main() {
+        vec2 p = vec2(vUv.x * uAspect, vUv.y);
+        float t = uTime;
+        vec3 col = mix(uLow, uTop, smoothstep(0.25, 1.0, vUv.y));
+        int m = int(uMotion + 0.5);
+        if (m == 0) {
+          // Sunset: long thin clouds drifting along, lit from below by the sky's own low colour.
+          float c = fbm(vec2(p.x * 1.6 - t * 0.02, p.y * 7.0));
+          float band = smoothstep(0.55, 0.8, c) * smoothstep(0.35, 0.75, vUv.y);
+          col = mix(col, mix(uLow, vec3(1.0), 0.25), band * 0.45);
+        } else if (m == 1) {
+          // Mist rolling by in layers.
+          float a = fbm(vec2(p.x * 2.0 - t * 0.035, p.y * 3.0 + t * 0.01));
+          float b = fbm(vec2(p.x * 3.5 + t * 0.02, p.y * 5.0 + 3.0));
+          col = mix(col, mix(uLow, vec3(1.0), 0.35), smoothstep(0.45, 0.85, a * 0.6 + b * 0.4) * 0.5);
+        } else if (m == 2) {
+          // Smoke going up over the lava, and embers rising through it.
+          float s = fbm(vec2(p.x * 2.2 + sin(t * 0.1) * 0.2, p.y * 2.0 - t * 0.06));
+          col = mix(col, uTop * 0.35, smoothstep(0.45, 0.9, s) * 0.7);
+          vec2 q = vec2(p.x * 26.0 + sin(p.y * 6.0 + t) * 0.4, p.y * 26.0 - t * 2.2);
+          float e = points(q, 0.12, 0.93) * (1.0 - vUv.y * 0.6);
+          col += vec3(1.0, 0.42, 0.12) * e * 1.6;
+        } else if (m == 3) {
+          // Dust blowing across the desert.
+          float d = fbm(vec2(p.x * 3.0 - t * 0.12, p.y * 9.0 + sin(p.x * 2.0 + t * 0.3) * 0.3));
+          col = mix(col, mix(uLow, vec3(1.0, 0.92, 0.8), 0.3), smoothstep(0.5, 0.85, d) * (1.0 - vUv.y) * 0.6);
+        } else if (m == 4) {
+          // Soft clouds sailing by.
+          float c = fbm(vec2(p.x * 1.4 - t * 0.025, p.y * 2.4));
+          col = mix(col, vec3(1.0), smoothstep(0.5, 0.78, c) * 0.55);
+        } else {
+          // Stars, twinkling, far ones drifting slowly past.
+          vec2 q = p * 90.0 + vec2(t * 0.6, 0.0);
+          float s = points(q, 0.09, 0.95) * (0.6 + 0.4 * sin(t * 2.0 + hash(floor(q)) * 40.0));
+          float f = points(p * 220.0 + vec2(t * 0.25, 0.0), 0.12, 0.97) * 0.5;
+          col += vec3(0.85, 0.9, 1.0) * (s + f);
+        }
+        gl_FragColor = vec4(col, 1.0);
+        #include <colorspace_fragment>
+      }
+    `,
+  })
 }
 
 /**
@@ -247,6 +316,8 @@ export class Stage {
   private core: THREE.Mesh
   /** How much the black hole's light and its bits of light show (0–1): none while it covers the screen. */
   private holeGlow = 1
+  /** The sky behind all, moving. */
+  private skyMaterial = skyMaterial()
   /** Over the picture, a loss's veil of big pixels, and the picture made small for it. */
   private veil = document.createElement('canvas')
   private veilSmall = document.createElement('canvas')
@@ -365,6 +436,10 @@ export class Stage {
   ) {
     this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true }))
     Object.assign(this.veil.style, { position: 'absolute', pointerEvents: 'none' })
+    const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.skyMaterial)
+    sky.frustumCulled = false
+    sky.renderOrder = -1000
+    this.scene.add(sky)
     canvas.after(this.veil)
     this.gl.toneMapping = THREE.CustomToneMapping
     this.gl.shadowMap.enabled = true
@@ -476,8 +551,10 @@ export class Stage {
     const env = this.pmrem.fromScene(skyScene(w), 0.02).texture
     this.scene.environment?.dispose()
     this.scene.environment = env
-    ;(this.scene.background as THREE.Texture | null)?.dispose?.()
-    this.scene.background = skyBackdrop(w)
+    const sky = this.skyMaterial.uniforms
+    sky.uTop.value.set(w.sky[0])
+    sky.uLow.value.set(w.sky[1])
+    sky.uMotion.value = SKY_MOTION[w.below]
 
     // Below the board.
     for (const o of [...this.belowGroup.children]) {
@@ -1893,6 +1970,9 @@ export class Stage {
     if (this.holeGlow < 1 || this.holeLight.intensity === 0) this.lightWorld()
     const u = this.holeMaterial.uniforms
     u.uTime.value = now / 1000
+    const sky = this.skyMaterial.uniforms
+    sky.uTime.value = now / 1000
+    sky.uAspect.value = this.size.w / this.size.h
     u.uAspect.value = this.size.w / this.size.h
     // (As big on the screen as the cube is at its own size and the camera's: the cube grown or closed in on shows more of it, not the same bigger.)
     u.uSize.value = ((2 * CORE) / ((this.camera.top - this.camera.bottom) * this.zoom)) * (1 + this.urgency * 0.3)
