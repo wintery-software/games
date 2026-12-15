@@ -20,7 +20,7 @@ import { useSettings } from '@/components/useSettings'
 import { cssPx, isLandscapePhone, useLandscapePhone, useNarrow } from '@/components/layout'
 import { CARD_H, CARD_W } from '@/cards/art'
 import { ALARM_MS, ALARM_PLAIN_MS, BOMB_LAND_MS, SHOW_MS, type Act, type Show } from '@/cards/gandengyan/acts'
-import { paintSkill, paintTrapAlarm, SKILL_INK } from '@/cards/gandengyan/art'
+import { paintSkill, paintTrapAlarm, SKILL_INK, TRAP_ALARM_SRC } from '@/cards/gandengyan/art'
 import { largestPlay, playsOf } from '@/cards/gandengyan/bot'
 import { placeOf, type GandengyanRoom, type Place, type ShowPhase, type Spot } from '@/cards/gandengyan/room'
 import { linkOf, newsOf, type SkillLink, type News, type NewsTone } from '@/cards/gandengyan/news'
@@ -220,6 +220,9 @@ function SkillFace({ skill, width }: { skill: SkillKey; width: number }) {
   return <canvas ref={ref} style={{ width, height }} role="img" aria-label={`${RARITY_NAME[info.rarity]}${SKILL_KIND_NAME[info.kind]} ${info.name}，费用 ${info.cost}：${info.text}`} />
 }
 
+/** The photo of the trap its banner shows, loaded as the room starts; none there, the banner draws its own. */
+let trapPhoto: HTMLImageElement | null = null
+
 const isStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
@@ -235,7 +238,7 @@ function TrapAlarm() {
     c.width = Math.round(c.offsetWidth * ratio)
     c.height = Math.round(c.offsetHeight * ratio)
     const g = c.getContext('2d')
-    if (g) paintTrapAlarm(g, c.width, c.height)
+    if (g) paintTrapAlarm(g, c.width, c.height, trapPhoto?.naturalWidth ? trapPhoto : undefined)
     if (isStill()) return
     const { grow, hold, shrink } = ALARM_MS
     const all = grow + hold + shrink
@@ -471,6 +474,10 @@ export default function Gandengyan() {
     } else if (phase === 'away' && at) genie.current?.toss(at, SHOW_MS.away, ROOM_SHADE)
   }
   useEffect(() => {
+    if (!trapPhoto) {
+      trapPhoto = new Image()
+      trapPhoto.src = TRAP_ALARM_SRC
+    }
     if (layer.current && !isStill()) genie.current = new Genie(layer.current)
     return () => genie.current?.dispose()
   }, [])
