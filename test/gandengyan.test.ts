@@ -1,0 +1,502 @@
+import { describe, expect, test } from 'vitest'
+
+import { botMove, largestPlay, options, playBot, playsOf } from '../src/cards/gandengyan/bot'
+import { type Card, type Rank } from '../src/cards/deck'
+import { seeded } from '../src/shared/random'
+import { BASE, DECK_SIZE, HAND, Table, beats, hidden, hiddenEvent, inOrder, isSkill, newDeck, readAs, readings, sortHand, value, type Combo, type Piece } from '../src/cards/gandengyan/game'
+import { SKILLS, SKILL_KEYS, isSkillKey, type SkillKey } from '../src/cards/gandengyan/skills'
+
+let nextId = 1000
+
+/** Cards by their names: 3–10, J, Q, K, A, 2, a joker as W; and skill cards by their keys. */
+function cards(names: string): Piece[] {
+  const rank: Record<string, Rank> = { J: 11, Q: 12, K: 13, A: 1, W: 14 }
+  return names
+    .split(' ')
+    .filter(Boolean)
+    .map((n, i) => {
+      const id = nextId++
+      if (isSkillKey(n)) return { skill: n, id }
+      const r = (rank[n] ?? Number(n)) as Rank
+      return { rank: r, suit: (['s', 'h', 'c', 'd'] as const)[i % 4], id }
+    })
+}
+
+const poker = (names: string) => cards(names) as Card[]
+const read = (names: string, against?: Combo | null, loose?: boolean) => readAs(poker(names), against, loose)
+
+/**
+ * A table of `hands.length` seats mid-deal, each seat's hand given, seat 0 to move and lead; `deck`: the cards
+ * to draw, the first drawn first.
+ */
+function tableOf(hands: string[], deck = '') {
+  const t = new Table({ rnd: seeded(7) })
+  t.setSize(hands.length)
+  t.phase = 'play'
+  hands.forEach((h, s) => (t.hands[s] = sortHand(cards(h))))
+  t.deck = cards(deck).reverse()
+  t.turn = 0
+  t.first = 0
+  t.drain()
+  return t
+}
+
+/** The ids of seat s's cards with these names, each card once. */
+function ids(t: Table, s: number, names: string) {
+  const left = [...t.hands[s]]
+  return names
+    .split(' ')
+    .filter(Boolean)
+    .map((n) => {
+      const want = cards(n)[0]
+      const i = left.findIndex((c) => (isSkill(want) ? isSkill(c) && c.skill === want.skill : !isSkill(c) && c.rank === want.rank))
+      if (i < 0) throw new Error(`seat ${s} has no ${n}`)
+      return left.splice(i, 1)[0].id
+    })
+}
+
+const play = (t: Table, s: number, names: string) => t.play(s, ids(t, s, names))
+const cast = (t: Table, s: number, skill: SkillKey) => t.cast(s, ids(t, s, skill)[0])
+const names = (hand: Piece[]) =>
+  hand
+    .map((c) => (isSkill(c) ? c.skill : c.rank === 1 ? 'A' : c.rank >= 14 ? 'W' : c.rank === 11 ? 'J' : c.rank === 12 ? 'Q' : c.rank === 13 ? 'K' : String(c.rank)))
+    .join(' ')
+const kinds = (t: Table) => t.drain().map((e) => e.kind)
+
+describe('the plays', () => {
+  test('the order: 3 lowest, then up to K, A and 2; a joker is wild', () => {
+    expect(poker('3 K A 2 W').map(value)).toEqual([3, 13, 14, 15, 16])
+  })
+
+  test('every kind is read', () => {
+    const cases: [string, Partial<Combo>][] = [
+      ['5', { kind: 'single', top: 5 }],
+      ['9 9', { kind: 'pair', top: 9 }],
+      ['3 4 5', { kind: 'straight', top: 5, len: 3 }],
+      ['10 J Q K A', { kind: 'straight', top: 14, len: 5 }],
+      ['5 5 6 6', { kind: 'pairs', top: 6, len: 2 }],
+      ['Q Q Q', { kind: 'bomb', top: 12, size: 3 }],
+      ['7 7 7 7 7', { kind: 'bomb', top: 7, size: 5 }],
+    ]
+    for (const [n, want] of cases) expect(read(n), n).toMatchObject(want)
+  })
+
+  test('what is no play', () => {
+    for (const n of ['W', 'W W', '5 7', '3 4', 'K A 2', '5 5 6', 'A A 2 2', '5 5 5 6']) expect(read(n), n).toBeNull()
+  })
+
+  test('a joker stands for any card', () => {
+    expect(read('5 W')).toMatchObject({ kind: 'pair', top: 5 })
+    expect(read('5 5 W')).toMatchObject({ kind: 'bomb', top: 5, size: 3 })
+    expect(read('5 6 W')).toMatchObject({ kind: 'straight', top: 7 })
+    expect(read('5 7 W')).toMatchObject({ kind: 'straight', top: 7 })
+    expect(read('K A W')).toMatchObject({ kind: 'straight', top: 14 })
+    // Two 5s and two jokers: four 5s when leading; pairs in a row when that is what they answer.
+    expect(readings(poker('5 5 W W')).map((c) => `${c.kind}${c.top}`)).toEqual(['bomb5', 'pairs6', 'pairs5'])
+    expect(read('5 5 W W', { kind: 'pairs', top: 5, len: 2, size: 4 })).toMatchObject({ kind: 'pairs', top: 6 })
+  })
+
+  test('a play is beaten by the next one up only, by a 2, or by a bomb', () => {
+    const single = (top: number): Combo => ({ kind: 'single', top, len: 1, size: 1 })
+    expect(beats(single(6), single(5))).toBe(true)
+    expect(beats(single(7), single(5))).toBe(false)
+    expect(beats(single(15), single(5))).toBe(true)
+    expect(beats(single(15), single(14))).toBe(true)
+    expect(read('2 2', read('8 8'))).toMatchObject({ kind: 'pair', top: 15 })
+    expect(read('9 9', read('8 8'))).toMatchObject({ kind: 'pair' })
+    expect(read('10 10', read('8 8'))).toBeNull()
+    expect(read('4 5 6', read('3 4 5'))).toMatchObject({ kind: 'straight', top: 6 })
+    expect(read('5 6 7', read('3 4 5'))).toBeNull()
+    expect(read('4 5 6 7', read('3 4 5'))).toBeNull()
+    // Bombs: over anything; more cards over fewer, then the higher.
+    expect(read('3 3 3', read('2 2'))).toMatchObject({ kind: 'bomb' })
+    expect(read('4 4 4', read('3 3 3'))).toMatchObject({ kind: 'bomb' })
+    expect(read('3 3 3', read('4 4 4'))).toBeNull()
+    expect(read('3 3 3 3', read('A A A'))).toMatchObject({ kind: 'bomb', size: 4 })
+    expect(read('2', read('3 3 3'))).toBeNull()
+  })
+
+  test('通融: any higher play of the kind', () => {
+    expect(read('9', read('5'), true)).toMatchObject({ kind: 'single', top: 9 })
+    expect(read('5', read('9'), true)).toBeNull()
+    expect(read('7 8 9', read('3 4 5'), true)).toMatchObject({ kind: 'straight', top: 9 })
+  })
+
+  test('a play lies highest first, each joker where its card would be', () => {
+    const c = poker('5 6 W')
+    expect(names(inOrder(c, readAs(c)!))).toBe('W 6 5')
+    const p = poker('5 5 W W')
+    expect(names(inOrder(p, readings(p)[1]))).toBe('W W 5 5')
+    expect(names(inOrder(p, readings(p)[0]))).toBe('5 5 W W')
+  })
+})
+
+describe('the deck', () => {
+  test('two decks, four jokers and every skill card, each id once', () => {
+    const deck = newDeck(seeded(3))
+    expect(deck).toHaveLength(DECK_SIZE)
+    expect(new Set(deck.map((c) => c.id)).size).toBe(DECK_SIZE)
+    expect(deck.filter((c) => !isSkill(c) && c.rank >= 14)).toHaveLength(4)
+    for (const k of SKILL_KEYS) expect(deck.filter((c) => isSkill(c) && c.skill === k), k).toHaveLength(SKILLS[k].copies)
+  })
+
+  test('five each, and a sixth to whoever leads', () => {
+    for (const size of [2, 3, 4]) {
+      const t = new Table({ rnd: seeded(size) })
+      t.setSize(size)
+      expect(t.deal()).toBe(true)
+      const lens = t.hands.map((h) => h.length)
+      expect(lens.filter((n) => n === HAND + 1)).toHaveLength(1)
+      expect(lens.filter((n) => n === HAND)).toHaveLength(size - 1)
+      expect(lens[t.turn]).toBe(HAND + 1)
+      expect(t.deck).toHaveLength(DECK_SIZE - size * HAND - 1)
+    }
+  })
+})
+
+describe('a trick', () => {
+  test('round the table; once the others pass, the cards are swept, everyone draws, and the winner leads', () => {
+    const t = tableOf(['5 9 K', '6 J', '3 4'], '7 8 10')
+    expect(play(t, 0, '5')).toBe(true)
+    expect(t.canPass(1)).toBe(true)
+    expect(play(t, 1, 'J')).toBe(false)
+    expect(play(t, 1, '6')).toBe(true)
+    expect(t.pass(2)).toBe(true)
+    expect(t.pass(0)).toBe(true)
+    // Round to seat 1, who played last: swept, a card each from seat 1 round, and theirs to lead.
+    expect(kinds(t)).toEqual(['play', 'play', 'pass', 'pass', 'sweep', 'draw', 'draw', 'draw'])
+    expect(t.turn).toBe(1)
+    expect(t.lead).toBe(-1)
+    expect(t.pile).toHaveLength(2)
+    expect(names(t.hands[1])).toBe('J 7')
+    expect(names(t.hands[2])).toBe('8 4 3')
+    expect(names(t.hands[0])).toBe('K 10 9')
+    expect(t.canPass(1)).toBe(false)
+  })
+
+  test('the first out of cards wins; the others pay for each card left, twice over having played none', () => {
+    const t = tableOf(['5', '6 6 9', '3 4'])
+    t.chips = [1000, 1000, 15, null]
+    t.plays = [2, 1, 0, 0]
+    expect(play(t, 0, '5')).toBe(true)
+    expect(t.phase).toBe('done')
+    expect(t.result).toMatchObject({ winner: 0, left: [0, 3, 2, 0], isShutOut: [false, false, true, false] })
+    // Seat 1: three cards; seat 2: two cards twice over, but only the 15 chips it has.
+    expect(t.result!.deltas).toEqual([3 * BASE + 15, -3 * BASE, -15, 0])
+    expect(t.chips).toEqual([1000 + 3 * BASE + 15, 1000 - 3 * BASE, 0, null])
+    expect(t.first).toBe(0)
+  })
+
+  test('a bomb doubles the stake', () => {
+    const t = tableOf(['5 5 5 9', '6 6', '3 4'])
+    expect(play(t, 0, '5 5 5')).toBe(true)
+    expect(t.times).toBe(2)
+    expect(t.stake).toBe(BASE * 2)
+  })
+
+  test('nothing to lead with: a card drawn, and the lead handed on', () => {
+    const t = tableOf(['W', '6 6', '3 4'], '9')
+    expect(t.canPass(0)).toBe(true)
+    expect(t.pass(0)).toBe(true)
+    expect(names(t.hands[0])).toBe('W 9')
+    expect(t.turn).toBe(1)
+    expect(t.lead).toBe(-1)
+  })
+
+  test('the discards are shuffled to draw from once the deck is out, each card with a new id', () => {
+    const t = tableOf(['5 9', '6 J', '3 4'], '')
+    play(t, 0, '5')
+    play(t, 1, '6')
+    const played = [...t.pile, ...t.played.flatMap((p) => (p && p !== 'pass' ? p.cards : []))].map((c) => c.id)
+    t.pass(2)
+    t.pass(0)
+    expect(kinds(t)).toContain('shuffle')
+    // Two cards in all to draw: seat 1 and seat 2 got them, with ids nobody saw.
+    expect(t.hands.slice(0, 3).map((h) => h.length)).toEqual([1, 2, 3])
+    for (const h of t.hands) for (const c of h) expect(played).not.toContain(c.id)
+  })
+})
+
+describe('the skill cards', () => {
+  test('one a turn, before the play; it is a card of the hand', () => {
+    const t = tableOf(['5 overtime nap', '6', '3'], '7 8 9')
+    expect(cast(t, 0, 'overtime')).toBe(true)
+    expect(names(t.hands[1])).toBe('8 7 6')
+    expect(t.hasCast).toBe(true)
+    expect(t.canCast(0, ids(t, 0, 'nap')[0])).toBe(false)
+    expect(t.canCast(1, t.hands[1][0].id)).toBe(false)
+    expect(play(t, 0, '5')).toBe(true)
+    expect(t.hasCast).toBe(false)
+  })
+
+  test('the last card cast wins', () => {
+    const t = tableOf(['overtime', '6', '3'], '7 8')
+    expect(cast(t, 0, 'overtime')).toBe(true)
+    expect(t.result?.winner).toBe(0)
+  })
+
+  test('甩锅 hands a card on; 午休 and 调头 (two players) miss a turn; 调头 turns the table', () => {
+    const t = tableOf(['5 blame', '6', '3'])
+    cast(t, 0, 'blame')
+    expect(t.hands[0]).toHaveLength(0)
+    expect(t.result?.winner).toBe(0)
+
+    const n = tableOf(['5 9 nap', '6', '3'], '4 4 4')
+    cast(n, 0, 'nap')
+    play(n, 0, '5')
+    expect(n.turn).toBe(2)
+    expect(n.played[1]).toBe('pass')
+
+    const two = tableOf(['5 9 reverse', '6'], '4 4')
+    cast(two, 0, 'reverse')
+    play(two, 0, '5')
+    // The other misses their turn: the trick is seat 0's.
+    expect(two.turn).toBe(0)
+    expect(two.lead).toBe(-1)
+
+    const r = tableOf(['5 9 reverse', '6', '3'])
+    cast(r, 0, 'reverse')
+    expect(r.dir).toBe(-1)
+    play(r, 0, '5')
+    expect(r.turn).toBe(2)
+  })
+
+  test('通融 lasts the turn', () => {
+    const t = tableOf(['5 8', '9 K leeway', '3 3'])
+    play(t, 0, '5')
+    expect(play(t, 1, '9')).toBe(false)
+    cast(t, 1, 'leeway')
+    expect(play(t, 1, '9')).toBe(true)
+    expect(t.hasLeeway).toBe(false)
+  })
+
+  test('大锅饭 hands every hand to the next player', () => {
+    const t = tableOf(['5 potluck', '6 6', '3 4 4'])
+    cast(t, 0, 'potluck')
+    expect(t.hands.slice(0, 3).map(names)).toEqual(['4 4 3', '5', '6 6'])
+  })
+
+  test('a minion stays; the trick\'s winner strikes one of each other player\'s, and a bomb strikes them all', () => {
+    const t = tableOf(['5 9 guard collector', '6 8', '3 3 3 4'], '10 10 10 10 10 10')
+    cast(t, 0, 'guard')
+    expect(t.boards[0]).toMatchObject([{ skill: 'guard', hp: 3 }])
+    play(t, 0, '5')
+    play(t, 1, '6')
+    t.pass(2)
+    t.pass(0)
+    // Seat 1 won the trick: the guard is struck.
+    expect(t.boards[0]).toMatchObject([{ skill: 'guard', hp: 2 }])
+    t.pass(1) || play(t, 1, '8')
+    expect(play(t, 2, '3 3 3')).toBe(true)
+    expect(t.boards[0]).toMatchObject([{ skill: 'guard', hp: 1 }])
+  })
+
+  test('at most three minions, two secrets, no two secrets the same', () => {
+    const t = tableOf(['5 guard intern scalper blaster oddity oddity mirror defuse', '6', '3'])
+    t.boards[0] = [
+      { id: 1, skill: 'guard', hp: 3 },
+      { id: 2, skill: 'guard', hp: 3 },
+      { id: 3, skill: 'guard', hp: 3 },
+    ]
+    expect(t.canCast(0, ids(t, 0, 'intern')[0])).toBe(false)
+    expect(cast(t, 0, 'oddity')).toBe(true)
+    t.hasCast = false
+    expect(t.canCast(0, ids(t, 0, 'oddity')[0])).toBe(false)
+    expect(cast(t, 0, 'mirror')).toBe(true)
+    t.hasCast = false
+    expect(t.canCast(0, ids(t, 0, 'defuse')[0])).toBe(false)
+  })
+
+  test('战吼 and 亡语', () => {
+    const t = tableOf(['5 9 K cleaner', '6', '3'])
+    cast(t, 0, 'cleaner')
+    expect(names(t.hands[0])).toBe('K 9')
+
+    // 实习生 goes: the others draw. 爆破员 goes: every minion is struck. 老赖 goes: a card to the next player.
+    const d = tableOf(['5 9 cleanup', '6 7', '3 4'], '10 J Q K')
+    d.boards[1] = [
+      { id: 1, skill: 'intern', hp: 1 },
+      { id: 2, skill: 'blaster', hp: 1 },
+    ]
+    d.boards[2] = [{ id: 3, skill: 'deadbeat', hp: 1 }]
+    d.boards[0] = [{ id: 4, skill: 'guard', hp: 3 }]
+    cast(d, 0, 'cleanup')
+    expect(d.boards.map((b) => b.length)).toEqual([1, 0, 0, 0])
+    // The blaster struck the guard too.
+    expect(d.boards[0][0].hp).toBe(2)
+    // The intern: seats 2 and 0 drew one each; the deadbeat's player (seat 2) then handed one of its three to seat 0.
+    expect(d.hands.slice(0, 3).map((h) => h.length)).toEqual([4, 2, 2])
+    expect(d.pile.filter(isSkill).map((c) => c.skill).sort()).toEqual(['blaster', 'cleanup', 'deadbeat', 'intern'])
+  })
+
+  test('催收员, 复读机 and 黄牛', () => {
+    const t = tableOf(['5 5 9', '6 8', '3 4'], '10 J Q K A')
+    t.boards[0] = [
+      { id: 1, skill: 'collector', hp: 2 },
+      { id: 2, skill: 'repeater', hp: 2 },
+      { id: 3, skill: 'scalper', hp: 2 },
+    ]
+    play(t, 0, '5 5')
+    // The repeater: seat 1 draws.
+    expect(names(t.hands[1])).toBe('10 8 6')
+    t.pass(1)
+    // The collector: seat 1 draws again.
+    expect(names(t.hands[1])).toBe('J 10 8 6')
+    t.pass(2)
+    // The trick is seat 0's: the others draw, the scalper's player does not.
+    expect(t.hands.slice(0, 3).map((h) => h.length)).toEqual([1, 5, 3])
+  })
+})
+
+describe('the secrets', () => {
+  const withSecret = (t: Table, s: number, skill: SkillKey) => t.secrets[s].push({ skill, id: nextId++ })
+
+  test('face down: the others are not told which', () => {
+    const t = tableOf(['5 oddity', '6', '3'])
+    cast(t, 0, 'oddity')
+    const e = t.drain()[0]
+    expect(e).toMatchObject({ kind: 'hide', note: { seat: 0, skill: 'oddity' } })
+    expect(hiddenEvent(e, 0).note).toEqual({ seat: 0, skill: 'oddity' })
+    expect(hiddenEvent(e, 1).note).toEqual({ seat: 0 })
+    expect(hiddenEvent(e, 1).snap.secrets[0][0].card).not.toHaveProperty('skill')
+    expect(hiddenEvent(e, 0).snap.secrets[0][0].card).toMatchObject({ skill: 'oddity' })
+  })
+
+  test('强迫症: the next player plays an odd card; 查岗: a single', () => {
+    const t = tableOf(['4 9', '5 6 7 8', '3'], '10 J Q K')
+    withSecret(t, 0, 'oddity')
+    withSecret(t, 0, 'inspection')
+    play(t, 0, '4')
+    play(t, 1, '5')
+    // A single, and odd: two cards and one more, both secrets gone.
+    expect(t.hands[1]).toHaveLength(6)
+    expect(t.secrets[0]).toHaveLength(0)
+    expect(kinds(t)).toEqual(['play', 'play', 'reveal', 'draw', 'reveal', 'draw'])
+  })
+
+  test('强迫症 waits for an odd card', () => {
+    const t = tableOf(['5 9', '6 7', '3'], '10')
+    withSecret(t, 0, 'oddity')
+    play(t, 0, '5')
+    play(t, 1, '6')
+    expect(t.secrets[0]).toHaveLength(1)
+  })
+
+  test('拆弹: the bomb comes to nothing and is a pass', () => {
+    const t = tableOf(['5 9', '6 6 6 7', '3'], '10 J Q')
+    withSecret(t, 2, 'defuse')
+    play(t, 0, '5')
+    expect(play(t, 1, '6 6 6')).toBe(true)
+    expect(t.hands[1]).toHaveLength(4)
+    expect(t.played[1]).toBe('pass')
+    expect(t.times).toBe(1)
+    expect(t.turn).toBe(2)
+    expect(t.secrets[2]).toHaveLength(0)
+  })
+
+  test('反弹: a skill card aimed at its player turns on its caster', () => {
+    const t = tableOf(['5 9 overtime', '6', '3'], '10 J')
+    withSecret(t, 1, 'mirror')
+    cast(t, 0, 'overtime')
+    expect(t.hands[0]).toHaveLength(4)
+    expect(t.hands[1]).toHaveLength(1)
+  })
+
+  test('截胡: a play that leaves one card', () => {
+    const t = tableOf(['5 9', '6 7', '3'], '10 J')
+    withSecret(t, 2, 'ambush')
+    play(t, 0, '5')
+    expect(t.hands[0]).toHaveLength(3)
+    expect(t.secrets[2]).toHaveLength(0)
+  })
+
+  test('拆台 takes the others\' secrets away', () => {
+    const t = tableOf(['5 9 expose', '6', '3'])
+    withSecret(t, 1, 'ambush')
+    withSecret(t, 2, 'mirror')
+    cast(t, 0, 'expose')
+    expect(t.secrets.map((s) => s.length)).toEqual([0, 0, 0, 0])
+  })
+})
+
+describe('what a player is shown', () => {
+  test('the other hands face down, in an order of their own; every hand at the end', () => {
+    const t = new Table({ rnd: seeded(11) })
+    t.deal()
+    const mine = hidden(t.snap(), 0)
+    expect(mine.hands[0].every((c) => c.up)).toBe(true)
+    expect(mine.hands[1].every((c) => !c.up && !isSkill(c.card) && c.card.rank === 1 && c.card.suit === 's')).toBe(true)
+    const order = mine.hands[1].map((c) => c.card.id)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
+  })
+
+  test('a table kept and brought back plays on the same', () => {
+    const a = new Table({ rnd: seeded(5) })
+    a.deal()
+    const b = new Table({ rnd: seeded(5) }, a.state())
+    expect(b.snap()).toEqual(a.snap())
+  })
+})
+
+describe('the robots', () => {
+  test('every play a hand has', () => {
+    const t = tableOf(['3 4 5 5 9 W', '6', '3'])
+    const all = options(t, 0).map((c) => names(c))
+    expect(all).toContain('5 4 3')
+    expect(all).toContain('5 5')
+    expect(all).toContain('5 5 W')
+    expect(all).toContain('9 W')
+    expect(all).not.toContain('W')
+    for (const c of options(t, 0)) expect(readAs(c), names(c)).not.toBeNull()
+  })
+
+  test('beating a play: the next one up, a 2, or a bomb', () => {
+    const hand = cards('6 6 7 9 2 2 4 4 4')
+    const single = playsOf(hand, read('5')).map(names)
+    expect(single).toEqual(['6', '2', '4 4 4'])
+    const pair = playsOf(hand, read('5 5')).map(names)
+    expect(pair).toEqual(['6 6', '2 2', '4 4 4'])
+    expect(playsOf(hand, read('8'), true).map(names)).toEqual(['9', '2', '4 4 4'])
+  })
+
+  test('the largest play among some cards', () => {
+    const hand = cards('3 4 5 6 9 9') as Card[]
+    expect(names(largestPlay(hand, null)!)).toBe('6 5 4 3')
+    expect(names(largestPlay(hand, read('8 8'))!)).toBe('9 9')
+    expect(largestPlay(hand, read('K K'))).toBeNull()
+  })
+
+  test('it goes out when it can, and beats as cheaply as it can', () => {
+    const t = tableOf(['3 4 5', '6', '3'])
+    expect(names(botMove(t, 0)!)).toBe('5 4 3')
+    const f = tableOf(['5 9', '6 2 4 4 4 K', '3 3 3 3'])
+    play(f, 0, '5')
+    expect(names(botMove(f, 1)!)).toBe('6')
+  })
+
+  test('robots play deals out to the end, at every size', () => {
+    for (const size of [2, 3, 4]) {
+      for (let seed = 1; seed <= 40; seed++) {
+        const t = new Table({ rnd: seeded(seed * 31 + size) })
+        t.setSize(size)
+        t.chips = [1000, 1000, 1000, 1000].map((c, s) => (s < size ? c : null))
+        for (let deal = 0; deal < 3; deal++) {
+          t.deal()
+          let moves = 0
+          while (t.phase === 'play') {
+            expect(playBot(t, t.turn), `size ${size} seed ${seed}`).toBe(true)
+            if (++moves > 3000) throw new Error(`size ${size} seed ${seed}: the deal never ends`)
+            // Every card is somewhere, once.
+            const all = [...t.hands.flat(), ...t.deck, ...t.pile, ...t.played.flatMap((p) => (p && p !== 'pass' ? p.cards : [])), ...t.boards.flat(), ...t.secrets.flat()]
+            expect(all).toHaveLength(DECK_SIZE)
+            expect(new Set(all.map((c) => c.id)).size).toBe(DECK_SIZE)
+          }
+          const r = t.result!
+          expect(r.deltas.reduce((a, b) => a + b, 0)).toBe(0)
+          expect(t.hands[r.winner]).toHaveLength(0)
+          for (const c of t.chips) expect(c === null || c >= 0).toBe(true)
+        }
+      }
+    }
+  })
+})
