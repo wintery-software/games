@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 
 import { BotIcon, FavouriteIcon, FlashIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -19,10 +19,10 @@ import { go, holdScreen, SCREENS } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { cssPx, isLandscapePhone, useLandscapePhone, useNarrow } from '@/components/layout'
 import { CARD_H, CARD_W } from '@/cards/art'
-import { paintSkill } from '@/cards/gandengyan/art'
+import { paintSkill, SKILL_INK } from '@/cards/gandengyan/art'
 import { largestPlay, playsOf } from '@/cards/gandengyan/bot'
 import { placeOf, type GandengyanRoom, type Place, type Spot } from '@/cards/gandengyan/room'
-import { newsOf, type News, type NewsTone } from '@/cards/gandengyan/news'
+import { linkOf, newsOf, type SkillLink, type News, type NewsTone } from '@/cards/gandengyan/news'
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/gandengyan/net'
 import { BASE, BOARD, CAP, SEATS, SECRETS, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Played, type Snap, type TableEvent } from '@/cards/gandengyan/game'
@@ -83,6 +83,20 @@ const NEWS_STEP_PX = 48
 
 /** A word of news (news.ts) floating where it happened. */
 type Floating = News & { key: number; at: Spot; row: number }
+
+/** How long a skill card's link (news.ts) shows: its line drawn from the card to whom it reached, a ring at each end, and gone (ms; as the beam animation, global.css). */
+const LINK_MS = 1200
+
+/** A link drawn on the table: where it starts and ends on the screen, and its colour (the card's kind's; a trick's strike, white). */
+type Drawn = SkillLink & { key: number; at: Spot; ends: Spot[]; ink: string }
+
+/** The line's path from a to b: bowed, as a thing thrown (its middle a fifth of its length over the straight line). */
+function arc(a: Spot, b: Spot) {
+  const mx = (a.x + b.x) / 2
+  const my = (a.y + b.y) / 2
+  const bow = Math.hypot(b.x - a.x, b.y - a.y) / 5
+  return `M ${a.x} ${a.y} Q ${mx} ${my - bow} ${b.x} ${b.y}`
+}
 
 const NEWS_TONE: Record<NewsTone, string> = { gain: 'text-emerald-300', loss: 'text-rose-300', hit: 'text-rose-300', energy: 'text-yellow-300' }
 
@@ -216,6 +230,7 @@ export default function Gandengyan() {
   const [handHeight, setHandHeight] = useState(160)
   /** The news floating over the table, and the table as it was before the step shown last (to tell what it did). */
   const [floating, setFloating] = useState<Floating[]>([])
+  const [links, setLinks] = useState<Drawn[]>([])
   const before = useRef<Snap | null>(null)
   const energyPill = useRef<HTMLDivElement>(null)
   const newsKey = useRef(0)
@@ -341,8 +356,19 @@ export default function Gandengyan() {
     setSnap(e.snap)
     // What the step did to whom, floated where it happened (the room still has the table as it was: its minions where they were).
     const news = newsOf(before.current, e)
+    const link = linkOf(before.current, e)
     before.current = e.snap
     const r = room.current
+    // Where a skill card's doing came from, and whom it reached: a line from the one to the other.
+    if (r && link) {
+      const spot = (end: { seat: number; minion?: number }) => (end.minion !== undefined ? r.minionSpot(end.minion) : null) ?? r.seatSpot(end.seat)
+      const key = ++newsKey.current
+      const at = spot(link.from)
+      const ends = link.to.map(spot).filter((b) => Math.hypot(b.x - at.x, b.y - at.y) > 24)
+      const ink = link.skill ? SKILL_INK[SKILLS[link.skill].kind] : '#ffffff'
+      window.setTimeout(() => setLinks((l) => l.filter((x) => x.key !== key)), LINK_MS)
+      setLinks((l) => [...l, { ...link, key, at, ends, ink }])
+    }
     if (r && news.length) {
       const adds = news.map((n) => {
         // (The energy a play brought the player: over their energy's own pill.)
@@ -758,6 +784,39 @@ export default function Gandengyan() {
               </span>
             )
           })}
+
+        {/* Each skill card's doing: a line thrown from the card to whom it reached, a ring where it started (the card's
+            name under it) and one where it landed. */}
+        {links.length > 0 && (
+          <svg className="pointer-events-none absolute inset-0 size-full overflow-visible" aria-hidden>
+            {links.flatMap((l) =>
+              l.ends.map((b, i) => {
+                const d = arc(l.at, b)
+                return (
+                  <g key={`${l.key}-${i}`}>
+                    <path d={d} pathLength={1} className="beam" fill="none" stroke={l.ink} strokeWidth={3} strokeLinecap="round" />
+                    <circle r={6} fill={l.ink} className="beam-head">
+                      <animateMotion dur="0.36s" fill="freeze" path={d} keyPoints="0;1" keyTimes="0;1" calcMode="spline" keySplines="0.4 0 0.6 1" />
+                    </circle>
+                  </g>
+                )
+              }),
+            )}
+          </svg>
+        )}
+        {links.map((l) => (
+          <Fragment key={l.key}>
+            <span className="ring-ping pointer-events-none absolute size-14 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px]" style={{ left: l.at.x, top: l.at.y, borderColor: l.ink }} aria-hidden />
+            {l.skill && (
+              <span className="float-name pointer-events-none absolute -translate-x-1/2 rounded-full bg-slate-950/80 px-2.5 py-0.5 text-[13px] font-semibold whitespace-nowrap" style={{ left: l.at.x, top: l.at.y + 30, color: l.ink }} aria-hidden>
+                {SKILLS[l.skill].name}
+              </span>
+            )}
+            {l.ends.map((b, i) => (
+              <span key={i} className="ring-ping ring-late pointer-events-none absolute size-14 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px]" style={{ left: b.x, top: b.y, borderColor: l.ink }} aria-hidden />
+            ))}
+          </Fragment>
+        ))}
 
         {/* The news: a word over whom it happened to, rising and gone. */}
         {floating.map((f) => (

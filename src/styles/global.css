@@ -365,6 +365,72 @@ html {
   animation: float-up 1.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+/* A skill card's doing on a game's table (LINK_MS): its line drawn from the card to whom it reached, held, and gone;
+   the thing thrown along it gone as it lands; a ring at each end, swelling away (the far one as the line arrives);
+   the card's name under where it started. */
+@keyframes beam {
+  0% {
+    stroke-dashoffset: 1;
+    opacity: 1;
+  }
+  30% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 0;
+  }
+}
+.beam {
+  stroke-dasharray: 1;
+  animation: beam 1.2s cubic-bezier(0.4, 0, 0.6, 1) both;
+}
+@keyframes beam-head {
+  0%,
+  28% {
+    opacity: 1;
+  }
+  34%,
+  100% {
+    opacity: 0;
+  }
+}
+.beam-head {
+  animation: beam-head 1.2s linear both;
+}
+@keyframes ring-ping {
+  0% {
+    opacity: 1;
+    scale: 0.4;
+  }
+  100% {
+    opacity: 0;
+    scale: 1.5;
+  }
+}
+.ring-ping {
+  animation: ring-ping 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.ring-late {
+  animation-delay: 0.34s;
+}
+@keyframes float-name {
+  0% {
+    opacity: 0;
+  }
+  15%,
+  75% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.float-name {
+  animation: float-name 1.2s linear both;
+}
+
 
 @keyframes tile-name {
   from {
@@ -411,6 +477,10 @@ html {
   .rise,
   .float-up,
   .card-pop,
+  .beam,
+  .beam-head,
+  .ring-ping,
+  .float-name,
   .boot-bar,
   .flow,
   ::view-transition-old(root),

@@ -129,8 +129,8 @@ export type Snap = {
  */
 export type EventKind = 'seat' | 'size' | 'clear' | 'deal' | 'cast' | 'hide' | 'reveal' | 'effect' | 'play' | 'pass' | 'skip' | 'draw' | 'give' | 'discard' | 'hit' | 'die' | 'sweep' | 'shuffle' | 'turn' | 'settle'
 
-/** Whom a step happened to (`seat`), the skill card behind it, whose card that was (`by`), and how many cards. */
-export type Note = { seat: number; skill?: SkillKey; by?: number; n?: number }
+/** Whom a step happened to (`seat`), the skill card behind it (`skill`, and its id, `card`), whose card that was (`by`), and how many cards. */
+export type Note = { seat: number; skill?: SkillKey; card?: number; by?: number; n?: number }
 
 export type TableEvent = { kind: EventKind; snap: Snap; note?: Note }
 
@@ -604,7 +604,7 @@ export class Table {
       this.emit('cast', { seat: s, skill: card.skill })
       this.shown = null
       this.pile.push(card)
-      this.act(card.skill, s)
+      this.act(card.skill, s, -1, card.id)
     }
     this.outs(s)
     return true
@@ -709,7 +709,7 @@ export class Table {
       this.inForce = this.inForce.filter((e) => e.caster !== s)
       if (!this.skips[s]) {
         // What its minions do as their player's turn starts.
-        for (const m of [...this.boards[s]]) if (SKILLS[m.skill].timing === 'turnStart') this.act(m.skill, s)
+        for (const m of [...this.boards[s]]) if (SKILLS[m.skill].timing === 'turnStart') this.act(m.skill, s, -1, m.id)
         // Whose move it is now, told last: every step before it was taken with the turn still where it was.
         this.emit('turn', { seat: s })
         return
@@ -730,7 +730,7 @@ export class Table {
     this.lead = -1
     this.emit('sweep', { seat: winner })
     for (const o of this.others(winner)) this.strike(o, { by: winner })
-    for (const t of this.from(winner)) for (const m of [...this.boards[t]]) if (SKILLS[m.skill].timing === 'trickEnd') this.act(m.skill, t)
+    for (const t of this.from(winner)) for (const m of [...this.boards[t]]) if (SKILLS[m.skill].timing === 'trickEnd') this.act(m.skill, t, -1, m.id)
     const spared = this.spared
     this.spared = []
     if (this.outs(winner)) return
@@ -802,23 +802,23 @@ export class Table {
   private react(act: Act) {
     for (const h of this.from(act.seat)) {
       if (this.phase !== 'play') return
-      for (const m of [...this.boards[h]]) if (SKILLS[m.skill].timing === 'when' && this.holds(m.skill, h, act)) this.act(m.skill, h, act.seat)
+      for (const m of [...this.boards[h]]) if (SKILLS[m.skill].timing === 'when' && this.holds(m.skill, h, act)) this.act(m.skill, h, act.seat, m.id)
       for (const c of [...this.secrets[h]]) {
         if (ANSWERS.includes(SKILLS[c.skill].verb) || !this.holds(c.skill, h, act)) continue
         this.spring(h, c.skill)
-        this.act(c.skill, h, act.seat)
+        this.act(c.skill, h, act.seat, c.id)
       }
     }
   }
 
-  /** Seat o's card does what it does (`them`: the player its condition named). */
-  private act(skill: SkillKey, o: number, them = -1) {
+  /** Seat o's card does what it does (`them`: the player its condition named; `card`: its id). */
+  private act(skill: SkillKey, o: number, them = -1, card?: number) {
     if (this.phase !== 'play') return
     const a = SKILLS[skill]
     if (isRule(a.verb)) {
       // Cast again while in force, it lasts from this casting instead.
       this.inForce = [...this.inForce.filter((e) => e.skill !== skill), { skill, caster: o, isLasting: !!a.isLasting }]
-      this.emit('effect', { seat: o, skill })
+      this.emit('effect', { seat: o, skill, card })
       return
     }
     switch (a.verb) {
@@ -826,14 +826,14 @@ export class Table {
         // (Two at the table: the other misses a turn instead.)
         if (this.size === 2) this.skips[this.next(o)]++
         else this.dir = this.dir === 1 ? -1 : 1
-        this.emit('effect', { seat: o, skill })
+        this.emit('effect', { seat: o, skill, card })
         return
       case 'passHands': {
         // Each hand to the next of these players, the way play goes.
         const seats = this.targets(o, a.who, them)
         const held = seats.map((t) => this.hands[t])
         seats.forEach((t, k) => (this.hands[seats[(k + 1) % seats.length]] = sortHand(held[k])))
-        this.emit('give', { seat: o, skill })
+        this.emit('give', { seat: o, skill, card })
         return
       }
       case 'guard':
@@ -847,20 +847,20 @@ export class Table {
       let to = t
       // A spell aimed at one player may be turned back on its caster by a trap of theirs.
       if (isAimed(a) && to !== o && this.answer(to, { seat: o, isAiming: true }, 'reflect')) [from, to] = [to, from]
-      const why = { skill, by: from }
+      const why = { skill, card, by: from }
       switch (a.verb) {
         case 'draw':
           this.draw(to, a.n, why)
           break
         case 'discardLowest':
-          this.discardLowest(to, a.n, skill)
+          this.discardLowest(to, a.n, why)
           break
         case 'skip':
           this.skips[to] += a.n
-          this.emit('effect', { seat: to, skill, by: from })
+          this.emit('effect', { ...why, seat: to })
           break
         case 'give':
-          this.give(from, to, skill, a.n)
+          this.give(from, to, a.n, why)
           break
         case 'damage':
           for (const m of [...this.boards[to]]) this.hit(to, m.id, why, a.n)
@@ -874,7 +874,7 @@ export class Table {
         case 'swapHands':
           if (from === to) break
           ;[this.hands[from], this.hands[to]] = [this.hands[to], this.hands[from]]
-          this.emit('give', { seat: to, skill, by: from })
+          this.emit('give', { ...why, seat: to })
           break
         case 'noDraw':
           if (!this.spared.includes(to)) this.spared.push(to)
@@ -889,7 +889,7 @@ export class Table {
     if (!card) return
     this.secrets[o] = this.secrets[o].filter((c) => c !== card)
     this.shown = { seat: o, card }
-    this.emit('reveal', by === undefined ? { seat: o, skill } : { seat: o, skill, by })
+    this.emit('reveal', by === undefined ? { seat: o, skill, card: card.id } : { seat: o, skill, card: card.id, by })
     this.shown = null
     this.pile.push(card)
   }
@@ -925,7 +925,7 @@ export class Table {
   }
 
   /** n cards of `from`'s hand, any of them, handed to `to`. */
-  private give(from: number, to: number, skill: SkillKey, n: number) {
+  private give(from: number, to: number, n: number, why: Omit<Note, 'seat' | 'n'>) {
     if (from === to) return
     const cards: Piece[] = []
     for (let k = 0; k < n && this.hands[from].length; k++) {
@@ -936,16 +936,16 @@ export class Table {
     }
     if (!cards.length) return
     this.hands[to] = sortHand([...this.hands[to], ...cards])
-    this.emit('give', { seat: to, skill, by: from, n: cards.length })
+    this.emit('give', { ...why, seat: to, by: from, n: cards.length })
   }
 
   /** Seat s's n lowest playing cards thrown away (a joker only if it has nothing else). */
-  private discardLowest(s: number, n: number, skill: SkillKey) {
+  private discardLowest(s: number, n: number, why: Omit<Note, 'seat' | 'n'>) {
     const cards = sortCards(this.hands[s].filter((c): c is Card => !isSkill(c))).slice(-n)
     if (!cards.length) return
     this.hands[s] = this.hands[s].filter((c) => !cards.includes(c as Card))
     this.pile.push(...cards)
-    this.emit('discard', { seat: s, skill, n: cards.length })
+    this.emit('discard', { ...why, seat: s, n: cards.length })
   }
 
   /** One minion of seat o struck for 1: one that guards the others first, else the one that came first. */
@@ -964,7 +964,7 @@ export class Table {
     this.boards[o] = this.boards[o].filter((x) => x !== m)
     this.pile.push({ skill: m.skill, id: m.id })
     this.emit('die', { seat: o, skill: m.skill })
-    if (SKILLS[m.skill].timing === 'lastWords') this.act(m.skill, o)
+    if (SKILLS[m.skill].timing === 'lastWords') this.act(m.skill, o, -1, m.id)
   }
 
   // The end.
