@@ -89,7 +89,9 @@ function once(skill: SkillKey, size: number, seed: number): (Preview & { moves: 
   if (!t.cast(caster, id)) return null
   const events: TableEvent[] = []
   let acted = -1
-  const isMine = (e: TableEvent) => e.note?.card === id || (e.note?.skill === skill && e.kind !== 'cast' && e.kind !== 'hide')
+  // Its own doing: not it struck, or gone (which name it too), but for one whose doing is to be struck (守卫).
+  const isMine = (e: TableEvent) =>
+    e.note?.card === id || (e.note?.skill === skill && e.kind !== 'cast' && e.kind !== 'hide' && e.kind !== 'die' && (e.kind !== 'hit' || info.verb === 'guard'))
   const take = () => {
     for (const e of t.drain()) {
       events.push(e)
