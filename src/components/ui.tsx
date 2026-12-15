@@ -5,6 +5,8 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { GlassButton, setGlassTempo } from '@/components/liquid-glass'
 import { go } from '@/components/nav'
 import { BALL_COLORS, isStripe } from '@/billiards/table'
+// Before the kit's engine is made: the 3d glass renderer follows it from the start (glassTap.ts).
+import '@/shared/glassTap'
 
 // Every glass motion on the site plays at the kit's quick tempo. Every page's island loads this file.
 setGlassTempo('quick')
