@@ -30,6 +30,7 @@ import { isLandscapePhone } from '@/components/layout'
 import { compileFor } from '@/shared/warm'
 import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometryFor, chipMaterials, edgeMaterial, faceMaterial, warmChips, warmFaces } from '../props'
 import { chipWay } from '../chipWay'
+import { atOnce } from '../chipSteps'
 import { fromStack, stackHeight, type Project, type Stack } from '../stackTap'
 import { cardSound, chipSound, hush } from '../sound'
 import { blackjackTuning } from './tuning'
@@ -1264,8 +1265,7 @@ export class BlackjackRoom {
   /** Steps to play, after any still playing. */
   play(events: TableEvent[]) {
     // Chips put on or taken off the circle go at once, however fast they come, each in the air with the others.
-    const quick = (e: TableEvent) => e.kind === 'bet' || e.kind === 'unbet'
-    if (!this.queue.length && events.every(quick) && (!this.playing || quick(this.playing.e))) {
+    if (atOnce(events, this.playing?.e, this.queue)) {
       const now = performance.now()
       for (const e of events) {
         this.o.onStep?.(e)

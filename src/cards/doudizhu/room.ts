@@ -17,6 +17,7 @@ import { DoudizhuChips, POT, type Side } from './chips'
 import { FELT, buildDoudizhuTable } from './props'
 import { doudizhuTuning } from './tuning'
 import { type Card } from '../deck'
+import { atOnce } from '../chipSteps'
 import { seeded } from '@/shared/random'
 import { HAND, SEATS, type EventKind, type Snap, type TableCard, type TableEvent } from './game'
 import { CARD_T, FaceLayers, FaceLayersMaterial, backMaterial, buildFloor, cardGeometry, edgeMaterial, warmFaceLayers } from '../props'
@@ -713,6 +714,17 @@ export class DoudizhuRoom {
   // Playing the log.
 
   play(events: TableEvent[]) {
+    // Chips of 底分 thrown or taken back go at once, however fast they come, each in the air with the others.
+    if (atOnce(events, this.playing?.e, this.queue)) {
+      const now = performance.now()
+      for (const e of events) {
+        this.o.onStep?.(e)
+        this.snap = e.snap
+        const until = now + this.arrange(now, false, 0, e.kind)
+        this.playing = { e, until: Math.max(until, this.playing?.until ?? 0) }
+      }
+      return
+    }
     this.queue.push(...events)
     if (!this.playing) this.advance(performance.now())
   }

@@ -264,13 +264,13 @@ export class DoudizhuChips {
     return [...this.bank.map((list, k): [string, ChipObj[]] => [`bank/${k}`, list]), ...pot].filter(([, list]) => list.length)
   }
 
-  /** The stack under a point of the page (CSS px): its key. */
-  stackAtPoint(px: number, py: number, project: Project): string | null {
+  /** The stack under a point of the page (CSS px): its key. Not one a chip is still on its way to, unless `moving`: that one where it will lie. */
+  stackAtPoint(px: number, py: number, project: Project, moving = false): string | null {
     let best: string | null = null
     let bestD = Infinity
     for (const [key, list] of this.stacks()) {
-      if (list[list.length - 1].move) continue
-      const base = list[0].pose
+      if (!moving && list[list.length - 1].move) continue
+      const base = list[0].move?.to ?? list[0].pose
       const d = fromStack(px, py, base.x, base.z, list.length, project)
       if (d < bestD) {
         bestD = d
@@ -290,7 +290,8 @@ export class DoudizhuChips {
 
   /** What the player touches at a point of the page (CSS px): one of their stacks (a chip of its value to throw), or 底分 (its top chip to take back). */
   pick(px: number, py: number, project: Project): { chip: Chip } | 'pot' | null {
-    const key = this.stackAtPoint(px, py, project)
+    // (Chips still on their way to it or not: the taps may come faster than the chips fly.)
+    const key = this.stackAtPoint(px, py, project, true)
     if (!key) return null
     return key.startsWith('pot') ? 'pot' : { chip: this.bank[Number(key.split('/')[1])][0].chip }
   }
