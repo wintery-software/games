@@ -26,8 +26,8 @@ import type { DevConfig } from '@/shared/tunable'
 /** How far a finger goes before its stroke is a move (CSS px). */
 const STROKE_PX = 18
 
-/** The screen's foot, where a stroke turns the view: its share of the screen's height, and at least this (CSS px). */
-const SPIN_SHARE = 0.22
+/** The screen's foot, where a stroke turns the view: its share of the screen's height, and upright at least this (CSS px). */
+const SPIN_SHARE = 0.2
 const SPIN_MIN_PX = 120
 /** How far the view turns for a finger's CSS px along the foot (degrees). */
 const SPIN_DEG_PER_PX = 0.55
@@ -63,6 +63,8 @@ export default function Andcube() {
   // Where the player last was: the last level open to them. (A game is made only in the browser: App.tsx.)
   const [level, setLevel] = useState(startLevel)
   const [picking, setPicking] = useState(() => new URLSearchParams(location.search).has('pick'))
+  const pickingNow = useRef(picking)
+  pickingNow.current = picking
   /** A timed level's seconds left, once it has come in (null: not timed, or not yet). */
   const [left, setLeft] = useState<number | null>(null)
   const sideways = useLandscapePhone()
@@ -81,7 +83,8 @@ export default function Andcube() {
   const onBegin = useCallback(() => {
     reached(now.current.level)
     const seconds = LEVELS[now.current.level].seconds
-    deadline.current = seconds ? performance.now() + seconds * 1000 : null
+    // (Not while a level is being chosen: the clock starts once the choice is made, or given up.)
+    deadline.current = seconds && !pickingNow.current ? performance.now() + seconds * 1000 : null
     setLeft(seconds ?? null)
   }, [])
 
@@ -137,10 +140,19 @@ export default function Andcube() {
   }
   const open = loadProgress().open
   const picker = (
-    <GlassDialog open={picking} onOpenChange={setPicking}>
-      <GlassDialogContent className="max-h-[90dvh] w-[min(92vw,360px)] overflow-y-auto">
+    <GlassDialog
+      open={picking}
+      onOpenChange={(on) => {
+        setPicking(on)
+        // Given up: the level behind it goes on, its clock started.
+        const seconds = LEVELS[now.current.level].seconds
+        if (!on && seconds && deadline.current === null) deadline.current = performance.now() + seconds * 1000
+      }}
+    >
+      <GlassDialogContent className="w-[min(92vw,360px)] landscape-phone:w-[min(92vw,620px)]">
         <GlassDialogTitle>选择关卡</GlassDialogTitle>
-        <div className="mt-3 flex flex-col gap-3">
+        {/* Held sideways, the chapters in two columns: all of them within the screen's height. */}
+        <div className="mt-3 grid grid-cols-1 gap-2 landscape-phone:grid-cols-2 landscape-phone:gap-x-6">
           {WORLDS.map((w, c) => (
             <div key={w.name} className="flex items-center gap-2">
               <span className="w-10 shrink-0 text-[15px] font-semibold">{w.name}</span>
@@ -181,7 +193,7 @@ export default function Andcube() {
     // (Over the page's own controls, or with a dialog up, a touch is theirs.)
     if (document.querySelector('[role=dialog], [role=alertdialog]') || (e.target instanceof Element && e.target.closest('button, a, input, [role=menu], [role=listbox]'))) return
     if (stroke.current && !stroke.current.done && !stroke.current.spin) return
-    const foot = Math.max(SPIN_MIN_PX, innerHeight * SPIN_SHARE)
+    const foot = isLandscapePhone() ? innerHeight * SPIN_SHARE : Math.max(SPIN_MIN_PX, innerHeight * SPIN_SHARE)
     stroke.current = { id: e.pointerId, x: e.clientX, y: e.clientY, done: false, spin: e.clientY > innerHeight - foot }
   }
   const onMove = (e: PointerEvent) => {
@@ -233,7 +245,7 @@ export default function Andcube() {
     [],
   )
 
-  const restart = <GlassButton size="md" material="clear" className="w-10 !px-0" icon={<HugeiconsIcon icon={Refresh01Icon} />} aria-label="重来" onClick={() => stage.current?.restart()} />
+  const restart = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={Refresh01Icon} />} aria-label="重来" onClick={() => stage.current?.restart()} />
   const hurry = left !== null && left <= HURRY_S
   const clock = left !== null && <span className={`tabular-nums ${hurry ? 'text-red-600 dark:text-red-400' : ''}`}>{clockText(left)}</span>
   const world = worldOf(level).name
