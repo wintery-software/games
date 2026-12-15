@@ -323,6 +323,8 @@ let besideAt = -1
 
 /** Whether what is beside a glass is to be painted anew now: the page changed since, and is still. */
 function besideDue(it: Item) {
+  // (Glass that mirrors nothing beside it, a slider's thumb, has none painted: waited for, it would be drawn on every frame.)
+  if (!it.frame.u.get('uReach')?.[1]) return false
   const b = besides.get(it.cv)
   return !b || (b.epoch !== epoch && besideAt !== frameTime() && performance.now() - b.at >= BESIDE_EVERY_MS && !running.size)
 }
