@@ -9,7 +9,7 @@
 import { CARD_H, CARD_R, CARD_W, rounded } from '../art'
 import { FavouriteIcon, FlashIcon } from '@hugeicons/core-free-icons'
 import { seeded } from '@/shared/random'
-import { KEYWORDS, RARITY_NAME, SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type Rarity, type SkillKey, type SkillKind } from './skills'
+import { KEYWORDS, SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type Rarity, type SkillKey, type SkillKind } from './skills'
 
 type G = CanvasRenderingContext2D
 
@@ -26,7 +26,8 @@ const FONT = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif'
 export const ENERGY_INK = '#fde047'
 /** A minion's health. */
 export const HEALTH_INK = '#f43f5e'
-export const RARITY_INK: Record<Rarity, string> = { common: '#cbd5e1', rare: '#60a5fa', epic: '#c084fc', legendary: '#fbbf24' }
+/** Each rarity's ink, the card's frame and its marks: white, blue, purple, orange. */
+export const RARITY_INK: Record<Rarity, string> = { common: '#e2e8f0', rare: '#60a5fa', epic: '#c084fc', legendary: '#fb923c' }
 
 /** The picture's box on the card (mm). */
 const PICTURE = { x: 4, y: 4, w: 55, h: 44, r: 3 }
@@ -969,7 +970,7 @@ function mix(a: string, b: string, k: number) {
 /** A skill card's face (rounded corners clear), to fit a canvas of w × h px. */
 export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
   const info = SKILLS[skill]
-  const ink = SKILL_INK[info.kind]
+  const ink = RARITY_INK[info.rarity]
   const mid = CARD_W / 2
   g.save()
   g.clearRect(0, 0, w, h)
@@ -980,10 +981,9 @@ export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
   stock.addColorStop(1, '#060914')
   g.fillStyle = stock
   g.fill()
-  // The frame: a band of metal in the kind's ink (a legendary card's in gold), cut so it stands up from the card.
-  const metal = info.rarity === 'legendary' ? RARITY_INK.legendary : ink
-  bevel(g, 0.5, 0.5, CARD_W - 1, CARD_H - 1, CARD_R - 0.2, 1.8, mix(metal, '#ffffff', 0.55), mix(metal, '#000000', 0.55))
-  bevel(g, 2.3, 2.3, CARD_W - 4.6, CARD_H - 4.6, CARD_R - 1.2, 0.35, mix(metal, '#000000', 0.7), mix(metal, '#ffffff', 0.3))
+  // The frame: a band of metal in the rarity's ink, cut so it stands up from the card.
+  bevel(g, 0.5, 0.5, CARD_W - 1, CARD_H - 1, CARD_R - 0.2, 1.8, mix(ink, '#ffffff', 0.55), mix(ink, '#000000', 0.55))
+  bevel(g, 2.3, 2.3, CARD_W - 4.6, CARD_H - 4.6, CARD_R - 1.2, 0.35, mix(ink, '#000000', 0.7), mix(ink, '#ffffff', 0.3))
 
   // The picture: its scene scaled to the box's height, centred across it, the street filling it on both sides.
   g.save()
@@ -1004,24 +1004,11 @@ export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
   if (info.hp) health(g, CARD_W - BADGE_IN, BADGE_IN, info.hp)
   const name = [...info.name]
 
-  // Under it, on the card's middle: the rarity and the kind, the name, and what it does.
+  // Under it, on the card's middle: the kind, the name, and what it does.
   g.font = `600 3.4px ${FONT}`
-  const rarity = RARITY_NAME[info.rarity]
-  const kind = SKILL_KIND_NAME[info.kind]
-  const gap = 1.6
-  const rw = g.measureText(rarity).width
-  const kw = g.measureText(kind).width
-  const dot = 0.5
-  let x = mid - (rw + kw + gap * 2 + dot * 2) / 2
-  g.textAlign = 'left'
-  g.fillStyle = RARITY_INK[info.rarity]
-  g.fillText(rarity, x, 52.6)
-  x += rw + gap
-  disc(g, x + dot, 52.6, dot, '#475569')
-  x += dot * 2 + gap
-  g.fillStyle = ink
-  g.fillText(kind, x, 52.6)
   g.textAlign = 'center'
+  g.fillStyle = SKILL_INK[info.kind]
+  g.fillText(SKILL_KIND_NAME[info.kind], mid, 52.6)
   const size = Math.min(10, 46 / name.length)
   g.font = `800 ${size}px ${FONT}`
   g.lineJoin = 'round'
@@ -1035,7 +1022,7 @@ export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
   g.fillText(info.name, mid, 60.6)
   g.fillStyle = ink
   g.fillRect(mid - 7, 66.4, 14, 0.6)
-  // What it does; a keyword it opens with (登场, 遗言) in bold, in the kind's ink.
+  // What it does; a keyword it opens with (遗言) in bold, in the rarity's ink.
   g.font = `500 4.1px ${FONT}`
   const keyword = KEYWORDS.find((k) => info.text.startsWith(`${k} `))
   const lines = wrap(g, keyword ? `${keyword}\u3000${info.text.slice(keyword.length + 1)}` : info.text, CARD_W - 12)

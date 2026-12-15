@@ -745,7 +745,7 @@ export default function Gandengyan() {
         <LeaveTableDialog
           open={askLeave}
           onOpenChange={setAskLeave}
-          what="离开后本局由托管打完。"
+          what="离开后，本局由托管完成。"
           onLeave={() => {
             goingAnyway.current = true
             go(SCREENS['/cards/gandengyan/'].parent ?? '/')

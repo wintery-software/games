@@ -264,9 +264,7 @@ describe('the skill cards', () => {
     expect(t.hands[0].filter((c) => !isSkill(c)).map((c) => (c as { rank: number }).rank)).not.toContain(5)
     expect(t.energy[0]).toBe(ENERGY_MAX - 4)
     t.energy[0] = ENERGY_MAX
-    const was = t.hands[1].length
     expect(cast(t, 0, 'abyssLord')).toBe(true)
-    expect(t.hands[1].length).toBe(was + 2)
     t.energy[0] = ENERGY_MAX
     const mine = t.hands[0].length - 1
     const theirs = t.hands[1].length
@@ -358,10 +356,26 @@ describe('the skill cards', () => {
     expect(t.canCast(0, ids(t, 0, 'absoluteDefense')[0])).toBe(false)
   })
 
-  test('登场 and 遗言', () => {
-    const t = tableOf(['5 9 K scavenger', '6', '3'])
-    cast(t, 0, 'scavenger')
-    expect(names(t.hands[0])).toBe('K 9')
+  test('清道夫 throws away its player\'s lowest card as each trick ends; 深渊领主 has the others draw as each turn begins', () => {
+    const t = tableOf(['5 9 K', '6 7 8', '3 4'], '10 J Q K A 2')
+    t.boards[1] = [{ id: 900, skill: 'scavenger', hp: 3 }]
+    t.boards[0] = [{ id: 901, skill: 'abyssLord', hp: 4 }]
+    play(t, 0, '5')
+    play(t, 1, '6')
+    t.pass(2)
+    t.pass(0)
+    // Seat 0's turn began (its 深渊领主: seat 1 drew the 10). The trick is seat 1's: its 清道夫, struck by
+    // nobody, throws away its 7; then everyone draws.
+    expect(t.cardsLeft(1)).toBe(3)
+    expect(t.hands[1].some((c) => !isSkill(c) && (c as { rank: number }).rank === 7)).toBe(false)
+    const [a, b] = [t.hands[1].length, t.hands[2].length]
+    play(t, 1, '8')
+    t.pass(2)
+    // Seat 0's turn begins: seat 1 and seat 2 draw one each.
+    expect([t.hands[1].length, t.hands[2].length]).toEqual([a - 1 + 1, b + 1])
+  })
+
+  test('遗言', () => {
 
     // 怨灵 goes: the others draw. 自爆机甲 goes: every minion is struck. 诅咒傀儡 goes: a card to the next player.
     const d = tableOf(['5 9 arcaneBlast', '6 7', '3 4'], '10 J Q K')

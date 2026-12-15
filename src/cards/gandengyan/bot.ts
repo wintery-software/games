@@ -143,7 +143,6 @@ function castWorth(table: Table, s: number, card: Skill) {
   if (card.skill === 'soulSwap') return left - table.cardsLeft(next) >= 2 ? 90 : 0
   // (Throwing away its last playing cards wins.)
   if (card.skill === 'sacrifice') return left <= 2 ? 100 : 80
-  if (card.skill === 'scavenger' && left <= 1) return 100
   const shed = 0
   if (card.skill === 'abyssLord') return 75
   if (info.kind === 'minion') return card.skill === 'scavenger' ? 60 : 50

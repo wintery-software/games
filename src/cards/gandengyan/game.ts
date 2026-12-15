@@ -511,9 +511,6 @@ export class Table {
     if (info.kind === 'minion') {
       this.boards[s].push({ id, skill: card.skill, hp: info.hp ?? 1 })
       this.emit('cast', { seat: s, skill: card.skill })
-      // 登场.
-      if (card.skill === 'scavenger') this.discardLowest(s, 1, card.skill)
-      else if (card.skill === 'abyssLord') for (const o of this.others(s)) this.draw(o, 2, { skill: card.skill, by: s })
     } else if (info.kind === 'secret') {
       this.secrets[s].push(card)
       this.emit('hide', { seat: s, skill: card.skill })
@@ -689,6 +686,8 @@ export class Table {
         if (this.phase !== 'play') return
       }
       if (!this.skips[s]) {
+        // 深渊领主: each of them, as its player's turn begins, has the others draw.
+        for (const m of [...this.boards[s]]) if (m.skill === 'abyssLord') for (const o of this.others(s)) this.draw(o, 1, { skill: m.skill, by: s })
         // Whose move it is now, told last: every step before it was taken with the turn still where it was.
         this.emit('turn', { seat: s })
         return
@@ -709,6 +708,8 @@ export class Table {
     this.lead = -1
     this.emit('sweep', { seat: winner })
     for (const o of this.others(winner)) this.strike(o, { by: winner })
+    // 清道夫: each still standing throws away its player's lowest playing card.
+    for (const t of this.from(winner)) for (const m of [...this.boards[t]]) if (m.skill === 'scavenger') this.discardLowest(t, 1, m.skill)
     if (this.outs(winner)) return
     // (幽影行者: none for its player.)
     for (const t of this.from(winner)) if (!this.boards[t].some((m) => m.skill === 'shadowWalker')) this.draw(t, 1)
