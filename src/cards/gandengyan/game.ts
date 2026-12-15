@@ -6,8 +6,8 @@
 // (three or more of a kind: the more cards the higher, then the higher card). 3 is lowest, then up to K, A and
 // 2; a 2 goes in no run. The jokers are wild, and never played alone. A play is beaten only by the same kind
 // and size exactly one higher (a 6 on a 5), by a 2 (on a single or a pair), or by a bomb. Play goes round, each
-// player beating the last play or passing; once the others have all passed, the trick is over: its cards are
-// swept away, everyone draws a card (from whoever won it, round), and the winner leads anew, any kind.
+// player beating the last play or passing, and drawing a card as they pass; once the others have all passed, the
+// trick is over: its cards are swept away, and the winner draws a card and leads anew, any kind.
 //
 // On their turn, before playing or passing, a player may cast one skill card from their hand: it counts as a
 // card of the hand like any other, so casting it is a card less to be rid of. A minion comes to its player's
@@ -702,7 +702,11 @@ export class Table {
     }
     this.emit('pass', { seat: s })
     // (A lead handed on, for want of a card to lead with, is no pass a card watches for.)
-    if (this.lead >= 0) this.react({ seat: s, isPass: true })
+    if (this.lead >= 0) {
+      this.react({ seat: s, isPass: true })
+      // A pass draws a card at once (none under a rule that only the winner draws, nor for a seat spared it).
+      if (this.phase === 'play' && !this.rule.winnerDraws && !this.spared.includes(s)) this.draw(s, 1)
+    }
     if (this.outs(s)) return
     this.turn = this.next(s)
     this.arrive()
@@ -738,7 +742,7 @@ export class Table {
     }
   }
 
-  /** The trick's cards swept away; its winner strikes a minion of each other player; the minions do what they do at a trick's end; everyone draws a card, from the winner round. */
+  /** The trick's cards swept away; its winner strikes a minion of each other player; the minions do what they do at a trick's end; the winner draws a card (the others drew theirs as they passed). */
   private endTrick(winner: number) {
     for (let t = 0; t < SEATS; t++) this.clearPlayed(t)
     this.lead = -1
@@ -755,7 +759,7 @@ export class Table {
       this.draw(winner, n, by ? { skill: by.skill } : {})
       return
     }
-    for (const t of this.from(winner)) if (!spared.includes(t)) this.draw(t, 1)
+    if (!spared.includes(winner)) this.draw(winner, 1)
   }
 
   /** A seat's last play goes to the discards as it moves again. */
