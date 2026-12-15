@@ -381,7 +381,11 @@ export default function BlackjackOnline() {
   const lastBet = player?.lastBet ?? 0
   const myTurn = idle && phase === 'play' && info?.turn === seat && seat >= 0
   const asked = idle && !!player?.asked
-  const broke = !!mine && betting && !dealt && mine.bankroll + myBet < CHIPS[0]
+  // Less than the smallest chip in hand and on the circle, as the table shows it now.
+  const out = !!mine && mine.bankroll + myBet < CHIPS[0]
+  // Out of chips, the round settled: 领取 only once every step of it has been shown, the chips paid or taken included
+  // (a round that comes in at once, a blackjack dealt, is still playing out on the table while the table is betting).
+  const broke = out && idle && betting && !dealt
   // How many of the account's claims (领取) are taken: asked again as the chips run out, and once more chips came.
   const claims = useAccount().user?.claims ?? 0
   useEffect(() => void refreshAccount(), [broke])
@@ -540,7 +544,7 @@ export default function BlackjackOnline() {
         </div>
       )}
 
-      {mine && (betting || ending) && !broke && !dealt && (
+      {mine && (betting || ending) && !out && !dealt && (
         // Its labels without their amounts where they do not fit in one row with them; held sideways, or on a narrow
         // phone, where they do not fit even so: each action its icon alone (doubling, ×2).
         <ActionRow
