@@ -71,6 +71,13 @@
       "maximum": 1.5,
       "multipleOf": 0.01
     },
+    "elevationLow": {
+      "description": "镜头 · 横屏 · 俯角 (弧度)（默认 1.1）",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 1.5,
+      "multipleOf": 0.01
+    },
     "fov": {
       "description": "镜头 · 视场角 (度)（默认 38）",
       "type": "number",

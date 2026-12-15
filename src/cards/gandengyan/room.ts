@@ -39,7 +39,7 @@ const MAX_PX = 8.3e6
 const PLAY_STEP = 19
 /**
  * A play's cards are shown at least this wide on the screen (CSS px), grown to it where the table is small in the
- * picture (a phone's), never more than PLAY_GROW times their size.
+ * picture (a phone's), never more than PLAY_GROW times their size, nor past the room their rows have (see rows).
  */
 const PLAY_PX = 58
 const PLAY_GROW = 1.6
@@ -54,22 +54,91 @@ const TOKEN_STEP_TALL = CARD_H * TOKEN + 6
 const SECRET_STEP = 15
 
 /**
- * Where things lie, on a wide picture and on a narrow one (which has less of the table's width in it): how far
- * from the middle a player's hand, minions and play are, for the players at the sides and for the one across;
- * how far towards the player the sides' places are moved; and the corner the deck stands in (the discards in
- * the one opposite).
+ * Where things lie, for the picture's shape and how many play (mm from the table's middle). At the sides: how far out
+ * the others' hands and minions are, and the outer edge of their plays; their minions' middle and their hands' along
+ * the side (`board`, `held` of `along`: null, level with their plays). Across: how far off the hand and the minions are, and how
+ * far to the player's right. The deck and the discards, each with its z null where they lie in the player's own
+ * minions' row; and how far aside the turn's clock stands with four playing, where the plays leave it no room in the middle.
  */
-const LAYOUTS = {
-  wide: { side: { held: 372, board: 268, play: 178 }, across: { held: 372, board: 264, play: 162 }, near: 0, deck: [306, -318] as [number, number] },
-  tall: { side: { held: 286, board: 204, play: 146 }, across: { held: 372, board: 264, play: 162 }, near: 36, deck: [246, -356] as [number, number] },
+type Layout = {
+  side: { held: number; board: number; play: number; along: { held: number | null; board: number | null } }
+  across: { held: number; board: number; heldX: number; boardX: number; span: number }
+  deck: [x: number, z: number | null]
+  pile: [x: number, z: number | null]
+  clock: number
+  /** Both sides' secrets towards the player (else each at its own player's left). */
+  isNearSecrets: boolean
+  /** What the picture must hold, its near and far ends (z) and half its width there (null: the baize, see frame). */
+  box: { far: number; near: number; half: number } | null
 }
+
+const WIDE: Layout = {
+  side: { held: 372, board: 268, play: 210, along: { held: 0, board: 0 } },
+  across: { held: 372, board: 264, heldX: 0, boardX: 0, span: HELD_SPAN },
+  deck: [306, -318],
+  pile: [-306, -318],
+  clock: 170,
+  isNearSecrets: false,
+  box: null,
+}
+/** On a narrow picture, which has less of the table's width in it. */
+const TALL: Layout = {
+  side: { held: 286, board: 204, play: 172, along: { held: null, board: null } },
+  across: { held: 380, board: 276, heldX: 0, boardX: 0, span: HELD_SPAN },
+  deck: [246, -356],
+  pile: [-246, -356],
+  clock: 140,
+  isNearSecrets: false,
+  box: null,
+}
+/**
+ * On a phone held sideways, which has little height: the middle of the table alone, as large as it can be. Whoever
+ * sits across has their hand and their minions in one row; the deck lies by the player's own minions, or, with no
+ * room there (three play) and nobody across, at the far side with the clock by it.
+ */
+const LOW: Record<number, Layout> = {
+  2: {
+    side: { held: 286, board: 204, play: 172, along: { held: 0, board: 0 } },
+    across: { held: 160, board: 160, heldX: -92, boardX: 95, span: 130 },
+    deck: [140, null],
+    pile: [214, null],
+    clock: 0,
+    isNearSecrets: true,
+    box: { far: -204, near: 204, half: 280 },
+  },
+  3: {
+    side: { held: 286, board: 204, play: 172, along: { held: 56, board: -30 } },
+    across: { held: 160, board: 160, heldX: 0, boardX: 0, span: 130 },
+    deck: [92, -152],
+    pile: [-92, -152],
+    clock: 0,
+    isNearSecrets: true,
+    box: { far: -212, near: 200, half: 330 },
+  },
+  4: {
+    side: { held: 356, board: 279, play: 246, along: { held: 70, board: -10 } },
+    across: { held: 202, board: 202, heldX: -138, boardX: 26, span: 130 },
+    deck: [125, null],
+    pile: [198, null],
+    clock: 150,
+    isNearSecrets: true,
+    box: { far: -246, near: 246, half: 400 },
+  },
+}
+/** The deck in the player's own minions' row: this far in from it (mm), its near edge level with theirs. */
+const DECK_IN = (CARD_H * (1 - TOKEN)) / 2
+/** The least between one row of cards on the table and the next (mm). */
+const ROW_GAP = 12
+/** The turn's clock with its arrow: this far from its middle to what it must keep clear of (CSS px). */
+const CLOCK_PX = 35
 /** A minion struck: how far it is knocked round (rad) and up (mm), and how long it takes to come back down (ms). */
 const STRUCK_RAD = 0.32
 const STRUCK_LIFT = 26
 const STRUCK_MS = 420
-/** The player's own play: this far (CSS px) over the hand and the controls over it, on the baize; their minions this far (mm) beyond it. */
+/** Held sideways, what lies on the table keeps this far over the hand (CSS px). */
+const LOW_GAP = 6
+/** The player's own minions: this far (CSS px) over the hand and the controls over it, on the baize. */
 const MINE_GAP = 10
-const MINE_ROW = 96
 /** The player's own cards, as a fraction of a card's height: their rows' overlap, and how far a chosen card rises. */
 const ROW_RISE = 0.42
 const CHOSEN_RISE = 0.2
@@ -215,8 +284,8 @@ export class GandengyanRoom {
   private foot = 6
   /** Where the player's own play lies (z, mm): in front of their hand, as the picture shows it. */
   private mineZ = 200
-  /** How much larger than life a play's cards are, for the table's size in the picture (see PLAY_PX). */
-  private playScale = 1
+  /** How large a mm of the table is in the picture, across its middle (CSS px). */
+  private perMm = 1
   private canvas: HTMLCanvasElement
   /** Nothing drawn and nothing played while set (a scene kept for later, out of sight). */
   paused = false
@@ -357,9 +426,15 @@ export class GandengyanRoom {
     if (this.compiled && !this.paused && !this.disposed) this.tick(performance.now())
   }
 
-  /** Where things lie on the table, for the picture's shape (see LAYOUTS). */
-  private get layout() {
-    return this.clear.w / this.size.h < 1 ? LAYOUTS.tall : LAYOUTS.wide
+  /** Where things lie on the table, for the picture's shape (see Layout). */
+  private get layout(): Layout {
+    if (this.isLow) return LOW[this.seats] ?? LOW[4]
+    return this.clear.w / this.size.h < 1 ? TALL : WIDE
+  }
+
+  /** A phone held sideways. */
+  private get isLow() {
+    return this.size.w > this.size.h && this.size.h <= 540
   }
 
   /** The part of the picture's width the hand is held across: where it starts, and how wide it is. */
@@ -406,21 +481,50 @@ export class GandengyanRoom {
     return { x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h }
   }
 
-  /**
-   * The outer side of one of the others' hands, half way along it, on the screen: where the page puts their tag held
-   * sideways (beside a hand at the side, past the far edge of the one across). Null for the player's own seat.
-   */
-  heldSide(s: number): Spot | null {
-    const place = this.placeOf(s)
-    if (place === 'me') return null
-    if (place === 'across') return this.project(0, 0, -this.layout.across.held - CARD_H / 2)
-    const side = place === 'right' ? 1 : -1
-    return this.project(side * (this.layout.side.held + CARD_H / 2), 0, this.layout.near)
+  /** The middle of the table, on the screen. */
+  middle(): Spot {
+    return this.project(0, 0, 0)
   }
 
-  /** The middle of the table, on the screen: where the page shows the turn's clock. */
-  middle(): Spot {
-    return this.project(0, 0, this.layout.near / 2)
+  /**
+   * Where the plays lie, in rows: the middle of the player's own, of the sides' and of the one's across (z, mm), and
+   * how large they are (see PLAY_PX): as large as leaves each row its own, none over another, on a picture too
+   * narrow for the sides' plays to lie beside the player's own.
+   */
+  private get rows() {
+    const L = this.layout
+    const n = this.seats
+    const token = (CARD_H * TOKEN) / 2
+    const near = this.mineZ - token - ROW_GAP
+    const far = n === 3 ? L.deck[1]! + CARD_H / 2 + ROW_GAP / 2 : -L.across.board + (L.box ? CARD_H / 2 : token) + ROW_GAP
+    const isAbreast = L === WIDE
+    const count = isAbreast || n === 2 ? 2 : n - 1
+    const wanted = Math.min(PLAY_GROW, Math.max(1, PLAY_PX / Math.max(1, CARD_W * this.perMm)))
+    const k = Math.min(wanted, Math.max(0.8, ((near - far + ROW_GAP) / count - ROW_GAP) / CARD_H))
+    const deep = CARD_H * k
+    const mine = near - deep / 2
+    return { k, deep, mine, side: isAbreast ? 0 : mine - deep - ROW_GAP, across: far + deep / 2 }
+  }
+
+  /**
+   * Where the page shows the turn's clock, on the screen: in the middle of the table, between the plays; where they
+   * leave it no room there, over them (three play) or beside the play of whoever sits across.
+   */
+  clock(): Spot {
+    const L = this.layout
+    const n = this.seats
+    const { k, deep, mine, side, across } = this.rows
+    const r = CLOCK_PX / this.perMm
+    const ownTop = mine - deep / 2
+    if (n === 2) {
+      const acrossEnd = across + deep / 2
+      const z = (acrossEnd + ownTop) / 2
+      return this.project(ownTop - acrossEnd >= 2 * r ? 0 : L.side.board, 0, z)
+    }
+    if (n === 3 && this.isLow) return this.project(0, 0, L.deck[1]!)
+    // (Between two plays of three cards.)
+    if (L.side.play - (CARD_W + 2 * PLAY_STEP) * k >= r) return this.project(0, 0, Math.min(side, ownTop - r))
+    return n === 3 ? this.project(0, 0, side - deep / 2 - r) : this.project(L.clock, 0, across - ROW_GAP)
   }
 
   /**
@@ -431,8 +535,8 @@ export class GandengyanRoom {
     const place = this.placeOf(s)
     const L = this.layout
     if (place === 'me') return this.project(0, 0, this.mineZ - (CARD_H * TOKEN) / 2)
-    if (place === 'across') return this.project(0, 0, -L.across.held)
-    return this.project((place === 'right' ? 1 : -1) * L.side.held, 0, L.near)
+    if (place === 'across') return this.project(L.across.heldX, 0, -L.across.held)
+    return this.project((place === 'right' ? 1 : -1) * L.side.held, 0, L.side.along.held ?? this.rows.side)
   }
 
   /** The middle of a minion on the table, on the screen (null: none with this id). */
@@ -500,6 +604,12 @@ export class GandengyanRoom {
     return this.foot - 6 + ch * (1 + CHOSEN_RISE) + (rows - 1) * ch * ROW_RISE
   }
 
+  /** How high the hand stands on the screen with no card chosen (CSS px, from the bottom). */
+  private get handTop() {
+    const { cw, rows } = this.handLayout
+    return this.foot + ((cw * CARD_H) / CARD_W) * (1 + (rows - 1) * ROW_RISE)
+  }
+
   /**
    * Points the camera: from over the player's side, down at T.elevation, as near as it can be with the
    * baize in the clear part of the picture, between the page's row at the top and the hand at the bottom.
@@ -511,17 +621,21 @@ export class GandengyanRoom {
     cam.aspect = w / h
     cam.clearViewOffset()
     const top = Math.min(this.inset(this.o.top), h * 0.3)
-    const bottom = Math.min(this.inset(this.o.bottom) + this.handHeight * 0.8, h * 0.6)
+    const { box } = this.layout
+    // (Held sideways, right down to the hand, its chosen cards let rise over what lies nearest.)
+    const hand = box ? this.handTop + LOW_GAP : this.handHeight * 0.8
+    const bottom = Math.min(this.inset(this.o.bottom) + hand, h * 0.6)
     const { l, w: cw0 } = this.clear
-    const across = (cw0 / w) * 1.92
+    const across = (cw0 / w) * (box ? 2 : 1.92)
     const yt = 1 - (2 * top) / h
     const yb = -1 + (2 * bottom) / h
     const tall = Math.min(1, Math.max(0, (1.2 - cw0 / h) / 0.6))
-    const up = T.elevation + (T.elevationTall - T.elevation) * tall
+    const up = box ? T.elevationLow : T.elevation + (T.elevationTall - T.elevation) * tall
     // On a narrow screen, the middle of the table and the edges of the others' hands; on a wide one, the whole of it.
-    const half = tall > 0.5 ? 345 : FELT + 40
-    const z0 = -FELT - 20
-    const z1 = FELT * 0.55
+    // Held sideways, what lies on it alone, the table going on past the picture's clear part.
+    const half = box?.half ?? (tall > 0.5 ? 345 : FELT + 40)
+    const z0 = box?.far ?? -FELT - 20
+    const z1 = box?.near ?? FELT * 0.55
     const target = new THREE.Vector3(0, 0, (z0 + z1) / 2)
     const dir = new THREE.Vector3(0, Math.sin(up), Math.cos(up))
     const pts = [
@@ -532,7 +646,7 @@ export class GandengyanRoom {
       cam.position.copy(target).addScaledVector(dir, dist)
       cam.lookAt(target)
       seen = extentOf(cam, pts)
-      return seen.x2 - seen.x1 < across && seen.y2 - seen.y1 < (yt - yb) * 0.96
+      return seen.x2 - seen.x1 < across && seen.y2 - seen.y1 < (yt - yb) * (box ? 1 : 0.96)
     }
     fits(nearestFitting(fits))
     // The lens shifted (as a tilt-shift does) to put the baize in the middle of the clear part.
@@ -543,10 +657,9 @@ export class GandengyanRoom {
     cam.setViewOffset(w, h, (-across0 * w) / 2, (shift * h) / 2, w, h)
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
-    // A play's cards as large as they must be to be read, by a card's width in the middle of the table.
     const a = this.project(-CARD_W / 2, 0, 0)
     const b = this.project(CARD_W / 2, 0, 0)
-    this.playScale = Math.min(PLAY_GROW, Math.max(1, PLAY_PX / Math.max(1, Math.hypot(b.x - a.x, b.y - a.y))))
+    this.perMm = Math.hypot(b.x - a.x, b.y - a.y) / CARD_W
     // The hand: as far from the lens as makes a card cw px wide at its real size, unless that would put it
     // into the table; then nearer, and held smaller (k), its lowest point HAND_CLEAR mm over the baize.
     const { cw } = this.handLayout
@@ -561,8 +674,8 @@ export class GandengyanRoom {
     const k = Math.min(1, depthMost / full)
     this.handLayout = { ...this.handLayout, k, depth: full * k }
     // The player's own minions: on the baize just over the hand and the controls the page puts over it, their near
-    // edge there, and kept on the baize; their play beyond them.
-    const over = this.screenRay(this.clear.l + this.clear.w / 2, h - 6 - this.handHeight - this.inset(this.o.bottom) - MINE_GAP)
+    // edge there, and kept on the baize; their play beyond them (see rows).
+    const over = this.screenRay(this.clear.l + this.clear.w / 2, h - (box ? this.handTop + LOW_GAP : 6 + this.handHeight + MINE_GAP) - this.inset(this.o.bottom))
     const onBaize = over.y < 0 ? cam.position.z + over.z * (-cam.position.y / over.y) : FELT
     this.mineZ = Math.max(60, Math.min(onBaize, FELT - 20) - (CARD_H * TOKEN) / 2)
     for (const c of this.objs) if (c.slot.at !== 'mine' && !c.move) this.place(c, true)
@@ -598,34 +711,32 @@ export class GandengyanRoom {
     const L = this.layout
     switch (slot.at) {
       case 'deck':
-        return this.flat(L.deck[0], L.deck[1], 0.08, false, slot.i * CARD_T * 1.05)
+        return this.flat(L.deck[0], L.deck[1] ?? this.mineZ - DECK_IN, 0.08, false, slot.i * CARD_T * 1.05)
       case 'pile':
-        return this.flat(-L.deck[0], L.deck[1], -0.12, false, slot.i * CARD_T * 1.05)
+        return this.flat(L.pile[0], L.pile[1] ?? this.mineZ - DECK_IN, -0.12, false, slot.i * CARD_T * 1.05)
       case 'played': {
-        // Face up, upright as the player sees them, each seat's in front of it: the player's own and the one's across
-        // in the middle, the right's growing left from their side, the left's growing right.
-        // Grown (playScale) about where they would lie, towards the middle of the table: clear of the minions behind them.
+        // Face up, upright as the player sees them, each seat's in front of it, in a row of its own (see rows): the
+        // player's own and the one's across in the middle, the right's growing left from their side, the left's
+        // growing right, each closer together rather than past the middle.
         const place = this.placeOf(slot.seat)
-        const k = this.playScale
-        const step = PLAY_STEP * k
+        const R = this.rows
+        const isSide = place === 'left' || place === 'right'
+        const card = CARD_W * R.k
+        const room = isSide ? L.side.play - 4 : 2 * L.side.play - ROW_GAP
+        const step = slot.n > 1 ? Math.min(PLAY_STEP * R.k, (room - card) / (slot.n - 1)) : 0
         const width = (slot.n - 1) * step
-        const inX = (CARD_W * (k - 1)) / 2
-        const inZ = (CARD_H * (k - 1)) / 2
-        const [x0, z] =
-          place === 'me' ? [-width / 2, this.mineZ - MINE_ROW - inZ]
-          : place === 'across' ? [-width / 2, -L.across.play + inZ]
-          : place === 'right' ? [L.side.play - inX - width, L.near]
-          : [-L.side.play + inX, L.near]
-        return this.flat(x0 + slot.i * step, z, 0, true, slot.i * 0.4 * k)
+        const edge = L.side.play - card / 2
+        const [x0, z] = place === 'me' ? [-width / 2, R.mine] : place === 'across' ? [-width / 2, R.across] : place === 'right' ? [edge - width, R.side] : [-edge, R.side]
+        return this.flat(x0 + slot.i * step, z, 0, true, slot.i * 0.4 * R.k)
       }
       case 'held': {
         // Face down in a fan along their side of the table, each a little over the one before.
         const place = this.placeOf(slot.seat)
-        const step = slot.n > 1 ? Math.min(HELD_STEP, HELD_SPAN / (slot.n - 1)) : 0
+        const step = slot.n > 1 ? Math.min(HELD_STEP, (place === 'across' ? L.across.span : HELD_SPAN) / (slot.n - 1)) : 0
         const along = (slot.i - (slot.n - 1) / 2) * step
-        if (place === 'across') return this.flat(-along, -L.across.held, Math.PI, slot.up, slot.i * 0.45)
+        if (place === 'across') return this.flat(L.across.heldX - along, -L.across.held, Math.PI, slot.up, slot.i * 0.45)
         const side = place === 'right' ? 1 : -1
-        return this.flat(side * L.side.held, L.near + along, side * (Math.PI / 2), slot.up, slot.i * 0.45)
+        return this.flat(side * L.side.held, (L.side.along.held ?? this.rows.side) + along, side * (Math.PI / 2), slot.up, slot.i * 0.45)
       }
       case 'board':
       case 'secret': {
@@ -638,9 +749,10 @@ export class GandengyanRoom {
         const along = secret ? -2 * step - (wide ? 0 : 4) - slot.i * SECRET_STEP : (slot.i - 1) * step
         const y = secret ? slot.i * 0.6 : 0
         if (place === 'me') return this.flat(along, this.mineZ, 0, !secret, y)
-        if (place === 'across') return this.flat(-along, -L.across.board, 0, !secret, y)
+        if (place === 'across') return this.flat(L.across.boardX - along, -L.across.board, 0, !secret, y)
         // (A player's own left: towards the player from the right, away from the left.)
-        return place === 'right' ? this.flat(L.side.board, L.near - along, 0, !secret, y) : this.flat(-L.side.board, L.near + along, 0, !secret, y)
+        const z = L.side.along.board ?? this.rows.side
+        return place === 'right' || (secret && L.isNearSecrets) ? this.flat(place === 'right' ? L.side.board : -L.side.board, z - along, 0, !secret, y) : this.flat(-L.side.board, z + along, 0, !secret, y)
       }
       case 'mine':
         return this.handPose(slot)
@@ -684,7 +796,7 @@ export class GandengyanRoom {
 
   /** The size a card is drawn at in a place: held smaller in the hand on a small screen, and smaller as a minion or a secret. */
   private scaleOf(slot: Slot) {
-    return slot.at === 'mine' ? this.handLayout.k : slot.at === 'board' || slot.at === 'secret' ? TOKEN : slot.at === 'played' ? this.playScale : 1
+    return slot.at === 'mine' ? this.handLayout.k : slot.at === 'board' || slot.at === 'secret' ? TOKEN : slot.at === 'played' ? this.rows.k : 1
   }
 
   private place(c: CardObj, fresh = false) {
@@ -804,8 +916,8 @@ export class GandengyanRoom {
     this.snap = e.snap
     const handWas = this.handLayout.cw
     this.layoutHand()
-    if (this.handLayout.cw !== handWas) this.frame()
-    // (A seat more or fewer: the places are others.)
+    // (A seat more or fewer: the places are others, and the picture may be.)
+    if (this.handLayout.cw !== handWas || sizeWas !== e.snap.size) this.frame()
     const dur = this.arrange(now, sizeWas !== undefined && sizeWas !== e.snap.size, 0, e.kind)
     this.playing = { e, until: now + dur }
   }
