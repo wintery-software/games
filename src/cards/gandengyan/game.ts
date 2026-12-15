@@ -550,7 +550,11 @@ export class Table {
     this.stall = 0
   }
 
-  /** Shuffles and deals: five each, one at a time, and a sixth to whoever leads (the last deal's winner; at random the first time). */
+  /**
+   * Shuffles and deals: five each, one at a time, and a sixth to whoever leads (the last deal's winner; at random the
+   * first time). Only playing cards are dealt: the skill cards met on the way are set aside and shuffled back into
+   * what is left, to be drawn (a hand dealt all skill cards would have nothing to play).
+   */
   deal() {
     if (this.phase === 'done') this.clear()
     if (this.phase !== 'wait') return false
@@ -559,8 +563,17 @@ export class Table {
     this.deck = deck.reverse()
     this.first = this.first < 0 || this.first >= this.size ? Math.floor(this.rnd() * this.size) : this.first
     const seats = this.from(this.first)
-    for (let i = 0; i < HAND; i++) for (const s of seats) this.hands[s].push(this.deck.pop()!)
-    this.hands[this.first].push(this.deck.pop()!)
+    const aside: Piece[] = []
+    const next = () => {
+      for (;;) {
+        const c = this.deck.pop()!
+        if (!isSkill(c)) return c
+        aside.push(c)
+      }
+    }
+    for (let i = 0; i < HAND; i++) for (const s of seats) this.hands[s].push(next())
+    this.hands[this.first].push(next())
+    for (const c of aside) this.deck.splice(Math.floor(this.rnd() * (this.deck.length + 1)), 0, c)
     this.hands = this.hands.map(sortHand)
     this.turn = this.first
     this.phase = 'play'

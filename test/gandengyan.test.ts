@@ -689,3 +689,13 @@ describe('the card editor', () => {
     }
   })
 })
+
+test('only playing cards are dealt; the skill cards met are shuffled back to be drawn', () => {
+  for (let seed = 1; seed <= 40; seed++) {
+    const t = new Table({ rnd: seeded(seed) })
+    t.setSize(4)
+    t.deal()
+    for (const h of t.hands) expect(h.filter(isSkill)).toEqual([])
+    expect(t.hands.flat().length + t.deck.length).toBe(DECK_SIZE)
+  }
+})
