@@ -4,15 +4,13 @@ import { HugeiconsIcon } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
 import CardBuilder, { Face } from '@/components/CardBuilder'
-import GandengyanCanvas from '@/components/GandengyanCanvas'
+import GandengyanStage, { type StageHandle } from '@/components/GandengyanStage'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
-import { actSound, stepSound } from '@/cards/gandengyan/actSounds'
 import { DESIGNS, designText, type Design } from '@/cards/gandengyan/design'
 import { preview } from '@/cards/gandengyan/preview'
-import type { GandengyanRoom } from '@/cards/gandengyan/room'
 import { SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type SkillInfo, type SkillKey, type SkillKind } from '@/cards/gandengyan/skills'
 import type { VfxKind } from '@/cards/gandengyan/vfx'
 import { bombSound, cardFlySound, minionLandSound, setSound, trapBannerSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
@@ -23,6 +21,8 @@ import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 // sound the table makes, to hear alone.
 
 const SIZES = [2, 3, 4] as const
+/** How fast the card is played out: as the game plays it, or slower to see each step. */
+const SPEEDS = ['1', '0.5', '0.25'] as const
 const KINDS: (SkillKind | 'all')[] = ['all', 'spell', 'minion', 'secret']
 /** How long the table stands before the card is cast (ms). */
 const LEAD_IN_MS = 600
@@ -69,7 +69,8 @@ export default function CardManager() {
   const [error, setError] = useState('')
   const [{ effects }] = useSettings()
   const [hasSound, setHasSound] = useState(effects)
-  const room = useRef<GandengyanRoom | null>(null)
+  const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>('1')
+  const stage = useRef<StageHandle>(null)
   const timer = useRef(0)
 
   useEffect(() => {
@@ -87,8 +88,8 @@ export default function CardManager() {
 
   /** The card as built, at work: the table set, and after a moment the card cast and played out. */
   const run = () => {
-    const r = room.current
-    if (!r) return
+    const st = stage.current
+    if (!st?.room) return
     const key = loaded === 'new' ? design.picture : loaded
     tryOn(key, design)
     try {
@@ -96,9 +97,9 @@ export default function CardManager() {
       setError(p.hasActed ? '' : '这张卡在几局内都没有生效')
       window.clearTimeout(timer.current)
       setSeat(p.caster)
-      r.setSeat(p.caster)
-      r.show(p.start)
-      timer.current = window.setTimeout(() => r.play(p.events), LEAD_IN_MS)
+      st.room.setSeat(p.caster)
+      st.show(p.start)
+      timer.current = window.setTimeout(() => st.play(p.events), LEAD_IN_MS / Number(speed))
     } catch {
       setError('这张卡无法演示')
     }
@@ -109,7 +110,6 @@ export default function CardManager() {
     setLoaded(k)
     setDesign(DESIGNS[k])
   }
-  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
   const shown = SKILL_KEYS.filter((k) => kind === 'all' || SKILLS[k].kind === kind)
 
   if (!DEV_PANEL_ENABLED) return null
@@ -119,23 +119,14 @@ export default function CardManager() {
         {/* The card at work, and the sounds. */}
         <section className="flex min-w-0 flex-col items-center gap-4 lg:sticky lg:top-0 lg:self-start">
           <div className="relative aspect-[393/852] w-full max-w-[min(100%,calc((100dvh-var(--bar)-200px)*393/852))] overflow-hidden rounded-[32px] bg-black">
-            <GandengyanCanvas
-              seat={seat}
-              sound={hasSound}
-              label="演示"
-              onReady={(r) => {
-                room.current = r
-                run()
-              }}
-              onAct={(a) => actSound(a, still())}
-              onStep={(e) => stepSound(e, still())}
-            />
+            <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} />
           </div>
           <div className="flex flex-wrap items-center justify-center gap-3">
             <GlassButton size="lg" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={PlayIcon} />} onClick={run}>
               演示
             </GlassButton>
             <GlassTabs aria-label="人数" size="lg" value={String(size) as '2' | '3' | '4'} onValueChange={(v) => setSize(Number(v) as 2 | 3 | 4)} options={SIZES.map((n) => ({ value: String(n) as '2' | '3' | '4', label: `${n} 人` }))} />
+            <GlassTabs aria-label="速度" size="lg" value={speed} onValueChange={setSpeed} options={SPEEDS.map((v) => ({ value: v, label: v === '1' ? '原速' : `${v}×` }))} />
             <Switch label="音效" size="md" theme="dark" checked={hasSound} onChange={setHasSound} />
           </div>
           {error && <p className="text-[15px] text-amber-300">{error}</p>}

@@ -860,8 +860,10 @@ export class Table {
     if (this.phase !== 'play') return
     const a = SKILLS[skill]
     if (isRule(a.verb)) {
-      // Cast again while in force, it lasts from this casting instead.
-      this.inForce = [...this.inForce.filter((e) => e.skill !== skill), { skill, caster: o, isLasting: !!a.isLasting }]
+      // Each rule it makes is in force as the card that makes it alone would put it (all of them: the cards of each
+      // rule it holds); cast again while in force, a rule lasts from this casting instead.
+      const made = a.verb === 'allRules' ? SKILL_KEYS.filter((k) => SKILLS[k].isLasting && (ALL_RULES as readonly Verb[]).includes(SKILLS[k].verb)) : [skill]
+      this.inForce = [...this.inForce.filter((e) => !made.includes(e.skill)), ...made.map((k) => ({ skill: k, caster: o, isLasting: !!SKILLS[k].isLasting }))]
       this.emit('effect', { seat: o, skill, card })
       return
     }

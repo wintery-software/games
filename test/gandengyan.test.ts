@@ -723,5 +723,16 @@ describe('the rules in force', () => {
     play(t, 2, '7')
     expect(t.snap().inForce).not.toContain('parityParadox')
   })
+
+  test('所有悖论 puts each paradox in force by itself, and one already in force lasts from this casting', () => {
+    const t = tableOf(['5 9 K parityParadox', '6 J Q allParadox', '7 8 A'], '10 10 10 10')
+    cast(t, 0, 'parityParadox')
+    play(t, 0, '5')
+    cast(t, 1, 'allParadox')
+    const s = t.snap()
+    expect([...s.inForce].sort()).toEqual(['causeParadox', 'countParadox', 'orderParadox', 'parityParadox'])
+    expect(new Set(s.inForceCasters)).toEqual(new Set([1]))
+    expect(turnsLeft(s, s.inForce.indexOf('parityParadox'))).toBe(3)
+  })
 })
 
