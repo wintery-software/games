@@ -5,7 +5,7 @@
 // for when someone is nearly out.
 
 import type { Card } from '../deck'
-import { isSkill, isWild, readAs, value, type Combo, type Kind, type Piece, type Skill, type Table } from './game'
+import { isSkill, isWild, readAs, value, type Combo, type Kind, type Piece, type Rule, type Skill, type Table } from './game'
 import { SKILLS } from './skills'
 
 /** A hand's playing cards: the natural ones by value (index: value, 3 to 15), and its jokers. */
@@ -53,12 +53,12 @@ function make(h: Held, kind: Kind, top: number, size: number, wilds: number): Ca
  * player would think of first first: beating a play, its own kind before the bombs, each without jokers before
  * with; leading, the plays of the most cards first.
  */
-export function playsOf(hand: readonly Piece[], against: Combo | null, loose = false): Card[][] {
+export function playsOf(hand: readonly Piece[], against: Combo | null, rule: Rule = {}): Card[][] {
   const h = held(hand)
   const out: Card[][] = []
   const seen = new Set<string>()
   const add = (cards: Card[] | null) => {
-    if (!cards || !readAs(cards, against, loose)) return
+    if (!cards || !readAs(cards, against, rule)) return
     const key = cards
       .map((c) => c.id)
       .sort((a, b) => a - b)
@@ -91,7 +91,7 @@ export function playsOf(hand: readonly Piece[], against: Combo | null, loose = f
 /** Every play seat s may make now (see playsOf). */
 export function options(table: Table, s: number): Card[][] {
   if (table.phase !== 'play' || table.turn !== s) return []
-  return playsOf(table.hands[s], table.against, table.hasLeeway)
+  return playsOf(table.hands[s], table.against, table.rule)
 }
 
 const wildsIn = (cards: readonly Card[]) => cards.filter(isWild).length
@@ -109,7 +109,7 @@ export function botMove(table: Table, s: number): Card[] | null {
   if (!all.length) return null
   const hand = table.hands[s].filter((c) => !isSkill(c))
   const against = table.against
-  const read = (cards: Card[]) => readAs(cards, against, table.hasLeeway) as Combo
+  const read = (cards: Card[]) => readAs(cards, against, table.rule) as Combo
   // Out with it, if it is every playing card left.
   const out = all.find((cards) => cards.length === hand.length)
   if (out) return out
@@ -160,7 +160,7 @@ function castWorth(table: Table, s: number, card: Skill) {
     case 'lawBreak': {
       // Worth it when it lets a play through that would not have gone.
       if (!table.against || table.hasLeeway) return shed
-      return !playsOf(hand, table.against).length && playsOf(hand, table.against, true).length ? 70 : shed
+      return !playsOf(hand, table.against, table.rule).length && playsOf(hand, table.against, { ...table.rule, isLoose: true }).length ? 70 : shed
     }
     case 'arcaneBlast':
       return others.some((t) => table.boards[t].length) ? 40 : shed
@@ -168,6 +168,18 @@ function castWorth(table: Table, s: number, card: Skill) {
       return others.some((t) => table.secrets[t].length) ? 40 : shed
     case 'doomsday':
       return others.reduce((n, t) => n + table.boards[t].length, 0) >= 2 ? 60 : shed
+    case 'parityParadox':
+    case 'countParadox':
+      return table.paradoxes.includes(card.skill) ? 0 : 15
+    case 'orderParadox':
+    case 'allParadox': {
+      // Worth it when turning the order round lets a play through that would not have gone.
+      if (!table.against || table.rule.isInverted) return 0
+      return !playsOf(hand, table.against, table.rule).length && playsOf(hand, table.against, { ...table.rule, isInverted: true }).length ? 70 : 0
+    }
+    case 'causeParadox':
+      // (Leading, it is likelier to win the trick.)
+      return !table.against && !table.paradoxes.includes(card.skill) ? 35 : 0
     default:
       return 0
   }
@@ -212,7 +224,7 @@ export function playBot(table: Table, s: number) {
 }
 
 /** The largest play among these cards that may be made over `against`: the most cards, then the highest (null: none). */
-export function largestPlay(among: readonly Card[], against: Combo | null, loose = false): Card[] | null {
-  const top = (cards: Card[]) => readAs(cards, against, loose)?.top ?? 0
-  return playsOf(among, against, loose).sort((a, b) => b.length - a.length || top(b) - top(a))[0] ?? null
+export function largestPlay(among: readonly Card[], against: Combo | null, rule: Rule = {}): Card[] | null {
+  const top = (cards: Card[]) => readAs(cards, against, rule)?.top ?? 0
+  return playsOf(among, against, rule).sort((a, b) => b.length - a.length || top(b) - top(a))[0] ?? null
 }

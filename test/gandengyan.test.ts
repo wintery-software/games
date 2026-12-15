@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { botMove, largestPlay, options, playBot, playsOf } from '../src/cards/gandengyan/bot'
 import { type Card, type Rank } from '../src/cards/deck'
 import { seeded } from '../src/shared/random'
-import { BASE, DECK_SIZE, HAND, Table, beats, hidden, hiddenEvent, inOrder, isSkill, newDeck, readAs, readings, sortHand, value, type Combo, type Piece } from '../src/cards/gandengyan/game'
+import { BASE, DECK_SIZE, HAND, Table, beats, hidden, hiddenEvent, inOrder, isSkill, newDeck, readAs, readings, sortHand, value, type Combo, type Piece, type Rule } from '../src/cards/gandengyan/game'
 import { ENERGY_MAX, SKILLS, SKILL_KEYS, isSkillKey, type SkillKey } from '../src/cards/gandengyan/skills'
 
 let nextId = 1000
@@ -23,7 +23,7 @@ function cards(names: string): Piece[] {
 }
 
 const poker = (names: string) => cards(names) as Card[]
-const read = (names: string, against?: Combo | null, loose?: boolean) => readAs(poker(names), against, loose)
+const read = (names: string, against?: Combo | null, rule?: Rule) => readAs(poker(names), against, rule)
 
 /**
  * A table of `hands.length` seats mid-deal, each seat's hand given, seat 0 to move and lead; `deck`: the cards
@@ -118,9 +118,9 @@ describe('the plays', () => {
   })
 
   test('法则崩坏: any higher play of the kind', () => {
-    expect(read('9', read('5'), true)).toMatchObject({ kind: 'single', top: 9 })
-    expect(read('5', read('9'), true)).toBeNull()
-    expect(read('7 8 9', read('3 4 5'), true)).toMatchObject({ kind: 'straight', top: 9 })
+    expect(read('9', read('5'), { isLoose: true })).toMatchObject({ kind: 'single', top: 9 })
+    expect(read('5', read('9'), { isLoose: true })).toBeNull()
+    expect(read('7 8 9', read('3 4 5'), { isLoose: true })).toMatchObject({ kind: 'straight', top: 9 })
   })
 
   test('a play lies highest first, each joker where its card would be', () => {
@@ -447,6 +447,81 @@ describe('the secrets', () => {
     expect(t.secrets[0]).toHaveLength(1)
   })
 
+  test('the curses on points: 偶数, 质数, 合数; A is 1, neither prime nor composite', () => {
+    const t = tableOf(['4 9', '5 6 7 8 A', '3'], '10 J Q K 10 J Q K')
+    withSecret(t, 0, 'evenCurse')
+    withSecret(t, 0, 'primeCurse')
+    play(t, 0, '4')
+    play(t, 1, '5')
+    // 5: prime, not even.
+    expect(t.hands[1]).toHaveLength(4 + 2)
+    expect(t.secrets[0].map((c) => c.skill)).toEqual(['evenCurse'])
+    const a = tableOf(['K 9', 'A 7 8', '3'], '10 J Q')
+    withSecret(a, 0, 'compositeCurse')
+    withSecret(a, 0, 'primeCurse')
+    play(a, 0, 'K')
+    play(a, 1, 'A')
+    expect(a.secrets[0]).toHaveLength(2)
+  })
+
+  test('the curses on the number of cards: 单数, 双数', () => {
+    const t = tableOf(['4 4 9', '5 5 7 8', '3'], '10 J Q K')
+    withSecret(t, 0, 'singleCurse')
+    withSecret(t, 0, 'doubleCurse')
+    play(t, 0, '4 4')
+    play(t, 1, '5 5')
+    expect(t.hands[1]).toHaveLength(2 + 2)
+    expect(t.secrets[0].map((c) => c.skill)).toEqual(['singleCurse'])
+  })
+
+  test('人头诅咒 and 连号诅咒: on any other player', () => {
+    const t = tableOf(['3 4 5 9', '6 7', '8'], '10 J Q K 10 J')
+    withSecret(t, 2, 'runCurse')
+    play(t, 0, '3 4 5')
+    expect(t.hands[0]).toHaveLength(1 + 3)
+    const r = tableOf(['Q 9', '6 7', '8'], '10 J')
+    withSecret(r, 2, 'royalCurse')
+    play(r, 0, 'Q')
+    expect(r.hands[0]).toHaveLength(1 + 2)
+  })
+
+  test('奇偶悖论 and 单双悖论 turn the curses round till the trick ends', () => {
+    const t = tableOf(['4 9 parityParadox countParadox', '5 6 7 8', '3'], '10 J Q K 10 J')
+    withSecret(t, 0, 'evenCurse')
+    withSecret(t, 0, 'doubleCurse')
+    cast(t, 0, 'parityParadox')
+    cast(t, 0, 'countParadox')
+    expect(t.paradoxes).toEqual(['parityParadox', 'countParadox'])
+    play(t, 0, '4')
+    play(t, 1, '5')
+    // 5 counts as even, one card as an even number of cards: 1 + 2.
+    expect(t.hands[1]).toHaveLength(3 + 3)
+    t.pass(2)
+    t.pass(0)
+    expect(t.paradoxes).toEqual([])
+  })
+
+  test('大小悖论: to follow, the same kind one lower', () => {
+    const t = tableOf(['9 K orderParadox', '8 10 2', '3'], '10 J Q K')
+    cast(t, 0, 'orderParadox')
+    play(t, 0, '9')
+    expect(t.canPlay(1, ids(t, 1, '10'))).toBe(false)
+    expect(t.canPlay(1, ids(t, 1, '2'))).toBe(false)
+    expect(play(t, 1, '8')).toBe(true)
+  })
+
+  test('因果悖论: the winner draws two, the rest none; 万象悖论: every paradox', () => {
+    const t = tableOf(['9 K causeParadox', '5 6', '3 4'], 'J Q A')
+    cast(t, 0, 'causeParadox')
+    play(t, 0, 'K')
+    t.pass(1)
+    t.pass(2)
+    expect([t.hands[0].length, t.hands[1].length, t.hands[2].length]).toEqual([1 + 2, 2, 2])
+    const all = tableOf(['9 K allParadox', '8 10', '3'], '')
+    cast(all, 0, 'allParadox')
+    expect(all.rule.isInverted).toBe(true)
+  })
+
   test('绝对防御: the bomb comes to nothing and is a pass', () => {
     const t = tableOf(['5 9', '6 6 6 7', '3'], '10 J Q')
     withSecret(t, 2, 'absoluteDefense')
@@ -521,7 +596,7 @@ describe('the robots', () => {
     expect(single).toEqual(['6', '2', '4 4 4'])
     const pair = playsOf(hand, read('5 5')).map(names)
     expect(pair).toEqual(['6 6', '2 2', '4 4 4'])
-    expect(playsOf(hand, read('8'), true).map(names)).toEqual(['9', '2', '4 4 4'])
+    expect(playsOf(hand, read('8'), { isLoose: true }).map(names)).toEqual(['9', '2', '4 4 4'])
   })
 
   test('the largest play among some cards', () => {

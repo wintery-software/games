@@ -36,6 +36,18 @@ export type SkillKey =
   | 'absoluteDefense'
   | 'mirror'
   | 'deathTrap'
+  | 'evenCurse'
+  | 'singleCurse'
+  | 'doubleCurse'
+  | 'primeCurse'
+  | 'compositeCurse'
+  | 'royalCurse'
+  | 'runCurse'
+  | 'parityParadox'
+  | 'countParadox'
+  | 'orderParadox'
+  | 'causeParadox'
+  | 'allParadox'
 
 export type SkillInfo = {
   kind: SkillKind
@@ -88,7 +100,26 @@ export const SKILLS: Record<SkillKey, SkillInfo> = {
   absoluteDefense: { kind: 'secret', name: '绝对防御', text: '对手打出炸弹时，炸弹无效并退回其手牌，视为过牌。', cost: 3, rarity: 'rare', copies: 2 },
   mirror: { kind: 'secret', name: '镜像反射', text: '对手的技能牌以你为目标时，改为对其自身生效。', cost: 2, rarity: 'rare', copies: 2 },
   deathTrap: { kind: 'secret', name: '绝命陷阱', text: '对手出牌后仅剩 1 张牌时，其摸 2 张牌。', cost: 3, rarity: 'epic', copies: 2 },
+
+  // The curses: traps sprung by what a play's points (its highest card: A is 1, J 11, Q 12, K 13) or its number of cards are.
+  evenCurse: { kind: 'secret', name: '偶数诅咒', text: '下家打出偶数点时，其摸 1 张牌。', cost: 1, rarity: 'common', copies: 2 },
+  singleCurse: { kind: 'secret', name: '单数诅咒', text: '下家打出单数张牌时，其摸 1 张牌。', cost: 1, rarity: 'common', copies: 2 },
+  doubleCurse: { kind: 'secret', name: '双数诅咒', text: '下家打出双数张牌时，其摸 2 张牌。', cost: 2, rarity: 'rare', copies: 2 },
+  primeCurse: { kind: 'secret', name: '质数诅咒', text: '下家打出质数点时，其摸 2 张牌。', cost: 2, rarity: 'rare', copies: 2 },
+  compositeCurse: { kind: 'secret', name: '合数诅咒', text: '下家打出合数点时，其摸 2 张牌。', cost: 2, rarity: 'rare', copies: 2 },
+  royalCurse: { kind: 'secret', name: '人头诅咒', text: '对手打出 J、Q 或 K 时，其摸 2 张牌。', cost: 3, rarity: 'epic', copies: 1 },
+  runCurse: { kind: 'secret', name: '连号诅咒', text: '对手打出顺子或连对时，其摸 3 张牌。', cost: 3, rarity: 'epic', copies: 1 },
+
+  // The paradoxes: spells that turn a rule round till the trick ends.
+  parityParadox: { kind: 'spell', name: '奇偶悖论', text: '本轮内，奇数点与偶数点互换。', cost: 1, rarity: 'common', copies: 2 },
+  countParadox: { kind: 'spell', name: '单双悖论', text: '本轮内，单数张与双数张互换。', cost: 1, rarity: 'common', copies: 2 },
+  orderParadox: { kind: 'spell', name: '大小悖论', text: '本轮内，跟牌须为同牌型且小 1 点。', cost: 3, rarity: 'rare', copies: 2 },
+  causeParadox: { kind: 'spell', name: '因果悖论', text: '本轮结束时，赢家摸 2 张牌，其他玩家不摸牌。', cost: 4, rarity: 'epic', copies: 1 },
+  allParadox: { kind: 'spell', name: '万象悖论', text: '本轮内，所有悖论同时生效。', cost: 6, rarity: 'legendary', copies: 1 },
 }
+
+/** The paradoxes, each in force from its casting till the trick ends. */
+export const PARADOXES: readonly SkillKey[] = ['parityParadox', 'countParadox', 'orderParadox', 'causeParadox', 'allParadox']
 
 export const SKILL_KEYS = Object.keys(SKILLS) as SkillKey[]
 

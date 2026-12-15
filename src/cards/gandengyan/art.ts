@@ -131,62 +131,77 @@ type Eyes = 'open' | 'wide' | 'shut' | 'shades' | 'cross'
 type Bean = { eyes?: Eyes; /** Each arm's angle, in degrees down from straight out (none: at its side). */ left?: number; right?: number; arms?: boolean; legs?: boolean; look?: number }
 
 /**
- * A bean figure standing on (x, foot), `h` tall: a plain round body of one colour, two short legs, two stub arms,
- * two dots for eyes. Its hands' places are given back, to put things in.
+ * A person standing on (x, foot), drawn to grown-up proportions: a small head, a body, long arms and legs, one
+ * colour, the far side a shade darker. `h` sets the size (the person stands 1.4 h tall; without legs, sitting
+ * behind something, only the body above the hips shows). Its hands' places are given back, to put things in.
  */
 function bean(g: G, x: number, foot: number, h: number, colour: string, o: Bean = {}) {
-  const w = h * 0.62
-  const legs = o.legs === false ? 0 : h * 0.14
-  const top = foot - h
-  const bottom = foot - legs
-  const shoulder = top + h * 0.5
+  const H = h * 1.4
+  const hasLegs = o.legs !== false
+  const top = hasLegs ? foot - H : foot - H * 0.54
+  const head = { x: x + (o.look ?? 0) * H * 0.012, y: top + H * 0.09, r: H * 0.085 }
+  const shoulder = top + H * 0.22
+  const hip = top + H * 0.54
+  const limb = H * 0.085
   const hand = (side: 1 | -1, deg: number | undefined) => {
-    const a = ((deg ?? 62) * Math.PI) / 180
-    const from = { x: x + side * w * 0.42, y: shoulder }
-    return { from, to: { x: from.x + side * Math.cos(a) * h * 0.3, y: from.y + Math.sin(a) * h * 0.3 } }
+    const a = ((deg ?? 75) * Math.PI) / 180
+    const from = { x: x + side * H * 0.13, y: shoulder + limb * 0.5 }
+    return { from, to: { x: from.x + side * Math.cos(a) * H * 0.32, y: from.y + Math.sin(a) * H * 0.32 } }
   }
   const l = hand(-1, o.left)
   const r = hand(1, o.right)
-  if (legs) {
-    line(g, [x - w * 0.2, bottom - 1, x - w * 0.2, foot - h * 0.03], h * 0.13, colour)
-    line(g, [x + w * 0.2, bottom - 1, x + w * 0.2, foot - h * 0.03], h * 0.13, colour)
+  if (hasLegs) {
+    line(g, [x - H * 0.065, hip - limb, x - H * 0.075, foot - limb * 0.45], limb * 1.25, colour)
+    line(g, [x + H * 0.065, hip - limb, x + H * 0.075, foot - limb * 0.45], limb * 1.25, colour)
   }
   if (o.arms !== false) {
-    line(g, [l.from.x, l.from.y, l.to.x, l.to.y], h * 0.13, colour)
-    line(g, [r.from.x, r.from.y, r.to.x, r.to.y], h * 0.13, colour)
+    line(g, [l.from.x, l.from.y, l.to.x, l.to.y], limb, colour)
+    line(g, [r.from.x, r.from.y, r.to.x, r.to.y], limb, colour)
   }
-  box(g, x - w / 2, top, w, bottom - top, w / 2, colour)
-  // Its far side, a shade darker: the body is round.
+  const body = new Path2D()
+  body.moveTo(x - H * 0.17, shoulder + H * 0.03)
+  body.quadraticCurveTo(x - H * 0.17, shoulder - H * 0.035, x - H * 0.1, shoulder - H * 0.035)
+  body.lineTo(x + H * 0.1, shoulder - H * 0.035)
+  body.quadraticCurveTo(x + H * 0.17, shoulder - H * 0.035, x + H * 0.17, shoulder + H * 0.03)
+  body.lineTo(x + H * 0.13, hip)
+  body.quadraticCurveTo(x, hip + H * 0.03, x - H * 0.13, hip)
+  body.closePath()
+  g.fillStyle = colour
+  g.fill(body)
+  box(g, x - H * 0.04, head.y, H * 0.08, shoulder - head.y, 0, colour)
+  disc(g, head.x, head.y, head.r, colour)
+  // The far side, a shade darker: the body and the head are round.
   g.save()
-  rounded(g, x - w / 2, top, w, bottom - top, w / 2)
-  g.clip()
-  box(g, x + w * 0.2, top - 1, w, h, w / 2, 'rgba(11,16,32,0.16)')
+  g.clip(body)
+  g.fillStyle = 'rgba(11,16,32,0.2)'
+  g.fillRect(x + H * 0.05, shoulder - H * 0.05, H * 0.2, hip - shoulder + H * 0.1)
   g.restore()
-  const ex = x + (o.look ?? 0) * w * 0.12
-  const ey = top + h * 0.3
-  const gap = w * 0.19
+  g.save()
+  g.beginPath()
+  g.arc(head.x, head.y, head.r, 0, Math.PI * 2)
+  g.clip()
+  disc(g, head.x + head.r * 0.9, head.y, head.r, 'rgba(11,16,32,0.2)')
+  g.restore()
+  const ey = head.y - head.r * 0.05
+  const ex = head.x + (o.look ?? 0) * head.r * 0.3
+  const gap = head.r * 0.42
   const eyes = o.eyes ?? 'open'
-  if (eyes === 'shades') {
-    box(g, ex - gap - h * 0.09, ey - h * 0.06, gap * 2 + h * 0.18, h * 0.12, h * 0.04, INK)
-  } else if (eyes === 'shut') {
-    arc(g, ex - gap, ey, h * 0.045, 0.15 * Math.PI, 0.85 * Math.PI, h * 0.03, INK)
-    arc(g, ex + gap, ey, h * 0.045, 0.15 * Math.PI, 0.85 * Math.PI, h * 0.03, INK)
-  } else if (eyes === 'cross') {
+  if (eyes === 'shades') box(g, ex - head.r * 0.85, ey - head.r * 0.22, head.r * 1.7, head.r * 0.44, head.r * 0.15, INK)
+  else if (eyes === 'cross')
     for (const s of [-1, 1]) {
       const cx = ex + s * gap
-      line(g, [cx - h * 0.035, ey - h * 0.035, cx + h * 0.035, ey + h * 0.035], h * 0.028, INK)
-      line(g, [cx - h * 0.035, ey + h * 0.035, cx + h * 0.035, ey - h * 0.035], h * 0.028, INK)
+      const k = head.r * 0.2
+      line(g, [cx - k, ey - k, cx + k, ey + k], head.r * 0.12, INK)
+      line(g, [cx - k, ey + k, cx + k, ey - k], head.r * 0.12, INK)
     }
-  } else if (eyes === 'wide') {
+  else if (eyes === 'wide')
     for (const s of [-1, 1]) {
-      disc(g, ex + s * gap, ey, h * 0.065, WHITE)
-      disc(g, ex + s * gap, ey, h * 0.03, INK)
+      disc(g, ex + s * gap, ey, head.r * 0.26, WHITE)
+      disc(g, ex + s * gap, ey, head.r * 0.12, INK)
     }
-  } else {
-    disc(g, ex - gap, ey, h * 0.038, INK)
-    disc(g, ex + gap, ey, h * 0.038, INK)
-  }
-  return { left: l.to, right: r.to, top, w }
+  else if (eyes === 'shut') for (const s of [-1, 1]) line(g, [ex + s * gap - head.r * 0.16, ey, ex + s * gap + head.r * 0.16, ey], head.r * 0.1, INK)
+  else for (const s of [-1, 1]) disc(g, ex + s * gap, ey, head.r * 0.13, INK)
+  return { left: l.to, right: r.to, top, w: H * 0.34, head }
 }
 
 /** A playing card, small, its corners round. */
@@ -348,16 +363,6 @@ function flame(g: G, x: number, y: number, h: number, outer = FIRE, inner = YELL
   }
 }
 
-/** A hood over a bean: a pointed cowl from its top, `h` its height. */
-function hood(g: G, x: number, top: number, w: number, h: number, fill: string) {
-  g.beginPath()
-  g.moveTo(x, top - w * 0.45)
-  g.quadraticCurveTo(x + w * 0.75, top, x + w * 0.62, top + h)
-  g.lineTo(x - w * 0.62, top + h)
-  g.quadraticCurveTo(x - w * 0.75, top, x, top - w * 0.45)
-  g.fillStyle = fill
-  g.fill()
-}
 
 /** A shield: a heater's outline, w wide, its top at y. */
 function shield(g: G, x: number, y: number, w: number, fill: string, mark: string) {
@@ -375,6 +380,147 @@ function shield(g: G, x: number, y: number, w: number, fill: string, mark: strin
   g.stroke()
   line(g, [x, y + w * 0.15, x, y + w * 1.05], w * 0.09, mark)
   line(g, [x - w * 0.32, y + w * 0.45, x + w * 0.32, y + w * 0.45], w * 0.09, mark)
+}
+
+/** A number written in blood: dark red, a drip or two running down from it. */
+function blood(g: G, n: string, x: number, y: number, size: number) {
+  glow(g, x, y, size * 0.9, BLOOD, 0.45)
+  word(g, n, x, y, size, '#dc2626', 900)
+  line(g, [x - size * 0.12, y + size * 0.3, x - size * 0.12, y + size * 0.75], size * 0.09, '#b91c1c')
+  disc(g, x - size * 0.12, y + size * 0.78, size * 0.08, '#b91c1c')
+}
+
+/** A hand of bone reaching up out of the ground at x, h tall. */
+function claw(g: G, x: number, h: number, lean: number) {
+  const y = GROUND
+  const top = y - h
+  line(g, [x, y, x + lean * 0.5, top + h * 0.35], h * 0.1, '#d6d3d1')
+  for (const [dx, k] of [
+    [-0.18, 0.9],
+    [-0.06, 1],
+    [0.06, 0.95],
+    [0.18, 0.75],
+  ])
+    line(g, [x + lean * 0.5 + dx * h * 0.5, top + h * 0.35, x + lean + dx * h, top + h * (1 - k) * 0.6, x + lean * 1.2 + dx * h * 1.1, top], h * 0.045, '#e7e5e4')
+}
+
+/** A skull, its middle at (x, y), r round. */
+function skull(g: G, x: number, y: number, r: number) {
+  disc(g, x, y, r, '#e7e5e4')
+  box(g, x - r * 0.55, y + r * 0.5, r * 1.1, r * 0.7, r * 0.2, '#e7e5e4')
+  for (const s of [-1, 1]) {
+    disc(g, x + s * r * 0.38, y + r * 0.05, r * 0.26, INK)
+    disc(g, x + s * r * 0.38, y + r * 0.05, r * 0.08, BLOOD)
+  }
+  shape(g, [x, y + r * 0.3, x - r * 0.12, y + r * 0.52, x + r * 0.12, y + r * 0.52], INK)
+  for (let i = -2; i <= 2; i++) line(g, [x + i * r * 0.18, y + r * 0.82, x + i * r * 0.18, y + r * 1.1], r * 0.05, INK)
+}
+
+/** A dagger, point down, its point at (x, tip), `size` its scale. */
+function dagger(g: G, x: number, hilt: number, tip: number, size: number) {
+  shape(g, [x - size * 0.7, hilt + 1, x + size * 0.7, hilt + 1, x, tip], STEEL)
+  line(g, [x, hilt + 1.4, x, tip - 1], 0.25, '#94a3b8')
+  line(g, [x - size * 2, hilt + 1, x + size * 2, hilt + 1], size * 0.6, '#78350f')
+  line(g, [x, hilt - 3, x, hilt + 1], size * 0.7, '#451a03')
+  disc(g, x, hilt - 3.4, size * 0.55, '#ca8a04')
+}
+
+/** A candle on the ground, lit. */
+function candle(g: G, x: number, foot: number, h: number) {
+  box(g, x - h * 0.15, foot - h, h * 0.3, h, h * 0.05, '#e7e5e4')
+  glow(g, x, foot - h - h * 0.25, h * 0.9, '#fbbf24', 0.6)
+  flame(g, x, foot - h, h * 0.45)
+}
+
+/** The victim of a curse on numbers: the numbers over them in blood, bone hands coming up round them. */
+function hexed(g: G, numbers: readonly string[], colour: string) {
+  g.fillStyle = 'rgba(69,10,10,0.45)'
+  g.fillRect(-4, 0, 52, GROUND)
+  glow(g, 21.5, 24, 19, BLOOD, 0.45)
+  runes(g, 21.5, GROUND - 0.5, 15, '#f87171', 0.3)
+  bean(g, 21.5, GROUND, 15, colour, { eyes: 'wide', left: -60, right: -60 })
+  claw(g, 9, 9, 2)
+  claw(g, 34, 10, -2)
+  claw(g, 15, 6, 1)
+  claw(g, 28.5, 6.5, -1)
+  numbers.forEach((n, i) => {
+    const a = Math.PI + 0.35 + (i / (numbers.length - 1)) * (Math.PI - 0.7)
+    blood(g, n, 21.5 + Math.cos(a) * 16, 16 + Math.sin(a) * 11, 5.4)
+  })
+}
+
+/** A blackboard, its top left at (x, y). */
+function board(g: G, x: number, y: number, w: number, h: number) {
+  box(g, x - 0.8, y - 0.8, w + 1.6, h + 1.6, 0.6, '#78350f')
+  box(g, x, y, w, h, 0.3, '#14532d')
+}
+
+/** A scientist: a person in a white coat, wild grey hair, round glasses. */
+function scientist(g: G, x: number, foot: number, h: number, arms: { left?: number; right?: number } = {}) {
+  const b = bean(g, x, foot, h, '#e2e8f0', { eyes: 'open', ...arms })
+  const H = h * 1.4
+  // The coat's dark collar and the shirt under it.
+  shape(g, [x - H * 0.04, b.top + H * 0.17, x + H * 0.04, b.top + H * 0.17, x, b.top + H * 0.33], '#0f172a')
+  line(g, [x, b.top + H * 0.33, x, b.top + H * 0.6], 0.25, '#94a3b8')
+  // The head: skin, wild hair round it, glasses.
+  disc(g, b.head.x, b.head.y, b.head.r, '#fcd9b6')
+  for (let i = 0; i < 9; i++) {
+    const a = Math.PI * (0.95 + (i / 8) * 1.1)
+    line(g, [b.head.x + Math.cos(a) * b.head.r * 0.8, b.head.y + Math.sin(a) * b.head.r * 0.8, b.head.x + Math.cos(a) * b.head.r * 1.55, b.head.y + Math.sin(a) * b.head.r * 1.55], b.head.r * 0.32, '#cbd5e1')
+  }
+  for (const s of [-1, 1]) {
+    arc(g, b.head.x + s * b.head.r * 0.42, b.head.y, b.head.r * 0.3, 0, Math.PI * 2, b.head.r * 0.1, INK)
+    disc(g, b.head.x + s * b.head.r * 0.42, b.head.y, b.head.r * 0.1, INK)
+  }
+  for (const hand of [b.left, b.right]) disc(g, hand.x, hand.y, H * 0.035, '#fcd9b6')
+  return b
+}
+
+/** A serpent in a ring, its tail in its mouth: the end that is its own beginning. */
+function ouroboros(g: G, x: number, y: number, r: number, body: string, belly: string) {
+  arc(g, x, y, r, -0.38 * Math.PI, 1.42 * Math.PI, r * 0.28, body)
+  arc(g, x, y, r, -0.38 * Math.PI, 1.42 * Math.PI, r * 0.08, belly)
+  for (let i = 0; i < 14; i++) {
+    const a = -0.38 * Math.PI + (i / 13) * 1.8 * Math.PI
+    disc(g, x + Math.cos(a) * r, y + Math.sin(a) * r, r * 0.05, body)
+  }
+  // The head at the top, its jaws round the tail's tip.
+  const hx = x + Math.cos(-0.5 * Math.PI) * r
+  const hy = y + Math.sin(-0.5 * Math.PI) * r
+  g.beginPath()
+  g.ellipse(hx + r * 0.12, hy, r * 0.32, r * 0.22, 0, 0, Math.PI * 2)
+  g.fillStyle = body
+  g.fill()
+  shape(g, [hx + r * 0.35, hy - r * 0.05, hx + r * 0.6, hy - r * 0.2, hx + r * 0.55, hy + r * 0.12], body)
+  disc(g, hx + r * 0.2, hy - r * 0.08, r * 0.06, '#fde047')
+  line(g, [hx - r * 0.45, hy + r * 0.02, hx - r * 0.2, hy], r * 0.14, body)
+}
+
+type Figure = ReturnType<typeof bean>
+
+/** A long robe over a person, from the shoulders to the ground. */
+function robe(g: G, b: Figure, fill: string) {
+  const { x } = b.head
+  const top = b.head.y + b.head.r * 1.4
+  const foot = b.top + (b.head.y - b.top) / 0.09
+  shape(g, [x - b.w * 0.45, top, x + b.w * 0.45, top, x + b.w * 0.75, foot, x - b.w * 0.75, foot], fill)
+}
+
+/** A pointed hood over a person's head, the face in it dark, two eyes burning there. */
+function cowl(g: G, b: Figure, fill: string, eye: string) {
+  const { x, y, r } = b.head
+  g.beginPath()
+  g.moveTo(x, y - r * 2.2)
+  g.quadraticCurveTo(x + r * 1.9, y - r * 0.6, x + r * 1.7, y + r * 1.9)
+  g.lineTo(x - r * 1.7, y + r * 1.9)
+  g.quadraticCurveTo(x - r * 1.9, y - r * 0.6, x, y - r * 2.2)
+  g.fillStyle = fill
+  g.fill()
+  g.beginPath()
+  g.ellipse(x, y + r * 0.3, r * 0.95, r * 1.15, 0, 0, Math.PI * 2)
+  g.fillStyle = '#020617'
+  g.fill()
+  eyes(g, x, y + r * 0.1, r * 0.4, r * 0.16, eye)
 }
 
 const PICTURES: Record<SkillKey, (g: G) => void> = {
@@ -469,19 +615,21 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
   },
   // 奥术爆破: a mage throws out a ring of arcane fire; small beans tumble away.
   arcaneBlast(g) {
-    glow(g, 21.5, 22, 18, '#8b5cf6', 0.55)
-    arc(g, 21.5, 22, 13, 0, Math.PI * 2, 1.2, ARCANE)
-    arc(g, 21.5, 22, 9, 0, Math.PI * 2, 0.6, '#ddd6fe')
-    hood(g, 21.5, 14, 9.8, 6.5, '#4c1d95')
-    bean(g, 21.5, GROUND, 15, '#c4b5fd', { eyes: 'wide', left: -50, right: -50 })
-    hood(g, 21.5, 13.2, 9.8, 4.2, '#5b21b6')
+    glow(g, 21.5, 20, 18, '#8b5cf6', 0.55)
+    arc(g, 21.5, 20, 13, 0, Math.PI * 2, 1.2, ARCANE)
+    arc(g, 21.5, 20, 9, 0, Math.PI * 2, 0.6, '#ddd6fe')
+    const b = bean(g, 21.5, GROUND, 17, '#4c1d95', { left: -55, right: -55 })
+    robe(g, b, '#4c1d95')
+    cowl(g, b, '#5b21b6', '#c4b5fd')
+    for (const hand of [b.left, b.right]) {
+      glow(g, hand.x, hand.y, 3, '#c4b5fd', 0.9)
+      spark(g, hand.x, hand.y, 2.2, '#ede9fe')
+    }
     for (const [x, d] of [
-      [4.5, -40],
-      [38.5, 40],
+      [3.5, -50],
+      [39.5, 50],
     ])
-      turned(g, x, 24, d, () => bean(g, x, 28, 7, '#fb923c', { eyes: 'cross', left: -60, right: -60 }))
-    spark(g, 14, 12, 2, '#ddd6fe')
-    spark(g, 29, 12, 2, '#ddd6fe')
+      turned(g, x, 24, d, () => bean(g, x, 29, 8, '#fb923c', { eyes: 'cross', left: -60, right: -60 }))
   },
   // 真视之眼: a great eye opens in the sky; its light finds the trap in the road.
   trueSight(g) {
@@ -539,15 +687,15 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
   },
   // 献祭: a hooded figure feeds two cards to the fire on an altar.
   sacrifice(g) {
-    glow(g, 27, 20, 14, FIRE, 0.55)
-    box(g, 20, 24, 14, 9, 0.6, '#44403c')
-    box(g, 19, 22.5, 16, 2, 0.5, '#57534e')
-    flame(g, 27, 22.5, 11)
-    turned(g, 25, 16, -20, () => smallCard(g, 25, 16, 3.4, '#fde68a'))
-    turned(g, 29.5, 14, 25, () => smallCard(g, 29.5, 14, 3.4, '#fde68a'))
-    bean(g, 10, GROUND, 15, '#1e293b', { eyes: 'shut', left: -50, right: -30 })
-    hood(g, 10, 18, 10, 9, '#7f1d1d')
-    eyes(g, 10, 23, 1.8, 0.55, '#fca5a5')
+    glow(g, 28, 20, 14, FIRE, 0.55)
+    box(g, 21, 24, 14, 9, 0.6, '#44403c')
+    box(g, 20, 22.5, 16, 2, 0.5, '#57534e')
+    flame(g, 28, 22.5, 11)
+    turned(g, 26, 16, -20, () => smallCard(g, 26, 16, 3.4, '#fde68a'))
+    turned(g, 30.5, 14, 25, () => smallCard(g, 30.5, 14, 3.4, '#fde68a'))
+    const b = bean(g, 11, GROUND, 18, '#450a0a', { left: -30, right: -10 })
+    robe(g, b, '#450a0a')
+    cowl(g, b, '#7f1d1d', '#fca5a5')
   },
   // 末日审判: a pillar of fire falls from a red sky; the beans under it are thrown away.
   doomsday(g) {
@@ -617,25 +765,32 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
   },
   // 铁壁守卫: an armoured bean behind a tower shield; a small one hides behind it.
   ironGuard(g) {
-    bean(g, 32, GROUND, 8, '#fde047', { eyes: 'wide', left: -30, right: 40, look: -1 })
-    bean(g, 18, GROUND, 18, '#60a5fa', { eyes: 'shades', left: 30, right: 10 })
-    box(g, 12.4, 14.2, 11.2, 4, 2, STEEL)
-    box(g, 17.4, 11.4, 1.2, 3.6, 0.5, BLOOD)
-    shield(g, 25, 15, 11, '#1d4ed8', '#fde047')
-    spark(g, 37, 13, 2, YELLOW, 6)
+    bean(g, 34, GROUND, 9, '#fde047', { eyes: 'wide', left: 50, right: 70, look: -1 })
+    const b = bean(g, 17, GROUND, 18, '#64748b', { eyes: 'shades', left: 20, right: 15 })
+    // A helmet over the head, its crest red.
+    g.beginPath()
+    g.arc(b.head.x, b.head.y, b.head.r * 1.25, Math.PI, 0)
+    g.lineTo(b.head.x + b.head.r * 1.25, b.head.y + b.head.r * 0.4)
+    g.lineTo(b.head.x - b.head.r * 1.25, b.head.y + b.head.r * 0.4)
+    g.fillStyle = STEEL
+    g.fill()
+    box(g, b.head.x - b.head.r * 0.9, b.head.y - b.head.r * 0.1, b.head.r * 1.8, b.head.r * 0.35, 0.2, INK)
+    box(g, b.head.x - 0.4, b.head.y - b.head.r * 2.1, 0.8, b.head.r * 1.1, 0.4, BLOOD)
+    shield(g, 25, 13, 11, '#1d4ed8', '#fde047')
+    spark(g, 38, 12, 2, YELLOW, 6)
   },
   // 追猎者: a hooded hunter crouched in the dark, its blade drawn.
   stalker(g) {
     glow(g, 20, 22, 12, '#f97316', 0.25)
-    bean(g, 20, GROUND, 14, '#334155', { eyes: 'shut', left: 20, right: -20 })
-    hood(g, 20, 19, 9.5, 9, '#0f172a')
-    eyes(g, 20, 23.5, 1.7, 0.6, '#fb923c')
-    line(g, [27, 22, 34, 13], 0.9, STEEL)
-    line(g, [26, 21, 28.5, 23.5], 0.9, '#78350f')
+    const b = bean(g, 18, GROUND, 17, '#1e293b', { left: 40, right: -15 })
+    robe(g, b, '#0f172a')
+    cowl(g, b, '#0f172a', '#fb923c')
+    line(g, [b.right.x - 1, b.right.y + 1, b.right.x + 5, b.right.y - 8], 0.9, STEEL)
+    line(g, [b.right.x - 1.6, b.right.y + 0.4, b.right.x + 1, b.right.y + 2.4], 0.9, '#78350f')
     for (const [x, d] of [
-      [6, 0],
-      [9.5, 1],
-      [13, 0],
+      [29, 0],
+      [33, 1],
+      [37, 0],
     ])
       box(g, x, GROUND - 0.9 + d * 0.4, 1.4, 0.6, 0.3, '#fb923c88')
   },
@@ -659,44 +814,46 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
   },
   // 清道夫: a masked scavenger hauls the dropped cards off in a sack.
   scavenger(g) {
-    bean(g, 15, GROUND, 15, '#84cc16', { eyes: 'shades', left: 10, right: -30 })
-    box(g, 11, 21.5, 8, 3.6, 1.6, '#334155')
-    disc(g, 15, 24.6, 1.4, '#475569')
+    const b = bean(g, 14, GROUND, 18, '#3f6212', { left: 20, right: -20 })
+    // A gas mask: its glass eyes and the filter.
+    for (const s of [-1, 1]) disc(g, b.head.x + s * b.head.r * 0.42, b.head.y - b.head.r * 0.1, b.head.r * 0.34, '#bef264')
+    disc(g, b.head.x, b.head.y + b.head.r * 0.75, b.head.r * 0.45, '#1c1917')
     g.beginPath()
     g.ellipse(30, 26, 7, 6.5, 0, 0, Math.PI * 2)
-    g.fillStyle = '#a16207'
+    g.fillStyle = '#713f12'
     g.fill()
-    line(g, [26, 20.5, 34, 20.5], 0.8, '#713f12')
+    line(g, [26, 20.5, 34, 20.5], 0.8, '#422006')
+    line(g, [b.right.x, b.right.y, 26, 20.5], 0.7, '#422006')
     for (const [x, y, d] of [
       [28, 17, -20],
       [31.5, 16, 15],
       [36, 10, 40],
     ])
       turned(g, x, y, d, () => smallCard(g, x, y, 3.4))
-    line(g, [21, 19, 25, 20.5], 0.7, '#713f12')
   },
   // 幽影行者: a figure steps out of a pool of shadow, more of it trailing behind.
   shadowWalker(g) {
     g.beginPath()
-    g.ellipse(14, GROUND, 9, 2, 0, 0, Math.PI * 2)
+    g.ellipse(13, GROUND, 9, 2, 0, 0, Math.PI * 2)
     g.fillStyle = '#1e1b4b'
     g.fill()
-    glow(g, 14, GROUND, 9, '#6366f1', 0.4)
+    glow(g, 13, GROUND, 9, '#6366f1', 0.4)
     for (const [x, a] of [
-      [10, 0.2],
-      [16, 0.4],
+      [9, 0.18],
+      [15, 0.35],
     ]) {
       g.globalAlpha = a
-      bean(g, x, GROUND, 14, SHADOW, { eyes: 'shut', left: 20, right: 20 })
+      const ghost = bean(g, x, GROUND, 17, SHADOW, { left: 30, right: 30 })
+      robe(g, ghost, SHADOW)
     }
     g.globalAlpha = 1
-    bean(g, 25, GROUND, 14, '#4338ca', { eyes: 'shut', left: 30, right: -10 })
-    hood(g, 25, 19, 9.5, 8, '#1e1b4b')
-    eyes(g, 25, 23.5, 1.7, 0.6, '#a5b4fc')
+    const b = bean(g, 25, GROUND, 17, '#312e81', { left: 35, right: -15 })
+    robe(g, b, '#1e1b4b')
+    cowl(g, b, '#1e1b4b', '#a5b4fc')
     for (const [x, y] of [
-      [33, 14],
-      [36, 20],
-      [31, 9],
+      [34, 14],
+      [37, 20],
+      [32, 9],
     ])
       disc(g, x, y, 0.6, '#a5b4fc')
   },
@@ -742,19 +899,20 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     g.fillStyle = 'rgba(127,29,29,0.35)'
     g.fillRect(-4, 0, 52, GROUND)
     glow(g, 21.5, 20, 20, BLOOD, 0.55)
-    for (const x of [6, 13, 30, 37]) flame(g, x, GROUND, 7 + (x % 3) * 2, BLOOD, FIRE)
-    const b = bean(g, 21.5, GROUND, 24, '#7f1d1d', { eyes: 'shut', left: -40, right: -40 })
+    for (const x of [5, 12, 31, 38]) flame(g, x, GROUND, 7 + (x % 3) * 2, BLOOD, FIRE)
+    const b = bean(g, 21.5, GROUND, 19, '#7f1d1d', { eyes: 'shut', left: -35, right: -35 })
+    const { x, y, r } = b.head
     for (const s of [-1, 1]) {
       g.beginPath()
-      g.moveTo(21.5 + s * 4.5, b.top + 2)
-      g.quadraticCurveTo(21.5 + s * 11, b.top - 1, 21.5 + s * 9.5, b.top - 7)
-      g.quadraticCurveTo(21.5 + s * 8.5, b.top - 1, 21.5 + s * 2, b.top + 3)
+      g.moveTo(x + s * r * 0.6, y - r * 0.5)
+      g.quadraticCurveTo(x + s * r * 2.6, y - r * 1.2, x + s * r * 2.2, y - r * 3.4)
+      g.quadraticCurveTo(x + s * r * 1.9, y - r * 1.4, x + s * r * 0.1, y - r * 0.9)
       g.fillStyle = '#e7e5e4'
       g.fill()
     }
-    shape(g, [16.5, b.top + 0.5, 17, b.top - 3.5, 19.2, b.top - 1.2, 21.5, b.top - 4.5, 23.8, b.top - 1.2, 26, b.top - 3.5, 26.5, b.top + 0.5], '#fbbf24')
-    eyes(g, 21.5, b.top + 7, 2.8, 0.9, '#fde047')
-    shape(g, [17.5, b.top + 11, 25.5, b.top + 11, 24, b.top + 13, 19, b.top + 13], INK)
+    shape(g, [x - r, y - r * 0.8, x - r * 0.9, y - r * 2, x - r * 0.4, y - r * 1.3, x, y - r * 2.3, x + r * 0.4, y - r * 1.3, x + r * 0.9, y - r * 2, x + r, y - r * 0.8], '#fbbf24')
+    eyes(g, x, y, r * 0.42, r * 0.18, '#fde047')
+    for (const hand of [b.left, b.right]) flame(g, hand.x, hand.y + 0.5, 4, BLOOD, FIRE)
   },
   // 致命狙击: through the scope, the crosshair on a bean; the red dot already on it.
   snipe(g) {
@@ -773,24 +931,6 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     line(g, [21.5, 22, 21.5, 32], 0.4, INK)
     glow(g, 21.5, 23.5, 2.6, BLOOD, 0.9)
     disc(g, 21.5, 23.5, 0.7, BLOOD)
-  },
-  // 奇数诅咒: odd numbers turn in a ring of runes round a bean, the curse on it.
-  oddCurse(g) {
-    glow(g, 21.5, 20, 16, '#d946ef', 0.45)
-    runes(g, 21.5, GROUND - 0.5, 14, '#f0abfc', 0.3)
-    bean(g, 21.5, GROUND, 13, '#fde047', { eyes: 'cross', left: -50, right: -50 })
-    for (const [n, a] of [
-      ['1', -2.6],
-      ['3', -1.9],
-      ['5', -1.2],
-      ['7', -0.5],
-      ['9', 0.2],
-    ] as const) {
-      const x = 21.5 + Math.cos(a) * 15
-      const y = 16 + Math.sin(a) * 11
-      glow(g, x, y, 4, '#e879f9', 0.5)
-      word(g, n, x, y, 6, '#fdf4ff', 800)
-    }
   },
   // 绝对防御: a dome of light over a bean; the bomb thrown at it bounces off.
   absoluteDefense(g) {
@@ -849,6 +989,185 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
       })
     turned(g, 23, 22, 10, () => smallCard(g, 23, 22, 4.4))
     word(g, '!', 35, 10, 10, BLOOD, 900)
+  },
+  // 奇数诅咒: odd numbers burn in the air round a figure; hands of bone come up out of the ground for it.
+  oddCurse(g) {
+    hexed(g, ['1', '3', '5', '7', '9'], '#fde047')
+  },
+  // 偶数诅咒: the even numbers, the same.
+  evenCurse(g) {
+    hexed(g, ['2', '4', '6', '8', '10'], '#93c5fd')
+  },
+  // 质数诅咒: the primes at the points of a star on the ground, a witch in the middle.
+  primeCurse(g) {
+    glow(g, 21.5, 26, 19, BLOOD, 0.4)
+    g.save()
+    g.translate(21.5, GROUND - 1)
+    g.scale(1, 0.32)
+    const star = [0, 1, 2, 3, 4].map((i) => [Math.cos(-Math.PI / 2 + (i * 4 * Math.PI) / 5) * 15, Math.sin(-Math.PI / 2 + (i * 4 * Math.PI) / 5) * 15])
+    line(g, [...star.flat(), star[0][0], star[0][1]], 0.9, BLOOD)
+    arc(g, 0, 0, 16, 0, Math.PI * 2, 0.8, BLOOD)
+    g.restore()
+    const b = bean(g, 21.5, GROUND - 1, 17, '#1c1917', { left: -55, right: -55 })
+    robe(g, b, '#0c0a09')
+    cowl(g, b, '#0c0a09', BLOOD)
+    for (const [n, a] of [
+      ['2', -2.9],
+      ['3', -2.3],
+      ['5', -1.6],
+      ['7', -0.9],
+      ['11', -0.25],
+      ['13', 0.3],
+    ] as const)
+      blood(g, n, 21.5 + Math.cos(a) * 17, 17 + Math.sin(a) * 12, 5)
+  },
+  // 合数诅咒: the composite numbers caged in iron; a mask cracked in two hangs over them.
+  compositeCurse(g) {
+    glow(g, 21.5, 18, 17, '#a21caf', 0.4)
+    box(g, 9, 9, 25, 22, 1, 'rgba(15,23,42,0.6)')
+    ;['4', '6', '8', '9', '10', '12'].forEach((n, i) => blood(g, n, 13 + (i % 3) * 8.5, 15 + Math.floor(i / 3) * 9, 5))
+    for (let x = 9; x <= 34; x += 3.1) line(g, [x, 8, x, 31], 0.55, '#475569')
+    line(g, [8, 8, 35, 8], 1, '#334155')
+    line(g, [8, 31, 35, 31], 1, '#334155')
+    g.beginPath()
+    g.ellipse(21.5, 5, 4, 4.8, 0, 0, Math.PI * 2)
+    g.fillStyle = '#e7e5e4'
+    g.fill()
+    line(g, [21.8, 0.4, 20.6, 3, 22.4, 5.5, 21, 9.7], 0.4, INK)
+    shape(g, [18.8, 4, 20.6, 3.6, 20.4, 5, 19, 5], INK)
+    shape(g, [24.2, 4, 22.4, 3.6, 22.6, 5, 24, 5], INK)
+  },
+  // 单数诅咒: one card, nailed to the ground by a dagger, one candle by it.
+  singleCurse(g) {
+    glow(g, 21.5, 24, 15, BLOOD, 0.45)
+    turned(g, 21.5, 24, -8, () => smallCard(g, 21.5, 24, 8, '#e7e5e4'))
+    word(g, '1', 21.5, 24.6, 6, BLOOD, 900)
+    dagger(g, 21.5, 13, 27, 1)
+    candle(g, 33, GROUND, 6)
+    for (const [x, y] of [
+      [21, 30],
+      [22.6, 31.5],
+    ])
+      disc(g, x, y, 0.6, BLOOD)
+  },
+  // 双数诅咒: two dolls on the ground, a pin through each.
+  doubleCurse(g) {
+    glow(g, 21.5, 24, 17, '#be123c', 0.45)
+    for (const [x, deg] of [
+      [14, -10],
+      [29, 12],
+    ])
+      turned(g, x, 25, deg, () => {
+        const b = bean(g, x, GROUND, 9, '#a8a29e', { eyes: 'cross', left: 10, right: 10 })
+        line(g, [x - 2, b.top + 9, x + 2, b.top + 9], 0.35, '#57534e')
+        line(g, [x + 2.5, b.top + 4, x - 1.5, b.top + 10], 0.45, STEEL)
+        disc(g, x + 2.6, b.top + 3.9, 0.7, BLOOD)
+      })
+    candle(g, 21.5, GROUND, 5)
+  },
+  // 人头诅咒: a crowned skull; the court cards before it torn in two.
+  royalCurse(g) {
+    glow(g, 21.5, 15, 16, '#facc15', 0.3)
+    skull(g, 21.5, 15, 7)
+    shape(g, [15.5, 9.5, 16, 4.5, 18.8, 7.4, 21.5, 3.6, 24.2, 7.4, 27, 4.5, 27.5, 9.5], '#eab308')
+    for (const [x, n, d] of [
+      [8, 'J', -18],
+      [21.5, 'Q', 4],
+      [35, 'K', 20],
+    ] as const)
+      turned(g, x, 28, d, () => {
+        smallCard(g, x - 1, 28, 5.6, '#e7e5e4')
+        word(g, n, x - 1.2, 27.6, 4, BLOOD, 900)
+        line(g, [x + 1.9, 23.8, x + 1, 26, x + 2.2, 28.4, x + 1.2, 32.2], 0.45, '#0b1020')
+      })
+  },
+  // 连号诅咒: a run of cards bound one to the next in chains, a padlock on them.
+  runCurse(g) {
+    glow(g, 21.5, 18, 18, '#7e22ce', 0.45)
+    ;['5', '6', '7', '8', '9'].forEach((n, i) => {
+      const x = 7 + i * 7.2
+      const y = 17 + Math.abs(i - 2) * 2
+      turned(g, x, y, (i - 2) * 9, () => {
+        smallCard(g, x, y, 6, '#e7e5e4')
+        word(g, n, x, y, 4.5, BLOOD, 900)
+      })
+    })
+    line(g, [2, 14, 41, 22], 0.6, '#94a3b8')
+    line(g, [2, 22, 41, 14], 0.6, '#94a3b8')
+    for (let t = 0; t <= 1; t += 0.1) {
+      g.beginPath()
+      g.ellipse(2 + 39 * t, 14 + 8 * t, 0.8, 0.5, 0.2, 0, Math.PI * 2)
+      g.strokeStyle = STEEL
+      g.lineWidth = 0.35
+      g.stroke()
+    }
+    box(g, 19.3, 18.5, 4.4, 3.6, 0.6, '#a16207')
+    arc(g, 21.5, 18.5, 1.5, Math.PI, 0, 0.6, '#ca8a04')
+    disc(g, 21.5, 20.2, 0.5, INK)
+  },
+
+  // The paradoxes: a scientist at the edge of what can be.
+
+  // 奇偶悖论: at the blackboard, a scientist proves the odd even.
+  parityParadox(g) {
+    board(g, 4, 4, 22, 15)
+    word(g, '1 = 2', 15, 9.5, 5, '#f8fafc', 600)
+    word(g, '∴ 奇 ⇄ 偶', 15, 15, 3.4, '#a5f3fc', 600)
+    scientist(g, 33, GROUND, 13, { right: -60, left: 60 })
+    line(g, [27.4, 13, 25, 11], 0.5, '#f8fafc')
+  },
+  // 单双悖论: one card held up comes apart into two the same.
+  countParadox(g) {
+    glow(g, 15, 12, 9, '#22d3ee', 0.5)
+    const b = scientist(g, 29, GROUND, 13, { left: -40 })
+    turned(g, 13, 10, -14, () => smallCard(g, 13, 10, 5.4))
+    turned(g, 18.5, 11, 12, () => smallCard(g, 18.5, 11, 5.4))
+    word(g, '1', 13, 10, 3.6, INK, 800)
+    word(g, '1', 18.5, 11, 3.6, INK, 800)
+    line(g, [b.left.x, b.left.y, 20, 13], 0.3, '#67e8f9')
+    spark(g, 15.8, 10.5, 2.4, '#a5f3fc')
+  },
+  // 大小悖论: stairs that climb round for ever and come back to their foot.
+  orderParadox(g) {
+    glow(g, 21.5, 16, 17, '#22d3ee', 0.35)
+    const step = (x: number, y: number, w: number, d: number, fill: string) => {
+      shape(g, [x, y, x + w, y, x + w + d, y - d * 0.6, x + d, y - d * 0.6], fill)
+      shape(g, [x, y, x + w, y, x + w, y + 1.6, x, y + 1.6], '#334155')
+    }
+    for (let i = 0; i < 4; i++) step(8 + i * 4, 28 - i * 3, 4, 2, '#94a3b8')
+    for (let i = 0; i < 3; i++) step(26 - i * 2, 16 - i * 3 + 9, 4, 2, '#cbd5e1')
+    arc(g, 22, 18, 13, -0.2 * Math.PI, 1.1 * Math.PI, 0.6, '#67e8f9')
+    shape(g, [9.6, 22.5, 8, 19.5, 11.4, 20], '#67e8f9')
+    scientist(g, 33, GROUND, 11, { left: -70 })
+    word(g, '?', 37, 9, 6, '#f8fafc', 800)
+  },
+  // 因果悖论: a triangle that cannot be, and a clock whose hands run back into it.
+  causeParadox(g) {
+    glow(g, 17, 15, 15, '#a78bfa', 0.45)
+    ouroboros(g, 16, 15, 9, '#7c3aed', '#c4b5fd')
+    disc(g, 34, 9, 4, '#f8fafc')
+    arc(g, 34, 9, 4, 0, Math.PI * 2, 0.5, '#7c3aed')
+    line(g, [34, 9, 34, 6.4], 0.5, INK)
+    line(g, [34, 9, 32.2, 10.2], 0.5, INK)
+    arc(g, 34, 9, 6, -0.3 * Math.PI, 0.8 * Math.PI, 0.45, '#c4b5fd')
+    scientist(g, 33, GROUND, 10, { left: -60, right: 30 })
+  },
+  // 万象悖论: the scientist hangs in the air, every paradox turning round them.
+  allParadox(g) {
+    glow(g, 21.5, 17, 20, '#f59e0b', 0.4)
+    arc(g, 21.5, 17, 15, 0, Math.PI * 2, 0.4, '#fcd34d')
+    arc(g, 21.5, 17, 11, 0, Math.PI * 2, 0.3, '#fde68a')
+    ouroboros(g, 7.5, 9, 4, '#b45309', '#fde68a')
+    disc(g, 36, 8, 3, '#f8fafc')
+    line(g, [36, 8, 36, 6], 0.4, INK)
+    line(g, [36, 8, 37.3, 8.8], 0.4, INK)
+    word(g, '1=2', 6.5, 26, 3.4, '#fde68a', 700)
+    word(g, '∞', 37, 26, 6, '#fde68a', 700)
+    scientist(g, 21.5, 30, 13, { left: -40, right: -40 })
+    g.beginPath()
+    g.ellipse(21.5, 31.5, 6, 1.2, 0, 0, Math.PI * 2)
+    g.fillStyle = 'rgba(252,211,77,0.35)'
+    g.fill()
   },
 }
 

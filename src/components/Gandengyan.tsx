@@ -21,7 +21,7 @@ import { largestPlay, playsOf } from '@/cards/gandengyan/bot'
 import { placeOf, type GandengyanRoom, type Place } from '@/cards/gandengyan/room'
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/gandengyan/net'
-import { BASE, BOARD, CAP, SEATS, SECRETS, isSkill, isWild, readAs, type Combo, type Piece, type Snap, type TableEvent } from '@/cards/gandengyan/game'
+import { BASE, BOARD, CAP, SEATS, SECRETS, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Snap, type TableEvent } from '@/cards/gandengyan/game'
 import { ENERGY_MAX, RARITY_NAME, SKILL_KIND_NAME, SKILLS, type SkillKey } from '@/cards/gandengyan/skills'
 import { gandengyanOnline } from '@/cards/gandengyan/online'
 import { CLAIMS, START } from '@/cards/chips'
@@ -356,8 +356,10 @@ export default function Gandengyan() {
     const p = snap.played[snap.lead]
     return p && p !== 'pass' ? p.combo : null
   }, [snap, seat])
-  const loose = !!snap?.hasLeeway
-  const hints = useMemo(() => (myTurn ? playsOf(hand, against, loose) : []), [myTurn, hand, against, loose])
+  const isLoose = !!snap?.hasLeeway
+  const isInverted = !!snap && !!ruleOf(snap).isInverted
+  const rule = useMemo(() => ({ isLoose, isInverted }), [isLoose, isInverted])
+  const hints = useMemo(() => (myTurn ? playsOf(hand, against, rule) : []), [myTurn, hand, against, rule])
   useEffect(() => {
     hint.current = -1
   }, [hints])
@@ -372,7 +374,7 @@ export default function Gandengyan() {
     if (kind === 'secret') return snap.secrets[seat].length < SECRETS && !snap.secrets[seat].some((c) => isSkill(c.card) && c.card.skill === chosenSkill.skill)
     return true
   })()
-  const playable = myTurn && !chosenSkill && chosenCards.length > 0 && !!readAs(chosenCards, against, loose)
+  const playable = myTurn && !chosenSkill && chosenCards.length > 0 && !!readAs(chosenCards, against, rule)
   /** Nothing to lead with (no card but jokers and skill cards): the lead is passed on, for a card drawn. */
   const drawing = !!snap && seat >= 0 && snap.lead < 0 && !hand.some((c) => !isSkill(c) && !isWild(c))
   const mayPass = myTurn && !!snap && (snap.lead >= 0 ? snap.lead !== seat : drawing)
@@ -487,7 +489,7 @@ export default function Gandengyan() {
     const best = largestPlay(
       hand.filter((c): c is Card => !isSkill(c) && s.seen.has(c.id)),
       live ? against : null,
-      loose,
+      rule,
     )
     setChosen(best ? [...s.before.filter((id) => !s.seen.has(id)), ...best.map((c) => c.id)] : s.before)
   }
@@ -580,6 +582,8 @@ export default function Gandengyan() {
           </Pill>
         )}
         {snap && live && snap.times > 1 && <Pill className="tabular-nums">×{Math.min(snap.times, CAP)}</Pill>}
+        {/* The paradoxes in force this trick. */}
+        {snap && live && snap.paradoxes?.map((k) => <Pill key={k}>{SKILLS[k].name}</Pill>)}
         {chips !== null && <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />}
         {mine !== null && (
           <Pill className="rise tabular-nums">

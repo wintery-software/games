@@ -24,7 +24,7 @@
 
 import { JOKERS, RANKS, SUITS, type Card } from '../deck'
 import { seeded } from '../../shared/random'
-import { ENERGY_MAX, SKILLS, SKILL_KEYS, type SkillKey } from './skills'
+import { ENERGY_MAX, PARADOXES, SKILLS, SKILL_KEYS, type SkillKey } from './skills'
 
 export const SEATS = 4
 export const HAND = 5
@@ -100,6 +100,8 @@ export type Snap = {
   hasCast: boolean
   /** The player to move need only play higher this turn (法则崩坏). */
   hasLeeway: boolean
+  /** The paradoxes in force till the trick ends. */
+  paradoxes: SkillKey[]
   /** How many of its coming turns each seat misses. */
   skips: number[]
   /** Each seat's energy, to cast skill cards with: one for each playing card it played this deal, less what it spent. */
@@ -214,21 +216,36 @@ export function readings(cards: readonly Pick<Card, 'rank'>[]): Combo[] {
 }
 
 /** Whether play `a` beats play `b` (`loose`: any higher play of its kind and size does, 法则崩坏). */
-export function beats(a: Combo, b: Combo, loose = false) {
+/** What a play must be to beat another now: any higher one of its kind (法则崩坏), or one lower, not higher (大小悖论). */
+export type Rule = { isLoose?: boolean; isInverted?: boolean }
+
+/** The rule in force at a table, from its state or a snap of it. */
+export function ruleOf(t: { hasLeeway: boolean; paradoxes?: readonly SkillKey[] }): Rule {
+  const p = t.paradoxes ?? []
+  return { isLoose: t.hasLeeway, isInverted: p.includes('orderParadox') || p.includes('allParadox') }
+}
+
+export function beats(a: Combo, b: Combo, rule: Rule = {}) {
   if (a.kind === 'bomb') return b.kind !== 'bomb' || a.size > b.size || (a.size === b.size && a.top > b.top)
   if (b.kind === 'bomb' || a.kind !== b.kind || a.size !== b.size) return false
-  if (loose) return a.top > b.top
+  if (rule.isInverted) return rule.isLoose ? a.top < b.top : a.top === b.top - 1
+  if (rule.isLoose) return a.top > b.top
   return a.top === b.top + 1 || ((a.kind === 'single' || a.kind === 'pair') && a.top === 15 && b.top < 15)
 }
+
+/** A play's points as its highest card says: A is 1, the 2 is 2, J 11, Q 12, K 13. */
+export const pointsOf = (v: number) => (v === 14 ? 1 : v === 15 ? 2 : v)
+const PRIMES = new Set([2, 3, 5, 7, 11, 13])
+const COMPOSITES = new Set([4, 6, 8, 9, 10, 12])
 
 /**
  * The cards as a play made now over `against` (null: a lead): the reading of its kind that beats it, else the
  * bomb that does; leading, the strongest reading. Null: not a play that may be made.
  */
-export function readAs(cards: readonly Pick<Card, 'rank'>[], against?: Combo | null, loose = false): Combo | null {
+export function readAs(cards: readonly Pick<Card, 'rank'>[], against?: Combo | null, rule: Rule = {}): Combo | null {
   const all = readings(cards)
   if (!against) return all[0] ?? null
-  return all.find((c) => c.kind === against.kind && beats(c, against, loose)) ?? all.find((c) => beats(c, against, loose)) ?? null
+  return all.find((c) => c.kind === against.kind && beats(c, against, rule)) ?? all.find((c) => beats(c, against, rule)) ?? null
 }
 
 /**
@@ -265,6 +282,7 @@ export type TableState = {
   lead: number
   hasCast: boolean
   hasLeeway: boolean
+  paradoxes: SkillKey[]
   skips: number[]
   energy: number[]
   times: number
@@ -306,6 +324,7 @@ export class Table {
   lead = -1
   hasCast = false
   hasLeeway = false
+  paradoxes: SkillKey[] = []
   skips: number[] = each(() => 0)
   energy: number[] = each(() => 0)
   times = 1
@@ -326,11 +345,12 @@ export class Table {
     if (state) Object.assign(this, structuredClone(state))
     // (A table kept from before there was energy.)
     this.energy ??= each(() => 0)
+    this.paradoxes ??= []
   }
 
   state(): TableState {
-    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, hasLeeway, skips, energy, times, chips, result, first, plays, stall, nextId } = this
-    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, hasLeeway, skips, energy, times, chips, result, first, plays, stall, nextId })
+    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, hasLeeway, paradoxes, skips, energy, times, chips, result, first, plays, stall, nextId } = this
+    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, hasLeeway, paradoxes, skips, energy, times, chips, result, first, plays, stall, nextId })
   }
 
   snap(): Snap {
@@ -349,6 +369,7 @@ export class Table {
       lead: this.lead,
       hasCast: this.hasCast,
       hasLeeway: this.hasLeeway,
+      paradoxes: this.paradoxes,
       skips: this.skips,
       energy: this.energy,
       cardsLeft: this.hands.map((_, s) => this.cardsLeft(s)),
@@ -394,6 +415,11 @@ export class Table {
   }
 
   /** The play to beat now, if any. */
+  /** What a play must be to beat the one before now. */
+  get rule(): Rule {
+    return ruleOf(this)
+  }
+
   get against(): Combo | null {
     const p = this.lead >= 0 && this.lead !== this.turn ? this.played[this.lead] : null
     return p && p !== 'pass' ? p.combo : null
@@ -456,6 +482,7 @@ export class Table {
     this.lead = -1
     this.hasCast = false
     this.hasLeeway = false
+    this.paradoxes = []
     this.skips = each(() => 0)
     this.energy = each(() => 0)
     this.times = 1
@@ -551,6 +578,9 @@ export class Table {
     } else if (skill === 'lawBreak') {
       this.hasLeeway = true
       this.emit('effect', { seat: s, skill })
+    } else if (PARADOXES.includes(skill)) {
+      if (!this.paradoxes.includes(skill)) this.paradoxes.push(skill)
+      this.emit('effect', { seat: s, skill })
     } else if (skill === 'arcaneBlast') {
       for (const o of this.others(s)) for (const m of [...this.boards[o]]) this.hit(o, m.id, { skill, by: s })
     } else if (skill === 'trueSight') {
@@ -578,14 +608,14 @@ export class Table {
   canPlay(s: number, ids: readonly number[]) {
     if (this.phase !== 'play' || this.turn !== s || !ids.length) return false
     const cards = this.take(s, ids)
-    return !!cards && !!readAs(cards, this.against, this.hasLeeway)
+    return !!cards && !!readAs(cards, this.against, this.rule)
   }
 
   /** Seat s plays the cards with these ids. */
   play(s: number, ids: readonly number[]) {
     if (!this.canPlay(s, ids)) return false
     const taken = sortCards(this.take(s, ids)!)
-    const combo = readAs(taken, this.against, this.hasLeeway)!
+    const combo = readAs(taken, this.against, this.rule)!
     const cards = inOrder(taken, combo)
     if (combo.kind === 'bomb') {
       // 绝对防御: the bomb comes to nothing, its cards kept, and the turn is a pass.
@@ -609,16 +639,37 @@ export class Table {
     if (combo.kind === 'bomb') for (const o of this.others(s)) for (const m of [...this.boards[o]]) this.hit(o, m.id, { by: s })
     // 回声魔像.
     if (combo.kind === 'pair') for (const m of [...this.boards[s]]) if (m.skill === 'echoGolem' && this.next(s) !== s) this.draw(this.next(s), 1, { skill: 'echoGolem', by: s })
-    // The secrets of the player before: 致命狙击, 奇数诅咒.
+    // The secrets of the player before: 致命狙击 and the curses on the play's points and its number of cards.
     const before = this.prev(s)
+    const points = pointsOf(combo.top)
+    const isOddPoints = isOdd(combo.top) !== this.paradox('parityParadox')
+    const isOddCount = cards.length % 2 === 1 !== this.paradox('countParadox')
     if (before !== s) {
-      if (combo.kind === 'single' && this.has(before, 'snipe')) {
-        this.spring(before, 'snipe')
-        this.draw(s, 2, { skill: 'snipe', by: before })
-      }
-      if (isOdd(combo.top) && this.has(before, 'oddCurse')) {
-        this.spring(before, 'oddCurse')
-        this.draw(s, 1, { skill: 'oddCurse', by: before })
+      const traps: [SkillKey, boolean, number][] = [
+        ['snipe', combo.kind === 'single', 2],
+        ['oddCurse', isOddPoints, 1],
+        ['evenCurse', !isOddPoints, 1],
+        ['singleCurse', isOddCount, 1],
+        ['doubleCurse', !isOddCount, 2],
+        ['primeCurse', PRIMES.has(points), 2],
+        ['compositeCurse', COMPOSITES.has(points), 2],
+      ]
+      for (const [skill, isHit, n] of traps)
+        if (isHit && this.has(before, skill)) {
+          this.spring(before, skill)
+          this.draw(s, n, { skill, by: before })
+        }
+    }
+    // The curses any other player may hold: 人头诅咒, 连号诅咒.
+    const curses: [SkillKey, boolean, number][] = [
+      ['royalCurse', points >= 11 && points <= 13, 2],
+      ['runCurse', combo.kind === 'straight' || combo.kind === 'pairs', 3],
+    ]
+    for (const [skill, isHit, n] of curses) {
+      const o = isHit ? this.holder(skill, s) : -1
+      if (o >= 0) {
+        this.spring(o, skill)
+        this.draw(s, n, { skill, by: o })
       }
     }
     // 绝命陷阱.
@@ -706,13 +757,25 @@ export class Table {
   private endTrick(winner: number) {
     for (let t = 0; t < SEATS; t++) this.clearPlayed(t)
     this.lead = -1
+    const isCause = this.paradox('causeParadox')
+    this.paradoxes = []
     this.emit('sweep', { seat: winner })
     for (const o of this.others(winner)) this.strike(o, { by: winner })
     // 清道夫: each still standing throws away its player's lowest playing card.
     for (const t of this.from(winner)) for (const m of [...this.boards[t]]) if (m.skill === 'scavenger') this.discardLowest(t, 1, m.skill)
     if (this.outs(winner)) return
+    // 因果悖论: two for the winner, none for the rest.
+    if (isCause) {
+      this.draw(winner, 2, { skill: 'causeParadox' })
+      return
+    }
     // (幽影行者: none for its player.)
     for (const t of this.from(winner)) if (!this.boards[t].some((m) => m.skill === 'shadowWalker')) this.draw(t, 1)
+  }
+
+  /** Whether this paradox is in force (万象悖论: every one is). */
+  private paradox(skill: SkillKey) {
+    return this.paradoxes.includes(skill) || this.paradoxes.includes('allParadox')
   }
 
   /** A seat's last play goes to the discards as it moves again. */
