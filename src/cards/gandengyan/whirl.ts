@@ -1,6 +1,6 @@
-// The order of play turned round: a whirl of light on the baize round the turn's clock, running the way the turn now
-// goes, for as long as it does. It whips round as the order turns, then runs on; and dies away, slower and slower, once
-// the order is as it was.
+// The order of play turned round: a whirl of light round the turn's clock, running the way the turn now
+// goes, as long as the clock is there. It whips round as it comes, then runs on; and dies away, slower and slower, with the
+// clock.
 
 import * as THREE from 'three'
 
@@ -8,7 +8,7 @@ import { near } from '@/shared/motion'
 
 /** It comes in and goes out (ms). */
 const IN_MS = 620
-const OUT_MS = 900
+const OUT_MS = 520
 /** How far round it goes a second, once it has whipped round; and at first (rad). */
 const PACE = 1.5
 const WHIP = 11
@@ -19,7 +19,7 @@ varying vec2 vAt;
 void main() { vAt = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4( position, 1.0 ); }`
 
 const FRAG = /* glsl */ `
-uniform vec3 colour; uniform float round; uniform float much; uniform float wide; uniform float flash; uniform float time; uniform float way;
+uniform vec3 colour; uniform float round; uniform float much; uniform float wide; uniform float flash; uniform float time;
 varying vec2 vAt;
 float hash( vec2 p ) { vec3 q = fract( vec3( p.xyx ) * 0.1031 ); q += dot( q, q.yzx + 33.33 ); return fract( ( q.x + q.y ) * q.z ); }
 float noise( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( hash( i ), hash( i + vec2( 1, 0 ) ), f.x ), mix( hash( i + vec2( 0, 1 ) ), hash( i + vec2( 1, 1 ) ), f.x ), f.y ); }
@@ -28,7 +28,7 @@ void main() {
   float r = length( vAt );
   // Across it, 0 at its middle; along it, how far behind one of its three heads (0 to 1).
   float d = ( r - wide ) / 0.085;
-  float a = atan( vAt.y * way, vAt.x );
+  float a = atan( vAt.y, vAt.x );
   float p = fract( ( round - a ) / TAU * 3.0 );
   float tail = exp( - p * 3.4 ) * smoothstep( 1.0, 0.9, p );
   // Strands of it, wound about each other, finer towards the end, with sparks running in them.
@@ -57,27 +57,37 @@ export class Whirl {
   readonly mesh: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>
   private since = 0
   private gone: number | null = 0
-  /** Which way it turns (seen from over the table: 1, as the angle from x to z grows). */
-  private way = 1
-
   constructor() {
-    const u = { colour: { value: new THREE.Color() }, round: { value: 0 }, much: { value: 0 }, wide: { value: 1 }, flash: { value: 0 }, time: { value: 0 }, way: { value: 1 } }
+    const u = { colour: { value: new THREE.Color() }, round: { value: 0 }, much: { value: 0 }, wide: { value: 1 }, flash: { value: 0 }, time: { value: 0 } }
     const mat = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })
     this.mesh = new THREE.Mesh(new THREE.RingGeometry(0.5, 1.36, 72, 1).rotateX(-Math.PI / 2), mat)
     this.mesh.renderOrder = 9
     this.mesh.visible = false
   }
 
-  /** The order is turned round (`isOn`), or as it was, from `now` (0: it has been so for long). `p`, `r`: round what, and how far from its middle (mm). */
-  set(isOn: boolean, now: number, p: THREE.Vector3, r: number, way: 1 | -1, colour: string) {
-    this.mesh.position.copy(p).setY(1.8)
+  get isOn() {
+    return this.gone === null
+  }
+
+  /** Whether it is round `p`, about, so large. */
+  isBy(p: THREE.Vector3, r: number) {
+    return this.mesh.position.distanceTo(p) < r * 0.5
+  }
+
+  /** Round what: its middle, turned how, and how far from it (mm). */
+  place({ p, q, r, colour }: { p: THREE.Vector3; q: THREE.Quaternion; r: number; colour: string }) {
+    this.mesh.position.copy(p)
+    this.mesh.quaternion.copy(q)
     this.mesh.scale.setScalar(r)
     this.mesh.material.uniforms.colour.value.set(colour)
-    if (isOn === (this.gone === null)) return
+  }
+
+  /** It comes, or goes, from `now` (0: it has been so for long). */
+  set(isOn: boolean, now: number) {
+    if (isOn === this.isOn) return
     if (isOn) {
       this.since = now
       this.gone = null
-      this.way = way
     } else this.gone = now
   }
 
@@ -98,7 +108,6 @@ export class Whirl {
     u.time.value = (now / 1000) % 1000
     const turned = (PACE * t) / 1000 + ((WHIP - PACE) * WHIP_MS * (1 - Math.exp(-t / WHIP_MS))) / 1000
     u.round.value = turned % (Math.PI * 2)
-    u.way.value = this.way
     return true
   }
 

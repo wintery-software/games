@@ -12,7 +12,7 @@ import * as THREE from 'three'
 import { FELT } from '../squareTable'
 import { WAVE_SPEED, type Look } from './acts'
 import { smooth } from './flight'
-import type { Vfx, VfxKind } from './vfx'
+import type { VfxKind } from './vfx'
 import { Whirl } from './whirl'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -36,9 +36,9 @@ export type Stage = {
   look: Look
   source: THREE.Vector3
   ends: Reach[]
-  /** The middle of the baize as it is seen, and the turn's clock round it (mm). */
+  /** The middle of the baize as it is seen, and the ring a clock's face folds in to there (mm). */
   centre: THREE.Vector3
-  clock: number
+  ring: number
   deck: THREE.Vector3
   /** The play to be beaten, if any. */
   play: THREE.Vector3 | null
@@ -243,11 +243,8 @@ export class Effects {
   private shocks: Shock[] = []
   /** The seats frozen over (a turn to miss): since when, and thawing since when. */
   private frozen = new Map<number, { at: Reach; t0: number; thaw: number | null; colour: string }>()
-  /** The rules in force, a ring round the turn's clock each. */
-  private rings: { colour: string; t0: number; gone: number | null; key: string }[] = []
-  private ringAt = { p: V(), r: 60 }
-  /** Round it, while the order of play is turned round. */
-  private whirl = new Whirl()
+  /** The order of play turned round: a whirl round the turn's clock, and one for the clock it was round before, dying away there. */
+  private whirls = [new Whirl(), new Whirl()]
   private last = 0
   private isWarm = false
   /** Something that stays has changed, to be drawn again once. */
@@ -286,7 +283,7 @@ export class Effects {
     this.wave.frustumCulled = false
     this.wave.visible = false
     this.solid.add(this.ice.mesh, this.link.mesh, this.stone.mesh, this.limb.mesh, this.wave)
-    this.air.add(this.spark.mesh, this.rod.mesh, this.smoke.mesh, this.flame.mesh, this.pane.mesh, this.whirl.mesh, ...this.walls)
+    this.air.add(this.spark.mesh, this.rod.mesh, this.smoke.mesh, this.flame.mesh, this.pane.mesh, ...this.whirls.map((w) => w.mesh), ...this.walls)
     for (const p of this.pools) p.mesh.visible = false
     this.lamp.castShadow = true
     this.lamp.shadow.mapSize.set(512, 512)
@@ -320,7 +317,7 @@ export class Effects {
   warm(compile: () => void) {
     if (this.isWarm) return
     this.isWarm = true
-    const shown = [...this.pools.map((p) => p.mesh), ...this.walls, this.wave, this.whirl.mesh]
+    const shown = [...this.pools.map((p) => p.mesh), ...this.walls, this.wave, ...this.whirls.map((w) => w.mesh)]
     const was = shown.map((m) => m.visible)
     for (const m of shown) m.visible = true
     this.lamp.visible = true
@@ -341,26 +338,22 @@ export class Effects {
     this.shocks.push({ at: at.clone(), t0, k, isBomb, isLanded: false })
   }
 
-  /**
-   * The rules that last, in force now (their cards' looks), as rings round the clock; and the seats with a turn still to
-   * miss: the rest thaw. `now` 0: at once.
-   */
-  settle(now: number, rules: { key: string; vfx: Vfx }[], isMissing: (seat: number) => boolean, ring: { p: THREE.Vector3; r: number }) {
-    this.ringAt = ring
+  /** The seats with a turn still to miss: the rest thaw. `now` 0: at once. */
+  settle(now: number, isMissing: (seat: number) => boolean) {
     this.isStale = true
-    const kept = this.rings.filter((r) => now && (r.gone === null || now - r.gone < FADE_MS))
-    for (const r of kept) if (!rules.some((x) => x.key === r.key)) r.gone ??= now
-    for (const x of rules) if (!kept.some((r) => r.key === x.key && r.gone === null)) kept.push({ key: x.key, colour: x.vfx.colour, t0: now, gone: null })
-    this.rings = kept
     for (const [seat, f] of this.frozen) {
       if (!now) this.frozen.delete(seat)
       else if (!isMissing(seat)) f.thaw ??= now
     }
   }
 
-  /** The order of play turned round (`way`: which way it goes now; null: as it is usually), in the colour of the card that did it. */
-  reverse(now: number, way: 1 | -1 | null, colour: string, p: THREE.Vector3, r: number) {
-    this.whirl.set(way !== null, now, p, r, way ?? 1, colour)
+  /** The order of play turned round: a whirl at `at` (mm: its middle, its turn, how far out), in the colour of the card that did it; null: none. */
+  reverse(now: number, at: { p: THREE.Vector3; q: THREE.Quaternion; r: number; colour: string } | null) {
+    let [on, off] = this.whirls
+    if (at && on.isOn && !on.isBy(at.p, at.r)) [on, off] = this.whirls = [off, on]
+    off.set(false, now)
+    if (at) on.place(at)
+    on.set(!!at, now)
     this.isStale = true
   }
 
@@ -369,7 +362,6 @@ export class Effects {
     this.shocks = []
     this.motes = []
     this.frozen.clear()
-    this.rings = []
     this.isStale = true
   }
 
@@ -419,7 +411,8 @@ export class Effects {
   step(now: number, carried: Carried[]): boolean {
     const dt = clamp(now - this.last, 0, 50)
     this.last = now
-    const isOn = this.whirl.step(now) || this.effects.length > 0 || this.shocks.length > 0 || this.motes.length > 0 || this.rings.some((r) => r.gone !== null || now - r.t0 < 900) || [...this.frozen.values()].some((f) => f.thaw !== null || now - f.t0 < 700)
+    const isWhirling = this.whirls.map((w) => w.step(now)).some(Boolean)
+    const isOn = isWhirling || this.effects.length > 0 || this.shocks.length > 0 || this.motes.length > 0 || [...this.frozen.values()].some((f) => f.thaw !== null || now - f.t0 < 700)
     if (!isOn && !this.lamp.visible && !this.isStale) return false
     this.isStale = false
     this.time.value = (now % 600000) / 1000
@@ -432,7 +425,6 @@ export class Effects {
     for (const s of this.shocks) this.playShock(s, now, dt)
     this.shocks = this.shocks.filter((s) => now - s.t0 < TREMBLE_MS + 600)
     this.drawFrozen(now)
-    this.drawRings(now)
     this.drawMotes(now, dt)
     for (const p of this.pools) p.done()
 
@@ -1106,12 +1098,12 @@ export class Effects {
     const { look } = e
     const back = look.verb === 'reverse' ? -1 : 1
     const spin = e.spin * back
-    // A clock's face over the table, wheeling; at the end it folds in to the ring round the turn's clock.
+    // A clock's face over the table, wheeling; at the end it folds in on itself.
     const fold = smooth((s - look.end + 260) / (FADE_MS + 200))
-    const r = lerp(120 + 70 * look.vfx.power, e.clock, fold) * (0.3 + 0.7 * rise)
+    const r = lerp(120 + 70 * look.vfx.power, e.ring, fold) * (0.3 + 0.7 * rise)
     const high = lerp(52, 2, fold)
     const c = p2.copy(e.centre).setY(high).clone()
-    const shown = Math.min(rise, 1 - 0.55 * fold) * (s > look.end + FADE_MS - 120 ? (look.end + FADE_MS - s) / 120 : 1)
+    const shown = Math.min(rise, 1 - fold) * (s > look.end + FADE_MS - 120 ? (look.end + FADE_MS - s) / 120 : 1)
     const ink = c2.copy(e.lines).multiplyScalar(shown).clone()
     const turn = spin * (s - look.from) * 0.0011 * (1 + 1.6 * smooth((s - look.first) / 300))
     this.circle(c, r, r, 2.1, ink, 64)
@@ -1140,15 +1132,6 @@ export class Effects {
     }
     for (const x of carried) if (Math.random() < 0.8) this.mote('spark', now, x.p, V(0, 10, 0), { life: 520, size: 2, colour: e.lines })
     this.lit(a1.copy(c).setY(high + 90), 1.6 * env * (1 - fold * 0.7), e.ink, 150)
-  }
-
-  private drawRings(now: number) {
-    this.rings.forEach((x, i) => {
-      // (It comes as its effect folds into it.)
-      const on = (x.t0 ? smooth((now - x.t0 - 350) / 450) : 1) * (x.gone === null ? 1 : 1 - smooth((now - x.gone) / FADE_MS))
-      const r = this.ringAt.r + i * 6
-      if (on > 0.01) this.circle(p2.copy(this.ringAt.p).setY(1.6), r, r, 1.5 * on, light(x.colour, 2.2).multiplyScalar(on), 72)
-    })
   }
 
   /** A shock wave through the baize; a bomb's with its fire as it lands. */
@@ -1186,7 +1169,7 @@ export class Effects {
       p.mesh.dispose()
     }
     this.lamp.dispose()
-    this.whirl.dispose()
+    for (const w of this.whirls) w.dispose()
   }
 }
 

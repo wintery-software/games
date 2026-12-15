@@ -173,7 +173,7 @@ export type StageHandle = {
   room: GandengyanRoom | null
 }
 
-type Insets = Pick<GandengyanRoomOptions, 'top' | 'bottom' | 'left' | 'right' | 'handLeft' | 'handRight' | 'tilt' | 'trapAt'>
+type Insets = Pick<GandengyanRoomOptions, 'top' | 'bottom' | 'left' | 'right' | 'handLeft' | 'handRight' | 'tilt' | 'trapAt' | 'clockAt' | 'covers'>
 
 type Props = Insets & {
   ref?: Ref<StageHandle>
@@ -201,7 +201,7 @@ type Props = Insets & {
   children?: ReactNode
 }
 
-export default function GandengyanStage({ ref, seat, sound = true, still, timeScale = 1, nameOf = () => '机器人', facesIn, trapAt, onReady, onStep, onIdle, onShowing, onLaying, onLayout, onFrame, touch, children, ...insets }: Props) {
+export default function GandengyanStage({ ref, seat, sound = true, still, timeScale = 1, nameOf = () => '机器人', facesIn, trapAt, clockAt, covers, onReady, onStep, onIdle, onShowing, onLaying, onLayout, onFrame, touch, children, ...insets }: Props) {
   const room = useRef<GandengyanRoom | null>(null)
   const [snap, setSnap] = useState<Snap | null>(null)
   /** The table as it was before the step shown last (to tell what it did). */
@@ -253,7 +253,7 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
     if (facesIn) return facesIn()
     const r = room.current
     const { top = 0 } = insets
-    return r ? { x: r.clock().x, top: (typeof top === 'number' ? top : top()) + 8, foot: r.view.h - r.handHeight - 18 } : { x: 0, top: 0, foot: 0 }
+    return r ? { x: r.middle().x, top: (typeof top === 'number' ? top : top()) + 8, foot: r.view.h - r.handHeight - 18 } : { x: 0, top: 0, foot: 0 }
   }
 
   const onAct = (a: Act) => {
@@ -388,6 +388,8 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
           onShow={onShow}
           shownAt={shownAt}
           trapAt={trapAt}
+          clockAt={clockAt}
+          covers={covers}
           onLayout={onLayout}
           onFrame={() => {
             setFramed((n) => n + 1)

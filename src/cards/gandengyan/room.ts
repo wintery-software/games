@@ -41,15 +41,13 @@ const T = gandengyanTuning.values
 /** At most this many device pixels in the picture (a 4K screen's), for the GPU. */
 const MAX_PX = 8.3e6
 
-/** A play's cards, a step apart (mm); and the least step five of them may be down to, to be as large as they can. */
+/** A play's cards, a step apart (of a card's own size, mm); and the least step they may be down to, to be as large as they can. */
 const PLAY_STEP = 19
 const PLAY_LEAST = 13
-/**
- * A card played is shown at least this wide on the screen (CSS px), grown to it where the table is small in the
- * picture (a phone's), never past PLAY_GROW times its size, nor past the room its place has (see planned).
- */
-const PLAY_PX = 96
-const PLAY_GROW = 1.9
+/** The trick's last play is as large as the free middle of the table takes, its cards never past this many times the width of the player's own. */
+const PLAY_GROW = 1.3
+/** The plays before it, under it: how large against it, and how far each stands out from it towards its player (of a card of its own). */
+const UNDER = { size: 0.74, side: 0.42, up: 0.31, across: 0.46, down: 0.2 }
 /** The minions, and the others' hands, and the deck, against a card's own size. */
 const TOKEN = 1.12
 const BACKS = 1.1
@@ -59,18 +57,16 @@ const HELD_SPAN = 110
 /** What lies along the table's edge is this far in from it, and one thing on the table this far from the next (mm). */
 const EDGE_IN = 8
 const ROW_GAP = 10
-/** The turn's clock with its arrow: this far from its middle to what it must keep clear of (CSS px). */
-const CLOCK_PX = 40
-/** The whirl round it while the order of play is turned round: its middle this far out (CSS px), and its colour where no card says. */
-const WHIRL_PX = 43
+/** A clock's face over the table folds in to a ring so large (mm). */
+const WHEEL_IN = 70
+/** The whirl round the turn's clock while the order of play is turned round: this far out, of the clock's own half; and its colour where no card says. */
+const WHIRL_OUT = 1.5
 const REVERSED = '#fbbf24'
 
 /**
  * How large things are on the table and where they lie (mm), for the picture and how many play (see planned).
  */
 type Plan = {
-  /** A played card's scale. */
-  play: number
   /** The others' hands' middle from the table's, and half of how far one goes along its side. */
   held: number
   heldHalf: number
@@ -79,18 +75,12 @@ type Plan = {
   board: number
   mineBoard: number
   sideBoard: number
-  /** The plays: the sides' middle from the table's, the player's own and the one's across (z); how wide each may be. */
-  sideX: number
-  sideWide: number
-  mine: number
-  across: number
-  wide: number
-  /**
-   * The player's own minions' row's middle, to the right. And how far the player's own play may go to the right, and
-   * the one's across to the left: held sideways, those minions lie there, and that one's tag.
-   */
+  /** The middle of the table, free of all that lies along its edges: half of how wide (x), and from where to where (z). */
+  half: number
+  far: number
+  near: number
+  /** The player's own minions' row's middle, to the right (held sideways they lie there). */
   mineX: number
-  open: number
   deck: [x: number, z: number]
 }
 
@@ -129,6 +119,9 @@ const HAND_STEP = 1.4
 
 type Pose = { p: THREE.Vector3; q: THREE.Quaternion }
 
+/** A play as it lies: its middle (mm), how large its cards are, a step from each to the next, and how high its first lies. */
+type Lain = { x: number; z: number; s: number; step: number; y: number }
+
 /** A player's place as seen from the player's own. */
 export type Place = 'me' | 'right' | 'across' | 'left'
 
@@ -150,7 +143,8 @@ type Slot =
   | { at: 'bared'; seat: number }
   | { at: 'mine'; i: number; n: number; chosen: boolean }
   | { at: 'held'; seat: number; i: number; n: number; up: boolean }
-  | { at: 'played'; seat: number; i: number; n: number }
+  /** `lain`: where the play lies and how large, as the plays on the table have it (see laid): once that changes, it moves. */
+  | { at: 'played'; seat: number; i: number; n: number; lain?: string }
   | { at: 'board'; seat: number; i: number }
   | { at: 'secret'; seat: number; up: boolean }
   | { at: 'shown' }
@@ -211,6 +205,10 @@ const BURNING = 4
 export type GandengyanRoomOptions = {
   /** Where the page counts a seat's traps. */
   trapAt?: (seat: number) => Spot | null
+  /** Where the page shows the turn's clock, and half of how wide it is (null: it does not now): see setClock. */
+  clockAt?: () => (Spot & { r: number }) | null
+  /** The parts of the picture the page covers over the table (the others' tags), for the plays to keep clear of (CSS px). */
+  covers?: () => { left: number; right: number; top: number; bottom: number }[]
   /**
    * A card shown to all is the page's to draw till it lies on the table again: it comes `out` of a place on the screen
    * (`at`), is `there`, goes `away` to another (a minion dropped there, the room's already: see dropped), and is `gone`.
@@ -241,7 +239,7 @@ export type GandengyanRoomOptions = {
   tilt?: { x: number; y: number }
   /** The hand's height on the screen changed (CSS px: see handHeight). */
   onLayout?: (handHeight: number) => void
-  /** The table lies elsewhere in the picture: what the page puts by its places (clock, handBox) is elsewhere too. */
+  /** The table lies elsewhere in the picture: what the page puts by its places (middle, handBox) is elsewhere too. */
   onFrame?: () => void
 }
 
@@ -580,63 +578,124 @@ export class GandengyanRoom {
   }
 
   /**
-   * Where everything lies, round the clock: the others' hands at the middle of their sides, each side's minions in
-   * a row beside its hand (the sides' nearer the player, from the edge in; the one's across at their left), the
-   * player's own at the middle of the near edge; each one's play in the room left between those and the clock, as
-   * large as leaves every play its own room. The deck has a side nobody sits at: the left and the
-   * right with two, the far one with three; with four, the near corners.
+   * Where everything lies: the others' hands at the middle of their sides, each side's minions in a row beside its hand
+   * (the sides' nearer the player, from the edge in; the one's across at their left), the player's own at the middle of
+   * the near edge; the plays in the free middle of it all (see laid). The deck has a side nobody sits at: the left and
+   * the right with two, the far one with three; with four, the near corners.
    */
   private planned(): Plan {
     const n = this.seats
-    const { perMm, steep } = this
+    const { steep } = this
     const zc = this.centre.z
     const R = FELT - EDGE_IN
     // (The frame stands over the baize: from the player's side it hides this much of the near edge.)
     const near = R - (FRAME_TOP * Math.sqrt(1 - steep * steep)) / steep
     const step = CARD_W * TOKEN + 6
     const heldHalf = (HELD_SPAN + CARD_W * BACKS) / 2
-    const clear = CLOCK_PX / perMm
-    const deepClear = clear / steep
-    // From the clock to the hands at the sides, to the one across, and to the player's own minions.
-    const heldIn = R - CARD_H * BACKS - ROW_GAP
-    const sideRoom = heldIn - clear
-    const farRoom = heldIn + zc - deepClear
-    // (Held sideways, which has little height, right down to the near edge: the minions beside their play.)
     const isLow = this.isLow
-    const nearRoom = near - (isLow ? 0 : CARD_H * TOKEN + ROW_GAP) - zc - deepClear
-    const most = [nearRoom / CARD_H]
-    if (n > 2) most.push(sideRoom / (CARD_W + 4 * PLAY_LEAST))
-    if (n !== 3) most.push(farRoom / CARD_H)
     const corner = 26 + (CARD_H * BACKS) / 2
     const spots: Record<number, [number, number]> = { 2: [R - 110, zc], 3: [0, -(R - corner)], 4: [R - corner, near - corner + 10] }
     const [x, z] = spots[n] ?? spots[4]
+    const deep = (CARD_H * BACKS) / 2 + ROW_GAP
+    const held = R - (CARD_H * BACKS) / 2
     return {
-      play: Math.min(PLAY_GROW, Math.max(1, PLAY_PX / (CARD_W * perMm)), Math.max(0.8, Math.min(...most))),
-      held: R - (CARD_H * BACKS) / 2,
+      held,
       heldHalf,
       step,
       board: R - (CARD_H * TOKEN) / 2,
       mineBoard: near - (CARD_H * TOKEN) / 2,
       sideBoard: zc + heldHalf + ROW_GAP + (CARD_H * TOKEN) / 2,
-      sideX: clear + sideRoom / 2,
-      sideWide: sideRoom,
-      mine: zc + deepClear + nearRoom / 2,
-      across: zc - deepClear - farRoom / 2,
-      wide: 2 * (n > 2 ? R - 3 * step - ROW_GAP : R - 220),
+      half: n === 2 ? x - (CARD_W * BACKS) / 2 - ROW_GAP : held - deep,
+      far: n === 3 ? z + deep : deep - held,
+      near: near - ROW_GAP,
       mineX: isLow ? heldHalf + ROW_GAP + 1.5 * step : 0,
-      open: isLow ? heldHalf * 0.9 : R,
       deck: n === 4 ? [R - (CARD_W * BACKS) / 2, near - (CARD_H * BACKS) / 2] : [x, z],
     }
   }
 
-  /** Where the page shows the turn's clock, on the screen: the very middle of the baize. */
-  clock(): Spot {
+  /** The very middle of the baize, on the screen. */
+  middle(): Spot {
     return { x: this.centre.x, y: this.centre.y }
   }
 
-  /** Where the player's own play lies, on the screen: what they did instead is told there, over all that is theirs. */
-  playSpot(): Spot {
-    return this.project(0, 0, this.plan.mine)
+  /** The plays on the table as they lie now (see laid), till the table or the picture changes. */
+  private plays: { of: Snap | null; plan: Plan; at: Map<number, Lain>; alone: Lain } | null = null
+
+  /**
+   * How the trick's plays lie: the last one in the free middle of the table, as large as that takes; those before it
+   * under it, smaller, each standing out towards its player, its cards' indices in the clear. The middle is free of the
+   * hands and the deck along the edges, of the minions there are, and of what the page has over the table.
+   */
+  private laid() {
+    const { snap, plan: P } = this
+    if (this.plays && this.plays.of === snap && this.plays.plan === P) return this.plays
+    const R = FELT - EDGE_IN
+    const boards = (snap?.boards ?? []).map((b, s) => ({ n: b.length, place: this.placeOf(s) })).filter((b) => b.n)
+    const tall = (CARD_H * TOKEN) / 2 + ROW_GAP
+    // What lies in the middle's corners: `x`, from there on out; from `z` on nearer, or farther.
+    const nearer: { x: number; z: number }[] = []
+    const farther: { x: number; z: number }[] = []
+    let { near } = P
+    for (const { n, place } of boards) {
+      if (place === 'left' || place === 'right') nearer.push({ x: R - n * P.step - ROW_GAP, z: P.sideBoard - tall })
+      else if (place === 'me' && P.mineX) nearer.push({ x: P.mineX - 1.5 * P.step - ROW_GAP, z: P.mineBoard - tall })
+      else if (place === 'me') near = Math.min(near, P.mineBoard - tall)
+    }
+    if (this.seats === 4) nearer.push({ x: P.deck[0] - (CARD_W * BACKS) / 2 - ROW_GAP, z: P.deck[1] - (CARD_H * BACKS) / 2 - ROW_GAP })
+    for (const c of this.o.covers?.() ?? []) {
+      const z = this.onTable(this.centre.x, c.bottom).z + ROW_GAP
+      const x = Math.min(...[c.left, c.right].map((x) => Math.abs(this.onTable(x, c.bottom).x))) - ROW_GAP
+      if (z > P.far && z < this.centre.z + R / 2 && x < P.half) farther.push({ x, z })
+    }
+    const lead = snap?.lead ?? -1
+    const shown = (snap?.played ?? []).flatMap((p, seat) => (p && p !== 'pass' ? [{ seat, n: p.cards.length, place: this.placeOf(seat) }] : []))
+    const last = shown.find((p) => p.seat === lead) ?? shown.at(-1)
+    const under = shown.filter((p) => p !== last)
+    const has = (...places: Place[]) => under.some((p) => places.includes(p.place))
+    // What all of it takes, for a last play's card of its own size.
+    const n = last?.n ?? 1
+    const side = under.some((p) => p.place !== 'across') ? UNDER.side * CARD_W * UNDER.size : 0
+    const up = (has('across') ? UNDER.across : has('left', 'right') ? UNDER.up : 0) * CARD_H * UNDER.size
+    const down = has('me') ? UNDER.down * CARD_H * UNDER.size : 0
+    const most = (PLAY_GROW * this.handLayout.cw) / (CARD_W * this.perMm)
+    const widest = Math.max(n, ...under.map((p) => 1 + (p.n - 1) * UNDER.size))
+    let best = { s: 0, step: PLAY_STEP, z: this.centre.z }
+    for (const far of [P.far, ...farther.map((c) => c.z)])
+      for (const to of [near, ...nearer.map((c) => c.z)]) {
+        const half = Math.min(P.half, ...farther.filter((c) => far < c.z - 1).map((c) => c.x), ...nearer.filter((c) => to > c.z + 1).map((c) => c.x))
+        if (half <= 0 || to <= far) continue
+        const deep = Math.min(most, (to - far) / (CARD_H + up + down))
+        const step = widest > 1 ? Math.min(PLAY_STEP, Math.max(PLAY_LEAST, ((2 * half) / deep - CARD_W - 2 * side) / (widest - 1))) : PLAY_STEP
+        const s = Math.min(deep, (2 * half) / (CARD_W + (widest - 1) * step + 2 * side))
+        // (As near the middle of the table as it may lie.)
+        const least = far + (up + CARD_H / 2) * s
+        const z = Math.min(to - (down + CARD_H / 2) * s, Math.max(least, this.centre.z))
+        if (s > best.s + 1e-6) best = { s, step, z }
+      }
+    const { s, step, z } = best
+    const at = new Map<number, Lain>()
+    const pile = (k: number) => k * 0.4 + 0.8
+    let y = 0
+    const size = s * UNDER.size
+    const wide = (k: number, of: number) => (CARD_W + (k - 1) * step) * of
+    const order: Place[] = ['across', 'left', 'right', 'me']
+    for (const p of under.sort((a, b) => order.indexOf(a.place) - order.indexOf(b.place))) {
+      const out = (wide(n, s) - wide(p.n, size)) / 2 + UNDER.side * CARD_W * size
+      const rise = (CARD_H * (s - size)) / 2
+      const x = { left: -out, right: out, me: -out, across: 0 }[p.place]
+      const dz = p.place === 'me' ? rise + UNDER.down * CARD_H * size : -rise - (p.place === 'across' ? UNDER.across : UNDER.up) * CARD_H * size
+      at.set(p.seat, { x, z: z + dz, s: size, step: step * size, y })
+      y += pile(p.n) * size
+    }
+    const alone = { x: 0, z, s, step: step * s, y }
+    if (last) at.set(last.seat, alone)
+    return (this.plays = { of: snap, plan: P, at, alone })
+  }
+
+  /** The point of the baize seen at a point of the picture (CSS px). */
+  private onTable(x: number, y: number) {
+    const ray = this.screenRay(x, y)
+    return this.camera.position.clone().addScaledVector(ray, -this.camera.position.y / Math.min(-1e-3, ray.y))
   }
 
   /** Where one of the others' hands lies, at its longest, on the screen: their tag is put beside it. */
@@ -876,20 +935,15 @@ export class GandengyanRoom {
       case 'gone':
         return { p: new THREE.Vector3(...slot.p), q: new THREE.Quaternion(...slot.q) }
       case 'bared': {
-        const lain = this.poseOf({ at: 'played', seat: slot.seat, i: 0, n: 1 })
-        lain.p.y += 12
-        return lain
+        // (Over the plays, towards its player.)
+        const { x, z, s } = this.laid().alone
+        const p = this.placeAt(slot.seat).p.lerp(new THREE.Vector3(x, 0, z), 0.72)
+        return this.flat(p.x, p.z, 0, true, 14 * s)
       }
       case 'played': {
-        // Face up, upright as the player sees them, each seat's in front of it, in the middle of its room (see planned).
-        const place = this.placeOf(slot.seat)
-        const isSide = place === 'left' || place === 'right'
-        const card = CARD_W * P.play
-        const step = slot.n > 1 ? Math.min(PLAY_STEP * P.play, ((isSide ? P.sideWide : P.wide) - card) / (slot.n - 1)) : 0
-        const half = ((slot.n - 1) * step + card) / 2
-        const x = { left: -P.sideX, right: P.sideX, me: Math.min(0, P.open - half), across: Math.max(0, half - P.open) }[place]
-        const z = isSide ? this.centre.z : P[place === 'me' ? 'mine' : 'across']
-        return this.flat(x + (slot.i - (slot.n - 1) / 2) * step, z, 0, true, slot.i * 0.4 * P.play)
+        // Face up, upright as the player sees them (see laid).
+        const { x, z, step, s, y } = this.lainOf(slot.seat)
+        return this.flat(x + (slot.i - (slot.n - 1) / 2) * step, z, 0, true, y + slot.i * 0.4 * s)
       }
       case 'held': {
         // Face down in a fan at the very middle of their side of the table, each a little over the one before.
@@ -992,10 +1046,16 @@ export class GandengyanRoom {
     return { p, q: this.toLens(true) }
   }
 
+  /** Where a seat's play lies; with none yet, where it will. */
+  private lainOf(seat: number): Lain {
+    const { at, alone } = this.laid()
+    return at.get(seat) ?? alone
+  }
+
   /** The size a card is drawn at in a place: the hand's own on a small screen, and the table's (see planned). */
   private scaleOf(slot: Slot) {
     // (A secret is not laid on the table: it shrinks away to nothing at its player's place, the page telling how many.)
-    return { mine: this.handLayout.k, secret: 0, shown: 0, gone: 0, board: TOKEN, played: this.plan.play, bared: this.plan.play, held: BACKS, deck: BACKS }[slot.at]
+    return { mine: this.handLayout.k, secret: 0, shown: 0, gone: 0, board: TOKEN, played: slot.at === 'played' ? this.lainOf(slot.seat).s : 1, bared: this.laid().alone.s * UNDER.size, held: BACKS, deck: BACKS }[slot.at]
   }
 
   private place(c: CardObj, fresh = false) {
@@ -1189,17 +1249,30 @@ export class GandengyanRoom {
     return dur
   }
 
-  /** What stays on the table of the effects: a ring round the turn's clock for each rule that lasts, the ice on a seat that has a turn to miss. */
+  /** What stays of the effects: the ice on a seat that has a turn to miss, and, while the order is turned round, the whirl round the turn's clock. */
   private settle(now: number) {
     const { snap } = this
     if (!snap || this.isPlain) return
-    const rules = [...new Set(snap.inForce ?? [])].filter((k) => SKILLS[k].isLasting).map((key) => ({ key, vfx: SKILLS[key].vfx }))
-    this.fx.settle(now, rules, (seat) => (snap.skips[seat] ?? 0) > 0, { p: new THREE.Vector3(0, 0, this.centre.z), r: (CLOCK_PX - 3) / this.perMm })
+    this.fx.settle(now, (seat) => (snap.skips[seat] ?? 0) > 0)
     // The order turned round: told by the card that did it. (With two at the table, a turn is missed instead.)
     const by = snap.inForce?.find((k) => SKILLS[k].verb === 'reverse')
     const isTurned = snap.dir === -1 && snap.size > 2
-    this.fx.reverse(now, isTurned ? 1 : null, by ? SKILLS[by].vfx.colour : REVERSED, new THREE.Vector3(0, 0, this.centre.z), WHIRL_PX / this.perMm)
+    const clock = isTurned ? this.o.clockAt?.() : null
+    if (!clock) this.fx.reverse(now, null)
+    else {
+      // (Over the table, turned to the lens, where the page has the clock.)
+      const ray = this.screenRay(clock.x, clock.y)
+      const lens = new THREE.Vector3(0, 0, -1).applyQuaternion(this.camera.quaternion)
+      const depth = ((HAND_CLEAR - this.camera.position.y) / Math.min(-0.2, ray.y)) * ray.dot(lens)
+      const perPx = (2 * depth * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)) / this.size.h
+      this.fx.reverse(now, { p: this.atScreen(clock.x, clock.y, depth), q: this.toLens(true), r: clock.r * WHIRL_OUT * perPx, colour: by ? SKILLS[by].vfx.colour : REVERSED })
+    }
     this.dirty = true
+  }
+
+  /** The page's clock comes, goes, or is elsewhere (see GandengyanRoomOptions.clockAt). */
+  setClock() {
+    this.settle(this.now())
   }
 
   /** Seat s's place on the baize: its hand's, the player's own their minions' row's; and half its room. */
@@ -1249,7 +1322,7 @@ export class GandengyanRoom {
         source: source ?? middle,
         ends,
         centre: middle,
-        clock: (CLOCK_PX - 3) / this.perMm,
+        ring: WHEEL_IN,
         deck: new THREE.Vector3(this.plan.deck[0], 20, this.plan.deck[1]),
         play: led && led !== 'pass' ? onBaize(this.poseOf({ at: 'played', seat: lead, i: (led.cards.length - 1) / 2, n: led.cards.length }).p) : null,
         spin: (this.snap?.dir ?? 1) === 1 ? -1 : 1,
@@ -1280,7 +1353,8 @@ export class GandengyanRoom {
     )
     snap.played.forEach((p, s) => {
       if (!p || p === 'pass') return
-      p.cards.forEach((card, i) => want.set(card.id, { slot: { at: 'played', seat: s, i, n: p.cards.length }, card }))
+      const lain = Object.values(this.lainOf(s)).map((v) => v.toFixed(2)).join(' ')
+      p.cards.forEach((card, i) => want.set(card.id, { slot: { at: 'played', seat: s, i, n: p.cards.length, lain }, card }))
     })
     snap.boards.forEach((board, s) => board.forEach((m, i) => want.set(m.id, { slot: { at: 'board', seat: s, i }, card: { skill: m.skill, id: m.id } })))
     // The discards, out of sight; a trap turned up by another's card, laid there to be read.
