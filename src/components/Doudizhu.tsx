@@ -801,7 +801,13 @@ export default function Doudizhu() {
         )}
         {!sideways && <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--bar)+64px)] flex justify-center sm:hidden">{shownPill}</div>}
 
-        <StackValue room={room} shown={worth.shown} close={worth.close} />
+        <StackValue
+          room={room}
+          shown={worth.shown}
+          close={worth.close}
+          // (Upright on a phone, the three cards' pill is under the others' row: see shownPill.)
+          top={() => (sideways ? 0 : (strip.current?.getBoundingClientRect().bottom ?? 120) + (window.innerWidth < 640 ? 56 : 0))}
+        />
 
         <LeaveTableDialog
           open={askLeave}

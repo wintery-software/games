@@ -664,7 +664,7 @@ export default function Blackjack() {
           />
         )}
 
-        <StackValue room={room} shown={worth.shown} close={worth.close} />
+        <StackValue room={room} shown={worth.shown} close={worth.close} top={() => (sideways ? 0 : (strip.current?.getBoundingClientRect().top ?? 76) - 8)} />
 
         <LeaveTableDialog
           open={askLeave}

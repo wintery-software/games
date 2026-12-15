@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 
 import type { Stack } from '@/cards/stackTap'
+import { CHIP_D } from '@/cards/art'
 import { money } from '@/cards/money'
 import { GlassCard } from '@/components/liquid-glass/index'
 import { CLEAR_OPTICS, CLEAR_TINT } from '@/components/Pill'
@@ -40,7 +41,10 @@ export function useStackValue(room: RefObject<StackRoom | null>) {
   return { shown, tap, close }
 }
 
-export default function StackValue({ room, shown, close }: { room: RefObject<StackRoom | null>; shown: string | null; close: () => void }) {
+/** `top`: where the page's own controls at the top end (CSS px): a stack too near under them has its value below it, not over it. */
+export default function StackValue({ room, shown, close, top: under }: { room: RefObject<StackRoom | null>; shown: string | null; close: () => void; top: () => number }) {
+  const edge = useRef(under)
+  edge.current = under
   const box = useRef<HTMLDivElement>(null)
   const [value, setValue] = useState(0)
 
@@ -58,7 +62,8 @@ export default function StackValue({ room, shown, close }: { room: RefObject<Sta
       // (Clear of the screen's sides while its stack is in view, and out of view with it.)
       const most = Math.max(innerWidth - w - GAP, x + BESIDE - w)
       const left = `${Math.max(Math.min(GAP, x - BESIDE), Math.min(most, x - w / 2))}px`
-      const top = `${Math.max(GAP, y - h - GAP)}px`
+      const over = y - h - GAP
+      const top = `${over >= edge.current() + GAP ? over : r.onPage(s.at[0], 0, s.at[2] + CHIP_D / 2)[1] + GAP}px`
       if (left === el.style.left && top === el.style.top) return
       el.style.left = left
       el.style.top = top
