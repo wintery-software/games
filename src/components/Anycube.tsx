@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Refresh01Icon, RotateCcwSquareIcon, RotateCwSquareIcon } from '@hugeicons/core-free-icons'
+import { Refresh01Icon, RotateCcwSquareIcon, RotateCwSquareIcon, ThreeDViewIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import AnycubeCanvas from '@/components/AnycubeCanvas'
@@ -7,11 +7,13 @@ import AnycubeLesson from '@/components/AnycubeLesson'
 import GameBase from '@/components/GameBase'
 import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
+import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass/glass-button-group'
+import { GlassMenuItem } from '@/components/liquid-glass/glass-menu'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import type { Direction } from '@/puzzles/anycube/game'
-import { type Lesson, learned, lessonsFor } from '@/puzzles/anycube/lessons'
+import { type Lesson, forgetLessons, learned, lessonsFor } from '@/puzzles/anycube/lessons'
 import { LEVELS, loadProgress, passed, reached } from '@/puzzles/anycube/levels'
 import { playSound, setSound } from '@/puzzles/anycube/sound'
 import type { Stage } from '@/puzzles/anycube/stage'
@@ -278,6 +280,7 @@ export default function Anycube() {
   )
 
   const restart = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={Refresh01Icon} />} aria-label="重来" onClick={() => stage.current?.restart()} />
+  const home = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={ThreeDViewIcon} />} aria-label="回到初始视角" onClick={() => stage.current?.turnHome()} />
   // The turning bar at the foot: a stroke along it turns the view a quarter the way it goes; a tap on an end, that end's way.
   const spin = useRef<{ id: number; x: number; y: number; done: boolean } | null>(null)
   const spinDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -303,21 +306,24 @@ export default function Anycube() {
     stage.current?.turn(isFirstEnd ? -1 : 1)
   }
   const spinBar = (
-    <GlassCard
-      live
-      data-spin
-      role="group"
-      aria-label="转动视角"
-      className={`flex touch-none items-center justify-between rounded-full select-none ${sideways ? 'h-[min(40vh,180px)] w-12 flex-col py-3' : 'h-12 w-[min(60vw,260px)] px-3'}`}
-      onPointerDown={spinDown}
-      onPointerMove={spinMove}
-      onPointerUp={spinUp}
-      onPointerCancel={() => (spin.current = null)}
-    >
-      <HugeiconsIcon icon={RotateCcwSquareIcon} />
-      <span aria-hidden className={`rounded-full bg-current/25 ${sideways ? 'my-2 w-0.5 flex-1' : 'mx-2 h-0.5 flex-1'}`} />
-      <HugeiconsIcon icon={RotateCwSquareIcon} />
-    </GlassCard>
+    <div data-spin className="touch-none select-none" onPointerDown={spinDown} onPointerMove={spinMove} onPointerUp={spinUp} onPointerCancel={() => (spin.current = null)}>
+      <GlassButtonGroup
+        material="clear"
+        size="lg"
+        orientation={sideways ? 'vertical' : 'horizontal'}
+        aria-label="转动视角"
+        className={sideways ? 'h-[min(40vh,180px)]' : 'w-[min(60vw,260px)]'}
+      >
+        {/* (A finger is the bar's: these take the keyboard.) */}
+        <GlassButtonGroupItem className="flex-1" aria-label="向左转" onClick={(e) => e.detail === 0 && stage.current?.turn(-1)}>
+          <HugeiconsIcon icon={RotateCcwSquareIcon} />
+        </GlassButtonGroupItem>
+        <GlassButtonGroupSeparator />
+        <GlassButtonGroupItem className="flex-1" aria-label="向右转" onClick={(e) => e.detail === 0 && stage.current?.turn(1)}>
+          <HugeiconsIcon icon={RotateCwSquareIcon} />
+        </GlassButtonGroupItem>
+      </GlassButtonGroup>
+    </div>
   )
   const hurry = left !== null && left <= HURRY_S
   const clock = left !== null && <span className={`tabular-nums ${hurry ? 'text-red-600 dark:text-red-400' : ''}`}>{clockText(left)}</span>
@@ -344,6 +350,18 @@ export default function Anycube() {
       topRight={{ upright: restart, sideways: restart }}
       // (A bar of its own to stroke, the player asked: a stroke anywhere along the foot was too easily made by mistake.)
       bottom={{ upright: spinBar, sideways: spinBar }}
+      bottomLeft={{ upright: home, sideways: home }}
+      menu={
+        <GlassMenuItem
+          value="forgetLessons"
+          onSelect={() => {
+            forgetLessons()
+            setLessons(lessonsFor(LEVELS, now.current.level))
+          }}
+        >
+          重置教学
+        </GlassMenuItem>
+      }
     >
       <div className="relative h-dvh overflow-hidden bg-black">
         <AnycubeCanvas onReady={onReady} onRest={onRest} onBegin={onBegin} insets={insets} label="anycube" paused={!!lesson && !picking} />

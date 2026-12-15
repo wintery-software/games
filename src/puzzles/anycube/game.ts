@@ -26,8 +26,8 @@
 // The board is seen from one of its four corners, straight along a diagonal, without perspective (isometric): a
 // column's top one step down and one step further away on both ways lies on the screen just where the nearer
 // one's does. Where the next column is not as high as the cube (lower, too high, or none), a column top that looks
-// to be next to it, from the corner the board is seen from, is: it slides on onto that. Turning the view is a move
-// of its own.
+// to be next to it, from the corner the board is seen from, is: it slides on onto that (on a level that has these
+// ways, from the chapter that teaches them). Turning the view is a move of its own.
 //
 // A level is read from two sets of rows, one character a column: the heights (a digit, '.' none), and
 // what is on each (see TILE_CHARS).
@@ -72,6 +72,8 @@ export type Level = {
   quake?: number
   /** The seconds the level gives (none: as long as it takes). */
   seconds?: number
+  /** Whether the ways the view makes are taken (from the chapter they are taught in): else none is. */
+  seen?: boolean
 }
 
 /** A board: its size, each column's height (-1: none; a gate's when it is down), what is on it, the start and the exit, as cells (x + z * w). */
@@ -85,6 +87,8 @@ export type Board = {
   portals: Map<number, number>
   lava: { from: number; every: number } | null
   quake: number
+  /** Whether the ways the view makes are taken (Level.seen). */
+  isSeenOn: boolean
 }
 
 /**
@@ -122,8 +126,12 @@ export const turned = (s: State, by: -1 | 1): State => ({ ...s, view: (((s.view 
  */
 export function seenAt(b: Board, x: number, z: number, y: number, s: State, from: [number, number]) {
   const [ax, ay, az] = VIEWS[s.view]
-  // (The edge between where it was and where it goes in sight: nothing stands in front of it.)
-  if (isHidden(b, (x + from[0]) / 2, y, (z + from[1]) / 2, s)) return null
+  // (The edge between where it was and where it goes in sight, and its own top up to it: nothing stands in front of them,
+  // along the way or to either side of it.)
+  const dx = x - from[0]
+  const dz = z - from[1]
+  for (const t of [0.3, 0.4, 0.5])
+    for (const side of [-0.3, 0, 0.3]) if (isHidden(b, from[0] + dx * t - dz * side, y, from[1] + dz * t + dx * side, s)) return null
   for (let k = -VOID_DEPTH; k <= VOID_DEPTH; k++) {
     const cx = x + k * ax
     const cz = z + k * az
@@ -225,7 +233,7 @@ export function readLevel(level: Level): Board {
     portals.set(cells[1], cells[0])
   }
   const lava = level.lava ? { from: level.lava[0], every: level.lava[1] } : null
-  const board: Board = { w, d, heights, tiles, start: cell(level.start), exit: cell(level.exit), portals, lava, quake: level.quake ?? 0 }
+  const board: Board = { w, d, heights, tiles, start: cell(level.start), exit: cell(level.exit), portals, lava, quake: level.quake ?? 0, isSeenOn: !!level.seen }
   if (heights[board.start] < 0 || heights[board.exit] < 0) throw new Error('The start and the exit must be on columns')
   return board
 }
@@ -299,7 +307,7 @@ export function move(b: Board, at: number, dir: Direction, s: State = START_STAT
     const h = heightAt(b, nx, nz, state)
     const top = y + lift
     // Where the next column is not as high (lower, too high, or none): onto what looks to be next to it, if anything does.
-    const seen = h === top ? null : seenAt(b, nx, nz, top, state, [x, z])
+    const seen = h === top || !b.isSeenOn ? null : seenAt(b, nx, nz, top, state, [x, z])
     if (h > top && !seen) {
       // Against a brittle column: smashed down to the cube's height, the cube where it is.
       const next = nx + nz * b.w

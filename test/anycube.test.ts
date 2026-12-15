@@ -6,6 +6,7 @@ import { describe, expect, test } from 'vitest'
 import { START_STATE, act, heightOf, lavaLevel, measure, move, readLevel, solve, turned } from '@/puzzles/anycube/game'
 import { LESSONS, lessonsFor } from '@/puzzles/anycube/lessons'
 import { LEVELS } from '@/puzzles/anycube/levels'
+import { fuzz, play } from '@/puzzles/anycube/script'
 import { CHAPTER_LEVELS } from '@/puzzles/anycube/worlds'
 
 describe('a move', () => {
@@ -125,7 +126,7 @@ describe('the hazards', () => {
 describe('the view', () => {
   // Seen from the corner the first view is from, a top one step down and one further in on both ways lies where
   // the nearer one's would: off the edge at (2, 0) height 1, the column at (3, 1) height 0 looks next to it.
-  const level = { rows: ['11...', '...01', '...0.'], start: [0, 0] as [number, number], exit: [3, 2] as [number, number] }
+  const level = { rows: ['11...', '...01', '...0.'], start: [0, 0] as [number, number], exit: [3, 2] as [number, number], seen: true }
 
   test('a way it makes is taken: off the edge onto what looks next to it', () => {
     const b = readLevel(level)
@@ -200,14 +201,20 @@ describe('the levels', () => {
     }
   })
 
-  test('each chapter gets no easier, and the last level is the hardest of all', () => {
+  test('each chapter after the first fifteen levels gets no easier, and the last level is the hardest of all', () => {
     const fewest = LEVELS.map((l) => measure(readLevel(l)).fewest)
-    for (let i = 1; i < fewest.length; i++) if (i % CHAPTER_LEVELS) expect(fewest[i], `level ${i + 1}`).toBeGreaterThanOrEqual(fewest[i - 1])
+    // (The first fifteen in the order they bring things in.)
+    for (let i = 16; i < fewest.length; i++) if (i % CHAPTER_LEVELS) expect(fewest[i], `level ${i + 1}`).toBeGreaterThanOrEqual(fewest[i - 1])
     expect(Math.max(...fewest)).toBe(fewest[fewest.length - 1])
   })
 
-  test('the last chapter is against the clock', () => {
-    LEVELS.forEach((l, i) => expect(!!l.seconds, `level ${i + 1}`).toBe(i >= LEVELS.length - CHAPTER_LEVELS))
+  test('the fifteenth level and the last chapter are against the clock', () => {
+    LEVELS.forEach((l, i) => expect(!!l.seconds, `level ${i + 1}`).toBe(i === 14 || i >= LEVELS.length - CHAPTER_LEVELS))
+  })
+
+  test('everything is brought in by the fifteenth level', () => {
+    const shown = new Set(LEVELS.slice(0, 15).flatMap((_, i) => lessonsFor(LEVELS.slice(0, 15), i).map((l) => l.key)))
+    expect(shown.size).toBe(LESSONS.length)
   })
 })
 
@@ -241,5 +248,20 @@ describe('the lessons', () => {
       }
       if (shows[l.key]) expect(kinds, l.key).toContain(shows[l.key])
     }
+  })
+})
+
+describe('played by script', () => {
+  test('moves as the player sees them, and what is expected of them', () => {
+    // Level 1 seen from its first corner: its row runs off up and to the left.
+    const g = play(1)
+    expect(() => g.input('ur dl', 'l R')).not.toThrow()
+    expect(g.done).toEqual(['ur', 'dl', 'L', 'R'])
+    expect(() => g.input('up')).toThrow()
+  })
+
+  test('random play finds the rules and the picture agreeing on every way the view makes', () => {
+    const r = fuzz({ runs: 3000, steps: 40, seed: 11 })
+    expect(r.illusions).toBeGreaterThan(0)
   })
 })

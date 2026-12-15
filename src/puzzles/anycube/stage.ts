@@ -45,6 +45,8 @@ const CAMERA_DISTANCE = 20000
 /** The little cubes a cracked column breaks into: their side, and the most there are at once. */
 const SHARD = 44
 const SHARDS_MAX = 3000
+/** How fast what falls loose speeds up (mm/s²). */
+const SHARD_GRAVITY = CELL * 22
 /** A level won: how deep each column's top is torn off into the black hole (its timing and pieces: tuning.ts). */
 const TORN_DEPTH = 2 * CELL
 /** The black hole: a cube as big as a column is across, and the bits of light it pulls in: how many, from how far (mm from its middle). */
@@ -294,7 +296,12 @@ function surfacesOf(w: World): [SurfaceKind, boolean][] {
   return kinds
 }
 
+/** The see-through test's scratch (see stepSeeThrough). */
+const SEE_SCRATCH = { ray: new THREE.Ray(), box: new THREE.Box3(), back: new THREE.Vector3(), points: Array.from({ length: 27 }, () => new THREE.Vector3()) }
+
 /** How far see-through a column between the eye and the head is. */
+/** How much of its way a fall goes at the speed it starts with (the rest speeding up): its start as fast as a slide. */
+const FALL_START = 0.35
 const SEE_THROUGH_OPACITY = 0.3
 
 type Pull = { r: number; a: number; y: number; lift: number; at: number; s: number; out: boolean }
@@ -397,6 +404,10 @@ export class Stage {
   /** The level passed: the next comes in out of the black hole. */
   private arriving = false
   private urgency = 0
+  /** How big the black hole's inside is shown (its shader's uSize), and while a level is backed out into, what it was as the last went, and how far on from it. */
+  private holeSizeNow = 1
+  private holeSizeFrom: number | null = null
+  private holeSizeK = 0
 
   // The head.
   private head = new THREE.Group()
@@ -562,8 +573,9 @@ export class Stage {
     this.world = w
     if (this.worldMade === w) return
     this.worldMade = w
-    // (Every world's surfaces painted aside meanwhile, so that none stalls the next world's coming in.)
-    prepare([...WORLDS.flatMap(surfacesOf), ['lava', false]])
+    // (Every world's surfaces painted aside meanwhile, the next world's first, so that none stalls its coming in.)
+    const i = WORLDS.indexOf(w)
+    prepare([...[...WORLDS.slice(i + 1), ...WORLDS.slice(0, i)].flatMap(surfacesOf), ['lava', false]])
     const s = surface(w.surface)
     const set = (m: THREE.MeshPhysicalMaterial, from: ReturnType<typeof surface>, color = w.color) => {
       m.map = from.map
@@ -695,7 +707,11 @@ export class Stage {
     const level = this.level!
     const b = readLevel(level)
     this.board = b
-    this.state = { ...START_STATE, view: this.state.view }
+    // (Each level, and each go at it, seen from the same corner: view 0.)
+    this.state = START_STATE
+    this.quarter = 0
+    this.yawNow = 0
+    this.turning = null
     this.moves = 0
     this.won = false
     this.next = null
@@ -719,6 +735,7 @@ export class Stage {
   private standReady() {
     const b = this.board!
     this.clearSeeThrough()
+    this.holeSizeFrom = null
     this.settle(0)
     for (const m of this.boardMaterials()) {
       m.transparent = false
@@ -960,6 +977,7 @@ export class Stage {
   private comeIn() {
     const b = this.board!
     this.clearSeeThrough()
+    this.holeSizeFrom = null
     this.changing = true
     this.head.visible = false
     this.overAll(false)
@@ -1098,7 +1116,7 @@ export class Stage {
         }
   }
 
-  /** A brittle column smashed down to height `y`, the cube coming from `way`: what was above it flying off, on. */
+  /** A brittle column smashed down to height `y`, the cube coming from `way`: what was above it flying off, on, in pieces of its own stone. */
   private smashColumn(c: Column, y: number, way: Direction) {
     const top = c.group.position.clone()
     const to = y * CELL
@@ -1107,13 +1125,49 @@ export class Stage {
     const [dx, dz] = DIRECTIONS[way]
     const across = 3
     const step = (CELL - GAP) / across
+    const geo = new THREE.BoxGeometry(1, 1, 1)
+    const pieces: { mesh: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; size: number; isResting: boolean }[] = []
     for (let h = top.y - step / 2; h > to; h -= step)
       for (let i = 0; i < across; i++)
         for (let j = 0; j < across; j++) {
-          const p = new THREE.Vector3(top.x - (CELL - GAP) / 2 + step * (i + 0.5), h, top.z - (CELL - GAP) / 2 + step * (j + 0.5))
-          const v = new THREE.Vector3(dx * (0.15 + rnd() * 0.25) + (rnd() - 0.5) * 0.25, 0.1 + rnd() * 0.3, dz * (0.15 + rnd() * 0.25) + (rnd() - 0.5) * 0.25)
-          this.addShard(p, v, 1.6, undefined, 0.5 + rnd() * 0.4)
+          const mesh = new THREE.Mesh(geo, this.materials.brittle)
+          const size = step * (0.55 + rnd() * 0.35)
+          mesh.scale.setScalar(size)
+          mesh.position.set(top.x - (CELL - GAP) / 2 + step * (i + 0.5), h, top.z - (CELL - GAP) / 2 + step * (j + 0.5))
+          mesh.castShadow = mesh.receiveShadow = true
+          this.scene.add(mesh)
+          const v = new THREE.Vector3(dx * (0.15 + rnd() * 0.25) + (rnd() - 0.5) * 0.25, 0.1 + rnd() * 0.3, dz * (0.15 + rnd() * 0.25) + (rnd() - 0.5) * 0.25).multiplyScalar(CELL * 9)
+          pieces.push({ mesh, v, w: new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(14), size, isResting: false })
         }
+    let last = 0
+    const SMASH_MS = 1600
+    this.animate(
+      SMASH_MS,
+      (k) => {
+        const dt = ((k - last) * SMASH_MS) / 1000
+        last = k
+        for (const p of pieces) {
+          if (p.isResting) continue
+          p.v.y -= SHARD_GRAVITY * dt
+          p.mesh.position.addScaledVector(p.v, dt)
+          p.mesh.rotation.x += p.w.x * dt
+          p.mesh.rotation.y += p.w.y * dt
+          p.mesh.rotation.z += p.w.z * dt
+          // (Coming down on a column's top: at rest there.)
+          const floor = this.solidTop(p.mesh.position.x, p.mesh.position.z) + p.size / 2
+          if (p.v.y < 0 && p.mesh.position.y < floor && p.mesh.position.y > floor - CELL / 2) {
+            p.mesh.position.y = floor
+            p.isResting = true
+          }
+          // (Gone down into what lies below: small, then nothing.)
+          p.mesh.scale.setScalar(p.size * Math.min(1, (1 - k) * 4))
+        }
+      },
+      () => {
+        for (const p of pieces) this.scene.remove(p.mesh)
+        geo.dispose()
+      },
+    )
   }
 
   private addShard(p: THREE.Vector3, v: THREE.Vector3, life: number, pull?: Pull, size?: number) {
@@ -1176,7 +1230,7 @@ export class Stage {
     if (!this.shardState.length) return false
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
-    const g = CELL * 22
+    const g = SHARD_GRAVITY
     const at = new THREE.Vector3()
     for (const s of this.shardState) {
       s.age += dt
@@ -1272,9 +1326,26 @@ export class Stage {
     let state = before
     m.steps.forEach((s, i) => {
       switch (s.kind) {
-        case 'slide':
-          run.push(this.headAt(s.x, s.z, s.y))
+        case 'slide': {
+          const p = this.headAt(s.x, s.z, s.y)
+          const next = m.steps[i + 1]
+          const last = run.length ? run[run.length - 1] : from
+          const rise = p.y - last.y
+          if (next?.kind === 'seen' && next.x === s.x && next.z === s.z && rise > 0) {
+            // Onto a nearer, higher top the view makes: along its own top to the edge, then on along the higher
+            // one from the same place on the screen (moved toward the eye), not up through the air and the column.
+            const [dx, dz] = DIRECTIONS[way]
+            const edge = last.clone().add(new THREE.Vector3((dx * CELL) / 2, 0, (dz * CELL) / 2))
+            run.push(edge)
+            endRun()
+            const [ax, , az] = VIEWS[before.view]
+            const near = edge.clone().add(new THREE.Vector3(-ax * rise, rise, -az * rise))
+            legs.push({ from: near, to: near, ms: 0, kind: 'wait' })
+            from = near
+          }
+          run.push(p)
           return
+        }
         case 'turn':
           endRun()
           way = s.dir
@@ -1370,7 +1441,7 @@ export class Stage {
               this.o.onSound?.(burning ? 'burn' : 'fall')
               this.lost(T.values.veilDelayMs)
             })
-            legs.push({ from, to: burning ? new THREE.Vector3(from.x, this.lavaY - CUBE, from.z) : to, ms: burning ? 800 : 1000, kind: burning ? 'burn' : 'fall' })
+            legs.push({ from, to: burning ? new THREE.Vector3(from.x, this.lavaY - CUBE, from.z) : to, ms: 800, kind: burning ? 'burn' : 'fall' })
           } else {
             const fall = Math.max(0.2, (from.y - to.y) / CELL)
             const last = i === m.steps.length - 1 || m.steps.slice(i + 1).every((x) => x.kind !== 'slide' && x.kind !== 'drop' && x.kind !== 'hop')
@@ -1610,6 +1681,7 @@ export class Stage {
    */
   private arrive() {
     const b = this.board!
+    this.post.cut()
     this.arriving = false
     this.changing = true
     this.pulling = 0
@@ -1636,8 +1708,11 @@ export class Stage {
     const BACK_MS = T.values.backMs
     this.o.onSound?.('emerge', BACK_MS / 1000)
     let among = false
+    this.holeSizeFrom = this.holeSizeNow
+    this.holeSizeK = 0
     this.animate(BACK_MS, (k) => {
       const e = easeInOut(k)
+      this.holeSizeK = e
       this.zoom = Math.exp(Math.log(inside) * (1 - e))
       // (Straight back: the black hole's way off the screen's middle, as seen, growing steadily.)
       this.focusK = 1 - e / this.zoom
@@ -1655,7 +1730,10 @@ export class Stage {
           this.isFrontHeld = false
         })
       }
-    }, () => (this.zoom = 1))
+    }, () => {
+      this.zoom = 1
+      this.holeSizeFrom = null
+    })
     this.wait(BACK_MS - 250, () => this.drop(b.start))
   }
 
@@ -1692,23 +1770,23 @@ export class Stage {
   /** The columns standing between the eye and the head faded to see it through, the rest back as they were. */
   private stepSeeThrough(dt: number) {
     const hiding = new Set<Column>()
-    if (this.board && this.head.visible && !this.won && !this.isFrontHeld && !this.pulling) {
+    if (this.board && this.head.visible && !this.won && !this.isFrontHeld && !this.pulling && this.legs[0]?.kind !== 'fall') {
       this.camera.updateMatrixWorld()
       const p = this.head.position
-      const head = screenRect(this.camera, boxCorners(p, CUBE * 0.7, p.y + CUBE * 0.35, p.y - CUBE * 0.35))
-      const headZ = p.clone().project(this.camera).z
+      // (Rays from points all over the head out to the eye: a column one of them meets stands in front of it.)
+      const { ray, box, back, points } = SEE_SCRATCH
+      this.camera.getWorldDirection(back).negate()
+      const r = CUBE * 0.45
+      let n = 0
+      for (const dx of [-r, 0, r]) for (const dy of [-r, 0, r]) for (const dz of [-r, 0, r]) points[n++].set(p.x + dx, p.y + dy, p.z + dz)
       for (const c of this.columns.values()) {
         if (!c.group.visible) continue
         const q = c.group.position
         // (Only what is above the head's feet can stand in front of it; the column under it never.)
         if (q.y <= p.y - CUBE / 2 + 1) continue
-        const r = screenRect(this.camera, boxCorners(q, CORE, q.y, Math.min(q.y, p.y - CUBE / 2)))
-        if (r.z >= headZ || r.x1 < head.x0 || r.x0 > head.x1 || r.y1 < head.y0 || r.y0 > head.y1) continue
-        // (In front of the head: nearer the eye than the head's own place, along the way in.)
-        const fromHead = q.clone().sub(p)
-        const into = this.camera.getWorldDirection(new THREE.Vector3())
-        if (fromHead.dot(into) >= -CELL / 2) continue
-        hiding.add(c)
+        box.min.set(q.x - CORE / 2, FOOT_Y, q.z - CORE / 2)
+        box.max.set(q.x + CORE / 2, q.y, q.z + CORE / 2)
+        if (points.some((o) => ray.set(o, back).intersectsBox(box))) hiding.add(c)
       }
     }
     for (const c of hiding) {
@@ -1781,6 +1859,17 @@ export class Stage {
     // (One quarter at a time, and not while the head is on its way or the level coming or going.)
     if (!this.board || this.won || this.turning || this.busy) return
     this.state = turned(this.state, by)
+    const from = this.yawNow
+    this.quarter += by
+    this.turning = { from, to: this.quarter * 90, t0: performance.now() }
+    this.o.onSound?.('turn')
+  }
+
+  /** The view turned back to the one each level starts from, the shorter way round (a half turn at once). */
+  turnHome() {
+    if (!this.board || this.won || this.turning || this.busy || this.state.view === 0) return
+    const by = this.state.view === 3 ? 1 : -this.state.view
+    for (let i = 0; i < Math.abs(by); i++) this.state = turned(this.state, Math.sign(by) as -1 | 1)
     const from = this.yawNow
     this.quarter += by
     this.turning = { from, to: this.quarter * 90, t0: performance.now() }
@@ -1974,7 +2063,8 @@ export class Stage {
           }
           break
         case 'fall':
-          p.lerpVectors(leg.from, leg.to, t * t)
+          // (Going down at once, as fast as it slid, and faster: not hanging over the edge as if flown off.)
+          p.lerpVectors(leg.from, leg.to, FALL_START * t + (1 - FALL_START) * t * t)
           this.head.rotation.x = t * 2.4
           break
         case 'burn':
@@ -2090,7 +2180,11 @@ export class Stage {
     sky.uAspect.value = this.size.w / this.size.h
     u.uAspect.value = this.size.w / this.size.h
     // (As big on the screen as the cube is at its own size and the camera's: the cube grown or closed in on shows more of it, not the same bigger.)
-    u.uSize.value = ((2 * CORE) / ((this.camera.top - this.camera.bottom) * this.zoom)) * (1 + this.urgency * 0.3)
+    // (Backing out into a new level, framed anew: from what the last level's showed, on to this one's, as it goes.)
+    const size = ((2 * CORE) / ((this.camera.top - this.camera.bottom) * this.zoom)) * (1 + this.urgency * 0.3)
+    const was = this.holeSizeFrom
+    u.uSize.value = was === null ? size : Math.exp(Math.log(was) + (Math.log(size) - Math.log(was)) * this.holeSizeK)
+    this.holeSizeNow = u.uSize.value
     u.uHunger.value = this.urgency
     this.stepMotes(now)
     // The lava flowing.

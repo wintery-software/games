@@ -75,7 +75,7 @@ export function lessonPlay(stage: Stage, demo: LessonDemo, index: number, cue: (
       i = 0
     },
     onRest(won: boolean) {
-      if (won) return later(300, again)
+      if (won) return again()
       later(500, next)
     },
     stop() {

@@ -40,33 +40,33 @@ const FIRST = [
  * how many moves), a time limit. A tile or a hazard first comes in on a small board.
  */
 const PLAN = [
-  // 石阶
-  { need: [], size: 5, tiers: 1, want: [4, 6] },
-  { need: ['arrow'], size: 5, tiers: 2, want: [5, 7] },
-  // 裂谷
+  // 石阶: each level from the fourth brings in one thing, so that all of them are in by the fifteenth.
+  { need: ['arrow'], size: 5, tiers: 2, want: [4, 6] },
   { need: ['cracked'], size: 5, tiers: 1, want: [4, 6] },
-  { need: ['brake'], size: 5, tiers: 2, want: [5, 7] },
+  // 裂谷
+  { need: ['brake'], size: 5, tiers: 2, want: [4, 6] },
   { need: ['spring'], size: 5, tiers: 2, want: [4, 6] },
-  { need: ['brittle'], size: 5, tiers: 2, want: [5, 7] },
-  { need: ['cracked', 'spring', 'brake'], size: 6, tiers: 2, want: [8, 11] },
+  { need: ['brittle'], size: 5, tiers: 2, want: [4, 6] },
+  { need: ['seen'], size: 5, tiers: 3, want: [3, 6] },
+  { need: ['cracked', 'spring', 'brake'], size: 6, tiers: 2, want: [7, 10] },
   // 熔岩
   { need: [], size: 5, tiers: 3, want: [4, 6], lava: [1, 0] },
-  { need: [], size: 5, tiers: 3, want: [4, 6], lava: [0, 3] },
-  { need: ['switch'], size: 6, tiers: 3, want: [6, 9], lava: [1, 0] },
   { need: ['switch'], size: 6, tiers: 3, want: [5, 8], lava: [0, 4] },
-  { need: ['spring', 'arrow'], size: 6, tiers: 3, want: [5, 8], lava: [0, 4] },
-  // 地震
+  { need: ['portal'], size: 5, tiers: 2, want: [5, 7], lava: [1, 0] },
   { need: ['quake'], size: 5, tiers: 1, want: [4, 6], quake: 2 },
-  { need: ['portal'], size: 5, tiers: 1, want: [5, 7], quake: 3 },
+  { need: ['arrow', 'spring'], size: 6, tiers: 3, want: [6, 9], lava: [0, 4], timed: true },
+  // 地震
   { need: ['quake', 'portal'], size: 6, tiers: 2, want: [8, 11], quake: 2 },
   { need: ['quake', 'cracked'], size: 6, tiers: 2, want: [9, 12], quake: 3 },
   { need: ['quake', 'switch'], size: 7, tiers: 2, want: [10, 13], quake: 2 },
+  { need: ['seen', 'brittle'], size: 6, tiers: 3, want: [8, 11] },
+  { need: ['switch', 'brake'], size: 6, tiers: 3, want: [9, 12], lava: [0, 4] },
   // 错觉
-  { need: ['seen'], size: 5, tiers: 3, want: [3, 6] },
-  { need: ['seen'], size: 6, tiers: 3, want: [6, 9] },
-  { need: ['seen', 'arrow'], size: 6, tiers: 3, want: [8, 11] },
+  { need: ['seen'], size: 6, tiers: 3, want: [8, 11] },
+  { need: ['seen', 'arrow'], size: 6, tiers: 3, want: [9, 12] },
   { need: ['seen', 'spring'], size: 7, tiers: 3, want: [10, 13] },
   { need: ['seen', 'portal'], size: 7, tiers: 3, want: [11, 14] },
+  { need: ['seen', 'switch'], size: 7, tiers: 3, want: [11, 14] },
   // 视界: against the clock.
   { need: ['brittle', 'brake', 'arrow'], size: 7, tiers: 2, want: [12, 15], timed: true },
   { need: ['switch', 'spring'], size: 7, tiers: 3, want: [13, 16], timed: true },
@@ -81,6 +81,8 @@ PLAN.forEach((p, i) => (p.early = i < SEEN_FROM))
 
 /** How many levels a chapter has. */
 const CHAPTER = 5
+/** The levels that bring in something new, each in its turn: not reordered. */
+const INTRODUCED = 15
 
 /** The seconds a timed level gives: some to think, and some for each move. */
 const secondsFor = (fewest) => Math.ceil((15 + fewest * 4) / 5) * 5
@@ -171,7 +173,8 @@ function best({ rows, tiles }, plan, tries) {
     if (around.length && around.every((v) => v < hx)) continue
     const lava = plan.lava?.[0] ?? 0
     if (Number(rows[start[1]][start[0]]) < lava || hx < lava) continue
-    const level = { rows, tiles, start, exit, ...hazards(plan) }
+    // (The view's ways only from the chapter that teaches them.)
+    const level = { rows, tiles, start, exit, ...hazards(plan), ...(plan.early ? {} : { seen: true }) }
     let board
     try {
       board = readLevel(level)
@@ -303,6 +306,6 @@ for (const [i, plan] of PLAN.entries()) {
   out.push({ ...trim(found.level), ...(plan.timed ? { seconds: secondsFor(found.fewest) } : {}), fewest: found.fewest })
   console.log(`${out.length}: ${plan.need.join('+') || 'plain'} · ${found.fewest} moves, ${found.resting} places, ${found.dead} dead ends · ${((Date.now() - from) / 1000).toFixed(1)} s`)
 }
-// Each chapter from the fewest moves to the most, but for the first's levels by hand.
-for (let c = CHAPTER; c < out.length; c += CHAPTER) out.splice(c, CHAPTER, ...out.slice(c, c + CHAPTER).sort((a, b) => a.fewest - b.fewest))
+// Each chapter from the fewest moves to the most, once everything is in (the first three in the order things come in).
+for (let c = INTRODUCED; c < out.length; c += CHAPTER) out.splice(c, CHAPTER, ...out.slice(c, c + CHAPTER).sort((a, b) => a.fewest - b.fewest))
 writeFileSync(new URL('../src/puzzles/anycube/levels.json', import.meta.url), JSON.stringify(out, null, 1).replace(/\[\s+(-?\d+),\s+(-?\d+)\s+\]/g, '[$1, $2]') + '\n')
