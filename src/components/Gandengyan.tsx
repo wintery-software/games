@@ -19,10 +19,10 @@ import { go, holdScreen, SCREENS } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { cssPx, isLandscapePhone, useLandscapePhone, useNarrow } from '@/components/layout'
 import { CARD_H, CARD_W } from '@/cards/art'
-import { ALARM_MS, ALARM_PLAIN_MS, BOMB_LAND_MS, type Act, type Show } from '@/cards/gandengyan/acts'
+import { ALARM_MS, ALARM_PLAIN_MS, BOMB_LAND_MS, SHOW_MS, type Act, type Show } from '@/cards/gandengyan/acts'
 import { paintSkill, paintTrapAlarm, SKILL_INK } from '@/cards/gandengyan/art'
 import { largestPlay, playsOf } from '@/cards/gandengyan/bot'
-import { placeOf, type GandengyanRoom, type Place, type Spot } from '@/cards/gandengyan/room'
+import { placeOf, type GandengyanRoom, type Place, type ShowPhase, type Spot } from '@/cards/gandengyan/room'
 import { linkOf, newsOf, type SkillLink, type News, type NewsTone } from '@/cards/gandengyan/news'
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/gandengyan/net'
@@ -35,6 +35,7 @@ import { refreshAccount, useAccount } from '@/components/account'
 import { along, swept } from '@/cards/sweep'
 import { bidSound, bombSound, selectSound, setSound, skillSound, trapSetSound, trapSound, winSound } from '@/cards/sound'
 import { Link, userId } from '@/shared/online'
+import { Genie, type Box } from '@/shared/genie'
 import { tilt } from '@/shared/tilt'
 import { ACCENT } from '@/components/accent'
 import { useSecondsLeft } from '@/components/countdown'
@@ -49,7 +50,7 @@ import { CLEAR_OPTICS, CLEAR_TINT, Kept, Pill, tone } from '@/components/Pill'
 //
 // The player's own cards are held up across the bottom of the picture (gandengyan/room.ts): a tap chooses a card
 // or puts it back, a finger drawn across them chooses (or puts back) each it passes. A skill card is chosen alone,
-// and 使用 casts it; it then flies out of their place to be shown large over the table (gandengyan/acts.ts), as each
+// and 使用 casts it; it is then poured out of their place to be shown large over the table (gandengyan/acts.ts), as each
 // player's does. A finger held on any card, in the hand or on the
 // table (a play, a minion, a discard), shows its face large till it lifts (useCardHold). Traps are not laid on the table: each
 // player's are a picture and a number, the player's own faces shown while a finger is on theirs.
@@ -73,8 +74,8 @@ const HEART_MAX = 24
 /** A skill card shown large over the table: its width at most, and what its caption takes over it (CSS px). */
 const FACE_W = 200
 const FACE_CAPTION = 48
-/** How long the sharp face takes to go as the card itself leaves from under it (ms; as the face-out animation, global.css). */
-const FACE_OUT_MS = 60
+/** How bright a card is in the room's light, against its picture: what the page draws of it begins and ends so (see Genie). */
+const ROOM_SHADE = 0.82
 /** Half of how wide it is at the most held sideways, its caption too (px). */
 const FACE_HALF = 76
 
@@ -311,7 +312,9 @@ export default function Gandengyan() {
   /** The act the room plays: a trap's alarm on (its key), a card on its way to be shown or there, and that card's sharp face over it. */
   const [alarm, setAlarm] = useState(0)
   const [isShowing, setIsShowing] = useState(false)
-  const [large, setLarge] = useState<{ show: Show; isLeaving: boolean } | null>(null)
+  const [large, setLarge] = useState<{ show: Show; isThere: boolean } | null>(null)
+  const genie = useRef<Genie | null>(null)
+  const layer = useRef<HTMLCanvasElement>(null)
   /** The shock wave reaching each minion (by id: ms from now), for its health to be thrown up with its card. */
   const [shaken, setShaken] = useState<{ key: number; at: Map<number, number> } | null>(null)
   const playing = useRef<Act | null>(null)
@@ -452,15 +455,30 @@ export default function Gandengyan() {
     const seatOf = a.steps[0].e.note?.seat
     if (a.isBomb && !still && seatOf !== undefined && room.current) setShaken({ key: ++newsKey.current, at: room.current.shakenAt(seatOf) })
   }
-  const onShow = (show: Show | null) => {
-    if (show) {
-      setLarge({ show, isLeaving: false })
+  // A skill card shown to all: poured out of its player's place to the middle, at rest there, and drawn back into where
+  // it lies (shared/genie.ts); with no motion wanted, only there.
+  const onShow = (phase: ShowPhase, show: Show, at: Box | null) => {
+    if (phase === 'gone') {
+      setIsShowing(false)
+      setLarge(null)
       return
     }
-    setIsShowing(false)
-    setLarge((l) => l && { ...l, isLeaving: true })
-    window.setTimeout(() => setLarge((l) => (l?.isLeaving ? null : l)), isStill() ? 0 : FACE_OUT_MS)
+    setLarge({ show, isThere: phase === 'there' })
+    if (phase === 'out' && at && layer.current) {
+      const box = faceBox()
+      const picture = document.createElement('canvas')
+      picture.width = Math.round(box.w * devicePixelRatio)
+      picture.height = Math.round(box.h * devicePixelRatio)
+      const g = picture.getContext('2d')
+      if (g) paintSkill(g, show.card.skill, picture.width, picture.height)
+      genie.current?.paint(picture)
+      genie.current?.pour(at, box, SHOW_MS.out, ROOM_SHADE)
+    } else if (phase === 'away' && at) genie.current?.drain(at, SHOW_MS.away, ROOM_SHADE)
   }
+  useEffect(() => {
+    if (layer.current && !isStill()) genie.current = new Genie(layer.current)
+    return () => genie.current?.dispose()
+  }, [])
   /** Where a seat's traps are counted on the screen: beside their cards; the player's own over their hand. */
   const trapAt = (s: number): Spot | null => {
     const b = (s === seat ? trapPill.current : trapTags.current.get(s))?.getBoundingClientRect()
@@ -735,18 +753,17 @@ export default function Gandengyan() {
   const onSize = (n: number) => send({ t: 'size', size: n })
 
   /** The card shown large over the table: a skill card cast or sprung as it is shown to all, else the one a finger is held on, in the hand or on the table. */
-  const face: { card: Piece; caption: string | null } | null = (() => {
+  const face: { card: Piece; isShown?: boolean } | null = (() => {
     if (!snap) return null
-    const who = (s: number) => (s === seat ? '你' : info?.players[s]?.name || '机器人')
-    if (large) return { card: large.show.card, caption: `来自 ${who(large.show.seat)}` }
+    if (large && isStill()) return { card: large.show.card, isShown: true }
     if (isShowing) return null
     const inHand = held !== null ? hand.find((c) => c.id === held) : null
-    if (inHand) return { card: inHand, caption: null }
+    if (inHand) return { card: inHand }
     if (held !== null) {
-      for (const board of snap.boards) for (const m of board) if (m.id === held) return { card: { skill: m.skill, id: m.id }, caption: null }
-      for (const p of snap.played) if (p && p !== 'pass') for (const c of p.cards) if (c.id === held) return { card: c, caption: null }
+      for (const board of snap.boards) for (const m of board) if (m.id === held) return { card: { skill: m.skill, id: m.id } }
+      for (const p of snap.played) if (p && p !== 'pass') for (const c of p.cards) if (c.id === held) return { card: c }
       const thrown = snap.pile.find((c) => c.id === held)
-      if (thrown) return { card: thrown, caption: null }
+      if (thrown) return { card: thrown }
     }
     return null
   })()
@@ -873,10 +890,11 @@ export default function Gandengyan() {
   const faceX = !r ? 0 : sideways && acrossSeat >= 0 ? Math.max(r.clock().x, r.handBox(acrossSeat).left + FACE_HALF) : r.clock().x
   /** Where a card's large face goes, between the others' tags and the player's controls, as large as fits there with its caption under it. */
   const faceBox = () => {
-    if (!r) return { x: 0, y: 0, w: FACE_W }
+    const r = room.current
+    if (!r) return { x: 0, y: 0, w: FACE_W, h: (FACE_W * CARD_H) / CARD_W }
     const foot = r.view.h - handHeight - 18 - (sideways ? 0 : CONTROLS)
     const w = Math.round(Math.max(96, Math.min(FACE_W, ((foot - facesTop - FACE_CAPTION) * CARD_W) / CARD_H)))
-    return { x: faceX, y: (facesTop + foot - FACE_CAPTION) / 2, w }
+    return { x: faceX, y: (facesTop + foot - FACE_CAPTION) / 2, w, h: Math.round((w * CARD_H) / CARD_W) }
   }
   const heart = r ? Math.round(Math.min(HEART_MAX, Math.max(HEART_MIN, r.minionWidth * HEART))) : HEART_MAX
 
@@ -902,7 +920,6 @@ export default function Gandengyan() {
             onIdle={onIdle}
             onAct={onAct}
             onShow={onShow}
-            showAt={faceBox}
             trapAt={trapAt}
             onLayout={setHandHeight}
             onFrame={() => setFramed((n) => n + 1)}
@@ -926,7 +943,7 @@ export default function Gandengyan() {
             if (!m) return null
             return (
               // Its health now, on the heart printed on its card.
-              <span key={id} className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 font-num leading-none font-bold text-white transition-opacity duration-150 ${large && !large.isLeaving ? 'opacity-0' : ''}`} style={{ left: spot.x, top: spot.y, width: heart, height: heart, fontSize: Math.round(heart * 0.54) }} aria-label={`${SKILLS[m.skill].name} 生命 ${m.hp}`}>
+              <span key={id} className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 font-num leading-none font-bold text-white transition-opacity duration-150 ${large?.isThere ? 'opacity-0' : ''}`} style={{ left: spot.x, top: spot.y, width: heart, height: heart, fontSize: Math.round(heart * 0.54) }} aria-label={`${SKILLS[m.skill].name} 生命 ${m.hp}`}>
                 <span key={shaken?.key} className={`relative flex size-full items-center justify-center ${shaken?.at.has(id) ? 'thrown' : ''}`} style={{ animationDelay: `${shaken?.at.get(id) ?? 0}ms` }}>
                   <HugeiconsIcon icon={FavouriteIcon} size={heart} strokeWidth={2} className="absolute inset-0 fill-rose-500 text-slate-950" />
                   <span className="relative">{m.hp}</span>
@@ -1029,24 +1046,29 @@ export default function Gandengyan() {
           </>
         )}
 
-        {/* A card's face, large, over the middle of the table and all that is there: one shown to all, sharp over the card
-            itself, which has flown there (room.ts), whose it is under it; or one a finger is held on, popping up. */}
+        {/* A card's face, large, over the middle of the table and all that is there: one a finger is held on, popping up;
+            or one shown to all, on a layer of its own (see onShow), whose it is under it. */}
         {face &&
           r &&
           (() => {
-            const { x, y, w } = faceBox()
-            const h = (w * CARD_H) / CARD_W
+            const { x, y, w, h } = faceBox()
             return (
-              <>
-                <div key={face.card.id} className={`pointer-events-none absolute ${!face.caption ? 'card-pop' : large?.isLeaving ? 'face-out' : 'face-in'}`} style={{ left: x - w / 2, top: y - h / 2 }}>
-                  {isSkill(face.card) ? <SkillFace skill={face.card.skill} width={w} /> : <CardArt card={face.card} width={w} />}
-                </div>
-                {face.caption && !large?.isLeaving && (
-                  <div className="pointer-events-none absolute -translate-x-1/2" style={{ left: x, top: y + h / 2 + 8 }}>
-                    <Pill>{face.caption}</Pill>
-                  </div>
-                )}
-              </>
+              <div key={face.card.id} className={`pointer-events-none absolute ${face.isShown ? 'face-in' : 'card-pop'}`} style={{ left: x - w / 2, top: y - h / 2 }}>
+                {isSkill(face.card) ? <SkillFace skill={face.card.skill} width={w} /> : <CardArt card={face.card} width={w} />}
+              </div>
+            )
+          })()}
+        <canvas ref={layer} className="pointer-events-none absolute inset-0 size-full" aria-hidden />
+        {large?.isThere &&
+          r &&
+          (() => {
+            const { x, y, h } = faceBox()
+            return (
+              <div className="pointer-events-none absolute -translate-x-1/2" style={{ left: x, top: y + h / 2 + 8 }} role="status">
+                <Pill>
+                  <span className="sr-only">{SKILLS[large.show.card.skill].name}</span>来自 {large.show.seat === seat ? '你' : info?.players[large.show.seat]?.name || '机器人'}
+                </Pill>
+              </div>
             )
           })()}
 

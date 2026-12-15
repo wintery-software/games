@@ -19,7 +19,7 @@ import { FELT, FRAME_TOP, buildSquareTable } from '../squareTable'
 import { gandengyanTuning } from './tuning'
 import { DECK_SIZE, isSkill, type EventKind, type Piece, type Skill, type Snap, type TableEvent } from './game'
 import { SKILLS, SKILL_KEYS } from './skills'
-import { BOMB_LAND_MS, SHOW_MS, WAVE_SPEED, nextAct, type Act, type Look, type Show } from './acts'
+import { BOMB_LAND_MS, WAVE_SPEED, nextAct, type Act, type Look, type Show } from './acts'
 import { Effects, type Carried, type Reach } from './effects'
 import { flyAt, smooth, styleOf, type Flight } from './flight'
 import { burning } from './burn'
@@ -30,6 +30,7 @@ import { cardSound, dealSound } from '../sound'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { extentOf, leanCamera, nearestFitting } from '@/shared/camera'
 import { Pacer } from '@/shared/pace'
+import type { Box } from '@/shared/genie'
 import { GHOSTS, ghostMaterial, shutterMs, smearTimes } from '@/shared/smear'
 import { Post } from '@/shared/post'
 import { sceneReady } from '@/layouts/curtain'
@@ -125,8 +126,8 @@ const STEP = { card: { least: 0.3, most: 0.5 }, skill: { least: 0.86, most: 0.88
 const HAND_CLEAR = 140
 /** And no higher than this (mm), well under the lamp and its light box: from a lens far over the table, it is held larger instead. */
 const HAND_HIGH = 420
-/** A card shown large is this much of the hand's way from the lens. */
-const SHOWN_NEAR = 0.9
+/** What a card comes out of where it was not seen: an edge this wide and this high (CSS px). */
+const SLIVER = { w: 10, h: 18 }
 /** Each of the player's cards this much (mm) nearer the lens than the one under it. */
 const HAND_STEP = 1.4
 
@@ -166,8 +167,6 @@ type Move = {
   /** Carried by an effect, or slammed down: its way (flight.ts); out of a hand held up, and burning as it goes. */
   flight?: Flight
   isFromHand?: boolean
-  /** To where a card is shown large, or from there. */
-  isShown?: boolean
   isBurning?: boolean
 }
 
@@ -205,11 +204,13 @@ const BURNING = 4
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
 export type GandengyanRoomOptions = {
-  /** Where a skill card is shown large (CSS px: its middle, and how wide), and where a seat's traps are counted: both the page's. */
-  showAt?: () => Spot & { w: number }
+  /** Where the page counts a seat's traps. */
   trapAt?: (seat: number) => Spot | null
-  /** A card shown large has come to its place there; and (null) it leaves it. */
-  onShow?: (s: Show | null) => void
+  /**
+   * A card shown to all is the page's to draw till it lies on the table again: it comes `out` of a place on the screen
+   * (`at`), is `there`, goes `away` to another, and is `gone`.
+   */
+  onShow?: (phase: ShowPhase, s: Show, at: Box | null) => void
   /** An act (acts.ts) starts: what is announced before any of its steps is the page's to show. */
   onAct?: (a: Act) => void
   /** The steps are played as they start: the page shows the table they lead to. */
@@ -236,6 +237,8 @@ export type GandengyanRoomOptions = {
   /** The table lies elsewhere in the picture: what the page puts by its places (clock, handBox) is elsewhere too. */
   onFrame?: () => void
 }
+
+export type ShowPhase = 'out' | 'there' | 'away' | 'gone'
 
 /** A point of the picture (CSS px from its top left). */
 export type Spot = { x: number; y: number }
@@ -653,7 +656,7 @@ export class GandengyanRoom {
       board.forEach((m, i) => {
         // (Not one still on its way to its place.)
         const c = this.byId.get(m.id)
-        if (c?.slot.at === 'shown' || c?.move?.isShown) return
+        if (c?.slot.at === 'shown') return
         const p = this.poseOf({ at: 'board', seat, i }).p
         out.push({ seat, id: m.id, at: this.project(p.x + (CARD_W / 2 - BADGE_IN) * TOKEN, p.y, p.z - (CARD_H / 2 - BADGE_IN) * TOKEN) })
       }),
@@ -845,8 +848,7 @@ export class GandengyanRoom {
         return this.flat(P.deck[0], P.deck[1], 0.08, false, slot.i * CARD_T * 1.05)
       case 'pile': {
         // Face up, as it was thrown: each card a little off the heap's middle and turned, its own way (the same each time).
-        const at = (n: number) => 2 * chance(slot.id * 3 + n) - 1
-        return this.flat(P.pile[0] + at(0) * THROWN, P.pile[1] + at(1) * THROWN, at(2) * THROWN_RAD, true, slot.i * HEAP_STEP)
+        return this.flat(P.pile[0] + thrown(slot.id, 0) * THROWN, P.pile[1] + thrown(slot.id, 1) * THROWN, thrownYaw(slot.id), true, slot.i * HEAP_STEP)
       }
       case 'played': {
         // Face up, upright as the player sees them, each seat's in front of it, in the middle of its room (see planned).
@@ -884,11 +886,9 @@ export class GandengyanRoom {
         const away = ray.y < -0.05 ? (HAND_CLEAR - this.camera.position.y) / ray.y : this.handLayout.depth
         return { p: this.camera.position.clone().addScaledVector(ray, away), q: this.toLens(slot.up) }
       }
-      case 'shown': {
-        // Large, facing the lens, nearer than the hand.
-        const { x, y } = this.showSpot
-        return { p: this.atScreen(x, y, this.handLayout.depth * SHOWN_NEAR), q: this.toLens(true) }
-      }
+      case 'shown':
+        // The page has it (see onShow).
+        return { p: new THREE.Vector3(0, HAND_CLEAR, 0), q: this.toLens(true) }
       case 'mine':
         return this.handPose(slot)
     }
@@ -926,8 +926,18 @@ export class GandengyanRoom {
     return up ? q : q.multiply(new THREE.Quaternion().setFromAxisAngle(axis.set(0, 0, 1), Math.PI))
   }
 
-  private get showSpot() {
-    return this.o.showAt?.() ?? { x: this.centre.x, y: this.centre.y, w: 160 }
+  /** The box a card is in on the screen in a place: where it is seen, the card's own; else (another's hand, a trap) a sliver there. */
+  private boxOf(slot: Slot): Box {
+    const { p } = this.poseOf(slot)
+    const at = this.project(p.x, p.y, p.z)
+    if (slot.at === 'mine') return { ...at, w: this.handLayout.cw, h: (this.handLayout.cw * CARD_H) / CARD_W }
+    if (slot.at !== 'board' && slot.at !== 'pile') return { ...at, ...SLIVER }
+    const s = this.scaleOf(slot) / 2
+    const left = this.project(p.x - CARD_W * s, p.y, p.z)
+    const right = this.project(p.x + CARD_W * s, p.y, p.z)
+    const top = this.project(p.x, p.y, p.z - CARD_H * s)
+    const foot = this.project(p.x, p.y, p.z + CARD_H * s)
+    return { ...at, w: right.x - left.x, h: foot.y - top.y, turn: slot.at === 'pile' ? -thrownYaw(slot.id) : 0 }
   }
 
   /** The player's own card i of n: held up facing the lens, fanned across the bottom of the picture. */
@@ -956,9 +966,7 @@ export class GandengyanRoom {
   /** The size a card is drawn at in a place: the hand's own on a small screen, and the table's (see planned). */
   private scaleOf(slot: Slot) {
     // (A secret is not laid on the table: it shrinks away to nothing at its player's place, the page telling how many.)
-    const { k, cw } = this.handLayout
-    if (slot.at === 'shown') return (SHOWN_NEAR * k * this.showSpot.w) / cw
-    return { mine: k, secret: 0, board: TOKEN, played: this.plan.play, held: BACKS, deck: BACKS, pile: BACKS }[slot.at]
+    return { mine: this.handLayout.k, secret: 0, shown: 0, board: TOKEN, played: this.plan.play, held: BACKS, deck: BACKS, pile: BACKS }[slot.at]
   }
 
   private place(c: CardObj, fresh = false) {
@@ -1066,10 +1074,9 @@ export class GandengyanRoom {
     this.settle(0)
   }
 
-  /** The card shown large now, if any; whether it has come there, and the act whose card has left it. */
+  /** The card the page has now, shown to all, and how far that has come. */
   private shownCard: Skill | null = null
-  private isThere = false
-  private isAway: Act | null = null
+  private phase: ShowPhase | null = null
 
   get busy() {
     return !!this.act || this.queue.length > 0
@@ -1084,7 +1091,7 @@ export class GandengyanRoom {
       return
     }
     this.act = { ...a, t0: now, n: 0, until: now + (a.ms ?? 0) }
-    this.isThere = false
+    this.phase = null
     this.o.onAct?.(a)
     if (a.look && !this.isPlain) this.stage(a, a.look, now)
     this.run(now)
@@ -1095,22 +1102,46 @@ export class GandengyanRoom {
     const a = this.act!
     while (a.n < a.steps.length && now >= a.t0 + a.steps[a.n].at) {
       const { e } = a.steps[a.n++]
-      if (a.show && a.n === 1 && !this.isPlain) this.shownCard = a.show.card
+      if (a.show && a.n === 1 && !this.isPlain) {
+        const c = this.byId.get(a.show.card.id)
+        const from = c && this.boxOf(c.slot)
+        this.shownCard = a.show.card
+        this.phase = 'out'
+        this.o.onShow?.('out', a.show, from ?? null)
+      }
       const dur = this.advance(e, now, a)
       a.until = Math.max(a.until, now + dur)
     }
     const { show } = a
     if (!show || a.n < 1) return
-    // Its card there, and then away to where it lies.
-    if (!this.isThere && now >= a.t0 + show.there) {
-      this.isThere = true
-      this.o.onShow?.(show)
+    const t = now - a.t0
+    if ((this.phase === null || this.phase === 'out') && t >= show.there) {
+      this.phase = 'there'
+      this.o.onShow?.('there', show, null)
     }
-    if (now < a.t0 + show.leaves || this.isAway === a) return
-    this.isAway = a
+    if (this.phase === 'there' && t >= show.leaves) {
+      this.phase = 'away'
+      if (!this.isPlain) this.o.onShow?.('away', show, this.boxOf(this.placeOfCard(show.card.id)))
+    }
+    if (this.phase !== 'away' || t < show.gone) return
+    this.phase = 'gone'
     this.shownCard = null
-    this.o.onShow?.(null)
-    if (!this.isPlain) a.until = Math.max(a.until, now + this.arrange(now, false, 0, undefined, a))
+    if (!this.isPlain) {
+      this.arrange(now, false, 0, undefined, a)
+      if (this.o.sound !== false) cardSound('play', 0)
+    }
+    this.o.onShow?.('gone', show, null)
+  }
+
+  /** Where a card shown to all lies once it has been: among its player's minions, or on top of the discards. */
+  private placeOfCard(id: number): Slot {
+    const { boards, pile } = this.snap!
+    for (let seat = 0; seat < boards.length; seat++) {
+      const i = boards[seat].findIndex((m) => m.id === id)
+      if (i >= 0) return { at: 'board', seat, i }
+    }
+    const i = pile.findIndex((c) => c.id === id)
+    return { at: 'pile', i: i < 0 ? pile.length : i, id }
   }
 
   private advance(e: TableEvent, now: number, a: Act) {
@@ -1225,7 +1256,7 @@ export class GandengyanRoom {
       if (from.at === 'secret' && !c.move) c.pose = this.poseOf(from)
       const isFar = isElsewhere(from.at === 'deck' ? null : from, slot)
       c.slot = slot
-      if (instant) {
+      if (instant || slot.at === 'shown' || from.at === 'shown') {
         c.move = undefined
         this.place(c, true)
         done?.()
@@ -1253,7 +1284,7 @@ export class GandengyanRoom {
         dur = BOMB_LAND_MS
         flight = { style: 'slam', seed: chance(c.i), side: c.i % 2 ? 1 : -1, axis: new THREE.Vector3(), spin: 1 }
       }
-      c.move = { from: { p: c.pose.p.clone(), q: c.pose.q.clone() }, fromScale: c.scale, fromPress: c.press, t0: now + delay, dur, lift, done, flight, isBurning, isFromHand: from.at === 'mine', isShown: slot.at === 'shown' || from.at === 'shown' }
+      c.move = { from: { p: c.pose.p.clone(), q: c.pose.q.clone() }, fromScale: c.scale, fromPress: c.press, t0: now + delay, dur, lift, done, flight, isBurning, isFromHand: from.at === 'mine' }
       end = Math.max(end, delay + dur)
     }
 
@@ -1318,19 +1349,19 @@ export class GandengyanRoom {
         if (isHiding) this.setFace(c, null)
         continue
       }
-      const flipping = upOf(c.slot) !== upOf(slot)
+      const isShown = slot.at === 'shown' || c.slot.at === 'shown'
+      const flipping = !isShown && upOf(c.slot) !== upOf(slot)
       const played = slot.at === 'played' && c.slot.at !== 'played'
-      const down = (slot.at === 'board' || slot.at === 'secret') && c.slot.at !== slot.at
+      const down = !isShown && (slot.at === 'board' || slot.at === 'secret') && c.slot.at !== slot.at
       if (flipping && !played && !instant && this.o.sound !== false) cardSound('flip', 150 + flips * 40)
       const toHand = slot.at === 'mine' && c.slot.at !== 'mine'
       // Within the hand, straight across its face (raised or put back): no lift, which would bring it through the cards before it.
       const inHand = slot.at === 'mine' && c.slot.at === 'mine'
       const toHeap = slot.at === 'pile' ? (c.slot.at === 'pile' ? 0 : 14 + Math.max(0, slot.i - heaped) * HEAP_APART) : 0
-      const isShown = slot.at === 'shown' || c.slot.at === 'shown'
-      const delay = quick || isShown ? 0 : flipping ? flips++ * 40 : 0
-      const dur = isShown ? (slot.at === 'shown' ? SHOW_MS.out : SHOW_MS.away) : quick || (flipping || toHand || down || toHeap ? 520 : 380)
+      const delay = quick ? 0 : flipping ? flips++ * 40 : 0
+      const dur = quick || (flipping || toHand || down || toHeap ? 520 : 380)
       if (played || down) landing = Math.max(landing, delay + dur * 0.8)
-      go(c, slot, delay, dur, slot.at === 'pile' ? toHeap + (flipping ? (CARD_W * BACKS) / 2 : 0) : flipping ? CARD_W / 2 : played || down ? 40 : inHand ? 0 : 10, isHiding ? () => c.card || this.setFace(c, null) : isShown ? () => this.o.onFrame?.() : undefined)
+      go(c, slot, delay, dur, slot.at === 'pile' ? toHeap + (flipping ? (CARD_W * BACKS) / 2 : 0) : flipping ? CARD_W / 2 : played || down ? 40 : inHand ? 0 : 10, isHiding ? () => c.card || this.setFace(c, null) : undefined)
     }
     // A minion struck: knocked askew and up off the baize, and back down where it lay.
     const health = new Map(snap.boards.flatMap((b) => b.map((m) => [m.id, m.hp] as const)))
@@ -1480,16 +1511,6 @@ export class GandengyanRoom {
       const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).multiplyScalar(CARD_H * hand * (1 + ROW_RISE + CHOSEN_RISE) + 4)
       const a = flyAt(m.flight, { ...m.from, s: m.fromScale }, { ...to, s: this.scaleOf(c.slot) }, t, m.isFromHand ? up : null, c.slot.at === 'mine' ? up : null)
       return { ...a, t }
-    }
-    if (m.isShown) {
-      // One sweep, as a card played goes: between its place and the lens in the lens's own terms. (Out of the hand at its own depth, clear of the cards over it before it comes nearer.)
-      const k = ease(t)
-      const p = this.camera.worldToLocal(m.from.p.clone())
-      const b = this.camera.worldToLocal(to.p.clone())
-      const z = p.z + (b.z - p.z) * (m.isFromHand ? smooth((k - 0.35) / 0.65) : k)
-      p.lerp(b, k).setZ(z)
-      this.camera.localToWorld(p)
-      return { p, q: new THREE.Quaternion().slerpQuaternions(m.from.q, to.q, k), s: m.fromScale + (this.scaleOf(c.slot) - m.fromScale) * k, t }
     }
     // (The hand is held over the baize, higher than anything on it or going over it.)
     const fromHand = m.from.p.y > HAND_CLEAR
@@ -1656,6 +1677,10 @@ function chance(n: number) {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453
   return x - Math.floor(x)
 }
+
+/** How a card lies on the heap, its own way (-1 to 1 along each way, `n`); and turned. */
+const thrown = (id: number, n: number) => 2 * chance(id * 3 + n) - 1
+const thrownYaw = (id: number) => thrown(id, 2) * THROWN_RAD
 
 /** Whether a place has the card face up. */
 function upOf(s: Slot) {

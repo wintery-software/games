@@ -342,22 +342,15 @@ html {
   animation: card-pop 0.18s cubic-bezier(0.34, 1.4, 0.64, 1) both;
 }
 
-/* A card's sharp face over the card itself, large in the picture: in once that has come there, out as it leaves. */
+/* A card shown to all with no motion wanted: a short fade. */
 @keyframes face-in {
   from {
     opacity: 0;
+    scale: 0.96;
   }
 }
 .face-in {
-  animation: face-in 0.14s linear both;
-}
-@keyframes face-out {
-  to {
-    opacity: 0;
-  }
-}
-.face-out {
-  animation: face-out 0.06s linear both;
+  animation: face-in 0.2s ease-out both;
 }
 
 /* Thrown up as a shock wave goes by under it, and shaking after. */
@@ -527,8 +520,6 @@ html {
   .rise,
   .float-up,
   .card-pop,
-  .face-in,
-  .face-out,
   .thrown,
   .beam,
   .beam-head,
