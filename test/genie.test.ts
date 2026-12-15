@@ -24,10 +24,22 @@ describe('a picture poured out of a place', () => {
         for (let k = 0; k < 400; k++) {
           const a = genieAt(open, shut, u, v, k / 400)
           const b = genieAt(open, shut, u, v, (k + 1) / 400)
-          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(8)
+          expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeLessThan(9)
         }
     })
   }
+
+  test('out of its place fast, and slower and slower to its rest', () => {
+    const shut = { x: 200, y: 800, w: 20, h: 20 }
+    for (const v of [0, 0.5, 1]) {
+      // How far it still is from its rest, at each tenth of its time coming out.
+      const left = Array.from({ length: 11 }, (_, k) => Math.abs(genieAt(open, shut, 0.5, v, 1 - k / 10).y - genieAt(open, shut, 0.5, v, 0).y) / Math.abs(genieAt(open, shut, 0.5, v, 1).y - genieAt(open, shut, 0.5, v, 0).y))
+      expect(left[5]).toBeLessThan(0.15)
+      const way = left.slice(1).map((l, k) => left[k] - l)
+      const first = way.findIndex((w) => w > 0.01)
+      for (let k = first + 2; k < way.length; k++) expect(way[k]).toBeLessThanOrEqual(way[k - 1] + 1e-9)
+    }
+  })
 
   test('the edge nearest the place is held narrow while the far one is still wide', () => {
     const shut = { x: 200, y: 800, w: 20, h: 20 }

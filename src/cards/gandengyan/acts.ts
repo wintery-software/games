@@ -15,7 +15,7 @@ export const VFX_MS: Record<Vfx['power'], number> = { 1: 600, 2: 1000, 3: 1800 }
  * A skill card shown to all (ms): out of its player's hand or place to the middle of the screen, read there, and down
  * to where it lies from then on. Its effect starts to rise as it comes to rest there, this long before its first step.
  */
-export const SHOW_MS = { out: 520, read: 1200, away: 480 }
+export const SHOW_MS = { out: 680, read: 1100, away: 520 }
 const RISE_MS = 300
 /**
  * A trap sprung is announced first (ms): the alarm comes up out of the middle of the screen, stays, and goes back into

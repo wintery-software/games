@@ -8,17 +8,19 @@ export type Box = { x: number; y: number; w: number; h: number; turn?: number }
 const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 
-/** How far a picture has come, `t` of its time gone: out of its place at once, and slower and slower as it comes to rest; going, the same backwards. */
-const outEase = (t: number) => 1 - Math.max(0, 1 - t) ** 2.1
+/**
+ * How far along its way each row of a picture is that goes into a place: hardly at first, then faster and faster (a
+ * quint ease-in). Coming out is the same backwards, a quint ease-out: out at once, and slower and slower to its rest.
+ */
+const going = (t: number) => Math.min(1, Math.max(0, t)) ** 5
 
-/** The share of the way spent bending the sides before the picture moves along them, and how much later the far edge goes than the near one. */
-const BEND = 0.42
-const SLIDE_FROM = 0.16
-const TRAIL = 0.55
+/** The share of the time spent bending the sides, and how much later the far edge goes than the near one. */
+const BEND = 0.5
+const TRAIL = 0.3
 
 /**
- * Where the point (u, v) of the picture is (each from 0 to 1, from its left and its top), `p` of the way from lying in
- * `open` (0) to lying in `shut` (1).
+ * Where the point (u, v) of the picture is (each from 0 to 1, from its left and its top), `p` of the time from lying in
+ * `open` (0) to lying in `shut` (1) gone. Its pace is in here, every row with its own: `p` itself runs evenly.
  */
 export function genieAt(open: Box, shut: Box, u: number, v: number, p: number): { x: number; y: number } {
   // Along whichever way it is further, the edge nearest the place going first.
@@ -31,7 +33,7 @@ export function genieAt(open: Box, shut: Box, u: number, v: number, p: number): 
   const way = (isAcross ? dx : dy) < 0 ? -1 : 1
   // 0 at the far edge, 1 at the one nearest the place.
   const near = way > 0 ? along : 1 - along
-  const slide = smooth((smooth((p - SLIDE_FROM) / (1 - SLIDE_FROM)) * (1 + TRAIL) - (1 - near) * TRAIL) / 1)
+  const slide = going(p * (1 + TRAIL) - (1 - near) * TRAIL)
   const at = lerp(a.at + (along - 0.5) * a.long, b.at + (along - 0.5) * b.long, slide)
   // How far into the funnel that is: from the far edge to where the place begins.
   const far = a.at - (way * a.long) / 2
@@ -123,12 +125,12 @@ export class Genie {
   pour(from: Box, to: Box, ms: number, shade = 1) {
     this.open = to
     this.fit()
-    this.run(from, ms, (t) => 1 - outEase(t), shade)
+    this.run(from, ms, (t) => 1 - t, shade)
   }
 
   /** Into `to`, from where it is at rest, and gone. */
   drain(to: Box, ms: number, shade = 1) {
-    this.run(to, ms, (t) => 1 - outEase(1 - t), shade, () => this.hide())
+    this.run(to, ms, (t) => t, shade, () => this.hide())
   }
 
   /** At rest in another place (the page laid out again). */
