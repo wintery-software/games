@@ -704,8 +704,9 @@ export class Table {
     // (A lead handed on, for want of a card to lead with, is no pass a card watches for.)
     if (this.lead >= 0) {
       this.react({ seat: s, isPass: true })
-      // A pass draws a card at once (none under a rule that only the winner draws, nor for a seat spared it).
-      if (this.phase === 'play' && !this.rule.winnerDraws && !this.spared.includes(s)) this.draw(s, 1)
+      // A pass draws a card at once (none under a rule that only the winner draws, nor for a seat spared its next draw).
+      if (this.spared.includes(s)) this.spared = this.spared.filter((t) => t !== s)
+      else if (this.phase === 'play' && !this.rule.winnerDraws) this.draw(s, 1)
     }
     if (this.outs(s)) return
     this.turn = this.next(s)

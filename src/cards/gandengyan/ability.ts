@@ -117,7 +117,7 @@ export function effectText(a: Pick<Ability, 'verb' | 'who' | 'n'>) {
     case 'swapHands':
       return `与${whom}交换手牌`
     case 'noDraw':
-      return `${whom}不摸牌`
+      return who === 'you' ? '不摸牌' : `${whom}不摸牌`
     case 'reverse':
       return '反转出牌顺序。双人对局时，下家跳过下回合'
     case 'passHands':
@@ -131,7 +131,7 @@ export function effectText(a: Pick<Ability, 'verb' | 'who' | 'n'>) {
     case 'invertOrder':
       return '跟牌须为同牌型且小一级'
     case 'winnerDraws':
-      return `每轮结束时，本轮赢家摸 ${n} 张牌，其他玩家不摸牌`
+      return `过牌不摸牌，每轮结束时，本轮赢家摸 ${n} 张牌`
     case 'allRules':
       return '所有悖论同时生效'
     case 'guard':
