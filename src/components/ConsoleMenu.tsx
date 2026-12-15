@@ -84,15 +84,6 @@ export default function ConsoleMenu({
       ref={root}
       className="relative isolate flex h-dvh flex-col overflow-hidden"
     >
-      {/* Over the picked entry's scene (Scenes.tsx), behind everything here. */}
-      <div aria-hidden className="pointer-events-none absolute inset-0 -z-10">
-        {/* Shade only where the words are, so they read over the scene; never a frame round it. */}
-        <div className="absolute inset-0 bg-gradient-to-r from-[#040303]/80 via-[#040303]/35 via-30% to-transparent to-55% max-lg:hidden" />
-        <div className="absolute inset-x-0 bottom-0 h-[62%] bg-gradient-to-t from-[#040303]/85 via-[#040303]/60 via-45% to-transparent lg:h-[40%]" />
-        {/* From the page's own colour at the very top (nav.ts SCREENS: the status bar's, on an iPhone app). */}
-        <div className="absolute inset-x-0 top-0 h-[22%] bg-gradient-to-b from-[#040303] to-transparent" />
-      </div>
-
       {/* Room for the top bar (Bar.tsx): the way back, or the site's name. */}
       <div aria-hidden className="h-(--bar) shrink-0" />
 
