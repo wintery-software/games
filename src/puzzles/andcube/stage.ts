@@ -45,10 +45,10 @@ const CAMERA_DISTANCE = 20000
 /** The little cubes a cracked column breaks into: their side, and the most there are at once. */
 const SHARD = 44
 const SHARDS_MAX = 1600
-/** The black hole: its side, and the bits of light it pulls in: how many, from how far (mm from its middle). */
-const CORE = 60
+/** The black hole: a cube as big as a column is across, and the bits of light it pulls in: how many, from how far (mm from its middle). */
+const CORE = CELL - GAP
 const MOTES = 90
-const MOTES_FROM = 170
+const MOTES_FROM = 230
 /** How far the camera closes in on the black hole as it swallows the screen, and comes out as it gives it back. */
 const SWALLOW_ZOOM = 1.5
 /** The portals' colours, a pair each. */
@@ -228,6 +228,57 @@ export class Stage {
   private motes: THREE.InstancedMesh
   private moteState: { a: number; r: number; y: number; t0: number; ms: number; size: number }[] = []
   private core: THREE.Mesh
+  /**
+   * What is seen through the black hole: the dark beyond it, its stars bent round its middle, and the ring of light
+   * at its edge, laid on the screen (its middle on the cube's, its size the cube's), not on the cube's faces, so
+   * that turning round it shows always the same. (Its own light: nothing here is light falling on it.)
+   */
+  private holeMaterial = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uAspect: { value: 1 }, uSize: { value: 0.1 }, uHunger: { value: 0 } },
+    vertexShader: `
+      uniform float uAspect;
+      uniform float uSize;
+      varying vec2 vP;
+      void main() {
+        vec4 c = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec4 o = projectionMatrix * modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+        vec2 d = c.xy / c.w - o.xy / o.w;
+        d.x *= uAspect;
+        vP = d / uSize;
+        gl_Position = c;
+      }
+    `,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uHunger;
+      varying vec2 vP;
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      vec3 stars(vec2 p, float scale) {
+        vec2 g = floor(p * scale);
+        vec2 f = fract(p * scale) - 0.5;
+        float h = hash(g);
+        vec2 o = vec2(hash(g + 1.3), hash(g + 2.7)) - 0.5;
+        float lit = step(0.93, h) * smoothstep(0.09, 0.0, length(f - o * 0.6));
+        float twinkle = 0.75 + 0.25 * sin(uTime * 1.7 + h * 50.0);
+        return lit * twinkle * mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.85, 0.7), hash(g + 5.1)) * 2.2;
+      }
+      void main() {
+        float r = length(vP);
+        // The light from behind bent round its middle: the stars drawn out round it, nearer the edge.
+        vec2 q = vP * (1.0 + 0.09 / (r * r + 0.015));
+        vec3 col = vec3(0.004, 0.003, 0.01);
+        col += stars(q, 9.0) + stars(q + 3.1, 17.0) * 0.6;
+        // A faint cloud of gas far off.
+        col += vec3(0.10, 0.04, 0.16) * smoothstep(1.4, 0.2, length(q - vec2(0.35, -0.2))) * (0.6 + 0.4 * hash(floor(q * 40.0)));
+        // The ring of light where it is about to fall in, and nothing within.
+        float edge = 0.26 + uHunger * 0.06;
+        float ring = exp(-pow((r - edge * 1.18) / 0.045, 2.0)) * (0.85 + 0.15 * sin(uTime * 0.8 + atan(vP.y, vP.x) * 2.0));
+        col += vec3(3.2, 1.9, 0.9) * ring;
+        col *= smoothstep(edge, edge + 0.025, r);
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  })
   /** The level passed: the next comes in out of the black hole. */
   private arriving = false
   private urgency = 0
@@ -330,9 +381,9 @@ export class Stage {
       shard: col(),
     }
 
-    // The black hole: a cube blacker than anything (no light comes back from it), and bits of hot light spiralling
-    // into it from round about, faster as they near it.
-    this.core = new THREE.Mesh(new RoundedBoxGeometry(CORE, CORE, CORE, 3, 3), new THREE.MeshBasicMaterial({ color: '#000000', fog: false }))
+    // The black hole: a cube standing still on the exit, and through it, as through a window, what is beyond: the
+    // same from wherever it is seen (see holeMaterial). Bits of hot light spiral into it from round about.
+    this.core = new THREE.Mesh(new RoundedBoxGeometry(CORE, CORE, CORE, 3, ROUND_R), this.holeMaterial)
     this.motes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.4, 1.8), fog: false }), MOTES)
     this.motes.frustumCulled = false
     const tint = new THREE.Color()
@@ -591,7 +642,7 @@ export class Stage {
     }
     // The black hole, where a head would be on the exit.
     const e = this.columnTop(b.exit, b.heights[b.exit])
-    this.hole.position.set(e.x, e.y + CUBE / 2 + 6, e.z)
+    this.hole.position.set(e.x, e.y + CORE / 2, e.z)
     // The corners of every column's top and the black hole, for the camera to take in.
     this.corners = []
     let hi = 0
@@ -702,8 +753,7 @@ export class Stage {
 
   /** The black hole drawn over all (swallowing the screen or giving it back), or among the rest. */
   private overAll(on: boolean) {
-    const m = this.core.material as THREE.MeshBasicMaterial
-    m.depthTest = !on
+    this.holeMaterial.depthTest = !on
     this.core.renderOrder = on ? 10 : 0
     this.motes.visible = !on
     this.holeLight.visible = !on
@@ -1549,8 +1599,11 @@ export class Stage {
       this.headBody.material = this.headMats
     }
     // The black hole turning, pulling its bits of light in, hungrier as time runs out.
-    this.core.rotation.x += dt * (0.3 + this.urgency)
-    this.core.rotation.y += dt * (0.45 + this.urgency * 1.5)
+    const u = this.holeMaterial.uniforms
+    u.uTime.value = now / 1000
+    u.uAspect.value = this.size.w / this.size.h
+    u.uSize.value = ((2 * CORE * this.hole.scale.x) / (this.camera.top - this.camera.bottom)) * (1 + this.urgency * 0.3)
+    u.uHunger.value = this.urgency
     this.stepMotes(now)
     // The lava flowing.
     if (this.lava) {
