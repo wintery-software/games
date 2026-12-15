@@ -168,6 +168,8 @@ type Move = {
   flight?: Flight
   isFromHand?: boolean
   isBurning?: boolean
+  /** It has been drawn on its way. */
+  isSeen?: boolean
   /** Coming down into the hand by now. */
   isInto?: boolean
   /** Dropped on the table from where it was shown large on the screen (see dropped). */
@@ -1518,6 +1520,9 @@ export class GandengyanRoom {
       return false
     }
     if (now < m.t0) return true
+    // (The page may take a picture or two to draw the step that set it off: the card has not gone anywhere by then.)
+    if (!m.isSeen && !m.drop && m.flight?.style !== 'slam') m.t0 = Math.max(m.t0, now - 8)
+    m.isSeen = true
     const a = this.at(c, m, now)
     c.pose.p.copy(a.p)
     c.pose.q.copy(a.q)
@@ -1532,7 +1537,7 @@ export class GandengyanRoom {
       // Out of the effect's hold, and on to its place by itself.
       const at = m.t0 + HAND_OVER * m.dur
       const b = this.at(c, m, at)
-      c.move = { from: { p: b.p, q: b.q }, fromScale: b.s, speed: this.speedOf(c, at), t0: at, dur: m.dur * (1 - HAND_OVER) * 2.1, lift: 0, done: m.done, isInto: c.slot.at === 'mine' }
+      c.move = { from: { p: b.p, q: b.q }, fromScale: b.s, speed: this.speedOf(c, at), t0: at, dur: m.dur * (1 - HAND_OVER) * 2.1, lift: 0, done: m.done, isSeen: true, isInto: c.slot.at === 'mine' }
     } else if (now - m.t0 >= (m.drop ? m.dur + 4 * SLAP_MS : m.flight ? m.dur : restOf(m.dur))) {
       c.move = undefined
       this.place(c, true)

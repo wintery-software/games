@@ -1,0 +1,38 @@
+// What a gan deng yan table is heard doing: each act's sounds, timed to its moments (acts.ts), and each step's.
+// The game and the card manager both play the table through these.
+
+import { bidSound, bombSound, cardFlySound, minionLandSound, skillSound, trapBannerSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
+import { ALARM_MS, BOMB_LAND_MS, LAID_MS, type Act } from './acts'
+import type { TableEvent } from './game'
+import type { VfxKind } from './vfx'
+
+/** How far into its recording each kind's blow is (ms): it comes with the effect's first step. A minion's too, as it lands. */
+const VFX_BLOW_MS: Record<VfxKind, number> = { tornado: 550, frost: 400, fire: 280, lightning: 120, shadow: 400, light: 40, curse: 180, time: 300 }
+const LAND_LEAD = 140
+
+/** An act's sounds, as it starts: a trap's banner and snap, a trap laid, a card's flight and landing, its effect as it strikes. */
+export function actSound(a: Act, still: boolean) {
+  if (a.isTrap) {
+    if (!still) trapBannerSound(0)
+    trapSound(still ? 0 : ALARM_MS.grow * 0.7)
+  }
+  if (a.show && !a.isTrap) {
+    if (!still) cardFlySound(a.show.from)
+    if (a.show.leave === 'land') minionLandSound(a.show.gone - (still ? 0 : LAND_LEAD))
+    else if (!a.look) skillSound('spell', a.show.leaves)
+  }
+  if (a.isLaid) trapSetSound(LAID_MS.pop)
+  // Each effect in its kind's recording, its blow with the effect's.
+  if (a.look) vfxSound(a.look.vfx.kind, Math.max(a.look.from - 250, a.look.first - VFX_BLOW_MS[a.look.vfx.kind]))
+}
+
+/** A step's sound, as it is played: a pass, a trap laid or sprung, a bomb landing, a minion struck or gone. */
+export function stepSound(e: TableEvent, still: boolean) {
+  const p = e.note ? e.snap.played[e.note.seat] : null
+  if (e.kind === 'pass' || e.kind === 'skip') bidSound(0)
+  else if (e.kind === 'hide' && still) trapSetSound()
+  else if (e.kind === 'reveal' && e.note?.by !== undefined) trapSound()
+  else if (e.kind === 'play' && p && p !== 'pass' && p.combo.kind === 'bomb') bombSound(still ? 0 : BOMB_LAND_MS)
+  else if (e.kind === 'hit') skillSound('hit')
+  else if (e.kind === 'die') skillSound('die')
+}
