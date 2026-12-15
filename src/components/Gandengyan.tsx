@@ -141,7 +141,8 @@ const WORDS = ['不出', '跳过', '离线', '托管']
 function Other({ snap, info, seat, turn, next, lines }: { snap: Snap; info: Info; seat: number; turn: boolean; next: boolean; lines: 1 | 2 | 3 }) {
   const p = info.players[seat]
   const name = p?.name || '机器人'
-  const n = snap.cardsLeft?.[seat] ?? snap.hands[seat]?.length ?? 0
+  // Every card they hold, skill cards too: as many as the backs in front of them on the table.
+  const n = snap.hands[seat]?.length ?? 0
   const traps = snap.secrets[seat]?.length ?? 0
   const word = said(snap, seat) ?? (p && !p.online ? '离线' : p?.auto ? '托管' : null)
   const stacked = lines > 1
