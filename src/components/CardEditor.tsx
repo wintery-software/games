@@ -13,9 +13,10 @@ import { CARD_H, CARD_W } from '@/cards/art'
 import { paintFace } from '@/cards/gandengyan/art'
 import { measure } from '@/cards/gandengyan/balance'
 import {
-  BLANK, COUNTED, DESIGNS, designText, isSpecial, TEST_NAME, TIMING_NAME, VERB_NAME, WEIGHTS, WHO_NAME, worth,
-  type Condition, type Design, type Measures, type Test, type Timing, type Verb, type Weights, type Who,
-} from '@/cards/gandengyan/design'
+  COUNTED, isRule, TEST_NAME, TIMING_NAME, VERB_NAME, WHO_NAME,
+  type Condition, type Test, type Timing, type Verb, type Who,
+} from '@/cards/gandengyan/ability'
+import { BLANK, DESIGNS, designText, isSpecial, suggestRarity, WEIGHTS, worth, type Design, type Measures, type Weights } from '@/cards/gandengyan/design'
 import { RARITY_NAME, SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type Rarity, type SkillKey, type SkillKind } from '@/cards/gandengyan/skills'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 
@@ -28,7 +29,7 @@ const SIZES = [2, 3, 4] as const
 /** Deals the robots play at each size of table, for the measures. */
 const DEALS = 400
 
-const TIMINGS: Record<SkillKind, Timing[]> = { spell: ['cast'], minion: ['trickEnd', 'turnStart', 'lastWords', 'when'], secret: ['when'] }
+const TIMINGS: Record<SkillKind, Timing[]> = { spell: ['cast'], minion: ['trickEnd', 'turnStart', 'lastWords', 'when', 'always'], secret: ['when'] }
 const TESTS = Object.keys(TEST_NAME) as Test[]
 const SUBJECTS: Condition['who'][] = ['next', 'prev', 'anyOpponent', 'you']
 const PLAIN_VERBS: Verb[] = ['draw', 'discardLowest', 'skip', 'give', 'damage', 'destroy', 'removeTraps', 'swapHands', 'noDraw']
@@ -52,6 +53,13 @@ function whomFor(verb: Verb, hasCondition: boolean): Who[] {
       return [...them, 'next', 'prev', 'allOpponents', 'allPlayers']
     case 'removeTraps':
       return [...them, 'next', 'prev', 'allOpponents']
+    case 'reverse':
+    case 'leeway':
+    case 'guard':
+      return ['you']
+    case 'cancelPlay':
+    case 'reflect':
+      return ['them']
     default:
       return ['allPlayers']
   }
@@ -63,8 +71,8 @@ function settle(d: Design): Design {
   if (!TIMINGS[out.kind].includes(out.timing)) out.timing = TIMINGS[out.kind][0]
   if (out.kind === 'minion') out.hp ??= 2
   else delete out.hp
-  if (out.kind !== 'spell') delete out.isLasting
-  if (out.timing === 'when' && !out.condition && !isSpecial(out.verb)) out.condition = { who: 'next', test: 'single' }
+  if (out.kind !== 'spell' || !isRule(out.verb)) delete out.isLasting
+  if (out.timing === 'when' && !out.condition) out.condition = { who: 'next', test: 'single' }
   if (out.timing !== 'when') delete out.condition
   const whom = whomFor(out.verb, !!out.condition)
   if (!whom.includes(out.who)) out.who = whom[0]
@@ -157,7 +165,6 @@ export default function CardEditor() {
   const change = (part: Partial<Design>) => setDesign((d) => settle({ ...d, ...part }))
   const m = measures[size]
   const value = m ? worth(design, weights, m) : null
-  const text = designText(design)
   const whom = whomFor(design.verb, !!design.condition)
   const rows = useMemo(
     () => (m ? SKILL_KEYS.map((k) => ({ k, fair: worth(DESIGNS[k], weights, m), played: m.cards[k] })) : []),
@@ -167,7 +174,9 @@ export default function CardEditor() {
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     const s = SKILLS[design.picture]
-    const line = `{ kind: '${design.kind}', name: '${design.name}', text: '${text}', cost: ${design.cost}, rarity: '${design.rarity}', copies: ${s.copies}${design.hp ? `, hp: ${design.hp}` : ''} }`
+    const { picture: _, ...card } = design
+    const parts = Object.entries({ ...card, copies: s.copies }).map(([k, v]) => `${k}: ${typeof v === 'object' ? `{ who: '${v.who}', test: '${v.test}' }` : typeof v === 'string' ? `'${v}'` : v}`)
+    const line = `{ ${parts.join(', ')} }`
     try {
       await navigator.clipboard.writeText(line)
       setCopied(true)
@@ -244,6 +253,7 @@ export default function CardEditor() {
           </Row>
           <Row label="稀有度">
             <GlassTabs aria-label="稀有度" size="lg" value={design.rarity} onValueChange={(rarity) => change({ rarity })} options={(['common', 'rare', 'epic', 'legendary'] as Rarity[]).map((r) => ({ value: r, label: RARITY_NAME[r] }))} />
+            {suggestRarity(design) !== design.rarity && <span className="text-[15px] text-amber-300">建议{RARITY_NAME[suggestRarity(design)]}</span>}
           </Row>
           {TIMINGS[design.kind].length > 1 && (
             <Row label="时机">
@@ -329,6 +339,7 @@ export default function CardEditor() {
               <thead className="text-slate-400">
                 <tr>
                   <th className="py-2 pr-3 font-medium">卡牌</th>
+                  <th className="py-2 pr-3 font-medium">稀有度</th>
                   <th className="py-2 pr-3 font-medium">费用</th>
                   <th className="py-2 pr-3 font-medium">建议</th>
                   <th className="py-2 pr-3 font-medium">价值</th>
@@ -342,6 +353,10 @@ export default function CardEditor() {
                   return (
                     <tr key={k} className="border-t border-white/10">
                       <td className="py-2 pr-3">{SKILLS[k].name}</td>
+                      <td className={`py-2 pr-3 ${suggestRarity(SKILLS[k]) !== SKILLS[k].rarity ? 'text-amber-300' : ''}`}>
+                        {RARITY_NAME[SKILLS[k].rarity]}
+                        {suggestRarity(SKILLS[k]) !== SKILLS[k].rarity && ` → ${RARITY_NAME[suggestRarity(SKILLS[k])]}`}
+                      </td>
                       <td className="py-2 pr-3">{SKILLS[k].cost}</td>
                       <td className={`py-2 pr-3 ${off > 0 ? 'text-rose-300' : off < 0 ? 'text-emerald-300' : ''}`}>{fair.cost}</td>
                       <td className="py-2 pr-3">{fair.total.toFixed(2)}</td>

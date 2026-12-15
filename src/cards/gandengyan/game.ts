@@ -19,12 +19,18 @@
 // for every card left in their hand, twice over if they never played a card. Nobody loses more chips than they
 // have. A seat whose chips are null (a robot's) has no end of them.
 //
+// What a skill card does is data (skills.ts, in the parts of ability.ts), and the table carries out the parts:
+// when they act (cast, a trick's end, a turn's start, a minion's death, a play or a pass that meets a condition),
+// whom they reach and what they do. No card has a line of its own here; a new effect is a new verb, done for
+// every card that names it.
+//
 // As doudizhu/game.ts does, every move changes the table at once and logs each step with a snapshot of the table
 // after it, for the room to play back one step at a time.
 
 import { JOKERS, RANKS, SUITS, type Card } from '../deck'
 import { seeded } from '../../shared/random'
-import { ENERGY_MAX, PARADOXES, SKILLS, SKILL_KEYS, type SkillKey } from './skills'
+import { ALL_RULES, ALL_RULES_DRAW, ANSWERS, isAimed, isRule, type Condition, type Test, type Verb, type Who } from './ability'
+import { ENERGY_MAX, SKILLS, SKILL_KEYS, type SkillKey } from './skills'
 
 export const SEATS = 4
 export const HAND = 5
@@ -98,13 +104,11 @@ export type Snap = {
   lead: number
   /** The player to move has cast a skill card this turn. */
   hasCast: boolean
-  /** The player to move need only play higher this turn (法则崩坏). */
-  hasLeeway: boolean
-  /** The paradoxes in force, each till its caster's next turn. */
-  paradoxes: SkillKey[]
+  /** The cards whose rules are in force: for the turn they were cast in, or till their caster's next. */
+  inForce: SkillKey[]
   /** How many of its coming turns each seat misses. */
   skips: number[]
-  /** Each seat's energy, to cast skill cards with: one for each playing card it played this deal, less what it spent. */
+  /** Each seat's energy, to cast skill cards with: one for each play it made this deal and one for each card it drew, less what it spent. */
   energy: number[]
   /** How many playing cards each seat holds (skill cards not counted): what it must play out to win. */
   cardsLeft: number[]
@@ -215,16 +219,30 @@ export function readings(cards: readonly Pick<Card, 'rank'>[]): Combo[] {
   return out
 }
 
-/** Whether play `a` beats play `b` (`loose`: any higher play of its kind and size does, 法则崩坏). */
-/** What a play must be to beat another now: any higher one of its kind (法则崩坏), or one lower, not higher (大小悖论). */
-export type Rule = { isLoose?: boolean; isInverted?: boolean }
+/**
+ * The rules in force: a play beats another by being any higher one of its kind (`isLoose`), or one lower, not
+ * higher (`isInverted`); a play's points read odd for even (`isParitySwapped`), its number of cards odd for even
+ * (`isCountSwapped`); at a trick's end only its winner draws, so many (`winnerDraws`).
+ */
+export type Rule = { isLoose?: boolean; isInverted?: boolean; isParitySwapped?: boolean; isCountSwapped?: boolean; winnerDraws?: number }
 
-/** The rule in force at a table, from its state or a snap of it. */
-export function ruleOf(t: { hasLeeway: boolean; paradoxes?: readonly SkillKey[] }): Rule {
-  const p = t.paradoxes ?? []
-  return { isLoose: t.hasLeeway, isInverted: p.includes('orderParadox') || p.includes('allParadox') }
+/** The rules the cards in force make, at a table or in a snap of it. */
+export function ruleOf(t: { inForce?: readonly SkillKey[] }): Rule {
+  const rule: Rule = {}
+  for (const k of t.inForce ?? []) {
+    const { verb, n } = SKILLS[k]
+    for (const v of verb === 'allRules' ? ALL_RULES : [verb]) {
+      if (v === 'leeway') rule.isLoose = true
+      else if (v === 'swapParity') rule.isParitySwapped = true
+      else if (v === 'swapCount') rule.isCountSwapped = true
+      else if (v === 'invertOrder') rule.isInverted = true
+      else if (v === 'winnerDraws') rule.winnerDraws = Math.max(rule.winnerDraws ?? 0, verb === 'allRules' ? ALL_RULES_DRAW : n)
+    }
+  }
+  return rule
 }
 
+/** Whether play `a` beats play `b` under these rules. */
 export function beats(a: Combo, b: Combo, rule: Rule = {}) {
   if (a.kind === 'bomb') return b.kind !== 'bomb' || a.size > b.size || (a.size === b.size && a.top > b.top)
   if (b.kind === 'bomb' || a.kind !== b.kind || a.size !== b.size) return false
@@ -237,6 +255,42 @@ export function beats(a: Combo, b: Combo, rule: Rule = {}) {
 export const pointsOf = (v: number) => (v === 14 ? 1 : v === 15 ? 2 : v)
 const PRIMES = new Set([2, 3, 5, 7, 11, 13])
 const COMPOSITES = new Set([4, 6, 8, 9, 10, 12])
+
+/** What a player just did, for a card's condition to test: a play (and the playing cards it left them), a pass, or a spell they aimed at someone. */
+export type Act = { seat: number; play?: { combo: Combo; count: number; left: number }; isPass?: boolean; isAiming?: boolean }
+
+/** Whether an act passes a condition's test, under these rules. */
+export function passes(test: Test, act: Act, rule: Rule = {}) {
+  if (test === 'pass') return !!act.isPass
+  if (test === 'targeted') return !!act.isAiming
+  const p = act.play
+  if (!p) return false
+  const points = pointsOf(p.combo.top)
+  const isOddPoints = isOdd(p.combo.top) !== !!rule.isParitySwapped
+  const isOddCount = p.count % 2 === 1 !== !!rule.isCountSwapped
+  switch (test) {
+    case 'run':
+      return p.combo.kind === 'straight' || p.combo.kind === 'pairs'
+    case 'odd':
+      return isOddPoints
+    case 'even':
+      return !isOddPoints
+    case 'prime':
+      return PRIMES.has(points)
+    case 'composite':
+      return COMPOSITES.has(points)
+    case 'royal':
+      return points >= 11 && points <= 13
+    case 'oddCount':
+      return isOddCount
+    case 'evenCount':
+      return !isOddCount
+    case 'lastOne':
+      return p.left === 1
+    default:
+      return p.combo.kind === test
+  }
+}
 
 /**
  * The cards as a play made now over `against` (null: a lead): the reading of its kind that beats it, else the
@@ -281,10 +335,9 @@ export type TableState = {
   turn: number
   lead: number
   hasCast: boolean
-  hasLeeway: boolean
-  paradoxes: SkillKey[]
-  /** Who cast each paradox, in the same order. */
-  paradoxCasters: number[]
+  inForce: InForce[]
+  /** The seats that draw nothing at this trick's end. */
+  spared: number[]
   skips: number[]
   energy: number[]
   times: number
@@ -299,6 +352,9 @@ export type TableState = {
   /** The id the next card shuffled back into the deck is given. */
   nextId: number
 }
+
+/** A card's rule in force, and till when: the end of the turn it was cast in, or, lasting, its caster's next turn. */
+export type InForce = { skill: SkillKey; caster: number; isLasting: boolean }
 
 export type TableOptions = {
   rnd?: () => number
@@ -325,9 +381,8 @@ export class Table {
   turn = -1
   lead = -1
   hasCast = false
-  hasLeeway = false
-  paradoxes: SkillKey[] = []
-  paradoxCasters: number[] = []
+  inForce: InForce[] = []
+  spared: number[] = []
   skips: number[] = each(() => 0)
   energy: number[] = each(() => 0)
   times = 1
@@ -348,13 +403,13 @@ export class Table {
     if (state) Object.assign(this, structuredClone(state))
     // (A table kept from before there was energy.)
     this.energy ??= each(() => 0)
-    this.paradoxes ??= []
-    this.paradoxCasters ??= this.paradoxes.map(() => -1)
+    this.inForce ??= []
+    this.spared ??= []
   }
 
   state(): TableState {
-    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, hasLeeway, paradoxes, paradoxCasters, skips, energy, times, chips, result, first, plays, stall, nextId } = this
-    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, hasLeeway, paradoxes, paradoxCasters, skips, energy, times, chips, result, first, plays, stall, nextId })
+    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, energy, times, chips, result, first, plays, stall, nextId } = this
+    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, energy, times, chips, result, first, plays, stall, nextId })
   }
 
   snap(): Snap {
@@ -372,8 +427,7 @@ export class Table {
       turn: this.turn,
       lead: this.lead,
       hasCast: this.hasCast,
-      hasLeeway: this.hasLeeway,
-      paradoxes: this.paradoxes,
+      inForce: this.inForce.map((e) => e.skill),
       skips: this.skips,
       energy: this.energy,
       cardsLeft: this.hands.map((_, s) => this.cardsLeft(s)),
@@ -418,12 +472,12 @@ export class Table {
     return this.from(s).slice(1)
   }
 
-  /** The play to beat now, if any. */
-  /** What a play must be to beat the one before now. */
+  /** The rules in force now. */
   get rule(): Rule {
-    return ruleOf(this)
+    return ruleOf({ inForce: this.inForce.map((e) => e.skill) })
   }
 
+  /** The play to beat now, if any. */
   get against(): Combo | null {
     const p = this.lead >= 0 && this.lead !== this.turn ? this.played[this.lead] : null
     return p && p !== 'pass' ? p.combo : null
@@ -485,9 +539,8 @@ export class Table {
     this.turn = -1
     this.lead = -1
     this.hasCast = false
-    this.hasLeeway = false
-    this.paradoxes = []
-    this.paradoxCasters = []
+    this.inForce = []
+    this.spared = []
     this.skips = each(() => 0)
     this.energy = each(() => 0)
     this.times = 1
@@ -551,61 +604,10 @@ export class Table {
       this.emit('cast', { seat: s, skill: card.skill })
       this.shown = null
       this.pile.push(card)
-      this.resolve(s, card.skill)
+      this.act(card.skill, s)
     }
     this.outs(s)
     return true
-  }
-
-  /** A spell's doing. */
-  private resolve(s: number, skill: SkillKey) {
-    if (skill === 'overload' || skill === 'shadowShift' || skill === 'frostNova' || skill === 'soulSwap') {
-      // At the next player; a 镜像反射 of theirs turns it on its caster.
-      let from = s
-      let to = this.next(s)
-      if (this.has(to, 'mirror')) {
-        this.spring(to, 'mirror')
-        ;[from, to] = [to, from]
-      }
-      if (skill === 'overload') this.draw(to, 2, { skill, by: from })
-      else if (skill === 'shadowShift') this.give(from, to, skill)
-      else if (skill === 'soulSwap') {
-        ;[this.hands[from], this.hands[to]] = [this.hands[to], this.hands[from]]
-        this.emit('give', { seat: to, skill, by: from })
-      } else {
-        this.skips[to]++
-        this.emit('effect', { seat: to, skill, by: from })
-      }
-    } else if (skill === 'rewind') {
-      if (this.size === 2) this.skips[this.next(s)]++
-      else this.dir = this.dir === 1 ? -1 : 1
-      this.emit('effect', { seat: s, skill })
-    } else if (skill === 'lawBreak') {
-      this.hasLeeway = true
-      this.emit('effect', { seat: s, skill })
-    } else if (PARADOXES.includes(skill)) {
-      // Cast again while in force, it lasts till this caster's next turn instead.
-      const at = this.paradoxes.indexOf(skill)
-      if (at >= 0) this.paradoxCasters[at] = s
-      else {
-        this.paradoxes.push(skill)
-        this.paradoxCasters.push(s)
-      }
-      this.emit('effect', { seat: s, skill })
-    } else if (skill === 'arcaneBlast') {
-      for (const o of this.others(s)) for (const m of [...this.boards[o]]) this.hit(o, m.id, { skill, by: s })
-    } else if (skill === 'trueSight') {
-      for (const o of this.others(s)) for (const c of [...this.secrets[o]]) this.spring(o, c.skill, s)
-    } else if (skill === 'doomsday') {
-      for (const o of this.others(s)) for (const m of [...this.boards[o]]) this.hit(o, m.id, { skill, by: s }, m.hp)
-    } else if (skill === 'sacrifice') {
-      this.discardLowest(s, 2, skill)
-    } else if (skill === 'chaosVortex') {
-      const seats = this.from(s)
-      const held = seats.map((t) => this.hands[t])
-      seats.forEach((t, k) => (this.hands[this.next(t)] = sortHand(held[k])))
-      this.emit('give', { seat: s, skill })
-    }
   }
 
   /** The playing cards of seat s's hand with these ids, if it has them all (and no id twice). */
@@ -628,69 +630,25 @@ export class Table {
     const taken = sortCards(this.take(s, ids)!)
     const combo = readAs(taken, this.against, this.rule)!
     const cards = inOrder(taken, combo)
-    if (combo.kind === 'bomb') {
-      // 绝对防御: the bomb comes to nothing, its cards kept, and the turn is a pass.
-      const o = this.holder('absoluteDefense', s)
-      if (o >= 0) {
-        this.spring(o, 'absoluteDefense')
-        this.giveWay(s)
-        return true
-      }
-      this.times *= 2
+    const act: Act = { seat: s, play: { combo, count: cards.length, left: this.cardsLeft(s) - cards.length } }
+    // A trap that has the play come to nothing: its cards kept, and the turn a pass.
+    if (this.from(s).some((h) => this.answer(h, act, 'cancelPlay'))) {
+      this.giveWay(s)
+      return true
     }
+    if (combo.kind === 'bomb') this.times *= 2
     this.clearPlayed(s)
     this.hands[s] = this.hands[s].filter((c) => !ids.includes(c.id))
     this.played[s] = { cards, combo }
-    this.energy[s] = Math.min(ENERGY_MAX, this.energy[s] + cards.length)
+    // A play is one energy, however many cards (a long run does not snowball).
+    this.gain(s, 1)
     this.lead = s
     this.plays[s]++
     this.stall = 0
     this.emit('play', { seat: s })
     // A bomb strikes every minion of every other player.
     if (combo.kind === 'bomb') for (const o of this.others(s)) for (const m of [...this.boards[o]]) this.hit(o, m.id, { by: s })
-    // 回声魔像.
-    if (combo.kind === 'pair') for (const m of [...this.boards[s]]) if (m.skill === 'echoGolem' && this.next(s) !== s) this.draw(this.next(s), 1, { skill: 'echoGolem', by: s })
-    // The secrets of the player before: 致命狙击 and the curses on the play's points and its number of cards.
-    const before = this.prev(s)
-    const points = pointsOf(combo.top)
-    const isOddPoints = isOdd(combo.top) !== this.paradox('parityParadox')
-    const isOddCount = cards.length % 2 === 1 !== this.paradox('countParadox')
-    if (before !== s) {
-      const traps: [SkillKey, boolean, number][] = [
-        ['snipe', combo.kind === 'single', 2],
-        ['oddCurse', isOddPoints, 1],
-        ['evenCurse', !isOddPoints, 1],
-        ['singleCurse', isOddCount, 1],
-        ['doubleCurse', !isOddCount, 2],
-        ['primeCurse', PRIMES.has(points), 2],
-        ['compositeCurse', COMPOSITES.has(points), 2],
-      ]
-      for (const [skill, isHit, n] of traps)
-        if (isHit && this.has(before, skill)) {
-          this.spring(before, skill)
-          this.draw(s, n, { skill, by: before })
-        }
-    }
-    // The curses any other player may hold: 人头诅咒, 连号诅咒.
-    const curses: [SkillKey, boolean, number][] = [
-      ['royalCurse', points >= 11 && points <= 13, 2],
-      ['runCurse', combo.kind === 'straight' || combo.kind === 'pairs', 3],
-    ]
-    for (const [skill, isHit, n] of curses) {
-      const o = isHit ? this.holder(skill, s) : -1
-      if (o >= 0) {
-        this.spring(o, skill)
-        this.draw(s, n, { skill, by: o })
-      }
-    }
-    // 绝命陷阱.
-    if (this.cardsLeft(s) === 1) {
-      const o = this.holder('deathTrap', s)
-      if (o >= 0) {
-        this.spring(o, 'deathTrap')
-        this.draw(s, 2, { skill: 'deathTrap', by: o })
-      }
-    }
+    this.react(act)
     if (this.outs(s)) return true
     this.turn = this.next(s)
     this.arrive()
@@ -729,9 +687,8 @@ export class Table {
       this.played[s] = 'pass'
     }
     this.emit('pass', { seat: s })
-    // 追猎者, of the player before.
-    const before = this.prev(s)
-    if (this.lead >= 0 && before !== s) for (const m of [...this.boards[before]]) if (m.skill === 'stalker') this.draw(s, 1, { skill: 'stalker', by: before })
+    // (A lead handed on, for want of a card to lead with, is no pass a card watches for.)
+    if (this.lead >= 0) this.react({ seat: s, isPass: true })
     if (this.outs(s)) return
     this.turn = this.next(s)
     this.arrive()
@@ -742,19 +699,17 @@ export class Table {
     for (let guard = 0; guard < 64 && this.phase === 'play'; guard++) {
       const s = this.turn
       this.hasCast = false
-      this.hasLeeway = false
+      // The rules cast for a turn end with it.
+      this.inForce = this.inForce.filter((e) => e.isLasting)
       if (this.lead === s) {
         this.endTrick(s)
         if (this.phase !== 'play') return
       }
-      // The paradoxes its player cast end as their turn comes round again.
-      if (this.paradoxCasters.includes(s)) {
-        this.paradoxes = this.paradoxes.filter((_, i) => this.paradoxCasters[i] !== s)
-        this.paradoxCasters = this.paradoxCasters.filter((c) => c !== s)
-      }
+      // The lasting rules its player cast end as their turn comes round again.
+      this.inForce = this.inForce.filter((e) => e.caster !== s)
       if (!this.skips[s]) {
-        // 深渊领主: each of them, as its player's turn begins, has the others draw.
-        for (const m of [...this.boards[s]]) if (m.skill === 'abyssLord') for (const o of this.others(s)) this.draw(o, 1, { skill: m.skill, by: s })
+        // What its minions do as their player's turn starts.
+        for (const m of [...this.boards[s]]) if (SKILLS[m.skill].timing === 'turnStart') this.act(m.skill, s)
         // Whose move it is now, told last: every step before it was taken with the turn still where it was.
         this.emit('turn', { seat: s })
         return
@@ -769,28 +724,24 @@ export class Table {
     }
   }
 
-  /** The trick's cards swept away; its winner strikes a minion of each other player; everyone draws a card, from the winner round. */
+  /** The trick's cards swept away; its winner strikes a minion of each other player; the minions do what they do at a trick's end; everyone draws a card, from the winner round. */
   private endTrick(winner: number) {
     for (let t = 0; t < SEATS; t++) this.clearPlayed(t)
     this.lead = -1
-    const isCause = this.paradox('causeParadox')
     this.emit('sweep', { seat: winner })
     for (const o of this.others(winner)) this.strike(o, { by: winner })
-    // 清道夫: each still standing throws away its player's lowest playing card.
-    for (const t of this.from(winner)) for (const m of [...this.boards[t]]) if (m.skill === 'scavenger') this.discardLowest(t, 1, m.skill)
+    for (const t of this.from(winner)) for (const m of [...this.boards[t]]) if (SKILLS[m.skill].timing === 'trickEnd') this.act(m.skill, t)
+    const spared = this.spared
+    this.spared = []
     if (this.outs(winner)) return
-    // 因果悖论: two for the winner, none for the rest.
-    if (isCause) {
-      this.draw(winner, 2, { skill: 'causeParadox' })
+    // Under a rule that only the winner draws: so many for them, none for the rest.
+    const n = this.rule.winnerDraws
+    if (n) {
+      const by = this.inForce.find((e) => SKILLS[e.skill].verb === 'winnerDraws' || SKILLS[e.skill].verb === 'allRules')
+      this.draw(winner, n, by ? { skill: by.skill } : {})
       return
     }
-    // (幽影行者: none for its player.)
-    for (const t of this.from(winner)) if (!this.boards[t].some((m) => m.skill === 'shadowWalker')) this.draw(t, 1)
-  }
-
-  /** Whether this paradox is in force (万象悖论: every one is). */
-  private paradox(skill: SkillKey) {
-    return this.paradoxes.includes(skill) || this.paradoxes.includes('allParadox')
+    for (const t of this.from(winner)) if (!spared.includes(t)) this.draw(t, 1)
   }
 
   /** A seat's last play goes to the discards as it moves again. */
@@ -800,18 +751,139 @@ export class Table {
     this.played[s] = null
   }
 
-  // What the skill cards do.
+  // What the skill cards do: their parts (ability.ts), carried out.
 
   private has(s: number, skill: SkillKey) {
     return this.secrets[s].some((c) => c.skill === skill)
   }
 
-  /** The first of the others after s to hold this secret (-1: none). */
-  private holder(skill: SkillKey, s: number) {
-    return this.others(s).find((o) => this.has(o, skill)) ?? -1
+  /** Whether seat `actor` is whom a card of seat h's condition watches. */
+  private watches(c: Condition, h: number, actor: number) {
+    if (c.who === 'you') return actor === h
+    if (actor === h) return false
+    return c.who === 'next' ? actor === this.next(h) : c.who === 'prev' ? actor === this.prev(h) : true
   }
 
-  /** Seat o's secret turned up and gone (`by`: taken away by another's 真视之眼, else sprung). */
+  /** Whether seat h's card's condition holds for this act. */
+  private holds(skill: SkillKey, h: number, act: Act) {
+    const { condition } = SKILLS[skill]
+    return !!condition && this.watches(condition, h, act.seat) && passes(condition.test, act, this.rule)
+  }
+
+  /** The seats a card of seat o's reaches (`them`: the player its condition named). */
+  targets(o: number, who: Who, them = -1): number[] {
+    switch (who) {
+      case 'next':
+        return [this.next(o)]
+      case 'prev':
+        return [this.prev(o)]
+      case 'allOpponents':
+        return this.others(o)
+      case 'allPlayers':
+        return this.from(o)
+      case 'you':
+        return [o]
+      case 'them':
+        return them >= 0 ? [them] : []
+      default:
+        return []
+    }
+  }
+
+  /** A trap of seat h's that answers this act with this verb, sprung: whether there was one. */
+  private answer(h: number, act: Act, verb: Verb) {
+    const trap = this.secrets[h].find((c) => SKILLS[c.skill].verb === verb && this.holds(c.skill, h, act))
+    if (!trap) return false
+    this.spring(h, trap.skill)
+    return true
+  }
+
+  /** What the cards on the table do on a play or a pass: every minion and trap whose condition it meets, from its player round. */
+  private react(act: Act) {
+    for (const h of this.from(act.seat)) {
+      if (this.phase !== 'play') return
+      for (const m of [...this.boards[h]]) if (SKILLS[m.skill].timing === 'when' && this.holds(m.skill, h, act)) this.act(m.skill, h, act.seat)
+      for (const c of [...this.secrets[h]]) {
+        if (ANSWERS.includes(SKILLS[c.skill].verb) || !this.holds(c.skill, h, act)) continue
+        this.spring(h, c.skill)
+        this.act(c.skill, h, act.seat)
+      }
+    }
+  }
+
+  /** Seat o's card does what it does (`them`: the player its condition named). */
+  private act(skill: SkillKey, o: number, them = -1) {
+    if (this.phase !== 'play') return
+    const a = SKILLS[skill]
+    if (isRule(a.verb)) {
+      // Cast again while in force, it lasts from this casting instead.
+      this.inForce = [...this.inForce.filter((e) => e.skill !== skill), { skill, caster: o, isLasting: !!a.isLasting }]
+      this.emit('effect', { seat: o, skill })
+      return
+    }
+    switch (a.verb) {
+      case 'reverse':
+        // (Two at the table: the other misses a turn instead.)
+        if (this.size === 2) this.skips[this.next(o)]++
+        else this.dir = this.dir === 1 ? -1 : 1
+        this.emit('effect', { seat: o, skill })
+        return
+      case 'passHands': {
+        // Each hand to the next of these players, the way play goes.
+        const seats = this.targets(o, a.who, them)
+        const held = seats.map((t) => this.hands[t])
+        seats.forEach((t, k) => (this.hands[seats[(k + 1) % seats.length]] = sortHand(held[k])))
+        this.emit('give', { seat: o, skill })
+        return
+      }
+      case 'guard':
+      case 'cancelPlay':
+      case 'reflect':
+        // (Done where they stand or answer: strike, play, and a spell aimed below.)
+        return
+    }
+    for (const t of this.targets(o, a.who, them)) {
+      let from = o
+      let to = t
+      // A spell aimed at one player may be turned back on its caster by a trap of theirs.
+      if (isAimed(a) && to !== o && this.answer(to, { seat: o, isAiming: true }, 'reflect')) [from, to] = [to, from]
+      const why = { skill, by: from }
+      switch (a.verb) {
+        case 'draw':
+          this.draw(to, a.n, why)
+          break
+        case 'discardLowest':
+          this.discardLowest(to, a.n, skill)
+          break
+        case 'skip':
+          this.skips[to] += a.n
+          this.emit('effect', { seat: to, skill, by: from })
+          break
+        case 'give':
+          this.give(from, to, skill, a.n)
+          break
+        case 'damage':
+          for (const m of [...this.boards[to]]) this.hit(to, m.id, why, a.n)
+          break
+        case 'destroy':
+          for (const m of [...this.boards[to]]) this.hit(to, m.id, why, m.hp)
+          break
+        case 'removeTraps':
+          for (const c of [...this.secrets[to]]) this.spring(to, c.skill, from)
+          break
+        case 'swapHands':
+          if (from === to) break
+          ;[this.hands[from], this.hands[to]] = [this.hands[to], this.hands[from]]
+          this.emit('give', { seat: to, skill, by: from })
+          break
+        case 'noDraw':
+          if (!this.spared.includes(to)) this.spared.push(to)
+          break
+      }
+    }
+  }
+
+  /** Seat o's secret turned up and gone (`by`: turned up by another's card, else sprung). */
   private spring(o: number, skill: SkillKey, by?: number) {
     const card = this.secrets[o].find((c) => c.skill === skill)
     if (!card) return
@@ -831,8 +903,15 @@ export class Table {
     }
     if (!drew) return 0
     this.hands[s] = sortHand(this.hands[s])
+    // Each card drawn is one energy: whoever is made to draw has the more to answer with.
+    this.gain(s, drew)
     this.emit('draw', { ...why, seat: s, n: drew })
     return drew
+  }
+
+  /** Seat s gains energy, up to ENERGY_MAX. */
+  private gain(s: number, n: number) {
+    this.energy[s] = Math.min(ENERGY_MAX, this.energy[s] + n)
   }
 
   /** The discards shuffled, to draw from: each card a new id, so nobody knows it by the one it was played with. */
@@ -845,14 +924,19 @@ export class Table {
     return true
   }
 
-  /** A card of `from`'s hand, any one, handed to `to`. */
-  private give(from: number, to: number, skill: SkillKey) {
-    const hand = this.hands[from]
-    if (!hand.length || from === to) return
-    const card = hand[Math.floor(this.rnd() * hand.length)]
-    this.hands[from] = hand.filter((c) => c !== card)
-    this.hands[to] = sortHand([...this.hands[to], card])
-    this.emit('give', { seat: to, skill, by: from, n: 1 })
+  /** n cards of `from`'s hand, any of them, handed to `to`. */
+  private give(from: number, to: number, skill: SkillKey, n: number) {
+    if (from === to) return
+    const cards: Piece[] = []
+    for (let k = 0; k < n && this.hands[from].length; k++) {
+      const hand = this.hands[from]
+      const card = hand[Math.floor(this.rnd() * hand.length)]
+      this.hands[from] = hand.filter((c) => c !== card)
+      cards.push(card)
+    }
+    if (!cards.length) return
+    this.hands[to] = sortHand([...this.hands[to], ...cards])
+    this.emit('give', { seat: to, skill, by: from, n: cards.length })
   }
 
   /** Seat s's n lowest playing cards thrown away (a joker only if it has nothing else). */
@@ -864,9 +948,9 @@ export class Table {
     this.emit('discard', { seat: s, skill, n: cards.length })
   }
 
-  /** One minion of seat o struck for 1: its 铁壁守卫 first, else the one that came first. */
+  /** One minion of seat o struck for 1: one that guards the others first, else the one that came first. */
   private strike(o: number, why: Omit<Note, 'seat' | 'n'> = {}) {
-    const m = this.boards[o].find((x) => x.skill === 'ironGuard') ?? this.boards[o][0]
+    const m = this.boards[o].find((x) => SKILLS[x.skill].verb === 'guard') ?? this.boards[o][0]
     if (m) this.hit(o, m.id, why)
   }
 
@@ -880,11 +964,7 @@ export class Table {
     this.boards[o] = this.boards[o].filter((x) => x !== m)
     this.pile.push({ skill: m.skill, id: m.id })
     this.emit('die', { seat: o, skill: m.skill })
-    if (m.skill === 'wraith') for (const t of this.from(o)) this.draw(t, 1, { skill: m.skill, by: o })
-    else if (m.skill === 'selfDestructMech') {
-      const all = this.from(o).flatMap((t) => this.boards[t].map((x) => [t, x.id] as const))
-      for (const [t, x] of all) this.hit(t, x, { skill: m.skill, by: o })
-    } else if (m.skill === 'cursedPuppet') this.give(o, this.next(o), m.skill)
+    if (SKILLS[m.skill].timing === 'lastWords') this.act(m.skill, o)
   }
 
   // The end.
@@ -918,7 +998,7 @@ export class Table {
     this.phase = 'done'
     this.turn = -1
     this.hasCast = false
-    this.hasLeeway = false
+    this.inForce = []
     this.first = winner
     this.emit('settle')
   }

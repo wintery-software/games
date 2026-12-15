@@ -396,7 +396,7 @@ export default function Gandengyan() {
     const p = snap.played[snap.lead]
     return p && p !== 'pass' ? p.combo : null
   }, [snap, seat])
-  const isLoose = !!snap?.hasLeeway
+  const isLoose = !!snap && !!ruleOf(snap).isLoose
   const isInverted = !!snap && !!ruleOf(snap).isInverted
   const rule = useMemo(() => ({ isLoose, isInverted }), [isLoose, isInverted])
   const hints = useMemo(() => (myTurn ? playsOf(hand, against, rule) : []), [myTurn, hand, against, rule])
@@ -612,8 +612,8 @@ export default function Gandengyan() {
     />
   )
 
-  /** The paradoxes in force. */
-  const paradoxes = snap && live ? snap.paradoxes?.map((k) => <Pill key={k}>{SKILLS[k].name}</Pill>) : null
+  /** The cards whose rules are in force. */
+  const inForce = snap && live ? snap.inForce?.map((k) => <Pill key={k}>{SKILLS[k].name}</Pill>) : null
 
   const statusItems = (
     <>
@@ -629,7 +629,7 @@ export default function Gandengyan() {
         )}
         {snap && live && snap.times > 1 && <Pill className="tabular-nums">×{Math.min(snap.times, CAP)}</Pill>}
         {/* (Upright, under the others' tags: a second row here would lie over the player's own minions.) */}
-        {sideways && paradoxes}
+        {sideways && inForce}
         {chips !== null && <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />}
         {mine !== null && (
           <Pill className="rise tabular-nums">
@@ -788,7 +788,7 @@ export default function Gandengyan() {
             <div className="justify-self-start">{tag(leftSeat, narrow)}</div>
             <div>{tag(acrossSeat, narrow)}</div>
             <div className="justify-self-end">{tag(rightSeat, narrow)}</div>
-            <div className="pointer-events-none absolute inset-x-0 top-full flex justify-center gap-2 pt-2">{paradoxes}</div>
+            <div className="pointer-events-none absolute inset-x-0 top-full flex justify-center gap-2 pt-2">{inForce}</div>
           </div>
         )}
 
