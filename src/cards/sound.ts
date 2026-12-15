@@ -83,10 +83,16 @@ if (typeof window !== 'undefined')
       const room = c.createConvolver()
       room.buffer = roomResponse(c)
       const wet = c.createGain()
-      wet.gain.value = 0.12
+      wet.gain.value = 0.04
+      // Every clip a little softer at the top (the user's ear: no sharp highs, little echo).
+      const soft = c.createBiquadFilter()
+      soft.type = 'highshelf'
+      soft.frequency.value = 6000
+      soft.gain.value = -4
+      soft.connect(c.destination)
       out.connect(comp)
       out.connect(room).connect(wet).connect(comp)
-      comp.connect(c.destination)
+      comp.connect(soft)
       // The long recordings (an effect, a bomb, a minion landing, a trap's banner) on a chain of their own: a card
       // laid or a pass heard over one does not press it down, and it plays out whole. Only its own peaks are held.
       const longComp = c.createDynamicsCompressor()
@@ -97,12 +103,12 @@ if (typeof window !== 'undefined')
       long = c.createGain()
       long.gain.value = 0.9
       const longWet = c.createGain()
-      longWet.gain.value = 0.12
+      longWet.gain.value = 0.04
       const longRoom = c.createConvolver()
       longRoom.buffer = room.buffer
       long.connect(longComp)
       long.connect(longRoom).connect(longWet).connect(longComp)
-      longComp.connect(c.destination)
+      longComp.connect(soft)
       if (!bank.size) void load(c)
       if (!bank.has('coin')) bank.set('coin', [0, 1, 2].map((v) => coinBuffer(c, v)))
       for (const n of [0, 1, 2, 3] as const) if (!bank.has(`bid${n}`)) bank.set(`bid${n}`, [buffer(c, bidSamples(c.sampleRate, n))])
