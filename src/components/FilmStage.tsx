@@ -4,6 +4,7 @@ import DoudizhuCanvas from '@/components/DoudizhuCanvas'
 import BlackjackCanvas from '@/components/BlackjackCanvas'
 import type { Scene } from '@/components/Scenes'
 import EightBallCanvas from '@/components/EightBallCanvas'
+import AndcubeCanvas from '@/components/AndcubeCanvas'
 
 // The menus' scenes drawn live, as they stand behind the menus, for filming (scripts/film.mjs): the
 // films the menus play (Scenes.tsx, public/films) are made from this page. On the dev server only.
@@ -27,6 +28,9 @@ export default function FilmStage({ scene }: { scene: Scene }) {
         <div className="absolute top-[23%] left-[-16%] aspect-[16/9] w-[132%] sm:top-[14%] sm:left-[-6%] sm:w-[112%] lg:top-[7%] lg:right-[1%] lg:bottom-[9%] lg:left-[36%] lg:aspect-auto lg:w-auto">
           <EightBallCanvas mode="demo" wide sound={false} />
         </div>
+      ) : scene === 'andcube' ? (
+        // The board playing itself, right of the words on a wide screen, above them on a narrow one.
+        <AndcubeCanvas demo insets={() => ({ left: 0, right: 0, ...heroInsets(innerWidth, innerHeight) })} />
       ) : scene === 'doudizhu' ? (
         // The dou dizhu table over the whole screen, from the first seat's place (its hand in the film too).
         <DoudizhuCanvas demo sound={false} seat={0} />
