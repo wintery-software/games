@@ -1,5 +1,6 @@
 import ConsoleMenu, { type Entry } from '@/components/ConsoleMenu'
 import { CASINO_TILE } from '@/components/ui'
+import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 
 // The card room: its games, each with its own scene behind it.
 
@@ -33,7 +34,11 @@ const GAMES: Entry[] = [
     scene: 'doudizhu',
     note: '二至四人 · 两副牌 · 技能牌、召唤物与奥秘',
     start: { label: '入座', href: '/cards/gandengyan/' },
-    activities: [{ href: '/cards/gandengyan/', title: '干瞪眼', art: 'gandengyan' }],
+    activities: [
+      { href: '/cards/gandengyan/', title: '干瞪眼', art: 'gandengyan' },
+      // On the dev server: the skill cards' editor.
+      ...(DEV_PANEL_ENABLED ? [{ href: '/cards/gandengyan/editor/', title: '卡牌编辑器', art: 'gandengyan' as const }] : []),
+    ],
   },
 ]
 
