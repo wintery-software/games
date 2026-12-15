@@ -35,6 +35,7 @@ import { useSecondsLeft } from '@/components/countdown'
 import { Seconds } from '@/components/Seconds'
 import { money as dollars } from '@/cards/money'
 import { CLEAR_OPTICS, CLEAR_TINT, Pill, PillPlace, tone } from '@/components/Pill'
+import StackValue, { useStackValue } from '@/components/StackValue'
 
 // Dou dizhu, at a table on the server (worker/doudizhu.ts): alone with two robots, or with one or two
 // others, each on their own device, invited by the table's code. The chips are the account's.
@@ -162,6 +163,7 @@ export default function Doudizhu() {
   const [handHeight, setHandHeight] = useState(160)
   const hint = useRef(-1)
   const room = useRef<DoudizhuRoom | null>(null)
+  const worth = useStackValue(room)
   const link = useRef<Link<FromTable, ToTable> | null>(null)
   const pending = useRef<{ info: Info; at: number } | null>(null)
   const first = useRef<Snap | null>(null)
@@ -423,10 +425,13 @@ export default function Doudizhu() {
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     const hit = chipAt(e.clientX, e.clientY)
+    if (hit) worth.close()
     if (hit === 'pot') return send({ t: 'unchip' })
     if (hit) return base + hit.chip <= most ? send({ t: 'chip', chip: hit.chip }) : undefined
     const id = room.current?.pick(e.clientX, e.clientY) ?? null
-    if (id === null) return
+    // (Not a card: a stack of chips there is asked what it is worth.)
+    if (id === null) return void worth.tap(e.clientX, e.clientY)
+    worth.close()
     const choose = !chosen.includes(id)
     sweep.current = { seen: new Set([id]), choose, x: e.clientX, y: e.clientY, before: chosen }
     toggle(id, choose)
@@ -439,7 +444,7 @@ export default function Doudizhu() {
     if (!s) {
       if (e.pointerType === 'mouse') {
         const hit = chipAt(e.clientX, e.clientY)
-        e.currentTarget.style.cursor = r?.pick(e.clientX, e.clientY) != null || hit === 'pot' || (hit && base + hit.chip <= most) ? 'pointer' : ''
+        e.currentTarget.style.cursor = r?.pick(e.clientX, e.clientY) != null || hit === 'pot' || (hit && base + hit.chip <= most) || (!hit && r?.stackAtPoint(e.clientX, e.clientY)) ? 'pointer' : ''
       }
       return
     }
@@ -794,6 +799,8 @@ export default function Doudizhu() {
           </div>
         )}
         {!sideways && <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--bar)+64px)] flex justify-center sm:hidden">{shownPill}</div>}
+
+        <StackValue room={room} shown={worth.shown} close={worth.close} />
 
         <LeaveTableDialog
           open={askLeave}

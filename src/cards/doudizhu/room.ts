@@ -22,6 +22,7 @@ import { HAND, SEATS, type EventKind, type Snap, type TableCard, type TableEvent
 import { CARD_T, FaceLayers, FaceLayersMaterial, backMaterial, buildFloor, cardGeometry, edgeMaterial, warmFaceLayers } from '../props'
 import { cardRoomRenderer, inCasino } from '../casino'
 import { cardSound, dealSound } from '../sound'
+import { type Project, type Stack } from '../stackTap'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { extentOf, leanCamera, nearestFitting } from '@/shared/camera'
 import { Pacer } from '@/shared/pace'
@@ -875,12 +876,33 @@ export class DoudizhuRoom {
 
   /** What the player touches of the chips at a point of the page (CSS px): one of their stacks (a chip of its value to throw), or 底分 (its top chip back). */
   pickChip(px: number, py: number) {
+    return this.chips.pick(px, py, this.pageAt())
+  }
+
+  // What a stack is worth, for a tap on it (see components/StackValue.tsx).
+
+  beforeDraw: (() => void) | null = null
+
+  /** A point of the table (mm) on the page (CSS px). */
+  private pageAt(): Project {
     const r = this.canvas.getBoundingClientRect()
     const v = new THREE.Vector3()
-    return this.chips.pick(px, py, (x, y, z) => {
+    return (x, y, z) => {
       v.set(x, y, z).project(this.camera)
       return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]
-    })
+    }
+  }
+
+  onPage(x: number, y: number, z: number) {
+    return this.pageAt()(x, y, z)
+  }
+
+  stackAtPoint(px: number, py: number) {
+    return this.chips.stackAtPoint(px, py, this.pageAt())
+  }
+
+  stack(key: string): Stack | null {
+    return this.chips.stack(key)
   }
 
   /** A card's face: the card's picture, or the back's for one not known. */
@@ -931,6 +953,7 @@ export class DoudizhuRoom {
     if (moving || this.dirty) {
       this.sync()
       this.chips.draw()
+      this.beforeDraw?.()
       this.post.render()
       this.dirty = false
       this.pacer.frame()

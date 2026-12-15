@@ -28,6 +28,7 @@ import { tilt } from '@/shared/tilt'
 import { useSettings } from '@/components/useSettings'
 import { useSecondsLeft } from '@/components/countdown'
 import { Pill } from '@/components/Pill'
+import StackValue, { useStackValue } from '@/components/StackValue'
 
 // Blackjack, at a table on the server (worker/blackjack.ts): alone, or with up to six others, each on
 // their own device, invited by the table's code. The chips are the account's (worker/auth.ts).
@@ -149,6 +150,7 @@ export default function Blackjack() {
   useEffect(() => setSound(effects), [effects])
   const [net, setNet] = useState<number | null>(null)
   const room = useRef<BlackjackRoom | null>(null)
+  const worth = useStackValue(room)
   /** Fingers (or the mouse) down on the table: where each went down and was last. */
   const pointers = useRef(new Map<number, { x: number; y: number; x0: number; y0: number }>())
   /** The fingers on the table now are dragging the camera, not tapping. */
@@ -380,7 +382,12 @@ export default function Blackjack() {
     // (The end of a drag of the camera, not a tap.)
     if (dragged.current) return
     const hit = pointAt(e)
-    if (hit) return send({ t: 'chip', chip: hit.chip, off: hit.from === 'bet' })
+    if (hit) {
+      worth.close()
+      return send({ t: 'chip', chip: hit.chip, off: hit.from === 'bet' })
+    }
+    // (Their own chips while they bet are to bet with, above; any other stack is asked what it is worth.)
+    if (worth.tap(e.clientX, e.clientY)) return
     const s = up ? (room.current?.pickSeat(e.clientX, e.clientY) ?? null) : null
     if (s !== null) send({ t: 'sit', seat: s })
   }
@@ -416,7 +423,7 @@ export default function Blackjack() {
       el.style.cursor = e.pointerType === 'mouse' ? 'grabbing' : ''
       return
     }
-    el.style.cursor = e.pointerType === 'mouse' ? (pointAt(e) || room.current?.pickSeat(e.clientX, e.clientY) != null ? 'pointer' : 'grab') : ''
+    el.style.cursor = e.pointerType === 'mouse' ? (pointAt(e) || room.current?.stackAtPoint(e.clientX, e.clientY) || room.current?.pickSeat(e.clientX, e.clientY) != null ? 'pointer' : 'grab') : ''
   }
   const onTableUp = (e: React.PointerEvent<HTMLDivElement>) => {
     pointers.current.delete(e.pointerId)
@@ -655,6 +662,7 @@ export default function Blackjack() {
           />
         )}
 
+        <StackValue room={room} shown={worth.shown} close={worth.close} />
 
         <LeaveTableDialog
           open={askLeave}
