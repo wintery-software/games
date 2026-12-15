@@ -254,7 +254,7 @@ describe('the skill cards', () => {
     ]
     expect(cast(t, 0, 'doomsday')).toBe(true)
     expect(t.boards[1]).toHaveLength(0)
-    // The wraith's 遗言: the others drew one each.
+    // The wraith's 遗言: every player drew one.
     expect(t.hands[0]).toHaveLength(8)
     expect(t.energy[0]).toBe(ENERGY_MAX - 5)
     t.energy[0] = 3
@@ -377,7 +377,7 @@ describe('the skill cards', () => {
 
   test('遗言', () => {
 
-    // 怨灵 goes: the others draw. 自爆机甲 goes: every minion is struck. 诅咒傀儡 goes: a card to the next player.
+    // 怨灵 goes: everyone draws. 自爆机甲 goes: every minion is struck. 诅咒傀儡 goes: a card to the next player.
     const d = tableOf(['5 9 arcaneBlast', '6 7', '3 4'], '10 J Q K')
     d.boards[1] = [
       { id: 1, skill: 'wraith', hp: 1 },
@@ -389,8 +389,8 @@ describe('the skill cards', () => {
     expect(d.boards.map((b) => b.length)).toEqual([1, 0, 0, 0])
     // The selfDestructMech struck the ironGuard too.
     expect(d.boards[0][0].hp).toBe(2)
-    // The wraith: seats 2 and 0 drew one each; the cursedPuppet's player (seat 2) then handed one of its three to seat 0.
-    expect(d.hands.slice(0, 3).map((h) => h.length)).toEqual([4, 2, 2])
+    // The wraith: seats 1, 2 and 0 drew one each; the cursedPuppet's player (seat 2) then handed one of its three to seat 0.
+    expect(d.hands.slice(0, 3).map((h) => h.length)).toEqual([4, 3, 2])
     expect(d.pile.filter(isSkill).map((c) => c.skill).sort()).toEqual(['arcaneBlast', 'cursedPuppet', 'selfDestructMech', 'wraith'])
   })
 
