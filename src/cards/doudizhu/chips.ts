@@ -10,7 +10,7 @@ import { CHIP_D, CHIP_T, PREMIUM } from '../art'
 import { CHIPS, type Chip, bankChips } from '../chips'
 import { chipWay } from '../chipWay'
 import { seeded } from '@/shared/random'
-import { FELT } from './props'
+import { FELT } from '../squareTable'
 import { chipGeometryFor, chipMaterials, warmChips } from '../props'
 import { chipSound } from '../sound'
 
