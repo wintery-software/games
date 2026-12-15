@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
 
 import { seeded } from '../src/shared/random'
-import { ALARM_MS, BOMB_LAND_MS, SHOW_MS, nextAct, shownIn, type Act } from '../src/cards/gandengyan/acts'
-import { Table, sortHand, type Piece, type TableEvent } from '../src/cards/gandengyan/game'
+import { ALARM_MS, BOMB_LAND_MS, LEAVE_MS, SHOW_MS, nextAct, shownIn, type Act } from '../src/cards/gandengyan/acts'
+import { Table, hiddenEvent, sortHand, type Piece, type TableEvent } from '../src/cards/gandengyan/game'
 import { ENERGY_MAX, isSkillKey, type SkillKey } from '../src/cards/gandengyan/skills'
 import type { Rank } from '../src/cards/deck'
 
@@ -53,15 +53,22 @@ describe('the steps the room plays as one', () => {
     const t = tableOf(['ironGuard 3 4', '5 6', '7 8'])
     cast(t, 'ironGuard')
     const [a] = actsOf(t.drain())
-    expect(a.show).toMatchObject({ seat: 0, card: { skill: 'ironGuard' } })
+    expect(a.show).toMatchObject({ seat: 0, skill: 'ironGuard', leave: 'land' })
     expect(a.look).toBeUndefined()
     expect(a.ms).toBe(a.show!.gone)
   })
 
-  test('a trap laid is not shown', () => {
+  test('a trap laid is shown to the others by its back, and snaps to where it is counted', () => {
     const t = tableOf(['snipe 3 4', '5 6', '7 8'])
     cast(t, 'snipe')
-    expect(actsOf(t.drain()).every((a) => !a.show)).toBe(true)
+    const events = t.drain()
+    const [mine] = actsOf(events)
+    expect(mine.show).toMatchObject({ seat: 0, skill: 'snipe', leave: 'snap' })
+    expect(mine.ms).toBe(mine.show!.gone)
+    expect(mine.show!.gone - mine.show!.leaves).toBe(LEAVE_MS.snap)
+    const [theirs] = actsOf(events.map((e) => hiddenEvent(e, 1)))
+    expect(theirs.show).toEqual({ ...mine.show, skill: null })
+    expect(theirs.look).toBeUndefined()
   })
 
   test('a trap sprung is announced before its card comes, with motion or none', () => {
@@ -71,7 +78,7 @@ describe('the steps the room plays as one', () => {
     const a = actsOf(events).find((x) => x.isTrap)!
     const alarm = ALARM_MS.grow + ALARM_MS.hold + ALARM_MS.shrink
     expect(ALARM_MS.hold).toBe(1000)
-    expect(a.show).toMatchObject({ seat: 2, card: { skill: 'oddCurse' }, from: alarm, there: alarm + SHOW_MS.out })
+    expect(a.show).toMatchObject({ seat: 2, skill: 'oddCurse', leave: 'ash', from: alarm, there: alarm + SHOW_MS.out })
     expect(a.steps[0].at).toBe(alarm)
     const plain = actsOf(events, true).find((x) => x.isTrap)!
     expect(plain.look).toBeUndefined()

@@ -1,21 +1,27 @@
 // What the room plays as one: the steps of gan deng yan's log (game.ts) that belong together, and when in it each
 // changes the table. A skill card's doing is one act from the card being shown to the last card coming to rest: it
-// flies out of whoever's it is to the middle of the screen, is read there, and goes to where it lies (see Show); then
-// its effect (vfx.ts) rises, the steps it makes follow one another inside it, and it dies away over what comes next. So is a bomb: its landing, and the minions its shock wave reaches. Any other step is an
-// act of its own. No drawing here: the server counts with it how long the players are shown a move (see shownIn).
+// flies out of whoever's it is to the middle of the screen, is read there, and goes (see Show); then its effect (vfx.ts)
+// rises, the steps it makes follow one another inside it, and it dies away over what comes next. So is a bomb: its
+// landing, and the minions its shock wave reaches. Any other step is an act of its own. No drawing here: the server counts with it how long the players are shown a move (see shownIn).
 
 import type { Verb } from './ability'
-import type { Skill, TableEvent } from './game'
+import type { TableEvent } from './game'
 import { SKILLS, type SkillKey } from './skills'
 import type { Vfx } from './vfx'
 
 /** How long an effect takes by its strength (ms), from its first step till what it moves has come to rest. */
 export const VFX_MS: Record<Vfx['power'], number> = { 1: 600, 2: 1000, 3: 1800 }
+/** A skill card shown to all (ms): out of its player's hand or place to the middle of the screen, and read there. */
+export const SHOW_MS = { out: 1000, read: 1000 }
+/** A trap laid is shown only this long (ms): to the others it is a back. */
+const LAID_READ_MS = 500
 /**
- * A skill card shown to all (ms): out of its player's hand or place to the middle of the screen, read there, and down
- * to where it lies from then on. Its effect starts to rise as it comes to rest there, this long before its first step.
+ * How it goes then, and how long that takes (ms): a minion lands among its player's; a spell shrinks away; a trap laid
+ * snaps back to its player's count of them; one sprung falls to ash.
  */
-export const SHOW_MS = { out: 1000, read: 1000, away: 520 }
+export type Leave = 'land' | 'vanish' | 'snap' | 'ash'
+export const LEAVE_MS: Record<Leave, number> = { land: 520, vanish: 260, snap: 250, ash: 1200 }
+/** Its effect starts to rise as it is nearly gone, this long before its first step (ms). */
 const RISE_MS = 300
 /**
  * A trap sprung is announced first (ms): the alarm comes up out of the middle of the screen, stays, and goes back into
@@ -49,8 +55,8 @@ export type Look = {
   flight: number
 }
 
-/** A card shown large: whose, and when in the act it sets out, is there, leaves, and has come to rest where it lies (ms). */
-export type Show = { seat: number; card: Skill; from: number; there: number; leaves: number; gone: number }
+/** A card shown large (`skill` null: its back, another's trap): whose, how it goes, and when in the act it sets out, is there, leaves, and is gone (ms). */
+export type Show = { seat: number; id: number; skill: SkillKey | null; leave: Leave; from: number; there: number; leaves: number; gone: number }
 
 /** A step, and when in its act the table changes (ms). */
 export type Step = { e: TableEvent; at: number }
@@ -74,8 +80,7 @@ const STEP_MS: Partial<Record<TableEvent['kind'], number>> & { other: number } =
   settle: 1600,
   clear: 700,
   shuffle: 700,
-  sweep: 600,
-  hide: 600,
+  sweep: 400,
   effect: 500,
   give: 700,
   hit: 400,
@@ -95,12 +100,18 @@ const isBombPlay = (e: TableEvent) => {
   return !!p && p !== 'pass' && p.combo.kind === 'bomb'
 }
 
-/** The card a step shows to all: a spell cast, a minion as it comes, a trap sprung; not a trap turned up by another's card. */
-function shownBy(e: TableEvent): Skill | null {
-  if (!e.note?.skill || (e.kind !== 'cast' && (e.kind !== 'reveal' || e.note.by !== undefined))) return null
-  if (e.snap.shown) return e.snap.shown.card
-  const m = e.kind === 'cast' ? e.snap.boards[e.note.seat]?.at(-1) : null
-  return m ? { skill: m.skill, id: m.id } : null
+/** The card a step shows to all: a spell cast, a minion as it comes, a trap laid or sprung; not a trap turned up by another's card. */
+function shownBy(e: TableEvent): Pick<Show, 'id' | 'skill' | 'leave'> | null {
+  const { note, snap } = e
+  if (!note) return null
+  if (e.kind === 'hide') {
+    const t = snap.secrets[note.seat]?.at(-1)
+    return t ? { id: t.card.id, skill: note.skill ?? null, leave: 'snap' } : null
+  }
+  if (!note.skill || (e.kind !== 'cast' && (e.kind !== 'reveal' || note.by !== undefined))) return null
+  if (snap.shown) return { id: snap.shown.card.id, skill: note.skill, leave: e.kind === 'cast' ? 'vanish' : 'ash' }
+  const m = e.kind === 'cast' ? snap.boards[note.seat]?.at(-1) : null
+  return m ? { id: m.id, skill: m.skill, leave: 'land' } : null
 }
 
 /** A step a skill card made (`card`: its id; a rule's draw at a trick's end has none). */
@@ -123,15 +134,16 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
     }
     return { steps, ms: Math.max(BOMB_LAND_MS + 800, steps.at(-1)!.at + 420), isBomb: true }
   }
-  const card = shownBy(e)
+  // (With no motion wanted, a trap laid is only counted.)
+  const card = isPlain && e.kind === 'hide' ? null : shownBy(e)
   const isTrap = e.kind === 'reveal' && !!card
-  const ms = isPlain ? { alarm: ALARM_PLAIN_MS, out: 0, read: SHOW_PLAIN_MS, away: 0 } : { alarm: ALARM_ALL_MS, ...SHOW_MS }
+  const ms = isPlain ? { alarm: ALARM_PLAIN_MS, out: 0, read: SHOW_PLAIN_MS } : { alarm: ALARM_ALL_MS, out: SHOW_MS.out, read: e.kind === 'hide' ? LAID_READ_MS : SHOW_MS.read }
   const at0 = isTrap ? ms.alarm : 0
   const there = at0 + ms.out
   const leaves = there + ms.read
-  const gone = leaves + ms.away
-  const show: Show | undefined = card ? { seat: e.note!.seat, card, from: at0, there, leaves, gone } : undefined
-  if (isPlain || (!card && !isMade(e) && !isGuarded(e))) return { steps: [{ e, at: at0 }], ms: show ? gone : null, show, isTrap }
+  const gone = leaves + (card && !isPlain ? LEAVE_MS[card.leave] : 0)
+  const show: Show | undefined = card ? { seat: e.note!.seat, ...card, from: at0, there, leaves, gone } : undefined
+  if (isPlain || e.kind === 'hide' || (!card && !isMade(e) && !isGuarded(e))) return { steps: [{ e, at: at0 }], ms: show ? gone : null, show, isTrap }
   const skill = e.note!.skill!
   const { vfx, verb } = SKILLS[skill]
   const D = VFX_MS[vfx.power]

@@ -13,7 +13,7 @@ export const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t *
  * - spark: fast and low, crackling;
  * - drag: pulled in, tug by tug;
  * - sway: carried, swinging from side to side;
- * - burn: up into the flame, turning slowly, then down;
+ * - burn: up into the flame, turning slowly, and gone there;
  * - stream: a wide arc, one way or the other;
  * - arc: an arc;
  * - slam: thrown up, and down on the baize as hard as it falls (the one that does not slow down to land).
@@ -104,7 +104,7 @@ export function flyAt(f: Flight, a: Pose, b: Pose, t: number, out: THREE.Vector3
   }
   if (out) p.addScaledVector(out, smooth(t / 0.22) * (1 - smooth((t - 0.22) / 0.4)))
   if (into) p.addScaledVector(into, smooth((t - 0.4) / 0.4) * (1 - smooth((t - 0.8) / 0.2)))
-  return { p, q, s: THREE.MathUtils.lerp(a.s, b.s, smooth(u)) }
+  return { p, q, s: THREE.MathUtils.lerp(a.s, b.s, f.style === 'burn' ? smooth((u - 0.62) / 0.38) : smooth(u)) }
 }
 
 const X = new THREE.Vector3(1, 0, 0)

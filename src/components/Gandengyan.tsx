@@ -18,8 +18,8 @@ import { LeaveTableDialog, TableRefusalDialog, useFindTable, useTableCode, type 
 import { go, holdScreen, SCREENS } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { cssPx, isLandscapePhone, useLandscapePhone, useNarrow } from '@/components/layout'
-import { CARD_H, CARD_W } from '@/cards/art'
-import { ALARM_MS, ALARM_PLAIN_MS, BOMB_LAND_MS, SHOW_MS, type Act, type Show } from '@/cards/gandengyan/acts'
+import { CARD_H, CARD_W, paintBack } from '@/cards/art'
+import { ALARM_MS, ALARM_PLAIN_MS, BOMB_LAND_MS, LEAVE_MS, SHOW_MS, type Act, type Show } from '@/cards/gandengyan/acts'
 import { paintSkill, paintTrapAlarm, SKILL_INK, TRAP_ALARM_SRC } from '@/cards/gandengyan/art'
 import { largestPlay, playsOf } from '@/cards/gandengyan/bot'
 import { placeOf, type GandengyanRoom, type Place, type ShowPhase, type Spot } from '@/cards/gandengyan/room'
@@ -35,7 +35,8 @@ import { refreshAccount, useAccount } from '@/components/account'
 import { along, swept } from '@/cards/sweep'
 import { bidSound, bombSound, selectSound, setSound, skillSound, trapSetSound, trapSound, winSound } from '@/cards/sound'
 import { Link, userId } from '@/shared/online'
-import { framesOf, showAt, tossAt, type Box } from '@/shared/fly'
+import { Ash } from '@/shared/ash'
+import { framesOf, showAt, snapAt, tossAt, type Box } from '@/shared/fly'
 import { tilt } from '@/shared/tilt'
 import { ACCENT } from '@/components/accent'
 import { useSecondsLeft } from '@/components/countdown'
@@ -52,7 +53,7 @@ import { CLEAR_OPTICS, CLEAR_TINT, Kept, Pill, tone } from '@/components/Pill'
 // or puts it back, a finger drawn across them chooses (or puts back) each it passes. A skill card is chosen alone,
 // and 使用 casts it; it then flies out of their place to be shown large over the table (gandengyan/acts.ts), as each
 // player's does. A finger held on any card, in the hand or on the
-// table (a play, a minion, a discard), shows its face large till it lifts (useCardHold). Traps are not laid on the table: each
+// table (a play, a minion), shows its face large till it lifts (useCardHold). Traps are not laid on the table: each
 // player's are a picture and a number, the player's own faces shown while a finger is on theirs.
 
 /** What the controls over the hand take of the picture's bottom (CSS px). */
@@ -143,12 +144,13 @@ const WORDS = ['不出', '跳过', '离线', '托管']
  * whether they are next (下家: whom most skill cards are aimed at). Whose turn it is: lit, all of it in the accent's
  * own dark text. `lines`: one, a pill; two, over the hand across on a phone; three, at a phone's sides.
  */
-function Other({ snap, info, seat, turn, next, lines, trapsAt }: { snap: Snap; info: Info; seat: number; turn: boolean; next: boolean; lines: 1 | 2 | 3; trapsAt: (el: HTMLElement | null) => void }) {
+function Other({ snap, info, seat, turn, next, lines, isLaying, trapsAt }: { snap: Snap; info: Info; seat: number; turn: boolean; next: boolean; lines: 1 | 2 | 3; isLaying: boolean; trapsAt: (el: HTMLElement | null) => void }) {
   const p = info.players[seat]
   const name = p?.name || '机器人'
   // Every card they hold, skill cards too: as many as the backs in front of them on the table.
   const n = snap.hands[seat]?.length ?? 0
-  const traps = snap.secrets[seat]?.length ?? 0
+  // (One on its way to be laid is not counted till it is there.)
+  const traps = (snap.secrets[seat]?.length ?? 0) - (isLaying ? 1 : 0)
   const word = said(snap, seat) ?? (p && !p.online ? '离线' : p?.auto ? '托管' : null)
   const stacked = lines > 1
   const flow = stacked ? 'flex-col items-start gap-0.5 rounded-2xl px-2.5 py-1.5 text-[13px]' : 'h-12 items-center gap-2 rounded-full px-4 text-[15px]'
@@ -220,22 +222,49 @@ function SkillFace({ skill, width }: { skill: SkillKey; width: number }) {
   return <canvas ref={ref} style={{ width, height }} role="img" aria-label={`${RARITY_NAME[info.rarity]}${SKILL_KIND_NAME[info.kind]} ${info.name}，费用 ${info.cost}：${info.text}`} />
 }
 
+/** The back of a card, as the table's cards have it. */
+function CardBack({ width }: { width: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const height = Math.round((width * CARD_H) / CARD_W)
+  useLayoutEffect(() => {
+    const c = ref.current
+    if (!c) return
+    const ratio = devicePixelRatio || 1
+    c.width = Math.round(width * ratio)
+    c.height = Math.round(height * ratio)
+    const g = c.getContext('2d')
+    if (g) paintBack(g, c.width, c.height)
+  }, [width, height])
+  return <canvas ref={ref} style={{ width, height }} aria-hidden />
+}
+
 /**
- * A skill card as it is shown to all: flown out of `from` to `rest`, and once there is a `to`, tossed there (SHOW_MS).
- * Both in the room's light where they leave or meet the table's own cards.
+ * A skill card as it is shown to all (its back, another's trap): flown out of `from` to `rest`, and, once `isLeaving`, as
+ * it goes (see Leave): tossed or snapped to `to`, shrunk away, or fallen to `ash`. In the room's light where it leaves or
+ * meets the table's own cards.
  */
-function ShownCard({ skill, rest, from, to }: { skill: SkillKey; rest: Box; from: Box; to: Box | null }) {
+function ShownCard({ show, rest, from, to, isLeaving, ash }: { show: Show; rest: Box; from: Box; to: Box | null; isLeaving: boolean; ash: Ash | null }) {
   const ref = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const light = (t: number) => ROOM_SHADE + (1 - ROOM_SHADE) * Math.min(1, t * 2)
     ref.current?.animate(framesOf((t) => showAt(from, rest, t), rest, light), { duration: SHOW_MS.out, fill: 'backwards' })
   }, [])
   useLayoutEffect(() => {
-    if (to) ref.current?.animate(framesOf((t) => tossAt(rest, to, t), rest, (t) => 1 - (1 - ROOM_SHADE) * t), { duration: SHOW_MS.away, fill: 'forwards' })
-  }, [to])
+    const box = ref.current
+    if (!isLeaving || !box) return
+    const timing: KeyframeAnimationOptions = { duration: LEAVE_MS[show.leave], fill: 'forwards' }
+    const face = box.querySelector('canvas')
+    if (show.leave === 'ash' && ash && face) {
+      ash.scatter(face, rest, LEAVE_MS.ash)
+      box.style.visibility = 'hidden'
+    } else if (to) {
+      const way = show.leave === 'snap' ? snapAt : tossAt
+      box.animate(framesOf((t) => way(rest, to, t), rest, (t) => 1 - (1 - ROOM_SHADE) * t), timing)
+    } else box.animate([{ transform: 'scale(1)' }, { transform: 'scale(0)' }], { ...timing, easing: 'cubic-bezier(0.5, 0, 0.9, 0.4)' })
+  }, [isLeaving])
   return (
     <div ref={ref} className="pointer-events-none absolute will-change-transform" style={{ left: rest.x - rest.w / 2, top: rest.y - rest.h / 2 }} aria-hidden>
-      <SkillFace skill={skill} width={rest.w} />
+      {show.skill ? <SkillFace skill={show.skill} width={rest.w} /> : <CardBack width={rest.w} />}
     </div>
   )
 }
@@ -330,11 +359,14 @@ export default function Gandengyan() {
   /** The act the room plays: a trap's alarm on (its key), a card shown, and where it comes from, or goes. */
   const [alarm, setAlarm] = useState(0)
   const [isShowing, setIsShowing] = useState(false)
-  const [large, setLarge] = useState<{ show: Show; isThere: boolean; from: Box | null; to: Box | null } | null>(null)
+  const [large, setLarge] = useState<{ show: Show; phase: ShowPhase; from: Box | null; to: Box | null } | null>(null)
+  const ash = useRef<Ash | null>(null)
+  const layer = useRef<HTMLCanvasElement>(null)
   /** The shock wave reaching each minion (by id: ms from now), for its health to be thrown up with its card. */
   const [shaken, setShaken] = useState<{ key: number; at: Map<number, number> } | null>(null)
   const playing = useRef<Act | null>(null)
   const trapPill = useRef<HTMLDivElement>(null)
+  const energyPill = useRef<HTMLDivElement>(null)
   const trapTags = useRef(new Map<number, HTMLElement>())
   const before = useRef<Snap | null>(null)
   const newsKey = useRef(0)
@@ -464,32 +496,33 @@ export default function Gandengyan() {
       window.setTimeout(() => setAlarm((k) => (k === key ? 0 : k)), still ? ALARM_PLAIN_MS : ALARM_MS.grow + ALARM_MS.hold + ALARM_MS.shrink)
     }
     if (a.show && !a.isTrap) {
-      // A minion heard as it lands, a spell as its effect rises.
-      const isMinion = SKILLS[a.show.card.skill].kind === 'minion'
-      skillSound(isMinion ? 'minion' : 'spell', isMinion ? a.show.gone - 60 : (a.look?.from ?? a.show.leaves))
+      // A minion heard as it lands, a trap as it is set, a spell as its effect rises.
+      if (a.show.leave === 'snap') trapSetSound(a.show.gone - 40)
+      else skillSound(a.show.leave === 'land' ? 'minion' : 'spell', a.show.leave === 'land' ? a.show.gone - 60 : (a.look?.from ?? a.show.leaves))
     }
     const seatOf = a.steps[0].e.note?.seat
     if (a.isBomb && !still && seatOf !== undefined && room.current) setShaken({ key: ++newsKey.current, at: room.current.shakenAt(seatOf) })
   }
-  // A skill card shown to all: out of its player's place to the middle, at rest there, and tossed to where it lies (see
-  // ShownCard); with no motion wanted, only there.
+  // A skill card shown to all: out of its player's place to the middle, at rest there, and then gone (see ShownCard); with no motion wanted, only there.
   const onShow = (phase: ShowPhase, show: Show, at: Box | null) => {
     if (phase === 'gone') {
       setIsShowing(false)
       setLarge(null)
       return
     }
-    setLarge((was) => ({ show, isThere: phase === 'there', from: phase === 'out' ? at : (was?.from ?? null), to: phase === 'away' ? at : null }))
+    setLarge((was) => ({ show, phase, from: phase === 'out' ? at : (was?.from ?? null), to: phase === 'away' ? at : null }))
   }
   useEffect(() => {
+    if (layer.current && !isStill()) ash.current = new Ash(layer.current)
     if (!trapPhoto) {
       trapPhoto = new Image()
       trapPhoto.src = TRAP_ALARM_SRC
     }
+    return () => ash.current?.dispose()
   }, [])
-  /** Where a seat's traps are counted on the screen: beside their cards; the player's own over their hand. */
+  /** Where a seat's traps are counted on the screen: beside their cards; the player's own over their hand (their first, by their energy). */
   const trapAt = (s: number): Spot | null => {
-    const b = (s === seat ? trapPill.current : trapTags.current.get(s))?.getBoundingClientRect()
+    const b = (s === seat ? (trapPill.current ?? energyPill.current) : trapTags.current.get(s))?.getBoundingClientRect()
     return b ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null
   }
   const onStep = (e: TableEvent) => {
@@ -523,7 +556,7 @@ export default function Gandengyan() {
       setFloating((was) => adds.reduce<Floating[]>((out, a) => [...out, { ...a, row: out.filter((f) => f.seat === a.seat && f.minion === a.minion).length }], was))
     }
     if (e.kind === 'pass' || e.kind === 'skip') bidSound(0)
-    else if (e.kind === 'hide') trapSetSound()
+    else if (e.kind === 'hide' && isStill()) trapSetSound()
     else if (e.kind === 'reveal' && e.note?.by !== undefined) trapSound()
     else if (e.kind === 'play' && isBomb(e.note ? e.snap.played[e.note.seat] : null)) bombSound(isStill() ? 0 : BOMB_LAND_MS)
     else if (e.kind === 'hit') skillSound('hit')
@@ -763,15 +796,14 @@ export default function Gandengyan() {
   /** The card shown large over the table: a skill card cast or sprung as it is shown to all, else the one a finger is held on, in the hand or on the table. */
   const face: { card: Piece; isShown?: boolean } | null = (() => {
     if (!snap) return null
-    if (large && isStill()) return { card: large.show.card, isShown: true }
+    if (large?.show.skill && isStill()) return { card: { skill: large.show.skill, id: large.show.id }, isShown: true }
     if (isShowing) return null
     const inHand = held !== null ? hand.find((c) => c.id === held) : null
     if (inHand) return { card: inHand }
     if (held !== null) {
       for (const board of snap.boards) for (const m of board) if (m.id === held) return { card: { skill: m.skill, id: m.id } }
       for (const p of snap.played) if (p && p !== 'pass') for (const c of p.cards) if (c.id === held) return { card: c }
-      const thrown = snap.pile.find((c) => c.id === held)
-      if (thrown) return { card: thrown }
+      if (snap.shown?.card.id === held) return { card: snap.shown.card }
     }
     return null
   })()
@@ -788,6 +820,9 @@ export default function Gandengyan() {
     />
   )
 
+  /** Whose trap is on its way to be laid: not counted till it is there. The player's own traps. */
+  const laying = large?.show.leave === 'snap' ? large.show.seat : -1
+  const myTraps = (snap?.secrets[seat]?.length ?? 0) - (laying === seat ? 1 : 0)
   /** The cards whose rules are in force. */
   const inForce = snap && live ? snap.inForce?.map((k) => <Pill key={k}>{SKILLS[k].name}</Pill>) : null
 
@@ -799,19 +834,18 @@ export default function Gandengyan() {
       {/* Each a pill of glass, 8 px apart (closer, glass melts into one). */}
       <div className={sideways ? 'flex flex-wrap items-center justify-end gap-2' : 'flex min-h-10 flex-wrap items-center justify-center gap-2'}>
         {snap && live && seat >= 0 && (
-          // (In a box of its own: the news of the energy a play brings the player floats from it.)
-          <div className="flex">
+          <div ref={energyPill} className="flex">
             <Pill className={`tabular-nums ${snug}`} aria-label={`能量 ${snap.energy?.[seat] ?? 0} / ${ENERGY_MAX}`}>
               <Energy n={snap.energy?.[seat] ?? 0} />
             </Pill>
           </div>
         )}
         {/* The player's own traps: how many, as the others' are told; a finger held on it shows their faces. */}
-        {snap && live && seat >= 0 && (snap.secrets[seat]?.length ?? 0) > 0 && (
+        {snap && live && seat >= 0 && myTraps > 0 && (
           <div ref={trapPill} className="flex" onPointerDown={() => setTrapsShown(true)} onPointerUp={() => setTrapsShown(false)} onPointerCancel={() => setTrapsShown(false)} onPointerLeave={() => setTrapsShown(false)}>
-            <Pill className={`gap-1 tabular-nums ${snug}`} aria-label={`陷阱 ${snap.secrets[seat].length}`}>
+            <Pill className={`gap-1 tabular-nums ${snug}`} aria-label={`陷阱 ${myTraps}`}>
               <TrapMark w={14} />
-              <span className="font-num font-bold">{snap.secrets[seat].length}</span>
+              <span className="font-num font-bold">{myTraps}</span>
             </Pill>
           </div>
         )}
@@ -890,7 +924,7 @@ export default function Gandengyan() {
       </div>
     ),
   }
-  const tag = (s: number, lines: 1 | 2 | 3) => snap && info && s >= 0 && <Other snap={snap} info={info} seat={s} turn={turnSeat === s} next={nextSeat === s} lines={lines} trapsAt={(el) => void (el ? trapTags.current.set(s, el) : trapTags.current.delete(s))} />
+  const tag = (s: number, lines: 1 | 2 | 3) => snap && info && s >= 0 && <Other snap={snap} info={info} seat={s} turn={turnSeat === s} next={nextSeat === s} lines={lines} isLaying={laying === s} trapsAt={(el) => void (el ? trapTags.current.set(s, el) : trapTags.current.delete(s))} />
   const r = room.current
   /** Where the large faces' part of the picture begins (px): under the tag across, or the top bar. */
   const facesTop = sideways ? GAP : (far.current?.getBoundingClientRect().bottom ?? 120) + GAP
@@ -951,7 +985,7 @@ export default function Gandengyan() {
             if (!m) return null
             return (
               // Its health now, on the heart printed on its card.
-              <span key={id} className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 font-num leading-none font-bold text-white transition-opacity duration-150 ${large?.isThere ? 'opacity-0' : ''}`} style={{ left: spot.x, top: spot.y, width: heart, height: heart, fontSize: Math.round(heart * 0.54) }} aria-label={`${SKILLS[m.skill].name} 生命 ${m.hp}`}>
+              <span key={id} className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 font-num leading-none font-bold text-white transition-opacity duration-150 ${large?.phase === 'there' ? 'opacity-0' : ''}`} style={{ left: spot.x, top: spot.y, width: heart, height: heart, fontSize: Math.round(heart * 0.54) }} aria-label={`${SKILLS[m.skill].name} 生命 ${m.hp}`}>
                 <span key={shaken?.key} className={`relative flex size-full items-center justify-center ${shaken?.at.has(id) ? 'thrown' : ''}`} style={{ animationDelay: `${shaken?.at.get(id) ?? 0}ms` }}>
                   <HugeiconsIcon icon={FavouriteIcon} size={heart} strokeWidth={2} className="absolute inset-0 fill-rose-500 text-slate-950" />
                   <span className="relative">{m.hp}</span>
@@ -1066,15 +1100,16 @@ export default function Gandengyan() {
               </div>
             )
           })()}
-        {large?.from && r && !isStill() && <ShownCard key={large.show.card.id} skill={large.show.card.skill} rest={faceBox()} from={large.from} to={large.to} />}
-        {large?.isThere &&
+        {large?.from && r && !isStill() && <ShownCard key={large.show.id} show={large.show} rest={faceBox()} from={large.from} to={large.to} isLeaving={large.phase === 'away'} ash={ash.current} />}
+        <canvas ref={layer} className="pointer-events-none absolute inset-0 size-full" aria-hidden />
+        {large?.phase === 'there' &&
           r &&
           (() => {
             const { x, y, h } = faceBox()
             return (
               <div className="pointer-events-none absolute -translate-x-1/2" style={{ left: x, top: y + h / 2 + 8 }} role="status">
                 <Pill>
-                  <span className="sr-only">{SKILLS[large.show.card.skill].name}</span>来自 {large.show.seat === seat ? '你' : info?.players[large.show.seat]?.name || '机器人'}
+                  {large.show.skill && <span className="sr-only">{SKILLS[large.show.skill].name}</span>}来自 {large.show.seat === seat ? '你' : info?.players[large.show.seat]?.name || '机器人'}
                 </Pill>
               </div>
             )
