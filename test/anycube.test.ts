@@ -302,6 +302,13 @@ describe('the lessons', () => {
       }
     })
   })
+
+  test('each picture is no bigger than the level it comes on', () => {
+    const columns = (l: { rows: string[] }) => l.rows.join('').replaceAll('.', '').length
+    LEVELS.forEach((level, i) => {
+      for (const l of lessonsOf(LEVELS, i)) expect(columns(l.demo.level), l.key).toBeLessThanOrEqual(columns(level))
+    })
+  })
 })
 
 describe('played by script', () => {
