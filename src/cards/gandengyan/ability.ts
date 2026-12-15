@@ -95,7 +95,7 @@ export function conditionText(c: Condition) {
 }
 
 /** What it does, in words (without the closing stop). */
-export function effectText(a: Pick<Ability, 'verb' | 'who' | 'n'>): string {
+export function effectText(a: Pick<Ability, 'verb' | 'who' | 'n'>) {
   const { verb, who, n } = a
   const many = who === 'allOpponents' || who === 'allPlayers'
   const whom = WHO_NAME[who]
@@ -133,8 +133,7 @@ export function effectText(a: Pick<Ability, 'verb' | 'who' | 'n'>): string {
     case 'winnerDraws':
       return `过牌不摸牌，每轮结束时，本轮赢家摸 ${n} 张牌`
     case 'allRules':
-      // Every rule it puts in force, written out.
-      return ALL_RULES.map((v) => effectText({ verb: v, who, n: v === 'winnerDraws' ? ALL_RULES_DRAW : n })).join('；')
+      return '所有悖论同时生效'
     case 'guard':
       return '代替己方其他召唤物承受伤害'
     case 'cancelPlay':
