@@ -185,6 +185,9 @@ export function backMaterial() {
 const LAYER_CARDS: Omit<Card, 'id'>[] = [...SUITS.flatMap((suit) => RANKS.map((rank) => ({ rank, suit }))), ...JOKERS]
 const BACK_LAYER = LAYER_CARDS.length
 
+/** A face that is no playing card's (a game's own cards): its painter, to fit a canvas of w × h px. */
+export type FacePainter = (g: CanvasRenderingContext2D, w: number, h: number) => void
+
 /**
  * Each card's face (and the back) as a layer of one array texture, for a deck drawn as one instanced mesh
  * (see FaceLayersMaterial). A layer is a face's own texture, made as faceMaterial's is (its canvas sent and
@@ -198,11 +201,14 @@ export class FaceLayers {
   /** Faces painted before their pictures had come (see the constructor). */
   private readonly early = new Set<number>()
   private disposed = false
+  /** A game's own faces, in the layers after the back's (see layerOfExtra). */
+  private readonly extra: FacePainter[]
 
-  constructor(gl: THREE.WebGLRenderer) {
+  constructor(gl: THREE.WebGLRenderer, extra: FacePainter[] = []) {
     const [w, h] = CARD_PX
     this.gl = gl
-    const t = new THREE.DataArrayTexture(null, w, h, BACK_LAYER + 1)
+    this.extra = extra
+    const t = new THREE.DataArrayTexture(null, w, h, BACK_LAYER + 1 + extra.length)
     // As a canvas's texture (see texture): filtered, with mipmaps, sRGB. Its levels (each half the one
     // before, rounded down, as the graphics card has them) are room for a face texture's, copied in (see
     // paint): none is sent from here, nor made.
@@ -231,9 +237,16 @@ export class FaceLayers {
     return i
   }
 
+  /** The layer of the game's own face `i` (of those the layers were made with), painted if it is not yet. */
+  layerOfExtra(i: number) {
+    const layer = BACK_LAYER + 1 + i
+    if (!this.painted.has(layer)) this.paint(layer)
+    return layer
+  }
+
   /** Paints the next face not yet painted; false once all are. */
   paintNext() {
-    for (let i = 0; i <= BACK_LAYER; i++)
+    for (let i = 0; i <= BACK_LAYER + this.extra.length; i++)
       if (!this.painted.has(i)) {
         this.paint(i)
         return true
@@ -244,7 +257,7 @@ export class FaceLayers {
   private paint(i: number) {
     if (this.disposed) return
     const [w, h] = CARD_PX
-    const c = canvas(w, h, (g) => (i === BACK_LAYER ? paintBack(g, w, h) : paintFace(g, { ...LAYER_CARDS[i], id: 0 }, w, h)))
+    const c = canvas(w, h, (g) => (i > BACK_LAYER ? this.extra[i - BACK_LAYER - 1](g, w, h) : i === BACK_LAYER ? paintBack(g, w, h) : paintFace(g, { ...LAYER_CARDS[i], id: 0 }, w, h)))
     const face = texture(c)
     this.gl.initTexture(face)
     for (let level = 0; level < this.texture.mipmaps.length; level++) {
@@ -254,7 +267,7 @@ export class FaceLayers {
     }
     face.dispose()
     this.painted.add(i)
-    if (i !== BACK_LAYER && !courtReady({ ...LAYER_CARDS[i], id: 0 })) this.early.add(i)
+    if (i < BACK_LAYER && !courtReady({ ...LAYER_CARDS[i], id: 0 })) this.early.add(i)
   }
 
   dispose() {

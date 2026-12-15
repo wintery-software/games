@@ -1,0 +1,100 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://games.wintery.io/settings/gandengyan.schema.json",
+  "title": "干瞪眼",
+  "description": "盖过代码中默认值（常量）的设置：只写与默认值不同的项。",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "const": "./gandengyan.schema.json"
+    },
+    "fill": {
+      "description": "灯光 · 灯箱 · 亮度（默认 0.9）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 5,
+      "multipleOf": 0.01
+    },
+    "key": {
+      "description": "灯光 · 聚光灯 · 亮度（默认 1.1）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4,
+      "multipleOf": 0.01
+    },
+    "bounce": {
+      "description": "灯光 · 环境光 · 亮度（默认 0.08）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "multipleOf": 0.01
+    },
+    "env": {
+      "description": "灯光 · 环境反射 · 强度（默认 0.25）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "multipleOf": 0.01
+    },
+    "shadowBias": {
+      "description": "阴影 · 深度偏移（默认 -0.00008）",
+      "type": "number",
+      "minimum": -0.003,
+      "maximum": 0.001,
+      "multipleOf": 0.00001
+    },
+    "shadowNormalBias": {
+      "description": "阴影 · 法线偏移（默认 0.5）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "multipleOf": 0.05
+    },
+    "lean": {
+      "description": "镜头 · 手机倾斜时镜头平移 (mm)（默认 120）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000,
+      "multipleOf": 5
+    },
+    "elevation": {
+      "description": "镜头 · 俯角 (弧度)（默认 1.02）",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 1.5,
+      "multipleOf": 0.01
+    },
+    "elevationTall": {
+      "description": "镜头 · 竖屏 · 俯角 (弧度)（默认 1.2）",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 1.5,
+      "multipleOf": 0.01
+    },
+    "fov": {
+      "description": "镜头 · 视场角 (度)（默认 38）",
+      "type": "number",
+      "minimum": 20,
+      "maximum": 70,
+      "multipleOf": 1
+    },
+    "hand": {
+      "description": "手牌 · 手牌宽度 (CSS px，最大)（默认 108）",
+      "type": "number",
+      "minimum": 60,
+      "maximum": 160,
+      "multipleOf": 1
+    },
+    "handTall": {
+      "description": "手牌 · 竖屏 · 手牌宽度 (CSS px，最大)（默认 92）",
+      "type": "number",
+      "minimum": 50,
+      "maximum": 140,
+      "multipleOf": 1
+    }
+  },
+  "required": [
+    "$schema"
+  ],
+  "additionalProperties": false
+}

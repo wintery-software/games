@@ -25,7 +25,7 @@ const PAPER = '#fbfaf5'
 
 type G = CanvasRenderingContext2D
 
-function rounded(g: G, x: number, y: number, w: number, h: number, r: number) {
+export function rounded(g: G, x: number, y: number, w: number, h: number, r: number) {
   g.beginPath()
   g.moveTo(x + r, y)
   g.arcTo(x + w, y, x + w, y + h, r)
@@ -131,7 +131,7 @@ function pipLayout(r: number): [number, number][] {
 }
 
 /** Paper: off-white, with the faint mottle of a printed sheet. */
-function paper(g: G, rnd: () => number) {
+export function paper(g: G, rnd: () => number) {
   rounded(g, 0, 0, CARD_W, CARD_H, CARD_R)
   g.fillStyle = PAPER
   g.fill()
