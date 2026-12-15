@@ -1,0 +1,9 @@
+---
+import App from '@/components/App'
+import { SCREENS } from '@/components/nav'
+import Layout from '@/layouts/Layout.astro'
+---
+
+<Layout title={SCREENS['/puzzles/andcube/'].title} color={SCREENS['/puzzles/andcube/'].color} night game>
+  <App client:load path="/puzzles/andcube/" />
+</Layout>

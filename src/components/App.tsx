@@ -6,6 +6,7 @@ import { artReady } from '@/components/art'
 import { Front, TopBar } from '@/components/Bar'
 import BilliardsMenu from '@/components/BilliardsMenu'
 import CardRoomMenu from '@/components/CardRoomMenu'
+import PuzzlesMenu from '@/components/PuzzlesMenu'
 import Console from '@/components/Console'
 import { go, held, onGo, screenOf, SCREENS, type Cover } from '@/components/nav'
 import { preloadAll } from '@/components/preload'
@@ -34,15 +35,18 @@ const GAMES = {
   '/billiards/eight-ball/': () => import('@/components/EightBall'),
   '/cards/blackjack/': () => import('@/components/Blackjack'),
   '/cards/doudizhu/': () => import('@/components/Doudizhu'),
+  '/puzzles/andcube/': () => import('@/components/Andcube'),
 }
 
 const VIEWS: Record<string, ComponentType> = {
   '/': Console,
   '/billiards/': BilliardsMenu,
   '/cards/': CardRoomMenu,
+  '/puzzles/': PuzzlesMenu,
   '/billiards/eight-ball/': lazy(GAMES['/billiards/eight-ball/']),
   '/cards/blackjack/': lazy(GAMES['/cards/blackjack/']),
   '/cards/doudizhu/': lazy(GAMES['/cards/doudizhu/']),
+  '/puzzles/andcube/': lazy(GAMES['/puzzles/andcube/']),
 }
 
 type Shown = { key: number; url: string; cover?: Cover }

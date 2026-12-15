@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://games.wintery.io/settings/andcube.schema.json",
+  "title": "andcube",
+  "description": "盖过代码中默认值（常量）的设置：只写与默认值不同的项。",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "const": "./andcube.schema.json"
+    },
+    "fill": {
+      "description": "灯光 · 灯箱 · 亮度（默认 0.45）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 5,
+      "multipleOf": 0.01
+    },
+    "key": {
+      "description": "灯光 · 聚光灯 · 亮度（默认 2.4）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4,
+      "multipleOf": 0.01
+    },
+    "bounce": {
+      "description": "灯光 · 环境光 · 亮度（默认 0.12）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "multipleOf": 0.01
+    },
+    "env": {
+      "description": "灯光 · 环境反射 · 强度（默认 0.25）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "multipleOf": 0.01
+    },
+    "shadowBias": {
+      "description": "阴影 · 深度偏移（默认 -0.0002）",
+      "type": "number",
+      "minimum": -0.003,
+      "maximum": 0.001,
+      "multipleOf": 0.00001
+    },
+    "shadowNormalBias": {
+      "description": "阴影 · 法线偏移（默认 0.6）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "multipleOf": 0.05
+    },
+    "lean": {
+      "description": "镜头 · 手机倾斜时镜头平移 (mm)（默认 60）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000,
+      "multipleOf": 5
+    },
+    "elevation": {
+      "description": "镜头 · 俯角 (度)（默认 62）",
+      "type": "number",
+      "minimum": 20,
+      "maximum": 89,
+      "multipleOf": 1
+    },
+    "yaw": {
+      "description": "镜头 · 偏角 (度)（默认 28）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 45,
+      "multipleOf": 1
+    },
+    "fov": {
+      "description": "镜头 · 视场角 (度)（默认 26）",
+      "type": "number",
+      "minimum": 10,
+      "maximum": 70,
+      "multipleOf": 1
+    },
+    "margin": {
+      "description": "镜头 · 留白 (CSS px)（默认 16）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 80,
+      "multipleOf": 1
+    },
+    "slideMs": {
+      "description": "动作 · 滑动 · 每格 (毫秒)（默认 55）",
+      "type": "number",
+      "minimum": 20,
+      "maximum": 200,
+      "multipleOf": 1
+    },
+    "slideFirstMs": {
+      "description": "动作 · 滑动 · 起步 (毫秒)（默认 70）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 300,
+      "multipleOf": 1
+    },
+    "dropMs": {
+      "description": "动作 · 落下 · 一格 (毫秒)（默认 150）",
+      "type": "number",
+      "minimum": 40,
+      "maximum": 400,
+      "multipleOf": 1
+    },
+    "turnMs": {
+      "description": "动作 · 转动视角 (毫秒)（默认 380）",
+      "type": "number",
+      "minimum": 100,
+      "maximum": 1000,
+      "multipleOf": 10
+    }
+  },
+  "required": [
+    "$schema"
+  ],
+  "additionalProperties": false
+}
