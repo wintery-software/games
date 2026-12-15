@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { botMove, largestPlay, options, playBot, playsOf } from '../src/cards/gandengyan/bot'
 import { type Card, type Rank } from '../src/cards/deck'
 import { seeded } from '../src/shared/random'
-import { BASE, DECK_SIZE, HAND, Table, beats, hidden, hiddenEvent, inOrder, isSkill, newDeck, readAs, readings, sortHand, value, type Combo, type Piece, type Rule } from '../src/cards/gandengyan/game'
+import { BASE, DECK_SIZE, HAND, Table, turnsLeft, beats, hidden, hiddenEvent, inOrder, isSkill, newDeck, readAs, readings, sortHand, value, type Combo, type Piece, type Rule } from '../src/cards/gandengyan/game'
 import { ENERGY_MAX, SKILLS, SKILL_KEYS, isSkillKey, type SkillKey } from '../src/cards/gandengyan/skills'
 import { measure } from '../src/cards/gandengyan/balance'
 import { ANSWERS, isRule } from '../src/cards/gandengyan/ability'
@@ -709,3 +709,19 @@ test('only playing cards are dealt; the skill cards met are shuffled back to be 
     expect(t.hands.flat().length + t.deck.length).toBe(DECK_SIZE)
   }
 })
+
+describe('the rules in force', () => {
+  test('a paradox counts its turns left down, the caster\'s own counted, till it ends as the caster\'s turn comes round', () => {
+    const t = tableOf(['5 9 K parityParadox', '6 J Q', '7 8 A'], '10 10 10 10')
+    cast(t, 0, 'parityParadox')
+    const left = () => turnsLeft(t.snap(), t.snap().inForce.indexOf('parityParadox'))
+    expect(left()).toBe(3)
+    play(t, 0, '5')
+    expect(left()).toBe(2)
+    play(t, 1, '6')
+    expect(left()).toBe(1)
+    play(t, 2, '7')
+    expect(t.snap().inForce).not.toContain('parityParadox')
+  })
+})
+

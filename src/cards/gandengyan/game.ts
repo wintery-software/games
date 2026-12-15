@@ -107,6 +107,9 @@ export type Snap = {
   hasCast: boolean
   /** The cards whose rules are in force: for the turn they were cast in, or till their caster's next. */
   inForce: SkillKey[]
+  /** Who cast each of them (as inForce), and whether it lasts till the trick is swept rather than by turns. */
+  inForceCasters?: number[]
+  inForceTricks?: boolean[]
   /** How many of its coming turns each seat misses. */
   skips: number[]
   /** Each seat's energy, to cast skill cards with: one for each play it made this deal and one for each card it drew, less what it spent. */
@@ -436,6 +439,8 @@ export class Table {
       lead: this.lead,
       hasCast: this.hasCast,
       inForce: this.inForce.map((e) => e.skill),
+      inForceCasters: this.inForce.map((e) => e.caster),
+      inForceTricks: this.inForce.map((e) => !!e.isTrick),
       skips: this.skips,
       energy: this.energy,
       cardsLeft: this.hands.map((_, s) => this.cardsLeft(s)),
@@ -1056,6 +1061,19 @@ const mask = (t: TableCard): TableCard => ({ card: { rank: 1, suit: 's', id: t.c
  * The table as player `me` sees it (-1: someone watching): the other hands face down and in an order of their
  * own (by id, which tells nothing), the others' secrets unknown. Once the deal is over every hand is shown.
  */
+/**
+ * The turns left to the i-th rule in force (as snap.inForce) that lasts till its caster's next turn, this one
+ * counted: its caster's turn now, every seat's (the whole round); the seat before its caster's, one. Null: one
+ * that lasts only the turn it was cast in, or till the trick is swept.
+ */
+export function turnsLeft(snap: Snap, i: number): number | null {
+  const caster = snap.inForceCasters?.[i]
+  const skill = snap.inForce[i]
+  if (caster === undefined || !skill || !SKILLS[skill].isLasting || snap.inForceTricks?.[i] || snap.turn < 0) return null
+  const away = (((caster - snap.turn) * snap.dir) % snap.size + snap.size) % snap.size
+  return away === 0 ? snap.size : away
+}
+
 export function hidden(snap: Snap, me: number): Snap {
   const open = snap.phase === 'done'
   return {
