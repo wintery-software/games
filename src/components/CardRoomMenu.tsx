@@ -36,8 +36,8 @@ const GAMES: Entry[] = [
     start: { label: '入座', href: '/cards/gandengyan/' },
     activities: [
       { href: '/cards/gandengyan/', title: '干瞪眼', art: 'gandengyan' },
-      // On the dev server: the skill cards' editor.
-      ...(DEV_PANEL_ENABLED ? [{ href: '/cards/gandengyan/editor/', title: '卡牌编辑器', art: 'gandengyan' as const }] : []),
+      // On the dev server: the skill cards' manager.
+      ...(DEV_PANEL_ENABLED ? [{ href: '/cards/gandengyan/manager/', title: '卡牌管理器', art: 'gandengyan' as const }] : []),
     ],
   },
 ]

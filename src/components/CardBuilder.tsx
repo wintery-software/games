@@ -8,7 +8,6 @@ import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
-import { go } from '@/components/nav'
 import { CARD_H, CARD_W } from '@/cards/art'
 import { paintFace } from '@/cards/gandengyan/art'
 import { measure } from '@/cards/gandengyan/balance'
@@ -18,11 +17,11 @@ import {
 } from '@/cards/gandengyan/ability'
 import { BLANK, DESIGNS, designText, isSpecial, suggestRarity, WEIGHTS, worth, type Design, type Measures, type Weights } from '@/cards/gandengyan/design'
 import { RARITY_NAME, SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type Rarity, type SkillKey, type SkillKind } from '@/cards/gandengyan/skills'
-import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 
-// The card editor (on the dev server only): a gan deng yan skill card put together from its parts (design.ts),
-// its face drawn as the game draws it, its text written in the card terms, and its worth set against its cost,
-// with what robot play measured (balance.ts). The weights are the reader's to tune, kept in the browser.
+// The card builder, in the card manager (on the dev server only): a gan deng yan skill card put together from its
+// parts (design.ts), its face drawn as the game draws it, its text written in the card terms, and its worth set
+// against its cost, with what robot play measured (balance.ts). The weights are the reader's to tune, kept in the
+// browser. The card it holds is the manager's (`design`, `loaded`).
 
 const WEIGHTS_KEY = 'games:gandengyan-weights'
 const SIZES = [2, 3, 4] as const
@@ -91,7 +90,7 @@ function loadWeights(): Weights {
 }
 
 /** The card's face, as the game draws it. */
-function Face({ design }: { design: Design }) {
+export function Face({ design }: { design: Design }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const text = designText(design)
   useEffect(() => {
@@ -132,16 +131,19 @@ function Pick<T extends string>({ label, value, options, onChange, className = '
 
 const pct = (x: number) => `${Math.round(x * 100)}%`
 
-export default function CardEditor() {
-  const [design, setDesign] = useState<Design>(() => DESIGNS.stalker)
-  const [loaded, setLoaded] = useState<SkillKey | 'new'>('stalker')
+type Props = {
+  /** The card being built, and the card it began as ('new': none). */
+  design: Design
+  loaded: SkillKey | 'new'
+  onDesign: (d: Design) => void
+  onLoad: (k: SkillKey | 'new') => void
+}
+
+export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoad }: Props) {
   const [size, setSize] = useState<(typeof SIZES)[number]>(3)
   const [weights, setWeights] = useState<Weights>(WEIGHTS)
   const [measures, setMeasures] = useState<Partial<Record<number, Measures>>>({})
-  useEffect(() => {
-    if (!DEV_PANEL_ENABLED) go('/cards/')
-    setWeights(loadWeights())
-  }, [])
+  useEffect(() => setWeights(loadWeights()), [])
   useEffect(() => {
     try {
       localStorage.setItem(WEIGHTS_KEY, JSON.stringify(weights))
@@ -162,7 +164,7 @@ export default function CardEditor() {
     void play(1)
   }, [])
 
-  const change = (part: Partial<Design>) => setDesign((d) => settle({ ...d, ...part }))
+  const change = (part: Partial<Design>) => setDesign(settle({ ...design, ...part }))
   const m = measures[size]
   const value = m ? worth(design, weights, m) : null
   const whom = whomFor(design.verb, !!design.condition)
@@ -202,10 +204,8 @@ export default function CardEditor() {
     { key: 'energy', label: '每张折合费用', max: 3 },
   ]
 
-  if (!DEV_PANEL_ENABLED) return null
   return (
-    <div className="absolute inset-x-0 top-(--bar) bottom-0 overflow-y-auto overscroll-contain bg-black/60">
-      <div className="mx-auto grid max-w-[1240px] gap-6 px-[max(4vw,20px)] pt-4 pb-[max(24px,env(safe-area-inset-bottom))] md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] landscape-phone:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      <div className="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] landscape-phone:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         {/* The card, and what it is worth. */}
         <section className="flex min-w-0 items-center gap-4 md:sticky md:top-0 md:flex-col md:self-start landscape-phone:flex-row landscape-phone:items-start">
           <div className="w-[42%] shrink-0 md:w-[min(100%,340px,44dvh)] landscape-phone:w-[min(48%,62dvh)]">
@@ -239,7 +239,7 @@ export default function CardEditor() {
               value={loaded}
               options={[{ value: 'new' as const, label: '新卡牌' }, ...SKILL_KEYS.map((k) => ({ value: k, label: SKILLS[k].name }))]}
               onChange={(k) => {
-                setLoaded(k)
+                onLoad(k)
                 setDesign(k === 'new' ? BLANK : DESIGNS[k])
               }}
             />
@@ -374,6 +374,5 @@ export default function CardEditor() {
           </div>
         </section>
       </div>
-    </div>
   )
 }

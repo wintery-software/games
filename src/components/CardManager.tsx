@@ -1,0 +1,178 @@
+import { useEffect, useRef, useState } from 'react'
+import { PlayIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
+
+import { ACCENT } from '@/components/accent'
+import CardBuilder, { Face } from '@/components/CardBuilder'
+import GandengyanCanvas from '@/components/GandengyanCanvas'
+import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { Switch } from '@/components/liquid-glass/controls/Switch'
+import { go } from '@/components/nav'
+import { useSettings } from '@/components/useSettings'
+import { actSound, stepSound } from '@/cards/gandengyan/actSounds'
+import { DESIGNS, designText, type Design } from '@/cards/gandengyan/design'
+import { preview } from '@/cards/gandengyan/preview'
+import type { GandengyanRoom } from '@/cards/gandengyan/room'
+import { SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type SkillInfo, type SkillKey, type SkillKind } from '@/cards/gandengyan/skills'
+import type { VfxKind } from '@/cards/gandengyan/vfx'
+import { bombSound, cardFlySound, minionLandSound, setSound, trapBannerSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
+import { DEV_PANEL_ENABLED } from '@/shared/devTools'
+
+// The card manager (on the dev server only): every skill card, the card builder for the one chosen, and the card
+// seen at work at a table of robots (preview.ts), its motion, effect and sounds as the game plays them; and every
+// sound the table makes, to hear alone.
+
+const SIZES = [2, 3, 4] as const
+const KINDS: (SkillKind | 'all')[] = ['all', 'spell', 'minion', 'secret']
+/** How long the table stands before the card is cast (ms). */
+const LEAD_IN_MS = 600
+
+/** Every card as the game first had it, before any draft was tried on it here. */
+const ORIGINAL = new Map<SkillKey, SkillInfo>()
+
+/** The table's card `key` made the draft, for this page's while: the table and the robots read the cards as they stand. */
+function tryOn(key: SkillKey, d: Design) {
+  if (!ORIGINAL.has(key)) ORIGINAL.set(key, SKILLS[key])
+  const { condition: _c, hp: _h, isLasting: _l, ...base } = ORIGINAL.get(key)!
+  const { picture: _p, ...parts } = d
+  SKILLS[key] = { ...base, ...parts, text: designText(d) }
+}
+
+/** The sounds the table makes, each alone. */
+const SOUNDS: { label: string; play: () => void }[] = [
+  { label: '卡牌飞出', play: () => cardFlySound() },
+  { label: '召唤物落地', play: () => minionLandSound() },
+  { label: '设陷阱', play: () => trapSetSound() },
+  { label: '陷阱横幅', play: () => trapBannerSound() },
+  { label: '陷阱触发', play: () => trapSound() },
+  { label: '炸弹', play: () => bombSound() },
+  ...(
+    [
+      ['tornado', '龙卷风'],
+      ['frost', '冰霜'],
+      ['fire', '火焰'],
+      ['lightning', '闪电'],
+      ['shadow', '暗影'],
+      ['light', '圣光'],
+      ['curse', '诅咒'],
+      ['time', '时间'],
+    ] as [VfxKind, string][]
+  ).map(([kind, label]) => ({ label, play: () => vfxSound(kind) })),
+]
+
+export default function CardManager() {
+  const [design, setDesign] = useState<Design>(() => DESIGNS.stalker)
+  const [loaded, setLoaded] = useState<SkillKey | 'new'>('stalker')
+  const [size, setSize] = useState<(typeof SIZES)[number]>(3)
+  const [kind, setKind] = useState<SkillKind | 'all'>('all')
+  const [seat, setSeat] = useState(0)
+  const [error, setError] = useState('')
+  const [{ effects }] = useSettings()
+  const [hasSound, setHasSound] = useState(effects)
+  const room = useRef<GandengyanRoom | null>(null)
+  const timer = useRef(0)
+
+  useEffect(() => {
+    if (!DEV_PANEL_ENABLED) go('/cards/')
+  }, [])
+  useEffect(() => setSound(hasSound), [hasSound])
+  // The cards put back as the game has them, as the page goes.
+  useEffect(
+    () => () => {
+      for (const [k, info] of ORIGINAL) SKILLS[k] = info
+      ORIGINAL.clear()
+    },
+    [],
+  )
+
+  /** The card as built, at work: the table set, and after a moment the card cast and played out. */
+  const run = () => {
+    const r = room.current
+    if (!r) return
+    const key = loaded === 'new' ? design.picture : loaded
+    tryOn(key, design)
+    try {
+      const p = preview(key, size)
+      setError(p.hasActed ? '' : '这张卡在几局内都没有生效')
+      window.clearTimeout(timer.current)
+      setSeat(p.caster)
+      r.setSeat(p.caster)
+      r.show(p.start)
+      timer.current = window.setTimeout(() => r.play(p.events), LEAD_IN_MS)
+    } catch {
+      setError('这张卡无法演示')
+    }
+  }
+  useEffect(() => () => window.clearTimeout(timer.current), [])
+
+  const choose = (k: SkillKey) => {
+    setLoaded(k)
+    setDesign(DESIGNS[k])
+  }
+  const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches
+  const shown = SKILL_KEYS.filter((k) => kind === 'all' || SKILLS[k].kind === kind)
+
+  if (!DEV_PANEL_ENABLED) return null
+  return (
+    <div className="absolute inset-x-0 top-(--bar) bottom-0 overflow-y-auto overscroll-contain bg-black/60">
+      <div className="mx-auto grid max-w-[1480px] gap-8 px-[max(3vw,16px)] pt-4 pb-[max(24px,env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
+        {/* The card at work, and the sounds. */}
+        <section className="flex min-w-0 flex-col items-center gap-4 lg:sticky lg:top-0 lg:self-start">
+          <div className="relative aspect-[393/852] w-full max-w-[min(100%,calc((100dvh-var(--bar)-200px)*393/852))] overflow-hidden rounded-[32px] bg-black">
+            <GandengyanCanvas
+              seat={seat}
+              sound={hasSound}
+              label="演示"
+              onReady={(r) => {
+                room.current = r
+                run()
+              }}
+              onAct={(a) => actSound(a, still())}
+              onStep={(e) => stepSound(e, still())}
+            />
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <GlassButton size="lg" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={PlayIcon} />} onClick={run}>
+              演示
+            </GlassButton>
+            <GlassTabs aria-label="人数" size="lg" value={String(size) as '2' | '3' | '4'} onValueChange={(v) => setSize(Number(v) as 2 | 3 | 4)} options={SIZES.map((n) => ({ value: String(n) as '2' | '3' | '4', label: `${n} 人` }))} />
+            <Switch label="音效" size="md" theme="dark" checked={hasSound} onChange={setHasSound} />
+          </div>
+          {error && <p className="text-[15px] text-amber-300">{error}</p>}
+          <div className="flex w-full flex-col gap-2">
+            <h2 className="text-[20px] font-semibold">音效</h2>
+            <div className="flex flex-wrap gap-2">
+              {SOUNDS.map((s) => (
+                <GlassButton key={s.label} size="md" onClick={s.play}>
+                  {s.label}
+                </GlassButton>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        {/* Every card, and the builder. */}
+        <section className="flex min-w-0 flex-col gap-6">
+          <div className="flex flex-col gap-3">
+            <GlassTabs aria-label="类型" size="lg" value={kind} onValueChange={setKind} options={KINDS.map((k) => ({ value: k, label: k === 'all' ? '全部' : SKILL_KIND_NAME[k] }))} />
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-2">
+              {shown.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  aria-label={SKILLS[k].name}
+                  aria-pressed={loaded === k}
+                  className={`rounded-[10px] p-1 ${loaded === k ? 'bg-sky-300' : 'bg-transparent'}`}
+                  onClick={() => choose(k)}
+                >
+                  <Face design={DESIGNS[k]} />
+                </button>
+              ))}
+            </div>
+          </div>
+          <CardBuilder design={design} loaded={loaded} onDesign={setDesign} onLoad={setLoaded} />
+        </section>
+      </div>
+    </div>
+  )
+}
