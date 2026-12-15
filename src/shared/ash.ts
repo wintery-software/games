@@ -2,7 +2,7 @@
 // and away on the air, turning, darker and fainter till there are none. Any picture, where it lies on the page: drawn
 // on a clear layer over the page, each grain placed by the GPU from its number alone.
 
-import type { Box } from './fly'
+import type { Box } from './motion'
 
 /** A grain of the picture is this wide at rest (CSS px); and so many of fine dust go up with them. */
 const GRAIN = 2.2
@@ -99,8 +99,8 @@ export class Ash {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
   }
 
-  /** `picture`, lying in `box` (CSS px, in the layer), gone to ash in `ms`; from this moment the layer shows it, whole at first. */
-  scatter(picture: HTMLCanvasElement, box: Box, ms: number) {
+  /** `picture`, lying in the box it is in at each moment (CSS px, in the layer), gone to ash in `ms`; from this moment the layer shows it, whole at first. */
+  scatter(picture: HTMLCanvasElement, at: (ms: number) => Box, ms: number) {
     const { gl, canvas } = this
     if (!gl) return
     cancelAnimationFrame(this.raf)
@@ -109,9 +109,9 @@ export class Ash {
     canvas.height = Math.round(canvas.clientHeight * ratio)
     gl.viewport(0, 0, canvas.width, canvas.height)
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, picture)
+    const box = at(0)
     const grid = [Math.round(box.w / GRAIN), Math.round(box.h / GRAIN)]
     gl.uniform2f(this.at.size, canvas.clientWidth, canvas.clientHeight)
-    gl.uniform4f(this.at.box, box.x, box.y, box.w, box.h)
     gl.uniform2i(this.at.grid, grid[0], grid[1])
     const t0 = performance.now()
     const draw = () => {
@@ -120,6 +120,8 @@ export class Ash {
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
       gl.uniform1f(this.at.t, t)
+      const b = at(t * ms)
+      gl.uniform4f(this.at.box, b.x, b.y, b.w, b.h)
       gl.uniform1f(this.at.isDust, 0)
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, grid[0] * grid[1])
       gl.uniform1f(this.at.isDust, 1)

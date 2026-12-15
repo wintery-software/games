@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 
 import { BotIcon, FavouriteIcon, FlashIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -18,8 +19,8 @@ import { LeaveTableDialog, TableRefusalDialog, useFindTable, useTableCode, type 
 import { go, holdScreen, SCREENS } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { cssPx, isLandscapePhone, useLandscapePhone, useNarrow } from '@/components/layout'
-import { CARD_H, CARD_W, paintBack } from '@/cards/art'
-import { ALARM_MS, ALARM_PLAIN_MS, LEAVE_MS, SHOW_MS, type Act, type Show } from '@/cards/gandengyan/acts'
+import { CARD_H, CARD_W } from '@/cards/art'
+import { ALARM_MS, ALARM_PLAIN_MS, LAID_MS, LEAVE_MS, SHOW_MS, type Act, type Show } from '@/cards/gandengyan/acts'
 import { paintSkill, paintTrapAlarm, SKILL_INK, TRAP_ALARM_SRC } from '@/cards/gandengyan/art'
 import { largestPlay, playsOf } from '@/cards/gandengyan/bot'
 import { placeOf, type GandengyanRoom, type Place, type ShowPhase, type Spot } from '@/cards/gandengyan/room'
@@ -37,7 +38,8 @@ import { selectSound, setSound, winSound } from '@/cards/sound'
 import { actSound, stepSound } from '@/cards/gandengyan/actSounds'
 import { Link, userId } from '@/shared/online'
 import { Ash } from '@/shared/ash'
-import { framesOf, showAt, snapAt, tossAt, type Box } from '@/shared/fly'
+import { Gem } from '@/shared/gem'
+import { atBox, boxOf, falling, framesOf, near, showing, stateOf, type Box, type State, type Way } from '@/shared/motion'
 import { tilt } from '@/shared/tilt'
 import { ACCENT } from '@/components/accent'
 import { useSecondsLeft } from '@/components/countdown'
@@ -221,49 +223,43 @@ function SkillFace({ skill, width }: { skill: SkillKey; width: number }) {
   return <canvas ref={ref} style={{ width, height }} role="img" aria-label={`${RARITY_NAME[info.rarity]}${SKILL_KIND_NAME[info.kind]} ${info.name}，费用 ${info.cost}：${info.text}`} />
 }
 
-/** The back of a card, as the table's cards have it. */
-function CardBack({ width }: { width: number }) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  const height = Math.round((width * CARD_H) / CARD_W)
-  useLayoutEffect(() => {
-    const c = ref.current
-    if (!c) return
-    const ratio = devicePixelRatio || 1
-    c.width = Math.round(width * ratio)
-    c.height = Math.round(height * ratio)
-    const g = c.getContext('2d')
-    if (g) paintBack(g, c.width, c.height)
-  }, [width, height])
-  return <canvas ref={ref} style={{ width, height }} aria-hidden />
-}
+/** Shrunk to nothing where it is. */
+const vanished = ({ at: [x, y] }: State) => [x, y, 0]
+
+/** A skill card the page has, flown out to be shown to all: its way, since `t0`, about `rest`; then how it goes, from where it is at the time. */
+type Flown = { show: Show; rest: Box; way: Way; t0: number; leaves?: { from: State; to: Box | null; t0: number } }
 
 /**
- * A skill card as it is shown to all (its back, another's trap): flown out of `from` to `rest`, and, once `isLeaving`, as
- * it goes (see Leave): tossed or snapped to `to`, shrunk away, or fallen to `ash`. In the room's light where it leaves or
- * meets the table's own cards.
+ * It drawn: flown out and shown, drifting on all the while; and, once it leaves, as it goes (see Leave): dropped on the
+ * table, in the room's light more and more as the room's own card under it takes over; shrunk away; or fallen to `ash`.
  */
-function ShownCard({ show, rest, from, to, isLeaving, ash }: { show: Show; rest: Box; from: Box; to: Box | null; isLeaving: boolean; ash: Ash | null }) {
+function ShownCard({ show, rest, way, t0, leaves, ash }: Flown & { ash: Ash | null }) {
   const ref = useRef<HTMLDivElement>(null)
+  const play = (frames: Keyframe[], from: number, ms: number) => {
+    const a = ref.current?.animate(frames, { duration: ms, fill: 'both' })
+    if (a) a.startTime = from
+  }
   useLayoutEffect(() => {
-    const light = (t: number) => ROOM_SHADE + (1 - ROOM_SHADE) * Math.min(1, t * 2)
-    ref.current?.animate(framesOf((t) => showAt(from, rest, t), rest, light), { duration: SHOW_MS.out, fill: 'backwards' })
+    const ms = show.gone - show.from + 500
+    play(framesOf(way, rest, ms, (t) => ({ filter: `brightness(${ROOM_SHADE + (1 - ROOM_SHADE) * Math.min(1, t / 400)})` })), t0, ms)
   }, [])
   useLayoutEffect(() => {
     const box = ref.current
-    if (!isLeaving || !box) return
-    const timing: KeyframeAnimationOptions = { duration: LEAVE_MS[show.leave], fill: 'forwards' }
+    if (!leaves || !box) return
+    const { from, to } = leaves
+    const ms = LEAVE_MS[show.leave]
     const face = box.querySelector('canvas')
     if (show.leave === 'ash' && ash && face) {
-      ash.scatter(face, rest, LEAVE_MS.ash)
+      ash.scatter(face, (t) => boxOf(way(leaves.t0 - t0 + t), rest), ms)
       box.style.visibility = 'hidden'
     } else if (to) {
-      const way = show.leave === 'snap' ? snapAt : tossAt
-      box.animate(framesOf((t) => way(rest, to, t), rest, (t) => 1 - (1 - ROOM_SHADE) * t), timing)
-    } else box.animate([{ transform: 'scale(1)' }, { transform: 'scale(0)' }], { ...timing, easing: 'cubic-bezier(0.5, 0, 0.9, 0.4)' })
-  }, [isLeaving])
+      const shade = (t: number) => Math.min(1, t / (ms * 0.3))
+      play(framesOf(falling(from, atBox(to), ms), rest, ms, (t) => ({ filter: `brightness(${1 - (1 - ROOM_SHADE) * shade(t)})`, opacity: 1 - Math.min(1, Math.max(0, (t / ms - 0.25) / 0.3)) })), leaves.t0, ms)
+    } else play(framesOf(falling(from, vanished(from), ms, 2.6), rest, ms), leaves.t0, ms)
+  }, [leaves])
   return (
     <div ref={ref} className="pointer-events-none absolute will-change-transform" style={{ left: rest.x - rest.w / 2, top: rest.y - rest.h / 2 }} aria-hidden>
-      {show.skill ? <SkillFace skill={show.skill} width={rest.w} /> : <CardBack width={rest.w} />}
+      <SkillFace skill={show.skill} width={rest.w} />
     </div>
   )
 }
@@ -288,11 +284,12 @@ function TrapAlarm() {
     const g = c.getContext('2d')
     if (g) paintTrapAlarm(g, c.width, c.height, trapPhoto?.naturalWidth ? trapPhoto : undefined)
     if (isStill()) return
+    // Up, and on a little all the while it stays; and back, faster and faster, from there.
     const { grow, hold, shrink } = ALARM_MS
+    const up: Way = (t) => [0, 0, 0.95 * near(t / grow) + 0.05 * near(t / (grow + hold) / 1.6)]
+    const back = falling(stateOf(up, grow + hold), [0, 0, 0], shrink, 2.6)
     const all = grow + hold + shrink
-    const out = { transform: 'scale(0)' }
-    const there = { transform: 'scale(1)' }
-    c.animate([{ ...out, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.12)' }, { ...there, offset: grow / all }, { ...there, offset: (grow + hold) / all, easing: 'cubic-bezier(0.6, 0, 0.9, 0.3)' }, out], { duration: all, fill: 'both' })
+    c.animate(framesOf((t) => (t < grow + hold ? up(t) : back(t - grow - hold)), { x: 0, y: 0, w: 1, h: 1 }, all), { duration: all, fill: 'both' })
   }, [])
   return (
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center" role="alert">
@@ -355,10 +352,18 @@ export default function Gandengyan() {
   /** The news floating over the table, and the table as it was before the step shown last (to tell what it did). */
   const [floating, setFloating] = useState<Floating[]>([])
   const [links, setLinks] = useState<Drawn[]>([])
-  /** The act the room plays: a trap's alarm on (its key), a card shown, and where it comes from, or goes. */
+  /** The act the room plays: a trap's alarm on (its key), a card shown, and its way. */
   const [alarm, setAlarm] = useState(0)
   const [isShowing, setIsShowing] = useState(false)
-  const [large, setLarge] = useState<{ show: Show; phase: ShowPhase; from: Box | null; to: Box | null } | null>(null)
+  const [large, setLarge] = useState<{ show: Show; phase: ShowPhase } | null>(null)
+  const [flown, setFlown] = useState<Flown | null>(null)
+  const flying = useRef<Flown | null>(null)
+  /** A trap being laid: whose, not counted till the stone flashes over the count. */
+  const [laying, setLaying] = useState(-1)
+  const [laid, setLaid] = useState({ seat: -1, key: 0 })
+  const gem = useRef<Gem | null>(null)
+  const stone = useRef<HTMLCanvasElement>(null)
+  const [isHere, setIsHere] = useState(false)
   const ash = useRef<Ash | null>(null)
   const layer = useRef<HTMLCanvasElement>(null)
   /** The shock wave reaching each minion (by id: ms from now), for its health to be thrown up with its card. */
@@ -493,18 +498,38 @@ export default function Gandengyan() {
       setAlarm(key)
       window.setTimeout(() => setAlarm((k) => (k === key ? 0 : k)), still ? ALARM_PLAIN_MS : ALARM_MS.grow + ALARM_MS.hold + ALARM_MS.shrink)
     }
+    if (a.isLaid) {
+      const s = a.steps[0].e.note!.seat
+      setLaying(s)
+      window.setTimeout(() => {
+        setLaying(-1)
+        setLaid((was) => ({ seat: s, key: was.key + 1 }))
+      }, LAID_MS.pop)
+    }
     actSound(a, still)
     const seatOf = a.steps[0].e.note?.seat
     if (a.isBomb && !still && seatOf !== undefined && room.current) setShaken({ key: ++newsKey.current, at: room.current.shakenAt(seatOf) })
   }
-  // A skill card shown to all: out of its player's place to the middle, at rest there, and then gone (see ShownCard); with no motion wanted, only there.
-  const onShow = (phase: ShowPhase, show: Show, at: Box | null) => {
-    if (phase === 'gone') {
-      setIsShowing(false)
-      setLarge(null)
-      return
-    }
-    setLarge((was) => ({ show, phase, from: phase === 'out' ? at : (was?.from ?? null), to: phase === 'away' ? at : null }))
+  // A skill card shown to all: out of its player's place to the middle, there, and then gone (see ShownCard); with no motion wanted, only there.
+  const onShow = (phase: ShowPhase, show: Show, at: Box | null, now: number) => {
+    if (phase === 'out') {
+      const rest = faceBox()
+      flying.current = at && !isStill() ? { show, rest, way: showing(at, rest, SHOW_MS.out), t0: now } : null
+    } else if (phase === 'away' && flying.current) flying.current = { ...flying.current, leaves: { from: shownAt(now)!, to: at, t0: now } }
+    else if (phase === 'gone') flying.current = null
+    setFlown(flying.current)
+    setIsShowing(phase !== 'gone')
+    setLarge(phase === 'gone' ? null : { show, phase })
+  }
+  /** Where it is now, how wide, and how fast all that goes (CSS px, a ms). */
+  const shownAt = (now: number) => {
+    const f = flying.current
+    if (!f) return null
+    const s = stateOf(f.way, now - f.t0)
+    if (!f.leaves) return s
+    const t = now - f.leaves.t0
+    // (Gone to ash, there is less and less of it.)
+    return f.show.leave === 'ash' ? { ...s, at: [s.at[0], s.at[1], s.at[2] * (1 - near(t / 700))] } : stateOf(falling(f.leaves.from, vanished(f.leaves.from), LEAVE_MS.vanish, 2.6), t)
   }
   useEffect(() => {
     if (layer.current && !isStill()) ash.current = new Ash(layer.current)
@@ -512,6 +537,7 @@ export default function Gandengyan() {
       trapPhoto = new Image()
       trapPhoto.src = TRAP_ALARM_SRC
     }
+    setIsHere(true)
     return () => ash.current?.dispose()
   }, [])
   /** Where a seat's traps are counted on the screen: beside their cards; the player's own over their hand (their first, by their energy). */
@@ -519,6 +545,20 @@ export default function Gandengyan() {
     const b = (s === seat ? (trapPill.current ?? energyPill.current) : trapTags.current.get(s))?.getBoundingClientRect()
     return b ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null
   }
+  useEffect(() => {
+    if (!stone.current || isStill()) return
+    const g = (gem.current = new Gem(stone.current, [0.66, 0.36, 1]))
+    return () => g.dispose()
+  }, [isHere])
+  // The stone over the count of the one whose trap was just laid, as it goes up.
+  useEffect(() => {
+    const at = laid.key ? trapAt(laid.seat) : null
+    const c = stone.current
+    if (!at || !c) return
+    c.style.left = `${at.x}px`
+    c.style.top = `${at.y}px`
+    gem.current?.flash(LAID_MS.all)
+  }, [laid])
   const onStep = (e: TableEvent) => {
     setSnap(e.snap)
     // What the step did to whom, floated where it happened (the room still has the table as it was: its minions where they were).
@@ -785,7 +825,7 @@ export default function Gandengyan() {
   /** The card shown large over the table: a skill card cast or sprung as it is shown to all, else the one a finger is held on, in the hand or on the table. */
   const face: { card: Piece; isShown?: boolean } | null = (() => {
     if (!snap) return null
-    if (large?.show.skill && isStill()) return { card: { skill: large.show.skill, id: large.show.id }, isShown: true }
+    if (large && isStill()) return { card: { skill: large.show.skill, id: large.show.id }, isShown: true }
     if (isShowing) return null
     const inHand = held !== null ? hand.find((c) => c.id === held) : null
     if (inHand) return { card: inHand }
@@ -809,9 +849,8 @@ export default function Gandengyan() {
     />
   )
 
-  /** Whose trap is on its way to be laid: not counted till it is there. The player's own traps. */
-  const laying = large?.show.leave === 'snap' ? large.show.seat : -1
-  const myTraps = (snap?.secrets[seat]?.length ?? 0) - (laying === seat ? 1 : 0)
+  /** The player's own traps, one on its way to be laid not counted till it is there. */
+  const myTraps = (snap?.secrets[seat]?.length ?? 0) - (laying === seat && seat >= 0 ? 1 : 0)
   /** The cards whose rules are in force. */
   const inForce = snap && live ? snap.inForce?.map((k) => <Pill key={k}>{SKILLS[k].name}</Pill>) : null
 
@@ -951,6 +990,7 @@ export default function Gandengyan() {
             onIdle={onIdle}
             onAct={onAct}
             onShow={onShow}
+            shownAt={shownAt}
             trapAt={trapAt}
             onLayout={setHandHeight}
             onFrame={() => setFramed((n) => n + 1)}
@@ -1089,7 +1129,7 @@ export default function Gandengyan() {
               </div>
             )
           })()}
-        {large?.from && r && !isStill() && <ShownCard key={large.show.id} show={large.show} rest={faceBox()} from={large.from} to={large.to} isLeaving={large.phase === 'away'} ash={ash.current} />}
+        {flown && r && <ShownCard key={flown.show.id} {...flown} ash={ash.current} />}
         <canvas ref={layer} className="pointer-events-none absolute inset-0 size-full" aria-hidden />
         {large?.phase === 'there' &&
           r &&
@@ -1098,12 +1138,14 @@ export default function Gandengyan() {
             return (
               <div className="pointer-events-none absolute -translate-x-1/2" style={{ left: x, top: y + h / 2 + 8 }} role="status">
                 <Pill>
-                  {large.show.skill && <span className="sr-only">{SKILLS[large.show.skill].name}</span>}来自 {large.show.seat === seat ? '你' : info?.players[large.show.seat]?.name || '机器人'}
+                  <span className="sr-only">{SKILLS[large.show.skill].name}</span>来自 {large.show.seat === seat ? '你' : info?.players[large.show.seat]?.name || '机器人'}
                 </Pill>
               </div>
             )
           })()}
 
+        {/* (Over the controls too: the player's own count is among them.) */}
+        {isHere && createPortal(<canvas ref={stone} className="pointer-events-none fixed z-50 size-44 -translate-x-1/2 -translate-y-1/2" style={{ visibility: 'hidden' }} aria-hidden />, document.body)}
         {alarm > 0 && <TrapAlarm key={alarm} />}
 
         <LeaveTableDialog

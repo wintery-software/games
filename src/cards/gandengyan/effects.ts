@@ -13,6 +13,7 @@ import { FELT } from '../squareTable'
 import { WAVE_SPEED, type Look } from './acts'
 import { smooth } from './flight'
 import type { Vfx, VfxKind } from './vfx'
+import { Whirl } from './whirl'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const UP = V(0, 1, 0)
@@ -245,6 +246,8 @@ export class Effects {
   /** The rules in force, a ring round the turn's clock each. */
   private rings: { colour: string; t0: number; gone: number | null; key: string }[] = []
   private ringAt = { p: V(), r: 60 }
+  /** Round it, while the order of play is turned round. */
+  private whirl = new Whirl()
   private last = 0
   private isWarm = false
   /** Something that stays has changed, to be drawn again once. */
@@ -283,7 +286,7 @@ export class Effects {
     this.wave.frustumCulled = false
     this.wave.visible = false
     this.solid.add(this.ice.mesh, this.link.mesh, this.stone.mesh, this.limb.mesh, this.wave)
-    this.air.add(this.spark.mesh, this.rod.mesh, this.smoke.mesh, this.flame.mesh, this.pane.mesh, ...this.walls)
+    this.air.add(this.spark.mesh, this.rod.mesh, this.smoke.mesh, this.flame.mesh, this.pane.mesh, this.whirl.mesh, ...this.walls)
     for (const p of this.pools) p.mesh.visible = false
     this.lamp.castShadow = true
     this.lamp.shadow.mapSize.set(512, 512)
@@ -317,7 +320,7 @@ export class Effects {
   warm(compile: () => void) {
     if (this.isWarm) return
     this.isWarm = true
-    const shown = [...this.pools.map((p) => p.mesh), ...this.walls, this.wave]
+    const shown = [...this.pools.map((p) => p.mesh), ...this.walls, this.wave, this.whirl.mesh]
     const was = shown.map((m) => m.visible)
     for (const m of shown) m.visible = true
     this.lamp.visible = true
@@ -353,6 +356,12 @@ export class Effects {
       if (!now) this.frozen.delete(seat)
       else if (!isMissing(seat)) f.thaw ??= now
     }
+  }
+
+  /** The order of play turned round (`way`: which way it goes now; null: as it is usually), in the colour of the card that did it. */
+  reverse(now: number, way: 1 | -1 | null, colour: string, p: THREE.Vector3, r: number) {
+    this.whirl.set(way !== null, now, p, r, way ?? 1, colour)
+    this.isStale = true
   }
 
   clear() {
@@ -410,7 +419,7 @@ export class Effects {
   step(now: number, carried: Carried[]): boolean {
     const dt = clamp(now - this.last, 0, 50)
     this.last = now
-    const isOn = this.effects.length > 0 || this.shocks.length > 0 || this.motes.length > 0 || this.rings.some((r) => r.gone !== null || now - r.t0 < 900) || [...this.frozen.values()].some((f) => f.thaw !== null || now - f.t0 < 700)
+    const isOn = this.whirl.step(now) || this.effects.length > 0 || this.shocks.length > 0 || this.motes.length > 0 || this.rings.some((r) => r.gone !== null || now - r.t0 < 900) || [...this.frozen.values()].some((f) => f.thaw !== null || now - f.t0 < 700)
     if (!isOn && !this.lamp.visible && !this.isStale) return false
     this.isStale = false
     this.time.value = (now % 600000) / 1000
@@ -1177,6 +1186,7 @@ export class Effects {
       p.mesh.dispose()
     }
     this.lamp.dispose()
+    this.whirl.dispose()
   }
 }
 

@@ -2,10 +2,15 @@
 // The game and the card manager both play the table through these.
 
 import { bidSound, bombSound, cardFlySound, minionLandSound, skillSound, trapBannerSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
-import { ALARM_MS, BOMB_LAND_MS, type Act } from './acts'
+import { ALARM_MS, BOMB_LAND_MS, LAID_MS, type Act } from './acts'
 import type { TableEvent } from './game'
+import type { VfxKind } from './vfx'
 
-/** An act's sounds, as it starts: a trap's banner and snap, a card's flight and landing, its effect as it rises. */
+/** How far into its recording each kind's blow is (ms): it comes with the effect's first step. A minion's too, as it lands. */
+const VFX_BLOW_MS: Record<VfxKind, number> = { tornado: 550, frost: 400, fire: 280, lightning: 120, shadow: 400, light: 40, curse: 180, time: 300 }
+const LAND_LEAD = 140
+
+/** An act's sounds, as it starts: a trap's banner and snap, a trap laid, a card's flight and landing, its effect as it strikes. */
 export function actSound(a: Act, still: boolean) {
   if (a.isTrap) {
     if (!still) trapBannerSound(0)
@@ -13,12 +18,12 @@ export function actSound(a: Act, still: boolean) {
   }
   if (a.show && !a.isTrap) {
     if (!still) cardFlySound(a.show.from)
-    if (a.show.leave === 'snap') trapSetSound(a.show.gone - 40)
-    else if (a.show.leave === 'land') minionLandSound(a.show.gone - 60)
+    if (a.show.leave === 'land') minionLandSound(a.show.gone - (still ? 0 : LAND_LEAD))
     else if (!a.look) skillSound('spell', a.show.leaves)
   }
-  // Each effect heard as it rises, in its kind's recording.
-  if (a.look) vfxSound(a.look.vfx.kind, a.look.from)
+  if (a.isLaid) trapSetSound(LAID_MS.pop)
+  // Each effect in its kind's recording, its blow with the effect's.
+  if (a.look) vfxSound(a.look.vfx.kind, Math.max(a.look.from - 250, a.look.first - VFX_BLOW_MS[a.look.vfx.kind]))
 }
 
 /** A step's sound, as it is played: a pass, a trap laid or sprung, a bomb landing, a minion struck or gone. */
