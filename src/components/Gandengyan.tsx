@@ -49,11 +49,17 @@ import { CLEAR_OPTICS, CLEAR_TINT, Kept, Pill, PillPlace, tone } from '@/compone
 // The player's own cards are held up across the bottom of the picture (gandengyan/room.ts): a tap chooses a card
 // or puts it back, a finger drawn across them chooses (or puts back) each it passes. A skill card is chosen alone,
 // and 使用 casts it; its face is then shown large over the table. A finger held on any card, in the hand or on the
-// table (a play, a minion), shows its face large till it lifts (useCardHold). Traps are not laid on the table: each
+// table (a play, a minion, a discard), shows its face large till it lifts (useCardHold). Traps are not laid on the table: each
 // player's are a picture and a number, the player's own faces shown while a finger is on theirs.
 
 /** What the controls over the hand take of the picture's bottom (CSS px). */
 const CONTROLS = 120
+/** Between the top bar and the table's things, and one of them and the next (px). */
+const GAP = 8
+/** The others' tag in one line, about (px). */
+const TAG_W = 260
+/** With nobody across, this much of the table's frame is in the picture over the baize (px). */
+const FRAME_SEEN = 20
 /** Held sideways, the controls' column at the right: two actions abreast (px), and where it begins, from the right. */
 const SIDE = 204
 const SIDE_END = `max(12px, env(safe-area-inset-right)) + ${SIDE}px`
@@ -65,6 +71,8 @@ const HEART_MAX = 24
 /** A skill card shown large over the table: its width at most, and what its caption takes over it (CSS px). */
 const FACE_W = 200
 const FACE_CAPTION = 48
+/** Half of how wide it is at the most held sideways, its caption too (px). */
+const FACE_HALF = 76
 
 const DEV_CONFIG = { tunables: [gandengyanTuning] }
 
@@ -125,11 +133,10 @@ function said(snap: Snap, s: number) {
 const WORDS = ['不出', '跳过', '离线', '托管']
 
 /**
- * One of the others: name, how many playing cards they hold (skill cards not counted) and how many traps lie in front
- * of them, each a picture and a number, their energy, whether they are next (下家: whom most skill cards are aimed
- * at), what they did. Whose turn it is: lit, all of it in the accent's own dark text. `lines`: one, a pill; two, on a
- * narrow screen, and over the controls' column held sideways; three, where three of them share a narrow screen's
- * width, and held sideways in the bar's column.
+ * One of the others: name, what they did (不出) beside it, at the very top of their place, how many playing cards they
+ * hold (skill cards not counted) and how many traps lie in front of them, each a picture and a number, their energy,
+ * whether they are next (下家: whom most skill cards are aimed at). Whose turn it is: lit, all of it in the accent's
+ * own dark text. `lines`: one, a pill; two, over the hand across on a phone; three, at a phone's sides.
  */
 function Other({ snap, info, seat, turn, next, lines }: { snap: Snap; info: Info; seat: number; turn: boolean; next: boolean; lines: 1 | 2 | 3 }) {
   const p = info.players[seat]
@@ -270,7 +277,8 @@ export default function Gandengyan() {
   const answer = useRef(0)
   /** The coins for this deal's win have played. */
   const cheered = useRef(false)
-  const strip = useRef<HTMLDivElement>(null)
+  /** Upright, the tag of the one across (empty with nobody there): the table begins under it. */
+  const far = useRef<HTMLDivElement>(null)
   const sideways = useLandscapePhone()
   const narrow = useNarrow()
   // The table framed again as the others' tags change size, and what is put by the table's places drawn again.
@@ -281,7 +289,7 @@ export default function Gandengyan() {
       room.current?.refit()
       again()
     })
-    if (strip.current) ro.observe(strip.current)
+    if (far.current) ro.observe(far.current)
     addEventListener('resize', again)
     return () => {
       ro.disconnect()
@@ -652,6 +660,8 @@ export default function Gandengyan() {
     if (held !== null) {
       for (const board of snap.boards) for (const m of board) if (m.id === held) return { card: { skill: m.skill, id: m.id }, caption: null }
       for (const p of snap.played) if (p && p !== 'pass') for (const c of p.cards) if (c.id === held) return { card: c, caption: null }
+      const thrown = snap.pile.find((c) => c.id === held)
+      if (thrown) return { card: thrown, caption: null }
     }
     return null
   })()
@@ -696,7 +706,7 @@ export default function Gandengyan() {
           </div>
         )}
         {snap && live && snap.times > 1 && <Pill className={`tabular-nums ${snug}`}>×{Math.min(snap.times, CAP)}</Pill>}
-        {/* (Upright, under the others' tags: a second row here would lie over the player's own minions.) */}
+        {/* (Upright, under the top bar: a second row here would lie over the player's own minions.) */}
         {sideways && inForce}
         {chips !== null && <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className={`h-10 ${snug || 'px-4'}`} />}
         {mine !== null && (
@@ -707,9 +717,6 @@ export default function Gandengyan() {
             </span>
           </Pill>
         )}
-        {/* (Upright, told where their play would lie: see below. Its place kept, with no glass, while a deal is on: the
-            others in the row never move.) */}
-        {sideways && (myWord || live) && seat >= 0 && (myWord && !myTurn ? <Pill>{myWord}</Pill> : <PillPlace>{myWord ?? '不出'}</PillPlace>)}
         {clockText && <Pill className="tabular-nums">{clockText}</Pill>}
       </div>
       {/* Through the deal, the player's buttons keep their place (off out of their turn, hidden under 托管): the row
@@ -756,7 +763,8 @@ export default function Gandengyan() {
   )
   // In GameBase's foot, lifted over the hand: 托管 at its left while a deal is on, what is happening and what the
   // player may do in its middle; held sideways, the column at the right, 托管 at its top.
-  const autoForms = seat >= 0 && live ? { upright: autoButton, sideways: autoButton } : undefined
+  // (Its place there as high as the tag beside it, at the right: what is under them clear of both.)
+  const autoForms = seat >= 0 && live ? { upright: autoButton, sideways: <div className="h-14">{autoButton}</div> } : undefined
   // Upright, how many play in the top bar's middle between deals: a select, or on a narrow screen a round button,
   // the room's code then its share icon alone, to leave it room.
   const sizeForms = { upright: sizeShown ? narrow ? <SizeMenu size={size} sizes={sizes} onSize={onSize} side="bottom" /> : <SizeSelect size={size} sizes={sizes} onSize={onSize} /> : null, sideways: null }
@@ -772,13 +780,28 @@ export default function Gandengyan() {
       </div>
     ),
   }
-  const tagLines = sideways ? 3 : !narrow ? 1 : size === 4 ? 3 : 2
-  const tag = (s: number, lines: 1 | 2 | 3 = tagLines) => snap && info && s >= 0 && <Other snap={snap} info={info} seat={s} turn={turnSeat === s} next={nextSeat === s} lines={lines} />
+  const tag = (s: number, lines: 1 | 2 | 3) => snap && info && s >= 0 && <Other snap={snap} info={info} seat={s} turn={turnSeat === s} next={nextSeat === s} lines={lines} />
   const r = room.current
+  /** Where the large faces' part of the picture begins (px): under the tag across, or the top bar. */
+  const facesTop = sideways ? GAP : (far.current?.getBoundingClientRect().bottom ?? 120) + GAP
+  /** And their middle: the table's; held sideways with one across, whose tag is at its left, clear of that. */
+  const faceX = !r ? 0 : sideways && acrossSeat >= 0 ? Math.max(r.clock().x, r.handBox(acrossSeat).left + FACE_HALF) : r.clock().x
   const heart = r ? Math.round(Math.min(HEART_MAX, Math.max(HEART_MIN, r.minionWidth * HEART))) : HEART_MAX
 
+  /**
+   * Upright, the tag of the one at a side, by their hand: on its outer side, where the screen has room there for a
+   * tag in one line; else over it, its outer edge the hand's, in one line if that is clear of the middle's plays.
+   */
+  const sideTag = (s: number, side: 'left' | 'right') => {
+    if (!r || s < 0) return null
+    const box = r.handBox(s)
+    const edge = side === 'left' ? box.left : r.view.w - box.right
+    if (edge >= TAG_W + 2 * GAP) return <div className="absolute -translate-y-1/2" style={{ [side === 'left' ? 'right' : 'left']: `calc(100% - ${edge - GAP}px)`, top: (box.top + box.bottom) / 2 }}>{tag(s, 1)}</div>
+    return <div className="absolute -translate-y-full" style={{ [side]: Math.max(GAP, edge), top: box.top - GAP }}>{tag(s, r.view.w / 2 - edge >= 1.5 * TAG_W ? 1 : 3)}</div>
+  }
+
   return (
-    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/gandengyan/?table=${code}`, icon: sizeShown } : null} top={refusal ? undefined : sizeForms} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={sideways ? 0 : handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
+    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : far} room={code && !refusal ? { code, link: `${location.origin}/cards/gandengyan/?table=${code}`, icon: sizeShown } : null} top={refusal ? undefined : sizeForms} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={sideways ? 0 : handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div className="absolute inset-0" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <GandengyanCanvas
@@ -786,9 +809,10 @@ export default function Gandengyan() {
             onStep={onStep}
             onIdle={onIdle}
             onLayout={setHandHeight}
+            onFrame={() => setFramed((n) => n + 1)}
             seat={seat}
             // Held sideways: the screen's whole height, between the bar's column and the controls', the hand too.
-            top={() => (isLandscapePhone() ? 8 : (strip.current?.getBoundingClientRect().bottom ?? 120) + 12)}
+            top={() => (isLandscapePhone() ? GAP : (far.current?.getBoundingClientRect().bottom ?? 120) + (far.current?.childElementCount ? GAP / 2 : FRAME_SEEN))}
             bottom={() => (isLandscapePhone() ? 0 : CONTROLS)}
             left={() => (isLandscapePhone() ? cssPx('var(--side)') + 8 : 0)}
             right={() => (isLandscapePhone() ? cssPx(`calc(${SIDE_END})`) + 8 : 0)}
@@ -813,8 +837,8 @@ export default function Gandengyan() {
             )
           })}
 
-        {/* Upright, what the player did instead of a play, where it would lie: the row over the hand has no room for it. */}
-        {!sideways && r && myWord && !myTurn && (
+        {/* What the player did instead of a play, where it would lie: over all that is theirs. */}
+        {r && myWord && !myTurn && (
           <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: r.playSpot().x, top: r.playSpot().y }}>
             <Pill>{myWord}</Pill>
           </div>
@@ -863,7 +887,7 @@ export default function Gandengyan() {
           </div>
         ))}
 
-        {/* The turn's clock, in the very middle of the table's clear part, the plays round it (see GandengyanRoom.rows): its arrow at whoever's turn it is. */}
+        {/* The turn's clock, in the very middle of the table, the plays round it: its arrow at whoever's turn it is. */}
         {live && turnLeft !== null && r && info && !face && (
           <TurnClock at={r.clock()} deg={{ me: 180, right: 90, across: 0, left: -90 }[placeOf(info.turn, from, size)]} left={clockShown ? turnLeft : null} mine={myTurn} redraw={snap} />
         )}
@@ -873,11 +897,11 @@ export default function Gandengyan() {
         {face &&
           r &&
           (() => {
-            const top = sideways ? 8 : (strip.current?.getBoundingClientRect().bottom ?? 120) + 8
+            const top = facesTop
             const foot = r.view.h - handHeight - 18 - (sideways ? 0 : CONTROLS)
             const width = Math.round(Math.max(96, Math.min(FACE_W, ((foot - top - FACE_CAPTION) * CARD_W) / CARD_H)))
             return (
-              <div className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2" style={{ left: r.middle().x, top: (top + foot) / 2 }}>
+              <div className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2" style={{ left: faceX, top: (top + foot) / 2 }}>
                 {face.caption ? <Pill>{face.caption}</Pill> : <PillPlace>使用</PillPlace>}
                 <div key={face.card.id} className="card-pop">
                   {isSkill(face.card) ? <SkillFace skill={face.card.skill} width={width} /> : <CardArt card={face.card} width={width} />}
@@ -895,12 +919,12 @@ export default function Gandengyan() {
           (() => {
             const traps = (snap.secrets[seat] ?? []).flatMap((t) => (isSkill(t.card) ? [t.card] : []))
             if (!traps.length) return null
-            const top = sideways ? 8 : (strip.current?.getBoundingClientRect().bottom ?? 120) + 8
+            const top = facesTop
             const foot = r.view.h - handHeight - 18 - (sideways ? 0 : CONTROLS)
             const across = (r.view.w - 32 - 12 * (traps.length - 1)) / traps.length
             const width = Math.round(Math.max(96, Math.min(FACE_W, across, ((foot - top) * CARD_W) / CARD_H)))
             return (
-              <div className="card-pop pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 gap-3" style={{ left: r.middle().x, top: (top + foot) / 2 }}>
+              <div className="card-pop pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 gap-3" style={{ left: faceX, top: (top + foot) / 2 }}>
                 {traps.map((t) => (
                   <SkillFace key={t.id} skill={t.skill} width={width} />
                 ))}
@@ -908,23 +932,22 @@ export default function Gandengyan() {
             )
           })()}
 
-        {/* The others, each on their own side. Held sideways, in the columns' own room, the table's left to it: the left
-            one under the way back, the right one in the controls' column, whoever sits across at the top, beside their
-            hand. */}
+        {/* The others' tags, each beside its hand: at the sides next to it (see sideTag); across, over it, between the top
+            bar and the table. Held sideways, which has no height for that: the left one at its hand's left, the
+            one across at its hand's left, the right one over its hand, in the controls' column. */}
         {sideways ? (
           <>
-            {/* (Clear of the one across, beside the way back.) */}
-            <div className="absolute top-[calc(max(8px,env(safe-area-inset-top))+62px)] left-[max(12px,env(safe-area-inset-left))]">{tag(leftSeat)}</div>
-            <div className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)]">{tag(acrossSeat, size === 4 ? 2 : 3)}</div>
+            {r && <div className="absolute left-[max(12px,env(safe-area-inset-left))] -translate-y-1/2" style={{ top: `max(${r.clock().y}px, calc(max(8px, env(safe-area-inset-top)) + 95px))` }}>{tag(leftSeat, 3)}</div>}
+            {r && acrossSeat >= 0 && <div className="absolute top-[max(8px,env(safe-area-inset-top))] -translate-x-full" style={{ left: r.handBox(acrossSeat).left - GAP }}>{tag(acrossSeat, 3)}</div>}
             <div className="absolute top-[max(8px,env(safe-area-inset-top))]" style={{ left: `calc(100% - (${SIDE_END}))` }}>{tag(rightSeat, 2)}</div>
           </>
         ) : (
-          <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] grid grid-cols-[1fr_auto_1fr] items-start gap-2 px-[max(4vw,12px)]">
-            <div className="justify-self-start">{tag(leftSeat)}</div>
-            <div>{tag(acrossSeat)}</div>
-            <div className="justify-self-end">{tag(rightSeat)}</div>
-            <div className="pointer-events-none absolute inset-x-0 top-full flex justify-center gap-2 pt-2">{inForce}</div>
-          </div>
+          <>
+            <div ref={far} className="absolute top-[calc(var(--bar)+8px)] left-1/2 -translate-x-1/2">{tag(acrossSeat, narrow ? 2 : 1)}</div>
+            {sideTag(leftSeat, 'left')}
+            {sideTag(rightSeat, 'right')}
+            <div className="pointer-events-none absolute top-[calc(var(--bar)+8px)] left-[max(4vw,12px)] flex flex-col items-start gap-2">{inForce}</div>
+          </>
         )}
 
         <LeaveTableDialog

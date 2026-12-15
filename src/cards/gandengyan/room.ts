@@ -447,11 +447,6 @@ export class GandengyanRoom {
     return { x: ((p.x + 1) / 2) * this.size.w, y: ((1 - p.y) / 2) * this.size.h }
   }
 
-  /** The middle of the table, on the screen. */
-  middle(): Spot {
-    return this.project(0, 0, 0)
-  }
-
   /**
    * Where everything lies, round the clock: the others' hands at the middle of their sides, each side's minions in
    * a row beside its hand (the sides' nearer the player, from the edge in; the one's across at their left), the
