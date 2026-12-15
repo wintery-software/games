@@ -37,6 +37,13 @@ export function setSound(enabled: boolean) {
   on = enabled
 }
 
+/** No bid's (and a pass's) two notes, falling a fourth (A4, then E4); a bid's, the same upwards, a note a point (E4, A4, D5). */
+export const NO_BID_NOTES = [440, 329.63]
+export const BID_NOTES = [329.63, 440, 587.33]
+/** Each note this long after the one before (s). */
+export const BID_STEP = 0.15
+
+// (After the notes: where the site's context is there already, the sounds are made at once.)
 // On the site's one audio context (audio.ts): a chain of its own on each, and the clips decoded once.
 if (typeof window !== 'undefined')
   onAudio(
@@ -192,12 +199,6 @@ function buffer(c: AudioContext, d: Float32Array) {
   b.getChannelData(0).set(d)
   return b
 }
-
-/** No bid's (and a pass's) two notes, falling a fourth (A4, then E4); a bid's, the same upwards, a note a point (E4, A4, D5). */
-export const NO_BID_NOTES = [440, 329.63]
-export const BID_NOTES = [329.63, 440, 587.33]
-/** Each note this long after the one before (s). */
-export const BID_STEP = 0.15
 
 /**
  * A bid's notes as a xylophone's: each struck (a 6 ms tap of the mallet, then its bar ringing: its note,

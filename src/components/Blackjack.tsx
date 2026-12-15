@@ -28,6 +28,7 @@ import { tilt } from '@/shared/tilt'
 import { useSettings } from '@/components/useSettings'
 import { useSecondsLeft } from '@/components/countdown'
 import { Pill } from '@/components/Pill'
+import StackValue, { useStackValue } from '@/components/StackValue'
 
 // Blackjack, at a table on the server (worker/blackjack.ts): alone, or with up to six others, each on
 // their own device, invited by the table's code. The chips are the account's (worker/auth.ts).
@@ -60,8 +61,8 @@ const DRAG_PX = 6
 /** A drag across the whole picture turns the camera this far round the table (radians). */
 const LOOK_ACROSS_RAD = 2.4
 
-/** Wide pictures show the whole table, once others sit at it; narrow ones, a phone's, and alone, the player's own seat. */
-const whole = (w: number, h: number) => w / h >= 1 && !isLandscapePhone()
+/** Wide pictures, and a tablet's upright, show the whole table, every seat of it, once others sit at it; a phone's, and alone, the player's own seat in close. */
+const whole = (w: number, h: number) => (w >= h || w >= 700) && !isLandscapePhone()
 
 /** A seat's hands, as a short line: each hand's total and how it came out. */
 function handsLine(seat: SeatView) {
@@ -149,6 +150,7 @@ export default function Blackjack() {
   useEffect(() => setSound(effects), [effects])
   const [net, setNet] = useState<number | null>(null)
   const room = useRef<BlackjackRoom | null>(null)
+  const worth = useStackValue(room)
   /** Fingers (or the mouse) down on the table: where each went down and was last. */
   const pointers = useRef(new Map<number, { x: number; y: number; x0: number; y0: number }>())
   /** The fingers on the table now are dragging the camera, not tapping. */
@@ -195,6 +197,8 @@ export default function Blackjack() {
     if (!c || sideways) return
     let size = ''
     const ro = new ResizeObserver(() => {
+      // Not laid out (the table behind a question, at another table already): no height of theirs, not the whole screen's.
+      if (!c.offsetHeight) return
       const now = `${innerWidth}x${innerHeight}`
       if (now !== size) (size = now), (footRef.current = 0)
       const foot = Math.ceil(innerHeight - c.getBoundingClientRect().top)
@@ -380,7 +384,12 @@ export default function Blackjack() {
     // (The end of a drag of the camera, not a tap.)
     if (dragged.current) return
     const hit = pointAt(e)
-    if (hit) return send({ t: 'chip', chip: hit.chip, off: hit.from === 'bet' })
+    if (hit) {
+      worth.close()
+      return send({ t: 'chip', chip: hit.chip, off: hit.from === 'bet' })
+    }
+    // (Their own chips while they bet are to bet with, above; any other stack is asked what it is worth.)
+    if (worth.tap(e.clientX, e.clientY)) return
     const s = up ? (room.current?.pickSeat(e.clientX, e.clientY) ?? null) : null
     if (s !== null) send({ t: 'sit', seat: s })
   }
@@ -416,7 +425,7 @@ export default function Blackjack() {
       el.style.cursor = e.pointerType === 'mouse' ? 'grabbing' : ''
       return
     }
-    el.style.cursor = e.pointerType === 'mouse' ? (pointAt(e) || room.current?.pickSeat(e.clientX, e.clientY) != null ? 'pointer' : 'grab') : ''
+    el.style.cursor = e.pointerType === 'mouse' ? (pointAt(e) || room.current?.stackAtPoint(e.clientX, e.clientY) || room.current?.pickSeat(e.clientX, e.clientY) != null ? 'pointer' : 'grab') : ''
   }
   const onTableUp = (e: React.PointerEvent<HTMLDivElement>) => {
     pointers.current.delete(e.pointerId)
@@ -655,7 +664,7 @@ export default function Blackjack() {
           />
         )}
 
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[42%] bg-gradient-to-t from-black/75 via-black/30 to-transparent landscape-phone:top-0 landscape-phone:left-auto landscape-phone:h-auto landscape-phone:w-[44%] landscape-phone:bg-gradient-to-l" />
+        <StackValue room={room} shown={worth.shown} close={worth.close} top={() => (sideways ? 0 : (strip.current?.getBoundingClientRect().top ?? 76) - 8)} />
 
         <LeaveTableDialog
           open={askLeave}

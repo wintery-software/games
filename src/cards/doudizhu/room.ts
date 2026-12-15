@@ -13,15 +13,17 @@ import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
 import { CARD_H, CARD_W, CHIP_D, courtsLoaded } from '../art'
-import { DoudizhuChips, type Side } from './chips'
+import { DoudizhuChips, POT, type Side } from './chips'
 import { FELT, buildDoudizhuTable } from './props'
 import { doudizhuTuning } from './tuning'
 import { type Card } from '../deck'
+import { atOnce } from '../chipSteps'
 import { seeded } from '@/shared/random'
 import { HAND, SEATS, type EventKind, type Snap, type TableCard, type TableEvent } from './game'
 import { CARD_T, FaceLayers, FaceLayersMaterial, backMaterial, buildFloor, cardGeometry, edgeMaterial, warmFaceLayers } from '../props'
 import { cardRoomRenderer, inCasino } from '../casino'
 import { cardSound, dealSound } from '../sound'
+import { type Project, type Stack } from '../stackTap'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { extentOf, leanCamera, nearestFitting } from '@/shared/camera'
 import { Pacer } from '@/shared/pace'
@@ -52,7 +54,7 @@ const HELD_STEP = 13
  * the sides (x, and the middle of their fan, z). The player's own play is in front of their hand (see mineZ).
  */
 const LAYOUTS = {
-  wide: { play: [[285, 0], [-285, 0]] as [number, number][], held: [372, 0] as [number, number] },
+  wide: { play: [[285, -30], [-285, -30]] as [number, number][], held: [372, -30] as [number, number] },
   tall: { play: [[195, 20], [-195, 20]] as [number, number][], held: [282, 55] as [number, number] },
 }
 /** The player's own play: this far (CSS px) over the hand and the controls over it, on the baize. */
@@ -495,21 +497,25 @@ export class DoudizhuRoom {
     cam.aspect = w / h
     cam.clearViewOffset()
     const top = Math.min(this.inset(this.o.top), h * 0.3)
-    const bottom = Math.min(this.inset(this.o.bottom) + this.handHeight * 0.8, h * 0.6)
+    const wide = this.layout === LAYOUTS.wide
+    // (On a wide picture, down to where the player's own play ends: see mineZ, below.)
+    const bottom = Math.min(this.inset(this.o.bottom) + (wide ? this.handHeight + 6 + MINE_GAP : this.handHeight * 0.8), h * 0.6)
     const { l, w: cw0 } = this.clear
     const across = (cw0 / w) * 1.92
     const yt = 1 - (2 * top) / h
     const yb = -1 + (2 * bottom) / h
     const tall = Math.min(1, Math.max(0, (1.2 - cw0 / h) / 0.6))
     const up = T.elevation + (T.elevationTall - T.elevation) * tall
-    // On a narrow screen, the middle of the table, the others' plays and the edges of their hands; on a wide one, the whole of it.
-    const half = tall > 0.5 ? 345 : FELT + 40
-    const z0 = -FELT - 20
-    const z1 = FELT * 0.55
+    // On a narrow screen, the middle of the table, the others' plays and the edges of their hands. A wide one is
+    // short for its width: only what is played with, as large as it goes, from 底分 at the far side to the near edge
+    // of the player's own play, and across, the others' hands; the rail and the room round it go off the picture.
+    const half = wide ? this.layout.held[0] + CARD_H / 2 + 14 : tall > 0.5 ? 345 : FELT + 40
+    const z0 = wide ? POT[1] - CHIP_D : -FELT - 20
+    const z1 = wide ? 112 : FELT * 0.55
     const target = new THREE.Vector3(0, 0, (z0 + z1) / 2)
     const dir = new THREE.Vector3(0, Math.sin(up), Math.cos(up))
     const pts = [
-      [-half, 0, z0], [half, 0, z0], [-half, 0, z1], [half, 0, z1],
+      [-half, 0, wide ? this.layout.held[1] : z0], [half, 0, wide ? this.layout.held[1] : z0], [-half, 0, z1], [half, 0, z1], [0, 0, z0],
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z))
     let seen = { x1: -1, x2: 1, y1: -1, y2: 1 }
     const fits = (dist: number) => {
@@ -708,6 +714,17 @@ export class DoudizhuRoom {
   // Playing the log.
 
   play(events: TableEvent[]) {
+    // Chips of 底分 thrown or taken back go at once, however fast they come, each in the air with the others.
+    if (atOnce(events, this.playing?.e, this.queue)) {
+      const now = performance.now()
+      for (const e of events) {
+        this.o.onStep?.(e)
+        this.snap = e.snap
+        const until = now + this.arrange(now, false, 0, e.kind)
+        this.playing = { e, until: Math.max(until, this.playing?.until ?? 0) }
+      }
+      return
+    }
     this.queue.push(...events)
     if (!this.playing) this.advance(performance.now())
   }
@@ -875,12 +892,33 @@ export class DoudizhuRoom {
 
   /** What the player touches of the chips at a point of the page (CSS px): one of their stacks (a chip of its value to throw), or 底分 (its top chip back). */
   pickChip(px: number, py: number) {
+    return this.chips.pick(px, py, this.pageAt())
+  }
+
+  // What a stack is worth, for a tap on it (see components/StackValue.tsx).
+
+  beforeDraw: (() => void) | null = null
+
+  /** A point of the table (mm) on the page (CSS px). */
+  private pageAt(): Project {
     const r = this.canvas.getBoundingClientRect()
     const v = new THREE.Vector3()
-    return this.chips.pick(px, py, (x, y, z) => {
+    return (x, y, z) => {
       v.set(x, y, z).project(this.camera)
       return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height]
-    })
+    }
+  }
+
+  onPage(x: number, y: number, z: number) {
+    return this.pageAt()(x, y, z)
+  }
+
+  stackAtPoint(px: number, py: number) {
+    return this.chips.stackAtPoint(px, py, this.pageAt())
+  }
+
+  stack(key: string): Stack | null {
+    return this.chips.stack(key)
   }
 
   /** A card's face: the card's picture, or the back's for one not known. */
@@ -931,6 +969,7 @@ export class DoudizhuRoom {
     if (moving || this.dirty) {
       this.sync()
       this.chips.draw()
+      this.beforeDraw?.()
       this.post.render()
       this.dirty = false
       this.pacer.frame()

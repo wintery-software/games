@@ -30,6 +30,8 @@ import { isLandscapePhone } from '@/components/layout'
 import { compileFor } from '@/shared/warm'
 import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometryFor, chipMaterials, edgeMaterial, faceMaterial, warmChips, warmFaces } from '../props'
 import { chipWay } from '../chipWay'
+import { atOnce } from '../chipSteps'
+import { fromStack, stackHeight, type Project, type Stack } from '../stackTap'
 import { cardSound, chipSound, hush } from '../sound'
 import { blackjackTuning } from './tuning'
 
@@ -508,9 +510,13 @@ export class BlackjackRoom {
     const tall = Math.min(1, Math.max(0, (1.2 - aspect) / 0.6))
     const up = T.elevation + (T.elevationTall - T.elevation) * tall
     const dir = new THREE.Vector3(0, Math.sin(up), Math.cos(up))
-    const pts = [
-      [-half, 0, z0], [half, 0, z0], [-half, 0, z1], [half, 0, z1], [-half * 0.8, 60, z0], [half * 0.8, 60, z0],
-    ].map(([x, y, z]) => new THREE.Vector3(x, y, z))
+    // All the table, with others at it: no wider than its outermost seats' circles, so it is as near as they let it be.
+    const [ox, oz] = onArc(SEATS[SEATS.length - 1], SEAT_R)
+    const pts = (
+      this.o.whole?.(w, h)
+        ? [[-ox - OFFER_RING[1], 0, oz], [ox + OFFER_RING[1], 0, oz], [0, 0, z0], [0, 0, z1]]
+        : [[-half, 0, z0], [half, 0, z0], [-half, 0, z1], [half, 0, z1], [-half * 0.8, 60, z0], [half * 0.8, 60, z0]]
+    ).map(([x, y, z]) => new THREE.Vector3(x, y, z))
     let seen = { x1: -1, x2: 1, y1: -1, y2: 1 }
     const fits = (dist: number) => {
       cam.position.copy(target).addScaledVector(dir, dist)
@@ -1011,34 +1017,60 @@ export class BlackjackRoom {
   pick(px: number, py: number): { chip: Chip; from: 'bank' | 'bet' } | null {
     const me = this.me
     if (me === null) return null
-    const r = this.canvas.getBoundingClientRect()
-    const at = (x: number, y: number, z: number) => {
-      const q = this.v.set(x, y, z).project(this.camera)
-      return [r.left + ((q.x + 1) / 2) * r.width, r.top + ((1 - q.y) / 2) * r.height]
-    }
+    const at = this.pageAt()
     let best: { chip: Chip; from: 'bank' | 'bet' } | null = null
     let bestD = Infinity
     for (const [key, list] of this.chips) {
       const from = key.startsWith(`${me}/bank`) ? 'bank' : key === `${me}/stake:0` ? 'bet' : null
       if (!from || !list.length) continue
-      const [x, z] = this.stackAt(key, this.handsAt(me))
-      const h = list.length * (CHIP_T + 0.04)
-      const [ax, ay] = at(x, 0, z)
-      const [bx, by] = at(x, h, z)
-      const [ex, ey] = at(x + CHIP_D / 2, h, z)
-      // A chip's half-width, and never less than a fingertip's.
-      const rad = Math.max(22, Math.hypot(ex - bx, ey - by) * 1.15)
-      // From the point to the stack's axis on the picture, within a chip's half-width.
-      const dx = bx - ax
-      const dy = by - ay
-      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)))
-      const d = Math.hypot(px - (ax + dx * t), py - (ay + dy * t))
-      if (d < rad && d < bestD) {
+      const d = fromStack(px, py, ...this.stackAt(key, this.handsAt(me)), list.length, at)
+      if (d < bestD) {
         bestD = d
         best = { chip: list[list.length - 1].chip, from }
       }
     }
     return best
+  }
+
+  // What a stack is worth, for a tap on it (see components/StackValue.tsx).
+
+  beforeDraw: (() => void) | null = null
+
+  /** A point of the table (mm) on the page (CSS px). */
+  private pageAt(): Project {
+    const r = this.canvas.getBoundingClientRect()
+    return (x, y, z) => {
+      const q = this.v.set(x, y, z).project(this.camera)
+      return [r.left + ((q.x + 1) / 2) * r.width, r.top + ((1 - q.y) / 2) * r.height]
+    }
+  }
+
+  onPage(x: number, y: number, z: number) {
+    return this.pageAt()(x, y, z)
+  }
+
+  /** The stack under a point of the page (CSS px), anybody's: its key. */
+  stackAtPoint(px: number, py: number): string | null {
+    const at = this.pageAt()
+    let best: string | null = null
+    let bestD = Infinity
+    for (const [key, list] of this.chips) {
+      if (!list.length) continue
+      const d = fromStack(px, py, ...this.stackAt(key, this.handsAt(Number(key.split('/')[0]))), list.length, at)
+      if (d < bestD) {
+        bestD = d
+        best = key
+      }
+    }
+    return best
+  }
+
+  /** A stack as it is now (null: gone, or going). */
+  stack(key: string): Stack | null {
+    const list = this.chips.get(key)
+    if (!list?.length || list.every((c) => c.leaving)) return null
+    const [x, z] = this.stackAt(key, this.handsAt(Number(key.split('/')[0])))
+    return { value: list.reduce((t, c) => t + c.chip, 0), at: [x, stackHeight(list.length), z] }
   }
 
   // A card's way across the table.
@@ -1233,8 +1265,7 @@ export class BlackjackRoom {
   /** Steps to play, after any still playing. */
   play(events: TableEvent[]) {
     // Chips put on or taken off the circle go at once, however fast they come, each in the air with the others.
-    const quick = (e: TableEvent) => e.kind === 'bet' || e.kind === 'unbet'
-    if (!this.queue.length && events.every(quick) && (!this.playing || quick(this.playing.e))) {
+    if (atOnce(events, this.playing?.e, this.queue)) {
       const now = performance.now()
       for (const e of events) {
         this.o.onStep?.(e)
@@ -1812,6 +1843,7 @@ export class BlackjackRoom {
       this.post.relight()
     } else if (moving || this.dirty) {
       this.drawChips(now)
+      this.beforeDraw?.()
       this.post.render()
       this.dirty = false
       this.pacer.frame()
