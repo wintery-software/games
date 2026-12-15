@@ -1,27 +1,26 @@
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Alert02Icon } from '@hugeicons/core-free-icons'
 
-import { CARD_H, CARD_W } from '@/cards/art'
+import { CardArt } from '@/components/CardArt'
 
-// What one of the others holds, as a picture and a number (the card games'): their cards left, three cards fanned
-// as in a hand; their traps (gan deng yan's), a warning. Plain shapes, flat, with no edge round them: so small, a
-// card's own printed border, or any ring, reads as a rim round the picture.
+// What one of the others holds, as a picture and a number (the card games'): their cards left, three backs fanned
+// as in a hand, the same in every game; their traps (gan deng yan's), a warning.
 
-/** Three cards fanned as in a hand (degrees, round a point below them), back to front, each a shade lighter so one stands off the next. */
-const FAN = [
-  { deg: -24, fill: 'bg-rose-900' },
-  { deg: -6, fill: 'bg-rose-700' },
-  { deg: 12, fill: 'bg-rose-500' },
-]
+/** Three backs fanned as in a hand (degrees, round a point below them). */
+const FAN = [-24, -6, 12]
 
-/** The fan, `w` px a card (its box 62 by 46 at 26 px a card, the rest in proportion). */
+/**
+ * The fan of backs, `w` px a card: its box 62 by 46 at 26 px a card, the rest in proportion, the corners too (as round
+ * on a small card as on a large one, they make it a disc).
+ */
 export function CardFan({ w = 26 }: { w?: number }) {
   const k = w / 26
-  const h = Math.round((w * CARD_H) / CARD_W)
   return (
     <div className="relative shrink-0" style={{ width: 62 * k, height: 46 * k }} aria-hidden>
-      {FAN.map(({ deg, fill }) => (
-        <div key={deg} className={`absolute rounded-[2px] ${fill}`} style={{ width: w, height: h, top: 1 * k, left: 23 * k, transform: `rotate(${deg}deg)`, transformOrigin: `${13 * k}px ${60 * k}px` }} />
+      {FAN.map((deg) => (
+        <div key={deg} className="absolute flex overflow-hidden" style={{ top: 1 * k, left: 23 * k, borderRadius: 4 * k, transform: `rotate(${deg}deg)`, transformOrigin: `${13 * k}px ${60 * k}px` }}>
+          <CardArt card={null} width={w} />
+        </div>
       ))}
     </div>
   )
