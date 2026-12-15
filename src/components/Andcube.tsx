@@ -6,10 +6,11 @@ import AndcubeCanvas from '@/components/AndcubeCanvas'
 import GameBase from '@/components/GameBase'
 import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
-import { GlassDialog, GlassDialogContent, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import type { Direction } from '@/puzzles/andcube/game'
+import { type Lesson, learned, lessonsFor } from '@/puzzles/andcube/lessons'
 import { LEVELS, loadProgress, passed, reached } from '@/puzzles/andcube/levels'
 import { playSound, setSound } from '@/puzzles/andcube/sound'
 import type { Stage } from '@/puzzles/andcube/stage'
@@ -29,8 +30,6 @@ const STROKE_PX = 18
 /** The screen's foot, where a stroke turns the view: its share of the screen's height, and upright at least this (CSS px). */
 const SPIN_SHARE = 0.1
 const SPIN_MIN_PX = 64
-/** How far the view turns for a finger's CSS px along the foot (degrees). */
-const SPIN_DEG_PER_PX = 0.55
 
 /** The height kept clear at the screen's foot for the phone's home bar (CSS px). */
 function safeBottom() {
@@ -73,8 +72,11 @@ export default function Andcube() {
   // Where the player last was: the last level open to them. (A game is made only in the browser: App.tsx.)
   const [level, setLevel] = useState(startLevel)
   const [picking, setPicking] = useState(() => new URLSearchParams(location.search).has('pick'))
-  const pickingNow = useRef(picking)
-  pickingNow.current = picking
+  /** What this level brings in, still to be shown, one card at a time. */
+  const [lessons, setLessons] = useState<Lesson[]>(() => (picking ? [] : lessonsFor(LEVELS, level)))
+  /** Whether a card is up (a level being chosen, or a lesson): a timed level's clock waits for it. */
+  const heldNow = useRef(false)
+  heldNow.current = picking || lessons.length > 0
   /** A timed level's seconds left, once it has come in (null: not timed, or not yet). */
   const [left, setLeft] = useState<number | null>(null)
   const sideways = useLandscapePhone()
@@ -94,7 +96,7 @@ export default function Andcube() {
     reached(now.current.level)
     const seconds = LEVELS[now.current.level].seconds
     // (Not while a level is being chosen: the clock starts once the choice is made, or given up.)
-    deadline.current = seconds && !pickingNow.current ? performance.now() + seconds * 1000 : null
+    deadline.current = seconds && !heldNow.current ? performance.now() + seconds * 1000 : null
     setLeft(seconds ?? null)
   }, [])
 
@@ -107,6 +109,7 @@ export default function Andcube() {
     setLeft(null)
     if (i + 1 >= LEVELS.length) return go('/puzzles/')
     setLevel(i + 1)
+    setLessons(lessonsFor(LEVELS, i + 1))
     stage.current?.setLevel(LEVELS[i + 1], i + 1)
   }, [])
 
@@ -143,20 +146,44 @@ export default function Andcube() {
   const pick = (i: number) => {
     setPicking(false)
     setLevel(i)
+    setLessons(lessonsFor(LEVELS, i))
     now.current.level = i
     deadline.current = null
     setLeft(null)
     stage.current?.setLevel(LEVELS[i], i)
   }
+  /** The card in front shown: the next, or the clock started once none is left. */
+  const nextLesson = () => {
+    const [first, ...rest] = lessons
+    if (first) learned(first.key)
+    setLessons(rest)
+    const seconds = LEVELS[now.current.level].seconds
+    if (!rest.length && seconds && deadline.current === null) deadline.current = performance.now() + seconds * 1000
+  }
+  const lesson = lessons[0]
+  const teacher = (
+    <GlassDialog open={!!lesson && !picking} onOpenChange={(on) => !on && nextLesson()}>
+      <GlassDialogContent className="w-[min(92vw,360px)]">
+        <GlassDialogTitle>{lesson?.title}</GlassDialogTitle>
+        <GlassDialogDescription>{lesson?.text}</GlassDialogDescription>
+        <GlassDialogFooter>
+          <GlassDialogClose variant="solid">知道了</GlassDialogClose>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
+  )
   const open = loadProgress().open
   const picker = (
     <GlassDialog
       open={picking}
       onOpenChange={(on) => {
         setPicking(on)
-        // Given up: the level behind it goes on, its clock started.
+        if (on) return
+        // Given up: the level behind it goes on, after what it brings in, its clock started.
+        const fresh = lessonsFor(LEVELS, now.current.level)
+        setLessons(fresh)
         const seconds = LEVELS[now.current.level].seconds
-        if (!on && seconds && deadline.current === null) deadline.current = performance.now() + seconds * 1000
+        if (!fresh.length && seconds && deadline.current === null) deadline.current = performance.now() + seconds * 1000
       }}
     >
       <GlassDialogContent className="w-[min(92vw,360px)] landscape-phone:w-[min(92vw,620px)]">
@@ -212,9 +239,11 @@ export default function Andcube() {
     if (!s || s.id !== e.pointerId || s.done) return
     const dx = e.clientX - s.x
     const dy = e.clientY - s.y
-    if (s.spin) return stage.current?.spin(dx * SPIN_DEG_PER_PX)
     if (Math.hypot(dx, dy) < STROKE_PX || !stage.current) return
     s.done = true
+    // Along the foot: the view a quarter round, the way the finger went. (Nothing while it turns.)
+    if (s.spin) return Math.abs(dx) > Math.abs(dy) && stage.current.turn(dx > 0 ? 1 : -1)
+    if (stage.current.isTurning) return
     send(stage.current.directionOf(dx, dy))
   }
   useEffect(() => {
@@ -222,7 +251,6 @@ export default function Andcube() {
     addEventListener('pointermove', onMove)
     const up = (e: PointerEvent) => {
       if (stroke.current?.id !== e.pointerId) return
-      if (stroke.current.spin) stage.current?.spinEnd()
       stroke.current = null
     }
     addEventListener('pointerup', up)
@@ -285,6 +313,7 @@ export default function Andcube() {
         <AndcubeCanvas onReady={onReady} onRest={onRest} onBegin={onBegin} insets={insets} label="andcube" />
       </div>
       {picker}
+      {teacher}
     </GameBase>
   )
 }

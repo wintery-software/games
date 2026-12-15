@@ -4,6 +4,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { START_STATE, act, heightOf, lavaLevel, measure, move, readLevel, solve, turned } from '@/puzzles/andcube/game'
+import { lessonsFor } from '@/puzzles/andcube/lessons'
 import { LEVELS } from '@/puzzles/andcube/levels'
 import { CHAPTER_LEVELS } from '@/puzzles/andcube/worlds'
 
@@ -187,5 +188,20 @@ describe('the levels', () => {
 
   test('the last chapter is against the clock', () => {
     LEVELS.forEach((l, i) => expect(!!l.seconds, `level ${i + 1}`).toBe(i >= LEVELS.length - CHAPTER_LEVELS))
+  })
+})
+
+describe('the lessons', () => {
+  test('each is shown on the first level that brings it in, and on no other', () => {
+    const seen = new Map<string, number>()
+    LEVELS.forEach((_, i) => {
+      for (const l of lessonsFor(LEVELS, i)) {
+        expect(seen.has(l.key), l.key).toBe(false)
+        seen.set(l.key, i + 1)
+      }
+    })
+    expect(seen.get('move')).toBe(1)
+    expect(seen.get('turn')).toBe(2)
+    expect(seen.size).toBe(12)
   })
 })

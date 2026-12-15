@@ -1,0 +1,69 @@
+// What a level brings in that none before it had (a kind of column, a hazard, a way to play), each shown once:
+// a card before the level begins that says what it does. Which have been shown is kept in the browser.
+
+import type { Level } from './game'
+import { CHAPTER_LEVELS } from './worlds'
+
+export type Lesson = { key: string; title: string; text: string }
+
+/** Every lesson, in the order they come. */
+const LESSONS: Lesson[] = [
+  { key: 'move', title: '滑动', text: '在屏幕上朝一个方向滑动，方块会一直滑到被挡住为止。滑进黑洞即过关。' },
+  { key: 'turn', title: '转动视角', text: '在屏幕最下方左右滑动，可以转动视角。' },
+  { key: 'arrow', title: '箭头', text: '滑上箭头，会转向箭头所指的方向继续滑行。' },
+  { key: 'cracked', title: '裂缝柱', text: '离开裂缝柱后，它会碎裂坠落，只能踩一次。' },
+  { key: 'spring', title: '弹簧', text: '从弹簧上滑出时会被弹高一层，可以滑上更高一格的柱子。' },
+  { key: 'brake', title: '刹车垫', text: '滑到刹车垫上会立刻停下。' },
+  { key: 'lava', title: '岩浆', text: '被岩浆淹没的柱子不能站。岩浆每走几步就会上涨一层。' },
+  { key: 'switch', title: '开关与闸门', text: '停在开关上，黄色闸门会升起或落下。' },
+  { key: 'quake', title: '地震', text: '每走几步会发生地震，红色岩柱随之升起或沉下。' },
+  { key: 'portal', title: '传送门', text: '滑进传送门，会从同色的另一扇门出来，方向不变。' },
+  { key: 'seen', title: '错觉', text: '转动视角后，看起来连在一起的柱子就能走过去。' },
+  { key: 'timed', title: '限时', text: '在时间耗尽前进入黑洞。' },
+]
+
+/** What level `i` asks of the player. */
+function asks(level: Level, i: number) {
+  const tiles = (level.tiles ?? []).join('')
+  const has = (chars: string) => [...chars].some((c) => tiles.includes(c))
+  const keys = new Set<string>()
+  if (i === 0) keys.add('move')
+  if (i === 1) keys.add('turn')
+  if (has('<>^v')) keys.add('arrow')
+  if (has('c')) keys.add('cracked')
+  if (has('j')) keys.add('spring')
+  if (has('o')) keys.add('brake')
+  if (level.lava) keys.add('lava')
+  if (has('sgG')) keys.add('switch')
+  if (level.quake) keys.add('quake')
+  if (has('ab')) keys.add('portal')
+  // (The chapter of illusions, the fifth.)
+  if (i >= CHAPTER_LEVELS * 4) keys.add('seen')
+  if (level.seconds) keys.add('timed')
+  return keys
+}
+
+const KEY = 'games:andcube-taught'
+
+function taught(): Set<string> {
+  try {
+    return new Set(JSON.parse(localStorage.getItem(KEY) ?? '[]') as string[])
+  } catch {
+    return new Set()
+  }
+}
+
+/** The lessons level `i` (of `levels`) brings in that have not been shown yet. */
+export function lessonsFor(levels: Level[], i: number): Lesson[] {
+  const before = new Set(levels.slice(0, i).flatMap((l, j) => [...asks(l, j)]))
+  const shown = taught()
+  const fresh = asks(levels[i], i)
+  return LESSONS.filter((l) => fresh.has(l.key) && !before.has(l.key) && !shown.has(l.key))
+}
+
+/** Lesson `key` shown: not again. */
+export function learned(key: string) {
+  const shown = taught()
+  shown.add(key)
+  localStorage.setItem(KEY, JSON.stringify([...shown]))
+}

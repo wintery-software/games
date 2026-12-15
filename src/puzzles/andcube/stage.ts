@@ -10,7 +10,7 @@
 //
 // The moves play out here as game.ts says they go, with the camera's part in them: the board flies in as a
 // level begins, the picture shakes as the head knocks into a column or lands, and closes in on the black hole
-// as the head is pulled into it, the board after it. A head that goes over the edge screams as it falls, the
+// as the head is pulled into it, the board after it. A head that goes over the edge falls, the wind echoing, the
 // picture going black in big pixels, and coming back with the level as it began.
 
 import * as THREE from 'three'
@@ -59,7 +59,7 @@ const PORTAL_COLORS = ['#38bdf8', '#e879f9']
 /** Where the board's middle is: the pictured part of the screen, CSS px from each edge. */
 export type Insets = { top: number; right: number; bottom: number; left: number }
 
-export type Sound = 'slide' | 'impact' | 'land' | 'fall' | 'burn' | 'shatter' | 'win' | 'portal' | 'spring' | 'switch' | 'crack' | 'quake' | 'rise' | 'brake' | 'arrow' | 'seen' | 'turn' | 'appear' | 'tick' | 'scream' | 'tear' | 'emerge'
+export type Sound = 'slide' | 'impact' | 'land' | 'fall' | 'burn' | 'shatter' | 'win' | 'portal' | 'spring' | 'switch' | 'crack' | 'quake' | 'rise' | 'brake' | 'arrow' | 'seen' | 'turn' | 'appear' | 'tick' | 'tear' | 'emerge'
 
 export type StageOptions = {
   insets?: () => Insets
@@ -406,8 +406,6 @@ export class Stage {
   private yawNow = 0
   private turning: { from: number; to: number; t0: number } | null = null
   /** Turned by hand, from where (see spin). */
-  private spinning = false
-  private spinFrom = 0
   private quarter = 0
   /** How many mm of the board a CSS px shows (the board fitted whole, whichever way it is turned). */
   private mmPerPx = 1
@@ -1199,6 +1197,7 @@ export class Stage {
     const b = this.board
     if (!b || this.won) return
     if (a === 'left' || a === 'right') return this.turn(a === 'left' ? -1 : 1)
+    if (this.turning) return
     if (this.busy) {
       this.next = a
       return
@@ -1302,10 +1301,9 @@ export class Stage {
           const to = this.headAt(s.x, s.z, s.y)
           if (s.y <= -VOID_DEPTH + 1) {
             const burning = !!this.lava
-            // Over the edge: a scream as it goes, and the picture going black in big pixels as it falls.
+            // Over the edge: the wind as it goes, and the picture going black in big pixels as it falls.
             ev(() => {
-              // (Only the yell, and the cliffs giving it back.)
-              this.o.onSound?.('scream')
+              this.o.onSound?.(burning ? 'burn' : 'fall')
               this.lost(T.values.veilDelayMs)
             })
             legs.push({ from, to: burning ? new THREE.Vector3(from.x, this.lavaY - CUBE, from.z) : to, ms: burning ? 800 : 1000, kind: burning ? 'burn' : 'fall' })
@@ -1661,37 +1659,18 @@ export class Stage {
 
   /** The view turned a quarter, to the left (-1) or the right (1): the camera round the board. */
   turn(by: -1 | 1) {
-    if (!this.board || this.won) return
+    // (One quarter at a time, and not while the head is on its way or the level coming or going.)
+    if (!this.board || this.won || this.turning || this.busy) return
     this.state = turned(this.state, by)
     const from = this.yawNow
     this.quarter += by
     this.turning = { from, to: this.quarter * 90, t0: performance.now() }
-    this.spinning = false
     this.o.onSound?.('turn')
   }
 
-  /** The camera turned round the board by hand, `deg` from where it was when the hand took it (free: no quarter yet). */
-  spin(deg: number) {
-    if (!this.board || this.won) return
-    if (!this.spinning) {
-      this.spinning = true
-      this.spinFrom = this.turning ? this.turning.to : this.yawNow
-      this.turning = null
-    }
-    this.yawNow = this.spinFrom + deg
-  }
-
-  /** The hand let go: the camera on round to the nearest quarter, the view that one. */
-  spinEnd() {
-    if (!this.spinning) return
-    this.spinning = false
-    const q = Math.round(this.yawNow / 90)
-    if (q !== this.quarter) {
-      this.state = { ...this.state, view: ((((q % 4) + 4) % 4) as 0 | 1 | 2 | 3) }
-      this.quarter = q
-      this.o.onSound?.('turn')
-    }
-    this.turning = { from: this.yawNow, to: q * 90, t0: performance.now() }
+  /** Whether the view is turning: no move is taken meanwhile. */
+  get isTurning() {
+    return this.turning !== null
   }
 
   /** The camera looking along the view's diagonal, turned `deg` round from view 0's corner. */
