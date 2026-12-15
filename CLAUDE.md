@@ -72,6 +72,7 @@ Every game has its own layout for each screen: a computer's, a phone held uprigh
 - Follow Apple's Human Interface Guidelines.
 - Colours: slate neutrals, with the soft candy sky accent: fill `bg-sky-200` (light) / `bg-sky-300` (dark) with `text-sky-950`; accent text `sky-700` light, `sky-300` dark.
 - No explanatory or filler text in the UI: only what is needed. UI text is formal written Simplified Chinese.
+- Sounds (the user's ear, 2026-12-15): real recordings (CC0), never synthesized imitations or human voices; little echo or reverb; no sharp highs (soften above about 5 kHz); a long sound plays to its end, never cut or pressed down by the next one.
 - Gan deng yan's motion never stops dead between steps (the user's rule, 2026-12-15). Where one animation leads into the next (a card flying out, shown, then landing; a card thrown to the table), the first eases out toward rest without reaching it: its speed only nears zero, as an exponential decay does. The next one starts from that exact position and velocity. One continuous curve: no step begins from a standstill or jumps in speed.
 - Gan deng yan's card text uses only the terms defined at the top of `src/cards/gandengyan/skills.ts` (点数, 张数, 牌型, 大小, 轮, 回合, 对手…), each for one thing.
 - A gan deng yan skill card is data only: its parts (`src/cards/gandengyan/ability.ts`: timing, condition, verb, whom, how many) in `skills.ts`, its text written from them. The table (`game.ts`) and the robots (`bot.ts`) never name a card; a new kind of effect is a new verb there, for every card.
