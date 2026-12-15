@@ -564,6 +564,11 @@ export class GandengyanRoom {
     return out
   }
 
+  /** How wide a minion's card is in the picture, about (CSS px). */
+  get minionWidth(): number {
+    return CARD_W * TOKEN * this.perMm
+  }
+
   /** The picture's size on the screen (CSS px). */
   get view(): { w: number; h: number } {
     return this.size

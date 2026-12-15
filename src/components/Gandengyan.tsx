@@ -53,6 +53,10 @@ const CONTROLS = 120
 /** Held sideways, the controls' column at the right: two actions abreast (px), and where it begins, from the right. */
 const SIDE = 204
 const SIDE_END = `max(12px, env(safe-area-inset-right)) + ${SIDE}px`
+/** A minion's health over its card: the heart's size, for the card's width in the picture, and between these (px). */
+const HEART = 0.5
+const HEART_MIN = 17
+const HEART_MAX = 24
 
 /** A skill card shown large over the table: its width at most, and what its caption takes over it (CSS px). */
 const FACE_W = 200
@@ -693,6 +697,7 @@ export default function Gandengyan() {
   }
   const tag = (s: number, stacked: boolean) => snap && info && s >= 0 && <Other snap={snap} info={info} seat={s} turn={turnSeat === s} next={nextSeat === s} stacked={stacked} />
   const r = room.current
+  const heart = r ? Math.round(Math.min(HEART_MAX, Math.max(HEART_MIN, r.minionWidth * HEART))) : HEART_MAX
 
   return (
     <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/gandengyan/?table=${code}`, icon: sizeShown } : null} top={refusal ? undefined : sizeForms} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={sideways ? 0 : handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
@@ -723,8 +728,8 @@ export default function Gandengyan() {
             if (!m) return null
             return (
               // Its health now, on the heart printed on its card.
-              <span key={id} className="pointer-events-none absolute flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center font-num text-[12px] leading-none font-bold text-white" style={{ left: spot.x, top: spot.y }} aria-label={`${SKILLS[m.skill].name} 生命 ${m.hp}`}>
-                <HugeiconsIcon icon={FavouriteIcon} size={24} strokeWidth={2} className="absolute inset-0 fill-rose-500 text-slate-950" />
+              <span key={id} className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 items-center justify-center font-num leading-none font-bold text-white" style={{ left: spot.x, top: spot.y, width: heart, height: heart, fontSize: Math.round(heart * 0.54) }} aria-label={`${SKILLS[m.skill].name} 生命 ${m.hp}`}>
+                <HugeiconsIcon icon={FavouriteIcon} size={heart} strokeWidth={2} className="absolute inset-0 fill-rose-500 text-slate-950" />
                 <span className="relative">{m.hp}</span>
               </span>
             )
