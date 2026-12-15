@@ -61,8 +61,8 @@ const DRAG_PX = 6
 /** A drag across the whole picture turns the camera this far round the table (radians). */
 const LOOK_ACROSS_RAD = 2.4
 
-/** Wide pictures show the whole table, once others sit at it; narrow ones, a phone's, and alone, the player's own seat. */
-const whole = (w: number, h: number) => w / h >= 1 && !isLandscapePhone()
+/** Wide pictures, and a tablet's upright, show the whole table, every seat of it, once others sit at it; a phone's, and alone, the player's own seat in close. */
+const whole = (w: number, h: number) => (w >= h || w >= 700) && !isLandscapePhone()
 
 /** A seat's hands, as a short line: each hand's total and how it came out. */
 function handsLine(seat: SeatView) {

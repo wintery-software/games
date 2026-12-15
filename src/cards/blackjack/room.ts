@@ -509,9 +509,13 @@ export class BlackjackRoom {
     const tall = Math.min(1, Math.max(0, (1.2 - aspect) / 0.6))
     const up = T.elevation + (T.elevationTall - T.elevation) * tall
     const dir = new THREE.Vector3(0, Math.sin(up), Math.cos(up))
-    const pts = [
-      [-half, 0, z0], [half, 0, z0], [-half, 0, z1], [half, 0, z1], [-half * 0.8, 60, z0], [half * 0.8, 60, z0],
-    ].map(([x, y, z]) => new THREE.Vector3(x, y, z))
+    // All the table, with others at it: no wider than its outermost seats' circles, so it is as near as they let it be.
+    const [ox, oz] = onArc(SEATS[SEATS.length - 1], SEAT_R)
+    const pts = (
+      this.o.whole?.(w, h)
+        ? [[-ox - OFFER_RING[1], 0, oz], [ox + OFFER_RING[1], 0, oz], [0, 0, z0], [0, 0, z1]]
+        : [[-half, 0, z0], [half, 0, z0], [-half, 0, z1], [half, 0, z1], [-half * 0.8, 60, z0], [half * 0.8, 60, z0]]
+    ).map(([x, y, z]) => new THREE.Vector3(x, y, z))
     let seen = { x1: -1, x2: 1, y1: -1, y2: 1 }
     const fits = (dist: number) => {
       cam.position.copy(target).addScaledVector(dir, dist)
