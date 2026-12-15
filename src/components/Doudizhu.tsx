@@ -8,6 +8,9 @@ import { LEVEL_TONE, LevelFace, LevelMenu, LevelSelect } from '@/components/Leve
 import { LEVEL_NAME, type Level } from '@/shared/levels'
 import { Action } from '@/components/BlackjackParts'
 import { CardArt } from '@/components/CardArt'
+import { CardFan } from '@/components/HeldCount'
+import { HELD_W_PX, useCardHold } from '@/components/useCardHold'
+import { CARD_H, CARD_W } from '@/cards/art'
 import Chips from '@/components/Chips'
 import DoudizhuCanvas from '@/components/DoudizhuCanvas'
 import GameBase from '@/components/GameBase'
@@ -53,8 +56,6 @@ const SIDE_KEPT = SIDE + 20
 const RIM = 12
 
 /** The accent, for the seat whose turn it is. */
-/** The others' cards left: three backs fanned as in a hand (degrees, round a point below them). */
-const FAN = [-24, -6, 12]
 
 const DEV_CONFIG = { tunables: [doudizhuTuning] }
 
@@ -128,6 +129,8 @@ export default function Doudizhu() {
   useEffect(() => setSound(effects), [effects])
   const [chosen, setChosen] = useState<number[]>([])
   const [handHeight, setHandHeight] = useState(160)
+  /** A finger held on a card of the hand: its face shown large till it lifts (useCardHold). */
+  const hold = useCardHold()
   const hint = useRef(-1)
   const room = useRef<DoudizhuRoom | null>(null)
   const link = useRef<Link<FromTable, ToTable> | null>(null)
@@ -384,12 +387,20 @@ export default function Doudizhu() {
     const id = room.current?.pick(e.clientX, e.clientY) ?? null
     if (id === null) return
     const choose = !chosen.includes(id)
+    const was = chosen
     sweep.current = { seen: new Set([id]), choose, x: e.clientX, y: e.clientY, before: chosen }
     toggle(id, choose)
     selectSound()
+    // Held there, its face is shown large, and the hand is as it was.
+    hold.down(id, e.clientX, e.clientY, () => {
+      sweep.current = null
+      room.current?.setPassed([])
+      setChosen(was)
+    })
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    hold.move(e.clientX, e.clientY)
     const s = sweep.current
     const r = room.current
     if (!s) {
@@ -415,6 +426,7 @@ export default function Doudizhu() {
   // A finger drawn across several cards: to choose them, of those the largest play that may be made is chosen, the
   // rest go back down (none there, the hand stays as it was); from a chosen card, they all go down.
   const onUp = () => {
+    hold.up()
     const s = sweep.current
     sweep.current = null
     room.current?.setPassed([])
@@ -659,13 +671,7 @@ export default function Doudizhu() {
               : { x: box.near.x, y: Math.min(below, floor - tall) }
             return (
               <div key={s} className={`pointer-events-none absolute flex origin-top -translate-x-1/2 scale-75 items-center ${sideways ? 'gap-1' : 'w-16 flex-col sm:scale-100'}`} style={{ left: at.x, top: at.y }} aria-label={`${n} 张`}>
-                <div className="relative h-[46px] w-[62px]">
-                  {FAN.map((deg) => (
-                    <div key={deg} className="absolute top-[1px] left-[23px] flex" style={{ transform: `rotate(${deg}deg)`, transformOrigin: '13px 60px' }}>
-                      <CardArt card={null} width={26} className="rounded-[4px]" />
-                    </div>
-                  ))}
-                </div>
+                <CardFan />
                 <span className="font-num text-[32px] leading-none font-bold text-white">{n}</span>
               </div>
             )
@@ -684,6 +690,22 @@ export default function Doudizhu() {
             const deg = info.turn === leftSeat ? -90 : info.turn === right ? 90 : 180
             return <TurnClock at={at} deg={deg} left={clockShown ? turnLeft : null} mine={myTurn} redraw={snap} />
           })()}
+
+        {/* A card of the hand held: its face, large, over the middle of the table, between the others' row and the
+            player's controls, as large as fits there, popping up as it comes. */}
+        {(() => {
+          const r = room.current
+          const card = hold.held !== null ? hand.find((c) => c.id === hold.held) : null
+          if (!r || !card) return null
+          const top = sideways ? 8 : (strip.current?.getBoundingClientRect().bottom ?? 120) + 8
+          const foot = r.view.h - handHeight - 18 - (sideways ? 0 : CONTROLS)
+          const width = Math.round(Math.max(96, Math.min(HELD_W_PX, ((foot - top) * CARD_W) / CARD_H)))
+          return (
+            <div key={card.id} className="card-pop pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: r.middle().x, top: (top + foot) / 2 }}>
+              <CardArt card={card} width={width} />
+            </div>
+          )
+        })()}
 
         {/* The two others, each on their own side, and between them the three cards and the multiple. Held sideways:
             each beside their hand, half way along it, on its outer side (the one at the left left of it, the one at

@@ -331,6 +331,17 @@ html {
   animation-delay: var(--d, 0ms);
 }
 
+/* A card's face shown large (held in the hand, or cast): popping up from a little smaller, quick, a touch past its size. */
+@keyframes card-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+}
+.card-pop {
+  animation: card-pop 0.18s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+
 /* A word of news over a game's table: in, held, up and away (as long as the page keeps it: NEWS_MS). */
 @keyframes float-up {
   0% {
@@ -399,6 +410,7 @@ html {
   .tile-name,
   .rise,
   .float-up,
+  .card-pop,
   .boot-bar,
   .flow,
   ::view-transition-old(root),

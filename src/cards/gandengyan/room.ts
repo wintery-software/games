@@ -907,9 +907,9 @@ export class GandengyanRoom {
     return this.under(px, py, (c) => c.slot.at === 'mine')?.id ?? null
   }
 
-  /** The minion or the secret on the table under a point of the page (CSS px), if any: its id. */
-  pickToken(px: number, py: number): number | null {
-    return this.under(px, py, (c) => c.slot.at === 'board' || c.slot.at === 'secret')?.id ?? null
+  /** The card on the table under a point of the page (CSS px), if any: a minion, a secret or a card played; its id. */
+  pickOnTable(px: number, py: number): number | null {
+    return this.under(px, py, (c) => c.slot.at === 'board' || c.slot.at === 'secret' || c.slot.at === 'played')?.id ?? null
   }
 
   // Playing the log.
