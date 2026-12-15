@@ -24,7 +24,11 @@ export function useSettle(ref: RefObject<HTMLElement | null>, to: number, ms: nu
     const way = settling(was, [to], ms)
     on.current = { way, t0: now }
     Object.assign(el.style, look(to))
-    if (still() || (was.at[0] === to && !was.v[0])) return rest.current?.()
+    if (still() || (was.at[0] === to && !was.v[0])) {
+      // (What it returns is not this effect's to return: React would call it.)
+      rest.current?.()
+      return
+    }
     const all = restOf(ms)
     const n = Math.ceil(all / 16)
     const a = el.animate(
