@@ -1437,7 +1437,7 @@ export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
   // Under it, on the card's middle: the kind, the name, and what it does.
   g.font = `600 3.4px ${FONT}`
   g.textBaseline = 'middle'
-  g.textAlign = 'center'
+  g.fillStyle = '#94a3b8'
   g.fillStyle = SKILL_INK[info.kind]
   g.fillText(SKILL_KIND_NAME[info.kind], mid, 52.6)
   const size = Math.min(10, 46 / name.length)
