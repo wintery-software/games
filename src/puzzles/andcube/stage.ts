@@ -10,8 +10,8 @@
 //
 // The moves play out here as game.ts says they go, with the camera's part in them: the board flies in as a
 // level begins, the picture shakes as the head knocks into a column or lands, and closes in on the black hole
-// as the head is pulled into it, the board after it. A head that goes over the edge screams as it falls, all of
-// it fading away as it does, and the level comes in again.
+// as the head is pulled into it, the board after it. A head that goes over the edge screams as it falls, the
+// picture going black in big pixels, and coming back with the level as it began.
 
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -55,6 +55,9 @@ const MOTES = 90
 const MOTES_FROM = 230
 /** How far the camera closes in on the black hole as it swallows the screen, and comes out as it gives it back. */
 const SWALLOW_ZOOM = 1.5
+/** A loss: the veil of big pixels going down or coming back (ms), and its pixels' side (CSS px). */
+const VEIL_MS = 300
+const VEIL_CELL_PX = 24
 /** The portals' colours, a pair each. */
 const PORTAL_COLORS = ['#38bdf8', '#e879f9']
 
@@ -249,6 +252,9 @@ export class Stage {
   private core: THREE.Mesh
   /** How much the black hole's light and its bits of light show (0–1): none while it covers the screen. */
   private holeGlow = 1
+  /** Over the picture, a loss's veil of big pixels, and the picture made small for it. */
+  private veil = document.createElement('canvas')
+  private veilSmall = document.createElement('canvas')
   /** How hard the black hole is pulling all in (0–1): a level won. */
   private pulling = 0
   /**
@@ -363,6 +369,8 @@ export class Stage {
     private o: StageOptions = {},
   ) {
     this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true }))
+    Object.assign(this.veil.style, { position: 'absolute', pointerEvents: 'none' })
+    canvas.after(this.veil)
     this.gl.toneMapping = THREE.CustomToneMapping
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = THREE.PCFShadowMap
@@ -555,7 +563,8 @@ export class Stage {
     this.begin()
   }
 
-  private begin() {
+  /** The level set out (`atOnce`: as it stands, the head on its start, behind the veil; else coming in). */
+  private begin(atOnce = false) {
     const level = this.level!
     const b = readLevel(level)
     this.board = b
@@ -572,8 +581,39 @@ export class Stage {
     this.placeSun(b)
     this.fit()
     this.setLava(true)
-    if (this.arriving) this.arrive()
+    if (atOnce) this.standReady()
+    else if (this.arriving) this.arrive()
     else this.comeIn()
+  }
+
+  /** The board as it stands at the start, at once, and the head on its start, ready. */
+  private standReady() {
+    const b = this.board!
+    this.settle(0)
+    for (const m of this.boardMaterials()) {
+      m.transparent = false
+      m.opacity = 1
+    }
+    this.overAll(false)
+    this.holeGlow = 1
+    this.pulling = 0
+    this.hole.scale.setScalar(1)
+    this.flyIn = 0
+    this.zoom = 1
+    this.focusK = 0
+    this.at = b.start
+    this.head.visible = true
+    this.head.scale.setScalar(1)
+    this.head.rotation.set(0, this.facing, 0)
+    for (const m of [...this.headMats, this.faceOpen, this.faceBlink]) {
+      m.transparent = false
+      m.opacity = 1
+    }
+    this.head.position.copy(this.headOn(b.start))
+    this.faceWay(this.towardCamera(), true)
+    this.changing = false
+    this.o.onBegin?.()
+    this.rest()
   }
 
   /** The columns, each with what is on it, and the black hole on the exit's. */
@@ -870,7 +910,7 @@ export class Stage {
     }
   }
 
-  /** Lost: the time up, or begun again. The board fades away, and comes in again. */
+  /** Lost: the time up, or begun again. The picture goes black in big pixels, and comes back with the level as it began. */
   lose() {
     if (!this.board || this.changing || this.won) return
     this.legs = []
@@ -878,21 +918,62 @@ export class Stage {
     this.lost()
   }
 
-  private lost() {
-    this.fadeAway(700)
-    this.wait(800, () => this.begin())
-  }
-
-  /** The board, the black hole and the head fading away (a level lost), over `ms`. */
-  private fadeAway(ms: number) {
+  private lost(after = 0) {
     this.changing = true
     this.next = null
-    const mats = [...this.boardMaterials(), ...this.headMats, this.faceOpen, this.faceBlink]
-    for (const m of mats) m.transparent = true
-    this.animate(ms, (k) => {
-      for (const m of mats) m.opacity = 1 - easeInOut(k)
-      this.hole.scale.setScalar(Math.max(0.001, 1 - easeInOut(k)))
-    })
+    // The screen gone to black in big pixels, top to bottom; the level set out again behind it; back, bottom to top.
+    this.animate(VEIL_MS, (k) => this.drawVeil(k, true), () => {
+      this.begin(true)
+      this.animate(VEIL_MS, (k) => this.drawVeil(k, false), () => this.drawVeil(1, false))
+    }, after)
+  }
+
+  /**
+   * The veil over the picture, `k` of the way: going down (`down`), the rows from the top first turn to big pixels
+   * of the picture and then black; coming back, the rows from the bottom first, black to big pixels to clear.
+   */
+  private drawVeil(k: number, down: boolean) {
+    const v = this.veil
+    const g = v.getContext('2d')!
+    const src = this.gl.domElement
+    const ratio = src.width / Math.max(1, src.clientWidth)
+    const cell = Math.round(VEIL_CELL_PX * ratio)
+    if (v.width !== src.width || v.height !== src.height) {
+      v.width = src.width
+      v.height = src.height
+    }
+    Object.assign(v.style, { left: `${src.offsetLeft}px`, top: `${src.offsetTop}px`, width: `${src.clientWidth}px`, height: `${src.clientHeight}px` })
+    g.clearRect(0, 0, v.width, v.height)
+    const cols = Math.ceil(v.width / cell)
+    const rows = Math.ceil(v.height / cell)
+    // (The picture in big pixels: one pixel a cell.)
+    const small = this.veilSmall
+    if (small.width !== cols || small.height !== rows) {
+      small.width = cols
+      small.height = rows
+    }
+    const sg = small.getContext('2d')!
+    sg.imageSmoothingEnabled = true
+    sg.drawImage(src, 0, 0, cols, rows)
+    g.imageSmoothingEnabled = false
+    const BAND = 5
+    const front = k * (rows + BAND * 2)
+    for (let r = 0; r < rows; r++) {
+      // (Its place along the way the veil goes: from the top going down, from the bottom coming back.)
+      const along = down ? r : rows - 1 - r
+      for (let c = 0; c < cols; c++) {
+        const jag = ((Math.sin(c * 12.9898 + r * 78.233) * 43758.5453) % 1 + 1) % 1
+        const t = front - along - jag * 2
+        // How far on this cell is: 0 clear, 1 black (going down); the other way round coming back.
+        let f = Math.max(0, Math.min(1, t / BAND))
+        if (!down) f = 1 - f
+        if (f <= 0) continue
+        if (f >= 0.6) {
+          g.fillStyle = '#000'
+          g.fillRect(c * cell, r * cell, cell, cell)
+        } else g.drawImage(small, c, r, 1, 1, c * cell, r * cell, cell, cell)
+      }
+    }
   }
 
   /** The materials of what stands on the board: the columns' and their tiles'. */
@@ -1117,11 +1198,11 @@ export class Stage {
           const to = this.headAt(s.x, s.z, s.y)
           if (s.y <= -VOID_DEPTH + 1) {
             const burning = !!this.lava
-            // Over the edge: a scream as it goes, and all of it fading away as it falls.
+            // Over the edge: a scream as it goes, and the picture going black in big pixels as it falls.
             ev(() => {
               this.o.onSound?.(burning ? 'burn' : 'fall')
               this.o.onSound?.('scream')
-              this.fadeAway(900)
+              this.lost(150)
             })
             legs.push({ from, to: burning ? new THREE.Vector3(from.x, this.lavaY - CUBE, from.z) : to, ms: burning ? 800 : 1000, kind: burning ? 'burn' : 'fall' })
           } else {
@@ -1148,8 +1229,8 @@ export class Stage {
     state = m.state
     this.play(legs, () => {
       if (m.outcome === 'fell') {
+        // (The veil, gone down as it fell, sets the level out again.)
         this.state = m.state
-        this.wait(100, () => this.begin())
         return
       }
       this.at = m.end
@@ -1747,6 +1828,7 @@ export class Stage {
 
   dispose() {
     this.disposed = true
+    this.veil.remove()
     cancelAnimationFrame(this.raf)
     this.untune()
     this.post.dispose()
