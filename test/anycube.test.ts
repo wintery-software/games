@@ -212,6 +212,32 @@ describe('the levels', () => {
     LEVELS.forEach((l, i) => expect(!!l.seconds, `level ${i + 1}`).toBe(i === 14 || i >= LEVELS.length - CHAPTER_LEVELS))
   })
 
+  test('before the level that teaches illusions, no move from anywhere takes one', () => {
+    const taught = LEVELS.findIndex((l) => l.seen)
+    expect(lessonsFor(LEVELS, taught).map((l) => l.key)).toContain('seen')
+    for (const level of LEVELS.slice(0, taught)) {
+      const b = readLevel(level)
+      // Every place and view the level can reach, every move and turn from each.
+      const key = (at: number, s: typeof START_STATE) => `${at}|${s.view}|${s.flipped}|${[...s.fallen]}|${[...s.broken]}|${s.moves % 12}`
+      const todo: [number, typeof START_STATE][] = [[b.start, START_STATE]]
+      const been = new Set([key(b.start, START_STATE)])
+      while (todo.length) {
+        const [at, s] = todo.pop()!
+        for (const a of [0, 1, 2, 3, 'left', 'right'] as const) {
+          const m = act(b, at, a, s)
+          expect(m.touched.has('seen')).toBe(false)
+          if (m.outcome !== 'stopped' && m.outcome !== 'blocked') continue
+          const next: [number, typeof START_STATE] = [m.outcome === 'blocked' ? at : m.end, m.state]
+          const k = key(...next)
+          if (!been.has(k) && been.size < 200000) {
+            been.add(k)
+            todo.push(next)
+          }
+        }
+      }
+    }
+  })
+
   test('everything is brought in by the fifteenth level', () => {
     const shown = new Set(LEVELS.slice(0, 15).flatMap((_, i) => lessonsFor(LEVELS.slice(0, 15), i).map((l) => l.key)))
     expect(shown.size).toBe(LESSONS.length)
