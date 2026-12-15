@@ -7,7 +7,7 @@ import AnycubeLesson from '@/components/AnycubeLesson'
 import GameBase from '@/components/GameBase'
 import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
-import { GlassButtonGroup, GlassButtonGroupItem, GlassButtonGroupSeparator } from '@/components/liquid-glass/glass-button-group'
+import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group'
 import { GlassMenuItem } from '@/components/liquid-glass/glass-menu'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { go } from '@/components/nav'
@@ -346,7 +346,6 @@ export default function Anycube() {
         <GlassButtonGroupItem className="flex-1" aria-label="向左转" onClick={(e) => e.detail === 0 && stage.current?.turn(-1)}>
           <HugeiconsIcon icon={RotateCcwSquareIcon} />
         </GlassButtonGroupItem>
-        <GlassButtonGroupSeparator />
         <GlassButtonGroupItem className="flex-1" aria-label="向右转" onClick={(e) => e.detail === 0 && stage.current?.turn(1)}>
           <HugeiconsIcon icon={RotateCwSquareIcon} />
         </GlassButtonGroupItem>

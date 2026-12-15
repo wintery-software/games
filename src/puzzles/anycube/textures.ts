@@ -332,8 +332,9 @@ export function carpetTextures(pile: string, edge: string): Pick<Surface, 'map' 
   const n = CARPET_PX
   const color = new Uint8Array(n * n * 4)
   const normal = new Uint8Array(n * n * 4)
-  const a = new THREE.Color(pile)
-  const b = new THREE.Color(edge)
+  // (The pictures hold sRGB bytes: the colours as written, not the linear values a Color keeps.)
+  const a = new THREE.Color(pile).getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace)
+  const b = new THREE.Color(edge).getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace)
   const random = seeded(7)
   /** The weave's height at (x, y): threads 4 px wide, over and under by turns. */
   const THREAD_PX = 4
