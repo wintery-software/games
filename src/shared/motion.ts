@@ -9,21 +9,23 @@ export type Way = (ms: number) => number[]
 /** Where things are, and how fast they go (a ms). */
 export type State = { at: number[]; v: number[] }
 
-/** A step that comes to rest is there, to the eye, when this much of its spring's time has gone (what is left: a hundredth); it goes on. */
-const THERE = 6.5
+/**
+ * A step that comes to rest: off at full speed almost at once (RISE), three quarters of the way there in the first
+ * quarter of its time and all but there in four fifths; what is left dies away so fast (FALL: e to the less and less,
+ * over the step's time) and never quite to nothing.
+ */
+const RISE = 45
+const FALL = 6
 /** How long a step of `ms` goes on before what is left of it is nothing at all. */
 export const restOf = (ms: number) => ms * 1.9
 
-/** Of the way to its rest, how much is behind it after `t` of a step that is there at 1: off from standing still, quickly, then nearer and nearer. */
-export const near = (t: number) => {
-  const x = THERE * t
-  return x <= 0 ? 0 : 1 - (1 + x) * Math.exp(-x)
-}
+/** Of the way to its rest, how much is behind it after `t` of a step that is there at 1: off from standing still, very fast, then nearer and nearer. */
+export const near = (t: number) => (t <= 0 ? 0 : 1 - (RISE * Math.exp(-FALL * t) - FALL * Math.exp(-RISE * t)) / (RISE - FALL))
 /** The speed a step takes over, as far as it carries in a step of `ms`: so many ms of it, all of it at first and then none. */
-export const carry = (t: number, ms: number) => (t <= 0 ? 0 : t * Math.exp((-THERE * t) / ms))
-/** Out and back while a step goes by: 1 at its most, early on. */
+export const carry = (t: number, ms: number) => (t <= 0 ? 0 : (ms * (Math.exp((-FALL * t) / ms) - Math.exp((-RISE * t) / ms))) / (RISE - FALL))
+/** Out and back while a step goes by: 1 at its most, when it is half way. */
 export const swell = (t: number) => {
-  const x = THERE * t
+  const x = 13 * t
   return x <= 0 ? 0 : (x * x * Math.exp(2 - x)) / 4
 }
 
@@ -55,10 +57,10 @@ export const atBox = (b: Box) => [b.x, b.y, b.w]
 /** How far the arc's middle stands out from the straight line, of the line's length, and at least (px). */
 const BULGE = 0.24
 const BULGE_MIN = 44
-/** What is shown is this much smaller, and this much of its height lower, as it comes, than it would be in the end: it grows and rises on, ever slower (ms to get most of the way). */
+/** What is shown is this much smaller, and this much of its height lower, as it comes, than it would be in the end: it grows and rises on, ever slower (ms to be there). */
 const CREEP = 0.06
 const CREEP_UP = 0.03
-const CREEP_MS = 1700
+const CREEP_MS = 6800
 
 /** Out of `from`, upright and larger and larger along an arc that bulges up the screen, to be shown at `to`: there in `ms`, and still drifting on. */
 export function showing(from: Box, to: Box, ms: number): Way {
@@ -74,7 +76,7 @@ export function showing(from: Box, to: Box, ms: number): Way {
   return (t) => {
     const k = near(t / ms)
     const on = (a: number, b: number, c: number) => (1 - k) ** 2 * a + 2 * k * (1 - k) * b + k * k * c
-    const creep = near(t / (CREEP_MS * 2.4))
+    const creep = near(t / CREEP_MS)
     return [on(from.x, mid.x, rest.x), on(from.y, mid.y, rest.y) + (to.y - rest.y) * creep, from.w + (rest.w - from.w) * k + (to.w - rest.w) * creep]
   }
 }

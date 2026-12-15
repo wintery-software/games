@@ -8,8 +8,7 @@ const speed = (way: Way, ms: number) => Math.hypot(...stateOf(way, ms).v)
 
 test('off from a standstill, quickly, then nearer and nearer to its rest, never quite there', () => {
   expect(near(0)).toBe(0)
-  expect(near(0.3)).toBeGreaterThan(0.5)
-  expect(near(1)).toBeGreaterThan(0.98)
+  for (const [t, is] of [[0.25, 0.75], [0.6, 0.96], [0.8, 0.99]]) expect(Math.abs(near(t) - is)).toBeLessThan(0.015)
   expect(near(1)).toBeLessThan(1)
   const step = (t: number) => near(t + 0.01) - near(t)
   for (let t = 0.2; t < 1.5; t += 0.05) expect(step(t + 0.05)).toBeLessThan(step(t))
@@ -48,10 +47,10 @@ describe('one step into the next', () => {
       ['falling', falling(s, atBox(seats.hand), 480)],
     ] as const)
       test(`${name}, taken over ${ms} ms in: at the same place and the same speed`, () => {
-        const b = stateOf(next, 0.5)
+        const v = next(0.01).map((x, i) => (x - next(0)[i]) / 0.01)
         for (let i = 0; i < 3; i++) {
           expect(next(0)[i]).toBeCloseTo(s.at[i], 9)
-          expect(Math.abs(b.v[i] - s.v[i])).toBeLessThan(0.07)
+          expect(Math.abs(v[i] - s.v[i])).toBeLessThan(0.02)
         }
       })
   }
