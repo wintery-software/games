@@ -124,14 +124,14 @@ export const turned = (s: State, by: -1 | 1): State => ({ ...s, view: (((s.view 
  * meets first is not a top seen whole there (the side of a column, or a top half hidden by one beside it), if the
  * edge it goes over is hidden, or if there is nothing.
  */
-export function seenAt(b: Board, x: number, z: number, y: number, s: State, from: [number, number]) {
+export function seenAt(b: Board, x: number, z: number, y: number, s: State, from: [number, number], edge = y) {
   const [ax, ay, az] = VIEWS[s.view]
   // (The edge between where it was and where it goes in sight, and its own top up to it: nothing stands in front of them,
-  // along the way or to either side of it.)
+  // along the way or to either side of it. `edge`: the height of that edge, where it goes over it to drop.)
   const dx = x - from[0]
   const dz = z - from[1]
   for (const t of [0.3, 0.4, 0.5])
-    for (const side of [-0.3, 0, 0.3]) if (isHidden(b, from[0] + dx * t - dz * side, y, from[1] + dz * t + dx * side, s)) return null
+    for (const side of [-0.3, 0, 0.3]) if (isHidden(b, from[0] + dx * t - dz * side, edge, from[1] + dz * t + dx * side, s)) return null
   for (let k = -VOID_DEPTH; k <= VOID_DEPTH; k++) {
     const cx = x + k * ax
     const cz = z + k * az
@@ -336,7 +336,28 @@ export function move(b: Board, at: number, dir: Direction, s: State = START_STAT
     const hopped = lift > 0
     lift = 0
     let dropped = false
-    if (seen) {
+    // Over an edge toward the eye (its side in sight below it), with nothing as high next to it: onto a lower top that
+    // looks to stand right there below the edge, if one does (the highest, which it would meet first falling); else
+    // onto what is really there, if anything.
+    let below: { x: number; z: number; y: number; at: number } | null = null
+    const isTowardEye = dx * VIEWS[state.view][0] + dz * VIEWS[state.view][2] < 0
+    if (!seen && h < top && b.isSeenOn && !hopped && isTowardEye)
+      for (let at = top - 1; at > (h < 0 ? -VOID_DEPTH : h) && !below; at--) {
+        const o = seenAt(b, nx, nz, at, state, [x, z], top)
+        if (o) below = { ...o, at }
+      }
+    if (below) {
+      steps.push({ kind: 'slide', x: nx, z: nz, y: top })
+      // (Shown dropping to whichever of the two is nearer the eye, the same on the screen.)
+      const isNearer = (below.x - nx) * VIEWS[state.view][0] < 0
+      steps.push({ kind: 'drop', ...(isNearer ? { x: below.x, z: below.z, y: below.y } : { x: nx, z: nz, y: below.at }) })
+      steps.push({ kind: 'seen', x: below.x, z: below.z, y: below.y })
+      touched.add('seen')
+      x = below.x
+      z = below.z
+      y = below.y
+      dropped = true
+    } else if (seen) {
       // (Shown sliding to whichever of the two is nearer the eye, the same on the screen, so as not to go behind anything.)
       const isNearer = (seen.x - nx) * VIEWS[state.view][0] < 0
       steps.push(isNearer ? { kind: 'slide', ...seen } : { kind: 'slide', x: nx, z: nz, y: top })
