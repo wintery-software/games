@@ -30,15 +30,15 @@ type Any = {
   webSocketMessage(ws: WebSocket, data: string): Promise<void>
   webSocketClose(ws: WebSocket): Promise<void>
 }
-type CardTable = Any & { table: Blackjack | null }
-type DdzTable = Any & { table: Ddz | null; saved: (Saved & { leaving: boolean[] }) | null }
+type BlackjackTable = Any & { table: Blackjack | null }
+type DoudizhuTable = Any & { table: Ddz | null; saved: (Saved & { leaving: boolean[] }) | null }
 type SeatsEnv = unknown
-const { CardTable } = (await worker('../worker/blackjack.ts')) as { CardTable: new (ctx: unknown, env: unknown) => CardTable }
-const { DdzTable } = (await worker('../worker/doudizhu.ts')) as { DdzTable: new (ctx: unknown, env: unknown) => DdzTable }
+const { BlackjackTable } = (await worker('../worker/blackjack.ts')) as { BlackjackTable: new (ctx: unknown, env: unknown) => BlackjackTable }
+const { DoudizhuTable } = (await worker('../worker/doudizhu.ts')) as { DoudizhuTable: new (ctx: unknown, env: unknown) => DoudizhuTable }
 type ChipsChange = { set: number } | { add: number }
 type DevChips = { chips: number; floor: number }
 const seats = (await worker('../worker/seats.ts')) as {
-  DDZ: string
+  DOUDIZHU_AT: string
   CHIPS_MAX: number
   changeChips: (env: SeatsEnv, id: string, change: ChipsChange) => Promise<DevChips | null>
   devChips: (env: SeatsEnv, id: string) => Promise<DevChips | null>
@@ -46,7 +46,7 @@ const seats = (await worker('../worker/seats.ts')) as {
   chipsChange: (body: unknown) => ChipsChange | null
   releaseWay: (inPlay: boolean, othersHere: boolean) => string
 }
-const { DDZ, CHIPS_MAX, checkOut, chipsChange, devChips, releaseWay } = seats
+const { DOUDIZHU_AT, CHIPS_MAX, checkOut, chipsChange, devChips, releaseWay } = seats
 /** The dev panel's change of an account's chips: the chips after it (null: none changed). */
 const changeChips = async (env: SeatsEnv, id: string, change: ChipsChange) => (await seats.changeChips(env, id, change))?.chips ?? null
 
@@ -153,24 +153,24 @@ type Ctx = ReturnType<typeof fakeCtx>
 /** The card room: two tables of each game, and the accounts. */
 async function room(players: string[]) {
   const users = new Map(players.map((id) => [id, { chips: 1000, at: null, claims: 0 } as Row]))
-  const bj = new Map<string, { t: CardTable; ctx: Ctx }>()
-  const ddz = new Map<string, { t: DdzTable; ctx: Ctx }>()
+  const bj = new Map<string, { t: BlackjackTable; ctx: Ctx }>()
+  const ddz = new Map<string, { t: DoudizhuTable; ctx: Ctx }>()
   const env = {
     DB: fakeDb(users),
-    TABLES: { getByName: (code: string) => bj.get(code)!.t },
-    DDZ: { getByName: (code: string) => ddz.get(code)!.t },
+    BLACKJACK_TABLES: { getByName: (code: string) => bj.get(code)!.t },
+    DOUDIZHU_TABLES: { getByName: (code: string) => ddz.get(code)!.t },
   } as unknown as SeatsEnv
   const settle = () => new Promise((done) => setTimeout(done))
   for (const code of ['BJ01', 'BJ02']) {
     const ctx = fakeCtx()
-    const t = new CardTable(ctx, env)
+    const t = new BlackjackTable(ctx, env)
     await settle()
     await t.create(code)
     bj.set(code, { t, ctx })
   }
   for (const code of ['DD01', 'DD02']) {
     const ctx = fakeCtx()
-    const t = new DdzTable(ctx, env)
+    const t = new DoudizhuTable(ctx, env)
     await settle()
     await t.create(code)
     ddz.set(code, { t, ctx })
@@ -192,7 +192,7 @@ function go(table: { ctx: Ctx }, id: string) {
   for (const ws of table.ctx.sockets) if (ws.id === id) ws.readyState = WebSocket.CLOSED
 }
 
-const say = (t: CardTable | DdzTable, ws: Socket, msg: object) => t.webSocketMessage(ws as unknown as WebSocket, JSON.stringify(msg))
+const say = (t: BlackjackTable | DoudizhuTable, ws: Socket, msg: object) => t.webSocketMessage(ws as unknown as WebSocket, JSON.stringify(msg))
 
 /** Sits each player at the dou dizhu table (the others' seats are the robots'), as it seats those watching. */
 async function sitDdz(r: Room, code: string, ids: string[]) {
@@ -214,7 +214,7 @@ async function sitBj(r: Room, code: string, ids: string[]) {
 }
 
 /** A blackjack round dealt to every player at the table, with each of them in it (a shoe that leaves them all to play). */
-function dealBj(t: CardTable, seats: number[]) {
+function dealBj(t: BlackjackTable, seats: number[]) {
   for (let seed = 1; seed < 500; seed++) {
     const table = new Blackjack({ rnd: seeded(seed) })
     for (const s of seats) {
@@ -247,9 +247,9 @@ describe('dou dizhu, then blackjack (留在本桌)', () => {
     const { t, ctx } = r.bj.get('BJ01')!
     const ws = come({ ctx }, 'a')
     await say(t, ws, { t: 'sit', seat: 3 })
-    expect(ws.sent.at(-1)).toMatchObject({ t: 'elsewhere', code: `${DDZ}DD01`, href: '/cards/doudizhu/?table=DD01', seat: 3 })
+    expect(ws.sent.at(-1)).toMatchObject({ t: 'elsewhere', code: `${DOUDIZHU_AT}DD01`, href: '/cards/doudizhu/?table=DD01', seat: 3 })
     expect(t.saved!.ids[3]).toBeNull()
-    expect(r.users.get('a')!.at).toBe(`${DDZ}DD01`)
+    expect(r.users.get('a')!.at).toBe(`${DOUDIZHU_AT}DD01`)
   })
 
   test('between deals: up there at once, and sat here with the chips', async () => {
@@ -290,11 +290,11 @@ describe('dou dizhu, then blackjack (留在本桌)', () => {
     const { t, ctx } = r.bj.get('BJ01')!
     const ws = come({ ctx }, 'a')
     await say(t, ws, { t: 'sit', seat: 3, release: true })
-    expect(ws.sent.at(-1)).toMatchObject({ t: 'elsewhere', code: `${DDZ}DD01`, seat: 3, later: true })
+    expect(ws.sent.at(-1)).toMatchObject({ t: 'elsewhere', code: `${DOUDIZHU_AT}DD01`, seat: 3, later: true })
     expect(ddz.table!.live).toBe(true)
     expect(ddz.saved!.leaving[0]).toBe(true)
     expect(t.saved!.ids[3]).toBeNull()
-    expect(r.users.get('a')!.at).toBe(`${DDZ}DD01`)
+    expect(r.users.get('a')!.at).toBe(`${DOUDIZHU_AT}DD01`)
     // The deal played to its end (the robot plays for the one who got up), and they are up.
     for (let guard = 0; ddz.table!.live && guard < 300; guard++) {
       ddz.saved!.deadline = 0
@@ -316,7 +316,7 @@ describe('blackjack, then dou dizhu (留在本桌)', () => {
     const ddz = await sitDdz(r, 'DD01', ['a'])
     expect(bj.saved!.ids[0]).toBeNull()
     expect(ddz.table!.snap().chips[0]).toBe(1000)
-    expect(r.users.get('a')!.at).toBe(`${DDZ}DD01`)
+    expect(r.users.get('a')!.at).toBe(`${DOUDIZHU_AT}DD01`)
   })
 
   test('in a round nobody else is in: played out at once (every hand stands), settled, and the player sits here', async () => {
@@ -328,7 +328,7 @@ describe('blackjack, then dou dizhu (留在本桌)', () => {
     expect(bj.table!.phase).toBe('done')
     expect(bj.saved!.ids[0]).toBeNull()
     expect(ddz.table!.snap().chips[0]).toBe(r.users.get('a')!.chips)
-    expect(r.users.get('a')!.at).toBe(`${DDZ}DD01`)
+    expect(r.users.get('a')!.at).toBe(`${DOUDIZHU_AT}DD01`)
   })
 
   test('in a round another player is in: up once it is over, and told so; their hands stand meanwhile', async () => {
@@ -460,7 +460,7 @@ describe('dou dizhu, 底分 thrown by the host', () => {
 
 describe('dou dizhu, the clock of each turn', () => {
   /** The robots' turns played (their short pause run out) till it is seat 0's. */
-  async function toSeat0(ddz: DdzTable) {
+  async function toSeat0(ddz: DoudizhuTable) {
     for (let guard = 0; ddz.table!.live && ddz.table!.turn !== 0 && guard < 50; guard++) {
       expect(ddz.saved!.clock).toBe('robot')
       ddz.saved!.deadline = 0
@@ -549,7 +549,7 @@ describe('the dev panel\'s chips', () => {
     const ws = r.ddz.get('DD01')!.ctx.sockets[0]
     await expect(changeChips(r.env, 'a', { add: 500 })).resolves.toBe(1500)
     expect(ddz.table!.chips[0]).toBe(1500)
-    expect(r.users.get('a')).toMatchObject({ chips: 1500, at: `${DDZ}DD01` })
+    expect(r.users.get('a')).toMatchObject({ chips: 1500, at: `${DOUDIZHU_AT}DD01` })
     expect(ws.sent.at(-1)?.t).toBe('play')
     ddz.table!.throwChip(10)
     ddz.table!.deal()

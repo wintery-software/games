@@ -10,18 +10,18 @@
 
 import { isCode, newCode } from '../src/shared/codes'
 import { handleAuth, userOf, type AuthEnv } from './auth'
-import { Room } from './billiards'
-import { CardTable } from './blackjack'
-import { DdzTable } from './doudizhu'
+import { EightBallRoom } from './billiards'
+import { BlackjackTable } from './blackjack'
+import { DoudizhuTable } from './doudizhu'
 import { changeChips, chipsChange, devChips } from './seats'
 
-export { Room, CardTable, DdzTable }
+export { EightBallRoom, BlackjackTable, DoudizhuTable }
 
 interface Env extends AuthEnv {
   ASSETS: Fetcher
-  ROOMS: DurableObjectNamespace<Room>
-  TABLES: DurableObjectNamespace<CardTable>
-  DDZ: DurableObjectNamespace<DdzTable>
+  EIGHT_BALL_ROOMS: DurableObjectNamespace<EightBallRoom>
+  BLACKJACK_TABLES: DurableObjectNamespace<BlackjackTable>
+  DOUDIZHU_TABLES: DurableObjectNamespace<DoudizhuTable>
   /** On a local server only (.env): where the dev panel's settings files are written (scripts/settings-server.mjs). */
   SETTINGS_SERVER?: string
 }
@@ -31,7 +31,7 @@ type Game = 'eight-ball' | 'blackjack' | 'doudizhu'
 
 /** The room with this code, of this game. */
 function roomOf(env: Env, game: Game, code: string) {
-  return game === 'eight-ball' ? env.ROOMS.getByName(code) : game === 'blackjack' ? env.TABLES.getByName(code) : env.DDZ.getByName(code)
+  return game === 'eight-ball' ? env.EIGHT_BALL_ROOMS.getByName(code) : game === 'blackjack' ? env.BLACKJACK_TABLES.getByName(code) : env.DOUDIZHU_TABLES.getByName(code)
 }
 
 export default {

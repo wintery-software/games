@@ -1,7 +1,7 @@
 // The computer against the computer with no screen: the game's own brain, physics and rules, shot
 // by shot, as a game plays them.
 import { plan } from '../src/billiards/ai'
-import { type Level } from '../src/shared/levels'
+import type { Level } from '../src/shared/levels'
 import { simulate } from '../src/billiards/physics'
 import { position, seeded, withRandom, type PositionKind } from '../src/billiards/position'
 import { apply, judge, newBalls, newRules, type Player } from '../src/billiards/rules'

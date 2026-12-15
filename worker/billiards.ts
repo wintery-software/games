@@ -32,7 +32,7 @@ type Saved = {
   touched: number
 }
 
-export class Room extends DurableObject<object> {
+export class EightBallRoom extends DurableObject<object> {
   room: Saved | null = null
 
   constructor(ctx: DurableObjectState, env: object) {

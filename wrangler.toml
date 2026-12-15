@@ -16,8 +16,8 @@ run_worker_first = ["/api/*"]
 
 # One object per online room.
 [[durable_objects.bindings]]
-name = "ROOMS"
-class_name = "Room"
+name = "EIGHT_BALL_ROOMS"
+class_name = "EightBallRoom"
 
 [[migrations]]
 tag = "v1"
@@ -25,8 +25,8 @@ new_sqlite_classes = ["Room"]
 
 # One object per online blackjack table.
 [[durable_objects.bindings]]
-name = "TABLES"
-class_name = "CardTable"
+name = "BLACKJACK_TABLES"
+class_name = "BlackjackTable"
 
 [[migrations]]
 tag = "v2"
@@ -34,12 +34,21 @@ new_sqlite_classes = ["CardTable"]
 
 # One object per online dou dizhu table.
 [[durable_objects.bindings]]
-name = "DDZ"
-class_name = "DdzTable"
+name = "DOUDIZHU_TABLES"
+class_name = "DoudizhuTable"
 
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["DdzTable"]
+
+# Each class named for its game; the rooms and tables open now are kept.
+[[migrations]]
+tag = "v4"
+renamed_classes = [
+  { from = "Room", to = "EightBallRoom" },
+  { from = "CardTable", to = "BlackjackTable" },
+  { from = "DdzTable", to = "DoudizhuTable" },
+]
 
 # Accounts (migrations/): applied by CI before each deploy.
 [[d1_databases]]

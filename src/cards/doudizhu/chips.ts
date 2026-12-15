@@ -7,12 +7,11 @@
 import * as THREE from 'three'
 
 import { CHIP_D, CHIP_T, PREMIUM } from '../art'
-import { CHIPS, type Chip } from '../chips'
+import { CHIPS, type Chip, bankChips } from '../chips'
 import { chipWay } from '../chipWay'
 import { seeded } from '../deck'
 import { FELT } from './props'
 import { chipGeometryFor, chipMaterials, warmChips } from '../props'
-import { bankChips } from '../chips'
 import { chipSound } from '../sound'
 
 /** Where 底分 lies: on the far side of the table, past the three cards and the pile (mm). */
