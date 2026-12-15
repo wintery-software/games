@@ -6,7 +6,7 @@
 // On a dev build `?glass=default` (or `?glass=kit`) or `?glass=3d` overrides it for the tab (kept while it is open).
 
 import app from './app.json'
-import { DEV_PANEL } from '@/shared/devTools'
+import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 
 export const GLASS_RENDERERS = ['default', '3d'] as const
 export type GlassRenderer = (typeof GLASS_RENDERERS)[number]
@@ -25,7 +25,7 @@ export const APP: AppConfig = check(app)
 const KEY = 'glass-renderer'
 
 function chosen(): GlassRenderer {
-  if (!DEV_PANEL || typeof location === 'undefined') return APP.glassRenderer
+  if (!DEV_PANEL_ENABLED || typeof location === 'undefined') return APP.glassRenderer
   const q = new URLSearchParams(location.search).get('glass')
   const asked = q === 'kit' ? 'default' : q
   try {

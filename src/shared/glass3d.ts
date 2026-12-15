@@ -8,13 +8,20 @@
 // the numbers to its own WebGL context, where they are read as they go in (glassTap.ts). Only what lies behind
 // the glass is new: the scene's picture, read where it lies, at the scene's pixel size.
 //
-// Which glass: every glass of the kit's layers (GlassLayer: buttons, cards, toasts) and the controls of its
-// menus (GlassPopup: a menu's or a popover's button, while it is closed) that lies over a scene, in no dialog
-// or menu, whatever the game. Its host is marked `data-glass-3d`: the kit then takes no picture of the page
-// for it (the one change made to the kit, in glass-layer.tsx and glass-popup.tsx), and its own canvas is
-// hidden while the scene draws it. A menu or popover that opens goes back to the kit's own drawing until it
-// has closed (over a scene that is paused meanwhile). Glass of the kit's other kinds (a lens, a badge) is the
-// kit's, as ever.
+// Which glass: every clear glass of the kit's layers (GlassLayer: buttons, cards, toasts) and the controls of
+// its menus (GlassPopup: a menu's or a popover's button, while it is closed) that lies over a scene, in no
+// dialog or menu, whatever the game. Its host is marked `data-glass-3d`, and the kit's own canvas for it is
+// hidden while the scene draws it. A menu or popover that opens goes back to the kit's own drawing until it has
+// closed (over a scene that is paused meanwhile). Tinted glass shows nothing through it, so nothing in it can be
+// old: it stays the kit's, as does glass of the kit's other kinds (a lens, a badge).
+//
+// The rim of clear glass mirrors what is around it. Round the kit's that is the page: the scene, the other glass
+// and the controls beside it. Here it is the same: the scene's picture, the other glass this file draws, and the
+// page beside it, painted by the kit's own painter (`drawAround`) when the page changes.
+//
+// The kit is not changed, and still works out (and draws, unseen) the glass it no longer shows, its picture of
+// the page included. Copying the scene's canvas into that picture is the dear part, a read of the GPU's picture:
+// while no glass of the kit's own needs it, the canvas carries the kit's `data-glass-skip`, and is left out.
 //
 // A shade the page lays over the scene under the glass (an empty element whose background is a linear
 // gradient, as a game darkens its foot with) is in the kit's picture of the page, so the kit's glass is seen
@@ -27,13 +34,17 @@
 
 import type * as THREE from 'three'
 
-import { DEV_PANEL } from './devTools'
+import { drawAround } from '@/components/liquid-glass/dom-snapshot'
+
+import { DEV_PANEL_ENABLED } from './devTools'
 import { GLASS_3D, asOwn, frames, glassVersion, kitShaders, onKitFrame, type Frame, type Value } from './glassTap'
 
-/** On a host: its glass is a scene's to draw, and the kit takes no picture of the page for it (glass-layer.tsx). */
+/** On a host: its glass is a scene's to draw. */
 const MARK = 'data-glass-3d'
 /** The kit's: texels of its picture of the surroundings per CSS px (AROUND_SCALE in engine.ts). */
 const AROUND_SCALE = 0.5
+/** The kit's: what carries it is left out of its pictures of the page. */
+const SKIP = 'data-glass-skip'
 /** Glass in these is over the page, not over a scene. */
 const LAYERS = '[role=dialog],[role=alertdialog],[role=menu],[role=listbox],[role=tooltip]'
 
@@ -98,6 +109,8 @@ function listen() {
       if (m.type === 'childList' || !ours.has(m.target as Element)) {
         bump()
         shadesDue = true
+        // (At once: a menu or dialog just opened is drawn by the kit on the next frame, and shows the scene.)
+        for (const s of scenes) keepOrSkip(s)
         return
       }
   }).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-expanded', 'data-state'] })
@@ -112,6 +125,8 @@ function watch(el: Element | null) {
 
 // ── The scenes ──────────────────────────────────────────────────────────────────────────────────────
 
+/** The edges of a box (CSS px of the viewport). */
+type Edges = { left: number; top: number; right: number; bottom: number }
 type Place = { x: number; y: number; w: number; h: number }
 
 /** One glass as a scene draws it, measured in CSS px from the viewport's top left. */
@@ -124,6 +139,8 @@ type Item = {
   /** Screen px per CSS px of the kit's canvas (its host's scale, and its ancestors'). */
   scale: number
   opacity: number
+  /** What its ancestors let show of it. */
+  clip: Edges | null
 }
 
 type Scene = {
@@ -145,7 +162,7 @@ const scenes = new Set<Scene>()
 const frameTime = () => (document.timeline.currentTime as number | null) ?? performance.now()
 
 /** What a glass's canvas was measured as, and at which epoch. */
-const measured = new WeakMap<HTMLCanvasElement, { epoch: number; at: number; box: Place; scale: number; opacity: number; seen: boolean }>()
+const measured = new WeakMap<HTMLCanvasElement, { epoch: number; at: number; box: Place; scale: number; opacity: number; clip: Edges | null; seen: boolean }>()
 const sceneBoxes = new WeakMap<HTMLCanvasElement, { epoch: number; box: DOMRect }>()
 
 function sceneBox(c: HTMLCanvasElement, fresh: boolean) {
@@ -168,6 +185,31 @@ function opacityOf(host: HTMLElement) {
   return o
 }
 
+/** What a host's ancestors let show (`overflow`, an `inset()` clip); null = all. A control kept for screen readers alone shows nothing. */
+function clipOf(host: HTMLElement): Edges | null {
+  let c: Edges | null = null
+  const cut = (left: number, top: number, right: number, bottom: number) => {
+    c = c ? { left: Math.max(c.left, left), top: Math.max(c.top, top), right: Math.min(c.right, right), bottom: Math.min(c.bottom, bottom) } : { left, top, right, bottom }
+  }
+  let fixed = getComputedStyle(host).position === 'fixed'
+  for (let el = host.parentElement; el && el !== document.body; el = el.parentElement) {
+    const cs = getComputedStyle(el)
+    // (What is pinned to the viewport is not cut by the boxes round it.)
+    if (!fixed && cs.overflow !== 'visible') {
+      const b = el.getBoundingClientRect()
+      cut(b.left, b.top, b.right, b.bottom)
+    }
+    const inset = /^inset\(([\d.]+)%\)$/.exec(cs.clipPath)
+    if (inset) {
+      const b = el.getBoundingClientRect()
+      const k = +inset[1] / 100
+      cut(b.left + b.width * k, b.top + b.height * k, b.right - b.width * k, b.bottom - b.height * k)
+    }
+    if (cs.position === 'fixed') fixed = true
+  }
+  return c
+}
+
 /** The host of a canvas of the kit's that a scene may draw: a layer's or a menu's control, over the page's own scene. */
 function hostOf(cv: HTMLCanvasElement): HTMLElement | null {
   // (The kit's layers and its menus' controls lay their canvas under what they hold: z-index −1.)
@@ -178,9 +220,10 @@ function hostOf(cv: HTMLCanvasElement): HTMLElement | null {
   return host
 }
 
-/** Whether a frame is one this file can draw: not a menu's control open or opening (its surface is the kit's own). */
+/** Whether a frame is one this file draws: clear glass (tinted shows nothing through it), and not a menu's control open or opening (its surface is the kit's own). */
 function drawable(host: HTMLElement, frame: Frame) {
   if (host.getAttribute('aria-expanded') === 'true') return false
+  if (frame.u.get('uTextured')?.[1] !== 1) return false
   const blob = frame.u.get('uBlob')
   return !blob || (blob[3] === 0 && blob[4] === 0)
 }
@@ -192,6 +235,8 @@ let broken = false
  * marks (or lets go of) the hosts. Done once a frame, by whichever scene asks first.
  */
 let sortedAt = ''
+/** What `keepOrSkip` was last worked out for. */
+let skipFor = ''
 function sort(now: number) {
   const at = `${now}:${glassVersion()}:${epoch}`
   if (sortedAt === at) return
@@ -212,7 +257,9 @@ function sort(now: number) {
       if (!m || all || m.epoch !== epoch || m.at !== f.at) {
         const C = cv.getBoundingClientRect()
         const css = parseFloat(cv.style.width) || C.width
-        m = { epoch, at: f.at, box: { x: C.left, y: C.top, w: C.width, h: C.height }, scale: css > 0 ? C.width / css : 1, opacity: opacityOf(host), seen: C.width > 0 && C.height > 0 }
+        const clip = clipOf(host)
+        const shows = !clip || (clip.right > Math.max(clip.left, C.left) && clip.bottom > Math.max(clip.top, C.top) && clip.left < C.right && clip.top < C.bottom)
+        m = { epoch, at: f.at, box: { x: C.left, y: C.top, w: C.width, h: C.height }, scale: css > 0 ? C.width / css : 1, opacity: opacityOf(host), clip, seen: shows && C.width > 0 && C.height > 0 }
         measured.set(cv, m)
         watch(host)
         watch(host.parentElement)
@@ -228,20 +275,95 @@ function sort(now: number) {
     }
     if (scene && host && m) {
       if (!host.hasAttribute(MARK)) host.setAttribute(MARK, '')
-      scene.items.push({ cv, host, frame: f.frame, box: m.box, scale: m.scale, opacity: m.opacity })
-    } else let_go(cv, host ?? cv.parentElement)
+      scene.items.push({ cv, host, frame: f.frame, box: m.box, scale: m.scale, opacity: m.opacity, clip: m.clip })
+    } else letGo(cv, host ?? cv.parentElement)
   }
   if (shadesDue || all) findShades()
+  const state = `${glassVersion()}:${epoch}:${scenes.size}`
+  if (state !== skipFor) {
+    skipFor = state
+    for (const s of scenes) keepOrSkip(s)
+  }
   for (const s of scenes) s.shades = shades.filter((d) => d.el.isConnected && overlaps(d, sceneBox(s.canvas, all)))
 }
 
-/** A glass the scene no longer draws: the kit's own canvas shows it again, and the kit takes its picture of the page again. */
-function let_go(cv: HTMLCanvasElement, host: Element | null) {
+/** A glass the scene no longer draws: the kit's own canvas shows it again, its picture of the page taken anew. */
+function letGo(cv: HTMLCanvasElement, host: Element | null) {
   if (cv.style.visibility === 'hidden') cv.style.visibility = ''
   if (host?.hasAttribute(MARK)) {
     host.removeAttribute(MARK)
     host.dispatchEvent(new Event('glass-measure'))
   }
+}
+
+/** Leaves the scene's canvas out of the kit's pictures of the page, while no glass the kit shows needs it there. */
+function keepOrSkip(s: Scene) {
+  const R = sceneBox(s.canvas, false)
+  let needed = broken || !s.sent || !!document.querySelector(`${LAYERS},[data-glass-popup],[data-glass-host][aria-expanded=true]`)
+  if (!needed)
+    for (const cv of document.querySelectorAll<HTMLCanvasElement>('[data-glass-host] > canvas')) {
+      const host = cv.parentElement!
+      const f = frames.get(cv)
+      // (Glass with no frame yet is about to be the scene's, or tinted; a lens, laid over what it holds, may show at any time.)
+      if (host.hasAttribute(MARK) || measured.get(cv)?.seen === false || (cv.style.zIndex === '-1' && (!f || f.cleared || f.frame.u.get('uTextured')?.[1] !== 1))) continue
+      const b = host.getBoundingClientRect()
+      if (b.width > 1 && b.right > R.left && b.left < R.right && b.bottom > R.top && b.top < R.bottom && (!('checkVisibility' in host) || host.checkVisibility())) {
+        needed = true
+        break
+      }
+    }
+  if (needed === s.canvas.hasAttribute(SKIP)) s.canvas.toggleAttribute(SKIP, !needed)
+}
+
+// ── The page beside a glass ─────────────────────────────────────────────────────────────────────────
+
+/** As often as the kit takes its own picture of the surroundings, at most (AROUND_EVERY in engine.ts). */
+const BESIDE_EVERY_MS = 400
+type Beside = { canvas: HTMLCanvasElement; tex: WebGLTexture | null; epoch: number; at: number; fresh: boolean }
+const besides = new WeakMap<HTMLCanvasElement, Beside>()
+/** The frame the last of them was painted anew on: one a frame, as each is a walk of the page. */
+let besideAt = -1
+
+/** Whether what is beside a glass is to be painted anew now: the page changed since, and is still. */
+function besideDue(it: Item) {
+  const b = besides.get(it.cv)
+  return !b || (b.epoch !== epoch && besideAt !== frameTime() && performance.now() - b.at >= BESIDE_EVERY_MS && !running.size)
+}
+
+/** The page's own things over a scene: every element beside its canvas and beside what holds it. */
+function pageOver(canvas: HTMLCanvasElement) {
+  const out: Element[] = []
+  const go = (el: Element) => {
+    for (const c of el.children)
+      if (c !== canvas) {
+        if (c.contains(canvas)) go(c)
+        else out.push(c)
+      }
+  }
+  go(document.body)
+  return out
+}
+
+/** The page beside a glass (text, icons, the kit's own glass), painted by the kit's painter, without the scene. */
+function paintBeside(it: Item, scene: HTMLCanvasElement, reach: number, w: number, h: number): Beside {
+  let b = besides.get(it.cv)
+  if (b && b.canvas.width === w && b.canvas.height === h && !besideDue(it)) return b
+  if (!b) besides.set(it.cv, (b = { canvas: document.createElement('canvas'), tex: null, epoch: 0, at: 0, fresh: false }))
+  besideAt = frameTime()
+  b.epoch = epoch
+  b.at = performance.now()
+  b.fresh = true
+  b.canvas.width = w
+  b.canvas.height = h
+  const ctx = b.canvas.getContext('2d')!
+  // (One unit is one CSS px of the kit's canvas, as the kit paints it.)
+  const k = AROUND_SCALE / it.scale
+  ctx.setTransform(k, 0, 0, k, reach * AROUND_SCALE, reach * AROUND_SCALE)
+  for (const el of pageOver(scene))
+    drawAround(ctx, el, { left: it.box.x, top: it.box.y, width: it.box.w, height: it.box.h }, reach * it.scale, {
+      skip: (e) => e === it.host || e.hasAttribute(SKIP) || e.tagName === 'SCRIPT' || e.tagName === 'STYLE',
+    })
+  return b
 }
 
 // ── The page's shades ───────────────────────────────────────────────────────────────────────────────
@@ -325,6 +447,10 @@ type Gpu = {
   copy: WebGLProgram
   copyAt: WebGLUniformLocation | null
   copyAlpha: WebGLUniformLocation | null
+  lay: WebGLProgram
+  layLocs: Record<'box' | 'from' | 'taps' | 'alpha', WebGLUniformLocation | null>
+  /** A part of the scene's picture at full size, on its way to a smaller one. */
+  scratch: Picture | null
   shade: WebGLProgram
   shadeLocs: Record<'box' | 'dir' | 'stop' | 'at' | 'count', WebGLUniformLocation | null>
   vao: WebGLVertexArrayObject
@@ -347,6 +473,29 @@ uniform vec2 uAt;
 uniform float uAlpha;
 out vec4 o;
 void main() { o = texelFetch(uT, ivec2(gl_FragCoord.xy - uAt), 0) * uAlpha; }
+`
+/**
+ * A picture laid into a box of another, made smaller evenly: every texel of it counts (as many taps as it takes, each
+ * reading four). `uFrom`: the part of it there is, in texels. Premultiplied.
+ */
+const LAY = `#version 300 es
+precision highp float;
+uniform sampler2D uT;
+uniform vec4 uBox;
+uniform vec2 uFrom;
+uniform int uTaps;
+uniform float uAlpha;
+out vec4 o;
+void main() {
+  vec2 size = vec2(textureSize(uT, 0));
+  vec4 sum = vec4(0.0);
+  for (int y = 0; y < uTaps; y++)
+    for (int x = 0; x < uTaps; x++) {
+      vec2 p = (gl_FragCoord.xy - 0.5 + (vec2(x, y) + 0.5) / float(uTaps) - uBox.xy) / uBox.zw;
+      if (p.x >= 0.0 && p.y >= 0.0 && p.x <= 1.0 && p.y <= 1.0) sum += textureLod(uT, p * uFrom / size, 0.0);
+    }
+  o = sum / float(uTaps * uTaps) * uAlpha;
+}
 `
 /** A shade: a linear gradient of up to six stops along one side of its box (premultiplied). */
 const SHADE = `#version 300 es
@@ -395,8 +544,9 @@ function gpuOf(gl: WebGL2RenderingContext): Gpu | null {
   }
   const program = kitShaders.fragment ? asOwn(() => link(kitShaders.vertex || PLAIN_VERTEX, kitShaders.fragment)) : null
   const copy = link(PLAIN_VERTEX, COPY)
+  const lay = link(PLAIN_VERTEX, LAY)
   const shade = link(PLAIN_VERTEX, SHADE)
-  if (!program || !copy || !shade) {
+  if (!program || !copy || !lay || !shade) {
     gpus.set(gl, null)
     return null
   }
@@ -419,6 +569,8 @@ function gpuOf(gl: WebGL2RenderingContext): Gpu | null {
   gl.uniform1i(gl.getUniformLocation(program, 'uFrostPic'), 3)
   gl.useProgram(copy)
   gl.uniform1i(gl.getUniformLocation(copy, 'uT'), 0)
+  gl.useProgram(lay)
+  gl.uniform1i(gl.getUniformLocation(lay, 'uT'), 0)
   const at = (n: string) => gl.getUniformLocation(shade, n)
   const g: Gpu = {
     program,
@@ -426,6 +578,9 @@ function gpuOf(gl: WebGL2RenderingContext): Gpu | null {
     copy,
     copyAt: gl.getUniformLocation(copy, 'uAt'),
     copyAlpha: gl.getUniformLocation(copy, 'uAlpha'),
+    lay,
+    layLocs: { box: gl.getUniformLocation(lay, 'uBox'), from: gl.getUniformLocation(lay, 'uFrom'), taps: gl.getUniformLocation(lay, 'uTaps'), alpha: gl.getUniformLocation(lay, 'uAlpha') },
+    scratch: null,
     shade,
     shadeLocs: { box: at('uBox'), dir: at('uDir'), stop: at('uStop'), at: at('uAt'), count: at('uCount') },
     vao,
@@ -475,9 +630,71 @@ function take(gl: WebGL2RenderingContext, p: Picture, x: number, y: number, w: n
   }
 }
 
+/** Where a scene draws one glass, in device px of its picture (top down), and the sizes of its pictures. */
+type Placed = { it: Item; x: number; y: number; w: number; h: number; px: number; reach: number; aw: number; ah: number; unit: number }
+
+/** What surrounds a glass, for its rim: the scene's picture, the other glass over it (as last drawn), and the page beside it. */
+function surround(gl: WebGL2RenderingContext, g: Gpu, to: Picture, p: Placed, all: Placed[], scene: HTMLCanvasElement, bh: number) {
+  const r = p.reach * p.px
+  /** Device px per texel of it. */
+  const d = p.px / AROUND_SCALE
+  const sw = Math.ceil(p.aw * d)
+  const sh = Math.ceil(p.ah * d)
+  const sx = Math.round(p.x - r)
+  const sy = Math.round(p.y - r)
+  if (!g.scratch || g.scratch.w < sw || g.scratch.h < sh) g.scratch = room(gl, g.scratch, Math.max(sw, g.scratch?.w ?? 0), Math.max(sh, g.scratch?.h ?? 0), false)
+  gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, g.scratch.fbo)
+  gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0])
+  gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null)
+  gl.blitFramebuffer(sx, bh - sy - sh, sx + sw, bh - sy, 0, 0, sw, sh, gl.COLOR_BUFFER_BIT, gl.NEAREST)
+  gl.bindFramebuffer(gl.FRAMEBUFFER, to.fbo)
+  gl.viewport(0, 0, to.w, to.h)
+  gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0])
+  gl.useProgram(g.lay)
+  gl.bindVertexArray(g.vao)
+  gl.activeTexture(gl.TEXTURE0)
+  gl.enable(gl.BLEND)
+  gl.blendEquation(gl.FUNC_ADD)
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+  /** Lays `tex` (w × h of it) over the box from (x, y), `bw` × `bhh` texels, bottom up. */
+  const lay = (tex: WebGLTexture, w: number, h: number, x: number, y: number, bw: number, bhh: number, alpha: number) => {
+    gl.bindTexture(gl.TEXTURE_2D, tex)
+    gl.uniform4f(g.layLocs.box, x, y, bw, bhh)
+    gl.uniform2f(g.layLocs.from, w, h)
+    gl.uniform1i(g.layLocs.taps, Math.min(4, Math.max(1, Math.ceil(w / bw / 2))))
+    gl.uniform1f(g.layLocs.alpha, alpha)
+    gl.drawArrays(gl.TRIANGLES, 0, 3)
+  }
+  lay(g.scratch.tex, sw, sh, 0, to.h - sh / d, sw / d, sh / d, 1)
+  for (const q of all) {
+    const out = q === p ? null : g.of.get(q.it.cv)?.out
+    if (!out || q.x > sx + sw || q.x + q.w < sx || q.y > sy + sh || q.y + q.h < sy) continue
+    lay(out.tex, out.w, out.h, (q.x - sx) / d, to.h - (q.y - sy + q.h) / d, q.w / d, q.h / d, q.it.opacity)
+  }
+  const b = paintBeside(p.it, scene, p.reach, to.w, to.h)
+  if (b.fresh || !b.tex) {
+    b.fresh = false
+    b.tex ??= gl.createTexture()!
+    gl.bindTexture(gl.TEXTURE_2D, b.tex)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true)
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, b.canvas)
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false)
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+  }
+  lay(b.tex, to.w, to.h, 0, 0, to.w, to.h, 1)
+  gl.disable(gl.BLEND)
+  gl.bindTexture(gl.TEXTURE_2D, to.tex)
+  gl.generateMipmap(gl.TEXTURE_2D)
+}
+
 /** The key of what a scene would draw now: it draws again when this changes. */
 function keyOf(s: Scene) {
   let k = ''
+  for (const it of s.items) if (besideDue(it)) k += `beside${frameTime()};`
   for (const it of s.items) k += `${it.box.x.toFixed(2)},${it.box.y.toFixed(2)},${it.box.w.toFixed(2)},${it.box.h.toFixed(2)},${it.opacity.toFixed(3)},${measured.get(it.cv)?.at ?? 0};`
   k += '|'
   for (const d of s.shades) if (d.box) k += `${d.box.x.toFixed(1)},${d.box.y.toFixed(1)},${d.box.w.toFixed(1)},${d.box.h.toFixed(1)};`
@@ -502,7 +719,7 @@ function drawScene(s: Scene) {
   if (!g) {
     // (Nothing can be drawn here: every glass goes back to the kit.)
     broken = true
-    for (const it of s.items) let_go(it.cv, it.host)
+    for (const it of s.items) letGo(it.cv, it.host)
     for (const d of s.shades) if (d.el.style.visibility === 'hidden') d.el.style.visibility = ''
     return
   }
@@ -536,19 +753,20 @@ function drawScene(s: Scene) {
     if (d.el.style.visibility !== 'hidden') d.el.style.visibility = 'hidden'
   }
   gl.disable(gl.BLEND)
-  type Placed = { it: Item; x: number; y: number; w: number; h: number; px: number; reach: number; aw: number; ah: number; unit: number }
   const placed: Placed[] = []
   for (const it of s.items) {
     const css = it.frame.u.get('uCssPx')!
     const unit = 1 / css[1]
     const reach = (it.frame.u.get('uReach')?.[1] ?? 0) * unit
+    const x = Math.round((it.box.x - R.left) * k)
+    const y = Math.round((it.box.y - R.top) * k)
     placed.push({
       it,
-      // Where the page puts the kit's canvas, to the device pixel (Chrome, measured: the next one up).
-      x: Math.ceil((it.box.x - R.left) * k - 1e-3),
-      y: Math.ceil((it.box.y - R.top) * k - 1e-3),
-      w: Math.max(2, Math.round(it.box.w * k)),
-      h: Math.max(2, Math.round(it.box.h * k)),
+      // Where the page puts the kit's canvas: its edges on the nearest device pixels, as a browser lays out a picture.
+      x,
+      y,
+      w: Math.max(2, Math.round((it.box.x + it.box.w - R.left) * k) - x),
+      h: Math.max(2, Math.round((it.box.y + it.box.h - R.top) * k) - y),
       // Device px of this glass's frame per CSS px of the kit's canvas.
       px: k * it.scale,
       unit,
@@ -565,8 +783,7 @@ function drawScene(s: Scene) {
     take(gl, own.back, p.x, p.y, p.w, p.h, bh)
     if (p.reach > 0) {
       own.around = room(gl, own.around, p.aw, p.ah, true)
-      const r = p.reach * p.px
-      take(gl, own.around, Math.round(p.x - r), Math.round(p.y - r), Math.round(p.w + 2 * r), Math.round(p.h + 2 * r), bh)
+      surround(gl, g, own.around, p, placed, s.canvas, bh)
     }
     own.out = room(gl, own.out, p.w, p.h, false)
   }
@@ -626,7 +843,15 @@ function drawScene(s: Scene) {
     const oy = bh - p.y - p.h
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.viewport(ox, oy, p.w, p.h)
-    gl.scissor(ox + box[0], oy + box[1], box[2], box[3])
+    let [x0, y0, x1, y1] = [ox + box[0], oy + box[1], ox + box[0] + box[2], oy + box[1] + box[3]]
+    const c = p.it.clip
+    if (c) {
+      x0 = Math.max(x0, Math.round((c.left - R.left) * k))
+      x1 = Math.min(x1, Math.round((c.right - R.left) * k))
+      y0 = Math.max(y0, bh - Math.round((c.bottom - R.top) * k))
+      y1 = Math.min(y1, bh - Math.round((c.top - R.top) * k))
+    }
+    gl.scissor(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0))
     gl.enable(gl.BLEND)
     gl.blendEquation(gl.FUNC_ADD)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
@@ -651,7 +876,7 @@ function drawScene(s: Scene) {
     }
   gl.bindVertexArray(null)
   s.renderer.resetState()
-  if (DEV_PANEL) {
+  if (DEV_PANEL_ENABLED) {
     const d = dev()
     d.drawn++
     d.last = placed.map((p) => ({ host: p.it.host, x: p.it.box.x, y: p.it.box.y, w: p.it.box.w, h: p.it.box.h }))
@@ -722,7 +947,11 @@ export function sceneGlass(renderer: THREE.WebGLRenderer, present: () => void): 
     },
     release: () => {
       scenes.delete(s)
-      for (const it of s.items) let_go(it.cv, it.host)
+      s.canvas.removeAttribute(SKIP)
+      for (const it of s.items) {
+        letGo(it.cv, it.host)
+        besides.delete(it.cv)
+      }
       if (!scenes.size) for (const d of shades) if (d.el.style.visibility === 'hidden') d.el.style.visibility = ''
       const gl = renderer.getContext() as WebGL2RenderingContext
       const g = gpus.get(gl)
