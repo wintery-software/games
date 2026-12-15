@@ -107,9 +107,18 @@ function Slot({ place, dir, fresh, out, onGone }: { place: Place; dir: number; f
   }, [out, place.key, onGone])
   const digit = /\d/.test(place.ch)
   return (
-    // (A digit fades at the reel's top and bottom edges as it turns past them.)
-    <span ref={el} className={`inline-block h-[1.5em] overflow-hidden whitespace-pre ${digit ? '[mask-image:linear-gradient(transparent,#000_20%,#000_80%,transparent)]' : ''}`}>
-      {digit ? <Digit d={Number(place.ch)} dir={dir} from={fresh && !still() ? 0 : null} /> : place.ch}
+    <span ref={el} className="inline-block h-[1.5em] overflow-hidden whitespace-pre">
+      {digit ? (
+        // (A digit fades at the reel's top and bottom edges as it turns past them: the fade on a window of the
+        // digit's own width, which never changes, not on the place, whose width opens and closes: a mask on a box
+        // that changes size can be left at the size it was drawn at (on an iPhone, the digits cut as narrow as they
+        // came in).)
+        <span className="block h-[1.5em] w-max overflow-hidden [mask-image:linear-gradient(transparent,#000_20%,#000_80%,transparent)]">
+          <Digit d={Number(place.ch)} dir={dir} from={fresh && !still() ? 0 : null} />
+        </span>
+      ) : (
+        place.ch
+      )}
     </span>
   )
 }
