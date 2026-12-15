@@ -133,8 +133,8 @@ function said(snap: Snap, s: number) {
 const WORDS = ['不出', '跳过', '离线', '托管']
 
 /**
- * One of the others: name, what they did (不出) beside it, at the very top of their place, how many playing cards they
- * hold (skill cards not counted) and how many traps lie in front of them, each a picture and a number, their energy,
+ * One of the others: name, what they did (不出) beside it, at the very top of their place, how many cards they hold
+ * (skill cards too) and how many traps lie in front of them, each a picture and a number, their energy,
  * whether they are next (下家: whom most skill cards are aimed at). Whose turn it is: lit, all of it in the accent's
  * own dark text. `lines`: one, a pill; two, over the hand across on a phone; three, at a phone's sides.
  */
@@ -147,12 +147,12 @@ function Other({ snap, info, seat, turn, next, lines }: { snap: Snap; info: Info
   const word = said(snap, seat) ?? (p && !p.online ? '离线' : p?.auto ? '托管' : null)
   const stacked = lines > 1
   const flow = stacked ? 'flex-col items-start gap-0.5 rounded-2xl px-2.5 py-1.5 text-[13px]' : 'h-12 items-center gap-2 rounded-full px-4 text-[15px]'
-  // Their cards left, a fan of backs and the number; their traps, a back with a warning and the number (its place
+  // Their cards left, a fan of backs and the number; their traps, a warning and the number (its place
   // kept, empty, with none).
   const holds = (
     <>
       <span className="flex items-center gap-1" aria-label={`剩余 ${n} 张`}>
-        <CardFan w={stacked ? 13 : 14} />
+        <CardFan w={stacked ? 12 : 14} />
         <Kept widest={['88']}>
           <span className="font-num font-bold">{n}</span>
         </Kept>
