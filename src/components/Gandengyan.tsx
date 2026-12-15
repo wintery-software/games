@@ -8,6 +8,8 @@ import { GlassMenu, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuR
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { Action } from '@/components/BlackjackParts'
 import Chips from '@/components/Chips'
+import { CardArt } from '@/components/CardArt'
+import { useCardHold } from '@/components/useCardHold'
 import GandengyanCanvas from '@/components/GandengyanCanvas'
 import GameBase from '@/components/GameBase'
 import { useReconnecting } from '@/components/status'
@@ -45,8 +47,8 @@ import { CLEAR_OPTICS, CLEAR_TINT, Kept, Pill, PillPlace, tone } from '@/compone
 //
 // The player's own cards are held up across the bottom of the picture (gandengyan/room.ts): a tap chooses a card
 // or puts it back, a finger drawn across them chooses (or puts back) each it passes. A skill card is chosen alone,
-// and 使用 casts it; its face is then shown large over the table, as is a minion's or the player's own secret's
-// when tapped on the table.
+// and 使用 casts it; its face is then shown large over the table. A finger held on any card, in the hand or on the
+// table (a play, a minion, the player's own secret), shows its face large till it lifts (useCardHold).
 
 /** What the controls over the hand take of the picture's bottom (CSS px). */
 const CONTROLS = 120
@@ -62,9 +64,6 @@ const FACE_CAPTION = 48
 
 const DEV_CONFIG = { tunables: [gandengyanTuning] }
 
-/** How long a finger is held on a skill card for its face to be shown large (ms), and how far it may stray meanwhile (px). */
-const HOLD_MS = 420
-const HOLD_STRAY_PX = 10
 
 /** A seat's energy, with its sign: in energy's own colour on clear glass, in the glass's own dark text on the lit. */
 function Energy({ n, lit }: { n: number; lit?: boolean }) {
@@ -193,12 +192,9 @@ export default function Gandengyan() {
   const [{ effects }] = useSettings()
   useEffect(() => setSound(effects), [effects])
   const [chosen, setChosen] = useState<number[]>([])
-  /** The minion or the secret on the table whose face is shown large (its id). */
-  const [looked, setLooked] = useState<number | null>(null)
-  /** The skill card in the hand a finger is held on, its face shown large till it lifts (its id). */
-  const [held, setHeld] = useState<number | null>(null)
-  /** A finger down on a skill card in the hand: chosen as it lifts, unless it was held there (see HOLD_MS). */
-  const press = useRef<{ id: number; x: number; y: number; timer: number; isHeld: boolean } | null>(null)
+  /** A finger held on a card of the hand: its face shown large till it lifts (useCardHold). */
+  const hold = useCardHold()
+  const held = hold.held
   const [handHeight, setHandHeight] = useState(160)
   /** The news floating over the table, and the table as it was before the step shown last (to tell what it did). */
   const [floating, setFloating] = useState<Floating[]>([])
@@ -455,37 +451,38 @@ export default function Gandengyan() {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     const id = room.current?.pick(e.clientX, e.clientY) ?? null
     if (id === null) {
-      const token = room.current?.pickToken(e.clientX, e.clientY) ?? null
-      return setLooked((was) => (token === was ? null : token))
+      // A card on the table: held, its face shown large (the others' secrets stay hidden: see face).
+      const onTable = room.current?.pickOnTable(e.clientX, e.clientY) ?? null
+      if (onTable === null) return
+      hold.down(onTable, e.clientX, e.clientY)
+      e.currentTarget.setPointerCapture(e.pointerId)
+      return
     }
-    setLooked(null)
     if (skillIds.has(id)) {
       // (Chosen as the finger lifts: held there, its face is shown large instead.)
-      const p = { id, x: e.clientX, y: e.clientY, isHeld: false, timer: 0 }
-      p.timer = window.setTimeout(() => {
-        p.isHeld = true
-        setHeld(id)
-      }, HOLD_MS)
-      press.current = p
+      hold.down(id, e.clientX, e.clientY)
       e.currentTarget.setPointerCapture(e.pointerId)
       return
     }
     const choose = !chosen.includes(id)
+    const was = chosen
     toggle(id, choose)
     selectSound()
     sweep.current = { seen: new Set([id]), choose, x: e.clientX, y: e.clientY, before: chosen.filter((x) => !skillIds.has(x)) }
+    // Held there, its face is shown large, and the hand is as it was.
+    hold.down(id, e.clientX, e.clientY, () => {
+      sweep.current = null
+      room.current?.setPassed([])
+      setChosen(was)
+    })
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const p = press.current
-    if (p && !p.isHeld && Math.hypot(e.clientX - p.x, e.clientY - p.y) > HOLD_STRAY_PX) {
-      clearTimeout(p.timer)
-      press.current = null
-    }
+    hold.move(e.clientX, e.clientY)
     const s = sweep.current
     const r = room.current
     if (!s) {
-      if (e.pointerType === 'mouse') e.currentTarget.style.cursor = r?.pick(e.clientX, e.clientY) != null || r?.pickToken(e.clientX, e.clientY) != null ? 'pointer' : ''
+      if (e.pointerType === 'mouse') e.currentTarget.style.cursor = r?.pick(e.clientX, e.clientY) != null || r?.pickOnTable(e.clientX, e.clientY) != null ? 'pointer' : ''
       return
     }
     if (!r) return
@@ -508,15 +505,11 @@ export default function Gandengyan() {
   // A finger drawn across several cards: to choose them, of those the largest play that may be made is chosen, the
   // rest go back down (none there, the hand stays as it was); from a chosen card, they all go down.
   const onUp = () => {
-    const p = press.current
-    press.current = null
-    if (p) {
-      clearTimeout(p.timer)
-      if (p.isHeld) setHeld(null)
-      else {
-        toggle(p.id, !chosen.includes(p.id))
-        selectSound()
-      }
+    // A skill card tapped is chosen as the finger lifts (one held was only looked at).
+    const p = hold.up()
+    if (p && !p.isHeld && skillIds.has(p.id)) {
+      toggle(p.id, !chosen.includes(p.id))
+      selectSound()
     }
     const s = sweep.current
     sweep.current = null
@@ -582,17 +575,18 @@ export default function Gandengyan() {
   const sizes = Array.from({ length: SEATS - least + 1 }, (_, i) => least + i)
   const onSize = (n: number) => send({ t: 'size', size: n })
 
-  /** The skill card shown large over the table: one cast or sprung as it is shown to all, else the one held in the hand, else the one looked at on the table. */
-  const face: { skill: SkillKey; caption: string | null } | null = (() => {
+  /** The card shown large over the table: a skill card cast or sprung as it is shown to all, else the one a finger is held on, in the hand or on the table. */
+  const face: { card: Piece; caption: string | null } | null = (() => {
     if (!snap) return null
     const who = (s: number) => (s === seat ? '你' : info?.players[s]?.name || '机器人')
-    if (snap.shown) return { skill: snap.shown.card.skill, caption: SKILLS[snap.shown.card.skill].kind === 'secret' ? `${who(snap.shown.seat)} 的陷阱` : `${who(snap.shown.seat)} 使用` }
+    if (snap.shown) return { card: snap.shown.card, caption: SKILLS[snap.shown.card.skill].kind === 'secret' ? `${who(snap.shown.seat)} 的陷阱` : `${who(snap.shown.seat)} 使用` }
     const inHand = held !== null ? hand.find((c) => c.id === held) : null
-    if (inHand && isSkill(inHand)) return { skill: inHand.skill, caption: null }
-    if (looked !== null) {
-      for (const board of snap.boards) for (const m of board) if (m.id === looked) return { skill: m.skill, caption: null }
+    if (inHand) return { card: inHand, caption: null }
+    if (held !== null) {
+      for (const board of snap.boards) for (const m of board) if (m.id === held) return { card: { skill: m.skill, id: m.id }, caption: null }
+      for (const p of snap.played) if (p && p !== 'pass') for (const c of p.cards) if (c.id === held) return { card: c, caption: null }
       // (The others' secrets are hidden: no skill card is told of them.)
-      for (const list of snap.secrets) for (const c of list) if (c.card.id === looked && isSkill(c.card)) return { skill: c.card.skill, caption: null }
+      for (const list of snap.secrets) for (const c of list) if (c.card.id === held && isSkill(c.card)) return { card: c.card, caption: null }
     }
     return null
   })()
@@ -754,8 +748,8 @@ export default function Gandengyan() {
           <TurnClock at={r.middle()} deg={{ me: 180, right: 90, across: 0, left: -90 }[placeOf(info.turn, from, size)]} left={clockShown ? turnLeft : null} mine={myTurn} redraw={snap} />
         )}
 
-        {/* A skill card's face, large, over the middle of the table, between the others' tags and the player's
-            controls, as large as fits there; who cast it over it. */}
+        {/* A card's face, large, over the middle of the table, between the others' tags and the player's controls, as
+            large as fits there, popping up as it comes; who cast it over it. */}
         {face &&
           r &&
           (() => {
@@ -765,7 +759,9 @@ export default function Gandengyan() {
             return (
               <div className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2" style={{ left: r.middle().x, top: (top + foot) / 2 }}>
                 {face.caption ? <Pill>{face.caption}</Pill> : <PillPlace>使用</PillPlace>}
-                <SkillFace skill={face.skill} width={width} />
+                <div key={face.card.id} className="card-pop">
+                  {isSkill(face.card) ? <SkillFace skill={face.card.skill} width={width} /> : <CardArt card={face.card} width={width} />}
+                </div>
               </div>
             )
           })()}
