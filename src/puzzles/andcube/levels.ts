@@ -7,7 +7,8 @@ import file from './levels.json'
 
 export const LEVELS = file as (Level & { fewest: number })[]
 
-const KEY = 'games:andcube'
+// (Not the first version's 'games:andcube': its levels are gone, and a place in them means nothing in these.)
+const KEY = 'games:andcube-progress'
 
 export type Progress = { open: number; at: number; best: Record<number, number> }
 
