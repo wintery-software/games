@@ -28,12 +28,12 @@ const pick = (a) => a[Math.floor(rng() * a.length)]
 
 /**
  * The first levels, by hand, each one of the basics: sliding on until stopped by a higher column; landing on a lower
- * one (and the edge); turning the view, the way hidden from the first corner.
+ * one (and the edge); turning the view, the exit hidden behind a tall column from the first corner.
  */
 const FIRST = [
   { rows: ['0001', '..0.'], start: [0, 0], exit: [2, 1] },
   { rows: ['1110', '...0'], start: [0, 0], exit: [3, 1] },
-  { rows: ['1111', '0001', '..0.'], start: [0, 1], exit: [2, 2] },
+  { rows: ['110', '040', '..0'], start: [1, 0], exit: [2, 2] },
 ]
 
 /**
@@ -51,7 +51,7 @@ const PLAN = [
   { need: ['spring'], size: 4, tiers: 2, want: [2, 4] },
   { need: ['brittle'], size: 4, tiers: 2, want: [2, 4] },
   { need: ['seen'], size: 4, tiers: 3, want: [2, 4] },
-  { need: [], size: 4, tiers: 3, want: [2, 5], lava: [1, 3] },
+  { need: [], size: 4, tiers: 3, want: [3, 5], lava: [1, 2] },
   // 熔岩
   { need: ['switch'], size: 5, tiers: 2, want: [2, 4] },
   { need: ['portal'], size: 5, tiers: 2, want: [2, 4] },
@@ -272,10 +272,30 @@ function scoreOf(m, plan, level) {
 /** How many columns a level has. */
 const columnsOf = (level) => level.rows.join('').replace(/\./g, '').length
 
+/** The tiles of each kind, as a level writes them. */
+const CHARS_OF = { arrow: '><v^', brake: 'o', spring: 'j', portal: 'ab', switch: 's', brittle: 'x' }
+
+/** The levels already made, as `trim` writes them: none made twice. */
+const taken = new Set()
+const keyOf = (level) => {
+  const { rows, tiles = [] } = trim(level)
+  return `${rows}|${tiles}`
+}
+
 function needed(board, level, plan) {
+  if (taken.has(keyOf(level))) return false
   const way = solve(board)
   const used = kindsUsed(board, way)
   if (!plan.need.every((k) => used.has(k)) || (plan.early && used.has('seen'))) return false
+  // (An easy level that does not bring in the view's ways is passed as quickly without them.)
+  if (plan.easy && !plan.need.includes('seen') && used.has('seen')) return false
+  // (A switch has gates; and the level that brings in a tile cannot be passed were those tiles plain columns.)
+  if (plan.need.includes('switch') && !level.tiles.some((r) => /[gG]/.test(r))) return false
+  for (const k of plan.first ?? []) {
+    if (!CHARS_OF[k]) continue
+    const plain = level.tiles.map((r) => [...r].map((c) => (CHARS_OF[k].includes(c) ? '.' : c)).join(''))
+    if (solve(readLevel({ ...level, tiles: plain }))) return false
+  }
   // (Before the view's ways are taught, no two tops look joined anywhere the cube can go.)
   if (plan.early && looksJoined(level)) return false
   // (The level that brings a thing in cannot be passed without coming onto it.)
@@ -285,6 +305,8 @@ function needed(board, level, plan) {
   const calm = readLevel(still)
   const naive = solve(calm)
   if (!naive || !wins(board, naive)) return true
+  // (On an easy level the lava's rise changes the way, always.)
+  if (plan.easy && level.lava) return false
   // Or it shuts off more of the board than there would be: more dead ends.
   return measure(board).dead > measure(calm).dead + 2
 }
@@ -364,6 +386,7 @@ function trim({ rows, tiles, start, exit, lava, ...rest }) {
 }
 
 const out = FIRST.map((level) => ({ ...level, fewest: measure(readLevel(level)).fewest }))
+FIRST.forEach((level) => taken.add(keyOf(level)))
 for (const [i, plan] of PLAN.entries()) {
   const from = Date.now()
   let found = null
@@ -380,6 +403,7 @@ for (const [i, plan] of PLAN.entries()) {
     if (j && j.score >= found.score) found = j
   }
   if (!found) throw new Error(`No board found for level ${out.length + 1}: ${JSON.stringify(plan)}`)
+  taken.add(keyOf(found.level))
   out.push({ ...trim(found.level), ...(plan.timed ? { seconds: secondsFor(found.fewest) } : {}), fewest: found.fewest })
   console.log(`${out.length}: ${plan.need.join('+') || 'plain'} · ${found.fewest} moves, ${found.resting} places, ${found.dead} dead ends · ${((Date.now() - from) / 1000).toFixed(1)} s`)
 }

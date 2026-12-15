@@ -163,14 +163,17 @@ export default function Anycube() {
     const seconds = LEVELS[now.current.level].seconds
     if (seconds && deadline.current === null) deadline.current = performance.now() + seconds * 1000
   }
-  /** The settings' 查看教学: this level's lessons again, its clock stopped while they show. */
-  const showLessons = () => {
+  /** Lessons shown from the settings, the level's clock stopped while they show. */
+  const teach = (shown: Lesson[]) => {
+    if (!shown.length) return
     if (deadline.current !== null) {
       paused.current = Math.max(0, deadline.current - performance.now())
       deadline.current = null
     }
-    setLessons(lessonsAgain(LEVELS, now.current.level))
+    setLessons(shown)
   }
+  /** The settings' 查看教学: this level's lessons again. */
+  const showLessons = () => teach(lessonsAgain(LEVELS, now.current.level))
   const lesson = lessons[0]
   const teacher = (
     <GlassDialog open={!!lesson && !picking} onOpenChange={(on) => !on && nextLesson()}>
@@ -382,14 +385,14 @@ export default function Anycube() {
             查看教学
           </GlassMenuItem>
           <GlassMenuItem
-          value="forgetLessons"
-          onSelect={() => {
-            forgetLessons()
-            setLessons(lessonsFor(LEVELS, now.current.level))
-          }}
-        >
-          重置教学
-        </GlassMenuItem>
+            value="forgetLessons"
+            onSelect={() => {
+              forgetLessons()
+              teach(lessonsFor(LEVELS, now.current.level))
+            }}
+          >
+            重置教学
+          </GlassMenuItem>
         </>
       }
     >
