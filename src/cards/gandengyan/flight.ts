@@ -1,9 +1,13 @@
 // The way a card goes when a skill card's effect (vfx.ts) has hold of it: one curve from where it was to where it ends
-// up, smooth all the way (its speed is nothing only at the two ends), so nothing it passes through stops it.
+// up, smooth all the way, so nothing it passes through stops it; its last stretch, slower and slower, is the room's
+// (HAND_OVER).
 
 import * as THREE from 'three'
 
 import type { VfxKind } from './vfx'
+
+/** This much of the way along, the card goes on to its rest as any other does, from the speed it has (shared/motion.ts). */
+export const HAND_OVER = 0.84
 
 /** Smooth from 0 to 1, its speed and its acceleration nothing at both ends (0 before, 1 after). */
 export const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * t * (t * (6 * t - 15) + 10))
@@ -79,7 +83,7 @@ export function flyAt(f: Flight, a: Pose, b: Pose, t: number, out: THREE.Vector3
   } else {
     const burn = f.style === 'burn'
     // (Burning, it is over its place in the hand first, and goes as it comes down.)
-    if (burn) k = smooth((u - 0.4) / 0.6)
+    if (burn) k = smooth((u - 0.22) / 0.78)
     const slam = f.style === 'slam'
     if (f.style === 'drag') k += 0.035 * Math.sin(6 * Math.PI * u) * held
     const line = b.p.clone().sub(a.p)
@@ -88,7 +92,7 @@ export function flyAt(f: Flight, a: Pose, b: Pose, t: number, out: THREE.Vector3
     const { bend, lift, roll } = { spark: { bend: 14, lift: 46, roll: 1 }, drag: { bend: 10, lift: 34, roll: 0 }, sway: { bend: 46, lift: 84, roll: 0 }, burn: { bend: 0, lift: 0, roll: 1 }, stream: { bend: 150, lift: 150, roll: 1 }, arc: { bend: 46, lift: 76, roll: 1 }, slam: { bend: 0, lift: 0, roll: 0 } }[f.style]
     p.addScaledVector(aside, bend * (0.7 + 0.6 * f.seed) * bump(k))
     if (!slam) p.y += (lift + 30 * f.seed) * bump(k)
-    if (burn) p.y += (110 + 50 * f.seed) * smooth(u / 0.42) * (1 - smooth((u - 0.58) / 0.42))
+    if (burn) p.y += (110 + 50 * f.seed) * smooth(u / 0.5) * (1 - smooth((u - 0.46) / 0.54))
     if (slam) {
       const w = u ** 1.4
       p.y += 4 * 210 * w * (1 - w)
@@ -103,7 +107,7 @@ export function flyAt(f: Flight, a: Pose, b: Pose, t: number, out: THREE.Vector3
     if (roll) q.multiply(turn.setFromAxisAngle(Z, 2 * Math.PI * roll * f.side * smooth(u)))
   }
   if (out) p.addScaledVector(out, smooth(t / 0.22) * (1 - smooth((t - 0.22) / 0.4)))
-  if (into) p.addScaledVector(into, smooth((t - 0.4) / 0.4) * (1 - smooth((t - 0.8) / 0.2)))
+  if (into) p.addScaledVector(into, smooth((t - 0.3) / 0.35) * (1 - smooth((t - 0.62) / 0.38)))
   return { p, q, s: THREE.MathUtils.lerp(a.s, b.s, f.style === 'burn' ? smooth((u - 0.62) / 0.38) : smooth(u)) }
 }
 

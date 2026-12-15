@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { seeded } from '../src/shared/random'
-import { ALARM_MS, BOMB_LAND_MS, LEAVE_MS, SHOW_MS, nextAct, shownIn, type Act } from '../src/cards/gandengyan/acts'
+import { ALARM_MS, BOMB_LAND_MS, LAID_MS, SHOW_MS, nextAct, shownIn, type Act } from '../src/cards/gandengyan/acts'
 import { Table, hiddenEvent, sortHand, type Piece, type TableEvent } from '../src/cards/gandengyan/game'
 import { ENERGY_MAX, isSkillKey, type SkillKey } from '../src/cards/gandengyan/skills'
 import type { Rank } from '../src/cards/deck'
@@ -58,17 +58,16 @@ describe('the steps the room plays as one', () => {
     expect(a.ms).toBe(a.show!.gone)
   })
 
-  test('a trap laid is shown to the others by its back, and snaps to where it is counted', () => {
+  test('a trap laid is shown to nobody, only counted', () => {
     const t = tableOf(['snipe 3 4', '5 6', '7 8'])
     cast(t, 'snipe')
     const events = t.drain()
-    const [mine] = actsOf(events)
-    expect(mine.show).toMatchObject({ seat: 0, skill: 'snipe', leave: 'snap' })
-    expect(mine.ms).toBe(mine.show!.gone)
-    expect(mine.show!.gone - mine.show!.leaves).toBe(LEAVE_MS.snap)
-    const [theirs] = actsOf(events.map((e) => hiddenEvent(e, 1)))
-    expect(theirs.show).toEqual({ ...mine.show, skill: null })
-    expect(theirs.look).toBeUndefined()
+    for (const log of [events, events.map((e) => hiddenEvent(e, 1))]) {
+      const [a] = actsOf(log)
+      expect(a).toMatchObject({ isLaid: true, ms: LAID_MS.pop + LAID_MS.all })
+      expect(a.show).toBeUndefined()
+      expect(a.look).toBeUndefined()
+    }
   })
 
   test('a trap sprung is announced before its card comes, with motion or none', () => {
