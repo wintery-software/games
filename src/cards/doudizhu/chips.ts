@@ -6,16 +6,17 @@
 
 import * as THREE from 'three'
 
-import { CHIP_D, CHIP_T, PREMIUM } from '../art'
+import { CHIP_D, PREMIUM } from '../art'
 import { CHIPS, type Chip, bankChips } from '../chips'
 import { chipWay } from '../chipWay'
 import { seeded } from '@/shared/random'
 import { FELT } from '../squareTable'
 import { chipGeometryFor, chipMaterials, warmChips } from '../props'
 import { chipSound } from '../sound'
+import { fromStack, stackHeight, type Project, type Stack } from '../stackTap'
 
 /** Where 底分 lies: on the far side of the table, past the three cards and the pile (mm). */
-const POT: [number, number] = [0, -345]
+export const POT: [number, number] = [0, -345]
 /** The most chips in one stack of 底分, and of the player's own, before another is begun beside it. */
 const STACK = 20
 /** From one of the player's stacks to the next (mm), across and back. */
@@ -36,7 +37,6 @@ type ChipObj = { chip: Chip; pose: Pose; move?: Move }
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 const lerpAngle = (a: number, b: number, t: number) => a + ((((b - a) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) * t
-const height = (i: number) => i * (CHIP_T + 0.04)
 
 /** Where the host is, as the picture sees the table: 0 the player, 1 on their right, 2 on their left. */
 export type Side = 0 | 1 | 2
@@ -180,7 +180,7 @@ export class DoudizhuChips {
   private potPose(i: number, yaw: number): Pose {
     const col = Math.floor(i / STACK)
     const r = seeded(i * 13 + 5)
-    return { x: POT[0] + col * (CHIP_D + 4) + (r() - 0.5) * 1.2, y: height(i % STACK), z: POT[1] + (r() - 0.5) * 1.2, yaw }
+    return { x: POT[0] + col * (CHIP_D + 4) + (r() - 0.5) * 1.2, y: stackHeight(i % STACK), z: POT[1] + (r() - 0.5) * 1.2, yaw }
   }
 
   /** The i-th chip of the player's k-th stack: rows across in front of them, the first row nearest. */
@@ -194,7 +194,7 @@ export class DoudizhuChips {
     const inRow = Math.min(this.cols, Math.max(1, this.bank.length - row * this.cols))
     const col = k % this.cols
     const r = seeded(k * 31 + i * 7 + 1)
-    return { x: (col - (inRow - 1) / 2) * STEP + (r() - 0.5) * 1.2, y: height(i), z: this.front - row * STEP + (r() - 0.5) * 1.2, yaw }
+    return { x: (col - (inRow - 1) / 2) * STEP + (r() - 0.5) * 1.2, y: stackHeight(i), z: this.front - row * STEP + (r() - 0.5) * 1.2, yaw }
   }
 
   /** Off the table at the host's side: where another host's chips come from, and go back to. */
@@ -257,34 +257,43 @@ export class DoudizhuChips {
     }
   }
 
-  /**
-   * What the player touches at a point of the picture (CSS px from its top left), with `project` taking a point of
-   * the table (mm) there: one of their stacks (a chip of its value to throw), or 底分 (its top chip to take back).
-   */
-  pick(px: number, py: number, project: (x: number, y: number, z: number) => [number, number]): { chip: Chip } | 'pot' | null {
-    let best: { chip: Chip } | 'pot' | null = null
+  /** The stacks there are, by key: 底分's ('pot/0', 'pot/1', side by side) and the player's own ('bank/<k>'). */
+  private stacks(): [string, ChipObj[]][] {
+    const pot: [string, ChipObj[]][] = []
+    for (let col = 0; col * STACK < this.pot.length; col++) pot.push([`pot/${col}`, this.pot.slice(col * STACK, (col + 1) * STACK)])
+    return [...this.bank.map((list, k): [string, ChipObj[]] => [`bank/${k}`, list]), ...pot].filter(([, list]) => list.length)
+  }
+
+  /** The stack under a point of the page (CSS px): its key. Not one a chip is still on its way to, unless `moving`: that one where it will lie. */
+  stackAtPoint(px: number, py: number, project: Project, moving = false): string | null {
+    let best: string | null = null
     let bestD = Infinity
-    const near = (list: ChipObj[], hit: { chip: Chip } | 'pot') => {
-      const top = list[list.length - 1]
-      if (!top || top.move) return
-      const base = list[0].pose
-      const [ax, ay] = project(base.x, 0, base.z)
-      const [bx, by] = project(base.x, height(list.length), base.z)
-      const [ex, ey] = project(base.x + CHIP_D / 2, height(list.length), base.z)
-      // Within a chip's half-width of the stack's axis on the picture, and never less than a fingertip's.
-      const rad = Math.max(22, Math.hypot(ex - bx, ey - by) * 1.15)
-      const dx = bx - ax
-      const dy = by - ay
-      const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy || 1)))
-      const d = Math.hypot(px - (ax + dx * t), py - (ay + dy * t))
-      if (d < rad && d < bestD) {
+    for (const [key, list] of this.stacks()) {
+      if (!moving && list[list.length - 1].move) continue
+      const base = list[0].move?.to ?? list[0].pose
+      const d = fromStack(px, py, base.x, base.z, list.length, project)
+      if (d < bestD) {
         bestD = d
-        best = hit
+        best = key
       }
     }
-    for (const list of this.bank) if (list.length) near(list, { chip: list[0].chip })
-    for (let col = 0; col * STACK < this.pot.length; col++) near(this.pot.slice(col * STACK, (col + 1) * STACK), 'pot')
     return best
+  }
+
+  /** A stack as it is now (null: gone): 底分 is one bet, worth all of it whichever of its stacks is asked for. */
+  stack(key: string): Stack | null {
+    const list = this.stacks().find(([k]) => k === key)?.[1]
+    if (!list) return null
+    const { x, z } = list[0].pose
+    return { value: (key.startsWith('pot') ? this.pot : list).reduce((t, c) => t + c.chip, 0), at: [x, stackHeight(list.length), z] }
+  }
+
+  /** What the player touches at a point of the page (CSS px): one of their stacks (a chip of its value to throw), or 底分 (its top chip to take back). */
+  pick(px: number, py: number, project: Project): { chip: Chip } | 'pot' | null {
+    // (Chips still on their way to it or not: the taps may come faster than the chips fly.)
+    const key = this.stackAtPoint(px, py, project, true)
+    if (!key) return null
+    return key.startsWith('pot') ? 'pot' : { chip: this.bank[Number(key.split('/')[1])][0].chip }
   }
 
   dispose() {

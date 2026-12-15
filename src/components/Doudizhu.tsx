@@ -39,6 +39,7 @@ import { Seconds } from '@/components/Seconds'
 import { TurnClock } from '@/components/TurnClock'
 import { money as dollars } from '@/cards/money'
 import { CLEAR_OPTICS, CLEAR_TINT, Kept, Pill, PillPlace, tone } from '@/components/Pill'
+import StackValue, { useStackValue } from '@/components/StackValue'
 
 // Dou dizhu, at a table on the server (worker/doudizhu.ts): alone with two robots, or with one or two
 // others, each on their own device, invited by the table's code. The chips are the account's.
@@ -133,6 +134,7 @@ export default function Doudizhu() {
   const hold = useCardHold()
   const hint = useRef(-1)
   const room = useRef<DoudizhuRoom | null>(null)
+  const worth = useStackValue(room)
   const link = useRef<Link<FromTable, ToTable> | null>(null)
   const pending = useRef<{ info: Info; at: number } | null>(null)
   const first = useRef<Snap | null>(null)
@@ -352,6 +354,9 @@ export default function Doudizhu() {
   const hosting = seat >= 0 && host === seat
   const hostReady = host >= 0 && !!info?.players[host]?.ready
   const base = snap?.base ?? 0
+  // What the player has off the table: the host's chips without 底分's, from the first one thrown, as their stacks on the
+  // table are (room.ts setChips). Only what is shown: 底分 stays theirs till a deal is settled, and the rules go by `chips`.
+  const purse = chips === null ? null : Math.max(0, chips - (hosting ? base : 0))
   const most = Math.min(...[0, 1, 2].map((s) => (info?.players[s] ? (snap?.chips[s] ?? Infinity) : Infinity)))
   const iReady = !!info?.players[seat]?.ready
   // How many of the account's claims (领取) are taken: asked again as the chips run out, and once more chips came.
@@ -382,10 +387,13 @@ export default function Doudizhu() {
   const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'mouse' && e.button !== 0) return
     const hit = chipAt(e.clientX, e.clientY)
+    if (hit) worth.close()
     if (hit === 'pot') return send({ t: 'unchip' })
     if (hit) return base + hit.chip <= most ? send({ t: 'chip', chip: hit.chip }) : undefined
     const id = room.current?.pick(e.clientX, e.clientY) ?? null
-    if (id === null) return
+    // (Not a card: a stack of chips there is asked what it is worth.)
+    if (id === null) return void worth.tap(e.clientX, e.clientY)
+    worth.close()
     const choose = !chosen.includes(id)
     const was = chosen
     sweep.current = { seen: new Set([id]), choose, x: e.clientX, y: e.clientY, before: chosen }
@@ -406,7 +414,7 @@ export default function Doudizhu() {
     if (!s) {
       if (e.pointerType === 'mouse') {
         const hit = chipAt(e.clientX, e.clientY)
-        e.currentTarget.style.cursor = r?.pick(e.clientX, e.clientY) != null || hit === 'pot' || (hit && base + hit.chip <= most) ? 'pointer' : ''
+        e.currentTarget.style.cursor = r?.pick(e.clientX, e.clientY) != null || hit === 'pot' || (hit && base + hit.chip <= most) || (!hit && r?.stackAtPoint(e.clientX, e.clientY)) ? 'pointer' : ''
       }
       return
     }
@@ -508,8 +516,8 @@ export default function Doudizhu() {
         {snap && seat >= 0 && snap.landlord >= 0 && <Pill>{snap.landlord === seat ? <span className="text-amber-300">地主</span> : '农民'}</Pill>}
         {/* (While the bidding is on, the side's place kept too, as wide as the word's at the right: the chips in the middle.) */}
         {snap && seat >= 0 && snap.landlord < 0 && live && !sideways && <PillPlace>农民</PillPlace>}
-        {chips !== null && (
-          <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />
+        {purse !== null && (
+          <Chips chips={purse} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />
         )}
         {mine !== null && (
           <Pill className="rise tabular-nums">
@@ -628,7 +636,8 @@ export default function Doudizhu() {
             onLayout={setHandHeight}
             seat={seat}
             // Held sideways: the screen's height, between the others' column (right of the bar's) and the controls'.
-            top={() => (isLandscapePhone() ? 8 : (strip.current?.getBoundingClientRect().bottom ?? 120) + 74)}
+            // (Upright on a phone, the three cards' pill under the others' row: see shownPill.)
+            top={() => (isLandscapePhone() ? 8 : (strip.current?.getBoundingClientRect().bottom ?? 120) + (window.innerWidth < 640 ? 74 : 12))}
             bottom={() => (isLandscapePhone() ? 0 : CONTROLS)}
             // Held sideways, clear of the bar's column and the controls', and of the room each of the others' tags
             // takes beside their hand, less the table's rim it may lie over; the same through the deal (the three
@@ -751,6 +760,14 @@ export default function Doudizhu() {
           </div>
         )}
         {!sideways && <div className="pointer-events-none absolute inset-x-0 top-[calc(var(--bar)+64px)] flex justify-center sm:hidden">{shownPill}</div>}
+
+        <StackValue
+          room={room}
+          shown={worth.shown}
+          close={worth.close}
+          // (Upright on a phone, the three cards' pill is under the others' row: see shownPill.)
+          top={() => (sideways ? 0 : (strip.current?.getBoundingClientRect().bottom ?? 120) + (window.innerWidth < 640 ? 56 : 0))}
+        />
 
         <LeaveTableDialog
           open={askLeave}

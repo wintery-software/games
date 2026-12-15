@@ -22,6 +22,9 @@ export function gpuTimer(renderer: THREE.WebGLRenderer): Time | null {
   }
   const pending: Timed[] = []
   const sums = new Map<string, number>()
+  /** Since the page opened: each label's ms, and how many times it was measured (window.__passTotals). */
+  const totals: Record<string, [number, number]> = {}
+  ;(window as unknown as { __passTotals: unknown }).__passTotals = totals
   let frames = 0
   let since = performance.now()
   const stack: string[] = []
@@ -45,17 +48,22 @@ export function gpuTimer(renderer: THREE.WebGLRenderer): Time | null {
     }
     while (pending.length && gl.getQueryParameter(pending[0].query, gl.QUERY_RESULT_AVAILABLE)) {
       const t = pending.shift()!
-      sums.set(t.label, (sums.get(t.label) ?? 0) + gl.getQueryParameter(t.query, gl.QUERY_RESULT) / 1e6)
+      const ms = gl.getQueryParameter(t.query, gl.QUERY_RESULT) / 1e6
+      sums.set(t.label, (sums.get(t.label) ?? 0) + ms)
+      const all = (totals[t.label] ??= [0, 0])
+      all[0] += ms
+      all[1]++
       gl.deleteQuery(t.query)
     }
   }
   return (label, fn) => {
-    // Only what a picture made again takes (not the grain's frames between them, nor what no picture asked for).
-    if (!stack.length && label !== 'frame') return fn()
+    // Only what a picture made again takes (not the grain's frames between them, nor what no picture asked for),
+    // and the glass over it, drawn once the frame is over.
+    if (!stack.length && label !== 'frame' && label !== 'glass') return fn()
     const outer = stack.length === 0
     if (outer) {
       collect()
-      frames++
+      if (label === 'frame') frames++
       const now = performance.now()
       if (now - since > 1000 && frames) {
         const out: Record<string, number> = {}

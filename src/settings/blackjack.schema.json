@@ -86,7 +86,7 @@
       "multipleOf": 1
     },
     "zoom": {
-      "description": "镜头 · 近景 · 缩放（默认 1）",
+      "description": "镜头 · 近景 · 缩放（默认 1.2）",
       "type": "number",
       "minimum": 0.5,
       "maximum": 3,

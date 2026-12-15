@@ -39,7 +39,7 @@ export function TurnClock({ at, deg, left, mine, redraw }: { at: { x: number; y:
   useEffect(() => {
     let n = 0
     const id = window.setInterval(() => {
-      glass.current?.querySelector('[data-glass-host]')?.dispatchEvent(new Event('glass-measure'))
+      glass.current?.querySelector('[data-glass-host]:not([data-glass-3d])')?.dispatchEvent(new Event('glass-measure'))
       if (++n >= 12) clearInterval(id)
     }, 120)
     return () => clearInterval(id)
