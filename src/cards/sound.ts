@@ -64,8 +64,13 @@ if (typeof window !== 'undefined')
       out.connect(room).connect(wet).connect(comp)
       comp.connect(c.destination)
       if (!bank.size) void load(c)
-      if (!bank.has('coin')) bank.set('coin', [0, 1, 2].map((v) => coinBuffer(c, v)))
-      for (const n of [0, 1, 2, 3] as const) if (!bank.has(`bid${n}`)) bank.set(`bid${n}`, [buffer(c, bidSamples(c.sampleRate, n))])
+      // (Made one at a time, after the tap that started the sound, which they held up.)
+      if (!bank.has('coin')) {
+        const coins: AudioBuffer[] = []
+        bank.set('coin', coins)
+        for (const v of [0, 1, 2]) setTimeout(() => coins.push(coinBuffer(c, v)))
+      }
+      for (const n of [0, 1, 2, 3] as const) if (!bank.has(`bid${n}`)) setTimeout(() => bank.set(`bid${n}`, [buffer(c, bidSamples(c.sampleRate, n))]))
     },
     () => {
       ctx = null
