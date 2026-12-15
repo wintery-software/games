@@ -35,7 +35,7 @@ import { refreshAccount, useAccount } from '@/components/account'
 import { along, swept } from '@/cards/sweep'
 import { bidSound, bombSound, selectSound, setSound, skillSound, trapSetSound, trapSound, winSound } from '@/cards/sound'
 import { Link, userId } from '@/shared/online'
-import { Genie, type Box } from '@/shared/genie'
+import { framesOf, showAt, tossAt, type Box } from '@/shared/fly'
 import { tilt } from '@/shared/tilt'
 import { ACCENT } from '@/components/accent'
 import { useSecondsLeft } from '@/components/countdown'
@@ -50,7 +50,7 @@ import { CLEAR_OPTICS, CLEAR_TINT, Kept, Pill, tone } from '@/components/Pill'
 //
 // The player's own cards are held up across the bottom of the picture (gandengyan/room.ts): a tap chooses a card
 // or puts it back, a finger drawn across them chooses (or puts back) each it passes. A skill card is chosen alone,
-// and 使用 casts it; it is then poured out of their place to be shown large over the table (gandengyan/acts.ts), as each
+// and 使用 casts it; it then flies out of their place to be shown large over the table (gandengyan/acts.ts), as each
 // player's does. A finger held on any card, in the hand or on the
 // table (a play, a minion, a discard), shows its face large till it lifts (useCardHold). Traps are not laid on the table: each
 // player's are a picture and a number, the player's own faces shown while a finger is on theirs.
@@ -74,7 +74,7 @@ const HEART_MAX = 24
 /** A skill card shown large over the table: its width at most, and what its caption takes over it (CSS px). */
 const FACE_W = 200
 const FACE_CAPTION = 48
-/** How bright a card is in the room's light, against its picture: what the page draws of it begins and ends so (see Genie). */
+/** How bright a card is in the room's light, against its picture: what the page draws of it begins and ends so (see ShownCard). */
 const ROOM_SHADE = 0.82
 /** Half of how wide it is at the most held sideways, its caption too (px). */
 const FACE_HALF = 76
@@ -207,7 +207,7 @@ function Other({ snap, info, seat, turn, next, lines, trapsAt }: { snap: Snap; i
 function SkillFace({ skill, width }: { skill: SkillKey; width: number }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const height = Math.round((width * CARD_H) / CARD_W)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const c = ref.current
     if (!c) return
     const ratio = devicePixelRatio || 1
@@ -218,6 +218,26 @@ function SkillFace({ skill, width }: { skill: SkillKey; width: number }) {
   }, [skill, width, height])
   const info = SKILLS[skill]
   return <canvas ref={ref} style={{ width, height }} role="img" aria-label={`${RARITY_NAME[info.rarity]}${SKILL_KIND_NAME[info.kind]} ${info.name}，费用 ${info.cost}：${info.text}`} />
+}
+
+/**
+ * A skill card as it is shown to all: flown out of `from` to `rest`, and once there is a `to`, tossed there (SHOW_MS).
+ * Both in the room's light where they leave or meet the table's own cards.
+ */
+function ShownCard({ skill, rest, from, to }: { skill: SkillKey; rest: Box; from: Box; to: Box | null }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const light = (t: number) => ROOM_SHADE + (1 - ROOM_SHADE) * Math.min(1, t * 2)
+    ref.current?.animate(framesOf((t) => showAt(from, rest, t), rest, light), { duration: SHOW_MS.out, fill: 'backwards' })
+  }, [])
+  useLayoutEffect(() => {
+    if (to) ref.current?.animate(framesOf((t) => tossAt(rest, to, t), rest, (t) => 1 - (1 - ROOM_SHADE) * t), { duration: SHOW_MS.away, fill: 'forwards' })
+  }, [to])
+  return (
+    <div ref={ref} className="pointer-events-none absolute will-change-transform" style={{ left: rest.x - rest.w / 2, top: rest.y - rest.h / 2 }} aria-hidden>
+      <SkillFace skill={skill} width={rest.w} />
+    </div>
+  )
 }
 
 /** The photo of the trap its banner shows, loaded as the room starts; none there, the banner draws its own. */
@@ -307,12 +327,10 @@ export default function Gandengyan() {
   /** The news floating over the table, and the table as it was before the step shown last (to tell what it did). */
   const [floating, setFloating] = useState<Floating[]>([])
   const [links, setLinks] = useState<Drawn[]>([])
-  /** The act the room plays: a trap's alarm on (its key), a card on its way to be shown or there, and that card's sharp face over it. */
+  /** The act the room plays: a trap's alarm on (its key), a card shown, and where it comes from, or goes. */
   const [alarm, setAlarm] = useState(0)
   const [isShowing, setIsShowing] = useState(false)
-  const [large, setLarge] = useState<{ show: Show; isThere: boolean } | null>(null)
-  const genie = useRef<Genie | null>(null)
-  const layer = useRef<HTMLCanvasElement>(null)
+  const [large, setLarge] = useState<{ show: Show; isThere: boolean; from: Box | null; to: Box | null } | null>(null)
   /** The shock wave reaching each minion (by id: ms from now), for its health to be thrown up with its card. */
   const [shaken, setShaken] = useState<{ key: number; at: Map<number, number> } | null>(null)
   const playing = useRef<Act | null>(null)
@@ -453,33 +471,21 @@ export default function Gandengyan() {
     const seatOf = a.steps[0].e.note?.seat
     if (a.isBomb && !still && seatOf !== undefined && room.current) setShaken({ key: ++newsKey.current, at: room.current.shakenAt(seatOf) })
   }
-  // A skill card shown to all: poured out of its player's place to the middle, at rest there, and tossed, smaller, to
-  // where it lies (shared/genie.ts); with no motion wanted, only there.
+  // A skill card shown to all: out of its player's place to the middle, at rest there, and tossed to where it lies (see
+  // ShownCard); with no motion wanted, only there.
   const onShow = (phase: ShowPhase, show: Show, at: Box | null) => {
     if (phase === 'gone') {
       setIsShowing(false)
       setLarge(null)
       return
     }
-    setLarge({ show, isThere: phase === 'there' })
-    if (phase === 'out' && at && layer.current) {
-      const box = faceBox()
-      const picture = document.createElement('canvas')
-      picture.width = Math.round(box.w * devicePixelRatio)
-      picture.height = Math.round(box.h * devicePixelRatio)
-      const g = picture.getContext('2d')
-      if (g) paintSkill(g, show.card.skill, picture.width, picture.height)
-      genie.current?.paint(picture)
-      genie.current?.pour(at, box, SHOW_MS.out, ROOM_SHADE)
-    } else if (phase === 'away' && at) genie.current?.toss(at, SHOW_MS.away, ROOM_SHADE)
+    setLarge((was) => ({ show, isThere: phase === 'there', from: phase === 'out' ? at : (was?.from ?? null), to: phase === 'away' ? at : null }))
   }
   useEffect(() => {
     if (!trapPhoto) {
       trapPhoto = new Image()
       trapPhoto.src = TRAP_ALARM_SRC
     }
-    if (layer.current && !isStill()) genie.current = new Genie(layer.current)
-    return () => genie.current?.dispose()
   }, [])
   /** Where a seat's traps are counted on the screen: beside their cards; the player's own over their hand. */
   const trapAt = (s: number): Spot | null => {
@@ -1049,7 +1055,7 @@ export default function Gandengyan() {
         )}
 
         {/* A card's face, large, over the middle of the table and all that is there: one a finger is held on, popping up;
-            or one shown to all, on a layer of its own (see onShow), whose it is under it. */}
+            or one shown to all, whose it is under it. */}
         {face &&
           r &&
           (() => {
@@ -1060,7 +1066,7 @@ export default function Gandengyan() {
               </div>
             )
           })()}
-        <canvas ref={layer} className="pointer-events-none absolute inset-0 size-full" aria-hidden />
+        {large?.from && r && !isStill() && <ShownCard key={large.show.card.id} skill={large.show.card.skill} rest={faceBox()} from={large.from} to={large.to} />}
         {large?.isThere &&
           r &&
           (() => {

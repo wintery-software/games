@@ -30,7 +30,7 @@ import { cardSound, dealSound } from '../sound'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { extentOf, leanCamera, nearestFitting } from '@/shared/camera'
 import { Pacer } from '@/shared/pace'
-import type { Box } from '@/shared/genie'
+import type { Box } from '@/shared/fly'
 import { GHOSTS, ghostMaterial, shutterMs, smearTimes } from '@/shared/smear'
 import { Post } from '@/shared/post'
 import { sceneReady } from '@/layouts/curtain'
@@ -126,8 +126,6 @@ const STEP = { card: { least: 0.3, most: 0.5 }, skill: { least: 0.86, most: 0.88
 const HAND_CLEAR = 140
 /** And no higher than this (mm), well under the lamp and its light box: from a lens far over the table, it is held larger instead. */
 const HAND_HIGH = 420
-/** What a card comes out of where it was not seen: an edge this wide and this high (CSS px). */
-const SLIVER = { w: 10, h: 18 }
 /** Each of the player's cards this much (mm) nearer the lens than the one under it. */
 const HAND_STEP = 1.4
 
@@ -928,13 +926,12 @@ export class GandengyanRoom {
     return up ? q : q.multiply(new THREE.Quaternion().setFromAxisAngle(axis.set(0, 0, 1), Math.PI))
   }
 
-  /** The box a card is in on the screen in a place: where it is seen, the card's own; else (another's hand, a trap) a sliver there. */
+  /** The box a card is in on the screen in a place: where it is seen, as large as the cards there. */
   private boxOf(slot: Slot): Box {
     const { p } = this.poseOf(slot)
     const at = this.project(p.x, p.y, p.z)
     if (slot.at === 'mine') return { ...at, w: this.handLayout.cw, h: (this.handLayout.cw * CARD_H) / CARD_W }
-    if (slot.at !== 'board' && slot.at !== 'pile') return { ...at, ...SLIVER }
-    const s = this.scaleOf(slot) / 2
+    const s = (slot.at === 'secret' ? BACKS : this.scaleOf(slot)) / 2
     const left = this.project(p.x - CARD_W * s, p.y, p.z)
     const right = this.project(p.x + CARD_W * s, p.y, p.z)
     const top = this.project(p.x, p.y, p.z - CARD_H * s)
