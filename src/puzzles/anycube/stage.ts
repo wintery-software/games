@@ -23,7 +23,7 @@ import { Post } from '@/shared/post'
 import { seeded } from '@/shared/random'
 import { type RenderingKey, type SceneParts, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { compileFor, quiet } from '@/shared/warm'
-import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, lavaLevel, readLevel, standing, turned } from './game'
+import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, eachInFront, lavaLevel, readLevel, standing, turned } from './game'
 import { chosenSkin } from './chosen'
 import type { Skin } from './skins'
 import { type SurfaceKind, carpetTextures, prepare, surface, worldUV } from './textures'
@@ -313,7 +313,7 @@ function surfacesOf(w: World): [SurfaceKind, boolean][] {
 }
 
 /** The see-through test's scratch (see stepSeeThrough). */
-const SEE_SCRATCH = { ray: new THREE.Ray(), box: new THREE.Box3(), back: new THREE.Vector3(), points: Array.from({ length: 27 }, () => new THREE.Vector3()) }
+const SEE_SCRATCH = { cells: new Set<number>() }
 
 /** How far see-through a column between the eye and the head is. */
 /** How much of its way a fall goes at the speed it starts with (the rest speeding up): its start as fast as a slide. */
@@ -1827,24 +1827,18 @@ export class Stage {
   /** The columns standing between the eye and the head faded to see it through, the rest back as they were. */
   private stepSeeThrough(dt: number) {
     const hiding = new Set<Column>()
-    if (this.board && this.head.visible && !this.won && !this.isFrontHeld && !this.pulling && this.legs[0]?.kind !== 'fall') {
-      this.camera.updateMatrixWorld()
+    const b = this.board
+    if (b && this.head.visible && !this.won && !this.isFrontHeld && !this.pulling && this.legs[0]?.kind !== 'fall') {
+      // (What stands in front of points all over the head, by the rules' own judgement of what hides what.)
       const p = this.head.position
-      // (Rays from points all over the head out to the eye: a column one of them meets stands in front of it.)
-      const { ray, box, back, points } = SEE_SCRATCH
-      this.camera.getWorldDirection(back).negate()
-      const r = CUBE * 0.45
-      let n = 0
-      for (const dx of [-r, 0, r]) for (const dy of [-r, 0, r]) for (const dz of [-r, 0, r]) points[n++].set(p.x + dx, p.y + dy, p.z + dz)
-      for (const c of this.columns.values()) {
-        if (!c.group.visible) continue
-        const q = c.group.position
-        // (Only what is above the head's feet can stand in front of it; the column under it never.)
-        if (q.y <= p.y - CUBE / 2 + 1) continue
-        box.min.set(q.x - CORE / 2, FOOT_Y, q.z - CORE / 2)
-        box.max.set(q.x + CORE / 2, q.y, q.z + CORE / 2)
-        if (points.some((o) => ray.set(o, back).intersectsBox(box))) hiding.add(c)
-      }
+      const x = p.x / CELL + (b.w - 1) / 2
+      const z = p.z / CELL + (b.d - 1) / 2
+      const foot = (p.y - CUBE / 2) / CELL
+      const r = (CUBE * 0.45) / CELL
+      const cells = SEE_SCRATCH.cells
+      cells.clear()
+      for (const dx of [-r, 0, r]) for (const dz of [-r, 0, r]) for (const dy of [0.05, CUBE / CELL / 2, CUBE / CELL - 0.05]) eachInFront(b, x + dx, foot + dy, z + dz, this.state, (cell) => void cells.add(cell))
+      for (const c of this.columns.values()) if (c.group.visible && cells.has(c.cell)) hiding.add(c)
     }
     for (const c of hiding) {
       if (this.seeThrough.has(c)) continue
