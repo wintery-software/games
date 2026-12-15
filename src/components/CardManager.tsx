@@ -13,7 +13,7 @@ import { DESIGNS, designText, type Design } from '@/cards/gandengyan/design'
 import { preview } from '@/cards/gandengyan/preview'
 import { SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type SkillInfo, type SkillKey, type SkillKind } from '@/cards/gandengyan/skills'
 import type { VfxKind } from '@/cards/gandengyan/vfx'
-import { bombSound, cardFlySound, minionLandSound, setSound, trapBannerSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
+import { bombSound, cardFlySound, minionLandSound, setSound, trapBannerSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 
 // The card manager (on the dev server only): every skill card, the card builder for the one chosen, and the card
@@ -43,6 +43,7 @@ const SOUNDS: { label: string; play: () => void }[] = [
   { label: '卡牌飞出', play: () => cardFlySound() },
   { label: '召唤物落地', play: () => minionLandSound() },
   { label: '设陷阱', play: () => trapSetSound() },
+  { label: '陷阱水晶', play: () => trapGemSound() },
   { label: '陷阱横幅', play: () => trapBannerSound() },
   { label: '陷阱触发', play: () => trapSound() },
   { label: '炸弹', play: () => bombSound() },

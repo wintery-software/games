@@ -1,7 +1,7 @@
 // What a gan deng yan table is heard doing: each act's sounds, timed to its moments (acts.ts), and each step's.
 // The game and the card manager both play the table through these.
 
-import { bidSound, bombSound, cardFlySound, minionLandSound, skillSound, trapBannerSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
+import { bidSound, bombSound, cardFlySound, minionLandSound, skillSound, trapBannerSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
 import { ALARM_MS, BOMB_LAND_MS, LAID_MS, type Act } from './acts'
 import type { TableEvent } from './game'
 import { SKILLS } from './skills'
@@ -27,7 +27,10 @@ export function actSound(a: Act, still: boolean, rate = 1) {
     // A card with nothing to draw on the table (a rule laid down): its kind's recording all the same, as it goes.
     else if (!a.look && a.show.skill) vfxSound(SKILLS[a.show.skill].vfx.kind, at(a.show.leaves))
   }
-  if (a.isLaid) trapSetSound(at(LAID_MS.pop))
+  if (a.isLaid) {
+    trapSetSound(at(LAID_MS.pop))
+    trapGemSound(at(LAID_MS.pop))
+  }
   // Each effect in its kind's recording, its blow with the effect's.
   if (a.look) vfxSound(a.look.vfx.kind, Math.max(at(a.look.from - 250), at(a.look.first) - VFX_BLOW_MS[a.look.vfx.kind]))
 }
@@ -36,7 +39,10 @@ export function actSound(a: Act, still: boolean, rate = 1) {
 export function stepSound(e: TableEvent, still: boolean, rate = 1) {
   const p = e.note ? e.snap.played[e.note.seat] : null
   if (e.kind === 'pass' || e.kind === 'skip') bidSound(0)
-  else if (e.kind === 'hide' && still) trapSetSound()
+  else if (e.kind === 'hide' && still) {
+    trapSetSound()
+    trapGemSound()
+  }
   else if (e.kind === 'reveal' && e.note?.by !== undefined) trapSound()
   else if (e.kind === 'play' && p && p !== 'pass' && p.combo.kind === 'bomb') bombSound(still ? 0 : BOMB_LAND_MS / rate)
   else if (e.kind === 'hit') skillSound('hit')
