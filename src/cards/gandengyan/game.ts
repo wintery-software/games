@@ -98,7 +98,7 @@ export type Snap = {
   lead: number
   /** The player to move has cast a skill card this turn. */
   hasCast: boolean
-  /** The player to move need only play higher this turn (开后门). */
+  /** The player to move need only play higher this turn (法则崩坏). */
   hasLeeway: boolean
   /** How many of its coming turns each seat misses. */
   skips: number[]
@@ -213,7 +213,7 @@ export function readings(cards: readonly Pick<Card, 'rank'>[]): Combo[] {
   return out
 }
 
-/** Whether play `a` beats play `b` (`loose`: any higher play of its kind and size does, 通融). */
+/** Whether play `a` beats play `b` (`loose`: any higher play of its kind and size does, 法则崩坏). */
 export function beats(a: Combo, b: Combo, loose = false) {
   if (a.kind === 'bomb') return b.kind !== 'bomb' || a.size > b.size || (a.size === b.size && a.top > b.top)
   if (b.kind === 'bomb' || a.kind !== b.kind || a.size !== b.size) return false
@@ -511,9 +511,9 @@ export class Table {
     if (info.kind === 'minion') {
       this.boards[s].push({ id, skill: card.skill, hp: info.hp ?? 1 })
       this.emit('cast', { seat: s, skill: card.skill })
-      // 战吼.
-      if (card.skill === 'cleaner') this.discardLowest(s, 1, card.skill)
-      else if (card.skill === 'chairman') for (const o of this.others(s)) this.draw(o, 2, { skill: card.skill, by: s })
+      // 登场.
+      if (card.skill === 'scavenger') this.discardLowest(s, 1, card.skill)
+      else if (card.skill === 'abyssLord') for (const o of this.others(s)) this.draw(o, 2, { skill: card.skill, by: s })
     } else if (info.kind === 'secret') {
       this.secrets[s].push(card)
       this.emit('hide', { seat: s, skill: card.skill })
@@ -530,39 +530,39 @@ export class Table {
 
   /** A spell's doing. */
   private resolve(s: number, skill: SkillKey) {
-    if (skill === 'scopeCreep' || skill === 'blame' || skill === 'leftOnRead' || skill === 'jobHop') {
-      // At the next player; a 反弹 of theirs turns it on its caster.
+    if (skill === 'overload' || skill === 'shadowShift' || skill === 'frostNova' || skill === 'soulSwap') {
+      // At the next player; a 镜像反射 of theirs turns it on its caster.
       let from = s
       let to = this.next(s)
-      if (this.has(to, 'returnToSender')) {
-        this.spring(to, 'returnToSender')
+      if (this.has(to, 'mirror')) {
+        this.spring(to, 'mirror')
         ;[from, to] = [to, from]
       }
-      if (skill === 'scopeCreep') this.draw(to, 2, { skill, by: from })
-      else if (skill === 'blame') this.give(from, to, skill)
-      else if (skill === 'jobHop') {
+      if (skill === 'overload') this.draw(to, 2, { skill, by: from })
+      else if (skill === 'shadowShift') this.give(from, to, skill)
+      else if (skill === 'soulSwap') {
         ;[this.hands[from], this.hands[to]] = [this.hands[to], this.hands[from]]
         this.emit('give', { seat: to, skill, by: from })
       } else {
         this.skips[to]++
         this.emit('effect', { seat: to, skill, by: from })
       }
-    } else if (skill === 'reverse') {
+    } else if (skill === 'rewind') {
       if (this.size === 2) this.skips[this.next(s)]++
       else this.dir = this.dir === 1 ? -1 : 1
       this.emit('effect', { seat: s, skill })
-    } else if (skill === 'backdoor') {
+    } else if (skill === 'lawBreak') {
       this.hasLeeway = true
       this.emit('effect', { seat: s, skill })
-    } else if (skill === 'costCutting') {
+    } else if (skill === 'arcaneBlast') {
       for (const o of this.others(s)) for (const m of [...this.boards[o]]) this.hit(o, m.id, { skill, by: s })
-    } else if (skill === 'report') {
+    } else if (skill === 'trueSight') {
       for (const o of this.others(s)) for (const c of [...this.secrets[o]]) this.spring(o, c.skill, s)
-    } else if (skill === 'layoff') {
+    } else if (skill === 'doomsday') {
       for (const o of this.others(s)) for (const m of [...this.boards[o]]) this.hit(o, m.id, { skill, by: s }, m.hp)
-    } else if (skill === 'declutter') {
+    } else if (skill === 'sacrifice') {
       this.discardLowest(s, 2, skill)
-    } else if (skill === 'rotation') {
+    } else if (skill === 'chaosVortex') {
       const seats = this.from(s)
       const held = seats.map((t) => this.hands[t])
       seats.forEach((t, k) => (this.hands[this.next(t)] = sortHand(held[k])))
@@ -591,10 +591,10 @@ export class Table {
     const combo = readAs(taken, this.against, this.hasLeeway)!
     const cards = inOrder(taken, combo)
     if (combo.kind === 'bomb') {
-      // 拆弹: the bomb comes to nothing, its cards kept, and the turn is a pass.
-      const o = this.holder('veto', s)
+      // 绝对防御: the bomb comes to nothing, its cards kept, and the turn is a pass.
+      const o = this.holder('absoluteDefense', s)
       if (o >= 0) {
-        this.spring(o, 'veto')
+        this.spring(o, 'absoluteDefense')
         this.giveWay(s)
         return true
       }
@@ -610,26 +610,26 @@ export class Table {
     this.emit('play', { seat: s })
     // A bomb strikes every minion of every other player.
     if (combo.kind === 'bomb') for (const o of this.others(s)) for (const m of [...this.boards[o]]) this.hit(o, m.id, { by: s })
-    // 复读机.
-    if (combo.kind === 'pair') for (const m of [...this.boards[s]]) if (m.skill === 'repeater' && this.next(s) !== s) this.draw(this.next(s), 1, { skill: 'repeater', by: s })
-    // The secrets of the player before: 查岗, 强迫症.
+    // 回声魔像.
+    if (combo.kind === 'pair') for (const m of [...this.boards[s]]) if (m.skill === 'echoGolem' && this.next(s) !== s) this.draw(this.next(s), 1, { skill: 'echoGolem', by: s })
+    // The secrets of the player before: 致命狙击, 奇数诅咒.
     const before = this.prev(s)
     if (before !== s) {
-      if (combo.kind === 'single' && this.has(before, 'spotCheck')) {
-        this.spring(before, 'spotCheck')
-        this.draw(s, 2, { skill: 'spotCheck', by: before })
+      if (combo.kind === 'single' && this.has(before, 'snipe')) {
+        this.spring(before, 'snipe')
+        this.draw(s, 2, { skill: 'snipe', by: before })
       }
-      if (isOdd(combo.top) && this.has(before, 'oddity')) {
-        this.spring(before, 'oddity')
-        this.draw(s, 1, { skill: 'oddity', by: before })
+      if (isOdd(combo.top) && this.has(before, 'oddCurse')) {
+        this.spring(before, 'oddCurse')
+        this.draw(s, 1, { skill: 'oddCurse', by: before })
       }
     }
-    // 截胡.
+    // 绝命陷阱.
     if (this.cardsLeft(s) === 1) {
-      const o = this.holder('ambush', s)
+      const o = this.holder('deathTrap', s)
       if (o >= 0) {
-        this.spring(o, 'ambush')
-        this.draw(s, 2, { skill: 'ambush', by: o })
+        this.spring(o, 'deathTrap')
+        this.draw(s, 2, { skill: 'deathTrap', by: o })
       }
     }
     if (this.outs(s)) return true
@@ -670,9 +670,9 @@ export class Table {
       this.played[s] = 'pass'
     }
     this.emit('pass', { seat: s })
-    // 催收员, of the player before.
+    // 追猎者, of the player before.
     const before = this.prev(s)
-    if (this.lead >= 0 && before !== s) for (const m of [...this.boards[before]]) if (m.skill === 'overseer') this.draw(s, 1, { skill: 'overseer', by: before })
+    if (this.lead >= 0 && before !== s) for (const m of [...this.boards[before]]) if (m.skill === 'stalker') this.draw(s, 1, { skill: 'stalker', by: before })
     if (this.outs(s)) return
     this.turn = this.next(s)
     this.arrive()
@@ -710,8 +710,8 @@ export class Table {
     this.emit('sweep', { seat: winner })
     for (const o of this.others(winner)) this.strike(o, { by: winner })
     if (this.outs(winner)) return
-    // (黄牛: none for its player.)
-    for (const t of this.from(winner)) if (!this.boards[t].some((m) => m.skill === 'slacker')) this.draw(t, 1)
+    // (幽影行者: none for its player.)
+    for (const t of this.from(winner)) if (!this.boards[t].some((m) => m.skill === 'shadowWalker')) this.draw(t, 1)
   }
 
   /** A seat's last play goes to the discards as it moves again. */
@@ -732,7 +732,7 @@ export class Table {
     return this.others(s).find((o) => this.has(o, skill)) ?? -1
   }
 
-  /** Seat o's secret turned up and gone (`by`: taken away by another's 拆台, else sprung). */
+  /** Seat o's secret turned up and gone (`by`: taken away by another's 真视之眼, else sprung). */
   private spring(o: number, skill: SkillKey, by?: number) {
     const card = this.secrets[o].find((c) => c.skill === skill)
     if (!card) return
@@ -785,13 +785,13 @@ export class Table {
     this.emit('discard', { seat: s, skill, n: cards.length })
   }
 
-  /** One minion of seat o struck for 1: its 保安 first, else the one that came first. */
+  /** One minion of seat o struck for 1: its 铁壁守卫 first, else the one that came first. */
   private strike(o: number, why: Omit<Note, 'seat' | 'n'> = {}) {
-    const m = this.boards[o].find((x) => x.skill === 'guard') ?? this.boards[o][0]
+    const m = this.boards[o].find((x) => x.skill === 'ironGuard') ?? this.boards[o][0]
     if (m) this.hit(o, m.id, why)
   }
 
-  /** Seat o's minion with this id struck for `damage`; out of health, it goes, and does what it does going (亡语). */
+  /** Seat o's minion with this id struck for `damage`; out of health, it goes, and does what it does going (遗言). */
   private hit(o: number, id: number, why: Omit<Note, 'seat' | 'n'> = {}, damage = 1) {
     const m = this.boards[o].find((x) => x.id === id)
     if (!m || this.phase !== 'play') return
@@ -801,11 +801,11 @@ export class Table {
     this.boards[o] = this.boards[o].filter((x) => x !== m)
     this.pile.push({ skill: m.skill, id: m.id })
     this.emit('die', { seat: o, skill: m.skill })
-    if (m.skill === 'zoomer') for (const t of this.others(o)) this.draw(t, 1, { skill: m.skill, by: o })
-    else if (m.skill === 'rogueCoder') {
+    if (m.skill === 'wraith') for (const t of this.others(o)) this.draw(t, 1, { skill: m.skill, by: o })
+    else if (m.skill === 'selfDestructMech') {
       const all = this.from(o).flatMap((t) => this.boards[t].map((x) => [t, x.id] as const))
       for (const [t, x] of all) this.hit(t, x, { skill: m.skill, by: o })
-    } else if (m.skill === 'handsOff') this.give(o, this.next(o), m.skill)
+    } else if (m.skill === 'cursedPuppet') this.give(o, this.next(o), m.skill)
   }
 
   // The end.

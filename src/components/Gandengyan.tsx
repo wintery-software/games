@@ -547,7 +547,7 @@ export default function Gandengyan() {
   const face: { skill: SkillKey; caption: string | null } | null = (() => {
     if (!snap) return null
     const who = (s: number) => (s === seat ? '你' : info?.players[s]?.name || '机器人')
-    if (snap.shown) return { skill: snap.shown.card.skill, caption: SKILLS[snap.shown.card.skill].kind === 'secret' ? `${who(snap.shown.seat)} 的奥秘` : `${who(snap.shown.seat)} 使用` }
+    if (snap.shown) return { skill: snap.shown.card.skill, caption: SKILLS[snap.shown.card.skill].kind === 'secret' ? `${who(snap.shown.seat)} 的陷阱` : `${who(snap.shown.seat)} 使用` }
     const inHand = held !== null ? hand.find((c) => c.id === held) : null
     if (inHand && isSkill(inHand)) return { skill: inHand.skill, caption: null }
     if (looked !== null) {

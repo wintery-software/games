@@ -49,7 +49,7 @@ function make(h: Held, kind: Kind, top: number, size: number, wilds: number): Ca
 }
 
 /**
- * Every play these cards hold that may be made over `against` (null: a lead; `loose`: 通融), the ones a plain
+ * Every play these cards hold that may be made over `against` (null: a lead; `loose`: 法则崩坏), the ones a plain
  * player would think of first first: beating a play, its own kind before the bombs, each without jokers before
  * with; leading, the plays of the most cards first.
  */
@@ -139,35 +139,35 @@ function castWorth(table: Table, s: number, card: Skill) {
   const others = Array.from({ length: table.size }, (_, t) => t).filter((t) => t !== s)
   const left = table.cardsLeft(s)
   // (Handing hands on, or swapping them: only for one smaller by at least two.)
-  if (card.skill === 'rotation') return left - table.cardsLeft(table.prev(s)) >= 2 ? 65 : 0
-  if (card.skill === 'jobHop') return left - table.cardsLeft(next) >= 2 ? 90 : 0
+  if (card.skill === 'chaosVortex') return left - table.cardsLeft(table.prev(s)) >= 2 ? 65 : 0
+  if (card.skill === 'soulSwap') return left - table.cardsLeft(next) >= 2 ? 90 : 0
   // (Throwing away its last playing cards wins.)
-  if (card.skill === 'declutter') return left <= 2 ? 100 : 80
-  if (card.skill === 'cleaner' && left <= 1) return 100
+  if (card.skill === 'sacrifice') return left <= 2 ? 100 : 80
+  if (card.skill === 'scavenger' && left <= 1) return 100
   const shed = 0
-  if (card.skill === 'chairman') return 75
-  if (info.kind === 'minion') return card.skill === 'cleaner' ? 60 : 50
+  if (card.skill === 'abyssLord') return 75
+  if (info.kind === 'minion') return card.skill === 'scavenger' ? 60 : 50
   if (info.kind === 'secret') return 45
   const nearlyOut = table.cardsLeft(next) <= 2 ? 20 : 0
   switch (card.skill) {
-    case 'scopeCreep':
+    case 'overload':
       return 55 + nearlyOut
-    case 'blame':
+    case 'shadowShift':
       return 58 + nearlyOut
-    case 'leftOnRead':
+    case 'frostNova':
       return 52 + nearlyOut
-    case 'reverse':
+    case 'rewind':
       return table.size === 2 ? 52 : 30 + nearlyOut
-    case 'backdoor': {
+    case 'lawBreak': {
       // Worth it when it lets a play through that would not have gone.
       if (!table.against || table.hasLeeway) return shed
       return !playsOf(hand, table.against).length && playsOf(hand, table.against, true).length ? 70 : shed
     }
-    case 'costCutting':
+    case 'arcaneBlast':
       return others.some((t) => table.boards[t].length) ? 40 : shed
-    case 'report':
+    case 'trueSight':
       return others.some((t) => table.secrets[t].length) ? 40 : shed
-    case 'layoff':
+    case 'doomsday':
       return others.reduce((n, t) => n + table.boards[t].length, 0) >= 2 ? 60 : shed
     default:
       return 0

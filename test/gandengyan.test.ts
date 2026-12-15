@@ -117,7 +117,7 @@ describe('the plays', () => {
     expect(read('2', read('3 3 3'))).toBeNull()
   })
 
-  test('通融: any higher play of the kind', () => {
+  test('法则崩坏: any higher play of the kind', () => {
     expect(read('9', read('5'), true)).toMatchObject({ kind: 'single', top: 9 })
     expect(read('5', read('9'), true)).toBeNull()
     expect(read('7 8 9', read('3 4 5'), true)).toMatchObject({ kind: 'straight', top: 9 })
@@ -223,12 +223,12 @@ describe('a trick', () => {
 
 describe('the skill cards', () => {
   test('each costs energy, one for each playing card played; as many a turn as the energy goes', () => {
-    const t = tableOf(['5 5 9 scopeCreep oddity leftOnRead', '6 6 7 8', '3 4 K'], '10 J Q K', 1)
-    expect(t.canCast(0, ids(t, 0, 'scopeCreep')[0])).toBe(false)
-    expect(cast(t, 0, 'oddity')).toBe(true)
+    const t = tableOf(['5 5 9 overload oddCurse frostNova', '6 6 7 8', '3 4 K'], '10 J Q K', 1)
+    expect(t.canCast(0, ids(t, 0, 'overload')[0])).toBe(false)
+    expect(cast(t, 0, 'oddCurse')).toBe(true)
     expect(t.energy[0]).toBe(0)
     expect(t.hasCast).toBe(true)
-    expect(t.canCast(0, ids(t, 0, 'leftOnRead')[0])).toBe(false)
+    expect(t.canCast(0, ids(t, 0, 'frostNova')[0])).toBe(false)
     expect(t.canCast(1, t.hands[1][0].id)).toBe(false)
     expect(play(t, 0, '5 5')).toBe(true)
     expect(t.energy[0]).toBe(2)
@@ -246,36 +246,36 @@ describe('the skill cards', () => {
     expect(fresh.energy).toEqual([0, 0, 0, 0])
   })
 
-  test('the dear ones: 毕业季, 断舍离, 跳槽, 董事长', () => {
-    const t = tableOf(['5 6 9 K layoff declutter jobHop chairman', '6 7', '3'], '8 9 10 J Q K A')
+  test('the dear ones: 末日审判, 献祭, 灵魂互换, 深渊领主', () => {
+    const t = tableOf(['5 6 9 K doomsday sacrifice soulSwap abyssLord', '6 7', '3'], '8 9 10 J Q K A')
     t.boards[1] = [
-      { id: 900, skill: 'guard', hp: 3 },
-      { id: 901, skill: 'zoomer', hp: 1 },
+      { id: 900, skill: 'ironGuard', hp: 3 },
+      { id: 901, skill: 'wraith', hp: 1 },
     ]
-    expect(cast(t, 0, 'layoff')).toBe(true)
+    expect(cast(t, 0, 'doomsday')).toBe(true)
     expect(t.boards[1]).toHaveLength(0)
-    // The zoomer's 亡语: the others drew one each.
+    // The wraith's 遗言: the others drew one each.
     expect(t.hands[0]).toHaveLength(8)
     expect(t.energy[0]).toBe(ENERGY_MAX - 5)
     t.energy[0] = 3
-    expect(t.canCast(0, ids(t, 0, 'declutter')[0])).toBe(false)
+    expect(t.canCast(0, ids(t, 0, 'sacrifice')[0])).toBe(false)
     t.energy[0] = ENERGY_MAX
-    expect(cast(t, 0, 'declutter')).toBe(true)
+    expect(cast(t, 0, 'sacrifice')).toBe(true)
     expect(t.hands[0].filter((c) => !isSkill(c)).map((c) => (c as { rank: number }).rank)).not.toContain(5)
     expect(t.energy[0]).toBe(ENERGY_MAX - 4)
     t.energy[0] = ENERGY_MAX
     const was = t.hands[1].length
-    expect(cast(t, 0, 'chairman')).toBe(true)
+    expect(cast(t, 0, 'abyssLord')).toBe(true)
     expect(t.hands[1].length).toBe(was + 2)
     t.energy[0] = ENERGY_MAX
     const mine = t.hands[0].length - 1
     const theirs = t.hands[1].length
-    expect(cast(t, 0, 'jobHop')).toBe(true)
+    expect(cast(t, 0, 'soulSwap')).toBe(true)
     expect([t.hands[0].length, t.hands[1].length]).toEqual([theirs, mine])
   })
 
   test('the last playing card played wins; skill cards left in hand do not count', () => {
-    const t = tableOf(['5 scopeCreep', '6 7 8', '3 9'], '7 8')
+    const t = tableOf(['5 overload', '6 7 8', '3 9'], '7 8')
     t.chips = [1000, 1000, 1000, null]
     expect(play(t, 0, '5')).toBe(true)
     expect(t.result?.winner).toBe(0)
@@ -283,118 +283,118 @@ describe('the skill cards', () => {
   })
 
   test('throwing away the last playing cards wins too', () => {
-    const t = tableOf(['5 6 declutter', '6 7 8', '3 9'], '7 8')
-    expect(cast(t, 0, 'declutter')).toBe(true)
+    const t = tableOf(['5 6 sacrifice', '6 7 8', '3 9'], '7 8')
+    expect(cast(t, 0, 'sacrifice')).toBe(true)
     expect(t.result?.winner).toBe(0)
   })
 
-  test('甩锅 hands a card on; 午休 and 调头 (two players) miss a turn; 调头 turns the table', () => {
-    const t = tableOf(['5 blame', '6', '3'])
-    cast(t, 0, 'blame')
+  test('暗影转嫁 hands a card on; 冰霜新星 and 时光倒流 (two players) miss a turn; 时光倒流 turns the table', () => {
+    const t = tableOf(['5 shadowShift', '6', '3'])
+    cast(t, 0, 'shadowShift')
     expect(t.hands[0]).toHaveLength(0)
     expect(t.result?.winner).toBe(0)
 
-    const n = tableOf(['5 9 leftOnRead', '6', '3'], '4 4 4')
-    cast(n, 0, 'leftOnRead')
+    const n = tableOf(['5 9 frostNova', '6', '3'], '4 4 4')
+    cast(n, 0, 'frostNova')
     play(n, 0, '5')
     expect(n.turn).toBe(2)
     expect(n.played[1]).toBe('pass')
 
-    const two = tableOf(['5 9 reverse', '6'], '4 4')
-    cast(two, 0, 'reverse')
+    const two = tableOf(['5 9 rewind', '6'], '4 4')
+    cast(two, 0, 'rewind')
     play(two, 0, '5')
     // The other misses their turn: the trick is seat 0's.
     expect(two.turn).toBe(0)
     expect(two.lead).toBe(-1)
 
-    const r = tableOf(['5 9 reverse', '6', '3'])
-    cast(r, 0, 'reverse')
+    const r = tableOf(['5 9 rewind', '6', '3'])
+    cast(r, 0, 'rewind')
     expect(r.dir).toBe(-1)
     play(r, 0, '5')
     expect(r.turn).toBe(2)
   })
 
-  test('通融 lasts the turn', () => {
-    const t = tableOf(['5 8', '9 K backdoor', '3 3'])
+  test('法则崩坏 lasts the turn', () => {
+    const t = tableOf(['5 8', '9 K lawBreak', '3 3'])
     play(t, 0, '5')
     expect(play(t, 1, '9')).toBe(false)
-    cast(t, 1, 'backdoor')
+    cast(t, 1, 'lawBreak')
     expect(play(t, 1, '9')).toBe(true)
     expect(t.hasLeeway).toBe(false)
   })
 
-  test('大锅饭 hands every hand to the next player', () => {
-    const t = tableOf(['5 rotation', '6 6', '3 4 4'])
-    cast(t, 0, 'rotation')
+  test('混沌漩涡 hands every hand to the next player', () => {
+    const t = tableOf(['5 chaosVortex', '6 6', '3 4 4'])
+    cast(t, 0, 'chaosVortex')
     expect(t.hands.slice(0, 3).map(names)).toEqual(['4 4 3', '5', '6 6'])
   })
 
   test('a minion stays; the trick\'s winner strikes one of each other player\'s, and a bomb strikes them all', () => {
-    const t = tableOf(['5 9 guard overseer', '6 8', '3 3 3 4'], '10 10 10 10 10 10')
-    cast(t, 0, 'guard')
-    expect(t.boards[0]).toMatchObject([{ skill: 'guard', hp: 3 }])
+    const t = tableOf(['5 9 ironGuard stalker', '6 8', '3 3 3 4'], '10 10 10 10 10 10')
+    cast(t, 0, 'ironGuard')
+    expect(t.boards[0]).toMatchObject([{ skill: 'ironGuard', hp: 3 }])
     play(t, 0, '5')
     play(t, 1, '6')
     t.pass(2)
     t.pass(0)
-    // Seat 1 won the trick: the guard is struck.
-    expect(t.boards[0]).toMatchObject([{ skill: 'guard', hp: 2 }])
+    // Seat 1 won the trick: the ironGuard is struck.
+    expect(t.boards[0]).toMatchObject([{ skill: 'ironGuard', hp: 2 }])
     t.pass(1) || play(t, 1, '8')
     expect(play(t, 2, '3 3 3')).toBe(true)
-    expect(t.boards[0]).toMatchObject([{ skill: 'guard', hp: 1 }])
+    expect(t.boards[0]).toMatchObject([{ skill: 'ironGuard', hp: 1 }])
   })
 
   test('at most three minions, two secrets, no two secrets the same', () => {
-    const t = tableOf(['5 guard zoomer slacker rogueCoder oddity oddity returnToSender veto', '6', '3'])
+    const t = tableOf(['5 ironGuard wraith shadowWalker selfDestructMech oddCurse oddCurse mirror absoluteDefense', '6', '3'])
     t.boards[0] = [
-      { id: 1, skill: 'guard', hp: 3 },
-      { id: 2, skill: 'guard', hp: 3 },
-      { id: 3, skill: 'guard', hp: 3 },
+      { id: 1, skill: 'ironGuard', hp: 3 },
+      { id: 2, skill: 'ironGuard', hp: 3 },
+      { id: 3, skill: 'ironGuard', hp: 3 },
     ]
-    expect(t.canCast(0, ids(t, 0, 'zoomer')[0])).toBe(false)
-    expect(cast(t, 0, 'oddity')).toBe(true)
-    expect(t.canCast(0, ids(t, 0, 'oddity')[0])).toBe(false)
-    expect(cast(t, 0, 'returnToSender')).toBe(true)
-    expect(t.canCast(0, ids(t, 0, 'veto')[0])).toBe(false)
+    expect(t.canCast(0, ids(t, 0, 'wraith')[0])).toBe(false)
+    expect(cast(t, 0, 'oddCurse')).toBe(true)
+    expect(t.canCast(0, ids(t, 0, 'oddCurse')[0])).toBe(false)
+    expect(cast(t, 0, 'mirror')).toBe(true)
+    expect(t.canCast(0, ids(t, 0, 'absoluteDefense')[0])).toBe(false)
   })
 
-  test('战吼 and 亡语', () => {
-    const t = tableOf(['5 9 K cleaner', '6', '3'])
-    cast(t, 0, 'cleaner')
+  test('登场 and 遗言', () => {
+    const t = tableOf(['5 9 K scavenger', '6', '3'])
+    cast(t, 0, 'scavenger')
     expect(names(t.hands[0])).toBe('K 9')
 
-    // 实习生 goes: the others draw. 爆破员 goes: every minion is struck. 老赖 goes: a card to the next player.
-    const d = tableOf(['5 9 costCutting', '6 7', '3 4'], '10 J Q K')
+    // 怨灵 goes: the others draw. 自爆机甲 goes: every minion is struck. 诅咒傀儡 goes: a card to the next player.
+    const d = tableOf(['5 9 arcaneBlast', '6 7', '3 4'], '10 J Q K')
     d.boards[1] = [
-      { id: 1, skill: 'zoomer', hp: 1 },
-      { id: 2, skill: 'rogueCoder', hp: 1 },
+      { id: 1, skill: 'wraith', hp: 1 },
+      { id: 2, skill: 'selfDestructMech', hp: 1 },
     ]
-    d.boards[2] = [{ id: 3, skill: 'handsOff', hp: 1 }]
-    d.boards[0] = [{ id: 4, skill: 'guard', hp: 3 }]
-    cast(d, 0, 'costCutting')
+    d.boards[2] = [{ id: 3, skill: 'cursedPuppet', hp: 1 }]
+    d.boards[0] = [{ id: 4, skill: 'ironGuard', hp: 3 }]
+    cast(d, 0, 'arcaneBlast')
     expect(d.boards.map((b) => b.length)).toEqual([1, 0, 0, 0])
-    // The rogueCoder struck the guard too.
+    // The selfDestructMech struck the ironGuard too.
     expect(d.boards[0][0].hp).toBe(2)
-    // The zoomer: seats 2 and 0 drew one each; the handsOff's player (seat 2) then handed one of its three to seat 0.
+    // The wraith: seats 2 and 0 drew one each; the cursedPuppet's player (seat 2) then handed one of its three to seat 0.
     expect(d.hands.slice(0, 3).map((h) => h.length)).toEqual([4, 2, 2])
-    expect(d.pile.filter(isSkill).map((c) => c.skill).sort()).toEqual(['costCutting', 'handsOff', 'rogueCoder', 'zoomer'])
+    expect(d.pile.filter(isSkill).map((c) => c.skill).sort()).toEqual(['arcaneBlast', 'cursedPuppet', 'selfDestructMech', 'wraith'])
   })
 
-  test('催收员, 复读机 and 黄牛', () => {
+  test('追猎者, 回声魔像 and 幽影行者', () => {
     const t = tableOf(['5 5 9', '6 8', '3 4'], '10 J Q K A')
     t.boards[0] = [
-      { id: 1, skill: 'overseer', hp: 2 },
-      { id: 2, skill: 'repeater', hp: 2 },
-      { id: 3, skill: 'slacker', hp: 2 },
+      { id: 1, skill: 'stalker', hp: 2 },
+      { id: 2, skill: 'echoGolem', hp: 2 },
+      { id: 3, skill: 'shadowWalker', hp: 2 },
     ]
     play(t, 0, '5 5')
-    // The repeater: seat 1 draws.
+    // The echoGolem: seat 1 draws.
     expect(names(t.hands[1])).toBe('10 8 6')
     t.pass(1)
-    // The overseer: seat 1 draws again.
+    // The stalker: seat 1 draws again.
     expect(names(t.hands[1])).toBe('J 10 8 6')
     t.pass(2)
-    // The trick is seat 0's: the others draw, the slacker's player does not.
+    // The trick is seat 0's: the others draw, the shadowWalker's player does not.
     expect(t.hands.slice(0, 3).map((h) => h.length)).toEqual([1, 5, 3])
   })
 })
@@ -403,20 +403,20 @@ describe('the secrets', () => {
   const withSecret = (t: Table, s: number, skill: SkillKey) => t.secrets[s].push({ skill, id: nextId++ })
 
   test('face down: the others are not told which', () => {
-    const t = tableOf(['5 oddity', '6', '3'])
-    cast(t, 0, 'oddity')
+    const t = tableOf(['5 oddCurse', '6', '3'])
+    cast(t, 0, 'oddCurse')
     const e = t.drain()[0]
-    expect(e).toMatchObject({ kind: 'hide', note: { seat: 0, skill: 'oddity' } })
-    expect(hiddenEvent(e, 0).note).toEqual({ seat: 0, skill: 'oddity' })
+    expect(e).toMatchObject({ kind: 'hide', note: { seat: 0, skill: 'oddCurse' } })
+    expect(hiddenEvent(e, 0).note).toEqual({ seat: 0, skill: 'oddCurse' })
     expect(hiddenEvent(e, 1).note).toEqual({ seat: 0 })
     expect(hiddenEvent(e, 1).snap.secrets[0][0].card).not.toHaveProperty('skill')
-    expect(hiddenEvent(e, 0).snap.secrets[0][0].card).toMatchObject({ skill: 'oddity' })
+    expect(hiddenEvent(e, 0).snap.secrets[0][0].card).toMatchObject({ skill: 'oddCurse' })
   })
 
-  test('强迫症: the next player plays an odd card; 查岗: a single', () => {
+  test('奇数诅咒: the next player plays an odd card; 致命狙击: a single', () => {
     const t = tableOf(['4 9', '5 6 7 8', '3'], '10 J Q K')
-    withSecret(t, 0, 'oddity')
-    withSecret(t, 0, 'spotCheck')
+    withSecret(t, 0, 'oddCurse')
+    withSecret(t, 0, 'snipe')
     play(t, 0, '4')
     play(t, 1, '5')
     // A single, and odd: two cards and one more, both secrets gone.
@@ -425,17 +425,17 @@ describe('the secrets', () => {
     expect(kinds(t)).toEqual(['play', 'turn', 'play', 'reveal', 'draw', 'reveal', 'draw', 'turn'])
   })
 
-  test('强迫症 waits for an odd card', () => {
+  test('奇数诅咒 waits for an odd card', () => {
     const t = tableOf(['5 9', '6 7', '3'], '10')
-    withSecret(t, 0, 'oddity')
+    withSecret(t, 0, 'oddCurse')
     play(t, 0, '5')
     play(t, 1, '6')
     expect(t.secrets[0]).toHaveLength(1)
   })
 
-  test('拆弹: the bomb comes to nothing and is a pass', () => {
+  test('绝对防御: the bomb comes to nothing and is a pass', () => {
     const t = tableOf(['5 9', '6 6 6 7', '3'], '10 J Q')
-    withSecret(t, 2, 'veto')
+    withSecret(t, 2, 'absoluteDefense')
     play(t, 0, '5')
     expect(play(t, 1, '6 6 6')).toBe(true)
     expect(t.hands[1]).toHaveLength(4)
@@ -445,27 +445,27 @@ describe('the secrets', () => {
     expect(t.secrets[2]).toHaveLength(0)
   })
 
-  test('反弹: a skill card aimed at its player turns on its caster', () => {
-    const t = tableOf(['5 9 scopeCreep', '6', '3'], '10 J')
-    withSecret(t, 1, 'returnToSender')
-    cast(t, 0, 'scopeCreep')
+  test('镜像反射: a skill card aimed at its player turns on its caster', () => {
+    const t = tableOf(['5 9 overload', '6', '3'], '10 J')
+    withSecret(t, 1, 'mirror')
+    cast(t, 0, 'overload')
     expect(t.hands[0]).toHaveLength(4)
     expect(t.hands[1]).toHaveLength(1)
   })
 
-  test('截胡: a play that leaves one card', () => {
+  test('绝命陷阱: a play that leaves one card', () => {
     const t = tableOf(['5 9', '6 7', '3'], '10 J')
-    withSecret(t, 2, 'ambush')
+    withSecret(t, 2, 'deathTrap')
     play(t, 0, '5')
     expect(t.hands[0]).toHaveLength(3)
     expect(t.secrets[2]).toHaveLength(0)
   })
 
-  test('拆台 takes the others\' secrets away', () => {
-    const t = tableOf(['5 9 report', '6', '3'])
-    withSecret(t, 1, 'ambush')
-    withSecret(t, 2, 'returnToSender')
-    cast(t, 0, 'report')
+  test('真视之眼 takes the others\' secrets away', () => {
+    const t = tableOf(['5 9 trueSight', '6', '3'])
+    withSecret(t, 1, 'deathTrap')
+    withSecret(t, 2, 'mirror')
+    cast(t, 0, 'trueSight')
     expect(t.secrets.map((s) => s.length)).toEqual([0, 0, 0, 0])
   })
 })
