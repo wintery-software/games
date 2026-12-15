@@ -783,17 +783,10 @@ export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
   g.lineWidth = 0.5
   g.stroke()
 
-  // On the picture's corners: the cost, and a minion's health; down its left edge, under the cost, the name.
+  // On the picture's corners: the cost, and a minion's health.
   badge(g, BADGE_IN, BADGE_IN, info.cost, ENERGY_INK, INK)
   if (info.hp) badge(g, CARD_W - BADGE_IN, BADGE_IN, info.hp, HEALTH_INK, WHITE)
   const name = [...info.name]
-  const step = 6.6
-  box(g, BADGE_IN - 4.4, 15.6, 8.8, name.length * step + 2.6, 2.4, 'rgba(11,16,32,0.82)')
-  g.fillStyle = ink
-  g.font = `700 6px ${FONT}`
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  name.forEach((ch, i) => g.fillText(ch, BADGE_IN, 15.6 + 1.3 + step / 2 + i * step))
 
   // Under it, on the card's middle: the rarity and the kind, the name, and what it does.
   g.font = `600 3.4px ${FONT}`
