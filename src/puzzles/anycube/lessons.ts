@@ -12,13 +12,13 @@ const row = (rows: string[], start: [number, number], exit: [number, number], wa
 
 /** Every lesson, in the order they come. */
 export const LESSONS: Lesson[] = [
-  { key: 'move', title: '滑动', text: '一路到底！在屏幕上滑动，Cubico 会一直滑行，直到被更高的岩柱挡住。滑进虫洞，跃迁到下一条世界线。', demo: row(['112', '..1'], [0, 0], [2, 1], [0]) },
-  { key: 'drop', title: '落下', text: '小心脚下！滑到更低的岩柱上，会落下并停下。滑出边缘会坠落，世界线重启。', demo: row(['011', '1..'], [2, 0], [0, 1], [2]) },
+  { key: 'move', title: '滑动', text: '一路到底！在屏幕上滑动，Cubico 会一直滑行，直到被更高的岩柱挡住。滑出边缘会坠落，世界线重启。滑进虫洞，跃迁到下一条世界线。', demo: row(['112', '..1'], [0, 0], [2, 1], [0]) },
+  { key: 'drop', title: '落下', text: '小心脚下！滑到更低的岩柱上，会落下并停下。', demo: row(['011', '1..'], [2, 0], [0, 1], [2]) },
   { key: 'turn', title: '转动视角', text: '换个角度看看！滑动转动条或点击两端，可转动视角。挡住 Cubico 的岩柱会变成半透明。', demo: row(['4.', '.1', '.1'], [1, 1], [1, 2], ['right', 'right', 'left', 'left']) },
   { key: 'arrow', title: '传送带', text: '身不由己！滑到传送带上，会改朝它的方向滑行。', demo: row(['11', '.1', '.2'], [0, 0], [1, 2], [0], { tiles: ['.v', '..', '..'] }) },
   { key: 'cracked', title: '裂缝柱', text: '过河拆桥！离开后，裂缝柱会碎裂，只能经过一次。', demo: row(['1112'], [0, 0], [3, 0], [0], { tiles: ['.c..'] }) },
-  { key: 'spring', title: '弹簧', text: '更上一层楼！从弹簧上滑出，可滑到高一层的岩柱上。', demo: row(['1123'], [0, 0], [3, 0], [0], { tiles: ['.j..'] }) },
-  { key: 'brittle', title: '碎石柱', text: '硬碰硬！撞向更高的碎石柱，会把它撞到和 Cubico 一样高，随后停下。', demo: row(['13', '.1'], [0, 0], [1, 1], [0], { tiles: ['.x', '..'] }) },
+  { key: 'spring', title: '弹簧', text: '更上一层楼！从弹簧上滑出，可跳上高一层的岩柱，并在那里停下。', demo: row(['1123'], [0, 0], [3, 0], [0], { tiles: ['.j..'] }) },
+  { key: 'brittle', title: '碎石柱', text: '硬碰硬！朝更高的碎石柱滑动，会把它撞到和 Cubico 一样高，Cubico 留在原地。', demo: row(['13', '.1'], [0, 0], [1, 1], [0], { tiles: ['.x', '..'] }) },
   { key: 'brake', title: '地毯', text: '说停就停！滑到地毯上会立刻停下。', demo: row(['111', '..1'], [0, 0], [2, 1], [0], { tiles: ['.o.', '...'] }) },
   { key: 'lava', title: '岩浆', text: '步步紧逼！每滑行几次，岩浆上涨一层。滑到被淹没的岩柱上会坠落。', demo: row(['112', '00.'], [0, 0], [2, 0], [0], { lava: [0, 1] }) },
   { key: 'switch', title: '开关与闸门', text: '一开一关！滑过开关时，黄色闸门会升起或降下。', demo: row(['111', '..1'], [0, 0], [2, 1], [0], { tiles: ['.sg', '...'] }) },

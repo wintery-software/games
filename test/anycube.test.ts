@@ -3,7 +3,7 @@
 
 import { describe, expect, test } from 'vitest'
 
-import { START_STATE, act, heightOf, lavaLevel, measure, move, readLevel, solve, turned } from '@/puzzles/anycube/game'
+import { type Action, type State, START_STATE, VOID_DEPTH, act, heightOf, lavaLevel, measure, move, readLevel, solve, turned } from '@/puzzles/anycube/game'
 import { LESSONS, lessonsFor, lessonsOf } from '@/puzzles/anycube/lessons'
 import { LEVELS } from '@/puzzles/anycube/levels'
 import { fuzz, play } from '@/puzzles/anycube/script'
@@ -58,9 +58,11 @@ describe('the tiles', () => {
     expect(move(b, b.start, 0)).toMatchObject({ outcome: 'stopped', end: 1 })
   })
 
-  test('a spring throws it up a step, and on', () => {
+  test('a spring throws it up a step, onto the next column, where it stops', () => {
     const b = readLevel({ rows: ['00111'], tiles: ['.j...'], start: [0, 0], exit: [4, 0] })
-    expect(move(b, b.start, 0).outcome).toBe('won')
+    expect(move(b, b.start, 0)).toMatchObject({ outcome: 'stopped', end: 2 })
+    const flat = readLevel({ rows: ['0000'], tiles: ['.j..'], start: [0, 0], exit: [3, 0] })
+    expect(move(flat, flat.start, 0)).toMatchObject({ outcome: 'stopped', end: 2 })
     const tooHigh = readLevel({ rows: ['0022'], tiles: ['.j..'], start: [0, 0], exit: [3, 0] })
     expect(move(tooHigh, tooHigh.start, 0)).toMatchObject({ outcome: 'stopped', end: 1 })
   })
@@ -302,6 +304,44 @@ describe('the lessons', () => {
       }
     })
   })
+
+  test('no level lets anything happen before its lesson, wherever the cube can get to', () => {
+    // (Each step a move can take, as the lesson that teaches it.)
+    const LESSON_OF: Record<string, string> = { crack: 'cracked', smash: 'brittle', hop: 'spring', turn: 'arrow', brake: 'brake', switch: 'switch', portal: 'portal', quake: 'quake', rise: 'lava', seen: 'seen' }
+    const taught = new Set<string>()
+    const early: string[] = []
+    LEVELS.forEach((level, i) => {
+      for (const l of lessonsOf(LEVELS, i)) taught.add(l.key)
+      // (Once all is taught, nothing can come early.)
+      if (LESSONS.every((l) => taught.has(l.key))) return
+      const b = readLevel(level)
+      // Turning the view changes what a move does only where illusions are on.
+      const actions: Action[] = level.seen ? [0, 1, 2, 3, 'left', 'right'] : [0, 1, 2, 3]
+      const key = (cell: number, s: State) => `${cell}|${s.view}|${s.flipped}|${[...s.fallen].sort()}|${[...s.broken].sort()}|${Math.min(s.moves, 60)}`
+      const been = new Set<string>()
+      const queue: [number, State][] = [[b.start, START_STATE]]
+      const happened = new Set<string>()
+      while (queue.length) {
+        const [cell, s] = queue.pop()!
+        const k = key(cell, s)
+        if (been.has(k)) continue
+        been.add(k)
+        for (const a of actions) {
+          const m = act(b, cell, a, s)
+          for (const step of m.steps) {
+            // (Off the edge is taught with sliding, first; onto a lower column with dropping.)
+            if (step.kind === 'drop') happened.add(step.y <= -VOID_DEPTH ? 'move' : 'drop')
+            else if (LESSON_OF[step.kind]) happened.add(LESSON_OF[step.kind])
+          }
+          if (m.outcome === 'stopped') queue.push([m.end, m.state])
+        }
+      }
+      for (const h of happened) if (!taught.has(h)) early.push(`${i + 1} ${h}`)
+      // Nor does the fewest way turn the view before turning is taught.
+      if (!taught.has('turn') && solve(b)?.some((a) => a === 'left' || a === 'right')) early.push(`${i + 1} turn`)
+    })
+    expect(early).toEqual([])
+  }, 60_000)
 
   test('each picture is no bigger than the level it comes on', () => {
     const columns = (l: { rows: string[] }) => l.rows.join('').replaceAll('.', '').length
