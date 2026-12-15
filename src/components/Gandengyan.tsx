@@ -223,19 +223,17 @@ function SkillFace({ skill, width }: { skill: SkillKey; width: number }) {
 const isStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /**
- * A trap sprung, announced: the picture and 陷阱！ come up out of the very middle of the screen, stay, and go back into
- * it (ALARM_MS); with no motion wanted, there and gone.
+ * A trap sprung, announced: its picture, cut out, nothing behind it, comes up out of the very middle of the screen, stays,
+ * and goes back into it (ALARM_MS); with no motion wanted, there and gone.
  */
 function TrapAlarm() {
-  const ref = useRef<HTMLDivElement>(null)
   const art = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
-    const box = ref.current
     const c = art.current
-    if (!box || !c) return
-    const ratio = Math.min(2, devicePixelRatio || 1)
-    c.width = Math.round(box.offsetWidth * ratio)
-    c.height = Math.round(box.offsetHeight * ratio)
+    if (!c) return
+    const ratio = devicePixelRatio || 1
+    c.width = Math.round(c.offsetWidth * ratio)
+    c.height = Math.round(c.offsetHeight * ratio)
     const g = c.getContext('2d')
     if (g) paintTrapAlarm(g, c.width, c.height)
     if (isStill()) return
@@ -243,14 +241,11 @@ function TrapAlarm() {
     const all = grow + hold + shrink
     const out = { transform: 'scale(0)' }
     const there = { transform: 'scale(1)' }
-    box.animate([{ ...out, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.12)' }, { ...there, offset: grow / all }, { ...there, offset: (grow + hold) / all, easing: 'cubic-bezier(0.6, 0, 0.9, 0.3)' }, out], { duration: all, fill: 'both' })
+    c.animate([{ ...out, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.12)' }, { ...there, offset: grow / all }, { ...there, offset: (grow + hold) / all, easing: 'cubic-bezier(0.6, 0, 0.9, 0.3)' }, out], { duration: all, fill: 'both' })
   }, [])
   return (
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center" role="alert">
-      <div ref={ref} className="relative aspect-[4/3] w-full max-w-[900px] overflow-hidden landscape:aspect-[2/1] landscape:h-[72%] landscape:w-auto">
-        <canvas ref={art} className="absolute inset-0 size-full" aria-hidden />
-        <p className="absolute inset-x-0 top-[34%] -translate-y-1/2 text-center text-[min(19vw,22vh)] leading-none font-extrabold text-white">陷阱！</p>
-      </div>
+      <canvas ref={art} className="aspect-video w-full max-w-[900px] landscape:h-[72%] landscape:w-auto" role="img" aria-label="陷阱！" />
     </div>
   )
 }
@@ -455,8 +450,8 @@ export default function Gandengyan() {
     const seatOf = a.steps[0].e.note?.seat
     if (a.isBomb && !still && seatOf !== undefined && room.current) setShaken({ key: ++newsKey.current, at: room.current.shakenAt(seatOf) })
   }
-  // A skill card shown to all: poured out of its player's place to the middle, at rest there, and drawn back into where
-  // it lies (shared/genie.ts); with no motion wanted, only there.
+  // A skill card shown to all: poured out of its player's place to the middle, at rest there, and tossed, smaller, to
+  // where it lies (shared/genie.ts); with no motion wanted, only there.
   const onShow = (phase: ShowPhase, show: Show, at: Box | null) => {
     if (phase === 'gone') {
       setIsShowing(false)
@@ -473,7 +468,7 @@ export default function Gandengyan() {
       if (g) paintSkill(g, show.card.skill, picture.width, picture.height)
       genie.current?.paint(picture)
       genie.current?.pour(at, box, SHOW_MS.out, ROOM_SHADE)
-    } else if (phase === 'away' && at) genie.current?.drain(at, SHOW_MS.away, ROOM_SHADE)
+    } else if (phase === 'away' && at) genie.current?.toss(at, SHOW_MS.away, ROOM_SHADE)
   }
   useEffect(() => {
     if (layer.current && !isStill()) genie.current = new Genie(layer.current)

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { genieAt, type Box } from '../src/shared/genie'
+import { genieAt, tossAt, type Box } from '../src/shared/genie'
 
 const open: Box = { x: 200, y: 300, w: 200, h: 280 }
 const corners = (b: Box) => [0, 1].flatMap((v) => [0, 1].map((u) => [u, v, b.x + (u - 0.5) * b.w, b.y + (v - 0.5) * b.h] as const))
@@ -46,4 +46,21 @@ describe('a picture poured out of a place', () => {
     const wide = (v: number) => genieAt(open, shut, 1, v, 0.5).x - genieAt(open, shut, 0, v, 0.5).x
     expect(wide(1)).toBeLessThan(wide(0) * 0.6)
   })
+})
+
+test('tossed: whole and flat all the way, from its rest to its place, never larger on the way', () => {
+  const shut: Box = { x: 160, y: 190, w: 40, h: 50, turn: 0.4 }
+  let last = Infinity
+  for (let k = 0; k <= 20; k++) {
+    const [a, b, c, d] = corners(open).map(([u, v]) => tossAt(open, shut, u, v, k / 20))
+    // Its opposite sides alike: no side of it is narrowed.
+    expect(b.x - a.x).toBeCloseTo(d.x - c.x, 6)
+    expect(b.y - a.y).toBeCloseTo(d.y - c.y, 6)
+    const wide = Math.hypot(b.x - a.x, b.y - a.y)
+    expect(wide).toBeLessThanOrEqual(last)
+    last = wide
+  }
+  expect(last).toBeCloseTo(shut.w, 6)
+  expect(tossAt(open, shut, 0.5, 0.5, 0)).toEqual({ x: open.x, y: open.y })
+  expect(tossAt(open, shut, 0.5, 0.5, 1)).toEqual({ x: shut.x, y: shut.y })
 })

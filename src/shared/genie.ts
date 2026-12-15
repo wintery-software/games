@@ -1,6 +1,6 @@
-// A picture poured out of a place and drawn back into one, as macOS takes a window into the Dock and gives it back (its
-// Genie effect): the edge nearest the place is held narrow there, the far edge leads, and what is between them runs
-// along the funnel's two curves, which straighten as the picture comes to rest. Any picture, from any box to any other.
+// A picture poured out of a place, as macOS gives a window back out of the Dock (its Genie effect): the edge nearest the
+// place is held narrow there, the far edge leads, and what is between them runs along the funnel's two curves, which
+// straighten as the picture comes to rest. Then tossed, flat, to where it goes. Any picture, from any box to any other.
 
 /** A box on the screen (CSS px: its middle and its size), and how far it is turned (rad, clockwise). */
 export type Box = { x: number; y: number; w: number; h: number; turn?: number }
@@ -9,8 +9,8 @@ const smooth = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t))
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 
 /**
- * How far along its way each row of a picture is that goes into a place: hardly at first, then faster and faster (a
- * quint ease-in). Coming out is the same backwards, a quint ease-out: out at once, and slower and slower to its rest.
+ * How far along its way each row of a picture would be that went into a place: hardly at first, then faster and faster
+ * (a quint ease-in). Coming out is that backwards, a quint ease-out: out at once, and slower and slower to its rest.
  */
 const going = (t: number) => Math.min(1, Math.max(0, t)) ** 5
 
@@ -47,6 +47,15 @@ export function genieAt(open: Box, shut: Box, u: number, v: number, p: number): 
   return { x: shut.x + x * Math.cos(turn) - y * Math.sin(turn), y: shut.y + x * Math.sin(turn) + y * Math.cos(turn) }
 }
 
+/** Where the same point is, `t` of the time of a toss from `open` to `shut` gone: the picture whole and flat, smaller and smaller, fast and then slower to where it lies. */
+export function tossAt(open: Box, shut: Box, u: number, v: number, t: number): { x: number; y: number } {
+  const k = 1 - Math.max(0, 1 - t) ** 3
+  const turn = (shut.turn ?? 0) * k
+  const x = (u - 0.5) * lerp(open.w, shut.w, k)
+  const y = (v - 0.5) * lerp(open.h, shut.h, k)
+  return { x: lerp(open.x, shut.x, k) + x * Math.cos(turn) - y * Math.sin(turn), y: lerp(open.y, shut.y, k) + x * Math.sin(turn) + y * Math.cos(turn) }
+}
+
 /** The picture is cut into this many strips each way: the curves are smooth. */
 const CUT = 48
 
@@ -55,7 +64,7 @@ void main() { vUv = uv; gl_Position = vec4( at.x / size.x * 2.0 - 1.0, 1.0 - at.
 const FRAG = `precision mediump float; uniform sampler2D picture; uniform float shade; varying vec2 vUv;
 void main() { vec4 c = texture2D( picture, vUv ); gl_FragColor = vec4( c.rgb * shade, c.a ); }`
 
-/** A clear layer over the page with one picture in it, poured out, at rest, or going. */
+/** A clear layer over the page with one picture in it, poured out, at rest, or tossed away. */
 export class Genie {
   private gl: WebGL2RenderingContext | null
   private at = new Float32Array((CUT + 1) ** 2 * 2)
@@ -125,12 +134,13 @@ export class Genie {
   pour(from: Box, to: Box, ms: number, shade = 1) {
     this.open = to
     this.fit()
-    this.run(from, ms, (t) => 1 - t, shade)
+    this.run((u, v, t) => genieAt(this.open, from, u, v, 1 - t), ms, (t) => lerp(shade, 1, t))
   }
 
-  /** Into `to`, from where it is at rest, and gone. */
-  drain(to: Box, ms: number, shade = 1) {
-    this.run(to, ms, (t) => t, shade, () => this.hide())
+  /** To `to`, from where it is at rest, and gone; `shade`: how bright it is there. */
+  toss(to: Box, ms: number, shade = 1) {
+    const from = this.open
+    this.run((u, v, t) => tossAt(from, to, u, v, t), ms, (t) => lerp(1, shade, t), () => this.hide())
   }
 
   /** At rest in another place (the page laid out again). */
@@ -138,7 +148,7 @@ export class Genie {
     this.open = to
     if (this.raf || this.canvas.style.visibility === 'hidden') return
     this.fit()
-    this.draw(to, 0, 1)
+    this.draw((u, v) => genieAt(to, to, u, v, 0), 1)
   }
 
   hide() {
@@ -152,12 +162,12 @@ export class Genie {
     this.gl?.getExtension('WEBGL_lose_context')?.loseContext()
   }
 
-  private run(shut: Box, ms: number, way: (t: number) => number, shade: number, done?: () => void) {
+  private run(at: (u: number, v: number, t: number) => { x: number; y: number }, ms: number, shade: (t: number) => number, done?: () => void) {
     cancelAnimationFrame(this.raf)
     const t0 = performance.now()
     const tick = () => {
       const t = Math.min(1, (performance.now() - t0) / ms)
-      this.draw(shut, way(t), shade)
+      this.draw((u, v) => at(u, v, t), shade(t))
       this.canvas.style.visibility = 'visible'
       this.raf = t < 1 ? requestAnimationFrame(tick) : 0
       if (t >= 1) done?.()
@@ -175,12 +185,12 @@ export class Genie {
     }
   }
 
-  private draw(shut: Box, p: number, shade: number) {
+  private draw(place: (u: number, v: number) => { x: number; y: number }, shade: number) {
     const { gl, at } = this
     if (!gl) return
     for (let j = 0, k = 0; j <= CUT; j++)
       for (let i = 0; i <= CUT; i++) {
-        const q = genieAt(this.open, shut, i / CUT, j / CUT, p)
+        const q = place(i / CUT, j / CUT)
         at[k++] = q.x
         at[k++] = q.y
       }
@@ -189,7 +199,7 @@ export class Genie {
     gl.clear(gl.COLOR_BUFFER_BIT)
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, at)
     gl.uniform2f(this.places.size, this.canvas.clientWidth, this.canvas.clientHeight)
-    gl.uniform1f(this.places.shade, lerp(1, shade, p ** 2))
+    gl.uniform1f(this.places.shade, shade)
     gl.drawElements(gl.TRIANGLES, CUT * CUT * 6, gl.UNSIGNED_SHORT, 0)
   }
 }
