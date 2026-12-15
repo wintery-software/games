@@ -53,6 +53,8 @@ const MOTES = 90
 const MOTES_FROM = 230
 /** How far the camera closes in on the black hole as it swallows the screen, and comes out as it gives it back. */
 const SWALLOW_ZOOM = 1.5
+/** How bright the lava sea glows (a factor on its colour: over 1, brighter than white, for the bloom). */
+const LAVA_GLOW = 2.2
 /** The portals' colours, a pair each. */
 const PORTAL_COLORS = ['#38bdf8', '#e879f9']
 
@@ -318,6 +320,7 @@ export class Stage {
   private holeGlow = 1
   /** The sky behind all, moving. */
   private skyMaterial = skyMaterial()
+  private skyMesh: THREE.Mesh | null = null
   /** Over the picture, a loss's veil of big pixels, and the picture made small for it. */
   private veil = document.createElement('canvas')
   private veilSmall = document.createElement('canvas')
@@ -436,6 +439,7 @@ export class Stage {
     Object.assign(this.veil.style, { position: 'absolute', pointerEvents: 'none' })
     const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.skyMaterial)
     sky.frustumCulled = false
+    this.skyMesh = sky
     sky.renderOrder = -1000
     this.scene.add(sky)
     canvas.after(this.veil)
@@ -476,6 +480,7 @@ export class Stage {
     this.core = new THREE.Mesh(new RoundedBoxGeometry(CORE, CORE, CORE, 3, ROUND_R), this.holeMaterial)
     this.motes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.4, 1.8), fog: false }), MOTES)
     this.motes.frustumCulled = false
+    this.motes.userData.isOutsideShading = true
     const tint = new THREE.Color()
     for (let i = 0; i < MOTES; i++) {
       this.moteState.push(this.newMote(performance.now() - Math.random() * 2000))
@@ -553,6 +558,8 @@ export class Stage {
     sky.uTop.value.set(w.sky[0])
     sky.uLow.value.set(w.sky[1])
     sky.uMotion.value = SKY_MOTION[w.below]
+    // (Over the lava sea, the sky is hidden all the way down: not drawn.)
+    if (this.skyMesh) this.skyMesh.visible = w.below !== 'lava'
 
     // Below the board.
     for (const o of [...this.belowGroup.children]) {
@@ -579,7 +586,8 @@ export class Stage {
       c.needsUpdate = true
       return c
     }
-    const m = new THREE.MeshStandardMaterial({ color: '#2a0e08', roughnessMap: tex(s.roughnessMap), normalMap: tex(s.normalMap), roughness: 1, emissive: '#ff5a14', emissiveMap: tex(s.map), emissiveIntensity: 2.2 })
+    // (Its own light only: a sea glowing, not lit, so not every pixel of it works out the lights.)
+    const m = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff5a14').multiplyScalar(LAVA_GLOW), map: tex(s.map) })
     this.lava = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), m)
     this.lava.rotation.x = -Math.PI / 2
     this.belowGroup.add(this.lava)
@@ -746,6 +754,8 @@ export class Stage {
         case 'portal': {
           const ring = on(new THREE.Mesh(new THREE.TorusGeometry(32, 5, 12, 48), this.portalMats[t.pair % 2]), 4)
           ring.rotation.x = -Math.PI / 2
+          // (Turning on itself: its shadow and shade the same.)
+          ring.userData.isOutsideShading = true
           column.ring = ring
           const well = on(new THREE.Mesh(new THREE.CylinderGeometry(28, 28, 2, 40), new THREE.MeshPhysicalMaterial({ color: '#02040a', roughness: 0.05, metalness: 0, clearcoat: 1 })), 1)
           well.receiveShadow = true
@@ -1910,7 +1920,7 @@ export class Stage {
     sceneReady(this.gl.domElement)
   }
 
-  /** What moves of itself: the head's breath and blink, its turning to face its way, its squash; the black hole's disk; the water and the lava. */
+  /** What moves of itself: the head's blink, its turning to face its way, its squash; the black hole's disk; the water and the lava. */
   private idle(now: number, dt: number) {
     // The head turning to its way.
     const ft = Math.min(1, (now - this.faceT0) / 140)
@@ -1930,12 +1940,12 @@ export class Stage {
         sz = 1 - f * Math.abs(a.z) + f * 0.5 * (1 - Math.abs(a.z))
       }
     }
-    const breath = this.o.still ? 0 : Math.sin(now / 600) * 0.012
+    // (No breathing: a head at rest is still, so the shadows and the occlusion need not be worked out again.)
     // (The squash is along the board's ways, the head turned a quarter or so: into its own.)
     const c = Math.cos(this.facing)
     const s = Math.sin(this.facing)
-    this.headBody.scale.set(c * c * sx + s * s * sz, sy + breath, s * s * sx + c * c * sz)
-    this.headBody.position.y = ((sy + breath - 1) * CUBE) / 2
+    this.headBody.scale.set(c * c * sx + s * s * sz, sy, s * s * sx + c * c * sz)
+    this.headBody.position.y = ((sy - 1) * CUBE) / 2
     // A blink now and then.
     if (now > this.nextBlink) {
       this.headMats[4] = this.faceBlink
@@ -1959,11 +1969,9 @@ export class Stage {
     this.stepMotes(now)
     // The lava flowing.
     if (this.lava) {
-      const m = this.lava.material as THREE.MeshStandardMaterial
-      m.emissiveMap!.offset.x += dt * 0.0015
-      m.normalMap!.offset.x = m.emissiveMap!.offset.x
-      m.roughnessMap!.offset.x = m.emissiveMap!.offset.x
-      m.emissiveIntensity = 2.1 + Math.sin(now / 700) * 0.15
+      const m = this.lava.material as THREE.MeshBasicMaterial
+      m.map!.offset.x += dt * 0.0015
+      m.color.set('#ff5a14').multiplyScalar(LAVA_GLOW * (0.95 + Math.sin(now / 700) * 0.07))
     }
     for (const c of this.columns.values()) if (c.ring) c.ring.rotation.z += dt * 1.6
   }
