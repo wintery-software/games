@@ -59,6 +59,9 @@ const relook = () => {
   looks++
   lookedAt = performance.now()
 }
+/** What holds a control whose inside changed (its words, say), so perhaps its size, and where those beside it are: their glass alone is measured again. */
+const nudged = new Set<Element>()
+let nudges = 0
 const bump = () => {
   epoch++
   relook()
@@ -132,11 +135,12 @@ function listen() {
     let inside = false
     for (const m of list) {
       if (m.type === 'attributes' && ours.has(m.target as Element)) continue
-      // What a control holds moves no glass but by its size, which the observer above tells of.
+      // What a control holds moves no glass but its own, and that of those in a row with it.
       const at = m.target instanceof Element ? m.target : m.target.parentElement
       const host = at?.closest('[data-glass-3d]')
       if (host && (host !== at || m.type === 'childList')) {
         inside = true
+        if (host.parentElement) nudged.add(host.parentElement)
         continue
       }
       bump()
@@ -144,7 +148,9 @@ function listen() {
       for (const s of scenes) keepOrSkip(s)
       return
     }
-    if (inside) relook()
+    if (!inside) return
+    nudges++
+    relook()
   }).observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-expanded', 'data-state'] })
 }
 
@@ -282,7 +288,7 @@ let sortedAt = ''
 /** What `keepOrSkip` was last worked out for. */
 let skipFor = ''
 function sort(now: number) {
-  const at = `${now}:${glassVersion()}:${epoch}`
+  const at = `${now}:${glassVersion()}:${epoch}:${nudges}`
   if (sortedAt === at) return
   sortedAt = at
   const all = hot(performance.now())
@@ -300,10 +306,10 @@ function sort(now: number) {
     let m = measured.get(cv)
     if (host && !broken && !f.cleared && f.frame.u.get('uCssPx') && drawable(host, f.frame)) {
       const moved = !m || m.epoch !== epoch || (all && moving(host))
-      if (!m || moved || m.at !== f.at) {
+      if (!m || moved || m.at !== f.at || (nudged.size && nudged.has(host.parentElement!))) {
         const C = cv.getBoundingClientRect()
         const css = parseFloat(cv.style.width) || C.width
-        // (Drawn anew by the kit, its canvas may have changed, not what holds it.)
+        // (Drawn anew by the kit, or with other words in it, its canvas may have changed, not what holds it.)
         const clip = m && !moved ? m.clip : clipOf(host)
         const shows = !clip || (clip.right > Math.max(clip.left, C.left) && clip.bottom > Math.max(clip.top, C.top) && clip.left < C.right && clip.top < C.bottom)
         m = { epoch, at: f.at, box: { x: C.left, y: C.top, w: C.width, h: C.height }, scale: css > 0 ? C.width / css : 1, opacity: m && !moved ? m.opacity : opacityOf(host), clip, seen: shows && C.width > 0 && C.height > 0 }
@@ -328,6 +334,7 @@ function sort(now: number) {
       lastOn.set(cv, { scene, item })
     } else letGo(cv, host ?? cv.parentElement)
   }
+  nudged.clear()
   const state = `${glassVersion()}:${epoch}:${scenes.size}`
   if (state !== skipFor) {
     skipFor = state
