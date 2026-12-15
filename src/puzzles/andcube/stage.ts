@@ -1300,9 +1300,15 @@ export class Stage {
     this.o.onSound?.('impact', k)
     this.shake(k * 0.6, 260)
     this.squashOn(new THREE.Vector3(dx, 0, dz), 0.28 * k)
-    const p = this.head.position.clone().add(new THREE.Vector3((dx * CUBE) / 2, -CUBE * 0.1, (dz * CUBE) / 2))
-    // (Grit: little.)
-    for (let i = 0; i < 6 * k; i++) this.addShard(p.clone(), new THREE.Vector3(-dx * 0.3 + (Math.random() - 0.5) * 0.5, 0.4 + Math.random() * 0.5, -dz * 0.3 + (Math.random() - 0.5) * 0.5), 0.6, undefined, 0.14 + Math.random() * 0.12)
+    // (Grit: little, off the wall beside the head, out to its sides and up: never through it.)
+    const face = this.head.position.clone().add(new THREE.Vector3((dx * CELL) / 2 - dx * 6, -CUBE * 0.1, (dz * CELL) / 2 - dz * 6))
+    for (let i = 0; i < 6 * k; i++) {
+      const side = i % 2 ? 1 : -1
+      const off = side * (CUBE / 2 + 6 + Math.random() * 10)
+      const p = face.clone().add(new THREE.Vector3(-dz * off, Math.random() * CUBE * 0.4, dx * off))
+      const out = side * (0.25 + Math.random() * 0.3)
+      this.addShard(p, new THREE.Vector3(-dz * out - dx * 0.15, 0.4 + Math.random() * 0.5, dx * out - dz * 0.15), 0.6, undefined, 0.14 + Math.random() * 0.12)
+    }
     // The column hit, jolted.
     const c = this.columns.get(this.cellAhead(dir))
     if (c) {
