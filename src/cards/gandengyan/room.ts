@@ -131,6 +131,8 @@ const DECK_IN = (CARD_H * (1 - TOKEN)) / 2
 const ROW_GAP = 12
 /** The turn's clock with its arrow: this far from its middle to what it must keep clear of (CSS px). */
 const CLOCK_PX = 35
+/** How much of the light the cards' faces throw back as a mirror does (the casino's stock: 0.7). */
+const FACE_SPECULAR = 0.3
 /** A minion struck: how far it is knocked round (rad) and up (mm), and how long it takes to come back down (ms). */
 const STRUCK_RAD = 0.32
 const STRUCK_LIFT = 26
@@ -342,7 +344,11 @@ export class GandengyanRoom {
     const geo = this.faceGeometry(DECK_SIZE, back)
     this.faceLayer = geo.getAttribute('faceLayer') as THREE.InstancedBufferAttribute
     this.faceShade = geo.getAttribute('faceShade') as THREE.InstancedBufferAttribute
-    this.deck = new THREE.InstancedMesh(geo, [new FaceLayersMaterial(this.layers.texture), backMaterial(), edgeMaterial()], DECK_SIZE)
+    // A matte stock, not the casino's coated one: the light box mirrored in the coat greys the skill cards' dark faces.
+    const face = new FaceLayersMaterial(this.layers.texture)
+    face.clearcoat = 0
+    face.specularIntensity = FACE_SPECULAR
+    this.deck = new THREE.InstancedMesh(geo, [face, backMaterial(), edgeMaterial()], DECK_SIZE)
     this.deck.receiveShadow = true
     // (Its cards are all over the table, and move: never left out as off the picture.)
     this.deck.frustumCulled = false
