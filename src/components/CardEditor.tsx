@@ -175,7 +175,9 @@ export default function CardEditor() {
   const copy = async () => {
     const s = SKILLS[design.picture]
     const { picture: _, ...card } = design
-    const parts = Object.entries({ ...card, copies: s.copies }).map(([k, v]) => `${k}: ${typeof v === 'object' ? `{ who: '${v.who}', test: '${v.test}' }` : typeof v === 'string' ? `'${v}'` : v}`)
+    const write = (v: unknown): string =>
+      typeof v === 'string' ? `'${v.replace(/'/g, "\\'")}'` : v && typeof v === 'object' ? `{ ${Object.entries(v).map(([k, x]) => `${k}: ${write(x)}`).join(', ')} }` : String(v)
+    const parts = Object.entries({ ...card, copies: s.copies, vfx: s.vfx }).map(([k, v]) => `${k}: ${write(v)}`)
     const line = `{ ${parts.join(', ')} }`
     try {
       await navigator.clipboard.writeText(line)

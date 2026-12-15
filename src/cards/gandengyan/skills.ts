@@ -19,6 +19,7 @@
 //   其 for the player a text has named. 对手 is never written alone.
 
 import { abilityText, type Ability } from './ability'
+import type { Vfx } from './vfx'
 
 export type SkillKind = 'spell' | 'minion' | 'secret'
 
@@ -74,6 +75,8 @@ export type SkillCard = Ability & {
   copies: number
   /** A minion's health. */
   hp?: number
+  /** How it looks as it acts on the table. */
+  vfx: Vfx
 }
 
 /** A card with its text, written from what it does. */
@@ -92,49 +95,49 @@ export const TERMS = ['单张', '对子', '顺子', '连对', '炸弹', '奇数'
 export const ENERGY_MAX = 10
 
 const CARDS: Record<SkillKey, SkillCard> = {
-  overload: { kind: 'spell', name: '过载', cost: 2, rarity: 'common', copies: 4, timing: 'cast', verb: 'draw', who: 'next', n: 2 },
-  shadowShift: { kind: 'spell', name: '暗影转嫁', cost: 1, rarity: 'common', copies: 4, timing: 'cast', verb: 'give', who: 'next', n: 1 },
-  rewind: { kind: 'spell', name: '时光倒流', cost: 1, rarity: 'common', copies: 3, timing: 'cast', verb: 'reverse', who: 'you', n: 1 },
-  frostNova: { kind: 'spell', name: '冰霜新星', cost: 2, rarity: 'common', copies: 3, timing: 'cast', verb: 'skip', who: 'next', n: 1 },
-  lawBreak: { kind: 'spell', name: '法则崩坏', cost: 2, rarity: 'rare', copies: 2, timing: 'cast', verb: 'leeway', who: 'you', n: 1 },
-  arcaneBlast: { kind: 'spell', name: '奥术爆破', cost: 2, rarity: 'common', copies: 2, timing: 'cast', verb: 'damage', who: 'allOpponents', n: 1 },
-  trueSight: { kind: 'spell', name: '真视之眼', cost: 1, rarity: 'rare', copies: 2, timing: 'cast', verb: 'removeTraps', who: 'allOpponents', n: 1 },
-  chaosVortex: { kind: 'spell', name: '混沌漩涡', cost: 4, rarity: 'epic', copies: 1, timing: 'cast', verb: 'passHands', who: 'allPlayers', n: 1 },
-  sacrifice: { kind: 'spell', name: '献祭', cost: 4, rarity: 'epic', copies: 1, timing: 'cast', verb: 'discardLowest', who: 'you', n: 2 },
-  doomsday: { kind: 'spell', name: '末日审判', cost: 5, rarity: 'epic', copies: 1, timing: 'cast', verb: 'destroy', who: 'allOpponents', n: 1 },
-  soulSwap: { kind: 'spell', name: '灵魂互换', cost: 6, rarity: 'legendary', copies: 1, timing: 'cast', verb: 'swapHands', who: 'next', n: 1 },
+  overload: { kind: 'spell', name: '过载', cost: 2, rarity: 'common', copies: 4, timing: 'cast', verb: 'draw', who: 'next', n: 2, vfx: { kind: 'lightning', colour: '#67e8f9', power: 2, story: 'A bolt leaps from the cast card to the next player; two cards crackle off the deck along it into their hand.' } },
+  shadowShift: { kind: 'spell', name: '暗影转嫁', cost: 1, rarity: 'common', copies: 4, timing: 'cast', verb: 'give', who: 'next', n: 1, vfx: { kind: 'shadow', colour: '#a78bfa', power: 1, story: 'A shadow hand lifts a card from the caster\'s hand and draws it, trailing smoke, into the next player\'s hand.' } },
+  rewind: { kind: 'spell', name: '时光倒流', cost: 1, rarity: 'common', copies: 3, timing: 'cast', verb: 'reverse', who: 'you', n: 1, vfx: { kind: 'time', colour: '#fbbf24', power: 2, story: 'A clock face spreads over the table and its hands spin back; the turn\'s way round sweeps about the other way.' } },
+  frostNova: { kind: 'spell', name: '冰霜新星', cost: 2, rarity: 'common', copies: 3, timing: 'cast', verb: 'skip', who: 'next', n: 1, vfx: { kind: 'frost', colour: '#bae6fd', power: 2, story: 'An ice ring bursts from the caster and runs to the next player; their seat freezes over and thaws as the missed turn goes by.' } },
+  lawBreak: { kind: 'spell', name: '法则崩坏', cost: 2, rarity: 'rare', copies: 2, timing: 'cast', verb: 'leeway', who: 'you', n: 1, vfx: { kind: 'light', colour: '#fde68a', power: 1, story: 'The play to beat cracks with white light; its shards hang over it for the turn.' } },
+  arcaneBlast: { kind: 'spell', name: '奥术爆破', cost: 2, rarity: 'common', copies: 2, timing: 'cast', verb: 'damage', who: 'allOpponents', n: 1, vfx: { kind: 'lightning', colour: '#c084fc', power: 2, story: 'A ring of runes pulses out from the caster; a shock wave strikes every opponent\'s minion in turn.' } },
+  trueSight: { kind: 'spell', name: '真视之眼', cost: 1, rarity: 'rare', copies: 2, timing: 'cast', verb: 'removeTraps', who: 'allOpponents', n: 1, vfx: { kind: 'light', colour: '#f8fafc', power: 2, story: 'An eye opens over the table; its beam sweeps each opponent\'s traps, which turn face up and burn away in the light.' } },
+  chaosVortex: { kind: 'spell', name: '混沌漩涡', cost: 4, rarity: 'epic', copies: 1, timing: 'cast', verb: 'passHands', who: 'allPlayers', n: 1, vfx: { kind: 'tornado', colour: '#a78bfa', power: 3, story: 'A tornado rises at the centre and sucks up every hand; the cards wheel round in it, then each hand is flung out to the next player.' } },
+  sacrifice: { kind: 'spell', name: '献祭', cost: 4, rarity: 'epic', copies: 1, timing: 'cast', verb: 'discardLowest', who: 'you', n: 2, vfx: { kind: 'fire', colour: '#fb923c', power: 2, story: 'The two lowest cards rise from the caster\'s hand and burn to ash in a column of flame.' } },
+  doomsday: { kind: 'spell', name: '末日审判', cost: 5, rarity: 'epic', copies: 1, timing: 'cast', verb: 'destroy', who: 'allOpponents', n: 1, vfx: { kind: 'fire', colour: '#ef4444', power: 3, story: 'Meteors fall from above, one on each opponent\'s minion, crushing them one after another.' } },
+  soulSwap: { kind: 'spell', name: '灵魂互换', cost: 6, rarity: 'legendary', copies: 1, timing: 'cast', verb: 'swapHands', who: 'next', n: 1, vfx: { kind: 'light', colour: '#5eead4', power: 3, story: 'Both hands rise as two streams of light, cross in an arc over the table and settle in each other\'s place.' } },
 
-  wraith: { kind: 'minion', name: '怨灵', cost: 0, rarity: 'common', copies: 2, hp: 1, timing: 'lastWords', verb: 'draw', who: 'allPlayers', n: 1 },
-  ironGuard: { kind: 'minion', name: '铁壁守卫', cost: 3, rarity: 'common', copies: 2, hp: 3, timing: 'always', verb: 'guard', who: 'you', n: 1 },
-  stalker: { kind: 'minion', name: '追猎者', cost: 3, rarity: 'rare', copies: 2, hp: 2, timing: 'when', condition: { who: 'next', test: 'pass' }, verb: 'draw', who: 'them', n: 1 },
-  echoGolem: { kind: 'minion', name: '回声魔像', cost: 2, rarity: 'common', copies: 2, hp: 2, timing: 'when', condition: { who: 'you', test: 'pair' }, verb: 'draw', who: 'next', n: 1 },
-  scavenger: { kind: 'minion', name: '清道夫', cost: 3, rarity: 'rare', copies: 2, hp: 2, timing: 'trickEnd', verb: 'discardLowest', who: 'you', n: 1 },
-  shadowWalker: { kind: 'minion', name: '幽影行者', cost: 4, rarity: 'rare', copies: 2, hp: 2, timing: 'trickEnd', verb: 'noDraw', who: 'you', n: 1 },
-  selfDestructMech: { kind: 'minion', name: '自爆机甲', cost: 2, rarity: 'rare', copies: 2, hp: 1, timing: 'lastWords', verb: 'damage', who: 'allPlayers', n: 1 },
-  cursedPuppet: { kind: 'minion', name: '诅咒傀儡', cost: 2, rarity: 'common', copies: 2, hp: 2, timing: 'lastWords', verb: 'give', who: 'next', n: 1 },
-  abyssLord: { kind: 'minion', name: '深渊领主', cost: 7, rarity: 'legendary', copies: 1, hp: 4, timing: 'turnStart', verb: 'draw', who: 'allOpponents', n: 1 },
+  wraith: { kind: 'minion', name: '怨灵', cost: 0, rarity: 'common', copies: 2, hp: 1, timing: 'lastWords', verb: 'draw', who: 'allPlayers', n: 1, vfx: { kind: 'curse', colour: '#e2e8f0', power: 2, story: 'As it dies the ghost rises and wails; a card drifts from the deck to every player.' } },
+  ironGuard: { kind: 'minion', name: '铁壁守卫', cost: 3, rarity: 'common', copies: 2, hp: 3, timing: 'always', verb: 'guard', who: 'you', n: 1, vfx: { kind: 'light', colour: '#cbd5e1', power: 1, story: 'A shield shimmers up before it as it takes a strike meant for another.' } },
+  stalker: { kind: 'minion', name: '追猎者', cost: 3, rarity: 'rare', copies: 2, hp: 2, timing: 'when', condition: { who: 'next', test: 'pass' }, verb: 'draw', who: 'them', n: 1, vfx: { kind: 'shadow', colour: '#f87171', power: 1, story: 'As the next player passes, claws slash out of the dark at them; a card follows the slash into their hand.' } },
+  echoGolem: { kind: 'minion', name: '回声魔像', cost: 2, rarity: 'common', copies: 2, hp: 2, timing: 'when', condition: { who: 'you', test: 'pair' }, verb: 'draw', who: 'next', n: 1, vfx: { kind: 'light', colour: '#fbbf24', power: 1, story: 'The pair rings out in echoing copies; the echo carries a card from the deck to the next player.' } },
+  scavenger: { kind: 'minion', name: '清道夫', cost: 3, rarity: 'rare', copies: 2, hp: 2, timing: 'trickEnd', verb: 'discardLowest', who: 'you', n: 1, vfx: { kind: 'fire', colour: '#f97316', power: 1, story: 'At the trick\'s end it snatches its player\'s lowest card and tosses it into a burning bin.' } },
+  shadowWalker: { kind: 'minion', name: '幽影行者', cost: 4, rarity: 'rare', copies: 2, hp: 2, timing: 'trickEnd', verb: 'noDraw', who: 'you', n: 1, vfx: { kind: 'shadow', colour: '#64748b', power: 1, story: 'At the trick\'s end its player\'s seat fades into mist and the card drawn passes them by.' } },
+  selfDestructMech: { kind: 'minion', name: '自爆机甲', cost: 2, rarity: 'rare', copies: 2, hp: 1, timing: 'lastWords', verb: 'damage', who: 'allPlayers', n: 1, vfx: { kind: 'fire', colour: '#f59e0b', power: 3, story: 'Its countdown flashes red; the blast rolls over the table and strikes every minion.' } },
+  cursedPuppet: { kind: 'minion', name: '诅咒傀儡', cost: 2, rarity: 'common', copies: 2, hp: 2, timing: 'lastWords', verb: 'give', who: 'next', n: 1, vfx: { kind: 'curse', colour: '#a3a3a3', power: 1, story: 'Its strings snap; one jerks a card from its player\'s hand into the next player\'s.' } },
+  abyssLord: { kind: 'minion', name: '深渊领主', cost: 7, rarity: 'legendary', copies: 1, hp: 4, timing: 'turnStart', verb: 'draw', who: 'allOpponents', n: 1, vfx: { kind: 'fire', colour: '#b91c1c', power: 2, story: 'As its player\'s turn starts hellfire rises round it; a burning card falls from the deck to each opponent.' } },
 
-  snipe: { kind: 'secret', name: '致命狙击', cost: 2, rarity: 'common', copies: 2, timing: 'when', condition: { who: 'next', test: 'single' }, verb: 'draw', who: 'them', n: 2 },
-  oddCurse: { kind: 'secret', name: '奇数诅咒', cost: 1, rarity: 'common', copies: 2, timing: 'when', condition: { who: 'next', test: 'odd' }, verb: 'draw', who: 'them', n: 1 },
-  absoluteDefense: { kind: 'secret', name: '绝对防御', cost: 3, rarity: 'rare', copies: 2, timing: 'when', condition: { who: 'anyOpponent', test: 'bomb' }, verb: 'cancelPlay', who: 'them', n: 1 },
-  mirror: { kind: 'secret', name: '镜像反射', cost: 2, rarity: 'rare', copies: 2, timing: 'when', condition: { who: 'prev', test: 'targeted' }, verb: 'reflect', who: 'them', n: 1 },
-  deathTrap: { kind: 'secret', name: '绝命陷阱', cost: 3, rarity: 'epic', copies: 2, timing: 'when', condition: { who: 'anyOpponent', test: 'lastOne' }, verb: 'draw', who: 'them', n: 2 },
+  snipe: { kind: 'secret', name: '致命狙击', cost: 2, rarity: 'common', copies: 2, timing: 'when', condition: { who: 'next', test: 'single' }, verb: 'draw', who: 'them', n: 2, vfx: { kind: 'light', colour: '#ef4444', power: 1, story: 'A red sight settles on the single played; a shot, and two cards fly to its player.' } },
+  oddCurse: { kind: 'secret', name: '奇数诅咒', cost: 1, rarity: 'common', copies: 2, timing: 'when', condition: { who: 'next', test: 'odd' }, verb: 'draw', who: 'them', n: 1, vfx: { kind: 'curse', colour: '#a3e635', power: 1, story: 'A green sigil flares under the player; a chain pulls a card to them.' } },
+  absoluteDefense: { kind: 'secret', name: '绝对防御', cost: 3, rarity: 'rare', copies: 2, timing: 'when', condition: { who: 'anyOpponent', test: 'bomb' }, verb: 'cancelPlay', who: 'them', n: 1, vfx: { kind: 'light', colour: '#60a5fa', power: 2, story: 'A barrier rises before the bomb; it bounces off and its cards fly back into the hand they came from.' } },
+  mirror: { kind: 'secret', name: '镜像反射', cost: 2, rarity: 'rare', copies: 2, timing: 'when', condition: { who: 'prev', test: 'targeted' }, verb: 'reflect', who: 'them', n: 1, vfx: { kind: 'light', colour: '#e5e7eb', power: 2, story: 'A mirror pane stands before its player; the spell strikes it and turns back to its caster.' } },
+  deathTrap: { kind: 'secret', name: '绝命陷阱', cost: 3, rarity: 'epic', copies: 2, timing: 'when', condition: { who: 'anyOpponent', test: 'lastOne' }, verb: 'draw', who: 'them', n: 2, vfx: { kind: 'curse', colour: '#111827', power: 2, story: 'Black jaws close under the player left with one card; two cards are dragged to them.' } },
 
   // The curses: traps sprung by what a play's points (its highest card: A is 1, J 11, Q 12, K 13) or its number of cards are.
-  evenCurse: { kind: 'secret', name: '偶数诅咒', cost: 1, rarity: 'common', copies: 2, timing: 'when', condition: { who: 'next', test: 'even' }, verb: 'draw', who: 'them', n: 1 },
-  singleCurse: { kind: 'secret', name: '单数诅咒', cost: 1, rarity: 'common', copies: 2, timing: 'when', condition: { who: 'next', test: 'oddCount' }, verb: 'draw', who: 'them', n: 1 },
-  doubleCurse: { kind: 'secret', name: '双数诅咒', cost: 2, rarity: 'rare', copies: 2, timing: 'when', condition: { who: 'next', test: 'evenCount' }, verb: 'draw', who: 'them', n: 2 },
-  primeCurse: { kind: 'secret', name: '质数诅咒', cost: 2, rarity: 'rare', copies: 2, timing: 'when', condition: { who: 'next', test: 'prime' }, verb: 'draw', who: 'them', n: 2 },
-  compositeCurse: { kind: 'secret', name: '合数诅咒', cost: 2, rarity: 'rare', copies: 2, timing: 'when', condition: { who: 'next', test: 'composite' }, verb: 'draw', who: 'them', n: 2 },
-  royalCurse: { kind: 'secret', name: '人头诅咒', cost: 3, rarity: 'epic', copies: 1, timing: 'when', condition: { who: 'anyOpponent', test: 'royal' }, verb: 'draw', who: 'them', n: 2 },
-  runCurse: { kind: 'secret', name: '连号诅咒', cost: 3, rarity: 'epic', copies: 1, timing: 'when', condition: { who: 'anyOpponent', test: 'run' }, verb: 'draw', who: 'them', n: 3 },
+  evenCurse: { kind: 'secret', name: '偶数诅咒', cost: 1, rarity: 'common', copies: 2, timing: 'when', condition: { who: 'next', test: 'even' }, verb: 'draw', who: 'them', n: 1, vfx: { kind: 'curse', colour: '#22d3ee', power: 1, story: 'A cyan sigil flares under the player; a chain pulls a card to them.' } },
+  singleCurse: { kind: 'secret', name: '单数诅咒', cost: 1, rarity: 'common', copies: 2, timing: 'when', condition: { who: 'next', test: 'oddCount' }, verb: 'draw', who: 'them', n: 1, vfx: { kind: 'curse', colour: '#f472b6', power: 1, story: 'A pink sigil flares under the player; a chain pulls a card to them.' } },
+  doubleCurse: { kind: 'secret', name: '双数诅咒', cost: 2, rarity: 'rare', copies: 2, timing: 'when', condition: { who: 'next', test: 'evenCount' }, verb: 'draw', who: 'them', n: 2, vfx: { kind: 'curse', colour: '#fb7185', power: 2, story: 'A crimson sigil flares under the player; two chains pull two cards to them.' } },
+  primeCurse: { kind: 'secret', name: '质数诅咒', cost: 2, rarity: 'rare', copies: 2, timing: 'when', condition: { who: 'next', test: 'prime' }, verb: 'draw', who: 'them', n: 2, vfx: { kind: 'curse', colour: '#facc15', power: 2, story: 'A golden sigil of primes flares under the player; two cards are pulled to them.' } },
+  compositeCurse: { kind: 'secret', name: '合数诅咒', cost: 2, rarity: 'rare', copies: 2, timing: 'when', condition: { who: 'next', test: 'composite' }, verb: 'draw', who: 'them', n: 2, vfx: { kind: 'curse', colour: '#fb923c', power: 2, story: 'An orange sigil flares under the player; two cards are pulled to them.' } },
+  royalCurse: { kind: 'secret', name: '人头诅咒', cost: 3, rarity: 'epic', copies: 1, timing: 'when', condition: { who: 'anyOpponent', test: 'royal' }, verb: 'draw', who: 'them', n: 2, vfx: { kind: 'curse', colour: '#c084fc', power: 2, story: 'A crowned sigil flares under the player; two cards are pulled to them.' } },
+  runCurse: { kind: 'secret', name: '连号诅咒', cost: 3, rarity: 'epic', copies: 1, timing: 'when', condition: { who: 'anyOpponent', test: 'run' }, verb: 'draw', who: 'them', n: 3, vfx: { kind: 'curse', colour: '#ef4444', power: 3, story: 'A chain of sigils lights along the run; three cards are pulled to its player.' } },
 
   // The paradoxes: spells that turn a rule round till their caster's next turn.
-  parityParadox: { kind: 'spell', name: '奇偶悖论', cost: 1, rarity: 'common', copies: 2, timing: 'cast', verb: 'swapParity', who: 'allPlayers', n: 1, isLasting: true },
-  countParadox: { kind: 'spell', name: '单双悖论', cost: 1, rarity: 'common', copies: 2, timing: 'cast', verb: 'swapCount', who: 'allPlayers', n: 1, isLasting: true },
-  orderParadox: { kind: 'spell', name: '大小悖论', cost: 3, rarity: 'rare', copies: 2, timing: 'cast', verb: 'invertOrder', who: 'allPlayers', n: 1, isLasting: true },
-  causeParadox: { kind: 'spell', name: '因果悖论', cost: 4, rarity: 'epic', copies: 1, timing: 'cast', verb: 'winnerDraws', who: 'allPlayers', n: 2, isLasting: true },
-  allParadox: { kind: 'spell', name: '万象悖论', cost: 6, rarity: 'legendary', copies: 1, timing: 'cast', verb: 'allRules', who: 'allPlayers', n: 1, isLasting: true },
+  parityParadox: { kind: 'spell', name: '奇偶悖论', cost: 1, rarity: 'common', copies: 2, timing: 'cast', verb: 'swapParity', who: 'allPlayers', n: 1, isLasting: true, vfx: { kind: 'time', colour: '#86efac', power: 1, story: 'Odd and even glyphs trade places round the table and fold into a green ring that lasts the rule.' } },
+  countParadox: { kind: 'spell', name: '单双悖论', cost: 1, rarity: 'common', copies: 2, timing: 'cast', verb: 'swapCount', who: 'allPlayers', n: 1, isLasting: true, vfx: { kind: 'time', colour: '#5eead4', power: 1, story: 'One card\'s image splits in two and merges again, leaving a teal ring that lasts the rule.' } },
+  orderParadox: { kind: 'spell', name: '大小悖论', cost: 3, rarity: 'rare', copies: 2, timing: 'cast', verb: 'invertOrder', who: 'allPlayers', n: 1, isLasting: true, vfx: { kind: 'time', colour: '#fbbf24', power: 2, story: 'A stair of glyphs loops into itself round the table, leaving an amber ring that lasts the rule.' } },
+  causeParadox: { kind: 'spell', name: '因果悖论', cost: 4, rarity: 'epic', copies: 1, timing: 'cast', verb: 'winnerDraws', who: 'allPlayers', n: 2, isLasting: true, vfx: { kind: 'time', colour: '#fb7185', power: 2, story: 'A serpent ring of glyphs eats its tail round the table; it lasts the rule, and at each trick\'s end it feeds the winner.' } },
+  allParadox: { kind: 'spell', name: '万象悖论', cost: 6, rarity: 'legendary', copies: 1, timing: 'cast', verb: 'allRules', who: 'allPlayers', n: 1, isLasting: true, vfx: { kind: 'time', colour: '#f8fafc', power: 3, story: 'Every paradox\'s glyphs wheel round the table at once and settle into one white ring that lasts the rule.' } },
 }
 
 export const SKILLS = Object.fromEntries(Object.entries(CARDS).map(([k, c]) => [k, { ...c, text: abilityText(c) }])) as Record<SkillKey, SkillInfo>
