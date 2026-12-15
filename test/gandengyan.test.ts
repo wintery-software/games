@@ -736,3 +736,23 @@ describe('the rules in force', () => {
   })
 })
 
+
+describe('a deal\'s cards', () => {
+  test('a deal plays its cards as they stood at its deal, kept with the table; the next deal as they stand then', () => {
+    const was = SKILLS.stalker
+    try {
+      const t = new Table({ rnd: seeded(5) })
+      t.setSize(3)
+      t.deal()
+      SKILLS.stalker = { ...was, cost: 9 }
+      expect(t.card('stalker').cost).toBe(was.cost)
+      // Kept so, the table brought back (as its room does after a restart).
+      expect(new Table({}, t.state()).card('stalker').cost).toBe(was.cost)
+      for (let i = 0; i < 2000 && t.phase === 'play'; i++) playBot(t, t.turn)
+      t.deal()
+      expect(t.card('stalker').cost).toBe(9)
+    } finally {
+      SKILLS.stalker = was
+    }
+  })
+})

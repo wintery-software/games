@@ -2,6 +2,7 @@
 // worker/gandengyan.ts). (The page's end of making one and going back to it: online.ts.)
 
 import type { Phase, Snap, TableEvent } from './game'
+import type { SkillSet } from './skills'
 
 export type ToTable =
   /** Ready for the next deal. */
@@ -50,8 +51,9 @@ export type Info = {
 }
 
 export type FromTable =
-  | { t: 'hello'; snap: Snap; info: Info }
-  | { t: 'play'; events: TableEvent[]; info: Info }
+  /** `skills`: the cards as the deal under way plays them (on hello, and with a deal's play), to be shown so (showSkills). */
+  | { t: 'hello'; snap: Snap; info: Info; skills?: SkillSet }
+  | { t: 'play'; events: TableEvent[]; info: Info; skills?: SkillSet }
   | { t: 'info'; info: Info }
   | { t: 'error'; code: 'missing' | 'replaced' }
   /** The player's account is sat at another table still: its page. `later`: that seat is given up, but only once the round there is over. */

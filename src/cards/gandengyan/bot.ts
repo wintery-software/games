@@ -7,7 +7,6 @@
 import type { Card } from '../deck'
 import { isSkill, isWild, readAs, value, type Combo, type Kind, type Piece, type Rule, type Skill, type Table } from './game'
 import { isRule } from './ability'
-import { SKILLS } from './skills'
 
 /** A hand's playing cards: the natural ones by value (index: value, 3 to 15), and its jokers. */
 type Held = { by: Card[][]; wild: Card[] }
@@ -140,7 +139,7 @@ export function botMove(table: Table, s: number): Card[] | null {
  * and how things stand: a minion or a trap is good to have down, the dearer the better; a spell by its verb.
  */
 function castWorth(table: Table, s: number, card: Skill) {
-  const a = SKILLS[card.skill]
+  const a = table.card(card.skill)
   if (a.kind !== 'spell') return 40 + 5 * a.cost
   const hand = table.hands[s]
   const left = table.cardsLeft(s)
@@ -204,7 +203,7 @@ export function botCast(table: Table, s: number): Skill | null {
   for (const c of table.hands[s]) {
     if (!isSkill(c) || !table.canCast(s, c.id)) continue
     // (Of two as good, the dearer: the cheap one may still be cast after it.)
-    const worth = castWorth(table, s, c) + SKILLS[c.skill].cost / 100
+    const worth = castWorth(table, s, c) + table.card(c.skill).cost / 100
     if (worth > most) {
       most = worth
       best = c

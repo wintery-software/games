@@ -3,14 +3,14 @@ import { PlayIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
-import CardBuilder, { Face } from '@/components/CardBuilder'
+import CardBuilder, { dataLine, Face } from '@/components/CardBuilder'
 import GandengyanStage, { type StageHandle } from '@/components/GandengyanStage'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
-import { DESIGNS, designText, type Design } from '@/cards/gandengyan/design'
-import { preview } from '@/cards/gandengyan/preview'
+import { BLANK, DESIGNS, designText, type Design } from '@/cards/gandengyan/design'
+import { dummyInfo, preview } from '@/cards/gandengyan/preview'
 import { SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type SkillInfo, type SkillKey, type SkillKind } from '@/cards/gandengyan/skills'
 import type { VfxKind } from '@/cards/gandengyan/vfx'
 import { bombSound, cardFlySound, minionLandSound, setSound, trapBannerSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
@@ -36,6 +36,13 @@ function tryOn(key: SkillKey, d: Design) {
   const { condition: _c, hp: _h, isLasting: _l, ...base } = ORIGINAL.get(key)!
   const { picture: _p, ...parts } = d
   SKILLS[key] = { ...base, ...parts, text: designText(d) }
+}
+
+/** The card a preview's dummy minion stands in for, shown as the dummy (its face as the page draws it) till the next preview, and the card as it was. */
+let standing: { key: SkillKey; was: SkillInfo } | null = null
+function unstand() {
+  if (standing) SKILLS[standing.key] = standing.was
+  standing = null
 }
 
 /** The sounds the table makes, each alone. */
@@ -78,9 +85,25 @@ export default function CardManager() {
     if (!DEV_PANEL_ENABLED) go('/cards/')
   }, [])
   useEffect(() => setSound(hasSound), [hasSound])
+  const designOf = (k: SkillKey | 'new') => (k === 'new' ? BLANK : DESIGNS[k])
+  /** The card written into the deck (scripts/cards.mjs), and the game here playing it so from now. */
+  const save = async () => {
+    if (loaded === 'new') return false
+    try {
+      const r = await fetch(`/api/cards/${loaded}`, { method: 'POST', body: dataLine(design) })
+      if (!r.ok) return false
+    } catch {
+      return false
+    }
+    DESIGNS[loaded] = design
+    tryOn(loaded, design)
+    ORIGINAL.set(loaded, SKILLS[loaded])
+    return true
+  }
   // The cards put back as the game has them, as the page goes.
   useEffect(
     () => () => {
+      unstand()
       for (const [k, info] of ORIGINAL) SKILLS[k] = info
       ORIGINAL.clear()
     },
@@ -92,9 +115,14 @@ export default function CardManager() {
     const st = stage.current
     if (!st?.room) return
     const key = loaded === 'new' ? design.picture : loaded
+    unstand()
     tryOn(key, design)
     try {
       const p = preview(key, size)
+      if (p.dummy) {
+        standing = { key: p.dummy, was: SKILLS[p.dummy] }
+        SKILLS[p.dummy] = dummyInfo(p.dummy)
+      }
       setError(p.hasActed ? '' : '这张卡在几局内都没有生效')
       window.clearTimeout(timer.current)
       setSeat(p.caster)
@@ -107,9 +135,9 @@ export default function CardManager() {
   }
   useEffect(() => () => window.clearTimeout(timer.current), [])
 
-  const choose = (k: SkillKey) => {
+  const choose = (k: SkillKey | 'new') => {
     setLoaded(k)
-    setDesign(DESIGNS[k])
+    setDesign(designOf(k))
   }
   const shown = SKILL_KEYS.filter((k) => kind === 'all' || SKILLS[k].kind === kind)
 
@@ -157,12 +185,18 @@ export default function CardManager() {
                   className={`rounded-[10px] p-1 ${loaded === k ? 'bg-sky-300' : 'bg-transparent'}`}
                   onClick={() => choose(k)}
                 >
-                  <Face design={DESIGNS[k]} />
+                  <Face design={designOf(k)} />
                 </button>
               ))}
             </div>
           </div>
-          <CardBuilder design={design} loaded={loaded} onDesign={setDesign} onLoad={setLoaded} />
+          <CardBuilder
+            design={design}
+            loaded={loaded}
+            onDesign={setDesign}
+            onLoad={choose}
+            onSave={save}
+          />
         </section>
       </div>
     </div>
