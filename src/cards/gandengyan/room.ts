@@ -545,14 +545,14 @@ export class GandengyanRoom {
     return this.project((place === 'right' ? 1 : -1) * L.side.held, 0, L.side.along.held ?? this.rows.side)
   }
 
-  /** The middle of a minion on the table, on the screen (null: none with this id). */
+  /** The far edge of a minion on the table, on the screen (null: none with this id): what it lost is told there, the card itself left to be seen. */
   minionSpot(id: number): Spot | null {
     let out: Spot | null = null
     this.snap?.boards.forEach((board, seat) =>
       board.forEach((m, i) => {
         if (m.id !== id) return
         const p = this.poseOf({ at: 'board', seat, i }).p
-        out = this.project(p.x, p.y, p.z)
+        out = this.project(p.x, p.y, p.z - (CARD_H * TOKEN) / 2)
       }),
     )
     return out

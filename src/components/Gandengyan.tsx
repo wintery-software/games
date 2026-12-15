@@ -81,6 +81,11 @@ function Energy({ n, lit }: { n: number; lit?: boolean }) {
 /** How long a word of news floats over the table (ms; as the float-up animation, global.css), and how far over the one before a second at the same place is (px). */
 const NEWS_MS = 1600
 const NEWS_STEP_PX = 48
+/** Its middle is kept this far from the screen's sides (px): half the longest word's pill, and a margin. */
+const NEWS_IN = 64
+/** And this far from its top, as it rises (px): where those over it would not fit, they go under it. */
+const NEWS_TOP = 50
+const newsTop = (y: number, row: number) => (y - row * NEWS_STEP_PX >= NEWS_TOP ? y - row * NEWS_STEP_PX : Math.max(NEWS_TOP, y) + row * NEWS_STEP_PX)
 
 /** A word of news (news.ts) floating where it happened. */
 type Floating = News & { key: number; at: Spot; row: number }
@@ -329,9 +334,9 @@ export default function Gandengyan() {
     const r = room.current
     if (r && news.length) {
       const adds = news.map((n) => {
-        // (The energy a play brought the player: over their energy's own pill.)
+        // (The energy a play brought the player: over their energy's own pill; held sideways, beside it, clear of the tag over it.)
         const pill = n.tone === 'energy' && n.seat === seat ? energyPill.current?.getBoundingClientRect() : null
-        const at = pill ? { x: pill.x + pill.width / 2, y: pill.y - 28 } : ((n.minion !== undefined ? r.minionSpot(n.minion) : null) ?? r.seatSpot(n.seat))
+        const at = pill ? (isLandscapePhone() ? { x: pill.x - 44, y: pill.y + pill.height / 2 + 6 } : { x: pill.x + pill.width / 2, y: pill.y - 28 }) : ((n.minion !== undefined ? r.minionSpot(n.minion) : null) ?? r.seatSpot(n.seat))
         const key = ++newsKey.current
         window.setTimeout(() => setFloating((f) => f.filter((x) => x.key !== key)), NEWS_MS)
         return { ...n, key, at }
@@ -737,7 +742,7 @@ export default function Gandengyan() {
 
         {/* The news: a word over whom it happened to, rising and gone. */}
         {floating.map((f) => (
-          <div key={f.key} className="float-up pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: f.at.x, top: f.at.y - f.row * NEWS_STEP_PX }} aria-hidden>
+          <div key={f.key} className="float-up pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `clamp(${NEWS_IN}px, ${f.at.x}px, calc(100% - ${NEWS_IN}px))`, top: newsTop(f.at.y, f.row) }} aria-hidden>
             <Pill className="tabular-nums"><span className={`inline-flex items-center gap-0.5 ${NEWS_TONE[f.tone]}`}>
                 {f.tone === 'energy' && <HugeiconsIcon icon={FlashIcon} size={14} strokeWidth={2.4} aria-hidden />}
                 {f.text}
