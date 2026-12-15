@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { readFileSync } from 'node:fs'
 
 import { botMove, largestPlay, options, playBot, playsOf } from '../src/cards/gandengyan/bot'
 import { type Card, type Rank } from '../src/cards/deck'
@@ -6,6 +7,7 @@ import { seeded } from '../src/shared/random'
 import { BASE, DECK_SIZE, HAND, Table, beats, hidden, hiddenEvent, inOrder, isSkill, newDeck, readAs, readings, sortHand, value, type Combo, type Piece, type Rule } from '../src/cards/gandengyan/game'
 import { ENERGY_MAX, SKILLS, SKILL_KEYS, isSkillKey, type SkillKey } from '../src/cards/gandengyan/skills'
 import { measure } from '../src/cards/gandengyan/balance'
+import { ANSWERS, isRule } from '../src/cards/gandengyan/ability'
 import { DESIGNS, WEIGHTS, designText, worth } from '../src/cards/gandengyan/design'
 
 let nextId = 1000
@@ -320,7 +322,8 @@ describe('the skill cards', () => {
     expect(play(t, 1, '9')).toBe(false)
     cast(t, 1, 'lawBreak')
     expect(play(t, 1, '9')).toBe(true)
-    expect(t.hasLeeway).toBe(false)
+    expect(t.rule.isLoose).toBeFalsy()
+    expect(t.snap().inForce).toEqual([])
   })
 
   test('混沌漩涡 hands every hand to the next player', () => {
@@ -493,14 +496,14 @@ describe('the secrets', () => {
     withSecret(t, 0, 'doubleCurse')
     cast(t, 0, 'parityParadox')
     cast(t, 0, 'countParadox')
-    expect(t.paradoxes).toEqual(['parityParadox', 'countParadox'])
+    expect(t.snap().inForce).toEqual(['parityParadox', 'countParadox'])
     play(t, 0, '4')
     play(t, 1, '5')
     // 5 counts as even, one card as an even number of cards: 1 + 2.
     expect(t.hands[1]).toHaveLength(3 + 3)
-    expect(t.paradoxes).toHaveLength(2)
+    expect(t.snap().inForce).toHaveLength(2)
     t.pass(2)
-    expect(t.paradoxes).toEqual([])
+    expect(t.snap().inForce).toEqual([])
   })
 
   test('大小悖论: to follow, the same kind one lower', () => {
@@ -646,6 +649,26 @@ describe('the robots', () => {
 describe('the card editor', () => {
   test("every card's parts write its text", () => {
     for (const k of SKILL_KEYS) expect([k, designText(DESIGNS[k])]).toEqual([k, SKILLS[k].text])
+  })
+
+  test('the table and the robots name no card: every card is data', () => {
+    for (const file of ['game.ts', 'bot.ts']) {
+      const code = readFileSync(`src/cards/gandengyan/${file}`, 'utf8')
+      for (const k of SKILL_KEYS) expect([file, k, code.includes(`'${k}'`)]).toEqual([file, k, false])
+    }
+  })
+
+  test("every card's parts fit together", () => {
+    for (const k of SKILL_KEYS) {
+      const c = SKILLS[k]
+      if (c.who === 'them') expect([k, !!c.condition]).toEqual([k, true])
+      if (c.timing === 'when') expect([k, !!c.condition]).toEqual([k, true])
+      if (c.condition) expect([k, c.timing]).toEqual([k, 'when'])
+      if (ANSWERS.includes(c.verb)) expect([k, c.kind]).toEqual([k, 'secret'])
+      if (isRule(c.verb)) expect([k, c.kind, c.timing]).toEqual([k, 'spell', 'cast'])
+      if (c.timing === 'cast') expect([k, c.kind]).toEqual([k, 'spell'])
+      if (c.kind === 'minion') expect([k, c.hp! > 0]).toEqual([k, true])
+    }
   })
 
   test('robot play measures, and a worth for every card', () => {

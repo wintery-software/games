@@ -356,7 +356,7 @@ export default function Gandengyan() {
     const p = snap.played[snap.lead]
     return p && p !== 'pass' ? p.combo : null
   }, [snap, seat])
-  const isLoose = !!snap?.hasLeeway
+  const isLoose = !!snap && !!ruleOf(snap).isLoose
   const isInverted = !!snap && !!ruleOf(snap).isInverted
   const rule = useMemo(() => ({ isLoose, isInverted }), [isLoose, isInverted])
   const hints = useMemo(() => (myTurn ? playsOf(hand, against, rule) : []), [myTurn, hand, against, rule])
@@ -582,8 +582,8 @@ export default function Gandengyan() {
           </Pill>
         )}
         {snap && live && snap.times > 1 && <Pill className="tabular-nums">×{Math.min(snap.times, CAP)}</Pill>}
-        {/* The paradoxes in force. */}
-        {snap && live && snap.paradoxes?.map((k) => <Pill key={k}>{SKILLS[k].name}</Pill>)}
+        {/* The cards whose rules are in force. */}
+        {snap && live && snap.inForce?.map((k) => <Pill key={k}>{SKILLS[k].name}</Pill>)}
         {chips !== null && <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />}
         {mine !== null && (
           <Pill className="rise tabular-nums">
