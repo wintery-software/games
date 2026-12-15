@@ -197,6 +197,8 @@ export default function Blackjack() {
     if (!c || sideways) return
     let size = ''
     const ro = new ResizeObserver(() => {
+      // Not laid out (the table behind a question, at another table already): no height of theirs, not the whole screen's.
+      if (!c.offsetHeight) return
       const now = `${innerWidth}x${innerHeight}`
       if (now !== size) (size = now), (footRef.current = 0)
       const foot = Math.ceil(innerHeight - c.getBoundingClientRect().top)
