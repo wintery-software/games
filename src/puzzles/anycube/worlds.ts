@@ -59,7 +59,7 @@ export const WORLDS: World[] = [
     below: 'mist',
   },
   {
-    name: '熔岩',
+    name: '岩浆',
     surface: 'obsidian',
     color: '#ffffff',
     roughness: 1,
