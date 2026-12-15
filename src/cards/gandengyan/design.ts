@@ -7,7 +7,7 @@ import { abilityText, isRule, type Condition, type Rule, type Test, type Verb, t
 import { SKILL_KEYS, SKILLS, type Rarity, type SkillCard, type SkillKey } from './skills'
 
 /** A card as the editor holds it: a card of the deck's, but for how many copies, with the picture it borrows. */
-export type Design = Omit<SkillCard, 'copies'> & { picture: SkillKey }
+export type Design = Omit<SkillCard, 'copies' | 'vfx'> & { picture: SkillKey }
 
 /** The verbs worth a weight of their own, not reckoned in cards. */
 export type Special = Rule | 'reverse' | 'passHands' | 'guard' | 'cancelPlay' | 'reflect'
@@ -195,7 +195,7 @@ export function worth(d: Design, w: Weights, m: Measures): Worth {
 
 export const DESIGNS = Object.fromEntries(
   SKILL_KEYS.map((k) => {
-    const { copies: _, text: __, ...card } = SKILLS[k]
+    const { copies: _, text: __, vfx: ___, ...card } = SKILLS[k]
     return [k, { ...card, picture: k }]
   }),
 ) as Record<SkillKey, Design>
