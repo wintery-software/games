@@ -9,7 +9,7 @@
 import { CARD_H, CARD_R, CARD_W, rounded } from '../art'
 import { FavouriteIcon, FlashIcon } from '@hugeicons/core-free-icons'
 import { seeded } from '@/shared/random'
-import { KEYWORDS, SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type Rarity, type SkillKey, type SkillKind } from './skills'
+import { KEYWORDS, SKILL_KEYS, TERMS, SKILL_KIND_NAME, SKILLS, type Rarity, type SkillKey, type SkillKind } from './skills'
 
 type G = CanvasRenderingContext2D
 
@@ -38,22 +38,52 @@ const GROUND = 33
 export const BADGE_IN = 8.4
 const BADGE_R = 6.2
 
-/** Text broken into lines no wider than `maxW`, no line starting with a stop. */
-function broken(g: G, text: string, maxW: number) {
-  const lines: string[] = []
-  let line = ''
-  for (const ch of text) {
-    if (line && g.measureText(line + ch).width > maxW && !'，。：；、'.includes(ch)) {
-      lines.push(line)
-      line = ch.trim()
-    } else line += ch
+/** A piece of a card's text that does not break: a character, or a term or keyword printed in bold. */
+type Piece = { text: string; style: 'plain' | 'term' | 'keyword' }
+
+const TEXT_FONT = { plain: `500 4.1px ${FONT}`, term: `800 4.1px ${FONT}`, keyword: `800 4.1px ${FONT}` }
+
+/** A card's text in pieces: the keyword it opens with (遗言), the terms (TERMS), and every other character alone. */
+function pieces(text: string): Piece[] {
+  const out: Piece[] = []
+  const keyword = KEYWORDS.find((k) => text.startsWith(`${k} `))
+  if (keyword) {
+    out.push({ text: keyword, style: 'keyword' }, { text: '\u3000', style: 'plain' })
+    text = text.slice(keyword.length + 1)
   }
-  if (line) lines.push(line)
+  for (let i = 0; i < text.length; ) {
+    const term = TERMS.find((t) => text.startsWith(t, i))
+    out.push(term ? { text: term, style: 'term' } : { text: text[i], style: 'plain' })
+    i += term ? term.length : 1
+  }
+  return out
+}
+
+function widthOf(g: G, line: Piece[]) {
+  let w = 0
+  for (const p of line) {
+    g.font = TEXT_FONT[p.style]
+    w += g.measureText(p.text).width
+  }
+  return w
+}
+
+/** Pieces broken into lines no wider than `maxW`, no line starting with a stop or a space. */
+function broken(g: G, text: Piece[], maxW: number) {
+  const lines: Piece[][] = []
+  let line: Piece[] = []
+  for (const p of text) {
+    if (line.length && widthOf(g, [...line, p]) > maxW && !'，。：；、'.includes(p.text)) {
+      lines.push(line)
+      line = p.text.trim() ? [p] : []
+    } else line.push(p)
+  }
+  if (line.length) lines.push(line)
   return lines
 }
 
 /** The same in as few lines, as even as they can be: no word or two left alone on the last. */
-function wrap(g: G, text: string, maxW: number) {
+function wrap(g: G, text: Piece[], maxW: number) {
   let lines = broken(g, text, maxW)
   for (let w = maxW * 0.96; w > maxW * 0.5; w -= maxW * 0.04) {
     const tighter = broken(g, text, w)
@@ -1341,31 +1371,19 @@ export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
   g.fillText(info.name, mid, 60.6)
   g.fillStyle = ink
   g.fillRect(mid - 7, 66.4, 14, 0.6)
-  // What it does; a keyword it opens with (遗言) in bold, in the rarity's ink.
-  g.font = `500 4.1px ${FONT}`
-  const keyword = KEYWORDS.find((k) => info.text.startsWith(`${k} `))
-  const lines = wrap(g, keyword ? `${keyword}\u3000${info.text.slice(keyword.length + 1)}` : info.text, CARD_W - 12)
+  // What it does: a keyword it opens with (遗言) in bold in the rarity's ink, the terms in bold white.
+  const lines = wrap(g, pieces(info.text), CARD_W - 12)
   const top = lines.length > 2 ? 71.6 : 73
-  lines.forEach((text, i) => {
-    const y = top + i * 5.5
-    if (i || !keyword) {
-      g.fillStyle = '#cbd5e1'
-      g.fillText(text, mid, y)
-      return
+  const shade = { plain: '#cbd5e1', term: WHITE, keyword: ink }
+  g.textAlign = 'left'
+  lines.forEach((line, i) => {
+    let x = mid - widthOf(g, line) / 2
+    for (const p of line) {
+      g.font = TEXT_FONT[p.style]
+      g.fillStyle = shade[p.style]
+      g.fillText(p.text, x, top + i * 5.5)
+      x += g.measureText(p.text).width
     }
-    const rest = text.slice(keyword.length)
-    g.font = `800 4.1px ${FONT}`
-    const kw = g.measureText(keyword).width
-    g.font = `500 4.1px ${FONT}`
-    const rw = g.measureText(rest).width
-    g.textAlign = 'left'
-    g.font = `800 4.1px ${FONT}`
-    g.fillStyle = ink
-    g.fillText(keyword, mid - (kw + rw) / 2, y)
-    g.font = `500 4.1px ${FONT}`
-    g.fillStyle = '#cbd5e1'
-    g.fillText(rest, mid - (kw + rw) / 2 + kw, y)
-    g.textAlign = 'center'
   })
   g.restore()
 }

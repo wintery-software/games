@@ -80,6 +80,9 @@ export const RARITY_NAME: Record<Rarity, string> = { common: '普通', rare: '�
 /** The words a card's text may open with, for what a minion does as it goes (遗言): printed in bold. */
 export const KEYWORDS = ['遗言'] as const
 
+/** The values a card's text tests a play for (which 牌型, which 点数 or 张数, which way round): printed in bold. */
+export const TERMS = ['单张', '对子', '顺子', '连对', '炸弹', '奇数', '偶数', '单数', '双数', '质数', '合数', '小一级', 'J', 'Q', 'K'] as const
+
 /** The most energy a player may hold. */
 export const ENERGY_MAX = 10
 
