@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { BotIcon, FlashIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { BotIcon, FavouriteIcon, FlashIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass/index'
@@ -687,8 +687,10 @@ export default function Gandengyan() {
             const m = snap.boards[s]?.find((x) => x.id === id)
             if (!m) return null
             return (
-              <span key={id} className="pointer-events-none absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-rose-500 font-num text-[13px] leading-none font-bold text-white" style={{ left: spot.x, top: spot.y }} aria-label={`${SKILLS[m.skill].name} 生命 ${m.hp}`}>
-                {m.hp}
+              // Its health now, on the heart printed on its card.
+              <span key={id} className="pointer-events-none absolute flex size-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center font-num text-[12px] leading-none font-bold text-white" style={{ left: spot.x, top: spot.y }} aria-label={`${SKILLS[m.skill].name} 生命 ${m.hp}`}>
+                <HugeiconsIcon icon={FavouriteIcon} size={24} strokeWidth={2} className="absolute inset-0 fill-rose-500 text-slate-950" />
+                <span className="relative">{m.hp}</span>
               </span>
             )
           })}

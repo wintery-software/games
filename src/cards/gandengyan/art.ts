@@ -7,6 +7,7 @@
 // The pictures are flat drawings, each by its own painter (PICTURES): the people in them are plain bean figures.
 
 import { CARD_H, CARD_R, CARD_W, rounded } from '../art'
+import { FavouriteIcon, FlashIcon } from '@hugeicons/core-free-icons'
 import { seeded } from '@/shared/random'
 import { RARITY_NAME, SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type Rarity, type SkillKey, type SkillKind } from './skills'
 
@@ -24,6 +25,8 @@ const RED = '#fb7185'
 const FONT = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif'
 /** Energy's colour, on a card's cost and on the page. */
 export const ENERGY_INK = '#fde047'
+/** The energy crystal's lines and lightning, on ENERGY_INK. */
+const ENERGY_DEEP = '#f59e0b'
 /** A minion's health. */
 export const HEALTH_INK = '#f43f5e'
 export const RARITY_INK: Record<Rarity, string> = { common: '#cbd5e1', rare: '#60a5fa', epic: '#c084fc', legendary: '#fbbf24' }
@@ -732,15 +735,61 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
   },
 }
 
-/** A disc with a number on it: a card's cost or a minion's health. */
-function badge(g: G, x: number, y: number, n: number, fill: string, ink: string) {
-  disc(g, x, y, BADGE_R, STOCK)
-  disc(g, x, y, BADGE_R - 0.9, fill)
+
+/** An icon of the site's set (Hugeicons, drawn on a 24 × 24 grid) as a path, `size` wide, centred on x, y. */
+function iconPath(icon: typeof FlashIcon, x: number, y: number, size: number) {
+  const path = new Path2D()
+  const k = size / 24
+  const at = new DOMMatrix().translate(x - size / 2, y - size / 2).scale(k)
+  for (const [, attrs] of icon) path.addPath(new Path2D((attrs as { d: string }).d), at)
+  return path
+}
+
+/** The six corners of an upright hexagon of radius r round x, y. */
+function hexagon(x: number, y: number, r: number) {
+  const path = new Path2D()
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI / 3) * i - Math.PI / 2
+    path[i ? 'lineTo' : 'moveTo'](x + r * Math.cos(a), y + r * Math.sin(a))
+  }
+  path.closePath()
+  return path
+}
+
+function number(g: G, n: number, x: number, y: number, ink: string, size: number) {
   g.fillStyle = ink
-  g.font = `800 7.4px Inter, ${FONT}`
+  g.font = `800 ${size}px Inter, ${FONT}`
   g.textAlign = 'center'
   g.textBaseline = 'middle'
-  g.fillText(String(n), x, y + 0.45)
+  g.fillText(String(n), x, y + size * 0.06)
+}
+
+/** The cost: an energy crystal, a hexagon with the lightning of the energy icon in it, and the number on that. */
+function cost(g: G, x: number, y: number, n: number) {
+  const r = BADGE_R + 1
+  g.lineJoin = 'round'
+  g.fillStyle = STOCK
+  g.fill(hexagon(x, y, r + 0.9))
+  g.fillStyle = ENERGY_INK
+  g.fill(hexagon(x, y, r))
+  g.strokeStyle = ENERGY_DEEP
+  g.lineWidth = 0.5
+  g.stroke(hexagon(x, y, r - 1.3))
+  g.fillStyle = ENERGY_DEEP
+  g.fill(iconPath(FlashIcon, x, y, r * 2.1))
+  number(g, n, x, y, INK, 8)
+}
+
+/** A minion's health: a heart (the site's heart icon, filled), the number on it. */
+function health(g: G, x: number, y: number, n: number) {
+  const heart = iconPath(FavouriteIcon, x, y + 0.4, BADGE_R * 2.5)
+  g.lineJoin = 'round'
+  g.strokeStyle = STOCK
+  g.lineWidth = 1.8
+  g.stroke(heart)
+  g.fillStyle = HEALTH_INK
+  g.fill(heart)
+  number(g, n, x, y - 0.2, WHITE, 7)
 }
 
 /** A skill card's face (rounded corners clear), to fit a canvas of w × h px. */
@@ -784,8 +833,8 @@ export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
   g.stroke()
 
   // On the picture's corners: the cost, and a minion's health.
-  badge(g, BADGE_IN, BADGE_IN, info.cost, ENERGY_INK, INK)
-  if (info.hp) badge(g, CARD_W - BADGE_IN, BADGE_IN, info.hp, HEALTH_INK, WHITE)
+  cost(g, BADGE_IN, BADGE_IN, info.cost)
+  if (info.hp) health(g, CARD_W - BADGE_IN, BADGE_IN, info.hp)
   const name = [...info.name]
 
   // Under it, on the card's middle: the rarity and the kind, the name, and what it does.
