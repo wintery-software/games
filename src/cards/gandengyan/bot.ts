@@ -97,10 +97,13 @@ export function options(table: Table, s: number): Card[][] {
 
 const wildsIn = (cards: readonly Card[]) => cards.filter(isWild).length
 
-/** The fewest playing cards any other player holds. */
+/** How many cards another's hand holds, all a player may know of it (not how many are playing cards). */
+const heldBy = (table: Table, t: number) => table.hands[t].length
+
+/** The fewest cards any other player holds. */
 function fewestOthers(table: Table, s: number) {
   let n = Infinity
-  for (let t = 0; t < table.size; t++) if (t !== s) n = Math.min(n, table.cardsLeft(t))
+  for (let t = 0; t < table.size; t++) if (t !== s) n = Math.min(n, heldBy(table, t))
   return n
 }
 
@@ -145,7 +148,7 @@ function castWorth(table: Table, s: number, card: Skill) {
   const foes = seats.filter((t) => t !== s)
   const isSelf = seats.includes(s)
   /** One it reaches is nearly out. */
-  const pressing = foes.some((t) => table.cardsLeft(t) <= 2) ? 20 : 0
+  const pressing = foes.some((t) => heldBy(table, t) <= 2) ? 20 : 0
   const count = (of: (t: number) => number, among: readonly number[]) => among.reduce((n, t) => n + of(t), 0)
   const minions = count((t) => table.boards[t].length, foes) - (isSelf ? table.boards[s].length : 0)
   /** It lets a play through, under rules this way, that would not have gone. */
@@ -169,14 +172,14 @@ function castWorth(table: Table, s: number, card: Skill) {
       return count((t) => table.secrets[t].length, foes) ? 40 : 0
     case 'swapHands':
       // (Only for a hand smaller by at least two.)
-      return foes.some((t) => left - table.cardsLeft(t) >= 2) ? 90 : 0
+      return foes.some((t) => left - heldBy(table, t) >= 2) ? 90 : 0
     case 'passHands':
       // (Its hand comes from the player before.)
-      return left - table.cardsLeft(table.prev(s)) >= 2 ? 65 : 0
+      return left - heldBy(table, table.prev(s)) >= 2 ? 65 : 0
     case 'noDraw':
       return isSelf ? 30 : 0
     case 'reverse':
-      return table.size === 2 ? 52 : 30 + (table.cardsLeft(table.next(s)) <= 2 ? 20 : 0)
+      return table.size === 2 ? 52 : 30 + (heldBy(table, table.next(s)) <= 2 ? 20 : 0)
     case 'leeway':
       return opens({ isLoose: true }) ? 70 : 0
     case 'invertOrder':
