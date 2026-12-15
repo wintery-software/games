@@ -395,6 +395,9 @@ export default function Doudizhu() {
   const hosting = seat >= 0 && host === seat
   const hostReady = host >= 0 && !!info?.players[host]?.ready
   const base = snap?.base ?? 0
+  // What the player has off the table: the host's chips without 底分's, from the first one thrown, as their stacks on the
+  // table are (room.ts setChips). Only what is shown: 底分 stays theirs till a deal is settled, and the rules go by `chips`.
+  const purse = chips === null ? null : Math.max(0, chips - (hosting ? base : 0))
   const most = Math.min(...[0, 1, 2].map((s) => (info?.players[s] ? (snap?.chips[s] ?? Infinity) : Infinity)))
   const iReady = !!info?.players[seat]?.ready
   // How many of the account's claims (领取) are taken: asked again as the chips run out, and once more chips came.
@@ -545,8 +548,8 @@ export default function Doudizhu() {
         {snap && seat >= 0 && snap.landlord >= 0 && <Pill>{snap.landlord === seat ? <span className="text-amber-300">地主</span> : '农民'}</Pill>}
         {/* (While the bidding is on, the side's place kept too, as wide as the word's at the right: the chips in the middle.) */}
         {snap && seat >= 0 && snap.landlord < 0 && live && !sideways && <PillPlace>农民</PillPlace>}
-        {chips !== null && (
-          <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />
+        {purse !== null && (
+          <Chips chips={purse} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />
         )}
         {mine !== null && (
           <Pill className="rise tabular-nums">
