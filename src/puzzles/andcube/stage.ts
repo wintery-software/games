@@ -309,6 +309,8 @@ export class Stage {
   private materials: Record<'column' | 'cracked' | 'quake' | 'gate' | 'brass' | 'rubber' | 'chrome' | 'button' | 'shard', THREE.MeshPhysicalMaterial>
   private portalMats = PORTAL_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: '#05070a', emissive: c, emissiveIntensity: 2.4, roughness: 0.3, metalness: 0.6 }))
   private lava: THREE.Mesh | null = null
+  /** How far the lava has flowed (s): its shader's. */
+  private lavaFlow = { value: 0 }
   private lavaY = 0
 
   // The black hole.
@@ -588,6 +590,17 @@ export class Stage {
     }
     // (Its own light only: a sea glowing, not lit, so not every pixel of it works out the lights.)
     const m = new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff5a14').multiplyScalar(LAVA_GLOW), map: tex(s.map) })
+    // Flowing: its pattern twice, drifting two ways at two sizes and wavering, the brighter of the two showing.
+    m.onBeforeCompile = (sh) => {
+      sh.uniforms.uFlow = this.lavaFlow
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uFlow;').replace(
+        '#include <map_fragment>',
+        `vec2 uvA = vMapUv + vec2(uFlow * 0.05, sin(vMapUv.x * 3.0 + uFlow * 0.7) * 0.04);
+        vec2 uvB = vMapUv * 0.63 + vec2(-uFlow * 0.031, uFlow * 0.022 + sin(vMapUv.y * 2.3 - uFlow * 0.5) * 0.05);
+        vec4 sampledDiffuseColor = max(texture2D(map, uvA), texture2D(map, uvB) * 0.9);
+        diffuseColor *= sampledDiffuseColor;`,
+      )
+    }
     this.lava = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), m)
     this.lava.rotation.x = -Math.PI / 2
     this.belowGroup.add(this.lava)
@@ -1970,7 +1983,7 @@ export class Stage {
     // The lava flowing.
     if (this.lava) {
       const m = this.lava.material as THREE.MeshBasicMaterial
-      m.map!.offset.x += dt * 0.0015
+      this.lavaFlow.value += dt
       m.color.set('#ff5a14').multiplyScalar(LAVA_GLOW * (0.95 + Math.sin(now / 700) * 0.07))
     }
     for (const c of this.columns.values()) if (c.ring) c.ring.rotation.z += dt * 1.6
