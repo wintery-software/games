@@ -9,16 +9,13 @@ import { CardArt } from '@/components/CardArt'
 /** Three backs fanned as in a hand (degrees, round a point below them). */
 const FAN = [-24, -6, 12]
 
-/**
- * The fan of backs, `w` px a card: its box 62 by 46 at 26 px a card, the rest in proportion, the corners too (as round
- * on a small card as on a large one, they make it a disc).
- */
+/** The fan of backs, `w` px a card (its box 62 by 46 at 26 px a card, the rest in proportion), each with only its own printed corners: no rounding of ours. */
 export function CardFan({ w = 26 }: { w?: number }) {
   const k = w / 26
   return (
     <div className="relative shrink-0" style={{ width: 62 * k, height: 46 * k }} aria-hidden>
       {FAN.map((deg) => (
-        <div key={deg} className="absolute flex overflow-hidden" style={{ top: 1 * k, left: 23 * k, borderRadius: 4 * k, transform: `rotate(${deg}deg)`, transformOrigin: `${13 * k}px ${60 * k}px` }}>
+        <div key={deg} className="absolute flex" style={{ top: 1 * k, left: 23 * k, transform: `rotate(${deg}deg)`, transformOrigin: `${13 * k}px ${60 * k}px` }}>
           <CardArt card={null} width={w} />
         </div>
       ))}
