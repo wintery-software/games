@@ -39,9 +39,9 @@ export const DT = 1 / 480
 const ROLL = 150
 const DRAG = 0.34
 const STOP = 6
-const BALL_E = 0.94
-const CUSHION_E = 0.74
-const CUSHION_T = 0.93
+const BALL_RESTITUTION = 0.94
+const CUSHION_RESTITUTION = 0.74
+const CUSHION_SLIDE_KEPT = 0.93
 
 export const MAX_SPEED = 8600
 export const speedFor = (power: number) => 220 + (MAX_SPEED - 220) * Math.pow(Math.max(0, Math.min(1, power)), 1.55)
@@ -137,8 +137,8 @@ export function step(sim: Sim, dt = DT) {
       const inSpeed = len(b.vx, b.vy)
       const dirX = b.vx / inSpeed
       const dirY = b.vy / inSpeed
-      b.vx = (-vn * CUSHION_E) * nx + vt * CUSHION_T * tx
-      b.vy = (-vn * CUSHION_E) * ny + vt * CUSHION_T * ty
+      b.vx = (-vn * CUSHION_RESTITUTION) * nx + vt * CUSHION_SLIDE_KEPT * tx
+      b.vy = (-vn * CUSHION_RESTITUTION) * ny + vt * CUSHION_SLIDE_KEPT * ty
       // Side spin makes the cue ball run off the cushion to one side of its path.
       if (b.n === 0 && spin.x !== 0) {
         const k = spin.x * 0.38 * -vn
@@ -184,7 +184,7 @@ export function step(sim: Sim, dt = DT) {
         const s = len(cue.vx, cue.vy)
         if (s > 0) pre = [cue.vx / s, cue.vy / s, s]
       }
-      const jn = ((1 + BALL_E) / 2) * rel
+      const jn = ((1 + BALL_RESTITUTION) / 2) * rel
       a.vx -= jn * nx
       a.vy -= jn * ny
       b.vx += jn * nx

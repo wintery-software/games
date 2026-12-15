@@ -4,7 +4,7 @@
 //   beside it): one that does not keep to it, or has no schema, fails the build;
 // - the panel writes a file (POST /api/settings/<name>, the file's whole JSON), checked against its schema
 //   first, refused if it does not keep to it: on the dev server here; on a local built site (wrangler dev)
-//   through the Worker to scripts/settings-server.mjs (see worker/index.ts, SETTINGS_SERVER).
+//   through the Worker to scripts/settings-server.mjs (see worker/index.ts, DEV_SETTINGS_SERVER).
 //
 // (That the schemas say what the code's knobs do is test/settings.test.ts's to check: `npm run build` runs it first.)
 

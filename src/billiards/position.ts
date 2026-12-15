@@ -4,6 +4,7 @@ import { plan, type Plan } from './ai'
 import { cloneBalls, freeSpot, simulate, type Ball } from './physics'
 import { apply, judge, newBalls, newRules, type Group, type Player, type Rules } from './rules'
 import { L, POCKETS, R, W } from './table'
+import { mulberry32 } from '@/shared/random'
 
 /** One shot of a played position: the table it was played on, and how. */
 export type ReplayShot = { from: { balls: Ball[]; rules: Rules }; plan: Plan }
@@ -29,18 +30,6 @@ export function parseSeed(text: string): number | null {
   return n <= MAX_SEED ? n : null
 }
 
-/** Random numbers that come out the same on every run for the same seed (mulberry32). */
-export function seeded(seed: number) {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
 /** Runs `f` with Math.random drawing from `random`, so that the computer's play in it is the same on every run. */
 export function withRandom<T>(random: () => number, f: () => T): T {
   const was = Math.random
@@ -54,7 +43,7 @@ export function withRandom<T>(random: () => number, f: () => T): T {
 
 /** The position for this seed. The game is not over in it, and it is not a break. */
 export function position(seed: number, kind: PositionKind = 'played'): Position {
-  const random = seeded(seed)
+  const random = mulberry32(seed)
   return kind === 'played' ? played(random) : scattered(random)
 }
 

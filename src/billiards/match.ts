@@ -1,7 +1,7 @@
 // One game on one canvas: the table, the players' turns, input, the computer and the drawing loop.
 
 import { think, type Plan } from './ai'
-import { type Level } from '../shared/levels'
+import type { Level } from '../shared/levels'
 import type { FromRoom, Live, Stroke, Table } from './net'
 import type { ReplayShot } from './position'
 import { cloneBalls, cueVelocity, DT, freeSpot, isMoving, kick, nearestPocket, newEvents, step, strike, type Ball, type Sim, type Spin } from './physics'
@@ -66,25 +66,25 @@ type AiStep = {
 
 /** Gravity (mm/s²), and the step a falling ball is moved by (s). */
 const G = 9810
-const SINK_STEP = 1 / 480
+const SINK_STEP_S = 1 / 480
 /** How fast (1/s) a ball on a hole's edge loses its motion along the edge (see fall). */
 const RIM_RUB = 30
 
 /**
- * After the balls stop, the computer stands back AI_REST (s) before it takes up its cue, as a
- * player would. Then it looks the shot over before it turns the cue: AI_LOOK for the easiest shot,
- * AI_PONDER more for the hardest, a quarter more or less at random, and never over AI_LOOK_MAX.
+ * After the balls stop, the computer stands back AI_REST_S (s) before it takes up its cue, as a
+ * player would. Then it looks the shot over before it turns the cue: AI_LOOK_S for the easiest shot,
+ * AI_PONDER_S more for the hardest, a quarter more or less at random, and never over AI_LOOK_MAX_S.
  */
-const AI_REST = 0.8
-const AI_LOOK = 0.35
-const AI_PONDER = 1.5
-const AI_LOOK_MAX = 2.2
+const AI_REST_S = 0.8
+const AI_LOOK_S = 0.35
+const AI_PONDER_S = 1.5
+const AI_LOOK_MAX_S = 2.2
 
-const lookTime = (hard = 0.5) => Math.min(AI_LOOK_MAX, (AI_LOOK + hard * AI_PONDER) * (0.75 + Math.random() * 0.5))
+const lookTime = (hard = 0.5) => Math.min(AI_LOOK_MAX_S, (AI_LOOK_S + hard * AI_PONDER_S) * (0.75 + Math.random() * 0.5))
 
 /** A replay runs this many times as fast as life, and the computer looks each shot over this long (s). */
 const REPLAY_SPEED = 4
-const REPLAY_LOOK = 0.2
+const REPLAY_LOOK_S = 0.2
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
@@ -453,7 +453,7 @@ export class Match {
     this.rules = { ...shot.from.rules, groups: [...shot.from.rules.groups] }
     if (this.rules.breaking) this.aimAtRack()
     else this.aimAtTarget()
-    this.ai = { stage: 'think', t: 0, plan: shot.plan, look: REPLAY_LOOK }
+    this.ai = { stage: 'think', t: 0, plan: shot.plan, look: REPLAY_LOOK_S }
     this.emit()
   }
 
@@ -738,7 +738,7 @@ export class Match {
     // the cue ball in hand, the computer takes up its cue only once it has placed it and looked the shot over.
     const aiHand = this.ai?.stage === 'place' || this.ai?.stage === 'look' || (this.ai?.stage === 'think' && this.rules.ballInHand !== null)
     const placing = this.drag === 'cue' || aiHand || (this.theyPlace && !this.isHuman())
-    const resting = this.ai?.stage === 'think' && this.ai.t < AI_REST * this.aiSlow()
+    const resting = this.ai?.stage === 'think' && this.ai.t < AI_REST_S * this.aiSlow()
     // The cue while the shot is aimed and through the stroke (a replay's too, which plays while the
     // match is held).
     const wantCue = (!this.held || this.replaying !== null) && !placing && !resting && (this.phase === 'aim' || this.phase === 'stroke') ? 1 : 0
@@ -786,7 +786,7 @@ export class Match {
     for (const s of this.sinking) {
       s.t += dt
       // Small steps: a fast ball crosses a hole in a few hundredths of a second.
-      const n = Math.ceil(dt / SINK_STEP)
+      const n = Math.ceil(dt / SINK_STEP_S)
       for (let i = 0; i < n; i++) this.fall(s, dt / n)
     }
     this.sinking = this.sinking.filter((s) => !(s.out && Math.hypot(s.x - s.px, s.y - s.py) > s.r + R) && s.t <= 3)
@@ -1022,7 +1022,7 @@ export class Match {
         }
       }
       // With the cue ball in hand it looks the shot over once the ball is placed (see 'look').
-      if (!ai.plan || ai.t < (AI_REST + (ai.plan.place ? 0 : ai.look!)) * slow) return
+      if (!ai.plan || ai.t < (AI_REST_S + (ai.plan.place ? 0 : ai.look!)) * slow) return
       const p = ai.plan
       this.ai = { stage: p.place ? 'place' : 'turn', t: 0, plan: p, look: ai.look, from: { x: cue.x, y: cue.y, angle: this.aim } }
       return

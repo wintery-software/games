@@ -1,15 +1,14 @@
 import ConsoleMenu, { type Entry } from '@/components/ConsoleMenu'
+import { FELT_TILE } from '@/components/ui'
 
 // The pool room: its games, each with its own scene behind it. (Nine-ball and snooker go here.)
-
-const FELT = 'bg-[radial-gradient(120%_100%_at_50%_25%,#1b7347,#0a3a22)]'
 
 const GAMES: Entry[] = [
   {
     id: 'eight-ball',
     name: '中式八球',
     art: 'eight-ball',
-    tile: FELT,
+    tile: FELT_TILE,
     scene: 'pool',
     start: { label: '在线对战', href: '/billiards/eight-ball/?vs=online' },
     activities: [

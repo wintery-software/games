@@ -18,7 +18,7 @@
 }
 
 /* A phone held sideways: a landscape screen too short for the layout of a computer's. Every game has its own
-   layout for it (and for a phone held upright). The same query in script: LANDSCAPE_PHONE (components/layout.ts). */
+   layout for it (and for a phone held upright). The same query in script: LANDSCAPE_PHONE_QUERY (components/layout.ts). */
 @custom-variant landscape-phone (@media (orientation: landscape) and (max-height: 540px));
 
 /* Dark with the system, or always on a page that says so (class="dark" on <html>: the billiards room is dim). */

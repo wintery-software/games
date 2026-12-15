@@ -17,4 +17,4 @@ const KNOBS = {
 } satisfies Record<string, Knob>
 
 /** The dou dizhu table's settings, for its scene and the dev panel. */
-export const ddzTuning = tunable('doudizhu', '斗地主', KNOBS, file)
+export const doudizhuTuning = tunable('doudizhu', '斗地主', KNOBS, file)

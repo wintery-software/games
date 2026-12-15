@@ -553,7 +553,7 @@ function GameItems({
 }
 
 /** The pool hall's look, and its marks made at will, on the dev server's panel. */
-const DEV: DevConfig = {
+const DEV_CONFIG: DevConfig = {
   tunables: [billiardsTuning],
   actions: [
     {
@@ -1033,7 +1033,7 @@ export default function EightBall() {
 
   return (
     <GameBase
-      dev={DEV}
+      dev={DEV_CONFIG}
       statusBelow={sideways ? undefined : row}
       // Online, before the game: the room's code and its link, to send to the other player.
       room={vs === 'online' && code && !started ? { code, link: `${location.origin}/billiards/eight-ball/?room=${code}` } : null}

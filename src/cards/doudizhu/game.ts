@@ -18,7 +18,8 @@
 // As blackjack/game.ts does, every move changes the table at once and logs the step with a snapshot of the
 // table after it, for the room (doudizhu/room.ts) to play back one step at a time.
 
-import { JOKERS, RANKS, SUITS, seeded, type Card } from '../deck'
+import { JOKERS, RANKS, SUITS, type Card } from '../deck'
+import { seeded } from '../../shared/random'
 
 export const SEATS = 3
 /** The most the bid is multiplied by (倍数封顶), however many bombs. */

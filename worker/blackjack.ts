@@ -13,67 +13,30 @@
 // TURN_MS, after which the hand stands. Alone, nothing is timed (but a player who has gone).
 // A player who has gone keeps their seat for HOLD_MS; a table nobody is at goes after IDLE_MS.
 
-import { DurableObject } from 'cloudflare:workers'
-
 import { SEAT_COUNT, Table, hidden, type TableEvent, type TableState } from '../src/cards/blackjack/game'
-import { CHIPS, type Chip } from '../src/cards/chips'
-import { type FromTable, type Info, type ToTable } from '../src/cards/blackjack/net'
-import { START } from '../src/cards/chips'
-import { isUserId } from '../src/shared/codes'
-import { checkIn, checkOut, chipsAfter, claim, unclaim, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type DevChips, type SeatsEnv } from './seats'
+import { CHIPS, type Chip, START } from '../src/cards/chips'
+import type { FromTable, Info, ToTable } from '../src/cards/blackjack/net'
+import { checkIn, checkOut, pageOf, releaseElsewhere, type DevChips } from './seats'
+import { CardTable, HOLD_MS, IDLE_MS, rnd, send, type SavedSeats } from './table'
 
 const BET_MS = 15_000
 const INSURANCE_MS = 10_000
 const TURN_MS = 20_000
 /** A player not here when their turn comes gets this long (they may be on their way back). */
 const AWAY_TURN_MS = 5_000
-const HOLD_MS = 3 * 60_000
-const IDLE_MS = 30 * 60_000
 /** About how long a step takes to be shown on the players' screens (ms): a clock starts once they have seen it all. */
 const STEP_MS = 420
 
-type TableEnv = SeatsEnv
-
-type Saved = {
-  code: string
+type Saved = SavedSeats & {
   table: TableState
-  /** Who sits in each seat (user ids), and their names. */
-  ids: (string | null)[]
-  names: string[]
-  /** The chips each seat's account was last written with. */
-  paid: number[]
-  ready: boolean[]
-  /** When each seat's player went (epoch ms); 0 while they are here. */
-  away: number[]
-  /** Who got up while their chips were in play: they leave once the round is over. (Absent in tables saved before it.) */
-  leaving?: boolean[]
   clock: 'bet' | 'insurance' | 'turn' | null
   /** When the clock runs out (epoch ms). */
   deadline: number
   /** When the turn's clock started (epoch ms): one who comes back on their turn has its full time from then, no more. */
   turnAt?: number
-  touched: number
 }
 
-/** Shuffles from the platform's random numbers: nobody can work the shoe out. */
-const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
-
-export class CardTable extends DurableObject<TableEnv> {
-  saved: Saved | null = null
-  table: Table | null = null
-  /** Accounts on their way onto or off this table's seats (their D1 row being written): still this table's. */
-  private moving = new Set<string>()
-  /** Accounts whose claim of chips (领取) is being written. */
-  private claiming = new Set<string>()
-
-  constructor(ctx: DurableObjectState, env: TableEnv) {
-    super(ctx, env)
-    ctx.blockConcurrencyWhile(async () => {
-      this.saved = (await ctx.storage.get<Saved>('table')) ?? null
-      if (this.saved) this.table = new Table({ rnd }, this.saved.table)
-    })
-  }
-
+export class BlackjackTable extends CardTable<Saved, Table, ToTable> {
   /** Called by the Worker for a new code (a table asks nothing of the player making it). False if the code is already a table. */
   async create(code: string, _asked?: unknown) {
     if (this.saved) return false
@@ -96,23 +59,6 @@ export class CardTable extends DurableObject<TableEnv> {
     return true
   }
 
-  /** Whether this player still has a seat here (to go back to it). */
-  async back(id: string) {
-    return !!this.saved && (this.saved.ids.includes(id) || this.moving.has(id))
-  }
-
-  /** This player's seat given up, for them to sit at another table (worker/seats.ts): true once it is (see giveUp). */
-  async release(id: string) {
-    const saved = this.saved
-    if (!saved || !this.table) return true
-    const seat = saved.ids.indexOf(id)
-    if (seat < 0) return !this.moving.has(id)
-    saved.touched = Date.now()
-    const up = await this.giveUp(seat)
-    await this.after()
-    return up
-  }
-
   /**
    * This player's chips, as the dev panel sees them (seats.ts, DevChips). Between rounds, all of them, the bet on the
    * circle too, and never under the table's least bet (to play the next round); in a round, those in hand, which may
@@ -126,75 +72,32 @@ export class CardTable extends DurableObject<TableEnv> {
     return table.phase === 'bet' || table.phase === 'done' ? { chips: table.chipsOf(seat), floor: CHIPS[0] } : { chips: view.bankroll, floor: 0 }
   }
 
-  /**
-   * The dev panel's change of this player's chips (seats.ts, changeChips), at any time (see devChips): in a round, the
-   * stakes riding on the hands are left as they are. Written back to the account between rounds, as ever. Null with
-   * no seat here.
-   */
-  async changeChips(id: string, change: ChipsChange): Promise<DevChips | null> {
-    const saved = this.saved
-    const table = this.table
-    const seat = saved ? saved.ids.indexOf(id) : -1
-    const now = await this.devChips(id)
-    if (!saved || !table || !now) return null
-    const chips = chipsAfter(now.chips, change, now.floor)
+  /** In a round, the stakes riding on the hands are left as they are (see devChips). */
+  protected setDevChips(seat: number, chips: number) {
+    const saved = this.saved!
+    const table = this.table!
     if (table.phase === 'bet' || table.phase === 'done') {
       // (A bet more than the chips left comes off its circle: the player is not ready with it any more.)
       if (chips < table.bet(seat)) saved.ready[seat] = false
-      if (!table.setChips(seat, chips)) return null
-    } else table.setBankroll(seat, chips)
-    saved.touched = Date.now()
-    await this.after()
-    return { chips, floor: now.floor }
+      return table.setChips(seat, chips)
+    }
+    table.setBankroll(seat, chips)
+    return true
   }
 
-  async fetch(request: Request) {
-    const id = request.headers.get('X-User-Id') ?? ''
-    const [client, server] = Object.values(new WebSocketPair())
-    const saved = this.saved
-    if (!saved || !this.table || !isUserId(id)) {
-      // Accepted only to say why, then closed.
-      server.accept()
-      send(server, { t: 'error', code: 'missing' })
-      server.close(4004, 'missing')
-      return new Response(null, { status: 101, webSocket: client })
-    }
-    // The same player in another tab: the newer one is the one at the table.
-    for (const old of this.ctx.getWebSockets(id)) {
-      send(old, { t: 'error', code: 'replaced' })
-      old.close(4000, 'replaced')
-    }
-    this.ctx.acceptWebSocket(server, [id])
-    const name = decodeURIComponent(request.headers.get('X-User-Name') ?? '')
-    server.serializeAttachment({ name })
-    const seat = saved.ids.indexOf(id)
-    if (seat >= 0) {
-      saved.away[seat] = 0
-      if (saved.leaving) saved.leaving[seat] = false
-      saved.names[seat] = name
-    }
-    saved.touched = Date.now()
-    // Back at the table on their own turn: their clock starts again (if there is one: see after).
-    if (seat >= 0 && saved.clock === 'turn' && this.table.turn === seat) saved.deadline = Math.max(saved.deadline, (saved.turnAt ?? Date.now()) + TURN_MS)
-    send(server, { t: 'hello', snap: hidden(this.table.snap()), info: this.info() })
-    await this.after()
-    return new Response(null, { status: 101, webSocket: client })
+  /** Back at the table on their own turn: their clock starts again (if there is one: see after). */
+  protected arrived(seat: number) {
+    const saved = this.saved!
+    if (saved.clock === 'turn' && this.table!.turn === seat) saved.deadline = Math.max(saved.deadline, (saved.turnAt ?? Date.now()) + TURN_MS)
   }
 
-  async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
-    const saved = this.saved
-    const table = this.table
-    if (!saved || !table || typeof data !== 'string' || data.length > 500) return
-    let msg: ToTable
-    try {
-      msg = JSON.parse(data)
-    } catch {
-      return
-    }
-    if (!msg || typeof msg !== 'object') return
-    const id = this.ctx.getTags(ws)[0]
-    const seat = saved.ids.indexOf(id)
-    saved.touched = Date.now()
+  protected hello(): FromTable {
+    return { t: 'hello', snap: hidden(this.table!.snap()), info: this.info() }
+  }
+
+  protected async heard(ws: WebSocket, id: string, seat: number, msg: ToTable) {
+    const saved = this.saved!
+    const table = this.table!
     const wasDone = table.phase === 'done'
 
     if (msg.t === 'sit' && seat >= 0) {
@@ -265,21 +168,11 @@ export class CardTable extends DurableObject<TableEnv> {
         : false
       if (!ok) return
     } else if (msg.t === 'refill') {
-      // Out of chips, and with a claim left on the account (one at a time: a second tap meanwhile asks for nothing).
       const broke = (s: number) => {
         const v = table.seat(s)
         return !!v && v.bankroll + table.bet(s) < CHIPS[0]
       }
-      if (!broke(seat) || this.claiming.has(id)) return
-      this.claiming.add(id)
-      try {
-        if ((await claim(this.env, id)) === null) return
-        // (Still out of chips, in the seat it may have moved from meanwhile.)
-        const now = saved.ids.indexOf(id)
-        if (now < 0 || !broke(now) || !table.refill(now, START)) return await unclaim(this.env, id)
-      } finally {
-        this.claiming.delete(id)
-      }
+      if (!(await this.refill(id, broke, (s) => table.refill(s, START)))) return
     } else return
 
     // The first chip of a new round clears the last one away: nobody is ready for it yet.
@@ -288,40 +181,12 @@ export class CardTable extends DurableObject<TableEnv> {
     await this.after()
   }
 
-  async webSocketClose(ws: WebSocket) {
-    const saved = this.saved
-    if (!saved || !this.table) return
-    const id = this.ctx.getTags(ws)[0]
-    const seat = saved.ids.indexOf(id)
-    if (seat >= 0 && !this.online(seat, ws)) saved.away[seat] = Date.now()
-    saved.touched = Date.now()
-    await this.after()
-  }
-
-  async webSocketError(ws: WebSocket) {
-    await this.webSocketClose(ws)
-  }
-
   async alarm() {
     const saved = this.saved
     const table = this.table
     if (!saved || !table) return
     const now = Date.now()
-    if (this.sockets().length === 0 && now - saved.touched >= IDLE_MS) {
-      // A round still being played is played out (every hand stands), so the chips on it go back too.
-      while (table.phase === 'insurance' || table.phase === 'play') {
-        if (!(table.phase === 'insurance' ? table.declineInsurance() : table.standAll(table.turn))) break
-      }
-      table.drain()
-      for (let s = 0; s < SEAT_COUNT; s++) {
-        const id = saved.ids[s]
-        if (id) await checkIn(this.env, saved.code, id, table.chipsOf(s))
-      }
-      await this.ctx.storage.deleteAll()
-      this.saved = null
-      this.table = null
-      return
-    }
+    if (await this.clearIfIdle(now)) return
     // Players gone too long give up their seats, once their chips are not in play.
     for (let s = 0; s < SEAT_COUNT; s++) if (saved.ids[s] && saved.away[s] && now - saved.away[s] >= HOLD_MS) await this.stand(s)
     if (saved.clock && now >= saved.deadline) {
@@ -344,7 +209,7 @@ export class CardTable extends DurableObject<TableEnv> {
   }
 
   /** After any change: the deal if everyone is ready, the clocks, and the players told. */
-  private async after() {
+  protected async after(_closing?: WebSocket) {
     const saved = this.saved!
     const table = this.table!
     // Those who got up during the round ask for no more: each of their hands stands as it is, and they take no insurance.
@@ -400,68 +265,39 @@ export class CardTable extends DurableObject<TableEnv> {
     await this.schedule()
   }
 
-  // ── Accounts (worker/seats.ts) ────────────────────────────────────────────
+  // ── The table's part of its seats (worker/table.ts) ───────────────────────
 
-  /**
-   * The seat's player gives it up (seats.ts, Release): with none of their chips in play, up at once; in a round
-   * nobody else here is in, the round played out at once (every hand stands) and settled, then up; else up once it
-   * is over (their hands stand meanwhile: see after). True once they are up.
-   */
-  private async giveUp(s: number) {
-    const saved = this.saved!
-    const table = this.table!
-    const way = releaseWay(table.playing(s), saved.ids.some((id, o) => o !== s && !!id && table.playing(o) && this.online(o)))
-    if (way === 'playOut') {
-      while (table.phase === 'insurance' || table.phase === 'play') {
-        if (!(table.phase === 'insurance' ? table.declineInsurance() : table.standAll(table.turn))) break
-      }
-    }
-    if (way !== 'later' && (await this.stand(s))) return true
-    const leaving = (saved.leaving ??= Array(SEAT_COUNT).fill(false))
-    leaving[s] = true
-    return false
+  protected revive(saved: Saved) {
+    return new Table({ rnd }, saved.table)
   }
 
-  /** The seat's player gets up, their chips back to their account (not while they are in play). */
-  private async stand(s: number) {
-    const saved = this.saved!
-    const table = this.table!
-    const id = saved.ids[s]
-    const chips = table.chipsOf(s)
-    if (!id || !table.leave(s)) return false
-    saved.ids[s] = null
-    saved.names[s] = ''
-    saved.ready[s] = false
-    saved.away[s] = 0
-    if (saved.leaving) saved.leaving[s] = false
-    // Still this table's (back) till its account has the chips: no other table takes it with the old count meanwhile.
-    this.moving.add(id)
-    try {
-      await checkIn(this.env, saved.code, id, chips)
-    } finally {
-      this.moving.delete(id)
-    }
-    return true
+  protected chipsOf(s: number) {
+    return this.table!.chipsOf(s)
   }
 
-  /** The accounts written with their chips, while none are in play. */
-  private async payOut() {
-    const saved = this.saved!
+  protected inPlay(s: number) {
+    return this.table!.playing(s)
+  }
+
+  protected othersInPlay(s: number) {
     const table = this.table!
-    if (table.phase !== 'bet' && table.phase !== 'done') return
-    const writes: D1PreparedStatement[] = []
-    const paid: [number, number][] = []
-    for (let s = 0; s < SEAT_COUNT; s++) {
-      const id = saved.ids[s]
-      const chips = table.chipsOf(s)
-      if (!id || chips === saved.paid[s]) continue
-      paid.push([s, chips])
-      writes.push(writeChips(this.env, saved.code, id, chips))
+    return this.saved!.ids.some((id, o) => o !== s && !!id && table.playing(o) && this.online(o))
+  }
+
+  protected get between() {
+    return this.table!.phase === 'bet' || this.table!.phase === 'done'
+  }
+
+  /** Every hand stands. */
+  protected playOut() {
+    const table = this.table!
+    while (table.phase === 'insurance' || table.phase === 'play') {
+      if (!(table.phase === 'insurance' ? table.declineInsurance() : table.standAll(table.turn))) break
     }
-    if (!writes.length) return
-    await this.env.DB.batch(writes)
-    // (Only once written: a write that failed is tried again next time.)
-    for (const [s, chips] of paid) saved.paid[s] = chips
+  }
+
+  protected leaveSeat(s: number) {
+    return this.table!.leave(s)
   }
 
   private info(except?: WebSocket): Info {
@@ -482,16 +318,6 @@ export class CardTable extends DurableObject<TableEnv> {
 
   // ── Plumbing ──────────────────────────────────────────────────────────────
 
-  private sockets(except?: WebSocket) {
-    return this.ctx.getWebSockets().filter((ws) => ws !== except && ws.readyState === WebSocket.OPEN)
-  }
-
-  /** The seat's player is here (a socket open), leaving out `except` (one closing). */
-  private online(s: number, except?: WebSocket) {
-    const id = this.saved!.ids[s]
-    return !!id && this.ctx.getWebSockets(id).some((ws) => ws !== except && ws.readyState === WebSocket.OPEN)
-  }
-
   private broadcastEvents(events: TableEvent[]) {
     this.broadcast({ t: 'play', events: events.map((e) => ({ kind: e.kind, snap: hidden(e.snap) })), info: this.info() })
   }
@@ -499,10 +325,6 @@ export class CardTable extends DurableObject<TableEnv> {
   private broadcast(msg: FromTable, except?: WebSocket) {
     const data = JSON.stringify(msg)
     for (const ws of this.sockets(except)) ws.send(data)
-  }
-
-  private async save() {
-    if (this.saved) await this.ctx.storage.put('table', this.saved)
   }
 
   /** One alarm: the clock, a seat held for a player who went, or the table cleared once everybody has gone. */
@@ -522,10 +344,3 @@ export class CardTable extends DurableObject<TableEnv> {
   }
 }
 
-function send(ws: WebSocket, msg: FromTable) {
-  try {
-    ws.send(JSON.stringify(msg))
-  } catch {
-    // Closed already.
-  }
-}

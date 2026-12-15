@@ -10,20 +10,20 @@
 
 import { isCode, newCode } from '../src/shared/codes'
 import { handleAuth, userOf, type AuthEnv } from './auth'
-import { Room } from './billiards'
-import { CardTable } from './blackjack'
-import { DdzTable } from './doudizhu'
+import { EightBallRoom } from './billiards'
+import { BlackjackTable } from './blackjack'
+import { DoudizhuTable } from './doudizhu'
 import { changeChips, chipsChange, devChips } from './seats'
 
-export { Room, CardTable, DdzTable }
+export { EightBallRoom, BlackjackTable, DoudizhuTable }
 
 interface Env extends AuthEnv {
   ASSETS: Fetcher
-  ROOMS: DurableObjectNamespace<Room>
-  TABLES: DurableObjectNamespace<CardTable>
-  DDZ: DurableObjectNamespace<DdzTable>
+  EIGHT_BALL_ROOMS: DurableObjectNamespace<EightBallRoom>
+  BLACKJACK_TABLES: DurableObjectNamespace<BlackjackTable>
+  DOUDIZHU_TABLES: DurableObjectNamespace<DoudizhuTable>
   /** On a local server only (.env): where the dev panel's settings files are written (scripts/settings-server.mjs). */
-  SETTINGS_SERVER?: string
+  DEV_SETTINGS_SERVER?: string
 }
 
 /** The games with online rooms, by their name in /api/<game>. */
@@ -31,7 +31,7 @@ type Game = 'eight-ball' | 'blackjack' | 'doudizhu'
 
 /** The room with this code, of this game. */
 function roomOf(env: Env, game: Game, code: string) {
-  return game === 'eight-ball' ? env.ROOMS.getByName(code) : game === 'blackjack' ? env.TABLES.getByName(code) : env.DDZ.getByName(code)
+  return game === 'eight-ball' ? env.EIGHT_BALL_ROOMS.getByName(code) : game === 'blackjack' ? env.BLACKJACK_TABLES.getByName(code) : env.DOUDIZHU_TABLES.getByName(code)
 }
 
 export default {
@@ -42,8 +42,8 @@ export default {
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
     // The dev panel's settings files, written on this machine: a local server's only (the site has no such address).
     if (url.pathname.startsWith('/api/settings/')) {
-      if (!env.SETTINGS_SERVER) return new Response('Not found', { status: 404 })
-      return fetch(new Request(env.SETTINGS_SERVER + url.pathname, request))
+      if (!env.DEV_SETTINGS_SERVER) return new Response('Not found', { status: 404 })
+      return fetch(new Request(env.DEV_SETTINGS_SERVER + url.pathname, request))
     }
     // Every room and table is for players signed in.
     const user = await userOf(request, env)

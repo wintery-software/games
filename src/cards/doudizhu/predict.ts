@@ -1,4 +1,4 @@
-import type { ToDdz } from './net'
+import type { ToTable } from './net'
 import { Table, type Snap, type TableEvent } from './game'
 
 // The player's own move shown at once, not after the server's answer has come back (a round trip away):
@@ -9,7 +9,7 @@ import { Table, type Snap, type TableEvent } from './game'
 const OWN: ReadonlySet<TableEvent['kind']> = new Set(['bid', 'play', 'pass', 'sweep'])
 
 /** The steps seat `me`'s move makes on `snap`, or null if the rules do not allow it now. */
-export function predict(snap: Snap, me: number, move: ToDdz): TableEvent[] | null {
+export function predict(snap: Snap, me: number, move: ToTable): TableEvent[] | null {
   if (me < 0 || snap.turn !== me) return null
   const t = new Table({}, {
     phase: snap.phase,

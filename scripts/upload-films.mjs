@@ -4,14 +4,13 @@
 //
 //   node scripts/upload-films.mjs <folder number>
 //
-// Needs `wrangler login` with the Wintery Software account.
+// Needs `wrangler login` with the Wintery Software account; wrangler takes the account from wrangler.toml.
 
 import { spawnSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 const BUCKET = 'wintery-media'
-const ACCOUNT = '1007604128ff3f3342cfc40d3baa1e30'
 const TYPES = { mp4: 'video/mp4', jpg: 'image/jpeg' }
 
 const folder = process.argv[2]
@@ -24,7 +23,7 @@ for (const file of files) {
   const r = spawnSync(
     'npx',
     ['wrangler', 'r2', 'object', 'put', key, '--file', join('films', file), '--remote', '--content-type', TYPES[file.split('.').pop()], '--cache-control', 'public, max-age=31536000, immutable'],
-    { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, CLOUDFLARE_ACCOUNT_ID: ACCOUNT, WRANGLER_HIDE_BANNER: 'true' } },
+    { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, WRANGLER_HIDE_BANNER: 'true' } },
   )
   if (r.status !== 0) throw new Error(`could not upload ${file}`)
   console.log(`https://media.wintery.io/films/${folder}/${file}`)

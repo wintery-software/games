@@ -12,7 +12,8 @@ import { MAHOGANY, MAHOGANY_STRIP, lifted, mahoganyTexture } from '@/shared/surf
 
 import { CHIPS, type Chip } from './chips'
 import { ARC_R, ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, FELT_X, FELT_Z0, FELT_Z1, SEATS, TABLE_CHORD, canvas, courtReady, courtsLoaded, paintLimitSign, paintBack, paintCarpet, paintChipEdge, paintChipFace, paintChipPrint, paintFace, paintFelt, PREMIUM, type Premium } from './art'
-import { JOKERS, RANKS, SUITS, seeded, type Card } from './deck'
+import { JOKERS, RANKS, SUITS, type Card } from './deck'
+import { seeded } from '@/shared/random'
 import { armrestWear, cardFinish, feltNap, leatherSurface, scuffs } from './wear'
 
 export const CARD_T = 0.32

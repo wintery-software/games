@@ -1,9 +1,9 @@
 import { describe, expect, test } from 'vitest'
 
 import { botMove } from '../src/cards/doudizhu/bot'
-import type { ToDdz } from '../src/cards/doudizhu/net'
+import type { ToTable } from '../src/cards/doudizhu/net'
 import { predict, sameStep } from '../src/cards/doudizhu/predict'
-import { seeded } from '../src/cards/deck'
+import { seeded } from '../src/shared/random'
 import { hidden, Table } from '../src/cards/doudizhu/game'
 
 describe('the own move shown ahead', () => {
@@ -17,7 +17,7 @@ describe('the own move shown ahead', () => {
         const s = t.turn
         const seen = hidden(t.snap(), s)
         const m = botMove(t, s)
-        const move: ToDdz = 'bid' in m ? { t: 'bid', n: m.bid } : 'pass' in m ? { t: 'pass' } : { t: 'play', ids: m.play }
+        const move: ToTable = 'bid' in m ? { t: 'bid', n: m.bid } : 'pass' in m ? { t: 'pass' } : { t: 'play', ids: m.play }
         const ahead = predict(seen, s, move)
         expect(ahead).not.toBeNull()
         if ('bid' in m) t.bid(s, m.bid)

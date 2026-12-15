@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useRef } from 'react'
 
+import { useSceneCanvas } from '@/components/useSceneCanvas'
 import { Match, type Mode, type Note, type Ui } from '@/billiards/match'
 import type { Live, Stroke } from '@/billiards/net'
 
@@ -23,44 +24,25 @@ type Props = {
 }
 
 export default function EightBallCanvas({ mode, names, sound, still, held, wide, paused = false, onReady, onUi, onNote, onLive, onStroke, className = '', label }: Props) {
-  const ref = useRef<HTMLCanvasElement>(null)
-  const match = useRef<Match | null>(null)
   const handlers = useRef({ onUi, onNote, onLive, onStroke })
   handlers.current = { onUi, onNote, onLive, onStroke }
-
-  useEffect(() => {
-    const canvas = ref.current!
-    const m = new Match(canvas, mode, {
-      names,
-      sound,
-      still,
-      held,
-      wide,
-      onUi: (ui) => handlers.current.onUi?.(ui),
-      onNote: (n) => handlers.current.onNote?.(n),
-      onLive: (l) => handlers.current.onLive?.(l),
-      onStroke: (st) => handlers.current.onStroke?.(st),
-    })
-    const fit = () => m.resize(canvas.clientWidth, canvas.clientHeight)
-    const ro = new ResizeObserver(fit)
-    ro.observe(canvas)
-    fit()
-    m.paused = paused
-    match.current = m
-    m.start()
-    onReady?.(m)
-    return () => {
-      ro.disconnect()
-      m.destroy()
-      match.current = null
-    }
-    // The match lives as long as the canvas.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
-  useEffect(() => {
-    if (match.current) match.current.paused = paused
-  }, [paused])
+  const { ref } = useSceneCanvas(
+    (canvas) =>
+      new Match(canvas, mode, {
+        names,
+        sound,
+        still,
+        held,
+        wide,
+        onUi: (ui) => handlers.current.onUi?.(ui),
+        onNote: (n) => handlers.current.onNote?.(n),
+        onLive: (l) => handlers.current.onLive?.(l),
+        onStroke: (st) => handlers.current.onStroke?.(st),
+      }),
+    (m) => m.destroy(),
+    paused,
+    (m) => void onReady?.(m),
+  )
 
   // The renderer puts its 3D canvas in here, under this one.
   return (

@@ -15,10 +15,11 @@ import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
 import { ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, SEATS, SEAT_R, courtsLoaded, onArc, PREMIUM } from '../art'
-import { SEAT_COUNT, SOLO, type EventKind, type SeatView, type Snap, type TableCard, type TableEvent } from './game'
+import { SEAT_COUNT, SOLO_SEAT, type EventKind, type SeatView, type Snap, type TableCard, type TableEvent } from './game'
 import { cardRoomRenderer, inCasino } from '../casino'
 import { CHIPS, bankChips, chipsFor, type Chip } from '../chips'
-import { RANKS, SUITS, seeded } from '../deck'
+import { RANKS, SUITS } from '../deck'
+import { seeded } from '@/shared/random'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { extentOf, leanCamera, nearestFitting } from '@/shared/camera'
 import { Pacer } from '@/shared/pace'
@@ -30,16 +31,16 @@ import { compileFor } from '@/shared/warm'
 import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometryFor, chipMaterials, edgeMaterial, faceMaterial, warmChips, warmFaces } from '../props'
 import { chipWay } from '../chipWay'
 import { cardSound, chipSound, hush } from '../sound'
-import { cardsTuning } from './tuning'
+import { blackjackTuning } from './tuning'
 
 /**
  * The look's settings (see tuning.ts): among them the camera, how steeply it looks down (radians from level;
  * on a tall narrow screen, steeper, so the table's depth fills more of the height), and its lens (vertical
  * field of view, degrees); the lights; the exposure.
  */
-const T = cardsTuning.values
+const T = blackjackTuning.values
 /**
- * How far the player may turn the camera from their own view (see Room.look), round the players' arc: until
+ * How far the player may turn the camera from their own view (see BlackjackRoom.look), round the players' arc: until
  * an end seat is in the middle of the picture (radians from the middle seat).
  */
 const LOOK_TURN = SEATS[SEATS.length - 1]
@@ -68,7 +69,7 @@ const MAX_PX = 8.3e6
 
 /**
  * The middle seat's betting circle. Each seat's things are placed as the middle seat's would be, then
- * turned round the table's arc to that seat's circle (see Room.world).
+ * turned round the table's arc to that seat's circle (see BlackjackRoom.world).
  */
 const SEAT = onArc(0, SEAT_R)
 /** How far apart split hands are (mm). */
@@ -268,7 +269,7 @@ function lerpAngle(a: number, b: number, t: number) {
   return a + d * t
 }
 
-export type RoomOptions = {
+export type BlackjackRoomOptions = {
   /** The steps are played as they start: the page shows the table they lead to. */
   onStep?: (e: TableEvent) => void
   /** Nothing left to play. */
@@ -292,7 +293,7 @@ export type RoomOptions = {
 
 export type Insets = { top?: number; bottom?: number; left?: number; right?: number }
 
-export class Room {
+export class BlackjackRoom {
   private gl: THREE.WebGLRenderer
   private scene = new THREE.Scene()
   private camera = new THREE.PerspectiveCamera(T.fov, 1, 60, 12000)
@@ -335,7 +336,7 @@ export class Room {
   private size = { w: 1, h: 1 }
   private rnd = seeded(77)
   private disposed = false
-  /** The seat the picture is taken from (see RoomOptions.seat). */
+  /** The seat the picture is taken from (see BlackjackRoomOptions.seat). */
   private me: number | null
   /** The camera turned by the player from their own view, round the arc (radians; see look). */
   private view = 0
@@ -365,10 +366,10 @@ export class Room {
 
   constructor(
     canvas: HTMLCanvasElement,
-    private o: RoomOptions = {},
+    private o: BlackjackRoomOptions = {},
   ) {
     this.canvas = canvas
-    this.me = o.seat === undefined ? SOLO : o.seat
+    this.me = o.seat === undefined ? SOLO_SEAT : o.seat
     this.gl = cardRoomRenderer(canvas)
     const maxTex = this.gl.capabilities.maxTextureSize
 
@@ -404,7 +405,7 @@ export class Room {
     }
     for (const k of [...Object.keys(renderingTuning.values), ...Object.keys(T)] as (RenderingKey | keyof typeof T)[]) tune(k)
     const unlook = renderingTuning.on(tune)
-    const untune = cardsTuning.on(tune)
+    const untune = blackjackTuning.on(tune)
     this.untune = () => {
       unlook()
       untune()

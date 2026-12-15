@@ -1,19 +1,17 @@
 import { BarEnd } from '@/components/Bar'
 import ConsoleMenu, { type Entry } from '@/components/ConsoleMenu'
 import Install from '@/components/Install'
+import { FELT_TILE, CASINO_TILE } from '@/components/ui'
 
 // The home screen: the rooms. Each opens its own menu of games (BilliardsMenu, CardRoomMenu); the
 // cards under a room go straight to a game.
-
-const FELT = 'bg-[radial-gradient(120%_100%_at_50%_25%,#1b7347,#0a3a22)]'
-const CASINO = 'bg-[radial-gradient(120%_100%_at_50%_25%,#16684a,#082b1f)]'
 
 const ROOMS: Entry[] = [
   {
     id: 'billiards',
     name: '台球',
     art: 'eight-ball',
-    tile: FELT,
+    tile: FELT_TILE,
     scene: 'pool',
     start: { label: '进入', href: '/billiards/' },
     activities: [
@@ -25,7 +23,7 @@ const ROOMS: Entry[] = [
     id: 'cards',
     name: '棋牌',
     art: 'cards',
-    tile: CASINO,
+    tile: CASINO_TILE,
     scene: 'blackjack',
     start: { label: '进入', href: '/cards/' },
     activities: [

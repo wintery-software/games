@@ -38,7 +38,7 @@ import { FILM_GLSL } from './film'
 import { sceneGlass, type SceneGlass } from './glass3d'
 import { SETTLE_MS, settleGlass, type Region } from './glassSettle'
 import { OFF, devFps } from './devFps'
-import { DEV_PANEL } from './devTools'
+import { DEV_PANEL_ENABLED } from './devTools'
 import { PASSES, gpuTimer, type Time } from './gpuTimer'
 import type { RenderingKey, RenderingValues } from './rendering'
 import { shareTransmission } from './transmission'
@@ -81,7 +81,7 @@ const MAX_SMEAR = 0.006
  * work is the same each time (the scene, its shadows when they are due, every pass), so N is roughly how
  * much slower that phone's GPU is than this one's. Not in the site's build (see devTools.ts).
  */
-const LOAD = DEV_PANEL && typeof location !== 'undefined' ? Math.max(1, Math.min(200, Math.round(Number(new URLSearchParams(location.search).get('gpu')) || 1))) : 1
+const LOAD = DEV_PANEL_ENABLED && typeof location !== 'undefined' ? Math.max(1, Math.min(200, Math.round(Number(new URLSearchParams(location.search).get('gpu')) || 1))) : 1
 /** Taps along the smear. */
 const SMEAR_TAPS = 8
 

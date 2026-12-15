@@ -2,7 +2,7 @@
 import { playAt } from '../src/cards/doudizhu/ai'
 import type { Level } from '../src/shared/levels'
 import { playBot } from '../src/cards/doudizhu/bot'
-import { seeded } from '../src/cards/deck'
+import { seeded } from '../src/shared/random'
 import { Table } from '../src/cards/doudizhu/game'
 
 /**

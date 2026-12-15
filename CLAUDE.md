@@ -1,6 +1,9 @@
 # wintery.io games
 
-Astro 7 with React islands and Tailwind CSS v4, served as a Cloudflare Worker. Game logic is in `src/game`, React UI in `src/components`, pages in `src/pages`, tests in `test` (Vitest).
+Astro 7 with React islands and Tailwind CSS v4, served as a Cloudflare Worker. Pages are in `src/pages`, React UI in `src/components`, tests in `test` (Vitest).
+
+- Each game's logic has a folder: `src/billiards` (eight-ball), `src/cards/blackjack`, `src/cards/doudizhu`. What the card games share is in `src/cards`; what every game shares (rendering, online play, settings, dev tools) in `src/shared`. Code two games could use goes there, never copied.
+- The worker (`worker/`) routes `/api/<game>/<code>(/ws)` to a Durable Object per room: `EightBallRoom` (`billiards.ts`), and `BlackjackTable` and `DoudizhuTable`, both built on `CardTable` (`table.ts`). Renaming a Durable Object class takes a `renamed_classes` migration in `wrangler.toml`.
 
 ## UI: Liquid Glass UI
 
@@ -52,7 +55,7 @@ The menus play films of the scenes, not live 3D, from the R2 bucket behind media
 
 Every game has its own layout for each screen: a computer's, a phone held upright, and a phone held sideways. A new game ships with all three; a phone held sideways never falls back to another layout.
 
-- A phone held sideways is `(orientation: landscape) and (max-height: 540px)`: the `landscape-phone:` variant in CSS (`src/styles/global.css`), and `LANDSCAPE_PHONE`, `isLandscapePhone()` and `useLandscapePhone()` in script (`src/components/layout.ts`). Never write the query again.
+- A phone held sideways is `(orientation: landscape) and (max-height: 540px)`: the `landscape-phone:` variant in CSS (`src/styles/global.css`), and `LANDSCAPE_PHONE_QUERY`, `isLandscapePhone()` and `useLandscapePhone()` in script (`src/components/layout.ts`). Never write the query again.
 - Held sideways, a game's top bar becomes a column at the left (`Bar.tsx`): the way back at the top, the settings at the bottom. The game keeps clear of `var(--side)`, the column's right edge: its top things go in a column beside it, its controls in a column at the right, and the table takes the screen's full height between them.
 - A game's controls, every button that acts in it (its moves, ready, again, skip, back to one's own view, a seed), go in GameBase's places at the foot: the bar at the foot held upright (the game keeps clear of `var(--foot)`), the column at the right held sideways (it keeps clear of `var(--end)`); none float over the table. The columns are round 48 px icon buttons, stacked. A control that has no upright form, a select or an action button, becomes a round icon button there, with a menu for what the select held. The top bar's middle is for the game's state (whose turn, the seats) and the level chosen before a game.
 - The site is a full-screen app: no touch on any page is the browser's (no pan, zoom, pull to refresh or rubber-banding, no selection, callout, tap flash or long-press menu). `global.css` and `Layout.astro` do this for every page; a page never turns it back on. Only a scroll container in it, such as a menu, scrolls, and only a field takes text.
@@ -69,6 +72,17 @@ Every game has its own layout for each screen: a computer's, a phone held uprigh
 - `npx astro sync && npx tsc --noEmit -p .`, `npm test` (about 2 minutes) and `npm run build`. `npm run benchmark` runs long benchmarks and is not needed for ordinary changes.
 - Test and screenshot pages in a browser that renders on the GPU, never on a software renderer.
 - A push to `main` deploys to production through `.github/workflows/ci.yml`. Never push to `main` without being asked, and never run `wrangler deploy` by hand.
+
+## Naming
+
+One name for one thing, the same in every file, written out: no abbreviations of our own (`DDZ`, `CG`).
+
+- Constants are UPPER_SNAKE nouns. A time ends in its unit, `_MS` or `_S`; so do pixels, degrees and radians (`_PX`, `_DEG`, `_RAD`). Lengths in the world are millimetres and carry no unit. A size is `_W`, `_H`, `_L`, `_D` (diameter), `_R` or `_T` (thickness).
+- A switch is `X_ENABLED`; any other boolean is `isX`, `hasX` or `canX`. A name says what kind of thing it holds when that is not a plain value: `DEV_CONFIG`, `SOLO_SEAT`, `LANDSCAPE_PHONE_QUERY`.
+- Names in a game's folder carry no game prefix (`Info`, `Player`); outside it they carry its full name (`DoudizhuRoom`, `blackjackTuning`, `eightBallOnline`).
+- Environment variables: `PUBLIC_` for what the client reads, `DEV_` for what only a dev machine has; a switch is `_ENABLED=1`.
+- Browser storage keys are `games:<name>`. Renaming one reads the old key too, so no one loses what was kept.
+- Files: components `PascalCase.tsx`, hooks `useX.ts`, other modules `camelCase.ts` named for what they hold, tests `<module>.test.ts`, scripts `kebab-case.mjs`.
 
 ## Commits
 

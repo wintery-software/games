@@ -12,7 +12,8 @@
 // does things in is kept.
 
 import { CHIPS, type Chip } from '../chips'
-import { Shoe, seeded, type Card } from '../deck'
+import { Shoe, type Card } from '../deck'
+import { seeded } from '../../shared/random'
 
 export type Phase = 'bet' | 'insurance' | 'play' | 'done'
 export type Outcome = 'blackjack' | 'win' | 'push' | 'lose' | 'bust'
@@ -69,7 +70,7 @@ export const SEAT_COUNT = 7
 /** The order cards are dealt and hands played in: from the dealer's left round to the dealer's right. */
 export const DEAL_ORDER = [6, 5, 4, 3, 2, 1, 0]
 /** The seat a lone player sits in: the middle one. */
-export const SOLO = 3
+export const SOLO_SEAT = 3
 
 const value = (c: Card) => (c.rank === 1 ? 1 : Math.min(c.rank, 10))
 
@@ -685,12 +686,12 @@ export class Blackjack {
 
   constructor(o: Options) {
     this.table = new Table(o)
-    this.table.sit(SOLO, o.bankroll)
+    this.table.sit(SOLO_SEAT, o.bankroll)
     this.table.drain()
   }
 
   private get seat() {
-    return this.table.seats[SOLO]!
+    return this.table.seats[SOLO_SEAT]!
   }
 
   get phase() {
@@ -724,13 +725,13 @@ export class Blackjack {
     return this.table.shoeLeft
   }
   get bet() {
-    return this.table.bet(SOLO)
+    return this.table.bet(SOLO_SEAT)
   }
   get insuranceCost() {
-    return this.table.insuranceCost(SOLO)
+    return this.table.insuranceCost(SOLO_SEAT)
   }
   get hand() {
-    return this.table.hand(SOLO)
+    return this.table.hand(SOLO_SEAT)
   }
   get dealerScore() {
     return this.table.dealerScore
@@ -743,25 +744,25 @@ export class Blackjack {
     return this.table.snap()
   }
   canBet(chip: number) {
-    return this.table.canBet(SOLO, chip)
+    return this.table.canBet(SOLO_SEAT, chip)
   }
   addChip(chip: Chip) {
-    return this.table.addChip(SOLO, chip)
+    return this.table.addChip(SOLO_SEAT, chip)
   }
   canRemoveChip(chip: number) {
-    return this.table.canRemoveChip(SOLO, chip)
+    return this.table.canRemoveChip(SOLO_SEAT, chip)
   }
   removeChip(chip: Chip) {
-    return this.table.removeChip(SOLO, chip)
+    return this.table.removeChip(SOLO_SEAT, chip)
   }
   clearBet() {
-    return this.table.clearBet(SOLO)
+    return this.table.clearBet(SOLO_SEAT)
   }
   canRebet(times = 1) {
-    return this.table.canRebet(SOLO, times)
+    return this.table.canRebet(SOLO_SEAT, times)
   }
   rebet(times = 1) {
-    return this.table.rebet(SOLO, times)
+    return this.table.rebet(SOLO_SEAT, times)
   }
   canDeal() {
     return this.table.canDeal()
@@ -770,28 +771,28 @@ export class Blackjack {
     return this.table.deal()
   }
   insure(take: boolean) {
-    return this.table.insure(SOLO, take)
+    return this.table.insure(SOLO_SEAT, take)
   }
   canHit() {
-    return this.table.canHit(SOLO)
+    return this.table.canHit(SOLO_SEAT)
   }
   canDouble() {
-    return this.table.canDouble(SOLO)
+    return this.table.canDouble(SOLO_SEAT)
   }
   canSplit() {
-    return this.table.canSplit(SOLO)
+    return this.table.canSplit(SOLO_SEAT)
   }
   hit() {
-    return this.table.hit(SOLO)
+    return this.table.hit(SOLO_SEAT)
   }
   stand() {
-    return this.table.stand(SOLO)
+    return this.table.stand(SOLO_SEAT)
   }
   double() {
-    return this.table.double(SOLO)
+    return this.table.double(SOLO_SEAT)
   }
   split() {
-    return this.table.split(SOLO)
+    return this.table.split(SOLO_SEAT)
   }
 }
 

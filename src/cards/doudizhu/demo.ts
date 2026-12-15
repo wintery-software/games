@@ -2,11 +2,11 @@
 // after deal, at a player's pace.
 
 import { playBot } from './bot'
-import type { DdzRoom } from './room'
-import { seeded } from '../deck'
+import type { DoudizhuRoom } from './room'
+import { seeded } from '@/shared/random'
 import { Table } from './game'
 
-export function autoplay(room: DdzRoom, still = false) {
+export function autoplay(room: DoudizhuRoom, still = false) {
   const t = new Table({ rnd: seeded(Date.now() % 100000) })
   room.show(t.snap())
   let timer = 0

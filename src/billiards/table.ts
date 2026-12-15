@@ -13,9 +13,9 @@ export const RAIL = 112
 export const FRAME = CUSHION + RAIL
 
 /** Distance from a corner, along each rail, to where the cushion stops. */
-const CG = 68
+const CORNER_GAP = 68
 /** Half the middle pocket opening. */
-const MG = 52
+const MIDDLE_GAP_HALF = 52
 /** How far the jaws run out towards the pocket. */
 const JAW = 70
 
@@ -33,10 +33,10 @@ export const SEGMENTS: Seg[] = (() => {
   const s: Seg[] = []
   // Long rails, split by the middle pockets.
   for (const y of [0, W]) {
-    s.push(seg(CG, y, L / 2 - MG, y), seg(L / 2 + MG, y, L - CG, y))
+    s.push(seg(CORNER_GAP, y, L / 2 - MIDDLE_GAP_HALF, y), seg(L / 2 + MIDDLE_GAP_HALF, y, L - CORNER_GAP, y))
   }
   // Short rails.
-  for (const x of [0, L]) s.push(seg(x, CG, x, W - CG))
+  for (const x of [0, L]) s.push(seg(x, CORNER_GAP, x, W - CORNER_GAP))
   // Corner jaws at 45°, so the throat keeps its width.
   const corners: [number, number, number, number][] = [
     [0, 0, 1, 1],
@@ -45,16 +45,16 @@ export const SEGMENTS: Seg[] = (() => {
     [L, W, -1, -1],
   ]
   for (const [cx, cy, sx, sy] of corners) {
-    s.push(seg(cx + sx * CG, cy, cx + sx * CG - sx * JAW, cy - sy * JAW))
-    s.push(seg(cx, cy + sy * CG, cx - sx * JAW, cy + sy * CG - sy * JAW))
+    s.push(seg(cx + sx * CORNER_GAP, cy, cx + sx * CORNER_GAP - sx * JAW, cy - sy * JAW))
+    s.push(seg(cx, cy + sy * CORNER_GAP, cx - sx * JAW, cy + sy * CORNER_GAP - sy * JAW))
   }
   // Middle jaws, narrowing a little.
   for (const [y, sy] of [
     [0, 1],
     [W, -1],
   ] as const) {
-    s.push(seg(L / 2 - MG, y, L / 2 - MG + 12, y - sy * JAW * 0.7))
-    s.push(seg(L / 2 + MG, y, L / 2 + MG - 12, y - sy * JAW * 0.7))
+    s.push(seg(L / 2 - MIDDLE_GAP_HALF, y, L / 2 - MIDDLE_GAP_HALF + 12, y - sy * JAW * 0.7))
+    s.push(seg(L / 2 + MIDDLE_GAP_HALF, y, L / 2 + MIDDLE_GAP_HALF - 12, y - sy * JAW * 0.7))
   }
   return s
 })()
@@ -79,12 +79,12 @@ export function cushionPolys(): [number, number][][] {
   const C = CUSHION
   const k = 12 / (JAW * 0.7)
   return [
-    [[CG, 0], [L / 2 - MG, 0], [L / 2 - MG + k * C, -C], [CG - C, -C]],
-    [[L / 2 + MG, 0], [L - CG, 0], [L - CG + C, -C], [L / 2 + MG - k * C, -C]],
-    [[CG, W], [L / 2 - MG, W], [L / 2 - MG + k * C, W + C], [CG - C, W + C]],
-    [[L / 2 + MG, W], [L - CG, W], [L - CG + C, W + C], [L / 2 + MG - k * C, W + C]],
-    [[0, CG], [0, W - CG], [-C, W - CG + C], [-C, CG - C]],
-    [[L, CG], [L, W - CG], [L + C, W - CG + C], [L + C, CG - C]],
+    [[CORNER_GAP, 0], [L / 2 - MIDDLE_GAP_HALF, 0], [L / 2 - MIDDLE_GAP_HALF + k * C, -C], [CORNER_GAP - C, -C]],
+    [[L / 2 + MIDDLE_GAP_HALF, 0], [L - CORNER_GAP, 0], [L - CORNER_GAP + C, -C], [L / 2 + MIDDLE_GAP_HALF - k * C, -C]],
+    [[CORNER_GAP, W], [L / 2 - MIDDLE_GAP_HALF, W], [L / 2 - MIDDLE_GAP_HALF + k * C, W + C], [CORNER_GAP - C, W + C]],
+    [[L / 2 + MIDDLE_GAP_HALF, W], [L - CORNER_GAP, W], [L - CORNER_GAP + C, W + C], [L / 2 + MIDDLE_GAP_HALF - k * C, W + C]],
+    [[0, CORNER_GAP], [0, W - CORNER_GAP], [-C, W - CORNER_GAP + C], [-C, CORNER_GAP - C]],
+    [[L, CORNER_GAP], [L, W - CORNER_GAP], [L + C, W - CORNER_GAP + C], [L + C, CORNER_GAP - C]],
   ]
 }
 

@@ -1,5 +1,5 @@
 // Writes the settings files for the dev panel on a local built site (wrangler dev, which cannot write files):
-// the Worker passes the panel's POST /api/settings/<name> here when .env sets SETTINGS_SERVER to this
+// the Worker passes the panel's POST /api/settings/<name> here when .env sets DEV_SETTINGS_SERVER to this
 // server's address (see worker/index.ts). Checked against the schemas as the dev server does (settings.mjs).
 //
 //   node scripts/settings-server.mjs [port, 4398] [folder, src/settings]

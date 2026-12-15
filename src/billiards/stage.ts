@@ -17,6 +17,7 @@
 // Axes: three's X is the world's x, Y is up (mm over the cloth), Z is the world's y.
 
 import * as THREE from 'three'
+import { seeded } from '@/shared/random'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
 import { sceneReady } from '@/layouts/curtain'
@@ -73,7 +74,7 @@ const GHOSTS = 7
  * (Over 33 ms: a phone saving its battery shows 30 frames a second however little there is to draw.)
  */
 const FRAMES = 20
-const SLOW = 36
+const SLOW_MS = 36
 /**
  * The lamp's shadow map (texels along the table): this fine (about 3 mm a texel at the cloth, over all
  * the cue can reach: see SHADOW_SPAN), and halved on a device too slow for it (see pace), down to SHADOW_MIN.
@@ -274,11 +275,6 @@ function roundRect(shape: THREE.Shape, x: number, y: number, w: number, h: numbe
   return trace(shape, pts)
 }
 
-/** A canvas of `w` × `h` drawn by `paint`, as a texture. */
-function seeded(seed: number) {
-  return () => ((seed = (seed * 16807) % 2147483647) / 2147483647)
-}
-
 /**
  * What a shot leaves on the cloth where the cue ball stood: a faint pale mark where it was driven into
  * the cloth (the harder, the paler), and now and then a speck of chalk off it. One alone is hard to see;
@@ -296,10 +292,10 @@ const RUB_MM = 3
 /** The grain the chalk catches on (see chalkGrain): mm a texel of it, and its side (texels). */
 const GRAIN_MM = 2
 const GRAIN = 256
-const RUB_HOLD = 0.6
-const RUB_FADE = 2.4
+const RUB_HOLD_S = 0.6
+const RUB_FADE_S = 2.4
 /** A rub is drawn in pieces this long (s), each fading on its own. */
-const RUB_PIECE = 0.25
+const RUB_PIECE_S = 0.25
 type RubPiece = { on: Layer; t: number; pts: { x: number; z: number }[]; seed: number }
 
 /**
@@ -348,7 +344,7 @@ function drawRubs(g: CanvasRenderingContext2D, pieces: RubPiece[], now: number, 
   g.lineCap = g.lineJoin = 'round'
   for (const p of pieces) {
     const age = (now - p.t) / 1000
-    const a = Math.max(0, Math.min(1, 1 - (age - RUB_HOLD) / RUB_FADE))
+    const a = Math.max(0, Math.min(1, 1 - (age - RUB_HOLD_S) / RUB_FADE_S))
     if (!a || p.pts.length < 2) continue
     const path = (off: number) => {
       g.beginPath()
@@ -1365,7 +1361,7 @@ export class Stage {
   private get shutter() {
     return 1 / renderingTuning.values.shutter
   }
-  /** While frames come one after another (every FRAMES of them timed), over SLOW ms apiece: first the shadows a little coarser (halving, down to SHADOW_MIN), then no ambient occlusion, the costliest of the camera's passes (the shadow map stays: never no shadows, as none are drawn by hand to stand in for them). Never fewer pixels: the picture keeps the screen's own. */
+  /** While frames come one after another (every FRAMES of them timed), over SLOW_MS ms apiece: first the shadows a little coarser (halving, down to SHADOW_MIN), then no ambient occlusion, the costliest of the camera's passes (the shadow map stays: never no shadows, as none are drawn by hand to stand in for them). Never fewer pixels: the picture keeps the screen's own. */
   private pacer = new Pacer(
     [
       () => {
@@ -1382,7 +1378,7 @@ export class Stage {
       },
     ],
     FRAMES,
-    SLOW,
+    SLOW_MS,
   )
 
   /** With `room`, the hall's floor round the table (the picture fills the window); else the table alone, on nothing. */
@@ -2034,7 +2030,7 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
   private rub(r: Rub, now: number) {
     const last = this.rubs[this.rubs.length - 1]
     const end = last?.pts[last.pts.length - 1]
-    if (last && last.on === r.on && end.x === r.x0 && end.z === r.z0 && now - last.t < RUB_PIECE * 1000) last.pts.push({ x: r.x1, z: r.z1 })
+    if (last && last.on === r.on && end.x === r.x0 && end.z === r.z0 && now - last.t < RUB_PIECE_S * 1000) last.pts.push({ x: r.x1, z: r.z1 })
     // A new piece, carrying on from where the last one ended.
     else this.rubs.push({ on: r.on, t: now, pts: [{ x: r.x0, z: r.z0 }, { x: r.x1, z: r.z1 }], seed: (Math.random() * 233280) | 0 })
   }
@@ -2042,7 +2038,7 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
   /** Redraws the chalk rubbed on, as faded as it is by `now` (ms), dropping what has gone: whether any is left. */
   private fadeRubs(now: number) {
     if (!this.rubOn) return false
-    this.rubs = this.rubs.filter((p) => now - p.t < (RUB_HOLD + RUB_FADE) * 1000)
+    this.rubs = this.rubs.filter((p) => now - p.t < (RUB_HOLD_S + RUB_FADE_S) * 1000)
     for (const on of ['cloth', 'cushion', 'rail'] as const) {
       const mesh = this.rubOn[on]
       const pieces = this.rubs.filter((p) => p.on === on)
