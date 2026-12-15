@@ -298,6 +298,27 @@ export class GandengyanRoom {
   private size = { w: 1, h: 1 }
   private disposed = false
   private compiled = false
+  /** The room's own time: the page's (performance.now), as much faster or slower since it was last set (see setTimeScale). */
+  private clockAt = { real: 0, own: 0 }
+  timeScale = 1
+
+  now(real = performance.now()) {
+    return this.clockAt.own + (real - this.clockAt.real) * this.timeScale
+  }
+
+  /** When a moment of the room's time is, on the page's clock. */
+  realOf(own: number) {
+    return this.clockAt.real + (own - this.clockAt.own) / this.timeScale
+  }
+
+  /** How fast everything in the room goes, from now on: 1 as it is, 0.5 half as fast. */
+  setTimeScale(k: number) {
+    if (k === this.timeScale) return
+    const real = performance.now()
+    this.clockAt = { real, own: this.now(real) }
+    this.timeScale = k
+  }
+
   private me: number
   private leaning = { x: 0, y: 0 }
   private untune: () => void = () => {}
@@ -503,7 +524,7 @@ export class GandengyanRoom {
     this.post.setSize(w, h, this.ratio)
     this.refit()
     // A canvas sized again is cleared, and the page shows it as it is at the end of the frame: drawn again now.
-    if (this.compiled && !this.paused && !this.disposed) this.tick(performance.now())
+    if (this.compiled && !this.paused && !this.disposed) this.tick(this.now())
   }
 
   /** A phone held sideways. */
@@ -537,7 +558,7 @@ export class GandengyanRoom {
     if (me === this.me) return
     this.me = me
     this.refit()
-    if (this.snap) this.arrange(performance.now(), true)
+    if (this.snap) this.arrange(this.now(), true)
   }
 
   /** How many seats play. */
@@ -659,7 +680,7 @@ export class GandengyanRoom {
         // (Not one still on its way to its place.)
         const c = this.byId.get(m.id)
         // (Not there yet: shown to all, or falling.)
-        if (c?.slot.at === 'shown' || (c?.move?.drop && performance.now() < c.move.t0 + c.move.dur)) return
+        if (c?.slot.at === 'shown' || (c?.move?.drop && this.now() < c.move.t0 + c.move.dur)) return
         const p = this.poseOf({ at: 'board', seat, i }).p
         out.push({ seat, id: m.id, at: this.project(p.x + (CARD_W / 2 - BADGE_IN) * TOKEN, p.y, p.z - (CARD_H / 2 - BADGE_IN) * TOKEN) })
       }),
@@ -815,7 +836,7 @@ export class GandengyanRoom {
     for (const c of this.objs) if (c.slot.at === 'mine' && !c.move) this.place(c, true)
     this.dirty = true
     if (Math.abs(was.x - x) > 0.5 || Math.abs(was.y - y) > 0.5 || Math.abs(was.z - this.centre.z) > 0.5) {
-      if (this.snap) this.settle(performance.now())
+      if (this.snap) this.settle(this.now())
       this.o.onFrame?.()
     }
   }
@@ -989,13 +1010,13 @@ export class GandengyanRoom {
   /** The player's chosen cards (raised). */
   setChosen(ids: Iterable<number>) {
     this.chosen = new Set(ids)
-    if (this.snap) this.arrange(performance.now(), false, 140)
+    if (this.snap) this.arrange(this.now(), false, 140)
   }
 
   /** The player's own cards a finger has passed over while choosing: a little darker till it lifts (then none). */
   setPassed(ids: Iterable<number>) {
     const on = new Set(ids)
-    const now = performance.now()
+    const now = this.now()
     for (const c of this.objs) {
       if (c.slot.at !== 'mine' || c.id === null) continue
       const to = on.has(c.id) ? PASSED : 1
@@ -1062,7 +1083,7 @@ export class GandengyanRoom {
 
   play(events: TableEvent[]) {
     this.queue.push(...events)
-    if (!this.act) this.begin(performance.now())
+    if (!this.act) this.begin(this.now())
   }
 
   /** Shows a table at once, nothing moving (a page coming back to a game). */
@@ -1074,7 +1095,7 @@ export class GandengyanRoom {
     this.snap = snap
     this.layoutHand()
     this.frame()
-    this.arrange(performance.now(), true)
+    this.arrange(this.now(), true)
     this.settle(0)
   }
 
@@ -1443,7 +1464,7 @@ export class GandengyanRoom {
       this.dirty = true
       this.unwarm()
       if (!this.disposed) this.unwarm = warmFaceLayers(this.layers)
-      if (!this.paused && !this.disposed) this.tick(performance.now())
+      if (!this.paused && !this.disposed) this.tick(this.now())
       // Then what the effects need, and everything else with their lamp on, in the background: none of it waited on as a card is played.
       if (!this.isPlain)
         window.setTimeout(() => {
@@ -1461,7 +1482,7 @@ export class GandengyanRoom {
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop)
       if (this.paused || !this.compiled || this.disposed) return
-      this.tick(now)
+      this.tick(this.now(now))
     }
     this.raf = requestAnimationFrame(loop)
   }

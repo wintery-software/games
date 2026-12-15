@@ -99,8 +99,8 @@ export class Ash {
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
   }
 
-  /** `picture`, lying in the box it is in at each moment (CSS px, in the layer), gone to ash in `ms`; from this moment the layer shows it, whole at first. */
-  scatter(picture: HTMLCanvasElement, at: (ms: number) => Box, ms: number) {
+  /** `picture`, lying in the box it is in at each moment (CSS px, in the layer), gone to ash in `ms`; from this moment the layer shows it, whole at first (`rate`: how fast it all goes). */
+  scatter(picture: HTMLCanvasElement, at: (ms: number) => Box, ms: number, rate = 1) {
     const { gl, canvas } = this
     if (!gl) return
     cancelAnimationFrame(this.raf)
@@ -115,7 +115,7 @@ export class Ash {
     gl.uniform2i(this.at.grid, grid[0], grid[1])
     const t0 = performance.now()
     const draw = () => {
-      const t = (performance.now() - t0) / ms
+      const t = ((performance.now() - t0) * rate) / ms
       if (t >= 1) return this.hide()
       gl.clearColor(0, 0, 0, 0)
       gl.clear(gl.COLOR_BUFFER_BIT)
