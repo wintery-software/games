@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 
-import { CenterFocusIcon, Coins02Icon, RepeatIcon, Tick02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
+import { CenterFocusIcon, Coins01Icon, RepeatIcon, Tick02Icon, Undo02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton } from '@/components/liquid-glass'
@@ -561,7 +561,7 @@ export default function BlackjackOnline() {
                     {said(double)}
                   </Action>
                 )}
-                <Action onClick={() => act({ t: 'allIn' })} disabled={!!player?.ready || mine.bankroll < CHIPS[0]} icon={Coins02Icon} label="全押" iconOnly={iconOnly}>
+                <Action onClick={() => act({ t: 'allIn' })} disabled={!!player?.ready || mine.bankroll < CHIPS[0]} icon={Coins01Icon} label="全押" iconOnly={iconOnly}>
                   全押
                 </Action>
                 <Action

@@ -67,6 +67,17 @@ const SIZE = 'min-w-[96px] max-sm:min-w-[74px] max-sm:px-4'
 /** Set inside ActionRow's measure: each Action there is its label's box alone, with no glass. */
 const Measuring = createContext(false)
 
+/** A glyph's sign small and its number large, on one baseline: ×2 reads as a 2. */
+function Glyph({ text }: { text: string }) {
+  const [, sign = '', number = text] = /^(\D*)(\d+)$/.exec(text) ?? []
+  return (
+    <span aria-hidden className="flex items-baseline">
+      <span className="text-[15px]">{sign}</span>
+      <span className="text-[22px] leading-none">{number}</span>
+    </span>
+  )
+}
+
 /**
  * An action: its label, or (`icon` or `glyph`, and `label`, with `iconOnly`) its icon alone, round, the label said to
  * a screen reader. `glyph`: a sign of a few characters in place of an icon, where it says more (×2).
@@ -101,7 +112,7 @@ export function Action({
       <GlassButton
         size="lg"
         material={tinted || stop ? 'tinted' : 'clear'}
-        className={`w-12 !px-0 ${glyph ? 'text-[17px] font-bold tabular-nums' : ''} ${stop ? TINT.stop : tinted ? TINT.go : ''}`}
+        className={`w-12 !px-0 ${glyph ? 'font-bold tabular-nums' : ''} ${stop ? TINT.stop : tinted ? TINT.go : ''}`}
         disabled={disabled}
         onClick={onClick}
         aria-keyshortcuts={hint}
@@ -109,7 +120,7 @@ export function Action({
         title={label}
         icon={glyph ? undefined : <HugeiconsIcon icon={icon!} />}
       >
-        {glyph && <span aria-hidden>{glyph}</span>}
+        {glyph && <Glyph text={glyph} />}
       </GlassButton>
     )
   return (
