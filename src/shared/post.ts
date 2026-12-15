@@ -232,6 +232,8 @@ export class Post {
    * again for it: the last one is still in its buffer. (The shadows go by castersMoved, the same way.)
    */
   private layout: number[] = []
+  // (A mesh with `userData.isOutsideShading` moves without the occlusion or the shadows being worked out again
+  // for it: something small or turning on itself, whose motion changes neither, such as bits of light.)
   /** The occlusion is to be worked out again, whatever the layout (a new size or setting). */
   private stale = true
   /** The camera's frame the picture last went out at (see present). */
@@ -723,7 +725,7 @@ export class Post {
     all(this.camera.projectionMatrix.elements)
     this.scene.traverseVisible((o) => {
       const m = o as THREE.Mesh
-      if (!m.isMesh) return
+      if (!m.isMesh || o.userData.isOutsideShading) return
       put(m.id)
       const geo = m.geometry
       put(geo.id)
@@ -754,7 +756,7 @@ export class Post {
     const now = new Map<number, Caster>()
     let missing = false
     this.scene.traverseVisible((o) => {
-      if (!o.castShadow) return
+      if (!o.castShadow || o.userData.isOutsideShading) return
       const light = o as THREE.Light & { shadow?: THREE.LightShadow }
       if (light.isLight) {
         const k: number[] = [...o.matrixWorld.elements]
