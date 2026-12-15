@@ -12,14 +12,14 @@ import { afterEach, describe, expect, test } from 'vitest'
 
 import { blackjackTuning } from '@/cards/blackjack/tuning'
 import { doudizhuTuning } from '@/cards/doudizhu/tuning'
-import { andcubeTuning } from '@/puzzles/andcube/tuning'
+import { anycubeTuning } from '@/puzzles/anycube/tuning'
 import { RENDERING_KEYS, RIG_KEYS, renderingTuning } from '@/shared/rendering'
 import { billiardsTuning } from '@/billiards/tuning'
 import { type Knob, type Tunable, schemaFor, tunable } from '@/shared/tunable'
 import { SETTINGS_DIR, checkSettings, settings, settingsAjv } from '../scripts/settings.mjs'
 
-const ALL: Tunable[] = [renderingTuning, billiardsTuning, blackjackTuning, doudizhuTuning, andcubeTuning]
-const GAMES: Tunable[] = [billiardsTuning, blackjackTuning, doudizhuTuning, andcubeTuning]
+const ALL: Tunable[] = [renderingTuning, billiardsTuning, blackjackTuning, doudizhuTuning, anycubeTuning]
+const GAMES: Tunable[] = [billiardsTuning, blackjackTuning, doudizhuTuning, anycubeTuning]
 const read = (dir: string, file: string) => JSON.parse(readFileSync(join(dir, file), 'utf8'))
 const validator = (t: Tunable) => settingsAjv().compile(read(SETTINGS_DIR, `${t.name}.schema.json`))
 const full = (t: Tunable) => ({ $schema: `./${t.name}.schema.json`, ...t.defaults })

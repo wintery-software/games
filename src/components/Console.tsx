@@ -36,9 +36,9 @@ const ROOMS: Entry[] = [
     name: '解谜',
     art: 'puzzles',
     tile: PUZZLE_TILE,
-    scene: 'andcube',
+    scene: 'anycube',
     start: { label: '进入', href: '/puzzles/' },
-    activities: [{ href: '/puzzles/andcube/', title: 'andcube', art: 'andcube' }],
+    activities: [{ href: '/puzzles/anycube/', title: 'anycube', art: 'anycube' }],
   },
 ]
 

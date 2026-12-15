@@ -1,13 +1,13 @@
-// Makes andcube's levels (src/puzzles/andcube/levels.json): boards drawn at random, from a seed, with the tiles each
-// level brings in, each solved by search (src/puzzles/andcube/game.ts). Of the starts and exits tried on a board,
+// Makes anycube's levels (src/puzzles/anycube/levels.json): boards drawn at random, from a seed, with the tiles each
+// level brings in, each solved by search (src/puzzles/anycube/game.ts). Of the starts and exits tried on a board,
 // the one taken is the hardest whose fewest moves come onto every tile the level brings in: by the fewest moves,
 // then by the dead ends (places the exit cannot be reached from). The first levels are written by hand, here.
 //
-//   node scripts/andcube-levels.mjs [--seed 1]
+//   node scripts/anycube-levels.mjs [--seed 1]
 
 import { writeFileSync } from 'node:fs'
 
-import { START_STATE, act, kindsUsed, measure, readLevel, solve } from '../src/puzzles/andcube/game.ts'
+import { START_STATE, act, kindsUsed, measure, readLevel, solve } from '../src/puzzles/anycube/game.ts'
 
 const flag = (name, fallback) => {
   const i = process.argv.indexOf(`--${name}`)
@@ -305,4 +305,4 @@ for (const [i, plan] of PLAN.entries()) {
 }
 // Each chapter from the fewest moves to the most, but for the first's levels by hand.
 for (let c = CHAPTER; c < out.length; c += CHAPTER) out.splice(c, CHAPTER, ...out.slice(c, c + CHAPTER).sort((a, b) => a.fewest - b.fewest))
-writeFileSync(new URL('../src/puzzles/andcube/levels.json', import.meta.url), JSON.stringify(out, null, 1).replace(/\[\s+(-?\d+),\s+(-?\d+)\s+\]/g, '[$1, $2]') + '\n')
+writeFileSync(new URL('../src/puzzles/anycube/levels.json', import.meta.url), JSON.stringify(out, null, 1).replace(/\[\s+(-?\d+),\s+(-?\d+)\s+\]/g, '[$1, $2]') + '\n')

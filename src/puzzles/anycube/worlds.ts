@@ -1,4 +1,4 @@
-// andcube's six chapters, five levels each, and the world each is set in: what its columns are made of, the sky
+// anycube's six chapters, five levels each, and the world each is set in: what its columns are made of, the sky
 // round it (which they mirror), the sun, and what lies below the board. All the light is the engine's: a sky
 // that the surfaces reflect, a sun that casts the shadows, light thrown back from round about, and the lava's
 // and the black hole's own glow lighting what is near them (see CLAUDE.md).

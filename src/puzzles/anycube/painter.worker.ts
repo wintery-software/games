@@ -1,4 +1,4 @@
-// Paints andcube's surfaces aside, off the page's thread (see prepare in textures.ts): each asked for, sent back as data.
+// Paints anycube's surfaces aside, off the page's thread (see prepare in textures.ts): each asked for, sent back as data.
 
 import { type SurfaceKind, paintSurface } from './textures'
 

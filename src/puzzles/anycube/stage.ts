@@ -1,4 +1,4 @@
-// andcube's board in 3D. The board stands in one of six worlds (worlds.ts): columns of real stone, glass or
+// anycube's board in 3D. The board stands in one of six worlds (worlds.ts): columns of real stone, glass or
 // steel (textures.ts) under that world's sky and sun, over its water, mist, lava, desert, clouds or space. The
 // exit is a black hole on its column; the one who plays is a head (skins.ts). All the light and shade is the
 // engine's: the sky the surfaces mirror, the sun that casts the shadows, light from round about, and the glow
@@ -26,7 +26,7 @@ import { compileFor, quiet } from '@/shared/warm'
 import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, lavaLevel, readLevel, standing, turned } from './game'
 import { DEFAULT_SKIN, type Skin } from './skins'
 import { type SurfaceKind, prepare, surface, worldUV } from './textures'
-import { andcubeTuning as T } from './tuning'
+import { anycubeTuning as T } from './tuning'
 import { type World, WORLDS } from './worlds'
 
 /** A column's side (mm), the gap between two, the head's side, edges' rounding. */

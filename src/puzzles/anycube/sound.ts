@@ -1,4 +1,4 @@
-// andcube's sounds, made as they play (nothing to fetch), through the site's one audio context: each a few
+// anycube's sounds, made as they play (nothing to fetch), through the site's one audio context: each a few
 // oscillators and bursts of noise, shaped, into a hall's reverb and a limiter. Weight where things hit (a
 // thump under the knock), air where they move, and the black hole's rumble.
 

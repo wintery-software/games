@@ -2,24 +2,24 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Refresh01Icon, RotateCcwSquareIcon, RotateCwSquareIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import AndcubeCanvas from '@/components/AndcubeCanvas'
-import AndcubeLesson from '@/components/AndcubeLesson'
+import AnycubeCanvas from '@/components/AnycubeCanvas'
+import AnycubeLesson from '@/components/AnycubeLesson'
 import GameBase from '@/components/GameBase'
 import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
-import type { Direction } from '@/puzzles/andcube/game'
-import { type Lesson, learned, lessonsFor } from '@/puzzles/andcube/lessons'
-import { LEVELS, loadProgress, passed, reached } from '@/puzzles/andcube/levels'
-import { playSound, setSound } from '@/puzzles/andcube/sound'
-import type { Stage } from '@/puzzles/andcube/stage'
-import { andcubeTuning } from '@/puzzles/andcube/tuning'
-import { CHAPTER_LEVELS, WORLDS, worldOf } from '@/puzzles/andcube/worlds'
+import type { Direction } from '@/puzzles/anycube/game'
+import { type Lesson, learned, lessonsFor } from '@/puzzles/anycube/lessons'
+import { LEVELS, loadProgress, passed, reached } from '@/puzzles/anycube/levels'
+import { playSound, setSound } from '@/puzzles/anycube/sound'
+import type { Stage } from '@/puzzles/anycube/stage'
+import { anycubeTuning } from '@/puzzles/anycube/tuning'
+import { CHAPTER_LEVELS, WORLDS, worldOf } from '@/puzzles/anycube/worlds'
 import type { DevConfig } from '@/shared/tunable'
 
-// andcube: a head slid across a board of columns into a black hole (puzzles/andcube/game.ts). A stroke across the
+// anycube: a head slid across a board of columns into a black hole (puzzles/anycube/game.ts). A stroke across the
 // screen, or an arrow key, sends it the way the stroke goes as the camera sees it. A stroke along the bar at the foot,
 // or a tap on one of its ends, turns the view a quarter round the board (Q and E too). A level passed, the next comes in; the last passed, back to
 // the puzzles. Some levels are timed.
@@ -44,7 +44,7 @@ const KEYS: Record<string, [number, number]> = {
 /** The seconds left from which the clock ticks, and is red. */
 const HURRY_S = 10
 
-const DEV_CONFIG: DevConfig = { tunables: [andcubeTuning] }
+const DEV_CONFIG: DevConfig = { tunables: [anycubeTuning] }
 
 const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
@@ -55,7 +55,7 @@ function startLevel() {
   return asked >= 1 ? Math.min(p.open, asked) - 1 : p.at
 }
 
-export default function Andcube() {
+export default function Anycube() {
   const stage = useRef<Stage | null>(null)
   // Where the player last was: the last level open to them. (A game is made only in the browser: App.tsx.)
   const [level, setLevel] = useState(startLevel)
@@ -156,7 +156,7 @@ export default function Andcube() {
     <GlassDialog open={!!lesson && !picking} onOpenChange={(on) => !on && nextLesson()}>
       <GlassDialogContent className="w-[min(92vw,360px)] landscape-phone:w-[min(92vw,620px)]">
         <div className="flex flex-col gap-4 landscape-phone:grid landscape-phone:h-[min(62vh,260px)] landscape-phone:grid-cols-2">
-          {lesson && <AndcubeLesson key={lesson.key} demo={lesson.demo} index={now.current.level} label={lesson.title} />}
+          {lesson && <AnycubeLesson key={lesson.key} demo={lesson.demo} index={now.current.level} label={lesson.title} />}
           <div className="flex flex-col gap-4">
             <GlassDialogTitle>{lesson?.title}</GlassDialogTitle>
             <GlassDialogDescription>{lesson?.text}</GlassDialogDescription>
@@ -346,7 +346,7 @@ export default function Andcube() {
       bottom={{ upright: spinBar, sideways: spinBar }}
     >
       <div className="relative h-dvh overflow-hidden bg-black">
-        <AndcubeCanvas onReady={onReady} onRest={onRest} onBegin={onBegin} insets={insets} label="andcube" paused={!!lesson && !picking} />
+        <AnycubeCanvas onReady={onReady} onRest={onRest} onBegin={onBegin} insets={insets} label="anycube" paused={!!lesson && !picking} />
       </div>
       {picker}
       {teacher}

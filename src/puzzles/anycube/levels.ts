@@ -1,4 +1,4 @@
-// andcube's levels (levels.json, made by scripts/andcube-levels.mjs), and how far the player has come,
+// anycube's levels (levels.json, made by scripts/anycube-levels.mjs), and how far the player has come,
 // kept in the browser: the levels open to them (each one passed opens the next), the level they were last
 // on (to go on from), and the fewest moves each took them.
 
@@ -8,13 +8,15 @@ import file from './levels.json'
 export const LEVELS = file as (Level & { fewest: number })[]
 
 // (Not the first version's 'games:andcube': its levels are gone, and a place in them means nothing in these.)
-const KEY = 'games:andcube-progress'
+const KEY = 'games:anycube-progress'
+/** Where it was kept while the game was called andcube: read too, so that no one loses their place. */
+const OLD_KEY = 'games:andcube-progress'
 
 export type Progress = { open: number; at: number; best: Record<number, number> }
 
 export function loadProgress(): Progress {
   try {
-    const p = JSON.parse(localStorage.getItem(KEY) ?? '') as Progress
+    const p = JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY) ?? '') as Progress
     if (typeof p.open === 'number' && p.best && typeof p.best === 'object') {
       const open = Math.max(1, Math.min(LEVELS.length, p.open))
       return { open, at: typeof p.at === 'number' ? Math.max(0, Math.min(open - 1, p.at)) : open - 1, best: p.best }

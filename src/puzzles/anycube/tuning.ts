@@ -1,10 +1,10 @@
-// andcube's settings (see src/shared/tunable.ts): its rig, the lights and the camera every scene has (src/shared/
+// anycube's settings (see src/shared/tunable.ts): its rig, the lights and the camera every scene has (src/shared/
 // rendering.ts; each world's own light goes over them, worlds.ts), then its own framing and motion. (The camera's
-// angle is the board's isometric one, fixed.) Defaults here; src/settings/andcube.json over them.
+// angle is the board's isometric one, fixed.) Defaults here; src/settings/anycube.json over them.
 
 import { rigKnobs } from '@/shared/rendering'
 import { tunable, type Knob } from '@/shared/tunable'
-import file from '@/settings/andcube.json'
+import file from '@/settings/anycube.json'
 
 const KNOBS = {
   ...rigKnobs({ fill: 0.45, key: 2.4, bounce: 0.12, env: 0.25, shadowBias: -0.0002, shadowNormalBias: 0.6, lean: 60 }),
@@ -27,5 +27,5 @@ const KNOBS = {
   veilCellPx: { group: '死亡', label: '像素块 (CSS px)', value: 24, min: 6, max: 96, step: 1 },
 } satisfies Record<string, Knob>
 
-/** andcube's settings, for its scene and the dev panel. */
-export const andcubeTuning = tunable('andcube', 'andcube', KNOBS, file)
+/** anycube's settings, for its scene and the dev panel. */
+export const anycubeTuning = tunable('anycube', 'anycube', KNOBS, file)

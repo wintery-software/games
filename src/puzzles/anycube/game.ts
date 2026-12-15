@@ -1,4 +1,4 @@
-// andcube's rules: a cube on a board of columns, each standing to its own height, some none (the void
+// anycube's rules: a cube on a board of columns, each standing to its own height, some none (the void
 // round them). A move sends the cube one way across the board, and it slides on until it is stopped:
 // by a column higher than the one it is on (it stops in front of it), or by a drop (it goes over the
 // edge onto the lower column there, and stops where it lands). Over the board's edge, or into a gap, it

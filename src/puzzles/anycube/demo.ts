@@ -1,4 +1,4 @@
-// andcube playing itself, for the menu's scene: level after level, each solved in its fewest moves.
+// anycube playing itself, for the menu's scene: level after level, each solved in its fewest moves.
 
 import { type Action, readLevel, solve } from './game'
 import type { LessonDemo } from './lessons'

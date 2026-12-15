@@ -50,11 +50,13 @@ function asks(level: Level, i: number) {
   return keys
 }
 
-const KEY = 'games:andcube-taught'
+const KEY = 'games:anycube-taught'
+/** Where it was kept while the game was called andcube: read too. */
+const OLD_KEY = 'games:andcube-taught'
 
 function taught(): Set<string> {
   try {
-    return new Set(JSON.parse(localStorage.getItem(KEY) ?? '[]') as string[])
+    return new Set(JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY) ?? '[]') as string[])
   } catch {
     return new Set()
   }

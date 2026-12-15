@@ -1,12 +1,12 @@
-// andcube's rules (src/puzzles/andcube/game.ts) and its levels: every level can be passed, in the fewest
+// anycube's rules (src/puzzles/anycube/game.ts) and its levels: every level can be passed, in the fewest
 // moves it says.
 
 import { describe, expect, test } from 'vitest'
 
-import { START_STATE, act, heightOf, lavaLevel, measure, move, readLevel, solve, turned } from '@/puzzles/andcube/game'
-import { LESSONS, lessonsFor } from '@/puzzles/andcube/lessons'
-import { LEVELS } from '@/puzzles/andcube/levels'
-import { CHAPTER_LEVELS } from '@/puzzles/andcube/worlds'
+import { START_STATE, act, heightOf, lavaLevel, measure, move, readLevel, solve, turned } from '@/puzzles/anycube/game'
+import { LESSONS, lessonsFor } from '@/puzzles/anycube/lessons'
+import { LEVELS } from '@/puzzles/anycube/levels'
+import { CHAPTER_LEVELS } from '@/puzzles/anycube/worlds'
 
 describe('a move', () => {
   test('slides on to the column before a higher one', () => {

@@ -1,4 +1,4 @@
-// The surfaces andcube's worlds are made of, painted by code: each a material's own colour and pattern, its
+// The surfaces anycube's worlds are made of, painted by code: each a material's own colour and pattern, its
 // relief (as a normal map) and how rough it is from place to place, never light falling on it (see CLAUDE.md).
 // Each is a square that repeats, laid on the columns in the board's own measure (see worldUV), so that the grain
 // runs on from one column to the next.

@@ -5,15 +5,15 @@ import { PUZZLE_TILE } from '@/components/ui'
 
 const GAMES: Entry[] = [
   {
-    id: 'andcube',
-    name: 'andcube',
-    art: 'andcube',
+    id: 'anycube',
+    name: 'anycube',
+    art: 'anycube',
     tile: PUZZLE_TILE,
-    scene: 'andcube',
-    start: { label: '继续游戏', href: '/puzzles/andcube/' },
+    scene: 'anycube',
+    start: { label: '继续游戏', href: '/puzzles/anycube/' },
     activities: [
-      { href: '/puzzles/andcube/?level=1', title: '新游戏', art: 'andcube' },
-      { href: '/puzzles/andcube/?pick', title: '选择关卡', art: 'puzzles' },
+      { href: '/puzzles/anycube/?level=1', title: '新游戏', art: 'anycube' },
+      { href: '/puzzles/anycube/?pick', title: '选择关卡', art: 'puzzles' },
     ],
   },
 ]

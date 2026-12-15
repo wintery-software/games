@@ -3,16 +3,16 @@ import { Touch05Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { useSceneCanvas } from '@/components/useSceneCanvas'
-import { lessonPlay } from '@/puzzles/andcube/demo'
-import type { Action } from '@/puzzles/andcube/game'
-import type { LessonDemo } from '@/puzzles/andcube/lessons'
-import { Stage } from '@/puzzles/andcube/stage'
+import { lessonPlay } from '@/puzzles/anycube/demo'
+import type { Action } from '@/puzzles/anycube/game'
+import type { LessonDemo } from '@/puzzles/anycube/lessons'
+import { Stage } from '@/puzzles/anycube/stage'
 
 /** How far a finger's stroke goes across the picture (its share of the picture's width). */
 const STROKE_SHARE = 0.32
 
 /** A lesson's picture: its little board playing itself, a finger showing each stroke before it is made. */
-export default function AndcubeLesson({ demo, index, label }: { demo: LessonDemo; index: number; label: string }) {
+export default function AnycubeLesson({ demo, index, label }: { demo: LessonDemo; index: number; label: string }) {
   const finger = useRef<HTMLDivElement>(null)
   const play = useRef<ReturnType<typeof lessonPlay> | null>(null)
   const { ref } = useSceneCanvas(

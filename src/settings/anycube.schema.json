@@ -1,12 +1,12 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://games.wintery.io/settings/andcube.schema.json",
-  "title": "andcube",
+  "$id": "https://games.wintery.io/settings/anycube.schema.json",
+  "title": "anycube",
   "description": "盖过代码中默认值（常量）的设置：只写与默认值不同的项。",
   "type": "object",
   "properties": {
     "$schema": {
-      "const": "./andcube.schema.json"
+      "const": "./anycube.schema.json"
     },
     "fill": {
       "description": "灯光 · 灯箱 · 亮度（默认 0.45）",

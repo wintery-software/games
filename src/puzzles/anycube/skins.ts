@@ -1,4 +1,4 @@
-// The one who plays andcube: a head, a cube itself, its six faces drawn in big pixels. A skin is those six
+// The one who plays anycube: a head, a cube itself, its six faces drawn in big pixels. A skin is those six
 // faces, each eight pixels square, a letter a pixel from the skin's own colours. More skins are only more data.
 //
 // The default one is nobody in particular: short brown hair, two dot eyes, a small mouth.

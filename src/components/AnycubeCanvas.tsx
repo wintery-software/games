@@ -2,10 +2,10 @@ import { useRef } from 'react'
 
 import { useSceneCanvas } from '@/components/useSceneCanvas'
 import { hideAmbient } from '@/layouts/ambient'
-import { autoplay } from '@/puzzles/andcube/demo'
-import type { Move } from '@/puzzles/andcube/game'
-import { playSound } from '@/puzzles/andcube/sound'
-import { type Insets, Stage } from '@/puzzles/andcube/stage'
+import { autoplay } from '@/puzzles/anycube/demo'
+import type { Move } from '@/puzzles/anycube/game'
+import { playSound } from '@/puzzles/anycube/sound'
+import { type Insets, Stage } from '@/puzzles/anycube/stage'
 
 type Props = {
   /** The board plays itself (the menu's scene). */
@@ -22,8 +22,8 @@ type Props = {
   paused?: boolean
 }
 
-/** andcube's board, filling its box. */
-export default function AndcubeCanvas({ demo, still, onReady, onMove, onRest, onBegin, insets, label, paused = false }: Props) {
+/** anycube's board, filling its box. */
+export default function AnycubeCanvas({ demo, still, onReady, onMove, onRest, onBegin, insets, label, paused = false }: Props) {
   const handlers = useRef({ onMove, onRest, onBegin, insets })
   handlers.current = { onMove, onRest, onBegin, insets }
   const play = useRef<ReturnType<typeof autoplay> | null>(null)
