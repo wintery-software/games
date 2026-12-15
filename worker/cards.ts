@@ -385,7 +385,10 @@ export class CardTable extends DurableObject<TableEnv> {
         saved.deadline = shown + (this.online(table.turn) ? TURN_MS : AWAY_TURN_MS)
       }
     } else saved.clock = null
-    if (table.phase !== 'bet' && table.phase !== 'done') saved.ready.fill(false)
+    // Ready is for a round's bets only: gone with the deal, also when the round is over the moment it is dealt (a
+    // blackjack, or the dealer's), which never comes to its play. (Left on, the player was ready for nothing: their
+    // 准备 spent, and a round that waits on betting never dealt.)
+    if (table.phase !== 'bet') saved.ready.fill(false)
 
     saved.table = table.state()
     await this.payOut()

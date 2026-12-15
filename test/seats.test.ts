@@ -353,6 +353,34 @@ describe('blackjack, then dou dizhu (留在本桌)', () => {
   })
 })
 
+describe('blackjack, 准备', () => {
+  test('a round over the moment it is dealt (a blackjack): nobody ready for the next, which the next 准备 bets and deals', async () => {
+    const r = await room(['a'])
+    const bj = await sitBj(r, 'BJ01', ['a'])
+    const ws = r.bj.get('BJ01')!.ctx.sockets[0]
+    // A shoe whose first round is over as it is dealt.
+    const over = (seed: number) => {
+      const t = new Blackjack({ rnd: seeded(seed) })
+      t.sit(0, 1000)
+      t.addChip(0, 100)
+      t.deal()
+      return t.phase === 'done'
+    }
+    let seed = 1
+    while (!over(seed)) seed++
+    const table = new Blackjack({ rnd: seeded(seed) })
+    table.sit(0, bj.table!.chipsOf(0))
+    bj.table = table
+    await say(bj, ws, { t: 'chip', chip: 100 })
+    await say(bj, ws, { t: 'ready' })
+    expect(bj.table!.phase).toBe('done')
+    expect(bj.saved!.ready).not.toContain(true)
+    await say(bj, ws, { t: 'ready' })
+    expect(bj.table!.phase).not.toBe('bet')
+    expect(bj.table!.seat(0)!.lastBet).toBe(100)
+  })
+})
+
 describe('退出游戏', () => {
   test('dou dizhu, alone in a deal: played out at once and settled, and the chips back to the account', async () => {
     const r = await room(['a'])
