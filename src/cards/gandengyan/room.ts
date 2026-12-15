@@ -1203,7 +1203,8 @@ export class GandengyanRoom {
     // To where its place is now (the hand moves with the camera).
     const to = this.poseOf(c.slot)
     const hand = this.handLayout.k
-    const fromHand = m.from.p.distanceTo(this.camera.position) < this.handLayout.depth * 1.6
+    // (The hand is held over the baize, higher than anything on it or going over it.)
+    const fromHand = m.from.p.y > HAND_CLEAR
     const toHand = c.slot.at === 'mine'
     if (fromHand !== toHand) return this.through(m, to, t, hand, fromHand, this.scaleOf(c.slot))
     const k = ease(t)
