@@ -3,6 +3,7 @@ import { Refresh01Icon, RotateCcwSquareIcon, RotateCwSquareIcon, ThreeDViewIcon 
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import AnycubeCanvas from '@/components/AnycubeCanvas'
+import AnycubeCubico from '@/components/AnycubeCubico'
 import AnycubeLesson from '@/components/AnycubeLesson'
 import GameBase from '@/components/GameBase'
 import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
@@ -64,6 +65,7 @@ export default function Anycube() {
   const [picking, setPicking] = useState(() => new URLSearchParams(location.search).has('pick'))
   /** What this level brings in, still to be shown, one card at a time. */
   const [lessons, setLessons] = useState<Lesson[]>([])
+  const [choosing, setChoosing] = useState(false)
   /** Whether a card is up (a level being chosen, or a lesson): a timed level's clock waits for it. */
   const heldNow = useRef(false)
   heldNow.current = picking || lessons.length > 0
@@ -380,6 +382,9 @@ export default function Anycube() {
       bottomLeft={{ upright: home, sideways: home }}
       menu={
         <>
+          <GlassMenuItem value="choose" onSelect={() => setChoosing(true)}>
+            选择你的 Cubico
+          </GlassMenuItem>
           <GlassMenuItem value="showLessons" onSelect={showLessons}>
             查看教学
           </GlassMenuItem>
@@ -400,6 +405,7 @@ export default function Anycube() {
       </div>
       {picker}
       {teacher}
+      <AnycubeCubico open={choosing} onClose={() => setChoosing(false)} onChoose={(skin) => stage.current?.setSkin(skin)} />
     </GameBase>
   )
 }

@@ -24,7 +24,8 @@ import { seeded } from '@/shared/random'
 import { type RenderingKey, type SceneParts, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { compileFor, quiet } from '@/shared/warm'
 import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, lavaLevel, readLevel, standing, turned } from './game'
-import { DEFAULT_SKIN, type Skin } from './skins'
+import { chosenSkin } from './chosen'
+import type { Skin } from './skins'
 import { type SurfaceKind, carpetTextures, prepare, surface, worldUV } from './textures'
 import { anycubeTuning as T } from './tuning'
 import { type World, WORLDS } from './worlds'
@@ -76,6 +77,8 @@ export type StageOptions = {
   onBegin?: () => void
   /** Each sound to play, as it happens (`k`: how hard, 0–1). */
   onSound?: (kind: Sound, k?: number) => void
+  /** Who plays: the one chosen in this browser unless said. */
+  skin?: Skin
 }
 
 /** A stretch of the head's way: from, to, how long, how it goes, and what happens as it ends. */
@@ -124,6 +127,15 @@ function faceTextures(skin: Skin, rows: string[]) {
     return t
   }
   return { map: make(color, true), roughnessMap: make(rough, false) }
+}
+
+/** A head's materials in `skin`: its face open and blinking, and its six sides (a box's: +x, -x, +y, -y, +z its front, -z). */
+function headMaterials(skin: Skin) {
+  const face = (rows: string[]) => new THREE.MeshStandardMaterial({ ...faceTextures(skin, rows), roughness: 1, metalness: 0 })
+  const open = face(skin.faces.front)
+  const blink = face(skin.blink)
+  const mats = [face(skin.faces.right), face(skin.faces.left), face(skin.faces.top), face(skin.faces.bottom), open, face(skin.faces.back)]
+  return { open, blink, mats }
 }
 
 /** The sky round a world, as a scene for the surfaces to mirror: a dome from the zenith to the horizon to the ground, and the sun in it. */
@@ -534,12 +546,10 @@ export class Stage {
     this.scene.add(this.hole)
 
     // The head.
-    const skin = DEFAULT_SKIN
-    const face = (rows: string[]) => new THREE.MeshStandardMaterial({ ...faceTextures(skin, rows), roughness: 1, metalness: 0 })
-    this.faceOpen = face(skin.faces.front)
-    this.faceBlink = face(skin.blink)
-    // (A box's faces: +x, -x, +y, -y, +z (its front), -z.)
-    this.headMats = [face(skin.faces.right), face(skin.faces.left), face(skin.faces.top), face(skin.faces.bottom), this.faceOpen, face(skin.faces.back)]
+    const { open, blink, mats } = headMaterials(o.skin ?? chosenSkin())
+    this.faceOpen = open
+    this.faceBlink = blink
+    this.headMats = mats
     this.headBody = new THREE.Mesh(new RoundedBoxGeometry(CUBE, CUBE, CUBE, 3, ROUND_R), this.headMats)
     this.headBody.castShadow = this.headBody.receiveShadow = true
     this.head.add(this.headBody)
@@ -565,6 +575,26 @@ export class Stage {
       unshared()
       unown()
     }
+  }
+
+  /** Who plays now another: the head the same, in its new skin. */
+  setSkin(skin: Skin) {
+    const was = new Set([...this.headMats, this.faceOpen, this.faceBlink])
+    const { open, blink, mats } = headMaterials(skin)
+    for (const [i, m] of mats.entries()) {
+      m.transparent = this.headMats[i].transparent
+      m.opacity = this.headMats[i].opacity
+    }
+    this.faceOpen = open
+    this.faceBlink = blink
+    this.headMats = mats
+    this.headBody.material = mats
+    for (const m of was) {
+      m.map?.dispose()
+      m.roughnessMap?.dispose()
+      m.dispose()
+    }
+    this.post.cut()
   }
 
   // The world.

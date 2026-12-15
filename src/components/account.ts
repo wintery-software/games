@@ -183,3 +183,29 @@ export async function resetClaims() {
 export async function refreshAccount() {
   if (state?.user) await loadAccount()
 }
+
+/** What the account has bought with its chips (worker/shop.ts), as `<game>/<item>`; none signed out or if it could not be asked. */
+export async function loadOwned(): Promise<string[]> {
+  if (!state?.user) return []
+  try {
+    const res = await fetch('/api/shop', { cache: 'no-store' })
+    return res.ok ? ((await res.json()) as { owned: string[] }).owned : []
+  } catch {
+    return []
+  }
+}
+
+/** `item` bought with the account's chips: what it has now, or why not ('chips': too few, 'owned': had already). */
+export async function buy(item: string): Promise<{ owned: string[] } | 'chips' | 'owned' | 'failed'> {
+  try {
+    const res = await post('/api/shop/buy', { item })
+    if (res.status === 402) return 'chips'
+    if (res.status === 409) return 'owned'
+    if (!res.ok) return 'failed'
+    const { user, owned } = (await res.json()) as { user: User; owned: string[] }
+    set({ user, google: state?.google ?? false })
+    return { owned }
+  } catch {
+    return 'failed'
+  }
+}
