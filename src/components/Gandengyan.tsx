@@ -113,16 +113,43 @@ const WORDS = ['不出', '跳过', '离线', '托管']
 /**
  * One of the others: name, how many playing cards they hold (skill cards not counted) and how many traps lie in front
  * of them, each a picture and a number, their energy, whether they are next (下家: whom most skill cards are aimed
- * at), what they did. Whose turn it is: lit, all of it in the accent's own dark text. `stacked`: two lines (a
- * narrow screen, and beside a hand held sideways); else one pill.
+ * at), what they did. Whose turn it is: lit, all of it in the accent's own dark text. `lines`: one, a pill; two, on a
+ * narrow screen, and over the controls' column held sideways; three, where three of them share a narrow screen's
+ * width, and held sideways in the bar's column.
  */
-function Other({ snap, info, seat, turn, next, stacked }: { snap: Snap; info: Info; seat: number; turn: boolean; next: boolean; stacked: boolean }) {
+function Other({ snap, info, seat, turn, next, lines }: { snap: Snap; info: Info; seat: number; turn: boolean; next: boolean; lines: 1 | 2 | 3 }) {
   const p = info.players[seat]
   const name = p?.name || '机器人'
   const n = snap.cardsLeft?.[seat] ?? snap.hands[seat]?.length ?? 0
   const traps = snap.secrets[seat]?.length ?? 0
   const word = said(snap, seat) ?? (p && !p.online ? '离线' : p?.auto ? '托管' : null)
+  const stacked = lines > 1
   const flow = stacked ? 'flex-col items-start gap-0.5 rounded-2xl px-2.5 py-1.5 text-[13px]' : 'h-12 items-center gap-2 rounded-full px-4 text-[15px]'
+  // Their cards left, a fan of backs and the number; their traps, a back with a warning and the number (its place
+  // kept, empty, with none).
+  const holds = (
+    <>
+      <span className="flex items-center gap-1" aria-label={`剩余 ${n} 张`}>
+        <CardFan w={stacked ? 9 : 10} />
+        <Kept widest={['88']}>
+          <span className="font-num font-bold">{n}</span>
+        </Kept>
+      </span>
+      <span className={`flex items-center gap-0.5 ${traps ? '' : 'invisible'}`} aria-label={`陷阱 ${traps}`} aria-hidden={!traps}>
+        <TrapMark w={stacked ? 9 : 10} />
+        <span className="font-num font-bold">{traps}</span>
+      </span>
+    </>
+  )
+  const rest = (
+    <>
+      <Kept widest={['10 ']}>
+        <Energy n={snap.energy?.[seat] ?? 0} lit={turn} />
+      </Kept>
+      <Kept widest={['下家']}>{next && <span className={tone(turn, 'text-sky-300')}>下家</span>}</Kept>
+      {!stacked && <Kept widest={WORDS}>{word && <span className={tone(turn, 'opacity-80')}>{word}</span>}</Kept>}
+    </>
+  )
   return (
     <GlassCard material={turn ? 'tinted' : 'clear'} tint={turn ? undefined : CLEAR_TINT} optics={turn ? undefined : CLEAR_OPTICS} className={`flex whitespace-nowrap ${flow} ${turn ? ACCENT : ''}`}>
       {/* Each thing in a place kept as wide as the widest it can hold, and kept when empty: no edge of the tag moves. */}
@@ -130,25 +157,17 @@ function Other({ snap, info, seat, turn, next, stacked }: { snap: Snap; info: In
         <span className={`truncate font-semibold ${stacked ? 'max-w-[4em]' : 'max-w-[7em]'}`}>{name}</span>
         {stacked && <Kept widest={WORDS}>{word && <span className={tone(turn, 'opacity-80')}>{word}</span>}</Kept>}
       </span>
-      <span className={`flex items-center tabular-nums ${stacked ? 'gap-1' : 'gap-2'}`}>
-        {/* Their cards left, a fan of backs and the number; their traps, a back with a warning and the number (its
-            place kept, empty, with none). */}
-        <span className="flex items-center gap-1" aria-label={`剩余 ${n} 张`}>
-          <CardFan w={stacked ? 9 : 10} />
-          <Kept widest={['88']}>
-            <span className="font-num font-bold">{n}</span>
-          </Kept>
+      {lines === 3 ? (
+        <>
+          <span className="flex items-center gap-2 tabular-nums">{holds}</span>
+          <span className="flex items-center gap-2 tabular-nums">{rest}</span>
+        </>
+      ) : (
+        <span className={`flex items-center tabular-nums ${stacked ? 'gap-1' : 'gap-2'}`}>
+          {holds}
+          {rest}
         </span>
-        <span className={`flex items-center gap-0.5 ${traps ? '' : 'invisible'}`} aria-label={`陷阱 ${traps}`} aria-hidden={!traps}>
-          <TrapMark w={stacked ? 9 : 10} />
-          <span className="font-num font-bold">{traps}</span>
-        </span>
-        <Kept widest={['10 ']}>
-          <Energy n={snap.energy?.[seat] ?? 0} lit={turn} />
-        </Kept>
-        <Kept widest={['下家']}>{next && <span className={tone(turn, 'text-sky-300')}>下家</span>}</Kept>
-        {!stacked && <Kept widest={WORDS}>{word && <span className={tone(turn, 'opacity-80')}>{word}</span>}</Kept>}
-      </span>
+      )}
     </GlassCard>
   )
 }
@@ -626,6 +645,9 @@ export default function Gandengyan() {
   /** The cards whose rules are in force. */
   const inForce = snap && live ? snap.inForce?.map((k) => <Pill key={k}>{SKILLS[k].name}</Pill>) : null
 
+  /** On a narrow screen, the pills over the hand a little narrower: one row of them, beside the 托管 button. */
+  const snug = narrow && !sideways ? '!px-3' : ''
+
   const statusItems = (
     <>
       {/* Each a pill of glass, 8 px apart (closer, glass melts into one). */}
@@ -633,7 +655,7 @@ export default function Gandengyan() {
         {snap && live && seat >= 0 && (
           // (In a box of its own: the news of the energy a play brings the player floats from it.)
           <div ref={energyPill} className="flex">
-            <Pill className="tabular-nums" aria-label={`能量 ${snap.energy?.[seat] ?? 0} / ${ENERGY_MAX}`}>
+            <Pill className={`tabular-nums ${snug}`} aria-label={`能量 ${snap.energy?.[seat] ?? 0} / ${ENERGY_MAX}`}>
               <Energy n={snap.energy?.[seat] ?? 0} />
             </Pill>
           </div>
@@ -641,16 +663,16 @@ export default function Gandengyan() {
         {/* The player's own traps: how many, as the others' are told; a finger held on it shows their faces. */}
         {snap && live && seat >= 0 && (snap.secrets[seat]?.length ?? 0) > 0 && (
           <div className="flex" onPointerDown={() => setTrapsShown(true)} onPointerUp={() => setTrapsShown(false)} onPointerCancel={() => setTrapsShown(false)} onPointerLeave={() => setTrapsShown(false)}>
-            <Pill className="gap-1 tabular-nums" aria-label={`陷阱 ${snap.secrets[seat].length}`}>
+            <Pill className={`gap-1 tabular-nums ${snug}`} aria-label={`陷阱 ${snap.secrets[seat].length}`}>
               <TrapMark w={14} />
               <span className="font-num font-bold">{snap.secrets[seat].length}</span>
             </Pill>
           </div>
         )}
-        {snap && live && snap.times > 1 && <Pill className="tabular-nums">×{Math.min(snap.times, CAP)}</Pill>}
+        {snap && live && snap.times > 1 && <Pill className={`tabular-nums ${snug}`}>×{Math.min(snap.times, CAP)}</Pill>}
         {/* (Upright, under the others' tags: a second row here would lie over the player's own minions.) */}
         {sideways && inForce}
-        {chips !== null && <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />}
+        {chips !== null && <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className={`h-10 ${snug || 'px-4'}`} />}
         {mine !== null && (
           <Pill className="rise tabular-nums">
             {/* (The colour on a span of its own: the glass's own text colour is on the pill.) */}
@@ -659,8 +681,9 @@ export default function Gandengyan() {
             </span>
           </Pill>
         )}
-        {/* (Its place kept, with no glass, while a deal is on: the others in the row never move.) */}
-        {(myWord || live) && seat >= 0 && (myWord && !myTurn ? <Pill>{myWord}</Pill> : <PillPlace>{myWord ?? '不出'}</PillPlace>)}
+        {/* (Upright, told where their play would lie: see below. Its place kept, with no glass, while a deal is on: the
+            others in the row never move.) */}
+        {sideways && (myWord || live) && seat >= 0 && (myWord && !myTurn ? <Pill>{myWord}</Pill> : <PillPlace>{myWord ?? '不出'}</PillPlace>)}
         {clockText && <Pill className="tabular-nums">{clockText}</Pill>}
       </div>
       {/* Through the deal, the player's buttons keep their place (off out of their turn, hidden under 托管): the row
@@ -723,7 +746,8 @@ export default function Gandengyan() {
       </div>
     ),
   }
-  const tag = (s: number, stacked: boolean) => snap && info && s >= 0 && <Other snap={snap} info={info} seat={s} turn={turnSeat === s} next={nextSeat === s} stacked={stacked} />
+  const tagLines = sideways ? 3 : !narrow ? 1 : size === 4 ? 3 : 2
+  const tag = (s: number, lines: 1 | 2 | 3 = tagLines) => snap && info && s >= 0 && <Other snap={snap} info={info} seat={s} turn={turnSeat === s} next={nextSeat === s} lines={lines} />
   const r = room.current
   const heart = r ? Math.round(Math.min(HEART_MAX, Math.max(HEART_MIN, r.minionWidth * HEART))) : HEART_MAX
 
@@ -763,6 +787,13 @@ export default function Gandengyan() {
             )
           })}
 
+        {/* Upright, what the player did instead of a play, where it would lie: the row over the hand has no room for it. */}
+        {!sideways && r && myWord && !myTurn && (
+          <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: r.playSpot().x, top: r.playSpot().y }}>
+            <Pill>{myWord}</Pill>
+          </div>
+        )}
+
         {/* The news: a word over whom it happened to, rising and gone. */}
         {floating.map((f) => (
           <div key={f.key} className="float-up pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `clamp(${NEWS_IN}px, ${f.at.x}px, calc(100% - ${NEWS_IN}px))`, top: newsTop(f.at.y, f.row) }} aria-hidden>
@@ -773,7 +804,7 @@ export default function Gandengyan() {
           </div>
         ))}
 
-        {/* The turn's clock, in the middle of the table (or where the plays leave it room: see GandengyanRoom.clock): its arrow at whoever's turn it is. */}
+        {/* The turn's clock, in the very middle of the table's clear part, the plays round it (see GandengyanRoom.rows): its arrow at whoever's turn it is. */}
         {live && turnLeft !== null && r && info && !face && (
           <TurnClock at={r.clock()} deg={{ me: 180, right: 90, across: 0, left: -90 }[placeOf(info.turn, from, size)]} left={clockShown ? turnLeft : null} mine={myTurn} redraw={snap} />
         )}
@@ -823,15 +854,16 @@ export default function Gandengyan() {
             hand. */}
         {sideways ? (
           <>
-            <div className="absolute top-[calc(max(8px,env(safe-area-inset-top))+56px)] left-[max(12px,env(safe-area-inset-left))]">{tag(leftSeat, true)}</div>
-            <div className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)]">{tag(acrossSeat, true)}</div>
-            <div className="absolute top-[max(8px,env(safe-area-inset-top))]" style={{ left: `calc(100% - (${SIDE_END}))` }}>{tag(rightSeat, true)}</div>
+            {/* (Clear of the one across, beside the way back.) */}
+            <div className="absolute top-[calc(max(8px,env(safe-area-inset-top))+62px)] left-[max(12px,env(safe-area-inset-left))]">{tag(leftSeat)}</div>
+            <div className="absolute top-[max(8px,env(safe-area-inset-top))] left-[calc(var(--side)+8px)]">{tag(acrossSeat, size === 4 ? 2 : 3)}</div>
+            <div className="absolute top-[max(8px,env(safe-area-inset-top))]" style={{ left: `calc(100% - (${SIDE_END}))` }}>{tag(rightSeat, 2)}</div>
           </>
         ) : (
           <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] grid grid-cols-[1fr_auto_1fr] items-start gap-2 px-[max(4vw,12px)]">
-            <div className="justify-self-start">{tag(leftSeat, narrow)}</div>
-            <div>{tag(acrossSeat, narrow)}</div>
-            <div className="justify-self-end">{tag(rightSeat, narrow)}</div>
+            <div className="justify-self-start">{tag(leftSeat)}</div>
+            <div>{tag(acrossSeat)}</div>
+            <div className="justify-self-end">{tag(rightSeat)}</div>
             <div className="pointer-events-none absolute inset-x-0 top-full flex justify-center gap-2 pt-2">{inForce}</div>
           </div>
         )}
