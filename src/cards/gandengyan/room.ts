@@ -17,8 +17,12 @@ import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLigh
 import { CARD_H, CARD_W, courtsLoaded } from '../art'
 import { FELT, FRAME_TOP, buildSquareTable } from '../squareTable'
 import { gandengyanTuning } from './tuning'
-import { DECK_SIZE, isSkill, type EventKind, type Piece, type Snap, type TableEvent } from './game'
-import { SKILL_KEYS } from './skills'
+import { DECK_SIZE, isSkill, type EventKind, type Piece, type Skill, type Snap, type TableEvent } from './game'
+import { SKILLS, SKILL_KEYS } from './skills'
+import { BOMB_LAND_MS, WAVE_SPEED, nextAct, type Act, type Look, type Show } from './acts'
+import { Effects, type Carried, type Reach } from './effects'
+import { flyAt, smooth, styleOf, type Flight } from './flight'
+import { burning } from './burn'
 import { BADGE_IN, SKILL_FACES } from './art'
 import { CARD_T, FaceLayers, FaceLayersMaterial, backMaterial, buildFloor, cardGeometry, edgeMaterial, warmFaceLayers } from '../props'
 import { cardRoomRenderer, inCasino } from '../casino'
@@ -26,6 +30,7 @@ import { cardSound, dealSound } from '../sound'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { extentOf, leanCamera, nearestFitting } from '@/shared/camera'
 import { Pacer } from '@/shared/pace'
+import type { Box } from '@/shared/genie'
 import { GHOSTS, ghostMaterial, shutterMs, smearTimes } from '@/shared/smear'
 import { Post } from '@/shared/post'
 import { sceneReady } from '@/layouts/curtain'
@@ -57,6 +62,14 @@ const ROW_GAP = 10
 /** The discards: each thrown this far from the heap's middle at the most (mm), and turned this far (rad). */
 const THROWN = 26
 const THROWN_RAD = 0.9
+/**
+ * A card on the heap lies pressed flat under those on it, this much of its cupping left; and the next one this far over
+ * it (mm): past its raised edges, however the two are turned, so no card goes through another.
+ */
+const PRESSED = 0.35
+const HEAP_STEP = 0.4
+/** Cards on their way to the heap at once: each this much over the one that is to lie under it (mm). */
+const HEAP_APART = 2.6
 /** The turn's clock with its arrow: this far from its middle to what it must keep clear of (CSS px). */
 const CLOCK_PX = 40
 
@@ -113,6 +126,8 @@ const STEP = { card: { least: 0.3, most: 0.5 }, skill: { least: 0.86, most: 0.88
 const HAND_CLEAR = 140
 /** And no higher than this (mm), well under the lamp and its light box: from a lens far over the table, it is held larger instead. */
 const HAND_HIGH = 420
+/** What a card comes out of where it was not seen: an edge this wide and this high (CSS px). */
+const SLIVER = { w: 10, h: 18 }
 /** Each of the player's cards this much (mm) nearer the lens than the one under it. */
 const HAND_STEP = 1.4
 
@@ -138,9 +153,22 @@ type Slot =
   | { at: 'held'; seat: number; i: number; n: number; up: boolean }
   | { at: 'played'; seat: number; i: number; n: number }
   | { at: 'board'; seat: number; i: number }
-  | { at: 'secret'; seat: number; i: number }
+  | { at: 'secret'; seat: number; up: boolean }
+  | { at: 'shown' }
 
-type Move = { from: Pose; fromScale: number; t0: number; dur: number; lift: number; done?: () => void }
+type Move = {
+  from: Pose
+  fromScale: number
+  fromPress: number
+  t0: number
+  dur: number
+  lift: number
+  done?: () => void
+  /** Carried by an effect, or slammed down: its way (flight.ts); out of a hand held up, and burning as it goes. */
+  flight?: Flight
+  isFromHand?: boolean
+  isBurning?: boolean
+}
 
 type CardObj = {
   /** Where it is (drawn as its instance of the deck: see sync). */
@@ -154,6 +182,8 @@ type CardObj = {
   slot: Slot
   pose: Pose
   scale: number
+  /** How much of its cupping it has now (see PRESSED). */
+  press: number
   move?: Move
   /** Its copies along its way while it moves, for its smear (see smear): each a deck of one. */
   ghosts?: THREE.InstancedMesh[]
@@ -166,9 +196,23 @@ const PASSED = 0.55
 /** How long a card takes to darken or come back (ms). */
 const PASSED_MS = 80
 
+/** How much of a card that burns is gone, `t` of its way along: none, all of it in the flame, and back as it comes to lie with the discards. */
+const burntAt = (t: number) => smooth((t - 0.26) / 0.34) * (1 - smooth((t - 0.86) / 0.14))
+/** At most this many cards burn at once. */
+const BURNING = 4
+
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
 export type GandengyanRoomOptions = {
+  /** Where the page counts a seat's traps. */
+  trapAt?: (seat: number) => Spot | null
+  /**
+   * A card shown to all is the page's to draw till it lies on the table again: it comes `out` of a place on the screen
+   * (`at`), is `there`, goes `away` to another, and is `gone`.
+   */
+  onShow?: (phase: ShowPhase, s: Show, at: Box | null) => void
+  /** An act (acts.ts) starts: what is announced before any of its steps is the page's to show. */
+  onAct?: (a: Act) => void
   /** The steps are played as they start: the page shows the table they lead to. */
   onStep?: (e: TableEvent) => void
   /** Nothing left to play. */
@@ -193,6 +237,8 @@ export type GandengyanRoomOptions = {
   /** The table lies elsewhere in the picture: what the page puts by its places (clock, handBox) is elsewhere too. */
   onFrame?: () => void
 }
+
+export type ShowPhase = 'out' | 'there' | 'away' | 'gone'
 
 /** A point of the picture (CSS px from its top left). */
 export type Spot = { x: number; y: number }
@@ -228,7 +274,15 @@ export class GandengyanRoom {
   /** The cards out of the deck, by id. */
   private byId = new Map<number, CardObj>()
   private queue: TableEvent[] = []
-  private playing: { e: TableEvent; until: number } | null = null
+  /** The act being played (acts.ts): since when, how many of its steps have been, and till when at least. */
+  private act: (Act & { t0: number; n: number; until: number }) | null = null
+  private fx: Effects
+  /** The cards burning, apart from the deck: their shapes eaten away (burn.ts). */
+  private burner: THREE.InstancedMesh
+  /** Where each minion last lay (by id): what it does as it goes comes from there. */
+  private lain = new Map<number, THREE.Vector3>()
+  /** No motion wanted (prefers-reduced-motion), or a picture asked to be still: no effects, and each card straight to its place. */
+  private isPlain = false
   private snap: Snap | null = null
   private chosen = new Set<number>()
   /** Each minion's health as it was last shown (by id): one whose health falls is struck (see arrange). */
@@ -301,7 +355,11 @@ export class GandengyanRoom {
       untune()
     }
 
-    this.scene.add(buildSquareTable(), buildFloor())
+    const table = buildSquareTable()
+    this.scene.add(table, buildFloor())
+    this.isPlain = !!o.still || matchMedia('(prefers-reduced-motion: reduce)').matches
+    this.fx = new Effects(this.scene, (table.children[0] as THREE.Mesh).material as THREE.Material)
+    this.fx.shadowsOf(SHADOW_LAYER)
     this.cardGeo = cardGeometry()
     // Turned about the card's middle (its thickness), so a flip keeps it in place.
     this.cardGeo.translate(0, -CARD_T / 2, 0)
@@ -325,10 +383,20 @@ export class GandengyanRoom {
     this.shadowDeck.frustumCulled = false
     this.shadowDeck.matrixAutoUpdate = false
     this.shadowDeck.layers.set(SHADOW_LAYER)
-    this.scene.add(this.deck, this.shadowDeck)
+    const eaten = this.faceGeometry(BURNING, back)
+    eaten.setAttribute('burnt', new THREE.InstancedBufferAttribute(new Float32Array(BURNING), 1))
+    const paper = new FaceLayersMaterial(this.layers.texture)
+    paper.clearcoat = 0
+    paper.specularIntensity = FACE_SPECULAR
+    this.burner = new THREE.InstancedMesh(eaten, [paper, backMaterial().clone(), edgeMaterial().clone()].map(burning), BURNING)
+    this.burner.receiveShadow = true
+    this.burner.frustumCulled = false
+    this.burner.matrixAutoUpdate = false
+    this.burner.visible = false
+    this.scene.add(this.deck, this.shadowDeck, this.burner)
     for (let i = 0; i < DECK_SIZE; i++) {
       const slot: Slot = { at: 'deck', i }
-      const c: CardObj = { mesh: new THREE.Object3D(), i, id: null, card: null, slot, pose: this.poseOf(slot), scale: 1 }
+      const c: CardObj = { mesh: new THREE.Object3D(), i, id: null, card: null, slot, pose: this.poseOf(slot), scale: 1, press: 1 }
       this.objs.push(c)
       this.place(c)
     }
@@ -352,7 +420,7 @@ export class GandengyanRoom {
    * The deck's instances where its cards are now: the deck is put where the camera is, and each card about it,
    * and its shadow's likewise about the lamp (see doudizhu/room.ts, sync).
    */
-  private sync() {
+  private sync(now = 0) {
     this.camera.updateMatrixWorld()
     const lens = this.camera.matrixWorld
     const fromLens = this.camera.matrixWorldInverse
@@ -360,10 +428,39 @@ export class GandengyanRoom {
     this.lamp.target.updateMatrixWorld()
     this.lamp.shadow.updateMatrices(this.lamp)
     const lamp = this.lamp.shadow.camera
+    let burning = 0
     for (const c of this.objs) {
       c.mesh.updateMatrix()
-      this.deck.setMatrixAt(c.i, aboutLens.multiplyMatrices(fromLens, c.mesh.matrix))
-      this.shadowDeck.setMatrixAt(c.i, aboutLens.multiplyMatrices(lamp.matrixWorldInverse, c.mesh.matrix))
+      const m = c.mesh.matrix
+      // Thrown up as a shock wave goes by under it: its place itself stays.
+      // (The heap and the deck as one, about their middles: their cards never through one another.)
+      const heap = !c.move && (c.slot.at === 'deck' || c.slot.at === 'pile') ? this.plan[c.slot.at] : null
+      const jolt = now && c.slot.at !== 'mine' && !c.move?.flight ? this.fx.joltAt(now, heap?.[0] ?? c.pose.p.x, heap?.[1] ?? c.pose.p.z, heap && 'i' in c.slot ? c.slot.i : 0, heap ? 0.3 : chance(c.i)) : null
+      if (jolt) {
+        joltTurn.setFromEuler(joltEuler.set(jolt.rx, jolt.ry, jolt.rz))
+        joltAt.copy(c.pose.p)
+        if (heap) {
+          joltAt.x -= heap[0]
+          joltAt.z -= heap[1]
+          joltAt.applyQuaternion(joltTurn)
+          joltAt.x += heap[0]
+          joltAt.z += heap[1]
+        }
+        joltAt.y += jolt.y
+        m.compose(joltAt, joltTurn.multiply(c.pose.q), ghostScale.set(c.scale, c.scale * c.press, c.scale))
+      }
+      const burnt = now && c.move?.isBurning ? burntAt((now - c.move.t0) / c.move.dur) : 0
+      if (burnt > 0 && burning < BURNING) {
+        const geo = this.burner.geometry
+        geo.getAttribute('burnt').setX(burning, burnt)
+        ;(geo.getAttribute('faceLayer') as THREE.BufferAttribute).setX(burning, this.faceLayer.getX(c.i))
+        this.burner.setMatrixAt(burning++, aboutLens.multiplyMatrices(fromLens, m))
+        this.deck.setMatrixAt(c.i, NOWHERE)
+        this.shadowDeck.setMatrixAt(c.i, burnt > 0.6 ? NOWHERE : aboutLens.multiplyMatrices(lamp.matrixWorldInverse, m))
+      } else {
+        this.deck.setMatrixAt(c.i, aboutLens.multiplyMatrices(fromLens, m))
+        this.shadowDeck.setMatrixAt(c.i, aboutLens.multiplyMatrices(lamp.matrixWorldInverse, m))
+      }
       for (const g of c.ghosts ?? []) {
         if (!g.visible) continue
         g.setMatrixAt(0, aboutLens.multiplyMatrices(fromLens, g.userData.at as THREE.Matrix4))
@@ -373,6 +470,13 @@ export class GandengyanRoom {
         // (Its bounds where it is now: for the order the see-through copies are drawn in.)
         g.boundingSphere = null
       }
+    }
+    this.burner.visible = burning > 0
+    if (burning) {
+      this.burner.count = burning
+      this.burner.instanceMatrix.needsUpdate = this.burner.geometry.getAttribute('burnt').needsUpdate = this.burner.geometry.getAttribute('faceLayer').needsUpdate = true
+      this.burner.matrix.copy(lens)
+      this.burner.matrixWorldNeedsUpdate = true
     }
     this.deck.instanceMatrix.needsUpdate = true
     this.deck.matrix.copy(lens)
@@ -550,8 +654,24 @@ export class GandengyanRoom {
     const out: { seat: number; id: number; at: Spot }[] = []
     this.snap?.boards.forEach((board, seat) =>
       board.forEach((m, i) => {
+        // (Not one still on its way to its place.)
+        const c = this.byId.get(m.id)
+        if (c?.slot.at === 'shown') return
         const p = this.poseOf({ at: 'board', seat, i }).p
         out.push({ seat, id: m.id, at: this.project(p.x + (CARD_W / 2 - BADGE_IN) * TOKEN, p.y, p.z - (CARD_H / 2 - BADGE_IN) * TOKEN) })
+      }),
+    )
+    return out
+  }
+
+  /** A bomb of seat `by` about to land: how long till its shock wave is under each minion (by id; ms). */
+  shakenAt(by: number) {
+    const out = new Map<number, number>()
+    const at = this.poseOf({ at: 'played', seat: by, i: 0, n: 1 }).p
+    this.snap?.boards.forEach((board, seat) =>
+      board.forEach((m, i) => {
+        const p = this.poseOf({ at: 'board', seat, i }).p
+        out.set(m.id, BOMB_LAND_MS + Math.hypot(p.x - at.x, p.z - at.z) / WAVE_SPEED)
       }),
     )
     return out
@@ -691,7 +811,10 @@ export class GandengyanRoom {
     for (const c of this.objs) if (c.slot.at !== 'mine' && !c.move) this.place(c, true)
     for (const c of this.objs) if (c.slot.at === 'mine' && !c.move) this.place(c, true)
     this.dirty = true
-    if (Math.abs(was.x - x) > 0.5 || Math.abs(was.y - y) > 0.5 || Math.abs(was.z - this.centre.z) > 0.5) this.o.onFrame?.()
+    if (Math.abs(was.x - x) > 0.5 || Math.abs(was.y - y) > 0.5 || Math.abs(was.z - this.centre.z) > 0.5) {
+      if (this.snap) this.settle(performance.now())
+      this.o.onFrame?.()
+    }
   }
 
   /** The way into the scene through a point of the picture (CSS px from its top left), as a unit vector. */
@@ -725,8 +848,7 @@ export class GandengyanRoom {
         return this.flat(P.deck[0], P.deck[1], 0.08, false, slot.i * CARD_T * 1.05)
       case 'pile': {
         // Face up, as it was thrown: each card a little off the heap's middle and turned, its own way (the same each time).
-        const at = (n: number) => 2 * chance(slot.id * 3 + n) - 1
-        return this.flat(P.pile[0] + at(0) * THROWN, P.pile[1] + at(1) * THROWN, at(2) * THROWN_RAD, true, slot.i * CARD_T * 1.05)
+        return this.flat(P.pile[0] + thrown(slot.id, 0) * THROWN, P.pile[1] + thrown(slot.id, 1) * THROWN, thrownYaw(slot.id), true, slot.i * HEAP_STEP)
       }
       case 'played': {
         // Face up, upright as the player sees them, each seat's in front of it, in the middle of its room (see planned).
@@ -748,17 +870,25 @@ export class GandengyanRoom {
         const side = place === 'right' ? 1 : -1
         return this.flat(side * P.held, this.centre.z + along, side * (Math.PI / 2), slot.up, slot.i * 0.45)
       }
-      case 'board':
-      case 'secret': {
-        // A player's minions in a row (see planned); a secret at its middle, shrunk to nothing.
+      case 'board': {
+        // A player's minions in a row (see planned).
         const place = this.placeOf(slot.seat)
-        const i = slot.at === 'secret' ? 1 : slot.i
-        const up = slot.at === 'board'
-        if (place === 'me') return this.flat(P.mineX + (i - 1) * P.step, P.mineBoard, 0, up)
-        if (place === 'across') return this.flat(P.heldHalf + ROW_GAP + (i + 0.5) * P.step, -P.board, 0, up)
+        const { i } = slot
+        if (place === 'me') return this.flat(P.mineX + (i - 1) * P.step, P.mineBoard, 0, true)
+        if (place === 'across') return this.flat(P.heldHalf + ROW_GAP + (i + 0.5) * P.step, -P.board, 0, true)
         const side = place === 'right' ? 1 : -1
-        return this.flat(side * (FELT - EDGE_IN - (i + 0.5) * P.step), P.sideBoard, 0, up)
+        return this.flat(side * (FELT - EDGE_IN - (i + 0.5) * P.step), P.sideBoard, 0, true)
       }
+      case 'secret': {
+        // A trap: shrunk to nothing where the page counts its player's, over the table there.
+        const { x, y } = this.o.trapAt?.(slot.seat) ?? this.seatSpot(slot.seat)
+        const ray = this.screenRay(x, y)
+        const away = ray.y < -0.05 ? (HAND_CLEAR - this.camera.position.y) / ray.y : this.handLayout.depth
+        return { p: this.camera.position.clone().addScaledVector(ray, away), q: this.toLens(slot.up) }
+      }
+      case 'shown':
+        // The page has it (see onShow).
+        return { p: new THREE.Vector3(0, HAND_CLEAR, 0), q: this.toLens(true) }
       case 'mine':
         return this.handPose(slot)
     }
@@ -790,6 +920,26 @@ export class GandengyanRoom {
     return Array.from({ length: Math.max(0, n - 1) }, (_, k): keyof typeof STEP => (!isSkillAt(first + k + 1) ? 'card' : isSkillAt(first + k) ? 'skill' : 'group'))
   }
 
+  /** Facing the lens upright, its face (+y) along the camera's back (+z), its top (-z) up; or its back. */
+  private toLens(up: boolean) {
+    const q = this.camera.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(axis.set(1, 0, 0), Math.PI / 2))
+    return up ? q : q.multiply(new THREE.Quaternion().setFromAxisAngle(axis.set(0, 0, 1), Math.PI))
+  }
+
+  /** The box a card is in on the screen in a place: where it is seen, the card's own; else (another's hand, a trap) a sliver there. */
+  private boxOf(slot: Slot): Box {
+    const { p } = this.poseOf(slot)
+    const at = this.project(p.x, p.y, p.z)
+    if (slot.at === 'mine') return { ...at, w: this.handLayout.cw, h: (this.handLayout.cw * CARD_H) / CARD_W }
+    if (slot.at !== 'board' && slot.at !== 'pile') return { ...at, ...SLIVER }
+    const s = this.scaleOf(slot) / 2
+    const left = this.project(p.x - CARD_W * s, p.y, p.z)
+    const right = this.project(p.x + CARD_W * s, p.y, p.z)
+    const top = this.project(p.x, p.y, p.z - CARD_H * s)
+    const foot = this.project(p.x, p.y, p.z + CARD_H * s)
+    return { ...at, w: right.x - left.x, h: foot.y - top.y, turn: slot.at === 'pile' ? -thrownYaw(slot.id) : 0 }
+  }
+
   /** The player's own card i of n: held up facing the lens, fanned across the bottom of the picture. */
   private handPose(slot: Extract<Slot, { at: 'mine' }>): Pose {
     const { h } = this.size
@@ -810,25 +960,24 @@ export class GandengyanRoom {
     const y = base - (rows === 2 && row === 0 ? ch * ROW_RISE : 0) - (slot.chosen ? ch * CHOSEN_RISE : 0)
     // Each card a little nearer the lens than the one under it, the front row nearer than the back.
     const p = this.atScreen(x, y, depth - (row * 30 + j * HAND_STEP) * k)
-    // Face to the lens: the card's face (+y) along the camera's back (+z), its top (-z) up.
-    const q = this.camera.quaternion.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), Math.PI / 2))
-    return { p, q }
+    return { p, q: this.toLens(true) }
   }
 
   /** The size a card is drawn at in a place: the hand's own on a small screen, and the table's (see planned). */
   private scaleOf(slot: Slot) {
     // (A secret is not laid on the table: it shrinks away to nothing at its player's place, the page telling how many.)
-    return { mine: this.handLayout.k, secret: 0, board: TOKEN, played: this.plan.play, held: BACKS, deck: BACKS, pile: BACKS }[slot.at]
+    return { mine: this.handLayout.k, secret: 0, shown: 0, board: TOKEN, played: this.plan.play, held: BACKS, deck: BACKS, pile: BACKS }[slot.at]
   }
 
   private place(c: CardObj, fresh = false) {
     if (fresh) {
       c.pose = this.poseOf(c.slot)
       c.scale = this.scaleOf(c.slot)
+      c.press = pressOf(c.slot)
     }
     c.mesh.position.copy(c.pose.p)
     c.mesh.quaternion.copy(c.pose.q)
-    c.mesh.scale.setScalar(c.scale)
+    c.mesh.scale.set(c.scale, c.scale * c.press, c.scale)
   }
 
   // Choosing cards.
@@ -909,30 +1058,93 @@ export class GandengyanRoom {
 
   play(events: TableEvent[]) {
     this.queue.push(...events)
-    if (!this.playing) this.advance(performance.now())
+    if (!this.act) this.begin(performance.now())
   }
 
   /** Shows a table at once, nothing moving (a page coming back to a game). */
   show(snap: Snap) {
     this.queue = []
-    this.playing = null
+    this.act = null
+    this.shownCard = null
+    this.fx.clear()
     this.snap = snap
     this.layoutHand()
     this.frame()
     this.arrange(performance.now(), true)
+    this.settle(0)
   }
+
+  /** The card the page has now, shown to all, and how far that has come. */
+  private shownCard: Skill | null = null
+  private phase: ShowPhase | null = null
 
   get busy() {
-    return !!this.playing || this.queue.length > 0
+    return !!this.act || this.queue.length > 0
   }
 
-  private advance(now: number) {
-    const e = this.queue.shift()
-    if (!e) {
-      this.playing = null
+  /** The next act begun: its effect set going, and its first step played if it comes at once. */
+  private begin(now: number) {
+    const a = nextAct(this.queue, this.isPlain)
+    if (!a) {
+      this.act = null
       this.o.onIdle?.()
       return
     }
+    this.act = { ...a, t0: now, n: 0, until: now + (a.ms ?? 0) }
+    this.phase = null
+    this.o.onAct?.(a)
+    if (a.look && !this.isPlain) this.stage(a, a.look, now)
+    this.run(now)
+  }
+
+  /** The steps of the act that are due. */
+  private run(now: number) {
+    const a = this.act!
+    while (a.n < a.steps.length && now >= a.t0 + a.steps[a.n].at) {
+      const { e } = a.steps[a.n++]
+      if (a.show && a.n === 1 && !this.isPlain) {
+        const c = this.byId.get(a.show.card.id)
+        const from = c && this.boxOf(c.slot)
+        this.shownCard = a.show.card
+        this.phase = 'out'
+        this.o.onShow?.('out', a.show, from ?? null)
+      }
+      const dur = this.advance(e, now, a)
+      a.until = Math.max(a.until, now + dur)
+    }
+    const { show } = a
+    if (!show || a.n < 1) return
+    const t = now - a.t0
+    if ((this.phase === null || this.phase === 'out') && t >= show.there) {
+      this.phase = 'there'
+      this.o.onShow?.('there', show, null)
+    }
+    if (this.phase === 'there' && t >= show.leaves) {
+      this.phase = 'away'
+      if (!this.isPlain) this.o.onShow?.('away', show, this.boxOf(this.placeOfCard(show.card.id)))
+    }
+    if (this.phase !== 'away' || t < show.gone) return
+    this.phase = 'gone'
+    this.shownCard = null
+    if (!this.isPlain) {
+      this.arrange(now, false, 0, undefined, a)
+      if (this.o.sound !== false) cardSound('play', 0)
+    }
+    this.o.onShow?.('gone', show, null)
+  }
+
+  /** Where a card shown to all lies once it has been: among its player's minions, or on top of the discards. */
+  private placeOfCard(id: number): Slot {
+    const { boards, pile } = this.snap!
+    for (let seat = 0; seat < boards.length; seat++) {
+      const i = boards[seat].findIndex((m) => m.id === id)
+      if (i >= 0) return { at: 'board', seat, i }
+    }
+    const i = pile.findIndex((c) => c.id === id)
+    return { at: 'pile', i: i < 0 ? pile.length : i, id }
+  }
+
+  private advance(e: TableEvent, now: number, a: Act) {
     this.o.onStep?.(e)
     const sizeWas = this.snap?.size
     this.snap = e.snap
@@ -940,12 +1152,78 @@ export class GandengyanRoom {
     this.layoutHand()
     // (A seat more or fewer: the places are others, and the picture may be.)
     if (this.handLayout.cw !== handWas || sizeWas !== e.snap.size) this.frame()
-    const dur = this.arrange(now, sizeWas !== undefined && sizeWas !== e.snap.size, 0, e.kind)
-    this.playing = { e, until: now + dur }
+    const dur = this.arrange(now, sizeWas !== undefined && sizeWas !== e.snap.size, 0, e.kind, a)
+    this.settle(now)
+    return dur
+  }
+
+  /** What stays on the table of the effects: a ring round the turn's clock for each rule that lasts, the ice on a seat that has a turn to miss. */
+  private settle(now: number) {
+    const { snap } = this
+    if (!snap || this.isPlain) return
+    const rules = [...new Set(snap.inForce ?? [])].filter((k) => SKILLS[k].isLasting).map((key) => ({ key, vfx: SKILLS[key].vfx }))
+    this.fx.settle(now, rules, (seat) => (snap.skips[seat] ?? 0) > 0, { p: new THREE.Vector3(0, 0, this.centre.z), r: (CLOCK_PX - 3) / this.perMm })
+    this.dirty = true
+  }
+
+  /** Seat s's place on the baize: its hand's, the player's own their minions' row's; and half its room. */
+  private placeAt(s: number): { p: THREE.Vector3; half: [number, number] } {
+    const { held, heldHalf, mineX, mineBoard, step } = this.plan
+    const deep = (CARD_H * BACKS) / 2 + 8
+    const place = this.placeOf(s)
+    if (place === 'me') return { p: new THREE.Vector3(mineX, 0, mineBoard), half: [1.5 * step + 6, (CARD_H * TOKEN) / 2 + 6] }
+    if (place === 'across') return { p: new THREE.Vector3(0, 0, -held), half: [heldHalf + 8, deep] }
+    return { p: new THREE.Vector3((place === 'right' ? 1 : -1) * held, 0, this.centre.z), half: [deep, heldHalf + 8] }
+  }
+
+  /** An act's effect set going: where its card is, and whom its steps reach, when. */
+  private stage(a: Act, look: Look, now: number) {
+    const onBaize = (p: THREE.Vector3) => new THREE.Vector3(p.x, 0, p.z)
+    const middle = new THREE.Vector3(0, 0, this.centre.z)
+    const size = (CARD_W * TOKEN) / 2
+    const ends: Reach[] = []
+    let source: THREE.Vector3 | null = null
+    let was = this.snap
+    for (const { e, at } of a.steps) {
+      const n = e.note!
+      const isShown = !!e.snap.shown && n.by === undefined
+      if (isShown) {
+        source = this.placeAt(n.seat).p
+      } else if (e.kind !== 'die') {
+        const lain = n.card !== undefined ? this.lain.get(n.card) : undefined
+        source ??= lain ? onBaize(lain) : n.card === undefined && e.kind !== 'hit' ? middle : this.placeAt(n.by ?? n.seat).p
+        if (e.kind === 'hit') {
+          const left = new Map((e.snap.boards[n.seat] ?? []).map((m) => [m.id, m.hp]))
+          const i = (was?.boards[n.seat] ?? []).findIndex((m) => m.hp > (left.get(m.id) ?? 0))
+          if (i >= 0) ends.push({ p: onBaize(this.poseOf({ at: 'board', seat: n.seat, i }).p), at, seat: n.seat, half: [size, size * 1.4] })
+        } else if (look.verb === 'swapHands' && n.by !== undefined) for (const s of [n.by, n.seat]) ends.push({ ...this.placeAt(s), at, seat: s })
+        // (A rule reaches nobody in particular; nor does a card that only turns the way round, or passes every hand on.)
+        else if (n.by !== undefined) ends.push({ ...this.placeAt(n.seat), at, seat: n.seat })
+      }
+      was = e.snap
+    }
+    // A trap that answers a move does it before its own player.
+    if (!ends.length && a.isTrap) ends.push({ ...this.placeAt(a.show!.seat), at: look.first, seat: a.show!.seat })
+    if (look.verb === 'guard' && ends.length) source = ends[0].p
+    const lead = this.snap?.lead ?? -1
+    const led = lead >= 0 ? this.snap!.played[lead] : null
+    this.fx.start(
+      {
+        look,
+        source: source ?? middle,
+        ends,
+        centre: middle,
+        clock: (CLOCK_PX - 3) / this.perMm,
+        deck: new THREE.Vector3(this.plan.deck[0], 20, this.plan.deck[1]),
+        play: led && led !== 'pass' ? onBaize(this.poseOf({ at: 'played', seat: lead, i: (led.cards.length - 1) / 2, n: led.cards.length }).p) : null,
+        spin: (this.snap?.dir ?? 1) === 1 ? -1 : 1,
+      },
+      now,
+    )
   }
 
   /** Every card sent to its place in the snapshot shown; how long that takes (ms). */
-  private arrange(now: number, instant: boolean, quick = 0, kind?: EventKind): number {
+  private arrange(now: number, instant: boolean, quick = 0, kind?: EventKind, act?: Act): number {
     const snap = this.snap!
     const want = new Map<number, { slot: Slot; card: Piece | null }>()
     snap.hands.forEach((hand, s) =>
@@ -962,12 +1240,23 @@ export class GandengyanRoom {
     // The discards, and a skill card shown to all on its way there.
     const shown = snap.shown && !want.has(snap.shown.card.id) ? [snap.shown.card] : []
     ;[...snap.pile.filter((c) => c.id !== shown[0]?.id), ...shown].forEach((card, i) => want.set(card.id, { slot: { at: 'pile', i, id: card.id }, card }))
-    snap.secrets.forEach((list, s) => list.forEach((t, i) => want.set(t.card.id, { slot: { at: 'secret', seat: s, i }, card: null })))
+    snap.secrets.forEach((list, s) => list.forEach((t) => want.set(t.card.id, { slot: { at: 'secret', seat: s, up: s === this.me }, card: s === this.me && t.up ? t.card : null })))
+    if (this.shownCard) want.set(this.shownCard.id, { slot: { at: 'shown' }, card: this.shownCard })
 
     let end = 0
+    // Carried by the act's effect: each card that goes from one place to another by this step, one after another.
+    const look = !this.isPlain && act?.look?.doing === 'carry' && (kind === 'give' || kind === 'draw' || kind === 'discard') ? act.look : null
+    const isSwap = look?.verb === 'swapHands'
+    let carried = 0
+    const many = look ? [...want].filter(([id, { slot }]) => isElsewhere(this.byId.get(id)?.slot ?? null, slot)).length : 0
+    const isSlam = kind === 'play' && act?.isBomb && !this.isPlain
     const go = (c: CardObj, slot: Slot, delay: number, dur: number, lift: number, done?: () => void) => {
+      const from = c.slot
+      // (A trap comes out of where it is counted now.)
+      if (from.at === 'secret' && !c.move) c.pose = this.poseOf(from)
+      const isFar = isElsewhere(from.at === 'deck' ? null : from, slot)
       c.slot = slot
-      if (instant) {
+      if (instant || slot.at === 'shown' || from.at === 'shown') {
         c.move = undefined
         this.place(c, true)
         done?.()
@@ -979,12 +1268,29 @@ export class GandengyanRoom {
         done?.()
         return
       }
-      c.move = { from: { p: c.pose.p.clone(), q: c.pose.q.clone() }, fromScale: c.scale, t0: now + delay, dur, lift, done }
+      let flight: Flight | undefined
+      let isBurning = false
+      if (look && isFar && slot.at !== 'deck') {
+        const spread = Math.min(0.3, many * 0.045) * look.flight
+        delay = many > 1 ? (carried++ / (many - 1)) * spread : 0
+        dur = look.flight - spread
+        const style = styleOf(look.vfx.kind, kind as 'give' | 'draw' | 'discard', isSwap)
+        isBurning = style === 'burn'
+        // (The two hands that change places pass on either side.)
+        const side = isSwap ? 1 : chance(c.i * 3) > 0.5 ? 1 : -1
+        flight = { style, seed: chance(c.i * 7 + 1), side, axis: new THREE.Vector3(0, 0, this.centre.z), spin: this.snap!.dir === 1 ? -1 : 1 }
+      } else if (isSlam && slot.at === 'played' && isFar) {
+        delay = 0
+        dur = BOMB_LAND_MS
+        flight = { style: 'slam', seed: chance(c.i), side: c.i % 2 ? 1 : -1, axis: new THREE.Vector3(), spin: 1 }
+      }
+      c.move = { from: { p: c.pose.p.clone(), q: c.pose.q.clone() }, fromScale: c.scale, fromPress: c.press, t0: now + delay, dur, lift, done, flight, isBurning, isFromHand: from.at === 'mine' }
       end = Math.max(end, delay + dur)
     }
 
     // Cards no longer out (the discards shuffled, or all gathered up for a new deal): into the deck.
     const gone: CardObj[] = []
+    const heapAt = new Map(this.objs.map((c) => [c, c.slot.at === 'pile' ? c.slot.i : -1]))
     for (const [id, c] of this.byId) {
       if (want.has(id)) continue
       this.byId.delete(id)
@@ -992,6 +1298,8 @@ export class GandengyanRoom {
       c.card = null
       gone.push(c)
     }
+    // (The heap from its top down.)
+    gone.sort((a, b) => heapAt.get(b)! - heapAt.get(a)!)
     const slotted = (c: CardObj) => (c.slot.at === 'deck' ? c.slot.i : 0)
     const deck = [...this.objs.filter((c) => c.id === null && !gone.includes(c)).sort((a, b) => slotted(a) - slotted(b)), ...gone]
     // Out of the deck now: off its top, one to each place in turn.
@@ -1026,26 +1334,34 @@ export class GandengyanRoom {
 
     // The rest: wherever the snapshot has them now.
     let flips = 0
+    const heaped = this.objs.filter((c) => c.id !== null && c.slot.at === 'pile').length
     let landing = 0
     for (const [id, { slot, card }] of want) {
       const c = this.byId.get(id)!
       if (order.some(([o]) => o === id)) continue
       // A card face down is known only once it is turned (see game.ts, hidden); one turned down again is forgotten.
-      if (JSON.stringify(c.card) !== JSON.stringify(card)) this.setFace(c, card)
+      // (On its way out of the player's hand it keeps its face till it has been turned down.)
+      const isHiding = !instant && !card && !!c.card
+      if (!isHiding && JSON.stringify(c.card) !== JSON.stringify(card)) this.setFace(c, card)
       c.card = card
       const same = JSON.stringify(c.slot) === JSON.stringify(slot)
-      if (same && !instant) continue
-      const flipping = upOf(c.slot) !== upOf(slot)
+      if (same && !instant) {
+        if (isHiding) this.setFace(c, null)
+        continue
+      }
+      const isShown = slot.at === 'shown' || c.slot.at === 'shown'
+      const flipping = !isShown && upOf(c.slot) !== upOf(slot)
       const played = slot.at === 'played' && c.slot.at !== 'played'
-      const down = (slot.at === 'board' || slot.at === 'secret') && c.slot.at !== slot.at
+      const down = !isShown && (slot.at === 'board' || slot.at === 'secret') && c.slot.at !== slot.at
       if (flipping && !played && !instant && this.o.sound !== false) cardSound('flip', 150 + flips * 40)
       const toHand = slot.at === 'mine' && c.slot.at !== 'mine'
       // Within the hand, straight across its face (raised or put back): no lift, which would bring it through the cards before it.
       const inHand = slot.at === 'mine' && c.slot.at === 'mine'
+      const toHeap = slot.at === 'pile' ? (c.slot.at === 'pile' ? 0 : 14 + Math.max(0, slot.i - heaped) * HEAP_APART) : 0
       const delay = quick ? 0 : flipping ? flips++ * 40 : 0
-      const dur = quick || (flipping || toHand || down ? 520 : 380)
+      const dur = quick || (flipping || toHand || down || toHeap ? 520 : 380)
       if (played || down) landing = Math.max(landing, delay + dur * 0.8)
-      go(c, slot, delay, dur, flipping ? CARD_W / 2 : played || down ? 40 : inHand ? 0 : 10)
+      go(c, slot, delay, dur, slot.at === 'pile' ? toHeap + (flipping ? (CARD_W * BACKS) / 2 : 0) : flipping ? CARD_W / 2 : played || down ? 40 : inHand ? 0 : 10, isHiding ? () => c.card || this.setFace(c, null) : undefined)
     }
     // A minion struck: knocked askew and up off the baize, and back down where it lay.
     const health = new Map(snap.boards.flatMap((b) => b.map((m) => [m.id, m.hp] as const)))
@@ -1055,14 +1371,22 @@ export class GandengyanRoom {
       if (instant || !c || was === undefined || hp >= was || c.move) continue
       const to = this.poseOf(c.slot)
       const askew = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), (id % 2 ? 1 : -1) * STRUCK_RAD)
-      c.move = { from: { p: to.p.clone().add(new THREE.Vector3(0, STRUCK_LIFT, 0)), q: askew.multiply(to.q) }, fromScale: c.scale, t0: now, dur: STRUCK_MS, lift: 0 }
+      c.move = { from: { p: to.p.clone().add(new THREE.Vector3(0, STRUCK_LIFT, 0)), q: askew.multiply(to.q) }, fromScale: c.scale, fromPress: c.press, t0: now, dur: STRUCK_MS, lift: 0 }
       end = Math.max(end, STRUCK_MS)
     }
     this.health = health
+    snap.boards.forEach((b, seat) => b.forEach((m, i) => this.lain.set(m.id, this.poseOf({ at: 'board', seat, i }).p)))
+    if (isSlam) {
+      const p = snap.played[this.act!.steps[0].e.note!.seat]
+      const n = p && p !== 'pass' ? p.cards.length : 1
+      const at = this.poseOf({ at: 'played', seat: this.act!.steps[0].e.note!.seat, i: (n - 1) / 2, n }).p
+      this.fx.shock(new THREE.Vector3(at.x, 0, at.z), now + BOMB_LAND_MS, 1, true)
+    }
     // A play, a minion or a secret: one sound as it comes down on the baize.
+    if (isSlam) landing = BOMB_LAND_MS
     if (landing && !instant && this.o.sound !== false) cardSound('play', landing)
     this.dirty = true
-    const minimum: Partial<Record<EventKind, number>> = { deal: 1200, sweep: 500, settle: 900, clear: 500, shuffle: 600, cast: 900, reveal: 900, hide: 500, effect: 400, hit: 300, die: 400, skip: 400, turn: 0 }
+    const minimum: Partial<Record<EventKind, number>> = { deal: 1200, sweep: 500, settle: 900, clear: 500, shuffle: 600, reveal: act?.show ? 0 : 900, hide: 500, effect: 400, hit: 300, die: 400, skip: 400, turn: 0 }
     return instant ? 0 : Math.max(end, (kind && minimum[kind]) ?? 260) + 40
   }
 
@@ -1085,6 +1409,14 @@ export class GandengyanRoom {
       this.unwarm()
       if (!this.disposed) this.unwarm = warmFaceLayers(this.layers)
       if (!this.paused && !this.disposed) this.tick(performance.now())
+      // Then what the effects need, and everything else with their lamp on, in the background: none of it waited on as a card is played.
+      if (!this.isPlain)
+        window.setTimeout(() => {
+          if (this.disposed) return
+          this.burner.visible = true
+          this.fx.warm(() => void compileFor(this.gl, this.scene, this.camera, this.post.target))
+          this.burner.visible = false
+        }, 400)
     }
     void compileFor(this.gl, this.scene, this.camera, this.post.target).then(done, done)
     // The court cards' and the jokers' pictures come a moment later (see art.ts): the table drawn again once they have.
@@ -1106,14 +1438,29 @@ export class GandengyanRoom {
       this.frame()
       this.dirty = true
     }
-    if (this.playing && now >= this.playing.until) this.advance(now)
+    if (this.act) this.run(now)
+    if (this.act && this.act.n >= this.act.steps.length && now >= this.act.until) this.begin(now)
     let moving = false
     for (const c of this.objs) moving = this.step(c, now) || moving
     for (const c of this.objs) moving = this.stepPassed(c, now) || moving
+    const carried: Carried[] = []
+    for (const c of this.objs) {
+      const m = c.move
+      if (m?.flight && m.flight.style !== 'slam' && now >= m.t0) carried.push({ p: c.pose.p, q: c.pose.q, t: (now - m.t0) / m.dur, burn: m.isBurning ? burntAt((now - m.t0) / m.dur) : -1 })
+    }
+    moving = this.fx.step(now, carried) || moving
     if (moving || this.dirty) {
-      this.sync()
+      // The lens shaken by a shock wave, for this picture only.
+      const shake = this.fx.shudder(now)
+      if (shake) this.camera.position.add(shake)
+      this.sync(now)
       this.post.render()
       this.dirty = false
+      if (shake) {
+        this.camera.position.sub(shake)
+        this.camera.updateMatrixWorld()
+        this.dirty = true
+      }
       this.pacer.frame()
     } else if (!this.post.present()) return
     sceneReady(this.gl.domElement)
@@ -1131,6 +1478,7 @@ export class GandengyanRoom {
     c.pose.p.copy(a.p)
     c.pose.q.copy(a.q)
     c.scale = a.s
+    c.press = THREE.MathUtils.lerp(m.fromPress, pressOf(c.slot), smooth(a.t / 0.6))
     this.place(c)
     if (a.t >= 1) {
       c.move = undefined
@@ -1143,14 +1491,39 @@ export class GandengyanRoom {
 
   /** Where a card is at `time` on its move `m`: its pose and scale, and how far through the move (0 to 1). */
   private at(c: CardObj, m: Move, time: number) {
+    const a = this.along(c, m, time)
+    if (c.slot.at !== 'pile' || a.t >= 1) return a
+    // Over the heap, its lowest corner never under the place it is to have on it.
+    const to = this.poseOf(c.slot).p
+    const [x, z] = this.plan.pile
+    const isOver = 1 - smooth((Math.hypot(a.p.x - x, a.p.z - z) - 1.2 * CARD_H * a.s - THROWN) / 40)
+    const low = (Math.abs(axis.set(1, 0, 0).applyQuaternion(a.q).y) * CARD_W * a.s) / 2 + (Math.abs(axis.set(0, 0, 1).applyQuaternion(a.q).y) * CARD_H * a.s) / 2
+    a.p.y = Math.max(a.p.y, (to.y + low) * isOver)
+    return a
+  }
+
+  private along(c: CardObj, m: Move, time: number) {
     const t = Math.min(1, Math.max(0, (time - m.t0) / m.dur))
     // To where its place is now (the hand moves with the camera).
     const to = this.poseOf(c.slot)
     const hand = this.handLayout.k
+    if (m.flight) {
+      const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).multiplyScalar(CARD_H * hand * (1 + ROW_RISE + CHOSEN_RISE) + 4)
+      const a = flyAt(m.flight, { ...m.from, s: m.fromScale }, { ...to, s: this.scaleOf(c.slot) }, t, m.isFromHand ? up : null, c.slot.at === 'mine' ? up : null)
+      return { ...a, t }
+    }
     // (The hand is held over the baize, higher than anything on it or going over it.)
     const fromHand = m.from.p.y > HAND_CLEAR
     const toHand = c.slot.at === 'mine'
     if (fromHand !== toHand) return this.through(m, to, t, hand, fromHand, this.scaleOf(c.slot))
+    if (c.slot.at === 'pile') {
+      // Onto the heap: up over it first, across, flat by then, and set down.
+      const over = Math.max(m.from.p.y, to.p.y) + m.lift
+      const p = new THREE.Vector3().lerpVectors(m.from.p, to.p, smooth((t - 0.06) / 0.8))
+      p.y = m.from.p.y + (over - m.from.p.y) * smooth(t / 0.4) - (over - to.p.y) * smooth((t - 0.6) / 0.4)
+      const k = smooth((t - 0.04) / 0.7)
+      return { p, q: new THREE.Quaternion().slerpQuaternions(m.from.q, to.q, k), s: m.fromScale + (this.scaleOf(c.slot) - m.fromScale) * k, t }
+    }
     const k = ease(t)
     const p = new THREE.Vector3().lerpVectors(m.from.p, to.p, k)
     p.y += Math.sin(Math.PI * t) * m.lift
@@ -1251,7 +1624,7 @@ export class GandengyanRoom {
       }
       const p = this.at(c, m!, now + times[i] * open)
       // Placed about the lens as the deck's cards are (see sync).
-      ;(g.userData.at as THREE.Matrix4).compose(p.p, p.q, ghostScale.setScalar(p.s))
+      ;(g.userData.at as THREE.Matrix4).compose(p.p, p.q, ghostScale.set(p.s, p.s * c.press, p.s))
       g.visible = true
     }
   }
@@ -1265,6 +1638,7 @@ export class GandengyanRoom {
     this.unwarm()
     this.untune()
     this.stop()
+    this.fx.dispose()
     this.post.dispose()
     this.layers.dispose()
     this.gl.dispose()
@@ -1280,12 +1654,33 @@ function nearer(m: THREE.Material) {
 }
 const aboutLens = new THREE.Matrix4()
 const ghostScale = new THREE.Vector3()
+const joltAt = new THREE.Vector3()
+const joltTurn = new THREE.Quaternion()
+const joltEuler = new THREE.Euler()
+const axis = new THREE.Vector3()
+/** An instance not drawn. */
+const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0)
+
+/** How much of its cupping a card has in a place (see PRESSED). */
+const pressOf = (s: Slot) => (s.at === 'pile' ? PRESSED : 1)
+
+/** Whether a card goes from one place to another, not only along in the one it is in (`from` null: out of the deck). */
+function isElsewhere(from: Slot | null, to: Slot) {
+  if (!from) return true
+  const isHand = (s: Slot) => s.at === 'mine' || s.at === 'held'
+  const seat = (s: Slot) => (s.at === 'mine' ? -1 : 'seat' in s ? s.seat : -2)
+  return isHand(from) && isHand(to) ? seat(from) !== seat(to) : from.at !== to.at
+}
 
 /** A number from 0 to 1 by chance, the same for the same `n`. */
 function chance(n: number) {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453
   return x - Math.floor(x)
 }
+
+/** How a card lies on the heap, its own way (-1 to 1 along each way, `n`); and turned. */
+const thrown = (id: number, n: number) => 2 * chance(id * 3 + n) - 1
+const thrownYaw = (id: number) => thrown(id, 2) * THROWN_RAD
 
 /** Whether a place has the card face up. */
 function upOf(s: Slot) {

@@ -342,6 +342,49 @@ html {
   animation: card-pop 0.18s cubic-bezier(0.34, 1.4, 0.64, 1) both;
 }
 
+/* A card shown to all with no motion wanted: a short fade. */
+@keyframes face-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+.face-in {
+  animation: face-in 0.2s ease-out both;
+}
+
+/* Thrown up as a shock wave goes by under it, and shaking after. */
+@keyframes thrown {
+  0%,
+  100% {
+    translate: 0 0;
+  }
+  8% {
+    translate: 0 -9px;
+  }
+  18% {
+    translate: 1px 1px;
+  }
+  28% {
+    translate: -1px -4px;
+  }
+  38% {
+    translate: 1px 0;
+  }
+  50% {
+    translate: -1px -1.5px;
+  }
+  64% {
+    translate: 0.5px 0;
+  }
+  80% {
+    translate: -0.5px -0.5px;
+  }
+}
+.thrown {
+  animation: thrown 1s linear;
+}
+
 /* A word of news over a game's table: in, held, up and away (as long as the page keeps it: NEWS_MS). */
 @keyframes float-up {
   0% {
@@ -477,6 +520,7 @@ html {
   .rise,
   .float-up,
   .card-pop,
+  .thrown,
   .beam,
   .beam-head,
   .ring-ping,

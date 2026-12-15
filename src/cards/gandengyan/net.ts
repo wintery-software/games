@@ -56,24 +56,3 @@ export type FromTable =
   | { t: 'error'; code: 'missing' | 'replaced' }
   /** The player's account is sat at another table still: its page. `later`: that seat is given up, but only once the round there is over. */
   | { t: 'elsewhere'; href: string; later?: boolean }
-
-/** About how long the room takes to show each kind of step (ms): the table's clocks start once it has all been shown. */
-export const STEP_MS: Partial<Record<TableEvent['kind'], number>> & { other: number } = {
-  deal: 2400,
-  settle: 1600,
-  clear: 700,
-  shuffle: 700,
-  sweep: 600,
-  cast: 1100,
-  reveal: 1100,
-  hide: 600,
-  effect: 500,
-  give: 700,
-  hit: 400,
-  die: 500,
-  skip: 500,
-  seat: 0,
-  size: 0,
-  turn: 0,
-  other: 450,
-}

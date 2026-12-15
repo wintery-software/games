@@ -892,6 +892,7 @@ export class Table {
           break
         case 'noDraw':
           if (!this.spared.includes(to)) this.spared.push(to)
+          this.emit('effect', { ...why, seat: to })
           break
       }
     }
