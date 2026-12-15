@@ -16,6 +16,7 @@ import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLigh
 
 import { CARD_H, CARD_W, courtsLoaded } from '../art'
 import { FELT, FRAME_TOP, buildSquareTable } from '../squareTable'
+import { layPlays, PLAY_ROW, PLAY_STEP, extent, type Area, type Lain } from './quarters'
 import { gandengyanTuning } from './tuning'
 import { DECK_SIZE, isSkill, type EventKind, type Piece, type Snap, type TableEvent } from './game'
 import { SKILLS, SKILL_KEYS } from './skills'
@@ -40,13 +41,10 @@ const T = gandengyanTuning.values
 /** At most this many device pixels in the picture (a 4K screen's), for the GPU. */
 const MAX_PX = 8.3e6
 
-/** A play's cards, a step apart (of a card's own size, mm); and the least step they may be down to, to be as large as they can. */
-const PLAY_STEP = 19
-const PLAY_LEAST = 13
-/** The trick's last play is as large as the free middle of the table takes, its cards never past this many times the width of the player's own. */
+/** A card played is never wider on the screen than this many times the player's own in the hand. */
 const PLAY_GROW = 1.3
-/** The plays before it, under it: how large against it, and how far each stands out from it towards its player (of a card of its own). */
-const UNDER = { size: 0.74, side: 0.42, up: 0.31, across: 0.46, down: 0.2 }
+/** A trap another's card turned up, against the cards of its player's play. */
+const BARED = 0.74
 /** The minions, and the others' hands, and the deck, against a card's own size. */
 const TOKEN = 1.12
 const BACKS = 1.1
@@ -74,11 +72,9 @@ type Plan = {
   board: number
   mineBoard: number
   sideBoard: number
-  /** The middle of the table, free of all that lies along its edges: half of how wide (x), and from where to where (z). */
-  half: number
-  far: number
+  /** The baize's near edge as it is seen (z). */
   near: number
-  /** The player's own minions' row's middle, to the right (held sideways they lie there). */
+  /** The player's own minions' row's middle: in the near corner at their left, the rest of their part their plays'. */
   mineX: number
   deck: [x: number, z: number]
 }
@@ -119,9 +115,6 @@ const HAND_HIGH = 420
 const HAND_STEP = 1.4
 
 type Pose = { p: THREE.Vector3; q: THREE.Quaternion }
-
-/** A play as it lies: its middle (mm), how large its cards are, a step from each to the next, and how high its first lies. */
-type Lain = { x: number; z: number; s: number; step: number; y: number }
 
 /** A player's place as seen from the player's own. */
 export type Place = 'me' | 'right' | 'across' | 'left'
@@ -569,8 +562,8 @@ export class GandengyanRoom {
 
   /**
    * Where everything lies: the others' hands at the middle of their sides, each side's minions in a row beside its hand
-   * (the sides' nearer the player, from the edge in; the one's across at their left), the player's own at the middle of
-   * the near edge; the plays in the free middle of it all (see laid). The deck has a side nobody sits at: the left and
+   * (the sides' nearer the player, from the edge in; the one's across at their left), the player's own in the near
+   * corner at their left; each one's play in their own part of the rest (see laid). The deck has a side nobody sits at: the left and
    * the right with two, the far one with three; with four, the near corners.
    */
   private planned(): Plan {
@@ -582,11 +575,9 @@ export class GandengyanRoom {
     const near = R - (FRAME_TOP * Math.sqrt(1 - steep * steep)) / steep
     const step = CARD_W * TOKEN + 6
     const heldHalf = (HELD_SPAN + CARD_W * BACKS) / 2
-    const isLow = this.isLow
     const corner = 26 + (CARD_H * BACKS) / 2
     const spots: Record<number, [number, number]> = { 2: [R - 110, zc], 3: [0, -(R - corner)], 4: [R - corner, near - corner + 10] }
     const [x, z] = spots[n] ?? spots[4]
-    const deep = (CARD_H * BACKS) / 2 + ROW_GAP
     const held = R - (CARD_H * BACKS) / 2
     return {
       held,
@@ -595,10 +586,8 @@ export class GandengyanRoom {
       board: R - (CARD_H * TOKEN) / 2,
       mineBoard: near - (CARD_H * TOKEN) / 2,
       sideBoard: zc + heldHalf + ROW_GAP + (CARD_H * TOKEN) / 2,
-      half: n === 2 ? x - (CARD_W * BACKS) / 2 - ROW_GAP : held - deep,
-      far: n === 3 ? z + deep : deep - held,
-      near: near - ROW_GAP,
-      mineX: isLow ? heldHalf + ROW_GAP + 1.5 * step : 0,
+      near,
+      mineX: 1.5 * step - R,
       deck: n === 4 ? [R - (CARD_W * BACKS) / 2, near - (CARD_H * BACKS) / 2] : [x, z],
     }
   }
@@ -609,77 +598,46 @@ export class GandengyanRoom {
   }
 
   /** The plays on the table as they lie now (see laid), till the table or the picture changes. */
-  private plays: { of: Snap | null; plan: Plan; at: Map<number, Lain>; alone: Lain } | null = null
+  private plays: { of: Snap | null; plan: Plan; at: Lain[] } | null = null
 
   /**
-   * How the trick's plays lie: the last one in the free middle of the table, as large as that takes; those before it
-   * under it, smaller, each standing out towards its player, its cards' indices in the clear. The middle is free of the
-   * hands and the deck along the edges, of the minions there are, and of what the page has over the table.
+   * How each seat's play lies, or where it will with none yet: in that player's own part of the table (quarters.ts),
+   * clear of the hands and the deck along the edges, of the minions there are, and of what the page has over the table.
    */
-  private laid() {
+  private laid(): Lain[] {
     const { snap, plan: P } = this
-    if (this.plays && this.plays.of === snap && this.plays.plan === P) return this.plays
+    if (this.plays && this.plays.of === snap && this.plays.plan === P) return this.plays.at
     const R = FELT - EDGE_IN
-    const boards = (snap?.boards ?? []).map((b, s) => ({ n: b.length, place: this.placeOf(s) })).filter((b) => b.n)
-    const tall = (CARD_H * TOKEN) / 2 + ROW_GAP
-    // What lies in the middle's corners: `x`, from there on out; from `z` on nearer, or farther.
-    const nearer: { x: number; z: number }[] = []
-    const farther: { x: number; z: number }[] = []
-    let { near } = P
-    for (const { n, place } of boards) {
-      if (place === 'left' || place === 'right') nearer.push({ x: R - n * P.step - ROW_GAP, z: P.sideBoard - tall })
-      else if (place === 'me' && P.mineX) nearer.push({ x: P.mineX - 1.5 * P.step - ROW_GAP, z: P.mineBoard - tall })
-      else if (place === 'me') near = Math.min(near, P.mineBoard - tall)
+    const about = (x: number, z: number, w: number, h: number): Area => ({ x1: x - w / 2, x2: x + w / 2, z1: z - h / 2, z2: z + h / 2 })
+    const [bw, bh] = [CARD_W * BACKS, CARD_H * BACKS]
+    const taken = [about(P.deck[0], P.deck[1], bw, bh)]
+    for (let s = 0; s < this.seats; s++) {
+      const place = this.placeOf(s)
+      if (place === 'across') taken.push(about(0, -P.held, 2 * P.heldHalf, bh))
+      else if (place !== 'me') taken.push(about((place === 'left' ? -1 : 1) * P.held, this.centre.z, bh, 2 * P.heldHalf))
+      ;(snap?.boards[s] ?? []).forEach((_, i) => {
+        const { p } = this.poseOf({ at: 'board', seat: s, i })
+        taken.push(about(p.x, p.z, CARD_W * TOKEN, CARD_H * TOKEN))
+      })
     }
-    if (this.seats === 4) nearer.push({ x: P.deck[0] - (CARD_W * BACKS) / 2 - ROW_GAP, z: P.deck[1] - (CARD_H * BACKS) / 2 - ROW_GAP })
     for (const c of this.o.covers?.() ?? []) {
-      const z = this.onTable(this.centre.x, c.bottom).z + ROW_GAP
-      const x = Math.min(...[c.left, c.right].map((x) => Math.abs(this.onTable(x, c.bottom).x))) - ROW_GAP
-      if (z > P.far && z < this.centre.z + R / 2 && x < P.half) farther.push({ x, z })
+      const at = [c.left, c.right].flatMap((x) => [c.top, c.bottom].map((y) => this.onTable(x, y)))
+      taken.push({ x1: Math.min(...at.map((p) => p.x)), x2: Math.max(...at.map((p) => p.x)), z1: at[0].z, z2: at[1].z })
     }
-    const lead = snap?.lead ?? -1
-    const shown = (snap?.played ?? []).flatMap((p, seat) => (p && p !== 'pass' ? [{ seat, n: p.cards.length, place: this.placeOf(seat) }] : []))
-    const last = shown.find((p) => p.seat === lead) ?? shown.at(-1)
-    const under = shown.filter((p) => p !== last)
-    const has = (...places: Place[]) => under.some((p) => places.includes(p.place))
-    // What all of it takes, for a last play's card of its own size.
-    const n = last?.n ?? 1
-    const side = under.some((p) => p.place !== 'across') ? UNDER.side * CARD_W * UNDER.size : 0
-    const up = (has('across') ? UNDER.across : has('left', 'right') ? UNDER.up : 0) * CARD_H * UNDER.size
-    const down = has('me') ? UNDER.down * CARD_H * UNDER.size : 0
+    const plays = Array.from({ length: this.seats }, (_, s) => {
+      const p = snap?.played[s]
+      return p && p !== 'pass' ? { place: this.placeOf(s), n: p.cards.length, isPairs: p.combo.kind === 'pairs' } : { place: this.placeOf(s), n: 1 }
+    })
     const most = (PLAY_GROW * this.handLayout.cw) / (CARD_W * this.perMm)
-    const widest = Math.max(n, ...under.map((p) => 1 + (p.n - 1) * UNDER.size))
-    let best = { s: 0, step: PLAY_STEP, z: this.centre.z }
-    for (const far of [P.far, ...farther.map((c) => c.z)])
-      for (const to of [near, ...nearer.map((c) => c.z)]) {
-        const half = Math.min(P.half, ...farther.filter((c) => far < c.z - 1).map((c) => c.x), ...nearer.filter((c) => to > c.z + 1).map((c) => c.x))
-        if (half <= 0 || to <= far) continue
-        const deep = Math.min(most, (to - far) / (CARD_H + up + down))
-        const step = widest > 1 ? Math.min(PLAY_STEP, Math.max(PLAY_LEAST, ((2 * half) / deep - CARD_W - 2 * side) / (widest - 1))) : PLAY_STEP
-        const s = Math.min(deep, (2 * half) / (CARD_W + (widest - 1) * step + 2 * side))
-        // (As near the middle of the table as it may lie.)
-        const least = far + (up + CARD_H / 2) * s
-        const z = Math.min(to - (down + CARD_H / 2) * s, Math.max(least, this.centre.z))
-        if (s > best.s + 1e-6) best = { s, step, z }
-      }
-    const { s, step, z } = best
-    const at = new Map<number, Lain>()
-    const pile = (k: number) => k * 0.4 + 0.8
-    let y = 0
-    const size = s * UNDER.size
-    const wide = (k: number, of: number) => (CARD_W + (k - 1) * step) * of
-    const order: Place[] = ['across', 'left', 'right', 'me']
-    for (const p of under.sort((a, b) => order.indexOf(a.place) - order.indexOf(b.place))) {
-      const out = (wide(n, s) - wide(p.n, size)) / 2 + UNDER.side * CARD_W * size
-      const rise = (CARD_H * (s - size)) / 2
-      const x = { left: -out, right: out, me: -out, across: 0 }[p.place]
-      const dz = p.place === 'me' ? rise + UNDER.down * CARD_H * size : -rise - (p.place === 'across' ? UNDER.across : UNDER.up) * CARD_H * size
-      at.set(p.seat, { x, z: z + dz, s: size, step: step * size, y })
-      y += pile(p.n) * size
-    }
-    const alone = { x: 0, z, s, step: step * s, y }
-    if (last) at.set(last.seat, alone)
-    return (this.plays = { of: snap, plan: P, at, alone })
+    const at = layPlays(plays, { seats: this.seats, middle: this.centre.z, all: { x1: -R, x2: R, z1: -R, z2: P.near }, taken, most })
+    this.plays = { of: snap, plan: P, at }
+    return at
+  }
+
+  /** The middle of a seat's play, lying on the baize. */
+  private playAt(seat: number) {
+    const { x, z } = this.laid()[seat]
+    return new THREE.Vector3(x, 0, z)
   }
 
   /** The point of the baize seen at a point of the picture (CSS px). */
@@ -743,7 +701,7 @@ export class GandengyanRoom {
   /** A bomb of seat `by` about to land: how long till its shock wave is under each minion (by id; ms). */
   shakenAt(by: number) {
     const out = new Map<number, number>()
-    const at = this.poseOf({ at: 'played', seat: by, i: 0, n: 1 }).p
+    const at = this.playAt(by)
     this.snap?.boards.forEach((board, seat) =>
       board.forEach((m, i) => {
         const p = this.poseOf({ at: 'board', seat, i }).p
@@ -925,15 +883,17 @@ export class GandengyanRoom {
       case 'gone':
         return { p: new THREE.Vector3(...slot.p), q: new THREE.Quaternion(...slot.q) }
       case 'bared': {
-        // (Over the plays, towards its player.)
-        const { x, z, s } = this.laid().alone
-        const p = this.placeAt(slot.seat).p.lerp(new THREE.Vector3(x, 0, z), 0.72)
+        // (Over their play, towards its player.)
+        const { s } = this.laid()[slot.seat]
+        const p = this.placeAt(slot.seat).p.lerp(this.playAt(slot.seat), 0.72)
         return this.flat(p.x, p.z, 0, true, 14 * s)
       }
       case 'played': {
         // Face up, upright as the player sees them (see laid).
-        const { x, z, step, s, y } = this.lainOf(slot.seat)
-        return this.flat(x + (slot.i - (slot.n - 1) / 2) * step, z, 0, true, y + slot.i * 0.4 * s)
+        const { x, z, s, per } = this.laid()[slot.seat]
+        const [w, h] = extent(slot.n, per)
+        const row = Math.floor(slot.i / per)
+        return this.flat(x + ((CARD_W - w) / 2 + (slot.i - row * per) * PLAY_STEP) * s, z + ((CARD_H - h) / 2 + row * PLAY_ROW) * s, 0, true, slot.i * 0.4 * s)
       }
       case 'held': {
         // Face down in a fan at the very middle of their side of the table, each a little over the one before.
@@ -1036,16 +996,10 @@ export class GandengyanRoom {
     return { p, q: this.toLens(true) }
   }
 
-  /** Where a seat's play lies; with none yet, where it will. */
-  private lainOf(seat: number): Lain {
-    const { at, alone } = this.laid()
-    return at.get(seat) ?? alone
-  }
-
   /** The size a card is drawn at in a place: the hand's own on a small screen, and the table's (see planned). */
   private scaleOf(slot: Slot) {
     // (A secret is not laid on the table: it shrinks away to nothing at its player's place, the page telling how many.)
-    return { mine: this.handLayout.k, secret: 0, shown: 0, gone: 0, board: TOKEN, played: slot.at === 'played' ? this.lainOf(slot.seat).s : 1, bared: this.laid().alone.s * UNDER.size, held: BACKS, deck: BACKS }[slot.at]
+    return { mine: this.handLayout.k, secret: 0, shown: 0, gone: 0, board: TOKEN, played: slot.at === 'played' ? this.laid()[slot.seat].s : 1, bared: slot.at === 'bared' ? this.laid()[slot.seat].s * BARED : 1, held: BACKS, deck: BACKS }[slot.at]
   }
 
   private place(c: CardObj, fresh = false) {
@@ -1314,7 +1268,7 @@ export class GandengyanRoom {
         centre: middle,
         ring: WHEEL_IN,
         deck: new THREE.Vector3(this.plan.deck[0], 20, this.plan.deck[1]),
-        play: led && led !== 'pass' ? onBaize(this.poseOf({ at: 'played', seat: lead, i: (led.cards.length - 1) / 2, n: led.cards.length }).p) : null,
+        play: led && led !== 'pass' ? this.playAt(lead) : null,
         spin: (this.snap?.dir ?? 1) === 1 ? -1 : 1,
       },
       now,
@@ -1343,7 +1297,7 @@ export class GandengyanRoom {
     )
     snap.played.forEach((p, s) => {
       if (!p || p === 'pass') return
-      const lain = Object.values(this.lainOf(s)).map((v) => v.toFixed(2)).join(' ')
+      const lain = Object.values(this.laid()[s]).map((v) => v.toFixed(2)).join(' ')
       p.cards.forEach((card, i) => want.set(card.id, { slot: { at: 'played', seat: s, i, n: p.cards.length, lain }, card }))
     })
     snap.boards.forEach((board, s) => board.forEach((m, i) => want.set(m.id, { slot: { at: 'board', seat: s, i }, card: { skill: m.skill, id: m.id } })))
@@ -1499,10 +1453,7 @@ export class GandengyanRoom {
     this.health = health
     snap.boards.forEach((b, seat) => b.forEach((m, i) => this.lain.set(m.id, this.poseOf({ at: 'board', seat, i }).p)))
     if (isSlam) {
-      const p = snap.played[this.act!.steps[0].e.note!.seat]
-      const n = p && p !== 'pass' ? p.cards.length : 1
-      const at = this.poseOf({ at: 'played', seat: this.act!.steps[0].e.note!.seat, i: (n - 1) / 2, n }).p
-      this.fx.shock(new THREE.Vector3(at.x, 0, at.z), now + BOMB_LAND_MS, 1, true)
+      this.fx.shock(this.playAt(this.act!.steps[0].e.note!.seat), now + BOMB_LAND_MS, 1, true)
     }
     // A play, a minion or a secret: one sound as it comes down on the baize.
     if (isSlam) landing = BOMB_LAND_MS

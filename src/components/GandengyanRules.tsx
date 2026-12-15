@@ -94,15 +94,15 @@ function Coming({ rule, isOver, isWide, onGone, ...hold }: { rule: InForce; isOv
   )
 }
 
-/** The rules in the room's bar: each its pill; with `isTight`, no room for more than one: how many, and the pills in a popover. */
-export function Rules({ rules, isTight, ...hold }: { rules: InForce[]; isTight: boolean } & Hold) {
+/** The rules in the room's bar: each its pill; more than there is `room` for: how many, and the pills in a popover. */
+export function Rules({ rules, room, ...hold }: { rules: InForce[]; room: number } & Hold) {
   const { all, drop } = useRunningOut(rules)
   if (!all.length) return null
   const pills = (isWide: boolean) => all.map((x) => <Coming key={x.rule.says} {...x} isWide={isWide} onGone={() => drop(x.rule.says)} {...hold} />)
-  if (!isTight || all.length === 1) return <div className="flex items-center gap-2">{pills(true)}</div>
+  if (all.length <= room) return <div className="flex items-center gap-2">{pills(true)}</div>
   return (
     <GlassPopover tempo="default">
-      <GlassPopoverTrigger className="px-3.5 tabular-nums">规则 {rules.length || all.length}</GlassPopoverTrigger>
+      <GlassPopoverTrigger className="!px-2 !text-[13px] tabular-nums">规则 {rules.length || all.length}</GlassPopoverTrigger>
       <GlassPopoverContent over="edge" className="w-fit">
         <GlassPopoverTitle>规则</GlassPopoverTitle>
         <div className="flex flex-col items-start gap-2">{pills(false)}</div>

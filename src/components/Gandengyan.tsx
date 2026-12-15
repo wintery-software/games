@@ -345,8 +345,8 @@ export default function Gandengyan() {
     const b = clockShown ? clockSpot.current?.getBoundingClientRect() : null
     return b ? { x: b.x + b.width / 2, y: b.y + b.height / 2, r: b.width / 2 } : null
   }
-  /** What the others' tags cover of the table: upright, the two at the sides'; held sideways, the one's across. */
-  const covers = () => [...tags.current].filter(([s]) => (placeOf(s, Math.max(0, seat), size) === 'across') === isLandscapePhone()).map(([, el]) => el.getBoundingClientRect())
+  /** What the others' tags cover of the table. */
+  const covers = () => [...tags.current.values()].map((el) => el.getBoundingClientRect())
   const onStep = (e: TableEvent) => {
     setSnap(e.snap)
     if (e.kind === 'deal' || e.kind === 'clear') cheered.current = false
@@ -603,16 +603,25 @@ export default function Gandengyan() {
 
   /** The player's own traps, one on its way to be laid not counted till it is there. */
   const myTraps = (snap?.secrets[seat]?.length ?? 0) - (laying === seat && seat >= 0 ? 1 : 0)
-  /** The rules in force, in the room's bar: on a narrow screen, or held sideways, more than one behind how many they are. */
+  /** The rules in force, in the room's bar: on a narrow screen, or held sideways, more than have room behind how many they are. */
   const rules = live ? rulesOf(snap) : []
+  /** What the stakes are times, for the whole table: before the rules, as wide whatever it says. */
+  const times = live && snap && snap.times > 1 ? Math.min(snap.times, CAP) : null
   const rulePills = (
-    <Rules
+    <div className="flex items-center gap-2">
+      <Pop on={times !== null} isWide>
+        <Pill className="!h-12 w-11 justify-center !px-0 !text-[14px] tabular-nums" aria-label={`${times} 倍`}>
+          <Reel value={times ?? 1} format={(n) => `×${n}`} />
+        </Pill>
+      </Pop>
+      <Rules
       rules={rules}
-      isTight={narrow || sideways}
+      room={narrow || sideways ? (times === null ? 1 : 0) : Infinity}
       onHold={(skill, e) => hold.down(-1 - SKILL_KEYS.indexOf(skill), e.clientX, e.clientY)}
       onMove={(e) => hold.move(e.clientX, e.clientY)}
       onLet={() => hold.up()}
-    />
+      />
+    </div>
   )
   /** The clock by seat s, theirs to see while it is their turn; where it is, for the whirl round it. */
   const clockOf = (s: number, across: 40 | 48) => (
@@ -657,7 +666,6 @@ export default function Gandengyan() {
             </Pill>
           </div>
         )}
-        {snap && live && snap.times > 1 && <Pill className={`tabular-nums ${snug}`}>×{Math.min(snap.times, CAP)}</Pill>}
         {chips !== null && <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className={`h-10 ${snug || 'px-4'}`} />}
         {mine !== null && (
           <Pill className="rise tabular-nums">
@@ -772,7 +780,7 @@ export default function Gandengyan() {
   }
 
   return (
-    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : far} room={code && !refusal ? { code, link: `${location.origin}/cards/gandengyan/?table=${code}`, icon: sizeShown || rules.length > 0 } : null} top={refusal ? undefined : (topForms ?? sizeForms)} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={sideways ? 0 : handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
+    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : far} room={code && !refusal ? { code, link: `${location.origin}/cards/gandengyan/?table=${code}`, icon: sizeShown || rules.length > 0 || times !== null } : null} top={refusal ? undefined : (topForms ?? sizeForms)} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={sideways ? 0 : handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <GandengyanStage
           ref={stage}
