@@ -1,8 +1,10 @@
-// anycube's sounds, made as they play (nothing to fetch), through the site's one audio context: each a few
-// oscillators and bursts of noise, shaped, into a hall's reverb and a limiter. Weight where things hit (a
-// thump under the knock), air where they move, and the black hole's rumble.
+// anycube's sounds, through the site's one audio context: most made as they play, each a few oscillators and
+// bursts of noise, shaped, into a hall's reverb and a limiter (weight where things hit, a thump under the knock,
+// air where they move, and the black hole's rumble); a few are recordings (public/sounds/anycube, CC0-like,
+// BigSoundBank): the switch's click and the gates' stone grinding.
 
 import { audio } from '@/components/audio'
+import { bytes } from '@/layouts/files'
 import type { Sound } from './stage'
 
 export type { Sound }
@@ -151,11 +153,46 @@ function tone(c: AudioContext, ch: Chain, o: { at: number; ms: number; hz: numbe
 let toreAt = -1
 let toreIn: AudioContext | null = null
 
+/** The recordings: their files, loaded once into the context they play in. */
+const CLIPS = ['switch', 'gate'] as const
+type Clip = (typeof CLIPS)[number]
+let clips: { c: AudioContext; buffers: Map<Clip, AudioBuffer> } | null = null
+
+function loadClips(c: AudioContext) {
+  if (clips?.c === c) return clips.buffers
+  const buffers = new Map<Clip, AudioBuffer>()
+  clips = { c, buffers }
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+  for (const name of CLIPS)
+    bytes(`${base}/sounds/anycube/${name}.mp3`)
+      .then((b) => c.decodeAudioData(b))
+      .then((b) => buffers.set(name, b))
+      .catch(() => {})
+  return buffers
+}
+
+/** Recording `name` at `at`, into the dry and a little into the hall. */
+function clip(c: AudioContext, ch: Chain, name: Clip, at: number, gain: number, verb: number) {
+  const b = loadClips(c).get(name)
+  if (!b) return
+  const src = c.createBufferSource()
+  src.buffer = b
+  const g = c.createGain()
+  g.gain.value = gain
+  src.connect(g)
+  g.connect(ch.dry)
+  const w = c.createGain()
+  w.gain.value = verb
+  g.connect(w).connect(ch.wet)
+  src.start(at)
+}
+
 /** Plays `kind` (`k`: how hard, 0–1, where it varies; for 'win' and 'emerge', how long it lasts, s). */
 export function playSound(kind: Sound, k = 1) {
   const c = audio()
   if (!enabled || !c || c.state !== 'running') return
   const ch = chainFor(c)
+  loadClips(c)
   const at = c.currentTime + 0.005
   switch (kind) {
     case 'slide':
@@ -271,9 +308,9 @@ export function playSound(kind: Sound, k = 1) {
       tone(c, ch, { at, ms: 320, hz: 180, toHz: 520, gain: 0.25, vibrato: 40, type: 'triangle', verb: 0.3 })
       break
     case 'switch':
-      burst(c, ch, { at, ms: 30, hz: 3500, q: 3, gain: 0.3, verb: 0.2 })
-      tone(c, ch, { at: at + 0.04, ms: 380, hz: 120, toHz: 70, gain: 0.35, type: 'square', verb: 0.5 })
-      burst(c, ch, { at: at + 0.05, ms: 400, hz: 800, toHz: 400, q: 4, gain: 0.12, verb: 0.5 })
+      // The button clicking down, and the gates grinding up or down.
+      clip(c, ch, 'switch', at, 0.9, 0.2)
+      clip(c, ch, 'gate', at + 0.05, 0.8, 0.4)
       break
     case 'crack':
       // A column giving way: a sharp snap, the stone crunching apart, a low groan, its pieces knocking as they fall
