@@ -202,6 +202,8 @@ const burntAt = (t: number) => smooth((t - 0.26) / 0.34) * (1 - smooth((t - 0.86
 const BURNING = 4
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+/** A card tossed: off at once, then slower and slower to where it lies. */
+const toss = (t: number) => 1 - (1 - Math.min(1, Math.max(0, t)) ** 1.5) ** 3
 
 export type GandengyanRoomOptions = {
   /** Where the page counts a seat's traps. */
@@ -1519,12 +1521,12 @@ export class GandengyanRoom {
     if (c.slot.at === 'pile') {
       // Onto the heap: up over it first, across, flat by then, and set down.
       const over = Math.max(m.from.p.y, to.p.y) + m.lift
-      const p = new THREE.Vector3().lerpVectors(m.from.p, to.p, smooth((t - 0.06) / 0.8))
+      const p = new THREE.Vector3().lerpVectors(m.from.p, to.p, toss((t - 0.04) / 0.9))
       p.y = m.from.p.y + (over - m.from.p.y) * smooth(t / 0.4) - (over - to.p.y) * smooth((t - 0.6) / 0.4)
-      const k = smooth((t - 0.04) / 0.7)
+      const k = toss((t - 0.02) / 0.8)
       return { p, q: new THREE.Quaternion().slerpQuaternions(m.from.q, to.q, k), s: m.fromScale + (this.scaleOf(c.slot) - m.fromScale) * k, t }
     }
-    const k = ease(t)
+    const k = c.slot.at === 'played' || c.slot.at === 'board' ? toss(t) : ease(t)
     const p = new THREE.Vector3().lerpVectors(m.from.p, to.p, k)
     p.y += Math.sin(Math.PI * t) * m.lift
     const q = new THREE.Quaternion().slerpQuaternions(m.from.q, to.q, k)
@@ -1545,18 +1547,13 @@ export class GandengyanRoom {
     const q = new THREE.Quaternion()
     let s: number
     if (out) {
-      const way = m.from.p.clone().add(up)
-      if (t < near) {
-        p.lerpVectors(m.from.p, way, ease(t / near))
-        q.copy(m.from.q)
-        s = hand
-      } else {
-        const u = (t - near) / (1 - near)
-        p.lerpVectors(way, to.p, ease(u))
-        p.y += Math.sin(Math.PI * u) * m.lift
-        q.slerpQuaternions(m.from.q, to.q, ease(u))
-        s = hand + (table - hand) * ease(u)
-      }
+      // (Off across the table as it comes clear, not stopping there: tossed, smaller and smaller.)
+      const u = Math.max(0, (t - near * 0.8) / (1 - near * 0.8))
+      const k = toss(u)
+      p.copy(m.from.p).addScaledVector(up, smooth(t / near)).lerp(to.p, k)
+      p.y += Math.sin(Math.PI * u) * m.lift
+      q.slerpQuaternions(m.from.q, to.q, k)
+      s = hand + (table - hand) * k
     } else {
       const way = to.p.clone().add(up)
       if (t < 1 - near) {
