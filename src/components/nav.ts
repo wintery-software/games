@@ -22,8 +22,8 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   // The card room's wall.
   '/cards/blackjack/': { title: '21点 · Games', name: '21点', parent: '/cards/', game: true, color: '#040303' },
   '/cards/doudizhu/': { title: '斗地主 · Games', name: '斗地主', parent: '/cards/', game: true, color: '#040303' },
-  // The dark round the board.
-  '/puzzles/andcube/': { title: 'andcube · Games', name: 'andcube', parent: '/puzzles/', game: true, color: '#040303' },
+  // (Its bar holds the level in the middle instead.)
+  '/puzzles/andcube/': { title: 'andcube · Games', parent: '/puzzles/', game: true, color: '#040303' },
 }
 
 /** The screen's path for a path written with or without its last slash, or null if it is none of the site's. */
