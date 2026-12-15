@@ -485,7 +485,7 @@ describe('the secrets', () => {
     expect(r.hands[0]).toHaveLength(1 + 2)
   })
 
-  test('奇偶悖论 and 单双悖论 turn the curses round till the trick ends', () => {
+  test("奇偶悖论 and 单双悖论 turn the curses round till their caster's next turn", () => {
     const t = tableOf(['4 9 parityParadox countParadox', '5 6 7 8', '3'], '10 J Q K 10 J')
     withSecret(t, 0, 'evenCurse')
     withSecret(t, 0, 'doubleCurse')
@@ -496,8 +496,8 @@ describe('the secrets', () => {
     play(t, 1, '5')
     // 5 counts as even, one card as an even number of cards: 1 + 2.
     expect(t.hands[1]).toHaveLength(3 + 3)
+    expect(t.paradoxes).toHaveLength(2)
     t.pass(2)
-    t.pass(0)
     expect(t.paradoxes).toEqual([])
   })
 

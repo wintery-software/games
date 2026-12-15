@@ -124,15 +124,15 @@ export const SKILLS: Record<SkillKey, SkillInfo> = {
   royalCurse: { kind: 'secret', name: '人头诅咒', text: '任一对手最大牌为 J、Q 或 K 时，其摸 2 张牌。', cost: 3, rarity: 'epic', copies: 1 },
   runCurse: { kind: 'secret', name: '连号诅咒', text: '任一对手牌型为顺子或连对时，其摸 3 张牌。', cost: 3, rarity: 'epic', copies: 1 },
 
-  // The paradoxes: spells that turn a rule round till the trick ends.
-  parityParadox: { kind: 'spell', name: '奇偶悖论', text: '本轮内，点数的奇数与偶数互换。', cost: 1, rarity: 'common', copies: 2 },
-  countParadox: { kind: 'spell', name: '单双悖论', text: '本轮内，张数的单数与双数互换。', cost: 1, rarity: 'common', copies: 2 },
-  orderParadox: { kind: 'spell', name: '大小悖论', text: '本轮内，跟牌须为同牌型且小一级。', cost: 3, rarity: 'rare', copies: 2 },
-  causeParadox: { kind: 'spell', name: '因果悖论', text: '本轮结束时，本轮赢家摸 2 张牌，其他玩家不摸牌。', cost: 4, rarity: 'epic', copies: 1 },
-  allParadox: { kind: 'spell', name: '万象悖论', text: '本轮内，所有悖论同时生效。', cost: 6, rarity: 'legendary', copies: 1 },
+  // The paradoxes: spells that turn a rule round till their caster's next turn.
+  parityParadox: { kind: 'spell', name: '奇偶悖论', text: '直到你的下一回合，点数的奇数与偶数互换。', cost: 1, rarity: 'common', copies: 2 },
+  countParadox: { kind: 'spell', name: '单双悖论', text: '直到你的下一回合，张数的单数与双数互换。', cost: 1, rarity: 'common', copies: 2 },
+  orderParadox: { kind: 'spell', name: '大小悖论', text: '直到你的下一回合，跟牌须为同牌型且小一级。', cost: 3, rarity: 'rare', copies: 2 },
+  causeParadox: { kind: 'spell', name: '因果悖论', text: '直到你的下一回合，每轮结束时，本轮赢家摸 2 张牌，其他玩家不摸牌。', cost: 4, rarity: 'epic', copies: 1 },
+  allParadox: { kind: 'spell', name: '万象悖论', text: '直到你的下一回合，所有悖论同时生效。', cost: 6, rarity: 'legendary', copies: 1 },
 }
 
-/** The paradoxes, each in force from its casting till the trick ends. */
+/** The paradoxes, each in force from its casting till its caster's next turn. */
 export const PARADOXES: readonly SkillKey[] = ['parityParadox', 'countParadox', 'orderParadox', 'causeParadox', 'allParadox']
 
 export const SKILL_KEYS = Object.keys(SKILLS) as SkillKey[]

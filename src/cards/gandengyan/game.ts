@@ -100,7 +100,7 @@ export type Snap = {
   hasCast: boolean
   /** The player to move need only play higher this turn (法则崩坏). */
   hasLeeway: boolean
-  /** The paradoxes in force till the trick ends. */
+  /** The paradoxes in force, each till its caster's next turn. */
   paradoxes: SkillKey[]
   /** How many of its coming turns each seat misses. */
   skips: number[]
@@ -283,6 +283,8 @@ export type TableState = {
   hasCast: boolean
   hasLeeway: boolean
   paradoxes: SkillKey[]
+  /** Who cast each paradox, in the same order. */
+  paradoxCasters: number[]
   skips: number[]
   energy: number[]
   times: number
@@ -325,6 +327,7 @@ export class Table {
   hasCast = false
   hasLeeway = false
   paradoxes: SkillKey[] = []
+  paradoxCasters: number[] = []
   skips: number[] = each(() => 0)
   energy: number[] = each(() => 0)
   times = 1
@@ -346,11 +349,12 @@ export class Table {
     // (A table kept from before there was energy.)
     this.energy ??= each(() => 0)
     this.paradoxes ??= []
+    this.paradoxCasters ??= this.paradoxes.map(() => -1)
   }
 
   state(): TableState {
-    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, hasLeeway, paradoxes, skips, energy, times, chips, result, first, plays, stall, nextId } = this
-    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, hasLeeway, paradoxes, skips, energy, times, chips, result, first, plays, stall, nextId })
+    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, hasLeeway, paradoxes, paradoxCasters, skips, energy, times, chips, result, first, plays, stall, nextId } = this
+    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, hasLeeway, paradoxes, paradoxCasters, skips, energy, times, chips, result, first, plays, stall, nextId })
   }
 
   snap(): Snap {
@@ -483,6 +487,7 @@ export class Table {
     this.hasCast = false
     this.hasLeeway = false
     this.paradoxes = []
+    this.paradoxCasters = []
     this.skips = each(() => 0)
     this.energy = each(() => 0)
     this.times = 1
@@ -579,7 +584,13 @@ export class Table {
       this.hasLeeway = true
       this.emit('effect', { seat: s, skill })
     } else if (PARADOXES.includes(skill)) {
-      if (!this.paradoxes.includes(skill)) this.paradoxes.push(skill)
+      // Cast again while in force, it lasts till this caster's next turn instead.
+      const at = this.paradoxes.indexOf(skill)
+      if (at >= 0) this.paradoxCasters[at] = s
+      else {
+        this.paradoxes.push(skill)
+        this.paradoxCasters.push(s)
+      }
       this.emit('effect', { seat: s, skill })
     } else if (skill === 'arcaneBlast') {
       for (const o of this.others(s)) for (const m of [...this.boards[o]]) this.hit(o, m.id, { skill, by: s })
@@ -736,6 +747,11 @@ export class Table {
         this.endTrick(s)
         if (this.phase !== 'play') return
       }
+      // The paradoxes its player cast end as their turn comes round again.
+      if (this.paradoxCasters.includes(s)) {
+        this.paradoxes = this.paradoxes.filter((_, i) => this.paradoxCasters[i] !== s)
+        this.paradoxCasters = this.paradoxCasters.filter((c) => c !== s)
+      }
       if (!this.skips[s]) {
         // 深渊领主: each of them, as its player's turn begins, has the others draw.
         for (const m of [...this.boards[s]]) if (m.skill === 'abyssLord') for (const o of this.others(s)) this.draw(o, 1, { skill: m.skill, by: s })
@@ -758,7 +774,6 @@ export class Table {
     for (let t = 0; t < SEATS; t++) this.clearPlayed(t)
     this.lead = -1
     const isCause = this.paradox('causeParadox')
-    this.paradoxes = []
     this.emit('sweep', { seat: winner })
     for (const o of this.others(winner)) this.strike(o, { by: winner })
     // 清道夫: each still standing throws away its player's lowest playing card.

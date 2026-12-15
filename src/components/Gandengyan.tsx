@@ -582,7 +582,7 @@ export default function Gandengyan() {
           </Pill>
         )}
         {snap && live && snap.times > 1 && <Pill className="tabular-nums">×{Math.min(snap.times, CAP)}</Pill>}
-        {/* The paradoxes in force this trick. */}
+        {/* The paradoxes in force. */}
         {snap && live && snap.paradoxes?.map((k) => <Pill key={k}>{SKILLS[k].name}</Pill>)}
         {chips !== null && <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />}
         {mine !== null && (
