@@ -49,7 +49,8 @@ import { CLEAR_OPTICS, CLEAR_TINT, Kept, Pill, PillPlace, tone } from '@/compone
 // The player's own cards are held up across the bottom of the picture (gandengyan/room.ts): a tap chooses a card
 // or puts it back, a finger drawn across them chooses (or puts back) each it passes. A skill card is chosen alone,
 // and 使用 casts it; its face is then shown large over the table. A finger held on any card, in the hand or on the
-// table (a play, a minion, the player's own secret), shows its face large till it lifts (useCardHold).
+// table (a play, a minion), shows its face large till it lifts (useCardHold). Traps are not laid on the table: each
+// player's are a picture and a number, the player's own faces shown while a finger is on theirs.
 
 /** What the controls over the hand take of the picture's bottom (CSS px). */
 const CONTROLS = 120
@@ -217,6 +218,8 @@ export default function Gandengyan() {
   /** A finger held on a card of the hand: its face shown large till it lifts (useCardHold). */
   const hold = useCardHold()
   const held = hold.held
+  /** The player's own traps' faces shown, side by side, while a finger is on their count. */
+  const [trapsShown, setTrapsShown] = useState(false)
   const [handHeight, setHandHeight] = useState(160)
   /** The news floating over the table, and the table as it was before the step shown last (to tell what it did). */
   const [floating, setFloating] = useState<Floating[]>([])
@@ -604,8 +607,6 @@ export default function Gandengyan() {
     if (held !== null) {
       for (const board of snap.boards) for (const m of board) if (m.id === held) return { card: { skill: m.skill, id: m.id }, caption: null }
       for (const p of snap.played) if (p && p !== 'pass') for (const c of p.cards) if (c.id === held) return { card: c, caption: null }
-      // (The others' secrets are hidden: no skill card is told of them.)
-      for (const list of snap.secrets) for (const c of list) if (c.card.id === held && isSkill(c.card)) return { card: c.card, caption: null }
     }
     return null
   })()
@@ -634,6 +635,15 @@ export default function Gandengyan() {
           <div ref={energyPill} className="flex">
             <Pill className="tabular-nums" aria-label={`能量 ${snap.energy?.[seat] ?? 0} / ${ENERGY_MAX}`}>
               <Energy n={snap.energy?.[seat] ?? 0} />
+            </Pill>
+          </div>
+        )}
+        {/* The player's own traps: how many, as the others' are told; a finger held on it shows their faces. */}
+        {snap && live && seat >= 0 && (snap.secrets[seat]?.length ?? 0) > 0 && (
+          <div className="flex" onPointerDown={() => setTrapsShown(true)} onPointerUp={() => setTrapsShown(false)} onPointerCancel={() => setTrapsShown(false)} onPointerLeave={() => setTrapsShown(false)}>
+            <Pill className="gap-1 tabular-nums" aria-label={`陷阱 ${snap.secrets[seat].length}`}>
+              <TrapMark w={14} />
+              <span className="font-num font-bold">{snap.secrets[seat].length}</span>
             </Pill>
           </div>
         )}
@@ -782,6 +792,28 @@ export default function Gandengyan() {
                 <div key={face.card.id} className="card-pop">
                   {isSkill(face.card) ? <SkillFace skill={face.card.skill} width={width} /> : <CardArt card={face.card} width={width} />}
                 </div>
+              </div>
+            )
+          })()}
+
+        {/* The player's own traps, while a finger is on their count: their faces side by side, as large as fits. */}
+        {trapsShown &&
+          !face &&
+          r &&
+          seat >= 0 &&
+          snap &&
+          (() => {
+            const traps = (snap.secrets[seat] ?? []).flatMap((t) => (isSkill(t.card) ? [t.card] : []))
+            if (!traps.length) return null
+            const top = sideways ? 8 : (strip.current?.getBoundingClientRect().bottom ?? 120) + 8
+            const foot = r.view.h - handHeight - 18 - (sideways ? 0 : CONTROLS)
+            const across = (r.view.w - 32 - 12 * (traps.length - 1)) / traps.length
+            const width = Math.round(Math.max(96, Math.min(FACE_W, across, ((foot - top) * CARD_W) / CARD_H)))
+            return (
+              <div className="card-pop pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 gap-3" style={{ left: r.middle().x, top: (top + foot) / 2 }}>
+                {traps.map((t) => (
+                  <SkillFace key={t.id} skill={t.skill} width={width} />
+                ))}
               </div>
             )
           })()}

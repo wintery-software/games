@@ -825,7 +825,8 @@ export class GandengyanRoom {
 
   /** The size a card is drawn at in a place: held smaller in the hand on a small screen, and smaller as a minion or a secret. */
   private scaleOf(slot: Slot) {
-    return slot.at === 'mine' ? this.handLayout.k : slot.at === 'board' || slot.at === 'secret' ? TOKEN : slot.at === 'played' ? this.rows.k : 1
+    // (A secret is not laid on the table: it shrinks away to nothing at its player's place, the page telling how many.)
+    return slot.at === 'mine' ? this.handLayout.k : slot.at === 'secret' ? 0 : slot.at === 'board' ? TOKEN : slot.at === 'played' ? this.rows.k : 1
   }
 
   private place(c: CardObj, fresh = false) {
@@ -907,9 +908,9 @@ export class GandengyanRoom {
     return this.under(px, py, (c) => c.slot.at === 'mine')?.id ?? null
   }
 
-  /** The card on the table under a point of the page (CSS px), if any: a minion, a secret or a card played; its id. */
+  /** The card on the table under a point of the page (CSS px), if any: a minion or a card played; its id. */
   pickOnTable(px: number, py: number): number | null {
-    return this.under(px, py, (c) => c.slot.at === 'board' || c.slot.at === 'secret' || c.slot.at === 'played')?.id ?? null
+    return this.under(px, py, (c) => c.slot.at === 'board' || c.slot.at === 'played')?.id ?? null
   }
 
   // Playing the log.
