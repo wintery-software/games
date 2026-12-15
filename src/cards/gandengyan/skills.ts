@@ -14,7 +14,8 @@
 //   质数 / 合数 of it (1 is neither).
 // - A player's 牌型, 张数, 最大牌 and 点数, with nothing more said, are those of the play they have just made.
 // - 回合: one player's move. 轮: from a lead till all the others pass; its winner is 本轮赢家.
-// - 下家, 上家, 对手 (any other player), 所有对手, 你; 其 for the player a text has named.
+// - 下家, 上家, 任一对手 (whichever other player does what the text says), 所有对手 (each other player), 你;
+//   其 for the player a text has named. 对手 is never written alone.
 
 export type SkillKind = 'spell' | 'minion' | 'secret'
 
@@ -85,7 +86,7 @@ export const ENERGY_MAX = 10
 export const SKILLS: Record<SkillKey, SkillInfo> = {
   overload: { kind: 'spell', name: '过载', text: '下家摸 2 张牌。', cost: 2, rarity: 'common', copies: 4 },
   shadowShift: { kind: 'spell', name: '暗影转嫁', text: '将随机 1 张手牌交予下家。', cost: 1, rarity: 'common', copies: 4 },
-  rewind: { kind: 'spell', name: '时光倒流', text: '反转出牌顺序。双人对局时，对手跳过下回合。', cost: 1, rarity: 'common', copies: 3 },
+  rewind: { kind: 'spell', name: '时光倒流', text: '反转出牌顺序。双人对局时，下家跳过下回合。', cost: 1, rarity: 'common', copies: 3 },
   frostNova: { kind: 'spell', name: '冰霜新星', text: '下家跳过下回合。', cost: 2, rarity: 'common', copies: 3 },
   lawBreak: { kind: 'spell', name: '法则崩坏', text: '本回合跟牌只需同牌型且更大。', cost: 2, rarity: 'rare', copies: 2 },
   arcaneBlast: { kind: 'spell', name: '奥术爆破', text: '对所有对手的召唤物造成 1 点伤害。', cost: 2, rarity: 'common', copies: 2 },
@@ -107,9 +108,9 @@ export const SKILLS: Record<SkillKey, SkillInfo> = {
 
   snipe: { kind: 'secret', name: '致命狙击', text: '下家牌型为单张时，其摸 2 张牌。', cost: 2, rarity: 'common', copies: 2 },
   oddCurse: { kind: 'secret', name: '奇数诅咒', text: '下家点数为奇数时，其摸 1 张牌。', cost: 1, rarity: 'common', copies: 2 },
-  absoluteDefense: { kind: 'secret', name: '绝对防御', text: '对手牌型为炸弹时，该手牌无效并退回其手中，视为过牌。', cost: 3, rarity: 'rare', copies: 2 },
-  mirror: { kind: 'secret', name: '镜像反射', text: '对手的技能牌以你为目标时，改为对其自身生效。', cost: 2, rarity: 'rare', copies: 2 },
-  deathTrap: { kind: 'secret', name: '绝命陷阱', text: '对手出牌后仅剩 1 张扑克牌时，其摸 2 张牌。', cost: 3, rarity: 'epic', copies: 2 },
+  absoluteDefense: { kind: 'secret', name: '绝对防御', text: '任一对手牌型为炸弹时，该手牌无效并退回其手中，视为过牌。', cost: 3, rarity: 'rare', copies: 2 },
+  mirror: { kind: 'secret', name: '镜像反射', text: '上家的技能牌以你为目标时，改为对其自身生效。', cost: 2, rarity: 'rare', copies: 2 },
+  deathTrap: { kind: 'secret', name: '绝命陷阱', text: '任一对手出牌后仅剩 1 张扑克牌时，其摸 2 张牌。', cost: 3, rarity: 'epic', copies: 2 },
 
   // The curses: traps sprung by what a play's points (its highest card: A is 1, J 11, Q 12, K 13) or its number of cards are.
   evenCurse: { kind: 'secret', name: '偶数诅咒', text: '下家点数为偶数时，其摸 1 张牌。', cost: 1, rarity: 'common', copies: 2 },
@@ -117,8 +118,8 @@ export const SKILLS: Record<SkillKey, SkillInfo> = {
   doubleCurse: { kind: 'secret', name: '双数诅咒', text: '下家张数为双数时，其摸 2 张牌。', cost: 2, rarity: 'rare', copies: 2 },
   primeCurse: { kind: 'secret', name: '质数诅咒', text: '下家点数为质数时，其摸 2 张牌。', cost: 2, rarity: 'rare', copies: 2 },
   compositeCurse: { kind: 'secret', name: '合数诅咒', text: '下家点数为合数时，其摸 2 张牌。', cost: 2, rarity: 'rare', copies: 2 },
-  royalCurse: { kind: 'secret', name: '人头诅咒', text: '对手最大牌为 J、Q 或 K 时，其摸 2 张牌。', cost: 3, rarity: 'epic', copies: 1 },
-  runCurse: { kind: 'secret', name: '连号诅咒', text: '对手牌型为顺子或连对时，其摸 3 张牌。', cost: 3, rarity: 'epic', copies: 1 },
+  royalCurse: { kind: 'secret', name: '人头诅咒', text: '任一对手最大牌为 J、Q 或 K 时，其摸 2 张牌。', cost: 3, rarity: 'epic', copies: 1 },
+  runCurse: { kind: 'secret', name: '连号诅咒', text: '任一对手牌型为顺子或连对时，其摸 3 张牌。', cost: 3, rarity: 'epic', copies: 1 },
 
   // The paradoxes: spells that turn a rule round till the trick ends.
   parityParadox: { kind: 'spell', name: '奇偶悖论', text: '本轮内，点数的奇数与偶数互换。', cost: 1, rarity: 'common', copies: 2 },
