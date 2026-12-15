@@ -73,10 +73,12 @@ export default function Andcube() {
   const [level, setLevel] = useState(startLevel)
   const [picking, setPicking] = useState(() => new URLSearchParams(location.search).has('pick'))
   /** What this level brings in, still to be shown, one card at a time. */
-  const [lessons, setLessons] = useState<Lesson[]>(() => (picking ? [] : lessonsFor(LEVELS, level)))
+  const [lessons, setLessons] = useState<Lesson[]>([])
   /** Whether a card is up (a level being chosen, or a lesson): a timed level's clock waits for it. */
   const heldNow = useRef(false)
   heldNow.current = picking || lessons.length > 0
+  const pickingNow = useRef(picking)
+  pickingNow.current = picking
   /** A timed level's seconds left, once it has come in (null: not timed, or not yet). */
   const [left, setLeft] = useState<number | null>(null)
   const sideways = useLandscapePhone()
@@ -96,7 +98,10 @@ export default function Andcube() {
     reached(now.current.level)
     const seconds = LEVELS[now.current.level].seconds
     // (Not while a level is being chosen: the clock starts once the choice is made, or given up.)
-    deadline.current = seconds && !heldNow.current ? performance.now() + seconds * 1000 : null
+    // (What it brings in shown once it is in, the way in not covered; the clock waits for it.)
+    const fresh = pickingNow.current ? [] : lessonsFor(LEVELS, now.current.level)
+    if (fresh.length) setLessons(fresh)
+    deadline.current = seconds && !heldNow.current && !fresh.length ? performance.now() + seconds * 1000 : null
     setLeft(seconds ?? null)
   }, [])
 
@@ -109,7 +114,6 @@ export default function Andcube() {
     setLeft(null)
     if (i + 1 >= LEVELS.length) return go('/puzzles/')
     setLevel(i + 1)
-    setLessons(lessonsFor(LEVELS, i + 1))
     stage.current?.setLevel(LEVELS[i + 1], i + 1)
   }, [])
 
@@ -146,7 +150,6 @@ export default function Andcube() {
   const pick = (i: number) => {
     setPicking(false)
     setLevel(i)
-    setLessons(lessonsFor(LEVELS, i))
     now.current.level = i
     deadline.current = null
     setLeft(null)
