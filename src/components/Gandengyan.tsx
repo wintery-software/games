@@ -1,0 +1,720 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+
+import { BotIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
+
+import { GlassButton, GlassCard } from '@/components/liquid-glass/index'
+import { GlassMenu, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
+import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { Action } from '@/components/BlackjackParts'
+import Chips from '@/components/Chips'
+import GandengyanCanvas from '@/components/GandengyanCanvas'
+import GameBase from '@/components/GameBase'
+import { useReconnecting } from '@/components/status'
+import { LeaveTableDialog, TableRefusalDialog, useFindTable, useTableCode, type TableRefusal } from '@/components/CardTableOnline'
+import { go, holdScreen, SCREENS } from '@/components/nav'
+import { useSettings } from '@/components/useSettings'
+import { cssPx, isLandscapePhone, useLandscapePhone, useNarrow } from '@/components/layout'
+import { CARD_H, CARD_W } from '@/cards/art'
+import { paintSkill } from '@/cards/gandengyan/art'
+import { largestPlay, playsOf } from '@/cards/gandengyan/bot'
+import { placeOf, type GandengyanRoom, type Place } from '@/cards/gandengyan/room'
+import { gandengyanTuning } from '@/cards/gandengyan/tuning'
+import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/gandengyan/net'
+import { BASE, BOARD, CAP, SEATS, SECRETS, isSkill, isWild, readAs, type Combo, type Piece, type Snap, type TableEvent } from '@/cards/gandengyan/game'
+import { SKILL_KIND_NAME, SKILLS, type SkillKey } from '@/cards/gandengyan/skills'
+import { gandengyanOnline } from '@/cards/gandengyan/online'
+import { CLAIMS, START } from '@/cards/chips'
+import type { Card } from '@/cards/deck'
+import { refreshAccount, useAccount } from '@/components/account'
+import { along, swept } from '@/cards/sweep'
+import { bidSound, selectSound, setSound, winSound } from '@/cards/sound'
+import { Link, userId } from '@/shared/online'
+import { tilt } from '@/shared/tilt'
+import { ACCENT } from '@/components/accent'
+import { useSecondsLeft } from '@/components/countdown'
+import { Seconds } from '@/components/Seconds'
+import { TurnClock } from '@/components/TurnClock'
+import { money as dollars } from '@/cards/money'
+import { CLEAR_OPTICS, CLEAR_TINT, Kept, Pill, PillPlace, tone } from '@/components/Pill'
+
+// Gan deng yan with skill cards, at a table on the server (worker/gandengyan.ts): two to four play, robots in the
+// seats nobody sits in, the others each on their own device, invited by the table's code. The chips are the
+// account's.
+//
+// The player's own cards are held up across the bottom of the picture (gandengyan/room.ts): a tap chooses a card
+// or puts it back, a finger drawn across them chooses (or puts back) each it passes. A skill card is chosen alone,
+// and 使用 casts it; its face is then shown large over the table, as is a minion's or the player's own secret's
+// when tapped on the table.
+
+/** What the controls over the hand take of the picture's bottom (CSS px). */
+const CONTROLS = 120
+/** Held sideways, the controls' column at the right: two actions abreast (px), and what it keeps from the table with its margin. */
+const SIDE = 204
+const SIDE_KEPT = SIDE + 20
+/** Held sideways, how much of the others' tags may lie over the table's rim, past their hands (px). */
+const RIM = 12
+
+/** A skill card shown large over the table: its width at most, and what its caption takes over it (CSS px). */
+const FACE_W = 200
+const FACE_CAPTION = 48
+
+const DEV_CONFIG = { tunables: [gandengyanTuning] }
+
+/** How long the page waits for the server to take the player's move before it lets them move again (ms). */
+const ANSWER_MS = 4000
+
+// (As blackjack writes them, from a million up in millions or billions: 99.89M; with no dollar sign.)
+const money = (n: number) => dollars(n).replace('$', '')
+
+/** What a seat last did, in a word: a turn to miss, or a pass. */
+function said(snap: Snap, s: number) {
+  if (snap.phase !== 'play') return null
+  return snap.skips[s] > 0 ? '跳过' : snap.played[s] === 'pass' ? '不出' : null
+}
+
+const WORDS = ['不出', '跳过', '离线', '托管']
+
+/**
+ * One of the others: name, how many cards they hold, whether they are next (下家: whom most skill cards are aimed
+ * at), what they did. Whose turn it is: lit, all of it in the accent's own dark text. `stacked`: two lines (a
+ * narrow screen, and beside a hand held sideways); else one pill.
+ */
+function Other({ snap, info, seat, turn, next, stacked }: { snap: Snap; info: Info; seat: number; turn: boolean; next: boolean; stacked: boolean }) {
+  const p = info.players[seat]
+  const name = p?.name || '机器人'
+  const n = snap.hands[seat]?.length ?? 0
+  const word = said(snap, seat) ?? (p && !p.online ? '离线' : p?.auto ? '托管' : null)
+  const flow = stacked ? 'flex-col items-start gap-0.5 rounded-2xl px-2.5 py-1.5 text-[13px]' : 'h-12 items-center gap-2 rounded-full px-4 text-[15px]'
+  return (
+    <GlassCard material={turn ? 'tinted' : 'clear'} tint={turn ? undefined : CLEAR_TINT} optics={turn ? undefined : CLEAR_OPTICS} className={`flex whitespace-nowrap ${flow} ${turn ? ACCENT : ''}`}>
+      {/* Each thing in a place kept as wide as the widest it can hold, and kept when empty: no edge of the tag moves. */}
+      <span className="flex items-center gap-1">
+        <span className={`truncate font-semibold ${stacked ? 'max-w-[4em]' : 'max-w-[7em]'}`}>{name}</span>
+        {stacked && <Kept widest={WORDS}>{word && <span className={tone(turn, 'opacity-80')}>{word}</span>}</Kept>}
+      </span>
+      <span className={`flex items-center tabular-nums ${stacked ? 'gap-1' : 'gap-2'}`}>
+        <Kept widest={['88 张']}>
+          <span>{n} 张</span>
+        </Kept>
+        <Kept widest={['下家']}>{next && <span className={tone(turn, 'text-sky-300')}>下家</span>}</Kept>
+        {!stacked && <Kept widest={WORDS}>{word && <span className={tone(turn, 'opacity-80')}>{word}</span>}</Kept>}
+      </span>
+    </GlassCard>
+  )
+}
+
+/** A skill card's face, as it is printed on the table's cards (gandengyan/art.ts), `width` CSS px wide. */
+function SkillFace({ skill, width }: { skill: SkillKey; width: number }) {
+  const ref = useRef<HTMLCanvasElement>(null)
+  const height = Math.round((width * CARD_H) / CARD_W)
+  useEffect(() => {
+    const c = ref.current
+    if (!c) return
+    const ratio = devicePixelRatio || 1
+    c.width = Math.round(width * ratio)
+    c.height = Math.round(height * ratio)
+    const g = c.getContext('2d')
+    if (g) paintSkill(g, skill, c.width, c.height)
+  }, [skill, width, height])
+  const info = SKILLS[skill]
+  return <canvas ref={ref} style={{ width, height }} role="img" aria-label={`${SKILL_KIND_NAME[info.kind]} ${info.name}：${info.text}`} />
+}
+
+const sizeLabel = (n: number) => `${n} 人`
+
+/** How many play, the host's to say between deals: a select. */
+function SizeSelect({ size, sizes, onSize }: { size: number; sizes: number[]; onSize: (n: number) => void }) {
+  return <GlassSelect label="人数" className="!w-32 gap-0 [&>:first-child]:sr-only" options={sizes.map((n) => ({ value: String(n), label: sizeLabel(n) }))} value={String(size)} onValueChange={(v) => v && onSize(Number(v))} />
+}
+
+/** The same as a round button, the sizes in a menu (held sideways, in the column; on a narrow screen, in the bar). */
+function SizeMenu({ size, sizes, onSize, side }: { size: number; sizes: number[]; onSize: (n: number) => void; side: 'left' | 'bottom' }) {
+  return (
+    <GlassMenu>
+      <GlassMenuTrigger aria-label={`人数 ${sizeLabel(size)}`} className="w-12 px-0">
+        <HugeiconsIcon icon={UserMultipleIcon} />
+      </GlassMenuTrigger>
+      <GlassMenuContent side={side} align="center">
+        <GlassMenuGroup>
+          <GlassMenuLabel>人数</GlassMenuLabel>
+          <GlassMenuRadioGroup value={String(size)} onValueChange={(v) => v && onSize(Number(v))}>
+            {sizes.map((n) => (
+              <GlassMenuRadioItem key={n} value={String(n)} closeOnSelect>
+                {sizeLabel(n)}
+              </GlassMenuRadioItem>
+            ))}
+          </GlassMenuRadioGroup>
+        </GlassMenuGroup>
+      </GlassMenuContent>
+    </GlassMenu>
+  )
+}
+
+export default function Gandengyan() {
+  const [me] = useState(() => userId())
+  const [code, setCode] = useTableCode()
+  const [refusal, setRefusal] = useState<TableRefusal | null>(null)
+  const elsewhere = useRef<string | null>(null)
+  const [snap, setSnap] = useState<Snap | null>(null)
+  const [info, setInfo] = useState<Info | null>(null)
+  const [deadline, setDeadline] = useState<number | null>(null)
+  const [up, setUp] = useState(true)
+  useReconnecting(!up)
+  const [idle, setIdle] = useState(true)
+  // The sounds, as the player set them in the settings menu (GameBase).
+  const [{ effects }] = useSettings()
+  useEffect(() => setSound(effects), [effects])
+  const [chosen, setChosen] = useState<number[]>([])
+  /** The minion or the secret on the table whose face is shown large (its id). */
+  const [looked, setLooked] = useState<number | null>(null)
+  const [handHeight, setHandHeight] = useState(160)
+  const hint = useRef(-1)
+  const room = useRef<GandengyanRoom | null>(null)
+  const link = useRef<Link<FromTable, ToTable> | null>(null)
+  const pending = useRef<{ info: Info; at: number } | null>(null)
+  const first = useRef<Snap | null>(null)
+  /** The player's move is with the server: no other till it answers (or ANSWER_MS pass). */
+  const [waiting, setWaiting] = useState(false)
+  const answer = useRef(0)
+  /** The coins for this deal's win have played. */
+  const cheered = useRef(false)
+  const strip = useRef<HTMLDivElement>(null)
+  /** Held sideways, the others' tags, each by their hand: the table is kept clear of as much as they take. */
+  const leftTag = useRef<HTMLDivElement>(null)
+  const rightTag = useRef<HTMLDivElement>(null)
+  const acrossTag = useRef<HTMLDivElement>(null)
+  const sideways = useLandscapePhone()
+  const narrow = useNarrow()
+  // The table framed again as the others' tags change size, and what is put by the table's places drawn again.
+  const [, setFramed] = useState(0)
+  useEffect(() => {
+    const again = () => requestAnimationFrame(() => setFramed((n) => n + 1))
+    const ro = new ResizeObserver(() => {
+      room.current?.refit()
+      again()
+    })
+    for (const el of [sideways ? null : strip.current, leftTag.current, rightTag.current, acrossTag.current]) if (el) ro.observe(el)
+    addEventListener('resize', again)
+    return () => {
+      ro.disconnect()
+      removeEventListener('resize', again)
+    }
+  }, [sideways, snap?.size])
+  /** A finger drawn across the hand: the cards it has passed, and whether it chooses them or puts them back. */
+  const sweep = useRef<{ seen: Set<number>; choose: boolean; x: number; y: number; before: number[] } | null>(null)
+
+  const seat = info?.seat ?? -1
+  const live = info?.phase === 'play'
+  const liveRef = useRef(live)
+  liveRef.current = live && seat >= 0
+  const [askLeave, setAskLeave] = useState(false)
+  const goingAnyway = useRef(false)
+  useEffect(() => holdScreen(() => (code && liveRef.current && !goingAnyway.current ? { stay: `/cards/gandengyan/?table=${code}`, ask: () => setAskLeave(true) } : null)), [code])
+  useEffect(() => {
+    if (!live) setAskLeave(false)
+  }, [live])
+
+  useFindTable(gandengyanOnline, code, setCode, setRefusal)
+
+  const apply = (i: Info, at: number) => {
+    setInfo(i)
+    setDeadline(i.clock ? at + i.clock.left : null)
+  }
+  const answered = () => {
+    clearTimeout(answer.current)
+    setWaiting(false)
+  }
+
+  /** The table on this page now: the link to the one before knows from it whether the player went to another (see below). */
+  const codeNow = useRef(code)
+  codeNow.current = code
+  useEffect(() => {
+    if (!code) return
+    gandengyanOnline.last.set(code)
+    const l = new Link<FromTable, ToTable>(
+      gandengyanOnline.api,
+      code,
+      (m) => {
+        const at = Date.now()
+        // Sat here after all (留在本桌): nothing in the way any more.
+        if ('info' in m && m.info.seat >= 0) setRefusal((r) => (r === 'elsewhere' || r === 'later' ? null : r))
+        if (m.t === 'hello') {
+          pending.current = null
+          setIdle(true)
+          answered()
+          first.current = m.snap
+          room.current?.setSeat(m.info.seat)
+          room.current?.show(m.snap)
+          setSnap(m.snap)
+          apply(m.info, at)
+        } else if (m.t === 'play') {
+          pending.current = { info: m.info, at }
+          setIdle(false)
+          answered()
+          // A new seat is seen from its own place before its cards come.
+          room.current?.setSeat(m.info.seat)
+          room.current?.play(m.events)
+        } else if (m.t === 'info') {
+          if (room.current?.busy) pending.current = { info: m.info, at }
+          else apply(m.info, at)
+        } else if (m.t === 'error') {
+          if (m.code === 'missing') gandengyanOnline.last.clear()
+          setRefusal(m.code)
+        } else if (m.t === 'elsewhere') {
+          elsewhere.current = m.href
+          // (Said again each time the table seats its watchers: a seat there given up once its deal is over stays so.)
+          setRefusal((r) => (m.later ? 'later' : r === 'later' ? r : 'elsewhere'))
+        }
+      },
+      setUp,
+    )
+    link.current = l
+    return () => {
+      // Off to another table on this page: up from the seat here. Off the screen, the seat is kept, as 暂时离开 keeps it
+      // (退出游戏 gives it up: quit).
+      if (codeNow.current !== code) l.send({ t: 'leave' })
+      l.close()
+      link.current = null
+    }
+  }, [code, me])
+
+  // The seconds on the clock.
+  const left = useSecondsLeft(deadline)
+
+  const onReady = (r: GandengyanRoom) => {
+    room.current = r
+    if (first.current) r.show(first.current)
+  }
+  const onStep = (e: TableEvent) => {
+    setSnap(e.snap)
+    if (e.kind === 'pass' || e.kind === 'skip') bidSound(0)
+    if (e.kind === 'deal' || e.kind === 'clear') cheered.current = false
+    else if (e.kind === 'settle' && !cheered.current && seat >= 0 && (e.snap.result?.deltas[seat] ?? 0) > 0) {
+      cheered.current = true
+      winSound()
+    }
+  }
+  const onIdle = () => {
+    setIdle(true)
+    const p = pending.current
+    pending.current = null
+    if (p) apply(p.info, p.at)
+  }
+
+  const send = (m: ToTable) => link.current?.send(m)
+  /** The player's own move (a skill card, a play, a pass): sent, and no other made till the server has answered. */
+  const move = (m: ToTable) => {
+    send(m)
+    setWaiting(true)
+    clearTimeout(answer.current)
+    answer.current = window.setTimeout(() => setWaiting(false), ANSWER_MS)
+  }
+  useEffect(() => () => clearTimeout(answer.current), [])
+  // 退出游戏: up from the seat (a deal on is played out at once if nobody else here plays in it), then back.
+  const quit = () => {
+    send({ t: 'leave' })
+    goingAnyway.current = true
+    go(SCREENS['/cards/gandengyan/'].parent ?? '/')
+  }
+  const hand: Piece[] = useMemo(() => (seat >= 0 && snap ? (snap.hands[seat] ?? []).map((t) => t.card) : []), [snap, seat])
+  // Chosen cards still in the hand only.
+  useEffect(() => {
+    setChosen((c) => {
+      const kept = c.filter((id) => hand.some((h) => h.id === id))
+      return kept.length === c.length ? c : kept
+    })
+  }, [hand])
+  useEffect(() => room.current?.setChosen(chosen), [chosen])
+
+  const size = snap?.size ?? SEATS
+  const myTurn = idle && !waiting && live && seat >= 0 && info?.turn === seat && snap?.turn === seat
+  /** The play to beat (null: the player leads). */
+  const against: Combo | null = useMemo(() => {
+    if (!snap || snap.lead < 0 || snap.lead === seat) return null
+    const p = snap.played[snap.lead]
+    return p && p !== 'pass' ? p.combo : null
+  }, [snap, seat])
+  const loose = !!snap?.hasLeeway
+  const hints = useMemo(() => (myTurn ? playsOf(hand, against, loose) : []), [myTurn, hand, against, loose])
+  useEffect(() => {
+    hint.current = -1
+  }, [hints])
+  const chosenPieces = hand.filter((c) => chosen.includes(c.id))
+  /** The skill card chosen (alone: see toggle). */
+  const chosenSkill = chosenPieces.length === 1 && isSkill(chosenPieces[0]) ? chosenPieces[0] : null
+  const chosenCards = chosenPieces.filter((c): c is Card => !isSkill(c))
+  const castable = (() => {
+    if (!myTurn || !snap || !chosenSkill || snap.hasCast) return false
+    const kind = SKILLS[chosenSkill.skill].kind
+    if (kind === 'minion') return snap.boards[seat].length < BOARD
+    if (kind === 'secret') return snap.secrets[seat].length < SECRETS && !snap.secrets[seat].some((c) => isSkill(c.card) && c.card.skill === chosenSkill.skill)
+    return true
+  })()
+  const playable = myTurn && !chosenSkill && chosenCards.length > 0 && !!readAs(chosenCards, against, loose)
+  /** Nothing to lead with (no card but jokers and skill cards): the lead is passed on, for a card drawn. */
+  const drawing = !!snap && seat >= 0 && snap.lead < 0 && !hand.some((c) => !isSkill(c) && !isWild(c))
+  const mayPass = myTurn && !!snap && (snap.lead >= 0 ? snap.lead !== seat : drawing)
+  const chips = seat >= 0 ? (snap?.chips[seat] ?? null) : null
+  const broke = seat >= 0 && !live && chips !== null && chips < BASE
+  const host = info?.host ?? -1
+  const hosting = seat >= 0 && host === seat
+  const player = seat >= 0 ? info?.players[seat] : null
+  const iReady = !!player?.ready
+  // How many of the account's claims (领取) are taken: asked again as the chips run out, and once more chips came.
+  const claims = useAccount().user?.claims ?? 0
+  useEffect(() => void refreshAccount(), [broke])
+
+  const act = () => {
+    if (chosenSkill) {
+      if (castable) move({ t: 'cast', id: chosenSkill.id })
+    } else if (playable) move({ t: 'play', ids: chosenCards.map((c) => c.id) })
+    else return
+    setChosen([])
+  }
+  const pass = () => {
+    if (!mayPass) return
+    move({ t: 'pass' })
+    setChosen([])
+  }
+  const nextHint = () => {
+    if (!hints.length) return pass()
+    hint.current = (hint.current + 1) % hints.length
+    setChosen(hints[hint.current].map((c) => c.id))
+  }
+
+  // Choosing cards: a tap, or a finger drawn across them. A skill card is chosen alone.
+  const skillIds = useMemo(() => new Set(hand.filter(isSkill).map((c) => c.id)), [hand])
+  const toggle = (id: number, choose: boolean) =>
+    setChosen((c) => {
+      if (!choose) return c.filter((x) => x !== id)
+      if (skillIds.has(id)) return [id]
+      return [...c.filter((x) => x !== id && !skillIds.has(x)), id]
+    })
+  const onDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    const id = room.current?.pick(e.clientX, e.clientY) ?? null
+    if (id === null) {
+      const token = room.current?.pickToken(e.clientX, e.clientY) ?? null
+      return setLooked((was) => (token === was ? null : token))
+    }
+    setLooked(null)
+    const choose = !chosen.includes(id)
+    toggle(id, choose)
+    selectSound()
+    if (skillIds.has(id)) return
+    sweep.current = { seen: new Set([id]), choose, x: e.clientX, y: e.clientY, before: chosen.filter((x) => !skillIds.has(x)) }
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+  const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const s = sweep.current
+    const r = room.current
+    if (!s) {
+      if (e.pointerType === 'mouse') e.currentTarget.style.cursor = r?.pick(e.clientX, e.clientY) != null || r?.pickToken(e.clientX, e.clientY) != null ? 'pointer' : ''
+      return
+    }
+    if (!r) return
+    // Every point of the way since the last event (a fast finger moves far between two), each playing card on it once.
+    const way = e.nativeEvent.getCoalescedEvents?.() ?? []
+    const had = s.seen.size
+    const pick = (x: number, y: number) => {
+      const id = r.pick(x, y)
+      return id !== null && skillIds.has(id) ? null : id
+    }
+    for (const p of way.length ? way : [e.nativeEvent]) {
+      swept(s.seen, along(s.x, s.y, p.clientX, p.clientY, 6), pick)
+      s.x = p.clientX
+      s.y = p.clientY
+    }
+    // Each card newly passed over heard once; the cards passed over, darker till the finger lifts.
+    for (let n = had; n < s.seen.size; n++) selectSound()
+    if (s.seen.size > 1) r.setPassed(s.seen)
+  }
+  // A finger drawn across several cards: to choose them, of those the largest play that may be made is chosen, the
+  // rest go back down (none there, the hand stays as it was); from a chosen card, they all go down.
+  const onUp = () => {
+    const s = sweep.current
+    sweep.current = null
+    room.current?.setPassed([])
+    if (!s || s.seen.size < 2) return
+    if (!s.choose) return setChosen(s.before.filter((id) => !s.seen.has(id)))
+    const best = largestPlay(
+      hand.filter((c): c is Card => !isSkill(c) && s.seen.has(c.id)),
+      live ? against : null,
+      loose,
+    )
+    setChosen(best ? [...s.before.filter((id) => !s.seen.has(id)), ...best.map((c) => c.id)] : s.before)
+  }
+
+  const mayReady = !live && seat >= 0 && !iReady && !broke && up
+  // Keys: Enter plays (or casts the skill card chosen), Space passes, H hints; Enter is ready between deals.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (refusal || e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement)?.closest?.('input, textarea, button, a')) return
+      const k = e.key.toLowerCase()
+      if (myTurn) {
+        if (k === 'enter') act()
+        else if (k === ' ') {
+          e.preventDefault()
+          pass()
+        } else if (k === 'h') nextHint()
+      } else if (mayReady && k === 'enter') send({ t: 'ready' })
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  })
+
+  // Who is where, as seen from the player's seat (a watcher's: seat 0's).
+  const from = Math.max(0, seat)
+  const at = (place: Place) => {
+    for (let s = 0; s < size; s++) if (placeOf(s, from, size) === place) return s
+    return -1
+  }
+  const leftSeat = at('left')
+  const acrossSeat = at('across')
+  const rightSeat = at('right')
+  /** Whom the player's skill cards are aimed at: the next to move after them. */
+  const nextSeat = snap && seat >= 0 && live ? (((seat + snap.dir) % size) + size) % size : -1
+  const turnSeat = idle ? (info?.turn ?? -1) : -1
+  const result = snap?.phase === 'done' ? snap.result : null
+  const mine = seat >= 0 && result ? result.deltas[seat] : null
+  const won = seat >= 0 && result ? result.winner === seat : null
+  const myWord = seat >= 0 && snap ? said(snap, seat) : null
+  const clockText = left === null || info?.clock?.kind !== 'ready' ? null : (
+    <span>
+      <Seconds n={left} /> 秒后开始
+    </span>
+  )
+  /** The turn's clock, in the middle of the table (whoever's turn it is). */
+  // (Never more than the whole clock: it starts once the last moves have been shown, and the message took a while.)
+  const turnLeft = left !== null && info?.clock?.kind === 'play' && info.turn >= 0 ? Math.min(left, TURN_MS / 1000) : null
+  // Its number only while the turn is on: gone the moment it ends (a move made, the table showing one, the time up).
+  const clockShown = turnLeft !== null && turnLeft > 0 && idle && !waiting && snap?.turn === info?.turn
+
+  // How many play: the host's to say between deals, never fewer than the seats players sit in.
+  const sizeShown = hosting && !live && !broke
+  const least = Math.max(2, ...(info?.players ?? []).map((p, s) => (p ? s + 1 : 0)))
+  const sizes = Array.from({ length: SEATS - least + 1 }, (_, i) => least + i)
+  const onSize = (n: number) => send({ t: 'size', size: n })
+
+  /** The skill card shown large over the table: one cast or sprung as it is shown to all, else the one looked at, else the one chosen. */
+  const face: { skill: SkillKey; caption: string | null } | null = (() => {
+    if (!snap) return null
+    const who = (s: number) => (s === seat ? '你' : info?.players[s]?.name || '机器人')
+    if (snap.shown) return { skill: snap.shown.card.skill, caption: SKILLS[snap.shown.card.skill].kind === 'secret' ? `${who(snap.shown.seat)} 的奥秘` : `${who(snap.shown.seat)} 使用` }
+    if (looked !== null) {
+      for (const board of snap.boards) for (const m of board) if (m.id === looked) return { skill: m.skill, caption: null }
+      // (The others' secrets are hidden: no skill card is told of them.)
+      for (const list of snap.secrets) for (const c of list) if (c.card.id === looked && isSkill(c.card)) return { skill: c.card.skill, caption: null }
+    }
+    return chosenSkill ? { skill: chosenSkill.skill, caption: null } : null
+  })()
+
+  const autoButton = (
+    <GlassButton
+      size="lg"
+      material={player?.auto ? 'tinted' : 'clear'}
+      className={`w-12 !px-0 ${player?.auto ? ACCENT : ''}`}
+      icon={<HugeiconsIcon icon={BotIcon} />}
+      onClick={() => send({ t: 'auto', on: !player?.auto })}
+      aria-label="托管"
+      aria-pressed={!!player?.auto}
+    />
+  )
+
+  const statusItems = (
+    <>
+      {/* Each a pill of glass, 8 px apart (closer, glass melts into one). */}
+      <div className={sideways ? 'flex flex-col items-end gap-2' : 'flex min-h-10 flex-wrap items-center justify-center gap-2'}>
+        {snap && live && snap.times > 1 && <Pill className="tabular-nums">×{Math.min(snap.times, CAP)}</Pill>}
+        {chips !== null && <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />}
+        {mine !== null && (
+          <Pill className="rise tabular-nums">
+            {/* (The colour on a span of its own: the glass's own text colour is on the pill.) */}
+            <span className={won ? 'text-emerald-300' : 'text-rose-300'}>
+              {won ? '胜' : '负'} · ×{Math.min(result!.times, CAP)}
+            </span>
+          </Pill>
+        )}
+        {/* (Its place kept, with no glass, while a deal is on: the others in the row never move.) */}
+        {(myWord || live) && seat >= 0 && (myWord && !myTurn ? <Pill>{myWord}</Pill> : <PillPlace>{myWord ?? '不出'}</PillPlace>)}
+        {clockText && <Pill className="tabular-nums">{clockText}</Pill>}
+      </div>
+      {/* Through the deal, the player's buttons keep their place (off out of their turn, hidden under 托管): the row
+          over them never moves. The last casts the skill card chosen, or plays the cards chosen. */}
+      {live && seat >= 0 && (
+        <div className={`${sideways ? 'flex flex-wrap justify-end gap-2' : 'flex flex-wrap justify-center gap-2.5'} ${player?.auto ? 'invisible' : ''}`} inert={!!player?.auto}>
+          <Action onClick={pass} disabled={!mayPass} hint="Space">
+            <Kept widest={['不出', '摸牌']}>
+              <span>{drawing ? '摸牌' : '不出'}</span>
+            </Kept>
+          </Action>
+          <Action onClick={nextHint} disabled={!myTurn} hint="H">
+            提示
+          </Action>
+          <Action tinted onClick={act} disabled={chosenSkill ? !castable : !playable} hint="Enter">
+            <Kept widest={['出牌', '使用']}>
+              <span>{chosenSkill ? '使用' : '出牌'}</span>
+            </Kept>
+          </Action>
+        </div>
+      )}
+
+      {seat >= 0 && !live && !broke && (
+        // Between deals: ready for the next (the host's says 开始); held sideways, how many play beside it, in a menu
+        // (upright, it is in the top bar: see sizeForms).
+        <div className={`flex items-center gap-2.5 ${sideways ? 'flex-wrap justify-end' : 'justify-center'}`}>
+          {sideways && sizeShown && <SizeMenu size={size} sizes={sizes} onSize={onSize} side="left" />}
+          <Action tinted onClick={() => send({ t: 'ready' })} disabled={!mayReady} hint="Enter">
+            <Kept widest={['已准备']}>
+              <span>{iReady ? '已准备' : hosting ? '开始' : '准备'}</span>
+            </Kept>
+          </Action>
+        </div>
+      )}
+
+      {broke && (
+        <Action tinted onClick={() => send({ t: 'refill' })} disabled={claims >= CLAIMS}>
+          {`领取 ${money(START)} 筹码 (${claims}/${CLAIMS})`}
+        </Action>
+      )}
+
+      {seat < 0 && info && <Pill className="font-normal">观战中</Pill>}
+    </>
+  )
+  // In GameBase's foot, lifted over the hand: 托管 at its left while a deal is on, what is happening and what the
+  // player may do in its middle; held sideways, the column at the right, 托管 at its top.
+  const autoForms = seat >= 0 && live ? { upright: autoButton, sideways: autoButton } : undefined
+  // Upright, how many play in the top bar's middle between deals: a select, or on a narrow screen a round button,
+  // the room's code then its share icon alone, to leave it room.
+  const sizeForms = { upright: sizeShown ? narrow ? <SizeMenu size={size} sizes={sizes} onSize={onSize} side="bottom" /> : <SizeSelect size={size} sizes={sizes} onSize={onSize} /> : null, sideways: null }
+  const statusForms = {
+    upright: (
+      <div className="flex flex-col items-center gap-3" aria-live="polite">
+        {statusItems}
+      </div>
+    ),
+    sideways: (
+      <div className="flex flex-col items-end gap-2" style={{ width: SIDE }} aria-live="polite">
+        {statusItems}
+      </div>
+    ),
+  }
+  const tag = (s: number, stacked: boolean) => snap && info && s >= 0 && <Other snap={snap} info={info} seat={s} turn={turnSeat === s} next={nextSeat === s} stacked={stacked} />
+  const r = room.current
+
+  return (
+    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/gandengyan/?table=${code}`, icon: sizeShown } : null} top={refusal ? undefined : sizeForms} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
+      <div className="relative h-dvh overflow-hidden bg-black text-white">
+        <div className="absolute inset-0" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+          <GandengyanCanvas
+            onReady={onReady}
+            onStep={onStep}
+            onIdle={onIdle}
+            onLayout={setHandHeight}
+            seat={seat}
+            // Held sideways: the screen's height, less the tag of whoever sits across, over their hand.
+            top={() => (isLandscapePhone() ? (acrossTag.current?.offsetHeight ?? 0) + 16 : (strip.current?.getBoundingClientRect().bottom ?? 120) + 12)}
+            bottom={() => (isLandscapePhone() ? 0 : CONTROLS)}
+            // Held sideways, clear of the bar's column and the controls', and of the room each of the others' tags
+            // takes beside their hand, less the table's rim it may lie over.
+            left={() => (isLandscapePhone() ? cssPx('var(--side)') + (leftTag.current?.offsetWidth ?? 0) - RIM + 8 : 0)}
+            right={() => (isLandscapePhone() ? SIDE_KEPT + (rightTag.current?.offsetWidth ?? 0) - RIM : 0)}
+            // Held sideways, the hand along the whole foot of the screen, past the bar's column (the controls' is lifted over it).
+            handLeft={() => (isLandscapePhone() ? cssPx('var(--side)') + 8 : 0)}
+            handRight={() => (isLandscapePhone() ? cssPx('env(safe-area-inset-right, 0px)') + 8 : 0)}
+            tilt={tilt}
+            label="干瞪眼牌桌"
+          />
+        </div>
+
+        {/* Each minion's health now, on the corner of its card where its own is printed. */}
+        {snap &&
+          r?.minions().map(({ seat: s, id, at: spot }) => {
+            const m = snap.boards[s]?.find((x) => x.id === id)
+            if (!m) return null
+            return (
+              <span key={id} className="pointer-events-none absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-amber-700 font-num text-[13px] leading-none font-bold text-white" style={{ left: spot.x, top: spot.y }} aria-label={`${SKILLS[m.skill].name} 生命 ${m.hp}`}>
+                {m.hp}
+              </span>
+            )
+          })}
+
+        {/* The turn's clock, in the middle of the table: its arrow at whoever's turn it is. */}
+        {live && turnLeft !== null && r && info && !face && (
+          <TurnClock at={r.middle()} deg={{ me: 180, right: 90, across: 0, left: -90 }[placeOf(info.turn, from, size)]} left={clockShown ? turnLeft : null} mine={myTurn} redraw={snap} />
+        )}
+
+        {/* A skill card's face, large, over the middle of the table, between the others' tags and the player's
+            controls, as large as fits there; who cast it over it. */}
+        {face &&
+          r &&
+          (() => {
+            const top = sideways ? 8 : (strip.current?.getBoundingClientRect().bottom ?? 120) + 8
+            const foot = r.view.h - handHeight - 18 - (sideways ? 0 : CONTROLS)
+            const width = Math.round(Math.max(96, Math.min(FACE_W, ((foot - top - FACE_CAPTION) * CARD_W) / CARD_H)))
+            return (
+              <div className="pointer-events-none absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-2" style={{ left: r.middle().x, top: (top + foot) / 2 }}>
+                {face.caption ? <Pill>{face.caption}</Pill> : <PillPlace>使用</PillPlace>}
+                <SkillFace skill={face.skill} width={width} />
+              </div>
+            )
+          })()}
+
+        {/* The others, each on their own side. Held sideways: each beside their hand, half way along it, on its outer
+            side; whoever sits across, over theirs. */}
+        {sideways ? (
+          [
+            { s: leftSeat, ref: leftTag, place: 'left' as const },
+            { s: acrossSeat, ref: acrossTag, place: 'across' as const },
+            { s: rightSeat, ref: rightTag, place: 'right' as const },
+          ].map(({ s, ref, place }) => {
+            if (s < 0) return null
+            const side = r?.heldSide(s)
+            const shift = place === 'left' ? '-translate-x-full -translate-y-1/2' : place === 'right' ? '-translate-y-1/2' : '-translate-x-1/2 -translate-y-full'
+            const spot = side ? (place === 'left' ? { x: side.x - 8, y: side.y } : place === 'right' ? { x: side.x + 8, y: side.y } : { x: side.x, y: Math.max(side.y - 8, (acrossTag.current?.offsetHeight ?? 0) + 8) }) : null
+            return (
+              <div key={place} ref={ref} className={`absolute ${shift} ${spot ? '' : 'invisible'}`} style={spot ? { left: spot.x, top: spot.y } : { left: 0, top: 0 }}>
+                {tag(s, place !== 'across')}
+              </div>
+            )
+          })
+        ) : (
+          <div ref={strip} className="absolute inset-x-0 top-[calc(var(--bar)+8px)] grid grid-cols-[1fr_auto_1fr] items-start gap-2 px-[max(4vw,12px)]">
+            <div className="justify-self-start">{tag(leftSeat, narrow)}</div>
+            <div>{tag(acrossSeat, narrow)}</div>
+            <div className="justify-self-end">{tag(rightSeat, narrow)}</div>
+          </div>
+        )}
+
+        <LeaveTableDialog
+          open={askLeave}
+          onOpenChange={setAskLeave}
+          what="离开后本局由托管打完。"
+          onLeave={() => {
+            goingAnyway.current = true
+            go(SCREENS['/cards/gandengyan/'].parent ?? '/')
+          }}
+        />
+
+        <TableRefusalDialog
+          refusal={refusal}
+          stay={() => {
+            setRefusal(null)
+            send({ t: 'release' })
+          }}
+          goBack={() => {
+            go(elsewhere.current!)
+          }}
+          again={() => {
+            setRefusal(null)
+            gandengyanOnline.last.clear()
+            history.replaceState(history.state, '', location.pathname)
+            setCode(null)
+          }}
+          leave={() => go(SCREENS['/cards/gandengyan/'].parent ?? '/')}
+        />
+      </div>
+    </GameBase>
+  )
+}

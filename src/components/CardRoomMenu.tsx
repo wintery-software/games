@@ -24,6 +24,17 @@ const GAMES: Entry[] = [
     start: { label: '入座', href: '/cards/doudizhu/' },
     activities: [{ href: '/cards/doudizhu/', title: '斗地主', art: 'doudizhu' }],
   },
+  {
+    id: 'gandengyan',
+    name: '干瞪眼',
+    art: 'gandengyan',
+    tile: CASINO_TILE,
+    // (Its own film is still to be shot: till then, the square table's.)
+    scene: 'doudizhu',
+    note: '二至四人 · 两副牌 · 技能牌、召唤物与奥秘',
+    start: { label: '入座', href: '/cards/gandengyan/' },
+    activities: [{ href: '/cards/gandengyan/', title: '干瞪眼', art: 'gandengyan' }],
+  },
 ]
 
 export default function CardRoomMenu() {

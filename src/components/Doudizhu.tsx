@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { ArrowUp01Icon, BotIcon } from '@hugeicons/core-free-icons'
+import { BotIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass/index'
@@ -25,7 +25,7 @@ import { CHIPS, CLAIMS, START } from '@/cards/chips'
 import { SEATS, canPlay, type Combo, type Snap, type TableEvent } from '@/cards/doudizhu/game'
 import type { Card } from '@/cards/deck'
 import { refreshAccount, useAccount } from '@/components/account'
-import { along, swept } from '@/cards/doudizhu/sweep'
+import { along, swept } from '@/cards/sweep'
 import { doudizhuOnline } from '@/cards/doudizhu/online'
 import { bidSound, selectSound, setSound, winSound } from '@/cards/sound'
 import { Link, userId } from '@/shared/online'
@@ -33,8 +33,9 @@ import { tilt } from '@/shared/tilt'
 import { ACCENT } from '@/components/accent'
 import { useSecondsLeft } from '@/components/countdown'
 import { Seconds } from '@/components/Seconds'
+import { TurnClock } from '@/components/TurnClock'
 import { money as dollars } from '@/cards/money'
-import { CLEAR_OPTICS, CLEAR_TINT, Pill, PillPlace, tone } from '@/components/Pill'
+import { CLEAR_OPTICS, CLEAR_TINT, Kept, Pill, PillPlace, tone } from '@/components/Pill'
 
 // Dou dizhu, at a table on the server (worker/doudizhu.ts): alone with two robots, or with one or two
 // others, each on their own device, invited by the table's code. The chips are the account's.
@@ -54,25 +55,6 @@ const RIM = 12
 /** The accent, for the seat whose turn it is. */
 /** The others' cards left: three backs fanned as in a hand (degrees, round a point below them). */
 const FAN = [-24, -6, 12]
-
-/**
- * The clock's number, read from ClockFace. Each digit in a slot of its own, one figure wide, centred: the tens stay
- * put while the units change.
- */
-const ClockFace = createContext<{ left: number | null }>({ left: 0 })
-function ClockDigits() {
-  const { left } = useContext(ClockFace)
-  if (left === null) return null
-  return (
-    <span className="flex">
-      {Array.from(String(left), (d, i) => (
-        <span key={i} className="w-[1ch] text-center">
-          {d}
-        </span>
-      ))}
-    </span>
-  )
-}
 
 const DEV_CONFIG = { tunables: [doudizhuTuning] }
 
@@ -130,20 +112,6 @@ function Other({ snap, info, seat, turn, align, stacked = false }: { snap: Snap;
 const HOST_WIDEST = ['已准备']
 const TAKE_WIDEST = ['确认 999,999', '确认 999.99M']
 
-/** A place as wide as the widest of `widest` (laid out unseen under it), whatever it holds, or nothing. */
-function Kept({ widest, children }: { widest: string[]; children: React.ReactNode }) {
-  return (
-    <span className="grid justify-items-center [&>*]:col-start-1 [&>*]:row-start-1">
-      {widest.map((w) => (
-        <span key={w} className="invisible" aria-hidden>
-          {w}
-        </span>
-      ))}
-      {children}
-    </span>
-  )
-}
-
 export default function Doudizhu() {
   const [me] = useState(() => userId())
   const [code, setCode] = useTableCode()
@@ -195,18 +163,6 @@ export default function Doudizhu() {
     }
   }, [sideways])
   /** A finger drawn across the hand: the cards it has passed, and whether it chooses them or puts them back. */
-  /** The turn clock's arrow, in degrees from straight up, counted on round (it turns the short way). */
-  const arrow = useRef(0)
-  /** The clock's glass: told to draw again, and so to picture the table under it again, while a move lands under it. */
-  const clockGlass = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    let n = 0
-    const id = window.setInterval(() => {
-      clockGlass.current?.querySelector('[data-glass-host]')?.dispatchEvent(new Event('glass-measure'))
-      if (++n >= 12) clearInterval(id)
-    }, 120)
-    return () => clearInterval(id)
-  }, [snap])
   const sweep = useRef<{ seen: Set<number>; choose: boolean; x: number; y: number; before: number[] } | null>(null)
 
   const seat = info?.seat ?? -1
@@ -724,30 +680,9 @@ export default function Doudizhu() {
             const at = r?.middle()
             if (!r || !at || !info) return null
             // The arrow points due west to the player on the left, due east to the one on the right, due south to the
-            // player; it turns the short way round to the next.
+            // player.
             const deg = info.turn === leftSeat ? -90 : info.turn === right ? 90 : 180
-            arrow.current += ((((deg - arrow.current) % 360) + 540) % 360) - 180
-            return (
-              <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: at.x, top: at.y }} aria-live="off">
-                {/* A round of the kit's glass card, 48 px as a large control is, clear over the table (redrawn as plays land
-                    under it: clockGlass): nothing to press. On the player's turn, tinted glass in the accent, its arrow in
-                    the same colour. (Not the kit's badge: its text flows, and a number that flows and ticks cannot be read.) */}
-                <ClockFace value={{ left: clockShown ? turnLeft : null }}>
-                  <div ref={clockGlass} role="timer" aria-label={clockShown ? `剩余 ${turnLeft} 秒` : '倒计时'}>
-                    {/* (One material all along, its tint the accent's on the player's turn: a change of material draws the
-                        glass anew, a frame of it flat as it starts, a jolt as the turn comes and goes.) */}
-                    <GlassCard tint={myTurn ? 0.9 : CLEAR_TINT} optics={CLEAR_OPTICS} className={`flex size-12 items-center justify-center rounded-full font-num text-[19px] font-bold ${myTurn ? '[--glass-tint:#b8e6fe] dark:[--glass-tint:#74d4ff]' : ''}`}>
-                      <span className={myTurn ? 'text-sky-950' : ''}>
-                        <ClockDigits />
-                      </span>
-                    </GlassCard>
-                  </div>
-                </ClockFace>
-                <div className="absolute inset-0 transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `rotate(${arrow.current}deg)` }}>
-                  <HugeiconsIcon icon={ArrowUp01Icon} size={18} strokeWidth={3} className={`absolute -top-[17px] left-1/2 -translate-x-1/2 ${myTurn ? 'text-sky-200 dark:text-sky-300' : 'text-white'}`} />
-                </div>
-              </div>
-            )
+            return <TurnClock at={at} deg={deg} left={clockShown ? turnLeft : null} mine={myTurn} redraw={snap} />
           })()}
 
         {/* The two others, each on their own side, and between them the three cards and the multiple. Held sideways:

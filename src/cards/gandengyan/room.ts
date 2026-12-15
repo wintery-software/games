@@ -74,7 +74,16 @@ const HAND_STEP = 1.4
 type Pose = { p: THREE.Vector3; q: THREE.Quaternion }
 
 /** A player's place as seen from the player's own. */
-type Place = 'me' | 'right' | 'across' | 'left'
+export type Place = 'me' | 'right' | 'across' | 'left'
+
+/** Seat s's place as seen from seat `me`, `size` playing: with two the other is across; with three, at the right and the left. */
+export function placeOf(s: number, me: number, size: number): Place {
+  const v = (((s - me) % size) + size) % size
+  if (v === 0) return 'me'
+  if (size === 2) return 'across'
+  if (size === 3) return v === 1 ? 'right' : 'left'
+  return (['me', 'right', 'across', 'left'] as const)[v]
+}
 
 /** Where a card belongs: each place's pose is worked out when it is needed (the player's hand moves with the camera). */
 type Slot =
@@ -370,14 +379,9 @@ export class GandengyanRoom {
     return this.snap?.size ?? 3
   }
 
-  /** Seat s's place as seen from here: with two players the other is across; with three, at the right and the left. */
+  /** Seat s's place as seen from here (see placeOf). */
   placeOf(s: number): Place {
-    const n = this.seats
-    const v = (((s - this.me) % n) + n) % n
-    if (v === 0) return 'me'
-    if (n === 2) return 'across'
-    if (n === 3) return v === 1 ? 'right' : 'left'
-    return (['me', 'right', 'across', 'left'] as const)[v]
+    return placeOf(s, this.me, this.seats)
   }
 
   private project(x: number, y: number, z: number): Spot {
@@ -863,7 +867,7 @@ export class GandengyanRoom {
     // A play, a minion or a secret: one sound as it comes down on the baize.
     if (landing && !instant && this.o.sound !== false) cardSound('play', landing)
     this.dirty = true
-    const minimum: Partial<Record<EventKind, number>> = { deal: 1200, sweep: 500, settle: 900, clear: 500, shuffle: 600, cast: 900, reveal: 900, hide: 500, effect: 400, hit: 300, die: 400, skip: 400 }
+    const minimum: Partial<Record<EventKind, number>> = { deal: 1200, sweep: 500, settle: 900, clear: 500, shuffle: 600, cast: 900, reveal: 900, hide: 500, effect: 400, hit: 300, die: 400, skip: 400, turn: 0 }
     return instant ? 0 : Math.max(end, (kind && minimum[kind]) ?? 260) + 40
   }
 

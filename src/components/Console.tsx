@@ -29,6 +29,7 @@ const ROOMS: Entry[] = [
     activities: [
       { href: '/cards/blackjack/', title: '21点', art: 'blackjack' },
       { href: '/cards/doudizhu/', title: '斗地主', art: 'doudizhu' },
+      { href: '/cards/gandengyan/', title: '干瞪眼', art: 'gandengyan' },
     ],
   },
 ]
