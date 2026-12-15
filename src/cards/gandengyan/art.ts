@@ -6,7 +6,7 @@
 //
 // The pictures are flat drawings, each by its own painter (PICTURES): the people in them are plain bean figures.
 
-import { CARD_H, CARD_R, CARD_W, rounded } from '../art'
+import { CARD_H, CARD_R, CARD_W, letters, rounded } from '../art'
 import { FavouriteIcon, FlashIcon } from '@hugeicons/core-free-icons'
 import { seeded } from '@/shared/random'
 import { KEYWORDS, SKILL_KEYS, TERMS, SKILL_KIND_NAME, SKILLS, type Rarity, type SkillKey, type SkillKind } from './skills'
@@ -1221,16 +1221,11 @@ function hexagon(x: number, y: number, r: number) {
   return path
 }
 
+/** A badge's figure, in the playing cards' index letters, its middle at (x, y). */
 function number(g: G, n: number, x: number, y: number, ink: string, size: number, edge: string) {
-  g.font = `800 ${size}px Inter, ${FONT}`
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.lineJoin = 'round'
-  g.strokeStyle = edge
-  g.lineWidth = size * 0.2
-  g.strokeText(String(n), x, y + size * 0.06)
+  const cap = size * 0.74
   g.fillStyle = ink
-  g.fillText(String(n), x, y + size * 0.06)
+  letters(g, String(n), x, y + cap / 2, cap, Infinity, { colour: edge, width: size * 0.2 })
 }
 
 /** A colour's shades, light to dark, for the faces of a cut stone. */
@@ -1355,6 +1350,7 @@ export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
 
   // Under it, on the card's middle: the kind, the name, and what it does.
   g.font = `600 3.4px ${FONT}`
+  g.textBaseline = 'middle'
   g.textAlign = 'center'
   g.fillStyle = SKILL_INK[info.kind]
   g.fillText(SKILL_KIND_NAME[info.kind], mid, 52.6)
