@@ -152,7 +152,7 @@ function Other({ snap, info, seat, turn, next, lines }: { snap: Snap; info: Info
   const holds = (
     <>
       <span className="flex items-center gap-1" aria-label={`剩余 ${n} 张`}>
-        <CardFan w={stacked ? 9 : 10} />
+        <CardFan w={stacked ? 13 : 14} />
         <Kept widest={['88']}>
           <span className="font-num font-bold">{n}</span>
         </Kept>
