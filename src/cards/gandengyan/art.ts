@@ -29,8 +29,8 @@ export const HEALTH_INK = '#f43f5e'
 /** Each rarity's ink, the card's frame and its marks: white, blue, purple, orange. */
 export const RARITY_INK: Record<Rarity, string> = { common: '#e2e8f0', rare: '#60a5fa', epic: '#c084fc', legendary: '#fb923c' }
 
-/** The picture's box on the card (mm). */
-const PICTURE = { x: 4, y: 4, w: 55, h: 44, r: 3 }
+/** The picture's box on the card (mm): its corners rounded, its foot an arch that rises this far at its middle. */
+const PICTURE = { x: 4, y: 4, w: 55, h: 48, r: 3, rise: 7.5 }
 /** Each picture is drawn in a scene this size (its own units), scaled to the box's height, centred across it; the street's pavement GROUND down it. */
 const SCENE = { w: 43, h: 39 }
 const GROUND = 33
@@ -1391,6 +1391,26 @@ function bevel(g: G, x: number, y: number, w: number, h: number, r: number, t: n
   g.fill(band, 'evenodd')
 }
 
+/** The picture's outline, grown by `out` all round: four rounded corners, the foot arched up between the lower two. */
+function arched(out = 0) {
+  const x = PICTURE.x - out
+  const y = PICTURE.y - out
+  const w = PICTURE.w + out * 2
+  const h = PICTURE.h + out * 2
+  const r = Math.max(0.3, PICTURE.r + out)
+  const foot = y + h
+  const lift = -(PICTURE.rise - out) * 1.33
+  const path = new Path2D()
+  path.moveTo(x + r, y)
+  path.arcTo(x + w, y, x + w, y + r, r)
+  path.arcTo(x + w, foot, x + w - r, foot, r)
+  path.bezierCurveTo(x + w * 0.7, foot + lift, x + w * 0.3, foot + lift, x + r, foot)
+  path.arcTo(x, foot, x, foot - r, r)
+  path.arcTo(x, y, x + r, y, r)
+  path.closePath()
+  return path
+}
+
 /** A colour mixed toward another, by k (0: the first, 1: the second); both #rrggbb. */
 function mix(a: string, b: string, k: number) {
   const part = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16)
@@ -1417,8 +1437,7 @@ export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
 
   // The picture: its scene scaled to the box's height, centred across it, the street filling it on both sides.
   g.save()
-  rounded(g, PICTURE.x, PICTURE.y, PICTURE.w, PICTURE.h, PICTURE.r)
-  g.clip()
+  g.clip(arched())
   const k = PICTURE.h / SCENE.h
   const across = PICTURE.w / k
   g.translate(PICTURE.x, PICTURE.y)
@@ -1427,7 +1446,14 @@ export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
   street(g, info.kind, seeded(SKILL_KEYS.indexOf(skill) * 13 + 5), -(across - SCENE.w) / 2, across)
   PICTURES[skill](g)
   g.restore()
-  bevel(g, PICTURE.x - 0.6, PICTURE.y - 0.6, PICTURE.w + 1.2, PICTURE.h + 1.2, PICTURE.r + 0.6, 0.9, mix(ink, '#000000', 0.65), mix(ink, '#ffffff', 0.35))
+  // Its frame, cut like the card's.
+  const rim = g.createLinearGradient(PICTURE.x, PICTURE.y, PICTURE.x + PICTURE.w * 0.4, PICTURE.y + PICTURE.h)
+  rim.addColorStop(0, mix(ink, '#000000', 0.65))
+  rim.addColorStop(1, mix(ink, '#ffffff', 0.35))
+  const band = arched(0.6)
+  band.addPath(arched(-0.3))
+  g.fillStyle = rim
+  g.fill(band, 'evenodd')
 
   // On the picture's corners: the cost, and a minion's health.
   cost(g, BADGE_IN, BADGE_IN, info.cost)
@@ -1437,9 +1463,9 @@ export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
   // Under it, on the card's middle: the kind, the name, and what it does.
   g.font = `600 3.4px ${FONT}`
   g.textBaseline = 'middle'
+  g.textAlign = 'center'
   g.fillStyle = '#94a3b8'
-  g.fillStyle = SKILL_INK[info.kind]
-  g.fillText(SKILL_KIND_NAME[info.kind], mid, 52.6)
+  g.fillText(SKILL_KIND_NAME[info.kind], mid, PICTURE.y + PICTURE.h - 2.6)
   const size = Math.min(10, 46 / name.length)
   g.font = `800 ${size}px ${FONT}`
   g.lineJoin = 'round'
