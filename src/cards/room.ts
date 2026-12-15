@@ -746,6 +746,7 @@ export class Room {
   /** The seats offered to sit at (or move to): their circles lit (see OFFER_RING). */
   offer(seats: number[]) {
     this.rings.forEach((r, s) => (r.visible = seats.includes(s)))
+    this.post.glowing = this.rings.filter((r) => r.visible)
     this.dirty = true
   }
 
@@ -1843,12 +1844,14 @@ export class Room {
     }
     // A lit circle breathes (held at its brightest with reduced motion).
     // The offered seats' breathing glow: a new picture for it only every OFFER_BREATH_FRAME_MS (a slow
-    // swell does not need the screen's every frame, and each one is the whole picture made again).
+    // swell does not need the screen's every frame); when nothing else changed, only the little of it round
+    // the circles (see Post.relight).
+    let breathed = false
     if (this.rings.some((r) => r.visible) && (this.o.still || this.dirty || now - this.breathAt >= OFFER_BREATH_FRAME_MS)) {
       const k = this.o.still ? 1 : 0.5 + 0.5 * Math.sin((now / OFFER_BREATH_MS) * Math.PI * 2)
       this.rings[0].material.emissiveIntensity = (OFFER_GLOW[0] + (OFFER_GLOW[1] - OFFER_GLOW[0]) * k) * T.seatGlow
       this.breathAt = now
-      if (!this.o.still) this.dirty = true
+      breathed = !this.o.still
     }
     // More stacks than three rows hold (a win paid in the tray's chips, a thousand at most, many of them): once the
     // table is still, changed for the fewest chips that make it, as the dealer colours a player up.
@@ -1889,8 +1892,10 @@ export class Room {
       this.smearCard(c, now)
     }
     for (const list of [...this.chips.values(), this.flying, ...this.tubes]) for (const c of list) moving = this.stepChip(c, now) || moving
-    const fresh = moving || this.dirty
-    if (fresh) {
+    if (breathed && !moving && !this.dirty) {
+      // (Not timed by the pacer: these come only every OFFER_BREATH_FRAME_MS, by design.)
+      this.post.relight()
+    } else if (moving || this.dirty) {
       this.drawChips(now)
       this.post.render()
       this.dirty = false
