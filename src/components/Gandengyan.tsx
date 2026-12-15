@@ -10,6 +10,7 @@ import { Action } from '@/components/BlackjackParts'
 import Chips from '@/components/Chips'
 import { CardArt } from '@/components/CardArt'
 import { useCardHold } from '@/components/useCardHold'
+import { CardFan, TrapMark } from '@/components/HeldCount'
 import GandengyanCanvas from '@/components/GandengyanCanvas'
 import GameBase from '@/components/GameBase'
 import { useReconnecting } from '@/components/status'
@@ -24,14 +25,14 @@ import { placeOf, type GandengyanRoom, type Place, type Spot } from '@/cards/gan
 import { newsOf, type News, type NewsTone } from '@/cards/gandengyan/news'
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/gandengyan/net'
-import { BASE, BOARD, CAP, SEATS, SECRETS, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Snap, type TableEvent } from '@/cards/gandengyan/game'
+import { BASE, BOARD, CAP, SEATS, SECRETS, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Played, type Snap, type TableEvent } from '@/cards/gandengyan/game'
 import { ENERGY_MAX, RARITY_NAME, SKILL_KIND_NAME, SKILLS, type SkillKey } from '@/cards/gandengyan/skills'
 import { gandengyanOnline } from '@/cards/gandengyan/online'
 import { CLAIMS, START } from '@/cards/chips'
 import type { Card } from '@/cards/deck'
 import { refreshAccount, useAccount } from '@/components/account'
 import { along, swept } from '@/cards/sweep'
-import { bidSound, selectSound, setSound, skillSound, winSound } from '@/cards/sound'
+import { bidSound, bombSound, selectSound, setSound, skillSound, trapSound, winSound } from '@/cards/sound'
 import { Link, userId } from '@/shared/online'
 import { tilt } from '@/shared/tilt'
 import { ACCENT } from '@/components/accent'
@@ -90,6 +91,9 @@ const ANSWER_MS = 4000
 // (As blackjack writes them, from a million up in millions or billions: 99.89M; with no dollar sign.)
 const money = (n: number) => dollars(n).replace('$', '')
 
+/** A seat's play a bomb. */
+const isBomb = (p: Played | null | undefined) => !!p && p !== 'pass' && p.combo.kind === 'bomb'
+
 /** What a seat last did, in a word: a turn to miss, or a pass. */
 function said(snap: Snap, s: number) {
   if (snap.phase !== 'play') return null
@@ -99,7 +103,8 @@ function said(snap: Snap, s: number) {
 const WORDS = ['不出', '跳过', '离线', '托管']
 
 /**
- * One of the others: name, how many playing cards they hold (skill cards not counted), their energy, whether they are next (下家: whom most skill cards are aimed
+ * One of the others: name, how many playing cards they hold (skill cards not counted) and how many traps lie in front
+ * of them, each a picture and a number, their energy, whether they are next (下家: whom most skill cards are aimed
  * at), what they did. Whose turn it is: lit, all of it in the accent's own dark text. `stacked`: two lines (a
  * narrow screen, and beside a hand held sideways); else one pill.
  */
@@ -107,6 +112,7 @@ function Other({ snap, info, seat, turn, next, stacked }: { snap: Snap; info: In
   const p = info.players[seat]
   const name = p?.name || '机器人'
   const n = snap.cardsLeft?.[seat] ?? snap.hands[seat]?.length ?? 0
+  const traps = snap.secrets[seat]?.length ?? 0
   const word = said(snap, seat) ?? (p && !p.online ? '离线' : p?.auto ? '托管' : null)
   const flow = stacked ? 'flex-col items-start gap-0.5 rounded-2xl px-2.5 py-1.5 text-[13px]' : 'h-12 items-center gap-2 rounded-full px-4 text-[15px]'
   return (
@@ -117,9 +123,18 @@ function Other({ snap, info, seat, turn, next, stacked }: { snap: Snap; info: In
         {stacked && <Kept widest={WORDS}>{word && <span className={tone(turn, 'opacity-80')}>{word}</span>}</Kept>}
       </span>
       <span className={`flex items-center tabular-nums ${stacked ? 'gap-1' : 'gap-2'}`}>
-        <Kept widest={['88 张']}>
-          <span>{n} 张</span>
-        </Kept>
+        {/* Their cards left, a fan of backs and the number; their traps, a back with a warning and the number (its
+            place kept, empty, with none). */}
+        <span className="flex items-center gap-1" aria-label={`剩余 ${n} 张`}>
+          <CardFan w={stacked ? 9 : 10} />
+          <Kept widest={['88']}>
+            <span className="font-num font-bold">{n}</span>
+          </Kept>
+        </span>
+        <span className={`flex items-center gap-0.5 ${traps ? '' : 'invisible'}`} aria-label={`陷阱 ${traps}`} aria-hidden={!traps}>
+          <TrapMark w={stacked ? 9 : 10} />
+          <span className="font-num font-bold">{traps}</span>
+        </span>
         <Kept widest={['10 ']}>
           <Energy n={snap.energy?.[seat] ?? 0} lit={turn} />
         </Kept>
@@ -340,7 +355,8 @@ export default function Gandengyan() {
     if (e.kind === 'pass' || e.kind === 'skip') bidSound(0)
     else if (e.kind === 'cast' && e.note?.skill) skillSound(SKILLS[e.note.skill].kind === 'minion' ? 'minion' : 'spell')
     else if (e.kind === 'hide') skillSound('secret')
-    else if (e.kind === 'reveal') skillSound('reveal')
+    else if (e.kind === 'reveal') trapSound()
+    else if (e.kind === 'play' && isBomb(e.note ? e.snap.played[e.note.seat] : null)) bombSound()
     else if (e.kind === 'hit') skillSound('hit')
     else if (e.kind === 'die') skillSound('die')
     if (e.kind === 'deal' || e.kind === 'clear') cheered.current = false
