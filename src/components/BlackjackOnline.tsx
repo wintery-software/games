@@ -471,7 +471,9 @@ export default function BlackjackOnline() {
   const others = DEAL_ORDER.filter((s) => s !== seat && info?.players[s])
   // The free seats, offered on the table: to sit at, or, sat already, to move to between rounds (out as soon as one starts, before its cards are dealt).
   const between = info?.phase !== 'insurance' && info?.phase !== 'play'
-  const offer = info && !refusal && (seat < 0 || between) ? DEAL_ORDER.filter((s) => !info.players[s]) : []
+  // (Sat already, only while nothing is on their circle and they are not ready: a bet down, or 准备, is this seat's
+  // round, and the others no longer call.)
+  const offer = info && !refusal && (seat < 0 || (between && !myBet && !player?.ready)) ? DEAL_ORDER.filter((s) => !info.players[s]) : []
   const offerKey = offer.join()
   const offered = useRef(offer)
   offered.current = offer
