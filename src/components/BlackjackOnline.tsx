@@ -516,8 +516,9 @@ export default function BlackjackOnline() {
         <Chips chips={mine.bankroll} net={net} money={money} size={20} className="h-10 px-4" />
       )}
 
-      {/* The moves, from the deal on (each one usable on the player's turn), till the next round's bets. */}
-      {(dealt || playing) && !asked && (
+      {/* The moves, from the deal on (each one usable on the player's turn), till the next round's bets: gone the
+          moment the round is over, while its end still plays out (the next round's bets are offered then). */}
+      {(dealt || playing) && !ending && !asked && (
         <div className="flex flex-wrap justify-center gap-2.5">
           {/* 要牌 last: at the right, under the thumb (held sideways, two to a row, at the bottom right). */}
           <Action onClick={() => move('split')} disabled={!myTurn || !info?.moves?.split} hint="P">分牌</Action>
