@@ -23,11 +23,6 @@
 // the page included. Copying the scene's canvas into that picture is the dear part, a read of the GPU's picture:
 // while no glass of the kit's own needs it, the canvas carries the kit's `data-glass-skip`, and is left out.
 //
-// A shade the page lays over the scene under the glass (an empty element whose background is a linear
-// gradient, as a game darkens its foot with) is in the kit's picture of the page, so the kit's glass is seen
-// through it, not under it. Here it is drawn into the scene's picture first and the page's own copy hidden:
-// the glass reads it and lies over it, as the kit's does.
-//
 // The glass is drawn where its canvas is on the frame it goes out: every place is measured in the same
 // animation frame as the scene's picture is sent, and kept until anything could have moved it (a resize, a
 // change to the page, a transition or an animation running, the kit drawing that glass anew, a scroll).
@@ -71,7 +66,7 @@ function hot(now: number) {
 let listening = false
 let observer: ResizeObserver | null = null
 const observed = new WeakSet<Element>()
-/** Elements this file writes to itself (the kit's canvases, the shades): what is done to them moves nothing. */
+/** Elements this file writes to itself (the kit's canvases): what is done to them moves nothing. */
 const ours = new WeakSet<Element>()
 
 function listen() {
@@ -106,9 +101,8 @@ function listen() {
   observer.observe(document.documentElement)
   new MutationObserver((list) => {
     for (const m of list)
-      if (m.type === 'childList' || !ours.has(m.target as Element)) {
+      if (m.type !== 'attributes' || !ours.has(m.target as Element)) {
         bump()
-        shadesDue = true
         // (At once: a menu or dialog just opened is drawn by the kit on the next frame, and shows the scene.)
         for (const s of scenes) keepOrSkip(s)
         return
@@ -151,7 +145,6 @@ type Scene = {
   sentAt: number
   drawn: string
   items: Item[]
-  shades: Shade[]
   /** Whether the scene has sent a picture yet (its composer's buffers hold one). */
   sent: boolean
 }
@@ -278,13 +271,11 @@ function sort(now: number) {
       scene.items.push({ cv, host, frame: f.frame, box: m.box, scale: m.scale, opacity: m.opacity, clip: m.clip })
     } else letGo(cv, host ?? cv.parentElement)
   }
-  if (shadesDue || all) findShades()
   const state = `${glassVersion()}:${epoch}:${scenes.size}`
   if (state !== skipFor) {
     skipFor = state
     for (const s of scenes) keepOrSkip(s)
   }
-  for (const s of scenes) s.shades = shades.filter((d) => d.el.isConnected && overlaps(d, sceneBox(s.canvas, all)))
 }
 
 /** A glass the scene no longer draws: the kit's own canvas shows it again, its picture of the page taken anew. */
@@ -366,76 +357,6 @@ function paintBeside(it: Item, scene: HTMLCanvasElement, reach: number, w: numbe
   return b
 }
 
-// ── The page's shades ───────────────────────────────────────────────────────────────────────────────
-
-type Shade = { el: HTMLElement; box: Place; dir: [number, number]; stops: number[]; at: number[] } | { el: HTMLElement; box: null }
-let shades: Shade[] = []
-let shadesDue = true
-
-const overlaps = (d: Shade, R: DOMRect) => !!d.box && d.box.x < R.right && d.box.x + d.box.w > R.left && d.box.y < R.bottom && d.box.y + d.box.h > R.top
-
-const probe = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d', { willReadFrequently: true }) : null
-/** A CSS colour as premultiplied RGBA (0–1). */
-function rgba(css: string): [number, number, number, number] {
-  if (!probe) return [0, 0, 0, 0]
-  probe.clearRect(0, 0, 1, 1)
-  probe.fillStyle = '#000'
-  probe.fillStyle = css
-  probe.fillRect(0, 0, 1, 1)
-  const d = probe.getImageData(0, 0, 1, 1).data
-  const a = d[3] / 255
-  return [(d[0] / 255) * a, (d[1] / 255) * a, (d[2] / 255) * a, a]
-}
-/** Splits at the commas not inside brackets. */
-function args(s: string) {
-  const out: string[] = []
-  let depth = 0
-  let from = 0
-  for (let i = 0; i < s.length; i++) {
-    if (s[i] === '(') depth++
-    else if (s[i] === ')') depth--
-    else if (s[i] === ',' && !depth) {
-      out.push(s.slice(from, i).trim())
-      from = i + 1
-    }
-  }
-  out.push(s.slice(from).trim())
-  return out
-}
-const WAYS: Record<string, [number, number]> = { 'to top': [0, 1], 'to bottom': [0, -1], 'to right': [1, 0], 'to left': [-1, 0] }
-
-/** The shades on the page now: empty elements whose only paint is a linear gradient along one side. */
-function findShades() {
-  shadesDue = false
-  const next: Shade[] = []
-  for (const el of document.querySelectorAll<HTMLElement>('div:empty')) {
-    const cs = getComputedStyle(el)
-    const m = /^linear-gradient\((.*)\)$/.exec(cs.backgroundImage)
-    if (!m || cs.display === 'none') continue
-    if (rgba(cs.backgroundColor)[3] > 0 || cs.boxShadow !== 'none' || parseFloat(cs.borderTopWidth) > 0) continue
-    ours.add(el)
-    const B = el.getBoundingClientRect()
-    const parts = args(m[1])
-    // (A way to mix the colours in, "to top in oklab", is not kept: the stops are mixed as the browser shows them, near enough.)
-    const dir = WAYS[parts[0].replace(/\s+in\s+.*$/, '')]
-    if (!dir || !B.width || !B.height) {
-      next.push({ el, box: null })
-      continue
-    }
-    const stops: number[] = []
-    const at: number[] = []
-    const list = parts.slice(1)
-    list.forEach((p, i) => {
-      const pm = /^(.*?)(?:\s+(-?[\d.]+)%)?$/.exec(p)!
-      stops.push(...rgba(pm[1]))
-      at.push(pm[2] !== undefined ? +pm[2] / 100 : i / Math.max(list.length - 1, 1))
-    })
-    next.push({ el, box: { x: B.left, y: B.top, w: B.width, h: B.height }, dir, stops, at })
-  }
-  for (const d of shades) if (!next.some((n) => n.el === d.el) && d.el.style.visibility === 'hidden') d.el.style.visibility = ''
-  shades = next
-}
-
 // ── Drawn in the scene's context ────────────────────────────────────────────────────────────────────
 
 /** A picture on the GPU that can be drawn into, and its size. */
@@ -451,8 +372,6 @@ type Gpu = {
   layLocs: Record<'box' | 'from' | 'taps' | 'alpha', WebGLUniformLocation | null>
   /** A part of the scene's picture at full size, on its way to a smaller one. */
   scratch: Picture | null
-  shade: WebGLProgram
-  shadeLocs: Record<'box' | 'dir' | 'stop' | 'at' | 'count', WebGLUniformLocation | null>
   vao: WebGLVertexArrayObject
   blank: WebGLTexture
   /** Each glass's pictures: what lies behind it, what surrounds it, and its frame. */
@@ -497,27 +416,6 @@ void main() {
   o = sum / float(uTaps * uTaps) * uAlpha;
 }
 `
-/** A shade: a linear gradient of up to six stops along one side of its box (premultiplied). */
-const SHADE = `#version 300 es
-precision highp float;
-uniform vec4 uBox;
-uniform vec2 uDir;
-uniform vec4 uStop[6];
-uniform float uAt[6];
-uniform int uCount;
-out vec4 o;
-void main() {
-  vec2 p = (gl_FragCoord.xy - uBox.xy) / uBox.zw;
-  float t = uDir.x > 0.5 ? p.x : uDir.x < -0.5 ? 1.0 - p.x : uDir.y > 0.5 ? p.y : 1.0 - p.y;
-  vec4 c = uStop[0];
-  for (int i = 1; i < 6; i++) {
-    if (i >= uCount) break;
-    if (t >= uAt[i - 1]) c = mix(uStop[i - 1], uStop[i], clamp((t - uAt[i - 1]) / max(uAt[i] - uAt[i - 1], 1e-5), 0.0, 1.0));
-  }
-  o = c;
-}
-`
-
 function gpuOf(gl: WebGL2RenderingContext): Gpu | null {
   if (gpus.has(gl)) return gpus.get(gl)!
   const link = (vs: string, fs: string) => {
@@ -545,8 +443,7 @@ function gpuOf(gl: WebGL2RenderingContext): Gpu | null {
   const program = kitShaders.fragment ? asOwn(() => link(kitShaders.vertex || PLAIN_VERTEX, kitShaders.fragment)) : null
   const copy = link(PLAIN_VERTEX, COPY)
   const lay = link(PLAIN_VERTEX, LAY)
-  const shade = link(PLAIN_VERTEX, SHADE)
-  if (!program || !copy || !lay || !shade) {
+  if (!program || !copy || !lay) {
     gpus.set(gl, null)
     return null
   }
@@ -571,7 +468,6 @@ function gpuOf(gl: WebGL2RenderingContext): Gpu | null {
   gl.uniform1i(gl.getUniformLocation(copy, 'uT'), 0)
   gl.useProgram(lay)
   gl.uniform1i(gl.getUniformLocation(lay, 'uT'), 0)
-  const at = (n: string) => gl.getUniformLocation(shade, n)
   const g: Gpu = {
     program,
     locs: new Map(),
@@ -581,8 +477,6 @@ function gpuOf(gl: WebGL2RenderingContext): Gpu | null {
     lay,
     layLocs: { box: gl.getUniformLocation(lay, 'uBox'), from: gl.getUniformLocation(lay, 'uFrom'), taps: gl.getUniformLocation(lay, 'uTaps'), alpha: gl.getUniformLocation(lay, 'uAlpha') },
     scratch: null,
-    shade,
-    shadeLocs: { box: at('uBox'), dir: at('uDir'), stop: at('uStop'), at: at('uAt'), count: at('uCount') },
     vao,
     blank,
     of: new Map(),
@@ -696,8 +590,7 @@ function keyOf(s: Scene) {
   let k = ''
   for (const it of s.items) if (besideDue(it)) k += `beside${frameTime()};`
   for (const it of s.items) k += `${it.box.x.toFixed(2)},${it.box.y.toFixed(2)},${it.box.w.toFixed(2)},${it.box.h.toFixed(2)},${it.opacity.toFixed(3)},${measured.get(it.cv)?.at ?? 0};`
-  k += '|'
-  for (const d of s.shades) if (d.box) k += `${d.box.x.toFixed(1)},${d.box.y.toFixed(1)},${d.box.w.toFixed(1)},${d.box.h.toFixed(1)};`
+
   return k
 }
 
@@ -714,13 +607,12 @@ function drawScene(s: Scene) {
   if (!R.width || !bw) return
   /** Device px of the scene's picture per CSS px: its full pixel ratio. */
   const k = bw / R.width
-  if (!s.items.length && !s.shades.length) return
+  if (!s.items.length) return
   const g = gpuOf(gl)
   if (!g) {
     // (Nothing can be drawn here: every glass goes back to the kit.)
     broken = true
     for (const it of s.items) letGo(it.cv, it.host)
-    for (const d of s.shades) if (d.el.style.visibility === 'hidden') d.el.style.visibility = ''
     return
   }
   s.renderer.resetState()
@@ -730,29 +622,6 @@ function drawScene(s: Scene) {
   gl.disable(gl.CULL_FACE)
   gl.colorMask(true, true, true, true)
   gl.bindVertexArray(g.vao)
-  // The page's shades into the scene's picture first, the page's own hidden: the glass reads them and lies over them.
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
-  gl.viewport(0, 0, bw, bh)
-  gl.enable(gl.BLEND)
-  gl.blendEquation(gl.FUNC_ADD)
-  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-  gl.useProgram(g.shade)
-  for (const d of s.shades) {
-    if (!d.box) {
-      if (d.el.style.visibility === 'hidden') d.el.style.visibility = ''
-      continue
-    }
-    const L = g.shadeLocs
-    gl.uniform4f(L.box, (d.box.x - R.left) * k, bh - (d.box.y + d.box.h - R.top) * k, d.box.w * k, d.box.h * k)
-    gl.uniform2f(L.dir, ...d.dir)
-    const n = Math.min(6, d.at.length)
-    gl.uniform4fv(L.stop, new Float32Array([...d.stops.slice(0, n * 4), ...new Array((6 - n) * 4).fill(0)]))
-    gl.uniform1fv(L.at, new Float32Array([...d.at.slice(0, n), ...new Array(6 - n).fill(1)]))
-    gl.uniform1i(L.count, n)
-    gl.drawArrays(gl.TRIANGLES, 0, 3)
-    if (d.el.style.visibility !== 'hidden') d.el.style.visibility = 'hidden'
-  }
-  gl.disable(gl.BLEND)
   const placed: Placed[] = []
   for (const it of s.items) {
     const css = it.frame.u.get('uCssPx')!
@@ -940,7 +809,7 @@ export type SceneGlass = { changed: () => boolean; draw: () => void; release: ()
 export function sceneGlass(renderer: THREE.WebGLRenderer, present: () => void): SceneGlass | null {
   if (!GLASS_3D || typeof window === 'undefined') return null
   listen()
-  const s: Scene = { renderer, canvas: renderer.domElement, present, sentAt: -1, drawn: '', items: [], shades: [], sent: false }
+  const s: Scene = { renderer, canvas: renderer.domElement, present, sentAt: -1, drawn: '', items: [], sent: false }
   scenes.add(s)
   watch(s.canvas)
   bump()
@@ -961,7 +830,6 @@ export function sceneGlass(renderer: THREE.WebGLRenderer, present: () => void): 
         letGo(it.cv, it.host)
         besides.delete(it.cv)
       }
-      if (!scenes.size) for (const d of shades) if (d.el.style.visibility === 'hidden') d.el.style.visibility = ''
       const gl = renderer.getContext() as WebGL2RenderingContext
       const g = gpus.get(gl)
       if (g) {
