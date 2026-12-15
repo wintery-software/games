@@ -2,7 +2,7 @@
 // steel (textures.ts) under that world's sky and sun, over its water, mist, lava, desert, clouds or space. The
 // exit is a black hole on its column; the one who plays is a head (skins.ts). All the light and shade is the
 // engine's: the sky the surfaces mirror, the sun that casts the shadows, light from round about, and the glow
-// of the lava, the portals and the black hole's disk lighting what is near (see CLAUDE.md).
+// of the lava, the portals and what the black hole pulls in lighting what is near (see CLAUDE.md).
 //
 // The camera looks at the board without perspective, from one of its corners along a diagonal (isometric), so
 // that a column one step down and one further away shows just where a nearer one's top does: game.ts makes
@@ -45,10 +45,12 @@ const CAMERA_DISTANCE = 20000
 /** The little cubes a cracked column breaks into: their side, and the most there are at once. */
 const SHARD = 44
 const SHARDS_MAX = 1600
-/** The black hole: its core's side, its disk's inner and outer radii. */
+/** The black hole: its side, and the bits of light it pulls in: how many, from how far (mm from its middle). */
 const CORE = 60
-const DISK_IN = 52
-const DISK_OUT = 150
+const MOTES = 90
+const MOTES_FROM = 170
+/** How far the camera closes in on the black hole as it swallows the screen, and comes out as it gives it back. */
+const SWALLOW_ZOOM = 1.5
 /** The portals' colours, a pair each. */
 const PORTAL_COLORS = ['#38bdf8', '#e879f9']
 
@@ -116,36 +118,6 @@ function faceTextures(skin: Skin, rows: string[]) {
     return t
   }
   return { map: make(color, true), roughnessMap: make(rough, false) }
-}
-
-/** The black hole's disk: how hot each ring of it is, streaked as it turns (its own light: the emissive's). */
-function diskTexture() {
-  const n = 512
-  const data = new Uint8Array(n * n * 4)
-  const rnd = seeded(77)
-  const streaks = Array.from({ length: 64 }, () => [rnd(), rnd() * 0.6 + 0.4, rnd() * Math.PI * 2])
-  for (let y = 0; y < n; y++)
-    for (let x = 0; x < n; x++) {
-      const dx = (x + 0.5) / n - 0.5
-      const dy = (y + 0.5) / n - 0.5
-      const r = Math.hypot(dx, dy) * 2
-      const a = Math.atan2(dy, dx)
-      const inner = DISK_IN / DISK_OUT
-      const t = (r - inner) / (1 - inner)
-      let heat = t < 0 || t > 1 ? 0 : Math.pow(1 - t, 1.6) * Math.min(1, t * 12)
-      for (const [sr, k, p] of streaks) heat *= 1 - 0.25 * k * Math.exp(-Math.pow((t - sr) * 30, 2)) * (0.5 + 0.5 * Math.sin(a * 3 + p))
-      const i = (y * n + x) * 4
-      // White hot within, through gold to a deep red at the rim.
-      const c = new THREE.Color().setHSL(0.02 + heat * 0.1, 1, Math.min(0.95, 0.18 + heat * 0.75))
-      data.set([c.r * 255, c.g * 255, c.b * 255, Math.min(255, heat * 400)], i)
-    }
-  const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat)
-  tex.colorSpace = THREE.SRGBColorSpace
-  tex.minFilter = THREE.LinearMipmapLinearFilter
-  tex.magFilter = THREE.LinearFilter
-  tex.generateMipmaps = true
-  tex.needsUpdate = true
-  return tex
 }
 
 /** The sky round a world, as a scene for the surfaces to mirror: a dome from the zenith to the horizon to the ground, and the sun in it. */
@@ -253,9 +225,11 @@ export class Stage {
 
   // The black hole.
   private hole = new THREE.Group()
-  private disk: THREE.Mesh
+  private motes: THREE.InstancedMesh
+  private moteState: { a: number; r: number; y: number; t0: number; ms: number; size: number }[] = []
   private core: THREE.Mesh
-  private photonRing: THREE.Mesh
+  /** The level passed: the next comes in out of the black hole. */
+  private arriving = false
   private urgency = 0
 
   // The head.
@@ -336,7 +310,7 @@ export class Stage {
     // The lava's light, up from its surface.
     this.lavaLight = new THREE.RectAreaLight('#ff6a2a', 0, 1000, 1000)
     this.lavaLight.rotation.x = Math.PI / 2
-    // The black hole's disk's light on what is round it.
+    // The light of what the black hole pulls in, on what is round it.
     this.holeLight = new THREE.PointLight('#ffb27a', 0, 0, 2)
     this.scene.add(this.fill, this.key, this.key.target, this.bounce, this.lavaLight, this.camera, this.boardGroup, this.belowGroup)
 
@@ -353,20 +327,18 @@ export class Stage {
       shard: col(),
     }
 
-    // The black hole: a cube blacker than anything (no light comes back from it), a disk of hot matter round
-    // it, and a ring of light hugging it.
-    this.core = new THREE.Mesh(new RoundedBoxGeometry(CORE, CORE, CORE, 3, 4), new THREE.MeshBasicMaterial({ color: '#000000', fog: false }))
-    const diskMat = new THREE.MeshStandardMaterial({ color: '#000000', emissive: '#ffffff', emissiveMap: diskTexture(), emissiveIntensity: 2.6, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1, fog: false })
-    diskMat.alphaMap = diskMat.emissiveMap
-    this.disk = new THREE.Mesh(new THREE.PlaneGeometry(DISK_OUT * 2, DISK_OUT * 2), diskMat)
-    this.disk.rotation.x = -Math.PI / 2
-    const diskTilt = new THREE.Group()
-    diskTilt.rotation.z = 0.32
-    diskTilt.rotation.x = 0.18
-    diskTilt.add(this.disk)
-    this.photonRing = new THREE.Mesh(new THREE.TorusGeometry(CORE * 0.78, 2.2, 8, 64), new THREE.MeshStandardMaterial({ color: '#000000', emissive: '#ffe2b8', emissiveIntensity: 4, fog: false }))
+    // The black hole: a cube blacker than anything (no light comes back from it), and bits of hot light spiralling
+    // into it from round about, faster as they near it.
+    this.core = new THREE.Mesh(new RoundedBoxGeometry(CORE, CORE, CORE, 3, 3), new THREE.MeshBasicMaterial({ color: '#000000', fog: false }))
+    this.motes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.4, 1.8), fog: false }), MOTES)
+    this.motes.frustumCulled = false
+    const tint = new THREE.Color()
+    for (let i = 0; i < MOTES; i++) {
+      this.moteState.push(this.newMote(performance.now() - Math.random() * 2000))
+      this.motes.setColorAt(i, tint.setHSL(0.06 + Math.random() * 0.1, 0.9, 0.55 + Math.random() * 0.4))
+    }
     this.holeLight.position.set(0, 0, 0)
-    this.hole.add(this.core, diskTilt, this.photonRing, this.holeLight)
+    this.hole.add(this.core, this.motes, this.holeLight)
     this.scene.add(this.hole)
 
     // The head.
@@ -532,7 +504,8 @@ export class Stage {
     this.placeSun(b)
     this.fit()
     this.setLava(true)
-    this.comeIn()
+    if (this.arriving) this.arrive()
+    else this.comeIn()
   }
 
   /** The columns, each with what is on it, and the black hole on the exit's. */
@@ -625,7 +598,7 @@ export class Stage {
       hi = Math.max(hi, t.y + CUBE)
       for (const y of [t.y + (i === b.start ? CUBE : 0), -CELL]) for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.corners.push(new THREE.Vector3(t.x + (dx * CELL) / 2, y, t.z + (dz * CELL) / 2))
     }
-    for (const [dx, dz] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) this.corners.push(this.hole.position.clone().add(new THREE.Vector3(dx * DISK_OUT * 0.8, 0, dz * DISK_OUT * 0.8)))
+    for (const [dx, dz] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) this.corners.push(this.hole.position.clone().add(new THREE.Vector3(dx * CORE, 0, dz * CORE)))
     this.middle.set(0, (hi - CELL) / 2, 0)
   }
 
@@ -688,6 +661,51 @@ export class Stage {
     else this.animate(900, (k) => put(from + (y - from) * easeInOut(k)))
   }
 
+  /** A bit of light setting off toward the black hole, from somewhere round it. */
+  private newMote(t0: number) {
+    return { a: Math.random() * Math.PI * 2, r: MOTES_FROM * (0.55 + Math.random() * 0.45), y: (Math.random() - 0.5) * CORE * 1.6, t0, ms: 1400 + Math.random() * 1600, size: 2.5 + Math.random() * 3.5 }
+  }
+
+  /** The bits of light on their way in: round and round, faster and smaller as they near it, gone into it. */
+  private stepMotes(now: number) {
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    const hurry = 1 + this.urgency * 1.5
+    this.moteState.forEach((s, i) => {
+      let t = ((now - s.t0) * hurry) / s.ms
+      if (t >= 1) {
+        Object.assign(s, this.newMote(now))
+        t = 0
+      }
+      const near = Math.pow(1 - t, 1.6)
+      const r = CORE * 0.42 + (s.r - CORE * 0.42) * near
+      const a = s.a + t * t * 9
+      const p = new THREE.Vector3(Math.cos(a) * r, s.y * near, Math.sin(a) * r)
+      // Drawn out along its way round as it speeds up.
+      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a)
+      const k = Math.min(1, t * 6) * (1 - t * 0.6)
+      m.compose(p, q, new THREE.Vector3(s.size * k, s.size * k, s.size * k * (1 + t * 4)))
+      this.motes.setMatrixAt(i, m)
+    })
+    this.motes.instanceMatrix.needsUpdate = true
+  }
+
+  /** How big the black hole must be to cover the screen, about its own middle. */
+  private screenFilling() {
+    const c = this.camera
+    // (Its middle may be off the screen's by the bars' difference: some more than the screen's diagonal.)
+    return (Math.hypot(c.right - c.left, c.top - c.bottom) / CORE) * 1.3
+  }
+
+  /** The black hole drawn over all (swallowing the screen or giving it back), or among the rest. */
+  private overAll(on: boolean) {
+    const m = this.core.material as THREE.MeshBasicMaterial
+    m.depthTest = !on
+    this.core.renderOrder = on ? 10 : 0
+    this.motes.visible = !on
+    this.holeLight.visible = !on
+  }
+
   // Coming in and going.
 
   /** The level comes in: the columns rise into place from below, fading in, nearest first; the camera swings in; the black hole opens; the head drops in. */
@@ -695,6 +713,7 @@ export class Stage {
     const b = this.board!
     this.changing = true
     this.head.visible = false
+    this.overAll(false)
     this.hole.scale.setScalar(0.001)
     const mats = this.boardMaterials()
     for (const m of mats) {
@@ -1116,7 +1135,10 @@ export class Stage {
     this.squash = { t0: performance.now(), axis: axis.clone().normalize(), k }
   }
 
-  /** Won: the head stretched and pulled into the black hole, the camera closing in on it, then the board after it, and the black hole closing. */
+  /**
+   * Won: the head stretched and pulled into the black hole, the camera closing in on it, and the black hole
+   * growing till it has swallowed the whole screen. The next level comes out of it (see arrive).
+   */
   private win(dir: Direction) {
     this.won = true
     this.changing = true
@@ -1125,7 +1147,7 @@ export class Stage {
     const from = this.head.position.clone()
     const into = this.hole.position.clone()
     // Spaghettified: long along the way in, thin across it, spinning as it goes.
-    this.animate(800, (k) => {
+    this.animate(700, (k) => {
       const e = easeInOut(k)
       this.head.position.lerpVectors(from, into, e)
       const long = 1 + e * 2.2
@@ -1133,43 +1155,53 @@ export class Stage {
       this.head.scale.set(Math.abs(dx) ? long * thin : thin, thin, Math.abs(dz) ? long * thin : thin)
       this.head.rotation.y += 0.25 * e
     }, () => (this.head.visible = false))
-    // The camera closes in on it.
+    // The camera closes in on it, and it grows, faster and faster, over everything.
     this.setFocus(this.hole.position)
-    this.animate(1100, (k) => {
-      this.focusK = easeInOut(k) * 0.85
-      this.zoom = 1 + easeInOut(k) * 0.9
-    })
     this.urgency = 0
-    // Then the board, nearest first, pulled in after it.
-    const center = this.hole.position
-    this.wait(800, () => {
-      this.o.onSound?.('shatter', 0.4)
-      const cols = [...this.columns.values()].filter((c) => c.group.visible)
-      cols.sort((p, q) => p.group.position.distanceTo(center) - q.group.position.distanceTo(center))
-      cols.forEach((c, i) => {
-        const p0 = c.group.position.clone()
-        const spin = (Math.random() - 0.5) * 6
-        this.animate(
-          650,
-          (k) => {
-            const e = k * k
-            c.group.position.lerpVectors(p0, center, e)
-            c.group.scale.setScalar(Math.max(0.001, 1 - e))
-            c.group.rotation.y = spin * e
-          },
-          () => (c.group.visible = false),
-          (i / cols.length) * 600,
-        )
-      })
-      this.animate(500, (k) => this.hole.scale.setScalar(1 + k * 0.6), undefined, 700)
-      this.animate(400, (k) => this.hole.scale.setScalar(Math.max(0.001, 1.6 * (1 - k))), () => {
-        this.hole.scale.setScalar(0.001)
-        this.focusK = 0
-        this.zoom = 1
+    this.animate(1300, (k) => {
+      this.focusK = easeInOut(k)
+      this.zoom = 1 + easeInOut(k) * (SWALLOW_ZOOM - 1)
+    })
+    this.wait(650, () => {
+      this.overAll(true)
+      const full = this.screenFilling() * SWALLOW_ZOOM
+      this.animate(1000, (k) => this.hole.scale.setScalar(Math.pow(full, k * k * k)), () => {
+        this.arriving = true
         this.changing = false
         this.o.onRest?.({ moves: this.moves, won: true })
-      }, 1250)
+      })
     })
+  }
+
+  /** The next level coming out of the black hole: the screen all black hole, shrinking back down to the exit's cube, the board round it. */
+  private arrive() {
+    const b = this.board!
+    this.arriving = false
+    this.changing = true
+    this.head.visible = false
+    this.flyIn = 0
+    this.settle(0)
+    for (const m of this.boardMaterials()) {
+      m.transparent = false
+      m.opacity = 1
+    }
+    this.setFocus(this.hole.position)
+    this.focusK = 1
+    this.zoom = SWALLOW_ZOOM
+    this.frame()
+    this.overAll(true)
+    const full = this.screenFilling()
+    this.hole.scale.setScalar(full)
+    this.o.onSound?.('appear')
+    this.animate(1100, (k) => this.hole.scale.setScalar(Math.pow(full, Math.pow(1 - k, 2.2))), () => {
+      this.hole.scale.setScalar(1)
+      this.overAll(false)
+    })
+    this.animate(1500, (k) => {
+      this.focusK = 1 - easeInOut(k)
+      this.zoom = SWALLOW_ZOOM - easeInOut(k) * (SWALLOW_ZOOM - 1)
+    })
+    this.wait(1250, () => this.drop(b.start))
   }
 
   /** The level begun again. */
@@ -1488,13 +1520,10 @@ export class Stage {
       }
       this.headBody.material = this.headMats
     }
-    // The black hole turning, hungrier as time runs out.
-    this.disk.rotation.z -= dt * (0.9 + this.urgency * 2.5)
-    this.core.rotation.x += dt * 0.3
-    this.core.rotation.y += dt * 0.45
-    this.photonRing.lookAt(this.camera.position)
-    const grow = 1 + this.urgency * 0.6
-    this.disk.scale.setScalar(grow)
+    // The black hole turning, pulling its bits of light in, hungrier as time runs out.
+    this.core.rotation.x += dt * (0.3 + this.urgency)
+    this.core.rotation.y += dt * (0.45 + this.urgency * 1.5)
+    this.stepMotes(now)
     // The lava flowing.
     if (this.lava) {
       const m = this.lava.material as THREE.MeshStandardMaterial
