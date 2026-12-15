@@ -64,7 +64,7 @@ export type LinkEnd = { seat: number; minion?: number }
  * Where a skill card's doing came from and whom it reached, for the page to draw a line from one to the other: the
  * card (`card`, its id: a minion on the table, else its player's) of seat `from`, its kind for the colour, and the
  * hands or minions it reached (none: a rule now in force, the order turned round). A trick's winner striking a
- * minion is one too, from no card (`why`: a bomb, or the trick won).
+ * minion is one too, from no card (`why`: a bomb's says so).
  */
 export type SkillLink = { from: LinkEnd; card?: number; skill?: SkillKey; to: LinkEnd[]; why?: string }
 
@@ -84,7 +84,7 @@ export function linkOf(was: Snap | null, e: TableEvent): SkillLink | null {
       // (A trick's winner's strike is no skill card's: from the winner, as their play.)
       if (n.card !== undefined) return link(n.by, struck)
       const p = e.snap.played[n.by]
-      return { from: { seat: n.by }, to: struck, why: p && p !== 'pass' && p.combo.kind === 'bomb' ? '炸弹' : '赢下本轮' }
+      return { from: { seat: n.by }, to: struck, why: p && p !== 'pass' && p.combo.kind === 'bomb' ? '炸弹' : undefined }
     }
     case 'draw':
     case 'discard':
