@@ -11,6 +11,7 @@
 // step at a time, cards sliding out of the shoe and chips across the felt, so the order the dealer
 // does things in is kept.
 
+import { CHIPS, type Chip } from '../chips'
 import { Shoe, seeded, type Card } from '../deck'
 
 export type Phase = 'bet' | 'insurance' | 'play' | 'done'
@@ -63,9 +64,6 @@ export type TableEvent = { kind: EventKind; snap: Snap }
 
 export const DECKS = 6
 export const MAX_HANDS = 4
-/** The chips' values: clay to $500K, then stones and metals to $1B (see art.ts). */
-export const CHIPS = [1, 5, 25, 100, 500, 1000, 5000, 10_000, 50_000, 100_000, 500_000, 1_000_000, 5_000_000, 10_000_000, 50_000_000, 100_000_000, 500_000_000, 1_000_000_000] as const
-export type Chip = (typeof CHIPS)[number]
 /** The seats at a table (the betting circles on the felt: see art.ts). */
 export const SEAT_COUNT = 7
 /** The order cards are dealt and hands played in: from the dealer's left round to the dealer's right. */
@@ -88,19 +86,6 @@ export function score(cards: readonly Card[]) {
 }
 
 const isNatural = (cards: readonly Card[]) => cards.length === 2 && score(cards).total === 21
-
-/** Amount in chips, largest first (as they are stacked, largest at the bottom). */
-export function chipsFor(amount: number): Chip[] {
-  const out: Chip[] = []
-  let left = Math.max(0, Math.floor(amount))
-  // Each value's count at once, by a division: a step a value, then the chips themselves.
-  for (let i = CHIPS.length - 1; i >= 0; i--) {
-    const n = Math.floor(left / CHIPS[i])
-    for (let k = 0; k < n; k++) out.push(CHIPS[i])
-    left -= n * CHIPS[i]
-  }
-  return out
-}
 
 type Hand = HandView & { fromSplit: boolean; splitAces: boolean; done: boolean }
 

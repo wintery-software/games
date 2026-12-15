@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { LEVELS } from '../src/billiards/ai'
+import { LEVELS } from '../src/shared/levels'
 import { match, type Side } from './arena'
 import { json, record } from './benchmark'
 

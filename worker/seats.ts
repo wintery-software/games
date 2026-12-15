@@ -4,7 +4,7 @@
 // A player who would sit at one while their account is at another may give that seat up from here
 // (releaseElsewhere).
 
-import { CLAIMS } from '../src/cards/blackjack/net'
+import { CLAIMS } from '../src/cards/chips'
 
 import type { CardTable } from './blackjack'
 import type { DdzTable } from './doudizhu'

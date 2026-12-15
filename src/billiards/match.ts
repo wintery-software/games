@@ -1,6 +1,7 @@
 // One game on one canvas: the table, the players' turns, input, the computer and the drawing loop.
 
-import { think, type Level, type Plan } from './ai'
+import { think, type Plan } from './ai'
+import { type Level } from '../shared/levels'
 import type { FromRoom, Live, Stroke, Table } from './net'
 import type { ReplayShot } from './position'
 import { cloneBalls, cueVelocity, DT, freeSpot, isMoving, kick, nearestPocket, newEvents, step, strike, type Ball, type Sim, type Spin } from './physics'

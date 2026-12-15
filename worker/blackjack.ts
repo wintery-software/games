@@ -15,9 +15,11 @@
 
 import { DurableObject } from 'cloudflare:workers'
 
-import { CHIPS, SEAT_COUNT, Table, hidden, type Chip, type TableEvent, type TableState } from '../src/cards/blackjack/game'
-import { START, type FromTable, type Info, type ToTable } from '../src/cards/blackjack/net'
-import { isUserId } from '../src/billiards/net'
+import { SEAT_COUNT, Table, hidden, type TableEvent, type TableState } from '../src/cards/blackjack/game'
+import { CHIPS, type Chip } from '../src/cards/chips'
+import { type FromTable, type Info, type ToTable } from '../src/cards/blackjack/net'
+import { START } from '../src/cards/chips'
+import { isUserId } from '../src/shared/codes'
 import { checkIn, checkOut, chipsAfter, claim, unclaim, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type DevChips, type SeatsEnv } from './seats'
 
 const BET_MS = 15_000
@@ -72,8 +74,8 @@ export class CardTable extends DurableObject<TableEnv> {
     })
   }
 
-  /** Called by the Worker for a new code. False if the code is already a table. */
-  async create(code: string) {
+  /** Called by the Worker for a new code (a table asks nothing of the player making it). False if the code is already a table. */
+  async create(code: string, _asked?: unknown) {
     if (this.saved) return false
     this.table = new Table({ rnd })
     this.saved = {

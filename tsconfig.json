@@ -4,6 +4,7 @@
   "exclude": ["dist", "worker"],
   "compilerOptions": {
     "jsx": "react-jsx",
+    "noUnusedLocals": true,
     "jsxImportSource": "react",
     "paths": {
       "@/*": ["./src/*"]

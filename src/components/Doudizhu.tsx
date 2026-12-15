@@ -5,7 +5,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass/index'
 import { LEVEL_TONE, LevelFace, LevelMenu, LevelSelect } from '@/components/Levels'
-import { LEVEL_NAME, type Level } from '@/billiards/ai'
+import { LEVEL_NAME, type Level } from '@/shared/levels'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { Action } from '@/components/BlackjackParts'
 import { CardArt } from '@/components/CardArt'
@@ -21,15 +21,15 @@ import type { DdzRoom } from '@/cards/doudizhu/room'
 import { ddzTuning } from '@/cards/doudizhu/tuning'
 import { BID_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '@/cards/doudizhu/net'
 import { predict, sameStep } from '@/cards/doudizhu/predict'
-import { CHIPS } from '@/cards/blackjack/game'
-import { SEATS, readAs, canPlay, type Combo, type Snap, type TableEvent } from '@/cards/doudizhu/game'
+import { CHIPS } from '@/cards/chips'
+import { SEATS, canPlay, type Combo, type Snap, type TableEvent } from '@/cards/doudizhu/game'
 import type { Card } from '@/cards/deck'
-import { CLAIMS, START } from '@/cards/blackjack/net'
+import { CLAIMS, START } from '@/cards/chips'
 import { refreshAccount, useAccount } from '@/components/account'
 import { along, swept } from '@/cards/doudizhu/sweep'
-import { createDdz, ddzToGoBackTo, lastDdz } from '@/cards/blackjack/online'
+import { doudizhuOnline } from '@/cards/doudizhu/online'
 import { bidSound, selectSound, setSound, winSound } from '@/cards/sound'
-import { RoomLink, userId } from '@/billiards/online'
+import { Link, userId } from '@/shared/online'
 import { tilt } from '@/shared/tilt'
 import { ACCENT } from '@/components/accent'
 import { useSecondsLeft } from '@/components/countdown'
@@ -166,7 +166,7 @@ export default function Doudizhu() {
   const [handHeight, setHandHeight] = useState(160)
   const hint = useRef(-1)
   const room = useRef<DdzRoom | null>(null)
-  const link = useRef<RoomLink<FromDdz, ToDdz> | null>(null)
+  const link = useRef<Link<FromDdz, ToDdz> | null>(null)
   const pending = useRef<{ info: DdzInfo; at: number } | null>(null)
   const first = useRef<Snap | null>(null)
   /** The table as the server last told it: what the player's own move is worked out from (see move). */
@@ -230,8 +230,8 @@ export default function Doudizhu() {
   useEffect(() => {
     if (code) return
     let on = true
-    ddzToGoBackTo()
-      .then((c) => c ?? createDdz())
+    doudizhuOnline.toGoBackTo()
+      .then((c) => c ?? doudizhuOnline.create())
       .then((c) => {
         if (!on) return
         history.replaceState(history.state, '', `?table=${c}`)
@@ -255,10 +255,10 @@ export default function Doudizhu() {
   codeNow.current = code
   useEffect(() => {
     if (!code) return
-    lastDdz.set(code)
-    const l = new RoomLink<FromDdz, ToDdz>(
+    doudizhuOnline.last.set(code)
+    const l = new Link<FromDdz, ToDdz>(
+      doudizhuOnline.api,
       code,
-      me,
       (m) => {
         const at = Date.now()
         // Sat here after all (留在本桌): nothing in the way any more.
@@ -291,7 +291,7 @@ export default function Doudizhu() {
           if (room.current?.busy) pending.current = { info: m.info, at }
           else apply(m.info, at)
         } else if (m.t === 'error') {
-          if (m.code === 'missing') lastDdz.clear()
+          if (m.code === 'missing') doudizhuOnline.last.clear()
           setRefusal(m.code)
         } else if (m.t === 'elsewhere') {
           elsewhere.current = m.href
@@ -300,7 +300,6 @@ export default function Doudizhu() {
         }
       },
       setUp,
-      '/api/doudizhu',
     )
     link.current = l
     return () => {
@@ -404,7 +403,6 @@ export default function Doudizhu() {
   }, [hints])
   const chosenCards = hand.filter((c) => chosen.includes(c.id))
   const playable = myTurn && phase === 'play' && chosenCards.length > 0 && canPlay(chosenCards, against)
-  const chosenKind = chosenCards.length ? readAs(chosenCards, against) : null
   const mayPass = myTurn && phase === 'play' && !!against
   const chips = seat >= 0 ? (snap?.chips[seat] ?? null) : null
   const broke = seat >= 0 && !live && chips !== null && chips < CHIPS[0]
@@ -862,7 +860,7 @@ export default function Doudizhu() {
                   variant="solid"
                   onClick={() => {
                     setRefusal(null)
-                    lastDdz.clear()
+                    doudizhuOnline.last.clear()
                     history.replaceState(history.state, '', location.pathname)
                     setCode(null)
                   }}

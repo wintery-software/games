@@ -15,16 +15,19 @@ import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
 import { ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, SEATS, SEAT_R, courtsLoaded, onArc, PREMIUM } from '../art'
-import { CHIPS, SEAT_COUNT, SOLO, chipsFor, type Chip, type EventKind, type SeatView, type Snap, type TableCard, type TableEvent } from './game'
+import { SEAT_COUNT, SOLO, type EventKind, type SeatView, type Snap, type TableCard, type TableEvent } from './game'
+import { cardRoomRenderer, inCasino } from '../casino'
+import { CHIPS, bankChips, chipsFor, type Chip } from '../chips'
 import { RANKS, SUITS, seeded } from '../deck'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
+import { extentOf, leanCamera, nearestFitting } from '@/shared/camera'
 import { Pacer } from '@/shared/pace'
 import { GHOSTS, smearTimes } from '@/shared/smear'
 import { Post } from '@/shared/post'
 import { sceneReady } from '@/layouts/curtain'
 import { isLandscapePhone } from '@/components/layout'
-import { compileFor, quiet } from '@/shared/warm'
-import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometryFor, chipMaterials, edgeMaterial, faceMaterial, setAnisotropy, warmChips, warmFaces } from '../props'
+import { compileFor } from '@/shared/warm'
+import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometryFor, chipMaterials, edgeMaterial, faceMaterial, warmChips, warmFaces } from '../props'
 import { chipWay } from '../chipWay'
 import { cardSound, chipSound, hush } from '../sound'
 import { cardsTuning } from './tuning'
@@ -265,44 +268,6 @@ function lerpAngle(a: number, b: number, t: number) {
   return a + d * t
 }
 
-/**
- * What shiny things mirror: the casino round the table (in metres, the table at the middle): a
- * dark room, rows of warm downlights in the ceiling, banks of slot machines glowing red, blue and
- * gold along the walls, and the bright light box right overhead.
- */
-export function casino() {
-  const scene = new THREE.Scene()
-  const room = new THREE.Mesh(new THREE.BoxGeometry(30, 6, 30), new THREE.MeshBasicMaterial({ color: '#0c0908', side: THREE.BackSide }))
-  room.position.y = 2
-  scene.add(room)
-  const panel = (w: number, h: number, color: string, k: number, x: number, y: number, z: number, look?: THREE.Vector3) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k), side: THREE.DoubleSide }))
-    m.position.set(x, y, z)
-    if (look) m.lookAt(look)
-    else m.rotation.x = Math.PI / 2
-    scene.add(m)
-  }
-  // The light box over the table.
-  panel(1.7, 0.95, '#fff1dc', 9, 0, 1.15, 0)
-  // Downlights.
-  for (let x = -12; x <= 12; x += 3) for (let z = -12; z <= 12; z += 3) if (Math.abs(x) + Math.abs(z) > 2) panel(0.25, 0.25, '#ffd9a8', 5, x, 4.9, z)
-  // Slot banks round the walls.
-  const glow = ['#ff3b30', '#2f6bff', '#ffcc33', '#b44dff', '#22d3ee']
-  const rnd = seeded(8)
-  for (let i = 0; i < 26; i++) {
-    const side = i % 4
-    const t = (rnd() - 0.5) * 26
-    const pos: [number, number, number] = side === 0 ? [t, 1.3, -14.8] : side === 1 ? [t, 1.3, 14.8] : side === 2 ? [-14.8, 1.3, t] : [14.8, 1.3, t]
-    panel(0.9, 1.4, glow[Math.floor(rnd() * glow.length)], 1.4 + rnd() * 1.6, ...pos, new THREE.Vector3(0, 1.3, 0))
-  }
-  // The carpet, dim red.
-  const floor = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ color: '#1c0609' }))
-  floor.rotation.x = -Math.PI / 2
-  floor.position.y = -0.9
-  scene.add(floor)
-  return scene
-}
-
 export type RoomOptions = {
   /** The steps are played as they start: the page shows the table they lead to. */
   onStep?: (e: TableEvent) => void
@@ -404,20 +369,11 @@ export class Room {
   ) {
     this.canvas = canvas
     this.me = o.seat === undefined ? SOLO : o.seat
-    // The picture is kept once shown, as the pool table's is (billiards/stage.ts): the glass over the room
-    // reads it whenever it likes, and WebKit clears a picture not kept, so the glass would show black.
-    this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true }))
-    this.gl.toneMapping = THREE.CustomToneMapping
-    this.gl.shadowMap.enabled = true
-    this.gl.shadowMap.type = THREE.PCFShadowMap
-    setAnisotropy(Math.min(8, this.gl.capabilities.getMaxAnisotropy()))
+    this.gl = cardRoomRenderer(canvas)
     const maxTex = this.gl.capabilities.maxTextureSize
 
 
-    const pmrem = new THREE.PMREMGenerator(this.gl)
-    this.scene.environment = pmrem.fromScene(casino(), 0.02).texture
-    pmrem.dispose()
-    this.scene.background = new THREE.Color('#050404')
+    inCasino(this.gl, this.scene)
 
     // A casino lights its tables and little else: a narrow light box over the felt, and a downlight
     // straight from it for the shadows (a panel casts none in three), its beam falling off past the
@@ -554,42 +510,21 @@ export class Room {
     const pts = [
       [-half, 0, z0], [half, 0, z0], [-half, 0, z1], [half, 0, z1], [-half * 0.8, 60, z0], [half * 0.8, 60, z0],
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z))
-    let lo = -1
-    let hi = 1
-    let west = -1
-    let east = 1
+    let seen = { x1: -1, x2: 1, y1: -1, y2: 1 }
     const fits = (dist: number) => {
       cam.position.copy(target).addScaledVector(dir, dist)
       cam.lookAt(target)
-      cam.updateProjectionMatrix()
-      cam.updateMatrixWorld()
-      lo = Infinity
-      hi = -Infinity
-      west = Infinity
-      east = -Infinity
-      for (const p of pts) {
-        const q = p.clone().project(cam)
-        west = Math.min(west, q.x)
-        east = Math.max(east, q.x)
-        lo = Math.min(lo, q.y)
-        hi = Math.max(hi, q.y)
-      }
-      return east - west < (xr - xl) * 0.92 && hi - lo < (yt - yb) * 0.94
+      seen = extentOf(cam, pts)
+      return seen.x2 - seen.x1 < (xr - xl) * 0.92 && seen.y2 - seen.y1 < (yt - yb) * 0.94
     }
-    let near = 300
-    let far = 12000
-    for (let i = 0; i < 40; i++) {
-      const mid = (near + far) / 2
-      if (fits(mid)) far = mid
-      else near = mid
-    }
+    let far = nearestFitting(fits)
     // In close, then nearer by the zoom (what is framed above fills the clear part at 1; past it, its edges
     // go off it; a phone held sideways, its own zoom). Not the whole table's picture: that has every seat in it, to choose one.
     if (reach) far /= isLandscapePhone() ? T.zoomSideways : T.zoom + (T.zoomTall - T.zoom) * tall
     fits(far)
     // Shift the lens (as a tilt-shift does) to put the table in the middle of the clear part.
-    const shift = (yt + yb) / 2 - (hi + lo) / 2
-    const across = (xl + xr) / 2 - (east + west) / 2
+    const shift = (yt + yb) / 2 - (seen.y2 + seen.y1) / 2
+    const across = (xl + xr) / 2 - (seen.x2 + seen.x1) / 2
     this.framed = turn
     // The player's own seat, and any turn they gave it, from there: round the arc's middle, as the seats
     // are, at the same height and distance.
@@ -651,19 +586,7 @@ export class Room {
         near(x0 - CHIP_D / 2, BANK_Z + (rows - 1) * BANK_ROW + CHIP_D / 2),
         near(x0 + (this.bankAcross() - 1) * this.bankStep() + CHIP_D / 2, BANK_Z + (rows - 1) * BANK_ROW + CHIP_D / 2),
       ]
-      const box = () => {
-        cam.updateProjectionMatrix()
-        cam.updateMatrixWorld()
-        let [x1, x2, y1, y2] = [Infinity, -Infinity, Infinity, -Infinity]
-        for (const p of keep) {
-          const q = p.clone().project(cam)
-          x1 = Math.min(x1, q.x)
-          x2 = Math.max(x2, q.x)
-          y1 = Math.min(y1, q.y)
-          y2 = Math.max(y2, q.y)
-        }
-        return { x1, x2, y1, y2 }
-      }
+      const box = () => extentOf(cam, keep)
       const upright = new THREE.Vector3(0, 1, 0)
       const aim = (axis: THREE.Vector3, angle: number) => {
         target.sub(cam.position).applyAxisAngle(axis, angle).add(cam.position)
@@ -696,16 +619,7 @@ export class Room {
       cam.updateProjectionMatrix()
       cam.updateMatrixWorld()
     }
-    // Moved with the device's lean, to the side that rose, still looking at the same point: the table seen
-    // a little from that side, as through a window.
-    const { x: lx, y: ly } = this.leaning
-    if (lx || ly) {
-      const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0)
-      const above = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1)
-      cam.position.addScaledVector(right, -lx * T.lean).addScaledVector(above, ly * T.lean)
-      cam.lookAt(target)
-      cam.updateMatrixWorld()
-    }
+    leanCamera(cam, target, this.leaning, T.lean)
     cam.setViewOffset(w, h, (-across * w) / 2, (shift * h) / 2, w, h)
     cam.updateMatrixWorld()
     if (this.glide) this.glide.to = { pos: cam.position.clone(), quat: cam.quaternion.clone(), off: [cam.view!.offsetX, cam.view!.offsetY], fov: cam.fov }
@@ -2139,34 +2053,6 @@ export class Room {
     this.gl.dispose()
     this.gl.forceContextLoss()
   }
-}
-
-/** Of each value but the largest, at least this many in a player's stacks, as far as their chips go (see bankChips). */
-const HANDFUL = 6
-
-/**
- * How a player stacks their chips: of each value but the largest, enough to make change and a
- * handful more (so there is some of everything to bet with), and the rest in the largest that fit.
- * A step a value, each count worked out at once (no chip counted one at a time).
- */
-export function bankChips(amount: number): [Chip, number][] {
-  let left = Math.max(0, Math.floor(amount))
-  const out: [Chip, number][] = []
-  for (let i = 0; i < CHIPS.length; i++) {
-    const d = CHIPS[i]
-    const next = CHIPS[i + 1]
-    let n: number
-    if (!next) n = Math.floor(left / d)
-    else {
-      n = Math.floor((left % next) / d)
-      // Short of a handful: as few whole `next`s more of it as make one, as far as the amount goes.
-      const r = next / d
-      if (n < HANDFUL) n += Math.min(Math.ceil((HANDFUL - n) / r), Math.floor((left - n * d) / next)) * r
-    }
-    if (n) out.push([d, n])
-    left -= n * d
-  }
-  return out
 }
 
 /** A point on the table (mm) turned by `a` (radians) round the middle of the players' arc: from the middle seat's place to seat a's. */

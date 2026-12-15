@@ -18,16 +18,17 @@ import { FELT, buildDdzTable } from './props'
 import { ddzTuning } from './tuning'
 import { seeded, type Card } from '../deck'
 import { HAND, SEATS, type EventKind, type Snap, type TableCard, type TableEvent } from './game'
-import { CARD_T, FaceLayers, FaceLayersMaterial, backMaterial, buildFloor, cardGeometry, edgeMaterial, setAnisotropy, warmFaceLayers } from '../props'
-import { casino } from '../blackjack/room'
+import { CARD_T, FaceLayers, FaceLayersMaterial, backMaterial, buildFloor, cardGeometry, edgeMaterial, warmFaceLayers } from '../props'
+import { cardRoomRenderer, inCasino } from '../casino'
 import { cardSound, dealSound } from '../sound'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
+import { extentOf, leanCamera, nearestFitting } from '@/shared/camera'
 import { Pacer } from '@/shared/pace'
 import { GHOSTS, ghostMaterial, shutterMs, smearTimes } from '@/shared/smear'
 import { Post } from '@/shared/post'
 import { sceneReady } from '@/layouts/curtain'
 import { cssPx } from '@/components/layout'
-import { compileFor, quiet } from '@/shared/warm'
+import { compileFor } from '@/shared/warm'
 
 const T = ddzTuning.values
 /** At most this many device pixels in the picture (a 4K screen's), for the GPU. */
@@ -199,18 +200,9 @@ export class DdzRoom {
     this.canvas = canvas
     this.me = Math.max(0, o.seat ?? 0)
     this.seated = (o.seat ?? 0) >= 0
-    // The picture is kept once shown, as the pool table's is (billiards/stage.ts): the glass over the room
-    // reads it whenever it likes, and WebKit clears a picture not kept, so the glass would show black.
-    this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true }))
-    this.gl.toneMapping = THREE.CustomToneMapping
-    this.gl.shadowMap.enabled = true
-    this.gl.shadowMap.type = THREE.PCFShadowMap
-    setAnisotropy(Math.min(8, this.gl.capabilities.getMaxAnisotropy()))
+    this.gl = cardRoomRenderer(canvas)
 
-    const pmrem = new THREE.PMREMGenerator(this.gl)
-    this.scene.environment = pmrem.fromScene(casino(), 0.02).texture
-    pmrem.dispose()
-    this.scene.background = new THREE.Color('#050404')
+    inCasino(this.gl, this.scene)
 
     // A card room lights its table: a light box over it, and a lamp straight from it for the shadows, its
     // beam wide enough to take in the players' hands held over the table's edge, and falling off past them.
@@ -518,46 +510,19 @@ export class DdzRoom {
     const pts = [
       [-half, 0, z0], [half, 0, z0], [-half, 0, z1], [half, 0, z1],
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z))
-    let lo = -1
-    let hi = 1
+    let seen = { x1: -1, x2: 1, y1: -1, y2: 1 }
     const fits = (dist: number) => {
       cam.position.copy(target).addScaledVector(dir, dist)
       cam.lookAt(target)
-      cam.updateProjectionMatrix()
-      cam.updateMatrixWorld()
-      lo = Infinity
-      hi = -Infinity
-      let west = Infinity
-      let east = -Infinity
-      for (const p of pts) {
-        const q = p.clone().project(cam)
-        west = Math.min(west, q.x)
-        east = Math.max(east, q.x)
-        lo = Math.min(lo, q.y)
-        hi = Math.max(hi, q.y)
-      }
-      return east - west < across && hi - lo < (yt - yb) * 0.96
+      seen = extentOf(cam, pts)
+      return seen.x2 - seen.x1 < across && seen.y2 - seen.y1 < (yt - yb) * 0.96
     }
-    let near = 300
-    let far = 12000
-    for (let i = 0; i < 40; i++) {
-      const mid = (near + far) / 2
-      if (fits(mid)) far = mid
-      else near = mid
-    }
-    fits(far)
+    fits(nearestFitting(fits))
     // The lens shifted (as a tilt-shift does) to put the baize in the middle of the clear part.
-    const shift = (yt + yb) / 2 - (hi + lo) / 2
+    const shift = (yt + yb) / 2 - (seen.y2 + seen.y1) / 2
     // And across, to the middle of the part between the page's columns.
     const across0 = ((l + cw0 / 2) / w) * 2 - 1
-    // Moved with the device's lean, still looking at the same point.
-    const { x: lx, y: ly } = this.leaning
-    if (lx || ly) {
-      const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0)
-      const above = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1)
-      cam.position.addScaledVector(right, -lx * T.lean).addScaledVector(above, ly * T.lean)
-      cam.lookAt(target)
-    }
+    leanCamera(cam, target, this.leaning, T.lean)
     cam.setViewOffset(w, h, (-across0 * w) / 2, (shift * h) / 2, w, h)
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
@@ -644,7 +609,7 @@ export class DdzRoom {
 
   /** The player's own card i of n: held up facing the lens, fanned across the bottom of the picture. */
   private handPose(slot: Extract<Slot, { at: 'mine' }>): Pose {
-    const { w, h } = this.size
+    const { h } = this.size
     const { cw, rows, k, depth } = this.handLayout
     const ch = (cw * CARD_H) / CARD_W
     // In two rows, the front one the longer: the back row stands inside it, none of it sticking out.

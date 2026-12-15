@@ -1,6 +1,6 @@
 // The player's choices, kept in this browser.
 
-import { LEVELS, type Level } from '../billiards/ai'
+import { LEVELS, type Level } from './levels'
 
 export type Settings = {
   music: boolean

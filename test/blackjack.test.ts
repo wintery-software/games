@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
-import { advise, Blackjack, chipsFor, hidden, score, Table, type EventKind } from '../src/cards/blackjack/game'
+import { advise, Blackjack, hidden, score, Table, type EventKind } from '../src/cards/blackjack/game'
+import { chipsFor } from '../src/cards/chips'
 import { seeded, Shoe, type Card, type Rank, type Suit } from '../src/cards/deck'
 
 const c = (rank: Rank, suit: Suit = 's', id = 0): Card => ({ rank, suit, id })

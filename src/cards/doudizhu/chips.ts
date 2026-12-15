@@ -7,12 +7,12 @@
 import * as THREE from 'three'
 
 import { CHIP_D, CHIP_T, PREMIUM } from '../art'
-import { CHIPS, type Chip } from '../blackjack/game'
+import { CHIPS, type Chip } from '../chips'
 import { chipWay } from '../chipWay'
 import { seeded } from '../deck'
 import { FELT } from './props'
 import { chipGeometryFor, chipMaterials, warmChips } from '../props'
-import { bankChips } from '../blackjack/room'
+import { bankChips } from '../chips'
 import { chipSound } from '../sound'
 
 /** Where 底分 lies: on the far side of the table, past the three cards and the pile (mm). */

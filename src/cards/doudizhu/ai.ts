@@ -1,6 +1,6 @@
 // The robots' levels at dou dizhu, named as the pool table's (src/billiards/ai.ts):
 // - easy: a beginner: passes often, plays small cards at random, counts nothing.
-// - normal: the plain robot of ddzBot (botMove).
+// - normal: the plain robot of bot.ts (botMove).
 // - insane: plans its hand as the fewest plays it can make (最少手数), counts the cards gone (which high cards and
 //   bombs are still out), leaves its partner's plays alone and feeds a partner about to go out, and plays out an
 //   ending nobody can stop.
@@ -9,15 +9,10 @@
 //   determinized Monte Carlo search). Only what its seat may know: its own hand, the cards played, how many each
 //   holds, and the three shown cards the landlord has not played yet.
 
-import type { Level } from '../../billiards/ai'
+import type { Level } from '../../shared/levels'
 import type { Card, Rank } from '../deck'
 import { beats, readAs, value, type Combo, type Phase, type Played } from './game'
 import { bidFor, botMove, options, strength, type BotMove } from './bot'
-
-export type DdzLevel = Level
-
-/** The levels, easiest first (as the pool table's LEVELS, kept here so the server needs none of pool's code). */
-export const DDZ_LEVELS: DdzLevel[] = ['easy', 'normal', 'insane', 'unbeatable']
 
 /** What a robot reads of the table: a Table, or a deal played out in the search (Sim). */
 export interface Game {
@@ -400,7 +395,7 @@ function unbeatableMove(g: Game, s: number, rnd: () => number): BotMove {
 // ── The levels ────────────────────────────────────────────────────────────────
 
 /** The move for seat s, whose turn it is, at a level. */
-export function levelMove(g: Game, s: number, level: DdzLevel = 'normal', rnd: () => number = Math.random): BotMove {
+export function levelMove(g: Game, s: number, level: Level = 'normal', rnd: () => number = Math.random): BotMove {
   switch (level) {
     case 'easy':
       return easyMove(g, s, rnd)
@@ -414,7 +409,7 @@ export function levelMove(g: Game, s: number, level: DdzLevel = 'normal', rnd: (
 }
 
 /** Plays seat s's move at a level on the table (or a Sim). */
-export function playAt(t: Playable, s: number, level: DdzLevel = 'normal', rnd: () => number = Math.random) {
+export function playAt(t: Playable, s: number, level: Level = 'normal', rnd: () => number = Math.random) {
   const m = levelMove(t, s, level, rnd)
   if ('bid' in m) return t.bid(s, m.bid)
   if ('play' in m && t.play(s, m.play)) return true

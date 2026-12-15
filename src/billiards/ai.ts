@@ -2,20 +2,14 @@
 // the best result. How hard it looks, and how well its hand carries out what it chose, is its level.
 
 import { cloneBalls, freeSpot, simulate, type Ball, type Spin } from './physics'
-import { apply, groupBalls, judge, targets, type Rules } from './rules'
+import { apply, judge, targets, type Rules } from './rules'
 import { D, HEAD_X, L, POCKETS, R, W } from './table'
+import type { Level } from '@/shared/levels'
 
 /** `hard`: how hard the chosen shot is, 0 to 1 (the game lets the computer look a hard one over longer). */
 export type Plan = { angle: number; power: number; spin: Spin; place?: { x: number; y: number }; hard?: number }
 
 type Line = { score: number; angle: number; target: number }
-
-export type Level = 'easy' | 'normal' | 'insane' | 'unbeatable'
-
-export const LEVELS: Level[] = ['easy', 'normal', 'insane', 'unbeatable']
-
-/** As Warcraft III names its computer players, and one more past its hardest. */
-export const LEVEL_NAME: Record<Level, string> = { easy: '简单的', normal: '中等难度的', insane: '令人发狂的', unbeatable: '无法战胜的' }
 
 type Brain = {
   /** Pots played out, best first by geometry. */

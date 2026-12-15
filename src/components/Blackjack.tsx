@@ -16,14 +16,15 @@ import { useReconnecting } from '@/components/status'
 import { cardsTuning } from '@/cards/blackjack/tuning'
 import { isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { go, holdScreen, SCREENS } from '@/components/nav'
-import { CHIPS, DEAL_ORDER, SOLO, score, type Chip, type Move, type SeatView, type Snap, type TableEvent } from '@/cards/blackjack/game'
+import { DEAL_ORDER, SOLO, score, type Move, type SeatView, type Snap, type TableEvent } from '@/cards/blackjack/game'
+import { CHIPS, type Chip } from '@/cards/chips'
 import type { FromTable, Info, ToTable } from '@/cards/blackjack/net'
-import { CLAIMS, START } from '@/cards/blackjack/net'
+import { CLAIMS, START } from '@/cards/chips'
 import { Seconds } from '@/components/Seconds'
-import { createTable, lastTable, seatName, tableToGoBackTo } from '@/cards/blackjack/online'
+import { blackjackOnline, seatName } from '@/cards/blackjack/online'
 import type { Room } from '@/cards/blackjack/room'
 import { setSound, winSound } from '@/cards/sound'
-import { RoomLink, userId } from '@/billiards/online'
+import { Link, userId } from '@/shared/online'
 import { tilt } from '@/shared/tilt'
 import { useSettings } from '@/components/useSettings'
 import { useSecondsLeft } from '@/components/countdown'
@@ -158,7 +159,7 @@ export default function Blackjack() {
   const dragged = useRef(false)
   /** The camera is where the player moved it, not their own view. */
   const [looked, setLooked] = useState(false)
-  const link = useRef<RoomLink<FromTable, ToTable> | null>(null)
+  const link = useRef<Link<FromTable, ToTable> | null>(null)
   /** The table's state that came with steps still being shown: it is the table's once they have been. */
   const pending = useRef<{ info: Info; at: number } | null>(null)
   /** The table shown when the room is ready (it may come first). */
@@ -230,11 +231,11 @@ export default function Blackjack() {
   useEffect(() => {
     if (code) return
     let live = true
-    tableToGoBackTo()
+    blackjackOnline.toGoBackTo()
       .then(async (c) => {
         if (c) return c
         made.current = true
-        return createTable()
+        return blackjackOnline.create()
       })
       .then((c) => {
         if (!live) return
@@ -257,10 +258,10 @@ export default function Blackjack() {
   codeNow.current = code
   useEffect(() => {
     if (!code) return
-    lastTable.set(code)
-    const l = new RoomLink<FromTable, ToTable>(
+    blackjackOnline.last.set(code)
+    const l = new Link<FromTable, ToTable>(
+      blackjackOnline.api,
       code,
-      me,
       (m) => {
         const at = Date.now()
         if (m.t === 'hello') {
@@ -292,7 +293,7 @@ export default function Blackjack() {
             setComing(m.info.phase)
           } else apply(m.info, at)
         } else if (m.t === 'error') {
-          if (m.code === 'missing') lastTable.clear()
+          if (m.code === 'missing') blackjackOnline.last.clear()
           setRefusal(m.code)
         } else if (m.t === 'elsewhere') {
           elsewhere.current = { code: m.code, href: m.href, seat: m.seat }
@@ -300,7 +301,6 @@ export default function Blackjack() {
         }
       },
       setUp,
-      '/api/tables',
     )
     link.current = l
     // Off to another table on this page: up from the seat here, so the account can sit there. Off the screen, the seat
@@ -737,7 +737,7 @@ export default function Blackjack() {
                   onClick={() => {
                     setRefusal(null)
                     made.current = true
-                    lastTable.clear()
+                    blackjackOnline.last.clear()
                     history.replaceState(history.state, '', location.pathname)
                     setCode(null)
                   }}

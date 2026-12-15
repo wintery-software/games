@@ -1,12 +1,8 @@
 // What an online blackjack table and its players say to each other over the WebSocket (see
 // worker/blackjack.ts). The table deals and settles; the players only say what they do.
 
-import type { Chip, Move, Phase, Snap, TableEvent } from './game'
-
-/** Chips a player is given again when they have run out (an account starts with as many). */
-export const START = 1000
-/** How many times an account is given them (领取), in all. */
-export const CLAIMS = 3
+import type { Move, Phase, Snap, TableEvent } from './game'
+import type { Chip } from '../chips'
 
 export type ToTable =
   /** `release`: the account's seat at another table given up first (留在本桌; worker/seats.ts). */

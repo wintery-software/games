@@ -1,7 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 
 import { changeChips, readChips, resetClaims, useAccount } from '@/components/account'
-import { CLAIMS } from '@/cards/blackjack/net'
+import { CLAIMS } from '@/cards/chips'
 import { chipsTyped } from '@/cards/money'
 import { fpsShown, setFpsShown } from '@/shared/devFps'
 import type { DevConfig, Tunable } from '@/shared/tunable'

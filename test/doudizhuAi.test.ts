@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
-import { DDZ_LEVELS, fewestPlays, playAt } from '../src/cards/doudizhu/ai'
+import { fewestPlays, playAt } from '../src/cards/doudizhu/ai'
+import { LEVELS } from '../src/shared/levels'
 import { seeded, type Card, type Rank } from '../src/cards/deck'
 import { Table, value } from '../src/cards/doudizhu/game'
 import { json, record } from './benchmark'
@@ -77,12 +78,12 @@ describe.skipIf(benchmark)('each level beats the one below it', () => {
 test.runIf(benchmark)('every level against every other', () => {
   const deals = Number(process.env.DEALS ?? 300)
   const pct = (n: number, of: number) => `${((n / Math.max(1, of)) * 100).toFixed(1)}%`
-  const wins = DDZ_LEVELS.map(() => DDZ_LEVELS.map(() => 0))
-  const games = DDZ_LEVELS.map(() => DDZ_LEVELS.map(() => 0))
+  const wins = LEVELS.map(() => LEVELS.map(() => 0))
+  const games = LEVELS.map(() => LEVELS.map(() => 0))
   const matches: unknown[] = []
-  for (let i = 0; i < DDZ_LEVELS.length; i++) {
-    for (let j = i + 1; j < DDZ_LEVELS.length; j++) {
-      const [a, b] = [DDZ_LEVELS[i], DDZ_LEVELS[j]]
+  for (let i = 0; i < LEVELS.length; i++) {
+    for (let j = i + 1; j < LEVELS.length; j++) {
+      const [a, b] = [LEVELS[i], LEVELS[j]]
       const r = match(a, b, a === 'unbeatable' || b === 'unbeatable' ? Math.ceil(deals / 3) : deals)
       wins[i][j] = r.a
       wins[j][i] = r.b
@@ -92,14 +93,14 @@ test.runIf(benchmark)('every level against every other', () => {
     }
   }
   const cell = (i: number, j: number) => (i === j ? '—' : pct(wins[i][j], games[i][j]))
-  record('ddz-levels.json', json({ deals, levels: DDZ_LEVELS, wins, games, matches }))
+  record('ddz-levels.json', json({ deals, levels: LEVELS, wins, games, matches }))
   record('ddz-win-rates.md', [
     '# Dou dizhu: win rates',
     '',
     `Written by \`npm run benchmark\`. Each level against each other over ${deals} deals (${Math.ceil(deals / 3)} against unbeatable, the search), each deal played twice: once with one level as the landlord and the other as both farmers, once the other way round; the bidding by the plain robot, so both get the same hands. Each cell is the share of the games the row's side won against the column's.`,
     '',
-    `| | ${DDZ_LEVELS.join(' | ')} |`,
-    `|---|${DDZ_LEVELS.map(() => '---:').join('|')}|`,
-    ...DDZ_LEVELS.map((level, i) => `| **${level}** | ${DDZ_LEVELS.map((_, j) => cell(i, j)).join(' | ')} |`),
+    `| | ${LEVELS.join(' | ')} |`,
+    `|---|${LEVELS.map(() => '---:').join('|')}|`,
+    ...LEVELS.map((level, i) => `| **${level}** | ${LEVELS.map((_, j) => cell(i, j)).join(' | ')} |`),
   ].join('\n'))
 }, 0)

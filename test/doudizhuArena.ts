@@ -1,5 +1,6 @@
 // Dou dizhu's robots at their levels, playing deals out against each other (test/doudizhuAi.test.ts).
-import { playAt, type DdzLevel } from '../src/cards/doudizhu/ai'
+import { playAt } from '../src/cards/doudizhu/ai'
+import type { Level } from '../src/shared/levels'
 import { playBot } from '../src/cards/doudizhu/bot'
 import { seeded } from '../src/cards/deck'
 import { Table } from '../src/cards/doudizhu/game'
@@ -9,7 +10,7 @@ import { Table } from '../src/cards/doudizhu/game'
  * `b`), the bidding by the plain robot so the two get the same hands: the games each side won, as the landlord and as
  * the farmers. Seeded: the same code always finds the same.
  */
-export function match(a: DdzLevel, b: DdzLevel, deals: number, seed = 500) {
+export function match(a: Level, b: Level, deals: number, seed = 500) {
   const won = { a: { landlord: 0, farmers: 0 }, b: { landlord: 0, farmers: 0 } }
   for (let d = 0; d < deals; d++) {
     const base = new Table({ rnd: seeded(seed + d) })

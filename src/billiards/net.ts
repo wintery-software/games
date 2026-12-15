@@ -6,14 +6,6 @@ import type { Player, Rules, Verdict } from './rules'
 /** Seconds a player may have for each shot, set by the room's creator; 0 is no clock. */
 export const ROOM_CLOCKS = [0, 15, 30, 45, 60]
 
-/** Room codes: no 0/O, 1/I/L, so a code read out loud or typed from a screen comes out right. */
-export const CODE_ALPHABET = '23456789ABCDEFGHJKMNPQRSTUVWXYZ'
-export const CODE_LENGTH = 6
-export const isCode = (s: string) => new RegExp(`^[${CODE_ALPHABET}]{${CODE_LENGTH}}$`).test(s)
-
-/** A player's id: their account's, sixteen hex digits (worker/auth.ts). */
-export const isUserId = (s: string) => /^[0-9a-f]{16}$/.test(s)
-
 /** The shooter's hands, about ten times a second: aim, power, spin and, with the ball in hand, where the cue ball is. */
 export type Live = { a: number; p: number; s: Spin; c: { x: number; y: number } | null; h: boolean }
 

@@ -1,7 +1,7 @@
 // What an online dou dizhu table and its players say to each other over the WebSocket (see
 // worker/doudizhu.ts). (The page's end of making one and going back to it: online.ts.)
 
-import type { Level } from '../../billiards/ai'
+import type { Level } from '../../shared/levels'
 import type { Phase, Snap, TableEvent } from './game'
 
 export type ToDdz =

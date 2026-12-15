@@ -1,7 +1,8 @@
 // The table playing itself, for the lobby: a player at the middle seat betting a few chips and
 // playing basic strategy, round after round, at a dealer's pace.
 
-import { advise, Blackjack, CHIPS, type Chip, type Phase } from './game'
+import { advise, Blackjack, type Phase } from './game'
+import { CHIPS, type Chip } from '../chips'
 import { seeded } from '../deck'
 import type { Room } from './room'
 

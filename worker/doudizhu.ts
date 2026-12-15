@@ -18,13 +18,14 @@
 
 import { DurableObject } from 'cloudflare:workers'
 
-import { DDZ_LEVELS, playAt, type DdzLevel } from '../src/cards/doudizhu/ai'
+import { playAt } from '../src/cards/doudizhu/ai'
+import { LEVELS, type Level } from '../src/shared/levels'
 import { playBot } from '../src/cards/doudizhu/bot'
-import { CHIPS } from '../src/cards/blackjack/game'
+import { CHIPS } from '../src/cards/chips'
 import { SEATS, Table, hidden, type TableEvent, type TableState } from '../src/cards/doudizhu/game'
 import { BID_MS, STEP_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '../src/cards/doudizhu/net'
-import { START } from '../src/cards/blackjack/net'
-import { isUserId } from '../src/billiards/net'
+import { START } from '../src/cards/chips'
+import { isUserId } from '../src/shared/codes'
 import { DDZ, checkIn, checkOut, chipsAfter, claim, unclaim, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type DevChips, type SeatsEnv } from './seats'
 
 const READY_MS = 20_000
@@ -55,7 +56,7 @@ type Saved = {
   /** When the clock the players see runs out (epoch ms): a robot's turn shows a player's whole clock, though it moves sooner. */
   face?: number
   /** The robots' level (the plain robot's: normal, if none was chosen). */
-  level?: DdzLevel
+  level?: Level
   /** The table's host, who throws 底分: whoever sat first, while they sit here (user id). */
   host?: string | null
   touched: number
@@ -86,8 +87,8 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     return DDZ + this.saved!.code
   }
 
-  /** Called by the Worker for a new code. False if the code is already a table. */
-  async create(code: string) {
+  /** Called by the Worker for a new code (a table asks nothing of the player making it). False if the code is already a table. */
+  async create(code: string, _asked?: unknown) {
     if (this.saved) return false
     this.table = new Table({ rnd })
     this.saved = {
@@ -253,7 +254,7 @@ export class DdzTable extends DurableObject<SeatsEnv> {
         this.claiming.delete(id)
       }
     } else if (msg.t === 'level') {
-      if (table.live || !DDZ_LEVELS.includes(msg.level)) return
+      if (table.live || !LEVELS.includes(msg.level)) return
       saved.level = msg.level
     } else return
     await this.after()
