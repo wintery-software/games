@@ -32,6 +32,16 @@ const SPIN_MIN_PX = 64
 /** How far the view turns for a finger's CSS px along the foot (degrees). */
 const SPIN_DEG_PER_PX = 0.55
 
+/** The height kept clear at the screen's foot for the phone's home bar (CSS px). */
+function safeBottom() {
+  const probe = document.createElement('div')
+  probe.style.cssText = 'position:fixed;visibility:hidden;height:env(safe-area-inset-bottom)'
+  document.body.append(probe)
+  const h = probe.getBoundingClientRect().height
+  probe.remove()
+  return h
+}
+
 /** The arrow keys (and W A S D): the way each goes on the screen. */
 const KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, -1],
@@ -193,7 +203,8 @@ export default function Andcube() {
     // (Over the page's own controls, or with a dialog up, a touch is theirs.)
     if (document.querySelector('[role=dialog], [role=alertdialog]') || (e.target instanceof Element && e.target.closest('button, a, input, [role=menu], [role=listbox]'))) return
     if (stroke.current && !stroke.current.done && !stroke.current.spin) return
-    const foot = isLandscapePhone() ? innerHeight * SPIN_SHARE : Math.max(SPIN_MIN_PX, innerHeight * SPIN_SHARE)
+    // (Above the home bar, whose sideways swipe is the phone's: the strip counts up from it.)
+    const foot = (isLandscapePhone() ? innerHeight * SPIN_SHARE : Math.max(SPIN_MIN_PX, innerHeight * SPIN_SHARE)) + safeBottom()
     stroke.current = { id: e.pointerId, x: e.clientX, y: e.clientY, done: false, spin: e.clientY > innerHeight - foot }
   }
   const onMove = (e: PointerEvent) => {

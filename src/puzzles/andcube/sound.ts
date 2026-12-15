@@ -100,7 +100,8 @@ function burst(c: AudioContext, ch: Chain, o: { at: number; ms: number; hz: numb
   const attack = o.attack ?? 0.003
   g.gain.setValueAtTime(0.0001, o.at)
   if (o.swell) {
-    // (Growing all the way, then cut off.)
+    // (Growing all the way from a sixth of it, heard from the start, then cut off.)
+    g.gain.setValueAtTime(o.gain * 0.16, o.at)
     g.gain.exponentialRampToValueAtTime(o.gain, o.at + o.ms / 1000)
     g.gain.linearRampToValueAtTime(0, o.at + o.ms / 1000 + 0.03)
   } else {
@@ -134,6 +135,7 @@ function tone(c: AudioContext, ch: Chain, o: { at: number; ms: number; hz: numbe
   const attack = o.attack ?? 0.004
   g.gain.setValueAtTime(0.0001, o.at)
   if (o.swell) {
+    g.gain.setValueAtTime(o.gain * 0.16, o.at)
     g.gain.exponentialRampToValueAtTime(o.gain, o.at + o.ms / 1000)
     g.gain.linearRampToValueAtTime(0, o.at + o.ms / 1000 + 0.03)
   } else {
@@ -147,6 +149,7 @@ function tone(c: AudioContext, ch: Chain, o: { at: number; ms: number; hz: numbe
 
 /** When a column last tore (s, the context's clock): a board torn up all at once is not a hundred sounds. */
 let toreAt = -1
+let toreIn: AudioContext | null = null
 
 /** Plays `kind` (`k`: how hard, 0–1, where it varies; for 'win' and 'emerge', how long it lasts, s). */
 export function playSound(kind: Sound, k = 1) {
@@ -204,7 +207,7 @@ export function playSound(kind: Sound, k = 1) {
         f.frequency.setValueAtTime(140, at)
         f.frequency.exponentialRampToValueAtTime(3200, end)
         const g = c.createGain()
-        g.gain.setValueAtTime(0.0001, at)
+        g.gain.setValueAtTime(0.11 * 0.16, at)
         g.gain.exponentialRampToValueAtTime(0.11, end)
         g.gain.linearRampToValueAtTime(0, end + 0.03)
         osc.connect(f).connect(g).connect(out(c, ch, 0.5))
@@ -259,7 +262,9 @@ export function playSound(kind: Sound, k = 1) {
       break
     case 'tear': {
       // A column's top torn off by the black hole: rock ripping, a thud, somewhere on the board.
-      if (at - toreAt < 0.045) break
+      // (A new context's clock starts again from 0.)
+      if (toreIn === c && at - toreAt < 0.045) break
+      toreIn = c
       toreAt = at
       const pan = Math.random() * 1.6 - 0.8
       burst(c, ch, { at, ms: 180, hz: 1800, toHz: 350, q: 1.4, gain: 0.25 + 0.2 * k, verb: 0.4, pan })
