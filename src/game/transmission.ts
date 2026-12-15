@@ -31,7 +31,7 @@ export function shareTransmission(gl: THREE.WebGLRenderer, scene: THREE.Scene, t
   const render = gl.render.bind(gl)
   gl.render = (s, camera) => {
     drawing = s === scene && scene.overrideMaterial === null && gl.getRenderTarget() === target && !(camera as THREE.ArrayCamera).isArrayCamera
-    sharing = drawing && theirs !== null && theirs.width === target.width && theirs.height === target.height && gl.transmissionResolutionScale === 1 && resolvable()
+    sharing = drawing && ready()
     filled = false
     reads = 0
     try {
@@ -80,6 +80,7 @@ export function shareTransmission(gl: THREE.WebGLRenderer, scene: THREE.Scene, t
 
   const kept = (o: object) => gl.properties.get(o) as Kept
 
+
   /** Both buffers multisampled in a framebuffer of their own (not rendered to a texture by an extension), as fill takes them. */
   function resolvable() {
     return !!theirs && !!kept(target).__webglMultisampledFramebuffer && !!kept(theirs).__webglFramebuffer && theirs.samples === target.samples && theirs.texture.type === target.texture.type
@@ -100,4 +101,11 @@ export function shareTransmission(gl: THREE.WebGLRenderer, scene: THREE.Scene, t
     g.generateMipmap(g.TEXTURE_2D)
     state.unbindTexture()
   }
+
+  /** Whether a drawing into `target` now would fill the buffer here (three.js's pass left out). */
+  function ready() {
+    return theirs !== null && theirs.width === target.width && theirs.height === target.height && gl.transmissionResolutionScale === 1 && resolvable()
+  }
+
+  return { ready }
 }

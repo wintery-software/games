@@ -21,6 +21,9 @@
 // memory: that, not the scene, is what a frame costs there. So every whole-picture pass that only copies
 // or puts one picture over another is gone into the last one.
 //
+// A picture that differs from the last only in the light some things give off (a seat's breathing glow)
+// is not drawn whole again: only the box round them, over the last one (see relight).
+//
 // No darkening towards the corners (a vignette): that is the lamps', their beams falling off over the
 // floor round the tables.
 
@@ -28,7 +31,7 @@ import * as THREE from 'three'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { GTAOPass } from 'three/examples/jsm/postprocessing/GTAOPass.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
-import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js'
+import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 
 import { FILM_GLSL } from './film'
@@ -197,6 +200,9 @@ const grade = {
     }`,
 }
 
+/** A shape with up to this many corners is placed on the picture by each of them (see Post.onPicture); one with more, by the box round it. */
+const SHAPE_CORNERS = 20000
+
 /** A light that casts shadows, or a thing that casts one, as castersMoved found it: its key, and for a thing where it was (an instanced mesh's instances too). */
 type Caster = { key: number[]; light: boolean; world?: THREE.Matrix4; geometry?: THREE.BufferGeometry; at?: Float32Array | null }
 
@@ -252,6 +258,17 @@ export class Post {
   /** Waits for the picture to rest, for the glass over it to read it again (see glassSettle.ts). */
   private settling = 0
 
+  /** What gives off a light that may change from one picture to the next with nothing else (see relight). */
+  glowing: THREE.Mesh[] = []
+  /** The scene's picture as the last one had it, before the bloom, while something glows (see relight). */
+  private kept: THREE.WebGLRenderTarget | null = null
+  /** The picture in `kept` is that of the scene as it last was (none yet, or a new size: not). */
+  private keptNow = false
+  /** What relight draws again, and what it leaves out, worked out for the picture last drawn whole (see planned). */
+  private plan: { part: THREE.Box2; away: THREE.Object3D[] }[] | null = null
+  /** Whether what see-through things show is filled from the scene's own drawing (see transmission.ts). */
+  private sharing: { ready: () => boolean }
+
   /** Where the scene is drawn (for its shaders to be compiled for it: see warm.ts). */
   get target() {
     return this.drawn
@@ -280,7 +297,7 @@ export class Post {
     this.drawn.storeMultisampledDepthBuffer = false
     this.scene = scene
     // What see-through things show through them is filled from the scene's own opaque things, not drawn again.
-    shareTransmission(gl, scene, this.drawn)
+    this.sharing = shareTransmission(gl, scene, this.drawn)
     // The composer's picture stays in its buffer, for the grade to go over again each frame (see present).
     this.composer.renderToScreen = false
     this.composer.addPass(new RenderPass(scene, camera))
@@ -290,6 +307,16 @@ export class Post {
     this.ao.output = GTAOPass.OUTPUT.Off
     this.ao.needsSwap = false
     this.composer.addPass(this.ao)
+    // The scene's picture kept before the bloom goes over it, while something glows (see relight).
+    const post = this
+    this.composer.addPass(
+      new (class extends Pass {
+        needsSwap = false
+        render(_gl: THREE.WebGLRenderer, _write: THREE.WebGLRenderTarget, read: THREE.WebGLRenderTarget) {
+          post.keep(read)
+        }
+      })(),
+    )
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0, 0, 0)
     this.composer.addPass(this.bloom)
     this.gradeMat = new THREE.RawShaderMaterial({
@@ -354,6 +381,7 @@ export class Post {
   /** The picture's size (CSS px) and device px per CSS px. */
   setSize(w: number, h: number, ratio: number) {
     this.stale = true
+    this.keptNow = false
     this.composer.setPixelRatio(ratio)
     this.composer.setSize(w, h)
     // The occlusion at half the width and height (the composer gave it the whole picture's).
@@ -384,7 +412,7 @@ export class Post {
       const was = o.render.bind(o) as (...a: unknown[]) => unknown
       o.render = ((...a: unknown[]) => time(label, () => was(...a))) as T['render']
     }
-    const names = ['scene', 'occlusion', 'bloom']
+    const names = ['scene', 'occlusion', 'keep', 'bloom']
     this.composer.passes.forEach((p, i) => wrap(p, names[i] ?? `pass ${i}`))
     wrap(this.gl.shadowMap, 'shadows')
     wrap(this.grade, 'grade')
@@ -398,6 +426,7 @@ export class Post {
   }
 
   private draw() {
+    this.plan = null
     // The scene is drawn twice (the picture, then its normals for the occlusion), the shadows the same in
     // both: worked out for the first only, and only when a light or something that casts a shadow has
     // moved since they last were (a camera that moves, a glow that breathes, a card's face, change none:
@@ -435,6 +464,196 @@ export class Post {
     this.smeared = this.gradeMat.uniforms.motion.value > 0
     // A picture sent out again is of a still camera.
     this.gradeMat.uniforms.motion.value = 0
+  }
+
+  /** The scene's picture, just drawn into `from`, kept before the bloom while something glows (see relight). */
+  private keep(from: THREE.WebGLRenderTarget) {
+    if (!this.glowing.length) {
+      this.kept?.dispose()
+      this.kept = null
+      this.keptNow = false
+      return
+    }
+    if (!this.kept || this.kept.width !== from.width || this.kept.height !== from.height) {
+      this.kept?.dispose()
+      this.kept = new THREE.WebGLRenderTarget(from.width, from.height, { type: THREE.HalfFloatType, depthBuffer: false })
+    }
+    this.copy(from, this.kept)
+    this.keptNow = true
+  }
+
+  /** `from`'s picture (its resolved one, if multisampled) into `to`'s, all of it or within `part` (device px), as it is. */
+  private copy(from: THREE.WebGLRenderTarget, to: THREE.WebGLRenderTarget, part?: THREE.Box2) {
+    const gl = this.gl
+    const g = gl.getContext() as WebGL2RenderingContext
+    gl.initRenderTarget(from)
+    gl.initRenderTarget(to)
+    const fb = (t: THREE.WebGLRenderTarget) => (gl.properties.get(t) as { __webglFramebuffer: WebGLFramebuffer }).__webglFramebuffer
+    const [x0, y0, x1, y1] = part ? [part.min.x, part.min.y, part.max.x, part.max.y] : [0, 0, from.width, from.height]
+    // (A copy is cut to the scissor, as drawing is.)
+    gl.state.setScissorTest(false)
+    gl.state.bindFramebuffer(g.READ_FRAMEBUFFER, fb(from))
+    gl.state.bindFramebuffer(g.DRAW_FRAMEBUFFER, fb(to))
+    g.blitFramebuffer(x0, y0, x1, y1, x0, y0, x1, y1, g.COLOR_BUFFER_BIT, g.NEAREST)
+    gl.state.bindFramebuffer(g.READ_FRAMEBUFFER, null)
+    gl.state.bindFramebuffer(g.DRAW_FRAMEBUFFER, null)
+  }
+
+  /**
+   * The picture again where only the light that `glowing` gives off has changed since the last (and what
+   * that light makes of the bloom and the grade): the scene drawn again only within the box round them, into
+   * the last picture as it was kept, then the bloom and the grade over all of it as ever. The same picture as
+   * drawing it all again: the same camera, the same samples, each pixel where it was (what a shader works out
+   * from its place on the screen, as the shadows' noise, comes out the same). Drawn whole instead where that
+   * cannot be so: nothing kept, the camera or anything else moved, one of them behind the camera, or something
+   * see-through over the box that would not be shown as the whole drawing shows it.
+   */
+  relight() {
+    const whole = () => this.render()
+    // (Development only: ?off=relight draws each one whole, to see what this saves.)
+    if (OFF.has('relight') || !this.keptNow || !this.kept || !this.glowing.length) return whole()
+    const cam = this.camera
+    cam.updateMatrixWorld()
+    if (!new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).equals(this.seen)) return whole()
+    const shadows = this.gl.shadowMap
+    if (shadows.needsUpdate || (shadows.autoUpdate && this.castersMoved())) {
+      shadows.needsUpdate = true
+      return whole()
+    }
+    if (this.layoutChanged()) {
+      this.stale = true
+      return whole()
+    }
+    const plan = (this.plan ??= this.planned())
+    if (!plan) return whole()
+    // None of them on the picture: nothing on it changed.
+    if (!plan.length) return
+    const draw = () => {
+      this.redraw(plan)
+      // Then the picture kept, into the composer's other buffer, for the bloom to go over (the kept one stays as it is).
+      if (this.composer.readBuffer === this.drawn) this.composer.swapBuffers()
+      this.copy(this.kept!, this.composer.readBuffer)
+      if (this.bloom.enabled) this.bloom.render(this.gl, this.composer.writeBuffer, this.composer.readBuffer, 0, false)
+      this.send()
+    }
+    if (this.time) this.time('frame', draw)
+    else draw()
+  }
+
+  /**
+   * For relight, while nothing but the light changes: the box on the picture round every glowing thing (device px,
+   * from the foot of it as the buffer counts; drawn again in one go: on a phone's GPU each drawing reads and writes the
+   * whole buffer, however little of it is drawn), and every other thing over none of it, left out as it is drawn again.
+   * Null where the picture is to be drawn whole: one of them behind the camera, or something see-through over that box
+   * where what it shows would not be filled from the scene's own drawing (see transmission.ts: then it is, within the box).
+   */
+  private planned(): { part: THREE.Box2; away: THREE.Object3D[] }[] | null {
+    const size = this.gl.getDrawingBufferSize(new THREE.Vector2())
+    const part = new THREE.Box2()
+    for (const m of this.glowing) {
+      if (!m.visible) continue
+      const r = this.onPicture(m, size, true)
+      if (r === undefined) return null
+      if (r) part.union(r)
+    }
+    if (part.isEmpty()) return []
+    const away: THREE.Object3D[] = []
+    let whole = false
+    this.scene.traverseVisible((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh || o.children.length || this.glowing.includes(m)) return
+      const clear = (Array.isArray(m.material) ? m.material : [m.material]).some((mat) => (mat as THREE.MeshPhysicalMaterial).transmission > 0)
+      const at = this.onPicture(m, size, clear)
+      if (at === null || (at !== undefined && !part.intersectsBox(at))) away.push(m)
+      else if (clear && !this.sharing.ready()) whole = true
+    })
+    return whole ? null : [{ part, away }]
+  }
+
+  /**
+   * The scene drawn again within each part (device px) only, without what is over none of it, into the picture kept. Each
+   * is cleared and drawn as the whole picture is; what see-through things show is filled within it alone (the rest of it
+   * is as the last picture had it).
+   */
+  private redraw(plan: { part: THREE.Box2; away: THREE.Object3D[] }[]) {
+    const gl = this.gl
+    const t = this.drawn
+    const shadows = gl.shadowMap
+    const auto = shadows.autoUpdate
+    const autoClear = gl.autoClear
+    const was = gl.getRenderTarget()
+    shadows.autoUpdate = false
+    shadows.needsUpdate = false
+    gl.autoClear = true
+    t.scissorTest = true
+    try {
+      for (const { part, away } of plan) {
+        t.scissor.set(part.min.x, part.min.y, part.max.x - part.min.x, part.max.y - part.min.y)
+        for (const o of away) o.visible = false
+        try {
+          for (let i = 0; i < LOAD; i++) {
+            gl.setRenderTarget(t)
+            gl.render(this.scene, this.camera)
+          }
+        } finally {
+          for (const o of away) o.visible = true
+        }
+        this.copy(t, this.kept!, part)
+      }
+    } finally {
+      t.scissorTest = false
+      t.scissor.set(0, 0, t.width, t.height)
+      gl.autoClear = autoClear
+      shadows.autoUpdate = auto
+      gl.setRenderTarget(was)
+    }
+  }
+
+  /**
+   * Where a mesh is on the picture: a box of whole device px, from the foot of the buffer as it counts, with a
+   * pixel more all round (its edge's samples); null: none of it on the picture; undefined: not known (some of it behind the camera).
+   */
+  private onPicture(m: THREE.Mesh, size: THREE.Vector2, close = false): THREE.Box2 | null | undefined {
+    const g = m.geometry
+    if (!g.boundingBox) g.computeBoundingBox()
+    if (!g.boundingSphere) g.computeBoundingSphere()
+    m.updateWorldMatrix(true, false)
+    const out = new THREE.Box2()
+    const p = new THREE.Vector3()
+    const put = (q: THREE.Vector3) => {
+      q.applyMatrix4(this.camera.matrixWorldInverse)
+      if (q.z >= 0) return false
+      q.applyMatrix4(this.camera.projectionMatrix)
+      out.expandByPoint(new THREE.Vector2(((q.x + 1) / 2) * size.x, ((q.y + 1) / 2) * size.y))
+      return true
+    }
+    const done = () => {
+      out.min.set(Math.max(0, Math.floor(out.min.x) - 1), Math.max(0, Math.floor(out.min.y) - 1))
+      out.max.set(Math.min(size.x, Math.ceil(out.max.x) + 1), Math.min(size.y, Math.ceil(out.max.y) + 1))
+      return out.min.x >= out.max.x || out.min.y >= out.max.y ? null : out
+    }
+    // Where it is in the world: `close`, each corner of its shape (not too many of them: the picture of a box round it is
+    // a good deal more than it covers, and two things side by side would seem to be over each other); otherwise the
+    // box round it, or an instanced mesh's, the box round all its instances' (each one's sphere).
+    const inst = m as THREE.InstancedMesh
+    const at = g.attributes.position as THREE.BufferAttribute | undefined
+    if (close && !inst.isInstancedMesh && at && at.count <= SHAPE_CORNERS) {
+      for (let i = 0; i < at.count; i++) if (!put(p.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld))) return undefined
+      return done()
+    }
+    const b = new THREE.Box3()
+    if (inst.isInstancedMesh) {
+      if (!inst.count) return null
+      const one = new THREE.Matrix4()
+      const s = new THREE.Sphere()
+      const box = new THREE.Box3()
+      for (let i = 0; i < inst.count; i++) {
+        inst.getMatrixAt(i, one)
+        b.union(s.copy(g.boundingSphere!).applyMatrix4(one.premultiply(m.matrixWorld)).getBoundingBox(box))
+      }
+    } else b.copy(g.boundingBox!).applyMatrix4(m.matrixWorld)
+    for (let k = 0; k < 8; k++) if (!put(p.set(k & 1 ? b.max.x : b.min.x, k & 2 ? b.max.y : b.min.y, k & 4 ? b.max.z : b.min.z))) return undefined
+    return done()
   }
 
   /**
@@ -677,6 +896,7 @@ export class Post {
 
   dispose() {
     clearTimeout(this.settling)
+    this.kept?.dispose()
     this.depth?.dispose()
     this.depthOnly.dispose()
     this.ao.dispose()

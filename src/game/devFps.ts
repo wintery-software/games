@@ -2,7 +2,7 @@
 // on a real phone: once a second, that second's frames a second, and over the last ten seconds the
 // average, the slowest and fastest quarter second, and the 1% low (the rate over the slowest hundredth of the
 // frames: what a stutter shows in). Wherever the dev panel is (DEV_PANEL), shown
-// unless turned off in the panel (kept on the device). With `?off=ao,bloom,shadows,msaa,grain` the
+// unless turned off in the panel (kept on the device). With `?off=ao,bloom,shadows,msaa,grain,relight` the
 // camera's passes named are left out (see post.ts), to see what each costs there. Never on the site.
 
 import { DEV_PANEL } from './devTools'
