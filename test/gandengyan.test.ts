@@ -322,6 +322,14 @@ describe('the skill cards', () => {
     expect(r.dir).toBe(-1)
     play(r, 0, '5')
     expect(r.turn).toBe(2)
+    expect(r.snap().inForce).toEqual(['rewind'])
+    // Till the trick is swept: then the usual way round again, and told.
+    r.drain()
+    r.pass(2)
+    r.pass(1)
+    expect(r.dir).toBe(1)
+    expect(r.snap().inForce).toEqual([])
+    expect(r.drain().some((e) => e.kind === 'expire' && e.note?.skill === 'rewind')).toBe(true)
   })
 
   test('法则崩坏 lasts the turn', () => {

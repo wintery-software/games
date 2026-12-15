@@ -119,7 +119,7 @@ export function effectText(a: Pick<Ability, 'verb' | 'who' | 'n'>) {
     case 'noDraw':
       return who === 'you' ? '不摸牌' : `${whom}不摸牌`
     case 'reverse':
-      return '反转出牌顺序。双人对局时，下家跳过下回合'
+      return '直到本轮结束，反转出牌顺序。双人对局时，改为下家跳过下回合'
     case 'passHands':
       return '所有玩家将手牌交予下家'
     case 'leeway':

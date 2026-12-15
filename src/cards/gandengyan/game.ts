@@ -126,9 +126,10 @@ export type Snap = {
  * dealt (`deal`); a spell cast or a minion called (`cast`), a secret set down (`hide`) or sprung (`reveal`), a
  * skill's doing that moves no card (`effect`); a play, a pass, a turn missed (`skip`); cards drawn (`draw`),
  * handed on (`give`) or thrown away (`discard`); a minion struck (`hit`) or gone (`die`); the trick's cards
- * swept away (`sweep`), the discards shuffled to draw from again (`shuffle`), and the end (`settle`).
+ * swept away (`sweep`), a card's rule or reversal over (`expire`), the discards shuffled to draw from again
+ * (`shuffle`), and the end (`settle`).
  */
-export type EventKind = 'seat' | 'size' | 'clear' | 'deal' | 'cast' | 'hide' | 'reveal' | 'effect' | 'play' | 'pass' | 'skip' | 'draw' | 'give' | 'discard' | 'hit' | 'die' | 'sweep' | 'shuffle' | 'turn' | 'settle'
+export type EventKind = 'seat' | 'size' | 'clear' | 'deal' | 'cast' | 'hide' | 'reveal' | 'effect' | 'expire' | 'play' | 'pass' | 'skip' | 'draw' | 'give' | 'discard' | 'hit' | 'die' | 'sweep' | 'shuffle' | 'turn' | 'settle'
 
 /** Whom a step happened to (`seat`), the skill card behind it (`skill`, and its id, `card`), whose card that was (`by`), and how many cards. */
 export type Note = { seat: number; skill?: SkillKey; card?: number; by?: number; n?: number }
@@ -355,7 +356,13 @@ export type TableState = {
 }
 
 /** A card's rule in force, and till when: the end of the turn it was cast in, or, lasting, its caster's next turn. */
-export type InForce = { skill: SkillKey; caster: number; isLasting: boolean }
+export type InForce = {
+  skill: SkillKey
+  caster: number
+  isLasting: boolean
+  /** It lasts till the trick is swept, not by turns (a reversal of the order of play). */
+  isTrick?: boolean
+}
 
 export type TableOptions = {
   rnd?: () => number
@@ -719,13 +726,13 @@ export class Table {
       const s = this.turn
       this.hasCast = false
       // The rules cast for a turn end with it.
-      this.inForce = this.inForce.filter((e) => e.isLasting)
+      this.expire((e) => !e.isLasting)
       if (this.lead === s) {
         this.endTrick(s)
         if (this.phase !== 'play') return
       }
       // The lasting rules its player cast end as their turn comes round again.
-      this.inForce = this.inForce.filter((e) => e.caster !== s)
+      this.expire((e) => e.caster === s && !e.isTrick)
       if (!this.skips[s]) {
         // What its minions do as their player's turn starts.
         for (const m of [...this.boards[s]]) if (SKILLS[m.skill].timing === 'turnStart') this.act(m.skill, s, -1, m.id)
@@ -748,6 +755,11 @@ export class Table {
     for (let t = 0; t < SEATS; t++) this.clearPlayed(t)
     this.lead = -1
     this.emit('sweep', { seat: winner })
+    // The order of play, turned round for the trick, goes back.
+    if (this.inForce.some((e) => e.isTrick)) {
+      this.dir = 1
+      this.expire((e) => !!e.isTrick)
+    }
     for (const o of this.others(winner)) this.strike(o, { by: winner })
     for (const t of this.from(winner)) for (const m of [...this.boards[t]]) if (SKILLS[m.skill].timing === 'trickEnd') this.act(m.skill, t, -1, m.id)
     const spared = this.spared
@@ -774,6 +786,14 @@ export class Table {
 
   private has(s: number, skill: SkillKey) {
     return this.secrets[s].some((c) => c.skill === skill)
+  }
+
+  /** The cards in force that `isOver` picks taken out, each told (`expire`). */
+  private expire(isOver: (e: InForce) => boolean) {
+    const over = this.inForce.filter(isOver)
+    if (!over.length) return
+    this.inForce = this.inForce.filter((e) => !isOver(e))
+    for (const e of over) this.emit('expire', { seat: e.caster, skill: e.skill })
   }
 
   /** Whether seat `actor` is whom a card of seat h's condition watches. */
@@ -842,10 +862,15 @@ export class Table {
     }
     switch (a.verb) {
       case 'reverse':
-        // (Two at the table: the other misses a turn instead.)
+        // Till the trick is swept. (Two at the table: the other misses a turn instead.)
         if (this.size === 2) this.skips[this.next(o)]++
-        else this.dir = this.dir === 1 ? -1 : 1
+        else {
+          this.dir = this.dir === 1 ? -1 : 1
+          this.inForce = [...this.inForce.filter((e) => e.skill !== skill), { skill, caster: o, isLasting: true, isTrick: true }]
+        }
         this.emit('effect', { seat: o, skill, card })
+        // Turned round twice, it goes the usual way again.
+        if (this.dir === 1) this.expire((e) => !!e.isTrick)
         return
       case 'passHands': {
         // Each hand to the next of these players, the way play goes.
