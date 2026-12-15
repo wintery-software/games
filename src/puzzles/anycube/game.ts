@@ -342,13 +342,12 @@ export function move(b: Board, at: number, dir: Direction, s: State = START_STAT
         steps.push({ kind: 'drop', x, z, y: -VOID_DEPTH })
         return end('fell', -1)
       }
-      if (h < top && !(hopped && h === y)) {
+      if (h < top) {
         steps.push({ kind: 'drop', x, z, y: h })
         dropped = true
-      } else if (hopped && h === y) {
-        // Over a spring onto a column as high as the one it left: down onto it, and on.
-        steps.push({ kind: 'drop', x, z, y: h })
       }
+      // Off a spring: it lands on the next column, and stops there as on landing from a drop.
+      if (hopped) dropped = true
       y = h
     }
     let cell = x + z * b.w
