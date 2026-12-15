@@ -631,7 +631,7 @@ function take(gl: WebGL2RenderingContext, p: Picture, x: number, y: number, w: n
 }
 
 /** Where a scene draws one glass, in device px of its picture (top down), and the sizes of its pictures. */
-type Placed = { it: Item; x: number; y: number; w: number; h: number; px: number; reach: number; aw: number; ah: number; unit: number }
+type Placed = { it: Item; x: number; y: number; w: number; h: number; px: number; reach: number; aw: number; ah: number; unit: number; /** What of it is drawn (from its bottom left). */ shown: [number, number, number, number] }
 
 /** What surrounds a glass, for its rim: the scene's picture, the other glass over it (as last drawn), and the page beside it. */
 function surround(gl: WebGL2RenderingContext, g: Gpu, to: Picture, p: Placed, all: Placed[], scene: HTMLCanvasElement, bh: number) {
@@ -773,6 +773,7 @@ function drawScene(s: Scene) {
       reach,
       aw: Math.max(2, Math.ceil((it.box.w / it.scale + 2 * reach) * AROUND_SCALE)),
       ah: Math.max(2, Math.ceil((it.box.h / it.scale + 2 * reach) * AROUND_SCALE)),
+      shown: [0, 0, 0, 0],
     })
   }
   // First what every glass reads, all of it from the scene's picture alone (no glass on it yet).
@@ -829,7 +830,7 @@ function drawScene(s: Scene) {
     // Only where the kit's frame is anything but empty (its scissor), at this pixel size.
     const f = p.px / kitPx
     const sc = p.it.frame.scissor
-    const box = sc ? [Math.floor(sc[0] * f), Math.floor(sc[1] * f), 0, 0] : [0, 0, p.w, p.h]
+    const box: Placed['shown'] = sc ? [Math.floor(sc[0] * f), Math.floor(sc[1] * f), 0, 0] : [0, 0, p.w, p.h]
     if (sc) {
       box[2] = Math.min(p.w, Math.ceil((sc[0] + sc[2]) * f)) - box[0]
       box[3] = Math.min(p.h, Math.ceil((sc[1] + sc[3]) * f)) - box[1]
@@ -838,10 +839,23 @@ function drawScene(s: Scene) {
     gl.scissor(box[0], box[1], box[2], box[3])
     gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0])
     gl.drawArrays(gl.TRIANGLES, 0, 3)
-    // Over the scene, as the page lays the kit's canvas over it.
+    p.shown = box
+    gl.disable(gl.SCISSOR_TEST)
+  }
+  // Last all of them over the scene, as the page lays the kit's canvases over it: one pass over the scene's picture,
+  // which a phone's GPU would otherwise store and load whole for every glass.
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+  gl.useProgram(g.copy)
+  gl.activeTexture(gl.TEXTURE0)
+  gl.enable(gl.SCISSOR_TEST)
+  gl.enable(gl.BLEND)
+  gl.blendEquation(gl.FUNC_ADD)
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+  for (const p of placed) {
+    const own = g.of.get(p.it.cv)!
+    const box = p.shown
     const ox = p.x
     const oy = bh - p.y - p.h
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.viewport(ox, oy, p.w, p.h)
     let [x0, y0, x1, y1] = [ox + box[0], oy + box[1], ox + box[0] + box[2], oy + box[1] + box[3]]
     const c = p.it.clip
@@ -852,22 +866,17 @@ function drawScene(s: Scene) {
       y1 = Math.min(y1, bh - Math.round((c.top - R.top) * k))
     }
     gl.scissor(x0, y0, Math.max(0, x1 - x0), Math.max(0, y1 - y0))
-    gl.enable(gl.BLEND)
-    gl.blendEquation(gl.FUNC_ADD)
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-    gl.useProgram(g.copy)
     gl.uniform2f(g.copyAt, ox, oy)
     gl.uniform1f(g.copyAlpha, p.it.opacity)
-    gl.activeTexture(gl.TEXTURE0)
     gl.bindTexture(gl.TEXTURE_2D, own.out!.tex)
     gl.drawArrays(gl.TRIANGLES, 0, 3)
-    gl.disable(gl.BLEND)
-    gl.disable(gl.SCISSOR_TEST)
     if (p.it.cv.style.visibility !== 'hidden') {
       ours.add(p.it.cv)
       p.it.cv.style.visibility = 'hidden'
     }
   }
+  gl.disable(gl.BLEND)
+  gl.disable(gl.SCISSOR_TEST)
   // Pictures of glass this scene no longer draws.
   for (const [cv, own] of g.of)
     if (!s.items.some((it) => it.cv === cv)) {
