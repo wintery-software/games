@@ -16,7 +16,7 @@ import { useSettings } from '@/components/useSettings'
 import type { Direction } from '@/puzzles/anycube/game'
 import { type Lesson, forgetLessons, learned, lessonsAgain, lessonsFor } from '@/puzzles/anycube/lessons'
 import { LEVELS, loadProgress, passed, reached } from '@/puzzles/anycube/levels'
-import { playSound, setSound } from '@/puzzles/anycube/sound'
+import { setSound } from '@/puzzles/anycube/sound'
 import type { Stage } from '@/puzzles/anycube/stage'
 import { anycubeTuning } from '@/puzzles/anycube/tuning'
 import { CHAPTER_LEVELS, WORLDS, worldOf } from '@/puzzles/anycube/worlds'
@@ -44,12 +44,7 @@ const KEYS: Record<string, [number, number]> = {
   KeyD: [1, 0],
 }
 
-/** The seconds left from which the clock ticks, and is red. */
-const HURRY_S = 10
-
 const DEV_CONFIG: DevConfig = { tunables: [anycubeTuning] }
-
-const clockText = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 
 /** The level to begin on: the first asked for (?level=1), or on from where the player was. */
 function startLevel() {
@@ -71,8 +66,6 @@ export default function Anycube() {
   heldNow.current = picking || lessons.length > 0
   const pickingNow = useRef(picking)
   pickingNow.current = picking
-  /** A timed level's seconds left, once it has come in (null: not timed, or not yet). */
-  const [left, setLeft] = useState<number | null>(null)
   const sideways = useLandscapePhone()
   const [{ effects }] = useSettings()
   useEffect(() => setSound(effects), [effects])
@@ -96,7 +89,6 @@ export default function Anycube() {
     const fresh = pickingNow.current ? [] : lessonsFor(LEVELS, now.current.level)
     if (fresh.length) setLessons(fresh)
     deadline.current = seconds && !heldNow.current && !fresh.length ? performance.now() + seconds * 1000 : null
-    setLeft(seconds ?? null)
   }, [])
 
   const onRest = useCallback(({ moves, won }: { moves: number; won: boolean }) => {
@@ -106,33 +98,24 @@ export default function Anycube() {
     passed(loadProgress(), i, moves)
     deadline.current = null
     paused.current = null
-    setLeft(null)
     if (i + 1 >= LEVELS.length) return go('/puzzles/')
     setLevel(i + 1)
     stage.current?.setLevel(LEVELS[i + 1], i + 1)
   }, [])
 
-  // A timed level's clock: the seconds left shown, ticking at the end, the black hole hungrier, and at none the level lost.
+  // A timed level's clock, not shown: the lava welling up and the black hole hungrier as it runs, and at none the lava over all.
   useEffect(() => {
     let raf = 0
-    let shown = -1
     const loop = () => {
       raf = requestAnimationFrame(loop)
       const end = deadline.current
       const seconds = LEVELS[now.current.level].seconds
       if (end === null || !seconds) return
       const ms = end - performance.now()
-      const s = Math.max(0, Math.ceil(ms / 1000))
-      if (s !== shown) {
-        shown = s
-        setLeft(s)
-        if (s <= HURRY_S && s > 0) playSound('tick', 1 - s / HURRY_S)
-      }
       stage.current?.setUrgency(1 - Math.max(0, ms) / (seconds * 1000))
       if (ms <= 0) {
         deadline.current = null
-        stage.current?.setUrgency(0)
-        stage.current?.lose()
+        stage.current?.flood()
       }
     }
     raf = requestAnimationFrame(loop)
@@ -148,7 +131,6 @@ export default function Anycube() {
     now.current.level = i
     deadline.current = null
     paused.current = null
-    setLeft(null)
     stage.current?.setLevel(LEVELS[i], i)
   }
   /** The card in front shown: the next, or the clock started (or going on) once none is left. */
@@ -165,13 +147,16 @@ export default function Anycube() {
     const seconds = LEVELS[now.current.level].seconds
     if (seconds && deadline.current === null) deadline.current = performance.now() + seconds * 1000
   }
+  /** The level's clock stopped (while something from the settings is up). */
+  const pause = () => {
+    if (deadline.current === null) return
+    paused.current = Math.max(0, deadline.current - performance.now())
+    deadline.current = null
+  }
   /** Lessons shown from the settings, the level's clock stopped while they show. */
   const teach = (shown: Lesson[]) => {
     if (!shown.length) return
-    if (deadline.current !== null) {
-      paused.current = Math.max(0, deadline.current - performance.now())
-      deadline.current = null
-    }
+    pause()
     setLessons(shown)
   }
   /** The settings' 查看教学: this level's lessons again. */
@@ -354,19 +339,15 @@ export default function Anycube() {
       </GlassButtonGroup>
     </div>
   )
-  const hurry = left !== null && left <= HURRY_S
-  const clock = left !== null && <span className={`tabular-nums ${hurry ? 'text-red-600 dark:text-red-400' : ''}`}>{clockText(left)}</span>
   const world = worldOf(level).name
   const where = (
     <GlassCard className="pointer-events-none flex h-10 items-center gap-2 rounded-full px-4 text-[15px] font-semibold whitespace-nowrap" aria-live="polite">
       <span>{`${world} · 世界线 ${level + 1}`}</span>
-      {clock}
     </GlassCard>
   )
   const whereSideways = (
     <GlassCard className="pointer-events-none flex flex-col items-center gap-0.5 rounded-[24px] px-2 py-2 text-[15px] font-semibold" aria-label={`${world} · 世界线 ${level + 1}`}>
       <span className="tabular-nums">{level + 1}</span>
-      {clock && <span className="text-[13px]">{clock}</span>}
     </GlassCard>
   )
 
@@ -382,7 +363,10 @@ export default function Anycube() {
       bottomLeft={{ upright: home, sideways: home }}
       menu={
         <>
-          <GlassMenuItem value="choose" onSelect={() => setChoosing(true)}>
+          <GlassMenuItem value="choose" onSelect={() => {
+              pause()
+              setChoosing(true)
+            }}>
             选择你的 Cubico
           </GlassMenuItem>
           <GlassMenuItem value="showLessons" onSelect={showLessons}>
@@ -405,7 +389,12 @@ export default function Anycube() {
       </div>
       {picker}
       {teacher}
-      <AnycubeCubico open={choosing} onClose={() => setChoosing(false)} onChoose={(skin) => stage.current?.setSkin(skin)} />
+      <AnycubeCubico open={choosing} onClose={() => {
+          setChoosing(false)
+          if (paused.current === null) return
+          deadline.current = performance.now() + paused.current
+          paused.current = null
+        }} onChoose={(skin) => stage.current?.setSkin(skin)} />
     </GameBase>
   )
 }

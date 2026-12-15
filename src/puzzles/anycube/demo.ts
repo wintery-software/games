@@ -45,12 +45,21 @@ const AGAIN_MS = 1400
 
 /**
  * A lesson's little board played by itself, over and over: each thing done shown by `cue` first (a finger's stroke),
- * then done; once all is done (or the head lost, or won), the board set out again. `onRest` and `onBegin` are the
- * stage's.
+ * then done; once all is done (or the head lost, or won), the board set out again. A timed one's lava wells up as its
+ * seconds go, and over all at the end, which sets it out again. `onRest` and `onBegin` are the stage's.
  */
 export function lessonPlay(stage: Stage, demo: LessonDemo, index: number, cue: (a: Action) => void) {
   let i = 0
   let timer = 0
+  const seconds = demo.level.seconds ?? 0
+  let raf = 0
+  let end = 0
+  const rise = () => {
+    const k = 1 - (end - performance.now()) / (seconds * 1000)
+    stage.setUrgency(k)
+    if (k >= 1) return stage.flood()
+    raf = requestAnimationFrame(rise)
+  }
   const later = (ms: number, fn: () => void) => {
     clearTimeout(timer)
     timer = window.setTimeout(fn, ms)
@@ -61,7 +70,8 @@ export function lessonPlay(stage: Stage, demo: LessonDemo, index: number, cue: (
   }
   const next = () => {
     const a = demo.way[i++]
-    if (a === undefined) return later(AGAIN_MS, again)
+    // (A timed one waits for its lava.)
+    if (a === undefined) return seconds ? undefined : later(AGAIN_MS, again)
     cue(a)
     later(CUE_MS, () => {
       stage.act(a)
@@ -73,6 +83,10 @@ export function lessonPlay(stage: Stage, demo: LessonDemo, index: number, cue: (
   return {
     onBegin() {
       i = 0
+      if (!seconds) return
+      cancelAnimationFrame(raf)
+      end = performance.now() + seconds * 1000
+      raf = requestAnimationFrame(rise)
     },
     onRest(won: boolean) {
       if (won) return again()
@@ -80,6 +94,7 @@ export function lessonPlay(stage: Stage, demo: LessonDemo, index: number, cue: (
     },
     stop() {
       clearTimeout(timer)
+      cancelAnimationFrame(raf)
     },
   }
 }

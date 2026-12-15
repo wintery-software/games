@@ -58,6 +58,8 @@ const MOTES_FROM = 230
 const SWALLOW_ZOOM = 1.5
 /** How bright the lava sea glows (a factor on its colour: over 1, brighter than white, for the bloom). */
 const LAVA_GLOW = 2.2
+/** A timed level's time up: how long the lava takes to well up over everything. */
+const FLOOD_MS = 900
 /** The portals' colours, a pair each. */
 const PORTAL_COLORS = ['#38bdf8', '#e879f9']
 
@@ -750,7 +752,9 @@ export class Stage {
     this.after = null
     this.anims = []
     this.clearShards()
-    this.makeLava(!!b.lava || this.world.below === 'lava')
+    this.urgency = 0
+    // (A timed level's lava wells up from the deep as its time runs out.)
+    this.makeLava(!!b.lava || this.world.below === 'lava' || !!level.seconds)
     // (Begun again after a loss: the columns already made are only set back, by standReady.)
     if (!(atOnce && this.builtFor === level)) this.buildBoard(b)
     this.builtFor = level
@@ -937,18 +941,34 @@ export class Stage {
   /** The lava where the moves made have it: up to its height, and creeping on towards the next. */
   private setLava(atOnce: boolean) {
     const b = this.board!
-    if (!this.lava) return
+    if (!this.lava || this.isRising()) return this.putLava(this.risenTo())
     const level = b.lava ? lavaLevel(b, this.state) : 0
     const creep = b.lava?.every ? (this.state.moves % b.lava.every) / b.lava.every : 0
     const y = b.lava ? (level - 0.5 + creep * 0.3) * CELL : BELOW_Y
     const from = this.lavaY
+    if (atOnce) this.putLava(y)
+    else this.animate(900, (k) => this.putLava(from + (y - from) * easeInOut(k)))
+  }
+
+  private putLava(y: number) {
     this.lavaY = y
-    const put = (v: number) => {
-      this.lava!.position.y = v
-      this.lavaLight.position.set(0, v + 2, 0)
-    }
-    if (atOnce) put(y)
-    else this.animate(900, (k) => put(from + (y - from) * easeInOut(k)))
+    if (!this.lava) return
+    this.lava.position.y = y
+    this.lavaLight.position.set(0, y + 2, 0)
+  }
+
+  /** Whether the lava is a timed level's, rising with its time. */
+  private isRising() {
+    return !!this.level?.seconds && !this.board?.lava
+  }
+
+  /** A timed level's lava, as far up as the time gone has it: from the columns' feet, in the deep, to just under the lowest top. */
+  private risenTo() {
+    const b = this.board!
+    let low = Infinity
+    for (const h of b.heights) if (h >= 0) low = Math.min(low, h)
+    const top = (low - 0.6) * CELL
+    return FOOT_Y + (top - FOOT_Y) * Math.pow(this.urgency, 0.8)
   }
 
   /** A bit of light setting off toward the black hole, from somewhere round it. */
@@ -1470,7 +1490,7 @@ export class Stage {
           endRun()
           const to = this.headAt(s.x, s.z, s.y)
           if (s.y <= -VOID_DEPTH + 1) {
-            const burning = !!this.lava
+            const burning = !!this.lava && this.lavaY >= BELOW_Y
             // Over the edge: the wind as it goes, and the picture going black in big pixels as it falls.
             ev(() => {
               this.o.onSound?.(burning ? 'burn' : 'fall')
@@ -1863,10 +1883,26 @@ export class Stage {
     this.lost()
   }
 
-  /** How near the time is to running out (0–1): the black hole growing hungrier. */
+  /** How near the time is to running out (0–1): the black hole growing hungrier, the lava welling up. */
   setUrgency(k: number) {
     this.urgency = Math.max(0, Math.min(1, k))
     this.lightWorld()
+    if (this.isRising()) this.putLava(this.risenTo())
+  }
+
+  /** A timed level's time up: the lava wells up over everything, and the level is lost. */
+  flood() {
+    if (!this.board || this.changing || this.won) return
+    this.legs = []
+    this.after = null
+    const b = this.board
+    let high = 0
+    for (const h of b.heights) high = Math.max(high, h)
+    const from = this.lavaY
+    const to = (high + 2) * CELL
+    this.o.onSound?.('burn')
+    this.animate(FLOOD_MS, (k) => this.putLava(from + (to - from) * k * k))
+    this.lost(FLOOD_MS * 0.7)
   }
 
   /** The way on the board a stroke across the screen (`dx`, `dy`: CSS px, y down) goes, as the camera sees it. */
