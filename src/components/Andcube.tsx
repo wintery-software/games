@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Refresh01Icon, RotateCcwSquareIcon, RotateCwSquareIcon, Undo02Icon } from '@hugeicons/core-free-icons'
+import { Refresh01Icon, RotateCcwSquareIcon, RotateCwSquareIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import AndcubeCanvas from '@/components/AndcubeCanvas'
@@ -46,7 +46,6 @@ export default function Andcube() {
   const stage = useRef<Stage | null>(null)
   // Where the player last was: the last level open to them. (A game is made only in the browser: App.tsx.)
   const [level, setLevel] = useState(() => loadProgress().open - 1)
-  const [moves, setMoves] = useState(0)
   /** A timed level's seconds left, once it has come in (null: not timed, or not yet). */
   const [left, setLeft] = useState<number | null>(null)
   const sideways = useLandscapePhone()
@@ -66,11 +65,9 @@ export default function Andcube() {
     const seconds = LEVELS[now.current.level].seconds
     deadline.current = seconds ? performance.now() + seconds * 1000 : null
     setLeft(seconds ?? null)
-    setMoves(0)
   }, [])
 
   const onRest = useCallback(({ moves, won }: { moves: number; won: boolean }) => {
-    setMoves(moves)
     if (!won) return
     // Passed: on to the next level, or after the last back to the puzzles.
     const i = now.current.level
@@ -79,7 +76,6 @@ export default function Andcube() {
     setLeft(null)
     if (i + 1 >= LEVELS.length) return go('/puzzles/')
     setLevel(i + 1)
-    setMoves(0)
     stage.current?.setLevel(LEVELS[i + 1], i + 1)
   }, [])
 
@@ -120,7 +116,6 @@ export default function Andcube() {
       if (!s) return
       const way = KEYS[e.code]
       if (way) send(s.directionOf(way[0], way[1]))
-      else if (e.code === 'KeyZ' || e.code === 'Backspace') s.undo()
       else if (e.code === 'KeyR') s.restart()
       else if (e.code === 'KeyQ') s.turn(-1)
       else if (e.code === 'KeyE') s.turn(1)
@@ -181,14 +176,9 @@ export default function Andcube() {
   )
 
   const round = 'w-12 !px-0'
-  const undo = <GlassButton size="lg" material="clear" className={round} icon={<HugeiconsIcon icon={Undo02Icon} />} aria-label="撤销" disabled={!moves} onClick={() => stage.current?.undo()} />
-  const restart = <GlassButton size="lg" material="clear" className={round} icon={<HugeiconsIcon icon={Refresh01Icon} />} aria-label="重来" onClick={() => stage.current?.restart()} />
-  const turns = (
-    <>
-      <GlassButton size="lg" material="clear" className={round} icon={<HugeiconsIcon icon={RotateCcwSquareIcon} />} aria-label="向左转" onClick={() => stage.current?.turn(-1)} />
-      <GlassButton size="lg" material="clear" className={round} icon={<HugeiconsIcon icon={RotateCwSquareIcon} />} aria-label="向右转" onClick={() => stage.current?.turn(1)} />
-    </>
-  )
+  const restart = <GlassButton size="md" material="clear" className="w-10 !px-0" icon={<HugeiconsIcon icon={Refresh01Icon} />} aria-label="重来" onClick={() => stage.current?.restart()} />
+  const turnLeft = <GlassButton size="lg" material="clear" className={round} icon={<HugeiconsIcon icon={RotateCcwSquareIcon} />} aria-label="向左转" onClick={() => stage.current?.turn(-1)} />
+  const turnRight = <GlassButton size="lg" material="clear" className={round} icon={<HugeiconsIcon icon={RotateCwSquareIcon} />} aria-label="向右转" onClick={() => stage.current?.turn(1)} />
   const hurry = left !== null && left <= HURRY_S
   const clock = left !== null && <span className={`tabular-nums ${hurry ? 'text-red-600 dark:text-red-400' : ''}`}>{clockText(left)}</span>
   const world = worldOf(level).name
@@ -210,9 +200,11 @@ export default function Andcube() {
       dev={DEV_CONFIG}
       inGame={null}
       top={{ upright: where, sideways: whereSideways }}
-      bottomLeft={{ upright: undo, sideways: undo }}
-      bottom={{ upright: <div className="flex items-center gap-2">{turns}</div>, sideways: turns }}
-      bottomRight={{ upright: restart, sideways: restart }}
+      // (Up in the top bar, the player asked: at the foot, by the turns, it was too easily hit.)
+      topRight={{ upright: restart, sideways: restart }}
+      // The view turned from the foot's two corners, the left one to the left.
+      bottomLeft={{ upright: turnLeft, sideways: turnLeft }}
+      bottomRight={{ upright: turnRight, sideways: turnRight }}
     >
       <div className="relative h-dvh overflow-hidden bg-black" onPointerDown={onDown} onPointerMove={onMove}>
         <AndcubeCanvas onReady={onReady} onRest={onRest} onBegin={onBegin} insets={insets} label="andcube" />
