@@ -85,9 +85,10 @@ export type Snap = {
   size: number
   /** Each seat's hand: its playing cards, largest first, then its skill cards. */
   hands: TableCard[][]
-  /** How many cards are left to draw, and how many lie discarded. */
+  /** How many cards are left to draw. */
   deck: number
-  pile: number
+  /** The cards discarded, face up, the last on top. */
+  pile: Piece[]
   /** Each seat's last play this trick (null: nothing yet). */
   played: (Played | null)[]
   /** Each seat's minions, the first to come first. */
@@ -418,7 +419,7 @@ export class Table {
       size: this.size,
       hands: this.hands.map((h) => h.map((card) => ({ card, up: true }))),
       deck: this.deck.length,
-      pile: this.pile.length,
+      pile: this.pile,
       played: this.played,
       boards: this.boards,
       secrets: this.secrets.map((list) => list.map((card) => ({ card, up: false }))),

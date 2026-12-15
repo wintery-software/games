@@ -58,30 +58,30 @@
       "multipleOf": 5
     },
     "elevation": {
-      "description": "镜头 · 俯角 (弧度)（默认 1.02）",
+      "description": "镜头 · 俯角 · 最低 (弧度)（默认 0.95）",
       "type": "number",
       "minimum": 0.5,
       "maximum": 1.5,
       "multipleOf": 0.01
     },
     "elevationTall": {
-      "description": "镜头 · 竖屏 · 俯角 (弧度)（默认 1.36）",
+      "description": "镜头 · 俯角 · 最高 (弧度)（默认 1.2）",
       "type": "number",
       "minimum": 0.5,
       "maximum": 1.5,
       "multipleOf": 0.01
     },
     "elevationLow": {
-      "description": "镜头 · 横屏 · 俯角 (弧度)（默认 1.1）",
+      "description": "镜头 · 横屏 · 俯角 · 最低 (弧度)（默认 0.78）",
       "type": "number",
       "minimum": 0.5,
       "maximum": 1.5,
       "multipleOf": 0.01
     },
     "fov": {
-      "description": "镜头 · 视场角 (度)（默认 38）",
+      "description": "镜头 · 视场角 (度)（默认 26）",
       "type": "number",
-      "minimum": 20,
+      "minimum": 15,
       "maximum": 70,
       "multipleOf": 1
     },
