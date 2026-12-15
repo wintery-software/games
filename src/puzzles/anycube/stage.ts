@@ -1158,11 +1158,14 @@ export class Stage {
     const across = 3
     const step = (CELL - GAP) / across
     const geo = new THREE.BoxGeometry(1, 1, 1)
+    // (The pieces' own stone, to fade: gone within a second, the player asked.)
+    const stone = this.materials.brittle.clone()
+    stone.transparent = true
     const pieces: { mesh: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; size: number; isResting: boolean }[] = []
     for (let h = top.y - step / 2; h > to; h -= step)
       for (let i = 0; i < across; i++)
         for (let j = 0; j < across; j++) {
-          const mesh = new THREE.Mesh(geo, this.materials.brittle)
+          const mesh = new THREE.Mesh(geo, stone)
           const size = step * (0.55 + rnd() * 0.35)
           mesh.scale.setScalar(size)
           mesh.position.set(top.x - (CELL - GAP) / 2 + step * (i + 0.5), h, top.z - (CELL - GAP) / 2 + step * (j + 0.5))
@@ -1172,12 +1175,13 @@ export class Stage {
           pieces.push({ mesh, v, w: new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(14), size, isResting: false })
         }
     let last = 0
-    const SMASH_MS = 1600
+    const SMASH_MS = 1000
     this.animate(
       SMASH_MS,
       (k) => {
         const dt = ((k - last) * SMASH_MS) / 1000
         last = k
+        stone.opacity = 1 - k
         for (const p of pieces) {
           if (p.isResting) continue
           p.v.y -= SHARD_GRAVITY * dt
@@ -1191,13 +1195,12 @@ export class Stage {
             p.mesh.position.y = floor
             p.isResting = true
           }
-          // (Gone down into what lies below: small, then nothing.)
-          p.mesh.scale.setScalar(p.size * Math.min(1, (1 - k) * 4))
         }
       },
       () => {
         for (const p of pieces) this.scene.remove(p.mesh)
         geo.dispose()
+        stone.dispose()
       },
     )
   }
