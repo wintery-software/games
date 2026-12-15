@@ -1,54 +1,83 @@
-// andcube's board in 3D: its columns, the exit's pit, and the cube, in the dark, lit from above by a light
-// box and a lamp that casts the shadows (all the light and shade the engine's: see CLAUDE.md). The camera
-// looks down on the board from a corner, and turns round it a quarter at a time. The cube's moves play out
-// here (game.ts says what they do): it slides, drops, falls into the void or into the exit.
+// andcube's board in 3D. The board stands in one of six worlds (worlds.ts): columns of real stone, glass or
+// steel (textures.ts) under that world's sky and sun, over its water, mist, lava, desert, clouds or space. The
+// exit is a black hole on its column; the one who plays is a head (skins.ts). All the light and shade is the
+// engine's: the sky the surfaces mirror, the sun that casts the shadows, light from round about, and the glow
+// of the lava, the portals and the black hole's disk lighting what is near (see CLAUDE.md).
+//
+// The camera looks at the board without perspective, from one of its corners along a diagonal (isometric), so
+// that a column one step down and one further away shows just where a nearer one's top does: game.ts makes
+// such a way real. It turns round the board a quarter at a time.
+//
+// The moves play out here as game.ts says they go, with the camera's part in them: the board flies in as a
+// level begins, the picture shakes as the head knocks into a column or lands, and closes in on the black hole
+// as the head is pulled into it, the board after it. A head lost breaks the board up into little cubes that fly
+// apart and fade, and the level comes in again.
 
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
 import { sceneReady } from '@/layouts/curtain'
-import { extentOf, nearestFitting } from '@/shared/camera'
 import { Pacer } from '@/shared/pace'
 import { Post } from '@/shared/post'
+import { seeded } from '@/shared/random'
 import { type RenderingKey, type SceneParts, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { compileFor, quiet } from '@/shared/warm'
-import { type Board, type Direction, type Move, DIRECTIONS, move, readLevel, type Level } from './game'
+import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, lavaLevel, readLevel, standing, turned } from './game'
+import { DEFAULT_SKIN, type Skin } from './skins'
+import { surface, worldUV } from './textures'
 import { andcubeTuning as T } from './tuning'
+import { type World, WORLDS } from './worlds'
 
-/** A column's side (mm), the gap between two, the cube's side, its edges' rounding. */
+/** A column's side (mm), the gap between two, the head's side, edges' rounding. */
 const CELL = 100
 const GAP = 4
 const CUBE = 84
-const ROUND_R = 7
-/** The exit's pit: its opening and its depth (deep enough for the cube to go in below the top). */
-const PIT = 92
-const PIT_DEPTH = 94
-/** The columns stand on nothing: their feet this far below height 0. */
-const FOOT = CELL
-
-/** The dark round the board, and the page's colour at its top (nav.ts SCREENS). */
-const BACKGROUND = '#050404'
-const COLUMN_COLOR = '#d4d9e0'
-const CUBE_COLOR = '#7dd3fc'
+const ROUND_R = 6
+/** How far below height 0 the lava sea is, where it is not up to a height of the level's. */
+const BELOW_Y = -3 * CELL
+/** The columns go down this far, out of sight in the haze or the lava. */
+const FOOT_Y = -10 * CELL
+/** The camera's height over the board, as it looks along a diagonal: the board's isometric angle. */
+const ISO_ELEVATION_RAD = Math.asin(1 / Math.sqrt(3))
+/** How far the camera stands from the board's middle (no perspective: only so that all of it is in front). */
+const CAMERA_DISTANCE = 20000
+/** The little cubes a board breaks into: their side, and the most there are at once. */
+const SHARD = 44
+const SHARDS_MAX = 1600
+/** The black hole: its core's side, its disk's inner and outer radii. */
+const CORE = 60
+const DISK_IN = 52
+const DISK_OUT = 150
+/** The portals' colours, a pair each. */
+const PORTAL_COLORS = ['#38bdf8', '#e879f9']
 
 /** Where the board's middle is: the pictured part of the screen, CSS px from each edge. */
 export type Insets = { top: number; right: number; bottom: number; left: number }
+
+export type Sound = 'slide' | 'impact' | 'land' | 'fall' | 'burn' | 'shatter' | 'win' | 'portal' | 'spring' | 'switch' | 'crack' | 'quake' | 'rise' | 'brake' | 'arrow' | 'seen' | 'turn' | 'appear' | 'undo' | 'tick'
 
 export type StageOptions = {
   insets?: () => Insets
   still?: boolean
   /** A move began (`moves`: how many the level has taken now, undone ones not counted). */
   onMove?: (m: Move, moves: number) => void
-  /** The cube is at rest, after a move, a fall or an undo; `won` once it is in the exit. */
+  /** The head is at rest, after a move or an undo; `won` once the black hole has taken the board. */
   onRest?: (state: { moves: number; won: boolean }) => void
-  /** Each sound to play, as it happens. */
-  onSound?: (kind: 'slide' | 'stop' | 'land' | 'fall' | 'win') => void
+  /** A level came in (begun, or begun again after a loss): the clock starts. */
+  onBegin?: () => void
+  /** Each sound to play, as it happens (`k`: how hard, 0–1). */
+  onSound?: (kind: Sound, k?: number) => void
 }
 
-/** A stretch of the cube's way: from, to, how long, and how it goes. */
-type Leg = { from: THREE.Vector3; to: THREE.Vector3; ms: number; kind: 'slide' | 'drop' | 'arc' | 'sink'; sound?: 'stop' | 'land' | 'win' }
+/** A stretch of the head's way: from, to, how long, how it goes, and what happens as it ends. */
+type Leg = { from: THREE.Vector3; to: THREE.Vector3; ms: number; kind: 'slide' | 'drop' | 'arc' | 'hop' | 'portal' | 'sink' | 'fall' | 'burn' | 'wait'; then?: () => void }
+
+/** Something that plays over time: `fn` with how far along it is (0–1), and what follows it. */
+type Anim = { t0: number; ms: number; fn: (k: number) => void; then?: () => void }
+
+/** A column of the board, and what stands on it. */
+type Column = { cell: number; group: THREE.Group; body: THREE.Mesh; button?: THREE.Object3D; plate?: THREE.Object3D; ring?: THREE.Mesh; y: number }
 
 /** Uniformly faster over the first quarter, then on at that speed to a dead stop. */
 function slideEase(t: number) {
@@ -56,52 +85,235 @@ function slideEase(t: number) {
   const v = 1 / (1 - a / 2)
   return t < a ? (v * t * t) / (2 * a) : v * (a / 2 + t - a)
 }
+const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
+const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+/** A spring let go: over and back, settling. */
+const springBack = (t: number) => Math.exp(-6 * t) * Math.cos(t * Math.PI * 3.2)
+
+/** A face of the head, its pixels as a texture (sharp, a pixel each), and how rough each is. */
+function faceTextures(skin: Skin, rows: string[]) {
+  const n = rows.length
+  const color = new Uint8Array(n * n * 4)
+  const rough = new Uint8Array(n * n * 4)
+  rows.forEach((row, y) =>
+    [...row].forEach((ch, x) => {
+      // (A texture's first row is its bottom.)
+      const i = ((n - 1 - y) * n + x) * 4
+      const c = new THREE.Color(skin.colors[ch] ?? '#ff00ff')
+      color.set([c.r * 255, c.g * 255, c.b * 255, 255], i)
+      const r = Math.round((skin.rough?.[ch] ?? 0.6) * 255)
+      rough.set([r, r, r, 255], i)
+    }),
+  )
+  // (The colours were read as sRGB into linear: put back.)
+  for (let i = 0; i < color.length; i += 4) for (let j = 0; j < 3; j++) color[i + j] = Math.round(Math.pow(color[i + j] / 255, 1 / 2.2) * 255)
+  const make = (data: Uint8Array, srgb: boolean) => {
+    const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat)
+    t.magFilter = THREE.NearestFilter
+    t.minFilter = THREE.NearestFilter
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace
+    t.needsUpdate = true
+    return t
+  }
+  return { map: make(color, true), roughnessMap: make(rough, false) }
+}
+
+/** The black hole's disk: how hot each ring of it is, streaked as it turns (its own light: the emissive's). */
+function diskTexture() {
+  const n = 512
+  const data = new Uint8Array(n * n * 4)
+  const rnd = seeded(77)
+  const streaks = Array.from({ length: 64 }, () => [rnd(), rnd() * 0.6 + 0.4, rnd() * Math.PI * 2])
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const dx = (x + 0.5) / n - 0.5
+      const dy = (y + 0.5) / n - 0.5
+      const r = Math.hypot(dx, dy) * 2
+      const a = Math.atan2(dy, dx)
+      const inner = DISK_IN / DISK_OUT
+      const t = (r - inner) / (1 - inner)
+      let heat = t < 0 || t > 1 ? 0 : Math.pow(1 - t, 1.6) * Math.min(1, t * 12)
+      for (const [sr, k, p] of streaks) heat *= 1 - 0.25 * k * Math.exp(-Math.pow((t - sr) * 30, 2)) * (0.5 + 0.5 * Math.sin(a * 3 + p))
+      const i = (y * n + x) * 4
+      // White hot within, through gold to a deep red at the rim.
+      const c = new THREE.Color().setHSL(0.02 + heat * 0.1, 1, Math.min(0.95, 0.18 + heat * 0.75))
+      data.set([c.r * 255, c.g * 255, c.b * 255, Math.min(255, heat * 400)], i)
+    }
+  const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat)
+  tex.colorSpace = THREE.SRGBColorSpace
+  tex.minFilter = THREE.LinearMipmapLinearFilter
+  tex.magFilter = THREE.LinearFilter
+  tex.generateMipmaps = true
+  tex.needsUpdate = true
+  return tex
+}
+
+/** The sky round a world, as a scene for the surfaces to mirror: a dome from the zenith to the horizon to the ground, and the sun in it. */
+function skyScene(w: World) {
+  const scene = new THREE.Scene()
+  const geo = new THREE.SphereGeometry(100, 48, 24)
+  const [top, mid, low] = w.sky.map((c) => new THREE.Color(c))
+  const colors: number[] = []
+  const p = geo.getAttribute('position')
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i) / 100
+    const c = y >= 0 ? mid.clone().lerp(top, Math.pow(y, 0.6)) : mid.clone().lerp(low, Math.pow(-y, 0.4))
+    colors.push(c.r, c.g, c.b)
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3))
+  scene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide })))
+  // The sun, bright enough to show as a hard highlight in what is polished.
+  const sun = new THREE.Mesh(new THREE.CircleGeometry(5, 24), new THREE.MeshBasicMaterial({ color: new THREE.Color(w.sun.color).multiplyScalar(20 * w.sun.k) }))
+  const el = THREE.MathUtils.degToRad(w.sun.elevation)
+  const az = THREE.MathUtils.degToRad(w.sun.azimuth)
+  sun.position.set(Math.cos(el) * Math.cos(az) * 90, Math.sin(el) * 90, Math.cos(el) * Math.sin(az) * 90)
+  sun.lookAt(0, 0, 0)
+  scene.add(sun)
+  if (w.below === 'lava') {
+    // The lava sea's glow from below.
+    const glow = new THREE.Mesh(new THREE.CircleGeometry(80, 32), new THREE.MeshBasicMaterial({ color: new THREE.Color('#ff4a12').multiplyScalar(3) }))
+    glow.position.y = -60
+    glow.rotation.x = -Math.PI / 2
+    scene.add(glow)
+  }
+  if (w.below === 'space') {
+    // A nebula's glow across the sky, for the steel to mirror.
+    const band = new THREE.Mesh(new THREE.TorusGeometry(90, 14, 8, 48), new THREE.MeshBasicMaterial({ color: new THREE.Color('#5b4bb0').multiplyScalar(1.6) }))
+    band.rotation.set(1.1, 0.3, 0)
+    scene.add(band)
+    // The stars, and a far galaxy's band.
+    const rnd = seeded(5)
+    for (let i = 0; i < 260; i++) {
+      const star = new THREE.Mesh(new THREE.SphereGeometry(0.25 + rnd() * 0.4, 6, 4), new THREE.MeshBasicMaterial({ color: new THREE.Color().setHSL(0.55 + rnd() * 0.15, 0.4, 0.8).multiplyScalar(4 + rnd() * 10) }))
+      const v = new THREE.Vector3(rnd() * 2 - 1, rnd() * 2 - 1, rnd() * 2 - 1).normalize().multiplyScalar(95)
+      star.position.copy(v)
+      scene.add(star)
+    }
+  }
+  return scene
+}
+
+/** The sky behind the board, from the top of the picture to its foot (in space, its stars too). */
+function skyBackdrop(w: World) {
+  const c = document.createElement('canvas')
+  const stars = w.below === 'space'
+  c.width = stars ? 512 : 4
+  c.height = stars ? 1024 : 256
+  const g = c.getContext('2d')!
+  const grad = g.createLinearGradient(0, 0, 0, c.height)
+  grad.addColorStop(0, w.sky[0])
+  grad.addColorStop(0.75, w.sky[1])
+  grad.addColorStop(1, w.sky[1])
+  g.fillStyle = grad
+  g.fillRect(0, 0, c.width, c.height)
+  if (stars) {
+    const rnd = seeded(19)
+    for (let i = 0; i < 700; i++) {
+      const r = rnd() < 0.92 ? 0.6 : 1.3
+      g.fillStyle = `rgba(${210 + rnd() * 45}, ${215 + rnd() * 40}, 255, ${0.25 + rnd() * 0.75})`
+      g.beginPath()
+      g.arc(rnd() * c.width, rnd() * c.height, r, 0, Math.PI * 2)
+      g.fill()
+    }
+  }
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return t
+}
 
 export class Stage {
   private gl: THREE.WebGLRenderer
   private scene = new THREE.Scene()
-  private camera = new THREE.PerspectiveCamera(30, 1, 50, 50000)
+  private camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, CAMERA_DISTANCE * 3)
   private post: Post
   private pacer = new Pacer([
     () => {
       if (!this.post.occlusion) return false
       this.post.occlusion = false
-      this.dirty = true
       return true
     },
   ])
   private key: THREE.SpotLight
   private fill: THREE.RectAreaLight
   private bounce: THREE.HemisphereLight
+  private lavaLight: THREE.RectAreaLight
+  private holeLight: THREE.PointLight
+  private pmrem: THREE.PMREMGenerator
+
+  // The world and the board in it.
+  private world: World = WORLDS[0]
+  private worldMade: World | null = null
   private boardGroup = new THREE.Group()
-  private cube: THREE.Mesh
-  private columnMaterial = new THREE.MeshStandardMaterial({ color: COLUMN_COLOR, roughness: 0.82, metalness: 0 })
-  private pitMaterial = new THREE.MeshStandardMaterial({ color: CUBE_COLOR, roughness: 0.7, metalness: 0 })
+  private belowGroup = new THREE.Group()
+  private columns = new Map<number, Column>()
+  private materials: Record<'column' | 'cracked' | 'quake' | 'gate' | 'brass' | 'rubber' | 'chrome' | 'button' | 'shard', THREE.MeshPhysicalMaterial>
+  private portalMats = PORTAL_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: '#05070a', emissive: c, emissiveIntensity: 2.4, roughness: 0.3, metalness: 0.6 }))
+  private lava: THREE.Mesh | null = null
+  private lavaY = 0
+
+  // The black hole.
+  private hole = new THREE.Group()
+  private disk: THREE.Mesh
+  private core: THREE.Mesh
+  private photonRing: THREE.Mesh
+  private urgency = 0
+
+  // The head.
+  private head = new THREE.Group()
+  private headBody: THREE.Mesh
+  private faceOpen: THREE.MeshStandardMaterial
+  private faceBlink: THREE.MeshStandardMaterial
+  private headMats: THREE.MeshStandardMaterial[]
+  private facing = 0
+  private faceFrom = 0
+  private faceTo = 0
+  private faceT0 = 0
+  private squash: { t0: number; axis: THREE.Vector3; k: number } | null = null
+  private nextBlink = 0
+
+  // The little cubes.
+  private shards: THREE.InstancedMesh
+  private headShards: THREE.InstancedMesh
+  private shardState: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; life: number; age: number; size: number; head: boolean; index: number }[] = []
+  private shardFade: { t0: number; ms: number } | null = null
+
+  // Play.
   private board: Board | null = null
-  /** The cube's column, and those it came from, a move each. */
+  private level: Level | null = null
+  private state: State = START_STATE
   private at = 0
-  private history: number[] = []
+  private history: { at: number; state: State }[] = []
   private won = false
   private legs: Leg[] = []
-  private legAt = 0
-  /** After the legs: the cube is then at rest (or, having fallen, back at the start). */
+  private legAt = -1
   private after: (() => void) | null = null
-  /** A move asked for while one was playing: played next. */
-  private next: Direction | null = null
-  /** The camera's turn round the board: quarters, and the turn on its way. */
-  private quarter = 0
-  private turning: { from: number; to: number; t0: number } | null = null
+  private next: Action | null = null
+  /** A level coming in, or going: no moves until it is over. */
+  private changing = false
+  private anims: Anim[] = []
+
+  // The camera.
   private yawNow = 0
-  /** How far the camera stands from the board's middle: far enough to see it whole whichever way it is turned. */
-  private distance = 2000
+  private turning: { from: number; to: number; t0: number } | null = null
+  private quarter = 0
+  /** How many mm of the board a CSS px shows (the board fitted whole, whichever way it is turned). */
+  private mmPerPx = 1
   private corners: THREE.Vector3[] = []
   private middle = new THREE.Vector3()
+  private zoom = 1
+  /** Where the camera closes in on (in its own plane: mm across, mm up), and how far (0: on the board's middle). */
+  private focus = new THREE.Vector3()
+  private focusK = 0
+  private shakeUntil = 0
+  private shakeK = 0
+  private flyIn = 0
   private size = { w: 1, h: 1 }
+
   private raf = 0
-  private dirty = true
   private compiled = false
   private disposed = false
   private untune: () => void
+  private clockAt = performance.now()
   /** Nothing drawn and nothing played while set (kept for later, out of sight). */
   paused = false
 
@@ -113,31 +325,81 @@ export class Stage {
     this.gl.toneMapping = THREE.CustomToneMapping
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = THREE.PCFShadowMap
-    this.scene.background = new THREE.Color(BACKGROUND)
-    const pmrem = new THREE.PMREMGenerator(this.gl)
-    this.scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture
-    pmrem.dispose()
+    this.pmrem = new THREE.PMREMGenerator(this.gl)
 
     RectAreaLightUniformsLib.init()
     this.fill = new THREE.RectAreaLight(0xffffff, 1, 1000, 1000)
     this.fill.rotation.x = -Math.PI / 2
-    this.key = new THREE.SpotLight(0xffffff, 1, 0, 0.6, 0.5, 0)
+    this.key = new THREE.SpotLight(0xffffff, 1, 0, 0.6, 0.4, 0)
     this.key.castShadow = true
     this.key.shadow.mapSize.set(2048, 2048)
-    const bounce = new THREE.HemisphereLight('#dfe6ee', '#1a1614', 1)
-    this.scene.add(this.fill, this.key, this.key.target, bounce, this.camera, this.boardGroup)
+    this.bounce = new THREE.HemisphereLight('#dfe6ee', '#1a1614', 1)
+    // The lava's light, up from its surface.
+    this.lavaLight = new THREE.RectAreaLight('#ff6a2a', 0, 1000, 1000)
+    this.lavaLight.rotation.x = Math.PI / 2
+    // The black hole's disk's light on what is round it.
+    this.holeLight = new THREE.PointLight('#ffb27a', 0, 0, 2)
+    this.scene.add(this.fill, this.key, this.key.target, this.bounce, this.lavaLight, this.camera, this.boardGroup, this.belowGroup)
 
-    this.cube = new THREE.Mesh(new RoundedBoxGeometry(CUBE, CUBE, CUBE, 4, ROUND_R), new THREE.MeshStandardMaterial({ color: CUBE_COLOR, roughness: 0.35, metalness: 0 }))
-    this.cube.castShadow = this.cube.receiveShadow = true
-    this.scene.add(this.cube)
+    const col = () => new THREE.MeshPhysicalMaterial({ roughness: 1, metalness: 0 })
+    this.materials = {
+      column: col(),
+      cracked: col(),
+      quake: col(),
+      gate: new THREE.MeshPhysicalMaterial({ ...surface('metal'), color: '#c9ccd2', metalness: 1, roughness: 1.1 }),
+      brass: new THREE.MeshPhysicalMaterial({ color: '#d4a85a', metalness: 1, roughness: 0.32 }),
+      rubber: new THREE.MeshPhysicalMaterial({ color: '#2a1c1c', metalness: 0, roughness: 0.92, sheen: 0.4, sheenColor: '#553333' }),
+      chrome: new THREE.MeshPhysicalMaterial({ color: '#e8eaee', metalness: 1, roughness: 0.12 }),
+      button: new THREE.MeshPhysicalMaterial({ color: '#e0412f', metalness: 0, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 }),
+      shard: col(),
+    }
+
+    // The black hole: a cube blacker than anything (no light comes back from it), a disk of hot matter round
+    // it, and a ring of light hugging it.
+    this.core = new THREE.Mesh(new RoundedBoxGeometry(CORE, CORE, CORE, 3, 4), new THREE.MeshBasicMaterial({ color: '#000000', fog: false }))
+    const diskMat = new THREE.MeshStandardMaterial({ color: '#000000', emissive: '#ffffff', emissiveMap: diskTexture(), emissiveIntensity: 2.6, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 1, fog: false })
+    diskMat.alphaMap = diskMat.emissiveMap
+    this.disk = new THREE.Mesh(new THREE.PlaneGeometry(DISK_OUT * 2, DISK_OUT * 2), diskMat)
+    this.disk.rotation.x = -Math.PI / 2
+    const diskTilt = new THREE.Group()
+    diskTilt.rotation.z = 0.32
+    diskTilt.rotation.x = 0.18
+    diskTilt.add(this.disk)
+    this.photonRing = new THREE.Mesh(new THREE.TorusGeometry(CORE * 0.78, 2.2, 8, 64), new THREE.MeshStandardMaterial({ color: '#000000', emissive: '#ffe2b8', emissiveIntensity: 4, fog: false }))
+    this.holeLight.position.set(0, 0, 0)
+    this.hole.add(this.core, diskTilt, this.photonRing, this.holeLight)
+    this.scene.add(this.hole)
+
+    // The head.
+    const skin = DEFAULT_SKIN
+    const face = (rows: string[]) => new THREE.MeshStandardMaterial({ ...faceTextures(skin, rows), roughness: 1, metalness: 0 })
+    this.faceOpen = face(skin.faces.front)
+    this.faceBlink = face(skin.blink)
+    // (A box's faces: +x, -x, +y, -y, +z (its front), -z.)
+    this.headMats = [face(skin.faces.right), face(skin.faces.left), face(skin.faces.top), face(skin.faces.bottom), this.faceOpen, face(skin.faces.back)]
+    this.headBody = new THREE.Mesh(new RoundedBoxGeometry(CUBE, CUBE, CUBE, 3, ROUND_R), this.headMats)
+    this.headBody.castShadow = this.headBody.receiveShadow = true
+    this.head.add(this.headBody)
+    this.scene.add(this.head)
+
+    // The little cubes a board breaks into, and the head's (its pixels').
+    this.materials.shard.transparent = true
+    this.shards = new THREE.InstancedMesh(worldUV(new THREE.BoxGeometry(SHARD, SHARD, SHARD), new THREE.Vector3()), this.materials.shard, SHARDS_MAX)
+    this.shards.count = 0
+    this.shards.castShadow = true
+    this.shards.frustumCulled = false
+    const headShardMat = new THREE.MeshStandardMaterial({ roughness: 0.6, transparent: true })
+    this.headShards = new THREE.InstancedMesh(new THREE.BoxGeometry(CUBE / 4, CUBE / 4, CUBE / 4), headShardMat, 64)
+    this.headShards.count = 0
+    this.headShards.frustumCulled = false
+    this.headShards.castShadow = true
+    this.scene.add(this.shards, this.headShards)
 
     this.post = new Post(this.gl, this.scene, this.camera, renderingTuning.values, o.still)
-    this.bounce = bounce
-    const parts = this.parts()
     const tune = (k: RenderingKey | keyof typeof T.values) => {
-      if (isRenderingKey(k) || isRigKey(k)) applyRendering(k, renderingTuning.values, T.values, parts)
-      else if (k === 'elevation' || k === 'yaw' || k === 'fov' || k === 'margin') this.fit()
-      this.dirty = true
+      if (isRenderingKey(k) || isRigKey(k)) applyRendering(k, renderingTuning.values, T.values, this.parts())
+      if (k === 'margin') this.fit()
+      this.lightWorld()
     }
     for (const k of [...Object.keys(renderingTuning.values), ...Object.keys(T.values)] as (RenderingKey | keyof typeof T.values)[]) tune(k)
     const unshared = renderingTuning.on(tune)
@@ -148,93 +410,102 @@ export class Stage {
     }
   }
 
-  // The level.
+  // The world.
 
-  /** Sets out `level`, the cube dropping in at its start. */
-  setLevel(level: Level) {
-    const b = readLevel(level)
-    this.board = b
-    for (const m of [...this.boardGroup.children] as THREE.Mesh[]) {
-      m.geometry.dispose()
-      this.boardGroup.remove(m)
+  /** Sets the board in `w`: its columns' stuff, its sky, its sun, and what lies below. */
+  private makeWorld(w: World) {
+    this.world = w
+    if (this.worldMade === w) return
+    this.worldMade = w
+    const s = surface(w.surface)
+    const set = (m: THREE.MeshPhysicalMaterial, from: ReturnType<typeof surface>, color = w.color) => {
+      m.map = from.map
+      m.normalMap = from.normalMap
+      m.roughnessMap = from.roughnessMap
+      m.color.set(color)
+      m.roughness = w.roughness
+      m.metalness = w.metalness
+      m.clearcoat = w.clearcoat
+      m.clearcoatRoughness = 0.12
+      m.needsUpdate = true
     }
-    this.buildBoard(b)
-    this.lightBoard(b)
-    this.fit()
-    this.history = []
-    this.won = false
-    this.next = null
-    this.drop(b.start)
-    this.dirty = true
+    set(this.materials.column, s)
+    set(this.materials.cracked, surface(w.surface, true))
+    // The quake columns: rock of another kind, split by its faults.
+    set(this.materials.quake, surface(w.surface === 'clay' ? 'slate' : 'clay', true), '#f2ece6')
+    this.materials.quake.metalness = 0
+    this.materials.quake.clearcoat = 0
+    set(this.materials.shard, s)
+    this.materials.shard.transparent = true
+
+    const env = this.pmrem.fromScene(skyScene(w), 0.02).texture
+    this.scene.environment?.dispose()
+    this.scene.environment = env
+    ;(this.scene.background as THREE.Texture | null)?.dispose?.()
+    this.scene.background = skyBackdrop(w)
+
+    // Below the board.
+    for (const o of [...this.belowGroup.children]) {
+      this.belowGroup.remove(o)
+      if (o instanceof THREE.Mesh) o.geometry.dispose()
+    }
+    this.lava = null
+    this.scene.fog = w.haze.k > 0 ? new THREE.Fog(w.sky[1], 1, 2) : null
   }
 
-  /** The columns, those of a height all in one instanced mesh (a few draws for the whole board), and the exit's. */
-  private buildBoard(b: Board) {
-    const byHeight = new Map<number, number[]>()
-    for (let i = 0; i < b.heights.length; i++) {
-      const h = b.heights[i]
-      if (h < 0 || i === b.exit) continue
-      byHeight.set(h, [...(byHeight.get(h) ?? []), i])
+  /** The lava sea (a level with lava, or the lava world's own below it). */
+  private makeLava(on: boolean) {
+    if (this.lava) {
+      this.belowGroup.remove(this.lava)
+      this.lava.geometry.dispose()
+      this.lava = null
     }
-    const m = new THREE.Matrix4()
-    for (const [h, cells] of byHeight) {
-      const tall = h * CELL + FOOT
-      const mesh = new THREE.InstancedMesh(new RoundedBoxGeometry(CELL - GAP, tall, CELL - GAP, 3, ROUND_R), this.columnMaterial, cells.length)
-      cells.forEach((c, i) => {
-        const p = this.columnTop(c)
-        mesh.setMatrixAt(i, m.makeTranslation(p.x, p.y - tall / 2, p.z))
-      })
-      mesh.castShadow = mesh.receiveShadow = true
-      this.boardGroup.add(mesh)
+    this.lavaLight.intensity = 0
+    if (!on) return
+    const s = surface('lava')
+    const tex = (t: THREE.Texture) => {
+      const c = t.clone()
+      c.repeat.set(60000 / 1600, 60000 / 1600)
+      c.needsUpdate = true
+      return c
     }
-    // The exit: its column up to the pit's floor, and the pit's floor and rim in the cube's colour, to be seen from afar.
-    const top = this.columnTop(b.exit)
-    const below = b.heights[b.exit] * CELL + FOOT - PIT_DEPTH
-    const base = new THREE.Mesh(new RoundedBoxGeometry(CELL - GAP, below, CELL - GAP, 3, ROUND_R), this.columnMaterial)
-    base.position.set(top.x, top.y - PIT_DEPTH - below / 2, top.z)
-    const floor = new THREE.Mesh(new THREE.BoxGeometry(PIT, 2, PIT), this.pitMaterial)
-    floor.position.set(top.x, top.y - PIT_DEPTH + 1, top.z)
-    const wall = (CELL - GAP - PIT) / 2
-    const rim = new THREE.Shape()
-    const s = (CELL - GAP) / 2
-    rim.moveTo(-s, -s).lineTo(s, -s).lineTo(s, s).lineTo(-s, s).closePath()
-    const hole = new THREE.Path()
-    const p = PIT / 2
-    hole.moveTo(-p, -p).lineTo(-p, p).lineTo(p, p).lineTo(p, -p).closePath()
-    rim.holes.push(hole)
-    const rimGeo = new THREE.ExtrudeGeometry(rim, { depth: PIT_DEPTH - Math.min(wall, 2), bevelEnabled: true, bevelThickness: Math.min(wall, 2), bevelSize: Math.min(wall / 2, 1.5), bevelSegments: 2 })
-    rimGeo.rotateX(Math.PI / 2)
-    const rimMesh = new THREE.Mesh(rimGeo, this.pitMaterial)
-    rimMesh.position.set(top.x, top.y - Math.min(wall, 2), top.z)
-    for (const o of [base, floor, rimMesh]) {
-      o.castShadow = o.receiveShadow = true
-      this.boardGroup.add(o)
-    }
-    // The corners of every column, top and foot, for the camera to take in.
-    this.corners = []
-    let hi = 0
-    for (let i = 0; i < b.heights.length; i++) {
-      if (b.heights[i] < 0) continue
-      const t = this.columnTop(i)
-      hi = Math.max(hi, t.y + CUBE)
-      for (const y of [t.y + CUBE * (i === b.start ? 1 : 0), -FOOT]) for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.corners.push(new THREE.Vector3(t.x + (dx * CELL) / 2, y, t.z + (dz * CELL) / 2))
-    }
-    this.middle.set(0, (hi - FOOT) / 2, 0)
+    const m = new THREE.MeshStandardMaterial({ color: '#2a0e08', roughnessMap: tex(s.roughnessMap), normalMap: tex(s.normalMap), roughness: 1, emissive: '#ff5a14', emissiveMap: tex(s.map), emissiveIntensity: 2.2 })
+    this.lava = new THREE.Mesh(new THREE.PlaneGeometry(60000, 60000), m)
+    this.lava.rotation.x = -Math.PI / 2
+    this.belowGroup.add(this.lava)
+    this.lavaLight.intensity = 5
   }
 
-  /** The light box over the board and the lamp, sized to it. */
-  private lightBoard(b: Board) {
+  /** The lights as the world and the settings have them. */
+  private lightWorld() {
+    const w = this.world
+    const v = T.values
+    this.key.color.set(w.sun.color)
+    this.key.intensity = v.key * w.sun.k
+    this.fill.color.set(w.sky[0]).lerp(new THREE.Color('#ffffff'), 0.6)
+    this.fill.intensity = v.fill * 0.6
+    this.bounce.color.set(w.bounce.sky)
+    this.bounce.groundColor.set(w.bounce.ground)
+    this.bounce.intensity = v.bounce * w.bounce.k
+    this.scene.environmentIntensity = v.env * w.env
+    this.holeLight.intensity = (w.below === 'space' ? 2.4e5 : 9e4) * (1 + this.urgency * 2)
+  }
+
+  /** The sun's place over the board, and its shadows' reach. */
+  private placeSun(b: Board) {
     const span = Math.max(b.w, b.d) * CELL
+    const el = THREE.MathUtils.degToRad(this.world.sun.elevation)
+    const az = THREE.MathUtils.degToRad(this.world.sun.azimuth)
+    const far = span * 2.6
+    this.key.position.set(Math.cos(el) * Math.cos(az) * far, Math.sin(el) * far + CELL, Math.cos(el) * Math.sin(az) * far)
+    this.key.target.position.set(0, 0, 0)
+    this.key.angle = Math.atan((span * 0.95) / far)
+    this.key.shadow.camera.near = far * 0.4
+    this.key.shadow.camera.far = far * 2
+    this.key.shadow.camera.updateProjectionMatrix()
     this.fill.width = this.fill.height = span * 1.4
     this.fill.position.set(0, span * 1.6, 0)
-    // From high up at one side: the tops brightest, the sides on that side lit, the others in shade.
-    this.key.position.set(-span * 1.1, span * 2, span * 0.45)
-    this.key.target.position.set(0, 0, 0)
-    this.key.angle = Math.atan((span * 0.85) / this.key.position.length())
-    this.key.shadow.camera.near = span
-    this.key.shadow.camera.far = span * 4
-    this.key.shadow.camera.updateProjectionMatrix()
-    // The shadows' softness is in mm on the board: the lamp's beam changed, so has the map's scale.
+    this.lavaLight.width = this.lavaLight.height = span * 1.6
     applyRendering('shadowSoft', renderingTuning.values, T.values, this.parts())
   }
 
@@ -243,119 +514,729 @@ export class Stage {
     return { gl: this.gl, scene: this.scene, post: this.post, fill: this.fill, key: this.key, bounce: this.bounce, shadowSpan: () => 2 * this.key.position.distanceTo(this.key.target.position) * Math.tan(this.key.angle) }
   }
 
-  /** The middle of the top of column `cell`. */
-  private columnTop(cell: number) {
+  // The level.
+
+  /** Sets out `level` (level `index`'s world), coming in: the columns rise into place, the black hole opens, the head drops in. */
+  setLevel(level: Level, index = 0) {
+    this.level = level
+    this.makeWorld(WORLDS[Math.min(WORLDS.length - 1, Math.floor(index / 5))])
+    this.begin()
+  }
+
+  private begin() {
+    const level = this.level!
+    const b = readLevel(level)
+    this.board = b
+    this.state = { ...START_STATE, view: this.state.view }
+    this.history = []
+    this.won = false
+    this.next = null
+    this.legs = []
+    this.after = null
+    this.anims = []
+    this.clearShards()
+    this.makeLava(!!b.lava || this.world.below === 'lava')
+    this.buildBoard(b)
+    this.placeSun(b)
+    this.fit()
+    this.setLava(true)
+    this.comeIn()
+  }
+
+  /** The columns, each with what is on it, and the black hole on the exit's. */
+  private buildBoard(b: Board) {
+    for (const c of this.columns.values()) {
+      this.boardGroup.remove(c.group)
+      c.group.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose())
+    }
+    this.columns.clear()
+    const M = this.materials
+    for (let cell = 0; cell < b.heights.length; cell++) {
+      const h = b.heights[cell]
+      if (h < 0) continue
+      const t = b.tiles[cell]
+      const top = this.columnTop(cell, h)
+      // The column from its top down into what lies below; a column that can stand a step higher reaches a step further down.
+      const tall = top.y - FOOT_Y
+      const geo = worldUV(new RoundedBoxGeometry(CELL - GAP, tall, CELL - GAP, 2, ROUND_R), new THREE.Vector3(top.x, top.y - tall / 2, top.z))
+      const mat = t.kind === 'cracked' ? M.cracked : t.kind === 'gate' ? M.gate : t.kind === 'quake' ? M.quake : M.column
+      const body = new THREE.Mesh(geo, mat)
+      body.position.y = -tall / 2
+      body.castShadow = body.receiveShadow = true
+      const group = new THREE.Group()
+      group.position.copy(top)
+      group.add(body)
+      const column: Column = { cell, group, body, y: top.y }
+      const on = (o: THREE.Mesh, y: number) => {
+        o.position.y = y
+        o.castShadow = o.receiveShadow = true
+        group.add(o)
+        return o
+      }
+      switch (t.kind) {
+        case 'arrow': {
+          // A brass chevron set into the top, pointing its way.
+          const s = new THREE.Shape()
+          s.moveTo(-14, -26).lineTo(14, 0).lineTo(-14, 26).lineTo(-26, 26).lineTo(2, 0).lineTo(-26, -26).closePath()
+          const g = new THREE.ExtrudeGeometry(s, { depth: 3, bevelEnabled: true, bevelThickness: 1, bevelSize: 1, bevelSegments: 2 })
+          g.rotateX(-Math.PI / 2)
+          const m = on(new THREE.Mesh(g, M.brass), 0)
+          const [dx, dz] = DIRECTIONS[t.dir]
+          m.rotation.y = Math.atan2(-dz, dx)
+          break
+        }
+        case 'brake':
+          // A rubber pad.
+          on(new THREE.Mesh(new RoundedBoxGeometry(CELL - 22, 8, CELL - 22, 2, 3), M.rubber), 3)
+          break
+        case 'spring': {
+          // A steel plate on a coil.
+          const turns = 4
+          const pts = Array.from({ length: turns * 24 + 1 }, (_, i) => {
+            const a = (i / 24) * Math.PI * 2
+            return new THREE.Vector3(Math.cos(a) * 26, (i / (turns * 24)) * 16, Math.sin(a) * 26)
+          })
+          on(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), turns * 32, 2.4, 8), M.chrome), 0)
+          column.plate = on(new THREE.Mesh(new RoundedBoxGeometry(CELL - 26, 5, CELL - 26, 2, 2), M.chrome), 18)
+          break
+        }
+        case 'portal': {
+          const ring = on(new THREE.Mesh(new THREE.TorusGeometry(32, 5, 12, 48), this.portalMats[t.pair % 2]), 4)
+          ring.rotation.x = -Math.PI / 2
+          column.ring = ring
+          const well = on(new THREE.Mesh(new THREE.CylinderGeometry(28, 28, 2, 40), new THREE.MeshPhysicalMaterial({ color: '#02040a', roughness: 0.05, metalness: 0, clearcoat: 1 })), 1)
+          well.receiveShadow = true
+          break
+        }
+        case 'switch': {
+          on(new THREE.Mesh(new THREE.CylinderGeometry(30, 32, 6, 40), M.chrome), 3)
+          column.button = on(new THREE.Mesh(new THREE.CylinderGeometry(20, 21, 10, 32), M.button), 9)
+          break
+        }
+        case 'gate':
+          // Its top a plate of yellow, that it be seen to be one.
+          on(new THREE.Mesh(new RoundedBoxGeometry(CELL - 16, 3, CELL - 16, 2, 1.5), new THREE.MeshPhysicalMaterial({ color: '#f5b316', roughness: 0.45, clearcoat: 0.6 })), 1)
+          break
+      }
+      this.boardGroup.add(group)
+      this.columns.set(cell, column)
+    }
+    // The black hole, where a head would be on the exit.
+    const e = this.columnTop(b.exit, b.heights[b.exit])
+    this.hole.position.set(e.x, e.y + CUBE / 2 + 6, e.z)
+    // The corners of every column's top and the black hole, for the camera to take in.
+    this.corners = []
+    let hi = 0
+    for (let i = 0; i < b.heights.length; i++) {
+      if (b.heights[i] < 0) continue
+      const t = this.columnTop(i, b.heights[i])
+      hi = Math.max(hi, t.y + CUBE)
+      for (const y of [t.y + (i === b.start ? CUBE : 0), -CELL]) for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.corners.push(new THREE.Vector3(t.x + (dx * CELL) / 2, y, t.z + (dz * CELL) / 2))
+    }
+    for (const [dx, dz] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) this.corners.push(this.hole.position.clone().add(new THREE.Vector3(dx * DISK_OUT * 0.8, 0, dz * DISK_OUT * 0.8)))
+    this.middle.set(0, (hi - CELL) / 2, 0)
+  }
+
+  /** The middle of the top of column `cell`, at height `h`. */
+  private columnTop(cell: number, h: number) {
     const b = this.board!
     const x = cell % b.w
     const z = Math.floor(cell / b.w)
-    return new THREE.Vector3((x - (b.w - 1) / 2) * CELL, b.heights[cell] * CELL, (z - (b.d - 1) / 2) * CELL)
+    return new THREE.Vector3((x - (b.w - 1) / 2) * CELL, h * CELL, (z - (b.d - 1) / 2) * CELL)
   }
 
-  /** Where the cube's middle is on a column (or at a height `y`, in columns' heights, over it). */
-  private cubeAt(x: number, z: number, y: number) {
+  /** Where the head's middle is over (x, z) at height `y` (in columns' heights). */
+  private headAt(x: number, z: number, y: number) {
     const b = this.board!
     return new THREE.Vector3((x - (b.w - 1) / 2) * CELL, y * CELL + CUBE / 2, (z - (b.d - 1) / 2) * CELL)
   }
 
-  private cubeOn(cell: number) {
+  private headOn(cell: number) {
     const b = this.board!
-    return this.cubeAt(cell % b.w, Math.floor(cell / b.w), b.heights[cell])
+    return this.headAt(cell % b.w, Math.floor(cell / b.w), standing(b, cell, this.state))
   }
 
-  /** The cube dropped onto `cell` from above (a level begun, or begun again). */
-  private drop(cell: number) {
-    const to = this.cubeOn(cell)
-    const from = to.clone().add(new THREE.Vector3(0, CELL * 5, 0))
-    this.at = cell
-    this.cube.visible = true
-    this.cube.position.copy(from)
-    this.play([{ from, to, ms: T.values.dropMs * Math.sqrt(5), kind: 'drop', sound: 'land' }], () => this.rest())
-  }
-
-  private rest() {
-    this.o.onRest?.({ moves: this.history.length, won: this.won })
-    if (this.next !== null && !this.won) {
-      const d = this.next
-      this.next = null
-      this.push(d)
-    }
-  }
-
-  // The player's moves.
-
-  /** Whether the cube is moving. */
-  get busy() {
-    return this.legs.length > 0
-  }
-
-  /** The cube sent the way `dir` (once it is at rest, if it is moving: the last asked for). */
-  push(dir: Direction) {
-    const b = this.board
-    if (!b || this.won) return
-    if (this.busy) {
-      this.next = dir
-      return
-    }
-    const m = move(b, this.at, dir)
-    if (m.outcome === 'blocked') return
-    this.history.push(this.at)
-    this.o.onMove?.(m, this.history.length)
-    this.o.onSound?.('slide')
-    const legs: Leg[] = []
-    let from = this.cube.position.clone()
-    let run: THREE.Vector3[] = []
-    const endRun = (sound?: Leg['sound']) => {
-      if (!run.length) return
-      const to = run[run.length - 1]
-      legs.push({ from, to, ms: T.values.slideFirstMs + run.length * T.values.slideMs, kind: 'slide', sound })
-      from = to
-      run = []
-    }
-    m.steps.forEach((s, i) => {
-      const p = this.cubeAt(s.x, s.z, s.y)
-      if (s.kind === 'slide') return run.push(p)
-      endRun()
-      const fall = Math.max(0.2, (from.y - p.y) / CELL)
-      legs.push({ from, to: p, ms: T.values.dropMs * Math.sqrt(fall), kind: 'drop', sound: s.y >= 0 && i === m.steps.length - 1 ? 'land' : undefined })
-      from = p
-    })
-    endRun(m.outcome === 'stopped' ? 'stop' : undefined)
-    if (m.outcome === 'won') {
-      const to = from.clone().add(new THREE.Vector3(0, -PIT_DEPTH, 0))
-      legs.push({ from, to, ms: 260, kind: 'sink', sound: 'win' })
-    }
-    if (m.outcome === 'fell') this.o.onSound?.('fall')
-    this.play(legs, () => {
-      if (m.outcome === 'fell') {
-        // Into the void: the level begins again.
-        this.history = []
-        this.drop(b.start)
-        return
+  /** The board's columns where the state has them: up or down, there or fallen (`ms`: over that long; 0: at once). */
+  private settle(ms: number) {
+    const b = this.board!
+    for (const c of this.columns.values()) {
+      const h = standing(b, c.cell, this.state)
+      if (h < 0) {
+        c.group.visible = false
+        continue
       }
-      this.at = m.end
-      if (m.outcome === 'won') this.won = true
+      const to = h * CELL
+      if (!c.group.visible) {
+        c.group.visible = true
+        c.group.position.y = to - CELL * 4
+      }
+      const from = c.group.position.y
+      if (from === to) continue
+      if (!ms) c.group.position.y = to
+      else this.animate(ms, (k) => (c.group.position.y = from + (to - from) * easeInOut(k)))
+    }
+    // The switches' buttons down while the gates are the other way.
+    for (const c of this.columns.values()) if (c.button) c.button.position.y = this.state.flipped ? 5 : 9
+  }
+
+  /** The lava where the moves made have it: up to its height, and creeping on towards the next. */
+  private setLava(atOnce: boolean) {
+    const b = this.board!
+    if (!this.lava) return
+    const level = b.lava ? lavaLevel(b, this.state) : 0
+    const creep = b.lava?.every ? (this.state.moves % b.lava.every) / b.lava.every : 0
+    const y = b.lava ? (level - 0.5 + creep * 0.3) * CELL : BELOW_Y
+    const from = this.lavaY
+    this.lavaY = y
+    const put = (v: number) => {
+      this.lava!.position.y = v
+      this.lavaLight.position.set(0, v + 2, 0)
+    }
+    if (atOnce) put(y)
+    else this.animate(900, (k) => put(from + (y - from) * easeInOut(k)))
+  }
+
+  // Coming in and going.
+
+  /** The level comes in: the columns rise into place from below, fading in, nearest first; the camera swings in; the black hole opens; the head drops in. */
+  private comeIn() {
+    const b = this.board!
+    this.changing = true
+    this.head.visible = false
+    this.hole.scale.setScalar(0.001)
+    const mats = [this.materials.column, this.materials.cracked, this.materials.quake, this.materials.gate]
+    for (const m of mats) {
+      m.transparent = true
+      m.opacity = 0
+    }
+    const order = [...this.columns.values()]
+    const reach = b.w + b.d
+    for (const c of order) {
+      const x = c.cell % b.w
+      const z = Math.floor(c.cell / b.w)
+      const delay = ((x + z) / reach) * 500
+      const to = standing(b, c.cell, this.state) * CELL
+      c.group.visible = true
+      c.group.position.y = to - CELL * 5
+      c.group.rotation.set(0, 0, 0)
+      c.group.scale.setScalar(1)
+      this.animate(
+        700,
+        (k) => {
+          c.group.position.y = to - CELL * 5 * (1 - easeOut(k))
+        },
+        undefined,
+        delay,
+      )
+    }
+    this.animate(900, (k) => {
+      for (const m of mats) m.opacity = k
+    }, () => {
+      for (const m of mats) {
+        m.transparent = false
+        m.opacity = 1
+        m.needsUpdate = true
+      }
+    })
+    this.flyIn = 1
+    this.animate(1200, (k) => (this.flyIn = 1 - easeOut(k)))
+    this.zoom = 1
+    this.focusK = 0
+    this.animate(700, (k) => this.hole.scale.setScalar(Math.max(0.001, easeOut(k))), undefined, 500)
+    this.o.onSound?.('appear')
+    this.wait(900, () => this.drop(b.start))
+  }
+
+  /** The head dropped onto `cell` from above (a level begun, or begun again). */
+  private drop(cell: number) {
+    const to = this.headOn(cell)
+    const from = to.clone().add(new THREE.Vector3(0, CELL * 6, 0))
+    this.at = cell
+    this.head.visible = true
+    this.head.scale.setScalar(1)
+    this.head.position.copy(from)
+    // Facing the camera, near enough.
+    this.faceWay(this.towardCamera(), true)
+    this.play([{ from, to, ms: T.values.dropMs * Math.sqrt(6), kind: 'drop', then: () => this.landed(0.8) }], () => {
+      this.changing = false
+      this.o.onBegin?.()
       this.rest()
     })
   }
 
-  /** The cube back where it was a move ago. */
+  /** The way on the board most nearly toward the camera. */
+  private towardCamera(): Direction {
+    const [ax, , az] = VIEWS[this.state.view]
+    return (Math.abs(ax) >= Math.abs(az) ? (ax > 0 ? 2 : 0) : az > 0 ? 3 : 1) as Direction
+  }
+
+  private rest() {
+    if (this.changing) return
+    this.o.onRest?.({ moves: this.history.length, won: false })
+    if (this.next !== null && !this.won) {
+      const a = this.next
+      this.next = null
+      this.act(a)
+    }
+  }
+
+  /** Lost: the head gone into the void or the lava, or the time up. The board breaks up into little cubes that fly apart and fade, and comes in again. */
+  lose() {
+    if (!this.board || this.changing || this.won) return
+    this.legs = []
+    this.after = null
+    this.lost()
+  }
+
+  private lost() {
+    this.changing = true
+    this.next = null
+    this.o.onSound?.('shatter')
+    this.shake(1, 500)
+    this.animate(900, (k) => (this.zoom = 1 - 0.08 * easeOut(k)))
+    for (const c of this.columns.values()) {
+      if (!c.group.visible) continue
+      this.breakColumn(c, true)
+    }
+    if (this.head.visible) this.breakHead()
+    this.hole.visible = true
+    this.animate(500, (k) => this.hole.scale.setScalar(Math.max(0.001, 1 - k)))
+    this.shardFade = { t0: performance.now() + 500, ms: 700 }
+    this.wait(1300, () => {
+      this.zoom = 1
+      this.begin()
+    })
+  }
+
+  /** A column broken into little cubes: flung apart (the board breaking up), or only falling (a cracked one gone). */
+  private breakColumn(c: Column, fling: boolean) {
+    c.group.visible = false
+    const top = c.group.position.clone()
+    const rnd = Math.random
+    const bottom = Math.max(FOOT_Y + CELL, top.y - CELL * 3)
+    const across = 2
+    const step = (CELL - GAP) / across
+    for (let y = top.y - step / 2; y > bottom; y -= step)
+      for (let i = 0; i < across; i++)
+        for (let j = 0; j < across; j++) {
+          const p = new THREE.Vector3(top.x - (CELL - GAP) / 2 + step * (i + 0.5), y, top.z - (CELL - GAP) / 2 + step * (j + 0.5))
+          const out = new THREE.Vector3(p.x, 0, p.z).normalize()
+          const v = fling
+            ? out.multiplyScalar(0.3 + rnd() * 0.9).add(new THREE.Vector3((rnd() - 0.5) * 0.6, 0.4 + rnd() * 1.1 + (y - bottom) / (CELL * 6), (rnd() - 0.5) * 0.6))
+            : new THREE.Vector3((rnd() - 0.5) * 0.15, -0.05 - rnd() * 0.2, (rnd() - 0.5) * 0.15)
+          this.addShard(p, v, false, 0, fling ? 1.6 : 1.4)
+        }
+  }
+
+  /** The head broken into its pixels, a cube of them four on a side. */
+  private breakHead() {
+    this.head.visible = false
+    const colors = this.headPixels()
+    let n = 0
+    for (let x = 0; x < 4; x++)
+      for (let y = 0; y < 4; y++)
+        for (let z = 0; z < 4; z++) {
+          const p = this.head.position.clone().add(new THREE.Vector3((x - 1.5) * (CUBE / 4), (y - 1.5) * (CUBE / 4), (z - 1.5) * (CUBE / 4)))
+          const v = new THREE.Vector3(x - 1.5, y - 1.5 + 2, z - 1.5).multiplyScalar(0.25 + Math.random() * 0.2)
+          this.headShards.setColorAt(n, colors[Math.min(colors.length - 1, n)])
+          this.addShard(p, v, true, n++, 1.6)
+        }
+    if (this.headShards.instanceColor) this.headShards.instanceColor.needsUpdate = true
+  }
+
+  /** A colour for each of the head's little cubes: the skin's colours, the hair's above. */
+  private headPixels() {
+    const s = DEFAULT_SKIN
+    const out: THREE.Color[] = []
+    for (let x = 0; x < 4; x++)
+      for (let y = 0; y < 4; y++)
+        for (let z = 0; z < 4; z++) {
+          const ch = y >= 3 || (y >= 2 && z === 0) ? 'h' : y === 1 && z === 3 && (x === 1 || x === 2) ? 'e' : 's'
+          out.push(new THREE.Color(s.colors[ch] ?? '#888'))
+        }
+    return out
+  }
+
+  private addShard(p: THREE.Vector3, v: THREE.Vector3, head: boolean, index: number, life: number) {
+    if (!head && this.shards.count >= SHARDS_MAX) return
+    const i = head ? index : this.shards.count++
+    if (head) this.headShards.count = Math.max(this.headShards.count, index + 1)
+    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size: 0.75 + Math.random() * 0.45, head, index: i })
+  }
+
+  private clearShards() {
+    this.shardState = []
+    this.shards.count = 0
+    this.headShards.count = 0
+    this.shardFade = null
+    this.materials.shard.opacity = 1
+    ;(this.headShards.material as THREE.MeshStandardMaterial).opacity = 1
+  }
+
+  private stepShards(dt: number, now: number) {
+    if (!this.shardState.length) return false
+    const m = new THREE.Matrix4()
+    const q = new THREE.Quaternion()
+    const g = CELL * 22
+    for (const s of this.shardState) {
+      s.age += dt
+      s.v.y -= g * dt
+      s.p.addScaledVector(s.v, dt)
+      s.r.x += s.w.x * dt
+      s.r.y += s.w.y * dt
+      s.r.z += s.w.z * dt
+      const k = Math.max(0, 1 - Math.max(0, s.age - s.life * 0.6) / (s.life * 0.4))
+      m.compose(s.p, q.setFromEuler(s.r), new THREE.Vector3().setScalar(s.size * k + 1e-4))
+      ;(s.head ? this.headShards : this.shards).setMatrixAt(s.index, m)
+    }
+    this.shards.instanceMatrix.needsUpdate = true
+    this.headShards.instanceMatrix.needsUpdate = true
+    if (this.shardFade) {
+      const k = Math.min(1, Math.max(0, (now - this.shardFade.t0) / this.shardFade.ms))
+      this.materials.shard.opacity = 1 - k
+      ;(this.headShards.material as THREE.MeshStandardMaterial).opacity = 1 - k
+    }
+    if (this.shardState.every((s) => s.age > s.life)) this.clearShards()
+    return true
+  }
+
+  // The player's moves.
+
+  /** Whether the head is moving, or the level coming in or going. */
+  get busy() {
+    return this.legs.length > 0 || this.changing
+  }
+
+  /** The head sent the way `dir` (once it is at rest, if it is moving: the last asked for). */
+  push(dir: Direction) {
+    this.act(dir)
+  }
+
+  /** A move or a turn of the view, as game.ts has them. */
+  act(a: Action) {
+    const b = this.board
+    if (!b || this.won) return
+    if (a === 'left' || a === 'right') return this.turn(a === 'left' ? -1 : 1)
+    if (this.busy) {
+      this.next = a
+      return
+    }
+    const m = act(b, this.at, a, this.state)
+    if (m.outcome === 'blocked') {
+      // A knock against the column in the way, and nothing more.
+      this.faceWay(a)
+      this.bump(a)
+      return
+    }
+    this.history.push({ at: this.at, state: this.state })
+    this.o.onMove?.(m, this.history.length)
+    this.o.onSound?.('slide')
+    this.faceWay(a)
+    const before = this.state
+    let way = a
+    const legs: Leg[] = []
+    let from = this.head.position.clone()
+    let run: THREE.Vector3[] = []
+    const ev = (then: () => void) => legs.push({ from, to: from, ms: 0, kind: 'wait', then })
+    const endRun = () => {
+      if (!run.length) return
+      const to = run[run.length - 1]
+      legs.push({ from, to, ms: T.values.slideFirstMs + run.length * T.values.slideMs, kind: 'slide' })
+      from = to
+      run = []
+    }
+    let state = before
+    m.steps.forEach((s, i) => {
+      switch (s.kind) {
+        case 'slide':
+          run.push(this.headAt(s.x, s.z, s.y))
+          return
+        case 'turn':
+          endRun()
+          way = s.dir
+          ev(() => {
+            this.faceWay(s.dir)
+            this.o.onSound?.('arrow')
+          })
+          return
+        case 'brake':
+          endRun()
+          ev(() => {
+            this.o.onSound?.('brake')
+            this.squashOn(new THREE.Vector3(...[DIRECTIONS[way][0], 0, DIRECTIONS[way][1]]), 0.3)
+          })
+          return
+        case 'switch': {
+          endRun()
+          const flipped = s.flipped
+          ev(() => {
+            this.o.onSound?.('switch')
+            this.state = { ...this.state, flipped }
+            this.settle(260)
+          })
+          return
+        }
+        case 'crack': {
+          endRun()
+          const cell = s.cell
+          ev(() => {
+            const c = this.columns.get(cell)
+            this.o.onSound?.('crack')
+            if (c) this.breakColumn(c, false)
+          })
+          return
+        }
+        case 'quake':
+          endRun()
+          ev(() => this.quake())
+          return
+        case 'rise':
+          endRun()
+          return
+        case 'seen': {
+          endRun()
+          const to = this.headAt(s.x, s.z, s.y)
+          legs.push({ from: to, to, ms: 0, kind: 'wait', then: () => this.o.onSound?.('seen') })
+          from = to
+          return
+        }
+        case 'portal': {
+          endRun()
+          const to = this.headAt(s.x, s.z, s.y)
+          legs.push({ from, to, ms: 300, kind: 'portal', then: () => this.o.onSound?.('portal') })
+          from = to
+          return
+        }
+        case 'hop': {
+          endRun()
+          const to = this.headAt(s.x, s.z, s.y)
+          legs.push({ from, to, ms: 260, kind: 'hop', then: () => this.landed(0.4) })
+          this.o.onSound?.('spring')
+          from = to
+          return
+        }
+        case 'drop': {
+          endRun()
+          const to = this.headAt(s.x, s.z, s.y)
+          if (s.y <= -VOID_DEPTH + 1) {
+            const burning = !!this.lava
+            legs.push({ from, to: burning ? new THREE.Vector3(from.x, this.lavaY - CUBE, from.z) : to, ms: burning ? 700 : 900, kind: burning ? 'burn' : 'fall' })
+            this.o.onSound?.(burning ? 'burn' : 'fall')
+          } else {
+            const fall = Math.max(0.2, (from.y - to.y) / CELL)
+            const last = i === m.steps.length - 1 || m.steps.slice(i + 1).every((x) => x.kind !== 'slide' && x.kind !== 'drop' && x.kind !== 'hop')
+            legs.push({ from, to, ms: T.values.dropMs * Math.sqrt(fall), kind: 'drop', then: () => this.landed(last ? Math.min(1, fall / 3 + 0.3) : 0.3) })
+          }
+          from = to
+          return
+        }
+      }
+    })
+    const stopped = m.outcome === 'stopped' && run.length > 0
+    const n = run.length
+    endRun()
+    if (stopped) {
+      const last = legs[legs.length - 1]
+      const prev = last.then
+      last.then = () => {
+        prev?.()
+        this.impact(way, Math.min(1, 0.35 + n * 0.12))
+      }
+    }
+    state = m.state
+    this.play(legs, () => {
+      if (m.outcome === 'fell') {
+        this.state = m.state
+        this.lost()
+        return
+      }
+      this.at = m.end
+      this.state = { ...state, view: this.state.view }
+      this.settle(400)
+      this.setLava(false)
+      if (m.steps.some((s) => s.kind === 'rise')) {
+        this.o.onSound?.('rise')
+        this.shake(0.35, 700)
+      }
+      if (m.outcome === 'won') return this.win(way)
+      this.rest()
+    })
+  }
+
+  /** A knock against what is in the way: the head nudged toward it and back, the picture jolted a little. */
+  private bump(dir: Direction) {
+    if (this.busy) return
+    const [dx, dz] = DIRECTIONS[dir]
+    const from = this.head.position.clone()
+    const to = from.clone().add(new THREE.Vector3(dx * 10, 0, dz * 10))
+    this.play([{ from, to, ms: 60, kind: 'slide' }, { from: to, to: from, ms: 120, kind: 'drop' }], () => this.rest())
+    this.o.onSound?.('impact', 0.25)
+    this.shake(0.15, 160)
+  }
+
+  /** The head knocking into a column: it squashes against it, the column shakes, chips fly, the picture jolts. */
+  private impact(dir: Direction, k: number) {
+    const [dx, dz] = DIRECTIONS[dir]
+    this.o.onSound?.('impact', k)
+    this.shake(k * 0.6, 260)
+    this.squashOn(new THREE.Vector3(dx, 0, dz), 0.28 * k)
+    const p = this.head.position.clone().add(new THREE.Vector3((dx * CUBE) / 2, -CUBE * 0.1, (dz * CUBE) / 2))
+    for (let i = 0; i < 6 * k; i++) this.addShard(p.clone(), new THREE.Vector3(-dx * 0.3 + (Math.random() - 0.5) * 0.5, 0.4 + Math.random() * 0.5, -dz * 0.3 + (Math.random() - 0.5) * 0.5), false, 0, 0.7)
+    this.materials.shard.opacity = 1
+    // The column hit, jolted.
+    const c = this.columns.get(this.cellAhead(dir))
+    if (c) {
+      const x0 = this.columnTop(c.cell, 0).x
+      const z0 = this.columnTop(c.cell, 0).z
+      this.animate(300, (t) => {
+        c.group.position.x = x0 + dx * 4 * k * springBack(t)
+        c.group.position.z = z0 + dz * 4 * k * springBack(t)
+      })
+    }
+  }
+
+  /** The column next to the head's resting one, the way `dir`. */
+  private cellAhead(dir: Direction) {
+    const b = this.board!
+    const x = (this.headCell() % b.w) + DIRECTIONS[dir][0]
+    const z = Math.floor(this.headCell() / b.w) + DIRECTIONS[dir][1]
+    return x < 0 || z < 0 || x >= b.w || z >= b.d ? -1 : x + z * b.w
+  }
+
+  /** The column under the head, by where it is shown. */
+  private headCell() {
+    const b = this.board!
+    const x = Math.round(this.head.position.x / CELL + (b.w - 1) / 2)
+    const z = Math.round(this.head.position.z / CELL + (b.d - 1) / 2)
+    return x + z * b.w
+  }
+
+  /** The head landing: it squashes and springs back, the picture jolts (`k`: how hard, 0–1). */
+  private landed(k: number) {
+    this.o.onSound?.('land', k)
+    this.squashOn(new THREE.Vector3(0, 1, 0), 0.3 * k)
+    this.shake(k * 0.45, 220)
+  }
+
+  /** An earthquake: the ground shakes hard, every column jolting, the quake columns going up or down. */
+  private quake() {
+    this.o.onSound?.('quake')
+    this.shake(1.6, 900)
+    const rnd = Math.random
+    for (const c of this.columns.values()) {
+      const x0 = c.group.position.x
+      const z0 = c.group.position.z
+      const ax = (rnd() - 0.5) * 8
+      const az = (rnd() - 0.5) * 8
+      this.animate(800, (k) => {
+        const f = Math.sin(k * Math.PI * 14) * (1 - k)
+        c.group.position.x = x0 + ax * f
+        c.group.position.z = z0 + az * f
+      })
+    }
+  }
+
+  /** The head with its face the way `dir` (turned to it, or `atOnce`). */
+  private faceWay(dir: Direction, atOnce = false) {
+    const [dx, dz] = DIRECTIONS[dir]
+    let to = Math.atan2(dx, dz)
+    // The short way round.
+    while (to - this.facing > Math.PI) to -= Math.PI * 2
+    while (to - this.facing < -Math.PI) to += Math.PI * 2
+    this.faceFrom = atOnce ? to : this.facing
+    this.faceTo = to
+    this.faceT0 = performance.now()
+    if (atOnce) this.facing = to
+  }
+
+  private squashOn(axis: THREE.Vector3, k: number) {
+    if (this.o.still) return
+    this.squash = { t0: performance.now(), axis: axis.clone().normalize(), k }
+  }
+
+  /** Won: the head stretched and pulled into the black hole, the camera closing in on it, then the board after it, and the black hole closing. */
+  private win(dir: Direction) {
+    this.won = true
+    this.changing = true
+    this.o.onSound?.('win')
+    const [dx, dz] = DIRECTIONS[dir]
+    const from = this.head.position.clone()
+    const into = this.hole.position.clone()
+    // Spaghettified: long along the way in, thin across it, spinning as it goes.
+    this.animate(800, (k) => {
+      const e = easeInOut(k)
+      this.head.position.lerpVectors(from, into, e)
+      const long = 1 + e * 2.2
+      const thin = Math.max(0.02, 1 - e)
+      this.head.scale.set(Math.abs(dx) ? long * thin : thin, thin, Math.abs(dz) ? long * thin : thin)
+      this.head.rotation.y += 0.25 * e
+    }, () => (this.head.visible = false))
+    // The camera closes in on it.
+    this.setFocus(this.hole.position)
+    this.animate(1100, (k) => {
+      this.focusK = easeInOut(k) * 0.85
+      this.zoom = 1 + easeInOut(k) * 0.9
+    })
+    this.urgency = 0
+    // Then the board, nearest first, pulled in after it.
+    const center = this.hole.position
+    this.wait(800, () => {
+      this.o.onSound?.('shatter', 0.4)
+      const cols = [...this.columns.values()].filter((c) => c.group.visible)
+      cols.sort((p, q) => p.group.position.distanceTo(center) - q.group.position.distanceTo(center))
+      cols.forEach((c, i) => {
+        const p0 = c.group.position.clone()
+        const spin = (Math.random() - 0.5) * 6
+        this.animate(
+          650,
+          (k) => {
+            const e = k * k
+            c.group.position.lerpVectors(p0, center, e)
+            c.group.scale.setScalar(Math.max(0.001, 1 - e))
+            c.group.rotation.y = spin * e
+          },
+          () => (c.group.visible = false),
+          (i / cols.length) * 600,
+        )
+      })
+      this.animate(500, (k) => this.hole.scale.setScalar(1 + k * 0.6), undefined, 700)
+      this.animate(400, (k) => this.hole.scale.setScalar(Math.max(0.001, 1.6 * (1 - k))), () => {
+        this.hole.scale.setScalar(0.001)
+        this.focusK = 0
+        this.zoom = 1
+        this.changing = false
+        this.o.onRest?.({ moves: this.history.length, won: true })
+      }, 1250)
+    })
+  }
+
+  /** The head back where it was a move ago, the board as it was then (the view as it is). */
   undo() {
     if (!this.board || this.busy || this.won || !this.history.length) return
     const back = this.history.pop()!
-    const from = this.cube.position.clone()
-    const to = this.cubeOn(back)
-    this.at = back
+    const from = this.head.position.clone()
+    this.state = { ...back.state, view: this.state.view }
+    this.at = back.at
+    const to = this.headOn(back.at)
     this.next = null
-    this.play([{ from, to, ms: 240, kind: 'arc' }], () => this.rest())
+    this.o.onSound?.('undo')
+    this.settle(300)
+    this.setLava(false)
+    this.play([{ from, to, ms: 260, kind: 'arc' }], () => this.rest())
   }
 
   /** The level begun again. */
   restart() {
-    if (!this.board || this.busy) return
-    this.history = []
-    this.won = false
-    this.next = null
-    this.drop(this.board.start)
+    if (!this.board || this.changing) return
+    this.legs = []
+    this.after = null
+    this.lost()
+  }
+
+  /** How near the time is to running out (0–1): the black hole growing hungrier. */
+  setUrgency(k: number) {
+    this.urgency = Math.max(0, Math.min(1, k))
+    this.lightWorld()
   }
 
   /** The way on the board a stroke across the screen (`dx`, `dy`: CSS px, y down) goes, as the camera sees it. */
@@ -378,22 +1259,44 @@ export class Stage {
 
   // The camera.
 
-  /** The camera turned round the board a quarter, to the left (-1) or the right (1). */
+  /** The view turned a quarter, to the left (-1) or the right (1): the camera round the board. */
   turn(by: -1 | 1) {
+    if (!this.board || this.won) return
+    this.state = turned(this.state, by)
     const from = this.yawNow
     this.quarter += by
     this.turning = { from, to: this.quarter * 90, t0: performance.now() }
-    this.dirty = true
+    this.o.onSound?.('turn')
   }
 
-  /** The camera at `yaw` (degrees, the quarters' own) from the board's corner, at the distance kept. */
-  private aim(quarterDeg: number, distance = this.distance) {
-    const yaw = THREE.MathUtils.degToRad(quarterDeg + T.values.yaw + 180)
-    const el = THREE.MathUtils.degToRad(T.values.elevation)
+  /** The camera looking along the view's diagonal, turned `deg` round from view 0's corner. */
+  private aim(deg: number) {
+    const yaw = THREE.MathUtils.degToRad(-135 + deg)
     const c = this.camera
-    c.fov = T.values.fov
-    c.position.set(this.middle.x + Math.sin(yaw) * Math.cos(el) * distance, this.middle.y + Math.sin(el) * distance, this.middle.z + Math.cos(yaw) * Math.cos(el) * distance)
+    const el = ISO_ELEVATION_RAD + THREE.MathUtils.degToRad(this.flyIn * 22)
+    const turn = yaw + THREE.MathUtils.degToRad(this.flyIn * 50)
+    c.position.set(this.middle.x + Math.cos(turn) * Math.cos(el) * CAMERA_DISTANCE, this.middle.y + Math.sin(el) * CAMERA_DISTANCE, this.middle.z + Math.sin(turn) * Math.cos(el) * CAMERA_DISTANCE)
+    c.up.set(0, 1, 0)
     c.lookAt(this.middle)
+    c.updateMatrixWorld()
+  }
+
+  /** The board's corners as the camera now sees them: mm across and up, its own plane's. */
+  private extent() {
+    const inv = this.camera.matrixWorldInverse
+    let x1 = Infinity
+    let x2 = -Infinity
+    let y1 = Infinity
+    let y2 = -Infinity
+    const p = new THREE.Vector3()
+    for (const c of this.corners) {
+      p.copy(c).applyMatrix4(inv)
+      x1 = Math.min(x1, p.x)
+      x2 = Math.max(x2, p.x)
+      y1 = Math.min(y1, p.y)
+      y2 = Math.max(y2, p.y)
+    }
+    return { x1, x2, y1, y2 }
   }
 
   /** The picture's part the board is kept in (CSS px). */
@@ -405,49 +1308,75 @@ export class Stage {
     return { l, t, w: Math.max(40, this.size.w - l - i.right - m), h: Math.max(40, this.size.h - t - i.bottom - m) }
   }
 
-  /** The camera as far from the board as it needs to be to show it whole in the free part, whichever way it is turned. */
+  /** How much of the board a px shows: enough for all of it in the free part, whichever way it is seen. */
   private fit() {
     if (!this.corners.length) return
-    const { w, h } = this.size
     const f = this.free()
-    this.camera.aspect = w / h
-    this.camera.clearViewOffset()
-    let far = 0
+    const fly = this.flyIn
+    this.flyIn = 0
+    let s = 0
     for (let q = 0; q < 4; q++) {
-      far = Math.max(
-        far,
-        nearestFitting(
-          (d) => {
-            this.aim(q * 90, d)
-            const e = extentOf(this.camera, this.corners)
-            return ((e.x2 - e.x1) / 2) * w <= f.w && ((e.y2 - e.y1) / 2) * h <= f.h
-          },
-          100,
-          60000,
-        ),
-      )
+      this.aim(q * 90)
+      const e = this.extent()
+      s = Math.max(s, (e.x2 - e.x1) / f.w, (e.y2 - e.y1) / f.h)
     }
-    this.distance = far
+    this.flyIn = fly
+    this.mmPerPx = s
     this.frame()
+    // Haze from a little beyond the board's nearest, thick far below it.
+    const span = Math.max(this.board?.w ?? 1, this.board?.d ?? 1) * CELL
+    if (this.scene.fog instanceof THREE.Fog) {
+      // (Deeper into the picture is further down, or further back: the columns' feet go into the haze first.)
+      this.scene.fog.near = CAMERA_DISTANCE + span * 0.45
+      this.scene.fog.far = this.scene.fog.near + CELL * (4 + 6 * (1 - this.world.haze.k))
+    }
   }
 
-  /** The camera where it is now on its turn, the board's picture moved to the middle of the free part. */
-  private frame() {
+  /** Where the camera closes in on: a point on the board, as its own plane has it. */
+  private setFocus(p: THREE.Vector3) {
+    this.focus.copy(p)
+  }
+
+  /** The camera as it is now: turned, closed in, shaken, the board in the middle of the free part. */
+  private frame(now = performance.now()) {
     const { w, h } = this.size
     this.aim(this.yawNow)
-    this.camera.clearViewOffset()
-    const e = extentOf(this.camera, this.corners)
+    const e = this.extent()
+    let cx = (e.x1 + e.x2) / 2
+    let cy = (e.y1 + e.y2) / 2
+    if (this.focusK > 0) {
+      const p = this.focus.clone().applyMatrix4(this.camera.matrixWorldInverse)
+      cx += (p.x - cx) * this.focusK
+      cy += (p.y - cy) * this.focusK
+    }
+    const s = (this.mmPerPx / this.zoom) * (1 + this.flyIn * 0.35)
+    if (now < this.shakeUntil && !this.o.still) {
+      const left = (this.shakeUntil - now) / 1000
+      const a = this.shakeK * Math.min(1, left * 4) * s * 7
+      cx += (Math.random() - 0.5) * a
+      cy += (Math.random() - 0.5) * a
+    }
     const f = this.free()
-    const cx = ((e.x1 + e.x2) / 2 + 1) * 0.5 * w
-    const cy = (1 - (e.y1 + e.y2) / 2) * 0.5 * h
-    this.camera.setViewOffset(w, h, cx - (f.l + f.w / 2), cy - (f.t + f.h / 2), w, h)
-    this.camera.updateProjectionMatrix()
+    const ox = f.l + f.w / 2 - w / 2
+    const oy = f.t + f.h / 2 - h / 2
+    const c = this.camera
+    c.left = cx - (w / 2 + ox) * s
+    c.right = c.left + w * s
+    c.top = cy + (h / 2 + oy) * s
+    c.bottom = c.top - h * s
+    c.updateProjectionMatrix()
+  }
+
+  /** The picture jolted (`k`: how hard; over `ms`). */
+  private shake(k: number, ms: number) {
+    const now = performance.now()
+    this.shakeK = Math.max(k, now < this.shakeUntil ? this.shakeK : 0)
+    this.shakeUntil = Math.max(this.shakeUntil, now + ms)
   }
 
   /** The picture's part the board is kept in changed (the page's bars moved). */
   refit() {
     this.fit()
-    this.dirty = true
   }
 
   resize(w: number, h: number) {
@@ -458,7 +1387,6 @@ export class Stage {
     this.gl.setSize(w, h, false)
     this.post.setSize(w, h, ratio)
     this.fit()
-    this.dirty = true
     if (this.compiled && !this.paused && !this.disposed) this.tick(performance.now())
   }
 
@@ -466,37 +1394,74 @@ export class Stage {
 
   private play(legs: Leg[], after: () => void) {
     this.legs = legs
-    // (From the first frame it is drawn in: a level set out before the scene's first picture plays whole.)
     this.legAt = -1
     this.after = after
-    this.dirty = true
   }
 
-  /** The cube on its way: where it is now, the legs done let go. */
-  private stepCube(now: number) {
+  private animate(ms: number, fn: (k: number) => void, then?: () => void, delay = 0) {
+    this.anims.push({ t0: performance.now() + delay, ms, fn, then })
+  }
+
+  private wait(ms: number, then: () => void) {
+    this.animate(ms, () => {}, then)
+  }
+
+  /** The head on its way: where it is now, the legs done let go. */
+  private stepHead(now: number) {
     if (this.legAt < 0) this.legAt = now
     while (this.legs.length) {
       const leg = this.legs[0]
       const t = Math.min(1, (now - this.legAt) / Math.max(1, leg.ms))
-      const k = leg.kind === 'slide' ? slideEase(t) : leg.kind === 'arc' ? t * t * (3 - 2 * t) : t * t
-      this.cube.position.lerpVectors(leg.from, leg.to, k)
-      if (leg.kind === 'arc') this.cube.position.y += Math.sin(Math.PI * t) * CELL * 0.8
-      if (t < 1) return true
+      const p = this.head.position
+      switch (leg.kind) {
+        case 'slide':
+          p.lerpVectors(leg.from, leg.to, slideEase(t))
+          break
+        case 'arc':
+        case 'hop':
+          p.lerpVectors(leg.from, leg.to, leg.kind === 'arc' ? easeInOut(t) : t)
+          p.y += Math.sin(Math.PI * t) * CELL * (leg.kind === 'arc' ? 0.8 : 0.9)
+          break
+        case 'portal':
+          // Down into the one, up out of the other.
+          if (t < 0.5) {
+            p.copy(leg.from)
+            this.head.scale.setScalar(Math.max(0.01, 1 - t * 2))
+            this.head.rotation.y = this.facing + t * 8
+          } else {
+            p.copy(leg.to)
+            this.head.scale.setScalar(Math.max(0.01, t * 2 - 1))
+            this.head.rotation.y = this.facing + (1 - t) * 8
+          }
+          break
+        case 'fall':
+          p.lerpVectors(leg.from, leg.to, t * t)
+          this.head.rotation.x = t * 2.4
+          break
+        case 'burn':
+          p.lerpVectors(leg.from, leg.to, t * t)
+          break
+        case 'sink':
+        case 'drop':
+        case 'wait':
+          p.lerpVectors(leg.from, leg.to, t * t)
+          break
+      }
+      if (t < 1) return
       this.legs.shift()
       this.legAt += leg.ms
-      if (leg.sound) this.o.onSound?.(leg.sound)
+      if (leg.kind === 'portal') this.head.scale.setScalar(1)
+      if (leg.kind === 'fall') this.head.rotation.x = 0
+      leg.then?.()
     }
-    if (this.won) this.cube.visible = false
     const after = this.after
     this.after = null
     after?.()
-    return true
   }
 
   start() {
     const done = () => {
       this.compiled = true
-      this.dirty = true
       if (!this.paused && !this.disposed) this.tick(performance.now())
     }
     void compileFor(this.gl, this.scene, this.camera, this.post.target).then(done, done)
@@ -509,23 +1474,89 @@ export class Stage {
   }
 
   private tick(now: number) {
-    let moving = false
+    const dt = Math.min(0.05, (now - this.clockAt) / 1000)
+    this.clockAt = now
     if (this.turning) {
       const { from, to, t0 } = this.turning
       const t = Math.min(1, (now - t0) / T.values.turnMs)
-      const k = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
-      this.yawNow = from + (to - from) * k
+      this.yawNow = from + (to - from) * easeInOut(t)
       if (t >= 1) this.turning = null
-      this.frame()
-      moving = true
     }
-    if (this.legs.length || this.after) moving = this.stepCube(now) || moving
-    if (moving || this.dirty) {
-      this.post.render()
-      this.dirty = false
-      this.pacer.frame()
-    } else if (!this.post.present()) return
+    // What plays over time (each may start others, or set out a new level).
+    const anims = this.anims
+    this.anims = []
+    const going: Anim[] = []
+    for (const a of anims) {
+      if (now < a.t0) {
+        going.push(a)
+        continue
+      }
+      const k = Math.min(1, (now - a.t0) / a.ms)
+      a.fn(k)
+      if (k < 1) going.push(a)
+      else a.then?.()
+    }
+    this.anims = [...going, ...this.anims]
+    if (this.legs.length || this.after) this.stepHead(now)
+    this.stepShards(dt, now)
+    this.idle(now, dt)
+    this.frame(now)
+    this.post.render()
+    this.pacer.frame()
     sceneReady(this.gl.domElement)
+  }
+
+  /** What moves of itself: the head's breath and blink, its turning to face its way, its squash; the black hole's disk; the water and the lava. */
+  private idle(now: number, dt: number) {
+    // The head turning to its way.
+    const ft = Math.min(1, (now - this.faceT0) / 140)
+    this.facing = this.faceFrom + (this.faceTo - this.faceFrom) * easeOut(ft)
+    if (!this.legs.some((l) => l.kind === 'portal')) this.head.rotation.y = this.facing
+    let sx = 1
+    let sy = 1
+    let sz = 1
+    if (this.squash) {
+      const t = (now - this.squash.t0) / 420
+      if (t >= 1) this.squash = null
+      else {
+        const f = this.squash.k * springBack(t)
+        const a = this.squash.axis
+        sx = 1 - f * Math.abs(a.x) + f * 0.5 * (1 - Math.abs(a.x))
+        sy = 1 - f * Math.abs(a.y) + f * 0.5 * (1 - Math.abs(a.y))
+        sz = 1 - f * Math.abs(a.z) + f * 0.5 * (1 - Math.abs(a.z))
+      }
+    }
+    const breath = this.o.still ? 0 : Math.sin(now / 600) * 0.012
+    // (The squash is along the board's ways, the head turned a quarter or so: into its own.)
+    const c = Math.cos(this.facing)
+    const s = Math.sin(this.facing)
+    this.headBody.scale.set(c * c * sx + s * s * sz, sy + breath, s * s * sx + c * c * sz)
+    this.headBody.position.y = ((sy + breath - 1) * CUBE) / 2
+    // A blink now and then.
+    if (now > this.nextBlink) {
+      this.headMats[4] = this.faceBlink
+      if (now > this.nextBlink + 120) {
+        this.headMats[4] = this.faceOpen
+        this.nextBlink = now + 2500 + Math.random() * 3500
+      }
+      this.headBody.material = this.headMats
+    }
+    // The black hole turning, hungrier as time runs out.
+    this.disk.rotation.z -= dt * (0.9 + this.urgency * 2.5)
+    this.core.rotation.x += dt * 0.3
+    this.core.rotation.y += dt * 0.45
+    this.photonRing.lookAt(this.camera.position)
+    const grow = 1 + this.urgency * 0.6
+    this.disk.scale.setScalar(grow)
+    // The lava flowing.
+    if (this.lava) {
+      const m = this.lava.material as THREE.MeshStandardMaterial
+      m.emissiveMap!.offset.x += dt * 0.0015
+      m.normalMap!.offset.x = m.emissiveMap!.offset.x
+      m.roughnessMap!.offset.x = m.emissiveMap!.offset.x
+      m.emissiveIntensity = 2.1 + Math.sin(now / 700) * 0.15
+    }
+    for (const c of this.columns.values()) if (c.ring) c.ring.rotation.z += dt * 1.6
   }
 
   dispose() {
@@ -536,9 +1567,9 @@ export class Stage {
     this.scene.traverse((o) => {
       if (o instanceof THREE.Mesh) o.geometry.dispose()
     })
-    this.columnMaterial.dispose()
-    this.pitMaterial.dispose()
+    for (const m of Object.values(this.materials)) m.dispose()
     this.scene.environment?.dispose()
+    this.pmrem.dispose()
     this.gl.dispose()
   }
 }

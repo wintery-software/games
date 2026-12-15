@@ -14,6 +14,8 @@ type Props = {
   onReady?: (stage: Stage) => void
   onMove?: (m: Move, moves: number) => void
   onRest?: (state: { moves: number; won: boolean }) => void
+  /** A level came in (begun, or begun again). */
+  onBegin?: () => void
   /** Where the board is kept clear of (CSS px from each edge), asked again as the page's bars move. */
   insets?: () => Insets
   label?: string
@@ -21,9 +23,9 @@ type Props = {
 }
 
 /** andcube's board, filling its box. */
-export default function AndcubeCanvas({ demo, still, onReady, onMove, onRest, insets, label, paused = false }: Props) {
-  const handlers = useRef({ onMove, onRest, insets })
-  handlers.current = { onMove, onRest, insets }
+export default function AndcubeCanvas({ demo, still, onReady, onMove, onRest, onBegin, insets, label, paused = false }: Props) {
+  const handlers = useRef({ onMove, onRest, onBegin, insets })
+  handlers.current = { onMove, onRest, onBegin, insets }
   const play = useRef<ReturnType<typeof autoplay> | null>(null)
   const { ref } = useSceneCanvas(
     (canvas) =>
@@ -35,6 +37,7 @@ export default function AndcubeCanvas({ demo, still, onReady, onMove, onRest, in
           play.current?.onRest(s.won)
           handlers.current.onRest?.(s)
         },
+        onBegin: () => handlers.current.onBegin?.(),
         onSound: demo ? undefined : playSound,
       }),
     (stage) => stage.dispose(),

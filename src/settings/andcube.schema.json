@@ -57,27 +57,6 @@
       "maximum": 1000,
       "multipleOf": 5
     },
-    "elevation": {
-      "description": "镜头 · 俯角 (度)（默认 62）",
-      "type": "number",
-      "minimum": 20,
-      "maximum": 89,
-      "multipleOf": 1
-    },
-    "yaw": {
-      "description": "镜头 · 偏角 (度)（默认 28）",
-      "type": "number",
-      "minimum": 0,
-      "maximum": 45,
-      "multipleOf": 1
-    },
-    "fov": {
-      "description": "镜头 · 视场角 (度)（默认 26）",
-      "type": "number",
-      "minimum": 10,
-      "maximum": 70,
-      "multipleOf": 1
-    },
     "margin": {
       "description": "镜头 · 留白 (CSS px)（默认 16）",
       "type": "number",
