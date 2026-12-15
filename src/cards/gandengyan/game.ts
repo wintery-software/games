@@ -108,7 +108,7 @@ export type Snap = {
   inForce: SkillKey[]
   /** How many of its coming turns each seat misses. */
   skips: number[]
-  /** Each seat's energy, to cast skill cards with: one for each playing card it played this deal, less what it spent. */
+  /** Each seat's energy, to cast skill cards with: one for each play it made this deal and one for each card it drew, less what it spent. */
   energy: number[]
   /** How many playing cards each seat holds (skill cards not counted): what it must play out to win. */
   cardsLeft: number[]
@@ -640,7 +640,8 @@ export class Table {
     this.clearPlayed(s)
     this.hands[s] = this.hands[s].filter((c) => !ids.includes(c.id))
     this.played[s] = { cards, combo }
-    this.energy[s] = Math.min(ENERGY_MAX, this.energy[s] + cards.length)
+    // A play is one energy, however many cards (a long run does not snowball).
+    this.gain(s, 1)
     this.lead = s
     this.plays[s]++
     this.stall = 0
@@ -902,8 +903,15 @@ export class Table {
     }
     if (!drew) return 0
     this.hands[s] = sortHand(this.hands[s])
+    // Each card drawn is one energy: whoever is made to draw has the more to answer with.
+    this.gain(s, drew)
     this.emit('draw', { ...why, seat: s, n: drew })
     return drew
+  }
+
+  /** Seat s gains energy, up to ENERGY_MAX. */
+  private gain(s: number, n: number) {
+    this.energy[s] = Math.min(ENERGY_MAX, this.energy[s] + n)
   }
 
   /** The discards shuffled, to draw from: each card a new id, so nobody knows it by the one it was played with. */
