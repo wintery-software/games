@@ -229,9 +229,9 @@ export class Stage {
   private moteState: { a: number; r: number; y: number; t0: number; ms: number; size: number }[] = []
   private core: THREE.Mesh
   /**
-   * What is seen through the black hole: the dark beyond it, its stars bent round its middle, and the ring of light
-   * at its edge, laid on the screen (its middle on the cube's, its size the cube's), not on the cube's faces, so
-   * that turning round it shows always the same. (Its own light: nothing here is light falling on it.)
+   * What is seen in the black hole, on all six of its faces: a deep black, far stars, laid on the screen (its middle
+   * on the cube's, its size the cube's), not on the faces, so that turning round it shows always the same. (Its own
+   * light, the stars': nothing here is light falling on it.)
    */
   private holeMaterial = new THREE.ShaderMaterial({
     uniforms: { uTime: { value: 0 }, uAspect: { value: 1 }, uSize: { value: 0.1 }, uHunger: { value: 0 } },
@@ -263,18 +263,10 @@ export class Stage {
         return lit * twinkle * mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.85, 0.7), hash(g + 5.1)) * 2.2;
       }
       void main() {
-        float r = length(vP);
-        // The light from behind bent round its middle: the stars drawn out round it, nearer the edge.
-        vec2 q = vP * (1.0 + 0.09 / (r * r + 0.015));
-        vec3 col = vec3(0.004, 0.003, 0.01);
-        col += stars(q, 9.0) + stars(q + 3.1, 17.0) * 0.6;
-        // A faint cloud of gas far off.
-        col += vec3(0.10, 0.04, 0.16) * smoothstep(1.4, 0.2, length(q - vec2(0.35, -0.2))) * (0.6 + 0.4 * hash(floor(q * 40.0)));
-        // The ring of light where it is about to fall in, and nothing within.
-        float edge = 0.26 + uHunger * 0.06;
-        float ring = exp(-pow((r - edge * 1.18) / 0.045, 2.0)) * (0.85 + 0.15 * sin(uTime * 0.8 + atan(vP.y, vP.x) * 2.0));
-        col += vec3(3.2, 1.9, 0.9) * ring;
-        col *= smoothstep(edge, edge + 0.025, r);
+        // Black, deep: far stars, and a faint cloud of gas further off.
+        vec3 col = vec3(0.002, 0.0015, 0.005);
+        col += (stars(vP, 7.0) + stars(vP + 3.1, 13.0) * 0.5) * (0.5 + uHunger * 0.5);
+        col += vec3(0.05, 0.02, 0.08) * smoothstep(1.2, 0.1, length(vP - vec2(0.3, -0.25))) * (0.7 + 0.3 * hash(floor(vP * 30.0)));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
