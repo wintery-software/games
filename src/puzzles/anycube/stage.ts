@@ -856,7 +856,8 @@ export class Stage {
       hi = Math.max(hi, t.y + CUBE)
       for (const y of [t.y + (i === b.start ? CUBE : 0), -CELL]) for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.corners.push(new THREE.Vector3(t.x + (dx * CELL) / 2, y, t.z + (dz * CELL) / 2))
     }
-    for (const [dx, dz] of [[-1, 0], [1, 0], [0, 1], [0, -1]]) this.corners.push(this.hole.position.clone().add(new THREE.Vector3(dx * CORE, 0, dz * CORE)))
+    // (The hole's eight corners: its top too, which stands over the exit's.)
+    for (const dy of [-1, 1]) for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.corners.push(this.hole.position.clone().add(new THREE.Vector3((dx * CORE) / 2, (dy * CORE) / 2, (dz * CORE) / 2)))
     this.middle.set(0, (hi - CELL) / 2, 0)
   }
 
