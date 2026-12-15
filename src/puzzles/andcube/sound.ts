@@ -64,20 +64,30 @@ function chainFor(c: AudioContext): Chain {
   return made
 }
 
-/** Into the dry chain and, as much as `verb` says, the reverb. */
-function out(c: AudioContext, ch: Chain, verb: number) {
+/** Into the dry chain and, as much as `verb` says, the reverb; `pan`: left (-1) to right (1), or a sweep from one to the other over `ms`. */
+function out(c: AudioContext, ch: Chain, verb: number, pan?: { from: number; to?: number; at: number; ms: number }) {
   const g = c.createGain()
-  g.connect(ch.dry)
+  let into: AudioNode = ch.dry
+  let wetInto: AudioNode = ch.wet
+  if (pan) {
+    const p = c.createStereoPanner()
+    p.pan.setValueAtTime(pan.from, pan.at)
+    if (pan.to !== undefined) p.pan.linearRampToValueAtTime(pan.to, pan.at + pan.ms / 1000)
+    p.connect(ch.dry)
+    into = p
+    wetInto = ch.wet
+  }
+  g.connect(into)
   if (verb > 0) {
     const s = c.createGain()
     s.gain.value = verb
-    g.connect(s).connect(ch.wet)
+    g.connect(s).connect(wetInto)
   }
   return g
 }
 
 /** A burst of noise through a filter, its loudness rising in `attack` s and dying over `ms`, the filter swept from `hz` to `toHz`. */
-function burst(c: AudioContext, ch: Chain, o: { at: number; ms: number; hz: number; toHz?: number; q?: number; type?: BiquadFilterType; gain: number; attack?: number; brown?: boolean; verb?: number }) {
+function burst(c: AudioContext, ch: Chain, o: { at: number; ms: number; hz: number; toHz?: number; q?: number; type?: BiquadFilterType; gain: number; attack?: number; brown?: boolean; verb?: number; pan?: number; toPan?: number; swell?: boolean }) {
   const src = c.createBufferSource()
   src.buffer = o.brown ? ch.brown : ch.noise
   src.loop = true
@@ -89,19 +99,28 @@ function burst(c: AudioContext, ch: Chain, o: { at: number; ms: number; hz: numb
   const g = c.createGain()
   const attack = o.attack ?? 0.003
   g.gain.setValueAtTime(0.0001, o.at)
-  g.gain.exponentialRampToValueAtTime(o.gain, o.at + attack)
-  g.gain.exponentialRampToValueAtTime(0.0001, o.at + o.ms / 1000)
-  src.connect(f).connect(g).connect(out(c, ch, o.verb ?? 0.3))
+  if (o.swell) {
+    // (Growing all the way, then cut off.)
+    g.gain.exponentialRampToValueAtTime(o.gain, o.at + o.ms / 1000)
+    g.gain.linearRampToValueAtTime(0, o.at + o.ms / 1000 + 0.03)
+  } else {
+    g.gain.exponentialRampToValueAtTime(o.gain, o.at + attack)
+    g.gain.exponentialRampToValueAtTime(0.0001, o.at + o.ms / 1000)
+  }
+  src.connect(f).connect(g).connect(out(c, ch, o.verb ?? 0.3, o.pan === undefined ? undefined : { from: o.pan, to: o.toPan, at: o.at, ms: o.ms }))
   src.start(o.at, Math.random() * 1.5)
   src.stop(o.at + o.ms / 1000 + 0.05)
 }
 
 /** A tone gliding from `hz` to `toHz`, dying over `ms`. */
-function tone(c: AudioContext, ch: Chain, o: { at: number; ms: number; hz: number; toHz?: number; gain: number; type?: OscillatorType; attack?: number; verb?: number; vibrato?: number }) {
+function tone(c: AudioContext, ch: Chain, o: { at: number; ms: number; hz: number; toHz?: number; gain: number; type?: OscillatorType; attack?: number; verb?: number; vibrato?: number; swell?: boolean; steps?: number }) {
   const osc = c.createOscillator()
   osc.type = o.type ?? 'sine'
   osc.frequency.setValueAtTime(o.hz, o.at)
-  if (o.toHz) osc.frequency.exponentialRampToValueAtTime(o.toHz, o.at + o.ms / 1000)
+  if (o.toHz && o.steps) {
+    // (In steps, like an old machine's.)
+    for (let i = 1; i <= o.steps; i++) osc.frequency.setValueAtTime(o.hz * Math.pow(o.toHz / o.hz, i / o.steps), o.at + ((o.ms / 1000) * i) / (o.steps + 1))
+  } else if (o.toHz) osc.frequency.exponentialRampToValueAtTime(o.toHz, o.at + o.ms / 1000)
   if (o.vibrato) {
     const lfo = c.createOscillator()
     lfo.frequency.value = 7
@@ -114,14 +133,22 @@ function tone(c: AudioContext, ch: Chain, o: { at: number; ms: number; hz: numbe
   const g = c.createGain()
   const attack = o.attack ?? 0.004
   g.gain.setValueAtTime(0.0001, o.at)
-  g.gain.exponentialRampToValueAtTime(o.gain, o.at + attack)
-  g.gain.exponentialRampToValueAtTime(0.0001, o.at + o.ms / 1000)
+  if (o.swell) {
+    g.gain.exponentialRampToValueAtTime(o.gain, o.at + o.ms / 1000)
+    g.gain.linearRampToValueAtTime(0, o.at + o.ms / 1000 + 0.03)
+  } else {
+    g.gain.exponentialRampToValueAtTime(o.gain, o.at + attack)
+    g.gain.exponentialRampToValueAtTime(0.0001, o.at + o.ms / 1000)
+  }
   osc.connect(g).connect(out(c, ch, o.verb ?? 0.25))
   osc.start(o.at)
   osc.stop(o.at + o.ms / 1000 + 0.05)
 }
 
-/** Plays `kind` (`k`: how hard, 0–1, where it varies). */
+/** When a column last tore (s, the context's clock): a board torn up all at once is not a hundred sounds. */
+let toreAt = -1
+
+/** Plays `kind` (`k`: how hard, 0–1, where it varies; for 'win' and 'emerge', how long it lasts, s). */
 export function playSound(kind: Sound, k = 1) {
   const c = audio()
   if (!enabled || !c || c.state !== 'running') return
@@ -157,13 +184,55 @@ export function playSound(kind: Sound, k = 1) {
       tone(c, ch, { at, ms: 900, hz: 70, toHz: 30, gain: 0.55 * k, verb: 0.6 })
       for (let i = 0; i < 26 * k; i++) burst(c, ch, { at: at + Math.random() * 0.5, ms: 40 + Math.random() * 90, hz: 1500 + Math.random() * 5000, q: 2, gain: 0.08 + Math.random() * 0.12, verb: 0.5 })
       break
-    case 'win':
-      // The black hole: a rumble swelling up from below hearing, a sound falling into it, and a deep shimmer.
-      tone(c, ch, { at, ms: 2600, hz: 32, toHz: 55, gain: 0.7, attack: 0.9, verb: 0.5 })
-      burst(c, ch, { at, ms: 1400, hz: 300, toHz: 5000, q: 0.8, gain: 0.22, attack: 1.1, verb: 0.6 })
-      tone(c, ch, { at: at + 0.15, ms: 900, hz: 880, toHz: 110, gain: 0.12, type: 'sawtooth', verb: 0.8 })
-      ;[220, 277.18, 329.63, 440].forEach((hz, i) => tone(c, ch, { at: at + 0.9 + i * 0.05, ms: 1800, hz, toHz: hz * 0.5, gain: 0.07, attack: 0.3, verb: 0.9, type: 'triangle' }))
+    case 'win': {
+      // The black hole taking all, `k` s long: a roar from below hearing swelling and climbing, air rushing round
+      // and round into it (whooshes going by, left and right), a vortex's beating drone opening up, a whine rising
+      // over all; then the last gulp, a deep boom, and nothing.
+      const ms = k * 1000
+      const end = at + k
+      tone(c, ch, { at, ms, hz: 28, toHz: 70, gain: 0.9, verb: 0.3, swell: true })
+      burst(c, ch, { at, ms, hz: 120, toHz: 600, q: 0.8, type: 'lowpass', gain: 0.9, brown: true, verb: 0.4, swell: true })
+      burst(c, ch, { at, ms, hz: 300, toHz: 7000, q: 0.9, type: 'highpass', gain: 0.32, verb: 0.6, swell: true })
+      for (const hz of [55, 55.9, 82.4]) {
+        const osc = c.createOscillator()
+        osc.type = 'sawtooth'
+        osc.frequency.setValueAtTime(hz, at)
+        osc.frequency.exponentialRampToValueAtTime(hz * 2.2, end)
+        const f = c.createBiquadFilter()
+        f.type = 'lowpass'
+        f.Q.value = 6
+        f.frequency.setValueAtTime(140, at)
+        f.frequency.exponentialRampToValueAtTime(3200, end)
+        const g = c.createGain()
+        g.gain.setValueAtTime(0.0001, at)
+        g.gain.exponentialRampToValueAtTime(0.11, end)
+        g.gain.linearRampToValueAtTime(0, end + 0.03)
+        osc.connect(f).connect(g).connect(out(c, ch, 0.5))
+        osc.start(at)
+        osc.stop(end + 0.05)
+      }
+      tone(c, ch, { at, ms, hz: 180, toHz: 1900, gain: 0.07, type: 'triangle', verb: 0.8, swell: true })
+      // Round and round: whooshes passing, ever quicker.
+      for (let t = 0.1, i = 0; t < k - 0.15; t += 0.32 * Math.pow(1 - t / k, 0.8) + 0.06, i++) {
+        const side = i % 2 ? 1 : -1
+        burst(c, ch, { at: at + t, ms: 260, hz: 350, toHz: 2400, q: 1.6, gain: 0.08 + 0.18 * (t / k), attack: 0.12, verb: 0.5, pan: side, toPan: -side * 0.3 })
+      }
+      // Gone: the gulp and the boom, ringing away in the hall.
+      burst(c, ch, { at: end, ms: 600, hz: 9000, toHz: 50, q: 0.7, type: 'lowpass', gain: 0.8, attack: 0.005, verb: 0.9 })
+      tone(c, ch, { at: end, ms: 2200, hz: 70, toHz: 22, gain: 1, attack: 0.005, verb: 0.9 })
+      tone(c, ch, { at: end, ms: 400, hz: 160, toHz: 40, gain: 0.5, attack: 0.002, type: 'triangle', verb: 0.6 })
       break
+    }
+    case 'emerge': {
+      // Backing out of the black hole into the next level, `k` s long: a breath of deep air going out and away,
+      // the roar dying from loud to nothing, a high shimmer opening as the world comes into sight.
+      const ms = k * 1000
+      burst(c, ch, { at, ms, hz: 2500, toHz: 120, q: 0.7, type: 'lowpass', gain: 0.45, attack: 0.02, brown: true, verb: 0.6 })
+      burst(c, ch, { at, ms: ms * 0.8, hz: 6000, toHz: 900, q: 0.8, type: 'bandpass', gain: 0.12, attack: 0.05, verb: 0.7, pan: -0.6, toPan: 0.6 })
+      tone(c, ch, { at, ms, hz: 60, toHz: 28, gain: 0.6, attack: 0.01, verb: 0.5 })
+      ;[392, 587.33, 880, 1318.5].forEach((hz, i) => tone(c, ch, { at: at + k * 0.35 + i * 0.07, ms: ms * 0.9, hz, gain: 0.045, attack: 0.25, verb: 0.95, type: 'sine' }))
+      break
+    }
     case 'portal':
       tone(c, ch, { at, ms: 380, hz: 300, toHz: 1400, gain: 0.14, vibrato: 30, verb: 0.7 })
       tone(c, ch, { at: at + 0.03, ms: 380, hz: 303, toHz: 1390, gain: 0.1, vibrato: 25, type: 'triangle', verb: 0.7 })
@@ -177,9 +246,27 @@ export function playSound(kind: Sound, k = 1) {
       burst(c, ch, { at: at + 0.05, ms: 400, hz: 800, toHz: 400, q: 4, gain: 0.12, verb: 0.5 })
       break
     case 'crack':
-      for (let i = 0; i < 8; i++) burst(c, ch, { at: at + i * 0.025 + Math.random() * 0.02, ms: 40, hz: 2000 + Math.random() * 3000, q: 3, gain: 0.25, verb: 0.4 })
-      tone(c, ch, { at: at + 0.05, ms: 700, hz: 90, toHz: 35, gain: 0.35, verb: 0.6 })
+      // A column giving way: a sharp snap, the stone crunching apart, a low groan, its pieces knocking as they fall
+      // away below, fainter and fainter.
+      burst(c, ch, { at, ms: 25, hz: 5000, type: 'highpass', q: 0.7, gain: 0.7, verb: 0.5 })
+      for (let i = 0; i < 14; i++) burst(c, ch, { at: at + 0.01 + Math.random() * 0.3, ms: 30 + Math.random() * 60, hz: 900 + Math.random() * 3500, q: 2.5, gain: 0.18 + Math.random() * 0.2, verb: 0.4, pan: Math.random() * 1.2 - 0.6 })
+      burst(c, ch, { at, ms: 700, hz: 400, q: 0.7, type: 'lowpass', gain: 0.7, attack: 0.01, brown: true, verb: 0.5 })
+      tone(c, ch, { at: at + 0.03, ms: 900, hz: 85, toHz: 32, gain: 0.55, verb: 0.6 })
+      for (let i = 0; i < 9; i++) {
+        const t = 0.35 + i * 0.09 + Math.random() * 0.06
+        burst(c, ch, { at: at + t, ms: 50, hz: 700 + Math.random() * 1200, q: 3, gain: 0.2 * (1 - i / 10), verb: 0.7, pan: Math.random() * 0.8 - 0.4 })
+      }
       break
+    case 'tear': {
+      // A column's top torn off by the black hole: rock ripping, a thud, somewhere on the board.
+      if (at - toreAt < 0.045) break
+      toreAt = at
+      const pan = Math.random() * 1.6 - 0.8
+      burst(c, ch, { at, ms: 180, hz: 1800, toHz: 350, q: 1.4, gain: 0.25 + 0.2 * k, verb: 0.4, pan })
+      for (let i = 0; i < 4; i++) burst(c, ch, { at: at + Math.random() * 0.08, ms: 30, hz: 2500 + Math.random() * 3000, q: 3, gain: 0.15, verb: 0.3, pan })
+      tone(c, ch, { at, ms: 260, hz: 75, toHz: 38, gain: 0.3 + 0.2 * k, verb: 0.3 })
+      break
+    }
     case 'quake':
       // The ground moving: a long low roar, the rock groaning in it.
       burst(c, ch, { at, ms: 1500, hz: 140, q: 0.7, type: 'lowpass', gain: 0.9, attack: 0.08, brown: true, verb: 0.4 })
@@ -210,50 +297,87 @@ export function playSound(kind: Sound, k = 1) {
       tone(c, ch, { at: at + 0.6, ms: 700, hz: 60, toHz: 45, gain: 0.3, verb: 0.5 })
       break
     case 'scream': {
-      // Over the edge: a voice crying out “啊——”, high and falling away below. A buzz through the three formants of an
-      // open “ah”, its pitch shaking and dropping, darker and quieter as it goes down out of sight.
-      const ms = 1900
+      // Over the edge: a man's yell, “啊——”, held as he falls, rough with strain, going away, and the cliffs
+      // giving it back, echo after echo. A buzz (and its octave below, the roughness of a voice pushed hard) and
+      // breath, through the formants of an open “ah”, a little ragged in pitch, then a delay feeding back.
+      const ms = 1700
       const end = at + ms / 1000
-      const voice = c.createOscillator()
-      voice.type = 'sawtooth'
-      voice.frequency.setValueAtTime(560, at)
-      voice.frequency.linearRampToValueAtTime(640, at + 0.18)
-      voice.frequency.exponentialRampToValueAtTime(170, end)
-      const shake = c.createOscillator()
-      shake.frequency.value = 6.5
-      const shakeDepth = c.createGain()
-      shakeDepth.gain.value = 22
-      shake.connect(shakeDepth).connect(voice.frequency)
-      const away = c.createBiquadFilter()
-      away.type = 'lowpass'
-      away.frequency.setValueAtTime(6000, at)
-      away.frequency.exponentialRampToValueAtTime(700, end)
-      const level = c.createGain()
-      level.gain.setValueAtTime(0.0001, at)
-      level.gain.exponentialRampToValueAtTime(0.5, at + 0.07)
-      level.gain.setValueAtTime(0.5, at + 0.5)
-      level.gain.exponentialRampToValueAtTime(0.0001, end)
+      const voice = c.createGain()
+      const pitch = (o: OscillatorNode, k: number) => {
+        o.frequency.setValueAtTime(300 * k, at)
+        o.frequency.exponentialRampToValueAtTime(410 * k, at + 0.12)
+        // (Never quite steady: strained.)
+        for (let t = 0.16; t < ms / 1000; t += 0.045) o.frequency.setTargetAtTime(410 * k * (1 - (t / (ms / 1000)) * 0.18) * (1 + (Math.random() - 0.5) * 0.05), at + t, 0.02)
+      }
+      const oscs: OscillatorNode[] = []
+      for (const [k, g] of [
+        [1, 1],
+        [0.5, 0.35],
+        [1.005, 0.4],
+      ]) {
+        const o = c.createOscillator()
+        o.type = 'sawtooth'
+        pitch(o, k)
+        const og = c.createGain()
+        og.gain.value = g
+        o.connect(og).connect(voice)
+        oscs.push(o)
+      }
+      const breath = c.createBufferSource()
+      breath.buffer = ch.noise
+      breath.loop = true
+      const bg = c.createGain()
+      bg.gain.value = 0.25
+      breath.connect(bg).connect(voice)
+      // Pushed hard: clipped a little.
+      const rough = c.createWaveShaper()
+      rough.curve = new Float32Array(Array.from({ length: 1024 }, (_, i) => Math.tanh(((i / 1023) * 2 - 1) * 2.2)))
       const sum = c.createGain()
       for (const [hz, q, g] of [
-        [820, 7, 1],
-        [1180, 9, 0.6],
-        [2850, 12, 0.3],
+        [900, 6, 1],
+        [1350, 7, 0.7],
+        [2700, 9, 0.35],
+        [3600, 10, 0.15],
       ]) {
         const f = c.createBiquadFilter()
         f.type = 'bandpass'
         f.frequency.value = hz
         f.Q.value = q
         const fg = c.createGain()
-        fg.gain.value = g * 3
+        fg.gain.value = g * 2.5
         voice.connect(f).connect(fg).connect(sum)
       }
-      sum.connect(away).connect(level).connect(out(c, ch, 0.7))
-      voice.start(at)
-      shake.start(at)
-      voice.stop(end + 0.05)
-      shake.stop(end + 0.05)
-      // Breath in it.
-      burst(c, ch, { at, ms: ms * 0.8, hz: 1400, toHz: 600, q: 1.5, gain: 0.05, attack: 0.05, verb: 0.6 })
+      // Going away below: darker and quieter.
+      const away = c.createBiquadFilter()
+      away.type = 'lowpass'
+      away.frequency.setValueAtTime(7000, at)
+      away.frequency.exponentialRampToValueAtTime(1800, end)
+      const level = c.createGain()
+      level.gain.setValueAtTime(0.0001, at)
+      level.gain.exponentialRampToValueAtTime(0.55, at + 0.06)
+      level.gain.setValueAtTime(0.55, at + 0.6)
+      level.gain.exponentialRampToValueAtTime(0.0001, end)
+      sum.connect(rough).connect(away).connect(level)
+      level.connect(out(c, ch, 0.35))
+      // The echo off the cliffs: again and again, each further and darker.
+      const delay = c.createDelay(1)
+      delay.delayTime.value = 0.36
+      const back = c.createGain()
+      back.gain.value = 0.5
+      const dark = c.createBiquadFilter()
+      dark.type = 'lowpass'
+      dark.frequency.value = 2200
+      const echo = c.createGain()
+      echo.gain.value = 0.7
+      level.connect(delay)
+      delay.connect(dark).connect(back).connect(delay)
+      dark.connect(echo).connect(out(c, ch, 0.6))
+      for (const o of oscs) {
+        o.start(at)
+        o.stop(end + 0.05)
+      }
+      breath.start(at, Math.random())
+      breath.stop(end + 0.05)
       break
     }
     case 'tick':

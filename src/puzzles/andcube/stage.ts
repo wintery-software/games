@@ -59,7 +59,7 @@ const PORTAL_COLORS = ['#38bdf8', '#e879f9']
 /** Where the board's middle is: the pictured part of the screen, CSS px from each edge. */
 export type Insets = { top: number; right: number; bottom: number; left: number }
 
-export type Sound = 'slide' | 'impact' | 'land' | 'fall' | 'burn' | 'shatter' | 'win' | 'portal' | 'spring' | 'switch' | 'crack' | 'quake' | 'rise' | 'brake' | 'arrow' | 'seen' | 'turn' | 'appear' | 'tick' | 'scream'
+export type Sound = 'slide' | 'impact' | 'land' | 'fall' | 'burn' | 'shatter' | 'win' | 'portal' | 'spring' | 'switch' | 'crack' | 'quake' | 'rise' | 'brake' | 'arrow' | 'seen' | 'turn' | 'appear' | 'tick' | 'scream' | 'tear' | 'emerge'
 
 export type StageOptions = {
   insets?: () => Insets
@@ -1227,7 +1227,7 @@ export class Stage {
             const burning = !!this.lava
             // Over the edge: a scream as it goes, and the picture going black in big pixels as it falls.
             ev(() => {
-              this.o.onSound?.(burning ? 'burn' : 'fall')
+              // (Only the yell, and the cliffs giving it back.)
               this.o.onSound?.('scream')
               this.lost(T.values.veilDelayMs)
             })
@@ -1382,8 +1382,6 @@ export class Stage {
   private win(dir: Direction) {
     this.won = true
     this.changing = true
-    this.o.onSound?.('win')
-    this.o.onSound?.('quake')
     this.shake(0.3, 600)
     const h = this.hole.position
     const at = new THREE.Vector3()
@@ -1406,6 +1404,7 @@ export class Stage {
     // dropping away below.
     for (const { c, ms } of this.pullOrder()) {
       this.wait(150 + ms, () => {
+        this.o.onSound?.('tear', 1 - ms / T.values.tearingMs)
         const took = this.pullColumn(c, 0, false)
         for (const o of [...c.group.children]) {
           if (o === c.body) continue
@@ -1434,6 +1433,7 @@ export class Stage {
     // All at once: the ground shaking harder and harder, the camera closing in, and the black hole growing as it
     // takes all in, faster and faster, till it has swallowed the whole screen.
     const total = allIn + 350
+    this.o.onSound?.('win', total / 1000)
     this.setFocus(this.hole.position)
     this.urgency = 0
     const full = this.screenFilling() * SWALLOW_ZOOM
@@ -1485,8 +1485,8 @@ export class Stage {
     this.zoom = inside
     this.frame()
     this.overAll(true)
-    this.o.onSound?.('appear')
     const BACK_MS = T.values.backMs
+    this.o.onSound?.('emerge', BACK_MS / 1000)
     let among = false
     this.animate(BACK_MS, (k) => {
       const e = easeInOut(k)
