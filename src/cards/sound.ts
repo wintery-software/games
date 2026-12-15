@@ -28,6 +28,7 @@ const FILES = {
   chip2: names('chips-stack', 6),
   chip3: names('chips-handle', 6),
   trapSet: ['trap-set'],
+  trapGem: ['trap-gem'],
   trap: ['trap-snap'],
   bomb: ['bomb'],
   bombRumble: ['bomb-rumble'],
@@ -53,7 +54,7 @@ let ctx: AudioContext | null = null
 let out: GainNode | null = null
 let long: GainNode | null = null
 /** The clips heard on the long recordings' own chain (see onAudio). */
-const LONG: ReadonlySet<Name> = new Set<Name>(['bomb', 'bombRumble', 'minionLand', 'trapBanner', 'vfx-tornado', 'vfx-frost', 'vfx-fire', 'vfx-lightning', 'vfx-shadow', 'vfx-light', 'vfx-curse', 'vfx-time'])
+const LONG: ReadonlySet<Name> = new Set<Name>(['bomb', 'bombRumble', 'minionLand', 'trapBanner', 'trapGem', 'vfx-tornado', 'vfx-frost', 'vfx-fire', 'vfx-lightning', 'vfx-shadow', 'vfx-light', 'vfx-curse', 'vfx-time'])
 let on = true
 const bank = new Map<Name, AudioBuffer[]>()
 
@@ -246,6 +247,11 @@ export function skillSound(kind: SkillSound, inMs = 0) {
 /** A trap laid: its spring pulled open until it catches, in `inMs` ms. */
 export function trapSetSound(inMs = 0) {
   play('trapSet', 0.5, inMs)
+}
+
+/** A trap's crystal lit on its player's mark: glass wind chimes, short, in `inMs` ms. */
+export function trapGemSound(inMs = 0) {
+  play('trapGem', 0.5, inMs)
 }
 
 /** A trap sprung: a steel trap's jaws snapping shut, in `inMs` ms. */
