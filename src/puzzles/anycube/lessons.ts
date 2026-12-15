@@ -12,8 +12,8 @@ const row = (rows: string[], start: [number, number], exit: [number, number], wa
 
 /** Every lesson, in the order they come. */
 export const LESSONS: Lesson[] = [
-  { key: 'move', title: '滑动', text: '一路到底！在屏幕上滑动，Cubico 会一直滑行，直到被挡住。更高的柱子会挡住它，无法跳上。滑进虫洞即过关。', demo: row(['1.', '1.', '11', '2.'], [0, 0], [1, 2], [1, 0]) },
-  { key: 'drop', title: '落下', text: '小心脚下！滑到更低的柱子上会落下并停下。滑出边缘会坠落，本关重新开始。', demo: row(['122', '1..'], [2, 0], [0, 1], [2, 1]) },
+  { key: 'move', title: '滑动', text: '一路到底！在屏幕上滑动，Cubico 会一直滑行，直到被挡住。更高的柱子会挡住它，无法跳上。滑进虫洞，就能跃迁到下一条世界线。', demo: row(['1.', '1.', '11', '2.'], [0, 0], [1, 2], [1, 0]) },
+  { key: 'drop', title: '落下', text: '小心脚下！滑到更低的柱子上会落下并停下。滑出边缘会坠落，这条世界线将重启。', demo: row(['122', '1..'], [2, 0], [0, 1], [2, 1]) },
   { key: 'turn', title: '转动视角', text: '换个角度看看！在转动条上滑动或点击两端，可转动视角。挡住 Cubico 的柱子会变成半透明。', demo: row(['121', '1.1', '111'], [0, 2], [2, 0], ['right', 'right', 'left', 'left']) },
   { key: 'arrow', title: '箭头', text: '身不由己！滑到箭头上，会改朝箭头方向滑行。', demo: row(['1112', '..1.', '..2.'], [0, 0], [3, 0], [0], { tiles: ['..v.'] }) },
   { key: 'cracked', title: '裂缝柱', text: '过河拆桥！离开裂缝柱后，它会碎掉。每根只能经过一次。', demo: row(['1112'], [0, 0], [3, 0], [0], { tiles: ['.c..'] }) },
