@@ -32,7 +32,7 @@ import { CLAIMS, START } from '@/cards/chips'
 import type { Card } from '@/cards/deck'
 import { refreshAccount, useAccount } from '@/components/account'
 import { along, swept } from '@/cards/sweep'
-import { bidSound, bombSound, selectSound, setSound, skillSound, trapSound, winSound } from '@/cards/sound'
+import { bidSound, bombSound, selectSound, setSound, skillSound, trapSetSound, trapSound, winSound } from '@/cards/sound'
 import { Link, userId } from '@/shared/online'
 import { tilt } from '@/shared/tilt'
 import { ACCENT } from '@/components/accent'
@@ -357,7 +357,7 @@ export default function Gandengyan() {
     }
     if (e.kind === 'pass' || e.kind === 'skip') bidSound(0)
     else if (e.kind === 'cast' && e.note?.skill) skillSound(SKILLS[e.note.skill].kind === 'minion' ? 'minion' : 'spell')
-    else if (e.kind === 'hide') skillSound('secret')
+    else if (e.kind === 'hide') trapSetSound()
     else if (e.kind === 'reveal') trapSound()
     else if (e.kind === 'play' && isBomb(e.note ? e.snap.played[e.note.seat] : null)) bombSound()
     else if (e.kind === 'hit') skillSound('hit')

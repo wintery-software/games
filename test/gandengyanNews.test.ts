@@ -4,7 +4,7 @@ import { seeded } from '../src/shared/random'
 import { Table, sortHand, type Piece, type Snap, type TableEvent } from '../src/cards/gandengyan/game'
 import { newsOf, type News } from '../src/cards/gandengyan/news'
 import { ENERGY_MAX, isSkillKey, type SkillKey } from '../src/cards/gandengyan/skills'
-import { bombSamples, skillSamples, SKILL_SOUNDS, trapSamples } from '../src/cards/sound'
+import { skillSamples, SKILL_SOUNDS } from '../src/cards/sound'
 import type { Rank } from '../src/cards/deck'
 
 let nextId = 5000
@@ -82,13 +82,10 @@ describe('news over the table', () => {
 })
 
 test('every skill sound is made, its peak 1, and short', () => {
-  for (const d of [...SKILL_SOUNDS.map((k) => skillSamples(48000, k)), trapSamples(48000)]) {
+  for (const d of SKILL_SOUNDS.map((k) => skillSamples(48000, k))) {
     let peak = 0
     for (const x of d) peak = Math.max(peak, Math.abs(x))
     expect(peak).toBeCloseTo(1, 5)
     expect(d.length / 48000).toBeLessThan(0.8)
   }
-  const blast = bombSamples(48000)
-  expect(blast.every(Number.isFinite)).toBe(true)
-  expect(Math.max(...blast.map(Math.abs))).toBeCloseTo(1, 5)
 })

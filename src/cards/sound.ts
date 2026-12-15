@@ -8,6 +8,11 @@ import { bytes } from '@/layouts/files'
 // the felt), card-place (a card turned over onto it), chip-lay (a chip set on the felt), chips-stack
 // (a chip set on a stack) and chips-handle (a handful of chips gathered up).
 //
+// Gan deng yan's trap and bomb are recordings too, all CC0, cut, made mono and evened out: trap-set (a ratchet
+// strap pulled tight until it catches, BigSoundBank's "Ratchet tensioner", bigsoundbank.com/sound-1824-…),
+// trap-snap (a steel trap's jaws shutting, freesound.org/s/278203, ThePriest909) and bomb (a grenade, freesound.org/s/609587,
+// unfa, its harsh top taken off).
+//
 // The sounds not recorded are made here: a win's, two small coins (coinSamples), soft and short, as a
 // round is quick and it is heard often; and dou dizhu's bids (bidSamples), a xylophone's notes, a note a
 // point rising, and two falling for no bid or a pass.
@@ -21,8 +26,11 @@ const FILES = {
   chip1: names('chip-lay', 3),
   chip2: names('chips-stack', 6),
   chip3: names('chips-handle', 6),
+  trapSet: ['trap-set'],
+  trap: ['trap-snap'],
+  bomb: ['bomb'],
 }
-type Name = keyof typeof FILES | 'coin' | 'bid0' | 'bid1' | 'bid2' | 'bid3' | `skill-${SkillSound}` | 'trap' | 'bomb'
+type Name = keyof typeof FILES | 'coin' | 'bid0' | 'bid1' | 'bid2' | 'bid3' | `skill-${SkillSound}`
 
 function names(stem: string, n: number) {
   return Array.from({ length: n }, (_, i) => `${stem}-${i + 1}`)
@@ -60,8 +68,6 @@ if (typeof window !== 'undefined')
       if (!bank.has('coin')) bank.set('coin', [0, 1, 2].map((v) => coinBuffer(c, v)))
       for (const n of [0, 1, 2, 3] as const) if (!bank.has(`bid${n}`)) bank.set(`bid${n}`, [buffer(c, bidSamples(c.sampleRate, n))])
       for (const k of SKILL_SOUNDS) if (!bank.has(`skill-${k}`)) bank.set(`skill-${k}`, [buffer(c, skillSamples(c.sampleRate, k))])
-      if (!bank.has('trap')) bank.set('trap', [buffer(c, trapSamples(c.sampleRate))])
-      if (!bank.has('bomb')) bank.set('bomb', [buffer(c, bombSamples(c.sampleRate))])
     },
     () => {
       ctx = null
@@ -191,14 +197,19 @@ export function skillSound(kind: SkillSound, inMs = 0) {
   play(`skill-${kind}`, kind === 'hit' ? 0.5 : 0.3, inMs, true)
 }
 
-/** A trap sprung: a steel trap's jaws snapping shut, in `inMs` ms (see trapSamples). */
-export function trapSound(inMs = 0) {
-  play('trap', 0.5, inMs, true)
+/** A trap laid: its spring pulled open until it catches, in `inMs` ms. */
+export function trapSetSound(inMs = 0) {
+  play('trapSet', 0.5, inMs)
 }
 
-/** A bomb played: a blast, in `inMs` ms (see bombSamples). */
+/** A trap sprung: a steel trap's jaws snapping shut, in `inMs` ms. */
+export function trapSound(inMs = 0) {
+  play('trap', 0.6, inMs)
+}
+
+/** A bomb played: a grenade going off, in `inMs` ms. */
 export function bombSound(inMs = 0) {
-  play('bomb', 0.6, inMs, true)
+  play('bomb', 0.6, inMs)
 }
 
 function coinBuffer(c: AudioContext, variant: number) {
@@ -293,14 +304,14 @@ export function coinSamples(sr: number, variant: number) {
 
 /**
  * The sounds of a card game's skill cards (gan deng yan's): a spell cast (`spell`), a minion called (`minion`), a
- * secret laid face down (`secret`), a minion struck (`hit`) or gone (`die`). (A secret sprung is a trap's snap: trapSamples.)
+ * minion struck (`hit`) or gone (`die`). (A trap laid or sprung, and a bomb, are recordings: trapSetSound, trapSound, bombSound.)
  */
-export const SKILL_SOUNDS = ['spell', 'minion', 'secret', 'hit', 'die'] as const
+export const SKILL_SOUNDS = ['spell', 'minion', 'hit', 'die'] as const
 export type SkillSound = (typeof SKILL_SOUNDS)[number]
 
 /**
  * A skill card's sound, made as the bids' are, of struck bars and bells: a spell, three glass notes rising
- * (C6 E6 G6); a minion, a low wooden bar and its fifth (G3, D4); a secret, one low muted note (D4); a strike, a thud whose
+ * (C6 E6 G6); a minion, a low wooden bar and its fifth (G3, D4); a strike, a thud whose
  * pitch drops (140 to 55 Hz); a minion gone, a bell's note gliding down an octave and away. Its peak is 1 (play
  * sets the level).
  */
@@ -318,7 +329,6 @@ export function skillSamples(sr: number, kind: SkillSound) {
   const strikes: Strike[] =
     kind === 'spell' ? [1046.5, 1318.5, 1568].map((f, k) => ({ at: k * 0.07, f, len: 0.55, amp: 0.7 + 0.15 * k, modes: glass }))
     : kind === 'minion' ? [{ at: 0, f: 196, len: 0.35, modes: wood }, { at: 0.09, f: 293.66, len: 0.35, amp: 0.8, modes: wood }]
-    : kind === 'secret' ? [{ at: 0, f: 293.66, len: 0.25, modes: wood }]
     : kind === 'hit' ? [{ at: 0, f: 140, len: 0.2, modes: [{ ratio: 1, amp: 1, tau: 0.07 }], glide: 140 / 55 }]
     : [{ at: 0, f: 880, len: 0.5, amp: 0.8, modes: glass, glide: 2 }]
   const n = Math.ceil(sr * (Math.max(...strikes.map((s) => s.at + s.len)) + 0.02))
@@ -347,84 +357,4 @@ export function skillSamples(sr: number, kind: SkillSound) {
   for (const x of d) peak = Math.max(peak, Math.abs(x))
   for (let i = 0; i < n; i++) d[i] /= peak
   return d
-}
-
-/** Noise the same each time (a sound made once, never different). */
-function noiseFrom(seed: number) {
-  return () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * 2 - 1
-}
-
-function normalised(d: Float32Array) {
-  let peak = 0
-  for (const x of d) peak = Math.max(peak, Math.abs(x))
-  for (let i = 0; i < d.length; i++) d[i] /= peak || 1
-  return d
-}
-
-/**
- * A steel trap's jaws snapping shut: the trigger's click, then 25 ms on the jaws meeting, each a crack of bright
- * noise; the steel ringing at a few out-of-tune partials (from 1.85 kHz), the high ones dying first; a dull knock
- * under the second crack (the jaws' weight); and the spring's twang after, low and wavering, dying away. Half a
- * second. Its peak is 1 (play sets the level).
- */
-export function trapSamples(sr: number) {
-  const n = Math.ceil(sr * 0.5)
-  const d = new Float32Array(n)
-  const noise = noiseFrom(11)
-  // The two cracks: noise, its lows taken out (each sample less the one before), in 4 ms.
-  for (const [at, amp] of [[0, 0.5], [0.025, 1]] as const) {
-    const i0 = Math.round(at * sr)
-    let was = 0
-    for (let i = i0; i < Math.min(n, i0 + Math.ceil(0.004 * sr)); i++) {
-      const x = noise()
-      d[i] += amp * (x - was) * (1 - (i - i0) / (0.004 * sr))
-      was = x
-    }
-  }
-  const ring = (at: number, f: number, amp: number, tau: number, wobble = 0) => {
-    const i0 = Math.round(at * sr)
-    let phase = 0
-    for (let i = i0; i < n; i++) {
-      const t = (i - i0) / sr
-      phase += (2 * Math.PI * f * (1 + wobble * Math.sin(2 * Math.PI * 9 * t))) / sr
-      d[i] += amp * Math.min(1, t / 0.001) * Math.exp(-t / tau) * Math.sin(phase)
-    }
-  }
-  // The steel, struck as the jaws meet.
-  for (const [ratio, amp, tau] of [[1, 0.5, 0.12], [1.47, 0.35, 0.09], [2.09, 0.25, 0.06], [2.76, 0.18, 0.04], [3.9, 0.12, 0.025]] as const) ring(0.025, 1850 * ratio, amp, tau)
-  // The jaws' weight.
-  ring(0.025, 320, 0.6, 0.035)
-  // The spring.
-  ring(0.04, 150, 0.22, 0.14, 0.04)
-  return normalised(d)
-}
-
-/**
- * A blast: a deep thump falling from 70 to 35 Hz, and a roar of noise, its top closing as it dies (a lowpass going
- * from 4 kHz to 250 Hz), with crackle in its first half second. A second and a half. Its peak is 1 (play sets the level).
- */
-export function bombSamples(sr: number) {
-  const len = 1.5
-  const n = Math.ceil(sr * len)
-  const d = new Float32Array(n)
-  const noise = noiseFrom(23)
-  let phase = 0
-  let y = 0
-  for (let i = 0; i < n; i++) {
-    const t = i / sr
-    // The thump.
-    phase += (2 * Math.PI * 70 * 0.5 ** Math.min(1, t / 0.5)) / sr
-    const thump = Math.min(1, t / 0.004) * Math.exp(-t / 0.28) * Math.sin(phase)
-    // The roar: noise through a one-pole lowpass whose cutoff falls.
-    const cut = 250 + 3750 * Math.exp(-t / 0.25)
-    const a = 1 - Math.exp((-2 * Math.PI * cut) / sr)
-    y += a * (noise() - y)
-    const roar = Math.min(1, t / 0.006) * Math.exp(-t / 0.4) * y * 1.6
-    // The crackle: a sharp tick now and then.
-    const crackle = t < 0.6 && noise() > 0.985 ? noise() * 0.5 * (1 - t / 0.6) : 0
-    d[i] = thump + roar + crackle
-  }
-  // At nothing by the end.
-  for (let i = n - Math.ceil(0.05 * sr); i < n; i++) d[i] *= (n - i) / (0.05 * sr)
-  return normalised(d)
 }
