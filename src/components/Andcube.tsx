@@ -7,7 +7,7 @@ import AndcubeCanvas from '@/components/AndcubeCanvas'
 import GameBase from '@/components/GameBase'
 import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { GlassButton } from '@/components/liquid-glass'
-import { GlassMenu, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
+import { GlassMenu, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSub, GlassMenuSubContent, GlassMenuSubTrigger, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { notify } from '@/components/status'
 import { useSettings } from '@/components/useSettings'
@@ -40,6 +40,11 @@ const KEYS: Record<string, [number, number]> = {
 const DEV_CONFIG: DevConfig = { tunables: [andcubeTuning] }
 
 const levelName = (i: number) => `第 ${i + 1} 关`
+
+/** The most rows a menu has held sideways (a phone's height): more levels than this go into submenus of as many. */
+const MENU_ROWS = 6
+
+const chunks = <T,>(all: T[], n: number) => Array.from({ length: Math.ceil(all.length / n) }, (_, i) => all.slice(i * n, i * n + n))
 
 export default function Andcube() {
   const stage = useRef<Stage | null>(null)
@@ -164,6 +169,16 @@ export default function Andcube() {
       </GlassButton>
     )
   const options = LEVELS.map((_, i) => ({ value: String(i), label: levelName(i), disabled: i >= progress.open }))
+  const opened = options.filter((o) => !o.disabled)
+  const levelRadios = (part: typeof options) => (
+    <GlassMenuRadioGroup value={String(level)} onValueChange={(v) => v && choose(Number(v))}>
+      {part.map((o) => (
+        <GlassMenuRadioItem key={o.value} value={o.value} closeOnSelect>
+          {o.label}
+        </GlassMenuRadioItem>
+      ))}
+    </GlassMenuRadioGroup>
+  )
 
   return (
     <GameBase
@@ -180,13 +195,17 @@ export default function Andcube() {
             <GlassMenuContent side="right" align="center">
               <GlassMenuGroup>
                 <GlassMenuLabel>关卡</GlassMenuLabel>
-                <GlassMenuRadioGroup value={String(level)} onValueChange={(v) => v && choose(Number(v))}>
-                  {options.filter((o) => !o.disabled).map((o) => (
-                    <GlassMenuRadioItem key={o.value} value={o.value} closeOnSelect>
-                      {o.label}
-                    </GlassMenuRadioItem>
-                  ))}
-                </GlassMenuRadioGroup>
+                {/* A short screen: the levels open, a few at a time, each few in a menu of its own past the first few. */}
+                {opened.length <= MENU_ROWS ? (
+                  levelRadios(opened)
+                ) : (
+                  chunks(opened, MENU_ROWS).map((part) => (
+                    <GlassMenuSub key={part[0].value}>
+                      <GlassMenuSubTrigger>{`第 ${Number(part[0].value) + 1}–${Number(part[part.length - 1].value) + 1} 关`}</GlassMenuSubTrigger>
+                      <GlassMenuSubContent>{levelRadios(part)}</GlassMenuSubContent>
+                    </GlassMenuSub>
+                  ))
+                )}
               </GlassMenuGroup>
             </GlassMenuContent>
           </GlassMenu>
