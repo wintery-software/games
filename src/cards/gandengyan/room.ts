@@ -3,8 +3,8 @@
 // player's own cards held up in front of the camera, as dou dizhu's are (doudizhu/room.ts).
 //
 // In front of each player, from the table's edge in: their hand (face down, the others'), their minions and
-// their secrets (face down), and their last play. The deck stands in the far right corner, the discards face
-// down in the far left one.
+// their last play. The deck stands in the far right corner, the discards face down in the far left one; a
+// secret is not laid on the table.
 //
 // It is lit as the other card rooms are, by a light box over the table and a lamp straight from it for the
 // shadows; the picture is the same film. The room plays the game's log (game.ts) back step by step: each step's
@@ -50,87 +50,95 @@ const HELD_SPAN = 260
 const TOKEN = 0.8
 const TOKEN_STEP = CARD_W * TOKEN + 6
 const TOKEN_STEP_TALL = CARD_H * TOKEN + 6
-/** A player's two secrets, one over the other, this far apart. */
-const SECRET_STEP = 15
 
 /**
  * Where things lie, for the picture's shape and how many play (mm from the table's middle). At the sides: how far out
- * the others' hands and minions are, and the outer edge of their plays; their minions' middle and their hands' along
- * the side (`board`, `held` of `along`: null, level with their plays). Across: how far off the hand and the minions are, and how
- * far to the player's right. The deck and the discards, each with its z null where they lie in the player's own
- * minions' row; and how far aside the turn's clock stands with four playing, where the plays leave it no room in the middle.
+ * the others' hands and minions are, and the outer edge of their plays; how far their hands' middle is from their
+ * plays' row along the side (`along`: their minions' is level with it), and how long the hands' fan is at the most.
+ * Across: how far off the hand and the minions are, and how far to the player's right. `mine`: how far to the right
+ * the middle of the player's own minions is. The deck and the discards, each with its z null where they lie in the
+ * player's own minions' row.
+ *
+ * `plays`, round the turn's clock, which is in the very middle of the table's clear part: the sides' at its left and
+ * right, and the player's own under it and the one's across over it (`rows`); or, with too little height, the player's
+ * own beside their minions (`beside`), or, two playing, theirs at its right and the other's at its left (`flank`).
  */
 type Layout = {
-  side: { held: number; board: number; play: number; along: { held: number | null; board: number | null } }
+  side: { held: number; board: number; play: number; along: number; span: number }
   across: { held: number; board: number; heldX: number; boardX: number; span: number }
+  mine: number
   deck: [x: number, z: number | null]
   pile: [x: number, z: number | null]
-  clock: number
-  /** Both sides' secrets towards the player (else each at its own player's left). */
-  isNearSecrets: boolean
+  plays: 'rows' | 'beside' | 'flank'
   /** What the picture must hold, its near and far ends (z) and half its width there (null: the baize, see frame). */
   box: { far: number; near: number; half: number } | null
 }
 
 const WIDE: Layout = {
-  side: { held: 372, board: 268, play: 210, along: { held: 0, board: 0 } },
+  side: { held: 372, board: 268, play: 235, along: 0, span: HELD_SPAN },
   across: { held: 372, board: 264, heldX: 0, boardX: 0, span: HELD_SPAN },
+  mine: 0,
   deck: [306, -318],
   pile: [-306, -318],
-  clock: 170,
-  isNearSecrets: false,
+  plays: 'rows',
   box: null,
 }
-/** On a narrow picture, which has less of the table's width in it. */
+/** On a narrow picture, which has less of the table's width in it: the sides' hands over their minions, not outside them. */
 const TALL: Layout = {
-  side: { held: 286, board: 204, play: 172, along: { held: null, board: null } },
-  across: { held: 380, board: 276, heldX: 0, boardX: 0, span: HELD_SPAN },
-  deck: [246, -356],
-  pile: [-246, -356],
-  clock: 140,
-  isNearSecrets: false,
+  side: { held: 290, board: 300, play: 260, along: -190, span: 70 },
+  across: { held: 380, board: 380, heldX: -88, boardX: 88, span: 100 },
+  mine: 0,
+  deck: [180, null],
+  pile: [-180, null],
+  plays: 'rows',
   box: null,
 }
 /**
  * On a phone held sideways, which has little height: the middle of the table alone, as large as it can be. Whoever
- * sits across has their hand and their minions in one row; the deck lies by the player's own minions, or, with no
- * room there (three play) and nobody across, at the far side with the clock by it.
+ * sits across has their hand and their minions in one row; the deck lies by the player's own minions, or, three
+ * playing, with nobody across, at the far side.
  */
 const LOW: Record<number, Layout> = {
   2: {
-    side: { held: 286, board: 204, play: 172, along: { held: 0, board: 0 } },
-    across: { held: 160, board: 160, heldX: -92, boardX: 95, span: 130 },
+    side: { held: 286, board: 204, play: 260, along: 0, span: 130 },
+    across: { held: 160, board: 160, heldX: -88, boardX: 88, span: 100 },
+    mine: 0,
     deck: [140, null],
     pile: [214, null],
-    clock: 0,
-    isNearSecrets: true,
+    plays: 'flank',
     box: { far: -204, near: 204, half: 280 },
   },
   3: {
-    side: { held: 286, board: 204, play: 172, along: { held: 56, board: -30 } },
-    across: { held: 160, board: 160, heldX: 0, boardX: 0, span: 130 },
+    side: { held: 300, board: 222, play: 189, along: 58, span: 130 },
+    across: { held: 160, board: 160, heldX: -88, boardX: 88, span: 100 },
+    mine: -90,
     deck: [92, -152],
     pile: [-92, -152],
-    clock: 0,
-    isNearSecrets: true,
-    box: { far: -212, near: 200, half: 330 },
+    plays: 'beside',
+    box: { far: -200, near: 200, half: 345 },
   },
   4: {
-    side: { held: 356, board: 279, play: 246, along: { held: 70, board: -10 } },
-    across: { held: 202, board: 202, heldX: -138, boardX: 26, span: 130 },
+    side: { held: 356, board: 279, play: 246, along: 85, span: 130 },
+    across: { held: 202, board: 202, heldX: -88, boardX: 88, span: 100 },
+    mine: 0,
     deck: [125, null],
     pile: [198, null],
-    clock: 150,
-    isNearSecrets: true,
+    plays: 'rows',
     box: { far: -246, near: 246, half: 400 },
   },
 }
 /** The deck in the player's own minions' row: this far in from it (mm), its near edge level with theirs. */
 const DECK_IN = (CARD_H * (1 - TOKEN)) / 2
+/** Upright on a narrow picture, how near (z, mm) the sides' things come; and the least of the baize that must be in the clear part, down to here. */
+const TALL_SIDES = 70
+const TALL_LEAST = 110
+/** Upright, the baize's near edge: this far behind the hand's top (CSS px), the picture moved down at most this much for it. */
+const EDGE_IN = 12
+const EDGE_MOST = 48
 /** The least between one row of cards on the table and the next (mm). */
 const ROW_GAP = 12
 /** The turn's clock with its arrow: this far from its middle to what it must keep clear of (CSS px). */
-const CLOCK_PX = 35
+const CLOCK_PX = 38
 /** How much of the light the cards' faces throw back as a mirror does (the casino's stock: 0.7). */
 const FACE_SPECULAR = 0.3
 /** A minion struck: how far it is knocked round (rad) and up (mm), and how long it takes to come back down (ms). */
@@ -152,6 +160,8 @@ const CHOSEN_RISE = 0.2
 const STEP = { card: { least: 0.3, most: 0.5 }, skill: { least: 0.86, most: 0.88 }, group: { least: 0.36, most: 0.66 } }
 /** The hand's lowest point is kept this high over the baize (mm): it is held over the table, never through it. */
 const HAND_CLEAR = 140
+/** And no higher than this (mm), well under the lamp and its light box: from a lens far over the table, it is held larger instead. */
+const HAND_HIGH = 420
 /** Each of the player's cards this much (mm) nearer the lens than the one under it. */
 const HAND_STEP = 1.4
 
@@ -286,8 +296,11 @@ export class GandengyanRoom {
   private foot = 6
   /** Where the player's own play lies (z, mm): in front of their hand, as the picture shows it. */
   private mineZ = 200
-  /** How large a mm of the table is in the picture, across its middle (CSS px). */
+  /** The middle of the table's clear part, between the others' tags and the player's controls: on the screen, and on the baize (z, mm). */
+  private centre = { x: 0, y: 0, z: 0 }
+  /** How large a mm of the table is in the picture, across its middle, and how much less it is along it (CSS px). */
   private perMm = 1
+  private steep = 1
   private canvas: HTMLCanvasElement
   /** Nothing drawn and nothing played while set (a scene kept for later, out of sight). */
   paused = false
@@ -493,44 +506,46 @@ export class GandengyanRoom {
   }
 
   /**
-   * Where the plays lie, in rows: the middle of the player's own, of the sides' and of the one's across (z, mm), and
-   * how large they are (see PLAY_PX): as large as leaves each row its own, none over another, on a picture too
-   * narrow for the sides' plays to lie beside the player's own.
+   * Where the plays lie round the turn's clock (see Layout): the middle of the player's own, of the sides' and of the
+   * one's across (z, mm), how far from the middle the clock keeps them (`clear`, mm), and how large they are (see
+   * PLAY_PX): as large as leaves each its own room, none over another nor under the clock.
    */
   private get rows() {
     const L = this.layout
     const n = this.seats
     const token = (CARD_H * TOKEN) / 2
-    const near = this.mineZ - token - ROW_GAP
-    const far = n === 3 ? L.deck[1]! + CARD_H / 2 + ROW_GAP / 2 : -L.across.board + (L.box ? CARD_H / 2 : token) + ROW_GAP
-    const isAbreast = L === WIDE
-    const count = isAbreast || n === 2 ? 2 : n - 1
+    const zc = this.centre.z
+    const clear = CLOCK_PX / this.perMm
+    const deepClear = clear / this.steep
+    // The room under the clock's middle, down to the player's own minions, and over it, to whoever is across or the deck.
+    const below = (L.plays === 'beside' ? this.mineZ + token : this.mineZ - token - ROW_GAP) - zc
+    const above = zc + (n === 3 ? -(L.deck[1] ?? -FELT) - CARD_H / 2 - ROW_GAP : L.across.board - (L.across.held === L.across.board ? CARD_H / 2 : token) - ROW_GAP)
+    // How deep a play may be, at its largest, for each of these rooms.
+    const most: number[] = []
+    if (L.plays === 'flank') most.push((below + above) / 1.3)
+    else {
+      if (n > 2) most.push((below - ROW_GAP) / 1.5, n === 3 ? 2 * above : (above - ROW_GAP) / 1.5, ((L.side.play - clear) / (CARD_W + 2 * PLAY_STEP)) * CARD_H)
+      if (L.plays === 'rows') most.push(below - deepClear)
+      if (n !== 3) most.push(above - deepClear)
+    }
     const wanted = Math.min(PLAY_GROW, Math.max(1, PLAY_PX / Math.max(1, CARD_W * this.perMm)))
-    const k = Math.min(wanted, Math.max(0.8, ((near - far + ROW_GAP) / count - ROW_GAP) / CARD_H))
+    const k = Math.min(wanted, Math.max(0.8, Math.min(...most) / CARD_H))
     const deep = CARD_H * k
-    const mine = near - deep / 2
-    return { k, deep, mine, side: isAbreast ? 0 : mine - deep - ROW_GAP, across: far + deep / 2 }
+    const at = { k, clear, side: zc }
+    if (L.plays === 'flank') return { ...at, me: zc + Math.min(deep * 0.15, below - deep / 2), across: zc - Math.min(deep * 0.15, above - deep / 2) }
+    // Each near the clock, a third of its free room between them.
+    const from = Math.max(n > 2 ? deep / 2 + ROW_GAP : 0, deepClear)
+    return { ...at, me: zc + (L.plays === 'beside' ? below - deep / 2 : from + deep / 2 + (below - from - deep) / 3), across: zc - from - deep / 2 - (above - from - deep) / 3 }
   }
 
-  /**
-   * Where the page shows the turn's clock, on the screen: in the middle of the table, between the plays; where they
-   * leave it no room there, over them (three play) or beside the play of whoever sits across.
-   */
+  /** Where the page shows the turn's clock, on the screen: the very middle of the table's clear part, the plays round it (see rows). */
   clock(): Spot {
-    const L = this.layout
-    const n = this.seats
-    const { k, deep, mine, side, across } = this.rows
-    const r = CLOCK_PX / this.perMm
-    const ownTop = mine - deep / 2
-    if (n === 2) {
-      const acrossEnd = across + deep / 2
-      const z = (acrossEnd + ownTop) / 2
-      return this.project(ownTop - acrossEnd >= 2 * r ? 0 : L.side.board, 0, z)
-    }
-    if (n === 3 && this.isLow) return this.project(0, 0, L.deck[1]!)
-    // (Between two plays of three cards.)
-    if (L.side.play - (CARD_W + 2 * PLAY_STEP) * k >= r) return this.project(0, 0, Math.min(side, ownTop - r))
-    return n === 3 ? this.project(0, 0, side - deep / 2 - r) : this.project(L.clock, 0, across - ROW_GAP)
+    return { x: this.centre.x, y: this.centre.y }
+  }
+
+  /** Where the player's own play lies, on the screen: what they did instead is told there. */
+  playSpot(): Spot {
+    return this.project(0, 0, this.rows.me)
   }
 
   /**
@@ -540,9 +555,9 @@ export class GandengyanRoom {
   seatSpot(s: number): Spot {
     const place = this.placeOf(s)
     const L = this.layout
-    if (place === 'me') return this.project(0, 0, this.mineZ - (CARD_H * TOKEN) / 2)
+    if (place === 'me') return this.project(L.mine, 0, this.mineZ - (CARD_H * TOKEN) / 2)
     if (place === 'across') return this.project(L.across.heldX, 0, -L.across.held)
-    return this.project((place === 'right' ? 1 : -1) * L.side.held, 0, L.side.along.held ?? this.rows.side)
+    return this.project((place === 'right' ? 1 : -1) * L.side.held, 0, this.rows.side + L.side.along)
   }
 
   /** The far edge of a minion on the table, on the screen (null: none with this id): what it lost is told there, the card itself left to be seen. */
@@ -646,24 +661,35 @@ export class GandengyanRoom {
     const up = box ? T.elevationLow : T.elevation + (T.elevationTall - T.elevation) * tall
     // On a narrow screen, the middle of the table and the edges of the others' hands; on a wide one, the whole of it.
     // Held sideways, what lies on it alone, the table going on past the picture's clear part.
-    const half = box?.half ?? (tall > 0.5 ? 345 : FELT + 40)
+    const half = box?.half ?? (tall > 0.5 ? 326 : FELT + 40)
     const z0 = box?.far ?? -FELT - 20
     const z1 = box?.near ?? FELT * 0.55
     const target = new THREE.Vector3(0, 0, (z0 + z1) / 2)
     const dir = new THREE.Vector3(0, Math.sin(up), Math.cos(up))
+    // (Upright, the others' things end at the sides' minions: nearer, only the player's own, which are in the middle.)
+    const zs = box || tall <= 0.5 ? z1 : TALL_SIDES
     const pts = [
-      [-half, 0, z0], [half, 0, z0], [-half, 0, z1], [half, 0, z1],
+      [-half, 0, z0], [half, 0, z0], [-half, 0, zs], [half, 0, zs], [0, 0, z1],
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z))
-    let seen = { x1: -1, x2: 1, y1: -1, y2: 1 }
+    // (On a short one, as much of the baize as the rows need, the rest of it behind the controls and the hand.)
+    const needed = box || tall <= 0.5 ? pts : [...pts.slice(0, 4), new THREE.Vector3(0, 0, TALL_LEAST)]
     const fits = (dist: number) => {
       cam.position.copy(target).addScaledVector(dir, dist)
       cam.lookAt(target)
-      seen = extentOf(cam, pts)
+      const seen = extentOf(cam, needed)
       return seen.x2 - seen.x1 < across && seen.y2 - seen.y1 < (yt - yb) * (box ? 1 : 0.96)
     }
     fits(nearestFitting(fits))
     // The lens shifted (as a tilt-shift does) to put the baize in the middle of the clear part.
-    const shift = (yt + yb) / 2 - (seen.y2 + seen.y1) / 2
+    // (Where it is longer than that, its far edge at the top.)
+    const seen = extentOf(cam, pts)
+    let shift = Math.min((yt + yb) / 2 - (seen.y2 + seen.y1) / 2, yt - seen.y2)
+    // Upright, the baize goes on down behind the hand: held clearly over the table, its edge not just above the cards.
+    if (tall > 0.5 && !box) {
+      const edge = new THREE.Vector3(0, 0, FELT).project(cam).y + shift
+      const hand = -1 + (2 * (this.handTop - EDGE_IN)) / h
+      shift -= Math.min((2 * EDGE_MOST) / h, Math.max(0, edge - hand))
+    }
     // And across, to the middle of the part between the page's columns.
     const across0 = ((l + cw0 / 2) / w) * 2 - 1
     leanCamera(cam, target, this.leaning, T.lean)
@@ -674,23 +700,30 @@ export class GandengyanRoom {
     const b = this.project(CARD_W / 2, 0, 0)
     this.perMm = Math.hypot(b.x - a.x, b.y - a.y) / CARD_W
     // The hand: as far from the lens as makes a card cw px wide at its real size, unless that would put it
-    // into the table; then nearer, and held smaller (k), its lowest point HAND_CLEAR mm over the baize.
+    // into the table, or up by the lamp; then nearer, and held smaller (k), its lowest point HAND_CLEAR mm over the
+    // baize, or farther, and held larger, its lowest point HAND_HIGH mm over it.
     const { cw } = this.handLayout
     const tan = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)
     const full = (CARD_W * h) / (2 * cw * tan)
     const ray = this.screenRay(this.band.l + this.band.w / 2, h - 4)
     const down = -ray.y
-    const most = down > 0 ? (cam.position.y - HAND_CLEAR) / down : Infinity
     // (The ray's length to depth `d` along the view: d / cos of its angle off the axis.)
     const axis = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion)
-    const depthMost = most * ray.dot(axis)
-    const k = Math.min(1, depthMost / full)
+    const depthAt = (y: number) => (down > 0 ? ((cam.position.y - y) / down) * ray.dot(axis) : y === HAND_CLEAR ? Infinity : 0)
+    const k = Math.min(Math.max(1, depthAt(HAND_HIGH) / full), depthAt(HAND_CLEAR) / full)
     this.handLayout = { ...this.handLayout, k, depth: full * k }
     // The player's own minions: on the baize just over the hand and the controls the page puts over it, their near
     // edge there, and kept on the baize; their play beyond them (see rows).
     const over = this.screenRay(this.clear.l + this.clear.w / 2, h - (box ? this.handTop + LOW_GAP : 6 + this.handHeight + MINE_GAP) - this.inset(this.o.bottom))
     const onBaize = over.y < 0 ? cam.position.z + over.z * (-cam.position.y / over.y) : FELT
     this.mineZ = Math.max(60, Math.min(onBaize, FELT - 20) - (CARD_H * TOKEN) / 2)
+    // The middle of the part between the others' tags (or the top) and the player's controls (or their hand).
+    const foot = h - (box ? this.handTop + LOW_GAP : this.handHeight) - this.inset(this.o.bottom)
+    const x = l + cw0 / 2
+    const y = (top + foot) / 2
+    const mid = this.screenRay(x, y)
+    this.centre = { x, y, z: mid.y < 0 ? cam.position.z + mid.z * (-cam.position.y / mid.y) : 0 }
+    this.steep = Math.sin(up)
     for (const c of this.objs) if (c.slot.at !== 'mine' && !c.move) this.place(c, true)
     for (const c of this.objs) if (c.slot.at === 'mine' && !c.move) this.place(c, true)
     this.dirty = true
@@ -728,44 +761,45 @@ export class GandengyanRoom {
       case 'pile':
         return this.flat(L.pile[0], L.pile[1] ?? this.mineZ - DECK_IN, -0.12, false, slot.i * CARD_T * 1.05)
       case 'played': {
-        // Face up, upright as the player sees them, each seat's in front of it, in a row of its own (see rows): the
-        // player's own and the one's across in the middle, the right's growing left from their side, the left's
-        // growing right, each closer together rather than past the middle.
+        // Face up, upright as the player sees them, each seat's in front of it, round the turn's clock (see rows): the
+        // right's growing left from their side, the left's growing right, each closer together rather than under the clock.
         const place = this.placeOf(slot.seat)
         const R = this.rows
         const isSide = place === 'left' || place === 'right'
         const card = CARD_W * R.k
-        const room = isSide ? L.side.play - 4 : 2 * L.side.play - ROW_GAP
+        const own = L.mine + 1.5 * TOKEN_STEP + ROW_GAP
+        const room = isSide || L.plays === 'flank' ? L.side.play - R.clear : place === 'me' && L.plays === 'beside' ? L.side.play - own : 2 * L.side.play
         const step = slot.n > 1 ? Math.min(PLAY_STEP * R.k, (room - card) / (slot.n - 1)) : 0
         const width = (slot.n - 1) * step
         const edge = L.side.play - card / 2
-        const [x0, z] = place === 'me' ? [-width / 2, R.mine] : place === 'across' ? [-width / 2, R.across] : place === 'right' ? [edge - width, R.side] : [-edge, R.side]
+        const start = { right: edge - width, left: -edge, me: -width / 2, across: -width / 2 }
+        if (L.plays === 'beside') start.me = own + card / 2
+        if (L.plays === 'flank') {
+          start.me = R.clear + card / 2
+          start.across = -R.clear - card / 2 - width
+        }
+        const x0 = start[place]
+        const z = isSide ? R.side : R[place]
         return this.flat(x0 + slot.i * step, z, 0, true, slot.i * 0.4 * R.k)
       }
       case 'held': {
         // Face down in a fan along their side of the table, each a little over the one before.
         const place = this.placeOf(slot.seat)
-        const step = slot.n > 1 ? Math.min(HELD_STEP, (place === 'across' ? L.across.span : HELD_SPAN) / (slot.n - 1)) : 0
+        const step = slot.n > 1 ? Math.min(HELD_STEP, (place === 'across' ? L.across : L.side).span / (slot.n - 1)) : 0
         const along = (slot.i - (slot.n - 1) / 2) * step
         if (place === 'across') return this.flat(L.across.heldX - along, -L.across.held, Math.PI, slot.up, slot.i * 0.45)
         const side = place === 'right' ? 1 : -1
-        return this.flat(side * L.side.held, (L.side.along.held ?? this.rows.side) + along, side * (Math.PI / 2), slot.up, slot.i * 0.45)
+        return this.flat(side * L.side.held, this.rows.side + L.side.along + along, side * (Math.PI / 2), slot.up, slot.i * 0.45)
       }
       case 'board':
       case 'secret': {
-        // A player's minions in a row before them (a column, at the sides), their secrets past the row's end at their
-        // own left, one over the other.
+        // A player's minions in a row before them (a column, at the sides); a secret in the middle of it, shrunk to nothing.
         const place = this.placeOf(slot.seat)
-        const secret = slot.at === 'secret'
-        const wide = place === 'me' || place === 'across'
-        const step = wide ? TOKEN_STEP : TOKEN_STEP_TALL
-        const along = secret ? -2 * step - (wide ? 0 : 4) - slot.i * SECRET_STEP : (slot.i - 1) * step
-        const y = secret ? slot.i * 0.6 : 0
-        if (place === 'me') return this.flat(along, this.mineZ, 0, !secret, y)
-        if (place === 'across') return this.flat(L.across.boardX - along, -L.across.board, 0, !secret, y)
-        // (A player's own left: towards the player from the right, away from the left.)
-        const z = L.side.along.board ?? this.rows.side
-        return place === 'right' || (secret && L.isNearSecrets) ? this.flat(place === 'right' ? L.side.board : -L.side.board, z - along, 0, !secret, y) : this.flat(-L.side.board, z + along, 0, !secret, y)
+        const i = slot.at === 'secret' ? 0 : slot.i - 1
+        if (place === 'me') return this.flat(L.mine + i * TOKEN_STEP, this.mineZ, 0, slot.at === 'board')
+        if (place === 'across') return this.flat(L.across.boardX - i * TOKEN_STEP, -L.across.board, 0, slot.at === 'board')
+        const side = place === 'right' ? 1 : -1
+        return this.flat(side * L.side.board, this.rows.side - side * i * TOKEN_STEP_TALL, 0, slot.at === 'board')
       }
       case 'mine':
         return this.handPose(slot)

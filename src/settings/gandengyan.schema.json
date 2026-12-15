@@ -65,7 +65,7 @@
       "multipleOf": 0.01
     },
     "elevationTall": {
-      "description": "镜头 · 竖屏 · 俯角 (弧度)（默认 1.2）",
+      "description": "镜头 · 竖屏 · 俯角 (弧度)（默认 1.36）",
       "type": "number",
       "minimum": 0.5,
       "maximum": 1.5,
