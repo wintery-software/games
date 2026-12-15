@@ -1018,6 +1018,8 @@ export function hidden(snap: Snap, me: number): Snap {
     ...snap,
     hands: snap.hands.map((h, s) => (s === me || open ? h : h.map(mask).sort((a, b) => a.card.id - b.card.id))),
     secrets: snap.secrets.map((list, s) => (s === me ? list : list.map(mask))),
+    // How many of another's cards are playing cards is theirs to know: only how many they hold.
+    cardsLeft: snap.cardsLeft.map((n, s) => (s === me || open ? n : snap.hands[s].length)),
   }
 }
 
