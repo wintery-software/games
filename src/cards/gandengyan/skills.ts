@@ -12,6 +12,7 @@
 // - 大小: 3 lowest, then up to K, A, and 2 highest. 小一级 / 大一级: the next lower or higher. 最小的: by 大小.
 // - 最大牌: a play's highest card by 大小. 点数: its 最大牌's number, A 1, J 11, Q 12, K 13, 2 2; 奇数 / 偶数 and
 //   质数 / 合数 of it (1 is neither).
+// - A player's 牌型, 张数, 最大牌 and 点数, with nothing more said, are those of the play they have just made.
 // - 回合: one player's move. 轮: from a lead till all the others pass; its winner is 本轮赢家.
 // - 下家, 上家, 对手 (any other player), 所有对手, 你; 其 for the player a text has named.
 
@@ -97,27 +98,27 @@ export const SKILLS: Record<SkillKey, SkillInfo> = {
   wraith: { kind: 'minion', name: '怨灵', text: '遗言 所有对手各摸 1 张牌。', cost: 0, rarity: 'common', copies: 2, hp: 1 },
   ironGuard: { kind: 'minion', name: '铁壁守卫', text: '代替己方其他召唤物承受伤害。', cost: 3, rarity: 'common', copies: 2, hp: 3 },
   stalker: { kind: 'minion', name: '追猎者', text: '下家过牌时，其摸 1 张牌。', cost: 3, rarity: 'rare', copies: 2, hp: 2 },
-  echoGolem: { kind: 'minion', name: '回声魔像', text: '你出牌的牌型为对子时，下家摸 1 张牌。', cost: 2, rarity: 'common', copies: 2, hp: 2 },
+  echoGolem: { kind: 'minion', name: '回声魔像', text: '你的牌型为对子时，下家摸 1 张牌。', cost: 2, rarity: 'common', copies: 2, hp: 2 },
   scavenger: { kind: 'minion', name: '清道夫', text: '每轮结束时，弃置最小的 1 张扑克牌。', cost: 3, rarity: 'rare', copies: 2, hp: 2 },
   shadowWalker: { kind: 'minion', name: '幽影行者', text: '每轮结束时，你不摸牌。', cost: 4, rarity: 'rare', copies: 2, hp: 2 },
   selfDestructMech: { kind: 'minion', name: '自爆机甲', text: '遗言 对所有召唤物造成 1 点伤害。', cost: 2, rarity: 'rare', copies: 2, hp: 1 },
   cursedPuppet: { kind: 'minion', name: '诅咒傀儡', text: '遗言 将随机 1 张手牌交予下家。', cost: 2, rarity: 'common', copies: 2, hp: 2 },
   abyssLord: { kind: 'minion', name: '深渊领主', text: '你的回合开始时，所有对手各摸 1 张牌。', cost: 7, rarity: 'legendary', copies: 1, hp: 4 },
 
-  snipe: { kind: 'secret', name: '致命狙击', text: '下家出牌的牌型为单张时，其摸 2 张牌。', cost: 2, rarity: 'common', copies: 2 },
-  oddCurse: { kind: 'secret', name: '奇数诅咒', text: '下家出牌的点数为奇数时，其摸 1 张牌。', cost: 1, rarity: 'common', copies: 2 },
-  absoluteDefense: { kind: 'secret', name: '绝对防御', text: '对手出牌的牌型为炸弹时，该手牌无效并退回其手中，视为过牌。', cost: 3, rarity: 'rare', copies: 2 },
+  snipe: { kind: 'secret', name: '致命狙击', text: '下家牌型为单张时，其摸 2 张牌。', cost: 2, rarity: 'common', copies: 2 },
+  oddCurse: { kind: 'secret', name: '奇数诅咒', text: '下家点数为奇数时，其摸 1 张牌。', cost: 1, rarity: 'common', copies: 2 },
+  absoluteDefense: { kind: 'secret', name: '绝对防御', text: '对手牌型为炸弹时，该手牌无效并退回其手中，视为过牌。', cost: 3, rarity: 'rare', copies: 2 },
   mirror: { kind: 'secret', name: '镜像反射', text: '对手的技能牌以你为目标时，改为对其自身生效。', cost: 2, rarity: 'rare', copies: 2 },
   deathTrap: { kind: 'secret', name: '绝命陷阱', text: '对手出牌后仅剩 1 张扑克牌时，其摸 2 张牌。', cost: 3, rarity: 'epic', copies: 2 },
 
   // The curses: traps sprung by what a play's points (its highest card: A is 1, J 11, Q 12, K 13) or its number of cards are.
-  evenCurse: { kind: 'secret', name: '偶数诅咒', text: '下家出牌的点数为偶数时，其摸 1 张牌。', cost: 1, rarity: 'common', copies: 2 },
-  singleCurse: { kind: 'secret', name: '单数诅咒', text: '下家出牌的张数为单数时，其摸 1 张牌。', cost: 1, rarity: 'common', copies: 2 },
-  doubleCurse: { kind: 'secret', name: '双数诅咒', text: '下家出牌的张数为双数时，其摸 2 张牌。', cost: 2, rarity: 'rare', copies: 2 },
-  primeCurse: { kind: 'secret', name: '质数诅咒', text: '下家出牌的点数为质数时，其摸 2 张牌。', cost: 2, rarity: 'rare', copies: 2 },
-  compositeCurse: { kind: 'secret', name: '合数诅咒', text: '下家出牌的点数为合数时，其摸 2 张牌。', cost: 2, rarity: 'rare', copies: 2 },
-  royalCurse: { kind: 'secret', name: '人头诅咒', text: '对手出牌的最大牌为 J、Q 或 K 时，其摸 2 张牌。', cost: 3, rarity: 'epic', copies: 1 },
-  runCurse: { kind: 'secret', name: '连号诅咒', text: '对手出牌的牌型为顺子或连对时，其摸 3 张牌。', cost: 3, rarity: 'epic', copies: 1 },
+  evenCurse: { kind: 'secret', name: '偶数诅咒', text: '下家点数为偶数时，其摸 1 张牌。', cost: 1, rarity: 'common', copies: 2 },
+  singleCurse: { kind: 'secret', name: '单数诅咒', text: '下家张数为单数时，其摸 1 张牌。', cost: 1, rarity: 'common', copies: 2 },
+  doubleCurse: { kind: 'secret', name: '双数诅咒', text: '下家张数为双数时，其摸 2 张牌。', cost: 2, rarity: 'rare', copies: 2 },
+  primeCurse: { kind: 'secret', name: '质数诅咒', text: '下家点数为质数时，其摸 2 张牌。', cost: 2, rarity: 'rare', copies: 2 },
+  compositeCurse: { kind: 'secret', name: '合数诅咒', text: '下家点数为合数时，其摸 2 张牌。', cost: 2, rarity: 'rare', copies: 2 },
+  royalCurse: { kind: 'secret', name: '人头诅咒', text: '对手最大牌为 J、Q 或 K 时，其摸 2 张牌。', cost: 3, rarity: 'epic', copies: 1 },
+  runCurse: { kind: 'secret', name: '连号诅咒', text: '对手牌型为顺子或连对时，其摸 3 张牌。', cost: 3, rarity: 'epic', copies: 1 },
 
   // The paradoxes: spells that turn a rule round till the trick ends.
   parityParadox: { kind: 'spell', name: '奇偶悖论', text: '本轮内，点数的奇数与偶数互换。', cost: 1, rarity: 'common', copies: 2 },
