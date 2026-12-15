@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Copy01Icon, RefreshIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { Alert02Icon, Copy01Icon, FloppyDiskIcon, RefreshIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
@@ -15,7 +15,7 @@ import {
   COUNTED, isRule, TEST_NAME, TIMING_NAME, VERB_NAME, WHO_NAME,
   type Condition, type Test, type Timing, type Verb, type Who,
 } from '@/cards/gandengyan/ability'
-import { BLANK, DESIGNS, designText, isSpecial, suggestRarity, WEIGHTS, worth, type Design, type Measures, type Weights } from '@/cards/gandengyan/design'
+import { DESIGNS, designText, isSpecial, suggestRarity, WEIGHTS, worth, type Design, type Measures, type Weights } from '@/cards/gandengyan/design'
 import { RARITY_NAME, SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type Rarity, type SkillKey, type SkillKind } from '@/cards/gandengyan/skills'
 
 // The card builder, in the card manager (on the dev server only): a gan deng yan skill card put together from its
@@ -137,9 +137,20 @@ type Props = {
   loaded: SkillKey | 'new'
   onDesign: (d: Design) => void
   onLoad: (k: SkillKey | 'new') => void
+  /** The card written into the deck as it is now: whether it was. */
+  onSave: () => Promise<boolean>
 }
 
-export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoad }: Props) {
+/** A card as the deck's data holds it (skills.ts), on one line: as built, with the copies and effect of the card whose picture it has. */
+export function dataLine(design: Design) {
+  const s = SKILLS[design.picture]
+  const { picture: _, ...card } = design
+  const write = (v: unknown): string =>
+    typeof v === 'string' ? `'${v.replace(/'/g, "\\'")}'` : v && typeof v === 'object' ? `{ ${Object.entries(v).map(([k, x]) => `${k}: ${write(x)}`).join(', ')} }` : String(v)
+  return `{ ${Object.entries({ ...card, copies: s.copies, vfx: s.vfx }).map(([k, v]) => `${k}: ${write(v)}`).join(', ')} }`
+}
+
+export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoad, onSave }: Props) {
   const [size, setSize] = useState<(typeof SIZES)[number]>(3)
   const [weights, setWeights] = useState<Weights>(WEIGHTS)
   const [measures, setMeasures] = useState<Partial<Record<number, Measures>>>({})
@@ -173,14 +184,14 @@ export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoa
     [m, weights],
   )
 
+  const [saved, setSaved] = useState<'no' | 'yes' | 'failed'>('no')
+  const save = async () => {
+    setSaved((await onSave()) ? 'yes' : 'failed')
+    setTimeout(() => setSaved('no'), 1500)
+  }
   const [copied, setCopied] = useState(false)
   const copy = async () => {
-    const s = SKILLS[design.picture]
-    const { picture: _, ...card } = design
-    const write = (v: unknown): string =>
-      typeof v === 'string' ? `'${v.replace(/'/g, "\\'")}'` : v && typeof v === 'object' ? `{ ${Object.entries(v).map(([k, x]) => `${k}: ${write(x)}`).join(', ')} }` : String(v)
-    const parts = Object.entries({ ...card, copies: s.copies, vfx: s.vfx }).map(([k, v]) => `${k}: ${write(v)}`)
-    const line = `{ ${parts.join(', ')} }`
+    const line = dataLine(design)
     try {
       await navigator.clipboard.writeText(line)
       setCopied(true)
@@ -240,9 +251,11 @@ export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoa
               options={[{ value: 'new' as const, label: '新卡牌' }, ...SKILL_KEYS.map((k) => ({ value: k, label: SKILLS[k].name }))]}
               onChange={(k) => {
                 onLoad(k)
-                setDesign(k === 'new' ? BLANK : DESIGNS[k])
               }}
             />
+            <GlassButton size="lg" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={saved === 'yes' ? Tick02Icon : saved === 'failed' ? Alert02Icon : FloppyDiskIcon} />} disabled={loaded === 'new'} onClick={save}>
+              {saved === 'failed' ? '保存失败' : '保存'}
+            </GlassButton>
             <GlassButton size="lg" aria-label="复制" className="w-12 !px-0" onClick={copy}>
               <HugeiconsIcon icon={copied ? Tick02Icon : Copy01Icon} />
             </GlassButton>

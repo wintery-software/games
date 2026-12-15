@@ -165,7 +165,8 @@ describe('the build and the dev server', () => {
   const post = (d: string, name: string, body: string, method = 'POST') =>
     new Promise<{ status: number; text: string }>((done) => {
       let handler: (req: unknown, res: unknown) => void = () => {}
-      settings(d).configureServer({ middlewares: { use: (_: string, fn: typeof handler) => (handler = fn) } })
+      // (The settings' own: the plugin's other is the card manager's, scripts/cards.mjs.)
+      settings(d).configureServer({ middlewares: { use: (path: string, fn: typeof handler) => path === '/api/settings/' && (handler = fn) } })
       const req = Object.assign(new EventEmitter(), { url: `/${name}`, method, setEncoding: () => {} })
       const res = {
         statusCode: 200,

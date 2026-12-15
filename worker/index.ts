@@ -46,7 +46,8 @@ export default {
     if (auth) return auth
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
     // The dev panel's settings files, written on this machine: a local server's only (the site has no such address).
-    if (url.pathname.startsWith('/api/settings/')) {
+    // And the card manager's cards, written into the deck (scripts/cards.mjs), the same way.
+    if (url.pathname.startsWith('/api/settings/') || url.pathname.startsWith('/api/cards/')) {
       if (!env.DEV_SETTINGS_SERVER) return new Response('Not found', { status: 404 })
       return fetch(new Request(env.DEV_SETTINGS_SERVER + url.pathname, request))
     }

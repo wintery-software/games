@@ -6,7 +6,7 @@
 import { seeded } from '@/shared/random'
 import { playBot } from './bot'
 import { hidden, hiddenEvent, isSkill, Table, type Snap, type TableEvent } from './game'
-import { ENERGY_MAX, SKILLS, type SkillKey } from './skills'
+import { ENERGY_MAX, SKILLS, type SkillCard, type SkillInfo, type SkillKey } from './skills'
 
 export type Preview = {
   /** The table as it stands before the card is cast, as the caster sees it. */
@@ -17,6 +17,8 @@ export type Preview = {
   caster: number
   /** Whether the card did act (a trap that never came to be sprung did not). */
   hasActed: boolean
+  /** The minion put down for the card to strike, a dummy that does nothing (dummyOf), if any: to be shown so (as dummyInfo). */
+  dummy: SkillKey | null
 }
 
 /** Moves the robots may make after the cast, at the most, waiting for the card to act. */
@@ -24,10 +26,17 @@ const MOVES = 40
 /** Deals tried, keeping the one where the card acts soonest. */
 const TRIES = 24
 
-/** The minion put down for a card to strike, when a card strikes minions (any minion that acts only at its death). */
-function standIn(): SkillKey | null {
-  const keys = Object.keys(SKILLS) as SkillKey[]
-  return keys.find((k) => SKILLS[k].kind === 'minion' && SKILLS[k].timing === 'lastWords' && (SKILLS[k].hp ?? 0) >= 2) ?? keys.find((k) => SKILLS[k].kind === 'minion') ?? null
+/**
+ * The minion put down for a card to strike: a dummy, with health and nothing it does (no last words, nothing
+ * each turn). Its timing, always, is one the table asks of no such verb: it never acts.
+ */
+export const dummyOf = (key: SkillKey): SkillCard => ({ kind: 'minion', name: '假人', cost: 0, rarity: 'common', copies: 0, hp: 2, timing: 'always', verb: 'removeTraps', who: 'you', n: 0, vfx: SKILLS[key].vfx })
+/** The dummy as the page shows it: a face with no text. */
+export const dummyInfo = (key: SkillKey): SkillInfo => ({ ...dummyOf(key), text: '' })
+
+/** The card the dummy stands in for at the table (its key, and its picture): a minion other than the card seen. */
+function standIn(skill: SkillKey): SkillKey | null {
+  return (Object.keys(SKILLS) as SkillKey[]).find((k) => k !== skill && SKILLS[k].kind === 'minion') ?? null
 }
 
 /** A spell aimed at one player (at the next, or the one before), for a seat to cast at the caster: for a trap sprung when its player is aimed at. */
@@ -54,9 +63,10 @@ function once(skill: SkillKey, size: number, seed: number): (Preview & { moves: 
   t.hands[caster] = [...t.hands[caster], { skill, id }]
   // Something on the others' side for the card to act on.
   const others = Array.from({ length: size }, (_, s) => s).filter((s) => s !== caster)
-  if (info.verb === 'damage' || info.verb === 'destroy') {
-    const m = standIn()
-    if (m) others.forEach((s, i) => t.boards[s].push({ id: id + 1 + i, skill: m, hp: SKILLS[m].hp ?? 2 }))
+  const dummy = info.verb === 'damage' || info.verb === 'destroy' ? standIn(skill) : null
+  if (dummy) {
+    t.setSkills({ ...t.skills!, [dummy]: dummyOf(dummy) })
+    others.forEach((s, i) => t.boards[s].push({ id: id + 1 + i, skill: dummy, hp: dummyOf(dummy).hp! }))
   }
   if (info.verb === 'removeTraps') {
     const k = trapStandIn()
@@ -109,7 +119,7 @@ function once(skill: SkillKey, size: number, seed: number): (Preview & { moves: 
     const end = events.findIndex((e, i) => i > acted && e.kind === 'turn')
     if (end >= 0) events.length = end + 1
   }
-  return { start, events: events.map((e) => hiddenEvent(e, caster)), caster, hasActed: acted >= 0, moves: acted >= 0 ? moves : Infinity }
+  return { start, events: events.map((e) => hiddenEvent(e, caster)), caster, hasActed: acted >= 0, dummy, moves: acted >= 0 ? moves : Infinity }
 }
 
 /** The card `skill` at work at a table of `size`: of a few deals, the one where it acts soonest. */
