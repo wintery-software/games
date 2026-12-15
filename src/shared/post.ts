@@ -879,6 +879,11 @@ export class Post {
   present() {
     // (Or once the glass over it changed, when the scene draws it: see glass3d.ts.)
     if (!this.smeared && !this.glass?.changed()) return false
+    if (!this.smeared && this.glass) {
+      // (The scene's picture is as it was: only its glass is drawn again over it.)
+      const again = this.glass.again
+      if (this.time ? this.time('frame', () => this.time!('glass again', again)) : again()) return true
+    }
     this.smeared = false
     this.send()
     return true
@@ -896,9 +901,11 @@ export class Post {
     g.occlusion.value = this.occluded ? 1 : 0
     g.toneMappingExposure.value = this.gl.toneMappingExposure
     g.frame.value = this.sent % 1000
-    this.gl.setRenderTarget(null)
-    for (let i = 0; i < LOAD; i++) this.grade.render(this.gl)
     const glass = this.glass
+    const under = glass?.under() ?? null
+    this.gl.setRenderTarget(under)
+    for (let i = 0; i < LOAD; i++) this.grade.render(this.gl)
+    if (under) this.gl.setRenderTarget(null)
     if (glass) {
       if (this.time) this.time('glass', () => glass.draw())
       else glass.draw()

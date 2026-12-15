@@ -204,7 +204,8 @@ export default function Doudizhu() {
   useEffect(() => {
     let n = 0
     const id = window.setInterval(() => {
-      clockGlass.current?.querySelector('[data-glass-host]')?.dispatchEvent(new Event('glass-measure'))
+      // (Not where the scene draws it, from its own picture: glass3d.ts.)
+      clockGlass.current?.querySelector('[data-glass-host]:not([data-glass-3d])')?.dispatchEvent(new Event('glass-measure'))
       if (++n >= 12) clearInterval(id)
     }, 120)
     return () => clearInterval(id)
