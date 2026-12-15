@@ -191,10 +191,6 @@ const grade = {
         if ( f >= 0.6 ) black = true;
         else if ( f > 0.0 ) at = vec2( ( col + 0.5 ) * veilCell, full.y - ( row + 0.5 ) * veilCell ) * texel;
       }
-      if ( black ) {
-        gl_FragColor = vec4( 0.0, 0.0, 0.0, 1.0 );
-        return;
-      }
       // Soft, and at half the size: one read for the pixel and the taps round it.
       float ao = occlusion > 0.5 ? texture2D( tOcclusion, at ).r : 1.0;
       vec2 d = ( at - 0.5 ) * 2.0 * shape;
@@ -224,7 +220,8 @@ const grade = {
       c *= mix( vec3( 1.0 ), vec3( 0.96, 1.0, 0.99 ), tint );
       c = filmGrade( c, split, saturation, lift );
       c = filmGrain( c, floor( vUv / texel ), frame, noise );
-      gl_FragColor = vec4( c, 1.0 );
+      // (Black under the veil: set last, so that no read of the picture is skipped by a branch.)
+      gl_FragColor = vec4( black ? vec3( 0.0 ) : c, 1.0 );
     }`,
 }
 
@@ -455,6 +452,11 @@ export class Post {
    * rows turn to big pixels, then black; coming back, from the bottom the other way. `cellPx`: a cell's side, in
    * device pixels.
    */
+  /** The camera cut to somewhere else: the next picture not smeared as if it had moved there. */
+  cut() {
+    this.seenAt = 0
+  }
+
   setVeil(k: number | null, isDown = true, cellPx = 24) {
     const g = this.gradeMat.uniforms
     g.veil.value = k === null ? -1 : k
