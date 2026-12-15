@@ -4,6 +4,7 @@
 import { bidSound, bombSound, cardFlySound, minionLandSound, skillSound, trapBannerSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
 import { ALARM_MS, BOMB_LAND_MS, LAID_MS, type Act } from './acts'
 import type { TableEvent } from './game'
+import { SKILLS } from './skills'
 import type { VfxKind } from './vfx'
 
 /** How far into its recording each kind's blow is (ms): it comes with the effect's first step. A minion's too, as it lands. */
@@ -19,7 +20,8 @@ export function actSound(a: Act, still: boolean) {
   if (a.show && !a.isTrap) {
     if (!still) cardFlySound(a.show.from)
     if (a.show.leave === 'land') minionLandSound(a.show.gone - (still ? 0 : LAND_LEAD))
-    else if (!a.look) skillSound('spell', a.show.leaves)
+    // A card with nothing to draw on the table (a rule laid down): its kind's recording all the same, as it goes.
+    else if (!a.look && a.show.skill) vfxSound(SKILLS[a.show.skill].vfx.kind, a.show.leaves)
   }
   if (a.isLaid) trapSetSound(LAID_MS.pop)
   // Each effect in its kind's recording, its blow with the effect's.
