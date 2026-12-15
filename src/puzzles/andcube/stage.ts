@@ -794,7 +794,8 @@ export class Stage {
       const p = new THREE.Vector3(Math.cos(a) * r, s.y * near, Math.sin(a) * r).multiplyScalar(big)
       // Drawn out along its way round as it speeds up.
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a)
-      const k = Math.min(1, t * 6) * (1 - t * 0.6) * Math.min(1, big)
+      // (As big on the screen however close the camera is.)
+      const k = (Math.min(1, t * 6) * (1 - t * 0.6) * Math.min(1, big)) / Math.max(1, this.zoom)
       m.compose(p, q, new THREE.Vector3(s.size * k, s.size * k, s.size * k * (1 + t * 4)))
       this.motes.setMatrixAt(i, m)
     })
@@ -1239,7 +1240,13 @@ export class Stage {
       // (Standing on a column the earthquake moved: carried up or down with it.)
       const y0 = this.head.position.y
       const y1 = this.headOn(m.end).y
-      if (Math.abs(y1 - y0) > 1) this.animate(400, (k) => (this.head.position.y = y0 + (y1 - y0) * easeInOut(k)))
+      // (Not once it is on its way again: the next move takes it from where it is.)
+      let off = false
+      if (Math.abs(y1 - y0) > 1)
+        this.animate(400, (k) => {
+          if (off || this.legs.length) off = true
+          else this.head.position.y = y0 + (y1 - y0) * easeInOut(k)
+        })
       this.setLava(false)
       if (m.steps.some((s) => s.kind === 'rise')) {
         this.o.onSound?.('rise')
@@ -1444,6 +1451,8 @@ export class Stage {
     this.focusK = 1
     this.zoom = 1
     this.frame()
+    // What stands between the camera and the black hole: unseen while we are in it, coming into sight after.
+    const front = this.inFrontOfHole()
     // (In so close that the cube fills the screen.)
     const inside = this.screenFilling()
     this.zoom = inside
@@ -1455,14 +1464,55 @@ export class Stage {
     this.animate(BACK_MS, (k) => {
       const e = easeInOut(k)
       this.zoom = Math.exp(Math.log(inside) * (1 - e))
-      this.focusK = 1 - e
-      // (Among the rest again once the screen holds more than it: what stands in front of it then hides it.)
+      // (Straight back: the black hole's way off the screen's middle, as seen, growing steadily.)
+      this.focusK = 1 - e / this.zoom
+      // (Among the rest again once the screen holds more than it, what stands in front of it coming into sight.)
       if (!among && this.zoom < inside / 2.5) {
         among = true
         this.overAll(false)
+        this.animate(350, (f) => {
+          for (const { mat } of front) mat.opacity = easeInOut(f)
+        }, () => {
+          for (const { mesh, was, mat } of front) {
+            mesh.material = was
+            mat.dispose()
+          }
+        })
       }
     }, () => (this.zoom = 1))
     this.wait(BACK_MS - 250, () => this.drop(b.start))
+  }
+
+  /**
+   * The meshes of the columns standing between the camera and the black hole (as the camera is now), each given a
+   * see-through copy of its material, unseen.
+   */
+  private inFrontOfHole() {
+    this.camera.updateMatrixWorld()
+    const rect = (pts: THREE.Vector3[]) => {
+      const p = pts.map((v) => v.clone().project(this.camera))
+      return { x0: Math.min(...p.map((v) => v.x)), x1: Math.max(...p.map((v) => v.x)), y0: Math.min(...p.map((v) => v.y)), y1: Math.max(...p.map((v) => v.y)), z: Math.min(...p.map((v) => v.z)) }
+    }
+    const box = (c: THREE.Vector3, w: number, top: number, bottom: number) => [-1, 1].flatMap((dx) => [-1, 1].flatMap((dz) => [top, bottom].map((y) => new THREE.Vector3(c.x + (dx * w) / 2, y, c.z + (dz * w) / 2))))
+    const h = this.hole.position
+    const hole = rect(box(h, CORE, h.y + CORE / 2, h.y - CORE / 2))
+    const holeZ = h.clone().project(this.camera).z
+    const front: { mesh: THREE.Mesh; was: THREE.Material | THREE.Material[]; mat: THREE.Material }[] = []
+    for (const c of this.columns.values()) {
+      const p = c.group.position
+      const r = rect(box(p, CELL, p.y + CELL / 2, FOOT_Y))
+      const near = p.clone().project(this.camera).z < holeZ
+      if (!near || r.x1 < hole.x0 || r.x0 > hole.x1 || r.y1 < hole.y0 || r.y0 > hole.y1) continue
+      c.group.traverse((o) => {
+        if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return
+        const mat = (o.material as THREE.Material).clone()
+        mat.transparent = true
+        mat.opacity = 0
+        front.push({ mesh: o, was: o.material, mat })
+        o.material = mat
+      })
+    }
+    return front
   }
 
   /** The level begun again. */
