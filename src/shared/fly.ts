@@ -35,6 +35,12 @@ export function tossAt(from: Box, to: Box, t: number): Box {
   return { x: lerp(from.x, to.x, k), y: lerp(from.y, to.y, k), w: lerp(from.w, to.w, k), h: lerp(from.h, to.h, k), turn: (to.turn ?? 0) * k }
 }
 
+/** Where it is, `t` of the time gone, snapped from `from` to `to`: drawn back a moment, then off faster and faster. */
+export function snapAt(from: Box, to: Box, t: number): Box {
+  const k = t < 0.28 ? -0.05 * Math.sin((Math.PI * t) / 0.28) : ((t - 0.28) / 0.72) ** 2.4
+  return { x: lerp(from.x, to.x, k), y: lerp(from.y, to.y, k), w: lerp(from.w, to.w, k), h: lerp(from.h, to.h, k) }
+}
+
 /** The frames of a way (`at`, its pace in it) for an element that lies in `rest`; `light`: how bright it is at each moment. */
 export function framesOf(at: (t: number) => Box, rest: Box, light: (t: number) => number, n = 40): Keyframe[] {
   return Array.from({ length: n + 1 }, (_, i) => {

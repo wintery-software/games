@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 
-import { framesOf, showAt, tossAt, type Box } from '../src/shared/fly'
+import { framesOf, showAt, snapAt, tossAt, type Box } from '../src/shared/fly'
 
 const large: Box = { x: 200, y: 260, w: 200, h: 280 }
 const seats: Record<string, Box> = { right: { x: 370, y: 300, w: 28, h: 40 }, left: { x: 20, y: 300, w: 28, h: 40 }, over: { x: 200, y: 60, w: 28, h: 40 }, hand: { x: 260, y: 700, w: 80, h: 112 } }
@@ -43,4 +43,14 @@ test('tossed: straight to where it lies, smaller all the way', () => {
 test('its frames begin or end at rest where the element lies', () => {
   const f = framesOf((t) => showAt(seats.right, large, t), large, () => 1)
   expect(f.at(-1)!.transform).toBe('translate(0px, 0px) rotate(0rad) scale(1, 1)')
+})
+
+test('snapped: faster and faster into its place', () => {
+  const to: Box = { x: 20, y: 60, w: 12, h: 16 }
+  const way = steps.map((t) => snapAt(large, to, t))
+  expect(way[0]).toMatchObject({ x: large.x, y: large.y, w: large.w, h: large.h })
+  expect(way[40].x).toBeCloseTo(to.x, 6)
+  expect(way[40].w).toBeCloseTo(to.w, 6)
+  const step = (i: number) => way[i - 1].w - way[i].w
+  expect(step(40)).toBeGreaterThan(step(25))
 })
