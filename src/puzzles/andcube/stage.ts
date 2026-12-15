@@ -249,6 +249,8 @@ export class Stage {
   private core: THREE.Mesh
   /** How much the black hole's light and its bits of light show (0–1): none while it covers the screen. */
   private holeGlow = 1
+  /** How hard the black hole is pulling all in (0–1): a level won. */
+  private pulling = 0
   /**
    * What is seen in the black hole, on all six of its faces: a deep black, far stars, laid on the screen (its middle
    * on the cube's, its size the cube's), not on the faces, so that turning round it shows always the same. (Its own
@@ -736,7 +738,10 @@ export class Stage {
   private stepMotes(now: number) {
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
-    const hurry = 1 + this.urgency * 1.5
+    const hurry = 1 + this.urgency * 1.5 + this.pulling * 2.5
+    // (Round the black hole however big it is, but each as big as ever: the black hole's size undone on them.)
+    const big = this.hole.scale.x
+    this.motes.scale.setScalar(1 / big)
     this.moteState.forEach((s, i) => {
       let t = ((now - s.t0) * hurry) / s.ms
       if (t >= 1) {
@@ -746,10 +751,10 @@ export class Stage {
       const near = Math.pow(1 - t, 1.6)
       const r = CORE * 0.42 + (s.r - CORE * 0.42) * near
       const a = s.a + t * t * 9
-      const p = new THREE.Vector3(Math.cos(a) * r, s.y * near, Math.sin(a) * r)
+      const p = new THREE.Vector3(Math.cos(a) * r, s.y * near, Math.sin(a) * r).multiplyScalar(big)
       // Drawn out along its way round as it speeds up.
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a)
-      const k = Math.min(1, t * 6) * (1 - t * 0.6) * this.holeGlow
+      const k = Math.min(1, t * 6) * (1 - t * 0.6) * Math.min(1, big)
       m.compose(p, q, new THREE.Vector3(s.size * k, s.size * k, s.size * k * (1 + t * 4)))
       this.motes.setMatrixAt(i, m)
     })
@@ -767,8 +772,11 @@ export class Stage {
   private overAll(on: boolean) {
     this.holeMaterial.depthTest = !on
     this.core.renderOrder = on ? 10 : 0
+    const motes = this.motes.material as THREE.Material
+    motes.depthTest = !on
+    this.motes.renderOrder = on ? 11 : 0
     // (Its light and its bits of light dimmed, not taken away: a light gone or come back has every material compiled again.)
-    if (on) this.holeGlow = 0
+    if (on) this.animate(250, (k) => (this.holeGlow = Math.min(this.holeGlow, 1 - k)))
     else this.animate(600, (k) => (this.holeGlow = Math.max(this.holeGlow, k)))
   }
 
@@ -967,10 +975,10 @@ export class Stage {
         // (Before it sets off out of the black hole, it is in it: nothing.)
         const f = s.pull
         const u = Math.max(0, Math.min(1, (s.age - f.at) / f.s))
-        const size = pulled(f, f.out ? 1 - u : u, at)
-        s.r.x += s.w.x * dt * 0.5
-        s.r.y += s.w.y * dt * 0.5
-        s.r.z += s.w.z * dt * 0.5
+        const v = f.out ? 1 - u : u
+        const size = pulled(f, v, at)
+        // (Tumbling more the further on it is: square, as it was, where it set off from or comes to rest.)
+        s.r.set(s.w.x * v * 0.5, s.w.y * v * 0.5, s.w.z * v * 0.5)
         m.compose(at.add(this.hole.position), q.setFromEuler(s.r), new THREE.Vector3().setScalar(s.size * size + 1e-4))
         this.shards.setMatrixAt(s.index, m)
         continue
@@ -1147,6 +1155,10 @@ export class Stage {
       this.at = m.end
       this.state = { ...state, view: this.state.view }
       this.settle(400)
+      // (Standing on a column the earthquake moved: carried up or down with it.)
+      const y0 = this.head.position.y
+      const y1 = this.headOn(m.end).y
+      if (Math.abs(y1 - y0) > 1) this.animate(400, (k) => (this.head.position.y = y0 + (y1 - y0) * easeInOut(k)))
       this.setLava(false)
       if (m.steps.some((s) => s.kind === 'rise')) {
         this.o.onSound?.('rise')
@@ -1260,26 +1272,25 @@ export class Stage {
     this.shake(0.3, 600)
     const h = this.hole.position
     const at = new THREE.Vector3()
-    // The head, first, round and in, stretched along its way.
+    // How long it all takes: from the first column torn to the last piece in.
+    const allIn = 150 + TEARING_MS + PULL_MS * 1.15 + 180
+    // The head round and in among the pieces, stretched along its way.
     const [dx, dz] = DIRECTIONS[dir]
     const from = this.head.position.clone().sub(h)
     const head: Pull = { r: Math.max(CELL * 0.8, Math.hypot(from.x, from.z)), a: Math.hypot(from.x, from.z) > 1 ? Math.atan2(from.z, from.x) : Math.atan2(-dz, -dx), y: from.y, lift: CELL * 0.6, at: 0, s: 1, out: false }
-    this.animate(1000, (k) => {
+    this.animate(allIn * 0.8, (k) => {
       const size = pulled(head, k, at)
       // (Out of where it is onto its way round, first.)
       this.head.position.copy(from).lerp(at, Math.min(1, k * 4)).add(h)
-      const long = 1 + k * 1.8
       const thin = Math.max(0.02, size)
-      this.head.scale.set(thin, thin, long * thin)
+      this.head.scale.set(thin, thin, (1 + k * 0.8) * thin)
       // (Facing along its way round.)
       this.head.rotation.y = -(head.a + Math.PI * 2 * 1.3 * Math.pow(k, 2.2))
     }, () => (this.head.visible = false))
     // The board, nearest first: each column's top torn into pieces and what was on it lifted off, the rest of it
     // dropping away below.
-    let last = 0
     for (const { c, ms } of this.pullOrder()) {
-      const delay = 150 + ms
-      this.wait(delay, () => {
+      this.wait(150 + ms, () => {
         const took = this.pullColumn(c, 0, false)
         for (const o of [...c.group.children]) {
           if (o === c.body) continue
@@ -1304,36 +1315,42 @@ export class Stage {
         c.group.position.y = y0
         this.animate(900, (k) => (c.group.position.y = y0 - CELL * 8 * k * k), () => (c.group.visible = false))
       })
-      last = Math.max(last, delay)
     }
-    const allIn = last + PULL_MS * 1.15 + 180
-    // The camera closes in on it, and it grows, faster and faster, over everything, once (nearly) all is in.
+    // All at once: the ground shaking harder and harder, the camera closing in, and the black hole growing as it
+    // takes all in, faster and faster, till it has swallowed the whole screen.
+    const total = allIn + 350
     this.setFocus(this.hole.position)
     this.urgency = 0
-    this.animate(allIn, (k) => {
+    const full = this.screenFilling() * SWALLOW_ZOOM
+    let over = false
+    this.animate(total, (k) => {
+      this.shake(0.12 + 0.5 * k, 120)
+      this.pulling = k
       this.focusK = easeInOut(k)
       this.zoom = 1 + easeInOut(k) * (SWALLOW_ZOOM - 1)
-    })
-    this.wait(allIn - 250, () => {
-      this.overAll(true)
-      const full = this.screenFilling() * SWALLOW_ZOOM
-      this.animate(850, (k) => this.hole.scale.setScalar(Math.pow(full, k * k * k)), () => {
-        this.arriving = true
-        this.changing = false
-        this.o.onRest?.({ moves: this.moves, won: true })
-      })
+      const scale = Math.pow(full, Math.pow(k, 2.2))
+      this.hole.scale.setScalar(scale)
+      // (Drawn over all once it is big enough that columns in front would cut into it.)
+      if (!over && scale > 3) {
+        over = true
+        this.overAll(true)
+      }
+    }, () => {
+      this.arriving = true
+      this.changing = false
+      this.o.onRest?.({ moves: this.moves, won: true })
     })
   }
 
   /**
-   * The next level coming out of the black hole, as the last went in played backwards: the screen all black hole,
-   * shrinking back down to the exit's cube, then the board swirling out of it, pieces settling into columns,
-   * farthest first, the columns rising up under them.
+   * The next level, as if backing out of a tunnel: the screen all black hole at first, the camera drawing back out
+   * of it, the black hole's cube (its size as ever) and the whole next level round it, as it is, coming into sight.
    */
   private arrive() {
     const b = this.board!
     this.arriving = false
     this.changing = true
+    this.pulling = 0
     this.head.visible = false
     this.flyIn = 0
     this.settle(0)
@@ -1341,56 +1358,30 @@ export class Stage {
       m.transparent = false
       m.opacity = 1
     }
+    this.hole.scale.setScalar(1)
     this.setFocus(this.hole.position)
     this.focusK = 1
-    this.zoom = SWALLOW_ZOOM
+    this.zoom = 1
+    this.frame()
+    // (In so close that the cube fills the screen.)
+    const inside = this.screenFilling()
+    this.zoom = inside
     this.frame()
     this.overAll(true)
-    const full = this.screenFilling()
-    this.hole.scale.setScalar(full)
     this.o.onSound?.('appear')
-    const SHRINK_MS = 800
-    // (Among the rest again while still a little bigger than it will be: a column in front of it then hides it bit by bit.)
+    const BACK_MS = 2000
     let among = false
-    this.animate(SHRINK_MS, (k) => {
-      const scale = Math.pow(full, Math.pow(1 - k, 2.2))
-      this.hole.scale.setScalar(scale)
-      if (!among && scale < 2.5) {
+    this.animate(BACK_MS, (k) => {
+      const e = easeInOut(k)
+      this.zoom = Math.exp(Math.log(inside) * (1 - e))
+      this.focusK = 1 - e
+      // (Among the rest again once the screen holds more than it: what stands in front of it then hides it.)
+      if (!among && this.zoom < inside / 2.5) {
         among = true
         this.overAll(false)
       }
-    }, () => this.hole.scale.setScalar(1))
-    // The board out of it: each column's top as pieces, landing on what is left of it as it comes up from below.
-    const order = this.pullOrder()
-    const end = TEARING_MS + PULL_MS * 1.15 + 180
-    for (const { c } of order) c.group.visible = false
-    this.wait(SHRINK_MS - 150, () => {
-      this.o.onSound?.('quake')
-      for (const { c, ms } of order) {
-        const lands = end - ms
-        const took = this.pullColumn(c, (lands - PULL_MS * 1.15 - 180) / 1000, true)
-        const y = c.group.position.y
-        const props = c.group.children.filter((o) => o !== c.body)
-        for (const o of props) o.visible = false
-        // (What is left of it under the pieces, up out of the haze to meet them.)
-        const rise = Math.min(600, lands)
-        this.animate(rise, (k) => {
-          c.group.visible = true
-          c.group.position.y = y - TORN_DEPTH - CELL * 8 * (1 - k) * (1 - k)
-        }, () => {
-          c.group.position.y = y - TORN_DEPTH
-        }, took * 1000 - rise)
-        this.wait(took * 1000, () => {
-          c.group.position.y = y
-          for (const o of props) o.visible = true
-        })
-      }
-    })
-    this.animate(SHRINK_MS + end, (k) => {
-      this.focusK = 1 - easeInOut(k)
-      this.zoom = SWALLOW_ZOOM - easeInOut(k) * (SWALLOW_ZOOM - 1)
-    })
-    this.wait(SHRINK_MS - 150 + end, () => this.drop(b.start))
+    }, () => (this.zoom = 1))
+    this.wait(BACK_MS - 250, () => this.drop(b.start))
   }
 
   /** The level begun again. */
@@ -1739,7 +1730,8 @@ export class Stage {
     const u = this.holeMaterial.uniforms
     u.uTime.value = now / 1000
     u.uAspect.value = this.size.w / this.size.h
-    u.uSize.value = ((2 * CORE * this.hole.scale.x) / (this.camera.top - this.camera.bottom)) * (1 + this.urgency * 0.3)
+    // (As big on the screen as the cube is at its own size and the camera's: the cube grown or closed in on shows more of it, not the same bigger.)
+    u.uSize.value = ((2 * CORE) / ((this.camera.top - this.camera.bottom) * this.zoom)) * (1 + this.urgency * 0.3)
     u.uHunger.value = this.urgency
     this.stepMotes(now)
     // The lava flowing.

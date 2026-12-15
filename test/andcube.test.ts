@@ -130,6 +130,31 @@ describe('the view', () => {
   })
 })
 
+describe('a ring', () => {
+  test('a move round a ring of arrows ends once round, and no solution takes it', () => {
+    // Two arrows facing each other: sent onto them, the cube would go back and forth for ever.
+    const b = readLevel({ rows: ['00000'], tiles: ['.>.<.'], start: [0, 0], exit: [4, 0] })
+    const m = move(b, b.start, 0)
+    expect(m.isLooped).toBe(true)
+    expect(m.steps.length).toBeLessThan(20)
+  })
+
+  test('no level asks for a move that goes round for ever', () => {
+    for (const [i, level] of LEVELS.entries()) {
+      const b = readLevel(level)
+      let at = b.start
+      let state = START_STATE
+      for (const d of solve(b)!) {
+        const m = act(b, at, d, state)
+        expect(m.isLooped, `level ${i + 1}`).toBeFalsy()
+        expect(m.steps.length, `level ${i + 1}`).toBeLessThan(40)
+        at = m.end
+        state = m.state
+      }
+    }
+  })
+})
+
 describe('the levels', () => {
   test('each can be passed, in the fewest moves it says', () => {
     for (const [i, level] of LEVELS.entries()) {

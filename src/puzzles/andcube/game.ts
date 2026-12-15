@@ -144,8 +144,12 @@ export type Step =
   | { kind: 'quake' }
   | { kind: 'rise'; level: number }
 
-/** A move: what it did, where the cube ended (-1: in the void), the board's state after it, its steps, and the kinds of tile it came onto ('seen': along a way only the view makes). */
-export type Move = { outcome: Outcome; end: number; state: State; steps: Step[]; touched: Set<TileKind | 'seen'> }
+/**
+ * A move: what it did, where the cube ended (-1: in the void), the board's state after it, its steps, and the kinds
+ * of tile it came onto ('seen': along a way only the view makes). `isLooped`: sent round a ring for ever, stopped
+ * once round (no help to a solution).
+ */
+export type Move = { outcome: Outcome; end: number; state: State; steps: Step[]; touched: Set<TileKind | 'seen'>; isLooped?: boolean }
 
 /** How far the cube is shown falling below the board into the void (columns' heights). */
 export const VOID_DEPTH = 12
@@ -254,8 +258,12 @@ export function move(b: Board, at: number, dir: Direction, s: State = START_STAT
     }
     return { outcome, end: cell, state, steps, touched }
   }
-  // (A board has only so many columns: a cube sent round in a ring of arrows stops after going round it once.)
-  for (let guard = 0; guard < 4 * b.w * b.d + 8; guard++) {
+  // (A cube sent round a ring of arrows and springs stops where it comes back to the way it was going round.)
+  const been = new Set<string>()
+  for (;;) {
+    const here = `${x + z * b.w}|${way}|${lift}|${y}|${state.flipped ? 1 : 0}|${state.fallen.size}`
+    if (been.has(here)) return { ...end('stopped', x + z * b.w), isLooped: true }
+    been.add(here)
     const [dx, dz] = DIRECTIONS[way]
     const nx = x + dx
     const nz = z + dz
@@ -325,7 +333,6 @@ export function move(b: Board, at: number, dir: Direction, s: State = START_STAT
     }
     if (dropped) return end('stopped', cell)
   }
-  return end('stopped', x + z * b.w)
 }
 
 /** A place in play: the cube's column and the board's state, as one key. */
@@ -370,7 +377,7 @@ function explore(b: Board, from: number, s: State) {
         if (!win) win = { prev: k, dir, n: node.n + 1 }
         continue
       }
-      if (m.outcome !== 'stopped') continue
+      if (m.outcome !== 'stopped' || m.isLooped) continue
       const nk = keyOf(b, m.end, m.state)
       out.push(nk)
       if (nodes.has(nk)) continue
