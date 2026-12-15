@@ -4,6 +4,7 @@
 // spell's face) is not told again.
 
 import type { Snap, TableEvent } from './game'
+import { SKILLS } from './skills'
 
 /** Good for the seat it happened to (`gain`), bad (`loss`), the energy a play brought (`energy`), a minion struck (`hit`). */
 export type NewsTone = 'gain' | 'loss' | 'energy' | 'hit'
@@ -25,9 +26,10 @@ export function newsOf(was: Snap | null, e: TableEvent): News[] {
       // (The draw each trick ends with, and a card drawn for want of one to lead with, are no news.)
       return n.skill && n.n ? [{ seat: n.seat, text: `摸 ${n.n} 张`, tone: 'loss' }] : []
     case 'give': {
-      if (n.skill === 'soulSwap' && n.by !== undefined) return [n.by, n.seat].map((seat) => ({ seat, text: '交换手牌', tone: 'gain' as const }))
-      if (n.skill === 'chaosVortex') return []
-      if (n.by === undefined || !n.n) return []
+      // (By what the card does, never which card it is: every card is its parts, see ability.ts.)
+      const verb = n.skill ? SKILLS[n.skill].verb : null
+      if (verb === 'swapHands' && n.by !== undefined) return [n.by, n.seat].map((seat) => ({ seat, text: '交换手牌', tone: 'gain' as const }))
+      if (verb === 'passHands' || n.by === undefined || !n.n) return []
       return [
         { seat: n.by, text: `交出 ${n.n} 张`, tone: 'gain' },
         { seat: n.seat, text: `获得 ${n.n} 张`, tone: 'loss' },
@@ -43,14 +45,16 @@ export function newsOf(was: Snap | null, e: TableEvent): News[] {
         return lost > 0 ? [{ seat: n.seat, minion: m.id, text: `−${lost}`, tone: 'hit' as const }] : []
       })
     }
-    case 'effect':
-      if (n.skill === 'frostNova' || (n.skill === 'rewind' && now.size === 2)) {
-        // Whom it makes miss a turn: the next of its caster, the way play went (or its caster, turned back by 镜像反射).
-        const to = now.skips.findIndex((k, s) => k > (was.skips[s] ?? 0))
-        return to >= 0 ? [{ seat: to, text: '跳过下回合', tone: 'loss' }] : []
+    case 'effect': {
+      // Whom it makes miss turns (whoever's count of turns to miss rose), or the order of play turned round.
+      const to = now.skips.findIndex((k, s) => k > (was.skips[s] ?? 0))
+      if (to >= 0) {
+        const turns = now.skips[to] - (was.skips[to] ?? 0)
+        return [{ seat: to, text: turns > 1 ? `跳过 ${turns} 回合` : '跳过下回合', tone: 'loss' }]
       }
-      if (n.skill === 'rewind') return [{ seat: n.seat, text: '顺序反转', tone: 'gain' }]
+      if (n.skill && SKILLS[n.skill].verb === 'reverse') return [{ seat: n.seat, text: '顺序反转', tone: 'gain' }]
       return []
+    }
     default:
       return []
   }
