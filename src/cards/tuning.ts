@@ -16,6 +16,7 @@ const KNOBS = {
   fov: { group: '镜头', label: '视场角 (度)', value: 38, min: 20, max: 70, step: 1 },
   zoom: { group: '镜头', label: '近景 · 缩放', value: 1, min: 0.5, max: 3, step: 0.05 },
   zoomTall: { group: '镜头', label: '竖屏近景 · 缩放', value: 1.5, min: 0.5, max: 3, step: 0.05 },
+  zoomSideways: { group: '镜头', label: '手机横屏近景 · 缩放', value: 1.4, min: 0.5, max: 3, step: 0.05 },
 } satisfies Record<string, Knob>
 
 /** The card room's settings, for its scene and the dev panel. */

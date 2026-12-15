@@ -33,6 +33,7 @@ import { booted, fontsReady } from '@/layouts/boot'
 const GAMES = {
   '/billiards/eight-ball/': () => import('@/components/EightBall'),
   '/cards/blackjack/': () => import('@/components/BlackjackOnline'),
+  '/cards/doudizhu/': () => import('@/components/DouDizhu'),
 }
 
 const VIEWS: Record<string, ComponentType> = {
@@ -41,6 +42,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/cards/': CardRoomMenu,
   '/billiards/eight-ball/': lazy(GAMES['/billiards/eight-ball/']),
   '/cards/blackjack/': lazy(GAMES['/cards/blackjack/']),
+  '/cards/doudizhu/': lazy(GAMES['/cards/doudizhu/']),
 }
 
 type Shown = { key: number; url: string; cover?: Cover }
@@ -55,7 +57,7 @@ function dress(path: string) {
   const { title, game = false, color } = SCREENS[path]
   document.title = title
   document.documentElement.style.backgroundColor = color
-  for (const c of ['bg-slate-50', 'text-slate-900', 'dark:bg-[#070b14]', 'dark:text-slate-100']) document.body.classList.toggle(c, !game)
+  for (const c of ['bg-slate-50', 'text-slate-900', 'dark:bg-[#040303]', 'dark:text-slate-100']) document.body.classList.toggle(c, !game)
   document.body.classList.toggle('text-slate-100', game)
   const glow = document.querySelector<HTMLElement>('.ambient')
   if (glow) glow.style.display = game ? 'none' : ''
@@ -78,7 +80,7 @@ export default function App({ path }: { path: string }) {
   // The menus' scenes: made with the page under a menu, after it is up under a game.
   const [scenesOn, setScenesOn] = useState(!SCREENS[pathOf(path)].game)
   const scenesDrawn = useRef<() => void>(() => {})
-  const { user, google, asking } = useAccount()
+  const { user, google, dev, asking } = useAccount()
   const now = useRef({ front, next })
   now.current = { front, next }
 
@@ -266,6 +268,7 @@ export default function App({ path }: { path: string }) {
         <SignIn
           open={!!asking || (user === null && !!SCREENS[frontPath].game)}
           google={google}
+          dev={dev}
           // The address as it is: the first screen's url has only its path, not an invitation's ?table= or ?room=.
           back={asking?.href ?? location.pathname + location.search}
           onCancel={() => {

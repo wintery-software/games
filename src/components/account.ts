@@ -5,8 +5,9 @@ import { useSyncExternalStore } from 'react'
 
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 
-export type User = { id: string; name: string; chips: number }
-type State = { user: User | null; google: boolean; asking?: Asking | null }
+/** `claims`: how many times the account has been given chips again (领取; CLAIMS at most). */
+export type User = { id: string; name: string; chips: number; claims: number }
+type State = { user: User | null; google: boolean; dev?: boolean; asking?: Asking | null }
 /** A game asked for while signed out: where it is, and what opens it once signed in. */
 type Asking = { href: string; then: () => void }
 
@@ -16,7 +17,7 @@ const listeners = new Set<() => void>()
 
 function set(next: State) {
   const was = state
-  state = { ...next, asking: next.asking === undefined ? (was?.asking ?? null) : next.asking }
+  state = { ...next, dev: next.dev ?? was?.dev, asking: next.asking === undefined ? (was?.asking ?? null) : next.asking }
   // Signed in for a game: it opens.
   if (!was?.user && state.user && state.asking) {
     const { then } = state.asking
@@ -61,7 +62,7 @@ export function useAccount() {
     () => state,
     () => null,
   )
-  return { user: s ? s.user : undefined, google: s?.google ?? false, asking: s?.asking ?? null }
+  return { user: s ? s.user : undefined, google: s?.google ?? false, dev: s?.dev ?? false, asking: s?.asking ?? null }
 }
 
 /** (With the page's address: on a local server, the Worker cannot see it; worker/auth.ts.) */
@@ -107,6 +108,19 @@ export async function createPasskey(name?: string): Promise<Failure | 'ok'> {
   }
 }
 
+/** On a local server: the account by this name, or a new one (worker/auth.ts). */
+export async function signInAsDev(name: string): Promise<Failure | 'ok'> {
+  try {
+    const res = await post('/api/auth/dev', { name })
+    if (res.status === 400) return 'name'
+    if (!res.ok) return 'failed'
+    set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
+    return 'ok'
+  } catch {
+    return 'failed'
+  }
+}
+
 /** To Google and back, signed in (or, signed in already, with Google added to the account): to `back`, or this page. */
 export function signInWithGoogle(back = location.pathname + location.search) {
   location.assign(`/api/auth/google?back=${encodeURIComponent(back)}&origin=${encodeURIComponent(location.origin)}`)
@@ -122,6 +136,47 @@ export async function rename(name: string): Promise<boolean> {
   if (!res.ok) return false
   set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
   return true
+}
+
+/** The dev panel's answer (worker/seats.ts, DevChips): the account with its chips where they are, and the fewest they may be left with; null for none. */
+async function devAnswer(res: Response) {
+  if (!res.ok) return null
+  const { user, floor } = (await res.json()) as { user: User; floor: number }
+  set({ user, google: state?.google ?? false })
+  return floor
+}
+
+/**
+ * On a local server: the account's chips as the dev panel sees them, where they are now (at a table, the seat's; in a
+ * round, those in hand). The fewest they may be left with; null if it could not be asked.
+ */
+export async function readChips() {
+  try {
+    return await devAnswer(await fetch('/api/dev/chips', { cache: 'no-store' }))
+  } catch {
+    return null
+  }
+}
+
+/** On a local server: the account's chips set, or added to (the dev panel), at any time, never below what the game needs. As readChips. */
+export async function changeChips(change: { set: number } | { add: number }) {
+  try {
+    return await devAnswer(await post('/api/dev/chips', change))
+  } catch {
+    return null
+  }
+}
+
+/** On a local server: the account's claims of chips (领取) all given back (the dev panel). */
+export async function resetClaims() {
+  try {
+    const res = await post('/api/dev/claims')
+    if (!res.ok) return false
+    set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
+    return true
+  } catch {
+    return false
+  }
 }
 
 /** The chips, as the server now has them (after a game). */

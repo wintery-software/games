@@ -82,9 +82,6 @@ const AI_LOOK_MAX = 2.2
 const lookTime = (hard = 0.5) => Math.min(AI_LOOK_MAX, (AI_LOOK + hard * AI_PONDER) * (0.75 + Math.random() * 0.5))
 
 /** A replay runs this many times as fast as life, and the computer looks each shot over this long (s). */
-// A touch screen is a phone's or a tablet's, whose page has far less memory than a computer's: the
-// picture is drawn at no more than 2 device px per CSS px there (its buffers grow with the square).
-const PHONE = typeof matchMedia === 'undefined' ? { matches: false } : matchMedia('(pointer: coarse)')
 const REPLAY_SPEED = 4
 const REPLAY_LOOK = 0.2
 
@@ -232,22 +229,7 @@ export class Match {
       // over it pictures what is behind it, and a picture that changes (the camera's grain, a lean
       // of the phone) is pictured again on every frame.
       if (this.covered && this.phase === 'aim') return
-      this.renderer.draw({
-        balls: this.balls,
-        sinking: this.sinking,
-        aim: this.phase === 'over' ? null : this.aim,
-        power: this.power,
-        stroke: this.stroke,
-        cueAlpha: this.cueAlpha,
-        cueAt: this.phase === 'moving' ? this.cueFrom : null,
-        // Online, each player sees the other's line too.
-        guide: this.mode !== 'demo' && !this.held && (this.isHuman() || this.mode === 'online') && this.phase === 'aim',
-        assist: this.assist,
-        tilt: this.tilt,
-        hand: this.mode !== 'demo' && !this.held && this.isHuman() && this.phase === 'aim' && this.rules.ballInHand !== null,
-        kitchen: this.rules.ballInHand === 'kitchen',
-        time: this.time,
-      })
+      this.draw()
     }
     this.raf = requestAnimationFrame(tick)
     // Rest while scrolled out of view. (Measured by hand: an IntersectionObserver can report a 3D-tilted canvas as hidden.)
@@ -263,6 +245,26 @@ export class Match {
     this.maybeAi()
   }
 
+  /** The table as it stands, drawn. */
+  private draw() {
+    this.renderer.draw({
+      balls: this.balls,
+      sinking: this.sinking,
+      aim: this.phase === 'over' ? null : this.aim,
+      power: this.power,
+      stroke: this.stroke,
+      cueAlpha: this.cueAlpha,
+      cueAt: this.phase === 'moving' ? this.cueFrom : null,
+      // Online, each player sees the other's line too.
+      guide: this.mode !== 'demo' && !this.held && (this.isHuman() || this.mode === 'online') && this.phase === 'aim',
+      assist: this.assist,
+      tilt: this.tilt,
+      hand: this.mode !== 'demo' && !this.held && this.isHuman() && this.phase === 'aim' && this.rules.ballInHand !== null,
+      kitchen: this.rules.ballInHand === 'kitchen',
+      time: this.time,
+    })
+  }
+
   destroy() {
     cancelAnimationFrame(this.raf)
     clearTimeout(this.restartTimer)
@@ -272,7 +274,12 @@ export class Match {
   }
 
   resize(w: number, h: number) {
-    this.renderer.resize(w, h, Math.min(window.devicePixelRatio || 1, PHONE.matches ? 2 : 2.5))
+    // As sharp as the screen, a phone's 3× too (see Stage.resize), as the card rooms are.
+    this.renderer.resize(w, h, window.devicePixelRatio || 1)
+    // A canvas sized again is cleared, and the page shows it as it is at the end of the frame: drawn
+    // again now, not at the next frame (a ResizeObserver's call comes after this frame's drawing), or
+    // the table goes black for a frame (and stays so under a menu, where the picture holds still).
+    if (this.raf && !this.paused) this.draw()
   }
 
   isHuman(p: Player = this.rules.turn) {

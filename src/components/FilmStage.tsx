@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 
+import DdzCanvas from '@/components/DdzCanvas'
 import RoomCanvas from '@/components/RoomCanvas'
 import type { Scene } from '@/components/Scenes'
 import TableCanvas from '@/components/TableCanvas'
@@ -26,6 +27,9 @@ export default function FilmStage({ scene }: { scene: Scene }) {
         <div className="absolute top-[23%] left-[-16%] aspect-[16/9] w-[132%] sm:top-[14%] sm:left-[-6%] sm:w-[112%] lg:top-[7%] lg:right-[1%] lg:bottom-[9%] lg:left-[36%] lg:aspect-auto lg:w-auto">
           <TableCanvas mode="demo" wide sound={false} />
         </div>
+      ) : scene === 'doudizhu' ? (
+        // The dou dizhu table over the whole screen, from the first seat's place (its hand in the film too).
+        <DdzCanvas demo sound={false} seat={0} />
       ) : (
         // The card room's camera over the whole screen; the table to the right of the words.
         <RoomCanvas demo sound={false} insets={heroInsets} />

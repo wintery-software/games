@@ -11,8 +11,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { MAHOGANY, MAHOGANY_STRIP, lifted, mahoganyTexture } from '@/game/surfaces'
 
 import { CHIPS, type Chip } from './blackjack'
-import { ARC_R, ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, FELT_X, FELT_Z0, FELT_Z1, SEATS, TABLE_CHORD, canvas, paintLimitSign, paintBack, paintCarpet, paintChipEdge, paintChipFace, paintFace, paintFelt } from './art'
-import { seeded, type Card } from './deck'
+import { ARC_R, ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, FELT_X, FELT_Z0, FELT_Z1, SEATS, TABLE_CHORD, canvas, courtReady, courtsLoaded, paintLimitSign, paintBack, paintCarpet, paintChipEdge, paintChipFace, paintChipPrint, paintFace, paintFelt, PREMIUM, type Premium } from './art'
+import { JOKERS, RANKS, SUITS, seeded, type Card } from './deck'
 import { armrestWear, cardFinish, feltNap, leatherSurface, scuffs } from './wear'
 
 export const CARD_T = 0.32
@@ -116,7 +116,11 @@ function cardFinishMap() {
  * pressed with a fine dimpled finish (which shows in the sheen, not the print).
  */
 function cardMaterial(map: THREE.Texture) {
-  return new THREE.MeshPhysicalMaterial({
+  return new THREE.MeshPhysicalMaterial(cardStock(map))
+}
+
+function cardStock(map: THREE.Texture): THREE.MeshPhysicalMaterialParameters {
+  return {
     map,
     alphaTest: 0.5,
     roughness: 0.42,
@@ -125,7 +129,7 @@ function cardMaterial(map: THREE.Texture) {
     clearcoatRoughness: 0.3,
     normalMap: cardFinishMap(),
     normalScale: new THREE.Vector2(0.18, 0.18),
-  })
+  }
 }
 
 const faces = new Map<string, THREE.MeshPhysicalMaterial>()
@@ -135,15 +139,173 @@ export function faceMaterial(card: Card) {
   const k = keyOf(card)
   let m = faces.get(k)
   if (!m) {
-    m = cardMaterial(texture(canvas(...CARD_PX, (g) => paintFace(g, card, ...CARD_PX))))
+    const c = canvas(...CARD_PX, (g) => paintFace(g, card, ...CARD_PX))
+    const map = texture(c)
+    m = cardMaterial(map)
     faces.set(k, m)
+    // A court card's picture comes a moment later: drawn again once it has.
+    if (!courtReady(card))
+      void courtsLoaded().then(() => {
+        paintFace(c.getContext('2d')!, card, ...CARD_PX)
+        map.needsUpdate = true
+      })
   }
   return m
+}
+
+/**
+ * The faces `cards`, painted and handed to `gl` ahead of the deal, one while the page is idle at a time,
+ * so a deal paints and sends none (a hand of 17 at once held a frame up). The function returned stops it.
+ */
+export function warmFaces(gl: THREE.WebGLRenderer, cards: Omit<Card, 'id'>[]): () => void {
+  let i = 0
+  const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 2000 }) : setTimeout(f, 50))
+  const next = () => {
+    const card = cards[i++]
+    if (!card) return
+    const map = faceMaterial({ ...card, id: 0 }).map
+    if (map) gl.initTexture(map)
+    idle(next)
+  }
+  idle(next)
+  return () => {
+    i = cards.length
+  }
 }
 
 let back: THREE.MeshPhysicalMaterial | undefined
 export function backMaterial() {
   return (back ??= cardMaterial(texture(canvas(...CARD_PX, (g) => paintBack(g, ...CARD_PX)))))
+}
+
+// Every face in one texture: the whole deck in one draw.
+
+/** The faces in the layers of `FaceLayers.texture`, in this order, and the back after them (BACK_LAYER). */
+const LAYER_CARDS: Omit<Card, 'id'>[] = [...SUITS.flatMap((suit) => RANKS.map((rank) => ({ rank, suit }))), ...JOKERS]
+const BACK_LAYER = LAYER_CARDS.length
+
+/**
+ * Each card's face (and the back) as a layer of one array texture, for a deck drawn as one instanced mesh
+ * (see FaceLayersMaterial). A layer is a face's own texture, made as faceMaterial's is (its canvas sent and
+ * its mipmaps made by the graphics card), then copied into the layer a level at a time on the graphics card:
+ * a card looks just as it does drawn on its own, to the pixel.
+ */
+export class FaceLayers {
+  readonly texture: THREE.DataArrayTexture
+  private readonly gl: THREE.WebGLRenderer
+  private readonly painted = new Set<number>()
+  /** Faces painted before their pictures had come (see the constructor). */
+  private readonly early = new Set<number>()
+  private disposed = false
+
+  constructor(gl: THREE.WebGLRenderer) {
+    const [w, h] = CARD_PX
+    this.gl = gl
+    const t = new THREE.DataArrayTexture(null, w, h, BACK_LAYER + 1)
+    // As a canvas's texture (see texture): filtered, with mipmaps, sRGB. Its levels (each half the one
+    // before, rounded down, as the graphics card has them) are room for a face texture's, copied in (see
+    // paint): none is sent from here, nor made.
+    t.magFilter = THREE.LinearFilter
+    t.minFilter = THREE.LinearMipmapLinearFilter
+    t.generateMipmaps = false
+    t.mipmaps = Array.from({ length: Math.floor(Math.log2(Math.max(w, h))) + 1 }, (_, l) => ({ data: new Uint8Array(0), width: Math.max(1, w >> l), height: Math.max(1, h >> l) }))
+    t.source.dataReady = false
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping
+    t.colorSpace = THREE.SRGBColorSpace
+    t.anisotropy = anisotropy
+    t.needsUpdate = true
+    gl.initTexture(t)
+    this.texture = t
+    // A court card's picture comes a moment later: the faces painted before it had, painted again once it has.
+    void courtsLoaded().then(() => {
+      for (const i of this.early) this.paint(i)
+      this.early.clear()
+    })
+  }
+
+  /** The layer of a card's face, painted if it is not yet; the back's for a card not known. */
+  layerOf(card: Card | null) {
+    const i = card && card.rank ? LAYER_CARDS.findIndex((c) => c.rank === card.rank && c.suit === card.suit) : BACK_LAYER
+    if (!this.painted.has(i)) this.paint(i)
+    return i
+  }
+
+  /** Paints the next face not yet painted; false once all are. */
+  paintNext() {
+    for (let i = 0; i <= BACK_LAYER; i++)
+      if (!this.painted.has(i)) {
+        this.paint(i)
+        return true
+      }
+    return false
+  }
+
+  private paint(i: number) {
+    if (this.disposed) return
+    const [w, h] = CARD_PX
+    const c = canvas(w, h, (g) => (i === BACK_LAYER ? paintBack(g, w, h) : paintFace(g, { ...LAYER_CARDS[i], id: 0 }, w, h)))
+    const face = texture(c)
+    this.gl.initTexture(face)
+    for (let level = 0; level < this.texture.mipmaps.length; level++) {
+      const { width, height } = this.texture.mipmaps[level] as THREE.CompressedTextureMipmap
+      const region = new THREE.Box2(new THREE.Vector2(), new THREE.Vector2(width, height))
+      this.gl.copyTextureToTexture(face, this.texture, region, new THREE.Vector3(0, 0, i), level, level)
+    }
+    face.dispose()
+    this.painted.add(i)
+    if (i !== BACK_LAYER && !courtReady({ ...LAYER_CARDS[i], id: 0 })) this.early.add(i)
+  }
+
+  dispose() {
+    this.disposed = true
+    this.texture.dispose()
+  }
+}
+
+/**
+ * The card stock of cardMaterial, its picture taken from a layer of a FaceLayers' texture: the layer and a
+ * darkening (1 for none, see setPassed) per instance, in the attributes faceLayer and faceShade. Its clones
+ * (a smear's see-through copies) are the same.
+ */
+export class FaceLayersMaterial extends THREE.MeshPhysicalMaterial {
+  faceLayers: THREE.DataArrayTexture | null
+
+  constructor(faceLayers: THREE.DataArrayTexture | null = null) {
+    super(cardStock(backMaterial().map!))
+    this.faceLayers = faceLayers
+  }
+
+  copy(source: FaceLayersMaterial) {
+    super.copy(source)
+    this.faceLayers = source.faceLayers
+    return this
+  }
+
+  onBeforeCompile(shader: THREE.WebGLProgramParametersWithUniforms) {
+    shader.uniforms.faceLayers = { value: this.faceLayers }
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'attribute float faceLayer;\nattribute float faceShade;\nflat varying float vFaceLayer;\nflat varying float vFaceShade;\nvoid main() {\n\tvFaceLayer = faceLayer;\n\tvFaceShade = faceShade;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'uniform highp sampler2DArray faceLayers;\nflat varying float vFaceLayer;\nflat varying float vFaceShade;\nvoid main() {')
+      .replace('#include <map_fragment>', 'diffuseColor *= texture( faceLayers, vec3( vMapUv, vFaceLayer ) );\n\tdiffuseColor.rgb *= vFaceShade;')
+  }
+
+  customProgramCacheKey() {
+    return 'faceLayers'
+  }
+}
+
+/** Paints the faces of `layers` not yet painted, one while the page is idle at a time. The function returned stops it. */
+export function warmFaceLayers(layers: FaceLayers): () => void {
+  let stopped = false
+  const idle = (f: () => void) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 2000 }) : setTimeout(f, 50))
+  const next = () => {
+    if (!stopped && layers.paintNext()) idle(next)
+  }
+  idle(next)
+  return () => {
+    stopped = true
+  }
 }
 
 let edge: THREE.MeshStandardMaterial | undefined
@@ -189,23 +351,314 @@ export function chipGeometry() {
 
 const chipMats = new Map<Chip, THREE.Material[]>()
 
-/** A chip's materials, for chipGeometry's groups: clay a little waxy, the inlay smoother. */
+/** A clay chip's materials, for chipGeometry's groups: clay a little waxy, the inlay smoother. */
+function clayMaterials(chip: Chip) {
+  const size = 512
+  const face = new THREE.MeshPhysicalMaterial({
+    map: texture(canvas(size, size, (g) => paintChipFace(g, chip, size))),
+    roughnessMap: texture(canvas(size, size, (g) => paintChipFace(g, chip, size, 'rough')), false),
+    // The moulding: the ring of diamonds raised, a groove round it, the inlay set a little down.
+    normalMap: normalFromHeight(canvas(size, size, (g) => paintChipFace(g, chip, size, 'height')), 2.2),
+    roughness: 1,
+    clearcoat: 0.15,
+    clearcoatRoughness: 0.45,
+    specularIntensity: 0.6,
+  })
+  const edge = new THREE.MeshPhysicalMaterial({ map: texture(canvas(1024, 32, (g) => paintChipEdge(g, chip, 1024, 32))), roughness: 0.62, clearcoat: 0.15, clearcoatRoughness: 0.45, specularIntensity: 0.6 })
+  return [edge, face, face]
+}
+
+// The stones and metals, from a million up (see PREMIUM).
+
+/** How much of a chip's radius its printed value covers: the clay chips' inlay's, on every chip. */
+const PRINT = 0.6
+/** A stone's flat middle (its table), round the print; its crown of facets, outside it, this high (mm). */
+const TABLE_SIDES = 40
+const TABLE = ((CHIP_D / 2) * PRINT) / (Math.cos(Math.PI / TABLE_SIDES) * 0.97)
+const CROWN = 1.15
+const GIRDLE = 96
+/** The crown's rings of facets, from the table out (as a share of the way to the girdle). */
+const RINGS = [0.16, 0.33, 0.5, 0.66, 0.82]
+
+/**
+ * A stone chip: the clay chip's size cut as a gem. Each face a flat table, and round it a crown of small facets
+ * in rings, each ring's a little out of step and out of level at random, so no two facets lie at quite the same angle;
+ * a faceted girdle between the faces. Every triangle a flat facet (its own normal), for the lights to catch.
+ */
+function gemGeometry() {
+  const R = CHIP_D / 2
+  const T = CHIP_T
+  const tri: number[] = []
+  const face = (top: boolean, p: THREE.Vector3, q: THREE.Vector3, w: THREE.Vector3, side = false) => {
+    const f = (v: THREE.Vector3) => (top ? v : new THREE.Vector3(v.x, T - v.y, v.z))
+    const A = f(p)
+    let B = f(q)
+    let C = f(w)
+    const n = new THREE.Vector3().subVectors(B, A).cross(new THREE.Vector3().subVectors(C, A))
+    const mid = new THREE.Vector3().add(A).add(B).add(C).divideScalar(3)
+    // Facing out: a face's facets up (down, underneath), the girdle's away from the middle.
+    const out = side ? new THREE.Vector3(mid.x, 0, mid.z) : new THREE.Vector3(0, top ? 1 : -1, 0)
+    if (n.dot(out) < 0) [B, C] = [C, B]
+    tri.push(A.x, A.y, A.z, B.x, B.y, B.z, C.x, C.y, C.z)
+  }
+  type P = { a: number; v: THREE.Vector3 }
+  const at = (r: number, a: number, y: number): P => ({ a, v: new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r) })
+  const yG = T - CROWN
+  const ring = (n: number, r: number, y: () => number, rnd: () => number, jitter: number) => {
+    const off = rnd() * Math.PI * 2
+    const pts: P[] = []
+    for (let i = 0; i < n; i++) pts.push(at(r * (1 + (rnd() - 0.5) * 0.06 * jitter), off + ((i + (rnd() - 0.5) * jitter) / n) * Math.PI * 2, y()))
+    return pts.sort((p, q) => p.a - q.a)
+  }
+  // Two rings joined by triangles, walking round both by angle.
+  const stitch = (top: boolean, inner: P[], outer: P[]) => {
+    const turn = Math.PI * 2
+    const norm = (a: number) => (((a - inner[0].a) % turn) + turn) % turn
+    const A = inner.map((p) => ({ ...p, t: norm(p.a) })).sort((p, q) => p.t - q.t)
+    const B = outer.map((p) => ({ ...p, t: norm(p.a) })).sort((p, q) => p.t - q.t)
+    let i = 0
+    let j = 0
+    while (i < A.length || j < B.length) {
+      const a0 = A[i % A.length]
+      const a1 = A[(i + 1) % A.length]
+      const b0 = B[j % B.length]
+      const b1 = B[(j + 1) % B.length]
+      const ta = i + 1 < A.length ? a1.t : a1.t + turn
+      const tb = j + 1 < B.length ? b1.t : b1.t + turn
+      if (j >= B.length || (i < A.length && ta < tb)) {
+        face(top, a0.v, a1.v, b0.v)
+        i++
+      } else {
+        face(top, a0.v, b1.v, b0.v)
+        j++
+      }
+    }
+  }
+  const table = ring(TABLE_SIDES, TABLE, () => T, seeded(5), 0)
+  const girdle: P[] = []
+  for (let i = 0; i < GIRDLE; i++) girdle.push(at(R, (i / GIRDLE) * Math.PI * 2, yG))
+  for (const top of [true, false]) {
+    const rnd = seeded(top ? 101 : 202)
+    for (let i = 0; i < table.length; i++) face(top, new THREE.Vector3(0, T, 0), table[i].v, table[(i + 1) % table.length].v)
+    let prev = table
+    for (const u of RINGS) {
+      const r = TABLE + (R - TABLE) * u
+      const n = Math.round(((Math.PI * 2 * r) / 1.55) * (0.85 + rnd() * 0.3))
+      const base = T - CROWN * Math.pow(u, 0.85)
+      const next = ring(n, r, () => Math.min(T - 0.03, base + (rnd() - 0.5) * CROWN * 0.5), rnd, 0.8)
+      stitch(top, prev, next)
+      prev = next
+    }
+    stitch(top, prev, girdle)
+  }
+  for (let i = 0; i < GIRDLE; i++) {
+    const p0 = girdle[i].v
+    const p1 = girdle[(i + 1) % GIRDLE].v
+    const q0 = new THREE.Vector3(p0.x, CROWN, p0.z)
+    const q1 = new THREE.Vector3(p1.x, CROWN, p1.z)
+    face(true, p0, p1, q1, true)
+    face(true, p0, q1, q0, true)
+  }
+  const g = new THREE.BufferGeometry()
+  g.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3))
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array((tri.length / 3) * 2), 2))
+  g.computeVertexNormals()
+  return g
+}
+
+/** The printed value on each face, a hair above it: a disc for the top (+Y) and one for the underside. */
+function printDiscs(r: number) {
+  const top = new THREE.CircleGeometry(r, 64)
+  top.rotateX(-Math.PI / 2)
+  top.translate(0, CHIP_T + 0.01, 0)
+  const under = new THREE.CircleGeometry(r, 64)
+  under.rotateX(Math.PI / 2)
+  under.translate(0, -0.01, 0)
+  return [top.toNonIndexed(), under.toNonIndexed()]
+}
+
+const chipGeos = new Map<string, THREE.BufferGeometry>()
+
+/**
+ * A chip of this value's shape, in groups for chipMaterials: clay (its edge, then its faces), a metal (the clay
+ * chip's edge and faces, then its two prints) or a stone (cut, then its two prints).
+ */
+export function chipGeometryFor(chip: Chip) {
+  const kind = PREMIUM[chip]?.kind ?? 'clay'
+  let g = chipGeos.get(kind)
+  if (!g) {
+    if (kind === 'clay') g = chipGeometry()
+    else if (kind === 'metal') {
+      // The clay chip's own groups kept (edge, top, bottom), the prints after them.
+      const body = chipGeometry()
+      const prints = printDiscs((CHIP_D / 2) * PRINT)
+      g = mergeGeometries([body, ...prints], false)!
+      g.clearGroups()
+      for (const q of body.groups) g.addGroup(q.start, q.count, q.materialIndex)
+      let at = body.getAttribute('position').count
+      prints.forEach((d, i) => {
+        const n = d.getAttribute('position').count
+        g!.addGroup(at, n, 3 + i)
+        at += n
+      })
+    }
+    else g = mergeGeometries([gemGeometry(), ...printDiscs(TABLE * Math.cos(Math.PI / TABLE_SIDES) * 0.97)], true)!
+    chipGeos.set(kind, g)
+  }
+  return g
+}
+
+let flakeMap: THREE.Texture | null = null
+let turnedMaps: { normal: THREE.DataTexture; rough: THREE.DataTexture } | null = null
+
+/**
+ * A metal chip's faces (two maps, in the faces' own picture of the chip): turned on a lathe round the print, in
+ * concentric ridges, each tilting the polish in and out from the middle, so the ring mirrors the lights above in
+ * rings rather than all of it at once; the middle under the print frosted, as a proof coin's relief is, so the print
+ * reads on it; and a few flakes in it all (see flakes). The normals (normal) and the roughness (rough, in its green
+ * as three reads it) each made smaller step by step for the picture of a chip farther off: where the ridges are too
+ * fine to see, the normals averaged, and the roughness made as much greater as the ridges' slopes scatter the light
+ * (the averaged normal's shortening, after Toksvig), so a far chip's ring is satin, not a mirror again.
+ */
+function turned() {
+  if (turnedMaps) return turnedMaps
+  const n = 1024
+  const R = CHIP_D / 2
+  /** Ridges this far apart (mm), and the most each tilts the face (radians). */
+  const PITCH = 1.1
+  const TILT = 0.38
+  /** The ring's polish and the middle's frost (roughness). */
+  const POLISH = 0.06
+  const FROST = 0.55
+  const rnd = seeded(11)
+  // Level 0: each texel's normal (x, y, z) and its own GGX alpha (roughness squared).
+  let nrm = new Float32Array(n * n * 3)
+  let alpha = new Float32Array(n * n)
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      // The face's picture spans the chip (u to +x, v to -z: see chipGeometry): mm from its middle.
+      const x = ((i + 0.5) / n - 0.5) * CHIP_D
+      const y = ((j + 0.5) / n - 0.5) * CHIP_D
+      const r = Math.hypot(x, y)
+      const t = r > R || r < R * PRINT ? 0 : TILT * Math.sin(((r - R * PRINT) / PITCH) * Math.PI * 2)
+      const k = r > 0 ? Math.sin(t) / r : 0
+      const o = j * n + i
+      nrm.set([x * k, y * k, Math.cos(t)], o * 3)
+      alpha[o] = (r < R * PRINT ? FROST : POLISH) ** 2
+    }
+  for (let k = 0; k < n * n * 0.004; k++) {
+    const tilt = 0.25 + rnd() * 0.45
+    const az = rnd() * Math.PI * 2
+    nrm.set([Math.sin(tilt) * Math.cos(az), Math.sin(tilt) * Math.sin(az), Math.cos(tilt)], (Math.floor(rnd() * n) * n + Math.floor(rnd() * n)) * 3)
+  }
+  const normals: { data: Uint8Array; width: number; height: number }[] = []
+  const roughs: { data: Uint8Array; width: number; height: number }[] = []
+  for (let m = n; ; m >>= 1) {
+    const nd = new Uint8Array(m * m * 4)
+    const rd = new Uint8Array(m * m * 4)
+    for (let o = 0; o < m * m; o++) {
+      const [x, y, z] = [nrm[o * 3], nrm[o * 3 + 1], nrm[o * 3 + 2]]
+      const len = Math.min(1, Math.hypot(x, y, z)) || 1
+      nd.set([Math.round((x / len) * 127.5 + 127.5), Math.round((y / len) * 127.5 + 127.5), Math.round((z / len) * 127.5 + 127.5), 255], o * 4)
+      // The normals' spread, from how much shorter their average is: added to the alpha's own.
+      const a = Math.min(1, Math.sqrt(alpha[o] ** 2 + (2 * (1 - len)) / len))
+      rd.set([255, Math.round(Math.sqrt(a) * 255), 255, 255], o * 4)
+    }
+    normals.push({ data: nd, width: m, height: m })
+    roughs.push({ data: rd, width: m, height: m })
+    if (m === 1) break
+    // The next level: each 2 × 2 averaged (the normals not made unit again: their shortening is the spread).
+    const h = m >> 1
+    const nn = new Float32Array(h * h * 3)
+    const na = new Float32Array(h * h)
+    for (let j = 0; j < h; j++)
+      for (let i = 0; i < h; i++) {
+        const q = j * h + i
+        for (const o of [2 * j * m + 2 * i, 2 * j * m + 2 * i + 1, (2 * j + 1) * m + 2 * i, (2 * j + 1) * m + 2 * i + 1]) {
+          for (let c = 0; c < 3; c++) nn[q * 3 + c] += nrm[o * 3 + c] / 4
+          na[q] += Math.sqrt(alpha[o]) / 4
+        }
+        na[q] **= 2
+      }
+    nrm = nn
+    alpha = na
+  }
+  const map = (levels: typeof normals) => {
+    const t = new THREE.DataTexture(levels[0].data, n, n)
+    t.mipmaps = levels as unknown as THREE.DataTexture['mipmaps']
+    t.minFilter = THREE.LinearMipmapLinearFilter
+    t.magFilter = THREE.LinearFilter
+    t.generateMipmaps = false
+    t.anisotropy = anisotropy
+    t.needsUpdate = true
+    return t
+  }
+  return (turnedMaps = { normal: map(normals), rough: map(roughs) })
+}
+
+/**
+ * A metal's polish: a few tiny flakes in it, each tilted its own way (a normal map), for the lights to catch here
+ * and there. Sparse and small, so the metal still reads as a mirror.
+ */
+function flakes() {
+  if (flakeMap) return flakeMap
+  const n = 1024
+  const data = new Uint8Array(n * n * 4)
+  const rnd = seeded(9)
+  for (let i = 0; i < n * n; i++) data.set([128, 128, 255, 255], i * 4)
+  for (let k = 0; k < n * n * 0.005; k++) {
+    const x = Math.floor(rnd() * n)
+    const y = Math.floor(rnd() * n)
+    const tilt = 0.25 + rnd() * 0.45
+    const az = rnd() * Math.PI * 2
+    const v = [Math.sin(tilt) * Math.cos(az), Math.sin(tilt) * Math.sin(az), Math.cos(tilt)].map((c) => Math.round((c * 0.5 + 0.5) * 255))
+    const s = rnd() < 0.15 ? 2 : 1
+    for (let dy = 0; dy < s; dy++) for (let dx = 0; dx < s; dx++) data.set([v[0], v[1], v[2], 255], (((y + dy) % n) * n + ((x + dx) % n)) * 4)
+  }
+  const t = new THREE.DataTexture(data, n, n)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.repeat.set(1.5, 1.5)
+  t.magFilter = THREE.NearestFilter
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.generateMipmaps = true
+  t.anisotropy = anisotropy
+  t.needsUpdate = true
+  return (flakeMap = t)
+}
+
+function premiumMaterials(chip: Chip, p: Premium): THREE.Material[] {
+  const print = new THREE.MeshPhysicalMaterial({
+    map: texture(canvas(512, 512, (g) => paintChipPrint(g, chip, 512))),
+    transparent: true,
+    depthWrite: false,
+    roughness: 0.35,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+  })
+  if (p.kind === 'metal') {
+    const edge = new THREE.MeshPhysicalMaterial({ color: p.color, metalness: 1, roughness: p.rough, normalMap: flakes() })
+    const face = new THREE.MeshPhysicalMaterial({ color: p.color, metalness: 1, roughness: 1, roughnessMap: turned().rough, normalMap: turned().normal })
+    return [edge, face, face, print, print]
+  }
+  // A stone: its colour deep in it, its cut polished to a mirror, each facet throwing back the room's lights in the
+  // stone's own colour (as light that went into it and came back out does), not white over it.
+  const gem = new THREE.MeshPhysicalMaterial({
+    color: p.color,
+    metalness: 0,
+    roughness: 0.03,
+    ior: p.ior,
+    specularColor: p.glint,
+    specularIntensity: 1,
+  })
+  return [gem, print, print]
+}
+
+/** A chip's materials, for chipGeometryFor's groups. */
 export function chipMaterials(chip: Chip) {
   let m = chipMats.get(chip)
   if (!m) {
-    const size = 512
-    const face = new THREE.MeshPhysicalMaterial({
-      map: texture(canvas(size, size, (g) => paintChipFace(g, chip, size))),
-      roughnessMap: texture(canvas(size, size, (g) => paintChipFace(g, chip, size, 'rough')), false),
-      // The moulding: the ring of diamonds raised, a groove round it, the inlay set a little down.
-      normalMap: normalFromHeight(canvas(size, size, (g) => paintChipFace(g, chip, size, 'height')), 2.2),
-      roughness: 1,
-      clearcoat: 0.15,
-      clearcoatRoughness: 0.45,
-      specularIntensity: 0.6,
-    })
-    const edge = new THREE.MeshPhysicalMaterial({ map: texture(canvas(1024, 32, (g) => paintChipEdge(g, chip, 1024, 32))), roughness: 0.62, clearcoat: 0.15, clearcoatRoughness: 0.45, specularIntensity: 0.6 })
-    m = [edge, face, face]
+    const p = PREMIUM[chip]
+    m = p ? premiumMaterials(chip, p) : clayMaterials(chip)
     chipMats.set(chip, m)
   }
   return m
@@ -512,6 +965,24 @@ const SHOE_SLOT = 17
 /** The cards in a full shoe, and how many lie behind the cut card (a quarter: see blackjack.ts). */
 export const SHOE_CARDS = 312
 const SHOE_CUT = 78
+/** The brass plate on the floor's lip (mm): its thickness, and its front and back edges from the mouth. */
+const LIP_T = 1.6
+const LIP: [number, number] = [1, 23]
+/** The front plate's inner face, on the front card: how far along its slope its lower edge is from the floor, and that edge's place (mm from the mouth). */
+const PLATE_T0 = (SHOE_SLOT - SHOE_FLOOR - 0.6 * Math.cos(SHOE_LEAN)) / Math.sin(SHOE_LEAN)
+const PLATE_Z = SHOE_FOOT - 0.6 * Math.sin(SHOE_LEAN) + PLATE_T0 * Math.cos(SHOE_LEAN)
+/**
+ * Where a card is drawn out of the shoe, in the shoe's own space (y up, z back from the mouth): the cards'
+ * lean, the front card's foot, the floor, the brass lip the card slides over (its top, front and back),
+ * and the front plate's lower edge, which the card passes under.
+ */
+export const SHOE_DRAW = {
+  lean: SHOE_LEAN,
+  foot: SHOE_FOOT,
+  floor: SHOE_FLOOR,
+  lip: { top: SHOE_FLOOR + LIP_T, front: LIP[0], back: LIP[1] },
+  edge: { y: SHOE_SLOT, z: PLATE_Z },
+}
 
 /**
  * Smoked acrylic, as a shoe is made of: clear, darkened through its thickness, its surface glossy with
@@ -627,8 +1098,7 @@ export function buildShoe() {
   }
 
   // The front plate: its inner face on the front card, from just above the mouth up to the top.
-  const t0 = (SHOE_SLOT - SHOE_FLOOR - 0.6 * c) / n
-  const zIn = SHOE_FOOT - 0.6 * n + t0 * c
+  const zIn = PLATE_Z
   const len = (SHOE_H - SHOE_SLOT - SHOE_T * c) / n
   const front = new THREE.Shape()
   const notch = 17
@@ -679,10 +1149,10 @@ export function buildShoe() {
 
   // A brass plate on the lip, worn by the cards drawn over it.
   const brass = new THREE.MeshPhysicalMaterial({ color: '#b8913f', metalness: 1, roughness: 0.3, roughnessMap: scuffs(56, 0.28, 120) })
-  const lip = roundRect(new THREE.Shape(), -inner + 4, -11, inner - 4, 11, 4)
-  const lipGeo = plate(lip, 1.6, 0.5)
+  const lip = roundRect(new THREE.Shape(), -inner + 4, -(LIP[1] - LIP[0]) / 2, inner - 4, (LIP[1] - LIP[0]) / 2, 4)
+  const lipGeo = plate(lip, LIP_T, 0.5)
   lipGeo.rotateX(-Math.PI / 2)
-  lipGeo.translate(0, SHOE_FLOOR, 12)
+  lipGeo.translate(0, SHOE_FLOOR, (LIP[0] + LIP[1]) / 2)
   add(lipGeo, brass)
 
   // The cards, the cut card among them, and the follower behind.
@@ -751,6 +1221,9 @@ export function buildShoe() {
 
 /** The discard holder's base, under the cards (mm). */
 export const DISCARD_FLOOR = 12
+/** Its walls' height over the base, and their top over the felt: a card going in is carried over them (mm). */
+const DISCARD_H = 150
+export const DISCARD_RIM = DISCARD_FLOOR + DISCARD_H
 
 /**
  * The discard holder, after a casino's: a tall box of clear acrylic on a thick base, the used cards lying
@@ -763,7 +1236,7 @@ export function buildDiscard() {
   const T = 6
   const W = CARD_W + 8
   const D = CARD_H + 8
-  const H = 150
+  const H = DISCARD_H
   const add = (geo: THREE.BufferGeometry) => {
     const m = new THREE.Mesh(geo, clear)
     m.receiveShadow = true

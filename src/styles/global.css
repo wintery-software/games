@@ -3,7 +3,23 @@
 @theme {
   --font-sans: "Geist", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-mono: "Geist Mono", ui-monospace, Menlo, monospace;
+  /* Counts and clocks on a card table: Inter's digits, proportional (a plain 1). */
+  --font-num: "Inter", "Geist", ui-sans-serif, system-ui, sans-serif;
 }
+
+/* Inter Bold, its ten digits only (SIL Open Font License: fonts/Inter-OFL.txt). */
+@font-face {
+  font-family: "Inter";
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url("./fonts/inter-700-digits.woff2") format("woff2");
+  unicode-range: U+0030-0039;
+}
+
+/* A phone held sideways: a landscape screen too short for the layout of a computer's. Every game has its own
+   layout for it (and for a phone held upright). The same query in script: LANDSCAPE_PHONE (components/layout.ts). */
+@custom-variant landscape-phone (@media (orientation: landscape) and (max-height: 540px));
 
 /* Dark with the system, or always on a page that says so (class="dark" on <html>: the billiards room is dim). */
 @custom-variant dark {
@@ -22,6 +38,24 @@
   color-scheme: dark;
 }
 
+/* The site is a full-screen app: no touch on it is the browser's (no pan, pinch or double-tap zoom, pull to refresh;
+   html and body are overscroll-none in Layout.astro, and Safari's pinch is stopped there). A scroll container in it,
+   such as a menu, still scrolls. Nothing is selected, called out or flashed by a press, and a long press opens no
+   menu (Layout.astro); only a field takes text. */
+body {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+input,
+textarea,
+[contenteditable] {
+  -webkit-touch-callout: default;
+  -webkit-user-select: text;
+  user-select: text;
+}
 html {
   -webkit-text-size-adjust: 100%;
 }
@@ -244,6 +278,9 @@ html {
   width: 40%;
   border-radius: inherit;
   background: var(--color-sky-400);
+  @variant dark {
+    background: var(--color-sky-300);
+  }
   animation: boot-run 1.1s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 @keyframes boot-run {
@@ -258,6 +295,20 @@ html {
 /* The top bar (Bar.tsx): its height, room every screen leaves at its top; and its title coming in as the screen changes. */
 :root {
   --bar: calc(max(20px, env(safe-area-inset-top)) + 48px);
+  /* Held sideways, a phone shows no status bar: the bar nearer the top, the height for the game. */
+  @variant landscape-phone {
+    --bar: calc(max(8px, env(safe-area-inset-top)) + 48px);
+  }
+}
+/* A game held sideways: its bar is a column at the left (Bar.tsx), so nothing is left at the top but the edge;
+   --side is where the column ends, for the game to keep clear of. Its controls are a column at the right
+   (GameBase.tsx), the bar's mirrored: --end is where that column begins, from the right. */
+:root:has(header[data-game]) {
+  @variant landscape-phone {
+    --bar: env(safe-area-inset-top, 0px);
+    --side: calc(max(12px, env(safe-area-inset-left)) + 48px);
+    --end: calc(max(12px, env(safe-area-inset-right)) + 48px);
+  }
 }
 @keyframes bar-in {
   from {
@@ -302,7 +353,7 @@ html {
 }
 .thinking {
   --think-text: #0369a1;
-  --think-light: #38bdf8;
+  --think-light: #7dd3fc;
   background: linear-gradient(90deg, var(--think-text) 30%, var(--think-light) 50%, var(--think-text) 70%) 0 0 / 300% 100%;
   -webkit-background-clip: text;
   background-clip: text;

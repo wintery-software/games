@@ -5,8 +5,9 @@
 // Everything is drawn in millimetres (each painter scales its canvas to the real size of the
 // thing), so it comes out the same at any resolution.
 
-import { isRed, rankLabel, seeded, type Card, type Rank, type Suit } from './deck'
+import { isRed, rankLabel, seeded, type Card, type Suit } from './deck'
 import type { Chip } from './blackjack'
+import { GLYPHS } from './glyphs'
 
 /** A poker-size casino card (mm), its corners this round. */
 export const CARD_W = 63
@@ -20,9 +21,6 @@ export const CHIP_T = 3.3
 const INK_RED = '#c8102e'
 const INK_BLACK = '#16161a'
 const PAPER = '#fbfaf5'
-const GOLD = '#e2b13c'
-const BLUE = '#23408f'
-const SKIN = '#f4d3a9'
 
 type G = CanvasRenderingContext2D
 
@@ -36,58 +34,25 @@ function rounded(g: G, x: number, y: number, w: number, h: number, r: number) {
   g.closePath()
 }
 
-/** A suit's pip as a path, `size` mm tall, centred at (x, y). */
-export function pip(g: G, suit: Suit, x: number, y: number, size: number) {
-  g.save()
-  g.translate(x, y)
-  g.scale(size, size)
-  g.beginPath()
-  if (suit === 'h') {
-    g.moveTo(0, 0.5)
-    g.bezierCurveTo(-0.12, 0.36, -0.5, 0.12, -0.5, -0.16)
-    g.bezierCurveTo(-0.5, -0.38, -0.34, -0.5, -0.24, -0.5)
-    g.bezierCurveTo(-0.1, -0.5, -0.02, -0.4, 0, -0.29)
-    g.bezierCurveTo(0.02, -0.4, 0.1, -0.5, 0.24, -0.5)
-    g.bezierCurveTo(0.34, -0.5, 0.5, -0.38, 0.5, -0.16)
-    g.bezierCurveTo(0.5, 0.12, 0.12, 0.36, 0, 0.5)
-  } else if (suit === 'd') {
-    g.moveTo(0, -0.5)
-    g.quadraticCurveTo(0.14, -0.2, 0.38, 0)
-    g.quadraticCurveTo(0.14, 0.2, 0, 0.5)
-    g.quadraticCurveTo(-0.14, 0.2, -0.38, 0)
-    g.quadraticCurveTo(-0.14, -0.2, 0, -0.5)
-  } else if (suit === 's') {
-    g.moveTo(0, -0.5)
-    g.bezierCurveTo(0.12, -0.34, 0.5, -0.12, 0.5, 0.11)
-    g.bezierCurveTo(0.5, 0.3, 0.36, 0.38, 0.24, 0.38)
-    g.bezierCurveTo(0.13, 0.38, 0.06, 0.32, 0.03, 0.25)
-    g.quadraticCurveTo(0.05, 0.42, 0.17, 0.5)
-    g.lineTo(-0.17, 0.5)
-    g.quadraticCurveTo(-0.05, 0.42, -0.03, 0.25)
-    g.bezierCurveTo(-0.06, 0.32, -0.13, 0.38, -0.24, 0.38)
-    g.bezierCurveTo(-0.36, 0.38, -0.5, 0.3, -0.5, 0.11)
-    g.bezierCurveTo(-0.5, -0.12, -0.12, -0.34, 0, -0.5)
-  } else {
-    // Three leaves and a stem.
-    const leaf = (cx: number, cy: number) => {
-      g.moveTo(cx + 0.215, cy)
-      g.arc(cx, cy, 0.215, 0, Math.PI * 2)
-    }
-    leaf(0, -0.27)
-    leaf(-0.255, 0.07)
-    leaf(0.255, 0.07)
-    g.moveTo(-0.12, -0.05)
-    g.lineTo(0.12, -0.05)
-    g.lineTo(0.12, 0.12)
-    g.lineTo(-0.12, 0.12)
-    g.closePath()
-    g.moveTo(0.04, 0.12)
-    g.quadraticCurveTo(0.06, 0.42, 0.17, 0.5)
-    g.lineTo(-0.17, 0.5)
-    g.quadraticCurveTo(-0.06, 0.42, -0.04, 0.12)
-    g.closePath()
+/** Each suit's pip, in a box 1000 units tall centred on 0: full and round, like the index's letters. */
+const SUIT_PATHS: Record<Suit, string> = {
+  s: 'M0,-500 C40,-420 120,-350 220,-270 C340,-175 450,-80 450,110 C450,290 330,390 205,390 C125,390 66,352 36,300 C46,404 112,468 220,500 L-220,500 C-112,468 -46,404 -36,300 C-66,352 -125,390 -205,390 C-330,390 -450,290 -450,110 C-450,-80 -340,-175 -220,-270 C-120,-350 -40,-420 0,-500 Z',
+  h: 'M0,-270 C40,-400 140,-480 260,-480 C400,-480 500,-370 500,-220 C500,40 230,250 0,480 C-230,250 -500,40 -500,-220 C-500,-370 -400,-480 -260,-480 C-140,-480 -40,-400 0,-270 Z',
+  d: 'M-18,-482 C-8,-497 8,-497 18,-482 C150,-300 290,-150 425,-18 C438,-6 438,6 425,18 C290,150 150,300 18,482 C8,497 -8,497 -18,482 C-150,300 -290,150 -425,18 C-438,6 -438,-6 -425,-18 C-290,-150 -150,-300 -18,-482 Z',
+  c: 'M0,-500 C130,-500 235,-395 235,-265 C235,-205 213,-150 176,-108 C200,-116 225,-120 252,-120 C383,-120 490,-13 490,118 C490,249 383,355 252,355 C165,355 89,308 48,238 C56,360 120,450 240,500 L-240,500 C-120,450 -56,360 -48,238 C-89,308 -165,355 -252,355 C-383,355 -490,249 -490,118 C-490,-13 -383,-120 -252,-120 C-225,-120 -200,-116 -176,-108 C-213,-150 -235,-205 -235,-265 C-235,-395 -130,-500 0,-500 Z',
+}
+
+const suitPaths = new Map<Suit, Path2D>()
+
+/** A suit's pip as a path, 1 unit tall, centred on 0. */
+function pipPath(suit: Suit) {
+  let p = suitPaths.get(suit)
+  if (!p) {
+    p = new Path2D()
+    p.addPath(new Path2D(SUIT_PATHS[suit]), new DOMMatrix().scale(1 / 1000))
+    suitPaths.set(suit, p)
   }
-  g.restore()
+  return p
 }
 
 function fillPip(g: G, suit: Suit, x: number, y: number, size: number, flip = false) {
@@ -97,30 +62,47 @@ function fillPip(g: G, suit: Suit, x: number, y: number, size: number, flip = fa
     g.rotate(Math.PI)
     g.translate(-x, -y)
   }
-  pip(g, suit, x, y, size)
-  g.fill()
+  g.translate(x, y)
+  g.scale(size, size)
+  g.fill(pipPath(suit))
   g.restore()
 }
 
 const SERIF = '"Times New Roman", Times, "Liberation Serif", "Noto Serif", Georgia, serif'
 
 /**
+ * Text in the index's letters (glyphs.ts), centred on x, its baseline at y, its capitals `cap` mm
+ * tall; drawn narrower if it would be wider than `maxW`.
+ */
+function letters(g: G, text: string, x: number, y: number, cap: number, maxW = Infinity) {
+  const chars = [...text]
+  // Figures side by side sit a little closer, as on a printed index.
+  const track = chars.length > 1 ? -0.08 : 0
+  const w = chars.reduce((sum, ch) => sum + GLYPHS[ch].w, 0) + track * (chars.length - 1)
+  const squeeze = Math.min(1, maxW / (w * cap))
+  g.save()
+  g.translate(x - (w * cap * squeeze) / 2, y)
+  g.scale(cap * squeeze, cap)
+  for (const ch of chars) {
+    g.fill(new Path2D(GLYPHS[ch].d))
+    g.translate(GLYPHS[ch].w + track, 0)
+  }
+  g.restore()
+}
+
+/**
  * The corner: rank above its pip, at the top left (and, turned round, the bottom right). A casino
  * deck's "jumbo" index, twice a home deck's, so the card reads across the table and on the cameras.
  */
 function index(g: G, card: Card) {
-  const label = rankLabel(card.rank)
-  g.save()
-  g.font = `700 16px ${SERIF}`
-  g.textAlign = 'center'
-  g.textBaseline = 'alphabetic'
-  // A 10 is squeezed to the width of one figure, as on a real card.
-  const squeeze = label.length > 1 ? 0.6 : 1
-  g.translate(7.8, 16.6)
-  g.scale(squeeze, 1.05)
-  g.fillText(label, 0, 0)
-  g.restore()
+  if (card.rank >= 14) return jokerIndex(g)
+  letters(g, rankLabel(card.rank), 7.8, 16.6, 11, 11)
   fillPip(g, card.suit, 7.8, 25.2, 9)
+}
+
+/** A joker's corner: JOKER down the side, a letter under the other. */
+function jokerIndex(g: G) {
+  ;[...'JOKER'].forEach((ch, i) => letters(g, ch, 6.4, 10.4 + i * 7.2, 5.2))
 }
 
 /** Where the pips of 2 to 10 go, in mm on the card; those in the lower half are turned round. */
@@ -169,222 +151,57 @@ function paper(g: G, rnd: () => number) {
 }
 
 /**
- * A court figure's upper half, in the frame (x0, y0)–(x1, ym): drawn again turned round for the
- * lower half, as on a real card. King: crown, beard and sword; queen: crown, long hair and a flower;
- * jack: a feathered cap and a halberd.
+ * The pictures: the court cards' are Adrian Kennard's classic English-pattern figures (CC0), one SVG
+ * each in public/cards/courts, framed, both halves; the jokers' the two sleeping dogs of weat.io, in
+ * colour on the red joker (大王) and in black ink on the black (小王), in public/cards/jokers. Drawn
+ * once they have loaded; until then the card shows only its corners, and the cards drawn before are
+ * drawn again (see `courtsLoaded`).
  */
-function courtHalf(g: G, rank: Rank, suit: Suit, x0: number, y0: number, x1: number, ym: number) {
-  const ink = isRed(suit) ? INK_RED : INK_BLACK
-  const cx = (x0 + x1) / 2
-  const line = (w = 0.28) => {
-    g.lineWidth = w
-    g.strokeStyle = INK_BLACK
-    g.stroke()
-  }
-  const shape = (pts: [number, number][], fill: string, w = 0.28) => {
-    g.beginPath()
-    pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)))
-    g.closePath()
-    g.fillStyle = fill
-    g.fill()
-    line(w)
-  }
-  const headY = y0 + 12.4
-  // Robe: shoulders out to the frame, in bands of the court's colours.
-  const robeTop = headY + 7.4
-  shape([[x0, ym], [x0, robeTop + 5], [cx - 8, robeTop], [cx + 8, robeTop], [x1, robeTop + 5], [x1, ym]], rank === 12 ? BLUE : INK_RED)
-  // A yellow panel down the middle, with a pattern of the court's colours.
-  shape([[cx - 5.5, robeTop + 1], [cx + 5.5, robeTop + 1], [cx + 7.5, ym], [cx - 7.5, ym]], GOLD)
-  g.fillStyle = rank === 12 ? INK_RED : BLUE
-  for (let y = robeTop + 3.5; y < ym - 1; y += 3.4) {
-    g.beginPath()
-    g.moveTo(cx, y - 1.2)
-    g.lineTo(cx + 1.6, y)
-    g.lineTo(cx, y + 1.2)
-    g.lineTo(cx - 1.6, y)
-    g.closePath()
-    g.fill()
-    line(0.18)
-  }
-  // Sleeve trim and a band of black and white at the shoulders.
-  shape([[x0, robeTop + 9], [cx - 7.3, robeTop + 4], [cx - 6.6, robeTop + 6.5], [x0, robeTop + 12]], rank === 13 ? BLUE : GOLD, 0.22)
-  shape([[x1, robeTop + 9], [cx + 7.3, robeTop + 4], [cx + 6.6, robeTop + 6.5], [x1, robeTop + 12]], rank === 13 ? BLUE : GOLD, 0.22)
-  // Collar.
-  g.beginPath()
-  g.ellipse(cx, robeTop + 0.6, 6.4, 2.4, 0, 0, Math.PI)
-  g.fillStyle = rank === 11 ? INK_RED : '#f7f4ea'
-  g.fill()
-  line(0.24)
+const COURT_SVG_W = 168
+const COURT_SVG_H = 264
+/** The picture's size on the card (mm): the source's frame, made smaller to clear the jumbo index. */
+const COURT_W = (COURT_SVG_W / 240) * CARD_W * 0.86
+const COURT_H = (COURT_SVG_H / COURT_SVG_W) * COURT_W
 
-  // Hair behind the face.
-  if (rank === 12) {
-    shape([[cx - 5.6, headY - 3], [cx - 7.6, headY + 8], [cx - 4, robeTop + 2], [cx + 4, robeTop + 2], [cx + 7.6, headY + 8], [cx + 5.6, headY - 3]], GOLD, 0.22)
-  } else {
-    shape([[cx - 5.2, headY - 2], [cx - 6.4, headY + 4.5], [cx - 4.5, headY + 6], [cx + 4.5, headY + 6], [cx + 6.4, headY + 4.5], [cx + 5.2, headY - 2]], rank === 13 ? '#7a4a1c' : GOLD, 0.22)
-  }
-  // Face.
-  g.beginPath()
-  g.ellipse(cx, headY, 4.2, 5.4, 0, 0, Math.PI * 2)
-  g.fillStyle = SKIN
-  g.fill()
-  line(0.26)
-  // Eyes, brows, nose and mouth, in fine line.
-  g.strokeStyle = INK_BLACK
-  g.lineWidth = 0.22
-  g.beginPath()
-  g.moveTo(cx - 2.6, headY - 1.4)
-  g.lineTo(cx - 0.9, headY - 1.7)
-  g.moveTo(cx + 0.9, headY - 1.7)
-  g.lineTo(cx + 2.6, headY - 1.4)
-  g.moveTo(cx - 2.3, headY - 0.5)
-  g.lineTo(cx - 1.1, headY - 0.5)
-  g.moveTo(cx + 1.1, headY - 0.5)
-  g.lineTo(cx + 2.3, headY - 0.5)
-  g.moveTo(cx, headY - 1)
-  g.lineTo(cx - 0.6, headY + 1.6)
-  g.lineTo(cx + 0.2, headY + 1.8)
-  g.moveTo(cx - 1.2, headY + 3)
-  g.quadraticCurveTo(cx, headY + 3.5, cx + 1.2, headY + 3)
-  g.stroke()
-  if (rank === 12) {
-    g.fillStyle = 'rgba(200, 16, 46, 0.6)'
-    g.beginPath()
-    g.ellipse(cx, headY + 3.1, 0.9, 0.35, 0, 0, Math.PI * 2)
-    g.fill()
-  }
-  // The king's beard.
-  if (rank === 13) {
-    shape([[cx - 4, headY + 1.6], [cx - 3.3, headY + 6.8], [cx, headY + 8.4], [cx + 3.3, headY + 6.8], [cx + 4, headY + 1.6], [cx + 1.6, headY + 3.6], [cx - 1.6, headY + 3.6]], '#f1e6c8', 0.22)
-    g.beginPath()
-    for (let i = -2; i <= 2; i++) {
-      g.moveTo(cx + i * 0.9, headY + 4.2)
-      g.lineTo(cx + i * 1.05, headY + 7.4)
-    }
-    line(0.14)
-  }
-  // Headwear.
-  if (rank === 11) {
-    // A cap with a band and a feather.
-    shape([[cx - 5, headY - 3.2], [cx - 4.4, headY - 7.6], [cx + 4.8, headY - 8.2], [cx + 5.4, headY - 3.2]], INK_RED, 0.26)
-    shape([[cx - 5.4, headY - 3.6], [cx + 5.8, headY - 3.6], [cx + 5.8, headY - 2.4], [cx - 5.4, headY - 2.4]], GOLD, 0.2)
-    g.beginPath()
-    g.moveTo(cx + 3.5, headY - 7.8)
-    g.quadraticCurveTo(cx + 9, headY - 11, cx + 11.5, headY - 6.5)
-    g.quadraticCurveTo(cx + 8, headY - 8.6, cx + 4.6, headY - 6.4)
-    g.closePath()
-    g.fillStyle = BLUE
-    g.fill()
-    line(0.2)
-  } else {
-    const h = rank === 13 ? 6.6 : 5.2
-    const base = headY - 4.4
-    const pts: [number, number][] = [[cx - 4.8, base]]
-    const n = rank === 13 ? 5 : 4
-    for (let i = 0; i <= n; i++) {
-      const x = cx - 4.8 + (9.6 * i) / n
-      pts.push([x, base - h], [x + (i < n ? 4.8 / n : 0), base - h * 0.45])
-    }
-    pts.pop()
-    pts.push([cx + 4.8, base])
-    shape(pts, GOLD, 0.24)
-    shape([[cx - 4.8, base], [cx + 4.8, base], [cx + 4.8, base + 1.3], [cx - 4.8, base + 1.3]], INK_RED, 0.18)
-    g.fillStyle = BLUE
-    for (let i = 0; i < 3; i++) {
-      g.beginPath()
-      g.arc(cx - 2.8 + i * 2.8, base - h * 0.35, 0.55, 0, Math.PI * 2)
-      g.fill()
-    }
-  }
-  // What each holds.
-  if (rank === 13) {
-    // A sword raised behind the head.
-    g.save()
-    g.translate(x0 + 5, ym - 3)
-    g.rotate(-0.32)
-    shape([[-0.7, 0], [-0.7, -24], [0, -26], [0.7, -24], [0.7, 0]], '#cfd6e0', 0.2)
-    shape([[-2.6, 0], [2.6, 0], [2.6, 1], [-2.6, 1]], GOLD, 0.2)
-    g.restore()
-  } else if (rank === 12) {
-    // A flower held up.
-    const fx = x1 - 7.5
-    const fy = robeTop - 2
-    g.beginPath()
-    g.moveTo(fx, fy)
-    g.lineTo(fx - 1.5, ym - 3)
-    g.strokeStyle = '#2f6b2f'
-    g.lineWidth = 0.5
-    g.stroke()
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2
-      g.beginPath()
-      g.ellipse(fx + Math.cos(a) * 1.3, fy + Math.sin(a) * 1.3, 1.2, 0.8, a, 0, Math.PI * 2)
-      g.fillStyle = INK_RED
-      g.fill()
-      line(0.14)
-    }
-    g.beginPath()
-    g.arc(fx, fy, 0.8, 0, Math.PI * 2)
-    g.fillStyle = GOLD
-    g.fill()
-  } else {
-    // A halberd.
-    g.save()
-    g.translate(x1 - 5.5, ym - 2)
-    g.rotate(0.18)
-    shape([[-0.45, 0], [-0.45, -25], [0.45, -25], [0.45, 0]], '#8a5a2b', 0.18)
-    shape([[0.45, -24.5], [3.8, -23], [3.8, -19.5], [0.45, -21]], '#cfd6e0', 0.2)
-    shape([[-0.45, -25], [0, -28], [0.45, -25]], '#cfd6e0', 0.2)
-    g.restore()
-  }
-  // The suit beside the head, as on a real court card.
-  g.fillStyle = ink
-  fillPip(g, suit, x0 + 3.6, y0 + 4.2, 4.6)
+const courtImages = new Map<string, HTMLImageElement>()
+let courtsLoading: Promise<void> | undefined
+
+/** Loads the court pictures (once); resolves when all can be drawn. */
+export function courtsLoaded() {
+  return (courtsLoading ??= Promise.all(
+    (['s', 'h', 'd', 'c'] as Suit[]).flatMap((suit) =>
+      (['j', 'q', 'k'] as const).map(async (r) => {
+        const img = new Image()
+        img.src = `/cards/courts/${suit}${r}.svg`
+        await img.decode()
+        courtImages.set(`${suit}${r}`, img)
+      }),
+    ).concat(
+      (['red', 'black'] as const).map(async (k) => {
+        const img = new Image()
+        img.src = `/cards/jokers/${k}.png`
+        await img.decode()
+        courtImages.set(k, img)
+      }),
+    ),
+  ).then(() => {}))
 }
 
-/**
- * The ace of spades, in the old American manner: a great spade with a white line inside its edge and
- * a fountain of white scrolls up its middle, in an oval wreath of scrolls between two fine rules.
- */
-function aceOfSpades(g: G) {
-  const cx = CARD_W / 2
-  const cy = CARD_H / 2
-  g.lineCap = 'round'
-  g.strokeStyle = INK_BLACK
-  g.lineWidth = 0.3
-  for (const [rx, ry] of [[18.6, 22.2], [22.6, 26.2]]) {
-    g.beginPath()
-    g.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2)
-    g.stroke()
-  }
-  g.lineWidth = 0.2
-  const n = 52
-  for (let k = 0; k < n; k++) {
-    const a = (k / n) * Math.PI * 2
-    scroll(g, cx + Math.cos(a) * 20.6, cy + Math.sin(a) * 24.2, a + (k % 2 ? 0.9 : -0.9), 3.4, k % 2 ? 1 : -1)
-  }
-  g.fillStyle = INK_BLACK
-  fillPip(g, 's', cx, cy, 31)
+/** Whether a card's picture (a court card's or a joker's) is ready to draw. */
+export const courtReady = (card: Card) => card.rank < 11 || courtImages.has(courtKey(card))
+const courtKey = (card: Card) => (card.rank === 15 ? 'red' : card.rank === 14 ? 'black' : `${card.suit}${'jqk'[card.rank - 11]}`)
+
+/** The jokers' dogs (mm): as wide as the card between the indexes, once each way up. */
+const JOKER_W = 42
+const JOKER_GAP = 14
+
+function jokerPicture(g: G, img: HTMLImageElement) {
+  const h = (JOKER_W * img.naturalHeight) / img.naturalWidth
+  g.drawImage(img, (CARD_W - JOKER_W) / 2, CARD_H / 2 - JOKER_GAP - h / 2, JOKER_W, h)
   g.save()
-  pip(g, 's', cx, cy, 31)
-  g.clip()
-  g.strokeStyle = PAPER
-  g.lineWidth = 0.4
-  pip(g, 's', cx, cy - 0.4, 27.5)
-  g.stroke()
-  g.lineWidth = 0.32
-  for (const hand of [1, -1]) {
-    for (let k = 0; k < 4; k++) {
-      const y = cy + 7 - k * 4.6
-      const s = 8.5 - k * 1.3
-      scroll(g, cx, y, -Math.PI / 2 + hand * 1.05, s, -hand)
-    }
-  }
-  g.beginPath()
-  g.moveTo(cx, cy + 9)
-  g.lineTo(cx, cy - 10)
-  g.stroke()
-  g.fillStyle = PAPER
-  fillPip(g, 's', cx, cy - 12, 3.2)
+  g.translate(CARD_W, CARD_H)
+  g.rotate(Math.PI)
+  g.drawImage(img, (CARD_W - JOKER_W) / 2, CARD_H / 2 - JOKER_GAP - h / 2, JOKER_W, h)
   g.restore()
 }
 
@@ -404,45 +221,21 @@ export function paintFace(g: G, card: Card, w: number, h: number) {
   g.restore()
 
   const r = card.rank
-  if (r === 1) {
-    // The ace of spades is the deck's own, large and ornate; the other aces a plain large pip.
-    if (card.suit === 's') aceOfSpades(g)
-    else fillPip(g, card.suit, CARD_W / 2, CARD_H / 2, 20)
+  if (r >= 14) {
+    const img = courtImages.get(courtKey(card))
+    if (img) jokerPicture(g, img)
+    else void courtsLoaded()
+  } else if (r === 1) {
+    // The ace of spades a great pip, the other aces a plain large one.
+    fillPip(g, card.suit, CARD_W / 2, CARD_H / 2, card.suit === 's' ? 37 : 20)
   } else if (r <= 10) {
     // A 9 and a 10 a little smaller, to fit their two middle pips.
     const size = r >= 9 ? 12 : 13
     for (const [x, y] of pipLayout(r)) fillPip(g, card.suit, x, y, size, y > CARD_H / 2 + 0.5)
   } else {
-    // The court: framed, its upper half and the same turned round.
-    // Clear of the jumbo index.
-    const x0 = 15.6
-    const x1 = CARD_W - 15.6
-    const y0 = 8
-    const y1 = CARD_H - 8
-    const ym = CARD_H / 2
-    g.save()
-    g.beginPath()
-    g.rect(x0, y0, x1 - x0, y1 - y0)
-    g.clip()
-    g.fillStyle = '#fffdf6'
-    g.fillRect(x0, y0, x1 - x0, y1 - y0)
-    courtHalf(g, r, card.suit, x0, y0, x1, ym)
-    g.translate(CARD_W, CARD_H)
-    g.rotate(Math.PI)
-    courtHalf(g, r, card.suit, x0, y0, x1, ym)
-    g.restore()
-    g.strokeStyle = INK_BLACK
-    g.lineWidth = 0.35
-    g.strokeRect(x0, y0, x1 - x0, y1 - y0)
-    g.strokeStyle = BLUE
-    g.lineWidth = 0.6
-    g.strokeRect(x0 - 0.7, y0 - 0.7, x1 - x0 + 1.4, y1 - y0 + 1.4)
-    g.beginPath()
-    g.moveTo(x0, ym)
-    g.lineTo(x1, ym)
-    g.strokeStyle = 'rgba(22,22,26,0.5)'
-    g.lineWidth = 0.2
-    g.stroke()
+    const img = courtImages.get(courtKey(card))
+    if (img) g.drawImage(img, (CARD_W - COURT_W) / 2, (CARD_H - COURT_H) / 2, COURT_W, COURT_H)
+    else void courtsLoaded()
   }
   g.restore()
 }
@@ -612,7 +405,11 @@ export function paintBack(g: G, w: number, h: number, color = '#b3122e') {
 
 type ChipLook = { clay: string; spot: string; ink: string; label: string }
 
-/** House colours: white 1, red 5, green 25, black 100, purple 500, gold 1000. */
+/**
+ * House colours: white 1, red 5, green 25, black 100, purple 500, gold 1000; then the thousands, gold-spotted, in the
+ * order of the stones and metals above them: green 5K, blue 10K, red 50K, black 100K, pink 500K. From a million up the
+ * chips are no longer clay (PREMIUM): their entries here are what a flat picture of one shows.
+ */
 export const CHIP_LOOK: Record<Chip, ChipLook> = {
   1: { clay: '#e9e5d8', spot: '#2a58a6', ink: '#1f3f88', label: '1' },
   5: { clay: '#b11d2a', spot: '#f1eee4', ink: '#a61b27', label: '5' },
@@ -620,6 +417,73 @@ export const CHIP_LOOK: Record<Chip, ChipLook> = {
   100: { clay: '#19191c', spot: '#f1eee4', ink: '#151517', label: '100' },
   500: { clay: '#5b2b84', spot: '#f3c74f', ink: '#4d2272', label: '500' },
   1000: { clay: '#e0a520', spot: '#19191c', ink: '#7a5200', label: '1000' },
+  5000: { clay: '#055a37', spot: '#e2b13c', ink: '#075436', label: '5K' },
+  10000: { clay: '#163a9c', spot: '#e2b13c', ink: '#17337f', label: '10K' },
+  50000: { clay: '#7a0a22', spot: '#e2b13c', ink: '#7c0c24', label: '50K' },
+  100000: { clay: '#17151b', spot: '#e2b13c', ink: '#17151b', label: '100K' },
+  500000: { clay: '#e48aa8', spot: '#e2b13c', ink: '#9b2950', label: '500K' },
+  1000000: { clay: '#03582c', spot: '#03582c', ink: '#f4f1e8', label: '1M' },
+  5000000: { clay: '#0b237f', spot: '#0b237f', ink: '#f4f1e8', label: '5M' },
+  10000000: { clay: '#7c0419', spot: '#7c0419', ink: '#f4f1e8', label: '10M' },
+  50000000: { clay: '#100c16', spot: '#100c16', ink: '#f4f1e8', label: '50M' },
+  100000000: { clay: '#868b92', spot: '#868b92', ink: '#1e2227', label: '100M' },
+  500000000: { clay: '#f2b29c', spot: '#f2b29c', ink: '#4a2219', label: '500M' },
+  1000000000: { clay: '#f5c451', spot: '#f5c451', ink: '#4a3608', label: '1B' },
+}
+
+/**
+ * The chips from a million up, each one material right through: a stone (cut, clear, coloured by its depth) or a
+ * polished metal. For the stones, `glint` the colour light thrown back from inside the stone has (its own colour,
+ * clear and bright, over the deep colour of the stone itself), `ior` and `depth` (mm, how far light goes in it
+ * before it is the stone's colour).
+ */
+export type Premium = { kind: 'gem'; color: string; glint: string; ior: number; depth: number } | { kind: 'metal'; color: string; rough: number }
+export const PREMIUM: Partial<Record<Chip, Premium>> = {
+  1000000: { kind: 'gem', color: '#03582c', glint: '#19d27a', ior: 1.57, depth: 1.6 },
+  5000000: { kind: 'gem', color: '#0b237f', glint: '#3f78ff', ior: 1.77, depth: 1.3 },
+  10000000: { kind: 'gem', color: '#7c0419', glint: '#ff2a55', ior: 1.77, depth: 1.3 },
+  50000000: { kind: 'gem', color: '#100c16', glint: '#9a90b4', ior: 1.49, depth: 0.3 },
+  100000000: { kind: 'metal', color: '#868b92', rough: 0.07 },
+  500000000: { kind: 'metal', color: '#f2b29c', rough: 0.05 },
+  1000000000: { kind: 'metal', color: '#f5c451', rough: 0.04 },
+}
+
+/**
+ * The value printed straight on a stone or metal chip (ink alone, the material round it): two rings, the value, and
+ * the room's name round the top, filling `size` px.
+ */
+export function paintChipPrint(g: G, chip: Chip, size: number) {
+  const look = CHIP_LOOK[chip]
+  const r = 11.7
+  g.save()
+  g.clearRect(0, 0, size, size)
+  g.scale(size / (2 * r), size / (2 * r))
+  g.translate(r, r)
+  g.strokeStyle = look.ink
+  g.lineWidth = 0.6
+  g.beginPath()
+  g.arc(0, 0, r - 0.9, 0, Math.PI * 2)
+  g.stroke()
+  g.lineWidth = 0.25
+  g.beginPath()
+  g.arc(0, 0, r - 3.9, 0, Math.PI * 2)
+  g.stroke()
+  g.fillStyle = look.ink
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  const big = look.label.length >= 4 ? 6.2 : look.label.length === 3 ? 7.4 : 9
+  g.font = `700 ${big}px ${SERIF}`
+  g.fillText(look.label, 0, 0.5)
+  g.font = `700 1.75px Geist, "Helvetica Neue", Arial, sans-serif`
+  const word = 'WINTERY · GAMES · '
+  for (let i = 0; i < word.length; i++) {
+    const a = -Math.PI / 2 + ((i - word.length / 2) / word.length) * Math.PI * 2 * 0.98
+    g.save()
+    g.rotate(a + Math.PI / 2)
+    g.fillText(word[i], 0, -(r - 2.35))
+    g.restore()
+  }
+  g.restore()
 }
 
 /** Edge spots round a chip. */
@@ -954,7 +818,7 @@ export function paintLimitSign(g: G, w: number, h: number) {
   g.font = `700 13px ${SERIF}`
   g.fillText('$1', 50, 46)
   g.font = `600 5.2px ${SERIF}`
-  g.fillText('MAXIMUM  $1,000', 50, 58)
+  g.fillText('NO MAXIMUM', 50, 58)
   g.font = `italic 400 4px ${SERIF}`
   g.fillStyle = 'rgba(241, 234, 216, 0.75)'
   g.fillText('6 decks · dealer stands on all 17s', 50, 66)

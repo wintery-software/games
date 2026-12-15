@@ -158,5 +158,6 @@ export default function Confetti({ shots }: { shots: number }) {
     }
   }, [shots])
 
-  return <canvas ref={ref} aria-hidden className="pointer-events-none fixed inset-0 z-50 size-full" />
+  // Over everything, glass included: no glass reads it as something behind it.
+  return <canvas ref={ref} aria-hidden data-glass-skip="" className="pointer-events-none fixed inset-0 z-50 size-full" />
 }

@@ -82,13 +82,18 @@ export class Renderer {
     this.ctx = canvas.getContext('2d')!
     this.wide = wide
     const gl = document.createElement('canvas')
-    if (wide) gl.style.cssText = 'position: fixed; inset: 0; width: 100%; height: 100%; z-index: -1'
+    // (Absolute in a page that never scrolls stands where fixed would; glass reads what is fixed
+    // last, over everything, but this in its place under the rest, as on screen.)
+    if (wide) gl.style.cssText = 'position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1'
     else gl.className = canvas.className
     gl.setAttribute('aria-hidden', 'true')
     gl.style.pointerEvents = 'none'
     try {
       this.stage = new Stage(gl, wide)
-      canvas.before(gl)
+      // Over the whole window, it hangs from the body: glass reads the page down through each box
+      // that holds a thing, and a box lower down (this canvas's) would hide the hall from the top bar.
+      if (wide) document.body.prepend(gl)
+      else canvas.before(gl)
       this.glCanvas = gl
       // The page's glow, away while the hall is over it (see layouts/ambient.ts).
       if (wide) this.ambient = hideAmbient()

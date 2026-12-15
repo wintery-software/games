@@ -37,6 +37,11 @@ describe('chips', () => {
     expect(chipsFor(137)).toEqual([100, 25, 5, 5, 1, 1])
     expect(chipsFor(0)).toEqual([])
   })
+  test('large amounts in the large chips, up to $1B', () => {
+    expect(chipsFor(65_000)).toEqual([50_000, 10_000, 5000])
+    expect(chipsFor(1_234_000_000)).toEqual([1_000_000_000, 100_000_000, 100_000_000, 10_000_000, 10_000_000, 10_000_000, 1_000_000, 1_000_000, 1_000_000, 1_000_000])
+    expect(chipsFor(3_000_000_000)).toEqual([1_000_000_000, 1_000_000_000, 1_000_000_000])
+  })
 })
 
 describe('a round', () => {
@@ -191,6 +196,34 @@ describe('a round', () => {
     // Basic strategy loses about half a percent: well within ±15% of 100,000 wagered.
     expect(Math.abs(g.bankroll - 1e7)).toBeLessThan(15000)
     expect(Number.isInteger(g.bankroll)).toBe(true)
+  })
+})
+
+describe('all in, and chips given again', () => {
+  test('all in: every chip on the circle, what is on it already counted, however many; not in a round', () => {
+    const t = new Table({ shoe: rigged([10, 9, 6, 7, 8, 10]) })
+    t.sit(6, 1500)
+    t.addChip(6, 100)
+    expect(t.allIn(6)).toBe(true)
+    expect(t.bet(6)).toBe(1500)
+    expect(t.seats[6]!.bankroll).toBe(0)
+    expect(t.canAllIn(6)).toBe(false)
+    t.sit(2, 1_000_000_700)
+    expect(t.allIn(2)).toBe(true)
+    expect(t.bet(2)).toBe(1_000_000_700)
+    expect(t.seats[2]!.bankroll).toBe(0)
+    expect(t.allIn(2)).toBe(false)
+    t.deal()
+    expect(t.allIn(2)).toBe(false)
+  })
+
+  test("chips given again: the seat's bankroll, as its own event (the room counts them out of the tray)", () => {
+    const t = new Table({ shoe: rigged([]) })
+    t.sit(6, 0)
+    t.drain()
+    expect(t.refill(6, 1000)).toBe(true)
+    expect(t.seats[6]!.bankroll).toBe(1000)
+    expect(t.drain().map((e) => e.kind)).toEqual(['refill'])
   })
 })
 

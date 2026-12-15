@@ -1,6 +1,6 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
-import { CARD_H, CARD_W, paintBack, paintChipFace, paintFace } from '@/cards/art'
+import { CARD_H, CARD_W, courtReady, courtsLoaded, paintBack, paintChipFace, paintFace } from '@/cards/art'
 import type { Chip } from '@/cards/blackjack'
 import type { Card } from '@/cards/deck'
 
@@ -21,7 +21,12 @@ function Painted({ w, h, paint, className = '', label }: { w: number; h: number;
 /** A playing card, flat: its face, or its back. */
 export function CardArt({ card, width = 63, className = '' }: { card: Card | null; width?: number; className?: string }) {
   const h = Math.round((width * CARD_H) / CARD_W)
-  return <Painted w={width} h={h} className={className} paint={(g, w, ph) => (card ? paintFace(g, card, w, ph) : paintBack(g, w, ph))} />
+  // A court card is drawn again once its picture has loaded.
+  const [ready, setReady] = useState(() => !card || courtReady(card))
+  useEffect(() => {
+    if (!ready) void courtsLoaded().then(() => setReady(true))
+  }, [ready])
+  return <Painted key={ready ? 1 : 0} w={width} h={h} className={className} paint={(g, w, ph) => (card ? paintFace(g, card, w, ph) : paintBack(g, w, ph))} />
 }
 
 /** A casino chip, seen from above. */

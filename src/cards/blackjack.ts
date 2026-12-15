@@ -57,15 +57,15 @@ export type Snap = {
  * or settled, a busted hand's chips taken, the hands paid or taken, the chips handed back, a new
  * shoe; and a player sitting down, getting up or being given chips (`seat`: shown at once).
  */
-export type EventKind = 'bet' | 'unbet' | 'clear' | 'card' | 'flip' | 'split' | 'double' | 'insure' | 'insurance' | 'bust' | 'settle' | 'collect' | 'shuffle' | 'seat'
+/** `refill`: a seat given chips again (领取), from the dealer's tray. */
+export type EventKind = 'bet' | 'unbet' | 'clear' | 'card' | 'flip' | 'split' | 'double' | 'insure' | 'insurance' | 'bust' | 'settle' | 'collect' | 'shuffle' | 'seat' | 'refill'
 export type TableEvent = { kind: EventKind; snap: Snap }
 
 export const DECKS = 6
 export const MAX_HANDS = 4
-export const CHIPS = [1, 5, 25, 100, 500, 1000] as const
+/** The chips' values: clay to $500K, then stones and metals to $1B (see art.ts). */
+export const CHIPS = [1, 5, 25, 100, 500, 1000, 5000, 10_000, 50_000, 100_000, 500_000, 1_000_000, 5_000_000, 10_000_000, 50_000_000, 100_000_000, 500_000_000, 1_000_000_000] as const
 export type Chip = (typeof CHIPS)[number]
-/** Most a seat may bet on one round. */
-export const LIMIT = 100000
 /** The seats at a table (the betting circles on the felt: see art.ts). */
 export const SEAT_COUNT = 7
 /** The order cards are dealt and hands played in: from the dealer's left round to the dealer's right. */
@@ -92,12 +92,12 @@ const isNatural = (cards: readonly Card[]) => cards.length === 2 && score(cards)
 /** Amount in chips, largest first (as they are stacked, largest at the bottom). */
 export function chipsFor(amount: number): Chip[] {
   const out: Chip[] = []
-  let left = Math.floor(amount)
+  let left = Math.max(0, Math.floor(amount))
+  // Each value's count at once, by a division: a step a value, then the chips themselves.
   for (let i = CHIPS.length - 1; i >= 0; i--) {
-    while (left >= CHIPS[i]) {
-      out.push(CHIPS[i])
-      left -= CHIPS[i]
-    }
+    const n = Math.floor(left / CHIPS[i])
+    for (let k = 0; k < n; k++) out.push(CHIPS[i])
+    left -= n * CHIPS[i]
   }
   return out
 }
@@ -250,12 +250,31 @@ export class Table {
     return true
   }
 
+  /** The seat's chips in hand made `chips` (the dev panel's, in a round): those riding on its hands stay as they are. */
+  setBankroll(s: number, chips: number) {
+    const seat = this.seats[s]
+    if (!seat) return false
+    seat.bankroll = Math.max(0, Math.floor(chips))
+    this.emit('seat')
+    return true
+  }
+
+  /** The seat's chips made `chips`, bet included (the dev panel's, between rounds): a bet more than that comes off its circle. */
+  setChips(s: number, chips: number) {
+    const seat = this.seats[s]
+    if (!seat || this.playing(s)) return false
+    if (chips < this.bet(s)) this.clearBet(s)
+    seat.bankroll = chips - this.bet(s)
+    this.emit('seat')
+    return true
+  }
+
   /** More chips for a seat that has run out (between rounds). */
   refill(s: number, amount: number) {
     const seat = this.seats[s]
     if (!seat || this.playing(s)) return false
     seat.bankroll += amount
-    this.emit('seat')
+    this.emit('refill')
     return true
   }
 
@@ -292,7 +311,7 @@ export class Table {
 
   canBet(s: number, chip: number) {
     const seat = this.seats[s]
-    return !!seat && (this.phase === 'bet' || this.phase === 'done') && seat.bankroll >= chip && this.bet(s) + chip <= LIMIT
+    return !!seat && (this.phase === 'bet' || this.phase === 'done') && seat.bankroll >= chip
   }
 
   addChip(s: number, chip: Chip) {
@@ -301,6 +320,23 @@ export class Table {
     const seat = this.seats[s]!
     this.stake(seat).stake += chip
     seat.bankroll -= chip
+    this.emit('bet')
+    return true
+  }
+
+  /** All the seat's chips on its circle (all in). */
+  canAllIn(s: number) {
+    const seat = this.seats[s]
+    return !!seat && (this.phase === 'bet' || this.phase === 'done') && seat.bankroll >= CHIPS[0]
+  }
+
+  allIn(s: number) {
+    if (!this.canAllIn(s)) return false
+    this.clearRound()
+    const seat = this.seats[s]!
+    const h = this.stake(seat)
+    h.stake += seat.bankroll
+    seat.bankroll = 0
     this.emit('bet')
     return true
   }
@@ -333,7 +369,7 @@ export class Table {
     const seat = this.seats[s]
     if (!seat || !seat.lastBet || (this.phase !== 'bet' && this.phase !== 'done')) return false
     const bet = this.bet(s)
-    return seat.bankroll + bet >= seat.lastBet * times && bet !== seat.lastBet * times && seat.lastBet * times <= LIMIT
+    return seat.bankroll + bet >= seat.lastBet * times && bet !== seat.lastBet * times
   }
 
   rebet(s: number, times = 1) {

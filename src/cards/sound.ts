@@ -8,6 +8,10 @@ import { bytes } from '@/layouts/files'
 // the felt), card-place (a card turned over onto it), chip-lay (a chip set on the felt), chips-stack
 // (a chip set on a stack) and chips-handle (a handful of chips gathered up).
 //
+// The sounds not recorded are made here: a win's, two small coins (coinSamples), soft and short, as a
+// round is quick and it is heard often; and dou dizhu's bids (bidSamples), a xylophone's notes, a note a
+// point rising, and two falling for no bid or a pass.
+//
 // They play through the site's one audio context (audio.ts), which a gesture starts; the clips are
 // decoded once it is there.
 
@@ -18,7 +22,7 @@ const FILES = {
   chip2: names('chips-stack', 6),
   chip3: names('chips-handle', 6),
 }
-type Name = keyof typeof FILES
+type Name = keyof typeof FILES | 'coin' | 'bid0' | 'bid1' | 'bid2' | 'bid3'
 
 function names(stem: string, n: number) {
   return Array.from({ length: n }, (_, i) => `${stem}-${i + 1}`)
@@ -53,6 +57,8 @@ if (typeof window !== 'undefined')
       out.connect(room).connect(wet).connect(comp)
       comp.connect(c.destination)
       if (!bank.size) void load(c)
+      if (!bank.has('coin')) bank.set('coin', [0, 1, 2].map((v) => coinBuffer(c, v)))
+      for (const n of [0, 1, 2, 3] as const) if (!bank.has(`bid${n}`)) bank.set(`bid${n}`, [buffer(c, bidSamples(c.sampleRate, n))])
     },
     () => {
       ctx = null
@@ -69,7 +75,7 @@ export function preloadSounds() {
 async function load(c: AudioContext) {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '')
   await Promise.all(
-    (Object.keys(FILES) as Name[]).map(async (name) => {
+    (Object.keys(FILES) as (keyof typeof FILES)[]).map(async (name) => {
       const bufs = await Promise.all(
         FILES[name].map(async (file) => {
           try {
@@ -106,7 +112,22 @@ function roomResponse(c: AudioContext) {
 /** The last clip each sound played, so the same one never plays twice running. */
 const last = new Map<Name, number>()
 
-function play(name: Name, gain = 1) {
+/**
+ * Plays `name` in `inMs` ms: on the audio clock, not a timer, which a busy page runs late (a phone's above
+ * all), so that it is heard as the cards it goes with move; and as much sooner as the device takes to
+ * sound it (its output latency), so that it comes out at that moment and not after.
+ */
+/** The sounds set to start later, each with when (see hush). */
+const later = new Map<AudioBufferSourceNode, number>()
+
+/** Every sound still to come, not played after all (what it went with shown at once instead). */
+export function hush() {
+  if (!ctx) return
+  for (const [src, at] of later) if (at > ctx.currentTime) src.stop()
+  later.clear()
+}
+
+function play(name: Name, gain = 1, inMs = 0, exact = false) {
   if (!on || !ctx || !out || ctx.state !== 'running') return
   const list = bank.get(name)
   if (!list?.length) return
@@ -115,20 +136,139 @@ function play(name: Name, gain = 1) {
   last.set(name, i)
   const src = ctx.createBufferSource()
   src.buffer = list[i]
-  src.playbackRate.value = 0.97 + Math.random() * 0.06
+  // A recording a little different each time, as real cards are; a chime (exact) always the same.
+  src.playbackRate.value = exact ? 1 : 0.97 + Math.random() * 0.06
   const g = ctx.createGain()
-  g.gain.value = gain * (0.85 + Math.random() * 0.15)
+  g.gain.value = gain * (exact ? 1 : 0.85 + Math.random() * 0.15)
   const pan = ctx.createStereoPanner()
-  pan.pan.value = (Math.random() - 0.5) * 0.3
+  pan.pan.value = exact ? 0 : (Math.random() - 0.5) * 0.3
   src.connect(g).connect(pan).connect(out)
-  src.start()
+  const at = ctx.currentTime + Math.max(0, inMs / 1000 - (ctx.outputLatency || 0))
+  src.start(at)
+  if (inMs > 0) {
+    later.set(src, at)
+    src.onended = () => later.delete(src)
+  }
 }
 
-export function cardSound(kind: 'deal' | 'flip') {
-  play(kind, kind === 'deal' ? 0.75 : 0.8)
+/** A card dealt across the felt, turned onto it, or a play's cards set down on it (one sound for them all), in `inMs` ms. */
+export function cardSound(kind: 'deal' | 'flip' | 'play', inMs = 0) {
+  if (kind === 'play') play('flip', 0.7, inMs)
+  else play(kind, kind === 'deal' ? 0.75 : 0.8, inMs)
 }
 
-/** One chip set down (1), set on a stack (2), or a handful swept up (3). */
-export function chipSound(kind: 1 | 2 | 3) {
-  play(`chip${kind}`, kind === 3 ? 0.85 : 0.9)
+/** One card of a whole deal, in `inMs` ms: much softer than a card on its own, so that a deal, each card heard, is a riffle and not a clatter. */
+export function dealSound(inMs = 0) {
+  play('deal', 0.25, inMs)
+}
+
+/** A card of the hand raised or lowered, or passed over by a finger choosing: soft, a little different each time. */
+export function selectSound() {
+  play('flip', 0.22)
+}
+
+/** One chip set down (1), set on a stack (2), or a handful swept up (3), in `inMs` ms. */
+export function chipSound(kind: 1 | 2 | 3, inMs = 0) {
+  play(`chip${kind}`, kind === 3 ? 0.85 : 0.9, inMs)
+}
+
+/** The player's own hand or deal won: two small coins, one just after the other. */
+export function winSound() {
+  play('coin', 0.1)
+}
+
+/** A bid of `points` (1 to 3; 0, no bid, or a pass in play), as it shows on the table: see bidSamples. */
+export function bidSound(points: number, inMs = 0) {
+  const n = Math.max(0, Math.min(3, Math.round(points))) as 0 | 1 | 2 | 3
+  play(`bid${n}`, 0.28, inMs, true)
+}
+
+function coinBuffer(c: AudioContext, variant: number) {
+  return buffer(c, coinSamples(c.sampleRate, variant))
+}
+
+function buffer(c: AudioContext, d: Float32Array) {
+  const b = c.createBuffer(1, d.length, c.sampleRate)
+  b.getChannelData(0).set(d)
+  return b
+}
+
+/** No bid's (and a pass's) two notes, falling a fourth (A4, then E4); a bid's, the same upwards, a note a point (E4, A4, D5). */
+export const NO_BID_NOTES = [440, 329.63]
+export const BID_NOTES = [329.63, 440, 587.33]
+/** Each note this long after the one before (s). */
+export const BID_STEP = 0.15
+
+/**
+ * A bid's notes as a xylophone's: each struck (a 6 ms tap of the mallet, then its bar ringing: its note,
+ * and the bar's next mode two octaves up, which dies first), gone in 300 ms, the next sounding over its
+ * tail. No bid falls a fourth; a bid rises by fourths, a note a point. Its peak is 1 (play sets the level).
+ */
+export function bidSamples(sr: number, points: number) {
+  const notes = points <= 0 ? NO_BID_NOTES : BID_NOTES.slice(0, Math.min(3, points))
+  const len = 0.3
+  const modes = [
+    { ratio: 1, amp: 1, tau: 0.1 },
+    { ratio: 4, amp: 0.22, tau: 0.02 },
+  ]
+  const n = Math.ceil(sr * (BID_STEP * (notes.length - 1) + len + 0.02))
+  const d = new Float32Array(n)
+  // The mallet's tap: noise, the same each time.
+  let seed = 1
+  const noise = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) * 2 - 1
+  notes.forEach((f, k) => {
+    const i0 = Math.round(k * BID_STEP * sr)
+    const end = Math.min(n, i0 + Math.ceil(len * sr))
+    for (let i = i0; i < end; i++) {
+      const t = (i - i0) / sr
+      // In over 2 ms, then dying away, at nothing by the end.
+      const shape = Math.min(1, t / 0.002) * Math.min(1, (len - t) / 0.03)
+      let v = 0
+      for (const m of modes) v += m.amp * Math.exp(-t / m.tau) * Math.sin(2 * Math.PI * f * m.ratio * t)
+      if (t < 0.006) v += 0.1 * noise() * (1 - t / 0.006)
+      d[i] += shape * v
+    }
+  })
+  let peak = 0
+  for (const x of d) peak = Math.max(peak, Math.abs(x))
+  for (let i = 0; i < n; i++) d[i] /= peak
+  return d
+}
+
+/**
+ * Two coins (one of three takes, each a little different): a light one, and 60 to 80 ms after it a
+ * second a fourth higher. Each rings with a small metal disc's few partials, out of tune with one
+ * another, the high ones dying first; the whole is half a second. Its peak is 1 (play sets the level).
+ */
+export function coinSamples(sr: number, variant: number) {
+  const gap = [0.062, 0.071, 0.078][variant % 3]
+  const tune = [1, 1.012, 0.991][variant % 3]
+  const partials = [
+    { ratio: 1, amp: 1, life: 1 },
+    { ratio: 2.76, amp: 0.32, life: 0.5 },
+    { ratio: 5.4, amp: 0.1, life: 0.25 },
+  ]
+  const strikes = [
+    { at: 0, f: 1318.5 * tune, amp: 0.7, len: 0.28 },
+    { at: gap, f: 1760 * tune, amp: 1, len: 0.44 },
+  ]
+  const n = Math.ceil(sr * (gap + 0.44))
+  const d = new Float32Array(n)
+  for (const s of strikes) {
+    const i0 = Math.round(s.at * sr)
+    for (const p of partials) {
+      const w = (2 * Math.PI * s.f * p.ratio) / sr
+      const life = s.len * p.life
+      const end = Math.min(n, i0 + Math.ceil(life * sr))
+      for (let i = i0; i < end; i++) {
+        const t = (i - i0) / sr
+        // A 2 ms onset, then down 60 dB over its life.
+        d[i] += s.amp * p.amp * Math.min(1, t / 0.002) * Math.exp((-6.9 * t) / life) * Math.sin(w * (i - i0))
+      }
+    }
+  }
+  let peak = 0
+  for (const x of d) peak = Math.max(peak, Math.abs(x))
+  for (let i = 0; i < n; i++) d[i] /= peak
+  return d
 }

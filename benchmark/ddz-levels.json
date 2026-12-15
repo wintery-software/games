@@ -1,0 +1,177 @@
+{
+  "deals": 300,
+  "levels": [
+    "easy",
+    "normal",
+    "insane",
+    "unbeatable"
+  ],
+  "wins": [
+    [
+      0,
+      10,
+      12,
+      3
+    ],
+    [
+      590,
+      0,
+      248,
+      54
+    ],
+    [
+      588,
+      352,
+      0,
+      86
+    ],
+    [
+      197,
+      146,
+      114,
+      0
+    ]
+  ],
+  "games": [
+    [
+      0,
+      600,
+      600,
+      200
+    ],
+    [
+      600,
+      0,
+      600,
+      200
+    ],
+    [
+      600,
+      600,
+      0,
+      200
+    ],
+    [
+      200,
+      200,
+      200,
+      0
+    ]
+  ],
+  "matches": [
+    {
+      "levels": [
+        "easy",
+        "normal"
+      ],
+      "games": 600,
+      "a": 10,
+      "b": 590,
+      "won": {
+        "a": {
+          "landlord": 9,
+          "farmers": 1
+        },
+        "b": {
+          "landlord": 299,
+          "farmers": 291
+        }
+      }
+    },
+    {
+      "levels": [
+        "easy",
+        "insane"
+      ],
+      "games": 600,
+      "a": 12,
+      "b": 588,
+      "won": {
+        "a": {
+          "landlord": 9,
+          "farmers": 3
+        },
+        "b": {
+          "landlord": 297,
+          "farmers": 291
+        }
+      }
+    },
+    {
+      "levels": [
+        "easy",
+        "unbeatable"
+      ],
+      "games": 200,
+      "a": 3,
+      "b": 197,
+      "won": {
+        "a": {
+          "landlord": 3,
+          "farmers": 0
+        },
+        "b": {
+          "landlord": 100,
+          "farmers": 97
+        }
+      }
+    },
+    {
+      "levels": [
+        "normal",
+        "insane"
+      ],
+      "games": 600,
+      "a": 248,
+      "b": 352,
+      "won": {
+        "a": {
+          "landlord": 187,
+          "farmers": 61
+        },
+        "b": {
+          "landlord": 239,
+          "farmers": 113
+        }
+      }
+    },
+    {
+      "levels": [
+        "normal",
+        "unbeatable"
+      ],
+      "games": 200,
+      "a": 54,
+      "b": 146,
+      "won": {
+        "a": {
+          "landlord": 47,
+          "farmers": 7
+        },
+        "b": {
+          "landlord": 93,
+          "farmers": 53
+        }
+      }
+    },
+    {
+      "levels": [
+        "insane",
+        "unbeatable"
+      ],
+      "games": 200,
+      "a": 86,
+      "b": 114,
+      "won": {
+        "a": {
+          "landlord": 66,
+          "farmers": 20
+        },
+        "b": {
+          "landlord": 80,
+          "farmers": 34
+        }
+      }
+    }
+  ]
+}

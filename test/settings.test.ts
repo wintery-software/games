@@ -11,13 +11,14 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, test } from 'vitest'
 
 import { cardsTuning } from '@/cards/tuning'
+import { ddzTuning } from '@/cards/ddzTuning'
 import { RENDERING_KEYS, RIG_KEYS, renderingTuning } from '@/game/rendering'
 import { billiardsTuning } from '@/game/tuning'
 import { type Knob, type Tunable, schemaFor, tunable } from '@/game/tunable'
 import { SETTINGS_DIR, checkSettings, settings, settingsAjv } from '../scripts/settings.mjs'
 
-const ALL: Tunable[] = [renderingTuning, billiardsTuning, cardsTuning]
-const GAMES: Tunable[] = [billiardsTuning, cardsTuning]
+const ALL: Tunable[] = [renderingTuning, billiardsTuning, cardsTuning, ddzTuning]
+const GAMES: Tunable[] = [billiardsTuning, cardsTuning, ddzTuning]
 const read = (dir: string, file: string) => JSON.parse(readFileSync(join(dir, file), 'utf8'))
 const validator = (t: Tunable) => settingsAjv().compile(read(SETTINGS_DIR, `${t.name}.schema.json`))
 const full = (t: Tunable) => ({ $schema: `./${t.name}.schema.json`, ...t.defaults })

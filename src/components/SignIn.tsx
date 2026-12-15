@@ -6,7 +6,8 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
-import { createPasskey, signInWithGoogle, signInWithPasskey, type Failure } from '@/components/account'
+import { createPasskey, signInAsDev, signInWithGoogle, signInWithPasskey, type Failure } from '@/components/account'
+import { ACCENT } from '@/components/accent'
 
 // Signing in, asked for as a game opens (every game is played as an account: its chips, its name at
 // a table); the menus are open to anyone. With a passkey this device has for the site, or with
@@ -19,10 +20,10 @@ const SAY: Record<Exclude<Failure, null>, string> = {
 }
 
 /** The accent, as the site's action buttons. */
-const ACCENT = 'bg-sky-700 text-white dark:bg-sky-400 dark:text-sky-950'
 
-export default function SignIn({ open, google, back, onCancel }: { open: boolean; google: boolean; back: string; onCancel: () => void }) {
-  const [making, setMaking] = useState(false)
+export default function SignIn({ open, google, dev, back, onCancel }: { open: boolean; google: boolean; dev: boolean; back: string; onCancel: () => void }) {
+  // The main choices, a new account, or (a local server) by name alone.
+  const [mode, setMode] = useState<'main' | 'make' | 'dev'>('main')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [said, setSaid] = useState<string | null>(null)
@@ -47,9 +48,9 @@ export default function SignIn({ open, google, back, onCancel }: { open: boolean
   return (
     <GlassDialog open={open} onOpenChange={(o) => !o && !busy && onCancel()}>
       <GlassDialogContent className="w-[min(92vw,380px)]">
-        <GlassDialogTitle>{making ? '创建账号' : '登录'}</GlassDialogTitle>
+        <GlassDialogTitle>{mode === 'make' ? '创建账号' : mode === 'dev' ? 'dev' : '登录'}</GlassDialogTitle>
         {said && <GlassDialogDescription className="text-red-600 dark:text-red-400">{said}</GlassDialogDescription>}
-        {making ? (
+        {mode === 'make' ? (
           <form
             className="flex flex-col gap-3"
             onSubmit={(e) => {
@@ -61,8 +62,25 @@ export default function SignIn({ open, google, back, onCancel }: { open: boolean
             <GlassButton size="lg" material="tinted" type="submit" className={`w-full ${ACCENT}`} icon={<HugeiconsIcon icon={FingerPrintIcon} />} disabled={busy || !name.trim()}>
               创建通行密钥
             </GlassButton>
-            <GlassButton size="lg" material="clear" type="button" className="w-full" onClick={() => setMaking(false)} disabled={busy}>
+            <GlassButton size="lg" material="clear" type="button" className="w-full" onClick={() => setMode('main')} disabled={busy}>
               已有账号
+            </GlassButton>
+          </form>
+        ) : mode === 'dev' ? (
+          // A local server: by name alone (worker/auth.ts).
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void run(() => signInAsDev(name))
+            }}
+          >
+            <GlassInput size="lg" className="w-full" placeholder="昵称" maxLength={12} autoComplete="nickname" autoFocus value={name} onValueChange={(v) => setName(String(v ?? ''))} clearLabel="清除" />
+            <GlassButton size="lg" material="tinted" type="submit" className={`w-full ${ACCENT}`} disabled={busy || !name.trim()}>
+              登录
+            </GlassButton>
+            <GlassButton size="lg" material="clear" type="button" className="w-full" onClick={() => setMode('main')} disabled={busy}>
+              返回
             </GlassButton>
           </form>
         ) : (
@@ -76,9 +94,14 @@ export default function SignIn({ open, google, back, onCancel }: { open: boolean
                 使用 Google 登录
               </GlassButton>
             )}
-            <GlassButton size="lg" material="clear" className="w-full" onClick={() => setMaking(true)} disabled={busy}>
+            <GlassButton size="lg" material="clear" className="w-full" onClick={() => setMode('make')} disabled={busy}>
               创建账号
             </GlassButton>
+            {dev && (
+              <GlassButton size="lg" material="clear" className="w-full" onClick={() => setMode('dev')} disabled={busy}>
+                dev
+              </GlassButton>
+            )}
           </div>
         )}
         {/* As wide as the buttons above it (the footer reaches past the pane's padding). */}

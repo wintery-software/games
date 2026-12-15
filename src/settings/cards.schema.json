@@ -98,6 +98,13 @@
       "minimum": 0.5,
       "maximum": 3,
       "multipleOf": 0.05
+    },
+    "zoomSideways": {
+      "description": "镜头 · 手机横屏近景 · 缩放（默认 1.4）",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 3,
+      "multipleOf": 0.05
     }
   },
   "required": [

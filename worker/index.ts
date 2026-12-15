@@ -1,10 +1,11 @@
-// games.wintery.io: the static site, plus online rooms for eight-ball and online blackjack tables.
+// games.wintery.io: the static site, plus online rooms for eight-ball, and the card room's tables.
 //
 //   POST /api/rooms            makes a room and answers { code }
 //   GET  /api/rooms/:code/ws   joins it over a WebSocket (?id=<user id>)
 //   GET  /api/rooms/:code      answers { back }: whether that player should go back in (?id=<user id>)
 //
 //   POST /api/tables, GET /api/tables/:code/ws, GET /api/tables/:code: the same for blackjack (worker/cards.ts).
+//   POST /api/doudizhu, GET /api/doudizhu/:code/ws, GET /api/doudizhu/:code: and for dou dizhu (worker/doudizhu.ts).
 //
 // Each room is one Durable Object. It holds the table, plays every shot itself with the same
 // physics and rules as the page, and passes each player's aim to the other as it changes.
@@ -16,13 +17,16 @@ import { DT, MAX_SPEED, cloneBalls, freeSpot, isMoving, kick, newEvents, step, t
 import { apply, judge, newBalls, newRules, other, timeOut, type Player, type Rules } from '../src/game/rules'
 import { handleAuth, userOf, type AuthEnv } from './auth'
 import { CardTable } from './cards'
+import { DdzTable } from './doudizhu'
+import { changeChips, chipsChange, devChips } from './seats'
 
-export { CardTable }
+export { CardTable, DdzTable }
 
 interface Env extends AuthEnv {
   ASSETS: Fetcher
   ROOMS: DurableObjectNamespace<Room>
   TABLES: DurableObjectNamespace<CardTable>
+  DDZ: DurableObjectNamespace<DdzTable>
   /** On a local server only (.env): where the dev panel's settings files are written (scripts/settings-server.mjs). */
   SETTINGS_SERVER?: string
 }
@@ -72,6 +76,27 @@ export default {
       r.headers.set('X-User-Name', encodeURIComponent(user.name))
       return r
     }
+    // The dev panel's chips: on a local server only (DEV_ORIGINS, as its sign-in by name; never set on the site).
+    // (GET: where they are now, at a table the seat's, and the fewest they may be left with; seats.ts, DevChips.)
+    if (url.pathname === '/api/dev/chips' && (request.method === 'GET' || request.method === 'POST')) {
+      if (!env.DEV_ORIGINS) return new Response('Not found', { status: 404 })
+      let now
+      if (request.method === 'GET') now = await devChips(env, user.id)
+      else {
+        const change = chipsChange(await request.json().catch(() => null))
+        if (!change) return new Response('Bad request', { status: 400 })
+        now = await changeChips(env, user.id, change)
+      }
+      // (Null: at a table that has no seat for the account any more.)
+      if (!now) return Response.json({ error: 'not seated' }, { status: 409 })
+      return Response.json({ user: { ...user, chips: now.chips }, floor: now.floor })
+    }
+    // The dev panel's 领取 claims, all given back: on a local server only.
+    if (url.pathname === '/api/dev/claims' && request.method === 'POST') {
+      if (!env.DEV_ORIGINS) return new Response('Not found', { status: 404 })
+      await env.DB.prepare('UPDATE users SET claims = 0 WHERE id = ?').bind(user.id).run()
+      return Response.json({ user: { ...user, claims: 0 } })
+    }
     if (url.pathname === '/api/rooms' && request.method === 'POST') {
       const asked = (await request.json().catch(() => ({}))) as { clock?: unknown; assist?: unknown }
       const clock = typeof asked.clock === 'number' && ROOM_CLOCKS.includes(asked.clock) ? asked.clock : 30
@@ -112,6 +137,25 @@ export default {
       const code = tablePeek[1].toUpperCase()
       if (!isCode(code)) return new Response('Bad request', { status: 400 })
       return Response.json({ back: await env.TABLES.getByName(code).back(user.id) })
+    }
+    if (url.pathname === '/api/doudizhu' && request.method === 'POST') {
+      for (let i = 0; i < 8; i++) {
+        const code = newCode()
+        if (await env.DDZ.getByName(code).create(code)) return Response.json({ code })
+      }
+      return new Response('No table free', { status: 503 })
+    }
+    const ddzWs = url.pathname.match(/^\/api\/doudizhu\/([^/]+)\/ws$/)
+    if (ddzWs) {
+      const code = ddzWs[1].toUpperCase()
+      if (!isCode(code) || request.headers.get('Upgrade') !== 'websocket') return new Response('Bad request', { status: 400 })
+      return env.DDZ.getByName(code).fetch(as())
+    }
+    const ddzPeek = url.pathname.match(/^\/api\/doudizhu\/([^/]+)$/)
+    if (ddzPeek && request.method === 'GET') {
+      const code = ddzPeek[1].toUpperCase()
+      if (!isCode(code)) return new Response('Bad request', { status: 400 })
+      return Response.json({ back: await env.DDZ.getByName(code).back(user.id) })
     }
     return new Response('Not found', { status: 404 })
   },

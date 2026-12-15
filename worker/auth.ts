@@ -1,7 +1,8 @@
 // Accounts: everyone signs in, with a passkey (WebAuthn) or with Google (OpenID Connect). A browser
 // signed in holds a random token in an HttpOnly cookie; the database keeps only its hash.
 //
-//   GET  /api/me                              { user: { id, name, chips } | null, google }
+//   GET  /api/me                              { user: { id, name, chips, claims } | null, google, dev }
+//   POST /api/auth/dev                        { name }: on a local server only, signed in by name alone
 //   POST /api/me/name                         { name }: a new name
 //   POST /api/auth/passkey/new                { name }: options for a new passkey (a new account, or
 //                                             another passkey for the one signed in)
@@ -39,7 +40,8 @@ const SITE = 'https://games.wintery.io'
  */
 const PASSKEY_DOMAIN = 'wintery.io'
 
-export type User = { id: string; name: string; chips: number }
+/** `claims`: how many times the account has been given chips again (worker/seats.ts, claim). */
+export type User = { id: string; name: string; chips: number; claims: number }
 
 const COOKIE = 'sid'
 const SESSION_DAYS = 365
@@ -100,7 +102,7 @@ export function cleanName(raw: unknown) {
 export async function userOf(request: Request, env: AuthEnv): Promise<User | null> {
   const token = cookie(request, COOKIE)
   if (!token) return null
-  return await env.DB.prepare('SELECT u.id, u.name, u.chips FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ? AND s.expires > ?')
+  return await env.DB.prepare('SELECT u.id, u.name, u.chips, u.claims FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ? AND s.expires > ?')
     .bind(await sha256(token), now())
     .first<User>()
 }
@@ -152,7 +154,21 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
   const rpID = origin === SITE ? PASSKEY_DOMAIN : new URL(origin).hostname
 
   if (path === '/api/me' && request.method === 'GET') {
-    return json({ user: await userOf(request, env), google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) }, { headers: { 'Cache-Control': 'no-store' } })
+    return json(
+      { user: await userOf(request, env), google: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), dev: !!env.DEV_ORIGINS },
+      { headers: { 'Cache-Control': 'no-store' } },
+    )
+  }
+
+  // A local server only (DEV_ORIGINS is never set on the site): the account by this name, or a new one.
+  if (path === '/api/auth/dev' && request.method === 'POST') {
+    if (!env.DEV_ORIGINS) return bad('not found', 404)
+    const name = cleanName(((await request.json().catch(() => ({}))) as { name?: unknown }).name)
+    if (!name) return bad('name')
+    const found = await env.DB.prepare('SELECT id FROM users WHERE name = ? ORDER BY created LIMIT 1').bind(name).first<{ id: string }>()
+    const id = found?.id ?? (await newUser(env, name))
+    const user = await env.DB.prepare('SELECT id, name, chips, claims FROM users WHERE id = ?').bind(id).first<User>()
+    return json({ user }, { headers: { 'Set-Cookie': await signIn(origin, env, id) } })
   }
 
   if (path === '/api/me/name' && request.method === 'POST') {
@@ -218,7 +234,7 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
       .bind(credential.id, userId, isoBase64URL.fromBuffer(credential.publicKey), credential.counter, credential.transports?.join(',') ?? null, now())
       .run()
     const headers = t.data.existing ? undefined : { 'Set-Cookie': await signIn(origin, env, userId) }
-    return json({ user: await env.DB.prepare('SELECT id, name, chips FROM users WHERE id = ?').bind(userId).first<User>() }, { headers })
+    return json({ user: await env.DB.prepare('SELECT id, name, chips, claims FROM users WHERE id = ?').bind(userId).first<User>() }, { headers })
   }
 
   if (path === '/api/auth/passkey/sign-in' && request.method === 'POST') {
@@ -255,7 +271,7 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     if (!verification.verified) return bad('passkey')
     await env.DB.prepare('UPDATE passkeys SET counter = ? WHERE id = ?').bind(verification.authenticationInfo.newCounter, key.id).run()
     const headers = { 'Set-Cookie': await signIn(origin, env, key.user_id) }
-    return json({ user: await env.DB.prepare('SELECT id, name, chips FROM users WHERE id = ?').bind(key.user_id).first<User>() }, { headers })
+    return json({ user: await env.DB.prepare('SELECT id, name, chips, claims FROM users WHERE id = ?').bind(key.user_id).first<User>() }, { headers })
   }
 
   // ── Google ────────────────────────────────────────────────────────────────

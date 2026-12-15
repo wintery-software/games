@@ -10,12 +10,23 @@ Every control on the site comes from Liquid Glass UI, in `src/components/liquid-
 - Skill: `bilalgursen/liquid-glass` (`npx skills add bilalgursen/liquid-glass`). Use it for any UI work: it says which component fits a need, and how to lay out a row or a screen. If it is not installed, read its `SKILL.md` and `references/layout.md` at https://github.com/bilalgursen/liquid-glass/tree/main/skills/liquid-glass.
 - Never edit files in `src/components/liquid-glass`, and never write a glass effect of your own. Customise only through documented props, `className` (`bg-*`, `text-*`, width, position) and `--glass-tint`.
 - Pick the component by what it holds: a value among several is `GlassSelect`; a few plain actions are `GlassDropdownMenu`; checkbox or radio items, groups or submenus are `GlassMenu` (the settings menu); a little more about one control is `GlassPopover`; a task the page waits on is `GlassDialog`.
-- One height per row, 40 or 48 px, set with `size`. Never override a control's height or scale it. A row with a `GlassSelect` is a 48 px row.
+- One height per row, 40 or 48 px, set with `size`. Never override a control's height or scale it. A row with a `GlassSelect` is a 48 px row. The one exception is a menu's main button, under the game's name: `xl`, 64 px.
 - Icons come from Hugeicons, as in the kit's docs: `<HugeiconsIcon icon={…Icon} />` from `@hugeicons/react` and `@hugeicons/core-free-icons`. Never draw one; a kit control sizes its icon, so set no size inside one.
 - An icon alone is round as the docs write it: `GlassButton` with `className="w-10 !px-0"` at `md` (`w-12` at `lg`); `GlassMenuTrigger` and `GlassPopoverTrigger` with `className="w-12 px-0"`. It needs an `aria-label`.
 - Keep separate glass controls at least 8 px apart; closer, they melt into one body.
 - Use `disabled` on a control that cannot be used, never `opacity-*`.
 - Every glass motion plays at the quick tempo: `setGlassTempo('quick')` runs once, in `src/components/ui.tsx`, which every page's island imports. A popover is the one exception: `GlassPopover` takes `tempo="default"`. Pass `tempo` to no other component.
+
+## Games: GameBase
+
+Every game's screen is set in `GameBase` (`src/components/GameBase.tsx`). It gives each game the same top bar: the way back at the top left, the settings at the top right (held sideways, the top and the bottom of the bar's column). The bar is GameBase's: a game never puts anything in `BarBack`, `BarMiddle` or `BarEnd`, and adds its own settings through `menu`, under the shared ones. A game never builds these itself:
+
+- The way back: the bar's own back button while nothing is in progress. While a game is in progress (a seat held, or a hand, deal, round or match on), its back button offers to quit the game, which gives up the seat and settles what is in play, and, where the game keeps the player's place while they are gone, to step away for a while. Every game passes `inGame` for this, null while nothing is in progress.
+- The room's code and its link to share: pass `room` (`{ code, link }`) while others may still join.
+- The settings menu: the settings every game shares (sound, and music with `music`; tilt is off for now, `TILT_ENABLED` in `useTilt.ts`) come first, kept in `useSettings()` (`src/components/useSettings.ts`); a game's own items go in `menu`, after them; the account (its name, a new name, signing out) comes last.
+- The status toasts and the dev panel.
+
+A game hands GameBase its own things to place, in six places named as they lie on a phone held upright: `topLeft`, `top` and `topRight` in the top bar (after the way back, in its middle, before the room's code and the settings), and `bottomLeft`, `bottom` and `bottomRight` in the bar at the foot. Each is given in both its forms, always, as `{ upright, sideways }` (the type `Forms`). Held sideways each place keeps its own, one to one: the top bar becomes the column at the left (top left, top and top right are its top, middle and bottom), the foot the column at the right (bottom left, bottom and bottom right are its top, middle and bottom). A game never puts anything in the bar's slots (`Bar.tsx`) itself.
 
 ## Rendering: no hand-drawn light or shadow
 
@@ -37,15 +48,25 @@ material's own colour and pattern (wood figure, cloth nap, ink marks), never lig
 
 The menus play films of the scenes, not live 3D, from the R2 bucket behind media.wintery.io. After changing what a scene shows, film them again with `npm run film` (`scripts/film.mjs`), upload them with `npm run films:upload` into the next numbered folder, and move `FILMS` in `src/components/Scenes.tsx` to it.
 
+## Layouts
+
+Every game has its own layout for each screen: a computer's, a phone held upright, and a phone held sideways. A new game ships with all three; a phone held sideways never falls back to another layout.
+
+- A phone held sideways is `(orientation: landscape) and (max-height: 540px)`: the `landscape-phone:` variant in CSS (`src/styles/global.css`), and `LANDSCAPE_PHONE`, `isLandscapePhone()` and `useLandscapePhone()` in script (`src/components/layout.ts`). Never write the query again.
+- Held sideways, a game's top bar becomes a column at the left (`Bar.tsx`): the way back at the top, the settings at the bottom. The game keeps clear of `var(--side)`, the column's right edge: its top things go in a column beside it, its controls in a column at the right, and the table takes the screen's full height between them.
+- A game's controls, every button that acts in it (its moves, ready, again, skip, back to one's own view, a seed), go in GameBase's places at the foot: the bar at the foot held upright (the game keeps clear of `var(--foot)`), the column at the right held sideways (it keeps clear of `var(--end)`); none float over the table. The columns are round 48 px icon buttons, stacked. A control that has no upright form, a select or an action button, becomes a round icon button there, with a menu for what the select held. The top bar's middle is for the game's state (whose turn, the seats) and the level chosen before a game.
+- The site is a full-screen app: no touch on any page is the browser's (no pan, zoom, pull to refresh or rubber-banding, no selection, callout, tap flash or long-press menu). `global.css` and `Layout.astro` do this for every page; a page never turns it back on. Only a scroll container in it, such as a menu, scrolls, and only a field takes text.
+- Check each layout on a phone, both ways round, before a game is done.
+
 ## Look and copy
 
 - Follow Apple's Human Interface Guidelines.
-- Colours: slate neutrals, with the sky accent (`sky-700` light, `sky-400` dark).
+- Colours: slate neutrals, with the soft candy sky accent: fill `bg-sky-200` (light) / `bg-sky-300` (dark) with `text-sky-950`; accent text `sky-700` light, `sky-300` dark.
 - No explanatory or filler text in the UI: only what is needed. UI text is formal written Simplified Chinese.
 
 ## Checks
 
-- `npx astro sync && npx tsc --noEmit -p .`, `npm test` (about 2 minutes) and `npm run build`. `npm run bench` runs long benchmarks and is not needed for ordinary changes.
+- `npx astro sync && npx tsc --noEmit -p .`, `npm test` (about 2 minutes) and `npm run build`. `npm run benchmark` runs long benchmarks and is not needed for ordinary changes.
 - Test and screenshot pages in a browser that renders on the GPU, never on a software renderer.
 - A push to `main` deploys to production through `.github/workflows/ci.yml`. Never push to `main` without being asked, and never run `wrangler deploy` by hand.
 

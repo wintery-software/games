@@ -28,7 +28,10 @@ const ROOMS: Entry[] = [
     tile: CASINO,
     scene: 'blackjack',
     start: { label: '进入', href: '/cards/' },
-    activities: [{ href: '/cards/blackjack/', title: '21点', art: 'blackjack' }],
+    activities: [
+      { href: '/cards/blackjack/', title: '21点', art: 'blackjack' },
+      { href: '/cards/doudizhu/', title: '斗地主', art: 'doudizhu' },
+    ],
   },
 ]
 

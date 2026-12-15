@@ -6,7 +6,8 @@
 // On the dev server, or a local build made with PUBLIC_DEV_PANEL=1 (.env), a panel (see DevPanel.tsx)
 // changes the settings as the game runs, and writes them to their file. Only the engine's settings: nothing here paints light on (see CLAUDE.md).
 
-export type Knob = { label: string; group: string; value: number; min: number; max: number; step: number }
+/** `switch`: an on/off setting, 0 or 1 (min 0, max 1, step 1), shown on the panel as a switch. */
+export type Knob = { label: string; group: string; value: number; min: number; max: number; step: number; switch?: true }
 
 /** Something the panel can do for the game besides its settings (a button). */
 export type DevAction = { label: string; title?: string; run: () => void }
