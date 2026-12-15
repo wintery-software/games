@@ -11,7 +11,8 @@ import { CHIPS, type Chip, bankChips } from '../chips'
 import { chipWay } from '../chipWay'
 import { seeded } from '@/shared/random'
 import { FELT } from './props'
-import { chipGeometryFor, chipMaterials, warmChips } from '../props'
+import { placeAt } from '@/shared/instances'
+import { chipMeshFor, warmChips } from '../props'
 import { chipSound } from '../sound'
 import { fromStack, stackHeight, type Project, type Stack } from '../stackTap'
 
@@ -49,6 +50,8 @@ export class DoudizhuChips {
   private bank: ChipObj[][] = []
   private going: ChipObj[] = []
   private rnd = seeded(23)
+  /** A picture has been drawn (see draw). */
+  private drawnOnce = false
   /** The player's stacks' front row (z, mm) and how many to a row: set as the picture is taken (see layout). */
   private front = 200
   private cols = COLS
@@ -58,10 +61,7 @@ export class DoudizhuChips {
   constructor(scene: THREE.Scene) {
     warmChips()
     for (const c of CHIPS) {
-      const m = new THREE.InstancedMesh(chipGeometryFor(c), chipMaterials(c), PREMIUM[c] ? 40 : 300)
-      m.count = 0
-      m.castShadow = m.receiveShadow = true
-      m.frustumCulled = false
+      const m = chipMeshFor(c, PREMIUM[c] ? 40 : 300)
       scene.add(m)
       this.meshes.set(c, m)
     }
@@ -243,18 +243,19 @@ export class DoudizhuChips {
       if (i >= mesh.instanceMatrix.count) return
       this.e.set(0, c.pose.yaw, 0)
       this.q.setFromEuler(this.e)
-      mesh.setMatrixAt(i, this.m.compose(this.v.set(c.pose.x, c.pose.y, c.pose.z), this.q, this.one))
+      placeAt(mesh, i, this.m.compose(this.v.set(c.pose.x, c.pose.y, c.pose.z), this.q, this.one))
       count.set(c.chip, i + 1)
     }
     for (let i = this.pot.length - 1; i >= 0; i--) put(this.pot[i])
     for (const list of this.bank) for (let i = list.length - 1; i >= 0; i--) put(list[i])
     for (const c of this.going) put(c)
     for (const [chip, mesh] of this.meshes) {
-      const n = count.get(chip) ?? 0
-      if (n === 0 && mesh.count === 0) continue
-      mesh.count = n
-      mesh.instanceMatrix.needsUpdate = true
+      mesh.count = count.get(chip) ?? 0
+      // (With none of it, three would still set up all its drawing. All of them in the first picture, so that their
+      // textures are on the graphics card before they are wanted.)
+      mesh.visible = mesh.count > 0 || !this.drawnOnce
     }
+    this.drawnOnce = true
   }
 
   /** The stacks there are, by key: 底分's ('pot/0', 'pot/1', side by side) and the player's own ('bank/<k>'). */

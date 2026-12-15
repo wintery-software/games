@@ -320,8 +320,8 @@ export function edgeMaterial() {
 const CHIP_ROUND = 0.6
 
 /**
- * A chip: its edge turned on a lathe, rounded where it meets the faces (group 0), the top face
- * (group 1) and the bottom (group 2). It stands on y = 0.
+ * A chip: its edge turned on a lathe, rounded where it meets the faces (group 0), and its faces, the top
+ * and the bottom (group 1: one drawing for both). It stands on y = 0.
  */
 export function chipGeometry() {
   const R = CHIP_D / 2
@@ -346,7 +346,18 @@ export function chipGeometry() {
     for (let i = 0; i < p.count; i++) uv.setXY(i, 0.5 + (top ? p.getX(i) : -p.getX(i)) / CHIP_D, 0.5 - p.getZ(i) / CHIP_D)
     return c
   }
-  const geo = mergeGeometries([rim.toNonIndexed(), cap(true).toNonIndexed(), cap(false).toNonIndexed()], true)!
+  return inGroups([rim.toNonIndexed()], [cap(true).toNonIndexed(), cap(false).toNonIndexed()])
+}
+
+/** Shapes made one, each list of them a group of its own (what a group holds is drawn at once, in one material). */
+function inGroups(...groups: THREE.BufferGeometry[][]) {
+  const geo = mergeGeometries(groups.flat(), false)!
+  let at = 0
+  groups.forEach((list, i) => {
+    const n = list.reduce((t, g) => t + g.getAttribute('position').count, 0)
+    geo.addGroup(at, n, i)
+    at += n
+  })
   return geo
 }
 
@@ -366,7 +377,7 @@ function clayMaterials(chip: Chip) {
     specularIntensity: 0.6,
   })
   const edge = new THREE.MeshPhysicalMaterial({ map: texture(canvas(1024, 32, (g) => paintChipEdge(g, chip, 1024, 32))), roughness: 0.62, clearcoat: 0.15, clearcoatRoughness: 0.45, specularIntensity: 0.6 })
-  return [edge, face, face]
+  return [edge, face]
 }
 
 // The stones and metals, from a million up (see PREMIUM).
@@ -490,20 +501,14 @@ export function chipGeometryFor(chip: Chip) {
   if (!g) {
     if (kind === 'clay') g = chipGeometry()
     else if (kind === 'metal') {
-      // The clay chip's own groups kept (edge, top, bottom), the prints after them.
+      // The clay chip's own groups kept (edge, faces), the prints after them.
       const body = chipGeometry()
       const prints = printDiscs((CHIP_D / 2) * PRINT)
       g = mergeGeometries([body, ...prints], false)!
-      g.clearGroups()
+      const at = body.getAttribute('position').count
       for (const q of body.groups) g.addGroup(q.start, q.count, q.materialIndex)
-      let at = body.getAttribute('position').count
-      prints.forEach((d, i) => {
-        const n = d.getAttribute('position').count
-        g!.addGroup(at, n, 3 + i)
-        at += n
-      })
-    }
-    else g = mergeGeometries([gemGeometry(), ...printDiscs(TABLE * Math.cos(Math.PI / TABLE_SIDES) * 0.97)], true)!
+      g.addGroup(at, g.getAttribute('position').count - at, 2)
+    } else g = inGroups([gemGeometry()], printDiscs(TABLE * Math.cos(Math.PI / TABLE_SIDES) * 0.97))
     chipGeos.set(kind, g)
   }
   return g
@@ -639,7 +644,7 @@ function premiumMaterials(chip: Chip, p: Premium): THREE.Material[] {
   if (p.kind === 'metal') {
     const edge = new THREE.MeshPhysicalMaterial({ color: p.color, metalness: 1, roughness: p.rough, normalMap: flakes() })
     const face = new THREE.MeshPhysicalMaterial({ color: p.color, metalness: 1, roughness: 1, roughnessMap: turned().rough, normalMap: turned().normal })
-    return [edge, face, face, print, print]
+    return [edge, face, print]
   }
   // A stone: its colour deep in it, its cut polished to a mirror, each facet throwing back the room's lights in the
   // stone's own colour (as light that went into it and came back out does), not white over it.
@@ -651,7 +656,7 @@ function premiumMaterials(chip: Chip, p: Premium): THREE.Material[] {
     specularColor: p.glint,
     specularIntensity: 1,
   })
-  return [gem, print, print]
+  return [gem, print]
 }
 
 /** A chip's materials, for chipGeometryFor's groups. */
@@ -663,6 +668,48 @@ export function chipMaterials(chip: Chip) {
     chipMats.set(chip, m)
   }
   return m
+}
+
+/**
+ * What the lamp's shadow map draws instanced things with: not the material three has for everything, which it makes
+ * again at each turn from instanced to not, every picture.
+ */
+const instancedDepth = new THREE.MeshDepthMaterial()
+
+/** Chips of one value, room for `n` of them, none yet. */
+export function chipMeshFor(chip: Chip, n: number) {
+  const m = new THREE.InstancedMesh(chipGeometryFor(chip), chipMaterials(chip), n)
+  m.count = 0
+  m.castShadow = m.receiveShadow = true
+  m.customDepthMaterial = instancedDepth
+  // (They are all over the table, and move: never left out as off the picture.)
+  m.frustumCulled = false
+  return m
+}
+
+/**
+ * The still meshes of `group` of one material made one, so that the scene, the shadow map and the occlusion each draw
+ * them at once. They must never move or hide on their own.
+ */
+function fused(group: THREE.Group, material: THREE.Material) {
+  const parts = group.children.filter((o): o is THREE.Mesh => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).material === material)
+  const [first] = parts
+  const geo = mergeGeometries(
+    parts.map((m) => {
+      m.updateMatrix()
+      const g = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()
+      return g.applyMatrix4(m.matrix)
+    }),
+    false,
+  )!
+  for (const m of parts) {
+    m.removeFromParent()
+    m.geometry.dispose()
+  }
+  const all = new THREE.Mesh(geo, material)
+  all.castShadow = first.castShadow
+  all.receiveShadow = first.receiveShadow
+  group.add(all)
 }
 
 // The table.
@@ -887,6 +934,7 @@ export function buildTable(maxTexture: number) {
     edge.castShadow = true
     group.add(edge)
   }
+  fused(group, woodMat)
   return group
 }
 
@@ -1195,8 +1243,10 @@ export function buildShoe() {
     m.receiveShadow = true
     follower.add(m)
   }
+  fused(follower, chrome)
   follower.position.y = SHOE_FLOOR
   group.add(follower)
+  fused(group, acrylic)
 
   let shown = -1
   const setLeft = (left: number) => {
@@ -1274,6 +1324,7 @@ export function buildDiscard() {
   front.lineTo(-W / 2 - T, H)
   front.closePath()
   wall(front, W, (g) => g.translate(0, DISCARD_FLOOR, -D / 2 - T))
+  fused(group, clear)
 
   const sides = stackSideMap()
   const stackMat = new THREE.MeshStandardMaterial({ map: sides, roughness: 0.8 })

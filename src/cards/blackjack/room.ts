@@ -23,12 +23,13 @@ import { seeded } from '@/shared/random'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { extentOf, leanCamera, nearestFitting } from '@/shared/camera'
 import { Pacer } from '@/shared/pace'
-import { GHOSTS, smearTimes } from '@/shared/smear'
+import { GHOSTS, ghostMaterial, smearTimes } from '@/shared/smear'
+import { placeAt } from '@/shared/instances'
 import { Post } from '@/shared/post'
 import { sceneReady } from '@/layouts/curtain'
 import { isLandscapePhone } from '@/components/layout'
 import { compileFor } from '@/shared/warm'
-import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometryFor, chipMaterials, edgeMaterial, faceMaterial, warmChips, warmFaces } from '../props'
+import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipMeshFor, edgeMaterial, faceMaterial, warmChips, warmFaces } from '../props'
 import { chipWay } from '../chipWay'
 import { atOnce } from '../chipSteps'
 import { fromStack, stackHeight, type Project, type Stack } from '../stackTap'
@@ -174,7 +175,7 @@ type CardObj = {
   hidden?: number
 }
 type XZ = [number, number]
-type ChipObj = { chip: Chip; pose: Pose; jx: number; jz: number; move?: Move; leaving?: boolean }
+type ChipObj = { chip: Chip; pose: Pose; jx: number; jz: number; move?: Move; leaving?: boolean; /** Its matrix, and the pose that is of (a pose is never changed, only replaced). */ at?: THREE.Matrix4; atPose?: Pose }
 
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 const easeOut = (t: number) => 1 - (1 - t) ** 3
@@ -333,6 +334,8 @@ export class BlackjackRoom {
   private snap: Snap | null = null
   private raf = 0
   private dirty = true
+  /** A picture has been drawn (see drawChips). */
+  private drawnOnce = false
   /** Stops painting the faces ahead (see warmFaces). */
   private unwarm = () => {}
   private size = { w: 1, h: 1 }
@@ -435,13 +438,15 @@ export class BlackjackRoom {
     this.cardGeo.translate(0, -CARD_T / 2, 0)
     warmChips()
     for (const c of CHIPS) {
-      const m = new THREE.InstancedMesh(chipGeometryFor(c), chipMaterials(c), PREMIUM[c] ? 60 : 700)
-      m.count = 0
-      m.castShadow = m.receiveShadow = true
-      m.frustumCulled = false
+      const m = chipMeshFor(c, PREMIUM[c] ? 60 : 700)
       this.scene.add(m)
       this.chipMeshes.set(c, m)
     }
+    // A copy of a card and of a chip for their smear, never seen: their shaders are compiled with the rest (see start),
+    // not in the middle of the first card's way.
+    const unseen = new THREE.Mesh(this.cardGeo, [ghostMaterial(backMaterial(), 1), ghostMaterial(edgeMaterial(), 1)])
+    unseen.visible = this.chipGhost(CHIPS[0], 1).visible = false
+    this.scene.add(unseen)
     // The tray as the shift found it: each tube between half and most of the way full.
     const fill = seeded(5)
     TRAY_TUBES.forEach((chip, i) => {
@@ -1618,10 +1623,7 @@ export class BlackjackRoom {
     const c = this.cards.get(id)
     if (!c) return
     this.scene.remove(c.mesh)
-    for (const g of c.ghosts ?? []) {
-      this.scene.remove(g)
-      for (const m of g.material as THREE.Material[]) m.dispose()
-    }
+    for (const g of c.ghosts ?? []) this.scene.remove(g)
     this.cards.delete(id)
   }
 
@@ -1845,6 +1847,7 @@ export class BlackjackRoom {
       this.drawChips(now)
       this.beforeDraw?.()
       this.post.render()
+      this.drawnOnce = true
       this.dirty = false
       this.pacer.frame()
     } else if (!this.post.present()) {
@@ -1953,14 +1956,7 @@ export class BlackjackRoom {
     c.ghosts ??= []
     let g = c.ghosts[i - 1]
     if (!g) {
-      const mats = (c.mesh.material as THREE.Material[]).map((m) => {
-        const k = m.clone()
-        k.transparent = true
-        k.opacity = 1 / (i + 1)
-        k.depthWrite = false
-        return k
-      })
-      g = new THREE.Mesh(this.cardGeo, mats)
+      g = new THREE.Mesh(this.cardGeo, (c.mesh.material as THREE.Material[]).map((m) => ghostMaterial(m, i)))
       // No shadow of its own; drawn after the copies before it.
       g.renderOrder = i
       this.scene.add(g)
@@ -2003,15 +1999,20 @@ export class BlackjackRoom {
     const put = (c: ChipObj) => {
       const i = count.get(c.chip)!
       const mesh = this.chipMesh(c.chip, i + 1)
-      mesh.setMatrixAt(i, matrix(c.pose))
+      if (c.atPose !== c.pose) {
+        ;(c.at ??= new THREE.Matrix4()).copy(matrix(c.pose))
+        c.atPose = c.pose
+      }
+      placeAt(mesh, i, c.at!)
       count.set(c.chip, i + 1)
+      if (!c.move) return
       // Its smear (see smear), the i-th copy of every chip of its kind in one mesh, see-through at 1 / (i + 1).
       const times = this.smear(c.move, now, (m, t) => this.pose(m, t).p)
       for (let g = 1; g < times.length; g++) {
         const ghost = this.chipGhost(c.chip, g)
         const n = ghostCount.get(ghost) ?? 0
         if (n >= ghost.instanceMatrix.count) continue
-        ghost.setMatrixAt(n, matrix(this.pose(c.move!, now + times[g] * open).p))
+        placeAt(ghost, n, matrix(this.pose(c.move!, now + times[g] * open).p))
         ghostCount.set(ghost, n + 1)
       }
     }
@@ -2022,12 +2023,14 @@ export class BlackjackRoom {
     for (const list of this.tubes) for (const c of list) put(c)
     for (const [chip, mesh] of this.chipMeshes) {
       mesh.count = count.get(chip)!
-      mesh.instanceMatrix.needsUpdate = true
+      // (With none of it, three would still set up all its drawing. All of them in the first picture, so that their
+      // textures are on the graphics card before they are wanted.)
+      mesh.visible = mesh.count > 0 || !this.drawnOnce
     }
     for (const list of this.chipGhosts.values()) {
       for (const ghost of list) {
         ghost.count = ghostCount.get(ghost) ?? 0
-        ghost.instanceMatrix.needsUpdate = true
+        ghost.visible = ghost.count > 0
       }
     }
   }
@@ -2036,12 +2039,9 @@ export class BlackjackRoom {
   private chipMesh(chip: Chip, n: number) {
     const mesh = this.chipMeshes.get(chip)!
     if (n <= mesh.instanceMatrix.count) return mesh
-    const more = new THREE.InstancedMesh(mesh.geometry, mesh.material, Math.max(n, mesh.instanceMatrix.count * 2))
-    more.count = 0
+    const more = chipMeshFor(chip, Math.max(n, mesh.instanceMatrix.count * 2))
     // (Those already placed this frame kept.)
     more.instanceMatrix.array.set(mesh.instanceMatrix.array)
-    more.castShadow = more.receiveShadow = true
-    more.frustumCulled = false
     this.scene.remove(mesh)
     mesh.dispose()
     this.scene.add(more)
@@ -2056,14 +2056,7 @@ export class BlackjackRoom {
     let g = list[i - 1]
     if (!g) {
       const base = this.chipMeshes.get(chip)!
-      const mats = (Array.isArray(base.material) ? base.material : [base.material]).map((m) => {
-        const k = m.clone()
-        k.transparent = true
-        k.opacity = 1 / (i + 1)
-        k.depthWrite = false
-        return k
-      })
-      g = new THREE.InstancedMesh(base.geometry, mats.length === 1 ? mats[0] : mats, 60)
+      g = new THREE.InstancedMesh(base.geometry, (base.material as THREE.Material[]).map((m) => ghostMaterial(m, i)), 60)
       g.count = 0
       g.frustumCulled = false
       g.renderOrder = i
