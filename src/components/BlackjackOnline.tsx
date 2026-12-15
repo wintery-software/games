@@ -555,8 +555,8 @@ export default function BlackjackOnline() {
             return (
               <>
                 {myBet ? (
-                  <Action onClick={() => act({ t: 'clear' })} disabled={!!player?.ready} icon={Undo02Icon} label="撤回下注" iconOnly={iconOnly}>
-                    撤回下注
+                  <Action onClick={() => act({ t: 'clear' })} disabled={!!player?.ready} icon={Undo02Icon} label="撤回" iconOnly={iconOnly}>
+                    撤回
                   </Action>
                 ) : (
                   <Action onClick={() => act({ t: 'rebet', times: 2 })} disabled={!lastBet || mine.bankroll < lastBet * 2} glyph="×2" label={double} iconOnly={iconOnly}>
