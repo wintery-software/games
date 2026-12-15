@@ -19,21 +19,22 @@ import { go, holdScreen, SCREENS } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { cssPx, isLandscapePhone, useLandscapePhone, useNarrow } from '@/components/layout'
 import { CARD_H, CARD_W, paintBack } from '@/cards/art'
-import { ALARM_MS, ALARM_PLAIN_MS, BOMB_LAND_MS, LEAVE_MS, SHOW_MS, type Act, type Show } from '@/cards/gandengyan/acts'
+import { ALARM_MS, ALARM_PLAIN_MS, LEAVE_MS, SHOW_MS, type Act, type Show } from '@/cards/gandengyan/acts'
 import { paintSkill, paintTrapAlarm, SKILL_INK, TRAP_ALARM_SRC } from '@/cards/gandengyan/art'
 import { largestPlay, playsOf } from '@/cards/gandengyan/bot'
 import { placeOf, type GandengyanRoom, type Place, type ShowPhase, type Spot } from '@/cards/gandengyan/room'
 import { linkOf, newsOf, type SkillLink, type News, type NewsTone } from '@/cards/gandengyan/news'
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/gandengyan/net'
-import { BASE, BOARD, CAP, SEATS, SECRETS, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Played, type Snap, type TableEvent } from '@/cards/gandengyan/game'
+import { BASE, BOARD, CAP, SEATS, SECRETS, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Snap, type TableEvent } from '@/cards/gandengyan/game'
 import { ENERGY_MAX, RARITY_NAME, SKILL_KIND_NAME, SKILLS, type SkillKey } from '@/cards/gandengyan/skills'
 import { gandengyanOnline } from '@/cards/gandengyan/online'
 import { CLAIMS, START } from '@/cards/chips'
 import type { Card } from '@/cards/deck'
 import { refreshAccount, useAccount } from '@/components/account'
 import { along, swept } from '@/cards/sweep'
-import { bidSound, bombSound, cardFlySound, minionLandSound, selectSound, setSound, skillSound, trapBannerSound, trapSetSound, trapSound, vfxSound, winSound } from '@/cards/sound'
+import { selectSound, setSound, winSound } from '@/cards/sound'
+import { actSound, stepSound } from '@/cards/gandengyan/actSounds'
 import { Link, userId } from '@/shared/online'
 import { Ash } from '@/shared/ash'
 import { framesOf, showAt, snapAt, tossAt, type Box } from '@/shared/fly'
@@ -127,8 +128,6 @@ const ANSWER_MS = 4000
 // (As blackjack writes them, from a million up in millions or billions: 99.89M; with no dollar sign.)
 const money = (n: number) => dollars(n).replace('$', '')
 
-/** A seat's play a bomb. */
-const isBomb = (p: Played | null | undefined) => !!p && p !== 'pass' && p.combo.kind === 'bomb'
 
 /** What a seat last did, in a word: a turn to miss, or a pass. */
 function said(snap: Snap, s: number) {
@@ -492,19 +491,9 @@ export default function Gandengyan() {
     if (a.isTrap) {
       const key = ++newsKey.current
       setAlarm(key)
-      if (!still) trapBannerSound(0)
-      trapSound(still ? 0 : ALARM_MS.grow * 0.7)
       window.setTimeout(() => setAlarm((k) => (k === key ? 0 : k)), still ? ALARM_PLAIN_MS : ALARM_MS.grow + ALARM_MS.hold + ALARM_MS.shrink)
     }
-    if (a.show && !a.isTrap) {
-      // A minion heard as it lands, a trap as it is set, a spell as its effect rises.
-      if (!still) cardFlySound(a.show.from)
-      if (a.show.leave === 'snap') trapSetSound(a.show.gone - 40)
-      else if (a.show.leave === 'land') minionLandSound(a.show.gone - 60)
-      else if (!a.look) skillSound('spell', a.show.leaves)
-    }
-    // Each effect heard as it rises, in its kind's recording.
-    if (a.look) vfxSound(a.look.vfx.kind, a.look.from)
+    actSound(a, still)
     const seatOf = a.steps[0].e.note?.seat
     if (a.isBomb && !still && seatOf !== undefined && room.current) setShaken({ key: ++newsKey.current, at: room.current.shakenAt(seatOf) })
   }
@@ -560,12 +549,7 @@ export default function Gandengyan() {
       // Each over the ones still floating at the same place.
       setFloating((was) => adds.reduce<Floating[]>((out, a) => [...out, { ...a, row: out.filter((f) => f.seat === a.seat && f.minion === a.minion).length }], was))
     }
-    if (e.kind === 'pass' || e.kind === 'skip') bidSound(0)
-    else if (e.kind === 'hide' && isStill()) trapSetSound()
-    else if (e.kind === 'reveal' && e.note?.by !== undefined) trapSound()
-    else if (e.kind === 'play' && isBomb(e.note ? e.snap.played[e.note.seat] : null)) bombSound(isStill() ? 0 : BOMB_LAND_MS)
-    else if (e.kind === 'hit') skillSound('hit')
-    else if (e.kind === 'die') skillSound('die')
+    stepSound(e, isStill())
     if (e.kind === 'deal' || e.kind === 'clear') cheered.current = false
     else if (e.kind === 'settle' && !cheered.current && seat >= 0 && (e.snap.result?.deltas[seat] ?? 0) > 0) {
       cheered.current = true
