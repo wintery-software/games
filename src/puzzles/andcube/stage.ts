@@ -46,7 +46,7 @@ const CAMERA_DISTANCE = 20000
 const SHARD = 44
 const SHARDS_MAX = 3000
 /** A level won: how deep each column's top is torn off into the black hole, the time from the first column torn to the last, and how long a piece takes to go in (ms). */
-const TORN_DEPTH = 3 * CELL
+const TORN_DEPTH = 2 * CELL
 const TEARING_MS = 700
 const PULL_MS = 1100
 /** The black hole: a cube as big as a column is across, and the bits of light it pulls in: how many, from how far (mm from its middle). */
@@ -1004,7 +1004,7 @@ export class Stage {
 
   private addShard(p: THREE.Vector3, v: THREE.Vector3, life: number, pull?: Pull, size?: number) {
     if (this.shards.count >= SHARDS_MAX) return
-    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size: size ?? (pull ? 1.05 : 0.75 + Math.random() * 0.45), index: this.shards.count++, pull, isGrit: size !== undefined })
+    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size: size ?? (pull ? 1.05 : 0.75 + Math.random() * 0.45), index: this.shards.count++, pull, isGrit: !pull && size !== undefined })
   }
 
   /** The columns in the order the black hole takes them (nearest first), each with when (ms from the first). */
@@ -1022,8 +1022,9 @@ export class Stage {
   private pullColumn(c: Column, at: number, out: boolean) {
     const top = c.group.position
     const h = this.hole.position
-    const across = 2
-    const step = (CELL - GAP) / across
+    // (Big pieces, a column's width each: few to draw.)
+    const across = 1
+    const step = CELL - GAP
     let took = 0
     for (let y = top.y - step / 2; y > top.y - TORN_DEPTH; y -= step)
       for (let i = 0; i < across; i++)
@@ -1035,7 +1036,7 @@ export class Stage {
           const later = ((top.y - y) / TORN_DEPTH) * 0.18
           const pull: Pull = { r: Math.hypot(x, z), a: Math.atan2(z, x), y: y - h.y, lift: CELL * (0.4 + Math.random() * 0.8), at: at + (out ? 0.18 - later : later), s, out }
           took = Math.max(took, pull.at + s)
-          this.addShard(new THREE.Vector3(), new THREE.Vector3(), 1e9, pull)
+          this.addShard(new THREE.Vector3(), new THREE.Vector3(), 1e9, pull, (step / SHARD) * 0.98)
         }
     return took
   }
@@ -1304,7 +1305,7 @@ export class Stage {
     this.squashOn(new THREE.Vector3(dx, 0, dz), 0.28 * k)
     const p = this.head.position.clone().add(new THREE.Vector3((dx * CUBE) / 2, -CUBE * 0.1, (dz * CUBE) / 2))
     // (Grit: little.)
-    for (let i = 0; i < 10 * k; i++) this.addShard(p.clone(), new THREE.Vector3(-dx * 0.3 + (Math.random() - 0.5) * 0.5, 0.4 + Math.random() * 0.5, -dz * 0.3 + (Math.random() - 0.5) * 0.5), 0.6, undefined, 0.14 + Math.random() * 0.12)
+    for (let i = 0; i < 6 * k; i++) this.addShard(p.clone(), new THREE.Vector3(-dx * 0.3 + (Math.random() - 0.5) * 0.5, 0.4 + Math.random() * 0.5, -dz * 0.3 + (Math.random() - 0.5) * 0.5), 0.6, undefined, 0.14 + Math.random() * 0.12)
     // The column hit, jolted.
     const c = this.columns.get(this.cellAhead(dir))
     if (c) {
