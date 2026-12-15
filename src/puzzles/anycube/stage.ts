@@ -25,7 +25,7 @@ import { type RenderingKey, type SceneParts, applyRendering, isRenderingKey, isR
 import { compileFor, quiet } from '@/shared/warm'
 import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, lavaLevel, readLevel, standing, turned } from './game'
 import { DEFAULT_SKIN, type Skin } from './skins'
-import { type SurfaceKind, prepare, surface, worldUV } from './textures'
+import { type SurfaceKind, carpetTextures, prepare, surface, worldUV } from './textures'
 import { anycubeTuning as T } from './tuning'
 import { type World, WORLDS } from './worlds'
 
@@ -511,7 +511,8 @@ export class Stage {
       brittle: col(),
       gate: new THREE.MeshPhysicalMaterial({ ...surface('metal'), color: '#c9ccd2', metalness: 1, roughness: 1.1 }),
       brass: new THREE.MeshPhysicalMaterial({ color: '#d4a85a', metalness: 1, roughness: 0.32 }),
-      carpet: new THREE.MeshPhysicalMaterial({ color: '#2a1c1c', metalness: 0, roughness: 0.92, sheen: 0.4, sheenColor: '#553333' }),
+      // (Warm grey, the player's pick: pile #8a8279, stripes #cdc5b8.)
+      carpet: new THREE.MeshPhysicalMaterial({ ...carpetTextures('#8a8279', '#cdc5b8'), metalness: 0, roughness: 1, sheen: 0.5, sheenRoughness: 0.8, sheenColor: '#8a8279' }),
       chrome: new THREE.MeshPhysicalMaterial({ color: '#e8eaee', metalness: 1, roughness: 0.12 }),
       button: new THREE.MeshPhysicalMaterial({ color: '#e0412f', metalness: 0, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 }),
       shard: col(),
@@ -808,7 +809,7 @@ export class Stage {
         }
         case 'brake':
           // A carpet: the cube stops on it.
-          on(new THREE.Mesh(new RoundedBoxGeometry(CELL - 22, 8, CELL - 22, 2, 3), M.carpet), 3)
+          on(new THREE.Mesh(new RoundedBoxGeometry(CELL - 26, 9, CELL - 14, 3, 4), M.carpet), 3.5)
           break
         case 'spring': {
           // A steel plate on a coil.

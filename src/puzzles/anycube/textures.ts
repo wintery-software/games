@@ -320,3 +320,54 @@ export function worldUV(g: THREE.BufferGeometry, at: THREE.Vector3) {
   g.setAttribute('uv', new THREE.BufferAttribute(uv, 2))
   return g
 }
+
+/** A carpet's side in pixels. */
+const CARPET_PX = 256
+
+/**
+ * A carpet's pictures: its pile's colour, two stripes of `edge` across it near each end (along v), flecks in the
+ * yarn; and a fine weave as its relief.
+ */
+export function carpetTextures(pile: string, edge: string): Pick<Surface, 'map' | 'normalMap'> {
+  const n = CARPET_PX
+  const color = new Uint8Array(n * n * 4)
+  const normal = new Uint8Array(n * n * 4)
+  const a = new THREE.Color(pile)
+  const b = new THREE.Color(edge)
+  const random = seeded(7)
+  /** The weave's height at (x, y): threads 4 px wide, over and under by turns. */
+  const THREAD_PX = 4
+  const height = (x: number, y: number) => {
+    const over = (Math.floor(x / THREAD_PX) + Math.floor(y / THREAD_PX)) % 2 === 0
+    return Math.sin(Math.PI * ((over ? y : x) % THREAD_PX) / THREAD_PX)
+  }
+  const stripe = (d: number) => (d >= 20 && d < 40) || (d >= 50 && d < 57)
+  for (let y = 0; y < n; y++)
+    for (let x = 0; x < n; x++) {
+      const i = (y * n + x) * 4
+      const c = stripe(Math.min(y, n - 1 - y)) ? b : a
+      const k = 1 + (random() - 0.5) * 0.28
+      color[i] = Math.min(255, c.r * k * 255)
+      color[i + 1] = Math.min(255, c.g * k * 255)
+      color[i + 2] = Math.min(255, c.b * k * 255)
+      color[i + 3] = 255
+      const dx = height((x + 1) % n, y) - height((x + n - 1) % n, y)
+      const dy = height(x, (y + 1) % n) - height(x, (y + n - 1) % n)
+      const v = new THREE.Vector3(-dx * 0.5, -dy * 0.5, 1).normalize()
+      normal[i] = (v.x * 0.5 + 0.5) * 255
+      normal[i + 1] = (v.y * 0.5 + 0.5) * 255
+      normal[i + 2] = (v.z * 0.5 + 0.5) * 255
+      normal[i + 3] = 255
+    }
+  const texture = (data: Uint8Array, srgb: boolean) => {
+    const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat)
+    t.magFilter = THREE.LinearFilter
+    t.minFilter = THREE.LinearMipmapLinearFilter
+    t.generateMipmaps = true
+    t.anisotropy = 8
+    if (srgb) t.colorSpace = THREE.SRGBColorSpace
+    t.needsUpdate = true
+    return t
+  }
+  return { map: texture(color, true), normalMap: texture(normal, false) }
+}
