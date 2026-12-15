@@ -97,6 +97,8 @@ export type Snap = {
   secrets: TableCard[][]
   /** A skill card shown to all for this step: a spell as it is cast, a secret as it springs. */
   shown: { seat: number; card: Skill } | null
+  /** A play on its way out of its player's hand, that a trap has been sprung by: on the table once the trap has had its say, or back in the hand. */
+  thrown?: { seat: number; cards: Card[] } | null
   /** Which way play goes round the seats. */
   dir: 1 | -1
   /** Whose move it is (-1: nobody's). */
@@ -132,7 +134,7 @@ export type Snap = {
  * swept away (`sweep`), a card's rule or reversal over (`expire`), the discards shuffled to draw from again
  * (`shuffle`), and the end (`settle`).
  */
-export type EventKind = 'seat' | 'size' | 'clear' | 'deal' | 'cast' | 'hide' | 'reveal' | 'effect' | 'expire' | 'play' | 'pass' | 'skip' | 'draw' | 'give' | 'discard' | 'hit' | 'die' | 'sweep' | 'shuffle' | 'turn' | 'settle'
+export type EventKind = 'seat' | 'size' | 'clear' | 'deal' | 'cast' | 'hide' | 'reveal' | 'effect' | 'expire' | 'throw' | 'play' | 'pass' | 'skip' | 'draw' | 'give' | 'discard' | 'hit' | 'die' | 'sweep' | 'shuffle' | 'turn' | 'settle'
 
 /** Whom a step happened to (`seat`), the skill card behind it (`skill`, and its id, `card`), whose card that was (`by`), and how many cards. */
 export type Note = { seat: number; skill?: SkillKey; card?: number; by?: number; n?: number }
@@ -404,6 +406,7 @@ export class Table {
   stall = 0
   nextId = 0
   private shown: Snap['shown'] = null
+  private thrown: { seat: number; cards: Card[] } | null = null
   private log: TableEvent[] = []
   private rnd: () => number
   private makeDeck: () => Piece[]
@@ -434,6 +437,7 @@ export class Table {
       boards: this.boards,
       secrets: this.secrets.map((list) => list.map((card) => ({ card, up: false }))),
       shown: this.shown,
+      thrown: this.thrown,
       dir: this.dir,
       turn: this.turn,
       lead: this.lead,
@@ -657,14 +661,26 @@ export class Table {
     const combo = readAs(taken, this.against, this.rule)!
     const cards = inOrder(taken, combo)
     const act: Act = { seat: s, play: { combo, count: cards.length, left: this.cardsLeft(s) - cards.length } }
-    // A trap that has the play come to nothing: its cards kept, and the turn a pass.
-    if (this.from(s).some((h) => this.answer(h, act, 'cancelPlay'))) {
+    // Each trap it springs does so while the cards are on their way.
+    const traps = this.from(s).flatMap((h) => this.secrets[h].filter((c) => this.holds(c.skill, h, act)).map((c) => ({ h, ...c })))
+    const stop = traps.find((c) => SKILLS[c.skill].verb === 'cancelPlay')
+    const sprung = stop ? [stop] : traps.filter((c) => !ANSWERS.includes(SKILLS[c.skill].verb))
+    const hand = this.hands[s]
+    this.hands[s] = hand.filter((c) => !ids.includes(c.id))
+    if (sprung.length) {
+      this.thrown = { seat: s, cards }
+      this.emit('throw', { seat: s })
+      for (const c of sprung) this.spring(c.h, c.skill)
+      this.thrown = null
+    }
+    // One that has the play come to nothing: its cards kept, and the turn a pass.
+    if (stop) {
+      this.hands[s] = hand
       this.giveWay(s)
       return true
     }
     if (combo.kind === 'bomb') this.times *= 2
     this.clearPlayed(s)
-    this.hands[s] = this.hands[s].filter((c) => !ids.includes(c.id))
     this.played[s] = { cards, combo }
     // A play is one energy, however many cards (a long run does not snowball).
     this.gain(s, 1)
@@ -674,7 +690,7 @@ export class Table {
     this.emit('play', { seat: s })
     // A bomb strikes every minion of every other player.
     if (combo.kind === 'bomb') for (const o of this.others(s)) for (const m of [...this.boards[o]]) this.hit(o, m.id, { by: s })
-    this.react(act)
+    this.react(act, sprung)
     if (this.outs(s)) return true
     this.turn = this.next(s)
     this.arrive()
@@ -842,16 +858,12 @@ export class Table {
     return true
   }
 
-  /** What the cards on the table do on a play or a pass: every minion and trap whose condition it meets, from its player round. */
-  private react(act: Act) {
+  /** What the cards on the table do on a play or a pass: every minion whose condition it meets, and the traps it has `sprung`, from its player round. */
+  private react(act: Act, sprung: readonly { h: number; id: number; skill: SkillKey }[] = []) {
     for (const h of this.from(act.seat)) {
       if (this.phase !== 'play') return
       for (const m of [...this.boards[h]]) if (SKILLS[m.skill].timing === 'when' && this.holds(m.skill, h, act)) this.act(m.skill, h, act.seat, m.id)
-      for (const c of [...this.secrets[h]]) {
-        if (ANSWERS.includes(SKILLS[c.skill].verb) || !this.holds(c.skill, h, act)) continue
-        this.spring(h, c.skill)
-        this.act(c.skill, h, act.seat, c.id)
-      }
+      for (const c of sprung) if (c.h === h) this.act(c.skill, h, act.seat, c.id)
     }
   }
 

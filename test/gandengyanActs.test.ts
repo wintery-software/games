@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { seeded } from '../src/shared/random'
-import { ALARM_MS, BOMB_LAND_MS, LAID_MS, SHOW_MS, nextAct, shownIn, type Act } from '../src/cards/gandengyan/acts'
+import { ALARM_MS, BOMB_LAND_MS, LAID_MS, THROW_MS, SHOW_MS, nextAct, shownIn, type Act } from '../src/cards/gandengyan/acts'
 import { Table, hiddenEvent, sortHand, type Piece, type TableEvent } from '../src/cards/gandengyan/game'
 import { ENERGY_MAX, isSkillKey, type SkillKey } from '../src/cards/gandengyan/skills'
 import type { Rank } from '../src/cards/deck'
@@ -82,6 +82,41 @@ describe('the steps the room plays as one', () => {
     const plain = actsOf(events, true).find((x) => x.isTrap)!
     expect(plain.look).toBeUndefined()
     expect(plain.show!.from).toBeLessThan(alarm)
+  })
+
+  test('a play that springs a trap is in the air till the trap has had its say: on the table then, or back in the hand', () => {
+    const curse = tableOf(['5 4', '5 6', '7 8'], ['', '', 'oddCurse'])
+    curse.play(0, [curse.hands[0].find((c) => 'rank' in c && c.rank === 5)!.id])
+    const log = curse.drain()
+    expect(log.slice(0, 4).map((e) => e.kind)).toEqual(['throw', 'reveal', 'play', 'draw'])
+    expect(log[1].snap.thrown?.cards).toHaveLength(1)
+    expect(log[2].snap.thrown).toBeNull()
+    const [up, trap, after] = actsOf(log)
+    expect(up).toMatchObject({ ms: THROW_MS })
+    expect(trap.steps.map((s) => s.e.kind)).toEqual(['reveal', 'play'])
+    expect(trap.steps[1].at).toBeGreaterThan(trap.show!.leaves)
+    expect(trap.steps[1].at).toBeLessThan(trap.show!.gone)
+    expect(after).toMatchObject({ look: { skill: 'oddCurse', doing: 'carry' } })
+
+    const stopped = tableOf(['4 4 4 9', '5 6', '7 8'], ['', '', 'absoluteDefense'])
+    const hand = stopped.hands[0]
+    stopped.play(0, hand.filter((c) => 'rank' in c && c.rank === 4).map((c) => c.id))
+    const back = stopped.drain()
+    expect(back.slice(0, 3).map((e) => e.kind)).toEqual(['throw', 'reveal', 'pass'])
+    expect(back[1].snap.hands[0]).toHaveLength(1)
+    expect(back[2].snap.hands[0].map((h) => h.card.id)).toEqual(hand.map((c) => c.id))
+    const [, shield] = actsOf(back)
+    expect(shield.steps.map((s) => s.e.kind)).toEqual(['reveal', 'pass'])
+    expect(shield.look).toMatchObject({ skill: 'absoluteDefense' })
+  })
+
+  test('a spell turned back hangs in the air till the trap has had its say', () => {
+    const t = tableOf(['overload 3 4', '5 6', '7 8'], ['', 'mirror', ''])
+    cast(t, 'overload')
+    const [spell, trap, after] = actsOf(t.drain())
+    expect(spell.show).toMatchObject({ skill: 'overload', leave: 'hang' })
+    expect(trap).toMatchObject({ isTrap: true, look: { skill: 'mirror' } })
+    expect(after.look).toMatchObject({ skill: 'overload' })
   })
 
   test("a bomb's strikes come after it has landed, in the one act", () => {

@@ -457,7 +457,7 @@ describe('the secrets', () => {
     // A single, and odd: two cards and one more, both secrets gone.
     expect(t.hands[1]).toHaveLength(6)
     expect(t.secrets[0]).toHaveLength(0)
-    expect(kinds(t)).toEqual(['play', 'turn', 'play', 'reveal', 'draw', 'reveal', 'draw', 'turn'])
+    expect(kinds(t)).toEqual(['play', 'turn', 'throw', 'reveal', 'reveal', 'play', 'draw', 'draw', 'turn'])
   })
 
   test('奇数诅咒 waits for an odd card', () => {

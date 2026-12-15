@@ -493,7 +493,9 @@ export class Effects {
   private line(a: THREE.Vector3, b: THREE.Vector3, r: number, colour: THREE.Color) {
     const d = s1.copy(b).sub(a)
     const l = d.length()
-    if (l < 0.01) return
+    // (Thinner as its light dies, to nothing: in no light at all it would be a black line.)
+    r *= Math.min(1, Math.max(colour.r, colour.g, colour.b))
+    if (l < 0.01 || r < 0.02) return
     q0.setFromUnitVectors(UP, d.multiplyScalar(1 / l))
     this.rod.put(p1.copy(a).add(b).multiplyScalar(0.5), q0, r, l + r, r, colour)
   }

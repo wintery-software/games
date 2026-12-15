@@ -17,10 +17,14 @@ export const SHOW_MS = { out: 1000, read: 1000 }
 export const LAID_MS = { pop: 240, all: 820 }
 /**
  * How it goes then, and how long that takes (ms): a minion lands among its player's; a spell shrinks away; a trap
- * sprung falls to ash.
+ * sprung falls to ash; a spell about to be turned back by a trap hangs in the air till that has had its say.
  */
-export type Leave = 'land' | 'vanish' | 'ash'
-export const LEAVE_MS: Record<Leave, number> = { land: 480, vanish: 260, ash: 1200 }
+export type Leave = 'land' | 'vanish' | 'ash' | 'hang'
+export const LEAVE_MS: Record<Leave, number> = { land: 480, vanish: 260, ash: 1200, hang: 420 }
+/** A play that springs a trap: out of the hand and up in the air half way, slower and slower, before the trap is announced (ms). */
+export const THROW_MS = 620
+/** It comes down on the table this long after the trap's card starts to go (ms). */
+const DOWN_MS = 160
 /** Its effect starts to rise as it is nearly gone, this long before its first step (ms). */
 const RISE_MS = 300
 /**
@@ -88,6 +92,7 @@ const STEP_MS: Partial<Record<TableEvent['kind'], number>> & { other: number } =
   hit: 400,
   die: 500,
   skip: 500,
+  throw: THROW_MS,
   seat: 0,
   size: 0,
   turn: 0,
@@ -134,7 +139,11 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
     return { steps, ms: Math.max(BOMB_LAND_MS + 800, steps.at(-1)!.at + 420), isBomb: true }
   }
   if (e.kind === 'hide' && !isPlain) return { steps: [{ e, at: 0 }], ms: LAID_MS.pop + LAID_MS.all, isLaid: true }
+  if (e.kind === 'throw' && !isPlain) return { steps: [{ e, at: 0 }], ms: THROW_MS }
   const card = shownBy(e)
+  // (A spell turned back by a trap: what it does comes after that trap's own act, as an act of its own.)
+  const isTurnedBack = e.kind === 'cast' && queue[0]?.kind === 'reveal' && queue[0].note?.by === undefined && SKILLS[queue[0].note!.skill!].verb === 'reflect'
+  if (card && isTurnedBack && !isPlain) card.leave = 'hang'
   const isTrap = e.kind === 'reveal' && !!card
   const ms = isPlain ? { alarm: ALARM_PLAIN_MS, out: 0, read: SHOW_PLAIN_MS } : { alarm: ALARM_ALL_MS, out: SHOW_MS.out, read: SHOW_MS.read }
   const at0 = isTrap ? ms.alarm : 0
@@ -149,17 +158,24 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
   // The steps the card makes: the table changes as the effect reaches its strength.
   const id = card ? card.id : e.note!.card
   const made: TableEvent[] = card ? [] : [e]
+  // A trap sprung by a play in the air: one that stops it sends its cards back as it strikes; else they come down as the
+  // trap's card goes (a bomb as an act of its own), and what it does comes after.
+  const isStopped = isTrap && !!e.snap.thrown && verb === 'cancelPlay'
+  if (isTrap && e.snap.thrown && !isStopped) {
+    const steps: Step[] = [{ e, at: at0 }]
+    if (queue[0]?.kind === 'play' && !isBombPlay(queue[0])) steps.push({ e: queue.shift()!, at: leaves + DOWN_MS })
+    return { steps, ms: gone, show, isTrap }
+  }
   const isNext = (n: TableEvent | undefined) => {
     if (!n) return false
+    if (n.kind === 'pass') return isStopped && !made.length
     if (n.kind === 'die') return made.at(-1)?.kind === 'hit'
     if (n.kind === 'reveal') return verb === 'removeTraps' && n.note?.by !== undefined
     return isMade(n) && n.note!.skill === skill && n.note!.card === id && id !== undefined
   }
   while (isNext(queue[0])) made.push(queue.shift()!)
   const steps: Step[] = show ? [{ e, at: at0 }] : []
-  // A minion come with nothing to do yet; a spell turned back by a trap: what it does comes after that trap's own act, as an act of its own.
-  const next = queue[0]
-  const isTurnedBack = !!next && !!shownBy(next) && next.kind === 'reveal' && SKILLS[next.note!.skill!].verb === 'reflect'
+  // A minion come with nothing to do yet; a spell turned back.
   if (!made.length && (SKILLS[skill].kind === 'minion' || isTurnedBack)) return { steps, ms: gone, show, isTrap }
   const from = show ? gone - 140 : 0
   const first = show ? from + RISE_MS : D * 0.22
@@ -178,7 +194,7 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
       // (Each trap's face shown long enough to be read.)
       at = first + D * 0.25 + k++ * 700
       end = at + 700
-    } else if (s.kind === 'effect') {
+    } else if (s.kind === 'effect' || s.kind === 'pass') {
       at = first + D * 0.2
       end = at + D * 0.6
     } else {

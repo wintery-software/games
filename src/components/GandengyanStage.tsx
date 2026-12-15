@@ -22,7 +22,7 @@ import type { GandengyanRoom, GandengyanRoomOptions, ShowPhase, Spot } from '@/c
 import { RARITY_NAME, SKILL_KIND_NAME, SKILLS, type SkillKey } from '@/cards/gandengyan/skills'
 import { Ash } from '@/shared/ash'
 import { Gem } from '@/shared/gem'
-import { atBox, boxOf, falling, framesOf, near, showing, stateOf, type Box, type State, type Way } from '@/shared/motion'
+import { atBox, boxOf, falling, framesOf, near, settling, showing, stateOf, type Box, type State, type Way } from '@/shared/motion'
 
 /** A skill card shown large over the table: its width at most, and what its caption takes over it (CSS px). */
 export const FACE_W = 200
@@ -81,14 +81,20 @@ export function SkillFace({ skill, width }: { skill: SkillKey; width: number }) 
 /** Shrunk to nothing where it is. */
 const vanished = ({ at: [x, y] }: State) => [x, y, 0]
 
-/** A skill card the page has, flown out to be shown to all: its way, since `t0`, about `rest`; then how it goes, from where it is at the time. */
-type Flown = { show: Show; rest: Box; way: Way; t0: number; leaves?: { from: State; to: Box | null; t0: number } }
+/** A skill card the page has, flown out to be shown to all: its way, since `t0`, about `rest`; then how it goes, from where it is at the time;
+ * one that hangs in the air first (see Leave), how it goes `back` from there. */
+type Flown = { show: Show; rest: Box; way: Way; t0: number; leaves?: { from: State; to: Box | null; t0: number }; back?: { from: State; to: Box; t0: number } }
+
+/** A spell that hangs while a trap has its say: so far from the middle towards its player, so large, and for at most so long (ms); then back to them in this long. */
+const HANG = { on: 0.5, size: 0.4, most: 9000 }
+const BACK_MS = 460
+const hanging = ({ from, to }: { from: State; to: Box | null }) => settling(from, to ? atBox(to) : vanished(from), 900)
 
 /**
  * It drawn: flown out and shown, drifting on all the while; and, once it leaves, as it goes (see Leave): dropped on the
  * table, in the room's light more and more as the room's own card under it takes over; shrunk away; or fallen to `ash`.
  */
-function ShownCard({ show, rest, way, t0, leaves, ash, room }: Flown & { ash: Ash | null; room: GandengyanRoom }) {
+function ShownCard({ show, rest, way, t0, leaves, back, ash, room }: Flown & { ash: Ash | null; room: GandengyanRoom }) {
   const ref = useRef<HTMLDivElement>(null)
   const play = (frames: Keyframe[], from: number, ms: number) => {
     const a = ref.current?.animate(frames, { duration: ms, fill: 'both' })
@@ -109,11 +115,15 @@ function ShownCard({ show, rest, way, t0, leaves, ash, room }: Flown & { ash: As
     if (show.leave === 'ash' && ash && face) {
       ash.scatter(face, (t) => boxOf(way(leaves.t0 - t0 + t), rest), ms, room.timeScale)
       box.style.visibility = 'hidden'
-    } else if (to) {
+    } else if (show.leave === 'hang') play(framesOf(hanging(leaves), rest, HANG.most), leaves.t0, HANG.most)
+    else if (to) {
       const shade = (t: number) => Math.min(1, t / (ms * 0.3))
       play(framesOf(falling(from, atBox(to), ms), rest, ms, (t) => ({ filter: `brightness(${1 - (1 - ROOM_SHADE) * shade(t)})`, opacity: 1 - Math.min(1, Math.max(0, (t / ms - 0.25) / 0.3)) })), leaves.t0, ms)
     } else play(framesOf(falling(from, vanished(from), ms, 2.6), rest, ms), leaves.t0, ms)
   }, [leaves])
+  useLayoutEffect(() => {
+    if (back) play(framesOf(falling(back.from, atBox(back.to), BACK_MS), rest, BACK_MS, (t) => ({ opacity: 1 - Math.max(0, t / BACK_MS - 0.75) * 4 })), back.t0, BACK_MS)
+  }, [back])
   return (
     <div ref={ref} className="pointer-events-none absolute will-change-transform" style={{ left: rest.x - rest.w / 2, top: rest.y - rest.h / 2 }} aria-hidden>
       <SkillFace skill={show.skill} width={rest.w} />
@@ -221,6 +231,13 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
   const [large, setLarge] = useState<{ show: Show; phase: ShowPhase } | null>(null)
   const [flown, setFlown] = useState<Flown | null>(null)
   const flying = useRef<Flown | null>(null)
+  /** A spell hanging in the air while the trap that turns it back has its say. */
+  const [hung, setHung] = useState<Flown | null>(null)
+  const hangs = useRef<Flown | null>(null)
+  const hang = (f: Flown | null) => {
+    hangs.current = f
+    setHung(f)
+  }
   const [laid, setLaid] = useState({ seat: -1, key: 0 })
   const gem = useRef<Gem | null>(null)
   const stone = useRef<HTMLCanvasElement>(null)
@@ -273,6 +290,19 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
         setLaid((was) => ({ seat: s, key: was.key + 1 }))
       }, LAID_MS.pop)
     }
+    // The spell that hangs: struck back to its player as the trap does what it does.
+    if (hangs.current && !hangs.current.back) {
+      if (!a.isTrap || !a.look) hang(null)
+      else
+        later(() => {
+          const [f, r] = [hangs.current, room.current]
+          if (!f?.leaves || !r) return
+          const { x, y } = r.seatSpot(f.show.seat)
+          const now = r.now()
+          hang({ ...f, back: { from: stateOf(hanging(f.leaves), now - f.leaves.t0), to: { ...f.rest, x, y, w: f.rest.w * 0.12, h: f.rest.h * 0.12 }, t0: now } })
+          later(() => hang(null), BACK_MS)
+        }, a.look.first)
+    }
     if (sound) actSound(a, still, rate.current)
     const seatOf = a.steps[0].e.note?.seat
     if (a.isBomb && !still && seatOf !== undefined && room.current) setShaken({ key: ++newsKey.current, at: room.current.shakenAt(seatOf) })
@@ -282,6 +312,12 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
     if (phase === 'out') {
       const rest = faceBox(area())
       flying.current = at && !isPlain() ? { show, rest, way: showing(at, rest, SHOW_MS.out), t0: now } : null
+    } else if (phase === 'away' && flying.current && show.leave === 'hang') {
+      const { rest } = flying.current
+      const spot = room.current?.seatSpot(show.seat) ?? rest
+      const to = { x: rest.x + (spot.x - rest.x) * HANG.on, y: rest.y + (spot.y - rest.y) * HANG.on, w: rest.w * HANG.size, h: rest.h * HANG.size }
+      hang({ ...flying.current, leaves: { from: shownAt(now)!, to, t0: now } })
+      flying.current = null
     } else if (phase === 'away' && flying.current) flying.current = { ...flying.current, leaves: { from: shownAt(now)!, to: at, t0: now } }
     else if (phase === 'gone') flying.current = null
     setFlown(flying.current)
@@ -470,7 +506,7 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
         </div>
       )}
 
-      {flown && r && <ShownCard key={flown.show.id} {...flown} ash={ash.current} room={r} />}
+      {r && [hung, flown].map((f) => f && <ShownCard key={f.show.id} {...f} ash={ash.current} room={r} />)}
       <canvas ref={layer} className="pointer-events-none absolute inset-0 size-full" aria-hidden />
       {large?.phase === 'there' &&
         r &&

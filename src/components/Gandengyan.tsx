@@ -584,6 +584,7 @@ export default function Gandengyan() {
     if (held !== null) {
       for (const board of snap.boards) for (const m of board) if (m.id === held) return { card: { skill: m.skill, id: m.id } }
       for (const p of snap.played) if (p && p !== 'pass') for (const c of p.cards) if (c.id === held) return { card: c }
+      for (const c of snap.thrown?.cards ?? []) if (c.id === held) return { card: c }
       if (snap.shown?.card.id === held) return { card: snap.shown.card }
     }
     return null
