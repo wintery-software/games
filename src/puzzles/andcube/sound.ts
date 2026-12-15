@@ -223,7 +223,6 @@ export function playSound(kind: Sound, k = 1) {
       const end = at + k
       tone(c, ch, { at, ms, hz: 28, toHz: 70, gain: 0.9, verb: 0.3, swell: true })
       burst(c, ch, { at, ms, hz: 120, toHz: 600, q: 0.8, type: 'lowpass', gain: 0.9, brown: true, verb: 0.4, swell: true })
-      burst(c, ch, { at, ms, hz: 300, toHz: 7000, q: 0.9, type: 'highpass', gain: 0.32, verb: 0.6, swell: true })
       for (const hz of [55, 55.9, 82.4]) {
         const osc = c.createOscillator()
         osc.type = 'sawtooth'
@@ -246,7 +245,7 @@ export function playSound(kind: Sound, k = 1) {
       // Round and round: whooshes passing, ever quicker.
       for (let t = 0.1, i = 0; t < k - 0.15; t += 0.32 * Math.pow(1 - t / k, 0.8) + 0.06, i++) {
         const side = i % 2 ? 1 : -1
-        burst(c, ch, { at: at + t, ms: 260, hz: 350, toHz: 2400, q: 1.6, gain: 0.08 + 0.18 * (t / k), attack: 0.12, verb: 0.5, pan: side, toPan: -side * 0.3 })
+        burst(c, ch, { at: at + t, ms: 300, hz: 160, toHz: 700, q: 0.9, type: 'lowpass', gain: 0.1 + 0.22 * (t / k), attack: 0.12, brown: true, verb: 0.5, pan: side, toPan: -side * 0.3 })
       }
       // Gone: the gulp and the boom, ringing away in the hall.
       burst(c, ch, { at: end, ms: 600, hz: 9000, toHz: 50, q: 0.7, type: 'lowpass', gain: 0.8, attack: 0.005, verb: 0.9 })
@@ -288,6 +287,15 @@ export function playSound(kind: Sound, k = 1) {
         burst(c, ch, { at: at + t, ms: 50, hz: 700 + Math.random() * 1200, q: 3, gain: 0.2 * (1 - i / 10), verb: 0.7, pan: Math.random() * 0.8 - 0.4 })
       }
       break
+    case 'smash':
+      // A brittle column smashed: a hard blow, the stone bursting, its rubble rattling down onto what is round it.
+      tone(c, ch, { at, ms: 220, hz: 140, toHz: 45, gain: 0.9, attack: 0.002, verb: 0.4 })
+      burst(c, ch, { at, ms: 260, hz: 1600, toHz: 300, q: 0.8, type: 'lowpass', gain: 0.8, attack: 0.002, verb: 0.4 })
+      for (let i = 0; i < 16; i++) {
+        const t = 0.06 + Math.random() * 0.55
+        burst(c, ch, { at: at + t, ms: 25 + Math.random() * 45, hz: 500 + Math.random() * 1500, q: 2.5, gain: 0.22 * (1 - t), verb: 0.4, pan: Math.random() * 1.2 - 0.6 })
+      }
+      break
     case 'tear': {
       // A column's top torn off by the black hole: rock ripping, a thud, somewhere on the board.
       // (A new context's clock starts again from 0.)
@@ -295,8 +303,7 @@ export function playSound(kind: Sound, k = 1) {
       toreIn = c
       toreAt = at
       const pan = Math.random() * 1.6 - 0.8
-      burst(c, ch, { at, ms: 180, hz: 1800, toHz: 350, q: 1.4, gain: 0.25 + 0.2 * k, verb: 0.4, pan })
-      for (let i = 0; i < 4; i++) burst(c, ch, { at: at + Math.random() * 0.08, ms: 30, hz: 2500 + Math.random() * 3000, q: 3, gain: 0.15, verb: 0.3, pan })
+      burst(c, ch, { at, ms: 160, hz: 700, toHz: 200, q: 1, type: 'lowpass', gain: 0.25 + 0.2 * k, brown: true, verb: 0.4, pan })
       tone(c, ch, { at, ms: 260, hz: 75, toHz: 38, gain: 0.3 + 0.2 * k, verb: 0.3 })
       break
     }
