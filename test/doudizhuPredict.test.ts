@@ -31,6 +31,29 @@ describe('the own move shown ahead', () => {
     expect(moves).toBeGreaterThan(500)
   })
 
+  test('leaves the chips of 底分 on the table, through every move of a deal', () => {
+    for (let seed = 1; seed <= 10; seed++) {
+      const t = new Table({ rnd: seeded(seed) })
+      t.throwChip(100)
+      t.throwChip(5)
+      t.deal()
+      t.drain()
+      while (t.phase !== 'done' && t.phase !== 'wait') {
+        const s = t.turn
+        const m = botMove(t, s)
+        const move: ToTable = 'bid' in m ? { t: 'bid', n: m.bid } : 'pass' in m ? { t: 'pass' } : { t: 'play', ids: m.play }
+        for (const e of predict(hidden(t.snap(), s), s, move)!) {
+          expect(e.snap.pot).toEqual([100, 5])
+          expect(e.snap.base).toBe(105)
+        }
+        if ('bid' in m) t.bid(s, m.bid)
+        else if ('pass' in m) t.pass(s)
+        else t.play(s, m.play)
+        t.drain()
+      }
+    }
+  })
+
   test('nothing for a move the rules do not allow, or out of turn', () => {
     const t = new Table({ rnd: seeded(3) })
     t.deal()

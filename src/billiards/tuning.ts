@@ -11,7 +11,6 @@ const KNOBS = {
 
   along: { group: '灯光位置', label: '聚光灯 · 沿长边偏移 (÷ 灯高)', value: 0.08, min: -0.3, max: 0.3, step: 0.01 },
   across: { group: '灯光位置', label: '聚光灯 · 沿短边偏移 (÷ 灯高)', value: 0.05, min: -0.3, max: 0.3, step: 0.01 },
-  fade: { group: '灯光位置', label: '聚光灯 · 桌外渐暗范围', value: 0.4, min: 0.05, max: 1.5, step: 0.05 },
 
   woodBump: { group: '材质', label: '木纹 · 深度 (mm)', value: 0.15, min: 0, max: 1, step: 0.01 },
   leatherBump: { group: '材质', label: '皮革颗粒 · 高度 (mm)', value: 1, min: 0, max: 2, step: 0.05 },

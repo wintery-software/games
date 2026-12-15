@@ -35,6 +35,7 @@ import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass.js'
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js'
 
 import { FILM_GLSL } from './film'
+import { sceneGlass, type SceneGlass } from './glass3d'
 import { SETTLE_MS, settleGlass, type Region } from './glassSettle'
 import { OFF, devFps } from './devFps'
 import { DEV_PANEL_ENABLED } from './devTools'
@@ -296,6 +297,9 @@ export class Post {
   /** Whether what see-through things show is filled from the scene's own drawing (see transmission.ts). */
   private sharing: { ready: () => boolean }
 
+  /** The glass of the controls over this scene, drawn into its picture when the glass renderer is "3d" (glass3d.ts). */
+  private glass: SceneGlass | null
+
   /** Where the scene is drawn (for its shaders to be compiled for it: see warm.ts). */
   get target() {
     return this.drawn
@@ -310,6 +314,11 @@ export class Post {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: OFF.has('msaa') ? 0 : 4 })
     this.gl = gl
     this.camera = camera
+    this.glass = sceneGlass(
+      gl,
+      () => this.present(),
+      (draw) => (this.time ? this.time('glass', draw) : draw()),
+    )
     this.composer = new EffectComposer(gl, target)
     // Only the scene's own drawing is multisampled; the passes after it draw whole-screen quads, which have
     // no edges to smooth. So of the composer's two buffers only the one the scene goes into is, and the
@@ -916,7 +925,13 @@ export class Post {
    * grain does not show.
    */
   present() {
-    if (!this.smeared) return false
+    // (Or once the glass over it changed, when the scene draws it: see glass3d.ts.)
+    if (!this.smeared && !this.glass?.changed()) return false
+    if (!this.smeared && this.glass) {
+      // (The scene's picture is as it was: only its glass is drawn again over it.)
+      const again = this.glass.again
+      if (this.time ? this.time('frame', () => this.time!('glass again', again)) : again()) return true
+    }
     this.smeared = false
     this.send()
     return true
@@ -934,11 +949,16 @@ export class Post {
     g.occlusion.value = this.occluded ? 1 : 0
     g.toneMappingExposure.value = this.gl.toneMappingExposure
     g.frame.value = this.sent % 1000
-    this.gl.setRenderTarget(null)
+    const glass = this.glass
+    const under = glass?.under() ?? null
+    this.gl.setRenderTarget(under)
     for (let i = 0; i < LOAD; i++) this.grade.render(this.gl)
+    if (under) this.gl.setRenderTarget(null)
+    glass?.draw()
   }
 
   dispose() {
+    this.glass?.release()
     clearTimeout(this.settling)
     this.kept?.dispose()
     this.depth?.dispose()

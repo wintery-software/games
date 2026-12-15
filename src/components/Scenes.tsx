@@ -39,7 +39,7 @@ const shapeNow = (): Shape => (matchMedia('(orientation: portrait)').matches ? '
  * scene: a game of its own each (scripts/film.mjs). From another origin, so asked for with CORS: the
  * glass repaints what is behind it, and a picture from elsewhere without it could not be read.
  */
-const FILMS = 'https://media.wintery.io/films/3'
+const FILMS = 'https://media.wintery.io/films/4'
 
 /** A scene filmed under another name, in the films in FILMS: anycube was called andcube then (filmed again, this goes). */
 const FILMED_AS: Partial<Record<Scene, string>> = { anycube: 'andcube' }

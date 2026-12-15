@@ -27,7 +27,9 @@ export function settleGlass(canvas: HTMLCanvasElement, region?: Region | null) {
     const r = region ? { left: c.left + region.left - REACH, top: c.top + region.top - REACH, right: c.left + region.right + REACH, bottom: c.top + region.bottom + REACH } : c
     for (const host of document.querySelectorAll('[data-glass-host]')) {
       const b = host.getBoundingClientRect()
-      // (Not glass that is not seen: a screen reader's, 1 px and clipped away.)
+      // (Not glass that is not seen: a screen reader's, 1 px and clipped away. Nor glass the scene draws itself, from
+      // its own picture: glass3d.ts.)
+      if (host.hasAttribute('data-glass-3d')) continue
       if (b.width > 1 && b.height > 1 && b.right > r.left && b.left < r.right && b.bottom > r.top && b.top < r.bottom) host.dispatchEvent(new Event('glass-measure'))
     }
   }

@@ -19,6 +19,8 @@ Every control on the site comes from Liquid Glass UI, in `src/components/liquid-
 - Keep separate glass controls at least 8 px apart; closer, they melt into one body.
 - Use `disabled` on a control that cannot be used, never `opacity-*`.
 - Every glass motion plays at the quick tempo: `setGlassTempo('quick')` runs once, in `src/components/ui.tsx`, which every page's island imports. A popover is the one exception: `GlassPopover` takes `tempo="default"`. Pass `tempo` to no other component.
+- Two renderers draw the glass, chosen for the whole site by `glassRenderer` in `src/config/app.json`: `default`, the kit's own, and `3d`, where the clear glass over a 3D scene is drawn by that scene, in the same frame, with the kit's own shader (`src/shared/glass3d.ts`). Everything else, glass over the page, tinted glass, menus and dialogs, is the kit's in both. It works by itself for any kit control over a scene whose picture goes through `Post` (`src/shared/post.ts`): a game never turns it on, and never draws glass in its own scene. A change to either is checked with both (`?glass=default`, `?glass=3d` on a dev build).
+- What the 3d renderer draws lies in the scene's canvas, under all of the page: nothing of the page may lie between a clear glass control and the scene.
 
 ## Games: GameBase
 
@@ -44,6 +46,8 @@ Never paint lighting or shading by hand. That rules out, for example:
 - darkening or lightening baked into a texture or a shader's colour to suggest light or depth
   (creases, rolled edges, a pool of light);
 - tweaking normals, or turning off a mesh's shadows, to fake the look of the lighting.
+
+The one thing a scene draws that is not in it is the interface's glass, laid over the finished picture (`src/shared/glass3d.ts`, see Liquid Glass UI): its light is the kit's, and it lights nothing in the scene.
 
 If something looks wrong, fix the scene instead: move or resize the lights, cast and receive shadows
 (`castShadow` / `receiveShadow`), refine the geometry, or tune the shadow map. A texture may carry a

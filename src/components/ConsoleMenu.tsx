@@ -14,6 +14,7 @@ import { launch } from "@/components/launch";
 import { type Scene, useScene } from "@/components/Scenes";
 import { uiSound } from "@/components/uiSound";
 import { useNav } from "@/components/useNav";
+import { useSwipe } from "@/components/useSwipe";
 import { ACCENT } from "@/components/accent";
 
 // A console's menu, the whole screen of it: a row of tiles, the picked one's own scene playing behind
@@ -66,6 +67,20 @@ export default function ConsoleMenu({
   }, [front]);
   useScene(entry.scene, leaving);
   useNav(back, front);
+  // A swipe across the screen: the next entry, or the one before; none past the ends.
+  const words = useRef<HTMLDivElement>(null);
+  useSwipe(root, words, {
+    on: front && entries.length > 1,
+    can: (dir) => !!entries[selected + dir],
+    onSwipe: (dir) => {
+      uiSound("move");
+      setSelected(selected + dir);
+      // (The keys go on from there.)
+      root.current
+        ?.querySelectorAll<HTMLElement>("nav [data-nav]")
+        [selected + dir]?.focus({ preventScroll: true });
+    },
+  });
 
   useEffect(() => {
     root.current
@@ -164,22 +179,24 @@ export default function ConsoleMenu({
         className={`${PAD} flex min-h-0 flex-1 flex-col justify-end pb-[max(clamp(16px,4vh,48px),env(safe-area-inset-bottom))] landscape-phone:flex-row landscape-phone:items-end landscape-phone:justify-between landscape-phone:gap-6`}
       >
         <div className="min-w-0">
-          <h1
-            key={entry.id}
-            className="rise text-[clamp(44px,min(10vw,9dvh),140px)] leading-[0.9] font-semibold tracking-[-0.05em]"
-            style={d(140)}
-          >
-            {entry.name}
-          </h1>
-          {entry.note && (
-            <p
-              key={`${entry.id}-note`}
-              className="rise mt-4 text-[15px] text-slate-300"
-              style={d(170)}
+          <div ref={words}>
+            <h1
+              key={entry.id}
+              className="rise text-[clamp(44px,min(10vw,9dvh),140px)] leading-[0.9] font-semibold tracking-[-0.05em]"
+              style={d(140)}
             >
-              {entry.note}
-            </p>
-          )}
+              {entry.name}
+            </h1>
+            {entry.note && (
+              <p
+                key={`${entry.id}-note`}
+                className="rise mt-4 text-[15px] text-slate-300"
+                style={d(170)}
+              >
+                {entry.note}
+              </p>
+            )}
+          </div>
           <div className="rise mt-[clamp(16px,3vh,32px)]" style={d(200)}>
             <GlassButton
               size="xl"
