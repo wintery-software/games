@@ -44,7 +44,11 @@ const ISO_ELEVATION_RAD = Math.asin(1 / Math.sqrt(3))
 const CAMERA_DISTANCE = 20000
 /** The little cubes a cracked column breaks into: their side, and the most there are at once. */
 const SHARD = 44
-const SHARDS_MAX = 1600
+const SHARDS_MAX = 3000
+/** A level won: how deep each column's top is torn off into the black hole, the time from the first column torn to the last, and how long a piece takes to go in (ms). */
+const TORN_DEPTH = 3 * CELL
+const TEARING_MS = 700
+const PULL_MS = 1100
 /** The black hole: a cube as big as a column is across, and the bits of light it pulls in: how many, from how far (mm from its middle). */
 const CORE = CELL - GAP
 const MOTES = 90
@@ -193,6 +197,21 @@ function skyBackdrop(w: World) {
   return t
 }
 
+/**
+ * A piece on its way round and into the black hole (or, `out`, back out of it): where it set off from, about the
+ * black hole's middle (`r`, `a`: across, `y`: up), when (s after it was made) and for how long (s).
+ */
+type Pull = { r: number; a: number; y: number; lift: number; at: number; s: number; out: boolean }
+
+/** Where a piece is on a pull, `u` of the way in (0: where it set off, 1: in), about the black hole's middle; its size there, 0–1. */
+function pulled(f: Pull, u: number, to: THREE.Vector3) {
+  // Round and round, ever faster and nearer; lifted first, then down into it.
+  const r = f.r * (1 - u * u)
+  const a = f.a + Math.PI * 2 * 1.3 * Math.pow(u, 2.2)
+  to.set(Math.cos(a) * r, f.y * (1 - easeInOut(u)) + f.lift * Math.sin(Math.PI * Math.min(1, u * 1.15)), Math.sin(a) * r)
+  return 1 - Math.max(0, (u - 0.55) / 0.45) ** 2
+}
+
 export class Stage {
   private gl: THREE.WebGLRenderer
   private scene = new THREE.Scene()
@@ -228,6 +247,8 @@ export class Stage {
   private motes: THREE.InstancedMesh
   private moteState: { a: number; r: number; y: number; t0: number; ms: number; size: number }[] = []
   private core: THREE.Mesh
+  /** How much the black hole's light and its bits of light show (0–1): none while it covers the screen. */
+  private holeGlow = 1
   /**
    * What is seen in the black hole, on all six of its faces: a deep black, far stars, laid on the screen (its middle
    * on the cube's, its size the cube's), not on the faces, so that turning round it shows always the same. (Its own
@@ -263,10 +284,9 @@ export class Stage {
         return lit * twinkle * mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.85, 0.7), hash(g + 5.1)) * 2.2;
       }
       void main() {
-        // Black, deep: far stars, and a faint cloud of gas further off.
+        // Black, deep, and far stars.
         vec3 col = vec3(0.002, 0.0015, 0.005);
         col += (stars(vP, 7.0) + stars(vP + 3.1, 13.0) * 0.5) * (0.5 + uHunger * 0.5);
-        col += vec3(0.05, 0.02, 0.08) * smoothstep(1.2, 0.1, length(vP - vec2(0.3, -0.25))) * (0.7 + 0.3 * hash(floor(vP * 30.0)));
         gl_FragColor = vec4(col, 1.0);
       }
     `,
@@ -290,7 +310,7 @@ export class Stage {
 
   // The little cubes.
   private shards: THREE.InstancedMesh
-  private shardState: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; life: number; age: number; size: number; index: number }[] = []
+  private shardState: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; life: number; age: number; size: number; index: number; pull?: Pull }[] = []
 
   // Play.
   private board: Board | null = null
@@ -498,7 +518,7 @@ export class Stage {
     this.bounce.groundColor.set(w.bounce.ground)
     this.bounce.intensity = v.bounce * w.bounce.k
     this.scene.environmentIntensity = v.env * w.env
-    this.holeLight.intensity = (w.below === 'space' ? 2.4e5 : 9e4) * (1 + this.urgency * 2)
+    this.holeLight.intensity = (w.below === 'space' ? 2.4e5 : 9e4) * (1 + this.urgency * 2) * this.holeGlow
   }
 
   /** The sun's place over the board, and its shadows' reach. */
@@ -729,7 +749,7 @@ export class Stage {
       const p = new THREE.Vector3(Math.cos(a) * r, s.y * near, Math.sin(a) * r)
       // Drawn out along its way round as it speeds up.
       q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a)
-      const k = Math.min(1, t * 6) * (1 - t * 0.6)
+      const k = Math.min(1, t * 6) * (1 - t * 0.6) * this.holeGlow
       m.compose(p, q, new THREE.Vector3(s.size * k, s.size * k, s.size * k * (1 + t * 4)))
       this.motes.setMatrixAt(i, m)
     })
@@ -747,8 +767,9 @@ export class Stage {
   private overAll(on: boolean) {
     this.holeMaterial.depthTest = !on
     this.core.renderOrder = on ? 10 : 0
-    this.motes.visible = !on
-    this.holeLight.visible = !on
+    // (Its light and its bits of light dimmed, not taken away: a light gone or come back has every material compiled again.)
+    if (on) this.holeGlow = 0
+    else this.animate(600, (k) => (this.holeGlow = Math.max(this.holeGlow, k)))
   }
 
   // Coming in and going.
@@ -891,9 +912,42 @@ export class Stage {
         }
   }
 
-  private addShard(p: THREE.Vector3, v: THREE.Vector3, life: number) {
+  private addShard(p: THREE.Vector3, v: THREE.Vector3, life: number, pull?: Pull) {
     if (this.shards.count >= SHARDS_MAX) return
-    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size: 0.75 + Math.random() * 0.45, index: this.shards.count++ })
+    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size: pull ? 1.05 : 0.75 + Math.random() * 0.45, index: this.shards.count++, pull })
+  }
+
+  /** The columns in the order the black hole takes them (nearest first), each with when (ms from the first). */
+  private pullOrder() {
+    const h = this.hole.position
+    const standing = [...this.columns.values()].filter((c) => c.group.visible)
+    const far = Math.max(1, ...standing.map((c) => Math.hypot(c.group.position.x - h.x, c.group.position.z - h.z)))
+    return standing.map((c) => ({ c, ms: (Math.hypot(c.group.position.x - h.x, c.group.position.z - h.z) / far) * TEARING_MS }))
+  }
+
+  /**
+   * The pieces of column `c`'s top, `TORN_DEPTH` deep: pulled into the black hole, or (`out`) out of it, set off
+   * `at` s from now. The time each takes is put in `took` (s), the longest.
+   */
+  private pullColumn(c: Column, at: number, out: boolean) {
+    const top = c.group.position
+    const h = this.hole.position
+    const across = 2
+    const step = (CELL - GAP) / across
+    let took = 0
+    for (let y = top.y - step / 2; y > top.y - TORN_DEPTH; y -= step)
+      for (let i = 0; i < across; i++)
+        for (let j = 0; j < across; j++) {
+          const x = top.x - (CELL - GAP) / 2 + step * (i + 0.5) - h.x
+          const z = top.z - (CELL - GAP) / 2 + step * (j + 0.5) - h.z
+          // (The top's pieces set off first, the deeper ones after.)
+          const s = (PULL_MS / 1000) * (0.85 + Math.random() * 0.3)
+          const later = ((top.y - y) / TORN_DEPTH) * 0.18
+          const pull: Pull = { r: Math.hypot(x, z), a: Math.atan2(z, x), y: y - h.y, lift: CELL * (0.4 + Math.random() * 0.8), at: at + (out ? 0.18 - later : later), s, out }
+          took = Math.max(took, pull.at + s)
+          this.addShard(new THREE.Vector3(), new THREE.Vector3(), 1e9, pull)
+        }
+    return took
   }
 
   private clearShards() {
@@ -906,8 +960,21 @@ export class Stage {
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const g = CELL * 22
+    const at = new THREE.Vector3()
     for (const s of this.shardState) {
       s.age += dt
+      if (s.pull) {
+        // (Before it sets off out of the black hole, it is in it: nothing.)
+        const f = s.pull
+        const u = Math.max(0, Math.min(1, (s.age - f.at) / f.s))
+        const size = pulled(f, f.out ? 1 - u : u, at)
+        s.r.x += s.w.x * dt * 0.5
+        s.r.y += s.w.y * dt * 0.5
+        s.r.z += s.w.z * dt * 0.5
+        m.compose(at.add(this.hole.position), q.setFromEuler(s.r), new THREE.Vector3().setScalar(s.size * size + 1e-4))
+        this.shards.setMatrixAt(s.index, m)
+        continue
+      }
       s.v.y -= g * dt
       s.p.addScaledVector(s.v, dt)
       s.r.x += s.w.x * dt
@@ -918,7 +985,7 @@ export class Stage {
       this.shards.setMatrixAt(s.index, m)
     }
     this.shards.instanceMatrix.needsUpdate = true
-    if (this.shardState.every((s) => s.age > s.life)) this.clearShards()
+    if (this.shardState.every((s) => (s.pull ? s.age > s.pull.at + s.pull.s : s.age > s.life))) this.clearShards()
     return true
   }
 
@@ -1181,36 +1248,76 @@ export class Stage {
   }
 
   /**
-   * Won: the head stretched and pulled into the black hole, the camera closing in on it, and the black hole
-   * growing till it has swallowed the whole screen. The next level comes out of it (see arrive).
+   * Won: the ground shakes loose; the head and then the whole board, torn into pieces nearest first, swirl round
+   * and into the black hole, faster and faster; the camera closes in on it, and it grows till it has swallowed
+   * the whole screen. The next level comes out of it (see arrive).
    */
   private win(dir: Direction) {
     this.won = true
     this.changing = true
     this.o.onSound?.('win')
+    this.o.onSound?.('quake')
+    this.shake(0.3, 600)
+    const h = this.hole.position
+    const at = new THREE.Vector3()
+    // The head, first, round and in, stretched along its way.
     const [dx, dz] = DIRECTIONS[dir]
-    const from = this.head.position.clone()
-    const into = this.hole.position.clone()
-    // Spaghettified: long along the way in, thin across it, spinning as it goes.
-    this.animate(700, (k) => {
-      const e = easeInOut(k)
-      this.head.position.lerpVectors(from, into, e)
-      const long = 1 + e * 2.2
-      const thin = Math.max(0.02, 1 - e)
-      this.head.scale.set(Math.abs(dx) ? long * thin : thin, thin, Math.abs(dz) ? long * thin : thin)
-      this.head.rotation.y += 0.25 * e
+    const from = this.head.position.clone().sub(h)
+    const head: Pull = { r: Math.max(CELL * 0.8, Math.hypot(from.x, from.z)), a: Math.hypot(from.x, from.z) > 1 ? Math.atan2(from.z, from.x) : Math.atan2(-dz, -dx), y: from.y, lift: CELL * 0.6, at: 0, s: 1, out: false }
+    this.animate(1000, (k) => {
+      const size = pulled(head, k, at)
+      // (Out of where it is onto its way round, first.)
+      this.head.position.copy(from).lerp(at, Math.min(1, k * 4)).add(h)
+      const long = 1 + k * 1.8
+      const thin = Math.max(0.02, size)
+      this.head.scale.set(thin, thin, long * thin)
+      // (Facing along its way round.)
+      this.head.rotation.y = -(head.a + Math.PI * 2 * 1.3 * Math.pow(k, 2.2))
     }, () => (this.head.visible = false))
-    // The camera closes in on it, and it grows, faster and faster, over everything.
+    // The board, nearest first: each column's top torn into pieces and what was on it lifted off, the rest of it
+    // dropping away below.
+    let last = 0
+    for (const { c, ms } of this.pullOrder()) {
+      const delay = 150 + ms
+      this.wait(delay, () => {
+        const took = this.pullColumn(c, 0, false)
+        for (const o of [...c.group.children]) {
+          if (o === c.body) continue
+          this.scene.attach(o)
+          const p = o.position.clone().sub(h)
+          const f: Pull = { r: Math.hypot(p.x, p.z), a: Math.atan2(p.z, p.x), y: p.y, lift: CELL * 0.8, at: 0, s: took, out: false }
+          const spin = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.3)
+          const s0 = o.scale.clone()
+          this.animate(took * 1000, (k) => {
+            const size = pulled(f, k, at)
+            o.position.copy(at).add(h)
+            o.rotation.x += spin.x
+            o.rotation.y += spin.y
+            o.rotation.z += spin.z
+            o.scale.copy(s0).multiplyScalar(Math.max(1e-4, size))
+          }, () => {
+            this.scene.remove(o)
+            if (o instanceof THREE.Mesh) o.geometry.dispose()
+          })
+        }
+        const y0 = c.group.position.y - TORN_DEPTH
+        c.group.position.y = y0
+        this.animate(900, (k) => (c.group.position.y = y0 - CELL * 8 * k * k), () => (c.group.visible = false))
+      })
+      last = Math.max(last, delay)
+    }
+    const allIn = last + PULL_MS * 1.15 + 180
+    // The camera closes in on it, and it grows, faster and faster, over everything, once (nearly) all is in.
     this.setFocus(this.hole.position)
     this.urgency = 0
-    this.animate(1300, (k) => {
+    this.animate(allIn, (k) => {
       this.focusK = easeInOut(k)
       this.zoom = 1 + easeInOut(k) * (SWALLOW_ZOOM - 1)
     })
-    this.wait(650, () => {
+    this.wait(allIn - 250, () => {
       this.overAll(true)
       const full = this.screenFilling() * SWALLOW_ZOOM
-      this.animate(1000, (k) => this.hole.scale.setScalar(Math.pow(full, k * k * k)), () => {
+      this.animate(850, (k) => this.hole.scale.setScalar(Math.pow(full, k * k * k)), () => {
         this.arriving = true
         this.changing = false
         this.o.onRest?.({ moves: this.moves, won: true })
@@ -1218,7 +1325,11 @@ export class Stage {
     })
   }
 
-  /** The next level coming out of the black hole: the screen all black hole, shrinking back down to the exit's cube, the board round it. */
+  /**
+   * The next level coming out of the black hole, as the last went in played backwards: the screen all black hole,
+   * shrinking back down to the exit's cube, then the board swirling out of it, pieces settling into columns,
+   * farthest first, the columns rising up under them.
+   */
   private arrive() {
     const b = this.board!
     this.arriving = false
@@ -1238,15 +1349,48 @@ export class Stage {
     const full = this.screenFilling()
     this.hole.scale.setScalar(full)
     this.o.onSound?.('appear')
-    this.animate(1100, (k) => this.hole.scale.setScalar(Math.pow(full, Math.pow(1 - k, 2.2))), () => {
-      this.hole.scale.setScalar(1)
-      this.overAll(false)
+    const SHRINK_MS = 800
+    // (Among the rest again while still a little bigger than it will be: a column in front of it then hides it bit by bit.)
+    let among = false
+    this.animate(SHRINK_MS, (k) => {
+      const scale = Math.pow(full, Math.pow(1 - k, 2.2))
+      this.hole.scale.setScalar(scale)
+      if (!among && scale < 2.5) {
+        among = true
+        this.overAll(false)
+      }
+    }, () => this.hole.scale.setScalar(1))
+    // The board out of it: each column's top as pieces, landing on what is left of it as it comes up from below.
+    const order = this.pullOrder()
+    const end = TEARING_MS + PULL_MS * 1.15 + 180
+    for (const { c } of order) c.group.visible = false
+    this.wait(SHRINK_MS - 150, () => {
+      this.o.onSound?.('quake')
+      for (const { c, ms } of order) {
+        const lands = end - ms
+        const took = this.pullColumn(c, (lands - PULL_MS * 1.15 - 180) / 1000, true)
+        const y = c.group.position.y
+        const props = c.group.children.filter((o) => o !== c.body)
+        for (const o of props) o.visible = false
+        // (What is left of it under the pieces, up out of the haze to meet them.)
+        const rise = Math.min(600, lands)
+        this.animate(rise, (k) => {
+          c.group.visible = true
+          c.group.position.y = y - TORN_DEPTH - CELL * 8 * (1 - k) * (1 - k)
+        }, () => {
+          c.group.position.y = y - TORN_DEPTH
+        }, took * 1000 - rise)
+        this.wait(took * 1000, () => {
+          c.group.position.y = y
+          for (const o of props) o.visible = true
+        })
+      }
     })
-    this.animate(1500, (k) => {
+    this.animate(SHRINK_MS + end, (k) => {
       this.focusK = 1 - easeInOut(k)
       this.zoom = SWALLOW_ZOOM - easeInOut(k) * (SWALLOW_ZOOM - 1)
     })
-    this.wait(1250, () => this.drop(b.start))
+    this.wait(SHRINK_MS - 150 + end, () => this.drop(b.start))
   }
 
   /** The level begun again. */
@@ -1591,6 +1735,7 @@ export class Stage {
       this.headBody.material = this.headMats
     }
     // The black hole turning, pulling its bits of light in, hungrier as time runs out.
+    if (this.holeGlow < 1 || this.holeLight.intensity === 0) this.lightWorld()
     const u = this.holeMaterial.uniforms
     u.uTime.value = now / 1000
     u.uAspect.value = this.size.w / this.size.h
