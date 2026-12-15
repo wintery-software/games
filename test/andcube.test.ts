@@ -3,8 +3,9 @@
 
 import { describe, expect, test } from 'vitest'
 
-import { measure, move, readLevel, solve } from '@/puzzles/andcube/game'
+import { START_STATE, act, heightOf, lavaLevel, measure, move, readLevel, solve, turned } from '@/puzzles/andcube/game'
 import { LEVELS } from '@/puzzles/andcube/levels'
+import { CHAPTER_LEVELS } from '@/puzzles/andcube/worlds'
 
 describe('a move', () => {
   test('slides on to the column before a higher one', () => {
@@ -41,6 +42,94 @@ describe('a move', () => {
   })
 })
 
+describe('the tiles', () => {
+  test('an arrow turns the cube its way', () => {
+    const b = readLevel({ rows: ['000', '.00', '.00'], tiles: ['.v.', '...', '...'], start: [0, 0], exit: [2, 2] })
+    const m = move(b, b.start, 0)
+    expect(m.outcome).toBe('fell')
+    const b2 = readLevel({ rows: ['000', '.01', '.00'], tiles: ['.v.', '...', '...'], start: [0, 0], exit: [1, 2] })
+    expect(move(b2, b2.start, 0).outcome).toBe('won')
+  })
+
+  test('a brake stops it on it', () => {
+    const b = readLevel({ rows: ['0000'], tiles: ['.o..'], start: [0, 0], exit: [3, 0] })
+    expect(move(b, b.start, 0)).toMatchObject({ outcome: 'stopped', end: 1 })
+  })
+
+  test('a spring throws it up a step, and on', () => {
+    const b = readLevel({ rows: ['00111'], tiles: ['.j...'], start: [0, 0], exit: [4, 0] })
+    expect(move(b, b.start, 0).outcome).toBe('won')
+    const tooHigh = readLevel({ rows: ['0022'], tiles: ['.j..'], start: [0, 0], exit: [3, 0] })
+    expect(move(tooHigh, tooHigh.start, 0)).toMatchObject({ outcome: 'stopped', end: 1 })
+  })
+
+  test('a portal sends it to its other, and on the same way', () => {
+    const b = readLevel({ rows: ['000.', '....', '0001'], tiles: ['.a..', '....', 'a...'], start: [0, 0], exit: [2, 2] })
+    expect(move(b, b.start, 0).outcome).toBe('won')
+  })
+
+  test('a switch flips the gates', () => {
+    const b = readLevel({ rows: ['00000'], tiles: ['.s.G.'], start: [0, 0], exit: [4, 0] })
+    expect(heightOf(b, 3, START_STATE)).toBe(1)
+    const m = move(b, b.start, 0)
+    expect(m.outcome).toBe('won')
+    expect(m.state.flipped).toBe(true)
+  })
+
+  test('a cracked column falls away once the cube is off it', () => {
+    const b = readLevel({ rows: ['0001'], tiles: ['.c..'], start: [0, 0], exit: [3, 0] })
+    const there = move(b, b.start, 0)
+    expect(there).toMatchObject({ outcome: 'stopped', end: 2 })
+    expect(there.state.fallen.has(1)).toBe(true)
+    expect(move(b, there.end, 2, there.state).outcome).toBe('fell')
+  })
+})
+
+describe('the hazards', () => {
+  test('a column under the lava is none to stand on', () => {
+    const b = readLevel({ rows: ['1101'], start: [0, 0], exit: [3, 0], lava: [1, 0] })
+    expect(move(b, b.start, 0).outcome).toBe('fell')
+  })
+
+  test('the lava rises a step every so many moves, taking the head on a column it covers', () => {
+    const b = readLevel({ rows: ['1112', '1...', '2...'], start: [0, 0], exit: [3, 0], lava: [1, 1] })
+    expect(lavaLevel(b, START_STATE)).toBe(1)
+    // One move down to the foot of the high column: the lava up to height 2 after it, over the column the head is on.
+    const m = move(b, b.start, 1)
+    expect(m.steps.map((s) => s.kind)).toContain('rise')
+    expect(m.outcome).toBe('fell')
+  })
+
+  test('an earthquake every so many moves raises the quake columns down and lowers those up', () => {
+    const b = readLevel({ rows: ['00001', '00000'], tiles: ['..q..', '.....'], start: [0, 0], exit: [4, 1], quake: 1 })
+    // Over the quake column while it is down, to the wall: one move, and the earthquake after it.
+    const there = move(b, b.start, 0)
+    expect(there).toMatchObject({ outcome: 'stopped', end: 3 })
+    expect(there.steps.map((s) => s.kind)).toContain('quake')
+    expect(heightOf(b, 2, there.state)).toBe(1)
+    // Now it stands in the way.
+    expect(move(b, there.end, 2, there.state).outcome).toBe('blocked')
+  })
+})
+
+describe('the view', () => {
+  // Seen from the corner the first view is from, a top one step down and one further in on both ways lies where
+  // the nearer one's would: off the edge at (2, 0) height 1, the column at (3, 1) height 0 looks next to it.
+  const level = { rows: ['11...', '...01', '...0.'], start: [0, 0] as [number, number], exit: [3, 2] as [number, number] }
+
+  test('a way it makes is taken: off the edge onto what looks next to it', () => {
+    const b = readLevel(level)
+    const m = move(b, b.start, 0)
+    expect(m).toMatchObject({ outcome: 'stopped', end: 3 + 1 * 5 })
+    expect(m.touched.has('seen')).toBe(true)
+  })
+
+  test('turned away, the way is gone', () => {
+    const b = readLevel(level)
+    expect(move(b, b.start, 0, turned(START_STATE, 1)).outcome).toBe('fell')
+  })
+})
+
 describe('the levels', () => {
   test('each can be passed, in the fewest moves it says', () => {
     for (const [i, level] of LEVELS.entries()) {
@@ -54,17 +143,24 @@ describe('the levels', () => {
     for (const level of LEVELS) {
       const b = readLevel(level)
       let at = b.start
+      let state = START_STATE
       const way = solve(b)!
       way.forEach((d, n) => {
-        const m = move(b, at, d)
+        const m = act(b, at, d, state)
         expect(m.outcome).toBe(n === way.length - 1 ? 'won' : 'stopped')
         at = m.end
+        state = m.state
       })
     }
   })
 
-  test('they get no easier', () => {
+  test('each chapter gets no easier, and the last level is the hardest of all', () => {
     const fewest = LEVELS.map((l) => measure(readLevel(l)).fewest)
-    for (let i = 1; i < fewest.length; i++) expect(fewest[i], `level ${i + 1}`).toBeGreaterThanOrEqual(fewest[i - 1])
+    for (let i = 1; i < fewest.length; i++) if (i % CHAPTER_LEVELS) expect(fewest[i], `level ${i + 1}`).toBeGreaterThanOrEqual(fewest[i - 1])
+    expect(Math.max(...fewest)).toBe(fewest[fewest.length - 1])
+  })
+
+  test('the last chapter is against the clock', () => {
+    LEVELS.forEach((l, i) => expect(!!l.seconds, `level ${i + 1}`).toBe(i >= LEVELS.length - CHAPTER_LEVELS))
   })
 })
