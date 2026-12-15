@@ -10,8 +10,8 @@
 //
 // The moves play out here as game.ts says they go, with the camera's part in them: the board flies in as a
 // level begins, the picture shakes as the head knocks into a column or lands, and closes in on the black hole
-// as the head is pulled into it, the board after it. A head lost breaks the board up into little cubes that fly
-// apart and fade, and the level comes in again.
+// as the head is pulled into it, the board after it. A head that goes over the edge screams as it falls, all of
+// it fading away as it does, and the level comes in again.
 
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
@@ -42,7 +42,7 @@ const FOOT_Y = -10 * CELL
 const ISO_ELEVATION_RAD = Math.asin(1 / Math.sqrt(3))
 /** How far the camera stands from the board's middle (no perspective: only so that all of it is in front). */
 const CAMERA_DISTANCE = 20000
-/** The little cubes a board breaks into: their side, and the most there are at once. */
+/** The little cubes a cracked column breaks into: their side, and the most there are at once. */
 const SHARD = 44
 const SHARDS_MAX = 1600
 /** The black hole: its core's side, its disk's inner and outer radii. */
@@ -55,14 +55,14 @@ const PORTAL_COLORS = ['#38bdf8', '#e879f9']
 /** Where the board's middle is: the pictured part of the screen, CSS px from each edge. */
 export type Insets = { top: number; right: number; bottom: number; left: number }
 
-export type Sound = 'slide' | 'impact' | 'land' | 'fall' | 'burn' | 'shatter' | 'win' | 'portal' | 'spring' | 'switch' | 'crack' | 'quake' | 'rise' | 'brake' | 'arrow' | 'seen' | 'turn' | 'appear' | 'undo' | 'tick'
+export type Sound = 'slide' | 'impact' | 'land' | 'fall' | 'burn' | 'shatter' | 'win' | 'portal' | 'spring' | 'switch' | 'crack' | 'quake' | 'rise' | 'brake' | 'arrow' | 'seen' | 'turn' | 'appear' | 'tick' | 'scream'
 
 export type StageOptions = {
   insets?: () => Insets
   still?: boolean
   /** A move began (`moves`: how many the level has taken now, undone ones not counted). */
   onMove?: (m: Move, moves: number) => void
-  /** The head is at rest, after a move or an undo; `won` once the black hole has taken the board. */
+  /** The head is at rest, after a move; `won` once the black hole has taken the board. */
   onRest?: (state: { moves: number; won: boolean }) => void
   /** A level came in (begun, or begun again after a loss): the clock starts. */
   onBegin?: () => void
@@ -273,16 +273,15 @@ export class Stage {
 
   // The little cubes.
   private shards: THREE.InstancedMesh
-  private headShards: THREE.InstancedMesh
-  private shardState: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; life: number; age: number; size: number; head: boolean; index: number }[] = []
-  private shardFade: { t0: number; ms: number } | null = null
+  private shardState: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; life: number; age: number; size: number; index: number }[] = []
 
   // Play.
   private board: Board | null = null
   private level: Level | null = null
   private state: State = START_STATE
   private at = 0
-  private history: { at: number; state: State }[] = []
+  /** The moves made since the level came in. */
+  private moves = 0
   private won = false
   private legs: Leg[] = []
   private legAt = -1
@@ -382,18 +381,12 @@ export class Stage {
     this.head.add(this.headBody)
     this.scene.add(this.head)
 
-    // The little cubes a board breaks into, and the head's (its pixels').
-    this.materials.shard.transparent = true
+    // The little cubes a cracked column breaks into, and the chips off a column hit.
     this.shards = new THREE.InstancedMesh(worldUV(new THREE.BoxGeometry(SHARD, SHARD, SHARD), new THREE.Vector3()), this.materials.shard, SHARDS_MAX)
     this.shards.count = 0
     this.shards.castShadow = true
     this.shards.frustumCulled = false
-    const headShardMat = new THREE.MeshStandardMaterial({ roughness: 0.6, transparent: true })
-    this.headShards = new THREE.InstancedMesh(new THREE.BoxGeometry(CUBE / 4, CUBE / 4, CUBE / 4), headShardMat, 64)
-    this.headShards.count = 0
-    this.headShards.frustumCulled = false
-    this.headShards.castShadow = true
-    this.scene.add(this.shards, this.headShards)
+    this.scene.add(this.shards)
 
     this.post = new Post(this.gl, this.scene, this.camera, renderingTuning.values, o.still)
     const tune = (k: RenderingKey | keyof typeof T.values) => {
@@ -436,7 +429,6 @@ export class Stage {
     this.materials.quake.metalness = 0
     this.materials.quake.clearcoat = 0
     set(this.materials.shard, s)
-    this.materials.shard.transparent = true
 
     const env = this.pmrem.fromScene(skyScene(w), 0.02).texture
     this.scene.environment?.dispose()
@@ -528,7 +520,7 @@ export class Stage {
     const b = readLevel(level)
     this.board = b
     this.state = { ...START_STATE, view: this.state.view }
-    this.history = []
+    this.moves = 0
     this.won = false
     this.next = null
     this.legs = []
@@ -704,7 +696,7 @@ export class Stage {
     this.changing = true
     this.head.visible = false
     this.hole.scale.setScalar(0.001)
-    const mats = [this.materials.column, this.materials.cracked, this.materials.quake, this.materials.gate]
+    const mats = this.boardMaterials()
     for (const m of mats) {
       m.transparent = true
       m.opacity = 0
@@ -754,6 +746,11 @@ export class Stage {
     this.at = cell
     this.head.visible = true
     this.head.scale.setScalar(1)
+    this.head.rotation.set(0, this.facing, 0)
+    for (const m of [...this.headMats, this.faceOpen, this.faceBlink]) {
+      m.transparent = false
+      m.opacity = 1
+    }
     this.head.position.copy(from)
     // Facing the camera, near enough.
     this.faceWay(this.towardCamera(), true)
@@ -772,7 +769,7 @@ export class Stage {
 
   private rest() {
     if (this.changing) return
-    this.o.onRest?.({ moves: this.history.length, won: false })
+    this.o.onRest?.({ moves: this.moves, won: false })
     if (this.next !== null && !this.won) {
       const a = this.next
       this.next = null
@@ -780,7 +777,7 @@ export class Stage {
     }
   }
 
-  /** Lost: the head gone into the void or the lava, or the time up. The board breaks up into little cubes that fly apart and fade, and comes in again. */
+  /** Lost: the time up, or begun again. The board fades away, and comes in again. */
   lose() {
     if (!this.board || this.changing || this.won) return
     this.legs = []
@@ -789,27 +786,33 @@ export class Stage {
   }
 
   private lost() {
+    this.fadeAway(700)
+    this.wait(800, () => this.begin())
+  }
+
+  /** The board, the black hole and the head fading away (a level lost), over `ms`. */
+  private fadeAway(ms: number) {
     this.changing = true
     this.next = null
-    this.o.onSound?.('shatter')
-    this.shake(1, 500)
-    this.animate(900, (k) => (this.zoom = 1 - 0.08 * easeOut(k)))
-    for (const c of this.columns.values()) {
-      if (!c.group.visible) continue
-      this.breakColumn(c, true)
-    }
-    if (this.head.visible) this.breakHead()
-    this.hole.visible = true
-    this.animate(500, (k) => this.hole.scale.setScalar(Math.max(0.001, 1 - k)))
-    this.shardFade = { t0: performance.now() + 500, ms: 700 }
-    this.wait(1300, () => {
-      this.zoom = 1
-      this.begin()
+    const mats = [...this.boardMaterials(), ...this.headMats, this.faceOpen, this.faceBlink]
+    for (const m of mats) m.transparent = true
+    this.animate(ms, (k) => {
+      for (const m of mats) m.opacity = 1 - easeInOut(k)
+      this.hole.scale.setScalar(Math.max(0.001, 1 - easeInOut(k)))
     })
   }
 
-  /** A column broken into little cubes: flung apart (the board breaking up), or only falling (a cracked one gone). */
-  private breakColumn(c: Column, fling: boolean) {
+  /** The materials of what stands on the board: the columns' and their tiles'. */
+  private boardMaterials() {
+    const mats = new Set<THREE.Material>()
+    this.boardGroup.traverse((o) => {
+      if (o instanceof THREE.Mesh) for (const m of [o.material].flat()) mats.add(m)
+    })
+    return [...mats]
+  }
+
+  /** A cracked column gone: broken into little cubes, falling. */
+  private breakColumn(c: Column) {
     c.group.visible = false
     const top = c.group.position.clone()
     const rnd = Math.random
@@ -820,60 +823,21 @@ export class Stage {
       for (let i = 0; i < across; i++)
         for (let j = 0; j < across; j++) {
           const p = new THREE.Vector3(top.x - (CELL - GAP) / 2 + step * (i + 0.5), y, top.z - (CELL - GAP) / 2 + step * (j + 0.5))
-          const out = new THREE.Vector3(p.x, 0, p.z).normalize()
-          const v = fling
-            ? out.multiplyScalar(0.3 + rnd() * 0.9).add(new THREE.Vector3((rnd() - 0.5) * 0.6, 0.4 + rnd() * 1.1 + (y - bottom) / (CELL * 6), (rnd() - 0.5) * 0.6))
-            : new THREE.Vector3((rnd() - 0.5) * 0.15, -0.05 - rnd() * 0.2, (rnd() - 0.5) * 0.15)
-          this.addShard(p, v, false, 0, fling ? 1.6 : 1.4)
+          this.addShard(p, new THREE.Vector3((rnd() - 0.5) * 0.15, -0.05 - rnd() * 0.2, (rnd() - 0.5) * 0.15), 1.4)
         }
   }
 
-  /** The head broken into its pixels, a cube of them four on a side. */
-  private breakHead() {
-    this.head.visible = false
-    const colors = this.headPixels()
-    let n = 0
-    for (let x = 0; x < 4; x++)
-      for (let y = 0; y < 4; y++)
-        for (let z = 0; z < 4; z++) {
-          const p = this.head.position.clone().add(new THREE.Vector3((x - 1.5) * (CUBE / 4), (y - 1.5) * (CUBE / 4), (z - 1.5) * (CUBE / 4)))
-          const v = new THREE.Vector3(x - 1.5, y - 1.5 + 2, z - 1.5).multiplyScalar(0.25 + Math.random() * 0.2)
-          this.headShards.setColorAt(n, colors[Math.min(colors.length - 1, n)])
-          this.addShard(p, v, true, n++, 1.6)
-        }
-    if (this.headShards.instanceColor) this.headShards.instanceColor.needsUpdate = true
-  }
-
-  /** A colour for each of the head's little cubes: the skin's colours, the hair's above. */
-  private headPixels() {
-    const s = DEFAULT_SKIN
-    const out: THREE.Color[] = []
-    for (let x = 0; x < 4; x++)
-      for (let y = 0; y < 4; y++)
-        for (let z = 0; z < 4; z++) {
-          const ch = y >= 3 || (y >= 2 && z === 0) ? 'h' : y === 1 && z === 3 && (x === 1 || x === 2) ? 'e' : 's'
-          out.push(new THREE.Color(s.colors[ch] ?? '#888'))
-        }
-    return out
-  }
-
-  private addShard(p: THREE.Vector3, v: THREE.Vector3, head: boolean, index: number, life: number) {
-    if (!head && this.shards.count >= SHARDS_MAX) return
-    const i = head ? index : this.shards.count++
-    if (head) this.headShards.count = Math.max(this.headShards.count, index + 1)
-    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size: 0.75 + Math.random() * 0.45, head, index: i })
+  private addShard(p: THREE.Vector3, v: THREE.Vector3, life: number) {
+    if (this.shards.count >= SHARDS_MAX) return
+    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size: 0.75 + Math.random() * 0.45, index: this.shards.count++ })
   }
 
   private clearShards() {
     this.shardState = []
     this.shards.count = 0
-    this.headShards.count = 0
-    this.shardFade = null
-    this.materials.shard.opacity = 1
-    ;(this.headShards.material as THREE.MeshStandardMaterial).opacity = 1
   }
 
-  private stepShards(dt: number, now: number) {
+  private stepShards(dt: number) {
     if (!this.shardState.length) return false
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
@@ -887,15 +851,9 @@ export class Stage {
       s.r.z += s.w.z * dt
       const k = Math.max(0, 1 - Math.max(0, s.age - s.life * 0.6) / (s.life * 0.4))
       m.compose(s.p, q.setFromEuler(s.r), new THREE.Vector3().setScalar(s.size * k + 1e-4))
-      ;(s.head ? this.headShards : this.shards).setMatrixAt(s.index, m)
+      this.shards.setMatrixAt(s.index, m)
     }
     this.shards.instanceMatrix.needsUpdate = true
-    this.headShards.instanceMatrix.needsUpdate = true
-    if (this.shardFade) {
-      const k = Math.min(1, Math.max(0, (now - this.shardFade.t0) / this.shardFade.ms))
-      this.materials.shard.opacity = 1 - k
-      ;(this.headShards.material as THREE.MeshStandardMaterial).opacity = 1 - k
-    }
     if (this.shardState.every((s) => s.age > s.life)) this.clearShards()
     return true
   }
@@ -928,8 +886,8 @@ export class Stage {
       this.bump(a)
       return
     }
-    this.history.push({ at: this.at, state: this.state })
-    this.o.onMove?.(m, this.history.length)
+    this.moves++
+    this.o.onMove?.(m, this.moves)
     this.o.onSound?.('slide')
     this.faceWay(a)
     const before = this.state
@@ -982,7 +940,7 @@ export class Stage {
           ev(() => {
             const c = this.columns.get(cell)
             this.o.onSound?.('crack')
-            if (c) this.breakColumn(c, false)
+            if (c) this.breakColumn(c)
           })
           return
         }
@@ -1020,8 +978,13 @@ export class Stage {
           const to = this.headAt(s.x, s.z, s.y)
           if (s.y <= -VOID_DEPTH + 1) {
             const burning = !!this.lava
-            legs.push({ from, to: burning ? new THREE.Vector3(from.x, this.lavaY - CUBE, from.z) : to, ms: burning ? 700 : 900, kind: burning ? 'burn' : 'fall' })
-            this.o.onSound?.(burning ? 'burn' : 'fall')
+            // Over the edge: a scream as it goes, and all of it fading away as it falls.
+            ev(() => {
+              this.o.onSound?.(burning ? 'burn' : 'fall')
+              this.o.onSound?.('scream')
+              this.fadeAway(900)
+            })
+            legs.push({ from, to: burning ? new THREE.Vector3(from.x, this.lavaY - CUBE, from.z) : to, ms: burning ? 800 : 1000, kind: burning ? 'burn' : 'fall' })
           } else {
             const fall = Math.max(0.2, (from.y - to.y) / CELL)
             const last = i === m.steps.length - 1 || m.steps.slice(i + 1).every((x) => x.kind !== 'slide' && x.kind !== 'drop' && x.kind !== 'hop')
@@ -1047,7 +1010,7 @@ export class Stage {
     this.play(legs, () => {
       if (m.outcome === 'fell') {
         this.state = m.state
-        this.lost()
+        this.wait(100, () => this.begin())
         return
       }
       this.at = m.end
@@ -1081,8 +1044,7 @@ export class Stage {
     this.shake(k * 0.6, 260)
     this.squashOn(new THREE.Vector3(dx, 0, dz), 0.28 * k)
     const p = this.head.position.clone().add(new THREE.Vector3((dx * CUBE) / 2, -CUBE * 0.1, (dz * CUBE) / 2))
-    for (let i = 0; i < 6 * k; i++) this.addShard(p.clone(), new THREE.Vector3(-dx * 0.3 + (Math.random() - 0.5) * 0.5, 0.4 + Math.random() * 0.5, -dz * 0.3 + (Math.random() - 0.5) * 0.5), false, 0, 0.7)
-    this.materials.shard.opacity = 1
+    for (let i = 0; i < 6 * k; i++) this.addShard(p.clone(), new THREE.Vector3(-dx * 0.3 + (Math.random() - 0.5) * 0.5, 0.4 + Math.random() * 0.5, -dz * 0.3 + (Math.random() - 0.5) * 0.5), 0.7)
     // The column hit, jolted.
     const c = this.columns.get(this.cellAhead(dir))
     if (c) {
@@ -1205,24 +1167,9 @@ export class Stage {
         this.focusK = 0
         this.zoom = 1
         this.changing = false
-        this.o.onRest?.({ moves: this.history.length, won: true })
+        this.o.onRest?.({ moves: this.moves, won: true })
       }, 1250)
     })
-  }
-
-  /** The head back where it was a move ago, the board as it was then (the view as it is). */
-  undo() {
-    if (!this.board || this.busy || this.won || !this.history.length) return
-    const back = this.history.pop()!
-    const from = this.head.position.clone()
-    this.state = { ...back.state, view: this.state.view }
-    this.at = back.at
-    const to = this.headOn(back.at)
-    this.next = null
-    this.o.onSound?.('undo')
-    this.settle(300)
-    this.setLava(false)
-    this.play([{ from, to, ms: 260, kind: 'arc' }], () => this.rest())
   }
 
   /** The level begun again. */
@@ -1498,7 +1445,7 @@ export class Stage {
     }
     this.anims = [...going, ...this.anims]
     if (this.legs.length || this.after) this.stepHead(now)
-    this.stepShards(dt, now)
+    this.stepShards(dt)
     this.idle(now, dt)
     this.frame(now)
     this.post.render()

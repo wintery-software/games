@@ -145,7 +145,6 @@ export function playSound(kind: Sound, k = 1) {
       break
     case 'fall':
       // Down and away, the wind past it.
-      tone(c, ch, { at, ms: 1100, hz: 700, toHz: 90, gain: 0.12, type: 'triangle', verb: 0.6 })
       burst(c, ch, { at, ms: 1100, hz: 1800, toHz: 300, q: 1.4, gain: 0.18, attack: 0.15, verb: 0.4 })
       break
     case 'burn':
@@ -210,9 +209,53 @@ export function playSound(kind: Sound, k = 1) {
       burst(c, ch, { at, ms: 900, hz: 200, toHz: 3000, q: 0.6, gain: 0.1, attack: 0.6, verb: 0.6 })
       tone(c, ch, { at: at + 0.6, ms: 700, hz: 60, toHz: 45, gain: 0.3, verb: 0.5 })
       break
-    case 'undo':
-      burst(c, ch, { at, ms: 260, hz: 2000, toHz: 600, q: 0.7, gain: 0.08, attack: 0.08, verb: 0.3 })
+    case 'scream': {
+      // Over the edge: a voice crying out “啊——”, high and falling away below. A buzz through the three formants of an
+      // open “ah”, its pitch shaking and dropping, darker and quieter as it goes down out of sight.
+      const ms = 1900
+      const end = at + ms / 1000
+      const voice = c.createOscillator()
+      voice.type = 'sawtooth'
+      voice.frequency.setValueAtTime(560, at)
+      voice.frequency.linearRampToValueAtTime(640, at + 0.18)
+      voice.frequency.exponentialRampToValueAtTime(170, end)
+      const shake = c.createOscillator()
+      shake.frequency.value = 6.5
+      const shakeDepth = c.createGain()
+      shakeDepth.gain.value = 22
+      shake.connect(shakeDepth).connect(voice.frequency)
+      const away = c.createBiquadFilter()
+      away.type = 'lowpass'
+      away.frequency.setValueAtTime(6000, at)
+      away.frequency.exponentialRampToValueAtTime(700, end)
+      const level = c.createGain()
+      level.gain.setValueAtTime(0.0001, at)
+      level.gain.exponentialRampToValueAtTime(0.5, at + 0.07)
+      level.gain.setValueAtTime(0.5, at + 0.5)
+      level.gain.exponentialRampToValueAtTime(0.0001, end)
+      const sum = c.createGain()
+      for (const [hz, q, g] of [
+        [820, 7, 1],
+        [1180, 9, 0.6],
+        [2850, 12, 0.3],
+      ]) {
+        const f = c.createBiquadFilter()
+        f.type = 'bandpass'
+        f.frequency.value = hz
+        f.Q.value = q
+        const fg = c.createGain()
+        fg.gain.value = g * 3
+        voice.connect(f).connect(fg).connect(sum)
+      }
+      sum.connect(away).connect(level).connect(out(c, ch, 0.7))
+      voice.start(at)
+      shake.start(at)
+      voice.stop(end + 0.05)
+      shake.stop(end + 0.05)
+      // Breath in it.
+      burst(c, ch, { at, ms: ms * 0.8, hz: 1400, toHz: 600, q: 1.5, gain: 0.05, attack: 0.05, verb: 0.6 })
       break
+    }
     case 'tick':
       tone(c, ch, { at, ms: 60, hz: 1800, gain: 0.08 * k + 0.04, type: 'square', verb: 0.2 })
       break
