@@ -665,7 +665,8 @@ export default function Doudizhu() {
             onLayout={setHandHeight}
             seat={seat}
             // Held sideways: the screen's height, between the others' column (right of the bar's) and the controls'.
-            top={() => (isLandscapePhone() ? 8 : (strip.current?.getBoundingClientRect().bottom ?? 120) + 74)}
+            // (Upright on a phone, the three cards' pill under the others' row: see shownPill.)
+            top={() => (isLandscapePhone() ? 8 : (strip.current?.getBoundingClientRect().bottom ?? 120) + (window.innerWidth < 640 ? 74 : 12))}
             bottom={() => (isLandscapePhone() ? 0 : CONTROLS)}
             // Held sideways, clear of the bar's column and the controls', and of the room each of the others' tags
             // takes beside their hand, less the table's rim it may lie over; the same through the deal (the three

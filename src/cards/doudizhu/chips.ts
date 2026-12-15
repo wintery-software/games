@@ -16,7 +16,7 @@ import { chipSound } from '../sound'
 import { fromStack, stackHeight, type Project, type Stack } from '../stackTap'
 
 /** Where 底分 lies: on the far side of the table, past the three cards and the pile (mm). */
-const POT: [number, number] = [0, -345]
+export const POT: [number, number] = [0, -345]
 /** The most chips in one stack of 底分, and of the player's own, before another is begun beside it. */
 const STACK = 20
 /** From one of the player's stacks to the next (mm), across and back. */

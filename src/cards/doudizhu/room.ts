@@ -13,7 +13,7 @@ import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
 import { CARD_H, CARD_W, CHIP_D, courtsLoaded } from '../art'
-import { DoudizhuChips, type Side } from './chips'
+import { DoudizhuChips, POT, type Side } from './chips'
 import { FELT, buildDoudizhuTable } from './props'
 import { doudizhuTuning } from './tuning'
 import { type Card } from '../deck'
@@ -53,7 +53,7 @@ const HELD_STEP = 13
  * the sides (x, and the middle of their fan, z). The player's own play is in front of their hand (see mineZ).
  */
 const LAYOUTS = {
-  wide: { play: [[285, 0], [-285, 0]] as [number, number][], held: [372, 0] as [number, number] },
+  wide: { play: [[285, -30], [-285, -30]] as [number, number][], held: [372, -30] as [number, number] },
   tall: { play: [[195, 20], [-195, 20]] as [number, number][], held: [282, 55] as [number, number] },
 }
 /** The player's own play: this far (CSS px) over the hand and the controls over it, on the baize. */
@@ -496,21 +496,25 @@ export class DoudizhuRoom {
     cam.aspect = w / h
     cam.clearViewOffset()
     const top = Math.min(this.inset(this.o.top), h * 0.3)
-    const bottom = Math.min(this.inset(this.o.bottom) + this.handHeight * 0.8, h * 0.6)
+    const wide = this.layout === LAYOUTS.wide
+    // (On a wide picture, down to where the player's own play ends: see mineZ, below.)
+    const bottom = Math.min(this.inset(this.o.bottom) + (wide ? this.handHeight + 6 + MINE_GAP : this.handHeight * 0.8), h * 0.6)
     const { l, w: cw0 } = this.clear
     const across = (cw0 / w) * 1.92
     const yt = 1 - (2 * top) / h
     const yb = -1 + (2 * bottom) / h
     const tall = Math.min(1, Math.max(0, (1.2 - cw0 / h) / 0.6))
     const up = T.elevation + (T.elevationTall - T.elevation) * tall
-    // On a narrow screen, the middle of the table, the others' plays and the edges of their hands; on a wide one, the whole of it.
-    const half = tall > 0.5 ? 345 : FELT + 40
-    const z0 = -FELT - 20
-    const z1 = FELT * 0.55
+    // On a narrow screen, the middle of the table, the others' plays and the edges of their hands. A wide one is
+    // short for its width: only what is played with, as large as it goes, from 底分 at the far side to the near edge
+    // of the player's own play, and across, the others' hands; the rail and the room round it go off the picture.
+    const half = wide ? this.layout.held[0] + CARD_H / 2 + 14 : tall > 0.5 ? 345 : FELT + 40
+    const z0 = wide ? POT[1] - CHIP_D : -FELT - 20
+    const z1 = wide ? 112 : FELT * 0.55
     const target = new THREE.Vector3(0, 0, (z0 + z1) / 2)
     const dir = new THREE.Vector3(0, Math.sin(up), Math.cos(up))
     const pts = [
-      [-half, 0, z0], [half, 0, z0], [-half, 0, z1], [half, 0, z1],
+      [-half, 0, wide ? this.layout.held[1] : z0], [half, 0, wide ? this.layout.held[1] : z0], [-half, 0, z1], [half, 0, z1], [0, 0, z0],
     ].map(([x, y, z]) => new THREE.Vector3(x, y, z))
     let seen = { x1: -1, x2: 1, y1: -1, y2: 1 }
     const fits = (dist: number) => {
