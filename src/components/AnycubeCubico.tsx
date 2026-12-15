@@ -68,7 +68,7 @@ export default function AnycubeCubico({ open, onClose, onChoose }: { open: boole
       <GlassDialogContent className="w-[min(92vw,380px)]">
         <GlassDialogTitle>选择你的 Cubico</GlassDialogTitle>
         {user && <GlassDialogDescription className="tabular-nums">{`筹码 ${user.chips.toLocaleString('zh-CN')}`}</GlassDialogDescription>}
-        <div className="-mx-1 flex max-h-[min(56vh,340px)] flex-col gap-2 overflow-y-auto px-1 py-1 landscape-phone:max-h-[48vh]">
+        <div className="-mx-1 flex max-h-[min(56vh,340px)] flex-col gap-2 overflow-x-hidden overflow-y-auto px-1 py-1 landscape-phone:max-h-[48vh]">
           {SKINS.map((skin) => (
             <div key={skin.id} className="flex h-12 items-center gap-3">
               <Face skin={skin} />

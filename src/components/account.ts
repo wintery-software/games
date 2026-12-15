@@ -185,13 +185,13 @@ export async function refreshAccount() {
 }
 
 /** What the account has bought with its chips (worker/shop.ts), as `<game>/<item>`; none signed out or if it could not be asked. */
-export async function loadOwned(): Promise<string[]> {
+export async function loadOwned(): Promise<string[] | null> {
   if (!state?.user) return []
   try {
     const res = await fetch('/api/shop', { cache: 'no-store' })
-    return res.ok ? ((await res.json()) as { owned: string[] }).owned : []
+    return res.ok ? ((await res.json()) as { owned: string[] }).owned : null
   } catch {
-    return []
+    return null
   }
 }
 
