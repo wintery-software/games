@@ -612,6 +612,9 @@ export default function Gandengyan() {
     />
   )
 
+  /** The paradoxes in force. */
+  const paradoxes = snap && live ? snap.paradoxes?.map((k) => <Pill key={k}>{SKILLS[k].name}</Pill>) : null
+
   const statusItems = (
     <>
       {/* Each a pill of glass, 8 px apart (closer, glass melts into one). */}
@@ -625,8 +628,8 @@ export default function Gandengyan() {
           </div>
         )}
         {snap && live && snap.times > 1 && <Pill className="tabular-nums">×{Math.min(snap.times, CAP)}</Pill>}
-        {/* The paradoxes in force. */}
-        {snap && live && snap.paradoxes?.map((k) => <Pill key={k}>{SKILLS[k].name}</Pill>)}
+        {/* (Upright, under the others' tags: a second row here would lie over the player's own minions.) */}
+        {sideways && paradoxes}
         {chips !== null && <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />}
         {mine !== null && (
           <Pill className="rise tabular-nums">
@@ -785,6 +788,7 @@ export default function Gandengyan() {
             <div className="justify-self-start">{tag(leftSeat, narrow)}</div>
             <div>{tag(acrossSeat, narrow)}</div>
             <div className="justify-self-end">{tag(rightSeat, narrow)}</div>
+            <div className="pointer-events-none absolute inset-x-0 top-full flex justify-center gap-2 pt-2">{paradoxes}</div>
           </div>
         )}
 
