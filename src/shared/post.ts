@@ -205,12 +205,34 @@ const grade = {
 const SHAPE_CORNERS = 20000
 
 /** A light that casts shadows, or a thing that casts one, as castersMoved found it: its key, and for a thing where it was (an instanced mesh's instances too). */
-type Caster = { key: number[]; light: boolean; world?: THREE.Matrix4; geometry?: THREE.BufferGeometry; at?: Float32Array | null }
+type Caster = { key: number[]; light: boolean; world?: THREE.Matrix4; geometry?: THREE.BufferGeometry; at?: Float32Array | null; /** The matrices' version `at` is of. */ version?: number }
 
 function same(a: ArrayLike<number>, b: ArrayLike<number>) {
   if (a.length !== b.length) return false
   for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false
   return true
+}
+
+type Drawn = { id: number; object: THREE.Object3D; groupOrder: number; renderOrder: number; z: number; material: THREE.Material }
+
+/**
+ * The order opaque things are drawn in: three's own (by material, then from the nearest), but materials of one shader
+ * one after another. A change of shader has three send it every light, the camera and the material again, so on a
+ * phone's CPU the changes cost more than the drawings; a chip's edge and faces took turns, two changes a value.
+ * The picture is the same in any order: what is in front is told by the depth.
+ */
+function byProgram(gl: THREE.WebGLRenderer) {
+  const program = (m: THREE.Material) => (gl.properties.get(m) as { currentProgram?: { id: number } }).currentProgram?.id ?? -1
+  const instanced = (o: THREE.Object3D) => ((o as THREE.InstancedMesh).isInstancedMesh ? 1 : 0)
+  return (a: Drawn, b: Drawn) => {
+    if (a.groupOrder !== b.groupOrder) return a.groupOrder - b.groupOrder
+    if (a.renderOrder !== b.renderOrder) return a.renderOrder - b.renderOrder
+    // (The occlusion's own drawing has one material for all, made again for three at each turn from instanced to not.)
+    const i = instanced(a.object) - instanced(b.object)
+    if (i) return i
+    if (a.material !== b.material) return program(a.material) - program(b.material) || a.material.id - b.material.id
+    return a.z - b.z || a.id - b.id
+  }
 }
 
 export class Post {
@@ -233,6 +255,8 @@ export class Post {
    * again for it: the last one is still in its buffer. (The shadows go by castersMoved, the same way.)
    */
   private layout: number[] = []
+  /** Each instanced mesh as it is in `layout`: the version and count of its matrices, and where they start. */
+  private looked = new Map<number, { version: number; count: number; n: number }>()
   /** The occlusion is to be worked out again, whatever the layout (a new size or setting). */
   private stale = true
   /** The camera's frame the picture last went out at (see present). */
@@ -292,6 +316,7 @@ export class Post {
       () => this.present(),
       (draw) => (this.time ? this.time('glass', draw) : draw()),
     )
+    gl.setOpaqueSort(byProgram(gl))
     this.composer = new EffectComposer(gl, target)
     // Only the scene's own drawing is multisampled; the passes after it draw whole-screen quads, which have
     // no edges to smooth. So of the composer's two buffers only the one the scene goes into is, and the
@@ -743,7 +768,15 @@ export class Post {
       put(geo.drawRange.count)
       all(m.matrixWorld.elements)
       const i = m as THREE.InstancedMesh
-      if (i.isInstancedMesh) all(i.instanceMatrix.array, i.count * 16)
+      if (!i.isInstancedMesh) return
+      // (Not sent again since it was last looked at here, in the same place of the list: as it was.)
+      const at = this.looked.get(i.id)
+      const { version } = i.instanceMatrix
+      if (at?.version === version && at.count === i.count && at.n === n) n += 1 + i.count * 16
+      else {
+        this.looked.set(i.id, { version, count: i.count, n })
+        all(i.instanceMatrix.array, i.count * 16)
+      }
     })
     if (was.length !== n) {
       was.length = n
@@ -784,10 +817,12 @@ export class Post {
       const k: number[] = [...o.matrixWorld.elements]
       if (m.geometry) k.push(m.geometry.id, (m.geometry.attributes.position as THREE.BufferAttribute | undefined)?.version ?? 0, m.geometry.drawRange.start, m.geometry.drawRange.count)
       for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) k.push(mat.id, mat.version, mat.visible ? 1 : 0, mat.side)
-      // (Each instance where it is: an instanced mesh's matrices are often sent again unchanged.)
+      // (Each instance where it is: an instanced mesh's matrices may be sent again unchanged. Not sent again, they are as they were.)
       const inst = o as THREE.InstancedMesh
-      const at = inst.isInstancedMesh ? (inst.instanceMatrix.array as Float32Array).slice(0, inst.count * 16) : null
-      now.set(o.id, { key: k, light: false, world: o.matrixWorld.clone(), geometry: m.geometry, at })
+      const w = this.casters.get(o.id)
+      const version = inst.isInstancedMesh ? inst.instanceMatrix.version : undefined
+      const at = !inst.isInstancedMesh ? null : w?.at && w.version === version && w.at.length === inst.count * 16 ? w.at : (inst.instanceMatrix.array as Float32Array).slice(0, inst.count * 16)
+      now.set(o.id, { key: k, light: false, world: o.matrixWorld.clone(), geometry: m.geometry, at, version })
     })
     const was = this.casters
     this.casters = now
@@ -808,18 +843,27 @@ export class Post {
         moved = true
         all(w)
         all(c)
-      } else if (c.at && !same(c.at, w.at!)) {
+      } else if (c.at && c.at !== w.at && !same(c.at, w.at!)) {
         moved = true
         // The instances that are not where one was before, and those where none is now (the same ones, in another order, are none).
+        // (Those as they were, in their own place, are left out first: written out as words, the rest cost the most of this.)
+        const [a, b] = [w.at!, c.at]
+        const stays = (i: number) => {
+          if ((i + 1) * 16 > a.length || (i + 1) * 16 > b.length) return false
+          for (let k = i * 16; k < i * 16 + 16; k++) if (a[k] !== b[k]) return false
+          return true
+        }
         const before = new Map<string, number[]>()
-        for (let i = 0; i < w.at!.length / 16; i++) {
-          const sig = w.at!.subarray(i * 16, i * 16 + 16).join()
+        for (let i = 0; i < a.length / 16; i++) {
+          if (stays(i)) continue
+          const sig = a.subarray(i * 16, i * 16 + 16).join()
           const list = before.get(sig)
           if (list) list.push(i)
           else before.set(sig, [i])
         }
-        for (let i = 0; i < c.at.length / 16; i++) {
-          const list = before.get(c.at.subarray(i * 16, i * 16 + 16).join())
+        for (let i = 0; i < b.length / 16; i++) {
+          if (stays(i)) continue
+          const list = before.get(b.subarray(i * 16, i * 16 + 16).join())
           if (list?.length) list.pop()
           else if (!this.place(c, i, parts)) anywhere = true
         }
