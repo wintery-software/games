@@ -346,8 +346,8 @@ export default function Gandengyan() {
     const b = clockShown ? clockSpot.current?.getBoundingClientRect() : null
     return b ? { x: b.x + b.width / 2, y: b.y + b.height / 2, r: b.width / 2 } : null
   }
-  /** What the others' tags cover of the table: upright, the two at the sides'. */
-  const covers = () => (isLandscapePhone() ? [] : [...tags.current].filter(([s]) => ['left', 'right'].includes(placeOf(s, Math.max(0, seat), size))).map(([, el]) => el.getBoundingClientRect()))
+  /** What the others' tags cover of the table: upright, the two at the sides'; held sideways, the one's across. */
+  const covers = () => [...tags.current].filter(([s]) => (placeOf(s, Math.max(0, seat), size) === 'across') === isLandscapePhone()).map(([, el]) => el.getBoundingClientRect())
   const onStep = (e: TableEvent) => {
     setSnap(e.snap)
     if (e.kind === 'deal' || e.kind === 'clear') cheered.current = false
@@ -433,7 +433,7 @@ export default function Gandengyan() {
       if (castable) move({ t: 'cast', id: chosenSkill.id })
     } else if (playable) move({ t: 'play', ids: chosenCards.map((c) => c.id) })
     else return
-    setChosen([])
+    // (Chosen still, held up where they are till they go: the server's answer takes them out of the hand.)
   }
   const pass = () => {
     if (!mayPass) return
@@ -638,7 +638,7 @@ export default function Gandengyan() {
       {clockOf(from, 48)}
       <div className="absolute inset-y-0 right-0 flex items-center">
         <Pop on={!!myWord && turnSeat !== from}>
-          <Pill className="!px-3">{myWord}</Pill>
+          <Pill className="!px-2.5">{myWord}</Pill>
         </Pop>
       </div>
     </div>
@@ -784,7 +784,7 @@ export default function Gandengyan() {
   }
 
   return (
-    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : far} room={code && !refusal ? { code, link: `${location.origin}/cards/gandengyan/?table=${code}`, icon: sizeShown || rules.length > 0 } : null} top={refusal ? undefined : (topForms ?? sizeForms)} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} bottomRight={refusal || !mineForm ? undefined : { upright: mineForm, sideways: null }} footLift={sideways ? 0 : handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
+    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : far} room={code && !refusal ? { code, link: `${location.origin}/cards/gandengyan/?table=${code}`, icon: sizeShown || rules.length > 0 } : null} top={refusal ? undefined : (topForms ?? sizeForms)} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} bottomRight={refusal || !mineForm ? undefined : { upright: <div className="relative h-12 w-0"><div className="absolute -right-2">{mineForm}</div></div>, sideways: null }} footLift={sideways ? 0 : handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <GandengyanStage
           ref={stage}
@@ -838,8 +838,8 @@ export default function Gandengyan() {
               one across at its hand's left, the right one over its hand, in the controls' column. */}
           {sideways ? (
             <>
-              {r && <div className="absolute left-[max(12px,env(safe-area-inset-left))] -translate-y-1/2" style={{ top: `max(${r.middle().y}px, calc(max(8px, env(safe-area-inset-top)) + 142px))` }}>{tag(leftSeat, 3, 'top-[calc(100%+12px)] left-0')}</div>}
-              {r && acrossSeat >= 0 && <div className="absolute top-[max(8px,env(safe-area-inset-top))] -translate-x-full" style={{ left: r.handBox(acrossSeat).left - GAP }}>{tag(acrossSeat, 3, 'top-[calc(100%+12px)] right-0')}</div>}
+              {r && <div className="absolute left-[max(12px,env(safe-area-inset-left))] -translate-y-1/2" style={{ top: `max(${r.middle().y}px, calc(max(8px, env(safe-area-inset-top)) + 158px))` }}>{tag(leftSeat, 3, 'top-[calc(100%+12px)] left-0')}</div>}
+              {r && acrossSeat >= 0 && <div className="absolute top-[max(8px,env(safe-area-inset-top))] -translate-x-full" style={{ left: r.handBox(acrossSeat).left - GAP }}>{tag(acrossSeat, 3, 'top-1/2 right-[calc(100%+12px)] -translate-y-1/2')}</div>}
               <div className="absolute top-[max(8px,env(safe-area-inset-top))]" style={{ left: `calc(100% - (${SIDE_END}))` }}>{tag(rightSeat, 2, 'top-[calc(100%+12px)] left-0')}</div>
             </>
           ) : (

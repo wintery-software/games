@@ -31,7 +31,6 @@ import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingT
 import { extentOf, leanCamera, nearestFitting } from '@/shared/camera'
 import { Pacer } from '@/shared/pace'
 import { carry, falling, near, restOf, swell, type Box, type State } from '@/shared/motion'
-import { GHOSTS, ghostMaterial, shutterMs, smearTimes } from '@/shared/smear'
 import { Post } from '@/shared/post'
 import { sceneReady } from '@/layouts/curtain'
 import { cssPx } from '@/components/layout'
@@ -60,7 +59,7 @@ const ROW_GAP = 10
 /** A clock's face over the table folds in to a ring so large (mm). */
 const WHEEL_IN = 70
 /** The whirl round the turn's clock while the order of play is turned round: this far out, of the clock's own half; and its colour where no card says. */
-const WHIRL_OUT = 1.5
+const WHIRL_OUT = 1.32
 const REVERSED = '#fbbf24'
 
 /**
@@ -112,6 +111,8 @@ const CHOSEN_RISE = 0.2
 const STEP = { card: { least: 0.3, most: 0.5 }, skill: { least: 0.86, most: 0.88 }, group: { least: 0.36, most: 0.66 } }
 /** The hand's lowest point is kept this high over the baize (mm): it is held over the table, never through it. */
 const HAND_CLEAR = 140
+/** A card out of the hand goes up out of it first, for this share of its way: clear of the others by then, and never slower on from there. */
+const UP_FIRST = 0.1
 /** And no higher than this (mm), well under the lamp and its light box: from a lens far over the table, it is held larger instead. */
 const HAND_HIGH = 420
 /** Each of the player's cards this much (mm) nearer the lens than the one under it. */
@@ -186,8 +187,6 @@ type CardObj = {
   pose: Pose
   scale: number
   move?: Move
-  /** Its copies along its way while it moves, for its smear (see smear): each a deck of one. */
-  ghosts?: THREE.InstancedMesh[]
   /** Passed over by a finger choosing cards: its face's colour going to `to` from `from` since `t0`. */
   passed?: { from: number; to: number; t0: number }
 }
@@ -473,7 +472,7 @@ export class GandengyanRoom {
           joltAt.z += heap[1]
         }
         joltAt.y += jolt.y
-        m.compose(joltAt, joltTurn.multiply(c.pose.q), ghostScale.setScalar(c.scale))
+        m.compose(joltAt, joltTurn.multiply(c.pose.q), joltScale.setScalar(c.scale))
       }
       const burnt = now && c.move?.isBurning ? burntAt((now - c.move.t0) / c.move.dur) : 0
       if (burnt > 0 && burning < BURNING) {
@@ -486,15 +485,6 @@ export class GandengyanRoom {
       } else {
         this.deck.setMatrixAt(c.i, c.slot.at === 'shown' ? NOWHERE : aboutLens.multiplyMatrices(fromLens, m))
         this.shadowDeck.setMatrixAt(c.i, aboutLens.multiplyMatrices(lamp.matrixWorldInverse, m))
-      }
-      for (const g of c.ghosts ?? []) {
-        if (!g.visible) continue
-        g.setMatrixAt(0, aboutLens.multiplyMatrices(fromLens, g.userData.at as THREE.Matrix4))
-        g.instanceMatrix.needsUpdate = true
-        g.matrix.copy(lens)
-        g.matrixWorldNeedsUpdate = true
-        // (Its bounds where it is now: for the order the see-through copies are drawn in.)
-        g.boundingSphere = null
       }
     }
     this.burner.visible = burning > 0
@@ -1611,11 +1601,7 @@ export class GandengyanRoom {
       }
       return true
     }
-    if (!m) {
-      // Put in its place at once (mid-move, say): its smear goes too.
-      if (c.ghosts) this.smear(c, now)
-      return false
-    }
+    if (!m) return false
     if (now < m.t0) return true
     // (The page may take a picture or two to draw the step that set it off: the card has not gone anywhere by then.)
     if (!m.isSeen && !m.drop && m.flight?.style !== 'slam') m.t0 = Math.max(m.t0, now - 8)
@@ -1639,7 +1625,6 @@ export class GandengyanRoom {
       c.move = undefined
       this.place(c, true)
     }
-    this.smear(c, now)
     return true
   }
 
@@ -1698,9 +1683,9 @@ export class GandengyanRoom {
    * table as it comes clear of them all, not stopping there.
    */
   private outOfHand(m: Move, to: Pose, scale: number, t: number, up: THREE.Vector3) {
-    const k = near((t - 0.2) / 0.8)
+    const k = near((t - UP_FIRST) / (1 - UP_FIRST))
     const p = m.from.p.clone().addScaledVector(up, near(t / 0.34)).lerp(to.p, k)
-    p.y += swell((t - 0.2) / 0.8) * m.lift
+    p.y += swell((t - UP_FIRST) / (1 - UP_FIRST)) * m.lift
     return { p, q: new THREE.Quaternion().slerpQuaternions(m.from.q, to.q, k), s: m.fromScale + (scale - m.fromScale) * k }
   }
 
@@ -1762,57 +1747,6 @@ export class GandengyanRoom {
     return { p, q: new THREE.Quaternion().slerpQuaternions(this.toLens(true), flat, smooth((u - 0.08) / 0.92)), s: (w * depth) / (focal * CARD_W) }
   }
 
-  /**
-   * A moving card's smear, as the other card rooms' (see src/shared/smear.ts): its copies along its way while the
-   * shutter is open, each a little see-through, so that all of them make the average. None once it has come to rest.
-   */
-  private smear(c: CardObj, now: number) {
-    const m = c.move
-    let times = [0]
-    const open = shutterMs()
-    if (m && !this.o.still) {
-      const a = this.at(c, m, now - open / 2)
-      const b = this.at(c, m, now + open / 2)
-      times = smearTimes(a.p.distanceTo(b.p) + a.q.angleTo(b.q) * (CARD_H / 2))
-    }
-    if (times.length === 1 && !c.ghosts) return
-    c.ghosts ??= []
-    const mats = this.deck.material as THREE.Material[]
-    for (let i = 1; i <= GHOSTS; i++) {
-      let g = c.ghosts[i - 1]
-      if (i >= times.length) {
-        if (g) g.visible = false
-        continue
-      }
-      if (!g) {
-        g = new THREE.InstancedMesh(this.faceGeometry(1, this.faceLayer.getX(c.i)), undefined, 1)
-        g.frustumCulled = false
-        g.matrixAutoUpdate = false
-        g.userData.at = new THREE.Matrix4()
-        // No shadow of its own; drawn after the copies before it.
-        g.renderOrder = i
-        this.scene.add(g)
-        c.ghosts[i - 1] = g
-      }
-      // The card's own materials, see-through; a hair nearer the lens than the card.
-      g.material = mats.map((k) => nearer(ghostMaterial(k, i)))
-      const layer = g.geometry.getAttribute('faceLayer') as THREE.InstancedBufferAttribute
-      const shade = g.geometry.getAttribute('faceShade') as THREE.InstancedBufferAttribute
-      if (layer.getX(0) !== this.faceLayer.getX(c.i)) {
-        layer.setX(0, this.faceLayer.getX(c.i))
-        layer.needsUpdate = true
-      }
-      if (shade.getX(0) !== this.faceShade.getX(c.i)) {
-        shade.setX(0, this.faceShade.getX(c.i))
-        shade.needsUpdate = true
-      }
-      const p = this.at(c, m!, now + times[i] * open)
-      // Placed about the lens as the deck's cards are (see sync).
-      ;(g.userData.at as THREE.Matrix4).compose(p.p, p.q, ghostScale.setScalar(p.s))
-      g.visible = true
-    }
-  }
-
   stop() {
     cancelAnimationFrame(this.raf)
   }
@@ -1830,16 +1764,10 @@ export class GandengyanRoom {
   }
 }
 
-/** A copy's material put a hair nearer the lens than the card (see smear). */
-function nearer(m: THREE.Material) {
-  m.polygonOffset = true
-  m.polygonOffsetUnits = -4
-  return m
-}
 /** At a speed of 1 a ms, taken over by a step of `ms`, a thing goes this far before it comes back. */
 const peakOf = (ms: number) => Math.max(...Array.from({ length: 40 }, (_, i) => carry((ms * i) / 80, ms)))
 const aboutLens = new THREE.Matrix4()
-const ghostScale = new THREE.Vector3()
+const joltScale = new THREE.Vector3()
 const joltAt = new THREE.Vector3()
 const joltTurn = new THREE.Quaternion()
 const joltEuler = new THREE.Euler()

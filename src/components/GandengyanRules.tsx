@@ -11,14 +11,13 @@ import { SKILLS, type SkillInfo, type SkillKey } from '@/cards/gandengyan/skills
 // The rules a gan deng yan table plays by for now, beside the usual: each card's that is in force, in a few words, in
 // the room's own bar. One that lasts some turns shows how many are left, a fill that drains and a number.
 
-/** What a card's rule is, in a few words (one with several: each). */
-const SAYS: Partial<Record<SkillInfo['verb'], string[]>> = {
-  swapParity: ['奇偶互换'],
-  swapCount: ['单双互换'],
-  invertOrder: ['跟牌小一级'],
-  winnerDraws: ['仅赢家摸牌'],
-  allRules: ['奇偶互换', '单双互换', '跟牌小一级', '仅赢家摸牌'],
-  reverse: ['顺序反转'],
+/** What a card's rule is, in a few words. */
+const SAYS: Partial<Record<SkillInfo['verb'], string>> = {
+  swapParity: '奇偶互换',
+  swapCount: '单双互换',
+  invertOrder: '跟牌小一级',
+  winnerDraws: '仅赢家摸牌',
+  reverse: '顺序反转',
 }
 
 /** A rule in force: what it says, the card it is of, and the turns left to it, of how many (null: it is not told in turns). */
@@ -28,11 +27,10 @@ export function rulesOf(snap: Snap | null): InForce[] {
   const out = new Map<string, InForce>()
   snap?.inForce?.forEach((skill, i) => {
     const left = turnsLeft(snap, i)
-    for (const says of SAYS[SKILLS[skill].verb] ?? [SKILLS[skill].name]) {
-      // (Two cards with one rule: the one that lasts longer.)
-      const was = out.get(says)
-      if (!was || (left ?? 0) > (was.left ?? 0)) out.set(says, { says, skill, left, of: snap.size })
-    }
+    const says = SAYS[SKILLS[skill].verb] ?? SKILLS[skill].name
+    // (Two cards with one rule: the one that lasts longer.)
+    const was = out.get(says)
+    if (!was || (left ?? 0) > (was.left ?? 0)) out.set(says, { says, skill, left, of: snap.size })
   })
   return [...out.values()]
 }
@@ -42,13 +40,13 @@ type Hold = { onHold: (skill: SkillKey, e: PointerEvent) => void; onMove: (e: Po
 /** How long the fill takes to go down by a turn, and the last of it to run out, before the pill goes (ms). */
 const DRAIN_MS = 700
 
-/** One rule's pill: held, its card is shown. `isOver`: it has ended, and runs out. */
+/** One rule's pill: held, its card is shown. It fills as it comes, and again as its card is cast anew. `isOver`: it has ended, and runs out. */
 function Rule({ rule, isOver, onHold, onMove, onLet }: { rule: InForce; isOver: boolean } & Hold) {
   const fill = useRef<HTMLSpanElement>(null)
-  useSettle(fill, isOver || rule.left === null ? 0 : rule.left / rule.of, DRAIN_MS, (v) => ({ transform: `scaleX(${Math.min(1, Math.max(0, v))})` }))
+  useSettle(fill, isOver || rule.left === null ? 0 : rule.left / rule.of, DRAIN_MS, (v) => ({ transform: `scaleX(${Math.min(1, Math.max(0, v))})` }), { from: 0 })
   return (
     <Pill
-      className="relative !h-12 gap-1.5 !px-3 text-[13px] tabular-nums"
+      className="relative !h-12 !gap-1 !px-2.5 !text-[13px] tabular-nums"
       aria-label={`${rule.says}${rule.left === null ? '' : `，剩余 ${rule.left} 回合`}`}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId)
