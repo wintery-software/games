@@ -41,7 +41,13 @@ const BADGE_R = 6.2
 /** A piece of a card's text that does not break: a character, or a term or keyword printed in bold. */
 type Piece = { text: string; style: 'plain' | 'term' | 'keyword' }
 
-const TEXT_FONT = { plain: `500 4.1px ${FONT}`, term: `800 4.1px ${FONT}`, keyword: `800 4.1px ${FONT}` }
+/** The card text's size, and the most room it may take below the name: three lines at its size. */
+const TEXT_PX = 4.1
+const TEXT_LEADING = 1.34
+const TEXT_ROOM = 3 * TEXT_PX * TEXT_LEADING
+/** The size the text is set at now: smaller for a text too long for three lines (see paintFace). */
+let textPx = TEXT_PX
+const textFont = (style: Piece['style']) => `${style === 'plain' ? 500 : 800} ${textPx}px ${FONT}`
 
 /** A card's text in pieces: the keyword it opens with (遗言), the terms (TERMS), and every other character alone. */
 function pieces(text: string): Piece[] {
@@ -62,7 +68,7 @@ function pieces(text: string): Piece[] {
 function widthOf(g: G, line: Piece[]) {
   let w = 0
   for (const p of line) {
-    g.font = TEXT_FONT[p.style]
+    g.font = textFont(p.style)
     w += g.measureText(p.text).width
   }
   return w
@@ -1487,19 +1493,27 @@ export function paintFace(g: G, info: Face, picture: SkillKey, w: number, h: num
   g.fillStyle = ink
   g.fillRect(mid - 7, 66.4, 14, 0.6)
   // What it does: a keyword it opens with (遗言) in bold in the rarity's ink, the terms in bold white.
-  const lines = wrap(g, pieces(info.text), CARD_W - 12)
-  const top = lines.length > 2 ? 71.6 : 73
+  // (A text too long for three lines is set smaller, till it fits the same room.)
+  textPx = TEXT_PX
+  let lines = wrap(g, pieces(info.text), CARD_W - 12)
+  while (lines.length * textPx * TEXT_LEADING > TEXT_ROOM + 0.01 && textPx > 2.6) {
+    textPx -= 0.1
+    lines = wrap(g, pieces(info.text), CARD_W - 12)
+  }
+  const leading = textPx * TEXT_LEADING
+  const top = lines.length > 2 ? 71.6 - (TEXT_PX - textPx) : 73
   const shade = { plain: '#cbd5e1', term: WHITE, keyword: ink }
   g.textAlign = 'left'
   lines.forEach((line, i) => {
     let x = mid - widthOf(g, line) / 2
     for (const p of line) {
-      g.font = TEXT_FONT[p.style]
+      g.font = textFont(p.style)
       g.fillStyle = shade[p.style]
-      g.fillText(p.text, x, top + i * 5.5)
+      g.fillText(p.text, x, top + i * leading)
       x += g.measureText(p.text).width
     }
   })
+  textPx = TEXT_PX
   g.restore()
 }
 
