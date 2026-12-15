@@ -91,6 +91,69 @@
       "minimum": 100,
       "maximum": 1000,
       "multipleOf": 10
+    },
+    "piecesMin": {
+      "description": "过关 · 每根柱子碎块 · 最少（默认 2）",
+      "type": "number",
+      "minimum": 1,
+      "maximum": 8,
+      "multipleOf": 1
+    },
+    "piecesMax": {
+      "description": "过关 · 每根柱子碎块 · 最多（默认 5）",
+      "type": "number",
+      "minimum": 1,
+      "maximum": 8,
+      "multipleOf": 1
+    },
+    "tearingMs": {
+      "description": "过关 · 从近到远撕开 (毫秒)（默认 700）",
+      "type": "number",
+      "minimum": 100,
+      "maximum": 3000,
+      "multipleOf": 10
+    },
+    "pullMs": {
+      "description": "过关 · 碎块吸入 (毫秒)（默认 1100）",
+      "type": "number",
+      "minimum": 300,
+      "maximum": 4000,
+      "multipleOf": 10
+    },
+    "backMs": {
+      "description": "过关 · 下一关 · 倒退出来 (毫秒)（默认 2000）",
+      "type": "number",
+      "minimum": 500,
+      "maximum": 5000,
+      "multipleOf": 10
+    },
+    "veilDelayMs": {
+      "description": "死亡 · 掉落后开始 (毫秒)（默认 150）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1500,
+      "multipleOf": 10
+    },
+    "veilMs": {
+      "description": "死亡 · 像素化 · 每段 (毫秒)（默认 450）",
+      "type": "number",
+      "minimum": 100,
+      "maximum": 2000,
+      "multipleOf": 10
+    },
+    "veilHoldMs": {
+      "description": "死亡 · 全黑停留 (毫秒)（默认 80）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1500,
+      "multipleOf": 10
+    },
+    "veilCellPx": {
+      "description": "死亡 · 像素块 (CSS px)（默认 24）",
+      "type": "number",
+      "minimum": 6,
+      "maximum": 96,
+      "multipleOf": 1
     }
   },
   "required": [

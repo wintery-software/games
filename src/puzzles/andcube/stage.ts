@@ -45,19 +45,14 @@ const CAMERA_DISTANCE = 20000
 /** The little cubes a cracked column breaks into: their side, and the most there are at once. */
 const SHARD = 44
 const SHARDS_MAX = 3000
-/** A level won: how deep each column's top is torn off into the black hole, the time from the first column torn to the last, and how long a piece takes to go in (ms). */
+/** A level won: how deep each column's top is torn off into the black hole (its timing and pieces: tuning.ts). */
 const TORN_DEPTH = 2 * CELL
-const TEARING_MS = 700
-const PULL_MS = 1100
 /** The black hole: a cube as big as a column is across, and the bits of light it pulls in: how many, from how far (mm from its middle). */
 const CORE = CELL - GAP
 const MOTES = 90
 const MOTES_FROM = 230
 /** How far the camera closes in on the black hole as it swallows the screen, and comes out as it gives it back. */
 const SWALLOW_ZOOM = 1.5
-/** A loss: the veil of big pixels going down or coming back (ms), and its pixels' side (CSS px). */
-const VEIL_MS = 300
-const VEIL_CELL_PX = 24
 /** The portals' colours, a pair each. */
 const PORTAL_COLORS = ['#38bdf8', '#e879f9']
 
@@ -923,9 +918,10 @@ export class Stage {
     this.changing = true
     this.next = null
     // The screen gone to black in big pixels, top to bottom; the level set out again behind it; back, bottom to top.
-    this.animate(VEIL_MS, (k) => this.drawVeil(k, true), () => {
+    const ms = T.values.veilMs
+    this.animate(ms, (k) => this.drawVeil(k, true), () => {
       this.begin(true)
-      this.animate(VEIL_MS, (k) => this.drawVeil(k, false), () => this.drawVeil(1, false))
+      this.animate(ms, (k) => this.drawVeil(k, false), () => this.drawVeil(1, false), T.values.veilHoldMs)
     }, after)
   }
 
@@ -938,7 +934,7 @@ export class Stage {
     const g = v.getContext('2d')!
     const src = this.gl.domElement
     const ratio = src.width / Math.max(1, src.clientWidth)
-    const cell = Math.round(VEIL_CELL_PX * ratio)
+    const cell = Math.round(T.values.veilCellPx * ratio)
     if (v.width !== src.width || v.height !== src.height) {
       v.width = src.width
       v.height = src.height
@@ -1012,7 +1008,7 @@ export class Stage {
     const h = this.hole.position
     const standing = [...this.columns.values()].filter((c) => c.group.visible)
     const far = Math.max(1, ...standing.map((c) => Math.hypot(c.group.position.x - h.x, c.group.position.z - h.z)))
-    return standing.map((c) => ({ c, ms: (Math.hypot(c.group.position.x - h.x, c.group.position.z - h.z) / far) * TEARING_MS }))
+    return standing.map((c) => ({ c, ms: (Math.hypot(c.group.position.x - h.x, c.group.position.z - h.z) / far) * T.values.tearingMs }))
   }
 
   /**
@@ -1022,22 +1018,23 @@ export class Stage {
   private pullColumn(c: Column, at: number, out: boolean) {
     const top = c.group.position
     const h = this.hole.position
-    // (Big pieces, a column's width each: few to draw.)
-    const across = 1
-    const step = CELL - GAP
+    // (A few pieces of it, of sizes and places at random in its top: few to draw.)
+    const lo = Math.round(T.values.piecesMin)
+    const n = lo + Math.floor(Math.random() * (Math.max(lo, Math.round(T.values.piecesMax)) - lo + 1))
     let took = 0
-    for (let y = top.y - step / 2; y > top.y - TORN_DEPTH; y -= step)
-      for (let i = 0; i < across; i++)
-        for (let j = 0; j < across; j++) {
-          const x = top.x - (CELL - GAP) / 2 + step * (i + 0.5) - h.x
-          const z = top.z - (CELL - GAP) / 2 + step * (j + 0.5) - h.z
-          // (The top's pieces set off first, the deeper ones after.)
-          const s = (PULL_MS / 1000) * (0.85 + Math.random() * 0.3)
-          const later = ((top.y - y) / TORN_DEPTH) * 0.18
-          const pull: Pull = { r: Math.hypot(x, z), a: Math.atan2(z, x), y: y - h.y, lift: CELL * (0.4 + Math.random() * 0.8), at: at + (out ? 0.18 - later : later), s, out }
-          took = Math.max(took, pull.at + s)
-          this.addShard(new THREE.Vector3(), new THREE.Vector3(), 1e9, pull, (step / SHARD) * 0.98)
-        }
+    for (let i = 0; i < n; i++) {
+      const side = (CELL - GAP) * (0.5 + Math.random() * 0.45)
+      const room = CELL - GAP - side
+      const x = top.x + (Math.random() - 0.5) * room - h.x
+      const z = top.z + (Math.random() - 0.5) * room - h.z
+      const y = top.y - side / 2 - Math.random() * (TORN_DEPTH - side)
+      // (The top's pieces set off first, the deeper ones after.)
+      const s = (T.values.pullMs / 1000) * (0.85 + Math.random() * 0.3)
+      const later = ((top.y - y) / TORN_DEPTH) * 0.18
+      const pull: Pull = { r: Math.hypot(x, z), a: Math.atan2(z, x), y: y - h.y, lift: CELL * (0.4 + Math.random() * 0.8), at: at + (out ? 0.18 - later : later), s, out }
+      took = Math.max(took, pull.at + s)
+      this.addShard(new THREE.Vector3(), new THREE.Vector3(), 1e9, pull, side / SHARD)
+    }
     return took
   }
 
@@ -1232,7 +1229,7 @@ export class Stage {
             ev(() => {
               this.o.onSound?.(burning ? 'burn' : 'fall')
               this.o.onSound?.('scream')
-              this.lost(150)
+              this.lost(T.values.veilDelayMs)
             })
             legs.push({ from, to: burning ? new THREE.Vector3(from.x, this.lavaY - CUBE, from.z) : to, ms: burning ? 800 : 1000, kind: burning ? 'burn' : 'fall' })
           } else {
@@ -1391,7 +1388,7 @@ export class Stage {
     const h = this.hole.position
     const at = new THREE.Vector3()
     // How long it all takes: from the first column torn to the last piece in.
-    const allIn = 150 + TEARING_MS + PULL_MS * 1.15 + 180
+    const allIn = 150 + T.values.tearingMs + T.values.pullMs * 1.15 + 180
     // The head round and in among the pieces, stretched along its way.
     const [dx, dz] = DIRECTIONS[dir]
     const from = this.head.position.clone().sub(h)
@@ -1489,7 +1486,7 @@ export class Stage {
     this.frame()
     this.overAll(true)
     this.o.onSound?.('appear')
-    const BACK_MS = 2000
+    const BACK_MS = T.values.backMs
     let among = false
     this.animate(BACK_MS, (k) => {
       const e = easeInOut(k)
