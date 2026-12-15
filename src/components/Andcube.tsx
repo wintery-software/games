@@ -27,8 +27,8 @@ import type { DevConfig } from '@/shared/tunable'
 const STROKE_PX = 18
 
 /** The screen's foot, where a stroke turns the view: its share of the screen's height, and upright at least this (CSS px). */
-const SPIN_SHARE = 0.2
-const SPIN_MIN_PX = 120
+const SPIN_SHARE = 0.1
+const SPIN_MIN_PX = 64
 /** How far the view turns for a finger's CSS px along the foot (degrees). */
 const SPIN_DEG_PER_PX = 0.55
 
