@@ -1510,45 +1510,38 @@ export const SKILL_FACES = SKILL_KEYS.map((skill) => (g: G, w: number, h: number
 const ALARM = { w: 160, h: 90 }
 
 /**
- * The picture a sprung trap is announced with, over the whole screen (the page lays 陷阱！ over its middle): a
- * steel jaw trap open on dark ground, its teeth red in the gloom, its chain running off. To fit a canvas of w × h px.
+ * The banner a sprung trap is announced with, a cut-out on a clear canvas: a steel jaw trap lying open, tufts of
+ * grass about it, and 陷阱！ in white with a thick black edge over its upper left. To fit a canvas of w × h px.
  */
 export function paintTrapAlarm(g: G, w: number, h: number) {
-  const s = Math.max(w / ALARM.w, h / ALARM.h)
+  const s = Math.min(w / ALARM.w, h / ALARM.h)
   g.save()
   g.clearRect(0, 0, w, h)
   g.translate((w - ALARM.w * s) / 2, (h - ALARM.h * s) / 2)
   g.scale(s, s)
-  const { w: W, h: H } = ALARM
-  const cx = W / 2
-  const floor = 66
-  // The dark, and the red that comes up from under the trap.
-  g.fillStyle = '#05070f'
-  g.fillRect(0, 0, W, H)
-  glow(g, cx, floor, 70, BLOOD, 0.28)
-  glow(g, cx, floor, 30, BLOOD, 0.35)
-  const ground = g.createLinearGradient(0, floor - 6, 0, H)
-  ground.addColorStop(0, 'rgba(15,18,30,0)')
-  ground.addColorStop(0.3, '#0d1020')
-  ground.addColorStop(1, '#030409')
-  g.fillStyle = ground
-  g.fillRect(0, floor - 6, W, H - floor + 6)
+  const cx = 98
+  const floor = 58
+  // Grass, behind the trap.
   const rnd = seeded(41)
-  for (let i = 0; i < 60; i++) disc(g, rnd() * W, floor + rnd() * (H - floor), 0.2 + rnd() * 0.5, `rgba(100,116,139,${0.08 + rnd() * 0.15})`)
-  // The chain, off to the right.
-  for (let k = 0; k < 9; k++) {
-    const x = cx + 44 + k * 6
-    const y = floor + 8 + k * 1.8
-    g.save()
-    g.translate(x, y)
-    g.rotate(k % 2 ? 0.2 : -0.1)
-    g.lineWidth = 1.1
-    g.strokeStyle = k % 2 ? '#475569' : '#64748b'
-    g.beginPath()
-    g.ellipse(0, 0, 3.2, k % 2 ? 0.9 : 1.8, 0, 0, Math.PI * 2)
-    g.stroke()
-    g.restore()
+  const tuft = (x: number, y: number, tall: number) => {
+    for (let k = 0; k < 7; k++) {
+      const lean = (k - 3) * 0.9 + (rnd() - 0.5) * 1.2
+      const top = tall * (0.6 + rnd() * 0.4)
+      const fill = g.createLinearGradient(0, y, 0, y - top)
+      fill.addColorStop(0, '#14532d')
+      fill.addColorStop(1, k % 2 ? '#4ade80' : '#22c55e')
+      g.fillStyle = fill
+      g.beginPath()
+      g.moveTo(x + (k - 3) * 0.7 - 0.6, y)
+      g.quadraticCurveTo(x + (k - 3) * 0.7 + lean * 0.4, y - top * 0.6, x + (k - 3) * 0.7 + lean, y - top)
+      g.quadraticCurveTo(x + (k - 3) * 0.7 + lean * 0.4 + 0.5, y - top * 0.5, x + (k - 3) * 0.7 + 0.6, y)
+      g.closePath()
+      g.fill()
+    }
   }
+  tuft(cx - 24, floor - 14, 8)
+  tuft(cx + 22, floor - 15, 9)
+  tuft(cx + 47, floor - 6, 10)
   const steel = (y0: number, y1: number) => {
     const gr = g.createLinearGradient(0, y0, 0, y1)
     gr.addColorStop(0, '#e2e8f0')
@@ -1557,8 +1550,8 @@ export function paintTrapAlarm(g: G, w: number, h: number) {
     return gr
   }
   // The open jaws lie flat as a ring on the ground, seen from a little above; their teeth stand up all round.
-  const rx = 40
-  const ry = 11
+  const rx = 38
+  const ry = 15
   const cy = floor
   const teeth = 22
   const tooth = (k: number) => {
@@ -1566,11 +1559,11 @@ export function paintTrapAlarm(g: G, w: number, h: number) {
     const x = cx + Math.cos(a) * rx
     const y = cy + Math.sin(a) * ry
     const lean = -Math.cos(a) * 0.9
-    const fill = g.createLinearGradient(x, y, x, y - 6)
+    const fill = g.createLinearGradient(x, y, x, y - 8)
     fill.addColorStop(0, '#64748b')
     fill.addColorStop(0.6, '#cbd5e1')
     fill.addColorStop(1, '#ef4444')
-    shape(g, [x - 1.5, y, x + 1.5, y, x + lean, y - 6.2], fill)
+    shape(g, [x - 1.6, y, x + 1.6, y, x + lean, y - 8], fill)
   }
   const back = (k: number) => Math.sin((k / teeth) * Math.PI * 2) < 0
   // The springs, out to each side.
@@ -1606,11 +1599,19 @@ export function paintTrapAlarm(g: G, w: number, h: number) {
   g.ellipse(cx, cy - 0.8, rx - 0.5, ry - 0.5, 0, 0.15, Math.PI - 0.15)
   g.stroke()
   for (let k = 0; k < teeth; k++) if (!back(k)) tooth(k)
-  // The dark at the edges, so the words over the middle read.
-  const edge = g.createRadialGradient(cx, H / 2, 20, cx, H / 2, 95)
-  edge.addColorStop(0, 'rgba(0,0,0,0)')
-  edge.addColorStop(1, 'rgba(0,0,0,0.75)')
-  g.fillStyle = edge
-  g.fillRect(0, 0, W, H)
+  // Grass in front of it.
+  tuft(cx - 41, floor + 8, 8)
+  tuft(cx + 4, floor + 17, 7)
+  tuft(cx + 39, floor + 13, 9)
+  // The words, over its upper left.
+  g.font = `900 30px ${FONT}`
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.lineJoin = 'round'
+  g.lineWidth = 5
+  g.strokeStyle = '#000000'
+  g.strokeText('陷阱！', 64, 34)
+  g.fillStyle = WHITE
+  g.fillText('陷阱！', 64, 34)
   g.restore()
 }
