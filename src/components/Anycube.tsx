@@ -282,31 +282,38 @@ export default function Anycube() {
   const restart = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={Refresh01Icon} />} aria-label="重来" onClick={() => stage.current?.restart()} />
   const home = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={ThreeDViewIcon} />} aria-label="回到初始视角" onClick={() => stage.current?.turnHome()} />
   // The turning bar at the foot: a stroke along it turns the view a quarter the way it goes; a tap on an end, that end's way.
-  const spin = useRef<{ id: number; x: number; y: number; done: boolean } | null>(null)
+  const spin = useRef<{ id: number; x: number; y: number; done: boolean; rect: DOMRect } | null>(null)
+  // (Followed on the window, ahead of everything: the kit's buttons on the bar must not keep the stroke from it.)
   const spinDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    e.currentTarget.setPointerCapture(e.pointerId)
-    spin.current = { id: e.pointerId, x: e.clientX, y: e.clientY, done: false }
-  }
-  const spinMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    const s = spin.current
-    if (!s || s.id !== e.pointerId || s.done) return
-    const dx = e.clientX - s.x
-    const dy = e.clientY - s.y
-    if (Math.hypot(dx, dy) < STROKE_PX) return
-    s.done = true
-    const along = Math.abs(dx) >= Math.abs(dy) ? dx : dy
-    stage.current?.turn(along > 0 ? 1 : -1)
-  }
-  const spinUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    const s = spin.current
-    spin.current = null
-    if (!s || s.id !== e.pointerId || s.done) return
-    const r = e.currentTarget.getBoundingClientRect()
-    const isFirstEnd = sideways ? e.clientY < r.top + r.height / 2 : e.clientX < r.left + r.width / 2
-    stage.current?.turn(isFirstEnd ? -1 : 1)
+    const id = e.pointerId
+    spin.current = { id, x: e.clientX, y: e.clientY, done: false, rect: e.currentTarget.getBoundingClientRect() }
+    const move = (m: PointerEvent) => {
+      const s = spin.current
+      if (!s || s.id !== m.pointerId || s.done) return
+      const dx = m.clientX - s.x
+      const dy = m.clientY - s.y
+      if (Math.hypot(dx, dy) < STROKE_PX) return
+      s.done = true
+      const along = Math.abs(dx) >= Math.abs(dy) ? dx : dy
+      stage.current?.turn(along > 0 ? 1 : -1)
+    }
+    const up = (u: PointerEvent) => {
+      if (u.pointerId !== id) return
+      window.removeEventListener('pointermove', move, true)
+      window.removeEventListener('pointerup', up, true)
+      window.removeEventListener('pointercancel', up, true)
+      const s = spin.current
+      spin.current = null
+      if (!s || s.done || u.type === 'pointercancel') return
+      const isFirstEnd = sideways ? u.clientY < s.rect.top + s.rect.height / 2 : u.clientX < s.rect.left + s.rect.width / 2
+      stage.current?.turn(isFirstEnd ? -1 : 1)
+    }
+    window.addEventListener('pointermove', move, true)
+    window.addEventListener('pointerup', up, true)
+    window.addEventListener('pointercancel', up, true)
   }
   const spinBar = (
-    <div data-spin className="touch-none select-none" onPointerDown={spinDown} onPointerMove={spinMove} onPointerUp={spinUp} onPointerCancel={() => (spin.current = null)}>
+    <div data-spin className="touch-none select-none" onPointerDownCapture={spinDown}>
       <GlassButtonGroup
         material="clear"
         size="lg"
