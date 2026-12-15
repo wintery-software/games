@@ -28,6 +28,9 @@ export function predict(snap: Snap, me: number, move: ToTable): TableEvent[] | n
     result: snap.result,
     first: -1,
     plays: [0, 0],
+    // The chips of 底分 lie where they are: left out, they would fly home at every move of the player's own,
+    // and back at the server's answer.
+    pot: snap.pot ?? [],
   })
   const ok = move.t === 'play' ? t.play(me, move.ids) : move.t === 'pass' ? t.pass(me) : move.t === 'bid' ? t.bid(me, move.n) : false
   if (!ok) return null
