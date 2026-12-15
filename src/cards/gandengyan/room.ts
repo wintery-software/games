@@ -37,6 +37,12 @@ const MAX_PX = 8.3e6
 
 /** A play's cards, a step apart (mm). */
 const PLAY_STEP = 19
+/**
+ * A play's cards are shown at least this wide on the screen (CSS px), grown to it where the table is small in the
+ * picture (a phone's), never more than PLAY_GROW times their size.
+ */
+const PLAY_PX = 58
+const PLAY_GROW = 1.6
 /** The others' hands: face down in a fan along their sides, this far apart at the most, the fan this long at the most. */
 const HELD_STEP = 13
 const HELD_SPAN = 260
@@ -70,6 +76,9 @@ const CHOSEN_RISE = 0.2
 /** Each card's step across its row, as a fraction of its width: the least it may be, and the most. */
 const STEP_MIN = 0.3
 const STEP_MAX = 0.5
+/** A skill card's step from a skill card before it (its name, across its middle, in the clear), and the gap before the first skill card. */
+const SKILL_STEP = 0.88
+const GROUP_GAP = 0.16
 /** The hand's lowest point is kept this high over the baize (mm): it is held over the table, never through it. */
 const HAND_CLEAR = 140
 /** Each of the player's cards this much (mm) nearer the lens than the one under it. */
@@ -206,6 +215,8 @@ export class GandengyanRoom {
   private foot = 6
   /** Where the player's own play lies (z, mm): in front of their hand, as the picture shows it. */
   private mineZ = 200
+  /** How much larger than life a play's cards are, for the table's size in the picture (see PLAY_PX). */
+  private playScale = 1
   private canvas: HTMLCanvasElement
   /** Nothing drawn and nothing played while set (a scene kept for later, out of sight). */
   paused = false
@@ -532,6 +543,10 @@ export class GandengyanRoom {
     cam.setViewOffset(w, h, (-across0 * w) / 2, (shift * h) / 2, w, h)
     cam.updateProjectionMatrix()
     cam.updateMatrixWorld()
+    // A play's cards as large as they must be to be read, by a card's width in the middle of the table.
+    const a = this.project(-CARD_W / 2, 0, 0)
+    const b = this.project(CARD_W / 2, 0, 0)
+    this.playScale = Math.min(PLAY_GROW, Math.max(1, PLAY_PX / Math.max(1, Math.hypot(b.x - a.x, b.y - a.y))))
     // The hand: as far from the lens as makes a card cw px wide at its real size, unless that would put it
     // into the table; then nearer, and held smaller (k), its lowest point HAND_CLEAR mm over the baize.
     const { cw } = this.handLayout
@@ -589,14 +604,19 @@ export class GandengyanRoom {
       case 'played': {
         // Face up, upright as the player sees them, each seat's in front of it: the player's own and the one's across
         // in the middle, the right's growing left from their side, the left's growing right.
+        // Grown (playScale) about where they would lie, towards the middle of the table: clear of the minions behind them.
         const place = this.placeOf(slot.seat)
-        const width = (slot.n - 1) * PLAY_STEP
+        const k = this.playScale
+        const step = PLAY_STEP * k
+        const width = (slot.n - 1) * step
+        const inX = (CARD_W * (k - 1)) / 2
+        const inZ = (CARD_H * (k - 1)) / 2
         const [x0, z] =
-          place === 'me' ? [-width / 2, this.mineZ - MINE_ROW]
-          : place === 'across' ? [-width / 2, -L.across.play]
-          : place === 'right' ? [L.side.play - width, L.near]
-          : [-L.side.play, L.near]
-        return this.flat(x0 + slot.i * PLAY_STEP, z, 0, true, slot.i * 0.4)
+          place === 'me' ? [-width / 2, this.mineZ - MINE_ROW - inZ]
+          : place === 'across' ? [-width / 2, -L.across.play + inZ]
+          : place === 'right' ? [L.side.play - inX - width, L.near]
+          : [-L.side.play + inX, L.near]
+        return this.flat(x0 + slot.i * step, z, 0, true, slot.i * 0.4 * k)
       }
       case 'held': {
         // Face down in a fan along their side of the table, each a little over the one before.
@@ -638,8 +658,20 @@ export class GandengyanRoom {
     const j = row ? slot.i - per : slot.i
     const inRow = rows === 2 ? (row ? slot.n - per : per) : slot.n
     const { l, w: room } = this.band
-    const step = inRow > 1 ? Math.min(cw * STEP_MAX, (room - 24 - cw) / (inRow - 1)) : 0
-    const x = l + room / 2 + (j - (inRow - 1) / 2) * step
+    // Each card's step from the one before: a playing card's half a card; a skill card's more, its name in the
+    // clear, and a gap between the playing cards and the skill cards. All closer together alike if they must be.
+    const hand = this.snap?.hands[this.me] ?? []
+    const first = row ? per : 0
+    const steps = Array.from({ length: Math.max(0, inRow - 1) }, (_, k) => {
+      const a = hand[first + k]?.card
+      const b = hand[first + k + 1]?.card
+      const skill = !!b && isSkill(b)
+      return cw * (skill ? (a && isSkill(a) ? SKILL_STEP : STEP_MAX + GROUP_GAP) : STEP_MAX)
+    })
+    const wanted = steps.reduce((t, x) => t + x, 0)
+    const fit = wanted > 0 ? Math.min(1, Math.max(0, room - 24 - cw) / wanted) : 1
+    const before = steps.slice(0, j).reduce((t, x) => t + x, 0) * fit
+    const x = l + room / 2 - (wanted * fit) / 2 + before
     // The back row above the front one; a chosen card raised.
     const base = h - this.foot - ch * (1 + CHOSEN_RISE) + ch / 2 + ch * CHOSEN_RISE
     const y = base - (rows === 2 && row === 0 ? ch * ROW_RISE : 0) - (slot.chosen ? ch * CHOSEN_RISE : 0)
@@ -652,7 +684,7 @@ export class GandengyanRoom {
 
   /** The size a card is drawn at in a place: held smaller in the hand on a small screen, and smaller as a minion or a secret. */
   private scaleOf(slot: Slot) {
-    return slot.at === 'mine' ? this.handLayout.k : slot.at === 'board' || slot.at === 'secret' ? TOKEN : 1
+    return slot.at === 'mine' ? this.handLayout.k : slot.at === 'board' || slot.at === 'secret' ? TOKEN : slot.at === 'played' ? this.playScale : 1
   }
 
   private place(c: CardObj, fresh = false) {
