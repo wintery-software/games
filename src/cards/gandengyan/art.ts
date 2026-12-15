@@ -1509,16 +1509,28 @@ export const SKILL_FACES = SKILL_KEYS.map((skill) => (g: G, w: number, h: number
 /** The size of the trap's alarm picture, in its own units (16:9). */
 const ALARM = { w: 160, h: 90 }
 
+/** Where the photo of the trap for the banner is, once there is one (a clear PNG, the trap and its grass only). */
+export const TRAP_ALARM_SRC = '/cards/gandengyan/trap-alarm.png'
+
 /**
- * The banner a sprung trap is announced with, a cut-out on a clear canvas: a steel jaw trap lying open, tufts of
- * grass about it, and 陷阱！ in white with a thick black edge over its upper left. To fit a canvas of w × h px.
+ * The banner a sprung trap is announced with, a cut-out on a clear canvas: a steel jaw trap lying open in tufts of
+ * grass (`photo`, TRAP_ALARM_SRC once loaded; drawn here till then), and 陷阱！ in white with a thick black edge over
+ * its upper left. To fit a canvas of w × h px.
  */
-export function paintTrapAlarm(g: G, w: number, h: number) {
+export function paintTrapAlarm(g: G, w: number, h: number, photo?: HTMLImageElement | ImageBitmap) {
   const s = Math.min(w / ALARM.w, h / ALARM.h)
   g.save()
   g.clearRect(0, 0, w, h)
   g.translate((w - ALARM.w * s) / 2, (h - ALARM.h * s) / 2)
   g.scale(s, s)
+  if (photo) {
+    const k = Math.min(ALARM.w / photo.width, ALARM.h / photo.height)
+    g.drawImage(photo, (ALARM.w - photo.width * k) / 2, (ALARM.h - photo.height * k) / 2, photo.width * k, photo.height * k)
+  } else drawnTrap(g)
+}
+
+/** The trap and its grass drawn, till there is a photo. */
+function drawnTrap(g: G) {
   const cx = 98
   const floor = 58
   // Grass, behind the trap.
@@ -1603,15 +1615,4 @@ export function paintTrapAlarm(g: G, w: number, h: number) {
   tuft(cx - 41, floor + 8, 8)
   tuft(cx + 4, floor + 17, 7)
   tuft(cx + 39, floor + 13, 9)
-  // The words, over its upper left.
-  g.font = `900 30px ${FONT}`
-  g.textAlign = 'center'
-  g.textBaseline = 'middle'
-  g.lineJoin = 'round'
-  g.lineWidth = 5
-  g.strokeStyle = '#000000'
-  g.strokeText('陷阱！', 64, 34)
-  g.fillStyle = WHITE
-  g.fillText('陷阱！', 64, 34)
-  g.restore()
 }
