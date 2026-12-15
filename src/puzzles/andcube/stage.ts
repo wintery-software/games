@@ -25,7 +25,7 @@ import { type RenderingKey, type SceneParts, applyRendering, isRenderingKey, isR
 import { compileFor, quiet } from '@/shared/warm'
 import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, lavaLevel, readLevel, standing, turned } from './game'
 import { DEFAULT_SKIN, type Skin } from './skins'
-import { surface, worldUV } from './textures'
+import { type SurfaceKind, prepare, surface, worldUV } from './textures'
 import { andcubeTuning as T } from './tuning'
 import { type World, WORLDS } from './worlds'
 
@@ -279,6 +279,21 @@ function screenRect(camera: THREE.Camera, pts: THREE.Vector3[]) {
 /** The eight corners of an upright box `w` wide, standing round `c`, from `bottom` to `top`. */
 const boxCorners = (c: THREE.Vector3, w: number, top: number, bottom: number) => [-1, 1].flatMap((dx) => [-1, 1].flatMap((dz) => [top, bottom].map((y) => new THREE.Vector3(c.x + (dx * w) / 2, y, c.z + (dz * w) / 2))))
 
+/** The black hole's bits of light's scratch (see stepMotes). */
+const MOTE_SCRATCH = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), size: new THREE.Vector3() }
+
+/** The surfaces world `w` is made of: kind, and whether cracked (see makeWorld). */
+function surfacesOf(w: World): [SurfaceKind, boolean][] {
+  const kinds: [SurfaceKind, boolean][] = [
+    [w.surface, false],
+    [w.surface, true],
+    [w.surface === 'clay' ? 'slate' : 'clay', true],
+    [w.surface === 'sandstone' ? 'clay' : 'sandstone', false],
+  ]
+  if (w.below === 'lava') kinds.push(['lava', false])
+  return kinds
+}
+
 /** How far see-through a column between the eye and the head is. */
 const SEE_THROUGH_OPACITY = 0.3
 
@@ -335,9 +350,6 @@ export class Stage {
   /** The sky behind all, moving. */
   private skyMaterial = skyMaterial()
   private skyMesh: THREE.Mesh | null = null
-  /** Over the picture, a loss's veil of big pixels, and the picture made small for it. */
-  private veil = document.createElement('canvas')
-  private veilSmall = document.createElement('canvas')
   /** How hard the black hole is pulling all in (0–1): a level won. */
   private pulling = 0
   /**
@@ -418,6 +430,8 @@ export class Stage {
   /** A level coming in, or going: no moves until it is over. */
   private changing = false
   /** The columns between the eye and the head, seen through while they are: how far faded, and their own materials for the while. */
+  /** The level the columns were last made for. */
+  private builtFor: Level | null = null
   private seeThrough = new Map<Column, { k: number; mats: { mesh: THREE.Mesh; was: THREE.Material; mat: THREE.Material }[] }>()
   /** What stands in front of the black hole held unseen as a level comes in: nothing seen through meanwhile. */
   private isFrontHeld = false
@@ -454,13 +468,11 @@ export class Stage {
     private o: StageOptions = {},
   ) {
     this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true }))
-    Object.assign(this.veil.style, { position: 'absolute', pointerEvents: 'none' })
     const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.skyMaterial)
     sky.frustumCulled = false
     this.skyMesh = sky
     sky.renderOrder = -1000
     this.scene.add(sky)
-    canvas.after(this.veil)
     this.gl.toneMapping = THREE.CustomToneMapping
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = THREE.PCFShadowMap
@@ -550,6 +562,8 @@ export class Stage {
     this.world = w
     if (this.worldMade === w) return
     this.worldMade = w
+    // (Every world's surfaces painted aside meanwhile, so that none stalls the next world's coming in.)
+    prepare([...WORLDS.flatMap(surfacesOf), ['lava', false]])
     const s = surface(w.surface)
     const set = (m: THREE.MeshPhysicalMaterial, from: ReturnType<typeof surface>, color = w.color) => {
       m.map = from.map
@@ -690,7 +704,9 @@ export class Stage {
     this.anims = []
     this.clearShards()
     this.makeLava(!!b.lava || this.world.below === 'lava')
-    this.buildBoard(b)
+    // (Begun again after a loss: the columns already made are only set back, by standReady.)
+    if (!(atOnce && this.builtFor === level)) this.buildBoard(b)
+    this.builtFor = level
     this.placeSun(b)
     this.fit()
     this.setLava(true)
@@ -893,8 +909,8 @@ export class Stage {
 
   /** The bits of light on their way in: round and round, faster and smaller as they near it, gone into it. */
   private stepMotes(now: number) {
-    const m = new THREE.Matrix4()
-    const q = new THREE.Quaternion()
+    // (Its scratch kept from frame to frame: nothing made anew each.)
+    const { m, q, p, up, size } = MOTE_SCRATCH
     const hurry = 1 + this.urgency * 1.5 + this.pulling * 2.5
     // (Round the black hole however big it is, but each as big as ever: the black hole's size undone on them.)
     const big = this.hole.scale.x
@@ -908,12 +924,12 @@ export class Stage {
       const near = Math.pow(1 - t, 1.6)
       const r = CORE * 0.42 + (s.r - CORE * 0.42) * near
       const a = s.a + t * t * 9
-      const p = new THREE.Vector3(Math.cos(a) * r, s.y * near, Math.sin(a) * r).multiplyScalar(big)
+      p.set(Math.cos(a) * r, s.y * near, Math.sin(a) * r).multiplyScalar(big)
       // Drawn out along its way round as it speeds up.
-      q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), -a)
+      q.setFromAxisAngle(up, -a)
       // (As big on the screen however close the camera is.)
       const k = (Math.min(1, t * 6) * (1 - t * 0.6) * Math.min(1, big)) / Math.max(1, this.zoom)
-      m.compose(p, q, new THREE.Vector3(s.size * k, s.size * k, s.size * k * (1 + t * 4)))
+      m.compose(p, q, size.set(s.size * k, s.size * k, s.size * k * (1 + t * 4)))
       this.motes.setMatrixAt(i, m)
     })
     this.motes.instanceMatrix.needsUpdate = true
@@ -1053,47 +1069,8 @@ export class Stage {
    * of the picture and then black; coming back, the rows from the bottom first, black to big pixels to clear.
    */
   private drawVeil(k: number, down: boolean) {
-    const v = this.veil
-    const g = v.getContext('2d')!
-    const src = this.gl.domElement
-    const ratio = src.width / Math.max(1, src.clientWidth)
-    const cell = Math.round(T.values.veilCellPx * ratio)
-    if (v.width !== src.width || v.height !== src.height) {
-      v.width = src.width
-      v.height = src.height
-    }
-    Object.assign(v.style, { left: `${src.offsetLeft}px`, top: `${src.offsetTop}px`, width: `${src.clientWidth}px`, height: `${src.clientHeight}px` })
-    g.clearRect(0, 0, v.width, v.height)
-    const cols = Math.ceil(v.width / cell)
-    const rows = Math.ceil(v.height / cell)
-    // (The picture in big pixels: one pixel a cell.)
-    const small = this.veilSmall
-    if (small.width !== cols || small.height !== rows) {
-      small.width = cols
-      small.height = rows
-    }
-    const sg = small.getContext('2d')!
-    sg.imageSmoothingEnabled = true
-    sg.drawImage(src, 0, 0, cols, rows)
-    g.imageSmoothingEnabled = false
-    const BAND = 5
-    const front = k * (rows + BAND * 2)
-    for (let r = 0; r < rows; r++) {
-      // (Its place along the way the veil goes: from the top going down, from the bottom coming back.)
-      const along = down ? r : rows - 1 - r
-      for (let c = 0; c < cols; c++) {
-        const jag = ((Math.sin(c * 12.9898 + r * 78.233) * 43758.5453) % 1 + 1) % 1
-        const t = front - along - jag * 2
-        // How far on this cell is: 0 clear, 1 black (going down); the other way round coming back.
-        let f = Math.max(0, Math.min(1, t / BAND))
-        if (!down) f = 1 - f
-        if (f <= 0) continue
-        if (f >= 0.6) {
-          g.fillStyle = '#000'
-          g.fillRect(c * cell, r * cell, cell, cell)
-        } else g.drawImage(small, c, r, 1, 1, c * cell, r * cell, cell, cell)
-      }
-    }
+    // (Drawn by the grade, in the picture's own pass: no copy of the picture each frame.)
+    this.post.setVeil(!down && k >= 1 ? null : k, down, T.values.veilCellPx * this.gl.getPixelRatio())
   }
 
   /** The materials of what stands on the board: the columns' and their tiles'. */
@@ -1466,8 +1443,10 @@ export class Stage {
     const face = this.head.position.clone().add(new THREE.Vector3((dx * CELL) / 2 - dx * 6, -CUBE * 0.1, (dz * CELL) / 2 - dz * 6))
     for (let i = 0; i < 6 * k; i++) {
       const side = i % 2 ? 1 : -1
-      const off = side * (CUBE / 2 + 6 + Math.random() * 10)
+      // (Within the head's own cell, and not on a side where a column beside it stands higher: none starts inside one.)
+      const off = side * (CUBE / 2 + 1 + Math.random() * 3)
       const p = face.clone().add(new THREE.Vector3(-dz * off, Math.random() * CUBE * 0.4, dx * off))
+      if (this.solidTop(p.x - dz * side * CELL * 0.5, p.z + dx * side * CELL * 0.5) > p.y - SHARD * 0.2) continue
       const out = side * (0.25 + Math.random() * 0.3)
       this.addShard(p, new THREE.Vector3(-dz * out - dx * 0.15, 0.4 + Math.random() * 0.5, dx * out - dz * 0.15), 0.6, undefined, 0.14 + Math.random() * 0.12)
     }
@@ -1855,6 +1834,8 @@ export class Stage {
     return { x1, x2, y1, y2 }
   }
 
+  private freeKept: { l: number; t: number; w: number; h: number } | null = null
+
   /** The picture's part the board is kept in (CSS px). */
   private free() {
     const i = this.o.insets?.() ?? { top: 0, right: 0, bottom: 0, left: 0 }
@@ -1867,7 +1848,7 @@ export class Stage {
   /** How much of the board a px shows: enough for all of it in the free part, whichever way it is seen. */
   private fit() {
     if (!this.corners.length) return
-    const f = this.free()
+    const f = (this.freeKept = this.free())
     const fly = this.flyIn
     this.flyIn = 0
     let s = 0
@@ -1912,7 +1893,8 @@ export class Stage {
       cx += (Math.random() - 0.5) * a
       cy += (Math.random() - 0.5) * a
     }
-    const f = this.free()
+    // (Kept from the last fit: the bars' sizes are read only as they change, not each frame.)
+    const f = this.freeKept ?? (this.freeKept = this.free())
     const ox = f.l + f.w / 2 - w / 2
     const oy = f.t + f.h / 2 - h / 2
     const c = this.camera
@@ -1938,6 +1920,7 @@ export class Stage {
   resize(w: number, h: number) {
     if (w < 2 || h < 2) return
     this.size = { w, h }
+    this.freeKept = null
     const ratio = devicePixelRatio || 1
     this.gl.setPixelRatio(ratio)
     this.gl.setSize(w, h, false)
@@ -2121,7 +2104,6 @@ export class Stage {
 
   dispose() {
     this.disposed = true
-    this.veil.remove()
     cancelAnimationFrame(this.raf)
     this.untune()
     this.post.dispose()

@@ -112,6 +112,10 @@ const grade = {
     noise: { value: 0 },
     // The frame the camera is on (whole numbers, FPS a second): the noise is new at each.
     frame: { value: 0 },
+    // A veil of big pixels over the picture (see Post.setVeil): how far on (-1: none), whether going down, its cells' side in device pixels.
+    veil: { value: -1 },
+    veilDown: { value: 1 },
+    veilCell: { value: 24 },
   },
   vertexShader: /* glsl */ `
     precision highp float;
@@ -143,6 +147,9 @@ const grade = {
     uniform float lift;
     uniform float noise;
     uniform float frame;
+    uniform float veil;
+    uniform float veilDown;
+    uniform float veilCell;
     varying vec2 vUv;
     #include <tonemapping_pars_fragment>
     #include <colorspace_pars_fragment>
@@ -167,29 +174,50 @@ const grade = {
       return l > ${MAX_SMEAR.toFixed(4)} ? v * ( ${MAX_SMEAR.toFixed(4)} / l ) : v;
     }
     void main() {
+      // Under the veil (if there is one): a cell of it black, or the picture in one big pixel, its middle's.
+      vec2 at = vUv;
+      bool black = false;
+      if ( veil >= 0.0 ) {
+        vec2 full = 1.0 / texel;
+        vec2 px = vUv * full;
+        float rows = ceil( full.y / veilCell );
+        float col = floor( px.x / veilCell );
+        float row = floor( ( full.y - px.y ) / veilCell );
+        // (Its place along the way the veil goes: from the top going down, from the bottom coming back; a ragged front.)
+        float along = veilDown > 0.5 ? row : rows - 1.0 - row;
+        float jag = fract( sin( col * 12.9898 + row * 78.233 ) * 43758.5453 );
+        float f = clamp( ( veil * ( rows + 10.0 ) - along - jag * 2.0 ) / 5.0, 0.0, 1.0 );
+        if ( veilDown < 0.5 ) f = 1.0 - f;
+        if ( f >= 0.6 ) black = true;
+        else if ( f > 0.0 ) at = vec2( ( col + 0.5 ) * veilCell, full.y - ( row + 0.5 ) * veilCell ) * texel;
+      }
+      if ( black ) {
+        gl_FragColor = vec4( 0.0, 0.0, 0.0, 1.0 );
+        return;
+      }
       // Soft, and at half the size: one read for the pixel and the taps round it.
-      float ao = occlusion > 0.5 ? texture2D( tOcclusion, vUv ).r : 1.0;
-      vec2 d = ( vUv - 0.5 ) * 2.0 * shape;
+      float ao = occlusion > 0.5 ? texture2D( tOcclusion, at ).r : 1.0;
+      vec2 d = ( at - 0.5 ) * 2.0 * shape;
       float r = length( d );
       // The lens bends red a little less than blue: towards the corners they part.
-      vec2 shift = ( vUv - 0.5 ) * r * r * fringe;
+      vec2 shift = ( at - 0.5 ) * r * r * fringe;
       vec3 c;
-      vec2 v = motion > 0.0 ? smear( vUv ) : vec2( 0.0 );
+      vec2 v = motion > 0.0 ? smear( at ) : vec2( 0.0 );
       bool smeared = length( v / texel ) > 1.0;
       if ( smeared ) {
         // The light along the pixel's way while the shutter was open, averaged as film adds it up.
         vec3 sum = vec3( 0.0 );
-        for ( int i = 0; i < ${SMEAR_TAPS}; i++ ) sum += texture2D( tDiffuse, vUv + v * ( ( float( i ) + 0.5 ) / ${SMEAR_TAPS}.0 - 0.5 ) ).rgb;
+        for ( int i = 0; i < ${SMEAR_TAPS}; i++ ) sum += texture2D( tDiffuse, at + v * ( ( float( i ) + 0.5 ) / ${SMEAR_TAPS}.0 - 0.5 ) ).rgb;
         c = display( sum / ${SMEAR_TAPS}.0 * ao );
-      } else c = shown( vUv, ao );
+      } else c = shown( at, ao );
       if ( fringe > 0.0 && !smeared ) {
-        c.r = shown( vUv + shift, ao ).r;
-        c.b = shown( vUv - shift, ao ).b;
+        c.r = shown( at + shift, ao ).r;
+        c.b = shown( at - shift, ao ).b;
       }
       // The camera's edge enhancement: what differs from round it, more so.
       if ( sharpen > 0.0 ) {
-        vec3 round = ( shown( vUv + vec2( texel.x * 1.5, 0.0 ), ao ) + shown( vUv - vec2( texel.x * 1.5, 0.0 ), ao )
-          + shown( vUv + vec2( 0.0, texel.y * 1.5 ), ao ) + shown( vUv - vec2( 0.0, texel.y * 1.5 ), ao ) ) * 0.25;
+        vec3 round = ( shown( at + vec2( texel.x * 1.5, 0.0 ), ao ) + shown( at - vec2( texel.x * 1.5, 0.0 ), ao )
+          + shown( at + vec2( 0.0, texel.y * 1.5 ), ao ) + shown( at - vec2( 0.0, texel.y * 1.5 ), ao ) ) * 0.25;
         c = max( c + ( c - round ) * sharpen, 0.0 );
       }
       // A security camera's colour, a hair green; then the film both rooms are shot on (film.ts).
@@ -422,6 +450,18 @@ export class Post {
   }
 
   /** The scene's picture, made again, then sent out. */
+  /**
+   * A veil of big pixels over the picture, `k` of the way on (null: none): going down (`isDown`), from the top its
+   * rows turn to big pixels, then black; coming back, from the bottom the other way. `cellPx`: a cell's side, in
+   * device pixels.
+   */
+  setVeil(k: number | null, isDown = true, cellPx = 24) {
+    const g = this.gradeMat.uniforms
+    g.veil.value = k === null ? -1 : k
+    g.veilDown.value = isDown ? 1 : 0
+    g.veilCell.value = Math.max(1, cellPx)
+  }
+
   render() {
     if (this.time) this.time('frame', () => this.draw())
     else this.draw()

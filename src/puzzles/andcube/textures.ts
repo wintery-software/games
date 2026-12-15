@@ -209,13 +209,11 @@ function painter(kind: SurfaceKind, cracked: boolean): Paint {
   }
 }
 
-const made = new Map<string, Surface>()
+/** A surface's three pictures as data: colour, relief, roughness (RGBA, SURFACE_PX square). */
+export type SurfaceData = { color: Uint8Array; normal: Uint8Array; rough: Uint8Array }
 
-/** A surface's pictures, painted once (and cracked, if asked: the same surface split by cracks). */
-export function surface(kind: SurfaceKind, cracked = false): Surface {
-  const key = `${kind}${cracked ? '+' : ''}`
-  const kept = made.get(key)
-  if (kept) return kept
+/** A surface's pictures painted (and cracked, if asked: the same surface split by cracks), as data. */
+export function paintSurface(kind: SurfaceKind, cracked = false): SurfaceData {
   const n = SURFACE_PX
   const paint = painter(kind, cracked)
   const color = new Uint8Array(n * n * 4)
@@ -241,6 +239,14 @@ export function surface(kind: SurfaceKind, cracked = false): Surface {
       const l = Math.hypot(sx, sy, 1)
       normal.set([((-sx / l) * 0.5 + 0.5) * 255, ((sy / l) * 0.5 + 0.5) * 255, ((1 / l) * 0.5 + 0.5) * 255, 255], (y * n + x) * 4)
     }
+  return { color, normal, rough }
+}
+
+const made = new Map<string, Surface>()
+const keyOf = (kind: SurfaceKind, cracked: boolean) => `${kind}${cracked ? '+' : ''}`
+
+function texturesOf({ color, normal, rough }: SurfaceData): Surface {
+  const n = SURFACE_PX
   const texture = (data: Uint8Array, srgb: boolean) => {
     const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat)
     t.wrapS = t.wrapT = THREE.RepeatWrapping
@@ -252,9 +258,40 @@ export function surface(kind: SurfaceKind, cracked = false): Surface {
     t.needsUpdate = true
     return t
   }
-  const s = { map: texture(color, true), normalMap: texture(normal, false), roughnessMap: texture(rough, false) }
+  return { map: texture(color, true), normalMap: texture(normal, false), roughnessMap: texture(rough, false) }
+}
+
+/** A surface's pictures, painted once (here and now, unless `prepare` has had them painted already). */
+export function surface(kind: SurfaceKind, cracked = false): Surface {
+  const key = keyOf(kind, cracked)
+  const kept = made.get(key)
+  if (kept) return kept
+  const s = texturesOf(paintSurface(kind, cracked))
   made.set(key, s)
   return s
+}
+
+let worker: Worker | null = null
+const asked = new Set<string>()
+
+/**
+ * Has these surfaces painted aside, off the page's thread (a worker), so that none needs painting when it is
+ * first asked for: painting one takes a tenth of a second or more, a stall in the middle of play.
+ */
+export function prepare(kinds: [SurfaceKind, boolean][]) {
+  if (typeof Worker === 'undefined') return
+  for (const [kind, cracked] of kinds) {
+    const key = keyOf(kind, cracked)
+    if (made.has(key) || asked.has(key)) continue
+    asked.add(key)
+    if (!worker) {
+      worker = new Worker(new URL('./painter.worker.ts', import.meta.url), { type: 'module' })
+      worker.onmessage = (e: MessageEvent<{ key: string } & SurfaceData>) => {
+        if (!made.has(e.data.key)) made.set(e.data.key, texturesOf(e.data))
+      }
+    }
+    worker.postMessage({ key, kind, cracked })
+  }
 }
 
 /**
