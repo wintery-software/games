@@ -477,7 +477,7 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
           <Fragment key={l.key}>
             <span className="ring-ping pointer-events-none absolute size-14 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px]" style={{ left: l.at.x, top: l.at.y, borderColor: l.ink }} aria-hidden />
             {(l.skill || l.why) && (
-              <span className="float-name pointer-events-none absolute -translate-x-1/2 rounded-full bg-slate-950/80 px-2.5 py-0.5 text-[13px] font-semibold whitespace-nowrap" style={{ left: l.at.x, top: l.at.y + 30, color: l.ink }} aria-hidden>
+              <span className="float-name pointer-events-none absolute -translate-x-1/2 rounded-full bg-slate-950/80 px-2.5 py-0.5 text-[13px] font-semibold whitespace-nowrap" style={{ left: `clamp(${NEWS_IN}px, ${l.at.x}px, calc(100% - ${NEWS_IN}px))`, top: l.at.y + 30, color: l.ink }} aria-hidden>
                 {l.skill ? SKILLS[l.skill].name : l.why}
               </span>
             )}

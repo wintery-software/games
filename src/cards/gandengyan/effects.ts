@@ -208,6 +208,8 @@ function light(colour: string, k: number, white = 0.1) {
   return c.lerp(WHITE, white).multiplyScalar(k)
 }
 const WHITE = new THREE.Color(1, 1, 1)
+/** A flame's hottest, as a colour of light. */
+const FLAME_HEART = new THREE.Color(1, 0.42, 0.08)
 
 type Mote = { pool: 'spark' | 'smoke' | 'flame'; p: THREE.Vector3; v: THREE.Vector3; t0: number; life: number; size: number; grow: number; drag: number; rise: number; colour: THREE.Color; much: number; seed: number }
 
@@ -685,7 +687,8 @@ export class Effects {
 
   private fire(e: Effect, s: number, env: number, rise: number, dt: number, now: number, carried: Carried[]) {
     const { look } = e
-    const hot = light(look.vfx.colour, 4.5, 0.25)
+    // (A flame's body in the card's colour, its heart nearer to yellow: never white, which a red one would turn pink.)
+    const hot = light(look.vfx.colour, 1, 0).lerp(FLAME_HEART, 0.4).multiplyScalar(3.4)
     const flick = 0.8 + 0.2 * Math.sin(s * 0.041) + 0.15 * Math.sin(s * 0.093)
     if (look.doing === 'strike' && look.verb === 'destroy') {
       // A rock out of the dark for each, trailing fire, down on it as the step comes.
@@ -741,8 +744,8 @@ export class Effects {
     const ring = look.doing === 'carry' && carried.some((c) => c.burn >= 0) ? 0 : 1
     for (let i = this.some(95 * env * ring, dt); i > 0; i--) {
       const a = Math.random() * 6.28
-      const r = 40 + Math.random() * 18
-      this.mote('flame', now, p1.set(e.source.x + Math.cos(a) * r, 5, e.source.z + Math.sin(a) * r * 1.1), V(0, 110 + Math.random() * 90, 0), { life: 460, size: 15 + Math.random() * 11, colour: hot, grow: 0.45, much: 0.95 })
+      const r = 34 + Math.random() * 24
+      this.mote('flame', now, p1.set(e.source.x + Math.cos(a) * r, 5, e.source.z + Math.sin(a) * r * 1.1), V(0, 150 + Math.random() * 130, 0), { life: 560, size: 18 + Math.random() * 13, colour: hot, grow: 0.45, much: 0.95 })
     }
     if (Math.random() < env * 0.7) this.mote('spark', now, p1.copy(e.source).add(V((Math.random() - 0.5) * 90, 10, (Math.random() - 0.5) * 90)), V((Math.random() - 0.5) * 60, 160 + Math.random() * 160, (Math.random() - 0.5) * 60), { life: 900, size: 1.7, colour: e.lines, rise: 40, drag: 0.6 })
     let at = e.source
@@ -750,9 +753,9 @@ export class Effects {
     for (const c of carried) {
       const burning = c.burn >= 0
       const held = smooth(c.t / 0.15) * (1 - smooth((c.t - 0.7) / 0.3))
-      for (let i = this.some((burning ? 120 : 42) * held, dt); i > 0; i--) {
+      for (let i = this.some((burning ? 120 : 105) * held, dt); i > 0; i--) {
         p1.copy(c.p).add(s1.set((Math.random() - 0.5) * (burning ? 70 : 44), burning ? -34 + Math.random() * 26 : -4, (Math.random() - 0.5) * (burning ? 80 : 60)))
-        this.mote('flame', now, p1, V((Math.random() - 0.5) * 30, (burning ? 190 : 70) + Math.random() * 60, (Math.random() - 0.5) * 30), { life: burning ? 420 : 330, size: burning ? 21 : 14, colour: hot, grow: 0.4, much: 0.9 })
+        this.mote('flame', now, p1, V((Math.random() - 0.5) * 30, (burning ? 190 : 70) + Math.random() * 60, (Math.random() - 0.5) * 30), { life: burning ? 420 : 360, size: burning ? 21 : 18, colour: hot, grow: 0.4, much: 0.9 })
       }
       for (let i = this.some((burning ? 34 : 14) * held, dt); i > 0; i--) this.mote('spark', now, p1.copy(c.p), V((Math.random() - 0.5) * 120, 90 + Math.random() * 130, (Math.random() - 0.5) * 120), { life: 800, size: 1.6, colour: e.lines, rise: 10, drag: 1 })
       if (burning && Math.random() < 0.25 * held) this.mote('smoke', now, p1.copy(c.p).add(V(0, 60, 0)), V(0, 90, 0), { life: 900, size: 30, colour: ASH, much: 0.4 })

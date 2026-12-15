@@ -178,11 +178,14 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
   // A minion come with nothing to do yet; a spell turned back.
   if (!made.length && (SKILLS[skill].kind === 'minion' || isTurnedBack)) return { steps, ms: gone, show, isTrap }
   const from = show ? gone - 140 : 0
-  const first = show ? from + RISE_MS : D * 0.22
+  // (A card on the table already: its effect is seen to rise from it first.)
+  const first = show ? from + RISE_MS : RISE_MS + D * 0.2
   const flight = D * 0.8
   let end = first + D * 0.6
   let doing: Doing = 'mark'
   let k = 0
+  // Cards to one player follow close on one another; to several, each player's is seen on its way.
+  const apart = D * (new Set(made.filter((s) => s.kind === 'draw').map((s) => s.note!.seat)).size > 1 ? 0.32 : 0.14)
   for (const s of made) {
     let at: number
     if (s.kind === 'die') at = steps.at(-1)!.at + DIE_MS
@@ -199,7 +202,7 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
       end = at + D * 0.6
     } else {
       doing = 'carry'
-      at = first + k++ * D * 0.14
+      at = first + k++ * apart
       end = at + flight
     }
     steps.push({ e: s, at })
