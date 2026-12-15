@@ -164,7 +164,10 @@ describe('a trick', () => {
     expect(t.pass(2)).toBe(true)
     expect(t.pass(0)).toBe(true)
     // Round to seat 1, who played last: swept, a card each from seat 1 round, and theirs to lead.
-    expect(kinds(t)).toEqual(['play', 'play', 'pass', 'pass', 'sweep', 'draw', 'draw', 'draw'])
+    const steps = t.drain()
+    expect(steps.map((e) => e.kind)).toEqual(['play', 'turn', 'play', 'turn', 'pass', 'turn', 'pass', 'sweep', 'draw', 'draw', 'draw', 'turn'])
+    // The last step tells whose move it is: every one before it was taken with the turn still where it was.
+    expect(steps.at(-1)!.snap.turn).toBe(1)
     expect(t.turn).toBe(1)
     expect(t.lead).toBe(-1)
     expect(t.pile).toHaveLength(2)
@@ -371,7 +374,7 @@ describe('the secrets', () => {
     // A single, and odd: two cards and one more, both secrets gone.
     expect(t.hands[1]).toHaveLength(6)
     expect(t.secrets[0]).toHaveLength(0)
-    expect(kinds(t)).toEqual(['play', 'play', 'reveal', 'draw', 'reveal', 'draw'])
+    expect(kinds(t)).toEqual(['play', 'turn', 'play', 'reveal', 'draw', 'reveal', 'draw', 'turn'])
   })
 
   test('强迫症 waits for an odd card', () => {

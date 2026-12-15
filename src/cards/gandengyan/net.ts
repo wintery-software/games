@@ -74,5 +74,6 @@ export const STEP_MS: Partial<Record<TableEvent['kind'], number>> & { other: num
   skip: 500,
   seat: 0,
   size: 0,
+  turn: 0,
   other: 450,
 }

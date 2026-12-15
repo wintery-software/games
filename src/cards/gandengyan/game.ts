@@ -117,7 +117,7 @@ export type Snap = {
  * handed on (`give`) or thrown away (`discard`); a minion struck (`hit`) or gone (`die`); the trick's cards
  * swept away (`sweep`), the discards shuffled to draw from again (`shuffle`), and the end (`settle`).
  */
-export type EventKind = 'seat' | 'size' | 'clear' | 'deal' | 'cast' | 'hide' | 'reveal' | 'effect' | 'play' | 'pass' | 'skip' | 'draw' | 'give' | 'discard' | 'hit' | 'die' | 'sweep' | 'shuffle' | 'settle'
+export type EventKind = 'seat' | 'size' | 'clear' | 'deal' | 'cast' | 'hide' | 'reveal' | 'effect' | 'play' | 'pass' | 'skip' | 'draw' | 'give' | 'discard' | 'hit' | 'die' | 'sweep' | 'shuffle' | 'turn' | 'settle'
 
 /** Whom a step happened to (`seat`), the skill card behind it, whose card that was (`by`), and how many cards. */
 export type Note = { seat: number; skill?: SkillKey; by?: number; n?: number }
@@ -667,7 +667,11 @@ export class Table {
         this.endTrick(s)
         if (this.phase !== 'play') return
       }
-      if (!this.skips[s]) return
+      if (!this.skips[s]) {
+        // Whose move it is now, told last: every step before it was taken with the turn still where it was.
+        this.emit('turn', { seat: s })
+        return
+      }
       this.skips[s]--
       if (this.lead >= 0) {
         this.clearPlayed(s)
