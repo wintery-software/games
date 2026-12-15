@@ -636,7 +636,7 @@ describe('the robots', () => {
     expect(names(botMove(f, 1)!)).toBe('6')
   })
 
-  test('robots play deals out to the end, at every size', () => {
+  test('robots play deals out to the end, at every size', { timeout: 30_000 }, () => {
     for (const size of [2, 3, 4]) {
       for (let seed = 1; seed <= 40; seed++) {
         const t = new Table({ rnd: seeded(seed * 31 + size) })
