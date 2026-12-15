@@ -130,7 +130,7 @@ function arc(g: G, x: number, y: number, r: number, from: number, to: number, wi
   g.stroke()
 }
 
-function shape(g: G, points: number[], fill: string) {
+function shape(g: G, points: number[], fill: string | CanvasGradient) {
   g.beginPath()
   g.moveTo(points[0], points[1])
   for (let i = 2; i < points.length; i += 2) g.lineTo(points[i], points[i + 1])
@@ -1228,44 +1228,130 @@ function number(g: G, n: number, x: number, y: number, ink: string, size: number
   letters(g, String(n), x, y + cap / 2, cap, Infinity, { colour: edge, width: size * 0.2 })
 }
 
-/** A colour's shades, light to dark, for the faces of a cut stone. */
-const CRYSTAL = ['#fefce8', '#fef08a', '#fde047', '#facc15', '#eab308', '#ca8a04']
+/** A colour's shades, light to dark, for the faces of a cut stone: [r, g, b]. */
+const CRYSTAL = [
+  [254, 252, 232],
+  [254, 240, 138],
+  [253, 224, 71],
+  [250, 204, 21],
+  [234, 179, 8],
+  [202, 138, 4],
+]
+
+const rgba = ([r, g, b]: number[], a: number) => `rgba(${r},${g},${b},${a})`
 
 /**
- * The cost: an energy crystal, cut. A hexagon in six facets round a flat top, each facet the lighter the more it
- * faces up and to the left, a dark rim round it, the number on the top.
+ * The cost: an energy crystal, cut and clear. A hexagon in six facets round a flat top, each facet the lighter the
+ * more it faces up and to the left and clear enough to show the picture through it; the facets at the back seen
+ * through the stone, its edges catching the light, a glint on its top, the number on it.
  */
 function cost(g: G, x: number, y: number, n: number) {
   const r = BADGE_R + 1.2
-  g.lineJoin = 'round'
-  g.fillStyle = STOCK
-  g.fill(hexagon(x, y, r + 0.9))
-  const corner = (i: number, k: number) => {
-    const a = (Math.PI / 3) * i - Math.PI / 2
+  const corner = (i: number, k: number, turn = 0) => {
+    const a = (Math.PI / 3) * (i + turn) - Math.PI / 2
     return [x + r * k * Math.cos(a), y + r * k * Math.sin(a)]
   }
+  g.save()
+  g.lineJoin = 'round'
+  // A dark ring so the stone reads on any picture.
+  g.strokeStyle = 'rgba(2,6,23,0.7)'
+  g.lineWidth = 1.4
+  g.stroke(hexagon(x, y, r + 0.3))
+  g.clip(hexagon(x, y, r))
+  // The stone's body, a light within it.
+  const body = g.createRadialGradient(x + r * 0.2, y + r * 0.25, 0, x, y, r)
+  body.addColorStop(0, rgba(CRYSTAL[1], 0.9))
+  body.addColorStop(1, rgba(CRYSTAL[5], 0.9))
+  g.fillStyle = body
+  g.fill(hexagon(x, y, r))
+  // The facets, each the lighter the more it faces the light, darker at its outer edge; the one facing away lit
+  // from within, by the light that passed through the stone.
   for (let i = 0; i < 6; i++) {
-    // How much this facet faces the light, up and to the left: its middle's direction against it.
     const a = (Math.PI / 3) * (i + 0.5) - Math.PI / 2
-    const lit = (Math.cos(a - (-0.75 * Math.PI)) + 1) / 2
+    const lit = (Math.cos(a - -0.75 * Math.PI) + 1) / 2
+    const shade = CRYSTAL[Math.min(5, Math.round((1 - lit) * 5))]
     const [ax, ay] = corner(i, 1)
     const [bx, by] = corner(i + 1, 1)
     const [cx, cy] = corner(i + 1, 0.58)
     const [dx, dy] = corner(i, 0.58)
-    shape(g, [ax, ay, bx, by, cx, cy, dx, dy], CRYSTAL[Math.min(5, Math.round((1 - lit) * 5))])
+    const across = g.createLinearGradient(x + r * Math.cos(a), y + r * Math.sin(a), x + r * 0.58 * Math.cos(a), y + r * 0.58 * Math.sin(a))
+    if (lit < 0.1) {
+      across.addColorStop(0, rgba(CRYSTAL[5], 0.85))
+      across.addColorStop(1, rgba(CRYSTAL[0], 0.9))
+    } else {
+      across.addColorStop(0, rgba(CRYSTAL[Math.min(5, CRYSTAL.indexOf(shade) + 1)], 0.85))
+      across.addColorStop(1, rgba(shade, 0.8))
+    }
+    shape(g, [ax, ay, bx, by, cx, cy, dx, dy], across)
   }
-  const table = g.createLinearGradient(x - r * 0.5, y - r * 0.5, x + r * 0.5, y + r * 0.5)
-  table.addColorStop(0, '#fef9c3')
-  table.addColorStop(1, '#facc15')
-  g.fillStyle = table
-  g.fill(hexagon(x, y, r * 0.58))
+  // The facets at the back, seen through the top: a hexagon turned half a facet, and its spokes.
+  g.strokeStyle = rgba(CRYSTAL[0], 0.35)
+  g.lineWidth = 0.18
+  g.stroke(hexagon(x, y, r * 0.58))
+  g.beginPath()
+  for (let i = 0; i < 6; i++) {
+    const [px, py] = corner(i, 0.42, 0.5)
+    const [qx, qy] = corner(i + 3, 0.42, 0.5)
+    g.moveTo(px, py)
+    g.lineTo(qx, qy)
+  }
+  g.stroke()
+  // The top: the light falling across it, the light coming back up through it from the far side, and a band
+  // of the sky in it.
+  const top = hexagon(x, y, r * 0.58)
+  const across = g.createLinearGradient(x - r * 0.5, y - r * 0.5, x + r * 0.5, y + r * 0.5)
+  across.addColorStop(0, rgba(CRYSTAL[1], 0.75))
+  across.addColorStop(1, rgba(CRYSTAL[4], 0.55))
+  g.fillStyle = across
+  g.fill(top)
+  const back = g.createRadialGradient(x + r * 0.22, y + r * 0.24, 0, x + r * 0.22, y + r * 0.24, r * 0.5)
+  back.addColorStop(0, rgba(CRYSTAL[0], 0.85))
+  back.addColorStop(1, rgba(CRYSTAL[0], 0))
+  g.fillStyle = back
+  g.fill(top)
+  g.save()
+  g.clip(top)
+  g.translate(x, y)
+  g.rotate(-Math.PI / 4)
+  g.fillStyle = 'rgba(255,255,255,0.4)'
+  g.fillRect(-r, -r * 0.34, r * 2, r * 0.16)
+  g.fillStyle = 'rgba(255,255,255,0.2)'
+  g.fillRect(-r, -r * 0.12, r * 2, r * 0.06)
+  g.restore()
+  // The edges between facets, catching the light the more they face it.
+  g.lineWidth = 0.22
+  for (let i = 0; i < 6; i++) {
+    const a = (Math.PI / 3) * i - Math.PI / 2
+    const lit = (Math.cos(a - -0.75 * Math.PI) + 1) / 2
+    const [ax, ay] = corner(i, 1)
+    const [dx, dy] = corner(i, 0.58)
+    const [ex, ey] = corner(i + 1, 0.58)
+    g.strokeStyle = `rgba(255,255,255,${0.25 + lit * 0.65})`
+    g.beginPath()
+    g.moveTo(ax, ay)
+    g.lineTo(dx, dy)
+    g.lineTo(ex, ey)
+    g.stroke()
+  }
+  // A glint along the upper left facet, and a star where its edges meet.
+  const [gx, gy] = corner(5, 0.8, 0.5)
+  g.beginPath()
+  g.ellipse(gx, gy, r * 0.26, r * 0.07, -Math.PI / 6, 0, Math.PI * 2)
+  g.fillStyle = 'rgba(255,255,255,0.8)'
+  g.fill()
+  const [sx, sy] = corner(5, 0.58)
+  g.fillStyle = WHITE
+  g.beginPath()
+  for (let i = 0; i < 8; i++) {
+    const k = i % 2 ? 0.18 : 1.1
+    const a = (Math.PI / 4) * i
+    g.lineTo(sx + k * Math.cos(a), sy + k * Math.sin(a))
+  }
+  g.fill()
+  g.restore()
   g.strokeStyle = '#854d0e'
-  g.lineWidth = 0.45
+  g.lineWidth = 0.4
   g.stroke(hexagon(x, y, r))
-  g.globalAlpha = 0.35
-  g.fillStyle = '#eab308'
-  g.fill(iconPath(FlashIcon, x, y, r * 1.25))
-  g.globalAlpha = 1
   number(g, n, x, y, WHITE, 8, '#713f12')
 }
 
