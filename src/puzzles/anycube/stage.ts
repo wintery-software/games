@@ -523,8 +523,8 @@ export class Stage {
       brittle: col(),
       gate: new THREE.MeshPhysicalMaterial({ ...surface('metal'), color: '#c9ccd2', metalness: 1, roughness: 1.1 }),
       brass: new THREE.MeshPhysicalMaterial({ color: '#d4a85a', metalness: 1, roughness: 0.32 }),
-      // (Warm grey, the player's pick: pile #8a8279, stripes #cdc5b8.)
-      carpet: new THREE.MeshPhysicalMaterial({ ...carpetTextures('#8a8279', '#cdc5b8'), metalness: 0, roughness: 1, sheen: 0.5, sheenRoughness: 0.8, sheenColor: '#8a8279' }),
+      // (Warm grey, the player's pick: #8a8279, plain to its edges.)
+      carpet: new THREE.MeshPhysicalMaterial({ ...carpetTextures('#8a8279'), metalness: 0, roughness: 1, sheen: 0.5, sheenRoughness: 0.8, sheenColor: '#8a8279' }),
       chrome: new THREE.MeshPhysicalMaterial({ color: '#e8eaee', metalness: 1, roughness: 0.12 }),
       button: new THREE.MeshPhysicalMaterial({ color: '#e0412f', metalness: 0, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 }),
       shard: col(),

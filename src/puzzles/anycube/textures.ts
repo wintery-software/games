@@ -325,16 +325,15 @@ export function worldUV(g: THREE.BufferGeometry, at: THREE.Vector3) {
 const CARPET_PX = 256
 
 /**
- * A carpet's pictures: its pile's colour, two stripes of `edge` across it near each end (along v), flecks in the
- * yarn; and a fine weave as its relief.
+ * A carpet's pictures: its pile's colour, flecks in the yarn (no bands at its edges, the player asked); and a fine
+ * weave as its relief.
  */
-export function carpetTextures(pile: string, edge: string): Pick<Surface, 'map' | 'normalMap'> {
+export function carpetTextures(pile: string): Pick<Surface, 'map' | 'normalMap'> {
   const n = CARPET_PX
   const color = new Uint8Array(n * n * 4)
   const normal = new Uint8Array(n * n * 4)
   // (The pictures hold sRGB bytes: the colours as written, not the linear values a Color keeps.)
   const a = new THREE.Color(pile).getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace)
-  const b = new THREE.Color(edge).getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace)
   const random = seeded(7)
   /** The weave's height at (x, y): threads 4 px wide, over and under by turns. */
   const THREAD_PX = 4
@@ -342,11 +341,10 @@ export function carpetTextures(pile: string, edge: string): Pick<Surface, 'map' 
     const over = (Math.floor(x / THREAD_PX) + Math.floor(y / THREAD_PX)) % 2 === 0
     return Math.sin(Math.PI * ((over ? y : x) % THREAD_PX) / THREAD_PX)
   }
-  const stripe = (d: number) => (d >= 20 && d < 40) || (d >= 50 && d < 57)
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
       const i = (y * n + x) * 4
-      const c = stripe(Math.min(y, n - 1 - y)) ? b : a
+      const c = a
       const k = 1 + (random() - 0.5) * 0.28
       color[i] = Math.min(255, c.r * k * 255)
       color[i + 1] = Math.min(255, c.g * k * 255)
