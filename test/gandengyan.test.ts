@@ -412,8 +412,8 @@ describe('the skill cards', () => {
     t.boards[0] = [
       { id: 1, skill: 'stalker', hp: 2 },
       { id: 2, skill: 'echoGolem', hp: 2 },
-      { id: 3, skill: 'shadowWalker', hp: 2 },
     ]
+    t.boards[2] = [{ id: 3, skill: 'shadowWalker', hp: 2 }]
     play(t, 0, '5 5')
     // The echoGolem: seat 1 draws.
     expect(names(t.hands[1])).toBe('10 8 6')
@@ -421,8 +421,8 @@ describe('the skill cards', () => {
     // The stalker: seat 1 draws again, then once more for its pass.
     expect(names(t.hands[1])).toBe('Q J 10 8 6')
     t.pass(2)
-    // The trick is seat 0's: the others draw, the shadowWalker's player does not.
-    expect(t.hands.slice(0, 3).map((h) => h.length)).toEqual([1, 5, 3])
+    // The shadowWalker's player draws nothing for its pass; the trick is seat 0's, who draws one.
+    expect(t.hands.slice(0, 3).map((h) => h.length)).toEqual([2, 5, 2])
   })
 })
 
