@@ -94,8 +94,8 @@ const FLOOR = 790
  *
  * It is far off (LAMP_H mm up), so that its light is all but parallel: every shadow falls the same way.
  * (Near, its shadows would spread out from under it, the way of the rails off to each side.) Its beam
- * lights all of the table evenly, and from just past the table's corners it fades out (tuning.fade, as a
- * share of the corners' angle off its middle), so the floor round the table falls off into the dark hall.
+ * lights all that the picture shows evenly, the table and the floor round it out to the picture's corners
+ * (see placeLights): an edge of it within the picture would leave the floor past it black.
  */
 const LAMP_H = 40000
 /**
@@ -1768,14 +1768,23 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
     const axis = new THREE.Vector3().subVectors(lamp.target.position, lamp.position)
     const across = axis.length()
     axis.normalize()
-    // The beam: full light out to the table's furthest corner (the rail's), fading out a little past it.
+    // The beam: out to the furthest corner of the floor in the picture, and no nearer than the table's own (the
+    // rail's). The floor lies below the balls' middles, so more of it shows, and the camera leans (see lean).
+    const { w, h, scale, cx, cy } = this.view
+    const reach = (px: number) => (((px / 2 / scale) * (CAMERA_H + FLOOR)) / CAMERA_H) * 1.05 + (tuning.lean * FLOOR) / CAMERA_H
+    const [hx, hz] = rotated ? [reach(h), reach(w)] : [reach(w), reach(h)]
     const F = FRAME
     let corner = 0
-    for (const [x, z] of [[-F, -F], [L + F, -F], [-F, W + F], [L + F, W + F]]) {
-      corner = Math.max(corner, axis.angleTo(new THREE.Vector3(x, RAIL_H, z).sub(lamp.position)))
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        corner = Math.max(
+          corner,
+          axis.angleTo(new THREE.Vector3(L / 2 + sx * (L / 2 + F), RAIL_H, W / 2 + sz * (W / 2 + F)).sub(lamp.position)),
+          axis.angleTo(new THREE.Vector3(cx + sx * hx, -FLOOR, cy + sz * hz).sub(lamp.position)),
+        )
+      }
     }
-    lamp.angle = Math.min(Math.PI / 2 - 0.01, corner * (1 + tuning.fade))
-    lamp.penumbra = 1 - corner / lamp.angle
+    lamp.angle = Math.min(Math.PI / 2 - 0.01, corner)
     // Its shadow map: the table and the floor round it (SHADOW_SPAN at the cloth, its map as much longer
     // than wide), seen from the lamp.
     const shadow = lamp.shadow
@@ -1798,8 +1807,8 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
     this.gl.setPixelRatio(this.ratio)
     this.gl.setSize(w, h, false)
     this.post.setSize(w, h, this.ratio)
-    if (rotated !== this.view.rotated) this.placeLights(rotated)
     this.view = { w, h, scale, cx, cy, rotated }
+    this.placeLights(rotated)
     this.inkSize(scale)
     this.aim(0, 0)
     this.sharpen(scale * this.ratio)
@@ -2110,7 +2119,10 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
   private tune(k: RenderingKey | Key) {
     const t = tuning
     // The rendering every game shares, and the hall's rig (see rendering.ts).
-    if (k === 'lean') this.leaning = { x: NaN, y: NaN }
+    if (k === 'lean') {
+      this.leaning = { x: NaN, y: NaN }
+      this.placeLights(this.view.rotated)
+    }
     if (isRenderingKey(k) || isRigKey(k)) {
       applyRendering(k, renderingTuning.values, t, { gl: this.gl, scene: this.scene, post: this.post, fill: this.canopy, key: this.lamp, bounce: this.bounce, shadowSpan: () => SHADOW_SPAN })
       this.stale = true
@@ -2119,7 +2131,6 @@ diffuseColor.rgb *= 1.0 - 0.7 * min( 1.0, used.b );`,
     switch (k) {
       case 'along':
       case 'across':
-      case 'fade':
         this.placeLights(this.view.rotated)
         break
       case 'woodBump':

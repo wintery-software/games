@@ -71,13 +71,6 @@
       "maximum": 0.3,
       "multipleOf": 0.01
     },
-    "fade": {
-      "description": "灯光位置 · 聚光灯 · 桌外渐暗范围（默认 0.4）",
-      "type": "number",
-      "minimum": 0.05,
-      "maximum": 1.5,
-      "multipleOf": 0.05
-    },
     "woodBump": {
       "description": "材质 · 木纹 · 深度 (mm)（默认 0.15）",
       "type": "number",
