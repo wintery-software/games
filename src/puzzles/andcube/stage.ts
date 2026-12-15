@@ -1002,9 +1002,9 @@ export class Stage {
         }
   }
 
-  private addShard(p: THREE.Vector3, v: THREE.Vector3, life: number, pull?: Pull) {
+  private addShard(p: THREE.Vector3, v: THREE.Vector3, life: number, pull?: Pull, size?: number) {
     if (this.shards.count >= SHARDS_MAX) return
-    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size: pull ? 1.05 : 0.75 + Math.random() * 0.45, index: this.shards.count++, pull })
+    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size: size ?? (pull ? 1.05 : 0.75 + Math.random() * 0.45), index: this.shards.count++, pull })
   }
 
   /** The columns in the order the black hole takes them (nearest first), each with when (ms from the first). */
@@ -1275,7 +1275,8 @@ export class Stage {
     this.shake(k * 0.6, 260)
     this.squashOn(new THREE.Vector3(dx, 0, dz), 0.28 * k)
     const p = this.head.position.clone().add(new THREE.Vector3((dx * CUBE) / 2, -CUBE * 0.1, (dz * CUBE) / 2))
-    for (let i = 0; i < 6 * k; i++) this.addShard(p.clone(), new THREE.Vector3(-dx * 0.3 + (Math.random() - 0.5) * 0.5, 0.4 + Math.random() * 0.5, -dz * 0.3 + (Math.random() - 0.5) * 0.5), 0.7)
+    // (Grit: little.)
+    for (let i = 0; i < 10 * k; i++) this.addShard(p.clone(), new THREE.Vector3(-dx * 0.3 + (Math.random() - 0.5) * 0.5, 0.4 + Math.random() * 0.5, -dz * 0.3 + (Math.random() - 0.5) * 0.5), 0.6, undefined, 0.14 + Math.random() * 0.12)
     // The column hit, jolted.
     const c = this.columns.get(this.cellAhead(dir))
     if (c) {
