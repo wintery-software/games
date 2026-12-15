@@ -18,7 +18,8 @@
 import { playBot } from '../src/cards/gandengyan/bot'
 import { START } from '../src/cards/chips'
 import { BASE, SEATS, Table, hidden, hiddenEvent, type TableEvent, type TableState } from '../src/cards/gandengyan/game'
-import { STEP_MS, TURN_MS, type Info, type FromTable, type ToTable } from '../src/cards/gandengyan/net'
+import { shownIn } from '../src/cards/gandengyan/acts'
+import { TURN_MS, type Info, type FromTable, type ToTable } from '../src/cards/gandengyan/net'
 import { GANDENGYAN_AT, checkIn, checkOut, pageOf, releaseElsewhere, type DevChips } from './seats'
 import { CardTable, HOLD_MS, IDLE_MS, rnd, send, type SavedSeats } from './table'
 
@@ -42,8 +43,6 @@ type Saved = SavedSeats & {
   /** The table's host, who says how many play: whoever sat first, while they sit here (user id). */
   host: string | null
 }
-
-const shownIn = (events: TableEvent[]) => events.reduce((t, e) => t + (STEP_MS[e.kind] ?? STEP_MS.other), 0)
 /** The steps that end a turn (after them the clock starts anew; after any others it only waits for them to be shown). */
 const ENDS_TURN: TableEvent['kind'][] = ['deal', 'play', 'pass', 'skip', 'sweep']
 

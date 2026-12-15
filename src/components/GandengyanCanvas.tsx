@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 
 import { useSceneCanvas } from '@/components/useSceneCanvas'
 import { hideAmbient } from '@/layouts/ambient'
-import { GandengyanRoom } from '@/cards/gandengyan/room'
+import { GandengyanRoom, type GandengyanRoomOptions } from '@/cards/gandengyan/room'
 import type { TableEvent } from '@/cards/gandengyan/game'
 
 type Props = {
@@ -11,6 +11,11 @@ type Props = {
   onReady?: (room: GandengyanRoom) => void
   onStep?: (e: TableEvent) => void
   onIdle?: () => void
+  /** What the room's options of the same names say (GandengyanRoomOptions). */
+  onAct?: GandengyanRoomOptions['onAct']
+  onShow?: GandengyanRoomOptions['onShow']
+  showAt?: GandengyanRoomOptions['showAt']
+  trapAt?: GandengyanRoomOptions['trapAt']
   /** The hand's height on the screen changed (CSS px). */
   onLayout?: (handHeight: number) => void
   /** The table lies elsewhere in the picture. */
@@ -30,12 +35,12 @@ type Props = {
 }
 
 /** The gan deng yan table's camera picture, filling its box. */
-export default function GandengyanCanvas({ still, sound = true, onReady, onStep, onIdle, onLayout, onFrame, label, className = '', seat, top, bottom, left, right, handLeft, handRight, tilt, paused = false }: Props) {
-  const handlers = useRef({ onStep, onIdle, onLayout, onFrame })
-  handlers.current = { onStep, onIdle, onLayout, onFrame }
+export default function GandengyanCanvas({ still, sound = true, onReady, onStep, onIdle, onAct, onShow, showAt, trapAt, onLayout, onFrame, label, className = '', seat, top, bottom, left, right, handLeft, handRight, tilt, paused = false }: Props) {
+  const handlers = useRef({ onStep, onIdle, onAct, onShow, showAt, trapAt, onLayout, onFrame })
+  handlers.current = { onStep, onIdle, onAct, onShow, showAt, trapAt, onLayout, onFrame }
   const { ref, scene } = useSceneCanvas(
     (canvas) =>
-      new GandengyanRoom(canvas, { still, seat, top, bottom, left, right, handLeft, handRight, tilt, sound, onLayout: (h) => handlers.current.onLayout?.(h), onFrame: () => handlers.current.onFrame?.(), onStep: (e) => handlers.current.onStep?.(e), onIdle: () => handlers.current.onIdle?.() }),
+      new GandengyanRoom(canvas, { still, seat, top, bottom, left, right, handLeft, handRight, tilt, sound, onLayout: (h) => handlers.current.onLayout?.(h), onFrame: () => handlers.current.onFrame?.(), onStep: (e) => handlers.current.onStep?.(e), onIdle: () => handlers.current.onIdle?.(), onAct: (a) => handlers.current.onAct?.(a), onShow: (s) => handlers.current.onShow?.(s), showAt: showAt && (() => handlers.current.showAt!()), trapAt: (s) => handlers.current.trapAt?.(s) ?? null }),
     (room) => room.dispose(),
     paused,
     (room) => {
