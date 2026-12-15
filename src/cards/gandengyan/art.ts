@@ -1,20 +1,32 @@
 // The skill cards' faces, printed as the playing cards' are (src/cards/art.ts): the same stock, in millimetres.
-// A card held in a fan shows only its left edge, so its name is written down that edge, in its kind's ink; the
-// rest of the face has the name large, a minion's health in the corner, and what the card does.
+// A dark card with a picture in its upper half, in the city's night colours: a spell's cyan, a minion's orange, a
+// secret's magenta. A card held in a fan shows only its left edge, so its name is written down that edge.
+//
+// The pictures are flat drawings, each by its own painter (PICTURES): the people in them are plain bean figures.
 
-import { CARD_H, CARD_R, CARD_W, paper, rounded } from '../art'
+import { CARD_H, CARD_R, CARD_W, rounded } from '../art'
 import { seeded } from '@/shared/random'
 import { SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type SkillKey, type SkillKind } from './skills'
 
 type G = CanvasRenderingContext2D
 
-/** Each kind's ink: a spell's blue, a minion's amber, a secret's violet. */
-export const SKILL_INK: Record<SkillKind, string> = { spell: '#0369a1', minion: '#b45309', secret: '#6d28d9' }
-const INK_BLACK = '#16161a'
+/** Each kind's ink: a spell's cyan, a minion's orange, a secret's magenta. */
+export const SKILL_INK: Record<SkillKind, string> = { spell: '#22d3ee', minion: '#fb923c', secret: '#e879f9' }
+/** The sky behind each kind's picture, from its top to the street. */
+const SKY: Record<SkillKind, [string, string]> = { spell: ['#07122b', '#0e4a63'], minion: ['#170f2e', '#6b2f3a'], secret: ['#150a2e', '#56207a'] }
+const STOCK = '#0b1020'
+const WHITE = '#f8fafc'
+const INK = '#0b1020'
+const YELLOW = '#fde047'
+const RED = '#fb7185'
 const FONT = '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif'
 
+/** The picture's box on the card (mm), and the street's height in it. */
+const ART = { x: 15.5, y: 4.5, w: 43, h: 39, r: 3 }
+const GROUND = 33
+
 /** Text broken into lines no wider than `maxW`, no line starting with a stop. */
-function wrap(g: G, text: string, maxW: number) {
+function broken(g: G, text: string, maxW: number) {
   const lines: string[] = []
   let line = ''
   for (const ch of text) {
@@ -27,6 +39,592 @@ function wrap(g: G, text: string, maxW: number) {
   return lines
 }
 
+/** The same in as few lines, as even as they can be: no word or two left alone on the last. */
+function wrap(g: G, text: string, maxW: number) {
+  let lines = broken(g, text, maxW)
+  for (let w = maxW * 0.96; w > maxW * 0.5; w -= maxW * 0.04) {
+    const tighter = broken(g, text, w)
+    if (tighter.length > lines.length) break
+    lines = tighter
+  }
+  return lines
+}
+
+// The pictures' parts.
+
+function disc(g: G, x: number, y: number, r: number, fill: string) {
+  g.beginPath()
+  g.arc(x, y, r, 0, Math.PI * 2)
+  g.fillStyle = fill
+  g.fill()
+}
+
+function box(g: G, x: number, y: number, w: number, h: number, r: number, fill: string) {
+  rounded(g, x, y, w, h, Math.min(r, w / 2, h / 2))
+  g.fillStyle = fill
+  g.fill()
+}
+
+/** A line through these points, round at its ends and corners. */
+function line(g: G, points: number[], width: number, colour: string) {
+  g.beginPath()
+  g.moveTo(points[0], points[1])
+  for (let i = 2; i < points.length; i += 2) g.lineTo(points[i], points[i + 1])
+  g.strokeStyle = colour
+  g.lineWidth = width
+  g.lineCap = 'round'
+  g.lineJoin = 'round'
+  g.stroke()
+}
+
+/** An arc of a circle, round at its ends. */
+function arc(g: G, x: number, y: number, r: number, from: number, to: number, width: number, colour: string) {
+  g.beginPath()
+  g.arc(x, y, r, from, to)
+  g.strokeStyle = colour
+  g.lineWidth = width
+  g.lineCap = 'round'
+  g.stroke()
+}
+
+function shape(g: G, points: number[], fill: string) {
+  g.beginPath()
+  g.moveTo(points[0], points[1])
+  for (let i = 2; i < points.length; i += 2) g.lineTo(points[i], points[i + 1])
+  g.closePath()
+  g.fillStyle = fill
+  g.fill()
+}
+
+function word(g: G, text: string, x: number, y: number, size: number, colour: string, weight = 700) {
+  g.font = `${weight} ${size}px Inter, ${FONT}`
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.fillStyle = colour
+  g.fillText(text, x, y)
+}
+
+/** Drawn turned by `deg` round (x, y). */
+function turned(g: G, x: number, y: number, deg: number, draw: () => void) {
+  g.save()
+  g.translate(x, y)
+  g.rotate((deg * Math.PI) / 180)
+  g.translate(-x, -y)
+  draw()
+  g.restore()
+}
+
+type Eyes = 'open' | 'wide' | 'shut' | 'shades' | 'cross'
+type Bean = { eyes?: Eyes; /** Each arm's angle, in degrees down from straight out (none: at its side). */ left?: number; right?: number; arms?: boolean; legs?: boolean; look?: number }
+
+/**
+ * A bean figure standing on (x, foot), `h` tall: a plain round body of one colour, two short legs, two stub arms,
+ * two dots for eyes. Its hands' places are given back, to put things in.
+ */
+function bean(g: G, x: number, foot: number, h: number, colour: string, o: Bean = {}) {
+  const w = h * 0.62
+  const legs = o.legs === false ? 0 : h * 0.14
+  const top = foot - h
+  const bottom = foot - legs
+  const shoulder = top + h * 0.5
+  const hand = (side: 1 | -1, deg: number | undefined) => {
+    const a = ((deg ?? 62) * Math.PI) / 180
+    const from = { x: x + side * w * 0.42, y: shoulder }
+    return { from, to: { x: from.x + side * Math.cos(a) * h * 0.3, y: from.y + Math.sin(a) * h * 0.3 } }
+  }
+  const l = hand(-1, o.left)
+  const r = hand(1, o.right)
+  if (legs) {
+    line(g, [x - w * 0.2, bottom - 1, x - w * 0.2, foot - h * 0.03], h * 0.13, colour)
+    line(g, [x + w * 0.2, bottom - 1, x + w * 0.2, foot - h * 0.03], h * 0.13, colour)
+  }
+  if (o.arms !== false) {
+    line(g, [l.from.x, l.from.y, l.to.x, l.to.y], h * 0.13, colour)
+    line(g, [r.from.x, r.from.y, r.to.x, r.to.y], h * 0.13, colour)
+  }
+  box(g, x - w / 2, top, w, bottom - top, w / 2, colour)
+  // Its far side, a shade darker: the body is round.
+  g.save()
+  rounded(g, x - w / 2, top, w, bottom - top, w / 2)
+  g.clip()
+  box(g, x + w * 0.2, top - 1, w, h, w / 2, 'rgba(11,16,32,0.16)')
+  g.restore()
+  const ex = x + (o.look ?? 0) * w * 0.12
+  const ey = top + h * 0.3
+  const gap = w * 0.19
+  const eyes = o.eyes ?? 'open'
+  if (eyes === 'shades') {
+    box(g, ex - gap - h * 0.09, ey - h * 0.06, gap * 2 + h * 0.18, h * 0.12, h * 0.04, INK)
+  } else if (eyes === 'shut') {
+    arc(g, ex - gap, ey, h * 0.045, 0.15 * Math.PI, 0.85 * Math.PI, h * 0.03, INK)
+    arc(g, ex + gap, ey, h * 0.045, 0.15 * Math.PI, 0.85 * Math.PI, h * 0.03, INK)
+  } else if (eyes === 'cross') {
+    for (const s of [-1, 1]) {
+      const cx = ex + s * gap
+      line(g, [cx - h * 0.035, ey - h * 0.035, cx + h * 0.035, ey + h * 0.035], h * 0.028, INK)
+      line(g, [cx - h * 0.035, ey + h * 0.035, cx + h * 0.035, ey - h * 0.035], h * 0.028, INK)
+    }
+  } else if (eyes === 'wide') {
+    for (const s of [-1, 1]) {
+      disc(g, ex + s * gap, ey, h * 0.065, WHITE)
+      disc(g, ex + s * gap, ey, h * 0.03, INK)
+    }
+  } else {
+    disc(g, ex - gap, ey, h * 0.038, INK)
+    disc(g, ex + gap, ey, h * 0.038, INK)
+  }
+  return { left: l.to, right: r.to, top, w }
+}
+
+/** A playing card, small, its corners round. */
+function smallCard(g: G, x: number, y: number, w: number, fill = WHITE) {
+  box(g, x - w / 2, y - w * 0.7, w, w * 1.4, w * 0.14, fill)
+}
+
+/** The street the picture stands in: the night sky, the city's roofs with a few windows lit, the pavement. */
+function street(g: G, kind: SkillKind, rnd: () => number) {
+  const [top, low] = SKY[kind]
+  const sky = g.createLinearGradient(0, 0, 0, GROUND)
+  sky.addColorStop(0, top)
+  sky.addColorStop(1, low)
+  g.fillStyle = sky
+  g.fillRect(0, 0, ART.w, ART.h)
+  for (let i = 0; i < 14; i++) disc(g, rnd() * ART.w, rnd() * 14, 0.12 + rnd() * 0.14, 'rgba(248,250,252,0.5)')
+  // The roofs: two rows, the far one fainter.
+  for (const [alpha, base, tall] of [
+    [0.3, 9, 13],
+    [0.55, 5, 9],
+  ] as const) {
+    let x = -2
+    while (x < ART.w) {
+      const w = 4 + rnd() * 5
+      const h = base + rnd() * tall
+      g.fillStyle = `rgba(5,8,20,${alpha})`
+      g.fillRect(x, GROUND - h, w, h)
+      for (let wy = GROUND - h + 1.4; wy < GROUND - 2; wy += 2.2)
+        for (let wx = x + 0.9; wx < x + w - 1.2; wx += 1.7) if (rnd() < 0.22) box(g, wx, wy, 0.8, 1, 0.1, `${SKILL_INK[kind]}99`)
+      x += w + 0.6
+    }
+  }
+  g.fillStyle = '#080c1c'
+  g.fillRect(0, GROUND, ART.w, ART.h - GROUND)
+  g.fillStyle = `${SKILL_INK[kind]}55`
+  g.fillRect(0, GROUND, ART.w, 0.35)
+}
+
+/** Lines of something moving fast, behind it. */
+function speed(g: G, x: number, y: number, len: number, deg: number, colour: string) {
+  turned(g, x, y, deg, () => {
+    for (const [dy, k] of [
+      [-2.2, 0.7],
+      [0, 1],
+      [2.2, 0.6],
+    ])
+      line(g, [x - len * k, y + dy, x, y + dy], 0.6, colour)
+  })
+}
+
+/** A spark: short lines out of a point. */
+function spark(g: G, x: number, y: number, r: number, colour: string, n = 8) {
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + 0.3
+    line(g, [x + Math.cos(a) * r * 0.45, y + Math.sin(a) * r * 0.45, x + Math.cos(a) * r, y + Math.sin(a) * r], 0.55, colour)
+  }
+}
+
+/** A round bomb, its fuse lit. */
+function bomb(g: G, x: number, y: number, r: number) {
+  disc(g, x, y, r, '#111827')
+  arc(g, x, y, r * 0.68, 1.15 * Math.PI, 1.5 * Math.PI, r * 0.16, 'rgba(248,250,252,0.55)')
+  box(g, x - r * 0.28, y - r * 1.22, r * 0.56, r * 0.4, r * 0.08, '#334155')
+  g.beginPath()
+  g.moveTo(x, y - r * 1.2)
+  g.quadraticCurveTo(x + r * 0.2, y - r * 1.9, x + r * 0.8, y - r * 1.7)
+  g.strokeStyle = '#d6d3d1'
+  g.lineWidth = r * 0.14
+  g.lineCap = 'round'
+  g.stroke()
+  spark(g, x + r * 0.85, y - r * 1.72, r * 0.6, YELLOW, 7)
+  disc(g, x + r * 0.85, y - r * 1.72, r * 0.2, '#fb923c')
+}
+
+/** A broom: its handle from (x0, y0) down to its head at (x1, y1). */
+function broom(g: G, x0: number, y0: number, x1: number, y1: number, size: number) {
+  line(g, [x0, y0, x1, y1], size * 0.16, '#d6a45c')
+  const deg = (Math.atan2(y1 - y0, x1 - x0) * 180) / Math.PI - 90
+  turned(g, x1, y1, deg, () => {
+    box(g, x1 - size * 0.55, y1 - size * 0.1, size * 1.1, size * 0.3, size * 0.08, '#b45309')
+    shape(g, [x1 - size * 0.55, y1 + size * 0.18, x1 + size * 0.55, y1 + size * 0.18, x1 + size * 0.75, y1 + size, x1 - size * 0.75, y1 + size], YELLOW)
+    for (const k of [-0.36, -0.12, 0.12, 0.36]) line(g, [x1 + size * k, y1 + size * 0.35, x1 + size * k * 1.3, y1 + size * 0.9], size * 0.05, '#ca8a04')
+  })
+}
+
+/** A paper cup with its lid. */
+function cup(g: G, x: number, y: number, s: number) {
+  shape(g, [x - s * 0.42, y - s, x + s * 0.42, y - s, x + s * 0.32, y, x - s * 0.32, y], WHITE)
+  box(g, x - s * 0.5, y - s * 1.14, s, s * 0.2, s * 0.06, '#94a3b8')
+  box(g, x - s * 0.37, y - s * 0.66, s * 0.74, s * 0.3, 0, '#b45309')
+}
+
+// The pictures: each in a box ART.w by ART.h, the street's pavement GROUND down it.
+
+const PICTURES: Record<SkillKey, (g: G) => void> = {
+  // 加班: at the desk under the moon, the screen still on.
+  overtime(g) {
+    disc(g, 34.5, 8, 4, '#fef9c3')
+    disc(g, 36.2, 6.8, 3.6, SKY.spell[0])
+    bean(g, 14, 30.5, 15, WHITE, { eyes: 'shut', left: 20, right: 20, legs: false })
+    box(g, 4, 27.5, 35, 2, 0.6, '#1e293b')
+    box(g, 6, 29.5, 1.6, 3.5, 0, '#1e293b')
+    box(g, 35.4, 29.5, 1.6, 3.5, 0, '#1e293b')
+    box(g, 21, 15.5, 13, 9.5, 1, '#1e293b')
+    box(g, 22, 16.5, 11, 7.5, 0.5, '#67e8f9')
+    for (const [y, w] of [
+      [18.2, 7],
+      [20, 9],
+      [21.8, 5],
+    ])
+      line(g, [23.2, y, 23.2 + w, y], 0.5, '#0e7490')
+    box(g, 26.6, 25, 1.8, 2.5, 0, '#1e293b')
+    for (const y of [26.6, 25.7, 24.8]) box(g, 5.5, y, 5.5, 0.8, 0.15, WHITE)
+    cup(g, 18.5, 27.5, 2.6)
+  },
+  // 甩锅: the wok thrown at the next player.
+  blame(g) {
+    bean(g, 8.5, GROUND, 14, WHITE, { left: 70, right: -35 })
+    speed(g, 21, 15.5, 9, -14, 'rgba(248,250,252,0.7)')
+    turned(g, 27, 14, -18, () => {
+      g.beginPath()
+      g.ellipse(27, 14, 6.2, 4.6, 0, 0, Math.PI)
+      g.fillStyle = '#111827'
+      g.fill()
+      box(g, 20.4, 13.1, 13.2, 1.1, 0.5, '#475569')
+      line(g, [33, 13.6, 38.4, 12.6], 1.3, '#111827')
+    })
+    bean(g, 37, GROUND, 11, '#22d3ee', { eyes: 'wide', left: -50, right: -50, look: -1 })
+  },
+  // 调头: the sign for a turn back.
+  reverse(g) {
+    line(g, [13, 31, 13, 15.5], 4.6, WHITE)
+    arc(g, 21, 15.5, 8, Math.PI, 0, 4.6, WHITE)
+    line(g, [29, 15.5, 29, 22], 4.6, WHITE)
+    shape(g, [22.4, 21.2, 35.6, 21.2, 29, 30], WHITE)
+    for (const y of [9, 15, 21, 27]) line(g, [39.5, y, 39.5, y + 2.6], 0.7, YELLOW)
+  },
+  // 午休: asleep on the sofa.
+  nap(g) {
+    box(g, 6, 24, 30, 7, 2, '#155e75')
+    box(g, 4, 19.5, 5, 11.5, 2, '#0e7490')
+    box(g, 33, 19.5, 5, 11.5, 2, '#0e7490')
+    box(g, 7.5, 31, 1.6, 2, 0, '#083344')
+    box(g, 32.9, 31, 1.6, 2, 0, '#083344')
+    box(g, 9.5, 20.5, 6.5, 4, 1.6, WHITE)
+    turned(g, 20, 23.5, -90, () => bean(g, 20, 32.5, 17, WHITE, { eyes: 'shut', arms: false, legs: false }))
+    box(g, 18.5, 20.2, 14.5, 7.6, 2.2, '#22d3ee')
+    box(g, 18.5, 20.2, 3, 7.6, 1.5, '#a5f3fc')
+    word(g, 'Z', 27, 15, 4.2, WHITE)
+    word(g, 'Z', 31.5, 10.5, 5.4, WHITE)
+    word(g, 'Z', 37, 5.5, 6.8, WHITE)
+  },
+  // 通融: the barrier lifted, and through.
+  leeway(g) {
+    box(g, 6, 20, 4, 13, 0.8, '#334155')
+    box(g, 6.6, 21, 2.8, 2.8, 1.4, '#4ade80')
+    turned(g, 8, 21.5, -38, () => {
+      box(g, 8, 20.3, 30, 2.4, 1.2, WHITE)
+      for (let x = 11; x < 37; x += 6.5) box(g, x, 20.3, 3.2, 2.4, 0, RED)
+    })
+    bean(g, 26, GROUND, 14, WHITE, { left: 30, right: -40, look: 1 })
+    speed(g, 16.5, 26.5, 5, 0, 'rgba(248,250,252,0.6)')
+  },
+  // 清场: swept off the street.
+  cleanup(g) {
+    arc(g, 30, 34, 21, 1.03 * Math.PI, 1.3 * Math.PI, 0.7, 'rgba(248,250,252,0.65)')
+    arc(g, 30, 34, 17, 1.03 * Math.PI, 1.26 * Math.PI, 0.7, 'rgba(248,250,252,0.45)')
+    broom(g, 38, 4, 26, 24.5, 6.4)
+    turned(g, 12, 24, -50, () => bean(g, 12, 28, 9, '#fb923c', { eyes: 'cross', left: -30, right: -30 }))
+    turned(g, 6.5, 13.5, 35, () => bean(g, 6.5, 17, 7.5, '#e879f9', { eyes: 'cross', left: -30, right: -30 }))
+    for (const [x, y, r] of [
+      [18, 30.5, 1.5],
+      [15.5, 31.6, 1.1],
+      [20.5, 31.8, 0.9],
+    ])
+      disc(g, x, y, r, 'rgba(248,250,252,0.35)')
+  },
+  // 拆台: a secret torn in two.
+  expose(g) {
+    turned(g, 15.5, 19, -12, () => {
+      g.save()
+      shape(g, [7.5, 7, 21.5, 7, 18.5, 12, 22, 17, 18, 22, 21.5, 27, 19.5, 31, 7.5, 31], '#a21caf')
+      g.clip()
+      word(g, '?', 21, 19.5, 15, WHITE)
+      g.restore()
+    })
+    turned(g, 28.5, 19, 12, () => {
+      g.save()
+      shape(g, [24.5, 7, 36.5, 7, 36.5, 31, 22.5, 31, 24.5, 27, 21, 22, 25, 17, 21.5, 12], '#a21caf')
+      g.clip()
+      word(g, '?', 23.5, 19.5, 15, WHITE)
+      g.restore()
+    })
+    spark(g, 22, 6.5, 3, YELLOW, 6)
+    spark(g, 22, 31.5, 2.4, YELLOW, 6)
+  },
+  // 大锅饭: everyone round one pot.
+  potluck(g) {
+    for (const [x, c] of [
+      [6.5, '#fb923c'],
+      [37, '#e879f9'],
+    ] as const)
+      bean(g, x, GROUND, 11, c, { left: 20, right: 20, look: x < 20 ? 1 : -1 })
+    for (const x of [16, 22, 28]) {
+      g.beginPath()
+      g.moveTo(x, 13)
+      g.bezierCurveTo(x - 2.4, 10.5, x + 2.4, 8, x, 5)
+      g.strokeStyle = 'rgba(248,250,252,0.6)'
+      g.lineWidth = 0.8
+      g.lineCap = 'round'
+      g.stroke()
+    }
+    g.beginPath()
+    g.ellipse(22, 17.5, 12.5, 13.5, 0, 0, Math.PI)
+    g.fillStyle = '#b91c1c'
+    g.fill()
+    box(g, 8, 15, 28, 3.2, 1.6, '#ef4444')
+    box(g, 4.6, 19, 5, 2.2, 1.1, '#7f1d1d')
+    box(g, 34.4, 19, 5, 2.2, 1.1, '#7f1d1d')
+    arc(g, 22, 17.5, 9.5, 0.62 * Math.PI, 0.8 * Math.PI, 1, 'rgba(248,250,252,0.35)')
+    box(g, 17.5, 31, 9, 2, 0.6, '#1e293b')
+  },
+
+  // 实习生: the coffee run.
+  intern(g) {
+    const b = bean(g, 20, GROUND, 17, '#a3e635', { left: 18, right: 18 })
+    line(g, [16.6, 21.5, 20, 25.5, 23.4, 21.5], 0.5, '#1e293b')
+    box(g, 18.6, 25, 2.8, 3.4, 0.4, WHITE)
+    box(g, 19.2, 25.8, 1.6, 0.8, 0.2, '#38bdf8')
+    box(g, 26, b.right.y - 0.4, 12, 1.2, 0.5, '#475569')
+    for (const x of [28.6, 32, 35.4]) cup(g, x, b.right.y - 0.4, 3.2)
+    box(g, 6, 22.5, 6.5, 8, 0.6, '#cbd5e1')
+    box(g, 7, 20.5, 6.5, 8, 0.6, WHITE)
+    for (const y of [22.3, 24, 25.7]) line(g, [8.2, y, 12.2, y], 0.4, '#94a3b8')
+  },
+  // 保安: in front of the others.
+  guard(g) {
+    bean(g, 9, GROUND, 9, '#fde047', { eyes: 'wide', look: 1 })
+    const b = bean(g, 22, GROUND, 24, '#60a5fa', { left: 60, right: 5 })
+    g.beginPath()
+    g.ellipse(22, b.top + 3.6, 7.2, 4.6, 0, Math.PI, 0)
+    g.fillStyle = '#1e3a8a'
+    g.fill()
+    box(g, 14.2, b.top + 3, 15.6, 1.4, 0.4, '#172554')
+    box(g, 21.5, b.top + 4, 10, 1.3, 0.6, '#172554')
+    disc(g, 22, b.top + 1.4, 1, YELLOW)
+    // The shield.
+    g.beginPath()
+    g.moveTo(27, 17.5)
+    g.lineTo(39, 17.5)
+    g.lineTo(39, 25)
+    g.quadraticCurveTo(39, 30.5, 33, 32.5)
+    g.quadraticCurveTo(27, 30.5, 27, 25)
+    g.closePath()
+    g.fillStyle = WHITE
+    g.fill()
+    g.save()
+    g.clip()
+    g.fillStyle = '#60a5fa'
+    g.fillRect(32.1, 16, 1.8, 18)
+    g.fillRect(26, 22.4, 14, 1.8)
+    g.restore()
+  },
+  // 催收员: the bill, held out.
+  collector(g) {
+    const b = bean(g, 16, GROUND, 21, '#f87171', { eyes: 'shades', left: 62, right: -8 })
+    turned(g, b.right.x + 5, b.right.y - 3, 8, () => {
+      box(g, b.right.x, b.right.y - 9.5, 11, 14, 0.8, WHITE)
+      word(g, '¥', b.right.x + 5.5, b.right.y - 5.2, 5.6, '#dc2626')
+      for (const y of [-1, 0.8, 2.6]) line(g, [b.right.x + 1.6, b.right.y + y, b.right.x + 9.4, b.right.y + y], 0.45, '#94a3b8')
+    })
+    box(g, 13.2, 23.4, 1, 4, 0, '#1e293b')
+    shape(g, [12.4, 22.2, 15, 22.2, 14.4, 23.6, 13, 23.6], '#1e293b')
+  },
+  // 复读机: the same thing, again and again.
+  repeater(g) {
+    const b = bean(g, 12, GROUND, 19, '#c084fc', { left: 62, right: -12 })
+    const x = b.right.x
+    const y = b.right.y - 1
+    shape(g, [x, y - 1.3, x + 7, y - 4.6, x + 7, y + 4.6, x, y + 1.3], WHITE)
+    box(g, x - 1.6, y - 1.3, 2, 2.6, 0.5, '#475569')
+    box(g, x + 6.6, y - 5, 1.2, 10, 0.5, '#e2e8f0')
+    for (const [r, a] of [
+      [4.5, 0.95],
+      [8, 0.7],
+      [11.5, 0.45],
+    ])
+      arc(g, x + 6, y, r, -0.28 * Math.PI, 0.28 * Math.PI, 0.9, `rgba(248,250,252,${a})`)
+    for (const [bx, by, s, a] of [
+      [31, 7, 1, 1],
+      [34, 10.5, 0.85, 0.6],
+      [36.5, 14, 0.7, 0.35],
+    ]) {
+      g.globalAlpha = a
+      box(g, bx - 5 * s, by - 2.6 * s, 10 * s, 5.2 * s, 1.6 * s, '#c084fc')
+      for (const k of [-1, 0, 1]) disc(g, bx + k * 2.4 * s, by, 0.6 * s, WHITE)
+      g.globalAlpha = 1
+    }
+  },
+  // 清洁工: a broom and a bucket.
+  cleaner(g) {
+    const b = bean(g, 18, GROUND, 20, '#2dd4bf', { left: 50, right: 20 })
+    broom(g, b.right.x + 1.6, 9, b.right.x + 3.4, 26.5, 5.6)
+    box(g, b.right.x - 0.4, b.right.y - 1.3, 3.2, 2.6, 1.3, '#2dd4bf')
+    shape(g, [4.5, 26, 12, 26, 11, 33, 5.5, 33], '#38bdf8')
+    box(g, 4, 25.2, 8.5, 1.4, 0.6, '#7dd3fc')
+    arc(g, 8.25, 25.6, 3.6, Math.PI, 0, 0.5, '#cbd5e1')
+    spark(g, 36.5, 9, 2.6, WHITE, 4)
+    spark(g, 6, 12.5, 1.8, WHITE, 4)
+  },
+  // 黄牛: tickets, fanned out.
+  scalper(g) {
+    const b = bean(g, 17, GROUND, 20, '#fde047', { eyes: 'shades', left: 62, right: -30 })
+    for (const s of [-1, 1]) shape(g, [17 + s * 3.2, b.top + 1.6, 17 + s * 6.4, b.top - 2.6, 17 + s * 5.2, b.top + 3.6], '#fef9c3')
+    const x = b.right.x + 0.5
+    const y = b.right.y
+    for (const [deg, c] of [
+      [-24, '#fb7185'],
+      [4, '#22d3ee'],
+      [32, '#e879f9'],
+    ] as const)
+      turned(g, x, y, deg, () => {
+        box(g, x - 2.6, y - 13, 5.2, 12, 0.7, c)
+        line(g, [x - 2.6, y - 4.6, x + 2.6, y - 4.6], 0.35, 'rgba(11,16,32,0.5)')
+        box(g, x - 1.4, y - 11.4, 2.8, 4.6, 0.4, 'rgba(248,250,252,0.85)')
+      })
+    box(g, x - 1.8, y - 1.5, 3.6, 3, 1.5, '#fde047')
+  },
+  // 爆破员: a hard hat and a lit fuse.
+  blaster(g) {
+    const b = bean(g, 15, GROUND, 19, '#fb923c', { left: 62, right: -5 })
+    g.beginPath()
+    g.ellipse(15, b.top + 3.6, 6.6, 5, 0, Math.PI, 0)
+    g.fillStyle = YELLOW
+    g.fill()
+    box(g, 7.4, b.top + 3, 15.2, 1.5, 0.7, '#eab308')
+    box(g, 14.2, b.top - 1.8, 1.6, 4.8, 0.6, '#eab308')
+    bomb(g, b.right.x + 5.4, b.right.y - 0.5, 5.2)
+  },
+  // 老赖: nothing to pay with, and no hurry.
+  deadbeat(g) {
+    box(g, 5, 28.5, 10, 4.5, 2, '#475569')
+    turned(g, 19, 27, -62, () => bean(g, 19, 37, 20, '#94a3b8', { eyes: 'shut', left: -75, right: 80 }))
+    // A wallet, open and empty.
+    turned(g, 34, 14, 14, () => {
+      box(g, 27.5, 9.5, 13, 9, 1.2, '#78350f')
+      box(g, 28.6, 10.6, 10.8, 3, 0.6, '#0b1020')
+      line(g, [34, 9.5, 34, 18.5], 0.4, '#451a03')
+    })
+    for (const [x, y] of [
+      [29.5, 22],
+      [34.5, 24.5],
+      [38, 21.5],
+    ])
+      arc(g, x, y, 1.1, 0, Math.PI * 2, 0.4, 'rgba(248,250,252,0.4)')
+  },
+
+  // 查岗: caught in the torch's light.
+  inspection(g) {
+    shape(g, [9.5, 8.2, 41, 22, 41, 33, 16, 33], 'rgba(253,224,71,0.28)')
+    turned(g, 7, 7, 32, () => {
+      box(g, 0.5, 5, 7.5, 4, 1, '#334155')
+      shape(g, [8, 5, 11.5, 3.4, 11.5, 10.6, 8, 9], '#64748b')
+      box(g, 11.2, 3.2, 1, 7.6, 0.4, YELLOW)
+    })
+    bean(g, 28, GROUND, 15, '#e879f9', { eyes: 'wide', left: -55, right: -55, look: -1 })
+    for (const [x, y] of [
+      [20, 16.5],
+      [36.5, 16.5],
+    ])
+      line(g, [x, y, x + (x < 28 ? -1.6 : 1.6), y - 2], 0.6, WHITE)
+    line(g, [28, 14.2, 28, 11.8], 0.6, WHITE)
+  },
+  // 强迫症: one of them is not straight.
+  oddity(g) {
+    line(g, [3, 11.2, 40, 11.2], 0.3, 'rgba(248,250,252,0.35)')
+    line(g, [3, 26.8, 40, 26.8], 0.3, 'rgba(248,250,252,0.35)')
+    const cards: [number, string, number][] = [
+      [7.5, '3', 0],
+      [17, '5', 0],
+      [26.5, '7', 13],
+      [36, '9', 0],
+    ]
+    for (const [x, n, deg] of cards)
+      turned(g, x, 19, deg, () => {
+        smallCard(g, x, 19, 8.2, deg ? '#fbcfe8' : WHITE)
+        word(g, n, x, 19.4, 7, deg ? '#be185d' : INK)
+      })
+    arc(g, 26.5, 19, 8.6, -0.72 * Math.PI, -0.3 * Math.PI, 0.5, '#f472b6')
+    shape(g, [31.9, 11.2, 31.4, 13.6, 29.6, 12], '#f472b6')
+  },
+  // 拆弹: the wire cut in time.
+  defuse(g) {
+    bomb(g, 14, 22, 8)
+    box(g, 9.4, 19.6, 9.2, 4.8, 0.8, '#0b1020')
+    word(g, '0:01', 14, 22.1, 3.2, RED)
+    g.beginPath()
+    g.moveTo(21.4, 24)
+    g.bezierCurveTo(26, 30, 28, 20, 30.4, 21.4)
+    g.strokeStyle = RED
+    g.lineWidth = 0.9
+    g.lineCap = 'round'
+    g.stroke()
+    g.beginPath()
+    g.moveTo(32.4, 22.6)
+    g.bezierCurveTo(35, 24, 36, 30, 41, 28)
+    g.stroke()
+    // The cutters.
+    turned(g, 31.4, 22, -28, () => {
+      line(g, [31.4, 22, 29.4, 16.4], 1.5, '#e2e8f0')
+      line(g, [31.4, 22, 33.4, 16.4], 1.5, '#cbd5e1')
+      line(g, [31.4, 22, 28.2, 31], 1.9, '#e879f9')
+      line(g, [31.4, 22, 34.6, 31], 1.9, '#e879f9')
+      disc(g, 31.4, 22, 1, '#475569')
+    })
+    spark(g, 31.2, 19.4, 3, YELLOW, 6)
+  },
+  // 反弹: back the way it came.
+  mirror(g) {
+    turned(g, 30, 18, 10, () => {
+      box(g, 26.6, 4.5, 6.8, 27, 1.4, '#f5d0fe')
+      box(g, 27.6, 5.5, 4.8, 25, 0.9, '#a5f3fc')
+      line(g, [28.6, 12, 31.4, 8], 0.5, 'rgba(248,250,252,0.9)')
+      line(g, [28.6, 16, 31.4, 12], 0.5, 'rgba(248,250,252,0.9)')
+    })
+    line(g, [4, 9, 25.6, 17], 1.5, 'rgba(248,250,252,0.45)')
+    line(g, [25.6, 17, 8.5, 27.5], 1.5, WHITE)
+    shape(g, [4.4, 30, 10.6, 30, 7.6, 24.6], WHITE)
+    spark(g, 26, 17, 3.4, YELLOW, 7)
+    bean(g, 38.5, GROUND, 10, '#e879f9', { look: -1 })
+  },
+  // 截胡: the card taken on the hook.
+  ambush(g) {
+    line(g, [27, -1, 27, 9], 0.5, '#cbd5e1')
+    arc(g, 24.4, 9, 2.6, 0, 0.95 * Math.PI, 0.9, '#e2e8f0')
+    shape(g, [21, 7.4, 22.9, 9.6, 20.6, 10.4], '#e2e8f0')
+    turned(g, 22.5, 18, -14, () => {
+      smallCard(g, 22.5, 18.5, 11.5)
+      word(g, 'A', 19.4, 13.6, 3.6, INK)
+      // A spade.
+      disc(g, 20.9, 19.6, 1.9, INK)
+      disc(g, 24.1, 19.6, 1.9, INK)
+      shape(g, [18.9, 19.2, 22.5, 14.4, 26.1, 19.2], INK)
+      shape(g, [22.5, 19.5, 21.4, 23.4, 23.6, 23.4], INK)
+    })
+    for (const x of [15.5, 22.5, 29.5]) line(g, [x, 29.5, x, 32], 0.6, 'rgba(248,250,252,0.55)')
+    bean(g, 7, GROUND, 11, '#22d3ee', { eyes: 'wide', left: -50, right: -50, look: 1 })
+    bean(g, 37.5, GROUND, 11, '#fb923c', { eyes: 'wide', left: -50, right: -50, look: -1 })
+  },
+}
+
 /** A skill card's face (rounded corners clear), to fit a canvas of w × h px. */
 export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
   const info = SKILLS[skill]
@@ -34,11 +632,26 @@ export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
   g.save()
   g.clearRect(0, 0, w, h)
   g.scale(w / CARD_W, h / CARD_H)
-  paper(g, seeded(SKILL_KEYS.indexOf(skill) * 13 + 5))
+  rounded(g, 0, 0, CARD_W, CARD_H, CARD_R)
+  g.fillStyle = STOCK
+  g.fill()
   // A line round the face, in the kind's ink.
-  rounded(g, 2.6, 2.6, CARD_W - 5.2, CARD_H - 5.2, CARD_R - 0.8)
+  rounded(g, 1.6, 1.6, CARD_W - 3.2, CARD_H - 3.2, CARD_R - 0.9)
   g.strokeStyle = ink
-  g.lineWidth = 0.9
+  g.lineWidth = 0.7
+  g.stroke()
+
+  // The picture.
+  g.save()
+  g.translate(ART.x, ART.y)
+  rounded(g, 0, 0, ART.w, ART.h, ART.r)
+  g.clip()
+  street(g, info.kind, seeded(SKILL_KEYS.indexOf(skill) * 13 + 5))
+  PICTURES[skill](g)
+  g.restore()
+  rounded(g, ART.x, ART.y, ART.w, ART.h, ART.r)
+  g.strokeStyle = `${ink}88`
+  g.lineWidth = 0.5
   g.stroke()
 
   g.textAlign = 'center'
@@ -46,35 +659,34 @@ export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
   // Down the left edge: the name, a character under a character.
   const name = [...info.name]
   g.fillStyle = ink
-  g.font = `600 8px ${FONT}`
-  name.forEach((ch, i) => g.fillText(ch, 9.2, 11.5 + i * 9))
+  g.font = `700 8px ${FONT}`
+  name.forEach((ch, i) => g.fillText(ch, 8.6, 11 + i * 9))
 
-  // The kind, at the top; a minion's health in the corner.
-  const mid = CARD_W / 2 + 4.5
-  g.font = `600 3.6px ${FONT}`
-  g.fillText(SKILL_KIND_NAME[info.kind], mid, 9)
+  // A minion's health, on the picture's corner.
   if (info.hp) {
-    g.beginPath()
-    g.arc(CARD_W - 10.5, 10.5, 5.2, 0, Math.PI * 2)
-    g.fill()
-    g.fillStyle = '#fbfaf5'
-    g.font = `700 7px Inter, ${FONT}`
-    g.fillText(String(info.hp), CARD_W - 10.5, 10.9)
+    const x = ART.x + ART.w - 3.4
+    const y = ART.y + 3.4
+    disc(g, x, y, 5.6, STOCK)
+    disc(g, x, y, 4.7, ink)
+    g.fillStyle = INK
+    g.font = `800 6.6px Inter, ${FONT}`
+    g.fillText(String(info.hp), x, y + 0.4)
   }
 
-  // The name, large.
-  g.fillStyle = INK_BLACK
-  const size = name.length <= 2 ? 15 : 11.5
-  g.font = `600 ${size}px ${FONT}`
-  g.fillText(info.name, mid, 31)
+  // Under it: the kind, the name, and what the card does.
+  const mid = ART.x + ART.w / 2
   g.fillStyle = ink
-  g.fillRect(mid - 9, 42.2, 18, 0.7)
-
-  // What it does.
-  g.fillStyle = INK_BLACK
-  g.font = `500 4.4px ${FONT}`
-  const lines = wrap(g, info.text, CARD_W - 23)
-  lines.forEach((line, i) => g.fillText(line, mid, 51 + i * 6.4))
+  g.font = `600 3.4px ${FONT}`
+  g.fillText(SKILL_KIND_NAME[info.kind], mid, 48.4)
+  g.fillStyle = WHITE
+  g.font = `700 ${name.length <= 2 ? 10.5 : 9.5}px ${FONT}`
+  g.fillText(info.name, mid, 57.2)
+  g.fillStyle = ink
+  g.fillRect(mid - 7, 64.2, 14, 0.6)
+  g.fillStyle = '#cbd5e1'
+  g.font = `500 4.1px ${FONT}`
+  const lines = wrap(g, info.text, ART.w - 1)
+  lines.forEach((text, i) => g.fillText(text, mid, 70.4 + i * 5.9))
   g.restore()
 }
 
