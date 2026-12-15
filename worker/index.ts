@@ -1,6 +1,7 @@
 // games.wintery.io: the static site, the accounts (worker/auth.ts), and each game's online rooms, one Durable
-// Object per room: eight-ball's (worker/billiards.ts), blackjack's and dou dizhu's tables (worker/blackjack.ts,
-// worker/doudizhu.ts). For each game, at /api/<game> (eight-ball, blackjack or doudizhu):
+// Object per room: eight-ball's (worker/billiards.ts), and the card tables: blackjack's, dou dizhu's and gan deng
+// yan's (worker/blackjack.ts, worker/doudizhu.ts, worker/gandengyan.ts). For each game, at /api/<game> (eight-ball,
+// blackjack, doudizhu or gandengyan):
 //
 //   POST /api/<game>             makes a room and answers { code } (eight-ball's takes { clock, assist })
 //   GET  /api/<game>/:code/ws    joins it over a WebSocket
@@ -13,25 +14,29 @@ import { handleAuth, userOf, type AuthEnv } from './auth'
 import { EightBallRoom } from './billiards'
 import { BlackjackTable } from './blackjack'
 import { DoudizhuTable } from './doudizhu'
+import { GandengyanTable } from './gandengyan'
 import { changeChips, chipsChange, devChips } from './seats'
 
-export { EightBallRoom, BlackjackTable, DoudizhuTable }
+export { EightBallRoom, BlackjackTable, DoudizhuTable, GandengyanTable }
 
 interface Env extends AuthEnv {
   ASSETS: Fetcher
   EIGHT_BALL_ROOMS: DurableObjectNamespace<EightBallRoom>
   BLACKJACK_TABLES: DurableObjectNamespace<BlackjackTable>
   DOUDIZHU_TABLES: DurableObjectNamespace<DoudizhuTable>
+  GANDENGYAN_TABLES: DurableObjectNamespace<GandengyanTable>
   /** On a local server only (.env): where the dev panel's settings files are written (scripts/settings-server.mjs). */
   DEV_SETTINGS_SERVER?: string
 }
 
 /** The games with online rooms, by their name in /api/<game>. */
-type Game = 'eight-ball' | 'blackjack' | 'doudizhu'
+type Game = 'eight-ball' | 'blackjack' | 'doudizhu' | 'gandengyan'
 
 /** The room with this code, of this game. */
 function roomOf(env: Env, game: Game, code: string) {
-  return game === 'eight-ball' ? env.EIGHT_BALL_ROOMS.getByName(code) : game === 'blackjack' ? env.BLACKJACK_TABLES.getByName(code) : env.DOUDIZHU_TABLES.getByName(code)
+  if (game === 'eight-ball') return env.EIGHT_BALL_ROOMS.getByName(code)
+  if (game === 'blackjack') return env.BLACKJACK_TABLES.getByName(code)
+  return game === 'doudizhu' ? env.DOUDIZHU_TABLES.getByName(code) : env.GANDENGYAN_TABLES.getByName(code)
 }
 
 export default {
@@ -76,7 +81,7 @@ export default {
       await env.DB.prepare('UPDATE users SET claims = 0 WHERE id = ?').bind(user.id).run()
       return Response.json({ user: { ...user, claims: 0 } })
     }
-    const room = url.pathname.match(/^\/api\/(eight-ball|blackjack|doudizhu)(?:\/([^/]+)(\/ws)?)?$/)
+    const room = url.pathname.match(/^\/api\/(eight-ball|blackjack|doudizhu|gandengyan)(?:\/([^/]+)(\/ws)?)?$/)
     if (!room) return new Response('Not found', { status: 404 })
     const game = room[1] as Game
     if (!room[2]) {
