@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { BotIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { BotIcon, FlashIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass/index'
@@ -22,7 +22,7 @@ import { placeOf, type GandengyanRoom, type Place } from '@/cards/gandengyan/roo
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/gandengyan/net'
 import { BASE, BOARD, CAP, SEATS, SECRETS, isSkill, isWild, readAs, type Combo, type Piece, type Snap, type TableEvent } from '@/cards/gandengyan/game'
-import { SKILL_KIND_NAME, SKILLS, type SkillKey } from '@/cards/gandengyan/skills'
+import { ENERGY_MAX, RARITY_NAME, SKILL_KIND_NAME, SKILLS, type SkillKey } from '@/cards/gandengyan/skills'
 import { gandengyanOnline } from '@/cards/gandengyan/online'
 import { CLAIMS, START } from '@/cards/chips'
 import type { Card } from '@/cards/deck'
@@ -61,6 +61,20 @@ const FACE_CAPTION = 48
 
 const DEV_CONFIG = { tunables: [gandengyanTuning] }
 
+/** How long a finger is held on a skill card for its face to be shown large (ms), and how far it may stray meanwhile (px). */
+const HOLD_MS = 420
+const HOLD_STRAY_PX = 10
+
+/** A seat's energy, with its sign: in energy's own colour on clear glass, in the glass's own dark text on the lit. */
+function Energy({ n, lit }: { n: number; lit?: boolean }) {
+  return (
+    <span className={`inline-flex items-center gap-0.5 tabular-nums ${lit ? '' : 'text-yellow-300'}`} aria-label={`能量 ${n}`}>
+      <HugeiconsIcon icon={FlashIcon} size={14} strokeWidth={2.4} aria-hidden />
+      {n}
+    </span>
+  )
+}
+
 /** How long the page waits for the server to take the player's move before it lets them move again (ms). */
 const ANSWER_MS = 4000
 
@@ -76,14 +90,14 @@ function said(snap: Snap, s: number) {
 const WORDS = ['不出', '跳过', '离线', '托管']
 
 /**
- * One of the others: name, how many cards they hold, whether they are next (下家: whom most skill cards are aimed
+ * One of the others: name, how many playing cards they hold (skill cards not counted), their energy, whether they are next (下家: whom most skill cards are aimed
  * at), what they did. Whose turn it is: lit, all of it in the accent's own dark text. `stacked`: two lines (a
  * narrow screen, and beside a hand held sideways); else one pill.
  */
 function Other({ snap, info, seat, turn, next, stacked }: { snap: Snap; info: Info; seat: number; turn: boolean; next: boolean; stacked: boolean }) {
   const p = info.players[seat]
   const name = p?.name || '机器人'
-  const n = snap.hands[seat]?.length ?? 0
+  const n = snap.cardsLeft?.[seat] ?? snap.hands[seat]?.length ?? 0
   const word = said(snap, seat) ?? (p && !p.online ? '离线' : p?.auto ? '托管' : null)
   const flow = stacked ? 'flex-col items-start gap-0.5 rounded-2xl px-2.5 py-1.5 text-[13px]' : 'h-12 items-center gap-2 rounded-full px-4 text-[15px]'
   return (
@@ -96,6 +110,9 @@ function Other({ snap, info, seat, turn, next, stacked }: { snap: Snap; info: In
       <span className={`flex items-center tabular-nums ${stacked ? 'gap-1' : 'gap-2'}`}>
         <Kept widest={['88 张']}>
           <span>{n} 张</span>
+        </Kept>
+        <Kept widest={['10 ']}>
+          <Energy n={snap.energy?.[seat] ?? 0} lit={turn} />
         </Kept>
         <Kept widest={['下家']}>{next && <span className={tone(turn, 'text-sky-300')}>下家</span>}</Kept>
         {!stacked && <Kept widest={WORDS}>{word && <span className={tone(turn, 'opacity-80')}>{word}</span>}</Kept>}
@@ -118,7 +135,7 @@ function SkillFace({ skill, width }: { skill: SkillKey; width: number }) {
     if (g) paintSkill(g, skill, c.width, c.height)
   }, [skill, width, height])
   const info = SKILLS[skill]
-  return <canvas ref={ref} style={{ width, height }} role="img" aria-label={`${SKILL_KIND_NAME[info.kind]} ${info.name}：${info.text}`} />
+  return <canvas ref={ref} style={{ width, height }} role="img" aria-label={`${RARITY_NAME[info.rarity]}${SKILL_KIND_NAME[info.kind]} ${info.name}，费用 ${info.cost}：${info.text}`} />
 }
 
 const sizeLabel = (n: number) => `${n} 人`
@@ -168,6 +185,10 @@ export default function Gandengyan() {
   const [chosen, setChosen] = useState<number[]>([])
   /** The minion or the secret on the table whose face is shown large (its id). */
   const [looked, setLooked] = useState<number | null>(null)
+  /** The skill card in the hand a finger is held on, its face shown large till it lifts (its id). */
+  const [held, setHeld] = useState<number | null>(null)
+  /** A finger down on a skill card in the hand: chosen as it lifts, unless it was held there (see HOLD_MS). */
+  const press = useRef<{ id: number; x: number; y: number; timer: number; isHeld: boolean } | null>(null)
   const [handHeight, setHandHeight] = useState(160)
   const hint = useRef(-1)
   const room = useRef<GandengyanRoom | null>(null)
@@ -345,7 +366,7 @@ export default function Gandengyan() {
   const chosenSkill = chosenPieces.length === 1 && isSkill(chosenPieces[0]) ? chosenPieces[0] : null
   const chosenCards = chosenPieces.filter((c): c is Card => !isSkill(c))
   const castable = (() => {
-    if (!myTurn || !snap || !chosenSkill || snap.hasCast) return false
+    if (!myTurn || !snap || !chosenSkill || SKILLS[chosenSkill.skill].cost > (snap.energy?.[seat] ?? 0)) return false
     const kind = SKILLS[chosenSkill.skill].kind
     if (kind === 'minion') return snap.boards[seat].length < BOARD
     if (kind === 'secret') return snap.secrets[seat].length < SECRETS && !snap.secrets[seat].some((c) => isSkill(c.card) && c.card.skill === chosenSkill.skill)
@@ -399,14 +420,29 @@ export default function Gandengyan() {
       return setLooked((was) => (token === was ? null : token))
     }
     setLooked(null)
+    if (skillIds.has(id)) {
+      // (Chosen as the finger lifts: held there, its face is shown large instead.)
+      const p = { id, x: e.clientX, y: e.clientY, isHeld: false, timer: 0 }
+      p.timer = window.setTimeout(() => {
+        p.isHeld = true
+        setHeld(id)
+      }, HOLD_MS)
+      press.current = p
+      e.currentTarget.setPointerCapture(e.pointerId)
+      return
+    }
     const choose = !chosen.includes(id)
     toggle(id, choose)
     selectSound()
-    if (skillIds.has(id)) return
     sweep.current = { seen: new Set([id]), choose, x: e.clientX, y: e.clientY, before: chosen.filter((x) => !skillIds.has(x)) }
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const p = press.current
+    if (p && !p.isHeld && Math.hypot(e.clientX - p.x, e.clientY - p.y) > HOLD_STRAY_PX) {
+      clearTimeout(p.timer)
+      press.current = null
+    }
     const s = sweep.current
     const r = room.current
     if (!s) {
@@ -433,6 +469,16 @@ export default function Gandengyan() {
   // A finger drawn across several cards: to choose them, of those the largest play that may be made is chosen, the
   // rest go back down (none there, the hand stays as it was); from a chosen card, they all go down.
   const onUp = () => {
+    const p = press.current
+    press.current = null
+    if (p) {
+      clearTimeout(p.timer)
+      if (p.isHeld) setHeld(null)
+      else {
+        toggle(p.id, !chosen.includes(p.id))
+        selectSound()
+      }
+    }
     const s = sweep.current
     sweep.current = null
     room.current?.setPassed([])
@@ -497,17 +543,19 @@ export default function Gandengyan() {
   const sizes = Array.from({ length: SEATS - least + 1 }, (_, i) => least + i)
   const onSize = (n: number) => send({ t: 'size', size: n })
 
-  /** The skill card shown large over the table: one cast or sprung as it is shown to all, else the one looked at, else the one chosen. */
+  /** The skill card shown large over the table: one cast or sprung as it is shown to all, else the one held in the hand, else the one looked at on the table. */
   const face: { skill: SkillKey; caption: string | null } | null = (() => {
     if (!snap) return null
     const who = (s: number) => (s === seat ? '你' : info?.players[s]?.name || '机器人')
     if (snap.shown) return { skill: snap.shown.card.skill, caption: SKILLS[snap.shown.card.skill].kind === 'secret' ? `${who(snap.shown.seat)} 的奥秘` : `${who(snap.shown.seat)} 使用` }
+    const inHand = held !== null ? hand.find((c) => c.id === held) : null
+    if (inHand && isSkill(inHand)) return { skill: inHand.skill, caption: null }
     if (looked !== null) {
       for (const board of snap.boards) for (const m of board) if (m.id === looked) return { skill: m.skill, caption: null }
       // (The others' secrets are hidden: no skill card is told of them.)
       for (const list of snap.secrets) for (const c of list) if (c.card.id === looked && isSkill(c.card)) return { skill: c.card.skill, caption: null }
     }
-    return chosenSkill ? { skill: chosenSkill.skill, caption: null } : null
+    return null
   })()
 
   const autoButton = (
@@ -526,6 +574,11 @@ export default function Gandengyan() {
     <>
       {/* Each a pill of glass, 8 px apart (closer, glass melts into one). */}
       <div className={sideways ? 'flex flex-col items-end gap-2' : 'flex min-h-10 flex-wrap items-center justify-center gap-2'}>
+        {snap && live && seat >= 0 && (
+          <Pill className="tabular-nums" aria-label={`能量 ${snap.energy?.[seat] ?? 0} / ${ENERGY_MAX}`}>
+            <Energy n={snap.energy?.[seat] ?? 0} />
+          </Pill>
+        )}
         {snap && live && snap.times > 1 && <Pill className="tabular-nums">×{Math.min(snap.times, CAP)}</Pill>}
         {chips !== null && <Chips chips={chips} net={mine} money={money} size={18} gap="ml-1.5" className="h-10 px-4" />}
         {mine !== null && (
@@ -634,7 +687,7 @@ export default function Gandengyan() {
             const m = snap.boards[s]?.find((x) => x.id === id)
             if (!m) return null
             return (
-              <span key={id} className="pointer-events-none absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-amber-700 font-num text-[13px] leading-none font-bold text-white" style={{ left: spot.x, top: spot.y }} aria-label={`${SKILLS[m.skill].name} 生命 ${m.hp}`}>
+              <span key={id} className="pointer-events-none absolute flex size-5 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full bg-rose-500 font-num text-[13px] leading-none font-bold text-white" style={{ left: spot.x, top: spot.y }} aria-label={`${SKILLS[m.skill].name} 生命 ${m.hp}`}>
                 {m.hp}
               </span>
             )

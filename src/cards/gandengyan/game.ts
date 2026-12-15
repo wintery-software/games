@@ -24,7 +24,7 @@
 
 import { JOKERS, RANKS, SUITS, type Card } from '../deck'
 import { seeded } from '../../shared/random'
-import { SKILLS, SKILL_KEYS, type SkillKey } from './skills'
+import { ENERGY_MAX, SKILLS, SKILL_KEYS, type SkillKey } from './skills'
 
 export const SEATS = 4
 export const HAND = 5
@@ -96,12 +96,16 @@ export type Snap = {
   turn: number
   /** The seat whose play is to be beaten (-1: whoever is to move leads, any kind). */
   lead: number
-  /** The player to move has cast their skill card for this turn. */
+  /** The player to move has cast a skill card this turn. */
   hasCast: boolean
-  /** The player to move need only play higher this turn (通融). */
+  /** The player to move need only play higher this turn (开后门). */
   hasLeeway: boolean
   /** How many of its coming turns each seat misses. */
   skips: number[]
+  /** Each seat's energy, to cast skill cards with: one for each playing card it played this deal, less what it spent. */
+  energy: number[]
+  /** How many playing cards each seat holds (skill cards not counted): what it must play out to win. */
+  cardsLeft: number[]
   /** Two for each bomb so far. */
   times: number
   /** Each seat's chips (null: no end of them, a robot's). */
@@ -262,6 +266,7 @@ export type TableState = {
   hasCast: boolean
   hasLeeway: boolean
   skips: number[]
+  energy: number[]
   times: number
   chips: (number | null)[]
   result: Result | null
@@ -302,6 +307,7 @@ export class Table {
   hasCast = false
   hasLeeway = false
   skips: number[] = each(() => 0)
+  energy: number[] = each(() => 0)
   times = 1
   chips: (number | null)[] = each(() => null)
   result: Result | null = null
@@ -318,11 +324,13 @@ export class Table {
     this.rnd = o.rnd ?? seeded(Date.now())
     this.makeDeck = o.deck ?? (() => newDeck(this.rnd))
     if (state) Object.assign(this, structuredClone(state))
+    // (A table kept from before there was energy.)
+    this.energy ??= each(() => 0)
   }
 
   state(): TableState {
-    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, hasLeeway, skips, times, chips, result, first, plays, stall, nextId } = this
-    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, hasLeeway, skips, times, chips, result, first, plays, stall, nextId })
+    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, hasLeeway, skips, energy, times, chips, result, first, plays, stall, nextId } = this
+    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, hasLeeway, skips, energy, times, chips, result, first, plays, stall, nextId })
   }
 
   snap(): Snap {
@@ -342,6 +350,8 @@ export class Table {
       hasCast: this.hasCast,
       hasLeeway: this.hasLeeway,
       skips: this.skips,
+      energy: this.energy,
+      cardsLeft: this.hands.map((_, s) => this.cardsLeft(s)),
       times: this.times,
       chips: this.chips,
       base: BASE,
@@ -397,7 +407,7 @@ export class Table {
   /** The fewest chips seat s is to be left with by hand (the dev panel): in a deal, what it would cost them were it lost now. */
   floor(s: number) {
     if (!this.live) return 0
-    return this.stake * this.hands[s].length * (this.plays[s] ? 1 : 2)
+    return this.stake * this.cardsLeft(s) * (this.plays[s] ? 1 : 2)
   }
 
   /** A player's chips set by hand (the dev panel), in a deal too: it is settled on what they have when it ends. */
@@ -447,6 +457,7 @@ export class Table {
     this.hasCast = false
     this.hasLeeway = false
     this.skips = each(() => 0)
+    this.energy = each(() => 0)
     this.times = 1
     this.result = null
     this.plays = each(() => 0)
@@ -480,9 +491,9 @@ export class Table {
   }
 
   canCast(s: number, id: number) {
-    if (this.phase !== 'play' || this.turn !== s || this.hasCast) return false
+    if (this.phase !== 'play' || this.turn !== s) return false
     const card = this.skillOf(s, id)
-    if (!card) return false
+    if (!card || SKILLS[card.skill].cost > this.energy[s]) return false
     const kind = SKILLS[card.skill].kind
     if (kind === 'minion') return this.boards[s].length < BOARD
     if (kind === 'secret') return this.secrets[s].length < SECRETS && !this.has(s, card.skill)
@@ -496,11 +507,13 @@ export class Table {
     const info = SKILLS[card.skill]
     this.hands[s] = this.hands[s].filter((c) => c.id !== id)
     this.hasCast = true
+    this.energy[s] -= info.cost
     if (info.kind === 'minion') {
       this.boards[s].push({ id, skill: card.skill, hp: info.hp ?? 1 })
       this.emit('cast', { seat: s, skill: card.skill })
       // 战吼.
-      if (card.skill === 'cleaner') this.discardLowest(s)
+      if (card.skill === 'cleaner') this.discardLowest(s, 1, card.skill)
+      else if (card.skill === 'chairman') for (const o of this.others(s)) this.draw(o, 2, { skill: card.skill, by: s })
     } else if (info.kind === 'secret') {
       this.secrets[s].push(card)
       this.emit('hide', { seat: s, skill: card.skill })
@@ -517,17 +530,20 @@ export class Table {
 
   /** A spell's doing. */
   private resolve(s: number, skill: SkillKey) {
-    if (skill === 'overtime' || skill === 'blame' || skill === 'nap') {
+    if (skill === 'scopeCreep' || skill === 'blame' || skill === 'leftOnRead' || skill === 'jobHop') {
       // At the next player; a 反弹 of theirs turns it on its caster.
       let from = s
       let to = this.next(s)
-      if (this.has(to, 'mirror')) {
-        this.spring(to, 'mirror')
+      if (this.has(to, 'returnToSender')) {
+        this.spring(to, 'returnToSender')
         ;[from, to] = [to, from]
       }
-      if (skill === 'overtime') this.draw(to, 2, { skill, by: from })
+      if (skill === 'scopeCreep') this.draw(to, 2, { skill, by: from })
       else if (skill === 'blame') this.give(from, to, skill)
-      else {
+      else if (skill === 'jobHop') {
+        ;[this.hands[from], this.hands[to]] = [this.hands[to], this.hands[from]]
+        this.emit('give', { seat: to, skill, by: from })
+      } else {
         this.skips[to]++
         this.emit('effect', { seat: to, skill, by: from })
       }
@@ -535,14 +551,18 @@ export class Table {
       if (this.size === 2) this.skips[this.next(s)]++
       else this.dir = this.dir === 1 ? -1 : 1
       this.emit('effect', { seat: s, skill })
-    } else if (skill === 'leeway') {
+    } else if (skill === 'backdoor') {
       this.hasLeeway = true
       this.emit('effect', { seat: s, skill })
-    } else if (skill === 'cleanup') {
+    } else if (skill === 'costCutting') {
       for (const o of this.others(s)) for (const m of [...this.boards[o]]) this.hit(o, m.id, { skill, by: s })
-    } else if (skill === 'expose') {
+    } else if (skill === 'report') {
       for (const o of this.others(s)) for (const c of [...this.secrets[o]]) this.spring(o, c.skill, s)
-    } else if (skill === 'potluck') {
+    } else if (skill === 'layoff') {
+      for (const o of this.others(s)) for (const m of [...this.boards[o]]) this.hit(o, m.id, { skill, by: s }, m.hp)
+    } else if (skill === 'declutter') {
+      this.discardLowest(s, 2, skill)
+    } else if (skill === 'rotation') {
       const seats = this.from(s)
       const held = seats.map((t) => this.hands[t])
       seats.forEach((t, k) => (this.hands[this.next(t)] = sortHand(held[k])))
@@ -572,9 +592,9 @@ export class Table {
     const cards = inOrder(taken, combo)
     if (combo.kind === 'bomb') {
       // 拆弹: the bomb comes to nothing, its cards kept, and the turn is a pass.
-      const o = this.holder('defuse', s)
+      const o = this.holder('veto', s)
       if (o >= 0) {
-        this.spring(o, 'defuse')
+        this.spring(o, 'veto')
         this.giveWay(s)
         return true
       }
@@ -583,6 +603,7 @@ export class Table {
     this.clearPlayed(s)
     this.hands[s] = this.hands[s].filter((c) => !ids.includes(c.id))
     this.played[s] = { cards, combo }
+    this.energy[s] = Math.min(ENERGY_MAX, this.energy[s] + cards.length)
     this.lead = s
     this.plays[s]++
     this.stall = 0
@@ -594,9 +615,9 @@ export class Table {
     // The secrets of the player before: 查岗, 强迫症.
     const before = this.prev(s)
     if (before !== s) {
-      if (combo.kind === 'single' && this.has(before, 'inspection')) {
-        this.spring(before, 'inspection')
-        this.draw(s, 2, { skill: 'inspection', by: before })
+      if (combo.kind === 'single' && this.has(before, 'spotCheck')) {
+        this.spring(before, 'spotCheck')
+        this.draw(s, 2, { skill: 'spotCheck', by: before })
       }
       if (isOdd(combo.top) && this.has(before, 'oddity')) {
         this.spring(before, 'oddity')
@@ -604,7 +625,7 @@ export class Table {
       }
     }
     // 截胡.
-    if (this.hands[s].length === 1) {
+    if (this.cardsLeft(s) === 1) {
       const o = this.holder('ambush', s)
       if (o >= 0) {
         this.spring(o, 'ambush')
@@ -634,7 +655,7 @@ export class Table {
       // Nobody has a card to lead with, and none are left to draw: whoever holds the fewest wins.
       if (this.stall >= this.size) {
         const seats = this.from(s)
-        this.finish(seats.reduce((a, b) => (this.hands[b].length < this.hands[a].length ? b : a)))
+        this.finish(seats.reduce((a, b) => (this.cardsLeft(b) < this.cardsLeft(a) ? b : a)))
         return true
       }
     }
@@ -651,7 +672,7 @@ export class Table {
     this.emit('pass', { seat: s })
     // 催收员, of the player before.
     const before = this.prev(s)
-    if (this.lead >= 0 && before !== s) for (const m of [...this.boards[before]]) if (m.skill === 'collector') this.draw(s, 1, { skill: 'collector', by: before })
+    if (this.lead >= 0 && before !== s) for (const m of [...this.boards[before]]) if (m.skill === 'overseer') this.draw(s, 1, { skill: 'overseer', by: before })
     if (this.outs(s)) return
     this.turn = this.next(s)
     this.arrive()
@@ -690,7 +711,7 @@ export class Table {
     for (const o of this.others(winner)) this.strike(o, { by: winner })
     if (this.outs(winner)) return
     // (黄牛: none for its player.)
-    for (const t of this.from(winner)) if (!this.boards[t].some((m) => m.skill === 'scalper')) this.draw(t, 1)
+    for (const t of this.from(winner)) if (!this.boards[t].some((m) => m.skill === 'slacker')) this.draw(t, 1)
   }
 
   /** A seat's last play goes to the discards as it moves again. */
@@ -755,14 +776,13 @@ export class Table {
     this.emit('give', { seat: to, skill, by: from, n: 1 })
   }
 
-  /** Seat s's lowest playing card thrown away (a joker only if it has nothing else). */
-  private discardLowest(s: number) {
-    const cards = sortCards(this.hands[s].filter((c): c is Card => !isSkill(c)))
-    const card = cards[cards.length - 1]
-    if (!card) return
-    this.hands[s] = this.hands[s].filter((c) => c !== card)
-    this.pile.push(card)
-    this.emit('discard', { seat: s, skill: 'cleaner', n: 1 })
+  /** Seat s's n lowest playing cards thrown away (a joker only if it has nothing else). */
+  private discardLowest(s: number, n: number, skill: SkillKey) {
+    const cards = sortCards(this.hands[s].filter((c): c is Card => !isSkill(c))).slice(-n)
+    if (!cards.length) return
+    this.hands[s] = this.hands[s].filter((c) => !cards.includes(c as Card))
+    this.pile.push(...cards)
+    this.emit('discard', { seat: s, skill, n: cards.length })
   }
 
   /** One minion of seat o struck for 1: its 保安 first, else the one that came first. */
@@ -771,36 +791,41 @@ export class Table {
     if (m) this.hit(o, m.id, why)
   }
 
-  /** Seat o's minion with this id struck for 1; out of health, it goes, and does what it does going (亡语). */
-  private hit(o: number, id: number, why: Omit<Note, 'seat' | 'n'> = {}) {
+  /** Seat o's minion with this id struck for `damage`; out of health, it goes, and does what it does going (亡语). */
+  private hit(o: number, id: number, why: Omit<Note, 'seat' | 'n'> = {}, damage = 1) {
     const m = this.boards[o].find((x) => x.id === id)
     if (!m || this.phase !== 'play') return
-    m.hp--
+    m.hp = Math.max(0, m.hp - damage)
     this.emit('hit', { ...why, seat: o, skill: why.skill ?? m.skill })
     if (m.hp > 0) return
     this.boards[o] = this.boards[o].filter((x) => x !== m)
     this.pile.push({ skill: m.skill, id: m.id })
     this.emit('die', { seat: o, skill: m.skill })
-    if (m.skill === 'intern') for (const t of this.others(o)) this.draw(t, 1, { skill: m.skill, by: o })
-    else if (m.skill === 'blaster') {
+    if (m.skill === 'zoomer') for (const t of this.others(o)) this.draw(t, 1, { skill: m.skill, by: o })
+    else if (m.skill === 'rogueCoder') {
       const all = this.from(o).flatMap((t) => this.boards[t].map((x) => [t, x.id] as const))
       for (const [t, x] of all) this.hit(t, x, { skill: m.skill, by: o })
-    } else if (m.skill === 'deadbeat') this.give(o, this.next(o), m.skill)
+    } else if (m.skill === 'handsOff') this.give(o, this.next(o), m.skill)
   }
 
   // The end.
 
-  /** A hand has run out: its player wins (the first from seat s round, if more than one has). True if the deal is over. */
+  /** The playing cards seat s holds: what it must play out to win, and pays for if it loses (skill cards do not count). */
+  cardsLeft(s: number) {
+    return this.hands[s].filter((c) => !isSkill(c)).length
+  }
+
+  /** A hand has no playing cards left: its player wins (the first from seat s round, if more than one has). True if the deal is over. */
   private outs(s: number) {
     if (this.phase !== 'play') return true
-    const winner = this.from(s).find((t) => !this.hands[t].length)
+    const winner = this.from(s).find((t) => !this.cardsLeft(t))
     if (winner === undefined) return false
     this.finish(winner)
     return true
   }
 
   private finish(winner: number) {
-    const left = this.hands.map((h) => h.length)
+    const left = this.hands.map((_, s) => this.cardsLeft(s))
     const isShutOut = this.hands.map((_, s) => s < this.size && s !== winner && !this.plays[s])
     const deltas = each(() => 0)
     for (const s of this.others(winner)) {

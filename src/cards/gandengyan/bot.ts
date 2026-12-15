@@ -96,10 +96,10 @@ export function options(table: Table, s: number): Card[][] {
 
 const wildsIn = (cards: readonly Card[]) => cards.filter(isWild).length
 
-/** The fewest cards any other player holds. */
+/** The fewest playing cards any other player holds. */
 function fewestOthers(table: Table, s: number) {
   let n = Infinity
-  for (let t = 0; t < table.size; t++) if (t !== s) n = Math.min(n, table.hands[t].length)
+  for (let t = 0; t < table.size; t++) if (t !== s) n = Math.min(n, table.cardsLeft(t))
   return n
 }
 
@@ -107,10 +107,10 @@ function fewestOthers(table: Table, s: number) {
 export function botMove(table: Table, s: number): Card[] | null {
   const all = options(table, s)
   if (!all.length) return null
-  const hand = table.hands[s]
+  const hand = table.hands[s].filter((c) => !isSkill(c))
   const against = table.against
   const read = (cards: Card[]) => readAs(cards, against, table.hasLeeway) as Combo
-  // Out with it, if it is the whole hand.
+  // Out with it, if it is every playing card left.
   const out = all.find((cards) => cards.length === hand.length)
   if (out) return out
   const pressed = fewestOthers(table, s) <= 2
@@ -137,60 +137,73 @@ function castWorth(table: Table, s: number, card: Skill) {
   const info = SKILLS[card.skill]
   const next = table.next(s)
   const others = Array.from({ length: table.size }, (_, t) => t).filter((t) => t !== s)
-  const last = hand.length === 1
-  // (Handing the hands round with none left to hand on gives the next player the empty one.)
-  if (card.skill === 'potluck') return last ? 0 : hand.length - 1 - table.hands[table.prev(s)].length >= 2 ? 65 : 0
-  if (last) return 100
-  const shed = hand.length <= 2 ? 20 : 0
-  if (info.kind === 'minion') return card.skill === 'cleaner' && hand.some((c) => !isSkill(c)) ? 60 : 50
+  const left = table.cardsLeft(s)
+  // (Handing hands on, or swapping them: only for one smaller by at least two.)
+  if (card.skill === 'rotation') return left - table.cardsLeft(table.prev(s)) >= 2 ? 65 : 0
+  if (card.skill === 'jobHop') return left - table.cardsLeft(next) >= 2 ? 90 : 0
+  // (Throwing away its last playing cards wins.)
+  if (card.skill === 'declutter') return left <= 2 ? 100 : 80
+  if (card.skill === 'cleaner' && left <= 1) return 100
+  const shed = 0
+  if (card.skill === 'chairman') return 75
+  if (info.kind === 'minion') return card.skill === 'cleaner' ? 60 : 50
   if (info.kind === 'secret') return 45
-  const nearlyOut = table.hands[next].length <= 2 ? 20 : 0
+  const nearlyOut = table.cardsLeft(next) <= 2 ? 20 : 0
   switch (card.skill) {
-    case 'overtime':
+    case 'scopeCreep':
       return 55 + nearlyOut
     case 'blame':
       return 58 + nearlyOut
-    case 'nap':
+    case 'leftOnRead':
       return 52 + nearlyOut
     case 'reverse':
       return table.size === 2 ? 52 : 30 + nearlyOut
-    case 'leeway': {
+    case 'backdoor': {
       // Worth it when it lets a play through that would not have gone.
       if (!table.against || table.hasLeeway) return shed
       return !playsOf(hand, table.against).length && playsOf(hand, table.against, true).length ? 70 : shed
     }
-    case 'cleanup':
+    case 'costCutting':
       return others.some((t) => table.boards[t].length) ? 40 : shed
-    case 'expose':
+    case 'report':
       return others.some((t) => table.secrets[t].length) ? 40 : shed
+    case 'layoff':
+      return others.reduce((n, t) => n + table.boards[t].length, 0) >= 2 ? 60 : shed
     default:
       return 0
   }
 }
 
-/** The skill card a plain player in seat s would cast now (null: none). */
+/** The skill card a plain player in seat s would cast now (null: none): the best its energy allows. */
 export function botCast(table: Table, s: number): Skill | null {
-  if (table.phase !== 'play' || table.turn !== s || table.hasCast) return null
+  if (table.phase !== 'play' || table.turn !== s) return null
   let best: Skill | null = null
   let most = 0
   for (const c of table.hands[s]) {
     if (!isSkill(c) || !table.canCast(s, c.id)) continue
-    const worth = castWorth(table, s, c)
+    // (Of two as good, the dearer: the cheap one may still be cast after it.)
+    const worth = castWorth(table, s, c) + SKILLS[c.skill].cost / 100
     if (worth > most) {
       most = worth
       best = c
     }
   }
-  return best
+  return most >= 1 ? best : null
 }
+
+/** How many skill cards a robot casts in a turn at most. */
+const CASTS = 3
 
 /** Seat s's turn, played by the robot: a skill card cast if it would, then a play or a pass. False: not its turn. */
 export function playBot(table: Table, s: number) {
   if (table.phase !== 'play' || table.turn !== s) return false
-  const card = botCast(table, s)
-  if (card) table.cast(s, card.id)
-  // (The cast may have ended the deal.)
-  if (table.phase !== 'play' || table.turn !== s) return true
+  for (let n = 0; n < CASTS; n++) {
+    const card = botCast(table, s)
+    if (!card) break
+    table.cast(s, card.id)
+    // (The cast may have ended the deal.)
+    if (table.phase !== 'play' || table.turn !== s) return true
+  }
   const cards = botMove(table, s)
   if (cards && table.play(s, cards.map((c) => c.id))) return true
   if (table.pass(s)) return true

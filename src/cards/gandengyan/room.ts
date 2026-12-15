@@ -18,7 +18,7 @@ import { FELT, buildSquareTable } from '../squareTable'
 import { gandengyanTuning } from './tuning'
 import { DECK_SIZE, isSkill, type EventKind, type Piece, type Snap, type TableEvent } from './game'
 import { SKILL_KEYS } from './skills'
-import { SKILL_FACES } from './art'
+import { BADGE_IN, SKILL_FACES } from './art'
 import { CARD_T, FaceLayers, FaceLayersMaterial, backMaterial, buildFloor, cardGeometry, edgeMaterial, warmFaceLayers } from '../props'
 import { cardRoomRenderer, inCasino } from '../casino'
 import { cardSound, dealSound } from '../sound'
@@ -406,13 +406,13 @@ export class GandengyanRoom {
     return this.project(0, 0, this.layout.near / 2)
   }
 
-  /** Every minion on the table as the picture has it: whose, which, and its top right corner on the screen (for its health). */
+  /** Every minion on the table as the picture has it: whose, which, and where its health is printed, on the screen (for its health now). */
   minions(): { seat: number; id: number; at: Spot }[] {
     const out: { seat: number; id: number; at: Spot }[] = []
     this.snap?.boards.forEach((board, seat) =>
       board.forEach((m, i) => {
         const p = this.poseOf({ at: 'board', seat, i }).p
-        out.push({ seat, id: m.id, at: this.project(p.x + (CARD_W * TOKEN) / 2 - 4, p.y, p.z - (CARD_H * TOKEN) / 2 + 4) })
+        out.push({ seat, id: m.id, at: this.project(p.x + (CARD_W / 2 - BADGE_IN) * TOKEN, p.y, p.z - (CARD_H / 2 - BADGE_IN) * TOKEN) })
       }),
     )
     return out
