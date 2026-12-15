@@ -57,12 +57,13 @@ export function gpuTimer(renderer: THREE.WebGLRenderer): Time | null {
     }
   }
   return (label, fn) => {
-    // Only what a picture made again takes (not the grain's frames between them, nor what no picture asked for).
-    if (!stack.length && label !== 'frame') return fn()
+    // Only what a picture made again takes (not the grain's frames between them, nor what no picture asked for),
+    // and the glass over it, drawn once the frame is over.
+    if (!stack.length && label !== 'frame' && label !== 'glass') return fn()
     const outer = stack.length === 0
     if (outer) {
       collect()
-      frames++
+      if (label === 'frame') frames++
       const now = performance.now()
       if (now - since > 1000 && frames) {
         const out: Record<string, number> = {}

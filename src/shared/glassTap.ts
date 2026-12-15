@@ -39,7 +39,41 @@ export function asOwn<T>(fn: () => T): T {
   }
 }
 
+/**
+ * The kit's canvases whose glass a scene draws, hidden: the kit still works out every frame of theirs (the numbers are
+ * what the scene draws from), but is spared drawing it and copying it there, which is the dear part and which nobody sees.
+ * What such a canvas holds is old: it is let go of by a frame drawn on it for real (see `handBack`).
+ */
+const taken = new WeakSet<HTMLCanvasElement>()
+export const take = (cv: HTMLCanvasElement) => void taken.add(cv)
+export const isTaken = (cv: HTMLCanvasElement) => taken.has(cv)
+/** Whether a frame the kit is about to draw on a taken canvas is still the scene's to draw (glass3d.ts answers). */
+export const stillTaken: { fn: ((cv: HTMLCanvasElement, frame: Frame) => boolean) | null } = { fn: null }
+/** Canvases given back that the kit has not drawn since. */
+const owed = new WeakSet<HTMLCanvasElement>()
+export const isOwed = (cv: HTMLCanvasElement) => owed.has(cv)
+/** A taken canvas back to the kit: its next frame is drawn on it whole, whatever the kit last sent (it draws anew on a canvas that is not the size it gave it). Till then it has what it had. */
+export function handBack(cv: HTMLCanvasElement) {
+  if (!taken.delete(cv)) return
+  owed.add(cv)
+  const had = document.createElement('canvas')
+  had.width = cv.width
+  had.height = cv.height
+  had.getContext('2d')?.drawImage(cv, 0, 0)
+  cv.width++
+  cv.getContext('2d')?.drawImage(had, 0, 0)
+}
+
 let kitCanvas: HTMLCanvasElement | OffscreenCanvas | null = null
+/** The kit's last draw onto its own canvas, held back until the glass's canvas it is for is known: the kit clears that one next. */
+let heldDraw: (() => void) | null = null
+const drawHeld = () => {
+  const d = heldDraw
+  heldDraw = null
+  d?.()
+}
+/** The canvas whose frame was not drawn: what would be copied onto it is not either. */
+let spared: HTMLCanvasElement | null = null
 /** The frame of the kit's last draw onto its own canvas, until it is copied onto a glass's canvas. */
 let pending: Frame | null = null
 
@@ -71,16 +105,33 @@ function tap() {
   const clear2d = CanvasRenderingContext2D.prototype.clearRect
   CanvasRenderingContext2D.prototype.drawImage = function (this: CanvasRenderingContext2D, ...a: unknown[]) {
     if (pending && a[0] === kitCanvas) {
+      drawHeld()
       frames.set(this.canvas, { frame: pending, cleared: false, at: performance.now() })
       version++
       onKitFrame.fn?.()
+      const spare = spared === this.canvas
+      spared = null
+      if (spare) return
+      owed.delete(this.canvas)
     }
     return (draw2d as (...a: unknown[]) => void).apply(this, a)
   } as typeof draw2d
   CanvasRenderingContext2D.prototype.clearRect = function (this: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
+    if (heldDraw && pending) {
+      // A frame for this canvas: its copy follows.
+      if (taken.has(this.canvas) && stillTaken.fn?.(this.canvas, pending)) {
+        heldDraw = null
+        spared = this.canvas
+        return
+      }
+      taken.delete(this.canvas)
+      drawHeld()
+      return clear2d.call(this, x, y, w, h)
+    }
     const f = frames.get(this.canvas)
     if (f && !f.cleared) {
       f.cleared = true
+      owed.delete(this.canvas)
       version++
       onKitFrame.fn?.()
     }
@@ -122,6 +173,7 @@ function adopt(gl: WebGL2RenderingContext, kit: WeakSet<WebGLShader>) {
       o.attachShader(p, s)
     },
     useProgram(p: WebGLProgram | null) {
+      drawHeld()
       current = p
       o.useProgram(p)
     },
@@ -147,25 +199,32 @@ function adopt(gl: WebGL2RenderingContext, kit: WeakSet<WebGLShader>) {
       o.uniform4f(l, a, b, c, d)
     },
     bindFramebuffer(target: number, fb: WebGLFramebuffer | null) {
+      drawHeld()
       if (target !== gl.READ_FRAMEBUFFER) toScreen = fb === null
       o.bindFramebuffer(target, fb)
     },
     enable(cap: number) {
+      drawHeld()
       if (cap === gl.SCISSOR_TEST) scissorOn = true
       o.enable(cap)
     },
     disable(cap: number) {
+      drawHeld()
       if (cap === gl.SCISSOR_TEST) scissorOn = false
       o.disable(cap)
     },
     scissor(x: number, y: number, w: number, h: number) {
+      drawHeld()
       scissor = [x, y, w, h]
       o.scissor(x, y, w, h)
     },
     drawArrays(mode: number, first: number, count: number) {
       // A glass's frame: the kit's program drawn onto its own canvas (not into its frost's picture).
-      if (current === main && toScreen) pending = { u: new Map(held), scissor: scissorOn ? [...scissor] : null }
-      o.drawArrays(mode, first, count)
+      drawHeld()
+      if (current === main && toScreen) {
+        pending = { u: new Map(held), scissor: scissorOn ? [...scissor] : null }
+        heldDraw = () => o.drawArrays(mode, first, count)
+      } else o.drawArrays(mode, first, count)
     },
   })
 }

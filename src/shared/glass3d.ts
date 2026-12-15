@@ -19,8 +19,9 @@
 // and the controls beside it. Here it is the same: the scene's picture, the other glass this file draws, and the
 // page over it, painted by the kit's own painter (`drawAround`) when the page changes.
 //
-// The kit is not changed, and still works out (and draws, unseen) the glass it no longer shows, its picture of
-// the page included. Copying the scene's canvas into that picture is the dear part, a read of the GPU's picture:
+// The kit is not changed, and still works out every frame of the glass it no longer shows, its picture of the page
+// included; only drawing it, unseen, is spared (see `taken` in glassTap.ts). Glass that goes back to the kit stays
+// the scene's until the kit has drawn it again. Copying the scene's canvas into that picture is the dear part, a read of the GPU's picture:
 // while no glass of the kit's own needs it, the canvas carries the kit's `data-glass-skip`, and is left out.
 //
 // The glass is drawn where its canvas is on the frame it goes out: every place is measured in the same
@@ -33,7 +34,7 @@ import { LinearMipmapLinearFilter, Vector2, WebGLRenderTarget } from 'three'
 import { drawAround } from '@/components/liquid-glass/dom-snapshot'
 
 import { DEV_PANEL_ENABLED } from './devTools'
-import { GLASS_3D, asOwn, frames, glassVersion, kitShaders, onKitFrame, type Frame, type Value } from './glassTap'
+import { GLASS_3D, asOwn, frames, glassVersion, handBack, isOwed, isTaken, kitShaders, onKitFrame, stillTaken, take, type Frame, type Value } from './glassTap'
 
 /** On a host: its glass is a scene's to draw. */
 const MARK = 'data-glass-3d'
@@ -51,8 +52,16 @@ const LAYERS = '[role=dialog],[role=alertdialog],[role=menu],[role=listbox],[rol
 // animation runs on the page every frame reads them again.
 
 let epoch = 1
+/** Goes up with every change to what the page shows, one that moves nothing (a number in a button) included: the page's picture goes by it (see paintPage). */
+let looks = 1
+let lookedAt = 0
+const relook = () => {
+  looks++
+  lookedAt = performance.now()
+}
 const bump = () => {
   epoch++
+  relook()
 }
 /** A control over a scene was moved by script, in the frame the scene is about to draw in: its place is read again for it. */
 export const glassMoved = bump
@@ -120,13 +129,22 @@ function listen() {
   })
   observer.observe(document.documentElement)
   new MutationObserver((list) => {
-    for (const m of list)
-      if (m.type !== 'attributes' || !ours.has(m.target as Element)) {
-        bump()
-        // (At once: a menu or dialog just opened is drawn by the kit on the next frame, and shows the scene.)
-        for (const s of scenes) keepOrSkip(s)
-        return
+    let inside = false
+    for (const m of list) {
+      if (m.type === 'attributes' && ours.has(m.target as Element)) continue
+      // What a control holds moves no glass but by its size, which the observer above tells of.
+      const at = m.target instanceof Element ? m.target : m.target.parentElement
+      const host = at?.closest('[data-glass-3d]')
+      if (host && (host !== at || m.type === 'childList')) {
+        inside = true
+        continue
       }
+      bump()
+      // (At once: a menu or dialog just opened is drawn by the kit on the next frame, and shows the scene.)
+      for (const s of scenes) keepOrSkip(s)
+      return
+    }
+    if (inside) relook()
   }).observe(document.body, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class', 'style', 'hidden', 'aria-expanded', 'data-state'] })
 }
 
@@ -161,6 +179,7 @@ type Scene = {
   renderer: THREE.WebGLRenderer
   canvas: HTMLCanvasElement
   present: () => void
+  time: (draw: () => void) => void
   /** The page's time of the animation frame the scene last sent its picture in (see `frameTime`), and what it held. */
   sentAt: number
   drawn: string
@@ -170,6 +189,8 @@ type Scene = {
   /** The scene's picture with no glass on it, and whether it holds the last one sent. */
   under: THREE.WebGLRenderTarget | null
   whole: boolean
+  /** Its picture of this frame is made, and goes out with the glass at the end of the frame (see tick). */
+  waiting: boolean
   page: Page | null
 }
 
@@ -247,6 +268,12 @@ function drawable(host: HTMLElement, frame: Frame) {
 
 let broken = false
 
+/** Glass on its way back to the kit (see letGo): the scene and what it last drew of it, shown until the kit's own frame is there, or `HANDING_MOST_MS` at most. */
+const handing = new Map<HTMLCanvasElement, { scene: Scene; item: Item; since: number }>()
+const HANDING_MOST_MS = 250
+/** The scene a glass was last sorted onto, and as what. */
+const lastOn = new WeakMap<HTMLCanvasElement, { scene: Scene; item: Item }>()
+
 /**
  * Sorts every glass of the kit's onto the scene under it, measures what must be measured on this frame, and
  * marks (or lets go of) the hosts. Done once a frame, by whichever scene asks first.
@@ -265,18 +292,21 @@ function sort(now: number) {
   for (const [cv, f] of frames) {
     if (!cv.isConnected) {
       frames.delete(cv)
+      handing.delete(cv)
       continue
     }
     const host = hostOf(cv)
     let scene: Scene | undefined
     let m = measured.get(cv)
     if (host && !broken && !f.cleared && f.frame.u.get('uCssPx') && drawable(host, f.frame)) {
-      if (!m || m.epoch !== epoch || m.at !== f.at || (all && moving(host))) {
+      const moved = !m || m.epoch !== epoch || (all && moving(host))
+      if (!m || moved || m.at !== f.at) {
         const C = cv.getBoundingClientRect()
         const css = parseFloat(cv.style.width) || C.width
-        const clip = clipOf(host)
+        // (Drawn anew by the kit, its canvas may have changed, not what holds it.)
+        const clip = m && !moved ? m.clip : clipOf(host)
         const shows = !clip || (clip.right > Math.max(clip.left, C.left) && clip.bottom > Math.max(clip.top, C.top) && clip.left < C.right && clip.top < C.bottom)
-        m = { epoch, at: f.at, box: { x: C.left, y: C.top, w: C.width, h: C.height }, scale: css > 0 ? C.width / css : 1, opacity: opacityOf(host), clip, seen: shows && C.width > 0 && C.height > 0 }
+        m = { epoch, at: f.at, box: { x: C.left, y: C.top, w: C.width, h: C.height }, scale: css > 0 ? C.width / css : 1, opacity: m && !moved ? m.opacity : opacityOf(host), clip, seen: shows && C.width > 0 && C.height > 0 }
         measured.set(cv, m)
         watch(host)
         watch(host.parentElement)
@@ -291,8 +321,11 @@ function sort(now: number) {
       }
     }
     if (scene && host && m) {
+      handing.delete(cv)
       if (!host.hasAttribute(MARK)) host.setAttribute(MARK, '')
-      scene.items.push({ cv, host, frame: f.frame, box: m.box, scale: m.scale, opacity: m.opacity, clip: m.clip })
+      const item = { cv, host, frame: f.frame, box: m.box, scale: m.scale, opacity: m.opacity, clip: m.clip }
+      scene.items.push(item)
+      lastOn.set(cv, { scene, item })
     } else letGo(cv, host ?? cv.parentElement)
   }
   const state = `${glassVersion()}:${epoch}:${scenes.size}`
@@ -304,11 +337,23 @@ function sort(now: number) {
 
 /** A glass the scene no longer draws: the kit's own canvas shows it again, its picture of the page taken anew. */
 function letGo(cv: HTMLCanvasElement, host: Element | null) {
-  if (cv.style.visibility === 'hidden') cv.style.visibility = ''
+  const was = lastOn.get(cv)
+  if (isTaken(cv)) {
+    // What the kit last drew there is old: the scene goes on drawing it as it was, until the kit has drawn it.
+    handBack(cv)
+    if (was && scenes.has(was.scene) && !broken && !frames.get(cv)?.cleared) handing.set(cv, { ...was, since: performance.now() })
+  }
   if (host?.hasAttribute(MARK)) {
     host.removeAttribute(MARK)
     host.dispatchEvent(new Event('glass-measure'))
   }
+  const h = handing.get(cv)
+  if (h && scenes.has(h.scene) && isOwed(cv) && performance.now() - h.since < HANDING_MOST_MS) {
+    h.scene.items.push(h.item)
+    return
+  }
+  handing.delete(cv)
+  if (cv.style.visibility === 'hidden') cv.style.visibility = ''
 }
 
 /** Leaves the scene's canvas out of the kit's pictures of the page, while no glass the kit shows needs it there. */
@@ -338,14 +383,20 @@ function keepOrSkip(s: Scene) {
 
 /** As often as the kit takes its own picture of the surroundings, at most (AROUND_EVERY in engine.ts). */
 const PAGE_EVERY_MS = 400
-type Page = { canvas: HTMLCanvasElement; epoch: number; at: number; /** Painted and not yet handed to the GPU. */ fresh: boolean }
+/** Painted once the page has been as it is for this long, so never while it is busy changing; after `PAGE_LATEST_MS` in any case. */
+const PAGE_STILL_MS = 150
+const PAGE_LATEST_MS = 2000
+type Page = { canvas: HTMLCanvasElement; looks: number; at: number; /** Painted and not yet handed to the GPU. */ fresh: boolean }
 
 /** Whether the page over a scene is to be painted anew now: it changed since, and is still. */
 function pageDue(s: Scene) {
   // (Glass that mirrors nothing, a slider's thumb, needs none.)
   if (!s.items.some((it) => it.frame.u.get('uReach')?.[1])) return false
   const p = s.page
-  return !p || (p.epoch !== epoch && performance.now() - p.at >= PAGE_EVERY_MS && !running.size)
+  if (!p) return true
+  if (p.looks === looks || running.size) return false
+  const now = performance.now()
+  return now - p.at >= PAGE_EVERY_MS && (now - lookedAt >= PAGE_STILL_MS || now - p.at >= PAGE_LATEST_MS)
 }
 
 /** The page's own things over a scene: every element beside its canvas and beside what holds it. */
@@ -364,8 +415,8 @@ function pageOver(canvas: HTMLCanvasElement) {
 
 /** The page over a scene, without the scene, painted by the kit's painter at the scale of the kit's surroundings. */
 function paintPage(s: Scene, R: DOMRect) {
-  const p = (s.page ??= { canvas: document.createElement('canvas'), epoch: 0, at: 0, fresh: false })
-  p.epoch = epoch
+  const p = (s.page ??= { canvas: document.createElement('canvas'), looks: 0, at: 0, fresh: false })
+  p.looks = looks
   p.at = performance.now()
   p.fresh = true
   p.canvas.width = Math.max(1, Math.round(R.width * AROUND_SCALE))
@@ -708,6 +759,7 @@ function due(s: Scene) {
 /** The scene's picture (`fresh`: just made, else as it last was) and the glass on it, onto the canvas; with no glass, the canvas has its picture already. */
 function drawScene(s: Scene, fresh: boolean) {
   const gl = s.renderer.getContext() as WebGL2RenderingContext
+  const twice = s.sentAt === frameTime()
   s.sentAt = frameTime()
   s.sent = true
   const R = sceneBox(s.canvas, false)
@@ -862,6 +914,7 @@ function drawScene(s: Scene, fresh: boolean) {
       ours.add(p.it.cv)
       p.it.cv.style.visibility = 'hidden'
     }
+    if (!handing.has(p.it.cv)) take(p.it.cv)
   }
   gl.disable(gl.BLEND)
   gl.disable(gl.SCISSOR_TEST)
@@ -872,40 +925,63 @@ function drawScene(s: Scene, fresh: boolean) {
   if (DEV_PANEL_ENABLED) {
     const d = dev()
     d.drawn++
+    if (twice) d.twice++
     d.last = all.map((p) => ({ host: p.it.host, x: p.it.box.x, y: p.it.box.y, w: p.it.box.w, h: p.it.box.h }))
   }
 }
 
 /** Development only: what the scenes drew, for the checks in scratch scripts (window.__glass3d). */
-type Dev = { drawn: number; glasses: number; last: { host: HTMLElement; x: number; y: number; w: number; h: number }[] }
+type Dev = { drawn: number; /** Of them, on a frame that had one already. */ twice: number; glasses: number; last: { host: HTMLElement; x: number; y: number; w: number; h: number }[] }
 function dev(): Dev {
   const w = window as unknown as { __glass3d?: Dev }
-  return (w.__glass3d ??= { drawn: 0, glasses: 0, last: [] })
+  return (w.__glass3d ??= { drawn: 0, twice: 0, glasses: 0, last: [] })
 }
 
 // ── The frames ──────────────────────────────────────────────────────────────────────────────────────
 //
-// A scene sends its picture when it changed, and when the glass over it changed (`changed`, from Post.present).
-// A scene that sends none (paused under a menu, say) still shows its glass as it changes: on a frame where it
-// sent nothing, its last picture goes out again with the glass as it is now. And glass the kit draws anew after
-// the scene sent its picture on a frame (the kit's engine has frames of its own) goes out on that same frame.
+// A scene makes its picture when it changed; the kit draws its glass on frames of its own. Both go out once a frame,
+// together, at the end of it (`tick`, kept behind the scenes' frames and the kit's): the glass is as the kit made it
+// on that very frame, and nothing is drawn twice. A scene that makes no picture (paused under a menu, say) sends its
+// last one again there, when its glass changed. What comes after the end of a frame (the kit has just started on
+// frames of its own, say) goes out at once, and the end is moved behind it for the next.
 
-let ticking = false
+let ticking = 0
+/** The page's time of the frame `tick` was asked for in. */
+let askedAt = -1
+function ask() {
+  cancelAnimationFrame(ticking)
+  askedAt = frameTime()
+  ticking = requestAnimationFrame(tick)
+}
+/** Whether the end of this frame is still to come. */
+const ahead = () => ticking !== 0 && askedAt !== frameTime()
+
 function tick() {
-  if (!scenes.size) {
-    ticking = false
-    return
-  }
-  requestAnimationFrame(tick)
+  ticking = 0
+  if (!scenes.size) return
+  ask()
   const now = frameTime()
-  for (const s of scenes) if (s.sent && s.sentAt !== now && changed(s)) s.present()
+  for (const s of scenes) {
+    if (s.waiting) {
+      s.waiting = false
+      if (due(s)) {
+        s.time(() => drawScene(s, true))
+        continue
+      }
+      // (Its glass went on this very frame: the picture alone.)
+      s.drawn = 'gone'
+      s.present()
+    } else if (s.sent && s.sentAt !== now && changed(s)) s.present()
+  }
 }
 
 let lateAsked = false
-/** After any of the kit's frames: glass the kit drew anew goes out on this same frame, whether its scene sent its picture before the kit's frame or sends none. */
+/** After any of the kit's frames that came after the end of this one: glass it drew anew goes out on this same frame. */
 function late() {
   lateAsked = false
+  if (ahead()) return
   for (const s of scenes) if (s.sent && changed(s)) s.present()
+  if (ticking) ask()
 }
 
 function changed(s: Scene) {
@@ -920,7 +996,7 @@ export type SceneGlass = {
   changed: () => boolean
   /** Where the scene's picture is to be drawn now: its own, for the glass to go over, or null for the canvas (no glass there). */
   under: () => THREE.WebGLRenderTarget | null
-  /** After the scene's picture: it and the glass, onto the canvas. */
+  /** After the scene's picture: it and the glass, onto the canvas, at the end of this frame. */
   draw: () => void
   /** The scene's picture as it last was, with the glass as it is now; false if it is not kept, and must be made again. */
   again: () => boolean
@@ -929,26 +1005,24 @@ export type SceneGlass = {
 
 /**
  * The glass over `renderer`'s canvas, drawn by it (see the top of this file). `present` sends the scene's picture
- * as it is, again: it is called when the glass changed and the scene sent nothing on that frame.
+ * as it is, again: it is called when the glass changed and the scene sent nothing on that frame. `time` runs a
+ * drawing of the glass, for what measures it.
  */
-export function sceneGlass(renderer: THREE.WebGLRenderer, present: () => void): SceneGlass | null {
+export function sceneGlass(renderer: THREE.WebGLRenderer, present: () => void, time: (draw: () => void) => void): SceneGlass | null {
   if (!GLASS_3D || typeof window === 'undefined') return null
   listen()
-  const s: Scene = { renderer, canvas: renderer.domElement, present, sentAt: -1, drawn: '', items: [], sent: false, under: null, whole: false, page: null }
+  const s: Scene = { renderer, canvas: renderer.domElement, present, time, sentAt: -1, drawn: '', items: [], sent: false, under: null, whole: false, waiting: false, page: null }
   scenes.add(s)
   watch(s.canvas)
   bump()
   const size = new Vector2()
-  const ticks = () => {
-    // (Started from inside a scene's frame: its frames come after the scene's on every frame.)
-    if (ticking) return
-    ticking = true
-    requestAnimationFrame(tick)
-  }
   return {
-    changed: () => changed(s),
+    // (Till the end of the frame, that is for `tick` to see.)
+    changed: () => !ahead() && changed(s),
     under: () => {
-      s.whole = due(s)
+      // (At the end of the frame the glass is sorted anew: till then, whether there is any is all that counts.)
+      s.whole = (ahead() && s.items.length > 0) || due(s)
+      s.waiting = false
       if (!s.whole) return null
       renderer.getDrawingBufferSize(size)
       if (!s.under) s.under = new WebGLRenderTarget(size.x, size.y, { depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter })
@@ -956,8 +1030,13 @@ export function sceneGlass(renderer: THREE.WebGLRenderer, present: () => void): 
       return s.under
     },
     draw: () => {
-      drawScene(s, true)
-      ticks()
+      if (s.whole && ahead()) {
+        s.waiting = s.sent = true
+        return
+      }
+      time(() => drawScene(s, true))
+      // (The scene's frame comes before the end of the next.)
+      queueMicrotask(ask)
     },
     again: () => {
       if (!s.whole || !due(s) || s.under?.width !== renderer.getDrawingBufferSize(size).x || s.under.height !== size.y) return false
@@ -980,6 +1059,11 @@ export function sceneGlass(renderer: THREE.WebGLRenderer, present: () => void): 
       }
     },
   }
+}
+
+stillTaken.fn = (cv, frame) => {
+  const host = hostOf(cv)
+  return !broken && scenes.size > 0 && !!host?.hasAttribute(MARK) && drawable(host, frame)
 }
 
 // The kit drew a glass anew (glassTap.ts): once the kit's frame is over, the scenes whose glass changed send their picture again.

@@ -287,7 +287,11 @@ export class Post {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: OFF.has('msaa') ? 0 : 4 })
     this.gl = gl
     this.camera = camera
-    this.glass = sceneGlass(gl, () => this.present())
+    this.glass = sceneGlass(
+      gl,
+      () => this.present(),
+      (draw) => (this.time ? this.time('glass', draw) : draw()),
+    )
     this.composer = new EffectComposer(gl, target)
     // Only the scene's own drawing is multisampled; the passes after it draw whole-screen quads, which have
     // no edges to smooth. So of the composer's two buffers only the one the scene goes into is, and the
@@ -906,10 +910,7 @@ export class Post {
     this.gl.setRenderTarget(under)
     for (let i = 0; i < LOAD; i++) this.grade.render(this.gl)
     if (under) this.gl.setRenderTarget(null)
-    if (glass) {
-      if (this.time) this.time('glass', () => glass.draw())
-      else glass.draw()
-    }
+    glass?.draw()
   }
 
   dispose() {
