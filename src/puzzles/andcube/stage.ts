@@ -268,6 +268,9 @@ export class Stage {
   // The camera.
   private yawNow = 0
   private turning: { from: number; to: number; t0: number } | null = null
+  /** Turned by hand, from where (see spin). */
+  private spinning = false
+  private spinFrom = 0
   private quarter = 0
   /** How many mm of the board a CSS px shows (the board fitted whole, whichever way it is turned). */
   private mmPerPx = 1
@@ -1245,7 +1248,32 @@ export class Stage {
     const from = this.yawNow
     this.quarter += by
     this.turning = { from, to: this.quarter * 90, t0: performance.now() }
+    this.spinning = false
     this.o.onSound?.('turn')
+  }
+
+  /** The camera turned round the board by hand, `deg` from where it was when the hand took it (free: no quarter yet). */
+  spin(deg: number) {
+    if (!this.board || this.won) return
+    if (!this.spinning) {
+      this.spinning = true
+      this.spinFrom = this.turning ? this.turning.to : this.yawNow
+      this.turning = null
+    }
+    this.yawNow = this.spinFrom + deg
+  }
+
+  /** The hand let go: the camera on round to the nearest quarter, the view that one. */
+  spinEnd() {
+    if (!this.spinning) return
+    this.spinning = false
+    const q = Math.round(this.yawNow / 90)
+    if (q !== this.quarter) {
+      this.state = { ...this.state, view: ((((q % 4) + 4) % 4) as 0 | 1 | 2 | 3) }
+      this.quarter = q
+      this.o.onSound?.('turn')
+    }
+    this.turning = { from: this.yawNow, to: q * 90, t0: performance.now() }
   }
 
   /** The camera looking along the view's diagonal, turned `deg` round from view 0's corner. */
