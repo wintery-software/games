@@ -4,7 +4,7 @@
 //   GET  /api/rooms/:code/ws   joins it over a WebSocket (?id=<user id>)
 //   GET  /api/rooms/:code      answers { back }: whether that player should go back in (?id=<user id>)
 //
-//   POST /api/tables, GET /api/tables/:code/ws, GET /api/tables/:code: the same for blackjack (worker/cards.ts).
+//   POST /api/tables, GET /api/tables/:code/ws, GET /api/tables/:code: the same for blackjack (worker/blackjack.ts).
 //   POST /api/doudizhu, GET /api/doudizhu/:code/ws, GET /api/doudizhu/:code: and for dou dizhu (worker/doudizhu.ts).
 //
 // Each room is one Durable Object. It holds the table, plays every shot itself with the same
@@ -12,11 +12,11 @@
 
 import { DurableObject } from 'cloudflare:workers'
 
-import { CODE_ALPHABET, CODE_LENGTH, ROOM_CLOCKS, isCode, isUserId, type FromRoom, type Seats, type Stroke, type ToRoom } from '../src/game/net'
-import { DT, MAX_SPEED, cloneBalls, freeSpot, isMoving, kick, newEvents, step, type Ball, type Sim } from '../src/game/physics'
-import { apply, judge, newBalls, newRules, other, timeOut, type Player, type Rules } from '../src/game/rules'
+import { CODE_ALPHABET, CODE_LENGTH, ROOM_CLOCKS, isCode, isUserId, type FromRoom, type Seats, type Stroke, type ToRoom } from '../src/billiards/net'
+import { DT, MAX_SPEED, cloneBalls, freeSpot, isMoving, kick, newEvents, step, type Ball, type Sim } from '../src/billiards/physics'
+import { apply, judge, newBalls, newRules, other, timeOut, type Player, type Rules } from '../src/billiards/rules'
 import { handleAuth, userOf, type AuthEnv } from './auth'
-import { CardTable } from './cards'
+import { CardTable } from './blackjack'
 import { DdzTable } from './doudizhu'
 import { changeChips, chipsChange, devChips } from './seats'
 

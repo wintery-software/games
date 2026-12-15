@@ -1,9 +1,9 @@
 // The computer against the computer with no screen: the game's own brain, physics and rules, shot
 // by shot, as a game plays them.
-import { plan, type Level } from '../src/game/ai'
-import { simulate } from '../src/game/physics'
-import { position, seeded, withRandom, type PositionKind } from '../src/game/position'
-import { apply, judge, newBalls, newRules, type Player } from '../src/game/rules'
+import { plan, type Level } from '../src/billiards/ai'
+import { simulate } from '../src/billiards/physics'
+import { position, seeded, withRandom, type PositionKind } from '../src/billiards/position'
+import { apply, judge, newBalls, newRules, type Player } from '../src/billiards/rules'
 
 /** One side of a match: its level, its shots after the break, those that kept the table, its fouls, its wins, and its thinking time (ms). */
 export type Side = { level: Level; shots: number; kept: number; fouls: number; wins: number; ms: number }

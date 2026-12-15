@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { along, swept } from '../src/cards/sweep'
+import { along, swept } from '../src/cards/doudizhu/sweep'
 
 describe('a drag across the hand', () => {
   it('has a point at least every step along its way, ending where it ends', () => {

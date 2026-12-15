@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 
-import { askTilt, startTilt } from '@/game/tilt'
+import { askTilt, startTilt } from '@/shared/tilt'
 
 /**
  * Following the device's lean is off for now, and its setting hidden: it made the games stutter and ran the
@@ -9,7 +9,7 @@ import { askTilt, startTilt } from '@/game/tilt'
 export const TILT_ENABLED = false
 
 /**
- * Follows the device's lean (src/game/tilt.ts) while `on`, on a touch screen: every game's 3D camera leans
+ * Follows the device's lean (src/shared/tilt.ts) while `on`, on a touch screen: every game's 3D camera leans
  * with the phone. iOS asks first, and only from a tap: the first one after this.
  */
 export function useTilt(on: boolean) {

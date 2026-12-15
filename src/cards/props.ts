@@ -8,9 +8,9 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-import { MAHOGANY, MAHOGANY_STRIP, lifted, mahoganyTexture } from '@/game/surfaces'
+import { MAHOGANY, MAHOGANY_STRIP, lifted, mahoganyTexture } from '@/shared/surfaces'
 
-import { CHIPS, type Chip } from './blackjack'
+import { CHIPS, type Chip } from './blackjack/game'
 import { ARC_R, ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, FELT_X, FELT_Z0, FELT_Z1, SEATS, TABLE_CHORD, canvas, courtReady, courtsLoaded, paintLimitSign, paintBack, paintCarpet, paintChipEdge, paintChipFace, paintChipPrint, paintFace, paintFelt, PREMIUM, type Premium } from './art'
 import { JOKERS, RANKS, SUITS, seeded, type Card } from './deck'
 import { armrestWear, cardFinish, feltNap, leatherSurface, scuffs } from './wear'
@@ -841,7 +841,7 @@ export function buildTable(maxTexture: number) {
     specularIntensity: 0.6,
   })
   lathe(pad, leather)
-  // The pool table's lacquered mahogany (src/game/surfaces.ts), its UVs in the wood's own measure;
+  // The pool table's lacquered mahogany (src/shared/surfaces.ts), its UVs in the wood's own measure;
   // the lacquer scuffed where dealers' and players' hands go.
   const lacquer = scuffs(41, 0.1, 220)
   lacquer.repeat.set(MAHOGANY_STRIP.length / 220, MAHOGANY_STRIP.width / 220)
@@ -962,7 +962,7 @@ const SHOE_FLOOR = 9.5
 const SHOE_FOOT = 30
 /** The front plate's lower edge: the card is drawn out under it, through the mouth. */
 const SHOE_SLOT = 17
-/** The cards in a full shoe, and how many lie behind the cut card (a quarter: see blackjack.ts). */
+/** The cards in a full shoe, and how many lie behind the cut card (a quarter: see blackjack/game.ts). */
 export const SHOE_CARDS = 312
 const SHOE_CUT = 78
 /** The brass plate on the floor's lip (mm): its thickness, and its front and back edges from the mouth. */

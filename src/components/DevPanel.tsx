@@ -1,10 +1,10 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 
 import { changeChips, readChips, resetClaims, useAccount } from '@/components/account'
-import { CLAIMS } from '@/cards/net'
+import { CLAIMS } from '@/cards/blackjack/net'
 import { chipsTyped } from '@/cards/money'
-import { fpsShown, setFpsShown } from '@/game/devFps'
-import type { DevConfig, Tunable } from '@/game/tunable'
+import { fpsShown, setFpsShown } from '@/shared/devFps'
+import type { DevConfig, Tunable } from '@/shared/tunable'
 
 // The dev server's panel, the same for every game (GameBase puts it up): the settings every game shares and
 // the game's own (see tunable.ts), each changing the picture as it is moved; saved into their files in

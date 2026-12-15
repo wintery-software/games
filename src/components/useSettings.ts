@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react'
 
-import { DEFAULTS, loadSettings, saveSettings, type Settings } from '@/game/settings'
+import { DEFAULTS, loadSettings, saveSettings, type Settings } from '@/shared/settings'
 
-// The player's settings (src/game/settings.ts), one copy for the page: the menu GameBase shows and the
+// The player's settings (src/shared/settings.ts), one copy for the page: the menu GameBase shows and the
 // game's own items in it change the same settings, and every game reads them from here.
 
 let current: Settings | null = null

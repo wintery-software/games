@@ -4,7 +4,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, setGlassTempo } from '@/components/liquid-glass'
 import { go } from '@/components/nav'
-import { BALL_COLORS, isStripe } from '@/game/table'
+import { BALL_COLORS, isStripe } from '@/billiards/table'
 
 // Every glass motion on the site plays at the kit's quick tempo. Every page's island loads this file.
 setGlassTempo('quick')

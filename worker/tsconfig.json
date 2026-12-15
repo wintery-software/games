@@ -9,5 +9,5 @@
     "noEmit": true,
     "skipLibCheck": true
   },
-  "include": ["./**/*.ts", "../src/game/net.ts", "../src/game/physics.ts", "../src/game/rules.ts", "../src/game/table.ts"]
+  "include": ["./**/*.ts", "../src/billiards/net.ts", "../src/billiards/physics.ts", "../src/billiards/rules.ts", "../src/billiards/table.ts"]
 }

@@ -13,23 +13,23 @@ import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, G
 import { notify, useReconnecting } from '@/components/status'
 import Confetti from '@/components/Confetti'
 import GameBase from '@/components/GameBase'
-import { billiardsTuning } from '@/game/tuning'
-import type { DevConfig } from '@/game/tunable'
-import TableCanvas from '@/components/TableCanvas'
+import { billiardsTuning } from '@/billiards/tuning'
+import type { DevConfig } from '@/shared/tunable'
+import EightBallCanvas from '@/components/EightBallCanvas'
 import { BallIcon } from '@/components/ui'
-import type { Level } from '@/game/ai'
+import type { Level } from '@/billiards/ai'
 import { LEVEL_TONE, LevelFace, LevelMenu, LevelSelect } from '@/components/Levels'
-import type { Match, Note, Ui } from '@/game/match'
-import type { FromRoom, Table } from '@/game/net'
-import { parseSeed, position } from '@/game/position'
-import { createRoom, lastRoom, RoomLink, roomToGoBackTo, userId } from '@/game/room'
-import type { Group } from '@/game/rules'
-import { tilt } from '@/game/tilt'
+import type { Match, Note, Ui } from '@/billiards/match'
+import type { FromRoom, Table } from '@/billiards/net'
+import { parseSeed, position } from '@/billiards/position'
+import { createRoom, lastRoom, RoomLink, roomToGoBackTo, userId } from '@/billiards/online'
+import type { Group } from '@/billiards/rules'
+import { tilt } from '@/shared/tilt'
 import { useCoarse } from '@/components/useCoarse'
-import { CLOCKS, type Settings } from '@/game/settings'
+import { CLOCKS, type Settings } from '@/shared/settings'
 import { useSettings } from '@/components/useSettings'
 import { go as goTo } from '@/components/nav'
-import { enableMusic, preloadMusic, setEffects, setMusic, sound, unlock } from '@/game/sound'
+import { enableMusic, preloadMusic, setEffects, setMusic, sound, unlock } from '@/billiards/sound'
 import { ACCENT } from '@/components/accent'
 
 /** Dark with the system, or always where the page is (class="dark" on <html>, see Layout). */
@@ -1091,7 +1091,7 @@ export default function EightBall() {
               </div>
             </Pop>
           </div>
-          <TableCanvas
+          <EightBallCanvas
             mode={vs}
             names={names}
             held

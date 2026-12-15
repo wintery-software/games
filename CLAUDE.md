@@ -30,7 +30,7 @@ A game hands GameBase its own things to place, in six places named as they lie o
 
 ## Rendering: no hand-drawn light or shadow
 
-The billiards table is drawn in 3D by three.js (`src/game/stage.ts`). All light and shade must come
+The billiards table is drawn in 3D by three.js (`src/billiards/stage.ts`). All light and shade must come
 from the engine: lights (`DirectionalLight`, `RectAreaLight`, `HemisphereLight`), the environment map,
 real geometry, normal/bump maps and the shadow map.
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { CARD_H, CARD_W, courtReady, courtsLoaded, paintBack, paintChipFace, paintFace } from '@/cards/art'
-import type { Chip } from '@/cards/blackjack'
+import type { Chip } from '@/cards/blackjack/game'
 import type { Card } from '@/cards/deck'
 
 /** A canvas drawn once by `paint` at the screen's sharpness. */

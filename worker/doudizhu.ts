@@ -1,5 +1,5 @@
 // An online dou dizhu table: one Durable Object per table, three seats, each player on their own
-// device. A seat nobody sits in is a robot's (src/cards/ddzBot.ts), so one player alone can play,
+// device. A seat nobody sits in is a robot's (src/cards/doudizhu/bot.ts), so one player alone can play,
 // and a player who turned on 托管 or got up during the deal is played for by the robot, as is the
 // one turn of a player whose time ran out (托管 is not turned on for it).
 // The table deals and keeps the cards; a player is sent the others' cards only face down (hidden).
@@ -18,13 +18,13 @@
 
 import { DurableObject } from 'cloudflare:workers'
 
-import { DDZ_LEVELS, playAt, type DdzLevel } from '../src/cards/ddzAi'
-import { playBot } from '../src/cards/ddzBot'
-import { CHIPS } from '../src/cards/blackjack'
-import { SEATS, Table, hidden, type TableEvent, type TableState } from '../src/cards/doudizhu'
-import { BID_MS, STEP_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '../src/cards/ddzNet'
-import { START } from '../src/cards/net'
-import { isUserId } from '../src/game/net'
+import { DDZ_LEVELS, playAt, type DdzLevel } from '../src/cards/doudizhu/ai'
+import { playBot } from '../src/cards/doudizhu/bot'
+import { CHIPS } from '../src/cards/blackjack/game'
+import { SEATS, Table, hidden, type TableEvent, type TableState } from '../src/cards/doudizhu/game'
+import { BID_MS, STEP_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '../src/cards/doudizhu/net'
+import { START } from '../src/cards/blackjack/net'
+import { isUserId } from '../src/billiards/net'
 import { DDZ, checkIn, checkOut, chipsAfter, claim, unclaim, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type DevChips, type SeatsEnv } from './seats'
 
 const READY_MS = 20_000

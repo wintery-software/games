@@ -6,7 +6,7 @@
 // thing), so it comes out the same at any resolution.
 
 import { isRed, rankLabel, seeded, type Card, type Suit } from './deck'
-import type { Chip } from './blackjack'
+import type { Chip } from './blackjack/game'
 import { GLYPHS } from './glyphs'
 
 /** A poker-size casino card (mm), its corners this round. */

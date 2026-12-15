@@ -1,5 +1,5 @@
 // A seat at one card table given up to sit at another (留在本桌), and a seat quit (退出游戏): the tables
-// themselves (worker/cards.ts, worker/doudizhu.ts) with their accounts' seats (worker/seats.ts), over a
+// themselves (worker/blackjack.ts, worker/doudizhu.ts) with their accounts' seats (worker/seats.ts), over a
 // D1 and Durable Object platform made up here, small enough for what they use of it.
 
 import { describe, expect, test, vi } from 'vitest'
@@ -13,10 +13,10 @@ vi.mock('cloudflare:workers', () => ({
   },
 }))
 
-import { Table as Blackjack } from '../src/cards/blackjack'
-import { Table as Ddz } from '../src/cards/doudizhu'
+import { Table as Blackjack } from '../src/cards/blackjack/game'
+import { Table as Ddz } from '../src/cards/doudizhu/game'
 import { seeded } from '../src/cards/deck'
-import { playBot } from '../src/cards/ddzBot'
+import { playBot } from '../src/cards/doudizhu/bot'
 
 // The Worker's code is checked with the platform's types (worker/tsconfig.json), the site's and these tests with the
 // browser's, which do not go together: it is brought in by a path the site's check does not follow, and typed here
@@ -33,7 +33,7 @@ type Any = {
 type CardTable = Any & { table: Blackjack | null }
 type DdzTable = Any & { table: Ddz | null; saved: (Saved & { leaving: boolean[] }) | null }
 type SeatsEnv = unknown
-const { CardTable } = (await worker('../worker/cards.ts')) as { CardTable: new (ctx: unknown, env: unknown) => CardTable }
+const { CardTable } = (await worker('../worker/blackjack.ts')) as { CardTable: new (ctx: unknown, env: unknown) => CardTable }
 const { DdzTable } = (await worker('../worker/doudizhu.ts')) as { DdzTable: new (ctx: unknown, env: unknown) => DdzTable }
 type ChipsChange = { set: number } | { add: number }
 type DevChips = { chips: number; floor: number }

@@ -6,7 +6,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassMenu, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
-import { LEVEL_NAME, LEVELS, type Level } from '@/game/ai'
+import { LEVEL_NAME, LEVELS, type Level } from '@/billiards/ai'
 
 /** A level's own colour, where it has one: the unbeatable computer's name is a deep red. */
 export const LEVEL_TONE: Partial<Record<Level, string>> = { unbeatable: 'text-red-700 dark:text-red-600' }

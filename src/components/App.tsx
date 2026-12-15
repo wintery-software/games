@@ -32,8 +32,8 @@ import { booted, fontsReady } from '@/layouts/boot'
 
 const GAMES = {
   '/billiards/eight-ball/': () => import('@/components/EightBall'),
-  '/cards/blackjack/': () => import('@/components/BlackjackOnline'),
-  '/cards/doudizhu/': () => import('@/components/DouDizhu'),
+  '/cards/blackjack/': () => import('@/components/Blackjack'),
+  '/cards/doudizhu/': () => import('@/components/Doudizhu'),
 }
 
 const VIEWS: Record<string, ComponentType> = {

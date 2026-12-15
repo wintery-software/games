@@ -18,9 +18,9 @@ import { share } from '@/components/share'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
 import { TILT_ENABLED, useTilt } from '@/components/useTilt'
-import { DEV_PANEL } from '@/game/devTools'
-import { renderingTuning } from '@/game/rendering'
-import type { DevConfig } from '@/game/tunable'
+import { DEV_PANEL } from '@/shared/devTools'
+import { renderingTuning } from '@/shared/rendering'
+import type { DevConfig } from '@/shared/tunable'
 import { ACCENT } from '@/components/accent'
 
 

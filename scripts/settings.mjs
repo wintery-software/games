@@ -1,4 +1,4 @@
-// The settings files (src/settings/<name>.json, see src/game/tunable.ts), for Vite:
+// The settings files (src/settings/<name>.json, see src/shared/tunable.ts), for Vite:
 //
 // - every build, and the dev server as it starts, checks each file against its JSON Schema (<name>.schema.json
 //   beside it): one that does not keep to it, or has no schema, fails the build;
@@ -15,7 +15,7 @@ import { fileURLToPath } from 'node:url'
 import Ajv2020 from 'ajv/dist/2020.js'
 
 export const SETTINGS_DIR = fileURLToPath(new URL('../src/settings/', import.meta.url))
-/** Where the panel sends a file to be written (see src/game/tunable.ts): the dev server answers it, or a built site's Worker passes it to scripts/settings-server.mjs. */
+/** Where the panel sends a file to be written (see src/shared/tunable.ts): the dev server answers it, or a built site's Worker passes it to scripts/settings-server.mjs. */
 export const PATH = '/api/settings/'
 
 /** A validator as strict as Ajv has: no unknown keywords, no loose types, numbers' steps to 9 places. */

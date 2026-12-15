@@ -4,9 +4,9 @@
 // A player who would sit at one while their account is at another may give that seat up from here
 // (releaseElsewhere).
 
-import { CLAIMS } from '../src/cards/net'
+import { CLAIMS } from '../src/cards/blackjack/net'
 
-import type { CardTable } from './cards'
+import type { CardTable } from './blackjack'
 import type { DdzTable } from './doudizhu'
 
 export const DDZ = 'ddz:'

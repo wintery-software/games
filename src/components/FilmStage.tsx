@@ -1,9 +1,9 @@
 import { useEffect } from 'react'
 
-import DdzCanvas from '@/components/DdzCanvas'
-import RoomCanvas from '@/components/RoomCanvas'
+import DoudizhuCanvas from '@/components/DoudizhuCanvas'
+import BlackjackCanvas from '@/components/BlackjackCanvas'
 import type { Scene } from '@/components/Scenes'
-import TableCanvas from '@/components/TableCanvas'
+import EightBallCanvas from '@/components/EightBallCanvas'
 
 // The menus' scenes drawn live, as they stand behind the menus, for filming (scripts/film.mjs): the
 // films the menus play (Scenes.tsx, public/films) are made from this page. On the dev server only.
@@ -23,16 +23,16 @@ export default function FilmStage({ scene }: { scene: Scene }) {
   return (
     <div data-scene={scene} className="fixed inset-0">
       {scene === 'pool' ? (
-        // The pool hall over the whole window (TableCanvas's wide picture); the table where this box is.
+        // The pool hall over the whole window (EightBallCanvas's wide picture); the table where this box is.
         <div className="absolute top-[23%] left-[-16%] aspect-[16/9] w-[132%] sm:top-[14%] sm:left-[-6%] sm:w-[112%] lg:top-[7%] lg:right-[1%] lg:bottom-[9%] lg:left-[36%] lg:aspect-auto lg:w-auto">
-          <TableCanvas mode="demo" wide sound={false} />
+          <EightBallCanvas mode="demo" wide sound={false} />
         </div>
       ) : scene === 'doudizhu' ? (
         // The dou dizhu table over the whole screen, from the first seat's place (its hand in the film too).
-        <DdzCanvas demo sound={false} seat={0} />
+        <DoudizhuCanvas demo sound={false} seat={0} />
       ) : (
         // The card room's camera over the whole screen; the table to the right of the words.
-        <RoomCanvas demo sound={false} insets={heroInsets} />
+        <BlackjackCanvas demo sound={false} insets={heroInsets} />
       )}
     </div>
   )

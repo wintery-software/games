@@ -1,4 +1,4 @@
-// The settings files (src/settings, see src/game/tunable.ts): their schemas say exactly what the code's knobs
+// The settings files (src/settings, see src/shared/tunable.ts): their schemas say exactly what the code's knobs
 // do, every file keeps to its schema, and the schemas refuse anything else. `npm run build` runs this first:
 // a fault here fails the build. After changing a knob, write the schemas again with
 // `UPDATE_SETTINGS_SCHEMAS=1 npx vitest run test/settings.test.ts`.
@@ -10,11 +10,11 @@ import { join } from 'node:path'
 
 import { afterEach, describe, expect, test } from 'vitest'
 
-import { cardsTuning } from '@/cards/tuning'
-import { ddzTuning } from '@/cards/ddzTuning'
-import { RENDERING_KEYS, RIG_KEYS, renderingTuning } from '@/game/rendering'
-import { billiardsTuning } from '@/game/tuning'
-import { type Knob, type Tunable, schemaFor, tunable } from '@/game/tunable'
+import { cardsTuning } from '@/cards/blackjack/tuning'
+import { ddzTuning } from '@/cards/doudizhu/tuning'
+import { RENDERING_KEYS, RIG_KEYS, renderingTuning } from '@/shared/rendering'
+import { billiardsTuning } from '@/billiards/tuning'
+import { type Knob, type Tunable, schemaFor, tunable } from '@/shared/tunable'
 import { SETTINGS_DIR, checkSettings, settings, settingsAjv } from '../scripts/settings.mjs'
 
 const ALL: Tunable[] = [renderingTuning, billiardsTuning, cardsTuning, ddzTuning]
