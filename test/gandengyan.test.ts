@@ -5,6 +5,8 @@ import { type Card, type Rank } from '../src/cards/deck'
 import { seeded } from '../src/shared/random'
 import { BASE, DECK_SIZE, HAND, Table, beats, hidden, hiddenEvent, inOrder, isSkill, newDeck, readAs, readings, sortHand, value, type Combo, type Piece, type Rule } from '../src/cards/gandengyan/game'
 import { ENERGY_MAX, SKILLS, SKILL_KEYS, isSkillKey, type SkillKey } from '../src/cards/gandengyan/skills'
+import { measure } from '../src/cards/gandengyan/balance'
+import { DESIGNS, WEIGHTS, designText, worth } from '../src/cards/gandengyan/design'
 
 let nextId = 1000
 
@@ -637,6 +639,23 @@ describe('the robots', () => {
           for (const c of t.chips) expect(c === null || c >= 0).toBe(true)
         }
       }
+    }
+  })
+})
+
+describe('the card editor', () => {
+  test("every card's parts write its text", () => {
+    for (const k of SKILL_KEYS) expect([k, designText(DESIGNS[k])]).toEqual([k, SKILLS[k].text])
+  })
+
+  test('robot play measures, and a worth for every card', () => {
+    const m = measure(3, 40)
+    expect(m.rate.pass).toBeGreaterThan(0)
+    expect(m.rate.single).toBeGreaterThan(m.rate.bomb)
+    for (const k of SKILL_KEYS) {
+      const w = worth(DESIGNS[k], WEIGHTS, m)
+      expect(w.cost).toBeGreaterThanOrEqual(0)
+      expect(w.cost).toBeLessThanOrEqual(10)
     }
   })
 })

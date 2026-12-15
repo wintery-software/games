@@ -45,6 +45,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/cards/blackjack/': lazy(GAMES['/cards/blackjack/']),
   '/cards/doudizhu/': lazy(GAMES['/cards/doudizhu/']),
   '/cards/gandengyan/': lazy(GAMES['/cards/gandengyan/']),
+  '/cards/gandengyan/editor/': lazy(() => import('@/components/CardEditor')),
 }
 
 type Shown = { key: number; url: string; cover?: Cover }

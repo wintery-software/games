@@ -9,7 +9,7 @@
 import { CARD_H, CARD_R, CARD_W, letters, rounded } from '../art'
 import { FavouriteIcon, FlashIcon } from '@hugeicons/core-free-icons'
 import { seeded } from '@/shared/random'
-import { KEYWORDS, SKILL_KEYS, TERMS, SKILL_KIND_NAME, SKILLS, type Rarity, type SkillKey, type SkillKind } from './skills'
+import { KEYWORDS, SKILL_KEYS, TERMS, SKILL_KIND_NAME, SKILLS, type Rarity, type SkillInfo, type SkillKey, type SkillKind } from './skills'
 
 type G = CanvasRenderingContext2D
 
@@ -1419,7 +1419,14 @@ function mix(a: string, b: string, k: number) {
 
 /** A skill card's face (rounded corners clear), to fit a canvas of w × h px. */
 export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
-  const info = SKILLS[skill]
+  paintFace(g, SKILLS[skill], skill, w, h)
+}
+
+/** A face for any card (the card editor's): what it says, and whose picture it has. */
+export type Face = Pick<SkillInfo, 'kind' | 'name' | 'text' | 'cost' | 'rarity' | 'hp'>
+
+/** A face (rounded corners clear), with the picture of `picture`, to fit a canvas of w × h px. */
+export function paintFace(g: G, info: Face, picture: SkillKey, w: number, h: number) {
   const ink = RARITY_INK[info.rarity]
   const mid = CARD_W / 2
   g.save()
@@ -1443,8 +1450,8 @@ export function paintSkill(g: G, skill: SkillKey, w: number, h: number) {
   g.translate(PICTURE.x, PICTURE.y)
   g.scale(k, k)
   g.translate((across - SCENE.w) / 2, 0)
-  street(g, info.kind, seeded(SKILL_KEYS.indexOf(skill) * 13 + 5), -(across - SCENE.w) / 2, across)
-  PICTURES[skill](g)
+  street(g, info.kind, seeded(SKILL_KEYS.indexOf(picture) * 13 + 5), -(across - SCENE.w) / 2, across)
+  PICTURES[picture](g)
   g.restore()
   // Its frame, cut like the card's.
   const rim = g.createLinearGradient(PICTURE.x, PICTURE.y, PICTURE.x + PICTURE.w * 0.4, PICTURE.y + PICTURE.h)
