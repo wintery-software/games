@@ -24,6 +24,8 @@ const SIZES = [2, 3, 4] as const
 /** How fast the card is played out: as the game plays it, or slower to see each step. */
 const SPEEDS = ['1', '0.5', '0.25'] as const
 const KINDS: (SkillKind | 'all')[] = ['all', 'spell', 'minion', 'secret']
+/** What the controls at the preview's foot take of it (CSS px): the table keeps clear of them. */
+const CONTROLS_H = 132
 /** How long the table stands before the card is cast (ms). */
 const LEAD_IN_MS = 600
 
@@ -144,30 +146,29 @@ export default function CardManager() {
   if (!DEV_PANEL_ENABLED) return null
   return (
     <div className="absolute inset-x-0 top-(--bar) bottom-0 overflow-y-auto overscroll-contain bg-black/60">
-      <div className="mx-auto grid max-w-[1480px] gap-8 px-[max(3vw,16px)] pt-4 pb-[max(24px,env(safe-area-inset-bottom))] lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)]">
-        {/* The card at work, and the sounds. */}
-        <section className="flex min-w-0 flex-col items-center gap-4 lg:sticky lg:top-0 lg:self-start">
-          <div className="relative aspect-[393/852] w-full max-w-[min(100%,calc((100dvh-var(--bar)-200px)*393/852))] overflow-hidden rounded-[32px] bg-black">
-            <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} />
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <GlassButton size="lg" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={PlayIcon} />} onClick={run}>
-              演示
-            </GlassButton>
-            <GlassTabs aria-label="人数" size="lg" value={String(size) as '2' | '3' | '4'} onValueChange={(v) => setSize(Number(v) as 2 | 3 | 4)} options={SIZES.map((n) => ({ value: String(n) as '2' | '3' | '4', label: `${n} 人` }))} />
-            <GlassTabs aria-label="速度" size="lg" value={speed} onValueChange={setSpeed} options={SPEEDS.map((v) => ({ value: v, label: v === '1' ? '原速' : `${v}×` }))} />
-            <Switch label="音效" size="md" theme="dark" checked={hasSound} onChange={setHasSound} />
-          </div>
-          {error && <p className="text-[15px] text-amber-300">{error}</p>}
-          <div className="flex w-full flex-col gap-2">
-            <h2 className="text-[20px] font-semibold">音效</h2>
-            <div className="flex flex-wrap gap-2">
-              {SOUNDS.map((s) => (
-                <GlassButton key={s.label} size="md" onClick={s.play}>
-                  {s.label}
-                </GlassButton>
-              ))}
-            </div>
+      {/* The card at work, filling the screen as the game does, its controls at its foot. */}
+      <section className="relative h-[calc(100dvh-var(--bar))] w-full overflow-hidden bg-black">
+        <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} bottom={CONTROLS_H} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} />
+        <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-3 px-4 pb-[max(12px,env(safe-area-inset-bottom))]">
+          <GlassButton size="lg" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={PlayIcon} />} onClick={run}>
+            演示
+          </GlassButton>
+          <GlassTabs aria-label="人数" size="lg" value={String(size) as '2' | '3' | '4'} onValueChange={(v) => setSize(Number(v) as 2 | 3 | 4)} options={SIZES.map((n) => ({ value: String(n) as '2' | '3' | '4', label: `${n} 人` }))} />
+          <GlassTabs aria-label="速度" size="lg" value={speed} onValueChange={setSpeed} options={SPEEDS.map((v) => ({ value: v, label: v === '1' ? '原速' : `${v}×` }))} />
+          <Switch label="音效" size="md" theme="dark" checked={hasSound} onChange={setHasSound} />
+          {error && <p className="w-full text-center text-[15px] text-amber-300">{error}</p>}
+        </div>
+      </section>
+      <div className="mx-auto grid max-w-[1480px] gap-8 px-[max(3vw,16px)] pt-6 pb-[max(24px,env(safe-area-inset-bottom))]">
+        {/* The sounds, each alone. */}
+        <section className="flex w-full flex-col gap-2">
+          <h2 className="text-[20px] font-semibold">音效</h2>
+          <div className="flex flex-wrap gap-2">
+            {SOUNDS.map((s) => (
+              <GlassButton key={s.label} size="md" onClick={s.play}>
+                {s.label}
+              </GlassButton>
+            ))}
           </div>
         </section>
 
