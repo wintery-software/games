@@ -1,4 +1,4 @@
-import { Cards02Icon, ContrastIcon, Infinity01Icon, Rotate02Icon, Stairs01Icon } from '@hugeicons/core-free-icons'
+import { Cards02Icon, ContrastIcon, Infinity01Icon, Rotate02Icon, SquareUnlock02Icon, Stairs01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { useRef, useState, type PointerEvent, type Ref } from 'react'
 
@@ -22,6 +22,7 @@ const SAYS: Partial<Record<SkillInfo['verb'], { says: string; icon: IconSvgEleme
   invertOrder: { says: '跟牌小一级', icon: Stairs01Icon },
   winnerDraws: { says: '仅赢家摸牌', icon: Infinity01Icon },
   reverse: { says: '顺序反转', icon: Rotate02Icon },
+  leeway: { says: '跟牌放宽', icon: SquareUnlock02Icon },
 }
 const saysOf = (skill: SkillKey) => SAYS[SKILLS[skill].verb]?.says ?? SKILLS[skill].name
 
