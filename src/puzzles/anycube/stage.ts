@@ -636,6 +636,7 @@ export class Stage {
     }
     this.lava = null
     this.scene.fog = w.haze.k > 0 ? new THREE.Fog(w.sky[1], 1, 2) : null
+    this.lightWorld()
   }
 
   /** The lava sea (a level with lava, or the lava world's own below it). */
