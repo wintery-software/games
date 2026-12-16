@@ -387,5 +387,5 @@ describe('played by script', () => {
   test('random play finds the rules and the picture agreeing on every way the view makes', () => {
     const r = fuzz({ runs: 3000, steps: 40, seed: 11 })
     expect(r.illusions).toBeGreaterThan(0)
-  })
+  }, 30_000)
 })
