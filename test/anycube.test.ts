@@ -293,6 +293,18 @@ describe('the lessons', () => {
     }
   })
 
+  test("the brittle one's picture shows the column smashed, the cube stopped before it, and the same way again onto it", () => {
+    const { level, way } = LESSONS.find((l) => l.key === 'brittle')!.demo
+    const b = readLevel(level)
+    expect(way[1]).toBe(way[0])
+    const smash = act(b, b.start, way[0], START_STATE)
+    expect(smash).toMatchObject({ outcome: 'stopped', end: b.start })
+    expect(smash.steps.map((s) => s.kind)).toEqual(['smash'])
+    const over = act(b, smash.end, way[1], smash.state)
+    expect(over.outcome).toBe('stopped')
+    expect(b.tiles[over.end].kind).toBe('brittle')
+  })
+
   test("none's picture is the level it comes on, nor plays its way through it", () => {
     const board = (l: { rows: string[]; tiles?: string[] }) => {
       const low = Math.min(...l.rows.join('').replaceAll('.', '').split('').map(Number))
