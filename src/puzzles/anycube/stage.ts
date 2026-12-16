@@ -26,6 +26,7 @@ import { compileFor, quiet } from '@/shared/warm'
 import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, lavaLevel, readLevel, standing, turned } from './game'
 import { chosenSkin } from './chosen'
 import { LavaMaterial, lavaMaps } from './lava'
+import { MOTES_LOOP_S, makeMotes } from './motes'
 import { Outline } from './outline'
 import type { Skin } from './skins'
 import { type SurfaceKind, FBM_PERIOD, POINTS_PERIOD, fbmTexture, pointsTexture, prepare, surface, worldUV } from './textures'
@@ -53,10 +54,8 @@ const SHARDS_MAX = 3000
 const SHARD_GRAVITY = CELL * 22
 /** A level won: how deep each column's top is torn off into the black hole (its timing and pieces: tuning.ts). */
 const TORN_DEPTH = 2 * CELL
-/** The black hole: a cube as big as a column is across, and the bits of light it pulls in: how many, from how far (mm from its middle). */
+/** The black hole: a cube as big as a column is across. */
 const CORE = CELL - GAP
-const MOTES = 90
-const MOTES_FROM = 230
 /** How far the camera closes in on the black hole as it swallows the screen, and comes out as it gives it back. */
 const SWALLOW_ZOOM = 1.5
 /** A timed level's time up: how long the lava takes to well up over everything. */
@@ -287,70 +286,6 @@ function screenRect(camera: THREE.Camera, pts: THREE.Vector3[]) {
 /** The eight corners of an upright box `w` wide, standing round `c`, from `bottom` to `top`. */
 const boxCorners = (c: THREE.Vector3, w: number, top: number, bottom: number) => [-1, 1].flatMap((dx) => [-1, 1].flatMap((dz) => [top, bottom].map((y) => new THREE.Vector3(c.x + (dx * w) / 2, y, c.z + (dz * w) / 2))))
 
-/**
- * The bits of light round the black hole, on their way in: round and round, faster and smaller as they near it, gone
- * into it, and then again from elsewhere round it. Each one's way is fixed when it is made (how it sets off, how long it
- * takes, how big it is, its tint) and the graphics card follows it by the clock: nothing is worked out or sent anew
- * each frame but that clock.
- */
-function makeMotes() {
-  const g = new THREE.InstancedBufferGeometry()
-  const box = new THREE.BoxGeometry(1, 1, 1)
-  g.setIndex(box.index)
-  g.setAttribute('position', box.attributes.position)
-  g.instanceCount = MOTES
-  const way = new Float32Array(MOTES * 4)
-  const how = new Float32Array(MOTES * 2)
-  const tint = new Float32Array(MOTES * 3)
-  const c = new THREE.Color()
-  for (let i = 0; i < MOTES; i++) {
-    // Round it from where, how far off, how high, and how far on when the level comes in; how long (s), how big.
-    way.set([Math.random() * Math.PI * 2, MOTES_FROM * (0.55 + Math.random() * 0.45), (Math.random() - 0.5) * CORE * 1.6, Math.random()], i * 4)
-    how.set([1.4 + Math.random() * 1.6, 2.5 + Math.random() * 3.5], i * 2)
-    c.setHSL(0.06 + Math.random() * 0.1, 0.9, 0.55 + Math.random() * 0.4).toArray(tint, i * 3)
-  }
-  g.setAttribute('aWay', new THREE.InstancedBufferAttribute(way, 4))
-  g.setAttribute('aHow', new THREE.InstancedBufferAttribute(how, 2))
-  g.setAttribute('aTint', new THREE.InstancedBufferAttribute(tint, 3))
-  const m = new THREE.ShaderMaterial({
-    uniforms: { uClock: { value: 0 }, uBig: { value: 1 }, uZoom: { value: 1 } },
-    vertexShader: `
-      attribute vec4 aWay;
-      attribute vec2 aHow;
-      attribute vec3 aTint;
-      uniform float uClock;
-      uniform float uBig;
-      uniform float uZoom;
-      varying vec3 vTint;
-      void main() {
-        float far = uClock / aHow.x + aWay.w;
-        float t = fract(far);
-        float near = pow(1.0 - t, 1.6);
-        float core = ${(CORE * 0.42).toFixed(3)};
-        float r = core + (aWay.y - core) * near;
-        // (Each time from elsewhere: a golden angle on.)
-        float a = aWay.x + floor(far) * 2.39996 + t * t * 9.0;
-        // As big on the screen however close the camera is; drawn out along its way round as it speeds up.
-        float k = aHow.y * min(1.0, t * 6.0) * (1.0 - t * 0.6) * min(1.0, uBig) / max(1.0, uZoom);
-        vec3 p = position * k * vec3(1.0, 1.0, 1.0 + t * 4.0);
-        float c = cos(a);
-        float s = sin(a);
-        p = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z) + vec3(c * r, aWay.z * near, s * r) * uBig;
-        vTint = aTint;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
-      }
-    `,
-    fragmentShader: `
-      varying vec3 vTint;
-      void main() { gl_FragColor = vec4(vTint * vec3(3.0, 2.4, 1.8), 1.0); }
-    `,
-  })
-  const motes = new THREE.Mesh(g, m)
-  motes.frustumCulled = false
-  motes.userData.isOutsideShading = true
-  return motes
-}
-
 /** The surfaces world `w` is made of: kind, and whether cracked (see makeWorld). */
 function surfacesOf(w: World): [SurfaceKind, boolean][] {
   return [
@@ -409,7 +344,7 @@ export class Stage {
 
   // The black hole.
   private hole = new THREE.Group()
-  private motes = makeMotes()
+  private motes = makeMotes(CORE)
   /** When the bits of light were last moved on. */
   private motesAt = 0
   private core: THREE.Mesh
@@ -988,17 +923,17 @@ export class Stage {
     return RISE_FROM_Y + (top - RISE_FROM_Y) * Math.pow(this.urgency, 0.8)
   }
 
-  /** The bits of light moved on (see makeMotes), hurrying as time runs out and as the black hole pulls all in. */
+  /** The bits of light moved on (see motes.ts), hurrying as time runs out and as the black hole pulls all in. */
   private stepMotes(now: number) {
-    const { uClock, uBig, uZoom } = this.motes.material.uniforms
+    const { uClock, uBig, uZoom, uPixel } = this.motes.material.uniforms
     const s = Math.min(0.1, Math.max(0, now - this.motesAt) / 1000)
     this.motesAt = now
-    // (Within the hour: so that the graphics card's numbers stay fine enough.)
-    uClock.value = (uClock.value + s * (1 + this.urgency * 1.5 + this.pulling * 2.5)) % 3600
+    uClock.value = (uClock.value + (s * (1 + this.urgency * 1.5 + this.pulling * 2.5)) / MOTES_LOOP_S) % 1
     // (Round the black hole however big it is, but each as big as ever: the black hole's size undone on them.)
     uBig.value = this.hole.scale.x
     this.motes.scale.setScalar(1 / this.hole.scale.x)
     uZoom.value = this.zoom
+    uPixel.value = (this.camera.right - this.camera.left) / this.camera.zoom / (this.size.w * this.gl.getPixelRatio())
   }
 
   /** How big the black hole must be to cover the screen, about its own middle. */
