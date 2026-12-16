@@ -724,6 +724,15 @@ export class GandengyanRoom {
     return this.project((place === 'right' ? 1 : -1) * held, 0, this.centre.z)
   }
 
+  /** The near edge of another's hand, on the screen: what happens to it is told under it, the cards themselves left to be seen (null: the player's own). */
+  underHand(s: number): Spot | null {
+    const place = this.placeOf(s)
+    const { held, heldHalf } = this.plan
+    if (place === 'me') return null
+    if (place === 'across') return this.project(0, 0, -held + (CARD_H * BACKS) / 2)
+    return this.project((place === 'right' ? 1 : -1) * held, 0, this.centre.z + heldHalf)
+  }
+
   /** The far edge of a minion on the table, on the screen (null: none with this id): what it lost is told there, the card itself left to be seen. */
   minionSpot(id: number): Spot | null {
     let out: Spot | null = null

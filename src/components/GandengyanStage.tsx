@@ -42,10 +42,12 @@ const NEWS_STEP_PX = 48
 const NEWS_IN = 64
 /** And this far from its top, as it rises (px): where those over it would not fit, they go under it. */
 const NEWS_TOP = 50
+/** Told under another's hand, it starts this far under (px): half the pill's height, and how far it rises. */
+const NEWS_UNDER_PX = 26
 const newsTop = (y: number, row: number) => (y - row * NEWS_STEP_PX >= NEWS_TOP ? y - row * NEWS_STEP_PX : Math.max(NEWS_TOP, y) + row * NEWS_STEP_PX)
 
 /** A word of news (news.ts) floating where it happened. */
-type Floating = News & { key: number; at: Spot; row: number }
+type Floating = News & { key: number; at: Spot; row: number; isUnder: boolean }
 
 /** How long a skill card's link (news.ts) shows: its line drawn from the card to whom it reached, a ring at each end, and gone (ms; as the beam animation, global.css). */
 const LINK_MS = 1200
@@ -397,10 +399,11 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
     }
     if (r && news.length) {
       const adds = news.map((n) => {
-        const at = (n.minion !== undefined ? r.minionSpot(n.minion) : null) ?? r.seatSpot(n.seat)
+        const under = n.minion === undefined ? r.underHand(n.seat) : null
+        const at = under ?? (n.minion !== undefined ? r.minionSpot(n.minion) : null) ?? r.seatSpot(n.seat)
         const key = ++newsKey.current
         later(() => setFloating((f) => f.filter((x) => x.key !== key)), NEWS_MS)
-        return { ...n, key, at }
+        return { ...n, key, at, isUnder: !!under }
       })
       // Each over the ones still floating at the same place.
       setFloating((was) => adds.reduce<Floating[]>((out, a) => [...out, { ...a, row: out.filter((f) => f.seat === a.seat && f.minion === a.minion).length }], was))
@@ -502,7 +505,7 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
 
         {/* The news: a word over whom it happened to, rising and gone. */}
         {floating.map((f) => (
-          <div key={f.key} className="float-up pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `clamp(${NEWS_IN}px, ${f.at.x}px, calc(100% - ${NEWS_IN}px))`, top: newsTop(f.at.y, f.row) }} aria-hidden>
+          <div key={f.key} className="float-up pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: `clamp(${NEWS_IN}px, ${f.at.x}px, calc(100% - ${NEWS_IN}px))`, top: f.isUnder ? f.at.y + NEWS_UNDER_PX + f.row * NEWS_STEP_PX : newsTop(f.at.y, f.row) }} aria-hidden>
             <Pill className="tabular-nums">
               <span className={`inline-flex items-center gap-0.5 ${NEWS_TONE[f.tone]}`}>{f.text}</span>
             </Pill>
