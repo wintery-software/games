@@ -69,6 +69,12 @@ export default function Anycube() {
   const sideways = useLandscapePhone()
   const [{ effects }] = useSettings()
   useEffect(() => setSound(effects), [effects])
+  // The address names the level played (?level=N), so a reload or a shared link comes back to it.
+  useEffect(() => {
+    const url = new URL(location.href)
+    url.searchParams.set('level', String(level + 1))
+    history.replaceState(history.state, '', url)
+  }, [level])
   const now = useRef({ level })
   now.current = { level }
   /** When a timed level's time runs out (ms, performance.now's), once it has begun. */
