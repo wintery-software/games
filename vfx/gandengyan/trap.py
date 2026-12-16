@@ -1,9 +1,10 @@
-"""The trap's banner (陷阱！): a steel jaw trap, set, in tufts of grass, as a picture with nothing behind it.
+"""The trap's banner: a steel jaw trap, set, in tufts of grass, and 陷阱！ shouted over it, as a picture with nothing behind it.
 
     blender -b --factory-startup --python vfx/gandengyan/trap.py -- <out.png> <log> [samples] [scale]
 
 1 unit is about 15 cm. The jaws lie open in a ring, their teeth up; a leaf spring at either end, held down by them; the pan in
-the middle, and the dog over one jaw that holds it set; a chain. All its light is Cycles' own.
+the middle, and the dog over one jaw that holds it set; a chain. All its light is Cycles' own. The words are solid letters in the
+same room, leaning over whoever looks: their tops nearer, so larger. Their face: Reggae One (fonts/, SIL Open Font License).
 """
 import math, os, random, sys
 
@@ -169,6 +170,104 @@ def tuft(at, n, tall, mats, spread=0.13):
         o.data.attributes.new('along', 'FLOAT', 'POINT').data.foreach_set('value', along)
 
 
+def glyph(font, text, keep=None):
+    """A letter as a curve, its foot at 0 and its middle across at 0; `keep`: only its outlines for which this holds."""
+    c = bpy.data.curves.new(text, 'FONT')
+    c.body, c.font, c.size = text, font, 1
+    o = bpy.data.objects.new(text, c)
+    bpy.context.scene.collection.objects.link(o)
+    bpy.context.view_layer.objects.active = o
+    for other in bpy.context.selected_objects:
+        other.select_set(False)
+    o.select_set(True)
+    bpy.ops.object.convert(target='CURVE')
+    o = bpy.context.object
+    if keep:
+        for line in [l for l in o.data.splines if not keep([p.co.x for p in l.bezier_points])]:
+            o.data.splines.remove(line)
+    return o
+
+
+def points(o):
+    return [p for l in o.data.splines for p in l.bezier_points]
+
+
+def move(o, sx=1.0, sy=1.0, dx=0.0, dy=0.0):
+    for p in points(o):
+        for k in ('co', 'handle_left', 'handle_right'):
+            v = getattr(p, k).copy()
+            setattr(p, k, (v.x * sx + dx, v.y * sy + dy, 0))
+
+
+def words(cam):
+    """陷阱！ in the camera's own space, its upper left: letters of a comic's shout, each larger than the last."""
+    font = bpy.data.fonts.load(os.path.join(HERE, 'fonts', 'ReggaeOne-Regular.ttf'))
+
+    def flat(name, colour):
+        mat = bpy.data.materials.new(name)
+        mat.use_nodes = True
+        nt = mat.node_tree
+        nt.nodes.clear()
+        out, glow = nt.nodes.new('ShaderNodeOutputMaterial'), nt.nodes.new('ShaderNodeEmission')
+        glow.inputs[0].default_value = (*colour, 1)
+        glow.inputs[1].default_value = 14
+        nt.links.new(glow.outputs[0], out.inputs['Surface'])
+        return mat
+    white, black = flat('white', (1, 1, 1)), flat('black', (0, 0, 0))
+
+    xian = glyph(font, '陷')
+    # (The font has no 阱: 防's left side, and 井.)
+    side = glyph(font, '防', lambda xs: max(xs) < 0.4)
+    well = glyph(font, '井')
+    edge = max(p.co.x for p in points(side))
+    lo, hi = min(p.co.x for p in points(well)), max(p.co.x for p in points(well))
+    k = 0.52 / (hi - lo)
+    move(well, sx=k, sy=1.0, dx=edge + 0.02 - lo * k)
+    bang = glyph(font, '！')
+    lean, far, tall = math.radians(WORDS['lean']), WORDS['far'], WORDS['tall']
+    whole = bpy.data.objects.new('words', None)
+    bpy.context.scene.collection.objects.link(whole)
+    whole.parent = cam
+    whole.location = (WORDS['x'], WORDS['y'], -far)
+    # (As tall as it would be upright: what its lean takes is given back.)
+    # (And turned to whoever looks, or they would lean off to the side.)
+    whole.rotation_euler = (lean, -math.atan(WORDS['x'] / far), 0)
+    whole.scale = (tall, tall / math.cos(lean), tall)
+    at = 0.0
+    for parts, size, turn, rise in WORDS['letters']({'陷': [xian], '阱': [side, well], '！': [bang]}):
+        xs = [p.co.x for o in parts for p in points(o)]
+        ys = [p.co.y for o in parts for p in points(o)]
+        mx, my, wide = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, (max(xs) - min(xs)) * size
+        a = math.radians(turn)
+        for o in parts:
+            for p in points(o):
+                for key in ('handle_left', 'co', 'handle_right'):
+                    v = getattr(p, key).copy()
+                    x, y = (v.x - mx) * size, (v.y - my) * size
+                    setattr(p, key, (at + wide / 2 + x * math.cos(a) - y * math.sin(a), rise + x * math.sin(a) + y * math.cos(a), 0))
+            ink = o.copy()
+            ink.data = o.data.copy()
+            bpy.context.scene.collection.objects.link(ink)
+            for which, mat, thick, deep, z in ((o, white, 0.004, 0.0, 0.03), (ink, black, 0.12, 0.0, 0.0)):
+                c = which.data
+                c.materials.clear()
+                c.materials.append(mat)
+                c.dimensions, c.fill_mode, c.resolution_u = '2D', 'BOTH', 24
+                c.bevel_depth, c.bevel_resolution, c.extrude = thick, 6, deep
+                which.parent = whole
+                which.location = (0, 0, z)
+                which.scale = (1, 1, 0.1)
+                which.rotation_euler = (0, 0, 0)
+        at += wide + WORDS['gap']
+
+
+WORDS = {
+    'x': -0.91, 'y': 0.285, 'far': 4.0, 'tall': 0.47, 'lean': 68, 'gap': 0.07,
+    # Each letter, how large, turned how far (degrees), and how high its middle is.
+    'letters': lambda g: ((g['陷'], 1.0, 4, -0.02), (g['阱'], 1.14, -3, 0.05), (g['！'], 1.34, -7, 0.09)),
+}
+
+
 def build():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     s = bpy.context.scene
@@ -313,6 +412,8 @@ def build():
     cam.rotation_euler = (aim - cam.location).to_track_quat('-Z', 'Y').to_euler()
     # (The trap in the lower right of the picture: the words go over its upper left.)
     cam.data.shift_x, cam.data.shift_y = -0.02, 0.085
+    bpy.context.view_layer.update()
+    words(cam)
 
 
 try:

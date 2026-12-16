@@ -15,7 +15,8 @@ import { Pill } from '@/components/Pill'
 import { CARD_H, CARD_W } from '@/cards/art'
 import { ALARM_MS, ALARM_PLAIN_MS, LAID_MS, LEAVE_MS, SHOW_MS, type Act, type Show } from '@/cards/gandengyan/acts'
 import { actSound, stepSound } from '@/cards/gandengyan/actSounds'
-import { paintSkill, paintTrapAlarm, SKILL_INK, TRAP_ALARM_SRC } from '@/cards/gandengyan/art'
+import { paintSkill, SKILL_INK } from '@/cards/gandengyan/art'
+import trapAlarm from '@/cards/gandengyan/trap.webp?url'
 import type { Snap, TableEvent } from '@/cards/gandengyan/game'
 import { linkOf, newsOf, type News, type NewsTone, type SkillLink } from '@/cards/gandengyan/news'
 import type { GandengyanRoom, GandengyanRoomOptions, ShowPhase, Spot } from '@/cards/gandengyan/room'
@@ -135,8 +136,8 @@ function ShownCard({ show, rest, way, t0, leaves, back, ash, room }: Flown & { a
   )
 }
 
-/** The photo of the trap its banner shows, loaded as the room starts; none there, the banner draws its own. */
-let trapPhoto: HTMLImageElement | null = null
+/** A sprung trap's banner, rendered (vfx/gandengyan/trap.py): a steel trap in grass, and 陷阱！ shouted over it; ready as the room starts. */
+let trapPicture: HTMLImageElement | null = null
 
 const isStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 
@@ -145,15 +146,10 @@ const isStill = () => matchMedia('(prefers-reduced-motion: reduce)').matches
  * and goes back into it (ALARM_MS); with no motion wanted, there and gone.
  */
 function TrapAlarm({ rate }: { rate: number }) {
-  const art = useRef<HTMLCanvasElement>(null)
+  const art = useRef<HTMLImageElement>(null)
   useLayoutEffect(() => {
     const c = art.current
     if (!c) return
-    const ratio = devicePixelRatio || 1
-    c.width = Math.round(c.offsetWidth * ratio)
-    c.height = Math.round(c.offsetHeight * ratio)
-    const g = c.getContext('2d')
-    if (g) paintTrapAlarm(g, c.width, c.height, trapPhoto?.naturalWidth ? trapPhoto : undefined)
     if (isStill()) return
     // Up, and on a little all the while it stays; and back, faster and faster, from there.
     const { grow, hold, shrink } = ALARM_MS
@@ -165,7 +161,7 @@ function TrapAlarm({ rate }: { rate: number }) {
   }, [])
   return (
     <div className="pointer-events-none absolute inset-0 flex items-center justify-center" role="alert">
-      <canvas ref={art} className="aspect-video w-full max-w-[900px] landscape:h-[72%] landscape:w-auto" role="img" aria-label="陷阱！" />
+      <img ref={art} src={trapAlarm} className="aspect-video w-full max-w-[900px] landscape:h-[72%] landscape:w-auto" alt="陷阱！" />
     </div>
   )
 }
@@ -345,9 +341,10 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
   }
   useEffect(() => {
     if (layer.current && !isPlain()) ash.current = new Ash(layer.current)
-    if (!trapPhoto) {
-      trapPhoto = new Image()
-      trapPhoto.src = TRAP_ALARM_SRC
+    if (!trapPicture) {
+      trapPicture = new Image()
+      trapPicture.src = trapAlarm
+      void trapPicture.decode().catch(() => {})
     }
     setIsHere(true)
     return () => ash.current?.dispose()
