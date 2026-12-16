@@ -189,6 +189,8 @@ function faceOf(layers: THREE.DataArrayTexture) {
 /** How a minion is drawn now: where (about the lens, and about the lamp), so far turned, its faces, its rim, how much of it has burnt. */
 export type Token = { lens: THREE.Matrix4; lamp: THREE.Matrix4; turned: number; face: number; art: number; shade: number; ink: THREE.Color; burnt: number }
 
+const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0)
+
 /** They are never more than this. */
 const MOST = 24
 
@@ -198,6 +200,8 @@ export class Tokens {
   readonly shadow: THREE.InstancedMesh
   private geo: THREE.BufferGeometry
   private n = 0
+  /** Not drawn yet: one too small to see is, with the room's first picture, for its shaders to be made by then. */
+  private isCold = true
   /** Which is which (an instance's own thing), in the order they were put. */
   private ids: number[] = []
 
@@ -220,6 +224,7 @@ export class Tokens {
     // (And an effect's own light's, which shines every way.)
     this.shadow.customDistanceMaterial = turning(new THREE.MeshDistanceMaterial())
     this.shadow.castShadow = true
+    this.mesh.onAfterRender = () => (this.isCold = false)
     for (const m of [this.mesh, this.shadow]) {
       m.frustumCulled = false
       m.matrixAutoUpdate = false
@@ -249,6 +254,10 @@ export class Tokens {
 
   /** All put: drawn so, about the lens and about the lamp. */
   done(lens: THREE.Matrix4, lamp: THREE.Matrix4) {
+    if (!this.n && this.isCold) {
+      this.n = 1
+      for (const m of [this.mesh, this.shadow]) m.setMatrixAt(0, NOWHERE)
+    }
     for (const [m, about] of [[this.mesh, lens], [this.shadow, lamp]] as const) {
       m.count = this.n
       m.visible = this.n > 0
