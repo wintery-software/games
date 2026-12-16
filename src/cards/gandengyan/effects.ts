@@ -10,7 +10,8 @@
 import * as THREE from 'three'
 
 import { FELT } from '../squareTable'
-import { WAVE_SPEED, type Look } from './acts'
+import { STAR_MS, WAVE_SPEED, type Look } from './acts'
+import { Book } from './film'
 import { Flipbook } from './flipbook'
 import { smooth } from './flight'
 import type { VfxKind } from './vfx'
@@ -18,6 +19,9 @@ import { Whirl } from './whirl'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
 const UP = V(0, 1, 0)
+const AHEAD = V(0, 0, 1)
+/** Of a paradox's picture, the part its star is in, at its middle. */
+const STAR_PART = 0.34
 const { lerp, clamp } = THREE.MathUtils
 
 /** A number from 0 to 1, the same for the same `n`. */
@@ -45,7 +49,13 @@ export type Stage = {
   play: THREE.Vector3 | null
   /** Which way play goes round, from above. */
   spin: 1 | -1
+  /** A paradox's: where its book is, facing the lens, how wide its picture is (mm), and which way right and up are on the screen; and the star of each step. */
+  stand?: { p: THREE.Vector3; q: THREE.Quaternion; span: number; right: THREE.Vector3; up: THREE.Vector3 }
+  stars?: Star[]
 }
+
+/** A star a paradox ends as: when it lands (ms from the act's start), where (that may move), and its colour. */
+export type Star = { at: number; to: () => THREE.Vector3; colour: string }
 
 /** A card an effect carries, now. */
 export type Carried = { p: THREE.Vector3; q: THREE.Quaternion; t: number; burn: number }
@@ -210,6 +220,9 @@ export class Effects {
   private pane: Pool
   /** Those simulated beforehand. */
   private books: Partial<Record<VfxKind, Flipbook>>
+  /** A paradox's book, and the one that holds them all. */
+  private book: Book
+  private bookOfAll: Book
   private wave: THREE.Mesh
   private motes: Mote[] = []
   private effects: Effect[] = []
@@ -243,12 +256,14 @@ export class Effects {
     this.limb = new Pool(new THREE.CapsuleGeometry(1, 1, 5, 10).translate(0, 0.5, 0), new THREE.MeshPhysicalMaterial({ roughness: 0.6, sheen: 1, sheenRoughness: 0.4, sheenColor: '#8b5cf6' }), 40, { solid: true })
     this.pane = new Pool(new THREE.CylinderGeometry(1, 1, 1, 6).rotateX(Math.PI / 2), new THREE.MeshPhysicalMaterial({ roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 3, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }), 6, { order: 10 })
     this.books = { tornado: new Flipbook('tornado', gl) }
+    this.book = new Book('paradox', gl)
+    this.bookOfAll = new Book('paradox-all', gl)
     this.wave = new THREE.Mesh(waveGeometry(), baize)
     this.wave.receiveShadow = true
     this.wave.frustumCulled = false
     this.wave.visible = false
     this.solid.add(this.ice.mesh, this.link.mesh, this.stone.mesh, this.limb.mesh, this.wave)
-    this.air.add(this.spark.mesh, this.rod.mesh, this.smoke.mesh, this.flame.mesh, this.pane.mesh, ...this.whirls.map((w) => w.mesh), ...Object.values(this.books).map((b) => b.group))
+    this.air.add(this.spark.mesh, this.rod.mesh, this.smoke.mesh, this.flame.mesh, this.pane.mesh, ...this.whirls.map((w) => w.mesh), ...Object.values(this.books).map((b) => b.group), this.book.mesh, this.bookOfAll.mesh)
     for (const p of this.pools) p.mesh.visible = false
     this.lamp.castShadow = true
     this.lamp.shadow.mapSize.set(512, 512)
@@ -282,11 +297,13 @@ export class Effects {
   warm(compile: () => void) {
     if (this.isWarm) return
     this.isWarm = true
-    const shown = [...this.pools.map((p) => p.mesh), ...Object.values(this.books).flatMap((b) => b.group.children), this.wave, ...this.whirls.map((w) => w.mesh)]
+    const shown = [...this.pools.map((p) => p.mesh), ...Object.values(this.books).flatMap((b) => b.group.children), this.book.mesh, this.bookOfAll.mesh, this.wave, ...this.whirls.map((w) => w.mesh)]
     const was = shown.map((m) => m.visible)
     for (const m of shown) m.visible = true
     this.lamp.visible = true
     for (const b of Object.values(this.books)) b.fetch(this.steep)
+    this.book.fetch()
+    this.bookOfAll.fetch()
     compile()
     shown.forEach((m, i) => (m.visible = was[i]))
     this.lamp.visible = false
@@ -303,6 +320,9 @@ export class Effects {
     const { colour, kind } = stage.look.vfx
     // (Its pictures are there by the time it rises: the card is shown first.)
     void this.books[kind]?.load(this.steep)
+    const book = kind === 'paradox' ? this.bookOf(stage.look) : null
+    book?.load()
+    for (const b of [this.book, this.bookOfAll]) if (b !== book && !this.effects.some((e) => e.look.vfx.kind === 'paradox' && this.bookOf(e.look) === b)) b.unload()
     // (One book's at a time on the GPU: those no longer played are let go.)
     for (const [k, b] of Object.entries(this.books)) if (k !== kind && !this.effects.some((e) => e.look.vfx.kind === k)) b.unload()
     this.effects.push({ ...stage, t0, seed: chance(t0), hit: 0, due: 0, lines: light(colour, 5), ink: light(colour, 1), glow: light(colour, 9, 0.35) })
@@ -334,6 +354,8 @@ export class Effects {
 
   clear() {
     this.effects = []
+    this.book.unload()
+    this.bookOfAll.unload()
     this.shocks = []
     this.motes = []
     this.frozen.clear()
@@ -393,6 +415,8 @@ export class Effects {
     this.time.value = (now % 600000) / 1000
     for (const p of this.pools) p.clear()
     for (const b of Object.values(this.books)) b.hide()
+    this.book.hide()
+    this.bookOfAll.hide()
     this.want.k = 0
 
     for (const e of this.effects) this.play(e, now - e.t0, dt, now, carried)
@@ -540,6 +564,7 @@ export class Effects {
     light: (...a) => this.light(...a),
     curse: (...a) => this.curse(...a),
     time: (...a) => this.wheel(...a),
+    paradox: (e, s) => this.paradox(e, s),
   }
 
   private play(e: Effect, s: number, dt: number, now: number, carried: Carried[]) {
@@ -555,6 +580,128 @@ export class Effects {
     const out: Reach[] = []
     while (e.hit < e.ends.length && s >= e.ends[e.hit].at - lead) out.push(e.ends[e.hit++])
     return out
+  }
+
+  /** How much of the picture is a paradox's book, floating before the table (0 to 1). */
+  get isBefore() {
+    let most = 0
+    for (const { look, t0 } of this.effects) {
+      const t = this.last - t0 - look.from
+      if (look.vfx.kind === 'paradox') most = Math.max(most, smooth(t / 200) * (1 - smooth((t - STAR_MS.born) / 400)))
+    }
+    return most
+  }
+
+  private bookOf(look: Look) {
+    return look.verb === 'allRules' ? this.bookOfAll : this.book
+  }
+
+  /**
+   * A paradox's book over the table; then the star it has become, or, of several rules, the stars that one parts into,
+   * each flying to its own place on the screen (Star), there as its step comes.
+   */
+  private paradox(e: Effect, s: number) {
+    const { stand, stars = [] } = e
+    if (!stand) return
+    const book = this.bookOf(e.look)
+    const isOfAll = book === this.bookOfAll
+    const t = s - e.look.from
+    const own = this.glowOf(e.look.vfx.colour)
+    const white = WHITE
+    if (!book.at(t, c1.copy(own).multiplyScalar(0.5))) return
+    const { q, span } = stand
+    const { born } = STAR_MS
+    if (t < born || !stars.length) {
+      // Out of the card as that goes: grown to its size.
+      const grown = 1 - Math.exp(-t / 75) * (1 + t / 75) * 0.45
+      const there = smooth(t / 130) * (1 - smooth((s - e.look.end) / FADE_MS))
+      // (The star it becomes is in the card's colour.)
+      const asStar = smooth((t - born + 320) / 320)
+      // (Its own light in the book, the marks on its pages, less than a star's: its light is the colour's, not white.)
+      book.put(stand.p, q, span * grown, 1, there, there * lerp(0.4, 1, asStar), isOfAll ? white : own, isOfAll ? 0 : asStar * 0.6)
+      this.lit(p1.copy(stand.p), (0.35 + 2.4 * smooth((t - born + 420) / 300)) * there, isOfAll ? white : e.ink, 190)
+      book.done()
+      return
+    }
+    const n = stars.length
+    const step = 4.5
+    const trail = 26
+    for (let k = 0; k < n; k++) {
+      const star = stars[k]
+      const colour = this.glowOf(star.colour)
+      const land = star.at - e.look.from
+      const leave = land - STAR_MS.flight
+      const to = star.to()
+      /** Where the star is `at` ms in, how large and how far round. */
+      const way = (at: number, out: THREE.Vector3) => this.starAt(e, k, n, at, leave, to, out)
+      const apart = n > 1 ? smooth((t - born) / (STAR_MS.part * 0.8)) : 1
+      const tint = c1.copy(isOfAll ? white : colour).lerp(colour, apart)
+      // (Into the pill: gone in a moment, the pill alight from it.)
+      const left = 1 - smooth((t - land) / 110)
+      if (left <= 0) continue
+      const { size, turn } = way(t, p2)
+      // The way it has just come, as the eye keeps it: the fainter the older, and none where it has stood still.
+      const was = p3.copy(p2)
+      for (let j = 1; j <= trail; j++) {
+        const past = t - j * step
+        if (past < born) break
+        const { size: s1, turn: r1 } = way(past, a1)
+        const moved = Math.min(1, a1.distanceTo(was) / (span * 0.009))
+        was.copy(a1)
+        const faint = left * 0.34 * (1 - j / (trail + 1)) ** 1.6 * moved
+        if (faint > 0.004) book.put(a1, this.turned(q, r1), span * s1 * (1 - j * 0.022), STAR_PART, 0, faint, tint, 0)
+      }
+      book.put(p2, this.turned(q, turn), span * size * (0.6 + 0.4 * left), lerp(1, STAR_PART, smooth((t - born) / 260)), left, left * lerp(1 / n, 1, apart), tint, 0.6 * (isOfAll ? apart : 1))
+      this.lit(p2, (2.75 * left) / (1 + (2 * Math.max(0, t - leave)) / STAR_MS.flight), colour, 190)
+    }
+    book.done()
+  }
+
+  /** The stars go round one another as they part, then each leaves as fast as it was going round, along an arc, the faster the nearer its place. */
+  private starAt(e: Effect, k: number, n: number, t: number, leave: number, to: THREE.Vector3, out: THREE.Vector3) {
+    const { p, span, right, up } = e.stand!
+    const { born, part, flight } = STAR_MS
+    const round = (at: number, put: THREE.Vector3) => {
+      const s = Math.max(0, at - born)
+      const r = n > 1 ? span * 0.15 * smooth(s / (part * 1.15)) : 0
+      const a = Math.PI / 2 + (k / n) * 2 * Math.PI - e.spin * 0.0042 * (s - 130 * (1 - Math.exp(-s / 130)))
+      return put.copy(p).addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r)
+    }
+    const u = clamp((t - leave) / flight, 0, 1)
+    // (Each of several a smaller one.)
+    const whole = n > 1 ? lerp(1, 0.72, smooth((t - born) / part)) : 1
+    if (u <= 0) {
+      round(t, out)
+      return { size: whole, turn: 0 }
+    }
+    const from = round(leave, b0)
+    round(leave + 1, b1).sub(from)
+    // Slow at first, and there at its fastest.
+    const g = 0.5 * u + 0.5 * u * u * u
+    const far = b2.copy(to).sub(from).length()
+    const side = n > 1 ? (k % 2 ? 1 : -1) : e.spin
+    b1.multiplyScalar(flight / 1.5).add(from)
+    b3.copy(to).addScaledVector(up, -far * 0.42).addScaledVector(right, side * far * 0.34)
+    const v = 1 - g
+    out
+      .set(0, 0, 0)
+      .addScaledVector(from, v * v * v)
+      .addScaledVector(b1, 3 * v * v * g)
+      .addScaledVector(b3, 3 * v * g * g)
+      .addScaledVector(to, g * g * g)
+    return { size: whole * lerp(1, 0.42, smooth(u)), turn: side * -5 * u * u }
+  }
+
+  private turned(q: THREE.Quaternion, turn: number) {
+    return q0.setFromAxisAngle(AHEAD, turn).premultiply(q)
+  }
+
+  /** A colour as a light: as deep as it is, its brightest part 1. */
+  private glowOf(colour: string) {
+    const c = new THREE.Color(colour)
+    const most = Math.max(c.r, c.g, c.b)
+    // (A pale one deeper: in light it would be white.)
+    return c.setRGB((c.r / most) ** 1.8, (c.g / most) ** 1.8, (c.b / most) ** 1.8)
   }
 
   private tornado(e: Effect, s: number, env: number, _rise: number, _dt: number, _now: number, _carried: Carried[] = []) {
@@ -1124,6 +1271,8 @@ export class Effects {
     this.lamp.dispose()
     for (const w of this.whirls) w.dispose()
     for (const b of Object.values(this.books)) b.dispose()
+    this.book.dispose()
+    this.bookOfAll.dispose()
   }
 }
 
@@ -1139,6 +1288,10 @@ const p1 = V()
 const p2 = V()
 const p3 = V()
 const a1 = V()
+const b0 = V()
+const b1 = V()
+const b2 = V()
+const b3 = V()
 const a2 = V()
 const s1 = V()
 const c1 = new THREE.Color()

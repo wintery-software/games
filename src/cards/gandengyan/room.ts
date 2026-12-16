@@ -19,9 +19,9 @@ import { FELT, FRAME_TOP, buildSquareTable } from '../squareTable'
 import { layPlays, PLAY_ROW, PLAY_STEP, extent, type Area, type Lain } from './quarters'
 import { gandengyanTuning } from './tuning'
 import { DECK_SIZE, isSkill, type EventKind, type Piece, type Snap, type TableEvent } from './game'
-import { SKILLS, SKILL_KEYS } from './skills'
+import { SKILLS, SKILL_KEYS, type SkillKey } from './skills'
 import { BOMB_LAND_MS, LEAVE_MS, SHOW_MS, WAVE_SPEED, nextAct, type Act, type Look, type Show } from './acts'
-import { Effects, type Carried, type Reach } from './effects'
+import { Effects, type Carried, type Reach, type Stage } from './effects'
 import { HAND_OVER, flyAt, smooth, styleOf, type Flight } from './flight'
 import { burning } from './burn'
 import { MINIONS, MINION_ART, RARITY_INK, SKILL_FACES } from './art'
@@ -202,6 +202,8 @@ const PASSED_MS = 80
 const burntAt = (t: number) => smooth((t - 0.26) / 0.34)
 /** At most this many cards burn at once. */
 const BURNING = 4
+/** A paradox's book: so high over the table (mm); its film's picture as wide as this much of the table's width, and no wider than this much of the picture's height; and so much of that over the table's middle. */
+const BOOK = { high: 170, wide: 1.38, tall: 0.95, up: 0.05 }
 /** How long a card put on the table, or taken up, takes to turn to a minion or back (ms). */
 const TURN_MS = 380
 
@@ -210,6 +212,8 @@ export type GandengyanRoomOptions = {
   trapAt?: (seat: number) => Spot | null
   /** Where the page shows the turn's clock, and half of how wide it is (null: it does not now): see setClock. */
   clockAt?: () => (Spot & { r: number }) | null
+  /** Where the page tells this card's rule, or will once it is in force (CSS px). */
+  ruleAt?: (skill: SkillKey) => Spot | null
   /** The parts of the picture the page covers over the table (the others' tags), for the plays to keep clear of (CSS px). */
   covers?: () => { left: number; right: number; top: number; bottom: number }[]
   /**
@@ -1351,9 +1355,41 @@ export class GandengyanRoom {
         deck: new THREE.Vector3(this.plan.deck[0], 20, this.plan.deck[1]),
         play: led && led !== 'pass' ? this.playAt(lead) : null,
         spin: (this.snap?.dir ?? 1) === 1 ? -1 : 1,
+        ...(look.vfx.kind === 'paradox' ? this.bookOf(a, look, ends) : {}),
       },
       now,
     )
+  }
+
+  /** Where a paradox's book is, as large as the picture has room for, a little over the table's middle; and where the star of each of its steps goes. */
+  private bookOf(a: Act, look: Look, ends: Reach[]): Pick<Stage, 'stand' | 'stars'> {
+    const { h } = this.size
+    const q = this.camera.quaternion.clone()
+    const axis = new THREE.Vector3(0, 0, -1).applyQuaternion(q)
+    // (As far off as something a hand's breadth over the table.)
+    const depth = new THREE.Vector3(0, BOOK.high, this.centre.z).sub(this.camera.position).dot(axis)
+    const perPx = (2 * depth * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)) / h
+    const span = Math.min(this.band.w * BOOK.wide, h * BOOK.tall)
+    const y = Math.max(span * 0.3, this.centre.y - h * BOOK.up)
+    const made = a.steps.filter((s) => s.at >= look.first)
+    return {
+      stand: { p: this.atScreen(this.centre.x, y, depth), q, span: span * perPx, right: new THREE.Vector3(1, 0, 0).applyQuaternion(q), up: new THREE.Vector3(0, 1, 0).applyQuaternion(q) },
+      stars: made.map(({ e, at }, k) => {
+        // (The rule put in force last, this step's.)
+        const rule = e.kind === 'effect' ? e.snap.inForce?.at(-1) : undefined
+        const end = ends[Math.min(k, ends.length - 1)]?.p
+        return {
+          at,
+          colour: SKILLS[rule ?? look.skill].vfx.colour,
+          to: () => {
+            const spot = rule && this.o.ruleAt?.(rule)
+            if (spot) return this.atScreen(spot.x, spot.y, depth)
+            if (end) return end.clone()
+            return this.atScreen(this.centre.x, -20, depth)
+          },
+        }
+      }),
+    }
   }
 
   /** Where a card that is discarded goes out of sight: where it lies; out of a hand, a little way over the table. */
@@ -1611,6 +1647,7 @@ export class GandengyanRoom {
       const shake = this.fx.shudder(now)
       if (shake) this.camera.position.add(shake)
       this.sync(now)
+      this.post.shade = 1 - this.fx.isBefore
       this.post.render()
       this.dirty = false
       if (shake) {

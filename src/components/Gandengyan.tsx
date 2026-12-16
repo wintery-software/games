@@ -14,7 +14,7 @@ import { CardFan, TrapMark } from '@/components/HeldCount'
 import GandengyanStage, { FACE_W, faceBox, SkillFace, type StageHandle } from '@/components/GandengyanStage'
 import GameBase from '@/components/GameBase'
 import { RecentSkills } from '@/components/RecentSkills'
-import { Rules, rulesOf } from '@/components/GandengyanRules'
+import { litBy, Rules, rulesOf, ruleSpot, type Lit } from '@/components/GandengyanRules'
 import { Pop } from '@/components/Pop'
 import { useReconnecting } from '@/components/status'
 import { LeaveTableDialog, TableRefusalDialog, useFindTable, useTableCode, type TableRefusal } from '@/components/CardTableOnline'
@@ -28,7 +28,7 @@ import { placeOf, type GandengyanRoom, type Place, type Spot } from '@/cards/gan
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/gandengyan/net'
 import { BASE, BOARD, CAP, SEATS, SECRETS, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Snap, type TableEvent } from '@/cards/gandengyan/game'
-import { ENERGY_MAX, showSkills, SKILL_KEYS, SKILLS } from '@/cards/gandengyan/skills'
+import { ENERGY_MAX, showSkills, SKILL_KEYS, SKILLS, type SkillKey } from '@/cards/gandengyan/skills'
 import { gandengyanOnline } from '@/cards/gandengyan/online'
 import { CLAIMS, START } from '@/cards/chips'
 import type { Card } from '@/cards/deck'
@@ -357,6 +357,10 @@ export default function Gandengyan() {
     const b = clockShown ? clockSpot.current?.getBoundingClientRect() : null
     return b ? { x: b.x + b.width / 2, y: b.y + b.height / 2, r: b.width / 2 } : null
   }
+  /** Where a rule is told, or will be: a paradox's star flies there. */
+  const ruleRow = useRef<HTMLDivElement>(null)
+  const [lit, setLit] = useState<Lit | null>(null)
+  const ruleAt = (skill: SkillKey) => ruleSpot(ruleRow.current, skill)
   /** The pictures of the cards played last (px). */
   const tile = narrow || sideways ? 36 : 52
   const nameOf = (s: number) => (s === seat ? '你' : info?.players[s]?.name || '机器人')
@@ -382,6 +386,7 @@ export default function Gandengyan() {
   const covers = () => [...tags.current.values()].map((el) => el.getBoundingClientRect())
   const onStep = (e: TableEvent) => {
     setSnap(e.snap)
+    setLit((was) => litBy(e, was))
     if (e.kind === 'deal' || e.kind === 'clear') cheered.current = false
     else if (e.kind === 'settle' && !cheered.current && seat >= 0 && (e.snap.result?.deltas[seat] ?? 0) > 0) {
       cheered.current = true
@@ -640,23 +645,27 @@ export default function Gandengyan() {
 
   /** The player's own traps, one on its way to be laid not counted till it is there. */
   const myTraps = (snap?.secrets[seat]?.length ?? 0) - (laying === seat && seat >= 0 ? 1 : 0)
-  /** The rules in force, in the room's bar: on a narrow screen, or held sideways, more than have room behind how many they are. */
+  /** The rules in force, in the room's bar: on a narrow screen, or held sideways, in their marks, more than have room behind how many they are. */
   const rules = live ? rulesOf(snap) : []
   /** What the stakes are times, for the whole table: before the rules, as wide whatever it says. */
   const times = live && snap && snap.times > 1 ? Math.min(snap.times, CAP) : null
   const rulePills = (
-    <div className="flex items-center gap-2">
-      <Pop on={times !== null} isWide>
+    <div className={`flex items-center gap-2 ${sideways ? 'flex-col' : ''}`}>
+      <Pop on={times !== null} isWide={!sideways} isTall={sideways}>
         <Pill className="!h-12 w-11 justify-center !px-0 !text-[14px] tabular-nums" aria-label={`${times} 倍`}>
           <Reel value={times ?? 1} format={(n) => `×${n}`} />
         </Pill>
       </Pop>
       <Rules
-      rules={rules}
-      room={narrow || sideways ? (times === null ? 1 : 0) : Infinity}
-      onHold={(skill, e) => hold.down(-1 - SKILL_KEYS.indexOf(skill), e.clientX, e.clientY)}
-      onMove={(e) => hold.move(e.clientX, e.clientY)}
-      onLet={() => hold.up()}
+        ref={ruleRow}
+        rules={rules}
+        lit={lit}
+        telling={sideways ? 'lying' : narrow ? 'upright' : 'words'}
+        room={sideways ? (times === null ? 2 : 0) : narrow ? (times === null ? 4 : 2) : Infinity}
+        kept={sideways ? 0 : times === null ? 2 : 1}
+        onHold={(skill, e) => hold.down(-1 - SKILL_KEYS.indexOf(skill), e.clientX, e.clientY)}
+        onMove={(e) => hold.move(e.clientX, e.clientY)}
+        onLet={() => hold.up()}
       />
     </div>
   )
@@ -830,6 +839,7 @@ export default function Gandengyan() {
           facesIn={facesIn}
           trapAt={trapAt}
           clockAt={clockAt}
+          ruleAt={ruleAt}
           covers={covers}
           onReady={onReady}
           onStep={onStep}

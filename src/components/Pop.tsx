@@ -8,9 +8,9 @@ const OUT_MS = 300
 /**
  * Something that comes out of a point, grown to its size, while it is `on`, and shrinks away into it once it is not
  * (what it held last still in it): quick, from wherever it is by then. Its place is the parent's to say; `isWide`, in a
- * row: as wide as it is by then, the others making way.
+ * row: as wide as it is by then, the others making way; `isTall`, in a column: as high.
  */
-export function Pop({ on, isWide = false, children, onGone }: { on: boolean; isWide?: boolean; children: ReactNode; onGone?: () => void }) {
+export function Pop({ on, isWide = false, isTall = false, children, onGone }: { on: boolean; isWide?: boolean; isTall?: boolean; children: ReactNode; onGone?: () => void }) {
   const [isThere, setIsThere] = useState(on)
   if (on && !isThere) setIsThere(true)
   const last = useRef(children)
@@ -19,6 +19,7 @@ export function Pop({ on, isWide = false, children, onGone }: { on: boolean; isW
     <Popped
       on={on}
       isWide={isWide}
+      isTall={isTall}
       onGone={() => {
         setIsThere(false)
         onGone?.()
@@ -29,13 +30,14 @@ export function Pop({ on, isWide = false, children, onGone }: { on: boolean; isW
   ) : null
 }
 
-function Popped({ on, isWide, children, onGone }: { on: boolean; isWide: boolean; children: ReactNode; onGone: () => void }) {
+function Popped({ on, isWide, isTall, children, onGone }: { on: boolean; isWide: boolean; isTall: boolean; children: ReactNode; onGone: () => void }) {
   const box = useRef<HTMLDivElement>(null)
   const ref = useRef<HTMLDivElement>(null)
   const to = on ? 1 : 0
   const ms = on ? IN_MS : OUT_MS
   useSettle(ref, to, ms, (v) => ({ transform: v === 1 ? 'none' : `scale(${Math.max(0.001, v)})`, opacity: String(Math.min(1, Math.max(0, v * 2))) }), { from: 0, onRest: () => !on && onGone() })
-  useSettle(box, to, ms, (v) => (isWide ? { maxWidth: v === 1 ? 'none' : `${Math.max(0, v) * (ref.current?.offsetWidth ?? 0)}px` } : {}), { from: 0 })
+  const most = (v: number, full = 0) => (v === 1 ? 'none' : `${Math.max(0, v) * full}px`)
+  useSettle(box, to, ms, (v) => (isWide ? { maxWidth: most(v, ref.current?.offsetWidth) } : isTall ? { maxHeight: most(v, ref.current?.offsetHeight) } : {}), { from: 0 })
   return (
     <div ref={box} className="flex">
       <div ref={ref} className="flex shrink-0">

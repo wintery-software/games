@@ -8,7 +8,7 @@ import { SKILLS } from './skills'
 import type { VfxKind } from './vfx'
 
 /** How far into its recording each kind's blow is (ms): it comes with the effect's first step. A minion's too, as it lands. */
-const VFX_BLOW_MS: Record<VfxKind, number> = { tornado: 550, frost: 400, fire: 280, lightning: 120, shadow: 400, light: 40, curse: 180, time: 300 }
+const VFX_BLOW_MS: Record<VfxKind, number> = { tornado: 550, frost: 400, fire: 280, lightning: 120, shadow: 400, light: 40, curse: 180, time: 300, paradox: 300 }
 const LAND_LEAD = 140
 /** The chimes of a trap's crystal are heard this long into their recording; the stone is at its brightest this long after it starts to light (ms). */
 const CHIME_MS = 97

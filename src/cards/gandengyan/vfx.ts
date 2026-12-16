@@ -11,9 +11,11 @@
  * - shadow: smoke and a dark hand that lifts what it carries and draws it along.
  * - light: a beam, a pane, a shield or a crack of hard white light.
  * - curse: a sigil of the curse's colour flares under the target, mist and chains rising from it.
- * - time: a clock face and glyphs that wheel round the table, and fold into a ring while the rule lasts.
+ * - time: a clock face and glyphs that wheel round the table, and fold into a ring as the rule starts.
+ * - paradox: a book opens, riffles to its last page, shuts and falls in on itself into a star, which flies to where the page
+ *   tells the rule, and makes it there as it lands; more rules than one, a star for each, one after another.
  */
-export type VfxKind = 'tornado' | 'frost' | 'fire' | 'lightning' | 'shadow' | 'light' | 'curse' | 'time'
+export type VfxKind = 'tornado' | 'frost' | 'fire' | 'lightning' | 'shadow' | 'light' | 'curse' | 'time' | 'paradox'
 
 export type Vfx = {
   kind: VfxKind

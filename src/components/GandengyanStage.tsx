@@ -183,7 +183,7 @@ export type StageHandle = {
   room: GandengyanRoom | null
 }
 
-type Insets = Pick<GandengyanRoomOptions, 'top' | 'bottom' | 'left' | 'right' | 'handLeft' | 'handRight' | 'tilt' | 'trapAt' | 'clockAt' | 'covers'>
+type Insets = Pick<GandengyanRoomOptions, 'top' | 'bottom' | 'left' | 'right' | 'handLeft' | 'handRight' | 'tilt' | 'trapAt' | 'clockAt' | 'ruleAt' | 'covers'>
 
 type Props = Insets & {
   ref?: Ref<StageHandle>
@@ -215,7 +215,7 @@ type Props = Insets & {
   children?: ReactNode
 }
 
-export default function GandengyanStage({ ref, seat, sound = true, still, timeScale = 1, nameOf = () => '机器人', facesIn, trapAt, clockAt, covers, onReady, onStep, onIdle, onShowing, spellTo, onShown, onLaying, onLayout, onFrame, touch, children, ...insets }: Props) {
+export default function GandengyanStage({ ref, seat, sound = true, still, timeScale = 1, nameOf = () => '机器人', facesIn, trapAt, clockAt, ruleAt, covers, onReady, onStep, onIdle, onShowing, spellTo, onShown, onLaying, onLayout, onFrame, touch, children, ...insets }: Props) {
   const room = useRef<GandengyanRoom | null>(null)
   const [snap, setSnap] = useState<Snap | null>(null)
   /** The table as it was before the step shown last (to tell what it did). */
@@ -431,6 +431,7 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
           shownAt={shownAt}
           trapAt={trapAt}
           clockAt={clockAt}
+          ruleAt={ruleAt}
           covers={covers}
           onLayout={onLayout}
           onFrame={() => {

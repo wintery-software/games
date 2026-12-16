@@ -33,6 +33,11 @@ const RISE_MS = 300
  */
 export const ALARM_MS = { grow: 380, hold: 1000, shrink: 360 }
 const ALARM_ALL_MS = ALARM_MS.grow + ALARM_MS.hold + ALARM_MS.shrink
+/**
+ * A paradox's book (film.ts), from its start (ms): shut, it has fallen in into a star, which sets out; that lands so much
+ * later. Of more than one, they part first, and go one after another.
+ */
+export const STAR_MS = { born: 2460, flight: 780, part: 420, apart: 210 }
 /** With no motion wanted (prefers-reduced-motion): the alarm just there, then the card. */
 export const ALARM_PLAIN_MS = 700
 const SHOW_PLAIN_MS = 1200
@@ -184,12 +189,18 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
   let end = first + D * 0.6
   let doing: Doing = 'mark'
   let k = 0
+  // (Each star lands with its step.)
+  const stars = vfx.kind === 'paradox' ? made.length : 0
   // Cards to one player follow close on one another; to several, each player's is seen on its way.
   const apart = D * (new Set(made.filter((s) => s.kind === 'draw').map((s) => s.note!.seat)).size > 1 ? 0.32 : 0.14)
   for (const s of made) {
     let at: number
     if (s.kind === 'die') at = steps.at(-1)!.at + DIE_MS
-    else if (s.kind === 'hit') {
+    else if (stars) {
+      doing = s.kind === 'hit' ? 'strike' : s.kind === 'effect' || s.kind === 'reveal' || s.kind === 'pass' ? 'mark' : 'carry'
+      at = from + STAR_MS.born + (stars > 1 ? STAR_MS.part : 0) + k++ * STAR_MS.apart + STAR_MS.flight
+      end = at + (doing === 'carry' ? flight : 0)
+    } else if (s.kind === 'hit') {
       doing = 'strike'
       at = first + D * 0.3 + k++ * Math.min(170, D * 0.14)
       end = at + D * 0.25

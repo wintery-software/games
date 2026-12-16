@@ -4,6 +4,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
 import CardBuilder, { dataLine, Face } from '@/components/CardBuilder'
+import { litBy, Rules, rulesOf, ruleSpot, type InForce, type Lit } from '@/components/GandengyanRules'
 import { isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import GandengyanStage, { type StageHandle } from '@/components/GandengyanStage'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
@@ -11,6 +12,7 @@ import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { BLANK, DESIGNS, designText, type Design } from '@/cards/gandengyan/design'
+import type { TableEvent } from '@/cards/gandengyan/game'
 import { dummyInfo, preview } from '@/cards/gandengyan/preview'
 import { SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type SkillInfo, type SkillKey, type SkillKind } from '@/cards/gandengyan/skills'
 import type { VfxKind } from '@/cards/gandengyan/vfx'
@@ -27,6 +29,8 @@ const SPEEDS = ['1', '0.5', '0.25'] as const
 const KINDS: (SkillKind | 'all')[] = ['all', 'spell', 'minion', 'secret']
 /** Between the preview's controls and the hand under them, or the table beside them (CSS px). */
 const CONTROLS_GAP = 10
+/** What the rules at the preview's top take of it (CSS px). */
+const RULES_H = 68
 /** How long the table stands before the card is cast (ms). */
 const LEAD_IN_MS = 600
 
@@ -83,6 +87,20 @@ export default function CardManager() {
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>('1')
   const stage = useRef<StageHandle>(null)
   const timer = useRef(0)
+  const [rules, setRules] = useState<InForce[]>([])
+  const [lit, setLit] = useState<Lit | null>(null)
+  const ruleRow = useRef<HTMLDivElement>(null)
+  const table = useRef<HTMLElement>(null)
+  /** Where a rule is told, or will be: a paradox's star flies there. */
+  const ruleAt = (skill: SkillKey) => {
+    const spot = ruleSpot(ruleRow.current, skill)
+    const box = table.current?.getBoundingClientRect()
+    return spot && box ? { x: spot.x - box.x, y: spot.y - box.y } : null
+  }
+  const onStep = (e: TableEvent) => {
+    setRules(rulesOf(e.snap))
+    setLit((was) => litBy(e, was))
+  }
   const controls = useRef<HTMLDivElement>(null)
   const [handHeight, setHandHeight] = useState(0)
   const sideways = useLandscapePhone()
@@ -142,6 +160,8 @@ export default function CardManager() {
       setSeat(p.caster)
       st.room.setSeat(p.caster)
       st.show(p.start)
+      setRules(rulesOf(p.start))
+      setLit(null)
       timer.current = window.setTimeout(() => st.play(p.events), LEAD_IN_MS / Number(speed))
     } catch {
       setError('这张卡无法演示')
@@ -161,8 +181,12 @@ export default function CardManager() {
       {/* The card at work over the page, filling the screen as the game does, its controls over the hand; held sideways,
           at the right. It is there only while it is seen, so the page under it scrolls with no table in the way. */}
       {isPlaying && (
-        <section className="fixed inset-x-0 top-(--bar) bottom-0 z-10 overflow-hidden bg-black">
-          <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} bottom={() => (isLandscapePhone() ? 0 : (controls.current?.offsetHeight ?? 0) + CONTROLS_GAP)} right={() => (isLandscapePhone() ? (controls.current?.offsetWidth ?? 0) : 0)} handRight={() => (isLandscapePhone() ? (controls.current?.offsetWidth ?? 0) : 0)} onLayout={setHandHeight} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} />
+        <section ref={table} className="fixed inset-x-0 top-(--bar) bottom-0 z-10 overflow-hidden bg-black">
+          <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} bottom={() => (isLandscapePhone() ? 0 : (controls.current?.offsetHeight ?? 0) + CONTROLS_GAP)} right={() => (isLandscapePhone() ? (controls.current?.offsetWidth ?? 0) : 0)} handRight={() => (isLandscapePhone() ? (controls.current?.offsetWidth ?? 0) : 0)} onLayout={setHandHeight} top={RULES_H} ruleAt={ruleAt} onStep={onStep} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} />
+          {/* The rules in force, where a room's bar has them. */}
+          <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
+            <Rules ref={ruleRow} rules={rules} lit={lit} telling="upright" room={Infinity} />
+          </div>
           <div
             ref={controls}
             className="absolute inset-x-0 flex flex-wrap items-center justify-center gap-3 px-4 landscape-phone:inset-y-0 landscape-phone:left-auto landscape-phone:flex-col landscape-phone:flex-nowrap landscape-phone:pr-[max(16px,env(safe-area-inset-right))]"

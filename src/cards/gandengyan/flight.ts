@@ -41,7 +41,7 @@ export function styleOf(kind: VfxKind, doing: 'give' | 'draw' | 'discard', isSwa
   if (kind === 'tornado') return 'whirl'
   if (isSwap) return 'stream'
   if (doing === 'discard') return kind === 'fire' ? 'burn' : 'arc'
-  return ({ lightning: 'spark', curse: 'drag', shadow: 'sway', frost: 'arc', fire: 'stream', light: 'arc', time: 'stream' } as const)[kind]
+  return ({ lightning: 'spark', curse: 'drag', shadow: 'sway', frost: 'arc', fire: 'stream', light: 'arc', time: 'stream', paradox: 'stream' } as const)[kind]
 }
 
 type Pose = { p: THREE.Vector3; q: THREE.Quaternion; s: number }

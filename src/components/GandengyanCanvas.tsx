@@ -17,6 +17,7 @@ type Props = {
   shownAt?: GandengyanRoomOptions['shownAt']
   trapAt?: GandengyanRoomOptions['trapAt']
   clockAt?: GandengyanRoomOptions['clockAt']
+  ruleAt?: GandengyanRoomOptions['ruleAt']
   covers?: GandengyanRoomOptions['covers']
   /** The hand's height on the screen changed (CSS px). */
   onLayout?: (handHeight: number) => void
@@ -37,12 +38,12 @@ type Props = {
 }
 
 /** The gan deng yan table's camera picture, filling its box. */
-export default function GandengyanCanvas({ still, sound = true, onReady, onStep, onIdle, onAct, onShow, shownAt, trapAt, clockAt, covers, onLayout, onFrame, label, className = '', seat, top, bottom, left, right, handLeft, handRight, tilt, paused = false }: Props) {
-  const handlers = useRef({ onStep, onIdle, onAct, onShow, shownAt, trapAt, clockAt, covers, onLayout, onFrame })
-  handlers.current = { onStep, onIdle, onAct, onShow, shownAt, trapAt, clockAt, covers, onLayout, onFrame }
+export default function GandengyanCanvas({ still, sound = true, onReady, onStep, onIdle, onAct, onShow, shownAt, trapAt, clockAt, ruleAt, covers, onLayout, onFrame, label, className = '', seat, top, bottom, left, right, handLeft, handRight, tilt, paused = false }: Props) {
+  const handlers = useRef({ onStep, onIdle, onAct, onShow, shownAt, trapAt, clockAt, ruleAt, covers, onLayout, onFrame })
+  handlers.current = { onStep, onIdle, onAct, onShow, shownAt, trapAt, clockAt, ruleAt, covers, onLayout, onFrame }
   const { ref, scene } = useSceneCanvas(
     (canvas) =>
-      new GandengyanRoom(canvas, { still, seat, top, bottom, left, right, handLeft, handRight, tilt, sound, onLayout: (h) => handlers.current.onLayout?.(h), onFrame: () => handlers.current.onFrame?.(), onStep: (e) => handlers.current.onStep?.(e), onIdle: () => handlers.current.onIdle?.(), onAct: (a) => handlers.current.onAct?.(a), onShow: (...s) => handlers.current.onShow?.(...s), shownAt: (now) => handlers.current.shownAt?.(now) ?? null, trapAt: (s) => handlers.current.trapAt?.(s) ?? null, clockAt: () => handlers.current.clockAt?.() ?? null, covers: () => handlers.current.covers?.() ?? [] }),
+      new GandengyanRoom(canvas, { still, seat, top, bottom, left, right, handLeft, handRight, tilt, sound, onLayout: (h) => handlers.current.onLayout?.(h), onFrame: () => handlers.current.onFrame?.(), onStep: (e) => handlers.current.onStep?.(e), onIdle: () => handlers.current.onIdle?.(), onAct: (a) => handlers.current.onAct?.(a), onShow: (...s) => handlers.current.onShow?.(...s), shownAt: (now) => handlers.current.shownAt?.(now) ?? null, trapAt: (s) => handlers.current.trapAt?.(s) ?? null, clockAt: () => handlers.current.clockAt?.() ?? null, ruleAt: (k) => handlers.current.ruleAt?.(k) ?? null, covers: () => handlers.current.covers?.() ?? [] }),
     (room) => room.dispose(),
     paused,
     (room) => {

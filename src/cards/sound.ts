@@ -266,8 +266,9 @@ export function bombSound(inMs = 0) {
 }
 
 /** A skill card's effect (gan deng yan's vfx kinds): a rise, a strike and a tail, recorded and layered, in `inMs` ms (as it rises). */
-export function vfxSound(kind: 'tornado' | 'frost' | 'fire' | 'lightning' | 'shadow' | 'light' | 'curse' | 'time', inMs = 0) {
-  play(`vfx-${kind}`, 0.8, inMs)
+export function vfxSound(kind: 'tornado' | 'frost' | 'fire' | 'lightning' | 'shadow' | 'light' | 'curse' | 'time' | 'paradox', inMs = 0) {
+  // (A paradox has none of its own yet.)
+  play(`vfx-${kind === 'paradox' ? 'time' : kind}`, 0.8, inMs)
 }
 
 /** A card flown out of a player's place to be shown: a short rush of air, in `inMs` ms. */
