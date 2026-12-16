@@ -1,10 +1,11 @@
 // What a gan deng yan table is heard doing: each act's sounds, timed to its moments (acts.ts), and each step's.
 // The game and the card manager both play the table through these.
 
-import { bidSound, bombSound, minionLandSound, skillSound, trapBannerSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
-import { ALARM_MS, BOMB_LAND_MS, LAID_MS, type Act } from './acts'
+import { bombSound, cardEffectSound, loadCardSounds, minionDieSound, minionHitSound, minionLandSound, trapBannerSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
+import { ALARM_MS, BOMB_LAND_MS, LAID_MS, STAR_MS, type Act } from './acts'
 import type { TableEvent } from './game'
-import { SKILLS } from './skills'
+import { ALL_RULES } from './ability'
+import { SKILL_KEYS, SKILLS } from './skills'
 import type { VfxKind } from './vfx'
 
 /** How far into its recording each kind's blow is (ms): it comes with the effect's first step. A minion's too, as it lands. */
@@ -13,6 +14,12 @@ const LAND_LEAD = 140
 /** The chimes of a trap's crystal are heard this long into their recording; the stone is at its brightest this long after it starts to light (ms). */
 const CHIME_MS = 97
 const LIT_MS = 60
+
+// A paradox's own recordings: its book (opened, riffled, shut, fallen in), and each star it parts into (setting out, landing),
+// one for each rule it puts in force.
+loadCardSounds(
+  SKILL_KEYS.filter((k) => SKILLS[k].vfx.kind === 'paradox').flatMap((k) => [`${k}-book`, ...Array.from({ length: SKILLS[k].verb === 'allRules' ? ALL_RULES.length : 1 }, (_, i) => `${k}-star-${i + 1}`)]),
+)
 
 /**
  * An act's sounds, as it starts: a trap's banner and snap, a trap laid, a minion's landing, its effect as it strikes.
@@ -33,20 +40,26 @@ export function actSound(a: Act, still: boolean, rate = 1) {
     trapSetSound(at(LAID_MS.pop))
     trapGemSound(Math.max(0, at(LAID_MS.pop + LIT_MS) - CHIME_MS))
   }
-  // Each effect in its kind's recording, its blow with the effect's.
-  if (a.look) vfxSound(a.look.vfx.kind, Math.max(at(a.look.from - 250), at(a.look.first) - VFX_BLOW_MS[a.look.vfx.kind]))
+  // A paradox's book in its card's own recording, from the film's start; each star from where it sets out, landing as it lands.
+  if (a.look?.vfx.kind === 'paradox') {
+    const { look } = a
+    cardEffectSound(`${look.skill}-book`, at(look.from))
+    const lands = a.steps.filter((s) => s.at >= look.first && s.at <= look.end).map((s) => s.at)
+    lands.forEach((land, i) => cardEffectSound(`${look.skill}-star-${i + 1}`, at(land - STAR_MS.flight)))
+  }
+  // Each other effect in its kind's recording, its blow with the effect's.
+  else if (a.look) vfxSound(a.look.vfx.kind, Math.max(at(a.look.from - 250), at(a.look.first) - VFX_BLOW_MS[a.look.vfx.kind]))
 }
 
-/** A step's sound, as it is played: a pass, a trap laid or sprung, a bomb landing, a minion struck or gone. */
+/** A step's sound, as it is played: a trap laid or sprung, a bomb landing, a minion struck or gone. */
 export function stepSound(e: TableEvent, still: boolean, rate = 1) {
   const p = e.note ? e.snap.played[e.note.seat] : null
-  if (e.kind === 'pass' || e.kind === 'skip') bidSound(0)
-  else if (e.kind === 'hide' && still) {
+  if (e.kind === 'hide' && still) {
     trapSetSound()
     trapGemSound()
   }
   else if (e.kind === 'reveal' && e.note?.by !== undefined) trapSound()
   else if (e.kind === 'play' && p && p !== 'pass' && p.combo.kind === 'bomb') bombSound(still ? 0 : BOMB_LAND_MS / rate)
-  else if (e.kind === 'hit') skillSound('hit')
-  else if (e.kind === 'die') skillSound('die')
+  else if (e.kind === 'hit') minionHitSound()
+  else if (e.kind === 'die') minionDieSound()
 }

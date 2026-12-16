@@ -24,6 +24,7 @@ import { RARITY_NAME, SKILL_KIND_NAME, SKILLS, type SkillKey } from '@/cards/gan
 import { Ash } from '@/shared/ash'
 import { Gem } from '@/shared/gem'
 import { atBox, boxOf, falling, framesOf, near, settling, showing, stateOf, type Box, type State, type Way } from '@/shared/motion'
+import { setTame } from '@/cards/sound'
 
 /** A skill card shown large over the table: its width at most, and what its caption takes over it (CSS px). */
 export const FACE_W = 200
@@ -269,6 +270,11 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
     },
   }))
   useEffect(() => room.current?.setTimeScale(timeScale), [timeScale])
+  // Gan deng yan's table has no sharp sound (the user's ear): every high softened while it is there.
+  useEffect(() => {
+    setTame(true)
+    return () => setTame(false)
+  }, [])
 
   const area = () => {
     if (facesIn) return facesIn()
