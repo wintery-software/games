@@ -24,8 +24,9 @@ import { seeded } from '@/shared/random'
 import { type RenderingKey, type SceneParts, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { compileFor, quiet } from '@/shared/warm'
 import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, lavaLevel, readLevel, standing, turned } from './game'
-import { ALL_IN_S, type Breakup, LOOSE_S, STONES, TORN_DEPTH, keepHaze, loadBreakup, loadSmash } from './breakup'
+import { ALL_IN_S, Breakup, CRUMBLE_DEPTH, CRUMBLE_S, LOOSE_S, STONES, TORN_DEPTH, keepHaze, loadBreakup, loadPart } from './breakup'
 import { chosenSkin } from './chosen'
+import { Dust, type DustKind } from './dust'
 import { LavaMaterial, lavaMaps } from './lava'
 import { LEVELS } from './levels'
 import { MOTES_LOOP_S, makeMotes } from './motes'
@@ -51,11 +52,13 @@ const FOOT_Y = -10 * CELL
 const ISO_ELEVATION_RAD = Math.asin(1 / Math.sqrt(3))
 /** How far the camera stands from the board's middle (no perspective: only so that all of it is in front). */
 const CAMERA_DISTANCE = 20000
-/** The little cubes a cracked column breaks into: their side, and the most there are at once. */
+/** The chips off a column hit: how wide (mm), and the most there are at once. */
 const SHARD = 44
-const SHARDS_MAX = 3000
+const SHARDS_MAX = 200
 /** How fast what falls loose speeds up (mm/s²). */
 const SHARD_GRAVITY = CELL * 22
+/** A brittle column's dust: chalk. */
+const BRITTLE_DUST = '#eee4d4'
 /** How long a brittle column's pieces are seen. */
 const SMASH_MS = 1000
 /** A level won: how long what lay on a column takes into the black hole. */
@@ -111,8 +114,31 @@ const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t 
 /** How far over where it comes down a spring throws the head (cells). */
 const HOP_OVER = 0.6
 
+/** A chip of stone: a lump with no two sides alike, flat where it broke. */
+function chipShape() {
+  const g = new THREE.IcosahedronGeometry(SHARD / 2, 0)
+  const at = g.attributes.position
+  const rnd = seeded(7)
+  const far = new Map<string, number>()
+  for (let i = 0; i < at.count; i++) {
+    const key = [at.getX(i), at.getY(i), at.getZ(i)].map((v) => Math.round(v)).join()
+    if (!far.has(key)) far.set(key, 0.55 + rnd() * 0.6)
+    const k = far.get(key)!
+    at.setXYZ(i, at.getX(i) * k, at.getY(i) * k * 0.7, at.getZ(i) * k)
+  }
+  g.computeVertexNormals()
+  return g
+}
+
 /** How long the head takes into one portal and out of the other. */
 const PORTAL_MS = 460
+/** How long the head takes to go under the lava, and how deep it is in it (cells) `s` seconds after it comes onto it: held up, then going under (as vfx/anycube/splash.py has it). */
+const SINK_MS = 700
+const sunkIn = (s: number) => 0.55 * (1 - Math.exp(-s / 0.05)) + 0.75 * s
+/** How long after it the picture starts to go black. */
+const BURN_VEIL_MS = 320
+/** What burns: its smoke's colour. */
+const SMOKE = '#5a504b'
 
 /**
  * A spring's throw onto a top `up` cells higher: how long it takes, and where it is `t` (0–1) of the way on: how far across
@@ -451,13 +477,17 @@ export class Stage {
   private squash: { t0: number; axis: THREE.Vector3; k: number } | null = null
   private nextBlink = 0
 
-  // The little cubes.
+  // The chips.
   private shards: THREE.InstancedMesh
-  private shardState: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; life: number; age: number; size: number; index: number; isGrit?: boolean }[] = []
-  /** The level's break-up, baked (see breakup.ts), once it has come; and a brittle column's, one for them all. */
+  private shardState: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; life: number; age: number; size: number; index: number }[] = []
+  /** The level's break-up, baked (see breakup.ts), once it has come; and a brittle column's and a cracked one's, one for them all. */
   private breakup: Breakup | null = null
-  private smashed: Breakup | null = null
-  private isSmashAsked = false
+  private baked: Partial<Record<'smash' | 'crumble', Breakup | 'asked'>> = {}
+  /** What is breaking up now: each, how to be rid of it. */
+  private breaking = new Set<() => void>()
+
+  /** The dust, smoke and melt thrown up. */
+  private dust: Dust
 
   // Play.
   private board: Board | null = null
@@ -563,12 +593,13 @@ export class Stage {
     this.outline = new Outline(this.headBody, CUBE)
     this.scene.add(this.head)
 
-    // The little cubes a cracked column breaks into, and the chips off a column hit.
-    this.shards = new THREE.InstancedMesh(worldUV(new THREE.BoxGeometry(SHARD, SHARD, SHARD), new THREE.Vector3()), this.materials.shard, SHARDS_MAX)
+    // The chips off a column hit.
+    this.shards = new THREE.InstancedMesh(worldUV(chipShape(), new THREE.Vector3()), this.materials.shard, SHARDS_MAX)
     this.shards.count = 0
     this.shards.castShadow = true
     this.shards.frustumCulled = false
     this.scene.add(this.shards)
+    this.dust = new Dust(this.scene, this.gl)
 
     this.post = new Post(this.gl, this.scene, this.camera, renderingTuning.values, o.still)
     const tune = (k: RenderingKey | keyof typeof T.values) => {
@@ -748,10 +779,14 @@ export class Stage {
     this.anims = []
     this.clearShards()
     this.headBody.geometry = this.headShape
+    for (const go of [...this.breaking]) go()
+    this.dust.clear()
     this.urgency = 0
+    if (b.tiles.some((t) => t.kind === 'brittle')) void this.readyPart('smash')
+    if (b.tiles.some((t) => t.kind === 'cracked')) void this.readyPart('crumble')
     // (A timed level's lava wells up from the deep as its time runs out.)
-    if (b.tiles.some((t) => t.kind === 'brittle')) void this.readySmash()
     this.makeLava(!!b.lava || this.world.below === 'lava' || !!level.seconds)
+    void this.readyDust(b)
     // (Begun again after a loss: the columns already made are only set back, by standReady.)
     if (!(atOnce && this.builtFor === level)) this.buildBoard(b)
     this.builtFor = level
@@ -1119,20 +1154,30 @@ export class Stage {
     return [...mats]
   }
 
-  /** A cracked column gone: broken into little cubes, falling. */
+  /** A cracked column giving way: its top crumbling from below up, in pieces of its own stone, as baked, the rest of it dropping away under them. */
   private breakColumn(c: Column) {
     c.group.visible = false
     const top = c.group.position.clone()
-    const rnd = Math.random
-    const bottom = Math.max(FOOT_Y + CELL, top.y - CELL * 3)
-    const across = 2
-    const step = (CELL - GAP) / across
-    for (let y = top.y - step / 2; y > bottom; y -= step)
-      for (let i = 0; i < across; i++)
-        for (let j = 0; j < across; j++) {
-          const p = new THREE.Vector3(top.x - (CELL - GAP) / 2 + step * (i + 0.5), y, top.z - (CELL - GAP) / 2 + step * (j + 0.5))
-          this.addShard(p, new THREE.Vector3((rnd() - 0.5) * 0.15, -0.05 - rnd() * 0.2, (rnd() - 0.5) * 0.15), 1.4)
-        }
+    const baked = this.baked.crumble
+    const stone = this.materials.cracked.clone()
+    const rest = new THREE.Mesh(c.body.geometry, stone)
+    rest.castShadow = rest.receiveShadow = true
+    rest.position.copy(top).add(c.body.position)
+    const y0 = (rest.position.y -= CRUMBLE_DEPTH)
+    this.scene.add(rest)
+    this.breakUp(
+      baked instanceof Breakup ? [baked.copy(stone)] : [],
+      (part) => {
+        part.group.position.copy(top)
+        // (No two the same way about.)
+        part.group.rotation.y = (c.cell % 4) * (Math.PI / 2)
+      },
+      stone,
+      CRUMBLE_S,
+      (s) => (rest.position.y = y0 - (SHARD_GRAVITY * s * s) / 2),
+      () => this.scene.remove(rest),
+    )
+    this.dust.add('crumble', top, { tint: this.world.dust, much: 1.6 })
   }
 
   /** A brittle column smashed down to height `y`, the cube coming from `way`: what was above it flying off, on, in pieces of its own stone, as baked. */
@@ -1141,37 +1186,54 @@ export class Stage {
     const to = y * CELL
     c.group.position.y = to
     const [dx, dz] = DIRECTIONS[way]
-    const baked = this.smashed
-    if (!baked) return
+    const baked = this.baked.smash
+    if (!(baked instanceof Breakup)) return
     // (The pieces' own stone, to fade: gone within a second, the player asked.)
     const stone = this.materials.brittle.clone()
     stone.transparent = true
     // (One of them for each cell of it, every other one the other way about.)
-    const parts = Array.from({ length: Math.max(1, Math.round((top.y - to) / CELL)) }, (_, i) => {
-      const part = baked.copy(stone)
-      part.group.position.set(top.x, to + i * CELL, top.z)
-      part.group.rotation.y = Math.atan2(-dz, dx)
-      if (i % 2) part.group.scale.z = -1
-      part.loose(0, 0)
-      this.scene.add(part.group)
-      return part
-    })
-    this.animate(
-      SMASH_MS,
-      (k) => {
-        stone.opacity = 1 - k
-        for (const p of parts) p.at((k * SMASH_MS) / 1000)
+    const parts = Array.from({ length: Math.max(1, Math.round((top.y - to) / CELL)) }, () => baked.copy(stone))
+    this.breakUp(
+      parts,
+      (part, i) => {
+        part.group.position.set(top.x, to + i * CELL, top.z)
+        part.group.rotation.y = Math.atan2(-dz, dx)
+        if (i % 2) part.group.scale.z = -1
+        this.dust.add('burst', part.group.position, { tint: BRITTLE_DUST, much: 0.7 })
       },
-      () => {
-        for (const p of parts) p.leave()
-        stone.dispose()
-      },
+      stone,
+      SMASH_MS / 1000,
+      (s) => (stone.opacity = 1 - (s * 1000) / SMASH_MS),
     )
   }
 
-  private addShard(p: THREE.Vector3, v: THREE.Vector3, life: number, size?: number) {
+  /** `parts` of `stone`, each put in its place by `put`, breaking up for `s` seconds, `step` called with how far on they are; then gone. */
+  private breakUp(parts: Breakup[], put: (part: Breakup, i: number) => void, stone: THREE.Material, s: number, step: (s: number) => void, then?: () => void) {
+    parts.forEach((part, i) => {
+      put(part, i)
+      part.loose(0, 0)
+      this.scene.add(part.group)
+    })
+    const go = () => {
+      this.breaking.delete(go)
+      for (const part of parts) part.leave()
+      stone.dispose()
+      then?.()
+    }
+    this.breaking.add(go)
+    this.animate(
+      s * 1000,
+      (k) => {
+        step(k * s)
+        for (const part of parts) part.at(k * s)
+      },
+      go,
+    )
+  }
+
+  private addShard(p: THREE.Vector3, v: THREE.Vector3, life: number, size: number) {
     if (this.shards.count >= SHARDS_MAX) return
-    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size: size ?? 0.75 + Math.random() * 0.45, index: this.shards.count++, isGrit: size !== undefined })
+    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size, index: this.shards.count++ })
   }
 
   /** Level `index`'s break-up fetched, to be there when it is won; its stones' shaders made meanwhile. */
@@ -1188,17 +1250,28 @@ export class Stage {
     await compileFor(this.gl, b.group, this.camera, this.post.target, this.scene)
   }
 
-  /** A brittle column's pieces fetched, once, to be there when one is smashed; their stone's shader made meanwhile, and kept. */
-  private async readySmash() {
-    if (this.isSmashAsked) return
-    this.isSmashAsked = true
-    const baked = await loadSmash().catch(() => null)
-    if (!baked) return void (this.isSmashAsked = false)
+  /** The pieces a column breaks up in fetched, once, to be there when one does; their stone's shader made meanwhile, and kept. */
+  private async readyPart(name: 'smash' | 'crumble') {
+    if (this.baked[name]) return
+    this.baked[name] = 'asked'
+    const baked = await loadPart(name).catch(() => null)
+    if (!baked) return void delete this.baked[name]
     if (this.disposed) return baked.dispose()
-    const stone = this.materials.brittle.clone()
-    stone.transparent = true
+    const stone = this.materials[name === 'smash' ? 'brittle' : 'cracked'].clone()
+    stone.transparent = name === 'smash'
     await compileFor(this.gl, baked.copy(stone).group, this.camera, this.post.target, this.scene)
-    this.smashed = baked
+    this.baked[name] = baked
+  }
+
+  /** The dust board `b` can raise fetched, to be there when it does; its shaders made meanwhile. */
+  private async readyDust(b: Board) {
+    const kinds: DustKind[] = ['puff']
+    if (b.tiles.some((t) => t.kind === 'brittle')) kinds.push('burst')
+    if (b.tiles.some((t) => t.kind === 'cracked')) kinds.push('crumble')
+    if (this.lava) kinds.push('splash', 'burst')
+    const meshes = await this.dust.ready(kinds).catch(() => [])
+    if (this.disposed) return
+    for (const m of meshes) await compileFor(this.gl, m, this.camera, this.post.target, this.scene)
   }
 
   /** How high the column at (x, z) stands (mm), or far below if none is there. */
@@ -1225,24 +1298,22 @@ export class Stage {
     for (const s of this.shardState) {
       s.age += dt
       s.v.y -= g * dt
-      if (s.isGrit) {
-        // Grit stays out of the columns: off a column's side, and lying on its top.
-        const half = (SHARD * s.size) / 2
-        const ahead = s.p.clone().addScaledVector(s.v, dt)
-        const top = this.solidTop(ahead.x, ahead.z)
-        if (ahead.y - half < top) {
-          if (s.p.y - half >= top - 1) {
-            ahead.y = top + half
-            s.v.set(s.v.x * 0.3, 0, s.v.z * 0.3)
-          } else {
-            ahead.x = s.p.x
-            ahead.z = s.p.z
-            s.v.x *= -0.3
-            s.v.z *= -0.3
-          }
+      // Grit stays out of the columns: off a column's side, and lying on its top.
+      const half = (SHARD * s.size) / 2
+      const ahead = s.p.clone().addScaledVector(s.v, dt)
+      const top = this.solidTop(ahead.x, ahead.z)
+      if (ahead.y - half < top) {
+        if (s.p.y - half >= top - 1) {
+          ahead.y = top + half
+          s.v.set(s.v.x * 0.3, 0, s.v.z * 0.3)
+        } else {
+          ahead.x = s.p.x
+          ahead.z = s.p.z
+          s.v.x *= -0.3
+          s.v.z *= -0.3
         }
-        s.p.copy(ahead)
-      } else s.p.addScaledVector(s.v, dt)
+      }
+      s.p.copy(ahead)
       s.r.x += s.w.x * dt
       s.r.y += s.w.y * dt
       s.r.z += s.w.z * dt
@@ -1420,11 +1491,18 @@ export class Stage {
           if (s.y <= -VOID_DEPTH + 1) {
             const burning = !!this.lava && this.lavaY >= BELOW_Y
             // Over the edge: the wind as it goes, and the picture going black in big pixels as it falls.
-            ev(() => {
-              this.o.onSound?.(burning ? 'burn' : 'fall')
-              this.lost(T.values.veilDelayMs)
-            })
-            legs.push({ from, to: burning ? new THREE.Vector3(from.x, this.lavaY - CUBE, from.z) : to, ms: 800, kind: burning ? 'burn' : 'fall' })
+            if (burning) {
+              // (Onto the lava, then under it; the veil once it has been seen to go in.)
+              const on = new THREE.Vector3(from.x, this.lavaY + CUBE / 2, from.z)
+              legs.push({ from, to: on, ms: T.values.dropMs * Math.sqrt(Math.max(0.2, (from.y - on.y) / CELL)), kind: 'burn', then: () => this.burnt(on) })
+              legs.push({ from: on, to: on, ms: SINK_MS, kind: 'sink' })
+            } else {
+              ev(() => {
+                this.o.onSound?.('fall')
+                this.lost(T.values.veilDelayMs)
+              })
+              legs.push({ from, to, ms: 800, kind: 'fall' })
+            }
           } else {
             const next = m.steps[i + 1]
             if (next?.kind === 'seen' && next.x === s.x && next.z === s.z) {
@@ -1505,15 +1583,17 @@ export class Stage {
     this.squashOn(new THREE.Vector3(dx, 0, dz), 0.28 * k)
     // (Grit: little, off the wall beside the head, out to its sides and up: never through it.)
     const face = this.head.position.clone().add(new THREE.Vector3((dx * CELL) / 2 - dx * 6, -CUBE * 0.1, (dz * CELL) / 2 - dz * 6))
-    for (let i = 0; i < 6 * k; i++) {
+    for (let i = 0; i < 12 * k; i++) {
       const side = i % 2 ? 1 : -1
       // (Within the head's own cell, and not on a side where a column beside it stands higher: none starts inside one.)
       const off = side * (CUBE / 2 + 1 + Math.random() * 3)
       const p = face.clone().add(new THREE.Vector3(-dz * off, Math.random() * CUBE * 0.4, dx * off))
       if (this.solidTop(p.x - dz * side * CELL * 0.5, p.z + dx * side * CELL * 0.5) > p.y - SHARD * 0.2) continue
       const out = side * (0.25 + Math.random() * 0.3)
-      this.addShard(p, new THREE.Vector3(-dz * out - dx * 0.15, 0.4 + Math.random() * 0.5, dx * out - dz * 0.15), 0.6, 0.14 + Math.random() * 0.12)
+      this.addShard(p, new THREE.Vector3(-dz * out - dx * 0.15, 0.4 + Math.random() * 0.5, dx * out - dz * 0.15), 0.6, 0.07 + Math.random() ** 2 * 0.2)
     }
+    const foot = this.head.position.clone().add(new THREE.Vector3(dx * CELL * 0.1, -CUBE / 2, dz * CELL * 0.1))
+    this.dust.add('puff', foot, { size: 1 + 0.25 * k, much: 0.5 + 2 * k, pace: 1.2, tint: this.world.dust })
     // The column hit, jolted.
     const c = this.columns.get(this.cellAhead(dir))
     if (c) {
@@ -1547,6 +1627,22 @@ export class Stage {
     this.o.onSound?.('land', k)
     this.squashOn(new THREE.Vector3(0, 1, 0), 0.3 * k)
     this.shake(k * 0.45, 220)
+    // (None off a spring's plate.)
+    if (this.columns.get(this.headCell())?.spring) return
+    const foot = this.head.position.clone()
+    foot.y -= CUBE / 2
+    this.dust.add('puff', foot, { size: 1.05 + 0.35 * k, much: 1.2 + 2.8 * k, tint: this.world.dust })
+  }
+
+  /** The head gone into the lava at `at`: the melt thrown up all round it, embers and smoke off it. */
+  private burnt(at: THREE.Vector3) {
+    this.o.onSound?.('burn')
+    this.shake(0.35, 260)
+    const top = new THREE.Vector3(at.x, this.lavaY, at.z)
+    this.dust.add('splash', top, { size: 0.85 })
+    this.dust.embers(top)
+    this.wait(160, () => this.dust.add('burst', top, { tint: SMOKE, size: 0.9, pace: 0.8, much: 0.4 }))
+    this.lost(BURN_VEIL_MS)
   }
 
   /** An earthquake: the ground shakes hard, every column jolting, the quake columns going up or down. */
@@ -1559,6 +1655,8 @@ export class Stage {
       const z0 = c.group.position.z
       const ax = (rnd() - 0.5) * 8
       const az = (rnd() - 0.5) * 8
+      // (Its dust shaken off it, here and there, now and then.)
+      if (c.group.visible && rnd() < 0.7) this.wait(rnd() * 450, () => this.dust.add('puff', c.group.position, { size: 0.95 + rnd() * 0.3, much: 1 + rnd() * 1.5, pace: 0.7 + rnd() * 0.2, tint: this.world.dust }))
       this.animate(800, (k) => {
         const f = Math.sin(k * Math.PI * 14) * (1 - k)
         c.group.position.x = x0 + ax * f
@@ -2028,6 +2126,10 @@ export class Stage {
           p.lerpVectors(leg.from, leg.to, t * t)
           break
         case 'sink':
+          p.copy(leg.from)
+          p.y -= sunkIn((t * leg.ms) / 1000) * CELL
+          this.head.rotation.x = 0.35 * easeInOut(t)
+          break
         case 'drop':
         case 'wait':
           p.lerpVectors(leg.from, leg.to, t * t)
@@ -2037,7 +2139,7 @@ export class Stage {
       this.legs.shift()
       this.legAt += leg.ms
       if (leg.kind === 'portal') this.headBody.geometry = this.headShape
-      if (leg.kind === 'fall') this.head.rotation.x = 0
+      if (leg.kind === 'fall' || leg.kind === 'sink') this.head.rotation.x = 0
       leg.then?.()
     }
     const after = this.after
@@ -2086,12 +2188,27 @@ export class Stage {
     if (this.legs.length || this.after) this.stepHead(now)
     this.stepShards(dt)
     this.stepSprings(dt)
+    this.stepDust(dt)
     this.idle(now, dt)
     this.frame(now)
     this.outline.step(this.camera, this.isOutlineOn(), this.world.outline)
     this.post.render()
     this.pacer.frame()
     sceneReady(this.gl.domElement)
+  }
+
+  /** The dust on, with all where it stands now: the columns, the head on one of them, the black hole. */
+  private stepDust(dt: number) {
+    const b = this.board
+    if (b && this.dust.isGoing) {
+      const head = this.head.visible ? this.headCell() : -1
+      this.dust.ground.set(b.w, b.d, CELL, (cell) => {
+        const c = this.columns.get(cell)
+        const top = c && c.group.visible ? c.group.position.y : -1e4
+        return cell === b.exit ? this.hole.position.y + CORE / 2 : cell === head ? Math.max(top, this.head.position.y + CUBE / 2) : top
+      })
+    }
+    this.dust.step(dt)
   }
 
   /** The springs: pressed by the head where it is over them, and thrown up as it leaves. */
@@ -2186,6 +2303,7 @@ export class Stage {
     this.outline.dispose()
     this.squeeze.dispose()
     this.headShape.dispose()
+    this.dust.dispose()
     this.scene.environment?.dispose()
     this.pmrem.dispose()
     this.gl.dispose()

@@ -18,6 +18,9 @@ export const TEARING_S = 0.7
 export const ALL_IN_S = 2.25
 /** How deep each column's top is broken up (mm). */
 export const TORN_DEPTH = 200
+/** A cracked column crumbling: how long its pieces are seen (s), and how deep it is broken up (mm). */
+export const CRUMBLE_S = 1.2
+export const CRUMBLE_DEPTH = 400
 
 /** The places are baked in tenths of a mm. */
 const BAKED_MM = 0.1
@@ -125,5 +128,8 @@ const load = async (name: string, materials: THREE.Material[]) => {
 /** Level `index`'s, with the board's own stones (as STONES has them). */
 export const loadBreakup = (index: number, materials: THREE.Material[]) => load(String(index + 1), materials)
 
-/** A cell of a brittle column smashed, from +x on, its foot's middle at the origin: to take copies of. */
-export const loadSmash = () => load('smash', [])
+/**
+ * What breaks up in the same way wherever it stands, to take copies of: a cell of a brittle column smashed, from +x on, its
+ * foot's middle at the origin (`smash`); a cracked column crumbling away, its top's middle at the origin (`crumble`).
+ */
+export const loadPart = (name: 'smash' | 'crumble') => load(name, [])

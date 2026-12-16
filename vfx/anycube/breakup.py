@@ -1,8 +1,8 @@
 """A level won: its board broken up and swallowed by the black hole, worked out by Blender's rigid bodies, a .glb a level;
-and a brittle column smashed (smash.glb), one for them all.
+a brittle column smashed (smash.glb) and a cracked one crumbling away (crumble.glb), one of each for them all.
 
     node --experimental-strip-types vfx/anycube/breakup.mjs boards.json
-    blender -b --factory-startup --python vfx/anycube/breakup.py -- <out folder> <log> <boards.json> [levels, as 1,5,9] [out.blend]
+    blender -b --factory-startup --python vfx/anycube/breakup.py -- <out folder> <log> <boards.json> [levels, as 1,5,9, or crumble] [out.blend]
     npx gltfpack@1.3 -i <n>.glb -o public/models/anycube/<n>.glb -cc -kn -km -ke -vpf
 
 1 unit is a cell (100 mm), up is z. Each column's top, two cells deep, is broken into a few pieces (Voronoi cells), that fit
@@ -25,7 +25,7 @@ from mathutils import Matrix, Vector
 
 OUT, LOG, BOARDS, *more = sys.argv[sys.argv.index('--') + 1:]
 sys.stdout = sys.stderr = open(LOG, 'w', buffering=1)
-ONLY = [int(n) for n in more[0].split(',')] if more and more[0] != 'all' else None
+ONLY = None if not more or more[0] == 'all' else [] if more[0] == 'crumble' else [int(n) for n in more[0].split(',')]
 BLEND = more[1] if len(more) > 1 else None
 
 WIDE, ROUND, DEEP = 0.96, 0.06, 2.0
@@ -40,6 +40,8 @@ LONGEST = 1.4
 KEEP = 2
 """How long a brittle column's pieces are seen (stage.ts smashColumn)."""
 SMASH = 1.0
+"""A cracked column's: how long its pieces are seen, how deep it is broken up (cells), and how long the last of it hangs on (s) (breakup.ts, stage.ts breakColumn)."""
+CRUMBLE, CRUMBLE_DEEP, HANGS = 1.2, 4.0, 0.22
 DEBUG = False
 """How hard the hole pulls, swirls and lifts (cells/s²)."""
 PULL, SWIRL, LIFT = 55, 52, 5
@@ -204,6 +206,50 @@ def smash():
     print('smash pieces', len(bits), 'KB', round(size / 1024))
 
 
+def crumble():
+    """A cracked column giving way: from below up, its pieces letting go of one another, down between the columns round it."""
+    clear()
+    rnd = random.Random(41)
+    bpy.ops.rigidbody.world_add()
+    world = scene.rigidbody_world
+    world.substeps_per_frame = 12
+    world.solver_iterations = 20
+    end = int(CRUMBLE * FPS) + 2
+    scene.frame_start, scene.frame_end = 1, end
+    world.point_cache.frame_end = end
+    scene.use_gravity = True
+    scene.gravity = (0, 0, -22)
+    # The columns that may stand round it.
+    for x, y in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+        bpy.ops.mesh.primitive_cube_add(size=1, location=(x * 1.1, y * 1.1, -14))
+        wall = bpy.context.object
+        wall.scale = (1 if x else 3, 1 if y else 3, 40)
+        bpy.ops.rigidbody.object_add()
+        wall.rigid_body.type = 'PASSIVE'
+        wall.rigid_body.friction, wall.rigid_body.restitution = 0.05, 0.3
+    bits = []
+    c = {'cell': 0, 'loose': 0, 'kind': 'cracked'}
+    for bm, faces in pieces(rnd, 30, CRUMBLE_DEEP, 0.34):
+        middle = sum((v.co for v in bm.verts), Vector()) / len(bm.verts)
+        o = body('crumble', bm, Vector(), middle)
+        o.rigid_body.linear_damping = 0.02
+        start = 1 + FPS * HANGS * max(0, min(1, (CRUMBLE_DEEP + middle.z) / CRUMBLE_DEEP * 0.8 + rnd.uniform(0, 0.2)))
+        speed = Vector((middle.x * 1.1 + rnd.uniform(-0.3, 0.3), middle.y * 1.1 + rnd.uniform(-0.3, 0.3), rnd.uniform(-1.6, -0.4)))
+        push(o, start, speed, [rnd.uniform(-4, 4) for _ in range(3)])
+        bits.append({'o': o, 'c': c, 'middle': middle, 'faces': faces, 'top': Vector(), 'free': int(start) + 3, 'way': [], 'in': None})
+    for f in range(1, end + 1):
+        scene.frame_set(f)
+        graph = bpy.context.evaluated_depsgraph_get()
+        for b in bits:
+            m = b['o'].evaluated_get(graph).matrix_world
+            b['way'].append((m.translation.copy(), m.to_quaternion()))
+            if f == b['free']:
+                b['o'].rigid_body.kinematic = False
+    scene.use_gravity = False
+    size = write('%s\\crumble.glb' % OUT, bits, None, CRUMBLE)
+    print('crumble pieces', len(bits), 'out at most', round(max(abs(v) for b in bits for p, _ in b['way'] for v in (p.x, p.y)), 2), 'KB', round(size / 1024))
+
+
 def to_game(v):
     return (v[0] * 100, v[2] * 100, -v[1] * 100)
 
@@ -277,7 +323,7 @@ def bake(number, board, keep_blend=None):
     print('level', number, 'columns', len(columns), 'pieces', len(bits), 'helped in', late, 'took', np.percentile(took, [5, 50, 95]).round(2) if took else '', 'KB', round(size / 1024))
 
 
-def write(path, bits, hole):
+def write(path, bits, hole, long=SMASH):
     """The .glb."""
     data = bytearray()
     views, accessors, nodes = [], [], []
@@ -337,7 +383,7 @@ def write(path, bits, hole):
         # Its way: from when it comes loose till it is in, drawn in at the last if it would be late.
         first = int(c['loose'] * FPS)
         way = b['way'][first:]
-        due = min(ALL_IN, c['loose'] + LONGEST) if hole else SMASH
+        due = min(ALL_IN, c['loose'] + LONGEST) if hole else long
         last = min(len(way) - 1, int((due - c['loose']) * FPS)) if b['in'] is None else len(way) - 1
         keep = list(range(0, last, KEEP)) + [last]
         times, places, turns, sizes = [], [], [], []
@@ -413,6 +459,8 @@ def write(path, bits, hole):
 
 if ONLY is None:
     smash()
+if not ONLY:
+    crumble()
 for number, board in enumerate(json.load(open(BOARDS)), 1):
     if ONLY is None or number in ONLY:
         bake(number, board, BLEND if BLEND and number == (ONLY or [30])[-1] else None)
