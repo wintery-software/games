@@ -802,6 +802,18 @@ describe('the rules in force', () => {
     expect(t.snap().inForce).not.toContain('parityParadox')
   })
 
+  test('a paradox whose caster wins the trick has no turn left as the trick is swept, not all of them again', () => {
+    const t = tableOf(['5 9 K parityParadox', '6 J Q', '7 8 A'], '10 10 10 10')
+    cast(t, 0, 'parityParadox')
+    play(t, 0, '5')
+    t.pass(1)
+    t.drain()
+    t.pass(2)
+    const swept = t.drain().find((e) => e.kind === 'sweep')!.snap
+    expect(swept.inForce).toContain('parityParadox')
+    expect(turnsLeft(swept, swept.inForce.indexOf('parityParadox'))).toBe(0)
+  })
+
   test('所有悖论 puts each paradox in force by itself, and one already in force lasts from this casting', () => {
     const t = tableOf(['5 9 K parityParadox', '6 J Q allParadox', '7 8 A'], '10 10 10 10')
     cast(t, 0, 'parityParadox')

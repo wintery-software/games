@@ -130,7 +130,7 @@ function shownBy(e: TableEvent): Pick<Show, 'id' | 'skill' | 'leave'> | null {
   return m ? { id: m.id, skill: m.skill, leave: 'land' } : null
 }
 
-/** A step a skill card made (`card`: its id; a rule's draw at a trick's end has none). */
+/** A step a skill card made (`card`: its id; a rule's draw as a turn starts has none). */
 const isMade = (e: TableEvent) => !!e.note?.skill && (e.kind === 'effect' || e.kind === 'give' || e.kind === 'draw' || e.kind === 'discard' || (e.kind === 'hit' && e.note.card !== undefined))
 
 /** A strike that a minion takes for the others of its side (守卫). */

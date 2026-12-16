@@ -1149,15 +1149,15 @@ const mask = (t: TableCard): TableCard => ({ card: { rank: 1, suit: 's', id: t.c
  */
 /**
  * The turns left to the i-th rule in force (as snap.inForce) that lasts till its caster's next turn, this one
- * counted: its caster's turn now, every seat's (the whole round); the seat before its caster's, one. Null: one
- * that lasts only the turn it was cast in.
+ * counted: the turn it was cast in, every seat's (the whole round); the seat before its caster's, one; its caster's
+ * come round again, none. Null: one that lasts only the turn it was cast in.
  */
 export function turnsLeft(snap: Snap, i: number): number | null {
   const caster = snap.inForceCasters?.[i]
   const skill = snap.inForce[i]
   if (caster === undefined || !skill || !SKILLS[skill].isLasting || snap.turn < 0) return null
   const away = (((caster - snap.turn) * snap.dir) % snap.size + snap.size) % snap.size
-  return away === 0 ? snap.size : away
+  return away || (snap.hasCast ? snap.size : 0)
 }
 
 export function hidden(snap: Snap, me: number): Snap {

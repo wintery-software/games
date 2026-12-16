@@ -1,6 +1,6 @@
 // What a step of gan deng yan's log did to whom, in a word or two, for the page to float over the table where it
 // happened (Gandengyan.tsx): the energy a play brought, the cards a skill card had someone draw, hand over or throw
-// away, the damage a minion took. What every player sees anyway (a play, a pass, the draw each trick ends with, a
+// away, the damage a minion took. What every player sees anyway (a play, a pass, the draw a turn starts with, a
 // spell's face) is not told again.
 
 import type { Snap, TableEvent } from './game'
@@ -19,7 +19,7 @@ export function newsOf(was: Snap | null, e: TableEvent): News[] {
   if (!was || !n) return []
   switch (e.kind) {
     case 'draw':
-      // (The draw each trick ends with, and a card drawn for want of one to lead with, are no news.)
+      // (The draw a turn starts with, and a card drawn for want of one to lead with, are no news.)
       return n.skill && n.n ? [{ seat: n.seat, text: `摸 ${n.n} 张`, tone: 'loss' }] : []
     case 'give': {
       // (By what the card does, never which card it is: every card is its parts, see ability.ts.)
