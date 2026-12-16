@@ -1,7 +1,7 @@
 // What a gan deng yan table is heard doing: each act's sounds, timed to its moments (acts.ts), and each step's.
 // The game and the card manager both play the table through these.
 
-import { bidSound, bombSound, cardFlySound, minionLandSound, skillSound, trapBannerSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
+import { bidSound, bombSound, minionLandSound, skillSound, trapBannerSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
 import { ALARM_MS, BOMB_LAND_MS, LAID_MS, type Act } from './acts'
 import type { TableEvent } from './game'
 import { SKILLS } from './skills'
@@ -15,7 +15,7 @@ const CHIME_MS = 97
 const LIT_MS = 60
 
 /**
- * An act's sounds, as it starts: a trap's banner and snap, a trap laid, a card's flight and landing, its effect as it strikes.
+ * An act's sounds, as it starts: a trap's banner and snap, a trap laid, a minion's landing, its effect as it strikes.
  * `rate`: how fast the table plays (1: as it is).
  */
 export function actSound(a: Act, still: boolean, rate = 1) {
@@ -25,7 +25,6 @@ export function actSound(a: Act, still: boolean, rate = 1) {
     trapSound(at(still ? 0 : ALARM_MS.grow * 0.7))
   }
   if (a.show && !a.isTrap) {
-    if (!still) cardFlySound(at(a.show.from))
     if (a.show.leave === 'land') minionLandSound(at(a.show.gone) - (still ? 0 : LAND_LEAD))
     // A card with nothing to draw on the table (a rule laid down): its kind's recording all the same, as it goes.
     else if (!a.look && a.show.skill) vfxSound(SKILLS[a.show.skill].vfx.kind, at(a.show.leaves))

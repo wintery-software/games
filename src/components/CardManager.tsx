@@ -15,7 +15,7 @@ import type { TableEvent } from '@/cards/gandengyan/game'
 import { dummyInfo, preview } from '@/cards/gandengyan/preview'
 import { SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type SkillInfo, type SkillKey, type SkillKind } from '@/cards/gandengyan/skills'
 import type { VfxKind } from '@/cards/gandengyan/vfx'
-import { bombSound, cardFlySound, minionLandSound, setSound, silence, trapBannerSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
+import { bombSound, minionLandSound, setSound, silence, trapBannerSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 
 // The card manager (on the dev server only): every skill card, the card builder for the one chosen, and the card
@@ -51,7 +51,6 @@ function unstand() {
 
 /** The sounds the table makes, each alone. */
 const SOUNDS: { label: string; play: () => void }[] = [
-  { label: '卡牌飞出', play: () => cardFlySound() },
   { label: '召唤物落地', play: () => minionLandSound() },
   { label: '设陷阱', play: () => trapSetSound() },
   { label: '陷阱水晶', play: () => trapGemSound() },
@@ -108,6 +107,7 @@ export default function CardManager() {
     // (What moves goes on moving off the page, and the window waits for it, the page under it shut.)
     for (const a of table.current?.getAnimations({ subtree: true }) ?? []) a.cancel()
     setHasTable(false)
+    setIsRunning(false)
     silence()
   }, [isPlaying])
 
@@ -140,10 +140,13 @@ export default function CardManager() {
     [],
   )
 
+  /** Whether a card is being played out: 演示 waits for it, so two never play over each other. */
+  const [isRunning, setIsRunning] = useState(false)
   /** The card as built, at work: the table set, and after a moment the card cast and played out. */
   const run = () => {
     const st = stage.current
-    if (!st?.room) return
+    if (!st?.room || isRunning) return
+    setIsRunning(true)
     const key = loaded === 'new' ? design.picture : loaded
     unstand()
     tryOn(key, design)
@@ -160,9 +163,10 @@ export default function CardManager() {
       st.show(p.start)
       setRules(rulesOf(p.start))
       setLit(null)
-      timer.current = window.setTimeout(() => st.play(p.events), LEAD_IN_MS / Number(speed))
+      timer.current = window.setTimeout(() => (p.events.length ? st.play(p.events) : setIsRunning(false)), LEAD_IN_MS / Number(speed))
     } catch {
       setError('这张卡无法演示')
+      setIsRunning(false)
     }
   }
   useEffect(() => () => window.clearTimeout(timer.current), [])
@@ -189,7 +193,7 @@ export default function CardManager() {
               </GlassDialogClose>
             </div>
             <section ref={table} className="relative overflow-hidden rounded-[24px] bg-black landscape-phone:col-start-1 landscape-phone:row-span-2 landscape-phone:row-start-1">
-              {hasTable && <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} top={RULES_H} ruleAt={ruleAt} onStep={onStep} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} />}
+              {hasTable && <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} top={RULES_H} ruleAt={ruleAt} onStep={onStep} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} onIdle={() => setIsRunning(false)} />}
               {/* The rules in force, where a room's bar has them. */}
               <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
                 <Rules ref={ruleRow} rules={rules} lit={lit} telling="upright" room={Infinity} />
@@ -202,7 +206,7 @@ export default function CardManager() {
                 run()
               }}
             >
-              <GlassDialogClose type="submit" variant="solid" className="!bg-sky-200 !text-sky-950 dark:!bg-sky-300">
+              <GlassDialogClose type="submit" variant="solid" disabled={isRunning} className="!bg-sky-200 !text-sky-950 dark:!bg-sky-300">
                 演示
                 <HugeiconsIcon icon={PlayIcon} />
               </GlassDialogClose>
