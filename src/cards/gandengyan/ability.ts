@@ -131,7 +131,7 @@ export function effectText(a: Pick<Ability, 'verb' | 'who' | 'n'>) {
     case 'invertOrder':
       return '跟牌须为同牌型且小一级'
     case 'winnerDraws':
-      return `不出不摸牌，本轮赢家在其摸牌阶段摸 ${n} 张牌`
+      return `不出不摸牌；出牌无人跟时，出牌者在其下个摸牌阶段摸 ${n} 张牌`
     case 'allRules':
       return '所有悖论同时生效'
     case 'guard':

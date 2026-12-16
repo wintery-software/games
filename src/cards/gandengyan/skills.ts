@@ -14,8 +14,11 @@
 // - 最大牌: a play's highest card by 大小. 点数: its 最大牌's number, A 1, J 11, Q 12, K 13, 2 2; 奇数 / 偶数 and
 //   质数 / 合数 of it (1 is neither).
 // - A player's 牌型, 张数, 最大牌 and 点数, with nothing more said, are those of the play they have just made.
-// - 回合: one player's move, in four steps: 回合开始前, 摸牌阶段 (who did not play last turn draws 1), 出牌阶段,
-//   回合结束后. 轮: from a lead till all the others pass; its winner is 本轮赢家. Nothing happens at a 轮's end.
+// - 回合: one player's turn, in four steps, each written so: 回合开始前, 摸牌阶段 (a player draws 1 for each time
+//   they 不出 since their last turn), 出牌阶段 (they 出牌 or 不出), 回合结束后. Nothing happens between turns, so a
+//   card acts in one of these steps, or as something is done (…时). 下回合: the player's next turn.
+// - 出牌者: whoever made the play a text speaks of. 无人跟: all the others 不出 after it, and its player leads again.
+//   (轮, 本轮赢家, 过牌 are not written.)
 // - 下家, 上家, 任一对手 (whichever other player does what the text says), 所有对手 (each other player), 你;
 //   其 for the player a text has named. 对手 is never written alone.
 
@@ -114,8 +117,8 @@ const CARDS: Record<SkillKey, SkillCard> = {
   ironGuard: { kind: 'minion', name: '铁壁守卫', cost: 3, rarity: 'common', copies: 2, hp: 3, timing: 'always', verb: 'guard', who: 'you', n: 1, vfx: { kind: 'light', colour: '#cbd5e1', power: 1, story: 'A shield shimmers up before it as it takes a strike meant for another.' } },
   stalker: { kind: 'minion', name: '追猎者', cost: 3, rarity: 'rare', copies: 2, hp: 2, timing: 'when', condition: { who: 'next', test: 'pass' }, verb: 'draw', who: 'them', n: 1, vfx: { kind: 'shadow', colour: '#f87171', power: 1, story: 'As the next player passes, claws slash out of the dark at them; a card follows the slash into their hand.' } },
   echoGolem: { kind: 'minion', name: '回声魔像', cost: 2, rarity: 'common', copies: 2, hp: 2, timing: 'when', condition: { who: 'you', test: 'pair' }, verb: 'draw', who: 'next', n: 1, vfx: { kind: 'light', colour: '#fbbf24', power: 1, story: 'The pair rings out in echoing copies; the echo carries a card from the deck to the next player.' } },
-  scavenger: { kind: 'minion', name: '清道夫', cost: 3, rarity: 'rare', copies: 2, hp: 2, timing: 'turnEnd', verb: 'discardLowest', who: 'you', n: 1, vfx: { kind: 'fire', colour: '#f97316', power: 1, story: 'At the trick\'s end its player\'s lowest card catches fire where it is in the hand and goes to ash.' } },
-  shadowWalker: { kind: 'minion', name: '幽影行者', cost: 4, rarity: 'rare', copies: 2, hp: 2, timing: 'when', condition: { who: 'you', test: 'pass' }, verb: 'noDraw', who: 'you', n: 1, vfx: { kind: 'shadow', colour: '#64748b', power: 1, story: 'At the trick\'s end its player\'s seat fades into mist and the card drawn passes them by.' } },
+  scavenger: { kind: 'minion', name: '清道夫', cost: 3, rarity: 'rare', copies: 2, hp: 2, timing: 'turnEnd', verb: 'discardLowest', who: 'you', n: 1, vfx: { kind: 'fire', colour: '#f97316', power: 1, story: 'As its player\'s turn ends their lowest card catches fire where it is in the hand and goes to ash.' } },
+  shadowWalker: { kind: 'minion', name: '幽影行者', cost: 4, rarity: 'rare', copies: 2, hp: 2, timing: 'when', condition: { who: 'you', test: 'pass' }, verb: 'noDraw', who: 'you', n: 1, vfx: { kind: 'shadow', colour: '#64748b', power: 1, story: 'When its player does not play their seat fades into mist, and in their next draw step the card drawn passes them by.' } },
   selfDestructMech: { kind: 'minion', name: '自爆机甲', cost: 2, rarity: 'rare', copies: 2, hp: 1, timing: 'lastWords', verb: 'damage', who: 'allPlayers', n: 1, vfx: { kind: 'fire', colour: '#f59e0b', power: 3, story: 'Its countdown flashes red; the blast rolls over the table and strikes every minion.' } },
   cursedPuppet: { kind: 'minion', name: '诅咒傀儡', cost: 2, rarity: 'common', copies: 2, hp: 2, timing: 'lastWords', verb: 'give', who: 'next', n: 1, vfx: { kind: 'curse', colour: '#a3a3a3', power: 1, story: 'Its strings snap; one jerks a card from its player\'s hand into the next player\'s.' } },
   abyssLord: { kind: 'minion', name: '深渊领主', cost: 7, rarity: 'legendary', copies: 1, hp: 4, timing: 'turnStart', verb: 'draw', who: 'allOpponents', n: 1, vfx: { kind: 'fire', colour: '#b91c1c', power: 2, story: 'As its player\'s turn starts hellfire rises round it; a burning card falls from the deck to each opponent.' } },
