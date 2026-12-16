@@ -8,6 +8,7 @@ import GandengyanStage, { type StageHandle } from '@/components/GandengyanStage'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
+import { useLandscapePhone } from '@/components/layout'
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { BLANK, DESIGNS, designText, type Design } from '@/cards/gandengyan/design'
@@ -15,7 +16,7 @@ import type { TableEvent } from '@/cards/gandengyan/game'
 import { dummyInfo, preview } from '@/cards/gandengyan/preview'
 import { SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type SkillInfo, type SkillKey, type SkillKind } from '@/cards/gandengyan/skills'
 import type { VfxKind } from '@/cards/gandengyan/vfx'
-import { bombSound, minionLandSound, setSound, silence, trapBannerSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
+import { bombSound, minionDieSound, minionHitSound, minionLandSound, setSound, setTame, silence, trapBannerSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 
 // The card manager (on the dev server only): every skill card, the card builder for the one chosen, and the card
@@ -28,6 +29,8 @@ const SPEEDS = ['1', '0.5', '0.25'] as const
 const KINDS: (SkillKind | 'all')[] = ['all', 'spell', 'minion', 'secret']
 /** What the rules at the preview's top take of it (CSS px). */
 const RULES_H = 68
+/** Held sideways, what the column of rules at the preview's left takes of it (CSS px). */
+const RULES_W = 64
 /** How long the table stands before the card is cast (ms). */
 const LEAD_IN_MS = 600
 
@@ -52,6 +55,8 @@ function unstand() {
 /** The sounds the table makes, each alone. */
 const SOUNDS: { label: string; play: () => void }[] = [
   { label: '召唤物落地', play: () => minionLandSound() },
+  { label: '召唤物受击', play: () => minionHitSound() },
+  { label: '召唤物阵亡', play: () => minionDieSound() },
   { label: '设陷阱', play: () => trapSetSound() },
   { label: '陷阱水晶', play: () => trapGemSound() },
   { label: '陷阱横幅', play: () => trapBannerSound() },
@@ -97,6 +102,7 @@ export default function CardManager() {
     setRules(rulesOf(e.snap))
     setLit((was) => litBy(e, was))
   }
+  const sideways = useLandscapePhone()
   /** Whether the card is being seen at work, in a window over the page. */
   const [isPlaying, setIsPlaying] = useState(false)
   // The table, its effects and its sounds go the moment the window is shut, and the window fades out empty.
@@ -113,6 +119,11 @@ export default function CardManager() {
     if (!DEV_PANEL_ENABLED) go('/cards/')
   }, [])
   useEffect(() => setSound(hasSound), [hasSound])
+  // The page's sounds are the game's: no sharp sound at all, here as at the table.
+  useEffect(() => {
+    setTame(true)
+    return () => setTame(false)
+  }, [])
   const designOf = (k: SkillKey | 'new') => (k === 'new' ? BLANK : DESIGNS[k])
   /** The card written into the deck (scripts/cards.mjs), and the game here playing it so from now. */
   const save = async () => {
@@ -191,10 +202,10 @@ export default function CardManager() {
               </GlassDialogClose>
             </div>
             <section ref={table} className="relative overflow-hidden rounded-[24px] bg-black landscape-phone:col-start-1 landscape-phone:row-span-2 landscape-phone:row-start-1">
-              {hasTable && <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} top={RULES_H} ruleAt={ruleAt} onStep={onStep} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} onIdle={() => setIsRunning(false)} />}
-              {/* The rules in force, where a room's bar has them. */}
-              <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
-                <Rules ref={ruleRow} rules={rules} lit={lit} telling="upright" room={Infinity} />
+              {hasTable && <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} top={sideways ? 0 : RULES_H} left={sideways ? RULES_W : 0} ruleAt={ruleAt} onStep={onStep} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} onIdle={() => setIsRunning(false)} />}
+              {/* The rules in force, where a room's bar has them: over the table, or held sideways in a column at its left. */}
+              <div className={`pointer-events-none absolute flex ${sideways ? 'inset-y-0 left-2 items-center' : 'inset-x-0 top-3 justify-center'}`}>
+                <Rules ref={ruleRow} rules={rules} lit={lit} telling={sideways ? 'lying' : 'upright'} room={Infinity} />
               </div>
             </section>
             <form

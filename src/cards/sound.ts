@@ -34,6 +34,8 @@ const FILES = {
   bombRumble: ['bomb-rumble'],
   trapBanner: ['trap-banner'],
   minionLand: ['minion-land'],
+  minionHit: ['minion-hit'],
+  minionDie: ['minion-die'],
   'vfx-tornado': ['vfx-tornado'],
   'vfx-frost': ['vfx-frost'],
   'vfx-fire': ['vfx-fire'],
@@ -43,7 +45,7 @@ const FILES = {
   'vfx-curse': ['vfx-curse'],
   'vfx-time': ['vfx-time'],
 }
-type Name = keyof typeof FILES | 'coin' | 'bid0' | 'bid1' | 'bid2' | 'bid3' | `skill-${SkillSound}`
+type Name = keyof typeof FILES | 'coin' | 'bid0' | 'bid1' | 'bid2' | 'bid3' | `skill-${SkillSound}` | `card:${string}`
 
 function names(stem: string, n: number) {
   return Array.from({ length: n }, (_, i) => `${stem}-${i + 1}`)
@@ -53,8 +55,21 @@ let ctx: AudioContext | null = null
 let out: GainNode | null = null
 let long: GainNode | null = null
 /** The clips heard on the long recordings' own chain (see onAudio). */
-const LONG: ReadonlySet<Name> = new Set<Name>(['bomb', 'bombRumble', 'minionLand', 'trapBanner', 'trapGem', 'vfx-tornado', 'vfx-frost', 'vfx-fire', 'vfx-lightning', 'vfx-shadow', 'vfx-light', 'vfx-curse', 'vfx-time'])
+const LONG: ReadonlySet<Name> = new Set<Name>(['bomb', 'bombRumble', 'minionLand', 'minionDie', 'trapBanner', 'trapGem', 'vfx-tornado', 'vfx-frost', 'vfx-fire', 'vfx-lightning', 'vfx-shadow', 'vfx-light', 'vfx-curse', 'vfx-time'])
 let on = true
+/** Over this the tame chain lets little through (Hz). */
+const TAME_HZ = 3500
+let tame: BiquadFilterNode | null = null
+/** How many want it tame now (a page and the table on it may both). */
+let tamers = 0
+let isTame = false
+
+/** Every high softened still, while anything wants it (gan deng yan: no sharp sound at all); each `true` undone by a `false`. */
+export function setTame(enabled: boolean) {
+  tamers = Math.max(0, tamers + (enabled ? 1 : -1))
+  isTame = tamers > 0
+  if (tame && ctx) tame.frequency.setTargetAtTime(isTame ? TAME_HZ : 20000, ctx.currentTime, 0.02)
+}
 const bank = new Map<Name, AudioBuffer[]>()
 
 export function setSound(enabled: boolean) {
@@ -89,7 +104,12 @@ if (typeof window !== 'undefined')
       soft.type = 'highshelf'
       soft.frequency.value = 6000
       soft.gain.value = -4
-      soft.connect(c.destination)
+      // A game may ask for every high quieter still (setTame): gan deng yan, the user's ear, no sharp sound at all.
+      tame = c.createBiquadFilter()
+      tame.type = 'lowpass'
+      tame.frequency.value = isTame ? TAME_HZ : 20000
+      tame.Q.value = 0.5
+      soft.connect(tame).connect(c.destination)
       out.connect(comp)
       out.connect(room).connect(wet).connect(comp)
       comp.connect(soft)
@@ -118,6 +138,7 @@ if (typeof window !== 'undefined')
       ctx = null
       out = null
       long = null
+      tame = null
     },
   )
 
@@ -127,8 +148,37 @@ export function preloadSounds() {
   return Promise.all(Object.values(FILES).flatMap((files) => files.map((f) => bytes(`${base}/sounds/cards/${f}.mp3`).catch(() => null))))
 }
 
+/** A skill card's own recordings (gan deng yan), named for their files under sounds/cards/gandengyan/: those a table has asked for. */
+const cardFiles = new Set<string>()
+
+/** Fetches a skill card's own recordings, if not yet: those a table may play (see cardEffectSound). */
+export function loadCardSounds(files: readonly string[]) {
+  const fresh = files.filter((f) => !cardFiles.has(f))
+  for (const f of fresh) cardFiles.add(f)
+  if (ctx && bank.size) void loadCards(ctx, fresh)
+}
+
+async function loadCards(c: AudioContext, files: readonly string[]) {
+  const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+  await Promise.all(
+    files.map(async (file) => {
+      try {
+        bank.set(`card:${file}`, [await c.decodeAudioData(await bytes(`${base}/sounds/cards/gandengyan/${file}.mp3`))])
+      } catch {
+        // (Not there: that moment is silent.)
+      }
+    }),
+  )
+}
+
+/** A skill card's own recording, `file` (see loadCardSounds), in `inMs` ms, on the long recordings' chain. */
+export function cardEffectSound(file: string, inMs = 0, gain = 0.85) {
+  play(`card:${file}`, gain, inMs, true)
+}
+
 async function load(c: AudioContext) {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '')
+  void loadCards(c, [...cardFiles])
   await Promise.all(
     (Object.keys(FILES) as (keyof typeof FILES)[]).map(async (name) => {
       const bufs = await Promise.all(
@@ -207,7 +257,7 @@ function play(name: Name, gain = 1, inMs = 0, exact = false) {
   g.gain.value = gain * (exact ? 1 : 0.85 + Math.random() * 0.15)
   const pan = ctx.createStereoPanner()
   pan.pan.value = exact ? 0 : (Math.random() - 0.5) * 0.3
-  src.connect(g).connect(pan).connect(LONG.has(name) && long ? long : out)
+  src.connect(g).connect(pan).connect((LONG.has(name) || name.startsWith('card:')) && long ? long : out)
   const at = ctx.currentTime + Math.max(0, inMs / 1000 - (ctx.outputLatency || 0))
   src.start(at)
   sounding.add(src)
@@ -260,7 +310,7 @@ export function trapSetSound(inMs = 0) {
   play('trapSet', 0.5, inMs)
 }
 
-/** A trap's crystal lit on its player's mark: glass wind chimes, short, in `inMs` ms. */
+/** A trap's crystal lit on its player's mark: glass wind chimes an octave down, soft, in `inMs` ms. */
 export function trapGemSound(inMs = 0) {
   play('trapGem', 0.5, inMs)
 }
@@ -282,9 +332,19 @@ export function vfxSound(kind: 'tornado' | 'frost' | 'fire' | 'lightning' | 'sha
   play(`vfx-${kind === 'paradox' ? 'time' : kind}`, 0.8, inMs)
 }
 
-/** A trap's banner: a rush and a struck gong, in `inMs` ms (as it grows). */
+/** A trap's banner: a low roll of thunder, in `inMs` ms (as it grows). */
 export function trapBannerSound(inMs = 0) {
   play('trapBanner', 0.6, inMs)
+}
+
+/** A minion struck: a soft, heavy thump, in `inMs` ms. */
+export function minionHitSound(inMs = 0) {
+  play('minionHit', 0.6, inMs)
+}
+
+/** A minion gone: stone crumbling and settling, in `inMs` ms. */
+export function minionDieSound(inMs = 0) {
+  play('minionDie', 0.6, inMs)
 }
 
 /** A minion thrown down on its place: a heavy thud, sand kicked up and settling, in `inMs` ms (as it lands). */
