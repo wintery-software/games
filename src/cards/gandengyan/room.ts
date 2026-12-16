@@ -25,6 +25,7 @@ import { Effects, type Carried, type Reach, type Stage } from './effects'
 import type { HandAt } from './ice'
 import { HAND_OVER, flyAt, smooth, styleOf, type Flight } from './flight'
 import { Burning, type Burnt } from './burn'
+import { leanOf } from './storm'
 import { MINIONS, MINION_ART, RARITY_INK, SKILL_FACES } from './art'
 import { HEALTH_AT, Tokens } from './tokens'
 import { CARD_T, FaceLayers, FaceLayersMaterial, backMaterial, buildFloor, cardGeometry, edgeMaterial, warmFaceLayers } from '../props'
@@ -451,6 +452,29 @@ export class GandengyanRoom {
    * The deck's instances where its cards are now: the deck is put where the camera is, and each card about it,
    * and its shadow's likewise about the lamp (see doudizhu/room.ts, sync).
    */
+  /** The cards that lie on one another, at rest: the deck, each play, each hand of the others. Where the middle of each is, and how far its cards lie from it (mm). */
+  private heaps() {
+    const out = new Map<string, { x: number; z: number; n: number; wide: number; seed: number; loose: number }>()
+    for (const c of this.objs) {
+      const key = heapOf(c)
+      if (!key) continue
+      const h = out.get(key) ?? { x: 0, z: 0, n: 0, wide: 0, seed: c.slot.at === 'deck' ? 0.3 : chance(key.charCodeAt(key.length - 1) * 7.3), loose: c.slot.at === 'deck' ? 1 : 6 }
+      h.x += c.pose.p.x
+      h.z += c.pose.p.z
+      h.n++
+      out.set(key, h)
+    }
+    for (const h of out.values()) {
+      h.x /= h.n
+      h.z /= h.n
+    }
+    for (const c of this.objs) {
+      const h = out.get(heapOf(c))
+      if (h) h.wide = Math.max(h.wide, Math.abs(c.pose.p.x - h.x), Math.abs(c.pose.p.z - h.z))
+    }
+    return out
+  }
+
   private sync(now = 0) {
     this.camera.updateMatrixWorld()
     const lens = this.camera.matrixWorld
@@ -460,22 +484,23 @@ export class GandengyanRoom {
     this.lamp.shadow.updateMatrices(this.lamp)
     const lamp = this.lamp.shadow.camera
     this.tokens.clear()
+    const heaps = now && this.fx.isShaking ? this.heaps() : null
     for (const c of this.objs) {
       c.mesh.updateMatrix()
       const m = c.mesh.matrix
       // Thrown up as a shock wave goes by under it: its place itself stays.
-      // (The deck as one, about its middle: its cards never through one another.)
-      const heap = !c.move && c.slot.at === 'deck' ? this.plan.deck : null
-      const jolt = now && c.slot.at !== 'mine' && !c.move?.flight ? this.fx.joltAt(now, heap?.[0] ?? c.pose.p.x, heap?.[1] ?? c.pose.p.z, heap && 'i' in c.slot ? c.slot.i : 0, heap ? 0.3 : chance(c.i)) : null
+      // (Those that lie on one another as one, about their middle, the upper ones a little farther up: never through one another.)
+      const heap = heaps?.get(heapOf(c)) ?? null
+      const jolt = now && c.slot.at !== 'mine' && !c.move?.flight ? this.fx.joltAt(now, heap?.x ?? c.pose.p.x, heap?.z ?? c.pose.p.z, heap && 'i' in c.slot ? c.slot.i * heap.loose : 0, heap ? heap.seed : chance(c.i), c.scale, heap?.wide ?? 0) : null
       if (jolt) {
         joltTurn.setFromEuler(joltEuler.set(jolt.rx, jolt.ry, jolt.rz))
         joltAt.copy(c.pose.p)
         if (heap) {
-          joltAt.x -= heap[0]
-          joltAt.z -= heap[1]
+          joltAt.x -= heap.x
+          joltAt.z -= heap.z
           joltAt.applyQuaternion(joltTurn)
-          joltAt.x += heap[0]
-          joltAt.z += heap[1]
+          joltAt.x += heap.x
+          joltAt.z += heap.z
         }
         joltAt.y += jolt.y
         m.compose(joltAt, joltTurn.multiply(c.pose.q), joltScale.setScalar(c.scale))
@@ -1522,7 +1547,7 @@ export class GandengyanRoom {
         const style = styleOf(look.vfx.kind, isSwap)
         // (The two hands that change places pass on either side.)
         const side = isSwap ? 1 : chance(c.i * 3) > 0.5 ? 1 : -1
-        flight = { style, seed: chance(c.i * 7 + 1), side, axis: new THREE.Vector3(0, 0, this.centre.z), spin: this.snap!.dir === 1 ? -1 : 1 }
+        flight = { style, seed: chance(c.i * 7 + 1), side, axis: new THREE.Vector3(0, 0, this.centre.z), lean: new THREE.Vector3(0, 0, -leanOf(Math.asin(this.steep))), spin: this.snap!.dir === 1 ? -1 : 1 }
       } else if (isSlam && slot.at === 'played' && isFar) {
         delay = 0
         dur = BOMB_LAND_MS
@@ -1700,9 +1725,9 @@ export class GandengyanRoom {
     for (const c of this.objs) moving = this.step(c, now) || moving
     for (const c of this.objs) moving = this.stepPassed(c, now) || moving
     const carried: Carried[] = []
-    for (const c of this.objs) {
+    for (const [id, c] of this.objs.entries()) {
       const m = c.move
-      if (m?.flight && m.flight.style !== 'slam' && now >= m.t0) carried.push({ p: c.pose.p, q: c.pose.q, t: (now - m.t0) / m.dur })
+      if (m?.flight && m.flight.style !== 'slam' && now >= m.t0) carried.push({ id, p: c.pose.p, q: c.pose.q, t: (now - m.t0) / m.dur })
     }
     moving = this.burning.step(now) || moving
     moving = this.fx.step(now, carried, this.burning.glow(now)) || moving
@@ -1915,6 +1940,8 @@ const aboutLens = new THREE.Matrix4()
 const aboutLamp = new THREE.Matrix4()
 const tokenInk = new THREE.Color()
 const joltScale = new THREE.Vector3()
+/** The heap a card at rest lies in ('': none, it lies by itself or is on its way). */
+const heapOf = (c: CardObj) => (c.move ? '' : c.slot.at === 'deck' ? 'deck' : c.slot.at === 'played' || c.slot.at === 'held' ? `${c.slot.at}${c.slot.seat}` : '')
 const joltAt = new THREE.Vector3()
 const joltTurn = new THREE.Quaternion()
 const joltEuler = new THREE.Euler()
