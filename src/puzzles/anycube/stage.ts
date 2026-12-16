@@ -133,9 +133,12 @@ function faceTextures(skin: Skin, rows: string[]) {
   return { map: make(color, true), roughnessMap: make(rough, false) }
 }
 
+/** A face of the head's stuff: lit, but for a skin that no light comes off. */
+type HeadMaterial = THREE.MeshStandardMaterial | THREE.MeshBasicMaterial
+
 /** A head's materials in `skin`: its face open and blinking, and its six sides (a box's: +x, -x, +y, -y, +z its front, -z). */
 function headMaterials(skin: Skin) {
-  const face = (rows: string[]) => new THREE.MeshStandardMaterial({ ...faceTextures(skin, rows), roughness: 1, metalness: 0 })
+  const face = (rows: string[]): HeadMaterial => skin.isVoid ? new THREE.MeshBasicMaterial({ color: 0, fog: false }) : new THREE.MeshStandardMaterial({ ...faceTextures(skin, rows), roughness: 1, metalness: 0 })
   const open = face(skin.faces.front)
   const blink = face(skin.blink)
   const mats = [face(skin.faces.right), face(skin.faces.left), face(skin.faces.top), face(skin.faces.bottom), open, face(skin.faces.back)]
@@ -472,9 +475,9 @@ export class Stage {
   // The head.
   private head = new THREE.Group()
   private headBody: THREE.Mesh
-  private faceOpen: THREE.MeshStandardMaterial
-  private faceBlink: THREE.MeshStandardMaterial
-  private headMats: THREE.MeshStandardMaterial[]
+  private faceOpen: HeadMaterial
+  private faceBlink: HeadMaterial
+  private headMats: HeadMaterial[]
   private facing = 0
   private faceFrom = 0
   private faceTo = 0
@@ -628,7 +631,7 @@ export class Stage {
     this.headBody.material = mats
     for (const m of was) {
       m.map?.dispose()
-      m.roughnessMap?.dispose()
+      if ('roughnessMap' in m) m.roughnessMap?.dispose()
       m.dispose()
     }
     this.post.cut()

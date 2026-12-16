@@ -19,6 +19,8 @@ export type Skin = {
   blink: string[]
   /** How rough each letter's stuff is (0–1), skin and hair alike unless said. */
   rough?: Record<string, number>
+  /** Black through and through: no light on it, none off it, its faces and edges not to be told apart. */
+  isVoid?: boolean
 }
 
 const PASSERBY: Skin = {
@@ -131,7 +133,8 @@ const HORIZON: Skin = {
   id: 'horizon',
   name: '事件视界',
   price: 10000,
-  colors: { v: '#09090a' },
+  colors: { v: '#000000' },
+  isVoid: true,
   faces: {
     front: ['vvvvvvvv', 'vvvvvvvv', 'vvvvvvvv', 'vvvvvvvv', 'vvvvvvvv', 'vvvvvvvv', 'vvvvvvvv', 'vvvvvvvv'],
     back: ['vvvvvvvv', 'vvvvvvvv', 'vvvvvvvv', 'vvvvvvvv', 'vvvvvvvv', 'vvvvvvvv', 'vvvvvvvv', 'vvvvvvvv'],
