@@ -105,6 +105,8 @@ export default function CardManager() {
   useEffect(() => {
     if (isPlaying) return setHasTable(true)
     window.clearTimeout(timer.current)
+    // (What moves goes on moving off the page, and the window waits for it, the page under it shut.)
+    for (const a of table.current?.getAnimations({ subtree: true }) ?? []) a.cancel()
     setHasTable(false)
     silence()
   }, [isPlaying])
