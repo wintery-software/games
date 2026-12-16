@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert02Icon, Copy01Icon, FloppyDiskIcon, RefreshIcon, Tick02Icon } from '@hugeicons/core-free-icons'
+import { Alert02Icon, Copy01Icon, FloppyDiskIcon, PlayIcon, RefreshIcon, Tick02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
@@ -139,6 +139,8 @@ type Props = {
   onLoad: (k: SkillKey | 'new') => void
   /** The card written into the deck as it is now: whether it was. */
   onSave: () => Promise<boolean>
+  /** The card as built seen at work, where there is a table to see it at. */
+  onPlay?: () => void
 }
 
 /** A card as the deck's data holds it (skills.ts), on one line: as built, with the copies and effect of the card whose picture it has. */
@@ -150,7 +152,7 @@ export function dataLine(design: Design) {
   return `{ ${Object.entries({ ...card, copies: s.copies, vfx: s.vfx }).map(([k, v]) => `${k}: ${write(v)}`).join(', ')} }`
 }
 
-export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoad, onSave }: Props) {
+export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoad, onSave, onPlay }: Props) {
   const [size, setSize] = useState<(typeof SIZES)[number]>(3)
   const [weights, setWeights] = useState<Weights>(WEIGHTS)
   const [measures, setMeasures] = useState<Partial<Record<number, Measures>>>({})
@@ -253,6 +255,11 @@ export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoa
                 onLoad(k)
               }}
             />
+            {onPlay && (
+              <GlassButton size="lg" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={PlayIcon} />} onClick={onPlay}>
+                演示
+              </GlassButton>
+            )}
             <GlassButton size="lg" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={saved === 'yes' ? Tick02Icon : saved === 'failed' ? Alert02Icon : FloppyDiskIcon} />} disabled={loaded === 'new'} onClick={save}>
               {saved === 'failed' ? '保存失败' : '保存'}
             </GlassButton>
