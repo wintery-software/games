@@ -305,54 +305,56 @@ export function worldUV(g: THREE.BufferGeometry, at: THREE.Vector3) {
   return g
 }
 
-/** A carpet's side in pixels. */
-const CARPET_PX = 256
+/** A carpet's pile: its picture's side in pixels, and the strands across it. */
+const PILE_PX = 512
+const PILE_STRANDS = 40
+
+let pileMap: THREE.DataTexture | null = null
 
 /**
- * A carpet's pictures: its pile's colour, flecks in the yarn (no bands at its edges, the player asked); and a fine
- * weave as its relief.
+ * A carpet's long pile, seen from above: how high the strand at each place reaches (alpha, 0–1 of the pile), and
+ * which way its side faces (the rest: a normal map).
  */
-export function carpetTextures(pile: string): Pick<Surface, 'map' | 'normalMap'> {
-  const n = CARPET_PX
-  const color = new Uint8Array(n * n * 4)
-  const normal = new Uint8Array(n * n * 4)
-  // (The pictures hold sRGB bytes: the colours as written, not the linear values a Color keeps.)
-  const a = new THREE.Color(pile).getRGB({ r: 0, g: 0, b: 0 }, THREE.SRGBColorSpace)
-  const random = seeded(7)
-  /** The weave's height at (x, y): threads 4 px wide, over and under by turns. */
-  const THREAD_PX = 4
-  const height = (x: number, y: number) => {
-    const over = (Math.floor(x / THREAD_PX) + Math.floor(y / THREAD_PX)) % 2 === 0
-    return Math.sin(Math.PI * ((over ? y : x) % THREAD_PX) / THREAD_PX)
-  }
+export function pileTexture() {
+  if (pileMap) return pileMap
+  const n = PILE_PX
+  const cell = n / PILE_STRANDS
+  const reach = cell * 0.8
+  const random = seeded(11)
+  const high = new Float32Array(n * n)
+  const wrap = (v: number) => ((v % n) + n) % n
+  // Strand by strand, one to a cell, each round and highest in its middle.
+  for (let j = 0; j < PILE_STRANDS; j++)
+    for (let i = 0; i < PILE_STRANDS; i++) {
+      const tall = 0.45 + random() * 0.55
+      const cx = (i + 0.5 + (random() - 0.5) * 0.7) * cell
+      const cy = (j + 0.5 + (random() - 0.5) * 0.7) * cell
+      for (let y = Math.ceil(cy - reach); y < cy + reach; y++)
+        for (let x = Math.ceil(cx - reach); x < cx + reach; x++) {
+          const r2 = ((x - cx) ** 2 + (y - cy) ** 2) / reach ** 2
+          if (r2 >= 1) continue
+          const at = wrap(y) * n + wrap(x)
+          high[at] = Math.max(high[at], tall * (1 - r2))
+        }
+    }
+  const data = new Uint8Array(n * n * 4)
+  const at = (x: number, y: number) => high[wrap(y) * n + wrap(x)]
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
-      const i = (y * n + x) * 4
-      const c = a
-      const k = 1 + (random() - 0.5) * 0.28
-      color[i] = Math.min(255, c.r * k * 255)
-      color[i + 1] = Math.min(255, c.g * k * 255)
-      color[i + 2] = Math.min(255, c.b * k * 255)
-      color[i + 3] = 255
-      const dx = height((x + 1) % n, y) - height((x + n - 1) % n, y)
-      const dy = height(x, (y + 1) % n) - height(x, (y + n - 1) % n)
-      const v = new THREE.Vector3(-dx * 0.5, -dy * 0.5, 1).normalize()
-      normal[i] = (v.x * 0.5 + 0.5) * 255
-      normal[i + 1] = (v.y * 0.5 + 0.5) * 255
-      normal[i + 2] = (v.z * 0.5 + 0.5) * 255
-      normal[i + 3] = 255
+      const nx = -(at(x + 1, y) - at(x - 1, y)) * cell * 0.35
+      const ny = -(at(x, y + 1) - at(x, y - 1)) * cell * 0.35
+      const l = Math.hypot(nx, ny, 1)
+      data.set([((nx / l) * 0.5 + 0.5) * 255, ((ny / l) * 0.5 + 0.5) * 255, ((1 / l) * 0.5 + 0.5) * 255, Math.round(at(x, y) * 255)], (y * n + x) * 4)
     }
-  const texture = (data: Uint8Array, srgb: boolean) => {
-    const t = new THREE.DataTexture(data, n, n, THREE.RGBAFormat)
-    t.magFilter = THREE.LinearFilter
-    t.minFilter = THREE.LinearMipmapLinearFilter
-    t.generateMipmaps = true
-    t.anisotropy = 8
-    if (srgb) t.colorSpace = THREE.SRGBColorSpace
-    t.needsUpdate = true
-    return t
-  }
-  return { map: texture(color, true), normalMap: texture(normal, false) }
+  const t = new THREE.DataTexture(data, n, n)
+  t.wrapS = t.wrapT = THREE.RepeatWrapping
+  t.magFilter = THREE.LinearFilter
+  t.minFilter = THREE.LinearMipmapLinearFilter
+  t.generateMipmaps = true
+  t.anisotropy = 8
+  t.needsUpdate = true
+  pileMap = t
+  return t
 }
 
 /** How many of the sky's noise units the baked noise holds across before it repeats. */

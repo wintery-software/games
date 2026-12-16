@@ -27,7 +27,8 @@ import { type Action, type Board, type Direction, type Level, type Move, type St
 import { chosenSkin } from './chosen'
 import { LavaMaterial, lavaMaps } from './lava'
 import type { Skin } from './skins'
-import { type SurfaceKind, FBM_PERIOD, carpetTextures, fbmTexture, prepare, surface, worldUV } from './textures'
+import { type SurfaceKind, FBM_PERIOD, fbmTexture, prepare, surface, worldUV } from './textures'
+import { carpetTop, conveyorTop, runBelts } from './tops'
 import { anycubeTuning as T } from './tuning'
 import { type World, WORLDS } from './worlds'
 
@@ -340,7 +341,7 @@ export class Stage {
   private boardGroup = new THREE.Group()
   private belowGroup = new THREE.Group()
   private columns = new Map<number, Column>()
-  private materials: Record<'column' | 'cracked' | 'quake' | 'brittle' | 'gate' | 'brass' | 'carpet' | 'chrome' | 'button' | 'shard', THREE.MeshPhysicalMaterial>
+  private materials: Record<'column' | 'cracked' | 'quake' | 'brittle' | 'gate' | 'chrome' | 'button' | 'shard', THREE.MeshPhysicalMaterial>
   private portalMats = PORTAL_COLORS.map((c) => new THREE.MeshStandardMaterial({ color: '#05070a', emissive: c, emissiveIntensity: 2.4, roughness: 0.3, metalness: 0.6 }))
   private lava: THREE.Mesh | null = null
   /** The lava sea's material: made when a level first has lava. */
@@ -510,9 +511,6 @@ export class Stage {
       quake: col(),
       brittle: col(),
       gate: new THREE.MeshPhysicalMaterial({ ...surface('metal'), color: '#c9ccd2', metalness: 1, roughness: 1.1 }),
-      brass: new THREE.MeshPhysicalMaterial({ color: '#d4a85a', metalness: 1, roughness: 0.32 }),
-      // (Warm grey, the player's pick: #8a8279, plain to its edges.)
-      carpet: new THREE.MeshPhysicalMaterial({ ...carpetTextures('#8a8279'), metalness: 0, roughness: 1, sheen: 0.5, sheenRoughness: 0.8, sheenColor: '#8a8279' }),
       chrome: new THREE.MeshPhysicalMaterial({ color: '#e8eaee', metalness: 1, roughness: 0.12 }),
       button: new THREE.MeshPhysicalMaterial({ color: '#e0412f', metalness: 0, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 }),
       shard: col(),
@@ -803,19 +801,16 @@ export class Stage {
       }
       switch (t.kind) {
         case 'arrow': {
-          // A brass chevron set into the top, pointing its way.
-          const s = new THREE.Shape()
-          s.moveTo(-14, -26).lineTo(14, 0).lineTo(-14, 26).lineTo(-26, 26).lineTo(2, 0).lineTo(-26, -26).closePath()
-          const g = new THREE.ExtrudeGeometry(s, { depth: 3, bevelEnabled: true, bevelThickness: 1, bevelSize: 1, bevelSegments: 2 })
-          g.rotateX(-Math.PI / 2)
-          const m = on(new THREE.Mesh(g, M.brass), 0)
+          // A conveyor, running its way.
+          const belt = conveyorTop()
           const [dx, dz] = DIRECTIONS[t.dir]
-          m.rotation.y = Math.atan2(-dz, dx)
+          belt.rotation.y = Math.atan2(-dz, dx)
+          group.add(belt)
           break
         }
         case 'brake':
           // A carpet: the cube stops on it.
-          on(new THREE.Mesh(new RoundedBoxGeometry(CELL - 26, 9, CELL - 14, 3, 4), M.carpet), 3.5)
+          group.add(carpetTop())
           break
         case 'spring': {
           // A steel plate on a coil.
@@ -2218,6 +2213,7 @@ export class Stage {
       }
       this.headBody.material = this.headMats
     }
+    runBelts(now)
     // The black hole turning, pulling its bits of light in, hungrier as time runs out.
     if (this.holeGlow < 1 || this.holeLight.intensity === 0) this.lightWorld()
     const u = this.holeMaterial.uniforms
