@@ -19,7 +19,7 @@ const LIT_MS = 60
  * The cards with an effect recording of their own (sounds/cards/gandengyan/<key>.mp3), heard in place of their kind's,
  * its blow where the kind's is. Every card is to have one (the user's ear: no two cards sound alike).
  */
-const OWN_SOUNDS: ReadonlySet<SkillKey> = new Set<SkillKey>(['stalker', 'shadowWalker', 'shadowShift'])
+const OWN_SOUNDS: ReadonlySet<SkillKey> = new Set<SkillKey>(['stalker', 'shadowWalker', 'shadowShift', 'lawBreak'])
 loadCardSounds([...OWN_SOUNDS])
 const effectSound = (skill: SkillKey, kind: VfxKind, inMs: number) => (OWN_SOUNDS.has(skill) ? cardEffectSound(skill, inMs) : vfxSound(kind, inMs))
 
