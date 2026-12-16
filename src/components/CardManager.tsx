@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Cancel01Icon, PlayIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
@@ -88,6 +88,12 @@ export default function CardManager() {
   const sideways = useLandscapePhone()
   /** Whether the card is being seen at work, its table over the page. */
   const [isPlaying, setIsPlaying] = useState(false)
+  // The page is taken out under the table, and comes back where it was left.
+  const page = useRef<HTMLDivElement>(null)
+  const scrolled = useRef(0)
+  useLayoutEffect(() => {
+    if (!isPlaying && page.current) page.current.scrollTop = scrolled.current
+  }, [isPlaying])
 
   useEffect(() => {
     if (!DEV_PANEL_ENABLED) go('/cards/')
@@ -175,7 +181,8 @@ export default function CardManager() {
           </div>
         </section>
       )}
-      <div className="absolute inset-x-0 top-(--bar) bottom-0 overflow-y-auto overscroll-contain bg-black/60">
+      {/* Out of sight under the table: its glass would show through, and melt into the controls over it. */}
+      <div ref={page} className={`absolute inset-x-0 top-(--bar) bottom-0 overflow-y-auto overscroll-contain bg-black/60 ${isPlaying ? 'hidden' : ''}`}>
       <div className="mx-auto grid max-w-[1480px] gap-8 px-[max(3vw,16px)] pt-6 pb-[max(24px,env(safe-area-inset-bottom))]">
         {/* The sounds, each alone. */}
         <section className="flex w-full flex-col gap-2">
@@ -214,7 +221,10 @@ export default function CardManager() {
             onDesign={setDesign}
             onLoad={choose}
             onSave={save}
-            onPlay={() => (isPlaying ? run() : setIsPlaying(true))}
+            onPlay={() => {
+              scrolled.current = page.current?.scrollTop ?? 0
+              setIsPlaying(true)
+            }}
           />
         </section>
       </div>
