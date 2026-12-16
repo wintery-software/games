@@ -354,7 +354,7 @@ export function move(b: Board, at: number, dir: Direction, s: State = START_STAT
         // (At the real column's own height, only a top nearer the eye, hiding the real one, takes its place. And the
         // column's own side below the edge, down to where the top looks to be, all in sight: else it does not look to
         // stand right below.)
-        if (o && (at > h || (o.x - nx) * VIEWS[state.view][0] < 0) && isWallSeen(b, x, z, dx, dz, at, top, state)) below = { ...o, at }
+        if (o && !(b.lava && at < lavaLevel(b, state)) && (at > h || (o.x - nx) * VIEWS[state.view][0] < 0) && isWallSeen(b, x, z, dx, dz, at, top, state)) below = { ...o, at }
       }
     if (below) {
       steps.push({ kind: 'slide', x: nx, z: nz, y: top })
