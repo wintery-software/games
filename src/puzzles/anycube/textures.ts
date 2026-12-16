@@ -404,3 +404,47 @@ export function fbmTexture() {
   skyNoise = fbm
   return fbm
 }
+
+/** How many cells the baked points of light hold across before they repeat. */
+export const POINTS_PERIOD = 64
+
+let pointsMap: THREE.DataTexture | null = null
+
+/**
+ * Points of light on a grid of cells, one to each, baked once (the sky's stars and embers, the stars in the black
+ * hole): red, the cell's own number (0 to 1, for which of them are lit, and when they twinkle); green, how near the
+ * point (1 on it, 0 a quarter of a cell off and beyond), so that it can be drawn any size and stays sharp; blue,
+ * another number of the cell's own (its tint).
+ */
+export function pointsTexture() {
+  if (pointsMap) return pointsMap
+  const px = 16
+  const n = POINTS_PERIOD * px
+  const random = seeded(23)
+  const data = new Uint8Array(n * n * 4)
+  for (let j = 0; j < POINTS_PERIOD; j++)
+    for (let i = 0; i < POINTS_PERIOD; i++) {
+      const own = random() * 255
+      const tint = random() * 255
+      // (On a pixel of the picture, so that its brightest is not lost between two.)
+      const cx = Math.floor((0.5 + (random() - 0.5) * 0.6) * px) + 0.5
+      const cy = Math.floor((0.5 + (random() - 0.5) * 0.6) * px) + 0.5
+      for (let y = 0; y < px; y++)
+        for (let x = 0; x < px; x++) {
+          const k = ((j * px + y) * n + i * px + x) * 4
+          data[k] = own
+          // (A little nearer than it is: read between pixels, a point loses some of its tip.)
+          data[k + 1] = Math.max(0, 1 - (Math.hypot(x + 0.5 - cx, y + 0.5 - cy) / px) * 3.6) * 255
+          data[k + 2] = tint
+          data[k + 3] = 255
+        }
+    }
+  const map = new THREE.DataTexture(data, n, n)
+  map.wrapS = map.wrapT = THREE.RepeatWrapping
+  map.magFilter = THREE.LinearFilter
+  // (No smaller copies: averaged, the smallest points would go dim.)
+  map.minFilter = THREE.LinearFilter
+  map.needsUpdate = true
+  pointsMap = map
+  return map
+}

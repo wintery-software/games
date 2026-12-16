@@ -27,7 +27,7 @@ import { type Action, type Board, type Direction, type Level, type Move, type St
 import { chosenSkin } from './chosen'
 import { LavaMaterial, lavaMaps } from './lava'
 import type { Skin } from './skins'
-import { type SurfaceKind, FBM_PERIOD, fbmTexture, prepare, surface, worldUV } from './textures'
+import { type SurfaceKind, FBM_PERIOD, POINTS_PERIOD, fbmTexture, pointsTexture, prepare, surface, worldUV } from './textures'
 import { carpetTop, conveyorTop, runBelts } from './tops'
 import { anycubeTuning as T } from './tuning'
 import { type World, WORLDS } from './worlds'
@@ -197,7 +197,7 @@ const SKY_MOTION: Record<World['below'], number> = { water: 0, mist: 1, lava: 2,
  */
 function skyMaterial() {
   return new THREE.ShaderMaterial({
-    uniforms: { uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uTime: { value: 0 }, uMotion: { value: 0 }, uAspect: { value: 1 }, uFbm: { value: fbmTexture() } },
+    uniforms: { uTop: { value: new THREE.Color() }, uLow: { value: new THREE.Color() }, uTime: { value: 0 }, uMotion: { value: 0 }, uAspect: { value: 1 }, uFbm: { value: fbmTexture() }, uPoints: { value: pointsTexture() } },
     depthTest: false,
     depthWrite: false,
     fog: false,
@@ -215,17 +215,15 @@ function skyMaterial() {
       uniform float uMotion;
       uniform float uAspect;
       uniform sampler2D uFbm;
+      uniform sampler2D uPoints;
       varying vec2 vUv;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       // (The noise baked: textures.ts fbmTexture.)
       float fbm(vec2 p) { return texture2D(uFbm, p / ${FBM_PERIOD.toFixed(1)}).r; }
-      // Points of light (embers, stars) on a grid of cells, one at most in each.
-      float points(vec2 p, float size, float keep) {
-        vec2 g = floor(p);
-        vec2 f = fract(p) - 0.5;
-        float h = hash(g);
-        vec2 o = vec2(hash(g + 1.3), hash(g + 2.7)) - 0.5;
-        return step(keep, h) * smoothstep(size, 0.0, length(f - o * 0.6));
+      // Points of light (embers, stars) on a grid of cells, one at most in each, baked (textures.ts pointsTexture):
+      // how bright, and its cell's own number.
+      vec2 points(vec2 p, float size, float keep) {
+        vec3 c = texture2D(uPoints, p / ${POINTS_PERIOD.toFixed(1)}).rgb;
+        return vec2(step(keep, c.r) * smoothstep(size, 0.0, (1.0 - c.g) * 0.25), c.r);
       }
       void main() {
         vec2 p = vec2(vUv.x * uAspect, vUv.y);
@@ -247,7 +245,7 @@ function skyMaterial() {
           float s = fbm(vec2(p.x * 2.2 + sin(t * 0.1) * 0.2, p.y * 2.0 - t * 0.06));
           col = mix(col, uTop * 0.35, smoothstep(0.45, 0.9, s) * 0.7);
           vec2 q = vec2(p.x * 26.0 + sin(p.y * 6.0 + t) * 0.4, p.y * 26.0 - t * 2.2);
-          float e = points(q, 0.12, 0.93) * (1.0 - vUv.y * 0.6);
+          float e = points(q, 0.12, 0.93).x * (1.0 - vUv.y * 0.6);
           col += vec3(1.0, 0.42, 0.12) * e * 1.6;
         } else if (m == 3) {
           // Dust blowing across the desert.
@@ -260,8 +258,9 @@ function skyMaterial() {
         } else {
           // Stars, twinkling, far ones drifting slowly past.
           vec2 q = p * 90.0 + vec2(t * 0.6, 0.0);
-          float s = points(q, 0.09, 0.95) * (0.6 + 0.4 * sin(t * 2.0 + hash(floor(q)) * 40.0));
-          float f = points(p * 220.0 + vec2(t * 0.25, 0.0), 0.12, 0.97) * 0.5;
+          vec2 n = points(q, 0.09, 0.95);
+          float s = n.x * (0.6 + 0.4 * sin(t * 2.0 + n.y * 40.0));
+          float f = points(p * 220.0 + vec2(t * 0.25, 0.0), 0.12, 0.97).x * 0.5;
           col += vec3(0.85, 0.9, 1.0) * (s + f);
         }
         gl_FragColor = vec4(col, 1.0);
@@ -284,8 +283,69 @@ function screenRect(camera: THREE.Camera, pts: THREE.Vector3[]) {
 /** The eight corners of an upright box `w` wide, standing round `c`, from `bottom` to `top`. */
 const boxCorners = (c: THREE.Vector3, w: number, top: number, bottom: number) => [-1, 1].flatMap((dx) => [-1, 1].flatMap((dz) => [top, bottom].map((y) => new THREE.Vector3(c.x + (dx * w) / 2, y, c.z + (dz * w) / 2))))
 
-/** The black hole's bits of light's scratch (see stepMotes). */
-const MOTE_SCRATCH = { m: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), up: new THREE.Vector3(0, 1, 0), size: new THREE.Vector3() }
+/**
+ * The bits of light round the black hole, on their way in: round and round, faster and smaller as they near it, gone
+ * into it, and then again from elsewhere round it. Each one's way is fixed when it is made (how it sets off, how long it
+ * takes, how big it is, its tint) and the graphics card follows it by the clock: nothing is worked out or sent anew
+ * each frame but that clock.
+ */
+function makeMotes() {
+  const g = new THREE.InstancedBufferGeometry()
+  const box = new THREE.BoxGeometry(1, 1, 1)
+  g.setIndex(box.index)
+  g.setAttribute('position', box.attributes.position)
+  g.instanceCount = MOTES
+  const way = new Float32Array(MOTES * 4)
+  const how = new Float32Array(MOTES * 2)
+  const tint = new Float32Array(MOTES * 3)
+  const c = new THREE.Color()
+  for (let i = 0; i < MOTES; i++) {
+    // Round it from where, how far off, how high, and how far on when the level comes in; how long (s), how big.
+    way.set([Math.random() * Math.PI * 2, MOTES_FROM * (0.55 + Math.random() * 0.45), (Math.random() - 0.5) * CORE * 1.6, Math.random()], i * 4)
+    how.set([1.4 + Math.random() * 1.6, 2.5 + Math.random() * 3.5], i * 2)
+    c.setHSL(0.06 + Math.random() * 0.1, 0.9, 0.55 + Math.random() * 0.4).toArray(tint, i * 3)
+  }
+  g.setAttribute('aWay', new THREE.InstancedBufferAttribute(way, 4))
+  g.setAttribute('aHow', new THREE.InstancedBufferAttribute(how, 2))
+  g.setAttribute('aTint', new THREE.InstancedBufferAttribute(tint, 3))
+  const m = new THREE.ShaderMaterial({
+    uniforms: { uClock: { value: 0 }, uBig: { value: 1 }, uZoom: { value: 1 } },
+    vertexShader: `
+      attribute vec4 aWay;
+      attribute vec2 aHow;
+      attribute vec3 aTint;
+      uniform float uClock;
+      uniform float uBig;
+      uniform float uZoom;
+      varying vec3 vTint;
+      void main() {
+        float far = uClock / aHow.x + aWay.w;
+        float t = fract(far);
+        float near = pow(1.0 - t, 1.6);
+        float core = ${(CORE * 0.42).toFixed(3)};
+        float r = core + (aWay.y - core) * near;
+        // (Each time from elsewhere: a golden angle on.)
+        float a = aWay.x + floor(far) * 2.39996 + t * t * 9.0;
+        // As big on the screen however close the camera is; drawn out along its way round as it speeds up.
+        float k = aHow.y * min(1.0, t * 6.0) * (1.0 - t * 0.6) * min(1.0, uBig) / max(1.0, uZoom);
+        vec3 p = position * k * vec3(1.0, 1.0, 1.0 + t * 4.0);
+        float c = cos(a);
+        float s = sin(a);
+        p = vec3(c * p.x - s * p.z, p.y, s * p.x + c * p.z) + vec3(c * r, aWay.z * near, s * r) * uBig;
+        vTint = aTint;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vTint;
+      void main() { gl_FragColor = vec4(vTint * vec3(3.0, 2.4, 1.8), 1.0); }
+    `,
+  })
+  const motes = new THREE.Mesh(g, m)
+  motes.frustumCulled = false
+  motes.userData.isOutsideShading = true
+  return motes
+}
 
 /** The surfaces world `w` is made of: kind, and whether cracked (see makeWorld). */
 function surfacesOf(w: World): [SurfaceKind, boolean][] {
@@ -350,8 +410,9 @@ export class Stage {
 
   // The black hole.
   private hole = new THREE.Group()
-  private motes: THREE.InstancedMesh
-  private moteState: { a: number; r: number; y: number; t0: number; ms: number; size: number }[] = []
+  private motes = makeMotes()
+  /** When the bits of light were last moved on. */
+  private motesAt = 0
   private core: THREE.Mesh
   /** How much the black hole's light and its bits of light show (0–1): none while it covers the screen. */
   private holeGlow = 1
@@ -366,7 +427,7 @@ export class Stage {
    * light, the stars': nothing here is light falling on it.)
    */
   private holeMaterial = new THREE.ShaderMaterial({
-    uniforms: { uTime: { value: 0 }, uAspect: { value: 1 }, uSize: { value: 0.1 }, uHunger: { value: 0 } },
+    uniforms: { uTime: { value: 0 }, uAspect: { value: 1 }, uSize: { value: 0.1 }, uHunger: { value: 0 }, uPoints: { value: pointsTexture() } },
     vertexShader: `
       uniform float uAspect;
       uniform float uSize;
@@ -384,15 +445,13 @@ export class Stage {
       uniform float uTime;
       uniform float uHunger;
       varying vec2 vP;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      uniform sampler2D uPoints;
+      // (The stars baked: textures.ts pointsTexture.)
       vec3 stars(vec2 p, float scale) {
-        vec2 g = floor(p * scale);
-        vec2 f = fract(p * scale) - 0.5;
-        float h = hash(g);
-        vec2 o = vec2(hash(g + 1.3), hash(g + 2.7)) - 0.5;
-        float lit = step(0.93, h) * smoothstep(0.09, 0.0, length(f - o * 0.6));
-        float twinkle = 0.75 + 0.25 * sin(uTime * 1.7 + h * 50.0);
-        return lit * twinkle * mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.85, 0.7), hash(g + 5.1)) * 2.2;
+        vec3 c = texture2D(uPoints, p * scale / ${POINTS_PERIOD.toFixed(1)}).rgb;
+        float lit = step(0.93, c.r) * smoothstep(0.09, 0.0, (1.0 - c.g) * 0.25);
+        float twinkle = 0.75 + 0.25 * sin(uTime * 1.7 + c.r * 50.0);
+        return lit * twinkle * mix(vec3(0.75, 0.85, 1.0), vec3(1.0, 0.85, 0.7), c.b) * 2.2;
       }
       void main() {
         // Black, deep, and far stars.
@@ -519,14 +578,6 @@ export class Stage {
     // The black hole: a cube standing still on the exit, and through it, as through a window, what is beyond: the
     // same from wherever it is seen (see holeMaterial). Bits of hot light spiral into it from round about.
     this.core = new THREE.Mesh(new RoundedBoxGeometry(CORE, CORE, CORE, 3, ROUND_R), this.holeMaterial)
-    this.motes = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.4, 1.8), fog: false }), MOTES)
-    this.motes.frustumCulled = false
-    this.motes.userData.isOutsideShading = true
-    const tint = new THREE.Color()
-    for (let i = 0; i < MOTES; i++) {
-      this.moteState.push(this.newMote(performance.now() - Math.random() * 2000))
-      this.motes.setColorAt(i, tint.setHSL(0.06 + Math.random() * 0.1, 0.9, 0.55 + Math.random() * 0.4))
-    }
     this.holeLight.position.set(0, 0, 0)
     this.hole.add(this.core, this.motes, this.holeLight)
     this.scene.add(this.hole)
@@ -939,37 +990,17 @@ export class Stage {
     return RISE_FROM_Y + (top - RISE_FROM_Y) * Math.pow(this.urgency, 0.8)
   }
 
-  /** A bit of light setting off toward the black hole, from somewhere round it. */
-  private newMote(t0: number) {
-    return { a: Math.random() * Math.PI * 2, r: MOTES_FROM * (0.55 + Math.random() * 0.45), y: (Math.random() - 0.5) * CORE * 1.6, t0, ms: 1400 + Math.random() * 1600, size: 2.5 + Math.random() * 3.5 }
-  }
-
-  /** The bits of light on their way in: round and round, faster and smaller as they near it, gone into it. */
+  /** The bits of light moved on (see makeMotes), hurrying as time runs out and as the black hole pulls all in. */
   private stepMotes(now: number) {
-    // (Its scratch kept from frame to frame: nothing made anew each.)
-    const { m, q, p, up, size } = MOTE_SCRATCH
-    const hurry = 1 + this.urgency * 1.5 + this.pulling * 2.5
+    const { uClock, uBig, uZoom } = this.motes.material.uniforms
+    const s = Math.min(0.1, Math.max(0, now - this.motesAt) / 1000)
+    this.motesAt = now
+    // (Within the hour: so that the graphics card's numbers stay fine enough.)
+    uClock.value = (uClock.value + s * (1 + this.urgency * 1.5 + this.pulling * 2.5)) % 3600
     // (Round the black hole however big it is, but each as big as ever: the black hole's size undone on them.)
-    const big = this.hole.scale.x
-    this.motes.scale.setScalar(1 / big)
-    this.moteState.forEach((s, i) => {
-      let t = ((now - s.t0) * hurry) / s.ms
-      if (t >= 1) {
-        Object.assign(s, this.newMote(now))
-        t = 0
-      }
-      const near = Math.pow(1 - t, 1.6)
-      const r = CORE * 0.42 + (s.r - CORE * 0.42) * near
-      const a = s.a + t * t * 9
-      p.set(Math.cos(a) * r, s.y * near, Math.sin(a) * r).multiplyScalar(big)
-      // Drawn out along its way round as it speeds up.
-      q.setFromAxisAngle(up, -a)
-      // (As big on the screen however close the camera is.)
-      const k = (Math.min(1, t * 6) * (1 - t * 0.6) * Math.min(1, big)) / Math.max(1, this.zoom)
-      m.compose(p, q, size.set(s.size * k, s.size * k, s.size * k * (1 + t * 4)))
-      this.motes.setMatrixAt(i, m)
-    })
-    this.motes.instanceMatrix.needsUpdate = true
+    uBig.value = this.hole.scale.x
+    this.motes.scale.setScalar(1 / this.hole.scale.x)
+    uZoom.value = this.zoom
   }
 
   /** How big the black hole must be to cover the screen, about its own middle. */
@@ -983,7 +1014,7 @@ export class Stage {
   private overAll(on: boolean) {
     this.holeMaterial.depthTest = !on
     this.core.renderOrder = on ? 10 : 0
-    const motes = this.motes.material as THREE.Material
+    const motes = this.motes.material
     motes.depthTest = !on
     this.motes.renderOrder = on ? 11 : 0
     // (Its light and its bits of light dimmed, not taken away: a light gone or come back has every material compiled again.)
