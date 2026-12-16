@@ -190,10 +190,12 @@ const grade = {
         float rows = ceil( full.y / veilCell );
         float col = floor( px.x / veilCell );
         float row = floor( ( full.y - px.y ) / veilCell );
-        // (Its place along the way the veil goes: from the top going down, from the bottom coming back; a ragged front.)
+        // (Its place along the way the veil goes: from the top going down, from the bottom coming back. Each column
+        // of cells goes at a time of its own, at random: a column comes down, or back, after up to half the rows.)
         float along = veilDown > 0.5 ? row : rows - 1.0 - row;
-        float jag = fract( sin( col * 12.9898 + row * 78.233 ) * 43758.5453 );
-        float f = clamp( ( veil * ( rows + 10.0 ) - along - jag * 2.0 ) / 5.0, 0.0, 1.0 );
+        float spread = rows * 0.5;
+        float late = fract( sin( col * 12.9898 + veilDown * 78.233 ) * 43758.5453 ) * spread;
+        float f = clamp( ( veil * ( rows + spread + 6.0 ) - along - late ) / 5.0, 0.0, 1.0 );
         if ( veilDown < 0.5 ) f = 1.0 - f;
         if ( f >= 0.6 ) black = true;
         else if ( f > 0.0 ) at = vec2( ( col + 0.5 ) * veilCell, full.y - ( row + 0.5 ) * veilCell ) * texel;
