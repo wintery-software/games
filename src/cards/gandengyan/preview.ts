@@ -17,7 +17,7 @@ export type Preview = {
   caster: number
   /** Whether the card did act (a trap that never came to be sprung did not). */
   hasActed: boolean
-  /** The minion put down for the card to strike, a dummy that does nothing (dummyOf), if any: to be shown so (as dummyInfo). */
+  /** The minion put down for the card to strike, or to guard: a dummy that does nothing (dummyOf), if any: to be shown so (as dummyInfo). */
   dummy: SkillKey | null
 }
 
@@ -63,10 +63,13 @@ function once(skill: SkillKey, size: number, seed: number): (Preview & { moves: 
   t.hands[caster] = [...t.hands[caster], { skill, id }]
   // Something on the others' side for the card to act on.
   const others = Array.from({ length: size }, (_, s) => s).filter((s) => s !== caster)
-  const dummy = info.verb === 'damage' || info.verb === 'destroy' ? standIn(skill) : null
+  // (For one that takes the blows for others, one of its own side to take them for.)
+  const isGuard = info.verb === 'guard'
+  const dummy = info.verb === 'damage' || info.verb === 'destroy' || isGuard ? standIn(skill) : null
   if (dummy) {
     t.setSkills({ ...t.skills!, [dummy]: dummyOf(dummy) })
-    others.forEach((s, i) => t.boards[s].push({ id: id + 1 + i, skill: dummy, hp: dummyOf(dummy).hp! }))
+    const sides = isGuard ? [caster] : others
+    sides.forEach((s, i) => t.boards[s].push({ id: id + 1 + i, skill: dummy, hp: dummyOf(dummy).hp! }))
   }
   if (info.verb === 'removeTraps') {
     const k = trapStandIn()
@@ -89,9 +92,11 @@ function once(skill: SkillKey, size: number, seed: number): (Preview & { moves: 
   if (!t.cast(caster, id)) return null
   const events: TableEvent[] = []
   let acted = -1
-  // Its own doing: not it struck, or gone (which name it too), but for one whose doing is to be struck (守卫).
+  // Its own doing: not it struck, or gone (which name it too), but for one whose doing is to be struck for the others (守卫):
+  // by the winner of a trick, that is; a bomb strikes every one of them.
+  const isForOthers = () => info.verb === 'guard' && events.findLast((e) => e.kind === 'play' || e.kind === 'sweep')?.kind === 'sweep'
   const isMine = (e: TableEvent) =>
-    e.note?.card === id || (e.note?.skill === skill && e.kind !== 'cast' && e.kind !== 'hide' && e.kind !== 'die' && (e.kind !== 'hit' || info.verb === 'guard'))
+    e.note?.card === id || (e.note?.skill === skill && e.kind !== 'cast' && e.kind !== 'hide' && e.kind !== 'die' && (e.kind !== 'hit' || isForOthers()))
   const take = () => {
     for (const e of t.drain()) {
       events.push(e)
