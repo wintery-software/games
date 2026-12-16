@@ -1470,6 +1470,16 @@ export class Stage {
             })
             legs.push({ from, to: burning ? new THREE.Vector3(from.x, this.lavaY - CUBE, from.z) : to, ms: 800, kind: burning ? 'burn' : 'fall' })
           } else {
+            const next = m.steps[i + 1]
+            if (next?.kind === 'seen' && next.x === s.x && next.z === s.z) {
+              // Dropped onto a top that only looks to stand below the edge, nearer the eye: first along the line of
+              // sight to over it (the same place on the screen), then straight down, through no column.
+              const [ax, ay, az] = VIEWS[before.view]
+              const k = (to.x - from.x) / ax
+              const over = from.clone().add(new THREE.Vector3(ax * k, ay * k, az * k))
+              legs.push({ from: over, to: over, ms: 0, kind: 'wait' })
+              from = over
+            }
             const fall = Math.max(0.2, (from.y - to.y) / CELL)
             const last = i === m.steps.length - 1 || m.steps.slice(i + 1).every((x) => x.kind !== 'slide' && x.kind !== 'drop' && x.kind !== 'hop')
             legs.push({ from, to, ms: T.values.dropMs * Math.sqrt(fall), kind: 'drop', then: () => this.landed(last ? Math.min(1, fall / 3 + 0.3) : 0.3) })
