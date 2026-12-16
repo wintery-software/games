@@ -24,8 +24,10 @@ import { seeded } from '@/shared/random'
 import { type RenderingKey, type SceneParts, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { compileFor, quiet } from '@/shared/warm'
 import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, lavaLevel, readLevel, standing, turned } from './game'
+import { ALL_IN_S, type Breakup, LOOSE_S, STONES, TORN_DEPTH, keepHaze, loadBreakup, loadSmash } from './breakup'
 import { chosenSkin } from './chosen'
 import { LavaMaterial, lavaMaps } from './lava'
+import { LEVELS } from './levels'
 import { MOTES_LOOP_S, makeMotes } from './motes'
 import { Outline } from './outline'
 import type { Skin } from './skins'
@@ -52,8 +54,10 @@ const SHARD = 44
 const SHARDS_MAX = 3000
 /** How fast what falls loose speeds up (mm/s²). */
 const SHARD_GRAVITY = CELL * 22
-/** A level won: how deep each column's top is torn off into the black hole (its timing and pieces: tuning.ts). */
-const TORN_DEPTH = 2 * CELL
+/** How long a brittle column's pieces are seen. */
+const SMASH_MS = 1000
+/** A level won: how long what lay on a column takes into the black hole. */
+const PULL_MS = 1250
 /** The black hole: a cube as big as a column is across. */
 const CORE = CELL - GAP
 /** How far the camera closes in on the black hole as it swallows the screen, and comes out as it gives it back. */
@@ -299,13 +303,13 @@ function surfacesOf(w: World): [SurfaceKind, boolean][] {
 /** How much of its way a fall goes at the speed it starts with (the rest speeding up): its start as fast as a slide. */
 const FALL_START = 0.35
 
-type Pull = { r: number; a: number; y: number; lift: number; at: number; s: number; out: boolean }
+type Pull = { r: number; a: number; y: number; lift: number }
 
-/** Where a piece is on a pull, `u` of the way in (0: where it set off, 1: in), about the black hole's middle; its size there, 0–1. */
+/** Where a thing is on its way round and into the black hole, `u` of the way in (0: where it set off, 1: in), about the hole's middle; its size there, 0–1. */
 function pulled(f: Pull, u: number, to: THREE.Vector3) {
-  // Round and round, ever faster and nearer; lifted first, then down into it.
+  // Round and round (the way the baked pieces and the bits of light go), ever faster and nearer; lifted first, then down into it.
   const r = f.r * (1 - u * u)
-  const a = f.a + Math.PI * 2 * 1.3 * Math.pow(u, 2.2)
+  const a = f.a - Math.PI * 2 * 1.3 * Math.pow(u, 2.2)
   to.set(Math.cos(a) * r, f.y * (1 - easeInOut(u)) + f.lift * Math.sin(Math.PI * Math.min(1, u * 1.15)), Math.sin(a) * r)
   return 1 - Math.max(0, (u - 0.55) / 0.45) ** 2
 }
@@ -419,7 +423,11 @@ export class Stage {
 
   // The little cubes.
   private shards: THREE.InstancedMesh
-  private shardState: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; life: number; age: number; size: number; index: number; pull?: Pull; isGrit?: boolean }[] = []
+  private shardState: { p: THREE.Vector3; v: THREE.Vector3; r: THREE.Euler; w: THREE.Vector3; life: number; age: number; size: number; index: number; isGrit?: boolean }[] = []
+  /** The level's break-up, baked (see breakup.ts), once it has come; and a brittle column's, one for them all. */
+  private breakup: Breakup | null = null
+  private smashed: Breakup | null = null
+  private isSmashAsked = false
 
   // Play.
   private board: Board | null = null
@@ -505,6 +513,7 @@ export class Stage {
       button: new THREE.MeshPhysicalMaterial({ color: '#e0412f', metalness: 0, roughness: 0.35, clearcoat: 1, clearcoatRoughness: 0.08 }),
       shard: col(),
     }
+    for (const k of STONES) this.materials[k].onBeforeCompile = keepHaze
 
     // The black hole: a cube standing still on the exit, and through it, as through a window, what is beyond: the
     // same from wherever it is seen (see holeMaterial). Bits of hot light spiral into it from round about.
@@ -687,6 +696,7 @@ export class Stage {
   setLevel(level: Level, index = 0) {
     this.level = level
     this.makeWorld(WORLDS[Math.min(WORLDS.length - 1, Math.floor(index / 5))])
+    void this.readyBreakup(level, index)
     this.begin()
   }
 
@@ -709,6 +719,7 @@ export class Stage {
     this.clearShards()
     this.urgency = 0
     // (A timed level's lava wells up from the deep as its time runs out.)
+    if (b.tiles.some((t) => t.kind === 'brittle')) void this.readySmash()
     this.makeLava(!!b.lava || this.world.below === 'lava' || !!level.seconds)
     // (Begun again after a loss: the columns already made are only set back, by standReady.)
     if (!(atOnce && this.builtFor === level)) this.buildBoard(b)
@@ -1099,101 +1110,70 @@ export class Stage {
         }
   }
 
-  /** A brittle column smashed down to height `y`, the cube coming from `way`: what was above it flying off, on, in pieces of its own stone. */
+  /** A brittle column smashed down to height `y`, the cube coming from `way`: what was above it flying off, on, in pieces of its own stone, as baked. */
   private smashColumn(c: Column, y: number, way: Direction) {
     const top = c.group.position.clone()
     const to = y * CELL
     c.group.position.y = to
-    const rnd = Math.random
     const [dx, dz] = DIRECTIONS[way]
-    const across = 3
-    const step = (CELL - GAP) / across
-    const geo = new THREE.BoxGeometry(1, 1, 1)
+    const baked = this.smashed
+    if (!baked) return
     // (The pieces' own stone, to fade: gone within a second, the player asked.)
     const stone = this.materials.brittle.clone()
     stone.transparent = true
-    const pieces: { mesh: THREE.Mesh; v: THREE.Vector3; w: THREE.Vector3; size: number; isResting: boolean }[] = []
-    for (let h = top.y - step / 2; h > to; h -= step)
-      for (let i = 0; i < across; i++)
-        for (let j = 0; j < across; j++) {
-          const mesh = new THREE.Mesh(geo, stone)
-          const size = step * (0.55 + rnd() * 0.35)
-          mesh.scale.setScalar(size)
-          mesh.position.set(top.x - (CELL - GAP) / 2 + step * (i + 0.5), h, top.z - (CELL - GAP) / 2 + step * (j + 0.5))
-          mesh.castShadow = mesh.receiveShadow = true
-          this.scene.add(mesh)
-          const v = new THREE.Vector3(dx * (0.15 + rnd() * 0.25) + (rnd() - 0.5) * 0.25, 0.1 + rnd() * 0.3, dz * (0.15 + rnd() * 0.25) + (rnd() - 0.5) * 0.25).multiplyScalar(CELL * 9)
-          pieces.push({ mesh, v, w: new THREE.Vector3(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(14), size, isResting: false })
-        }
-    let last = 0
-    const SMASH_MS = 1000
+    // (One of them for each cell of it, every other one the other way about.)
+    const parts = Array.from({ length: Math.max(1, Math.round((top.y - to) / CELL)) }, (_, i) => {
+      const part = baked.copy(stone)
+      part.group.position.set(top.x, to + i * CELL, top.z)
+      part.group.rotation.y = Math.atan2(-dz, dx)
+      if (i % 2) part.group.scale.z = -1
+      part.loose(0, 0)
+      this.scene.add(part.group)
+      return part
+    })
     this.animate(
       SMASH_MS,
       (k) => {
-        const dt = ((k - last) * SMASH_MS) / 1000
-        last = k
         stone.opacity = 1 - k
-        for (const p of pieces) {
-          if (p.isResting) continue
-          p.v.y -= SHARD_GRAVITY * dt
-          p.mesh.position.addScaledVector(p.v, dt)
-          p.mesh.rotation.x += p.w.x * dt
-          p.mesh.rotation.y += p.w.y * dt
-          p.mesh.rotation.z += p.w.z * dt
-          // (Coming down on a column's top: at rest there.)
-          const floor = this.solidTop(p.mesh.position.x, p.mesh.position.z) + p.size / 2
-          if (p.v.y < 0 && p.mesh.position.y < floor && p.mesh.position.y > floor - CELL / 2) {
-            p.mesh.position.y = floor
-            p.isResting = true
-          }
-        }
+        for (const p of parts) p.at((k * SMASH_MS) / 1000)
       },
       () => {
-        for (const p of pieces) this.scene.remove(p.mesh)
-        geo.dispose()
+        for (const p of parts) p.leave()
         stone.dispose()
       },
     )
   }
 
-  private addShard(p: THREE.Vector3, v: THREE.Vector3, life: number, pull?: Pull, size?: number) {
+  private addShard(p: THREE.Vector3, v: THREE.Vector3, life: number, size?: number) {
     if (this.shards.count >= SHARDS_MAX) return
-    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size: size ?? (pull ? 1.05 : 0.75 + Math.random() * 0.45), index: this.shards.count++, pull, isGrit: !pull && size !== undefined })
+    this.shardState.push({ p, v: v.multiplyScalar(CELL * 9), r: new THREE.Euler(), w: new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(14), life, age: 0, size: size ?? 0.75 + Math.random() * 0.45, index: this.shards.count++, isGrit: size !== undefined })
   }
 
-  /** The columns in the order the black hole takes them (nearest first), each with when (ms from the first). */
-  private pullOrder() {
-    const h = this.hole.position
-    const standing = [...this.columns.values()].filter((c) => c.group.visible)
-    const far = Math.max(1, ...standing.map((c) => Math.hypot(c.group.position.x - h.x, c.group.position.z - h.z)))
-    return standing.map((c) => ({ c, ms: (Math.hypot(c.group.position.x - h.x, c.group.position.z - h.z) / far) * T.values.tearingMs }))
+  /** Level `index`'s break-up fetched, to be there when it is won; its stones' shaders made meanwhile. */
+  private async readyBreakup(level: Level, index: number) {
+    this.breakup?.dispose()
+    this.breakup = null
+    // (A lesson's own little board has none.)
+    if (LEVELS[index] !== level) return
+    const b = await loadBreakup(index, STONES.map((k) => this.materials[k])).catch(() => null)
+    if (!b) return
+    if (this.disposed || this.level !== level) return b.dispose()
+    this.breakup = b
+    this.scene.add(b.group)
+    await compileFor(this.gl, b.group, this.camera, this.post.target, this.scene)
   }
 
-  /**
-   * The pieces of column `c`'s top, `TORN_DEPTH` deep: pulled into the black hole, or (`out`) out of it, set off
-   * `at` s from now. The time each takes is put in `took` (s), the longest.
-   */
-  private pullColumn(c: Column, at: number, out: boolean) {
-    const top = c.group.position
-    const h = this.hole.position
-    // (A few pieces of it, of sizes and places at random in its top: few to draw.)
-    const lo = Math.round(T.values.piecesMin)
-    const n = lo + Math.floor(Math.random() * (Math.max(lo, Math.round(T.values.piecesMax)) - lo + 1))
-    let took = 0
-    for (let i = 0; i < n; i++) {
-      const side = (CELL - GAP) * (0.5 + Math.random() * 0.45)
-      const room = CELL - GAP - side
-      const x = top.x + (Math.random() - 0.5) * room - h.x
-      const z = top.z + (Math.random() - 0.5) * room - h.z
-      const y = top.y - side / 2 - Math.random() * (TORN_DEPTH - side)
-      // (The top's pieces set off first, the deeper ones after.)
-      const s = (T.values.pullMs / 1000) * (0.85 + Math.random() * 0.3)
-      const later = ((top.y - y) / TORN_DEPTH) * 0.18
-      const pull: Pull = { r: Math.hypot(x, z), a: Math.atan2(z, x), y: y - h.y, lift: CELL * (0.4 + Math.random() * 0.8), at: at + (out ? 0.18 - later : later), s, out }
-      took = Math.max(took, pull.at + s)
-      this.addShard(new THREE.Vector3(), new THREE.Vector3(), 1e9, pull, side / SHARD)
-    }
-    return took
+  /** A brittle column's pieces fetched, once, to be there when one is smashed; their stone's shader made meanwhile, and kept. */
+  private async readySmash() {
+    if (this.isSmashAsked) return
+    this.isSmashAsked = true
+    const baked = await loadSmash().catch(() => null)
+    if (!baked) return void (this.isSmashAsked = false)
+    if (this.disposed) return baked.dispose()
+    const stone = this.materials.brittle.clone()
+    stone.transparent = true
+    await compileFor(this.gl, baked.copy(stone).group, this.camera, this.post.target, this.scene)
+    this.smashed = baked
   }
 
   /** How high the column at (x, z) stands (mm), or far below if none is there. */
@@ -1217,21 +1197,8 @@ export class Stage {
     const m = new THREE.Matrix4()
     const q = new THREE.Quaternion()
     const g = SHARD_GRAVITY
-    const at = new THREE.Vector3()
     for (const s of this.shardState) {
       s.age += dt
-      if (s.pull) {
-        // (Before it sets off out of the black hole, it is in it: nothing.)
-        const f = s.pull
-        const u = Math.max(0, Math.min(1, (s.age - f.at) / f.s))
-        const v = f.out ? 1 - u : u
-        const size = pulled(f, v, at)
-        // (Tumbling more the further on it is: square, as it was, where it set off from or comes to rest.)
-        s.r.set(s.w.x * v * 0.5, s.w.y * v * 0.5, s.w.z * v * 0.5)
-        m.compose(at.add(this.hole.position), q.setFromEuler(s.r), new THREE.Vector3().setScalar(s.size * size + 1e-4))
-        this.shards.setMatrixAt(s.index, m)
-        continue
-      }
       s.v.y -= g * dt
       if (s.isGrit) {
         // Grit stays out of the columns: off a column's side, and lying on its top.
@@ -1259,7 +1226,7 @@ export class Stage {
       this.shards.setMatrixAt(s.index, m)
     }
     this.shards.instanceMatrix.needsUpdate = true
-    if (this.shardState.every((s) => (s.pull ? s.age > s.pull.at + s.pull.s : s.age > s.life))) this.clearShards()
+    if (this.shardState.every((s) => s.age > s.life)) this.clearShards()
     return true
   }
 
@@ -1515,7 +1482,7 @@ export class Stage {
       const p = face.clone().add(new THREE.Vector3(-dz * off, Math.random() * CUBE * 0.4, dx * off))
       if (this.solidTop(p.x - dz * side * CELL * 0.5, p.z + dx * side * CELL * 0.5) > p.y - SHARD * 0.2) continue
       const out = side * (0.25 + Math.random() * 0.3)
-      this.addShard(p, new THREE.Vector3(-dz * out - dx * 0.15, 0.4 + Math.random() * 0.5, dx * out - dz * 0.15), 0.6, undefined, 0.14 + Math.random() * 0.12)
+      this.addShard(p, new THREE.Vector3(-dz * out - dx * 0.15, 0.4 + Math.random() * 0.5, dx * out - dz * 0.15), 0.6, 0.14 + Math.random() * 0.12)
     }
     // The column hit, jolted.
     const c = this.columns.get(this.cellAhead(dir))
@@ -1600,11 +1567,11 @@ export class Stage {
     const h = this.hole.position
     const at = new THREE.Vector3()
     // How long it all takes: from the first column torn to the last piece in.
-    const allIn = 150 + T.values.tearingMs + T.values.pullMs * 1.15 + 180
+    const allIn = ALL_IN_S * 1000 + 50
     // The head round and in among the pieces, stretched along its way.
     const [dx, dz] = DIRECTIONS[dir]
     const from = this.head.position.clone().sub(h)
-    const head: Pull = { r: Math.max(CELL * 0.8, Math.hypot(from.x, from.z)), a: Math.hypot(from.x, from.z) > 1 ? Math.atan2(from.z, from.x) : Math.atan2(-dz, -dx), y: from.y, lift: CELL * 0.6, at: 0, s: 1, out: false }
+    const head: Pull = { r: Math.max(CELL * 0.8, Math.hypot(from.x, from.z)), a: Math.hypot(from.x, from.z) > 1 ? Math.atan2(from.z, from.x) : Math.atan2(-dz, -dx), y: from.y, lift: CELL * 0.6 }
     this.animate(allIn * 0.8, (k) => {
       const size = pulled(head, k, at)
       // (Out of where it is onto its way round, first.)
@@ -1612,22 +1579,27 @@ export class Stage {
       const thin = Math.max(0.02, size)
       this.head.scale.set(thin, thin, (1 + k * 0.8) * thin)
       // (Facing along its way round.)
-      this.head.rotation.y = -(head.a + Math.PI * 2 * 1.3 * Math.pow(k, 2.2))
+      this.head.rotation.y = Math.PI - (head.a - Math.PI * 2 * 1.3 * Math.pow(k, 2.2))
     }, () => (this.head.visible = false))
-    // The board, nearest first: each column's top torn into pieces and what was on it lifted off, the rest of it
+    // The board, nearest first: each column's top broken up as it was baked, what was on it lifted off, the rest of it
     // dropping away below.
-    for (const { c, ms } of this.pullOrder()) {
-      this.wait(150 + ms, () => {
-        this.o.onSound?.('tear', 1 - ms / T.values.tearingMs)
-        const took = this.pullColumn(c, 0, false)
+    const broken = this.breakup
+    if (broken) this.animate(allIn, (k) => broken.at((k * allIn) / 1000), () => broken.hide())
+    const standing = [...this.columns.values()].filter((c) => c.group.visible)
+    const last = Math.max(...standing.map((c) => broken?.looseAt(c.cell) ?? LOOSE_S))
+    for (const c of standing) {
+      const loose = broken?.looseAt(c.cell) ?? LOOSE_S
+      this.wait(loose * 1000, () => {
+        this.o.onSound?.('tear', 1 - (loose - LOOSE_S) / Math.max(0.01, last - LOOSE_S))
+        broken?.loose(c.cell, c.group.position.y - this.columnTop(c.cell, this.board!.heights[c.cell]).y)
         for (const o of [...c.group.children]) {
           if (o === c.body) continue
           this.scene.attach(o)
           const p = o.position.clone().sub(h)
-          const f: Pull = { r: Math.hypot(p.x, p.z), a: Math.atan2(p.z, p.x), y: p.y, lift: CELL * 0.8, at: 0, s: took, out: false }
+          const f: Pull = { r: Math.hypot(p.x, p.z), a: Math.atan2(p.z, p.x), y: p.y, lift: CELL * 0.8 }
           const spin = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(0.3)
           const s0 = o.scale.clone()
-          this.animate(took * 1000, (k) => {
+          this.animate(PULL_MS, (k) => {
             const size = pulled(f, k, at)
             o.position.copy(at).add(h)
             o.rotation.x += spin.x

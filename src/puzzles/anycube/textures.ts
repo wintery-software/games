@@ -282,14 +282,14 @@ export function prepare(kinds: [SurfaceKind, boolean][]) {
  * Lays the surfaces' pictures on a box-like shape in the board's own measure (mm, from `at`): each face by the
  * axes along it, so that a pattern runs on across neighbouring columns and stays the same size on all of them.
  */
-export function worldUV(g: THREE.BufferGeometry, at: THREE.Vector3) {
+export function worldUV(g: THREE.BufferGeometry, at: THREE.Vector3, unit = 1) {
   const p = g.getAttribute('position')
   const n = g.getAttribute('normal')
   const uv = new Float32Array(p.count * 2)
   for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i) + at.x
-    const y = p.getY(i) + at.y
-    const z = p.getZ(i) + at.z
+    const x = p.getX(i) * unit + at.x
+    const y = p.getY(i) * unit + at.y
+    const z = p.getZ(i) * unit + at.z
     const ax = Math.abs(n.getX(i))
     const ay = Math.abs(n.getY(i))
     const az = Math.abs(n.getZ(i))

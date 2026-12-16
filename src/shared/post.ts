@@ -800,6 +800,8 @@ export class Post {
       put((geo.attributes.position as THREE.BufferAttribute | undefined)?.version ?? 0)
       put(geo.drawRange.start)
       put(geo.drawRange.count)
+      // (What its bones move: it says so itself.)
+      put(o.userData.version ?? 0)
       all(m.matrixWorld.elements)
       const i = m as THREE.InstancedMesh
       if (i.isInstancedMesh) all(i.instanceMatrix.array, i.count * 16)
@@ -841,7 +843,7 @@ export class Post {
       }
       const m = o as THREE.Mesh
       const k: number[] = [...o.matrixWorld.elements]
-      if (m.geometry) k.push(m.geometry.id, (m.geometry.attributes.position as THREE.BufferAttribute | undefined)?.version ?? 0, m.geometry.drawRange.start, m.geometry.drawRange.count)
+      if (m.geometry) k.push(m.geometry.id, (m.geometry.attributes.position as THREE.BufferAttribute | undefined)?.version ?? 0, m.geometry.drawRange.start, m.geometry.drawRange.count, o.userData.version ?? 0)
       for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) k.push(mat.id, mat.version, mat.visible ? 1 : 0, mat.side)
       // (Each instance where it is: an instanced mesh's matrices are often sent again unchanged.)
       const inst = o as THREE.InstancedMesh
