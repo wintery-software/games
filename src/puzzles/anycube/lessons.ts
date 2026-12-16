@@ -14,7 +14,7 @@ const row = (rows: string[], start: [number, number], exit: [number, number], wa
 export const LESSONS: Lesson[] = [
   { key: 'move', title: '滑动', text: '一路到底！在屏幕上滑动，Cubico 会一直滑行，直到被更高的岩柱挡住。滑出边缘会坠落，世界线重启。滑进虫洞，跃迁到下一条世界线。', demo: row(['112', '..1'], [0, 0], [2, 1], [0]) },
   { key: 'drop', title: '落下', text: '小心脚下！滑到更低的岩柱上，会落下并停下。', demo: row(['011', '1..'], [2, 0], [0, 1], [2]) },
-  { key: 'turn', title: '转动视角', text: '换个角度看看！滑动转动条或点击两端，可转动视角。挡住 Cubico 的岩柱会变成半透明。', demo: row(['4.', '.1', '.1'], [1, 1], [1, 2], ['right', 'right', 'left', 'left']) },
+  { key: 'turn', title: '转动视角', text: '换个角度看看！滑动转动条或点击两端，可转动视角。Cubico 被岩柱挡住时，会透出它的轮廓。', demo: row(['4.', '.1', '.1'], [1, 1], [1, 2], ['right', 'right', 'left', 'left']) },
   { key: 'arrow', title: '传送带', text: '身不由己！滑到传送带上，会改朝它的方向滑行。', demo: row(['11', '.1', '.2'], [0, 0], [1, 2], [0], { tiles: ['.v', '..', '..'] }) },
   { key: 'cracked', title: '裂缝柱', text: '过河拆桥！离开后，裂缝柱会碎裂，只能经过一次。', demo: row(['1112'], [0, 0], [3, 0], [0], { tiles: ['.c..'] }) },
   { key: 'spring', title: '弹簧', text: '更上一层楼！从弹簧上滑出会跳起一层，能跳上高一层的岩柱。落到哪根岩柱上，就在哪里停下。', demo: row(['1123'], [0, 0], [3, 0], [0], { tiles: ['.j..'] }) },

@@ -27,6 +27,8 @@ export type World = {
   /** Haze: its colour and how thick (0: none). */
   haze: { color: string; k: number }
   below: Below
+  /** The line round the head where a column hides it: one that stands out from the columns. */
+  outline: string
 }
 
 export const WORLDS: World[] = [
@@ -43,6 +45,7 @@ export const WORLDS: World[] = [
     env: 1.6,
     haze: { color: '#b98e78', k: 0.25 },
     below: 'water',
+    outline: '#ffffff',
   },
   {
     name: '裂谷',
@@ -57,6 +60,7 @@ export const WORLDS: World[] = [
     env: 1.8,
     haze: { color: '#8f9aa6', k: 0.8 },
     below: 'mist',
+    outline: '#ffffff',
   },
   {
     name: '岩浆',
@@ -71,6 +75,7 @@ export const WORLDS: World[] = [
     env: 1.4,
     haze: { color: '#2a0d06', k: 0.45 },
     below: 'lava',
+    outline: '#ffffff',
   },
   {
     name: '地震',
@@ -85,6 +90,7 @@ export const WORLDS: World[] = [
     env: 1.2,
     haze: { color: '#cfa77e', k: 0.7 },
     below: 'desert',
+    outline: '#ffffff',
   },
   {
     name: '错觉',
@@ -99,6 +105,7 @@ export const WORLDS: World[] = [
     env: 1.5,
     haze: { color: '#f7d5cf', k: 0.9 },
     below: 'clouds',
+    outline: '#544a55',
   },
   {
     name: '视界',
@@ -113,6 +120,7 @@ export const WORLDS: World[] = [
     env: 6,
     haze: { color: '#1a1230', k: 0.5 },
     below: 'space',
+    outline: '#ffffff',
   },
 ]
 

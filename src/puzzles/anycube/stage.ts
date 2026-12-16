@@ -23,9 +23,10 @@ import { Post } from '@/shared/post'
 import { seeded } from '@/shared/random'
 import { type RenderingKey, type SceneParts, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { compileFor, quiet } from '@/shared/warm'
-import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, eachInFront, lavaLevel, readLevel, standing, turned } from './game'
+import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, lavaLevel, readLevel, standing, turned } from './game'
 import { chosenSkin } from './chosen'
 import { LavaMaterial, lavaMaps } from './lava'
+import { Outline } from './outline'
 import type { Skin } from './skins'
 import { type SurfaceKind, FBM_PERIOD, POINTS_PERIOD, fbmTexture, pointsTexture, prepare, surface, worldUV } from './textures'
 import { CONVEYOR_SUNK, carpetTop, conveyorTop, runBelts } from './tops'
@@ -360,13 +361,8 @@ function surfacesOf(w: World): [SurfaceKind, boolean][] {
   ]
 }
 
-/** The see-through test's scratch (see stepSeeThrough). */
-const SEE_SCRATCH = { cells: new Set<number>() }
-
-/** How far see-through a column between the eye and the head is. */
 /** How much of its way a fall goes at the speed it starts with (the rest speeding up): its start as fast as a slide. */
 const FALL_START = 0.35
-const SEE_THROUGH_OPACITY = 0.3
 
 type Pull = { r: number; a: number; y: number; lift: number; at: number; s: number; out: boolean }
 
@@ -474,7 +470,8 @@ export class Stage {
 
   // The head.
   private head = new THREE.Group()
-  private headBody: THREE.Mesh
+  private headBody: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>
+  private outline: Outline
   private faceOpen: HeadMaterial
   private faceBlink: HeadMaterial
   private headMats: HeadMaterial[]
@@ -503,12 +500,8 @@ export class Stage {
   private next: Action | null = null
   /** A level coming in, or going: no moves until it is over. */
   private changing = false
-  /** The columns between the eye and the head, seen through while they are: how far faded, and their own materials for the while. */
   /** The level the columns were last made for. */
   private builtFor: Level | null = null
-  private seeThrough = new Map<Column, { k: number; mats: { mesh: THREE.Mesh; was: THREE.Material; mat: THREE.Material }[] }>()
-  /** What stands in front of the black hole held unseen as a level comes in: nothing seen through meanwhile. */
-  private isFrontHeld = false
   private anims: Anim[] = []
 
   // The camera.
@@ -593,6 +586,7 @@ export class Stage {
     this.headBody = new THREE.Mesh(new RoundedBoxGeometry(CUBE, CUBE, CUBE, 3, ROUND_R), this.headMats)
     this.headBody.castShadow = this.headBody.receiveShadow = true
     this.head.add(this.headBody)
+    this.outline = new Outline(this.headBody, CUBE)
     this.scene.add(this.head)
 
     // The little cubes a cracked column breaks into, and the chips off a column hit.
@@ -629,6 +623,7 @@ export class Stage {
     this.faceBlink = blink
     this.headMats = mats
     this.headBody.material = mats
+    this.outline.clear()
     for (const m of was) {
       m.map?.dispose()
       if ('roughnessMap' in m) m.roughnessMap?.dispose()
@@ -794,7 +789,6 @@ export class Stage {
   /** The board as it stands at the start, at once, and the head on its start, ready. */
   private standReady() {
     const b = this.board!
-    this.clearSeeThrough()
     this.holeSizeFrom = null
     this.settle(0)
     for (const m of this.boardMaterials()) {
@@ -825,7 +819,6 @@ export class Stage {
 
   /** The columns, each with what is on it, and the black hole on the exit's. */
   private buildBoard(b: Board) {
-    this.clearSeeThrough()
     for (const c of this.columns.values()) {
       this.boardGroup.remove(c.group)
       c.group.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose())
@@ -1032,7 +1025,6 @@ export class Stage {
   /** The level comes in: the columns rise into place from below, fading in, nearest first; the camera swings in; the black hole opens; the head drops in. */
   private comeIn() {
     const b = this.board!
-    this.clearSeeThrough()
     this.holeSizeFrom = null
     this.changing = true
     this.head.visible = false
@@ -1768,7 +1760,6 @@ export class Stage {
     this.frame()
     // What stands between the camera and the black hole: unseen while we are in it, coming into sight after.
     const front = this.inFrontOfHole()
-    this.isFrontHeld = true
     // (In so close that the cube fills the screen.)
     const inside = this.screenFilling()
     this.zoom = inside
@@ -1796,7 +1787,6 @@ export class Stage {
             mesh.material = was
             mat.dispose()
           }
-          this.isFrontHeld = false
         })
       }
     }, () => {
@@ -1812,7 +1802,6 @@ export class Stage {
    */
   private inFrontOfHole() {
     this.camera.updateMatrixWorld()
-    this.clearSeeThrough()
     const rect = (pts: THREE.Vector3[]) => screenRect(this.camera, pts)
     const box = boxCorners
     const h = this.hole.position
@@ -1834,53 +1823,6 @@ export class Stage {
       })
     }
     return front
-  }
-
-  /** The columns standing between the eye and the head faded to see it through, the rest back as they were. */
-  private stepSeeThrough(dt: number) {
-    const hiding = new Set<Column>()
-    const b = this.board
-    if (b && this.head.visible && !this.won && !this.isFrontHeld && !this.pulling && this.legs[0]?.kind !== 'fall') {
-      // (What stands in front of points all over the head, by the rules' own judgement of what hides what.)
-      const p = this.head.position
-      const x = p.x / CELL + (b.w - 1) / 2
-      const z = p.z / CELL + (b.d - 1) / 2
-      const foot = (p.y - CUBE / 2) / CELL
-      const r = (CUBE * 0.45) / CELL
-      const cells = SEE_SCRATCH.cells
-      cells.clear()
-      for (const dx of [-r, 0, r]) for (const dz of [-r, 0, r]) for (const dy of [0.05, CUBE / CELL / 2, CUBE / CELL - 0.05]) eachInFront(b, x + dx, foot + dy, z + dz, this.state, (cell) => void cells.add(cell))
-      for (const c of this.columns.values()) if (c.group.visible && cells.has(c.cell)) hiding.add(c)
-    }
-    for (const c of hiding) {
-      if (this.seeThrough.has(c)) continue
-      const mats: { mesh: THREE.Mesh; was: THREE.Material; mat: THREE.Material }[] = []
-      c.group.traverse((o) => {
-        if (!(o instanceof THREE.Mesh) || Array.isArray(o.material)) return
-        const mat = (o.material as THREE.Material).clone()
-        mat.transparent = true
-        mats.push({ mesh: o, was: o.material, mat })
-        o.material = mat
-      })
-      this.seeThrough.set(c, { k: 0, mats })
-    }
-    for (const [c, f] of this.seeThrough) {
-      f.k = Math.max(0, Math.min(1, f.k + (hiding.has(c) ? dt : -dt) / 0.2))
-      for (const { mat } of f.mats) mat.opacity = 1 - (1 - SEE_THROUGH_OPACITY) * easeInOut(f.k)
-      if (f.k === 0 && !hiding.has(c)) this.dropSeeThrough(c)
-    }
-  }
-
-  private dropSeeThrough(c: Column) {
-    for (const { mesh, was, mat } of this.seeThrough.get(c)?.mats ?? []) {
-      mesh.material = was
-      mat.dispose()
-    }
-    this.seeThrough.delete(c)
-  }
-
-  private clearSeeThrough() {
-    for (const c of [...this.seeThrough.keys()]) this.dropSeeThrough(c)
   }
 
   /** The level begun again. */
@@ -2207,12 +2149,20 @@ export class Stage {
     this.anims = [...going, ...this.anims]
     if (this.legs.length || this.after) this.stepHead(now)
     this.stepShards(dt)
-    this.stepSeeThrough(dt)
     this.idle(now, dt)
     this.frame(now)
+    this.outline.step(this.camera, this.isOutlineOn(), this.world.outline)
     this.post.render()
     this.pacer.frame()
     sceneReady(this.gl.domElement)
+  }
+
+  /** Whether the head shows through what hides it: not as it falls (or has fallen) or is pulled in, nor with the lava over it. */
+  private isOutlineOn() {
+    const kind = this.legs[0]?.kind
+    const foot = this.head.position.y - CUBE / 2
+    const isUnderLava = this.lava !== null && this.lavaY > foot
+    return !this.won && !this.pulling && kind !== 'fall' && kind !== 'burn' && foot > -CELL && !isUnderLava
   }
 
   /** What moves of itself: the head's blink, its turning to face its way, its squash; the black hole's disk; the water and the lava. */
@@ -2282,6 +2232,7 @@ export class Stage {
     })
     for (const m of Object.values(this.materials)) m.dispose()
     this.lavaMaterial?.dispose()
+    this.outline.dispose()
     this.scene.environment?.dispose()
     this.pmrem.dispose()
     this.gl.dispose()

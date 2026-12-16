@@ -146,24 +146,6 @@ export function seenAt(b: Board, x: number, z: number, y: number, s: State, from
   return null
 }
 
-/**
- * The columns that stand in front of (x, y, z) (in steps), as the eye sees it, each given to `each` (its cell) until
- * it says to stop. The one judgement of what hides what: the rules' (an edge out of sight joins nothing) and the
- * picture's (what stands in front of the cube is seen through) both go by it.
- */
-export function eachInFront(b: Board, x: number, y: number, z: number, s: State, each: (cell: number) => boolean | void) {
-  const [ax, ay, az] = VIEWS[s.view]
-  // (Sixteen looks a step on the way out to the eye, each between two, so none falls on a column's edge.)
-  for (let i = -VOID_DEPTH * 16; i < 0; i++) {
-    const t = (i + 0.5) / 16
-    const cx = Math.round(x + t * ax)
-    const cz = Math.round(z + t * az)
-    const h = heightAt(b, cx, cz, s)
-    if (h >= 0 && y + t * ay < h && each(cx + cz * b.w)) return true
-  }
-  return false
-}
-
 /** Whether the side of the column at (x, z) facing (dx, dz) is all in sight from height `low` up to `high`. */
 function isWallSeen(b: Board, x: number, z: number, dx: number, dz: number, low: number, high: number, s: State) {
   for (let y = low + 0.1; y < high; y += 0.25)
@@ -173,7 +155,14 @@ function isWallSeen(b: Board, x: number, z: number, dx: number, dz: number, low:
 
 /** Whether a column stands in front of (x, y, z) (in steps), as the eye sees it. */
 function isHidden(b: Board, x: number, y: number, z: number, s: State) {
-  return eachInFront(b, x, y, z, s, () => true)
+  const [ax, ay, az] = VIEWS[s.view]
+  // (Sixteen looks a step on the way out to the eye, each between two, so none falls on a column's edge.)
+  for (let i = -VOID_DEPTH * 16; i < 0; i++) {
+    const t = (i + 0.5) / 16
+    const h = heightAt(b, Math.round(x + t * ax), Math.round(z + t * az), s)
+    if (h >= 0 && y + t * ay < h) return true
+  }
+  return false
 }
 
 /** What a move did. */
