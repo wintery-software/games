@@ -1142,7 +1142,7 @@ export class Stage {
    */
   private drawVeil(k: number, down: boolean) {
     // (Drawn by the grade, in the picture's own pass: no copy of the picture each frame.)
-    this.post.setVeil(!down && k >= 1 ? null : k, down, T.values.veilCellPx * this.gl.getPixelRatio())
+    this.post.setVeil(!down && k >= 1 ? null : k, down, T.values.veilCellPx * this.gl.getPixelRatio(), T.values.veilColumnMs / T.values.veilMs)
   }
 
   /** The materials of what stands on the board: the columns' and their tiles'. */

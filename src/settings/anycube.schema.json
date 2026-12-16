@@ -107,10 +107,17 @@
       "multipleOf": 10
     },
     "veilMs": {
-      "description": "死亡 · 像素化 · 每段 (毫秒)（默认 540）",
+      "description": "死亡 · 像素化 · 每段 (毫秒)（默认 900）",
       "type": "number",
       "minimum": 100,
-      "maximum": 2000,
+      "maximum": 4000,
+      "multipleOf": 10
+    },
+    "veilColumnMs": {
+      "description": "死亡 · 像素化 · 每根落下 (毫秒)（默认 60）",
+      "type": "number",
+      "minimum": 10,
+      "maximum": 1000,
       "multipleOf": 10
     },
     "veilHoldMs": {

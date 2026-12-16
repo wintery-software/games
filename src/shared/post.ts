@@ -121,6 +121,11 @@ const grade = {
     veil: { value: -1 },
     veilDown: { value: 1 },
     veilCell: { value: 24 },
+    // The order the veil's columns go in (each its place, 0 to 1, see Post.setVeil), how many there are, and how much of
+    // the way one takes to come down.
+    veilOrder: { value: null as THREE.Texture | null },
+    veilCols: { value: 1 },
+    veilFall: { value: 1 },
   },
   vertexShader: /* glsl */ `
     precision highp float;
@@ -157,6 +162,9 @@ const grade = {
     uniform float veil;
     uniform float veilDown;
     uniform float veilCell;
+    uniform sampler2D veilOrder;
+    uniform float veilCols;
+    uniform float veilFall;
     varying vec2 vUv;
     #include <tonemapping_pars_fragment>
     #include <colorspace_pars_fragment>
@@ -190,12 +198,12 @@ const grade = {
         float rows = ceil( full.y / veilCell );
         float col = floor( px.x / veilCell );
         float row = floor( ( full.y - px.y ) / veilCell );
-        // (Its place along the way the veil goes: from the top going down, from the bottom coming back. Each column
-        // of cells goes at a time of its own, at random: a column comes down, or back, after up to half the rows.)
+        // (Its place along the way the veil goes: from the top going down, from the bottom coming back. The columns go
+        // one after another, in an order at random, each coming down, or back, in a short time of its own.)
         float along = veilDown > 0.5 ? row : rows - 1.0 - row;
-        float spread = rows * 0.5;
-        float late = fract( sin( col * 12.9898 + veilDown * 78.233 ) * 43758.5453 ) * spread;
-        float f = clamp( ( veil * ( rows + spread + 6.0 ) - along - late ) / 5.0, 0.0, 1.0 );
+        float start = texture2D( veilOrder, vec2( ( col + 0.5 ) / veilCols, 0.5 ) ).r * ( 1.0 - veilFall );
+        float t = clamp( ( veil - start ) / veilFall, 0.0, 1.0 );
+        float f = clamp( ( t * ( rows + 5.0 ) - along ) / 5.0, 0.0, 1.0 );
         if ( veilDown < 0.5 ) f = 1.0 - f;
         if ( f >= 0.6 ) black = true;
         else if ( f > 0.0 ) at = vec2( ( col + 0.5 ) * veilCell, full.y - ( row + 0.5 ) * veilCell ) * texel;
@@ -259,6 +267,9 @@ export class Post {
   /** The camera as the last picture saw it (world to clip), and when (ms; 0: none yet). */
   private seen = new THREE.Matrix4()
   private seenAt = 0
+  /** The veil's order of columns (see setVeil), and what it was made for. */
+  private veilOrder: THREE.DataTexture | null = null
+  private veilKey = ''
   /** Whether the ambient occlusion is on (worked out again only when what it sees changed: see layout). */
   private occluded = true
   /**
@@ -483,11 +494,31 @@ export class Post {
     this.seenAt = 0
   }
 
-  setVeil(k: number | null, isDown = true, cellPx = 24) {
+  setVeil(k: number | null, isDown = true, cellPx = 24, fall = 1) {
     const g = this.gradeMat.uniforms
     g.veil.value = k === null ? -1 : k
     g.veilDown.value = isDown ? 1 : 0
     g.veilCell.value = Math.max(1, cellPx)
+    g.veilFall.value = Math.min(1, Math.max(0.001, fall))
+    // A new order for each veil, going down and coming back: each column its place in it, 0 first to 1 last.
+    const cols = Math.max(1, Math.ceil(1 / g.texel.value.x / g.veilCell.value))
+    const key = `${cols}:${isDown}`
+    if (k !== null && key !== this.veilKey) {
+      this.veilKey = key
+      const order = Array.from({ length: cols }, (_, i) => i)
+      for (let i = cols - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1))
+        ;[order[i], order[j]] = [order[j], order[i]]
+      }
+      const place = new Float32Array(cols)
+      order.forEach((col, i) => (place[col] = cols > 1 ? i / (cols - 1) : 0))
+      this.veilOrder?.dispose()
+      this.veilOrder = new THREE.DataTexture(place, cols, 1, THREE.RedFormat, THREE.FloatType)
+      this.veilOrder.needsUpdate = true
+      g.veilOrder.value = this.veilOrder
+      g.veilCols.value = cols
+    }
+    if (k === null) this.veilKey = ''
   }
 
   render() {
