@@ -8,7 +8,8 @@
 //     along an edge, and they crawl as the camera leans)
 //   → ambient occlusion: light the room cannot reach into a ball's contact or a cushion's foot, worked
 //     out at half the picture's width and height (it is soft: a quarter of the work, the same look)
-//   → bloom: a lens's glow round what is brighter than the screen can show
+//   → bloom: a lens's glow round what is brighter than the screen can show (worked out at half the picture's
+//     width and height; put in by the last pass)
 //   → while the camera moves, a faint smear along its way (see CAMERA_SMEAR): what moves on the table
 //     smears by itself, its own copies drawn along its way (room.ts, stage.ts)
 //   → one pass onto the page, each pixel read once: the occlusion put in, tone mapping and sRGB (with the
@@ -90,6 +91,9 @@ const grade = {
     tDiffuse: { value: null },
     // The ambient occlusion (GTAOPass's, denoised), at half the size, and whether there is one.
     tOcclusion: { value: null },
+    // The bloom's light, to be added to the picture's (and whether there is any).
+    tBloom: { value: null },
+    bloomed: { value: 0 },
     occlusion: { value: 0 },
     // The scene's depth (the occlusion's, half size), and while the camera moves, from a pixel's place
     // now to where the shutter saw it open: the picture's place to the world's, the world's to the
@@ -134,6 +138,8 @@ const grade = {
     uniform sampler2D tDiffuse;
     uniform sampler2D tOcclusion;
     uniform float occlusion;
+    uniform sampler2D tBloom;
+    uniform float bloomed;
     uniform sampler2D tDepth;
     uniform mat4 unproject;
     uniform mat4 reproject;
@@ -160,9 +166,9 @@ const grade = {
     vec3 display( vec3 light ) {
       return sRGBTransferOETF( vec4( CustomToneMapping( light ), 1.0 ) ).rgb;
     }
-    // The same at uv, with the occlusion over it.
-    vec3 shown( vec2 uv, float ao ) {
-      return display( texture2D( tDiffuse, uv ).rgb * ao );
+    // The same at uv, with the bloom's light and the occlusion over it.
+    vec3 shown( vec2 uv, float ao, vec3 glow ) {
+      return display( ( texture2D( tDiffuse, uv ).rgb + glow ) * ao );
     }
     // How far the pixel at uv went while the shutter was open, the camera moving (in the picture's 0 to 1).
     vec2 smear( vec2 uv ) {
@@ -194,6 +200,8 @@ const grade = {
       }
       // Soft, and at half the size: one read for the pixel and the taps round it.
       float ao = occlusion > 0.5 ? texture2D( tOcclusion, at ).r : 1.0;
+      // (Softer still: the same for the taps round it.)
+      vec3 glow = bloomed > 0.5 ? texture2D( tBloom, at ).rgb : vec3( 0.0 );
       vec2 d = ( at - 0.5 ) * 2.0 * shape;
       float r = length( d );
       // The lens bends red a little less than blue: towards the corners they part.
@@ -205,16 +213,16 @@ const grade = {
         // The light along the pixel's way while the shutter was open, averaged as film adds it up.
         vec3 sum = vec3( 0.0 );
         for ( int i = 0; i < ${SMEAR_TAPS}; i++ ) sum += texture2D( tDiffuse, at + v * ( ( float( i ) + 0.5 ) / ${SMEAR_TAPS}.0 - 0.5 ) ).rgb;
-        c = display( sum / ${SMEAR_TAPS}.0 * ao );
-      } else c = shown( at, ao );
+        c = display( ( sum / ${SMEAR_TAPS}.0 + glow ) * ao );
+      } else c = shown( at, ao, glow );
       if ( fringe > 0.0 && !smeared ) {
-        c.r = shown( at + shift, ao ).r;
-        c.b = shown( at - shift, ao ).b;
+        c.r = shown( at + shift, ao, glow ).r;
+        c.b = shown( at - shift, ao, glow ).b;
       }
       // The camera's edge enhancement: what differs from round it, more so.
       if ( sharpen > 0.0 ) {
-        vec3 round = ( shown( at + vec2( texel.x * 1.5, 0.0 ), ao ) + shown( at - vec2( texel.x * 1.5, 0.0 ), ao )
-          + shown( at + vec2( 0.0, texel.y * 1.5 ), ao ) + shown( at - vec2( 0.0, texel.y * 1.5 ), ao ) ) * 0.25;
+        vec3 round = ( shown( at + vec2( texel.x * 1.5, 0.0 ), ao, glow ) + shown( at - vec2( texel.x * 1.5, 0.0 ), ao, glow )
+          + shown( at + vec2( 0.0, texel.y * 1.5 ), ao, glow ) + shown( at - vec2( 0.0, texel.y * 1.5 ), ao, glow ) ) * 0.25;
         c = max( c + ( c - round ) * sharpen, 0.0 );
       }
       // A security camera's colour, a hair green; then the film both rooms are shot on (film.ts).
@@ -354,6 +362,13 @@ export class Post {
       })(),
     )
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0, 0, 0)
+    // Its light is only worked out here; the grade adds it to the picture (as the occlusion: no pass over the whole
+    // picture to do that, its four samples a pixel read back, written and resolved again, on a phone the dearest of all).
+    const quad = (this.bloom as unknown as { _fsQuad: FullScreenQuad })._fsQuad
+    const draw = quad.render.bind(quad)
+    quad.render = (to) => {
+      if (quad.material !== this.bloom.blendMaterial) draw(to)
+    }
     this.composer.addPass(this.bloom)
     this.gradeMat = new THREE.RawShaderMaterial({
       ...grade,
@@ -947,6 +962,8 @@ export class Post {
     g.tDiffuse.value = this.composer.readBuffer.texture
     g.tOcclusion.value = this.ao.pdRenderTarget.texture
     g.occlusion.value = this.occluded ? 1 : 0
+    g.tBloom.value = this.bloom.renderTargetsHorizontal[0].texture
+    g.bloomed.value = this.bloom.enabled ? 1 : 0
     g.toneMappingExposure.value = this.gl.toneMappingExposure
     g.frame.value = this.sent % 1000
     const glass = this.glass
