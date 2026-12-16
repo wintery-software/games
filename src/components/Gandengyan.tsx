@@ -34,7 +34,7 @@ import { CLAIMS, START } from '@/cards/chips'
 import type { Card } from '@/cards/deck'
 import { refreshAccount, useAccount } from '@/components/account'
 import { along, swept } from '@/cards/sweep'
-import { selectSound, setSound, winSound } from '@/cards/sound'
+import { chipSound, selectSound, setSound } from '@/cards/sound'
 import { Link, userId } from '@/shared/online'
 import type { State } from '@/shared/motion'
 import { tilt } from '@/shared/tilt'
@@ -390,7 +390,8 @@ export default function Gandengyan() {
     if (e.kind === 'deal' || e.kind === 'clear') cheered.current = false
     else if (e.kind === 'settle' && !cheered.current && seat >= 0 && (e.snap.result?.deltas[seat] ?? 0) > 0) {
       cheered.current = true
-      winSound()
+      // (Real chips swept up, not a made-up tone: the user's ear.)
+      chipSound(3)
     }
   }
   const onIdle = () => {
