@@ -102,7 +102,8 @@ class PileMaterial extends THREE.MeshPhysicalMaterial {
     private u: Laid,
     color: string,
   ) {
-    super({ color, roughness: 1, metalness: 0, sheen: 0.5, sheenRoughness: 0.7, sheenColor: color, normalMap: u.uPile.value, shadowSide: THREE.DoubleSide })
+    super({ color, transparent: true, roughness: 1, metalness: 0, sheen: 0.5, sheenRoughness: 0.7, sheenColor: color, normalMap: u.uPile.value, shadowSide: THREE.DoubleSide })
+    this.userData.isLate = true
     this.onBeforeCompile = (sh) => cutPile(sh, u)
   }
   override customProgramCacheKey = () => 'anycube-pile'
@@ -119,6 +120,13 @@ class PileShadow extends THREE.MeshDepthMaterial {
   override customProgramCacheKey = () => 'anycube-pile-shadow'
 }
 
+/**
+ * When a carpet is drawn with the one who plays on it or right by it: after what shows where they are hidden
+ * (outline.ts), which its pile about their foot is not to bring out. That is drawn among the see-through things, so
+ * a carpet always is too (`isLate`), solid as it is. So near they are (mm, from the carpet's middle).
+ */
+const LATE = -2
+const BY = 150
 // (Warm grey, the player's pick.)
 const COLOR = '#8a8279'
 let shared: { base: THREE.BufferGeometry; pile: THREE.BufferGeometry; ofBase: THREE.Material } | null = null
@@ -140,8 +148,9 @@ export class Carpet {
     shared ??= {
       base: new RoundedBoxGeometry(CARPET.wide, CARPET.base, CARPET.long, 2, 1.4).translate(0, CARPET.base / 2, 0),
       pile: pileShape(),
-      ofBase: new THREE.MeshPhysicalMaterial({ color: COLOR, roughness: 1 }),
+      ofBase: new THREE.MeshPhysicalMaterial({ color: COLOR, transparent: true, roughness: 1 }),
     }
+    shared.ofBase.userData.isLate = true
     this.laid = new THREE.DataTexture(new Uint16Array(SPOTS * SPOTS * 2), SPOTS, SPOTS, THREE.RGFormat, THREE.HalfFloatType)
     this.laid.magFilter = this.laid.minFilter = THREE.LinearFilter
     this.laid.needsUpdate = true
@@ -158,6 +167,8 @@ export class Carpet {
     const { was, lies, goes } = this
     const near = half + SPOTS_OVER / 2
     const high = CARPET.base + PILE.high
+    const isLate = !!at && Math.abs(at.y) < high && Math.abs(at.x) < BY && Math.abs(at.z) < BY
+    for (const o of this.group.children) o.renderOrder = isLate ? LATE : 0
     const isBy = !!at && at.y < high && Math.min(Math.abs(at.x), Math.abs(was.x)) < near && Math.min(Math.abs(at.z), Math.abs(was.z)) < near
     // (Nothing to work out: none of it on its way, and nothing moved over it.)
     if (this.isStill && (!isBy || was.equals(at))) {

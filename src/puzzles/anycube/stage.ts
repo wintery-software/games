@@ -805,7 +805,7 @@ export class Stage {
     this.holeSizeFrom = null
     this.settle(0)
     for (const m of this.boardMaterials()) {
-      m.transparent = false
+      m.transparent = !!m.userData.isLate
       m.opacity = 1
     }
     this.overAll(false)
@@ -1071,7 +1071,7 @@ export class Stage {
       for (const m of mats) m.opacity = k
     }, () => {
       for (const m of mats) {
-        m.transparent = false
+        m.transparent = !!m.userData.isLate
         m.opacity = 1
         m.needsUpdate = true
       }
@@ -1796,7 +1796,7 @@ export class Stage {
     this.flyIn = 0
     this.settle(0)
     for (const m of this.boardMaterials()) {
-      m.transparent = false
+      m.transparent = !!m.userData.isLate
       m.opacity = 1
     }
     this.hole.scale.setScalar(1)

@@ -10,8 +10,11 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 /** How much there its colours are, and the line's width (CSS px). */
 const COLORS_OPACITY = 0.55
 const LINE_WIDTH = 1.5
-/** The line stands this far off the head toward the eye (mm): clear of the top that the head stands on and of a carpet's pile about its foot, short of the next column. */
-const LINE_OFF = 14
+/** The line stands this far off the head toward the eye (mm): clear of the top that the head stands on. */
+const LINE_OFF = 4
+/** When both are drawn: after all that can hide the head, before a carpet (its pile about the head's foot hides nothing, see carpet.ts) and the sparks and dust. */
+const COLORS_ORDER = -4
+const LINE_ORDER = -3
 
 /** A cube's edges (its half side `h`) where a side the eye sees meets one it does not, seen from above and from `x`, `z` (each -1 or 1). */
 function outlineOf(h: number, x: number, z: number) {
@@ -55,8 +58,8 @@ export class Outline {
     this.lines = [0, 1, 2, 3].map((i) => outlineOf(side / 2, i & 1 ? 1 : -1, i & 2 ? 1 : -1))
     this.colors = new THREE.Mesh(body.geometry, [])
     this.line = new LineSegments2(this.lines[0], this.lineMaterial)
-    this.colors.renderOrder = 4
-    this.line.renderOrder = 5
+    this.colors.renderOrder = COLORS_ORDER
+    this.line.renderOrder = LINE_ORDER
     for (const o of [this.colors, this.line]) o.userData.isOutsideShading = true
     this.group.add(this.colors, this.line)
     this.wear()
