@@ -88,6 +88,24 @@ function loadWeights(): Weights {
   return WEIGHTS
 }
 
+/** Faces waiting to be drawn, in their order on the page: so many a frame as take this long (ms), never all of a page at once. */
+const FRAME_MS = 5
+const faces = new Set<() => void>()
+let facing = 0
+function drawFaces() {
+  const until = performance.now() + FRAME_MS
+  for (const draw of faces) {
+    faces.delete(draw)
+    draw()
+    if (performance.now() > until) break
+  }
+  facing = faces.size ? requestAnimationFrame(drawFaces) : 0
+}
+function drawSoon(draw: () => void) {
+  faces.add(draw)
+  facing ||= requestAnimationFrame(drawFaces)
+}
+
 /** The card's face, as the game draws it. */
 export function Face({ design }: { design: Design }) {
   const ref = useRef<HTMLCanvasElement>(null)
@@ -99,16 +117,21 @@ export function Face({ design }: { design: Design }) {
       const w = Math.round(c.clientWidth * devicePixelRatio)
       const h = Math.round((w * CARD_H) / CARD_W)
       if (!w) return
-      c.width = w
-      c.height = h
+      if (c.width !== w || c.height !== h) {
+        c.width = w
+        c.height = h
+      }
       const g = c.getContext('2d')
       if (g) paintFace(g, { ...design, text }, design.picture, w, h)
     }
-    draw()
-    const ro = new ResizeObserver(draw)
+    // (Told of its size at once, so drawn then too.)
+    const ro = new ResizeObserver(() => drawSoon(draw))
     ro.observe(c)
-    void document.fonts?.ready.then(draw)
-    return () => ro.disconnect()
+    if (document.fonts.status !== 'loaded') void document.fonts.ready.then(() => c.isConnected && drawSoon(draw))
+    return () => {
+      ro.disconnect()
+      faces.delete(draw)
+    }
   }, [design, text])
   return <canvas ref={ref} role="img" aria-label={`${design.name}：${text}`} className="aspect-[63/88] w-full" />
 }
