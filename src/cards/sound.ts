@@ -183,6 +183,16 @@ export function hush() {
   later.clear()
 }
 
+/** Every sound playing or set to start. */
+const sounding = new Set<AudioBufferSourceNode>()
+
+/** Every sound stopped at once, those playing and those still to come (the table they belonged to gone). */
+export function silence() {
+  for (const src of sounding) src.stop()
+  sounding.clear()
+  later.clear()
+}
+
 function play(name: Name, gain = 1, inMs = 0, exact = false) {
   if (!on || !ctx || !out || ctx.state !== 'running') return
   const list = bank.get(name)
@@ -201,9 +211,11 @@ function play(name: Name, gain = 1, inMs = 0, exact = false) {
   src.connect(g).connect(pan).connect(LONG.has(name) && long ? long : out)
   const at = ctx.currentTime + Math.max(0, inMs / 1000 - (ctx.outputLatency || 0))
   src.start(at)
-  if (inMs > 0) {
-    later.set(src, at)
-    src.onended = () => later.delete(src)
+  sounding.add(src)
+  if (inMs > 0) later.set(src, at)
+  src.onended = () => {
+    sounding.delete(src)
+    later.delete(src)
   }
 }
 

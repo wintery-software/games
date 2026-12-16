@@ -15,7 +15,7 @@ import type { TableEvent } from '@/cards/gandengyan/game'
 import { dummyInfo, preview } from '@/cards/gandengyan/preview'
 import { SKILL_KEYS, SKILL_KIND_NAME, SKILLS, type SkillInfo, type SkillKey, type SkillKind } from '@/cards/gandengyan/skills'
 import type { VfxKind } from '@/cards/gandengyan/vfx'
-import { bombSound, cardFlySound, minionLandSound, setSound, trapBannerSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
+import { bombSound, cardFlySound, minionLandSound, setSound, silence, trapBannerSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 
 // The card manager (on the dev server only): every skill card, the card builder for the one chosen, and the card
@@ -28,8 +28,6 @@ const SPEEDS = ['1', '0.5', '0.25'] as const
 const KINDS: (SkillKind | 'all')[] = ['all', 'spell', 'minion', 'secret']
 /** What the rules at the preview's top take of it (CSS px). */
 const RULES_H = 68
-/** How long the window takes to fade (ms; a dialog's own). */
-const FADED_MS = 160
 /** How long the table stands before the card is cast (ms). */
 const LEAD_IN_MS = 600
 
@@ -102,16 +100,13 @@ export default function CardManager() {
   }
   /** Whether the card is being seen at work, in a window over the page. */
   const [isPlaying, setIsPlaying] = useState(false)
-  // The table goes as soon as the window has faded: the window waits for all that moves in it to end, the page under it shut.
+  // The table, its effects and its sounds go the moment the window is shut, and the window fades out empty.
   const [hasTable, setHasTable] = useState(false)
   useEffect(() => {
     if (isPlaying) return setHasTable(true)
-    const t = window.setTimeout(() => {
-      // (What moves goes on moving off the page, and the window goes on waiting for it.)
-      for (const a of table.current?.getAnimations({ subtree: true }) ?? []) a.cancel()
-      setHasTable(false)
-    }, FADED_MS)
-    return () => clearTimeout(t)
+    window.clearTimeout(timer.current)
+    setHasTable(false)
+    silence()
   }, [isPlaying])
 
   useEffect(() => {
