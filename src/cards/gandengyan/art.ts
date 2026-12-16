@@ -1578,6 +1578,17 @@ export function paintTrapAlarm(g: G, w: number, h: number, photo?: HTMLImageElem
     const k = Math.min(ALARM.w / photo.width, ALARM.h / photo.height)
     g.drawImage(photo, (ALARM.w - photo.width * k) / 2, (ALARM.h - photo.height * k) / 2, photo.width * k, photo.height * k)
   } else drawnTrap(g)
+  // The words, over its upper left, whichever it is.
+  g.font = `900 30px ${FONT}`
+  g.textAlign = 'center'
+  g.textBaseline = 'middle'
+  g.lineJoin = 'round'
+  g.lineWidth = 5
+  g.strokeStyle = '#000000'
+  g.strokeText('陷阱！', 64, 34)
+  g.fillStyle = WHITE
+  g.fillText('陷阱！', 64, 34)
+  g.restore()
 }
 
 /** The trap and its grass drawn, till there is a photo. */
