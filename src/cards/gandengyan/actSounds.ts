@@ -1,7 +1,7 @@
 // What a gan deng yan table is heard doing: each act's sounds, timed to its moments (acts.ts), and each step's.
 // The game and the card manager both play the table through these.
 
-import { bombSound, cardEffectSound, loadCardSounds, minionDieSound, minionHitSound, minionLandSound, trapBannerSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
+import { bombSound, cardEffectSound, loadCardSounds, minionDieSound, minionHitSound, minionLandSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
 import { ALARM_MS, BOMB_LAND_MS, LAID_MS, STAR_MS, type Act } from './acts'
 import type { TableEvent } from './game'
 import { ALL_RULES } from './ability'
@@ -36,7 +36,6 @@ loadCardSounds(
 export function actSound(a: Act, still: boolean, rate = 1) {
   const at = (ms: number) => ms / rate
   if (a.isTrap) {
-    if (!still) trapBannerSound(0)
     trapSound(at(still ? 0 : ALARM_MS.grow * 0.7))
   }
   if (a.show && !a.isTrap) {

@@ -32,7 +32,6 @@ const FILES = {
   trap: ['trap-snap'],
   bomb: ['bomb'],
   bombRumble: ['bomb-rumble'],
-  trapBanner: ['trap-banner'],
   minionLand: ['minion-land'],
   minionHit: ['minion-hit'],
   minionDie: ['minion-die'],
@@ -55,7 +54,7 @@ let ctx: AudioContext | null = null
 let out: GainNode | null = null
 let long: GainNode | null = null
 /** The clips heard on the long recordings' own chain (see onAudio). */
-const LONG: ReadonlySet<Name> = new Set<Name>(['bomb', 'bombRumble', 'minionLand', 'minionDie', 'trapBanner', 'trapGem', 'vfx-tornado', 'vfx-frost', 'vfx-fire', 'vfx-lightning', 'vfx-shadow', 'vfx-light', 'vfx-curse', 'vfx-time'])
+const LONG: ReadonlySet<Name> = new Set<Name>(['bomb', 'bombRumble', 'minionLand', 'minionDie', 'trapGem', 'vfx-tornado', 'vfx-frost', 'vfx-fire', 'vfx-lightning', 'vfx-shadow', 'vfx-light', 'vfx-curse', 'vfx-time'])
 let on = true
 /** Over this the tame chain lets little through (Hz). */
 const TAME_HZ = 3500
@@ -315,7 +314,7 @@ export function trapGemSound(inMs = 0) {
   play('trapGem', 0.5, inMs)
 }
 
-/** A trap sprung: a steel trap's jaws snapping shut, in `inMs` ms. */
+/** A trap sprung: a trap's jaws snapping shut, one short snap, in `inMs` ms. */
 export function trapSound(inMs = 0) {
   play('trap', 0.6, inMs)
 }
@@ -330,11 +329,6 @@ export function bombSound(inMs = 0) {
 export function vfxSound(kind: 'tornado' | 'frost' | 'fire' | 'lightning' | 'shadow' | 'light' | 'curse' | 'time' | 'paradox', inMs = 0) {
   // (A paradox has none of its own yet.)
   play(`vfx-${kind === 'paradox' ? 'time' : kind}`, 0.8, inMs)
-}
-
-/** A trap's banner: a low roll of thunder, in `inMs` ms (as it grows). */
-export function trapBannerSound(inMs = 0) {
-  play('trapBanner', 0.6, inMs)
 }
 
 /** A minion struck: a soft, heavy thump, in `inMs` ms. */
