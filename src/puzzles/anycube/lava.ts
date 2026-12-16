@@ -66,7 +66,7 @@ function feetMap(columns: { x: number; z: number }[], half: number) {
 }
 
 /** The light of rock at T kelvin (Planck's law at 610, 549 and 465 nm, as linear sRGB; 1: red at 1400 K). */
-export const GLOW = /* glsl */ `
+const GLOW = /* glsl */ `
         vec3 glowAt(float T) {
           vec3 e = exp(vec3(-23586.5, -26206.3, -30941.4) / T + vec3(16.8475, 17.3743, 18.2048));
           return max(mat3(1.35, -0.06, 0.0, -0.30, 1.12, -0.08, 0.0, -0.06, 1.1) * e, 0.0);

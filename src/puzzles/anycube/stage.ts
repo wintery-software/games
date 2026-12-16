@@ -132,13 +132,11 @@ function chipShape() {
 
 /** How long the head takes into one portal and out of the other. */
 const PORTAL_MS = 460
-/** How long the head takes to go under the lava, and how deep it is in it (cells) `s` seconds after it comes onto it: held up, then going under (as vfx/anycube/splash.py has it). */
+/** How long the head takes to go under the lava, and how deep it is in it (cells) `s` seconds after it comes onto it: held up, then going under. */
 const SINK_MS = 700
 const sunkIn = (s: number) => 0.55 * (1 - Math.exp(-s / 0.05)) + 0.75 * s
 /** How long after it the picture starts to go black. */
 const BURN_VEIL_MS = 320
-/** What burns: its smoke's colour. */
-const SMOKE = '#5a504b'
 
 /**
  * A spring's throw onto a top `up` cells higher: how long it takes, and where it is `t` (0–1) of the way on: how far across
@@ -486,7 +484,7 @@ export class Stage {
   /** What is breaking up now: each, how to be rid of it. */
   private breaking = new Set<() => void>()
 
-  /** The dust, smoke and melt thrown up. */
+  /** The dust thrown up. */
   private dust: Dust
 
   // Play.
@@ -1277,7 +1275,6 @@ export class Stage {
     const kinds: DustKind[] = ['puff']
     if (b.tiles.some((t) => t.kind === 'brittle')) kinds.push('burst')
     if (b.tiles.some((t) => t.kind === 'cracked')) kinds.push('crumble')
-    if (this.lava) kinds.push('splash', 'burst')
     const meshes = await this.dust.ready(kinds).catch(() => [])
     if (this.disposed) return
     for (const m of meshes) await compileFor(this.gl, m, this.camera, this.post.target, this.scene)
@@ -1503,7 +1500,7 @@ export class Stage {
             if (burning) {
               // (Onto the lava, then under it; the veil once it has been seen to go in.)
               const on = new THREE.Vector3(from.x, this.lavaY + CUBE / 2, from.z)
-              legs.push({ from, to: on, ms: T.values.dropMs * Math.sqrt(Math.max(0.2, (from.y - on.y) / CELL)), kind: 'burn', then: () => this.burnt(on) })
+              legs.push({ from, to: on, ms: T.values.dropMs * Math.sqrt(Math.max(0.2, (from.y - on.y) / CELL)), kind: 'burn', then: () => this.burnt() })
               legs.push({ from: on, to: on, ms: SINK_MS, kind: 'sink' })
             } else {
               ev(() => {
@@ -1643,14 +1640,9 @@ export class Stage {
     this.dust.add('puff', foot, { size: 1.05 + 0.35 * k, much: 1.2 + 2.8 * k, tint: this.world.dust })
   }
 
-  /** The head gone into the lava at `at`: the melt thrown up all round it, embers and smoke off it. */
-  private burnt(at: THREE.Vector3) {
+  /** The head gone into the lava. */
+  private burnt() {
     this.o.onSound?.('burn')
-    this.shake(0.35, 260)
-    const top = new THREE.Vector3(at.x, this.lavaY, at.z)
-    this.dust.add('splash', top, { size: 0.85 })
-    this.dust.embers(top)
-    this.wait(160, () => this.dust.add('burst', top, { tint: SMOKE, size: 0.9, pace: 0.8, much: 0.4 }))
     this.lost(BURN_VEIL_MS)
   }
 

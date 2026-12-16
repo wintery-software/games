@@ -1,4 +1,4 @@
-// The pictures of dust.py and splash.py, laid on one sheet: 8 across, the 32 of the half behind, then the 32 of the half before.
+// The pictures of dust.py, laid on one sheet: 8 across, the 32 of the half behind, then the 32 of the half before.
 // Colours are as the square root (dark ones kept fine), and run out under what is not there, for its edges to have none but theirs.
 //
 //   node vfx/anycube/flipbook.mjs <the pictures' folder> <out, without its ending>
@@ -71,7 +71,6 @@ for (const side of ['a', 'b']) {
   // (How much of it is there is on the first sheet only.)
   if (side === 'b') picture = picture.removeAlpha()
   const name = `${out}${names.includes('back-b-00.png') ? `-${side}` : ''}.webp`
-  // (Heat tells in the glow by its least steps: kept finer.)
-  const { size } = await picture.webp({ quality: names.includes('back-b-00.png') ? 70 : 90, alphaQuality: 75, exact: true, effort: 6 }).toFile(name)
+  const { size } = await picture.webp({ quality: 70, alphaQuality: 75, exact: true, effort: 6 }).toFile(name)
   console.log(name, wide, high, Math.round(size / 1024), 'kB')
 }
