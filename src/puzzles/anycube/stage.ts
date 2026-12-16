@@ -22,7 +22,7 @@ import { Pacer } from '@/shared/pace'
 import { Post } from '@/shared/post'
 import { seeded } from '@/shared/random'
 import { type RenderingKey, type SceneParts, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
-import { compileFor, quiet } from '@/shared/warm'
+import { compileFor, compilePart, quiet } from '@/shared/warm'
 import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, lavaLevel, readLevel, standing, turned } from './game'
 import { ALL_IN_S, Breakup, CRUMBLE_DEPTH, CRUMBLE_S, LOOSE_S, STONES, TORN_DEPTH, keepHaze, loadBreakup, loadPart } from './breakup'
 import { chosenSkin } from './chosen'
@@ -1247,7 +1247,13 @@ export class Stage {
     if (this.disposed || this.level !== level) return b.dispose()
     this.breakup = b
     this.scene.add(b.group)
-    await compileFor(this.gl, b.group, this.camera, this.post.target, this.scene)
+    // (As its stones are at the win, not still fading in with the level.)
+    const stones = STONES.map((k) => this.materials[k])
+    const was = stones.map((m) => m.transparent)
+    for (const m of stones) m.transparent = false
+    const ready = compilePart(this.gl, b.group, this.camera, this.post.target, this.scene)
+    stones.forEach((m, i) => (m.transparent = was[i]))
+    await ready
   }
 
   /** The pieces a column breaks up in fetched, once, to be there when one does; their stone's shader made meanwhile, and kept. */
@@ -1259,7 +1265,10 @@ export class Stage {
     if (this.disposed) return baked.dispose()
     const stone = this.materials[name === 'smash' ? 'brittle' : 'cracked'].clone()
     stone.transparent = name === 'smash'
-    await compileFor(this.gl, baked.copy(stone).group, this.camera, this.post.target, this.scene)
+    // (And as what is below them has it, no bones in it: see breakColumn.)
+    const all = baked.copy(stone).group
+    all.add(new THREE.Mesh(this.columns.values().next().value?.body.geometry, stone))
+    await compilePart(this.gl, all, this.camera, this.post.target, this.scene)
     this.baked[name] = baked
   }
 
