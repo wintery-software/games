@@ -85,6 +85,8 @@ export type Act = {
   isLaid?: boolean
   /** A bomb, landing at BOMB_LAND_MS. */
   isBomb?: boolean
+  /** How strong it is (see bombPower). */
+  power?: number
 }
 
 /** How long each other kind of step takes to be shown, about (ms). */
@@ -110,9 +112,13 @@ const STEP_MS: Partial<Record<TableEvent['kind'], number>> & { other: number } =
 /** A minion going (`die`) this long after the strike that did it. */
 const DIE_MS = 200
 
-const isBombPlay = (e: TableEvent) => {
+/** How strong a bomb of so many cards is: one of three 1, and each card more the stronger. */
+export const bombPower = (cards: number) => Math.min(2.4, Math.max(1, 1 + 0.35 * (cards - 3)))
+
+/** How strong the bomb a step plays is (0: it plays none). */
+export function bombIn(e: TableEvent) {
   const p = e.kind === 'play' && e.note ? e.snap.played[e.note.seat] : null
-  return !!p && p !== 'pass' && p.combo.kind === 'bomb'
+  return p && p !== 'pass' && p.combo.kind === 'bomb' ? bombPower(p.cards.length) : 0
 }
 
 /** The card a step shows to all: a spell cast, a minion as it comes, a trap sprung; not a trap laid, nor one turned up by another's card. */
@@ -135,7 +141,8 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
   const e = queue.shift()
   if (!e) return null
   if (e.kind === 'expire') return { steps: [{ e, at: 0 }], ms: 0 }
-  if (isBombPlay(e)) {
+  const power = bombIn(e)
+  if (power) {
     const steps: Step[] = [{ e, at: 0 }]
     let at = BOMB_LAND_MS + 90
     while (queue[0] && ((queue[0].kind === 'hit' && queue[0].note?.by === e.note!.seat && queue[0].note.card === undefined) || (queue[0].kind === 'die' && steps.at(-1)!.e.kind === 'hit'))) {
@@ -143,7 +150,7 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
       steps.push({ e: s, at: s.kind === 'die' ? steps.at(-1)!.at + DIE_MS : at })
       if (s.kind === 'hit') at += 60
     }
-    return { steps, ms: Math.max(BOMB_LAND_MS + 800, steps.at(-1)!.at + 420), isBomb: true }
+    return { steps, ms: Math.max(BOMB_LAND_MS + 800 + 220 * (power - 1), steps.at(-1)!.at + 420), isBomb: true, power }
   }
   if (e.kind === 'hide' && !isPlain) return { steps: [{ e, at: 0 }], ms: LAID_MS.pop + LAID_MS.all, isLaid: true }
   if (e.kind === 'throw' && !isPlain) return { steps: [{ e, at: 0 }], ms: THROW_MS }
@@ -170,7 +177,7 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
   const isStopped = isTrap && !!e.snap.thrown && verb === 'cancelPlay'
   if (isTrap && e.snap.thrown && !isStopped) {
     const steps: Step[] = [{ e, at: at0 }]
-    if (queue[0]?.kind === 'play' && !isBombPlay(queue[0])) steps.push({ e: queue.shift()!, at: leaves + DOWN_MS })
+    if (queue[0]?.kind === 'play' && !bombIn(queue[0])) steps.push({ e: queue.shift()!, at: leaves + DOWN_MS })
     return { steps, ms: gone, show, isTrap }
   }
   const isNext = (n: TableEvent | undefined) => {

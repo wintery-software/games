@@ -360,25 +360,25 @@ html {
     translate: 0 0;
   }
   8% {
-    translate: 0 -9px;
+    translate: 0 calc(-9px * var(--hard, 1));
   }
   18% {
-    translate: 1px 1px;
+    translate: calc(1px * var(--hard, 1)) calc(1px * var(--hard, 1));
   }
   28% {
-    translate: -1px -4px;
+    translate: calc(-1px * var(--hard, 1)) calc(-4px * var(--hard, 1));
   }
   38% {
-    translate: 1px 0;
+    translate: calc(1px * var(--hard, 1)) 0;
   }
   50% {
-    translate: -1px -1.5px;
+    translate: calc(-1px * var(--hard, 1)) calc(-1.5px * var(--hard, 1));
   }
   64% {
-    translate: 0.5px 0;
+    translate: calc(0.5px * var(--hard, 1)) 0;
   }
   80% {
-    translate: -0.5px -0.5px;
+    translate: calc(-0.5px * var(--hard, 1)) calc(-0.5px * var(--hard, 1));
   }
 }
 .thrown {

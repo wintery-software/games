@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { seeded } from '../src/shared/random'
-import { ALARM_MS, BOMB_LAND_MS, LAID_MS, THROW_MS, SHOW_MS, nextAct, shownIn, type Act } from '../src/cards/gandengyan/acts'
+import { ALARM_MS, BOMB_LAND_MS, LAID_MS, THROW_MS, SHOW_MS, bombPower, nextAct, shownIn, type Act } from '../src/cards/gandengyan/acts'
 import { Table, hiddenEvent, sortHand, type Piece, type TableEvent } from '../src/cards/gandengyan/game'
 import { ENERGY_MAX, isSkillKey, type SkillKey } from '../src/cards/gandengyan/skills'
 import type { Rank } from '../src/cards/deck'
@@ -117,6 +117,19 @@ describe('the steps the room plays as one', () => {
     expect(spell.show).toMatchObject({ skill: 'overload', leave: 'hang' })
     expect(trap).toMatchObject({ isTrap: true, look: { skill: 'mirror' } })
     expect(after.look).toMatchObject({ skill: 'overload' })
+  })
+
+  test('a bomb is the stronger the more cards it is of', () => {
+    const power = (names: string) => {
+      const t = tableOf([`${names} 9`, '5 6', '7 8'])
+      t.play(0, t.hands[0].filter((c) => 'rank' in c && c.rank !== 9).map((c) => c.id))
+      return actsOf(t.drain())[0].power
+    }
+    expect(power('4 4 4')).toBe(1)
+    expect(power('4 4 4 4')).toBeCloseTo(1.35)
+    expect(power('4 4 4 4 14')).toBeCloseTo(1.7)
+    expect(bombPower(2)).toBe(1)
+    expect(bombPower(12)).toBe(2.4)
   })
 
   test("a bomb's strikes come after it has landed, in the one act", () => {

@@ -4,7 +4,7 @@
 // page (Gandengyan.tsx) gives it the server's log, the card manager a card at work. What is the player's to see and to
 // press beside it is the page's (`children`, over the table and under a card shown).
 
-import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactNode, type Ref } from 'react'
+import { Fragment, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode, type Ref } from 'react'
 import { createPortal } from 'react-dom'
 
 import { FavouriteIcon } from '@hugeicons/core-free-icons'
@@ -250,7 +250,7 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
   const ash = useRef<Ash | null>(null)
   const layer = useRef<HTMLCanvasElement>(null)
   /** The shock wave reaching each minion (by id: ms from now), for its health to be thrown up with its card. */
-  const [shaken, setShaken] = useState<{ key: number; at: Map<number, number> } | null>(null)
+  const [shaken, setShaken] = useState<{ key: number; at: Map<number, number>; hard: number } | null>(null)
   const playing = useRef<Act | null>(null)
   const newsKey = useRef(0)
   const [, setFramed] = useState(0)
@@ -315,7 +315,7 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
     }
     if (sound) actSound(a, still, rate.current)
     const seatOf = a.steps[0].e.note?.seat
-    if (a.isBomb && !still && seatOf !== undefined && room.current) setShaken({ key: ++newsKey.current, at: room.current.shakenAt(seatOf) })
+    if (a.isBomb && !still && seatOf !== undefined && room.current) setShaken({ key: ++newsKey.current, at: room.current.shakenAt(seatOf), hard: a.power ?? 1 })
   }
   // A skill card shown to all: out of its player's place to the middle, there, and then gone (see ShownCard); with no motion wanted, only there.
   const onShow = (phase: ShowPhase, show: Show, at: Box | null, now: number) => {
@@ -459,7 +459,7 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
             return (
               // Its health now, on the heart printed on its card.
               <span key={id} className={`pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 font-num leading-none font-bold text-white transition-opacity duration-150 ${large?.phase === 'there' ? 'opacity-0' : ''}`} style={{ left: spot.x, top: spot.y, width: heart, height: heart, fontSize: Math.round(heart * 0.54) }} aria-label={`${SKILLS[m.skill].name} 生命 ${m.hp}`}>
-                <span key={shaken?.key} className={`relative flex size-full items-center justify-center ${shaken?.at.has(id) ? 'thrown' : ''}`} style={{ animationDelay: `${shaken?.at.get(id) ?? 0}ms` }}>
+                <span key={shaken?.key} className={`relative flex size-full items-center justify-center ${shaken?.at.has(id) ? 'thrown' : ''}`} style={{ animationDelay: `${shaken?.at.get(id) ?? 0}ms`, '--hard': shaken?.hard ?? 1 } as CSSProperties}>
                   <HugeiconsIcon icon={FavouriteIcon} size={heart} strokeWidth={2} className="absolute inset-0 fill-rose-500 text-slate-950" />
                   <span className="relative">{m.hp}</span>
                 </span>

@@ -33,6 +33,8 @@ export type Flight = {
   axis: THREE.Vector3
   /** Which way round. */
   spin: 1 | -1
+  /** A slam's: how strong (see bombPower). */
+  power?: number
 }
 
 /** How an effect of this kind carries a card, for what it does with it. */
@@ -89,7 +91,7 @@ export function flyAt(f: Flight, a: Pose, b: Pose, t: number, out: THREE.Vector3
     if (!slam) p.y += (lift + 30 * f.seed) * bump(k)
     if (slam) {
       const w = u ** 1.4
-      p.y += 4 * 210 * w * (1 - w)
+      p.y += 4 * 210 * (0.75 + 0.25 * (f.power ?? 1)) * w * (1 - w)
     }
     if (f.style === 'spark') p.addScaledVector(aside, 7 * Math.sin(u * 46 + f.seed * 9) * held)
     if (f.style === 'sway') p.addScaledVector(aside, 20 * Math.sin(u * 8 + f.seed * 6) * held)

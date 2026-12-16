@@ -202,7 +202,10 @@ type Shock = { t0: number; at: THREE.Vector3; k: number; isBomb: boolean; isLand
 /** A bomb's shock wave in the baize: this high and this wide (mm); and how long the table trembles after it (ms). */
 const WAVE_HIGH = 11
 const WAVE_WIDE = 46
-export const TREMBLE_MS = 1700
+const TREMBLE_MS = 1700
+/** A stronger one's swell is wider, goes farther before it dies, and what it shook trembles for longer. */
+const wideOf = (s: Shock) => WAVE_WIDE * Math.max(1, 1 + 0.3 * (s.k - 1))
+const tremblesFor = (s: Shock) => TREMBLE_MS * Math.max(1, 1 + 0.35 * (s.k - 1))
 
 export class Effects {
   /** What is solid, and what is not (smoke, flame, light: in no depth, so the occlusion finds nothing there). */
@@ -394,13 +397,13 @@ export class Effects {
     let out: { y: number; rx: number; ry: number; rz: number } | null = null
     for (const s of this.shocks) {
       const t = now - s.t0 - Math.hypot(x - s.at.x, z - s.at.z) / WAVE_SPEED
-      if (t <= 0 || t > TREMBLE_MS) continue
+      if (t <= 0 || t > tremblesFor(s)) continue
       // The nearer the middle of the table, the harder.
       const near = Math.exp(-Math.hypot(x, z) / 300)
       const hard = s.k * (5 + 34 * near)
       const phase = (t / 160) * Math.PI
       const left = Math.exp(-t / 150)
-      const rest = (1 - t / TREMBLE_MS) ** 2 * s.k * (0.35 + near)
+      const rest = (1 - t / tremblesFor(s)) ** 2 * s.k * (0.35 + near)
       out ??= { y: 0, rx: 0, ry: 0, rz: 0 }
       const tilt = hard * 0.0052 * left
       const rx = tilt * Math.sin(phase * 1.18 + seed * 6) * (seed > 0.5 ? 1 : -1) + rest * 0.004 * Math.sin(t * 0.137 + seed * 9)
@@ -420,9 +423,9 @@ export class Effects {
     let on = false
     for (const s of this.shocks) {
       const t = now - s.t0
-      if (t <= 0 || t > TREMBLE_MS) continue
+      if (t <= 0 || t > tremblesFor(s)) continue
       on = true
-      const k = s.k * (7 * Math.exp(-t / 160) + 1.1 * (1 - t / TREMBLE_MS) ** 2)
+      const k = s.k * (7 * Math.exp(-t / 160) + 1.1 * (1 - t / tremblesFor(s)) ** 2)
       out.x += k * 0.6 * Math.sin(t * 0.083)
       out.y += k * Math.sin(t * 0.101 + 1)
     }
@@ -451,7 +454,7 @@ export class Effects {
     for (const e of this.effects) this.play(e, now - e.t0, dt, now, carried)
     this.effects = this.effects.filter((e) => now - e.t0 < e.look.end + FADE_MS)
     for (const s of this.shocks) this.playShock(s, now, dt)
-    this.shocks = this.shocks.filter((s) => now - s.t0 < TREMBLE_MS + 600)
+    this.shocks = this.shocks.filter((s) => now - s.t0 < tremblesFor(s) + 600)
     if (glow) this.lit(a1.copy(glow.p).addScaledVector(p1.copy(this.camera.position).sub(glow.p).normalize(), 60), 2.2 * glow.k, FIRE, 90)
     this.drawLanding(now)
     this.drawMotes(now, dt)
@@ -1225,24 +1228,24 @@ export class Effects {
     if (t < 0) return
     if (!s.isLanded) {
       s.isLanded = true
-      if (s.isBomb) this.burst(s.at, now, light('#ff9a3c', 5, 0.3), light('#ffb45c', 6), 2.4)
+      if (s.isBomb) this.burst(s.at, now, light('#ff9a3c', 5, 0.3), light('#ffb45c', 6), 2.4 * s.k ** 1.4)
     }
     const r = t * WAVE_SPEED
-    const high = s.k * WAVE_HIGH * Math.exp(-r / 620) * smooth(r / 40)
+    const high = s.k * WAVE_HIGH * Math.exp(-r / (620 * Math.max(1, s.k))) * smooth(r / 40)
     const isOver = r > FELT * 2.6 || high < 0.4
     // (Two at once: the last one's.)
     if (s === this.shocks.at(-1)) {
       this.wave.visible = !isOver
-      if (!isOver) shapeWave(this.wave.geometry, s.at, r, high)
+      if (!isOver) shapeWave(this.wave.geometry, s.at, r, high, wideOf(s))
     }
     if (s.isBomb) {
-      this.lit(a1.copy(s.at).setY(80), 9 * Math.exp(-t / 110), FIRE, 170)
+      this.lit(a1.copy(s.at).setY(80), 9 * s.k * Math.exp(-t / (110 * s.k)), FIRE, 170)
       // Lint and dust thrown up off the baize as it goes by.
       if (!isOver)
-        for (let i = this.some(90, dt); i > 0; i--) {
+        for (let i = this.some(90 * s.k, dt); i > 0; i--) {
           const a = Math.random() * 6.28
           p1.set(s.at.x + Math.cos(a) * r, 8, s.at.z + Math.sin(a) * r)
-          if (Math.abs(p1.x) < FELT && Math.abs(p1.z) < FELT) this.mote('smoke', now, p1, V(Math.cos(a) * 160, 50, Math.sin(a) * 160), { life: 620, size: 17, colour: DUST, much: 0.36, drag: 3 })
+          if (Math.abs(p1.x) < FELT && Math.abs(p1.z) < FELT) this.mote('smoke', now, p1, V(Math.cos(a) * 160, 50, Math.sin(a) * 160), { life: 620 * Math.sqrt(s.k), size: 17 * Math.sqrt(s.k), colour: DUST, much: 0.36, drag: 3 })
         }
     }
   }
@@ -1302,7 +1305,7 @@ function waveGeometry() {
   return g
 }
 
-function shapeWave(g: THREE.BufferGeometry, c: THREE.Vector3, r: number, high: number) {
+function shapeWave(g: THREE.BufferGeometry, c: THREE.Vector3, r: number, high: number, wide: number) {
   const p = g.getAttribute('position')
   const n = g.getAttribute('normal')
   const uv = g.getAttribute('uv')
@@ -1314,10 +1317,10 @@ function shapeWave(g: THREE.BufferGeometry, c: THREE.Vector3, r: number, high: n
     for (let j = 0; j <= ACROSS; j++) {
       const k = i * (ACROSS + 1) + j
       const off = (j / ACROSS) * 2 - 1
-      const d = Math.max(0, r + off * WAVE_WIDE)
+      const d = Math.max(0, r + off * wide)
       // One swell, flat at both its edges.
       const h = high * Math.cos((off * Math.PI) / 2) ** 2
-      const slope = d > 0 ? (-high * Math.PI * Math.sin(off * Math.PI)) / (2 * WAVE_WIDE) : 0
+      const slope = d > 0 ? (-high * Math.PI * Math.sin(off * Math.PI)) / (2 * wide) : 0
       const x = clamp(c.x + cos * d, -edge, edge)
       const z = clamp(c.z + sin * d, -edge, edge)
       p.setXYZ(k, x, 0.08 + h, z)

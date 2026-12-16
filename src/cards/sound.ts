@@ -241,7 +241,7 @@ export function silence() {
   later.clear()
 }
 
-function play(name: Name, gain = 1, inMs = 0, exact = false) {
+function play(name: Name, gain = 1, inMs = 0, exact = false, rate = 1) {
   if (!on || !ctx || !out || ctx.state !== 'running') return
   const list = bank.get(name)
   if (!list?.length) return
@@ -251,7 +251,7 @@ function play(name: Name, gain = 1, inMs = 0, exact = false) {
   const src = ctx.createBufferSource()
   src.buffer = list[i]
   // A recording a little different each time, as real cards are; a chime (exact) always the same.
-  src.playbackRate.value = exact ? 1 : 0.97 + Math.random() * 0.06
+  src.playbackRate.value = rate * (exact ? 1 : 0.97 + Math.random() * 0.06)
   const g = ctx.createGain()
   g.gain.value = gain * (exact ? 1 : 0.85 + Math.random() * 0.15)
   const pan = ctx.createStereoPanner()
@@ -319,10 +319,16 @@ export function trapSound(inMs = 0) {
   play('trap', 0.6, inMs)
 }
 
-/** A bomb landing: a grenade going off, loud, and a low roll that goes on after it, in `inMs` ms (as it lands). */
-export function bombSound(inMs = 0) {
-  play('bomb', 0.95, inMs)
-  play('bombRumble', 0.85, inMs + 90)
+/**
+ * A bomb landing: a grenade going off, loud, and a low roll that goes on after it, in `inMs` ms (as it lands). The stronger
+ * (`power`: 1 and up, see bombPower), the louder, the deeper, and the longer it rolls on.
+ */
+export function bombSound(inMs = 0, power = 1) {
+  const more = power - 1
+  play('bomb', 0.95 * (1 + 0.3 * more), inMs, false, 1 - 0.1 * more)
+  play('bombRumble', 0.85 * (1 + 0.35 * more), inMs + 90, false, 1 - 0.16 * more)
+  // (Rolling on, an octave or so down.)
+  if (more > 0) play('bombRumble', 0.85 * Math.min(1, more), inMs + 420, false, 0.72 - 0.1 * more)
 }
 
 /** A skill card's effect (gan deng yan's vfx kinds): a rise, a strike and a tail, recorded and layered, in `inMs` ms (as it rises). */

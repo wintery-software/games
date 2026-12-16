@@ -1517,7 +1517,7 @@ export class GandengyanRoom {
       } else if (isSlam && slot.at === 'played' && isFar) {
         delay = 0
         dur = BOMB_LAND_MS
-        flight = { style: 'slam', seed: chance(c.i), side: c.i % 2 ? 1 : -1, axis: new THREE.Vector3(), spin: 1 }
+        flight = { style: 'slam', seed: chance(c.i), side: c.i % 2 ? 1 : -1, axis: new THREE.Vector3(), spin: 1, power: act!.power }
       }
       c.move = { from: { p: c.pose.p.clone(), q: c.pose.q.clone() }, fromScale: c.scale, speed, t0: now + delay, dur, lift, done, flight, isFromHand: from.at === 'mine' && c.pose.p.y > HAND_CLEAR, isAloft: from.at === 'aloft' }
       end = Math.max(end, delay + dur)
@@ -1625,7 +1625,7 @@ export class GandengyanRoom {
     this.health = health
     snap.boards.forEach((b, seat) => b.forEach((m, i) => this.lain.set(m.id, this.poseOf({ at: 'board', seat, i }).p)))
     if (isSlam) {
-      this.fx.shock(this.playAt(this.act!.steps[0].e.note!.seat), now + BOMB_LAND_MS, 1, true)
+      this.fx.shock(this.playAt(this.act!.steps[0].e.note!.seat), now + BOMB_LAND_MS, act!.power ?? 1, true)
     }
     // A play, a minion or a secret: one sound as it comes down on the baize.
     if (isSlam) landing = BOMB_LAND_MS

@@ -2,7 +2,7 @@
 // The game and the card manager both play the table through these.
 
 import { bombSound, cardEffectSound, loadCardSounds, minionDieSound, minionHitSound, minionLandSound, trapGemSound, trapSetSound, trapSound, vfxSound } from '@/cards/sound'
-import { ALARM_MS, BOMB_LAND_MS, LAID_MS, STAR_MS, type Act } from './acts'
+import { ALARM_MS, BOMB_LAND_MS, LAID_MS, STAR_MS, bombIn, type Act } from './acts'
 import type { TableEvent } from './game'
 import { ALL_RULES } from './ability'
 import { SKILL_KEYS, SKILLS, type SkillKey } from './skills'
@@ -60,13 +60,13 @@ export function actSound(a: Act, still: boolean, rate = 1) {
 
 /** A step's sound, as it is played: a trap laid or sprung, a bomb landing, a minion struck or gone. */
 export function stepSound(e: TableEvent, still: boolean, rate = 1) {
-  const p = e.note ? e.snap.played[e.note.seat] : null
+  const bomb = bombIn(e)
   if (e.kind === 'hide' && still) {
     trapSetSound()
     trapGemSound()
   }
   else if (e.kind === 'reveal' && e.note?.by !== undefined) trapSound()
-  else if (e.kind === 'play' && p && p !== 'pass' && p.combo.kind === 'bomb') bombSound(still ? 0 : BOMB_LAND_MS / rate)
+  else if (bomb) bombSound(still ? 0 : BOMB_LAND_MS / rate, bomb)
   else if (e.kind === 'hit') minionHitSound()
   else if (e.kind === 'die') minionDieSound()
 }
