@@ -28,6 +28,9 @@ export const LESSONS: Lesson[] = [
   { key: 'timed', title: '岩浆涌升', text: '争分夺秒！岩浆正从深处涌上来。在它漫过岩柱之前，滑进虫洞。', demo: row(['112'], [0, 0], [2, 0], [0], { seconds: 4 }) },
 ]
 
+/** The level (from 0) that teaches turning the view: there is no turning before it. */
+export const TURN_LEVEL = 2
+
 /** What level `i` asks of the player. */
 function asks(level: Level, i: number) {
   const tiles = (level.tiles ?? []).join('')
@@ -35,7 +38,7 @@ function asks(level: Level, i: number) {
   const keys = new Set<string>()
   if (i === 0) keys.add('move')
   if (i === 1) keys.add('drop')
-  if (i === 2) keys.add('turn')
+  if (i === TURN_LEVEL) keys.add('turn')
   if (has('<>^v')) keys.add('arrow')
   if (has('c')) keys.add('cracked')
   if (has('x')) keys.add('brittle')

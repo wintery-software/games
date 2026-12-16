@@ -14,7 +14,7 @@ import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescripti
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import type { Direction } from '@/puzzles/anycube/game'
-import { type Lesson, forgetLessons, learned, lessonsAgain, lessonsFor } from '@/puzzles/anycube/lessons'
+import { type Lesson, forgetLessons, learned, lessonsAgain, lessonsFor, TURN_LEVEL } from '@/puzzles/anycube/lessons'
 import { LEVELS, loadProgress, passed, reached } from '@/puzzles/anycube/levels'
 import { setSound } from '@/puzzles/anycube/sound'
 import type { Stage } from '@/puzzles/anycube/stage'
@@ -220,8 +220,8 @@ export default function Anycube() {
       const way = KEYS[e.code]
       if (way) send(s.directionOf(way[0], way[1]))
       else if (e.code === 'KeyR') s.restart()
-      else if (e.code === 'KeyQ') s.turn(-1)
-      else if (e.code === 'KeyE') s.turn(1)
+      else if (e.code === 'KeyQ' && now.current.level >= TURN_LEVEL) s.turn(-1)
+      else if (e.code === 'KeyE' && now.current.level >= TURN_LEVEL) s.turn(1)
       else return
       e.preventDefault()
     }
@@ -359,8 +359,9 @@ export default function Anycube() {
       // (Up in the top bar, the player asked: at the foot, by the turns, it was too easily hit.)
       topRight={{ upright: restart, sideways: restart }}
       // (A bar of its own to stroke, the player asked: a stroke anywhere along the foot was too easily made by mistake.)
-      bottom={{ upright: spinBar, sideways: spinBar }}
-      bottomLeft={{ upright: home, sideways: home }}
+      // (No turning before the level that teaches it.)
+      bottom={level >= TURN_LEVEL ? { upright: spinBar, sideways: spinBar } : undefined}
+      bottomLeft={level >= TURN_LEVEL ? { upright: home, sideways: home } : undefined}
       menu={
         <>
           <GlassMenuItem value="choose" onSelect={() => {
