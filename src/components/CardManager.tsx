@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Cancel01Icon, PlayIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
@@ -7,6 +7,7 @@ import CardBuilder, { dataLine, Face } from '@/components/CardBuilder'
 import { isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import GandengyanStage, { type StageHandle } from '@/components/GandengyanStage'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
+import { GlassDialog, GlassDialogContent, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
@@ -86,14 +87,8 @@ export default function CardManager() {
   const controls = useRef<HTMLDivElement>(null)
   const [handHeight, setHandHeight] = useState(0)
   const sideways = useLandscapePhone()
-  /** Whether the card is being seen at work, its table over the page. */
+  /** Whether the card is being seen at work, in a window over the page. */
   const [isPlaying, setIsPlaying] = useState(false)
-  // The page is taken out under the table, and comes back where it was left.
-  const page = useRef<HTMLDivElement>(null)
-  const scrolled = useRef(0)
-  useLayoutEffect(() => {
-    if (!isPlaying && page.current) page.current.scrollTop = scrolled.current
-  }, [isPlaying])
 
   useEffect(() => {
     if (!DEV_PANEL_ENABLED) go('/cards/')
@@ -158,31 +153,33 @@ export default function CardManager() {
   if (!DEV_PANEL_ENABLED) return null
   return (
     <>
-      {/* The card at work over the page, filling the screen as the game does, its controls over the hand; held sideways,
-          at the right. It is there only while it is seen, so the page under it scrolls with no table in the way. */}
-      {isPlaying && (
-        <section className="fixed inset-x-0 top-(--bar) bottom-0 z-10 overflow-hidden bg-black">
-          <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} bottom={() => (isLandscapePhone() ? 0 : (controls.current?.offsetHeight ?? 0) + CONTROLS_GAP)} right={() => (isLandscapePhone() ? (controls.current?.offsetWidth ?? 0) : 0)} handRight={() => (isLandscapePhone() ? (controls.current?.offsetWidth ?? 0) : 0)} onLayout={setHandHeight} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} />
-          <div
-            ref={controls}
-            className="absolute inset-x-0 flex flex-wrap items-center justify-center gap-3 px-4 landscape-phone:inset-y-0 landscape-phone:left-auto landscape-phone:flex-col landscape-phone:flex-nowrap landscape-phone:pr-[max(16px,env(safe-area-inset-right))]"
-            style={{ bottom: sideways ? 0 : handHeight + CONTROLS_GAP }}
-          >
-            <GlassButton size="lg" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={PlayIcon} />} onClick={run}>
-              演示
-            </GlassButton>
-            <GlassTabs aria-label="人数" size="lg" value={String(size) as '2' | '3' | '4'} onValueChange={(v) => setSize(Number(v) as 2 | 3 | 4)} options={SIZES.map((n) => ({ value: String(n) as '2' | '3' | '4', label: `${n} 人` }))} />
-            <GlassTabs aria-label="速度" size="lg" value={speed} onValueChange={setSpeed} options={SPEEDS.map((v) => ({ value: v, label: v === '1' ? '原速' : `${v}×` }))} />
-            <Switch label="音效" size="md" theme="dark" checked={hasSound} onChange={setHasSound} />
-            <GlassButton size="lg" aria-label="关闭" className="w-12 !px-0" onClick={() => setIsPlaying(false)}>
-              <HugeiconsIcon icon={Cancel01Icon} />
-            </GlassButton>
-            {error && <p className="w-full text-center text-[15px] text-amber-300">{error}</p>}
-          </div>
-        </section>
-      )}
-      {/* Out of sight under the table: its glass would show through, and melt into the controls over it. */}
-      <div ref={page} className={`absolute inset-x-0 top-(--bar) bottom-0 overflow-y-auto overscroll-contain bg-black/60 ${isPlaying ? 'hidden' : ''}`}>
+      {/* The card at work, in a window over the page (a tap on a card, or 演示): a table of robots, its controls over
+          the hand; held sideways, at the right. */}
+      <GlassDialog open={isPlaying} onOpenChange={setIsPlaying}>
+        <GlassDialogContent className="!w-[min(calc(100vw-2rem),1200px)] landscape-phone:!gap-2 landscape-phone:!pt-3">
+          <GlassDialogTitle>{loaded === 'new' ? design.name || '新卡牌' : SKILLS[loaded].name}</GlassDialogTitle>
+          <section className="relative h-[min(72dvh,780px)] w-full overflow-hidden rounded-[24px] bg-black landscape-phone:h-[calc(100dvh-2rem-62px)]">
+            <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} bottom={() => (isLandscapePhone() ? 0 : (controls.current?.offsetHeight ?? 0) + CONTROLS_GAP)} right={() => (isLandscapePhone() ? (controls.current?.offsetWidth ?? 0) : 0)} handRight={() => (isLandscapePhone() ? (controls.current?.offsetWidth ?? 0) : 0)} onLayout={setHandHeight} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} />
+            <div
+              ref={controls}
+              className="absolute inset-x-0 flex flex-wrap items-center justify-center gap-3 px-4 landscape-phone:inset-y-0 landscape-phone:left-auto landscape-phone:flex-col landscape-phone:flex-nowrap landscape-phone:pr-[max(16px,env(safe-area-inset-right))]"
+              style={{ bottom: sideways ? 0 : handHeight + CONTROLS_GAP }}
+            >
+              <GlassButton size="lg" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={PlayIcon} />} onClick={run}>
+                演示
+              </GlassButton>
+              <GlassTabs aria-label="人数" size="lg" value={String(size) as '2' | '3' | '4'} onValueChange={(v) => setSize(Number(v) as 2 | 3 | 4)} options={SIZES.map((n) => ({ value: String(n) as '2' | '3' | '4', label: `${n} 人` }))} />
+              <GlassTabs aria-label="速度" size="lg" value={speed} onValueChange={setSpeed} options={SPEEDS.map((v) => ({ value: v, label: v === '1' ? '原速' : `${v}×` }))} />
+              <Switch label="音效" size="md" theme="dark" checked={hasSound} onChange={setHasSound} />
+              <GlassButton size="lg" aria-label="关闭" className="w-12 !px-0" onClick={() => setIsPlaying(false)}>
+                <HugeiconsIcon icon={Cancel01Icon} />
+              </GlassButton>
+              {error && <p className="w-full text-center text-[15px] text-amber-300">{error}</p>}
+            </div>
+          </section>
+        </GlassDialogContent>
+      </GlassDialog>
+      <div className="absolute inset-x-0 top-(--bar) bottom-0 overflow-y-auto overscroll-contain bg-black/60">
       <div className="mx-auto grid max-w-[1480px] gap-8 px-[max(3vw,16px)] pt-6 pb-[max(24px,env(safe-area-inset-bottom))]">
         {/* The sounds, each alone. */}
         <section className="flex w-full flex-col gap-2">
@@ -208,7 +205,10 @@ export default function CardManager() {
                   aria-label={SKILLS[k].name}
                   aria-pressed={loaded === k}
                   className={`rounded-[10px] p-1 ${loaded === k ? 'bg-sky-300' : 'bg-transparent'}`}
-                  onClick={() => choose(k)}
+                  onClick={() => {
+                    choose(k)
+                    setIsPlaying(true)
+                  }}
                 >
                   <Face design={designOf(k)} />
                 </button>
@@ -221,10 +221,7 @@ export default function CardManager() {
             onDesign={setDesign}
             onLoad={choose}
             onSave={save}
-            onPlay={() => {
-              scrolled.current = page.current?.scrollTop ?? 0
-              setIsPlaying(true)
-            }}
+            onPlay={() => setIsPlaying(true)}
           />
         </section>
       </div>
