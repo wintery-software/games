@@ -105,6 +105,7 @@ export default function CardManager() {
     if (isPlaying) return setHasTable(true)
     window.clearTimeout(timer.current)
     setHasTable(false)
+    setIsRunning(false)
     silence()
   }, [isPlaying])
 
@@ -138,9 +139,12 @@ export default function CardManager() {
   )
 
   /** The card as built, at work: the table set, and after a moment the card cast and played out. */
+  /** Whether a card is being played out: 演示 waits for it, so two never play over each other. */
+  const [isRunning, setIsRunning] = useState(false)
   const run = () => {
     const st = stage.current
-    if (!st?.room) return
+    if (!st?.room || isRunning) return
+    setIsRunning(true)
     const key = loaded === 'new' ? design.picture : loaded
     unstand()
     tryOn(key, design)
@@ -157,9 +161,10 @@ export default function CardManager() {
       st.show(p.start)
       setRules(rulesOf(p.start))
       setLit(null)
-      timer.current = window.setTimeout(() => st.play(p.events), LEAD_IN_MS / Number(speed))
+      timer.current = window.setTimeout(() => (p.events.length ? st.play(p.events) : setIsRunning(false)), LEAD_IN_MS / Number(speed))
     } catch {
       setError('这张卡无法演示')
+      setIsRunning(false)
     }
   }
   useEffect(() => () => window.clearTimeout(timer.current), [])
@@ -186,7 +191,7 @@ export default function CardManager() {
               </GlassDialogClose>
             </div>
             <section ref={table} className="relative overflow-hidden rounded-[24px] bg-black landscape-phone:col-start-1 landscape-phone:row-span-2 landscape-phone:row-start-1">
-              {hasTable && <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} top={RULES_H} ruleAt={ruleAt} onStep={onStep} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} />}
+              {hasTable && <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} top={RULES_H} ruleAt={ruleAt} onStep={onStep} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} onIdle={() => setIsRunning(false)} />}
               {/* The rules in force, where a room's bar has them. */}
               <div className="pointer-events-none absolute inset-x-0 top-3 flex justify-center">
                 <Rules ref={ruleRow} rules={rules} lit={lit} telling="upright" room={Infinity} />
@@ -199,7 +204,7 @@ export default function CardManager() {
                 run()
               }}
             >
-              <GlassDialogClose type="submit" variant="solid" className="!bg-sky-200 !text-sky-950 dark:!bg-sky-300">
+              <GlassDialogClose type="submit" variant="solid" disabled={isRunning} className="!bg-sky-200 !text-sky-950 dark:!bg-sky-300">
                 演示
                 <HugeiconsIcon icon={PlayIcon} />
               </GlassDialogClose>
