@@ -31,6 +31,7 @@ import { LEVELS } from './levels'
 import { MOTES_LOOP_S, makeMotes } from './motes'
 import { Outline } from './outline'
 import type { Skin } from './skins'
+import { Spring } from './spring'
 import { type SurfaceKind, FBM_PERIOD, POINTS_PERIOD, fbmTexture, pointsTexture, prepare, surface, worldUV } from './textures'
 import { CONVEYOR_SUNK, carpetTop, conveyorTop, runBelts } from './tops'
 import { anycubeTuning as T } from './tuning'
@@ -96,7 +97,7 @@ type Leg = { from: THREE.Vector3; to: THREE.Vector3; ms: number; kind: 'slide' |
 type Anim = { t0: number; ms: number; fn: (k: number) => void; then?: () => void }
 
 /** A column of the board, and what stands on it. */
-type Column = { cell: number; group: THREE.Group; body: THREE.Mesh; button?: THREE.Object3D; plate?: THREE.Object3D; ring?: THREE.Mesh; y: number }
+type Column = { cell: number; group: THREE.Group; body: THREE.Mesh; button?: THREE.Object3D; spring?: Spring; ring?: THREE.Mesh; y: number }
 
 /** Uniformly faster over the first quarter, then on at that speed to a dead stop. */
 function slideEase(t: number) {
@@ -106,6 +107,29 @@ function slideEase(t: number) {
 }
 const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
+/** How far over where it comes down a spring throws the head (cells). */
+const HOP_OVER = 0.6
+
+/**
+ * A spring's throw onto a top `up` cells higher: how long it takes, and where it is `t` (0–1) of the way on: how far across
+ * (0–1), and how high (cells). Thrown up and falling as all that falls does; onto a higher top, across only once it is over it.
+ */
+function hopOf(up: number) {
+  const g = 2 / (T.values.dropMs / 1000) ** 2
+  const high = Math.max(0, up) + HOP_OVER
+  const rise = Math.sqrt((2 * high) / g)
+  const fall = Math.sqrt((2 * (high - up)) / g)
+  const s = rise + fall
+  const clear = Math.max(0, rise - fall) / s
+  return {
+    ms: s * 1000,
+    at: (t: number) => ({
+      across: up > 0 ? THREE.MathUtils.smoothstep(t, clear * 0.9, 1) : t,
+      up: g * rise * t * s - (g * (t * s) ** 2) / 2,
+    }),
+  }
+}
+
 /** A spring let go: over and back, settling. */
 const springBack = (t: number) => Math.exp(-6 * t) * Math.cos(t * Math.PI * 3.2)
 
@@ -757,6 +781,7 @@ export class Stage {
       m.opacity = 1
     }
     this.head.position.copy(this.headOn(b.start))
+    for (const c of this.columns.values()) c.spring?.still()
     this.faceWay(this.towardCamera(), true)
     this.changing = false
     this.o.onBegin?.()
@@ -808,17 +833,10 @@ export class Stage {
           // A carpet: the cube stops on it.
           group.add(carpetTop())
           break
-        case 'spring': {
-          // A steel plate on a coil.
-          const turns = 4
-          const pts = Array.from({ length: turns * 24 + 1 }, (_, i) => {
-            const a = (i / 24) * Math.PI * 2
-            return new THREE.Vector3(Math.cos(a) * 26, (i / (turns * 24)) * 16, Math.sin(a) * 26)
-          })
-          on(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), turns * 32, 2.4, 8), M.chrome), 0)
-          column.plate = on(new THREE.Mesh(new RoundedBoxGeometry(CELL - 26, 5, CELL - 26, 2, 2), M.chrome), 18)
+        case 'spring':
+          column.spring = new Spring(M.chrome)
+          group.add(column.spring.group)
           break
-        }
         case 'portal': {
           const ring = on(new THREE.Mesh(new THREE.TorusGeometry(32, 5, 12, 48), this.portalMats[t.pair % 2]), 4)
           ring.rotation.x = -Math.PI / 2
@@ -1379,8 +1397,12 @@ export class Stage {
         case 'hop': {
           endRun()
           const to = this.headAt(s.x, s.z, s.y)
-          legs.push({ from, to, ms: 260, kind: 'hop', then: () => this.landed(0.4) })
-          this.o.onSound?.('spring')
+          // (Let go: pressed down a moment, then thrown.)
+          ev(() => {
+            this.o.onSound?.('spring')
+            this.squashOn(new THREE.Vector3(0, 1, 0), 0.22)
+          })
+          legs.push({ from, to, ms: hopOf((to.y - from.y) / CELL).ms, kind: 'hop', then: () => this.landed(0.4) })
           from = to
           return
         }
@@ -1974,10 +1996,15 @@ export class Stage {
           p.lerpVectors(leg.from, leg.to, slideEase(t))
           break
         case 'arc':
-        case 'hop':
-          p.lerpVectors(leg.from, leg.to, leg.kind === 'arc' ? easeInOut(t) : t)
-          p.y += Math.sin(Math.PI * t) * CELL * (leg.kind === 'arc' ? 0.8 : 0.9)
+          p.lerpVectors(leg.from, leg.to, easeInOut(t))
+          p.y += Math.sin(Math.PI * t) * CELL * 0.8
           break
+        case 'hop': {
+          const { across, up } = hopOf((leg.to.y - leg.from.y) / CELL).at(t)
+          p.lerpVectors(leg.from, leg.to, across)
+          p.y = leg.from.y + up * CELL
+          break
+        }
         case 'portal':
           // Down into the one, up out of the other.
           if (t < 0.5) {
@@ -2056,12 +2083,27 @@ export class Stage {
     this.anims = [...going, ...this.anims]
     if (this.legs.length || this.after) this.stepHead(now)
     this.stepShards(dt)
+    this.stepSprings(dt)
     this.idle(now, dt)
     this.frame(now)
     this.outline.step(this.camera, this.isOutlineOn(), this.world.outline)
     this.post.render()
     this.pacer.frame()
     sceneReady(this.gl.domElement)
+  }
+
+  /** The springs: pressed by the head where it is over them, and thrown up as it leaves. */
+  private stepSprings(dt: number) {
+    const p = this.head.position
+    for (const c of this.columns.values()) {
+      if (!c.spring) continue
+      const at = c.group.position
+      // (Pressed down as its edge comes onto the plate.)
+      const off = Math.max(Math.abs(p.x - at.x), Math.abs(p.z - at.z))
+      const foot = p.y - CUBE / 2 - at.y
+      const isOn = this.head.visible && !this.pulling && off < CUBE / 2 + 37 && foot > -1
+      c.spring.step(dt, isOn ? Math.max(foot, 26 * THREE.MathUtils.smoothstep(off, 55, CUBE / 2 + 37)) : null)
+    }
   }
 
   /** Whether the head shows through what hides it: not as it falls (or has fallen) or is pulled in, nor with the lava over it. */
