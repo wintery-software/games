@@ -45,6 +45,7 @@ export const FILMS = {
   trail: { isByView: false, span: 5, ratio: 800 / 320, high: 0, frames: 72 },
   meteor: { isByView: false, span: 5, ratio: 1000 / 400, high: 0, frames: 72 },
   ward: { isByView: true, span: 340, ratio: 640 / 704, high: 40, frames: 104 },
+  zero: { isByView: true, span: 691, ratio: 880 / 800, high: 17, frames: 156 },
   // (As large as the hand it is on: see ice.ts.)
   ice: { isByView: false, span: 387, ratio: 1440 / 632, high: 0, frames: 204 },
   /** (It goes round: its end is its start.) */

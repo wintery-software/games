@@ -127,11 +127,13 @@ type Mote = { p: THREE.Vector3; v: THREE.Vector3; t0: number; life: number; size
 type Effect = Stage & { t0: number; seed: number; hit: number; due: number; lines: THREE.Color; ink: THREE.Color }
 
 /** What is cast, by what the card does (cast.ts). */
-const THINGS = ['arc', 'clock', 'curse', 'eye', 'murk', 'pyre', 'rift', 'shaft', 'ward'] as const
+const THINGS = ['arc', 'clock', 'curse', 'eye', 'murk', 'pyre', 'rift', 'shaft', 'ward', 'zero'] as const
 type Thing = (typeof THINGS)[number]
 const CAST_OF: Partial<Record<VfxKind, (look: Look) => Thing[]>> = {
   curse: () => ['curse'],
   fire: ({ doing, verb }) => (doing === 'burn' || doing === 'strike' || verb === 'damage' ? [] : ['pyre']),
+  // (The strongest cold is all over the table at once; any other runs to the one it is for.)
+  frost: ({ vfx }) => (vfx.power === 3 ? ['zero'] : []),
   light: ({ verb }) => (verb === 'guard' || verb === 'cancelPlay' || verb === 'reflect' ? ['ward'] : verb === 'leeway' ? ['rift'] : verb === 'removeTraps' ? ['eye', 'shaft'] : ['shaft']),
   lightning: () => ['arc'],
   shadow: () => ['murk'],
@@ -674,6 +676,15 @@ export class Effects {
 
   private cold(e: Effect, s: number, env: number, _rise: number, _dt: number, _now: number, _carried: Carried[] = []) {
     const { look } = e
+    if (castsOf(look).includes('zero')) {
+      // It goes off in the middle of the table, its front at their hands as they freeze over.
+      this.landed(e, s)
+      const by = (e.ends[0]?.at ?? look.first) - look.from
+      const t = s - look.from
+      this.casts.zero.show(t, look.end - look.from, [{ p: a2.copy(e.centre).setY(0), size: 1 }], this.glowOf(look.vfx.colour), this.camera, this.steep, by)
+      // (Brightest as it breaks out, and still cold while the ice stands.)
+      return this.lit(a1.copy(e.centre).setY(150), env * lerp(0.5, 2.2, smooth(t / 90) * (1 - smooth((t - by * 0.6) / 500))), e.ink, 200)
+    }
     if (!e.due) {
       // Rime along the baize, to each of them by the time it is to be there; with nobody, a little way to the middle.
       e.due = e.t0 + look.from

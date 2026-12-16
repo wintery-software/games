@@ -10,6 +10,7 @@ Every film in `src/cards/gandengyan/films` is made here, from nothing: no bought
 | 冰冻的手牌 (冰霜新星: 结冰、碎裂) | `ice.py` | `ice.blend` | `python3 vfx/gandengyan/film.py ice --crf 26` |
 | 沿桌面窜过去的霜 (冰霜新星) | `rime.py` | `rime.blend` | `python3 vfx/gandengyan/film.py rime --crf 23` |
 | 冻住时的冷雾 (冰霜新星, 循环) | `chill.py` | `chill.blend` | `python3 vfx/gandengyan/film.py chill --crf 20` |
+| 全桌冰爆 (绝对零度) | `zero.py` | `zero.blend` | `python3 vfx/gandengyan/film.py zero --samples 32 --crf 28` |
 | 烧掉的牌 (献祭, 清道夫, 凡是弃置的手牌: 手里的、平放的各一段) | `burn.py` | `burn.blend` | `python3 vfx/gandengyan/film.py burn --crf 22` |
 | 电弧 (过载, 奥术爆破: 桌面上的) | `arc.py` | `arc.blend` | `python3 vfx/gandengyan/film.py arc` |
 | 闪电 (两点之间) | `bolt.py` | `bolt.blend` | `python3 vfx/gandengyan/film.py bolt` |
@@ -26,7 +27,7 @@ Every film in `src/cards/gandengyan/films` is made here, from nothing: no bought
 | 陨石 (末日审判, 循环) | `meteor.py` | `meteor.blend` | `python3 vfx/gandengyan/film.py meteor --only build,dress,render,pack --samples 40 --crf 22` |
 | 悖论之书 (各悖论, 万象悖论) | `paradox.py` | `paradox.blend` | `python3 vfx/gandengyan/film.py paradox` |
 
-- Made with Blender 5.3 on Windows, started from WSL: Mantaflow simulates the air of the tornado, the dust and the burning cards; the fire and smoke of the rest are worked out
+- Made with Blender 5.3 on Windows, started from WSL: Mantaflow simulates the air of the tornado, the dust, the burning cards and the cold fog; the fire and smoke of the rest are worked out
   by the scenes themselves, as noise carried along. Cycles renders it all. What the scenes of the casts share is in `scene.py`.
 - The simulation's cache and the rendered pictures are not in the repository. They go to `wintery-vfx-bake\<effect>` in the Windows user's folder.
 - A `.blend` opened without its cache shows the scene at rest, or no fluid: run `film.py`.

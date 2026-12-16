@@ -21,12 +21,15 @@ const CASTS = {
   rift: { up: 34, go: 84 },
   shaft: { up: 24, go: 84 },
   ward: { up: 26, go: 52 },
+  zero: { up: 46, go: 96 },
 } as const
 export type CastName = keyof typeof CASTS
+/** What a thing is made of, deeper in its colour than it was filmed: the room's warm light takes the blue out of ice. */
+const BODY: Partial<Record<CastName, THREE.Color>> = { zero: new THREE.Color(0.5, 0.86, 1.3) }
 
 /** Three to a row: what the lamp shows, how much it hides, its own light; what is over the table under what is on it. */
 const FRAG = /* glsl */ `
-uniform sampler2D was; uniform sampler2D next; uniform float on; uniform float flip; uniform float much; uniform float there; uniform float layer; uniform vec3 ink;
+uniform sampler2D was; uniform sampler2D next; uniform float on; uniform float flip; uniform float much; uniform float there; uniform float layer; uniform vec3 ink; uniform vec3 body;
 varying vec2 vAt;
 vec3 part( sampler2D of, float i ) {
   // (Kept off a picture's own edge, the next one's start.)
@@ -40,7 +43,8 @@ void main() {
   float glow = max( 0.0, of( 2.0 ).g - 0.0003 ) * 4.0;
   if ( max( cover, glow ) < 0.002 ) discard;
   // (The deeper in colour the less there is of it, its hottest going over to white.)
-  gl_FragColor = vec4( of( 0.0 ) + mix( ink * ink, vec3( 1.0 ), smoothstep( 1.0, 4.5, glow ) * 0.5 ) * glow, cover ) * much * there;
+  // (The thinnest of a smoke's edge goes over into nothing, with no line round it.)
+  gl_FragColor = vec4( of( 0.0 ) * body * smoothstep( 0.0, 0.04, cover ) + mix( ink * ink, vec3( 1.0 ), smoothstep( 1.0, 4.5, glow ) * 0.5 ) * glow, cover ) * much * there;
 }`
 
 /** Where one is, how many times as large as it was filmed, and how much of it is there (1: all). */
@@ -52,7 +56,7 @@ export class Cast {
   readonly group = new THREE.Group()
   private reel: Reel
   private view: View | null = null
-  private u = { was: { value: new THREE.Texture() }, next: { value: new THREE.Texture() }, on: { value: 0 }, much: { value: 0 }, ink: { value: new THREE.Color() } }
+  private u = { was: { value: new THREE.Texture() }, next: { value: new THREE.Texture() }, on: { value: 0 }, much: { value: 0 }, ink: { value: new THREE.Color() }, body: { value: new THREE.Color(1, 1, 1) } }
   private meshes: THREE.Mesh<THREE.PlaneGeometry, THREE.ShaderMaterial>[] = []
 
   constructor(
@@ -60,6 +64,7 @@ export class Cast {
     gl: THREE.WebGLRenderer,
   ) {
     this.reel = new Reel(gl)
+    this.u.body.value.copy(BODY[name] ?? this.u.body.value)
     const plane = new THREE.PlaneGeometry(1, 1)
     for (let i = 0; i < PLACES; i++)
       for (const layer of [0, 1]) {
