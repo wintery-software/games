@@ -30,6 +30,7 @@ export type SkillKey =
   | 'shadowShift'
   | 'rewind'
   | 'frostNova'
+  | 'absoluteZero'
   | 'lawBreak'
   | 'arcaneBlast'
   | 'trueSight'
@@ -99,6 +100,7 @@ const CARDS: Record<SkillKey, SkillCard> = {
   shadowShift: { kind: 'spell', name: '暗影转嫁', cost: 1, rarity: 'common', copies: 4, timing: 'cast', verb: 'give', who: 'next', n: 1, vfx: { kind: 'shadow', colour: '#a78bfa', power: 1, story: 'A shadow hand lifts a card from the caster\'s hand and draws it, trailing smoke, into the next player\'s hand.' } },
   rewind: { kind: 'spell', name: '时光倒流', cost: 1, rarity: 'common', copies: 3, timing: 'cast', verb: 'reverse', who: 'you', n: 1, vfx: { kind: 'time', colour: '#fbbf24', power: 2, story: 'A clock face spreads over the table and its hands spin back; the turn\'s way round sweeps about the other way.' } },
   frostNova: { kind: 'spell', name: '冰霜新星', cost: 2, rarity: 'common', copies: 3, timing: 'cast', verb: 'skip', who: 'next', n: 1, vfx: { kind: 'frost', colour: '#bae6fd', power: 2, story: 'An ice ring bursts from the caster and runs to the next player; their seat freezes over and thaws as the missed turn goes by.' } },
+  absoluteZero: { kind: 'spell', name: '绝对零度', cost: 5, rarity: 'legendary', copies: 1, timing: 'cast', verb: 'skip', who: 'allOpponents', n: 1, vfx: { kind: 'frost', colour: '#e0f2fe', power: 3, story: 'The air round the table stills and whitens; frost races out from the caster to every opponent at once and each is sealed in a block of ice, thawing only as their missed turn goes by.' } },
   lawBreak: { kind: 'spell', name: '法则崩坏', cost: 2, rarity: 'rare', copies: 2, timing: 'cast', verb: 'leeway', who: 'you', n: 1, vfx: { kind: 'light', colour: '#fde68a', power: 1, story: 'The play to beat cracks with white light; its shards hang over it for the turn.' } },
   arcaneBlast: { kind: 'spell', name: '奥术爆破', cost: 2, rarity: 'common', copies: 2, timing: 'cast', verb: 'damage', who: 'allOpponents', n: 1, vfx: { kind: 'lightning', colour: '#c084fc', power: 2, story: 'A ring of runes pulses out from the caster; a shock wave strikes every opponent\'s minion in turn.' } },
   trueSight: { kind: 'spell', name: '真视之眼', cost: 1, rarity: 'rare', copies: 2, timing: 'cast', verb: 'removeTraps', who: 'allOpponents', n: 1, vfx: { kind: 'light', colour: '#f8fafc', power: 2, story: 'An eye opens over the table; its beam sweeps each opponent\'s traps, which turn face up and burn away in the light.' } },
