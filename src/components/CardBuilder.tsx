@@ -10,7 +10,6 @@ import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { CARD_H, CARD_W } from '@/cards/art'
 import { paintFace } from '@/cards/gandengyan/art'
-import { measure } from '@/cards/gandengyan/balance'
 import {
   COUNTED, isRule, TEST_NAME, TIMING_NAME, VERB_NAME, WHO_NAME,
   type Condition, type Test, type Timing, type Verb, type Who,
@@ -165,16 +164,26 @@ export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoa
     }
   }, [weights])
 
-  /** Robot play at every size, a size at a time so the page stays live between them. */
-  const play = async (seed: number) => {
-    for (const n of SIZES) {
-      await new Promise((r) => setTimeout(r, 30))
-      const m = measure(n, DEALS, seed)
-      setMeasures((was) => ({ ...was, [n]: m }))
-    }
-  }
+  /** Robot play at every size, in a worker so the page never waits on it; each size shown as it is done. */
+  const worker = useRef<Worker | null>(null)
+  const play = (seed: number) =>
+    new Promise<void>((done) => {
+      const w = worker.current
+      if (!w) return done()
+      let left = SIZES.length
+      w.onmessage = (e: MessageEvent<{ size: number; measures: Measures }>) => {
+        setMeasures((was) => ({ ...was, [e.data.size]: e.data.measures }))
+        if (--left === 0) done()
+      }
+      for (const size of SIZES) w.postMessage({ size, deals: DEALS, seed })
+    })
   useEffect(() => {
+    worker.current = new Worker(new URL('../cards/gandengyan/measureWorker.ts', import.meta.url), { type: 'module' })
     void play(1)
+    return () => {
+      worker.current?.terminate()
+      worker.current = null
+    }
   }, [])
 
   const change = (part: Partial<Design>) => setDesign(settle({ ...design, ...part }))
