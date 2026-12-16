@@ -10,8 +10,8 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 /** How much there its colours are, and the line's width (CSS px). */
 const COLORS_OPACITY = 0.55
 const LINE_WIDTH = 1.5
-/** The line stands this far off the head toward the eye (mm): clear of the top that the head stands on. */
-const LINE_OFF = 4
+/** The line stands this far off the head toward the eye (mm): clear of the top that the head stands on and of a carpet's pile about its foot, short of the next column. */
+const LINE_OFF = 14
 
 /** A cube's edges (its half side `h`) where a side the eye sees meets one it does not, seen from above and from `x`, `z` (each -1 or 1). */
 function outlineOf(h: number, x: number, z: number) {
