@@ -1,4 +1,4 @@
-"""The trap's banner: a steel jaw trap, set, in tufts of grass, and 陷阱！ shouted over it, as a picture with nothing behind it.
+"""The trap's banner: a steel jaw trap, set, in a piece of rough ground, and 陷阱！ shouted over it, as a picture with nothing behind it.
 
     blender -b --factory-startup --python vfx/gandengyan/trap.py -- <out.png> <log> [samples] [scale]
 
@@ -9,7 +9,7 @@ same room, leaning over whoever looks: their tops nearer, so larger. Their face:
 import math, os, random, sys
 
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix, Vector, noise
 
 OUT, LOG, *more = sys.argv[sys.argv.index('--') + 1:]
 SAMPLES = int(more[0]) if more else 64
@@ -121,23 +121,56 @@ def steel(name, rust, dark=0.0):
     return mat
 
 
-def leaf(name, a, c):
+# What grows about it. No two blades are the same, and none is laid out: each has its own root, sown where a patchy ground
+# lets it grow, and its own length, width, bend, twist, age and colour.
+
+def patches(x, y, size, seed):
+    """How kindly the ground is there (0 to 1), in patches about `size` across and smaller ones within them."""
+    v = noise.fractal(Vector((x / size, y / size, seed * 7.3)), 0.9, 2.1, 4)
+    return min(1.0, max(0.0, 0.5 + 0.62 * v))
+
+
+def edge_of(x, y):
+    """How far inside the piece of ground shown a place is: 0 at its ragged rim, and more inward."""
+    r = math.hypot((x - FIELD[0]) / FIELD[2], (y - FIELD[1]) / FIELD[3])
+    return 1 - r + 0.2 * noise.fractal(Vector((x * 1.1, y * 1.1, 3.1)), 1.0, 2.0, 4)
+
+
+# The middle of the ground shown, and half of its width and depth: all of it in the picture.
+FIELD = (-0.2, 0.3, 2.34, 1.42)
+
+
+def under_steel(x, y, room=0.0):
+    """Whether steel lies there: its bars, its springs, its ring and the pan."""
+    r = math.hypot(x, y)
+    return abs(y) < 0.11 + room and abs(x) < 2.06 or abs(x) < 0.09 + room and abs(y) < 1.16 or abs(r - 1) < 0.075 + room or r < 0.32 + room
+
+
+def petal(name, grain=0.0):
+    """A leaf's stuff: its colour its own (`colour`), light coming through it, and a sheen on it."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
     b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
-    info = nt.nodes.new('ShaderNodeAttribute')
-    info.attribute_name = 'along'
-    m = nt.nodes.new('ShaderNodeMix')
-    m.data_type = 'RGBA'
-    nt.links.new(info.outputs['Fac'], m.inputs['Factor'])
-    m.inputs[6].default_value, m.inputs[7].default_value = a, c
-    nt.links.new(m.outputs[2], b.inputs['Base Color'])
-    b.inputs['Roughness'].default_value = 0.5
+    own = nt.nodes.new('ShaderNodeAttribute')
+    own.attribute_name = 'colour'
+    at = nt.nodes.new('ShaderNodeTexCoord')
+    fine = node(nt, 'ShaderNodeTexNoise', Scale=38.0, Detail=6.0, Roughness=0.7)
+    nt.links.new(at.outputs['Object'], fine.inputs['Vector'])
+    k = nt.nodes.new('ShaderNodeMapRange')
+    k.inputs['To Min'].default_value, k.inputs['To Max'].default_value = 1 - 0.3 - grain, 1 + 0.3 + grain
+    nt.links.new(fine.outputs['Fac'], k.inputs['Value'])
+    tone = nt.nodes.new('ShaderNodeVectorMath')
+    tone.operation = 'SCALE'
+    nt.links.new(own.outputs['Color'], tone.inputs[0])
+    nt.links.new(k.outputs[0], tone.inputs['Scale'])
+    nt.links.new(tone.outputs[0], b.inputs['Base Color'])
+    b.inputs['Roughness'].default_value = 0.46 + grain
+    b.inputs['Specular IOR Level'].default_value = 0.35
     through = nt.nodes.new('ShaderNodeBsdfTranslucent')
-    nt.links.new(m.outputs[2], through.inputs['Color'])
+    nt.links.new(tone.outputs[0], through.inputs['Color'])
     both = nt.nodes.new('ShaderNodeMixShader')
-    both.inputs[0].default_value = 0.35
+    both.inputs[0].default_value = 0.42
     out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
     nt.links.new(b.outputs[0], both.inputs[1])
     nt.links.new(through.outputs[0], both.inputs[2])
@@ -145,29 +178,254 @@ def leaf(name, a, c):
     return mat
 
 
-def tuft(at, n, tall, mats, spread=0.13):
-    for mat in mats:
-        verts, faces, along = [], [], []
-        for _ in range(n // len(mats)):
-            a, far = rnd.uniform(0, 6.283), spread * math.sqrt(rnd.random())
-            root = Vector(at) + Vector((math.cos(a) * far, math.sin(a) * far, -0.02))
-            lean = a + rnd.uniform(-0.8, 0.8)
-            out, h = Vector((math.cos(lean), math.sin(lean), 0)), tall * rnd.uniform(0.45, 1.1)
-            bend, wide = h * rnd.uniform(0.15, 0.75), rnd.uniform(0.013, 0.024)
-            side = Vector((-out.y, out.x, 0))
-            base = len(verts)
-            for i in range(8):
-                t = i / 7
-                p = root + out * bend * t ** 2.1 + Vector((0, 0, h * (t - 0.22 * t ** 3 * bend / h)))
-                w = wide * (1 - t ** 1.8) + 0.0006
-                # (Folded along its middle.)
-                verts += [p - side * w, p + out * w * 0.5 - Vector((0, 0, w * 0.2)), p + side * w]
-                along += [t] * 3
-            for i in range(7):
-                k = base + 3 * i
-                faces += [(k, k + 1, k + 4, k + 3), (k + 1, k + 2, k + 5, k + 4)]
-        o = mesh('grass', verts, faces, mat, smooth=True)
-        o.data.attributes.new('along', 'FLOAT', 'POINT').data.foreach_set('value', along)
+class Growth:
+    """Many blades and leaves as one mesh, each corner with its own colour."""
+    def __init__(self):
+        self.verts, self.faces, self.colours = [], [], []
+
+    def strip(self, path, wide, colour, side, fold=0.4):
+        """A blade along a path: `wide` and `colour` by how far along it, `side` the way across it there, folded along its middle."""
+        base, n = len(self.verts), len(path)
+        for i, p in enumerate(path):
+            t = i / (n - 1)
+            way = (path[min(i + 1, n - 1)] - path[max(i - 1, 0)]).normalized()
+            s = side(t)
+            s = (s - way * s.dot(way)).normalized()
+            up, w = s.cross(way), wide(t)
+            self.verts += [p - s * w, p - up * w * fold, p + s * w]
+            self.colours += [(*colour(t), 1)] * 3
+        for i in range(n - 1):
+            k = base + 3 * i
+            self.faces += [(k, k + 1, k + 4, k + 3), (k + 1, k + 2, k + 5, k + 4)]
+
+    def made(self, name, mat):
+        o = mesh(name, self.verts, self.faces, mat, smooth=True)
+        o.data.attributes.new('colour', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', [c for v in self.colours for c in v])
+        return o
+
+
+blend = lambda a, b, t: tuple(x + (y - x) * t for x, y in zip(a, b))
+# Greens from deep to yellow, and what they dry to (light given back, linear).
+GREENS = ((0.02, 0.062, 0.008), (0.034, 0.1, 0.011), (0.05, 0.13, 0.014), (0.085, 0.165, 0.018), (0.135, 0.19, 0.022), (0.04, 0.095, 0.028))
+DRY = ((0.32, 0.235, 0.085), (0.24, 0.155, 0.05), (0.42, 0.34, 0.16), (0.15, 0.085, 0.03))
+
+
+def blade(g, rng, root, tall, way, lean, curl, wide, green, age):
+    """One blade from its root: leaning off upright (rad) and bending on over (rad) `way`; age: how much of it has dried, from its tip."""
+    n = 9
+    dry = rng.choice(DRY)
+    turn, twist = rng.uniform(-0.5, 0.5), rng.gauss(0, 0.9)
+    side_turn = rng.gauss(0, 0.35)
+    # (Here and there one bent sharply, trodden on.)
+    broken = rng.uniform(0.3, 0.7) if rng.random() < 0.09 else 2
+    p, path = Vector(root), [Vector(root)]
+    for i in range(1, n):
+        t = i / (n - 1)
+        a = lean + curl * t ** 1.6 + (1.2 if t > broken else 0)
+        d = way + side_turn * t
+        p = p + Vector((math.cos(d) * math.sin(a), math.sin(d) * math.sin(a), math.cos(a))) * (tall / (n - 1))
+        p.z = max(p.z, 0.012 + 0.01 * t)
+        path.append(p)
+    face = way + math.pi / 2 + turn
+    pale = rng.uniform(0.75, 1.3)
+    foot = blend(tuple(c * 0.55 for c in green), dry, 0.15 + 0.6 * age * rng.random())
+
+    def colour(t):
+        c = blend(foot, green, min(1, t * 3.2))
+        c = blend(c, tuple(min(1, x * 1.5) for x in green), max(0, t - 0.4) * 0.8)
+        c = blend(c, dry, min(1, max(0, (t - (1 - age * 1.25)) * 3.5)))
+        return tuple(x * pale for x in c)
+    g.strip(path, lambda t: wide * (0.55 + 1.6 * t * (1 - t)) * (1 - t ** 3.2) + 0.0004, colour, lambda t: Vector((math.cos(face + twist * t), math.sin(face + twist * t), 0)), rng.uniform(0.15, 0.6))
+
+
+def grow():
+    """The ground about the trap and what is on it: earth, grass in patches, a few weeds, dry stalks, and fallen leaves."""
+    rng = random.Random(41)
+    g = Growth()
+    wind = math.radians(20)
+    # How far up the picture the words are: little grows there, so that they are read.
+    behind_words = lambda x, y: x < 0.55 and y > 0.5
+    crowns = 0
+    for _ in range(60000):
+        if crowns > 2100:
+            break
+        x, y = rng.uniform(-3.0, 3.1), rng.uniform(-1.9, 2.1)
+        inside, r = edge_of(x, y), math.hypot(x, y)
+        kind_ = patches(x, y, 0.75, 1) * 0.75 + patches(x, y, 0.22, 2) * 0.5
+        much = max(0, kind_ - 0.36) * 1.9 * min(1, max(0, inside - 0.03) * 4.5)
+        if r < 1.0:
+            much *= 0.16
+        elif r < 1.25:
+            much *= 0.55
+        if rng.random() > much or under_steel(x, y, 0.02):
+            continue
+        crowns += 1
+        # What one root sends up is alike, and no two roots are.
+        near = min(1, max(0, (r - 1.0) / 0.55))
+        far_back = min(1, max(0, (y + 0.9) / 2.2))
+        top = (0.13 + 0.5 * far_back * (0.35 + 0.65 * near) + 0.1 * near) * rng.uniform(0.55, 1.25) * (0.5 + 0.7 * kind_)
+        if behind_words(x, y):
+            top = min(top, 0.27)
+        if r < 1.0:
+            top = min(top, 0.15)
+        fine = rng.random() < 0.6
+        green = blend(rng.choice(GREENS), rng.choice(GREENS), rng.random())
+        old = min(1, max(0, rng.gauss(0.2, 0.24) + 0.3 * (patches(x, y, 0.5, 5) - 0.45)))
+        out = math.atan2(y, x)
+        for _ in range(max(1, int(rng.gauss(7 if fine else 4, 2.6)))):
+            px, py = x + rng.gauss(0, 0.022), y + rng.gauss(0, 0.022)
+            if under_steel(px, py):
+                continue
+            way = wind + rng.gauss(0, 1.5)
+            lean, curl = abs(rng.gauss(0.16, 0.2)), abs(rng.gauss(0.75, 0.5))
+            # Pressed down and outward where the trap was set.
+            pressed = max(0, 1 - abs(r - 1.12) / 0.3) if r > 1 else 0
+            if rng.random() < pressed * 0.8:
+                way, lean, curl = out + rng.gauss(0, 0.5), rng.uniform(0.9, 1.35), rng.uniform(0, 0.5)
+            tall = top * max(0.25, rng.gauss(0.85, 0.28))
+            wide = (rng.uniform(0.0035, 0.0075) if fine else rng.uniform(0.008, 0.0165)) * (0.7 + 0.6 * min(1, tall / 0.5))
+            a = 1.0 if rng.random() < 0.07 else min(1, max(0, old + rng.gauss(0, 0.16)))
+            # (None through the jaws: what would lean in over them stands.)
+            if r < 1.5 and math.cos(way - out) < 0 and tall * math.sin(min(1.5, lean + curl * 0.6)) > r - 1.04 > 0:
+                way = out + rng.gauss(0, 0.7)
+            blade(g, rng, (px, py, -0.01), tall, way, lean, curl, wide, green, a)
+    stuff = petal('grass')
+    g.made('grass', stuff)
+
+    # Dry stalks gone to seed, and some lying broken.
+    g = Growth()
+    for x, y, tall in ((1.32, 1.02, 0.86), (1.74, 0.62, 0.7), (1.02, 1.3, 0.74), (1.8, 0.16, 0.5), (1.5, 1.0, 0.95), (1.62, -0.3, 0.34), (-1.8, 0.42, 0.3)):
+        straw, way = blend(rng.choice(DRY), (0.5, 0.4, 0.2), rng.random() * 0.6), wind + rng.gauss(0, 0.7)
+        lean, curl, n = rng.uniform(0.02, 0.2), rng.uniform(0.25, 0.8), 12
+        p, path = Vector((x, y, 0)), []
+        for i in range(n):
+            path.append(p.copy())
+            a = lean + curl * (i / n) ** 2
+            p = p + Vector((math.cos(way) * math.sin(a), math.sin(way) * math.sin(a), math.cos(a))) * tall / n
+        g.strip(path, lambda t: 0.004 * (1 - 0.6 * t), lambda t: straw, lambda t: Vector((-math.sin(way), math.cos(way), 0)), 0.9)
+        for i in range(34):
+            t = 0.62 + 0.38 * i / 33
+            q = path[min(n - 1, int(t * (n - 1)))].lerp(path[min(n - 1, int(t * (n - 1)) + 1)], t * (n - 1) % 1)
+            blade(g, rng, q, rng.uniform(0.03, 0.06), rng.uniform(0, 6.28), rng.uniform(0.3, 0.9), 0.3, 0.0042, straw, 1)
+    for _ in range(46):
+        x, y = rng.uniform(-2.5, 2.6), rng.uniform(-1.5, 1.6)
+        if edge_of(x, y) > 0.12 and not under_steel(x, y, 0.05):
+            blade(g, rng, (x, y, 0.02), rng.uniform(0.14, 0.42), rng.uniform(0, 6.28), rng.uniform(1.35, 1.52), rng.uniform(-0.1, 0.12), rng.uniform(0.003, 0.007), rng.choice(DRY), 1)
+    g.made('straw', stuff)
+
+    # Weeds: broad leaves flat about a root, and some clover.
+    g = Growth()
+
+    def broad(root, way, long, wide, lean, green, age=0.0):
+        n, p, path = 10, Vector(root), []
+        droop, wave = rng.uniform(0.5, 1.1), rng.uniform(0, 6)
+        for i in range(n):
+            path.append(p.copy())
+            a = lean + droop * (i / n) ** 1.5
+            p = p + Vector((math.cos(way) * math.sin(a), math.sin(way) * math.sin(a), math.cos(a))) * long / n
+            p.z = max(p.z, 0.015)
+        c = rng.choice(DRY)
+        side = Vector((-math.sin(way), math.cos(way), rng.uniform(-0.3, 0.3)))
+        g.strip(path, lambda t: wide * max(0.08, math.sin(math.pi * min(1, max(0, t - 0.22) / 0.78) ** 0.8)) * (1 + 0.1 * math.sin(t * 23 + wave)) if t < 0.995 else 0.001, lambda t: blend(tuple(x * (0.8 + 0.5 * t) for x in green), c, min(1, max(0, t - 1 + age) * 3)), lambda t: side, 0.3)
+    for x, y, k in ((-1.5, -0.35, 1.0), (1.24, -0.55, 0.85), (1.7, 0.82, 1.2), (-0.75, -0.86, 0.6), (0.55, 0.45, 0.4)):
+        spin = rng.uniform(0, 6.28)
+        for i in range(rng.randint(6, 10)):
+            broad((x, y, 0.01), spin + i * 2.4 + rng.gauss(0, 0.25), k * rng.uniform(0.15, 0.3), k * rng.uniform(0.024, 0.046), rng.uniform(0.6, 1.25), blend(GREENS[0], GREENS[3], rng.random() * 0.8), rng.random() * 0.35)
+    for cx, cy, n in ((-1.0, -0.82, 18), (1.5, -0.42, 20), (-1.75, -0.12, 12), (0.62, -0.9, 9)):
+        for _ in range(n):
+            x, y = cx + rng.gauss(0, 0.12), cy + rng.gauss(0, 0.09)
+            if under_steel(x, y, 0.03) or edge_of(x, y) < 0.12:
+                continue
+            h, spin, k = rng.uniform(0.05, 0.13), rng.uniform(0, 6.28), rng.uniform(0.7, 1.25)
+            green = blend(GREENS[1], GREENS[2], rng.random())
+            lean = Vector((rng.gauss(0, 0.03), rng.gauss(0, 0.03), h))
+            g.strip([Vector((x, y, 0)) + lean * i / 4 for i in range(5)], lambda t: 0.0022, lambda t: green, lambda t: Vector((1, 0, 0)), 0.9)
+            for i in range(3):
+                d = spin + i * 2.094
+                o = Vector((x, y, 0)) + lean
+                flat = Vector((math.cos(d), math.sin(d), rng.uniform(-0.15, 0.3)))
+                g.strip([o + flat * 0.045 * k * j / 6 for j in range(7)], lambda t: 0.021 * k * math.sin(math.pi * (0.06 + 0.82 * t)) ** 0.7, lambda t: tuple(c * (1.5 if 0.45 < t < 0.65 else 1) for c in green), lambda t: Vector((-math.sin(d), math.cos(d), 0)), 0.25)
+    g.made('weeds', stuff)
+
+    # Leaves fallen from some tree, dry and curled.
+    g = Growth()
+    for x, y, long in ((-1.36, -0.62, 0.25), (0.34, -0.92, 0.2), (1.62, -0.24, 0.2), (1.86, 0.4, 0.22), (-0.5, 0.36, 0.2), (0.46, -0.52, 0.17), (-1.4, 0.4, 0.22), (1.0, -0.78, 0.22), (1.3, 0.42, 0.19)):
+        way, curl, cup = rng.uniform(0, 6.28), rng.uniform(0.3, 1.5), rng.uniform(-0.5, 0.9)
+        dead = blend(rng.choice(((0.3, 0.1, 0.025), (0.36, 0.19, 0.035), (0.2, 0.075, 0.03), (0.42, 0.28, 0.06))), rng.choice(DRY), rng.random() * 0.5)
+        p, path, n = Vector((x, y, 0.035)), [], 16
+        tilt = rng.uniform(-0.35, 0.1)
+        for i in range(n):
+            path.append(p.copy())
+            a = tilt + curl * (i / n - 0.35)
+            p = p + Vector((math.cos(way) * math.cos(a), math.sin(way) * math.cos(a), math.sin(a))) * long / n
+            p.z = max(p.z, 0.02)
+        roll = rng.uniform(-0.4, 0.4)
+        side = Vector((-math.sin(way), math.cos(way), roll))
+        g.strip(path, lambda t: 0.003 if t < 0.16 else long * 0.31 * math.sin(math.pi * min(1, (t - 0.12) / 0.88) ** 0.75) * (1 + 0.16 * math.sin(t * 52)) + 0.0008, lambda t: tuple(c * (0.8 + 0.4 * math.sin(t * 9) ** 2) for c in dead), lambda t: side, cup)
+    g.made('fallen leaves', petal('dead leaf', 0.25))
+
+    # The earth: lumps and crumbs, worn thin to nothing at its rim.
+    nx, ny = 330, 220
+    verts, faces, solid = [], [], []
+    for j in range(ny + 1):
+        for i in range(nx + 1):
+            x, y = -3.1 + 6.3 * i / nx, -2.0 + 4.2 * j / ny
+            r = math.hypot(x, y)
+            z = 0.05 * noise.fractal(Vector((x * 2.2, y * 2.2, 9)), 1.0, 2.0, 5) + 0.02 * noise.fractal(Vector((x * 14, y * 14, 4)), 0.7, 2.1, 4)
+            # (Dug out a little for the trap, the crumbs thrown up round it.)
+            z += -0.05 * max(0, 1 - (r / 1.06) ** 4) + 0.035 * math.exp(-((r - 1.2) / 0.1) ** 2) * patches(x, y, 0.3, 8)
+            verts.append((x, y, min(z, 0.045) - 0.01))
+            solid.append(min(1.0, max(0.0, edge_of(x, y) * 3.4 - 0.2 + 0.5 * (patches(x, y, 0.16, 6) - 0.5))))
+    for j in range(ny):
+        for i in range(nx):
+            k = j * (nx + 1) + i
+            if max(solid[k], solid[k + 1], solid[k + nx + 1], solid[k + nx + 2]) > 0:
+                faces.append((k, k + 1, k + nx + 2, k + nx + 1))
+    mat = bpy.data.materials.new('earth')
+    mat.use_nodes = True
+    nt = mat.node_tree
+    b = next(n for n in nt.nodes if n.type == 'BSDF_PRINCIPLED')
+    at = nt.nodes.new('ShaderNodeTexCoord')
+    big, fine = node(nt, 'ShaderNodeTexNoise', Scale=4.0, Detail=10.0, Roughness=0.7), node(nt, 'ShaderNodeTexNoise', Scale=60.0, Detail=8.0, Roughness=0.75)
+    ramp = nt.nodes.new('ShaderNodeValToRGB')
+    e = ramp.color_ramp.elements
+    e[0].position, e[0].color = 0.32, (0.018, 0.011, 0.006, 1)
+    e[1].position, e[1].color = 0.72, (0.1, 0.064, 0.036, 1)
+    both = nt.nodes.new('ShaderNodeMix')
+    both.inputs[0].default_value = 0.45
+    for n in (big, fine):
+        nt.links.new(at.outputs['Object'], n.inputs['Vector'])
+    nt.links.new(big.outputs['Fac'], both.inputs[2])
+    nt.links.new(fine.outputs['Fac'], both.inputs[3])
+    nt.links.new(both.outputs[0], ramp.inputs[0])
+    nt.links.new(ramp.outputs[0], b.inputs['Base Color'])
+    b.inputs['Roughness'].default_value = 0.95
+    bump = node(nt, 'ShaderNodeBump', Strength=0.7, Distance=0.03)
+    nt.links.new(fine.outputs['Fac'], bump.inputs['Height'])
+    nt.links.new(bump.outputs[0], b.inputs['Normal'])
+    own = nt.nodes.new('ShaderNodeAttribute')
+    own.attribute_name = 'solid'
+    nt.links.new(own.outputs['Fac'], b.inputs['Alpha'])
+    o = mesh('earth', verts, faces, mat, smooth=True)
+    o.data.attributes.new('solid', 'FLOAT', 'POINT').data.foreach_set('value', solid)
+    # Crumbs and small stones.
+    verts, faces = [], []
+    for _ in range(700):
+        x, y = rng.uniform(-2.7, 2.8), rng.uniform(-1.7, 1.8)
+        if rng.random() > edge_of(x, y) * 3 - 0.2:
+            continue
+        k = 0.006 + 0.022 * rng.random() ** 3.5
+        base = len(verts)
+        for px, py, pz in ((1, 0, 0), (0, 1, 0), (-1, 0, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
+            verts.append((x + px * k * rng.uniform(0.6, 1.3), y + py * k * rng.uniform(0.6, 1.3), k * 0.4 + pz * k * rng.uniform(0.5, 1)))
+        faces += [tuple(base + i for i in f) for f in ((0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (1, 0, 5), (2, 1, 5), (3, 2, 5), (0, 3, 5))]
+    crumbs = bpy.data.materials.new('crumbs')
+    crumbs.use_nodes = True
+    c = next(n for n in crumbs.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+    c.inputs['Base Color'].default_value, c.inputs['Roughness'].default_value = (0.085, 0.06, 0.04, 1), 0.95
+    o = mesh('crumbs', verts, faces, crumbs, smooth=True)
+    d = o.modifiers.new('round', 'SUBSURF')
+    d.render_levels = d.levels = 1
 
 
 def glyph(font, text, keep=None):
@@ -358,12 +616,7 @@ def build():
         a += math.radians(21 if i < 6 else -16)
         p += Vector((math.cos(a), math.sin(a), 0)) * 0.165
         p.z = 0.065
-    metal = [o for o in bpy.data.objects]
-    # Grass about it, none over the jaws' ring.
-    fresh = leaf('fresh', (0.035, 0.1, 0.012, 1), (0.16, 0.36, 0.04, 1))
-    old = leaf('dry', (0.06, 0.09, 0.015, 1), (0.36, 0.38, 0.1, 1))
-    for x, y, n, tall in ((-1.35, 0.62, 70, 0.62), (-0.75, 1.22, 80, 0.7), (0.1, 1.42, 64, 0.56), (0.92, 1.12, 90, 0.78), (1.5, 0.62, 70, 0.66), (1.55, -0.5, 56, 0.4), (0.9, -0.98, 60, 0.32), (-0.6, -1.2, 50, 0.28), (-1.25, -0.7, 60, 0.38), (2.1, 0.3, 48, 0.46)):
-        tuft((x, y, 0), n, tall, (fresh, fresh, old))
+    grow()
     whole = bpy.data.objects.new('trap', None)
     s.collection.objects.link(whole)
     for o in bpy.data.objects:
