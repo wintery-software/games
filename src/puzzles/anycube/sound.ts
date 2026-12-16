@@ -165,7 +165,8 @@ function loadClips(c: AudioContext) {
   clips = { c, buffers }
   const base = import.meta.env.BASE_URL.replace(/\/$/, '')
   for (const name of CLIPS)
-    bytes(`${base}/sounds/anycube/${name}.mp3`)
+    // (A new address: a phone's kept copy of an older recording is never played.)
+    bytes(`${base}/sounds/anycube/${name}.mp3?v=2`)
       .then((b) => c.decodeAudioData(b))
       .then((b) => buffers.set(name, b))
       .catch(() => {})
