@@ -1560,12 +1560,12 @@ export const SKILL_FACES = SKILL_KEYS.map((skill) => (g: G, w: number, h: number
 /** The size of the trap's alarm picture, in its own units (16:9). */
 const ALARM = { w: 160, h: 90 }
 
-/** Where the photo of the trap for the banner is, once there is one (a clear PNG, the trap and its grass only). */
-export const TRAP_ALARM_SRC = '/cards/gandengyan/trap-alarm.png'
+/** The trap for the banner, rendered (vfx/gandengyan/trap.py): the trap and its grass, nothing behind them. */
+export const TRAP_ALARM_SRC = '/cards/gandengyan/trap.webp'
 
 /**
  * The banner a sprung trap is announced with, a cut-out on a clear canvas: a steel jaw trap lying open in tufts of
- * grass (`photo`, TRAP_ALARM_SRC once loaded; drawn here till then), and 陷阱！ in white with a thick black edge over
+ * grass (`photo`: TRAP_ALARM_SRC; drawn here till it has loaded), and 陷阱！ in white with a thick black edge over
  * its upper left. To fit a canvas of w × h px.
  */
 export function paintTrapAlarm(g: G, w: number, h: number, photo?: HTMLImageElement | ImageBitmap) {
@@ -1591,7 +1591,7 @@ export function paintTrapAlarm(g: G, w: number, h: number, photo?: HTMLImageElem
   g.restore()
 }
 
-/** The trap and its grass drawn, till there is a photo. */
+/** The trap and its grass drawn, till the picture has loaded. */
 function drawnTrap(g: G) {
   const cx = 98
   const floor = 58
