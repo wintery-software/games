@@ -17,7 +17,7 @@ export const LESSONS: Lesson[] = [
   { key: 'turn', title: '转动视角', text: '换个角度看看！滑动转动条或点击两端，可转动视角。挡住 Cubico 的岩柱会变成半透明。', demo: row(['4.', '.1', '.1'], [1, 1], [1, 2], ['right', 'right', 'left', 'left']) },
   { key: 'arrow', title: '传送带', text: '身不由己！滑到传送带上，会改朝它的方向滑行。', demo: row(['11', '.1', '.2'], [0, 0], [1, 2], [0], { tiles: ['.v', '..', '..'] }) },
   { key: 'cracked', title: '裂缝柱', text: '过河拆桥！离开后，裂缝柱会碎裂，只能经过一次。', demo: row(['1112'], [0, 0], [3, 0], [0], { tiles: ['.c..'] }) },
-  { key: 'spring', title: '弹簧', text: '更上一层楼！从弹簧上滑出，可跳上高一层的岩柱，并在那里停下。', demo: row(['1123'], [0, 0], [3, 0], [0], { tiles: ['.j..'] }) },
+  { key: 'spring', title: '弹簧', text: '更上一层楼！从弹簧上滑出会跳起一层，能跳上高一层的岩柱。落到哪根岩柱上，就在哪里停下。', demo: row(['1123'], [0, 0], [3, 0], [0], { tiles: ['.j..'] }) },
   { key: 'brittle', title: '碎石柱', text: '硬碰硬！朝更高的碎石柱滑动，会把它撞到和 Cubico 一样高，Cubico 留在原地。', demo: row(['13', '.1'], [0, 0], [1, 1], [0], { tiles: ['.x', '..'] }) },
   { key: 'brake', title: '地毯', text: '说停就停！滑到地毯上会立刻停下。', demo: row(['111', '..1'], [0, 0], [2, 1], [0], { tiles: ['.o.', '...'] }) },
   { key: 'lava', title: '岩浆', text: '步步紧逼！每滑行几次，岩浆上涨一层。滑到被淹没的岩柱上会坠落。', demo: row(['112', '00.'], [0, 0], [2, 0], [0], { lava: [0, 1] }) },
@@ -84,10 +84,11 @@ export function lessonsAgain(levels: Level[], i: number): Lesson[] {
 /** The lessons of what every level has. */
 const BASICS = ['move', 'drop', 'turn']
 
-/** The lessons level `i` (of `levels`) brings in that have not been shown yet. */
+/** The lessons not shown yet of what level `i` (of `levels`) has, and of the basics up to it: so a level opened before those that bring its things in still teaches them first. */
 export function lessonsFor(levels: Level[], i: number): Lesson[] {
   const shown = taught()
-  return lessonsOf(levels, i).filter((l) => !shown.has(l.key))
+  const on = new Set([...asks(levels[i], i), ...levels.slice(0, i).flatMap((l, j) => [...asks(l, j)].filter((k) => BASICS.includes(k)))])
+  return LESSONS.filter((l) => on.has(l.key) && !shown.has(l.key))
 }
 
 /** Lesson `key` shown: not again. */

@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest'
 
 import { type Action, type State, START_STATE, VOID_DEPTH, act, heightOf, lavaLevel, measure, move, readLevel, solve, turned } from '@/puzzles/anycube/game'
-import { LESSONS, lessonsFor, lessonsOf } from '@/puzzles/anycube/lessons'
+import { LESSONS, TURN_LEVEL, lessonsFor, lessonsOf } from '@/puzzles/anycube/lessons'
 import { LEVELS } from '@/puzzles/anycube/levels'
 import { fuzz, play } from '@/puzzles/anycube/script'
 import { CHAPTER_LEVELS } from '@/puzzles/anycube/worlds'
@@ -247,10 +247,10 @@ describe('the levels', () => {
 })
 
 describe('the lessons', () => {
-  test('each is shown on the first level that brings it in, and on no other', () => {
+  test('each is brought in by one level, the first that has it', () => {
     const seen = new Map<string, number>()
     LEVELS.forEach((_, i) => {
-      for (const l of lessonsFor(LEVELS, i)) {
+      for (const l of lessonsOf(LEVELS, i)) {
         expect(seen.has(l.key), l.key).toBe(false)
         seen.set(l.key, i + 1)
       }
@@ -259,6 +259,18 @@ describe('the lessons', () => {
     expect(seen.get('drop')).toBe(2)
     expect(seen.get('turn')).toBe(3)
     expect(seen.size).toBe(LESSONS.length)
+  })
+
+  test('a level opened with nothing taught yet first teaches the basics and all that is on it', () => {
+    const keys = (i: number) => lessonsFor(LEVELS, i).map((l) => l.key)
+    expect(keys(0)).toEqual(['move'])
+    expect(keys(1)).toEqual(['move', 'drop'])
+    LEVELS.forEach((level, i) => {
+      if (i < TURN_LEVEL) return
+      for (const k of ['move', 'drop', 'turn']) expect(keys(i), `${i + 1}`).toContain(k)
+      if (level.lava) expect(keys(i), `${i + 1}`).toContain('lava')
+      if (level.seen) expect(keys(i), `${i + 1}`).toContain('seen')
+    })
   })
 
   test("each one's picture plays through, showing what it teaches", () => {
