@@ -4,6 +4,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
 import CardBuilder, { dataLine, Face } from '@/components/CardBuilder'
+import { isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import GandengyanStage, { type StageHandle } from '@/components/GandengyanStage'
 import { GlassButton, GlassTabs } from '@/components/liquid-glass'
 import { Switch } from '@/components/liquid-glass/controls/Switch'
@@ -24,8 +25,8 @@ const SIZES = [2, 3, 4] as const
 /** How fast the card is played out: as the game plays it, or slower to see each step. */
 const SPEEDS = ['1', '0.5', '0.25'] as const
 const KINDS: (SkillKind | 'all')[] = ['all', 'spell', 'minion', 'secret']
-/** What the controls at the preview's foot take of it (CSS px): the table keeps clear of them. */
-const CONTROLS_H = 132
+/** Between the preview's controls and the hand under them, or the table beside them (CSS px). */
+const CONTROLS_GAP = 10
 /** How long the table stands before the card is cast (ms). */
 const LEAD_IN_MS = 600
 
@@ -82,6 +83,9 @@ export default function CardManager() {
   const [speed, setSpeed] = useState<(typeof SPEEDS)[number]>('1')
   const stage = useRef<StageHandle>(null)
   const timer = useRef(0)
+  const controls = useRef<HTMLDivElement>(null)
+  const [handHeight, setHandHeight] = useState(0)
+  const sideways = useLandscapePhone()
 
   useEffect(() => {
     if (!DEV_PANEL_ENABLED) go('/cards/')
@@ -146,10 +150,14 @@ export default function CardManager() {
   if (!DEV_PANEL_ENABLED) return null
   return (
     <div className="absolute inset-x-0 top-(--bar) bottom-0 overflow-y-auto overscroll-contain bg-black/60">
-      {/* The card at work, filling the screen as the game does, its controls at its foot. */}
+      {/* The card at work, filling the screen as the game does, its controls over the hand; held sideways, at the right. */}
       <section className="relative h-[calc(100dvh-var(--bar))] w-full overflow-hidden bg-black">
-        <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} bottom={CONTROLS_H} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} />
-        <div className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center gap-3 px-4 pb-[max(12px,env(safe-area-inset-bottom))]">
+        <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} bottom={() => (isLandscapePhone() ? 0 : (controls.current?.offsetHeight ?? 0) + CONTROLS_GAP)} right={() => (isLandscapePhone() ? (controls.current?.offsetWidth ?? 0) : 0)} handRight={() => (isLandscapePhone() ? (controls.current?.offsetWidth ?? 0) : 0)} onLayout={setHandHeight} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} />
+        <div
+          ref={controls}
+          className="absolute inset-x-0 flex flex-wrap items-center justify-center gap-3 px-4 landscape-phone:inset-y-0 landscape-phone:left-auto landscape-phone:flex-col landscape-phone:flex-nowrap landscape-phone:pr-[max(16px,env(safe-area-inset-right))]"
+          style={{ bottom: sideways ? 0 : handHeight + CONTROLS_GAP }}
+        >
           <GlassButton size="lg" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={PlayIcon} />} onClick={run}>
             演示
           </GlassButton>
