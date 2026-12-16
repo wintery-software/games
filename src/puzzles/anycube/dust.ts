@@ -15,6 +15,9 @@ const ACROSS = 8
 /** The most of one kind at once. */
 const MOST = 40
 
+/** How long one that starts part of the way into its pictures takes to come in (s). */
+const COMING_S = 0.22
+
 /** Each kind: how long it lasts (s), how far into it it starts (s), what a picture takes in (mm, wide and high), how much higher its middle is than its place, and how far behind and before the middle its halves stand (mm); how near to what is behind it it thins away (mm), where nothing of it should end in a line. */
 const KINDS = {
   puff: { s: 1, from: 0, wide: 260, high: 260, up: 0, behind: 60, before: 72, soft: 0, isGlowing: false },
@@ -24,9 +27,9 @@ const KINDS = {
 } as const
 export type DustKind = keyof typeof KINDS
 
-/** One of them going: where, how big (1: as baked), how fast (1: as baked), how thick (1: as baked), the other way about, its colour, when it began (s). */
-type Cloud = { at: THREE.Vector3; size: number; pace: number; much: number; isMirrored: boolean; tint: THREE.Color; age: number }
-export type CloudOptions = Partial<Pick<Cloud, 'size' | 'pace' | 'much' | 'isMirrored'>> & { tint?: THREE.ColorRepresentation }
+/** One of them going: where, how big (1: as baked), how fast (1: as baked), how thick (1: as baked), the other way about, its colour, how far into it it starts, coming in little by little (s; 0: as its kind does, all at once), how old it is (s). */
+type Cloud = { at: THREE.Vector3; size: number; pace: number; much: number; isMirrored: boolean; tint: THREE.Color; from: number; age: number }
+export type CloudOptions = Partial<Pick<Cloud, 'size' | 'pace' | 'much' | 'isMirrored' | 'from'>> & { tint?: THREE.ColorRepresentation }
 
 const CORNERS = new Float32Array([-0.5, -0.5, 0, 0.5, -0.5, 0, -0.5, 0.5, 0, 0.5, 0.5, 0])
 
@@ -265,9 +268,9 @@ class Clouds {
     return this.loading
   }
 
-  add(at: THREE.Vector3, { size = 1, pace = 1, much = 1, isMirrored = Math.random() < 0.5, tint = '#ffffff' }: CloudOptions) {
+  add(at: THREE.Vector3, { size = 1, pace = 1, much = 1, isMirrored = Math.random() < 0.5, tint = '#ffffff', from = 0 }: CloudOptions) {
     if (!this.mesh.material.u.uA.value || this.list.length >= MOST) return
-    this.list.push({ at: at.clone(), size, pace, much, isMirrored, tint: new THREE.Color(tint), age: KINDS[this.kind].from / pace })
+    this.list.push({ at: at.clone(), size, pace, much, isMirrored, tint: new THREE.Color(tint), from, age: (from || KINDS[this.kind].from) / pace })
   }
 
   get isGoing() {
@@ -285,9 +288,9 @@ class Clouds {
     const n = this.list.length
     this.list.forEach((c, i) => {
       const k = (c.age * c.pace) / s
-      c.age += dt
       // (Thin air at its end, whatever is left of it.)
-      const much = c.much * (1 - THREE.MathUtils.smoothstep(k, 0.45, 1))
+      const much = c.much * (1 - THREE.MathUtils.smoothstep(k, 0.45, 1)) * (c.from ? THREE.MathUtils.smoothstep(c.age - c.from / c.pace, 0, COMING_S) : 1)
+      c.age += dt
       for (const half of [0, 1]) {
         const to = i + half * n
         this.at.setXYZW(to, c.at.x, c.at.y, c.at.z, c.size)

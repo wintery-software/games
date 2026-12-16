@@ -1655,8 +1655,10 @@ export class Stage {
       const z0 = c.group.position.z
       const ax = (rnd() - 0.5) * 8
       const az = (rnd() - 0.5) * 8
-      // (Its dust shaken off it, here and there, now and then.)
-      if (c.group.visible && rnd() < 0.7) this.wait(rnd() * 450, () => this.dust.add('puff', c.group.position, { size: 0.95 + rnd() * 0.3, much: 1 + rnd() * 1.5, pace: 0.7 + rnd() * 0.2, tint: this.world.dust }))
+      // (Its dust shaken off it, here and there, now and then; off one the earthquake moves, where it comes to rest.)
+      const isMoving = this.board?.tiles[c.cell].kind === 'quake'
+      if (c.group.visible && (isMoving || rnd() < 0.5))
+        this.wait(isMoving ? 430 + rnd() * 60 : rnd() * 450, () => this.dust.add('puff', c.group.position, { size: 0.95 + rnd() * 0.3, much: 0.8 + rnd() * 1.4, pace: 0.7 + rnd() * 0.2, from: 0.2 + rnd() * 0.12, tint: this.world.dust }))
       this.animate(800, (k) => {
         const f = Math.sin(k * Math.PI * 14) * (1 - k)
         c.group.position.x = x0 + ax * f
