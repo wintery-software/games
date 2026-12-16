@@ -244,8 +244,8 @@ const grade = {
     }`,
 }
 
-/** How far a column of the veil may come early or late, in columns' turns (see Post.setVeil). */
-const VEIL_JITTER = 6
+/** How early to how late a column of the veil may come, of all the columns' time: the same on a wide picture as on a narrow one (see Post.setVeil). */
+const VEIL_JITTER = 0.12
 
 /** A shape with up to this many corners is placed on the picture by each of them (see Post.onPicture); one with more, by the box round it. */
 const SHAPE_CORNERS = 20000
@@ -510,7 +510,7 @@ export class Post {
     if (k !== null && key !== this.veilKey) {
       this.veilKey = key
       const place = new Float32Array(cols)
-      for (let i = 0; i < cols; i++) place[i] = cols > 1 ? Math.min(1, Math.max(0, (i + (Math.random() - 0.5) * VEIL_JITTER) / (cols - 1))) : 0
+      for (let i = 0; i < cols; i++) place[i] = cols > 1 ? Math.min(1, Math.max(0, i / (cols - 1) + (Math.random() - 0.5) * VEIL_JITTER)) : 0
       this.veilOrder?.dispose()
       this.veilOrder = new THREE.DataTexture(place, cols, 1, THREE.RedFormat, THREE.FloatType)
       this.veilOrder.needsUpdate = true
