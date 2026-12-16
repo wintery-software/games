@@ -88,6 +88,9 @@ type Flown = { show: Show; rest: Box; way: Way; t0: number; leaves?: { from: Sta
 /** A spell that hangs while a trap has its say: so far from the middle towards its player, so large, and for at most so long (ms); then back to them in this long. */
 const HANG = { on: 0.5, size: 0.4, most: 9000 }
 const BACK_MS = 460
+/** How a spell shown leaves: in a moment to its place on the page, gone on the way there; with none, shrunk to nothing. */
+const SPELL_MS = 720
+const spellGoing = ({ from, to }: { from: State; to: Box | null }) => (to ? settling(from, atBox(to), SPELL_MS) : falling(from, vanished(from), LEAVE_MS.vanish, 2.6))
 const hanging = ({ from, to }: { from: State; to: Box | null }) => settling(from, to ? atBox(to) : vanished(from), 900)
 
 /**
@@ -116,6 +119,7 @@ function ShownCard({ show, rest, way, t0, leaves, back, ash, room }: Flown & { a
       ash.scatter(face, (t) => boxOf(way(leaves.t0 - t0 + t), rest), ms, room.timeScale)
       box.style.visibility = 'hidden'
     } else if (show.leave === 'hang') play(framesOf(hanging(leaves), rest, HANG.most), leaves.t0, HANG.most)
+    else if (show.leave === 'vanish') play(framesOf(spellGoing(leaves), rest, ms, (t) => (to ? { opacity: 1 - near((t / ms) * 0.8) } : {})), leaves.t0, ms)
     else if (to) {
       const shade = (t: number) => Math.min(1, t / (ms * 0.3))
       play(framesOf(falling(from, atBox(to), ms), rest, ms, (t) => ({ filter: `brightness(${1 - (1 - ROOM_SHADE) * shade(t)})`, opacity: 1 - Math.min(1, Math.max(0, (t / ms - 0.25) / 0.3)) })), leaves.t0, ms)
@@ -202,6 +206,10 @@ type Props = Insets & {
   onIdle?: () => void
   /** A card is shown to all, or a trap announced, from now; or no more. */
   onShowing?: (is: boolean) => void
+  /** Where a spell goes as it leaves (by default, shrunk away where it is): its box as it is there. */
+  spellTo?: () => Box | null
+  /** A card shown: out, there, or leaving, from where it then is and as fast as it goes. */
+  onShown?: (phase: ShowPhase, show: Show, from: State | null) => void
   /** A trap is being laid by this seat, not to be counted yet (-1: none is). */
   onLaying?: (seat: number) => void
   onLayout?: (handHeight: number) => void
@@ -211,7 +219,7 @@ type Props = Insets & {
   children?: ReactNode
 }
 
-export default function GandengyanStage({ ref, seat, sound = true, still, timeScale = 1, nameOf = () => '机器人', facesIn, trapAt, clockAt, covers, onReady, onStep, onIdle, onShowing, onLaying, onLayout, onFrame, touch, children, ...insets }: Props) {
+export default function GandengyanStage({ ref, seat, sound = true, still, timeScale = 1, nameOf = () => '机器人', facesIn, trapAt, clockAt, covers, onReady, onStep, onIdle, onShowing, spellTo, onShown, onLaying, onLayout, onFrame, touch, children, ...insets }: Props) {
   const room = useRef<GandengyanRoom | null>(null)
   const [snap, setSnap] = useState<Snap | null>(null)
   /** The table as it was before the step shown last (to tell what it did). */
@@ -309,6 +317,7 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
   }
   // A skill card shown to all: out of its player's place to the middle, there, and then gone (see ShownCard); with no motion wanted, only there.
   const onShow = (phase: ShowPhase, show: Show, at: Box | null, now: number) => {
+    onShown?.(phase, show, phase === 'away' ? shownAt(now) : null)
     if (phase === 'out') {
       const rest = faceBox(area())
       flying.current = at && !isPlain() ? { show, rest, way: showing(at, rest, SHOW_MS.out), t0: now } : null
@@ -318,7 +327,7 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
       const to = { x: rest.x + (spot.x - rest.x) * HANG.on, y: rest.y + (spot.y - rest.y) * HANG.on, w: rest.w * HANG.size, h: rest.h * HANG.size }
       hang({ ...flying.current, leaves: { from: shownAt(now)!, to, t0: now } })
       flying.current = null
-    } else if (phase === 'away' && flying.current) flying.current = { ...flying.current, leaves: { from: shownAt(now)!, to: at, t0: now } }
+    } else if (phase === 'away' && flying.current) flying.current = { ...flying.current, leaves: { from: shownAt(now)!, to: at ?? (show.leave === 'vanish' ? (spellTo?.() ?? null) : null), t0: now } }
     else if (phase === 'gone') flying.current = null
     setFlown(flying.current)
     onShowing?.(phase !== 'gone')
@@ -332,7 +341,7 @@ export default function GandengyanStage({ ref, seat, sound = true, still, timeSc
     if (!f.leaves) return s
     const t = now - f.leaves.t0
     // (Gone to ash, there is less and less of it.)
-    return f.show.leave === 'ash' ? { ...s, at: [s.at[0], s.at[1], s.at[2] * (1 - near(t / 700))] } : stateOf(falling(f.leaves.from, vanished(f.leaves.from), LEAVE_MS.vanish, 2.6), t)
+    return f.show.leave === 'ash' ? { ...s, at: [s.at[0], s.at[1], s.at[2] * (1 - near(t / 700))] } : stateOf(f.show.leave === 'vanish' ? spellGoing(f.leaves) : falling(f.leaves.from, vanished(f.leaves.from), LEAVE_MS.vanish, 2.6), t)
   }
   useEffect(() => {
     if (layer.current && !isPlain()) ash.current = new Ash(layer.current)

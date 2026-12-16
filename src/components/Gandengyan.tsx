@@ -13,6 +13,7 @@ import { useCardHold } from '@/components/useCardHold'
 import { CardFan, TrapMark } from '@/components/HeldCount'
 import GandengyanStage, { FACE_W, faceBox, SkillFace, type StageHandle } from '@/components/GandengyanStage'
 import GameBase from '@/components/GameBase'
+import { RecentSkills } from '@/components/RecentSkills'
 import { Rules, rulesOf } from '@/components/GandengyanRules'
 import { Pop } from '@/components/Pop'
 import { useReconnecting } from '@/components/status'
@@ -21,6 +22,7 @@ import { go, holdScreen, SCREENS } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { cssPx, isLandscapePhone, useLandscapePhone, useNarrow } from '@/components/layout'
 import { CARD_H, CARD_W } from '@/cards/art'
+import { TILE_ON_CARD } from '@/cards/gandengyan/art'
 import { largestPlay } from '@/cards/gandengyan/bot'
 import { placeOf, type GandengyanRoom, type Place, type Spot } from '@/cards/gandengyan/room'
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
@@ -34,6 +36,7 @@ import { refreshAccount, useAccount } from '@/components/account'
 import { along, swept } from '@/cards/sweep'
 import { selectSound, setSound, winSound } from '@/cards/sound'
 import { Link, userId } from '@/shared/online'
+import type { State } from '@/shared/motion'
 import { tilt } from '@/shared/tilt'
 import { ACCENT } from '@/components/accent'
 import { useSecondsLeft } from '@/components/countdown'
@@ -68,6 +71,9 @@ const SIDE_END = `max(12px, env(safe-area-inset-right)) + ${SIDE}px`
 
 /** Half of how wide a card's large face is at the most held sideways, its caption too (px). */
 const FACE_HALF = 76
+
+/** A finger held on one of the cards played last: its number under this (useCardHold's id; a rule's are −1 and on). */
+const PAST = -1000
 
 const DEV_CONFIG = { tunables: [gandengyanTuning] }
 
@@ -216,6 +222,10 @@ export default function Gandengyan() {
   /** A card is shown to all; and a trap is being laid: whose, not counted till the stone flashes over the count. */
   const [isShowing, setIsShowing] = useState(false)
   const [laying, setLaying] = useState(-1)
+  /** The skill card shown now (its id), not among those played last till it goes there; and where the last one went there from. */
+  const [arriving, setArriving] = useState<number | null>(null)
+  const arrived = useRef<{ id: number; from: State | null } | null>(null)
+  const recentAt = useRef<HTMLDivElement>(null)
   const stage = useRef<StageHandle | null>(null)
   const trapPill = useRef<HTMLDivElement>(null)
   const energyPill = useRef<HTMLDivElement>(null)
@@ -346,6 +356,27 @@ export default function Gandengyan() {
   const clockAt = () => {
     const b = clockShown ? clockSpot.current?.getBoundingClientRect() : null
     return b ? { x: b.x + b.width / 2, y: b.y + b.height / 2, r: b.width / 2 } : null
+  }
+  /** The pictures of the cards played last (px). */
+  const tile = narrow || sideways ? 36 : 52
+  const nameOf = (s: number) => (s === seat ? '你' : info?.players[s]?.name || '机器人')
+  /** Where a spell shown goes: its picture over the top place among those played last. */
+  const spellTo = () => {
+    const b = recentAt.current?.getBoundingClientRect()
+    if (!b) return null
+    const w = tile / TILE_ON_CARD.side
+    return { x: b.x + tile / 2, y: b.y + tile / 2 - TILE_ON_CARD.down * w, w, h: (w * CARD_H) / CARD_W }
+  }
+  const onShown = (phase: 'out' | 'there' | 'away' | 'gone', { id }: { id: number }, from: State | null) => {
+    if (phase === 'out') return setArriving(id)
+    if (phase === 'there') return
+    if (phase === 'away') {
+      // (Its picture's middle and side, out of the card's.)
+      const picture = ([x, y, w]: number[]) => [x, y + TILE_ON_CARD.down * w, w * TILE_ON_CARD.side]
+      const was = from && { at: picture(from.at), v: picture(from.v) }
+      arrived.current = { id, from: was }
+    }
+    setArriving(null)
   }
   /** What the others' tags cover of the table. */
   const covers = () => [...tags.current.values()].map((el) => el.getBoundingClientRect())
@@ -575,7 +606,7 @@ export default function Gandengyan() {
   const onSize = (n: number) => send({ t: 'size', size: n })
 
   /** The card whose face is shown large over the table: the one a finger is held on, in the hand or on the table. */
-  const face: { card: Piece } | null = (() => {
+  const face: { card: Piece; by?: number } | null = (() => {
     if (!snap) return null
     if (isShowing) return null
     const inHand = held !== null ? hand.find((c) => c.id === held) : null
@@ -583,6 +614,9 @@ export default function Gandengyan() {
     // (A rule's pill in the bar: its card.)
     const ruling = held !== null && held < 0 ? SKILL_KEYS[-1 - held] : null
     if (ruling) return { card: { skill: ruling, id: held! } }
+    // (One of those played last.)
+    const past = held !== null && held <= PAST ? snap.recent?.find((x) => x.n === PAST - held) : null
+    if (past) return { card: { skill: past.skill, id: held! }, by: past.seat }
     if (held !== null) {
       for (const board of snap.boards) for (const m of board) if (m.id === held) return { card: { skill: m.skill, id: m.id } }
       for (const p of snap.played) if (p && p !== 'pass') for (const c of p.cards) if (c.id === held) return { card: c }
@@ -779,7 +813,9 @@ export default function Gandengyan() {
     const over = `bottom-[calc(100%+12px)] ${side === 'left' ? 'left-0' : 'right-0'}`
     const edge = side === 'left' ? box.left : r.view.w - box.right
     if (edge >= TAG_W + 2 * GAP) return <div className="absolute -translate-y-1/2" style={{ [side === 'left' ? 'right' : 'left']: `calc(100% - ${edge - GAP}px)`, top: (box.top + box.bottom) / 2 }}>{tag(s, 1, over)}</div>
-    return <div className="absolute -translate-y-full" style={{ [side]: Math.max(GAP, edge), top: box.top - GAP }}>{tag(s, r.view.w / 2 - edge >= 1.5 * TAG_W ? 1 : 3, over)}</div>
+    // (At the left, beside the cards played last.)
+    const clear = side === 'left' ? (recentAt.current?.getBoundingClientRect().right ?? 0) + GAP : GAP
+    return <div className="absolute -translate-y-full" style={{ [side]: Math.max(clear, edge), top: box.top - GAP }}>{tag(s, r.view.w / 2 - edge >= 1.5 * TAG_W ? 1 : 3, over)}</div>
   }
 
   return (
@@ -789,6 +825,8 @@ export default function Gandengyan() {
           ref={stage}
           seat={seat}
           nameOf={(s) => info?.players[s]?.name || '机器人'}
+          spellTo={spellTo}
+          onShown={onShown}
           facesIn={facesIn}
           trapAt={trapAt}
           clockAt={clockAt}
@@ -849,6 +887,22 @@ export default function Gandengyan() {
               </>
           )}
 
+          {/* The skill cards played last: upright, down the left; held sideways, under the controls. */}
+          {snap && (
+            <RecentSkills
+              ref={recentAt}
+              className={`absolute ${sideways ? 'right-[max(12px,env(safe-area-inset-right))] bottom-[max(12px,env(safe-area-inset-bottom))]' : 'top-[calc(var(--bar)+8px)] left-[max(12px,env(safe-area-inset-left))]'}`}
+              size={tile}
+              isRow={sideways}
+              recent={(snap.recent ?? []).filter((x, i) => i || x.id !== arriving)}
+              from={(x) => (arrived.current?.id === x.id ? arrived.current.from : null)}
+              nameOf={nameOf}
+              onHold={(x, e) => hold.down(PAST - x.n, e.clientX, e.clientY)}
+              onMove={(e) => hold.move(e.clientX, e.clientY)}
+              onLet={() => hold.up()}
+            />
+          )}
+
           {/* A card's face, large, over the middle of the table and all that is there: the one a finger is held on, popping up. */}
           {face &&
             r &&
@@ -857,6 +911,11 @@ export default function Gandengyan() {
               return (
                 <div key={face.card.id} className="card-pop pointer-events-none absolute" style={{ left: x - w / 2, top: y - h / 2 }}>
                   {isSkill(face.card) ? <SkillFace skill={face.card.skill} width={w} /> : <CardArt card={face.card} width={w} />}
+                  {face.by !== undefined && (
+                    <div className="absolute top-[calc(100%+8px)] left-1/2 -translate-x-1/2">
+                      <Pill className="whitespace-nowrap">来自 {nameOf(face.by)}</Pill>
+                    </div>
+                  )}
                 </div>
               )
             })()}

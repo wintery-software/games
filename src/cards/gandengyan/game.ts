@@ -78,6 +78,11 @@ export type Result = {
   deltas: number[]
 }
 
+/** A skill card played: whose, which card (its id), and its number among the deal's. */
+export type Recent = { n: number; seat: number; id: number; skill: SkillKey }
+/** How many of them are told. */
+export const RECENT = 5
+
 /** The table as it is: what the room draws. */
 export type Snap = {
   phase: Phase
@@ -99,6 +104,8 @@ export type Snap = {
   shown: { seat: number; card: Skill } | null
   /** A play on its way out of its player's hand, that a trap has been sprung by: on the table once the trap has had its say, or back in the hand. */
   thrown?: { seat: number; cards: Card[] } | null
+  /** The skill cards played last this deal (spells, minions, traps sprung), the newest first. */
+  recent: Recent[]
   /** Which way play goes round the seats. */
   dir: 1 | -1
   /** Whose move it is (-1: nobody's). */
@@ -356,6 +363,7 @@ export type TableState = {
   plays: number[]
   /** How many leads in a row were handed on with nothing drawn. */
   stall: number
+  recent: Recent[]
   /** The id the next card shuffled back into the deck is given. */
   nextId: number
   /** The skill cards as this deal plays them, held from its deal on (see SkillSet; none kept by a table from before). */
@@ -407,6 +415,7 @@ export class Table {
   plays: number[] = each(() => 0)
   stall = 0
   nextId = 0
+  recent: Recent[] = []
   private shown: Snap['shown'] = null
   private thrown: { seat: number; cards: Card[] } | null = null
   private log: TableEvent[] = []
@@ -424,6 +433,7 @@ export class Table {
     this.energy ??= each(() => 0)
     this.inForce ??= []
     this.spared ??= []
+    this.recent ??= []
     this.info = skillInfos(this.skills)
   }
 
@@ -439,8 +449,8 @@ export class Table {
   }
 
   state(): TableState {
-    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, energy, times, chips, result, first, plays, stall, nextId, skills } = this
-    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, energy, times, chips, result, first, plays, stall, nextId, skills })
+    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, energy, times, chips, result, first, plays, stall, nextId, skills, recent } = this
+    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, energy, times, chips, result, first, plays, stall, nextId, skills, recent })
   }
 
   snap(): Snap {
@@ -454,6 +464,7 @@ export class Table {
       boards: this.boards,
       secrets: this.secrets.map((list) => list.map((card) => ({ card, up: false }))),
       shown: this.shown,
+      recent: this.recent,
       thrown: this.thrown,
       dir: this.dir,
       turn: this.turn,
@@ -581,6 +592,12 @@ export class Table {
     this.result = null
     this.plays = each(() => 0)
     this.stall = 0
+    this.recent = []
+  }
+
+  /** A skill card played, for all to know. */
+  private told(seat: number, { id, skill }: Skill) {
+    this.recent = [{ n: (this.recent[0]?.n ?? 0) + 1, seat, id, skill }, ...this.recent].slice(0, RECENT)
   }
 
   /**
@@ -643,6 +660,7 @@ export class Table {
     this.hands[s] = this.hands[s].filter((c) => c.id !== id)
     this.hasCast = true
     this.energy[s] -= info.cost
+    if (info.kind !== 'secret') this.told(s, card)
     if (info.kind === 'minion') {
       this.boards[s].push({ id, skill: card.skill, hp: info.hp ?? 1 })
       this.emit('cast', { seat: s, skill: card.skill })
@@ -972,6 +990,7 @@ export class Table {
     const card = this.secrets[o].find((c) => c.skill === skill)
     if (!card) return
     this.secrets[o] = this.secrets[o].filter((c) => c !== card)
+    if (by === undefined) this.told(o, card)
     this.shown = { seat: o, card }
     this.emit('reveal', by === undefined ? { seat: o, skill, card: card.id } : { seat: o, skill, card: card.id, by })
     this.shown = null

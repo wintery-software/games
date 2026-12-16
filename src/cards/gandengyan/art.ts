@@ -1517,6 +1517,30 @@ export function paintFace(g: G, info: Face, picture: SkillKey, w: number, h: num
   g.restore()
 }
 
+/** Where a card's picture is on it: its middle under the card's own, and its side as a square (of the card's width). */
+export const TILE_ON_CARD = { down: (PICTURE.y + PICTURE.h / 2 - CARD_H / 2) / CARD_W, side: PICTURE.h / CARD_W }
+
+/** A skill card's picture alone, a rounded square `size` px wide, framed in its rarity's ink. */
+export function paintTile(g: G, skill: SkillKey, size: number) {
+  const info = SKILLS[skill]
+  const ink = RARITY_INK[info.rarity]
+  const k = size / SCENE.h
+  const rim = size * 0.07
+  const r = size * 0.24
+  g.save()
+  g.clearRect(0, 0, size, size)
+  g.save()
+  rounded(g, 0.5, 0.5, size - 1, size - 1, r)
+  g.clip()
+  g.scale(k, k)
+  g.translate((SCENE.h - SCENE.w) / 2, 0)
+  street(g, info.kind, seeded(SKILL_KEYS.indexOf(skill) * 13 + 5), 0, SCENE.w)
+  PICTURES[skill](g)
+  g.restore()
+  bevel(g, 0, 0, size, size, r, rim, mix(ink, '#ffffff', 0.4), mix(ink, '#000000', 0.3))
+  g.restore()
+}
+
 /** Every skill card's face, in the order of SKILL_KEYS: the layers after the playing cards' (src/cards/props.ts, FaceLayers). */
 export const SKILL_FACES = SKILL_KEYS.map((skill) => (g: G, w: number, h: number) => paintSkill(g, skill, w, h))
 

@@ -600,6 +600,44 @@ describe('what a player is shown', () => {
   })
 })
 
+describe('the skill cards played last', () => {
+  const told = (t: Table) => t.snap().recent.map((r) => `${r.skill} ${r.seat}`)
+  test('spells, minions and traps sprung, the newest first; a trap laid is not told', () => {
+    const t = tableOf(['overload mirror 3', 'ironGuard 4 5', '6 7'], '8 9 10 J Q K')
+    expect(cast(t, 0, 'mirror')).toBe(true)
+    expect(told(t)).toEqual([])
+    t.hasCast = false
+    expect(cast(t, 0, 'overload')).toBe(true)
+    t.turn = 1
+    t.hasCast = false
+    expect(cast(t, 1, 'ironGuard')).toBe(true)
+    expect(told(t)).toEqual(['ironGuard 1', 'overload 0'])
+  })
+  test('five at the most, each with a number of its own, and none once a new deal is dealt', () => {
+    const t = tableOf([Array(7).fill('overload').join(' ') + ' 3', '4', '5'], Array(20).fill('6').join(' '))
+    for (let i = 0; i < 7; i++) {
+      t.hasCast = false
+      t.energy[0] = ENERGY_MAX
+      expect(cast(t, 0, 'overload')).toBe(true)
+    }
+    expect(t.snap().recent.map((r) => r.n)).toEqual([7, 6, 5, 4, 3])
+    t.phase = 'done'
+    t.clear()
+    expect(t.snap().recent).toEqual([])
+  })
+  test('a trap that springs is told, its player and all', () => {
+    const t = tableOf(['overload 3', '4 mirror', '5'], '8 9 10 J Q K')
+    const [id] = ids(t, 1, 'mirror')
+    const trap = t.hands[1].find((c) => c.id === id)!
+    t.hands[1] = t.hands[1].filter((c) => c !== trap)
+    if (isSkill(trap)) t.secrets[1].push(trap)
+    expect(cast(t, 0, 'overload')).toBe(true)
+    expect(told(t)).toEqual(['mirror 1', 'overload 0'])
+    // (What another player is shown says no more than that.)
+    expect(hidden(t.snap(), 2).recent.map((r) => r.skill)).toEqual(['mirror', 'overload'])
+  })
+})
+
 describe('the robots', () => {
   test('every play a hand has', () => {
     const t = tableOf(['3 4 5 5 9 W', '6', '3'])
