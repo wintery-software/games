@@ -309,8 +309,8 @@ export function playSound(kind: Sound, k = 1) {
       clip(c, ch, 'portal', at, 0.4, 0.3, { rate: vary() })
       break
     case 'spring':
-      // A steel spring let go.
-      clip(c, ch, 'spring', at, 0.45, 0.15, { rate: vary(0.04) })
+      // A spring let go: soft, its metal ring cut away (the player found it loud and too metallic).
+      clip(c, ch, 'spring', at, 0.25, 0.1, { rate: vary(0.04) })
       break
     case 'switch':
       // The button clicking down, and the gates grinding up or down.
