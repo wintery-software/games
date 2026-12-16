@@ -91,6 +91,12 @@ for (const view of views) {
               if (off && Math.abs(off) > OFF_MS && heard[i].at > a.from - 400) bad.push(`its sound is ${Math.round(off)} ms off its blow`)
             })
           const playing = new Set(effects.map((a) => a.skill))
+          // (Nor is another card in it heard more often than it acts: a spell turned back by a trap, say.)
+          for (const k of playing) {
+            if (k === key || !hasOwn(k) || SKILLS[k].vfx.kind === 'paradox') continue
+            const [seen, times] = [effects.filter((a) => a.skill === k).length, sounds.filter((s) => of(s) === `gandengyan/${k}`).length]
+            if (seen !== times) bad.push(`gandengyan/${k} heard ${times}×, its effect seen ${seen}×`)
+          }
           for (const s of sounds) {
             const f = of(s)
             if (s.name === 'made') bad.push('a made-up tone')

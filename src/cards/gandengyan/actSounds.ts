@@ -46,7 +46,8 @@ export function actSound(a: Act, still: boolean, rate = 1) {
   if (a.show && !a.isTrap) {
     if (a.show.leave === 'land') minionLandSound(at(a.show.gone) - (still ? 0 : LAND_LEAD))
     // A card with nothing to draw on the table (a rule laid down): its kind's recording all the same, as it goes.
-    else if (!a.look && a.show.skill) effectSound(a.show.skill, SKILLS[a.show.skill].vfx.kind, at(a.show.leaves))
+    // (A spell about to be turned back is heard once what it does comes, after that trap.)
+    else if (!a.look && a.show.leave !== 'hang') effectSound(a.show.skill, SKILLS[a.show.skill].vfx.kind, at(a.show.leaves))
   }
   if (a.isLaid) {
     trapSetSound(at(LAID_MS.pop))
