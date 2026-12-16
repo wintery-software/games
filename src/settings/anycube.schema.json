@@ -149,9 +149,9 @@
       "multipleOf": 10
     },
     "veilCellPx": {
-      "description": "死亡 · 像素块 (CSS px)（默认 24）",
+      "description": "死亡 · 像素块 (CSS px)（默认 5）",
       "type": "number",
-      "minimum": 6,
+      "minimum": 2,
       "maximum": 96,
       "multipleOf": 1
     }
