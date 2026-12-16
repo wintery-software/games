@@ -164,6 +164,13 @@ export function eachInFront(b: Board, x: number, y: number, z: number, s: State,
   return false
 }
 
+/** Whether the side of the column at (x, z) facing (dx, dz) is all in sight from height `low` up to `high`. */
+function isWallSeen(b: Board, x: number, z: number, dx: number, dz: number, low: number, high: number, s: State) {
+  for (let y = low + 0.1; y < high; y += 0.25)
+    for (const side of [-0.35, 0, 0.35]) if (isHidden(b, x + dx * 0.51 - dz * side, y, z + dz * 0.51 + dx * side, s)) return false
+  return true
+}
+
 /** Whether a column stands in front of (x, y, z) (in steps), as the eye sees it. */
 function isHidden(b: Board, x: number, y: number, z: number, s: State) {
   return eachInFront(b, x, y, z, s, () => true)
@@ -342,9 +349,12 @@ export function move(b: Board, at: number, dir: Direction, s: State = START_STAT
     let below: { x: number; z: number; y: number; at: number } | null = null
     const isTowardEye = dx * VIEWS[state.view][0] + dz * VIEWS[state.view][2] < 0
     if (!seen && h < top && b.isSeenOn && !hopped && isTowardEye)
-      for (let at = top - 1; at > (h < 0 ? -VOID_DEPTH : h) && !below; at--) {
+      for (let at = top - 1; at >= (h < 0 ? -VOID_DEPTH + 1 : h) && !below; at--) {
         const o = seenAt(b, nx, nz, at, state, [x, z], top)
-        if (o) below = { ...o, at }
+        // (At the real column's own height, only a top nearer the eye, hiding the real one, takes its place. And the
+        // column's own side below the edge, down to where the top looks to be, all in sight: else it does not look to
+        // stand right below.)
+        if (o && (at > h || (o.x - nx) * VIEWS[state.view][0] < 0) && isWallSeen(b, x, z, dx, dz, at, top, state)) below = { ...o, at }
       }
     if (below) {
       steps.push({ kind: 'slide', x: nx, z: nz, y: top })
