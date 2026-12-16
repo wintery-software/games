@@ -199,7 +199,7 @@ const grade = {
         float col = floor( px.x / veilCell );
         float row = floor( ( full.y - px.y ) / veilCell );
         // (Its place along the way the veil goes: from the top going down, from the bottom coming back. The columns go
-        // one after another, in an order at random, each coming down, or back, in a short time of its own.)
+        // left to right, each a little early or late, one still coming down, or back, as the next begins.)
         float along = veilDown > 0.5 ? row : rows - 1.0 - row;
         float start = texture2D( veilOrder, vec2( ( col + 0.5 ) / veilCols, 0.5 ) ).r * ( 1.0 - veilFall );
         float t = clamp( ( veil - start ) / veilFall, 0.0, 1.0 );
@@ -243,6 +243,9 @@ const grade = {
       gl_FragColor = vec4( black ? vec3( 0.0 ) : c, 1.0 );
     }`,
 }
+
+/** How far a column of the veil may come early or late, in columns' turns (see Post.setVeil). */
+const VEIL_JITTER = 6
 
 /** A shape with up to this many corners is placed on the picture by each of them (see Post.onPicture); one with more, by the box round it. */
 const SHAPE_CORNERS = 20000
@@ -500,18 +503,14 @@ export class Post {
     g.veilDown.value = isDown ? 1 : 0
     g.veilCell.value = Math.max(1, cellPx)
     g.veilFall.value = Math.min(1, Math.max(0.001, fall))
-    // A new order for each veil, going down and coming back: each column its place in it, 0 first to 1 last.
+    // Each column's place in the veil's order, 0 first to 1 last: from left to right, each a little early or late at
+    // random (a fresh draw for each veil, going down and coming back).
     const cols = Math.max(1, Math.ceil(1 / g.texel.value.x / g.veilCell.value))
     const key = `${cols}:${isDown}`
     if (k !== null && key !== this.veilKey) {
       this.veilKey = key
-      const order = Array.from({ length: cols }, (_, i) => i)
-      for (let i = cols - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1))
-        ;[order[i], order[j]] = [order[j], order[i]]
-      }
       const place = new Float32Array(cols)
-      order.forEach((col, i) => (place[col] = cols > 1 ? i / (cols - 1) : 0))
+      for (let i = 0; i < cols; i++) place[i] = cols > 1 ? Math.min(1, Math.max(0, (i + (Math.random() - 0.5) * VEIL_JITTER) / (cols - 1))) : 0
       this.veilOrder?.dispose()
       this.veilOrder = new THREE.DataTexture(place, cols, 1, THREE.RedFormat, THREE.FloatType)
       this.veilOrder.needsUpdate = true
