@@ -26,6 +26,37 @@ const WEIGHTS_KEY = 'games:gandengyan-weights'
 const SIZES = [2, 3, 4] as const
 /** Deals the robots play at each size of table, for the measures. */
 const DEALS = 400
+/** Robot play kept for the deck it was played with: `deck:size:seed` → its measures. */
+const MEASURES_KEY = 'games:gandengyan-measures'
+
+/** The deck as built into the page (as the worker plays it, before any draft is tried on here), as a short hash: kept measures are for this deck only. */
+const DECK = deckKey()
+function deckKey() {
+  const text = JSON.stringify(SKILL_KEYS.map((k) => [k, SKILLS[k]]))
+  let h = 0x811c9dc5
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193)
+  return (h >>> 0).toString(36)
+}
+
+function keptMeasures(key: string): Measures | null {
+  try {
+    return (JSON.parse(localStorage.getItem(MEASURES_KEY) ?? '{}') as Record<string, Measures>)[key] ?? null
+  } catch {
+    return null
+  }
+}
+
+/** Kept with the others for this deck; those for any other deck dropped. */
+function keepMeasures(key: string, m: Measures) {
+  try {
+    const deck = key.split(':')[0]
+    const all = JSON.parse(localStorage.getItem(MEASURES_KEY) ?? '{}') as Record<string, Measures>
+    const left = Object.fromEntries(Object.entries(all).filter(([k]) => k.startsWith(`${deck}:`)))
+    localStorage.setItem(MEASURES_KEY, JSON.stringify({ ...left, [key]: m }))
+  } catch {
+    // (No storage: worked out again next time.)
+  }
+}
 
 const TIMINGS: Record<SkillKind, Timing[]> = { spell: ['cast'], minion: ['trickEnd', 'turnStart', 'lastWords', 'when', 'always'], secret: ['when'] }
 const TESTS = Object.keys(TEST_NAME) as Test[]
@@ -164,27 +195,44 @@ export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoa
     }
   }, [weights])
 
-  /** Robot play at every size, in a worker so the page never waits on it; each size shown as it is done. */
+  /**
+   * Robot play, worked out only for the size of table shown, in a worker so the page never waits on it, and kept: for
+   * the deck as it is (its data hashed), the answer is read back at once, and played again only once a card changes.
+   */
   const worker = useRef<Worker | null>(null)
-  const play = (seed: number) =>
+  const asked = useRef(new Set<string>())
+  const play = (n: number, seed: number) =>
     new Promise<void>((done) => {
-      const w = worker.current
-      if (!w) return done()
-      let left = SIZES.length
-      w.onmessage = (e: MessageEvent<{ size: number; measures: Measures }>) => {
-        setMeasures((was) => ({ ...was, [e.data.size]: e.data.measures }))
-        if (--left === 0) done()
+      const key = `${DECK}:${n}:${seed}`
+      const kept = seed === 1 ? keptMeasures(key) : null
+      if (kept) {
+        setMeasures((was) => ({ ...was, [n]: kept }))
+        return done()
       }
-      for (const size of SIZES) w.postMessage({ size, deals: DEALS, seed })
+      worker.current ??= new Worker(new URL('../cards/gandengyan/measureWorker.ts', import.meta.url), { type: 'module' })
+      const w = worker.current
+      const heard = (e: MessageEvent<{ size: number; seed: number; measures: Measures }>) => {
+        if (e.data.size !== n || e.data.seed !== seed) return
+        w.removeEventListener('message', heard)
+        if (seed === 1) keepMeasures(key, e.data.measures)
+        setMeasures((was) => ({ ...was, [n]: e.data.measures }))
+        done()
+      }
+      w.addEventListener('message', heard)
+      w.postMessage({ size: n, deals: DEALS, seed })
     })
   useEffect(() => {
-    worker.current = new Worker(new URL('../cards/gandengyan/measureWorker.ts', import.meta.url), { type: 'module' })
-    void play(1)
-    return () => {
+    if (measures[size] || asked.current.has(`${size}`)) return
+    asked.current.add(`${size}`)
+    void play(size, 1)
+  }, [size])
+  useEffect(
+    () => () => {
       worker.current?.terminate()
       worker.current = null
-    }
-  }, [])
+    },
+    [],
+  )
 
   const change = (part: Partial<Design>) => setDesign(settle({ ...design, ...part }))
   const m = measures[size]
@@ -356,7 +404,7 @@ export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoa
           {/* Every card, set against its worth. */}
           <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-[20px] font-semibold">全部卡牌 · {size} 人</h2>
-            <GlassActionButton size="lg" material="tinted" className={ACCENT} pendingLabel="对局中" successLabel="已更新" resetAfter={1500} onAction={() => play(Math.floor(Math.random() * 1e6))}>
+            <GlassActionButton size="lg" material="tinted" className={ACCENT} pendingLabel="对局中" successLabel="已更新" resetAfter={1500} onAction={() => play(size, Math.floor(Math.random() * 1e6))}>
               重新对局
             </GlassActionButton>
           </div>
