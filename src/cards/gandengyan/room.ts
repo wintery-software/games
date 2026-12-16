@@ -1183,7 +1183,7 @@ export class GandengyanRoom {
     this.act = null
     this.shownId = null
     this.fx.clear()
-    this.snap = snap
+    this.take(snap)
     this.layoutHand()
     this.frame()
     this.arrange(this.now(), true)
@@ -1264,10 +1264,16 @@ export class GandengyanRoom {
     this.o.onShow?.('gone', show, null, now)
   }
 
+  /** The table as it is now. What a seat no longer there had is out of sight till it is dealt again: it has no place. */
+  private take(snap: Snap) {
+    this.snap = snap
+    for (const c of this.objs) if ('seat' in c.slot && c.slot.seat >= snap.size) c.slot = this.goneFrom(c)
+  }
+
   private advance(e: TableEvent, now: number, a: Act) {
     this.o.onStep?.(e)
     const sizeWas = this.snap?.size
-    this.snap = e.snap
+    this.take(e.snap)
     const handWas = this.handLayout.cw
     this.layoutHand()
     // (A seat more or fewer: the places are others, and the picture may be.)
@@ -1394,8 +1400,7 @@ export class GandengyanRoom {
   }
 
   /** Where a card that is discarded goes out of sight: where it lies; out of a hand, a little way over the table. */
-  private goneFrom(id: number): Slot {
-    const c = this.byId.get(id)
+  private goneFrom(c: CardObj | undefined): Slot {
     if (c?.slot.at === 'gone') return c.slot
     const { p, q } = c?.pose ?? this.poseOf({ at: 'deck', i: 0 })
     const at = p.clone()
@@ -1423,10 +1428,10 @@ export class GandengyanRoom {
     thrown?.cards.forEach((card, i) => want.set(card.id, { slot: { at: 'aloft', seat: thrown.seat, i, n: thrown.cards.length }, card }))
     snap.boards.forEach((board, s) => board.forEach((m, i) => want.set(m.id, { slot: { at: 'board', seat: s, i }, card: { skill: m.skill, id: m.id } })))
     // The discards, out of sight; a trap turned up by another's card, laid there to be read.
-    for (const card of snap.pile) want.set(card.id, { slot: this.goneFrom(card.id), card })
+    for (const card of snap.pile) want.set(card.id, { slot: this.goneFrom(this.byId.get(card.id)), card })
     if (snap.shown && !want.has(snap.shown.card.id)) {
       const { seat, card } = snap.shown
-      want.set(card.id, { slot: act?.show?.id === card.id ? this.goneFrom(card.id) : { at: 'bared', seat }, card })
+      want.set(card.id, { slot: act?.show?.id === card.id ? this.goneFrom(this.byId.get(card.id)) : { at: 'bared', seat }, card })
     }
     snap.secrets.forEach((list, s) => list.forEach((t) => want.set(t.card.id, { slot: { at: 'secret', seat: s, up: s === this.me }, card: s === this.me && t.up ? t.card : null })))
     const shown = this.shownId !== null ? want.get(this.shownId) : undefined
