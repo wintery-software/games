@@ -4,7 +4,7 @@
 // table for every card that names it. The card's text is written from its parts, in the terms of skills.ts.
 
 /** When it acts: as it is cast (a spell), at each trick's end, as its player's turn starts, as it dies (遗言), when its condition holds, or all the while it stands. */
-export type Timing = 'cast' | 'trickEnd' | 'turnStart' | 'lastWords' | 'when' | 'always'
+export type Timing = 'cast' | 'turnStart' | 'turnEnd' | 'lastWords' | 'when' | 'always'
 
 /** Whom: 下家, 上家, 任一对手 (in a condition), 所有对手, 所有玩家, 你, 其 (the player the condition named). */
 export type Who = 'next' | 'prev' | 'anyOpponent' | 'allOpponents' | 'allPlayers' | 'you' | 'them'
@@ -67,7 +67,7 @@ export const isAimed = (a: Pick<Ability, 'timing' | 'who'>) => a.timing === 'cas
 
 // The parts in words.
 
-export const TIMING_NAME: Record<Timing, string> = { cast: '施放时', trickEnd: '每轮结束时', turnStart: '你的回合开始时', lastWords: '遗言', when: '条件满足时', always: '始终' }
+export const TIMING_NAME: Record<Timing, string> = { cast: '施放时', turnStart: '你的回合开始前', turnEnd: '你的回合结束后', lastWords: '遗言', when: '条件满足时', always: '始终' }
 
 export const WHO_NAME: Record<Who, string> = { next: '下家', prev: '上家', anyOpponent: '任一对手', allOpponents: '所有对手', allPlayers: '所有玩家', you: '你', them: '其' }
 
@@ -75,10 +75,10 @@ export const TEST_NAME: Record<Test, string> = {
   single: '牌型为单张', pair: '牌型为对子', straight: '牌型为顺子', pairs: '牌型为连对', bomb: '牌型为炸弹', run: '牌型为顺子或连对',
   odd: '点数为奇数', even: '点数为偶数', prime: '点数为质数', composite: '点数为合数', royal: '最大牌为 J、Q 或 K',
   oddCount: '张数为单数', evenCount: '张数为双数',
-  pass: '过牌', lastOne: '出牌后仅剩 1 张扑克牌', targeted: '的技能牌以你为目标',
+  pass: '不出', lastOne: '出牌后仅剩 1 张扑克牌', targeted: '的技能牌以你为目标',
 }
 
-/** The tests of a play's own (written 你的…); the others are of what a player does (你过牌). */
+/** The tests of a play's own (written 你的…); the others are of what a player does (你不出). */
 export const PLAY_TESTS: ReadonlySet<Test> = new Set<Test>(['single', 'pair', 'straight', 'pairs', 'bomb', 'run', 'odd', 'even', 'prime', 'composite', 'royal', 'oddCount', 'evenCount', 'lastOne'])
 
 export const VERB_NAME: Record<Verb, string> = {
@@ -88,7 +88,7 @@ export const VERB_NAME: Record<Verb, string> = {
   guard: '代替承受伤害', cancelPlay: '出牌无效', reflect: '技能反射',
 }
 
-/** A condition in words: 下家牌型为单张, 你的牌型为对子, 下家过牌. */
+/** A condition in words: 下家牌型为单张, 你的牌型为对子, 下家不出. */
 export function conditionText(c: Condition) {
   const who = c.who === 'you' ? (PLAY_TESTS.has(c.test) && c.test !== 'lastOne' ? '你的' : '你') : WHO_NAME[c.who]
   return who + TEST_NAME[c.test]
@@ -117,9 +117,9 @@ export function effectText(a: Pick<Ability, 'verb' | 'who' | 'n'>) {
     case 'swapHands':
       return `与${whom}交换手牌`
     case 'noDraw':
-      return who === 'you' ? '不摸牌' : `${whom}不摸牌`
+      return who === 'you' ? '下个摸牌阶段不摸牌' : `${whom}下个摸牌阶段不摸牌`
     case 'reverse':
-      return '直到本轮结束，反转出牌顺序。双人对局时，改为下家跳过下回合'
+      return '直到你的下一回合，反转出牌顺序。双人对局时，改为下家跳过下回合'
     case 'passHands':
       return '所有玩家将手牌交予下家'
     case 'leeway':
@@ -131,13 +131,13 @@ export function effectText(a: Pick<Ability, 'verb' | 'who' | 'n'>) {
     case 'invertOrder':
       return '跟牌须为同牌型且小一级'
     case 'winnerDraws':
-      return `过牌不摸牌，每轮结束时，本轮赢家摸 ${n} 张牌`
+      return `不出不摸牌，本轮赢家在其摸牌阶段摸 ${n} 张牌`
     case 'allRules':
       return '所有悖论同时生效'
     case 'guard':
       return '代替己方其他召唤物承受伤害'
     case 'cancelPlay':
-      return '该手牌无效并退回其手中，视为过牌'
+      return '该手牌无效并退回其手中，视为不出'
     case 'reflect':
       return '改为对其自身生效'
   }
@@ -150,10 +150,10 @@ export function abilityText(a: Ability) {
     case 'cast':
       if (!isRule(a.verb)) return `${effect}。`
       return a.isLasting ? `直到你的下一回合，${effect}。` : `本回合${effect}。`
-    case 'trickEnd':
-      return `每轮结束时，${effect}。`
     case 'turnStart':
-      return `你的回合开始时，${effect}。`
+      return `你的回合开始前，${effect}。`
+    case 'turnEnd':
+      return `你的回合结束后，${effect}。`
     case 'lastWords':
       return `遗言 ${effect}。`
     case 'always':

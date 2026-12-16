@@ -116,9 +116,8 @@ export type Snap = {
   hasCast: boolean
   /** The cards whose rules are in force: for the turn they were cast in, or till their caster's next. */
   inForce: SkillKey[]
-  /** Who cast each of them (as inForce), and whether it lasts till the trick is swept rather than by turns. */
+  /** Who cast each of them (as inForce). */
   inForceCasters?: number[]
-  inForceTricks?: boolean[]
   /** How many of its coming turns each seat misses; and the card that each of them is missed for, the next first. */
   skips: number[]
   skippedBy?: SkillKey[][]
@@ -354,8 +353,10 @@ export type TableState = {
   lead: number
   hasCast: boolean
   inForce: InForce[]
-  /** The seats that draw nothing at this trick's end. */
+  /** The seats that draw nothing in their next 摸牌阶段. */
   spared: number[]
+  /** The cards each seat draws in its next 摸牌阶段: one for each turn it did not play over a play. */
+  owed?: number[]
   skips: number[]
   skippedBy: SkillKey[][]
   energy: number[]
@@ -380,8 +381,6 @@ export type InForce = {
   skill: SkillKey
   caster: number
   isLasting: boolean
-  /** It lasts till the trick is swept, not by turns (a reversal of the order of play). */
-  isTrick?: boolean
 }
 
 export type TableOptions = {
@@ -411,6 +410,7 @@ export class Table {
   hasCast = false
   inForce: InForce[] = []
   spared: number[] = []
+  owed: number[] = each(() => 0)
   skips: number[] = each(() => 0)
   skippedBy: SkillKey[][] = each(() => [])
   energy: number[] = each(() => 0)
@@ -439,6 +439,7 @@ export class Table {
     this.energy ??= each(() => 0)
     this.inForce ??= []
     this.spared ??= []
+    this.owed ??= each(() => 0)
     this.skippedBy ??= each(() => [])
     this.recent ??= []
     this.info = skillInfos(this.skills)
@@ -456,8 +457,8 @@ export class Table {
   }
 
   state(): TableState {
-    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, skippedBy, energy, times, chips, result, first, plays, stall, nextId, skills, recent } = this
-    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, skippedBy, energy, times, chips, result, first, plays, stall, nextId, skills, recent })
+    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, owed, skips, skippedBy, energy, times, chips, result, first, plays, stall, nextId, skills, recent } = this
+    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, owed, skips, skippedBy, energy, times, chips, result, first, plays, stall, nextId, skills, recent })
   }
 
   snap(): Snap {
@@ -479,7 +480,6 @@ export class Table {
       hasCast: this.hasCast,
       inForce: this.inForce.map((e) => e.skill),
       inForceCasters: this.inForce.map((e) => e.caster),
-      inForceTricks: this.inForce.map((e) => !!e.isTrick),
       skips: this.skips,
       skippedBy: this.skippedBy,
       energy: this.energy,
@@ -594,6 +594,7 @@ export class Table {
     this.hasCast = false
     this.inForce = []
     this.spared = []
+    this.owed = each(() => 0)
     this.skips = each(() => 0)
     this.skippedBy = each(() => [])
     this.energy = each(() => 0)
@@ -738,6 +739,7 @@ export class Table {
     // A bomb strikes every minion of every other player.
     if (combo.kind === 'bomb') for (const o of this.others(s)) for (const m of [...this.boards[o]]) this.hit(o, m.id, { by: s })
     this.react(act, sprung)
+    this.endTurn(s)
     if (this.outs(s)) return true
     this.turn = this.next(s)
     this.arrive()
@@ -779,10 +781,10 @@ export class Table {
     // (A lead handed on, for want of a card to lead with, is no pass a card watches for.)
     if (this.lead >= 0) {
       this.react({ seat: s, isPass: true })
-      // A pass draws a card at once (none under a rule that only the winner draws, nor for a seat spared its next draw).
-      if (this.spared.includes(s)) this.spared = this.spared.filter((t) => t !== s)
-      else if (this.phase === 'play' && !this.rule.winnerDraws) this.draw(s, 1)
+      // Not playing over a play is a card to draw in this seat's next 摸牌阶段 (none under a rule that only the winner draws).
+      if (this.phase === 'play' && !this.rule.winnerDraws) this.owed[s]++
     }
+    this.endTurn(s)
     if (this.outs(s)) return
     this.turn = this.next(s)
     this.arrive()
@@ -794,23 +796,34 @@ export class Table {
     for (let i = 0; i < n; i++) this.skippedBy[s].push(skill)
   }
 
-  /** The turn has come to a seat: the trick is over if it is round to whoever played last, and a turn to be missed is. */
+  /**
+   * The turn has come to a seat. A turn is four steps: 回合开始前 (the trick swept if it is round to whoever played
+   * last, the rules its player cast ended, its minions' turn-start acts), 摸牌阶段 (what it is owed), 出牌阶段 (its
+   * move, told by `turn`), 回合结束后 (endTurn). A turn to be missed is missed whole.
+   */
   private arrive() {
     for (let guard = 0; guard < 64 && this.phase === 'play'; guard++) {
       const s = this.turn
       this.hasCast = false
       // The rules cast for a turn end with it.
       this.expire((e) => !e.isLasting)
+      let bonus: { n: number; skill?: SkillKey } | null = null
       if (this.lead === s) {
         this.endTrick(s)
         if (this.phase !== 'play') return
+        // Under a rule that only the winner draws: so many, in this turn's 摸牌阶段.
+        const n = this.rule.winnerDraws
+        const by = this.inForce.find((e) => this.info[e.skill].verb === 'winnerDraws' || this.info[e.skill].verb === 'allRules')
+        if (n) bonus = { n, skill: by?.skill }
       }
       // The lasting rules its player cast end as their turn comes round again.
-      this.expire((e) => e.caster === s && !e.isTrick)
+      this.expire((e) => e.caster === s)
       if (!this.skips[s]) {
-        // What its minions do as their player's turn starts.
+        // 回合开始前: what its minions do.
         for (const m of [...this.boards[s]]) if (this.info[m.skill].timing === 'turnStart') this.act(m.skill, s, -1, m.id)
-        // Whose move it is now, told last: every step before it was taken with the turn still where it was.
+        if (this.phase !== 'play') return
+        this.drawPhase(s, bonus)
+        // 出牌阶段: whose move it is now, told last: every step before it was taken with the turn still where it was.
         this.emit('turn', { seat: s })
         return
       }
@@ -825,29 +838,28 @@ export class Table {
     }
   }
 
-  /** The trick's cards swept away; its winner strikes a minion of each other player; the minions do what they do at a trick's end; the winner draws a card (the others drew theirs as they passed). */
+  /** Seat s's 摸牌阶段: the cards it is owed (none if spared), and a winner's under a rule that only the winner draws. */
+  private drawPhase(s: number, bonus: { n: number; skill?: SkillKey } | null) {
+    const n = this.owed[s]
+    this.owed[s] = 0
+    if (this.spared.includes(s)) this.spared = this.spared.filter((t) => t !== s)
+    else if (n) this.draw(s, n)
+    if (bonus) this.draw(s, bonus.n, bonus.skill ? { skill: bonus.skill } : {})
+  }
+
+  /** Seat s's 回合结束后: what its minions do. */
+  private endTurn(s: number) {
+    if (this.phase !== 'play') return
+    for (const m of [...this.boards[s]]) if (this.info[m.skill].timing === 'turnEnd') this.act(m.skill, s, -1, m.id)
+  }
+
+  /** The trick's cards swept away, and its winner strikes a minion of each other player, as the winner's turn starts. Nothing else happens at a trick's end. */
   private endTrick(winner: number) {
     for (let t = 0; t < SEATS; t++) this.clearPlayed(t)
     this.lead = -1
     this.emit('sweep', { seat: winner })
-    // The order of play, turned round for the trick, goes back.
-    if (this.inForce.some((e) => e.isTrick)) {
-      this.dir = 1
-      this.expire((e) => !!e.isTrick)
-    }
     for (const o of this.others(winner)) this.strike(o, { by: winner })
-    for (const t of this.from(winner)) for (const m of [...this.boards[t]]) if (this.info[m.skill].timing === 'trickEnd') this.act(m.skill, t, -1, m.id)
-    const spared = this.spared
-    this.spared = []
-    if (this.outs(winner)) return
-    // Under a rule that only the winner draws: so many for them, none for the rest.
-    const n = this.rule.winnerDraws
-    if (n) {
-      const by = this.inForce.find((e) => this.info[e.skill].verb === 'winnerDraws' || this.info[e.skill].verb === 'allRules')
-      this.draw(winner, n, by ? { skill: by.skill } : {})
-      return
-    }
-    if (!spared.includes(winner)) this.draw(winner, 1)
+    this.outs(winner)
   }
 
   /** A seat's last play goes to the discards as it moves again. */
@@ -868,6 +880,8 @@ export class Table {
     const over = this.inForce.filter(isOver)
     if (!over.length) return
     this.inForce = this.inForce.filter((e) => !isOver(e))
+    // A reversal of the order of play over: it goes the usual way again.
+    if (over.some((e) => this.info[e.skill].verb === 'reverse')) this.dir = 1
     for (const e of over) this.emit('expire', { seat: e.caster, skill: e.skill })
   }
 
@@ -938,15 +952,15 @@ export class Table {
     }
     switch (a.verb) {
       case 'reverse':
-        // Till the trick is swept. (Two at the table: the other misses a turn instead.)
+        // Till its caster's next turn. (Two at the table: the other misses a turn instead.)
         if (this.size === 2) this.miss(this.next(o), 1, skill)
         else {
           this.dir = this.dir === 1 ? -1 : 1
-          this.inForce = [...this.inForce.filter((e) => e.skill !== skill), { skill, caster: o, isLasting: true, isTrick: true }]
+          this.inForce = [...this.inForce.filter((e) => e.skill !== skill), { skill, caster: o, isLasting: true }]
         }
         this.emit('effect', { seat: o, skill, card })
         // Turned round twice, it goes the usual way again.
-        if (this.dir === 1) this.expire((e) => !!e.isTrick)
+        if (this.dir === 1) this.expire((e) => this.info[e.skill].verb === 'reverse')
         return
       case 'passHands': {
         // Each hand to the next of these players, the way play goes.
@@ -1136,12 +1150,12 @@ const mask = (t: TableCard): TableCard => ({ card: { rank: 1, suit: 's', id: t.c
 /**
  * The turns left to the i-th rule in force (as snap.inForce) that lasts till its caster's next turn, this one
  * counted: its caster's turn now, every seat's (the whole round); the seat before its caster's, one. Null: one
- * that lasts only the turn it was cast in, or till the trick is swept.
+ * that lasts only the turn it was cast in.
  */
 export function turnsLeft(snap: Snap, i: number): number | null {
   const caster = snap.inForceCasters?.[i]
   const skill = snap.inForce[i]
-  if (caster === undefined || !skill || !SKILLS[skill].isLasting || snap.inForceTricks?.[i] || snap.turn < 0) return null
+  if (caster === undefined || !skill || !SKILLS[skill].isLasting || snap.turn < 0) return null
   const away = (((caster - snap.turn) * snap.dir) % snap.size + snap.size) % snap.size
   return away === 0 ? snap.size : away
 }

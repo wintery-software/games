@@ -160,26 +160,33 @@ describe('the deck', () => {
 })
 
 describe('a trick', () => {
-  test('round the table; each pass draws a card; once the others pass, the cards are swept, the winner draws and leads', () => {
-    const t = tableOf(['5 9 K', '6 J', '3 4'], '7 8 10')
+  test('round the table; once the others pass, the cards are swept and the winner leads; who did not play draws in their next 摸牌阶段', () => {
+    const t = tableOf(['5 9 K', '6 J Q', '3 4'], '7 8 10')
     expect(play(t, 0, '5')).toBe(true)
     expect(t.canPass(1)).toBe(true)
     expect(play(t, 1, 'J')).toBe(false)
     expect(play(t, 1, '6')).toBe(true)
     expect(t.pass(2)).toBe(true)
     expect(t.pass(0)).toBe(true)
-    // Each pass drew a card; round to seat 1, who played last: swept, a card for seat 1, and theirs to lead.
+    // Round to seat 1, who played last: swept, and theirs to lead. Nobody draws at a trick's end.
     const steps = t.drain()
-    expect(steps.map((e) => e.kind)).toEqual(['play', 'turn', 'play', 'turn', 'pass', 'draw', 'turn', 'pass', 'draw', 'sweep', 'draw', 'turn'])
+    expect(steps.map((e) => e.kind)).toEqual(['play', 'turn', 'play', 'turn', 'pass', 'turn', 'pass', 'sweep', 'turn'])
     // The last step tells whose move it is: every one before it was taken with the turn still where it was.
     expect(steps.at(-1)!.snap.turn).toBe(1)
     expect(t.turn).toBe(1)
     expect(t.lead).toBe(-1)
     expect(t.pile).toHaveLength(2)
-    expect(names(t.hands[2])).toBe('7 4 3')
-    expect(names(t.hands[0])).toBe('K 9 8')
-    expect(names(t.hands[1])).toBe('J 10')
+    expect(names(t.hands[1])).toBe('Q J')
     expect(t.canPass(1)).toBe(false)
+    // Seats 2 and 0 passed: each draws one in its next 摸牌阶段, before its move.
+    expect(play(t, 1, 'J')).toBe(true)
+    expect(t.drain().map((e) => e.kind)).toEqual(['play', 'draw', 'turn'])
+    expect(names(t.hands[2])).toBe('7 4 3')
+    expect(t.pass(2)).toBe(true)
+    expect(names(t.hands[0])).toBe('K 9 8')
+    // Seat 1 played: nothing for it in its 摸牌阶段.
+    expect(t.pass(0)).toBe(true)
+    expect(names(t.hands[1])).toBe('Q')
   })
 
   test('the first out of cards wins; the others pay for each card left, twice over having played none', () => {
@@ -212,16 +219,17 @@ describe('a trick', () => {
   })
 
   test('the discards are shuffled to draw from once the deck is out, each card with a new id', () => {
-    const t = tableOf(['5 9', '6 J', '3 4'], '')
+    const t = tableOf(['5 9', '6 J Q', '3 4'], '')
     play(t, 0, '5')
     play(t, 1, '6')
     const played = [...t.pile, ...t.played.flatMap((p) => (p && p !== 'pass' ? p.cards : []))].map((c) => c.id)
     t.pass(2)
     t.pass(0)
+    play(t, 1, 'J')
     expect(kinds(t)).toContain('shuffle')
-    // Seat 2 passed with nothing to draw; seat 0's 5 went to the discards as it passed, and it drew it back
-    // shuffled; the trick's 6 went to seat 1, its winner: each with an id nobody saw.
-    expect(t.hands.slice(0, 3).map((h) => h.length)).toEqual([2, 2, 2])
+    // The trick's 5 and 6 went to the discards as it was swept; seat 2, owed a card for its pass, drew one of
+    // them back shuffled, with an id nobody saw.
+    expect(t.hands.slice(0, 3).map((h) => h.length)).toEqual([1, 1, 3])
     for (const h of t.hands) for (const c of h) expect(played).not.toContain(c.id)
   })
 })
@@ -376,7 +384,7 @@ describe('the skill cards', () => {
   })
 
   test('a minion stays; the trick\'s winner strikes one of each other player\'s, and a bomb strikes them all', () => {
-    const t = tableOf(['5 9 ironGuard stalker', '6 8', '3 3 3 4'], '10 10 10 10 10 10')
+    const t = tableOf(['5 9 ironGuard stalker', '6 8 J', '3 3 3 4'], '10 10 10 10 10 10')
     cast(t, 0, 'ironGuard')
     expect(t.boards[0]).toMatchObject([{ skill: 'ironGuard', hp: 3 }])
     play(t, 0, '5')
@@ -404,23 +412,21 @@ describe('the skill cards', () => {
     expect(t.canCast(0, ids(t, 0, 'absoluteDefense')[0])).toBe(false)
   })
 
-  test('清道夫 throws away its player\'s lowest card as each trick ends; 深渊领主 has the others draw as each turn begins', () => {
-    const t = tableOf(['5 9 K', '6 7 8', '3 4'], '10 J Q K A 2')
+  test('清道夫 throws away its player\'s lowest card after each of its turns; 深渊领主 has the others draw before each of its own', () => {
+    const t = tableOf(['5 9 K', '6 7 8 9', '3 4'], '10 J Q K A 2')
     t.boards[1] = [{ id: 900, skill: 'scavenger', hp: 3 }]
     t.boards[0] = [{ id: 901, skill: 'abyssLord', hp: 4 }]
     play(t, 0, '5')
+    // Seat 1 plays its 6; after its turn, its 清道夫 throws away its 7.
     play(t, 1, '6')
+    expect(names(t.hands[1])).toBe('9 8')
     t.pass(2)
+    // Seat 0's turn begins: its 深渊领主 has seats 1 and 2 draw one each.
+    expect([t.hands[1].length, t.hands[2].length]).toEqual([3, 3])
     t.pass(0)
-    // Seat 0's turn began (its 深渊领主: seat 1 drew the 10). The trick is seat 1's: its 清道夫, struck by
-    // nobody, throws away its 7; then everyone draws.
-    expect(t.cardsLeft(1)).toBe(3)
-    expect(t.hands[1].some((c) => !isSkill(c) && (c as { rank: number }).rank === 7)).toBe(false)
-    const [a, b] = [t.hands[1].length, t.hands[2].length]
-    play(t, 1, '8')
-    t.pass(2)
-    // Seat 2 drew as it passed; seat 0's turn begins: seat 1 and seat 2 draw one each.
-    expect([t.hands[1].length, t.hands[2].length]).toEqual([a - 1 + 1, b + 2])
+    // Seat 1 won the trick and leads; after that turn its 清道夫 throws away its lowest again.
+    play(t, 1, '9')
+    expect(t.cardsLeft(1)).toBe(1)
   })
 
   test('遗言', () => {
@@ -443,7 +449,7 @@ describe('the skill cards', () => {
   })
 
   test('追猎者, 回声魔像 and 幽影行者', () => {
-    const t = tableOf(['5 5 9', '6 8', '3 4'], '10 J Q K A')
+    const t = tableOf(['5 5 9 K', '6 8', '3 4'], '10 J Q K A')
     t.boards[0] = [
       { id: 1, skill: 'stalker', hp: 2 },
       { id: 2, skill: 'echoGolem', hp: 2 },
@@ -453,11 +459,17 @@ describe('the skill cards', () => {
     // The echoGolem: seat 1 draws.
     expect(names(t.hands[1])).toBe('10 8 6')
     t.pass(1)
-    // The stalker: seat 1 draws again, then once more for its pass.
-    expect(names(t.hands[1])).toBe('Q J 10 8 6')
+    // The stalker: seat 1 draws again (its pass's card is for its next 摸牌阶段).
+    expect(names(t.hands[1])).toBe('J 10 8 6')
     t.pass(2)
-    // The shadowWalker's player draws nothing for its pass; the trick is seat 0's, who draws one.
-    expect(t.hands.slice(0, 3).map((h) => h.length)).toEqual([2, 5, 2])
+    // The trick is seat 0's: nobody draws at its end.
+    expect(t.hands.slice(0, 3).map((h) => h.length)).toEqual([2, 4, 2])
+    play(t, 0, '9')
+    // Seat 1's 摸牌阶段: the card owed for its pass.
+    expect(t.hands[1]).toHaveLength(5)
+    t.pass(1)
+    // The shadowWalker's player draws nothing in its 摸牌阶段 for its pass.
+    expect(t.hands[2]).toHaveLength(2)
   })
 })
 
@@ -575,8 +587,9 @@ describe('the secrets', () => {
     withSecret(t, 2, 'absoluteDefense')
     play(t, 0, '5')
     expect(play(t, 1, '6 6 6')).toBe(true)
-    // Its cards kept, and a card drawn for the pass.
-    expect(t.hands[1]).toHaveLength(5)
+    // Its cards kept (a card for the pass comes in its next 摸牌阶段).
+    expect(t.hands[1]).toHaveLength(4)
+    expect(t.owed[1]).toBe(1)
     expect(t.played[1]).toBe('pass')
     expect(t.times).toBe(1)
     expect(t.turn).toBe(2)

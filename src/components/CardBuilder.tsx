@@ -58,7 +58,7 @@ function keepMeasures(key: string, m: Measures) {
   }
 }
 
-const TIMINGS: Record<SkillKind, Timing[]> = { spell: ['cast'], minion: ['trickEnd', 'turnStart', 'lastWords', 'when', 'always'], secret: ['when'] }
+const TIMINGS: Record<SkillKind, Timing[]> = { spell: ['cast'], minion: ['turnStart', 'turnEnd', 'lastWords', 'when', 'always'], secret: ['when'] }
 const TESTS = Object.keys(TEST_NAME) as Test[]
 const SUBJECTS: Condition['who'][] = ['next', 'prev', 'anyOpponent', 'you']
 const PLAIN_VERBS: Verb[] = ['draw', 'discardLowest', 'skip', 'give', 'damage', 'destroy', 'removeTraps', 'swapHands', 'noDraw']

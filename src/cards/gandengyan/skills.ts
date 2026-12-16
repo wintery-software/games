@@ -8,13 +8,14 @@
 // it costs, and the rarer it is in the deck.
 //
 // The words a card's text uses, each for one thing only:
-// - 扑克牌, 技能牌; 手牌 is both. 出牌: a play of playing cards (一手牌). 领出 leads, 跟牌 follows, 过牌 passes.
+// - 扑克牌, 技能牌; 手牌 is both. 出牌: a play of playing cards (一手牌). 领出 leads, 跟牌 follows, 不出 passes.
 // - 牌型: 单张, 对子, 顺子, 连对, 炸弹. 张数: how many cards a play holds; 单数 / 双数 of it.
 // - 大小: 3 lowest, then up to K, A, and 2 highest. 小一级 / 大一级: the next lower or higher. 最小的: by 大小.
 // - 最大牌: a play's highest card by 大小. 点数: its 最大牌's number, A 1, J 11, Q 12, K 13, 2 2; 奇数 / 偶数 and
 //   质数 / 合数 of it (1 is neither).
 // - A player's 牌型, 张数, 最大牌 and 点数, with nothing more said, are those of the play they have just made.
-// - 回合: one player's move. 轮: from a lead till all the others pass; its winner is 本轮赢家.
+// - 回合: one player's move, in four steps: 回合开始前, 摸牌阶段 (who did not play last turn draws 1), 出牌阶段,
+//   回合结束后. 轮: from a lead till all the others pass; its winner is 本轮赢家. Nothing happens at a 轮's end.
 // - 下家, 上家, 任一对手 (whichever other player does what the text says), 所有对手 (each other player), 你;
 //   其 for the player a text has named. 对手 is never written alone.
 
@@ -113,7 +114,7 @@ const CARDS: Record<SkillKey, SkillCard> = {
   ironGuard: { kind: 'minion', name: '铁壁守卫', cost: 3, rarity: 'common', copies: 2, hp: 3, timing: 'always', verb: 'guard', who: 'you', n: 1, vfx: { kind: 'light', colour: '#cbd5e1', power: 1, story: 'A shield shimmers up before it as it takes a strike meant for another.' } },
   stalker: { kind: 'minion', name: '追猎者', cost: 3, rarity: 'rare', copies: 2, hp: 2, timing: 'when', condition: { who: 'next', test: 'pass' }, verb: 'draw', who: 'them', n: 1, vfx: { kind: 'shadow', colour: '#f87171', power: 1, story: 'As the next player passes, claws slash out of the dark at them; a card follows the slash into their hand.' } },
   echoGolem: { kind: 'minion', name: '回声魔像', cost: 2, rarity: 'common', copies: 2, hp: 2, timing: 'when', condition: { who: 'you', test: 'pair' }, verb: 'draw', who: 'next', n: 1, vfx: { kind: 'light', colour: '#fbbf24', power: 1, story: 'The pair rings out in echoing copies; the echo carries a card from the deck to the next player.' } },
-  scavenger: { kind: 'minion', name: '清道夫', cost: 3, rarity: 'rare', copies: 2, hp: 2, timing: 'trickEnd', verb: 'discardLowest', who: 'you', n: 1, vfx: { kind: 'fire', colour: '#f97316', power: 1, story: 'At the trick\'s end its player\'s lowest card catches fire where it is in the hand and goes to ash.' } },
+  scavenger: { kind: 'minion', name: '清道夫', cost: 3, rarity: 'rare', copies: 2, hp: 2, timing: 'turnEnd', verb: 'discardLowest', who: 'you', n: 1, vfx: { kind: 'fire', colour: '#f97316', power: 1, story: 'At the trick\'s end its player\'s lowest card catches fire where it is in the hand and goes to ash.' } },
   shadowWalker: { kind: 'minion', name: '幽影行者', cost: 4, rarity: 'rare', copies: 2, hp: 2, timing: 'when', condition: { who: 'you', test: 'pass' }, verb: 'noDraw', who: 'you', n: 1, vfx: { kind: 'shadow', colour: '#64748b', power: 1, story: 'At the trick\'s end its player\'s seat fades into mist and the card drawn passes them by.' } },
   selfDestructMech: { kind: 'minion', name: '自爆机甲', cost: 2, rarity: 'rare', copies: 2, hp: 1, timing: 'lastWords', verb: 'damage', who: 'allPlayers', n: 1, vfx: { kind: 'fire', colour: '#f59e0b', power: 3, story: 'Its countdown flashes red; the blast rolls over the table and strikes every minion.' } },
   cursedPuppet: { kind: 'minion', name: '诅咒傀儡', cost: 2, rarity: 'common', copies: 2, hp: 2, timing: 'lastWords', verb: 'give', who: 'next', n: 1, vfx: { kind: 'curse', colour: '#a3a3a3', power: 1, story: 'Its strings snap; one jerks a card from its player\'s hand into the next player\'s.' } },

@@ -159,7 +159,8 @@ function castWorth(table: Table, s: number, card: Skill) {
     case 'give':
       return foes.length ? 58 + pressing : 0
     case 'skip':
-      return foes.length ? 52 + pressing : 0
+      // (Worth more the more players it stops.)
+      return foes.length ? 40 + 12 * foes.length + pressing : 0
     case 'discardLowest':
       // (Throwing away its last playing cards wins.)
       return isSelf ? (left <= a.n ? 100 : 80) : 0
