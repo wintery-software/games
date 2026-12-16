@@ -11,3 +11,4 @@ dist/
 
 # Blender's own backups
 *.blend[0-9]
+__pycache__/

@@ -11,6 +11,7 @@ import * as THREE from 'three'
 
 import { FELT } from '../squareTable'
 import { WAVE_SPEED, type Look } from './acts'
+import { Flipbook } from './flipbook'
 import { smooth } from './flight'
 import type { VfxKind } from './vfx'
 import { Whirl } from './whirl'
@@ -149,36 +150,6 @@ function gaseous<M extends THREE.Material>(mat: M, time: { value: number }, isHo
   return mat
 }
 
-/** The whirlwind's wall: dust in streaks wound round it, thicker and thinner. */
-function windy(mat: THREE.MeshLambertMaterial, time: { value: number }, much: { value: number }) {
-  mat.transparent = true
-  mat.depthWrite = false
-  mat.side = THREE.DoubleSide
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.fxTime = time
-    shader.uniforms.fxMuch = much
-    shader.vertexShader = shader.vertexShader.replace('void main() {', 'uniform float fxTime;\nvarying vec2 vWind;\nvoid main() {').replace(
-      '#include <begin_vertex>',
-      `#include <begin_vertex>
-      vWind = vec2( atan( position.z, position.x ), position.y );
-      // It leans and sways, more the higher.
-      float high = position.y * position.y;
-      transformed.x += high * 0.22 * sin( fxTime * 2.3 + position.y * 2.5 );
-      transformed.z += high * 0.22 * cos( fxTime * 1.9 + position.y * 2.1 );`,
-    )
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float fxTime;\nuniform float fxMuch;\nvarying vec2 vWind;\n${NOISE}\nvoid main() {`).replace(
-      '#include <color_fragment>',
-      `#include <color_fragment>
-      float a = vWind.x - vWind.y * 4.2 - fxTime * ( 6.5 - 2.0 * vWind.y );
-      float streak = fxNoise( vec3( cos( a ) * 2.6, sin( a ) * 2.6, vWind.y * 5.0 - fxTime * 1.4 ) ) * 0.6 + fxNoise( vec3( cos( a ) * 6.5, sin( a ) * 6.5, vWind.y * 9.0 ) ) * 0.4;
-      diffuseColor.a *= fxMuch * smoothstep( 0.34, 0.8, streak ) * smoothstep( 0.0, 0.12, vWind.y ) * ( 1.0 - smoothstep( 0.72, 1.0, vWind.y ) );
-      if ( diffuseColor.a < 0.004 ) discard;`,
-    )
-  }
-  mat.customProgramCacheKey = () => 'windy'
-  return mat
-}
-
 /** An ice crystal, its foot at 0 and its tip at 1: six flat sides. */
 function crystal() {
   const g = new THREE.LatheGeometry([new THREE.Vector2(0.82, -0.1), new THREE.Vector2(1, 0.35), new THREE.Vector2(0.72, 0.72), new THREE.Vector2(0, 1)], 6).toNonIndexed()
@@ -228,7 +199,6 @@ export class Effects {
   private air = new THREE.Group()
   private lamp = new THREE.PointLight('#ffffff', 0, 0, 2)
   private time = { value: 0 }
-  private wind = { value: 0 }
   private spark: Pool
   private rod: Pool
   private smoke: Pool
@@ -238,7 +208,8 @@ export class Effects {
   private stone: Pool
   private limb: Pool
   private pane: Pool
-  private walls: THREE.Mesh[]
+  /** Those simulated beforehand. */
+  private books: Partial<Record<VfxKind, Flipbook>>
   private wave: THREE.Mesh
   private motes: Mote[] = []
   private effects: Effect[] = []
@@ -257,6 +228,8 @@ export class Effects {
   constructor(
     private scene: THREE.Scene,
     baize: THREE.Material,
+    gl: THREE.WebGLRenderer,
+    private camera: THREE.Camera,
   ) {
     const basic = () => new THREE.MeshBasicMaterial({ color: '#ffffff' })
     const ball = () => new THREE.IcosahedronGeometry(1, 3)
@@ -269,23 +242,13 @@ export class Effects {
     this.stone = new Pool(rock(), new THREE.MeshStandardMaterial({ roughness: 0.95, emissive: '#ff4a12', emissiveIntensity: 0.35 }), 60, { solid: true })
     this.limb = new Pool(new THREE.CapsuleGeometry(1, 1, 5, 10).translate(0, 0.5, 0), new THREE.MeshPhysicalMaterial({ roughness: 0.6, sheen: 1, sheenRoughness: 0.4, sheenColor: '#8b5cf6' }), 40, { solid: true })
     this.pane = new Pool(new THREE.CylinderGeometry(1, 1, 1, 6).rotateX(Math.PI / 2), new THREE.MeshPhysicalMaterial({ roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 3, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }), 6, { order: 10 })
-    const wall = new THREE.LatheGeometry(
-      Array.from({ length: 22 }, (_, i) => new THREE.Vector2(0.2 + 0.8 * (i / 21) ** 1.7, i / 21)),
-      44,
-    )
-    this.walls = [0, 1].map((i) => {
-      const m = new THREE.Mesh(wall, windy(new THREE.MeshLambertMaterial(), this.time, this.wind))
-      m.renderOrder = 15 + i
-      m.frustumCulled = false
-      m.visible = false
-      return m
-    })
+    this.books = { tornado: new Flipbook('tornado', gl) }
     this.wave = new THREE.Mesh(waveGeometry(), baize)
     this.wave.receiveShadow = true
     this.wave.frustumCulled = false
     this.wave.visible = false
     this.solid.add(this.ice.mesh, this.link.mesh, this.stone.mesh, this.limb.mesh, this.wave)
-    this.air.add(this.spark.mesh, this.rod.mesh, this.smoke.mesh, this.flame.mesh, this.pane.mesh, ...this.whirls.map((w) => w.mesh), ...this.walls)
+    this.air.add(this.spark.mesh, this.rod.mesh, this.smoke.mesh, this.flame.mesh, this.pane.mesh, ...this.whirls.map((w) => w.mesh), ...Object.values(this.books).map((b) => b.group))
     for (const p of this.pools) p.mesh.visible = false
     this.lamp.castShadow = true
     this.lamp.shadow.mapSize.set(512, 512)
@@ -319,19 +282,29 @@ export class Effects {
   warm(compile: () => void) {
     if (this.isWarm) return
     this.isWarm = true
-    const shown = [...this.pools.map((p) => p.mesh), ...this.walls, this.wave, ...this.whirls.map((w) => w.mesh)]
+    const shown = [...this.pools.map((p) => p.mesh), ...Object.values(this.books).flatMap((b) => b.group.children), this.wave, ...this.whirls.map((w) => w.mesh)]
     const was = shown.map((m) => m.visible)
     for (const m of shown) m.visible = true
     this.lamp.visible = true
+    for (const b of Object.values(this.books)) b.fetch(this.steep)
     compile()
     shown.forEach((m, i) => (m.visible = was[i]))
     this.lamp.visible = false
   }
 
+  /** How steeply the camera looks down (rad). */
+  private get steep() {
+    return Math.asin(-s1.set(0, 0, -1).applyQuaternion(this.camera.quaternion).y)
+  }
+
   // What happens.
 
   start(stage: Stage, t0: number) {
-    const { colour } = stage.look.vfx
+    const { colour, kind } = stage.look.vfx
+    // (Its pictures are there by the time it rises: the card is shown first.)
+    void this.books[kind]?.load(this.steep)
+    // (One book's at a time on the GPU: those no longer played are let go.)
+    for (const [k, b] of Object.entries(this.books)) if (k !== kind && !this.effects.some((e) => e.look.vfx.kind === k)) b.unload()
     this.effects.push({ ...stage, t0, seed: chance(t0), hit: 0, due: 0, lines: light(colour, 5), ink: light(colour, 1), glow: light(colour, 9, 0.35) })
   }
 
@@ -419,7 +392,7 @@ export class Effects {
     this.isStale = false
     this.time.value = (now % 600000) / 1000
     for (const p of this.pools) p.clear()
-    for (const m of this.walls) m.visible = false
+    for (const b of Object.values(this.books)) b.hide()
     this.want.k = 0
 
     for (const e of this.effects) this.play(e, now - e.t0, dt, now, carried)
@@ -584,36 +557,11 @@ export class Effects {
     return out
   }
 
-  private tornado(e: Effect, s: number, env: number, rise: number, dt: number, now: number, _carried: Carried[] = []) {
-    const tall = 330 * lerp(0.25, 1, rise)
-    const wide = 235 * lerp(0.5, 1, env)
-    const dust = c1.copy(e.ink).lerp(WHITE, 0.35)
-    this.wind.value = 0.85 * env
-    this.walls.forEach((m, i) => {
-      m.visible = env > 0
-      m.position.copy(e.centre)
-      m.position.y = 2
-      m.scale.set(wide * (1 - i * 0.36), tall * (1 - i * 0.1), wide * (1 - i * 0.36))
-      m.rotation.y = e.spin * (i * 2 + s * 0.004)
-      ;(m.material as THREE.MeshLambertMaterial).color.copy(dust).multiplyScalar(i ? 1.2 : 0.8)
-    })
-    // What it has taken up: chips of light round and up it, and dust round its foot.
-    const n = Math.round(150 * env)
-    for (let i = 0; i < n; i++) {
-      const a = chance(i + 1)
-      const high = (a + (s * (0.00028 + 0.0003 * chance(i * 7)))) % 1
-      const r = wide * (0.2 + 0.8 * high ** 1.7) * (0.75 + 0.5 * chance(i * 3))
-      const turn = e.spin * (chance(i * 5) * 6.28 + s * (0.0105 - 0.005 * high))
-      p1.set(e.centre.x + Math.cos(turn) * r, 4 + tall * high, e.centre.z + Math.sin(turn) * r)
-      q0.setFromUnitVectors(UP, s1.set(-Math.sin(turn) * e.spin, 0.25, Math.cos(turn) * e.spin).normalize())
-      const k = (1 - high) * Math.min(1, high * 8) * (0.7 + 1.1 * chance(i * 11))
-      this.spark.put(p1, q0, k * 1.5, k * 11, k * 1.5, c0.copy(e.lines).multiplyScalar(0.35 + chance(i * 13)))
-    }
-    for (let i = this.some(34 * env, dt); i > 0; i--) {
-      const a = Math.random() * 6.28
-      const r = 60 + Math.random() * 130
-      this.mote('smoke', now, V(e.centre.x + Math.cos(a) * r, 14, e.centre.z + Math.sin(a) * r), V(-Math.sin(a) * e.spin * 260 - Math.cos(a) * 80, 40 + Math.random() * 60, Math.cos(a) * e.spin * 260 - Math.sin(a) * 80), { life: 800, size: 26 + Math.random() * 22, colour: dust.clone().multiplyScalar(0.8), much: 0.5, drag: 1.2, rise: 60 })
-    }
+  private tornado(e: Effect, s: number, env: number, _rise: number, _dt: number, _now: number, _carried: Carried[] = []) {
+    const { from, end } = e.look
+    // Dust off the table, in the card's light.
+    const dust = c1.copy(e.ink).lerp(WHITE, 0.28).multiplyScalar(1.2)
+    this.books.tornado!.show(s - from, end - from, end - from + FADE_MS, e.centre, e.spin, dust, this.camera)
     this.lit(p1.copy(e.centre).setY(150), 1.5 * env, e.ink)
   }
 
@@ -1175,6 +1123,7 @@ export class Effects {
     }
     this.lamp.dispose()
     for (const w of this.whirls) w.dispose()
+    for (const b of Object.values(this.books)) b.dispose()
   }
 }
 

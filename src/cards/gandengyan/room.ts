@@ -389,7 +389,7 @@ export class GandengyanRoom {
     const table = buildSquareTable()
     this.scene.add(table, buildFloor())
     this.isPlain = !!o.still || matchMedia('(prefers-reduced-motion: reduce)').matches
-    this.fx = new Effects(this.scene, (table.children[0] as THREE.Mesh).material as THREE.Material)
+    this.fx = new Effects(this.scene, (table.children[0] as THREE.Mesh).material as THREE.Material, this.gl, this.camera)
     this.fx.shadowsOf(SHADOW_LAYER)
     this.cardGeo = cardGeometry()
     // Turned about the card's middle (its thickness), so a flip keeps it in place.
