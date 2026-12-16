@@ -26,6 +26,7 @@ import { compileFor, compilePart, quiet } from '@/shared/warm'
 import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, lavaLevel, readLevel, standing, turned } from './game'
 import { ALL_IN_S, Breakup, CRUMBLE_DEPTH, CRUMBLE_S, LOOSE_S, STONES, TORN_DEPTH, keepHaze, loadBreakup, loadPart } from './breakup'
 import { chosenSkin } from './chosen'
+import { Carpet } from './carpet'
 import { Dust, type DustKind } from './dust'
 import { LavaMaterial, lavaMaps } from './lava'
 import { LEVELS } from './levels'
@@ -35,7 +36,7 @@ import { Squeeze } from './portal'
 import type { Skin } from './skins'
 import { Spring } from './spring'
 import { type SurfaceKind, FBM_PERIOD, POINTS_PERIOD, fbmTexture, pointsTexture, prepare, surface, worldUV } from './textures'
-import { CONVEYOR_SUNK, carpetTop, conveyorTop, runBelts } from './tops'
+import { CONVEYOR_SUNK, conveyorTop, runBelts } from './tops'
 import { anycubeTuning as T } from './tuning'
 import { type World, WORLDS } from './worlds'
 
@@ -101,7 +102,7 @@ type Leg = { from: THREE.Vector3; to: THREE.Vector3; ms: number; kind: 'slide' |
 type Anim = { t0: number; ms: number; fn: (k: number) => void; then?: () => void }
 
 /** A column of the board, and what stands on it. */
-type Column = { cell: number; group: THREE.Group; body: THREE.Mesh; button?: THREE.Object3D; spring?: Spring; ring?: THREE.Mesh; y: number }
+type Column = { cell: number; group: THREE.Group; body: THREE.Mesh; button?: THREE.Object3D; spring?: Spring; carpet?: Carpet; ring?: THREE.Mesh; y: number }
 
 /** Uniformly faster over the first quarter, then on at that speed to a dead stop. */
 function slideEase(t: number) {
@@ -484,6 +485,8 @@ export class Stage {
   /** What is breaking up now: each, how to be rid of it. */
   private breaking = new Set<() => void>()
 
+  /** Where the head is from a carpet, worked out in (see stepCarpets). */
+  private overCarpet = new THREE.Vector3()
   /** The dust thrown up. */
   private dust: Dust
 
@@ -821,7 +824,10 @@ export class Stage {
       m.opacity = 1
     }
     this.head.position.copy(this.headOn(b.start))
-    for (const c of this.columns.values()) c.spring?.still()
+    for (const c of this.columns.values()) {
+      c.spring?.still()
+      c.carpet?.still()
+    }
     this.faceWay(this.towardCamera(), true)
     this.changing = false
     this.o.onBegin?.()
@@ -833,6 +839,7 @@ export class Stage {
     for (const c of this.columns.values()) {
       this.boardGroup.remove(c.group)
       c.group.traverse((o) => o instanceof THREE.Mesh && o.geometry.dispose())
+      c.carpet?.dispose()
     }
     this.columns.clear()
     const M = this.materials
@@ -871,7 +878,8 @@ export class Stage {
         }
         case 'brake':
           // A carpet: the cube stops on it.
-          group.add(carpetTop())
+          column.carpet = new Carpet()
+          group.add(column.carpet.group)
           break
         case 'spring':
           column.spring = new Spring(M.chrome)
@@ -2191,6 +2199,7 @@ export class Stage {
     if (this.legs.length || this.after) this.stepHead(now)
     this.stepShards(dt)
     this.stepSprings(dt)
+    this.stepCarpets(dt)
     this.stepDust(dt)
     this.idle(now, dt)
     this.frame(now)
@@ -2212,6 +2221,15 @@ export class Stage {
       })
     }
     this.dust.step(dt)
+  }
+
+  /** The carpets: their pile laid over by the head where it goes over them, and swinging back up behind it. */
+  private stepCarpets(dt: number) {
+    const on = this.head.visible && !this.pulling ? this.head.position : null
+    for (const c of this.columns.values()) {
+      if (!c.carpet) continue
+      c.carpet.step(dt, on && this.overCarpet.subVectors(on, c.group.position).setY(on.y - CUBE / 2 - c.group.position.y), CUBE / 2)
+    }
   }
 
   /** The springs: pressed by the head where it is over them, and thrown up as it leaves. */

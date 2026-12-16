@@ -1,12 +1,10 @@
-// What lies on some columns' tops: a conveyor (a rubber belt, its raised chevrons carried along its way) and a carpet
-// of long pile. Real shapes, lit as everything else is. All of one kind share their shapes and materials, and what
-// moves or stands in many layers is one drawing each: the graphics card moves the chevrons, and lays the pile.
+// What lies on some columns' tops: a conveyor, a rubber belt, its raised chevrons carried along its way. Real shapes,
+// lit as everything else is. All share their shapes and materials, and what moves is one drawing: the graphics card
+// moves the chevrons. (The carpet: carpet.ts.)
 
 import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-
-import { pileTexture } from './textures'
 
 // The conveyor, going +x, the column's top at y = 0 (mm): a band round a drum at either end, its chevrons carried
 // over the top, round the end drum, back underneath and up again at the other end.
@@ -148,91 +146,4 @@ export function conveyorTop() {
 /** The belts run on to `now` (ms). */
 export function runBelts(now: number) {
   belt.uBelt.value = ((now / 1000 / BELT_S) * RIDGES_APART) % LOOP
-}
-
-// The carpet: a low base, and its pile, many sheets one over another, each a little higher, showing the strands that
-// reach so high (mm).
-
-const PILE = { sheets: 16, high: 16, lean: 0.075, waves: 5, spread: 6 }
-const CARPET = { wide: 74, long: 86, base: 3, round: 10 }
-/** How much of a carpet the pile's picture covers (mm). */
-const PILE_SPAN = 86
-
-/** The pile's sheets as one shape, the highest first (what it hides is not drawn again under it); each corner its sheet's height in the pile (0–1). */
-function pileShape() {
-  return mergeGeometries(
-    Array.from({ length: PILE.sheets }, (_, i) => {
-      const at = 1 - i / PILE.sheets
-      const out = PILE.spread * (0.4 + at * 1.2 - at * at * 1.8)
-      const w = CARPET.wide + out
-      const d = CARPET.long + out
-      const r = CARPET.round
-      const g = new THREE.PlaneGeometry(w, d, 20, 20)
-      const p = g.attributes.position
-      const uv = g.attributes.uv
-      // (The strands leaning over the higher up, in waves, as pile lies this way and that.)
-      const lean = PILE.lean * at * at
-      for (let j = 0; j < p.count; j++) {
-        let x = p.getX(j)
-        let y = p.getY(j)
-        const ax = Math.abs(x) - (w / 2 - r)
-        const ay = Math.abs(y) - (d / 2 - r)
-        if (ax > 0 && ay > 0) {
-          const k = Math.max(ax, ay) / Math.hypot(ax, ay)
-          x = Math.sign(x) * (w / 2 - r + ax * k)
-          y = Math.sign(y) * (d / 2 - r + ay * k)
-        }
-        p.setXY(j, x, y)
-        const u = x / PILE_SPAN + 0.5
-        const v = y / PILE_SPAN + 0.5
-        uv.setXY(j, u + lean * (0.5 + Math.sin(v * PILE.waves * 2.1 + 1) * 0.6 + Math.sin(u * PILE.waves * 3.3) * 0.5), v + lean * (0.3 + Math.sin(u * PILE.waves * 1.9 + 2) * 0.7 + Math.sin(v * PILE.waves * 2.9 + 4) * 0.5))
-      }
-      g.setAttribute('aPile', new THREE.BufferAttribute(new Float32Array(p.count).fill(at), 1))
-      return g.rotateX(-Math.PI / 2).translate(0, CARPET.base + at * PILE.high, 0)
-    }),
-  )
-}
-
-const pile = { uPile: { value: null as THREE.Texture | null } }
-
-/** Only what of each sheet is strand, cut out (for the sheets drawn, and for their shadows). */
-function cutPile(sh: THREE.WebGLProgramParametersWithUniforms) {
-  Object.assign(sh.uniforms, pile)
-  sh.vertexShader = sh.vertexShader
-    .replace('#include <common>', '#include <common>\nattribute float aPile;\nvarying vec3 vPile;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvPile = vec3(uv, aPile);')
-  sh.fragmentShader = sh.fragmentShader
-    .replace('#include <common>', '#include <common>\nvarying vec3 vPile;\nuniform sampler2D uPile;')
-    .replace('#include <alphatest_fragment>', 'if (texture2D(uPile, vPile.xy).a < vPile.z * 0.94) discard;')
-}
-class PileMaterial extends THREE.MeshPhysicalMaterial {
-  override onBeforeCompile = cutPile
-}
-class PileShadow extends THREE.MeshDepthMaterial {
-  override onBeforeCompile = cutPile
-}
-
-function makeCarpet() {
-  // (Warm grey, the player's pick.)
-  const color = '#8a8279'
-  pile.uPile.value = pileTexture()
-  return {
-    base: new RoundedBoxGeometry(CARPET.wide, CARPET.base, CARPET.long, 2, 1.4).translate(0, CARPET.base / 2, 0),
-    pile: pileShape(),
-    ofBase: new THREE.MeshPhysicalMaterial({ color, roughness: 1 }),
-    ofPile: new PileMaterial({ color, roughness: 1, metalness: 0, sheen: 0.5, sheenRoughness: 0.7, sheenColor: color, normalMap: pileTexture(), shadowSide: THREE.DoubleSide }),
-    shadow: new PileShadow({ depthPacking: THREE.RGBADepthPacking }),
-  }
-}
-let carpet: ReturnType<typeof makeCarpet> | null = null
-
-/** A carpet of long pile, to lie on a column's top. */
-export function carpetTop() {
-  carpet ??= makeCarpet()
-  const group = new THREE.Group()
-  const base = new THREE.Mesh(carpet.base, carpet.ofBase)
-  const strands = new THREE.Mesh(carpet.pile, carpet.ofPile)
-  strands.customDepthMaterial = carpet.shadow
-  for (const o of [base, strands]) o.castShadow = o.receiveShadow = true
-  return group.add(base, strands)
 }
