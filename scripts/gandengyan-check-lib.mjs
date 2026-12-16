@@ -148,7 +148,9 @@ export async function open(view) {
   const page = await ctx.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e.stack ?? e).slice(0, 400)))
-  page.on('console', (m) => m.type() === 'error' && !/media\.wintery\.io|ERR_FAILED|due to access control/.test(m.text() + m.location().url) && errors.push(m.text().slice(0, 300)))
+  // (WebKit counts a WebGL context given back till its memory is freed, and says so as it frees the oldest: none in use is lost.)
+  const given = /too many active WebGL contexts|loseContext: context already lost/
+  page.on('console', (m) => m.type() === 'error' && !/media\.wintery\.io|ERR_FAILED|due to access control/.test(m.text() + m.location().url) && !(isWebKit && given.test(m.text())) && errors.push(m.text().slice(0, 300)))
   page.on('crash', () => errors.push('the page crashed'))
   await page.addInitScript(listen)
   await page.addInitScript(watch)

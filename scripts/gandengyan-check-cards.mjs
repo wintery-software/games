@@ -44,7 +44,10 @@ for (const view of views) {
         errors.length = 0
         const row = { view, speed, players: n, key, name, kind: vfx.kind }
         try {
-          await page.getByRole('button', { name, exact: true }).first().click()
+          const card = page.getByRole('button', { name, exact: true }).first()
+          // (In the middle of the list: WebKit on Linux draws the glass buttons over it again in every picture, under the window too.)
+          await card.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+          await card.click()
           await page.waitForFunction(() => window.__room?.compiled && window.__acts.length, null, { timeout: 60000 })
           const dialog = page.locator('[role=dialog]')
           const pick = (label) => dialog.getByRole('radio', { name: label, exact: true }).or(dialog.getByRole('tab', { name: label, exact: true })).first().click()
