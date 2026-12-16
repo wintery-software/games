@@ -28,7 +28,7 @@ import { chosenSkin } from './chosen'
 import { LavaMaterial, lavaMaps } from './lava'
 import type { Skin } from './skins'
 import { type SurfaceKind, FBM_PERIOD, POINTS_PERIOD, fbmTexture, pointsTexture, prepare, surface, worldUV } from './textures'
-import { carpetTop, conveyorTop, runBelts } from './tops'
+import { CONVEYOR_SUNK, carpetTop, conveyorTop, runBelts } from './tops'
 import { anycubeTuning as T } from './tuning'
 import { type World, WORLDS } from './worlds'
 
@@ -838,11 +838,13 @@ export class Stage {
       const t = b.tiles[cell]
       const top = this.columnTop(cell, h)
       // The column from its top down into what lies below; a column that can stand a step higher reaches a step further down.
-      const tall = top.y - FOOT_Y
-      const geo = worldUV(new RoundedBoxGeometry(CELL - GAP, tall, CELL - GAP, 2, ROUND_R), new THREE.Vector3(top.x, top.y - tall / 2, top.z))
+      // (Under a conveyor it ends a little lower, the belt standing clear of it.)
+      const sunk = t.kind === 'arrow' ? CONVEYOR_SUNK : 0
+      const tall = top.y - sunk - FOOT_Y
+      const geo = worldUV(new RoundedBoxGeometry(CELL - GAP, tall, CELL - GAP, 2, ROUND_R), new THREE.Vector3(top.x, top.y - sunk - tall / 2, top.z))
       const mat = t.kind === 'cracked' ? M.cracked : t.kind === 'gate' ? M.gate : t.kind === 'quake' ? M.quake : t.kind === 'brittle' ? M.brittle : M.column
       const body = new THREE.Mesh(geo, mat)
-      body.position.y = -tall / 2
+      body.position.y = -sunk - tall / 2
       body.castShadow = body.receiveShadow = true
       const group = new THREE.Group()
       group.position.copy(top)
