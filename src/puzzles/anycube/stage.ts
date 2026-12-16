@@ -30,6 +30,7 @@ import { LavaMaterial, lavaMaps } from './lava'
 import { LEVELS } from './levels'
 import { MOTES_LOOP_S, makeMotes } from './motes'
 import { Outline } from './outline'
+import { Squeeze } from './portal'
 import type { Skin } from './skins'
 import { Spring } from './spring'
 import { type SurfaceKind, FBM_PERIOD, POINTS_PERIOD, fbmTexture, pointsTexture, prepare, surface, worldUV } from './textures'
@@ -109,6 +110,9 @@ const easeOut = (t: number) => 1 - Math.pow(1 - t, 3)
 const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 /** How far over where it comes down a spring throws the head (cells). */
 const HOP_OVER = 0.6
+
+/** How long the head takes into one portal and out of the other. */
+const PORTAL_MS = 460
 
 /**
  * A spring's throw onto a top `up` cells higher: how long it takes, and where it is `t` (0–1) of the way on: how far across
@@ -433,6 +437,8 @@ export class Stage {
 
   // The head.
   private head = new THREE.Group()
+  private headShape = new RoundedBoxGeometry(CUBE, CUBE, CUBE, 3, ROUND_R)
+  private squeeze = new Squeeze(CUBE, ROUND_R)
   private headBody: THREE.Mesh<THREE.BufferGeometry, THREE.Material[]>
   private outline: Outline
   private faceOpen: HeadMaterial
@@ -551,7 +557,7 @@ export class Stage {
     this.faceOpen = open
     this.faceBlink = blink
     this.headMats = mats
-    this.headBody = new THREE.Mesh(new RoundedBoxGeometry(CUBE, CUBE, CUBE, 3, ROUND_R), this.headMats)
+    this.headBody = new THREE.Mesh(this.headShape, this.headMats)
     this.headBody.castShadow = this.headBody.receiveShadow = true
     this.head.add(this.headBody)
     this.outline = new Outline(this.headBody, CUBE)
@@ -741,6 +747,7 @@ export class Stage {
     this.after = null
     this.anims = []
     this.clearShards()
+    this.headBody.geometry = this.headShape
     this.urgency = 0
     // (A timed level's lava wells up from the deep as its time runs out.)
     if (b.tiles.some((t) => t.kind === 'brittle')) void this.readySmash()
@@ -1390,7 +1397,8 @@ export class Stage {
         case 'portal': {
           endRun()
           const to = this.headAt(s.x, s.z, s.y)
-          legs.push({ from, to, ms: 300, kind: 'portal', then: () => this.o.onSound?.('portal') })
+          ev(() => this.o.onSound?.('portal'))
+          legs.push({ from, to, ms: PORTAL_MS, kind: 'portal', then: () => this.squashOn(new THREE.Vector3(0, 1, 0), 0.16) })
           from = to
           return
         }
@@ -2006,16 +2014,10 @@ export class Stage {
           break
         }
         case 'portal':
-          // Down into the one, up out of the other.
-          if (t < 0.5) {
-            p.copy(leg.from)
-            this.head.scale.setScalar(Math.max(0.01, 1 - t * 2))
-            this.head.rotation.y = this.facing + t * 8
-          } else {
-            p.copy(leg.to)
-            this.head.scale.setScalar(Math.max(0.01, t * 2 - 1))
-            this.head.rotation.y = this.facing + (1 - t) * 8
-          }
+          // Drawn down into the one, faster and faster, and let up out of the other, slower and slower.
+          p.copy(t < 0.5 ? leg.from : leg.to)
+          this.headBody.geometry = this.squeeze.geometry
+          this.squeeze.bend((1 - Math.abs(t * 2 - 1)) ** 1.5)
           break
         case 'fall':
           // (Going down at once, as fast as it slid, and faster: not hanging over the edge as if flown off.)
@@ -2034,7 +2036,7 @@ export class Stage {
       if (t < 1) return
       this.legs.shift()
       this.legAt += leg.ms
-      if (leg.kind === 'portal') this.head.scale.setScalar(1)
+      if (leg.kind === 'portal') this.headBody.geometry = this.headShape
       if (leg.kind === 'fall') this.head.rotation.x = 0
       leg.then?.()
     }
@@ -2111,7 +2113,7 @@ export class Stage {
     const kind = this.legs[0]?.kind
     const foot = this.head.position.y - CUBE / 2
     const isUnderLava = this.lava !== null && this.lavaY > foot
-    return !this.won && !this.pulling && kind !== 'fall' && kind !== 'burn' && foot > -CELL && !isUnderLava
+    return !this.won && !this.pulling && kind !== 'fall' && kind !== 'burn' && kind !== 'portal' && foot > -CELL && !isUnderLava
   }
 
   /** What moves of itself: the head's blink, its turning to face its way, its squash; the black hole's disk; the water and the lava. */
@@ -2182,6 +2184,8 @@ export class Stage {
     for (const m of Object.values(this.materials)) m.dispose()
     this.lavaMaterial?.dispose()
     this.outline.dispose()
+    this.squeeze.dispose()
+    this.headShape.dispose()
     this.scene.environment?.dispose()
     this.pmrem.dispose()
     this.gl.dispose()
