@@ -98,11 +98,18 @@ function cutPile(sh: THREE.WebGLProgramParametersWithUniforms, u: Laid) {
     .replace('#include <alphatest_fragment>', 'if (texture2D(uPile, vPile.xy).a < vPile.z * 0.94) discard;')
 }
 class PileMaterial extends THREE.MeshPhysicalMaterial {
-  constructor(u: Laid, color: string) {
+  constructor(
+    private u: Laid,
+    color: string,
+  ) {
     super({ color, roughness: 1, metalness: 0, sheen: 0.5, sheenRoughness: 0.7, sheenColor: color, normalMap: u.uPile.value, shadowSide: THREE.DoubleSide })
     this.onBeforeCompile = (sh) => cutPile(sh, u)
   }
   override customProgramCacheKey = () => 'anycube-pile'
+  /** (The stage fades a copy of it where it stands before the black hole: the copy lies as it lies.) */
+  override clone() {
+    return new PileMaterial(this.u, COLOR).copy(this) as this
+  }
 }
 class PileShadow extends THREE.MeshDepthMaterial {
   constructor(u: Laid) {
