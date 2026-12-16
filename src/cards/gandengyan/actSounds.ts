@@ -5,7 +5,7 @@ import { bombSound, cardEffectSound, loadCardSounds, minionDieSound, minionHitSo
 import { ALARM_MS, BOMB_LAND_MS, LAID_MS, STAR_MS, type Act } from './acts'
 import type { TableEvent } from './game'
 import { ALL_RULES } from './ability'
-import { SKILL_KEYS, SKILLS } from './skills'
+import { SKILL_KEYS, SKILLS, type SkillKey } from './skills'
 import type { VfxKind } from './vfx'
 
 /** How far into its recording each kind's blow is (ms): it comes with the effect's first step. A minion's too, as it lands. */
@@ -14,6 +14,14 @@ const LAND_LEAD = 140
 /** The chimes of a trap's crystal are heard this long into their recording; the stone is at its brightest this long after it starts to light (ms). */
 const CHIME_MS = 97
 const LIT_MS = 60
+
+/**
+ * The cards with an effect recording of their own (sounds/cards/gandengyan/<key>.mp3), heard in place of their kind's,
+ * its blow where the kind's is. Every card is to have one (the user's ear: no two cards sound alike).
+ */
+const OWN_SOUNDS: ReadonlySet<SkillKey> = new Set<SkillKey>(['stalker', 'shadowWalker', 'shadowShift'])
+loadCardSounds([...OWN_SOUNDS])
+const effectSound = (skill: SkillKey, kind: VfxKind, inMs: number) => (OWN_SOUNDS.has(skill) ? cardEffectSound(skill, inMs) : vfxSound(kind, inMs))
 
 // A paradox's own recordings: its book (opened, riffled, shut, fallen in), and each star it parts into (setting out, landing),
 // one for each rule it puts in force.
@@ -34,7 +42,7 @@ export function actSound(a: Act, still: boolean, rate = 1) {
   if (a.show && !a.isTrap) {
     if (a.show.leave === 'land') minionLandSound(at(a.show.gone) - (still ? 0 : LAND_LEAD))
     // A card with nothing to draw on the table (a rule laid down): its kind's recording all the same, as it goes.
-    else if (!a.look && a.show.skill) vfxSound(SKILLS[a.show.skill].vfx.kind, at(a.show.leaves))
+    else if (!a.look && a.show.skill) effectSound(a.show.skill, SKILLS[a.show.skill].vfx.kind, at(a.show.leaves))
   }
   if (a.isLaid) {
     trapSetSound(at(LAID_MS.pop))
@@ -48,7 +56,7 @@ export function actSound(a: Act, still: boolean, rate = 1) {
     lands.forEach((land, i) => cardEffectSound(`${look.skill}-star-${i + 1}`, at(land - STAR_MS.flight)))
   }
   // Each other effect in its kind's recording, its blow with the effect's.
-  else if (a.look) vfxSound(a.look.vfx.kind, Math.max(at(a.look.from - 250), at(a.look.first) - VFX_BLOW_MS[a.look.vfx.kind]))
+  else if (a.look) effectSound(a.look.skill, a.look.vfx.kind, Math.max(at(a.look.from - 250), at(a.look.first) - VFX_BLOW_MS[a.look.vfx.kind]))
 }
 
 /** A step's sound, as it is played: a trap laid or sprung, a bomb landing, a minion struck or gone. */
