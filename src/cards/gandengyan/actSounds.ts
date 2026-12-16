@@ -23,7 +23,7 @@ const OWN_SOUNDS: ReadonlySet<SkillKey> = new Set<SkillKey>([
   'stalker', 'shadowWalker', 'shadowShift', 'lawBreak', 'absoluteDefense', 'abyssLord', 'arcaneBlast', 'compositeCurse',
   'cursedPuppet', 'deathTrap', 'doomsday', 'doubleCurse', 'echoGolem', 'evenCurse', 'ironGuard', 'mirror',
   'oddCurse', 'overload', 'primeCurse', 'royalCurse', 'runCurse', 'sacrifice', 'scavenger', 'selfDestructMech',
-  'singleCurse', 'snipe', 'soulSwap', 'trueSight', 'wraith',
+  'singleCurse', 'snipe', 'soulSwap', 'trueSight', 'wraith', 'absoluteZero',
 ])
 loadCardSounds([...OWN_SOUNDS])
 const effectSound = (skill: SkillKey, kind: VfxKind, inMs: number) => (OWN_SOUNDS.has(skill) ? cardEffectSound(skill, inMs) : vfxSound(kind, inMs))
