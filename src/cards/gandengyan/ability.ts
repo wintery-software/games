@@ -3,7 +3,7 @@
 // parts, never a card, so a new card is a new line of data. A new kind of effect is a new verb here, done by the
 // table for every card that names it. The card's text is written from its parts, in the terms of skills.ts.
 
-/** When it acts: as it is cast (a spell), at each trick's end, as its player's turn starts, as it dies (遗言), when its condition holds, or all the while it stands. */
+/** When it acts: as it is cast (a spell), before its player's turn or after it, as it dies (遗言), when its condition holds, or all the while it stands. */
 export type Timing = 'cast' | 'turnStart' | 'turnEnd' | 'lastWords' | 'when' | 'always'
 
 /** Whom: 下家, 上家, 任一对手 (in a condition), 所有对手, 所有玩家, 你, 其 (the player the condition named). */
@@ -22,7 +22,7 @@ export type Condition = { who: 'next' | 'prev' | 'anyOpponent' | 'you'; test: Te
 /**
  * What the table can do, for any card:
  * - to players: draw, throw away their lowest playing cards, miss a turn, take cards handed them at random,
- *   have their minions struck or destroyed, their traps turned up, swap hands, draw nothing at the trick's end;
+ *   have their minions struck or destroyed, their traps turned up, swap hands, draw nothing in their next 摸牌阶段;
  * - to the table: turn the order of play round (passHands: every hand handed on);
  * - rules, in force for the turn (or, lasting, till the caster's next): 法则崩坏's leeway, the paradoxes';
  * - a minion's standing: it takes the strikes for the others (guard);

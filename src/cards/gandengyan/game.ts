@@ -20,7 +20,7 @@
 // have. A seat whose chips are null (a robot's) has no end of them.
 //
 // What a skill card does is data (skills.ts, in the parts of ability.ts), and the table carries out the parts:
-// when they act (cast, a trick's end, a turn's start, a minion's death, a play or a pass that meets a condition),
+// when they act (cast, before a turn, after a turn, a minion's death, a play or a pass that meets a condition),
 // whom they reach and what they do. No card has a line of its own here; a new effect is a new verb, done for
 // every card that names it.
 //
@@ -236,7 +236,7 @@ export function readings(cards: readonly Pick<Card, 'rank'>[]): Combo[] {
 /**
  * The rules in force: a play beats another by being any higher one of its kind (`isLoose`), or one lower, not
  * higher (`isInverted`); a play's points read odd for even (`isParitySwapped`), its number of cards odd for even
- * (`isCountSwapped`); at a trick's end only its winner draws, so many (`winnerDraws`).
+ * (`isCountSwapped`); only a trick's winner draws, so many, in their next 摸牌阶段 (`winnerDraws`).
  */
 export type Rule = { isLoose?: boolean; isInverted?: boolean; isParitySwapped?: boolean; isCountSwapped?: boolean; winnerDraws?: number }
 
