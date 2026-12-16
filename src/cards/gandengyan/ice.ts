@@ -9,7 +9,7 @@
 
 import * as THREE from 'three'
 
-import { FILMS, FPS, fileOf, Reel } from './film'
+import { bring, FILMS, FPS, fileOf, Reel } from './film'
 
 /** The film's (ice.py): what it takes in (in a hand's height: from side to side, and from how far under the hand's foot to how far up), half the hand's width, and how long the ice takes to be whole (ms). */
 const SPAN = 4.4
@@ -153,9 +153,9 @@ export class Ice {
   }
 
   fetch() {
-    void fileOf('ice', 'tall')
-    void fileOf('rime', 'tall')
-    void fileOf('chill', 'tall')
+    bring('ice', 'tall')
+    bring('rime', 'tall')
+    bring('chill', 'tall')
   }
 
   private take(t0: number, at: number): Take {

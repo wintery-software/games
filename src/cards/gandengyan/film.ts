@@ -10,14 +10,16 @@ import * as THREE from 'three'
 
 export const FPS = 60
 /** How steeply the cameras it is filmed by look down on the table (degrees): an upright phone's, and a lower one's. */
-const ELEVATION = { tall: 69, low: 48 }
-type View = keyof typeof ELEVATION
+export const ELEVATION = { tall: 69, low: 48 }
+export type View = keyof typeof ELEVATION
+/** The one nearest to a camera this steep (rad). */
+export const viewOf = (steep: number): View => (THREE.MathUtils.radToDeg(steep) > (ELEVATION.tall + ELEVATION.low) / 2 ? 'tall' : 'low')
 
 /** What was filmed: see vfx/gandengyan/<name>.py. */
 type Filmed = {
   /** By a camera for each way the table is looked at, or by one for all. */
   isByView: boolean
-  /** The picture's width where the thing is (mm), how many times as wide as high, and how high over the baize its middle is (mm). */
+  /** The picture's width where the thing is (mm), how many times as wide as high, and how high over the baize its middle is (mm; a storm's, up the picture from its foot). */
   span: number
   ratio: number
   high: number
@@ -25,6 +27,24 @@ type Filmed = {
 }
 export const FILMS = {
   dust: { isByView: true, span: 380, ratio: 1, high: 14, frames: 126 },
+  // (See storm.ts.)
+  tornado: { isByView: true, span: 960, ratio: 800 / 1000, high: 262, frames: 162 },
+  // (See cast.ts.)
+  arc: { isByView: true, span: 340, ratio: 640 / 704, high: 30, frames: 112 },
+  /** (As long as its way. It goes round: its end is its start.) */
+  bolt: { isByView: false, span: 112, ratio: 1280 / 400, high: 0, frames: 72 },
+  blast: { isByView: true, span: 520, ratio: 640 / 704, high: 90, frames: 132 },
+  clock: { isByView: true, span: 250, ratio: 1, high: 20, frames: 138 },
+  curse: { isByView: true, span: 320, ratio: 640 / 704, high: 42, frames: 162 },
+  eye: { isByView: true, span: 380, ratio: 880 / 800, high: 35, frames: 122 },
+  murk: { isByView: true, span: 320, ratio: 640 / 704, high: 30, frames: 144 },
+  pyre: { isByView: true, span: 260, ratio: 640 / 704, high: 35, frames: 132 },
+  rift: { isByView: true, span: 340, ratio: 640 / 704, high: 40, frames: 124 },
+  shaft: { isByView: true, span: 340, ratio: 640 / 704, high: 75, frames: 120 },
+  /** (1: as wide as it is at its head. It goes round: its end is its start.) */
+  trail: { isByView: false, span: 5, ratio: 800 / 320, high: 0, frames: 72 },
+  meteor: { isByView: false, span: 5, ratio: 1000 / 400, high: 0, frames: 72 },
+  ward: { isByView: true, span: 340, ratio: 640 / 704, high: 40, frames: 104 },
   // (As large as the hand it is on: see ice.ts.)
   ice: { isByView: false, span: 387, ratio: 1440 / 632, high: 0, frames: 204 },
   /** (It goes round: its end is its start.) */
@@ -82,6 +102,12 @@ export function fileOf(name: FilmName, view: View) {
     files.set(url, file)
   }
   return file
+}
+
+let bringing: Promise<unknown> = Promise.resolve()
+/** A film brought to this device for later: one at a time, the rest of the page before them; one that is wanted now waits for none (fileOf). */
+export function bring(name: FilmName, view: View) {
+  bringing = bringing.then(() => fileOf(name, view))
 }
 
 /** So many pictures opened ahead: few, as a phone's decoder has room for few. */
@@ -204,7 +230,8 @@ export class Reel {
   }
 }
 
-const VERT = /* glsl */ `
+/** A plane that faces the lens. */
+export const PLANE_VERT = /* glsl */ `
 uniform float depthAt;
 varying vec2 vAt;
 void main() {
@@ -250,7 +277,7 @@ export class Film {
     this.mesh = new THREE.Mesh(
       new THREE.PlaneGeometry(1, 1),
       new THREE.ShaderMaterial({
-        vertexShader: VERT,
+        vertexShader: PLANE_VERT,
         fragmentShader: FRAG,
         uniforms: { was: { value: none }, next: { value: none }, on: { value: 0 }, flip: { value: 0 }, much: { value: 0 }, light: { value: new THREE.Color(1, 1, 1) }, depthAt: { value: depthAt } },
         transparent: true,
@@ -271,18 +298,14 @@ export class Film {
     return (this.filmed.frames / FPS) * 1000
   }
 
-  private viewOf(steep: number): View {
-    return THREE.MathUtils.radToDeg(steep) > (ELEVATION.tall + ELEVATION.low) / 2 ? 'tall' : 'low'
-  }
-
   /** Brought to this device, not yet opened. */
   fetch(steep: number) {
-    void fileOf(this.name, this.viewOf(steep))
+    bring(this.name, viewOf(steep))
   }
 
   /** Its first pictures opened, for a camera this steep (rad). */
   load(steep: number) {
-    const view = this.viewOf(steep)
+    const view = viewOf(steep)
     if (view === this.view) return
     this.view = view
     void this.reel.load(fileOf(this.name, view))
@@ -415,7 +438,7 @@ export class Book {
   }
 
   fetch() {
-    void fileOf(this.name, 'tall')
+    bring(this.name, 'tall')
   }
 
   load() {

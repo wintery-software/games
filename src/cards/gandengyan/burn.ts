@@ -9,7 +9,7 @@ import * as THREE from 'three'
 
 import { CARD_H, CARD_W } from '../art'
 import { CARD_T, FaceLayersMaterial } from '../props'
-import { FILMS, FPS, fileOf, Reel } from './film'
+import { bring, FILMS, FPS, fileOf, Reel } from './film'
 
 /** What the films take in (burn.py), in a card's height: from side to side, and from how far under its middle. */
 const SPAN = 1.26
@@ -241,8 +241,8 @@ export class Burning {
   }
 
   fetch() {
-    void fileOf('burn-up', 'tall')
-    void fileOf('burn-flat', 'tall')
+    bring('burn-up', 'tall')
+    bring('burn-flat', 'tall')
   }
 
   private filmFor(at: { p: THREE.Vector3; q: THREE.Quaternion }): FilmOfIt {

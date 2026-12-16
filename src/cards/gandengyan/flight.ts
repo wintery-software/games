@@ -31,6 +31,8 @@ export type Flight = {
   side: 1 | -1
   /** What a whirl goes round (y: the baize). */
   axis: THREE.Vector3
+  /** How far that leans, for each mm up (across the baize). */
+  lean?: THREE.Vector3
   /** Which way round. */
   spin: 1 | -1
   /** A slam's: how strong (see bombPower). */
@@ -74,7 +76,9 @@ export function flyAt(f: Flight, a: Pose, b: Pose, t: number, out: THREE.Vector3
     const round = way * k
     const core = 64 + 74 * f.seed
     const r = THREE.MathUtils.lerp(THREE.MathUtils.lerp(Math.hypot(ax, az), core, smooth(u / 0.5)), Math.hypot(bx, bz), smooth((u - 0.5) / 0.5))
-    p.set(f.axis.x + r * Math.cos(from + round), THREE.MathUtils.lerp(a.p.y, b.p.y, k) + (90 + 190 * f.seed) * held, f.axis.z + r * Math.sin(from + round))
+    const high = (90 + 190 * f.seed) * held
+    p.set(f.axis.x + r * Math.cos(from + round), THREE.MathUtils.lerp(a.p.y, b.p.y, k) + high, f.axis.z + r * Math.sin(from + round))
+    if (f.lean) p.addScaledVector(f.lean, high)
     // Turned with its way round; and over itself once, as it goes.
     const end = new THREE.Quaternion().setFromAxisAngle(UP, way).multiply(b.q)
     q.setFromAxisAngle(UP, -round).multiply(new THREE.Quaternion().slerpQuaternions(a.q, end, k))

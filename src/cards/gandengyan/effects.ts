@@ -1,20 +1,21 @@
 // The skill cards' effects on the gan deng yan table (vfx.ts), and a bomb's: one of each kind, sized by its strength and
-// in its colour, the same for every card that names it. They are things in the scene: ice is filmed beforehand (ice.ts),
-// smoke and the whirlwind's dust are lit by it, a chain is metal; fire, lightning and a sigil's lines give off light of
-// their own, and one lamp goes with them, where they are, that lights the table and has it cast shadows. Nothing is
-// painted: no glow, no shadow.
+// in its colour, the same for every card that names it. Nearly all of it is filmed beforehand (vfx/gandengyan), by its own light
+// and by the room's, and stands in the scene where it is: what is cast on the table or over it (cast.ts), a storm, ice, a book.
+// A chain is metal; and one lamp goes with them, where they are, that lights the table and has it cast shadows.
+// Nothing is painted: no glow, no shadow.
 //
-// The shapes are a few instanced meshes, filled anew for each picture by whatever effects are on (Pool), so a picture
-// costs the same few drawings however much goes on in it. With none on, they are hidden, and the lamp too.
+// What is not filmed is a few instanced meshes, filled anew for each picture by whatever effects are on (Pool). With none
+// on, they are hidden, and the lamp too.
 
 import * as THREE from 'three'
 
 import { FELT } from '../squareTable'
 import { STAR_MS, WAVE_SPEED, type Look } from './acts'
+import { Blasts, Bolts, Cast, Trails, type Place } from './cast'
 import { Book, Film } from './film'
-import { Flipbook } from './flipbook'
 import { smooth } from './flight'
 import { Ice, type HandAt } from './ice'
+import { Storm, STORM_GONE_MS } from './storm'
 import type { VfxKind } from './vfx'
 import { Whirl } from './whirl'
 
@@ -59,7 +60,7 @@ export type Stage = {
 export type Star = { at: number; to: () => THREE.Vector3; colour: string }
 
 /** A card an effect carries, now. */
-export type Carried = { p: THREE.Vector3; q: THREE.Quaternion; t: number }
+export type Carried = { id: number; p: THREE.Vector3; q: THREE.Quaternion; t: number }
 
 // The shapes.
 
@@ -71,24 +72,18 @@ const c0 = new THREE.Color()
 /** Many of one shape: filled for each picture, from none. */
 class Pool {
   mesh: THREE.InstancedMesh
-  private soft: THREE.InstancedBufferAttribute | null = null
   n = 0
 
   constructor(
     geo: THREE.BufferGeometry,
     mat: THREE.Material,
     readonly most: number,
-    o: { solid?: boolean; soft?: boolean; order?: number } = {},
+    isSolid = false,
   ) {
-    if (o.soft) {
-      this.soft = new THREE.InstancedBufferAttribute(new Float32Array(most * 2), 2)
-      geo.setAttribute('puff', this.soft)
-    }
     this.mesh = new THREE.InstancedMesh(geo, mat, most)
     this.mesh.setColorAt(0, c0.set('#ffffff'))
     this.mesh.frustumCulled = false
-    this.mesh.castShadow = this.mesh.receiveShadow = !!o.solid
-    this.mesh.renderOrder = o.order ?? 0
+    this.mesh.castShadow = this.mesh.receiveShadow = isSolid
     this.mesh.count = 0
   }
 
@@ -96,12 +91,10 @@ class Pool {
     this.n = 0
   }
 
-  /** One more of it. `soft`: how much of it there is (0 to 1), and its own number. */
-  put(p: THREE.Vector3, q: THREE.Quaternion, sx: number, sy: number, sz: number, colour: THREE.Color, soft = 1, seed = 0) {
+  put(p: THREE.Vector3, q: THREE.Quaternion, sx: number, sy: number, sz: number, colour: THREE.Color) {
     if (this.n >= this.most || sx <= 0 || sy <= 0 || sz <= 0) return
     this.mesh.setMatrixAt(this.n, m4.compose(p, q, s0.set(sx, sy, sz)))
     this.mesh.setColorAt(this.n, colour)
-    this.soft?.setXY(this.n, soft, seed)
     this.n++
   }
 
@@ -112,74 +105,7 @@ class Pool {
     if (!this.n) return
     mesh.instanceMatrix.needsUpdate = true
     mesh.instanceColor!.needsUpdate = true
-    if (this.soft) this.soft.needsUpdate = true
   }
-}
-
-const NOISE = /* glsl */ `
-  float fxHash( vec3 p ) { p = fract( p * 0.3183099 + 0.1 ); p *= 17.0; return fract( p.x * p.y * p.z * ( p.x + p.y + p.z ) ); }
-  float fxNoise( vec3 x ) {
-    vec3 i = floor( x ), f = fract( x );
-    f = f * f * ( 3.0 - 2.0 * f );
-    return mix( mix( mix( fxHash( i ), fxHash( i + vec3( 1, 0, 0 ) ), f.x ), mix( fxHash( i + vec3( 0, 1, 0 ) ), fxHash( i + vec3( 1, 1, 0 ) ), f.x ), f.y ),
-      mix( mix( fxHash( i + vec3( 0, 0, 1 ) ), fxHash( i + vec3( 1, 0, 1 ) ), f.x ), mix( fxHash( i + vec3( 0, 1, 1 ) ), fxHash( i + vec3( 1, 1, 1 ) ), f.x ), f.y ), f.z );
-  }`
-
-/**
- * A ball of something with no edge, smoke or flame: as much of it in the way as the eye looks through (most at its
- * middle), eaten into by turbulence that goes up through it, and none of it under the baize.
- */
-function gaseous<M extends THREE.Material>(mat: M, time: { value: number }, isHot: boolean) {
-  mat.transparent = true
-  mat.depthWrite = false
-  mat.onBeforeCompile = (shader) => {
-    shader.uniforms.fxTime = time
-    shader.vertexShader = shader.vertexShader
-      .replace('void main() {', 'attribute vec2 puff;\nvarying vec2 vPuff;\nvarying vec3 vBall, vFacing, vTo;\nvarying float vOver;\nvoid main() {')
-      .replace(
-        '#include <project_vertex>',
-        `#include <project_vertex>
-        vPuff = puff;
-        vBall = position;
-        vFacing = normalMatrix * ( mat3( instanceMatrix ) * normal );
-        vTo = - mvPosition.xyz;
-        vOver = ( instanceMatrix * vec4( position, 1.0 ) ).y;`,
-      )
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', `uniform float fxTime;\nvarying vec2 vPuff;\nvarying vec3 vBall, vFacing, vTo;\nvarying float vOver;\n${NOISE}\nvoid main() {`).replace(
-      '#include <color_fragment>',
-      `#include <color_fragment>
-      float through = abs( dot( normalize( vFacing ), normalize( vTo ) ) );
-      vec3 at = vBall * 1.9 + vec3( vPuff.y * 19.0, vPuff.y * 7.0 - fxTime * ${isHot ? '2.6' : '0.7'}, vPuff.y * 31.0 );
-      float eaten = fxNoise( at ) * 0.65 + fxNoise( at * 2.3 ) * 0.35;
-      float much = smoothstep( 0.0, 1.0, through * 1.5 - 0.35 - eaten * ${isHot ? '0.95' : '0.7'} );
-      diffuseColor.a *= much * vPuff.x * smoothstep( 0.0, 16.0, vOver );
-      ${isHot ? 'diffuseColor.rgb *= 0.35 + 1.9 * much * much;' : ''}
-      if ( diffuseColor.a < 0.004 ) discard;`,
-    )
-  }
-  mat.customProgramCacheKey = () => `gaseous-${isHot}`
-  return mat
-}
-
-/** An ice crystal, its foot at 0 and its tip at 1: six flat sides. */
-function crystal() {
-  const g = new THREE.LatheGeometry([new THREE.Vector2(0.82, -0.1), new THREE.Vector2(1, 0.35), new THREE.Vector2(0.72, 0.72), new THREE.Vector2(0, 1)], 6).toNonIndexed()
-  g.computeVertexNormals()
-  return g
-}
-
-function rock() {
-  const g = new THREE.IcosahedronGeometry(1, 2)
-  const p = g.getAttribute('position')
-  const v = V()
-  for (let i = 0; i < p.count; i++) {
-    v.fromBufferAttribute(p, i)
-    // (By where the corner is, so the faces that share it stay together.)
-    v.multiplyScalar(0.78 + 0.34 * chance(Math.round(v.x * 50) * 3 + Math.round(v.y * 50) * 7 + Math.round(v.z * 50) * 13))
-    p.setXYZ(i, v.x, v.y, v.z)
-  }
-  g.computeVertexNormals()
-  return g
 }
 
 /** A colour's light: its brightest part `k` times white (a colour too dark to give off any, a cold grey's). */
@@ -190,12 +116,37 @@ function light(colour: string, k: number, white = 0.1) {
   return c.lerp(WHITE, white).multiplyScalar(k)
 }
 const WHITE = new THREE.Color(1, 1, 1)
+const IRIS = new THREE.Color(0.2, 0.62, 1)
+const iris = new THREE.Color()
 /** A flame's hottest, as a colour of light. */
 const FLAME_HEART = new THREE.Color(1, 0.42, 0.08)
 
-type Mote = { pool: 'spark' | 'smoke' | 'flame'; p: THREE.Vector3; v: THREE.Vector3; t0: number; life: number; size: number; grow: number; drag: number; rise: number; colour: THREE.Color; much: number; seed: number }
+/** A spark. */
+type Mote = { p: THREE.Vector3; v: THREE.Vector3; t0: number; life: number; size: number; drag: number; rise: number; colour: THREE.Color; }
 
-type Effect = Stage & { t0: number; seed: number; hit: number; due: number; lines: THREE.Color; ink: THREE.Color; glow: THREE.Color }
+type Effect = Stage & { t0: number; seed: number; hit: number; due: number; lines: THREE.Color; ink: THREE.Color }
+
+/** What is cast, by what the card does (cast.ts). */
+const THINGS = ['arc', 'clock', 'curse', 'eye', 'murk', 'pyre', 'rift', 'shaft', 'ward'] as const
+type Thing = (typeof THINGS)[number]
+const CAST_OF: Partial<Record<VfxKind, (look: Look) => Thing[]>> = {
+  curse: () => ['curse'],
+  fire: ({ doing, verb }) => (doing === 'burn' || doing === 'strike' || verb === 'damage' ? [] : ['pyre']),
+  light: ({ verb }) => (verb === 'guard' || verb === 'cancelPlay' || verb === 'reflect' ? ['ward'] : verb === 'leeway' ? ['rift'] : verb === 'removeTraps' ? ['eye', 'shaft'] : ['shaft']),
+  lightning: () => ['arc'],
+  shadow: () => ['murk'],
+  time: () => ['clock'],
+}
+const castsOf = (look: Look) => CAST_OF[look.vfx.kind]?.(look) ?? []
+/** Whether something streams off what it has flying. */
+const hasTrails = ({ vfx, doing }: Look) => (vfx.kind === 'fire' && doing === 'carry') || (vfx.kind === 'shadow' && doing === 'carry')
+
+/** Whether rocks fall on those it strikes. */
+const hasRocks = ({ vfx, doing, verb }: Look) => vfx.kind === 'fire' && doing === 'strike' && verb === 'destroy'
+/** A rock's fall (ms), how large it is (mm to a metre of its film: some 80 across), and where it comes from, over where it lands (mm). */
+const FALL_MS = 680
+const ROCK_SIZE = 108
+const ROCK_FROM = new THREE.Vector3(250, 900, -380)
 
 type Shock = { t0: number; at: THREE.Vector3; k: number; isBomb: boolean; isLanded: boolean }
 
@@ -205,6 +156,10 @@ const WAVE_WIDE = 46
 const TREMBLE_MS = 1700
 /** A stronger one's swell is wider, goes farther before it dies, and what it shook trembles for longer. */
 const wideOf = (s: Shock) => WAVE_WIDE * Math.max(1, 1 + 0.3 * (s.k - 1))
+/** How high its swell is, so far out (mm). */
+const highOf = (s: Shock, r: number) => s.k * WAVE_HIGH * Math.exp(-r / (620 * Math.max(1, s.k))) * smooth(r / 40)
+/** A card's corner from its middle (mm). */
+const CARD_REACH = 54
 const tremblesFor = (s: Shock) => TREMBLE_MS * Math.max(1, 1 + 0.35 * (s.k - 1))
 
 export class Effects {
@@ -212,18 +167,19 @@ export class Effects {
   private solid = new THREE.Group()
   private air = new THREE.Group()
   private lamp = new THREE.PointLight('#ffffff', 0, 0, 2)
-  private time = { value: 0 }
   private spark: Pool
-  private rod: Pool
-  private smoke: Pool
-  private flame: Pool
-  private ice: Pool
   private link: Pool
-  private stone: Pool
-  private limb: Pool
-  private pane: Pool
-  /** Those simulated beforehand. */
-  private books: Partial<Record<VfxKind, Flipbook>>
+  private storm: Storm
+  /** What a card casts, filmed. */
+  private casts: Record<Thing, Cast>
+  /** What goes off: bombs, blasts, rocks. */
+  private blasts: Blasts
+  private bolts: Bolts
+  private trails: Trails
+  /** Burning rocks, each at the head of its fire. */
+  private rocks: Trails
+  /** Where each thing with a trail was, and the way it flies (as fast as it does, mm a second). */
+  private ways = new Map<number, { p: THREE.Vector3; v: THREE.Vector3; now: number }>()
   /** The sand and dust a minion drives out from under it as it lands (one at a time: the last). */
   private dust: Film
   /** A paradox's book, and the one that holds them all. */
@@ -256,17 +212,14 @@ export class Effects {
     private camera: THREE.Camera,
   ) {
     const basic = () => new THREE.MeshBasicMaterial({ color: '#ffffff' })
-    const ball = () => new THREE.IcosahedronGeometry(1, 3)
     this.spark = new Pool(new THREE.OctahedronGeometry(1), basic(), 420)
-    this.rod = new Pool(new THREE.CylinderGeometry(1, 1, 1, 6), basic(), 900)
-    this.smoke = new Pool(ball(), gaseous(new THREE.MeshLambertMaterial(), this.time, false), 110, { soft: true, order: 20 })
-    this.flame = new Pool(ball(), gaseous(new THREE.MeshBasicMaterial(), this.time, true), 130, { soft: true, order: 21 })
-    this.ice = new Pool(crystal(), new THREE.MeshPhysicalMaterial({ roughness: 0.12, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 2.4, transparent: true, opacity: 0.86, specularIntensity: 1 }), 190, { solid: true })
-    this.link = new Pool(new THREE.TorusGeometry(1, 0.27, 7, 14), new THREE.MeshStandardMaterial({ metalness: 0.85, roughness: 0.34, envMapIntensity: 2.5 }), 110, { solid: true })
-    this.stone = new Pool(rock(), new THREE.MeshStandardMaterial({ roughness: 0.95, emissive: '#ff4a12', emissiveIntensity: 0.35 }), 60, { solid: true })
-    this.limb = new Pool(new THREE.CapsuleGeometry(1, 1, 5, 10).translate(0, 0.5, 0), new THREE.MeshPhysicalMaterial({ roughness: 0.6, sheen: 1, sheenRoughness: 0.4, sheenColor: '#8b5cf6' }), 40, { solid: true })
-    this.pane = new Pool(new THREE.CylinderGeometry(1, 1, 1, 6).rotateX(Math.PI / 2), new THREE.MeshPhysicalMaterial({ roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 3, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }), 6, { order: 10 })
-    this.books = { tornado: new Flipbook('tornado', gl) }
+    this.link = new Pool(new THREE.TorusGeometry(1, 0.27, 7, 14), new THREE.MeshStandardMaterial({ metalness: 0.85, roughness: 0.34, envMapIntensity: 2.5 }), 110, true)
+    this.storm = new Storm(gl)
+    this.casts = Object.fromEntries(THINGS.map((k) => [k, new Cast(k, gl)])) as Record<Thing, Cast>
+    this.bolts = new Bolts(gl)
+    this.trails = new Trails(gl)
+    this.rocks = new Trails(gl, 'meteor')
+    this.blasts = new Blasts(gl)
     this.dust = new Film('dust', gl)
     this.frost = new Ice(gl)
     this.book = new Book('paradox', gl)
@@ -275,8 +228,8 @@ export class Effects {
     this.wave.receiveShadow = true
     this.wave.frustumCulled = false
     this.wave.visible = false
-    this.solid.add(this.ice.mesh, this.link.mesh, this.stone.mesh, this.limb.mesh, this.wave)
-    this.air.add(this.spark.mesh, this.rod.mesh, this.smoke.mesh, this.flame.mesh, this.pane.mesh, ...this.whirls.map((w) => w.mesh), ...Object.values(this.books).map((b) => b.group), this.dust.mesh, this.frost.group, this.book.mesh, this.bookOfAll.mesh)
+    this.solid.add(this.link.mesh, this.wave)
+    this.air.add(this.spark.mesh, ...this.whirls.map((w) => w.mesh), this.storm.group, ...Object.values(this.casts).map((c) => c.group), this.blasts.group, this.bolts.mesh, this.trails.mesh, this.rocks.mesh, this.dust.mesh, this.frost.group, this.book.mesh, this.bookOfAll.mesh)
     for (const p of this.pools) p.mesh.visible = false
     this.lamp.castShadow = true
     this.lamp.shadow.mapSize.set(512, 512)
@@ -297,7 +250,7 @@ export class Effects {
   }
 
   private get pools() {
-    return [this.spark, this.rod, this.smoke, this.flame, this.ice, this.link, this.stone, this.limb, this.pane]
+    return [this.spark, this.link]
   }
 
   /** The layers the lamp's shadows are of, besides the scene's own (see room.ts, SHADOW_LAYER). */
@@ -310,11 +263,16 @@ export class Effects {
   warm(compile: () => void) {
     if (this.isWarm) return
     this.isWarm = true
-    const shown = [...this.pools.map((p) => p.mesh), ...Object.values(this.books).flatMap((b) => b.group.children), this.dust.mesh, ...this.frost.warm, this.book.mesh, this.bookOfAll.mesh, this.wave, ...this.whirls.map((w) => w.mesh)]
+    const shown = [...this.pools.map((p) => p.mesh), ...this.storm.group.children, ...Object.values(this.casts).flatMap((c) => c.group.children), ...this.blasts.meshes, this.bolts.mesh, this.trails.mesh, this.rocks.mesh, this.dust.mesh, ...this.frost.warm, this.book.mesh, this.bookOfAll.mesh, this.wave, ...this.whirls.map((w) => w.mesh)]
     const was = shown.map((m) => m.visible)
     for (const m of shown) m.visible = true
     this.lamp.visible = true
-    for (const b of Object.values(this.books)) b.fetch(this.steep)
+    this.storm.fetch(this.steep)
+    for (const c of Object.values(this.casts)) c.fetch(this.steep)
+    this.blasts.fetch(this.steep)
+    this.bolts.fetch()
+    this.trails.fetch()
+    this.rocks.fetch()
     this.dust.fetch(this.steep)
     this.frost.fetch()
     this.book.fetch()
@@ -334,19 +292,30 @@ export class Effects {
   start(stage: Stage, t0: number) {
     const { colour, kind } = stage.look.vfx
     // (Its pictures are there by the time it rises: the card is shown first.)
-    void this.books[kind]?.load(this.steep)
+    if (kind === 'tornado') this.storm.load(this.steep)
+    else if (!this.effects.some((e) => e.look.vfx.kind === 'tornado')) this.storm.unload()
+    const things = castsOf(stage.look)
+    for (const k of THINGS)
+      if (things.includes(k)) this.casts[k].load(this.steep)
+      else if (!this.effects.some((e) => castsOf(e.look).includes(k))) this.casts[k].unload()
+    if (hasTrails(stage.look)) this.trails.load()
+    else if (!this.effects.some((e) => hasTrails(e.look))) this.trails.unload()
+    if (hasRocks(stage.look)) this.rocks.load()
+    else if (!this.effects.some((e) => hasRocks(e.look))) this.rocks.unload()
+    if (kind === 'lightning') this.bolts.load()
+    else if (!this.effects.some((e) => e.look.vfx.kind === 'lightning')) this.bolts.unload()
+    if (kind === 'fire' && stage.look.doing === 'strike') this.blasts.ready(stage.look.verb === 'destroy' ? stage.ends.length : 1 + stage.ends.length, this.steep)
     if (kind === 'frost' && stage.look.verb === 'skip') this.frost.ready()
     const book = kind === 'paradox' ? this.bookOf(stage.look) : null
     book?.load()
     for (const b of [this.book, this.bookOfAll]) if (b !== book && !this.effects.some((e) => e.look.vfx.kind === 'paradox' && this.bookOf(e.look) === b)) b.unload()
-    // (One book's at a time on the GPU: those no longer played are let go.)
-    for (const [k, b] of Object.entries(this.books)) if (k !== kind && !this.effects.some((e) => e.look.vfx.kind === k)) b.unload()
-    this.effects.push({ ...stage, t0, seed: chance(t0), hit: 0, due: 0, lines: light(colour, 5), ink: light(colour, 1), glow: light(colour, 9, 0.35) })
+    this.effects.push({ ...stage, t0, seed: chance(t0), hit: 0, due: 0, lines: light(colour, 5), ink: light(colour, 1) })
   }
 
   /** A shock wave from `at`: a bomb's as its cards land, or a blast's (`k`: how strong, a bomb 1). */
   shock(at: THREE.Vector3, t0: number, k: number, isBomb: boolean) {
     this.shocks.push({ at: at.clone(), t0, k, isBomb, isLanded: false })
+    if (isBomb) this.blasts.ready(1, this.steep)
   }
 
   /** A minion is on its way: what it drives out from under it made ready. */
@@ -384,6 +353,13 @@ export class Effects {
     this.landing = null
     this.isLanding = false
     this.dust.unload()
+    this.storm.unload()
+    for (const c of Object.values(this.casts)) c.unload()
+    this.blasts.clear()
+    this.bolts.unload()
+    this.trails.unload()
+    this.rocks.unload()
+    this.ways.clear()
     this.book.unload()
     this.bookOfAll.unload()
     this.shocks = []
@@ -392,11 +368,24 @@ export class Effects {
     this.isStale = true
   }
 
-  /** Where a shock wave has a thing at (x, z) now: thrown up (mm), tilted and turned (rad); `i`, how high in its pile. Null: nowhere but its place. */
-  joltAt(now: number, x: number, z: number, i: number, seed: number): { y: number; rx: number; ry: number; rz: number } | null {
+  /** Whether a shock wave is on its way, or what it shook trembles yet. */
+  get isShaking() {
+    return this.shocks.length > 0
+  }
+
+  /** Where a shock wave has a thing at (x, z) now: thrown up (mm), tilted and turned (rad); `i`, how high in its pile; `scale`, how large; `wide`, how far from its heap's middle its cards lie (mm). Null: nowhere but its place. */
+  joltAt(now: number, x: number, z: number, i: number, seed: number, scale = 1, wide = 0): { y: number; rx: number; ry: number; rz: number } | null {
     let out: { y: number; rx: number; ry: number; rz: number } | null = null
     for (const s of this.shocks) {
-      const t = now - s.t0 - Math.hypot(x - s.at.x, z - s.at.z) / WAVE_SPEED
+      const far = Math.hypot(x - s.at.x, z - s.at.z)
+      // Borne up by the swell from when it comes under the near edge till it has left the far one: the cloth never over it.
+      const r = (now - s.t0) * WAVE_SPEED
+      const off = Math.max(0, Math.abs(r - far) - CARD_REACH * scale - wide) / wideOf(s)
+      if (r > 0 && off < 1) {
+        out ??= { y: 0, rx: 0, ry: 0, rz: 0 }
+        out.y += highOf(s, r) * Math.cos((off * Math.PI) / 2) ** 2
+      }
+      const t = now - s.t0 - far / WAVE_SPEED
       if (t <= 0 || t > tremblesFor(s)) continue
       // The nearer the middle of the table, the harder.
       const near = Math.exp(-Math.hypot(x, z) / 300)
@@ -412,7 +401,7 @@ export class Effects {
       out.rz += rz
       out.ry += hard * 0.004 * left * Math.sin(phase * 0.8 + seed * 4)
       // (Its corners never through the baize.)
-      out.y += hard * (1 + i * 0.012) * left * Math.abs(Math.sin(phase)) + rest * 0.9 * (1 + Math.sin(t * 0.145 + seed * 8)) + (Math.abs(rx) * 49 + Math.abs(rz) * 35)
+      out.y += hard * (1 + i * 0.012) * left * Math.abs(Math.sin(phase)) + rest * 0.9 * (1 + Math.sin(t * 0.145 + seed * 8)) + (Math.abs(rx) * (49 * scale + wide) + Math.abs(rz) * (35 * scale + wide))
     }
     return out
   }
@@ -441,23 +430,30 @@ export class Effects {
     this.last = now
     const isWhirling = this.whirls.map((w) => w.step(now)).some(Boolean)
     const isFreezing = this.frost.step(now, this.handAt)
-    const isOn = isWhirling || isFreezing || this.effects.length > 0 || !!glow || this.landing !== null || this.shocks.length > 0 || this.motes.length > 0
+    const isOn = isWhirling || isFreezing || this.effects.length > 0 || !!glow || this.landing !== null || this.blasts.isOn || this.shocks.length > 0 || this.motes.length > 0
     if (!isOn && !this.lamp.visible && !this.isStale) return false
     this.isStale = false
-    this.time.value = (now % 600000) / 1000
     for (const p of this.pools) p.clear()
-    for (const b of Object.values(this.books)) b.hide()
+    this.storm.hide()
+    for (const c of Object.values(this.casts)) c.hide()
+    this.bolts.hide()
+    this.trails.at(now % 600000)
+    this.rocks.at(now % 600000)
     this.book.hide()
     this.bookOfAll.hide()
     this.want.k = 0
 
     for (const e of this.effects) this.play(e, now - e.t0, dt, now, carried)
-    this.effects = this.effects.filter((e) => now - e.t0 < e.look.end + FADE_MS)
+    this.effects = this.effects.filter((e) => now - e.t0 < e.look.end + this.goneMs(e.look))
     for (const s of this.shocks) this.playShock(s, now, dt)
     this.shocks = this.shocks.filter((s) => now - s.t0 < tremblesFor(s) + 600)
     if (glow) this.lit(a1.copy(glow.p).addScaledVector(p1.copy(this.camera.position).sub(glow.p).normalize(), 60), 2.2 * glow.k, FIRE, 90)
     this.drawLanding(now)
+    this.blasts.step(now, this.camera, this.steep)
     this.drawMotes(now, dt)
+    this.trails.done()
+    this.rocks.done()
+    for (const [id, w] of this.ways) if (now - w.now > 200) this.ways.delete(id)
     for (const p of this.pools) p.done()
 
     // (On while anything is, dark or not: put out between two flashes, every shader would be changed for the one without it and back.)
@@ -480,9 +476,9 @@ export class Effects {
     this.want.c.copy(colour)
   }
 
-  private mote(pool: Mote['pool'], now: number, p: THREE.Vector3, v: THREE.Vector3, o: { life: number; size: number; colour: THREE.Color; grow?: number; drag?: number; rise?: number; much?: number }) {
+  private mote(now: number, p: THREE.Vector3, v: THREE.Vector3, o: { life: number; size: number; colour: THREE.Color; drag?: number; rise?: number }) {
     if (this.motes.length > 520) return
-    this.motes.push({ pool, p: p.clone(), v, t0: now, grow: 1.6, drag: 1.6, rise: 0, much: 1, seed: Math.random(), ...o })
+    this.motes.push({ p: p.clone(), v, t0: now, drag: 1.6, rise: 0, ...o })
   }
 
   private drawMotes(now: number, dt: number) {
@@ -497,20 +493,12 @@ export class Effects {
         m.p.y = 1.5
         m.v.y = Math.abs(m.v.y) * 0.3
       }
-      const size = m.size * (1 + (m.grow - 1) * t)
-      if (m.pool === 'spark') {
-        // Drawn out along its way, as fast things are.
-        const fast = m.v.length()
-        const k = size * (1 - t * t)
-        if (fast > 1) q0.setFromUnitVectors(UP, s0.copy(m.v).multiplyScalar(1 / fast))
-        else q0.identity()
-        this.spark.put(m.p, q0, k, k * (1 + fast * 0.006), k, c0.copy(m.colour).multiplyScalar(1 - t * 0.7))
-      } else {
-        q0.setFromAxisAngle(UP, m.seed * 6 + t)
-        const much = m.much * smooth(t / 0.18) * (1 - smooth((t - 0.35) / 0.65))
-        if (m.pool === 'smoke') this.smoke.put(m.p, q0, size, size * 0.8, size, m.colour, much, m.seed)
-        else this.flame.put(m.p, q0, size, size * 1.45, size, c0.copy(m.colour).lerp(EMBER, smooth(t * 1.1)).multiplyScalar(1 - 0.75 * t), much, m.seed)
-      }
+      // Drawn out along its way, as fast things are.
+      const fast = m.v.length()
+      const k = m.size * (1 + 0.6 * t) * (1 - t * t)
+      if (fast > 1) q0.setFromUnitVectors(UP, s0.copy(m.v).multiplyScalar(1 / fast))
+      else q0.identity()
+      this.spark.put(m.p, q0, k, k * (1 + fast * 0.006), k, c0.copy(m.colour).multiplyScalar(1 - t * 0.7))
     }
   }
 
@@ -518,72 +506,6 @@ export class Effects {
   private some(rate: number, dt: number) {
     const n = (rate * dt) / 1000
     return Math.floor(n) + (Math.random() < n % 1 ? 1 : 0)
-  }
-
-  // Lines of light.
-
-  private line(a: THREE.Vector3, b: THREE.Vector3, r: number, colour: THREE.Color) {
-    const d = s1.copy(b).sub(a)
-    const l = d.length()
-    // (Thinner as its light dies, to nothing: in no light at all it would be a black line.)
-    r *= Math.min(1, Math.max(colour.r, colour.g, colour.b))
-    if (l < 0.01 || r < 0.02) return
-    q0.setFromUnitVectors(UP, d.multiplyScalar(1 / l))
-    this.rod.put(p1.copy(a).add(b).multiplyScalar(0.5), q0, r, l + r, r, colour)
-  }
-
-  /** A circle flat over the baize, or an arc of one. */
-  private circle(c: THREE.Vector3, rx: number, rz: number, width: number, colour: THREE.Color, n = 48, from = 0, share = 1) {
-    const at = (i: number, out: THREE.Vector3) => {
-      const a = from + (i / n) * 2 * Math.PI * share
-      return out.set(c.x + Math.cos(a) * rx, c.y, c.z + Math.sin(a) * rz)
-    }
-    for (let i = 0; i < n; i++) this.line(at(i, a1), at(i + 1, a2), width, colour)
-  }
-
-  /** A jagged bolt from a to b, another every `seed`, with its branches. */
-  private bolt(a: THREE.Vector3, b: THREE.Vector3, seed: number, width: number, colour: THREE.Color, jag = 0.1, branches = 3) {
-    const n = 13
-    const way = b.clone().sub(a)
-    const l = way.length()
-    const s = V(-way.z, 0, way.x).normalize()
-    const points = Array.from({ length: n + 1 }, (_, i) => {
-      const t = i / n
-      const off = Math.sin(Math.PI * t) ** 0.5 * l * jag
-      return a
-        .clone()
-        .addScaledVector(way, t)
-        .addScaledVector(s, (chance(seed + i * 1.7) - 0.5) * 2 * off)
-        .add(V(0, Math.sin(Math.PI * t) * Math.min(70, l * 0.22) + (chance(seed + i * 2.9) - 0.3) * off * 0.6, 0))
-    })
-    for (let i = 0; i < n; i++) this.line(points[i], points[i + 1], width * (0.7 + 0.5 * chance(seed + i)), colour)
-    for (let k = 0; k < branches; k++) {
-      let p = points[2 + Math.floor(chance(seed + k * 5.1) * (n - 4))]
-      const turn = (chance(seed + k * 3.3) - 0.5) * 2.2
-      const d = way.clone().normalize().applyAxisAngle(UP, turn)
-      for (let i = 0; i < 4; i++) {
-        const next = p.clone().addScaledVector(d, l * 0.045).addScaledVector(s, (chance(seed + k * 9 + i) - 0.5) * l * 0.05)
-        next.y = Math.max(2, next.y - 5)
-        this.line(p, next, width * 0.45, colour)
-        p = next
-      }
-    }
-  }
-
-  /** A rune: a few strokes of its own, `size` mm, flat over the baize at p, turned `turn`. */
-  private rune(p: THREE.Vector3, size: number, turn: number, id: number, width: number, colour: THREE.Color) {
-    // On a grid of three by three: strokes from point to point.
-    let from = Math.floor(chance(id) * 9)
-    for (let k = 0; k < 3; k++) {
-      const to = (from + 1 + Math.floor(chance(id * 3 + k) * 7)) % 9
-      const put = (n: number, out: THREE.Vector3) =>
-        out
-          .set(((n % 3) - 1) * size * 0.4, 0, (Math.floor(n / 3) - 1) * size * 0.5)
-          .applyAxisAngle(UP, turn)
-          .add(p)
-      this.line(put(from, a1), put(to, a2), width, colour)
-      from = to
-    }
   }
 
   // The kinds.
@@ -596,7 +518,7 @@ export class Effects {
     shadow: (...a) => this.shadow(...a),
     light: (...a) => this.light(...a),
     curse: (...a) => this.curse(...a),
-    time: (...a) => this.wheel(...a),
+    time: (...a) => this.clock(...a),
     paradox: (e, s) => this.paradox(e, s),
   }
 
@@ -608,6 +530,11 @@ export class Effects {
     this.kinds[look.vfx.kind](e, s, env, rise, dt, now, carried)
   }
 
+  /** How long an effect takes to go, once its steps are done (ms). */
+  private goneMs(look: Look) {
+    return look.vfx.kind === 'tornado' ? STORM_GONE_MS : Math.max(FADE_MS, ...castsOf(look).map((k) => this.casts[k].goneMs))
+  }
+
   /** Each of the effect's strikes as it lands, once. */
   private landed(e: Effect, s: number, lead = 0) {
     const out: Reach[] = []
@@ -615,11 +542,12 @@ export class Effects {
     return out
   }
 
-  /** How much of the picture is a paradox's book, floating before the table (0 to 1). */
+  /** How much of the picture is a paradox's book, floating before the table, or a storm, a clock or an eye over it (0 to 1). */
   get isBefore() {
-    let most = 0
+    let most = this.storm.much
     for (const { look, t0 } of this.effects) {
       const t = this.last - t0 - look.from
+      if (look.vfx.kind === 'time' || look.verb === 'removeTraps') most = Math.max(most, smooth(t / 200) * (1 - smooth((this.last - t0 - look.end) / 400)))
       if (look.vfx.kind === 'paradox') most = Math.max(most, smooth(t / 200) * (1 - smooth((t - STAR_MS.born) / 400)))
     }
     return most
@@ -739,9 +667,8 @@ export class Effects {
 
   private tornado(e: Effect, s: number, env: number, _rise: number, _dt: number, _now: number, _carried: Carried[] = []) {
     const { from, end } = e.look
-    // Dust off the table, in the card's light.
-    const dust = c1.copy(e.ink).lerp(WHITE, 0.28).multiplyScalar(1.2)
-    this.books.tornado!.show(s - from, end - from, end - from + FADE_MS, e.centre, e.spin, dust, this.camera)
+    // Dark dust, with a little of the card's light on it.
+    this.storm.show(s - from, end - from, e.centre, e.spin, c1.copy(WHITE).lerp(e.ink, 0.22), this.camera)
     this.lit(p1.copy(e.centre).setY(150), 1.5 * env, e.ink)
   }
 
@@ -769,394 +696,185 @@ export class Effects {
     else this.dust.unload()
   }
 
-  private fire(e: Effect, s: number, env: number, rise: number, dt: number, now: number, carried: Carried[]) {
+  private fire(e: Effect, s: number, env: number, _rise: number, dt: number, now: number, carried: Carried[]) {
     const { look } = e
     // (A flame's body in the card's colour, its heart nearer to yellow: never white, which a red one would turn pink.)
-    const hot = light(look.vfx.colour, 1, 0).lerp(FLAME_HEART, 0.4).multiplyScalar(3.4)
+    // (What goes off is fire first, the card's second.)
+    const blaze = light(look.vfx.colour, 1, 0).lerp(FLAME_HEART, look.doing === 'strike' ? 0.85 : 0.5)
     const flick = 0.8 + 0.2 * Math.sin(s * 0.041) + 0.15 * Math.sin(s * 0.093)
     // (What burns has its own: burn.ts.)
     if (look.doing === 'burn') return
     if (look.doing === 'strike' && look.verb === 'destroy') {
-      // A rock out of the dark for each, trailing fire, down on it as the step comes.
+      // A burning rock out of the dark for each, down on it as the step comes.
       let low: THREE.Vector3 | null = null
       e.ends.forEach((end, i) => {
-        const t = (s - (end.at - 460)) / 460
+        const t = (s - (end.at - FALL_MS)) / FALL_MS
         if (t <= 0 || t >= 1) return
-        const from = V(end.p.x * 0.5 + 170, 900, end.p.z * 0.5 - 420)
         // (Falling: the faster the farther.)
-        const p = from.lerp(end.p, t * t * 0.55 + t * 0.45)
-        q0.setFromAxisAngle(s1.set(1, 0.3, 0.2).normalize(), s * 0.011 + i)
-        this.stone.put(p, q0, 21, 21, 21, STONE)
-        for (let k = this.some(90, dt); k > 0; k--) this.mote('flame', now, p.clone().add(V((Math.random() - 0.5) * 16, 6, (Math.random() - 0.5) * 16)), V(20, 60, -30), { life: 300, size: 18, colour: hot, grow: 0.5, much: 0.9 })
+        const p = V().copy(ROCK_FROM).multiplyScalar(1 - (t * t * 0.5 + t * 0.5)).add(end.p)
+        this.rocks.put(p, a3.copy(ROCK_FROM).normalize().negate(), ROCK_SIZE, 1, smooth(t / 0.06), 1, blaze, this.camera, i % 2 > 0)
         low = p
       })
       for (const end of this.landed(e, s)) {
-        this.burst(end.p, now, hot, e.lines, 1)
+        this.blasts.go(now, end.p, 1.3, blaze, this.steep)
+        this.shock(end.p, now, 0.5, false)
         e.due = now
       }
       const flash = Math.max(0, 1 - (now - e.due) / 260)
       const at = low ?? e.ends[Math.min(e.hit, e.ends.length - 1)]?.p ?? e.source
       if (flash > 0 && e.hit) this.lit(a1.copy(e.ends[e.hit - 1].p).setY(60), 6 * flash, FIRE, 120)
-      if (low) this.lit(at, 1.6, FIRE, 160)
+      if (low) this.lit(at, 2.2, FIRE, 160)
       return
     }
     if (look.doing === 'strike' || (look.verb === 'damage' && !e.ends.length)) {
-      // It counts down in flashes; then the blast, a wall of fire going out over the table.
+      // It counts down in flashes; then the blast.
       const until = look.first + 40
       if (s < until) {
         const beat = Math.sin(((s - look.from) / (until - look.from)) ** 1.6 * 9.4) ** 2
-        this.circle(p2.copy(e.source).setY(4), 34 + 10 * beat, 34 + 10 * beat, 1.6 + beat, c1.copy(e.lines).multiplyScalar(0.25 + beat))
         this.lit(a1.copy(e.source).setY(50), 2.4 * beat, FIRE, 90)
         return
       }
       if (!e.due) {
         e.due = now
-        this.burst(e.source, now, hot, e.lines, 2.2)
+        this.blasts.go(now, e.source, 1.7, blaze, this.steep)
         this.shock(e.source, now, 0.45, false)
       }
-      for (const end of this.landed(e, s)) this.burst(end.p, now, hot, e.lines, 0.45)
-      const r = (now - e.due) * 0.62
-      const left = 1 - r / 620
-      if (left > 0)
-        for (let i = this.some(230, dt); i > 0; i--) {
-          const a = Math.random() * 6.28
-          p1.set(e.source.x + Math.cos(a) * r, 10, e.source.z + Math.sin(a) * r)
-          if (Math.abs(p1.x) < FELT && Math.abs(p1.z) < FELT) this.mote('flame', now, p1, V(Math.cos(a) * 420, 70, Math.sin(a) * 420), { life: 320, size: 24 + 10 * left, colour: hot, much: left, drag: 3 })
-        }
+      for (const end of this.landed(e, s)) this.blasts.go(now, end.p, 0.6, blaze, this.steep)
       this.lit(a1.copy(e.source).setY(90), 7 * Math.exp(-(now - e.due) / 170), FIRE, 170)
       return
     }
-    // Flames where it comes from, and about every card it carries.
-    for (let i = this.some(95 * env, dt); i > 0; i--) {
-      const a = Math.random() * 6.28
-      const r = 34 + Math.random() * 24
-      this.mote('flame', now, p1.set(e.source.x + Math.cos(a) * r, 5, e.source.z + Math.sin(a) * r * 1.1), V(0, 150 + Math.random() * 130, 0), { life: 560, size: 18 + Math.random() * 13, colour: hot, grow: 0.45, much: 0.95 })
-    }
-    if (Math.random() < env * 0.7) this.mote('spark', now, p1.copy(e.source).add(V((Math.random() - 0.5) * 90, 10, (Math.random() - 0.5) * 90)), V((Math.random() - 0.5) * 60, 160 + Math.random() * 160, (Math.random() - 0.5) * 60), { life: 900, size: 1.7, colour: e.lines, rise: 40, drag: 0.6 })
+    // A ring of fire about where it comes from, and fire off every card it carries.
+    const k = this.casts.pyre.show(s - look.from, look.end - look.from, [{ p: e.source, size: 0.85 }], blaze, this.camera, this.steep)
     let at = e.source
-    let much = 1.5 * env
+    let much = 1.6 * k
     for (const c of carried) {
-      const held = smooth(c.t / 0.15) * (1 - smooth((c.t - 0.7) / 0.3))
-      for (let i = this.some(105 * held, dt); i > 0; i--) {
-        p1.copy(c.p).add(s1.set((Math.random() - 0.5) * 44, -4, (Math.random() - 0.5) * 60))
-        this.mote('flame', now, p1, V((Math.random() - 0.5) * 30, 70 + Math.random() * 60, (Math.random() - 0.5) * 30), { life: 360, size: 18, colour: hot, grow: 0.4, much: 0.9 })
-      }
-      for (let i = this.some(14 * held, dt); i > 0; i--) this.mote('spark', now, p1.copy(c.p), V((Math.random() - 0.5) * 120, 90 + Math.random() * 130, (Math.random() - 0.5) * 120), { life: 800, size: 1.6, colour: e.lines, rise: 10, drag: 1 })
+      const held = env * smooth(c.t / 0.15) * (1 - smooth((c.t - 0.7) / 0.3))
+      this.stream(c.id, c.p, now, 58, held, 0.8, blaze)
+      for (let i = this.some(14 * held, dt); i > 0; i--) this.mote(now, p1.copy(c.p), V((Math.random() - 0.5) * 120, 90 + Math.random() * 130, (Math.random() - 0.5) * 120), { life: 800, size: 1.6, colour: e.lines, rise: 10, drag: 1 })
       if (held * 2 > much) {
         much = held * 2
         at = c.p
       }
     }
-    this.lit(a1.copy(at).add(V(0, 46, 0)), much * flick * Math.max(rise, 0.4), FIRE, 130)
+    this.lit(a1.copy(at).add(V(0, 46, 0)), much * flick, FIRE, 130)
   }
 
-  /** Something going off at p: fire, sparks, smoke. */
-  private burst(p: THREE.Vector3, now: number, hot: THREE.Color, sparks: THREE.Color, k: number) {
-    const n = Math.sqrt(k)
-    for (let i = 0; i < 9 * n; i++) {
-      const a = Math.random() * 6.28
-      const f = (90 + Math.random() * 200) * n
-      this.mote('flame', now, p.clone().setY(12), V(Math.cos(a) * f, 60 + Math.random() * 170 * n, Math.sin(a) * f), { life: 330 + Math.random() * 160, size: 22 * n, colour: hot, grow: 1.5, drag: 4 })
+  /** What streams off a thing flying: the longer the faster; off one that hardly moves, up. */
+  private stream(id: number, p: THREE.Vector3, now: number, wide: number, much: number, fire: number, ink: THREE.Color) {
+    const w = this.ways.get(id) ?? { p: p.clone(), v: V(), now }
+    if (now > w.now) {
+      w.v.lerp(a3.copy(p).sub(w.p).multiplyScalar(1000 / (now - w.now)), 1 - Math.exp(-(now - w.now) / 45))
+      w.p.copy(p)
+      w.now = now
     }
-    for (let i = 0; i < 22 * n; i++) {
-      const a = Math.random() * 6.28
-      const f = 160 + Math.random() * 420 * n
-      this.mote('spark', now, p.clone().setY(10), V(Math.cos(a) * f, 120 + Math.random() * 330, Math.sin(a) * f), { life: 520 + Math.random() * 400, size: 2 + Math.random() * 1.4, colour: sparks, rise: -700, drag: 1.2 })
-    }
-    for (let i = 0; i < 5 * n; i++) this.mote('smoke', now, p.clone().setY(22), V((Math.random() - 0.5) * 220 * n, 50 + Math.random() * 70, (Math.random() - 0.5) * 220 * n), { life: 1000, size: 34 * n, colour: ASH, much: 0.55, grow: 2.1, drag: 2.4 })
+    this.ways.set(id, w)
+    // (Down the picture: so it streams up it.)
+    a3.set(0, -1, 0).applyQuaternion(this.camera.quaternion).multiplyScalar(220).add(w.v)
+    const fast = a3.length()
+    this.trails.put(p, a3.multiplyScalar(1 / fast), wide, clamp(fast / 1100, 0.42, 1.15), much, fire, ink, this.camera, id % 2 > 0)
   }
 
-  private lightning(e: Effect, s: number, env: number, _rise: number, dt: number, now: number, carried: Carried[]) {
+  private lightning(e: Effect, s: number, env: number, _rise: number, _dt: number, now: number, carried: Carried[]) {
     const { look } = e
-    // (A bolt is another one every few pictures.)
-    const beat = Math.floor(now / 46)
-    const flick = 0.55 + 0.45 * chance(beat * 3.7)
-    const a = p2.copy(e.source).setY(26).clone()
-    // Where it comes from: crackling, and gathering.
-    for (let i = 0; i < 4; i++) {
-      const turn = chance(beat + i * 7) * 6.28
-      const l = 26 + 40 * chance(beat * 2 + i)
-      if (chance(beat * 5 + i) < env) this.bolt(a, V(a.x + Math.cos(turn) * l, 6, a.z + Math.sin(turn) * l), beat + i * 31, 1, e.lines, 0.22, 0)
-    }
-    this.lit(a1.copy(a).setY(70), 0.8 * env * flick, e.ink, 120)
-    if (look.doing === 'strike' || look.verb === 'damage') {
-      // Runes in a ring going out from it; a bolt on each as it is struck.
-      const out = (s - look.from) / (look.end - look.from)
-      const r = 50 + 330 * smooth(out * 0.9)
-      const ring = c1.copy(e.lines).multiplyScalar(env * (1 - 0.6 * out))
-      this.circle(p2.copy(e.source).setY(6), r, r, 1.5, ring, 60)
-      this.circle(p2, r * 0.84, r * 0.84, 0.8, ring, 60)
-      for (let i = 0; i < 14; i++) {
-        const turn = (i / 14) * 6.28 + s * 0.0011
-        this.rune(p1.set(e.source.x + Math.cos(turn) * r * 0.92, 6, e.source.z + Math.sin(turn) * r * 0.92).clone(), 17, -turn, i + 3, 1, ring)
-      }
-      for (const end of e.ends) {
-        const t = s - end.at
-        if (t < -70 || t > 190) continue
-        const left = t < 0 ? 0.5 : 1 - t / 190
-        this.bolt(a, p1.copy(end.p).setY(6), beat + end.at, 2.4, c1.copy(e.glow).multiplyScalar(left), 0.09, 4)
-        this.lit(a2.copy(end.p).setY(56), 5 * left * flick, e.ink, 110)
-      }
-      for (const end of this.landed(e, s)) this.sparks(end.p, now, e.lines, 20)
-      return
-    }
-    // A bolt to whom it reaches, alive till what it brings has come.
-    e.ends.forEach((end) => {
-      const t = clamp((s - look.first + 120) / 110, 0, 1)
-      if (t <= 0) return
-      const b = a.clone().lerp(p1.copy(end.p).setY(12), t)
-      const on = env * (s < look.end - 180 ? 1 : 1 - smooth((s - look.end + 180) / 180))
-      if (on <= 0.02) return
-      this.bolt(a, b, beat, 2.5 * on, c1.copy(e.glow).multiplyScalar(flick), 0.09, 4)
-      if (chance(beat) > 0.4) this.bolt(a, b, beat + 77, 1.2 * on, e.lines, 0.14, 2)
-      for (let i = this.some(60 * on * t, dt); i > 0; i--) this.sparks(b, now, e.lines, 1)
-      this.lit(a2.copy(b).setY(70), 3.4 * on * flick * t, e.ink, 130)
+    const isStrike = look.doing === 'strike' || look.verb === 'damage'
+    // (It flickers as it is struck again and again.)
+    const flick = 0.5 + 0.5 * chance(Math.floor(now / 46) * 3.7)
+    const from = p2.copy(e.source).setY(22).clone()
+    // Arcs about where it comes from, and about each it reaches from when it does.
+    const places = [{ p: e.source, size: isStrike ? 1.25 : 0.8 }, ...e.ends.map((end, i) => ({ p: end.p, size: isStrike ? 0.55 : 0.8, isFlipped: i % 2 === 0, much: smooth((s - (isStrike ? end.at : look.first)) / 60) }))]
+    this.casts.arc.show(s - look.from, look.end - look.from, places, e.ink, this.camera, this.steep)
+    this.lit(a1.copy(from).setY(90), 1.6 * env * flick, e.ink, 130)
+    // A bolt to each: alive till what it brings has come, or for as long as a strike is.
+    this.bolts.at(s - look.from)
+    e.ends.forEach((end, i) => {
+      const at = isStrike ? end.at : look.first
+      const reach = clamp((s - at + 90) / 90, 0, 1)
+      const much = isStrike ? 1 - smooth((s - at - 60) / 170) : 1 - smooth((s - look.end + 160) / 200)
+      if (reach <= 0 || much <= 0) return
+      const to = a2.copy(end.p).setY(14)
+      this.bolts.put(from, to, much, reach, e.ink, this.camera, i % 2 > 0)
+      if (reach >= 1) this.lit(p1.copy(to).setY(70), 2.4 * much * flick, e.ink, 120)
     })
+    // And over every card it carries, from edge to edge.
     for (const c of carried) {
       const held = smooth(c.t / 0.1) * (1 - smooth((c.t - 0.8) / 0.2))
+      const beat = Math.floor(now / 60)
       for (let i = 0; i < 3; i++) {
         if (chance(beat * 1.3 + i * 17 + c.p.x) > held) continue
-        const corner = (n: number) => V((chance(beat + n) - 0.5) * 74, (chance(beat * 2 + n) - 0.5) * 22, (chance(beat * 3 + n) - 0.5) * 100).applyQuaternion(c.q).add(c.p)
-        this.bolt(corner(i), corner(i + 40), beat + i * 13, 0.9, e.lines, 0.2, 0)
+        const edge = (n: number, side: number) => V((chance(beat + n) - 0.5) * 70, 2, side * (30 + 24 * chance(beat * 3 + n))).applyQuaternion(c.q).add(c.p)
+        this.bolts.put(edge(i, 1), edge(i + 40, -1), 0.8 * held, 1, e.ink, this.camera, i % 2 > 0)
       }
     }
+    this.bolts.done()
   }
 
-  private sparks(p: THREE.Vector3, now: number, colour: THREE.Color, n: number, fast = 300) {
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * 6.28
-      const f = fast * (0.3 + Math.random())
-      this.mote('spark', now, p1.copy(p).setY(Math.max(8, p.y)), V(Math.cos(a) * f, 80 + Math.random() * 220, Math.sin(a) * f), { life: 380 + Math.random() * 260, size: 1.8, colour, rise: -800, drag: 1.4 })
-    }
-  }
-
-  private shadow(e: Effect, s: number, env: number, rise: number, dt: number, now: number, carried: Carried[]) {
+  private shadow(e: Effect, s: number, env: number, _rise: number, _dt: number, now: number, carried: Carried[]) {
     const { look } = e
-    const murk = c1.set(look.vfx.colour).multiplyScalar(0.16).clone()
-    ;(this.limb.mesh.material as THREE.MeshPhysicalMaterial).sheenColor.copy(e.ink).multiplyScalar(1.4)
-    // Smoke off the baize where it comes from, and over the place it covers if it only hides it.
-    const over = look.doing === 'mark' && e.ends[0] ? e.ends[0] : null
-    const p = over?.p ?? e.source
-    const [hx, hz] = over?.half ?? [34, 34]
-    for (let i = this.some((over ? 44 : 26) * env, dt); i > 0; i--) this.mote('smoke', now, p1.set(p.x + (Math.random() - 0.5) * 2 * hx, 16, p.z + (Math.random() - 0.5) * 2 * hz), V((Math.random() - 0.5) * 40, 26 + Math.random() * 30, (Math.random() - 0.5) * 40), { life: 900, size: 32 + Math.random() * 18, colour: murk, much: 0.8, drag: 0.9 })
-    const lead = carried.find((c) => c.t < 1)
-    for (const c of carried) {
-      const held = smooth(c.t / 0.1) * (1 - smooth((c.t - 0.82) / 0.18))
-      for (let i = this.some(58 * held, dt); i > 0; i--) this.mote('smoke', now, p1.copy(c.p).add(V((Math.random() - 0.5) * 50, 4, (Math.random() - 0.5) * 50)), V((Math.random() - 0.5) * 30, 12, (Math.random() - 0.5) * 30), { life: 620, size: 24, colour: murk, much: 0.75, grow: 1.9 })
-    }
-    if (over) return
-    // The hand: over the card before it goes, closing on it, and with it all the way; then gone into smoke.
-    const from = carried[0] ? null : p2.copy(look.verb === 'give' ? e.source : (e.ends[0]?.p ?? e.source))
-    const t = lead ? lead.t : s < look.first ? 0 : 1
-    const k = env * (1 - smooth((t - 0.8) / 0.2)) * (lead || s < look.first + 40 ? 1 : 0)
-    if (k <= 0.02) return
-    const at = lead ? a1.copy(lead.p) : a1.copy(from!).setY(10)
-    const way = p3.copy(e.ends[0]?.p ?? e.centre).sub(e.source).setY(0)
-    const turn = new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(-way.x, -way.z))
-    this.hand(at.add(V(0, 30 + 70 * (1 - rise), 0)), turn, 1.15 * k, smooth((s - look.from) / (look.first - look.from + 160)))
-    this.lit(a2.copy(at).add(V(0, 70, 0)), 0.7 * k, e.ink, 110)
+    // Black water and its feelers, where it takes hold and whom it reaches; over a place it only hides, as large as that is.
+    const over = look.doing === 'mark' ? e.ends[0] : null
+    const places = over ? [{ p: over.p, size: clamp(Math.max(...over.half) / 78, 0.8, 1.35) }] : [{ p: e.source, size: 1.15 }, ...e.ends.map((end, i) => ({ p: end.p, size: 1.15, isFlipped: i % 2 === 0, much: smooth((s - look.first) / 160) }))]
+    const k = this.casts.murk.show(s - look.from, look.end - look.from, places, e.ink, this.camera, this.steep)
+    this.lit(a1.copy(places[0].p).setY(90), 0.6 * k, e.ink, 110)
+    // It goes with each card it carries, as smoke.
+    for (const c of carried) this.stream(c.id, c.p, now, 62, env * smooth(c.t / 0.1) * (1 - smooth((c.t - 0.82) / 0.18)), 0.16, e.ink)
   }
 
-  /** A dark hand, palm down at p, its fingers along -z turned by q, `size` grown and `shut` closed. */
-  private hand(p: THREE.Vector3, q: THREE.Quaternion, size: number, shut: number) {
-    const bone = (a: THREE.Vector3, b: THREE.Vector3, r: number) => {
-      const d = b.clone().sub(a)
-      const l = d.length()
-      const turn = q.clone().multiply(new THREE.Quaternion().setFromUnitVectors(UP, d.multiplyScalar(1 / l)))
-      this.limb.put(a.clone().multiplyScalar(size).applyQuaternion(q).add(p), turn, r * size, l * size, r * size, MURK)
-    }
-    for (let f = 0; f < 5; f++) {
-      const thumb = f === 4
-      const x = thumb ? 26 : (f - 1.5) * 13
-      const wide = thumb ? 0.9 : (f - 1.5) * 0.14
-      let a = thumb ? V(16, 0, 18) : V(x * 0.9, 2, -8)
-      if (!thumb) bone(V(x * 0.35, 4, 30), a, 8.5)
-      // Each joint bent a little more than the last.
-      let bend = -0.15 + 0.45 * shut
-      for (let j = 0; j < 3; j++) {
-        const l = (thumb ? 19 : 22) * (1 - j * 0.17)
-        const b = a.clone().add(V(Math.sin(wide) * l * Math.cos(bend), -Math.sin(bend) * l, -Math.cos(wide) * l * Math.cos(bend)))
-        bone(a, b, (thumb ? 6 : 5.6) - j * 1.5)
-        a = b
-        bend += 0.28 + 0.42 * shut
-      }
-    }
-    // Up out of the smoke: the wrist.
-    bone(V(0, 6, 34), V(0, 34, 66), 9)
-  }
-
-  private light(e: Effect, s: number, env: number, rise: number, dt: number, now: number, carried: Carried[]) {
+  private light(e: Effect, s: number, env: number, _rise: number, dt: number, now: number, carried: Carried[]) {
     const { look } = e
-    const bright = c1.copy(e.glow).multiplyScalar(env)
-    switch (look.verb) {
-      case 'guard':
-      case 'cancelPlay':
-      case 'reflect': {
-        // A pane stands up before whom it shields, towards what comes; it flashes as that strikes it.
-        const end = e.ends[0]?.p ?? e.source
-        const to = p3.copy(e.look.verb === 'guard' ? e.centre : e.centre).sub(end).setY(0)
-        if (to.lengthSq() < 1) to.set(0, 0, -1)
-        to.normalize()
-        const size = look.verb === 'guard' ? 42 : 86
-        const strike = look.first
-        const flash = s > strike ? Math.exp(-(s - strike) / 150) : 0
-        const mat = this.pane.mesh.material as THREE.MeshPhysicalMaterial
-        mat.metalness = look.verb === 'reflect' ? 0.95 : 0.1
-        mat.opacity = look.verb === 'reflect' ? 0.85 : 0.4
-        const c = end.clone().addScaledVector(to, size * 0.75).setY(size * 0.62 * rise + 2)
-        // (Leaning back, its face to be seen from over the table.)
-        const face = to.clone().setY(0.75).normalize()
-        const q = new THREE.Quaternion().setFromUnitVectors(V(0, 0, 1), face)
-        const k = size * (0.35 + 0.65 * rise) * (1 + 0.06 * flash)
-        this.pane.put(c, q, k * env, k * env, 2, c0.copy(e.ink).multiplyScalar(0.9 + 2 * flash))
-        const rim = c2.copy(e.lines).multiplyScalar(env * (0.7 + 2 * flash))
-        for (let i = 0; i < 6; i++) {
-          const corner = (n: number) => V(Math.sin((n / 6) * 6.283) * k, -Math.cos((n / 6) * 6.283) * k, 0).applyQuaternion(q).add(c)
-          this.line(corner(i), corner(i + 1), 1.7, rim)
-          // The strike's ripple through it.
-          if (flash > 0.04) {
-            const w = 1 - flash
-            const mid = (n: number) => corner(n).lerp(c, 1 - w)
-            this.line(mid(i), mid(i + 1), 1.2 * flash, rim)
-          }
-        }
-        if (s >= strike && !e.due) {
-          e.due = now
-          this.sparks(c, now, e.lines, 34, 340)
-        }
-        this.lit(a1.copy(c).addScaledVector(to, 40), (0.9 + 4.5 * flash) * env, e.ink, 120)
-        return
-      }
-      case 'removeTraps': {
-        // An eye over the table, its rays on each whose traps it turns up, one after another.
-        const eye = p2.copy(e.centre).setY(190).clone()
-        const open = rise
-        const i = Math.max(0, e.ends.findIndex((x) => s < x.at + 520))
-        const now1 = e.ends[i]?.p ?? e.centre
-        const was = e.ends[i - 1]?.p ?? e.source
-        const to = was.clone().lerp(now1, smooth((s - (e.ends[i - 1] ? e.ends[i - 1].at + 520 : look.from)) / 300))
-        const lid = (up: number) => {
-          let last: THREE.Vector3 | null = null
-          for (let n = 0; n <= 18; n++) {
-            const x = (n / 18) * 2 - 1
-            const next = V(eye.x + x * 105, eye.y, eye.z + up * (1 - x * x) * 52 * open * env)
-            if (last) this.line(last, next, 2, bright)
-            last = next
-          }
-        }
-        lid(1)
-        lid(-1)
-        const gaze = to.clone().sub(eye).setY(0).clampLength(0, 22)
-        const iris = eye.clone().add(gaze.multiplyScalar(open))
-        this.circle(iris, 26 * open * env, 26 * open * env, 1.8, bright, 28)
-        this.circle(iris, 11 * open * env, 11 * open * env, 3, bright, 18)
-        for (let n = 0; n < 9; n++) {
-          const a = (n / 9) * 6.283 + s * 0.002
-          const foot = to.clone().add(V(Math.cos(a) * 52, 2, Math.sin(a) * 52))
-          this.line(iris.clone().add(V(Math.cos(a) * 11, 0, Math.sin(a) * 11)), foot, 0.8, c2.copy(e.lines).multiplyScalar(env * 0.5))
-        }
-        this.circle(to.clone().setY(3), 52 * env, 52 * env, 1.4, bright, 36)
-        for (const end of this.landed(e, s)) this.sparks(end.p, now, e.lines, 26)
-        this.lit(a1.copy(to).setY(110), 3 * env * open, e.ink, 130)
-        return
-      }
-      case 'leeway': {
-        // The play to beat cracks with light; its splinters hang over it.
-        const at = (e.play ?? e.centre).clone().setY(5)
-        const grow = smooth((s - look.from) / (look.first - look.from + 160))
-        for (let i = 0; i < 9; i++) {
-          let a = (i / 9) * 6.283 + chance(i) * 0.5
-          let p = at.clone()
-          for (let k = 0; k < 5; k++) {
-            if (grow * 5 < k) break
-            a += (chance(i * 5 + k) - 0.5) * 1.1
-            const l = (10 + 16 * chance(i + k * 3)) * Math.min(1, grow * 5 - k)
-            const next = p.clone().add(V(Math.cos(a) * l, 0, Math.sin(a) * l))
-            this.line(p, next, 2.1 - k * 0.32, bright)
-            p = next
-          }
-        }
-        for (let i = 0; i < 20; i++) {
-          const a = chance(i) * 6.28
-          const r = 18 + 64 * chance(i * 3)
-          p1.set(at.x + Math.cos(a) * r, 12 + (30 + 46 * chance(i * 7)) * grow + 4 * Math.sin(s * 0.004 + i), at.z + Math.sin(a) * r)
-          q0.setFromAxisAngle(s1.set(chance(i), 1, chance(i * 2)).normalize(), s * 0.0018 * (chance(i * 9) - 0.5) * 4 + i)
-          const k = (4 + 5 * chance(i * 5)) * grow * env
-          this.ice.put(p1, q0, k * 0.8, k * 2.2, k * 0.8, WHITE)
-        }
-        this.lit(a1.copy(at).setY(70), (1.4 + 3 * Math.exp(-Math.max(0, s - look.first) / 160)) * env, e.ink, 110)
-        return
-      }
+    const t = s - look.from
+    const end = look.end - look.from
+    const flash = s > look.first ? Math.exp(-(s - look.first) / 160) : 0
+    if (castsOf(look).includes('ward')) {
+      // Panes of light close over whom it shields, whole as what comes strikes them.
+      const p = e.ends[0]?.p ?? e.source
+      const k = this.casts.ward.show(t, end, [{ p: a2.copy(p).setY(0), size: look.verb === 'guard' ? 0.56 : 1.4 }], e.ink, this.camera, this.steep, look.first - look.from)
+      this.lit(a1.copy(p).setY(120), (0.7 + 3.4 * flash) * k, e.ink, 130)
+      return
     }
-    // What it carries goes along its beams, each card drawing one after it.
-    const source = p2.copy(e.source).setY(16).clone()
-    for (const end of e.ends) {
-      const to = end.p.clone().setY(8)
-      const aim = smooth((s - look.from) / (look.first - look.from + 60))
-      // A sight closing on whom it reaches.
-      const r = lerp(120, 44, aim)
-      const sight = c2.copy(e.lines).multiplyScalar(env * 0.9)
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * 6.283 + s * 0.0016 + aim * 1.2
-        this.circle(to, r, r, 1.5, sight, 9, a, 0.17)
-        this.line(V(to.x + Math.cos(a) * r * 0.75, 8, to.z + Math.sin(a) * r * 0.75), V(to.x + Math.cos(a) * r * 1.2, 8, to.z + Math.sin(a) * r * 1.2), 1.5, sight)
-      }
-      if (look.verb !== 'swapHands') {
-        const shot = (s - look.first) / 130
-        if (shot > 0) {
-          const left = Math.exp(-Math.max(0, shot - 1) / 1.6)
-          this.line(source, source.clone().lerp(to, Math.min(1, shot)), 2.4 * left, c2.copy(e.glow).multiplyScalar(left))
-          if (shot >= 1 && !e.due) {
-            e.due = now
-            this.sparks(to, now, e.lines, 26)
-          }
-        }
-      }
-      this.lit(a1.copy(to).setY(80), (0.9 + 3 * Math.exp(-Math.abs(s - look.first - 130) / 130)) * env, e.ink, 120)
+    // Light falls on each it reaches; where it looks for something, on one after another.
+    const aim = smooth(t / (look.first - look.from + 60))
+    let places: Place[]
+    if (look.verb === 'removeTraps') {
+      const i = Math.max(0, e.ends.findIndex((x) => s < x.at + 520))
+      const was = e.ends[i - 1]
+      const to = (was?.p ?? e.source).clone().lerp(e.ends[i]?.p ?? e.centre, smooth((s - (was ? was.at + 520 : look.from)) / 420))
+      places = [{ p: to, size: 0.95 }]
+      // (Its iris has a colour, whatever the light's.)
+      this.casts.eye.show(t, end, [{ p: a2.copy(e.centre).setY(40), size: 1.35 }], iris.copy(e.ink).multiply(IRIS), this.camera, this.steep)
+    } else if (look.verb === 'leeway') {
+      // The rule breaks over the play there is to beat, struck as the step comes; its pieces hang over it.
+      const p = e.play ?? e.centre
+      const k = this.casts.rift.show(t, end, [{ p, size: 1.85 }], e.ink, this.camera, this.steep)
+      this.lit(a1.copy(p).setY(80), (1.2 + 2.4 * flash) * k, e.ink, 120)
+      return
     }
+    else places = e.ends.map((x, i) => ({ p: x.p, size: look.verb === 'swapHands' ? 1.1 : lerp(1.75, 1.35, aim), isFlipped: i % 2 > 0 }))
+    const k = this.casts.shaft.show(t, end, places, e.ink, this.camera, this.steep)
+    // (Cards go up through it where hands change places: the lamp over them, and less of it.)
+    const isSwap = look.verb === 'swapHands'
+    if (places.length) this.lit(a1.copy(places[0].p).setY(isSwap ? 320 : 150), (isSwap ? 0.8 + 0.5 * flash : 1.4 + 2.4 * flash) * k, e.ink, 150)
     for (const c of carried) {
-      const held = smooth(c.t / 0.12) * (1 - smooth((c.t - 0.85) / 0.15))
-      for (let i = this.some(110 * held, dt); i > 0; i--) {
+      const held = env * smooth(c.t / 0.12) * (1 - smooth((c.t - 0.85) / 0.15))
+      for (let i = this.some(70 * held, dt); i > 0; i--) {
         p1.set((Math.random() - 0.5) * 60, 0, (Math.random() - 0.5) * 84).applyQuaternion(c.q).add(c.p)
-        this.mote('spark', now, p1, V((Math.random() - 0.5) * 26, (Math.random() - 0.3) * 30, (Math.random() - 0.5) * 26), { life: 620, size: 2.3, colour: e.lines, drag: 0.8 })
+        this.mote(now, p1, V((Math.random() - 0.5) * 26, (Math.random() - 0.3) * 30, (Math.random() - 0.5) * 26), { life: 620, size: 1.6, colour: e.lines, drag: 0.8 })
       }
-      // Its edges alight.
-      const half = [V(-32, 0.6, -45), V(32, 0.6, -45), V(32, 0.6, 45), V(-32, 0.6, 45)].map((v) => v.applyQuaternion(c.q).add(c.p))
-      if (held > 0.02) for (let i = 0; i < 4; i++) this.line(half[i], half[(i + 1) % 4], 1.1 * held, c2.copy(e.lines).multiplyScalar(held))
     }
     if (look.verb === 'swapHands' && carried.length) {
       a1.set(0, 0, 0)
       for (const c of carried) a1.add(c.p)
-      this.lit(a1.multiplyScalar(1 / carried.length).add(V(0, 30, 0)), 2.6 * env, e.ink, 150)
+      this.lit(a1.multiplyScalar(1 / carried.length).add(V(0, 170, 0)), 0.9 * env, e.ink, 150)
     }
   }
 
-  private curse(e: Effect, s: number, env: number, rise: number, dt: number, now: number, carried: Carried[]) {
+  private curse(e: Effect, s: number, _env: number, _rise: number, _dt: number, _now: number, carried: Carried[]) {
     const { look } = e
-    const dark = c1.set(look.vfx.colour).multiplyScalar(0.3).clone()
-    const beat = 0.75 + 0.25 * Math.sin(s * 0.013)
-    const points = 5 + (look.vfx.power - 1)
-    for (const end of e.ends.length ? e.ends : [{ p: e.source, at: look.first }]) {
-      // A sigil flares under them.
-      const open = smooth((s - look.from) / (look.first - look.from + 120))
-      const r = (70 + 12 * look.vfx.power) * (0.4 + 0.6 * open)
-      const turn = s * 0.0012
-      const c = p2.copy(end.p).setY(5).clone()
-      const ink = c2.copy(e.lines).multiplyScalar(env * beat)
-      this.circle(c, r, r, 1.8 * env, ink, 48)
-      this.circle(c, r * 0.8, r * 0.8, 1 * env, ink, 48)
-      for (let i = 0; i < points; i++) {
-        const at = (n: number) => V(c.x + Math.cos(turn + (n / points) * 6.283) * r * 0.8, 5, c.z + Math.sin(turn + (n / points) * 6.283) * r * 0.8)
-        this.line(at(i), at(i + (points > 5 ? 3 : 2)), 1.3 * env, ink)
-        this.rune(V(c.x + Math.cos((i / points) * 6.283 - turn) * r * 0.9, 5, c.z + Math.sin((i / points) * 6.283 - turn) * r * 0.9), 12, turn - (i / points) * 6.283, i + 20, 0.9 * env, ink)
-      }
-      for (let i = this.some(22 * env, dt); i > 0; i--) {
-        const a = Math.random() * 6.28
-        this.mote('smoke', now, p1.set(c.x + Math.cos(a) * r, 14, c.z + Math.sin(a) * r), V(0, 40 + Math.random() * 40, 0), { life: 900, size: 24, colour: dark, much: 0.6 })
-        this.mote('spark', now, p1, V(0, 60 + Math.random() * 90, 0), { life: 800, size: 1.6, colour: e.lines, drag: 0.4 })
-      }
-      this.lit(a1.copy(c).setY(64), 1.7 * env * beat * rise, e.ink, 110)
-    }
+    // A sigil burns itself into the baize under each of them, the stronger the larger.
+    const ends = e.ends.length ? e.ends : [{ p: e.source }]
+    const size = 0.72 + 0.12 * look.vfx.power
+    const k = this.casts.curse.show(s - look.from, look.end - look.from, ends.map(({ p }, i) => ({ p, size, isFlipped: i % 2 > 0 })), e.ink, this.camera, this.steep)
+    // (One lamp: each in its turn would flicker, so the first has it.)
+    this.lit(a1.copy(ends[0].p).setY(60), 2.1 * k * (0.86 + 0.1 * Math.sin(s * 0.021) + 0.06 * Math.sin(s * 0.047)), e.ink, 110)
     // A chain from the sigil to each card it pulls: out to it, then in with it.
     const steel = c1.copy(e.ink).lerp(WHITE, 0.4).multiplyScalar(0.7).clone()
     const reach = (from: THREE.Vector3, to: THREE.Vector3, k: number) => {
@@ -1179,47 +897,13 @@ export class Effects {
       for (const x of mine) reach(c, x.p, Math.max(0.2, smooth(x.t / 0.12 + 0.5)))
       if (!mine.length && s < end.at + 60 && look.doing === 'carry') reach(c, p3.copy(look.verb === 'give' ? e.source : e.deck).setY(look.verb === 'give' ? 8 : 24), smooth((s - look.from) / (end.at - look.from + 1)))
     })
-    if (e.ends.length > 1) for (let i = this.some(30 * env, dt); i > 0; i--) this.mote('smoke', now, p1.copy(e.source).add(V((Math.random() - 0.5) * 40, 20, (Math.random() - 0.5) * 40)), V((Math.random() - 0.5) * 60, 130 + Math.random() * 90, (Math.random() - 0.5) * 60), { life: 1000, size: 28, colour: c1.copy(e.ink).lerp(WHITE, 0.3).clone(), much: 0.5, rise: 30 })
   }
 
-  private wheel(e: Effect, s: number, env: number, rise: number, dt: number, now: number, carried: Carried[]) {
+  private clock(e: Effect, s: number, env: number, _rise: number, _dt: number, _now: number, _carried: Carried[]) {
     const { look } = e
-    const back = look.verb === 'reverse' ? -1 : 1
-    const spin = e.spin * back
-    // A clock's face over the table, wheeling; at the end it folds in on itself.
-    const fold = smooth((s - look.end + 260) / (FADE_MS + 200))
-    const r = lerp(120 + 70 * look.vfx.power, e.ring, fold) * (0.3 + 0.7 * rise)
-    const high = lerp(52, 2, fold)
-    const c = p2.copy(e.centre).setY(high).clone()
-    const shown = Math.min(rise, 1 - fold) * (s > look.end + FADE_MS - 120 ? (look.end + FADE_MS - s) / 120 : 1)
-    const ink = c2.copy(e.lines).multiplyScalar(shown).clone()
-    const turn = spin * (s - look.from) * 0.0011 * (1 + 1.6 * smooth((s - look.first) / 300))
-    this.circle(c, r, r, 2.1, ink, 64)
-    this.circle(c, r * 0.8, r * 0.8, 1, ink, 56)
-    const n = 12
-    for (let i = 0; i < n; i++) {
-      const a = turn + (i / n) * 6.283
-      const at = (k: number, up = 0) => V(c.x + Math.cos(a) * r * k, high + up, c.z + Math.sin(a) * r * k)
-      this.rune(at(0.9), r * 0.11, -a, i * 3 + look.vfx.power, 1.1, ink)
-      this.line(at(0.72), at(i % 3 ? 0.76 : 0.79), i % 3 ? 1 : 2, ink)
-      // The strongest have a second ring of them, the other way round, over the first.
-      if (look.vfx.power === 3) this.rune(V(c.x + Math.cos(-a * 1.3) * r * 0.58, high + 34 * (1 - fold), c.z + Math.sin(-a * 1.3) * r * 0.58), r * 0.1, a, i + 50, 1, ink)
-    }
-    const hands = 1 - fold
-    if (hands > 0.02)
-      for (const [l, w, speed] of [
-        [0.66, 2, 5.2],
-        [0.42, 3, 0.9],
-      ]) {
-        const a = -1.57 + spin * (s - look.from) * 0.001 * speed * (1 + smooth((s - look.first) / 250))
-        this.line(c, V(c.x + Math.cos(a) * r * l * hands, high, c.z + Math.sin(a) * r * l * hands), w, ink)
-      }
-    for (let i = this.some(50 * env, dt); i > 0; i--) {
-      const a = Math.random() * 6.28
-      this.mote('spark', now, p1.set(c.x + Math.cos(a) * r, high, c.z + Math.sin(a) * r), V(-Math.sin(a) * spin * 190, 20, Math.cos(a) * spin * 190), { life: 620, size: 1.7, colour: e.lines, drag: 1.4 })
-    }
-    for (const x of carried) if (Math.random() < 0.8) this.mote('spark', now, x.p, V(0, 10, 0), { life: 520, size: 2, colour: e.lines })
-    this.lit(a1.copy(c).setY(high + 90), 1.6 * env * (1 - fold * 0.7), e.ink, 150)
+    const p = p2.copy(e.centre).setY(0).clone()
+    const k = this.casts.clock.show(s - look.from, look.end - look.from, [{ p, size: 1.2 + 0.5 * look.vfx.power }], e.ink, this.camera, this.steep)
+    this.lit(a1.copy(p).setY(170), 1.1 * env * k, e.ink, 170)
   }
 
   /** A shock wave through the baize; a bomb's with its fire as it lands. */
@@ -1228,10 +912,10 @@ export class Effects {
     if (t < 0) return
     if (!s.isLanded) {
       s.isLanded = true
-      if (s.isBomb) this.burst(s.at, now, light('#ff9a3c', 5, 0.3), light('#ffb45c', 6), 2.4 * s.k ** 1.4)
+      if (s.isBomb) this.blasts.go(now, s.at, 1.45 + 0.95 * (s.k - 1), FLAME_HEART, this.steep)
     }
     const r = t * WAVE_SPEED
-    const high = s.k * WAVE_HIGH * Math.exp(-r / (620 * Math.max(1, s.k))) * smooth(r / 40)
+    const high = highOf(s, r)
     const isOver = r > FELT * 2.6 || high < 0.4
     // (Two at once: the last one's.)
     if (s === this.shocks.at(-1)) {
@@ -1240,13 +924,6 @@ export class Effects {
     }
     if (s.isBomb) {
       this.lit(a1.copy(s.at).setY(80), 9 * s.k * Math.exp(-t / (110 * s.k)), FIRE, 170)
-      // Lint and dust thrown up off the baize as it goes by.
-      if (!isOver)
-        for (let i = this.some(90 * s.k, dt); i > 0; i--) {
-          const a = Math.random() * 6.28
-          p1.set(s.at.x + Math.cos(a) * r, 8, s.at.z + Math.sin(a) * r)
-          if (Math.abs(p1.x) < FELT && Math.abs(p1.z) < FELT) this.mote('smoke', now, p1, V(Math.cos(a) * 160, 50, Math.sin(a) * 160), { life: 620 * Math.sqrt(s.k), size: 17 * Math.sqrt(s.k), colour: DUST, much: 0.36, drag: 3 })
-        }
     }
   }
 
@@ -1258,7 +935,12 @@ export class Effects {
     }
     this.lamp.dispose()
     for (const w of this.whirls) w.dispose()
-    for (const b of Object.values(this.books)) b.dispose()
+    this.storm.dispose()
+    for (const c of Object.values(this.casts)) c.dispose()
+    this.blasts.dispose()
+    this.bolts.dispose()
+    this.trails.dispose()
+    this.rocks.dispose()
     this.dust.dispose()
     this.frost.dispose()
     this.book.dispose()
@@ -1266,12 +948,7 @@ export class Effects {
   }
 }
 
-const EMBER = new THREE.Color('#ff2a08').multiplyScalar(1.6)
 const FIRE = new THREE.Color('#ff8a3a')
-const ASH = new THREE.Color('#2b2725')
-const DUST = new THREE.Color('#5f7a6c')
-const STONE = new THREE.Color('#3a2a22')
-const MURK = new THREE.Color('#0d0a14')
 
 // (Worked with and thrown away within one drawing.)
 const p1 = V()
@@ -1283,9 +960,9 @@ const b1 = V()
 const b2 = V()
 const b3 = V()
 const a2 = V()
+const a3 = V()
 const s1 = V()
 const c1 = new THREE.Color()
-const c2 = new THREE.Color()
 
 const ROUND = 120
 const ACROSS = 18

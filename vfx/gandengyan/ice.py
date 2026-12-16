@@ -220,8 +220,9 @@ def mesh_of(bpy, name, verts, faces, smooth_shaded, **attrs):
     return o
 
 
-def moved(bpy, o, how):
-    """A modifier on `o`: `how` gives each corner's place, and which are not there, by the time (s)."""
+def moved(bpy, o, how, is_cut=True):
+    """A modifier on `o`: `how` gives each corner's place, and which are not there, by the time (s). Not `is_cut`: those are still there, but
+    of no size (`how` sees to it): where corners come and go, a picture that is blurred by how things move takes one for another."""
     g = bpy.data.node_groups.new(o.name, 'GeometryNodeTree')
     g.interface.new_socket('Geometry', in_out='INPUT', socket_type='NodeSocketGeometry')
     g.interface.new_socket('Geometry', in_out='OUTPUT', socket_type='NodeSocketGeometry')
@@ -232,9 +233,12 @@ def moved(bpy, o, how):
     place, gone = how(n, time, pos)
     cut = n.new('GeometryNodeDeleteGeometry', domain='POINT')
     put = n.new('GeometryNodeSetPosition')
-    g.links.new(a.outputs[0], cut.inputs['Geometry'])
-    g.links.new(gone, cut.inputs['Selection'])
-    g.links.new(cut.outputs[0], put.inputs['Geometry'])
+    if is_cut:
+        g.links.new(a.outputs[0], cut.inputs['Geometry'])
+        g.links.new(gone, cut.inputs['Selection'])
+        g.links.new(cut.outputs[0], put.inputs['Geometry'])
+    else:
+        g.links.new(a.outputs[0], put.inputs['Geometry'])
     g.links.new(place, put.inputs['Position'])
     g.links.new(put.outputs[0], b.inputs[0])
     o.modifiers.new('moved', 'NODES').node_group = g

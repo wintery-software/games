@@ -1,17 +1,18 @@
 #!/usr/bin/env python3
 """Films an effect of gan deng yan: simulated and rendered by Blender (Cycles), as a short film the game plays in the room.
 
-    python3 vfx/gandengyan/film.py dust [--only build,sim,dress,render,pack] [--samples 64] [--view tall,low] [--frames 0-95] [--every 1]
+    python3 vfx/gandengyan/film.py dust [--only build,sim,mix,dress,render,pack] [--samples 64] [--view tall,low] [--frames 0-95] [--every 1]
 
 Run in WSL: it starts the Windows Blender for all but the last of it, then makes the film with ffmpeg.
 
 <kind>.py says what there is:
 - VIEWS: each camera's name and how steeply it looks down (degrees); TILE: a picture's size; FRAMES: how many, 60 a second.
 - build(bpy, work): the scene, saved as <kind>.blend.  sim(bpy, work): what moves, into `work`.
+- mix(bpy, work, wanted): what was simulated made into what is rendered, for these pictures, where that is of any use.
 - LAYERS: what each picture is made of, side by side, so many to a row (ACROSS): (name, of what, up to how bright). Of what: 'light' of
   a pass, in colour, its square root (finer in the dark); or 'cover', how much it hides. (For up to how bright, 'r', 'g' or 'b':
   that part of the pass as it is, about 0.5; 'a': how much the pass hides.)
-- dress(bpy, what): the scene made ready for a pass.  FILMS: more than one film of a scene (a plain one, a rich one).
+- dress(bpy, film, of): the scene made ready for a pass.  seen_from(bpy, view): and for a camera, where that is of any matter.  FILMS: more than one film of a scene (a plain one, a rich one).
 
 The pictures and what was simulated stay in C:\\Users\\<user>\\wintery-vfx-bake\\<kind>; the films go to
 src/cards/gandengyan/films/<film>[-<view>].h264: H.264 as it is, each picture a unit of its own, for the game's decoder (film.ts).
@@ -26,7 +27,7 @@ except ImportError:
 
 parser = argparse.ArgumentParser()
 parser.add_argument('kind')
-parser.add_argument('--only', default='build,sim,render,pack')
+parser.add_argument('--only', default='build,sim,mix,render,pack')
 parser.add_argument('--samples', type=int, default=64)
 parser.add_argument('--view', default='')
 parser.add_argument('--film', default='')
@@ -36,6 +37,8 @@ parser.add_argument('--scale', type=int, default=100)
 parser.add_argument('--crf', type=int, default=17)
 parser.add_argument('--res', type=int, default=0)
 parser.add_argument('--work', default='')
+# Goes on where a render was stopped: the pictures made since the scene was saved are kept.
+parser.add_argument('--on', type=int, default=0)
 args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:] if bpy else None)
 stages = args.only.split(',')
 sys.path.insert(0, HERE)
@@ -120,7 +123,11 @@ if bpy:
             kind.WANTED = films
             kind.sim(bpy, work)
             print('simulated', round(time.time() - t0, 1), 's')
-        if 'sim' in stages or 'dress' in stages:
+        if 'mix' in stages and hasattr(kind, 'mix'):
+            t0 = time.time()
+            kind.mix(bpy, work, wanted)
+            print('mixed', round(time.time() - t0, 1), 's')
+        if 'sim' in stages or 'mix' in stages or 'dress' in stages:
             # (Opened, it is as it is rendered.)
             kind.dress(bpy, films[-1], 'light')
             save()
@@ -128,12 +135,14 @@ if bpy:
         raw = os.path.join(work, 'raw')
         os.makedirs(raw, exist_ok=True)
         if 'render' in stages:
+            saved = os.path.getmtime(blend)
             s.cycles.device = 'GPU'
             s.cycles.samples = args.samples
             s.cycles.use_denoising = True
             s.cycles.denoiser = 'OPENIMAGEDENOISE'
             s.cycles.denoising_use_gpu = True
-            s.render.use_persistent_data = True
+            # (A grid that changes from picture to picture is not always read again with it.)
+            s.render.use_persistent_data = not hasattr(kind, 'mix')
             s.render.film_transparent = True
             s.render.resolution_x, s.render.resolution_y = kind.TILE
             s.render.resolution_percentage = args.scale
@@ -147,10 +156,14 @@ if bpy:
                     kind.dress(bpy, film, of)
                     for view in views:
                         s.camera = bpy.data.objects['camera ' + view]
+                        if hasattr(kind, 'seen_from'):
+                            kind.seen_from(bpy, view)
                         t0 = time.time()
                         for f in wanted:
-                            s.frame_set(f)
                             s.render.filepath = os.path.join(raw, f'{name_of(film, view)}-{of}-{f:03d}.exr')
+                            if args.on and os.path.exists(s.render.filepath) and os.path.getmtime(s.render.filepath) > saved:
+                                continue
+                            s.frame_set(f)
                             bpy.ops.render.render(write_still=True)
                         print('rendered', film, of, view, len(wanted), 'in', round(time.time() - t0, 1), 's')
         if 'pack' in stages:
