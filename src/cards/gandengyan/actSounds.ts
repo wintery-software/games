@@ -12,7 +12,7 @@ import type { VfxKind } from './vfx'
 const VFX_BLOW_MS: Record<VfxKind, number> = { tornado: 550, frost: 400, fire: 280, lightning: 120, shadow: 400, light: 40, curse: 180, time: 300, paradox: 300 }
 const LAND_LEAD = 140
 /** The chimes of a trap's crystal are heard this long into their recording; the stone is at its brightest this long after it starts to light (ms). */
-const CHIME_MS = 97
+const CHIME_MS = 37
 const LIT_MS = 60
 
 /**
