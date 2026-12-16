@@ -24,14 +24,15 @@ import { BOMB_LAND_MS, LEAVE_MS, SHOW_MS, WAVE_SPEED, nextAct, type Act, type Lo
 import { Effects, type Carried, type Reach } from './effects'
 import { HAND_OVER, flyAt, smooth, styleOf, type Flight } from './flight'
 import { burning } from './burn'
-import { BADGE_IN, SKILL_FACES } from './art'
+import { MINIONS, MINION_ART, RARITY_INK, SKILL_FACES } from './art'
+import { HEALTH_AT, Tokens } from './tokens'
 import { CARD_T, FaceLayers, FaceLayersMaterial, backMaterial, buildFloor, cardGeometry, edgeMaterial, warmFaceLayers } from '../props'
 import { cardRoomRenderer, inCasino } from '../casino'
 import { cardSound, dealSound } from '../sound'
 import { type RenderingKey, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { extentOf, leanCamera, nearestFitting } from '@/shared/camera'
 import { Pacer } from '@/shared/pace'
-import { carry, falling, near, restOf, swell, type Box, type State } from '@/shared/motion'
+import { carry, falling, near, restOf, settling, stateOf, swell, type Box, type State, type Way } from '@/shared/motion'
 import { Post } from '@/shared/post'
 import { sceneReady } from '@/layouts/curtain'
 import { cssPx } from '@/components/layout'
@@ -186,6 +187,8 @@ type CardObj = {
   pose: Pose
   scale: number
   move?: Move
+  /** A minion's: how far it has turned from a card to what it is on the table, and since when (see turned). */
+  token?: { to: number; way: Way; t0: number }
   /** Passed over by a finger choosing cards: its face's colour going to `to` from `from` since `t0`. */
   passed?: { from: number; to: number; t0: number }
 }
@@ -199,6 +202,8 @@ const PASSED_MS = 80
 const burntAt = (t: number) => smooth((t - 0.26) / 0.34)
 /** At most this many cards burn at once. */
 const BURNING = 4
+/** How long a card put on the table, or taken up, takes to turn to a minion or back (ms). */
+const TURN_MS = 380
 
 export type GandengyanRoomOptions = {
   /** Where the page counts a seat's traps. */
@@ -282,6 +287,8 @@ export class GandengyanRoom {
   private fx: Effects
   /** The cards burning, apart from the deck: their shapes eaten away (burn.ts). */
   private burner: THREE.InstancedMesh
+  /** The minions on the table, or on their way to it or from it, apart from the deck too (tokens.ts). */
+  private tokens: Tokens
   /** Where each minion last lay (by id): what it does as it goes comes from there. */
   private lain = new Map<number, THREE.Vector3>()
   /** No motion wanted (prefers-reduced-motion), or a picture asked to be still: no effects, and each card straight to its place. */
@@ -387,7 +394,7 @@ export class GandengyanRoom {
     this.cardGeo = cardGeometry()
     // Turned about the card's middle (its thickness), so a flip keeps it in place.
     this.cardGeo.translate(0, -CARD_T / 2, 0)
-    this.layers = new FaceLayers(this.gl, SKILL_FACES)
+    this.layers = new FaceLayers(this.gl, [...SKILL_FACES, ...MINION_ART])
     const back = this.layers.layerOf(null)
     const geo = this.faceGeometry(DECK_SIZE, back)
     this.faceLayer = geo.getAttribute('faceLayer') as THREE.InstancedBufferAttribute
@@ -417,14 +424,16 @@ export class GandengyanRoom {
     this.burner.frustumCulled = false
     this.burner.matrixAutoUpdate = false
     this.burner.visible = false
-    this.scene.add(this.deck, this.shadowDeck, this.burner)
+    this.tokens = new Tokens(this.layers.texture, FACE_SPECULAR)
+    this.tokens.shadow.layers.set(SHADOW_LAYER)
+    this.scene.add(this.deck, this.shadowDeck, this.burner, this.tokens.mesh, this.tokens.shadow)
     for (let i = 0; i < DECK_SIZE; i++) {
       const slot: Slot = { at: 'deck', i }
       const c: CardObj = { mesh: new THREE.Object3D(), i, id: null, card: null, slot, pose: this.poseOf(slot), scale: 1 }
       this.objs.push(c)
       this.place(c)
     }
-    this.sync()
+    this.sync(this.now())
   }
 
   /** The card's shape for `n` instances, each with its face's layer (`layer` to begin with) and no darkening. */
@@ -453,6 +462,7 @@ export class GandengyanRoom {
     this.lamp.shadow.updateMatrices(this.lamp)
     const lamp = this.lamp.shadow.camera
     let burning = 0
+    this.tokens.clear()
     for (const c of this.objs) {
       c.mesh.updateMatrix()
       const m = c.mesh.matrix
@@ -474,7 +484,14 @@ export class GandengyanRoom {
         m.compose(joltAt, joltTurn.multiply(c.pose.q), joltScale.setScalar(c.scale))
       }
       const burnt = now && c.move?.isBurning ? burntAt((now - c.move.t0) / c.move.dur) : 0
-      if (burnt > 0 && burning < BURNING) {
+      const turned = this.turned(c, now)
+      if (turned > 0 && c.card && isSkill(c.card)) {
+        const { skill } = c.card
+        const isSeen = c.slot.at !== 'shown' && burnt < 1
+        this.tokens.put(c.i, { lens: isSeen ? aboutLens.multiplyMatrices(fromLens, m) : NOWHERE, lamp: burnt > 0.6 ? NOWHERE : aboutLamp.multiplyMatrices(lamp.matrixWorldInverse, m), turned, face: this.faceLayer.getX(c.i), art: this.layers.layerOfExtra(SKILL_FACES.length + MINIONS.indexOf(skill)), shade: this.faceShade.getX(c.i), ink: tokenInk.set(RARITY_INK[SKILLS[skill].rarity]), burnt })
+        this.deck.setMatrixAt(c.i, NOWHERE)
+        this.shadowDeck.setMatrixAt(c.i, NOWHERE)
+      } else if (burnt > 0 && burning < BURNING) {
         const geo = this.burner.geometry
         geo.getAttribute('burnt').setX(burning, burnt)
         ;(geo.getAttribute('faceLayer') as THREE.BufferAttribute).setX(burning, this.faceLayer.getX(c.i))
@@ -486,6 +503,7 @@ export class GandengyanRoom {
         this.shadowDeck.setMatrixAt(c.i, aboutLens.multiplyMatrices(lamp.matrixWorldInverse, m))
       }
     }
+    this.tokens.done(lens, lamp.matrixWorld)
     this.burner.visible = burning > 0
     if (burning) {
       this.burner.count = burning
@@ -501,6 +519,22 @@ export class GandengyanRoom {
     this.shadowDeck.matrix.copy(lamp.matrixWorld)
     this.shadowDeck.matrixWorldNeedsUpdate = true
     this.shadowDeck.updateMatrixWorld()
+  }
+
+  /** How far card `c` has turned from a card to a minion on the table (0 to 1): while it falls there; and back, as it is taken up. */
+  private turned(c: CardObj, now: number) {
+    const isOn = c.slot.at === 'board'
+    const t = c.token
+    if (!t && !isOn) return 0
+    // (Gone, it goes as it was.)
+    const to = isOn || (t && c.slot.at === 'gone') ? 1 : 0
+    const drop = c.move?.drop && c.move
+    if (!c.move) c.token = to ? { to, way: () => [1], t0: 0 } : undefined
+    else if (!t || t.to !== to) {
+      const from = t ? stateOf(t.way, now - t.t0) : { at: [0], v: [0] }
+      c.token = { to, way: drop ? (ms) => [smooth((ms / drop.dur - 0.3) / 0.7)] : settling(from, [to], TURN_MS), t0: drop ? drop.t0 : now }
+    }
+    return c.token ? Math.min(1, Math.max(0, c.token.way(now - c.token.t0)[0])) : 0
   }
 
   // The picture.
@@ -726,7 +760,7 @@ export class GandengyanRoom {
         // (Not there yet: shown to all, or falling.)
         if (c?.slot.at === 'shown' || (c?.move?.drop && this.now() < c.move.t0 + c.move.dur)) return
         const p = this.poseOf({ at: 'board', seat, i }).p
-        out.push({ seat, id: m.id, at: this.project(p.x + (CARD_W / 2 - BADGE_IN) * TOKEN, p.y, p.z - (CARD_H / 2 - BADGE_IN) * TOKEN) })
+        out.push({ seat, id: m.id, at: this.project(p.x + HEALTH_AT[0] * TOKEN, p.y, p.z + HEALTH_AT[1] * TOKEN) })
       }),
     )
     return out
@@ -1110,14 +1144,15 @@ export class GandengyanRoom {
     const r = this.canvas.getBoundingClientRect()
     const ray = new THREE.Raycaster()
     ray.setFromCamera(new THREE.Vector2(((px - r.left) / r.width) * 2 - 1, 1 - ((py - r.top) / r.height) * 2), this.camera)
-    this.sync()
+    this.sync(this.now())
     // (Its bounds as the cards are now.)
     this.deck.boundingSphere = null
     const of = (i: number | undefined) => {
       const c = i === undefined ? undefined : this.objs[i]
       return c && c.id !== null && which(c) ? c : undefined
     }
-    return of(ray.intersectObject(this.deck, false).find((h) => of(h.instanceId))?.instanceId)
+    const token = of(this.tokens.under(ray) ?? undefined)
+    return token ?? of(ray.intersectObject(this.deck, false).find((h) => of(h.instanceId))?.instanceId)
   }
 
   /** The player's own card under a point of the page (CSS px), if any. */
@@ -1764,6 +1799,7 @@ export class GandengyanRoom {
     this.untune()
     this.stop()
     this.fx.dispose()
+    this.tokens.dispose()
     this.post.dispose()
     this.layers.dispose()
     this.gl.dispose()
@@ -1774,6 +1810,8 @@ export class GandengyanRoom {
 /** At a speed of 1 a ms, taken over by a step of `ms`, a thing goes this far before it comes back. */
 const peakOf = (ms: number) => Math.max(...Array.from({ length: 40 }, (_, i) => carry((ms * i) / 80, ms)))
 const aboutLens = new THREE.Matrix4()
+const aboutLamp = new THREE.Matrix4()
+const tokenInk = new THREE.Color()
 const joltScale = new THREE.Vector3()
 const joltAt = new THREE.Vector3()
 const joltTurn = new THREE.Quaternion()

@@ -122,7 +122,7 @@ function ShownCard({ show, rest, way, t0, leaves, back, ash, room }: Flown & { a
     else if (show.leave === 'vanish') play(framesOf(spellGoing(leaves), rest, ms, (t) => (to ? { opacity: 1 - near((t / ms) * 0.8) } : {})), leaves.t0, ms)
     else if (to) {
       const shade = (t: number) => Math.min(1, t / (ms * 0.3))
-      play(framesOf(falling(from, atBox(to), ms), rest, ms, (t) => ({ filter: `brightness(${1 - (1 - ROOM_SHADE) * shade(t)})`, opacity: 1 - Math.min(1, Math.max(0, (t / ms - 0.25) / 0.3)) })), leaves.t0, ms)
+      play(framesOf(falling(from, atBox(to), ms), rest, ms, (t) => ({ filter: `brightness(${1 - (1 - ROOM_SHADE) * shade(t)})`, opacity: 1 - Math.min(1, Math.max(0, (t / ms - 0.08) / 0.22)) })), leaves.t0, ms)
     } else play(framesOf(falling(from, vanished(from), ms, 2.6), rest, ms), leaves.t0, ms)
   }, [leaves])
   useLayoutEffect(() => {

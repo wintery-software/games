@@ -32,7 +32,7 @@ export const RARITY_INK: Record<Rarity, string> = { common: '#e2e8f0', rare: '#6
 /** The picture's box on the card (mm): its corners rounded, its foot an arch that rises this far at its middle. */
 const PICTURE = { x: 4, y: 4, w: 55, h: 48, r: 3, rise: 7.5 }
 /** Each picture is drawn in a scene this size (its own units), scaled to the box's height, centred across it; the street's pavement GROUND down it. */
-const SCENE = { w: 43, h: 39 }
+export const SCENE = { w: 43, h: 39 }
 const GROUND = 33
 /** The cost's and the health's discs, centred this far in from the card's corner (mm), and their size. */
 export const BADGE_IN = 8.4
@@ -1540,6 +1540,19 @@ export function paintTile(g: G, skill: SkillKey, size: number) {
   bevel(g, 0, 0, size, size, r, rim, mix(ink, '#ffffff', 0.4), mix(ink, '#000000', 0.3))
   g.restore()
 }
+
+/** Where the picture's scene is on a card: its middle from the card's own, and how large one of its units is (mm). */
+export const PICTURE_ON_CARD = { x: PICTURE.x + PICTURE.w / 2 - CARD_W / 2, y: PICTURE.y + PICTURE.h / 2 - CARD_H / 2, unit: PICTURE.h / SCENE.h }
+
+/** The minions, in the order of SKILL_KEYS: each one's picture alone, its scene filling the canvas (the layers after SKILL_FACES). */
+export const MINIONS = SKILL_KEYS.filter((k) => SKILLS[k].kind === 'minion')
+export const MINION_ART = MINIONS.map((skill) => (g: G, w: number, h: number) => {
+  g.save()
+  g.scale(w / SCENE.w, h / SCENE.h)
+  street(g, SKILLS[skill].kind, seeded(SKILL_KEYS.indexOf(skill) * 13 + 5), 0, SCENE.w)
+  PICTURES[skill](g)
+  g.restore()
+})
 
 /** Every skill card's face, in the order of SKILL_KEYS: the layers after the playing cards' (src/cards/props.ts, FaceLayers). */
 export const SKILL_FACES = SKILL_KEYS.map((skill) => (g: G, w: number, h: number) => paintSkill(g, skill, w, h))
