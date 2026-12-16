@@ -193,10 +193,10 @@ export function playSound(kind: Sound, k = 1) {
       break
     case 'impact':
       // A block of stone knocking into a higher one.
-      clip(c, ch, 'impact', at, 0.45 + k * 0.5, 0.25, { rate: vary() * (1.05 - k * 0.1) })
+      clip(c, ch, 'impact', at, 0.12 + k * 0.85, 0.25, { rate: vary() * (1.05 - k * 0.1) })
       break
     case 'land':
-      clip(c, ch, 'land', at, 0.35 + k * 0.45, 0.2, { rate: vary() })
+      clip(c, ch, 'land', at, 0.12 + k * 0.7, 0.2, { rate: vary() })
       break
     case 'fall': {
       // Down and away: the wind past it, and the cliffs giving it back, again and again, fainter and darker.
@@ -243,7 +243,7 @@ export function playSound(kind: Sound, k = 1) {
       break
     case 'switch':
       // The button clicking down, and the gates grinding up or down.
-      clip(c, ch, 'switch', at, 0.9, 0.2)
+      clip(c, ch, 'switch', at, 0.75, 0.2)
       clip(c, ch, 'gate', at + 0.05, 0.8, 0.4)
       break
     case 'crack':
