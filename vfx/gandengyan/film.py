@@ -10,7 +10,7 @@ Run in WSL: it starts the Windows Blender for all but the last of it, then makes
 - build(bpy, work): the scene, saved as <kind>.blend.  sim(bpy, work): what moves, into `work`.
 - LAYERS: what each picture is made of, side by side, so many to a row (ACROSS): (name, of what, up to how bright). Of what: 'light' of
   a pass, in colour, its square root (finer in the dark); or 'cover', how much it hides. (For up to how bright, 'r', 'g' or 'b':
-  that part of the pass as it is, about 0.5.)
+  that part of the pass as it is, about 0.5; 'a': how much the pass hides.)
 - dress(bpy, what): the scene made ready for a pass.  FILMS: more than one film of a scene (a plain one, a rich one).
 
 The pictures and what was simulated stay in C:\\Users\\<user>\\wintery-vfx-bake\\<kind>; the films go to
@@ -97,7 +97,7 @@ if bpy:
                 x, y, z = kind.AIM
                 cam.location = (x, y - kind.FAR * math.cos(a), z + kind.FAR * math.sin(a))
                 cam.rotation_euler = (math.pi / 2 - a, 0, 0)
-                cam.data.sensor_width = 36
+                cam.data.sensor_fit, cam.data.sensor_width = 'HORIZONTAL', 36
                 cam.data.lens = 36 * kind.FAR / kind.SPAN
                 s.collection.objects.link(cam)
                 s.camera = cam
@@ -116,6 +116,8 @@ if bpy:
             d.use = d.type == 'OPTIX'
         if 'sim' in stages:
             t0 = time.time()
+            # (Of more than one film, those asked for.)
+            kind.WANTED = films
             kind.sim(bpy, work)
             print('simulated', round(time.time() - t0, 1), 's')
         if 'sim' in stages or 'dress' in stages:
@@ -171,6 +173,8 @@ if bpy:
                         for i, (_, of, top) in enumerate(kind.LAYERS):
                             if of == 'cover':
                                 a = seen[passes[0]][..., 3:4] * fade * np.ones(3)
+                            elif top == 'a':
+                                a = seen[of][..., 3:4] * fade * np.ones(3)
                             elif isinstance(top, str):
                                 one = seen[of][..., 'rgb'.index(top):][..., :1]
                                 a = (0.5 + (one - 0.5 * seen[of][..., 3:4]) * fade) * np.ones(3)

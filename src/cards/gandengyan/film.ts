@@ -30,6 +30,9 @@ export const FILMS = {
   /** (It goes round: its end is its start.) */
   chill: { isByView: false, span: 387, ratio: 720 / 316, high: 0, frames: 240 },
   rime: { isByView: false, span: 420, ratio: 1280 / 400, high: 0, frames: 132 },
+  // (As large as the card that burns: see burn.ts.)
+  'burn-up': { isByView: false, span: 111, ratio: 416 / 544, high: 0, frames: 156 },
+  'burn-flat': { isByView: false, span: 111, ratio: 416 / 544, high: 0, frames: 156 },
   // (As large as the room has it: see Book.)
   paradox: { isByView: false, span: 350, ratio: 4 / 3, high: 0, frames: 252 },
   'paradox-all': { isByView: false, span: 350, ratio: 4 / 3, high: 0, frames: 252 },

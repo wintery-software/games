@@ -10,6 +10,7 @@ Every sheet in `src/cards/gandengyan/flipbooks` and every film in `src/cards/gan
 | 冰冻的手牌 (冰霜新星: 结冰、碎裂) | `ice.py` | `ice.blend` | `python3 vfx/gandengyan/film.py ice --crf 26` |
 | 沿桌面窜过去的霜 (冰霜新星) | `rime.py` | `rime.blend` | `python3 vfx/gandengyan/film.py rime --crf 23` |
 | 冻住时的冷雾 (冰霜新星, 循环) | `chill.py` | `chill.blend` | `python3 vfx/gandengyan/film.py chill --crf 20` |
+| 烧掉的牌 (献祭, 清道夫, 凡是弃置的手牌: 手里的、平放的各一段) | `burn.py` | `burn.blend` | `python3 vfx/gandengyan/film.py burn --crf 22` |
 | 悖论之书 (各悖论, 万象悖论) | `paradox.py` | `paradox.blend` | `python3 vfx/gandengyan/film.py paradox` |
 
 - Made with Blender 5.3 on Windows, started from WSL: Mantaflow simulates the air, Cycles renders it.

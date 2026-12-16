@@ -8,7 +8,6 @@ import * as THREE from 'three'
 import { CARD_H, CARD_R, CARD_W } from '../art'
 import { CARD_T, FaceLayersMaterial, backMaterial } from '../props'
 import { PICTURE_ON_CARD, SCENE } from './art'
-import { burning } from './burn'
 
 type P = [x: number, y: number]
 /** How far a point is out of a shape (mm; less than 0: in it). */
@@ -186,8 +185,8 @@ function faceOf(layers: THREE.DataArrayTexture) {
   })
 }
 
-/** How a minion is drawn now: where (about the lens, and about the lamp), so far turned, its faces, its rim, how much of it has burnt. */
-export type Token = { lens: THREE.Matrix4; lamp: THREE.Matrix4; turned: number; face: number; art: number; shade: number; ink: THREE.Color; burnt: number }
+/** How a minion is drawn now: where (about the lens, and about the lamp), so far turned, its faces, its rim. */
+export type Token = { lens: THREE.Matrix4; lamp: THREE.Matrix4; turned: number; face: number; art: number; shade: number; ink: THREE.Color }
 
 const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0)
 
@@ -208,7 +207,7 @@ export class Tokens {
   constructor(layers: THREE.DataArrayTexture, specular: number) {
     this.geo = geometry()
     const each = (name: string, size: number) => this.geo.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(MOST * size), size))
-    for (const k of ['turned', 'faceLayer', 'artLayer', 'faceShade', 'burnt']) each(k, 1)
+    for (const k of ['turned', 'faceLayer', 'artLayer', 'faceShade']) each(k, 1)
     each('ink', 3)
     const face = faceOf(layers)
     face.clearcoat = 0
@@ -217,7 +216,7 @@ export class Tokens {
       turning(new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.75 }), (s) => {
         s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n\tdiffuseColor.rgb *= vInk;')
       })
-    this.mesh = new THREE.InstancedMesh(this.geo, [face, turning(backMaterial().clone()), metal(), metal()].map(burning), MOST)
+    this.mesh = new THREE.InstancedMesh(this.geo, [face, turning(backMaterial().clone()), metal(), metal()], MOST)
     this.mesh.receiveShadow = true
     this.shadow = new THREE.InstancedMesh(this.geo, new THREE.MeshBasicMaterial(), MOST)
     this.shadow.customDepthMaterial = turning(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }))
@@ -248,7 +247,6 @@ export class Tokens {
     set('faceLayer', t.face)
     set('artLayer', t.art)
     set('faceShade', t.shade)
-    set('burnt', t.burnt)
     ;(this.geo.getAttribute('ink') as THREE.InstancedBufferAttribute).setXYZ(i, t.ink.r, t.ink.g, t.ink.b)
   }
 
@@ -266,7 +264,7 @@ export class Tokens {
       m.updateMatrixWorld()
       m.instanceMatrix.needsUpdate = true
     }
-    if (this.n) for (const k of ['turned', 'faceLayer', 'artLayer', 'faceShade', 'burnt', 'ink']) this.geo.getAttribute(k).needsUpdate = true
+    if (this.n) for (const k of ['turned', 'faceLayer', 'artLayer', 'faceShade', 'ink']) this.geo.getAttribute(k).needsUpdate = true
   }
 
   /** Which of them a ray goes through first. */

@@ -11,6 +11,8 @@ import type { Vfx } from './vfx'
 
 /** How long an effect takes by its strength (ms), from its first step till what it moves has come to rest. */
 export const VFX_MS: Record<Vfx['power'], number> = { 1: 600, 2: 1000, 3: 1800 }
+/** A card thrown away burns where it is (burn.ts): nothing is left of it after `gone`, and what comes next may start after `all`, its last ash still in the air (ms). */
+export const BURN_MS = { gone: 1200, all: 1750 }
 /** A skill card shown to all (ms): out of its player's hand or place to the middle of the screen, and read there. */
 export const SHOW_MS = { out: 1000, read: 1000 }
 /** A trap laid is not shown: a stone flashes where its player's are counted, this long after the card leaves their hand, and for so long (ms). */
@@ -46,10 +48,10 @@ export const BOMB_LAND_MS = 460
 export const WAVE_SPEED = 1.15
 
 /**
- * What an effect does: `carry`, cards go through it; `strike`, it reaches minions; `mark`, a rule, a turn missed, a
+ * What an effect does: `carry`, cards go through it; `burn`, cards burn away where they are; `strike`, it reaches minions; `mark`, a rule, a turn missed, a
  * trap answering, or nothing at all.
  */
-export type Doing = 'carry' | 'strike' | 'mark'
+export type Doing = 'carry' | 'burn' | 'strike' | 'mark'
 
 export type Look = {
   vfx: Vfx
@@ -197,9 +199,9 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
     let at: number
     if (s.kind === 'die') at = steps.at(-1)!.at + DIE_MS
     else if (stars) {
-      doing = s.kind === 'hit' ? 'strike' : s.kind === 'effect' || s.kind === 'reveal' || s.kind === 'pass' ? 'mark' : 'carry'
+      doing = s.kind === 'hit' ? 'strike' : s.kind === 'effect' || s.kind === 'reveal' || s.kind === 'pass' ? 'mark' : s.kind === 'discard' ? 'burn' : 'carry'
       at = from + STAR_MS.born + (stars > 1 ? STAR_MS.part : 0) + k++ * STAR_MS.apart + STAR_MS.flight
-      end = at + (doing === 'carry' ? flight : 0)
+      end = at + (doing === 'carry' ? flight : doing === 'burn' ? BURN_MS.all : 0)
     } else if (s.kind === 'hit') {
       doing = 'strike'
       at = first + D * 0.3 + k++ * Math.min(170, D * 0.14)
@@ -211,6 +213,11 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
     } else if (s.kind === 'effect' || s.kind === 'pass') {
       at = first + D * 0.2
       end = at + D * 0.6
+    } else if (s.kind === 'discard') {
+      // (All that burns, at once.)
+      if (doing !== 'carry') doing = 'burn'
+      at = first
+      end = Math.max(end, at + BURN_MS.all)
     } else {
       doing = 'carry'
       at = first + k++ * apart

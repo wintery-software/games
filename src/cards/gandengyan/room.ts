@@ -20,11 +20,11 @@ import { layPlays, PLAY_ROW, PLAY_STEP, extent, type Area, type Lain } from './q
 import { gandengyanTuning } from './tuning'
 import { DECK_SIZE, isSkill, type EventKind, type Piece, type Snap, type TableEvent } from './game'
 import { SKILLS, SKILL_KEYS, type SkillKey } from './skills'
-import { BOMB_LAND_MS, LEAVE_MS, SHOW_MS, WAVE_SPEED, nextAct, type Act, type Look, type Show } from './acts'
+import { BURN_MS, BOMB_LAND_MS, LEAVE_MS, SHOW_MS, WAVE_SPEED, nextAct, type Act, type Look, type Show } from './acts'
 import { Effects, type Carried, type Reach, type Stage } from './effects'
 import type { HandAt } from './ice'
 import { HAND_OVER, flyAt, smooth, styleOf, type Flight } from './flight'
-import { burning } from './burn'
+import { Burning, type Burnt } from './burn'
 import { MINIONS, MINION_ART, RARITY_INK, SKILL_FACES } from './art'
 import { HEALTH_AT, Tokens } from './tokens'
 import { CARD_T, FaceLayers, FaceLayersMaterial, backMaterial, buildFloor, cardGeometry, edgeMaterial, warmFaceLayers } from '../props'
@@ -137,7 +137,8 @@ export function placeOf(s: number, me: number, size: number): Place {
 type Slot =
   | { at: 'deck'; i: number }
   /** Discarded: shrunk away where it was, and not seen again till it is back in the deck. */
-  | { at: 'gone'; p: [number, number, number]; q: [number, number, number, number] }
+  /** Out of sight; of a hand's card burning away there, `s`: how large it is. */
+  | { at: 'gone'; p: [number, number, number]; q: [number, number, number, number]; s?: number }
   /** A trap another's card turned up: face up before its player, till the next step. */
   | { at: 'bared'; seat: number }
   | { at: 'mine'; i: number; n: number; chosen: boolean }
@@ -162,10 +163,9 @@ type Move = {
   dur: number
   lift: number
   done?: () => void
-  /** Carried by an effect, or slammed down: its way (flight.ts); out of a hand held up, and burning as it goes. */
+  /** Carried by an effect, or slammed down: its way (flight.ts); out of a hand held up. */
   flight?: Flight
   isFromHand?: boolean
-  isBurning?: boolean
   /** It has been drawn on its way. */
   isSeen?: boolean
   /** Coming down into the hand by now. */
@@ -193,6 +193,8 @@ type CardObj = {
   token?: { to: number; way: Way; t0: number }
   /** Passed over by a finger choosing cards: its face's colour going to `to` from `from` since `t0`. */
   passed?: { from: number; to: number; t0: number }
+  /** It burns away since `t0`, or has (see burn). */
+  burnt?: Burnt & { t0: number }
 }
 
 /** A card a finger has passed over, choosing: its face's colour (a state of the card, as a chosen one is raised). */
@@ -200,10 +202,6 @@ const PASSED = 0.55
 /** How long a card takes to darken or come back (ms). */
 const PASSED_MS = 80
 
-/** How much of a card that burns is gone, `t` of its way along: none, all of it in the flame, and no more of it seen. */
-const burntAt = (t: number) => smooth((t - 0.26) / 0.34)
-/** At most this many cards burn at once. */
-const BURNING = 4
 /** A paradox's book: so high over the table (mm); its film's picture as wide as this much of the table's width, and no wider than this much of the picture's height; and so much of that over the table's middle. */
 const BOOK = { high: 170, wide: 1.38, tall: 0.95, up: 0.05 }
 /** How long a card put on the table, or taken up, takes to turn to a minion or back (ms). */
@@ -291,8 +289,8 @@ export class GandengyanRoom {
   /** The act being played (acts.ts): since when, how many of its steps have been, and till when at least. */
   private act: (Act & { t0: number; n: number; until: number }) | null = null
   private fx: Effects
-  /** The cards burning, apart from the deck: their shapes eaten away (burn.ts). */
-  private burner: THREE.InstancedMesh
+  /** The cards burning away, apart from the deck (burn.ts). */
+  private burning: Burning
   /** The minions on the table, or on their way to it or from it, apart from the deck too (tokens.ts). */
   private tokens: Tokens
   /** Where each minion last lay (by id): what it does as it goes comes from there. */
@@ -423,19 +421,10 @@ export class GandengyanRoom {
     this.shadowDeck.frustumCulled = false
     this.shadowDeck.matrixAutoUpdate = false
     this.shadowDeck.layers.set(SHADOW_LAYER)
-    const eaten = this.faceGeometry(BURNING, back)
-    eaten.setAttribute('burnt', new THREE.InstancedBufferAttribute(new Float32Array(BURNING), 1))
-    const paper = new FaceLayersMaterial(this.layers.texture)
-    paper.clearcoat = 0
-    paper.specularIntensity = FACE_SPECULAR
-    this.burner = new THREE.InstancedMesh(eaten, [paper, backMaterial().clone(), edgeMaterial().clone()].map(burning), BURNING)
-    this.burner.receiveShadow = true
-    this.burner.frustumCulled = false
-    this.burner.matrixAutoUpdate = false
-    this.burner.visible = false
+    this.burning = new Burning(this.gl, this.camera, this.layers.texture, FACE_SPECULAR)
     this.tokens = new Tokens(this.layers.texture, FACE_SPECULAR)
     this.tokens.shadow.layers.set(SHADOW_LAYER)
-    this.scene.add(this.deck, this.shadowDeck, this.burner, this.tokens.mesh, this.tokens.shadow)
+    this.scene.add(this.deck, this.shadowDeck, this.burning.group, this.tokens.mesh, this.tokens.shadow)
     for (let i = 0; i < DECK_SIZE; i++) {
       const slot: Slot = { at: 'deck', i }
       const c: CardObj = { mesh: new THREE.Object3D(), i, id: null, card: null, slot, pose: this.poseOf(slot), scale: 1 }
@@ -470,7 +459,6 @@ export class GandengyanRoom {
     this.lamp.target.updateMatrixWorld()
     this.lamp.shadow.updateMatrices(this.lamp)
     const lamp = this.lamp.shadow.camera
-    let burning = 0
     this.tokens.clear()
     for (const c of this.objs) {
       c.mesh.updateMatrix()
@@ -492,34 +480,24 @@ export class GandengyanRoom {
         joltAt.y += jolt.y
         m.compose(joltAt, joltTurn.multiply(c.pose.q), joltScale.setScalar(c.scale))
       }
-      const burnt = now && c.move?.isBurning ? burntAt((now - c.move.t0) / c.move.dur) : 0
       const turned = this.turned(c, now)
       if (turned > 0 && c.card && isSkill(c.card)) {
         const { skill } = c.card
-        const isSeen = c.slot.at !== 'shown' && burnt < 1
-        this.tokens.put(c.i, { lens: isSeen ? aboutLens.multiplyMatrices(fromLens, m) : NOWHERE, lamp: burnt > 0.6 ? NOWHERE : aboutLamp.multiplyMatrices(lamp.matrixWorldInverse, m), turned, face: this.faceLayer.getX(c.i), art: this.layers.layerOfExtra(SKILL_FACES.length + MINIONS.indexOf(skill)), shade: this.faceShade.getX(c.i), ink: tokenInk.set(RARITY_INK[SKILLS[skill].rarity]), burnt })
+        const isSeen = c.slot.at !== 'shown'
+        this.tokens.put(c.i, { lens: isSeen ? aboutLens.multiplyMatrices(fromLens, m) : NOWHERE, lamp: aboutLamp.multiplyMatrices(lamp.matrixWorldInverse, m), turned, face: this.faceLayer.getX(c.i), art: this.layers.layerOfExtra(SKILL_FACES.length + MINIONS.indexOf(skill)), shade: this.faceShade.getX(c.i), ink: tokenInk.set(RARITY_INK[SKILLS[skill].rarity]) })
         this.deck.setMatrixAt(c.i, NOWHERE)
         this.shadowDeck.setMatrixAt(c.i, NOWHERE)
-      } else if (burnt > 0 && burning < BURNING) {
-        const geo = this.burner.geometry
-        geo.getAttribute('burnt').setX(burning, burnt)
-        ;(geo.getAttribute('faceLayer') as THREE.BufferAttribute).setX(burning, this.faceLayer.getX(c.i))
-        this.burner.setMatrixAt(burning++, aboutLens.multiplyMatrices(fromLens, m))
+      } else if (c.burnt?.isTaken && c.slot.at === 'gone' && c.slot.s) {
+        // (Its shadow gets smaller as it does.)
+        const left = 1 - smooth((now - c.burnt.t0) / BURN_MS.gone)
         this.deck.setMatrixAt(c.i, NOWHERE)
-        this.shadowDeck.setMatrixAt(c.i, burnt > 0.6 ? NOWHERE : aboutLens.multiplyMatrices(lamp.matrixWorldInverse, m))
+        this.shadowDeck.setMatrixAt(c.i, left > 0 ? aboutLens.multiplyMatrices(lamp.matrixWorldInverse, m).scale(joltScale.setScalar(left)) : NOWHERE)
       } else {
         this.deck.setMatrixAt(c.i, c.slot.at === 'shown' ? NOWHERE : aboutLens.multiplyMatrices(fromLens, m))
         this.shadowDeck.setMatrixAt(c.i, aboutLens.multiplyMatrices(lamp.matrixWorldInverse, m))
       }
     }
     this.tokens.done(lens, lamp.matrixWorld)
-    this.burner.visible = burning > 0
-    if (burning) {
-      this.burner.count = burning
-      this.burner.instanceMatrix.needsUpdate = this.burner.geometry.getAttribute('burnt').needsUpdate = this.burner.geometry.getAttribute('faceLayer').needsUpdate = true
-      this.burner.matrix.copy(lens)
-      this.burner.matrixWorldNeedsUpdate = true
-    }
     this.deck.instanceMatrix.needsUpdate = true
     this.deck.matrix.copy(lens)
     this.deck.matrixWorldNeedsUpdate = true
@@ -1115,7 +1093,7 @@ export class GandengyanRoom {
   /** The size a card is drawn at in a place: the hand's own on a small screen, and the table's (see planned). */
   private scaleOf(slot: Slot) {
     // (A secret is not laid on the table: it shrinks away to nothing at its player's place, the page telling how many.)
-    return { mine: this.handLayout.k, secret: 0, shown: 0, gone: 0, board: TOKEN, aloft: slot.at === 'aloft' ? this.aloft(slot).s : 1, played: slot.at === 'played' ? this.laid()[slot.seat].s : 1, bared: slot.at === 'bared' ? this.laid()[slot.seat].s * BARED : 1, held: BACKS, deck: BACKS }[slot.at]
+    return { mine: this.handLayout.k, secret: 0, shown: 0, gone: slot.at === 'gone' ? (slot.s ?? 0) : 0, board: TOKEN, aloft: slot.at === 'aloft' ? this.aloft(slot).s : 1, played: slot.at === 'played' ? this.laid()[slot.seat].s : 1, bared: slot.at === 'bared' ? this.laid()[slot.seat].s * BARED : 1, held: BACKS, deck: BACKS }[slot.at]
   }
 
   private place(c: CardObj, fresh = false) {
@@ -1245,6 +1223,12 @@ export class GandengyanRoom {
     this.o.onAct?.(a)
     if (a.look && !this.isPlain) this.stage(a, a.look, now)
     if (a.show?.leave === 'land' && !this.isPlain) this.fx.ready()
+    const thrown = this.isPlain ? undefined : a.steps.find((s) => s.e.kind === 'discard')
+    if (thrown) {
+      const seat = thrown.e.note!.seat
+      const c = this.objs.find(({ slot }) => (seat === this.me ? slot.at === 'mine' : slot.at === 'held' && slot.seat === seat))
+      if (c) this.burning.ready(c.pose, thrown.e.note!.n ?? 1)
+    }
     this.run(now)
   }
 
@@ -1436,18 +1420,38 @@ export class GandengyanRoom {
   }
 
   /** Where a card that is discarded goes out of sight: where it lies; out of a hand, a little way over the table. */
-  private goneFrom(c: CardObj | undefined): Slot {
+  private goneFrom(c: CardObj | undefined, isBurning = false): Slot {
     if (c?.slot.at === 'gone') return c.slot
+    // (Burning, it stays where it is.)
+    if (c && isBurning && (c.slot.at === 'mine' || c.slot.at === 'held')) {
+      const { p, q } = this.poseOf(c.slot)
+      return { at: 'gone', p: [p.x, p.y, p.z], q: [q.x, q.y, q.z, q.w], s: this.scaleOf(c.slot) }
+    }
     const { p, q } = c?.pose ?? this.poseOf({ at: 'deck', i: 0 })
     const at = p.clone()
     if (c?.slot.at === 'mine' || c?.slot.at === 'held') at.lerp(new THREE.Vector3(0, 60, this.centre.z), 0.4)
     return { at: 'gone', p: [at.x, at.y, at.z], q: [q.x, q.y, q.z, q.w] }
   }
 
+  /** These cards catch fire where they are. */
+  private burn(cards: CardObj[], now: number) {
+    const back = this.layers.layerOf(null)
+    this.burning.light(
+      cards.map((c) => {
+        const { slot } = c
+        return (c.burnt = { t0: now, isTaken: false, at: () => (c.slot === slot ? { ...c.pose, s: c.scale } : null), face: this.faceLayer.getX(c.i), back })
+      }),
+      now,
+    )
+  }
+
   /** Every card sent to its place in the snapshot shown; how long that takes (ms). */
   private arrange(now: number, instant: boolean, quick = 0, kind?: EventKind, act?: Act): number {
     const snap = this.snap!
     const want = new Map<number, { slot: Slot; card: Piece | null }>()
+    // Cards thrown away burn where they are (burn.ts).
+    const isBurning = kind === 'discard' && !instant && !this.isPlain
+    const burnt: CardObj[] = []
     snap.hands.forEach((hand, s) =>
       hand.forEach((t, i) => {
         const slot: Slot = s === this.me ? { at: 'mine', i, n: hand.length, chosen: this.chosen.has(t.card.id) && !(snap.skips[s] > 0) } : { at: 'held', seat: s, i, n: hand.length, up: t.up }
@@ -1464,7 +1468,7 @@ export class GandengyanRoom {
     thrown?.cards.forEach((card, i) => want.set(card.id, { slot: { at: 'aloft', seat: thrown.seat, i, n: thrown.cards.length }, card }))
     snap.boards.forEach((board, s) => board.forEach((m, i) => want.set(m.id, { slot: { at: 'board', seat: s, i }, card: { skill: m.skill, id: m.id } })))
     // The discards, out of sight; a trap turned up by another's card, laid there to be read.
-    for (const card of snap.pile) want.set(card.id, { slot: this.goneFrom(this.byId.get(card.id)), card })
+    for (const card of snap.pile) want.set(card.id, { slot: this.goneFrom(this.byId.get(card.id), isBurning), card })
     if (snap.shown && !want.has(snap.shown.card.id)) {
       const { seat, card } = snap.shown
       want.set(card.id, { slot: act?.show?.id === card.id ? this.goneFrom(this.byId.get(card.id)) : { at: 'bared', seat }, card })
@@ -1475,7 +1479,7 @@ export class GandengyanRoom {
 
     let end = 0
     // Carried by the act's effect: each card that goes from one place to another by this step, one after another.
-    const look = !this.isPlain && act?.look?.doing === 'carry' && (kind === 'give' || kind === 'draw' || kind === 'discard') ? act.look : null
+    const look = !this.isPlain && act?.look?.doing === 'carry' && (kind === 'give' || kind === 'draw') ? act.look : null
     const isSwap = look?.verb === 'swapHands'
     let carried = 0
     const many = look ? [...want].filter(([id, { slot }]) => isElsewhere(this.byId.get(id)?.slot ?? null, slot)).length : 0
@@ -1502,13 +1506,11 @@ export class GandengyanRoom {
         return
       }
       let flight: Flight | undefined
-      let isBurning = false
       if (look && isFar && slot.at !== 'deck') {
         const spread = Math.min(0.3, many * 0.045) * look.flight
         delay = many > 1 ? (carried++ / (many - 1)) * spread : 0
         dur = look.flight - spread
-        const style = styleOf(look.vfx.kind, kind as 'give' | 'draw' | 'discard', isSwap)
-        isBurning = style === 'burn'
+        const style = styleOf(look.vfx.kind, isSwap)
         // (The two hands that change places pass on either side.)
         const side = isSwap ? 1 : chance(c.i * 3) > 0.5 ? 1 : -1
         flight = { style, seed: chance(c.i * 7 + 1), side, axis: new THREE.Vector3(0, 0, this.centre.z), spin: this.snap!.dir === 1 ? -1 : 1 }
@@ -1517,7 +1519,7 @@ export class GandengyanRoom {
         dur = BOMB_LAND_MS
         flight = { style: 'slam', seed: chance(c.i), side: c.i % 2 ? 1 : -1, axis: new THREE.Vector3(), spin: 1 }
       }
-      c.move = { from: { p: c.pose.p.clone(), q: c.pose.q.clone() }, fromScale: c.scale, speed, t0: now + delay, dur, lift, done, flight, isBurning, isFromHand: from.at === 'mine' && c.pose.p.y > HAND_CLEAR, isAloft: from.at === 'aloft' }
+      c.move = { from: { p: c.pose.p.clone(), q: c.pose.q.clone() }, fromScale: c.scale, speed, t0: now + delay, dur, lift, done, flight, isFromHand: from.at === 'mine' && c.pose.p.y > HAND_CLEAR, isAloft: from.at === 'aloft' }
       end = Math.max(end, delay + dur)
     }
 
@@ -1550,6 +1552,7 @@ export class GandengyanRoom {
         const isBack = was.at === 'gone'
         if (isBack) {
           c.pose = this.poseOf(slot)
+          c.scale = 0
           c.move = undefined
         }
         go(c, slot, 40 + gone.indexOf(c) * 6, isBack ? 260 : 520, isBack ? 0 : 30)
@@ -1591,14 +1594,21 @@ export class GandengyanRoom {
       const played = slot.at === 'played' && c.slot.at !== 'played'
       const down = !isShown && (slot.at === 'board' || slot.at === 'secret') && c.slot.at !== slot.at
       if (flipping && !played && !instant && this.o.sound !== false) cardSound('flip', 150 + flips * 40)
+      if (isBurning && slot.at === 'gone' && slot.s && c.slot.at !== 'gone') {
+        go(c, slot, 0, 300, 0)
+        burnt.push(c)
+        continue
+      }
       const toHand = slot.at === 'mine' && c.slot.at !== 'mine'
       // Within the hand, straight across its face (raised or put back): no lift, which would bring it through the cards before it.
       const inHand = slot.at === 'mine' && c.slot.at === 'mine'
-      const delay = quick ? 0 : flipping ? flips++ * 40 : isGoing ? swept++ * 16 : 0
+      // (The hand closes up once there is next to nothing left of what burns in it.)
+      const delay = quick ? 0 : isBurning && slot.at === c.slot.at ? BURN_MS.gone - 100 : flipping ? flips++ * 40 : isGoing ? swept++ * 16 : 0
       const dur = quick || (isGoing ? (c.slot.at === 'mine' ? 420 : 240) : flipping || toHand || down || slot.at === 'aloft' ? 520 : 380)
       if (played || (down && slot.at === 'board')) landing = Math.max(landing, delay + dur * 0.8)
       go(c, slot, delay, dur, flipping ? CARD_W / 2 : played || down ? 40 : inHand || isGoing ? 0 : 10, isHiding ? () => c.card || this.setFace(c, null) : undefined)
     }
+    if (burnt.length) this.burn(burnt, now)
     // A minion struck: knocked up off the baize and round, at once, and back down where it lies.
     const health = new Map(snap.boards.flatMap((b) => b.map((m) => [m.id, m.hp] as const)))
     for (const [id, hp] of health) {
@@ -1648,9 +1658,11 @@ export class GandengyanRoom {
       if (!this.isPlain)
         window.setTimeout(() => {
           if (this.disposed) return
-          this.burner.visible = true
+          const burns = this.burning.warm
+          for (const b of burns) b.visible = true
           this.fx.warm(() => void compileFor(this.gl, this.scene, this.camera, this.post.target))
-          this.burner.visible = false
+          for (const b of burns) b.visible = false
+          this.burning.fetch()
         }, 400)
     }
     void compileFor(this.gl, this.scene, this.camera, this.post.target).then(done, done)
@@ -1681,9 +1693,10 @@ export class GandengyanRoom {
     const carried: Carried[] = []
     for (const c of this.objs) {
       const m = c.move
-      if (m?.flight && m.flight.style !== 'slam' && now >= m.t0) carried.push({ p: c.pose.p, q: c.pose.q, t: (now - m.t0) / m.dur, burn: m.isBurning ? burntAt((now - m.t0) / m.dur) : -1 })
+      if (m?.flight && m.flight.style !== 'slam' && now >= m.t0) carried.push({ p: c.pose.p, q: c.pose.q, t: (now - m.t0) / m.dur })
     }
-    moving = this.fx.step(now, carried) || moving
+    moving = this.burning.step(now) || moving
+    moving = this.fx.step(now, carried, this.burning.glow(now)) || moving
     if (moving || this.dirty) {
       // The lens shaken by a shock wave, for this picture only.
       const shake = this.fx.shudder(now)
@@ -1734,7 +1747,7 @@ export class GandengyanRoom {
       m.done()
       m.done = undefined
     }
-    if (m.flight && !m.isBurning && m.flight.style !== 'slam' && t >= HAND_OVER) {
+    if (m.flight && m.flight.style !== 'slam' && t >= HAND_OVER) {
       // Out of the effect's hold, and on to its place by itself.
       const at = m.t0 + HAND_OVER * m.dur
       const b = this.at(c, m, at)
@@ -1879,6 +1892,7 @@ export class GandengyanRoom {
     this.stop()
     this.fx.dispose()
     this.tokens.dispose()
+    this.burning.dispose()
     this.post.dispose()
     this.layers.dispose()
     this.gl.dispose()
