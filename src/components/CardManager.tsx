@@ -103,6 +103,12 @@ export default function CardManager() {
     setLit((was) => litBy(e, was))
   }
   const sideways = useLandscapePhone()
+  // The builder, at the page's foot, comes once the cards over it are on the screen: its glass starts after theirs.
+  const [hasBuilder, setHasBuilder] = useState(false)
+  useEffect(() => {
+    const t = window.setTimeout(() => setHasBuilder(true), 250)
+    return () => clearTimeout(t)
+  }, [])
   /** Whether the card is being seen at work, in a window over the page. */
   const [isPlaying, setIsPlaying] = useState(false)
   // The table, its effects and its sounds go the moment the window is shut, and the window fades out empty.
@@ -265,14 +271,14 @@ export default function CardManager() {
               ))}
             </div>
           </div>
-          <CardBuilder
+          {hasBuilder && <CardBuilder
             design={design}
             loaded={loaded}
             onDesign={setDesign}
             onLoad={choose}
             onSave={save}
             onPlay={() => setIsPlaying(true)}
-          />
+          />}
         </section>
       </div>
     </div>
