@@ -32,7 +32,6 @@ const FILES = {
   trap: ['trap-snap'],
   bomb: ['bomb'],
   bombRumble: ['bomb-rumble'],
-  cardFly: ['card-fly'],
   trapBanner: ['trap-banner'],
   minionLand: ['minion-land'],
   'vfx-tornado': ['vfx-tornado'],
@@ -281,11 +280,6 @@ export function bombSound(inMs = 0) {
 export function vfxSound(kind: 'tornado' | 'frost' | 'fire' | 'lightning' | 'shadow' | 'light' | 'curse' | 'time' | 'paradox', inMs = 0) {
   // (A paradox has none of its own yet.)
   play(`vfx-${kind === 'paradox' ? 'time' : kind}`, 0.8, inMs)
-}
-
-/** A card flown out of a player's place to be shown: a short rush of air, in `inMs` ms. */
-export function cardFlySound(inMs = 0) {
-  play('cardFly', 0.45, inMs)
 }
 
 /** A trap's banner: a rush and a struck gong, in `inMs` ms (as it grows). */
