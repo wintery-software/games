@@ -3,6 +3,7 @@
 // on a clear layer over the page, each grain placed by the GPU from its number alone.
 
 import type { Box } from './motion'
+import { releaseContext } from './release'
 
 /** A grain of the picture is this wide at rest (CSS px); and so many of fine dust go up with them. */
 const GRAIN = 2.2
@@ -139,6 +140,6 @@ export class Ash {
 
   dispose() {
     this.hide()
-    this.gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    releaseContext(this.gl)
   }
 }

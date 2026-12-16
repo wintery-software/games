@@ -34,6 +34,7 @@ import { extentOf, leanCamera, nearestFitting } from '@/shared/camera'
 import { Pacer } from '@/shared/pace'
 import { carry, falling, near, restOf, settling, stateOf, swell, type Box, type State, type Way } from '@/shared/motion'
 import { Post } from '@/shared/post'
+import { release } from '@/shared/release'
 import { sceneReady } from '@/layouts/curtain'
 import { cssPx } from '@/components/layout'
 import { compileFor } from '@/shared/warm'
@@ -1840,7 +1841,7 @@ export class GandengyanRoom {
     this.post.dispose()
     this.layers.dispose()
     this.gl.dispose()
-    this.gl.forceContextLoss()
+    release(() => this.gl.forceContextLoss())
   }
 }
 

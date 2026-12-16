@@ -3,6 +3,7 @@
 // through it: in by one facet, thrown about inside from one to the next, and out by others, each colour a little apart.
 
 import { carry, near } from './motion'
+import { releaseContext } from './release'
 
 const QUAD = `#version 300 es
 uniform float span; out vec2 vP;
@@ -221,6 +222,6 @@ export class Gem {
 
   dispose() {
     this.hide()
-    this.gl?.getExtension('WEBGL_lose_context')?.loseContext()
+    releaseContext(this.gl)
   }
 }
