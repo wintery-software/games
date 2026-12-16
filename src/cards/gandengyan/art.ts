@@ -629,6 +629,38 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     ])
       spark(g, x, y, 1.6, '#e0f2fe', 6)
   },
+  // 绝对零度: a hooded ice mage, arms raised; round them every other figure stands sealed in a block of ice.
+  absoluteZero(g) {
+    glow(g, 21.5, 18, 20, '#e0f2fe', 0.5)
+    for (const [x, h] of [
+      [6, 10],
+      [37, 10],
+      [13, 7.5],
+      [30, 7.5],
+    ]) {
+      bean(g, x, GROUND, h, '#64748b', { eyes: 'wide', left: -35, right: -35 })
+      const w = h * 0.75
+      const top = GROUND - h * 1.55
+      shape(g, [x - w, GROUND, x - w * 1.05, top + 1.5, x - w * 0.7, top, x + w * 0.8, top + 0.5, x + w * 1.05, top + 2, x + w, GROUND], 'rgba(186,230,253,0.6)')
+      line(g, [x - w * 0.7, top + 2, x - w * 0.3, top + 1], 0.45, '#f0f9ff')
+      line(g, [x - w * 0.85, top + 3.5, x - w * 0.85, top + h * 0.6], 0.45, '#f0f9ff')
+    }
+    const b = bean(g, 21.5, GROUND, 16, '#0c4a6e', { left: -60, right: -60 })
+    robe(g, b, '#0c4a6e')
+    cowl(g, b, '#075985', '#e0f2fe')
+    for (const hand of [b.left, b.right]) {
+      glow(g, hand.x, hand.y, 3, '#bae6fd', 0.9)
+      spark(g, hand.x, hand.y, 2, '#f0f9ff', 6)
+    }
+    for (const [x, y] of [
+      [4, 5],
+      [39, 4],
+      [10, 13],
+      [33, 12],
+      [21.5, 3],
+    ])
+      spark(g, x, y, 1.4, '#e0f2fe', 6)
+  },
   // 法则崩坏: the stone tablet of the rules cracks in two, a bean leaping through.
   lawBreak(g) {
     glow(g, 21.5, 15, 15, '#22d3ee', 0.4)
