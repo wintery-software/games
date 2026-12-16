@@ -59,6 +59,9 @@ let on = true
 /** Over this the tame chain lets little through (Hz). */
 const TAME_HZ = 3500
 let tame: BiquadFilterNode | null = null
+let wild: GainNode | null = null
+/** Sounds the user picked as they are (2026-12-16: the trap's crystal, her pick): never softened further by setTame. */
+const UNTAMED: ReadonlySet<Name> = new Set<Name>(['trapGem'])
 /** How many want it tame now (a page and the table on it may both). */
 let tamers = 0
 let isTame = false
@@ -109,6 +112,14 @@ if (typeof window !== 'undefined')
       tame.frequency.value = isTame ? TAME_HZ : 20000
       tame.Q.value = 0.5
       soft.connect(tame).connect(c.destination)
+      // The sounds the user picked as they are, which the tame chain leaves alone (UNTAMED).
+      wild = c.createGain()
+      wild.gain.value = 0.9
+      const wildSoft = c.createBiquadFilter()
+      wildSoft.type = 'highshelf'
+      wildSoft.frequency.value = 6000
+      wildSoft.gain.value = -4
+      wild.connect(wildSoft).connect(c.destination)
       out.connect(comp)
       out.connect(room).connect(wet).connect(comp)
       comp.connect(soft)
@@ -138,6 +149,7 @@ if (typeof window !== 'undefined')
       out = null
       long = null
       tame = null
+      wild = null
     },
   )
 
@@ -256,7 +268,7 @@ function play(name: Name, gain = 1, inMs = 0, exact = false, rate = 1) {
   g.gain.value = gain * (exact ? 1 : 0.85 + Math.random() * 0.15)
   const pan = ctx.createStereoPanner()
   pan.pan.value = exact ? 0 : (Math.random() - 0.5) * 0.3
-  src.connect(g).connect(pan).connect((LONG.has(name) || name.startsWith('card:')) && long ? long : out)
+  src.connect(g).connect(pan).connect(UNTAMED.has(name) && wild ? wild : (LONG.has(name) || name.startsWith('card:')) && long ? long : out)
   const at = ctx.currentTime + Math.max(0, inMs / 1000 - (ctx.outputLatency || 0))
   src.start(at)
   sounding.add(src)
@@ -309,7 +321,7 @@ export function trapSetSound(inMs = 0) {
   play('trapSet', 0.5, inMs)
 }
 
-/** A trap's crystal lit on its player's mark: glass wind chimes an octave down, soft, in `inMs` ms. */
+/** A trap's crystal lit on its player's mark: glass wind chimes, short (the user's pick, as it is), in `inMs` ms. */
 export function trapGemSound(inMs = 0) {
   play('trapGem', 0.5, inMs)
 }
