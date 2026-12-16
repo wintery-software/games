@@ -1,7 +1,7 @@
 // anycube's sounds, through the site's one audio context: most made as they play, each a few oscillators and
 // bursts of noise, shaped, into a hall's reverb and a limiter (weight where things hit, a thump under the knock,
 // air where they move, and the black hole's rumble); a few are recordings (public/sounds/anycube, CC0-like,
-// BigSoundBank): the switch's click and the gates' stone grinding.
+// BigSoundBank): the switch's click, and the stone grinding of the gates and of the columns an earthquake moves.
 
 import { audio } from '@/components/audio'
 import { bytes } from '@/layouts/files'
@@ -349,6 +349,9 @@ export function playSound(kind: Sound, k = 1) {
       burst(c, ch, { at, ms: 1500, hz: 140, q: 0.7, type: 'lowpass', gain: 0.9, attack: 0.08, brown: true, verb: 0.4 })
       tone(c, ch, { at, ms: 1300, hz: 45, toHz: 30, gain: 0.6, attack: 0.05, verb: 0.3 })
       for (let i = 0; i < 6; i++) burst(c, ch, { at: at + 0.1 + Math.random() * 0.9, ms: 120, hz: 300 + Math.random() * 500, q: 2, gain: 0.15, verb: 0.5 })
+      // The columns grinding up and down in it (the roar alone is too low for a phone's speaker).
+      clip(c, ch, 'gate', at + 0.05, 1, 0.5)
+      clip(c, ch, 'gate', at + 0.45, 0.7, 0.5)
       break
     case 'rise':
       // The lava welling up: a deep gurgle.
