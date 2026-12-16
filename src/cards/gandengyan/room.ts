@@ -18,7 +18,7 @@ import { CARD_H, CARD_W, courtsLoaded } from '../art'
 import { FELT, FRAME_TOP, buildSquareTable } from '../squareTable'
 import { layPlays, PLAY_ROW, PLAY_STEP, extent, type Area, type Lain } from './quarters'
 import { gandengyanTuning } from './tuning'
-import { DECK_SIZE, isSkill, type EventKind, type Piece, type Snap, type TableEvent } from './game'
+import { DECK_SIZE, isFrozen, isSkill, type EventKind, type Piece, type Snap, type TableEvent } from './game'
 import { SKILLS, SKILL_KEYS, type SkillKey } from './skills'
 import { BURN_MS, BOMB_LAND_MS, LEAVE_MS, SHOW_MS, WAVE_SPEED, nextAct, type Act, type Look, type Show } from './acts'
 import { Effects, type Carried, type Reach, type Stage } from './effects'
@@ -1307,7 +1307,7 @@ export class GandengyanRoom {
   private settle(now: number, isAtOnce = false) {
     const { snap } = this
     if (!snap || this.isPlain) return
-    this.fx.settle(now, snap.phase === 'play' ? Array.from({ length: snap.size }, (_, s) => s).filter((s) => snap.skips[s] > 0) : [], isAtOnce)
+    this.fx.settle(now, Array.from({ length: snap.size }, (_, s) => s).filter((s) => isFrozen(snap, s)), isAtOnce)
     // The order turned round: told by the card that did it. (With two at the table, a turn is missed instead.)
     const by = snap.inForce?.find((k) => SKILLS[k].verb === 'reverse')
     const isTurned = snap.dir === -1 && snap.size > 2
@@ -1454,7 +1454,7 @@ export class GandengyanRoom {
     const burnt: CardObj[] = []
     snap.hands.forEach((hand, s) =>
       hand.forEach((t, i) => {
-        const slot: Slot = s === this.me ? { at: 'mine', i, n: hand.length, chosen: this.chosen.has(t.card.id) && !(snap.skips[s] > 0) } : { at: 'held', seat: s, i, n: hand.length, up: t.up }
+        const slot: Slot = s === this.me ? { at: 'mine', i, n: hand.length, chosen: this.chosen.has(t.card.id) && !isFrozen(snap, s) } : { at: 'held', seat: s, i, n: hand.length, up: t.up }
         want.set(t.card.id, { slot, card: t.up ? t.card : null })
       }),
     )

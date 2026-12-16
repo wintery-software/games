@@ -1,4 +1,4 @@
-// A hand frozen over while its player has a turn to miss (game.ts, skips): ice grows over all of it, holds, and breaks and
+// A hand frozen over while its player has a turn to miss for a card of ice (game.ts, isFrozen): ice grows over all of it, holds, and breaks and
 // falls away as the turn goes by. All of it was filmed beforehand (vfx/gandengyan/ice.py), for a hand as wide as there is:
 // of a narrower one the film's two ends are used, the one going over into the other in the middle.
 //

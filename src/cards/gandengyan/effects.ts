@@ -332,7 +332,7 @@ export class Effects {
     const { colour, kind } = stage.look.vfx
     // (Its pictures are there by the time it rises: the card is shown first.)
     void this.books[kind]?.load(this.steep)
-    if (stage.look.verb === 'skip') this.frost.ready()
+    if (kind === 'frost' && stage.look.verb === 'skip') this.frost.ready()
     const book = kind === 'paradox' ? this.bookOf(stage.look) : null
     book?.load()
     for (const b of [this.book, this.bookOfAll]) if (b !== book && !this.effects.some((e) => e.look.vfx.kind === 'paradox' && this.bookOf(e.look) === b)) b.unload()
@@ -359,7 +359,7 @@ export class Effects {
     this.landing = { at: at.clone(), t0, size: hard }
   }
 
-  /** The seats with a turn still to miss, of so many: their hands are frozen over, and the others' thaw. `isAtOnce`: frozen already. */
+  /** The seats whose hands are frozen over (game.ts, isFrozen); the others' thaw. `isAtOnce`: frozen already. */
   settle(now: number, missing: number[], isAtOnce: boolean) {
     this.isStale = true
     for (const s of this.frost.frozen) if (!missing.includes(s)) this.frost.thaw(s, now)

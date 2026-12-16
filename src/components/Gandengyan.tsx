@@ -27,7 +27,7 @@ import { largestPlay } from '@/cards/gandengyan/bot'
 import { placeOf, type GandengyanRoom, type Place, type Spot } from '@/cards/gandengyan/room'
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/gandengyan/net'
-import { BASE, BOARD, CAP, SEATS, SECRETS, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Snap, type TableEvent } from '@/cards/gandengyan/game'
+import { BASE, BOARD, CAP, SEATS, SECRETS, isFrozen as isHandFrozen, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Snap, type TableEvent } from '@/cards/gandengyan/game'
 import { ENERGY_MAX, showSkills, SKILL_KEYS, SKILLS, type SkillKey } from '@/cards/gandengyan/skills'
 import { gandengyanOnline } from '@/cards/gandengyan/online'
 import { CLAIMS, START } from '@/cards/chips'
@@ -425,8 +425,8 @@ export default function Gandengyan() {
     })
   }, [hand])
   useEffect(() => room.current?.setChosen(chosen), [chosen])
-  /** With a turn to miss, the hand is frozen over (gandengyan/ice.ts): none of it can be chosen. */
-  const isFrozen = live && seat >= 0 && (snap?.skips[seat] ?? 0) > 0
+  /** With a turn to miss for a card of ice, the hand is frozen over (gandengyan/ice.ts): none of it can be chosen. */
+  const isFrozen = live && seat >= 0 && !!snap && isHandFrozen(snap, seat)
   useEffect(() => {
     if (isFrozen) setChosen([])
   }, [isFrozen])

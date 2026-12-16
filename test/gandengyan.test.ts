@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { botMove, largestPlay, options, playBot, playsOf } from '../src/cards/gandengyan/bot'
 import { type Card, type Rank } from '../src/cards/deck'
 import { seeded } from '../src/shared/random'
-import { BASE, DECK_SIZE, HAND, Table, turnsLeft, beats, hidden, hiddenEvent, inOrder, isSkill, newDeck, readAs, readings, sortHand, value, type Combo, type Piece, type Rule } from '../src/cards/gandengyan/game'
+import { BASE, DECK_SIZE, HAND, Table, turnsLeft, beats, hidden, hiddenEvent, inOrder, isFrozen, isSkill, newDeck, readAs, readings, sortHand, value, type Combo, type Piece, type Rule } from '../src/cards/gandengyan/game'
 import { ENERGY_MAX, SKILLS, SKILL_KEYS, isSkillKey, type SkillKey } from '../src/cards/gandengyan/skills'
 import { measure } from '../src/cards/gandengyan/balance'
 import { ANSWERS, isRule } from '../src/cards/gandengyan/ability'
@@ -296,6 +296,33 @@ describe('the skill cards', () => {
     const t = tableOf(['5 6 sacrifice', '6 7 8', '3 9'], '7 8')
     expect(cast(t, 0, 'sacrifice')).toBe(true)
     expect(t.result?.winner).toBe(0)
+  })
+
+  test('a hand is frozen over while a turn of its player is to be missed for a card of ice, and for no other', () => {
+    const frozen = (t: Table) => Array.from({ length: t.size }, (_, s) => isFrozen(t.snap(), s))
+    const n = tableOf(['5 9 frostNova', '6 8', '3 4'], '4 4 4')
+    expect(frozen(n)).toEqual([false, false, false])
+    cast(n, 0, 'frostNova')
+    expect(frozen(n)).toEqual([false, true, false])
+    // (As another player sees it, and kept and taken up again.)
+    expect(isFrozen(hidden(n.snap(), 2), 1)).toBe(true)
+    expect(frozen(new Table({}, n.state()))).toEqual([false, true, false])
+    play(n, 0, '5')
+    expect(frozen(n)).toEqual([false, false, false])
+
+    // Two at the table: the other misses a turn for a card turned back, with no ice; then for both, till the one of ice is gone by.
+    const two = tableOf(['5 9 rewind', '6'], '4 4')
+    cast(two, 0, 'rewind')
+    expect(two.skips[1]).toBe(1)
+    expect(frozen(two)).toEqual([false, false])
+    const both = tableOf(['5 9 10 rewind', '6 frostNova'], '4 4')
+    cast(both, 0, 'rewind')
+    both.skips[1]++
+    both.skippedBy[1].push('frostNova')
+    expect(frozen(both)).toEqual([false, true])
+    play(both, 0, '5')
+    expect(both.skippedBy[1]).toEqual(['frostNova'])
+    expect(frozen(both)).toEqual([false, true])
   })
 
   test('暗影转嫁 hands a card on; 冰霜新星 and 时光倒流 (two players) miss a turn; 时光倒流 turns the table', () => {

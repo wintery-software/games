@@ -119,8 +119,9 @@ export type Snap = {
   /** Who cast each of them (as inForce), and whether it lasts till the trick is swept rather than by turns. */
   inForceCasters?: number[]
   inForceTricks?: boolean[]
-  /** How many of its coming turns each seat misses. */
+  /** How many of its coming turns each seat misses; and the card that each of them is missed for, the next first. */
   skips: number[]
+  skippedBy?: SkillKey[][]
   /** Each seat's energy, to cast skill cards with: one for each play it made this deal and one for each card it drew, less what it spent. */
   energy: number[]
   /** How many playing cards each seat holds (skill cards not counted): what it must play out to win. */
@@ -240,6 +241,9 @@ export function readings(cards: readonly Pick<Card, 'rank'>[]): Combo[] {
  */
 export type Rule = { isLoose?: boolean; isInverted?: boolean; isParitySwapped?: boolean; isCountSwapped?: boolean; winnerDraws?: number }
 
+/** A seat's hand is frozen over: a turn it is to miss is missed for a card of ice. */
+export const isFrozen = (t: Pick<Snap, 'phase' | 'skippedBy'>, s: number) => t.phase === 'play' && !!t.skippedBy?.[s]?.some((k) => SKILLS[k].vfx.kind === 'frost')
+
 /** The rules the cards in force make, at a table or in a snap of it. */
 export function ruleOf(t: { inForce?: readonly SkillKey[] }, skills: Record<SkillKey, SkillInfo> = SKILLS): Rule {
   const rule: Rule = {}
@@ -353,6 +357,7 @@ export type TableState = {
   /** The seats that draw nothing at this trick's end. */
   spared: number[]
   skips: number[]
+  skippedBy: SkillKey[][]
   energy: number[]
   times: number
   chips: (number | null)[]
@@ -407,6 +412,7 @@ export class Table {
   inForce: InForce[] = []
   spared: number[] = []
   skips: number[] = each(() => 0)
+  skippedBy: SkillKey[][] = each(() => [])
   energy: number[] = each(() => 0)
   times = 1
   chips: (number | null)[] = each(() => null)
@@ -433,6 +439,7 @@ export class Table {
     this.energy ??= each(() => 0)
     this.inForce ??= []
     this.spared ??= []
+    this.skippedBy ??= each(() => [])
     this.recent ??= []
     this.info = skillInfos(this.skills)
   }
@@ -449,8 +456,8 @@ export class Table {
   }
 
   state(): TableState {
-    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, energy, times, chips, result, first, plays, stall, nextId, skills, recent } = this
-    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, energy, times, chips, result, first, plays, stall, nextId, skills, recent })
+    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, skippedBy, energy, times, chips, result, first, plays, stall, nextId, skills, recent } = this
+    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, skips, skippedBy, energy, times, chips, result, first, plays, stall, nextId, skills, recent })
   }
 
   snap(): Snap {
@@ -474,6 +481,7 @@ export class Table {
       inForceCasters: this.inForce.map((e) => e.caster),
       inForceTricks: this.inForce.map((e) => !!e.isTrick),
       skips: this.skips,
+      skippedBy: this.skippedBy,
       energy: this.energy,
       cardsLeft: this.hands.map((_, s) => this.cardsLeft(s)),
       times: this.times,
@@ -587,6 +595,7 @@ export class Table {
     this.inForce = []
     this.spared = []
     this.skips = each(() => 0)
+    this.skippedBy = each(() => [])
     this.energy = each(() => 0)
     this.times = 1
     this.result = null
@@ -779,6 +788,12 @@ export class Table {
     this.arrive()
   }
 
+  /** Seat s misses its next n turns more, for this card. */
+  private miss(s: number, n: number, skill: SkillKey) {
+    this.skips[s] += n
+    for (let i = 0; i < n; i++) this.skippedBy[s].push(skill)
+  }
+
   /** The turn has come to a seat: the trick is over if it is round to whoever played last, and a turn to be missed is. */
   private arrive() {
     for (let guard = 0; guard < 64 && this.phase === 'play'; guard++) {
@@ -800,6 +815,7 @@ export class Table {
         return
       }
       this.skips[s]--
+      this.skippedBy[s].shift()
       if (this.lead >= 0) {
         this.clearPlayed(s)
         this.played[s] = 'pass'
@@ -923,7 +939,7 @@ export class Table {
     switch (a.verb) {
       case 'reverse':
         // Till the trick is swept. (Two at the table: the other misses a turn instead.)
-        if (this.size === 2) this.skips[this.next(o)]++
+        if (this.size === 2) this.miss(this.next(o), 1, skill)
         else {
           this.dir = this.dir === 1 ? -1 : 1
           this.inForce = [...this.inForce.filter((e) => e.skill !== skill), { skill, caster: o, isLasting: true, isTrick: true }]
@@ -960,7 +976,7 @@ export class Table {
           this.discardLowest(to, a.n, why)
           break
         case 'skip':
-          this.skips[to] += a.n
+          this.miss(to, a.n, skill)
           this.emit('effect', { ...why, seat: to })
           break
         case 'give':
