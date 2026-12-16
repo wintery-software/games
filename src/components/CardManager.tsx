@@ -150,8 +150,9 @@ export default function CardManager() {
   if (!DEV_PANEL_ENABLED) return null
   return (
     <div className="absolute inset-x-0 top-(--bar) bottom-0 overflow-y-auto overscroll-contain bg-black/60">
-      {/* The card at work, filling the screen as the game does, its controls over the hand; held sideways, at the right. */}
-      <section className="relative h-[calc(100dvh-var(--bar))] w-full overflow-hidden bg-black">
+      {/* The card at work, filling the screen as the game does, its controls over the hand; held sideways, at the right.
+          It fills the screen, so a swipe up or down on its table still scrolls the page to what lies below. */}
+      <section className="relative h-[calc(100dvh-var(--bar))] w-full overflow-hidden bg-black [&_canvas]:touch-pan-y">
         <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} bottom={() => (isLandscapePhone() ? 0 : (controls.current?.offsetHeight ?? 0) + CONTROLS_GAP)} right={() => (isLandscapePhone() ? (controls.current?.offsetWidth ?? 0) : 0)} handRight={() => (isLandscapePhone() ? (controls.current?.offsetWidth ?? 0) : 0)} onLayout={setHandHeight} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} />
         <div
           ref={controls}
