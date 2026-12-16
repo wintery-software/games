@@ -22,6 +22,7 @@ import { DECK_SIZE, isSkill, type EventKind, type Piece, type Snap, type TableEv
 import { SKILLS, SKILL_KEYS, type SkillKey } from './skills'
 import { BOMB_LAND_MS, LEAVE_MS, SHOW_MS, WAVE_SPEED, nextAct, type Act, type Look, type Show } from './acts'
 import { Effects, type Carried, type Reach, type Stage } from './effects'
+import type { HandAt } from './ice'
 import { HAND_OVER, flyAt, smooth, styleOf, type Flight } from './flight'
 import { burning } from './burn'
 import { MINIONS, MINION_ART, RARITY_INK, SKILL_FACES } from './art'
@@ -396,6 +397,9 @@ export class GandengyanRoom {
     this.isPlain = !!o.still || matchMedia('(prefers-reduced-motion: reduce)').matches
     this.fx = new Effects(this.scene, (table.children[0] as THREE.Mesh).material as THREE.Material, this.gl, this.camera)
     this.fx.shadowsOf(SHADOW_LAYER)
+    this.fx.handAt = (s) => this.handAt(s)
+    // (Seen through ice, which blurs it: a smaller picture will do.)
+    this.gl.transmissionResolutionScale = 0.6
     this.cardGeo = cardGeometry()
     // Turned about the card's middle (its thickness), so a flip keeps it in place.
     this.cardGeo.translate(0, -CARD_T / 2, 0)
@@ -1079,6 +1083,35 @@ export class GandengyanRoom {
     return { p, q: this.toLens(true) }
   }
 
+  /** Where a seat's whole hand is, as it lies or is held up, a little before its cards (see ice.ts); null: it has none. */
+  private handAt(s: number): HandAt | null {
+    const n = this.snap?.hands[s]?.length ?? 0
+    if (!n) return null
+    if (this.placeOf(s) !== 'me') {
+      const { held } = this.plan
+      const place = this.placeOf(s)
+      const wide = (n > 1 ? Math.min(HELD_STEP * (n - 1), HELD_SPAN) : 0) + CARD_W * BACKS
+      const high = CARD_H * BACKS
+      // (Its foot to the middle of the table: what breaks off slides there.)
+      const in_ = place === 'across' ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(place === 'right' ? -1 : 1, 0, 0)
+      const up = new THREE.Vector3(0, 1, 0)
+      const q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, in_), in_.clone().negate(), up))
+      const p = in_.clone().multiplyScalar(high / 2 - held)
+      if (place !== 'across') p.z = this.centre.z
+      return { p: p.setY(n * 0.45 + 3), q, high, wide }
+    }
+    const { cw, rows, k, depth } = this.handLayout
+    const ch = (cw * CARD_H) / CARD_W
+    const boxes = Array.from({ length: n }, (_, i) => this.project(...this.handPose({ at: 'mine', i, n, chosen: false }).p.toArray()))
+    const l = Math.min(...boxes.map((b) => b.x)) - cw / 2
+    const r = Math.max(...boxes.map((b) => b.x)) + cw / 2
+    const foot = Math.max(...boxes.map((b) => b.y)) + ch / 2
+    const per = rows === 2 ? Math.floor(n / 2) : n
+    const near = depth - ((rows - 1) * 30 + (rows === 2 ? n - per : n) * HAND_STEP + 2) * k
+    const mm = ((CARD_W * k) / cw) * (near / depth)
+    return { p: this.atScreen((l + r) / 2, foot, near), q: this.camera.quaternion.clone(), high: ch * (1 + (rows - 1) * ROW_RISE) * mm, wide: (r - l) * mm }
+  }
+
   /** The size a card is drawn at in a place: the hand's own on a small screen, and the table's (see planned). */
   private scaleOf(slot: Slot) {
     // (A secret is not laid on the table: it shrinks away to nothing at its player's place, the page telling how many.)
@@ -1185,9 +1218,9 @@ export class GandengyanRoom {
     this.fx.clear()
     this.take(snap)
     this.layoutHand()
+    this.settle(this.now(), true)
     this.frame()
     this.arrange(this.now(), true)
-    this.settle(0)
   }
 
   /** The card the page has now, shown to all, and how far that has come. */
@@ -1286,11 +1319,11 @@ export class GandengyanRoom {
     return dur
   }
 
-  /** What stays of the effects: the ice on a seat that has a turn to miss, and, while the order is turned round, the whirl round the turn's clock. */
-  private settle(now: number) {
+  /** What stays of the effects: the ice on the hand of a seat that has a turn to miss (`isAtOnce`: there already), and, while the order is turned round, the whirl round the turn's clock. */
+  private settle(now: number, isAtOnce = false) {
     const { snap } = this
     if (!snap || this.isPlain) return
-    this.fx.settle(now, (seat) => (snap.skips[seat] ?? 0) > 0)
+    this.fx.settle(now, snap.phase === 'play' ? Array.from({ length: snap.size }, (_, s) => s).filter((s) => snap.skips[s] > 0) : [], isAtOnce)
     // The order turned round: told by the card that did it. (With two at the table, a turn is missed instead.)
     const by = snap.inForce?.find((k) => SKILLS[k].verb === 'reverse')
     const isTurned = snap.dir === -1 && snap.size > 2
@@ -1417,7 +1450,7 @@ export class GandengyanRoom {
     const want = new Map<number, { slot: Slot; card: Piece | null }>()
     snap.hands.forEach((hand, s) =>
       hand.forEach((t, i) => {
-        const slot: Slot = s === this.me ? { at: 'mine', i, n: hand.length, chosen: this.chosen.has(t.card.id) } : { at: 'held', seat: s, i, n: hand.length, up: t.up }
+        const slot: Slot = s === this.me ? { at: 'mine', i, n: hand.length, chosen: this.chosen.has(t.card.id) && !(snap.skips[s] > 0) } : { at: 'held', seat: s, i, n: hand.length, up: t.up }
         want.set(t.card.id, { slot, card: t.up ? t.card : null })
       }),
     )

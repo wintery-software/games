@@ -425,6 +425,11 @@ export default function Gandengyan() {
     })
   }, [hand])
   useEffect(() => room.current?.setChosen(chosen), [chosen])
+  /** With a turn to miss, the hand is frozen over (gandengyan/ice.ts): none of it can be chosen. */
+  const isFrozen = live && seat >= 0 && (snap?.skips[seat] ?? 0) > 0
+  useEffect(() => {
+    if (isFrozen) setChosen([])
+  }, [isFrozen])
 
   const size = snap?.size ?? SEATS
   const myTurn = idle && !waiting && live && seat >= 0 && info?.turn === seat && snap?.turn === seat
@@ -494,7 +499,7 @@ export default function Gandengyan() {
       e.currentTarget.setPointerCapture(e.pointerId)
       return
     }
-    if (skillIds.has(id)) {
+    if (isFrozen || skillIds.has(id)) {
       // (Chosen as the finger lifts: held there, its face is shown large instead.)
       hold.down(id, e.clientX, e.clientY)
       e.currentTarget.setPointerCapture(e.pointerId)
@@ -543,7 +548,7 @@ export default function Gandengyan() {
   const onUp = () => {
     // A skill card tapped is chosen as the finger lifts (one held was only looked at).
     const p = hold.up()
-    if (p && !p.isHeld && skillIds.has(p.id)) {
+    if (p && !p.isHeld && !isFrozen && skillIds.has(p.id)) {
       toggle(p.id, !chosen.includes(p.id))
       selectSound()
     }

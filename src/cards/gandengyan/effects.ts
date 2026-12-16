@@ -1,5 +1,5 @@
 // The skill cards' effects on the gan deng yan table (vfx.ts), and a bomb's: one of each kind, sized by its strength and
-// in its colour, the same for every card that names it. They are things in the scene: ice is crystals the lamp shines on,
+// in its colour, the same for every card that names it. They are things in the scene: ice is filmed beforehand (ice.ts),
 // smoke and the whirlwind's dust are lit by it, a chain is metal; fire, lightning and a sigil's lines give off light of
 // their own, and one lamp goes with them, where they are, that lights the table and has it cast shadows. Nothing is
 // painted: no glow, no shadow.
@@ -14,6 +14,7 @@ import { STAR_MS, WAVE_SPEED, type Look } from './acts'
 import { Book, Film } from './film'
 import { Flipbook } from './flipbook'
 import { smooth } from './flight'
+import { Ice, type HandAt } from './ice'
 import type { VfxKind } from './vfx'
 import { Whirl } from './whirl'
 
@@ -225,6 +226,10 @@ export class Effects {
   /** A paradox's book, and the one that holds them all. */
   private book: Book
   private bookOfAll: Book
+  /** The ice over the hand of a player with a turn to miss. */
+  private frost: Ice
+  /** Where a seat's hand is now, for it. */
+  handAt: (seat: number) => HandAt | null = () => null
   /** One more on its way. */
   private isLanding = false
   private landing: { at: THREE.Vector3; t0: number; size: number } | null = null
@@ -232,8 +237,6 @@ export class Effects {
   private motes: Mote[] = []
   private effects: Effect[] = []
   private shocks: Shock[] = []
-  /** The seats frozen over (a turn to miss): since when, and thawing since when. */
-  private frozen = new Map<number, { at: Reach; t0: number; thaw: number | null; colour: string }>()
   /** The order of play turned round: a whirl round the turn's clock, and one for the clock it was round before, dying away there. */
   private whirls = [new Whirl(), new Whirl()]
   private last = 0
@@ -262,6 +265,7 @@ export class Effects {
     this.pane = new Pool(new THREE.CylinderGeometry(1, 1, 1, 6).rotateX(Math.PI / 2), new THREE.MeshPhysicalMaterial({ roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 3, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }), 6, { order: 10 })
     this.books = { tornado: new Flipbook('tornado', gl) }
     this.dust = new Film('dust', gl)
+    this.frost = new Ice(gl)
     this.book = new Book('paradox', gl)
     this.bookOfAll = new Book('paradox-all', gl)
     this.wave = new THREE.Mesh(waveGeometry(), baize)
@@ -269,7 +273,7 @@ export class Effects {
     this.wave.frustumCulled = false
     this.wave.visible = false
     this.solid.add(this.ice.mesh, this.link.mesh, this.stone.mesh, this.limb.mesh, this.wave)
-    this.air.add(this.spark.mesh, this.rod.mesh, this.smoke.mesh, this.flame.mesh, this.pane.mesh, ...this.whirls.map((w) => w.mesh), ...Object.values(this.books).map((b) => b.group), this.dust.mesh, this.book.mesh, this.bookOfAll.mesh)
+    this.air.add(this.spark.mesh, this.rod.mesh, this.smoke.mesh, this.flame.mesh, this.pane.mesh, ...this.whirls.map((w) => w.mesh), ...Object.values(this.books).map((b) => b.group), this.dust.mesh, this.frost.group, this.book.mesh, this.bookOfAll.mesh)
     for (const p of this.pools) p.mesh.visible = false
     this.lamp.castShadow = true
     this.lamp.shadow.mapSize.set(512, 512)
@@ -303,12 +307,13 @@ export class Effects {
   warm(compile: () => void) {
     if (this.isWarm) return
     this.isWarm = true
-    const shown = [...this.pools.map((p) => p.mesh), ...Object.values(this.books).flatMap((b) => b.group.children), this.dust.mesh, this.book.mesh, this.bookOfAll.mesh, this.wave, ...this.whirls.map((w) => w.mesh)]
+    const shown = [...this.pools.map((p) => p.mesh), ...Object.values(this.books).flatMap((b) => b.group.children), this.dust.mesh, ...this.frost.warm, this.book.mesh, this.bookOfAll.mesh, this.wave, ...this.whirls.map((w) => w.mesh)]
     const was = shown.map((m) => m.visible)
     for (const m of shown) m.visible = true
     this.lamp.visible = true
     for (const b of Object.values(this.books)) b.fetch(this.steep)
     this.dust.fetch(this.steep)
+    this.frost.fetch()
     this.book.fetch()
     this.bookOfAll.fetch()
     compile()
@@ -327,6 +332,7 @@ export class Effects {
     const { colour, kind } = stage.look.vfx
     // (Its pictures are there by the time it rises: the card is shown first.)
     void this.books[kind]?.load(this.steep)
+    if (stage.look.verb === 'skip') this.frost.ready()
     const book = kind === 'paradox' ? this.bookOf(stage.look) : null
     book?.load()
     for (const b of [this.book, this.bookOfAll]) if (b !== book && !this.effects.some((e) => e.look.vfx.kind === 'paradox' && this.bookOf(e.look) === b)) b.unload()
@@ -353,13 +359,11 @@ export class Effects {
     this.landing = { at: at.clone(), t0, size: hard }
   }
 
-  /** The seats with a turn still to miss: the rest thaw. `now` 0: at once. */
-  settle(now: number, isMissing: (seat: number) => boolean) {
+  /** The seats with a turn still to miss, of so many: their hands are frozen over, and the others' thaw. `isAtOnce`: frozen already. */
+  settle(now: number, missing: number[], isAtOnce: boolean) {
     this.isStale = true
-    for (const [seat, f] of this.frozen) {
-      if (!now) this.frozen.delete(seat)
-      else if (!isMissing(seat)) f.thaw ??= now
-    }
+    for (const s of this.frost.frozen) if (!missing.includes(s)) this.frost.thaw(s, now)
+    for (const s of missing) this.frost.freeze(s, now, isAtOnce)
   }
 
   /** The order of play turned round: a whirl at `at` (mm: its middle, its turn, how far out), in the colour of the card that did it; null: none. */
@@ -381,7 +385,7 @@ export class Effects {
     this.bookOfAll.unload()
     this.shocks = []
     this.motes = []
-    this.frozen.clear()
+    this.frost.clear()
     this.isStale = true
   }
 
@@ -432,7 +436,8 @@ export class Effects {
     const dt = clamp(now - this.last, 0, 50)
     this.last = now
     const isWhirling = this.whirls.map((w) => w.step(now)).some(Boolean)
-    const isOn = isWhirling || this.effects.length > 0 || this.landing !== null || this.shocks.length > 0 || this.motes.length > 0 || [...this.frozen.values()].some((f) => f.thaw !== null || now - f.t0 < 700)
+    const isFreezing = this.frost.step(now, this.handAt)
+    const isOn = isWhirling || isFreezing || this.effects.length > 0 || this.landing !== null || this.shocks.length > 0 || this.motes.length > 0
     if (!isOn && !this.lamp.visible && !this.isStale) return false
     this.isStale = false
     this.time.value = (now % 600000) / 1000
@@ -447,7 +452,6 @@ export class Effects {
     for (const s of this.shocks) this.playShock(s, now, dt)
     this.shocks = this.shocks.filter((s) => now - s.t0 < TREMBLE_MS + 600)
     this.drawLanding(now)
-    this.drawFrozen(now)
     this.drawMotes(now, dt)
     for (const p of this.pools) p.done()
 
@@ -581,7 +585,7 @@ export class Effects {
 
   private kinds: Record<VfxKind, (e: Effect, s: number, env: number, rise: number, dt: number, now: number, carried: Carried[]) => void> = {
     tornado: (...a) => this.tornado(...a),
-    frost: (...a) => this.frost(...a),
+    frost: (...a) => this.cold(...a),
     fire: (...a) => this.fire(...a),
     lightning: (...a) => this.lightning(...a),
     shadow: (...a) => this.shadow(...a),
@@ -736,51 +740,16 @@ export class Effects {
     this.lit(p1.copy(e.centre).setY(150), 1.5 * env, e.ink)
   }
 
-  private frost(e: Effect, s: number, env: number, rise: number, _dt: number, now: number, _carried: Carried[] = []) {
-    const cold = light(e.look.vfx.colour, 1, 0.5)
-    const grown = (born: number) => smooth((s - born) / 190) * (1 - smooth((s - Math.max(born + 420, e.look.end - 260)) / 420))
-    // A burst round where it comes from.
-    for (let i = 0; i < 26; i++) {
-      const a = (i / 26) * 6.28 + chance(i) * 0.2
-      const r = 34 + 46 * chance(i * 3)
-      this.crystal(p1.set(e.source.x + Math.cos(a) * r, 0, e.source.z + Math.sin(a) * r), 16 + 34 * chance(i * 5), a, 0.55, i, grown(e.look.from + r * 1.6), cold)
+  private cold(e: Effect, s: number, env: number, _rise: number, _dt: number, _now: number, _carried: Carried[] = []) {
+    const { look } = e
+    if (!e.due) {
+      // Rime along the baize, to each of them by the time it is to be there; with nobody, a little way to the middle.
+      e.due = e.t0 + look.from
+      const ends = e.ends.length ? e.ends : [{ p: e.source.clone().lerp(e.centre, 0.6), at: look.from + 500 }]
+      for (const end of ends) this.frost.run(e.source, end.p, e.due, Math.max(e.due + 300, e.t0 + end.at))
     }
-    for (const end of e.ends) {
-      // It runs along the baize to them.
-      const way = end.p.clone().sub(e.source).setY(0)
-      const l = way.length()
-      const side = V(-way.z, 0, way.x).normalize()
-      const from = e.look.from + 110
-      const gets = Math.max(120, end.at - from)
-      const n = Math.min(74, Math.round(l / 7))
-      for (let i = 0; i < n; i++) {
-        const t = i / n
-        const off = (chance(i * 3.1) - 0.5) * 58
-        p1.copy(e.source).addScaledVector(way, t).addScaledVector(side, off)
-        this.crystal(p1, (14 + 36 * chance(i * 1.9)) * (1 - Math.abs(off) / 60), Math.atan2(side.z, side.x) + (off < 0 ? Math.PI : 0) + chance(i) - 0.5, 0.5, i + 60, grown(from + t * gets), cold)
-      }
-      const head = smooth((s - from) / gets)
-      if (head > 0 && head < 1) {
-        p1.copy(e.source).addScaledVector(way, head).setY(20)
-        if (Math.random() < 0.8) this.mote('smoke', now, p1, V((Math.random() - 0.5) * 80, 30, (Math.random() - 0.5) * 80), { life: 700, size: 26, colour: WHITE, much: 0.35, rise: 10 })
-        if (Math.random() < 0.9) this.mote('spark', now, p1, V((Math.random() - 0.5) * 240, 90 + Math.random() * 120, (Math.random() - 0.5) * 240), { life: 480, size: 2.2, colour: e.lines, rise: -420 })
-      }
-      this.lit(a1.copy(p1).setY(70), 0.9 * env, e.ink, 120)
-    }
-    for (const end of this.landed(e, s)) {
-      // Their place frozen over, till the turn they miss has gone by (settle).
-      if (e.look.verb === 'skip') this.frozen.set(end.seat, { at: end, t0: now, thaw: null, colour: e.look.vfx.colour })
-      for (let i = 0; i < 10; i++) this.mote('smoke', now, end.p.clone().setY(14), V((Math.random() - 0.5) * 320, 20 + Math.random() * 40, (Math.random() - 0.5) * 320), { life: 900, size: 30, colour: WHITE, much: 0.34, drag: 2.4 })
-    }
-    if (!e.ends.length) this.lit(a1.copy(e.source).setY(80), 0.9 * env * rise, e.ink, 120)
-  }
-
-  /** A crystal standing on the baize at p, leaning out along `turn`, `k` grown. */
-  private crystal(p: THREE.Vector3, tall: number, turn: number, lean: number, i: number, k: number, colour: THREE.Color) {
-    if (k <= 0.01) return
-    q0.setFromUnitVectors(UP, s1.set(Math.cos(turn) * lean * (0.5 + chance(i)), 1, Math.sin(turn) * lean * (0.5 + chance(i * 2))).normalize())
-    const w = (3.4 + tall * 0.13) * (0.4 + 0.6 * k)
-    this.ice.put(p, q0, w, tall * k, w, c0.copy(colour).multiplyScalar(0.75 + 0.35 * chance(i * 4)))
+    this.landed(e, s)
+    this.lit(a1.copy(e.source).setY(80), 0.5 * env, e.ink, 120)
   }
 
   private drawLanding(now: number) {
@@ -793,27 +762,6 @@ export class Effects {
     this.landing = null
     if (this.isLanding) this.dust.rewind()
     else this.dust.unload()
-  }
-
-  private drawFrozen(now: number) {
-    for (const [seat, f] of this.frozen) {
-      const thawed = f.thaw === null ? 0 : smooth((now - f.thaw) / 650)
-      if (thawed >= 1) {
-        this.frozen.delete(seat)
-        continue
-      }
-      const cold = light(f.colour, 1, 0.5)
-      const [hx, hz] = f.at.half
-      for (let i = 0; i < 54; i++) {
-        // Round the edge of their place, leaning in over it.
-        const a = (i / 54) * 6.28
-        const k = 1 / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)))
-        const out = 1 + 0.12 * (chance(i * 7) - 0.3)
-        p1.set(clamp(f.at.p.x + Math.cos(a) * k * hx * out, 6 - FELT, FELT - 6), 0, clamp(f.at.p.z + Math.sin(a) * k * hz * out, 6 - FELT, FELT - 6))
-        const born = smooth((now - f.t0 - chance(i * 3) * 260) / 260)
-        this.crystal(p1, 12 + 30 * chance(i * 5), a + Math.PI, 0.6, i, born * (1 - thawed), cold)
-      }
-    }
   }
 
   private fire(e: Effect, s: number, env: number, rise: number, dt: number, now: number, carried: Carried[]) {
@@ -1308,6 +1256,7 @@ export class Effects {
     for (const w of this.whirls) w.dispose()
     for (const b of Object.values(this.books)) b.dispose()
     this.dust.dispose()
+    this.frost.dispose()
     this.book.dispose()
     this.bookOfAll.dispose()
   }

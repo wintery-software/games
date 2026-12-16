@@ -9,7 +9,8 @@ Run in WSL: it starts the Windows Blender for all but the last of it, then makes
 - VIEWS: each camera's name and how steeply it looks down (degrees); TILE: a picture's size; FRAMES: how many, 60 a second.
 - build(bpy, work): the scene, saved as <kind>.blend.  sim(bpy, work): what moves, into `work`.
 - LAYERS: what each picture is made of, side by side, so many to a row (ACROSS): (name, of what, up to how bright). Of what: 'light' of
-  a pass, in colour, its square root (finer in the dark); or 'cover', how much it hides.
+  a pass, in colour, its square root (finer in the dark); or 'cover', how much it hides. (For up to how bright, 'r', 'g' or 'b':
+  that part of the pass as it is, about 0.5.)
 - dress(bpy, what): the scene made ready for a pass.  FILMS: more than one film of a scene (a plain one, a rich one).
 
 The pictures and what was simulated stay in C:\\Users\\<user>\\wintery-vfx-bake\\<kind>; the films go to
@@ -168,7 +169,13 @@ if bpy:
                         rows = math.ceil(len(kind.LAYERS) / kind.ACROSS)
                         sheet = np.zeros((rows * h, kind.ACROSS * w, 3), dtype=np.float32)
                         for i, (_, of, top) in enumerate(kind.LAYERS):
-                            a = seen[passes[0]][..., 3:4] * fade * np.ones(3) if of == 'cover' else np.sqrt(np.maximum(seen[of][..., :3] * fade, 0) / top)
+                            if of == 'cover':
+                                a = seen[passes[0]][..., 3:4] * fade * np.ones(3)
+                            elif isinstance(top, str):
+                                one = seen[of][..., 'rgb'.index(top):][..., :1]
+                                a = (0.5 + (one - 0.5 * seen[of][..., 3:4]) * fade) * np.ones(3)
+                            else:
+                                a = np.sqrt(np.maximum(seen[of][..., :3] * fade, 0) / top)
                             y, x = i // kind.ACROSS, i % kind.ACROSS
                             sheet[y * h:(y + 1) * h, x * w:(x + 1) * w] = a
                         bright.append([float(seen[of][..., :3].mean()) for of in passes])

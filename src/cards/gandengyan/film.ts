@@ -8,7 +8,7 @@
 
 import * as THREE from 'three'
 
-const FPS = 60
+export const FPS = 60
 /** How steeply the cameras it is filmed by look down on the table (degrees): an upright phone's, and a lower one's. */
 const ELEVATION = { tall: 69, low: 48 }
 type View = keyof typeof ELEVATION
@@ -23,8 +23,13 @@ type Filmed = {
   high: number
   frames: number
 }
-const FILMS = {
+export const FILMS = {
   dust: { isByView: true, span: 380, ratio: 1, high: 14, frames: 126 },
+  // (As large as the hand it is on: see ice.ts.)
+  ice: { isByView: false, span: 387, ratio: 1440 / 632, high: 0, frames: 204 },
+  /** (It goes round: its end is its start.) */
+  chill: { isByView: false, span: 387, ratio: 720 / 316, high: 0, frames: 240 },
+  rime: { isByView: false, span: 420, ratio: 1280 / 400, high: 0, frames: 132 },
   // (As large as the room has it: see Book.)
   paradox: { isByView: false, span: 350, ratio: 4 / 3, high: 0, frames: 252 },
   'paradox-all': { isByView: false, span: 350, ratio: 4 / 3, high: 0, frames: 252 },
@@ -58,7 +63,7 @@ function unitsOf(all: Uint8Array): Unit[] {
 }
 
 const files = new Map<string, Promise<Unit[]>>()
-function fileOf(name: FilmName, view: View) {
+export function fileOf(name: FilmName, view: View) {
   const url = FILES[`./films/${name}${FILMS[name].isByView ? `-${view}` : ''}.h264`]
   if (!url) return Promise.resolve([])
   let file = files.get(url)
@@ -80,7 +85,7 @@ function fileOf(name: FilmName, view: View) {
 const AHEAD = 5
 
 /** A film's pictures on the GPU, the two about the moment asked for. */
-class Reel {
+export class Reel {
   private decoder: VideoDecoder | null = null
   private units: Unit[] = []
   /** Pictures opened and not yet shown, by number. */
@@ -100,13 +105,13 @@ class Reel {
 
   constructor(private gl: THREE.WebGLRenderer) {}
 
-  /** The film put in, its first pictures opened. */
-  async load(file: Promise<Unit[]>) {
+  /** The film put in, its first pictures opened (or those from `at` on). */
+  async load(file: Promise<Unit[]>, at = 0) {
     const turn = ++this.turn
     const units = await file
     if (turn !== this.turn) return
     this.units = units
-    this.from(0)
+    this.from(Math.min(at, Math.max(0, units.length - 1)))
   }
 
   /** Opened again from the last picture before `n` that can be opened by itself. */
