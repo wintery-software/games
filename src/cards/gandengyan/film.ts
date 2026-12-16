@@ -24,6 +24,7 @@ type Filmed = {
   frames: number
 }
 const FILMS = {
+  dust: { isByView: true, span: 380, ratio: 1, high: 14, frames: 126 },
   // (As large as the room has it: see Book.)
   paradox: { isByView: false, span: 350, ratio: 4 / 3, high: 0, frames: 252 },
   'paradox-all': { isByView: false, span: 350, ratio: 4 / 3, high: 0, frames: 252 },

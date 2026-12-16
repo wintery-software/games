@@ -11,7 +11,7 @@ import * as THREE from 'three'
 
 import { FELT } from '../squareTable'
 import { STAR_MS, WAVE_SPEED, type Look } from './acts'
-import { Book } from './film'
+import { Book, Film } from './film'
 import { Flipbook } from './flipbook'
 import { smooth } from './flight'
 import type { VfxKind } from './vfx'
@@ -220,9 +220,14 @@ export class Effects {
   private pane: Pool
   /** Those simulated beforehand. */
   private books: Partial<Record<VfxKind, Flipbook>>
+  /** The sand and dust a minion drives out from under it as it lands (one at a time: the last). */
+  private dust: Film
   /** A paradox's book, and the one that holds them all. */
   private book: Book
   private bookOfAll: Book
+  /** One more on its way. */
+  private isLanding = false
+  private landing: { at: THREE.Vector3; t0: number; size: number } | null = null
   private wave: THREE.Mesh
   private motes: Mote[] = []
   private effects: Effect[] = []
@@ -256,6 +261,7 @@ export class Effects {
     this.limb = new Pool(new THREE.CapsuleGeometry(1, 1, 5, 10).translate(0, 0.5, 0), new THREE.MeshPhysicalMaterial({ roughness: 0.6, sheen: 1, sheenRoughness: 0.4, sheenColor: '#8b5cf6' }), 40, { solid: true })
     this.pane = new Pool(new THREE.CylinderGeometry(1, 1, 1, 6).rotateX(Math.PI / 2), new THREE.MeshPhysicalMaterial({ roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 3, transparent: true, opacity: 0.34, depthWrite: false, side: THREE.DoubleSide }), 6, { order: 10 })
     this.books = { tornado: new Flipbook('tornado', gl) }
+    this.dust = new Film('dust', gl)
     this.book = new Book('paradox', gl)
     this.bookOfAll = new Book('paradox-all', gl)
     this.wave = new THREE.Mesh(waveGeometry(), baize)
@@ -263,7 +269,7 @@ export class Effects {
     this.wave.frustumCulled = false
     this.wave.visible = false
     this.solid.add(this.ice.mesh, this.link.mesh, this.stone.mesh, this.limb.mesh, this.wave)
-    this.air.add(this.spark.mesh, this.rod.mesh, this.smoke.mesh, this.flame.mesh, this.pane.mesh, ...this.whirls.map((w) => w.mesh), ...Object.values(this.books).map((b) => b.group), this.book.mesh, this.bookOfAll.mesh)
+    this.air.add(this.spark.mesh, this.rod.mesh, this.smoke.mesh, this.flame.mesh, this.pane.mesh, ...this.whirls.map((w) => w.mesh), ...Object.values(this.books).map((b) => b.group), this.dust.mesh, this.book.mesh, this.bookOfAll.mesh)
     for (const p of this.pools) p.mesh.visible = false
     this.lamp.castShadow = true
     this.lamp.shadow.mapSize.set(512, 512)
@@ -297,11 +303,12 @@ export class Effects {
   warm(compile: () => void) {
     if (this.isWarm) return
     this.isWarm = true
-    const shown = [...this.pools.map((p) => p.mesh), ...Object.values(this.books).flatMap((b) => b.group.children), this.book.mesh, this.bookOfAll.mesh, this.wave, ...this.whirls.map((w) => w.mesh)]
+    const shown = [...this.pools.map((p) => p.mesh), ...Object.values(this.books).flatMap((b) => b.group.children), this.dust.mesh, this.book.mesh, this.bookOfAll.mesh, this.wave, ...this.whirls.map((w) => w.mesh)]
     const was = shown.map((m) => m.visible)
     for (const m of shown) m.visible = true
     this.lamp.visible = true
     for (const b of Object.values(this.books)) b.fetch(this.steep)
+    this.dust.fetch(this.steep)
     this.book.fetch()
     this.bookOfAll.fetch()
     compile()
@@ -333,6 +340,19 @@ export class Effects {
     this.shocks.push({ at: at.clone(), t0, k, isBomb, isLanded: false })
   }
 
+  /** A minion is on its way: what it drives out from under it made ready. */
+  ready() {
+    this.isLanding = true
+    this.dust.load(this.steep)
+  }
+
+  /** A minion lands at `at` at `t0`, the dearer the harder (`hard`: 1 as it was filmed). */
+  land(at: THREE.Vector3, t0: number, hard: number) {
+    this.ready()
+    this.isLanding = false
+    this.landing = { at: at.clone(), t0, size: hard }
+  }
+
   /** The seats with a turn still to miss: the rest thaw. `now` 0: at once. */
   settle(now: number, isMissing: (seat: number) => boolean) {
     this.isStale = true
@@ -354,6 +374,9 @@ export class Effects {
 
   clear() {
     this.effects = []
+    this.landing = null
+    this.isLanding = false
+    this.dust.unload()
     this.book.unload()
     this.bookOfAll.unload()
     this.shocks = []
@@ -409,7 +432,7 @@ export class Effects {
     const dt = clamp(now - this.last, 0, 50)
     this.last = now
     const isWhirling = this.whirls.map((w) => w.step(now)).some(Boolean)
-    const isOn = isWhirling || this.effects.length > 0 || this.shocks.length > 0 || this.motes.length > 0 || [...this.frozen.values()].some((f) => f.thaw !== null || now - f.t0 < 700)
+    const isOn = isWhirling || this.effects.length > 0 || this.landing !== null || this.shocks.length > 0 || this.motes.length > 0 || [...this.frozen.values()].some((f) => f.thaw !== null || now - f.t0 < 700)
     if (!isOn && !this.lamp.visible && !this.isStale) return false
     this.isStale = false
     this.time.value = (now % 600000) / 1000
@@ -423,6 +446,7 @@ export class Effects {
     this.effects = this.effects.filter((e) => now - e.t0 < e.look.end + FADE_MS)
     for (const s of this.shocks) this.playShock(s, now, dt)
     this.shocks = this.shocks.filter((s) => now - s.t0 < TREMBLE_MS + 600)
+    this.drawLanding(now)
     this.drawFrozen(now)
     this.drawMotes(now, dt)
     for (const p of this.pools) p.done()
@@ -757,6 +781,18 @@ export class Effects {
     q0.setFromUnitVectors(UP, s1.set(Math.cos(turn) * lean * (0.5 + chance(i)), 1, Math.sin(turn) * lean * (0.5 + chance(i * 2))).normalize())
     const w = (3.4 + tall * 0.13) * (0.4 + 0.6 * k)
     this.ice.put(p, q0, w, tall * k, w, c0.copy(colour).multiplyScalar(0.75 + 0.35 * chance(i * 4)))
+  }
+
+  private drawLanding(now: number) {
+    const l = this.landing
+    if (!l) return
+    const ms = now - l.t0
+    // (Its way of flying is its place's: two side by side are not the same.)
+    this.dust.show(ms, l.at, l.size, chance(l.at.x + l.at.z) > 0.5, this.camera, this.steep)
+    if (ms < this.dust.ms) return
+    this.landing = null
+    if (this.isLanding) this.dust.rewind()
+    else this.dust.unload()
   }
 
   private drawFrozen(now: number) {
@@ -1271,6 +1307,7 @@ export class Effects {
     this.lamp.dispose()
     for (const w of this.whirls) w.dispose()
     for (const b of Object.values(this.books)) b.dispose()
+    this.dust.dispose()
     this.book.dispose()
     this.bookOfAll.dispose()
   }

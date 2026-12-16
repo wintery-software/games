@@ -1211,6 +1211,7 @@ export class GandengyanRoom {
     this.phase = null
     this.o.onAct?.(a)
     if (a.look && !this.isPlain) this.stage(a, a.look, now)
+    if (a.show?.leave === 'land' && !this.isPlain) this.fx.ready()
     this.run(now)
   }
 
@@ -1252,6 +1253,8 @@ export class GandengyanRoom {
           const to = this.poseOf(c.slot)
           // The dearer, the harder it lands.
           c.move = { from: to, fromScale: 1, speed: null, t0: now, dur: LEAVE_MS.land, lift: 0, drop: { ...at, hard: 0.7 + 0.1 * SKILLS[skill].cost } }
+          // (Flat on the table, the air is pressed out from under it.)
+          this.fx.land(to.p.clone().setY(0), now + LEAVE_MS.land + SLAP_MS * 0.4, 0.78 + 0.06 * SKILLS[skill].cost)
         }
       }
     }
