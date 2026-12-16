@@ -2,7 +2,7 @@
 // (public/sounds/anycube), each cut, filtered and evened out once, played a little faster or slower each time so that
 // none repeats exactly. All CC0. BigSoundBank: 0321 switch, 0580 gate, 0206 spring, 1801 portal, 1797 turn,
 // 1795 arrow, 1335 seen, 0595 fall, 0155 rush and emerge. Freesound: 424169 slide (Rooms_Boxes); 268055 impact, land
-// and smash (jobel0092); 438683 shatter, 438684 smash and tear, 438686 crack, 438688 rumble, 438690 quake,
+// and smash (jobel0092); 438684 smash and tear, 438686 crack, 438688 rumble, 438690 quake,
 // 438691 boom and appear, 675574 burn (craigsmith); 474852 rise and burn (Fission9); 128103 brake (Project_Trident).
 
 import { audio } from '@/components/audio'
@@ -118,7 +118,7 @@ let toreAt = -1
 let toreIn: AudioContext | null = null
 
 /** The recordings: their files, loaded once into the context they play in. */
-const CLIPS = ['switch', 'gate', 'slide', 'impact', 'land', 'smash', 'crack', 'tear', 'shatter', 'quake', 'rise', 'burn', 'spring', 'portal', 'turn', 'arrow', 'brake', 'seen', 'fall', 'rumble', 'rush', 'boom', 'emerge', 'appear'] as const
+const CLIPS = ['switch', 'gate', 'slide', 'impact', 'land', 'smash', 'crack', 'tear', 'quake', 'rise', 'burn', 'spring', 'portal', 'turn', 'arrow', 'brake', 'seen', 'fall', 'rumble', 'rush', 'boom', 'emerge', 'appear'] as const
 type Clip = (typeof CLIPS)[number]
 let clips: { c: AudioContext; buffers: Map<Clip, AudioBuffer> } | null = null
 
@@ -217,10 +217,6 @@ export function playSound(kind: Sound, k = 1) {
     case 'burn':
       // Into the lava: a burst of steam, and the lava gulping.
       clip(c, ch, 'burn', at, 0.75, 0.25)
-      break
-    case 'shatter':
-      // A board breaking up: rock giving way all over it.
-      clip(c, ch, 'shatter', at, 0.5 + 0.4 * k, 0.3)
       break
     case 'win': {
       // The black hole taking all, `k` s long: a deep rumble and the wind rushing into it, swelling; then a boom, and nothing.
