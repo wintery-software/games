@@ -22,7 +22,7 @@ const KNOBS = {
   backMs: { group: '过关', label: '下一关 · 倒退出来 (毫秒)', value: 2000, min: 500, max: 5000, step: 10 },
 
   veilDelayMs: { group: '死亡', label: '掉落后开始 (毫秒)', value: 150, min: 0, max: 1500, step: 10 },
-  veilMs: { group: '死亡', label: '像素化 · 每段 (毫秒)', value: 450, min: 100, max: 2000, step: 10 },
+  veilMs: { group: '死亡', label: '像素化 · 每段 (毫秒)', value: 540, min: 100, max: 2000, step: 10 },
   veilHoldMs: { group: '死亡', label: '全黑停留 (毫秒)', value: 80, min: 0, max: 1500, step: 10 },
   veilCellPx: { group: '死亡', label: '像素块 (CSS px)', value: 5, min: 2, max: 96, step: 1 },
 } satisfies Record<string, Knob>
