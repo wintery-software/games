@@ -276,13 +276,14 @@ function scoreOf(m, plan, level, board) {
   return m.fewest * 10 + Math.min(m.dead, 12) + Math.min(m.resting, 400) / 20 - short - faults(board, m) * 100
 }
 
-/** How much of the top of column `cell` is in sight (0–1), no column in front of it, nor the black hole, a column's height above the exit. */
-function sightOf(board, s, cell) {
+/** How much of the top of column `cell` is in sight (0–1), no column in front of it, nor the black hole, a column's height above the exit, nor the cube if it is on `cube`. */
+function sightOf(board, s, cell, cube = -1) {
   const [ax, ay, az] = VIEWS[s.view]
   const [cx, cz] = [cell % board.w, Math.floor(cell / board.w)]
   const y = heightAt(board, cx, cz, s)
   if (y < 0) return 0
-  const h = (x, z) => heightAt(board, x, z, s) + (x + z * board.w === board.exit && cell !== board.exit ? 1 : 0)
+  const on = (x, z) => (x >= 0 && x < board.w ? x + z * board.w : -1)
+  const h = (x, z) => heightAt(board, x, z, s) + (on(x, z) !== cell && on(x, z) >= 0 && (on(x, z) === board.exit || on(x, z) === cube) ? 1 : 0)
   let seen = 0
   for (const dx of [-0.3, 0, 0.3])
     for (const dz of [-0.3, 0, 0.3]) {
@@ -318,16 +319,16 @@ function holeOf(board, s) {
 
 /**
  * What makes a long level hard to read rather than hard, counted: a portal, a switch or the exit out of sight at the
- * start; the black hole half hidden then, or as the cube goes into it; a tile out of sight from every corner; a top its way comes onto out of sight as the cube does; a move on its
+ * start (a portal not all in sight); the black hole half hidden then, or as the cube goes into it; a tile out of sight from every corner; a top its way comes onto out of sight as the cube does; a move on its
  * way back to where the cube has been, nothing changed (it only waits for an earthquake or the lava); more than two
- * turns of the view to every five moves; and most of its places dead ends.
+ * turns of the view to every five moves; most of its places dead ends; and a move that goes round for ever.
  */
 function faults(board, m) {
   let n = 0
   const views = [0, 1, 2, 3].map((view) => ({ ...START_STATE, view }))
   board.tiles.forEach((t, cell) => {
     if (board.heights[cell] < 0 || (t.kind === 'plain' && cell !== board.exit)) return
-    if ((t.kind === 'portal' || t.kind === 'switch' || cell === board.exit) && sightOf(board, views[0], cell) < 0.6) n++
+    if ((t.kind === 'portal' || t.kind === 'switch' || cell === board.exit) && sightOf(board, views[0], cell, board.start) < (t.kind === 'portal' ? 0.9 : 0.6)) n++
     if (!views.some((s) => sightOf(board, s, cell) > 0.5)) n++
   })
   if (holeOf(board, views[0]) < 0.65) n++
@@ -360,7 +361,28 @@ function faults(board, m) {
   }
   n += Math.max(0, turns - Math.floor(m.fewest * 0.4))
   if (m.dead > m.resting * 0.6) n++
+  if (loops(board)) n++
   return n
+}
+
+/** Whether a move from anywhere the level can reach sends the cube round for ever. */
+function loops(board) {
+  const key = (cell, s) => `${cell}|${s.view}|${s.flipped ? 1 : 0}|${[...s.fallen].sort()}|${[...s.broken].sort()}|${board.quake ? s.moves % (2 * board.quake) : board.lava ? Math.min(s.moves, 40) : 0}`
+  const todo = [[board.start, START_STATE]]
+  const been = new Set([key(board.start, START_STATE)])
+  while (todo.length) {
+    const [cell, s] = todo.pop()
+    for (const a of [0, 1, 2, 3, 'left', 'right']) {
+      const next = act(board, cell, a, s)
+      if (next.isLooped) return true
+      if (next.outcome !== 'stopped') continue
+      const k = key(next.end, next.state)
+      if (been.has(k)) continue
+      been.add(k)
+      todo.push([next.end, next.state])
+    }
+  }
+  return false
 }
 
 /** How many columns a level has. */
