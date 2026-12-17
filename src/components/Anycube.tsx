@@ -371,7 +371,8 @@ export default function Anycube() {
     paused.current = null
   }
   const buyHint = async () => {
-    if (!asking?.step || buying) return
+    // (A step may be 0, the way east.)
+    if (!asking || asking.step === null || buying) return
     setBuying(true)
     const r = await spend(HINT_ITEM)
     setBuying(false)
