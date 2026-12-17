@@ -297,9 +297,28 @@ function sightOf(board, s, cell) {
   return seen / 9
 }
 
+/** How much of the black hole on the exit is in sight (0–1): points over its three near faces, no column in front of them. */
+function holeOf(board, s) {
+  const [ax, , az] = VIEWS[s.view]
+  const [ex, ez] = [board.exit % board.w, Math.floor(board.exit / board.w)]
+  const y = heightAt(board, ex, ez, s)
+  const points = []
+  for (const u of [-0.3, 0, 0.3])
+    for (const v of [0.15, 0.45, 0.75]) points.push([ex - ax * 0.42, y + v, ez + u], [ex + u, y + v, ez - az * 0.42], [ex + u, y + 0.84, ez + v - 0.45])
+  const isHidden = ([px, py, pz]) => {
+    for (let t = 0.03; t < VOID_DEPTH; t += 0.06) {
+      const x = px - ax * t
+      const z = pz - az * t
+      if (Math.abs(x - Math.round(x)) < 0.48 && Math.abs(z - Math.round(z)) < 0.48 && heightAt(board, Math.round(x), Math.round(z), s) > py + t) return true
+    }
+    return false
+  }
+  return points.filter((p) => !isHidden(p)).length / points.length
+}
+
 /**
  * What makes a long level hard to read rather than hard, counted: a portal, a switch or the exit out of sight at the
- * start; a tile out of sight from every corner; a top its way comes onto out of sight as the cube does; a move on its
+ * start; the black hole half hidden then, or as the cube goes into it; a tile out of sight from every corner; a top its way comes onto out of sight as the cube does; a move on its
  * way back to where the cube has been, nothing changed (it only waits for an earthquake or the lava); more than two
  * turns of the view to every five moves; and most of its places dead ends.
  */
@@ -311,6 +330,7 @@ function faults(board, m) {
     if ((t.kind === 'portal' || t.kind === 'switch' || cell === board.exit) && sightOf(board, views[0], cell) < 0.6) n++
     if (!views.some((s) => sightOf(board, s, cell) > 0.5)) n++
   })
+  if (holeOf(board, views[0]) < 0.65) n++
   const way = solve(board)
   const place = (cell, s) => `${cell}|${s.flipped}|${[...s.fallen].sort()}|${[...s.broken].sort()}`
   const been = new Set([place(board.start, START_STATE)])
@@ -319,6 +339,7 @@ function faults(board, m) {
   let turns = 0
   for (const a of way) {
     const next = act(board, at, a, s)
+    if (next.outcome === 'won' && holeOf(board, s) < 0.65) n++
     if (typeof a !== 'number') turns++
     else {
       let now = s
