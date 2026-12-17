@@ -195,6 +195,20 @@ export async function loadOwned(): Promise<string[] | null> {
   }
 }
 
+/** One of `item`, used up as it is bought, paid with the account's chips: done, or why not ('chips': too few). */
+export async function spend(item: string): Promise<'done' | 'chips' | 'failed'> {
+  try {
+    const res = await post('/api/shop/spend', { item })
+    if (res.status === 402) return 'chips'
+    if (!res.ok) return 'failed'
+    const { user } = (await res.json()) as { user: User }
+    set({ user, google: state?.google ?? false })
+    return 'done'
+  } catch {
+    return 'failed'
+  }
+}
+
 /** `item` bought with the account's chips: what it has now, or why not ('chips': too few, 'owned': had already). */
 export async function buy(item: string): Promise<{ owned: string[] } | 'chips' | 'owned' | 'failed'> {
   try {

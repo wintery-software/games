@@ -23,7 +23,7 @@ import { Post } from '@/shared/post'
 import { seeded } from '@/shared/random'
 import { type RenderingKey, type SceneParts, applyRendering, isRenderingKey, isRigKey, renderingTuning } from '@/shared/rendering'
 import { compileFor, compilePart, quiet } from '@/shared/warm'
-import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, lavaLevel, readLevel, standing, turned } from './game'
+import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, VOID_DEPTH, act, lavaLevel, readLevel, solve, standing, turned } from './game'
 import { ALL_IN_S, Breakup, CRUMBLE_DEPTH, CRUMBLE_S, LOOSE_S, STONES, TORN_DEPTH, keepHaze, loadBreakup, loadPart } from './breakup'
 import { chosenSkin } from './chosen'
 import { Carpet } from './carpet'
@@ -1911,6 +1911,12 @@ export class Stage {
     this.o.onSound?.('burn')
     this.animate(FLOOD_MS, (k) => this.putLava(from + (to - from) * k * k))
     this.lost(FLOOD_MS * 0.7)
+  }
+
+  /** The next step of the fewest way from where the head is now (null: none from here, or the head not at rest). */
+  hint(): Action | null {
+    if (!this.board || this.won || this.busy || this.turning || this.asked.length) return null
+    return solve(this.board, this.at, this.state)?.[0] ?? null
   }
 
   /** The way on the board a stroke across the screen (`dx`, `dy`: CSS px, y down) goes, as the camera sees it. */
