@@ -25,9 +25,9 @@
 //
 // The board is seen from one of its four corners, straight along a diagonal, without perspective (isometric): a
 // column's top one step down and one step further away on both ways lies on the screen just where the nearer
-// one's does. Where the next column is not as high as the cube (lower, too high, or none), a column top that looks
-// to be next to it, from the corner the board is seen from, is: it slides on onto that (on a level that has these
-// ways, from the chapter that teaches them). Turning the view is a move of its own.
+// one's does. Where the next column is not as high as the cube (lower, too high, or none), or is hidden, a column top
+// that looks to be next to it, from the corner the board is seen from, is: it slides on onto that (on a level that has
+// these ways, from the chapter that teaches them). Turning the view is a move of its own.
 //
 // A level is read from two sets of rows, one character a column: the heights (a digit, '.' none), and
 // what is on each (see TILE_CHARS).
@@ -119,31 +119,42 @@ export const quakes = (b: Board, s: State) => (b.quake ? Math.floor(s.moves / b.
 export const turned = (s: State, by: -1 | 1): State => ({ ...s, view: (((s.view + by) % 4) + 4) % 4 as View })
 
 /**
- * Where a cube going on to (x, z) at height `y` from `from`, with no column there that high, lands as the view has
+ * Where a cube going on to (x, z) at height `y` from `from`, with no column there that high in sight, lands as the view has
  * it: on the column top that the eye sees there, the first thing along its way in through (x, z, y); null if what it
  * meets first is not a top seen whole there (the side of a column, or a top half hidden by one beside it), if the
  * edge it goes over is hidden, or if there is nothing.
  */
 export function seenAt(b: Board, x: number, z: number, y: number, s: State, from: [number, number], edge = y) {
   const [ax, ay, az] = VIEWS[s.view]
-  // (The edge between where it was and where it goes in sight, and its own top up to it: nothing stands in front of them,
-  // along the way or to either side of it. `edge`: the height of that edge, where it goes over it to drop.)
-  const dx = x - from[0]
-  const dz = z - from[1]
-  for (const t of [0.3, 0.4, 0.5])
-    for (const side of [-0.3, 0, 0.3]) if (isHidden(b, from[0] + dx * t - dz * side, edge, from[1] + dz * t + dx * side, s)) return null
-  for (let k = -VOID_DEPTH; k <= VOID_DEPTH; k++) {
+  let top: { x: number; z: number; y: number } | null = null
+  for (let k = -VOID_DEPTH; k <= VOID_DEPTH && !top; k++) {
     const cx = x + k * ax
     const cz = z + k * az
     const cy = y + k * ay
     if (cy < 0) return null
     const h = heightAt(b, cx, cz, s)
     if (h > cy) return null
-    if (h === cy && k) return { x: cx, z: cz, y: cy }
+    if (h === cy && k) top = { x: cx, z: cz, y: cy }
     // (On to the next point in: by the corner of the two columns beside the way, whose sides hide the next top's half if they stand as high.)
-    if (heightAt(b, cx + ax, cz, s) >= cy || heightAt(b, cx, cz + az, s) >= cy) return null
+    else if (heightAt(b, cx + ax, cz, s) >= cy || heightAt(b, cx, cz + az, s) >= cy) return null
   }
-  return null
+  if (!top) return null
+  // (The edge between where it was and where it goes in sight, and its own top up to it: nothing stands in front of them,
+  // along the way or to either side of it. `edge`: the height of that edge, where it goes over it to drop.)
+  const dx = x - from[0]
+  const dz = z - from[1]
+  for (const t of [0.3, 0.4, 0.5])
+    for (const side of [-0.3, 0, 0.3]) if (isHidden(b, from[0] + dx * t - dz * side, edge, from[1] + dz * t + dx * side, s)) return null
+  return top
+}
+
+/**
+ * The top that takes the place of the column at (x, z) for a cube going on to it at height `y` (see seenAt): any that
+ * looks to be there, but where that column is itself as high, only one nearer the eye, hiding it.
+ */
+export function joinedAt(b: Board, x: number, z: number, y: number, s: State, from: [number, number]) {
+  const o = seenAt(b, x, z, y, s, from)
+  return o && (heightAt(b, x, z, s) !== y || (o.x - x) * VIEWS[s.view][0] < 0) ? o : null
 }
 
 /** Whether the side of the column at (x, z) facing (dx, dz) is all in sight from height `low` up to `high`. */
@@ -315,7 +326,7 @@ export function move(b: Board, at: number, dir: Direction, s: State = START_STAT
     const top = y + lift
     // Where the next column is not as high (lower, too high, or none): onto what looks to be next to it, if anything does.
     // (Not in the air off a spring: no top of its own there for another to look joined to.)
-    const seen = h === top || !b.isSeenOn || lift ? null : seenAt(b, nx, nz, top, state, [x, z])
+    const seen = !b.isSeenOn || lift ? null : joinedAt(b, nx, nz, top, state, [x, z])
     if (h > top && !seen) {
       // Against a brittle column: smashed down to the cube's height, the cube where it is.
       const next = nx + nz * b.w

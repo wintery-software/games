@@ -11,7 +11,7 @@
 //
 // Run from scripts/anycube-play.mjs (node), or in a test.
 
-import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, act, heightAt, readLevel, seenAt } from './game.ts'
+import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, act, heightAt, joinedAt, readLevel } from './game.ts'
 import file from './levels.json' with { type: 'json' }
 
 const LEVELS = file as unknown as Level[]
@@ -221,11 +221,13 @@ export class Game {
     // At (x, z, y), going `way`: the rules and the eye agree on where a way the view makes goes, if one.
     const agree = () => {
       const [dx, dz] = DIRECTIONS[way]
-      if (heightAt(b, x + dx, z + dz, state) === y || !b.isSeenOn) return
-      const rule = seenAt(b, x + dx, z + dz, y, state, [x, z])
+      if (!b.isSeenOn) return
+      const rule = joinedAt(b, x + dx, z + dz, y, state, [x, z])
       const ruled = rule ? rule.x + rule.z * b.w : null
       const eye = looksOnto(b, state, x, z, y, way)
-      const seen = eye !== null && heightAt(b, eye % b.w, Math.floor(eye / b.w), state) >= 0 ? eye : null
+      // (The real next column, level and in sight, is no way the view makes.)
+      const isReal = eye === x + dx + (z + dz) * b.w && heightAt(b, x + dx, z + dz, state) === y
+      const seen = eye !== null && !isReal && heightAt(b, eye % b.w, Math.floor(eye / b.w), state) >= 0 ? eye : null
       if (ruled === seen) return
       const cell = (c: number | null) => (c === null ? 'none' : `${c % b.w},${Math.floor(c / b.w)}`)
       throw new Found(`from ${x},${z} h${y} going ${['+x', '+z', '-x', '-z'][way]} (view ${state.view}): the rules go onto ${cell(ruled)}, the eye onto ${cell(seen)}\n  ${this.script}`)

@@ -148,6 +148,21 @@ describe('the view', () => {
     expect(move(b, b.start, 0).touched.has('seen')).toBe(false)
   })
 
+  test('a top that hides the real next one, and looks to be it, is the one gone onto', () => {
+    // From (1, 2) north: the floor at (1, 1) is as high as the cube, but the top at (0, 0), a step up and nearer the
+    // eye, stands right over it in the picture. (The start of world line 16 was such a place.)
+    const hides = { rows: ['10.', '00.', '00.'], start: [1, 2] as [number, number], exit: [0, 2] as [number, number], seen: true }
+    const b = readLevel(hides)
+    const m = move(b, b.start, 3)
+    expect(m.steps[0]).toMatchObject({ kind: 'slide', x: 0, z: 0, y: 1 })
+    expect(m.touched.has('seen')).toBe(true)
+    // From another corner the floor is in sight, and it goes on over it.
+    expect(move(b, b.start, 3, turned(START_STATE, 1)).steps[0]).toMatchObject({ kind: 'slide', x: 1, z: 1, y: 0 })
+    // And on a level without these ways it always does.
+    const plain = readLevel({ ...hides, seen: false })
+    expect(move(plain, plain.start, 3).steps[0]).toMatchObject({ kind: 'slide', x: 1, z: 1, y: 0 })
+  })
+
   test('turned away, the way is gone', () => {
     const b = readLevel(level)
     expect(move(b, b.start, 0, turned(START_STATE, 1)).outcome).toBe('fell')
