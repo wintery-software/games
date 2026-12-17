@@ -3,7 +3,11 @@
 // the one taken is the hardest whose fewest moves come onto every tile the level brings in: by the fewest moves,
 // then by the dead ends (places the exit cannot be reached from). The first levels are written by hand, here.
 //
+// From the fifteenth on, a level must also read (see `faults`): what its way needs in sight, and no move on it that
+// only passes the time.
+//
 //   node scripts/anycube-levels.mjs [--seed 1] [--keep: keep the levels made before that still play as they say]
+//   node scripts/anycube-levels.mjs --only 16,20 [--seed 1]: make only these again, every other kept as it is
 
 import { readFileSync, writeFileSync } from 'node:fs'
 
@@ -58,25 +62,25 @@ const PLAN = [
   { need: ['portal'], size: 5, tiers: 2, want: [2, 4] },
   { need: ['quake'], size: 5, tiers: 1, want: [2, 4], quake: 2 },
   { need: [], size: 4, tiers: 2, want: [3, 5], timed: true, seconds: 10 },
-  { need: ['arrow', 'spring', 'brake'], size: 5, tiers: 2, want: [5, 7] },
+  { need: ['arrow', 'spring', 'brake'], size: 5, tiers: 2, want: [5, 5] },
   // 地震
-  { need: ['quake', 'portal'], size: 6, tiers: 2, want: [7, 10], quake: 2 },
-  { need: ['quake', 'cracked'], size: 6, tiers: 2, want: [8, 11], quake: 3 },
-  { need: ['quake', 'switch'], size: 7, tiers: 2, want: [9, 12], quake: 2 },
-  { need: ['seen', 'brittle'], size: 6, tiers: 3, want: [8, 11] },
-  { need: ['switch', 'brake'], size: 6, tiers: 3, want: [9, 12], lava: [0, 4] },
+  { need: ['quake', 'portal'], size: 5, tiers: 2, want: [7, 7], quake: 2 },
+  { need: ['quake', 'cracked'], size: 6, tiers: 2, want: [9, 9], quake: 3 },
+  { need: ['seen', 'brittle'], size: 6, tiers: 3, want: [10, 11] },
+  { need: ['quake', 'switch'], size: 7, tiers: 2, want: [11, 12], quake: 2 },
+  { need: ['switch', 'brake'], size: 6, tiers: 3, want: [12, 12], lava: [0, 4] },
   // 错觉
-  { need: ['seen'], size: 6, tiers: 3, want: [8, 11] },
-  { need: ['seen', 'arrow'], size: 6, tiers: 3, want: [9, 12] },
-  { need: ['seen', 'spring'], size: 7, tiers: 3, want: [10, 13] },
-  { need: ['seen', 'portal'], size: 7, tiers: 3, want: [11, 14] },
-  { need: ['seen', 'switch'], size: 7, tiers: 3, want: [11, 14] },
+  { need: ['seen'], size: 6, tiers: 3, want: [11, 12] },
+  { need: ['seen', 'arrow'], size: 6, tiers: 3, want: [12, 12] },
+  { need: ['seen', 'spring'], size: 7, tiers: 3, want: [13, 13] },
+  { need: ['seen', 'portal'], size: 7, tiers: 3, want: [13, 13] },
+  { need: ['seen', 'switch'], size: 7, tiers: 3, want: [14, 14] },
   // 视界: against the clock.
-  { need: ['brittle', 'brake', 'arrow'], size: 7, tiers: 2, want: [12, 15], timed: true },
-  { need: ['switch', 'spring'], size: 7, tiers: 3, want: [13, 16], timed: true },
-  { need: ['quake', 'portal', 'arrow'], size: 7, tiers: 2, want: [14, 17], quake: 3, timed: true },
-  { need: ['seen', 'cracked', 'spring'], size: 7, tiers: 3, want: [15, 18], timed: true },
-  { need: ['switch', 'portal', 'brake', 'seen'], size: 8, tiers: 3, want: [16, 20], timed: true },
+  { need: ['brittle', 'brake', 'arrow'], size: 7, tiers: 2, want: [14, 14], timed: true },
+  { need: ['switch', 'spring'], size: 7, tiers: 3, want: [15, 15], timed: true },
+  { need: ['quake', 'portal', 'arrow'], size: 7, tiers: 2, want: [15, 16], quake: 3, timed: true },
+  { need: ['seen', 'cracked', 'spring'], size: 7, tiers: 3, want: [16, 16], timed: true },
+  { need: ['switch', 'portal', 'brake', 'seen'], size: 8, tiers: 3, want: [17, 18], timed: true },
 ]
 
 // Before the view's ways come in, no level's fewest moves take one.
@@ -84,6 +88,8 @@ const SEEN_FROM = PLAN.findIndex((p) => p.need.includes('seen'))
 PLAN.forEach((p, i) => (p.early = i < SEEN_FROM))
 // The levels up to the fourteenth bring things in: kept easy.
 PLAN.forEach((p, i) => (p.easy = i + FIRST.length < 14))
+// The levels from the fifteenth on are long: what their way needs must be in sight (see `faults`).
+PLAN.forEach((p, i) => (p.isLong = !p.easy))
 // What each level brings in for the first time: those it must not be passed as quickly without.
 PLAN.forEach((p, i) => {
   const before = new Set(PLAN.slice(0, i).flatMap((q) => q.need))
@@ -197,7 +203,7 @@ function best({ rows, tiles }, plan, tries) {
     if (m.fewest < 2 || m.fewest > hi) continue
     if (!needed(board, level, plan)) continue
     // Under the fewest moves wanted, much less liked than any within them.
-    const score = scoreOf(m, plan, level)
+    const score = scoreOf(m, plan, level, board)
     if (!top || score > top.score) top = { level, score, ...m }
   }
   return top
@@ -263,11 +269,77 @@ function looksJoined(level) {
  * How much a level is liked: the harder the better, by its fewest moves and its dead ends; but a level that brings
  * something in, the easier to get used to it the better: few columns, few places to be stuck in.
  */
-function scoreOf(m, plan, level) {
+function scoreOf(m, plan, level, board) {
   const [lo] = plan.want
   const short = m.fewest < lo ? 1000 : 0
   if (plan.easy) return -m.dead * 4 - columnsOf(level) - m.resting / 10 - short
-  return m.fewest * 10 + Math.min(m.dead, 12) + m.resting / 20 - short
+  return m.fewest * 10 + Math.min(m.dead, 12) + Math.min(m.resting, 400) / 20 - short - faults(board, m) * 100
+}
+
+/** How much of the top of column `cell` is in sight (0–1), no column in front of it, nor the black hole, a column's height above the exit. */
+function sightOf(board, s, cell) {
+  const [ax, ay, az] = VIEWS[s.view]
+  const [cx, cz] = [cell % board.w, Math.floor(cell / board.w)]
+  const y = heightAt(board, cx, cz, s)
+  if (y < 0) return 0
+  const h = (x, z) => heightAt(board, x, z, s) + (x + z * board.w === board.exit && cell !== board.exit ? 1 : 0)
+  let seen = 0
+  for (const dx of [-0.3, 0, 0.3])
+    for (const dz of [-0.3, 0, 0.3]) {
+      let clear = true
+      for (let i = -VOID_DEPTH * 8; i < 0 && clear; i++) {
+        const t = (i + 0.5) / 8
+        const at = h(Math.round(cx + dx + t * ax), Math.round(cz + dz + t * az))
+        if (at >= 0 && y + t * ay < at - 1e-6) clear = false
+      }
+      if (clear) seen++
+    }
+  return seen / 9
+}
+
+/**
+ * What makes a long level hard to read rather than hard, counted: a portal, a switch or the exit out of sight at the
+ * start; a tile out of sight from every corner; a top its way comes onto out of sight as the cube does; a move on its
+ * way back to where the cube has been, nothing changed (it only waits for an earthquake or the lava); more than two
+ * turns of the view to every five moves; and most of its places dead ends.
+ */
+function faults(board, m) {
+  let n = 0
+  const views = [0, 1, 2, 3].map((view) => ({ ...START_STATE, view }))
+  board.tiles.forEach((t, cell) => {
+    if (board.heights[cell] < 0 || (t.kind === 'plain' && cell !== board.exit)) return
+    if ((t.kind === 'portal' || t.kind === 'switch' || cell === board.exit) && sightOf(board, views[0], cell) < 0.6) n++
+    if (!views.some((s) => sightOf(board, s, cell) > 0.5)) n++
+  })
+  const way = solve(board)
+  const place = (cell, s) => `${cell}|${s.flipped}|${[...s.fallen].sort()}|${[...s.broken].sort()}`
+  const been = new Set([place(board.start, START_STATE)])
+  let at = board.start
+  let s = START_STATE
+  let turns = 0
+  for (const a of way) {
+    const next = act(board, at, a, s)
+    if (typeof a !== 'number') turns++
+    else {
+      let now = s
+      for (const step of next.steps) {
+        if (step.kind === 'switch') now = { ...now, flipped: step.flipped }
+        const cell = step.x + step.z * board.w
+        if (!('x' in step) || step.y < 0 || heightAt(board, step.x, step.z, now) !== step.y) continue
+        if (sightOf(board, now, cell) < 0.4) n++
+      }
+      if (next.end >= 0 && next.outcome !== 'won') {
+        const here = place(next.end, next.state)
+        if (been.has(here)) n++
+        been.add(here)
+      }
+    }
+    at = next.end
+    s = next.state
+  }
+  n += Math.max(0, turns - Math.floor(m.fewest * 0.4))
+  if (m.dead > m.resting * 0.6) n++
+  return n
 }
 
 /** How many columns a level has. */
@@ -397,10 +469,10 @@ function judge(level, plan) {
   const m = measure(board)
   if (m.fewest < 2 || m.fewest > hi) return null
   if (!needed(board, level, plan)) return null
-  return { level, score: scoreOf(m, plan, level), ...m }
+  return { level, score: scoreOf(m, plan, level, board), ...m }
 }
 
-/** A board changed a little: a column a step up or down, gone or come back, or a tile moved to another column. */
+/** A board changed a little: a column a step up or down, gone or come back, a tile moved to another column, or the start or the exit. */
 function mutate({ rows, tiles, start, exit, ...rest }) {
   const h = rows.map((r) => [...r])
   const t = tiles.map((r) => [...r])
@@ -410,6 +482,10 @@ function mutate({ rows, tiles, start, exit, ...rest }) {
   const z = int(0, d - 1)
   const keep = (x === start[0] && z === start[1]) || (x === exit[0] && z === exit[1])
   const r = rng()
+  if (r > 0.9) {
+    if (keep || h[z][x] === '.' || t[z][x] !== '.') return null
+    return r > 0.95 ? { rows, tiles, start: [x, z], exit, ...rest } : { rows, tiles, start, exit: [x, z], ...rest }
+  }
   if (r < 0.5 && !keep) {
     const v = h[z][x] === '.' ? -1 : Number(h[z][x])
     const nv = Math.max(-1, Math.min(4, v + (rng() < 0.5 ? -1 : 1)))
@@ -448,7 +524,8 @@ function trim({ rows, tiles, start, exit, lava, ...rest }) {
 const out = FIRST.map((level) => ({ ...level, fewest: measure(readLevel(level)).fewest }))
 FIRST.forEach((level) => taken.add(keyOf(level)))
 // With --keep, the levels made before that still play as they say are kept, and only the others made again.
-const KEPT = process.argv.includes('--keep') ? JSON.parse(readFileSync(new URL('../src/puzzles/anycube/levels.json', import.meta.url), 'utf8')) : []
+const ONLY = flag('only', '').split(',').filter(Boolean).map(Number)
+const KEPT = process.argv.includes('--keep') || ONLY.length ? JSON.parse(readFileSync(new URL('../src/puzzles/anycube/levels.json', import.meta.url), 'utf8')) : []
 const used = new Set()
 /** A level made before for the level now made by `plan`: in its place (or its chapter), with the same hazards and things on its way, still as it says. */
 function keptFor(plan) {
@@ -470,7 +547,7 @@ function keptFor(plan) {
 
 for (const [i, plan] of PLAN.entries()) {
   const from = Date.now()
-  const kept = KEPT.length ? keptFor(plan) : null
+  const kept = ONLY.length ? (ONLY.includes(out.length + 1) ? null : KEPT[out.length]) : KEPT.length ? keptFor(plan) : null
   if (kept) {
     taken.add(keyOf(kept))
     out.push(kept)
@@ -482,18 +559,26 @@ for (const [i, plan] of PLAN.entries()) {
     continue
   }
   let found = null
-  for (let boards = 0; boards < 6000 && !(found && found.fewest >= plan.want[0] && boards >= 300); boards++) {
-    const n = plan.size
-    const board = draw(n + int(0, 1), n + int(-1, 0), plan.tiers, [...new Set([...plan.need, ...(i > 16 && rng() < 0.5 ? [pick(['arrow', 'brake'])] : [])])])
-    const b = best(board, plan, 60)
-    if (b && (!found || b.score > found.score)) found = b
+  const isDone = () => found && found.fewest >= plan.want[1] && !(plan.isLong && faults(readLevel(found.level), found))
+  // (A long level worked on from several beginnings, until one reads: the best of some boards each time.)
+  for (let round = 0; round < (plan.isLong ? 60 : 1) && !isDone(); round++) {
+    let here = null
+    for (let boards = 0; boards < (plan.isLong ? 1500 : 6000) && !(here && here.fewest >= plan.want[0] && boards >= 300) && !(plan.isLong && here && boards >= 150); boards++) {
+      const n = plan.size
+      const board = draw(n + int(0, 1), n + int(-1, 0), plan.tiers, [...new Set([...plan.need, ...(i > 16 && rng() < 0.5 ? [pick(['arrow', 'brake'])] : [])])])
+      const b = best(board, plan, plan.isLong ? 20 : 60)
+      if (b && (!here || b.score > here.score)) here = b
+    }
+    // Then worked on: small changes kept while the level gets no easier (nor harder to read).
+    for (let k = 0; here && k < 2500 && !(here.fewest >= plan.want[1] && !(plan.isLong && faults(readLevel(here.level), here))); k++) {
+      const next = mutate(here.level)
+      const j = next && judge(next, plan)
+      if (j && j.score >= here.score) here = j
+    }
+    if (here && (!found || here.score > found.score)) found = here
+    if (plan.isLong) console.log(`  ${out.length + 1}, round ${round + 1}: ${here?.fewest} moves, ${here && faults(readLevel(here.level), here)} faults`)
   }
-  // Then worked on: small changes kept while the level gets no easier.
-  for (let k = 0; found && k < 2500 && found.fewest < plan.want[1]; k++) {
-    const next = mutate(found.level)
-    const j = next && judge(next, plan)
-    if (j && j.score >= found.score) found = j
-  }
+  if (plan.isLong && !isDone()) throw new Error(`Level ${out.length + 1}: none that reads`)
   if (!found) throw new Error(`No board found for level ${out.length + 1}: ${JSON.stringify(plan)}`)
   taken.add(keyOf(found.level))
   out.push({ ...trim(found.level), ...(plan.timed ? { seconds: plan.seconds ?? secondsFor(found.fewest) } : {}), fewest: found.fewest })
