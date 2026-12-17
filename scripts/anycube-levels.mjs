@@ -288,6 +288,8 @@ function needed(board, level, plan) {
   const way = solve(board)
   const used = kindsUsed(board, way)
   if (!plan.need.every((k) => used.has(k)) || (plan.early && used.has('seen'))) return false
+  // (No move on the way that only passes the time, back where it began: what it is for cannot be seen.)
+  if (idles(board, way)) return false
   // (An easy level that does not bring in the view's ways is passed as quickly without them.)
   if (plan.easy && !plan.need.includes('seen') && used.has('seen')) return false
   // (A switch has gates; and the level that brings in a tile cannot be passed were those tiles plain columns.)
@@ -354,6 +356,19 @@ function inSight(board, level, plan) {
     for (const [x, c] of [...row].entries())
       if (chars.includes(c) && hidden(x, heightAt(board, x, z) + 0.05, z)) return false
   return true
+}
+
+/** Whether a move on `way` from the start ends where it began, nothing smashed. */
+function idles(board, way) {
+  let at = board.start
+  let s = START_STATE
+  for (const a of way) {
+    const m = act(board, at, a, s)
+    if (typeof a === 'number' && m.end === at && !m.steps.some((step) => step.kind === 'smash')) return true
+    at = m.end
+    s = m.state
+  }
+  return false
 }
 
 /** Whether `way` from the start wins. */
