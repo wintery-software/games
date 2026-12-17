@@ -225,6 +225,28 @@ describe('the levels', () => {
     expect(Math.max(...fewest)).toBe(fewest[fewest.length - 1])
   })
 
+  test('from one level to the next, the fewest moves never go up by more than two', () => {
+    LEVELS.forEach((l, i) => i && expect(l.fewest - LEVELS[i - 1].fewest, `level ${i + 1}`).toBeLessThanOrEqual(2))
+  })
+
+  test('no move on the fewest only waits: none comes back to where the cube has been, nothing changed', () => {
+    LEVELS.forEach((level, i) => {
+      const b = readLevel(level)
+      const place = (at: number, s: typeof START_STATE) => `${at}|${s.flipped}|${[...s.fallen]}|${[...s.broken]}`
+      const been = new Set([place(b.start, START_STATE)])
+      let at = b.start
+      let state = START_STATE
+      for (const a of solve(b)!) {
+        const m = act(b, at, a, state)
+        at = m.end
+        state = m.state
+        if (typeof a !== 'number') continue
+        expect(been.has(place(at, state)), `level ${i + 1}`).toBe(false)
+        been.add(place(at, state))
+      }
+    })
+  })
+
   test('the fourteenth level and the last chapter are against the clock', () => {
     LEVELS.forEach((l, i) => expect(!!l.seconds, `level ${i + 1}`).toBe(i === 13 || i >= LEVELS.length - CHAPTER_LEVELS))
   })
