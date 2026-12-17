@@ -99,6 +99,10 @@ export type StageOptions = {
 type Leg = { from: THREE.Vector3; to: THREE.Vector3; ms: number; kind: 'slide' | 'drop' | 'arc' | 'hop' | 'portal' | 'sink' | 'fall' | 'burn' | 'wait'; then?: () => void }
 
 /** Something that plays over time: `fn` with how far along it is (0–1), and what follows it. */
+/** What the player asks for: a move or a turn (game.ts), a stroke across the screen, or the view back as it was at first. */
+type Asked = Action | { dx: number; dy: number } | 'home'
+/** The most of it kept for its turn. */
+const ASKED_MOST = 8
 type Anim = { t0: number; ms: number; fn: (k: number) => void; then?: () => void }
 
 /** A column of the board, and what stands on it. */
@@ -501,7 +505,8 @@ export class Stage {
   private legs: Leg[] = []
   private legAt = -1
   private after: (() => void) | null = null
-  private next: Action | null = null
+  /** What the player asked for while the head was on its way or the view turning, each done in its turn. */
+  private asked: Asked[] = []
   /** A level coming in, or going: no moves until it is over. */
   private changing = false
   /** The level the columns were last made for. */
@@ -774,7 +779,7 @@ export class Stage {
     this.turning = null
     this.moves = 0
     this.won = false
-    this.next = null
+    this.asked = []
     this.legs = []
     this.after = null
     this.anims = []
@@ -1116,10 +1121,23 @@ export class Stage {
   private rest() {
     if (this.changing) return
     this.o.onRest?.({ moves: this.moves, won: false })
-    if (this.next !== null && !this.won) {
-      const a = this.next
-      this.next = null
-      this.act(a)
+    this.goOn()
+  }
+
+  /** Whether what the player asks for is done at once; else it is kept for its turn. */
+  private isFree(a: Asked) {
+    if (!this.busy && !this.turning) return true
+    if (this.asked.length < ASKED_MOST) this.asked.push(a)
+    return false
+  }
+
+  /** On to what the player asked for meanwhile. */
+  private goOn() {
+    while (this.asked.length && !this.busy && !this.turning && !this.won) {
+      const a = this.asked.shift()!
+      if (a === 'home') this.turnHome()
+      else if (typeof a === 'object') this.stroke(a.dx, a.dy)
+      else this.act(a)
     }
   }
 
@@ -1133,7 +1151,7 @@ export class Stage {
 
   private lost(after = 0) {
     this.changing = true
-    this.next = null
+    this.asked = []
     // The screen gone to black in big pixels, top to bottom; the level set out again behind it; back, bottom to top.
     const ms = T.values.veilMs
     this.animate(ms, (k) => this.drawVeil(k, true), () => {
@@ -1347,21 +1365,18 @@ export class Stage {
     return this.legs.length > 0 || this.changing
   }
 
-  /** The head sent the way `dir` (once it is at rest, if it is moving: the last asked for). */
-  push(dir: Direction) {
-    this.act(dir)
+  /** The head sent the way a stroke across the screen (`dx`, `dy`: CSS px, y down) goes, as the view has it once its turn comes. */
+  stroke(dx: number, dy: number) {
+    if (!this.board || this.won || !this.isFree({ dx, dy })) return
+    this.act(this.directionOf(dx, dy))
   }
 
-  /** A move or a turn of the view, as game.ts has them. */
+  /** A move or a turn of the view, as game.ts has them (once the head is at rest and the view turned). */
   act(a: Action) {
     const b = this.board
     if (!b || this.won) return
     if (a === 'left' || a === 'right') return this.turn(a === 'left' ? -1 : 1)
-    if (this.turning) return
-    if (this.busy) {
-      this.next = a
-      return
-    }
+    if (!this.isFree(a)) return
     const m = act(b, this.at, a, this.state)
     if (m.outcome === 'blocked') {
       // A knock against the column in the way, and nothing more.
@@ -1924,7 +1939,7 @@ export class Stage {
   /** The view turned a quarter, to the left (-1) or the right (1): the camera round the board. */
   turn(by: -1 | 1) {
     // (One quarter at a time, and not while the head is on its way or the level coming or going.)
-    if (!this.board || this.won || this.turning || this.busy) return
+    if (!this.board || this.won || !this.isFree(by < 0 ? 'left' : 'right')) return
     this.state = turned(this.state, by)
     const from = this.yawNow
     this.quarter += by
@@ -1934,7 +1949,7 @@ export class Stage {
 
   /** The view turned back to the one each level starts from, the shorter way round (a half turn at once). */
   turnHome() {
-    if (!this.board || this.won || this.turning || this.busy || this.state.view === 0) return
+    if (!this.board || this.won || !this.isFree('home') || this.state.view === 0) return
     const by = this.state.view === 3 ? 1 : -this.state.view
     for (let i = 0; i < Math.abs(by); i++) this.state = turned(this.state, Math.sign(by) as -1 | 1)
     const from = this.yawNow
@@ -1953,11 +1968,6 @@ export class Stage {
     const sy = (p.y - q.y) * this.size.h
     const n = Math.hypot(sx, sy) || 1
     return { x: (p.x + 1) / 2, y: (1 - p.y) / 2, dx: sx / n, dy: sy / n }
-  }
-
-  /** Whether the view is turning: no move is taken meanwhile. */
-  get isTurning() {
-    return this.turning !== null
   }
 
   /** The camera looking along the view's diagonal, turned `deg` round from view 0's corner. */
@@ -2205,6 +2215,8 @@ export class Stage {
     this.frame(now)
     this.outline.step(this.camera, this.isOutlineOn(), this.world.outline)
     this.post.render()
+    // (What was asked for while the view turned, now that the camera has it as it is.)
+    this.goOn()
     this.pacer.frame()
     sceneReady(this.gl.domElement)
   }

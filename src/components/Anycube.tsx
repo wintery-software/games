@@ -13,7 +13,6 @@ import { GlassMenuItem } from '@/components/liquid-glass/glass-menu'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
-import type { Direction } from '@/puzzles/anycube/game'
 import { type Lesson, forgetLessons, learned, lessonsAgain, lessonsFor, TURN_LEVEL } from '@/puzzles/anycube/lessons'
 import { LEVELS, loadProgress, passed, reached } from '@/puzzles/anycube/levels'
 import { setSound } from '@/puzzles/anycube/sound'
@@ -128,8 +127,6 @@ export default function Anycube() {
     return () => cancelAnimationFrame(raf)
   }, [])
 
-  const send = (dir: Direction) => stage.current?.push(dir)
-
   /** A level chosen before the game: it comes in. */
   const pick = (i: number) => {
     setPicking(false)
@@ -224,7 +221,7 @@ export default function Anycube() {
       const s = stage.current
       if (!s) return
       const way = KEYS[e.code]
-      if (way) send(s.directionOf(way[0], way[1]))
+      if (way) s.stroke(way[0], way[1])
       else if (e.code === 'KeyR') s.restart()
       else if (e.code === 'KeyQ' && now.current.level >= TURN_LEVEL) s.turn(-1)
       else if (e.code === 'KeyE' && now.current.level >= TURN_LEVEL) s.turn(1)
@@ -251,9 +248,7 @@ export default function Anycube() {
     const dy = e.clientY - s.y
     if (Math.hypot(dx, dy) < STROKE_PX || !stage.current) return
     s.done = true
-    // (Nothing while the view turns.)
-    if (stage.current.isTurning) return
-    send(stage.current.directionOf(dx, dy))
+    stage.current.stroke(dx, dy)
   }
   useEffect(() => {
     addEventListener('pointerdown', onDown)
