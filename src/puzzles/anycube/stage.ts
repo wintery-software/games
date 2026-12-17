@@ -1410,14 +1410,11 @@ export class Stage {
           const last = run.length ? run[run.length - 1] : from
           const rise = p.y - last.y
           if (next?.kind === 'seen' && next.x === s.x && next.z === s.z && rise > 0) {
-            // Onto a nearer, higher top the view makes: along its own top to the edge, then on along the higher
-            // one from the same place on the screen (moved toward the eye), not up through the air and the column.
-            const [dx, dz] = DIRECTIONS[way]
-            const edge = last.clone().add(new THREE.Vector3((dx * CELL) / 2, 0, (dz * CELL) / 2))
-            run.push(edge)
+            // Onto a nearer, higher top the view makes: from the same place on the screen, moved toward the eye to
+            // that top's height, not up through the air, nor into the side of the column that it is the top of.
             endRun()
             const [ax, , az] = VIEWS[before.view]
-            const near = edge.clone().add(new THREE.Vector3(-ax * rise, rise, -az * rise))
+            const near = last.clone().add(new THREE.Vector3(-ax * rise, rise, -az * rise))
             legs.push({ from: near, to: near, ms: 0, kind: 'wait' })
             from = near
           }
