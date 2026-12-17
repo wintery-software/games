@@ -1913,10 +1913,19 @@ export class Stage {
     this.lost(FLOOD_MS * 0.7)
   }
 
-  /** The next step of the fewest way from where the head is now (null: none from here, or the head not at rest). */
-  hint(): Action | null {
-    if (!this.board || this.won || this.busy || this.turning || this.asked.length) return null
-    return solve(this.board, this.at, this.state)?.[0] ?? null
+  /**
+   * The next step of the fewest way from where the head is now (null: none from here), and whether it still is (`isOn`:
+   * nothing moved or turned since). Nothing while the head moves or the view turns.
+   */
+  hint(): { step: Action | null; isOn: () => boolean } | undefined {
+    const { board, at, state } = this
+    if (!board || this.won || !this.isStill) return undefined
+    return { step: solve(board, at, state)?.[0] ?? null, isOn: () => !this.won && this.board === board && this.at === at && this.state === state }
+  }
+
+  /** Whether nothing moves: not the head, the view or the level, and nothing the player asked for is still to come. */
+  get isStill() {
+    return !this.busy && !this.turning && !this.asked.length
   }
 
   /** The way on the board a stroke across the screen (`dx`, `dy`: CSS px, y down) goes, as the camera sees it. */

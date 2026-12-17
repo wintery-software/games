@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowUp01Icon, BulbIcon, Refresh01Icon, RotateCcwSquareIcon, RotateCwSquareIcon, ThreeDViewIcon } from '@hugeicons/core-free-icons'
+import { BulbIcon, Refresh01Icon, RotateCcwSquareIcon, RotateCwSquareIcon, ThreeDViewIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { ACCENT } from '@/components/accent'
 import { spend, useAccount } from '@/components/account'
 import AnycubeCanvas from '@/components/AnycubeCanvas'
 import AnycubeCubico from '@/components/AnycubeCubico'
+import AnycubeHint, { type Hint } from '@/components/AnycubeHint'
 import AnycubeLesson from '@/components/AnycubeLesson'
 import GameBase from '@/components/GameBase'
 import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
@@ -19,7 +19,6 @@ import { HINT_ITEM, HINT_PRICE } from '@/puzzles/anycube/hint'
 import { type Lesson, forgetLessons, learned, lessonsAgain, lessonsFor, TURN_LEVEL } from '@/puzzles/anycube/lessons'
 import { LEVELS, loadProgress, passed, reached } from '@/puzzles/anycube/levels'
 import { setSound } from '@/puzzles/anycube/sound'
-import type { Action } from '@/puzzles/anycube/game'
 import type { Stage } from '@/puzzles/anycube/stage'
 import { anycubeTuning } from '@/puzzles/anycube/tuning'
 import { CHAPTER_LEVELS, WORLDS, worldOf } from '@/puzzles/anycube/worlds'
@@ -34,9 +33,6 @@ import type { DevConfig } from '@/shared/tunable'
 
 /** How far a finger goes before its stroke is a move (CSS px). */
 const STROKE_PX = 18
-
-/** How far from the head a hint is shown (CSS px). */
-const HINT_OFF_PX = 72
 
 /** The arrow keys (and W A S D): the way each goes on the screen. */
 const KEYS: Record<string, [number, number]> = {
@@ -68,10 +64,10 @@ export default function Anycube() {
   const [lessons, setLessons] = useState<Lesson[]>([])
   const [choosing, setChoosing] = useState(false)
   /** The hint being bought (its step worked out first: null if there is none from here), and the one shown. */
-  const [asking, setAsking] = useState<{ step: Action | null } | null>(null)
-  const [hint, setHint] = useState<{ step: Action; x: number; y: number; dx: number; dy: number; deg: number } | null>(null)
+  const [asking, setAsking] = useState<{ step: Hint['step'] | null; isOn: () => boolean } | null>(null)
+  const [hint, setHint] = useState<Hint | null>(null)
   const [buying, setBuying] = useState(false)
-  const [short, setShort] = useState(false)
+  const [refused, setRefused] = useState<'chips' | 'failed' | null>(null)
   const { user } = useAccount()
   /** Whether a card is up (a level being chosen, or a lesson): a timed level's clock waits for it. */
   const heldNow = useRef(false)
@@ -89,7 +85,6 @@ export default function Anycube() {
   }, [level])
   const now = useRef({ level })
   now.current = { level }
-  useEffect(() => setHint(null), [level])
   /** When a timed level's time runs out (ms, performance.now's), once it has begun. */
   const deadline = useRef<number | null>(null)
   /** A timed level's time left while its lessons are looked at again: the clock stopped meanwhile. */
@@ -234,7 +229,6 @@ export default function Anycube() {
       if (e.metaKey || e.ctrlKey || e.altKey || (e.target instanceof HTMLElement && e.target.closest('input, textarea, [role=listbox], [role=menu]'))) return
       const s = stage.current
       if (!s) return
-      setHint(null)
       const way = KEYS[e.code]
       if (way) s.stroke(way[0], way[1])
       else if (e.code === 'KeyR') s.restart()
@@ -254,7 +248,6 @@ export default function Anycube() {
     // (Over the page's own controls, or with a dialog up, a touch is theirs.)
     if (document.querySelector('[role=dialog], [role=alertdialog]') || (e.target instanceof Element && e.target.closest('button, a, input, [role=menu], [role=listbox], [data-spin]'))) return
     if (stroke.current && !stroke.current.done) return
-    setHint(null)
     stroke.current = { id: e.pointerId, x: e.clientX, y: e.clientY, done: false }
   }
   const onMove = (e: PointerEvent) => {
@@ -304,19 +297,12 @@ export default function Anycube() {
     [],
   )
 
-  const restart = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={Refresh01Icon} />} aria-label="重来" onClick={() => {
-        setHint(null)
-        stage.current?.restart()
-      }} />
-  const home = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={ThreeDViewIcon} />} aria-label="回到初始视角" onClick={() => {
-        setHint(null)
-        stage.current?.turnHome()
-      }} />
+  const restart = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={Refresh01Icon} />} aria-label="重来" onClick={() => stage.current?.restart()} />
+  const home = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={ThreeDViewIcon} />} aria-label="回到初始视角" onClick={() => stage.current?.turnHome()} />
   // The turning bar at the foot: a stroke along it turns the view a quarter the way it goes; a tap on an end, that end's way.
   const spin = useRef<{ id: number; x: number; y: number; done: boolean; rect: DOMRect } | null>(null)
   // (Followed on the window, ahead of everything: the kit's buttons on the bar must not keep the stroke from it.)
   const spinDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    setHint(null)
     const id = e.pointerId
     spin.current = { id, x: e.clientX, y: e.clientY, done: false, rect: e.currentTarget.getBoundingClientRect() }
     const move = (m: PointerEvent) => {
@@ -363,13 +349,20 @@ export default function Anycube() {
       </GlassButtonGroup>
     </div>
   )
-  // A hint, bought: the next step of the fewest way from where the head is, shown by it until the player acts.
+  // A hint, bought: the next step of the fewest way from where the head is, shown by it until it moves or the view turns.
+  // (Asked for while it moves: once it rests.)
+  const waiting = useRef(0)
+  useEffect(() => () => cancelAnimationFrame(waiting.current), [level])
   const askHint = () => {
-    const step = stage.current?.hint()
-    if (step === undefined) return
+    cancelAnimationFrame(waiting.current)
+    const found = stage.current?.hint()
+    if (!found) {
+      waiting.current = requestAnimationFrame(askHint)
+      return
+    }
     pause()
-    setShort(false)
-    setAsking({ step })
+    setRefused(null)
+    setAsking(found)
   }
   const closeHint = () => {
     setAsking(null)
@@ -378,57 +371,47 @@ export default function Anycube() {
     paused.current = null
   }
   const buyHint = async () => {
-    const step = asking?.step
-    const s = stage.current
-    if (!step || !s) return
+    if (!asking?.step || buying) return
     setBuying(true)
     const r = await spend(HINT_ITEM)
     setBuying(false)
-    if (r === 'chips') return setShort(true)
-    if (r !== 'done') return
-    const turn = step === 'left' || step === 'right'
-    const at = s.wayOnScreen(turn ? 0 : step)
-    // (Ahead of the head the way to go; above it for a turn.)
-    setHint(turn ? { step, x: at.x, y: at.y, dx: 0, dy: -1, deg: 0 } : { step, x: at.x, y: at.y, dx: at.dx, dy: at.dy, deg: (Math.atan2(at.dy, at.dx) * 180) / Math.PI + 90 })
+    if (r !== 'done') return setRefused(r)
+    setHint({ step: asking.step, isOn: asking.isOn })
     closeHint()
   }
-  const hintButton = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={BulbIcon} />} aria-label="提示" onClick={askHint} />
+  // (Not while one is shown: the same step would be paid for again.)
+  const hintButton = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={BulbIcon} />} aria-label="提示" disabled={!!hint} onClick={askHint} />
+  const chips = user?.chips ?? 0
+  const isShort = refused === 'chips' || chips < HINT_PRICE
   const hintDialog = (
     <GlassDialog open={!!asking} onOpenChange={(on) => !on && !buying && closeHint()}>
       <GlassDialogContent className="w-[min(92vw,340px)]">
         <GlassDialogTitle>提示</GlassDialogTitle>
         <GlassDialogDescription className="tabular-nums">
           {asking?.step === null
-            ? '从这里已无法到达虫洞，请本关重新开始。'
+            ? '从这里已无法到达虫洞，请重新开始本关。'
             : !user
               ? `登录后可用 ${HINT_PRICE} 筹码查看下一步。`
-              : short
-                ? `筹码不足。筹码 ${user.chips.toLocaleString('zh-CN')}`
-                : `用 ${HINT_PRICE} 筹码查看下一步。筹码 ${user.chips.toLocaleString('zh-CN')}`}
+              : `${isShort ? '筹码不足。' : refused ? '购买失败，未扣除筹码。' : ''}查看下一步需 ${HINT_PRICE} 筹码，现有 ${chips.toLocaleString('zh-CN')}。`}
         </GlassDialogDescription>
-        <GlassDialogFooter>
-          <GlassDialogClose disabled={buying}>取消</GlassDialogClose>
-          {asking?.step !== null && (
-            <GlassButton size="md" material="tinted" className={`${ACCENT} tabular-nums`} disabled={buying || !user || user.chips < HINT_PRICE} onClick={() => void buyHint()}>
-              {`${HINT_PRICE} 筹码`}
-            </GlassButton>
-          )}
-        </GlassDialogFooter>
+        {/* (The kit's submit button: the dialog stays up until the hint is paid for.) */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            void buyHint()
+          }}
+        >
+          <GlassDialogFooter>
+            <GlassDialogClose disabled={buying}>取消</GlassDialogClose>
+            {asking?.step !== null && (
+              <GlassDialogClose type="submit" variant="solid" className="tabular-nums" disabled={buying || !user || isShort}>
+                {`${HINT_PRICE} 筹码`}
+              </GlassDialogClose>
+            )}
+          </GlassDialogFooter>
+        </form>
       </GlassDialogContent>
     </GlassDialog>
-  )
-  // (The step shown by the head: an arrow the way to stroke, or the way to turn the view.)
-  const hintMark = hint && (
-    <div
-      className="pointer-events-none absolute z-10 flex size-14 -translate-x-1/2 -translate-y-1/2 animate-pulse items-center justify-center rounded-full bg-sky-200/90 text-sky-950 dark:bg-sky-300/90"
-      style={{ left: `calc(${hint.x * 100}% + ${hint.dx * HINT_OFF_PX}px)`, top: `calc(${hint.y * 100}% + ${hint.dy * HINT_OFF_PX}px)` }}
-      aria-label={hint.step === 'left' ? '提示：向左转' : hint.step === 'right' ? '提示：向右转' : '提示：往箭头方向滑动'}
-      role="img"
-    >
-      <span style={{ transform: `rotate(${hint.deg}deg)` }} className="flex">
-        <HugeiconsIcon icon={hint.step === 'left' ? RotateCcwSquareIcon : hint.step === 'right' ? RotateCwSquareIcon : ArrowUp01Icon} size={32} />
-      </span>
-    </div>
   )
 
   const world = worldOf(level).name
@@ -480,7 +463,7 @@ export default function Anycube() {
     >
       <div className="relative h-dvh overflow-hidden bg-black">
         <AnycubeCanvas onReady={onReady} onRest={onRest} onBegin={onBegin} insets={insets} label="anycube" paused={!!lesson && !picking} />
-        {hintMark}
+        {hint && <AnycubeHint hint={hint} stage={stage} insets={insets} onOver={() => setHint(null)} />}
       </div>
       {picker}
       {teacher}
