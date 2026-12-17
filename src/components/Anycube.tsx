@@ -390,7 +390,7 @@ export default function Anycube() {
         <GlassDialogTitle>提示</GlassDialogTitle>
         <GlassDialogDescription className="tabular-nums">
           {asking?.step === null
-            ? '从这里已无法到达虫洞，请重新开始本关。'
+            ? '从这里已无法到达虫洞。'
             : !user
               ? `登录后可用 ${HINT_PRICE} 筹码查看下一步。`
               : `${isShort ? '筹码不足。' : refused ? '购买失败，未扣除筹码。' : ''}查看下一步需 ${HINT_PRICE} 筹码，现有 ${chips.toLocaleString('zh-CN')}。`}
@@ -404,7 +404,11 @@ export default function Anycube() {
         >
           <GlassDialogFooter>
             <GlassDialogClose disabled={buying}>取消</GlassDialogClose>
-            {asking?.step !== null && (
+            {asking?.step === null ? (
+              <GlassDialogClose variant="solid" onClick={() => stage.current?.restart()}>
+                重来
+              </GlassDialogClose>
+            ) : (
               <GlassDialogClose type="submit" variant="solid" className="tabular-nums" disabled={buying || !user || isShort}>
                 {`${HINT_PRICE} 筹码`}
               </GlassDialogClose>
