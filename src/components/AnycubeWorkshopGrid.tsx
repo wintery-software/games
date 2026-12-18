@@ -46,6 +46,18 @@ export const TILES: { char: TileChar; name: string; icon?: IconSvgElement }[] = 
 
 export const tileOf = (c: TileChar) => TILES.find((t) => t.char === c) ?? TILES[0]
 
+/** The tops as the editor's menu lists them: one alone, or a few of a kind under one name (each with its own, there). */
+export const TILE_GROUPS: (TileChar | { name: string; chars: TileChar[]; names?: string[] })[] = [
+  '.',
+  { name: '传送带', chars: ['>', 'v', '<', '^'], names: ['向右', '向下', '向左', '向上'] },
+  'o',
+  'j',
+  { name: '传送门', chars: ['a', 'b'], names: ['A', 'B'] },
+  's',
+  { name: '闸门', chars: ['g', 'G'], names: ['降下', '升起'] },
+  { name: '岩柱', chars: ['c', 'q', 'Q', 'x'] },
+]
+
 /** The gap between cells (px). */
 const GAP_PX = 4
 
@@ -85,7 +97,8 @@ export default function AnycubeWorkshopGrid({
       role="grid"
       aria-label="棋盘"
       className="grid touch-none select-none"
-      style={{ width: side, height: side, gridTemplateColumns: `repeat(${SIZE}, 1fr)`, gap: GAP_PX }}
+      // (Every cell square, whatever is in it: the pointer's cell is read by equal parts, cellAt.)
+      style={{ width: side, height: side, gridTemplateColumns: `repeat(${SIZE}, minmax(0, 1fr))`, gridTemplateRows: `repeat(${SIZE}, minmax(0, 1fr))`, gap: GAP_PX }}
       onPointerDown={(e) => {
         const i = cellAt(e)
         if (i < 0) return
@@ -114,7 +127,7 @@ export default function AnycubeWorkshopGrid({
             role="gridcell"
             aria-selected={i === picked}
             aria-label={c.h < 0 ? '空' : `${c.h} 层${tile.icon ? ` ${tile.name}` : ''}${i === draft.start ? ' 起点' : ''}${i === draft.exit ? ' 虫洞' : ''}`}
-            className={`relative flex items-center justify-center rounded-[6px] ${c.h < 0 ? 'border border-dashed border-white/15' : ''} ${i === picked ? 'ring-2 ring-sky-300' : ''} ${isLight ? 'text-slate-900' : 'text-slate-50'}`}
+            className={`relative flex min-h-0 items-center justify-center overflow-hidden rounded-[6px] ${c.h < 0 ? 'border border-dashed border-white/30 bg-white/10' : ''} ${i === picked ? 'ring-2 ring-sky-300' : ''} ${isLight ? 'text-slate-900' : 'text-slate-50'}`}
             style={c.h >= 0 ? { background: shade(c.h) } : undefined}
           >
             {c.h >= 0 && <span className="absolute top-0.5 left-1 text-[10px] leading-none font-semibold tabular-nums">{c.h}</span>}

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Add01Icon, BlackHole01Icon, Folder01Icon, PlayIcon, Remove01Icon, SmileIcon, SquareIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
 import AnycubeCanvas from '@/components/AnycubeCanvas'
-import AnycubeWorkshopGrid, { TILES, tileOf } from '@/components/AnycubeWorkshopGrid'
+import AnycubeWorkshopGrid, { TILES, TILE_GROUPS, tileOf } from '@/components/AnycubeWorkshopGrid'
 import GameBase from '@/components/GameBase'
 import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { GlassButton } from '@/components/liquid-glass'
@@ -112,7 +112,8 @@ export default function AnycubeWorkshopEditor() {
   // The board in 3D, set out again as it changes (a moment after the last change: a stroke changes many cells).
   const show = useCallback((d: Draft) => {
     const level = previewLevel(d)
-    if (level) stage.current?.showLevel(level, d.world * 5)
+    // (A quarter round to the left: the grid's rows run down to the right in it, its columns up to the right.)
+    if (level) stage.current?.showLevel(level, d.world * 5, { quarter: -1, whole: true })
   }, [])
   const onReady = useCallback(
     (s: Stage) => {
@@ -182,25 +183,42 @@ export default function AnycubeWorkshopEditor() {
     notify('id' in r ? '已发布到创意工坊' : r.error === 'many' ? '发布的关卡已达上限' : '发布失败')
   }
 
-  // The picked cell's height: lower (none below 0), higher.
-  const heights = (
-    <GlassButtonGroup material="clear" size="lg" orientation={sideways ? 'vertical' : 'horizontal'} aria-label="高度">
-      <GlassButtonGroupItem aria-label="降低" disabled={cell.h < 0} onClick={() => setHeight(cell.h - 1)}>
-        <HugeiconsIcon icon={Remove01Icon} />
-      </GlassButtonGroupItem>
-      <GlassButtonGroupItem aria-label="升高" disabled={cell.h >= MAX_HEIGHT} onClick={() => setHeight(cell.h + 1)}>
-        <HugeiconsIcon icon={Add01Icon} />
-      </GlassButtonGroupItem>
-    </GlassButtonGroup>
-  )
-  const tileLabel = (t: (typeof TILES)[number]) => (
-    <span className="inline-flex items-center gap-2">
-      {t.icon && <HugeiconsIcon icon={t.icon} size={16} aria-hidden />}
-      {t.name}
-    </span>
-  )
+  const lower = { label: '降低', icon: Remove01Icon, disabled: cell.h < 0, onClick: () => setHeight(cell.h - 1) }
+  const higher = { label: '升高', icon: Add01Icon, disabled: cell.h >= MAX_HEIGHT, onClick: () => setHeight(cell.h + 1) }
+  const toStart = { label: '设为起点', icon: SmileIcon, disabled: picked === draft.start, onClick: () => change(place(draft, picked, 'start')) }
+  const toExit = { label: '设为虫洞', icon: BlackHole01Icon, disabled: picked === draft.exit, onClick: () => change(place(draft, picked, 'exit')) }
+  type Act = { label: string; icon: IconSvgElement; disabled: boolean; onClick: () => void }
+  // Held upright, a pair is one group in the bar at the foot; sideways, two round buttons in the column (a group is
+  // wider than the column).
+  const pair = (name: string, acts: Act[]) => ({
+    upright: (
+      <GlassButtonGroup material="clear" size="lg" aria-label={name}>
+        {acts.map((a) => (
+          <GlassButtonGroupItem key={a.label} aria-label={a.label} disabled={a.disabled} onClick={a.onClick}>
+            <HugeiconsIcon icon={a.icon} />
+          </GlassButtonGroupItem>
+        ))}
+      </GlassButtonGroup>
+    ),
+    sideways: (
+      <div role="group" aria-label={name} className="flex flex-col gap-2">
+        {acts.map((a) => (
+          <GlassButton key={a.label} size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={a.icon} />} aria-label={a.label} disabled={a.disabled} onClick={a.onClick} />
+        ))}
+      </div>
+    ),
+  })
   const isEnd = picked === draft.exit
-  // (An icon, not its name: the player's ask.)
+  // (An icon, not its name: the player's ask. Held sideways, the kinds in a few groups, so the menu is no higher than the
+  // screen, each group's opening to the left; else all in one list, for there is no room beside it for a group's.)
+  const tileItem = (t: (typeof TILES)[number], name = t.name) => (
+    <GlassMenuRadioItem key={t.char} value={t.char} closeOnSelect>
+      <span className="inline-flex items-center gap-2">
+        {t.icon && <HugeiconsIcon icon={t.icon} size={16} aria-hidden />}
+        {name}
+      </span>
+    </GlassMenuRadioItem>
+  )
   const tileMenu = (side: 'top' | 'left') => (
     <GlassMenu>
       <GlassMenuTrigger aria-label={`机关 ${tileOf(cell.t).name}`} className="w-12 px-0" disabled={isEnd}>
@@ -209,27 +227,30 @@ export default function AnycubeWorkshopEditor() {
       <GlassMenuContent side={side} align="center">
         <GlassMenuGroup>
           <GlassMenuLabel>机关</GlassMenuLabel>
-          <GlassMenuRadioGroup value={cell.t} onValueChange={(v) => v && setTile(v as TileChar)}>
-            {TILES.map((t) => (
-              <GlassMenuRadioItem key={t.char} value={t.char} closeOnSelect>
-                {tileLabel(t)}
-              </GlassMenuRadioItem>
-            ))}
-          </GlassMenuRadioGroup>
+          {(side === 'left' ? TILE_GROUPS : TILES.map((t) => t.char)).map((g) =>
+            typeof g === 'string' ? (
+              <GlassMenuRadioGroup key={g} value={cell.t} onValueChange={(v) => v && setTile(v as TileChar)}>
+                {tileItem(tileOf(g))}
+              </GlassMenuRadioGroup>
+            ) : (
+              <GlassMenuSub key={g.name}>
+                <GlassMenuSubTrigger>
+                  <span className="inline-flex items-center gap-2">
+                    <HugeiconsIcon icon={tileOf(g.chars[0]).icon!} size={16} aria-hidden />
+                    {g.name}
+                  </span>
+                </GlassMenuSubTrigger>
+                <GlassMenuSubContent>
+                  <GlassMenuRadioGroup value={cell.t} onValueChange={(v) => v && setTile(v as TileChar)}>
+                    {g.chars.map((c) => tileItem(tileOf(c), g.names?.[g.chars.indexOf(c)]))}
+                  </GlassMenuRadioGroup>
+                </GlassMenuSubContent>
+              </GlassMenuSub>
+            ),
+          )}
         </GlassMenuGroup>
       </GlassMenuContent>
     </GlassMenu>
-  )
-  // The start and the exit put on the picked cell.
-  const ends = (
-    <GlassButtonGroup material="clear" size="lg" orientation={sideways ? 'vertical' : 'horizontal'} aria-label="起点与虫洞">
-      <GlassButtonGroupItem aria-label="设为起点" disabled={picked === draft.start} onClick={() => change(place(draft, picked, 'start'))}>
-        <HugeiconsIcon icon={SmileIcon} />
-      </GlassButtonGroupItem>
-      <GlassButtonGroupItem aria-label="设为虫洞" disabled={picked === draft.exit} onClick={() => change(place(draft, picked, 'exit'))}>
-        <HugeiconsIcon icon={BlackHole01Icon} />
-      </GlassButtonGroupItem>
-    </GlassButtonGroup>
   )
   const playButton = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={PlayIcon} />} aria-label="试玩" onClick={play} />
   const draftSelect = (
@@ -275,9 +296,9 @@ export default function AnycubeWorkshopEditor() {
       inGame={null}
       top={{ upright: draftSelect, sideways: draftMenu }}
       topRight={{ upright: playButton, sideways: playButton }}
-      bottomLeft={{ upright: heights, sideways: heights }}
+      bottomLeft={pair('高度', [lower, higher])}
       bottom={{ upright: tileMenu('top'), sideways: tileMenu('left') }}
-      bottomRight={{ upright: ends, sideways: ends }}
+      bottomRight={pair('起点与虫洞', [toStart, toExit])}
       menu={
         <>
           <GlassMenuItem
