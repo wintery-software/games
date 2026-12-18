@@ -1,57 +1,90 @@
-"""连号钞票: a run of playing cards, ten to ace, held fanned and bound one to the next in chains, a padlock on them."""
+"""连号钞票: five new banknotes spread out over a dark desk, their serial numbers running one after the next, the last digits lit red
+under a desk lamp; more of the same bundle, banded, behind."""
 import math
 
 import numpy as np
 
-LOOK = dict(exposure=0.1, bloom=0.07, saturation=0.95, vignette=0.6, look='AgX - High Contrast')
-RUN = ('s10', 's11', 's12', 's13', 's1')
-CURSE = (1.0, 0.10, 0.03)
+import lib_spells as L
+
+LOOK = dict(exposure=0.1, bloom=0.07, saturation=1.0, vignette=0.6, look='AgX - High Contrast')
+W, H = 0.156, 0.076
+SERIAL = 'WY 0031{:03d}'
+FIRST = 415
+RED = (0.75, 0.05, 0.04)
 
 
 def build(bpy, kit):
     from mathutils import Matrix, Vector
-    import lib_curses as L
     rng = np.random.default_rng(3)
-    kit.world(0.01, (0.4, 0.5, 0.8))
-    w, h = L.CARD
+    kit.world(0.01, (0.4, 0.45, 0.55))
 
-    # The fan: five cards, each a little behind the last, turned about a point below them.
-    pivot = np.array([0.0, 0.0, 0.0])
-    spread = np.radians([-32, -16, 0, 16, 32])
-    cards = []
-    for i, (face, a) in enumerate(zip(RUN, spread)):
-        o = L.card(kit, face, bend=0.0, cup=0.0, shape=lambda u, v, co, i=i: co + np.stack([0 * u, 0 * u, 0.0012 * np.sin(u * math.pi)], 1))
-        o.matrix_world = Matrix.Translation((0, -0.003 * i, -0.012)) @ Matrix.Rotation(a, 4, 'Y') @ Matrix.Translation((0, 0, 0.086)) @ Matrix.Rotation(math.pi / 2, 4, 'X')
-        o.data.materials[0] = L.charred(kit, face, CURSE, 0.06, seed=i * 3.1, glow=5.0)
-        o.data.materials[1] = L.charred(kit, "back", CURSE, 0.06, seed=i * 3.1, glow=5.0)
-        cards.append(o)
-    # The chains: twice round the fan, crossed, and down to the ground on both sides.
-    fe = L.iron(kit, 0.55, 30.0, 'chain iron', dark=0.7)
-    data = L.link_mesh(kit, 0.016, 0.011, 0.0019, fe)
+    # A note's paper: pale teal, waves of fine line across it, a darker frame, a round seal with its worth.
+    paper = kit.Mat('note')
+    op = paper.new('ShaderNodeTexCoord').outputs['Object']
+    sep = paper.new('ShaderNodeSeparateXYZ')
+    paper.to(op, sep.inputs[0])
+    x, _, z = sep.outputs
+    wave = paper.math('SINE', paper.math('MULTIPLY', paper.math('ADD', z, paper.math('MULTIPLY', paper.math('SINE', paper.math('MULTIPLY', x, 60.0)), 0.004)), 2600.0))
+    lines = paper.ramp(wave, 0.85, 0.98)
+    frame = paper.math('MAXIMUM', paper.ramp(paper.math('ABSOLUTE', x), W / 2 - 0.010, W / 2 - 0.008), paper.ramp(paper.math('ABSOLUTE', z), H / 2 - 0.009, H / 2 - 0.007))
+    seal_r = paper.math('SQRT', paper.math('ADD', paper.math('POWER', paper.math('SUBTRACT', x, -0.040), 2), paper.math('POWER', z, 2)))
+    seal = paper.math('MULTIPLY', paper.ramp(seal_r, 0.019, 0.017), paper.ramp(seal_r, 0.012, 0.014))
+    ink = paper.math('MINIMUM', 1.0, paper.math('ADD', paper.math('ADD', paper.math('MULTIPLY', lines, 0.35), frame), seal))
+    colour = paper.mix(ink, (0.72, 0.80, 0.74), (0.10, 0.30, 0.28))
+    paper.stuff(colour, 0.62, bump=paper.noise(paper.at('Object', 400.0), 1, 4), depth=0.00005, Sheen_Weight=0.2)
+    dark = kit.Mat('note ink')
+    dark.stuff((0.05, 0.16, 0.15), 0.5)
+    red = kit.Mat('serial')
+    red.stuff(RED, 0.4)
+    lit = kit.Mat('serial lit')
+    lit.stuff(RED, 0.3, emit=(1.0, 0.12, 0.05), strength=6.0)
+    fnt = L.font(True, True)
 
-    def loop(z, tilt, rx, ry, n=80, start=0.0):
-        t = np.linspace(start, start + 2 * math.pi, n)
-        x, y = rx * np.sin(t), -ry * np.cos(t)
-        return np.stack([x * math.cos(tilt), y + 0.004, z + x * math.sin(tilt)], 1)
-    L.chain(kit, loop(0.040, 0.10, 0.084, 0.017), fe, 0.016, 0.011, 0.0019, data=data, seed=1)
-    L.chain(kit, loop(0.056, 0.08, 0.092, 0.021), fe, 0.016, 0.011, 0.0019, data=data, seed=2)
-    # (And out to both sides, taut, to what holds them.)
-    for s, z0, z1 in ((-1, 0.032, 0.13), (1, 0.049, -0.02), (-1, 0.049, -0.05), (1, 0.063, 0.16)):
-        path = [(s * (0.088 + 0.6 * u), 0.006 + 0.25 * u, z0 + (z1 - z0) * u - 0.012 * math.sin(math.pi * u)) for u in np.linspace(0, 1, 40)]
-        L.chain(kit, path, fe, 0.016, 0.011, 0.0019, data=data, seed=int(abs(10 + s + z1 * 100)))
-    # The padlock, where the two loops cross in front.
-    lk = L.iron(kit, 0.35, 14.0, 'lock iron', dark=0.55)
-    L.padlock(kit, (0.006, -0.028, 0.012), 0.036, lk, glow=CURSE, turn=(0.10, 0.0, -0.08))
+    def note(i, M, glow=False):
+        """One note, flat in its own x and z, its face toward -y; moved by M."""
+        root = bpy.data.objects.new('note', None)
+        bpy.context.scene.collection.objects.link(root)
+        bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, 0), rotation=(math.pi / 2, 0, 0))
+        o = bpy.context.object
+        o.scale = (W, H, 1)
+        bpy.ops.object.transform_apply(scale=True)
+        # (a little bowed, as new paper is)
+        o.data.materials.append(paper.mat)
+        o.parent = root
+        for body, size, at, mat in (('100', 0.016, (0.045, -0.0004, 0.012), dark.mat), ('100', 0.010, (-0.040, -0.0004, -0.0035), dark.mat)):
+            t = L.text(body, size, mat, at=at, f=fnt)
+            t.parent = root
+        serial = SERIAL.format(FIRST + i)
+        t = L.text(serial[:-3], 0.0085, red.mat, at=(-0.022, -0.0004, 0.026), f=fnt, align='RIGHT')
+        t.parent = root
+        t = L.text(serial[-3:], 0.0085, lit.mat if glow else red.mat, at=(-0.0215, -0.0004, 0.026), f=fnt, align='LEFT')
+        t.parent = root
+        root.matrix_world = M
+        return root
 
-    # Below: black water, still; smoke over it.
-    wm = kit.Mat('water')
-    wm.stuff((0.004, 0.004, 0.005), 0.04, bump=wm.noise(wm.at(), 6, 3), depth=0.002)
-    L.grid(kit, 'water', (-3, 3), (-2, 5), 60, lambda p: -0.26 + 0 * p[:, 0], wm.mat, finer=0)
-    L.mist(kit, (0, 1.0, 0.0), (4.0, 5.0, 1.4), (0.75, 0.72, 0.72), low=0.35, thick=0.6, base=0.02, high=0.14, size=3.0, forward=0.55, floor=-0.26)
-    L.motes(kit, rng, 120, ((-0.5, 0.5), (-0.2, 1.0), (-0.2, 0.5)), (1.0, 0.25, 0.05), power=40, size=(0.0006, 0.0018))
+    # The spread: five notes, each a step down and to the right of the last and over it, so the number on each shows.
+    for i in range(5):
+        M = Matrix.Translation((-0.050 + 0.024 * i, -0.014 * i, 0.100 - 0.0145 * i)) @ Matrix.Rotation(math.radians(-6), 4, 'Y') @ Matrix.Rotation(math.radians(-14), 4, 'X')
+        note(i, M, glow=True)
+    # (the rest of the bundle, banded, lying behind)
+    band = kit.Mat('band')
+    band.stuff((0.75, 0.62, 0.40), 0.55)
+    for k in range(2):
+        base = Vector((0.10 - 0.20 * k, 0.16 + 0.03 * k, 0.0))
+        for j in range(14):
+            M = Matrix.Translation(base + Vector((rng.normal(0, 0.0008), rng.normal(0, 0.0008), 0.0006 * j))) @ Matrix.Rotation(math.radians(8 - 20 * k), 4, 'Z') @ Matrix.Rotation(math.pi / 2, 4, 'X')
+            note(30 + 14 * k + j, M)
+        L.cuboid('band', tuple(base + Vector((-0.012, -H / 2 - 0.001, -0.0005))), tuple(base + Vector((0.012, H / 2 + 0.001, 0.0006 * 14 + 0.0008))), band.mat)
 
-    # A hard light from above, a red one behind, a cold one from the left.
-    kit.lamp((0.08, -0.25, 0.75), (0, 0, 0.09), 9, 0.08, (1.0, 0.92, 0.85), 'SPOT', name='above').data.spot_size = math.radians(22)
-    kit.lamp((0.0, 0.9, 0.35), (0, 0, 0.1), 5, 0.4, CURSE, name='behind')
-    kit.lamp((-0.8, -0.4, 0.3), (0, 0, 0.1), 6, 0.5, (0.5, 0.65, 1.0), name='cold', in_air=False)
-    kit.camera((0.0, -0.46, 0.13), (0.0, 0.0, 0.066), lens=50, fstop=3.2, focus=(0.0, -0.01, 0.07))
+    # The desk: dark wood, a lamp's pool of light on it.
+    wood = kit.Mat('desk')
+    wp = wood.at('Object', 2.0)
+    wood.stuff(wood.mix(1.0, wood.scan('wood_planks_grey', 'diff', wp), (0.12, 0.07, 0.04), 'MULTIPLY'), 0.35, bump=wood.scan('wood_planks_grey', 'disp', wp), depth=0.001, Coat_Weight=0.6, Coat_Roughness=0.1)
+    bpy.ops.mesh.primitive_plane_add(size=3, location=(0, 0.3, -0.001))
+    bpy.context.object.data.materials.append(wood.mat)
+
+    lamp = kit.lamp((0.18, -0.10, 0.45), (0, 0.02, 0.05), 14, 0.06, (1.0, 0.82, 0.60), 'SPOT', name='desk lamp')
+    lamp.data.spot_size, lamp.data.spot_blend = math.radians(55), 0.6
+    L.unseen(kit.lamp((-0.6, 0.5, 0.4), (0, 0, 0.05), 6, 0.6, (0.5, 0.62, 1.0), name='cold', in_air=False))
+    L.unseen(kit.lamp((0.0, 0.0, 0.03), None, 0.06, 0.02, (1.0, 0.15, 0.05), 'POINT', name='red'))
+    kit.camera((0.0, -0.36, 0.13), (0.0, 0.0, 0.072), lens=50, fstop=4.0, focus=(-0.01, -0.01, 0.085))
