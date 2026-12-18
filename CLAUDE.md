@@ -6,6 +6,8 @@ Astro 7 with React islands and Tailwind CSS v4, served as a Cloudflare Worker. G
 
 Every control that players use (the menus, the games and all on them) comes from Liquid Glass UI, in `src/components/liquid-glass`. Every other screen is shadcn/ui (below).
 
+The player chooses the look in the settings screen (`src/components/Settings.tsx`): glass, the default, or plain. So the players' screens import every control from `@/components/kit`, never from `liquid-glass` itself: it draws the kit's control, or its plain twin in `src/components/plain.tsx` (shadcn/ui, taking the glass's props), as chosen. A control new to the players' screens gets its twin there and its entry in `kit.tsx`. Whatever is there only for the glass (a kept WebGL drawing buffer, telling the glass a scene has changed, fetching the glass's code) asks `glassOn()` (`src/components/look.ts`) first. Write and check every players' screen for the glass; look at it in the plain look too.
+
 - Docs: https://liquidglass.onemorethink.dev. Each page also exists as Markdown at `/docs/<page>.md`, and `/llms-full.txt` holds all of them. Read the component's page before using it, and copy how its examples call it.
 - Skill: `bilalgursen/liquid-glass` (`npx skills add bilalgursen/liquid-glass`). Use it for any UI work: it says which component fits a need, and how to lay out a row or a screen. If it is not installed, read its `SKILL.md` and `references/layout.md` at https://github.com/bilalgursen/liquid-glass/tree/main/skills/liquid-glass.
 - Never edit files in `src/components/liquid-glass`, and never write a glass effect of your own. Customise only through documented props, `className` (`bg-*`, `text-*`, width, position) and `--glass-tint`.
