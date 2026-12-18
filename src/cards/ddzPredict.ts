@@ -28,6 +28,8 @@ export function predict(snap: Snap, me: number, move: ToDdz): TableEvent[] | nul
     result: snap.result,
     first: -1,
     plays: [0, 0],
+    // 底分 as it is: without it the step shown ahead would have none, and its chips would fly off and back.
+    pot: snap.pot,
   })
   const ok = move.t === 'play' ? t.play(me, move.ids) : move.t === 'pass' ? t.pass(me) : move.t === 'bid' ? t.bid(me, move.n) : false
   if (!ok) return null
@@ -43,6 +45,6 @@ export function predict(snap: Snap, me: number, move: ToDdz): TableEvent[] | nul
 /** Whether the server's step is the one shown ahead for it (see predict): nothing on the table to move again. */
 export function sameStep(a: TableEvent, b: TableEvent, me: number) {
   const key = (e: TableEvent) =>
-    JSON.stringify([e.kind, e.snap.phase, e.snap.hands[me]?.map((t) => t.card.id), e.snap.played, e.snap.pile.length, e.snap.bids, e.snap.turn, e.snap.lead, e.snap.times])
+    JSON.stringify([e.kind, e.snap.phase, e.snap.hands[me]?.map((t) => t.card.id), e.snap.played, e.snap.pile.length, e.snap.bids, e.snap.turn, e.snap.lead, e.snap.times, e.snap.pot])
   return key(a) === key(b)
 }

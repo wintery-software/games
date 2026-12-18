@@ -11,6 +11,7 @@ describe('the own move shown ahead', () => {
     let moves = 0
     for (let seed = 1; seed <= 40; seed++) {
       const t = new Table({ rnd: seeded(seed) })
+      for (const chip of [100, 25, 5]) t.throwChip(chip)
       t.deal()
       t.drain()
       for (let n = 0; n < 200 && t.phase !== 'done' && t.phase !== 'wait'; n++) {
@@ -25,6 +26,8 @@ describe('the own move shown ahead', () => {
         else t.play(s, m.play)
         const told = t.drain().map((e) => ({ kind: e.kind, snap: hidden(e.snap, s) }))
         ahead!.forEach((e, i) => expect(sameStep(e, told[i], s)).toBe(true))
+        // 底分 stays as it was: its chips never move for a move.
+        for (const e of ahead!) expect([e.snap.pot, e.snap.base]).toEqual([[100, 25, 5], 130])
         moves++
       }
     }
