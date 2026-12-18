@@ -22,6 +22,9 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   // The card room's wall.
   '/cards/blackjack/': { title: '21点 · Games', name: '21点', parent: '/cards/', game: true, color: '#040303' },
   '/cards/doudizhu/': { title: '斗地主 · Games', name: '斗地主', parent: '/cards/', game: true, color: '#040303' },
+  '/cards/gandengyan/': { title: '干瞪眼 · Games', name: '干瞪眼', parent: '/cards/', game: true, color: '#040303' },
+  // On the dev server only (CardRoomMenu.tsx).
+  '/cards/gandengyan/manager/': { title: '卡牌管理器 · Games', name: '卡牌管理器', parent: '/cards/', color: '#040303' },
   // (Its bar holds the level in the middle instead.)
   '/puzzles/anycube/': { title: 'anycube · Games', parent: '/puzzles/', game: true, color: '#040303' },
 }

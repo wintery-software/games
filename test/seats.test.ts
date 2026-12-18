@@ -470,6 +470,12 @@ describe('dou dizhu, the clock of each turn', () => {
   }
 
   test('alone with the robots, each turn of the player has its 30 seconds, gone or here; the robot plays it only once they run out, and 托管 stays off', async () => {
+    // A deal of a seed of its own, so the bidding comes round to the player (a robot's bid of 3 would end it before).
+    const rand = seeded(3)
+    const random = vi.spyOn(crypto, 'getRandomValues').mockImplementation((a) => {
+      ;(a as Uint32Array)[0] = Math.floor(rand() * 2 ** 32)
+      return a
+    })
     const r = await room(['a'])
     const ddz = await sitDdz(r, 'DD01', ['a'])
     const { ctx } = r.ddz.get('DD01')!
@@ -477,6 +483,7 @@ describe('dou dizhu, the clock of each turn', () => {
     await say(ddz, ctx.sockets[0], { t: 'ready' })
     expect(ddz.table!.live).toBe(true)
     await toSeat0(ddz)
+    random.mockRestore()
     expect(ddz.saved!.clock).toBe('bid')
     expect(ddz.saved!.deadline - Date.now()).toBeGreaterThanOrEqual(29_000)
     // Sent to the player, for their seconds.

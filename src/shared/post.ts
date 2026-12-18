@@ -209,7 +209,7 @@ const grade = {
         else if ( f > 0.0 ) at = vec2( ( col + 0.5 ) * veilCell, full.y - ( row + 0.5 ) * veilCell ) * texel;
       }
       // Soft, and at half the size: one read for the pixel and the taps round it.
-      float ao = occlusion > 0.5 ? texture2D( tOcclusion, at ).r : 1.0;
+      float ao = occlusion > 0.0 ? mix( 1.0, texture2D( tOcclusion, at ).r, occlusion ) : 1.0;
       // (Softer still: the same for the taps round it.)
       vec3 glow = bloomed > 0.5 ? texture2D( tBloom, at ).rgb : vec3( 0.0 );
       vec2 d = ( at - 0.5 ) * 2.0 * shape;
@@ -457,6 +457,9 @@ export class Post {
     this.gradeMat.uniforms.shape.value.set(w / diagonal, h / diagonal)
     this.gradeMat.uniforms.texel.value.set(1 / (w * ratio), 1 / (h * ratio))
   }
+
+  /** How much of the occlusion is put in (1: all): less while something floats before the scene, that it knows nothing of. */
+  shade = 1
 
   /** Whether the ambient occlusion is worked out: the costliest pass, given up first on a slow GPU (see Stage.pace). */
   get occlusion() {
@@ -995,7 +998,7 @@ export class Post {
     const g = this.gradeMat.uniforms
     g.tDiffuse.value = this.composer.readBuffer.texture
     g.tOcclusion.value = this.ao.pdRenderTarget.texture
-    g.occlusion.value = this.occluded ? 1 : 0
+    g.occlusion.value = this.occluded ? this.shade : 0
     g.tBloom.value = this.bloom.renderTargetsHorizontal[0].texture
     g.bloomed.value = this.bloom.enabled ? 1 : 0
     g.toneMappingExposure.value = this.gl.toneMappingExposure

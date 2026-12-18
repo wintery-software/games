@@ -50,6 +50,15 @@ renamed_classes = [
   { from = "DdzTable", to = "DoudizhuTable" },
 ]
 
+# One object per online gan deng yan table.
+[[durable_objects.bindings]]
+name = "GANDENGYAN_TABLES"
+class_name = "GandengyanTable"
+
+[[migrations]]
+tag = "v5"
+new_sqlite_classes = ["GandengyanTable"]
+
 # Accounts (migrations/): applied by CI before each deploy.
 [[d1_databases]]
 binding = "DB"
