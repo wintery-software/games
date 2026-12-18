@@ -22,6 +22,7 @@ const courseOf = (name: string, level: Level, world: number, back: string, onPas
   chapters: [{ world, count: 1 }],
   turnFrom: 0,
   isBasicsTaught: true,
+  hasLessons: false,
   back,
   baked: null,
   onPassed,
