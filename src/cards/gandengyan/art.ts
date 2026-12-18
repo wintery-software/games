@@ -804,7 +804,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     robe(g, b, '#450a0a')
     cowl(g, b, '#7f1d1d', '#fca5a5')
   },
-  // 末日审判: a pillar of fire falls from a red sky; the beans under it are thrown away.
+  // 死刑宣告: a pillar of fire falls from a red sky; the beans under it are thrown away.
   doomsday(g) {
     g.fillStyle = 'rgba(239,68,68,0.28)'
     g.fillRect(-4, 0, 52, GROUND)

@@ -1,4 +1,4 @@
-"""末日审判: out of a red sky a pillar of fire comes down, and the people under it are thrown away."""
+"""死刑宣告: out of a red sky a pillar of fire comes down, and the people under it are thrown away."""
 import math
 
 import numpy as np
