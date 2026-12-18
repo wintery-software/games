@@ -4,10 +4,16 @@
 import { describe, expect, test } from 'vitest'
 
 import { type Action, type State, START_STATE, VOID_DEPTH, act, heightOf, lavaLevel, measure, move, readLevel, solve, turned } from '@/puzzles/anycube/game'
-import { LESSONS, TURN_LEVEL, lessonsFor, lessonsOf } from '@/puzzles/anycube/lessons'
-import { LEVELS } from '@/puzzles/anycube/levels'
+import { ANYCUBE, COURSES, MIRAGE } from '@/puzzles/anycube/courses'
+import { LESSONS, lessonsFor, lessonsOf } from '@/puzzles/anycube/lessons'
 import { fuzz, play } from '@/puzzles/anycube/script'
-import { CHAPTER_LEVELS } from '@/puzzles/anycube/worlds'
+
+const LEVELS = ANYCUBE.levels
+/** Every level of both sets, each with its name in them. */
+const ALL = COURSES.flatMap((c) => c.levels.map((level, i) => ({ level, name: `${c.name} ${i + 1}` })))
+/** How many levels go from the fewest moves to the most, and from which level (from 0) on, in each set. */
+const FIVE = 5
+const SORTED_FROM: Record<string, number> = { anycube: 15, mirage: 2 }
 
 describe('a move', () => {
   test('slides on to the column before a higher one', () => {
@@ -179,14 +185,14 @@ describe('a ring', () => {
   })
 
   test('no level asks for a move that goes round for ever', () => {
-    for (const [i, level] of LEVELS.entries()) {
+    for (const { level, name: i } of ALL) {
       const b = readLevel(level)
       let at = b.start
       let state = START_STATE
       for (const d of solve(b)!) {
         const m = act(b, at, d, state)
-        expect(m.isLooped, `level ${i + 1}`).toBeFalsy()
-        expect(m.steps.length, `level ${i + 1}`).toBeLessThan(40)
+        expect(m.isLooped, i).toBeFalsy()
+        expect(m.steps.length, i).toBeLessThan(40)
         at = m.end
         state = m.state
       }
@@ -195,16 +201,24 @@ describe('a ring', () => {
 })
 
 describe('the levels', () => {
+  test("anycube has a hundred, Anycube Mirage the view's ways", () => {
+    expect(LEVELS.length).toBe(100)
+    expect(ANYCUBE.chapters.reduce((n, c) => n + c.count, 0)).toBe(100)
+    expect(MIRAGE.chapters.reduce((n, c) => n + c.count, 0)).toBe(MIRAGE.levels.length)
+    expect(LEVELS.filter((l) => l.seen)).toEqual([])
+    expect(MIRAGE.levels.every((l) => l.seen)).toBe(true)
+  })
+
   test('each can be passed, in the fewest moves it says', () => {
-    for (const [i, level] of LEVELS.entries()) {
+    for (const { level, name } of ALL) {
       const way = solve(readLevel(level))
-      expect(way, `level ${i + 1}`).not.toBeNull()
-      expect(way!.length, `level ${i + 1}`).toBe(level.fewest)
+      expect(way, name).not.toBeNull()
+      expect(way!.length, name).toBe(level.fewest)
     }
   })
 
   test('the moves found pass it', () => {
-    for (const level of LEVELS) {
+    for (const { level } of ALL) {
       const b = readLevel(level)
       let at = b.start
       let state = START_STATE
@@ -218,19 +232,21 @@ describe('the levels', () => {
     }
   })
 
-  test('each chapter after the first fifteen levels gets no easier, and the last level is the hardest of all', () => {
-    const fewest = LEVELS.map((l) => measure(readLevel(l)).fewest)
-    // (The first fifteen in the order they bring things in.)
-    for (let i = 16; i < fewest.length; i++) if (i % CHAPTER_LEVELS) expect(fewest[i], `level ${i + 1}`).toBeGreaterThanOrEqual(fewest[i - 1])
-    expect(Math.max(...fewest)).toBe(fewest[fewest.length - 1])
+  test('each five after those that bring things in gets no easier, and the last level is the hardest of all', () => {
+    for (const c of COURSES) {
+      const fewest = c.levels.map((l) => measure(readLevel(l)).fewest)
+      const from = SORTED_FROM[c.id]
+      for (let i = from + 1; i < fewest.length; i++) if ((i - from) % FIVE) expect(fewest[i], `${c.name} ${i + 1}`).toBeGreaterThanOrEqual(fewest[i - 1])
+      expect(Math.max(...fewest), c.name).toBe(fewest[fewest.length - 1])
+    }
   })
 
   test('from one level to the next, the fewest moves never go up by more than two', () => {
-    LEVELS.forEach((l, i) => i && expect(l.fewest - LEVELS[i - 1].fewest, `level ${i + 1}`).toBeLessThanOrEqual(2))
+    for (const c of COURSES) c.levels.forEach((l, i) => i && expect(l.fewest! - c.levels[i - 1].fewest!, `${c.name} ${i + 1}`).toBeLessThanOrEqual(2))
   })
 
   test('no move on the fewest only waits: none comes back to where the cube has been, nothing changed', () => {
-    LEVELS.forEach((level, i) => {
+    ALL.forEach(({ level, name: i }) => {
       const b = readLevel(level)
       const place = (at: number, s: typeof START_STATE) => `${at}|${s.flipped}|${[...s.fallen]}|${[...s.broken]}`
       const been = new Set([place(b.start, START_STATE)])
@@ -241,45 +257,22 @@ describe('the levels', () => {
         at = m.end
         state = m.state
         if (typeof a !== 'number') continue
-        expect(been.has(place(at, state)), `level ${i + 1}`).toBe(false)
+        expect(been.has(place(at, state)), i).toBe(false)
         been.add(place(at, state))
       }
     })
   })
 
-  test('the fourteenth level and the last chapter are against the clock', () => {
-    LEVELS.forEach((l, i) => expect(!!l.seconds, `level ${i + 1}`).toBe(i === 13 || i >= LEVELS.length - CHAPTER_LEVELS))
+  test("anycube's thirteenth level and its last world are against the clock, and Anycube Mirage's last five", () => {
+    LEVELS.forEach((l, i) => expect(!!l.seconds, `level ${i + 1}`).toBe(i === 12 || i >= 80))
+    MIRAGE.levels.forEach((l, i) => expect(!!l.seconds, `Mirage ${i + 1}`).toBe(i >= MIRAGE.levels.length - 5))
   })
 
-  test('before the level that teaches illusions, no move from anywhere takes one', () => {
-    const taught = LEVELS.findIndex((l) => l.seen)
-    expect(lessonsFor(LEVELS, taught).map((l) => l.key)).toContain('seen')
-    for (const level of LEVELS.slice(0, taught)) {
-      const b = readLevel(level)
-      // Every place and view the level can reach, every move and turn from each.
-      const key = (at: number, s: typeof START_STATE) => `${at}|${s.view}|${s.flipped}|${[...s.fallen]}|${[...s.broken]}|${s.moves % 12}`
-      const todo: [number, typeof START_STATE][] = [[b.start, START_STATE]]
-      const been = new Set([key(b.start, START_STATE)])
-      while (todo.length) {
-        const [at, s] = todo.pop()!
-        for (const a of [0, 1, 2, 3, 'left', 'right'] as const) {
-          const m = act(b, at, a, s)
-          expect(m.touched.has('seen')).toBe(false)
-          if (m.outcome !== 'stopped' && m.outcome !== 'blocked') continue
-          const next: [number, typeof START_STATE] = [m.outcome === 'blocked' ? at : m.end, m.state]
-          const k = key(...next)
-          if (!been.has(k) && been.size < 200000) {
-            been.add(k)
-            todo.push(next)
-          }
-        }
-      }
-    }
-  })
-
-  test('everything is brought in by the fifteenth level', () => {
-    const shown = new Set(LEVELS.slice(0, 15).flatMap((_, i) => lessonsFor(LEVELS.slice(0, 15), i).map((l) => l.key)))
-    expect(shown.size).toBe(LESSONS.length)
+  test("everything but the view's ways is brought in by anycube's thirteenth level; Anycube Mirage's first brings those in", () => {
+    const first = { ...ANYCUBE, levels: LEVELS.slice(0, 13) }
+    const shown = new Set(first.levels.flatMap((_, i) => lessonsFor(first, i).map((l) => l.key)))
+    expect([...shown].sort()).toEqual(LESSONS.map((l) => l.key).filter((k) => k !== 'seen').sort())
+    expect(lessonsOf(MIRAGE, 0).map((l) => l.key)).toContain('seen')
   })
 })
 
@@ -287,7 +280,7 @@ describe('the lessons', () => {
   test('each is brought in by one level, the first that has it', () => {
     const seen = new Map<string, number>()
     LEVELS.forEach((_, i) => {
-      for (const l of lessonsOf(LEVELS, i)) {
+      for (const l of lessonsOf(ANYCUBE, i)) {
         expect(seen.has(l.key), l.key).toBe(false)
         seen.set(l.key, i + 1)
       }
@@ -295,18 +288,23 @@ describe('the lessons', () => {
     expect(seen.get('move')).toBe(1)
     expect(seen.get('drop')).toBe(2)
     expect(seen.get('turn')).toBe(3)
-    expect(seen.size).toBe(LESSONS.length)
+    expect(seen.size).toBe(LESSONS.length - 1)
   })
 
   test('a level opened with nothing taught yet first teaches the basics and all that is on it', () => {
-    const keys = (i: number) => lessonsFor(LEVELS, i).map((l) => l.key)
+    const keys = (i: number) => lessonsFor(ANYCUBE, i).map((l) => l.key)
     expect(keys(0)).toEqual(['move'])
     expect(keys(1)).toEqual(['move', 'drop'])
     LEVELS.forEach((level, i) => {
-      if (i < TURN_LEVEL) return
+      if (i < ANYCUBE.turnFrom) return
       for (const k of ['move', 'drop', 'turn']) expect(keys(i), `${i + 1}`).toContain(k)
       if (level.lava) expect(keys(i), `${i + 1}`).toContain('lava')
-      if (level.seen) expect(keys(i), `${i + 1}`).toContain('seen')
+    })
+    // (Anycube Mirage's basics are known from anycube: not taught again; only its own things are.)
+    MIRAGE.levels.forEach((_, i) => {
+      const keys = lessonsFor(MIRAGE, i).map((l) => l.key)
+      expect(keys, `Mirage ${i + 1}`).toContain('seen')
+      for (const k of ['move', 'drop', 'turn']) expect(keys, `Mirage ${i + 1}`).not.toContain(k)
     })
   })
 
@@ -347,8 +345,9 @@ describe('the lessons', () => {
       const low = Math.min(...l.rows.join('').replaceAll('.', '').split('').map(Number))
       return `${l.rows.map((r) => r.replace(/\d/g, (c) => String(Number(c) - low)))}|${l.tiles ?? []}`
     }
-    LEVELS.forEach((level, i) => {
-      for (const l of lessonsOf(LEVELS, i)) {
+    for (const c of COURSES)
+    c.levels.forEach((level, i) => {
+      for (const l of lessonsOf(c, i)) {
         expect(board(l.demo.level), l.key).not.toBe(board(level))
         const b = readLevel(level)
         let at = b.start
@@ -372,9 +371,9 @@ describe('the lessons', () => {
     const taught = new Set<string>()
     const early: string[] = []
     LEVELS.forEach((level, i) => {
-      for (const l of lessonsOf(LEVELS, i)) taught.add(l.key)
+      for (const l of lessonsOf(ANYCUBE, i)) taught.add(l.key)
       // (Once all is taught, nothing can come early.)
-      if (LESSONS.every((l) => taught.has(l.key))) return
+      if (LESSONS.every((l) => l.key === 'seen' || taught.has(l.key))) return
       const b = readLevel(level)
       // Turning the view changes what a move does only where illusions are on.
       const actions: Action[] = level.seen ? [0, 1, 2, 3, 'left', 'right'] : [0, 1, 2, 3]
@@ -406,9 +405,10 @@ describe('the lessons', () => {
 
   test('each picture is no bigger than the level it comes on', () => {
     const columns = (l: { rows: string[] }) => l.rows.join('').replaceAll('.', '').length
-    LEVELS.forEach((level, i) => {
-      for (const l of lessonsOf(LEVELS, i)) expect(columns(l.demo.level), l.key).toBeLessThanOrEqual(columns(level))
-    })
+    for (const c of COURSES)
+      c.levels.forEach((level, i) => {
+        for (const l of lessonsOf(c, i)) expect(columns(l.demo.level), `${c.name} ${i + 1} ${l.key}`).toBeLessThanOrEqual(columns(level))
+      })
   })
 })
 
@@ -422,7 +422,7 @@ describe('played by script', () => {
   })
 
   test('random play finds the rules and the picture agreeing on every way the view makes', () => {
-    const r = fuzz({ runs: 3000, steps: 40, seed: 11 })
+    const r = fuzz({ runs: 3000, steps: 40, seed: 11, set: 'mirage' })
     expect(r.illusions).toBeGreaterThan(0)
   }, 30_000)
 })

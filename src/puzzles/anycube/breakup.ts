@@ -125,8 +125,8 @@ const load = async (name: string, materials: THREE.Material[]) => {
   return new Breakup(gltf.scene, gltf.animations[0], materials)
 }
 
-/** Level `index`'s, with the board's own stones (as STONES has them). */
-export const loadBreakup = (index: number, materials: THREE.Material[]) => load(String(index + 1), materials)
+/** Level `index`'s of the set baked into `folder` (anycube's: none), with the board's own stones (as STONES has them). */
+export const loadBreakup = (folder: string, index: number, materials: THREE.Material[]) => load(`${folder ? `${folder}/` : ''}${index + 1}`, materials)
 
 /**
  * What breaks up in the same way wherever it stands, to take copies of: a cell of a brittle column smashed, from +x on, its

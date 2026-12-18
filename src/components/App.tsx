@@ -13,6 +13,7 @@ import { preloadAll } from '@/components/preload'
 import { Scenes, SceneSet, type SceneWish } from '@/components/Scenes'
 import SignIn from '@/components/SignIn'
 import { uiSound } from '@/components/uiSound'
+import WorldLineToaster from '@/components/WorldLineToaster'
 import { booted, fontsReady } from '@/layouts/boot'
 
 // Every page of the site is this: the screen for the address, changed in place when the address
@@ -35,7 +36,9 @@ const GAMES = {
   '/billiards/eight-ball/': () => import('@/components/EightBall'),
   '/cards/blackjack/': () => import('@/components/Blackjack'),
   '/cards/doudizhu/': () => import('@/components/Doudizhu'),
+  '/puzzles/anycube/mirage/': () => import('@/components/AnycubeMirage'),
   '/puzzles/anycube/': () => import('@/components/Anycube'),
+  '/puzzles/anycube/random/': () => import('@/components/AnycubeRandom'),
   '/cards/gandengyan/': () => import('@/components/Gandengyan'),
 }
 
@@ -47,7 +50,9 @@ const VIEWS: Record<string, ComponentType> = {
   '/billiards/eight-ball/': lazy(GAMES['/billiards/eight-ball/']),
   '/cards/blackjack/': lazy(GAMES['/cards/blackjack/']),
   '/cards/doudizhu/': lazy(GAMES['/cards/doudizhu/']),
+  '/puzzles/anycube/mirage/': lazy(GAMES['/puzzles/anycube/mirage/']),
   '/puzzles/anycube/': lazy(GAMES['/puzzles/anycube/']),
+  '/puzzles/anycube/random/': lazy(GAMES['/puzzles/anycube/random/']),
   '/cards/gandengyan/': lazy(GAMES['/cards/gandengyan/']),
   '/cards/gandengyan/manager/': lazy(() => import('@/components/CardManager')),
 }
@@ -236,6 +241,8 @@ export default function App({ path }: { path: string }) {
     <TopBar path={frontPath}>
       {/* The menus' scenes, behind every screen (none plays under a game). */}
       {client && scenesOn && <Scenes shown={SCREENS[frontPath].game ? null : wish} onDrawn={() => scenesDrawn.current()} />}
+      {/* A random world line made aside: said on whatever screen is up. */}
+      {client && <WorldLineToaster />}
       <div className="grid">
         {shown.map((s) => {
           const p = pathOf(s.url)

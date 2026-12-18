@@ -1,6 +1,7 @@
 // What a level brings in that none before it had (a kind of column, a hazard, a way to play), each shown once:
 // a card before the level begins that says what it does. Which have been shown is kept in the browser.
 
+import type { Course } from './courses'
 import type { Action, Level } from './game'
 
 /** A lesson's picture: a little board played by itself, over and over (`way`: what is done on it, in turn). */
@@ -28,17 +29,15 @@ export const LESSONS: Lesson[] = [
   { key: 'timed', title: '岩浆涌升', text: '争分夺秒！岩浆正从深处涌上来。在它漫过岩柱之前，滑进虫洞。', demo: row(['112'], [0, 0], [2, 0], [0], { seconds: 4 }) },
 ]
 
-/** The level (from 0) that teaches turning the view: there is no turning before it. */
-export const TURN_LEVEL = 2
-
-/** What level `i` asks of the player. */
-function asks(level: Level, i: number) {
+/** What level `i` of `c` asks of the player (the basics on its first levels, where it teaches them). */
+function asks(c: Course, i: number) {
+  const level = c.levels[i]
   const tiles = (level.tiles ?? []).join('')
   const has = (chars: string) => [...chars].some((c) => tiles.includes(c))
   const keys = new Set<string>()
-  if (i === 0) keys.add('move')
-  if (i === 1) keys.add('drop')
-  if (i === TURN_LEVEL) keys.add('turn')
+  if (!c.isBasicsTaught && i === 0) keys.add('move')
+  if (!c.isBasicsTaught && i === 1) keys.add('drop')
+  if (!c.isBasicsTaught && i === c.turnFrom) keys.add('turn')
   if (has('<>^v')) keys.add('arrow')
   if (has('c')) keys.add('cracked')
   if (has('x')) keys.add('brittle')
@@ -65,18 +64,21 @@ function taught(): Set<string> {
   }
 }
 
-/** The lessons level `i` (of `levels`) brings in, shown or not. */
-export function lessonsOf(levels: Level[], i: number): Lesson[] {
-  const before = new Set(levels.slice(0, i).flatMap((l, j) => [...asks(l, j)]))
-  const fresh = asks(levels[i], i)
-  return LESSONS.filter((l) => fresh.has(l.key) && !before.has(l.key))
+/** Every level of `c` before level `i`, by its index. */
+const before = (c: Course, i: number) => Array.from({ length: i }, (_, j) => j)
+
+/** The lessons level `i` of `c` brings in, shown or not. */
+export function lessonsOf(c: Course, i: number): Lesson[] {
+  const earlier = new Set(before(c, i).flatMap((j) => [...asks(c, j)]))
+  const fresh = asks(c, i)
+  return LESSONS.filter((l) => fresh.has(l.key) && !earlier.has(l.key))
 }
 
-/** The lessons to look at again on level `i`: what it brings in; else what is on it; else the basics. */
-export function lessonsAgain(levels: Level[], i: number): Lesson[] {
-  const fresh = lessonsOf(levels, i)
+/** The lessons to look at again on level `i` of `c`: what it brings in; else what is on it; else the basics. */
+export function lessonsAgain(c: Course, i: number): Lesson[] {
+  const fresh = lessonsOf(c, i)
   if (fresh.length) return fresh
-  const on = asks(levels[i], i)
+  const on = asks(c, i)
   const there = LESSONS.filter((l) => on.has(l.key))
   return there.length ? there : LESSONS.filter((l) => BASICS.includes(l.key))
 }
@@ -84,10 +86,15 @@ export function lessonsAgain(levels: Level[], i: number): Lesson[] {
 /** The lessons of what every level has. */
 const BASICS = ['move', 'drop', 'turn']
 
-/** The lessons not shown yet of what level `i` (of `levels`) has, and of the basics up to it: so a level opened before those that bring its things in still teaches them first. */
-export function lessonsFor(levels: Level[], i: number): Lesson[] {
+/**
+ * The lessons not shown yet of what level `i` of `c` has, and of the basics up to it (none, where the set knows
+ * them): so a level opened before those that bring its things in still teaches them first.
+ */
+export function lessonsFor(c: Course, i: number): Lesson[] {
   const shown = taught()
-  const on = new Set([...asks(levels[i], i), ...levels.slice(0, i).flatMap((l, j) => [...asks(l, j)].filter((k) => BASICS.includes(k)))])
+  // (A set that knows the basics, as Anycube Mirage and a workshop level, teaches only its own things.)
+  const basics = c.isBasicsTaught ? [] : before(c, i).flatMap((j) => [...asks(c, j)].filter((k) => BASICS.includes(k)))
+  const on = new Set([...asks(c, i), ...basics])
   return LESSONS.filter((l) => on.has(l.key) && !shown.has(l.key))
 }
 
