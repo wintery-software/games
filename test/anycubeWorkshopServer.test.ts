@@ -58,7 +58,7 @@ const call = async (user: User, method: string, path: string, body?: unknown) =>
 async function publishOne() {
   const d = newDraft('draft-1', '第一关')
   const way = solve(readLevel(toLevel(d)))!
-  const r = await call(maker, 'POST', '', { draft: d.id, ...written(d), way })
+  const r = await call(maker, 'POST', '', { draft: d.id, ...written(d), way, best: way })
   expect(r.status).toBe(200)
   return r.json.id as string
 }
@@ -84,7 +84,7 @@ describe('stars for a level', () => {
   test('listed, the best liked first', async () => {
     const a = await publishOne()
     const d = newDraft('draft-2', '第二关')
-    const b = (await call(maker, 'POST', '', { draft: d.id, ...written(d), way: solve(readLevel(toLevel(d)))! })).json.id as string
+    const b = (await call(maker, 'POST', '', { draft: d.id, ...written(d), way: solve(readLevel(toLevel(d)))!, best: solve(readLevel(toLevel(d)))! })).json.id as string
     await call(player, 'POST', `/${a}/rate`, { stars: 3 })
     await call(player, 'POST', `/${b}/rate`, { stars: 5 })
     const list = (await call(player, 'GET', '?sort=rated')).json.levels as { id: string; stars: number }[]
@@ -98,5 +98,25 @@ describe('stars for a level', () => {
     await call(player, 'POST', `/${id}/rate`, { stars: 5 })
     expect((await call(maker, 'DELETE', `/${id}`)).status).toBe(200)
     expect((await call(player, 'POST', `/${id}/rate`, { stars: 5 })).status).toBe(404)
+  })
+})
+
+describe('a level published', () => {
+  const d = newDraft('draft-1', '第一关')
+  const best = solve(readLevel(toLevel(d)))!
+  // (Turned round and back first: the maker's way, longer than the fewest.)
+  const way = ['left', 'right', ...best]
+  const send = (body: Record<string, unknown>) => call(maker, 'POST', '', { draft: d.id, ...written(d), ...body })
+  test("with its maker's way and the fewest, kept as the fewest", async () => {
+    const r = await send({ way, best })
+    expect(r.status).toBe(200)
+    expect((await call(player, 'GET', `/${r.json.id}`)).json.fewest).toBe(best.length)
+  })
+  test('not without both ways, each winning it, the fewest no longer than the other', async () => {
+    expect((await send({ way })).status).toBe(400)
+    expect((await send({ best })).status).toBe(400)
+    expect((await send({ way, best: [...best, 0] })).status).toBe(400)
+    expect((await send({ way: best, best: way })).status).toBe(400)
+    expect((await send({ way: ['left'], best })).status).toBe(400)
   })
 })

@@ -38,9 +38,9 @@ export async function rateLevel(id: string, stars: number): Promise<{ stars: num
   return (await r.json()) as { stars: number | null; rated: number }
 }
 
-/** `d` published (again), with a way that wins it: its id, or why not ('failed': no answer). */
-export async function publish(d: Draft, way: Action[]): Promise<{ id: string } | { error: 'level' | 'way' | 'many' | 'failed' }> {
-  const r = await fetch(BASE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft: d.id, ...written(d), way }) }).catch(() => null)
+/** `d` published (again), with the way its maker won it in and the fewest: its id, or why not ('failed': no answer). */
+export async function publish(d: Draft, way: Action[], best: Action[]): Promise<{ id: string } | { error: 'level' | 'way' | 'many' | 'failed' }> {
+  const r = await fetch(BASE, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draft: d.id, ...written(d), way, best }) }).catch(() => null)
   if (!r) return { error: 'failed' }
   return ((await r.json().catch(() => ({ error: 'failed' }))) as { id: string } | { error: 'level' | 'way' | 'many' | 'failed' })
 }

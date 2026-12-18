@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft01Icon, RepeatIcon, StarIcon } from '@hugeicons/core-free-icons'
+import { ArrowLeft01Icon, RepeatIcon, StarIcon, Upload04Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
@@ -11,14 +11,17 @@ import { notify } from '@/components/status'
 import type { Course } from '@/puzzles/anycube/courses'
 import type { Level } from '@/puzzles/anycube/game'
 import { type Listed, fetchLevel, played, rateLevel } from '@/puzzles/anycube/workshop/api'
-import { toLevel } from '@/puzzles/anycube/workshop/draft'
-import { loadDrafts } from '@/puzzles/anycube/workshop/store'
+import { type Draft, toLevel, withClear } from '@/puzzles/anycube/workshop/draft'
+import { loadDrafts, saveDraft } from '@/puzzles/anycube/workshop/store'
 
 // One level of the workshop's played, as Anycube plays its own: a published one (?id=, from the workshop's list),
-// or a draft tried from the editor (?draft=). A course one level long, kept nowhere. A draft passed, back to the
-// editor; a published level passed, a card to give it stars, play it again or go back to the list.
+// or a draft tried from the editor (?draft=). A course one level long, kept nowhere. A published level passed, a
+// card to give it stars, play it again or go back to the list; a draft passed, the way it was won kept with it (the
+// one it may be published with) and a card to publish it, play it again or go back to the editor.
 
 const LIST = '/puzzles/anycube/workshop/'
+const editorOf = (d: Draft) => `/puzzles/anycube/workshop/edit/?id=${d.id}`
+const publishOf = (d: Draft) => `/puzzles/anycube/workshop/edit/publish/?draft=${d.id}`
 
 /** A course of one level. */
 const courseOf = (name: string, level: Level, world: number, back: string, onPassed?: Course['onPassed']): Course => ({
@@ -38,14 +41,22 @@ const courseOf = (name: string, level: Level, world: number, back: string, onPas
 type Published = Listed & { myStars: number | null }
 
 export default function AnycubeWorkshopPlay() {
-  const [course, setCourse] = useState<Course | null>(() => {
-    const id = new URLSearchParams(location.search).get('draft')
-    const d = id ? loadDrafts().find((o) => o.id === id) : null
-    return d ? courseOf(d.name, toLevel(d), d.world, `/puzzles/anycube/workshop/edit/?id=${d.id}`) : null
-  })
-  const [level, setLevel] = useState<Published | null>(null)
   // The moves the level was won in (the card open), and how many goes it has had: a new go, a new game.
   const [won, setWon] = useState<number | null>(null)
+  const [draft] = useState<Draft | null>(() => {
+    const id = new URLSearchParams(location.search).get('draft')
+    return (id && loadDrafts().find((o) => o.id === id)) || null
+  })
+  const [course, setCourse] = useState<Course | null>(() =>
+    draft
+      ? courseOf(draft.name, toLevel(draft), draft.world, editorOf(draft), (_, moves, way) => {
+          saveDraft(withClear(loadDrafts().find((o) => o.id === draft.id) ?? draft, way))
+          setWon(moves)
+          return true
+        })
+      : null,
+  )
+  const [level, setLevel] = useState<Published | null>(null)
   const [goes, setGoes] = useState(0)
   useEffect(() => {
     const q = new URLSearchParams(location.search)
@@ -121,6 +132,23 @@ export default function AnycubeWorkshopPlay() {
             </GlassButton>
             <GlassButton size="md" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={RepeatIcon} />} iconPosition="start" onClick={again}>
               再玩一次
+            </GlassButton>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+      <GlassDialog open={won !== null && !!draft} onOpenChange={(o) => !o && draft && go(editorOf(draft))}>
+        <GlassDialogContent className="w-[min(92vw,360px)]">
+          <GlassDialogTitle>{draft?.name}</GlassDialogTitle>
+          <GlassDialogDescription className="tabular-nums">{`用了 ${won} 步`}</GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassButton size="md" material="clear" icon={<HugeiconsIcon icon={ArrowLeft01Icon} />} iconPosition="start" onClick={() => draft && go(editorOf(draft))}>
+              返回
+            </GlassButton>
+            <GlassButton size="md" material="clear" icon={<HugeiconsIcon icon={RepeatIcon} />} iconPosition="start" onClick={again}>
+              再玩一次
+            </GlassButton>
+            <GlassButton size="md" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={Upload04Icon} />} iconPosition="start" onClick={() => draft && go(publishOf(draft))}>
+              发布
             </GlassButton>
           </GlassDialogFooter>
         </GlassDialogContent>

@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { readLevel, solve } from '@/puzzles/anycube/game'
 import { WORLDS } from '@/puzzles/anycube/worlds'
 import { readCode, writeCode } from '@/puzzles/anycube/workshop/code'
-import { SIZE, WORLD_COUNT, check, wins, moveCell, newDraft, paintCells, place, previewLevel, setCell, toLevel } from '@/puzzles/anycube/workshop/draft'
+import { SIZE, WORLD_COUNT, check, clearedWay, wins, moveCell, newDraft, paintCells, place, previewLevel, setCell, toLevel, withClear } from '@/puzzles/anycube/workshop/draft'
 
 /** The cell at (x, z). */
 const at = (x: number, z: number) => x + z * SIZE
@@ -135,5 +135,25 @@ describe('a stroke painted', () => {
   test('an empty cell painted clears columns', () => {
     const p = paintCells(d, 0, [27, 28])
     expect([p.cells[27].h, p.cells[28].h]).toEqual([-1, -1])
+  })
+})
+
+describe('a draft won by its maker', () => {
+  const d = newDraft('d', '一')
+  const way = solve(readLevel(toLevel(d)))!
+  test('kept with the way it was won in', () => {
+    expect(clearedWay(d)).toBe(null)
+    expect(clearedWay(withClear(d, way))).toEqual(way)
+  })
+  test('to be won again once the board is changed, and not by a change to its name or world', () => {
+    const won = withClear(d, way)
+    expect(clearedWay(setCell(won, 0, { h: 0, t: '.' }))).toBe(null)
+    expect(clearedWay({ ...won, quake: 2 })).toBe(null)
+    expect(clearedWay({ ...won, name: '二', world: 3 })).toEqual(way)
+    // (Changed back, it is the board won again.)
+    expect(clearedWay(setCell(setCell(won, 0, { h: 0, t: '.' }), 0, { h: -1, t: '.' }))).toEqual(way)
+  })
+  test('not with a way that does not win it', () => {
+    expect(clearedWay({ ...d, cleared: { way: ['left'], level: JSON.stringify(toLevel(d)) } })).toBe(null)
   })
 })

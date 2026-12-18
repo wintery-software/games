@@ -38,6 +38,11 @@ export type Draft = {
   seconds: number
   /** When it was last changed (ms). */
   updated: number
+  /**
+   * The way its maker won it in, tried from the editor, and the board it was won on (its Level as JSON): good only
+   * while the board is still that one (clearedWay). Published only once won so.
+   */
+  cleared?: { way: Action[]; level: string }
 }
 
 const NONE: Cell = { h: -1, t: '.' }
@@ -171,6 +176,17 @@ export function wins(level: Level, way: unknown): boolean {
     }
   } catch {}
   return false
+}
+
+/** `d` won by its maker in `way`, as it now stands. */
+export const withClear = (d: Draft, way: Action[]): Draft => ({ ...d, cleared: { way, level: JSON.stringify(toLevel(d)) } })
+
+/** The way its maker won `d` in, if the board is still the one won (any change to it since, and it is to be won again). */
+export function clearedWay(d: Draft): Action[] | null {
+  const c = d.cleared
+  if (!c || faultOf(d)) return null
+  const level = toLevel(d)
+  return c.level === JSON.stringify(level) && wins(level, c.way) ? c.way : null
 }
 
 /**

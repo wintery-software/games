@@ -1,11 +1,12 @@
 // anycube's workshop: the levels players make (src/puzzles/anycube/workshop) and publish, for everyone signed in to
-// play. A level sent is read as a draft is (only what one may hold kept) and taken only with a way that wins it,
-// played through here: finding a way is too much work for a request, checking one is not.
+// play. A level sent is read as a draft is (only what one may hold kept) and taken only with two ways that win it,
+// played through here: the one its maker won it in, and the fewest (no longer than the maker's) found in their
+// browser. Finding a way is too much work for a request, checking one is not.
 //
 //   GET    /api/anycube/workshop?sort=new|plays|rated|mine&page=N   { levels: Listed[] }, PAGE at a time
 //   GET    /api/anycube/workshop/:id                          Listed & { level, myStars }; 404 if there is none
-//   POST   /api/anycube/workshop       { draft, n, w, l, way }: published (again, in place of the last time): { id };
-//                                      400 if the level does not read or the way does not win it
+//   POST   /api/anycube/workshop       { draft, n, w, l, way, best }: published (again, in place of the last time): { id };
+//                                      400 if the level does not read, a way does not win it or best is the longer
 //   DELETE /api/anycube/workshop/:id   unpublished, by its maker: { ok }; 404 if it is not theirs
 //   POST   /api/anycube/workshop/:id/played { won }: begun (won: false) or won once more: { ok }
 //   POST   /api/anycube/workshop/:id/rate { stars }: the player's stars (1 to 5) for it, given or changed: { stars, rated }
@@ -73,21 +74,23 @@ export async function handleWorkshop(request: Request, env: AuthEnv, user: User)
     return Response.json({ levels: results.map((r) => listed(r, user)) })
   }
   if (!id && request.method === 'POST') {
-    const body = (await request.json().catch(() => null)) as { draft?: unknown; way?: unknown } | null
+    const body = (await request.json().catch(() => null)) as { draft?: unknown; way?: unknown; best?: unknown } | null
     const draft = draftOf(body, 'sent')
     if (!body || !draft || typeof body.draft !== 'string' || body.draft.length > 64) return Response.json({ error: 'level' }, { status: 400 })
-    // (The way is the maker's to find: only that it wins is checked here.)
     if (faultOf(draft)) return Response.json({ error: 'level' }, { status: 400 })
     const level = toLevel(draft)
-    if (!wins(level, body.way)) return Response.json({ error: 'way' }, { status: 400 })
+    // (That the fewest is the fewest is the browser's word: only that it wins, and is no longer, is checked here.)
+    if (!wins(level, body.way) || !wins(level, body.best)) return Response.json({ error: 'way' }, { status: 400 })
+    const [way, best] = [body.way as unknown[], body.best as unknown[]]
+    if (best.length > way.length) return Response.json({ error: 'way' }, { status: 400 })
     const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM workshop_levels WHERE user_id = ?').bind(user.id).first<{ n: number }>()
     if ((count?.n ?? 0) >= MOST_EACH) return Response.json({ error: 'many' }, { status: 409 })
     const row = await env.DB.prepare(
-      `INSERT INTO workshop_levels (id, user_id, draft_id, name, world, level, fewest, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-       ON CONFLICT (user_id, draft_id) DO UPDATE SET name = excluded.name, world = excluded.world, level = excluded.level, fewest = excluded.fewest
+      `INSERT INTO workshop_levels (id, user_id, draft_id, name, world, level, fewest, author_moves, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON CONFLICT (user_id, draft_id) DO UPDATE SET name = excluded.name, world = excluded.world, level = excluded.level, fewest = excluded.fewest, author_moves = excluded.author_moves
        RETURNING id`,
     )
-      .bind(newId(), user.id, body.draft, draft.name, draft.world, JSON.stringify(level), (body.way as unknown[]).length, Date.now())
+      .bind(newId(), user.id, body.draft, draft.name, draft.world, JSON.stringify(level), best.length, way.length, Date.now())
       .first<{ id: string }>()
     return Response.json({ id: row!.id })
   }

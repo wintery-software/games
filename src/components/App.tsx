@@ -41,6 +41,7 @@ const GAMES = {
   '/puzzles/anycube/workshop/edit/': () => import('@/components/AnycubeWorkshopEditor'),
   '/puzzles/anycube/workshop/play/': () => import('@/components/AnycubeWorkshopPlay'),
   '/puzzles/anycube/workshop/edit/play/': () => import('@/components/AnycubeWorkshopPlay'),
+  '/puzzles/anycube/workshop/edit/publish/': () => import('@/components/AnycubeWorkshopPublish'),
 }
 
 const VIEWS: Record<string, ComponentType> = {
@@ -57,6 +58,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/puzzles/anycube/workshop/edit/': lazy(GAMES['/puzzles/anycube/workshop/edit/']),
   '/puzzles/anycube/workshop/play/': lazy(GAMES['/puzzles/anycube/workshop/play/']),
   '/puzzles/anycube/workshop/edit/play/': lazy(GAMES['/puzzles/anycube/workshop/edit/play/']),
+  '/puzzles/anycube/workshop/edit/publish/': lazy(GAMES['/puzzles/anycube/workshop/edit/publish/']),
 }
 
 type Shown = { key: number; url: string; cover?: Cover }

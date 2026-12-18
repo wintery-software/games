@@ -32,8 +32,7 @@ import { useSettings } from '@/components/useSettings'
 import { setSound } from '@/puzzles/anycube/sound'
 import type { Stage } from '@/puzzles/anycube/stage'
 import { WORLDS } from '@/puzzles/anycube/worlds'
-import { type Draft, type Fault, MAX_HEIGHT, SIZE, type TileChar, check, moveCell, paintCells, place, previewLevel, setCell } from '@/puzzles/anycube/workshop/draft'
-import { publish } from '@/puzzles/anycube/workshop/api'
+import { type Draft, type Fault, MAX_HEIGHT, SIZE, type TileChar, check, clearedWay, moveCell, paintCells, place, previewLevel, setCell } from '@/puzzles/anycube/workshop/draft'
 import { NAME_MOST } from '@/puzzles/anycube/workshop/code'
 import { createDraft, deleteDraft, loadDrafts, saveDraft } from '@/puzzles/anycube/workshop/store'
 
@@ -258,14 +257,13 @@ export default function AnycubeWorkshopEditor() {
     if ('fault' in verdict) return notify(FAULT_TEXT[verdict.fault])
     go(`/puzzles/anycube/workshop/edit/play/?draft=${draft.id}`)
   }
-  const [publishing, setPublishing] = useState(false)
-  const share = async () => {
+  // (Published only once its maker has won it as it stands: then both ways are seen before it goes.)
+  const [mustWin, setMustWin] = useState(false)
+  const share = () => {
     const verdict = check(draft)
     if ('fault' in verdict) return notify(FAULT_TEXT[verdict.fault])
-    setPublishing(true)
-    const r = await publish(draft, verdict.way)
-    setPublishing(false)
-    notify('id' in r ? '已发布到创意工坊' : r.error === 'many' ? '发布的关卡已达上限' : '发布失败')
+    if (!clearedWay(draft)) return setMustWin(true)
+    go(`/puzzles/anycube/workshop/edit/publish/?draft=${draft.id}`)
   }
 
   // (At the ground, a step lower takes the column away: a red bin, not an arrow.)
@@ -459,7 +457,7 @@ export default function AnycubeWorkshopEditor() {
           <GlassMenuItem value="rules" onSelect={() => setRules(true)}>
             岩浆、地震与限时
           </GlassMenuItem>
-          <GlassMenuItem value="publish" disabled={publishing} onSelect={() => void share()}>
+          <GlassMenuItem value="publish" onSelect={share}>
             发布到创意工坊
           </GlassMenuItem>
         </>
@@ -486,6 +484,17 @@ export default function AnycubeWorkshopEditor() {
       </div>
       <RenameDialog open={renaming} name={draft.name} onClose={() => setRenaming(false)} onRename={(name) => change({ ...draft, name, updated: Date.now() })} />
       <RulesDialog open={rules} draft={draft} onClose={() => setRules(false)} onChange={change} />
+      <GlassDialog open={mustWin} onOpenChange={(o) => !o && setMustWin(false)}>
+        <GlassDialogContent className="w-[min(92vw,360px)]">
+          <GlassDialogTitle>请先试玩通关</GlassDialogTitle>
+          <GlassDialogFooter>
+            <GlassDialogClose>取消</GlassDialogClose>
+            <GlassButton size="md" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={PlayIcon} />} iconPosition="start" onClick={play}>
+              试玩
+            </GlassButton>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
       <GlassDialog open={deleting} onOpenChange={(o) => !o && setDeleting(false)}>
         <GlassDialogContent className="w-[min(92vw,360px)]">
           <GlassDialogTitle>{`删除「${draft.name}」？`}</GlassDialogTitle>

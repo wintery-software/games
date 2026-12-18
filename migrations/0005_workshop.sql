@@ -1,6 +1,6 @@
 -- anycube's workshop: the levels players have published (worker/workshop.ts). Each is its maker's draft, by the
 -- draft's id in their browser (published again, it is replaced); its name, world and level (the Level as JSON); the
--- moves its maker won it in; how often it was begun and won; the stars it was given (their sum and how many gave
+-- fewest moves it can be won in, and the moves its maker won it in; how often it was begun and won; the stars it was given (their sum and how many gave
 -- them); when it was first published.
 CREATE TABLE workshop_levels (
   id TEXT PRIMARY KEY,
@@ -10,6 +10,7 @@ CREATE TABLE workshop_levels (
   world INTEGER NOT NULL,
   level TEXT NOT NULL,
   fewest INTEGER NOT NULL,
+  author_moves INTEGER NOT NULL,
   plays INTEGER NOT NULL DEFAULT 0,
   wins INTEGER NOT NULL DEFAULT 0,
   stars_sum INTEGER NOT NULL DEFAULT 0,
