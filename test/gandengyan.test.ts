@@ -596,7 +596,7 @@ describe('the secrets', () => {
     expect(t.secrets[2]).toHaveLength(0)
   })
 
-  test('镜像反射: a skill card aimed at its player turns on its caster', () => {
+  test('镜像: a skill card aimed at its player turns on its caster', () => {
     const t = tableOf(['5 9 overload', '6', '3'], '10 J')
     withSecret(t, 1, 'mirror')
     cast(t, 0, 'overload')

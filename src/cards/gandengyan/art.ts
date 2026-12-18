@@ -1060,7 +1060,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     spark(g, 31, 14, 2.6, '#fdf4ff')
     speed(g, 37, 9, 4, 210, '#f0abfc')
   },
-  // 镜像反射: a floating mirror turns a beam back the way it came.
+  // 镜像: a floating mirror turns a beam back the way it came.
   mirror(g) {
     glow(g, 26, 15, 12, '#e879f9', 0.4)
     turned(g, 27, 16, 20, () => {
