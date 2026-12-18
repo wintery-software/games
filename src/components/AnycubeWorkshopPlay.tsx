@@ -14,7 +14,7 @@ import { loadDrafts } from '@/puzzles/anycube/workshop/store'
 // from.
 
 /** A course of one level. */
-const courseOf = (name: string, level: Level, world: number, back: string): Course => ({
+const courseOf = (name: string, level: Level, world: number, back: string, onPassed?: () => void): Course => ({
   id: 'workshop',
   name,
   levels: [level],
@@ -24,6 +24,7 @@ const courseOf = (name: string, level: Level, world: number, back: string): Cour
   isBasicsTaught: true,
   back,
   baked: null,
+  onPassed,
 })
 
 export default function AnycubeWorkshopPlay() {
@@ -45,7 +46,7 @@ export default function AnycubeWorkshopPlay() {
         return go('/puzzles/anycube/workshop/')
       }
       played(id, false)
-      setCourse(courseOf(l.name, l.level, l.world, '/puzzles/anycube/workshop/'))
+      setCourse(courseOf(l.name, l.level, l.world, '/puzzles/anycube/workshop/', () => played(id, true)))
     })
     return () => {
       live = false
