@@ -1,4 +1,4 @@
-"""核磁共振: an airport's baggage X-ray at the security check. A bag on its tray rides the belt in through the lead curtains; on
+"""X光机: an airport's baggage X-ray at the security check. A bag on its tray rides the belt in through the lead curtains; on
 the screen beside it the bag shows through in the X-ray's colours, and the card hidden in it is boxed in red. In the bin in
 front, what was taken out of it: cards, the found one face up."""
 import math

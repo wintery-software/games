@@ -117,7 +117,7 @@ function light(colour: string, k: number, white = 0.1) {
   return c.lerp(WHITE, white).multiplyScalar(k)
 }
 const WHITE = new THREE.Color(1, 1, 1)
-/** A scanner's light (核磁共振): cyan. */
+/** A scanner's light (X光机): cyan. */
 const SCAN = new THREE.Color(0.45, 0.92, 1)
 /** A flame's hottest, as a colour of light. */
 const FLAME_HEART = new THREE.Color(1, 0.42, 0.08)

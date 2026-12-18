@@ -612,7 +612,7 @@ describe('the secrets', () => {
     expect(t.secrets[2]).toHaveLength(0)
   })
 
-  test('核磁共振 takes the others\' secrets away', () => {
+  test('X光机 takes the others\' secrets away', () => {
     const t = tableOf(['5 9 trueSight', '6', '3'])
     withSecret(t, 1, 'deathTrap')
     withSecret(t, 2, 'mirror')

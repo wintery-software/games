@@ -1,4 +1,4 @@
-"""核磁共振: a scanner's ring stands up over the table, white and smooth, its inner face lit cyan; a line of light runs down
+"""X光机: a scanner's ring stands up over the table, white and smooth, its inner face lit cyan; a line of light runs down
 through it and back up, and again; then it sinks and is gone.
 
 1 unit is 100 mm on the table. The ring hangs in the air leaning back, its opening turned up toward the player; the line is a bar of light cut to the ring's

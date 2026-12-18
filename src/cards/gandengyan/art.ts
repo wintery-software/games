@@ -738,7 +738,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     ])
       turned(g, x, 24, d, () => bean(g, x, 29, 8, '#fb923c', { eyes: 'cross', left: -60, right: -60 }))
   },
-  // 核磁共振: a great eye opens in the sky; its light finds the trap in the road.
+  // X光机: a great eye opens in the sky; its light finds the trap in the road.
   trueSight(g) {
     g.beginPath()
     g.moveTo(17, 10)
