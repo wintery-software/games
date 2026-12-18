@@ -3,10 +3,13 @@
 //
 // - /_astro/ (built files, their names change with their contents): from the cache, else fetched and kept;
 // - pages: from the network, so a new version is seen at once; the kept copy when offline;
+// - anycube's sounds: from the network, the kept copy when offline (a sound taken out is never heard again);
 // - everything else of the site's (sounds, music, icons): the kept copy at once, fetched again behind it.
 // The online game's /api is never touched.
 
 const CACHE = 'games-v1'
+
+const isFresh = (url) => url.pathname.startsWith('/sounds/anycube/')
 
 self.addEventListener('install', () => self.skipWaiting())
 
@@ -14,6 +17,8 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     (async () => {
       for (const key of await caches.keys()) if (key !== CACHE) await caches.delete(key)
+      const cache = await caches.open(CACHE)
+      for (const req of await cache.keys()) if (isFresh(new URL(req.url))) await cache.delete(req)
       await self.clients.claim()
     })(),
   )
@@ -25,6 +30,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') || req.headers.has('range')) return
   if (req.mode === 'navigate') e.respondWith(networkFirst(req))
   else if (url.pathname.startsWith('/_astro/')) e.respondWith(cacheFirst(req))
+  else if (isFresh(url)) e.respondWith(fetch(req).then((res) => keep(req, res), async (err) => (await caches.match(req)) ?? Promise.reject(err)))
   else e.respondWith(staleWhileRevalidate(e, req))
 })
 

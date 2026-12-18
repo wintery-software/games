@@ -1,5 +1,5 @@
 // Cuts the background music (media/caromhall.m4a) into the parts the game plays one after another
-// (src/game/sound.ts): decoded whole, the track would be 41 MB of samples, and more while decoding;
+// (src/billiards/sound.ts): decoded whole, the track would be 41 MB of samples, and more while decoding;
 // a part is a few MB, and only the one playing and the next are kept. Each part runs on a little
 // past its ends into its neighbours (the first back into the track's end, the last on into its
 // start, as the music loops), and the two are mixed over that overlap, so no seam is heard.

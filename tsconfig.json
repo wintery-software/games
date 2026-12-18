@@ -1,9 +1,11 @@
 {
   "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist", "worker"],
+  // (The workshop server's test runs the worker, which is typed on its own, in worker/tsconfig.json.)
+  "exclude": ["dist", "worker", "test/anycubeWorkshopServer.test.ts"],
   "compilerOptions": {
     "jsx": "react-jsx",
+    "noUnusedLocals": true,
     "jsxImportSource": "react",
     "paths": {
       "@/*": ["./src/*"]

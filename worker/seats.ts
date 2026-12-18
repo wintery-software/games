@@ -1,24 +1,43 @@
 // An account's chips at the card room's tables: taken from the account as it sits down at one (the
 // account is then at that table, `users.at`, and can sit at no other), and given back as it gets up.
-// `at` names the table: a blackjack table by its code, a dou dizhu table by its code after DDZ.
+// `at` names the table: a blackjack table by its code, a dou dizhu table by its code after DOUDIZHU_AT (`ddz:`), a
+// gan deng yan table by its code after GANDENGYAN_AT.
 // A player who would sit at one while their account is at another may give that seat up from here
 // (releaseElsewhere).
 
-import { CLAIMS } from '../src/cards/net'
+import { CLAIMS } from '../src/cards/chips'
 
-import type { CardTable } from './cards'
-import type { DdzTable } from './doudizhu'
+import type { BlackjackTable } from './blackjack'
+import type { DoudizhuTable } from './doudizhu'
+import type { GandengyanTable } from './gandengyan'
 
-export const DDZ = 'ddz:'
+export const DOUDIZHU_AT = 'ddz:'
+export const GANDENGYAN_AT = 'gandengyan:'
 
-export type SeatsEnv = { DB: D1Database; TABLES: DurableObjectNamespace<CardTable>; DDZ: DurableObjectNamespace<DdzTable> }
+export type SeatsEnv = {
+  DB: D1Database
+  BLACKJACK_TABLES: DurableObjectNamespace<BlackjackTable>
+  DOUDIZHU_TABLES: DurableObjectNamespace<DoudizhuTable>
+  GANDENGYAN_TABLES: DurableObjectNamespace<GandengyanTable>
+}
 
 /** The page of the table `at`. */
-export const pageOf = (at: string) => (at.startsWith(DDZ) ? `/cards/doudizhu/?table=${at.slice(DDZ.length)}` : `/cards/blackjack/?table=${at}`)
+export function pageOf(at: string) {
+  if (at.startsWith(DOUDIZHU_AT)) return `/cards/doudizhu/?table=${at.slice(DOUDIZHU_AT.length)}`
+  if (at.startsWith(GANDENGYAN_AT)) return `/cards/gandengyan/?table=${at.slice(GANDENGYAN_AT.length)}`
+  return `/cards/blackjack/?table=${at}`
+}
+
+/** The table `at` names. */
+function tableAt(env: SeatsEnv, at: string) {
+  if (at.startsWith(DOUDIZHU_AT)) return env.DOUDIZHU_TABLES.getByName(at.slice(DOUDIZHU_AT.length))
+  if (at.startsWith(GANDENGYAN_AT)) return env.GANDENGYAN_TABLES.getByName(at.slice(GANDENGYAN_AT.length))
+  return env.BLACKJACK_TABLES.getByName(at)
+}
 
 /** Whether the account still has a seat at the table `at`. */
 function seatedAt(env: SeatsEnv, at: string, id: string) {
-  return at.startsWith(DDZ) ? env.DDZ.getByName(at.slice(DDZ.length)).back(id) : env.TABLES.getByName(at).back(id)
+  return tableAt(env, at).back(id)
 }
 
 /**
@@ -39,7 +58,7 @@ export async function releaseElsewhere(env: SeatsEnv, at: string, id: string): P
   const row = await env.DB.prepare('SELECT at FROM users WHERE id = ?').bind(id).first<{ at: string | null }>()
   if (!row?.at || row.at === at) return null
   const from = row.at
-  const up = await (from.startsWith(DDZ) ? env.DDZ.getByName(from.slice(DDZ.length)).release(id) : env.TABLES.getByName(from).release(id))
+  const up = await tableAt(env, from).release(id)
   return up ? null : from
 }
 
@@ -107,8 +126,6 @@ export const chipsAfter = (chips: number, change: ChipsChange, floor = 0) => Mat
 async function whereIs(env: SeatsEnv, id: string) {
   return await env.DB.prepare('SELECT chips, at FROM users WHERE id = ?').bind(id).first<{ chips: number; at: string | null }>()
 }
-
-const tableAt = (env: SeatsEnv, at: string) => (at.startsWith(DDZ) ? env.DDZ.getByName(at.slice(DDZ.length)) : env.TABLES.getByName(at))
 
 /** The account's chips, as the dev panel sees them (DevChips); null for no account, or one at a table that has no seat for it any more. */
 export async function devChips(env: SeatsEnv, id: string): Promise<DevChips | null> {

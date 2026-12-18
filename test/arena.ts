@@ -1,9 +1,11 @@
 // The computer against the computer with no screen: the game's own brain, physics and rules, shot
 // by shot, as a game plays them.
-import { plan, type Level } from '../src/game/ai'
-import { simulate } from '../src/game/physics'
-import { position, seeded, withRandom, type PositionKind } from '../src/game/position'
-import { apply, judge, newBalls, newRules, type Player } from '../src/game/rules'
+import { plan } from '../src/billiards/ai'
+import type { Level } from '../src/shared/levels'
+import { simulate } from '../src/billiards/physics'
+import { position, withRandom, type PositionKind } from '../src/billiards/position'
+import { mulberry32 } from '../src/shared/random'
+import { apply, judge, newBalls, newRules, type Player } from '../src/billiards/rules'
 
 /** One side of a match: its level, its shots after the break, those that kept the table, its fouls, its wins, and its thinking time (ms). */
 export type Side = { level: Level; shots: number; kept: number; fouls: number; wins: number; ms: number }
@@ -18,7 +20,7 @@ export function match(a: Level, b: Level, games: number, seed = 1): [Side, Side]
     { level: a, shots: 0, kept: 0, fouls: 0, wins: 0, ms: 0 },
     { level: b, shots: 0, kept: 0, fouls: 0, wins: 0, ms: 0 },
   ]
-  withRandom(seeded(seed), () => {
+  withRandom(mulberry32(seed), () => {
     for (let g = 0; g < games; g++) {
       let balls = newBalls()
       let rules = newRules((g % 2) as Player)
@@ -69,7 +71,7 @@ export function exam(level: Level, seeds: number[], kind: PositionKind): Exam {
     let { balls, rules } = position(seed, kind)
     const me = rules.turn
     out.positions++
-    withRandom(seeded(seed ^ 0x9e3779b9), () => {
+    withRandom(mulberry32(seed ^ 0x9e3779b9), () => {
       for (let i = 0; i < VISIT && rules.turn === me && rules.winner === null; i++) {
         const t0 = performance.now()
         const p = plan(rules, balls, level)

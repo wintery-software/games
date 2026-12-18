@@ -4,10 +4,10 @@ import { useEffect, useState } from 'react'
  * A phone held sideways: a landscape screen too short for the layout of a computer's (in CSS, the
  * `landscape-phone:` variant, global.css). Every game has its own layout for it, and for a phone held upright.
  */
-export const LANDSCAPE_PHONE = '(orientation: landscape) and (max-height: 540px)'
+export const LANDSCAPE_PHONE_QUERY = '(orientation: landscape) and (max-height: 540px)'
 
 /** Whether the screen is a phone held sideways now. */
-export const isLandscapePhone = () => typeof matchMedia !== 'undefined' && matchMedia(LANDSCAPE_PHONE).matches
+export const isLandscapePhone = () => typeof matchMedia !== 'undefined' && matchMedia(LANDSCAPE_PHONE_QUERY).matches
 
 /** A screen narrower than Tailwind's `sm` (640 px): a phone held upright (in CSS, `max-sm:`). */
 export const NARROW = '(max-width: 639.98px)'
@@ -27,7 +27,7 @@ function useMedia(query: string) {
 
 /** Whether the screen is a phone held sideways, following it as the phone turns. */
 export function useLandscapePhone() {
-  return useMedia(LANDSCAPE_PHONE)
+  return useMedia(LANDSCAPE_PHONE_QUERY)
 }
 
 /** Whether the screen is narrower than `sm` (NARROW), following it as it changes. */

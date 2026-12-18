@@ -1,0 +1,114 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://games.wintery.io/settings/blackjack.schema.json",
+  "title": "21 点",
+  "description": "盖过代码中默认值（常量）的设置：只写与默认值不同的项。",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "const": "./blackjack.schema.json"
+    },
+    "fill": {
+      "description": "灯光 · 灯箱 · 亮度（默认 0.85）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 5,
+      "multipleOf": 0.01
+    },
+    "key": {
+      "description": "灯光 · 聚光灯 · 亮度（默认 0.97）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4,
+      "multipleOf": 0.01
+    },
+    "bounce": {
+      "description": "灯光 · 环境光 · 亮度（默认 0.06）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "multipleOf": 0.01
+    },
+    "env": {
+      "description": "灯光 · 环境反射 · 强度（默认 0.22）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 2,
+      "multipleOf": 0.01
+    },
+    "shadowBias": {
+      "description": "阴影 · 深度偏移（默认 -0.00008）",
+      "type": "number",
+      "minimum": -0.003,
+      "maximum": 0.001,
+      "multipleOf": 0.00001
+    },
+    "shadowNormalBias": {
+      "description": "阴影 · 法线偏移（默认 0.5）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "multipleOf": 0.05
+    },
+    "lean": {
+      "description": "镜头 · 手机倾斜时镜头平移 (mm)（默认 150）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000,
+      "multipleOf": 5
+    },
+    "seatGlow": {
+      "description": "灯光 · 空位光圈 · 最高亮度（默认 4.5）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 20,
+      "multipleOf": 0.1
+    },
+    "elevation": {
+      "description": "镜头 · 俯角 (弧度)（默认 0.98）",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 1.5,
+      "multipleOf": 0.01
+    },
+    "elevationTall": {
+      "description": "镜头 · 竖屏 · 俯角 (弧度)（默认 1.22）",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 1.5,
+      "multipleOf": 0.01
+    },
+    "fov": {
+      "description": "镜头 · 视场角 (度)（默认 38）",
+      "type": "number",
+      "minimum": 20,
+      "maximum": 70,
+      "multipleOf": 1
+    },
+    "zoom": {
+      "description": "镜头 · 近景 · 缩放（默认 1.2）",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 3,
+      "multipleOf": 0.05
+    },
+    "zoomTall": {
+      "description": "镜头 · 竖屏近景 · 缩放（默认 1.5）",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 3,
+      "multipleOf": 0.05
+    },
+    "zoomSideways": {
+      "description": "镜头 · 手机横屏近景 · 缩放（默认 1.4）",
+      "type": "number",
+      "minimum": 0.5,
+      "maximum": 3,
+      "multipleOf": 0.05
+    }
+  },
+  "required": [
+    "$schema"
+  ],
+  "additionalProperties": false
+}

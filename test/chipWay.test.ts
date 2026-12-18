@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import { CHIP_D, CHIP_T } from '../src/cards/art'
 import { chipWay } from '../src/cards/chipWay'
-import { seeded } from '../src/cards/deck'
+import { seeded } from '../src/shared/random'
 
 /** The chip's place at t (its bottom), lift left out. */
 function at(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }, t: number) {

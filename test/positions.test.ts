@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { D, L, R, W } from '../src/game/table'
-import { MAX_SEED, parseSeed, position, type PositionKind } from '../src/game/position'
+import { D, L, R, W } from '../src/billiards/table'
+import { MAX_SEED, parseSeed, position, type PositionKind } from '../src/billiards/position'
 
 const KINDS: PositionKind[] = ['played', 'scattered']
 const seeds = (n: number) => Array.from({ length: n }, (_, i) => i + 1)

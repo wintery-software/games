@@ -1,9 +1,9 @@
 // The menus' tile pictures: each a square picture of its own, drawn once (public/icons/games), so
 // it fills its tile whatever the tile's size and nothing of it can spill past the tile's edge.
 
-export type Art = 'eight-ball' | 'duo' | 'cards' | 'blackjack' | 'doudizhu'
+export type Art = 'eight-ball' | 'duo' | 'cards' | 'blackjack' | 'doudizhu' | 'gandengyan' | 'puzzles' | 'anycube'
 
-const ARTS: Art[] = ['eight-ball', 'duo', 'cards', 'blackjack', 'doudizhu']
+const ARTS: Art[] = ['eight-ball', 'duo', 'cards', 'blackjack', 'doudizhu', 'gandengyan', 'puzzles', 'anycube']
 
 export const artSrc = (art: Art) => `/icons/games/${art}.png`
 

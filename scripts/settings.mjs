@@ -1,10 +1,10 @@
-// The settings files (src/settings/<name>.json, see src/game/tunable.ts), for Vite:
+// The settings files (src/settings/<name>.json, see src/shared/tunable.ts), for Vite:
 //
 // - every build, and the dev server as it starts, checks each file against its JSON Schema (<name>.schema.json
 //   beside it): one that does not keep to it, or has no schema, fails the build;
 // - the panel writes a file (POST /api/settings/<name>, the file's whole JSON), checked against its schema
 //   first, refused if it does not keep to it: on the dev server here; on a local built site (wrangler dev)
-//   through the Worker to scripts/settings-server.mjs (see worker/index.ts, SETTINGS_SERVER).
+//   through the Worker to scripts/settings-server.mjs (see worker/index.ts, DEV_SETTINGS_SERVER).
 //
 // (That the schemas say what the code's knobs do is test/settings.test.ts's to check: `npm run build` runs it first.)
 
@@ -14,8 +14,10 @@ import { fileURLToPath } from 'node:url'
 
 import Ajv2020 from 'ajv/dist/2020.js'
 
+import { CARDS_FILE, CARDS_PATH, saveCard } from './cards.mjs'
+
 export const SETTINGS_DIR = fileURLToPath(new URL('../src/settings/', import.meta.url))
-/** Where the panel sends a file to be written (see src/game/tunable.ts): the dev server answers it, or a built site's Worker passes it to scripts/settings-server.mjs. */
+/** Where the panel sends a file to be written (see src/shared/tunable.ts): the dev server answers it, or a built site's Worker passes it to scripts/settings-server.mjs. */
 export const PATH = '/api/settings/'
 
 /** A validator as strict as Ajv has: no unknown keywords, no loose types, numbers' steps to 9 places. */
@@ -97,7 +99,7 @@ export function saveSettings(dir, name, req, res, wrote = () => {}) {
   })
 }
 
-/** The Vite plugin: the check at every build's start, and the dev server's writing of the files. */
+/** The Vite plugin: the check at every build's start, and the dev server's writing of the files (and of the card manager's cards). */
 export function settings(dir = SETTINGS_DIR) {
   /** What this plugin last wrote to each file: its change is not sent to the page, which has it already. */
   const wrote = new Map()
@@ -109,6 +111,8 @@ export function settings(dir = SETTINGS_DIR) {
     configureServer(server) {
       // Before the dev server's own (its /api proxy among them).
       server.middlewares.use(PATH, (req, res) => saveSettings(dir, (req.url ?? '').replace(/^\//, '').split('?')[0], req, res, (file, text) => wrote.set(file, text)))
+      // The card manager's cards (cards.mjs): the page reloads with the deck as written.
+      server.middlewares.use(CARDS_PATH, (req, res) => saveCard(CARDS_FILE, (req.url ?? '').replace(/^\//, '').split('?')[0], req, res))
     },
     handleHotUpdate(ctx) {
       // Written by the panel, whose page has the values already: no reload, the game goes on.

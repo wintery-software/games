@@ -10,9 +10,9 @@ import { hideAmbient } from '@/layouts/ambient'
 // and keeps its graphics for the glass over it.
 
 /** A scene a menu can have behind it. */
-export type Scene = 'pool' | 'blackjack' | 'doudizhu'
+export type Scene = 'pool' | 'blackjack' | 'doudizhu' | 'anycube'
 
-const ALL: Scene[] = ['pool', 'blackjack', 'doudizhu']
+const ALL: Scene[] = ['pool', 'blackjack', 'doudizhu', 'anycube']
 
 export type SceneWish = { scene: Scene; resting: boolean } | null
 
@@ -39,7 +39,10 @@ const shapeNow = (): Shape => (matchMedia('(orientation: portrait)').matches ? '
  * scene: a game of its own each (scripts/film.mjs). From another origin, so asked for with CORS: the
  * glass repaints what is behind it, and a picture from elsewhere without it could not be read.
  */
-const FILMS = 'https://media.wintery.io/films/3'
+const FILMS = 'https://media.wintery.io/films/4'
+
+/** A scene filmed under another name, in the films in FILMS: anycube was called andcube then (filmed again, this goes). */
+const FILMED_AS: Partial<Record<Scene, string>> = { anycube: 'andcube' }
 const TAKES = 3
 /** The take each scene plays on this visit, one picked at random. */
 const takes = new Map<Scene, number>()
@@ -59,7 +62,7 @@ function SceneFilm({ scene, shape, on, onDrawn }: { scene: Scene; shape: Shape; 
   // A picture that could not be had is not shown at all (no browser's sign for a missing picture), and
   // the page goes on without it: the screen's own colour is there instead.
   const [missing, setMissing] = useState(false)
-  const name = `${FILMS}/${scene}-${shape}-${takeOf(scene)}`
+  const name = `${FILMS}/${FILMED_AS[scene] ?? scene}-${shape}-${takeOf(scene)}`
 
   useEffect(() => {
     const v = video.current!

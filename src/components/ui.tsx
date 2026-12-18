@@ -4,12 +4,18 @@ import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, setGlassTempo } from '@/components/liquid-glass'
 import { go } from '@/components/nav'
-import { BALL_COLORS, isStripe } from '@/game/table'
+import { BALL_COLORS, isStripe } from '@/billiards/table'
+// Before the kit's engine is made: the 3d glass renderer follows it from the start (glassTap.ts).
+import '@/shared/glassTap'
 
 // Every glass motion on the site plays at the kit's quick tempo. Every page's island loads this file.
 setGlassTempo('quick')
 
-export const COL = 'mx-auto w-full max-w-[1280px] px-[max(5vw,16px)]'
+/** The tiles' backgrounds: the billiards cloth, the card room's, and the puzzles'. */
+export const FELT_TILE = 'bg-[radial-gradient(120%_100%_at_50%_25%,#1b7347,#0a3a22)]'
+export const CASINO_TILE = 'bg-[radial-gradient(120%_100%_at_50%_25%,#16684a,#082b1f)]'
+/** The puzzles' tile: slate, as their board stands in the dark. */
+export const PUZZLE_TILE = 'bg-[radial-gradient(120%_100%_at_50%_25%,#334155,#0f172a)]'
 
 /** A billiard ball, flat but lit. Every ball but the cue wears its white spot; `number` prints the number on it. */
 export function BallIcon({ n, size = 20, number = false, className = '' }: { n: number; size?: number; number?: boolean; className?: string }) {

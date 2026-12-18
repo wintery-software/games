@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import * as THREE from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 
-import { BALL_COLORS } from '@/game/table'
+import { BALL_COLORS } from '@/billiards/table'
 
 // Confetti in the balls' colours, fired from both bottom corners in two volleys: metal-foil sequins
 // and strips, real thin pieces in 3D that tumble as they fall and flash as they turn to the light. The

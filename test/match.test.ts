@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 
 // No WebGL here: a renderer that draws nothing.
-vi.mock('../src/game/render', () => ({
+vi.mock('../src/billiards/renderer', () => ({
   Renderer: class {
     scale = 1
     newRack() {}
@@ -15,8 +15,8 @@ vi.mock('../src/game/render', () => ({
   },
 }))
 
-const { Match } = await import('../src/game/match')
-const { position } = await import('../src/game/position')
+const { Match } = await import('../src/billiards/match')
+const { position } = await import('../src/billiards/position')
 
 const canvas = { addEventListener() {}, removeEventListener() {} } as unknown as HTMLCanvasElement
 type Frames = { update(dt: number): void }

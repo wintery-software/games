@@ -1,5 +1,5 @@
 // An online dou dizhu table: one Durable Object per table, three seats, each player on their own
-// device. A seat nobody sits in is a robot's (src/cards/ddzBot.ts), so one player alone can play,
+// device. A seat nobody sits in is a robot's (src/cards/doudizhu/bot.ts), so one player alone can play,
 // and a player who turned on 托管 or got up during the deal is played for by the robot, as is the
 // one turn of a player whose time ran out (托管 is not turned on for it).
 // The table deals and keeps the cards; a player is sent the others' cards only face down (hidden).
@@ -16,37 +16,25 @@
 // Once two or more players are here, READY_MS from the first one ready, after which those not ready
 // get up. A player who has gone keeps their seat for HOLD_MS; a table nobody is at goes after IDLE_MS.
 
-import { DurableObject } from 'cloudflare:workers'
-
-import { DDZ_LEVELS, playAt, type DdzLevel } from '../src/cards/ddzAi'
-import { playBot } from '../src/cards/ddzBot'
-import { CHIPS } from '../src/cards/blackjack'
-import { SEATS, Table, hidden, type TableEvent, type TableState } from '../src/cards/doudizhu'
-import { BID_MS, STEP_MS, TURN_MS, type DdzInfo, type FromDdz, type ToDdz } from '../src/cards/ddzNet'
-import { START } from '../src/cards/net'
-import { isUserId } from '../src/game/net'
-import { DDZ, checkIn, checkOut, chipsAfter, claim, unclaim, pageOf, releaseElsewhere, releaseWay, writeChips, type ChipsChange, type DevChips, type SeatsEnv } from './seats'
+import { playAt } from '../src/cards/doudizhu/ai'
+import { LEVELS, type Level } from '../src/shared/levels'
+import { playBot } from '../src/cards/doudizhu/bot'
+import { CHIPS, START } from '../src/cards/chips'
+import { SEATS, Table, hidden, type TableEvent, type TableState } from '../src/cards/doudizhu/game'
+import { BID_MS, STEP_MS, TURN_MS, type Info, type FromTable, type ToTable } from '../src/cards/doudizhu/net'
+import { DOUDIZHU_AT, checkIn, checkOut, pageOf, releaseElsewhere, type DevChips } from './seats'
+import { CardTable, HOLD_MS, IDLE_MS, rnd, send, type SavedSeats } from './table'
 
 const READY_MS = 20_000
 /** A robot's pause before it moves, as a player would (ms). */
 const BOT_MS = 1100
 /** How long past a robot's move its clock still shows the whole first second (ms; see after). */
 const FACE_HOLD_MS = 600
-const HOLD_MS = 3 * 60_000
-const IDLE_MS = 30 * 60_000
 
-type Saved = {
-  code: string
+type Saved = SavedSeats & {
   table: TableState
-  /** Who sits in each seat (user ids; null: the robot), and their names. */
-  ids: (string | null)[]
-  names: string[]
-  /** The chips each seat's account was last written with. */
-  paid: number[]
-  ready: boolean[]
+  /** Whose turns the robot plays (托管). A seat nobody sits in is the robot's. */
   auto: boolean[]
-  /** When each seat's player went (epoch ms); 0 while they are here. */
-  away: number[]
   /** Who got up during a deal: they leave once it is over. */
   leaving: boolean[]
   clock: 'bid' | 'play' | 'ready' | 'robot' | null
@@ -55,39 +43,20 @@ type Saved = {
   /** When the clock the players see runs out (epoch ms): a robot's turn shows a player's whole clock, though it moves sooner. */
   face?: number
   /** The robots' level (the plain robot's: normal, if none was chosen). */
-  level?: DdzLevel
+  level?: Level
   /** The table's host, who throws 底分: whoever sat first, while they sit here (user id). */
   host?: string | null
-  touched: number
 }
-
-/** Shuffles from the platform's random numbers: nobody can work the deck out. */
-const rnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 2 ** 32
 
 const shownIn = (events: TableEvent[]) => events.reduce((t, e) => t + (STEP_MS[e.kind] ?? STEP_MS.other), 0)
 
-export class DdzTable extends DurableObject<SeatsEnv> {
-  saved: Saved | null = null
-  table: Table | null = null
-  /** Accounts on their way onto or off this table's seats (their D1 row being written): still this table's. */
-  private moving = new Set<string>()
-  /** Accounts whose claim of chips (领取) is being written. */
-  private claiming = new Set<string>()
-
-  constructor(ctx: DurableObjectState, env: SeatsEnv) {
-    super(ctx, env)
-    ctx.blockConcurrencyWhile(async () => {
-      this.saved = (await ctx.storage.get<Saved>('table')) ?? null
-      if (this.saved) this.table = new Table({ rnd }, this.saved.table)
-    })
+export class DoudizhuTable extends CardTable<Saved, Table, ToTable> {
+  protected get at() {
+    return DOUDIZHU_AT + this.saved!.code
   }
 
-  private get at() {
-    return DDZ + this.saved!.code
-  }
-
-  /** Called by the Worker for a new code. False if the code is already a table. */
-  async create(code: string) {
+  /** Called by the Worker for a new code (a table asks nothing of the player making it). False if the code is already a table. */
+  async create(code: string, _asked?: unknown) {
     if (this.saved) return false
     this.table = new Table({ rnd })
     this.saved = {
@@ -109,25 +78,6 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     return true
   }
 
-  /** Whether this player still has a seat here (to go back to it). */
-  async back(id: string) {
-    return !!this.saved && (this.saved.ids.includes(id) || this.moving.has(id))
-  }
-
-  /** This player's seat given up, for them to sit at another table (worker/seats.ts): true once it is (see giveUp). */
-  async release(id: string) {
-    const saved = this.saved
-    if (!saved || !this.table) return true
-    const seat = saved.ids.indexOf(id)
-    if (seat < 0) return !this.moving.has(id)
-    saved.touched = Date.now()
-    // A page of theirs still open here watches from now on: it is not sat down again (seatWatchers).
-    for (const ws of this.ctx.getWebSockets(id)) ws.serializeAttachment({ ...(ws.deserializeAttachment() as object | null), left: true })
-    const up = await this.giveUp(seat)
-    await this.after()
-    return up
-  }
-
   /** This player's chips, as the dev panel sees them (seats.ts, DevChips; the table's floor). Null with no seat here. */
   async devChips(id: string): Promise<DevChips | null> {
     const seat = this.saved ? this.saved.ids.indexOf(id) : -1
@@ -136,69 +86,23 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     return { chips: table.chips[seat] ?? 0, floor: table.floor(seat) }
   }
 
-  /**
-   * The dev panel's change of this player's chips (seats.ts, changeChips), at any time, never under the table's floor:
-   * in a deal, it is settled on them when it ends. Written back to the account between deals, as ever. Null with no
-   * seat here.
-   */
-  async changeChips(id: string, change: ChipsChange): Promise<DevChips | null> {
-    const saved = this.saved
-    const table = this.table
-    const seat = saved ? saved.ids.indexOf(id) : -1
-    const now = await this.devChips(id)
-    if (!saved || !table || !now) return null
-    const chips = chipsAfter(now.chips, change, now.floor)
-    if (!table.changeChips(seat, chips)) return null
-    saved.touched = Date.now()
-    await this.after()
-    return { chips, floor: now.floor }
+  /** In a deal, it is settled on them when it ends. */
+  protected setDevChips(seat: number, chips: number) {
+    return this.table!.changeChips(seat, chips)
   }
 
-  async fetch(request: Request) {
-    const id = request.headers.get('X-User-Id') ?? ''
-    const [client, server] = Object.values(new WebSocketPair())
-    const saved = this.saved
-    if (!saved || !this.table || !isUserId(id)) {
-      // Accepted only to say why, then closed.
-      server.accept()
-      send(server, { t: 'error', code: 'missing' })
-      server.close(4004, 'missing')
-      return new Response(null, { status: 101, webSocket: client })
-    }
-    // The same player in another tab: the newer one is the one at the table.
-    for (const old of this.ctx.getWebSockets(id)) {
-      send(old, { t: 'error', code: 'replaced' })
-      old.close(4000, 'replaced')
-    }
-    this.ctx.acceptWebSocket(server, [id])
-    const name = decodeURIComponent(request.headers.get('X-User-Name') ?? '')
-    server.serializeAttachment({ name })
-    const seat = saved.ids.indexOf(id)
-    if (seat >= 0) {
-      saved.away[seat] = 0
-      saved.leaving[seat] = false
-      saved.names[seat] = name
-    }
-    saved.touched = Date.now()
-    send(server, { t: 'hello', snap: hidden(this.table.snap(), seat), info: this.info(seat) })
-    await this.after()
-    return new Response(null, { status: 101, webSocket: client })
+  protected hello(seat: number): FromTable {
+    return { t: 'hello', snap: hidden(this.table!.snap(), seat), info: this.info(seat) }
   }
 
-  async webSocketMessage(ws: WebSocket, data: string | ArrayBuffer) {
-    const saved = this.saved
-    const table = this.table
-    if (!saved || !table || typeof data !== 'string' || data.length > 500) return
-    let msg: ToDdz
-    try {
-      msg = JSON.parse(data)
-    } catch {
-      return
-    }
-    if (!msg || typeof msg !== 'object') return
-    const id = this.ctx.getTags(ws)[0]
-    const seat = saved.ids.indexOf(id)
-    saved.touched = Date.now()
+  /** A page of theirs still open here watches from now on: it is not sat down again (seatWatchers). */
+  protected releasing(id: string) {
+    for (const ws of this.ctx.getWebSockets(id)) ws.serializeAttachment({ ...(ws.deserializeAttachment() as object | null), left: true })
+  }
+
+  protected async heard(ws: WebSocket, id: string, seat: number, msg: ToTable) {
+    const saved = this.saved!
+    const table = this.table!
     if (seat < 0) {
       // Watching only: nothing to say, but to give up a seat at another table to sit here (留在本桌).
       if (msg.t !== 'release') return
@@ -239,38 +143,18 @@ export class DdzTable extends DurableObject<SeatsEnv> {
       ws.serializeAttachment({ ...(ws.deserializeAttachment() as object | null), left: true })
       await this.giveUp(seat)
     } else if (msg.t === 'refill') {
-      // Out of chips between deals, and with a claim left on the account (one at a time: a second tap meanwhile asks for nothing).
+      // Out of chips between deals.
       const broke = (s: number) => !table.live && (table.chips[s] ?? 0) < CHIPS[0]
-      if (!broke(seat) || this.claiming.has(id)) return
-      this.claiming.add(id)
-      try {
-        if ((await claim(this.env, id)) === null) return
-        // (Still out of chips, and still sat here.)
-        const now = saved.ids.indexOf(id)
-        if (now < 0 || !broke(now)) return await unclaim(this.env, id)
-        table.setChips(now, (table.chips[now] ?? 0) + START)
-      } finally {
-        this.claiming.delete(id)
+      const give = (s: number) => {
+        table.setChips(s, (table.chips[s] ?? 0) + START)
+        return true
       }
+      if (!(await this.refill(id, broke, give))) return
     } else if (msg.t === 'level') {
-      if (table.live || !DDZ_LEVELS.includes(msg.level)) return
+      if (table.live || !LEVELS.includes(msg.level)) return
       saved.level = msg.level
     } else return
     await this.after()
-  }
-
-  async webSocketClose(ws: WebSocket) {
-    const saved = this.saved
-    if (!saved || !this.table) return
-    const id = this.ctx.getTags(ws)[0]
-    const seat = saved.ids.indexOf(id)
-    if (seat >= 0 && !this.online(seat, ws)) saved.away[seat] = Date.now()
-    saved.touched = Date.now()
-    await this.after(ws)
-  }
-
-  async webSocketError(ws: WebSocket) {
-    await this.webSocketClose(ws)
   }
 
   async alarm() {
@@ -278,19 +162,7 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     const table = this.table
     if (!saved || !table) return
     const now = Date.now()
-    if (this.sockets().length === 0 && now - saved.touched >= IDLE_MS) {
-      // A deal still on is played out by the robots, so the chips on it are settled too.
-      for (let guard = 0; table.live && guard < 300; guard++) playBot(table, table.turn)
-      table.drain()
-      for (let s = 0; s < SEATS; s++) {
-        const id = saved.ids[s]
-        if (id) await checkIn(this.env, this.at, id, table.chips[s] ?? 0)
-      }
-      await this.ctx.storage.deleteAll()
-      this.saved = null
-      this.table = null
-      return
-    }
+    if (await this.clearIfIdle(now)) return
     if (saved.clock && now >= saved.deadline) {
       const clock = saved.clock
       saved.clock = null
@@ -330,7 +202,7 @@ export class DdzTable extends DurableObject<SeatsEnv> {
   }
 
   /** After any change: seats taken and given up, the deal if everyone is ready, the clocks, and the players told. */
-  private async after(closing?: WebSocket) {
+  protected async after(closing?: WebSocket) {
     const saved = this.saved!
     const table = this.table!
     const now = Date.now()
@@ -424,66 +296,48 @@ export class DdzTable extends DurableObject<SeatsEnv> {
     }
   }
 
-  /**
-   * The seat's player gives it up (seats.ts, Release): between deals, up at once; in a deal nobody else here plays
-   * in, the deal played out at once by the robots and settled, then up; else up once it is over (the robot plays for
-   * them meanwhile). True once they are up.
-   */
-  private async giveUp(s: number) {
-    const saved = this.saved!
-    const table = this.table!
-    const way = releaseWay(table.live, [0, 1, 2].some((o) => o !== s && this.online(o)))
-    if (way === 'playOut') for (let guard = 0; table.live && guard < 300; guard++) playBot(table, table.turn)
-    if (way !== 'later' && (await this.stand(s))) return true
-    saved.leaving[s] = true
-    return false
+  // ── The table's part of its seats (worker/table.ts) ───────────────────────
+
+  protected revive(saved: Saved) {
+    return new Table({ rnd }, saved.table)
   }
 
-  /** The seat's player gets up, their chips back to their account (not during a deal): the robot's seat again. */
-  private async stand(s: number) {
-    const saved = this.saved!
+  protected chipsOf(s: number) {
+    return this.table!.chips[s] ?? null
+  }
+
+  /** In a deal, everyone at the table is in it. */
+  protected inPlay() {
+    return this.table!.live
+  }
+
+  protected othersInPlay(s: number) {
+    return [0, 1, 2].some((o) => o !== s && this.online(o))
+  }
+
+  protected get between() {
+    return !this.table!.live
+  }
+
+  /** By the robots. */
+  protected playOut() {
     const table = this.table!
-    const id = saved.ids[s]
-    if (!id || table.live) return false
-    const chips = table.chips[s] ?? 0
-    saved.ids[s] = null
-    saved.names[s] = ''
-    saved.ready[s] = false
-    saved.auto[s] = false
-    saved.away[s] = 0
-    saved.leaving[s] = false
+    for (let guard = 0; table.live && guard < 300; guard++) playBot(table, table.turn)
+  }
+
+  /** Not during a deal: the robot's seat again. */
+  protected leaveSeat(s: number) {
+    const table = this.table!
+    if (table.live) return false
     table.setChips(s, null)
-    // Still this table's (back) till its account has the chips: no other table takes it with the old count meanwhile.
-    this.moving.add(id)
-    try {
-      await checkIn(this.env, this.at, id, chips)
-    } finally {
-      this.moving.delete(id)
-    }
     return true
   }
 
-  /** The accounts written with their chips, between deals. */
-  private async payOut() {
-    const saved = this.saved!
-    const table = this.table!
-    if (table.live) return
-    const writes: D1PreparedStatement[] = []
-    const paid: [number, number][] = []
-    for (let s = 0; s < SEATS; s++) {
-      const id = saved.ids[s]
-      const chips = table.chips[s]
-      if (!id || chips === null || chips === saved.paid[s]) continue
-      paid.push([s, chips])
-      writes.push(writeChips(this.env, this.at, id, chips))
-    }
-    if (!writes.length) return
-    await this.env.DB.batch(writes)
-    // (Only once written: a write that failed is tried again next time.)
-    for (const [s, chips] of paid) saved.paid[s] = chips
+  protected emptied(s: number) {
+    this.saved!.auto[s] = false
   }
 
-  private info(seat: number, closing?: WebSocket): DdzInfo {
+  private info(seat: number, closing?: WebSocket): Info {
     const saved = this.saved!
     const table = this.table!
     return {
@@ -502,23 +356,9 @@ export class DdzTable extends DurableObject<SeatsEnv> {
 
   // ── Plumbing ──────────────────────────────────────────────────────────────
 
-  private sockets(except?: WebSocket) {
-    return this.ctx.getWebSockets().filter((ws) => ws !== except && ws.readyState === WebSocket.OPEN)
-  }
-
-  /** The seat's player is here (a socket open), leaving out `except` (one closing). */
-  private online(s: number, except?: WebSocket) {
-    const id = this.saved!.ids[s]
-    return !!id && this.ctx.getWebSockets(id).some((ws) => ws !== except && ws.readyState === WebSocket.OPEN)
-  }
-
   /** Sends a socket what `msg` makes for its player's seat. */
-  private tell(ws: WebSocket, msg: (seat: number) => FromDdz) {
+  private tell(ws: WebSocket, msg: (seat: number) => FromTable) {
     send(ws, msg(this.saved!.ids.indexOf(this.ctx.getTags(ws)[0])))
-  }
-
-  private async save() {
-    if (this.saved) await this.ctx.storage.put('table', this.saved)
   }
 
   /** One alarm: the clock, a seat held for a player who went, or the table cleared once everybody has gone. */
@@ -533,10 +373,3 @@ export class DdzTable extends DurableObject<SeatsEnv> {
   }
 }
 
-function send(ws: WebSocket, msg: FromDdz) {
-  try {
-    ws.send(JSON.stringify(msg))
-  } catch {
-    // Closed already.
-  }
-}

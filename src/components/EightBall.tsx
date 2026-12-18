@@ -7,29 +7,29 @@ import { useLandscapePhone } from '@/components/layout'
 import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
 import { GlassActionButton } from '@/components/liquid-glass/glass-action-button'
 import { GlassPopover, GlassPopoverContent, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
-import { GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSeparator, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
+import { GlassMenuCheckboxItem, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuSeparator } from '@/components/liquid-glass/glass-menu'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { notify, useReconnecting } from '@/components/status'
 import Confetti from '@/components/Confetti'
 import GameBase from '@/components/GameBase'
-import { billiardsTuning } from '@/game/tuning'
-import type { DevConfig } from '@/game/tunable'
-import TableCanvas from '@/components/TableCanvas'
+import { billiardsTuning } from '@/billiards/tuning'
+import type { DevConfig } from '@/shared/tunable'
+import EightBallCanvas from '@/components/EightBallCanvas'
 import { BallIcon } from '@/components/ui'
-import type { Level } from '@/game/ai'
 import { LEVEL_TONE, LevelFace, LevelMenu, LevelSelect } from '@/components/Levels'
-import type { Match, Note, Ui } from '@/game/match'
-import type { FromRoom, Table } from '@/game/net'
-import { parseSeed, position } from '@/game/position'
-import { createRoom, lastRoom, RoomLink, roomToGoBackTo, userId } from '@/game/room'
-import type { Group } from '@/game/rules'
-import { tilt } from '@/game/tilt'
+import type { Match, Note, Ui } from '@/billiards/match'
+import type { FromRoom, Table, ToRoom } from '@/billiards/net'
+import { parseSeed, position } from '@/billiards/position'
+import { eightBallOnline } from '@/billiards/online'
+import { Link } from '@/shared/online'
+import type { Group } from '@/billiards/rules'
+import { tilt } from '@/shared/tilt'
 import { useCoarse } from '@/components/useCoarse'
-import { CLOCKS, type Settings } from '@/game/settings'
+import { CLOCKS, type Settings } from '@/shared/settings'
 import { useSettings } from '@/components/useSettings'
 import { go as goTo } from '@/components/nav'
-import { enableMusic, preloadMusic, setEffects, setMusic, sound, unlock } from '@/game/sound'
+import { enableMusic, preloadMusic, setEffects, setMusic, sound, unlock } from '@/billiards/sound'
 import { ACCENT } from '@/components/accent'
 
 /** Dark with the system, or always where the page is (class="dark" on <html>, see Layout). */
@@ -553,7 +553,7 @@ function GameItems({
 }
 
 /** The pool hall's look, and its marks made at will, on the dev server's panel. */
-const DEV: DevConfig = {
+const DEV_CONFIG: DevConfig = {
   tunables: [billiardsTuning],
   actions: [
     {
@@ -577,7 +577,7 @@ export default function EightBall() {
   /** When the shot clock runs out, on performance.now()'s clock. */
   const [deadline, setDeadline] = useState<number | null>(null)
   const [refusal, setRefusal] = useState<Refusal | null>(null)
-  const link = useRef<RoomLink | null>(null)
+  const link = useRef<Link<FromRoom, ToRoom> | null>(null)
 
   const [settings, change] = useSettings()
 
@@ -657,12 +657,13 @@ export default function EightBall() {
   useEffect(() => {
     if (vs !== 'online' || code) return
     let gone = false
-    roomToGoBackTo()
-      .then((c) => c ?? createRoom(settings.clockOn ? settings.clock : 0, settings.assist))
+    eightBallOnline
+      .toGoBackTo()
+      .then((c) => c ?? eightBallOnline.create({ clock: settings.clockOn ? settings.clock : 0, assist: settings.assist }))
       .then((c) => {
         if (gone) return
         history.replaceState(history.state, '', `?room=${c}`)
-        lastRoom.set(c)
+        eightBallOnline.last.set(c)
         setCode(c)
       })
       .catch(() => !gone && setRefusal('failed'))
@@ -695,7 +696,7 @@ export default function EightBall() {
         setRoomAssist(m.on)
         break
       case 'state':
-        if (code) lastRoom.set(code)
+        if (code) eightBallOnline.last.set(code)
         setRoomClock(m.clock)
         setRoomAssist(m.assist ?? true)
         seatRef.current = m.seat
@@ -744,12 +745,12 @@ export default function EightBall() {
         restartClock(m.left)
         break
       case 'ended':
-        lastRoom.clear()
+        eightBallOnline.last.clear()
         if (quitting.current) goTo('/billiards/')
         else setRefusal('ended')
         break
       case 'error':
-        if (m.code !== 'replaced' && code === lastRoom.get()) lastRoom.clear()
+        if (m.code !== 'replaced' && code === eightBallOnline.last.get()) eightBallOnline.last.clear()
         setRefusal(m.code)
         break
     }
@@ -759,9 +760,9 @@ export default function EightBall() {
 
   useEffect(() => {
     if (vs !== 'online' || !code) return
-    const l = new RoomLink(
+    const l = new Link<FromRoom, ToRoom>(
+      eightBallOnline.api,
       code,
-      userId(),
       (m) => onRoom.current(m),
       (up) => {
         linkDown.current = !up
@@ -782,7 +783,7 @@ export default function EightBall() {
   useEffect(() => () => void (here.current = false), [])
   const quit = () => {
     quitting.current = true
-    lastRoom.clear()
+    eightBallOnline.last.clear()
     link.current?.send({ t: 'end' })
     window.setTimeout(() => here.current && goTo('/billiards/'), 1500)
   }
@@ -1032,7 +1033,7 @@ export default function EightBall() {
 
   return (
     <GameBase
-      dev={DEV}
+      dev={DEV_CONFIG}
       statusBelow={sideways ? undefined : row}
       // Online, before the game: the room's code and its link, to send to the other player.
       room={vs === 'online' && code && !started ? { code, link: `${location.origin}/billiards/eight-ball/?room=${code}` } : null}
@@ -1091,7 +1092,7 @@ export default function EightBall() {
               </div>
             </Pop>
           </div>
-          <TableCanvas
+          <EightBallCanvas
             mode={vs}
             names={names}
             held

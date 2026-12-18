@@ -73,8 +73,8 @@ const han = [...new Set(Object.values(sources).join('').match(/[\u3000-\u303f\u4
       for (const boot of [document.getElementById('boot')]) {
         // The icon stays until the page is whole; the bar is for the site's first load only.
         try {
-          if (sessionStorage.getItem('opened')) boot.querySelector('.boot-track').remove()
-          sessionStorage.setItem('opened', '1')
+          if (sessionStorage.getItem('games:opened')) boot.querySelector('.boot-track').remove()
+          sessionStorage.setItem('games:opened', '1')
         } catch {}
         const open = () => {
           boot.style.opacity = '0'
