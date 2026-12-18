@@ -66,6 +66,8 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
   const [picking, setPicking] = useState(() => new URLSearchParams(location.search).has('pick'))
   /** What this level brings in, still to be shown, one card at a time. */
   const [lessons, setLessons] = useState<Lesson[]>([])
+  /** What level `i` brings in, still to be shown (none, where the set shows no lessons). */
+  const lessonsAt = (i: number) => (course.hasLessons === false ? [] : lessonsFor(course, i))
   const [choosing, setChoosing] = useState(false)
   /**
    * The hints' card: asked for by the button with none left (its step worked out first: null if there is none from
@@ -109,7 +111,7 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
     const seconds = levels[now.current.level].seconds
     // (Not while a level is being chosen: the clock starts once the choice is made, or given up.)
     // (What it brings in shown once it is in, the way in not covered; the clock waits for it.)
-    const fresh = pickingNow.current ? [] : lessonsFor(course, now.current.level)
+    const fresh = pickingNow.current ? [] : lessonsAt(now.current.level)
     if (fresh.length) setLessons(fresh)
     deadline.current = seconds && !heldNow.current && !fresh.length ? performance.now() + seconds * 1000 : null
   }, [])
@@ -213,7 +215,7 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
         setShown(null)
         if (on) return
         // Given up: the level behind it goes on, after what it brings in, its clock started.
-        const fresh = lessonsFor(course, now.current.level)
+        const fresh = lessonsAt(now.current.level)
         setLessons(fresh)
         const seconds = levels[now.current.level].seconds
         if (!fresh.length && seconds && deadline.current === null) deadline.current = performance.now() + seconds * 1000
@@ -520,18 +522,22 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
             }}>
             购买提示
           </GlassMenuItem>
-          <GlassMenuItem value="showLessons" onSelect={showLessons}>
-            查看教学
-          </GlassMenuItem>
-          <GlassMenuItem
-            value="forgetLessons"
-            onSelect={() => {
-              forgetLessons()
-              teach(lessonsFor(course, now.current.level))
-            }}
-          >
-            重置教学
-          </GlassMenuItem>
+          {course.hasLessons !== false && (
+            <>
+              <GlassMenuItem value="showLessons" onSelect={showLessons}>
+                查看教学
+              </GlassMenuItem>
+              <GlassMenuItem
+                value="forgetLessons"
+                onSelect={() => {
+                  forgetLessons()
+                  teach(lessonsAt(now.current.level))
+                }}
+              >
+                重置教学
+              </GlassMenuItem>
+            </>
+          )}
         </>
       }
     >

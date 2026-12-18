@@ -24,6 +24,8 @@ export type Course = {
   turnFrom: number
   /** Whether the basics (sliding, dropping, turning the view) are known before its first level: else its first levels teach them. */
   isBasicsTaught: boolean
+  /** Whether its lessons are shown (none for a level made in the workshop); true if not given. */
+  hasLessons?: boolean
   /** Where its way back leads, and where it goes once its last level is passed. */
   back: string
   /** The folder its levels' break-ups are baked into (public/models/anycube/…), or none. */
