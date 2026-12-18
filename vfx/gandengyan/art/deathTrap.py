@@ -1,5 +1,5 @@
-"""绝命追击: a man running for his life down a wet alley at night, only his outline against the light, looking back over his
-shoulder, his last card in his hand; behind him the headlights of what hunts him through the haze, red and blue on the walls, and two cards flying after him."""
+"""绝命追击: a wet alley at night, empty: one last card dropped face up in a puddle; down the alley the headlights of what hunts
+whoever dropped it, through the haze, red and blue on the walls, and two cards flying toward it."""
 import math
 
 import numpy as np
@@ -18,35 +18,12 @@ def build(bpy, kit):
     sc.frame_start, sc.frame_end = 0, 2
     sc.render.use_motion_blur, sc.render.motion_blur_shutter = True, 0.5
 
-    # The man: mid-stride toward us, leaning into it, his head turned back to what is behind.
-    p = L.Person(L.MAN, skin='young_african_male', clothes=('male_casualsuit03', 'shoes02'), hair='short04')
-    p.limb('L', (0.06, -0.62, -0.78), (0.0, 0.25, -1), 'leg')
-    p.limb('R', (-0.05, 0.42, -0.9), (0.0, 0.92, -0.38), 'leg')
-    p.limb('L', (0.18, 0.45, -0.87), (0.05, -0.55, -0.55))
-    p.limb('R', (-0.15, -0.55, -0.8), (-0.12, -0.65, 0.55))
-    p.bend(forward=18, turn=-22)
-    p.look(turn=80, down=-4)
-    p.fist('L', 0.6)
-    p.fist('R', 0.85)
-    dark = kit.Mat('in shadow')
-    dark.stuff((0.006, 0.006, 0.007), 0.6)
-    objs = p.make('runner', at=(0, 0, 0), lean=Matrix.Rotation(0.28, 4, 'X'),
-                  mats={k: dark.mat for k in ('male_casualsuit03', 'shoes02', 'skin', 'hair', 'eyes', 'eyebrows', 'eyelashes')})
-    dz = -float(p.posed_at[:, 2].min()) 
-    for o in objs.values():
-        for fr in (0, 2):
-            o.location = (0, (fr - 1) * -0.10, dz)
-            o.keyframe_insert('location', frame=fr)
-    # (his last card, held in his left hand as he runs)
-    w = Vector(p.where('wrist.L', 'tail')) + Vector((0, 0, dz))
-    c = L.card('s1', 0.02, 0.0, size=0.40)
-    L.aim(c, w + Vector((0.01, -0.03, -0.02)), Vector((0.6, -1, 0.1)), spin=1.2)
-    for fr in (0, 2):
-        c.location.y = w.y - 0.03 + (fr - 1) * -0.10
-        c.keyframe_insert('location', frame=fr)
-    # Two cards flying after him, in the light.
-    for i, (face, at) in enumerate((('h2', (0.50, 1.1, 1.55)), ('d2', (-0.62, 1.5, 1.85)))):
-        k = L.card(face, 0.03, 0.0, size=0.62)
+    # The last card, dropped as whoever held it ran: lying face up in a puddle in the foreground.
+    c = L.card('s1', 0.0, 0.0, size=1.6)
+    L.aim(c, Vector((0.08, -0.95, 0.004)), Vector((0, 0, 1)), spin=2.9)
+    # Two cards flying down the alley after it, in the light.
+    for i, (face, at) in enumerate((('h2', (0.30, 0.6, 0.62)), ('d2', (-0.30, 1.4, 0.95)))):
+        k = L.card(face, 0.03, 0.0, size=1.1)
         k.rotation_mode = 'XYZ'
         for fr in (0, 2):
             k.location = (at[0], at[1] + (fr - 1) * -0.14, at[2] + (fr - 1) * 0.01)
@@ -92,7 +69,6 @@ def build(bpy, kit):
     L.unseen(kit.lamp((-1.1, 10.0, 2.2), (-1.4, 4, 1.5), 900, 0.3, (1.0, 0.05, 0.05), 'POINT', name='red'))
     L.unseen(kit.lamp((1.1, 10.0, 2.2), (1.4, 4, 1.5), 900, 0.3, (0.1, 0.25, 1.0), 'POINT', name='blue'))
     L.haze((0, 5, 2.5), (3.2, 14, 5), 0.008, (0.8, 0.85, 0.95), 0.75, 0.01, 0.7)
-    # (nothing lights him from before: he is only his outline against them)
-    L.unseen(kit.lamp((0.3, -2.2, 3.2), (0, 0, 0.0), 12, 0.4, (0.55, 0.68, 1.0), name='street light', in_air=False))
+    L.unseen(kit.lamp((0.3, -1.6, 2.6), (0.08, -0.95, 0.0), 30, 0.4, (0.55, 0.68, 1.0), name='street light', in_air=False))
     L.specks(160, (-1.3, -1.0, 0.1), (1.3, 8.0, 3.0), (0.8, 0.85, 0.95), 2, size=(0.0006, 0.0014), seed=4, stretch=(6, 14))
-    kit.camera((0.55, -3.3, 0.55), (0.05, 0.4, 1.05), lens=32, fstop=2.8, focus=(0, -0.1, 1.2))
+    kit.camera((0.3, -1.75, 0.22), (0.0, 1.2, 0.6), lens=30, fstop=2.8, focus=(0.08, -0.95, 0.0))
