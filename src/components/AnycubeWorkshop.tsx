@@ -82,7 +82,8 @@ export default function AnycubeWorkshop() {
   return (
     <GameBase inGame={null} top={{ upright: sortSelect, sideways: sortMenu }} bottom={{ upright: edit, sideways: edit }}>
       <div className="relative h-dvh overflow-hidden bg-black">
-        <div className="absolute inset-x-0 top-[calc(var(--bar)+8px)] bottom-[calc(var(--foot,0px)+8px)] overflow-y-auto px-[max(4vw,16px)] landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(var(--end)+8px)] landscape-phone:bottom-[max(8px,env(safe-area-inset-bottom))] landscape-phone:left-[calc(var(--side)+8px)]">
+        {/* (The list runs on under the bars, seen through their glass, not cut off at their edges.) */}
+        <div className="absolute inset-0 overflow-y-auto px-[max(4vw,16px)] pt-[calc(var(--bar)+8px)] pb-[calc(var(--foot,0px)+8px)] landscape-phone:pr-[calc(var(--end)+8px)] landscape-phone:pl-[calc(var(--side)+8px)] landscape-phone:pt-[max(8px,env(safe-area-inset-top))] landscape-phone:pb-[max(8px,env(safe-area-inset-bottom))]">
           <ul className="mx-auto flex max-w-xl flex-col gap-2 py-1">
             {levels?.map((l) => (
               <li key={l.id} className="flex items-center gap-2">
