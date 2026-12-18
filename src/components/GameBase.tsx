@@ -3,16 +3,11 @@ import { ArrowLeft01Icon, Settings01Icon, Share03Icon } from '@hugeicons/core-fr
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { BarBack, BarEnd, BarMiddle, BarStart } from '@/components/Bar'
-import { rename, signOut, useAccount } from '@/components/account'
+import { signOut, useAccount } from '@/components/account'
 import DevPanel from '@/components/DevPanel'
-import { GlassButton } from '@/components/liquid-glass'
-import { followGlass } from '@/components/liquid-glass/glass-layer'
-import { GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger } from '@/components/liquid-glass/glass-dropdown-menu'
-import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
-import { GlassInput } from '@/components/liquid-glass/glass-input'
-import { GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuItem, GlassMenuLabel, GlassMenuSeparator, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
-import { GlassToast, GlassToaster, GlassToastTitle } from '@/components/liquid-glass/glass-toast'
+import { GlassButton, followGlass, GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger, GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuItem, GlassMenuLabel, GlassMenuSeparator, GlassMenuTrigger, GlassToast, GlassToaster, GlassToastTitle } from '@/components/kit'
 import { useLandscapePhone, useNarrow } from '@/components/layout'
+import Rename from '@/components/Rename'
 import { go, SCREENS, screenOf } from '@/components/nav'
 import { share } from '@/components/share'
 import { useCoarse } from '@/components/useCoarse'
@@ -21,7 +16,6 @@ import { TILT_ENABLED, useTilt } from '@/components/useTilt'
 import { DEV_PANEL } from '@/game/devTools'
 import { renderingTuning } from '@/game/rendering'
 import type { DevConfig } from '@/game/tunable'
-import { ACCENT } from '@/components/accent'
 
 
 /** Between the game's top row and the status under it (px). */
@@ -343,54 +337,5 @@ function SettingsMenu({ music, onCover, children }: { music: boolean; onCover?: 
         />
       )}
     </>
-  )
-}
-
-/** A new name for the account, as the sign-in asks for one (1 to 12 characters; the server says). */
-function Rename({ open, name, onOpen, onClose }: { open: boolean; name: string; onOpen: () => void; onClose: () => void }) {
-  const [value, setValue] = useState(name)
-  const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
-  useEffect(() => {
-    if (!open) return
-    setValue(name)
-    setFailed(false)
-    onOpen()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open])
-  const save = async () => {
-    setBusy(true)
-    const ok = await rename(value).catch(() => false)
-    setBusy(false)
-    if (ok) onClose()
-    else setFailed(true)
-  }
-  return (
-    <GlassDialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
-      <GlassDialogContent className="w-[min(92vw,380px)]">
-        <GlassDialogTitle>修改昵称</GlassDialogTitle>
-        {failed && <GlassDialogDescription className="text-red-600 dark:text-red-400">昵称需为 1 至 12 个字</GlassDialogDescription>}
-        <form
-          onSubmit={(e) => {
-            e.preventDefault()
-            void save()
-          }}
-        >
-          <GlassInput size="lg" className="w-full" placeholder="昵称" maxLength={12} autoComplete="nickname" value={value} onValueChange={(v) => setValue(String(v ?? ''))} clearLabel="清除" />
-        </form>
-        <GlassDialogFooter>
-          <GlassDialogClose disabled={busy}>取消</GlassDialogClose>
-          <GlassButton
-            size="md"
-            material="tinted"
-            className={ACCENT}
-            disabled={busy || !value.trim() || value.trim() === name}
-            onClick={() => void save()}
-          >
-            保存
-          </GlassButton>
-        </GlassDialogFooter>
-      </GlassDialogContent>
-    </GlassDialog>
   )
 }

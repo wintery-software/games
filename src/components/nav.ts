@@ -16,6 +16,7 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   '/': { title: 'Games', color: '#040303' },
   '/billiards/': { title: '台球 · Games', name: '台球', parent: '/', color: '#040303' },
   '/cards/': { title: '棋牌 · Games', name: '棋牌', parent: '/', color: '#040303' },
+  '/settings/': { title: '设置 · Games', name: '设置', parent: '/', color: '#040303' },
   // (Its bar holds the two players in the middle instead.)
   '/billiards/eight-ball/': { title: '中式八球 · Games', parent: '/billiards/', game: true, color: '#040303' },
   // The card room's wall.
