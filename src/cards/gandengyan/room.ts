@@ -26,7 +26,7 @@ import type { HandAt } from './ice'
 import { HAND_OVER, flyAt, smooth, styleOf, type Flight } from './flight'
 import { Burning, type Burnt } from './burn'
 import { leanOf } from './storm'
-import { MINIONS, MINION_ART, RARITY_INK, SKILL_FACES } from './art'
+import { MINIONS, MINION_ART, RARITY_INK, SKILL_FACES, photosLoaded } from './art'
 import { HEALTH_AT, Tokens } from './tokens'
 import { CARD_T, FaceLayers, FaceLayersMaterial, backMaterial, buildFloor, cardGeometry, edgeMaterial, warmFaceLayers } from '../props'
 import { cardRoomRenderer, inCasino } from '../casino'
@@ -402,7 +402,7 @@ export class GandengyanRoom {
     this.cardGeo = cardGeometry()
     // Turned about the card's middle (its thickness), so a flip keeps it in place.
     this.cardGeo.translate(0, -CARD_T / 2, 0)
-    this.layers = new FaceLayers(this.gl, [...SKILL_FACES, ...MINION_ART])
+    this.layers = new FaceLayers(this.gl, [...SKILL_FACES, ...MINION_ART], photosLoaded())
     const back = this.layers.layerOf(null)
     const geo = this.faceGeometry(DECK_SIZE, back)
     this.faceLayer = geo.getAttribute('faceLayer') as THREE.InstancedBufferAttribute
@@ -1706,6 +1706,9 @@ export class GandengyanRoom {
     void compileFor(this.gl, this.scene, this.camera, this.post.target).then(done, done)
     // The court cards' and the jokers' pictures come a moment later (see art.ts): the table drawn again once they have.
     void courtsLoaded().then(() => {
+      this.dirty = true
+    })
+    void photosLoaded().then(() => {
       this.dirty = true
     })
     const loop = (now: number) => {
