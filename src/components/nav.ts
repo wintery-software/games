@@ -16,6 +16,7 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   '/': { title: 'Games', color: '#040303' },
   '/billiards/': { title: '台球 · Games', name: '台球', parent: '/', color: '#040303' },
   '/cards/': { title: '棋牌 · Games', name: '棋牌', parent: '/', color: '#040303' },
+  '/puzzles/': { title: '解谜 · Games', name: '解谜', parent: '/', color: '#040303' },
   // (Its bar holds the two players in the middle instead.)
   '/billiards/eight-ball/': { title: '中式八球 · Games', parent: '/billiards/', game: true, color: '#040303' },
   // The card room's wall.
@@ -24,6 +25,8 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   '/cards/gandengyan/': { title: '干瞪眼 · Games', name: '干瞪眼', parent: '/cards/', game: true, color: '#040303' },
   // On the dev server only (CardRoomMenu.tsx).
   '/cards/gandengyan/manager/': { title: '卡牌管理器 · Games', name: '卡牌管理器', parent: '/cards/', color: '#040303' },
+  // (Its bar holds the level in the middle instead.)
+  '/puzzles/anycube/': { title: 'anycube · Games', parent: '/puzzles/', game: true, color: '#040303' },
 }
 
 /** The screen's path for a path written with or without its last slash, or null if it is none of the site's. */

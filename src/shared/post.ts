@@ -8,7 +8,8 @@
 //     along an edge, and they crawl as the camera leans)
 //   → ambient occlusion: light the room cannot reach into a ball's contact or a cushion's foot, worked
 //     out at half the picture's width and height (it is soft: a quarter of the work, the same look)
-//   → bloom: a lens's glow round what is brighter than the screen can show
+//   → bloom: a lens's glow round what is brighter than the screen can show (worked out at half the picture's
+//     width and height; put in by the last pass)
 //   → while the camera moves, a faint smear along its way (see CAMERA_SMEAR): what moves on the table
 //     smears by itself, its own copies drawn along its way (room.ts, stage.ts)
 //   → one pass onto the page, each pixel read once: the occlusion put in, tone mapping and sRGB (with the
@@ -90,6 +91,9 @@ const grade = {
     tDiffuse: { value: null },
     // The ambient occlusion (GTAOPass's, denoised), at half the size, and whether there is one.
     tOcclusion: { value: null },
+    // The bloom's light, to be added to the picture's (and whether there is any).
+    tBloom: { value: null },
+    bloomed: { value: 0 },
     occlusion: { value: 0 },
     // The scene's depth (the occlusion's, half size), and while the camera moves, from a pixel's place
     // now to where the shutter saw it open: the picture's place to the world's, the world's to the
@@ -113,6 +117,15 @@ const grade = {
     noise: { value: 0 },
     // The frame the camera is on (whole numbers, FPS a second): the noise is new at each.
     frame: { value: 0 },
+    // A veil of big pixels over the picture (see Post.setVeil): how far on (-1: none), whether going down, its cells' side in device pixels.
+    veil: { value: -1 },
+    veilDown: { value: 1 },
+    veilCell: { value: 24 },
+    // The order the veil's columns go in (each its place, 0 to 1, see Post.setVeil), how many there are, and how much of
+    // the way one takes to come down.
+    veilOrder: { value: null as THREE.Texture | null },
+    veilCols: { value: 1 },
+    veilFall: { value: 1 },
   },
   vertexShader: /* glsl */ `
     precision highp float;
@@ -130,6 +143,8 @@ const grade = {
     uniform sampler2D tDiffuse;
     uniform sampler2D tOcclusion;
     uniform float occlusion;
+    uniform sampler2D tBloom;
+    uniform float bloomed;
     uniform sampler2D tDepth;
     uniform mat4 unproject;
     uniform mat4 reproject;
@@ -144,6 +159,12 @@ const grade = {
     uniform float lift;
     uniform float noise;
     uniform float frame;
+    uniform float veil;
+    uniform float veilDown;
+    uniform float veilCell;
+    uniform sampler2D veilOrder;
+    uniform float veilCols;
+    uniform float veilFall;
     varying vec2 vUv;
     #include <tonemapping_pars_fragment>
     #include <colorspace_pars_fragment>
@@ -153,9 +174,9 @@ const grade = {
     vec3 display( vec3 light ) {
       return sRGBTransferOETF( vec4( CustomToneMapping( light ), 1.0 ) ).rgb;
     }
-    // The same at uv, with the occlusion over it.
-    vec3 shown( vec2 uv, float ao ) {
-      return display( texture2D( tDiffuse, uv ).rgb * ao );
+    // The same at uv, with the bloom's light and the occlusion over it.
+    vec3 shown( vec2 uv, float ao, vec3 glow ) {
+      return display( ( texture2D( tDiffuse, uv ).rgb + glow ) * ao );
     }
     // How far the pixel at uv went while the shutter was open, the camera moving (in the picture's 0 to 1).
     vec2 smear( vec2 uv ) {
@@ -168,38 +189,63 @@ const grade = {
       return l > ${MAX_SMEAR.toFixed(4)} ? v * ( ${MAX_SMEAR.toFixed(4)} / l ) : v;
     }
     void main() {
+      // Under the veil (if there is one): a cell of it black, or the picture in one big pixel, its middle's.
+      vec2 at = vUv;
+      bool black = false;
+      if ( veil >= 0.0 ) {
+        vec2 full = 1.0 / texel;
+        vec2 px = vUv * full;
+        float rows = ceil( full.y / veilCell );
+        float col = floor( px.x / veilCell );
+        float row = floor( ( full.y - px.y ) / veilCell );
+        // (Its place along the way the veil goes: from the top going down, from the bottom coming back. The columns go
+        // left to right, each a little early or late, one still coming down, or back, as the next begins.)
+        float along = veilDown > 0.5 ? row : rows - 1.0 - row;
+        float start = texture2D( veilOrder, vec2( ( col + 0.5 ) / veilCols, 0.5 ) ).r * ( 1.0 - veilFall );
+        float t = clamp( ( veil - start ) / veilFall, 0.0, 1.0 );
+        float f = clamp( ( t * ( rows + 5.0 ) - along ) / 5.0, 0.0, 1.0 );
+        if ( veilDown < 0.5 ) f = 1.0 - f;
+        if ( f >= 0.6 ) black = true;
+        else if ( f > 0.0 ) at = vec2( ( col + 0.5 ) * veilCell, full.y - ( row + 0.5 ) * veilCell ) * texel;
+      }
       // Soft, and at half the size: one read for the pixel and the taps round it.
-      float ao = occlusion > 0.0 ? mix( 1.0, texture2D( tOcclusion, vUv ).r, occlusion ) : 1.0;
-      vec2 d = ( vUv - 0.5 ) * 2.0 * shape;
+      float ao = occlusion > 0.0 ? mix( 1.0, texture2D( tOcclusion, at ).r, occlusion ) : 1.0;
+      // (Softer still: the same for the taps round it.)
+      vec3 glow = bloomed > 0.5 ? texture2D( tBloom, at ).rgb : vec3( 0.0 );
+      vec2 d = ( at - 0.5 ) * 2.0 * shape;
       float r = length( d );
       // The lens bends red a little less than blue: towards the corners they part.
-      vec2 shift = ( vUv - 0.5 ) * r * r * fringe;
+      vec2 shift = ( at - 0.5 ) * r * r * fringe;
       vec3 c;
-      vec2 v = motion > 0.0 ? smear( vUv ) : vec2( 0.0 );
+      vec2 v = motion > 0.0 ? smear( at ) : vec2( 0.0 );
       bool smeared = length( v / texel ) > 1.0;
       if ( smeared ) {
         // The light along the pixel's way while the shutter was open, averaged as film adds it up.
         vec3 sum = vec3( 0.0 );
-        for ( int i = 0; i < ${SMEAR_TAPS}; i++ ) sum += texture2D( tDiffuse, vUv + v * ( ( float( i ) + 0.5 ) / ${SMEAR_TAPS}.0 - 0.5 ) ).rgb;
-        c = display( sum / ${SMEAR_TAPS}.0 * ao );
-      } else c = shown( vUv, ao );
+        for ( int i = 0; i < ${SMEAR_TAPS}; i++ ) sum += texture2D( tDiffuse, at + v * ( ( float( i ) + 0.5 ) / ${SMEAR_TAPS}.0 - 0.5 ) ).rgb;
+        c = display( ( sum / ${SMEAR_TAPS}.0 + glow ) * ao );
+      } else c = shown( at, ao, glow );
       if ( fringe > 0.0 && !smeared ) {
-        c.r = shown( vUv + shift, ao ).r;
-        c.b = shown( vUv - shift, ao ).b;
+        c.r = shown( at + shift, ao, glow ).r;
+        c.b = shown( at - shift, ao, glow ).b;
       }
       // The camera's edge enhancement: what differs from round it, more so.
       if ( sharpen > 0.0 ) {
-        vec3 round = ( shown( vUv + vec2( texel.x * 1.5, 0.0 ), ao ) + shown( vUv - vec2( texel.x * 1.5, 0.0 ), ao )
-          + shown( vUv + vec2( 0.0, texel.y * 1.5 ), ao ) + shown( vUv - vec2( 0.0, texel.y * 1.5 ), ao ) ) * 0.25;
+        vec3 round = ( shown( at + vec2( texel.x * 1.5, 0.0 ), ao, glow ) + shown( at - vec2( texel.x * 1.5, 0.0 ), ao, glow )
+          + shown( at + vec2( 0.0, texel.y * 1.5 ), ao, glow ) + shown( at - vec2( 0.0, texel.y * 1.5 ), ao, glow ) ) * 0.25;
         c = max( c + ( c - round ) * sharpen, 0.0 );
       }
       // A security camera's colour, a hair green; then the film both rooms are shot on (film.ts).
       c *= mix( vec3( 1.0 ), vec3( 0.96, 1.0, 0.99 ), tint );
       c = filmGrade( c, split, saturation, lift );
       c = filmGrain( c, floor( vUv / texel ), frame, noise );
-      gl_FragColor = vec4( c, 1.0 );
+      // (Black under the veil: set last, so that no read of the picture is skipped by a branch.)
+      gl_FragColor = vec4( black ? vec3( 0.0 ) : c, 1.0 );
     }`,
 }
+
+/** How early to how late a column of the veil may come, of all the columns' time: the same on a wide picture as on a narrow one (see Post.setVeil). */
+const VEIL_JITTER = 0.12
 
 /** A shape with up to this many corners is placed on the picture by each of them (see Post.onPicture); one with more, by the box round it. */
 const SHAPE_CORNERS = 20000
@@ -224,6 +270,9 @@ export class Post {
   /** The camera as the last picture saw it (world to clip), and when (ms; 0: none yet). */
   private seen = new THREE.Matrix4()
   private seenAt = 0
+  /** The veil's order of columns (see setVeil), and what it was made for. */
+  private veilOrder: THREE.DataTexture | null = null
+  private veilKey = ''
   /** Whether the ambient occlusion is on (worked out again only when what it sees changed: see layout). */
   private occluded = true
   /**
@@ -233,6 +282,8 @@ export class Post {
    * again for it: the last one is still in its buffer. (The shadows go by castersMoved, the same way.)
    */
   private layout: number[] = []
+  // (A mesh with `userData.isOutsideShading` moves without the occlusion or the shadows being worked out again
+  // for it: something small or turning on itself, whose motion changes neither, such as bits of light.)
   /** The occlusion is to be worked out again, whatever the layout (a new size or setting). */
   private stale = true
   /** The camera's frame the picture last went out at (see present). */
@@ -327,6 +378,13 @@ export class Post {
       })(),
     )
     this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0, 0, 0)
+    // Its light is only worked out here; the grade adds it to the picture (as the occlusion: no pass over the whole
+    // picture to do that, its four samples a pixel read back, written and resolved again, on a phone the dearest of all).
+    const quad = (this.bloom as unknown as { _fsQuad: FullScreenQuad })._fsQuad
+    const draw = quad.render.bind(quad)
+    quad.render = (to) => {
+      if (quad.material !== this.bloom.blendMaterial) draw(to)
+    }
     this.composer.addPass(this.bloom)
     this.gradeMat = new THREE.RawShaderMaterial({
       ...grade,
@@ -432,6 +490,39 @@ export class Post {
   }
 
   /** The scene's picture, made again, then sent out. */
+  /**
+   * A veil of big pixels over the picture, `k` of the way on (null: none): going down (`isDown`), from the top its
+   * rows turn to big pixels, then black; coming back, from the bottom the other way. `cellPx`: a cell's side, in
+   * device pixels.
+   */
+  /** The camera cut to somewhere else: the next picture not smeared as if it had moved there. */
+  cut() {
+    this.seenAt = 0
+  }
+
+  setVeil(k: number | null, isDown = true, cellPx = 24, fall = 1) {
+    const g = this.gradeMat.uniforms
+    g.veil.value = k === null ? -1 : k
+    g.veilDown.value = isDown ? 1 : 0
+    g.veilCell.value = Math.max(1, cellPx)
+    g.veilFall.value = Math.min(1, Math.max(0.001, fall))
+    // Each column's place in the veil's order, 0 first to 1 last: from left to right, each a little early or late at
+    // random (a fresh draw for each veil, going down and coming back).
+    const cols = Math.max(1, Math.ceil(1 / g.texel.value.x / g.veilCell.value))
+    const key = `${cols}:${isDown}`
+    if (k !== null && key !== this.veilKey) {
+      this.veilKey = key
+      const place = new Float32Array(cols)
+      for (let i = 0; i < cols; i++) place[i] = cols > 1 ? Math.min(1, Math.max(0, i / (cols - 1) + (Math.random() - 0.5) * VEIL_JITTER)) : 0
+      this.veilOrder?.dispose()
+      this.veilOrder = new THREE.DataTexture(place, cols, 1, THREE.RedFormat, THREE.FloatType)
+      this.veilOrder.needsUpdate = true
+      g.veilOrder.value = this.veilOrder
+      g.veilCols.value = cols
+    }
+    if (k === null) this.veilKey = ''
+  }
+
   render() {
     if (this.time) this.time('frame', () => this.draw())
     else this.draw()
@@ -735,13 +826,15 @@ export class Post {
     all(this.camera.projectionMatrix.elements)
     this.scene.traverseVisible((o) => {
       const m = o as THREE.Mesh
-      if (!m.isMesh) return
+      if (!m.isMesh || o.userData.isOutsideShading) return
       put(m.id)
       const geo = m.geometry
       put(geo.id)
       put((geo.attributes.position as THREE.BufferAttribute | undefined)?.version ?? 0)
       put(geo.drawRange.start)
       put(geo.drawRange.count)
+      // (What its bones move: it says so itself.)
+      put(o.userData.version ?? 0)
       all(m.matrixWorld.elements)
       const i = m as THREE.InstancedMesh
       if (i.isInstancedMesh) all(i.instanceMatrix.array, i.count * 16)
@@ -766,7 +859,7 @@ export class Post {
     const now = new Map<number, Caster>()
     let missing = false
     this.scene.traverseVisible((o) => {
-      if (!o.castShadow) return
+      if (!o.castShadow || o.userData.isOutsideShading) return
       const light = o as THREE.Light & { shadow?: THREE.LightShadow }
       if (light.isLight) {
         const k: number[] = [...o.matrixWorld.elements]
@@ -783,7 +876,7 @@ export class Post {
       }
       const m = o as THREE.Mesh
       const k: number[] = [...o.matrixWorld.elements]
-      if (m.geometry) k.push(m.geometry.id, (m.geometry.attributes.position as THREE.BufferAttribute | undefined)?.version ?? 0, m.geometry.drawRange.start, m.geometry.drawRange.count)
+      if (m.geometry) k.push(m.geometry.id, (m.geometry.attributes.position as THREE.BufferAttribute | undefined)?.version ?? 0, m.geometry.drawRange.start, m.geometry.drawRange.count, o.userData.version ?? 0)
       for (const mat of Array.isArray(m.material) ? m.material : m.material ? [m.material] : []) k.push(mat.id, mat.version, mat.visible ? 1 : 0, mat.side)
       // (Each instance where it is: an instanced mesh's matrices are often sent again unchanged.)
       const inst = o as THREE.InstancedMesh
@@ -906,6 +999,8 @@ export class Post {
     g.tDiffuse.value = this.composer.readBuffer.texture
     g.tOcclusion.value = this.ao.pdRenderTarget.texture
     g.occlusion.value = this.occluded ? this.shade : 0
+    g.tBloom.value = this.bloom.renderTargetsHorizontal[0].texture
+    g.bloomed.value = this.bloom.enabled ? 1 : 0
     g.toneMappingExposure.value = this.gl.toneMappingExposure
     g.frame.value = this.sent % 1000
     const glass = this.glass
