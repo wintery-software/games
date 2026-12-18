@@ -1188,7 +1188,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
         line(g, [x + 1.9, 23.8, x + 1, 26, x + 2.2, 28.4, x + 1.2, 32.2], 0.45, '#0b1020')
       })
   },
-  // 连号诅咒: a run of cards bound one to the next in chains, a padlock on them.
+  // 连号钞票: a run of cards bound one to the next in chains, a padlock on them.
   runCurse(g) {
     glow(g, 21.5, 18, 18, '#7e22ce', 0.45)
     ;['5', '6', '7', '8', '9'].forEach((n, i) => {

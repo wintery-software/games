@@ -1,4 +1,4 @@
-"""连号诅咒: a run of playing cards, ten to ace, held fanned and bound one to the next in chains, a padlock on them."""
+"""连号钞票: a run of playing cards, ten to ace, held fanned and bound one to the next in chains, a padlock on them."""
 import math
 
 import numpy as np
