@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowDownBigIcon, ArrowUpBigIcon, BlackHole01Icon, FileAddIcon, Folder01Icon, PlayIcon, Redo02Icon, SmileIcon, SquareIcon, Undo02Icon } from '@hugeicons/core-free-icons'
+import { ArrowDownBigIcon, ArrowUpBigIcon, BlackHole01Icon, Delete02Icon, FileAddIcon, Folder01Icon, PlayIcon, Redo02Icon, SmileIcon, SquareIcon, Undo02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
@@ -187,6 +187,7 @@ export default function AnycubeWorkshopEditor() {
     return () => mo.disconnect()
   }, [sideways, wide, cellPx])
 
+  type Act = { label: string; icon: IconSvgElement; tone?: string; disabled: boolean; onClick: () => void }
   const cell = draft.cells[picked]
   const setHeight = (h: number) => change(setCell(draft, picked, { h, t: h < 0 ? '.' : cell.t }))
   const setTile = (t: TileChar) => change(setCell(draft, picked, { h: Math.max(0, cell.h), t }))
@@ -227,11 +228,14 @@ export default function AnycubeWorkshopEditor() {
     notify('id' in r ? '已发布到创意工坊' : r.error === 'many' ? '发布的关卡已达上限' : '发布失败')
   }
 
-  const lower = { label: '降低一层', icon: ArrowDownBigIcon, disabled: cell.h < 0, onClick: () => setHeight(cell.h - 1) }
+  // (At the ground, a step lower takes the column away: a red bin, not an arrow.)
+  const lower: Act =
+    cell.h === 0
+      ? { label: '移除岩柱', icon: Delete02Icon, tone: 'text-red-600 in-data-[glass-tone=dark]:text-red-400', disabled: false, onClick: () => setHeight(-1) }
+      : { label: '降低一层', icon: ArrowDownBigIcon, disabled: cell.h < 0, onClick: () => setHeight(cell.h - 1) }
   const higher = { label: '升高一层', icon: ArrowUpBigIcon, disabled: cell.h >= MAX_HEIGHT, onClick: () => setHeight(cell.h + 1) }
   const undoAct = { label: '撤销', icon: Undo02Icon, disabled: !past.current.length, onClick: undo }
   const redoAct = { label: '重做', icon: Redo02Icon, disabled: !future.current.length, onClick: redo }
-  type Act = { label: string; icon: IconSvgElement; disabled: boolean; onClick: () => void }
   // Held upright, a pair is one group in the bar at the foot; sideways, two round buttons in the column (a group is
   // wider than the column).
   const pair = (name: string, acts: Act[]) => ({
@@ -239,7 +243,7 @@ export default function AnycubeWorkshopEditor() {
       <GlassButtonGroup material="clear" size="lg" aria-label={name}>
         {acts.map((a) => (
           <GlassButtonGroupItem key={a.label} aria-label={a.label} disabled={a.disabled} onClick={a.onClick}>
-            <HugeiconsIcon icon={a.icon} />
+            <HugeiconsIcon icon={a.icon} className={a.tone} />
           </GlassButtonGroupItem>
         ))}
       </GlassButtonGroup>
@@ -247,7 +251,7 @@ export default function AnycubeWorkshopEditor() {
     sideways: (
       <div role="group" aria-label={name} className="flex flex-col gap-2">
         {acts.map((a) => (
-          <GlassButton key={a.label} size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={a.icon} />} aria-label={a.label} disabled={a.disabled} onClick={a.onClick} />
+          <GlassButton key={a.label} size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={a.icon} className={a.tone} />} aria-label={a.label} disabled={a.disabled} onClick={a.onClick} />
         ))}
       </div>
     ),
