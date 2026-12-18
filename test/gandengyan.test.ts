@@ -604,7 +604,7 @@ describe('the secrets', () => {
     expect(t.hands[1]).toHaveLength(1)
   })
 
-  test('绝命陷阱: a play that leaves one card', () => {
+  test('绝命追击: a play that leaves one card', () => {
     const t = tableOf(['5 9', '6 7', '3'], '10 J')
     withSecret(t, 2, 'deathTrap')
     play(t, 0, '5')

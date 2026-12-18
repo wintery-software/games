@@ -1,4 +1,4 @@
-"""绝命陷阱: a steel bear trap in the dead leaves, snapped shut on the last playing card."""
+"""绝命追击: a steel bear trap in the dead leaves, snapped shut on the last playing card."""
 import math
 
 import numpy as np

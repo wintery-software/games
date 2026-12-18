@@ -1076,7 +1076,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     spark(g, 25, 16, 2.6, WHITE)
     bean(g, 36, GROUND, 11, '#22d3ee', { eyes: 'shades', left: -30, right: 60 })
   },
-  // 绝命陷阱: a bear trap snaps shut on the last card in a hand.
+  // 绝命追击: a bear trap snaps shut on the last card in a hand.
   deathTrap(g) {
     glow(g, 21.5, 26, 14, BLOOD, 0.35)
     bean(g, 9, GROUND, 13, '#fbbf24', { eyes: 'cross', left: 40, right: 10 })
