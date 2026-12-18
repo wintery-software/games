@@ -35,7 +35,16 @@ export type Plan = {
   isLong?: boolean
   /** What it brings in for the first time: those it must not be passed without. */
   first?: Need[]
+  /** The board's outline, cut from the floor drawn (none: as drawn). */
+  shape?: Shape
 }
+
+/**
+ * A board's outline: a ring round a hole, a cross, a diamond, two halves with a gorge between them and a bridge or two
+ * over it, or stairs (the board rising a step at a time from one corner).
+ */
+export type Shape = 'ring' | 'cross' | 'diamond' | 'gorge' | 'stairs'
+export const SHAPES: readonly Shape[] = ['ring', 'cross', 'diamond', 'gorge', 'stairs']
 
 /** A level made: as a level is written, with its fewest moves. */
 export type Made = Level & { fewest: number }
@@ -81,7 +90,7 @@ type Drawn = { rows: string[]; tiles: string[] }
  * A board drawn at random: a floor at height 0, `tiers - 1` raised platforms on it, each a step up from what it
  * stands on, walls a step above the floor round them, gaps; then the tiles on it.
  */
-function draw({ r: { next: rng, int, pick } }: Maker, w: number, d: number, tiers: number, kinds: Need[]): Drawn {
+function draw({ r: { next: rng, int, pick } }: Maker, w: number, d: number, tiers: number, kinds: Need[], shape?: Shape): Drawn {
   const h = Array.from({ length: d }, () => Array<number>(w).fill(-1))
   const rect = (minW: number, minD: number, maxW: number, maxD: number, raise: boolean) => {
     const rw = int(minW, maxW)
@@ -93,6 +102,7 @@ function draw({ r: { next: rng, int, pick } }: Maker, w: number, d: number, tier
   rect(Math.ceil(w * 0.6), Math.ceil(d * 0.6), w, d, false)
   rect(2, 2, Math.ceil(w / 2), Math.ceil(d / 2), false)
   for (let t = 1; t < tiers; t++) rect(2, 2, Math.ceil(w * 0.6), Math.ceil(d * 0.6), true)
+  if (shape) cut(h, shape, int)
   const walls = 0.08 + rng() * 0.06
   const gaps = 0.03 + rng() * 0.04
   const floor = h.map((row) => [...row])
@@ -139,6 +149,37 @@ function draw({ r: { next: rng, int, pick } }: Maker, w: number, d: number, tier
     }
   }
   return { rows: h.map((row) => row.map((v) => (v < 0 ? '.' : String(v))).join('')), tiles: t.map((row) => row.join('')) }
+}
+
+/** The board's heights `h` cut to `shape` (Plan.shape). */
+function cut(h: number[][], shape: Shape, int: Random['int']) {
+  const d = h.length
+  const w = h[0].length
+  const [cx, cz] = [(w - 1) / 2, (d - 1) / 2]
+  const keep = (x: number, z: number, is: boolean) => {
+    if (!is) h[z][x] = -1
+  }
+  if (shape === 'ring') {
+    const [rx, rz] = [int(0, Math.max(0, Math.floor(w / 2) - 2)), int(0, Math.max(0, Math.floor(d / 2) - 2))]
+    for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) keep(x, z, Math.abs(x - cx) > rx + 0.5 || Math.abs(z - cz) > rz + 0.5)
+  } else if (shape === 'cross') {
+    const [bw, bd] = [int(1, Math.max(1, Math.ceil(w / 3))), int(1, Math.max(1, Math.ceil(d / 3)))]
+    for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) keep(x, z, Math.abs(x - cx) <= bw || Math.abs(z - cz) <= bd)
+  } else if (shape === 'diamond') {
+    const r = (w + d) / 4 + int(0, 1)
+    for (let z = 0; z < d; z++) for (let x = 0; x < w; x++) keep(x, z, Math.abs(x - cx) + Math.abs(z - cz) <= r)
+  } else if (shape === 'gorge') {
+    // (Across the longer way, a bridge or two left over it.)
+    const isAcross = w >= d
+    const [long, short] = isAcross ? [w, d] : [d, w]
+    const at = int(Math.floor(long / 3), Math.ceil((2 * long) / 3) - 1)
+    const bridges = new Set([int(0, short - 1), int(0, short - 1)])
+    for (let k = 0; k < short; k++) if (!bridges.has(k)) keep(isAcross ? at : k, isAcross ? k : at, false)
+  } else if (shape === 'stairs') {
+    const [sx, sz, every] = [int(0, 1), int(0, 1), int(2, 3)]
+    for (let z = 0; z < d; z++)
+      for (let x = 0; x < w; x++) if (h[z][x] >= 0) h[z][x] = Math.min(9, h[z][x] + Math.floor(((sx ? w - 1 - x : x) + (sz ? d - 1 - z : z)) / every))
+  }
 }
 
 /** A level as it is weighed: the level, how much it is liked, and what it asks (measure()). */
@@ -580,7 +621,7 @@ export function makeLevel(plan: Plan, { seed, seen = false, taken = new Set(), i
     const boardsMost = plan.isLong ? 1500 : 6000
     for (let boards = 0; boards < boardsMost && !(here && here.fewest >= plan.want[0] && boards >= 300) && !(plan.isLong && here && boards >= 150); boards++) {
       const size = plan.size
-      const board = draw(g, size + int(0, 1), size + int(-1, 0), plan.tiers, [...new Set([...plan.need, ...(isMixed && rng() < 0.5 ? [pick(['arrow', 'brake'] as const)] : [])])])
+      const board = draw(g, size + int(0, 1), size + int(-1, 0), plan.tiers, [...new Set([...plan.need, ...(isMixed && rng() < 0.5 ? [pick(['arrow', 'brake'] as const)] : [])])], plan.shape)
       const b = best(g, board, plan, plan.isLong ? 20 : 60)
       if (b && (!here || b.score > here.score)) here = b
       onProgress?.({ round, rounds: most, stage: 'draw', done: boards + 1, of: plan.isLong ? 150 : 300, fewest: here?.fewest ?? null })
