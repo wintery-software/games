@@ -3,7 +3,7 @@ import math
 
 import numpy as np
 
-LOOK = dict(exposure=0.1, bloom=0.06, saturation=0.92, vignette=0.6, look='AgX - High Contrast')
+LOOK = dict(exposure=0.2, bloom=0.08, saturation=0.92, vignette=0.45, look='AgX - High Contrast')
 MOON = (0.55, 0.68, 1.0)
 
 SHAPES = {
@@ -20,7 +20,7 @@ def build(bpy, kit):
     import lib_minions as lm
     from mathutils import Matrix, Vector
     rng = np.random.default_rng(12)
-    kit.world(0.01, (0.35, 0.42, 0.6))
+    kit.world(0.04, (0.35, 0.42, 0.6))
 
     b = kit.Body(SHAPES)
     # Down on one knee, leaning in, the knife low and forward in his right hand, the left hand on the stone.
@@ -143,8 +143,12 @@ def build(bpy, kit):
     wool = kit.Mat('wool')
     wp_ = wool.at('Object', 3.0)
     wear = wool.ramp(wool.noise(wool.at(), 6, 6, 0.6), 0.5, 0.75)
-    wool.stuff(wool.mix(wear, wool.mix(1.0, wool.scan('caban', 'diff', wp_), (0.05, 0.052, 0.055), 'MULTIPLY'), (0.025, 0.024, 0.023)), 0.95,
-               bump=wool.math('ADD', wool.scan('caban', 'disp', wp_), wool.math('MULTIPLY', wear, 0.4)), depth=0.004, Sheen_Weight=0.15, Sheen_Roughness=0.5)
+    # (the weave's own pattern, without its brown: a slate-grey cloth)
+    bw = wool.new('ShaderNodeRGBToBW')
+    wool.to(wool.scan('caban', 'diff', wp_), bw.inputs[0])
+    grey = wool.math('MULTIPLY', bw.outputs[0], 2.2)
+    wool.stuff(wool.mix(wear, wool.mix(1.0, grey, (0.085, 0.092, 0.10), 'MULTIPLY'), (0.035, 0.037, 0.04)), 0.95,
+               bump=wool.math('ADD', wool.scan('caban', 'disp', wp_), wool.math('MULTIPLY', wear, 0.4)), depth=0.004, Sheen_Weight=0.5, Sheen_Roughness=0.4, Sheen_Tint=(0.75, 0.82, 1.0))
     for name, co, f in (('cloak', cco, cf), ('hood', hco, hf)):
         o = kit.mesh(name, co, f, wool.mat)
         kit.finer(o, 1)
@@ -183,7 +187,8 @@ def build(bpy, kit):
         rot = Vector(along).rotation_difference(Vector(blade_dir)).to_matrix().to_4x4()
         o.matrix_world = Matrix.Translation(grip) @ rot @ Matrix.Rotation(math.radians(90), 4, Vector(along)) @ Matrix.Translation(-pivot) @ o.matrix_world
     # (A cold edge on it, to catch the eye.)
-    kit.lamp(tuple(grip + [-0.15, 0.65, 0.85]), tuple(grip), 80, 0.35, (0.85, 0.9, 1.0), name='edge', in_air=False)
+    edge = kit.lamp(tuple(grip + [-0.15, 0.65, 0.85]), tuple(grip), 80, 0.35, (0.85, 0.9, 1.0), name='edge', in_air=False)
+    edge.visible_camera = False
 
     # The stone: wet, old paving; the dark behind, and fog.
     bpy.ops.mesh.primitive_plane_add(size=12, location=(0, 2.0, 0))
@@ -191,14 +196,21 @@ def build(bpy, kit):
     fl = kit.Mat('floor')
     fp = fl.at('Object', 0.8)
     puddle = fl.ramp(fl.noise(fl.at(), 1.6, 6, 0.6), 0.42, 0.70)
-    fl.stuff(fl.mix(1.0, fl.scan('damaged_concrete_floor', 'diff', fp), (0.06, 0.06, 0.065), 'MULTIPLY'), fl.mix(puddle, fl.math('MULTIPLY', fl.scan('damaged_concrete_floor', 'rough', fp), 0.8), (0.25,) * 3),
+    fl.stuff(fl.mix(1.0, fl.scan('damaged_concrete_floor', 'diff', fp), (0.06, 0.06, 0.065), 'MULTIPLY'), fl.mix(puddle, fl.math('MULTIPLY', fl.scan('damaged_concrete_floor', 'rough', fp), 0.8), (0.08,) * 3),
              bump=fl.scan('damaged_concrete_floor', 'disp', fp), depth=0.006)
     floor.data.materials.append(fl.mat)
     kit.finer(floor, 5, True)
-    lm.haze('fog', (0, 2.0, 1.4), (7, 6, 3), 0.06, (0.6, 0.66, 0.78), scale=1.3, base=0.004)
+    lm.haze('fog', (0, 2.0, 1.4), (8, 7, 3.2), 0.05, (0.62, 0.68, 0.80), scale=1.3, base=0.005)
     lm.motes('rain', 500, (-1.6, -1.0, 0.0), (1.6, 2.5, 2.6), (0.0004, 0.0008), colour=(0.7, 0.75, 0.8), seed=3, stretch=30)
-    kit.lamp((0.6, 2.2, 4.2), (0, -0.2, 0.5), 300, 0.8, MOON, name='moon')
-    kit.lamp((-1.6, 0.8, 1.8), (0, 0, 0.7), 110, 0.4, MOON, name='rim')
-    kit.lamp((1.4, -1.6, 1.4), (0, -0.2, 0.7), 4, 1.2, (0.62, 0.70, 1.0), name='fill', in_air=False)
-    kit.lamp(tuple(mid + [0.25, -0.5, 0.05]), tuple(mid), 0.6, 0.05, MOON, name='glint', in_air=False)
-    kit.camera((1.20, -2.00, 0.88), (-0.05, -0.15, 0.62), lens=36, fstop=2.4, focus=mid + [0, -0.05, -0.05])
+    def unseen(o):
+        o.visible_camera = o.visible_glossy = False
+        return o
+    # (the moon low behind him, in the fog: the bright ground he stands out against)
+    unseen(kit.lamp((-1.9, 3.4, 1.9), (0.1, -0.4, 0.8), 1800, 1.5, MOON, name='moon'))
+    kit.lamp((0.6, 2.2, 4.2), (0, -0.2, 0.5), 200, 0.8, MOON, name='sky')
+    # (cold edges along his hood, his shoulders and his cloak, from behind on both sides)
+    unseen(kit.lamp((-1.5, 1.3, 2.1), (0, -0.1, 0.9), 520, 0.5, MOON, name='rim left'))
+    unseen(kit.lamp((1.3, 1.6, 1.9), (0, -0.1, 0.8), 420, 0.5, MOON, name='rim right'))
+    unseen(kit.lamp((1.6, -1.9, 1.6), (0, -0.2, 0.7), 16, 1.6, (0.62, 0.70, 1.0), name='fill', in_air=False))
+    kit.lamp(tuple(mid + [0.25, -0.5, 0.05]), tuple(mid), 1.2, 0.05, MOON, name='glint', in_air=False)
+    kit.camera((1.24, -2.06, 0.90), (-0.05, -0.15, 0.68), lens=33, fstop=2.4, focus=mid + [0, -0.05, -0.05])

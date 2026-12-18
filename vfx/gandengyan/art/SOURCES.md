@@ -27,19 +27,23 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
       textures:
         rough_linen        https://polyhaven.com/a/rough_linen        (wraith rags, puppet linen, stalker face wrap, scavenger canvas)
         velour_velvet      https://polyhaven.com/a/velour_velvet      (puppet stage curtain)
-        wood_planks_grey   https://polyhaven.com/a/wood_planks_grey   (puppet control bar and stage, scavenger floor and table, ironGuard shield wood)
+        wood_planks_grey   https://polyhaven.com/a/wood_planks_grey   (puppet control bar and stage, scavenger floor and table)
         damaged_concrete_floor https://polyhaven.com/a/damaged_concrete_floor (shadowWalker floor, stalker ground)
         fabric_leather_02  https://polyhaven.com/a/fabric_leather_02  (stalker leathers)
         caban              https://polyhaven.com/a/caban              (stalker cloak and hood, scavenger coat and hood)
-        brown_leather      https://polyhaven.com/a/brown_leather      (scavenger boots)
+        brown_leather      https://polyhaven.com/a/brown_leather      (scavenger boots, ironGuard gloves and arming coat)
         hessian_230        https://polyhaven.com/a/hessian_230        (scavenger sack)
         quarry_wall        https://polyhaven.com/a/quarry_wall        (echoGolem stone)
-        rocks_ground_05    https://polyhaven.com/a/rocks_ground_05    (echoGolem floor)
-        brown_mud_03       https://polyhaven.com/a/brown_mud_03       (ironGuard ground)
+        monastery_stone_floor https://polyhaven.com/a/monastery_stone_floor (ironGuard, echoGolem floors)
+        rock_wall_08       https://polyhaven.com/a/rock_wall_08       (ironGuard castle wall)
+        large_sandstone_blocks https://polyhaven.com/a/large_sandstone_blocks (echoGolem hall wall)
         asphalt_02         https://polyhaven.com/a/asphalt_02         (selfDestructMech street)
       models:
         ornate_medieval_dagger https://polyhaven.com/a/ornate_medieval_dagger (stalker's blade)
         old_gas_mask       https://polyhaven.com/a/old_gas_mask       (scavenger's mask)
+        kite_shield        https://polyhaven.com/a/kite_shield        (ironGuard's shield; by Ulan Cabanilla)
+      HDRIs:
+        approaching_storm  https://polyhaven.com/a/approaching_storm  (ironGuard sky light, seen only in the steel)
     
     The game's own card prints (assets/prints, made by prints.mjs from src/cards/art.ts) - the scavenger's cards.
     
