@@ -1,8 +1,5 @@
 import { useEffect, useState } from 'react'
 
-import { FingerPrintIcon, GoogleIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
-
 import { GlassButton } from '@/components/liquid-glass'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { GlassInput } from '@/components/liquid-glass/glass-input'
@@ -59,7 +56,7 @@ export default function SignIn({ open, google, dev, back, onCancel }: { open: bo
             }}
           >
             <GlassInput size="lg" className="w-full" placeholder="昵称" maxLength={12} autoComplete="nickname" value={name} onValueChange={(v) => setName(String(v ?? ''))} clearLabel="清除" />
-            <GlassButton size="lg" material="tinted" type="submit" className={`w-full ${ACCENT}`} icon={<HugeiconsIcon icon={FingerPrintIcon} />} disabled={busy || !name.trim()}>
+            <GlassButton size="lg" material="tinted" type="submit" className={`w-full ${ACCENT}`} disabled={busy || !name.trim()}>
               创建通行密钥
             </GlassButton>
             <GlassButton size="lg" material="clear" type="button" className="w-full" onClick={() => setMode('main')} disabled={busy}>
@@ -85,12 +82,12 @@ export default function SignIn({ open, google, dev, back, onCancel }: { open: bo
           </form>
         ) : (
           <div className="flex flex-col gap-3">
-            <GlassButton size="lg" material="tinted" className={`w-full ${ACCENT}`} icon={<HugeiconsIcon icon={FingerPrintIcon} />} onClick={() => void run(signInWithPasskey)} disabled={busy}>
+            <GlassButton size="lg" material="tinted" className={`w-full ${ACCENT}`} onClick={() => void run(signInWithPasskey)} disabled={busy}>
               使用通行密钥登录
             </GlassButton>
             {/* Only where the server has Google set up (its keys are the Worker's secrets: /api/me says). */}
             {google && (
-              <GlassButton size="lg" material="clear" className="w-full" icon={<HugeiconsIcon icon={GoogleIcon} />} onClick={() => signInWithGoogle(back)} disabled={busy}>
+              <GlassButton size="lg" material="clear" className="w-full" onClick={() => signInWithGoogle(back)} disabled={busy}>
                 使用 Google 登录
               </GlassButton>
             )}
