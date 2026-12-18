@@ -426,8 +426,8 @@ export function move(b: Board, at: number, dir: Direction, s: State = START_STAT
   }
 }
 
-/** A place in play: the cube's column and the board's state, as one key. */
-const keyOf = (b: Board, cell: number, s: State) => `${cell}|${s.view}|${s.flipped ? 1 : 0}|${[...s.fallen].sort((a, b) => a - b).join(',')}|${[...s.broken].sort((a, b) => a[0] - b[0]).join(';')}|${clock(b, s)}`
+/** A place in play: the cube's column and the board's state, as one key. (The view only where it makes ways: else no move goes otherwise for it.) */
+const keyOf = (b: Board, cell: number, s: State) => `${cell}|${b.isSeenOn ? s.view : 0}|${s.flipped ? 1 : 0}|${[...s.fallen].sort((a, b) => a - b).join(',')}|${[...s.broken].sort((a, b) => a[0] - b[0]).join(';')}|${clock(b, s)}`
 
 /** What of the moves made matters to what comes: how high the lava is and how far to its next step, or where the earthquakes are in their round. */
 function clock(b: Board, s: State) {
@@ -439,6 +439,8 @@ function clock(b: Board, s: State) {
 export type Action = Direction | 'left' | 'right'
 
 const ACTIONS: Action[] = [0, 1, 2, 3, 'left', 'right']
+/** The moves alone: where the view makes no ways, turning it changes nothing a move does. */
+const MOVES: Action[] = [0, 1, 2, 3]
 
 /** Where `a` from `cell` leads: a turn of the view goes nowhere, and is always taken. */
 export function act(b: Board, cell: number, a: Action, s: State): Move {
@@ -461,7 +463,7 @@ function explore(b: Board, from: number, s: State) {
     const k = queue[i]
     const node = nodes.get(k)!
     const out: string[] = []
-    for (const dir of ACTIONS) {
+    for (const dir of b.isSeenOn ? ACTIONS : MOVES) {
       const m = act(b, node.cell, dir, node.state)
       if (m.outcome === 'won') {
         winners.add(k)
