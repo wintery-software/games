@@ -18,8 +18,8 @@ export type Course = {
   key: string | null
   /** Where it was kept before, read too. */
   oldKey?: string
-  /** Its worlds in turn, each with how many of its levels are set in it (WORLDS' indices). */
-  chapters: { world: number; count: number }[]
+  /** Its worlds in turn, each with how many of its levels are set in it (WORLDS' indices, or a world of its own). */
+  chapters: { world: number | World; count: number }[]
   /** The first level (from 0) that the view can be turned on. */
   turnFrom: number
   /** Whether the basics (sliding, dropping, turning the view) are known before its first level: else its first levels teach them. */
@@ -83,7 +83,10 @@ export function chapterOf(c: Course, i: number) {
 }
 
 /** The world level `i` of `c` is set in. */
-export const worldIn = (c: Course, i: number): World => WORLDS[c.chapters[chapterOf(c, i).chapter]?.world ?? 0]
+export const worldIn = (c: Course, i: number): World => worldAt(c.chapters[chapterOf(c, i).chapter]?.world ?? 0)
+
+/** A chapter's world: one of WORLDS (by its index), or its own. */
+export const worldAt = (w: number | World): World => (typeof w === 'number' ? WORLDS[w] : w)
 
 /** The set being played, if it is none of COURSES (one made elsewhere: a workshop's level, a random world line). */
 let playing: { course: Course } | null = null

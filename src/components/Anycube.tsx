@@ -17,13 +17,12 @@ import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescripti
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { HINT_ITEM, HINT_PACKS, HINT_PRICE } from '@/puzzles/anycube/hint'
-import { ANYCUBE, type Course, chapterOf, setPlaying, worldIn } from '@/puzzles/anycube/courses'
+import { ANYCUBE, type Course, chapterOf, setPlaying, worldAt, worldIn } from '@/puzzles/anycube/courses'
 import { type Lesson, forgetLessons, learned, lessonsAgain, lessonsFor } from '@/puzzles/anycube/lessons'
 import { loadProgress, passed, reached } from '@/puzzles/anycube/levels'
 import { setSound } from '@/puzzles/anycube/sound'
 import type { Stage } from '@/puzzles/anycube/stage'
 import { anycubeTuning } from '@/puzzles/anycube/tuning'
-import { WORLDS } from '@/puzzles/anycube/worlds'
 import type { DevConfig } from '@/shared/tunable'
 
 // anycube: a head slid across a board of columns into a black hole (puzzles/anycube/game.ts). A stroke across the
@@ -231,7 +230,7 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
           <GlassSelect
             label="世界"
             className="mt-3 w-full [&>:first-child]:sr-only"
-            options={course.chapters.map((ch, c) => ({ value: String(c), label: WORLDS[ch.world].name }))}
+            options={course.chapters.map((ch, c) => ({ value: String(c), label: worldAt(ch.world).name }))}
             value={String(chapter)}
             onValueChange={(v) => v && setShown(Number(v))}
           />
