@@ -7,9 +7,9 @@ Every film in `src/cards/gandengyan/films` is made here, from nothing: no bought
 | 龙卷风 (混沌漩涡) | `tornado.py` | `tornado.blend` | `python3 vfx/gandengyan/film.py tornado --res 128 --samples 20 --crf 28` |
 | 陷阱！ (`src/cards/gandengyan/trap.webp`) | `trap.py` | `trap.blend` | the command at the top of `trap.py`, then `ffmpeg … -quality 90` to webp |
 | 召唤物落地的沙尘 | `dust.py` | `dust.blend` | `python3 vfx/gandengyan/film.py dust --crf 21` |
-| 冰冻的手牌 (冰霜新星: 结冰、碎裂) | `ice.py` | `ice.blend` | `python3 vfx/gandengyan/film.py ice --crf 26` |
-| 沿桌面窜过去的霜 (冰霜新星) | `rime.py` | `rime.blend` | `python3 vfx/gandengyan/film.py rime --crf 23` |
-| 冻住时的冷雾 (冰霜新星, 循环) | `chill.py` | `chill.blend` | `python3 vfx/gandengyan/film.py chill --crf 20` |
+| 冰冻的手牌 (急速冷冻: 结冰、碎裂) | `ice.py` | `ice.blend` | `python3 vfx/gandengyan/film.py ice --crf 26` |
+| 沿桌面窜过去的霜 (急速冷冻) | `rime.py` | `rime.blend` | `python3 vfx/gandengyan/film.py rime --crf 23` |
+| 冻住时的冷雾 (急速冷冻, 循环) | `chill.py` | `chill.blend` | `python3 vfx/gandengyan/film.py chill --crf 20` |
 | 全桌冰爆 (绝对零度) | `zero.py` | `zero.blend` | `python3 vfx/gandengyan/film.py zero --samples 32 --crf 28` |
 | 烧掉的牌 (献祭, 清道夫, 凡是弃置的手牌: 手里的、平放的各一段) | `burn.py` | `burn.blend` | `python3 vfx/gandengyan/film.py burn --crf 22` |
 | 电弧 (过载, 电磁脉冲: 桌面上的) | `arc.py` | `arc.blend` | `python3 vfx/gandengyan/film.py arc` |

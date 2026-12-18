@@ -644,7 +644,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     shape(g, [7.2, 10.8, 5, 16.2, 10.6, 14.6], '#67e8f9')
     for (const x of [3, 40]) line(g, [x, 6, x, 30], 0.3, '#67e8f955')
   },
-  // 冰霜新星: a bean frozen solid in a block of ice, frost spikes round it.
+  // 急速冷冻: a bean frozen solid in a block of ice, frost spikes round it.
   frostNova(g) {
     glow(g, 21.5, 24, 18, '#67e8f9', 0.45)
     for (const [x, h, d] of [

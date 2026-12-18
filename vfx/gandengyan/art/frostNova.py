@@ -1,4 +1,4 @@
-"""冰霜新星: a man frozen solid in a block of ice where he stood, and spikes of frost burst out round it."""
+"""急速冷冻: a man frozen solid in a block of ice where he stood, and spikes of frost burst out round it."""
 import math
 
 import numpy as np
