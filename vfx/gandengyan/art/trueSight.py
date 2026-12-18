@@ -1,6 +1,6 @@
-"""X光机: an airport's baggage X-ray at the security check. A bag on its tray rides the belt in through the lead curtains; on
-the screen beside it the bag shows through in the X-ray's colours, and the card hidden in it is boxed in red. In the bin in
-front, what was taken out of it: cards, the found one face up."""
+"""X光机: an airport's baggage X-ray at night, the alarm on its roof gone red. A bag in its tray comes out through the lead
+curtains, the hidden card taken out and laid face up on it; behind, out of focus, the screen shows the bag seen through, the
+card boxed in red."""
 import math
 import os
 
@@ -8,7 +8,7 @@ import numpy as np
 
 import lib_spells as L
 
-LOOK = dict(exposure=0.15, bloom=0.06, saturation=1.0, vignette=0.5, look='AgX - High Contrast')
+LOOK = dict(exposure=0.1, bloom=0.08, saturation=1.0, vignette=0.6, look='AgX - High Contrast')
 BELT_Z = 0.78
 SCREEN = (0.85, 0.95, 1.0)
 
@@ -74,7 +74,7 @@ def build(bpy, kit):
     kit.world(0.05, (0.75, 0.82, 0.9))
 
     shell = kit.Mat('housing')
-    shell.stuff((0.68, 0.70, 0.70), 0.35, Coat_Weight=0.3)
+    shell.stuff((0.42, 0.44, 0.45), 0.35, Coat_Weight=0.3)
     trim = kit.Mat('trim')
     trim.stuff((0.10, 0.20, 0.34), 0.35, Coat_Weight=0.3)
     steel = kit.Mat('steel')
@@ -103,7 +103,7 @@ def build(bpy, kit):
     band.data.materials.append(trim.mat)
     # (a lamp on its roof, and a sign on its face)
     bpy.ops.mesh.primitive_cylinder_add(vertices=32, radius=0.04, depth=0.08, location=(0.35, 0.1, 1.60))
-    bpy.context.object.data.materials.append(L.glow('roof lamp', (0.1, 1.0, 0.3), 6.0))
+    bpy.context.object.data.materials.append(L.glow('roof lamp', (1.0, 0.06, 0.04), 30.0))
     f = bpy.data.fonts.load(os.path.join(kit.ASSETS, 'fonts', 'DejaVuSans.ttf'), check_existing=True)
     L.text('X-RAY', 0.07, L.glow('sign', (1.0, 1.0, 1.0), 2.0), at=(0, -0.012, BELT_Z + 0.62), f=f)
     # The lead curtains at its mouth: strips hanging, the bag's tray pushing through them.
@@ -114,7 +114,7 @@ def build(bpy, kit):
         x = -0.32 + (k + 0.5) * 0.64 / n
         strip = L.box('strip', (0, 0, 0), (1, 1, 1))
         push = max(0.0, 1 - abs(x - 0.02) / 0.30)
-        strip.matrix_world = (Matrix.Translation((x, 0.02, BELT_Z + 0.50)) @ Matrix.Rotation(-0.55 * push, 4, 'X')
+        strip.matrix_world = (Matrix.Translation((x, 0.02, BELT_Z + 0.50)) @ Matrix.Rotation(-0.18 * push, 4, 'X')
                               @ Matrix.Translation((0, 0, -0.24)) @ Matrix.Diagonal((0.64 / n - 0.004, 0.003, 0.48, 1)))
         strip.data.materials.append(lead.mat)
 
@@ -132,25 +132,43 @@ def build(bpy, kit):
 
     # The tray and the bag in it, going in.
     tray = kit.Mat('tray')
-    tray.stuff((0.45, 0.47, 0.50), 0.45)
-    T = Vector((0.02, -0.12, BELT_Z))
+    tray.stuff((0.20, 0.21, 0.23), 0.45)
+    T = Vector((0.02, -0.34, BELT_Z))
     base = L.box('tray', tuple(T + Vector((0, 0, 0.005))), (0.56, 0.42, 0.01))
     base.data.materials.append(tray.mat)
     for (dx, dy, sx, sy) in ((0, -0.205, 0.56, 0.01), (0, 0.205, 0.56, 0.01), (-0.275, 0, 0.01, 0.42), (0.275, 0, 0.01, 0.42)):
         w = L.box('tray side', tuple(T + Vector((dx, dy, 0.045))), (sx, sy, 0.09))
         w.data.materials.append(tray.mat)
-    cloth = kit.Mat('bag')
-    cp = cloth.at('Object', 8.0)
-    cloth.stuff((0.05, 0.08, 0.14), 0.7, bump=cloth.scan('rough_linen', 'disp', cp), depth=0.002, Sheen_Weight=0.5)
-    bag = L.box('bag', tuple(T + Vector((0, 0.02, 0.12))), (0.46, 0.30, 0.22))
-    bv2 = bag.modifiers.new('round', 'BEVEL')
-    bv2.width, bv2.segments = 0.04, 6
-    bag.data.materials.append(cloth.mat)
-    bpy.ops.mesh.primitive_torus_add(major_radius=0.07, minor_radius=0.012, location=tuple(T + Vector((0, 0.02, 0.24))), rotation=(math.pi / 2, 0, 0))
-    bpy.context.object.scale = (1, 1, 0.8)
-    bpy.context.object.data.materials.append(cloth.mat)
+    # The bag: an old suitcase, lying flat in the tray.
+    objs = L.model('vintage_suitcase')
+    # (it comes as two cases: the first)
+    keep = [o for o in objs if 'suitcase_02' not in o.name]
+    for o in [o for o in objs if 'suitcase_02' in o.name]:
+        bpy.data.objects.remove(o)
+    objs = keep
+    bpy.context.view_layer.update()
+    pts = np.array([o.matrix_world @ Vector(c) for o in objs if o.type == 'MESH' for c in o.bound_box])
+    lo, hi = pts.min(0), pts.max(0)
+    size = hi - lo
+    # (its longest side along the tray, its thinnest up: laid down)
+    ax = list(np.argsort(size))
+    R = Matrix.Identity(4)
+    if ax[0] != 2:
+        R = Matrix.Rotation(math.pi / 2, 4, 'X' if ax[0] == 1 else 'Y')
+    sc = 0.46 / size[ax[2]]
+    mid = Vector(((lo + hi) / 2).tolist())
+    L.place(objs, Matrix.Translation(T + Vector((0, 0.02, 0.0))) @ Matrix.Rotation(0.06, 4, 'Z') @ Matrix.Scale(sc, 4) @ R @ Matrix.Translation(-mid))
+    bpy.context.view_layer.update()
+    pts = np.array([o.matrix_world @ Vector(c) for o in objs if o.type == 'MESH' for c in o.bound_box])
+    lift = T.z + 0.011 - pts[:, 2].min()
+    L.place(objs, Matrix.Translation((0, 0, lift)))
+    BAG_TOP = float(pts[:, 2].max() + lift)
+    if np.ptp(pts[:, 0]) < np.ptp(pts[:, 1]):
+        L.place(objs, Matrix.Translation(T) @ Matrix.Rotation(math.pi / 2, 4, 'Z') @ Matrix.Translation(-T))
 
     # The screen beside it, turned to us, showing the bag seen through.
+    C = Vector((0.07, -0.30, BELT_Z + 0.30))
+    cam = Vector((0.44, -1.12, BELT_Z + 0.44))
     W_, H_ = 640, 400
     pic = xray(W_, H_)
     im = bpy.data.images.new('xray', W_, H_)
@@ -162,8 +180,20 @@ def build(bpy, kit):
     tx.image = im
     sm.to(sm.new('ShaderNodeTexCoord').outputs['UV'], tx.inputs[0])
     sm.stuff((0.0, 0.0, 0.0), 0.12, emit=tx.outputs[0], strength=2.2, Coat_Weight=1.0, Coat_Roughness=0.05)
-    S = Matrix.Translation((-0.56, -1.0, 1.20)) @ Matrix.Rotation(0.42, 4, 'Z') @ Matrix.Rotation(-0.12, 4, 'X')
-    sw, sh = 0.52, 0.325
+
+    # The found card, taken out and laid on the bag, face up; the rest spilled in the tray.
+    c = L.card('h1', 0.02, 0.0, size=0.8)
+    c.location = Vector((T.x - 0.04, T.y - 0.03, BAG_TOP + 0.016))
+    c.rotation_euler = (0.10, 0.0, 0.35)
+    for k, face in enumerate(('s13', 'd12', 'c11')):
+        k_ = L.card(face, 0.0, 0.0, size=0.8)
+        k_.location = T + Vector((0.16 + 0.03 * k, -0.13 + 0.03 * k, 0.012 + 0.002 * k))
+        k_.rotation_euler = (math.pi, 0, rng.uniform(-0.8, 0.8))
+    pinch = c.location.copy()
+    # (behind the card as we see it, out of focus: we look past the card at it)
+    look = (pinch + Vector((-0.24, 0.0, 0.16)) - cam).normalized()
+    S = Matrix.Translation(cam + look * 2.1) @ (-look).to_track_quat('-Y', 'Z').to_matrix().to_4x4()
+    sw, sh = 0.42, 0.26
     bpy.ops.mesh.primitive_plane_add(size=1)
     scr = bpy.context.object
     scr.matrix_world = S @ Matrix.Rotation(math.pi / 2, 4, 'X') @ Matrix.Diagonal((sw, sh, 1, 1))
@@ -182,46 +212,24 @@ def build(bpy, kit):
     strip.matrix_world = S @ Matrix.Translation((0, -0.002, -sh / 2 + 0.03)) @ Matrix.Diagonal((sw, 0.001, 0.045, 1))
     strip.data.materials.append(black.mat)
     L.unseen(kit.lamp(tuple(S @ Vector((0, -0.4, 0))), tuple(S @ Vector((0, 0, 0))), 6, 0.5, SCREEN, name='screen light', in_air=False))
-
-    # The bin in front: what was taken out of the bag; the found card face up on top.
-    binm = kit.Mat('bin')
-    binm.stuff((0.88, 0.92, 0.95), 0.12, Transmission_Weight=0.85, IOR=1.45)
-    B = Vector((0.58, -1.0, BELT_Z - 0.02))
-    stand = L.box('bin table', (B.x, B.y, (B.z - 0.01) / 2), (0.5, 0.42, B.z - 0.01))
-    stand.data.materials.append(steel.mat)
-    for (dx, dy, sx, sy) in ((0, -0.17, 0.44, 0.008), (0, 0.17, 0.44, 0.008), (-0.22, 0, 0.008, 0.34), (0.22, 0, 0.008, 0.34)):
-        w = L.box('bin side', tuple(B + Vector((dx, dy, 0.07))), (sx, sy, 0.14))
-        w.data.materials.append(binm.mat)
-    bb = L.box('bin base', tuple(B + Vector((0, 0, 0.004))), (0.44, 0.34, 0.008))
-    bb.data.materials.append(binm.mat)
-    for k, (face, up) in enumerate((('s13', False), ('d12', False), ('h1', True))):
-        c = L.card(face, 0.0, 0.0, size=0.8)
-        if up:
-            # (stood against the bin's far side, its face to us)
-            c.location = B + Vector((0.02, 0.10, 0.095))
-            c.rotation_euler = (1.15, 0, 0.12)
-        else:
-            c.location = B + Vector((rng.uniform(-0.06, 0.06), rng.uniform(-0.05, 0.05), 0.012 + 0.002 * k))
-            c.rotation_euler = (math.pi, 0, rng.uniform(-0.6, 0.6))
-    # (a red tag on the bin)
-    tag = L.box('tag', tuple(B + Vector((0.225, 0, 0.07))), (0.004, 0.16, 0.05))
-    tag.data.materials.append(L.glow('tag', (0.9, 0.05, 0.04), 0.6))
-
-    # The hall: a polished floor; far off, the terminal's windows and lights, out of focus.
+    # The hall at night: a polished floor, the terminal's glass dark, a few lights far off; one panel of light over the lane.
     fl = kit.Mat('floor')
     fp = fl.at('Object', 0.5)
-    fl.stuff(fl.mix(1.0, fl.scan('granite_tile', 'diff', fp), (0.7, 0.72, 0.74), 'MULTIPLY'), fl.math('MULTIPLY', fl.scan('granite_tile', 'rough', fp), 0.3), bump=fl.scan('granite_tile', 'disp', fp), depth=0.002)
+    fl.stuff(fl.mix(1.0, fl.scan('granite_tile', 'diff', fp), (0.35, 0.36, 0.38), 'MULTIPLY'), fl.math('MULTIPLY', fl.scan('granite_tile', 'rough', fp), 0.3), bump=fl.scan('granite_tile', 'disp', fp), depth=0.002)
     bpy.ops.mesh.primitive_plane_add(size=30)
     bpy.context.object.data.materials.append(fl.mat)
     glass = L.box('terminal windows', (0, 9, 3), (30, 0.1, 6))
-    glass.data.materials.append(L.glow('daylight', (0.75, 0.85, 1.0), 1.1))
+    glass.data.materials.append(L.glow('night', (0.10, 0.16, 0.28), 0.6))
     for k in range(14):
         p = L.box('mullion', (-12 + k * 1.9, 8.9, 3), (0.12, 0.1, 6))
         p.data.materials.append(black.mat)
-    for k in range(24):
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.12, location=(rng.uniform(-8, 8), rng.uniform(4, 8.5), 4.2))
-        bpy.context.object.data.materials.append(L.glow('hall light', (1.0, 0.92, 0.8), 6.0))
-    L.unseen(kit.lamp((0, 6, 5), (0, 0, 0.8), 450, 6, (0.8, 0.88, 1.0), name='windows', in_air=False))
-    L.unseen(kit.lamp((1.6, -2.2, 3.0), (0, 0, 0.9), 180, 1.2, (1.0, 0.95, 0.9), name='key', in_air=False))
-    L.unseen(kit.lamp((-1.8, -1.0, 2.6), (0, 0, 0.9), 60, 1.5, (0.8, 0.88, 1.0), name='fill', in_air=False))
-    kit.camera((0.08, -2.15, 1.32), (-0.02, -0.3, 1.02), lens=27, fstop=4.0, focus=(-0.3, -0.8, 1.1))
+    for k in range(18):
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.08, location=(rng.uniform(-6, 6), rng.uniform(3, 8.5), rng.uniform(2.5, 4.4)))
+        bpy.context.object.data.materials.append(L.glow('hall light', (1.0, 0.82, 0.6), 8.0))
+    # (the alarm: the lamp on the machine's roof gone red, its light on everything)
+    L.unseen(kit.lamp((0.35, 0.1, 1.75), None, 60, 0.08, (1.0, 0.06, 0.04), 'POINT', name='alarm', in_air=False))
+    L.unseen(kit.lamp((0.3, -0.6, 2.7), (0.0, -0.3, BELT_Z), 45, 0.6, (0.78, 0.88, 1.0), name='lane light', in_air=False))
+    L.unseen(kit.lamp((1.4, -1.6, 1.4), tuple(C), 8, 1.0, (0.6, 0.72, 1.0), name='fill', in_air=False))
+    L.haze((0, 2, 1.6), (8, 10, 3.2), 0.006, (0.8, 0.85, 0.95), 0.6, 0.01, 0.8)
+    L.unseen(kit.lamp((0.0, 0.6, BELT_Z + 0.3), (0, -1, BELT_Z + 0.2), 30, 0.5, (0.75, 0.85, 1.0), name='in the tunnel', in_air=False))
+    kit.camera(tuple(cam), tuple(pinch + Vector((-0.10, 0.10, 0.02))), lens=45, fstop=1.8, focus=tuple(pinch))

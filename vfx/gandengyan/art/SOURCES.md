@@ -105,6 +105,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
     
     MODELS (Poly Haven, CC0) https://polyhaven.com/a/<name>
     - vintage_pocket_watch (rewind, causeParadox, allParadox)
+    - vintage_suitcase (trueSight)
     - round_spectacles (the scientist)
     - brass_candleholders (sacrifice)
     - chemistry_set, vintage_microscope (countParadox)
