@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect } from 'react'
 
-import { toast } from '@/components/liquid-glass/glass-toast'
+import { toast } from '@/components/kit'
 
 // What a game says of its state, the same in every game: one line in a toast, at the top in the middle,
 // just under the game's own top row (GameBase puts the toaster there).

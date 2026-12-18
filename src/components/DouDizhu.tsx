@@ -3,10 +3,9 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { ArrowUp01Icon, BotIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassButton, GlassCard } from '@/components/liquid-glass'
+import { GlassButton, GlassCard, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
 import { LEVEL_TONE, LevelFace, LevelMenu, LevelSelect } from '@/components/Levels'
 import { LEVEL_NAME, type Level } from '@/game/ai'
-import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { Action } from '@/components/BlackjackParts'
 import { CardArt } from '@/components/CardArt'
 import Chips from '@/components/Chips'

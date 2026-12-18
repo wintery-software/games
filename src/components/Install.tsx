@@ -3,8 +3,7 @@ import { AddSquareIcon, Download04Icon, Menu01Icon, MoreHorizontalIcon, Share03I
 import { HugeiconsIcon } from '@hugeicons/react'
 
 
-import { GlassButton } from '@/components/liquid-glass'
-import { GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
+import { GlassButton, GlassPopover, GlassPopoverClose, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/kit'
 
 // Putting the site on the home screen as an app of its own (public/manifest.webmanifest, sw.js).
 // Where the browser can install it (Chrome, Edge, and the Chromium browsers on Android), the button

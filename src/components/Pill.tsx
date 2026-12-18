@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 
 import { ACCENT } from '@/components/accent'
-import { GlassCard } from '@/components/liquid-glass'
+import { GlassCard } from '@/components/kit'
 
 /** The clear pill's tint (the kit's card: 0.62 over a dark page): more of the table through it, so it reads as glass. */
 export const CLEAR_TINT = 0.3

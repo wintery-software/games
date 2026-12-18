@@ -1,7 +1,9 @@
 // Once the first screen is up (layouts/boot.ts), everything any other screen needs is fetched behind
 // it, one thing at a time and only while the page is idle: the games' code, the menu sounds' hall,
-// the glass's code its sliders and switches load, every sound and the music, and the court cards'
+// the glass's code its sliders and switches load (with the glass look), every sound and the music, and the court cards'
 // pictures. Opening anything then waits on nothing but making its scene.
+
+import { glassOn } from '@/components/look'
 
 const idle = () => new Promise<void>((r) => ('requestIdleCallback' in window ? requestIdleCallback(() => r(), { timeout: 1000 }) : setTimeout(r, 50)))
 
@@ -14,7 +16,7 @@ export async function preloadAll(code: (() => Promise<unknown>)[]) {
   const steps = [
     ...code,
     () => import('@/components/uiSound').then((m) => m.prepareUiSound()),
-    () => import('@/components/liquid-glass/controls/glass/runtime'),
+    ...(glassOn() ? [() => import('@/components/liquid-glass/controls/glass/runtime')] : []),
     () => import('@/game/sound').then((m) => m.preloadSounds()),
     () => import('@/cards/sound').then((m) => m.preloadSounds()),
     () => import('@/cards/art').then((m) => m.courtsLoaded()),

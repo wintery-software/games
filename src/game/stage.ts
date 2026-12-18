@@ -19,6 +19,7 @@
 import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
+import { glassOn } from '@/components/look'
 import { sceneReady } from '@/layouts/curtain'
 import { Post } from './post'
 import { compileFor, quiet } from './warm'
@@ -1392,8 +1393,8 @@ export class Stage {
     // and only its finished picture comes to the canvas, which has no edges left to smooth. The picture
     // is kept once shown: the glass over the table reads it (liquid-glass/dom-snapshot.ts), whenever it
     // likes, and a browser may clear a picture not kept as soon as it is on the screen (WebKit does):
-    // the glass would picture black, and flicker.
-    this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }))
+    // the glass would picture black, and flicker. With the plain look there is no glass, and nothing to keep.
+    this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, alpha: true, preserveDrawingBuffer: glassOn(), powerPreference: 'high-performance' }))
     const ctx = this.gl.getContext()
     const named = ctx.getExtension('WEBGL_debug_renderer_info')
     const device = String(ctx.getParameter(named ? named.UNMASKED_RENDERER_WEBGL : ctx.RENDERER))

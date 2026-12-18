@@ -23,6 +23,7 @@ import { GHOSTS, smearTimes } from '@/game/smear'
 import { Post } from '@/game/post'
 import { sceneReady } from '@/layouts/curtain'
 import { isLandscapePhone } from '@/components/layout'
+import { glassOn } from '@/components/look'
 import { compileFor, quiet } from '@/game/warm'
 import { CARD_T, DISCARD, DISCARD_RIM, SHOE, SHOE_CARDS, SHOE_DRAW, SIGN, TRAY, TRAY_TUBES, TUBE_HOLDS, tubeSlot, backMaterial, buildDiscard, buildFloor, buildLimitSign, buildShoe, buildTable, buildTray, cardGeometry, chipGeometryFor, chipMaterials, edgeMaterial, faceMaterial, setAnisotropy, warmChips, warmFaces } from './props'
 import { chipWay } from './chipWay'
@@ -405,8 +406,9 @@ export class Room {
     this.canvas = canvas
     this.me = o.seat === undefined ? SOLO : o.seat
     // The picture is kept once shown, as the pool table's is (game/stage.ts): the glass over the room
-    // reads it whenever it likes, and WebKit clears a picture not kept, so the glass would show black.
-    this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true }))
+    // reads it whenever it likes, and WebKit clears a picture not kept, so the glass would show black (with the
+    // plain look there is no glass, and nothing to keep).
+    this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: glassOn() }))
     this.gl.toneMapping = THREE.CustomToneMapping
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = THREE.PCFShadowMap

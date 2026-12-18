@@ -4,7 +4,7 @@ import { createContext, useContext, useLayoutEffect, useRef, useState, type Reac
 
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassBadge, GlassButton } from '@/components/liquid-glass'
+import { GlassBadge, GlassButton } from '@/components/kit'
 import { Pill, PillPlace, tone } from '@/components/Pill'
 import { score, type Outcome, type Snap } from '@/cards/blackjack'
 

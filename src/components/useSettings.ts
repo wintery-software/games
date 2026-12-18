@@ -12,6 +12,9 @@ function get() {
   return (current ??= loadSettings())
 }
 
+/** The settings now, for code outside React. */
+export const settingsNow = get
+
 /** Changes the settings, and keeps them in this browser. */
 export function changeSettings(p: Partial<Settings>) {
   current = { ...get(), ...p }
@@ -19,13 +22,18 @@ export function changeSettings(p: Partial<Settings>) {
   for (const l of listeners) l()
 }
 
+/** Hears every change of the settings; undone by what it returns. */
+export function watchSettings(l: () => void) {
+  listeners.add(l)
+  return () => {
+    listeners.delete(l)
+  }
+}
+
 /** The settings, and the way to change them. */
 export function useSettings(): [Settings, typeof changeSettings] {
   const s = useSyncExternalStore(
-    (l) => {
-      listeners.add(l)
-      return () => listeners.delete(l)
-    },
+    watchSettings,
     get,
     () => DEFAULTS,
   )

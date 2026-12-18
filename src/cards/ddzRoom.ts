@@ -27,6 +27,7 @@ import { GHOSTS, ghostMaterial, shutterMs, smearTimes } from '@/game/smear'
 import { Post } from '@/game/post'
 import { sceneReady } from '@/layouts/curtain'
 import { cssPx } from '@/components/layout'
+import { glassOn } from '@/components/look'
 import { compileFor, quiet } from '@/game/warm'
 
 const T = ddzTuning.values
@@ -200,8 +201,9 @@ export class DdzRoom {
     this.me = Math.max(0, o.seat ?? 0)
     this.seated = (o.seat ?? 0) >= 0
     // The picture is kept once shown, as the pool table's is (game/stage.ts): the glass over the room
-    // reads it whenever it likes, and WebKit clears a picture not kept, so the glass would show black.
-    this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true }))
+    // reads it whenever it likes, and WebKit clears a picture not kept, so the glass would show black (with the
+    // plain look there is no glass, and nothing to keep).
+    this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: glassOn() }))
     this.gl.toneMapping = THREE.CustomToneMapping
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = THREE.PCFShadowMap

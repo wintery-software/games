@@ -2,7 +2,13 @@
 
 import { LEVELS, type Level } from './ai'
 
+/** How the controls look: the kit's liquid glass, or plain (shadcn/ui; components/kit.tsx). */
+export type Look = 'glass' | 'plain'
+
+export const LOOKS: readonly Look[] = ['glass', 'plain']
+
 export type Settings = {
+  look: Look
   music: boolean
   effects: boolean
   /** After-contact lines: where the object ball goes, and the cue ball off it. The aim line and the ghost ball always show. Online, the room's creator sets it for both players. */
@@ -23,7 +29,7 @@ export const CLOCKS = [15, 30, 45, 60] as const
 const KEY = 'games:settings'
 
 /** Before the player has chosen anything (and off the browser, where nothing is kept). */
-export const DEFAULTS: Settings = { music: true, effects: true, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal' }
+export const DEFAULTS: Settings = { look: 'glass', music: true, effects: true, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal' }
 
 export function loadSettings(): Settings {
   // The single sound switch there was before.
@@ -34,6 +40,7 @@ export function loadSettings(): Settings {
     const s = { ...base, ...saved }
     if (!(CLOCKS as readonly number[]).includes(s.clock)) s.clock = 30
     if (!LEVELS.includes(s.level)) s.level = 'normal'
+    if (!LOOKS.includes(s.look)) s.look = 'glass'
     return s
   } catch {
     return base

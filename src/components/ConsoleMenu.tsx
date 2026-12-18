@@ -9,7 +9,7 @@ import {
 
 import { type Art, artSrc } from "@/components/art";
 import { Front } from "@/components/Bar";
-import { GlassButton, GlassCard } from "@/components/liquid-glass";
+import { GlassButton, GlassCard } from "@/components/kit";
 import { launch } from "@/components/launch";
 import { type Scene, useScene } from "@/components/Scenes";
 import { uiSound } from "@/components/uiSound";
