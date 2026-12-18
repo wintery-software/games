@@ -86,6 +86,8 @@ export default function AnycubeWorkshopEditor() {
   const [deleting, setDeleting] = useState(false)
   const stage = useRef<Stage | null>(null)
   const grid = useRef<HTMLDivElement>(null)
+  // (Where the top bar ends, for the status to stand under it: var(--bar) is a calc(), which GameBase cannot read as a number.)
+  const barEdge = useRef<HTMLDivElement>(null)
   const sideways = useLandscapePhone()
   const wide = useWide()
   const [{ effects }] = useSettings()
@@ -294,6 +296,7 @@ export default function AnycubeWorkshopEditor() {
   return (
     <GameBase
       inGame={null}
+      statusBelow={barEdge}
       top={{ upright: draftSelect, sideways: draftMenu }}
       topRight={{ upright: playButton, sideways: playButton }}
       bottomLeft={pair('高度', [lower, higher])}
@@ -301,19 +304,27 @@ export default function AnycubeWorkshopEditor() {
       bottomRight={pair('起点与虫洞', [toStart, toExit])}
       menu={
         <>
-          <GlassMenuItem
-            value="new"
-            onSelect={() => {
-              const d = createDraft(newName)
-              setDrafts(loadDrafts())
-              open(d)
-            }}
-          >
-            新建关卡
-          </GlassMenuItem>
-          <GlassMenuItem value="rename" onSelect={() => setRenaming(true)}>
-            重命名
-          </GlassMenuItem>
+          <GlassMenuSub>
+            <GlassMenuSubTrigger>关卡</GlassMenuSubTrigger>
+            <GlassMenuSubContent>
+              <GlassMenuItem
+                value="new"
+                onSelect={() => {
+                  const d = createDraft(newName)
+                  setDrafts(loadDrafts())
+                  open(d)
+                }}
+              >
+                新建关卡
+              </GlassMenuItem>
+              <GlassMenuItem value="rename" onSelect={() => setRenaming(true)}>
+                重命名
+              </GlassMenuItem>
+              <GlassMenuItem value="delete" destructive onSelect={() => setDeleting(true)}>
+                删除关卡
+              </GlassMenuItem>
+            </GlassMenuSubContent>
+          </GlassMenuSub>
           <GlassMenuSub>
             <GlassMenuSubTrigger>世界</GlassMenuSubTrigger>
             <GlassMenuSubContent>
@@ -332,13 +343,11 @@ export default function AnycubeWorkshopEditor() {
           <GlassMenuItem value="publish" disabled={publishing} onSelect={() => void share()}>
             发布到创意工坊
           </GlassMenuItem>
-          <GlassMenuItem value="delete" destructive onSelect={() => setDeleting(true)}>
-            删除关卡
-          </GlassMenuItem>
         </>
       }
     >
       <div className="relative h-dvh overflow-hidden bg-black">
+        <div ref={barEdge} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-(--bar)" />
         <AnycubeCanvas onReady={onReady} insets={insets} label="关卡预览" still />
         <div
           ref={grid}
