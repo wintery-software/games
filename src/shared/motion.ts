@@ -10,14 +10,14 @@ export type Way = (ms: number) => number[]
 export type State = { at: number[]; v: number[] }
 
 /**
- * A step that comes to rest: off at full speed almost at once (RISE), three quarters of the way there in the first
- * quarter of its time and all but there in four fifths; what is left dies away so fast (FALL: e to the less and less,
- * over the step's time) and never quite to nothing.
+ * A step that comes to rest: up to full speed in a few hundredths of its time (RISE), four fifths of the way there in the
+ * first quarter of its time and all but there by half; what is left dies away fast (FALL: e to the less and less, over
+ * the step's time), so that it is put down where it goes rather than drawn there slowly at the end, and never quite to nothing.
  */
-const RISE = 45
-const FALL = 6
+const RISE = 20
+const FALL = 10
 /** How long a step of `ms` goes on before what is left of it is nothing at all. */
-export const restOf = (ms: number) => ms * 1.9
+export const restOf = (ms: number) => ms * 1.3
 
 /** Of the way to its rest, how much is behind it after `t` of a step that is there at 1: off from standing still, very fast, then nearer and nearer. */
 export const near = (t: number) => (t <= 0 ? 0 : 1 - (RISE * Math.exp(-FALL * t) - FALL * Math.exp(-RISE * t)) / (RISE - FALL))

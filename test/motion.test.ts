@@ -6,9 +6,9 @@ const large: Box = { x: 200, y: 260, w: 200, h: 280 }
 const seats: Record<string, Box> = { right: { x: 370, y: 300, w: 28, h: 40 }, left: { x: 20, y: 300, w: 28, h: 40 }, over: { x: 200, y: 60, w: 28, h: 40 }, hand: { x: 260, y: 700, w: 80, h: 112 } }
 const speed = (way: Way, ms: number) => Math.hypot(...stateOf(way, ms).v)
 
-test('off from a standstill, quickly, then nearer and nearer to its rest, never quite there', () => {
+test('off from a standstill, quickly, then nearer and nearer to its rest, all but there by half its time, never quite there', () => {
   expect(near(0)).toBe(0)
-  for (const [t, is] of [[0.25, 0.75], [0.6, 0.96], [0.8, 0.99]]) expect(Math.abs(near(t) - is)).toBeLessThan(0.015)
+  for (const [t, is] of [[0.25, 0.84], [0.5, 0.987], [0.8, 0.9997]]) expect(Math.abs(near(t) - is)).toBeLessThan(0.015)
   expect(near(1)).toBeLessThan(1)
   const step = (t: number) => near(t + 0.01) - near(t)
   for (let t = 0.2; t < 1.5; t += 0.05) expect(step(t + 0.05)).toBeLessThan(step(t))
