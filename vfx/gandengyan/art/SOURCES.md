@@ -11,9 +11,10 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
 
 ## Fonts
 
-- Liberation Serif Bold and Regular (Red Hat), SIL Open Font License 1.1: the burning numbers, the tablet of 零日漏洞.
+- Liberation Serif Bold and Regular (Red Hat), SIL Open Font License 1.1: the burning numbers.
 - Caveat (the Caveat Project Authors), SIL Open Font License 1.1: the chalk of 奇偶悖论 and 万象悖论.
 - DejaVu Sans (Bitstream Vera licence): the chalk ∴ of 奇偶悖论.
+- DejaVu Sans Mono (Bitstream Vera licence, as DejaVu Sans): the code on the screens of 零日漏洞.
 
 ## From the minions scenes
 
@@ -27,7 +28,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
       textures:
         rough_linen        https://polyhaven.com/a/rough_linen        (wraith rags, puppet linen, stalker face wrap, scavenger canvas)
         velour_velvet      https://polyhaven.com/a/velour_velvet      (puppet stage curtain)
-        wood_planks_grey   https://polyhaven.com/a/wood_planks_grey   (puppet control bar and stage, scavenger floor and table)
+        wood_planks_grey   https://polyhaven.com/a/wood_planks_grey   (puppet control bar and stage, scavenger floor and table, the desk of 零日漏洞)
         damaged_concrete_floor https://polyhaven.com/a/damaged_concrete_floor (shadowWalker floor, stalker ground)
         fabric_leather_02  https://polyhaven.com/a/fabric_leather_02  (stalker leathers)
         caban              https://polyhaven.com/a/caban              (stalker cloak and hood, scavenger coat and hood)
@@ -111,10 +112,10 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
     - chemistry_set, vintage_microscope (countParadox)
     
     TEXTURES (Poly Haven, CC0) https://polyhaven.com/a/<name>
-    - asphalt_02 (overload, trueSight), snow_02 (frostNova, absoluteZero), slate_floor (lawBreak, arcaneBlast, sacrifice,
-      causeParadox), concrete_floor_worn_001 (shadowShift, soulSwap, parityParadox), castle_brick_07 (sacrifice),
+    - asphalt_02 (overload, trueSight), snow_02 (frostNova, absoluteZero), slate_floor (arcaneBlast, sacrifice,
+      causeParadox), concrete_floor_worn_001 (lawBreak, shadowShift, soulSwap, parityParadox), castle_brick_07 (sacrifice),
       large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox)
-    - already in the harness, also Poly Haven CC0: rock_boulder_cracked (lawBreak, sacrifice), rusty_metal_02 (trueSight,
+    - already in the harness, also Poly Haven CC0: rock_boulder_cracked (sacrifice), rusty_metal_02 (trueSight,
       sacrifice), burned_ground_01 (doomsday), rocks_ground_05 (trueSight), rough_linen (robes)
     
     HDRIs (Poly Haven, CC0) https://polyhaven.com/a/<name>
