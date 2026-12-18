@@ -110,7 +110,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
     - round_spectacles (the scientist)
     - brass_candleholders (sacrifice)
     - chemistry_set, vintage_microscope (countParadox)
-    - plastic_monobloc_chair_01 (stalker)
+    - plastic_monobloc_chair_01 (stalker), dining_chair_02 (shadowShift)
     
     TEXTURES (Poly Haven, CC0) https://polyhaven.com/a/<name>
     - asphalt_02 (deathTrap), snow_02 (frostNova), slate_floor (sacrifice,
