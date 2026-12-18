@@ -108,20 +108,25 @@ export default function GameBase({
   // The 3D camera leans with the phone, in every game.
   useTilt(TILT_ENABLED && settings.tilt)
   const [at, setAt] = useState(16)
+  // The bar's foot, var(--bar), and the safe area's, read off an element that stands between them: --bar is a
+  // calc(), not a number to parse. The toaster stands below the safe area by itself, so it is taken off.
+  const barProbe = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const fit = () => {
-      const el = statusBelow?.current
-      const bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bar')) || 0
-      setAt(Math.round((el ? el.getBoundingClientRect().bottom : bar) + STATUS_GAP))
+      const probe = barProbe.current?.getBoundingClientRect()
+      const below = statusBelow?.current?.getBoundingClientRect().bottom ?? probe?.bottom ?? 0
+      setAt(Math.round(below - (probe?.top ?? 0) + STATUS_GAP))
     }
     fit()
     const ro = new ResizeObserver(fit)
     ro.observe(document.documentElement)
+    if (barProbe.current) ro.observe(barProbe.current)
     if (statusBelow?.current) ro.observe(statusBelow.current)
     return () => ro.disconnect()
   }, [statusBelow])
   return (
     <>
+      <div ref={barProbe} aria-hidden className="pointer-events-none invisible fixed top-[env(safe-area-inset-top,0px)] left-0 h-[calc(var(--bar)-env(safe-area-inset-top,0px))] w-0" />
       <GlassToaster side="top" align="center" offset={at} maxVisible={1} labels={{ less: '收起', clear: '清除' }} gather={false} className="pointer-events-none">
         {() => (
           <GlassToast className="pointer-events-none [&>button[aria-label=Close]]:hidden">
