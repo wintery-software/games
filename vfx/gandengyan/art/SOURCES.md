@@ -32,7 +32,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         damaged_concrete_floor https://polyhaven.com/a/damaged_concrete_floor (shadowWalker floor, stalker ground)
         fabric_leather_02  https://polyhaven.com/a/fabric_leather_02  (stalker leathers)
         caban              https://polyhaven.com/a/caban              (stalker cloak and hood, scavenger coat and hood)
-        brown_leather      https://polyhaven.com/a/brown_leather      (scavenger boots, ironGuard gloves and arming coat, soulSwap table rail)
+        brown_leather      https://polyhaven.com/a/brown_leather      (scavenger boots, ironGuard gloves and arming coat, soulSwap and absoluteZero table rail)
         hessian_230        https://polyhaven.com/a/hessian_230        (scavenger sack)
         quarry_wall        https://polyhaven.com/a/quarry_wall        (echoGolem stone)
         monastery_stone_floor https://polyhaven.com/a/monastery_stone_floor (ironGuard, echoGolem floors)
@@ -106,19 +106,19 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
     MODELS (Poly Haven, CC0) https://polyhaven.com/a/<name>
     - vintage_pocket_watch (rewind, causeParadox, allParadox)
     - vintage_suitcase (trueSight)
-    - hanging_industrial_lamp, vintage_lighter, cigarette_pack (soulSwap)
+    - hanging_industrial_lamp (soulSwap, absoluteZero), vintage_lighter, cigarette_pack (soulSwap)
     - round_spectacles (the scientist)
     - brass_candleholders (sacrifice)
     - chemistry_set, vintage_microscope (countParadox)
     
     TEXTURES (Poly Haven, CC0) https://polyhaven.com/a/<name>
-    - asphalt_02 (deathTrap), snow_02 (frostNova, absoluteZero), slate_floor (sacrifice,
+    - asphalt_02 (deathTrap), snow_02 (frostNova), slate_floor (sacrifice,
       causeParadox), concrete_floor_worn_001 (arcaneBlast, lawBreak, shadowShift, parityParadox), castle_brick_07 (sacrifice, deathTrap, arcaneBlast),
-      large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox), dark_wood (doomsday, soulSwap, parityParadox, allParadox), granite_tile (trueSight)
-    - already in the harness, also Poly Haven CC0: rock_boulder_cracked (sacrifice), rusty_metal_02 (sacrifice), rough_linen (robes, the bag of X光机), scuba_suede (the felt of soulSwap)
+      large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox), dark_wood (doomsday, soulSwap, parityParadox, allParadox, absoluteZero), granite_tile (trueSight)
+    - already in the harness, also Poly Haven CC0: rock_boulder_cracked (sacrifice), rusty_metal_02 (sacrifice), rough_linen (robes, the bag of X光机), scuba_suede (the felt of soulSwap and absoluteZero)
     
     HDRIs (Poly Haven, CC0) https://polyhaven.com/a/<name>
-    - snowy_field (frostNova, absoluteZero), vintage_measuring_lab (parityParadox, countParadox)
+    - snowy_field (frostNova), vintage_measuring_lab (parityParadox, countParadox)
     
     CARD FACES
     - assets/prints (playing-card faces), already in the harness.
