@@ -437,7 +437,7 @@ export default function Anycube() {
             ? '从这里已无法到达虫洞。'
             : !user
               ? `登录后可用筹码购买提示，每个 ${HINT_PRICE} 筹码。`
-              : `${refused === 'chips' ? '筹码不足。' : refused ? '购买失败，未扣除筹码。' : ''}${asking?.step === undefined ? '' : '提示已用完。'}每个 ${HINT_PRICE} 筹码。现有筹码 ${chips.toLocaleString('zh-CN')}，提示 ${left} 个。`}
+              : `${refused === 'chips' ? '筹码不足。' : refused ? '购买失败，未扣除筹码。' : ''}每个 ${HINT_PRICE} 筹码。现有筹码 ${chips.toLocaleString('zh-CN')}${hints ? `，提示 ${left} 个` : ''}。`}
         </GlassDialogDescription>
         {/* (The kit's submit buttons: the card stays up until the hints are paid for.) */}
         <form
@@ -454,7 +454,8 @@ export default function Anycube() {
                 重来
               </GlassDialogClose>
             ) : (
-              HINT_PACKS.map((n) => (
+              // (Stacked from the bottom up, Cancel lowest: the larger pack last, at the top.)
+              [...HINT_PACKS].reverse().map((n) => (
                 <GlassDialogClose key={n} type="submit" value={String(n)} variant="solid" className="tabular-nums" disabled={buying || !user || chips < n * HINT_PRICE}>
                   {`${n} 个`}
                 </GlassDialogClose>
