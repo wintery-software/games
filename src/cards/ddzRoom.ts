@@ -742,6 +742,14 @@ export class DdzRoom {
   // Playing the log.
 
   play(events: TableEvent[]) {
+    // Chips thrown on 底分 or taken back go at once, however fast they come, each in the air with the others (as
+    // blackjack's: room.ts).
+    const quick = (e: TableEvent) => e.kind === 'bet'
+    if (!this.queue.length && events.every(quick) && (!this.playing || quick(this.playing.e))) {
+      const now = performance.now()
+      for (const e of events) this.playing = { e, until: Math.max(now + this.showStep(e, now), this.playing?.until ?? 0) }
+      return
+    }
     this.queue.push(...events)
     if (!this.playing) this.advance(performance.now())
   }
@@ -767,13 +775,17 @@ export class DdzRoom {
       this.o.onIdle?.()
       return
     }
+    this.playing = { e, until: now + this.showStep(e, now) }
+  }
+
+  /** A step of the log shown, from `now`; how long it takes (ms). */
+  private showStep(e: TableEvent, now: number) {
     this.o.onStep?.(e)
     this.snap = e.snap
     const handWas = this.handLayout.cw
     this.layoutHand()
     if (this.handLayout.cw !== handWas) this.frame()
-    const dur = this.arrange(now, false, 0, e.kind)
-    this.playing = { e, until: now + dur }
+    return this.arrange(now, false, 0, e.kind)
   }
 
   /** Every card sent to its place in the snapshot shown; how long that takes (ms). */

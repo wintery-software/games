@@ -266,9 +266,9 @@ export class DdzChips {
     let best: { chip: Chip } | 'pot' | null = null
     let bestD = Infinity
     const near = (list: ChipObj[], hit: { chip: Chip } | 'pot') => {
-      const top = list[list.length - 1]
-      if (!top || top.move) return
-      const base = list[0].pose
+      // (Where the stack stands, its chips still on their way there too: a tap as fast as the player likes.)
+      if (!list.length) return
+      const base = list[0].move?.to ?? list[0].pose
       const [ax, ay] = project(base.x, 0, base.z)
       const [bx, by] = project(base.x, height(list.length), base.z)
       const [ex, ey] = project(base.x + CHIP_D / 2, height(list.length), base.z)
