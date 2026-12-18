@@ -22,7 +22,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
     All CC0. Kept in %USERPROFILE%\wintery-vfx-bake\art\assets\ (ph = Poly Haven, mh = MakeHuman).
     
     MakeHuman base mesh, default skeleton and weights, shape targets (macrodetails, face, expression units) - https://github.com/makehumancommunity/makehuman (assets: CC0, see https://static.makehumancommunity.org/makehuman/faq/license.html) - CC0
-      used for the bodies of: wraith, cursedPuppet, shadowWalker, ironGuard, echoGolem (proportions and bones)
+      used for the bodies of: wraith, cursedPuppet, shadowWalker, echoGolem (proportions and bones)
     
     Poly Haven (https://polyhaven.com, licence: https://polyhaven.com/license) - CC0
       textures:
@@ -31,7 +31,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         wood_planks_grey   https://polyhaven.com/a/wood_planks_grey   (puppet control bar and stage, scavenger floor and table, the desk of 零日漏洞)
         damaged_concrete_floor https://polyhaven.com/a/damaged_concrete_floor (shadowWalker floor, stalker ground)
         fabric_leather_02  https://polyhaven.com/a/fabric_leather_02  (stalker leathers)
-        brown_leather      https://polyhaven.com/a/brown_leather      (ironGuard gloves and arming coat, soulSwap and absoluteZero table rail)
+        brown_leather      https://polyhaven.com/a/brown_leather      (soulSwap and absoluteZero table rail)
         quarry_wall        https://polyhaven.com/a/quarry_wall        (echoGolem stone)
         monastery_stone_floor https://polyhaven.com/a/monastery_stone_floor (ironGuard, echoGolem floors)
         rock_wall_08       https://polyhaven.com/a/rock_wall_08       (ironGuard castle wall)
@@ -41,7 +41,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         ornate_medieval_dagger https://polyhaven.com/a/ornate_medieval_dagger (stalker's blade)
         dustpan            https://polyhaven.com/a/dustpan            (scavenger)
         wooden_broom       https://polyhaven.com/a/wooden_broom       (scavenger)
-        kite_shield        https://polyhaven.com/a/kite_shield        (ironGuard's shield; by Ulan Cabanilla)
+        kite_shield        https://polyhaven.com/a/kite_shield        (ironGuard's shield, left on the wall; by Ulan Cabanilla)
       HDRIs:
         approaching_storm  https://polyhaven.com/a/approaching_storm  (ironGuard sky light, seen only in the steel)
     
