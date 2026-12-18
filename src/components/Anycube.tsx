@@ -17,7 +17,7 @@ import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescripti
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { HINT_ITEM, HINT_PACKS, HINT_PRICE } from '@/puzzles/anycube/hint'
-import { ANYCUBE, type Course, chapterOf, worldIn } from '@/puzzles/anycube/courses'
+import { ANYCUBE, type Course, chapterOf, setPlaying, worldIn } from '@/puzzles/anycube/courses'
 import { type Lesson, forgetLessons, learned, lessonsAgain, lessonsFor } from '@/puzzles/anycube/lessons'
 import { loadProgress, passed, reached } from '@/puzzles/anycube/levels'
 import { setSound } from '@/puzzles/anycube/sound'
@@ -60,6 +60,10 @@ function startLevel(c: Course) {
 /** `course`: the set of levels played (courses.ts), the same all the while: anycube's own, Anycube Mirage, or one made elsewhere. */
 export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
   const levels = course.levels
+  // The set played made known to the stage (its world): before the board's first level is set out, which the canvas
+  // does as it comes up, ahead of this component's own effects.
+  useState(() => setPlaying(course))
+  useEffect(() => setPlaying(course), [])
   const stage = useRef<Stage | null>(null)
   // Where the player last was: the last level open to them. (A game is made only in the browser: App.tsx.)
   const [level, setLevel] = useState(() => startLevel(course))

@@ -85,9 +85,24 @@ export function chapterOf(c: Course, i: number) {
 /** The world level `i` of `c` is set in. */
 export const worldIn = (c: Course, i: number): World => WORLDS[c.chapters[chapterOf(c, i).chapter]?.world ?? 0]
 
-/** The course and place of `level`, if it is one of the sets' own (not a lesson's little board, nor one made elsewhere). */
+/** The set being played, if it is none of COURSES (one made elsewhere: a workshop's level, a random world line). */
+let playing: { course: Course } | null = null
+
+/**
+ * Says which set is being played (Anycube.tsx, as it begins): placeOf() knows its levels too, until the function it
+ * returns is called (and another has not been said since).
+ */
+export function setPlaying(course: Course) {
+  const mine = { course }
+  playing = COURSES.includes(course) ? null : mine
+  return () => {
+    if (playing === mine) playing = null
+  }
+}
+
+/** The course and place of `level`, if it is one of the sets' own or of the set being played (not a lesson's little board). */
 export function placeOf(level: Level) {
-  for (const course of COURSES) {
+  for (const course of playing ? [...COURSES, playing.course] : COURSES) {
     const i = course.levels.indexOf(level)
     if (i >= 0) return { course, i }
   }

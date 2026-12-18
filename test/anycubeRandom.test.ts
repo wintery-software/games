@@ -3,9 +3,11 @@
 
 import { describe, expect, test } from 'vitest'
 
+import { type Course, placeOf, setPlaying, worldIn } from '@/puzzles/anycube/courses'
 import { kindsUsed, measure, readLevel, solve } from '@/puzzles/anycube/game'
 import { mulberry32, seedOf } from '@/puzzles/anycube/generate'
 import { DIFFICULTIES, type Difficulty, makeRandom, planOf } from '@/puzzles/anycube/random'
+import { WORLDS } from '@/puzzles/anycube/worlds'
 
 /** The seeds each difficulty is made from below (ones made quickly: some take a minute or more). */
 const SEEDS: Record<Difficulty, string[]> = { easy: ['7', '世界线'], normal: ['8', '5'], hard: ['14', '19'] }
@@ -58,4 +60,21 @@ describe.each(DIFFICULTIES.map((d) => d.id))('a random level, %s', (d: Difficult
       // (Made again from the same seed: the same level.)
       if (seed === SEEDS[d][0]) expect(makeRandom(seed, d)).toEqual(made)
     }, 300_000)
+})
+
+describe('a level made elsewhere, played', () => {
+  test('is set in its own world while its set is played', () => {
+    const level = { rows: ['000'], start: [0, 0] as [number, number], exit: [2, 0] as [number, number] }
+    const course: Course = { id: 'random', name: '1', levels: [level], key: null, chapters: [{ world: 3, count: 1 }], turnFrom: 0, isBasicsTaught: true, hasLessons: false, back: '/puzzles/', baked: null }
+    expect(placeOf(level)).toBeNull()
+    const done = setPlaying(course)
+    expect(placeOf(level)).toEqual({ course, i: 0 })
+    expect(worldIn(course, 0)).toBe(WORLDS[3])
+    // (Played again before the first is over: the first's end leaves the second.)
+    const again = setPlaying(course)
+    done()
+    expect(placeOf(level)).toEqual({ course, i: 0 })
+    again()
+    expect(placeOf(level)).toBeNull()
+  })
 })
