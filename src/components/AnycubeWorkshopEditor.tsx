@@ -187,6 +187,55 @@ export default function AnycubeWorkshopEditor() {
   }, [sideways, wide, cellPx])
 
   type Act = { label: string; icon: IconSvgElement; tone?: string; disabled: boolean; onClick: () => void }
+  // The preview turned by a drag on it (not on the grid), nearer or further by a pinch or the wheel, home by a double tap.
+  const touches = useRef(new Map<number, { x: number; y: number; t: number }>())
+  const lastTap = useRef({ t: 0, x: 0, y: 0 })
+  const downAt = useRef({ t: 0, x: 0, y: 0, moved: false })
+  const onPreview = (e: React.PointerEvent | React.WheelEvent) => e.target instanceof HTMLCanvasElement
+  const spread = () => {
+    const [a, b] = [...touches.current.values()]
+    return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0
+  }
+  const orbitHandlers = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (!onPreview(e)) return
+      e.currentTarget.setPointerCapture(e.pointerId)
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp })
+      if (touches.current.size === 1) downAt.current = { t: e.timeStamp, x: e.clientX, y: e.clientY, moved: false }
+      stage.current?.orbitHold(true)
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      const was = touches.current.get(e.pointerId)
+      if (!was) return
+      const before = spread()
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp })
+      if (Math.hypot(e.clientX - downAt.current.x, e.clientY - downAt.current.y) > 8) downAt.current.moved = true
+      if (touches.current.size >= 2) {
+        const after = spread()
+        if (before && after) stage.current?.zoomBy(after / before)
+        return
+      }
+      stage.current?.orbitBy(e.clientX - was.x, e.clientY - was.y, (e.timeStamp - was.t) / 1000)
+    },
+    onPointerUp: (e: React.PointerEvent) => {
+      if (!touches.current.delete(e.pointerId)) return
+      if (touches.current.size) return
+      stage.current?.orbitHold(false)
+      // (Two taps close together, where they were: back home.)
+      const d = downAt.current
+      if (d.moved || e.timeStamp - d.t > 300) return
+      const l = lastTap.current
+      if (e.timeStamp - l.t < 350 && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 30) {
+        stage.current?.orbitHome()
+        lastTap.current = { t: 0, x: 0, y: 0 }
+      } else lastTap.current = { t: e.timeStamp, x: e.clientX, y: e.clientY }
+    },
+    onPointerCancel: (e: React.PointerEvent) => {
+      touches.current.delete(e.pointerId)
+      if (!touches.current.size) stage.current?.orbitHold(false)
+    },
+    onWheel: (e: React.WheelEvent) => onPreview(e) && stage.current?.zoomBy(Math.exp(-e.deltaY * 0.0015)),
+  }
   const cell = draft.cells[picked]
   const setHeight = (h: number) => change(setCell(draft, picked, { h, t: h < 0 ? '.' : cell.t }))
   const setTile = (t: TileChar) => change(setCell(draft, picked, { h: Math.max(0, cell.h), t }))
@@ -416,7 +465,7 @@ export default function AnycubeWorkshopEditor() {
         </>
       }
     >
-      <div className="relative h-dvh overflow-hidden bg-black">
+      <div className="relative h-dvh overflow-hidden bg-black" {...orbitHandlers}>
         <div ref={barEdge} aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-(--bar)" />
         <AnycubeCanvas onReady={onReady} insets={insets} label="关卡预览" still />
         <div

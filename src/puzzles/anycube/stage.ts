@@ -533,6 +533,12 @@ export class Stage {
   private preview: { quarter: -1 | 0 | 1; whole: boolean } | null = null
   private middle = new THREE.Vector3()
   private zoom = 1
+  /**
+   * The editor's preview turned by hand, beyond the view it is seen from (orbitBy): radians round and up, how near, the
+   * speed it keeps turning at once let go, and whether it is held or going back home.
+   */
+  private orbit = { yaw: 0, pitch: 0, zoom: 1, vYaw: 0, vPitch: 0, held: false, home: false }
+  private fitting = false
   /** Where the camera closes in on (in its own plane: mm across, mm up), and how far (0: on the board's middle). */
   private focus = new THREE.Vector3()
   private focusK = 0
@@ -772,6 +778,7 @@ export class Stage {
   /** Sets out `level` (level `index`'s world), coming in: the columns rise into place, the black hole opens, the head drops in. */
   setLevel(level: Level, index = 0) {
     this.preview = null
+    this.orbit = { yaw: 0, pitch: 0, zoom: 1, vYaw: 0, vPitch: 0, held: false, home: false }
     this.level = level
     this.makeWorld(worldFor(level, index))
     void this.readyBreakup(level, index)
@@ -2038,10 +2045,73 @@ export class Stage {
     const c = this.camera
     const el = ISO_ELEVATION_RAD + THREE.MathUtils.degToRad(this.flyIn * 22)
     const turn = yaw + THREE.MathUtils.degToRad(this.flyIn * 50)
+    if (this.preview && !this.fitting) {
+      // (The editor's preview turned by hand, any way round and over: the same view as below with none, by a turn of the camera itself.)
+      c.quaternion.setFromEuler(new THREE.Euler(-(el + this.orbit.pitch), Math.PI / 2 - turn - this.orbit.yaw, 0, 'YXZ'))
+      c.position.set(0, 0, CAMERA_DISTANCE).applyQuaternion(c.quaternion).add(this.middle)
+      c.updateMatrixWorld()
+      return
+    }
     c.position.set(this.middle.x + Math.cos(turn) * Math.cos(el) * CAMERA_DISTANCE, this.middle.y + Math.sin(el) * CAMERA_DISTANCE, this.middle.z + Math.sin(turn) * Math.cos(el) * CAMERA_DISTANCE)
     c.up.set(0, 1, 0)
     c.lookAt(this.middle)
     c.updateMatrixWorld()
+  }
+
+  /** The editor's preview turned by a drag of (dx, dy) px; `held` while the finger is down (let go, it turns on a little, slowing). */
+  orbitBy(dx: number, dy: number, dt: number) {
+    const k = 0.006
+    this.orbit.home = false
+    this.orbit.yaw += dx * k
+    this.orbit.pitch += dy * k
+    // (The speed it is let go at: the drag's last moments, smoothed.)
+    if (dt > 0) {
+      const a = Math.min(1, dt / 0.05)
+      this.orbit.vYaw += ((dx * k) / dt - this.orbit.vYaw) * a
+      this.orbit.vPitch += ((dy * k) / dt - this.orbit.vPitch) * a
+    }
+  }
+
+  orbitHold(held: boolean) {
+    this.orbit.held = held
+    if (held) this.orbit.vYaw = this.orbit.vPitch = 0
+  }
+
+  /** The editor's preview nearer (k > 1) or further. */
+  zoomBy(k: number) {
+    this.orbit.home = false
+    this.orbit.zoom = Math.max(0.5, Math.min(4, this.orbit.zoom * k))
+  }
+
+  /** The editor's preview back to the view it is seen from, easing there. */
+  orbitHome() {
+    const o = this.orbit
+    // (The short way round.)
+    o.yaw = Math.atan2(Math.sin(o.yaw), Math.cos(o.yaw))
+    o.pitch = Math.atan2(Math.sin(o.pitch), Math.cos(o.pitch))
+    o.vYaw = o.vPitch = 0
+    o.home = true
+  }
+
+  private stepOrbit(dt: number) {
+    const o = this.orbit
+    if (o.held) return
+    if (o.home) {
+      // (Toward home, ever slower.)
+      const k = 1 - Math.exp(-dt * 7)
+      o.yaw -= o.yaw * k
+      o.pitch -= o.pitch * k
+      o.zoom += (1 - o.zoom) * k
+      if (Math.abs(o.yaw) + Math.abs(o.pitch) + Math.abs(o.zoom - 1) < 1e-4) Object.assign(o, { yaw: 0, pitch: 0, zoom: 1, home: false })
+      return
+    }
+    if (!o.vYaw && !o.vPitch) return
+    o.yaw += o.vYaw * dt
+    o.pitch += o.vPitch * dt
+    const f = Math.exp(-dt * 4)
+    o.vYaw *= f
+    o.vPitch *= f
+    if (Math.abs(o.vYaw) + Math.abs(o.vPitch) < 1e-3) o.vYaw = o.vPitch = 0
   }
 
   /** The board's corners as the camera now sees them: mm across and up, its own plane's. */
@@ -2079,12 +2149,14 @@ export class Stage {
     const f = (this.freeKept = this.free())
     const fly = this.flyIn
     this.flyIn = 0
+    this.fitting = true
     let s = 0
     for (let q = 0; q < 4; q++) {
       this.aim(q * 90)
       const e = this.extent()
       s = Math.max(s, (e.x2 - e.x1) / f.w, (e.y2 - e.y1) / f.h)
     }
+    this.fitting = false
     this.flyIn = fly
     this.mmPerPx = s
     this.frame()
@@ -2114,7 +2186,7 @@ export class Stage {
       cx += (p.x - cx) * this.focusK
       cy += (p.y - cy) * this.focusK
     }
-    const s = (this.mmPerPx / this.zoom) * (1 + this.flyIn * 0.35)
+    const s = (this.mmPerPx / this.zoom / (this.preview ? this.orbit.zoom : 1)) * (1 + this.flyIn * 0.35)
     if (now < this.shakeUntil && !this.o.still) {
       const left = (this.shakeUntil - now) / 1000
       const a = this.shakeK * Math.min(1, left * 4) * s * 7
@@ -2274,6 +2346,7 @@ export class Stage {
     this.stepCarpets(dt)
     this.stepDust(dt)
     this.idle(now, dt)
+    if (this.preview) this.stepOrbit(dt)
     this.frame(now)
     this.outline.step(this.camera, this.isOutlineOn(), this.world.outline)
     this.post.render()
