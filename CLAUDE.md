@@ -2,12 +2,12 @@
 
 Astro 7 with React islands and Tailwind CSS v4, served as a Cloudflare Worker. Pages are in `src/pages`, React UI in `src/components`, tests in `test` (Vitest).
 
-- Each game's logic has a folder: `src/billiards` (eight-ball), `src/cards/blackjack`, `src/cards/doudizhu`. What the card games share is in `src/cards`; what every game shares (rendering, online play, settings, dev tools) in `src/shared`. Code two games could use goes there, never copied.
-- The worker (`worker/`) routes `/api/<game>/<code>(/ws)` to a Durable Object per room: `EightBallRoom` (`billiards.ts`), and `BlackjackTable` and `DoudizhuTable`, both built on `CardTable` (`table.ts`). Renaming a Durable Object class takes a `renamed_classes` migration in `wrangler.toml`.
+- Each game's logic has a folder: `src/billiards` (eight-ball), `src/cards/blackjack`, `src/cards/doudizhu`, `src/cards/gandengyan` (gan deng yan with skill cards). What the card games share is in `src/cards`; what every game shares (rendering, online play, settings, dev tools) in `src/shared`. Code two games could use goes there, never copied.
+- The worker (`worker/`) routes `/api/<game>/<code>(/ws)` to a Durable Object per room: `EightBallRoom` (`billiards.ts`), and `BlackjackTable`, `DoudizhuTable` and `GandengyanTable`, all built on `CardTable` (`table.ts`). Renaming a Durable Object class takes a `renamed_classes` migration in `wrangler.toml`.
 
 ## UI: Liquid Glass UI
 
-Every control on the site comes from Liquid Glass UI, in `src/components/liquid-glass`.
+Every control that players use (the menus, the games and all on them) comes from Liquid Glass UI, in `src/components/liquid-glass`. Every other screen is shadcn/ui (below).
 
 - Docs: https://liquidglass.onemorethink.dev. Each page also exists as Markdown at `/docs/<page>.md`, and `/llms-full.txt` holds all of them. Read the component's page before using it, and copy how its examples call it.
 - Skill: `bilalgursen/liquid-glass` (`npx skills add bilalgursen/liquid-glass`). Use it for any UI work: it says which component fits a need, and how to lay out a row or a screen. If it is not installed, read its `SKILL.md` and `references/layout.md` at https://github.com/bilalgursen/liquid-glass/tree/main/skills/liquid-glass.
@@ -21,6 +21,15 @@ Every control on the site comes from Liquid Glass UI, in `src/components/liquid-
 - Every glass motion plays at the quick tempo: `setGlassTempo('quick')` runs once, in `src/components/ui.tsx`, which every page's island imports. A popover is the one exception: `GlassPopover` takes `tempo="default"`. Pass `tempo` to no other component.
 - Two renderers draw the glass, chosen for the whole site by `glassRenderer` in `src/config/app.json`: `default`, the kit's own, and `3d`, where the clear glass over a 3D scene is drawn by that scene, in the same frame, with the kit's own shader (`src/shared/glass3d.ts`). Everything else, glass over the page, tinted glass, menus and dialogs, is the kit's in both. It works by itself for any kit control over a scene whose picture goes through `Post` (`src/shared/post.ts`): a game never turns it on, and never draws glass in its own scene. A change to either is checked with both (`?glass=default`, `?glass=3d` on a dev build).
 - What the 3d renderer draws lies in the scene's canvas, under all of the page: nothing of the page may lie between a clear glass control and the scene.
+
+## UI off the games: shadcn/ui
+
+Every screen that is not one players use (the dev panel, editors, managers, tools) is plain shadcn/ui, in `src/components/ui`, set up with its CLI as its docs say (https://ui.shadcn.com/docs/installation/astro; `components.json`).
+
+- Add a component with `npx shadcn@latest add <name>`, and read its page at https://ui.shadcn.com/docs/components first. Never edit files in `src/components/ui`; use the components as their docs do.
+- Icons are lucide (`lucide-react`), as in shadcn's docs.
+- The screen's root has the class `shadcn` (with `dark` for a dark one): shadcn's radii and border colours hold only inside it, so the glass controls keep theirs (`global.css`).
+- Never mix the two kits on one screen.
 
 ## Games: GameBase
 
@@ -47,6 +56,8 @@ Never paint lighting or shading by hand. That rules out, for example:
   (creases, rolled edges, a pool of light);
 - tweaking normals, or turning off a mesh's shadows, to fake the look of the lighting.
 
+A game's effects are the exception (the user's choice, 2026-12-15: 特效放开，做电影级): a skill card's effect, a bomb's blast and the like may glow and bloom, use flipbooks of real fire, smoke and dust, heat-haze distortion, GPU particles and noise-shaded volumes, so long as they are effects passing over the table. The table, the cards and everything that stays on it keep to the rule above, and the light an effect throws on them comes from a real light.
+
 The one thing a scene draws that is not in it is the interface's glass, laid over the finished picture (`src/shared/glass3d.ts`, see Liquid Glass UI): its light is the kit's, and it lights nothing in the scene.
 
 If something looks wrong, fix the scene instead: move or resize the lights, cast and receive shadows
@@ -70,6 +81,10 @@ Every game has its own layout for each screen: a computer's, a phone held uprigh
 - Follow Apple's Human Interface Guidelines.
 - Colours: slate neutrals, with the soft candy sky accent: fill `bg-sky-200` (light) / `bg-sky-300` (dark) with `text-sky-950`; accent text `sky-700` light, `sky-300` dark.
 - No explanatory or filler text in the UI: only what is needed. UI text is formal written Simplified Chinese.
+- Sounds (the user's ear, 2026-12-15): real recordings (CC0), never synthesized imitations or human voices; little echo or reverb; no sharp highs (soften above about 5 kHz); a long sound plays to its end, never cut or pressed down by the next one.
+- Gan deng yan's motion never stops dead between steps (the user's rule, 2026-12-15). Where one animation leads into the next (a card flying out, shown, then landing; a card thrown to the table), the first eases out toward rest without reaching it: its speed only nears zero, as an exponential decay does. The next one starts from that exact position and velocity. One continuous curve: no step begins from a standstill or jumps in speed.
+- Gan deng yan's card text uses only the terms defined at the top of `src/cards/gandengyan/skills.ts` (点数, 张数, 牌型, 大小, 轮, 回合, 对手…), each for one thing.
+- A gan deng yan skill card is data only: its parts (`src/cards/gandengyan/ability.ts`: timing, condition, verb, whom, how many) in `skills.ts`, its text written from them. The table (`game.ts`) and the robots (`bot.ts`) never name a card; a new kind of effect is a new verb there, for every card.
 
 ## Checks
 

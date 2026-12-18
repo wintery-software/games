@@ -322,7 +322,9 @@ function sort(now: number) {
         const cy = m.box.y + m.box.h / 2
         scene = list.find((s) => {
           const R = sceneBox(s.canvas, all)
-          return cx >= R.left && cx <= R.right && cy >= R.top && cy <= R.bottom
+          // (A scene in a dialog lies over the page: the page's glass under it is not on it.)
+          const dialog = s.canvas.closest('[role=dialog]')
+          return cx >= R.left && cx <= R.right && cy >= R.top && cy <= R.bottom && (!dialog || dialog.contains(host))
         })
       }
     }

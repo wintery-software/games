@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { ArrowUp01Icon, BotIcon } from '@hugeicons/core-free-icons'
+import { BotIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/liquid-glass/index'
@@ -8,6 +8,9 @@ import { LEVEL_TONE, LevelFace, LevelMenu, LevelSelect } from '@/components/Leve
 import { LEVEL_NAME, type Level } from '@/shared/levels'
 import { Action } from '@/components/BlackjackParts'
 import { CardArt } from '@/components/CardArt'
+import { CardFan } from '@/components/HeldCount'
+import { HELD_W_PX, useCardHold } from '@/components/useCardHold'
+import { CARD_H, CARD_W } from '@/cards/art'
 import Chips from '@/components/Chips'
 import DoudizhuCanvas from '@/components/DoudizhuCanvas'
 import GameBase from '@/components/GameBase'
@@ -25,7 +28,7 @@ import { CHIPS, CLAIMS, START } from '@/cards/chips'
 import { SEATS, canPlay, type Combo, type Snap, type TableEvent } from '@/cards/doudizhu/game'
 import type { Card } from '@/cards/deck'
 import { refreshAccount, useAccount } from '@/components/account'
-import { along, swept } from '@/cards/doudizhu/sweep'
+import { along, swept } from '@/cards/sweep'
 import { doudizhuOnline } from '@/cards/doudizhu/online'
 import { bidSound, selectSound, setSound, winSound } from '@/cards/sound'
 import { Link, userId } from '@/shared/online'
@@ -33,8 +36,9 @@ import { tilt } from '@/shared/tilt'
 import { ACCENT } from '@/components/accent'
 import { useSecondsLeft } from '@/components/countdown'
 import { Seconds } from '@/components/Seconds'
+import { TurnClock } from '@/components/TurnClock'
 import { money as dollars } from '@/cards/money'
-import { CLEAR_OPTICS, CLEAR_TINT, Pill, PillPlace, tone } from '@/components/Pill'
+import { CLEAR_OPTICS, CLEAR_TINT, Kept, Pill, PillPlace, tone } from '@/components/Pill'
 import StackValue, { useStackValue } from '@/components/StackValue'
 
 // Dou dizhu, at a table on the server (worker/doudizhu.ts): alone with two robots, or with one or two
@@ -53,27 +57,6 @@ const SIDE_KEPT = SIDE + 20
 const RIM = 12
 
 /** The accent, for the seat whose turn it is. */
-/** The others' cards left: three backs fanned as in a hand (degrees, round a point below them). */
-const FAN = [-24, -6, 12]
-
-/**
- * The clock's number, read from ClockFace. Each digit in a slot of its own, one figure wide, centred: the tens stay
- * put while the units change.
- */
-const ClockFace = createContext<{ left: number | null }>({ left: 0 })
-function ClockDigits() {
-  const { left } = useContext(ClockFace)
-  if (left === null) return null
-  return (
-    <span className="flex">
-      {Array.from(String(left), (d, i) => (
-        <span key={i} className="w-[1ch] text-center">
-          {d}
-        </span>
-      ))}
-    </span>
-  )
-}
 
 const DEV_CONFIG = { tunables: [doudizhuTuning] }
 
@@ -131,20 +114,6 @@ function Other({ snap, info, seat, turn, align, stacked = false }: { snap: Snap;
 const HOST_WIDEST = ['已准备']
 const TAKE_WIDEST = ['确认 999,999', '确认 999.99M']
 
-/** A place as wide as the widest of `widest` (laid out unseen under it), whatever it holds, or nothing. */
-function Kept({ widest, children }: { widest: string[]; children: React.ReactNode }) {
-  return (
-    <span className="grid justify-items-center [&>*]:col-start-1 [&>*]:row-start-1">
-      {widest.map((w) => (
-        <span key={w} className="invisible" aria-hidden>
-          {w}
-        </span>
-      ))}
-      {children}
-    </span>
-  )
-}
-
 export default function Doudizhu() {
   const [me] = useState(() => userId())
   const [code, setCode] = useTableCode()
@@ -161,6 +130,8 @@ export default function Doudizhu() {
   useEffect(() => setSound(effects), [effects])
   const [chosen, setChosen] = useState<number[]>([])
   const [handHeight, setHandHeight] = useState(160)
+  /** A finger held on a card of the hand: its face shown large till it lifts (useCardHold). */
+  const hold = useCardHold()
   const hint = useRef(-1)
   const room = useRef<DoudizhuRoom | null>(null)
   const worth = useStackValue(room)
@@ -197,19 +168,6 @@ export default function Doudizhu() {
     }
   }, [sideways])
   /** A finger drawn across the hand: the cards it has passed, and whether it chooses them or puts them back. */
-  /** The turn clock's arrow, in degrees from straight up, counted on round (it turns the short way). */
-  const arrow = useRef(0)
-  /** The clock's glass: told to draw again, and so to picture the table under it again, while a move lands under it. */
-  const clockGlass = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    let n = 0
-    const id = window.setInterval(() => {
-      // (Not where the scene draws it, from its own picture: glass3d.ts.)
-      clockGlass.current?.querySelector('[data-glass-host]:not([data-glass-3d])')?.dispatchEvent(new Event('glass-measure'))
-      if (++n >= 12) clearInterval(id)
-    }, 120)
-    return () => clearInterval(id)
-  }, [snap])
   const sweep = useRef<{ seen: Set<number>; choose: boolean; x: number; y: number; before: number[] } | null>(null)
 
   const seat = info?.seat ?? -1
@@ -437,12 +395,20 @@ export default function Doudizhu() {
     if (id === null) return void worth.tap(e.clientX, e.clientY)
     worth.close()
     const choose = !chosen.includes(id)
+    const was = chosen
     sweep.current = { seen: new Set([id]), choose, x: e.clientX, y: e.clientY, before: chosen }
     toggle(id, choose)
     selectSound()
+    // Held there, its face is shown large, and the hand is as it was.
+    hold.down(id, e.clientX, e.clientY, () => {
+      sweep.current = null
+      room.current?.setPassed([])
+      setChosen(was)
+    })
     e.currentTarget.setPointerCapture(e.pointerId)
   }
   const onMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    hold.move(e.clientX, e.clientY)
     const s = sweep.current
     const r = room.current
     if (!s) {
@@ -468,6 +434,7 @@ export default function Doudizhu() {
   // A finger drawn across several cards: to choose them, of those the largest play that may be made is chosen, the
   // rest go back down (none there, the hand stays as it was); from a chosen card, they all go down.
   const onUp = () => {
+    hold.up()
     const s = sweep.current
     sweep.current = null
     room.current?.setPassed([])
@@ -713,13 +680,7 @@ export default function Doudizhu() {
               : { x: box.near.x, y: Math.min(below, floor - tall) }
             return (
               <div key={s} className={`pointer-events-none absolute flex origin-top -translate-x-1/2 scale-75 items-center ${sideways ? 'gap-1' : 'w-16 flex-col sm:scale-100'}`} style={{ left: at.x, top: at.y }} aria-label={`${n} 张`}>
-                <div className="relative h-[46px] w-[62px]">
-                  {FAN.map((deg) => (
-                    <div key={deg} className="absolute top-[1px] left-[23px] flex" style={{ transform: `rotate(${deg}deg)`, transformOrigin: '13px 60px' }}>
-                      <CardArt card={null} width={26} className="rounded-[4px]" />
-                    </div>
-                  ))}
-                </div>
+                <CardFan />
                 <span className="font-num text-[32px] leading-none font-bold text-white">{n}</span>
               </div>
             )
@@ -734,31 +695,26 @@ export default function Doudizhu() {
             const at = r?.middle()
             if (!r || !at || !info) return null
             // The arrow points due west to the player on the left, due east to the one on the right, due south to the
-            // player; it turns the short way round to the next.
+            // player.
             const deg = info.turn === leftSeat ? -90 : info.turn === right ? 90 : 180
-            arrow.current += ((((deg - arrow.current) % 360) + 540) % 360) - 180
-            return (
-              <div className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: at.x, top: at.y }} aria-live="off">
-                {/* A round of the kit's glass card, 48 px as a large control is, clear over the table (redrawn as plays land
-                    under it: clockGlass): nothing to press. On the player's turn, tinted glass in the accent, its arrow in
-                    the same colour. (Not the kit's badge: its text flows, and a number that flows and ticks cannot be read.) */}
-                <ClockFace value={{ left: clockShown ? turnLeft : null }}>
-                  <div ref={clockGlass} role="timer" aria-label={clockShown ? `剩余 ${turnLeft} 秒` : '倒计时'}>
-                    {/* (One material all along, its tint the accent's on the player's turn: a change of material draws the
-                        glass anew, a frame of it flat as it starts, a jolt as the turn comes and goes.) */}
-                    <GlassCard tint={myTurn ? 0.9 : CLEAR_TINT} optics={CLEAR_OPTICS} className={`flex size-12 items-center justify-center rounded-full font-num text-[19px] font-bold ${myTurn ? '[--glass-tint:#b8e6fe] dark:[--glass-tint:#74d4ff]' : ''}`}>
-                      <span className={myTurn ? 'text-sky-950' : ''}>
-                        <ClockDigits />
-                      </span>
-                    </GlassCard>
-                  </div>
-                </ClockFace>
-                <div className="absolute inset-0 transition-transform duration-300 ease-out motion-reduce:transition-none" style={{ transform: `rotate(${arrow.current}deg)` }}>
-                  <HugeiconsIcon icon={ArrowUp01Icon} size={18} strokeWidth={3} className={`absolute -top-[17px] left-1/2 -translate-x-1/2 ${myTurn ? 'text-sky-200 dark:text-sky-300' : 'text-white'}`} />
-                </div>
-              </div>
-            )
+            return <TurnClock at={at} deg={deg} left={clockShown ? turnLeft : null} mine={myTurn} redraw={snap} />
           })()}
+
+        {/* A card of the hand held: its face, large, over the middle of the table, between the others' row and the
+            player's controls, as large as fits there, popping up as it comes. */}
+        {(() => {
+          const r = room.current
+          const card = hold.held !== null ? hand.find((c) => c.id === hold.held) : null
+          if (!r || !card) return null
+          const top = sideways ? 8 : (strip.current?.getBoundingClientRect().bottom ?? 120) + 8
+          const foot = r.view.h - handHeight - 18 - (sideways ? 0 : CONTROLS)
+          const width = Math.round(Math.max(96, Math.min(HELD_W_PX, ((foot - top) * CARD_W) / CARD_H)))
+          return (
+            <div key={card.id} className="card-pop pointer-events-none absolute -translate-x-1/2 -translate-y-1/2" style={{ left: r.middle().x, top: (top + foot) / 2 }}>
+              <CardArt card={card} width={width} />
+            </div>
+          )
+        })()}
 
         {/* The two others, each on their own side, and between them the three cards and the multiple. Held sideways:
             each beside their hand, half way along it, on its outer side (the one at the left left of it, the one at

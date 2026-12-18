@@ -34,6 +34,7 @@ const GAMES = {
   '/billiards/eight-ball/': () => import('@/components/EightBall'),
   '/cards/blackjack/': () => import('@/components/Blackjack'),
   '/cards/doudizhu/': () => import('@/components/Doudizhu'),
+  '/cards/gandengyan/': () => import('@/components/Gandengyan'),
 }
 
 const VIEWS: Record<string, ComponentType> = {
@@ -43,6 +44,8 @@ const VIEWS: Record<string, ComponentType> = {
   '/billiards/eight-ball/': lazy(GAMES['/billiards/eight-ball/']),
   '/cards/blackjack/': lazy(GAMES['/cards/blackjack/']),
   '/cards/doudizhu/': lazy(GAMES['/cards/doudizhu/']),
+  '/cards/gandengyan/': lazy(GAMES['/cards/gandengyan/']),
+  '/cards/gandengyan/manager/': lazy(() => import('@/components/CardManager')),
 }
 
 type Shown = { key: number; url: string; cover?: Cover }

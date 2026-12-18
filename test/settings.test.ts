@@ -12,13 +12,14 @@ import { afterEach, describe, expect, test } from 'vitest'
 
 import { blackjackTuning } from '@/cards/blackjack/tuning'
 import { doudizhuTuning } from '@/cards/doudizhu/tuning'
+import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { RENDERING_KEYS, RIG_KEYS, renderingTuning } from '@/shared/rendering'
 import { billiardsTuning } from '@/billiards/tuning'
 import { type Knob, type Tunable, schemaFor, tunable } from '@/shared/tunable'
 import { SETTINGS_DIR, checkSettings, settings, settingsAjv } from '../scripts/settings.mjs'
 
-const ALL: Tunable[] = [renderingTuning, billiardsTuning, blackjackTuning, doudizhuTuning]
-const GAMES: Tunable[] = [billiardsTuning, blackjackTuning, doudizhuTuning]
+const ALL: Tunable[] = [renderingTuning, billiardsTuning, blackjackTuning, doudizhuTuning, gandengyanTuning]
+const GAMES: Tunable[] = [billiardsTuning, blackjackTuning, doudizhuTuning, gandengyanTuning]
 const read = (dir: string, file: string) => JSON.parse(readFileSync(join(dir, file), 'utf8'))
 const validator = (t: Tunable) => settingsAjv().compile(read(SETTINGS_DIR, `${t.name}.schema.json`))
 const full = (t: Tunable) => ({ $schema: `./${t.name}.schema.json`, ...t.defaults })
@@ -164,7 +165,8 @@ describe('the build and the dev server', () => {
   const post = (d: string, name: string, body: string, method = 'POST') =>
     new Promise<{ status: number; text: string }>((done) => {
       let handler: (req: unknown, res: unknown) => void = () => {}
-      settings(d).configureServer({ middlewares: { use: (_: string, fn: typeof handler) => (handler = fn) } })
+      // (The settings' own: the plugin's other is the card manager's, scripts/cards.mjs.)
+      settings(d).configureServer({ middlewares: { use: (path: string, fn: typeof handler) => path === '/api/settings/' && (handler = fn) } })
       const req = Object.assign(new EventEmitter(), { url: `/${name}`, method, setEncoding: () => {} })
       const res = {
         statusCode: 200,

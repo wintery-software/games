@@ -1,4 +1,4 @@
-// The dou dizhu table in 3D (three.js), at its real size in mm: a square card table for three, its top
+// The square card table in 3D (three.js), at its real size in mm, dou dizhu's and gan deng yan's: its top
 // green baize inside a rounded frame of the same lacquered mahogany as the blackjack table (and the pool
 // table), on an apron and four legs. The cards and the carpet are the blackjack room's (props.ts).
 //
@@ -8,7 +8,7 @@ import * as THREE from 'three'
 
 import { MAHOGANY, MAHOGANY_STRIP, lifted, mahoganyTexture } from '@/shared/surfaces'
 
-import { feltNap, scuffs } from '../wear'
+import { feltNap, scuffs } from './wear'
 
 /** Half the baize's side (mm), and its corners' radius. */
 export const FELT = 430
@@ -45,7 +45,7 @@ function woodUV(geo: THREE.BufferGeometry) {
   uv.needsUpdate = true
 }
 
-export function buildDoudizhuTable() {
+export function buildSquareTable() {
   const group = new THREE.Group()
 
   // The baize: plain green cloth, its nap the blackjack felt's.

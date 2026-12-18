@@ -25,7 +25,7 @@ const PAPER = '#fbfaf5'
 
 type G = CanvasRenderingContext2D
 
-function rounded(g: G, x: number, y: number, w: number, h: number, r: number) {
+export function rounded(g: G, x: number, y: number, w: number, h: number, r: number) {
   g.beginPath()
   g.moveTo(x + r, y)
   g.arcTo(x + w, y, x + w, y + h, r)
@@ -73,22 +73,33 @@ const SERIF = '"Times New Roman", Times, "Liberation Serif", "Noto Serif", Georg
 
 /**
  * Text in the index's letters (glyphs.ts), centred on x, its baseline at y, its capitals `cap` mm
- * tall; drawn narrower if it would be wider than `maxW`.
+ * tall; drawn narrower if it would be wider than `maxW`, and outlined first if given an `edge`.
  */
-function letters(g: G, text: string, x: number, y: number, cap: number, maxW = Infinity) {
+export function letters(g: G, text: string, x: number, y: number, cap: number, maxW = Infinity, edge?: { colour: string; width: number }) {
   const chars = [...text]
   // Figures side by side sit a little closer, as on a printed index.
   const track = chars.length > 1 ? -0.08 : 0
   const w = chars.reduce((sum, ch) => sum + GLYPHS[ch].w, 0) + track * (chars.length - 1)
   const squeeze = Math.min(1, maxW / (w * cap))
-  g.save()
-  g.translate(x - (w * cap * squeeze) / 2, y)
-  g.scale(cap * squeeze, cap)
-  for (const ch of chars) {
-    g.fill(new Path2D(GLYPHS[ch].d))
-    g.translate(GLYPHS[ch].w + track, 0)
+  const draw = (paint: (path: Path2D) => void) => {
+    g.save()
+    g.translate(x - (w * cap * squeeze) / 2, y)
+    g.scale(cap * squeeze, cap)
+    for (const ch of chars) {
+      paint(new Path2D(GLYPHS[ch].d))
+      g.translate(GLYPHS[ch].w + track, 0)
+    }
+    g.restore()
   }
-  g.restore()
+  if (edge) {
+    g.save()
+    g.strokeStyle = edge.colour
+    g.lineWidth = edge.width / cap
+    g.lineJoin = 'round'
+    draw((path) => g.stroke(path))
+    g.restore()
+  }
+  draw((path) => g.fill(path))
 }
 
 /**
@@ -131,7 +142,7 @@ function pipLayout(r: number): [number, number][] {
 }
 
 /** Paper: off-white, with the faint mottle of a printed sheet. */
-function paper(g: G, rnd: () => number) {
+export function paper(g: G, rnd: () => number) {
   rounded(g, 0, 0, CARD_W, CARD_H, CARD_R)
   g.fillStyle = PAPER
   g.fill()

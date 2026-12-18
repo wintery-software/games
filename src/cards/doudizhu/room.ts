@@ -14,7 +14,7 @@ import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLigh
 
 import { CARD_H, CARD_W, CHIP_D, courtsLoaded } from '../art'
 import { DoudizhuChips, POT, type Side } from './chips'
-import { FELT, buildDoudizhuTable } from './props'
+import { FELT, buildSquareTable } from '../squareTable'
 import { doudizhuTuning } from './tuning'
 import { type Card } from '../deck'
 import { atOnce } from '../chipSteps'
@@ -243,7 +243,7 @@ export class DoudizhuRoom {
       untune()
     }
 
-    this.scene.add(buildDoudizhuTable(), buildFloor())
+    this.scene.add(buildSquareTable(), buildFloor())
     this.cardGeo = cardGeometry()
     // Turned about the card's middle (its thickness), so a flip keeps it in place.
     this.cardGeo.translate(0, -CARD_T / 2, 0)
