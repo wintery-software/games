@@ -87,6 +87,12 @@ export default function AnycubeWorkshopEditor() {
   const [rules, setRules] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const stage = useRef<Stage | null>(null)
+  // The cell the preview is centred on, the last tapped on the grid (null: the whole board).
+  const centred = useRef<number | null>(null)
+  const centre = (i: number | null) => {
+    centred.current = i
+    stage.current?.focusCell(i)
+  }
   const grid = useRef<HTMLDivElement>(null)
   // (Where the top bar ends, for the status to stand under it: var(--bar) is a calc(), which GameBase cannot read as a number.)
   const barEdge = useRef<HTMLDivElement>(null)
@@ -144,8 +150,11 @@ export default function AnycubeWorkshopEditor() {
   const show = useCallback((d: Draft) => {
     const level = previewLevel(d)
     // (A quarter round to the left: the grid's rows run down to the right in it, its columns up to the right.)
-    if (level) stage.current?.showLevel(level, d.world * 5, { quarter: -1, whole: true })
-    else stage.current?.showEmpty()
+    if (level) {
+      stage.current?.showLevel(level, d.world * 5, { quarter: -1, whole: true })
+      // (The cell centred on as it now stands: its column higher or lower.)
+      stage.current?.focusCell(centred.current)
+    } else stage.current?.showEmpty()
   }, [])
   const onReady = useCallback(
     (s: Stage) => {
@@ -223,6 +232,8 @@ export default function AnycubeWorkshopEditor() {
       // (Two taps close together, where they were: back home.)
       const d = downAt.current
       if (d.moved || e.timeStamp - d.t > 300) return
+      // (A tap on it: the whole board centred again.)
+      centre(null)
       const l = lastTap.current
       if (e.timeStamp - l.t < 350 && Math.hypot(e.clientX - l.x, e.clientY - l.y) < 30) {
         stage.current?.orbitHome()
@@ -243,11 +254,14 @@ export default function AnycubeWorkshopEditor() {
   const move = (from: number, to: number) => {
     change(moveCell(draft, from, to))
     setPicked(to)
+    if (centred.current !== null) centre(to)
   }
+
   // (Opened, it goes to the top of the list: the one a way back comes to.)
   const open = (d: Draft) => {
     past.current = []
     future.current = []
+    centre(null)
     setDraft(d)
     setDrafts(saveDraft(d))
     setPicked(d.start ?? 0)
@@ -479,7 +493,7 @@ export default function AnycubeWorkshopEditor() {
               : { bottom: `calc(var(--foot, 0px) + ${MARGIN_PX}px)` }
           }
         >
-          <AnycubeWorkshopGrid draft={draft} picked={picked} cellPx={cellPx} onPick={setPicked} onPaint={paint} onMove={move} />
+          <AnycubeWorkshopGrid draft={draft} picked={picked} cellPx={cellPx} onPick={setPicked} onTap={centre} onPaint={paint} onMove={move} />
         </div>
       </div>
       <RenameDialog open={renaming} name={draft.name} onClose={() => setRenaming(false)} onRename={(name) => change({ ...draft, name, updated: Date.now() })} />

@@ -87,6 +87,7 @@ export default function AnycubeWorkshopGrid({
   picked,
   cellPx,
   onPick,
+  onTap,
   onPaint,
   onMove,
 }: {
@@ -94,6 +95,8 @@ export default function AnycubeWorkshopGrid({
   picked: number
   cellPx: number
   onPick: (i: number) => void
+  /** Cell `i` tapped: pressed and let go where it was, not dragged nor held. */
+  onTap?: (i: number) => void
   /** The picked cell's column put on each of `on`, at once (a stroke, let go on the grid). */
   onPaint: (on: number[]) => void
   /** Cell `from`'s column moved to `to` (a long press, dragged and let go there). */
@@ -182,6 +185,7 @@ export default function AnycubeWorkshopGrid({
         if (!s || s.id !== e.pointerId) return
         set(null)
         // (Let go off the grid: nothing.)
+        if (s.kind === 'press') onTap?.(s.from)
         if (s.kind === 'move' && s.to >= 0 && s.to !== s.from) onMove(s.from, s.to)
         if (s.kind === 'paint' && s.inside && s.on.length) onPaint(s.on)
       }}

@@ -538,6 +538,11 @@ export class Stage {
    * speed it keeps turning at once let go, and whether it is held or going back home.
    */
   private orbit = { yaw: 0, pitch: 0, zoom: 1, vYaw: 0, vPitch: 0, held: false, home: false }
+  /**
+   * The editor's preview centred on a cell (focusCell): the point it is centred on now and its speed, the cell's top it
+   * is on its way to (null: back to the whole board), and how much it holds the picture there (0: not at all), with its speed.
+   */
+  private pick = { at: new THREE.Vector3(), v: new THREE.Vector3(), to: null as THREE.Vector3 | null, w: 0, wv: 0 }
   private fitting = false
   /** Where the camera closes in on (in its own plane: mm across, mm up), and how far (0: on the board's middle). */
   private focus = new THREE.Vector3()
@@ -779,6 +784,7 @@ export class Stage {
   setLevel(level: Level, index = 0) {
     this.preview = null
     this.orbit = { yaw: 0, pitch: 0, zoom: 1, vYaw: 0, vPitch: 0, held: false, home: false }
+    this.pick = { at: new THREE.Vector3(), v: new THREE.Vector3(), to: null, w: 0, wv: 0 }
     this.level = level
     this.makeWorld(worldFor(level, index))
     void this.readyBreakup(level, index)
@@ -2093,6 +2099,54 @@ export class Stage {
     o.home = true
   }
 
+  /**
+   * The editor's preview centred on the top of `cell` (null: on the whole board again), easing there from wherever it
+   * is, on as fast as it was going: the view round it and how near are kept.
+   */
+  focusCell(cell: number | null) {
+    const b = this.board
+    const k = this.pick
+    if (cell === null || !b || cell < 0 || cell >= b.w * b.d) {
+      k.to = null
+      return
+    }
+    const to = this.columnTop(cell, Math.max(0, b.heights[cell]))
+    if (k.w < 1e-3) {
+      // (Not centred on any: it begins on the cell, coming in as it takes hold.)
+      k.at.copy(to)
+      k.v.set(0, 0, 0)
+    } else if (k.w < 1) {
+      // (Half way back to the whole board: from the point the picture is centred on now, wholly held.)
+      this.camera.updateMatrixWorld()
+      const inv = this.camera.matrixWorldInverse
+      const e = this.extent()
+      const p = k.at.clone().applyMatrix4(inv)
+      const now = new THREE.Vector3((e.x1 + e.x2) / 2 + (p.x - (e.x1 + e.x2) / 2) * k.w, (e.y1 + e.y2) / 2 + (p.y - (e.y1 + e.y2) / 2) * k.w, p.z)
+      k.at.copy(now.applyMatrix4(this.camera.matrixWorld))
+      k.w = 1
+      k.wv = 0
+    }
+    k.to = to
+  }
+
+  /** The centring on a cell eased on by `dt` s: a spring that stops dead (about 0.3 s), keeping the speed it had. */
+  private stepPick(dt: number) {
+    const k = this.pick
+    const om = 16
+    // (Critically damped, solved exactly over the step: steady at any frame rate.)
+    const e = Math.exp(-om * dt)
+    const spring = (x: number, v: number, to: number) => {
+      const c1 = x - to
+      const c2 = v + om * c1
+      return [to + (c1 + c2 * dt) * e, (c2 - om * (c1 + c2 * dt)) * e]
+    }
+    ;[k.w, k.wv] = spring(k.w, k.wv, k.to ? 1 : 0)
+    if (!k.to && k.w < 1e-3 && Math.abs(k.wv) < 1e-3) k.w = k.wv = 0
+    k.w = Math.max(0, k.w)
+    if (!k.to) return
+    for (const c of ['x', 'y', 'z'] as const) [k.at[c], k.v[c]] = spring(k.at[c], k.v[c], k.to[c])
+  }
+
   private stepOrbit(dt: number) {
     const o = this.orbit
     if (o.held) return
@@ -2185,6 +2239,11 @@ export class Stage {
       const p = this.focus.clone().applyMatrix4(this.camera.matrixWorldInverse)
       cx += (p.x - cx) * this.focusK
       cy += (p.y - cy) * this.focusK
+    }
+    if (this.preview && this.pick.w > 0) {
+      const p = this.pick.at.clone().applyMatrix4(this.camera.matrixWorldInverse)
+      cx += (p.x - cx) * this.pick.w
+      cy += (p.y - cy) * this.pick.w
     }
     const s = (this.mmPerPx / this.zoom / (this.preview ? this.orbit.zoom : 1)) * (1 + this.flyIn * 0.35)
     if (now < this.shakeUntil && !this.o.still) {
@@ -2346,7 +2405,10 @@ export class Stage {
     this.stepCarpets(dt)
     this.stepDust(dt)
     this.idle(now, dt)
-    if (this.preview) this.stepOrbit(dt)
+    if (this.preview) {
+      this.stepOrbit(dt)
+      this.stepPick(dt)
+    }
     this.frame(now)
     this.outline.step(this.camera, this.isOutlineOn(), this.world.outline)
     this.post.render()
