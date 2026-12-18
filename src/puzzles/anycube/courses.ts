@@ -30,8 +30,11 @@ export type Course = {
   back: string
   /** The folder its levels' break-ups are baked into (public/models/anycube/…), or none. */
   baked: string | null
-  /** Called as level `i` is passed in `moves` moves (before the next comes in). */
-  onPassed?: (i: number, moves: number) => void
+  /**
+   * Called as level `i` is passed in `moves` moves (before the next comes in): returns true when it takes over: the
+   * game then stays on the won level, going neither on nor back.
+   */
+  onPassed?: (i: number, moves: number) => boolean | void
 }
 
 const WORLD = Object.fromEntries(WORLDS.map((w, i) => [w.name, i])) as Record<string, number>
