@@ -118,12 +118,12 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
 
   const onRest = useCallback(({ moves, won }: { moves: number; won: boolean }) => {
     if (!won) return
-    // Passed: on to the next level, or after the last back to the puzzles.
+    // Passed: on to the next level, or after the last back to the puzzles (unless the set takes over).
     const i = now.current.level
     passed(loadProgress(course), i, moves, course)
-    course.onPassed?.(i, moves)
     deadline.current = null
     paused.current = null
+    if (course.onPassed?.(i, moves, stage.current?.way ?? [])) return
     if (i + 1 >= levels.length) return go(course.back)
     setLevel(i + 1)
     stage.current?.setLevel(levels[i + 1], i + 1)

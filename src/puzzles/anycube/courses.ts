@@ -2,7 +2,7 @@
 // (mirage.json, the view's ways; open once anycube is passed), and any set made elsewhere (a level from the workshop,
 // one level long). Both files are made by scripts/anycube-levels.mjs.
 
-import type { Level } from './game'
+import type { Action, Level } from './game'
 import anycubeFile from './levels.json'
 import mirageFile from './mirage.json'
 import { type World, WORLDS } from './worlds'
@@ -30,8 +30,12 @@ export type Course = {
   back: string
   /** The folder its levels' break-ups are baked into (public/models/anycube/…), or none. */
   baked: string | null
-  /** Called as level `i` is passed in `moves` moves (before the next comes in). */
-  onPassed?: (i: number, moves: number) => void
+  /**
+   * Called as level `i` is passed in `moves` moves, by `way` (each move and turn of the view, in turn, as game.ts's act()
+   * takes them), before the next comes in: returns true when it takes over: the game then stays on the won level, going
+   * neither on nor back.
+   */
+  onPassed?: (i: number, moves: number, way: Action[]) => boolean | void
 }
 
 const WORLD = Object.fromEntries(WORLDS.map((w, i) => [w.name, i])) as Record<string, number>

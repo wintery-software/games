@@ -507,6 +507,8 @@ export class Stage {
   private at = 0
   /** The moves made since the level came in. */
   private moves = 0
+  /** The way played since the level (re)began: each move and turn of the view, in turn, as game.ts's act() takes them. */
+  private played: Action[] = []
   private won = false
   private legs: Leg[] = []
   private legAt = -1
@@ -802,6 +804,7 @@ export class Stage {
     this.yawNow = q * 90
     this.turning = null
     this.moves = 0
+    this.played = []
     this.won = false
     this.asked = []
     this.legs = []
@@ -1416,6 +1419,7 @@ export class Stage {
       return
     }
     this.moves++
+    this.played.push(a)
     this.o.onMove?.(m, this.moves)
     this.o.onSound?.('slide')
     this.faceWay(a)
@@ -1980,10 +1984,16 @@ export class Stage {
   // The camera.
 
   /** The view turned a quarter, to the left (-1) or the right (1): the camera round the board. */
+  /** The way played since the level (re)began (a copy). */
+  get way(): Action[] {
+    return [...this.played]
+  }
+
   turn(by: -1 | 1) {
     // (One quarter at a time, and not while the head is on its way or the level coming or going.)
     if (!this.board || this.won || !this.isFree(by < 0 ? 'left' : 'right')) return
     this.state = turned(this.state, by)
+    this.played.push(by < 0 ? 'left' : 'right')
     const from = this.yawNow
     this.quarter += by
     this.turning = { from, to: this.quarter * 90, t0: performance.now() }
@@ -1994,7 +2004,10 @@ export class Stage {
   turnHome() {
     if (!this.board || this.won || !this.isFree('home') || this.state.view === 0) return
     const by = this.state.view === 3 ? 1 : -this.state.view
-    for (let i = 0; i < Math.abs(by); i++) this.state = turned(this.state, Math.sign(by) as -1 | 1)
+    for (let i = 0; i < Math.abs(by); i++) {
+      this.state = turned(this.state, Math.sign(by) as -1 | 1)
+      this.played.push(by < 0 ? 'left' : 'right')
+    }
     const from = this.yawNow
     this.quarter += by
     this.turning = { from, to: this.quarter * 90, t0: performance.now() }
