@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { HashtagIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, HashtagIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
@@ -12,43 +12,19 @@ import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, G
 import { GlassInput } from '@/components/liquid-glass/glass-input'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { go } from '@/components/nav'
+import { cancel, keptFor, makeAsideFor, nameOf, setAside, start, useJob } from '@/components/worldLines'
 import type { Course } from '@/puzzles/anycube/courses'
-import { DIFFICULTIES, type Difficulty, type RandomLevel, type RandomProgress, difficultyOf } from '@/puzzles/anycube/random'
-import { makeAside } from '@/puzzles/anycube/randomAside'
+import { DIFFICULTIES, type Difficulty, type RandomLevel, difficultyOf } from '@/puzzles/anycube/random'
 import type { Stage } from '@/puzzles/anycube/stage'
 
 // A random world line: a level of anycube made here, from a seed (any text; none, one drawn) and a difficulty, in a
-// worker (randomAside.ts), how far it has come shown meanwhile; made, it is played as Anycube plays its own, a course
-// one level long, kept nowhere. The address holds the seed and the difficulty (?seed=…&difficulty=…): a reload or a
-// shared link makes the same level again (or finds it kept, made before here).
-
-/** Where the levels made last are kept, by difficulty and seed, so that coming back to one does not make it again. */
-const KEPT = 'games:anycube-random'
-const KEEP = 8
-
-type Kept = { key: string; made: RandomLevel }[]
-const keyOf = (seed: string, difficulty: Difficulty) => `${difficulty}:${seed.trim()}`
-
-function loadKept(): Kept {
-  try {
-    const k = JSON.parse(localStorage.getItem(KEPT) ?? '[]') as Kept
-    return Array.isArray(k) ? k : []
-  } catch {
-    return []
-  }
-}
-
-function keep(made: RandomLevel) {
-  const key = keyOf(made.seed, made.difficulty)
-  try {
-    localStorage.setItem(KEPT, JSON.stringify([{ key, made }, ...loadKept().filter((k) => k.key !== key)].slice(0, KEEP)))
-  } catch {}
-}
+// worker (worldLines.ts), how far it has come shown meanwhile; made, it is played as Anycube plays its own, a course
+// one level long, kept nowhere. It may be sent aside instead, the player going on elsewhere till a toast says it is
+// in. The address holds the seed and the difficulty (?seed=…&difficulty=…): a reload or a shared link makes the same
+// level again (or finds it kept, made before here).
 
 /** A seed drawn for a player who gave none: six figures. */
 const drawSeed = () => String(100000 + Math.floor(Math.random() * 900000))
-
-const nameOf = (d: Difficulty) => DIFFICULTIES.find((o) => o.id === d)!.name
 
 /** The level made, as a course of one: named by its difficulty and seed, in its own world. */
 const courseOf = (r: RandomLevel, onPassed: () => void): Course => ({
@@ -85,12 +61,16 @@ export default function AnycubeRandom() {
   const [difficulty, setDifficulty] = useState<Difficulty>(() => difficultyOf(q.get('difficulty')))
   /** The level played, as a course (null: none yet, the form up). */
   const [course, setCourse] = useState<Course | null>(null)
-  /** How the level being made is coming (null: none being made). */
-  const [making, setMaking] = useState<RandomProgress | null>(null)
+  /** The level being made, unless it was sent aside: how it is coming. */
+  const job = useJob()
+  const jobNow = useRef(job)
+  jobNow.current = job
+  const making = job.job && !job.isAside ? job.progress : null
+  /** Whether the action waits on the level being made (else it is waited on from coming back to it, the action not pressed). */
+  const [isPressed, setPressed] = useState(false)
   const [isPassed, setPassed] = useState(false)
   /** Each time the level is begun again, a new game of it. */
   const [round, setRound] = useState(0)
-  const job = useRef<ReturnType<typeof makeAside> | null>(null)
   /** The level the action made, played once its wave has crossed the screen. */
   const ready = useRef<RandomLevel | null>(null)
   /** Changed to put the action back as it was, the level it was making given up. */
@@ -98,40 +78,57 @@ export default function AnycubeRandom() {
   /** Whether the world behind the form has drawn: the glass over it pictures it only then. */
   const [isDrawn, setDrawn] = useState(false)
 
-  /** Makes the level for the seed (one drawn, if none) and difficulty, unless it is kept: the level, or null if given up or none made. */
-  const make = async (): Promise<RandomLevel | null> => {
+  /** The seed asked for (one drawn, if none), put in the field and the address. */
+  const seedNow = () => {
     const s = seed.trim() || drawSeed()
     setSeed(s)
     address(s, difficulty)
-    const kept = loadKept().find((k) => k.key === keyOf(s, difficulty))
-    if (kept) return kept.made
-    setMaking({ attempt: 0, fraction: 0 })
-    const j = makeAside(s, difficulty, setMaking)
-    job.current = j
+    return s
+  }
+  /** Makes the level for the seed and difficulty, unless it is kept: the level, or null if given up or none made (never, if sent aside meanwhile). */
+  const make = async (): Promise<RandomLevel | null> => {
+    const s = seedNow()
+    const kept = keptFor(s, difficulty)
+    if (kept) return kept
+    const j = start(s, difficulty)
+    setAside(j, false)
     const r = await j.done
-    if (job.current !== j) return null
-    job.current = null
-    setMaking(null)
-    if (r) keep(r)
+    if (j.isAside) return new Promise<never>(() => {})
     return r
   }
   const play = (r: RandomLevel) => {
+    address(r.seed, r.difficulty)
     setPassed(false)
     setCourse(courseOf(r, () => setPassed(true)))
     setRound((n) => n + 1)
   }
   const makeAndPlay = () => void make().then((r) => r && play(r))
   const stop = () => {
-    job.current?.cancel()
-    job.current = null
-    setMaking(null)
+    cancel()
+    setPressed(false)
     setStops((n) => n + 1)
     address(null, difficulty)
   }
-  // A seed in the address: made at once.
+  /** The level made aside, the player sent back to the menu meanwhile. */
+  const sendAside = () => {
+    makeAsideFor(seedNow(), difficulty)
+    go('/puzzles/')
+  }
   useEffect(() => {
+    // A seed in the address: made at once. Else a level being made aside: waited on here again, as it comes on.
+    const aside = job.job
     if (q.get('seed')) makeAndPlay()
-    return () => job.current?.cancel()
+    else if (aside) {
+      setSeed(aside.seed)
+      setDifficulty(aside.difficulty)
+      setAside(aside, false)
+      void aside.done.then((r) => r && !aside.isAside && play(r))
+    }
+    // (Left while one is being made for it: given up.)
+    return () => {
+      const now = jobNow.current.job
+      if (now && !now.isAside) cancel()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -227,19 +224,18 @@ export default function AnycubeRandom() {
             />
           </div>
           {making && (
-            <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="观测中">
-              <div className="h-full rounded-full bg-sky-300 transition-[width] duration-300" style={{ width: `${percent}%` }} />
+            <div className="mt-4 flex items-center gap-3">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/15" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} aria-label="观测中">
+                <div className="h-full rounded-full bg-sky-300 transition-[width] duration-300" style={{ width: `${percent}%` }} />
+              </div>
+              <GlassButton size="md" className="w-10 !px-0" aria-label="中止" onClick={stop} icon={<HugeiconsIcon icon={Cancel01Icon} />} />
             </div>
           )}
           {/* (Not the dialog's footer: the action's droplet stands off its end, out of a footer's even halves.) */}
           <div className="mt-4 flex items-center justify-end gap-3">
-            {making ? (
-              <GlassButton size="lg" onClick={stop}>
-                中止
-              </GlassButton>
-            ) : (
-              <GlassDialogClose>返回</GlassDialogClose>
-            )}
+            <GlassButton size="lg" onClick={sendAside}>
+              后台生成
+            </GlassButton>
             {/* The level made as the action: a wave across the screen as it comes in. */}
             <GlassActionButton
               size="lg"
@@ -247,12 +243,15 @@ export default function AnycubeRandom() {
               className={ACCENT}
               resetKey={stops}
               pendingLabel="观测中"
-              onAction={() =>
-                make().then((r) => {
+              disabled={!!making && !isPressed}
+              onAction={() => {
+                setPressed(true)
+                return make().then((r) => {
+                  setPressed(false)
                   if (!r) throw new Error('none made')
                   ready.current = r
                 })
-              }
+              }}
               sweep={{ from: 'center', change: () => ready.current && play(ready.current) }}
             >
               跃迁

@@ -13,6 +13,7 @@ import { preloadAll } from '@/components/preload'
 import { Scenes, SceneSet, type SceneWish } from '@/components/Scenes'
 import SignIn from '@/components/SignIn'
 import { uiSound } from '@/components/uiSound'
+import WorldLineToaster from '@/components/WorldLineToaster'
 import { booted, fontsReady } from '@/layouts/boot'
 
 // Every page of the site is this: the screen for the address, changed in place when the address
@@ -237,6 +238,8 @@ export default function App({ path }: { path: string }) {
     <TopBar path={frontPath}>
       {/* The menus' scenes, behind every screen (none plays under a game). */}
       {client && scenesOn && <Scenes shown={SCREENS[frontPath].game ? null : wish} onDrawn={() => scenesDrawn.current()} />}
+      {/* A random world line made aside: said on whatever screen is up. */}
+      {client && <WorldLineToaster />}
       <div className="grid">
         {shown.map((s) => {
           const p = pathOf(s.url)
