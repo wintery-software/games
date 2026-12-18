@@ -92,14 +92,14 @@ const ANYCUBE = [
 /**
  * Five levels at a time, as [the most fewest moves wanted, the hazards they all have, what each needs (or its own
  * hazards with it)]: each wanting from two fewer to that many, its board the larger and higher the more. Rising lava
- * (`rising`) comes up from the floor a step every half of the moves wanted, on a board a step higher.
+ * (`rising`) rises over the floor once most of the moves wanted are made, on a board a step higher.
  */
 function groups(list) {
   return list.flatMap(([most, all, needs]) =>
     needs.map((n) => {
       const { rising, ...own } = { ...all, ...(Array.isArray(n) ? { need: n } : n) }
       const tiers = own.quake ? 2 : most >= 10 ? 3 : 2
-      return { size: most <= 8 ? 5 : most <= 12 ? 6 : most <= 16 ? 7 : 8, tiers: rising ? tiers + 1 : tiers, want: [most - 2, most], ...own, ...(rising ? { lava: [1, Math.ceil(most * 0.6)] } : {}) }
+      return { size: most <= 8 ? 5 : most <= 12 ? 6 : most <= 16 ? 7 : 8, tiers: rising ? tiers + 1 : tiers, want: [most - 2, most], ...own, ...(rising ? { lava: [0, Math.ceil(most * 0.6)] } : {}) }
     }),
   )
 }
