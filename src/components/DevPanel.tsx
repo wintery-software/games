@@ -1,14 +1,22 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react'
 
-import { changeChips, readChips, resetClaims, useAccount } from '@/components/account'
 import { CLAIMS } from '@/cards/net'
 import { chipsTyped } from '@/cards/money'
+import { changeChips, readChips, resetClaims, useAccount } from '@/components/account'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Separator } from '@/components/ui/separator'
+import { Slider } from '@/components/ui/slider'
+import { Switch } from '@/components/ui/switch'
 import { fpsShown, setFpsShown } from '@/game/devFps'
 import type { DevConfig, Tunable } from '@/game/tunable'
 
-// The dev server's panel, the same for every game (GameBase puts it up): the settings every game shares and
-// the game's own (see tunable.ts), each changing the picture as it is moved; saved into their files in
-// src/settings, or put back to the defaults there; and the game's own actions. Never on the built site.
+// The dev server's panel, the same for every game (GameBase puts it up), in shadcn/ui, as it is not a game's own
+// screen: the settings every game shares and the game's own (see tunable.ts), each changing the picture as it is
+// moved; saved into their files in src/settings, or put back to the defaults there; and the game's own actions.
+// Never on the built site.
 
 type Values = Record<string, Record<string, number>>
 type Point = { x: number; y: number }
@@ -176,25 +184,24 @@ function DevPanel({ config }: { config: DevConfig }) {
     const s = String(step)
     return v.toFixed(s.includes('e-') ? Number(s.split('e-')[1]) : s.includes('.') ? s.split('.')[1].length : 0)
   }
-  const button = 'rounded-md bg-slate-800 px-2 py-1 hover:bg-slate-700 disabled:opacity-40'
 
   return (
     <div
       ref={panel}
-      // As cheap to draw over the 3D scene as it can be: opaque, with no blur, shadow or transition, and contained, so
-      // that what changes in it is drawn again alone.
-      className={`fixed z-[60] flex w-[min(300px,calc(100vw-16px))] flex-col rounded-xl bg-slate-950 text-[12px] text-slate-200 [contain:layout_paint] ${pos ? '' : 'top-[calc(env(safe-area-inset-top)+64px)] right-2'}`}
+      // shadcn/ui, dark: not a game's screen. Opaque, with no blur or shadow, and contained, so that what changes in it
+      // is drawn again alone over the 3D scene.
+      className={`shadcn dark fixed z-[60] flex w-[min(320px,calc(100vw-16px))] flex-col rounded-xl border bg-card text-sm text-card-foreground [contain:layout_paint] ${pos ? '' : 'top-[calc(env(safe-area-inset-top)+64px)] right-2'}`}
       style={pos ? place(pos) : { maxHeight: `calc(100dvh - env(safe-area-inset-top) - 64px - env(safe-area-inset-bottom) - ${EDGE_PX}px)` }}
       // The game's keys (arrows nudge the aim) stay off while a slider has them.
       onKeyDown={(e) => e.stopPropagation()}
       onKeyUp={(e) => e.stopPropagation()}
     >
-      {/* The header is the handle: a tap opens or closes the panel, a drag moves it. touch-action keeps iOS from
+      {/* The header is the handle: a tap opens or closes the panel, a drag moves it. touch-none keeps iOS from
           scrolling or zooming the page under the finger. */}
-      <button
+      <Button
         ref={header}
-        type="button"
-        className="flex w-full shrink-0 cursor-grab touch-none items-center justify-between px-3 py-2 font-medium select-none active:cursor-grabbing"
+        variant="ghost"
+        className="h-auto w-full shrink-0 cursor-grab touch-none justify-between rounded-xl px-3 py-2 active:cursor-grabbing"
         onPointerDown={press}
         onPointerMove={move}
         onPointerUp={release}
@@ -204,50 +211,54 @@ function DevPanel({ config }: { config: DevConfig }) {
           else setOpen(!open)
         }}
       >
-        <span>开发者面板{unsaved.length ? ` · 未保存 ${unsaved.length} 项` : ''}</span>
-        <span>{open ? '收起' : '展开'}</span>
-      </button>
+        <span>
+          开发者面板
+          {unsaved.length ? <span className="text-muted-foreground"> · 未保存 {unsaved.length} 项</span> : null}
+        </span>
+        {open ? <ChevronUp /> : <ChevronDown />}
+      </Button>
       {open && (
-        <div className="max-h-[70vh] min-h-0 overflow-y-auto px-3 pb-3">
+        <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-3 pb-3">
           {user && (
-            <section className="mb-3">
-              <h2 className="mb-1 flex justify-between font-medium text-slate-100">
+            <section className="flex flex-col gap-2">
+              <h2 className="flex justify-between font-medium">
                 <span>
-                  账号 <span className="font-normal text-slate-500">{user.name}</span>
+                  账号 <span className="font-normal text-muted-foreground">{user.name}</span>
                 </span>
                 <span className="font-normal tabular-nums">筹码 {user.chips.toLocaleString('zh-CN')}</span>
               </h2>
-              <div className="flex items-center gap-2 [&>button]:whitespace-nowrap">
-                {/* 16 px: smaller, iOS zooms the page in to type in it. */}
-                <input
+              <div className="flex items-center gap-2">
+                <Input
                   type="text"
                   inputMode="text"
                   autoCapitalize="characters"
                   autoCorrect="off"
                   spellCheck={false}
                   aria-label="筹码数"
-                  className="w-0 min-w-0 flex-1 rounded-md bg-slate-800 px-2 py-0.5 text-[16px] tabular-nums outline-none focus:ring-1 focus:ring-sky-400"
+                  className="w-0 min-w-0 flex-1 tabular-nums"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                 />
-                {floor > 0 && <span className="whitespace-nowrap text-slate-400 tabular-nums">最低 {floor.toLocaleString('zh-CN')}</span>}
-                <button type="button" className={button} disabled={typed === null || changing} onClick={() => void change({ add: typed! })}>
-                  增加
-                </button>
-                <button type="button" className={button} disabled={typed === null || changing} onClick={() => void change({ add: -typed! })}>
-                  减少
-                </button>
-                <button type="button" className={button} disabled={typed === null || changing} onClick={() => void change({ set: typed! })}>
-                  设为
-                </button>
+                {floor > 0 && <span className="whitespace-nowrap text-muted-foreground tabular-nums">最低 {floor.toLocaleString('zh-CN')}</span>}
               </div>
-              <div className="mt-2 flex items-center justify-between gap-2">
+              <div className="flex gap-2">
+                <Button variant="secondary" size="sm" disabled={typed === null || changing} onClick={() => void change({ add: typed! })}>
+                  增加
+                </Button>
+                <Button variant="secondary" size="sm" disabled={typed === null || changing} onClick={() => void change({ add: -typed! })}>
+                  减少
+                </Button>
+                <Button variant="secondary" size="sm" disabled={typed === null || changing} onClick={() => void change({ set: typed! })}>
+                  设为
+                </Button>
+              </div>
+              <div className="flex items-center justify-between gap-2">
                 <span className="tabular-nums">
                   已领取 {user.claims}/{CLAIMS} 次
                 </span>
-                <button
-                  type="button"
-                  className={button}
+                <Button
+                  variant="secondary"
+                  size="sm"
                   disabled={!user.claims || changing}
                   onClick={async () => {
                     setChanging(true)
@@ -256,31 +267,32 @@ function DevPanel({ config }: { config: DevConfig }) {
                   }}
                 >
                   重置领取次数
-                </button>
+                </Button>
               </div>
-              {chipsStatus && <p className="mt-1 text-slate-400">{chipsStatus}</p>}
+              {chipsStatus && <p className="text-muted-foreground">{chipsStatus}</p>}
             </section>
           )}
-          <div className="mb-2 flex flex-wrap items-center gap-2 [&>button]:whitespace-nowrap">
-            <button type="button" className={button} disabled={!unsaved.length} title="写入 src/settings 中的 JSON 文件" onClick={() => void save(tunables.filter((t) => keys(t).some((k) => values[t.name][k] !== t.saved[k])))}>
+          {user && <Separator />}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" disabled={!unsaved.length} title="写入 src/settings 中的 JSON 文件" onClick={() => void save(tunables.filter((t) => keys(t).some((k) => values[t.name][k] !== t.saved[k])))}>
               保存
-            </button>
-            <button type="button" className={button} disabled={!offDefault} title="全部改回代码中的默认值，并写入 JSON 文件" onClick={reset}>
+            </Button>
+            <Button variant="outline" size="sm" disabled={!offDefault} title="全部改回代码中的默认值，并写入 JSON 文件" onClick={reset}>
               恢复默认值
-            </button>
+            </Button>
             {actions.map((a) => (
-              <button key={a.label} type="button" className={button} title={a.title} onClick={a.run}>
+              <Button key={a.label} variant="outline" size="sm" title={a.title} onClick={a.run}>
                 {a.label}
-              </button>
+              </Button>
             ))}
-            {status && <span className="text-slate-400">{status}</span>}
+            {status && <span className="text-muted-foreground">{status}</span>}
           </div>
-          <div className="mb-3 flex items-center justify-between">
-            <span>帧率</span>
+          <div className="flex items-center justify-between">
+            <Label htmlFor="dev-fps">帧率</Label>
             <Switch
-              on={fps}
-              label="帧率"
-              onChange={(on) => {
+              id="dev-fps"
+              checked={fps}
+              onCheckedChange={(on) => {
                 setFpsShown(on)
                 setFps(on)
               }}
@@ -289,52 +301,54 @@ function DevPanel({ config }: { config: DevConfig }) {
           {tunables.map((t) => {
             const groups = [...new Set(keys(t).map((k) => t.knobs[k].group))]
             return (
-              <section key={t.name} className="mb-3">
-                <h2 className="mb-1 font-medium text-slate-100">
-                  {t.title} <span className="font-normal text-slate-500">src/settings/{t.name}.json</span>
+              <section key={t.name} className="flex flex-col gap-3">
+                <Separator />
+                <h2 className="font-medium">
+                  {t.title} <span className="font-normal text-muted-foreground">src/settings/{t.name}.json</span>
                 </h2>
                 {groups.map((group) => (
-                  <fieldset key={group} className="mb-2">
-                    <legend className="mb-1 text-[11px] tracking-wide text-slate-400">{group}</legend>
+                  <fieldset key={group} className="flex flex-col gap-3">
+                    <legend className="mb-2 text-xs text-muted-foreground">{group}</legend>
                     {keys(t)
                       .filter((k) => t.knobs[k].group === group)
                       .map((k) => {
                         const knob = t.knobs[k]
                         const v = values[t.name][k]
                         const off = v !== t.defaults[k]
+                        const id = `dev-${t.name}-${k}`
                         const back = off && (
-                          <button type="button" className="text-slate-400 hover:text-slate-100" title={`改回默认值 ${shown(knob.step, t.defaults[k])}`} onClick={() => set(t, k, t.defaults[k])}>
-                            ↺
-                          </button>
+                          <Button variant="ghost" size="icon-xs" aria-label="改回默认值" title={`改回默认值 ${shown(knob.step, t.defaults[k])}`} onClick={() => set(t, k, t.defaults[k])}>
+                            <RotateCcw />
+                          </Button>
                         )
                         const name = (
-                          <span className={off ? 'text-sky-300' : ''}>
+                          <Label htmlFor={id} className={off ? 'text-primary' : 'font-normal'}>
                             {knob.label}
                             {v !== t.saved[k] ? ' •' : ''}
-                          </span>
+                          </Label>
                         )
                         // An on/off setting: its name, and a switch at the right.
                         if (knob.switch)
                           return (
-                            <div key={k} className="mb-1 flex items-center justify-between">
+                            <div key={k} className="flex items-center justify-between">
                               {name}
                               <span className="flex items-center gap-2">
                                 {back}
-                                <Switch on={v === 1} label={knob.label} onChange={(on) => set(t, k, on ? 1 : 0)} />
+                                <Switch id={id} checked={v === 1} onCheckedChange={(on) => set(t, k, on ? 1 : 0)} />
                               </span>
                             </div>
                           )
                         return (
-                          <label key={k} className="mb-1 block">
-                            <span className="flex justify-between">
+                          <div key={k} className="flex flex-col gap-2">
+                            <div className="flex h-6 items-center justify-between">
                               {name}
-                              <span className="flex gap-2 tabular-nums">
-                                {shown(knob.step, v)}
+                              <span className="flex items-center gap-1 tabular-nums">
                                 {back}
+                                {shown(knob.step, v)}
                               </span>
-                            </span>
-                            <input type="range" className="w-full accent-sky-300" min={knob.min} max={knob.max} step={knob.step} value={v} onChange={(e) => set(t, k, Number(e.target.value))} />
-                          </label>
+                            </div>
+                            <Slider id={id} min={knob.min} max={knob.max} step={knob.step} value={[v]} onValueChange={(x) => set(t, k, Array.isArray(x) ? x[0] : x)} />
+                          </div>
                         )
                       })}
                   </fieldset>
@@ -345,14 +359,5 @@ function DevPanel({ config }: { config: DevConfig }) {
         </div>
       )}
     </div>
-  )
-}
-
-/** An on/off setting: a plain switch, drawn by hand as the rest of the panel is (no motion: it costs nothing to draw). */
-function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (on: boolean) => void }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} className={`relative h-4 w-7 shrink-0 rounded-full ${on ? 'bg-sky-400' : 'bg-slate-700'}`} onClick={() => onChange(!on)}>
-      <span className={`absolute top-0.5 size-3 rounded-full bg-white ${on ? 'left-3.5' : 'left-0.5'}`} />
-    </button>
   )
 }
