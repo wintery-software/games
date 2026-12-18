@@ -448,7 +448,7 @@ describe('the skill cards', () => {
     expect(d.pile.filter(isSkill).map((c) => c.skill).sort()).toEqual(['arcaneBlast', 'cursedPuppet', 'selfDestructMech', 'wraith'])
   })
 
-  test('追猎者, 回声魔像 and 幽影行者', () => {
+  test('传销组织, 回声魔像 and 幽影行者', () => {
     const t = tableOf(['5 5 9 K', '6 8', '3 4'], '10 J Q K A')
     t.boards[0] = [
       { id: 1, skill: 'stalker', hp: 2 },

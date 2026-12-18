@@ -886,7 +886,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     shield(g, 25, 13, 11, '#1d4ed8', '#fde047')
     spark(g, 38, 12, 2, YELLOW, 6)
   },
-  // 追猎者: a hooded hunter crouched in the dark, its blade drawn.
+  // 传销组织: a hooded hunter crouched in the dark, its blade drawn.
   stalker(g) {
     glow(g, 20, 22, 12, '#f97316', 0.25)
     const b = bean(g, 18, GROUND, 17, '#1e293b', { left: 40, right: -15 })

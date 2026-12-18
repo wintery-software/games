@@ -1,4 +1,4 @@
-"""追猎者: a hunter in a hood and a long cloak, crouched low on wet stone in the dark, his blade out and turned to catch the light."""
+"""传销组织: a hunter in a hood and a long cloak, crouched low on wet stone in the dark, his blade out and turned to catch the light."""
 import math
 
 import numpy as np
