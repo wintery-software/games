@@ -81,7 +81,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         cobblestone_street_night    https://polyhaven.com/a/cobblestone_street_night      snipe
     
     MakeHuman (https://github.com/makehumancommunity/makehuman, base mesh, default rig and weights, targets: CC0 1.0)
-      bodies of the witch (primeCurse), the hooded man (snipe, absoluteDefense), the dead king (royalCurse), the corpse and
+      bodies of the witch (primeCurse), the hooded man (snipe), the dead king (royalCurse), the corpse and
       the dead hands (evenCurse), the mask (compositeCurse).
     
     The game's own card prints (vfx/gandengyan/art/prints.mjs): runCurse, singleCurse, royalCurse, deathTrap.
