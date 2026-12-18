@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { readLevel, solve } from '@/puzzles/anycube/game'
 import { WORLDS } from '@/puzzles/anycube/worlds'
 import { readCode, writeCode } from '@/puzzles/anycube/workshop/code'
-import { SIZE, WORLD_COUNT, check, wins, newDraft, place, previewLevel, setCell, toLevel } from '@/puzzles/anycube/workshop/draft'
+import { SIZE, WORLD_COUNT, check, wins, moveCell, newDraft, paintCells, place, previewLevel, setCell, toLevel } from '@/puzzles/anycube/workshop/draft'
 
 /** The cell at (x, z). */
 const at = (x: number, z: number) => x + z * SIZE
@@ -85,5 +85,55 @@ describe('a code', () => {
 
   test('that does not read is none', () => {
     expect(readCode('nonsense!', 'y')).toBeNull()
+  })
+})
+
+describe('a column dragged on the grid', () => {
+  const d = newDraft('d', 'x') // (a row of four at 26..29: the start at 26, the exit at 29)
+  test('moves to an empty cell with its height and top', () => {
+    const tall = setCell(d, 27, { h: 3, t: 'j' })
+    const m = moveCell(tall, 27, 35)
+    expect(m.cells[35]).toEqual({ h: 3, t: 'j' })
+    expect(m.cells[27].h).toBe(-1)
+  })
+  test('swaps with a column there', () => {
+    const m = moveCell(setCell(d, 27, { h: 3, t: '.' }), 27, 28)
+    expect([m.cells[27].h, m.cells[28].h]).toEqual([0, 3])
+  })
+  test('carries the start and the exit', () => {
+    const m = moveCell(d, 26, 40)
+    expect(m.start).toBe(40)
+    const s = moveCell(d, 26, 29)
+    expect([s.start, s.exit]).toEqual([29, 26])
+  })
+  test('keeps a portal pair a pair', () => {
+    const p = setCell(setCell(d, 27, { h: 0, t: 'a' }), 28, { h: 0, t: 'a' })
+    const m = moveCell(p, 27, 50)
+    expect(m.cells.filter((c) => c.t === 'a').length).toBe(2)
+  })
+  test('does nothing from an empty cell or onto itself', () => {
+    expect(moveCell(d, 0, 5)).toBe(d)
+    expect(moveCell(d, 27, 27)).toBe(d)
+  })
+})
+
+describe('a stroke painted', () => {
+  const d = setCell(newDraft('d', 'x'), 27, { h: 2, t: 'j' })
+  test('puts the column on every cell at once, not on itself', () => {
+    const p = paintCells(d, 27, [27, 35, 36])
+    expect([p.cells[35], p.cells[36]]).toEqual([{ h: 2, t: 'j' }, { h: 2, t: 'j' }])
+  })
+  test('leaves the start and the exit theirs, raised', () => {
+    const p = paintCells(d, 27, [26, 29])
+    expect([p.start, p.exit]).toEqual([26, 29])
+    expect(p.cells[26]).toEqual({ h: 2, t: '.' })
+  })
+  test("paints no portal's end", () => {
+    const p = paintCells(setCell(d, 27, { h: 1, t: 'a' }), 27, [35])
+    expect(p.cells[35]).toEqual({ h: 1, t: '.' })
+  })
+  test('an empty cell painted clears columns', () => {
+    const p = paintCells(d, 0, [27, 28])
+    expect([p.cells[27].h, p.cells[28].h]).toEqual([-1, -1])
   })
 })

@@ -32,7 +32,7 @@ import { useSettings } from '@/components/useSettings'
 import { setSound } from '@/puzzles/anycube/sound'
 import type { Stage } from '@/puzzles/anycube/stage'
 import { WORLDS } from '@/puzzles/anycube/worlds'
-import { type Draft, type Fault, MAX_HEIGHT, SIZE, type TileChar, check, place, previewLevel, setCell } from '@/puzzles/anycube/workshop/draft'
+import { type Draft, type Fault, MAX_HEIGHT, SIZE, type TileChar, check, moveCell, paintCells, place, previewLevel, setCell } from '@/puzzles/anycube/workshop/draft'
 import { publish } from '@/puzzles/anycube/workshop/api'
 import { NAME_MOST } from '@/puzzles/anycube/workshop/code'
 import { createDraft, deleteDraft, loadDrafts, saveDraft } from '@/puzzles/anycube/workshop/store'
@@ -102,12 +102,10 @@ export default function AnycubeWorkshopEditor() {
     return () => removeEventListener('resize', on)
   }, [])
 
-  /** A change: kept at once, and the list of drafts with it; one step back in the history (but a stroke's cells after its first). */
-  const change = (d: Draft, step = true) => {
-    if (step) {
-      past.current = [...past.current.slice(1 - HISTORY), draft]
-      future.current = []
-    }
+  /** A change: kept at once, and the list of drafts with it; a step in the history. */
+  const change = (d: Draft) => {
+    past.current = [...past.current.slice(1 - HISTORY), draft]
+    future.current = []
     setDraft(d)
     setDrafts(saveDraft(d))
   }
@@ -192,19 +190,11 @@ export default function AnycubeWorkshopEditor() {
   const cell = draft.cells[picked]
   const setHeight = (h: number) => change(setCell(draft, picked, { h, t: h < 0 ? '.' : cell.t }))
   const setTile = (t: TileChar) => change(setCell(draft, picked, { h: Math.max(0, cell.h), t }))
-  // (A stroke is one step: the first cell it paints, the step; the rest, the same step.)
-  const stroking = useRef(false)
-  const paint = (i: number) => {
-    const step = !stroking.current
-    if (step) {
-      stroking.current = true
-      addEventListener('pointerup', () => (stroking.current = false), { once: true })
-      addEventListener('pointercancel', () => (stroking.current = false), { once: true })
-    }
-    // (A portal's two ends, the start and the exit are one each: what is painted is the column and a top of another kind.)
-    const t = cell.t === 'a' || cell.t === 'b' ? '.' : cell.t
-    if (i === draft.start || i === draft.exit) return change(setCell(draft, i, { h: Math.max(0, cell.h), t: draft.cells[i].t }), step)
-    change(setCell(draft, i, { h: cell.h, t }), step)
+  // (A stroke and a move, each one step.)
+  const paint = (on: number[]) => change(paintCells(draft, picked, on))
+  const move = (from: number, to: number) => {
+    change(moveCell(draft, from, to))
+    setPicked(to)
   }
   // (Opened, it goes to the top of the list: the one a way back comes to.)
   const open = (d: Draft) => {
@@ -442,7 +432,7 @@ export default function AnycubeWorkshopEditor() {
               : { bottom: `calc(var(--foot, 0px) + ${MARGIN_PX}px)` }
           }
         >
-          <AnycubeWorkshopGrid draft={draft} picked={picked} cellPx={cellPx} onPick={setPicked} onPaint={paint} />
+          <AnycubeWorkshopGrid draft={draft} picked={picked} cellPx={cellPx} onPick={setPicked} onPaint={paint} onMove={move} />
         </div>
       </div>
       <RenameDialog open={renaming} name={draft.name} onClose={() => setRenaming(false)} onRename={(name) => change({ ...draft, name, updated: Date.now() })} />

@@ -61,6 +61,34 @@ export function setCell(d: Draft, i: number, cell: Cell): Draft {
   return touched(d, { cells, start: h < 0 && d.start === i ? null : d.start, exit: h < 0 && d.exit === i ? null : d.exit })
 }
 
+/**
+ * Cell `from`'s column (its height and top, and the start or the exit if it bears them) moved to `to`; what was at
+ * `to` goes to `from`, so two columns swap. Nothing changes with no column at `from`, or `to` the same cell.
+ */
+export function moveCell(d: Draft, from: number, to: number): Draft {
+  if (from === to || d.cells[from].h < 0 || to < 0 || to >= d.cells.length) return d
+  const cells = d.cells.slice()
+  cells[from] = d.cells[to]
+  cells[to] = d.cells[from]
+  const swap = (i: number | null) => (i === from ? to : i === to ? from : i)
+  return touched(d, { cells, start: swap(d.start), exit: swap(d.exit) })
+}
+
+/**
+ * Cell `from`'s column painted over each of `on`: its height and its top, but not a portal's end (there is one pair).
+ * The start and the exit stay, each keeping its own top and a column under it.
+ */
+export function paintCells(d: Draft, from: number, on: number[]): Draft {
+  const { h, t } = d.cells[from]
+  const top = t === 'a' || t === 'b' ? '.' : t
+  let out = d
+  for (const i of on) {
+    if (i === from) continue
+    out = i === out.start || i === out.exit ? setCell(out, i, { h: Math.max(0, h), t: out.cells[i].t }) : setCell(out, i, { h, t: top })
+  }
+  return out
+}
+
 /** The start (or the exit) put on cell `i`, a column put there if there is none. */
 export function place(d: Draft, i: number, what: 'start' | 'exit'): Draft {
   const was = d.cells[i]
