@@ -114,7 +114,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
     TEXTURES (Poly Haven, CC0) https://polyhaven.com/a/<name>
     - asphalt_02 (overload, deathTrap), snow_02 (frostNova, absoluteZero), slate_floor (sacrifice,
       causeParadox), concrete_floor_worn_001 (arcaneBlast, lawBreak, shadowShift, parityParadox), castle_brick_07 (sacrifice, deathTrap, arcaneBlast),
-      large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox), dark_wood (doomsday, soulSwap, parityParadox), granite_tile (trueSight)
+      large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox), dark_wood (doomsday, soulSwap, parityParadox, allParadox), granite_tile (trueSight)
     - already in the harness, also Poly Haven CC0: rock_boulder_cracked (sacrifice), rusty_metal_02 (sacrifice), rough_linen (robes, the bag of X光机), scuba_suede (the felt of soulSwap)
     
     HDRIs (Poly Haven, CC0) https://polyhaven.com/a/<name>
