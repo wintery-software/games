@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { BulbIcon, Refresh01Icon, RotateCcwSquareIcon, RotateCwSquareIcon, ThreeDViewIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { spend, useAccount } from '@/components/account'
+import { loadStock, stockUp, takeOne, useAccount } from '@/components/account'
 import AnycubeCanvas from '@/components/AnycubeCanvas'
 import AnycubeCubico from '@/components/AnycubeCubico'
 import AnycubeHint, { type Hint } from '@/components/AnycubeHint'
@@ -15,7 +15,7 @@ import { GlassMenuItem } from '@/components/liquid-glass/glass-menu'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
-import { HINT_ITEM, HINT_PRICE } from '@/puzzles/anycube/hint'
+import { HINT_ITEM, HINT_PACKS, HINT_PRICE } from '@/puzzles/anycube/hint'
 import { type Lesson, forgetLessons, learned, lessonsAgain, lessonsFor, TURN_LEVEL } from '@/puzzles/anycube/lessons'
 import { LEVELS, loadProgress, passed, reached } from '@/puzzles/anycube/levels'
 import { setSound } from '@/puzzles/anycube/sound'
@@ -63,8 +63,13 @@ export default function Anycube() {
   /** What this level brings in, still to be shown, one card at a time. */
   const [lessons, setLessons] = useState<Lesson[]>([])
   const [choosing, setChoosing] = useState(false)
-  /** The hint being bought (its step worked out first: null if there is none from here), and the one shown. */
-  const [asking, setAsking] = useState<{ step: Hint['step'] | null; isOn: () => boolean } | null>(null)
+  /**
+   * The hints' card: asked for by the button with none left (its step worked out first: null if there is none from
+   * here), or from the settings, to buy more (`step` undefined).
+   */
+  const [asking, setAsking] = useState<{ step?: Hint['step'] | null; isOn?: () => boolean } | null>(null)
+  /** How many hints the account has left (null: not known). */
+  const [hints, setHints] = useState<number | null>(null)
   const [hint, setHint] = useState<Hint | null>(null)
   const [buying, setBuying] = useState(false)
   const [refused, setRefused] = useState<'chips' | 'failed' | null>(null)
@@ -349,17 +354,36 @@ export default function Anycube() {
       </GlassButtonGroup>
     </div>
   )
-  // A hint, bought: the next step of the fewest way from where the head is, shown by it until it moves or the view turns.
+  // Hints, bought with chips and kept on the account until used: each the next step of the fewest way from where the
+  // head is, shown by it until it moves or the view turns.
+  useEffect(() => {
+    if (user === undefined) return
+    let live = true
+    void loadStock().then((s) => live && setHints(s ? (s[HINT_ITEM] ?? 0) : null))
+    return () => {
+      live = false
+    }
+  }, [user?.id])
+  /** One used, and its step shown: false if none was left. */
+  const showHint = async (found: Hint) => {
+    const r = await takeOne(HINT_ITEM)
+    if (typeof r !== 'object') return false
+    setHints(r.stock[HINT_ITEM] ?? 0)
+    setHint(found)
+    return true
+  }
   // (Asked for while it moves: once it rests.)
   const waiting = useRef(0)
   useEffect(() => () => cancelAnimationFrame(waiting.current), [level])
-  const askHint = () => {
+  const askHint = async () => {
     cancelAnimationFrame(waiting.current)
     const found = stage.current?.hint()
     if (!found) {
-      waiting.current = requestAnimationFrame(askHint)
+      waiting.current = requestAnimationFrame(() => void askHint())
       return
     }
+    // (One left and a step to show: shown at once. None from here, or none left: the card.)
+    if (found.step !== null && hints && (await showHint({ step: found.step, isOn: found.isOn }))) return
     pause()
     setRefused(null)
     setAsking(found)
@@ -370,36 +394,51 @@ export default function Anycube() {
     deadline.current = performance.now() + paused.current
     paused.current = null
   }
-  const buyHint = async () => {
-    // (A step may be 0, the way east.)
-    if (!asking || asking.step === null || buying) return
+  const buyHints = async (n: number) => {
+    if (!asking || buying) return
     setBuying(true)
-    const r = await spend(HINT_ITEM)
+    const r = await stockUp(HINT_ITEM, n)
+    if (typeof r !== 'object') {
+      setBuying(false)
+      return setRefused(r)
+    }
+    setHints(r.stock[HINT_ITEM] ?? 0)
+    // (Bought for the step asked for: one used for it at once.)
+    const { step, isOn } = asking
+    if (step !== undefined && step !== null && isOn) await showHint({ step, isOn })
     setBuying(false)
-    if (r !== 'done') return setRefused(r)
-    setHint({ step: asking.step, isOn: asking.isOn })
     closeHint()
   }
-  // (Not while one is shown: the same step would be paid for again.)
-  const hintButton = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={BulbIcon} />} aria-label="提示" disabled={!!hint} onClick={askHint} />
+  // (Not while one is shown: the same step would be used up again.)
+  const hintButton = (
+    <span className="relative inline-flex">
+      <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={BulbIcon} />} aria-label={hints ? `提示（剩余 ${hints} 个）` : '提示'} disabled={!!hint} onClick={() => void askHint()} />
+      {!!hints && (
+        <span className="pointer-events-none absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-sky-200 px-1 text-xs font-semibold text-sky-950 tabular-nums dark:bg-sky-300">
+          {hints > 99 ? '99+' : hints}
+        </span>
+      )}
+    </span>
+  )
   const chips = user?.chips ?? 0
-  const isShort = refused === 'chips' || chips < HINT_PRICE
+  const left = (hints ?? 0).toLocaleString('zh-CN')
   const hintDialog = (
     <GlassDialog open={!!asking} onOpenChange={(on) => !on && !buying && closeHint()}>
-      <GlassDialogContent className="w-[min(92vw,340px)]">
+      <GlassDialogContent className="w-[min(92vw,360px)]">
         <GlassDialogTitle>提示</GlassDialogTitle>
         <GlassDialogDescription className="tabular-nums">
           {asking?.step === null
             ? '从这里已无法到达虫洞。'
             : !user
-              ? `登录后可用 ${HINT_PRICE} 筹码查看下一步。`
-              : `${isShort ? '筹码不足。' : refused ? '购买失败，未扣除筹码。' : ''}查看下一步需 ${HINT_PRICE} 筹码，现有 ${chips.toLocaleString('zh-CN')}。`}
+              ? `登录后可用筹码购买提示，每个 ${HINT_PRICE} 筹码。`
+              : `${refused === 'chips' ? '筹码不足。' : refused ? '购买失败，未扣除筹码。' : ''}${asking?.step === undefined ? '' : '提示已用完。'}每个 ${HINT_PRICE} 筹码。现有筹码 ${chips.toLocaleString('zh-CN')}，提示 ${left} 个。`}
         </GlassDialogDescription>
-        {/* (The kit's submit button: the dialog stays up until the hint is paid for.) */}
+        {/* (The kit's submit buttons: the card stays up until the hints are paid for.) */}
         <form
           onSubmit={(e) => {
             e.preventDefault()
-            void buyHint()
+            const n = Number((e.nativeEvent as SubmitEvent).submitter?.getAttribute('value'))
+            if (n > 0) void buyHints(n)
           }}
         >
           <GlassDialogFooter>
@@ -409,16 +448,17 @@ export default function Anycube() {
                 重来
               </GlassDialogClose>
             ) : (
-              <GlassDialogClose type="submit" variant="solid" className="tabular-nums" disabled={buying || !user || isShort}>
-                {`${HINT_PRICE} 筹码`}
-              </GlassDialogClose>
+              HINT_PACKS.map((n) => (
+                <GlassDialogClose key={n} type="submit" value={String(n)} variant="solid" className="tabular-nums" disabled={buying || !user || chips < n * HINT_PRICE}>
+                  {`${n} 个`}
+                </GlassDialogClose>
+              ))
             )}
           </GlassDialogFooter>
         </form>
       </GlassDialogContent>
     </GlassDialog>
   )
-
   const world = worldOf(level).name
   const where = (
     <GlassCard className="pointer-events-none flex h-10 items-center gap-2 rounded-full px-4 text-[15px] font-semibold whitespace-nowrap" aria-live="polite">
@@ -450,6 +490,13 @@ export default function Anycube() {
               setChoosing(true)
             }}>
             选择你的 Cubico
+          </GlassMenuItem>
+          <GlassMenuItem value="buyHints" onSelect={() => {
+              pause()
+              setRefused(null)
+              setAsking({})
+            }}>
+            购买提示
           </GlassMenuItem>
           <GlassMenuItem value="showLessons" onSelect={showLessons}>
             查看教学

@@ -195,15 +195,38 @@ export async function loadOwned(): Promise<string[] | null> {
   }
 }
 
-/** One of `item`, used up as it is bought, paid with the account's chips: done, or why not ('chips': too few). */
-export async function spend(item: string): Promise<'done' | 'chips' | 'failed'> {
+/** How many of each kind that is used up (worker/shop.ts) the account has left; none signed out, null if it could not be asked. */
+export async function loadStock(): Promise<Record<string, number> | null> {
+  if (!state?.user) return {}
   try {
-    const res = await post('/api/shop/spend', { item })
+    const res = await fetch('/api/shop', { cache: 'no-store' })
+    return res.ok ? ((await res.json()) as { stock: Record<string, number> }).stock : null
+  } catch {
+    return null
+  }
+}
+
+/** `n` more of `item`, paid with the account's chips: how many of each it has now, or why not ('chips': too few). */
+export async function stockUp(item: string, n: number): Promise<{ stock: Record<string, number> } | 'chips' | 'failed'> {
+  try {
+    const res = await post('/api/shop/stock', { item, n })
     if (res.status === 402) return 'chips'
     if (!res.ok) return 'failed'
-    const { user } = (await res.json()) as { user: User }
+    const { user, stock } = (await res.json()) as { user: User; stock: Record<string, number> }
     set({ user, google: state?.google ?? false })
-    return 'done'
+    return { stock }
+  } catch {
+    return 'failed'
+  }
+}
+
+/** One of `item` used: how many of each the account has now, or why not ('none': none left). */
+export async function takeOne(item: string): Promise<{ stock: Record<string, number> } | 'none' | 'failed'> {
+  try {
+    const res = await post('/api/shop/use', { item })
+    if (res.status === 409) return 'none'
+    if (!res.ok) return 'failed'
+    return (await res.json()) as { stock: Record<string, number> }
   } catch {
     return 'failed'
   }
