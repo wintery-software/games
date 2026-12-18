@@ -20,6 +20,7 @@ import { type Listed, type Sort, PAGE, listLevels, unpublish } from '@/puzzles/a
 const SORTS: { value: Sort; label: string }[] = [
   { value: 'new', label: '最新' },
   { value: 'plays', label: '最多游玩' },
+  { value: 'rated', label: '最高评分' },
   { value: 'mine', label: '我的发布' },
 ]
 
@@ -90,7 +91,7 @@ export default function AnycubeWorkshop() {
                 <button type="button" className="min-w-0 flex-1 text-left" onClick={() => go(`/puzzles/anycube/workshop/play/?id=${l.id}`)}>
                   <GlassCard className="flex flex-col gap-0.5 rounded-[20px] px-4 py-3">
                     <span className="truncate text-[17px] font-semibold">{l.name}</span>
-                    <span className="truncate text-[13px] text-slate-300 tabular-nums">{`${l.maker} · ${WORLDS[l.world]?.name ?? ''} · ${l.fewest} 步 · 游玩 ${l.plays} 次`}</span>
+                    <span className="truncate text-[13px] text-slate-300 tabular-nums">{`${l.maker} · ${WORLDS[l.world]?.name ?? ''} · ${l.fewest} 步 · 游玩 ${l.plays} 次${l.stars === null ? '' : ` · ★ ${l.stars.toFixed(1)}`}`}</span>
                   </GlassCard>
                 </button>
                 {l.mine && <GlassButton size="md" material="clear" className="w-10 !px-0" icon={<HugeiconsIcon icon={Delete02Icon} />} aria-label={`撤下「${l.name}」`} onClick={() => setDeleting(l)} />}
