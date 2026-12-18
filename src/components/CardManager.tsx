@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { Cancel01Icon, PlayIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { Play } from 'lucide-react'
 
-import CardBuilder, { dataLine, Face } from '@/components/CardBuilder'
+import CardBuilder, { Choice, dataLine, Face } from '@/components/CardBuilder'
 import { litBy, Rules, rulesOf, ruleSpot, type InForce, type Lit } from '@/components/GandengyanRules'
 import GandengyanStage, { type StageHandle } from '@/components/GandengyanStage'
-import { GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
-import { Switch } from '@/components/liquid-glass/controls/Switch'
+import { Button } from '@/components/ui/button'
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { useLandscapePhone } from '@/components/layout'
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
@@ -102,7 +102,7 @@ export default function CardManager() {
     setLit((was) => litBy(e, was))
   }
   const sideways = useLandscapePhone()
-  // The builder, at the page's foot, comes once the cards over it are on the screen: its glass starts after theirs.
+  // The builder, at the page's foot, comes once the cards over it are on the screen.
   const [hasBuilder, setHasBuilder] = useState(false)
   useEffect(() => {
     const t = window.setTimeout(() => setHasBuilder(true), 250)
@@ -197,18 +197,12 @@ export default function CardManager() {
   return (
     <>
       {/* The card at work, in a window over the page (a tap on a card, or 演示): a table of robots, its controls under
-          it; held sideways, at its right. The window's own buttons are a dialog's: the page's glass under the window
-          would melt into a glass one. */}
-      <GlassDialog open={isPlaying} onOpenChange={(open) => setIsPlaying(open)}>
-        <GlassDialogContent data-glass-skip={undefined} className="!h-[min(82dvh,820px)] !w-[min(calc(100vw-2*max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))),1200px)] !p-3.5 landscape-phone:!h-[calc(100dvh-2rem)]">
+          it; held sideways, at its right. */}
+      <Dialog open={isPlaying} onOpenChange={(open) => setIsPlaying(open)}>
+        <DialogContent className="shadcn dark flex h-[min(82dvh,820px)] w-[min(calc(100vw-2*max(1rem,env(safe-area-inset-left),env(safe-area-inset-right))),1200px)] max-w-none flex-col p-3.5 sm:max-w-none landscape-phone:h-[calc(100dvh-2rem)]">
           <div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 landscape-phone:grid-cols-[minmax(0,1fr)_auto] landscape-phone:grid-rows-[auto_minmax(0,1fr)]">
-            <div className="flex items-center justify-between gap-3 pl-2 landscape-phone:col-start-2">
-              <GlassDialogTitle>{loaded === 'new' ? design.name || '新卡牌' : SKILLS[loaded].name}</GlassDialogTitle>
-              <GlassDialogClose aria-label="关闭" className="w-12 !px-0 [&_svg]:!size-5">
-                <HugeiconsIcon icon={Cancel01Icon} />
-              </GlassDialogClose>
-            </div>
-            <section ref={table} className="relative overflow-hidden rounded-[24px] bg-black landscape-phone:col-start-1 landscape-phone:row-span-2 landscape-phone:row-start-1">
+            <DialogTitle className="pr-10 pl-1 leading-8 landscape-phone:col-start-2">{loaded === 'new' ? design.name || '新卡牌' : SKILLS[loaded].name}</DialogTitle>
+            <section ref={table} className="relative overflow-hidden rounded-lg bg-black landscape-phone:col-start-1 landscape-phone:row-span-2 landscape-phone:row-start-1">
               {hasTable && <GandengyanStage ref={stage} seat={seat} sound={hasSound} timeScale={Number(speed)} top={sideways ? 0 : RULES_H} left={sideways ? RULES_W : 0} ruleAt={ruleAt} onStep={onStep} nameOf={(s) => (s === seat ? '你' : `机器人 ${s + 1}`)} onReady={() => run()} onIdle={() => setIsRunning(false)} />}
               {/* The rules in force, where a room's bar has them: over the table, or held sideways in a column at its left. */}
               <div className={`pointer-events-none absolute flex ${sideways ? 'inset-y-0 left-2 items-center' : 'inset-x-0 top-3 justify-center'}`}>
@@ -222,65 +216,61 @@ export default function CardManager() {
                 run()
               }}
             >
-              <GlassDialogClose type="submit" variant="solid" disabled={isRunning} className="!bg-sky-200 !text-sky-950 dark:!bg-sky-300">
+              <Button type="submit" disabled={isRunning}>
+                <Play />
                 演示
-                <HugeiconsIcon icon={PlayIcon} />
-              </GlassDialogClose>
-              <GlassTabs aria-label="人数" size="lg" value={String(size) as '2' | '3' | '4'} onValueChange={(v) => setSize(Number(v) as 2 | 3 | 4)} options={SIZES.map((n) => ({ value: String(n) as '2' | '3' | '4', label: `${n} 人` }))} />
-              <GlassTabs aria-label="速度" size="lg" value={speed} onValueChange={setSpeed} options={SPEEDS.map((v) => ({ value: v, label: v === '1' ? '原速' : `${v}×` }))} />
-              <Switch label="音效" size="md" theme="dark" checked={hasSound} onChange={setHasSound} />
-              {error && <p className="w-full text-center text-[15px] text-amber-300">{error}</p>}
+              </Button>
+              <Choice label="人数" value={String(size) as '2' | '3' | '4'} options={SIZES.map((n) => ({ value: String(n) as '2' | '3' | '4', label: `${n} 人` }))} onChange={(v) => setSize(Number(v) as 2 | 3 | 4)} />
+              <Choice label="速度" value={speed} options={SPEEDS.map((v) => ({ value: v, label: v === '1' ? '原速' : `${v}×` }))} onChange={setSpeed} />
+              <div className="flex items-center gap-2">
+                <Switch id="preview-sound" checked={hasSound} onCheckedChange={setHasSound} />
+                <Label htmlFor="preview-sound">音效</Label>
+              </div>
+              {error && <p className="w-full text-center text-amber-400">{error}</p>}
             </form>
           </div>
-        </GlassDialogContent>
-      </GlassDialog>
-      <div className="absolute inset-x-0 top-(--bar) bottom-0 overflow-y-auto overscroll-contain bg-black/60">
-      <div className="mx-auto grid max-w-[1480px] gap-8 px-[max(3vw,16px)] pt-6 pb-[max(24px,env(safe-area-inset-bottom))]">
-        {/* The sounds, each alone. */}
-        <section className="flex w-full flex-col gap-2">
-          <h2 className="text-[20px] font-semibold">音效</h2>
-          <div className="flex flex-wrap gap-2">
-            {SOUNDS.map((s) => (
-              <GlassButton key={s.label} size="md" onClick={s.play}>
-                {s.label}
-              </GlassButton>
-            ))}
-          </div>
-        </section>
-
-        {/* Every card, and the builder. */}
-        <section className="flex min-w-0 flex-col gap-6">
-          <div className="flex flex-col gap-3">
-            <GlassTabs aria-label="类型" size="lg" value={kind} onValueChange={setKind} options={KINDS.map((k) => ({ value: k, label: k === 'all' ? '全部' : SKILL_KIND_NAME[k] }))} />
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-2">
-              {shown.map((k) => (
-                <button
-                  key={k}
-                  type="button"
-                  aria-label={SKILLS[k].name}
-                  aria-pressed={loaded === k}
-                  className={`rounded-[10px] p-1 ${loaded === k ? 'bg-sky-300' : 'bg-transparent'}`}
-                  onClick={() => {
-                    choose(k)
-                    setIsPlaying(true)
-                  }}
-                >
-                  <Face design={designOf(k)} />
-                </button>
+        </DialogContent>
+      </Dialog>
+      <div className="shadcn dark absolute inset-x-0 top-(--bar) bottom-0 overflow-y-auto overscroll-contain bg-background text-foreground">
+        <div className="mx-auto grid max-w-[1480px] gap-8 px-[max(3vw,16px)] pt-6 pb-[max(24px,env(safe-area-inset-bottom))]">
+          {/* The sounds, each alone. */}
+          <section className="flex w-full flex-col gap-3">
+            <h2 className="text-xl font-semibold">音效</h2>
+            <div className="flex flex-wrap gap-2">
+              {SOUNDS.map((s) => (
+                <Button key={s.label} variant="outline" onClick={s.play}>
+                  {s.label}
+                </Button>
               ))}
             </div>
-          </div>
-          {hasBuilder && <CardBuilder
-            design={design}
-            loaded={loaded}
-            onDesign={setDesign}
-            onLoad={choose}
-            onSave={save}
-            onPlay={() => setIsPlaying(true)}
-          />}
-        </section>
+          </section>
+
+          {/* Every card, and the builder. */}
+          <section className="flex min-w-0 flex-col gap-6">
+            <div className="flex flex-col gap-3">
+              <Choice label="类型" value={kind} options={KINDS.map((k) => ({ value: k, label: k === 'all' ? '全部' : SKILL_KIND_NAME[k] }))} onChange={setKind} />
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-2">
+                {shown.map((k) => (
+                  <button
+                    key={k}
+                    type="button"
+                    aria-label={SKILLS[k].name}
+                    aria-pressed={loaded === k}
+                    className={`rounded-lg p-1 ring-ring outline-none focus-visible:ring-3 ${loaded === k ? 'bg-primary' : 'bg-transparent'}`}
+                    onClick={() => {
+                      choose(k)
+                      setIsPlaying(true)
+                    }}
+                  >
+                    <Face design={designOf(k)} />
+                  </button>
+                ))}
+              </div>
+            </div>
+            {hasBuilder && <CardBuilder design={design} loaded={loaded} onDesign={setDesign} onLoad={choose} onSave={save} onPlay={() => setIsPlaying(true)} />}
+          </section>
+        </div>
       </div>
-    </div>
     </>
   )
 }
