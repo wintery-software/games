@@ -59,29 +59,30 @@ const ANYCUBE = [
     [8, {}, [['portal', 'arrow'], ['switch', 'spring'], ['portal', 'brake'], ['switch', 'cracked'], ['arrow', 'brittle']]],
     [9, {}, [['switch', 'portal'], ['spring', 'cracked', 'brake'], ['portal', 'brittle'], ['arrow', 'switch'], ['spring', 'portal']]],
     [11, {}, [['switch', 'brake', 'arrow'], ['portal', 'cracked'], ['brittle', 'spring', 'arrow'], ['switch', 'brittle'], ['portal', 'arrow', 'brake']]],
-    [12, {}, [['switch', 'portal', 'spring'], ['cracked', 'arrow', 'brittle'], ['switch', 'cracked', 'brake'], ['portal', 'spring', 'brittle'], ['switch', 'portal', 'arrow']]],
+    [12, {}, [['switch', 'portal', 'spring'], ['cracked', 'arrow', 'brittle'], { need: ['switch', 'cracked', 'brake'], want: [9, 12] }, ['portal', 'spring', 'brittle'], ['switch', 'portal', 'arrow']]],
     // 岩浆
     [9, { rising: true }, [['brake'], ['arrow'], ['spring'], ['cracked'], ['arrow', 'brake']]],
     [10, { rising: true }, [['switch'], ['portal'], ['brittle'], ['arrow', 'brake'], ['spring', 'cracked']]],
-    [12, { rising: true }, [['switch', 'brake'], ['portal', 'arrow'], ['brittle', 'spring'], ['cracked', 'switch'], ['portal', 'brake']]],
-    [13, { rising: true }, [['switch', 'arrow'], ['portal', 'spring'], ['brittle', 'brake', 'arrow'], ['switch', 'portal'], ['cracked', 'spring', 'arrow']]],
+    [12, { rising: true }, [{ need: ['switch', 'brake'], want: [8, 12] }, ['portal', 'arrow'], ['brittle', 'spring'], { need: ['cracked', 'switch'], want: [8, 12] }, ['portal', 'brake']]],
+    [13, { rising: true }, [{ need: ['switch', 'arrow'], want: [8, 13] }, ['portal', 'spring'], { need: ['brittle', 'brake', 'arrow'], want: [8, 13] }, { need: ['switch', 'portal'], want: [8, 13] }, { need: ['cracked', 'spring', 'arrow'], want: [8, 13] }]],
     // 地震
     [11, { quake: 2 }, [['brake'], ['arrow'], ['cracked'], ['spring'], ['arrow', 'brake']]],
     [12, { quake: 2 }, [['portal'], ['switch'], ['brittle'], ['arrow', 'brake'], ['cracked', 'spring']]],
-    [14, { quake: 3 }, [['portal', 'arrow'], ['switch', 'brake'], ['brittle', 'arrow'], ['spring', 'portal'], ['cracked', 'brake']]],
+    [14, { quake: 3 }, [['portal', 'arrow'], { need: ['switch', 'brake'], want: [10, 14] }, ['brittle', 'arrow'], ['spring', 'portal'], { need: ['cracked', 'brake'], want: [10, 14] }]],
     [15, { quake: 3 }, [['switch', 'portal'], ['arrow', 'spring', 'brake'], ['portal', 'cracked'], ['switch', 'brittle'], ['portal', 'arrow', 'brake']]],
     // 视界: against the clock.
-    [13, { timed: true }, [['arrow', 'brake'], ['portal', 'spring'], ['switch', 'cracked'], { rising: true, need: ['arrow'] }, { quake: 3, need: ['brake'] }]],
-    [14, { timed: true }, [['switch', 'portal'], ['brittle', 'spring', 'arrow'], { rising: true, need: ['switch'] }, { quake: 3, need: ['portal'] }, ['cracked', 'arrow', 'brake']]],
-    [16, { timed: true }, [['switch', 'portal', 'brake'], { rising: true, need: ['portal', 'arrow'] }, { quake: 3, need: ['spring', 'arrow'] }, ['brittle', 'cracked', 'switch'], ['portal', 'spring', 'arrow']]],
-    [18, { timed: true }, [['switch', 'portal', 'arrow'], { quake: 3, need: ['switch', 'brake'] }, { rising: true, need: ['spring', 'brake'] }, ['portal', 'brittle', 'arrow', 'brake'], ['switch', 'portal', 'spring', 'arrow']]],
+    [13, { timed: true }, [['arrow', 'brake'], ['portal', 'spring'], ['switch', 'cracked'], { rising: true, need: ['arrow', 'spring'], want: [10, 13] }, { quake: 3, need: ['brake'] }]],
+    [14, { timed: true }, [['switch', 'portal'], ['brittle', 'spring', 'arrow'], { rising: true, need: ['switch', 'spring'], want: [10, 14] }, { quake: 3, need: ['portal'] }, ['cracked', 'arrow', 'brake']]],
+    [16, { timed: true }, [['switch', 'portal', 'brake'], { rising: true, need: ['portal', 'arrow'], want: [11, 16] }, { quake: 3, need: ['spring', 'arrow'] }, { need: ['brittle', 'cracked', 'switch'], want: [12, 16] }, ['portal', 'spring', 'arrow']]],
+    [18, { timed: true }, [['switch', 'portal', 'arrow'], { quake: 3, need: ['switch', 'brake'], want: [13, 18] }, { rising: true, need: ['spring', 'brake'], want: [13, 18] }, { need: ['portal', 'brittle', 'arrow', 'brake'], want: [13, 18] }, ['switch', 'portal', 'spring', 'arrow']]],
   ]),
 ]
 
 /**
  * Five levels at a time, as [the most fewest moves wanted, the hazards they all have, what each needs (or its own
  * hazards with it)]: each wanting from two fewer to that many, its board the larger and higher the more. Rising lava
- * (`rising`) rises over the floor once most of the moves wanted are made, on a board a step higher.
+ * (`rising`) rises over the floor once most of the moves wanted are made, on a board a step higher. A level the search
+ * finds none so long for has its own `want`, the fewest it will take.
  */
 function groups(list) {
   return list.flatMap(([most, all, needs]) =>
