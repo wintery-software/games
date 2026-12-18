@@ -1637,7 +1637,7 @@ export class GandengyanRoom {
       // Within the hand, straight across its face (raised or put back): no lift, which would bring it through the cards before it.
       const inHand = slot.at === 'mine' && c.slot.at === 'mine'
       // (The hand closes up once there is next to nothing left of what burns in it.)
-      const delay = quick ? 0 : isBurning && slot.at === c.slot.at ? BURN_MS.gone - 100 : flipping ? flips++ * 40 : isGoing ? swept++ * 16 : 0
+      const delay = quick ? 0 : isBurning && slot.at === c.slot.at ? BURN_MS.gone - 100 : flipping || played ? flips++ * 40 : isGoing ? swept++ * 16 : 0
       const dur = quick || (isGoing ? (c.slot.at === 'mine' ? 420 : 240) : flipping || toHand || down || slot.at === 'aloft' ? 520 : 380)
       if (played || (down && slot.at === 'board')) landing = Math.max(landing, delay + dur * 0.8)
       go(c, slot, delay, dur, flipping ? CARD_W / 2 : played || down ? 40 : inHand || isGoing ? 0 : 10, isHiding ? () => c.card || this.setFace(c, null) : undefined)
@@ -1841,8 +1841,19 @@ export class GandengyanRoom {
     }
     // (Never through the baize.)
     if (!toHand && c.slot.at !== 'secret') out.p.y = Math.max(out.p.y, Math.min(to.p.y, m.from.p.y))
+    // A card going to be played: none of it ever under where it will lie, turned over or tipped as it is, so never through
+    // the baize nor the cards of the same play laid before it (each lies a little over the one before).
+    if (c.slot.at === 'played') out.p.y = Math.max(out.p.y, to.p.y - this.lowestCorner(out.q, out.s))
     return out
   }
+
+  /** How far under a card's middle its lowest corner is (mm, 0 or less), turned `q` and `s` as large. */
+  private lowestCorner(q: THREE.Quaternion, s: number) {
+    let low = 0
+    for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) low = Math.min(low, this.corner.set((x * CARD_W) / 2, 0, (z * CARD_H) / 2).applyQuaternion(q).y * s)
+    return low
+  }
+  private corner = new THREE.Vector3()
 
   /**
    * Out of the hand, never through its other cards: straight up the picture first, at its own depth, and off across the
