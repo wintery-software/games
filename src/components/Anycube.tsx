@@ -364,9 +364,14 @@ export default function Anycube() {
       live = false
     }
   }, [user?.id])
+  // (One taken at a time: a second tap while the first is on its way would use up another for the same step.)
+  const taking = useRef(false)
   /** One used, and its step shown: false if none was left. */
   const showHint = async (found: Hint) => {
+    if (taking.current) return true
+    taking.current = true
     const r = await takeOne(HINT_ITEM)
+    taking.current = false
     if (typeof r !== 'object') return false
     setHints(r.stock[HINT_ITEM] ?? 0)
     setHint(found)
@@ -377,6 +382,7 @@ export default function Anycube() {
   useEffect(() => () => cancelAnimationFrame(waiting.current), [level])
   const askHint = async () => {
     cancelAnimationFrame(waiting.current)
+    if (taking.current) return
     const found = stage.current?.hint()
     if (!found) {
       waiting.current = requestAnimationFrame(() => void askHint())
