@@ -1,4 +1,5 @@
-"""自爆卡车: a lorry stands in a wet street at night, a bomb bolted over its grille, the clock in it running down: 00:03."""
+"""自爆卡车: close on the front of a lorry in a wet street at night, rain on it: a bomb bolted over its grille, the clock in it
+running down: 00:03, the headlight beside it blazing out of focus."""
 import math
 
 import numpy as np
@@ -137,9 +138,9 @@ def build(bpy, kit):
     box('clock', (0.56, 0.06, 0.24), (0, face_y - 0.08, (1.50 + DZ)), bevel=0.02, mat=darkm.mat, parent=drum)
     box('bezel', (0.62, 0.05, 0.30), (0, face_y - 0.065, (1.50 + DZ)), bevel=0.02, mat=steel.mat, parent=drum)
     lit = kit.Mat('digit')
-    lit.stuff((0.05, 0.0, 0.0), 0.3, emit=RED, strength=60.0)
+    lit.stuff((0.05, 0.0, 0.0), 0.3, emit=RED, strength=30.0)
     dim = kit.Mat('digit off')
-    dim.stuff((0.03, 0.005, 0.004), 0.25, emit=RED, strength=0.25)
+    dim.stuff((0.03, 0.005, 0.004), 0.25, emit=RED, strength=0.03)
     w, h, t = 0.072, 0.15, 0.016
     seg_at = {'a': (0, h / 2, 0), 'b': (w / 2, h / 4, 1), 'c': (w / 2, -h / 4, 1), 'd': (0, -h / 2, 0), 'e': (-w / 2, -h / 4, 1), 'f': (-w / 2, h / 4, 1), 'g': (0, 0, 0)}
     text = '00:03'
@@ -154,7 +155,7 @@ def build(bpy, kit):
             on = k in SEGS[ch]
             size = (t, 0.008, h / 2 - t * 0.6) if vert else (w - t * 0.6, 0.008, t)
             box('seg', size, (x + sx + sz * 0.10, dy, (1.50 + DZ) + sz), (0, math.radians(-6) if vert else 0, 0), bevel=0.003, mat=lit.mat if on else dim.mat, parent=drum)
-    kit.lamp((0, face_y - 0.35, (1.50 + DZ)), None, 30, 0.12, RED, 'POINT', name='clock')
+    kit.lamp((0, face_y - 0.35, (1.50 + DZ)), None, 2.5, 0.12, RED, 'POINT', name='clock')
     glass = kit.Mat('glass')
     glass.stuff((0.9, 0.9, 0.9), 0.03, Transmission_Weight=1.0, IOR=1.5)
     box('glass', (0.54, 0.008, 0.22), (0, dy - 0.012, (1.50 + DZ)), bevel=0.003, mat=glass.mat, parent=drum)
@@ -189,6 +190,6 @@ def build(bpy, kit):
     lm.motes('rain', 600, (-2.2, -1.5, 0.0), (2.2, 3.0, 3.2), (0.0004, 0.0009), colour=(0.7, 0.72, 0.78), seed=6, stretch=40)
     kit.lamp((-2.6, 5.5, 4.0), None, 1800, 0.3, (1.0, 0.55, 0.22), 'POINT', name='sodium')
     kit.lamp((2.4, 2.0, 3.4), (0, 0, 1.4), 420, 0.8, (0.55, 0.68, 1.0), name='rim', in_air=False)
-    kit.lamp((-2.2, -1.6, 3.6), (0, 0, 1.4), 520, 0.6, (1.0, 0.62, 0.30), name='street lamp')
-    kit.lamp((-1.8, -2.4, 3.0), (0, 0, 1.3), 140, 1.4, (0.6, 0.7, 0.9), name='fill', in_air=False)
-    kit.camera((1.6, -3.9, 0.75), (0.0, 0.3, 1.40), lens=24, fstop=2.8, focus=(0, face_y - 0.12, 1.12))
+    kit.lamp((-2.2, -1.6, 3.6), (0, 0, 1.4), 160, 0.6, (1.0, 0.62, 0.30), name='street lamp')
+    kit.lamp((-1.8, -2.4, 3.0), (0, 0, 1.3), 25, 1.4, (0.6, 0.7, 0.9), name='fill', in_air=False)
+    kit.camera((0.95, -2.45, 0.85), (0.1, face_y, 1.2), lens=38, fstop=2.0, focus=(0, face_y - 0.12, 1.12))
