@@ -454,7 +454,7 @@ export default function Anycube() {
                 重来
               </GlassDialogClose>
             ) : (
-              // (Stacked from the bottom up, Cancel lowest: the larger pack last, at the top.)
+              // (Stacked from the bottom up, Cancel lowest: the smaller pack last, so at the top.)
               [...HINT_PACKS].reverse().map((n) => (
                 <GlassDialogClose key={n} type="submit" value={String(n)} variant="solid" className="tabular-nums" disabled={buying || !user || chips < n * HINT_PRICE}>
                   {`${n} 个`}
