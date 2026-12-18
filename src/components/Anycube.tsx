@@ -119,6 +119,7 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
     // Passed: on to the next level, or after the last back to the puzzles.
     const i = now.current.level
     passed(loadProgress(course), i, moves, course)
+    course.onPassed?.(i, moves)
     deadline.current = null
     paused.current = null
     if (i + 1 >= levels.length) return go(course.back)
