@@ -121,7 +121,7 @@ describe('the plays', () => {
     expect(read('2', read('3 3 3'))).toBeNull()
   })
 
-  test('法则崩坏: any higher play of the kind', () => {
+  test('零日漏洞: any higher play of the kind', () => {
     expect(read('9', read('5'), { isLoose: true })).toMatchObject({ kind: 'single', top: 9 })
     expect(read('5', read('9'), { isLoose: true })).toBeNull()
     expect(read('7 8 9', read('3 4 5'), { isLoose: true })).toMatchObject({ kind: 'straight', top: 9 })
@@ -367,7 +367,7 @@ describe('the skill cards', () => {
     expect(r.drain().some((e) => e.kind === 'expire' && e.note?.skill === 'rewind')).toBe(true)
   })
 
-  test('法则崩坏 lasts the turn', () => {
+  test('零日漏洞 lasts the turn', () => {
     const t = tableOf(['5 8', '9 K lawBreak', '3 3'])
     play(t, 0, '5')
     expect(play(t, 1, '9')).toBe(false)

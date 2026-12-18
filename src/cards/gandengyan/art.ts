@@ -700,7 +700,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     ])
       spark(g, x, y, 1.4, '#e0f2fe', 6)
   },
-  // 法则崩坏: the stone tablet of the rules cracks in two, a bean leaping through.
+  // 零日漏洞: the stone tablet of the rules cracks in two, a bean leaping through.
   lawBreak(g) {
     glow(g, 21.5, 15, 15, '#22d3ee', 0.4)
     turned(g, 14, 17, -10, () => {

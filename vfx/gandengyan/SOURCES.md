@@ -21,7 +21,7 @@ Every film in `src/cards/gandengyan/films` is made here, from nothing: no bought
 | 暗影 (暗影转嫁, 追猎者, 幽影行者) | `murk.py` | `murk.blend` | `python3 vfx/gandengyan/film.py murk --only build,dress,render,pack --samples 32 --crf 26` |
 | 光柱 (灵魂互换, 回声魔像, 致命狙击) | `shaft.py` | `shaft.blend` | `python3 vfx/gandengyan/film.py shaft --only build,dress,render,pack --samples 32 --crf 20` |
 | 真视之眼 | `eye.py` | `eye.blend` | `python3 vfx/gandengyan/film.py eye --only build,dress,render,pack --samples 32 --crf 20` |
-| 碎裂的规则 (法则崩坏) | `rift.py` | `rift.blend` | `python3 vfx/gandengyan/film.py rift --only build,dress,render,pack --samples 32 --crf 20` |
+| 碎裂的规则 (零日漏洞) | `rift.py` | `rift.blend` | `python3 vfx/gandengyan/film.py rift --only build,dress,render,pack --samples 32 --crf 20` |
 | 火环 (深渊领主, 末日审判) | `pyre.py` | `pyre.blend` | `python3 vfx/gandengyan/film.py pyre --only build,dress,render,pack --samples 32 --crf 20` |
 | 飞行中的火与烟 (循环) | `trail.py` | `trail.blend` | `python3 vfx/gandengyan/film.py trail --only build,dress,render,pack --samples 32 --crf 20` |
 | 陨石 (末日审判, 循环) | `meteor.py` | `meteor.blend` | `python3 vfx/gandengyan/film.py meteor --only build,dress,render,pack --samples 40 --crf 22` |

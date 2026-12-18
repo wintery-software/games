@@ -1,4 +1,4 @@
-"""法则崩坏: the stone tablet of the rules cracks in two, and a man leaps through the gap, the light behind it pouring through."""
+"""零日漏洞: the stone tablet of the rules cracks in two, and a man leaps through the gap, the light behind it pouring through."""
 import math
 
 import numpy as np

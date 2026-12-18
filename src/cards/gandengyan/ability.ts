@@ -24,7 +24,7 @@ export type Condition = { who: 'next' | 'prev' | 'anyOpponent' | 'you'; test: Te
  * - to players: draw, throw away their lowest playing cards, miss a turn, take cards handed them at random,
  *   have their minions struck or destroyed, their traps turned up, swap hands, draw nothing in their next 摸牌阶段;
  * - to the table: turn the order of play round (passHands: every hand handed on);
- * - rules, in force for the turn (or, lasting, till the caster's next): 法则崩坏's leeway, the paradoxes';
+ * - rules, in force for the turn (or, lasting, till the caster's next): 零日漏洞's leeway, the paradoxes';
  * - a minion's standing: it takes the strikes for the others (guard);
  * - a trap's answer to a play or a spell: the play comes to nothing (cancelPlay), the spell turns on its caster (reflect).
  */
