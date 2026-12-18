@@ -2,7 +2,9 @@
 // site in a real browser, with the table's room, its sounds and its pictures' times within reach.
 //
 //   BASE     the site (http://localhost:4430), with the dev panel on (PUBLIC_DEV_PANEL_ENABLED=1)
-//   CDP      a Chrome to attach to, on a computer with a graphics card (http://127.0.0.1:9375)
+//   CDP      a Chrome to attach to, if one is wanted (none: Playwright's own Chromium is started, on the graphics card)
+//   DISPLAY  where that Chromium draws: an X server of its own (Xvfb :93), never a window on the desktop; through Mesa's
+//            Direct3D 12 driver in WSL, so on the PC's own graphics card
 //   BROWSER  webkit: Playwright's own WebKit instead, the nearest there is to an iPhone's
 //   OUT      where the films, the strips and the report go (node_modules/.cache/gandengyan-check)
 
@@ -139,7 +141,15 @@ function watch() {
 /** A page of its own, signed in. `errors`: whatever the page complained of. */
 export async function open(view) {
   const { chromium, webkit } = createRequire(`${ROOT}package.json`)('playwright-core')
-  const browser = isWebKit ? await webkit.launch({ headless: !process.env.HEADED }) : await chromium.connectOverCDP(process.env.CDP ?? 'http://127.0.0.1:9375')
+  const browser = isWebKit
+    ? await webkit.launch({ headless: !process.env.HEADED })
+    : process.env.CDP
+      ? await chromium.connectOverCDP(process.env.CDP)
+      : await chromium.launch({
+          headless: false,
+          args: ['--use-gl=angle', '--use-angle=gl', '--ignore-gpu-blocklist', '--enable-gpu', '--ozone-platform=x11', '--mute-audio'],
+          env: { ...process.env, DISPLAY: process.env.DISPLAY_FOR_TESTS ?? ':93', WAYLAND_DISPLAY: '', GALLIUM_DRIVER: 'd3d12', MESA_D3D12_DEFAULT_ADAPTER_NAME: 'NVIDIA' },
+        })
   const [width, height, deviceScaleFactor, touch] = VIEWS[view]
   const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor, hasTouch: touch, isMobile: touch, colorScheme: 'dark' })
   const r = await ctx.request.post(`${BASE}/api/auth/dev`, { data: { name: `t${Date.now().toString(36)}` }, headers: { origin: BASE } })
