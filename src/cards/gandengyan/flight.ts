@@ -48,7 +48,6 @@ export function styleOf(kind: VfxKind, isSwap: boolean): Style {
 
 type Pose = { p: THREE.Vector3; q: THREE.Quaternion; s: number }
 
-const UP = new THREE.Vector3(0, 1, 0)
 const bump = (k: number) => Math.sin(Math.PI * k)
 
 /**
@@ -63,7 +62,6 @@ export function flyAt(f: Flight, a: Pose, b: Pose, t: number, out: THREE.Vector3
   const held = smooth(u / 0.45) * (1 - smooth((u - 0.55) / 0.45))
   const p = new THREE.Vector3()
   const q = new THREE.Quaternion()
-  const turn = new THREE.Quaternion()
   let k = smooth(u)
   if (f.style === 'whirl') {
     const ax = a.p.x - f.axis.x
@@ -79,18 +77,15 @@ export function flyAt(f: Flight, a: Pose, b: Pose, t: number, out: THREE.Vector3
     const high = (90 + 190 * f.seed) * held
     p.set(f.axis.x + r * Math.cos(from + round), THREE.MathUtils.lerp(a.p.y, b.p.y, k) + high, f.axis.z + r * Math.sin(from + round))
     if (f.lean) p.addScaledVector(f.lean, high)
-    // Turned with its way round; and over itself once, as it goes.
-    const end = new THREE.Quaternion().setFromAxisAngle(UP, way).multiply(b.q)
-    q.setFromAxisAngle(UP, -round).multiply(new THREE.Quaternion().slerpQuaternions(a.q, end, k))
-    turn.setFromAxisAngle(X, 2 * Math.PI * k * (f.seed > 0.5 ? 1 : -1))
-    q.multiply(turn)
+    // (Carried round, never turned round or over: the side it shows is the side it shows all the way.)
+    q.slerpQuaternions(a.q, b.q, k)
   } else {
     const slam = f.style === 'slam'
     if (f.style === 'drag') k += 0.035 * Math.sin(6 * Math.PI * u) * held
     const line = b.p.clone().sub(a.p)
     const aside = new THREE.Vector3(-line.z, 0, line.x).normalize().multiplyScalar(f.side)
     p.copy(a.p).addScaledVector(line, k)
-    const { bend, lift, roll } = { spark: { bend: 14, lift: 46, roll: 1 }, drag: { bend: 10, lift: 34, roll: 0 }, sway: { bend: 46, lift: 84, roll: 0 }, stream: { bend: 150, lift: 150, roll: 1 }, arc: { bend: 46, lift: 76, roll: 1 }, slam: { bend: 0, lift: 0, roll: 0 } }[f.style]
+    const { bend, lift } = { spark: { bend: 14, lift: 46 }, drag: { bend: 10, lift: 34 }, sway: { bend: 46, lift: 84 }, stream: { bend: 150, lift: 150 }, arc: { bend: 46, lift: 76 }, slam: { bend: 0, lift: 0 } }[f.style]
     p.addScaledVector(aside, bend * (0.7 + 0.6 * f.seed) * bump(k))
     if (!slam) p.y += (lift + 30 * f.seed) * bump(k)
     if (slam) {
@@ -99,17 +94,10 @@ export function flyAt(f: Flight, a: Pose, b: Pose, t: number, out: THREE.Vector3
     }
     if (f.style === 'spark') p.addScaledVector(aside, 7 * Math.sin(u * 46 + f.seed * 9) * held)
     if (f.style === 'sway') p.addScaledVector(aside, 20 * Math.sin(u * 8 + f.seed * 6) * held)
+    // (Never turned over or tipped on its way: it only goes.)
     q.slerpQuaternions(a.q, b.q, smooth(u / 0.9))
-    // Swung to its way as it goes, and over itself along its long side.
-    const bank = { spark: 0.5, drag: 0.2, sway: 0.45, stream: 0.7, arc: 0.4, slam: 0.3 }[f.style] * held
-    turn.setFromAxisAngle(X, bank * f.side)
-    q.multiply(turn)
-    if (roll) q.multiply(turn.setFromAxisAngle(Z, 2 * Math.PI * roll * f.side * smooth(u)))
   }
   if (out) p.addScaledVector(out, smooth(t / 0.22) * (1 - smooth((t - 0.22) / 0.4)))
   if (into) p.addScaledVector(into, smooth((t - 0.3) / 0.35) * (1 - smooth((t - 0.62) / 0.38)))
   return { p, q, s: THREE.MathUtils.lerp(a.s, b.s, smooth(u)) }
 }
-
-const X = new THREE.Vector3(1, 0, 0)
-const Z = new THREE.Vector3(0, 0, 1)
