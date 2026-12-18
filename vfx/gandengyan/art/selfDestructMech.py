@@ -1,4 +1,4 @@
-"""自爆机甲: a squat, heavy walking machine, its chest one big bomb, the clock in it running down: 00:03."""
+"""自爆卡车: a squat, heavy walking machine, its chest one big bomb, the clock in it running down: 00:03."""
 import math
 
 import numpy as np

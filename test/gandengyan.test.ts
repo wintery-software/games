@@ -431,7 +431,7 @@ describe('the skill cards', () => {
 
   test('遗言', () => {
 
-    // 怨灵 goes: everyone draws. 自爆机甲 goes: every minion is struck. 诅咒傀儡 goes: a card to the next player.
+    // 怨灵 goes: everyone draws. 自爆卡车 goes: every minion is struck. 诅咒傀儡 goes: a card to the next player.
     const d = tableOf(['5 9 arcaneBlast', '6 7', '3 4'], '10 J Q K')
     d.boards[1] = [
       { id: 1, skill: 'wraith', hp: 1 },

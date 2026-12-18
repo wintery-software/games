@@ -964,7 +964,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     ])
       disc(g, x, y, 0.6, '#a5b4fc')
   },
-  // 自爆机甲: a squat robot, its chest a bomb counting down.
+  // 自爆卡车: a squat robot, its chest a bomb counting down.
   selfDestructMech(g) {
     glow(g, 21.5, 20, 15, BLOOD, 0.35)
     box(g, 15, 26, 4, 7, 0.8, '#475569')

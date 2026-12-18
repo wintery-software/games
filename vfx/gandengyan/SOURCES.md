@@ -14,7 +14,7 @@ Every film in `src/cards/gandengyan/films` is made here, from nothing: no bought
 | 烧掉的牌 (献祭, 清道夫, 凡是弃置的手牌: 手里的、平放的各一段) | `burn.py` | `burn.blend` | `python3 vfx/gandengyan/film.py burn --crf 22` |
 | 电弧 (过载, 电磁脉冲: 桌面上的) | `arc.py` | `arc.blend` | `python3 vfx/gandengyan/film.py arc` |
 | 闪电 (两点之间) | `bolt.py` | `bolt.blend` | `python3 vfx/gandengyan/film.py bolt` |
-| 爆炸 (炸弹, 自爆机甲, 死刑宣告的陨石砸落) | `blast.py` | `blast.blend` | `python3 vfx/gandengyan/film.py blast --only build,dress,render,pack --samples 32 --crf 20` |
+| 爆炸 (炸弹, 自爆卡车, 死刑宣告的陨石砸落) | `blast.py` | `blast.blend` | `python3 vfx/gandengyan/film.py blast --only build,dress,render,pack --samples 32 --crf 20` |
 | 诅咒 (各诅咒: 烧进桌布的符印) | `curse.py` | `curse.blend` | `python3 vfx/gandengyan/film.py curse --only build,dress,render,pack --samples 32 --crf 25` |
 | 钟表机芯 (时光倒流) | `clock.py` | `clock.blend` | `python3 vfx/gandengyan/film.py clock --only build,dress,render,pack --samples 32 --crf 25` |
 | 护盾 (铁壁守卫, 绝对防御, 镜像反射) | `ward.py` | `ward.blend` | `python3 vfx/gandengyan/film.py ward --only build,dress,render,pack --samples 32 --crf 20` |
