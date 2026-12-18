@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Add01Icon, BlackHole01Icon, Folder01Icon, PlayIcon, Remove01Icon, SmileIcon, SquareIcon } from '@hugeicons/core-free-icons'
+import { Add01Icon, BlackHole01Icon, FileAddIcon, Folder01Icon, PlayIcon, Remove01Icon, SmileIcon, SquareIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
@@ -254,11 +254,17 @@ export default function AnycubeWorkshopEditor() {
       </GlassMenuContent>
     </GlassMenu>
   )
+  const addDraft = () => {
+    const d = createDraft(newName)
+    setDrafts(loadDrafts())
+    open(d)
+  }
+  const newButton = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={FileAddIcon} />} aria-label="新建关卡" onClick={addDraft} />
   const playButton = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={PlayIcon} />} aria-label="试玩" onClick={play} />
   const draftSelect = (
     <GlassSelect
       label="关卡"
-      className="!w-44 gap-0 [&>:first-child]:sr-only"
+      className="!w-full max-w-44 gap-0 whitespace-nowrap [&>:first-child]:sr-only [&_button>:not(svg)]:min-w-0 [&_button>:not(svg)]:truncate"
       options={drafts.map((d) => ({ value: d.id, label: d.name }))}
       value={draft.id}
       onValueChange={(v) => {
@@ -297,6 +303,7 @@ export default function AnycubeWorkshopEditor() {
     <GameBase
       inGame={null}
       statusBelow={barEdge}
+      topLeft={{ upright: newButton, sideways: newButton }}
       top={{ upright: draftSelect, sideways: draftMenu }}
       topRight={{ upright: playButton, sideways: playButton }}
       bottomLeft={pair('高度', [lower, higher])}
@@ -307,14 +314,7 @@ export default function AnycubeWorkshopEditor() {
           <GlassMenuSub>
             <GlassMenuSubTrigger>关卡</GlassMenuSubTrigger>
             <GlassMenuSubContent>
-              <GlassMenuItem
-                value="new"
-                onSelect={() => {
-                  const d = createDraft(newName)
-                  setDrafts(loadDrafts())
-                  open(d)
-                }}
-              >
+              <GlassMenuItem value="new" onSelect={addDraft}>
                 新建关卡
               </GlassMenuItem>
               <GlassMenuItem value="rename" onSelect={() => setRenaming(true)}>
