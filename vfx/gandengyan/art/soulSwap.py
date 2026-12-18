@@ -1,4 +1,4 @@
-"""灵魂互换: a man and a woman face each other; their souls, alight, leave them and cross over, each into the other."""
+"""移形换位: a man and a woman face each other; their souls, alight, leave them and cross over, each into the other."""
 import math
 
 import numpy as np

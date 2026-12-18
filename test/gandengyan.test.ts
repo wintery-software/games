@@ -265,7 +265,7 @@ describe('the skill cards', () => {
     expect(fresh.energy).toEqual([0, 0, 0, 0])
   })
 
-  test('the dear ones: 死刑宣告, 献祭, 灵魂互换, 深渊领主', () => {
+  test('the dear ones: 死刑宣告, 献祭, 移形换位, 深渊领主', () => {
     const t = tableOf(['5 6 9 K doomsday sacrifice soulSwap abyssLord', '6 7', '3'], '8 9 10 J Q K A')
     t.boards[1] = [
       { id: 900, skill: 'ironGuard', hp: 3 },

@@ -831,7 +831,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     ])
       shape(g, [x, y, x + 1.4, y - 0.8, x + 1, y + 0.9], '#78350f')
   },
-  // 灵魂互换: two beans; their souls leave them and cross over.
+  // 移形换位: two beans; their souls leave them and cross over.
   soulSwap(g) {
     bean(g, 8, GROUND, 13, '#fb923c', { eyes: 'shut' })
     bean(g, 35, GROUND, 13, '#22d3ee', { eyes: 'shut' })
