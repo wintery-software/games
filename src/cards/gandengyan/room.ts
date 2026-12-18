@@ -425,6 +425,10 @@ export class GandengyanRoom {
     this.burning = new Burning(this.gl, this.camera, this.layers.texture, FACE_SPECULAR)
     this.tokens = new Tokens(this.layers.texture, FACE_SPECULAR)
     this.tokens.shadow.layers.set(SHADOW_LAYER)
+    const token = this.tokens.mesh.geometry
+    token.computeBoundingBox()
+    this.cardGeo.computeBoundingBox()
+    this.hull.copy(this.cardGeo.boundingBox!).union(token.boundingBox!)
     this.scene.add(this.deck, this.shadowDeck, this.burning.group, this.tokens.mesh, this.tokens.shadow)
     for (let i = 0; i < DECK_SIZE; i++) {
       const slot: Slot = { at: 'deck', i }
@@ -958,31 +962,31 @@ export class GandengyanRoom {
 
   private euler = new THREE.Euler(0, 0, 0, 'YZX')
 
-  /** A card lying on the baize at (x, z), turned `yaw`, face up or down, `y` mm up. */
-  private flat(x: number, z: number, yaw: number, up: boolean, y = 0): Pose {
+  /** A card `s` times as large lying on the baize at (x, z), turned `yaw`, face up or down (its bow then down), `y` mm up. */
+  private flat(x: number, z: number, yaw: number, up: boolean, y = 0, s = 1): Pose {
     this.euler.set(0, yaw, up ? 0 : Math.PI)
-    return { p: new THREE.Vector3(x, CARD_T / 2 + 0.2 + y + (up ? 0 : 0.5), z), q: new THREE.Quaternion().setFromEuler(this.euler) }
+    return { p: new THREE.Vector3(x, (CARD_T / 2 + (up ? 0 : 0.5)) * s + 0.2 + y, z), q: new THREE.Quaternion().setFromEuler(this.euler) }
   }
 
   private poseOf(slot: Slot): Pose {
     const P = this.plan
     switch (slot.at) {
       case 'deck':
-        return this.flat(P.deck[0], P.deck[1], 0.08, false, slot.i * CARD_T * 1.05)
+        return this.flat(P.deck[0], P.deck[1], 0.08, false, slot.i * CARD_T * 1.05 * BACKS, BACKS)
       case 'gone':
         return { p: new THREE.Vector3(...slot.p), q: new THREE.Quaternion(...slot.q) }
       case 'bared': {
         // (Over their play, towards its player.)
         const { s } = this.laid()[slot.seat]
         const p = this.placeAt(slot.seat).p.lerp(this.playAt(slot.seat), 0.72)
-        return this.flat(p.x, p.z, 0, true, 14 * s)
+        return this.flat(p.x, p.z, 0, true, 14 * s, s * BARED)
       }
       case 'played': {
         // Face up, upright as the player sees them (see laid).
         const { x, z, s, per } = this.laid()[slot.seat]
         const [w, h] = extent(slot.n, per)
         const row = Math.floor(slot.i / per)
-        return this.flat(x + ((CARD_W - w) / 2 + (slot.i - row * per) * PLAY_STEP) * s, z + ((CARD_H - h) / 2 + row * PLAY_ROW) * s, 0, true, slot.i * 0.4 * s)
+        return this.flat(x + ((CARD_W - w) / 2 + (slot.i - row * per) * PLAY_STEP) * s, z + ((CARD_H - h) / 2 + row * PLAY_ROW) * s, 0, true, slot.i * 0.4 * s, s)
       }
       case 'aloft': {
         const p = this.aloftOver(slot.seat)
@@ -999,18 +1003,18 @@ export class GandengyanRoom {
         const place = this.placeOf(slot.seat)
         const step = slot.n > 1 ? Math.min(HELD_STEP, HELD_SPAN / (slot.n - 1)) : 0
         const along = (slot.i - (slot.n - 1) / 2) * step
-        if (place === 'across') return this.flat(-along, -P.held, Math.PI, slot.up, slot.i * 0.45)
+        if (place === 'across') return this.flat(-along, -P.held, Math.PI, slot.up, slot.i * 0.45 * BACKS, BACKS)
         const side = place === 'right' ? 1 : -1
-        return this.flat(side * P.held, this.centre.z + along, side * (Math.PI / 2), slot.up, slot.i * 0.45)
+        return this.flat(side * P.held, this.centre.z + along, side * (Math.PI / 2), slot.up, slot.i * 0.45 * BACKS, BACKS)
       }
       case 'board': {
         // A player's minions in a row (see planned).
         const place = this.placeOf(slot.seat)
         const { i } = slot
-        if (place === 'me') return this.flat(P.mineX + (i - 1) * P.step, P.mineBoard, 0, true)
-        if (place === 'across') return this.flat(P.heldHalf + ROW_GAP + (i + 0.5) * P.step, -P.board, 0, true)
+        if (place === 'me') return this.flat(P.mineX + (i - 1) * P.step, P.mineBoard, 0, true, 0, TOKEN)
+        if (place === 'across') return this.flat(P.heldHalf + ROW_GAP + (i + 0.5) * P.step, -P.board, 0, true, 0, TOKEN)
         const side = place === 'right' ? 1 : -1
-        return this.flat(side * (FELT - EDGE_IN - (i + 0.5) * P.step), P.sideBoard, 0, true)
+        return this.flat(side * (FELT - EDGE_IN - (i + 0.5) * P.step), P.sideBoard, 0, true, 0, TOKEN)
       }
       case 'secret': {
         // A trap: shrunk to nothing where the page counts its player's, over the table there.
@@ -1819,7 +1823,7 @@ export class GandengyanRoom {
     // To where its place is now (the hand moves with the camera).
     const to = this.poseOf(c.slot)
     const scale = this.scaleOf(c.slot)
-    if (m.drop) return this.dropped(m.drop, m.dur, to, scale, ms)
+    if (m.drop) return this.onBaize(this.dropped(m.drop, m.dur, to, scale, ms), to.p.y + this.lowest(to.q, scale))
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.camera.quaternion).multiplyScalar(CARD_H * this.handLayout.k * (1 + ROW_RISE + CHOSEN_RISE) + 4)
     const toHand = c.slot.at === 'mine'
     let out: Pose & { s: number }
@@ -1839,21 +1843,37 @@ export class GandengyanRoom {
       const turn = m.speed.w.length()
       if (turn > 1e-9) out.q.premultiply(new THREE.Quaternion().setFromAxisAngle(m.speed.w.clone().divideScalar(turn), turn * k))
     }
+    if (toHand || c.slot.at === 'secret') return out
     // (Never through the baize.)
-    if (!toHand && c.slot.at !== 'secret') out.p.y = Math.max(out.p.y, Math.min(to.p.y, m.from.p.y))
-    // A card going to be played: none of it ever under where it will lie, turned over or tipped as it is, so never through
-    // the baize nor the cards of the same play laid before it (each lies a little over the one before).
-    if (c.slot.at === 'played') out.p.y = Math.max(out.p.y, to.p.y - this.lowestCorner(out.q, out.s))
+    out.p.y = Math.max(out.p.y, Math.min(to.p.y, m.from.p.y))
+    // None of it ever under where it will lie or where it lay, turned over or tipped as it is, so never through the baize;
+    // and a card going to be played never through the cards of the same play laid before it (each a little over the one
+    // before), nor through the baize however it was held.
+    const lies = to.p.y + this.lowest(to.q, scale)
+    // (Whatever it lay on before, over the baize's cloth.)
+    const was = Math.max(Math.min(lies, 0.05), m.from.p.y + this.lowest(m.from.q, m.fromScale))
+    return this.onBaize(out, c.slot.at === 'played' ? lies : Math.min(lies, was))
+  }
+
+  /** `out` lifted so that none of it is under `floor` (y, mm). */
+  private onBaize<P extends Pose & { s: number }>(out: P, floor: number) {
+    out.p.y = Math.max(out.p.y, floor - this.lowest(out.q, out.s))
     return out
   }
 
-  /** How far under a card's middle its lowest corner is (mm, 0 or less), turned `q` and `s` as large. */
-  private lowestCorner(q: THREE.Quaternion, s: number) {
+  /**
+   * How far under a card's middle its lowest point is (mm, 0 or less), turned `q` and `s` as large: of the box round it,
+   * its thickness and its bow, and the hexagon a minion becomes.
+   */
+  private lowest(q: THREE.Quaternion, s: number) {
+    const { min, max } = this.hull
     let low = 0
-    for (const [x, z] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) low = Math.min(low, this.corner.set((x * CARD_W) / 2, 0, (z * CARD_H) / 2).applyQuaternion(q).y * s)
+    for (let i = 0; i < 8; i++) low = Math.min(low, this.corner.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).applyQuaternion(q).y * s)
     return low
   }
   private corner = new THREE.Vector3()
+  /** A card's and a minion's hexagon's room, together (mm, about the card's middle). */
+  private hull = new THREE.Box3()
 
   /**
    * Out of the hand, never through its other cards: straight up the picture first, at its own depth, and off across the
