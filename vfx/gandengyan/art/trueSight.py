@@ -1,4 +1,4 @@
-"""核磁共振: a great eye opens in the night sky, and its light finds the trap hidden in the road."""
+"""核磁共振: a scanner's ring as big as a house stands in the night sky, and its light finds the trap hidden in the road."""
 import math
 
 import numpy as np
@@ -6,7 +6,7 @@ import numpy as np
 import lib_spells as L
 
 LOOK = dict(exposure=0.1, bloom=0.08, saturation=1.0, vignette=0.6, look='AgX - High Contrast')
-GOLD = (1.0, 0.70, 0.30)
+GOLD = (0.35, 0.90, 1.0)
 
 
 def build(bpy, kit):
@@ -19,58 +19,38 @@ def build(bpy, kit):
     trap = Vector((1.75, 1.0, 0.0))
     TURN = 0.45
 
-    # The eye: a ball as big as a house, its iris gold and alight, its pupil black, wet over it.
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=128, ring_count=64, radius=RE, location=E)
+    # The scanner: a ring as big as a house standing in the night sky, white and smooth, its inner face lit cyan, a line of
+    # light across its opening; it looks down on the road, where it finds the trap.
+    look = (trap - E).normalized()
+    bpy.ops.mesh.primitive_torus_add(major_radius=RE, minor_radius=RE * 0.2, major_segments=192, minor_segments=48, location=E)
     eye = bpy.context.object
     eye.data.polygons.foreach_set('use_smooth', np.ones(len(eye.data.polygons), bool))
-    look = (trap - E).normalized()
     eye.rotation_mode = 'QUATERNION'
-    eye.rotation_quaternion = (-look).to_track_quat('Y', 'Z')
-    m = kit.Mat('eye')
+    # (its opening turned down the road toward the trap, and so toward us)
+    eye.rotation_quaternion = (-look).to_track_quat('Z', 'Y')
+    m = kit.Mat('scanner')
     op = m.new('ShaderNodeTexCoord').outputs['Object']
     sep = m.new('ShaderNodeSeparateXYZ')
     m.to(op, sep.inputs[0])
     x, y, z = sep.outputs
-    r = m.math('DIVIDE', m.math('SQRT', m.math('ADD', m.math('MULTIPLY', x, x), m.math('MULTIPLY', z, z))), RE)
-    front = m.ramp(y, 0.0, -RE * 0.5)
-    ang = m.math('ARCTAN2', z, x)
-    fibre = m.noise(m.new('ShaderNodeCombineXYZ').outputs[0], 1, 1)
-    cx = m.new('ShaderNodeCombineXYZ')
-    m.to(m.math('MULTIPLY', ang, 6.0), cx.inputs[0]), m.to(m.math('MULTIPLY', r, 3.0), cx.inputs[1])
-    fibre = m.noise(cx.outputs[0], 3.0, 8, 0.65)
-    iris = m.math('MULTIPLY', m.ramp(r, 0.47, 0.44), front)
-    pupil = m.math('MULTIPLY', m.ramp(r, 0.19, 0.17), front)
-    ring = m.math('MULTIPLY', m.ramp(r, 0.40, 0.46), iris)
-    glow = m.math('MULTIPLY', m.math('SUBTRACT', iris, pupil), m.math('ADD', m.math('MULTIPLY', fibre, 1.4), m.math('MULTIPLY', m.ramp(r, 0.2, 0.38), 0.5)))
-    glow = m.math('MULTIPLY', glow, m.math('SUBTRACT', 1.0, m.math('MULTIPLY', ring, 0.8)))
-    sclera = m.mix(m.ramp(m.noise(op, 0.5, 6, 0.6, 0.5), 0.5, 0.7), (0.55, 0.50, 0.48), (0.45, 0.12, 0.10))
-    colour = m.mix(iris, sclera, (0.05, 0.03, 0.01))
-    colour = m.mix(pupil, colour, (0.0, 0.0, 0.0))
-    m.stuff(colour, 0.35, emit=m.mix(m.ramp(fibre, 0.3, 0.8), (1.0, 0.45, 0.08), (1.0, 0.85, 0.45)), strength=m.math('MULTIPLY', glow, 4.5), Coat_Weight=1.0, Coat_Roughness=0.03)
+    r = m.math('SQRT', m.math('ADD', m.math('MULTIPLY', x, x), m.math('MULTIPLY', y, y)))
+    inner = m.ramp(r, RE * 0.93, RE * 0.83)
+    colour = m.mix(inner, (0.80, 0.82, 0.85), (0.04, 0.10, 0.13))
+    m.stuff(colour, 0.25, emit=GOLD, strength=m.math('MULTIPLY', inner, 4.0), Coat_Weight=1.0, Coat_Roughness=0.04)
     eye.data.materials.append(m.mat)
-    # Its lids: the cloud, parted round it in the shape of an eye.
-    # (parted round where it looks out, its iris, not round its middle; and no shadow of it on its own look)
-    iris_at = E + look * RE
-    lids = L.box('lids', (iris_at.x, E.y - RE * 1.1, iris_at.z), (150 * k, 14 * k, 60 * k))
-    lids.visible_shadow = False
-    c = kit.Mat('lids')
-    cp = c.new('ShaderNodeTexCoord').outputs['Object']
-    cs = c.new('ShaderNodeSeparateXYZ')
-    c.to(cp, cs.inputs[0])
-    lx = c.math('ABSOLUTE', c.math('MULTIPLY', cs.outputs[0], 150 * k / (RE * 1.05)))
-    lz = c.math('ABSOLUTE', c.math('MULTIPLY', cs.outputs[2], 60 * k / (RE * 0.6)))
-    almond = c.math('SUBTRACT', lz, c.math('SUBTRACT', 1.0, c.math('POWER', lx, 2)))
-    billow = c.noise(c.at('Object', (1, 0.3, 0.5)), 6.0, 12, 0.62, 0.6)
-    open_ = c.ramp(c.math('ADD', almond, c.math('MULTIPLY', c.math('SUBTRACT', billow, 0.5), 0.35)), -0.05, 0.25)
-    dens = c.math('MULTIPLY', open_, c.ramp(billow, 0.30, 0.55))
-    c.air(c.math('MULTIPLY', dens, 1.6), (0.30, 0.32, 0.40), 0.35)
-    lids.data.materials.append(c.mat)
+    # The line across its opening.
+    bpy.ops.mesh.primitive_cylinder_add(vertices=24, radius=RE * 0.012, depth=RE * 1.55, location=(0, 0, 0))
+    bar = bpy.context.object
+    bar.parent = eye
+    bar.location, bar.rotation_euler = (0, -RE * 0.25, 0), (0, math.pi / 2, 0)
+    bar.data.materials.append(L.glow('scan line', GOLD, 40.0))
+    lids = None
     sky = L.box('sky', (0, 140, 50), (500, 40, 110))
     s = kit.Mat('sky')
     s.air(s.math('MULTIPLY', s.ramp(s.noise(s.at('Object', (1, 0.3, 0.6)), 5.0, 12, 0.6, 0.5), 0.45, 0.62), 0.25), (0.22, 0.25, 0.34), 0.35)
     sky.data.materials.append(s.mat)
 
-    # The light of the storm round it, on its white and on the cloud of its lids (not on the air between).
+    # The light of the storm round it, on its white (not on the air between).
     for dz in (-0.9, 0.9):
         L.unseen(kit.lamp(tuple(E + Vector((dz * RE, -RE * 2.4, dz * RE * 0.6))), tuple(E), 2.2e4, RE, (0.75, 0.8, 1.0), name='storm light', in_air=False))
 
@@ -216,9 +196,9 @@ def build(bpy, kit):
     L.specks(160, (trap.x - 3, trap.y + 4, 0.3), (trap.x + 3, trap.y + 30, 7), GOLD, 30, size=(0.01, 0.03), seed=4)
 
     L.unseen(kit.lamp((-20, 60, 25), (0, 10, 0), 9000, 10, (0.45, 0.55, 0.85), name='moon', in_air=False))
-    # (the storm's own dim light on the cloud round the eye, from far off over our shoulder)
+    # (the storm's own dim light on the ring, from far off over our shoulder)
     L.unseen(kit.lamp((-60, -30, 70), tuple(E), 3.0e5, 20, (0.5, 0.58, 0.85), name='sky light'))
-    # (the cold of the night on the steel's near side, the eye's light being behind it)
+    # (the cold of the night on the steel's near side, the scanner's light being behind it)
     L.unseen(kit.lamp((0.6, -1.2, 1.8), tuple(trap), 70, 1.5, (0.55, 0.65, 1.0), name='fill', in_air=False))
     cam = Vector((1.55, -0.5, 0.78))
     kit.camera(tuple(cam), tuple(cam + Vector((0.0, 1, math.tan(math.radians(-12))))), lens=22, fstop=5.6, focus=trap)
