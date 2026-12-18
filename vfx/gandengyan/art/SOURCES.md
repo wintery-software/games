@@ -14,7 +14,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
 - Liberation Serif Bold and Regular (Red Hat), SIL Open Font License 1.1: the burning numbers.
 - Caveat (the Caveat Project Authors), SIL Open Font License 1.1: the chalk of 奇偶悖论 and 天地大同.
 - DejaVu Sans (Bitstream Vera licence): the chalk ∴ of 奇偶悖论, the signs of X光机.
-- DejaVu Sans Mono (Bitstream Vera licence, as DejaVu Sans): the code on the screens of 零日漏洞.
+- DejaVu Sans Mono (Bitstream Vera licence, as DejaVu Sans): the code on the screens of 零日漏洞, the camera's lettering on 人脸识别's.
 
 ## From the minions scenes
 
@@ -60,11 +60,11 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         ornate_medieval_dagger      https://polyhaven.com/a/ornate_medieval_dagger        singleCurse
         ornate_mirror_01            https://polyhaven.com/a/ornate_mirror_01              mirror
       Textures
-        old_planks_02               https://polyhaven.com/a/old_planks_02                 singleCurse floor, royalCurse throne, overload floor
+        old_planks_02               https://polyhaven.com/a/old_planks_02                 singleCurse floor, overload floor
         rusty_metal_02              https://polyhaven.com/a/rusty_metal_02                chains, padlock, trap, cage (lib_curses.iron)
         rough_linen                 https://polyhaven.com/a/rough_linen                   cloaks
         hessian_230                 https://polyhaven.com/a/hessian_230                   doubleCurse dolls
-        velour_velvet               https://polyhaven.com/a/velour_velvet                 royalCurse robe and crown cap
+        velour_velvet               https://polyhaven.com/a/velour_velvet                 cursedPuppet
         forest_ground_04            https://polyhaven.com/a/forest_ground_04              doubleCurse ground
         mud_cracked_dry_03          https://polyhaven.com/a/mud_cracked_dry_03            evenCurse ground (lib_curses.mud)
         brown_mud_03                https://polyhaven.com/a/brown_mud_03                  evenCurse ground (lib_curses.mud)
@@ -79,10 +79,10 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         cobblestone_street_night    https://polyhaven.com/a/cobblestone_street_night      snipe
     
     MakeHuman (https://github.com/makehumancommunity/makehuman, base mesh, default rig and weights, targets: CC0 1.0)
-      bodies of the witch (primeCurse), the hooded man (snipe), the dead king (royalCurse), the corpse and
+      bodies of the witch (primeCurse), the hooded man (snipe), the corpse and
       the dead hands (evenCurse), the mask (compositeCurse).
     
-    The game's own card prints (vfx/gandengyan/art/prints.mjs): runCurse, singleCurse, royalCurse, deathTrap.
+    The game's own card prints (vfx/gandengyan/art/prints.mjs): runCurse, singleCurse, royalCurse (on its screen), deathTrap.
     Everything else (candle, blood, chains, padlock, dolls, cage, crown, beams, fire) is built in the scene files.
 
 ## From the spells scenes
@@ -114,7 +114,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
     TEXTURES (Poly Haven, CC0) https://polyhaven.com/a/<name>
     - asphalt_02 (deathTrap), snow_02 (frostNova), slate_floor (sacrifice,
       causeParadox), concrete_floor_worn_001 (arcaneBlast, lawBreak, shadowShift, parityParadox), castle_brick_07 (sacrifice, deathTrap, arcaneBlast),
-      large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox), dark_wood (doomsday, soulSwap, parityParadox, allParadox, absoluteZero), granite_tile (trueSight)
+      large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox), dark_wood (doomsday, soulSwap, parityParadox, allParadox, absoluteZero, royalCurse), granite_tile (trueSight)
     - already in the harness, also Poly Haven CC0: rock_boulder_cracked (sacrifice), rusty_metal_02 (sacrifice), rough_linen (robes, the bag of X光机), scuba_suede (the felt of soulSwap and absoluteZero)
     
     HDRIs (Poly Haven, CC0) https://polyhaven.com/a/<name>
