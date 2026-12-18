@@ -123,7 +123,7 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
     passed(loadProgress(course), i, moves, course)
     deadline.current = null
     paused.current = null
-    if (course.onPassed?.(i, moves)) return
+    if (course.onPassed?.(i, moves, stage.current?.way ?? [])) return
     if (i + 1 >= levels.length) return go(course.back)
     setLevel(i + 1)
     stage.current?.setLevel(levels[i + 1], i + 1)
