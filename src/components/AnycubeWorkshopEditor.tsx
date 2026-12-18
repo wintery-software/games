@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowDownBigIcon, ArrowUpBigIcon, BlackHole01Icon, FileAddIcon, Folder01Icon, PlayIcon, SmileIcon, SquareIcon } from '@hugeicons/core-free-icons'
+import { ArrowDownBigIcon, ArrowUpBigIcon, BlackHole01Icon, FileAddIcon, Folder01Icon, PlayIcon, Redo02Icon, SmileIcon, SquareIcon, Undo02Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
@@ -19,6 +19,7 @@ import {
   GlassMenuLabel,
   GlassMenuRadioGroup,
   GlassMenuRadioItem,
+  GlassMenuSeparator,
   GlassMenuSub,
   GlassMenuSubContent,
   GlassMenuSubTrigger,
@@ -55,6 +56,8 @@ export const FAULT_TEXT: Record<Fault, string> = {
 export const newName = (n: number) => `我的关卡 ${n}`
 
 /** Between the grid and what is round it (px). */
+/** The most changes to a draft that can be undone. */
+const HISTORY = 100
 const MARGIN_PX = 12
 /** The largest a cell is drawn (px). */
 const CELL_MAX_PX = 44
@@ -99,11 +102,40 @@ export default function AnycubeWorkshopEditor() {
     return () => removeEventListener('resize', on)
   }, [])
 
-  /** A change: kept at once, and the list of drafts with it. */
-  const change = (d: Draft) => {
+  /** A change: kept at once, and the list of drafts with it; one step back in the history (but a stroke's cells after its first). */
+  const change = (d: Draft, step = true) => {
+    if (step) {
+      past.current = [...past.current.slice(1 - HISTORY), draft]
+      future.current = []
+    }
     setDraft(d)
     setDrafts(saveDraft(d))
   }
+  // The changes to the open draft, to undo and redo: kept while it is open.
+  const past = useRef<Draft[]>([])
+  const future = useRef<Draft[]>([])
+  const back = (from: typeof past, to: typeof future) => {
+    const d = from.current.at(-1)
+    if (!d) return
+    from.current = from.current.slice(0, -1)
+    to.current = [...to.current, draft]
+    setDraft(d)
+    setDrafts(saveDraft(d))
+  }
+  const undo = () => back(past, future)
+  const redo = () => back(future, past)
+  useEffect(() => {
+    const on = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || (e.target as HTMLElement | null)?.closest('input, textarea, [contenteditable]')) return
+      const k = e.key.toLowerCase()
+      if (k === 'z' && !e.shiftKey) undo()
+      else if ((k === 'z' && e.shiftKey) || (k === 'y' && !e.metaKey)) redo()
+      else return
+      e.preventDefault()
+    }
+    addEventListener('keydown', on)
+    return () => removeEventListener('keydown', on)
+  })
   // The address names the draft, so a reload comes back to it.
   useEffect(() => {
     const url = new URL(location.href)
@@ -158,14 +190,24 @@ export default function AnycubeWorkshopEditor() {
   const cell = draft.cells[picked]
   const setHeight = (h: number) => change(setCell(draft, picked, { h, t: h < 0 ? '.' : cell.t }))
   const setTile = (t: TileChar) => change(setCell(draft, picked, { h: Math.max(0, cell.h), t }))
+  // (A stroke is one step: the first cell it paints, the step; the rest, the same step.)
+  const stroking = useRef(false)
   const paint = (i: number) => {
+    const step = !stroking.current
+    if (step) {
+      stroking.current = true
+      addEventListener('pointerup', () => (stroking.current = false), { once: true })
+      addEventListener('pointercancel', () => (stroking.current = false), { once: true })
+    }
     // (A portal's two ends, the start and the exit are one each: what is painted is the column and a top of another kind.)
     const t = cell.t === 'a' || cell.t === 'b' ? '.' : cell.t
-    if (i === draft.start || i === draft.exit) return change(setCell(draft, i, { h: Math.max(0, cell.h), t: draft.cells[i].t }))
-    change(setCell(draft, i, { h: cell.h, t }))
+    if (i === draft.start || i === draft.exit) return change(setCell(draft, i, { h: Math.max(0, cell.h), t: draft.cells[i].t }), step)
+    change(setCell(draft, i, { h: cell.h, t }), step)
   }
   // (Opened, it goes to the top of the list: the one a way back comes to.)
   const open = (d: Draft) => {
+    past.current = []
+    future.current = []
     setDraft(d)
     setDrafts(saveDraft(d))
     setPicked(d.start ?? 0)
@@ -187,8 +229,8 @@ export default function AnycubeWorkshopEditor() {
 
   const lower = { label: '降低一层', icon: ArrowDownBigIcon, disabled: cell.h < 0, onClick: () => setHeight(cell.h - 1) }
   const higher = { label: '升高一层', icon: ArrowUpBigIcon, disabled: cell.h >= MAX_HEIGHT, onClick: () => setHeight(cell.h + 1) }
-  const toStart = { label: '设为起点', icon: SmileIcon, disabled: picked === draft.start, onClick: () => change(place(draft, picked, 'start')) }
-  const toExit = { label: '设为虫洞', icon: BlackHole01Icon, disabled: picked === draft.exit, onClick: () => change(place(draft, picked, 'exit')) }
+  const undoAct = { label: '撤销', icon: Undo02Icon, disabled: !past.current.length, onClick: undo }
+  const redoAct = { label: '重做', icon: Redo02Icon, disabled: !future.current.length, onClick: redo }
   type Act = { label: string; icon: IconSvgElement; disabled: boolean; onClick: () => void }
   // Held upright, a pair is one group in the bar at the foot; sideways, two round buttons in the column (a group is
   // wider than the column).
@@ -210,28 +252,61 @@ export default function AnycubeWorkshopEditor() {
       </div>
     ),
   })
+  const isStart = picked === draft.start
   const isEnd = picked === draft.exit
+  // What the cell is: the start, the exit, or a column with a tile on its top.
+  const kind = isStart ? 'start' : isEnd ? 'exit' : cell.t
+  const kindIcon = isStart ? SmileIcon : isEnd ? BlackHole01Icon : (tileOf(cell.t).icon ?? SquareIcon)
+  const kindName = isStart ? '起点' : isEnd ? '虫洞' : tileOf(cell.t).name
+  const setKind = (v: string): void => (v === 'start' || v === 'exit' ? change(place(draft, picked, v)) : setTile(v as TileChar))
   // (An icon, not its name: the player's ask. Held sideways, the kinds in a few groups, so the menu is no higher than the
   // screen, each group's opening to the left; else all in one list, for there is no room beside it for a group's.)
   const tileItem = (t: (typeof TILES)[number], name = t.name) => (
-    <GlassMenuRadioItem key={t.char} value={t.char} closeOnSelect>
+    <GlassMenuRadioItem key={t.char} value={t.char} closeOnSelect disabled={isEnd}>
       <span className="inline-flex items-center gap-2">
         {t.icon && <HugeiconsIcon icon={t.icon} size={16} aria-hidden />}
         {name}
       </span>
     </GlassMenuRadioItem>
   )
+  const ends = (
+    <GlassMenuRadioGroup value={kind} onValueChange={(v) => v && setKind(String(v))}>
+      {([['start', '起点', SmileIcon], ['exit', '虫洞', BlackHole01Icon]] as const).map(([v, name, icon]) => (
+        <GlassMenuRadioItem key={v} value={v} closeOnSelect>
+          <span className="inline-flex items-center gap-2">
+            <HugeiconsIcon icon={icon} size={16} aria-hidden />
+            {name}
+          </span>
+        </GlassMenuRadioItem>
+      ))}
+    </GlassMenuRadioGroup>
+  )
   const tileMenu = (side: 'top' | 'left') => (
     <GlassMenu>
-      <GlassMenuTrigger aria-label={`机关 ${tileOf(cell.t).name}`} className="w-12 px-0" disabled={isEnd}>
-        <HugeiconsIcon icon={tileOf(cell.t).icon ?? SquareIcon} />
+      <GlassMenuTrigger aria-label={`方格 ${kindName}`} className="w-12 px-0">
+        <HugeiconsIcon icon={kindIcon} />
       </GlassMenuTrigger>
       <GlassMenuContent side={side} align="center">
         <GlassMenuGroup>
-          <GlassMenuLabel>机关</GlassMenuLabel>
+          {side === 'left' ? (
+            <GlassMenuSub>
+              <GlassMenuSubTrigger>
+                <span className="inline-flex items-center gap-2">
+                  <HugeiconsIcon icon={SmileIcon} size={16} aria-hidden />
+                  起点与虫洞
+                </span>
+              </GlassMenuSubTrigger>
+              <GlassMenuSubContent>{ends}</GlassMenuSubContent>
+            </GlassMenuSub>
+          ) : (
+            ends
+          )}
+        </GlassMenuGroup>
+        {side === 'top' && <GlassMenuSeparator />}
+        <GlassMenuGroup>
           {(side === 'left' ? TILE_GROUPS : TILES.map((t) => t.char)).map((g) =>
             typeof g === 'string' ? (
-              <GlassMenuRadioGroup key={g} value={cell.t} onValueChange={(v) => v && setTile(v as TileChar)}>
+              <GlassMenuRadioGroup key={g} value={kind} onValueChange={(v) => v && setKind(String(v))}>
                 {tileItem(tileOf(g))}
               </GlassMenuRadioGroup>
             ) : (
@@ -243,7 +318,7 @@ export default function AnycubeWorkshopEditor() {
                   </span>
                 </GlassMenuSubTrigger>
                 <GlassMenuSubContent>
-                  <GlassMenuRadioGroup value={cell.t} onValueChange={(v) => v && setTile(v as TileChar)}>
+                  <GlassMenuRadioGroup value={kind} onValueChange={(v) => v && setKind(String(v))}>
                     {g.chars.map((c) => tileItem(tileOf(c), g.names?.[g.chars.indexOf(c)]))}
                   </GlassMenuRadioGroup>
                 </GlassMenuSubContent>
@@ -308,7 +383,7 @@ export default function AnycubeWorkshopEditor() {
       topRight={{ upright: playButton, sideways: playButton }}
       bottomLeft={pair('高度', [lower, higher])}
       bottom={{ upright: tileMenu('top'), sideways: tileMenu('left') }}
-      bottomRight={pair('起点与虫洞', [toStart, toExit])}
+      bottomRight={pair('撤销与重做', [undoAct, redoAct])}
       menu={
         <>
           <GlassMenuSub>
