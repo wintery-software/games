@@ -1,44 +1,45 @@
-// anycube's levels (levels.json, made by scripts/anycube-levels.mjs), and how far the player has come,
-// kept in the browser: the levels open to them (each one passed opens the next), the level they were last
-// on (to go on from), and the fewest moves each took them.
+// How far the player has come in each set of levels (courses.ts), kept in the browser: the levels open to them (each
+// one passed opens the next), the level they were last on (to go on from), and the fewest moves each took them.
 
-import type { Level } from './game'
-import file from './levels.json'
+import { ANYCUBE, type Course } from './courses'
 
-export const LEVELS = file as (Level & { fewest: number })[]
-
-// (Not the first version's 'games:andcube': its levels are gone, and a place in them means nothing in these.)
-const KEY = 'games:anycube-progress'
-/** Where it was kept while the game was called andcube: read too, so that no one loses their place. */
-const OLD_KEY = 'games:andcube-progress'
+/** anycube's own levels (levels.json, made by scripts/anycube-levels.mjs). */
+export const LEVELS = ANYCUBE.levels
 
 export type Progress = { open: number; at: number; best: Record<number, number> }
 
-export function loadProgress(): Progress {
+const FRESH: Progress = { open: 1, at: 0, best: {} }
+
+export function loadProgress(c: Course = ANYCUBE): Progress {
+  if (!c.key) return { ...FRESH, open: c.levels.length }
   try {
-    const p = JSON.parse(localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY) ?? '') as Progress
+    const p = JSON.parse(localStorage.getItem(c.key) ?? (c.oldKey && localStorage.getItem(c.oldKey)) ?? '') as Progress
     if (typeof p.open === 'number' && p.best && typeof p.best === 'object') {
-      const open = Math.max(1, Math.min(LEVELS.length, p.open))
+      const open = Math.max(1, Math.min(c.levels.length, p.open))
       return { open, at: typeof p.at === 'number' ? Math.max(0, Math.min(open - 1, p.at)) : open - 1, best: p.best }
     }
   } catch {}
-  return { open: 1, at: 0, best: {} }
+  return FRESH
 }
 
-function keep(p: Progress) {
+function keep(c: Course, p: Progress) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(p))
+    if (c.key) localStorage.setItem(c.key, JSON.stringify(p))
   } catch {}
   return p
 }
 
-/** Level `i` (from 0) begun: the one to go on from. */
-export function reached(i: number) {
-  return keep({ ...loadProgress(), at: i })
+/** Level `i` (from 0) of `c` begun: the one to go on from. */
+export function reached(i: number, c: Course = ANYCUBE) {
+  return keep(c, { ...loadProgress(c), at: i })
 }
 
-/** Level `i` (from 0) passed in `moves` moves: the next one opened, the fewest kept. */
-export function passed(p: Progress, i: number, moves: number): Progress {
+/** Level `i` (from 0) of `c` passed in `moves` moves: the next one opened, the fewest kept. */
+export function passed(p: Progress, i: number, moves: number, c: Course = ANYCUBE): Progress {
+  const n = c.levels.length
   const best = { ...p.best, [i]: Math.min(p.best[i] ?? Infinity, moves) }
-  return keep({ open: Math.max(p.open, Math.min(LEVELS.length, i + 2)), at: Math.min(LEVELS.length - 1, i + 1), best })
+  return keep(c, { open: Math.max(p.open, Math.min(n, i + 2)), at: Math.min(n - 1, i + 1), best })
 }
+
+/** Whether every level of `c` has been passed. */
+export const isAllPassed = (c: Course = ANYCUBE) => loadProgress(c).best[c.levels.length - 1] !== undefined

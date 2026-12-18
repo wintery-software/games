@@ -2,7 +2,7 @@
 // play from the command line.
 //
 //   node --experimental-strip-types scripts/anycube-play.mjs my-script.js
-//   node --experimental-strip-types scripts/anycube-play.mjs --fuzz 16..30 --runs 10000 --steps 40 --seed 7
+//   node --experimental-strip-types scripts/anycube-play.mjs --fuzz 16..30 --runs 10000 --steps 40 --seed 7 [--set mirage]
 
 import { readFileSync } from 'node:fs'
 
@@ -18,7 +18,7 @@ try {
   if (args.includes('--fuzz')) {
     const [first, last = first] = option('fuzz', '1..30').split('..').map(Number)
     const started = performance.now()
-    const r = fuzz({ levels: [first, last], runs: Number(option('runs', 1000)), steps: Number(option('steps', 40)), seed: Number(option('seed', 1)) })
+    const r = fuzz({ levels: [first, last], runs: Number(option('runs', 1000)), steps: Number(option('steps', 40)), seed: Number(option('seed', 1)), set: option('set', 'anycube') })
     console.log(`ok: ${r.runs} runs, ${r.moves} moves, ${r.illusions} by an illusion, ${((performance.now() - started) / 1000).toFixed(1)} s`)
   } else {
     const file = args[0]

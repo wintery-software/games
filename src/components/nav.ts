@@ -22,9 +22,10 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   // The card room's wall.
   '/cards/blackjack/': { title: '21点 · Games', name: '21点', parent: '/cards/', game: true, color: '#040303' },
   '/cards/doudizhu/': { title: '斗地主 · Games', name: '斗地主', parent: '/cards/', game: true, color: '#040303' },
-  // (Its bar holds the level in the middle instead.)
-  '/puzzles/anycube/': { title: 'anycube · Games', parent: '/puzzles/', game: true, color: '#040303' },
-  // anycube's workshop: the levels players publish, the editor, and one of them played.
+  // (Their bars hold the level in the middle instead.)
+  '/puzzles/anycube/mirage/': { title: 'Anycube Mirage · Games', parent: '/puzzles/', game: true, color: '#040303' },
+  '/puzzles/anycube/': { title: 'Anycube · Games', parent: '/puzzles/', game: true, color: '#040303' },
+  // Anycube's workshop: the levels players publish, the editor, and one of them played.
   '/puzzles/anycube/workshop/': { title: '创意工坊 · Games', parent: '/puzzles/', game: true, color: '#040303' },
   '/puzzles/anycube/workshop/edit/': { title: '关卡编辑器 · Games', parent: '/puzzles/anycube/workshop/', game: true, color: '#040303' },
 }

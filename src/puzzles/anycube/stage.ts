@@ -29,7 +29,7 @@ import { chosenSkin } from './chosen'
 import { Carpet } from './carpet'
 import { Dust, type DustKind } from './dust'
 import { LavaMaterial, lavaMaps } from './lava'
-import { LEVELS } from './levels'
+import { placeOf, worldIn } from './courses'
 import { MOTES_LOOP_S, makeMotes } from './motes'
 import { Outline } from './outline'
 import { Squeeze } from './portal'
@@ -39,6 +39,12 @@ import { type SurfaceKind, FBM_PERIOD, POINTS_PERIOD, fbmTexture, pointsTexture,
 import { CONVEYOR_SUNK, conveyorTop, runBelts } from './tops'
 import { anycubeTuning as T } from './tuning'
 import { type World, WORLDS } from './worlds'
+
+/** The world `level` is set in: its set's, for one of theirs; else level `index`'s of anycube's first worlds, five levels each. */
+const worldFor = (level: Level, index: number) => {
+  const place = placeOf(level)
+  return place ? worldIn(place.course, place.i) : WORLDS[Math.min(WORLDS.length - 1, Math.floor(index / 5))]
+}
 
 /** A column's side (mm), the gap between two, the head's side, edges' rounding. */
 const CELL = 100
@@ -762,7 +768,7 @@ export class Stage {
   /** Sets out `level` (level `index`'s world), coming in: the columns rise into place, the black hole opens, the head drops in. */
   setLevel(level: Level, index = 0) {
     this.level = level
-    this.makeWorld(WORLDS[Math.min(WORLDS.length - 1, Math.floor(index / 5))])
+    this.makeWorld(worldFor(level, index))
     void this.readyBreakup(level, index)
     this.begin()
   }
@@ -1273,9 +1279,10 @@ export class Stage {
   private async readyBreakup(level: Level, index: number) {
     this.breakup?.dispose()
     this.breakup = null
-    // (A lesson's own little board has none.)
-    if (LEVELS[index] !== level) return
-    const b = await loadBreakup(index, STONES.map((k) => this.materials[k])).catch(() => null)
+    // (A lesson's own little board has none, nor a level made elsewhere.)
+    const place = placeOf(level)
+    if (!place || place.course.baked === null) return
+    const b = await loadBreakup(place.course.baked, place.i, STONES.map((k) => this.materials[k])).catch(() => null)
     if (!b) return
     if (this.disposed || this.level !== level) return b.dispose()
     this.breakup = b

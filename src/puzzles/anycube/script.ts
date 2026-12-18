@@ -4,7 +4,7 @@
 // goes, into boxes as the columns stand, so that a way the rules make must also be one the eye sees, and the other
 // way round.
 //
-//   const g = play(18)
+//   const g = play(18)                  // or play(3, 'mirage'): Anycube Mirage's third
 //   g.input('ur ur dl l dr')            // or g.input('ur', 'ur', 'dl'): ul ur dl dr on the screen, l r (or L R) a turn of the view
 //   g.expect({ at: [3, 1], h: 2, seen: true, outcome: 'stopped' })
 //   fuzz({ levels: [16, 30], runs: 1000, steps: 40, seed: 7 })
@@ -13,8 +13,11 @@
 
 import { type Action, type Board, type Direction, type Level, type Move, type State, DIRECTIONS, START_STATE, VIEWS, act, heightAt, joinedAt, readLevel } from './game.ts'
 import file from './levels.json' with { type: 'json' }
+import mirageFile from './mirage.json' with { type: 'json' }
 
-const LEVELS = file as unknown as Level[]
+/** The two sets' levels: anycube's, and Anycube Mirage's. */
+const SETS = { anycube: file as unknown as Level[], mirage: mirageFile as unknown as Level[] }
+type SetName = keyof typeof SETS
 
 /** A way on the screen: up or down, left or right (the board's ways all lie slanted on it); or a turn of the view. */
 export type Token = 'ul' | 'ur' | 'dl' | 'dr' | 'L' | 'R'
@@ -256,12 +259,12 @@ export class Game {
   }
 }
 
-/** Level `n` (from 1), or a level written out. */
-export function play(n: number | Level) {
+/** Level `n` (from 1) of a set, or a level written out. */
+export function play(n: number | Level, set: SetName = 'anycube') {
   if (typeof n === 'number') {
-    const level = LEVELS[n - 1]
-    if (!level) throw new Error(`No level ${n}`)
-    return new Game(level, String(n))
+    const level = SETS[set][n - 1]
+    if (!level) throw new Error(`No level ${n} in ${set}`)
+    return new Game(level, set === 'anycube' ? String(n) : `${n}, ${set}`)
   }
   return new Game(n, JSON.stringify(n))
 }
@@ -283,14 +286,15 @@ function seeded(seed: number) {
  * turns at random, `body` (if given) after each, and the checks. Throws on the first disagreement found, with its
  * script; else what was played.
  */
-export function fuzz(o: { levels?: [number, number]; runs?: number; steps?: number; seed?: number }, body?: (g: Game) => void) {
-  const [first, last] = o.levels ?? [1, LEVELS.length]
+export function fuzz(o: { levels?: [number, number]; runs?: number; steps?: number; seed?: number; set?: SetName }, body?: (g: Game) => void) {
+  const set = o.set ?? 'anycube'
+  const [first, last] = o.levels ?? [1, SETS[set].length]
   const rnd = seeded(o.seed ?? 1)
   const ways: Token[] = ['ul', 'ur', 'dl', 'dr', 'ul', 'ur', 'dl', 'dr', 'L', 'R']
   let moves = 0
   let illusions = 0
   for (let run = 0; run < (o.runs ?? 1000); run++) {
-    const g = play(first + Math.floor(rnd() * (last - first + 1)))
+    const g = play(first + Math.floor(rnd() * (last - first + 1)), set)
     for (let i = 0; i < (o.steps ?? 40); i++) {
       g.input(ways[Math.floor(rnd() * ways.length)])
       const m = g.made[g.made.length - 1].move
