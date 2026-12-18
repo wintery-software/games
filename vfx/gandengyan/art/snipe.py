@@ -1,5 +1,5 @@
-"""致命狙击: through a rifle's scope, at night in the rain: a hooded man on a roof across the street, the crosshair on him,
-and the red dot of the laser already on his brow."""
+"""致命狙击: through a rifle's scope, at night in the rain: a hooded man on a roof across the street, only his outline against
+the city's glow, the crosshair on him, and the red dot of the laser already on his brow."""
 import math
 
 import numpy as np
@@ -12,7 +12,7 @@ def build(bpy, kit):
     from mathutils import Matrix, Vector
     import lib_curses as L
     rng = np.random.default_rng(8)
-    kit.world(0.10, hdri='cobblestone_street_night', turn=2.2)
+    kit.world(0.02, hdri='cobblestone_street_night', turn=2.2)
 
     b, posed, mid, cloak = L.hooded_man(kit)
     head = Vector(mid)
@@ -68,10 +68,8 @@ def build(bpy, kit):
     bm.matrix_world = Matrix.Translation(src + d / 2) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4() @ Matrix.Diagonal((0.004, 0.004, d.length, 1))
     bm.data.materials.append(beam.mat)
 
-    # The light on him: the city's glow from behind, a streetlamp's from below and to the left.
-    kit.lamp((-2.5, -3.0, -0.5), tuple(head), 120, 0.8, (1.0, 0.62, 0.32), name='street')
+    # The light on him: only the city's glow from behind, so he is his outline against it (and the laser's dot).
     kit.lamp((1.2, 4.0, 3.0), tuple(head), 600, 1.0, (0.55, 0.68, 1.0), name='city')
-    kit.lamp((0.5, -3.0, 2.5), tuple(head), 8, 1.0, (0.6, 0.7, 1.0), name='fill', in_air=False)
 
     # The scope: the camera far off, its long glass; the ring of the tube round what it sees, the reticle in it.
     cam_at = Vector((0.6, -18.0, 2.3))
