@@ -1,4 +1,4 @@
-"""真视之眼: a great eye opens in the night sky, and its light finds the trap hidden in the road."""
+"""核磁共振: a great eye opens in the night sky, and its light finds the trap hidden in the road."""
 import math
 
 import numpy as np
