@@ -1,4 +1,4 @@
-"""万象悖论: the scientist hangs in the air, and every paradox turns round him: the stairs, the triangle, the clock, the card that is two."""
+"""天地大同: the scientist hangs in the air, and every paradox turns round him: the stairs, the triangle, the clock, the card that is two."""
 import math
 
 import numpy as np

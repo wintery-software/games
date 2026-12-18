@@ -12,7 +12,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
 ## Fonts
 
 - Liberation Serif Bold and Regular (Red Hat), SIL Open Font License 1.1: the burning numbers.
-- Caveat (the Caveat Project Authors), SIL Open Font License 1.1: the chalk of 奇偶悖论 and 万象悖论.
+- Caveat (the Caveat Project Authors), SIL Open Font License 1.1: the chalk of 奇偶悖论 and 天地大同.
 - DejaVu Sans (Bitstream Vera licence): the chalk ∴ of 奇偶悖论, the signs of X光机.
 - DejaVu Sans Mono (Bitstream Vera licence, as DejaVu Sans): the code on the screens of 零日漏洞.
 

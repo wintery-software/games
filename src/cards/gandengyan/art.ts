@@ -1259,7 +1259,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     arc(g, 34, 9, 6, -0.3 * Math.PI, 0.8 * Math.PI, 0.45, '#c4b5fd')
     scientist(g, 33, GROUND, 10, { left: -60, right: 30 })
   },
-  // 万象悖论: the scientist hangs in the air, every paradox turning round them.
+  // 天地大同: the scientist hangs in the air, every paradox turning round them.
   allParadox(g) {
     glow(g, 21.5, 17, 20, '#f59e0b', 0.4)
     arc(g, 21.5, 17, 15, 0, Math.PI * 2, 0.4, '#fcd34d')

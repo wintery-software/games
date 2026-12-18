@@ -570,7 +570,7 @@ describe('the secrets', () => {
     expect(play(t, 1, '8')).toBe(true)
   })
 
-  test('因果悖论: the winner draws two, the rest none; 万象悖论: every paradox', () => {
+  test('因果悖论: the winner draws two, the rest none; 天地大同: every paradox', () => {
     const t = tableOf(['9 K causeParadox', '5 6', '3 4'], 'J Q A')
     cast(t, 0, 'causeParadox')
     play(t, 0, 'K')

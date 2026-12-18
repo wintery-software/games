@@ -25,7 +25,7 @@ Every film in `src/cards/gandengyan/films` is made here, from nothing: no bought
 | 火环 (深渊领主, 死刑宣告) | `pyre.py` | `pyre.blend` | `python3 vfx/gandengyan/film.py pyre --only build,dress,render,pack --samples 32 --crf 20` |
 | 飞行中的火与烟 (循环) | `trail.py` | `trail.blend` | `python3 vfx/gandengyan/film.py trail --only build,dress,render,pack --samples 32 --crf 20` |
 | 陨石 (死刑宣告, 循环) | `meteor.py` | `meteor.blend` | `python3 vfx/gandengyan/film.py meteor --only build,dress,render,pack --samples 40 --crf 22` |
-| 悖论之书 (各悖论, 万象悖论) | `paradox.py` | `paradox.blend` | `python3 vfx/gandengyan/film.py paradox` |
+| 悖论之书 (各悖论, 天地大同) | `paradox.py` | `paradox.blend` | `python3 vfx/gandengyan/film.py paradox` |
 | 深渊领主现身 (召唤物出场: 从六边形里升起、挥火把、沉回) | `summon-abyssLord.py`, `summon.py` | `summon-abyssLord.blend` | `python3 vfx/gandengyan/film.py summon-abyssLord --samples 40 --crf 20` |
 
 - Made with Blender 5.3 on Windows, started from WSL: Mantaflow simulates the air of the tornado, the dust, the burning cards and the cold fog; the fire and smoke of the rest are worked out
