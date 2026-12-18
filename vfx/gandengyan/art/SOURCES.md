@@ -60,7 +60,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         ornate_medieval_dagger      https://polyhaven.com/a/ornate_medieval_dagger        singleCurse
         ornate_mirror_01            https://polyhaven.com/a/ornate_mirror_01              mirror
       Textures
-        old_planks_02               https://polyhaven.com/a/old_planks_02                 singleCurse floor, royalCurse throne
+        old_planks_02               https://polyhaven.com/a/old_planks_02                 singleCurse floor, royalCurse throne, overload floor
         rusty_metal_02              https://polyhaven.com/a/rusty_metal_02                chains, padlock, trap, cage (lib_curses.iron)
         rough_linen                 https://polyhaven.com/a/rough_linen                   cloaks
         hessian_230                 https://polyhaven.com/a/hessian_230                   doubleCurse dolls
@@ -70,7 +70,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         brown_mud_03                https://polyhaven.com/a/brown_mud_03                  evenCurse ground (lib_curses.mud)
         burned_ground_01            https://polyhaven.com/a/burned_ground_01              primeCurse ground
         monastery_stone_floor       https://polyhaven.com/a/monastery_stone_floor         compositeCurse, mirror floors
-        concrete_floor_damaged_01   https://polyhaven.com/a/concrete_floor_damaged_01     snipe roof, absoluteDefense street, shadowShift wall
+        concrete_floor_damaged_01   https://polyhaven.com/a/concrete_floor_damaged_01     snipe roof, absoluteDefense street, shadowShift wall, overload wall
         rock_face_03                https://polyhaven.com/a/rock_face_03                  evenCurse gravestones, mirror pillars
         rock_boulder_cracked        https://polyhaven.com/a/rock_boulder_cracked          absoluteDefense rubble
         bark_willow_02              https://polyhaven.com/a/bark_willow_02                primeCurse trees
@@ -112,7 +112,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
     - chemistry_set, vintage_microscope (countParadox)
     
     TEXTURES (Poly Haven, CC0) https://polyhaven.com/a/<name>
-    - asphalt_02 (overload, deathTrap), snow_02 (frostNova, absoluteZero), slate_floor (sacrifice,
+    - asphalt_02 (deathTrap), snow_02 (frostNova, absoluteZero), slate_floor (sacrifice,
       causeParadox), concrete_floor_worn_001 (arcaneBlast, lawBreak, shadowShift, parityParadox), castle_brick_07 (sacrifice, deathTrap, arcaneBlast),
       large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox), dark_wood (doomsday, soulSwap, parityParadox, allParadox), granite_tile (trueSight)
     - already in the harness, also Poly Haven CC0: rock_boulder_cracked (sacrifice), rusty_metal_02 (sacrifice), rough_linen (robes, the bag of X光机), scuba_suede (the felt of soulSwap)
