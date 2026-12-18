@@ -37,6 +37,7 @@ const GAMES = {
   '/cards/doudizhu/': () => import('@/components/Doudizhu'),
   '/puzzles/anycube/mirage/': () => import('@/components/AnycubeMirage'),
   '/puzzles/anycube/': () => import('@/components/Anycube'),
+  '/puzzles/anycube/random/': () => import('@/components/AnycubeRandom'),
 }
 
 const VIEWS: Record<string, ComponentType> = {
@@ -49,6 +50,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/cards/doudizhu/': lazy(GAMES['/cards/doudizhu/']),
   '/puzzles/anycube/mirage/': lazy(GAMES['/puzzles/anycube/mirage/']),
   '/puzzles/anycube/': lazy(GAMES['/puzzles/anycube/']),
+  '/puzzles/anycube/random/': lazy(GAMES['/puzzles/anycube/random/']),
 }
 
 type Shown = { key: number; url: string; cover?: Cover }

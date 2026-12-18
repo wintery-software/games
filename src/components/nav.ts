@@ -25,6 +25,8 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   // (Their bars hold the level in the middle instead.)
   '/puzzles/anycube/mirage/': { title: 'Anycube Mirage · Games', parent: '/puzzles/', game: true, color: '#040303' },
   '/puzzles/anycube/': { title: 'Anycube · Games', parent: '/puzzles/', game: true, color: '#040303' },
+  // A level made from a seed, here.
+  '/puzzles/anycube/random/': { title: '随机世界线 · Games', parent: '/puzzles/', game: true, color: '#040303' },
 }
 
 /** The screen's path for a path written with or without its last slash, or null if it is none of the site's. */

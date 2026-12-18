@@ -19,6 +19,7 @@ export default function PuzzlesMenu() {
       activities: [
         { href: '/puzzles/anycube/?level=1', title: '新游戏', art: 'anycube' },
         { href: '/puzzles/anycube/?pick', title: '选择世界线', art: 'puzzles' },
+        { href: '/puzzles/anycube/random/', title: '随机世界线', art: 'puzzles' },
       ],
     },
     {
