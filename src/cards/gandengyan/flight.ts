@@ -77,7 +77,7 @@ export function flyAt(f: Flight, a: Pose, b: Pose, t: number, out: THREE.Vector3
     const high = (90 + 190 * f.seed) * held
     p.set(f.axis.x + r * Math.cos(from + round), THREE.MathUtils.lerp(a.p.y, b.p.y, k) + high, f.axis.z + r * Math.sin(from + round))
     if (f.lean) p.addScaledVector(f.lean, high)
-    q.copy(heldAs(a.q, b.q, 0))
+    q.copy(heldAs(f, a.q, b.q, 0))
   } else {
     const slam = f.style === 'slam'
     if (f.style === 'drag') k += 0.035 * Math.sin(6 * Math.PI * u) * held
@@ -93,7 +93,7 @@ export function flyAt(f: Flight, a: Pose, b: Pose, t: number, out: THREE.Vector3
     }
     if (f.style === 'spark') p.addScaledVector(aside, 7 * Math.sin(u * 46 + f.seed * 9) * held)
     if (f.style === 'sway') p.addScaledVector(aside, 20 * Math.sin(u * 8 + f.seed * 6) * held)
-    q.copy(heldAs(a.q, b.q, slam ? smooth((u - 0.75) / 0.25) : 0))
+    q.copy(heldAs(f, a.q, b.q, slam ? smooth((u - 0.75) / 0.25) : 0))
   }
   if (out) p.addScaledVector(out, smooth(t / 0.22) * (1 - smooth((t - 0.22) / 0.4)))
   if (into) p.addScaledVector(into, smooth((t - 0.3) / 0.35) * (1 - smooth((t - 0.62) / 0.38)))
@@ -102,20 +102,23 @@ export function flyAt(f: Flight, a: Pose, b: Pose, t: number, out: THREE.Vector3
 
 const FACE = new THREE.Vector3(0, 1, 0)
 const HALF_TURN = new THREE.Quaternion()
+/** Whether a flight holds its card half turned: chosen as it takes off, and kept (its end moves a little as it goes). */
+const halved = new WeakMap<Flight, boolean>()
 
 /**
  * How a card is turned on its way from `a` to `b`: not at all, neither round nor over, as it takes off all the way;
  * `landing` (0 to 1) of the turn to `b` made (none, but for a slam: the room makes it as the card settles, from
  * standing still, the short way). A back that stays a back looks the same turned half round, so it is held as the half
- * turn that leaves the least to turn at the end: never more than a quarter in its own plane.
+ * turn that leaves the least to turn at the end (never more than a quarter in its own plane), the one it took off as.
  */
-function heldAs(a: THREE.Quaternion, b: THREE.Quaternion, landing: number) {
+function heldAs(f: Flight, a: THREE.Quaternion, b: THREE.Quaternion, landing: number) {
   const na = FACE.clone().applyQuaternion(a)
-  const nb = FACE.clone().applyQuaternion(b)
-  let from = a.clone()
-  if (na.y < 0 && nb.y < 0) {
-    const turned = HALF_TURN.setFromAxisAngle(na, Math.PI).clone().multiply(a)
-    if (Math.abs(turned.dot(b)) > Math.abs(from.dot(b))) from = turned
+  const turned = HALF_TURN.setFromAxisAngle(na, Math.PI).clone().multiply(a)
+  let isHalved = halved.get(f)
+  if (isHalved === undefined) {
+    isHalved = na.y < 0 && FACE.clone().applyQuaternion(b).y < 0 && Math.abs(turned.dot(b)) > Math.abs(a.dot(b))
+    halved.set(f, isHalved)
   }
+  const from = isHalved ? turned : a.clone()
   return landing > 0 ? from.slerp(b, landing) : from
 }
