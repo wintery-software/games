@@ -1,6 +1,7 @@
-"""核磁共振: an MRI scanner in a dim, clean room; on its table, sliding into the bore, a row of cards laid face down, and where
-the scan's line of light crosses them the hidden one shows its face."""
+"""核磁共振: an MRI scanner in a dim, clean room; on its table, sliding into the bore, a row of cards laid face down. Where the
+scan's line of light crosses them the hidden one is turned up and found, and goes to light; past the line nothing is left."""
 import math
+import os
 
 import numpy as np
 
@@ -62,7 +63,6 @@ def build(bpy, kit):
     sc_ = bpy.context.object
     sc_.scale = (0.34, 0.10, 1)
     sc_.data.materials.append(L.glow('panel', (0.02, 0.06, 0.08), 1.0))
-    import os
     f = bpy.data.fonts.load(os.path.join(kit.ASSETS, 'fonts', 'DejaVuSans.ttf'), check_existing=True)
     t = L.text('SCANNING', 0.035, L.glow('panel text', CYAN, 8.0), at=(0, front - 0.032, BORE_Z + 0.61), f=f)
 
@@ -80,20 +80,71 @@ def build(bpy, kit):
     c.modifiers['round'].segments = 4
     c.data.materials.append(cush.mat)
 
-    # The cards on it, face down in a row, sliding in; the one under the scan's line shows its face.
-    LINE_Y = -0.54
-    ys = [-1.50, -1.18, -0.86, LINE_Y, -0.22]
-    for i, y in enumerate(ys):
+    # The cards on it, face down in a row, sliding in. The one under the scan's line is turned up, found, and goes to light from
+    # its far end; past the line, where the last one was, nothing is left but a few motes.
+    LINE_Y = -0.80
+    SIZE = 0.85
+
+    def dissolving(face):
+        """A card's print that is gone beyond a ragged line across it, burning cyan along that line."""
+        m = kit.Mat('found ' + face)
+        n = m.new('ShaderNodeTexImage')
+        n.image = bpy.data.images.load(os.path.join(kit.ASSETS, 'prints', face + '.png'), check_existing=True)
+        n.extension = 'EXTEND'
+        uv = m.new('ShaderNodeTexCoord').outputs['UV']
+        m.to(uv, n.inputs[0])
+        sv = m.new('ShaderNodeSeparateXYZ')
+        m.to(uv, sv.inputs[0])
+        edge = m.math('ADD', sv.outputs[1], m.math('MULTIPLY', m.math('SUBTRACT', m.noise(m.at('UV', (6, 8, 1)), 1, 6, 0.6), 0.5), 0.35))
+        keep = m.ramp(edge, 0.60, 0.585)
+        burn = m.math('MULTIPLY', m.ramp(edge, 0.50, 0.585), keep)
+        b = m.stuff(n.outputs[0], 0.34, Coat_Weight=0.3, Coat_Roughness=0.2, emit=CYAN, strength=m.math('MULTIPLY', m.math('POWER', burn, 3.0), 40.0))
+        m.to(m.math('MULTIPLY', n.outputs[1], keep), b.inputs['Alpha'])
+        return m.mat
+    for i, y in enumerate([-1.44, -1.12, LINE_Y]):
         hot = abs(y - LINE_Y) < 1e-6
-        card = L.card('h1' if hot else 's13', 0.0, 0.0, size=0.85)
+        if hot:
+            card = L.card('h1', 0.0, 0.0, size=SIZE, front=dissolving('h1'), back=dissolving('back'))
+        else:
+            card = L.card('s13', 0.0, 0.0, size=SIZE)
         card.location = (rng.uniform(-0.02, 0.02), y, TABLE_Z + 0.052)
         card.rotation_euler = (0.0 if hot else math.pi, 0, rng.uniform(-0.06, 0.06))
         if hot:
-            # (lifted off the cushion and turned up to us, as the scan shows it)
+            # (lifted off the cushion and turned up to us, as the scan finds it)
             card.location.z += 0.10
             card.rotation_euler.x = 0.65
+            found = card
         else:
             card.location.z += 0.0007
+    bpy.context.view_layer.update()
+    # (what it goes to: chips of it, lit, drifting up off its far end toward the bore)
+    chip = kit.Mat('chip')
+    chip.stuff((0.9, 0.95, 1.0), 0.4, emit=CYAN, strength=chip.math('MULTIPLY', chip.math('POWER', chip.new('ShaderNodeObjectInfo').outputs['Random'], 2.0), 30.0))
+    bpy.ops.mesh.primitive_plane_add(size=1)
+    one = bpy.context.object
+    one.data.materials.append(chip.mat)
+    one.hide_render = True
+    W, H = 0.180 * SIZE, 0.251 * SIZE
+    M = found.matrix_world
+    for k in range(200):
+        u = rng.uniform(-0.5, 0.5) * W
+        t = rng.random()
+        v = (0.08 + 0.42 * t ** 0.7) * H + rng.normal(0, 0.008)
+        o = bpy.data.objects.new('chip', one.data)
+        bpy.context.scene.collection.objects.link(o)
+        rise = Vector((rng.normal(0, 0.012), 0.10 * t + rng.uniform(0, 0.03), 0.14 * t ** 1.3 + rng.uniform(0, 0.02)))
+        o.location = M @ Vector((u, v, 0.002)) + rise
+        sz = rng.uniform(0.005, 0.014) * (1 - 0.5 * t)
+        o.scale = (sz, sz * rng.uniform(0.6, 1.4), 1)
+        o.rotation_euler = tuple(rng.uniform(0, 6, 3))
+    # (where the one before it went: motes over the cushion)
+    for k in range(60):
+        o = bpy.data.objects.new('mote', one.data)
+        bpy.context.scene.collection.objects.link(o)
+        o.location = (rng.normal(0, 0.06), -0.42 + rng.normal(0, 0.12), TABLE_Z + 0.06 + rng.uniform(0, 0.25))
+        sz = rng.uniform(0.002, 0.005)
+        o.scale = (sz, sz, 1)
+        o.rotation_euler = tuple(rng.uniform(0, 6, 3))
     # (the scan's line: a thin sheet of light across the table, and the glow of the face it finds)
     l = bpy.data.lights.new('scan line', 'AREA')
     l.shape, l.size, l.size_y, l.spread, l.energy, l.color = 'RECTANGLE', 0.9, 0.003, math.radians(1.2), 110, CYAN
@@ -124,4 +175,4 @@ def build(bpy, kit):
         p.data.materials.append(L.glow('ceiling light', (0.85, 0.92, 1.0), 1.2))
         L.unseen(kit.lamp((x, y, 3.1), (x, y, 0), 35, 0.6, (0.85, 0.92, 1.0), name='ceiling', in_air=False))
     L.haze((0, 0, 1.6), (6, 5, 3.2), 0.004, (0.8, 0.9, 1.0), 0.6, 0.01, 0.8)
-    kit.camera((0.85, -2.05, 1.55), (-0.05, 0.10, 0.98), lens=30, fstop=4.0, focus=(0, LINE_Y, TABLE_Z))
+    kit.camera((0.62, -2.05, 1.32), (-0.06, -0.15, 0.98), lens=30, fstop=4.0, focus=(0, LINE_Y, TABLE_Z))
