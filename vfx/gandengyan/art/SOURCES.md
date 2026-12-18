@@ -13,7 +13,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
 
 - Liberation Serif Bold and Regular (Red Hat), SIL Open Font License 1.1: the burning numbers.
 - Caveat (the Caveat Project Authors), SIL Open Font License 1.1: the chalk of 奇偶悖论 and 万象悖论.
-- DejaVu Sans (Bitstream Vera licence): the chalk ∴ of 奇偶悖论.
+- DejaVu Sans (Bitstream Vera licence): the chalk ∴ of 奇偶悖论, the panel of 核磁共振.
 - DejaVu Sans Mono (Bitstream Vera licence, as DejaVu Sans): the code on the screens of 零日漏洞.
 
 ## From the minions scenes
@@ -110,11 +110,10 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
     - chemistry_set, vintage_microscope (countParadox)
     
     TEXTURES (Poly Haven, CC0) https://polyhaven.com/a/<name>
-    - asphalt_02 (overload, trueSight, deathTrap), snow_02 (frostNova, absoluteZero), slate_floor (arcaneBlast, sacrifice,
+    - asphalt_02 (overload, deathTrap), snow_02 (frostNova, absoluteZero), slate_floor (arcaneBlast, sacrifice,
       causeParadox), concrete_floor_worn_001 (lawBreak, shadowShift, soulSwap, parityParadox), castle_brick_07 (sacrifice, deathTrap),
-      large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox), dark_wood (doomsday)
-    - already in the harness, also Poly Haven CC0: rock_boulder_cracked (sacrifice), rusty_metal_02 (trueSight,
-      sacrifice), rocks_ground_05 (trueSight), rough_linen (robes)
+      large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox), dark_wood (doomsday), granite_tile (trueSight)
+    - already in the harness, also Poly Haven CC0: rock_boulder_cracked (sacrifice), rusty_metal_02 (sacrifice), rough_linen (robes, the cushion of 核磁共振)
     
     HDRIs (Poly Haven, CC0) https://polyhaven.com/a/<name>
     - snowy_field (frostNova, absoluteZero), vintage_measuring_lab (parityParadox, countParadox)
