@@ -70,7 +70,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         brown_mud_03                https://polyhaven.com/a/brown_mud_03                  evenCurse ground (lib_curses.mud)
         burned_ground_01            https://polyhaven.com/a/burned_ground_01              primeCurse ground
         monastery_stone_floor       https://polyhaven.com/a/monastery_stone_floor         compositeCurse, mirror floors
-        concrete_floor_damaged_01   https://polyhaven.com/a/concrete_floor_damaged_01     snipe roof, absoluteDefense street
+        concrete_floor_damaged_01   https://polyhaven.com/a/concrete_floor_damaged_01     snipe roof, absoluteDefense street, shadowShift wall
         rock_face_03                https://polyhaven.com/a/rock_face_03                  evenCurse gravestones, mirror pillars
         rock_boulder_cracked        https://polyhaven.com/a/rock_boulder_cracked          absoluteDefense rubble
         bark_willow_02              https://polyhaven.com/a/bark_willow_02                primeCurse trees
