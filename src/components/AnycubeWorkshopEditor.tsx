@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Add01Icon, BlackHole01Icon, FileAddIcon, Folder01Icon, PlayIcon, Remove01Icon, SmileIcon, SquareIcon } from '@hugeicons/core-free-icons'
+import { ArrowDownBigIcon, ArrowUpBigIcon, BlackHole01Icon, FileAddIcon, Folder01Icon, PlayIcon, SmileIcon, SquareIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
@@ -185,8 +185,8 @@ export default function AnycubeWorkshopEditor() {
     notify('id' in r ? '已发布到创意工坊' : r.error === 'many' ? '发布的关卡已达上限' : '发布失败')
   }
 
-  const lower = { label: '降低', icon: Remove01Icon, disabled: cell.h < 0, onClick: () => setHeight(cell.h - 1) }
-  const higher = { label: '升高', icon: Add01Icon, disabled: cell.h >= MAX_HEIGHT, onClick: () => setHeight(cell.h + 1) }
+  const lower = { label: '降低一层', icon: ArrowDownBigIcon, disabled: cell.h < 0, onClick: () => setHeight(cell.h - 1) }
+  const higher = { label: '升高一层', icon: ArrowUpBigIcon, disabled: cell.h >= MAX_HEIGHT, onClick: () => setHeight(cell.h + 1) }
   const toStart = { label: '设为起点', icon: SmileIcon, disabled: picked === draft.start, onClick: () => change(place(draft, picked, 'start')) }
   const toExit = { label: '设为虫洞', icon: BlackHole01Icon, disabled: picked === draft.exit, onClick: () => change(place(draft, picked, 'exit')) }
   type Act = { label: string; icon: IconSvgElement; disabled: boolean; onClick: () => void }
