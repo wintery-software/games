@@ -503,7 +503,7 @@ export default function AnycubeWorkshopEditor() {
           <GlassDialogTitle>请先试玩通关</GlassDialogTitle>
           <GlassDialogFooter>
             <GlassDialogClose>取消</GlassDialogClose>
-            <GlassButton size="md" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={PlayIcon} />} iconPosition="start" onClick={play}>
+            <GlassButton size="md" material="tinted" className={ACCENT} onClick={play}>
               试玩
             </GlassButton>
           </GlassDialogFooter>

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { ArrowLeft01Icon, RepeatIcon, StarIcon, Upload04Icon } from '@hugeicons/core-free-icons'
+import { StarIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { ACCENT } from '@/components/accent'
@@ -127,10 +127,10 @@ export default function AnycubeWorkshopPlay() {
             </div>
           )}
           <GlassDialogFooter>
-            <GlassButton size="md" material="clear" icon={<HugeiconsIcon icon={ArrowLeft01Icon} />} iconPosition="start" onClick={() => go(LIST)}>
+            <GlassButton size="md" material="clear" onClick={() => go(LIST)}>
               返回
             </GlassButton>
-            <GlassButton size="md" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={RepeatIcon} />} iconPosition="start" onClick={again}>
+            <GlassButton size="md" material="tinted" className={ACCENT} onClick={again}>
               再玩一次
             </GlassButton>
           </GlassDialogFooter>
@@ -141,13 +141,13 @@ export default function AnycubeWorkshopPlay() {
           <GlassDialogTitle>{draft?.name}</GlassDialogTitle>
           <GlassDialogDescription className="tabular-nums">{`用了 ${won} 步`}</GlassDialogDescription>
           <GlassDialogFooter>
-            <GlassButton size="md" material="clear" icon={<HugeiconsIcon icon={ArrowLeft01Icon} />} iconPosition="start" onClick={() => draft && go(editorOf(draft))}>
+            <GlassButton size="md" material="clear" onClick={() => draft && go(editorOf(draft))}>
               返回
             </GlassButton>
-            <GlassButton size="md" material="clear" icon={<HugeiconsIcon icon={RepeatIcon} />} iconPosition="start" onClick={again}>
+            <GlassButton size="md" material="clear" onClick={again}>
               再玩一次
             </GlassButton>
-            <GlassButton size="md" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={Upload04Icon} />} iconPosition="start" onClick={() => draft && go(publishOf(draft))}>
+            <GlassButton size="md" material="tinted" className={ACCENT} onClick={() => draft && go(publishOf(draft))}>
               发布
             </GlassButton>
           </GlassDialogFooter>
