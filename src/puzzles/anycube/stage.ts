@@ -529,8 +529,21 @@ export class Stage {
   /** How many mm of the board a CSS px shows (the board fitted whole, whichever way it is turned). */
   private mmPerPx = 1
   private corners: THREE.Vector3[] = []
+  /** Shown as the editor's preview (showLevel): from which quarter, and its whole ground framed. */
+  private preview: { quarter: -1 | 0 | 1; whole: boolean } | null = null
   private middle = new THREE.Vector3()
   private zoom = 1
+  /**
+   * The editor's preview turned by hand, beyond the view it is seen from (orbitBy): radians round and up, how near, the
+   * speed it keeps turning at once let go, and whether it is held or going back home.
+   */
+  private orbit = { yaw: 0, pitch: 0, zoom: 1, vYaw: 0, vPitch: 0, held: false, home: false }
+  /**
+   * The editor's preview centred on a cell (focusCell): the point it is centred on now and its speed, the cell's top it
+   * is on its way to (null: back to the whole board), and how much it holds the picture there (0: not at all), with its speed.
+   */
+  private pick = { at: new THREE.Vector3(), v: new THREE.Vector3(), to: null as THREE.Vector3 | null, w: 0, wv: 0 }
+  private fitting = false
   /** Where the camera closes in on (in its own plane: mm across, mm up), and how far (0: on the board's middle). */
   private focus = new THREE.Vector3()
   private focusK = 0
@@ -769,10 +782,32 @@ export class Stage {
 
   /** Sets out `level` (level `index`'s world), coming in: the columns rise into place, the black hole opens, the head drops in. */
   setLevel(level: Level, index = 0) {
+    this.preview = null
+    this.orbit = { yaw: 0, pitch: 0, zoom: 1, vYaw: 0, vPitch: 0, held: false, home: false }
+    this.pick = { at: new THREE.Vector3(), v: new THREE.Vector3(), to: null, w: 0, wv: 0 }
     this.level = level
     this.makeWorld(worldFor(level, index))
     void this.readyBreakup(level, index)
     this.begin()
+  }
+
+  /**
+   * Sets out `level` (level `index`'s world) at once, as it stands, the head on its start: the workshop's board, as it
+   * is edited. `preview`: seen from that quarter round (its grid's way), its whole ground framed, not only its columns.
+   */
+  showLevel(level: Level, index = 0, preview: { quarter: -1 | 0 | 1; whole: boolean } | null = null) {
+    this.preview = preview
+    this.boardGroup.visible = this.hole.visible = true
+    this.level = level
+    this.makeWorld(WORLDS[Math.min(WORLDS.length - 1, Math.floor(index / 5))])
+    void this.readyBreakup(level, index)
+    this.begin(true)
+    this.drawVeil(1, false)
+  }
+
+  /** Nothing on the board: no column, no head, no black hole (the editor's preview of a draft with no column yet); the world as it was. */
+  showEmpty() {
+    this.boardGroup.visible = this.hole.visible = this.head.visible = false
   }
 
   /** The level set out (`atOnce`: as it stands, the head on its start, behind the veil; else coming in). */
@@ -781,9 +816,11 @@ export class Stage {
     const b = readLevel(level)
     this.board = b
     // (Each level, and each go at it, seen from the same corner: view 0.)
-    this.state = START_STATE
-    this.quarter = 0
-    this.yawNow = 0
+    // (The editor's preview from the view its grid is drawn as: showLevel.)
+    const q = this.preview?.quarter ?? 0
+    this.state = q ? turned(START_STATE, q) : START_STATE
+    this.quarter = q
+    this.yawNow = q * 90
     this.turning = null
     this.moves = 0
     this.played = []
@@ -936,6 +973,12 @@ export class Stage {
     }
     // (The hole's eight corners: its top too, which stands over the exit's.)
     for (const dy of [-1, 1]) for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.corners.push(this.hole.position.clone().add(new THREE.Vector3((dx * CORE) / 2, (dy * CORE) / 2, (dz * CORE) / 2)))
+    // (The editor's preview: the whole board's ground taken in, the same however many columns are on it.)
+    if (this.preview?.whole)
+      for (const cell of [0, b.w - 1, b.w * (b.d - 1), b.w * b.d - 1]) {
+        const t = this.columnTop(cell, 0)
+        for (const y of [hi, -CELL]) for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.corners.push(new THREE.Vector3(t.x + (dx * CELL) / 2, y, t.z + (dz * CELL) / 2))
+      }
     this.middle.set(0, (hi - CELL) / 2, 0)
   }
 
@@ -2008,10 +2051,121 @@ export class Stage {
     const c = this.camera
     const el = ISO_ELEVATION_RAD + THREE.MathUtils.degToRad(this.flyIn * 22)
     const turn = yaw + THREE.MathUtils.degToRad(this.flyIn * 50)
+    if (this.preview && !this.fitting) {
+      // (The editor's preview turned by hand, any way round and over: the same view as below with none, by a turn of the camera itself.)
+      c.quaternion.setFromEuler(new THREE.Euler(-(el + this.orbit.pitch), Math.PI / 2 - turn - this.orbit.yaw, 0, 'YXZ'))
+      c.position.set(0, 0, CAMERA_DISTANCE).applyQuaternion(c.quaternion).add(this.middle)
+      c.updateMatrixWorld()
+      return
+    }
     c.position.set(this.middle.x + Math.cos(turn) * Math.cos(el) * CAMERA_DISTANCE, this.middle.y + Math.sin(el) * CAMERA_DISTANCE, this.middle.z + Math.sin(turn) * Math.cos(el) * CAMERA_DISTANCE)
     c.up.set(0, 1, 0)
     c.lookAt(this.middle)
     c.updateMatrixWorld()
+  }
+
+  /** The editor's preview turned by a drag of (dx, dy) px; `held` while the finger is down (let go, it turns on a little, slowing). */
+  orbitBy(dx: number, dy: number, dt: number) {
+    const k = 0.006
+    this.orbit.home = false
+    this.orbit.yaw += dx * k
+    this.orbit.pitch += dy * k
+    // (The speed it is let go at: the drag's last moments, smoothed.)
+    if (dt > 0) {
+      const a = Math.min(1, dt / 0.05)
+      this.orbit.vYaw += ((dx * k) / dt - this.orbit.vYaw) * a
+      this.orbit.vPitch += ((dy * k) / dt - this.orbit.vPitch) * a
+    }
+  }
+
+  orbitHold(held: boolean) {
+    this.orbit.held = held
+    if (held) this.orbit.vYaw = this.orbit.vPitch = 0
+  }
+
+  /** The editor's preview nearer (k > 1) or further. */
+  zoomBy(k: number) {
+    this.orbit.home = false
+    this.orbit.zoom = Math.max(0.5, Math.min(4, this.orbit.zoom * k))
+  }
+
+  /** The editor's preview back to the view it is seen from, easing there. */
+  orbitHome() {
+    const o = this.orbit
+    // (The short way round.)
+    o.yaw = Math.atan2(Math.sin(o.yaw), Math.cos(o.yaw))
+    o.pitch = Math.atan2(Math.sin(o.pitch), Math.cos(o.pitch))
+    o.vYaw = o.vPitch = 0
+    o.home = true
+  }
+
+  /**
+   * The editor's preview centred on the top of `cell` (null: on the whole board again), easing there from wherever it
+   * is, on as fast as it was going: the view round it and how near are kept.
+   */
+  focusCell(cell: number | null) {
+    const b = this.board
+    const k = this.pick
+    if (cell === null || !b || cell < 0 || cell >= b.w * b.d) {
+      k.to = null
+      return
+    }
+    const to = this.columnTop(cell, Math.max(0, b.heights[cell]))
+    if (k.w < 1e-3) {
+      // (Not centred on any: it begins on the cell, coming in as it takes hold.)
+      k.at.copy(to)
+      k.v.set(0, 0, 0)
+    } else if (k.w < 1) {
+      // (Half way back to the whole board: from the point the picture is centred on now, wholly held.)
+      this.camera.updateMatrixWorld()
+      const inv = this.camera.matrixWorldInverse
+      const e = this.extent()
+      const p = k.at.clone().applyMatrix4(inv)
+      const now = new THREE.Vector3((e.x1 + e.x2) / 2 + (p.x - (e.x1 + e.x2) / 2) * k.w, (e.y1 + e.y2) / 2 + (p.y - (e.y1 + e.y2) / 2) * k.w, p.z)
+      k.at.copy(now.applyMatrix4(this.camera.matrixWorld))
+      k.w = 1
+      k.wv = 0
+    }
+    k.to = to
+  }
+
+  /** The centring on a cell eased on by `dt` s: a spring that stops dead (about 0.3 s), keeping the speed it had. */
+  private stepPick(dt: number) {
+    const k = this.pick
+    const om = 16
+    // (Critically damped, solved exactly over the step: steady at any frame rate.)
+    const e = Math.exp(-om * dt)
+    const spring = (x: number, v: number, to: number) => {
+      const c1 = x - to
+      const c2 = v + om * c1
+      return [to + (c1 + c2 * dt) * e, (c2 - om * (c1 + c2 * dt)) * e]
+    }
+    ;[k.w, k.wv] = spring(k.w, k.wv, k.to ? 1 : 0)
+    if (!k.to && k.w < 1e-3 && Math.abs(k.wv) < 1e-3) k.w = k.wv = 0
+    k.w = Math.max(0, k.w)
+    if (!k.to) return
+    for (const c of ['x', 'y', 'z'] as const) [k.at[c], k.v[c]] = spring(k.at[c], k.v[c], k.to[c])
+  }
+
+  private stepOrbit(dt: number) {
+    const o = this.orbit
+    if (o.held) return
+    if (o.home) {
+      // (Toward home, ever slower.)
+      const k = 1 - Math.exp(-dt * 7)
+      o.yaw -= o.yaw * k
+      o.pitch -= o.pitch * k
+      o.zoom += (1 - o.zoom) * k
+      if (Math.abs(o.yaw) + Math.abs(o.pitch) + Math.abs(o.zoom - 1) < 1e-4) Object.assign(o, { yaw: 0, pitch: 0, zoom: 1, home: false })
+      return
+    }
+    if (!o.vYaw && !o.vPitch) return
+    o.yaw += o.vYaw * dt
+    o.pitch += o.vPitch * dt
+    const f = Math.exp(-dt * 4)
+    o.vYaw *= f
+    o.vPitch *= f
+    if (Math.abs(o.vYaw) + Math.abs(o.vPitch) < 1e-3) o.vYaw = o.vPitch = 0
   }
 
   /** The board's corners as the camera now sees them: mm across and up, its own plane's. */
@@ -2049,12 +2203,14 @@ export class Stage {
     const f = (this.freeKept = this.free())
     const fly = this.flyIn
     this.flyIn = 0
+    this.fitting = true
     let s = 0
     for (let q = 0; q < 4; q++) {
       this.aim(q * 90)
       const e = this.extent()
       s = Math.max(s, (e.x2 - e.x1) / f.w, (e.y2 - e.y1) / f.h)
     }
+    this.fitting = false
     this.flyIn = fly
     this.mmPerPx = s
     this.frame()
@@ -2084,7 +2240,12 @@ export class Stage {
       cx += (p.x - cx) * this.focusK
       cy += (p.y - cy) * this.focusK
     }
-    const s = (this.mmPerPx / this.zoom) * (1 + this.flyIn * 0.35)
+    if (this.preview && this.pick.w > 0) {
+      const p = this.pick.at.clone().applyMatrix4(this.camera.matrixWorldInverse)
+      cx += (p.x - cx) * this.pick.w
+      cy += (p.y - cy) * this.pick.w
+    }
+    const s = (this.mmPerPx / this.zoom / (this.preview ? this.orbit.zoom : 1)) * (1 + this.flyIn * 0.35)
     if (now < this.shakeUntil && !this.o.still) {
       const left = (this.shakeUntil - now) / 1000
       const a = this.shakeK * Math.min(1, left * 4) * s * 7
@@ -2244,6 +2405,10 @@ export class Stage {
     this.stepCarpets(dt)
     this.stepDust(dt)
     this.idle(now, dt)
+    if (this.preview) {
+      this.stepOrbit(dt)
+      this.stepPick(dt)
+    }
     this.frame(now)
     this.outline.step(this.camera, this.isOutlineOn(), this.world.outline)
     this.post.render()
