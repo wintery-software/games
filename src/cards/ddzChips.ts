@@ -26,8 +26,6 @@ const COLS = 8
 const COLS_NARROW = 6
 /** A chip's own way, thrown or taken back (ms). */
 const CHIP_MS = 420
-/** The player's stacks put away off the near edge as a deal starts, and brought back after it (ms). */
-const AWAY_MS = 600
 /** A chip's rise over its way, at the most (mm). */
 const LIFT = 26
 
@@ -78,17 +76,12 @@ export class DdzChips {
   /**
    * The table's chips as they are now: 底分's chips (`pot`, the first thrown first), the player's own between deals
    * while they are the host (`bank`, how many they have off the table; null: none shown), and where the host sits.
-   * What changed moves there (at once with `instant`); how long it takes (ms). `paid`: a deal settled, the side the
-   * host's chips won come from, or those lost go to (else what their stacks gain or lose is there at once).
+   * What changed moves there (at once with `instant`); how long it takes (ms).
    */
-  set(pot: number[], bank: number | null, side: Side, now: number, instant: boolean, paid?: Side): number {
-    const was = this.shown
+  set(pot: number[], bank: number | null, side: Side, now: number, instant: boolean): number {
     this.shown = { pot: [...pot], bank, side }
-    // The stacks put away, or brought back: off the near edge.
-    if (bank === null && was.bank !== null) {
-      for (const c of this.bank.flat()) this.send(c, { ...c.pose, z: c.pose.z + FELT * 1.6, y: c.pose.y + 30 }, now, instant ? 0 : AWAY_MS, 0, true)
-      this.bank = []
-    }
+    // The stacks put away at once as a deal starts (and brought back at once after it: see restack); they never fly.
+    if (bank === null) this.bank = []
     // 底分: what stays at the bottom, what comes back off the top, what is thrown on it.
     let keep = 0
     while (keep < this.pot.length && keep < pot.length && this.pot[keep].chip === pot[keep]) keep++
@@ -124,19 +117,12 @@ export class DdzChips {
     })
     if (landed && this.sound && pot.length === keep) chipSound(2, landed - 40)
     // The player's own stacks, to what they have now: those of each value as many as they should be.
-    if (bank !== null) {
-      const fly = !instant && paid !== undefined && was.bank !== null && bank !== was.bank
-      this.restack(bank, was.bank === null && !instant ? now : null, fly ? { now, side: paid } : null)
-      if (fly) end = Math.max(end, CHIP_MS + 240)
-    }
+    if (bank !== null) this.restack(bank)
     return instant ? 0 : end
   }
 
-  /**
-   * The player's stacks made to hold `amount` as they would stack it (see bankChips); brought on from the near edge
-   * from `now`. With `paid`, the chips it gains fly in from that side, and those it loses fly off to it.
-   */
-  private restack(amount: number, now: number | null, paid: { now: number; side: Side } | null = null) {
+  /** The player's stacks made to hold `amount` as they would stack it (see bankChips), there at once. */
+  private restack(amount: number) {
     const want = bankChips(amount).flatMap(([chip, n]) => {
       const out: [Chip, number][] = []
       for (let i = 0; i < n; i += STACK) out.push([chip, Math.min(STACK, n - i)])
@@ -144,34 +130,20 @@ export class DdzChips {
     })
     // Each chip as it is, where its stack holds the same value there; else made again (a chip on its way back onto a
     // stack goes on to where that stack is now).
-    const kept = new Set<ChipObj>()
-    const made = new Set<ChipObj>()
     const next: ChipObj[][] = want.map(([chip, n], k) => {
       const old = this.bank[k] ?? []
       const list: ChipObj[] = []
       for (let i = 0; i < n; i++) {
-        let c = old[i]
-        if (c && c.chip === chip) kept.add(c)
-        else made.add((c = { chip, pose: paid ? this.away(paid.side, this.rnd() * Math.PI * 2) : this.bankPose(k, i, this.rnd() * Math.PI * 2) }))
+        const c = old[i] && old[i].chip === chip ? old[i] : { chip, pose: this.bankPose(k, i, this.rnd() * Math.PI * 2) }
         list.push(c)
       }
       return list
     })
-    if (paid) {
-      const gone = this.bank.flat().filter((c) => !kept.has(c))
-      gone.forEach((c, i) => this.send(c, this.away(paid.side, c.pose.yaw), paid.now + Math.min(i, 8) * 30, CHIP_MS, LIFT, true))
-      if (this.sound && (gone.length || made.size)) chipSound(2, CHIP_MS + 200)
-    }
     this.bank = next
-    let flown = 0
     next.forEach((list, k) =>
       list.forEach((c, i) => {
         const to = this.bankPose(k, i, c.pose.yaw)
-        if (paid && made.has(c)) this.send(c, to, paid.now + 120 + Math.min(flown++, 8) * 30, CHIP_MS, LIFT)
-        else if (now !== null) {
-          c.pose = { ...to, z: to.z + FELT * 1.6, y: to.y + 30 }
-          this.send(c, to, now + k * 20, AWAY_MS, 0)
-        } else if (c.move) c.move.to = { ...to, yaw: c.move.to.yaw }
+        if (c.move) c.move.to = { ...to, yaw: c.move.to.yaw }
         else c.pose = to
       }),
     )

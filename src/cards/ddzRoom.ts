@@ -114,8 +114,6 @@ export type DdzRoomOptions = {
   /** CSS px of the picture kept clear of the table above (under the page's own row) and below the hand (its controls). */
   top?: number | (() => number)
   bottom?: number | (() => number)
-  /** CSS px below the hand kept clear of the host's chips: the tallest the controls get in a deal (by default, `bottom`). */
-  chipsBottom?: number | (() => number)
   /** CSS px of the picture kept clear of the table and the hand at the left and the right (the page's columns on a phone held sideways). */
   left?: number | (() => number)
   right?: number | (() => number)
@@ -185,8 +183,6 @@ export class DdzRoom {
   private foot = 6
   /** Where the player's own play lies (z, mm): in front of their hand, as the picture shows it. */
   private mineZ = 200
-  /** How far the host's chips' front row stands back from the near edge of the player's own play (mm). */
-  private chipsBack = 0
   private canvas: HTMLCanvasElement
   /** 底分's chips, and the player's own to throw it from (see ddzChips.ts). */
   private chips: DdzChips
@@ -583,12 +579,8 @@ export class DdzRoom {
     const over = this.screenRay(this.clear.l + this.clear.w / 2, h - 6 - this.handHeight - this.inset(this.o.bottom) - MINE_GAP)
     const onBaize = over.y < 0 ? cam.position.z + over.z * (-cam.position.y / over.y) : FELT
     this.mineZ = Math.max(-40, Math.min(onBaize, FELT - 20) - CARD_H / 2)
-    // The host's chips where their play lies in a deal, their front row's near edge at the play's, and clear of the
-    // tallest the controls get (the bidding's): they stay out through a deal.
-    const overChips = this.screenRay(this.clear.l + this.clear.w / 2, h - 6 - this.handHeight - this.inset(this.o.chipsBottom ?? this.o.bottom) - MINE_GAP)
-    const chipsNear = Math.min(overChips.y < 0 ? cam.position.z + overChips.z * (-cam.position.y / overChips.y) : FELT, FELT - 20)
-    this.chipsBack = Math.max(0, this.mineZ + CARD_H / 2 - chipsNear)
-    this.chips.layout(this.mineZ + CARD_H / 2 - this.chipsBack - CHIP_D / 2, this.layout === LAYOUTS.tall)
+    // The player's chips between deals where their play lies in a deal, their front row's near edge at the play's.
+    this.chips.layout(this.mineZ + CARD_H / 2 - CHIP_D / 2, this.layout === LAYOUTS.tall)
     for (const c of this.objs) if (c.slot.at === 'played' && !c.move) this.place(c, true)
     for (const c of this.objs) if (c.slot.at === 'mine' && !c.move) this.place(c, true)
     this.dirty = true
@@ -812,7 +804,7 @@ export class DdzRoom {
     snap.played.forEach((p, s) => {
       if (!p || p === 'pass') return
       // The player's own behind their chips while these are out (see setChips).
-      const back = s === this.me && this.chips.depth ? this.chips.depth + this.chipsBack : 0
+      const back = s === this.me ? this.chips.depth : 0
       p.cards.forEach((card, i) => want.set(card.id, { slot: { at: 'played', seat: s, i, n: p.cards.length, ...(back ? { back } : {}) }, t: { card, up: true } }))
     })
     snap.pile.forEach((card, i) => want.set(card.id, { slot: { at: 'pile', i }, t: { card, up: true } }))
@@ -919,15 +911,13 @@ export class DdzRoom {
    */
   private setChips(now: number, instant: boolean, kind?: EventKind) {
     const snap = this.snap!
+    // (A deal again, all having passed, is the deal still on: the host's stacks stay put away.)
+    const live = snap.phase === 'bid' || snap.phase === 'play' || kind === 'redeal'
     const mine = this.seated && this.host === this.me
-    // The host's stacks stay where they are through a deal and a deal again (all passing) too: chips move only as 底分
-    // is thrown or taken back, and as a deal is settled (from the side that paid, or to the side paid).
-    const bank = mine ? Math.max(0, (snap.chips[this.me] ?? 0) - snap.base) : null
+    const bank = mine && !live ? Math.max(0, (snap.chips[this.me] ?? 0) - snap.base) : null
     const side = (this.host >= 0 ? this.seen(this.host) : 0) as Side
-    const d = kind === 'settle' && mine ? snap.result?.deltas : undefined
-    const other = d && d[this.me] ? [0, 1, 2].find((s) => s !== this.me && Math.sign(d[s]) === -Math.sign(d[this.me])) : undefined
     this.dirty = true
-    return this.chips.set(snap.pot ?? [], bank, side, now, instant, other === undefined ? undefined : (this.seen(other) as Side))
+    return this.chips.set(snap.pot ?? [], bank, side, now, instant)
   }
 
   /** What the player touches of the chips at a point of the page (CSS px): one of their stacks (a chip of its value to throw), or 底分 (its top chip back). */

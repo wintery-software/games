@@ -46,8 +46,6 @@ import { CLEAR_OPTICS, CLEAR_TINT, Pill, PillPlace, tone } from '@/components/Pi
 
 /** What the controls over the hand take of the picture's bottom (CSS px). */
 const CONTROLS = 120
-/** The same while the bidding is on, upright on a phone: its buttons two by two, a row more (48 px and its gap). */
-const BIDDING = CONTROLS + 58
 /** Held sideways, the controls' column at the right: two actions abreast (px), and what it keeps from the table with its margin. */
 const SIDE = 204
 const SIDE_KEPT = SIDE + 20
@@ -688,8 +686,6 @@ export default function DouDizhu() {
             // Held sideways: the screen's height, between the others' column (right of the bar's) and the controls'.
             top={() => (isLandscapePhone() ? 8 : (strip.current?.getBoundingClientRect().bottom ?? 120) + 74)}
             bottom={() => (isLandscapePhone() ? 0 : CONTROLS)}
-            // The host's chips stay out through the deal: clear of the bidding's buttons too (two by two below sm).
-            chipsBottom={() => (isLandscapePhone() ? 0 : innerWidth < 640 ? BIDDING : CONTROLS)}
             // Held sideways, clear of the bar's column and the controls', and of the room each of the others' tags
             // takes beside their hand, less the table's rim it may lie over; the same through the deal (the three
             // cards' pill, at the top left, is over the far corner of the rim).
