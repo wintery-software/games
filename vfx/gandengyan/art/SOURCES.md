@@ -65,7 +65,6 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         rough_linen                 https://polyhaven.com/a/rough_linen                   cloaks
         hessian_230                 https://polyhaven.com/a/hessian_230                   doubleCurse dolls
         velour_velvet               https://polyhaven.com/a/velour_velvet                 royalCurse robe and crown cap
-        leaves_forest_ground        https://polyhaven.com/a/leaves_forest_ground          deathTrap ground
         forest_ground_04            https://polyhaven.com/a/forest_ground_04              doubleCurse ground
         mud_cracked_dry_03          https://polyhaven.com/a/mud_cracked_dry_03            evenCurse ground (lib_curses.mud)
         brown_mud_03                https://polyhaven.com/a/brown_mud_03                  evenCurse ground (lib_curses.mud)
@@ -74,10 +73,9 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         concrete_floor_damaged_01   https://polyhaven.com/a/concrete_floor_damaged_01     snipe roof, absoluteDefense street
         rock_face_03                https://polyhaven.com/a/rock_face_03                  evenCurse gravestones, mirror pillars
         rock_boulder_cracked        https://polyhaven.com/a/rock_boulder_cracked          absoluteDefense rubble
-        bark_willow_02              https://polyhaven.com/a/bark_willow_02                deathTrap, primeCurse trees
+        bark_willow_02              https://polyhaven.com/a/bark_willow_02                primeCurse trees
         (downloaded, not used: slate_floor, rusty_metal_03)
       HDRIs
-        satara_night                https://polyhaven.com/a/satara_night                  deathTrap
         cobblestone_street_night    https://polyhaven.com/a/cobblestone_street_night      snipe
     
     MakeHuman (https://github.com/makehumancommunity/makehuman, base mesh, default rig and weights, targets: CC0 1.0)
@@ -85,7 +83,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
       the dead hands (evenCurse), the mask (compositeCurse).
     
     The game's own card prints (vfx/gandengyan/art/prints.mjs): runCurse, singleCurse, royalCurse, deathTrap.
-    Everything else (candle, blood, chains, padlock, bear trap, dolls, cage, crown, beams, dome, fire) is built in the scene files.
+    Everything else (candle, blood, chains, padlock, dolls, cage, crown, beams, fire) is built in the scene files.
 
 ## From the spells scenes
 
@@ -112,8 +110,8 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
     - chemistry_set, vintage_microscope (countParadox)
     
     TEXTURES (Poly Haven, CC0) https://polyhaven.com/a/<name>
-    - asphalt_02 (overload, trueSight), snow_02 (frostNova, absoluteZero), slate_floor (arcaneBlast, sacrifice,
-      causeParadox), concrete_floor_worn_001 (lawBreak, shadowShift, soulSwap, parityParadox), castle_brick_07 (sacrifice),
+    - asphalt_02 (overload, trueSight, deathTrap), snow_02 (frostNova, absoluteZero), slate_floor (arcaneBlast, sacrifice,
+      causeParadox), concrete_floor_worn_001 (lawBreak, shadowShift, soulSwap, parityParadox), castle_brick_07 (sacrifice, deathTrap),
       large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox), dark_wood (doomsday)
     - already in the harness, also Poly Haven CC0: rock_boulder_cracked (sacrifice), rusty_metal_02 (trueSight,
       sacrifice), rocks_ground_05 (trueSight), rough_linen (robes)
