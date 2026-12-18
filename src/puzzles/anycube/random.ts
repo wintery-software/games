@@ -32,20 +32,20 @@ export function planOf(seed: number, difficulty: Difficulty): { plan: Plan; worl
     const k = pick(TILES)
     if (!need.includes(k)) need.push(k), n--
   }
-  const hazard = next() < d.hazard ? pick(['rising', 'quake', 'timed'] as const) : null
+  // Rising lava is left out: a board under it that reads is seldom found, and each try at one is long.
+  const hazard = next() < d.hazard ? pick(['quake', 'timed'] as const) : null
   const tiers = d.most >= 10 ? 3 : 2
   const plan: Plan = {
     need,
     size: d.size,
-    tiers: hazard === 'rising' ? tiers + 1 : hazard === 'quake' ? 2 : tiers,
+    tiers: hazard === 'quake' ? 2 : tiers,
     want: [d.most - (difficulty === 'easy' ? 2 : 3), d.most],
-    ...(hazard === 'rising' ? { lava: [0, Math.ceil(d.most * 0.6)] as [number, number] } : {}),
     ...(hazard === 'quake' ? { quake: d.most >= 12 ? 3 : 2 } : {}),
     ...(hazard === 'timed' ? { timed: true } : {}),
     early: true,
     isLong: true,
   }
-  const name = hazard === 'rising' ? '岩浆' : hazard === 'quake' ? '地震' : hazard === 'timed' ? '视界' : pick(['石阶', '裂谷'])
+  const name = hazard === 'quake' ? '地震' : hazard === 'timed' ? '视界' : pick(['石阶', '裂谷'])
   return { plan, world: WORLDS.findIndex((w) => w.name === name) }
 }
 
