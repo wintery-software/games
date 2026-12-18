@@ -1,5 +1,5 @@
-"""传销组织: a man on a stage, arms flung open, only his outline against the light of a stepped pyramid of gold rising behind
-him; playing cards rain down through the beams, and the heads of the crowd, dark and out of focus, look up at him."""
+"""传销组织: an empty stage, a microphone alone on its stand in the light, a stepped pyramid of gold rising behind it; playing cards
+rain down through the beams over rows of empty chairs, near us and out of focus."""
 import math
 
 import numpy as np
@@ -9,6 +9,7 @@ import lib_spells as L
 LOOK = dict(exposure=0.1, bloom=0.10, saturation=1.0, vignette=0.55, look='AgX - High Contrast')
 WARM = (1.0, 0.78, 0.45)
 GOLD = (1.0, 0.72, 0.30)
+CHAIR_TURN = math.pi
 
 
 def build(bpy, kit):
@@ -45,49 +46,53 @@ def build(bpy, kit):
     # (one man at the top of it, small and in gold, as on the charts they show)
     top = L.cuboid('peak', (-0.35, 2.0 + tiers * 0.30, 0.55 + tiers * 0.62), (0.35, 4.0, 0.55 + tiers * 0.62 + 0.12), L.glow('peak', GOLD, 25.0))
 
-    # The man: a sharp suit, arms flung up and open, all in shadow but his outline.
-    dark = kit.Mat('in shadow')
-    dark.stuff((0.004, 0.004, 0.004), 0.75)
-    unlit = lambda clothes: {k: dark.mat for k in list(clothes) + ['hair', 'eyebrows', 'eyelashes', 'eyes', 'skin']}
-    m = L.Person(L.MAN, skin='middleage_caucasian_male', clothes=('male_elegantsuit01', 'shoes02'), hair='short02')
-    m.limb('L', (0.8, -0.2, 0.75), (0.7, -0.15, 0.9))
-    m.limb('R', (-0.8, -0.2, 0.75), (-0.7, -0.15, 0.9))
-    m.spread('L', 1.6), m.spread('R', 1.6)
-    m.limb('L', (0.06, 0, -1), None, 'leg')
-    m.limb('R', (-0.06, 0, -1), None, 'leg')
-    m.look(down=14)
-    m.make('speaker', at=(0, 1.2, 0.55), mats=unlit(m.clothes))
-    face = Vector(m.mid_eyes())
+    # Where the man stood: a microphone on its stand, alone at the front of the stage, in the light from above.
+    steel = kit.Mat('mic stand')
+    steel.stuff((0.02, 0.02, 0.022), 0.3, metal=1.0)
+    base = Vector((0.0, 1.2, 0.55))
+    bpy.ops.mesh.primitive_cylinder_add(vertices=48, radius=0.15, depth=0.025, location=tuple(base + Vector((0, 0, 0.012))))
+    bpy.context.object.data.materials.append(steel.mat)
+    L.tube('pole', [tuple(base), tuple(base + Vector((0, 0, 1.45)))], lambda u: 0.012, steel.mat, sides=16, rings=4)
+    head_at = base + Vector((0, -0.16, 1.58))
+    L.tube('boom', [tuple(base + Vector((0, 0, 1.43))), tuple(head_at)], lambda u: 0.008, steel.mat, sides=12, rings=4)
+    grille = kit.Mat('grille')
+    grille.stuff((0.08, 0.08, 0.085), 0.35, metal=1.0, bump=grille.noise(grille.at('Object', 400.0), 1, 2, 0.5), depth=0.0004)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.03, location=tuple(head_at + Vector((0, -0.05, 0.02))))
+    bpy.context.object.data.materials.append(grille.mat)
+    L.tube('handle', [tuple(head_at), tuple(head_at + Vector((0, -0.05, 0.02)))], lambda u: 0.02 - 0.006 * u, steel.mat, sides=16, rings=4)
 
-    # The crowd: the backs of their heads and shoulders, near us, looking up at him.
-    crowd = [(-1.15, -3.3, -0.05, 'male_casualsuit01', 'young_caucasian_male', 'short01'), (0.05, -3.55, 0.0, 'female_casualsuit01', 'young_asian_female', 'ponytail01'),
-             (1.2, -3.2, -0.08, 'male_worksuit01', 'middleage_african_male', 'short03'), (-2.3, -2.6, 0.0, 'male_casualsuit05', 'young_african_male', 'short02'),
-             (2.4, -2.7, 0.0, 'female_elegantsuit01', 'young_caucasian_female', 'bob02')]
-    for x, y, dz, suit, skin, hair in crowd:
-        p = L.Person(L.WOMAN if 'female' in suit else L.MAN, skin=skin, clothes=(suit, 'shoes02'), hair=hair)
-        p.limb('L', (0.18, 0.05, -1), (0.1, -0.2, -1))
-        p.limb('R', (-0.18, 0.05, -1), (-0.1, -0.2, -1))
-        p.look(down=-22)
-        p.make('crowd', at=(x, y, dz), turn=math.pi + rng.uniform(-0.15, 0.15), sub=1, mats=unlit(p.clothes))
+    # The hall: rows of plastic chairs before the stage, empty, near us and out of focus.
+    def stand(objs, at, turn=0.0):
+        pts = np.array([o.matrix_world @ Vector(c) for o in objs if o.type == 'MESH' for c in o.bound_box])
+        lo, hi = pts.min(0), pts.max(0)
+        foot = Vector(((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, lo[2]))
+        from mathutils import Matrix
+        L.place(objs, Matrix.Translation(at) @ Matrix.Rotation(turn, 4, 'Z') @ Matrix.Translation(-foot))
+    for row, y in enumerate((-2.3, -3.15)):
+        for k in range(-4, 5):
+            x = k * 0.62 + row * 0.31
+            if abs(x) > 2.8:
+                continue
+            stand(L.model('plastic_monobloc_chair_01'), Vector((x, y, 0.0)), CHAIR_TURN + rng.uniform(-0.12, 0.12))
 
     # The cards, coming down through the light.
     faces = L.faces_()
     for i in range(46):
         c = L.card(faces[int(rng.integers(len(faces)))], rng.uniform(-0.06, 0.06), rng.uniform(-0.05, 0.05), size=1.4)
         at = Vector((rng.uniform(-3.4, 3.4), rng.uniform(-2.2, 1.8), rng.uniform(1.0, 4.6)))
-        # (none over him)
+        # (none over the microphone)
         if abs(at.x) < 0.95 and at.z < 3.1:
             at.x += math.copysign(1.1, at.x)
         L.aim(c, at, Vector((rng.normal(0, 1), rng.normal(-1.2, 1), rng.normal(0, 1))), spin=rng.uniform(0, 6.28))
 
-    # The light: none on him from the front, one from high behind him, two crossing behind, the gold's own glow; haze for the beams.
+    # The light: none from the front, one from high above the microphone, two crossing behind, the gold's own glow; haze for the beams.
     spot = kit.lamp((0.0, 3.2, 7.5), (0.0, 1.6, 0.55), 6000, 0.2, WARM, 'SPOT', name='top')
     spot.data.spot_size, spot.data.spot_blend = math.radians(22), 0.4
     for sx in (-1, 1):
         b = kit.lamp((sx * 4.0, 1.0, 6.0), (sx * -0.6, 0.2, 1.2), 7000, 0.2, (1.0, 0.85, 0.65), 'SPOT', name='back spot')
         b.data.spot_size, b.data.spot_blend = math.radians(14), 0.3
     L.unseen(kit.lamp((0, 0.6, 6.0), (0, 3.0, 2.5), 900, 3.0, WARM, name='gold light', in_air=False))
-    L.unseen(kit.lamp((0, -6.0, 2.0), (0, -3.3, 1.5), 6, 4.0, (0.55, 0.6, 0.8), name='crowd fill', in_air=False))
+    L.unseen(kit.lamp((0, -6.0, 2.0), (0, -3.3, 1.5), 6, 4.0, (0.55, 0.6, 0.8), name='hall fill', in_air=False))
     L.haze((0, 0, 3), (14, 14, 7), 0.012, (0.9, 0.85, 0.8), 0.5, 0.02, 0.7)
     L.specks(60, (-3, -2, 0.8), (3, 2, 4.5), GOLD, 10, size=(0.0008, 0.002), seed=5)
     kit.camera((0.35, -6.2, 1.65), (0.0, 0.6, 2.0), lens=40, fstop=1.4, focus=(0, 1.2, 1.6))
