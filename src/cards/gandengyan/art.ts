@@ -559,6 +559,45 @@ function cowl(g: G, b: Figure, fill: string, eye: string) {
   eyes(g, x, y + r * 0.1, r * 0.4, r * 0.16, eye)
 }
 
+/**
+ * The pictures rendered in Blender (public/cards/gandengyan/art/<key>.webp, each the picture box's shape): drawn in
+ * place of the scene drawn here, once they have loaded; until then, and for a card with none, the scene drawn here,
+ * and what was drawn before drawn again (see `photosLoaded`).
+ */
+const photos = new Map<SkillKey, HTMLImageElement>()
+let photosLoading: Promise<void> | undefined
+
+/** Loads the rendered pictures (once); resolves when all there are can be drawn. */
+export function photosLoaded() {
+  if (typeof Image === 'undefined') return Promise.resolve()
+  return (photosLoading ??= Promise.all(
+    SKILL_KEYS.map(async (k) => {
+      const img = new Image()
+      img.src = `/cards/gandengyan/art/${k}.webp`
+      await img.decode().then(
+        () => photos.set(k, img),
+        () => {},
+      )
+    }),
+  ).then(() => {}))
+}
+
+/**
+ * Draws `skill`'s rendered picture over (x, y, w, h), its middle as wide for its height as `shape` kept and the rest cut
+ * away (stretched to the box, where that is not the box's own shape); false if it has none (yet).
+ */
+function photo(g: G, skill: SkillKey, x: number, y: number, w: number, h: number, shape = w / h) {
+  const img = photos.get(skill)
+  if (!img) {
+    void photosLoaded()
+    return false
+  }
+  const sh = Math.min(img.naturalHeight, img.naturalWidth / shape)
+  const sw = sh * shape
+  g.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, w, h)
+  return true
+}
+
 const PICTURES: Record<SkillKey, (g: G) => void> = {
   // 过载: lightning pours into a bean, the cards it must take flying in with it.
   overload(g) {
@@ -681,7 +720,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     bean(g, 22, 25, 11, '#f472b6', { eyes: 'shades', left: -70, right: -70, legs: true })
     speed(g, 16, 18, 5, -50, '#e0f2fe')
   },
-  // 奥术爆破: a mage throws out a ring of arcane fire; small beans tumble away.
+  // 电磁脉冲: a mage throws out a ring of arcane fire; small beans tumble away.
   arcaneBlast(g) {
     glow(g, 21.5, 20, 18, '#8b5cf6', 0.55)
     arc(g, 21.5, 20, 13, 0, Math.PI * 2, 1.2, ARCANE)
@@ -1483,13 +1522,15 @@ export function paintFace(g: G, info: Face, picture: SkillKey, w: number, h: num
   // The picture: its scene scaled to the box's height, centred across it, the street filling it on both sides.
   g.save()
   g.clip(arched())
-  const k = PICTURE.h / SCENE.h
-  const across = PICTURE.w / k
-  g.translate(PICTURE.x, PICTURE.y)
-  g.scale(k, k)
-  g.translate((across - SCENE.w) / 2, 0)
-  street(g, info.kind, seeded(SKILL_KEYS.indexOf(picture) * 13 + 5), -(across - SCENE.w) / 2, across)
-  PICTURES[picture](g)
+  if (!photo(g, picture, PICTURE.x, PICTURE.y, PICTURE.w, PICTURE.h)) {
+    const k = PICTURE.h / SCENE.h
+    const across = PICTURE.w / k
+    g.translate(PICTURE.x, PICTURE.y)
+    g.scale(k, k)
+    g.translate((across - SCENE.w) / 2, 0)
+    street(g, info.kind, seeded(SKILL_KEYS.indexOf(picture) * 13 + 5), -(across - SCENE.w) / 2, across)
+    PICTURES[picture](g)
+  }
   g.restore()
   // Its frame, cut like the card's.
   const rim = g.createLinearGradient(PICTURE.x, PICTURE.y, PICTURE.x + PICTURE.w * 0.4, PICTURE.y + PICTURE.h)
@@ -1564,10 +1605,12 @@ export function paintTile(g: G, skill: SkillKey, size: number) {
   g.save()
   rounded(g, 0.5, 0.5, size - 1, size - 1, r)
   g.clip()
-  g.scale(k, k)
-  g.translate((SCENE.h - SCENE.w) / 2, 0)
-  street(g, info.kind, seeded(SKILL_KEYS.indexOf(skill) * 13 + 5), 0, SCENE.w)
-  PICTURES[skill](g)
+  if (!photo(g, skill, 0, 0, size, size)) {
+    g.scale(k, k)
+    g.translate((SCENE.h - SCENE.w) / 2, 0)
+    street(g, info.kind, seeded(SKILL_KEYS.indexOf(skill) * 13 + 5), 0, SCENE.w)
+    PICTURES[skill](g)
+  }
   g.restore()
   bevel(g, 0, 0, size, size, r, rim, mix(ink, '#ffffff', 0.4), mix(ink, '#000000', 0.3))
   g.restore()
@@ -1579,6 +1622,8 @@ export const PICTURE_ON_CARD = { x: PICTURE.x + PICTURE.w / 2 - CARD_W / 2, y: P
 /** The minions, in the order of SKILL_KEYS: each one's picture alone, its scene filling the canvas (the layers after SKILL_FACES). */
 export const MINIONS = SKILL_KEYS.filter((k) => SKILLS[k].kind === 'minion')
 export const MINION_ART = MINIONS.map((skill) => (g: G, w: number, h: number) => {
+  // (As the scene is: the layer is the scene's own shape, stretched.)
+  if (photo(g, skill, 0, 0, w, h, SCENE.w / SCENE.h)) return
   g.save()
   g.scale(w / SCENE.w, h / SCENE.h)
   street(g, SKILLS[skill].kind, seeded(SKILL_KEYS.indexOf(skill) * 13 + 5), 0, SCENE.w)

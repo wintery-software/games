@@ -4,9 +4,9 @@ import '@/styles/global.css'
 
 // The menus' scenes drawn live, for filming (components/FilmStage.tsx): built on the dev server only.
 export function getStaticPaths() {
-  return import.meta.env.DEV ? [{ params: { scene: 'pool' } }, { params: { scene: 'blackjack' } }, { params: { scene: 'doudizhu' } }] : []
+  return import.meta.env.DEV ? [{ params: { scene: 'pool' } }, { params: { scene: 'blackjack' } }, { params: { scene: 'doudizhu' } }, { params: { scene: 'anycube' } }] : []
 }
-const { scene } = Astro.params as { scene: 'pool' | 'blackjack' | 'doudizhu' }
+const { scene } = Astro.params as { scene: 'pool' | 'blackjack' | 'doudizhu' | 'anycube' }
 ---
 
 <!doctype html>

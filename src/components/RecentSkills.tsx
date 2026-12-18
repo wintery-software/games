@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent, type Ref } from 'react'
 
 import { still, useSettle } from '@/components/useSettle'
-import { paintTile } from '@/cards/gandengyan/art'
+import { paintTile, photosLoaded } from '@/cards/gandengyan/art'
 import { RECENT, type Recent } from '@/cards/gandengyan/game'
 import { SKILLS } from '@/cards/gandengyan/skills'
 import { framesOf, restOf, settling, type State } from '@/shared/motion'
@@ -35,6 +35,8 @@ function Tile({ of, at, size, isRow, from, onGone, nameOf, onHold, onMove, onLet
     const c = art.current!
     c.width = c.height = DRAWN
     paintTile(c.getContext('2d')!, of.skill, DRAWN)
+    // (Again once its picture has come.)
+    void photosLoaded().then(() => c.isConnected && paintTile(c.getContext('2d')!, of.skill, DRAWN))
     if (still()) return
     const b = place.current!.parentElement!.getBoundingClientRect()
     const rest = { x: b.x + size / 2, y: b.y + size / 2, w: size, h: size }

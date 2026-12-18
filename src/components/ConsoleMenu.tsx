@@ -32,8 +32,8 @@ export type Entry = {
   /** The tile's own colour behind its icon (a class). */
   tile: string;
   scene: Scene;
-  /** The large button: what it says and opens. */
-  start: { label: string; href: string };
+  /** The large button: what it says and opens (`isLocked`: not yet open to the player). */
+  start: { label: string; href: string; isLocked?: boolean };
   /** A line under the name, if it needs one. */
   note?: string;
   activities: Activity[];
@@ -162,7 +162,7 @@ export default function ConsoleMenu({
               </button>
               {on && (
                 <span
-                  key={entry.id}
+                  key={`${entry.id}-name`}
                   className="tile-name text-[17px] font-semibold tracking-[-0.01em]"
                 >
                   {entry.name}
@@ -203,6 +203,7 @@ export default function ConsoleMenu({
               material="tinted"
               data-nav
               onClick={() => open(entry.start.href, tileIcon.current)}
+              disabled={entry.start.isLocked}
               className={`min-w-[160px] ${ACCENT}`}
             >
               {entry.start.label}

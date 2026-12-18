@@ -16,6 +16,7 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   '/': { title: 'Games', color: '#040303' },
   '/billiards/': { title: '台球 · Games', name: '台球', parent: '/', color: '#040303' },
   '/cards/': { title: '棋牌 · Games', name: '棋牌', parent: '/', color: '#040303' },
+  '/puzzles/': { title: '解谜 · Games', name: '解谜', parent: '/', color: '#040303' },
   // (Its bar holds the two players in the middle instead.)
   '/billiards/eight-ball/': { title: '中式八球 · Games', parent: '/billiards/', game: true, color: '#040303' },
   // The card room's wall.
@@ -24,6 +25,19 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   '/cards/gandengyan/': { title: '干瞪眼 · Games', name: '干瞪眼', parent: '/cards/', game: true, color: '#040303' },
   // On the dev server only (CardRoomMenu.tsx).
   '/cards/gandengyan/manager/': { title: '卡牌管理器 · Games', name: '卡牌管理器', parent: '/cards/', color: '#040303' },
+  // (Their bars hold the level in the middle instead.)
+  '/puzzles/anycube/mirage/': { title: 'Anycube Mirage · Games', parent: '/puzzles/', game: true, color: '#040303' },
+  '/puzzles/anycube/': { title: 'Anycube · Games', parent: '/puzzles/', game: true, color: '#040303' },
+  // A level made from a seed, here.
+  '/puzzles/anycube/random/': { title: '随机世界线 · Games', parent: '/puzzles/', game: true, color: '#040303' },
+  // Anycube's workshop: the levels players publish, the editor, and one of them played.
+  '/puzzles/anycube/workshop/': { title: '创意工坊 · Games', parent: '/puzzles/', game: true, color: '#040303' },
+  '/puzzles/anycube/workshop/edit/': { title: '关卡编辑器 · Games', parent: '/puzzles/anycube/workshop/', game: true, color: '#040303' },
+  '/puzzles/anycube/workshop/play/': { title: '创意工坊 · Games', parent: '/puzzles/anycube/workshop/', game: true, color: '#040303' },
+  // (A draft tried from the editor: back to it.)
+  '/puzzles/anycube/workshop/edit/play/': { title: '关卡编辑器 · Games', parent: '/puzzles/anycube/workshop/edit/', game: true, color: '#040303' },
+  // (A draft about to be published, its ways played over: back to it.)
+  '/puzzles/anycube/workshop/edit/publish/': { title: '关卡编辑器 · Games', parent: '/puzzles/anycube/workshop/edit/', game: true, color: '#040303' },
 }
 
 /** The screen's path for a path written with or without its last slash, or null if it is none of the site's. */

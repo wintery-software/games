@@ -12,7 +12,7 @@ Every film in `src/cards/gandengyan/films` is made here, from nothing: no bought
 | 冻住时的冷雾 (冰霜新星, 循环) | `chill.py` | `chill.blend` | `python3 vfx/gandengyan/film.py chill --crf 20` |
 | 全桌冰爆 (绝对零度) | `zero.py` | `zero.blend` | `python3 vfx/gandengyan/film.py zero --samples 32 --crf 28` |
 | 烧掉的牌 (献祭, 清道夫, 凡是弃置的手牌: 手里的、平放的各一段) | `burn.py` | `burn.blend` | `python3 vfx/gandengyan/film.py burn --crf 22` |
-| 电弧 (过载, 奥术爆破: 桌面上的) | `arc.py` | `arc.blend` | `python3 vfx/gandengyan/film.py arc` |
+| 电弧 (过载, 电磁脉冲: 桌面上的) | `arc.py` | `arc.blend` | `python3 vfx/gandengyan/film.py arc` |
 | 闪电 (两点之间) | `bolt.py` | `bolt.blend` | `python3 vfx/gandengyan/film.py bolt` |
 | 爆炸 (炸弹, 自爆机甲, 末日审判的陨石砸落) | `blast.py` | `blast.blend` | `python3 vfx/gandengyan/film.py blast --only build,dress,render,pack --samples 32 --crf 20` |
 | 诅咒 (各诅咒: 烧进桌布的符印) | `curse.py` | `curse.blend` | `python3 vfx/gandengyan/film.py curse --only build,dress,render,pack --samples 32 --crf 25` |
@@ -26,6 +26,7 @@ Every film in `src/cards/gandengyan/films` is made here, from nothing: no bought
 | 飞行中的火与烟 (循环) | `trail.py` | `trail.blend` | `python3 vfx/gandengyan/film.py trail --only build,dress,render,pack --samples 32 --crf 20` |
 | 陨石 (末日审判, 循环) | `meteor.py` | `meteor.blend` | `python3 vfx/gandengyan/film.py meteor --only build,dress,render,pack --samples 40 --crf 22` |
 | 悖论之书 (各悖论, 万象悖论) | `paradox.py` | `paradox.blend` | `python3 vfx/gandengyan/film.py paradox` |
+| 深渊领主现身 (召唤物出场: 从六边形里升起、挥火把、沉回) | `summon-abyssLord.py`, `summon.py` | `summon-abyssLord.blend` | `python3 vfx/gandengyan/film.py summon-abyssLord --samples 40 --crf 20` |
 
 - Made with Blender 5.3 on Windows, started from WSL: Mantaflow simulates the air of the tornado, the dust, the burning cards and the cold fog; the fire and smoke of the rest are worked out
   by the scenes themselves, as noise carried along. Cycles renders it all. What the scenes of the casts share is in `scene.py`.
@@ -37,4 +38,6 @@ Every film in `src/cards/gandengyan/films` is made here, from nothing: no bought
 - A film is H.264 at 60 pictures a second, played by the game through WebCodecs (`src/cards/gandengyan/film.ts`).
 - The pages of the book, how they bend, fall and lie on one another, and each grain of sand, the ice's growth, its ferns of frost and its pieces are worked out by the scripts themselves.
   The writing on the pages and the four marks were set with `paradox-pages.mjs`.
+- A summon's minion is the one on its card: MakeHuman's body (CC0), shaped by its targets and moved by its own bones (`summon.py`), and
+  Poly Haven's scans (CC0), both read from `wintery-vfx-bake\art\assets` in the Windows user's folder. Its torch's fire is Mantaflow's.
 - The letters of 陷阱！ are Reggae One by the Reggae Project Authors, SIL Open Font License 1.1: `fonts/`. Every other shape is made by the scripts.

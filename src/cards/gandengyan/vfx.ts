@@ -25,4 +25,11 @@ export type Vfx = {
   power: 1 | 2 | 3
   /** What the room stages, from the card's source to where it lands. */
   story: string
+  /** A minion's: it is seen to come up out of its token as its effect goes off, before the effect (summon.ts). */
+  summon?: Summon
 }
+
+/** The minions that are seen coming up (summon.ts). */
+export type Summon = 'abyssLord'
+/** How long after it starts to come up a summon's effect starts (ms): as it goes back down into its token. */
+export const SUMMON_LEAD_MS: Record<Summon, number> = { abyssLord: 1400 }
