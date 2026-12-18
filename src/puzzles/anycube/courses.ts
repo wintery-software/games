@@ -28,6 +28,8 @@ export type Course = {
   back: string
   /** The folder its levels' break-ups are baked into (public/models/anycube/…), or none. */
   baked: string | null
+  /** Called as level `i` is passed in `moves` moves (before the next comes in). */
+  onPassed?: (i: number, moves: number) => void
 }
 
 const WORLD = Object.fromEntries(WORLDS.map((w, i) => [w.name, i])) as Record<string, number>
