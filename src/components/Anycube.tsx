@@ -488,14 +488,19 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
   )
   // (A workshop level, a set of one kept nowhere, goes by its own name.)
   const place = course.key === null ? course.name : `${worldIn(course, level).name} · 世界线 ${level + 1}`
+  // (A long name cut short: upright, within the bar's middle; held sideways, set upright in the column, as wide as its buttons.)
   const where = (
-    <GlassCard className="pointer-events-none flex h-10 items-center gap-2 rounded-full px-4 text-[15px] font-semibold whitespace-nowrap" aria-live="polite">
-      <span>{place}</span>
+    <GlassCard className="pointer-events-none flex h-10 max-w-[50vw] items-center gap-2 rounded-full px-4 text-[15px] font-semibold whitespace-nowrap" aria-live="polite">
+      <span className="truncate">{place}</span>
     </GlassCard>
   )
   const whereSideways = (
     <GlassCard className="pointer-events-none flex flex-col items-center gap-0.5 rounded-[24px] px-2 py-2 text-[15px] font-semibold" aria-label={place}>
-      <span className="tabular-nums">{course.key === null ? course.name : level + 1}</span>
+      {course.key === null ? (
+        <span className="max-h-[40vh] w-8 truncate text-center leading-8 [text-orientation:upright] [writing-mode:vertical-rl]">{course.name}</span>
+      ) : (
+        <span className="tabular-nums">{level + 1}</span>
+      )}
     </GlassCard>
   )
 
