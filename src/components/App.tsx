@@ -35,6 +35,7 @@ const GAMES = {
   '/billiards/eight-ball/': () => import('@/components/EightBall'),
   '/cards/blackjack/': () => import('@/components/Blackjack'),
   '/cards/doudizhu/': () => import('@/components/Doudizhu'),
+  '/puzzles/anycube/mirage/': () => import('@/components/AnycubeMirage'),
   '/puzzles/anycube/': () => import('@/components/Anycube'),
 }
 
@@ -46,6 +47,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/billiards/eight-ball/': lazy(GAMES['/billiards/eight-ball/']),
   '/cards/blackjack/': lazy(GAMES['/cards/blackjack/']),
   '/cards/doudizhu/': lazy(GAMES['/cards/doudizhu/']),
+  '/puzzles/anycube/mirage/': lazy(GAMES['/puzzles/anycube/mirage/']),
   '/puzzles/anycube/': lazy(GAMES['/puzzles/anycube/']),
 }
 

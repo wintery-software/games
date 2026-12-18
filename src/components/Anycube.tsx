@@ -12,16 +12,18 @@ import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
 import { GlassButton, GlassCard } from '@/components/liquid-glass'
 import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group'
 import { GlassMenuItem } from '@/components/liquid-glass/glass-menu'
+import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
 import { go } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { HINT_ITEM, HINT_PACKS, HINT_PRICE } from '@/puzzles/anycube/hint'
-import { type Lesson, forgetLessons, learned, lessonsAgain, lessonsFor, TURN_LEVEL } from '@/puzzles/anycube/lessons'
-import { LEVELS, loadProgress, passed, reached } from '@/puzzles/anycube/levels'
+import { ANYCUBE, type Course, chapterOf, worldIn } from '@/puzzles/anycube/courses'
+import { type Lesson, forgetLessons, learned, lessonsAgain, lessonsFor } from '@/puzzles/anycube/lessons'
+import { loadProgress, passed, reached } from '@/puzzles/anycube/levels'
 import { setSound } from '@/puzzles/anycube/sound'
 import type { Stage } from '@/puzzles/anycube/stage'
 import { anycubeTuning } from '@/puzzles/anycube/tuning'
-import { CHAPTER_LEVELS, WORLDS, worldOf } from '@/puzzles/anycube/worlds'
+import { WORLDS } from '@/puzzles/anycube/worlds'
 import type { DevConfig } from '@/shared/tunable'
 
 // anycube: a head slid across a board of columns into a black hole (puzzles/anycube/game.ts). A stroke across the
@@ -48,17 +50,19 @@ const KEYS: Record<string, [number, number]> = {
 
 const DEV_CONFIG: DevConfig = { tunables: [anycubeTuning] }
 
-/** The level to begin on: the first asked for (?level=1), or on from where the player was. */
-function startLevel() {
-  const p = loadProgress()
+/** The level of `c` to begin on: the first asked for (?level=1), or on from where the player was. */
+function startLevel(c: Course) {
+  const p = loadProgress(c)
   const asked = Number(new URLSearchParams(location.search).get('level'))
   return asked >= 1 ? Math.min(p.open, asked) - 1 : p.at
 }
 
-export default function Anycube() {
+/** `course`: the set of levels played (courses.ts), the same all the while: anycube's own, Anycube Mirage, or one made elsewhere. */
+export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
+  const levels = course.levels
   const stage = useRef<Stage | null>(null)
   // Where the player last was: the last level open to them. (A game is made only in the browser: App.tsx.)
-  const [level, setLevel] = useState(startLevel)
+  const [level, setLevel] = useState(() => startLevel(course))
   const [picking, setPicking] = useState(() => new URLSearchParams(location.search).has('pick'))
   /** What this level brings in, still to be shown, one card at a time. */
   const [lessons, setLessons] = useState<Lesson[]>([])
@@ -97,15 +101,15 @@ export default function Anycube() {
 
   const onReady = useCallback((s: Stage) => {
     stage.current = s
-    s.setLevel(LEVELS[now.current.level], now.current.level)
+    s.setLevel(levels[now.current.level], now.current.level)
   }, [])
 
   const onBegin = useCallback(() => {
-    reached(now.current.level)
-    const seconds = LEVELS[now.current.level].seconds
+    reached(now.current.level, course)
+    const seconds = levels[now.current.level].seconds
     // (Not while a level is being chosen: the clock starts once the choice is made, or given up.)
     // (What it brings in shown once it is in, the way in not covered; the clock waits for it.)
-    const fresh = pickingNow.current ? [] : lessonsFor(LEVELS, now.current.level)
+    const fresh = pickingNow.current ? [] : lessonsFor(course, now.current.level)
     if (fresh.length) setLessons(fresh)
     deadline.current = seconds && !heldNow.current && !fresh.length ? performance.now() + seconds * 1000 : null
   }, [])
@@ -114,12 +118,12 @@ export default function Anycube() {
     if (!won) return
     // Passed: on to the next level, or after the last back to the puzzles.
     const i = now.current.level
-    passed(loadProgress(), i, moves)
+    passed(loadProgress(course), i, moves, course)
     deadline.current = null
     paused.current = null
-    if (i + 1 >= LEVELS.length) return go('/puzzles/')
+    if (i + 1 >= levels.length) return go(course.back)
     setLevel(i + 1)
-    stage.current?.setLevel(LEVELS[i + 1], i + 1)
+    stage.current?.setLevel(levels[i + 1], i + 1)
   }, [])
 
   // A timed level's clock, not shown: the lava welling up and the black hole hungrier as it runs, and at none the lava over all.
@@ -128,7 +132,7 @@ export default function Anycube() {
     const loop = () => {
       raf = requestAnimationFrame(loop)
       const end = deadline.current
-      const seconds = LEVELS[now.current.level].seconds
+      const seconds = levels[now.current.level].seconds
       if (end === null || !seconds) return
       const ms = end - performance.now()
       stage.current?.setUrgency(1 - Math.max(0, ms) / (seconds * 1000))
@@ -148,7 +152,7 @@ export default function Anycube() {
     now.current.level = i
     deadline.current = null
     paused.current = null
-    stage.current?.setLevel(LEVELS[i], i)
+    stage.current?.setLevel(levels[i], i)
   }
   /** The card in front shown: the next, or the clock started (or going on) once none is left. */
   const nextLesson = () => {
@@ -161,7 +165,7 @@ export default function Anycube() {
       paused.current = null
       return
     }
-    const seconds = LEVELS[now.current.level].seconds
+    const seconds = levels[now.current.level].seconds
     if (seconds && deadline.current === null) deadline.current = performance.now() + seconds * 1000
   }
   /** The level's clock stopped (while something from the settings is up). */
@@ -177,7 +181,7 @@ export default function Anycube() {
     setLessons(shown)
   }
   /** The settings' 查看教学: this level's lessons again. */
-  const showLessons = () => teach(lessonsAgain(LEVELS, now.current.level))
+  const showLessons = () => teach(lessonsAgain(course, now.current.level))
   const lesson = lessons[0]
   const teacher = (
     <GlassDialog open={!!lesson && !picking} onOpenChange={(on) => !on && nextLesson()}>
@@ -195,33 +199,42 @@ export default function Anycube() {
       </GlassDialogContent>
     </GlassDialog>
   )
-  const open = loadProgress().open
+  const open = loadProgress(course).open
+  // The world the picker shows: the level's own, until another is chosen.
+  const [shown, setShown] = useState<number | null>(null)
+  const chapter = shown ?? chapterOf(course, level).chapter
+  const chapterFrom = course.chapters.slice(0, chapter).reduce((n, ch) => n + ch.count, 0)
   const picker = (
     <GlassDialog
       open={picking}
       onOpenChange={(on) => {
         setPicking(on)
+        setShown(null)
         if (on) return
         // Given up: the level behind it goes on, after what it brings in, its clock started.
-        const fresh = lessonsFor(LEVELS, now.current.level)
+        const fresh = lessonsFor(course, now.current.level)
         setLessons(fresh)
-        const seconds = LEVELS[now.current.level].seconds
+        const seconds = levels[now.current.level].seconds
         if (!fresh.length && seconds && deadline.current === null) deadline.current = performance.now() + seconds * 1000
       }}
     >
       <GlassDialogContent className="w-[min(92vw,360px)] landscape-phone:w-[min(92vw,620px)]">
         <GlassDialogTitle>选择世界线</GlassDialogTitle>
-        {/* Held sideways, the chapters in two columns: all of them within the screen's height. */}
-        <div className="mt-3 grid grid-cols-1 gap-2 landscape-phone:grid-cols-2 landscape-phone:gap-x-6">
-          {WORLDS.map((w, c) => (
-            <div key={w.name} className="flex items-center gap-2">
-              <span className="w-10 shrink-0 text-[15px] font-semibold">{w.name}</span>
-              {Array.from({ length: CHAPTER_LEVELS }, (_, k) => c * CHAPTER_LEVELS + k).map((i) => (
-                <GlassButton key={i} size="md" material="clear" className="w-10 !px-0 tabular-nums" disabled={i >= open} aria-label={`世界线 ${i + 1}`} onClick={() => pick(i)}>
-                  {String(i + 1)}
-                </GlassButton>
-              ))}
-            </div>
+        {course.chapters.length > 1 && (
+          <GlassSelect
+            label="世界"
+            className="mt-3 w-full [&>:first-child]:sr-only"
+            options={course.chapters.map((ch, c) => ({ value: String(c), label: WORLDS[ch.world].name }))}
+            value={String(chapter)}
+            onValueChange={(v) => v && setShown(Number(v))}
+          />
+        )}
+        {/* The world's levels, five a row (held sideways, ten). */}
+        <div className="mt-3 grid grid-cols-5 justify-items-center gap-2 landscape-phone:grid-cols-10">
+          {Array.from({ length: course.chapters[chapter].count }, (_, k) => chapterFrom + k).map((i) => (
+            <GlassButton key={i} size="md" material="clear" className="w-10 !px-0 tabular-nums" disabled={i >= open} aria-label={`世界线 ${i + 1}`} onClick={() => pick(i)}>
+              {String(i + 1)}
+            </GlassButton>
           ))}
         </div>
       </GlassDialogContent>
@@ -237,8 +250,8 @@ export default function Anycube() {
       const way = KEYS[e.code]
       if (way) s.stroke(way[0], way[1])
       else if (e.code === 'KeyR') s.restart()
-      else if (e.code === 'KeyQ' && now.current.level >= TURN_LEVEL) s.turn(-1)
-      else if (e.code === 'KeyE' && now.current.level >= TURN_LEVEL) s.turn(1)
+      else if (e.code === 'KeyQ' && now.current.level >= course.turnFrom) s.turn(-1)
+      else if (e.code === 'KeyE' && now.current.level >= course.turnFrom) s.turn(1)
       else return
       e.preventDefault()
     }
@@ -466,7 +479,7 @@ export default function Anycube() {
       </GlassDialogContent>
     </GlassDialog>
   )
-  const world = worldOf(level).name
+  const world = worldIn(course, level).name
   const where = (
     <GlassCard className="pointer-events-none flex h-10 items-center gap-2 rounded-full px-4 text-[15px] font-semibold whitespace-nowrap" aria-live="polite">
       <span>{`${world} · 世界线 ${level + 1}`}</span>
@@ -487,8 +500,8 @@ export default function Anycube() {
       topRight={{ upright: restart, sideways: restart }}
       // (A bar of its own to stroke, the player asked: a stroke anywhere along the foot was too easily made by mistake.)
       // (No turning before the level that teaches it.)
-      bottom={level >= TURN_LEVEL ? { upright: spinBar, sideways: spinBar } : undefined}
-      bottomLeft={level >= TURN_LEVEL ? { upright: home, sideways: home } : undefined}
+      bottom={level >= course.turnFrom ? { upright: spinBar, sideways: spinBar } : undefined}
+      bottomLeft={level >= course.turnFrom ? { upright: home, sideways: home } : undefined}
       bottomRight={{ upright: hintButton, sideways: hintButton }}
       menu={
         <>
@@ -512,7 +525,7 @@ export default function Anycube() {
             value="forgetLessons"
             onSelect={() => {
               forgetLessons()
-              teach(lessonsFor(LEVELS, now.current.level))
+              teach(lessonsFor(course, now.current.level))
             }}
           >
             重置教学
@@ -521,7 +534,7 @@ export default function Anycube() {
       }
     >
       <div className="relative h-dvh overflow-hidden bg-black">
-        <AnycubeCanvas onReady={onReady} onRest={onRest} onBegin={onBegin} insets={insets} label="anycube" paused={!!lesson && !picking} />
+        <AnycubeCanvas onReady={onReady} onRest={onRest} onBegin={onBegin} insets={insets} label={course.name} paused={!!lesson && !picking} />
         {hint && <AnycubeHint hint={hint} stage={stage} insets={insets} onOver={() => setHint(null)} />}
       </div>
       {picker}
