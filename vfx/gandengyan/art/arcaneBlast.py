@@ -1,4 +1,4 @@
-"""奥术爆破: a mage throws out a ring of arcane fire, violet and blue; the people round them are thrown away by it."""
+"""电磁脉冲: a mage throws out a ring of arcane fire, violet and blue; the people round them are thrown away by it."""
 import math
 
 import numpy as np

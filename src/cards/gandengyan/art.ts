@@ -720,7 +720,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     bean(g, 22, 25, 11, '#f472b6', { eyes: 'shades', left: -70, right: -70, legs: true })
     speed(g, 16, 18, 5, -50, '#e0f2fe')
   },
-  // 奥术爆破: a mage throws out a ring of arcane fire; small beans tumble away.
+  // 电磁脉冲: a mage throws out a ring of arcane fire; small beans tumble away.
   arcaneBlast(g) {
     glow(g, 21.5, 20, 18, '#8b5cf6', 0.55)
     arc(g, 21.5, 20, 13, 0, Math.PI * 2, 1.2, ARCANE)

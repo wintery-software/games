@@ -12,7 +12,7 @@ Every film in `src/cards/gandengyan/films` is made here, from nothing: no bought
 | 冻住时的冷雾 (冰霜新星, 循环) | `chill.py` | `chill.blend` | `python3 vfx/gandengyan/film.py chill --crf 20` |
 | 全桌冰爆 (绝对零度) | `zero.py` | `zero.blend` | `python3 vfx/gandengyan/film.py zero --samples 32 --crf 28` |
 | 烧掉的牌 (献祭, 清道夫, 凡是弃置的手牌: 手里的、平放的各一段) | `burn.py` | `burn.blend` | `python3 vfx/gandengyan/film.py burn --crf 22` |
-| 电弧 (过载, 奥术爆破: 桌面上的) | `arc.py` | `arc.blend` | `python3 vfx/gandengyan/film.py arc` |
+| 电弧 (过载, 电磁脉冲: 桌面上的) | `arc.py` | `arc.blend` | `python3 vfx/gandengyan/film.py arc` |
 | 闪电 (两点之间) | `bolt.py` | `bolt.blend` | `python3 vfx/gandengyan/film.py bolt` |
 | 爆炸 (炸弹, 自爆机甲, 末日审判的陨石砸落) | `blast.py` | `blast.blend` | `python3 vfx/gandengyan/film.py blast --only build,dress,render,pack --samples 32 --crf 20` |
 | 诅咒 (各诅咒: 烧进桌布的符印) | `curse.py` | `curse.blend` | `python3 vfx/gandengyan/film.py curse --only build,dress,render,pack --samples 32 --crf 25` |
