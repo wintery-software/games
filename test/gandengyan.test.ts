@@ -534,7 +534,7 @@ describe('the secrets', () => {
     expect(t.secrets[0].map((c) => c.skill)).toEqual(['singleCurse'])
   })
 
-  test('人头诅咒 and 连号诅咒: on any other player', () => {
+  test('人脸识别 and 连号诅咒: on any other player', () => {
     const t = tableOf(['3 4 5 9', '6 7', '8'], '10 J Q K 10 J')
     withSecret(t, 2, 'runCurse')
     play(t, 0, '3 4 5')

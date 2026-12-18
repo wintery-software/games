@@ -1172,7 +1172,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
       })
     candle(g, 21.5, GROUND, 5)
   },
-  // 人头诅咒: a crowned skull; the court cards before it torn in two.
+  // 人脸识别: a crowned skull; the court cards before it torn in two.
   royalCurse(g) {
     glow(g, 21.5, 15, 16, '#facc15', 0.3)
     skull(g, 21.5, 15, 7)

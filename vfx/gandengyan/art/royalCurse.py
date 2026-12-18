@@ -1,4 +1,4 @@
-"""人头诅咒: a dead king, dried to the skull under his crown, and the court cards before him torn in two."""
+"""人脸识别: a dead king, dried to the skull under his crown, and the court cards before him torn in two."""
 import math
 
 import numpy as np
