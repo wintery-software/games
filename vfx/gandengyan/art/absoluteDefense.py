@@ -1,4 +1,4 @@
-"""绝对防御: a dome of light over a hooded man in a ruined street; a bomb thrown at it bursts on the dome and does not get in."""
+"""防爆装甲: a dome of light over a hooded man in a ruined street; a bomb thrown at it bursts on the dome and does not get in."""
 import math
 
 import numpy as np

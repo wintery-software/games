@@ -582,7 +582,7 @@ describe('the secrets', () => {
     expect(all.rule.isInverted).toBe(true)
   })
 
-  test('绝对防御: the bomb comes to nothing and is a pass', () => {
+  test('防爆装甲: the bomb comes to nothing and is a pass', () => {
     const t = tableOf(['5 9', '6 6 6 7', '3'], '10 J Q')
     withSecret(t, 2, 'absoluteDefense')
     play(t, 0, '5')

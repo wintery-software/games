@@ -17,10 +17,10 @@ Every film in `src/cards/gandengyan/films` is made here, from nothing: no bought
 | 爆炸 (炸弹, 自爆卡车, 死刑宣告的陨石砸落) | `blast.py` | `blast.blend` | `python3 vfx/gandengyan/film.py blast --only build,dress,render,pack --samples 32 --crf 20` |
 | 诅咒 (各诅咒: 烧进桌布的符印) | `curse.py` | `curse.blend` | `python3 vfx/gandengyan/film.py curse --only build,dress,render,pack --samples 32 --crf 25` |
 | 钟表机芯 (时光倒流) | `clock.py` | `clock.blend` | `python3 vfx/gandengyan/film.py clock --only build,dress,render,pack --samples 32 --crf 25` |
-| 护盾 (铁壁守卫, 绝对防御, 镜像反射) | `ward.py` | `ward.blend` | `python3 vfx/gandengyan/film.py ward --only build,dress,render,pack --samples 32 --crf 20` |
+| 护盾 (铁壁守卫, 防爆装甲, 镜像反射) | `ward.py` | `ward.blend` | `python3 vfx/gandengyan/film.py ward --only build,dress,render,pack --samples 32 --crf 20` |
 | 暗影 (暗影转嫁, 传销组织, 幽影行者) | `murk.py` | `murk.blend` | `python3 vfx/gandengyan/film.py murk --only build,dress,render,pack --samples 32 --crf 26` |
 | 光柱 (移形换位, 回声魔像, 致命狙击) | `shaft.py` | `shaft.blend` | `python3 vfx/gandengyan/film.py shaft --only build,dress,render,pack --samples 32 --crf 20` |
-| 核磁共振 | `eye.py` | `eye.blend` | `python3 vfx/gandengyan/film.py eye --only build,dress,render,pack --samples 32 --crf 20` |
+| 核磁共振 | `scan.py` | `scan.blend` | `python3 vfx/gandengyan/film.py scan --only build,dress,render,pack --samples 32 --crf 20` |
 | 碎裂的规则 (零日漏洞) | `rift.py` | `rift.blend` | `python3 vfx/gandengyan/film.py rift --only build,dress,render,pack --samples 32 --crf 20` |
 | 火环 (深渊领主, 死刑宣告) | `pyre.py` | `pyre.blend` | `python3 vfx/gandengyan/film.py pyre --only build,dress,render,pack --samples 32 --crf 20` |
 | 飞行中的火与烟 (循环) | `trail.py` | `trail.blend` | `python3 vfx/gandengyan/film.py trail --only build,dress,render,pack --samples 32 --crf 20` |

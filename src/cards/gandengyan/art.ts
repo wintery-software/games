@@ -1039,7 +1039,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     glow(g, 21.5, 23.5, 2.6, BLOOD, 0.9)
     disc(g, 21.5, 23.5, 0.7, BLOOD)
   },
-  // 绝对防御: a dome of light over a bean; the bomb thrown at it bounces off.
+  // 防爆装甲: a dome of light over a bean; the bomb thrown at it bounces off.
   absoluteDefense(g) {
     bean(g, 21.5, GROUND, 12, '#4ade80', { eyes: 'shades', left: 50, right: 50 })
     g.beginPath()
