@@ -15,7 +15,7 @@ import { Pill } from '@/components/Pill'
 import { CARD_H, CARD_W } from '@/cards/art'
 import { ALARM_MS, ALARM_PLAIN_MS, LAID_MS, LEAVE_MS, SHOW_MS, type Act, type Show } from '@/cards/gandengyan/acts'
 import { actSound, stepSound } from '@/cards/gandengyan/actSounds'
-import { paintSkill, SKILL_INK } from '@/cards/gandengyan/art'
+import { paintSkill, photosLoaded, SKILL_INK } from '@/cards/gandengyan/art'
 import trapAlarm from '@/cards/gandengyan/trap.webp?url'
 import type { Snap, TableEvent } from '@/cards/gandengyan/game'
 import { linkOf, newsOf, type News, type NewsTone, type SkillLink } from '@/cards/gandengyan/news'
@@ -75,8 +75,17 @@ export function SkillFace({ skill, width }: { skill: SkillKey; width: number }) 
     const ratio = devicePixelRatio || 1
     c.width = Math.round(width * ratio)
     c.height = Math.round(height * ratio)
-    const g = c.getContext('2d')
-    if (g) paintSkill(g, skill, c.width, c.height)
+    const paint = () => {
+      const g = c.getContext('2d')
+      if (g) paintSkill(g, skill, c.width, c.height)
+    }
+    paint()
+    // (Again once its picture has come.)
+    let live = true
+    void photosLoaded().then(() => live && paint())
+    return () => {
+      live = false
+    }
   }, [skill, width, height])
   const info = SKILLS[skill]
   return <canvas ref={ref} style={{ width, height }} role="img" aria-label={`${RARITY_NAME[info.rarity]}${SKILL_KIND_NAME[info.kind]} ${info.name}，费用 ${info.cost}：${info.text}`} />

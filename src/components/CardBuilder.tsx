@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/switch'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CARD_H, CARD_W } from '@/cards/art'
-import { paintFace } from '@/cards/gandengyan/art'
+import { paintFace, photosLoaded } from '@/cards/gandengyan/art'
 import {
   COUNTED, isRule, TEST_NAME, TIMING_NAME, VERB_NAME, WHO_NAME,
   type Condition, type Test, type Timing, type Verb, type Who,
@@ -160,6 +160,7 @@ export function Face({ design }: { design: Design }) {
     const ro = new ResizeObserver(() => drawSoon(draw))
     ro.observe(c)
     if (document.fonts.status !== 'loaded') void document.fonts.ready.then(() => c.isConnected && drawSoon(draw))
+    void photosLoaded().then(() => c.isConnected && drawSoon(draw))
     return () => {
       ro.disconnect()
       faces.delete(draw)

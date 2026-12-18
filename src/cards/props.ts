@@ -204,7 +204,8 @@ export class FaceLayers {
   /** A game's own faces, in the layers after the back's (see layerOfExtra). */
   private readonly extra: FacePainter[]
 
-  constructor(gl: THREE.WebGLRenderer, extra: FacePainter[] = []) {
+  /** `extraLoaded`: when the game's own faces' pictures have come, those already painted are painted again. */
+  constructor(gl: THREE.WebGLRenderer, extra: FacePainter[] = [], extraLoaded?: Promise<unknown>) {
     const [w, h] = CARD_PX
     this.gl = gl
     this.extra = extra
@@ -227,6 +228,9 @@ export class FaceLayers {
     void courtsLoaded().then(() => {
       for (const i of this.early) this.paint(i)
       this.early.clear()
+    })
+    void extraLoaded?.then(() => {
+      for (const i of [...this.painted]) if (i > BACK_LAYER) this.paint(i)
     })
   }
 

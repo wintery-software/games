@@ -65,6 +65,11 @@ export function buildSquareTable() {
       sheenRoughness: 0.65,
       sheenColor: new THREE.Color('#2f7d5a'),
       specularIntensity: 0.2,
+      // (A little farther from the lens than it is, in the depth buffer alone: what lies on it a fraction of a millimetre
+      // up is in front of it on any graphics card, however coarse its depth.)
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 4,
     }),
   )
   felt.receiveShadow = true
