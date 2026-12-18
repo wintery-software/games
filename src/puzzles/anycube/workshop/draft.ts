@@ -71,12 +71,12 @@ export function place(d: Draft, i: number, what: 'start' | 'exit'): Draft {
   return touched(d, { cells, [what]: i, ...(other === i ? { [what === 'start' ? 'exit' : 'start']: null } : {}) })
 }
 
-/** The board as a Level, to be played: the rows and columns from the first with a column to the last. */
-export function toLevel(d: Draft): Level {
+/** The board as a Level, to be played: the rows and columns from the first with a column to the last (`whole`: all of them). */
+export function toLevel(d: Draft, whole = false): Level {
   const xs: number[] = []
   const zs: number[] = []
   d.cells.forEach((c, i) => c.h >= 0 && (xs.push(i % SIZE), zs.push(Math.floor(i / SIZE))))
-  const [x0, x1, z0, z1] = xs.length ? [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] : [0, 0, 0, 0]
+  const [x0, x1, z0, z1] = whole ? [0, SIZE - 1, 0, SIZE - 1] : xs.length ? [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] : [0, 0, 0, 0]
   const rows: string[] = []
   const tiles: string[] = []
   for (let z = z0; z <= z1; z++) {
@@ -147,7 +147,8 @@ export function wins(level: Level, way: unknown): boolean {
 
 /**
  * The board as it is to be seen while it is edited, as a Level, whatever is still missing: with no start or no exit
- * one put on a column (the first, or the last), a portal without its other end left plain. Null with no column.
+ * one put on a column (the first, or the last), a portal without its other end left plain; all eight rows and columns,
+ * so each column stands where its cell is on the grid. Null with no column.
  */
 export function previewLevel(d: Draft): Level | null {
   const columns = d.cells.flatMap((c, i) => (c.h >= 0 ? [i] : []))
@@ -155,7 +156,7 @@ export function previewLevel(d: Draft): Level | null {
   const cells = d.cells.map((c) => ((c.t === 'a' || c.t === 'b') && d.cells.filter((o) => o.h >= 0 && o.t === c.t).length !== 2 ? { ...c, t: '.' as TileChar } : c))
   const start = d.start ?? columns.find((i) => i !== d.exit) ?? columns[0]
   const exit = d.exit ?? [...columns].reverse().find((i) => i !== start) ?? start
-  return toLevel({ ...d, cells, start, exit })
+  return toLevel({ ...d, cells, start, exit }, true)
 }
 
 /** How many worlds there are (WORLDS, worlds.ts: not read here, for the Worker reads this, and not the worlds' looks). */

@@ -527,6 +527,8 @@ export class Stage {
   /** How many mm of the board a CSS px shows (the board fitted whole, whichever way it is turned). */
   private mmPerPx = 1
   private corners: THREE.Vector3[] = []
+  /** Shown as the editor's preview (showLevel): from which quarter, and its whole ground framed. */
+  private preview: { quarter: -1 | 0 | 1; whole: boolean } | null = null
   private middle = new THREE.Vector3()
   private zoom = 1
   /** Where the camera closes in on (in its own plane: mm across, mm up), and how far (0: on the board's middle). */
@@ -767,14 +769,19 @@ export class Stage {
 
   /** Sets out `level` (level `index`'s world), coming in: the columns rise into place, the black hole opens, the head drops in. */
   setLevel(level: Level, index = 0) {
+    this.preview = null
     this.level = level
     this.makeWorld(worldFor(level, index))
     void this.readyBreakup(level, index)
     this.begin()
   }
 
-  /** Sets out `level` (level `index`'s world) at once, as it stands, the head on its start: the workshop's board, as it is edited. */
-  showLevel(level: Level, index = 0) {
+  /**
+   * Sets out `level` (level `index`'s world) at once, as it stands, the head on its start: the workshop's board, as it
+   * is edited. `preview`: seen from that quarter round (its grid's way), its whole ground framed, not only its columns.
+   */
+  showLevel(level: Level, index = 0, preview: { quarter: -1 | 0 | 1; whole: boolean } | null = null) {
+    this.preview = preview
     this.level = level
     this.makeWorld(WORLDS[Math.min(WORLDS.length - 1, Math.floor(index / 5))])
     void this.readyBreakup(level, index)
@@ -788,9 +795,11 @@ export class Stage {
     const b = readLevel(level)
     this.board = b
     // (Each level, and each go at it, seen from the same corner: view 0.)
-    this.state = START_STATE
-    this.quarter = 0
-    this.yawNow = 0
+    // (The editor's preview from the view its grid is drawn as: showLevel.)
+    const q = this.preview?.quarter ?? 0
+    this.state = q ? turned(START_STATE, q) : START_STATE
+    this.quarter = q
+    this.yawNow = q * 90
     this.turning = null
     this.moves = 0
     this.won = false
@@ -942,6 +951,12 @@ export class Stage {
     }
     // (The hole's eight corners: its top too, which stands over the exit's.)
     for (const dy of [-1, 1]) for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.corners.push(this.hole.position.clone().add(new THREE.Vector3((dx * CORE) / 2, (dy * CORE) / 2, (dz * CORE) / 2)))
+    // (The editor's preview: the whole board's ground taken in, the same however many columns are on it.)
+    if (this.preview?.whole)
+      for (const cell of [0, b.w - 1, b.w * (b.d - 1), b.w * b.d - 1]) {
+        const t = this.columnTop(cell, 0)
+        for (const y of [hi, -CELL]) for (const [dx, dz] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) this.corners.push(new THREE.Vector3(t.x + (dx * CELL) / 2, y, t.z + (dz * CELL) / 2))
+      }
     this.middle.set(0, (hi - CELL) / 2, 0)
   }
 

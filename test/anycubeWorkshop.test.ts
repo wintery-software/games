@@ -55,7 +55,9 @@ describe('a draft', () => {
   test('is seen while it is edited even with no start, no exit or a lone portal', () => {
     let d = setCell(newDraft('x', '1'), at(3, 3), { h: 0, t: 'a' })
     d = setCell(setCell(d, at(2, 3), { h: -1, t: '.' }), at(5, 3), { h: -1, t: '.' })
-    expect(previewLevel(d)).toEqual({ rows: ['00'], start: [0, 0], exit: [1, 0] })
+    // (All eight rows and columns: each column where its cell is on the grid.)
+    const rows = Array.from({ length: 8 }, (_, z) => (z === 3 ? '...00...' : '........'))
+    expect(previewLevel(d)).toEqual({ rows, start: [3, 3], exit: [4, 3] })
     expect(() => readLevel(previewLevel(d)!)).not.toThrow()
   })
 })
