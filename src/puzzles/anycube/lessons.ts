@@ -87,12 +87,13 @@ export function lessonsAgain(c: Course, i: number): Lesson[] {
 const BASICS = ['move', 'drop', 'turn']
 
 /**
- * The lessons not shown yet of what level `i` of `c` has, and of the basics up to it (all of them, where it does not
- * teach them): so a level opened before those that bring its things in still teaches them first.
+ * The lessons not shown yet of what level `i` of `c` has, and of the basics up to it (none, where the set knows
+ * them): so a level opened before those that bring its things in still teaches them first.
  */
 export function lessonsFor(c: Course, i: number): Lesson[] {
   const shown = taught()
-  const basics = c.isBasicsTaught ? BASICS : before(c, i).flatMap((j) => [...asks(c, j)].filter((k) => BASICS.includes(k)))
+  // (A set that knows the basics, as Anycube Mirage and a workshop level, teaches only its own things.)
+  const basics = c.isBasicsTaught ? [] : before(c, i).flatMap((j) => [...asks(c, j)].filter((k) => BASICS.includes(k)))
   const on = new Set([...asks(c, i), ...basics])
   return LESSONS.filter((l) => on.has(l.key) && !shown.has(l.key))
 }

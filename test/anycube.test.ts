@@ -300,9 +300,11 @@ describe('the lessons', () => {
       for (const k of ['move', 'drop', 'turn']) expect(keys(i), `${i + 1}`).toContain(k)
       if (level.lava) expect(keys(i), `${i + 1}`).toContain('lava')
     })
-    // (Anycube Mirage's are known from anycube: taught again on any of its levels, if they have not been.)
+    // (Anycube Mirage's basics are known from anycube: not taught again; only its own things are.)
     MIRAGE.levels.forEach((_, i) => {
-      for (const k of ['move', 'drop', 'turn', 'seen']) expect(lessonsFor(MIRAGE, i).map((l) => l.key), `Mirage ${i + 1}`).toContain(k)
+      const keys = lessonsFor(MIRAGE, i).map((l) => l.key)
+      expect(keys, `Mirage ${i + 1}`).toContain('seen')
+      for (const k of ['move', 'drop', 'turn']) expect(keys, `Mirage ${i + 1}`).not.toContain(k)
     })
   })
 

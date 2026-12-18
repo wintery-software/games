@@ -72,32 +72,34 @@ const ANYCUBE = [
     [11, {}, [['switch', 'brake', 'arrow'], ['portal', 'cracked'], ['brittle', 'spring', 'arrow'], ['switch', 'brittle'], ['portal', 'arrow', 'brake']]],
     [12, {}, [['switch', 'portal', 'spring'], ['cracked', 'arrow', 'brittle'], ['switch', 'cracked', 'brake'], ['portal', 'spring', 'brittle'], ['switch', 'portal', 'arrow']]],
     // 岩浆
-    [10, { lava: [0, 4] }, [['brake'], ['arrow'], ['spring'], ['cracked'], ['arrow', 'brake']]],
-    [12, { lava: [0, 4] }, [['switch'], ['portal'], ['brittle'], ['arrow', 'brake'], ['spring', 'cracked']]],
-    [13, { lava: [0, 5] }, [['switch', 'brake'], ['portal', 'arrow'], ['brittle', 'spring'], ['cracked', 'switch'], ['portal', 'brake']]],
-    [15, { lava: [0, 5] }, [['switch', 'arrow'], ['portal', 'spring'], ['brittle', 'brake', 'arrow'], ['switch', 'portal'], ['cracked', 'spring', 'arrow']]],
+    [9, { rising: true }, [['brake'], ['arrow'], ['spring'], ['cracked'], ['arrow', 'brake']]],
+    [10, { rising: true }, [['switch'], ['portal'], ['brittle'], ['arrow', 'brake'], ['spring', 'cracked']]],
+    [12, { rising: true }, [['switch', 'brake'], ['portal', 'arrow'], ['brittle', 'spring'], ['cracked', 'switch'], ['portal', 'brake']]],
+    [13, { rising: true }, [['switch', 'arrow'], ['portal', 'spring'], ['brittle', 'brake', 'arrow'], ['switch', 'portal'], ['cracked', 'spring', 'arrow']]],
     // 地震
-    [12, { quake: 2 }, [['brake'], ['arrow'], ['cracked'], ['spring'], ['arrow', 'brake']]],
-    [14, { quake: 2 }, [['portal'], ['switch'], ['brittle'], ['arrow', 'brake'], ['cracked', 'spring']]],
-    [16, { quake: 3 }, [['portal', 'arrow'], ['switch', 'brake'], ['brittle', 'arrow'], ['spring', 'portal'], ['cracked', 'brake']]],
-    [17, { quake: 3 }, [['switch', 'portal'], ['arrow', 'spring', 'brake'], ['portal', 'cracked'], ['switch', 'brittle'], ['portal', 'arrow', 'brake']]],
+    [11, { quake: 2 }, [['brake'], ['arrow'], ['cracked'], ['spring'], ['arrow', 'brake']]],
+    [12, { quake: 2 }, [['portal'], ['switch'], ['brittle'], ['arrow', 'brake'], ['cracked', 'spring']]],
+    [14, { quake: 3 }, [['portal', 'arrow'], ['switch', 'brake'], ['brittle', 'arrow'], ['spring', 'portal'], ['cracked', 'brake']]],
+    [15, { quake: 3 }, [['switch', 'portal'], ['arrow', 'spring', 'brake'], ['portal', 'cracked'], ['switch', 'brittle'], ['portal', 'arrow', 'brake']]],
     // 视界: against the clock.
-    [14, { timed: true }, [['arrow', 'brake'], ['portal', 'spring'], ['switch', 'cracked'], { lava: [0, 4], need: ['arrow'] }, { quake: 3, need: ['brake'] }]],
-    [16, { timed: true }, [['switch', 'portal'], ['brittle', 'spring', 'arrow'], { lava: [0, 5], need: ['switch'] }, { quake: 3, need: ['portal'] }, ['cracked', 'arrow', 'brake']]],
-    [18, { timed: true }, [['switch', 'portal', 'brake'], { lava: [0, 5], need: ['portal', 'arrow'] }, { quake: 3, need: ['spring', 'arrow'] }, ['brittle', 'cracked', 'switch'], ['portal', 'spring', 'arrow']]],
-    [20, { timed: true }, [['switch', 'portal', 'arrow'], { quake: 3, need: ['switch', 'brake'] }, { lava: [0, 5], need: ['spring', 'brake'] }, ['portal', 'brittle', 'arrow', 'brake'], ['switch', 'portal', 'spring', 'arrow']]],
+    [13, { timed: true }, [['arrow', 'brake'], ['portal', 'spring'], ['switch', 'cracked'], { rising: true, need: ['arrow'] }, { quake: 3, need: ['brake'] }]],
+    [14, { timed: true }, [['switch', 'portal'], ['brittle', 'spring', 'arrow'], { rising: true, need: ['switch'] }, { quake: 3, need: ['portal'] }, ['cracked', 'arrow', 'brake']]],
+    [16, { timed: true }, [['switch', 'portal', 'brake'], { rising: true, need: ['portal', 'arrow'] }, { quake: 3, need: ['spring', 'arrow'] }, ['brittle', 'cracked', 'switch'], ['portal', 'spring', 'arrow']]],
+    [18, { timed: true }, [['switch', 'portal', 'arrow'], { quake: 3, need: ['switch', 'brake'] }, { rising: true, need: ['spring', 'brake'] }, ['portal', 'brittle', 'arrow', 'brake'], ['switch', 'portal', 'spring', 'arrow']]],
   ]),
 ]
 
 /**
  * Five levels at a time, as [the most fewest moves wanted, the hazards they all have, what each needs (or its own
- * hazards with it)]: each wanting from two fewer to that many, its board the larger and higher the more.
+ * hazards with it)]: each wanting from two fewer to that many, its board the larger and higher the more. Rising lava
+ * (`rising`) rises over the floor once most of the moves wanted are made, on a board a step higher.
  */
 function groups(list) {
   return list.flatMap(([most, all, needs]) =>
     needs.map((n) => {
-      const own = Array.isArray(n) ? { need: n } : n
-      return { size: most <= 8 ? 5 : most <= 12 ? 6 : most <= 16 ? 7 : 8, tiers: own.quake || all.quake ? 2 : most >= 10 ? 3 : 2, want: [most - 2, most], ...all, ...own }
+      const { rising, ...own } = { ...all, ...(Array.isArray(n) ? { need: n } : n) }
+      const tiers = own.quake ? 2 : most >= 10 ? 3 : 2
+      return { size: most <= 8 ? 5 : most <= 12 ? 6 : most <= 16 ? 7 : 8, tiers: rising ? tiers + 1 : tiers, want: [most - 2, most], ...own, ...(rising ? { lava: [0, Math.ceil(most * 0.6)] } : {}) }
     }),
   )
 }
@@ -643,7 +645,8 @@ function make(n) {
     if (here && (!found || here.score > found.score)) found = here
     if (plan.isLong) console.error(`  ${n}, round ${round + 1}: ${here?.fewest} moves, ${here && faults(readLevel(here.level), here)} faults`)
   }
-  if (plan.isLong && !isDone()) throw new Error(`Level ${n}: none that reads`)
+  // (Short of the most wanted, the best found will do, so long as it reads and is not short of the least.)
+  if (plan.isLong && (!found || found.fewest < plan.want[0] || faults(readLevel(found.level), found))) throw new Error(`Level ${n}: none that reads`)
   if (!found) throw new Error(`No board found for level ${n}: ${JSON.stringify(plan)}`)
   console.error(`${n}: ${plan.need.join('+') || 'plain'} · ${found.fewest} moves, ${found.resting} places, ${found.dead} dead ends · ${((Date.now() - from) / 1000).toFixed(1)} s`)
   return { ...trim(found.level), ...(plan.timed ? { seconds: plan.seconds ?? secondsFor(found.fewest) } : {}), fewest: found.fewest }

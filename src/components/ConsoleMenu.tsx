@@ -162,7 +162,7 @@ export default function ConsoleMenu({
               </button>
               {on && (
                 <span
-                  key={entry.id}
+                  key={`${entry.id}-name`}
                   className="tile-name text-[17px] font-semibold tracking-[-0.01em]"
                 >
                   {entry.name}

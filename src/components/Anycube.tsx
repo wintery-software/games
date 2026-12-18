@@ -480,15 +480,16 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
       </GlassDialogContent>
     </GlassDialog>
   )
-  const world = worldIn(course, level).name
+  // (A workshop level, a set of one kept nowhere, goes by its own name.)
+  const place = course.key === null ? course.name : `${worldIn(course, level).name} · 世界线 ${level + 1}`
   const where = (
     <GlassCard className="pointer-events-none flex h-10 items-center gap-2 rounded-full px-4 text-[15px] font-semibold whitespace-nowrap" aria-live="polite">
-      <span>{`${world} · 世界线 ${level + 1}`}</span>
+      <span>{place}</span>
     </GlassCard>
   )
   const whereSideways = (
-    <GlassCard className="pointer-events-none flex flex-col items-center gap-0.5 rounded-[24px] px-2 py-2 text-[15px] font-semibold" aria-label={`${world} · 世界线 ${level + 1}`}>
-      <span className="tabular-nums">{level + 1}</span>
+    <GlassCard className="pointer-events-none flex flex-col items-center gap-0.5 rounded-[24px] px-2 py-2 text-[15px] font-semibold" aria-label={place}>
+      <span className="tabular-nums">{course.key === null ? course.name : level + 1}</span>
     </GlassCard>
   )
 
