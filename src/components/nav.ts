@@ -24,6 +24,9 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   '/cards/doudizhu/': { title: '斗地主 · Games', name: '斗地主', parent: '/cards/', game: true, color: '#040303' },
   // (Its bar holds the level in the middle instead.)
   '/puzzles/anycube/': { title: 'anycube · Games', parent: '/puzzles/', game: true, color: '#040303' },
+  // anycube's workshop: the levels players publish, the editor, and one of them played.
+  '/puzzles/anycube/workshop/': { title: '创意工坊 · Games', parent: '/puzzles/', game: true, color: '#040303' },
+  '/puzzles/anycube/workshop/edit/': { title: '关卡编辑器 · Games', parent: '/puzzles/anycube/workshop/', game: true, color: '#040303' },
 }
 
 /** The screen's path for a path written with or without its last slash, or null if it is none of the site's. */

@@ -15,6 +15,7 @@ import { BlackjackTable } from './blackjack'
 import { DoudizhuTable } from './doudizhu'
 import { changeChips, chipsChange, devChips } from './seats'
 import { handleShop } from './shop'
+import { handleWorkshop } from './workshop'
 
 export { EightBallRoom, BlackjackTable, DoudizhuTable }
 
@@ -59,6 +60,9 @@ export default {
     // What is bought with chips (shop.ts).
     const shop = await handleShop(request, env, user)
     if (shop) return shop
+    // anycube's workshop: the levels players publish (workshop.ts).
+    const workshop = await handleWorkshop(request, env, user)
+    if (workshop) return workshop
     // The dev panel's chips: on a local server only (DEV_ORIGINS, as its sign-in by name; never set on the site).
     // (GET: where they are now, at a table the seat's, and the fewest they may be left with; seats.ts, DevChips.)
     if (url.pathname === '/api/dev/chips' && (request.method === 'GET' || request.method === 'POST')) {

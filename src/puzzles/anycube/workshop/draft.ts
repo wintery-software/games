@@ -1,13 +1,13 @@
-// A level made in the workshop (the level editor): its board as a grid of cells, each a column of some height with
-// something on its top, or none, edited one cell at a time, and turned into a Level (game.ts) to be played.
+// A level made in the workshop (the level editor): its board as a grid of SIZE by SIZE cells, each a column of some
+// height with something on its top, or none, edited one cell at a time, and turned into a Level (game.ts) to be
+// played: the board is the columns, the empty rows and columns round them left out.
 //
-// A board is at most MAX_SIZE cells each way. Every edit gives a new draft; nothing is changed in place.
+// Every edit gives a new draft; nothing is changed in place.
 
-import { type Level, TILE_CHARS, readLevel, solve } from '../game'
-import { WORLDS } from '../worlds'
+import { type Action, type Level, START_STATE, TILE_CHARS, act, readLevel, solve } from '../game'
 
-/** The most cells a board has each way. */
-export const MAX_SIZE = 8
+/** The cells a board has each way. */
+export const SIZE = 8
 /** The highest column. */
 export const MAX_HEIGHT = 9
 
@@ -26,9 +26,7 @@ export type Draft = {
   name: string
   /** The world it is set in (WORLDS). */
   world: number
-  w: number
-  d: number
-  /** The cells, row by row (north to south), each west to east: x + z * w. */
+  /** The cells, row by row (north to south), each west to east: x + z * SIZE. */
   cells: Cell[]
   start: number | null
   exit: number | null
@@ -44,12 +42,12 @@ export type Draft = {
 
 const NONE: Cell = { h: -1, t: '.' }
 
-/** A new board: a small floor, the start at one end and the exit at the other. */
+/** A new board: a row of four in the middle, the start at one end and the exit at the other. */
 export function newDraft(id: string, name: string): Draft {
-  const w = 4
-  const d = 4
-  const cells = Array.from({ length: w * d }, (_, i) => (Math.floor(i / w) === 1 ? { h: 0, t: '.' as TileChar } : NONE))
-  return { id, name, world: 0, w, d, cells, start: w, exit: 2 * w - 1, lava: null, quake: 0, seconds: 0, updated: Date.now() }
+  const row = SIZE / 2 - 1
+  const from = row * SIZE + 2
+  const cells = Array.from({ length: SIZE * SIZE }, (_, i) => (i >= from && i < from + 4 ? { h: 0, t: '.' as TileChar } : NONE))
+  return { id, name, world: 0, cells, start: from, exit: from + 3, lava: null, quake: 0, seconds: 0, updated: Date.now() }
 }
 
 const touched = (d: Draft, change: Partial<Draft>): Draft => ({ ...d, ...change, updated: Date.now() })
@@ -73,34 +71,20 @@ export function place(d: Draft, i: number, what: 'start' | 'exit'): Draft {
   return touched(d, { cells, [what]: i, ...(other === i ? { [what === 'start' ? 'exit' : 'start']: null } : {}) })
 }
 
-/** The board grown or cut to `w` by `d`, the cells kept where they were (from its north-west corner). */
-export function resize(dr: Draft, w: number, d: number): Draft {
-  w = Math.max(1, Math.min(MAX_SIZE, w))
-  d = Math.max(1, Math.min(MAX_SIZE, d))
-  const at = (i: number | null) => {
-    if (i === null) return null
-    const x = i % dr.w
-    const z = Math.floor(i / dr.w)
-    return x < w && z < d ? x + z * w : null
-  }
-  const cells = Array.from({ length: w * d }, (_, i) => {
-    const x = i % w
-    const z = Math.floor(i / w)
-    return x < dr.w && z < dr.d ? dr.cells[x + z * dr.w] : NONE
-  })
-  return touched(dr, { w, d, cells, start: at(dr.start), exit: at(dr.exit) })
-}
-
-/** The board as a Level, to be played. */
+/** The board as a Level, to be played: the rows and columns from the first with a column to the last. */
 export function toLevel(d: Draft): Level {
+  const xs: number[] = []
+  const zs: number[] = []
+  d.cells.forEach((c, i) => c.h >= 0 && (xs.push(i % SIZE), zs.push(Math.floor(i / SIZE))))
+  const [x0, x1, z0, z1] = xs.length ? [Math.min(...xs), Math.max(...xs), Math.min(...zs), Math.max(...zs)] : [0, 0, 0, 0]
   const rows: string[] = []
   const tiles: string[] = []
-  for (let z = 0; z < d.d; z++) {
-    const row = d.cells.slice(z * d.w, (z + 1) * d.w)
+  for (let z = z0; z <= z1; z++) {
+    const row = d.cells.slice(z * SIZE + x0, z * SIZE + x1 + 1)
     rows.push(row.map((c) => (c.h < 0 ? '.' : String(c.h))).join(''))
     tiles.push(row.map((c) => c.t).join(''))
   }
-  const xz = (i: number | null): [number, number] => (i === null ? [-1, -1] : [i % d.w, Math.floor(i / d.w)])
+  const xz = (i: number | null): [number, number] => (i === null ? [-1, -1] : [(i % SIZE) - x0, Math.floor(i / SIZE) - z0])
   return {
     rows,
     ...(tiles.some((r) => /[^.]/.test(r)) ? { tiles } : {}),
@@ -112,20 +96,70 @@ export function toLevel(d: Draft): Level {
   }
 }
 
-/** What keeps a board from being played: no start, no exit, a portal without its other end, no way to the exit. */
-export type Fault = 'start' | 'exit' | 'portal' | 'unsolvable'
+/**
+ * The most columns on a board that change as it is played, each on its own (cracked and brittle ones): each doubles
+ * the ways the board can stand, and so the work of finding the fewest moves.
+ */
+export const MAX_CHANGING = 6
 
-/** Whether the board can be played, and won: its fewest moves if so. */
-export function check(d: Draft): { fault: Fault } | { fewest: number } {
-  if (d.start === null) return { fault: 'start' }
-  if (d.exit === null) return { fault: 'exit' }
+/** What keeps a board from being played: no start, no exit, a portal without its other end, too many columns that change, no way to the exit. */
+export type Fault = 'start' | 'exit' | 'portal' | 'crowded' | 'unsolvable'
+
+/** What keeps the board from being played, as it is set out (whether it can be won aside): null if nothing. */
+export function faultOf(d: Draft): Exclude<Fault, 'unsolvable'> | null {
+  if (d.start === null) return 'start'
+  if (d.exit === null) return 'exit'
   for (const p of ['a', 'b'] as const) {
     const n = d.cells.filter((c) => c.h >= 0 && c.t === p).length
-    if (n && n !== 2) return { fault: 'portal' }
+    if (n && n !== 2) return 'portal'
   }
-  const way = solve(readLevel(toLevel(d)))
-  return way ? { fewest: way.length } : { fault: 'unsolvable' }
+  if (d.cells.filter((c) => c.h >= 0 && (c.t === 'c' || c.t === 'x')).length > MAX_CHANGING) return 'crowded'
+  return null
 }
 
-/** A world's index, kept within WORLDS. */
-export const worldIndex = (n: number) => Math.max(0, Math.min(WORLDS.length - 1, Math.floor(n) || 0))
+/** Whether the board can be played, and won: its fewest way if so. */
+export function check(d: Draft): { fault: Fault } | { way: Action[] } {
+  const fault = faultOf(d)
+  if (fault) return { fault }
+  const way = solve(readLevel(toLevel(d)))
+  return way ? { way } : { fault: 'unsolvable' }
+}
+
+/** Whether `way`, played from the start, wins `level` (as the server checks a level sent to it, without the work of finding a way). */
+export function wins(level: Level, way: unknown): boolean {
+  if (!Array.isArray(way) || way.length > 500) return false
+  try {
+    const b = readLevel(level)
+    let at = b.start
+    let s = START_STATE
+    for (let i = 0; i < way.length; i++) {
+      const a = way[i] as Action
+      if (![0, 1, 2, 3, 'left', 'right'].includes(a)) return false
+      const m = act(b, at, a, s)
+      if (m.outcome === 'won') return i === way.length - 1
+      if (m.outcome === 'fell') return false
+      at = m.end
+      s = m.state
+    }
+  } catch {}
+  return false
+}
+
+/**
+ * The board as it is to be seen while it is edited, as a Level, whatever is still missing: with no start or no exit
+ * one put on a column (the first, or the last), a portal without its other end left plain. Null with no column.
+ */
+export function previewLevel(d: Draft): Level | null {
+  const columns = d.cells.flatMap((c, i) => (c.h >= 0 ? [i] : []))
+  if (!columns.length) return null
+  const cells = d.cells.map((c) => ((c.t === 'a' || c.t === 'b') && d.cells.filter((o) => o.h >= 0 && o.t === c.t).length !== 2 ? { ...c, t: '.' as TileChar } : c))
+  const start = d.start ?? columns.find((i) => i !== d.exit) ?? columns[0]
+  const exit = d.exit ?? [...columns].reverse().find((i) => i !== start) ?? start
+  return toLevel({ ...d, cells, start, exit })
+}
+
+/** How many worlds there are (WORLDS, worlds.ts: not read here, for the Worker reads this, and not the worlds' looks). */
+export const WORLD_COUNT = 6
+
+/** A world's index, kept within the worlds. */
+export const worldIndex = (n: number) => Math.max(0, Math.min(WORLD_COUNT - 1, Math.floor(n) || 0))

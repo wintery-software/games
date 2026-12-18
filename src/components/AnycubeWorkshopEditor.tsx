@@ -1,0 +1,444 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Add01Icon, BlackHole01Icon, Folder01Icon, PlayIcon, Remove01Icon, SmileIcon, SquareIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
+
+import { ACCENT } from '@/components/accent'
+import AnycubeCanvas from '@/components/AnycubeCanvas'
+import AnycubeWorkshopGrid, { TILES, tileOf } from '@/components/AnycubeWorkshopGrid'
+import GameBase from '@/components/GameBase'
+import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
+import { GlassButton } from '@/components/liquid-glass'
+import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { GlassInput } from '@/components/liquid-glass/glass-input'
+import {
+  GlassMenu,
+  GlassMenuContent,
+  GlassMenuGroup,
+  GlassMenuItem,
+  GlassMenuLabel,
+  GlassMenuRadioGroup,
+  GlassMenuRadioItem,
+  GlassMenuSub,
+  GlassMenuSubContent,
+  GlassMenuSubTrigger,
+  GlassMenuTrigger,
+} from '@/components/liquid-glass/glass-menu'
+import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { go } from '@/components/nav'
+import { notify } from '@/components/status'
+import { useSettings } from '@/components/useSettings'
+import { setSound } from '@/puzzles/anycube/sound'
+import type { Stage } from '@/puzzles/anycube/stage'
+import { WORLDS } from '@/puzzles/anycube/worlds'
+import { type Draft, type Fault, MAX_HEIGHT, SIZE, type TileChar, check, place, previewLevel, setCell } from '@/puzzles/anycube/workshop/draft'
+import { publish } from '@/puzzles/anycube/workshop/api'
+import { NAME_MOST } from '@/puzzles/anycube/workshop/code'
+import { createDraft, deleteDraft, loadDrafts, saveDraft } from '@/puzzles/anycube/workshop/store'
+
+// anycube's level editor, the workshop's (AnycubeWorkshop.tsx): the board seen from above as a grid to edit
+// (AnycubeWorkshopGrid.tsx), and over it the board in 3D as it will be played, set out again with every change.
+// Held upright the grid lies at the foot, over the controls; on a wider screen, at the right. The picked cell is
+// changed at the foot, by round icon buttons (the player's ask: no words on them): its height, what is on its top,
+// and whether the start or the exit is on it. Every change is kept at once (store.ts).
+
+/** What keeps a level from being played, as the player is told. */
+export const FAULT_TEXT: Record<Fault, string> = {
+  start: '还没有起点',
+  exit: '还没有虫洞',
+  portal: '传送门需要成对放置',
+  crowded: '裂缝柱和碎石柱最多 6 个',
+  unsolvable: '无法到达虫洞',
+}
+
+/** The name a new level is given. */
+export const newName = (n: number) => `我的关卡 ${n}`
+
+/** Between the grid and what is round it (px). */
+const MARGIN_PX = 12
+/** The largest a cell is drawn (px). */
+const CELL_MAX_PX = 44
+
+/** The draft asked for (?id=), else the last changed, else a new one. */
+function firstDraft(): Draft {
+  const all = loadDrafts()
+  const id = new URLSearchParams(location.search).get('id')
+  return all.find((d) => d.id === id) ?? all[0] ?? createDraft(newName)
+}
+
+/** Whether the grid goes at the side (a screen wider than it is high), not at the foot. */
+function useWide() {
+  const [wide, setWide] = useState(() => innerWidth > innerHeight)
+  useEffect(() => {
+    const on = () => setWide(innerWidth > innerHeight)
+    addEventListener('resize', on)
+    return () => removeEventListener('resize', on)
+  }, [])
+  return wide
+}
+
+export default function AnycubeWorkshopEditor() {
+  const [draft, setDraft] = useState(firstDraft)
+  const [drafts, setDrafts] = useState(loadDrafts)
+  const [picked, setPicked] = useState(() => draft.start ?? 0)
+  const [renaming, setRenaming] = useState(false)
+  const [rules, setRules] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const stage = useRef<Stage | null>(null)
+  const grid = useRef<HTMLDivElement>(null)
+  const sideways = useLandscapePhone()
+  const wide = useWide()
+  const [{ effects }] = useSettings()
+  useEffect(() => setSound(effects), [effects])
+  const [size, setSize] = useState({ w: innerWidth, h: innerHeight })
+  useEffect(() => {
+    const on = () => setSize({ w: innerWidth, h: innerHeight })
+    addEventListener('resize', on)
+    return () => removeEventListener('resize', on)
+  }, [])
+
+  /** A change: kept at once, and the list of drafts with it. */
+  const change = (d: Draft) => {
+    setDraft(d)
+    setDrafts(saveDraft(d))
+  }
+  // The address names the draft, so a reload comes back to it.
+  useEffect(() => {
+    const url = new URL(location.href)
+    url.searchParams.set('id', draft.id)
+    history.replaceState(history.state, '', url)
+  }, [draft.id])
+
+  // The board in 3D, set out again as it changes (a moment after the last change: a stroke changes many cells).
+  const show = useCallback((d: Draft) => {
+    const level = previewLevel(d)
+    if (level) stage.current?.showLevel(level, d.world * 5)
+  }, [])
+  const onReady = useCallback(
+    (s: Stage) => {
+      stage.current = s
+      show(draft)
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+  useEffect(() => {
+    const t = setTimeout(() => show(draft), 120)
+    return () => clearTimeout(t)
+  }, [draft, show])
+
+  // The grid's cells as large as fit: held upright across the screen's width, at the foot under the board; else
+  // down the screen's height, at the side.
+  const bar = cssPx('var(--bar)')
+  const cellPx = Math.floor(
+    Math.min(
+      CELL_MAX_PX,
+      wide ? (size.h - (sideways ? 0 : bar) - 2 * MARGIN_PX - 4 * (SIZE - 1)) / SIZE : (size.w - 2 * MARGIN_PX - 4 * (SIZE - 1)) / SIZE,
+      wide ? Infinity : (size.h * 0.45 - 4 * (SIZE - 1)) / SIZE,
+    ),
+  )
+  const insets = useCallback(() => {
+    const r = grid.current?.getBoundingClientRect()
+    if (isLandscapePhone()) return { top: cssPx('var(--bar)'), right: r ? innerWidth - r.left + MARGIN_PX : cssPx('var(--end)'), bottom: 0, left: cssPx('var(--side)') }
+    if (innerWidth > innerHeight) return { top: cssPx('var(--bar)'), right: r ? innerWidth - r.left + MARGIN_PX : 0, bottom: cssPx('var(--foot, 0px)'), left: 0 }
+    return { top: cssPx('var(--bar)'), right: 0, bottom: r ? innerHeight - r.top + MARGIN_PX : cssPx('var(--foot, 0px)'), left: 0 }
+  }, [])
+  // The board framed again as the grid and the bars round it change.
+  useEffect(() => {
+    const again = () => requestAnimationFrame(() => stage.current?.refit())
+    const mo = new MutationObserver(again)
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['style'] })
+    again()
+    return () => mo.disconnect()
+  }, [sideways, wide, cellPx])
+
+  const cell = draft.cells[picked]
+  const setHeight = (h: number) => change(setCell(draft, picked, { h, t: h < 0 ? '.' : cell.t }))
+  const setTile = (t: TileChar) => change(setCell(draft, picked, { h: Math.max(0, cell.h), t }))
+  const paint = (i: number) => {
+    // (A portal's two ends, the start and the exit are one each: what is painted is the column and a top of another kind.)
+    const t = cell.t === 'a' || cell.t === 'b' ? '.' : cell.t
+    if (i === draft.start || i === draft.exit) return change(setCell(draft, i, { h: Math.max(0, cell.h), t: draft.cells[i].t }))
+    change(setCell(draft, i, { h: cell.h, t }))
+  }
+  const open = (d: Draft) => {
+    setDraft(d)
+    setPicked(d.start ?? 0)
+  }
+  const play = () => {
+    const verdict = check(draft)
+    if ('fault' in verdict) return notify(FAULT_TEXT[verdict.fault])
+    go(`/puzzles/anycube/workshop/play/?draft=${draft.id}`)
+  }
+  const [publishing, setPublishing] = useState(false)
+  const share = async () => {
+    const verdict = check(draft)
+    if ('fault' in verdict) return notify(FAULT_TEXT[verdict.fault])
+    setPublishing(true)
+    const r = await publish(draft, verdict.way)
+    setPublishing(false)
+    notify('id' in r ? '已发布到创意工坊' : r.error === 'many' ? '发布的关卡已达上限' : '发布失败')
+  }
+
+  // The picked cell's height: lower (none below 0), higher.
+  const heights = (
+    <GlassButtonGroup material="clear" size="lg" orientation={sideways ? 'vertical' : 'horizontal'} aria-label="高度">
+      <GlassButtonGroupItem aria-label="降低" disabled={cell.h < 0} onClick={() => setHeight(cell.h - 1)}>
+        <HugeiconsIcon icon={Remove01Icon} />
+      </GlassButtonGroupItem>
+      <GlassButtonGroupItem aria-label="升高" disabled={cell.h >= MAX_HEIGHT} onClick={() => setHeight(cell.h + 1)}>
+        <HugeiconsIcon icon={Add01Icon} />
+      </GlassButtonGroupItem>
+    </GlassButtonGroup>
+  )
+  const tileLabel = (t: (typeof TILES)[number]) => (
+    <span className="inline-flex items-center gap-2">
+      {t.icon && <HugeiconsIcon icon={t.icon} size={16} aria-hidden />}
+      {t.name}
+    </span>
+  )
+  const isEnd = picked === draft.exit
+  // (An icon, not its name: the player's ask.)
+  const tileMenu = (side: 'top' | 'left') => (
+    <GlassMenu>
+      <GlassMenuTrigger aria-label={`机关 ${tileOf(cell.t).name}`} className="w-12 px-0" disabled={isEnd}>
+        <HugeiconsIcon icon={tileOf(cell.t).icon ?? SquareIcon} />
+      </GlassMenuTrigger>
+      <GlassMenuContent side={side} align="center">
+        <GlassMenuGroup>
+          <GlassMenuLabel>机关</GlassMenuLabel>
+          <GlassMenuRadioGroup value={cell.t} onValueChange={(v) => v && setTile(v as TileChar)}>
+            {TILES.map((t) => (
+              <GlassMenuRadioItem key={t.char} value={t.char} closeOnSelect>
+                {tileLabel(t)}
+              </GlassMenuRadioItem>
+            ))}
+          </GlassMenuRadioGroup>
+        </GlassMenuGroup>
+      </GlassMenuContent>
+    </GlassMenu>
+  )
+  // The start and the exit put on the picked cell.
+  const ends = (
+    <GlassButtonGroup material="clear" size="lg" orientation={sideways ? 'vertical' : 'horizontal'} aria-label="起点与虫洞">
+      <GlassButtonGroupItem aria-label="设为起点" disabled={picked === draft.start} onClick={() => change(place(draft, picked, 'start'))}>
+        <HugeiconsIcon icon={SmileIcon} />
+      </GlassButtonGroupItem>
+      <GlassButtonGroupItem aria-label="设为虫洞" disabled={picked === draft.exit} onClick={() => change(place(draft, picked, 'exit'))}>
+        <HugeiconsIcon icon={BlackHole01Icon} />
+      </GlassButtonGroupItem>
+    </GlassButtonGroup>
+  )
+  const playButton = <GlassButton size="lg" material="clear" className="w-12 !px-0" icon={<HugeiconsIcon icon={PlayIcon} />} aria-label="试玩" onClick={play} />
+  const draftSelect = (
+    <GlassSelect
+      label="关卡"
+      className="!w-44 gap-0 [&>:first-child]:sr-only"
+      options={drafts.map((d) => ({ value: d.id, label: d.name }))}
+      value={draft.id}
+      onValueChange={(v) => {
+        const d = drafts.find((o) => o.id === v)
+        if (d) open(d)
+      }}
+    />
+  )
+  const draftMenu = (
+    <GlassMenu>
+      <GlassMenuTrigger aria-label={`关卡 ${draft.name}`} className="w-12 px-0">
+        <HugeiconsIcon icon={Folder01Icon} />
+      </GlassMenuTrigger>
+      <GlassMenuContent side="right" align="center">
+        <GlassMenuGroup>
+          <GlassMenuLabel>关卡</GlassMenuLabel>
+          <GlassMenuRadioGroup
+            value={draft.id}
+            onValueChange={(v) => {
+              const d = drafts.find((o) => o.id === v)
+              if (d) open(d)
+            }}
+          >
+            {drafts.map((d) => (
+              <GlassMenuRadioItem key={d.id} value={d.id} closeOnSelect>
+                {d.name}
+              </GlassMenuRadioItem>
+            ))}
+          </GlassMenuRadioGroup>
+        </GlassMenuGroup>
+      </GlassMenuContent>
+    </GlassMenu>
+  )
+
+  return (
+    <GameBase
+      inGame={null}
+      top={{ upright: draftSelect, sideways: draftMenu }}
+      topRight={{ upright: playButton, sideways: playButton }}
+      bottomLeft={{ upright: heights, sideways: heights }}
+      bottom={{ upright: tileMenu('top'), sideways: tileMenu('left') }}
+      bottomRight={{ upright: ends, sideways: ends }}
+      menu={
+        <>
+          <GlassMenuItem
+            value="new"
+            onSelect={() => {
+              const d = createDraft(newName)
+              setDrafts(loadDrafts())
+              open(d)
+            }}
+          >
+            新建关卡
+          </GlassMenuItem>
+          <GlassMenuItem value="rename" onSelect={() => setRenaming(true)}>
+            重命名
+          </GlassMenuItem>
+          <GlassMenuSub>
+            <GlassMenuSubTrigger>世界</GlassMenuSubTrigger>
+            <GlassMenuSubContent>
+              <GlassMenuRadioGroup value={String(draft.world)} onValueChange={(v) => change({ ...draft, world: Number(v), updated: Date.now() })}>
+                {WORLDS.map((w, i) => (
+                  <GlassMenuRadioItem key={w.name} value={String(i)} closeOnSelect>
+                    {w.name}
+                  </GlassMenuRadioItem>
+                ))}
+              </GlassMenuRadioGroup>
+            </GlassMenuSubContent>
+          </GlassMenuSub>
+          <GlassMenuItem value="rules" onSelect={() => setRules(true)}>
+            岩浆、地震与限时
+          </GlassMenuItem>
+          <GlassMenuItem value="publish" disabled={publishing} onSelect={() => void share()}>
+            发布到创意工坊
+          </GlassMenuItem>
+          <GlassMenuItem value="delete" destructive onSelect={() => setDeleting(true)}>
+            删除关卡
+          </GlassMenuItem>
+        </>
+      }
+    >
+      <div className="relative h-dvh overflow-hidden bg-black">
+        <AnycubeCanvas onReady={onReady} insets={insets} label="关卡预览" still />
+        <div
+          ref={grid}
+          className={
+            wide
+              ? 'absolute top-1/2 -translate-y-1/2'
+              : 'absolute left-1/2 -translate-x-1/2'
+          }
+          style={
+            wide
+              ? { right: sideways ? `calc(var(--end) + ${MARGIN_PX}px)` : MARGIN_PX + 8 }
+              : { bottom: `calc(var(--foot, 0px) + ${MARGIN_PX}px)` }
+          }
+        >
+          <AnycubeWorkshopGrid draft={draft} picked={picked} cellPx={cellPx} onPick={setPicked} onPaint={paint} />
+        </div>
+      </div>
+      <RenameDialog open={renaming} name={draft.name} onClose={() => setRenaming(false)} onRename={(name) => change({ ...draft, name, updated: Date.now() })} />
+      <RulesDialog open={rules} draft={draft} onClose={() => setRules(false)} onChange={change} />
+      <GlassDialog open={deleting} onOpenChange={(o) => !o && setDeleting(false)}>
+        <GlassDialogContent className="w-[min(92vw,360px)]">
+          <GlassDialogTitle>{`删除「${draft.name}」？`}</GlassDialogTitle>
+          <GlassDialogFooter>
+            <GlassDialogClose>取消</GlassDialogClose>
+            <GlassDialogClose
+              variant="destructive"
+              onClick={() => {
+                const left = deleteDraft(draft.id)
+                setDrafts(left)
+                open(left[0] ?? createDraft(newName))
+                if (!left.length) setDrafts(loadDrafts())
+              }}
+            >
+              删除
+            </GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+    </GameBase>
+  )
+}
+
+function RenameDialog({ open, name, onClose, onRename }: { open: boolean; name: string; onClose: () => void; onRename: (name: string) => void }) {
+  const [value, setValue] = useState(name)
+  useEffect(() => {
+    if (open) setValue(name)
+  }, [open, name])
+  const save = () => {
+    const v = value.trim()
+    if (!v) return
+    onRename(v)
+    onClose()
+  }
+  return (
+    <GlassDialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <GlassDialogContent className="w-[min(92vw,380px)]">
+        <GlassDialogTitle>重命名</GlassDialogTitle>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            save()
+          }}
+        >
+          <GlassInput size="lg" className="w-full" placeholder="关卡名称" maxLength={NAME_MOST} value={value} onValueChange={(v) => setValue(String(v ?? ''))} clearLabel="清除" />
+        </form>
+        <GlassDialogFooter>
+          <GlassDialogClose>取消</GlassDialogClose>
+          <GlassButton size="md" material="tinted" className={ACCENT} disabled={!value.trim() || value.trim() === name} onClick={save}>
+            保存
+          </GlassButton>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
+  )
+}
+
+/** The choices each rule offers: none first. */
+const LAVA_FROM = [-1, 0, 1, 2, 3, 4]
+const EVERY = [0, 1, 2, 3, 4, 5, 6]
+const SECONDS = [0, 10, 20, 30, 45, 60, 90]
+
+function RulesDialog({ open, draft, onClose, onChange }: { open: boolean; draft: Draft; onClose: () => void; onChange: (d: Draft) => void }) {
+  const set = (c: Partial<Draft>) => onChange({ ...draft, ...c, updated: Date.now() })
+  return (
+    <GlassDialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <GlassDialogContent className="w-[min(92vw,380px)]">
+        <GlassDialogTitle>岩浆、地震与限时</GlassDialogTitle>
+        <GlassDialogDescription className="sr-only">关卡规则</GlassDialogDescription>
+        <div className="mt-3 flex flex-col gap-3">
+          <GlassSelect
+            label="岩浆"
+            className="w-full"
+            options={LAVA_FROM.map((h) => ({ value: String(h), label: h < 0 ? '无' : `淹没 ${h} 层以下` }))}
+            value={String(draft.lava ? draft.lava[0] - 1 : -1)}
+            onValueChange={(v) => set({ lava: Number(v) < 0 ? null : [Number(v) + 1, draft.lava?.[1] ?? 0] })}
+          />
+          <GlassSelect
+            label="岩浆上涨"
+            className="w-full"
+            disabled={!draft.lava}
+            options={EVERY.map((n) => ({ value: String(n), label: n ? `每 ${n} 步上涨一层` : '不上涨' }))}
+            value={String(draft.lava?.[1] ?? 0)}
+            onValueChange={(v) => draft.lava && set({ lava: [draft.lava[0], Number(v)] })}
+          />
+          <GlassSelect
+            label="地震"
+            className="w-full"
+            options={EVERY.map((n) => ({ value: String(n), label: n ? `每 ${n} 步一次` : '无' }))}
+            value={String(draft.quake)}
+            onValueChange={(v) => set({ quake: Number(v) })}
+          />
+          <GlassSelect
+            label="限时"
+            className="w-full"
+            options={SECONDS.map((n) => ({ value: String(n), label: n ? `${n} 秒` : '不限时' }))}
+            value={String(draft.seconds)}
+            onValueChange={(v) => set({ seconds: Number(v) })}
+          />
+        </div>
+        <GlassDialogFooter className="mt-4">
+          <GlassDialogClose variant="solid">完成</GlassDialogClose>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
+  )
+}

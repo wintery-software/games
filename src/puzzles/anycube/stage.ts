@@ -767,6 +767,15 @@ export class Stage {
     this.begin()
   }
 
+  /** Sets out `level` (level `index`'s world) at once, as it stands, the head on its start: the workshop's board, as it is edited. */
+  showLevel(level: Level, index = 0) {
+    this.level = level
+    this.makeWorld(WORLDS[Math.min(WORLDS.length - 1, Math.floor(index / 5))])
+    void this.readyBreakup(level, index)
+    this.begin(true)
+    this.drawVeil(1, false)
+  }
+
   /** The level set out (`atOnce`: as it stands, the head on its start, behind the veil; else coming in). */
   private begin(atOnce = false) {
     const level = this.level!
