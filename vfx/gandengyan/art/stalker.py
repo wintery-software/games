@@ -1,5 +1,5 @@
-"""传销组织: a man in a sharp suit on a stage, arms flung open, a stepped pyramid of gold rising behind him; playing cards rain down
-through the spotlights, and the heads of the crowd below look up at him."""
+"""传销组织: a man on a stage, arms flung open, only his outline against the light of a stepped pyramid of gold rising behind
+him; playing cards rain down through the beams, and the heads of the crowd, dark and out of focus, look up at him."""
 import math
 
 import numpy as np
@@ -34,7 +34,7 @@ def build(bpy, kit):
     # The pyramid: tiers of gold stepped up behind him, each with a line of light along its front.
     gold = kit.Mat('gold')
     gold.stuff(GOLD, gold.ramp(gold.noise(gold.at('Object', 3.0), 6, 5), 0.3, 0.7, 0.18, 0.32), metal=1.0)
-    edge = L.glow('tier light', WARM, 12.0)
+    edge = L.glow('tier light', WARM, 5.0)
     tiers = 6
     for i in range(tiers):
         w = 6.0 - i * 0.95
@@ -45,15 +45,18 @@ def build(bpy, kit):
     # (one man at the top of it, small and in gold, as on the charts they show)
     top = L.cuboid('peak', (-0.35, 2.0 + tiers * 0.30, 0.55 + tiers * 0.62), (0.35, 4.0, 0.55 + tiers * 0.62 + 0.12), L.glow('peak', GOLD, 25.0))
 
-    # The man: a sharp suit, arms flung open, palms up, smiling down at them.
+    # The man: a sharp suit, arms flung up and open, all in shadow but his outline.
+    dark = kit.Mat('in shadow')
+    dark.stuff((0.004, 0.004, 0.004), 0.75)
+    unlit = lambda clothes: {k: dark.mat for k in list(clothes) + ['hair', 'eyebrows', 'eyelashes', 'eyes', 'skin']}
     m = L.Person(L.MAN, skin='middleage_caucasian_male', clothes=('male_elegantsuit01', 'shoes02'), hair='short02')
-    m.limb('L', (1, -0.35, 0.45), (1, -0.25, 0.6))
-    m.limb('R', (-1, -0.35, 0.45), (-1, -0.25, 0.6))
+    m.limb('L', (0.8, -0.2, 0.75), (0.7, -0.15, 0.9))
+    m.limb('R', (-0.8, -0.2, 0.75), (-0.7, -0.15, 0.9))
     m.spread('L', 1.6), m.spread('R', 1.6)
-    m.limb('L', (0.12, 0, -1), None, 'leg')
-    m.limb('R', (-0.12, 0, -1), None, 'leg')
+    m.limb('L', (0.06, 0, -1), None, 'leg')
+    m.limb('R', (-0.06, 0, -1), None, 'leg')
     m.look(down=14)
-    m.make('speaker', at=(0, 0.4, 0.55))
+    m.make('speaker', at=(0, 1.2, 0.55), mats=unlit(m.clothes))
     face = Vector(m.mid_eyes())
 
     # The crowd: the backs of their heads and shoulders, near us, looking up at him.
@@ -65,7 +68,7 @@ def build(bpy, kit):
         p.limb('L', (0.18, 0.05, -1), (0.1, -0.2, -1))
         p.limb('R', (-0.18, 0.05, -1), (-0.1, -0.2, -1))
         p.look(down=-22)
-        p.make('crowd', at=(x, y, dz), turn=math.pi + rng.uniform(-0.15, 0.15), sub=1)
+        p.make('crowd', at=(x, y, dz), turn=math.pi + rng.uniform(-0.15, 0.15), sub=1, mats=unlit(p.clothes))
 
     # The cards, coming down through the light.
     faces = L.faces_()
@@ -77,14 +80,14 @@ def build(bpy, kit):
             at.x += math.copysign(1.1, at.x)
         L.aim(c, at, Vector((rng.normal(0, 1), rng.normal(-1.2, 1), rng.normal(0, 1))), spin=rng.uniform(0, 6.28))
 
-    # The light: a spot on him from high in front, two crossing behind, the gold's own glow; haze for the beams.
-    spot = kit.lamp((0.0, -4.5, 6.5), tuple(face + Vector((0, 0, -0.6))), 9000, 0.3, WARM, 'SPOT', name='spot')
-    spot.data.spot_size, spot.data.spot_blend = math.radians(16), 0.35
+    # The light: none on him from the front, one from high behind him, two crossing behind, the gold's own glow; haze for the beams.
+    spot = kit.lamp((0.0, 3.2, 7.5), (0.0, 1.6, 0.55), 6000, 0.2, WARM, 'SPOT', name='top')
+    spot.data.spot_size, spot.data.spot_blend = math.radians(22), 0.4
     for sx in (-1, 1):
         b = kit.lamp((sx * 4.0, 1.0, 6.0), (sx * -0.6, 0.2, 1.2), 7000, 0.2, (1.0, 0.85, 0.65), 'SPOT', name='back spot')
         b.data.spot_size, b.data.spot_blend = math.radians(14), 0.3
     L.unseen(kit.lamp((0, 0.6, 6.0), (0, 3.0, 2.5), 900, 3.0, WARM, name='gold light', in_air=False))
-    L.unseen(kit.lamp((0, -6.0, 2.0), (0, -3.3, 1.5), 60, 4.0, (0.55, 0.6, 0.8), name='crowd fill', in_air=False))
-    L.haze((0, 0, 3), (14, 14, 7), 0.006, (0.9, 0.85, 0.8), 0.5, 0.02, 0.7)
-    L.specks(200, (-3, -2, 0.8), (3, 2, 4.5), GOLD, 25, seed=5)
-    kit.camera((0.35, -6.2, 1.65), (0.0, 0.6, 2.0), lens=36, fstop=4.0, focus=(0, 0.3, 1.9))
+    L.unseen(kit.lamp((0, -6.0, 2.0), (0, -3.3, 1.5), 6, 4.0, (0.55, 0.6, 0.8), name='crowd fill', in_air=False))
+    L.haze((0, 0, 3), (14, 14, 7), 0.012, (0.9, 0.85, 0.8), 0.5, 0.02, 0.7)
+    L.specks(60, (-3, -2, 0.8), (3, 2, 4.5), GOLD, 10, size=(0.0008, 0.002), seed=5)
+    kit.camera((0.35, -6.2, 1.65), (0.0, 0.6, 2.0), lens=40, fstop=1.4, focus=(0, 1.2, 1.6))
