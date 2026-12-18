@@ -7,7 +7,7 @@
 import type { Verb } from './ability'
 import type { TableEvent } from './game'
 import { SKILLS, type SkillKey } from './skills'
-import type { Vfx } from './vfx'
+import { SUMMON_LEAD_MS, type Summon, type Vfx } from './vfx'
 
 /** How long an effect takes by its strength (ms), from its first step till what it moves has come to rest. */
 export const VFX_MS: Record<Vfx['power'], number> = { 1: 600, 2: 1000, 3: 1800 }
@@ -64,6 +64,8 @@ export type Look = {
   end: number
   /** How long a card it carries is on its way (ms). */
   flight: number
+  /** The minion seen coming up out of its token at the act's start, before the effect (vfx.ts, summon). */
+  summon?: Summon
 }
 
 /** A card shown large: whose, how it goes, and when in the act it sets out, is there, leaves, and is gone (ms). */
@@ -191,9 +193,12 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
   const steps: Step[] = show ? [{ e, at: at0 }] : []
   // A minion come with nothing to do yet; a spell turned back.
   if (!made.length && (SKILLS[skill].kind === 'minion' || isTurnedBack)) return { steps, ms: gone, show, isTrap }
-  const from = show ? gone - 140 : 0
+  // (A minion on the table that is seen coming up first: its effect once it goes back down.)
+  const summon = !show && vfx.summon ? vfx.summon : undefined
+  const lead = summon ? SUMMON_LEAD_MS[summon] : 0
+  const from = show ? gone - 140 : lead
   // (A card on the table already: its effect is seen to rise from it first.)
-  const first = show ? from + RISE_MS : RISE_MS + D * 0.2
+  const first = show ? from + RISE_MS : lead + RISE_MS + D * 0.2
   const flight = D * 0.8
   let end = first + D * 0.6
   let doing: Doing = 'mark'
@@ -232,7 +237,7 @@ export function nextAct(queue: TableEvent[], isPlain = false): Act | null {
     }
     steps.push({ e: s, at })
   }
-  return { steps, ms: Math.max(end, steps.at(-1)!.at + 300), show, isTrap, look: { vfx, skill, verb, doing, from, first, end, flight } }
+  return { steps, ms: Math.max(end, steps.at(-1)!.at + 300), show, isTrap, look: { vfx, skill, verb, doing, from, first, end, flight, summon } }
 }
 
 /** About how long the room takes to show these steps (ms): the table's clocks start once they have all been shown. */

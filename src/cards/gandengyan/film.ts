@@ -57,6 +57,8 @@ export const FILMS = {
   // (As large as the room has it: see Book.)
   paradox: { isByView: false, span: 350, ratio: 4 / 3, high: 0, frames: 252 },
   'paradox-all': { isByView: false, span: 350, ratio: 4 / 3, high: 0, frames: 252 },
+  // (A metre of the minion 200 mm: see summon.ts.)
+  'summon-abyssLord': { isByView: true, span: 360, ratio: 720 / 900, high: 140, frames: 100 },
 } satisfies Record<string, Filmed>
 export type FilmName = keyof typeof FILMS
 

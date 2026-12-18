@@ -16,7 +16,8 @@ import { Book, Film } from './film'
 import { smooth } from './flight'
 import { Ice, type HandAt } from './ice'
 import { Storm, STORM_GONE_MS } from './storm'
-import type { VfxKind } from './vfx'
+import { Summons } from './summon'
+import { SUMMON_LEAD_MS, type Summon, type VfxKind } from './vfx'
 import { Whirl } from './whirl'
 
 const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z)
@@ -189,6 +190,8 @@ export class Effects {
   private bookOfAll: Book
   /** The ice over the hand of a player with a turn to miss. */
   private frost: Ice
+  /** The minions seen coming up out of their tokens. */
+  private summons: Summons
   /** Where a seat's hand is now, for it. */
   handAt: (seat: number) => HandAt | null = () => null
   /** One more on its way. */
@@ -226,12 +229,13 @@ export class Effects {
     this.frost = new Ice(gl)
     this.book = new Book('paradox', gl)
     this.bookOfAll = new Book('paradox-all', gl)
+    this.summons = new Summons(gl)
     this.wave = new THREE.Mesh(waveGeometry(), baize)
     this.wave.receiveShadow = true
     this.wave.frustumCulled = false
     this.wave.visible = false
     this.solid.add(this.link.mesh, this.wave)
-    this.air.add(this.spark.mesh, ...this.whirls.map((w) => w.mesh), this.storm.group, ...Object.values(this.casts).map((c) => c.group), this.blasts.group, this.bolts.mesh, this.trails.mesh, this.rocks.mesh, this.dust.mesh, this.frost.group, this.book.mesh, this.bookOfAll.mesh)
+    this.air.add(this.spark.mesh, ...this.whirls.map((w) => w.mesh), this.storm.group, ...Object.values(this.casts).map((c) => c.group), this.blasts.group, this.bolts.mesh, this.trails.mesh, this.rocks.mesh, this.dust.mesh, this.frost.group, this.book.mesh, this.bookOfAll.mesh, this.summons.group)
     for (const p of this.pools) p.mesh.visible = false
     this.lamp.castShadow = true
     this.lamp.shadow.mapSize.set(512, 512)
@@ -265,7 +269,7 @@ export class Effects {
   warm(compile: () => void) {
     if (this.isWarm) return
     this.isWarm = true
-    const shown = [...this.pools.map((p) => p.mesh), ...this.storm.group.children, ...Object.values(this.casts).flatMap((c) => c.group.children), ...this.blasts.meshes, this.bolts.mesh, this.trails.mesh, this.rocks.mesh, this.dust.mesh, ...this.frost.warm, this.book.mesh, this.bookOfAll.mesh, this.wave, ...this.whirls.map((w) => w.mesh)]
+    const shown = [...this.pools.map((p) => p.mesh), ...this.storm.group.children, ...Object.values(this.casts).flatMap((c) => c.group.children), ...this.blasts.meshes, this.bolts.mesh, this.trails.mesh, this.rocks.mesh, this.dust.mesh, ...this.frost.warm, this.book.mesh, this.bookOfAll.mesh, this.wave, ...this.whirls.map((w) => w.mesh), ...this.summons.warm(this.steep, Object.keys(SUMMON_LEAD_MS) as Summon[])]
     const was = shown.map((m) => m.visible)
     for (const m of shown) m.visible = true
     this.lamp.visible = true
@@ -311,6 +315,7 @@ export class Effects {
     const book = kind === 'paradox' ? this.bookOf(stage.look) : null
     book?.load()
     for (const b of [this.book, this.bookOfAll]) if (b !== book && !this.effects.some((e) => e.look.vfx.kind === 'paradox' && this.bookOf(e.look) === b)) b.unload()
+    if (stage.look.summon) this.summons.start(stage.look.summon, stage.source, t0, this.steep)
     this.effects.push({ ...stage, t0, seed: chance(t0), hit: 0, due: 0, lines: light(colour, 5), ink: light(colour, 1) })
   }
 
@@ -364,6 +369,7 @@ export class Effects {
     this.ways.clear()
     this.book.unload()
     this.bookOfAll.unload()
+    this.summons.clear()
     this.shocks = []
     this.motes = []
     this.frost.clear()
@@ -432,7 +438,7 @@ export class Effects {
     this.last = now
     const isWhirling = this.whirls.map((w) => w.step(now)).some(Boolean)
     const isFreezing = this.frost.step(now, this.handAt)
-    const isOn = isWhirling || isFreezing || this.effects.length > 0 || !!glow || this.landing !== null || this.blasts.isOn || this.shocks.length > 0 || this.motes.length > 0
+    const isOn = isWhirling || isFreezing || this.effects.length > 0 || !!glow || this.landing !== null || this.blasts.isOn || this.shocks.length > 0 || this.motes.length > 0 || this.summons.isOn
     if (!isOn && !this.lamp.visible && !this.isStale) return false
     this.isStale = false
     for (const p of this.pools) p.clear()
@@ -445,6 +451,8 @@ export class Effects {
     this.bookOfAll.hide()
     this.want.k = 0
 
+    const summoned = this.summons.step(now, this.camera, this.steep)
+    if (summoned) this.lit(summoned.p, summoned.k, summoned.colour)
     for (const e of this.effects) this.play(e, now - e.t0, dt, now, carried)
     this.effects = this.effects.filter((e) => now - e.t0 < e.look.end + this.goneMs(e.look))
     for (const s of this.shocks) this.playShock(s, now, dt)
@@ -956,6 +964,7 @@ export class Effects {
     this.frost.dispose()
     this.book.dispose()
     this.bookOfAll.dispose()
+    this.summons.dispose()
   }
 }
 
