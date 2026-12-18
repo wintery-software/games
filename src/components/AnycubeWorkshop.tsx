@@ -8,6 +8,7 @@ import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, G
 import { GlassMenu, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
 import { GlassSelect } from '@/components/liquid-glass/glass-select'
 import { go } from '@/components/nav'
+import { sceneReady } from '@/layouts/curtain'
 import { notify } from '@/components/status'
 import { WORLDS } from '@/puzzles/anycube/worlds'
 import { type Listed, type Sort, PAGE, listLevels, unpublish } from '@/puzzles/anycube/workshop/api'
@@ -29,6 +30,8 @@ export default function AnycubeWorkshop() {
   const [more, setMore] = useState(false)
   const [failed, setFailed] = useState(false)
   const [deleting, setDeleting] = useState<Listed | null>(null)
+  // (No scene here: the loading screen waits for none.)
+  useEffect(() => sceneReady(), [])
 
   useEffect(() => {
     let live = true
