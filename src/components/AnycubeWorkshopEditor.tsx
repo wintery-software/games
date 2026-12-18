@@ -161,14 +161,16 @@ export default function AnycubeWorkshopEditor() {
     if (i === draft.start || i === draft.exit) return change(setCell(draft, i, { h: Math.max(0, cell.h), t: draft.cells[i].t }))
     change(setCell(draft, i, { h: cell.h, t }))
   }
+  // (Opened, it goes to the top of the list: the one a way back comes to.)
   const open = (d: Draft) => {
     setDraft(d)
+    setDrafts(saveDraft(d))
     setPicked(d.start ?? 0)
   }
   const play = () => {
     const verdict = check(draft)
     if ('fault' in verdict) return notify(FAULT_TEXT[verdict.fault])
-    go(`/puzzles/anycube/workshop/play/?draft=${draft.id}`)
+    go(`/puzzles/anycube/workshop/edit/play/?draft=${draft.id}`)
   }
   const [publishing, setPublishing] = useState(false)
   const share = async () => {

@@ -28,6 +28,9 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   // Anycube's workshop: the levels players publish, the editor, and one of them played.
   '/puzzles/anycube/workshop/': { title: '创意工坊 · Games', parent: '/puzzles/', game: true, color: '#040303' },
   '/puzzles/anycube/workshop/edit/': { title: '关卡编辑器 · Games', parent: '/puzzles/anycube/workshop/', game: true, color: '#040303' },
+  '/puzzles/anycube/workshop/play/': { title: '创意工坊 · Games', parent: '/puzzles/anycube/workshop/', game: true, color: '#040303' },
+  // (A draft tried from the editor: back to it.)
+  '/puzzles/anycube/workshop/edit/play/': { title: '关卡编辑器 · Games', parent: '/puzzles/anycube/workshop/edit/', game: true, color: '#040303' },
 }
 
 /** The screen's path for a path written with or without its last slash, or null if it is none of the site's. */
