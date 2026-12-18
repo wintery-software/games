@@ -1,5 +1,5 @@
-"""零日漏洞: a man in a hood at a desk in the dark, seen over his shoulder; on his screen the code runs green, one line of it
-red, and beside it a padlock springs open, the picture torn by glitches. Two playing cards lie by his keyboard."""
+"""零日漏洞: a desk in the dark, nobody at it now; on the screen the code runs green, one line of it red, and beside it a
+padlock springs open, the picture torn by glitches. Two playing cards lie by the keyboard."""
 import math
 import os
 
@@ -160,28 +160,10 @@ def build(bpy, kit):
         for i in range(15):
             k = L.box('key', (0.03 - 0.19 + i * 0.0272, 0.47 - 0.055 + j * 0.0272, TOP + 0.023), (0.022, 0.022, 0.008))
             k.data.materials.append(key.mat)
-    for face, at, spin in (('h1', (0.40, 0.44, TOP + 0.002), 0.5), ('s1', (0.44, 0.48, TOP + 0.003), -0.2)):
+    for face, at, spin in (('h1', (0.3, 0.6, TOP + 0.002), 0.5), ('s1', (0.34, 0.64, TOP + 0.003), -0.2)):
         c = L.card(face, 0.0, 0.0, size=0.35)
         c.location = at
         c.rotation_euler = (0, 0, spin)
-
-    # The man: in a hood, sat at the desk, his hands at the keys.
-    p = L.Person(L.MAN, skin='young_caucasian_male', clothes=('male_casualsuit01', 'shoes02'), hair='short02')
-    hip = p.b.bones['upperleg01.L'][1][2]
-    AT, TURN = (0.0, 0.0, 0.56 - hip), math.pi
-    for s in 'LR':
-        p.leg(s, forward=88, knee=85)
-    p.bend(forward=12)
-    p.look(down=8)
-    p.reach('L', (-0.13, 0.42, TOP + 0.045), at=AT, turn=TURN)
-    p.reach('R', (0.17, 0.44, TOP + 0.045), at=AT, turn=TURN)
-    hoodie = L.robe_mat('hoodie', (0.012, 0.012, 0.014), 0.4)
-    # (what he wears under it, as dark, so none of it shows through)
-    p.make('man', at=AT, turn=TURN, mats={'male_casualsuit01': hoodie})
-    top, skirt, hood = L.robe(p, hoodie, loose=0.038, deep=0.25)
-    bpy.data.objects.remove(skirt)
-    chair = L.box('chair', (0.0, -0.02, 0.50), (0.5, 0.48, 0.07))
-    chair.data.materials.append(black.mat)
 
     # Light: the screens, and the cold of a window somewhere behind him.
     L.unseen(kit.lamp((0.06, 0.80, 1.08), (0, -0.2, 1.2), 14, 0.6, (0.45, 1.0, 0.65), name='screen glow', in_air=False))
@@ -189,5 +171,4 @@ def build(bpy, kit):
     L.unseen(kit.lamp((-1.6, -1.4, 2.0), (0, 0.3, 1.2), 30, 1.2, (0.45, 0.58, 1.0), name='window', in_air=False))
     L.unseen(kit.lamp((1.2, -0.9, 1.9), (0, 0.1, 1.3), 18, 0.5, (0.5, 0.62, 1.0), name='rim', in_air=False))
     L.haze((0, 0.4, 1.4), (4, 3, 2.4), 0.006, (0.7, 0.8, 0.9), 0.5, 0.01, 0.8)
-    head = Vector(p.mid_eyes())
-    kit.camera((0.80, head.y - 1.30, head.z + 0.14), (-0.04, 0.92, 1.00), lens=50, fstop=2.8, focus=(0.06, 0.92, 1.08))
+    kit.camera((0.62, -0.08, 1.12), (0.04, 0.9, 0.93), lens=36, fstop=2.2, focus=(0.06, 0.92, 1.08))
