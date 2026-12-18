@@ -131,7 +131,8 @@ type Effect = Stage & { t0: number; seed: number; hit: number; due: number; line
 const THINGS = ['arc', 'clock', 'curse', 'murk', 'pyre', 'rift', 'scan', 'shaft', 'ward', 'zero'] as const
 type Thing = (typeof THINGS)[number]
 const CAST_OF: Partial<Record<VfxKind, (look: Look) => Thing[]>> = {
-  curse: () => ['curse'],
+  // (人脸识别 is a trap that scans the face, not a curse's sigil.)
+  curse: ({ skill }) => (skill === 'royalCurse' ? ['scan'] : ['curse']),
   fire: ({ doing, verb }) => (doing === 'burn' || doing === 'strike' || verb === 'damage' ? [] : ['pyre']),
   // (The strongest cold is all over the table at once; any other runs to the one it is for.)
   frost: ({ vfx }) => (vfx.power === 3 ? ['zero'] : []),
@@ -890,6 +891,12 @@ export class Effects {
     const { look } = e
     // A sigil burns itself into the baize under each of them, the stronger the larger.
     const ends = e.ends.length ? e.ends : [{ p: e.source }]
+    if (look.skill === 'royalCurse') {
+      // A scanner's ring stands over the one it has found, its line running over them.
+      const k = this.casts.scan.show(s - look.from, look.end - look.from, ends.map(({ p }) => ({ p: p.clone().setY(40), size: 1.0 })), SCAN, this.camera, this.steep)
+      this.lit(a1.copy(ends[0].p).setY(70), 1.6 * k, SCAN, 110)
+      return
+    }
     const size = 0.72 + 0.12 * look.vfx.power
     const k = this.casts.curse.show(s - look.from, look.end - look.from, ends.map(({ p }, i) => ({ p, size, isFlipped: i % 2 > 0 })), e.ink, this.camera, this.steep)
     // (One lamp: each in its turn would flicker, so the first has it.)
