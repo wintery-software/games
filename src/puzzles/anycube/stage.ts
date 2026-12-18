@@ -784,11 +784,17 @@ export class Stage {
    */
   showLevel(level: Level, index = 0, preview: { quarter: -1 | 0 | 1; whole: boolean } | null = null) {
     this.preview = preview
+    this.boardGroup.visible = this.hole.visible = true
     this.level = level
     this.makeWorld(WORLDS[Math.min(WORLDS.length - 1, Math.floor(index / 5))])
     void this.readyBreakup(level, index)
     this.begin(true)
     this.drawVeil(1, false)
+  }
+
+  /** Nothing on the board: no column, no head, no black hole (the editor's preview of a draft with no column yet); the world as it was. */
+  showEmpty() {
+    this.boardGroup.visible = this.hole.visible = this.head.visible = false
   }
 
   /** The level set out (`atOnce`: as it stands, the head on its start, behind the veil; else coming in). */

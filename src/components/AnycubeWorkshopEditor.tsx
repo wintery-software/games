@@ -148,6 +148,7 @@ export default function AnycubeWorkshopEditor() {
     const level = previewLevel(d)
     // (A quarter round to the left: the grid's rows run down to the right in it, its columns up to the right.)
     if (level) stage.current?.showLevel(level, d.world * 5, { quarter: -1, whole: true })
+    else stage.current?.showEmpty()
   }, [])
   const onReady = useCallback(
     (s: Stage) => {
