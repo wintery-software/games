@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Alert02Icon, Copy01Icon, FloppyDiskIcon, PlayIcon, RefreshIcon, Tick02Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { Check, Copy, Play, RotateCcw, Save, TriangleAlert } from 'lucide-react'
 
-import { ACCENT } from '@/components/accent'
-import { GlassActionButton, GlassButton, GlassTabs } from '@/components/liquid-glass'
-import { RangeSlider } from '@/components/liquid-glass/controls/RangeSlider'
-import { Switch } from '@/components/liquid-glass/controls/Switch'
-import { GlassInput } from '@/components/liquid-glass/glass-input'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Slider } from '@/components/ui/slider'
+import { Switch } from '@/components/ui/switch'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { CARD_H, CARD_W } from '@/cards/art'
 import { paintFace } from '@/cards/gandengyan/art'
 import {
@@ -170,16 +171,55 @@ export function Face({ design }: { design: Design }) {
 /** A labelled row of the form. */
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex items-start gap-3">
-      <span className="w-16 shrink-0 text-[15px] leading-[48px] text-slate-300">{label}</span>
+    <div className="flex items-center gap-3">
+      <Label className="w-16 shrink-0 text-muted-foreground">{label}</Label>
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{children}</div>
     </div>
   )
 }
 
 /** A select whose own label is only for the screen reader (the row says it). */
-function Pick<T extends string>({ label, value, options, onChange, className = '!w-52' }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; className?: string }) {
-  return <GlassSelect label={label} className={`${className} gap-0 [&>:first-child]:sr-only`} options={options} value={value} onValueChange={(v) => v && onChange(v as T)} />
+function Pick<T extends string>({ label, value, options, onChange, className = 'w-52' }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; className?: string }) {
+  return (
+    <Select items={options} value={value} onValueChange={(v) => v && onChange(v as T)}>
+      <SelectTrigger aria-label={label} className={className}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {options.map((o) => (
+          <SelectItem key={o.value} value={o.value}>
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
+/** One of a few, side by side. */
+export function Choice<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+  return (
+    <ToggleGroup aria-label={label} variant="outline" value={[value]} onValueChange={(v) => v[0] && onChange(v[0] as T)}>
+      {options.map((o) => (
+        <ToggleGroupItem key={o.value} value={o.value}>
+          {o.label}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
+  )
+}
+
+/** A slider with its label and value above it. */
+function Knob({ label, value, min, max, step, onChange }: { label: string; value: number; min: number; max: number; step: number; onChange: (v: number) => void }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex justify-between gap-3">
+        <Label>{label}</Label>
+        <span className="text-muted-foreground tabular-nums">{step < 1 ? value.toFixed(1) : value}</span>
+      </div>
+      <Slider aria-label={label} min={min} max={max} step={step} value={[value]} onValueChange={(x) => onChange(Array.isArray(x) ? x[0] : x)} />
+    </div>
+  )
 }
 
 const pct = (x: number) => `${Math.round(x * 100)}%`
@@ -271,6 +311,12 @@ export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoa
     setSaved((await onSave()) ? 'yes' : 'failed')
     setTimeout(() => setSaved('no'), 1500)
   }
+  const [isReplaying, setIsReplaying] = useState(false)
+  const replay = async () => {
+    setIsReplaying(true)
+    await play(size, Math.floor(Math.random() * 1e6))
+    setIsReplaying(false)
+  }
   const [copied, setCopied] = useState(false)
   const copy = async () => {
     const line = dataLine(design)
@@ -297,182 +343,172 @@ export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoa
     { key: 'energy', label: '每张折合费用', max: 3 },
   ]
 
+  const sizes = SIZES.map((n) => ({ value: String(n) as '2' | '3' | '4', label: `${n} 人` }))
   return (
-      <div className="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] landscape-phone:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        {/* The card, and what it is worth. */}
-        <section className="flex min-w-0 items-center gap-4 md:sticky md:top-0 md:flex-col md:self-start landscape-phone:flex-row landscape-phone:items-start">
-          <div className="w-[42%] shrink-0 md:w-[min(100%,340px,44dvh)] landscape-phone:w-[min(48%,62dvh)]">
-            <Face design={design} />
-          </div>
-          <div className="flex min-w-0 flex-1 flex-col items-center gap-3 text-center">
+    <div className="grid gap-6 md:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] landscape-phone:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+      {/* The card, and what it is worth. */}
+      <section className="flex min-w-0 items-center gap-4 md:sticky md:top-0 md:flex-col md:self-start landscape-phone:flex-row landscape-phone:items-start">
+        <div className="w-[42%] shrink-0 md:w-[min(100%,340px,44dvh)] landscape-phone:w-[min(48%,62dvh)]">
+          <Face design={design} />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col items-center gap-3 text-center">
           <div className="flex w-full flex-col items-center gap-1">
-            <div className="text-[15px] text-slate-300">建议费用</div>
-            <div className="text-[52px] leading-none font-semibold tracking-[-0.03em] tabular-nums">{value ? value.cost : '…'}</div>
+            <div className="text-muted-foreground">建议费用</div>
+            <div className="text-5xl leading-none font-semibold tracking-tight tabular-nums">{value ? value.cost : '…'}</div>
             {value && (
-              <div className="text-[15px] text-slate-300 tabular-nums">
+              <div className="text-muted-foreground tabular-nums">
                 价值 {value.total.toFixed(2)} 张 = 单次 {value.once.toFixed(2)} × {value.times.toFixed(2)} 次{value.body ? ` + 身体 ${value.body.toFixed(2)}` : ''}
               </div>
             )}
             {value && design.cost !== value.cost && (
-              <div className={`text-[15px] ${design.cost > value.cost ? 'text-rose-300' : 'text-emerald-300'}`}>
+              <div className={design.cost > value.cost ? 'text-destructive' : 'text-emerald-400'}>
                 当前费用 {design.cost}，{design.cost > value.cost ? '偏贵' : '偏便宜'}
               </div>
             )}
           </div>
-          <GlassTabs aria-label="人数" size="lg" value={String(size) as '2' | '3' | '4'} onValueChange={(v) => setSize(Number(v) as 2 | 3 | 4)} options={SIZES.map((n) => ({ value: String(n) as '2' | '3' | '4', label: `${n} 人` }))} />
-          </div>
-        </section>
+          <Choice label="人数" value={String(size) as '2' | '3' | '4'} options={sizes} onChange={(v) => setSize(Number(v) as 2 | 3 | 4)} />
+        </div>
+      </section>
 
-        {/* The parts. */}
-        <section className="flex min-w-0 flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Pick
-              label="载入卡牌"
-              className="!w-60"
-              value={loaded}
-              options={[{ value: 'new' as const, label: '新卡牌' }, ...SKILL_KEYS.map((k) => ({ value: k, label: SKILLS[k].name }))]}
-              onChange={(k) => {
-                onLoad(k)
-              }}
-            />
-            {onPlay && (
-              <GlassButton size="lg" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={PlayIcon} />} onClick={onPlay}>
-                演示
-              </GlassButton>
-            )}
-            <GlassButton size="lg" material="tinted" className={ACCENT} icon={<HugeiconsIcon icon={saved === 'yes' ? Tick02Icon : saved === 'failed' ? Alert02Icon : FloppyDiskIcon} />} disabled={loaded === 'new'} onClick={save}>
-              {saved === 'failed' ? '保存失败' : '保存'}
-            </GlassButton>
-            <GlassButton size="lg" aria-label="复制" className="w-12 !px-0" onClick={copy}>
-              <HugeiconsIcon icon={copied ? Tick02Icon : Copy01Icon} />
-            </GlassButton>
-          </div>
-          <Row label="名称">
-            <GlassInput size="lg" className="w-60" value={design.name} maxLength={6} onValueChange={(v) => change({ name: String(v ?? '') })} clearLabel="清除" />
-          </Row>
-          <Row label="类型">
-            <GlassTabs aria-label="类型" size="lg" value={design.kind} onValueChange={(kind) => change({ kind })} options={(['spell', 'minion', 'secret'] as SkillKind[]).map((k) => ({ value: k, label: SKILL_KIND_NAME[k] }))} />
-          </Row>
-          <Row label="稀有度">
-            <GlassTabs aria-label="稀有度" size="lg" value={design.rarity} onValueChange={(rarity) => change({ rarity })} options={(['common', 'rare', 'epic', 'legendary'] as Rarity[]).map((r) => ({ value: r, label: RARITY_NAME[r] }))} />
-            {suggestRarity(design) !== design.rarity && <span className="text-[15px] text-amber-300">建议{RARITY_NAME[suggestRarity(design)]}</span>}
-          </Row>
-          {TIMINGS[design.kind].length > 1 && (
-            <Row label="时机">
-              <Pick label="时机" value={design.timing} options={TIMINGS[design.kind].map((t) => ({ value: t, label: TIMING_NAME[t] }))} onChange={(timing) => change({ timing })} />
-            </Row>
+      {/* The parts. */}
+      <section className="flex min-w-0 flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Pick
+            label="载入卡牌"
+            className="w-60"
+            value={loaded}
+            options={[{ value: 'new' as const, label: '新卡牌' }, ...SKILL_KEYS.map((k) => ({ value: k, label: SKILLS[k].name }))]}
+            onChange={(k) => onLoad(k)}
+          />
+          {onPlay && (
+            <Button onClick={onPlay}>
+              <Play />
+              演示
+            </Button>
           )}
-          {design.timing === 'when' && (
-            <Row label="条件">
-              <Pick label="条件的玩家" className="!w-40" value={design.condition?.who ?? 'next'} options={SUBJECTS.map((w) => ({ value: w, label: WHO_NAME[w] }))} onChange={(who) => change({ condition: { test: design.condition?.test ?? 'single', who } })} />
-              <Pick label="条件" className="!w-60" value={design.condition?.test ?? 'single'} options={TESTS.map((t) => ({ value: t, label: TEST_NAME[t] }))} onChange={(test) => change({ condition: { who: design.condition?.who ?? 'next', test } })} />
-            </Row>
-          )}
-          <Row label="效果">
-            <Pick label="效果" value={design.verb} options={[...PLAIN_VERBS, ...SPECIAL_VERBS].map((v) => ({ value: v, label: VERB_NAME[v] }))} onChange={(verb) => change({ verb })} />
-            {whom.length > 1 && <Pick label="目标" className="!w-40" value={design.who} options={whom.map((w) => ({ value: w, label: WHO_NAME[w] }))} onChange={(who) => change({ who })} />}
+          <Button variant="secondary" disabled={loaded === 'new'} onClick={save}>
+            {saved === 'yes' ? <Check /> : saved === 'failed' ? <TriangleAlert /> : <Save />}
+            {saved === 'failed' ? '保存失败' : '保存'}
+          </Button>
+          <Button variant="outline" size="icon" aria-label="复制" onClick={copy}>
+            {copied ? <Check /> : <Copy />}
+          </Button>
+        </div>
+        <Row label="名称">
+          <Input className="w-60" value={design.name} maxLength={6} onChange={(e) => change({ name: e.target.value })} />
+        </Row>
+        <Row label="类型">
+          <Choice label="类型" value={design.kind} options={(['spell', 'minion', 'secret'] as SkillKind[]).map((k) => ({ value: k, label: SKILL_KIND_NAME[k] }))} onChange={(kind) => change({ kind })} />
+        </Row>
+        <Row label="稀有度">
+          <Choice label="稀有度" value={design.rarity} options={(['common', 'rare', 'epic', 'legendary'] as Rarity[]).map((r) => ({ value: r, label: RARITY_NAME[r] }))} onChange={(rarity) => change({ rarity })} />
+          {suggestRarity(design) !== design.rarity && <span className="text-amber-400">建议{RARITY_NAME[suggestRarity(design)]}</span>}
+        </Row>
+        {TIMINGS[design.kind].length > 1 && (
+          <Row label="时机">
+            <Pick label="时机" value={design.timing} options={TIMINGS[design.kind].map((t) => ({ value: t, label: TIMING_NAME[t] }))} onChange={(timing) => change({ timing })} />
           </Row>
-          {COUNTED.has(design.verb) && (
-            <Row label="数量">
-              <GlassTabs aria-label="数量" size="lg" value={String(design.n) as '1' | '2' | '3'} onValueChange={(v) => change({ n: Number(v) })} options={(['1', '2', '3'] as const).map((n) => ({ value: n, label: n }))} />
-            </Row>
-          )}
-          {design.kind === 'spell' && (
-            <Row label="持续">
-              <Switch label="直到你的下一回合" size="md" theme="dark" checked={!!design.isLasting} onChange={(isLasting) => change({ isLasting })} />
-            </Row>
-          )}
-          {design.kind === 'minion' && (
-            <Row label="生命">
-              <GlassTabs aria-label="生命" size="lg" value={String(design.hp ?? 2) as '1'} onValueChange={(v) => change({ hp: Number(v) })} options={(['1', '2', '3', '4', '5'] as const).map((n) => ({ value: n as '1', label: n }))} />
-            </Row>
-          )}
-          <div className="w-full max-w-96">
-            <RangeSlider label="费用" size="md" theme="dark" min={0} max={10} step={1} value={design.cost} onChange={(cost) => change({ cost })} />
-          </div>
-          <Row label="插画">
-            <Pick label="插画" value={design.picture} options={SKILL_KEYS.map((k) => ({ value: k, label: SKILLS[k].name }))} onChange={(picture) => change({ picture })} />
+        )}
+        {design.timing === 'when' && (
+          <Row label="条件">
+            <Pick label="条件的玩家" className="w-40" value={design.condition?.who ?? 'next'} options={SUBJECTS.map((w) => ({ value: w, label: WHO_NAME[w] }))} onChange={(who) => change({ condition: { test: design.condition?.test ?? 'single', who } })} />
+            <Pick label="条件" className="w-60" value={design.condition?.test ?? 'single'} options={TESTS.map((t) => ({ value: t, label: TEST_NAME[t] }))} onChange={(test) => change({ condition: { who: design.condition?.who ?? 'next', test } })} />
           </Row>
+        )}
+        <Row label="效果">
+          <Pick label="效果" value={design.verb} options={[...PLAIN_VERBS, ...SPECIAL_VERBS].map((v) => ({ value: v, label: VERB_NAME[v] }))} onChange={(verb) => change({ verb })} />
+          {whom.length > 1 && <Pick label="目标" className="w-40" value={design.who} options={whom.map((w) => ({ value: w, label: WHO_NAME[w] }))} onChange={(who) => change({ who })} />}
+        </Row>
+        {COUNTED.has(design.verb) && (
+          <Row label="数量">
+            <Choice label="数量" value={String(design.n) as '1' | '2' | '3'} options={(['1', '2', '3'] as const).map((n) => ({ value: n, label: n }))} onChange={(v) => change({ n: Number(v) })} />
+          </Row>
+        )}
+        {design.kind === 'spell' && (
+          <Row label="持续">
+            <div className="flex items-center gap-2">
+              <Switch id="lasting" checked={!!design.isLasting} onCheckedChange={(isLasting) => change({ isLasting })} />
+              <Label htmlFor="lasting">直到你的下一回合</Label>
+            </div>
+          </Row>
+        )}
+        {design.kind === 'minion' && (
+          <Row label="生命">
+            <Choice label="生命" value={String(design.hp ?? 2)} options={['1', '2', '3', '4', '5'].map((n) => ({ value: n, label: n }))} onChange={(v) => change({ hp: Number(v) })} />
+          </Row>
+        )}
+        <div className="w-full max-w-96">
+          <Knob label="费用" min={0} max={10} step={1} value={design.cost} onChange={(cost) => change({ cost })} />
+        </div>
+        <Row label="插画">
+          <Pick label="插画" value={design.picture} options={SKILL_KEYS.map((k) => ({ value: k, label: SKILLS[k].name }))} onChange={(picture) => change({ picture })} />
+        </Row>
 
-          {/* The weights. */}
-          <h2 className="mt-6 text-[20px] font-semibold">权重</h2>
-          <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-            {WEIGHT_ROWS.map((r) => (
-              <div key={r.key} className="min-w-0">
-                <RangeSlider label={`${r.label} · ${weights[r.key].toFixed(1)}`} showValue={false} size="sm" theme="dark" min={0} max={r.max} step={0.1} value={weights[r.key]} onChange={(v) => setWeight(r.key, v)} />
-              </div>
-            ))}
-            {isSpecial(design.verb) && (
-              <div className="min-w-0">
-                  <RangeSlider
-                    label={`${VERB_NAME[design.verb]} · ${weights.special[design.verb].toFixed(1)}`}
-                    showValue={false}
-                    size="sm"
-                    theme="dark"
-                    min={0}
-                    max={8}
-                    step={0.1}
-                    value={weights.special[design.verb]}
-                    onChange={(v) => setWeights((w) => ({ ...w, special: { ...w.special, [design.verb]: v } }))}
-                  />
-              </div>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <GlassButton size="lg" icon={<HugeiconsIcon icon={RefreshIcon} />} onClick={() => setWeights(WEIGHTS)}>
-              恢复默认
-            </GlassButton>
-          </div>
-
-          {/* Every card, set against its worth. */}
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="text-[20px] font-semibold">全部卡牌 · {size} 人</h2>
-            <GlassActionButton size="lg" material="tinted" className={ACCENT} pendingLabel="对局中" successLabel="已更新" resetAfter={1500} onAction={() => play(size, Math.floor(Math.random() * 1e6))}>
-              重新对局
-            </GlassActionButton>
-          </div>
-          {m && (
-            <p className="text-[15px] text-slate-300">
-              机器人每种人数各 {m.deals} 局。胜率以 {pct(1 / size)} 为均。
-            </p>
+        {/* The weights. */}
+        <h2 className="mt-6 text-xl font-semibold">权重</h2>
+        <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+          {WEIGHT_ROWS.map((r) => (
+            <Knob key={r.key} label={r.label} min={0} max={r.max} step={0.1} value={weights[r.key]} onChange={(v) => setWeight(r.key, v)} />
+          ))}
+          {isSpecial(design.verb) && (
+            <Knob label={VERB_NAME[design.verb]} min={0} max={8} step={0.1} value={weights.special[design.verb]} onChange={(v) => setWeights((w) => ({ ...w, special: { ...w.special, [design.verb]: v } }))} />
           )}
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[15px] tabular-nums">
-              <thead className="text-slate-400">
-                <tr>
-                  <th className="py-2 pr-3 font-medium">卡牌</th>
-                  <th className="py-2 pr-3 font-medium">稀有度</th>
-                  <th className="py-2 pr-3 font-medium">费用</th>
-                  <th className="py-2 pr-3 font-medium">建议</th>
-                  <th className="py-2 pr-3 font-medium">价值</th>
-                  <th className="py-2 pr-3 font-medium">每局打出</th>
-                  <th className="py-2 font-medium">胜率</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map(({ k, fair, played }) => {
-                  const off = SKILLS[k].cost - fair.cost
-                  return (
-                    <tr key={k} className="border-t border-white/10">
-                      <td className="py-2 pr-3">{SKILLS[k].name}</td>
-                      <td className={`py-2 pr-3 ${suggestRarity(SKILLS[k]) !== SKILLS[k].rarity ? 'text-amber-300' : ''}`}>
-                        {RARITY_NAME[SKILLS[k].rarity]}
-                        {suggestRarity(SKILLS[k]) !== SKILLS[k].rarity && ` → ${RARITY_NAME[suggestRarity(SKILLS[k])]}`}
-                      </td>
-                      <td className="py-2 pr-3">{SKILLS[k].cost}</td>
-                      <td className={`py-2 pr-3 ${off > 0 ? 'text-rose-300' : off < 0 ? 'text-emerald-300' : ''}`}>{fair.cost}</td>
-                      <td className="py-2 pr-3">{fair.total.toFixed(2)}</td>
-                      <td className="py-2 pr-3">{played ? played.casts.toFixed(2) : '–'}</td>
-                      <td className={`py-2 ${played && played.casts * (m?.deals ?? 0) >= 20 ? (played.wins > 1 / size + 0.1 ? 'text-emerald-300' : played.wins < 1 / size - 0.1 ? 'text-rose-300' : '') : 'text-slate-500'}`}>
-                        {played ? pct(played.wins) : '–'}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </div>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setWeights(WEIGHTS)}>
+            <RotateCcw />
+            恢复默认
+          </Button>
+        </div>
+
+        {/* Every card, set against its worth. */}
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-xl font-semibold">全部卡牌 · {size} 人</h2>
+          <Button disabled={isReplaying} onClick={replay}>
+            {isReplaying ? '对局中' : '重新对局'}
+          </Button>
+        </div>
+        {m && (
+          <p className="text-muted-foreground">
+            机器人每种人数各 {m.deals} 局。胜率以 {pct(1 / size)} 为均。
+          </p>
+        )}
+        <Table className="tabular-nums">
+          <TableHeader>
+            <TableRow>
+              <TableHead>卡牌</TableHead>
+              <TableHead>稀有度</TableHead>
+              <TableHead>费用</TableHead>
+              <TableHead>建议</TableHead>
+              <TableHead>价值</TableHead>
+              <TableHead>每局打出</TableHead>
+              <TableHead>胜率</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {rows.map(({ k, fair, played }) => {
+              const off = SKILLS[k].cost - fair.cost
+              const rarity = suggestRarity(SKILLS[k])
+              return (
+                <TableRow key={k}>
+                  <TableCell>{SKILLS[k].name}</TableCell>
+                  <TableCell className={rarity !== SKILLS[k].rarity ? 'text-amber-400' : ''}>
+                    {RARITY_NAME[SKILLS[k].rarity]}
+                    {rarity !== SKILLS[k].rarity && ` → ${RARITY_NAME[rarity]}`}
+                  </TableCell>
+                  <TableCell>{SKILLS[k].cost}</TableCell>
+                  <TableCell className={off > 0 ? 'text-destructive' : off < 0 ? 'text-emerald-400' : ''}>{fair.cost}</TableCell>
+                  <TableCell>{fair.total.toFixed(2)}</TableCell>
+                  <TableCell>{played ? played.casts.toFixed(2) : '–'}</TableCell>
+                  <TableCell className={played && played.casts * (m?.deals ?? 0) >= 20 ? (played.wins > 1 / size + 0.1 ? 'text-emerald-400' : played.wins < 1 / size - 0.1 ? 'text-destructive' : '') : 'text-muted-foreground'}>
+                    {played ? pct(played.wins) : '–'}
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </section>
+    </div>
   )
 }
