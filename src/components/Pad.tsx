@@ -123,10 +123,18 @@ export function PadWays({ ways, onHold }: { ways: 4 | 8; onHold: PadHold }) {
   }
   const at = (e: React.PointerEvent) => {
     const f = from.current!
-    const x = e.clientX - f.x
-    const y = e.clientY - f.y
+    let x = e.clientX - f.x
+    let y = e.clientY - f.y
+    // The stick's middle follows a thumb gone past its reach, so turning back takes it back at once.
+    const d = Math.hypot(x, y)
+    if (style === 'stick' && d > REACH_PX) {
+      f.x += (x * (d - REACH_PX)) / d
+      f.y += (y * (d - REACH_PX)) / d
+      x = (x * REACH_PX) / d
+      y = (y * REACH_PX) / d
+    }
     place(x, y)
-    hold(waysOf(x, y, ways, REACH_PX * DEAD_ZONE))
+    hold(waysOf(x, y, ways, REACH_PX * DEAD_ZONE, held.current))
   }
   const end = () => {
     from.current = null
@@ -144,9 +152,10 @@ export function PadWays({ ways, onHold }: { ways: 4 | 8; onHold: PadHold }) {
       onPointerDown={(e) => {
         e.preventDefault()
         e.currentTarget.setPointerCapture(e.pointerId)
-        // The middle is where the ways are drawn: a thumb that lands off it already holds that way.
+        // The stick's middle is where the thumb lands, so it holds nothing until it moves; the arrows' is where
+        // they are drawn, so a thumb on one holds it at once.
         const r = e.currentTarget.getBoundingClientRect()
-        from.current = { id: e.pointerId, x: r.left + r.width / 2, y: r.top + r.height / 2 }
+        from.current = style === 'stick' ? { id: e.pointerId, x: e.clientX, y: e.clientY } : { id: e.pointerId, x: r.left + r.width / 2, y: r.top + r.height / 2 }
         at(e)
       }}
       onPointerMove={(e) => {

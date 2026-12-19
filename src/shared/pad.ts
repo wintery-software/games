@@ -26,14 +26,44 @@ export type PadStyle = (typeof PAD_STYLES)[number]
 /** What the pad tells the game: `action` held down (`isDown`), or let go. */
 export type PadHold = (action: Action, isDown: boolean) => void
 
+/** The ways' slices round the stick, each with its middle's angle (rad, y down) and the ways it holds. */
+const SLICES: Record<4 | 8, { angle: number; ways: Way[] }[]> = {
+  4: [
+    { angle: 0, ways: ['right'] },
+    { angle: Math.PI / 2, ways: ['down'] },
+    { angle: Math.PI, ways: ['left'] },
+    { angle: -Math.PI / 2, ways: ['up'] },
+  ],
+  8: [
+    { angle: 0, ways: ['right'] },
+    { angle: Math.PI / 4, ways: ['right', 'down'] },
+    { angle: Math.PI / 2, ways: ['down'] },
+    { angle: (3 * Math.PI) / 4, ways: ['left', 'down'] },
+    { angle: Math.PI, ways: ['left'] },
+    { angle: (-3 * Math.PI) / 4, ways: ['left', 'up'] },
+    { angle: -Math.PI / 2, ways: ['up'] },
+    { angle: -Math.PI / 4, ways: ['right', 'up'] },
+  ],
+}
+
+/** How far past its slice's edge a held way still holds (rad), so a thumb on the edge does not flick between two. */
+const KEEP_RAD = (12 * Math.PI) / 180
+/** How near the middle a held way still holds: a share of `dead`. */
+const KEEP_DEAD = 0.6
+
+/** How far apart two angles are (rad, 0 to π). */
+const apart = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
+
 /**
- * The ways a thumb at (x, y) from the stick's middle holds: none within `dead` of it; with four ways the one of
- * the nearer axis; with eight, up to two, by 45° slices.
+ * The ways a thumb at (x, y) from the stick's middle holds: none within `dead` of it; with four ways the one it
+ * points nearest; with eight, up to two, by 45° slices. What is `held` already holds a little past its slice's
+ * edge, and a little nearer the middle, so a thumb resting on an edge holds one way, not each in turn.
  */
-export function waysOf(x: number, y: number, ways: 4 | 8, dead: number): Way[] {
-  if (Math.hypot(x, y) < dead) return []
-  if (ways === 4) return Math.abs(x) > Math.abs(y) ? [x > 0 ? 'right' : 'left'] : [y > 0 ? 'down' : 'up']
-  const slice = Math.round(Math.atan2(y, x) / (Math.PI / 4))
-  const bySlice: Record<number, Way[]> = { 0: ['right'], 1: ['right', 'down'], 2: ['down'], 3: ['left', 'down'], 4: ['left'], [-4]: ['left'], [-3]: ['left', 'up'], [-2]: ['up'], [-1]: ['right', 'up'] }
-  return bySlice[slice]
+export function waysOf(x: number, y: number, ways: 4 | 8, dead: number, held: readonly Way[] = []): Way[] {
+  if (Math.hypot(x, y) < (held.length ? dead * KEEP_DEAD : dead)) return []
+  const angle = Math.atan2(y, x)
+  const slices = SLICES[ways]
+  const kept = slices.find((s) => s.ways.length === held.length && s.ways.every((w) => held.includes(w)))
+  if (kept && apart(angle, kept.angle) <= Math.PI / ways + KEEP_RAD) return kept.ways
+  return slices.reduce((a, b) => (apart(angle, b.angle) < apart(angle, a.angle) ? b : a)).ways
 }
