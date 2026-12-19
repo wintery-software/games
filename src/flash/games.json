@@ -21,7 +21,7 @@
       "width": 512,
       "height": 384,
       "stick": 8,
-      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyC": "select", "KeyX": "item", "KeyZ": "fire" },
+      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyC": "swap", "KeyX": "special", "KeyZ": "fire" },
       "save": {
         "level": "getCharData.stageNum",
         "values": [

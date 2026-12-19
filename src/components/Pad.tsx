@@ -2,18 +2,18 @@ import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
-  ArrowDataTransferHorizontalIcon,
   ArrowDown01Icon,
   ArrowLeft01Icon,
   ArrowRight01Icon,
   ArrowUp01Icon,
   ArrowUpDoubleIcon,
-  Backpack03Icon,
   BombIcon,
+  BulletIcon,
   Cancel01Icon,
-  Fire03Icon,
+  ExchangeIcon,
   PauseIcon,
   RepeatIcon,
+  Rocket02Icon,
   Tick02Icon,
 } from '@hugeicons/core-free-icons'
 
@@ -30,9 +30,9 @@ import { type ButtonAction, type PadHold, type PadLayout, type PadStyle, type Wa
 
 /** Each button's name (its accessible label) and icon. Another icon library changes only this. */
 export const PAD_BUTTONS: Record<ButtonAction, { label: string; icon: IconSvgElement }> = {
-  fire: { label: '射击', icon: Fire03Icon },
-  item: { label: '道具', icon: Backpack03Icon },
-  select: { label: '选择', icon: ArrowDataTransferHorizontalIcon },
+  fire: { label: '射击', icon: BulletIcon },
+  special: { label: '特殊武器', icon: Rocket02Icon },
+  swap: { label: '切换武器', icon: ExchangeIcon },
   restart: { label: '重新开始', icon: RepeatIcon },
   jump: { label: '跳', icon: ArrowUpDoubleIcon },
   bomb: { label: '炸弹', icon: BombIcon },
