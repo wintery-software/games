@@ -35,72 +35,36 @@
             "minimum": 1
           },
           "stick": {
-            "description": "手机上的摇杆：每个方向按住的键；ways 为 4 时一次一个方向，为 8 时斜向同时按两个",
-            "type": "object",
-            "properties": {
-              "ways": {
-                "enum": [
-                  4,
-                  8
-                ]
-              },
-              "up": {
-                "$ref": "#/$defs/key"
-              },
-              "right": {
-                "$ref": "#/$defs/key"
-              },
-              "down": {
-                "$ref": "#/$defs/key"
-              },
-              "left": {
-                "$ref": "#/$defs/key"
-              }
-            },
-            "required": [
-              "ways",
-              "up",
-              "right",
-              "down",
-              "left"
-            ],
-            "additionalProperties": false
+            "description": "手机上的摇杆：4 为一次一个方向，8 为斜向时同时按两个方向的键",
+            "enum": [
+              4,
+              8
+            ]
           },
-          "buttons": {
-            "description": "手机上的圆形按钮：按住时按住的键、名字（无障碍标签）和图标",
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "key": {
-                  "$ref": "#/$defs/key"
-                },
-                "label": {
-                  "type": "string",
-                  "minLength": 1
-                },
-                "icon": {
-                  "description": "按钮的作用，决定它的图标（见 src/flash/icons.ts）：fire 射击、item 道具、switch 切换、restart 重新开始、jump 跳、bomb 炸弹、pause 暂停、confirm 确定、cancel 取消",
-                  "enum": [
-                    "fire",
-                    "item",
-                    "switch",
-                    "restart",
-                    "jump",
-                    "bomb",
-                    "pause",
-                    "confirm",
-                    "cancel"
-                  ]
-                }
-              },
-              "required": [
-                "key",
-                "label",
-                "icon"
-              ],
-              "additionalProperties": false
-            }
+          "keys": {
+            "description": "游戏用到的键（浏览器的 KeyboardEvent.code，见 src/flash/games.ts KEYS）各做什么：up、right、down、left 是摇杆的四个方向，每个都要有；其余每个是一个圆形按钮，按这里的顺序排（名字和图标见 src/flash/actions.ts）：fire 射击、item 道具、select 选择、restart 重新开始、jump 跳、bomb 炸弹、pause 暂停、confirm 确定、cancel 取消",
+            "type": "object",
+            "propertyNames": {
+              "$ref": "#/$defs/key"
+            },
+            "additionalProperties": {
+              "enum": [
+                "up",
+                "right",
+                "down",
+                "left",
+                "fire",
+                "item",
+                "select",
+                "restart",
+                "jump",
+                "bomb",
+                "pause",
+                "confirm",
+                "cancel"
+              ]
+            },
+            "minProperties": 4
           }
         },
         "required": [
@@ -109,7 +73,7 @@
           "width",
           "height",
           "stick",
-          "buttons"
+          "keys"
         ],
         "additionalProperties": false
       }
@@ -121,7 +85,6 @@
   "additionalProperties": false,
   "$defs": {
     "key": {
-      "description": "键盘上的一个键，用浏览器的 KeyboardEvent.code 写（见 src/flash/games.ts KEYS）",
       "enum": [
         "ArrowLeft",
         "ArrowUp",

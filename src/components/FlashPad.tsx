@@ -2,8 +2,8 @@ import { useEffect, useRef } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/kit'
-import { type Game, KEYS, type Key, type PadButton, type Way } from '@/flash/games'
-import { ICONS } from '@/flash/icons'
+import { BUTTONS, type Way } from '@/flash/actions'
+import { type Game, KEYS, type Key, type PadButton } from '@/flash/games'
 
 // A Flash game played on a phone, with no keyboard: a stick for four keys (the arrow keys, mostly), under
 // the left thumb, and a round button for each other key the game uses (flash/games.json), under the right. Each holds its
@@ -107,7 +107,7 @@ function FlashButton({ button, press }: { button: PadButton; press: Press }) {
     <GlassButton
       size="lg"
       className="w-12 touch-none !px-0"
-      aria-label={button.label}
+      aria-label={BUTTONS[button.action].label}
       onPointerDown={(e) => {
         // Never taking the focus from the game: Ruffle hears the keys only while it has it.
         e.preventDefault()
@@ -118,7 +118,7 @@ function FlashButton({ button, press }: { button: PadButton; press: Press }) {
       onPointerCancel={() => set(false)}
       onLostPointerCapture={() => set(false)}
     >
-      <HugeiconsIcon icon={ICONS[button.icon]} />
+      <HugeiconsIcon icon={BUTTONS[button.action].icon} />
     </GlassButton>
   )
 }
