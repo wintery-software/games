@@ -84,80 +84,6 @@ export const BID_NOTES = [329.63, 440, 587.33]
 /** Each note this long after the one before (s). */
 export const BID_STEP = 0.15
 
-// (After the notes: where the site's context is there already, the sounds are made at once.)
-// On the site's one audio context (audio.ts): a chain of its own on each, and the clips decoded once.
-if (typeof window !== 'undefined')
-  onAudio(
-    (c) => {
-      ctx = c
-      const comp = c.createDynamicsCompressor()
-      comp.threshold.value = -16
-      comp.ratio.value = 3
-      comp.attack.value = 0.002
-      out = c.createGain()
-      out.gain.value = 0.9
-      // Dry, and a little of the room.
-      const room = c.createConvolver()
-      room.buffer = roomResponse(c)
-      const wet = c.createGain()
-      wet.gain.value = 0.04
-      // Every clip a little softer at the top (the user's ear: no sharp highs, little echo).
-      const soft = c.createBiquadFilter()
-      soft.type = 'highshelf'
-      soft.frequency.value = 6000
-      soft.gain.value = -4
-      // A game may ask for every high quieter still (setTame): gan deng yan, the user's ear, no sharp sound at all.
-      tame = c.createBiquadFilter()
-      tame.type = 'lowpass'
-      tame.frequency.value = isTame ? TAME_HZ : 20000
-      tame.Q.value = 0.5
-      soft.connect(tame).connect(c.destination)
-      // The sounds the user picked as they are, which the tame chain leaves alone (UNTAMED).
-      wild = c.createGain()
-      wild.gain.value = 0.9
-      const wildSoft = c.createBiquadFilter()
-      wildSoft.type = 'highshelf'
-      wildSoft.frequency.value = 6000
-      wildSoft.gain.value = -4
-      wild.connect(wildSoft).connect(c.destination)
-      out.connect(comp)
-      out.connect(room).connect(wet).connect(comp)
-      comp.connect(soft)
-      // The long recordings (an effect, a bomb, a minion landing, a trap's banner) on a chain of their own: a card
-      // laid or a pass heard over one does not press it down, and it plays out whole. Only its own peaks are held.
-      const longComp = c.createDynamicsCompressor()
-      longComp.threshold.value = -6
-      longComp.ratio.value = 4
-      longComp.attack.value = 0.003
-      longComp.release.value = 0.5
-      long = c.createGain()
-      long.gain.value = 0.9
-      const longWet = c.createGain()
-      longWet.gain.value = 0.04
-      const longRoom = c.createConvolver()
-      longRoom.buffer = room.buffer
-      long.connect(longComp)
-      long.connect(longRoom).connect(longWet).connect(longComp)
-      longComp.connect(soft)
-      if (!bank.size) void load(c)
-      // (Made one at a time, after the tap that started the sound, which they held up.)
-      if (!bank.has('coin')) {
-        const coins: AudioBuffer[] = []
-        bank.set('coin', coins)
-        for (const v of [0, 1, 2]) setTimeout(() => coins.push(coinBuffer(c, v)))
-      }
-      for (const n of [0, 1, 2, 3] as const) if (!bank.has(`bid${n}`)) setTimeout(() => bank.set(`bid${n}`, [buffer(c, bidSamples(c.sampleRate, n))]))
-      for (const k of SKILL_SOUNDS) if (!bank.has(`skill-${k}`)) setTimeout(() => bank.set(`skill-${k}`, [buffer(c, skillSamples(c.sampleRate, k))]))
-    },
-    () => {
-      ctx = null
-      out = null
-      long = null
-      tame = null
-      wild = null
-    },
-  )
-
 /** Fetches every clip now, in the background, so they are there at the first card (components/preload.ts). */
 export function preloadSounds() {
   const base = import.meta.env.BASE_URL.replace(/\/$/, '')
@@ -509,3 +435,77 @@ export function skillSamples(sr: number, kind: SkillSound) {
   for (let i = 0; i < n; i++) d[i] /= peak
   return d
 }
+
+// (Last in the file: where the site's context is there already, the sounds are made at once, and all they use must be set by then.)
+// On the site's one audio context (audio.ts): a chain of its own on each, and the clips decoded once.
+if (typeof window !== 'undefined')
+  onAudio(
+    (c) => {
+      ctx = c
+      const comp = c.createDynamicsCompressor()
+      comp.threshold.value = -16
+      comp.ratio.value = 3
+      comp.attack.value = 0.002
+      out = c.createGain()
+      out.gain.value = 0.9
+      // Dry, and a little of the room.
+      const room = c.createConvolver()
+      room.buffer = roomResponse(c)
+      const wet = c.createGain()
+      wet.gain.value = 0.04
+      // Every clip a little softer at the top (the user's ear: no sharp highs, little echo).
+      const soft = c.createBiquadFilter()
+      soft.type = 'highshelf'
+      soft.frequency.value = 6000
+      soft.gain.value = -4
+      // A game may ask for every high quieter still (setTame): gan deng yan, the user's ear, no sharp sound at all.
+      tame = c.createBiquadFilter()
+      tame.type = 'lowpass'
+      tame.frequency.value = isTame ? TAME_HZ : 20000
+      tame.Q.value = 0.5
+      soft.connect(tame).connect(c.destination)
+      // The sounds the user picked as they are, which the tame chain leaves alone (UNTAMED).
+      wild = c.createGain()
+      wild.gain.value = 0.9
+      const wildSoft = c.createBiquadFilter()
+      wildSoft.type = 'highshelf'
+      wildSoft.frequency.value = 6000
+      wildSoft.gain.value = -4
+      wild.connect(wildSoft).connect(c.destination)
+      out.connect(comp)
+      out.connect(room).connect(wet).connect(comp)
+      comp.connect(soft)
+      // The long recordings (an effect, a bomb, a minion landing, a trap's banner) on a chain of their own: a card
+      // laid or a pass heard over one does not press it down, and it plays out whole. Only its own peaks are held.
+      const longComp = c.createDynamicsCompressor()
+      longComp.threshold.value = -6
+      longComp.ratio.value = 4
+      longComp.attack.value = 0.003
+      longComp.release.value = 0.5
+      long = c.createGain()
+      long.gain.value = 0.9
+      const longWet = c.createGain()
+      longWet.gain.value = 0.04
+      const longRoom = c.createConvolver()
+      longRoom.buffer = room.buffer
+      long.connect(longComp)
+      long.connect(longRoom).connect(longWet).connect(longComp)
+      longComp.connect(soft)
+      if (!bank.size) void load(c)
+      // (Made one at a time, after the tap that started the sound, which they held up.)
+      if (!bank.has('coin')) {
+        const coins: AudioBuffer[] = []
+        bank.set('coin', coins)
+        for (const v of [0, 1, 2]) setTimeout(() => coins.push(coinBuffer(c, v)))
+      }
+      for (const n of [0, 1, 2, 3] as const) if (!bank.has(`bid${n}`)) setTimeout(() => bank.set(`bid${n}`, [buffer(c, bidSamples(c.sampleRate, n))]))
+      for (const k of SKILL_SOUNDS) if (!bank.has(`skill-${k}`)) setTimeout(() => bank.set(`skill-${k}`, [buffer(c, skillSamples(c.sampleRate, k))]))
+    },
+    () => {
+      ctx = null
+      out = null
+      long = null
+      tame = null
+      wild = null
+    },
+  )
