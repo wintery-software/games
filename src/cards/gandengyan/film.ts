@@ -36,7 +36,7 @@ export const FILMS = {
   blast: { isByView: true, span: 520, ratio: 640 / 704, high: 90, frames: 132 },
   clock: { isByView: true, span: 250, ratio: 1, high: 20, frames: 138 },
   curse: { isByView: true, span: 320, ratio: 640 / 704, high: 42, frames: 162 },
-  eye: { isByView: true, span: 380, ratio: 880 / 800, high: 35, frames: 122 },
+  scan: { isByView: true, span: 380, ratio: 880 / 800, high: 35, frames: 122 },
   murk: { isByView: true, span: 320, ratio: 640 / 704, high: 30, frames: 144 },
   pyre: { isByView: true, span: 260, ratio: 640 / 704, high: 35, frames: 132 },
   rift: { isByView: true, span: 340, ratio: 640 / 704, high: 40, frames: 124 },

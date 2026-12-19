@@ -32,6 +32,7 @@ import type * as THREE from 'three'
 import { LinearMipmapLinearFilter, Vector2, WebGLRenderTarget } from 'three'
 
 import { drawAround } from '@/components/liquid-glass/dom-snapshot'
+import { glassOn } from '@/components/look'
 
 import { DEV_PANEL_ENABLED } from './devTools'
 import { GLASS_3D, asOwn, frames, glassVersion, handBack, isOwed, isTaken, kitShaders, onKitFrame, stillTaken, take, type Frame, type Value } from './glassTap'
@@ -1018,7 +1019,8 @@ export type SceneGlass = {
  * drawing of the glass, for what measures it.
  */
 export function sceneGlass(renderer: THREE.WebGLRenderer, present: () => void, time: (draw: () => void) => void): SceneGlass | null {
-  if (!GLASS_3D || typeof window === 'undefined') return null
+  // (The plain look: no glass.)
+  if (!GLASS_3D || typeof window === 'undefined' || !glassOn()) return null
   listen()
   const s: Scene = { renderer, canvas: renderer.domElement, present, time, sentAt: -1, drawn: '', items: [], sent: false, under: null, whole: false, waiting: false, page: null }
   scenes.add(s)

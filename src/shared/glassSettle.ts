@@ -6,6 +6,8 @@
 // glass keeps a picture it has just taken (REPAINT_EVERY in engine.ts), as it may have taken it on one of
 // the last frames that still moved.
 
+import { glassOn } from '@/components/look'
+
 /** How long a scene's picture must stay still before the glass over it reads it again (ms). */
 export const SETTLE_MS = 200
 const AGAIN_MS = 150
@@ -21,6 +23,8 @@ export type Region = { left: number; top: number; right: number; bottom: number 
  * phone, a stall of the page for a frame or more), so the glass over a part that did not change is left as it is.
  */
 export function settleGlass(canvas: HTMLCanvasElement, region?: Region | null) {
+  // (The plain look: no glass to tell.)
+  if (!glassOn()) return
   const tell = () => {
     if (!canvas.isConnected) return
     const c = canvas.getBoundingClientRect()

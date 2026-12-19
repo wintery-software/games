@@ -16,13 +16,16 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   '/': { title: 'Games', color: '#040303' },
   '/billiards/': { title: '台球 · Games', name: '台球', parent: '/', color: '#040303' },
   '/cards/': { title: '棋牌 · Games', name: '棋牌', parent: '/', color: '#040303' },
+  '/settings/': { title: '设置 · Games', name: '设置', parent: '/', color: '#040303' },
   '/puzzles/': { title: '解谜 · Games', name: '解谜', parent: '/', color: '#040303' },
   // (Its bar holds the two players in the middle instead.)
   '/billiards/eight-ball/': { title: '中式八球 · Games', parent: '/billiards/', game: true, color: '#040303' },
   // The card room's wall.
   '/cards/blackjack/': { title: '21点 · Games', name: '21点', parent: '/cards/', game: true, color: '#040303' },
   '/cards/doudizhu/': { title: '斗地主 · Games', name: '斗地主', parent: '/cards/', game: true, color: '#040303' },
-  '/cards/gandengyan/': { title: '干瞪眼 · Games', name: '干瞪眼', parent: '/cards/', game: true, color: '#040303' },
+  // 干瞪眼：无限 is the game with skill cards; 干瞪眼, the classic game without them.
+  '/cards/gandengyan/': { title: '干瞪眼：无限 · Games', name: '干瞪眼：无限', parent: '/cards/', game: true, color: '#040303' },
+  '/cards/gandengyan/classic/': { title: '干瞪眼 · Games', name: '干瞪眼', parent: '/cards/', game: true, color: '#040303' },
   // On the dev server only (CardRoomMenu.tsx).
   '/cards/gandengyan/manager/': { title: '卡牌管理器 · Games', name: '卡牌管理器', parent: '/cards/', color: '#040303' },
   // (Their bars hold the level in the middle instead.)

@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObje
 import type { Stack } from '@/cards/stackTap'
 import { CHIP_D } from '@/cards/art'
 import { money } from '@/cards/money'
-import { GlassCard } from '@/components/liquid-glass/index'
+import { GlassCard } from '@/components/kit'
 import { CLEAR_OPTICS, CLEAR_TINT } from '@/components/Pill'
 import { glassMoved } from '@/shared/glass3d'
 

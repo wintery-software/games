@@ -1,4 +1,5 @@
-"""奇数诅咒: the odd numbers burn in the air round a shrouded figure, and dead hands come up out of the ground for it."""
+"""奇数诅咒: the odd numbers burn in the air over an empty shroud fallen in a heap on the mud, and out of the ground before it a
+chain comes up and winds round a card, dragging it under."""
 import math, os
 
 import numpy as np
@@ -8,68 +9,13 @@ LOOK = dict(exposure=0.1, bloom=0.08, saturation=0.95, vignette=0.6, look='AgX -
 CURSE = (0.42, 1.0, 0.06)
 ODD = ('3', '7', '9', 'A', 'K')
 
-DEAD = {
-    'macrodetails/caucasian-male-old': 1.0, 'macrodetails/universal-male-old-minmuscle-minweight': 1.0,
-    'macrodetails/proportions/male-old-minmuscle-minweight-uncommonproportions': 0.5,
-}
-
-
 def build(bpy, kit):
     from mathutils import Matrix, Vector
     rng = np.random.default_rng(14)
     kit.world(0.035, hdri='kloppenheim_02', turn=2.0)
 
-    # Dead skin, dried on the bone, with the mud it came out of.
-    m = kit.Mat('dead')
-    p = m.at()
-    folds, pores = m.noise(p, 30, 9, 0.62, 0.8), m.noise(p, 190, 6, 0.6)
-    sinew = m.noise(m.at('Object', (1, 1, 0.16)), 120, 5, 0.6)
-    mud = m.ramp(m.noise(p, 16, 7, 0.65), 0.44, 0.60)
-    skin = m.mix(m.ramp(folds, 0.3, 0.7), (0.050, 0.040, 0.030), (0.27, 0.235, 0.165))
-    skin = m.mix(m.ramp(m.noise(p, 9, 4), 0.5, 0.75), skin, (0.060, 0.045, 0.050))
-    skin = m.mix(mud, skin, (0.018, 0.013, 0.010))
-    m.stuff(skin, m.mix(mud, (0.50,) * 3, (0.20,) * 3), Subsurface_Weight=0.12, Subsurface_Scale=0.004)
-    m.raised(m.math('ADD', m.math('MULTIPLY', folds, 1.0), m.math('ADD', m.math('MULTIPLY', sinew, 0.8), m.math('ADD', m.math('MULTIPLY', pores, 0.25), m.math('MULTIPLY', mud, 0.5)))), 0.0034, 1.25)
-
-    def hand(at, turn, tilt, lean, size, curl, seed, side='L'):
-        """A forearm and its hand, up out of the ground at `at`."""
-        r = np.random.default_rng(seed)
-        b = kit.Body(DEAD)
-        s = 1 if side == 'L' else -1
-        # Its knuckles' axis: across the palm.
-        w, i, l = (b.bones[k + '.' + side][1] for k in ('wrist', 'finger2-1', 'finger5-1'))
-        across = (l - i) / np.linalg.norm(l - i)
-        along = (i + l) / 2 - w
-        along /= np.linalg.norm(along)
-        palm = np.cross(along, across)
-        for f in range(1, 6):
-            for k in (1, 2, 3):
-                bone = f'finger{f}-{k}.{side}'
-                if f == 1:
-                    b.turn(bone, tuple(np.cross(palm, along) * -0.4 + along * 0.6), s * r.uniform(-6, 16) * curl)
-                else:
-                    b.turn(bone, tuple(across), -s * curl * (8, 34, 26)[k - 1] * r.uniform(0.6, 1.35))
-            if f > 1:
-                b.turn(f'finger{f}-1.{side}', tuple(palm), s * (f - 3.4) * 7 + r.uniform(-4, 4))
-        b.turn('wrist.' + side, tuple(across), s * r.uniform(8, 34))
-        posed = b.posed()
-        elbow = b.bones['lowerarm01.' + side][1]
-        ok = lambda v: ((v - elbow) @ along > 0.035) & (s * v[:, 0] > 0.3)
-        o = b.part('hand', ['body'], m.mat, keep=ok, at=posed)
-        co, _ = kit.points(o)
-        # Stood up: the arm along z, the palm to -y.
-        axes = np.stack([np.cross(along, palm), -palm, along])
-        co = (co - elbow) @ axes.T
-        kit.put(o, co)
-        kit.finer(o, 4)
-        o.matrix_world = Matrix.Translation(at) @ Matrix.Rotation(turn, 4, 'Z') @ Matrix.Rotation(tilt, 4, 'X') @ Matrix.Rotation(lean, 4, 'Y') @ Matrix.Scale(size, 4) @ Matrix.Translation((0, 0, -0.12))
-        return o
-
-    # The ground: black mud, cracked and wet, heaved up where they come out.
-    stands = [((-0.40, -0.50, 0.10), 0.5, 0.06, 0.16, 1.95, 1.0, 3, 'L'), ((0.40, -0.46, 0.10), -0.7, 0.05, -0.18, 1.95, 0.8, 5, 'R'), ((0.06, -0.05, 0.10), 0.1, -0.20, 0.05, 1.6, 1.25, 8, 'L'),
-              ((-0.72, 0.10, 0), 1.0, 0.16, 0.10, 1.2, 0.9, 11, 'R'), ((0.80, 0.22, 0), -1.0, 0.12, -0.12, 1.2, 1.1, 13, 'L'), ((-0.36, 0.62, 0), 0.5, 0.2, 0.14, 1.1, 1.0, 21, 'L'), ((0.42, 0.75, 0), -0.4, 0.22, -0.1, 1.1, 0.7, 23, 'R')]
-    for st in stands:
-        hand(*st)
+    # The ground: black mud, cracked and wet, heaved up where the chain comes out.
+    stands = [((-0.02, 0.26, 0.0),)]
     n = 700
     x, y = np.meshgrid(np.linspace(-2.6, 2.6, n), np.linspace(-1.5, 5.0, n))
     pts = np.stack([x, y, np.zeros_like(x)], -1).reshape(-1, 3)
@@ -136,34 +82,38 @@ def build(bpy, kit):
             bpy.data.objects.remove(o)
         return shroud
     shroud = kit.mesh('shroud', *kit.kept('oddCurse-shroud-3', fallen))
+    # (Nobody in it now: let down flat into a heap on the mud where it stood.)
+    co, _ = kit.points(shroud)
+    co = co * [0.8, 0.8, 1.0]
+    co[:, 2] = 0.012 + co[:, 2] * 0.035 + 0.035 * kit.fbm(co * [3, 3, 0] + 2, 6, 4)
+    kit.put(shroud, co)
     kit.finer(shroud, 2)
-    shroud.location, shroud.rotation_euler = (0.0, 0.85, -0.12), (0, 0, 0.06)
-    bpy.context.view_layer.update()
-    at = kit.points(shroud)[0] @ np.array(shroud.matrix_world.to_3x3()).T + np.array(shroud.location)
+    shroud.location, shroud.rotation_euler = (0.3, 0.95, 0.0), (0, 0, 0.6)
     c = kit.Mat('shroud')
     here = c.new('ShaderNodeNewGeometry').outputs['Position']
-    near = []
-    for x in (-0.036, 0.036):
-        face = at[(abs(at[:, 0] - x) < 0.012) & (abs(at[:, 2] - 1.455) < 0.012)]
-        eye = c.new('ShaderNodeVectorMath', operation='DISTANCE')
-        c.to(here, eye.inputs[0])
-        eye.inputs[1].default_value = tuple(face[face[:, 1].argmin()])
-        near.append(eye.outputs['Value'])
-    eyes = c.math('MINIMUM', *near)
     tear = c.noise(c.at(), 26, 7, 0.6)
     threads = c.scan('rough_linen', 'disp', c.at('Object', 5.0))
-    # (What looks out burns through the cloth.)
-    burn = c.math('ADD', c.ramp(eyes, 0.017, 0.004), c.math('MULTIPLY', c.ramp(eyes, 0.060, 0.0), 0.05))
     cloth = c.mix(c.ramp(tear, 0.4, 0.65), (0.010, 0.010, 0.011), (0.050, 0.046, 0.042))
-    b = c.stuff(c.mix(c.ramp(eyes, 0.034, 0.012), cloth, (0.001, 0.001, 0.001)), c.ramp(tear, 0.3, 0.7, 0.35, 0.72), bump=c.mix(0.5, threads, tear), depth=0.006, emit=c.mix(c.ramp(eyes, 0.010, 0.002), (0.10, 0.80, 0.0), (0.55, 1.0, 0.10)), strength=c.math('MULTIPLY', burn, 22.0), Sheen_Weight=0.35, Sheen_Roughness=0.4)
-    # (Rotted away, towards the ground.)
-    high = c.new('ShaderNodeSeparateXYZ')
-    c.to(here, high.inputs[0])
-    rot = c.math('ADD', c.noise(c.at('Object', (1, 1, 0.22)), 17, 7, 0.62), c.math('MULTIPLY', c.ramp(high.outputs[2], 0.75, 0.05), 0.26))
+    b = c.stuff(cloth, c.ramp(tear, 0.3, 0.7, 0.35, 0.72), bump=c.mix(0.5, threads, tear), depth=0.006, Sheen_Weight=0.35, Sheen_Roughness=0.4)
+    rot = c.noise(c.at('Object', (1, 1, 0.22)), 17, 7, 0.62)
     c.to(c.ramp(rot, 0.70, 0.685), b.inputs['Alpha'])
     shroud.data.materials.append(c.mat)
     th = shroud.modifiers.new('thick', 'SOLIDIFY')
     th.thickness = 0.004
+
+    # Out of the mud before it a chain comes up and winds round a card, dragging it under.
+    import lib_curses as LC
+    fe = LC.iron(kit, rust=0.7)
+    card_at = np.array([-0.08, 0.02, 0.035])
+    path = [(-0.02, 0.26, -0.3), (-0.02, 0.26, 0.08), (-0.04, 0.14, 0.10), card_at + [0.03, 0.02, 0.012], card_at + [0.0, -0.06, 0.012], card_at + [-0.05, -0.02, -0.004]]
+    pts = []
+    for k in range(len(path) - 1):
+        for u in np.linspace(0, 1, 12, endpoint=False):
+            pts.append(np.array(path[k]) * (1 - u) + np.array(path[k + 1]) * u)
+    pts.append(np.array(path[-1]))
+    LC.chain(kit, pts, fe, 0.065, 0.042, 0.0075, seed=4)
+    card = LC.card(kit, 's7', size=(0.063 * 3.2, 0.088 * 3.2))
+    card.matrix_world = Matrix.Translation(Vector(card_at)) @ Matrix.Rotation(-0.5, 4, 'Z') @ Matrix.Rotation(0.12, 4, 'X')
 
     # The numbers: iron, red hot and more, burning away.
     fire = kit.Mat('number')
@@ -238,8 +188,8 @@ def build(bpy, kit):
         o.scale = (s, s * 0.4, s * rng.uniform(1, 3))
         o.rotation_euler = rng.normal(0, 1, 3)
 
-    # A cold moon behind it through the mist; a little of it round the front, on the hands.
+    # A cold moon behind it through the mist; a little of it round the front, on the card.
     kit.lamp((0.4, 5.0, 3.4), (0, 0.6, 0.9), 620, 0.8, (0.45, 0.68, 1.0), name='moon')
     kit.lamp((-2.0, -1.6, 1.7), (0, -0.1, 0.6), 110, 0.7, (0.58, 0.74, 1.0), name='front', in_air=False)
     kit.lamp((1.4, 0.3, 0.9), (0.1, -0.4, 0.25), 22, 0.4, CURSE, name='side', in_air=False)
-    kit.camera((0.05, -2.15, 0.66), (0.0, 0.6, 0.86), lens=35, fstop=2.2, focus=(-0.1, -0.1, 0.35))
+    kit.camera((0.1, -1.4, 0.75), (0.0, 0.5, 0.62), lens=28, fstop=2.2, focus=tuple(card_at))

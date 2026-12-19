@@ -11,6 +11,7 @@ import Console from '@/components/Console'
 import { go, held, onGo, screenOf, SCREENS, type Cover } from '@/components/nav'
 import { preloadAll } from '@/components/preload'
 import { Scenes, SceneSet, type SceneWish } from '@/components/Scenes'
+import Settings from '@/components/Settings'
 import SignIn from '@/components/SignIn'
 import { uiSound } from '@/components/uiSound'
 import WorldLineToaster from '@/components/WorldLineToaster'
@@ -40,6 +41,7 @@ const GAMES = {
   '/puzzles/anycube/': () => import('@/components/Anycube'),
   '/puzzles/anycube/random/': () => import('@/components/AnycubeRandom'),
   '/cards/gandengyan/': () => import('@/components/Gandengyan'),
+  '/cards/gandengyan/classic/': () => import('@/components/GandengyanClassic'),
   '/puzzles/anycube/workshop/': () => import('@/components/AnycubeWorkshop'),
   '/puzzles/anycube/workshop/edit/': () => import('@/components/AnycubeWorkshopEditor'),
   '/puzzles/anycube/workshop/play/': () => import('@/components/AnycubeWorkshopPlay'),
@@ -51,6 +53,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/': Console,
   '/billiards/': BilliardsMenu,
   '/cards/': CardRoomMenu,
+  '/settings/': Settings,
   '/puzzles/': PuzzlesMenu,
   '/billiards/eight-ball/': lazy(GAMES['/billiards/eight-ball/']),
   '/cards/blackjack/': lazy(GAMES['/cards/blackjack/']),
@@ -59,6 +62,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/puzzles/anycube/': lazy(GAMES['/puzzles/anycube/']),
   '/puzzles/anycube/random/': lazy(GAMES['/puzzles/anycube/random/']),
   '/cards/gandengyan/': lazy(GAMES['/cards/gandengyan/']),
+  '/cards/gandengyan/classic/': lazy(GAMES['/cards/gandengyan/classic/']),
   '/cards/gandengyan/manager/': lazy(() => import('@/components/CardManager')),
   '/puzzles/anycube/workshop/': lazy(GAMES['/puzzles/anycube/workshop/']),
   '/puzzles/anycube/workshop/edit/': lazy(GAMES['/puzzles/anycube/workshop/edit/']),

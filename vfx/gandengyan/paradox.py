@@ -1,10 +1,10 @@
-"""A paradox (奇偶, 单双, 大小, 因果, 万象悖论): a closed book opens, its pages riffle over to the last, it shuts, and falls in on itself
+"""A paradox (奇偶, 单双, 大小, 因果, 天地大同): a closed book opens, its pages riffle over to the last, it shuts, and falls in on itself
 into a star, which the game then flies to where the rule is told.
 
 1 unit is a page's width. Every page is a sheet of paper worked out here, step by step: it bends but does not stretch, is thrown
 over by the wind that turns it, held back by the air, drops, and lies on those under it; the pages in the air keep their order.
 The boards are stiff, on the spine's hinges. Two books: a plain one, its leather dyed by the card's colour in the game, and for
-万象悖论 a rich one, whose pages light up with the marks of the four as they turn.
+天地大同 a rich one, whose pages light up with the marks of the four as they turn.
 
 The writing on the pages, and the marks, were set as a web page: paradox-pages.jpg, paradox-marks.png.
 """

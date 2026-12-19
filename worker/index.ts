@@ -1,7 +1,7 @@
 // games.wintery.io: the static site, the accounts (worker/auth.ts), and each game's online rooms, one Durable
 // Object per room: eight-ball's (worker/billiards.ts), and the card tables: blackjack's, dou dizhu's and gan deng
 // yan's (worker/blackjack.ts, worker/doudizhu.ts, worker/gandengyan.ts). For each game, at /api/<game> (eight-ball,
-// blackjack, doudizhu or gandengyan):
+// blackjack, doudizhu, gandengyan or gandengyan-classic, the classic game's tables, without skill cards):
 //
 //   POST /api/<game>             makes a room and answers { code } (eight-ball's takes { clock, assist })
 //   GET  /api/<game>/:code/ws    joins it over a WebSocket
@@ -15,7 +15,7 @@ import { EightBallRoom } from './billiards'
 import { BlackjackTable } from './blackjack'
 import { DoudizhuTable } from './doudizhu'
 import { GandengyanTable } from './gandengyan'
-import { changeChips, chipsChange, devChips } from './seats'
+import { changeChips, chipsChange, devChips, gandengyanClassicTable } from './seats'
 import { handleShop } from './shop'
 import { handleWorkshop } from './workshop'
 
@@ -32,12 +32,13 @@ interface Env extends AuthEnv {
 }
 
 /** The games with online rooms, by their name in /api/<game>. */
-type Game = 'eight-ball' | 'blackjack' | 'doudizhu' | 'gandengyan'
+type Game = 'eight-ball' | 'blackjack' | 'doudizhu' | 'gandengyan' | 'gandengyan-classic'
 
 /** The room with this code, of this game. */
 function roomOf(env: Env, game: Game, code: string) {
   if (game === 'eight-ball') return env.EIGHT_BALL_ROOMS.getByName(code)
   if (game === 'blackjack') return env.BLACKJACK_TABLES.getByName(code)
+  if (game === 'gandengyan-classic') return gandengyanClassicTable(env, code)
   return game === 'doudizhu' ? env.DOUDIZHU_TABLES.getByName(code) : env.GANDENGYAN_TABLES.getByName(code)
 }
 
@@ -90,12 +91,13 @@ export default {
       await env.DB.prepare('UPDATE users SET claims = 0 WHERE id = ?').bind(user.id).run()
       return Response.json({ user: { ...user, claims: 0 } })
     }
-    const room = url.pathname.match(/^\/api\/(eight-ball|blackjack|doudizhu|gandengyan)(?:\/([^/]+)(\/ws)?)?$/)
+    const room = url.pathname.match(/^\/api\/(eight-ball|blackjack|doudizhu|gandengyan-classic|gandengyan)(?:\/([^/]+)(\/ws)?)?$/)
     if (!room) return new Response('Not found', { status: 404 })
     const game = room[1] as Game
     if (!room[2]) {
       if (request.method !== 'POST') return new Response('Not found', { status: 404 })
-      const asked = await request.json().catch(() => ({}))
+      // (A classic table is one because of where it was asked for, whatever the request says.)
+      const asked = game === 'gandengyan-classic' ? { isClassic: true } : await request.json().catch(() => ({}))
       for (let i = 0; i < 8; i++) {
         const code = newCode()
         if (await roomOf(env, game, code).create(code, asked)) return Response.json({ code })

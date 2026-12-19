@@ -172,7 +172,7 @@ export default function CardManager() {
         standing = { key: p.dummy, was: SKILLS[p.dummy] }
         SKILLS[p.dummy] = dummyInfo(p.dummy)
       }
-      setError(p.hasActed ? '' : '这张卡在几局内都没有生效')
+      setError(p.hasActed ? '' : '该卡牌在多局演示中均未生效')
       window.clearTimeout(timer.current)
       setSeat(p.caster)
       st.room.setSeat(p.caster)
@@ -181,7 +181,7 @@ export default function CardManager() {
       setLit(null)
       timer.current = window.setTimeout(() => (p.events.length ? st.play(p.events) : setIsRunning(false)), LEAD_IN_MS / Number(speed))
     } catch {
-      setError('这张卡无法演示')
+      setError('该卡牌无法演示')
       setIsRunning(false)
     }
   }

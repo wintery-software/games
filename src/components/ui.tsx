@@ -2,7 +2,7 @@ import { useId, type ReactNode } from 'react'
 import { ArrowLeft01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassButton, setGlassTempo } from '@/components/liquid-glass'
+import { GlassButton, setGlassTempo } from '@/components/kit'
 import { go } from '@/components/nav'
 import { BALL_COLORS, isStripe } from '@/billiards/table'
 // Before the kit's engine is made: the 3d glass renderer follows it from the start (glassTap.ts).

@@ -22,7 +22,7 @@ const prints = await page.evaluate(async () => {
   const H = Math.round((W * __art.CARD_H) / __art.CARD_W)
   const of = (paint) => __art.canvas(W, H, paint).toDataURL('image/png')
   const deck = { back: of((g) => __art.paintBack(g, W, H)) }
-  for (const suit of ['s', 'h', 'c', 'd']) for (const rank of [1, 2, 3, 7, 10, 11, 12, 13]) deck[suit + rank] = of((g) => __art.paintFace(g, { rank, suit, id: 1 }, W, H))
+  for (const suit of ['s', 'h', 'c', 'd']) for (const rank of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]) deck[suit + rank] = of((g) => __art.paintFace(g, { rank, suit, id: 1 }, W, H))
   return deck
 })
 for (const [k, v] of Object.entries(prints)) writeFileSync(`${out}/${k}.png`, Buffer.from(v.split(',')[1], 'base64'))

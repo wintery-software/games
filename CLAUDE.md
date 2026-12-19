@@ -2,12 +2,14 @@
 
 Astro 7 with React islands and Tailwind CSS v4, served as a Cloudflare Worker. Pages are in `src/pages`, React UI in `src/components`, tests in `test` (Vitest).
 
-- Each game's logic has a folder: `src/billiards` (eight-ball), `src/cards/blackjack`, `src/cards/doudizhu`, `src/cards/gandengyan` (gan deng yan with skill cards), `src/puzzles/anycube`. anycube's levels are made by `scripts/anycube-levels.mjs` into `levels.json`; it is played alone, kept in the browser, with no worker. What the card games share is in `src/cards`; what every game shares (rendering, online play, settings, dev tools) in `src/shared`. Code two games could use goes there, never copied.
-- The worker (`worker/`) routes `/api/<game>/<code>(/ws)` to a Durable Object per room: `EightBallRoom` (`billiards.ts`), and `BlackjackTable`, `DoudizhuTable` and `GandengyanTable`, all built on `CardTable` (`table.ts`). Renaming a Durable Object class takes a `renamed_classes` migration in `wrangler.toml`.
+- Each game's logic has a folder: `src/billiards` (eight-ball), `src/cards/blackjack`, `src/cards/doudizhu`, `src/cards/gandengyan` (gan deng yan: 干瞪眼：无限 with skill cards, and 干瞪眼, the classic game without them, `isClassic`), `src/puzzles/anycube`. anycube's levels are made by `scripts/anycube-levels.mjs` into `levels.json`; it is played alone, kept in the browser, with no worker. What the card games share is in `src/cards`; what every game shares (rendering, online play, settings, dev tools) in `src/shared`. Code two games could use goes there, never copied.
+- The worker (`worker/`) routes `/api/<game>/<code>(/ws)` to a Durable Object per room: `EightBallRoom` (`billiards.ts`), and `BlackjackTable`, `DoudizhuTable` and `GandengyanTable` (a classic table at `/api/gandengyan-classic/<code>`), all built on `CardTable` (`table.ts`). Renaming a Durable Object class takes a `renamed_classes` migration in `wrangler.toml`.
 
 ## UI: Liquid Glass UI
 
 Every control that players use (the menus, the games and all on them) comes from Liquid Glass UI, in `src/components/liquid-glass`. Every other screen is shadcn/ui (below).
+
+The player chooses the look in the settings screen (`src/components/Settings.tsx`): glass, the default, or plain. So the players' screens import every control from `@/components/kit`, never from `liquid-glass` itself: it draws the kit's control, or its plain twin in `src/components/plain.tsx` (shadcn/ui, taking the glass's props), as chosen. A control new to the players' screens gets its twin there and its entry in `kit.tsx`. Whatever is there only for the glass (a kept WebGL drawing buffer, telling the glass a scene has changed, fetching the glass's code) asks `glassOn()` (`src/components/look.ts`) first. Write and check every players' screen for the glass; look at it in the plain look too.
 
 - Docs: https://liquidglass.onemorethink.dev. Each page also exists as Markdown at `/docs/<page>.md`, and `/llms-full.txt` holds all of them. Read the component's page before using it, and copy how its examples call it.
 - Skill: `bilalgursen/liquid-glass` (`npx skills add bilalgursen/liquid-glass`). Use it for any UI work: it says which component fits a need, and how to lay out a row or a screen. If it is not installed, read its `SKILL.md` and `references/layout.md` at https://github.com/bilalgursen/liquid-glass/tree/main/skills/liquid-glass.
