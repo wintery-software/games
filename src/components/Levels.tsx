@@ -4,8 +4,7 @@
 import { EvilIcon, NeutralIcon, SkullIcon, SmileIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassMenu, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { GlassMenu, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuTrigger, GlassSelect } from '@/components/kit'
 import { LEVEL_NAME, LEVELS, type Level } from '@/shared/levels'
 
 /** A level's own colour, where it has one: the unbeatable computer's name is a deep red. */

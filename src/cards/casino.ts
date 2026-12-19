@@ -2,6 +2,7 @@
 
 import * as THREE from 'three'
 
+import { glassOn } from '@/components/look'
 import { quiet } from '@/shared/warm'
 import { seeded } from '@/shared/random'
 import { setAnisotropy } from './props'
@@ -9,10 +10,10 @@ import { setAnisotropy } from './props'
 /**
  * A card table's renderer, on `canvas`. The picture is kept once shown, as the pool table's is (billiards/stage.ts):
  * the glass over the room reads it whenever it likes, and WebKit clears a picture not kept, so the glass would show
- * black.
+ * black. With the plain look there is no glass, and nothing to keep.
  */
 export function cardRoomRenderer(canvas: HTMLCanvasElement) {
-  const gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true }))
+  const gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: glassOn() }))
   gl.toneMapping = THREE.CustomToneMapping
   gl.shadowMap.enabled = true
   gl.shadowMap.type = THREE.PCFShadowMap

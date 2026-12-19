@@ -3,10 +3,7 @@ import { Delete02Icon, Edit02Icon, FilterHorizontalIcon } from '@hugeicons/core-
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import GameBase from '@/components/GameBase'
-import { GlassButton, GlassCard } from '@/components/liquid-glass'
-import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
-import { GlassMenu, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuTrigger } from '@/components/liquid-glass/glass-menu'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+import { GlassButton, GlassCard, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle, GlassMenu, GlassMenuContent, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem, GlassMenuTrigger, GlassSelect } from '@/components/kit'
 import { go } from '@/components/nav'
 import { sceneReady } from '@/layouts/curtain'
 import { notify } from '@/components/status'

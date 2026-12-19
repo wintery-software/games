@@ -3,7 +3,7 @@ import { createContext, useContext, useEffect, useRef } from 'react'
 import { ArrowUp01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassCard } from '@/components/liquid-glass/index'
+import { GlassCard } from '@/components/kit'
 import { CLEAR_OPTICS, CLEAR_TINT } from '@/components/Pill'
 
 /**

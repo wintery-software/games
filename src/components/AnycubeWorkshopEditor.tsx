@@ -7,11 +7,18 @@ import AnycubeCanvas from '@/components/AnycubeCanvas'
 import AnycubeWorkshopGrid, { TILES, TILE_GROUPS, tileOf } from '@/components/AnycubeWorkshopGrid'
 import GameBase from '@/components/GameBase'
 import { cssPx, isLandscapePhone, useLandscapePhone } from '@/components/layout'
-import { GlassButton } from '@/components/liquid-glass'
-import { GlassButtonGroup, GlassButtonGroupItem } from '@/components/liquid-glass/glass-button-group'
-import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
-import { GlassInput } from '@/components/liquid-glass/glass-input'
 import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+  GlassInput,
+  GlassSelect,
   GlassMenu,
   GlassMenuContent,
   GlassMenuGroup,
@@ -24,8 +31,7 @@ import {
   GlassMenuSubContent,
   GlassMenuSubTrigger,
   GlassMenuTrigger,
-} from '@/components/liquid-glass/glass-menu'
-import { GlassSelect } from '@/components/liquid-glass/glass-select'
+} from '@/components/kit'
 import { go } from '@/components/nav'
 import { notify } from '@/components/status'
 import { useSettings } from '@/components/useSettings'

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 import { ChipArt } from '@/components/CardArt'
-import { GlassCard } from '@/components/liquid-glass'
+import { GlassCard } from '@/components/kit'
 import { CLEAR_OPTICS, CLEAR_TINT } from '@/components/Pill'
 
 // The account's chips at a table, and what the last round came to beside them: the same in every game.

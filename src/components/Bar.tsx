@@ -1,7 +1,10 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { Settings01Icon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
 
-import { SCREENS } from '@/components/nav'
+import { GlassButton } from '@/components/kit'
+import { go, SCREENS } from '@/components/nav'
 import { BackButton, Brand } from '@/components/ui'
 
 // The top bar: one for the whole site, kept as the screen under it changes (App.tsx), as a phone's
@@ -98,6 +101,14 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
         </div>
         <div ref={setMiddle} className={`${SLOT} h-12 min-w-0 flex-1 justify-center ${c.slot} ${c.middle}`} />
         <div ref={setEnd} className={`${SLOT} h-12 shrink-0 gap-3 ${c.slot}`} />
+        {/* The menus' settings (the home screen and the rooms'), last (Settings.tsx); a game's are its own menu (GameBase.tsx). */}
+        {!game && path !== '/settings/' && path.split('/').filter(Boolean).length <= 1 && (
+          <div className={`${SLOT} h-12 shrink-0`}>
+            <GlassButton size="lg" material="clear" aria-label="设置" onClick={() => go('/settings/')} className="w-12 !px-0">
+              <HugeiconsIcon icon={Settings01Icon} />
+            </GlassButton>
+          </div>
+        )}
       </header>
     </Bar.Provider>
   )

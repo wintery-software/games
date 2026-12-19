@@ -17,6 +17,7 @@ import * as THREE from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
+import { glassOn } from '@/components/look'
 import { sceneReady } from '@/layouts/curtain'
 import { Pacer } from '@/shared/pace'
 import { Post } from '@/shared/post'
@@ -564,7 +565,7 @@ export class Stage {
     canvas: HTMLCanvasElement,
     private o: StageOptions = {},
   ) {
-    this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: true }))
+    this.gl = quiet(new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', preserveDrawingBuffer: glassOn() }))
     const sky = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.skyMaterial)
     sky.frustumCulled = false
     this.skyMesh = sky

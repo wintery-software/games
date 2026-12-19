@@ -3,7 +3,7 @@ import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { useRef, useState, type PointerEvent, type Ref } from 'react'
 
 import { Reel } from '@/components/Chips'
-import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/liquid-glass/glass-popover'
+import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/kit'
 import { Pill } from '@/components/Pill'
 import { Pop } from '@/components/Pop'
 import { useSettle } from '@/components/useSettle'

@@ -11,6 +11,7 @@ import Console from '@/components/Console'
 import { go, held, onGo, screenOf, SCREENS, type Cover } from '@/components/nav'
 import { preloadAll } from '@/components/preload'
 import { Scenes, SceneSet, type SceneWish } from '@/components/Scenes'
+import Settings from '@/components/Settings'
 import SignIn from '@/components/SignIn'
 import { uiSound } from '@/components/uiSound'
 import WorldLineToaster from '@/components/WorldLineToaster'
@@ -52,6 +53,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/': Console,
   '/billiards/': BilliardsMenu,
   '/cards/': CardRoomMenu,
+  '/settings/': Settings,
   '/puzzles/': PuzzlesMenu,
   '/billiards/eight-ball/': lazy(GAMES['/billiards/eight-ball/']),
   '/cards/blackjack/': lazy(GAMES['/cards/blackjack/']),

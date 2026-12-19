@@ -5,8 +5,7 @@ import { useEffect, useState } from 'react'
 
 import { ACCENT } from '@/components/accent'
 import { buy, loadOwned, useAccount } from '@/components/account'
-import { GlassButton } from '@/components/liquid-glass'
-import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/liquid-glass/glass-dialog'
+import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
 import { chooseSkin, chosenSkin } from '@/puzzles/anycube/chosen'
 import { DEFAULT_SKIN, SKINS, type Skin, itemOf } from '@/puzzles/anycube/skins'
 

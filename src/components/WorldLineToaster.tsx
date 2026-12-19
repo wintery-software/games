@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-import { createToaster, GlassToaster } from '@/components/liquid-glass/glass-toast'
+import { createToaster, GlassToaster } from '@/components/kit'
 
 // The toasts that say a random world line sent aside is in (worldLines.ts), on every screen: their own toaster, at the
 // top in the middle under the bar, as a game's status is, its toasts pressed to go to the level.

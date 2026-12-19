@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { BotIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
-import { GlassButton, GlassCard } from '@/components/liquid-glass/index'
+import { GlassButton, GlassCard } from '@/components/kit'
 import { LEVEL_TONE, LevelFace, LevelMenu, LevelSelect } from '@/components/Levels'
 import { LEVEL_NAME, type Level } from '@/shared/levels'
 import { Action } from '@/components/BlackjackParts'
