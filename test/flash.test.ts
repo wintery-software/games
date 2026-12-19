@@ -1,9 +1,10 @@
 // The Flash games' list (src/flash/games.json): it keeps to its schema, the schema names exactly the keys and
 // actions the code has, each game gives the stick's four ways a key each or none of them, every game has its SWF
-// and its tile's picture, and the shell it is played in takes the game's stage; each series has its picture and
-// games, and an id no game has.
+// and its tile's picture, and the shell it is played in takes the game's stage, where no game loads a movie over
+// itself; each series has its picture and games, and an id no game has.
 
 import { existsSync, readFileSync } from 'node:fs'
+import { inflateSync } from 'node:zlib'
 
 import { describe, expect, test } from 'vitest'
 
@@ -60,6 +61,18 @@ describe('the Flash games', () => {
       const stage = stageOf(readFileSync(new URL(`../public/flash/${g.id}.swf`, import.meta.url)))
       expect([stage.width, stage.height], g.id).toEqual([g.width, g.height])
       expect(stageOf(shellOf(stage)), g.id).toEqual(stage)
+    }
+  })
+
+  // The shell holds the game in _level1: a movie loaded there (as 过关斩将 II's news was, its target since moved to
+  // _level9 in its SWF) puts the game out.
+  test('no game loads a movie into _level1, where the shell holds the game', () => {
+    for (const g of GAMES) {
+      const swf = readFileSync(new URL(`../public/flash/${g.id}.swf`, import.meta.url))
+      const kind = swf.subarray(0, 3).toString()
+      expect(['FWS', 'CWS'], g.id).toContain(kind)
+      const body = kind === 'CWS' ? inflateSync(swf.subarray(8)) : swf.subarray(8)
+      expect(body.includes(Buffer.from('_level1\0')), g.id).toBe(false)
     }
   })
 })
