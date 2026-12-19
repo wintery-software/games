@@ -16,7 +16,9 @@ function heroInsets(w: number, h: number) {
   return w >= 1024 ? { top: h * 0.08, bottom: h * 0.06, left: w * 0.38 } : { top: 200, bottom: h * 0.4 }
 }
 
-export default function FilmStage({ scene, take }: { scene: Scene; take: number }) {
+export default function FilmStage({ scene }: { scene: Scene }) {
+  // `?take=n`, read here: the page is built ahead, so it never sees the query.
+  const take = Number(new URLSearchParams(location.search).get('take') ?? 1) || 1
   // Ready to film once the scene has drawn (layouts/curtain.ts).
   useEffect(() => {
     const ready = () => ((window as { __booted?: boolean }).__booted = true)
