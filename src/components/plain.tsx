@@ -37,16 +37,16 @@ type Any = any
 
 type GlassMaterial = 'clear' | 'tinted'
 
-// The kit's heights (one per row, 40 or 48 px), in shadcn/ui's own shapes: its corners, its filled secondary for the
-// clear glass (it reads over the scenes, where an outline would not), its primary for the tinted.
-const H = { sm: 'h-8 px-3 text-[13px]', md: 'h-10 px-4 text-sm', lg: 'h-12 px-5 text-[15px]', xl: 'h-16 px-7 text-lg' } as const
-const BTN = 'gap-2 [&_svg]:size-[18px]'
+// shadcn/ui's controls as they come (its large size), at two changes for a phone: the kit's heights, 40 or 48 px, so a
+// finger finds them (Apple's least is 44 pt; shadcn's are 28 to 36 px), and its filled secondary for the clear glass,
+// as an outline is lost over a scene behind it.
+const H = { sm: 'h-8', md: 'h-10', lg: 'h-12', xl: 'h-16' } as const
 const variantOf = (material?: GlassMaterial) => (material === 'tinted' ? 'default' : 'secondary') as 'default' | 'secondary'
 
 // ---- Buttons
 export function GlassButton({ children, material = 'clear', size = 'md', icon, iconPosition = 'start', tint, pull, asChild, tempo, className = '', ...rest }: Any) {
   return (
-    <Button variant={variantOf(material)} className={cn(BTN, H[size as keyof typeof H], className)} {...rest}>
+    <Button variant={variantOf(material)} size="lg" className={cn(H[size as keyof typeof H], className)} {...rest}>
       {iconPosition === 'start' && icon}
       {children}
       {iconPosition === 'end' && icon}
@@ -70,7 +70,7 @@ export function GlassActionButton({ children, onAction, onActionError, pendingLa
   }
   const label = state === 'pending' ? (pendingLabel ?? children) : state === 'success' ? (successLabel ?? children) : children
   return (
-    <Button variant={variantOf(material)} disabled={disabled || state === 'pending'} className={cn(BTN, H[size as keyof typeof H], className)} onClick={run} {...rest}>
+    <Button variant={variantOf(material)} disabled={disabled || state === 'pending'} size="lg" className={cn(H[size as keyof typeof H], className)} onClick={run} {...rest}>
       {label}
       {icon}
     </Button>
@@ -92,7 +92,7 @@ export function GlassButtonGroup({ children, orientation = 'horizontal', size = 
 export function GlassButtonGroupItem({ children, asChild, reveal, className = '', type = 'button', ...rest }: Any) {
   const size = useContext(GroupSize)
   return (
-    <Button type={type} variant="ghost" className={cn('px-0 [&_svg]:size-[18px]', SQUARE[size], className)} {...rest}>
+    <Button type={type} variant="ghost" className={cn('px-0', SQUARE[size], className)} {...rest}>
       {children}
     </Button>
   )
@@ -123,8 +123,9 @@ export function GlassInput({ size = 'md', start, end, clearable, clearLabel, sha
   return (
     <div className={cn('flex items-center gap-2', className)}>
       {start}
+      {/* 16 px, as Safari zooms into a smaller field when it takes focus (shadcn's is 14 px from 768 px wide: an iPad). */}
       <Input
-        className={cn(size === 'lg' ? 'h-12' : size === 'sm' ? 'h-8' : 'h-10', 'px-3 text-[16px]', inputClassName)}
+        className={cn(size === 'lg' ? 'h-12' : size === 'sm' ? 'h-8' : 'h-10', 'text-[16px]', inputClassName)}
         onChange={(e) => {
           onChange?.(e)
           onValueChange?.(e.currentTarget.value)
@@ -142,7 +143,7 @@ export function GlassSelect({ label, options, value, defaultValue, onValueChange
     <div className={cn('flex flex-col', className)}>
       <span>{label}</span>
       <Select items={items} value={value} defaultValue={defaultValue} onValueChange={(v: Any) => onValueChange?.(v)} disabled={disabled} name={name}>
-        <SelectTrigger className="h-12 w-full px-4">
+        <SelectTrigger className="h-12 w-full">
           <SelectValue placeholder={placeholder} />
         </SelectTrigger>
         <SelectContent>
@@ -177,7 +178,7 @@ export function Switch({ checked, onChange, label, disabled, name }: Any) {
 }
 
 // ---- Menus (GlassMenu and GlassDropdownMenu: both shadcn's DropdownMenu)
-const TRIGGER = cn(buttonVariants({ variant: 'secondary' }), 'h-12 min-w-12 gap-2 px-4 [&_svg]:size-[18px]')
+const TRIGGER = cn(buttonVariants({ variant: 'secondary', size: 'lg' }), 'h-12 min-w-12')
 
 export function GlassMenu({ children, tempo, over, from, ...options }: Any) {
   return <DropdownMenu {...options}>{children}</DropdownMenu>
@@ -242,7 +243,7 @@ export function GlassPopoverContent({ children, className = '', over, side = 'bo
 export const GlassPopoverTitle = (props: Any) => <PopoverTitle {...props} />
 export const GlassPopoverDescription = (props: Any) => <p {...props} />
 export function GlassPopoverClose({ variant = 'quiet', className = '', ...rest }: Any) {
-  return <PopoverPrimitive.Close render={<Button variant={variant === 'solid' ? 'default' : 'secondary'} className={cn('h-10 px-4', className)} />} {...rest} />
+  return <PopoverPrimitive.Close render={<Button variant={variant === 'solid' ? 'default' : 'secondary'} size="lg" className={cn('h-10', className)} />} {...rest} />
 }
 
 // ---- Dialogs. Held sideways a phone is short: the dialog keeps to the screen, closer to its edges, and scrolls.
@@ -264,9 +265,9 @@ export function GlassDialogFooter({ stack, className = '', ...rest }: Any) {
 }
 export function GlassDialogClose({ variant = 'quiet', className = '', type, action, ...rest }: Any) {
   const v = variant === 'solid' ? 'default' : variant === 'destructive' ? 'destructive' : 'secondary'
-  const look = cn('h-10 px-4', className)
-  if (type === 'submit') return <Button type="submit" variant={v} className={look} {...rest} />
-  return <DialogClose render={<Button variant={v} className={look} />} {...rest} />
+  const look = cn('h-10', className)
+  if (type === 'submit') return <Button type="submit" variant={v} size="lg" className={look} {...rest} />
+  return <DialogClose render={<Button variant={v} size="lg" className={look} />} {...rest} />
 }
 
 // ---- Toasts: sonner, as shadcn's docs set it up. A toaster of its own (`toasterId`) shows only its own toasts.
