@@ -29,7 +29,7 @@ import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/gandengyan/net'
 import { BASE, BOARD, CAP, SEATS, SECRETS, isFrozen as isHandFrozen, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Skill, type Snap, type TableEvent } from '@/cards/gandengyan/game'
 import { ENERGY_MAX, showSkills, SKILL_KEYS, SKILLS, type SkillKey } from '@/cards/gandengyan/skills'
-import { gandengyanOnline } from '@/cards/gandengyan/online'
+import { gandengyanClassicOnline, gandengyanOnline } from '@/cards/gandengyan/online'
 import { CLAIMS, START } from '@/cards/chips'
 import type { Card } from '@/cards/deck'
 import { refreshAccount, useAccount } from '@/components/account'
@@ -45,7 +45,8 @@ import { TurnClock } from '@/components/TurnClock'
 import { money as dollars } from '@/cards/money'
 import { CLEAR_OPTICS, CLEAR_TINT, Kept, Pill, tone } from '@/components/Pill'
 
-// Gan deng yan with skill cards, at a table on the server (worker/gandengyan.ts): two to four play, robots in the
+// Gan deng yan with skill cards (干瞪眼：无限), or the classic game without them (isClassic: no energy, traps, 下家 or
+// skill cards played last on the screen), at a table on the server (worker/gandengyan.ts): two to four play, robots in the
 // seats nobody sits in, the others each on their own device, invited by the table's code. The chips are the
 // account's.
 //
@@ -107,7 +108,7 @@ const WORDS = ['不出', '跳过', '离线', '托管']
  * whether they are next (下家: whom most skill cards are aimed at). Whose turn it is: lit, all of it in the accent's
  * own dark text. `lines`: one, a pill; two, over the hand across on a phone; three, at a phone's sides.
  */
-function Other({ snap, info, seat, turn, next, lines, isLaying, trapsAt }: { snap: Snap; info: Info; seat: number; turn: boolean; next: boolean; lines: 1 | 2 | 3; isLaying: boolean; trapsAt: (el: HTMLElement | null) => void }) {
+function Other({ snap, info, seat, turn, next, lines, isLaying, trapsAt, isClassic }: { snap: Snap; info: Info; seat: number; turn: boolean; next: boolean; lines: 1 | 2 | 3; isLaying: boolean; trapsAt: (el: HTMLElement | null) => void; isClassic: boolean }) {
   const p = info.players[seat]
   const name = p?.name || '机器人'
   // Every card they hold, skill cards too: as many as the backs in front of them on the table.
@@ -127,20 +128,25 @@ function Other({ snap, info, seat, turn, next, lines, isLaying, trapsAt }: { sna
           <span className="font-num font-bold">{n}</span>
         </Kept>
       </span>
-      <span ref={trapsAt} className={`flex items-center gap-0.5 ${traps ? '' : 'invisible'}`} aria-label={`陷阱 ${traps}`} aria-hidden={!traps}>
-        <TrapMark w={stacked ? 9 : 10} />
-        <span className="font-num font-bold">{traps}</span>
-      </span>
+      {!isClassic && (
+        <span ref={trapsAt} className={`flex items-center gap-0.5 ${traps ? '' : 'invisible'}`} aria-label={`陷阱 ${traps}`} aria-hidden={!traps}>
+          <TrapMark w={stacked ? 9 : 10} />
+          <span className="font-num font-bold">{traps}</span>
+        </span>
+      )}
     </>
   )
   // 下家: in two lines, beside the name, where there is room: the second line is the widest, and held sideways the tag
   // shares its row with a button.
-  const after = <Kept widest={['下家']}>{next && <span className={tone(turn, 'text-sky-300')}>下家</span>}</Kept>
+  // (Neither in the classic game, which has no skill cards to aim or cast.)
+  const after = isClassic ? null : <Kept widest={['下家']}>{next && <span className={tone(turn, 'text-sky-300')}>下家</span>}</Kept>
   const rest = (
     <>
-      <Kept widest={['10 ']}>
-        <Energy n={snap.energy?.[seat] ?? 0} lit={turn} />
-      </Kept>
+      {!isClassic && (
+        <Kept widest={['10 ']}>
+          <Energy n={snap.energy?.[seat] ?? 0} lit={turn} />
+        </Kept>
+      )}
       {lines !== 2 && after}
       {!stacked && <Kept widest={WORDS}>{word && <span className={tone(turn, 'opacity-80')}>{word}</span>}</Kept>}
     </>
@@ -198,7 +204,10 @@ function SizeMenu({ size, sizes, onSize, side }: { size: number; sizes: number[]
   )
 }
 
-export default function Gandengyan() {
+export default function Gandengyan({ isClassic = false }: { isClassic?: boolean }) {
+  /** This game's page and its online tables. */
+  const page = isClassic ? '/cards/gandengyan/classic/' : '/cards/gandengyan/'
+  const online = isClassic ? gandengyanClassicOnline : gandengyanOnline
   const [me] = useState(() => userId())
   const [code, setCode] = useTableCode()
   const [refusal, setRefusal] = useState<TableRefusal | null>(null)
@@ -269,12 +278,12 @@ export default function Gandengyan() {
   liveRef.current = live && seat >= 0
   const [askLeave, setAskLeave] = useState(false)
   const goingAnyway = useRef(false)
-  useEffect(() => holdScreen(() => (code && liveRef.current && !goingAnyway.current ? { stay: `/cards/gandengyan/?table=${code}`, ask: () => setAskLeave(true) } : null)), [code])
+  useEffect(() => holdScreen(() => (code && liveRef.current && !goingAnyway.current ? { stay: `${page}?table=${code}`, ask: () => setAskLeave(true) } : null)), [code])
   useEffect(() => {
     if (!live) setAskLeave(false)
   }, [live])
 
-  useFindTable(gandengyanOnline, code, setCode, setRefusal)
+  useFindTable(online, code, setCode, setRefusal)
 
   const apply = (i: Info, at: number) => {
     setInfo(i)
@@ -290,9 +299,9 @@ export default function Gandengyan() {
   codeNow.current = code
   useEffect(() => {
     if (!code) return
-    gandengyanOnline.last.set(code)
+    online.last.set(code)
     const l = new Link<FromTable, ToTable>(
-      gandengyanOnline.api,
+      online.api,
       code,
       (m) => {
         const at = Date.now()
@@ -320,7 +329,7 @@ export default function Gandengyan() {
           if (room.current?.busy) pending.current = { info: m.info, at }
           else apply(m.info, at)
         } else if (m.t === 'error') {
-          if (m.code === 'missing') gandengyanOnline.last.clear()
+          if (m.code === 'missing') online.last.clear()
           setRefusal(m.code)
         } else if (m.t === 'elsewhere') {
           elsewhere.current = m.href
@@ -415,7 +424,7 @@ export default function Gandengyan() {
   const quit = () => {
     send({ t: 'leave' })
     goingAnyway.current = true
-    go(SCREENS['/cards/gandengyan/'].parent ?? '/')
+    go(SCREENS[page].parent ?? '/')
   }
   const hand: Piece[] = useMemo(() => (seat >= 0 && snap ? (snap.hands[seat] ?? []).map((t) => t.card) : []), [snap, seat])
   // Chosen cards still in the hand only.
@@ -711,7 +720,7 @@ export default function Gandengyan() {
     <>
       {/* Each a pill of glass, 8 px apart (closer, glass melts into one). */}
       <div className={sideways ? 'flex flex-wrap items-center justify-end gap-2' : 'flex min-h-10 flex-wrap items-center justify-center gap-2'}>
-        {snap && live && seat >= 0 && (
+        {snap && live && seat >= 0 && !isClassic && (
           <div ref={energyPill} className="flex">
             <Pill className={`tabular-nums ${snug}`} aria-label={`能量 ${snap.energy?.[seat] ?? 0} / ${ENERGY_MAX}`}>
               <Energy n={snap.energy?.[seat] ?? 0} />
@@ -803,7 +812,7 @@ export default function Gandengyan() {
   /** One of the others' tags, their clock by it at `clock` (classes). */
   const tag = (s: number, lines: 1 | 2 | 3, clock: string) => snap && info && s >= 0 && (
     <div ref={(el) => void (el ? tags.current.set(s, el) : tags.current.delete(s))} className="relative">
-      <Other snap={snap} info={info} seat={s} turn={turnSeat === s} next={nextSeat === s} lines={lines} isLaying={laying === s} trapsAt={(el) => void (el ? trapTags.current.set(s, el) : trapTags.current.delete(s))} />
+      <Other snap={snap} info={info} seat={s} turn={turnSeat === s} next={nextSeat === s} lines={lines} isLaying={laying === s} trapsAt={(el) => void (el ? trapTags.current.set(s, el) : trapTags.current.delete(s))} isClassic={isClassic} />
       <div className={`absolute ${clock}`}>{clockOf(s, 40)}</div>
     </div>
   )
@@ -843,7 +852,7 @@ export default function Gandengyan() {
   }
 
   return (
-    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : far} room={code && !refusal ? { code, link: `${location.origin}/cards/gandengyan/?table=${code}`, icon: sizeShown || rules.length > 0 || times !== null } : null} top={refusal ? undefined : (topForms ?? sizeForms)} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={sideways ? 0 : handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
+    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : far} room={code && !refusal ? { code, link: `${location.origin}${page}?table=${code}`, icon: sizeShown || rules.length > 0 || times !== null } : null} top={refusal ? undefined : (topForms ?? sizeForms)} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={sideways ? 0 : handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <GandengyanStage
           ref={stage}
@@ -913,7 +922,7 @@ export default function Gandengyan() {
           )}
 
           {/* The skill cards played last: upright, down the left; held sideways, under the controls. */}
-          {snap && (
+          {snap && !isClassic && (
             <RecentSkills
               ref={recentAt}
               className={`absolute ${sideways ? 'right-[max(12px,env(safe-area-inset-right))] bottom-[max(12px,env(safe-area-inset-bottom))]' : 'top-[calc(var(--bar)+8px)] left-[max(12px,env(safe-area-inset-left))]'}`}
@@ -952,7 +961,7 @@ export default function Gandengyan() {
           what="离开后，本局由托管完成。"
           onLeave={() => {
             goingAnyway.current = true
-            go(SCREENS['/cards/gandengyan/'].parent ?? '/')
+            go(SCREENS[page].parent ?? '/')
           }}
         />
 
@@ -967,11 +976,11 @@ export default function Gandengyan() {
           }}
           again={() => {
             setRefusal(null)
-            gandengyanOnline.last.clear()
+            online.last.clear()
             history.replaceState(history.state, '', location.pathname)
             setCode(null)
           }}
-          leave={() => go(SCREENS['/cards/gandengyan/'].parent ?? '/')}
+          leave={() => go(SCREENS[page].parent ?? '/')}
         />
       </div>
     </GameBase>
