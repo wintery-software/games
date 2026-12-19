@@ -67,39 +67,67 @@
             "minProperties": 4
           },
           "save": {
-            "description": "游戏自己不存进度时，由页面替它存（src/flash/save.ts）：在玩某一关时（根时间轴停在 levelFrame），关卡变量一变就存下它和 values；读取时把它们写回，再让根时间轴先到 titleFrame、后到 levelFrame，重新摆出这一关。变量名都相对于游戏的根（_root）。",
+            "description": "游戏自己不存进度时，由页面替它存（src/flash/save.ts）：在玩某一关时（根时间轴在 playing 帧），关卡变量一变，就把它和 values 存下来；读取时依次执行 resume 里的步骤。",
             "type": "object",
             "properties": {
               "level": {
                 "description": "存关卡号的变量",
-                "type": "string",
-                "pattern": "^[A-Za-z_$][\\w$]*(\\.[\\w$]+)*$"
+                "$ref": "#/$defs/path"
               },
               "values": {
-                "description": "和关卡一起存的变量（如分数）",
+                "description": "和关卡一起存的变量（如分数、生命）",
                 "type": "array",
                 "items": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z_$][\\w$]*(\\.[\\w$]+)*$"
+                  "$ref": "#/$defs/path"
                 },
                 "uniqueItems": true
               },
-              "levelFrame": {
+              "playing": {
                 "description": "玩一关时根时间轴所在的帧",
-                "type": "integer",
-                "minimum": 1
+                "$ref": "#/$defs/frame"
               },
-              "titleFrame": {
-                "description": "标题画面所在的帧：读取前先到这里，离开正在玩的一关",
-                "type": "integer",
-                "minimum": 1
+              "resume": {
+                "description": "读取进度的步骤，每步之间隔几帧：goto 让根时间轴（或 clip 指定的影片剪辑）停在某帧；write 写回存下的关卡和 values",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "goto": {
+                          "$ref": "#/$defs/frame"
+                        },
+                        "clip": {
+                          "$ref": "#/$defs/path"
+                        }
+                      },
+                      "required": [
+                        "goto"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "write": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "write"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
               }
             },
             "required": [
               "level",
               "values",
-              "levelFrame",
-              "titleFrame"
+              "playing",
+              "resume"
             ],
             "additionalProperties": false
           }
@@ -167,6 +195,32 @@
         "Digit7",
         "Digit8",
         "Digit9"
+      ]
+    },
+    "path": {
+      "description": "游戏根（_root）下的变量或影片剪辑，用点分隔",
+      "type": "string",
+      "pattern": "^[A-Za-z_$][\\w$]*(\\.[\\w$]+)*$"
+    },
+    "frame": {
+      "description": "帧号；或 { \"plusLevel\": n }，即关卡号加 n（每关一帧的游戏）",
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "object",
+          "properties": {
+            "plusLevel": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "plusLevel"
+          ],
+          "additionalProperties": false
+        }
       ]
     }
   }

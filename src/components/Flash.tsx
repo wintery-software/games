@@ -102,7 +102,7 @@ function Flash({ game }: { game: Game }) {
             {save.progress && (
               <>
                 {pad.menu && <GlassMenuSeparator />}
-                <GlassMenuItem value="resume" disabled={!save.canResume} onSelect={save.resume}>
+                <GlassMenuItem value="resume" disabled={!save.canResume} onSelect={() => void save.resume()}>
                   从第 {save.progress.level} 关继续
                 </GlassMenuItem>
               </>

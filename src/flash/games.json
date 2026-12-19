@@ -8,7 +8,12 @@
       "height": 600,
       "stick": 4,
       "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "Space": "restart" },
-      "save": { "level": "lv", "values": ["sc", "sc1"], "levelFrame": 4, "titleFrame": 9 }
+      "save": {
+        "level": "lv",
+        "values": ["sc", "sc1"],
+        "playing": 4,
+        "resume": [{ "goto": 9 }, { "write": true }, { "goto": 4 }]
+      }
     },
     {
       "id": "super-metal-armor",
@@ -16,7 +21,23 @@
       "width": 512,
       "height": 384,
       "stick": 8,
-      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyC": "select", "KeyX": "item", "KeyZ": "fire" }
+      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyC": "select", "KeyX": "item", "KeyZ": "fire" },
+      "save": {
+        "level": "getCharData.stageNum",
+        "values": [
+          "getCharData.formLevelSave", "getCharData.shotOnceNumSave", "getCharData.HLPoursideNum", "getCharData.goldenTankNum",
+          "getCharData.chaShotNum", "getCharData.rocShotNum", "getCharData.nowBlood", "getCharData.totalBlood", "score", "CharNum"
+        ],
+        "playing": { "plusLevel": 329 },
+        "resume": [
+          { "goto": 329 },
+          { "goto": { "plusLevel": 0 }, "clip": "stageDoor.stageDoor.stageNum" },
+          { "goto": 330 },
+          { "write": true },
+          { "goto": { "plusLevel": 329 } },
+          { "write": true }
+        ]
+      }
     }
   ]
 }
