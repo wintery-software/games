@@ -66,7 +66,7 @@ If something looks wrong, fix the scene instead: move or resize the lights, cast
 (`castShadow` / `receiveShadow`), refine the geometry, or tune the shadow map. A texture may carry a
 material's own colour and pattern (wood figure, cloth nap, ink marks), never light falling on it.
 
-The menus play films of the scenes, not live 3D, from the R2 bucket behind media.wintery.io. After changing what a scene shows, film them again with `npm run film` (`scripts/film.mjs`), upload them with `npm run films:upload` into the next numbered folder, and move `FILMS` in `src/components/Scenes.tsx` to it.
+The menus play films of the scenes, not live 3D, from the R2 bucket behind media.wintery.io. After changing what a scene shows, film them again with `npm run film` (`scripts/film.mjs`), upload them with `npm run films:upload` into the next numbered folder, and move `FILMS` in `src/components/Scenes.tsx` to it. A Flash game's scene is the game playing itself (`src/flash/demos.ts`): a new Flash game gets its demo there.
 
 ## Layouts
 
