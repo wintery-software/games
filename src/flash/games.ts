@@ -32,6 +32,9 @@ export type Game = {
   /** Its address (/flash/<id>/), its SWF and its tile's picture. */
   id: string
   name: string
+  /** Its other names and its kinds (action, puzzle…), for the site's search (components/search.ts). */
+  aliases: string[]
+  tags: string[]
   /** The size of its stage (px). */
   width: number
   height: number
@@ -59,6 +62,8 @@ export type SaveStep = { goto: SaveFrame; clip?: string } | { write: true }
 type Listed = {
   id: string
   name: string
+  aliases?: string[]
+  tags?: string[]
   width: number
   height: number
   stick?: Partial<Stick>
@@ -69,10 +74,12 @@ type Listed = {
 }
 
 /** A game as games.json writes it (each key and what it does): its pad, the stick's ways then a button for every other key, in order. */
-function gameFrom({ keys, stick, buttons, leastHoldMs, ...g }: Listed): Game {
+function gameFrom({ keys, stick, buttons, leastHoldMs, aliases = [], tags = [], ...g }: Listed): Game {
   const entries = Object.entries(keys)
   return {
     ...g,
+    aliases,
+    tags,
     pad: {
       stick: { ...STICK_DEFAULTS, ...stick },
       buttons: entries.flatMap(([, a]) => (isWay(a) ? [] : [a])),
