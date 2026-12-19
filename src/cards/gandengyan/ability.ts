@@ -6,7 +6,7 @@
 /** When it acts: as it is cast (a spell), before its player's turn or after it, as it dies (遗言), when its condition holds, or all the while it stands. */
 export type Timing = 'cast' | 'turnStart' | 'turnEnd' | 'lastWords' | 'when' | 'always'
 
-/** Whom: 下家, 上家, 任一对手 (in a condition), 所有对手, 所有玩家, 你, 其 (the player the condition named). */
+/** Whom: 下家, 上家, 一名对手 (in a condition), 所有对手, 所有玩家, 你, 其 (the player the condition named). */
 export type Who = 'next' | 'prev' | 'anyOpponent' | 'allOpponents' | 'allPlayers' | 'you' | 'them'
 
 /** What a condition tests: a play (its kind, points, number of cards, what it leaves), a pass, or a spell cast at its card's player. */
@@ -24,7 +24,7 @@ export type Condition = { who: 'next' | 'prev' | 'anyOpponent' | 'you'; test: Te
  * - to players: draw, throw away their lowest playing cards, miss a turn, take cards handed them at random,
  *   have their minions struck or destroyed, their traps turned up, swap hands, draw nothing in their next 摸牌阶段;
  * - to the table: turn the order of play round (passHands: every hand handed on);
- * - rules, in force for the turn (or, lasting, till the caster's next): 法则崩坏's leeway, the paradoxes';
+ * - rules, in force for the turn (or, lasting, till the caster's next): 零日漏洞's leeway, the paradoxes';
  * - a minion's standing: it takes the strikes for the others (guard);
  * - a trap's answer to a play or a spell: the play comes to nothing (cancelPlay), the spell turns on its caster (reflect).
  */
@@ -65,104 +65,115 @@ export type Ability = {
 /** Whether a spell of this ability is aimed at one player (and so may be turned back by a reflect). */
 export const isAimed = (a: Pick<Ability, 'timing' | 'who'>) => a.timing === 'cast' && (a.who === 'next' || a.who === 'prev')
 
-// The parts in words.
+// The parts in words, in the terms of skills.ts. Every text speaks as the card's player (你): what they do has no
+// subject (摸 2 张牌 is 你摸), what another does is made to happen (令下家摸 2 张牌).
 
-export const TIMING_NAME: Record<Timing, string> = { cast: '施放时', turnStart: '你的回合开始前', turnEnd: '你的回合结束后', lastWords: '遗言', when: '条件满足时', always: '始终' }
+export const TIMING_NAME: Record<Timing, string> = { cast: '使用时', turnStart: '你的回合开始时', turnEnd: '你的回合结束时', lastWords: '遗言', when: '条件满足时', always: '持续' }
 
-export const WHO_NAME: Record<Who, string> = { next: '下家', prev: '上家', anyOpponent: '任一对手', allOpponents: '所有对手', allPlayers: '所有玩家', you: '你', them: '其' }
+export const WHO_NAME: Record<Who, string> = { next: '下家', prev: '上家', anyOpponent: '一名对手', allOpponents: '所有对手', allPlayers: '所有玩家', you: '你', them: '其' }
 
+/** What the condition's player does, after their name: 下家打出单张, 你选择不出. */
 export const TEST_NAME: Record<Test, string> = {
-  single: '牌型为单张', pair: '牌型为对子', straight: '牌型为顺子', pairs: '牌型为连对', bomb: '牌型为炸弹', run: '牌型为顺子或连对',
-  odd: '点数为奇数', even: '点数为偶数', prime: '点数为质数', composite: '点数为合数', royal: '最大牌为 J、Q 或 K',
-  oddCount: '张数为单数', evenCount: '张数为双数',
-  pass: '不出', lastOne: '出牌后仅剩 1 张扑克牌', targeted: '的技能牌以你为目标',
+  single: '打出单张', pair: '打出对子', straight: '打出顺子', pairs: '打出连对', bomb: '打出炸弹', run: '打出顺子或连对',
+  odd: '打出的牌点数为奇数', even: '打出的牌点数为偶数', prime: '打出的牌点数为质数', composite: '打出的牌点数为合数', royal: '打出的牌点数为 J、Q 或 K',
+  oddCount: '打出的牌张数为单数', evenCount: '打出的牌张数为双数',
+  pass: '选择不出', lastOne: '出牌后手中仅剩 1 张扑克牌', targeted: '对你使用技能牌',
 }
 
-/** The tests of a play's own (written 你的…); the others are of what a player does (你不出). */
+/** The tests of a play's own; the others are of a pass, or of a skill card used. */
 export const PLAY_TESTS: ReadonlySet<Test> = new Set<Test>(['single', 'pair', 'straight', 'pairs', 'bomb', 'run', 'odd', 'even', 'prime', 'composite', 'royal', 'oddCount', 'evenCount', 'lastOne'])
 
 export const VERB_NAME: Record<Verb, string> = {
-  draw: '摸牌', discardLowest: '弃置最小的扑克牌', skip: '跳过下回合', give: '交出随机手牌', damage: '伤害召唤物', destroy: '消灭召唤物',
-  removeTraps: '移除陷阱', swapHands: '交换手牌', noDraw: '不摸牌', reverse: '反转出牌顺序', passHands: '手牌交予下家',
+  draw: '摸牌', discardLowest: '弃置最小的扑克牌', skip: '跳过回合', give: '交出随机手牌', damage: '对召唤物造成伤害', destroy: '消灭召唤物',
+  removeTraps: '移除陷阱', swapHands: '交换手牌', noDraw: '跳过摸牌阶段', reverse: '出牌顺序反转', passHands: '手牌交给下家',
   leeway: '跟牌只需更大', swapParity: '奇偶互换', swapCount: '单双互换', invertOrder: '跟牌须小一级', winnerDraws: '仅赢家摸牌', allRules: '所有悖论',
-  guard: '代替承受伤害', cancelPlay: '出牌无效', reflect: '技能反射',
+  guard: '优先承受伤害', cancelPlay: '出牌无效', reflect: '反转技能牌',
 }
 
-/** A condition in words: 下家牌型为单张, 你的牌型为对子, 下家不出. */
+/** A condition in words: 下家打出单张, 你选择不出. */
 export function conditionText(c: Condition) {
-  const who = c.who === 'you' ? (PLAY_TESTS.has(c.test) && c.test !== 'lastOne' ? '你的' : '你') : WHO_NAME[c.who]
-  return who + TEST_NAME[c.test]
+  return WHO_NAME[c.who] + TEST_NAME[c.test]
 }
 
-/** What it does, in words (without the closing stop). */
-export function effectText(a: Pick<Ability, 'verb' | 'who' | 'n'>) {
+/** Whom a card makes do something, and the word that does it for each of many: 下家, 所有对手各. */
+const made = (who: Who) => `令${WHO_NAME[who]}${who === 'allOpponents' || who === 'allPlayers' ? '各' : ''}`
+
+/** How many of their turns. */
+const turns = (n: number) => (n > 1 ? `接下来的 ${n} 个回合` : '下个回合')
+
+/**
+ * What it does, in words (without the closing stop). `rules`: the names of the cards whose rules 所有悖论 (allRules)
+ * puts in force.
+ */
+export function effectText(a: Pick<Ability, 'verb' | 'who' | 'n'>, rules: readonly string[] = []) {
   const { verb, who, n } = a
-  const many = who === 'allOpponents' || who === 'allPlayers'
+  const isYou = who === 'you'
+  const isMany = who === 'allOpponents' || who === 'allPlayers'
   const whom = WHO_NAME[who]
   switch (verb) {
     case 'draw':
-      return `${whom}${many ? '各' : ''}摸 ${n} 张牌`
+      return isYou ? `你摸 ${n} 张牌` : `${made(who)}摸 ${n} 张牌`
     case 'discardLowest':
-      return `弃置最小的 ${n} 张扑克牌`
+      return isYou ? `弃置你手中最小的 ${n} 张扑克牌` : `${made(who)}弃置其手中最小的 ${n} 张扑克牌`
     case 'skip':
-      return `${whom}跳过下回合`
+      return isYou ? `跳过你的${turns(n)}` : `${made(who)}跳过其${turns(n)}`
     case 'give':
-      return `将随机 ${n} 张手牌交予${whom}`
+      return isMany ? `随机将你的手牌交给${whom}，每人 ${n} 张` : `随机将你的 ${n} 张手牌交给${whom}`
     case 'damage':
-      return who === 'allPlayers' ? `对所有召唤物造成 ${n} 点伤害` : `对${whom}的召唤物造成 ${n} 点伤害`
+      return who === 'allPlayers' ? `对所有召唤物各造成 ${n} 点伤害` : `对${whom}的召唤物各造成 ${n} 点伤害`
     case 'destroy':
       return who === 'allPlayers' ? '消灭所有召唤物' : `消灭${whom}的召唤物`
     case 'removeTraps':
-      return `移除${whom}的陷阱`
+      return who === 'allPlayers' ? '移除所有陷阱' : `移除${whom}的陷阱`
     case 'swapHands':
       return `与${whom}交换手牌`
     case 'noDraw':
-      return who === 'you' ? '下个摸牌阶段不摸牌' : `${whom}下个摸牌阶段不摸牌`
+      return isYou ? '跳过你的下个摸牌阶段' : `${made(who)}跳过其下个摸牌阶段`
     case 'reverse':
-      return '直到你的下一回合，反转出牌顺序。双人对局时，改为下家跳过下回合'
+      return '直到你的下个回合开始，出牌顺序反转。若为两人对局，改为令下家跳过其下个回合'
     case 'passHands':
-      return '所有玩家将手牌交予下家'
+      return '令所有玩家将手牌交给各自的下家'
     case 'leeway':
-      return '跟牌只需同牌型且更大'
+      return '除炸弹外，跟牌只需牌型与张数相同且更大'
     case 'swapParity':
-      return '点数的奇数与偶数互换'
+      return '点数的奇数视为偶数，偶数视为奇数'
     case 'swapCount':
-      return '张数的单数与双数互换'
+      return '张数的单数视为双数，双数视为单数'
     case 'invertOrder':
-      return '跟牌须为同牌型且小一级'
+      return '除炸弹外，跟牌须牌型与张数相同且小一级'
     case 'winnerDraws':
-      return `不出不摸牌；出牌无人跟时，出牌者在其下个摸牌阶段摸 ${n} 张牌`
+      return `选择不出不再摸牌，改为每轮的赢家在其下个摸牌阶段摸 ${n} 张牌`
     case 'allRules':
-      return '所有悖论同时生效'
+      return rules.length ? `${rules.join('、').replace(/、([^、]*)$/, '与$1')}同时生效` : '所有悖论同时生效'
     case 'guard':
-      return '代替己方其他召唤物承受伤害'
+      return '每轮的赢家须优先对此召唤物造成伤害'
     case 'cancelPlay':
-      return '该手牌无效并退回其手中，视为不出'
+      return '令其所出的牌无效并返回其手中，视为其选择不出'
     case 'reflect':
-      return '改为对其自身生效'
+      return '改为由你对其使用该技能牌'
   }
 }
 
 /** The card's text, as its face shows it. */
-export function abilityText(a: Ability) {
-  const effect = effectText(a)
+export function abilityText(a: Ability, rules: readonly string[] = []) {
+  const effect = effectText(a, rules)
   switch (a.timing) {
     case 'cast':
       if (!isRule(a.verb)) return `${effect}。`
-      return a.isLasting ? `直到你的下一回合，${effect}。` : `本回合${effect}。`
+      return a.isLasting ? `直到你的下个回合开始，${effect}。` : `本回合，${effect}。`
     case 'turnStart':
-      return `你的回合开始前，${effect}。`
+      return `你的回合开始时，${effect}。`
     case 'turnEnd':
-      return `你的回合结束后，${effect}。`
+      return `你的回合结束时，${effect}。`
     case 'lastWords':
-      return `遗言 ${effect}。`
+      return `遗言：${effect}。`
     case 'always':
       return `${effect}。`
     case 'when': {
       if (!a.condition) return `${effect}。`
       const c = conditionText(a.condition)
       // A Latin letter or a figure at its end keeps a space before 时 (… J、Q 或 K 时).
-      return `${c}${/[A-Z0-9]$/.test(c) ? ' ' : ''}时，${effect}。`
+      return `当${c}${/[A-Z0-9]$/.test(c) ? ' ' : ''}时，${effect}。`
     }
   }
 }

@@ -1,4 +1,4 @@
-"""质数诅咒: a six-pointed star burns in the ground, the prime numbers alight at its points, and a hooded witch stands in its middle."""
+"""质数诅咒: a six-pointed star burns in the ground, the prime numbers alight at its points, and one card lies in its middle."""
 import math
 
 import numpy as np
@@ -8,50 +8,16 @@ LO, HI = (0.32, 0.02, 1.0), (0.85, 0.55, 1.0)
 CURSE = (0.55, 0.20, 1.0)
 PRIME = ('2', '3', '5', '7', 'J', 'K')
 
-WITCH = {
-    'macrodetails/caucasian-female-young': 0.55, 'macrodetails/caucasian-female-old': 0.45,
-    'macrodetails/universal-female-young-averagemuscle-minweight': 1.0,
-    'cheek/l-cheek-bones-incr': 0.7, 'cheek/r-cheek-bones-incr': 0.7, 'cheek/l-cheek-volume-decr': 0.6, 'cheek/r-cheek-volume-decr': 0.6,
-    'chin/chin-prominent-incr': 0.3, 'nose/nose-hump-incr': 0.5, 'nose/nose-point-down': 0.4,
-    'expression/units/caucasian/eyebrows-left-down': 0.6, 'expression/units/caucasian/eyebrows-right-down': 0.6,
-    'expression/units/caucasian/mouth-depression': 0.5, 'expression/units/caucasian/eye-left-slit': 0.25, 'expression/units/caucasian/eye-right-slit': 0.25,
-}
-
-
 def build(bpy, kit):
     from mathutils import Matrix, Vector
     import lib_curses as L
     rng = np.random.default_rng(41)
     kit.world(0.015, (0.4, 0.45, 0.8))
 
-    def pose(b):
-        for side, s in (('L', 1), ('R', -1)):
-            b.turn('upperarm01.' + side, (0, 1, 0), 24 * s)
-        b.turn('neck01', (1, 0, 0), 8)
-        b.turn('head', (1, 0, 0), 6)
-    b, posed, mid, co, f = L.cloaked(kit, 'primeCurse-hood-2', WITCH, pose, radius=1.75, res=170, hole=(0.066, 0.055), front=0.03, down=0.30, widen=1.6)
-    cloak = kit.mesh('cloak', co, f)
-    kit.finer(cloak, 1)
-    cm = kit.Mat('cloak')
-    tear = cm.noise(cm.at(), 26, 7, 0.6)
-    threads = cm.scan('rough_linen', 'disp', cm.at('Object', 5.0))
-    high = cm.new('ShaderNodeSeparateXYZ')
-    cm.to(cm.new('ShaderNodeNewGeometry').outputs['Position'], high.inputs[0])
-    bc = cm.stuff(cm.mix(cm.ramp(tear, 0.4, 0.65), (0.008, 0.007, 0.010), (0.030, 0.026, 0.034)), cm.ramp(tear, 0.3, 0.7, 0.5, 0.8), bump=cm.mix(0.5, threads, tear), depth=0.006, Sheen_Weight=0.4, Sheen_Roughness=0.4)
-    rot = cm.math('ADD', cm.noise(cm.at('Object', (1, 1, 0.22)), 17, 7, 0.62), cm.math('MULTIPLY', cm.ramp(high.outputs[2], 0.45, 0.0), 0.30))
-    cm.to(cm.ramp(rot, 0.74, 0.725), bc.inputs['Alpha'])
-    cloak.data.materials.append(cm.mat)
-    th = cloak.modifiers.new('thick', 'SOLIDIFY')
-    th.thickness = 0.004
-    # Her face, and what she wears under it; her eyes alight.
-    face = b.part('face', ['body'], L.skin(kit, (0.55, 0.42, 0.37), pale=0.45), keep=lambda v: v[:, 2] > mid[2] - 0.16, at=posed)
-    kit.finer(face, 2)
-    dress = b.part('dress', ['body'], L.cloth_mat(kit, (0.01, 0.008, 0.012), (0.03, 0.02, 0.035)), keep=lambda v: v[:, 2] <= mid[2] - 0.16, at=posed)
-    kit.finer(dress, 1)
-    for k in ('helper-l-eye', 'helper-r-eye'):
-        e = b.part(k, [k], L.glow_eye(kit, (0.75, 0.45, 1.0), 45.0), at=posed)
-        kit.finer(e, 2)
-    print('mid', mid)
+    # In its middle, on the burnt ground, one card face up, its print gone dark at the edges.
+    card_at = np.array([0.0, 0.0, 0.004])
+    c = L.card(kit, 'h7', size=(0.063 * 7.0, 0.088 * 7.0))
+    c.matrix_world = Matrix.Translation(Vector(card_at)) @ Matrix.Rotation(0.3, 4, 'Z')
 
     # The star: two triangles cut in the ground and burning, a ring round them.
     R = 1.6
@@ -97,8 +63,7 @@ def build(bpy, kit):
 
     kit.lamp((0.6, 5.0, 3.4), (0, 0.4, 1.0), 700, 0.8, (0.45, 0.6, 1.0), name='moon')
     kit.lamp((-2.0, -2.2, 2.2), (0, 0, 1.0), 45, 0.8, (0.55, 0.62, 0.9), name='front', in_air=False)
-    kit.lamp((0.0, -0.40, 0.25), (0.0, 0.0, mid[2]), 22, 0.2, CURSE, name='under her', in_air=False)
-    sp = kit.lamp((0.0, -0.95, mid[2] - 0.30), (0.0, -0.05, mid[2] + 0.01), 160, 0.04, (0.75, 0.55, 1.0), 'SPOT', name='on her face')
-    sp.data.spot_size, sp.data.spot_blend = math.radians(7), 0.5
-    kit.camera((0.0, -3.7, 2.3), (0.0, 0.25, 0.78), lens=29, fstop=4.0, focus=(0.0, 0.0, 1.0))
+    sp = kit.lamp((0.0, -0.6, 1.6), tuple(card_at), 10, 0.04, (0.85, 0.75, 1.0), 'SPOT', name='on the card')
+    sp.data.spot_size, sp.data.spot_blend = math.radians(12), 0.5
+    kit.camera((0.0, -2.9, 1.55), (0.0, 0.3, 0.45), lens=28, fstop=4.0, focus=tuple(card_at))
     L.unseen_lamps()

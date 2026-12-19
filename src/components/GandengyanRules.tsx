@@ -19,10 +19,10 @@ import { SKILLS, type SkillInfo, type SkillKey } from '@/cards/gandengyan/skills
 const SAYS: Partial<Record<SkillInfo['verb'], { says: string; icon: IconSvgElement }>> = {
   swapParity: { says: '奇偶互换', icon: ContrastIcon },
   swapCount: { says: '单双互换', icon: Cards02Icon },
-  invertOrder: { says: '跟牌小一级', icon: Stairs01Icon },
+  invertOrder: { says: '跟牌须小一级', icon: Stairs01Icon },
   winnerDraws: { says: '仅赢家摸牌', icon: Infinity01Icon },
-  reverse: { says: '顺序反转', icon: Rotate02Icon },
-  leeway: { says: '跟牌放宽', icon: SquareUnlock02Icon },
+  reverse: { says: '出牌顺序反转', icon: Rotate02Icon },
+  leeway: { says: '跟牌只需更大', icon: SquareUnlock02Icon },
 }
 const saysOf = (skill: SkillKey) => SAYS[SKILLS[skill].verb]?.says ?? SKILLS[skill].name
 
@@ -90,7 +90,7 @@ function Rule({ rule, isOver, lit, telling, onHold, onMove, onLet }: { rule: InF
   return (
     <Pill
       className={`relative tabular-nums ${shape}`}
-      aria-label={`${rule.says}${rule.left === null ? '' : `，剩余 ${rule.left} 回合`}`}
+      aria-label={`${rule.says}${rule.left === null ? '' : `，剩余 ${rule.left} 个回合`}`}
       data-rule={rule.says}
       onPointerDown={(e) => {
         if (!onHold) return

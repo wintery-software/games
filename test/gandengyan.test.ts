@@ -121,7 +121,7 @@ describe('the plays', () => {
     expect(read('2', read('3 3 3'))).toBeNull()
   })
 
-  test('法则崩坏: any higher play of the kind', () => {
+  test('零日漏洞: any higher play of the kind', () => {
     expect(read('9', read('5'), { isLoose: true })).toMatchObject({ kind: 'single', top: 9 })
     expect(read('5', read('9'), { isLoose: true })).toBeNull()
     expect(read('7 8 9', read('3 4 5'), { isLoose: true })).toMatchObject({ kind: 'straight', top: 9 })
@@ -155,6 +155,39 @@ describe('the deck', () => {
       expect(lens.filter((n) => n === HAND)).toHaveLength(size - 1)
       expect(lens[t.turn]).toBe(HAND + 1)
       expect(t.deck).toHaveLength(DECK_SIZE - size * HAND - 1)
+    }
+  })
+})
+
+describe('the classic game', () => {
+  test('two decks and four jokers, no skill card', () => {
+    const deck = newDeck(seeded(3), true)
+    expect(deck).toHaveLength(108)
+    expect(deck.some(isSkill)).toBe(false)
+    expect(new Set(deck.map((c) => c.id)).size).toBe(108)
+  })
+
+  test('dealt and played out by the robots with no skill card, no energy, kept so in its state', () => {
+    for (const size of [2, 3, 4]) {
+      const t = new Table({ rnd: seeded(40 + size), isClassic: true })
+      t.setSize(size)
+      for (let deal = 0; deal < 3; deal++) {
+        expect(t.deal()).toBe(true)
+        expect(t.deck).toHaveLength(108 - size * HAND - 1)
+        expect(t.skills).toBeUndefined()
+        for (let guard = 0; t.live && guard < 5000; guard++) {
+          expect(t.hands.flat().some(isSkill)).toBe(false)
+          expect(playBot(t, t.turn)).toBe(true)
+        }
+        expect(t.phase).toBe('done')
+        expect(t.energy.every((e) => e === 0)).toBe(true)
+        expect(t.boards.flat()).toHaveLength(0)
+        expect(t.recent).toHaveLength(0)
+      }
+      const again = new Table({ rnd: seeded(1) }, JSON.parse(JSON.stringify(t.state())))
+      expect(again.isClassic).toBe(true)
+      again.deal()
+      expect(again.deck.length + again.hands.flat().length).toBe(108)
     }
   })
 })
@@ -265,7 +298,7 @@ describe('the skill cards', () => {
     expect(fresh.energy).toEqual([0, 0, 0, 0])
   })
 
-  test('the dear ones: 末日审判, 献祭, 灵魂互换, 深渊领主', () => {
+  test('the dear ones: 死刑宣告, 献祭, 移形换位, 深渊领主', () => {
     const t = tableOf(['5 6 9 K doomsday sacrifice soulSwap abyssLord', '6 7', '3'], '8 9 10 J Q K A')
     t.boards[1] = [
       { id: 900, skill: 'ironGuard', hp: 3 },
@@ -333,7 +366,7 @@ describe('the skill cards', () => {
     expect(frozen(both)).toEqual([false, true])
   })
 
-  test('暗影转嫁 hands a card on; 冰霜新星 and 时光倒流 (two players) miss a turn; 时光倒流 turns the table', () => {
+  test('转发 hands a card on; 急速冷冻 and 时光倒流 (two players) miss a turn; 时光倒流 turns the table', () => {
     const t = tableOf(['5 shadowShift', '6', '3'])
     cast(t, 0, 'shadowShift')
     expect(t.hands[0]).toHaveLength(0)
@@ -367,7 +400,7 @@ describe('the skill cards', () => {
     expect(r.drain().some((e) => e.kind === 'expire' && e.note?.skill === 'rewind')).toBe(true)
   })
 
-  test('法则崩坏 lasts the turn', () => {
+  test('零日漏洞 lasts the turn', () => {
     const t = tableOf(['5 8', '9 K lawBreak', '3 3'])
     play(t, 0, '5')
     expect(play(t, 1, '9')).toBe(false)
@@ -431,7 +464,7 @@ describe('the skill cards', () => {
 
   test('遗言', () => {
 
-    // 怨灵 goes: everyone draws. 自爆机甲 goes: every minion is struck. 诅咒傀儡 goes: a card to the next player.
+    // 怨灵 goes: everyone draws. 自爆卡车 goes: every minion is struck. 诅咒傀儡 goes: a card to the next player.
     const d = tableOf(['5 9 arcaneBlast', '6 7', '3 4'], '10 J Q K')
     d.boards[1] = [
       { id: 1, skill: 'wraith', hp: 1 },
@@ -448,7 +481,7 @@ describe('the skill cards', () => {
     expect(d.pile.filter(isSkill).map((c) => c.skill).sort()).toEqual(['arcaneBlast', 'cursedPuppet', 'selfDestructMech', 'wraith'])
   })
 
-  test('追猎者, 回声魔像 and 幽影行者', () => {
+  test('传销组织, 回声魔像 and 幽影行者', () => {
     const t = tableOf(['5 5 9 K', '6 8', '3 4'], '10 J Q K A')
     t.boards[0] = [
       { id: 1, skill: 'stalker', hp: 2 },
@@ -534,7 +567,7 @@ describe('the secrets', () => {
     expect(t.secrets[0].map((c) => c.skill)).toEqual(['singleCurse'])
   })
 
-  test('人头诅咒 and 连号诅咒: on any other player', () => {
+  test('人脸识别 and 连号钞票: on any other player', () => {
     const t = tableOf(['3 4 5 9', '6 7', '8'], '10 J Q K 10 J')
     withSecret(t, 2, 'runCurse')
     play(t, 0, '3 4 5')
@@ -570,7 +603,7 @@ describe('the secrets', () => {
     expect(play(t, 1, '8')).toBe(true)
   })
 
-  test('因果悖论: the winner draws two, the rest none; 万象悖论: every paradox', () => {
+  test('因果悖论: the winner draws two, the rest none; 天地大同: every paradox', () => {
     const t = tableOf(['9 K causeParadox', '5 6', '3 4'], 'J Q A')
     cast(t, 0, 'causeParadox')
     play(t, 0, 'K')
@@ -582,7 +615,7 @@ describe('the secrets', () => {
     expect(all.rule.isInverted).toBe(true)
   })
 
-  test('绝对防御: the bomb comes to nothing and is a pass', () => {
+  test('防爆装甲: the bomb comes to nothing and is a pass', () => {
     const t = tableOf(['5 9', '6 6 6 7', '3'], '10 J Q')
     withSecret(t, 2, 'absoluteDefense')
     play(t, 0, '5')
@@ -596,7 +629,7 @@ describe('the secrets', () => {
     expect(t.secrets[2]).toHaveLength(0)
   })
 
-  test('镜像反射: a skill card aimed at its player turns on its caster', () => {
+  test('镜像: a skill card aimed at its player turns on its caster', () => {
     const t = tableOf(['5 9 overload', '6', '3'], '10 J')
     withSecret(t, 1, 'mirror')
     cast(t, 0, 'overload')
@@ -604,7 +637,7 @@ describe('the secrets', () => {
     expect(t.hands[1]).toHaveLength(1)
   })
 
-  test('绝命陷阱: a play that leaves one card', () => {
+  test('绝命追击: a play that leaves one card', () => {
     const t = tableOf(['5 9', '6 7', '3'], '10 J')
     withSecret(t, 2, 'deathTrap')
     play(t, 0, '5')
@@ -612,7 +645,7 @@ describe('the secrets', () => {
     expect(t.secrets[2]).toHaveLength(0)
   })
 
-  test('真视之眼 takes the others\' secrets away', () => {
+  test('X光机 takes the others\' secrets away', () => {
     const t = tableOf(['5 9 trueSight', '6', '3'])
     withSecret(t, 1, 'deathTrap')
     withSecret(t, 2, 'mirror')

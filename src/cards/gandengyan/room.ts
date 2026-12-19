@@ -192,7 +192,7 @@ type CardObj = {
   move?: Move
   /** A minion's: how far it has turned from a card to what it is on the table, and since when (see turned). */
   token?: { to: number; way: Way; t0: number }
-  /** Passed over by a finger choosing cards: its face's colour going to `to` from `from` since `t0`. */
+  /** Darker (passed over by a finger choosing cards, or a skill card that cannot be cast now): its face's colour going to `to` from `from` since `t0`. */
   passed?: { from: number; to: number; t0: number }
   /** It burns away since `t0`, or has (see burn). */
   burnt?: Burnt & { t0: number }
@@ -200,6 +200,8 @@ type CardObj = {
 
 /** A card a finger has passed over, choosing: its face's colour (a state of the card, as a chosen one is raised). */
 const PASSED = 0.55
+/** A skill card of the player's that cannot be cast now, on their turn: its face's colour, darker still. */
+const UNUSABLE = 0.4
 /** How long a card takes to darken or come back (ms). */
 const PASSED_MS = 80
 
@@ -300,6 +302,9 @@ export class GandengyanRoom {
   private isPlain = false
   private snap: Snap | null = null
   private chosen = new Set<number>()
+  /** The player's own cards a finger has passed over (see setPassed), and their skill cards that cannot be cast now (see setUnusable). */
+  private passedIds = new Set<number>()
+  private unusable = new Set<number>()
   /** Each minion's health as it was last shown (by id): one whose health falls is struck (see arrange). */
   private health = new Map<number, number>()
   private raf = 0
@@ -1154,17 +1159,20 @@ export class GandengyanRoom {
 
   /** The player's own cards a finger has passed over while choosing: a little darker till it lifts (then none). */
   setPassed(ids: Iterable<number>) {
-    const on = new Set(ids)
-    const now = this.now()
-    for (const c of this.objs) {
-      if (c.slot.at !== 'mine' || c.id === null) continue
-      const to = on.has(c.id) ? PASSED : 1
-      const p = c.passed
-      if ((p?.to ?? 1) === to) continue
-      const level = p ? this.passedLevel(p, now) : 1
-      c.passed = { from: level, to, t0: now }
-    }
+    this.passedIds = new Set(ids)
     this.dirty = true
+  }
+
+  /** The player's skill cards that cannot be cast now, on their turn: darker, till they can be or the turn is over (none). */
+  setUnusable(ids: Iterable<number>) {
+    this.unusable = new Set(ids)
+    this.dirty = true
+  }
+
+  /** A card's face's colour as it should be: one of the player's own passed over, or one they cannot cast, darker; any other, its own. */
+  private shadeOf(c: CardObj) {
+    if (c.slot.at !== 'mine' || c.id === null) return 1
+    return Math.min(this.passedIds.has(c.id) ? PASSED : 1, this.unusable.has(c.id) ? UNUSABLE : 1)
   }
 
   private passedLevel(p: NonNullable<CardObj['passed']>, now: number) {
@@ -1174,6 +1182,8 @@ export class GandengyanRoom {
 
   /** A passed-over card's colour now; back to its own face once it has come back. True while it changes. */
   private stepPassed(c: CardObj, now: number) {
+    const to = this.shadeOf(c)
+    if ((c.passed?.to ?? 1) !== to) c.passed = { from: c.passed ? this.passedLevel(c.passed, now) : 1, to, t0: now }
     const p = c.passed
     if (!p) return false
     this.shade(c, this.passedLevel(p, now))
