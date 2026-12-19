@@ -26,7 +26,7 @@ The player chooses the look in the settings screen (`src/components/Settings.tsx
 
 ## UI off the games: shadcn/ui
 
-Every screen that is not one players use (the dev panel, editors, managers, tools) is plain shadcn/ui, in `src/components/ui`, set up with its CLI as its docs say (https://ui.shadcn.com/docs/installation/astro; `components.json`), in its classic style (`base-vega`).
+Every screen that is not one players use (the dev panel, editors, managers, tools) is plain shadcn/ui, in `src/components/ui`, set up with its CLI as its docs say (https://ui.shadcn.com/docs/installation/astro; `components.json`), in its Rhea style (`base-rhea`: rows sized for a phone held either way, corners neither sharp nor too round).
 
 - Add a component with `npx shadcn@latest add <name>`, and read its page at https://ui.shadcn.com/docs/components first. Never edit files in `src/components/ui`; use the components as their docs do.
 - Icons are lucide (`lucide-react`), as in shadcn's docs.
