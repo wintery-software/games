@@ -243,13 +243,14 @@ export function GlassPopoverClose({ variant = 'quiet', className = '', ...rest }
   return <PopoverPrimitive.Close render={<Button variant={variant === 'solid' ? 'default' : 'outline'} className={cn('h-10 rounded-full', className)} />} {...rest} />
 }
 
-// ---- Dialogs
+// ---- Dialogs. Held sideways a phone is short: the dialog keeps to the screen, closer to its edges, and scrolls.
+const DIALOG = 'max-h-[calc(100dvh-1rem)] overflow-y-auto landscape-phone:gap-4 landscape-phone:p-4'
 export function GlassDialog({ alert, ...props }: Any) {
   return <Dialog {...props} />
 }
 export function GlassDialogContent({ children, className = '', dim, tint, blur, optics, inline, ...rest }: Any) {
   return (
-    <DialogContent showCloseButton={false} className={className} {...rest}>
+    <DialogContent showCloseButton={false} className={cn(DIALOG, className)} {...rest}>
       {children}
     </DialogContent>
   )
@@ -257,7 +258,7 @@ export function GlassDialogContent({ children, className = '', dim, tint, blur, 
 export const GlassDialogTitle = (props: Any) => <DialogTitle {...props} />
 export const GlassDialogDescription = (props: Any) => <DialogDescription {...props} />
 export function GlassDialogFooter({ stack, className = '', ...rest }: Any) {
-  return <DialogFooter className={cn('-mx-4 -mb-4 sm:flex-row', className)} {...rest} />
+  return <DialogFooter className={cn('sm:flex-row', className)} {...rest} />
 }
 export function GlassDialogClose({ variant = 'quiet', className = '', type, action, ...rest }: Any) {
   const v = variant === 'solid' ? 'default' : variant === 'destructive' ? 'destructive' : 'outline'
