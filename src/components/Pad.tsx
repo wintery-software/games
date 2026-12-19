@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
@@ -21,7 +21,7 @@ import type { Forms } from '@/components/GameBase'
 import { GlassButton, GlassCard, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem } from '@/components/kit'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
-import { type ButtonAction, type PadHold, type PadLayout, type PadStyle, type Way, WAYS, waysOf } from '@/shared/pad'
+import { type Action, type ButtonAction, type PadHold, type PadLayout, type PadStyle, type Way, WAYS, waysOf } from '@/shared/pad'
 
 // The pad a game is played with on a phone (shared/pad.ts): a stick under the left thumb and a round button
 // for each of the game's actions under the right, each holding its action for as long as it is pressed. Any
@@ -66,9 +66,10 @@ const ARROW_LABELS: Record<Way, string> = { up: '上', right: '右', down: '下'
  */
 export function usePad(layout: PadLayout, onHold: PadHold): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode; menu?: ReactNode } {
   const isShown = useCoarse()
+  const hold = useLeastHold(onHold)
   if (!isShown) return { isShown, sidewaysStick: null }
-  const stick = <PadWays ways={layout.ways} onHold={onHold} />
-  const buttons = <PadButtons buttons={layout.buttons} onHold={onHold} />
+  const stick = <PadWays ways={layout.ways} onHold={hold} />
+  const buttons = <PadButtons buttons={layout.buttons} onHold={hold} />
   return {
     isShown,
     bottomLeft: { upright: stick, sideways: null },
@@ -76,6 +77,49 @@ export function usePad(layout: PadLayout, onHold: PadHold): { isShown: boolean; 
     sidewaysStick: stick,
     menu: <PadMenu />,
   }
+}
+
+/** The least time an action is held (ms): a phone may tell a quick tap's touch and its lifting at once, and a game that reads the keys once a frame would miss it. */
+const LEAST_HOLD_MS = 100
+
+/** `onHold`, each action let go no sooner than LEAST_HOLD_MS after it was held. */
+function useLeastHold(onHold: PadHold): PadHold {
+  const holdNow = useRef(onHold)
+  holdNow.current = onHold
+  const heldAt = useRef(new Map<Action, number>())
+  const letGo = useRef(new Map<Action, ReturnType<typeof setTimeout>>())
+  // Let go at once of what waits to be when the pad goes.
+  useEffect(
+    () => () => {
+      for (const [action, t] of letGo.current) {
+        clearTimeout(t)
+        holdNow.current(action, false)
+      }
+      letGo.current.clear()
+    },
+    [],
+  )
+  return useCallback((action, isDown) => {
+    const waiting = letGo.current.get(action)
+    if (waiting) {
+      clearTimeout(waiting)
+      letGo.current.delete(action)
+      if (isDown) return
+    }
+    if (isDown) {
+      heldAt.current.set(action, performance.now())
+      return holdNow.current(action, true)
+    }
+    const left = LEAST_HOLD_MS - (performance.now() - (heldAt.current.get(action) ?? 0))
+    if (left <= 0) return holdNow.current(action, false)
+    letGo.current.set(
+      action,
+      setTimeout(() => {
+        letGo.current.delete(action)
+        holdNow.current(action, false)
+      }, left),
+    )
+  }, [])
 }
 
 /** The settings' item for the pad: whether its ways are a stick or four arrows (kept for every game). */
