@@ -37,8 +37,8 @@ export type PadLayout = { stick: Stick; buttons: ButtonAction[]; buttonLayout: B
  */
 export type Stick = { ways: 4 | 8; reachPx: number; deadPx: number; letGoPx: number; keepDeg: number }
 
-/** The stick's feel where a game says nothing of it. */
-export const STICK_DEFAULTS: Omit<Stick, 'ways'> = { reachPx: 40, deadPx: 12, letGoPx: 7, keepDeg: 12 }
+/** The stick where a game says nothing of it: four ways, as most games are played. */
+export const STICK_DEFAULTS: Stick = { ways: 4, reachPx: 40, deadPx: 12, letGoPx: 7, keepDeg: 12 }
 
 /** The least time an action is held (ms), where a game says nothing of it: a phone may tell a quick tap's touch and its lifting at once, and a game that reads the keys once a frame would miss it. */
 export const LEAST_HOLD_MS = 100

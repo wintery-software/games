@@ -60,7 +60,7 @@ type Listed = {
   name: string
   width: number
   height: number
-  stick: Pick<Stick, 'ways'> & Partial<Stick>
+  stick?: Partial<Stick>
   buttons: ButtonLayout
   leastHoldMs?: number
   keys: Record<string, Action>

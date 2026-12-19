@@ -35,11 +35,11 @@
             "minimum": 1
           },
           "stick": {
-            "description": "手机上的摇杆。只有 ways 必填，其余不填时用默认值（src/shared/pad.ts STICK_DEFAULTS）",
+            "description": "手机上的摇杆。可以不填，不填的字段用默认值（src/shared/pad.ts STICK_DEFAULTS）",
             "type": "object",
             "properties": {
               "ways": {
-                "description": "4 为 X 形分成上下左右四块、一次一个方向；8 为每 45° 一块，斜向时同时按两个方向的键",
+                "description": "4（默认）为 X 形分成上下左右四块、一次一个方向；8 为每 45° 一块，斜向时同时按两个方向的键",
                 "enum": [
                   4,
                   8
@@ -67,9 +67,6 @@
                 "maximum": 22.5
               }
             },
-            "required": [
-              "ways"
-            ],
             "additionalProperties": false
           },
           "buttons": {
@@ -180,7 +177,6 @@
           "name",
           "width",
           "height",
-          "stick",
           "buttons",
           "keys"
         ],
