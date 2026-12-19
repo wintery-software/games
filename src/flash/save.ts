@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 import type { Game, SaveFrame, SaveRule } from './games'
 import type { RuffleElement } from './ruffle'
@@ -41,6 +41,7 @@ function readProgress(game: Game): Progress | null {
 export function useFlashSave(game: Game, player: RuffleElement | null) {
   const [progress, setProgress] = useState<Progress | null>(() => (game.save ? readProgress(game) : null))
   const [isIn, setIn] = useState(false)
+  const isResuming = useRef(false)
 
   useEffect(() => {
     const rule = game.save
@@ -50,7 +51,7 @@ export function useFlashSave(game: Game, player: RuffleElement | null) {
       const shell = shellIn(player)
       const frame = shell?.shellGet(`${ROOT}._currentframe`)
       setIn(typeof frame === 'number')
-      if (!shell) return
+      if (!shell || isResuming.current) return
       const level = shell.shellGet(`${ROOT}.${rule.level}`)
       if (level === seen || (typeof level !== 'number' && typeof level !== 'string') || frame !== frameOf(rule.playing, level)) return
       const isFirst = seen === undefined
@@ -65,7 +66,13 @@ export function useFlashSave(game: Game, player: RuffleElement | null) {
 
   const resume = useCallback(async () => {
     const shell = shellIn(player)
-    if (shell && game.save && progress) await resumeIn(shell, game.save, progress)
+    if (!shell || !game.save || !progress) return
+    isResuming.current = true
+    try {
+      await resumeIn(shell, game.save, progress)
+    } finally {
+      isResuming.current = false
+    }
   }, [game, player, progress])
 
   return { progress, canResume: isIn && progress !== null, resume }

@@ -12,7 +12,7 @@
         "level": "lv",
         "values": ["sc", "sc1"],
         "playing": 4,
-        "resume": [{ "goto": 9 }, { "write": true }, { "goto": 4 }]
+        "resume": [{ "goto": 9 }, { "goto": 3 }, { "write": true }, { "goto": 5 }]
       }
     },
     {
