@@ -6,7 +6,7 @@ import { useLandscapePhone } from '@/components/layout'
 import { go } from '@/components/nav'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
-import { gameOf, type Game } from '@/flash/games'
+import { gameOf, swfOf, type Game } from '@/flash/games'
 import { loadRuffle, type RuffleElement } from '@/flash/ruffle'
 import { sceneReady } from '@/layouts/curtain'
 
@@ -15,7 +15,7 @@ import { sceneReady } from '@/layouts/curtain'
 // the screen is touched as the mouse, and a stick and buttons stand in for the keys (FlashPad.tsx), at
 // the foot held upright, held sideways the stick at the left and the buttons in the column at the right.
 
-/** One of the Flash games, by its id (flash/games.ts), as a screen for App. */
+/** One of the Flash games, by its id (flash/games.json), as a screen for App. */
 export function flashScreen(id: string) {
   const game = gameOf(id)
   return { default: () => <Flash game={game} /> }
@@ -44,7 +44,7 @@ function Flash({ game }: { game: Game }) {
       // (Never focused from here: Ruffle then hears no keys until the game is clicked.)
       made.addEventListener('loadeddata', () => sceneReady(made!), { once: true })
       holder.current.append(made)
-      void made.ruffle().load({ url: game.swf })
+      void made.ruffle().load({ url: swfOf(game) })
       setPlayer(made)
     })
     return () => {
@@ -83,7 +83,7 @@ function Flash({ game }: { game: Game }) {
   )
 
   const isPad = coarse
-  const stick = <FlashStick ways={game.stick} press={press} />
+  const stick = <FlashStick stick={game.stick} press={press} />
   const buttons = <FlashButtons buttons={game.buttons} press={press} />
   return (
     <GameBase

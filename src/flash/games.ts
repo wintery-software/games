@@ -1,63 +1,52 @@
-import type { IconSvgElement } from '@hugeicons/react'
-import { ArrowDataTransferHorizontalIcon, Backpack03Icon, Fire03Icon, RepeatIcon } from '@hugeicons/core-free-icons'
+import data from './games.json'
 
-// The Flash games: the original SWF files (public/flash), each played in Ruffle (ruffle.ts), and how a
-// phone plays them without a keyboard: a stick for the arrow keys and a button for each other key the
-// game uses (Pad.tsx).
+// The Flash games, as games.json lists them (games.schema.json says what it may hold; test/flash.test.ts checks
+// it): each the original SWF (public/flash/<id>.swf) played in Ruffle (ruffle.ts) at /flash/<id>/, its tile's
+// picture public/icons/games/flash/<id>.png, and how a phone plays it without a keyboard (FlashPad.tsx): a stick
+// for four keys and a round button for each other key the game uses.
 
-/** A key on the keyboard, as the browser names it (KeyboardEvent `key`, `code` and the old `keyCode`). */
+/** A key on the keyboard, as the browser names it (KeyboardEvent `key` and the old `keyCode`), by its `code`. */
 export type Key = { key: string; code: string; keyCode: number }
 
-export const KEYS = {
-  left: { key: 'ArrowLeft', code: 'ArrowLeft', keyCode: 37 },
-  up: { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 },
-  right: { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39 },
-  down: { key: 'ArrowDown', code: 'ArrowDown', keyCode: 40 },
-  space: { key: ' ', code: 'Space', keyCode: 32 },
-  z: { key: 'z', code: 'KeyZ', keyCode: 90 },
-  x: { key: 'x', code: 'KeyX', keyCode: 88 },
-  c: { key: 'c', code: 'KeyC', keyCode: 67 },
-} satisfies Record<string, Key>
+const key = (code: string, name: string, keyCode: number): Key => ({ key: name, code, keyCode })
 
-/** A button on the phone's pad: the key it holds down while pressed, its name and its icon. */
-export type PadButton = { key: Key; label: string; icon: IconSvgElement }
+/** The keys a Flash game may be given (games.schema.json lists these codes). */
+export const KEYS: Record<string, Key> = Object.fromEntries(
+  [
+    key('ArrowLeft', 'ArrowLeft', 37),
+    key('ArrowUp', 'ArrowUp', 38),
+    key('ArrowRight', 'ArrowRight', 39),
+    key('ArrowDown', 'ArrowDown', 40),
+    key('Space', ' ', 32),
+    key('Enter', 'Enter', 13),
+    key('ShiftLeft', 'Shift', 16),
+    key('ControlLeft', 'Control', 17),
+    ...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => key(`Key${c}`, c.toLowerCase(), c.charCodeAt(0))),
+    ...[...'0123456789'].map((d) => key(`Digit${d}`, d, d.charCodeAt(0))),
+  ].map((k) => [k.code, k]),
+)
+
+export type Way = 'up' | 'right' | 'down' | 'left'
+
+/** A button on the phone's pad: the key it holds down while pressed, its name and its icon (icons.ts). */
+export type PadButton = { key: string; label: string; icon: string }
 
 export type Game = {
-  /** Its address under /flash/, and its tile's picture (public/icons/games). */
+  /** Its address (/flash/<id>/), its SWF and its tile's picture. */
   id: string
   name: string
-  /** The SWF, and the size of its stage (px). */
-  swf: string
+  /** The size of its stage (px). */
   width: number
   height: number
-  /** The stick: the arrow keys, four ways (one at a time) or eight (two together). */
-  stick: 4 | 8
+  /** The stick: the key each way holds; four ways (one key at a time) or eight (two together). */
+  stick: { ways: 4 | 8 } & Record<Way, string>
   buttons: PadButton[]
 }
 
-export const GAMES: Game[] = [
-  {
-    id: 'orbox-b',
-    name: 'Orbox B',
-    swf: '/flash/orbox-b.swf',
-    width: 500,
-    height: 600,
-    stick: 4,
-    buttons: [{ key: KEYS.space, label: '重新开始', icon: RepeatIcon }],
-  },
-  {
-    id: 'super-metal-armor',
-    name: 'Super Metal Armor',
-    swf: '/flash/super-metal-armor.swf',
-    width: 512,
-    height: 384,
-    stick: 8,
-    buttons: [
-      { key: KEYS.c, label: '选择道具', icon: ArrowDataTransferHorizontalIcon },
-      { key: KEYS.x, label: '使用道具', icon: Backpack03Icon },
-      { key: KEYS.z, label: '射击', icon: Fire03Icon },
-    ],
-  },
-]
+export const GAMES = data.games as Game[]
 
 export const gameOf = (id: string) => GAMES.find((g) => g.id === id)!
+
+/** A game's SWF, and its address. */
+export const swfOf = (g: Game) => `/flash/${g.id}.swf`
+export const hrefOf = (g: Game) => `/flash/${g.id}/`

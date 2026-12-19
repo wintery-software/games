@@ -1,9 +1,0 @@
----
-import App from '@/components/App'
-import { SCREENS } from '@/components/nav'
-import Layout from '@/layouts/Layout.astro'
----
-
-<Layout title={SCREENS['/flash/orbox-b/'].title} color={SCREENS['/flash/orbox-b/'].color} night game>
-  <App client:load path="/flash/orbox-b/" />
-</Layout>

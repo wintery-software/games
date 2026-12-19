@@ -2,10 +2,11 @@ import { useEffect, useRef } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard } from '@/components/kit'
-import { KEYS, type Key, type PadButton } from '@/flash/games'
+import { type Game, KEYS, type Key, type PadButton, type Way } from '@/flash/games'
+import { ICONS } from '@/flash/icons'
 
-// A Flash game played on a phone, with no keyboard: a stick for the arrow keys, under the left thumb,
-// and a round button for each other key the game uses (flash/games.ts), under the right. Each holds its
+// A Flash game played on a phone, with no keyboard: a stick for four keys (the arrow keys, mostly), under
+// the left thumb, and a round button for each other key the game uses (flash/games.json), under the right. Each holds its
 // key down in the game for as long as it is pressed, as a key on a keyboard would be.
 
 /** Holds `key` down in the game (`isDown`), or lets it go. */
@@ -17,8 +18,6 @@ const STICK_D = 132
 const REACH_PX = 40
 const DEAD_ZONE = 0.3
 
-type Way = 'left' | 'up' | 'right' | 'down'
-
 /** The ways a thumb at (x, y) from the middle holds: one, the nearer axis's, with `ways` 4; else up to two, by 45° slices. */
 function waysOf(x: number, y: number, ways: 4 | 8): Way[] {
   if (Math.hypot(x, y) < REACH_PX * DEAD_ZONE) return []
@@ -28,8 +27,9 @@ function waysOf(x: number, y: number, ways: 4 | 8): Way[] {
   return bySlice[slice]
 }
 
-/** The stick: the thumb's way from where it first touched holds the arrow keys that way. */
-export function FlashStick({ ways, press }: { ways: 4 | 8; press: Press }) {
+/** The stick: the thumb's way from the stick's middle holds the keys the game gives that way. */
+export function FlashStick({ stick, press }: { stick: Game['stick']; press: Press }) {
+  const { ways } = stick
   const knob = useRef<HTMLDivElement>(null)
   const held = useRef<Way[]>([])
   const from = useRef<{ id: number; x: number; y: number } | null>(null)
@@ -37,8 +37,8 @@ export function FlashStick({ ways, press }: { ways: 4 | 8; press: Press }) {
   pressNow.current = press
 
   const hold = (next: Way[]) => {
-    for (const w of held.current) if (!next.includes(w)) pressNow.current(KEYS[w], false)
-    for (const w of next) if (!held.current.includes(w)) pressNow.current(KEYS[w], true)
+    for (const w of held.current) if (!next.includes(w)) pressNow.current(KEYS[stick[w]], false)
+    for (const w of next) if (!held.current.includes(w)) pressNow.current(KEYS[stick[w]], true)
     held.current = next
   }
   const place = (x: number, y: number) => {
@@ -90,7 +90,7 @@ export function FlashStick({ ways, press }: { ways: 4 | 8; press: Press }) {
 
 /** The game's other keys: a round button for each, its key held down while it is pressed. */
 export function FlashButtons({ buttons, press }: { buttons: PadButton[]; press: Press }) {
-  return buttons.map((b) => <FlashButton key={b.key.code} button={b} press={press} />)
+  return buttons.map((b) => <FlashButton key={b.key} button={b} press={press} />)
 }
 
 function FlashButton({ button, press }: { button: PadButton; press: Press }) {
@@ -100,7 +100,7 @@ function FlashButton({ button, press }: { button: PadButton; press: Press }) {
   const set = (down: boolean) => {
     if (isDown.current === down) return
     isDown.current = down
-    pressNow.current(button.key, down)
+    pressNow.current(KEYS[button.key], down)
   }
   useEffect(() => () => set(false), [])
   return (
@@ -118,7 +118,7 @@ function FlashButton({ button, press }: { button: PadButton; press: Press }) {
       onPointerCancel={() => set(false)}
       onLostPointerCapture={() => set(false)}
     >
-      <HugeiconsIcon icon={button.icon} />
+      <HugeiconsIcon icon={ICONS[button.icon]} />
     </GlassButton>
   )
 }

@@ -1,0 +1,16 @@
+---
+import App from '@/components/App'
+import { SCREENS } from '@/components/nav'
+import { GAMES } from '@/flash/games'
+import Layout from '@/layouts/Layout.astro'
+
+// A page for each Flash game (flash/games.json).
+export function getStaticPaths() {
+  return GAMES.map((g) => ({ params: { game: g.id } }))
+}
+const path = `/flash/${Astro.params.game}/`
+---
+
+<Layout title={SCREENS[path].title} color={SCREENS[path].color} night game>
+  <App client:load path={path} />
+</Layout>

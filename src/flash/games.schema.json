@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://games.wintery.io/flash/games.schema.json",
+  "title": "Flash 游戏",
+  "description": "Flash 房间里的游戏：每款的原版 SWF 放在 public/flash/<id>.swf，图标放在 public/icons/games/flash/<id>.png。",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "const": "./games.schema.json"
+    },
+    "games": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "地址 /flash/<id>/、SWF 和图标的文件名",
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "name": {
+            "description": "游戏名",
+            "type": "string",
+            "minLength": 1
+          },
+          "width": {
+            "description": "舞台宽（px）",
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "description": "舞台高（px）",
+            "type": "integer",
+            "minimum": 1
+          },
+          "stick": {
+            "description": "手机上的摇杆：每个方向按住的键；ways 为 4 时一次一个方向，为 8 时斜向同时按两个",
+            "type": "object",
+            "properties": {
+              "ways": {
+                "enum": [
+                  4,
+                  8
+                ]
+              },
+              "up": {
+                "$ref": "#/$defs/key"
+              },
+              "right": {
+                "$ref": "#/$defs/key"
+              },
+              "down": {
+                "$ref": "#/$defs/key"
+              },
+              "left": {
+                "$ref": "#/$defs/key"
+              }
+            },
+            "required": [
+              "ways",
+              "up",
+              "right",
+              "down",
+              "left"
+            ],
+            "additionalProperties": false
+          },
+          "buttons": {
+            "description": "手机上的圆形按钮：按住时按住的键、名字（无障碍标签）和图标",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "key": {
+                  "$ref": "#/$defs/key"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "icon": {
+                  "description": "Hugeicons 图标名，不带 Icon 后缀（见 src/flash/icons.ts）",
+                  "enum": [
+                    "ArrowDataTransferHorizontal",
+                    "Backpack03",
+                    "Fire03",
+                    "Repeat"
+                  ]
+                }
+              },
+              "required": [
+                "key",
+                "label",
+                "icon"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "width",
+          "height",
+          "stick",
+          "buttons"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "games"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "key": {
+      "description": "键盘上的一个键，用浏览器的 KeyboardEvent.code 写（见 src/flash/games.ts KEYS）",
+      "enum": [
+        "ArrowLeft",
+        "ArrowUp",
+        "ArrowRight",
+        "ArrowDown",
+        "Space",
+        "Enter",
+        "ShiftLeft",
+        "ControlLeft",
+        "KeyA",
+        "KeyB",
+        "KeyC",
+        "KeyD",
+        "KeyE",
+        "KeyF",
+        "KeyG",
+        "KeyH",
+        "KeyI",
+        "KeyJ",
+        "KeyK",
+        "KeyL",
+        "KeyM",
+        "KeyN",
+        "KeyO",
+        "KeyP",
+        "KeyQ",
+        "KeyR",
+        "KeyS",
+        "KeyT",
+        "KeyU",
+        "KeyV",
+        "KeyW",
+        "KeyX",
+        "KeyY",
+        "KeyZ",
+        "Digit0",
+        "Digit1",
+        "Digit2",
+        "Digit3",
+        "Digit4",
+        "Digit5",
+        "Digit6",
+        "Digit7",
+        "Digit8",
+        "Digit9"
+      ]
+    }
+  }
+}

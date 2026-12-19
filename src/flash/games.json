@@ -1,0 +1,25 @@
+{
+  "$schema": "./games.schema.json",
+  "games": [
+    {
+      "id": "orbox-b",
+      "name": "Orbox B",
+      "width": 500,
+      "height": 600,
+      "stick": { "ways": 4, "up": "ArrowUp", "right": "ArrowRight", "down": "ArrowDown", "left": "ArrowLeft" },
+      "buttons": [{ "key": "Space", "label": "重新开始", "icon": "Repeat" }]
+    },
+    {
+      "id": "super-metal-armor",
+      "name": "Super Metal Armor",
+      "width": 512,
+      "height": 384,
+      "stick": { "ways": 8, "up": "ArrowUp", "right": "ArrowRight", "down": "ArrowDown", "left": "ArrowLeft" },
+      "buttons": [
+        { "key": "KeyC", "label": "选择道具", "icon": "ArrowDataTransferHorizontal" },
+        { "key": "KeyX", "label": "使用道具", "icon": "Backpack03" },
+        { "key": "KeyZ", "label": "射击", "icon": "Fire03" }
+      ]
+    }
+  ]
+}
