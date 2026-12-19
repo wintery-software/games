@@ -183,3 +183,66 @@ export async function resetClaims() {
 export async function refreshAccount() {
   if (state?.user) await loadAccount()
 }
+
+/** What the account has bought with its chips (worker/shop.ts), as `<game>/<item>`; none signed out or if it could not be asked. */
+export async function loadOwned(): Promise<string[] | null> {
+  if (!state?.user) return []
+  try {
+    const res = await fetch('/api/shop', { cache: 'no-store' })
+    return res.ok ? ((await res.json()) as { owned: string[] }).owned : null
+  } catch {
+    return null
+  }
+}
+
+/** How many of each kind that is used up (worker/shop.ts) the account has left; none signed out, null if it could not be asked. */
+export async function loadStock(): Promise<Record<string, number> | null> {
+  if (!state?.user) return {}
+  try {
+    const res = await fetch('/api/shop', { cache: 'no-store' })
+    return res.ok ? ((await res.json()) as { stock: Record<string, number> }).stock : null
+  } catch {
+    return null
+  }
+}
+
+/** `n` more of `item`, paid with the account's chips: how many of each it has now, or why not ('chips': too few). */
+export async function stockUp(item: string, n: number): Promise<{ stock: Record<string, number> } | 'chips' | 'failed'> {
+  try {
+    const res = await post('/api/shop/stock', { item, n })
+    if (res.status === 402) return 'chips'
+    if (!res.ok) return 'failed'
+    const { user, stock } = (await res.json()) as { user: User; stock: Record<string, number> }
+    set({ user, google: state?.google ?? false })
+    return { stock }
+  } catch {
+    return 'failed'
+  }
+}
+
+/** One of `item` used: how many of each the account has now, or why not ('none': none left). */
+export async function takeOne(item: string): Promise<{ stock: Record<string, number> } | 'none' | 'failed'> {
+  try {
+    const res = await post('/api/shop/use', { item })
+    if (res.status === 409) return 'none'
+    if (!res.ok) return 'failed'
+    return (await res.json()) as { stock: Record<string, number> }
+  } catch {
+    return 'failed'
+  }
+}
+
+/** `item` bought with the account's chips: what it has now, or why not ('chips': too few, 'owned': had already). */
+export async function buy(item: string): Promise<{ owned: string[] } | 'chips' | 'owned' | 'failed'> {
+  try {
+    const res = await post('/api/shop/buy', { item })
+    if (res.status === 402) return 'chips'
+    if (res.status === 409) return 'owned'
+    if (!res.ok) return 'failed'
+    const { user, owned } = (await res.json()) as { user: User; owned: string[] }
+    set({ user, google: state?.google ?? false })
+    return { owned }
+  } catch {
+    return 'failed'
+  }
+}

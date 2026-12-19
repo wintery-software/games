@@ -7,18 +7,18 @@
 //
 // The room plays the game's log (doudizhu.ts) back step by step: each step's snapshot is the table
 // as it should be, and every card moves from where it is to where the snapshot has it — out of the
-// deck to the hands, into the middle as it is played, onto the pile, and back into the deck.
+// deck to the hands, into the middle as it is played, gone from the table once its round is over
+// (no pile of them), and back into the deck.
 
 import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 
 import { CARD_H, CARD_W, CHIP_D, courtsLoaded } from '../art'
 import { DoudizhuChips, POT, type Side } from './chips'
-import { FELT, buildDoudizhuTable } from './props'
+import { FELT, buildSquareTable } from '../squareTable'
 import { doudizhuTuning } from './tuning'
 import { type Card } from '../deck'
 import { atOnce } from '../chipSteps'
-import { seeded } from '@/shared/random'
 import { HAND, SEATS, type EventKind, type Snap, type TableCard, type TableEvent } from './game'
 import { CARD_T, FaceLayers, FaceLayersMaterial, backMaterial, buildFloor, cardGeometry, edgeMaterial, warmFaceLayers } from '../props'
 import { cardRoomRenderer, inCasino } from '../casino'
@@ -41,8 +41,6 @@ const MAX_PX = 8.3e6
 const DECK: [number, number] = [0, -40]
 const BOTTOM: [number, number] = [0, -250]
 const BOTTOM_STEP = 76
-/** Played cards cleared away: a loose heap, face up, in the middle of the table, beyond the plays. */
-const PILE: [number, number] = [0, -170]
 /** A play's cards, a step apart (mm). */
 const PLAY_STEP = 19
 /** The others' hands: face down in a fan along their sides. */
@@ -79,7 +77,8 @@ type Slot =
   | { at: 'held'; seat: number; i: number; n: number; up: boolean }
   | { at: 'played'; seat: number; i: number; n: number; back?: number }
   | { at: 'bottom'; i: number; up: boolean }
-  | { at: 'pile'; i: number }
+  /** A round's cards cleared away: off the table at once, drawn nowhere till they go back into the deck. */
+  | { at: 'gone' }
 
 type Move = { from: Pose; t0: number; dur: number; lift: number; done?: () => void }
 
@@ -243,7 +242,7 @@ export class DoudizhuRoom {
       untune()
     }
 
-    this.scene.add(buildDoudizhuTable(), buildFloor())
+    this.scene.add(buildSquareTable(), buildFloor())
     this.cardGeo = cardGeometry()
     // Turned about the card's middle (its thickness), so a flip keeps it in place.
     this.cardGeo.translate(0, -CARD_T / 2, 0)
@@ -589,10 +588,8 @@ export class DoudizhuRoom {
         return this.flat(DECK[0], DECK[1], 0.08, false, slot.i * CARD_T * 1.05)
       case 'bottom':
         return this.flat(BOTTOM[0] + (slot.i - 1) * BOTTOM_STEP, BOTTOM[1], 0, slot.up)
-      case 'pile': {
-        const r = seeded(slot.i * 31 + 7)
-        return this.flat(PILE[0] + (r() - 0.5) * 110, PILE[1] + (r() - 0.5) * 36, (r() - 0.5) * 1.2, true, slot.i * CARD_T * 1.1)
-      }
+      case 'gone':
+        return this.flat(DECK[0], DECK[1], 0, true)
       case 'played': {
         const v = this.seen(slot.seat)
         const [ax, az] = v === 0 ? [0, this.mineZ - (slot.back ?? 0)] : this.layout.play[v - 1]
@@ -642,7 +639,7 @@ export class DoudizhuRoom {
     if (fresh) c.pose = this.poseOf(c.slot)
     c.mesh.position.copy(c.pose.p)
     c.mesh.quaternion.copy(c.pose.q)
-    const s = c.slot.at === 'mine' ? this.handLayout.k : 1
+    const s = c.slot.at === 'gone' ? 0 : c.slot.at === 'mine' ? this.handLayout.k : 1
     c.mesh.scale.setScalar(s)
   }
 
@@ -750,20 +747,24 @@ export class DoudizhuRoom {
       this.o.onIdle?.()
       return
     }
+    this.playing = { e, until: now + this.showStep(e, now) }
+  }
+
+  /** A step of the log shown, from `now`; how long it takes (ms). */
+  private showStep(e: TableEvent, now: number) {
     this.o.onStep?.(e)
     this.snap = e.snap
     const handWas = this.handLayout.cw
     this.layoutHand()
     if (this.handLayout.cw !== handWas) this.frame()
-    const dur = this.arrange(now, false, 0, e.kind)
-    this.playing = { e, until: now + dur }
+    return this.arrange(now, false, 0, e.kind)
   }
 
   /** Every card sent to its place in the snapshot shown; how long that takes (ms). */
   private arrange(now: number, instant: boolean, quick = 0, kind?: EventKind): number {
     const snap = this.snap!
     // The chips first: where the player's own play lies depends on theirs.
-    const chipped = this.setChips(now, instant)
+    const chipped = this.setChips(now, instant, kind)
     const want = new Map<number, { slot: Slot; t: TableCard }>()
     snap.hands.forEach((hand, s) =>
       hand.forEach((t, i) => {
@@ -778,12 +779,12 @@ export class DoudizhuRoom {
       const back = s === this.me ? this.chips.depth : 0
       p.cards.forEach((card, i) => want.set(card.id, { slot: { at: 'played', seat: s, i, n: p.cards.length, ...(back ? { back } : {}) }, t: { card, up: true } }))
     })
-    snap.pile.forEach((card, i) => want.set(card.id, { slot: { at: 'pile', i }, t: { card, up: true } }))
+    snap.pile.forEach((card) => want.set(card.id, { slot: { at: 'gone' }, t: { card, up: true } }))
 
     let end = chipped
     const go = (c: CardObj, slot: Slot, delay: number, dur: number, lift: number) => {
       c.slot = slot
-      if (instant) {
+      if (instant || dur <= 0) {
         c.move = undefined
         this.place(c, true)
         return
@@ -813,7 +814,11 @@ export class DoudizhuRoom {
       const was = c.slot
       const gathered = free.includes(c)
       const slot: Slot = { at: 'deck', i }
-      if (gathered) {
+      if (gathered && was.at === 'gone') {
+        // (From nowhere: there in the deck at once.)
+        this.setFace(c, null)
+        go(c, slot, 0, 0, 0)
+      } else if (gathered) {
         this.setFace(c, null)
         go(c, slot, 80 + (i - inDeck.length) * 12, 520, 30)
       } else if (was.at !== 'deck' || was.i !== i) go(c, slot, 0, 300, 4)
@@ -840,7 +845,6 @@ export class DoudizhuRoom {
     // The rest: wherever the snapshot has them now.
     let flips = 0
     let landing = 0
-    let sweeps = 0
     for (const [id, { slot, t }] of want) {
       const c = this.byId.get(id)!
       if (order.some(([o]) => o === id)) continue
@@ -849,23 +853,26 @@ export class DoudizhuRoom {
       c.card = t.card
       const same = JSON.stringify(c.slot) === JSON.stringify(slot)
       if (same && !instant) continue
+      // A round over: its cards gone from the table at once, nowhere to fly to.
+      if (slot.at === 'gone') {
+        go(c, slot, 0, 0, 0)
+        continue
+      }
       const flipping = upOf(c.slot) !== upOf(slot)
       const played = slot.at === 'played' && c.slot.at !== 'played'
       if (flipping && !played && !instant && this.o.sound !== false) cardSound('flip', 150 + flips * 40)
       const toHand = slot.at === 'mine' && c.slot.at !== 'mine'
       // Within the hand, straight across its face (raised or put back): no lift, which would bring it through the cards before it.
       const inHand = slot.at === 'mine' && c.slot.at === 'mine'
-      // Onto the pile: one after another in the order they lie there, over the cards already on it.
-      const swept = slot.at === 'pile' && c.slot.at !== 'pile'
-      const delay = quick ? 0 : flipping ? flips++ * 40 : swept ? sweeps++ * 30 : 0
-      const dur = quick || (flipping ? 520 : toHand ? 520 : swept ? 460 : 380)
+      const delay = quick ? 0 : flipping ? flips++ * 40 : 0
+      const dur = quick || (flipping ? 520 : toHand ? 520 : 380)
       if (played) landing = Math.max(landing, delay + dur * 0.8)
-      go(c, slot, delay, dur, flipping ? CARD_W / 2 : slot.at === 'played' ? 40 : swept ? 24 : inHand ? 0 : 10)
+      go(c, slot, delay, dur, flipping ? CARD_W / 2 : slot.at === 'played' ? 40 : inHand ? 0 : 10)
     }
     // A play: one sound as its cards come down on the baize.
     if (landing && !instant && this.o.sound !== false) cardSound('play', landing)
     this.dirty = true
-    const minimum: Partial<Record<EventKind, number>> = { deal: 1200, reveal: 700, take: 600, sweep: 500, settle: 900, redeal: 500, clear: 500 }
+    const minimum: Partial<Record<EventKind, number>> = { deal: 1200, reveal: 700, take: 600, settle: 900, redeal: 500, clear: 500 }
     return instant ? 0 : Math.max(end, (kind && minimum[kind]) ?? 260) + 40
   }
 
@@ -880,9 +887,10 @@ export class DoudizhuRoom {
    * The chips as the snapshot shown has them: 底分's, and between deals, while the player is the host, their own off
    * the table to throw it from. How long their moves take (ms).
    */
-  private setChips(now: number, instant: boolean) {
+  private setChips(now: number, instant: boolean, kind?: EventKind) {
     const snap = this.snap!
-    const live = snap.phase === 'bid' || snap.phase === 'play'
+    // (A deal again, all having passed, is the deal still on: the host's stacks stay put away.)
+    const live = snap.phase === 'bid' || snap.phase === 'play' || kind === 'redeal'
     const mine = this.seated && this.host === this.me
     const bank = mine && !live ? Math.max(0, (snap.chips[this.me] ?? 0) - snap.base) : null
     const side = (this.host >= 0 ? this.seen(this.host) : 0) as Side
@@ -1147,7 +1155,7 @@ const ghostScale = new THREE.Vector3()
 
 /** Whether a place has the card face up. */
 function upOf(s: Slot) {
-  return s.at === 'mine' || s.at === 'played' || s.at === 'pile' || ((s.at === 'held' || s.at === 'bottom') && s.up)
+  return s.at === 'mine' || s.at === 'played' || s.at === 'gone' || ((s.at === 'held' || s.at === 'bottom') && s.up)
 }
 
 /** The order cards come out of the deck in a deal: round the seats a card at a time, then the three. */

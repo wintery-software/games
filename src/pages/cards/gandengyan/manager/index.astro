@@ -1,0 +1,9 @@
+---
+import App from '@/components/App'
+import { SCREENS } from '@/components/nav'
+import Layout from '@/layouts/Layout.astro'
+---
+
+<Layout title={SCREENS['/cards/gandengyan/manager/'].title} color={SCREENS['/cards/gandengyan/manager/'].color} night>
+  <App client:load path="/cards/gandengyan/manager/" />
+</Layout>

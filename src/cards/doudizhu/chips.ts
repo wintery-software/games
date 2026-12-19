@@ -10,7 +10,7 @@ import { CHIP_D, PREMIUM } from '../art'
 import { CHIPS, type Chip, bankChips } from '../chips'
 import { chipWay } from '../chipWay'
 import { seeded } from '@/shared/random'
-import { FELT } from './props'
+import { FELT } from '../squareTable'
 import { placeAt } from '@/shared/instances'
 import { chipMeshFor, warmChips } from '../props'
 import { chipSound } from '../sound'
@@ -27,8 +27,6 @@ const COLS = 8
 const COLS_NARROW = 6
 /** A chip's own way, thrown or taken back (ms). */
 const CHIP_MS = 420
-/** The player's stacks put away off the near edge as a deal starts, and brought back after it (ms). */
-const AWAY_MS = 600
 /** A chip's rise over its way, at the most (mm). */
 const LIFT = 26
 
@@ -80,13 +78,9 @@ export class DoudizhuChips {
    * What changed moves there (at once with `instant`); how long it takes (ms).
    */
   set(pot: number[], bank: number | null, side: Side, now: number, instant: boolean): number {
-    const was = this.shown
     this.shown = { pot: [...pot], bank, side }
-    // The stacks put away, or brought back: off the near edge.
-    if (bank === null && was.bank !== null) {
-      for (const c of this.bank.flat()) this.send(c, { ...c.pose, z: c.pose.z + FELT * 1.6, y: c.pose.y + 30 }, now, instant ? 0 : AWAY_MS, 0, true)
-      this.bank = []
-    }
+    // The stacks put away at once as a deal starts (and brought back at once after it: see restack); they never fly.
+    if (bank === null) this.bank = []
     // 底分: what stays at the bottom, what comes back off the top, what is thrown on it.
     let keep = 0
     while (keep < this.pot.length && keep < pot.length && this.pot[keep].chip === pot[keep]) keep++
@@ -122,12 +116,12 @@ export class DoudizhuChips {
     })
     if (landed && this.sound && pot.length === keep) chipSound(2, landed - 40)
     // The player's own stacks, to what they have now: those of each value as many as they should be.
-    if (bank !== null) this.restack(bank, was.bank === null && !instant ? now : null)
+    if (bank !== null) this.restack(bank)
     return instant ? 0 : end
   }
 
-  /** The player's stacks made to hold `amount` as they would stack it (see bankChips); brought on from the near edge from `now`. */
-  private restack(amount: number, now: number | null) {
+  /** The player's stacks made to hold `amount` as they would stack it (see bankChips), there at once. */
+  private restack(amount: number) {
     const want = bankChips(amount).flatMap(([chip, n]) => {
       const out: [Chip, number][] = []
       for (let i = 0; i < n; i += STACK) out.push([chip, Math.min(STACK, n - i)])
@@ -148,10 +142,7 @@ export class DoudizhuChips {
     next.forEach((list, k) =>
       list.forEach((c, i) => {
         const to = this.bankPose(k, i, c.pose.yaw)
-        if (now !== null) {
-          c.pose = { ...to, z: to.z + FELT * 1.6, y: to.y + 30 }
-          this.send(c, to, now + k * 20, AWAY_MS, 0)
-        } else if (c.move) c.move.to = { ...to, yaw: c.move.to.yaw }
+        if (c.move) c.move.to = { ...to, yaw: c.move.to.yaw }
         else c.pose = to
       }),
     )
