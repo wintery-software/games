@@ -1,4 +1,4 @@
-"""暗影转嫁: two empty chairs in a bare room, their shadows long on the wall under one low lamp; out of the first one's shadow a
+"""强制转发: two empty chairs in a bare room, their shadows long on the wall under one low lamp; out of the first one's shadow a
 ribbon of shadow peels off the wall and carries a cursed playing card over to the second's."""
 import numpy as np
 

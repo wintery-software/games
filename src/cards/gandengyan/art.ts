@@ -611,7 +611,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     turned(g, 35, 8, 22, () => smallCard(g, 35, 8, 4.6))
     spark(g, 21.5, 13, 4, '#e0f2fe', 10)
   },
-  // 暗影转嫁: a shadow carries a cursed card from a grinning bean to the next.
+  // 强制转发: a shadow carries a cursed card from a grinning bean to the next.
   shadowShift(g) {
     bean(g, 9, GROUND, 14, '#a3e635', { eyes: 'shades', left: -20, right: 40 })
     glow(g, 22, 16, 9, '#7c3aed', 0.55)
