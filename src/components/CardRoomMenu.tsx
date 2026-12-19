@@ -26,8 +26,19 @@ const GAMES: Entry[] = [
     activities: [{ href: '/cards/doudizhu/', title: '斗地主', art: 'doudizhu' }],
   },
   {
-    id: 'gandengyan',
+    id: 'gandengyan-classic',
     name: '干瞪眼',
+    art: 'gandengyan-classic',
+    tile: CASINO_TILE,
+    // (Its own film is still to be shot: till then, the square table's.)
+    scene: 'doudizhu',
+    note: '二至四人 · 两副牌 · 炸弹翻倍',
+    start: { label: '入座', href: '/cards/gandengyan/classic/' },
+    activities: [{ href: '/cards/gandengyan/classic/', title: '干瞪眼', art: 'gandengyan-classic' }],
+  },
+  {
+    id: 'gandengyan',
+    name: '干瞪眼：无限',
     art: 'gandengyan',
     tile: CASINO_TILE,
     // (Its own film is still to be shot: till then, the square table's.)
@@ -35,7 +46,7 @@ const GAMES: Entry[] = [
     note: '二至四人 · 两副牌 · 技能牌、召唤物与奥秘',
     start: { label: '入座', href: '/cards/gandengyan/' },
     activities: [
-      { href: '/cards/gandengyan/', title: '干瞪眼', art: 'gandengyan' },
+      { href: '/cards/gandengyan/', title: '干瞪眼：无限', art: 'gandengyan' },
       // On the dev server: the skill cards' manager.
       ...(DEV_PANEL_ENABLED ? [{ href: '/cards/gandengyan/manager/', title: '卡牌管理器', art: 'gandengyan' as const }] : []),
     ],
