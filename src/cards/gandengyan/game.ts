@@ -797,9 +797,9 @@ export class Table {
   }
 
   /**
-   * The turn has come to a seat. A turn is four steps: 回合开始前 (the trick swept if it is round to whoever played
+   * The turn has come to a seat. A turn is four steps: 回合开始时 (the trick swept if it is round to whoever played
    * last, the rules its player cast ended, its minions' turn-start acts), 摸牌阶段 (what it is owed), 出牌阶段 (its
-   * move, told by `turn`), 回合结束后 (endTurn). A turn to be missed is missed whole.
+   * move, told by `turn`), 回合结束时 (endTurn). A turn to be missed is missed whole.
    */
   private arrive() {
     for (let guard = 0; guard < 64 && this.phase === 'play'; guard++) {
@@ -819,7 +819,7 @@ export class Table {
       // The lasting rules its player cast end as their turn comes round again.
       this.expire((e) => e.caster === s)
       if (!this.skips[s]) {
-        // 回合开始前: what its minions do.
+        // 回合开始时: what its minions do.
         for (const m of [...this.boards[s]]) if (this.info[m.skill].timing === 'turnStart') this.act(m.skill, s, -1, m.id)
         if (this.phase !== 'play') return
         this.drawPhase(s, bonus)
@@ -838,16 +838,19 @@ export class Table {
     }
   }
 
-  /** Seat s's 摸牌阶段: the cards it is owed (none if spared), and a winner's under a rule that only the winner draws. */
+  /** Seat s's 摸牌阶段: the cards it is owed, and a winner's under a rule that only the winner draws; none at all if it is spared (跳过摸牌阶段). */
   private drawPhase(s: number, bonus: { n: number; skill?: SkillKey } | null) {
     const n = this.owed[s]
     this.owed[s] = 0
-    if (this.spared.includes(s)) this.spared = this.spared.filter((t) => t !== s)
-    else if (n) this.draw(s, n)
+    if (this.spared.includes(s)) {
+      this.spared = this.spared.filter((t) => t !== s)
+      return
+    }
+    if (n) this.draw(s, n)
     if (bonus) this.draw(s, bonus.n, bonus.skill ? { skill: bonus.skill } : {})
   }
 
-  /** Seat s's 回合结束后: what its minions do. */
+  /** Seat s's 回合结束时: what its minions do. */
   private endTurn(s: number) {
     if (this.phase !== 'play') return
     for (const m of [...this.boards[s]]) if (this.info[m.skill].timing === 'turnEnd') this.act(m.skill, s, -1, m.id)
