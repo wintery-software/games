@@ -1,10 +1,10 @@
 import data from './games.json'
-import { type Action, type ButtonAction, isWay, type Way } from './actions'
+import { type Action, isWay, type PadLayout } from '@/shared/pad'
 
 // The Flash games, as games.json lists them (games.schema.json says what it may hold; test/flash.test.ts checks
 // it): each the original SWF (public/flash/<id>.swf) played in Ruffle (ruffle.ts) at /flash/<id>/, its tile's
-// picture public/icons/games/flash/<id>.png, and what each key it uses does (actions.ts), which is how a phone
-// plays it without a keyboard (FlashPad.tsx): the stick's four ways, and a round button for every other key.
+// picture public/icons/games/flash/<id>.png, and what each key it uses does (an action of the pad's, shared/pad.ts),
+// which is how a phone plays it without a keyboard: the stick's four ways, and a round button for every other key.
 
 /** A key on the keyboard, as the browser names it (KeyboardEvent `key` and the old `keyCode`), by its `code`. */
 export type Key = { key: string; code: string; keyCode: number }
@@ -27,9 +27,6 @@ export const KEYS: Record<string, Key> = Object.fromEntries(
   ].map((k) => [k.code, k]),
 )
 
-/** A round button on the phone's pad: the key it holds down while pressed, and what it does (actions.ts). */
-export type PadButton = { key: string; action: ButtonAction }
-
 export type Game = {
   /** Its address (/flash/<id>/), its SWF and its tile's picture. */
   id: string
@@ -37,22 +34,20 @@ export type Game = {
   /** The size of its stage (px). */
   width: number
   height: number
-  /** The stick: the key each way holds; four ways (one key at a time) or eight (two together). */
-  stick: { ways: 4 | 8 } & Record<Way, string>
-  /** The game's other keys, a button each, in games.json's order. */
-  buttons: PadButton[]
+  /** The pad a phone plays it with (shared/pad.ts), and the key each of the pad's actions holds down. */
+  pad: PadLayout
+  keyOf: Partial<Record<Action, string>>
 }
 
 type Listed = { id: string; name: string; width: number; height: number; stick: 4 | 8; keys: Record<string, Action> }
 
-/** A game as games.json writes it (each key and what it does), as the pad takes it. */
+/** A game as games.json writes it (each key and what it does): its pad, the stick's ways then a button for every other key, in order. */
 function gameFrom({ keys, stick, ...g }: Listed): Game {
   const entries = Object.entries(keys)
-  const way = (w: Way) => entries.find(([, a]) => a === w)![0]
   return {
     ...g,
-    stick: { ways: stick, up: way('up'), right: way('right'), down: way('down'), left: way('left') },
-    buttons: entries.flatMap(([key, a]) => (isWay(a) ? [] : [{ key, action: a }])),
+    pad: { ways: stick, buttons: entries.flatMap(([, a]) => (isWay(a) ? [] : [a])) },
+    keyOf: Object.fromEntries(entries.map(([key, a]) => [a, key])),
   }
 }
 

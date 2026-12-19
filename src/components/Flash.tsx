@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { FlashButtons, FlashStick, type Press } from '@/components/FlashPad'
 import GameBase from '@/components/GameBase'
 import { useLandscapePhone } from '@/components/layout'
 import { go } from '@/components/nav'
-import { useCoarse } from '@/components/useCoarse'
+import { usePad } from '@/components/Pad'
 import { useSettings } from '@/components/useSettings'
-import { gameOf, swfOf, type Game } from '@/flash/games'
+import { gameOf, KEYS, swfOf, type Game } from '@/flash/games'
 import { loadRuffle, type RuffleElement } from '@/flash/ruffle'
 import { sceneReady } from '@/layouts/curtain'
+import type { PadHold } from '@/shared/pad'
 
 // A Flash game's screen: the original SWF played in Ruffle (flash/ruffle.ts), as large as the screen
 // lets it be at its own shape. On a computer it is played with the keyboard and the mouse; on a phone
-// the screen is touched as the mouse, and a stick and buttons stand in for the keys (FlashPad.tsx), at
-// the foot held upright, held sideways the stick at the left and the buttons in the column at the right.
+// the screen is touched as the mouse, and the pad (Pad.tsx) stands in for the keys: each of its actions
+// holds down the key games.json gives it.
 
 /** One of the Flash games, by its id (flash/games.json), as a screen for App. */
 export function flashScreen(id: string) {
@@ -26,7 +26,6 @@ const MARGIN_PX = 8
 
 function Flash({ game }: { game: Game }) {
   const [settings] = useSettings()
-  const coarse = useCoarse()
   const sideways = useLandscapePhone()
   const box = useRef<HTMLDivElement>(null)
   const holder = useRef<HTMLDivElement>(null)
@@ -74,34 +73,29 @@ function Flash({ game }: { game: Game }) {
     return () => ro.disconnect()
   }, [game])
 
-  // A key held down or let go, sent to the game as the keyboard would send it.
-  const press = useCallback<Press>(
-    (key, isDown) => {
-      player?.dispatchEvent(new KeyboardEvent(isDown ? 'keydown' : 'keyup', { ...key, bubbles: true, cancelable: true }))
+  // An action of the pad's held or let go: its key, sent to the game as the keyboard would send it.
+  const onHold = useCallback<PadHold>(
+    (action, isDown) => {
+      const code = game.keyOf[action]
+      if (code) player?.dispatchEvent(new KeyboardEvent(isDown ? 'keydown' : 'keyup', { ...KEYS[code], bubbles: true, cancelable: true }))
     },
-    [player],
+    [game, player],
   )
+  const pad = usePad(game.pad, onHold)
 
-  const isPad = coarse
-  const stick = <FlashStick stick={game.stick} press={press} />
-  const buttons = <FlashButtons buttons={game.buttons} press={press} />
   return (
-    <GameBase
-      inGame={{ quit: () => go('/flash/'), away: false }}
-      bottomLeft={isPad ? { upright: stick, sideways: null } : undefined}
-      bottomRight={isPad ? { upright: <div className="flex items-center gap-3">{buttons}</div>, sideways: <div className="flex flex-col items-center gap-3">{buttons}</div> } : undefined}
-    >
+    <GameBase inGame={{ quit: () => go('/flash/'), away: false }} bottomLeft={pad.bottomLeft} bottomRight={pad.bottomRight}>
       {/* Between the bars: held sideways, the column at the left and the one at the right; else the bar and the foot. */}
       <div
         className="fixed flex"
         style={
           sideways
-            ? { top: 0, bottom: 0, left: 'var(--side)', right: isPad ? 'var(--end)' : 0 }
+            ? { top: 0, bottom: 0, left: 'var(--side)', right: pad.isShown ? 'var(--end)' : 0 }
             : { top: 'var(--bar)', bottom: 'var(--foot, 0px)', left: 0, right: 0 }
         }
       >
         {/* Held sideways, the stick under the left thumb, at the foot of its own column. */}
-        {isPad && sideways && <div className="flex shrink-0 items-end pb-[max(12px,env(safe-area-inset-bottom))] pl-3">{stick}</div>}
+        {pad.isShown && sideways && <div className="flex shrink-0 items-end pb-[max(12px,env(safe-area-inset-bottom))] pl-3">{pad.sidewaysStick}</div>}
         <div ref={box} className="grid min-w-0 flex-1 place-items-center">
           <div ref={holder} className="overflow-hidden bg-black" style={size ? { width: size.w, height: size.h } : { visibility: 'hidden' }} />
         </div>

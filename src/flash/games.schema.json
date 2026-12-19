@@ -42,7 +42,7 @@
             ]
           },
           "keys": {
-            "description": "游戏用到的键（浏览器的 KeyboardEvent.code，见 src/flash/games.ts KEYS）各做什么：up、right、down、left 是摇杆的四个方向，每个都要有；其余每个是一个圆形按钮，按这里的顺序排（名字和图标见 src/flash/actions.ts）：fire 射击、item 道具、select 选择、restart 重新开始、jump 跳、bomb 炸弹、pause 暂停、confirm 确定、cancel 取消",
+            "description": "游戏用到的键（浏览器的 KeyboardEvent.code，见 src/flash/games.ts KEYS）各做什么：up、right、down、left 是摇杆的四个方向，每个都要有；其余每个是一个圆形按钮，按这里的顺序排（名字和图标见 src/components/Pad.tsx）：fire 射击、item 道具、select 选择、restart 重新开始、jump 跳、bomb 炸弹、pause 暂停、confirm 确定、cancel 取消",
             "type": "object",
             "propertyNames": {
               "$ref": "#/$defs/key"

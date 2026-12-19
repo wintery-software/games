@@ -6,8 +6,8 @@ import { existsSync, readFileSync } from 'node:fs'
 
 import { describe, expect, test } from 'vitest'
 
-import { BUTTON_ACTIONS, BUTTONS, WAYS } from '@/flash/actions'
 import { GAMES, KEYS } from '@/flash/games'
+import { BUTTON_ACTIONS, WAYS } from '@/shared/pad'
 import { settingsAjv } from '../scripts/settings.mjs'
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
@@ -23,7 +23,6 @@ describe('the Flash games', () => {
   test('the schema names the keys and actions the code has', () => {
     expect([...schema.$defs.key.enum].sort()).toEqual(Object.keys(KEYS).sort())
     expect([...schema.properties.games.items.properties.keys.additionalProperties.enum].sort()).toEqual([...WAYS, ...BUTTON_ACTIONS].sort())
-    expect(Object.keys(BUTTONS).sort()).toEqual([...BUTTON_ACTIONS].sort())
   })
 
   test("each gives the stick's four ways a key each", () => {
