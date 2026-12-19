@@ -19,6 +19,10 @@ export const isWay = (a: Action): a is Way => (WAYS as readonly string[]).includ
 /** The pad a game asks for: a stick of four ways (one at a time) or eight (two together), and its buttons, in order. */
 export type PadLayout = { ways: 4 | 8; buttons: ButtonAction[] }
 
+/** How the player holds the ways: a stick, or four arrow buttons (the player's choice, kept in the settings). */
+export const PAD_STYLES = ['stick', 'arrows'] as const
+export type PadStyle = (typeof PAD_STYLES)[number]
+
 /** What the pad tells the game: `action` held down (`isDown`), or let go. */
 export type PadHold = (action: Action, isDown: boolean) => void
 

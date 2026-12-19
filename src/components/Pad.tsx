@@ -1,8 +1,12 @@
-import { type ReactNode, useEffect, useRef } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import type { IconSvgElement } from '@hugeicons/react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
   ArrowDataTransferHorizontalIcon,
+  ArrowDown01Icon,
+  ArrowLeft01Icon,
+  ArrowRight01Icon,
+  ArrowUp01Icon,
   ArrowUpDoubleIcon,
   Backpack03Icon,
   BombIcon,
@@ -14,9 +18,10 @@ import {
 } from '@hugeicons/core-free-icons'
 
 import type { Forms } from '@/components/GameBase'
-import { GlassButton, GlassCard } from '@/components/kit'
+import { GlassButton, GlassCard, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem } from '@/components/kit'
 import { useCoarse } from '@/components/useCoarse'
-import { type ButtonAction, type PadHold, type PadLayout, type Way, waysOf } from '@/shared/pad'
+import { useSettings } from '@/components/useSettings'
+import { type ButtonAction, type PadHold, type PadLayout, type PadStyle, type Way, WAYS, waysOf } from '@/shared/pad'
 
 // The pad a game is played with on a phone (shared/pad.ts): a stick under the left thumb and a round button
 // for each of the game's actions under the right, each holding its action for as long as it is pressed. Any
@@ -36,35 +41,71 @@ export const PAD_BUTTONS: Record<ButtonAction, { label: string; icon: IconSvgEle
   cancel: { label: '取消', icon: Cancel01Icon },
 }
 
-/** The stick's width (px). */
-const STICK_D = 132
-/** How far the knob goes from the middle (px), and how far a thumb must go before a way is taken (a share of it). */
+/** The width of the ways' square: the stick's round, or the four arrows' cross (px). */
+const WAYS_D = 136
+/** How far the stick's knob goes from the middle (px), and how far a thumb must go before a way is taken (a share of it). */
 const REACH_PX = 40
 const DEAD_ZONE = 0.3
+/** The arrows' cross: each arrow round, 40 px, 8 px clear of the next. */
+const ARROW_D = 40
+const ARROW_AT: Record<Way, { left: number; top: number }> = {
+  up: { left: (WAYS_D - ARROW_D) / 2, top: 0 },
+  right: { left: WAYS_D - ARROW_D, top: (WAYS_D - ARROW_D) / 2 },
+  down: { left: (WAYS_D - ARROW_D) / 2, top: WAYS_D - ARROW_D },
+  left: { left: 0, top: (WAYS_D - ARROW_D) / 2 },
+}
+const ARROW_ICONS: Record<Way, IconSvgElement> = { up: ArrowUp01Icon, right: ArrowRight01Icon, down: ArrowDown01Icon, left: ArrowLeft01Icon }
+const ARROW_LABELS: Record<Way, string> = { up: '上', right: '右', down: '下', left: '左' }
 
 /**
  * The pad for a game, where GameBase places it: shown only on a screen touched with a finger (`isShown`). Held
  * upright, the stick at the foot's left (`bottomLeft`) and the buttons at its right (`bottomRight`); held sideways
  * the buttons in the column at the right, and the stick (`sidewaysStick`) for the game to put at the left of its
- * table, at the foot: no column of GameBase's lies under the left thumb.
+ * table, at the foot: no column of GameBase's lies under the left thumb. And its item in the settings (`menu`), for
+ * GameBase's `menu`: a stick or four arrows.
  */
-export function usePad(layout: PadLayout, onHold: PadHold): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode } {
+export function usePad(layout: PadLayout, onHold: PadHold): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode; menu?: ReactNode } {
   const isShown = useCoarse()
   if (!isShown) return { isShown, sidewaysStick: null }
-  const stick = <PadStick ways={layout.ways} onHold={onHold} />
+  const stick = <PadWays ways={layout.ways} onHold={onHold} />
   const buttons = <PadButtons buttons={layout.buttons} onHold={onHold} />
   return {
     isShown,
     bottomLeft: { upright: stick, sideways: null },
     bottomRight: { upright: <div className="flex items-center gap-3">{buttons}</div>, sideways: <div className="flex flex-col items-center gap-3">{buttons}</div> },
     sidewaysStick: stick,
+    menu: <PadMenu />,
   }
 }
 
-/** The stick: the thumb's way from the stick's middle holds that way. */
-export function PadStick({ ways, onHold }: { ways: 4 | 8; onHold: PadHold }) {
+/** The settings' item for the pad: whether its ways are a stick or four arrows (kept for every game). */
+export function PadMenu() {
+  const [settings, change] = useSettings()
+  return (
+    <GlassMenuGroup>
+      <GlassMenuLabel>方向</GlassMenuLabel>
+      <GlassMenuRadioGroup value={settings.pad} onValueChange={(v) => change({ pad: v as PadStyle })}>
+        <GlassMenuRadioItem value="stick" closeOnSelect>
+          摇杆
+        </GlassMenuRadioItem>
+        <GlassMenuRadioItem value="arrows" closeOnSelect>
+          方向键
+        </GlassMenuRadioItem>
+      </GlassMenuRadioGroup>
+    </GlassMenuGroup>
+  )
+}
+
+/**
+ * The ways, as the player chose in the settings: a stick, or four arrows in a cross. Either way the thumb's way
+ * from the middle holds that way, so a thumb slides from one arrow to the next as it does round the stick, and
+ * with eight ways a corner between two arrows holds both.
+ */
+export function PadWays({ ways, onHold }: { ways: 4 | 8; onHold: PadHold }) {
+  const [{ pad: style }] = useSettings()
   const knob = useRef<HTMLDivElement>(null)
   const held = useRef<Way[]>([])
+  const [shown, setShown] = useState<Way[]>([])
   const from = useRef<{ id: number; x: number; y: number } | null>(null)
   const holdNow = useRef(onHold)
   holdNow.current = onHold
@@ -73,50 +114,68 @@ export function PadStick({ ways, onHold }: { ways: 4 | 8; onHold: PadHold }) {
     for (const w of held.current) if (!next.includes(w)) holdNow.current(w, false)
     for (const w of next) if (!held.current.includes(w)) holdNow.current(w, true)
     held.current = next
+    setShown(next)
   }
   const place = (x: number, y: number) => {
     const d = Math.hypot(x, y)
     const k = d > REACH_PX ? REACH_PX / d : 1
     if (knob.current) knob.current.style.transform = `translate(${x * k}px, ${y * k}px)`
   }
+  const at = (e: React.PointerEvent) => {
+    const f = from.current!
+    const x = e.clientX - f.x
+    const y = e.clientY - f.y
+    place(x, y)
+    hold(waysOf(x, y, ways, REACH_PX * DEAD_ZONE))
+  }
   const end = () => {
     from.current = null
     place(0, 0)
     hold([])
   }
-  // Whatever is held is let go when the stick goes.
-  useEffect(() => end, [])
+  // Whatever is held is let go when the ways go, or change their look.
+  useEffect(() => end, [style])
 
   return (
     <div
       role="presentation"
       className="relative grid touch-none place-items-center select-none"
-      style={{ width: STICK_D, height: STICK_D }}
+      style={{ width: WAYS_D, height: WAYS_D }}
       onPointerDown={(e) => {
         e.preventDefault()
         e.currentTarget.setPointerCapture(e.pointerId)
-        // The middle is where the stick is drawn: a thumb that lands off it already holds that way.
+        // The middle is where the ways are drawn: a thumb that lands off it already holds that way.
         const r = e.currentTarget.getBoundingClientRect()
         from.current = { id: e.pointerId, x: r.left + r.width / 2, y: r.top + r.height / 2 }
-        const x = e.clientX - from.current.x
-        const y = e.clientY - from.current.y
-        place(x, y)
-        hold(waysOf(x, y, ways, REACH_PX * DEAD_ZONE))
+        at(e)
       }}
       onPointerMove={(e) => {
-        const f = from.current
-        if (!f || f.id !== e.pointerId) return
-        const x = e.clientX - f.x
-        const y = e.clientY - f.y
-        place(x, y)
-        hold(waysOf(x, y, ways, REACH_PX * DEAD_ZONE))
+        if (from.current?.id === e.pointerId) at(e)
       }}
       onPointerUp={end}
       onPointerCancel={end}
       onLostPointerCapture={end}
     >
-      <GlassCard className="pointer-events-none absolute inset-0 rounded-full" />
-      <div ref={knob} className="pointer-events-none relative size-14 rounded-full bg-white/75 transition-transform duration-75 ease-out" />
+      {style === 'stick' ? (
+        <>
+          <GlassCard className="pointer-events-none absolute inset-0 rounded-full" />
+          <div ref={knob} className="pointer-events-none relative size-14 rounded-full bg-white/75 transition-transform duration-75 ease-out" />
+        </>
+      ) : (
+        WAYS.map((w) => (
+          <GlassButton
+            key={w}
+            size="md"
+            tabIndex={-1}
+            aria-label={ARROW_LABELS[w]}
+            aria-pressed={shown.includes(w)}
+            className={`pointer-events-none absolute w-10 !px-0 ${shown.includes(w) ? 'bg-white/40' : ''}`}
+            style={ARROW_AT[w]}
+          >
+            <HugeiconsIcon icon={ARROW_ICONS[w]} />
+          </GlassButton>
+        ))
+      )}
     </div>
   )
 }

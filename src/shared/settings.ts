@@ -1,6 +1,7 @@
 // The player's choices, kept in this browser.
 
 import { LEVELS, type Level } from './levels'
+import { PAD_STYLES, type PadStyle } from './pad'
 
 /** How the controls look: the kit's liquid glass, or plain (shadcn/ui; components/kit.tsx). */
 export type Look = 'glass' | 'plain'
@@ -22,6 +23,8 @@ export type Settings = {
   clock: number
   /** The computer's level. */
   level: Level
+  /** On a phone, how the pad's ways are held (shared/pad.ts). */
+  pad: PadStyle
 }
 
 export const CLOCKS = [15, 30, 45, 60] as const
@@ -29,7 +32,7 @@ export const CLOCKS = [15, 30, 45, 60] as const
 const KEY = 'games:settings'
 
 /** Before the player has chosen anything (and off the browser, where nothing is kept). */
-export const DEFAULTS: Settings = { look: 'glass', music: true, effects: true, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal' }
+export const DEFAULTS: Settings = { look: 'glass', music: true, effects: true, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick' }
 
 export function loadSettings(): Settings {
   // The single sound switch there was before.
@@ -41,6 +44,7 @@ export function loadSettings(): Settings {
     if (!(CLOCKS as readonly number[]).includes(s.clock)) s.clock = 30
     if (!LEVELS.includes(s.level)) s.level = 'normal'
     if (!LOOKS.includes(s.look)) s.look = 'glass'
+    if (!PAD_STYLES.includes(s.pad)) s.pad = 'stick'
     return s
   } catch {
     return base

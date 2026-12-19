@@ -84,7 +84,7 @@ function Flash({ game }: { game: Game }) {
   const pad = usePad(game.pad, onHold)
 
   return (
-    <GameBase inGame={{ quit: () => go('/flash/'), away: false }} bottomLeft={pad.bottomLeft} bottomRight={pad.bottomRight}>
+    <GameBase inGame={{ quit: () => go('/flash/'), away: false }} bottomLeft={pad.bottomLeft} bottomRight={pad.bottomRight} menu={pad.menu}>
       {/* Between the bars: held sideways, the column at the left and the one at the right; else the bar and the foot. */}
       <div
         className="fixed flex"
