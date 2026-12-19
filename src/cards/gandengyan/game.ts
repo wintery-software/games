@@ -1,5 +1,5 @@
 // Gan deng yan (干瞪眼) with skill cards: two decks and their four jokers, and the skill cards (skills.ts)
-// shuffled in with them; two to four players, five cards each and a sixth for whoever leads first. The first out
+// shuffled in with them; or the classic game (isClassic), the two decks alone. Two to four players, five cards each and a sixth for whoever leads first. The first out
 // of cards wins.
 //
 // The plays: a single, a pair, a straight (three or more in a row), pairs in a row (two or more), and a bomb
@@ -187,14 +187,14 @@ function shuffle<T>(cards: T[], rnd: () => number) {
   return cards
 }
 
-/** Two decks, their four jokers and the skill cards, shuffled, the first to be drawn first: each card's id its place. */
-export function newDeck(rnd: () => number): Piece[] {
+/** Two decks, their four jokers and the skill cards (none in the classic game), shuffled, the first to be drawn first: each card's id its place. */
+export function newDeck(rnd: () => number, isClassic = false): Piece[] {
   const cards: Piece[] = []
   for (let d = 0; d < 2; d++) {
     for (const suit of SUITS) for (const rank of RANKS) cards.push({ rank, suit, id: 0 })
     for (const j of JOKERS) cards.push({ ...j, id: 0 })
   }
-  for (const skill of SKILL_KEYS) for (let i = 0; i < SKILLS[skill].copies; i++) cards.push({ skill, id: 0 })
+  if (!isClassic) for (const skill of SKILL_KEYS) for (let i = 0; i < SKILLS[skill].copies; i++) cards.push({ skill, id: 0 })
   shuffle(cards, rnd)
   cards.forEach((c, i) => (c.id = i))
   return cards
@@ -374,6 +374,8 @@ export type TableState = {
   nextId: number
   /** The skill cards as this deal plays them, held from its deal on (see SkillSet; none kept by a table from before). */
   skills?: SkillSet
+  /** The classic game: no skill cards in the deck. */
+  isClassic?: boolean
 }
 
 /** A card's rule in force, and till when: the end of the turn it was cast in, or, lasting, its caster's next turn. */
@@ -387,6 +389,8 @@ export type TableOptions = {
   rnd?: () => number
   /** A deck of the engine's own making, for tests (the first to be drawn first): called for each deal. */
   deck?: () => Piece[]
+  /** The classic game: no skill cards in the deck. */
+  isClassic?: boolean
 }
 
 const each = <T>(make: () => T): T[] => Array.from({ length: SEATS }, make)
@@ -428,12 +432,14 @@ export class Table {
   private rnd: () => number
   private makeDeck: () => Piece[]
   skills?: SkillSet
+  isClassic = false
   /** Those cards with their text (as SKILLS). */
   private info: Record<SkillKey, SkillInfo> = SKILLS
 
   constructor(o: TableOptions = {}, state?: TableState) {
     this.rnd = o.rnd ?? seeded(Date.now())
-    this.makeDeck = o.deck ?? (() => newDeck(this.rnd))
+    this.isClassic = !!o.isClassic
+    this.makeDeck = o.deck ?? (() => newDeck(this.rnd, this.isClassic))
     if (state) Object.assign(this, structuredClone(state))
     // (A table kept from before there was energy.)
     this.energy ??= each(() => 0)
@@ -457,8 +463,8 @@ export class Table {
   }
 
   state(): TableState {
-    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, owed, skips, skippedBy, energy, times, chips, result, first, plays, stall, nextId, skills, recent } = this
-    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, owed, skips, skippedBy, energy, times, chips, result, first, plays, stall, nextId, skills, recent })
+    const { phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, owed, skips, skippedBy, energy, times, chips, result, first, plays, stall, nextId, skills, recent, isClassic } = this
+    return structuredClone({ phase, size, hands, deck, pile, played, boards, secrets, dir, turn, lead, hasCast, inForce, spared, owed, skips, skippedBy, energy, times, chips, result, first, plays, stall, nextId, skills, recent, isClassic })
   }
 
   snap(): Snap {
@@ -618,8 +624,8 @@ export class Table {
   deal() {
     if (this.phase === 'done') this.clear()
     if (this.phase !== 'wait') return false
-    // The skill cards as they stand now, for the whole of this deal.
-    this.skills = currentSkills()
+    // The skill cards as they stand now, for the whole of this deal (none in the classic game).
+    this.skills = this.isClassic ? undefined : currentSkills()
     this.info = skillInfos(this.skills)
     const deck = this.makeDeck()
     this.nextId = Math.max(-1, ...deck.map((c) => c.id)) + 1
@@ -1047,6 +1053,8 @@ export class Table {
 
   /** Seat s gains energy, up to ENERGY_MAX. */
   private gain(s: number, n: number) {
+    // (The classic game has no skill cards to spend it on.)
+    if (this.isClassic) return
     this.energy[s] = Math.min(ENERGY_MAX, this.energy[s] + n)
   }
 

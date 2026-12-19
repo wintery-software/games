@@ -159,6 +159,39 @@ describe('the deck', () => {
   })
 })
 
+describe('the classic game', () => {
+  test('two decks and four jokers, no skill card', () => {
+    const deck = newDeck(seeded(3), true)
+    expect(deck).toHaveLength(108)
+    expect(deck.some(isSkill)).toBe(false)
+    expect(new Set(deck.map((c) => c.id)).size).toBe(108)
+  })
+
+  test('dealt and played out by the robots with no skill card, no energy, kept so in its state', () => {
+    for (const size of [2, 3, 4]) {
+      const t = new Table({ rnd: seeded(40 + size), isClassic: true })
+      t.setSize(size)
+      for (let deal = 0; deal < 3; deal++) {
+        expect(t.deal()).toBe(true)
+        expect(t.deck).toHaveLength(108 - size * HAND - 1)
+        expect(t.skills).toBeUndefined()
+        for (let guard = 0; t.live && guard < 5000; guard++) {
+          expect(t.hands.flat().some(isSkill)).toBe(false)
+          expect(playBot(t, t.turn)).toBe(true)
+        }
+        expect(t.phase).toBe('done')
+        expect(t.energy.every((e) => e === 0)).toBe(true)
+        expect(t.boards.flat()).toHaveLength(0)
+        expect(t.recent).toHaveLength(0)
+      }
+      const again = new Table({ rnd: seeded(1) }, JSON.parse(JSON.stringify(t.state())))
+      expect(again.isClassic).toBe(true)
+      again.deal()
+      expect(again.deck.length + again.hands.flat().length).toBe(108)
+    }
+  })
+})
+
 describe('a trick', () => {
   test('round the table; once the others pass, the cards are swept and the winner leads; who did not play draws in their next 摸牌阶段', () => {
     const t = tableOf(['5 9 K', '6 J Q', '3 4'], '7 8 10')
