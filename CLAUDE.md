@@ -9,7 +9,7 @@ Astro 7 with React islands and Tailwind CSS v4, served as a Cloudflare Worker. P
 
 Every control that players use (the menus, the games and all on them) comes from Liquid Glass UI, in `src/components/liquid-glass`. Every other screen is shadcn/ui (below).
 
-The player chooses the look in the settings screen (`src/components/Settings.tsx`): glass, the default, or plain. So the players' screens import every control from `@/components/kit`, never from `liquid-glass` itself: it draws the kit's control, or its plain twin in `src/components/plain.tsx` (shadcn/ui, taking the glass's props), as chosen. A control new to the players' screens gets its twin there and its entry in `kit.tsx`. Whatever is there only for the glass (a kept WebGL drawing buffer, telling the glass a scene has changed, fetching the glass's code) asks `glassOn()` (`src/components/look.ts`) first. Write and check every players' screen for the glass; look at it in the plain look too.
+The player chooses the look in the settings screen (`src/components/Settings.tsx`): plain, the default, or glass. So the players' screens import every control from `@/components/kit`, never from `liquid-glass` itself: it draws the kit's control, or its plain twin in `src/components/plain.tsx` (shadcn/ui, taking the glass's props), as chosen. A control new to the players' screens gets its twin there and its entry in `kit.tsx`. Whatever is there only for the glass (a kept WebGL drawing buffer, telling the glass a scene has changed, fetching the glass's code) asks `glassOn()` (`src/components/look.ts`) first. Write and check every players' screen in both looks.
 
 - Docs: https://liquidglass.onemorethink.dev. Each page also exists as Markdown at `/docs/<page>.md`, and `/llms-full.txt` holds all of them. Read the component's page before using it, and copy how its examples call it.
 - Skill: `bilalgursen/liquid-glass` (`npx skills add bilalgursen/liquid-glass`). Use it for any UI work: it says which component fits a need, and how to lay out a row or a screen. If it is not installed, read its `SKILL.md` and `references/layout.md` at https://github.com/bilalgursen/liquid-glass/tree/main/skills/liquid-glass.
@@ -26,16 +26,7 @@ The player chooses the look in the settings screen (`src/components/Settings.tsx
 
 ## UI off the games: shadcn/ui
 
-Every screen that is not one players use (the dev panel, editors, managers, tools) is plain shadcn/ui, in `src/components/ui`, set up with its CLI as its docs say (https://ui.shadcn.com/docs/installation/astro; `components.json`).
-
-- Add a component with `npx shadcn@latest add <name>`, and read its page at https://ui.shadcn.com/docs/components first. Never edit files in `src/components/ui`; use the components as their docs do.
-- Icons are lucide (`lucide-react`), as in shadcn's docs.
-- The screen's root has the class `shadcn` (with `dark` for a dark one): shadcn's radii and border colours hold only inside it, so the glass controls keep theirs (`global.css`).
-- Never mix the two kits on one screen.
-
-## UI off the games: shadcn/ui
-
-Every screen that is not one players use (the dev panel, editors, managers, tools) is plain shadcn/ui, in `src/components/ui`, set up with its CLI as its docs say (https://ui.shadcn.com/docs/installation/astro; `components.json`).
+Every screen that is not one players use (the dev panel, editors, managers, tools) is plain shadcn/ui, in `src/components/ui`, set up with its CLI as its docs say (https://ui.shadcn.com/docs/installation/astro; `components.json`), in its classic style (`base-vega`).
 
 - Add a component with `npx shadcn@latest add <name>`, and read its page at https://ui.shadcn.com/docs/components first. Never edit files in `src/components/ui`; use the components as their docs do.
 - Icons are lucide (`lucide-react`), as in shadcn's docs.
