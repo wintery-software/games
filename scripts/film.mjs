@@ -7,7 +7,7 @@
 //
 //   npm run dev                      (the film page is on the dev server only)
 //   chrome --remote-debugging-port=9222    (a Chrome that draws on the GPU)
-//   node scripts/film.mjs <pool|blackjack|doudizhu|anycube> <portrait|landscape> [--take 1] [--cdp http://127.0.0.1:9222] [--base http://localhost:4321]
+//   node scripts/film.mjs <pool|blackjack|doudizhu|anycube|flash/<game>> <portrait|landscape> [--take 1] [--cdp http://127.0.0.1:9222] [--base http://localhost:4321]
 //   node scripts/film.mjs all [--takes 3] [--cdp …] [--base …]
 //
 // `all` films every scene in both shapes, `--takes` takes of each, JOBS at once: each its own
@@ -16,15 +16,20 @@
 // two at once film about 1.6 times as fast as one after another (some 2 min a take, not 3). No more
 // than two: each take's ffmpeg holds up to 2 GB, and the machine is shared.
 //
-// Writes films/<scene>-<shape>-<take>.mp4 and .jpg (its first frame, shown until the film plays).
+// Writes films/<scene>-<shape>-<take>.mp4 and .jpg (its first frame, shown until the film plays): a Flash
+// game's in films/flash/.
 // Every take is a game of its own (the scene plays as it likes), so the menus can play a different one each time.
 // Its frames are kept on the disk while it is filmed (films/.work-*), never in /tmp, which may be held in memory.
 // Needs ffmpeg with libx264.
 
 import { spawn } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { chromium } from 'playwright-core'
+
+import flash from '../src/flash/games.json' with { type: 'json' }
+
+const GAMES = flash.games
 
 // The screens filmed for (CSS px and device pixel ratio): a phone held upright, a desktop screen.
 const SHAPES = {
@@ -40,6 +45,8 @@ const LOOPS = {
   blackjack: { starts: 12, shortest: 13, longest: 30, fade: 0.8 },
   doudizhu: { starts: 4, shortest: 20, longest: 40, fade: 0.8 },
   anycube: { starts: 3, shortest: 15, longest: 30, fade: 0.8 },
+  // The Flash games playing themselves (flash/demos.ts), each take from a level of its own.
+  ...Object.fromEntries(GAMES.map((g) => [`flash/${g.id}`, { starts: 4, shortest: 14, longest: 24, fade: 0.8 }])),
 }
 
 const [scene, shape] = process.argv.slice(2)
@@ -82,7 +89,7 @@ if (scene === 'all') {
   console.log(`${failed.length ? `failed: ${failed.join(', ')}` : 'all filmed'} in ${Math.round((Date.now() - started) / 1000)} s`)
   process.exit(failed.length ? 1 : 0)
 }
-if (!LOOPS[scene] || !SHAPES[shape]) throw new Error('usage: node scripts/film.mjs <pool|blackjack|doudizhu> <portrait|landscape>, or all')
+if (!LOOPS[scene] || !SHAPES[shape]) throw new Error(`usage: node scripts/film.mjs <${Object.keys(LOOPS).join('|')}> <portrait|landscape>, or all`)
 const cdp = flag('cdp', 'http://127.0.0.1:9222')
 const base = flag('base', 'http://localhost:4321')
 const take = flag('take', '1')
@@ -150,7 +157,7 @@ try {
   // The dev server's frame rate readout (shared/devFps.ts) is no part of the scene.
   await context.addInitScript(() => localStorage.setItem('games:dev-fps', 'off'))
   const page = await context.newPage()
-  await page.goto(`${base}/film/${scene}/`, { waitUntil: 'domcontentloaded', timeout: 120000 })
+  await page.goto(`${base}/film/${scene}/?take=${take}`, { waitUntil: 'domcontentloaded', timeout: 120000 })
   while (!(await page.evaluate(() => window.__booted === true))) await page.evaluate(() => window.__step(1000 / 60))
 
   // Every frame that may be in the loop, nearly losslessly.
@@ -192,8 +199,8 @@ console.log(`loop: ${(best.start / 60).toFixed(2)} s to ${(best.end / 60).toFixe
 
 // The loop starts `fade` s in (so its first frame is the scene's own) and ends with its last `fade` s
 // going over into its first, which is where it starts again.
-mkdirSync('films', { recursive: true })
 const out = `films/${scene}-${shape}-${take}`
+mkdirSync(dirname(out), { recursive: true })
 const F = fade.toFixed(3)
 const S0 = (best.start / 60).toFixed(3)
 const S1 = (best.start / 60 + fade).toFixed(3)

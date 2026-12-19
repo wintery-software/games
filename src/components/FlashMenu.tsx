@@ -9,7 +9,7 @@ const ENTRIES: Entry[] = GAMES.map((g) => ({
   name: g.name,
   art: `flash/${g.id}`,
   tile: FLASH_TILE,
-  scene: 'anycube',
+  scene: `flash/${g.id}`,
   start: { label: '开始游戏', href: hrefOf(g) },
   activities: [],
 }))

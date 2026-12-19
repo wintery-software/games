@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import type { Game, SaveFrame } from './games'
+import type { Game, SaveFrame, SaveRule } from './games'
 import type { RuffleElement } from './ruffle'
+import { ROOT, type Shell, shellIn } from './shell'
 
 // A Flash game's progress, kept for a game that keeps none itself: the game is played in its shell
 // (scripts/flash-shell.mjs), which loads it into _level1 and lets the page read and write its variables. While a
@@ -11,8 +12,6 @@ import type { RuffleElement } from './ruffle'
 // the kept values written back. The first level seen in a visit is never kept: it is where the game starts, or
 // the level just taken up again.
 
-/** The game's root, where its shell loads it. */
-const ROOT = '_level1'
 /** How often the game is looked at (ms). */
 const WATCH_MS = 500
 /** Between two steps of taking progress up again (ms): a few of a game's frames. */
@@ -20,13 +19,6 @@ const STEP_MS = 150
 
 const frameOf = (frame: SaveFrame, level: number | string) => (typeof frame === 'number' ? frame : Number(level) + frame.plusLevel)
 
-/** The shell's calls, on the player once the shell runs. */
-type Shell = {
-  shellGet: (path: string) => unknown
-  shellSet: (path: string, value: unknown) => void
-  shellGoto: (path: string, frame: number) => void
-}
-const shellIn = (player: RuffleElement | null) => (player && 'shellGet' in player ? (player as RuffleElement & Shell) : null)
 
 /** What is kept: the level, and the values kept with it, by their names in games.json. */
 export type Progress = { level: number | string; values: Record<string, unknown> }
@@ -73,16 +65,19 @@ export function useFlashSave(game: Game, player: RuffleElement | null) {
 
   const resume = useCallback(async () => {
     const shell = shellIn(player)
-    const rule = game.save
-    if (!shell || !rule || !progress) return
-    for (const step of rule.resume) {
-      if ('write' in step) {
-        shell.shellSet(`${ROOT}.${rule.level}`, progress.level)
-        for (const [name, value] of Object.entries(progress.values)) shell.shellSet(`${ROOT}.${name}`, value)
-      } else shell.shellGoto(step.clip ? `${ROOT}.${step.clip}` : ROOT, frameOf(step.goto, progress.level))
-      await new Promise((r) => setTimeout(r, STEP_MS))
-    }
+    if (shell && game.save && progress) await resumeIn(shell, game.save, progress)
   }, [game, player, progress])
 
   return { progress, canResume: isIn && progress !== null, resume }
+}
+
+/** Takes `progress` up again in the game, by its steps (`rule.resume`), each a few frames after the last. */
+export async function resumeIn(shell: Shell, rule: SaveRule, progress: Progress) {
+  for (const step of rule.resume) {
+    if ('write' in step) {
+      shell.shellSet(`${ROOT}.${rule.level}`, progress.level)
+      for (const [name, value] of Object.entries(progress.values)) shell.shellSet(`${ROOT}.${name}`, value)
+    } else shell.shellGoto(step.clip ? `${ROOT}.${step.clip}` : ROOT, frameOf(step.goto, progress.level))
+    await new Promise((r) => setTimeout(r, STEP_MS))
+  }
 }

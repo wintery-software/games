@@ -5,6 +5,8 @@ import BlackjackCanvas from '@/components/BlackjackCanvas'
 import type { Scene } from '@/components/Scenes'
 import EightBallCanvas from '@/components/EightBallCanvas'
 import AnycubeCanvas from '@/components/AnycubeCanvas'
+import FlashFilm from '@/components/FlashFilm'
+import { gameOf } from '@/flash/games'
 
 // The menus' scenes drawn live, as they stand behind the menus, for filming (scripts/film.mjs): the
 // films the menus play (Scenes.tsx, public/films) are made from this page. On the dev server only.
@@ -14,7 +16,7 @@ function heroInsets(w: number, h: number) {
   return w >= 1024 ? { top: h * 0.08, bottom: h * 0.06, left: w * 0.38 } : { top: 200, bottom: h * 0.4 }
 }
 
-export default function FilmStage({ scene }: { scene: Scene }) {
+export default function FilmStage({ scene, take }: { scene: Scene; take: number }) {
   // Ready to film once the scene has drawn (layouts/curtain.ts).
   useEffect(() => {
     const ready = () => ((window as { __booted?: boolean }).__booted = true)
@@ -23,7 +25,10 @@ export default function FilmStage({ scene }: { scene: Scene }) {
   }, [])
   return (
     <div data-scene={scene} className="fixed inset-0">
-      {scene === 'pool' ? (
+      {scene.startsWith('flash/') ? (
+        // A Flash game playing itself, where the Flash room's menu shows it.
+        <FlashFilm game={gameOf(scene.slice('flash/'.length))} take={take} />
+      ) : scene === 'pool' ? (
         // The pool hall over the whole window (EightBallCanvas's wide picture); the table where this box is.
         <div className="absolute top-[23%] left-[-16%] aspect-[16/9] w-[132%] sm:top-[14%] sm:left-[-6%] sm:w-[112%] lg:top-[7%] lg:right-[1%] lg:bottom-[9%] lg:left-[36%] lg:aspect-auto lg:w-auto">
           <EightBallCanvas mode="demo" wide sound={false} />

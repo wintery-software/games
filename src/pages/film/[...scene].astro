@@ -1,12 +1,17 @@
 ---
 import FilmStage from '@/components/FilmStage'
+import type { Scene } from '@/components/Scenes'
+import { GAMES } from '@/flash/games'
 import '@/styles/global.css'
 
 // The menus' scenes drawn live, for filming (components/FilmStage.tsx): built on the dev server only.
+// `?take=n` is the take filmed, for a scene that plays a game of its own each take.
 export function getStaticPaths() {
-  return import.meta.env.DEV ? [{ params: { scene: 'pool' } }, { params: { scene: 'blackjack' } }, { params: { scene: 'doudizhu' } }, { params: { scene: 'anycube' } }] : []
+  const scenes = ['pool', 'blackjack', 'doudizhu', 'anycube', ...GAMES.map((g) => `flash/${g.id}`)]
+  return import.meta.env.DEV ? scenes.map((scene) => ({ params: { scene } })) : []
 }
-const { scene } = Astro.params as { scene: 'pool' | 'blackjack' | 'doudizhu' | 'anycube' }
+const { scene } = Astro.params as { scene: Scene }
+const take = Number(Astro.url.searchParams.get('take') ?? 1) || 1
 ---
 
 <!doctype html>
@@ -18,6 +23,6 @@ const { scene } = Astro.params as { scene: 'pool' | 'blackjack' | 'doudizhu' | '
     <title>Film</title>
   </head>
   <body class="overflow-hidden">
-    <FilmStage client:only="react" scene={scene} />
+    <FilmStage client:only="react" scene={scene} take={take} />
   </body>
 </html>
