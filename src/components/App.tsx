@@ -7,9 +7,11 @@ import { Front, TopBar } from '@/components/Bar'
 import BilliardsMenu from '@/components/BilliardsMenu'
 import CardRoomMenu from '@/components/CardRoomMenu'
 import PuzzlesMenu from '@/components/PuzzlesMenu'
+import FlashMenu from '@/components/FlashMenu'
 import Console from '@/components/Console'
 import { go, held, onGo, screenOf, SCREENS, type Cover } from '@/components/nav'
 import { preloadAll } from '@/components/preload'
+import { GAMES as FLASH_GAMES, hrefOf } from '@/flash/games'
 import { Scenes, SceneSet, type SceneWish } from '@/components/Scenes'
 import Settings from '@/components/Settings'
 import SignIn from '@/components/SignIn'
@@ -47,6 +49,7 @@ const GAMES = {
   '/puzzles/anycube/workshop/play/': () => import('@/components/AnycubeWorkshopPlay'),
   '/puzzles/anycube/workshop/edit/play/': () => import('@/components/AnycubeWorkshopPlay'),
   '/puzzles/anycube/workshop/edit/publish/': () => import('@/components/AnycubeWorkshopPublish'),
+  ...Object.fromEntries(FLASH_GAMES.map((g) => [hrefOf(g), () => import('@/components/Flash').then((m) => m.flashScreen(g.id))])),
 }
 
 const VIEWS: Record<string, ComponentType> = {
@@ -55,6 +58,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/cards/': CardRoomMenu,
   '/settings/': Settings,
   '/puzzles/': PuzzlesMenu,
+  '/flash/': FlashMenu,
   '/billiards/eight-ball/': lazy(GAMES['/billiards/eight-ball/']),
   '/cards/blackjack/': lazy(GAMES['/cards/blackjack/']),
   '/cards/doudizhu/': lazy(GAMES['/cards/doudizhu/']),
@@ -69,6 +73,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/puzzles/anycube/workshop/play/': lazy(GAMES['/puzzles/anycube/workshop/play/']),
   '/puzzles/anycube/workshop/edit/play/': lazy(GAMES['/puzzles/anycube/workshop/edit/play/']),
   '/puzzles/anycube/workshop/edit/publish/': lazy(GAMES['/puzzles/anycube/workshop/edit/publish/']),
+  ...Object.fromEntries(FLASH_GAMES.map((g) => [hrefOf(g), lazy(() => import('@/components/Flash').then((m) => m.flashScreen(g.id)))])),
 }
 
 type Shown = { key: number; url: string; cover?: Cover }

@@ -1,0 +1,94 @@
+import data from './games.json'
+import { type Action, type ButtonLayout, isWay, LEAST_HOLD_MS, type PadLayout, type Stick, STICK_DEFAULTS } from '@/shared/pad'
+
+// The Flash games, as games.json lists them (games.schema.json says what it may hold; test/flash.test.ts checks
+// it): each the original SWF (public/flash/<id>.swf) played in Ruffle (ruffle.ts) at /flash/<id>/, its tile's
+// picture public/icons/games/flash/<id>.png, and what each key it uses does (an action of the pad's, shared/pad.ts),
+// which is how a phone plays it without a keyboard: the stick's four ways, and a round button for every other key;
+// and, for a game that keeps no progress itself, how it is kept for it (`save`, save.ts).
+
+/** A key on the keyboard, as the browser names it (KeyboardEvent `key` and the old `keyCode`), by its `code`. */
+export type Key = { key: string; code: string; keyCode: number }
+
+const key = (code: string, name: string, keyCode: number): Key => ({ key: name, code, keyCode })
+
+/** The keys a Flash game may be given (games.schema.json lists these codes). */
+export const KEYS: Record<string, Key> = Object.fromEntries(
+  [
+    key('ArrowLeft', 'ArrowLeft', 37),
+    key('ArrowUp', 'ArrowUp', 38),
+    key('ArrowRight', 'ArrowRight', 39),
+    key('ArrowDown', 'ArrowDown', 40),
+    key('Space', ' ', 32),
+    key('Enter', 'Enter', 13),
+    key('ShiftLeft', 'Shift', 16),
+    key('ControlLeft', 'Control', 17),
+    ...[...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].map((c) => key(`Key${c}`, c.toLowerCase(), c.charCodeAt(0))),
+    ...[...'0123456789'].map((d) => key(`Digit${d}`, d, d.charCodeAt(0))),
+  ].map((k) => [k.code, k]),
+)
+
+export type Game = {
+  /** Its address (/flash/<id>/), its SWF and its tile's picture. */
+  id: string
+  name: string
+  /** The size of its stage (px). */
+  width: number
+  height: number
+  /** The pad a phone plays it with (shared/pad.ts), and the key each of the pad's actions holds down. */
+  pad: PadLayout
+  keyOf: Partial<Record<Action, string>>
+  /** How its progress is kept (save.ts), for a game that keeps none itself. */
+  save?: SaveRule
+}
+
+/**
+ * A game's progress, as save.ts keeps it: the variable holding its level (`level`) and others kept with it
+ * (`values`), named under the game's root, kept whenever the level changes while the root's timeline is on the
+ * frame a level is played on (`playing`); taken up again by the steps of `resume`, which also take the player to
+ * any of its `levels` once the game waits at its title frame (`title`).
+ */
+export type SaveRule = { level: string; values: string[]; levels: number; title: number; playing: SaveFrame; resume: SaveStep[] }
+
+/** A frame: its number, or the level's number plus `plusLevel` (a game with a frame for each level). */
+export type SaveFrame = number | { plusLevel: number }
+
+/** A step in taking progress up again: a timeline (the root's, or `clip`'s) sent to a frame, or the kept values written back. */
+export type SaveStep = { goto: SaveFrame; clip?: string } | { write: true }
+
+type Listed = {
+  id: string
+  name: string
+  width: number
+  height: number
+  stick?: Partial<Stick>
+  buttons: ButtonLayout
+  leastHoldMs?: number
+  keys: Record<string, Action>
+  save?: SaveRule
+}
+
+/** A game as games.json writes it (each key and what it does): its pad, the stick's ways then a button for every other key, in order. */
+function gameFrom({ keys, stick, buttons, leastHoldMs, ...g }: Listed): Game {
+  const entries = Object.entries(keys)
+  return {
+    ...g,
+    pad: {
+      stick: { ...STICK_DEFAULTS, ...stick },
+      buttons: entries.flatMap(([, a]) => (isWay(a) ? [] : [a])),
+      buttonLayout: buttons,
+      leastHoldMs: leastHoldMs ?? LEAST_HOLD_MS,
+    },
+    keyOf: Object.fromEntries(entries.map(([key, a]) => [a, key])),
+  }
+}
+
+// (Checked against games.schema.json by test/flash.test.ts, not by the compiler.)
+export const GAMES = (data.games as unknown as Listed[]).map(gameFrom)
+
+export const gameOf = (id: string) => GAMES.find((g) => g.id === id)!
+
+/** A game's SWF, the shell it is played in (scripts/flash-shell.mjs), and its address. */
+export const swfOf = (g: Game) => `/flash/${g.id}.swf`
+export const shellOf = (g: Game) => `/flash/${g.id}/shell.swf`
+export const hrefOf = (g: Game, level?: number) => `/flash/${g.id}/${level ? `?level=${level}` : ''}`

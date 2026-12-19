@@ -1,9 +1,12 @@
 // The menus' tile pictures: each a square picture of its own, drawn once (public/icons/games), so
-// it fills its tile whatever the tile's size and nothing of it can spill past the tile's edge.
+// it fills its tile whatever the tile's size and nothing of it can spill past the tile's edge. A Flash
+// game's is flash/<id> (flash/games.json).
 
-export type Art = 'eight-ball' | 'duo' | 'cards' | 'blackjack' | 'doudizhu' | 'gandengyan' | 'gandengyan-classic' | 'puzzles' | 'anycube'
+import { GAMES } from '@/flash/games'
 
-const ARTS: Art[] = ['eight-ball', 'duo', 'cards', 'blackjack', 'doudizhu', 'gandengyan', 'gandengyan-classic', 'puzzles', 'anycube']
+export type Art = 'eight-ball' | 'duo' | 'cards' | 'blackjack' | 'doudizhu' | 'gandengyan' | 'gandengyan-classic' | 'puzzles' | 'anycube' | 'flash' | `flash/${string}`
+
+const ARTS: Art[] = ['eight-ball', 'duo', 'cards', 'blackjack', 'doudizhu', 'gandengyan', 'gandengyan-classic', 'puzzles', 'anycube', 'flash', ...GAMES.map((g) => `flash/${g.id}` as const)]
 
 export const artSrc = (art: Art) => `/icons/games/${art}.png`
 

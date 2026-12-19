@@ -3,6 +3,8 @@
 // loading a page again (App.tsx shows the screen for the address). Nothing on it is a link: every way
 // to another screen is a button that calls `go`.
 
+import { GAMES as FLASH_GAMES, hrefOf } from '@/flash/games'
+
 /**
  * The screens, by path: each one's page title; its name in the top bar (Bar.tsx), if it shows one;
  * the screen its back button goes up to; whether it is a game (no menu glow); and the page's colour.
@@ -18,6 +20,7 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   '/cards/': { title: '棋牌 · Games', name: '棋牌', parent: '/', color: '#040303' },
   '/settings/': { title: '设置 · Games', name: '设置', parent: '/', color: '#040303' },
   '/puzzles/': { title: '解谜 · Games', name: '解谜', parent: '/', color: '#040303' },
+  '/flash/': { title: 'Flash · Games', name: 'Flash', parent: '/', color: '#040303' },
   // (Its bar holds the two players in the middle instead.)
   '/billiards/eight-ball/': { title: '中式八球 · Games', parent: '/billiards/', game: true, color: '#040303' },
   // The card room's wall.
@@ -28,6 +31,8 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   '/cards/gandengyan/classic/': { title: '干瞪眼 · Games', name: '干瞪眼', parent: '/cards/', game: true, color: '#040303' },
   // On the dev server only (CardRoomMenu.tsx).
   '/cards/gandengyan/manager/': { title: '卡牌管理器 · Games', name: '卡牌管理器', parent: '/cards/', color: '#040303' },
+  // The Flash games (flash/games.json).
+  ...Object.fromEntries(FLASH_GAMES.map((g) => [hrefOf(g), { title: `${g.name} · Games`, name: g.name, parent: '/flash/', game: true, color: '#000000' }])),
   // (Their bars hold the level in the middle instead.)
   '/puzzles/anycube/mirage/': { title: 'Anycube Mirage · Games', parent: '/puzzles/', game: true, color: '#040303' },
   '/puzzles/anycube/': { title: 'Anycube · Games', parent: '/puzzles/', game: true, color: '#040303' },

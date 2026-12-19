@@ -1,6 +1,7 @@
 // The player's choices, kept in this browser.
 
 import { LEVELS, type Level } from './levels'
+import { PAD_STYLES, type PadStyle } from './pad'
 
 /** How the controls look: the kit's liquid glass, or plain (shadcn/ui; components/kit.tsx). */
 export type Look = 'glass' | 'plain'
@@ -22,31 +23,40 @@ export type Settings = {
   clock: number
   /** The computer's level. */
   level: Level
+  /** On a phone, how the pad's ways are held (shared/pad.ts). */
+  pad: PadStyle
 }
 
 export const CLOCKS = [15, 30, 45, 60] as const
 
 const KEY = 'games:settings'
+/**
+ * The look the player chose, kept by itself: glass was the default until 2026-12-19, and every save of the settings
+ * kept it with them, so the look there was never a choice; it is not read.
+ */
+const LOOK_KEY = 'games:look'
 
 /** Before the player has chosen anything (and off the browser, where nothing is kept). */
-export const DEFAULTS: Settings = { look: 'glass', music: true, effects: true, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal' }
+export const DEFAULTS: Settings = { look: 'plain', music: true, effects: true, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick' }
 
 export function loadSettings(): Settings {
   // The single sound switch there was before.
   const sound = localStorage.getItem('games:sound') !== 'off'
   const base: Settings = { ...DEFAULTS, music: sound, effects: sound }
   try {
-    const saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>
-    const s = { ...base, ...saved }
+    const { look: _, ...saved } = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Settings>
+    const s = { ...base, ...saved, look: (localStorage.getItem(LOOK_KEY) ?? DEFAULTS.look) as Look }
     if (!(CLOCKS as readonly number[]).includes(s.clock)) s.clock = 30
     if (!LEVELS.includes(s.level)) s.level = 'normal'
-    if (!LOOKS.includes(s.look)) s.look = 'glass'
+    if (!LOOKS.includes(s.look)) s.look = DEFAULTS.look
+    if (!PAD_STYLES.includes(s.pad)) s.pad = 'stick'
     return s
   } catch {
     return base
   }
 }
 
-export function saveSettings(s: Settings) {
+export function saveSettings({ look, ...s }: Settings) {
   localStorage.setItem(KEY, JSON.stringify(s))
+  localStorage.setItem(LOOK_KEY, look)
 }

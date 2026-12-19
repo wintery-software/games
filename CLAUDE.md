@@ -2,14 +2,14 @@
 
 Astro 7 with React islands and Tailwind CSS v4, served as a Cloudflare Worker. Pages are in `src/pages`, React UI in `src/components`, tests in `test` (Vitest).
 
-- Each game's logic has a folder: `src/billiards` (eight-ball), `src/cards/blackjack`, `src/cards/doudizhu`, `src/cards/gandengyan` (gan deng yan: 干瞪眼：无限 with skill cards, and 干瞪眼, the classic game without them, `isClassic`), `src/puzzles/anycube`. anycube's levels are made by `scripts/anycube-levels.mjs` into `levels.json`; it is played alone, kept in the browser, with no worker. What the card games share is in `src/cards`; what every game shares (rendering, online play, settings, dev tools) in `src/shared`. Code two games could use goes there, never copied.
+- Each game's logic has a folder: `src/billiards` (eight-ball), `src/cards/blackjack`, `src/cards/doudizhu`, `src/cards/gandengyan` (gan deng yan: 干瞪眼：无限 with skill cards, and 干瞪眼, the classic game without them, `isClassic`), `src/puzzles/anycube`, `src/flash` (the Flash games, listed in `games.json` with the pad's action each key is: the original SWFs in `public/flash`, played in Ruffle, which `scripts/ruffle.mjs` serves from the site). anycube's levels are made by `scripts/anycube-levels.mjs` into `levels.json`; it is played alone, kept in the browser, with no worker. What the card games share is in `src/cards`; what every game shares (rendering, online play, settings, dev tools, the pad a phone plays with: `src/shared/pad.ts` and `src/components/Pad.tsx`) in `src/shared`. Code two games could use goes there, never copied.
 - The worker (`worker/`) routes `/api/<game>/<code>(/ws)` to a Durable Object per room: `EightBallRoom` (`billiards.ts`), and `BlackjackTable`, `DoudizhuTable` and `GandengyanTable` (a classic table at `/api/gandengyan-classic/<code>`), all built on `CardTable` (`table.ts`). Renaming a Durable Object class takes a `renamed_classes` migration in `wrangler.toml`.
 
 ## UI: Liquid Glass UI
 
 Every control that players use (the menus, the games and all on them) comes from Liquid Glass UI, in `src/components/liquid-glass`. Every other screen is shadcn/ui (below).
 
-The player chooses the look in the settings screen (`src/components/Settings.tsx`): glass, the default, or plain. So the players' screens import every control from `@/components/kit`, never from `liquid-glass` itself: it draws the kit's control, or its plain twin in `src/components/plain.tsx` (shadcn/ui, taking the glass's props), as chosen. A control new to the players' screens gets its twin there and its entry in `kit.tsx`. Whatever is there only for the glass (a kept WebGL drawing buffer, telling the glass a scene has changed, fetching the glass's code) asks `glassOn()` (`src/components/look.ts`) first. Write and check every players' screen for the glass; look at it in the plain look too.
+The player chooses the look in the settings screen (`src/components/Settings.tsx`): plain, the default, or glass. So the players' screens import every control from `@/components/kit`, never from `liquid-glass` itself: it draws the kit's control, or its plain twin in `src/components/plain.tsx` (shadcn/ui, taking the glass's props), as chosen. A control new to the players' screens gets its twin there and its entry in `kit.tsx`. Whatever is there only for the glass (a kept WebGL drawing buffer, telling the glass a scene has changed, fetching the glass's code) asks `glassOn()` (`src/components/look.ts`) first. The plain look is shadcn/ui's own, not the glass drawn plain: `plain.tsx` gives the controls shadcn's shapes at the kit's heights, and a screen whose glass layout does not suit it lays itself out as shadcn does (`Settings.tsx`: its Field form). Write and check every players' screen in both looks. A screen whose picture changes too fast for glass to read over it (a Flash game) keeps to the plain look, whatever the player chose (`useForcedLook` in `look.ts`).
 
 - Docs: https://liquidglass.onemorethink.dev. Each page also exists as Markdown at `/docs/<page>.md`, and `/llms-full.txt` holds all of them. Read the component's page before using it, and copy how its examples call it.
 - Skill: `bilalgursen/liquid-glass` (`npx skills add bilalgursen/liquid-glass`). Use it for any UI work: it says which component fits a need, and how to lay out a row or a screen. If it is not installed, read its `SKILL.md` and `references/layout.md` at https://github.com/bilalgursen/liquid-glass/tree/main/skills/liquid-glass.
@@ -26,16 +26,7 @@ The player chooses the look in the settings screen (`src/components/Settings.tsx
 
 ## UI off the games: shadcn/ui
 
-Every screen that is not one players use (the dev panel, editors, managers, tools) is plain shadcn/ui, in `src/components/ui`, set up with its CLI as its docs say (https://ui.shadcn.com/docs/installation/astro; `components.json`).
-
-- Add a component with `npx shadcn@latest add <name>`, and read its page at https://ui.shadcn.com/docs/components first. Never edit files in `src/components/ui`; use the components as their docs do.
-- Icons are lucide (`lucide-react`), as in shadcn's docs.
-- The screen's root has the class `shadcn` (with `dark` for a dark one): shadcn's radii and border colours hold only inside it, so the glass controls keep theirs (`global.css`).
-- Never mix the two kits on one screen.
-
-## UI off the games: shadcn/ui
-
-Every screen that is not one players use (the dev panel, editors, managers, tools) is plain shadcn/ui, in `src/components/ui`, set up with its CLI as its docs say (https://ui.shadcn.com/docs/installation/astro; `components.json`).
+Every screen that is not one players use (the dev panel, editors, managers, tools) is plain shadcn/ui, in `src/components/ui`, set up with its CLI as its docs say (https://ui.shadcn.com/docs/installation/astro; `components.json`), in its Rhea style (`base-rhea`: rows sized for a phone held either way, corners neither sharp nor too round).
 
 - Add a component with `npx shadcn@latest add <name>`, and read its page at https://ui.shadcn.com/docs/components first. Never edit files in `src/components/ui`; use the components as their docs do.
 - Icons are lucide (`lucide-react`), as in shadcn's docs.
@@ -75,7 +66,7 @@ If something looks wrong, fix the scene instead: move or resize the lights, cast
 (`castShadow` / `receiveShadow`), refine the geometry, or tune the shadow map. A texture may carry a
 material's own colour and pattern (wood figure, cloth nap, ink marks), never light falling on it.
 
-The menus play films of the scenes, not live 3D, from the R2 bucket behind media.wintery.io. After changing what a scene shows, film them again with `npm run film` (`scripts/film.mjs`), upload them with `npm run films:upload` into the next numbered folder, and move `FILMS` in `src/components/Scenes.tsx` to it.
+The menus play films of the scenes, not live 3D, from the R2 bucket behind media.wintery.io. After changing what a scene shows, film them again with `npm run film` (`scripts/film.mjs`), upload them with `npm run films:upload` into the next numbered folder, and move `FILMS` in `src/components/Scenes.tsx` to it. A Flash game's scene is the game playing itself (`src/flash/demos.ts`): a new Flash game gets its demo there.
 
 ## Layouts
 
@@ -84,6 +75,7 @@ Every game has its own layout for each screen: a computer's, a phone held uprigh
 - A phone held sideways is `(orientation: landscape) and (max-height: 540px)`: the `landscape-phone:` variant in CSS (`src/styles/global.css`), and `LANDSCAPE_PHONE_QUERY`, `isLandscapePhone()` and `useLandscapePhone()` in script (`src/components/layout.ts`). Never write the query again.
 - Held sideways, a game's top bar becomes a column at the left (`Bar.tsx`): the way back at the top, the settings at the bottom. The game keeps clear of `var(--side)`, the column's right edge: its top things go in a column beside it, its controls in a column at the right, and the table takes the screen's full height between them.
 - A game's controls, every button that acts in it (its moves, ready, again, skip, back to one's own view, a seed), go in GameBase's places at the foot: the bar at the foot held upright (the game keeps clear of `var(--foot)`), the column at the right held sideways (it keeps clear of `var(--end)`); none float over the table. The columns are round 48 px icon buttons, stacked. A control that has no upright form, a select or an action button, becomes a round icon button there, with a menu for what the select held. The top bar's middle is for the game's state (whose turn, the seats) and the level chosen before a game.
+- A game played with a stick and buttons takes the pad (`usePad` in `src/components/Pad.tsx`), shown only on a touch screen and put away while a keyboard plays, with its item in the settings (a stick or four arrows, kept for every game): it asks for a layout (four or eight ways, its buttons' actions and how they are laid out) and hears which action is held, never keys or icons of its own, and gives the pad the room it leaves at the lower left, off the table, where a thumb calls the stick up. A new action is added to `src/shared/pad.ts` with its name and icon in `Pad.tsx`.
 - The site is a full-screen app: no touch on any page is the browser's (no pan, zoom, pull to refresh or rubber-banding, no selection, callout, tap flash or long-press menu). `global.css` and `Layout.astro` do this for every page; a page never turns it back on. Only a scroll container in it, such as a menu, scrolls, and only a field takes text.
 - Check each layout on a phone, both ways round, before a game is done.
 

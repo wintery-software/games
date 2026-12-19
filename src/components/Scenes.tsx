@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
 
 import { Front } from '@/components/Bar'
+import { GAMES } from '@/flash/games'
 import { hideAmbient } from '@/layouts/ambient'
 
 // The scenes behind the menus (ConsoleMenu.tsx), made once for the whole visit and kept: every menu
@@ -9,10 +10,10 @@ import { hideAmbient } from '@/layouts/ambient'
 // of the game's own 3D picture (SceneFilm), not drawn live: a phone plays a film for next to nothing,
 // and keeps its graphics for the glass over it.
 
-/** A scene a menu can have behind it. */
-export type Scene = 'pool' | 'blackjack' | 'doudizhu' | 'anycube'
+/** A scene a menu can have behind it: a game's own, or a Flash game (flash/<its id>) playing itself. */
+export type Scene = 'pool' | 'blackjack' | 'doudizhu' | 'anycube' | `flash/${string}`
 
-const ALL: Scene[] = ['pool', 'blackjack', 'doudizhu', 'anycube']
+const ALL: Scene[] = ['pool', 'blackjack', 'doudizhu', 'anycube', ...GAMES.map((g) => `flash/${g.id}` as const)]
 
 export type SceneWish = { scene: Scene; resting: boolean } | null
 

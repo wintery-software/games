@@ -1,0 +1,279 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://games.wintery.io/flash/games.schema.json",
+  "title": "Flash 游戏",
+  "description": "Flash 房间里的游戏：每款的原版 SWF 放在 public/flash/<id>.swf，图标放在 public/icons/games/flash/<id>.png。",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "const": "./games.schema.json"
+    },
+    "games": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "地址 /flash/<id>/、SWF 和图标的文件名",
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "name": {
+            "description": "游戏名",
+            "type": "string",
+            "minLength": 1
+          },
+          "width": {
+            "description": "舞台宽（px）",
+            "type": "integer",
+            "minimum": 1
+          },
+          "height": {
+            "description": "舞台高（px）",
+            "type": "integer",
+            "minimum": 1
+          },
+          "stick": {
+            "description": "手机上的摇杆。可以不填，不填的字段用默认值（src/shared/pad.ts STICK_DEFAULTS）",
+            "type": "object",
+            "properties": {
+              "ways": {
+                "description": "4（默认）为 X 形分成上下左右四块、一次一个方向；8 为每 45° 一块，斜向时同时按两个方向的键",
+                "enum": [
+                  4,
+                  8
+                ]
+              },
+              "reachPx": {
+                "description": "摇杆头离中心最远多少像素（默认 40）",
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "deadPx": {
+                "description": "手指离开中心多少像素才算按下某个方向（默认 12）",
+                "type": "number",
+                "minimum": 0
+              },
+              "letGoPx": {
+                "description": "已按住的方向，手指回到离中心多少像素以内才松开（默认 7，不大于 deadPx）",
+                "type": "number",
+                "minimum": 0
+              },
+              "keepDeg": {
+                "description": "已按住的方向越过分界线多少度才换（默认 12）",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 22.5
+              }
+            },
+            "additionalProperties": false
+          },
+          "buttons": {
+            "description": "手机上按钮的布局：row 为横排，最常用的在最右；arc 为绕右手拇指的弧形，最常用的在最下最内，其余向右上排开",
+            "enum": [
+              "row",
+              "arc"
+            ]
+          },
+          "leastHoldMs": {
+            "description": "每次按键（摇杆方向或按钮）至少保持多少毫秒，太快的轻点也能被每帧读一次键的游戏看到（默认 100）",
+            "type": "number",
+            "minimum": 0
+          },
+          "keys": {
+            "description": "游戏用到的键（浏览器的 KeyboardEvent.code，见 src/flash/games.ts KEYS）各做什么：up、right、down、left 是摇杆的四个方向，每个都要有；其余每个是一个圆形按钮，最常用的写在最前（名字和图标见 src/components/Pad.tsx）：fire 射击、special 特殊武器、swap 切换武器、restart 重新开始、jump 跳、bomb 炸弹、pause 暂停、confirm 确定、cancel 取消",
+            "type": "object",
+            "propertyNames": {
+              "$ref": "#/$defs/key"
+            },
+            "additionalProperties": {
+              "enum": [
+                "up",
+                "right",
+                "down",
+                "left",
+                "fire",
+                "special",
+                "swap",
+                "restart",
+                "jump",
+                "bomb",
+                "pause",
+                "confirm",
+                "cancel"
+              ]
+            },
+            "minProperties": 4
+          },
+          "save": {
+            "description": "游戏自己不存进度时，由页面替它存（src/flash/save.ts）：在玩某一关时（根时间轴在 playing 帧），关卡变量一变，就把它和 values 存下来；读取时依次执行 resume 里的步骤。",
+            "type": "object",
+            "properties": {
+              "level": {
+                "description": "存关卡号的变量",
+                "$ref": "#/$defs/path"
+              },
+              "values": {
+                "description": "和关卡一起存的变量（如分数、生命）",
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/path"
+                },
+                "uniqueItems": true
+              },
+              "levels": {
+                "description": "关卡数：设置菜单里可以直接选择其中任意一关",
+                "type": "integer",
+                "minimum": 1
+              },
+              "title": {
+                "description": "标题画面的帧：游戏载入完毕，停在这里等玩家开始；从菜单选的关卡在这之后进入",
+                "type": "integer",
+                "minimum": 1
+              },
+              "playing": {
+                "description": "玩一关时根时间轴所在的帧",
+                "$ref": "#/$defs/frame"
+              },
+              "resume": {
+                "description": "读取进度的步骤，每步之间隔几帧：goto 让根时间轴（或 clip 指定的影片剪辑）停在某帧；write 写回存下的关卡和 values",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "goto": {
+                          "$ref": "#/$defs/frame"
+                        },
+                        "clip": {
+                          "$ref": "#/$defs/path"
+                        }
+                      },
+                      "required": [
+                        "goto"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "write": {
+                          "const": true
+                        }
+                      },
+                      "required": [
+                        "write"
+                      ],
+                      "additionalProperties": false
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "level",
+              "values",
+              "levels",
+              "title",
+              "playing",
+              "resume"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "width",
+          "height",
+          "buttons",
+          "keys"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "games"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "key": {
+      "enum": [
+        "ArrowLeft",
+        "ArrowUp",
+        "ArrowRight",
+        "ArrowDown",
+        "Space",
+        "Enter",
+        "ShiftLeft",
+        "ControlLeft",
+        "KeyA",
+        "KeyB",
+        "KeyC",
+        "KeyD",
+        "KeyE",
+        "KeyF",
+        "KeyG",
+        "KeyH",
+        "KeyI",
+        "KeyJ",
+        "KeyK",
+        "KeyL",
+        "KeyM",
+        "KeyN",
+        "KeyO",
+        "KeyP",
+        "KeyQ",
+        "KeyR",
+        "KeyS",
+        "KeyT",
+        "KeyU",
+        "KeyV",
+        "KeyW",
+        "KeyX",
+        "KeyY",
+        "KeyZ",
+        "Digit0",
+        "Digit1",
+        "Digit2",
+        "Digit3",
+        "Digit4",
+        "Digit5",
+        "Digit6",
+        "Digit7",
+        "Digit8",
+        "Digit9"
+      ]
+    },
+    "path": {
+      "description": "游戏根（_root）下的变量或影片剪辑，用点分隔",
+      "type": "string",
+      "pattern": "^[A-Za-z_$][\\w$]*(\\.[\\w$]+)*$"
+    },
+    "frame": {
+      "description": "帧号；或 { \"plusLevel\": n }，即关卡号加 n（每关一帧的游戏）",
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 1
+        },
+        {
+          "type": "object",
+          "properties": {
+            "plusLevel": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "plusLevel"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    }
+  }
+}

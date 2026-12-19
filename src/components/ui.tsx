@@ -11,11 +11,13 @@ import '@/shared/glassTap'
 // Every glass motion on the site plays at the kit's quick tempo. Every page's island loads this file.
 setGlassTempo('quick')
 
-/** The tiles' backgrounds: the billiards cloth, the card room's, and the puzzles'. */
+/** The tiles' backgrounds: the billiards cloth, the card room's, the puzzles' and the Flash room's. */
 export const FELT_TILE = 'bg-[radial-gradient(120%_100%_at_50%_25%,#1b7347,#0a3a22)]'
 export const CASINO_TILE = 'bg-[radial-gradient(120%_100%_at_50%_25%,#16684a,#082b1f)]'
 /** The puzzles' tile: slate, as their board stands in the dark. */
 export const PUZZLE_TILE = 'bg-[radial-gradient(120%_100%_at_50%_25%,#334155,#0f172a)]'
+/** The Flash room's tile: a deep red, as an old Flash player's was. */
+export const FLASH_TILE = 'bg-[radial-gradient(120%_100%_at_50%_25%,#7f1d1d,#2a0a0a)]'
 
 /** A billiard ball, flat but lit. Every ball but the cue wears its white spot; `number` prints the number on it. */
 export function BallIcon({ n, size = 20, number = false, className = '' }: { n: number; size?: number; number?: boolean; className?: string }) {

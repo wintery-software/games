@@ -16,7 +16,8 @@ const TYPES = { mp4: 'video/mp4', jpg: 'image/jpeg' }
 const folder = process.argv[2]
 if (!/^\d+$/.test(folder ?? '')) throw new Error('usage: node scripts/upload-films.mjs <folder number>')
 
-const files = readdirSync('films').filter((f) => /\.(mp4|jpg)$/.test(f))
+// Every film, a Flash game's in films/flash/ too (by its path under films/, as Scenes.tsx asks for it).
+const files = readdirSync('films', { recursive: true }).filter((f) => /\.(mp4|jpg)$/.test(f) && !f.split('/').some((part) => part.startsWith('.')))
 if (!files.length) throw new Error('films/ is empty: film the scenes first (npm run film)')
 for (const file of files) {
   const key = `${BUCKET}/films/${folder}/${file}`
