@@ -1,5 +1,5 @@
 // An online gan deng yan table: one Durable Object per table, up to four seats, each player on their own
-// device. The table's host (whoever sat first, while they sit here) says how many play, two to four; a seat
+// device. A classic table (no skill cards) is the same, made so (create's isClassic). The table's host (whoever sat first, while they sit here) says how many play, two to four; a seat
 // of those nobody sits in is a robot's (src/cards/gandengyan/bot.ts), so one player alone can play, and a
 // player who turned on 托管 or got up during the deal is played for by the robot, as is the one turn of a
 // player whose time ran out (托管 is not turned on for it).
@@ -20,7 +20,7 @@ import { START } from '../src/cards/chips'
 import { BASE, SEATS, Table, hidden, hiddenEvent, type TableEvent, type TableState } from '../src/cards/gandengyan/game'
 import { shownIn } from '../src/cards/gandengyan/acts'
 import { TURN_MS, type Info, type FromTable, type ToTable } from '../src/cards/gandengyan/net'
-import { GANDENGYAN_AT, checkIn, checkOut, pageOf, releaseElsewhere, type DevChips } from './seats'
+import { GANDENGYAN_AT, GANDENGYAN_CLASSIC_AT, checkIn, checkOut, pageOf, releaseElsewhere, type DevChips } from './seats'
 import { CardTable, HOLD_MS, IDLE_MS, rnd, send, type SavedSeats } from './table'
 
 const READY_MS = 20_000
@@ -48,13 +48,13 @@ const ENDS_TURN: TableEvent['kind'][] = ['deal', 'play', 'pass', 'skip', 'sweep'
 
 export class GandengyanTable extends CardTable<Saved, Table, ToTable> {
   protected get at() {
-    return GANDENGYAN_AT + this.saved!.code
+    return (this.saved!.table.isClassic ? GANDENGYAN_CLASSIC_AT : GANDENGYAN_AT) + this.saved!.code
   }
 
-  /** Called by the Worker for a new code (a table asks nothing of the player making it). False if the code is already a table. */
-  async create(code: string, _asked?: unknown) {
+  /** Called by the Worker for a new code (`isClassic`: the classic game's table, said by the Worker alone). False if the code is already a table. */
+  async create(code: string, asked?: unknown) {
     if (this.saved) return false
-    this.table = new Table({ rnd })
+    this.table = new Table({ rnd, isClassic: (asked as { isClassic?: unknown } | null)?.isClassic === true })
     this.saved = {
       code,
       table: this.table.state(),

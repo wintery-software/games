@@ -515,7 +515,7 @@ def charred(kit, face, ember=(1.0, 0.25, 0.03), reach=0.07, seed=0.0, glow=6.0):
     return c.mat
 
 
-# The hooded man of 致命狙击 and 绝对防御: the same body, the same cloak.
+# The hooded man of 致命狙击 and 防爆装甲: the same body, the same cloak.
 
 MAN = {
     'macrodetails/caucasian-male-young': 0.7, 'macrodetails/caucasian-male-old': 0.3,

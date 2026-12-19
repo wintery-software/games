@@ -1,5 +1,5 @@
-"""致命狙击: through a rifle's scope, at night in the rain: a hooded man on a roof across the street, the crosshair on him,
-and the red dot of the laser already on his brow."""
+"""致命狙击: through a rifle's scope, at night in the rain: one card stood up on the low wall of a roof across the street, the
+city's glow behind it, the crosshair on it, and the red dot of the laser already on it."""
 import math
 
 import numpy as np
@@ -12,11 +12,15 @@ def build(bpy, kit):
     from mathutils import Matrix, Vector
     import lib_curses as L
     rng = np.random.default_rng(8)
-    kit.world(0.10, hdri='cobblestone_street_night', turn=2.2)
+    kit.world(0.02, hdri='cobblestone_street_night', turn=2.2)
 
-    b, posed, mid, cloak = L.hooded_man(kit)
-    head = Vector(mid)
-    print('mid', mid)
+    # The single played: one card stood up on the roof's low wall, wedged against a chip of concrete, the city behind it.
+    c = L.card(kit, 's1')
+    c.matrix_world = Matrix.Translation((0.0, 1.52, 0.9 + 0.0435)) @ Matrix.Rotation(math.radians(82), 4, 'X') @ Matrix.Translation((0, 0, 0))
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1, location=(0.01, 1.565, 0.915))
+    chip = bpy.context.object
+    chip.scale = (0.045, 0.03, 0.022)
+    head = Vector((0.0, 1.515, 0.9 + 0.046))
 
     # The roof he stands on: wet concrete, a low wall behind him, the city beyond.
     con = kit.scanned('roof', 'concrete_floor_damaged_01', 0.8, dark=0.4, depth=0.006, rough=0.35)
@@ -25,6 +29,7 @@ def build(bpy, kit):
     wall = bpy.context.object
     wall.scale = (16, 0.3, 0.9)
     wall.data.materials.append(con)
+    chip.data.materials.append(con)
     # (Lights of the city far off behind, out of focus.)
     lit = kit.Mat('windows')
     lit.stuff((0, 0, 0), 1.0, emit=lit.mix(lit.new('ShaderNodeObjectInfo').outputs['Random'], (1.0, 0.62, 0.3), (0.55, 0.7, 1.0)), strength=lit.math('MULTIPLY', lit.new('ShaderNodeObjectInfo').outputs['Random'], 30.0))
@@ -36,7 +41,7 @@ def build(bpy, kit):
         o = bpy.data.objects.new('window', one.data)
         bpy.context.scene.collection.objects.link(o)
         o.location = (rng.uniform(-14, 14), rng.uniform(40, 90), rng.uniform(-2, 12))
-        o.scale = (0.06,) * 3
+        o.scale = (0.03,) * 3
 
     # Rain, and the air wet with it.
     rain = kit.Mat('rain')
@@ -51,10 +56,10 @@ def build(bpy, kit):
         o.location = (rng.uniform(-1.6, 1.6), rng.uniform(-6.0, 1.4), rng.uniform(0.0, 3.2))
         o.scale = (0.0009, 0.0009, rng.uniform(0.10, 0.22))
         o.rotation_euler = (0.08, 0.12, 0)
-    L.mist(kit, (0, -3.0, 1.5), (20.0, 14.0, 3.4), (0.7, 0.75, 0.85), low=0.3, thick=0.1, base=0.008, high=0.012, size=1.0, forward=0.6)
+    L.mist(kit, (0, -3.0, 1.5), (20.0, 14.0, 3.4), (0.7, 0.75, 0.85), low=0.3, thick=0.1, base=0.003, high=0.005, size=1.0, forward=0.6)
 
     # The laser: from off to the right, along the street, its dot on his brow.
-    brow = head + Vector((0.016, -0.005, 0.042))
+    brow = head + Vector((0.008, -0.004, 0.012))
     src = Vector((3.5, -20.0, 1.4))
     way = (brow - src).normalized()
     # (Its end: the light of it near him, in a cone as narrow as a lamp can be, so a dot.)
@@ -68,13 +73,12 @@ def build(bpy, kit):
     bm.matrix_world = Matrix.Translation(src + d / 2) @ d.to_track_quat('Z', 'Y').to_matrix().to_4x4() @ Matrix.Diagonal((0.004, 0.004, d.length, 1))
     bm.data.materials.append(beam.mat)
 
-    # The light on him: the city's glow from behind, a streetlamp's from below and to the left.
-    kit.lamp((-2.5, -3.0, -0.5), tuple(head), 120, 0.8, (1.0, 0.62, 0.32), name='street')
+    # The light on it: the city's glow from behind, and a little from a street lamp below.
     kit.lamp((1.2, 4.0, 3.0), tuple(head), 600, 1.0, (0.55, 0.68, 1.0), name='city')
-    kit.lamp((0.5, -3.0, 2.5), tuple(head), 8, 1.0, (0.6, 0.7, 1.0), name='fill', in_air=False)
+    kit.lamp((-1.5, -3.0, -1.0), tuple(head), 25, 0.5, (1.0, 0.75, 0.45), name='street', in_air=False)
 
     # The scope: the camera far off, its long glass; the ring of the tube round what it sees, the reticle in it.
-    cam_at = Vector((0.6, -18.0, 2.3))
+    cam_at = Vector((0.25, -5.0, 1.3))
     aim = head + Vector((0, 0, -0.01))
     lens = 480
     cam = kit.camera(tuple(cam_at), tuple(aim), lens=lens, fstop=5.6, focus=tuple(head))

@@ -1,4 +1,5 @@
-"""奇偶悖论: at a blackboard the scientist proves, line by line, that the odd is even: 3 = 2."""
+"""奇偶悖论: a blackboard in an empty room, a proof that the odd is even worked down it to 3 = 2, the chalk left in the tray,
+the light of a window across it."""
 import math
 
 import numpy as np
@@ -62,21 +63,34 @@ def build(bpy, kit):
     # Chalk dust in the tray and on the floor.
     L.specks(220, (-1.0, -0.6, 0.5), (1.8, -0.02, 2.6), (0.9, 0.9, 0.85), 0.0, size=(0.0004, 0.0012), seed=11, name='dust')
 
-    # The scientist: at the board, writing the last of it with his left hand, looking at it.
-    s = L.scientist()
-    at, turn = (1.35, -0.48, 0.0), math.pi - 0.42
-    s.look(down=8, turn=-28)
-    s.bend(turn=-8)
-    s.reach('L', (1.02, -0.05, bz + 0.12), at=at, turn=turn, pole=(1, 0.3, -1))
-    s.limb('R', (-0.15, -0.1, -1), (-0.2, -0.75, -0.6))
-    s.fist('L', 0.55)
-    s.fist('R', 0.8)
-    L.make_scientist(s, at=at, turn=turn, size=1.0, sub=2)
-    tip = Vector(s.where('finger2-3.L', 'tail'))
-    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=0.006, depth=0.07, location=tuple(tip + Vector((0, 0.02, 0.01))))
-    stick = bpy.context.object
-    stick.rotation_euler = (math.pi / 2 - 0.3, 0.2, 0)
-    stick.data.materials.append(chalk)
+    # Nobody at it now: the stick of chalk left in the tray, a stub beside it, the duster.
+    tray_z = bz - bh / 2 - 0.04
+    for at, l, rz in (((1.12, -0.05, tray_z + 0.008), 0.075, 1.45), ((0.95, -0.06, tray_z + 0.007), 0.022, 0.7)):
+        bpy.ops.mesh.primitive_cylinder_add(vertices=16, radius=0.0065, depth=l, location=at, rotation=(0, math.pi / 2, rz))
+        bpy.context.object.data.materials.append(chalk)
+        bpy.ops.object.shade_smooth()
+    wood = kit.Mat('duster wood')
+    wp2 = wood.at('Object', 3.0)
+    wood.stuff(wood.scan('dark_wood', 'diff', wp2), wood.scan('dark_wood', 'rough', wp2))
+    felt = kit.Mat('duster felt')
+    felt.stuff((0.55, 0.55, 0.52), 1.0, bump=felt.noise(felt.at('Object', 1.0), 300, 4), depth=0.001)
+    L.cuboid('duster', (1.3, -0.085, tray_z), (1.45, -0.035, tray_z + 0.012), felt.mat, bevel=0.002)
+    L.cuboid('duster', (1.305, -0.083, tray_z + 0.012), (1.445, -0.037, tray_z + 0.032), wood.mat, bevel=0.004)
+    # The window the light comes through, out of the shot: its bars fall across the board as shadows.
+    sun = Vector((5.0, -3.0, 3.0))
+    aim_to = Vector((0.4, 0, 1.5))
+    d = (aim_to - sun).normalized()
+    pane = sun + d * 2.6
+    q = (-d).to_track_quat('Z', 'Y')
+    frame = []
+    for x in np.linspace(-0.9, 0.9, 4):
+        frame.append(L.cuboid('bar', (x - 0.025, -0.02, -1.2), (x + 0.025, 0.02, 1.2)))
+    for z in np.linspace(-1.2, 1.2, 4):
+        frame.append(L.cuboid('bar', (-0.9, -0.02, z - 0.025), (0.9, 0.02, z + 0.025)))
+    R = q.to_matrix().to_4x4() @ Matrix.Rotation(math.pi / 2, 4, 'X')
+    for o in frame:
+        o.matrix_world = Matrix.Translation(pane) @ R @ o.matrix_world
+        o.visible_camera = o.visible_glossy = False
 
     fl = kit.Mat('floor')
     fp = fl.at('Object', 0.5)
@@ -85,7 +99,6 @@ def build(bpy, kit):
     bpy.context.object.data.materials.append(fl.mat)
     L.haze((0, -2, 2), (14, 8, 4.5), 0.006, (0.9, 0.88, 0.85), 0.6, 0.02, 0.8)
     # Light from tall windows at the right, low and warm; the room otherwise dim.
-    kit.lamp((5.0, -3.0, 3.0), (0.5, 0, 1.4), 1500, 1.2, (1.0, 0.82, 0.62), name='window')
-    kit.lamp((-3.5, -3.5, 2.6), (0, 0, 1.6), 120, 2.5, (0.6, 0.7, 0.95), name='fill', in_air=False)
-    kit.lamp((2.2, -0.5, 3.2), (1.3, -0.5, 1.6), 120, 0.6, (0.8, 0.85, 1.0), name='top', in_air=False)
-    kit.camera((2.55, -2.75, 1.6), (0.3, 0, 1.55), lens=30, fstop=2.8, focus=(1.2, -0.4, 1.6))
+    L.unseen(kit.lamp(tuple(sun), tuple(aim_to), 3200, 0.05, (1.0, 0.8, 0.6), name='window'))
+    kit.lamp((-3.5, -3.5, 2.6), (0, 0, 1.6), 50, 2.5, (0.6, 0.7, 0.95), name='fill', in_air=False)
+    kit.camera((2.05, -1.45, 1.0), (0.55, 0, 1.2), lens=28, fstop=2.0, focus=(1.0, -0.05, 0.8))

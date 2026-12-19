@@ -3,8 +3,8 @@
 // (a card an opponent draws is 1), times how likely it is to happen and how often, at a table of so many players.
 // The likelihoods and how long a minion lives come from robot play (balance.ts).
 
-import { abilityText, isRule, type Condition, type Rule, type Test, type Verb, type Who } from './ability'
-import { SKILL_KEYS, SKILLS, type Rarity, type SkillCard, type SkillKey } from './skills'
+import { isRule, type Condition, type Rule, type Test, type Verb, type Who } from './ability'
+import { SKILL_KEYS, SKILLS, textOf, type Rarity, type SkillCard, type SkillKey } from './skills'
 
 /** A card as the editor holds it: a card of the deck's, but for how many copies, with the picture it borrows. */
 export type Design = Omit<SkillCard, 'copies' | 'vfx'> & { picture: SkillKey }
@@ -17,7 +17,7 @@ const SPECIALS: readonly Verb[] = ['leeway', 'swapParity', 'swapCount', 'invertO
 export const isSpecial = (v: Verb): v is Special => SPECIALS.includes(v)
 
 /** The card's text, as its face shows it. */
-export const designText = (d: Design) => abilityText(d)
+export const designText = (d: Design) => textOf(d, SKILLS)
 
 /**
  * The rarity a card's doing suggests, by how unusual it is, not by its worth: one plain thing is common; with a
@@ -27,7 +27,7 @@ export const designText = (d: Design) => abilityText(d)
 export function suggestRarity(d: Pick<Design, 'verb' | 'timing' | 'condition'>): Rarity {
   if (d.verb === 'swapHands' || d.verb === 'passHands' || d.verb === 'allRules' || d.verb === 'destroy') return 'legendary'
   if (isRule(d.verb) || d.verb === 'reverse' || d.verb === 'cancelPlay' || d.verb === 'reflect') return 'epic'
-  if (d.condition || d.timing === 'turnEnd' || d.timing === 'turnStart' || d.timing === 'always') return 'rare'
+  if (d.condition || d.timing === 'afterPlay' || d.timing === 'beforeDraw' || d.timing === 'always') return 'rare'
   return 'common'
 }
 
@@ -165,8 +165,8 @@ export function times(d: Design, m: Measures) {
   switch (d.timing) {
     case 'cast':
       return 1
-    case 'turnStart':
-    case 'turnEnd':
+    case 'beforeDraw':
+    case 'afterPlay':
       return life.turns
     case 'lastWords':
       return life.dies

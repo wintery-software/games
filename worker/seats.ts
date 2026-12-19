@@ -1,7 +1,7 @@
 // An account's chips at the card room's tables: taken from the account as it sits down at one (the
 // account is then at that table, `users.at`, and can sit at no other), and given back as it gets up.
 // `at` names the table: a blackjack table by its code, a dou dizhu table by its code after DOUDIZHU_AT (`ddz:`), a
-// gan deng yan table by its code after GANDENGYAN_AT.
+// gan deng yan table by its code after GANDENGYAN_AT, and a classic one (no skill cards) after GANDENGYAN_CLASSIC_AT.
 // A player who would sit at one while their account is at another may give that seat up from here
 // (releaseElsewhere).
 
@@ -13,6 +13,7 @@ import type { GandengyanTable } from './gandengyan'
 
 export const DOUDIZHU_AT = 'ddz:'
 export const GANDENGYAN_AT = 'gandengyan:'
+export const GANDENGYAN_CLASSIC_AT = 'gandengyan-classic:'
 
 export type SeatsEnv = {
   DB: D1Database
@@ -25,6 +26,7 @@ export type SeatsEnv = {
 export function pageOf(at: string) {
   if (at.startsWith(DOUDIZHU_AT)) return `/cards/doudizhu/?table=${at.slice(DOUDIZHU_AT.length)}`
   if (at.startsWith(GANDENGYAN_AT)) return `/cards/gandengyan/?table=${at.slice(GANDENGYAN_AT.length)}`
+  if (at.startsWith(GANDENGYAN_CLASSIC_AT)) return `/cards/gandengyan/classic/?table=${at.slice(GANDENGYAN_CLASSIC_AT.length)}`
   return `/cards/blackjack/?table=${at}`
 }
 
@@ -32,7 +34,13 @@ export function pageOf(at: string) {
 function tableAt(env: SeatsEnv, at: string) {
   if (at.startsWith(DOUDIZHU_AT)) return env.DOUDIZHU_TABLES.getByName(at.slice(DOUDIZHU_AT.length))
   if (at.startsWith(GANDENGYAN_AT)) return env.GANDENGYAN_TABLES.getByName(at.slice(GANDENGYAN_AT.length))
+  if (at.startsWith(GANDENGYAN_CLASSIC_AT)) return gandengyanClassicTable(env, at.slice(GANDENGYAN_CLASSIC_AT.length))
   return env.BLACKJACK_TABLES.getByName(at)
+}
+
+/** A classic gan deng yan table by its code: the same kind of object, under a name of its own, so its codes are apart from the others'. */
+export function gandengyanClassicTable(env: Pick<SeatsEnv, 'GANDENGYAN_TABLES'>, code: string) {
+  return env.GANDENGYAN_TABLES.getByName(GANDENGYAN_CLASSIC_AT + code)
 }
 
 /** Whether the account still has a seat at the table `at`. */

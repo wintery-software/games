@@ -49,12 +49,12 @@ const TEXT_ROOM = 3 * TEXT_PX * TEXT_LEADING
 let textPx = TEXT_PX
 const textFont = (style: Piece['style']) => `${style === 'plain' ? 500 : 800} ${textPx}px ${FONT}`
 
-/** A card's text in pieces: the keyword it opens with (遗言), the terms (TERMS), and every other character alone. */
+/** A card's text in pieces: the keyword it opens with (遗言：), the terms (TERMS), and every other character alone. */
 function pieces(text: string): Piece[] {
   const out: Piece[] = []
-  const keyword = KEYWORDS.find((k) => text.startsWith(`${k} `))
+  const keyword = KEYWORDS.find((k) => text.startsWith(`${k}：`))
   if (keyword) {
-    out.push({ text: keyword, style: 'keyword' }, { text: '\u3000', style: 'plain' })
+    out.push({ text: keyword, style: 'keyword' }, { text: '：', style: 'plain' })
     text = text.slice(keyword.length + 1)
   }
   for (let i = 0; i < text.length; ) {
@@ -611,7 +611,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     turned(g, 35, 8, 22, () => smallCard(g, 35, 8, 4.6))
     spark(g, 21.5, 13, 4, '#e0f2fe', 10)
   },
-  // 暗影转嫁: a shadow carries a cursed card from a grinning bean to the next.
+  // 转发: a shadow carries a cursed card from a grinning bean to the next.
   shadowShift(g) {
     bean(g, 9, GROUND, 14, '#a3e635', { eyes: 'shades', left: -20, right: 40 })
     glow(g, 22, 16, 9, '#7c3aed', 0.55)
@@ -644,7 +644,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     shape(g, [7.2, 10.8, 5, 16.2, 10.6, 14.6], '#67e8f9')
     for (const x of [3, 40]) line(g, [x, 6, x, 30], 0.3, '#67e8f955')
   },
-  // 冰霜新星: a bean frozen solid in a block of ice, frost spikes round it.
+  // 急速冷冻: a bean frozen solid in a block of ice, frost spikes round it.
   frostNova(g) {
     glow(g, 21.5, 24, 18, '#67e8f9', 0.45)
     for (const [x, h, d] of [
@@ -700,7 +700,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     ])
       spark(g, x, y, 1.4, '#e0f2fe', 6)
   },
-  // 法则崩坏: the stone tablet of the rules cracks in two, a bean leaping through.
+  // 零日漏洞: the stone tablet of the rules cracks in two, a bean leaping through.
   lawBreak(g) {
     glow(g, 21.5, 15, 15, '#22d3ee', 0.4)
     turned(g, 14, 17, -10, () => {
@@ -738,7 +738,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     ])
       turned(g, x, 24, d, () => bean(g, x, 29, 8, '#fb923c', { eyes: 'cross', left: -60, right: -60 }))
   },
-  // 真视之眼: a great eye opens in the sky; its light finds the trap in the road.
+  // X光机: an airport's baggage X-ray; the card hidden in the bag is boxed red on its screen and taken out.
   trueSight(g) {
     g.beginPath()
     g.moveTo(17, 10)
@@ -804,7 +804,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     robe(g, b, '#450a0a')
     cowl(g, b, '#7f1d1d', '#fca5a5')
   },
-  // 末日审判: a pillar of fire falls from a red sky; the beans under it are thrown away.
+  // 死刑宣告: a pillar of fire falls from a red sky; the beans under it are thrown away.
   doomsday(g) {
     g.fillStyle = 'rgba(239,68,68,0.28)'
     g.fillRect(-4, 0, 52, GROUND)
@@ -831,7 +831,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     ])
       shape(g, [x, y, x + 1.4, y - 0.8, x + 1, y + 0.9], '#78350f')
   },
-  // 灵魂互换: two beans; their souls leave them and cross over.
+  // 移形换位: two beans; their souls leave them and cross over.
   soulSwap(g) {
     bean(g, 8, GROUND, 13, '#fb923c', { eyes: 'shut' })
     bean(g, 35, GROUND, 13, '#22d3ee', { eyes: 'shut' })
@@ -886,7 +886,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     shield(g, 25, 13, 11, '#1d4ed8', '#fde047')
     spark(g, 38, 12, 2, YELLOW, 6)
   },
-  // 追猎者: a hooded hunter crouched in the dark, its blade drawn.
+  // 传销组织: a hooded hunter crouched in the dark, its blade drawn.
   stalker(g) {
     glow(g, 20, 22, 12, '#f97316', 0.25)
     const b = bean(g, 18, GROUND, 17, '#1e293b', { left: 40, right: -15 })
@@ -964,7 +964,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     ])
       disc(g, x, y, 0.6, '#a5b4fc')
   },
-  // 自爆机甲: a squat robot, its chest a bomb counting down.
+  // 自爆卡车: a squat robot, its chest a bomb counting down.
   selfDestructMech(g) {
     glow(g, 21.5, 20, 15, BLOOD, 0.35)
     box(g, 15, 26, 4, 7, 0.8, '#475569')
@@ -1039,7 +1039,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     glow(g, 21.5, 23.5, 2.6, BLOOD, 0.9)
     disc(g, 21.5, 23.5, 0.7, BLOOD)
   },
-  // 绝对防御: a dome of light over a bean; the bomb thrown at it bounces off.
+  // 防爆装甲: a dome of light over a bean; the bomb thrown at it bounces off.
   absoluteDefense(g) {
     bean(g, 21.5, GROUND, 12, '#4ade80', { eyes: 'shades', left: 50, right: 50 })
     g.beginPath()
@@ -1060,7 +1060,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     spark(g, 31, 14, 2.6, '#fdf4ff')
     speed(g, 37, 9, 4, 210, '#f0abfc')
   },
-  // 镜像反射: a floating mirror turns a beam back the way it came.
+  // 镜像: a floating mirror turns a beam back the way it came.
   mirror(g) {
     glow(g, 26, 15, 12, '#e879f9', 0.4)
     turned(g, 27, 16, 20, () => {
@@ -1076,7 +1076,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     spark(g, 25, 16, 2.6, WHITE)
     bean(g, 36, GROUND, 11, '#22d3ee', { eyes: 'shades', left: -30, right: 60 })
   },
-  // 绝命陷阱: a bear trap snaps shut on the last card in a hand.
+  // 绝命追击: a bear trap snaps shut on the last card in a hand.
   deathTrap(g) {
     glow(g, 21.5, 26, 14, BLOOD, 0.35)
     bean(g, 9, GROUND, 13, '#fbbf24', { eyes: 'cross', left: 40, right: 10 })
@@ -1172,7 +1172,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
       })
     candle(g, 21.5, GROUND, 5)
   },
-  // 人头诅咒: a crowned skull; the court cards before it torn in two.
+  // 人脸识别: a crowned skull; the court cards before it torn in two.
   royalCurse(g) {
     glow(g, 21.5, 15, 16, '#facc15', 0.3)
     skull(g, 21.5, 15, 7)
@@ -1188,7 +1188,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
         line(g, [x + 1.9, 23.8, x + 1, 26, x + 2.2, 28.4, x + 1.2, 32.2], 0.45, '#0b1020')
       })
   },
-  // 连号诅咒: a run of cards bound one to the next in chains, a padlock on them.
+  // 连号钞票: a run of cards bound one to the next in chains, a padlock on them.
   runCurse(g) {
     glow(g, 21.5, 18, 18, '#7e22ce', 0.45)
     ;['5', '6', '7', '8', '9'].forEach((n, i) => {
@@ -1259,7 +1259,7 @@ const PICTURES: Record<SkillKey, (g: G) => void> = {
     arc(g, 34, 9, 6, -0.3 * Math.PI, 0.8 * Math.PI, 0.45, '#c4b5fd')
     scientist(g, 33, GROUND, 10, { left: -60, right: 30 })
   },
-  // 万象悖论: the scientist hangs in the air, every paradox turning round them.
+  // 天地大同: the scientist hangs in the air, every paradox turning round them.
   allParadox(g) {
     glow(g, 21.5, 17, 20, '#f59e0b', 0.4)
     arc(g, 21.5, 17, 15, 0, Math.PI * 2, 0.4, '#fcd34d')

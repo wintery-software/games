@@ -1,4 +1,4 @@
-"""献祭: a hooded figure at a stone altar lets two playing cards fall into the fire on it."""
+"""献祭: two playing cards falling into the fire on a stone altar in a dark hall, catching as they go, candles either side."""
 import math
 
 import numpy as np
@@ -53,32 +53,24 @@ def build(bpy, kit):
     # Coals in it.
     coal = kit.Mat('coal')
     cp = coal.at()
-    hot = coal.ramp(coal.crack(cp, 30), 0.0, 0.05, 1.0, 0.0)
-    coal.stuff((0.02, 0.018, 0.016), 0.8, bump=coal.noise(cp, 40, 6), depth=0.004, emit=FIRE, strength=coal.math('MULTIPLY', hot, 18.0))
+    hot = coal.ramp(coal.crack(cp, 30), 0.0, 0.025, 1.0, 0.0)
+    coal.stuff((0.02, 0.018, 0.016), 0.8, bump=coal.noise(cp, 40, 6), depth=0.004, emit=(1.0, 0.25, 0.04), strength=coal.math('MULTIPLY', hot, 6.0))
     for i in range(36):
         a, r = rng.uniform(0, 2 * math.pi), 0.3 * math.sqrt(rng.random())
         bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2, radius=rng.uniform(0.03, 0.06), location=(r * math.cos(a), 0.15 + r * math.sin(a), top + 0.13 + rng.uniform(0, 0.04)))
         o = bpy.context.object
         o.scale = rng.uniform(0.7, 1.2, 3)
+        oc, _ = kit.points(o)
+        kit.put(o, oc * (1 + 0.5 * (kit.fbm(oc * 30 + i, i, 3) - 0.5))[:, None])
         o.data.materials.append(coal.mat)
     L.flame((0, 0.15, top + 0.12), (0.6, 0.6, 1.05), strength=30.0, density=1.0, seed=1)
     L.flame((0.04, 0.14, top + 0.12), (0.42, 0.42, 0.75), (1, 0.25, 0.03), (1, 0.75, 0.3), strength=45.0, seed=2, name='heart of the fire')
     L.unseen(kit.lamp((0, 0.15, top + 0.5), None, 70, 0.2, FIRE, 'POINT', name='fire', in_air=False))
     L.unseen(kit.lamp((0, -0.1, top + 0.35), None, 20, 0.15, (1, 0.45, 0.12), 'POINT', name='fire front', in_air=False))
 
-    # The figure: robed and hooded in red so dark it is all but black, leaning over the fire, its hands over it.
-    m = L.Person(L.MAN, skin='middleage_caucasian_male', clothes=(), hair=None)
-    m.bend(forward=16)
-    m.look(down=22)
-    m.limb('L', (0.25, -0.75, -0.5), (0.05, -0.85, -0.15))
-    m.limb('R', (-0.25, -0.75, -0.5), (-0.05, -0.85, -0.15))
-    m.spread('L', 0.6), m.spread('R', 0.6)
-    m.make('priest', at=(0, 0.85, 0.12), size=1.04, skip=('eyes', 'eyebrows', 'eyelashes'))
-    L.robe(m, L.robe_mat('robe', (0.07, 0.008, 0.007), 0.5), deep=0.3)
-    hands = [Vector(m.where('finger3-1.' + s)) for s in 'LR']
-    print('hands', hands)
+    hands = [Vector((0.13, 0.1, top + 0.62)), Vector((-0.13, 0.1, top + 0.62))]
 
-    # The two cards: let go of, falling into the fire, catching as they go.
+    # The two cards: let go of by someone gone from the shot, falling into the fire, catching as they go.
     sc = bpy.context.scene
     sc.frame_start, sc.frame_end = 0, 2
     sc.render.use_motion_blur, sc.render.motion_blur_shutter = True, 0.4
@@ -146,9 +138,7 @@ def build(bpy, kit):
     bpy.ops.mesh.primitive_plane_add(size=30)
     bpy.context.object.data.materials.append(fl.mat)
     L.haze((0, 1.0, 2.5), (10, 5, 5), 0.006, (0.8, 0.75, 0.7), 0.5, 0.03, 1.0)
-    L.specks(180, (-0.6, -0.3, top + 0.3), (0.6, 0.6, 3.0), (1, 0.4, 0.08), 70, seed=7)
+    L.specks(60, (-0.4, -0.2, top + 0.3), (0.4, 0.4, 2.2), (1, 0.4, 0.08), 40, size=(0.0006, 0.0018), seed=7)
     L.unseen(kit.lamp((-2.5, 2.4, 3.2), (0, 0.8, 1.6), 140, 0.8, (0.45, 0.55, 0.9), name='cold behind', in_air=False))
     L.unseen(kit.lamp((2.4, 2.6, 2.8), (0, 0.8, 1.6), 110, 0.8, (0.45, 0.55, 0.9), name='cold behind 2', in_air=False))
-    # (the figure's edge, from behind and above: its hood and shoulders drawn out of the dark)
-    L.unseen(kit.lamp((0.2, 2.3, 2.9), (0, 0.85, 1.6), 260, 0.6, (0.5, 0.6, 1.0), name='rim', in_air=False))
-    kit.camera((0.3, -2.6, 1.78), (0.0, 0.5, 1.42), lens=33, fstop=2.4, focus=(0, 0.4, 1.5))
+    kit.camera((0.25, -1.75, 1.45), (0.0, 0.3, 1.38), lens=28, fstop=2.0, focus=(0, 0.05, top + 0.5))

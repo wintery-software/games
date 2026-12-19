@@ -1,4 +1,5 @@
-"""因果悖论: an impossible triangle hangs in the dark; in it a clock, whose hands run back round and into the triangle. The scientist looks up at it."""
+"""因果悖论: an impossible triangle of marble hangs on wires in a dark gallery under one spotlight; in it a watch hangs on its
+chain, its hands running back."""
 import math
 
 import numpy as np
@@ -35,7 +36,16 @@ def build(bpy, kit):
     D = 60.0
     cam = centre + d * D
     to = centre
-    L.flattened(bars, cam, to, D)
+    # It hangs in a gallery, from wires up into the dark: two from its top corner, a little apart.
+    steel = kit.Mat('wire')
+    steel.stuff((0.6, 0.6, 0.62), 0.25, Metallic=1.0)
+    pts = np.array([b.matrix_world @ Vector(c) for b in bars for c in b.bound_box])
+    top = pts[np.argmax(pts @ up)]
+    wires = []
+    for dx in (-0.25, 0.25):
+        w0 = np.array(top) + right * dx
+        wires.append(L.tube('wire', [tuple(w0), tuple(w0 + np.array([0, 0, 6.0]))], lambda u: 0.006, steel.mat, sides=8, rings=4))
+    L.flattened(bars + wires, cam, to, D)
 
     # The clock, in the middle, facing out at us.
     watch_at = mid + d * 3.0
@@ -60,47 +70,22 @@ def build(bpy, kit):
                     g.keyframe_insert('rotation_euler', frame=fr)
     sc.frame_set(1)
 
-    # The hands' light, running back (the other way round) and out into the triangle's three corners.
-    glow = kit.Mat('time')
-    al = glow.attr('along')
-    glow.stuff((0, 0, 0), 1, emit=TIME, strength=glow.math('MULTIPLY', glow.math('SUBTRACT', 1.0, glow.math('MULTIPLY', al, 0.6)), 14.0))
+    # A second, small spot on the watch, from before it; the watch's chain, up into the dark.
     W = watch_at + d * 0.25
-    rr = 0.0335 * S
-    corners = [rot(o + np.array([Lb - sb, sb, sb])), rot(o + np.array([Lb - sb, Lb - sb, sb])), rot(o + np.array([sb, sb, sb]))]
-    for i, c in enumerate(corners):
-        cp, _ = L.flat_point(c, cam, to, D)
-        target = cp + d * ((W - cp) @ d) * 0.0
-        # a curve from the rim, back round the face, then out to the corner
-        a0 = math.atan2((cp - W) @ up, (cp - W) @ right)
-        pts = []
-        for j in range(18):
-            a = a0 - math.radians(150) + math.radians(150) * j / 17
-            pts.append(W + (right * math.cos(a) + up * math.sin(a)) * rr * (0.75 + 0.35 * j / 17))
-        pts += [W + (cp - W) * 0.5 + d * 0.3, cp + d * 0.6]
-        L.tube('time', pts, lambda u: 0.012 + 0.010 * u, glow.mat, sides=12, rings=220)
-        L.unseen(kit.lamp(tuple(cp + d * 0.8), None, 30, 0.1, TIME, 'POINT', name='corner'))
-    L.unseen(kit.lamp(tuple(W + d * 0.5), None, 60, 0.2, TIME, 'POINT', name='clock'))
-
-    # The scientist, low at the right, looking up at it, his back to us.
-    s = L.scientist()
-    s.limb('L', (0.15, 0.05, -1), (0.1, -0.3, -1))
-    s.limb('R', (-0.15, 0.05, -1), (-0.1, -0.3, -1))
-    s.look(down=-30, turn=-15)
-    floor_z = 0.3
+    L.unseen(kit.lamp(tuple(W + d * 0.6 + up * 0.3), tuple(W), 25, 0.05, (1.0, 0.88, 0.72), 'SPOT', name='on the watch')).data.spot_size = 0.6
+    L.tube('chain', [tuple(watch_at + up * 0.0335 * S * 1.15), tuple(watch_at + np.array([0, 0, 8.0]))], lambda u: 0.004, steel.mat, sides=8, rings=4)
     feet = centre + right * 1.55 - up * 1.55
-    feet = feet + d * ((floor_z - feet[2]) / d[2])
-    L.make_scientist(s, at=tuple(feet), turn=math.atan2(f[0], -f[1]) - 0.35, size=0.5, sub=1)
+    feet = feet + d * ((0.3 - feet[2]) / d[2])
     fl = kit.Mat('floor')
     fp = fl.at('Object', 0.5)
     fl.stuff(fl.mix(1.0, fl.scan('slate_floor', 'diff', fp), (0.2, 0.2, 0.22), 'MULTIPLY'), fl.math('MULTIPLY', fl.scan('slate_floor', 'rough', fp), 0.5), bump=fl.scan('slate_floor', 'disp', fp), depth=0.01)
     bpy.ops.mesh.primitive_plane_add(size=60, location=(0, 0, feet[2]))
     bpy.context.object.data.materials.append(fl.mat)
-    print('feet', feet)
 
-    L.haze(tuple(centre), (40, 40, 20), 0.004, (0.75, 0.78, 0.9), 0.5, 0.02, 0.3)
-    L.specks(200, tuple(centre - 4), tuple(centre + 4), TIME, 30, size=(0.004, 0.012), seed=2)
+    L.haze(tuple(centre), (40, 40, 20), 0.004, (0.85, 0.82, 0.78), 0.6, 0.05, 1.0)
     # Its three faces three values: the tops lit warm from above, the +y faces half, the +x faces in cool shade.
-    kit.lamp(tuple(centre + np.array([-3, 4, 10])), tuple(centre), 1900, 2.0, (1.0, 0.86, 0.7), name='key')
+    spot = kit.lamp(tuple(centre + np.array([-1.5, -1.0, 9])), tuple(centre), 9000, 0.1, (1.0, 0.84, 0.66), 'SPOT', name='key')
+    spot.data.spot_size, spot.data.spot_blend = 0.55, 0.4
     kit.lamp(tuple(centre + np.array([6, -2, -1])), tuple(centre), 500, 3.0, (0.45, 0.6, 1.0), name='rim')
     lens = 36 * D / 5.3
     kit.camera(tuple(cam), tuple(to), lens=lens, fstop=0)
