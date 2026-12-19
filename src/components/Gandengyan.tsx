@@ -27,7 +27,7 @@ import { largestPlay } from '@/cards/gandengyan/bot'
 import { placeOf, type GandengyanRoom, type Place, type Spot } from '@/cards/gandengyan/room'
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { TURN_MS, type FromTable, type Info, type ToTable } from '@/cards/gandengyan/net'
-import { BASE, BOARD, CAP, SEATS, SECRETS, isFrozen as isHandFrozen, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Snap, type TableEvent } from '@/cards/gandengyan/game'
+import { BASE, BOARD, CAP, SEATS, SECRETS, isFrozen as isHandFrozen, isSkill, isWild, readAs, ruleOf, type Combo, type Piece, type Skill, type Snap, type TableEvent } from '@/cards/gandengyan/game'
 import { ENERGY_MAX, showSkills, SKILL_KEYS, SKILLS, type SkillKey } from '@/cards/gandengyan/skills'
 import { gandengyanOnline } from '@/cards/gandengyan/online'
 import { CLAIMS, START } from '@/cards/chips'
@@ -345,6 +345,7 @@ export default function Gandengyan() {
 
   const onReady = (r: GandengyanRoom) => {
     room.current = r
+    r.setUnusable(unusableNow.current)
     if (first.current) stage.current?.show(first.current)
   }
   /** Where a seat's traps are counted on the screen: beside their cards; the player's own over their hand (their first, by their energy). */
@@ -446,13 +447,21 @@ export default function Gandengyan() {
   /** The skill card chosen (alone: see toggle). */
   const chosenSkill = chosenPieces.length === 1 && isSkill(chosenPieces[0]) ? chosenPieces[0] : null
   const chosenCards = chosenPieces.filter((c): c is Card => !isSkill(c))
-  const castable = (() => {
-    if (!myTurn || !snap || !chosenSkill || SKILLS[chosenSkill.skill].cost > (snap.energy?.[seat] ?? 0)) return false
-    const kind = SKILLS[chosenSkill.skill].kind
+  /** Whether the player may cast this skill card of theirs now (as the table's canCast). */
+  const canCast = (card: Skill) => {
+    if (!myTurn || !snap || SKILLS[card.skill].cost > (snap.energy?.[seat] ?? 0)) return false
+    const kind = SKILLS[card.skill].kind
     if (kind === 'minion') return snap.boards[seat].length < BOARD
-    if (kind === 'secret') return snap.secrets[seat].length < SECRETS && !snap.secrets[seat].some((c) => isSkill(c.card) && c.card.skill === chosenSkill.skill)
+    if (kind === 'secret') return snap.secrets[seat].length < SECRETS && !snap.secrets[seat].some((c) => isSkill(c.card) && c.card.skill === card.skill)
     return true
-  })()
+  }
+  const castable = !!chosenSkill && canCast(chosenSkill)
+  /** On the player's turn, the skill cards they cannot cast now: darker in the hand (none out of their turn). */
+  const unusable = myTurn ? hand.filter((c): c is Skill => isSkill(c) && !canCast(c)).map((c) => c.id) : []
+  const unusableNow = useRef(unusable)
+  unusableNow.current = unusable
+  const unusableKey = unusable.join(' ')
+  useEffect(() => room.current?.setUnusable(unusable), [unusableKey])
   const playable = myTurn && !chosenSkill && chosenCards.length > 0 && !!readAs(chosenCards, against, rule)
   /** Nothing to lead with (no card but jokers and skill cards): the lead is passed on, for a card drawn. */
   const drawing = !!snap && seat >= 0 && snap.lead < 0 && !hand.some((c) => !isSkill(c) && !isWild(c))
