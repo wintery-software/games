@@ -45,7 +45,7 @@ function Flash({ game }: { game: Game }) {
       if (!live || !holder.current) return
       made = ruffle.createPlayer()
       made.className = 'block size-full'
-      // (Never focused from here: Ruffle then hears no keys until the game is clicked.)
+      // (Never focused before Ruffle listens for it: it then hears no keys until the game is clicked.)
       made.addEventListener('loadeddata', () => sceneReady(made!), { once: true })
       holder.current.append(made)
       // In its shell, which loads the game itself (scripts/flash-shell.mjs; flash/save.ts).
@@ -83,7 +83,11 @@ function Flash({ game }: { game: Game }) {
   const onHold = useCallback<PadHold>(
     (action, isDown) => {
       const code = game.keyOf[action]
-      if (code) player?.dispatchEvent(new KeyboardEvent(isDown ? 'keydown' : 'keyup', { ...KEYS[code], bubbles: true, cancelable: true }))
+      if (!code || !player) return
+      // Ruffle hears keys only while the player holds the page's focus, which a touch anywhere else
+      // takes from it: the pad gives it back. (Ruffle is listening by then, so it sees the focus come.)
+      if (isDown && document.activeElement !== player) player.focus({ preventScroll: true })
+      player.dispatchEvent(new KeyboardEvent(isDown ? 'keydown' : 'keyup', { ...KEYS[code], bubbles: true, cancelable: true }))
     },
     [game, player],
   )
