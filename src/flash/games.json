@@ -1,5 +1,9 @@
 {
   "$schema": "./games.schema.json",
+  "series": [
+    { "id": "crazy-flasher", "name": "闪客快打" },
+    { "id": "xiao-xiao", "name": "小小作品" }
+  ],
   "games": [
     {
       "id": "orbox-b",
@@ -42,6 +46,74 @@
           { "write": true }
         ]
       }
+    },
+    {
+      "id": "crazy-flasher-2",
+      "name": "闪客快打2",
+      "series": "crazy-flasher",
+      "width": 600,
+      "height": 350,
+      "stick": { "ways": 8 },
+      "buttons": "arc",
+      "keys": { "KeyW": "up", "KeyD": "right", "KeyS": "down", "KeyA": "left", "KeyB": "attack", "KeyN": "jump", "Space": "fire", "KeyM": "skill" }
+    },
+    {
+      "id": "crazy-flasher-3",
+      "name": "闪客快打3",
+      "series": "crazy-flasher",
+      "width": 600,
+      "height": 350,
+      "stick": { "ways": 8 },
+      "buttons": "arc",
+      "keys": { "KeyW": "up", "KeyD": "right", "KeyS": "down", "KeyA": "left", "KeyB": "attack", "KeyN": "jump", "Space": "fire", "KeyM": "skill" }
+    },
+    {
+      "id": "crazy-flasher-4",
+      "name": "闪客快打4",
+      "series": "crazy-flasher",
+      "width": 480,
+      "height": 480,
+      "stick": { "ways": 8 },
+      "buttons": "row",
+      "keys": { "KeyW": "up", "KeyD": "right", "KeyS": "down", "KeyA": "left", "Space": "interact", "KeyR": "reload" }
+    },
+    {
+      "id": "crazy-flasher-5",
+      "name": "闪客快打5",
+      "series": "crazy-flasher",
+      "width": 600,
+      "height": 350,
+      "stick": { "ways": 8 },
+      "buttons": "row",
+      "keys": { "KeyW": "up", "KeyD": "right", "KeyS": "down", "KeyA": "left", "KeyE": "swap", "KeyR": "reload", "Space": "interact" }
+    },
+    {
+      "id": "xiao-xiao-2",
+      "name": "过关斩将",
+      "series": "xiao-xiao",
+      "width": 420,
+      "height": 250,
+      "buttons": "row",
+      "keys": { "Space": "confirm" }
+    },
+    {
+      "id": "xiao-xiao-9",
+      "name": "过关斩将 II",
+      "series": "xiao-xiao",
+      "width": 500,
+      "height": 300,
+      "stick": { "ways": 8 },
+      "buttons": "arc",
+      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyZ": "attack", "KeyX": "jump", "KeyC": "guard", "Enter": "confirm" }
+    },
+    {
+      "id": "xiao-xiao-6",
+      "name": "小小作品6",
+      "series": "xiao-xiao",
+      "width": 450,
+      "height": 200,
+      "buttons": "row",
+      "keys": { "Space": "confirm" }
     }
   ]
 }
