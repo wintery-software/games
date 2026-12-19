@@ -1,5 +1,5 @@
 import data from './games.json'
-import { type Action, type ButtonLayout, isWay, type PadLayout } from '@/shared/pad'
+import { type Action, type ButtonLayout, isWay, LEAST_HOLD_MS, type PadLayout, type Stick, STICK_DEFAULTS } from '@/shared/pad'
 
 // The Flash games, as games.json lists them (games.schema.json says what it may hold; test/flash.test.ts checks
 // it): each the original SWF (public/flash/<id>.swf) played in Ruffle (ruffle.ts) at /flash/<id>/, its tile's
@@ -55,14 +55,29 @@ export type SaveFrame = number | { plusLevel: number }
 /** A step in taking progress up again: a timeline (the root's, or `clip`'s) sent to a frame, or the kept values written back. */
 export type SaveStep = { goto: SaveFrame; clip?: string } | { write: true }
 
-type Listed = { id: string; name: string; width: number; height: number; stick: 4 | 8; buttons: ButtonLayout; keys: Record<string, Action>; save?: SaveRule }
+type Listed = {
+  id: string
+  name: string
+  width: number
+  height: number
+  stick: Pick<Stick, 'ways'> & Partial<Stick>
+  buttons: ButtonLayout
+  leastHoldMs?: number
+  keys: Record<string, Action>
+  save?: SaveRule
+}
 
 /** A game as games.json writes it (each key and what it does): its pad, the stick's ways then a button for every other key, in order. */
-function gameFrom({ keys, stick, buttons, ...g }: Listed): Game {
+function gameFrom({ keys, stick, buttons, leastHoldMs, ...g }: Listed): Game {
   const entries = Object.entries(keys)
   return {
     ...g,
-    pad: { ways: stick, buttons: entries.flatMap(([, a]) => (isWay(a) ? [] : [a])), buttonLayout: buttons },
+    pad: {
+      stick: { ...STICK_DEFAULTS, ...stick },
+      buttons: entries.flatMap(([, a]) => (isWay(a) ? [] : [a])),
+      buttonLayout: buttons,
+      leastHoldMs: leastHoldMs ?? LEAST_HOLD_MS,
+    },
     keyOf: Object.fromEntries(entries.map(([key, a]) => [a, key])),
   }
 }

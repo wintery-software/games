@@ -6,7 +6,7 @@
       "name": "Orbox B",
       "width": 500,
       "height": 600,
-      "stick": 4,
+      "stick": { "ways": 4 },
       "buttons": "row",
       "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "Space": "restart" },
       "save": {
@@ -21,7 +21,7 @@
       "name": "Super Metal Armor",
       "width": 512,
       "height": 384,
-      "stick": 4,
+      "stick": { "ways": 4 },
       "buttons": "arc",
       "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyZ": "fire", "KeyX": "special", "KeyC": "swap" },
       "save": {

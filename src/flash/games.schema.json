@@ -35,11 +35,42 @@
             "minimum": 1
           },
           "stick": {
-            "description": "手机上的摇杆：4 为一次一个方向，8 为斜向时同时按两个方向的键",
-            "enum": [
-              4,
-              8
-            ]
+            "description": "手机上的摇杆。只有 ways 必填，其余不填时用默认值（src/shared/pad.ts STICK_DEFAULTS）",
+            "type": "object",
+            "properties": {
+              "ways": {
+                "description": "4 为 X 形分成上下左右四块、一次一个方向；8 为每 45° 一块，斜向时同时按两个方向的键",
+                "enum": [
+                  4,
+                  8
+                ]
+              },
+              "reachPx": {
+                "description": "摇杆头离中心最远多少像素（默认 40）",
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "deadPx": {
+                "description": "手指离开中心多少像素才算按下某个方向（默认 12）",
+                "type": "number",
+                "minimum": 0
+              },
+              "letGoPx": {
+                "description": "已按住的方向，手指回到离中心多少像素以内才松开（默认 7，不大于 deadPx）",
+                "type": "number",
+                "minimum": 0
+              },
+              "keepDeg": {
+                "description": "已按住的方向越过分界线多少度才换（默认 12）",
+                "type": "number",
+                "minimum": 0,
+                "maximum": 22.5
+              }
+            },
+            "required": [
+              "ways"
+            ],
+            "additionalProperties": false
           },
           "buttons": {
             "description": "手机上按钮的布局：row 为横排，最常用的在最右；arc 为绕右手拇指的弧形，最常用的在最下最内，其余向右上排开",
@@ -47,6 +78,11 @@
               "row",
               "arc"
             ]
+          },
+          "leastHoldMs": {
+            "description": "每次按键（摇杆方向或按钮）至少保持多少毫秒，太快的轻点也能被每帧读一次键的游戏看到（默认 100）",
+            "type": "number",
+            "minimum": 0
           },
           "keys": {
             "description": "游戏用到的键（浏览器的 KeyboardEvent.code，见 src/flash/games.ts KEYS）各做什么：up、right、down、left 是摇杆的四个方向，每个都要有；其余每个是一个圆形按钮，最常用的写在最前（名字和图标见 src/components/Pad.tsx）：fire 射击、special 特殊武器、swap 切换武器、restart 重新开始、jump 跳、bomb 炸弹、pause 暂停、confirm 确定、cancel 取消",

@@ -22,7 +22,7 @@ import type { Forms } from '@/components/GameBase'
 import { GlassButton, GlassCard, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem } from '@/components/kit'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
-import { type Action, type ButtonAction, type PadHold, type PadLayout, type PadStyle, type Way, WAYS, waysOf } from '@/shared/pad'
+import { type Action, type ButtonAction, type PadHold, type PadLayout, type PadStyle, type Stick, type Way, WAYS, waysOf } from '@/shared/pad'
 
 // The pad a game is played with on a phone (shared/pad.ts): a stick under the left thumb and a round button
 // for each of the game's actions under the right, each holding its action for as long as it is pressed. Any
@@ -44,9 +44,6 @@ export const PAD_BUTTONS: Record<ButtonAction, { label: string; icon: IconSvgEle
 
 /** The width of the ways' square: the stick's round, or the four arrows' cross (px). */
 const WAYS_D = 136
-/** How far the stick's knob goes from the middle (px), and how far a thumb must go before a way is taken (a share of it). */
-const REACH_PX = 40
-const DEAD_ZONE = 0.3
 /** The arrows' cross: each arrow round, 40 px, 8 px clear of the next. */
 const ARROW_D = 40
 const ARROW_AT: Record<Way, { left: number; top: number }> = {
@@ -68,9 +65,9 @@ const ARROW_LABELS: Record<Way, string> = { up: '上', right: '右', down: '下'
  */
 export function usePad(layout: PadLayout, onHold: PadHold, zone?: PadZone | null): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode; menu?: ReactNode } {
   const isShown = useCoarse()
-  const hold = useLeastHold(onHold)
+  const hold = useLeastHold(onHold, layout.leastHoldMs)
   if (!isShown) return { isShown, sidewaysStick: null }
-  const stick = <PadWays ways={layout.ways} onHold={hold} zone={zone} />
+  const stick = <PadWays stick={layout.stick} onHold={hold} zone={zone} />
   // Held sideways, a column at the right: the one used most at its foot.
   const column = <div className="flex flex-col-reverse items-center gap-3"><PadButtons buttons={layout.buttons} onHold={hold} /></div>
   return {
@@ -85,11 +82,8 @@ export function usePad(layout: PadLayout, onHold: PadHold, zone?: PadZone | null
   }
 }
 
-/** The least time an action is held (ms): a phone may tell a quick tap's touch and its lifting at once, and a game that reads the keys once a frame would miss it. */
-const LEAST_HOLD_MS = 100
-
-/** `onHold`, each action let go no sooner than LEAST_HOLD_MS after it was held. */
-function useLeastHold(onHold: PadHold): PadHold {
+/** `onHold`, each action let go no sooner than `leastMs` after it was held. */
+function useLeastHold(onHold: PadHold, leastMs: number): PadHold {
   const holdNow = useRef(onHold)
   holdNow.current = onHold
   const heldAt = useRef(new Map<Action, number>())
@@ -116,7 +110,7 @@ function useLeastHold(onHold: PadHold): PadHold {
       heldAt.current.set(action, performance.now())
       return holdNow.current(action, true)
     }
-    const left = LEAST_HOLD_MS - (performance.now() - (heldAt.current.get(action) ?? 0))
+    const left = leastMs - (performance.now() - (heldAt.current.get(action) ?? 0))
     if (left <= 0) return holdNow.current(action, false)
     letGo.current.set(
       action,
@@ -125,7 +119,7 @@ function useLeastHold(onHold: PadHold): PadHold {
         holdNow.current(action, false)
       }, left),
     )
-  }, [])
+  }, [leastMs])
 }
 
 /** The settings' item for the pad: whether its ways are a stick or four arrows (kept for every game). */
@@ -151,7 +145,7 @@ export function PadMenu() {
  * from the middle holds that way, so a thumb slides from one arrow to the next as it does round the stick, and
  * with eight ways a corner between two arrows holds both.
  */
-export function PadWays({ ways, onHold, zone }: { ways: 4 | 8; onHold: PadHold; zone?: PadZone | null }) {
+export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold; zone?: PadZone | null }) {
   const [{ pad: style }] = useSettings()
   const box = useRef<HTMLDivElement>(null)
   const knob = useRef<HTMLDivElement>(null)
@@ -170,7 +164,7 @@ export function PadWays({ ways, onHold, zone }: { ways: 4 | 8; onHold: PadHold; 
   }
   const place = (x: number, y: number) => {
     const d = Math.hypot(x, y)
-    const k = d > REACH_PX ? REACH_PX / d : 1
+    const k = d > stick.reachPx ? stick.reachPx / d : 1
     if (knob.current) knob.current.style.transform = `translate(${x * k}px, ${y * k}px)`
   }
   const at = (e: React.PointerEvent) => {
@@ -178,7 +172,7 @@ export function PadWays({ ways, onHold, zone }: { ways: 4 | 8; onHold: PadHold; 
     const x = e.clientX - f.x
     const y = e.clientY - f.y
     place(x, y)
-    hold(waysOf(x, y, ways, REACH_PX * DEAD_ZONE, held.current))
+    hold(waysOf(x, y, stick, held.current))
   }
   const end = () => {
     from.current = null

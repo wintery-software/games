@@ -27,7 +27,21 @@ export type ButtonLayout = (typeof BUTTON_LAYOUTS)[number]
  * The pad a game asks for: a stick of four ways (one at a time) or eight (two together), and its buttons, the one
  * used most first: nearest the thumb, at the row's right or the arc's foot, and lowest held sideways.
  */
-export type PadLayout = { ways: 4 | 8; buttons: ButtonAction[]; buttonLayout: ButtonLayout }
+export type PadLayout = { stick: Stick; buttons: ButtonAction[]; buttonLayout: ButtonLayout; leastHoldMs: number }
+
+/**
+ * How the stick takes a thumb: its ways (4, one at a time; 8, two together on the diagonals); how far its knob
+ * goes (`reachPx`); how far the thumb goes before a way is held (`deadPx`), and how near the middle it comes back
+ * before a held way is let go (`letGoPx`); how far past its slice's edge a held way still holds (`keepDeg`), so a
+ * thumb resting on an edge holds one way, not each in turn.
+ */
+export type Stick = { ways: 4 | 8; reachPx: number; deadPx: number; letGoPx: number; keepDeg: number }
+
+/** The stick's feel where a game says nothing of it. */
+export const STICK_DEFAULTS: Omit<Stick, 'ways'> = { reachPx: 40, deadPx: 12, letGoPx: 7, keepDeg: 12 }
+
+/** The least time an action is held (ms), where a game says nothing of it: a phone may tell a quick tap's touch and its lifting at once, and a game that reads the keys once a frame would miss it. */
+export const LEAST_HOLD_MS = 100
 
 /** How the player holds the ways: a stick, or four arrow buttons (the player's choice, kept in the settings). */
 export const PAD_STYLES = ['stick', 'arrows'] as const
@@ -56,24 +70,19 @@ const SLICES: Record<4 | 8, { angle: number; ways: Way[] }[]> = {
   ],
 }
 
-/** How far past its slice's edge a held way still holds (rad), so a thumb on the edge does not flick between two. */
-const KEEP_RAD = (12 * Math.PI) / 180
-/** How near the middle a held way still holds: a share of `dead`. */
-const KEEP_DEAD = 0.6
-
 /** How far apart two angles are (rad, 0 to π). */
 const apart = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)))
 
 /**
- * The ways a thumb at (x, y) from the stick's middle holds: none within `dead` of it; with four ways the one it
- * points nearest; with eight, up to two, by 45° slices. What is `held` already holds a little past its slice's
- * edge, and a little nearer the middle, so a thumb resting on an edge holds one way, not each in turn.
+ * The ways a thumb at (x, y) from the stick's middle holds: none within `deadPx` of it; with four ways the one it
+ * points nearest; with eight, up to two, by 45° slices. What is `held` already holds `keepDeg` past its slice's
+ * edge, and down to `letGoPx` from the middle.
  */
-export function waysOf(x: number, y: number, ways: 4 | 8, dead: number, held: readonly Way[] = []): Way[] {
-  if (Math.hypot(x, y) < (held.length ? dead * KEEP_DEAD : dead)) return []
+export function waysOf(x: number, y: number, stick: Stick, held: readonly Way[] = []): Way[] {
+  if (Math.hypot(x, y) < (held.length ? stick.letGoPx : stick.deadPx)) return []
   const angle = Math.atan2(y, x)
-  const slices = SLICES[ways]
+  const slices = SLICES[stick.ways]
   const kept = slices.find((s) => s.ways.length === held.length && s.ways.every((w) => held.includes(w)))
-  if (kept && apart(angle, kept.angle) <= Math.PI / ways + KEEP_RAD) return kept.ways
+  if (kept && apart(angle, kept.angle) <= Math.PI / stick.ways + (stick.keepDeg * Math.PI) / 180) return kept.ways
   return slices.reduce((a, b) => (apart(angle, b.angle) < apart(angle, a.angle) ? b : a)).ways
 }
