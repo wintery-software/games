@@ -29,7 +29,7 @@
 
 import { JOKERS, RANKS, SUITS, type Card } from '../deck'
 import { seeded } from '../../shared/random'
-import { ALL_RULES, ALL_RULES_DRAW, ANSWERS, isAimed, isRule, type Condition, type Test, type Verb, type Who } from './ability'
+import { ALL_RULES, ALL_RULES_DRAW, ANSWERS, isAimed, isRule, type Condition, type Test, type Timing, type Verb, type Who } from './ability'
 import { currentSkills, ENERGY_MAX, skillInfos, SKILLS, SKILL_KEYS, type SkillInfo, type SkillKey, type SkillSet } from './skills'
 
 export const SEATS = 4
@@ -448,6 +448,9 @@ export class Table {
     this.owed ??= each(() => 0)
     this.skippedBy ??= each(() => [])
     this.recent ??= []
+    // (A table kept from before the timings were named for the 阶段: turnStart, turnEnd.)
+    const was: Record<string, Timing> = { turnStart: 'beforeDraw', turnEnd: 'afterPlay' }
+    for (const c of Object.values(this.skills ?? {})) c.timing = was[c.timing] ?? c.timing
     this.info = skillInfos(this.skills)
   }
 
@@ -796,16 +799,17 @@ export class Table {
     this.arrive()
   }
 
-  /** Seat s misses its next n turns more, for this card. */
+  /** Seat s skips its next n 出牌阶段 more, for this card. */
   private miss(s: number, n: number, skill: SkillKey) {
     this.skips[s] += n
     for (let i = 0; i < n; i++) this.skippedBy[s].push(skill)
   }
 
   /**
-   * The turn has come to a seat. A turn is four steps: 回合开始时 (the trick swept if it is round to whoever played
-   * last, the rules its player cast ended, its minions' turn-start acts), 摸牌阶段 (what it is owed), 出牌阶段 (its
-   * move, told by `turn`), 回合结束时 (endTurn). A turn to be missed is missed whole.
+   * The turn has come to a seat. A turn is four 阶段: 准备阶段 (the trick swept if it is round to whoever played
+   * last, the rules its player cast ended, its minions' acts), 摸牌阶段 (what it is owed), 出牌阶段 (its move, told
+   * by `turn`), 结束阶段 (endTurn). A skip (跳过出牌阶段) misses only the 出牌阶段: the seat draws, and its minions
+   * act, as in any turn.
    */
   private arrive() {
     for (let guard = 0; guard < 64 && this.phase === 'play'; guard++) {
@@ -822,17 +826,19 @@ export class Table {
         const by = this.inForce.find((e) => this.info[e.skill].verb === 'winnerDraws' || this.info[e.skill].verb === 'allRules')
         if (n) bonus = { n, skill: by?.skill }
       }
-      // The lasting rules its player cast end as their turn comes round again.
+      // The lasting rules its player cast end as their 准备阶段 comes round again.
       this.expire((e) => e.caster === s)
+      // 准备阶段: what its minions do.
+      for (const m of [...this.boards[s]]) if (this.info[m.skill].timing === 'beforeDraw') this.act(m.skill, s, -1, m.id)
+      if (this.phase !== 'play') return
+      this.drawPhase(s, bonus)
+      if (this.phase !== 'play') return
       if (!this.skips[s]) {
-        // 回合开始时: what its minions do.
-        for (const m of [...this.boards[s]]) if (this.info[m.skill].timing === 'turnStart') this.act(m.skill, s, -1, m.id)
-        if (this.phase !== 'play') return
-        this.drawPhase(s, bonus)
         // 出牌阶段: whose move it is now, told last: every step before it was taken with the turn still where it was.
         this.emit('turn', { seat: s })
         return
       }
+      // 出牌阶段 skipped; then its 结束阶段.
       this.skips[s]--
       this.skippedBy[s].shift()
       if (this.lead >= 0) {
@@ -840,6 +846,8 @@ export class Table {
         this.played[s] = 'pass'
       }
       this.emit('skip', { seat: s })
+      this.endTurn(s)
+      if (this.outs(s)) return
       this.turn = this.next(s)
     }
   }
@@ -856,10 +864,10 @@ export class Table {
     if (bonus) this.draw(s, bonus.n, bonus.skill ? { skill: bonus.skill } : {})
   }
 
-  /** Seat s's 回合结束时: what its minions do. */
+  /** Seat s's 结束阶段: what its minions do. */
   private endTurn(s: number) {
     if (this.phase !== 'play') return
-    for (const m of [...this.boards[s]]) if (this.info[m.skill].timing === 'turnEnd') this.act(m.skill, s, -1, m.id)
+    for (const m of [...this.boards[s]]) if (this.info[m.skill].timing === 'afterPlay') this.act(m.skill, s, -1, m.id)
   }
 
   /** The trick's cards swept away, and its winner strikes a minion of each other player, as the winner's turn starts. Nothing else happens at a trick's end. */
