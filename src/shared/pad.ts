@@ -8,7 +8,7 @@ export const WAYS = ['up', 'right', 'down', 'left'] as const
 export type Way = (typeof WAYS)[number]
 
 /** What a button does: its name and icon follow from it (components/Pad.tsx). */
-export const BUTTON_ACTIONS = ['fire', 'special', 'swap', 'restart', 'jump', 'bomb', 'pause', 'confirm', 'cancel'] as const
+export const BUTTON_ACTIONS = ['fire', 'attack', 'skill', 'guard', 'special', 'swap', 'reload', 'interact', 'restart', 'jump', 'bomb', 'pause', 'confirm', 'cancel'] as const
 export type ButtonAction = (typeof BUTTON_ACTIONS)[number]
 
 /** Anything the pad holds: one of the stick's ways or a button's action. */
@@ -24,10 +24,11 @@ export const BUTTON_LAYOUTS = ['row', 'arc'] as const
 export type ButtonLayout = (typeof BUTTON_LAYOUTS)[number]
 
 /**
- * The pad a game asks for: a stick of four ways (one at a time) or eight (two together), and its buttons, the one
- * used most first: nearest the thumb, at the row's right or the arc's foot, and lowest held sideways.
+ * The pad a game asks for: a stick of four ways (one at a time) or eight (two together), or none for a game played
+ * with the mouse (a finger on a phone) and its buttons only; and its buttons, the one used most first: nearest the
+ * thumb, at the row's right or the arc's foot, and lowest held sideways.
  */
-export type PadLayout = { stick: Stick; buttons: ButtonAction[]; buttonLayout: ButtonLayout; leastHoldMs: number }
+export type PadLayout = { stick: Stick | null; buttons: ButtonAction[]; buttonLayout: ButtonLayout; leastHoldMs: number }
 
 /**
  * How the stick takes a thumb: its ways (4, one at a time; 8, two together on the diagonals); how far its knob

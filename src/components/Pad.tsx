@@ -11,6 +11,11 @@ import {
   BombIcon,
   BulletIcon,
   Cancel01Icon,
+  FireIcon,
+  HandPointingRight01Icon,
+  PunchIcon,
+  ReloadIcon,
+  Shield01Icon,
   ExchangeIcon,
   PauseIcon,
   RepeatIcon,
@@ -32,8 +37,13 @@ import { type Action, type ButtonAction, type PadHold, type PadLayout, type PadS
 /** Each button's name (its accessible label) and icon. Another icon library changes only this. */
 export const PAD_BUTTONS: Record<ButtonAction, { label: string; icon: IconSvgElement }> = {
   fire: { label: '射击', icon: BulletIcon },
+  attack: { label: '攻击', icon: PunchIcon },
+  skill: { label: '绝招', icon: FireIcon },
+  guard: { label: '防御', icon: Shield01Icon },
   special: { label: '特殊武器', icon: Rocket02Icon },
   swap: { label: '切换武器', icon: ExchangeIcon },
+  reload: { label: '换弹', icon: ReloadIcon },
+  interact: { label: '互动', icon: HandPointingRight01Icon },
   restart: { label: '重新开始', icon: RepeatIcon },
   jump: { label: '跳', icon: ArrowUpDoubleIcon },
   bomb: { label: '炸弹', icon: BombIcon },
@@ -64,21 +74,24 @@ const ARROW_LABELS: Record<Way, string> = { up: '上', right: '右', down: '下'
  * calls the stick up under it, as a phone game's stick does; it rests at its place until then.
  */
 export function usePad(layout: PadLayout, onHold: PadHold, zone?: PadZone | null): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode; menu?: ReactNode } {
-  const isShown = useCoarse()
+  const isCoarse = useCoarse()
   const hold = useLeastHold(onHold, layout.leastHoldMs)
-  if (!isShown) return { isShown, sidewaysStick: null }
-  const stick = <PadWays stick={layout.stick} onHold={hold} zone={zone} />
+  // (A game played with the finger alone has no pad.)
+  if (!isCoarse || (!layout.stick && !layout.buttons.length)) return { isShown: false, sidewaysStick: null }
+  const stick = layout.stick && <PadWays stick={layout.stick} onHold={hold} zone={zone} />
   // Held sideways, a column at the right: the one used most at its foot.
   const column = <div className="flex flex-col-reverse items-center gap-3"><PadButtons buttons={layout.buttons} onHold={hold} /></div>
   return {
-    isShown,
-    bottomLeft: { upright: stick, sideways: null },
-    bottomRight: {
-      upright: layout.buttonLayout === 'arc' ? <PadArc buttons={layout.buttons} onHold={hold} /> : <div className="flex flex-row-reverse items-center gap-3"><PadButtons buttons={layout.buttons} onHold={hold} /></div>,
-      sideways: column,
-    },
+    isShown: true,
+    bottomLeft: stick ? { upright: stick, sideways: null } : undefined,
+    bottomRight: layout.buttons.length
+      ? {
+          upright: layout.buttonLayout === 'arc' ? <PadArc buttons={layout.buttons} onHold={hold} /> : <div className="flex flex-row-reverse items-center gap-3"><PadButtons buttons={layout.buttons} onHold={hold} /></div>,
+          sideways: column,
+        }
+      : undefined,
     sidewaysStick: stick,
-    menu: <PadMenu />,
+    menu: stick ? <PadMenu /> : undefined,
   }
 }
 

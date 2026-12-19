@@ -27,7 +27,9 @@ describe('the pad', () => {
   })
 
   test('a game with nothing said of its stick has the default feel', () => {
-    expect(GAMES.every((g) => g.pad.stick.reachPx > 0 && g.pad.stick.letGoPx <= g.pad.stick.deadPx)).toBe(true)
+    const sticks = GAMES.flatMap((g) => (g.pad.stick ? [g.pad.stick] : []))
+    expect(sticks.length).toBeGreaterThan(0)
+    expect(sticks.every((s) => s.reachPx > 0 && s.letGoPx <= s.deadPx)).toBe(true)
   })
 
   test('the stick: a held way holds a little past its edge and nearer the middle, so a thumb on the edge does not flick', () => {
