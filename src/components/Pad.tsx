@@ -1,4 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { IconSvgElement } from '@hugeicons/react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import {
@@ -62,13 +63,14 @@ const ARROW_LABELS: Record<Way, string> = { up: '上', right: '右', down: '下'
  * upright, the stick at the foot's left (`bottomLeft`) and the buttons at its right (`bottomRight`); held sideways
  * the buttons in the column at the right, and the stick (`sidewaysStick`) for the game to put at the left of its
  * table, at the foot: no column of GameBase's lies under the left thumb. And its item in the settings (`menu`), for
- * GameBase's `menu`: a stick or four arrows.
+ * GameBase's `menu`: a stick or four arrows. A thumb anywhere in `zone` (the room the game leaves at the lower left)
+ * calls the stick up under it, as a phone game's stick does; it rests at its place until then.
  */
-export function usePad(layout: PadLayout, onHold: PadHold): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode; menu?: ReactNode } {
+export function usePad(layout: PadLayout, onHold: PadHold, zone?: PadZone | null): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode; menu?: ReactNode } {
   const isShown = useCoarse()
   const hold = useLeastHold(onHold)
   if (!isShown) return { isShown, sidewaysStick: null }
-  const stick = <PadWays ways={layout.ways} onHold={hold} />
+  const stick = <PadWays ways={layout.ways} onHold={hold} zone={zone} />
   // Held sideways, a column at the right: the one used most at its foot.
   const column = <div className="flex flex-col-reverse items-center gap-3"><PadButtons buttons={layout.buttons} onHold={hold} /></div>
   return {
@@ -149,8 +151,9 @@ export function PadMenu() {
  * from the middle holds that way, so a thumb slides from one arrow to the next as it does round the stick, and
  * with eight ways a corner between two arrows holds both.
  */
-export function PadWays({ ways, onHold }: { ways: 4 | 8; onHold: PadHold }) {
+export function PadWays({ ways, onHold, zone }: { ways: 4 | 8; onHold: PadHold; zone?: PadZone | null }) {
   const [{ pad: style }] = useSettings()
+  const box = useRef<HTMLDivElement>(null)
   const knob = useRef<HTMLDivElement>(null)
   const ring = useRef<HTMLDivElement>(null)
   const held = useRef<Way[]>([])
@@ -186,30 +189,46 @@ export function PadWays({ ways, onHold }: { ways: 4 | 8; onHold: PadHold }) {
   // Whatever is held is let go when the ways go, or change their look.
   useEffect(() => end, [style])
 
+  // The stick comes to where the thumb lands (anywhere in `zone`, if any), its knob under it, and stays there
+  // until the thumb lifts: the knob goes where the thumb goes, as far as its reach. The arrows' middle is where
+  // they are drawn, so a thumb on one holds it at once.
+  const handlers = {
+    onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+      e.preventDefault()
+      e.currentTarget.setPointerCapture(e.pointerId)
+      const r = box.current!.getBoundingClientRect()
+      const middle = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+      from.current = style === 'stick' ? { id: e.pointerId, x: e.clientX, y: e.clientY } : { id: e.pointerId, ...middle }
+      if (style === 'stick' && ring.current) ring.current.style.transform = `translate(${e.clientX - middle.x}px, ${e.clientY - middle.y}px)`
+      at(e)
+    },
+    onPointerMove: (e: React.PointerEvent) => {
+      if (from.current?.id === e.pointerId) at(e)
+    },
+    onPointerUp: end,
+    onPointerCancel: end,
+    onLostPointerCapture: end,
+  }
+  const isZoned = style === 'stick' && !!zone
+
   return (
     <div
+      ref={box}
       role="presentation"
-      className="relative grid touch-none place-items-center select-none"
+      className={`relative grid touch-none place-items-center select-none ${isZoned ? 'pointer-events-none' : ''}`}
       style={{ width: WAYS_D, height: WAYS_D }}
-      onPointerDown={(e) => {
-        e.preventDefault()
-        e.currentTarget.setPointerCapture(e.pointerId)
-        // The stick comes to where the thumb lands, its knob under it, and stays there until the thumb lifts: the
-        // knob goes where the thumb goes, as far as its reach. The arrows' middle is where they are drawn, so a
-        // thumb on one holds it at once.
-        const r = e.currentTarget.getBoundingClientRect()
-        const middle = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
-        from.current = style === 'stick' ? { id: e.pointerId, x: e.clientX, y: e.clientY } : { id: e.pointerId, ...middle }
-        if (style === 'stick' && ring.current) ring.current.style.transform = `translate(${e.clientX - middle.x}px, ${e.clientY - middle.y}px)`
-        at(e)
-      }}
-      onPointerMove={(e) => {
-        if (from.current?.id === e.pointerId) at(e)
-      }}
-      onPointerUp={end}
-      onPointerCancel={end}
-      onLostPointerCapture={end}
+      {...(isZoned ? {} : handlers)}
     >
+      {isZoned &&
+        createPortal(
+          <div
+            role="presentation"
+            className="fixed z-20 touch-none select-none"
+            style={{ left: zone.left, top: zone.top, width: zone.right - zone.left, height: zone.bottom - zone.top }}
+            {...handlers}
+          />,
+          document.body,
+        )}
       {style === 'stick' ? (
         <div ref={ring} className="pointer-events-none absolute inset-0 grid place-items-center">
           <GlassCard className="absolute inset-0 rounded-full" />
@@ -233,6 +252,9 @@ export function PadWays({ ways, onHold }: { ways: 4 | 8; onHold: PadHold }) {
     </div>
   )
 }
+
+/** Where a thumb calls the stick up: a box on the screen (px from its left and top edges). */
+export type PadZone = { left: number; top: number; right: number; bottom: number }
 
 /** The arc's buttons: their round's width, the arc's radius (px), and how far apart they lie on it (rad). */
 const BUTTON_D = 48

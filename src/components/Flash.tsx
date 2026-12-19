@@ -4,7 +4,7 @@ import GameBase from '@/components/GameBase'
 import { useLandscapePhone } from '@/components/layout'
 import { useForcedLook } from '@/components/look'
 import { go } from '@/components/nav'
-import { usePad } from '@/components/Pad'
+import { type PadZone, usePad } from '@/components/Pad'
 import { useSettings } from '@/components/useSettings'
 import { GlassMenuItem, GlassMenuSeparator } from '@/components/kit'
 import { gameOf, KEYS, shellOf, swfOf, type Game } from '@/flash/games'
@@ -26,6 +26,9 @@ export function flashScreen(id: string) {
 
 /** Around the game's picture, clear of the bars (px). */
 const MARGIN_PX = 8
+/** The stick's zone: upright, the share of the screen's width it takes from the left; held sideways, the share of its height above it. */
+const ZONE_W_UPRIGHT = 0.55
+const ZONE_TOP_SIDEWAYS = 0.3
 
 function Flash({ game }: { game: Game }) {
   // Always plain: the game's picture changes too fast for glass over it.
@@ -91,7 +94,29 @@ function Flash({ game }: { game: Game }) {
     },
     [game, player],
   )
-  const pad = usePad(game.pad, onHold)
+  // Where a thumb calls the stick up: upright, the lower left under the game's picture; held sideways, the lower
+  // left between the side column and the picture.
+  const stickColumn = useRef<HTMLDivElement>(null)
+  const [zone, setZone] = useState<PadZone | null>(null)
+  useEffect(() => {
+    const el = holder.current
+    if (!el || !size) return
+    const find = () => {
+      const picture = el.getBoundingClientRect()
+      const column = stickColumn.current?.getBoundingClientRect()
+      setZone(
+        sideways
+          ? column
+            ? { left: column.left, top: innerHeight * ZONE_TOP_SIDEWAYS, right: Math.max(column.right, picture.left), bottom: innerHeight }
+            : null
+          : { left: 0, top: picture.bottom, right: innerWidth * ZONE_W_UPRIGHT, bottom: innerHeight },
+      )
+    }
+    find()
+    addEventListener('resize', find)
+    return () => removeEventListener('resize', find)
+  }, [size, sideways])
+  const pad = usePad(game.pad, onHold, zone)
   const save = useFlashSave(game, player)
 
   return (
@@ -125,7 +150,7 @@ function Flash({ game }: { game: Game }) {
         }
       >
         {/* Held sideways, the stick under the left thumb, at the foot of its own column. */}
-        {pad.isShown && sideways && <div className="flex shrink-0 items-end pb-[max(12px,env(safe-area-inset-bottom))] pl-3">{pad.sidewaysStick}</div>}
+        {pad.isShown && sideways && <div ref={stickColumn} className="flex shrink-0 items-end pb-[max(12px,env(safe-area-inset-bottom))] pl-3">{pad.sidewaysStick}</div>}
         <div ref={box} className="grid min-w-0 flex-1 place-items-center">
           <div ref={holder} className="overflow-hidden bg-black" style={size ? { width: size.w, height: size.h } : { visibility: 'hidden' }} />
         </div>
