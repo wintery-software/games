@@ -7,6 +7,7 @@ import { Front, TopBar } from '@/components/Bar'
 import BilliardsMenu from '@/components/BilliardsMenu'
 import CardRoomMenu from '@/components/CardRoomMenu'
 import PuzzlesMenu from '@/components/PuzzlesMenu'
+import FlashMenu from '@/components/FlashMenu'
 import Console from '@/components/Console'
 import { go, held, onGo, screenOf, SCREENS, type Cover } from '@/components/nav'
 import { preloadAll } from '@/components/preload'
@@ -47,6 +48,8 @@ const GAMES = {
   '/puzzles/anycube/workshop/play/': () => import('@/components/AnycubeWorkshopPlay'),
   '/puzzles/anycube/workshop/edit/play/': () => import('@/components/AnycubeWorkshopPlay'),
   '/puzzles/anycube/workshop/edit/publish/': () => import('@/components/AnycubeWorkshopPublish'),
+  '/flash/orbox-b/': () => import('@/components/Flash').then((m) => m.flashScreen('orbox-b')),
+  '/flash/super-metal-armor/': () => import('@/components/Flash').then((m) => m.flashScreen('super-metal-armor')),
 }
 
 const VIEWS: Record<string, ComponentType> = {
@@ -55,6 +58,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/cards/': CardRoomMenu,
   '/settings/': Settings,
   '/puzzles/': PuzzlesMenu,
+  '/flash/': FlashMenu,
   '/billiards/eight-ball/': lazy(GAMES['/billiards/eight-ball/']),
   '/cards/blackjack/': lazy(GAMES['/cards/blackjack/']),
   '/cards/doudizhu/': lazy(GAMES['/cards/doudizhu/']),
@@ -69,6 +73,8 @@ const VIEWS: Record<string, ComponentType> = {
   '/puzzles/anycube/workshop/play/': lazy(GAMES['/puzzles/anycube/workshop/play/']),
   '/puzzles/anycube/workshop/edit/play/': lazy(GAMES['/puzzles/anycube/workshop/edit/play/']),
   '/puzzles/anycube/workshop/edit/publish/': lazy(GAMES['/puzzles/anycube/workshop/edit/publish/']),
+  '/flash/orbox-b/': lazy(GAMES['/flash/orbox-b/']),
+  '/flash/super-metal-armor/': lazy(GAMES['/flash/super-metal-armor/']),
 }
 
 type Shown = { key: number; url: string; cover?: Cover }

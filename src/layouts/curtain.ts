@@ -4,8 +4,8 @@
 
 const drawn = new WeakSet<object>()
 
-/** `canvas` has drawn its scene (or, without one, there is nothing to wait for). Said once for each. */
-export function sceneReady(canvas?: HTMLCanvasElement) {
+/** `canvas` (or another element that draws the scene: a Flash game's player) has drawn its scene (or, without one, there is nothing to wait for). Said once for each. */
+export function sceneReady(canvas?: Element) {
   const who = canvas ?? window
   if (drawn.has(who)) return
   drawn.add(who)

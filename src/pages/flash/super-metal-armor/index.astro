@@ -1,0 +1,9 @@
+---
+import App from '@/components/App'
+import { SCREENS } from '@/components/nav'
+import Layout from '@/layouts/Layout.astro'
+---
+
+<Layout title={SCREENS['/flash/super-metal-armor/'].title} color={SCREENS['/flash/super-metal-armor/'].color} night game>
+  <App client:load path="/flash/super-metal-armor/" />
+</Layout>

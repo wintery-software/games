@@ -2,11 +2,13 @@ import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 
+import { ruffle } from './scripts/ruffle.mjs';
 import { settings } from './scripts/settings.mjs';
 
 export default defineConfig({
   site: 'https://games.wintery.io',
-  integrations: [react()],
+  // Ruffle, the Flash games' player, served from the site (scripts/ruffle.mjs).
+  integrations: [react(), ruffle()],
   devToolbar: { enabled: false },
   // Phones on the home network open the dev server by the machine's name: http://pi:4399 or http://winter-pc:4399.
   server: { port: 4399, allowedHosts: ['pi', 'winter-pc'] },

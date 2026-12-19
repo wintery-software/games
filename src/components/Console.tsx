@@ -1,9 +1,9 @@
 import { BarEnd } from '@/components/Bar'
 import ConsoleMenu, { type Entry } from '@/components/ConsoleMenu'
 import Install from '@/components/Install'
-import { FELT_TILE, CASINO_TILE, PUZZLE_TILE } from '@/components/ui'
+import { FELT_TILE, CASINO_TILE, FLASH_TILE, PUZZLE_TILE } from '@/components/ui'
 
-// The home screen: the rooms. Each opens its own menu of games (BilliardsMenu, CardRoomMenu, PuzzlesMenu); the
+// The home screen: the rooms. Each opens its own menu of games (BilliardsMenu, CardRoomMenu, PuzzlesMenu, FlashMenu); the
 // cards under a room go straight to a game.
 
 const ROOMS: Entry[] = [
@@ -41,6 +41,18 @@ const ROOMS: Entry[] = [
     scene: 'anycube',
     start: { label: '进入', href: '/puzzles/' },
     activities: [{ href: '/puzzles/anycube/', title: 'anycube', art: 'anycube' }],
+  },
+  {
+    id: 'flash',
+    name: 'Flash',
+    art: 'flash',
+    tile: FLASH_TILE,
+    scene: 'anycube',
+    start: { label: '进入', href: '/flash/' },
+    activities: [
+      { href: '/flash/orbox-b/', title: 'Orbox B', art: 'orbox-b' },
+      { href: '/flash/super-metal-armor/', title: 'Super Metal Armor', art: 'super-metal-armor' },
+    ],
   },
 ]
 
