@@ -78,7 +78,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         cobblestone_street_night    https://polyhaven.com/a/cobblestone_street_night      snipe
     
     MakeHuman (https://github.com/makehumancommunity/makehuman, base mesh, default rig and weights, targets: CC0 1.0)
-      bodies of the witch (primeCurse), the shroud's drape (oddCurse), the mask (compositeCurse).
+      the shroud's drape (oddCurse), the mask (compositeCurse).
     
     The game's own card prints (vfx/gandengyan/art/prints.mjs): runCurse, singleCurse, royalCurse (on its screen), deathTrap.
     Everything else (candle, blood, chains, padlock, dolls, cage, crown, beams, fire) is built in the scene files.
