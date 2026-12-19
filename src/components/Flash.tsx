@@ -6,7 +6,7 @@ import { useForcedLook } from '@/components/look'
 import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
 import { useSettings } from '@/components/useSettings'
-import { GlassMenuItem, GlassMenuSeparator } from '@/components/kit'
+import { GlassMenuItem, GlassMenuSeparator, GlassMenuSub, GlassMenuSubContent, GlassMenuSubTrigger } from '@/components/kit'
 import { gameOf, KEYS, shellOf, swfOf, type Game } from '@/flash/games'
 import { loadRuffle, type RuffleElement } from '@/flash/ruffle'
 import { useFlashSave } from '@/flash/save'
@@ -118,6 +118,8 @@ function Flash({ game }: { game: Game }) {
   }, [size, sideways])
   const pad = usePad(game.pad, onHold, zone)
   const save = useFlashSave(game, player)
+  // The menu takes the keys' focus: given back to the game once the level is set up.
+  const playFrom = (level?: number) => void save.resume(level).then(() => player?.focus({ preventScroll: true }))
 
   return (
     <GameBase
@@ -125,15 +127,27 @@ function Flash({ game }: { game: Game }) {
       bottomLeft={pad.bottomLeft}
       bottomRight={pad.bottomRight}
       menu={
-        (pad.menu || save.progress) && (
+        (pad.menu || game.save) && (
           <>
             {pad.menu}
-            {save.progress && (
+            {game.save && (
               <>
                 {pad.menu && <GlassMenuSeparator />}
-                <GlassMenuItem value="resume" disabled={!save.canResume} onSelect={() => void save.resume()}>
-                  从第 {save.progress.level} 关继续
-                </GlassMenuItem>
+                {save.progress && (
+                  <GlassMenuItem value="resume" disabled={!save.isIn} onSelect={() => playFrom()}>
+                    从第 {save.progress.level} 关继续
+                  </GlassMenuItem>
+                )}
+                <GlassMenuSub>
+                  <GlassMenuSubTrigger disabled={!save.isIn}>选择关卡</GlassMenuSubTrigger>
+                  <GlassMenuSubContent className="max-h-[min(60vh,24rem)] overflow-y-auto">
+                    {Array.from({ length: game.save.levels }, (_, i) => (
+                      <GlassMenuItem key={i} value={`level-${i + 1}`} onSelect={() => playFrom(i + 1)}>
+                        第 {i + 1} 关
+                      </GlassMenuItem>
+                    ))}
+                  </GlassMenuSubContent>
+                </GlassMenuSub>
               </>
             )}
           </>

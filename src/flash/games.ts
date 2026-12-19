@@ -45,9 +45,10 @@ export type Game = {
 /**
  * A game's progress, as save.ts keeps it: the variable holding its level (`level`) and others kept with it
  * (`values`), named under the game's root, kept whenever the level changes while the root's timeline is on the
- * frame a level is played on (`playing`); taken up again by the steps of `resume`.
+ * frame a level is played on (`playing`); taken up again by the steps of `resume`, which also take the player to
+ * any of its `levels`.
  */
-export type SaveRule = { level: string; values: string[]; playing: SaveFrame; resume: SaveStep[] }
+export type SaveRule = { level: string; values: string[]; levels: number; playing: SaveFrame; resume: SaveStep[] }
 
 /** A frame: its number, or the level's number plus `plusLevel` (a game with a frame for each level). */
 export type SaveFrame = number | { plusLevel: number }

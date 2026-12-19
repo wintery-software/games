@@ -19,7 +19,6 @@ const STEP_MS = 150
 
 const frameOf = (frame: SaveFrame, level: number | string) => (typeof frame === 'number' ? frame : Number(level) + frame.plusLevel)
 
-
 /** What is kept: the level, and the values kept with it, by their names in games.json. */
 export type Progress = { level: number | string; values: Record<string, unknown> }
 
@@ -35,8 +34,8 @@ function readProgress(game: Game): Progress | null {
 }
 
 /**
- * The game's kept progress (`progress`), kept as it is played, and the way to take it up again (`resume`, while
- * `canResume`: the game is in).
+ * The game's kept progress (`progress`), kept as it is played, and the way to take it up again (`resume()`), or
+ * to start any level afresh (`resume(level)`), while the game is in (`isIn`).
  */
 export function useFlashSave(game: Game, player: RuffleElement | null) {
   const [progress, setProgress] = useState<Progress | null>(() => (game.save ? readProgress(game) : null))
@@ -64,18 +63,22 @@ export function useFlashSave(game: Game, player: RuffleElement | null) {
     return () => clearInterval(t)
   }, [game, player])
 
-  const resume = useCallback(async () => {
-    const shell = shellIn(player)
-    if (!shell || !game.save || !progress) return
-    isResuming.current = true
-    try {
-      await resumeIn(shell, game.save, progress)
-    } finally {
-      isResuming.current = false
-    }
-  }, [game, player, progress])
+  const resume = useCallback(
+    async (level?: number) => {
+      const shell = shellIn(player)
+      const from = level === undefined ? progress : { level, values: {} }
+      if (!shell || !game.save || !from) return
+      isResuming.current = true
+      try {
+        await resumeIn(shell, game.save, from)
+      } finally {
+        isResuming.current = false
+      }
+    },
+    [game, player, progress],
+  )
 
-  return { progress, canResume: isIn && progress !== null, resume }
+  return { progress, isIn, resume }
 }
 
 /** Takes `progress` up again in the game, by its steps (`rule.resume`), each a few frames after the last. */

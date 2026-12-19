@@ -122,6 +122,11 @@
                 },
                 "uniqueItems": true
               },
+              "levels": {
+                "description": "关卡数：设置菜单里可以直接选择其中任意一关",
+                "type": "integer",
+                "minimum": 1
+              },
               "playing": {
                 "description": "玩一关时根时间轴所在的帧",
                 "$ref": "#/$defs/frame"
@@ -166,6 +171,7 @@
             "required": [
               "level",
               "values",
+              "levels",
               "playing",
               "resume"
             ],
