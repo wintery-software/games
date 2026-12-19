@@ -90,6 +90,9 @@ export default function ConsoleMenu({
 
   /** The picked tile's icon, which comes forward when something is opened. */
   const tileIcon = useRef<HTMLSpanElement>(null);
+  // More than three tiles do not fit a phone held upright with the picked one's name beside it: there the
+  // others are smaller and closer, and the name is only the large one below.
+  const isCrowded = entries.length > 3;
   const open = (href: string, from: HTMLElement | null) => {
     if (launch(href, from)) setLeaving(true);
   };
@@ -113,7 +116,7 @@ export default function ConsoleMenu({
 
       <nav
         aria-label="游戏"
-        className={`${PAD} rise mt-[clamp(12px,3vh,40px)] flex shrink-0 items-center gap-4 landscape-phone:mt-2`}
+        className={`${PAD} rise mt-[clamp(12px,3vh,40px)] flex shrink-0 items-center ${isCrowded ? "gap-3 sm:gap-4" : "gap-4"} landscape-phone:mt-2`}
         style={d(60)}
       >
         {entries.map((g, i) => {
@@ -144,7 +147,7 @@ export default function ConsoleMenu({
                 {/* Its size changes at once: glass that changes size takes a new picture of the film behind it
                   on every frame, which a phone cannot keep up with (a stutter on each pick). */}
                 <GlassCard
-                  className={`rounded-[22px] p-[6px] ${on ? "size-[88px] sm:size-[104px] landscape-phone:size-[80px]" : "size-[68px] sm:size-[80px] landscape-phone:size-[64px]"}`}
+                  className={`rounded-[22px] p-[6px] ${on ? "size-[88px] sm:size-[104px] landscape-phone:size-[80px]" : `${isCrowded ? "size-[60px]" : "size-[68px]"} sm:size-[80px] landscape-phone:size-[64px]`}`}
                 >
                   <span
                     data-icon
@@ -163,7 +166,7 @@ export default function ConsoleMenu({
               {on && (
                 <span
                   key={`${entry.id}-name`}
-                  className="tile-name text-[17px] font-semibold tracking-[-0.01em]"
+                  className={`tile-name text-[17px] font-semibold tracking-[-0.01em] whitespace-nowrap ${isCrowded ? "max-sm:hidden" : ""}`}
                 >
                   {entry.name}
                 </span>
