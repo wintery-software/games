@@ -1,4 +1,5 @@
 import data from './games.json'
+import type { ButtonIcon } from './icons'
 
 // The Flash games, as games.json lists them (games.schema.json says what it may hold; test/flash.test.ts checks
 // it): each the original SWF (public/flash/<id>.swf) played in Ruffle (ruffle.ts) at /flash/<id>/, its tile's
@@ -28,8 +29,8 @@ export const KEYS: Record<string, Key> = Object.fromEntries(
 
 export type Way = 'up' | 'right' | 'down' | 'left'
 
-/** A button on the phone's pad: the key it holds down while pressed, its name and its icon (icons.ts). */
-export type PadButton = { key: string; label: string; icon: string }
+/** A button on the phone's pad: the key it holds down while pressed, its name, and what it does, which gives its icon (icons.ts). */
+export type PadButton = { key: string; label: string; icon: ButtonIcon }
 
 export type Game = {
   /** Its address (/flash/<id>/), its SWF and its tile's picture. */

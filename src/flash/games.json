@@ -7,7 +7,7 @@
       "width": 500,
       "height": 600,
       "stick": { "ways": 4, "up": "ArrowUp", "right": "ArrowRight", "down": "ArrowDown", "left": "ArrowLeft" },
-      "buttons": [{ "key": "Space", "label": "重新开始", "icon": "Repeat" }]
+      "buttons": [{ "key": "Space", "label": "重新开始", "icon": "restart" }]
     },
     {
       "id": "super-metal-armor",
@@ -16,9 +16,9 @@
       "height": 384,
       "stick": { "ways": 8, "up": "ArrowUp", "right": "ArrowRight", "down": "ArrowDown", "left": "ArrowLeft" },
       "buttons": [
-        { "key": "KeyC", "label": "选择道具", "icon": "ArrowDataTransferHorizontal" },
-        { "key": "KeyX", "label": "使用道具", "icon": "Backpack03" },
-        { "key": "KeyZ", "label": "射击", "icon": "Fire03" }
+        { "key": "KeyC", "label": "选择道具", "icon": "switch" },
+        { "key": "KeyX", "label": "使用道具", "icon": "item" },
+        { "key": "KeyZ", "label": "射击", "icon": "fire" }
       ]
     }
   ]

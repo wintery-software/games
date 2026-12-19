@@ -80,12 +80,17 @@
                   "minLength": 1
                 },
                 "icon": {
-                  "description": "Hugeicons 图标名，不带 Icon 后缀（见 src/flash/icons.ts）",
+                  "description": "按钮的作用，决定它的图标（见 src/flash/icons.ts）：fire 射击、item 道具、switch 切换、restart 重新开始、jump 跳、bomb 炸弹、pause 暂停、confirm 确定、cancel 取消",
                   "enum": [
-                    "ArrowDataTransferHorizontal",
-                    "Backpack03",
-                    "Fire03",
-                    "Repeat"
+                    "fire",
+                    "item",
+                    "switch",
+                    "restart",
+                    "jump",
+                    "bomb",
+                    "pause",
+                    "confirm",
+                    "cancel"
                   ]
                 }
               },
