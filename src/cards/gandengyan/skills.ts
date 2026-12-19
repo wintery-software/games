@@ -1,28 +1,31 @@
 // The skill cards shuffled into gan deng yan's deck (game.ts), each nothing but data: what it does is written in
-// the parts of ability.ts, which the table carries out and its text is written from. A spell (技能) does
-// its thing once and is gone; a minion (召唤物) stays in front of its player till its health runs out, with what it
-// does while it stands, or as it goes (遗言); a secret (陷阱) lies face down in front of its
-// player till what it waits for happens.
+// the parts of ability.ts, which the table carries out and its text is written from. A spell (法术) does its thing
+// once and is gone; a minion (召唤物) stays in front of its player till its health runs out, with what it does while
+// it stands, or as it goes (遗言); a secret (陷阱) lies face down in front of its player till what it waits for
+// happens.
 //
-// Each costs energy (能量) to cast: a player gains one for each play they make and one for each card they draw. The better a card, the more
-// it costs, and the rarer it is in the deck.
+// Each costs energy (能量) to use: a player gains one for each play they make and one for each card they draw. The
+// better a card, the more it costs, and the rarer it is in the deck.
 //
-// The words a card's text uses, each for one thing only:
-// - 扑克牌, 技能牌; 手牌 is both. 出牌: a play of playing cards (一手牌). 领出 leads, 跟牌 follows, 不出 passes.
+// The words a card's text uses, each for one thing only, as a card game's rules are written:
+// - 扑克牌 and 技能牌 (法术, 召唤物 and 陷阱); 手牌 is both. 使用: a 技能牌 played from the hand. 对某名玩家使用: a
+//   法术 aimed at that one player.
+// - 出牌: to play out playing cards (打出), one play (所出的牌, 打出的牌) at a time. 领出 leads, 跟牌 follows, and
+//   选择不出 passes (the button's 不出); a turn missed (跳过回合) is no pass.
 // - 牌型: 单张, 对子, 顺子, 连对, 炸弹. 张数: how many cards a play holds; 单数 / 双数 of it.
-// - 大小: 3 lowest, then up to K, A, and 2 highest. 小一级 / 大一级: the next lower or higher. 最小的: by 大小.
-// - 最大牌: a play's highest card by 大小. 点数: its 最大牌's number, A 1, J 11, Q 12, K 13, 2 2; 奇数 / 偶数 and
-//   质数 / 合数 of it (1 is neither).
-// - A player's 牌型, 张数, 最大牌 and 点数, with nothing more said, are those of the play they have just made.
-// - 回合: one player's turn, in four steps, each written so: 回合开始前, 摸牌阶段 (a player draws 1 for each time
-//   they 不出 since their last turn), 出牌阶段 (they 出牌 or 不出), 回合结束后. Nothing happens between turns, so a
-//   card acts in one of these steps, or as something is done (…时). 下回合: the player's next turn.
-// - 出牌者: whoever made the play a text speaks of. 无人跟: all the others 不出 after it, and its player leads again.
-//   (轮, 本轮赢家, 过牌 are not written.)
-// - 下家, 上家, 任一对手 (whichever other player does what the text says), 所有对手 (each other player), 你;
-//   其 for the player a text has named. 对手 is never written alone.
+// - 大小: 3 lowest, then up to K, A, and 2 highest. 大一级 / 小一级: the next higher or lower. 最小的: by 大小.
+// - 点数: a play's highest card by 大小, as a number: A 1, J 11, Q 12, K 13, 2 2; 奇数 / 偶数 and 质数 / 合数 of
+//   it (1 is neither). Written of the cards just played: 打出的牌点数为奇数.
+// - 回合: one player's turn, in four steps, each written so: 回合开始时, 摸牌阶段 (a player draws 1 for each time they
+//   选择不出 since their last turn), 出牌阶段 (they 出牌 or 选择不出), 回合结束时. Nothing happens between turns, so
+//   a card acts in one of these steps, or as something is done (当…时). 下个回合, 下个摸牌阶段: the player's next.
+// - 轮: from a 领出 till all the others 选择不出 after a play; that play's player is the 轮's 赢家 (赢得一轮), and
+//   leads the next.
+// - 下家, 上家 (in the order of play as it is now), 一名对手 (whichever other player does what the text says), 所有对手,
+//   所有玩家, 你; 其 for the player the text has named. 对手 is never written alone. A text speaks as 你: what
+//   another does, it 令s them do.
 
-import { abilityText, type Ability } from './ability'
+import { abilityText, ALL_RULES, type Ability, type Verb } from './ability'
 import type { Vfx } from './vfx'
 
 export type SkillKind = 'spell' | 'minion' | 'secret'
@@ -87,10 +90,10 @@ export type SkillCard = Ability & {
 /** A card with its text, written from what it does. */
 export type SkillInfo = SkillCard & { text: string }
 
-export const SKILL_KIND_NAME: Record<SkillKind, string> = { spell: '技能', minion: '召唤物', secret: '陷阱' }
+export const SKILL_KIND_NAME: Record<SkillKind, string> = { spell: '法术', minion: '召唤物', secret: '陷阱' }
 export const RARITY_NAME: Record<Rarity, string> = { common: '普通', rare: '稀有', epic: '史诗', legendary: '传说' }
 
-/** The words a card's text may open with, for what a minion does as it goes (遗言): printed in bold. */
+/** The words a card's text may open with (遗言：), for what a minion does as it goes: printed in bold. */
 export const KEYWORDS = ['遗言'] as const
 
 /** The values a card's text tests a play for (which 牌型, which 点数 or 张数, which way round): printed in bold. */
@@ -146,7 +149,13 @@ const CARDS: Record<SkillKey, SkillCard> = {
   allParadox: { kind: 'spell', name: '天地大同', cost: 6, rarity: 'legendary', copies: 1, timing: 'cast', verb: 'allRules', who: 'allPlayers', n: 1, isLasting: true, vfx: { kind: 'paradox', colour: '#f8fafc', power: 3, story: 'A jewelled book riffles, the four marks flashing from its pages; it falls in into one star that parts into four, which fly up one after another, each leaving its rule.' } },
 }
 
-export const SKILLS = Object.fromEntries(Object.entries(CARDS).map(([k, c]) => [k, { ...c, text: abilityText(c) }])) as Record<SkillKey, SkillInfo>
+/** A card's text, in a set of cards: 所有悖论 (allRules) names the cards whose rules it puts in force (as game.ts does). */
+export function textOf(card: Ability, set: Partial<Record<SkillKey, SkillCard>>) {
+  const rules = (Object.values(set) as SkillCard[]).filter((c) => c.isLasting && (ALL_RULES as readonly Verb[]).includes(c.verb)).map((c) => c.name)
+  return abilityText(card, rules)
+}
+
+export const SKILLS = Object.fromEntries(Object.entries(CARDS).map(([k, c]) => [k, { ...c, text: textOf(c, CARDS) }])) as Record<SkillKey, SkillInfo>
 
 export const SKILL_KEYS = Object.keys(SKILLS) as SkillKey[]
 
@@ -164,12 +173,14 @@ const cardOf = ({ text: _, ...card }: SkillInfo): SkillCard => card
 
 /** A deal's cards with their text, as SKILLS has them; a card it lacks, as it stands now. */
 export function skillInfos(set: Partial<SkillSet> | undefined): Record<SkillKey, SkillInfo> {
-  return Object.fromEntries(SKILL_KEYS.map((k) => [k, set?.[k] ? { ...set[k], text: abilityText(set[k]) } : SKILLS[k]])) as Record<SkillKey, SkillInfo>
+  const cards = { ...SKILLS, ...set }
+  return Object.fromEntries(SKILL_KEYS.map((k) => [k, set?.[k] ? { ...set[k], text: textOf(set[k], cards) } : SKILLS[k]])) as Record<SkillKey, SkillInfo>
 }
 
 /** On a player's page: the cards as the deal shown plays them, put in SKILLS for all on the page that draws or names them. */
 export function showSkills(set: Partial<SkillSet>) {
-  for (const k of SKILL_KEYS) if (set[k]) SKILLS[k] = { ...set[k], text: abilityText(set[k]) }
+  const cards = { ...SKILLS, ...set }
+  for (const k of SKILL_KEYS) if (set[k]) SKILLS[k] = { ...set[k], text: textOf(set[k], cards) }
 }
 
 export const isSkillKey = (k: unknown): k is SkillKey => typeof k === 'string' && k in SKILLS

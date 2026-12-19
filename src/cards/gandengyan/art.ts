@@ -49,12 +49,12 @@ const TEXT_ROOM = 3 * TEXT_PX * TEXT_LEADING
 let textPx = TEXT_PX
 const textFont = (style: Piece['style']) => `${style === 'plain' ? 500 : 800} ${textPx}px ${FONT}`
 
-/** A card's text in pieces: the keyword it opens with (遗言), the terms (TERMS), and every other character alone. */
+/** A card's text in pieces: the keyword it opens with (遗言：), the terms (TERMS), and every other character alone. */
 function pieces(text: string): Piece[] {
   const out: Piece[] = []
-  const keyword = KEYWORDS.find((k) => text.startsWith(`${k} `))
+  const keyword = KEYWORDS.find((k) => text.startsWith(`${k}：`))
   if (keyword) {
-    out.push({ text: keyword, style: 'keyword' }, { text: '\u3000', style: 'plain' })
+    out.push({ text: keyword, style: 'keyword' }, { text: '：', style: 'plain' })
     text = text.slice(keyword.length + 1)
   }
   for (let i = 0; i < text.length; ) {
