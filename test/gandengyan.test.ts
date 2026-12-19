@@ -333,7 +333,7 @@ describe('the skill cards', () => {
     expect(frozen(both)).toEqual([false, true])
   })
 
-  test('强制转发 hands a card on; 急速冷冻 and 时光倒流 (two players) miss a turn; 时光倒流 turns the table', () => {
+  test('转发 hands a card on; 急速冷冻 and 时光倒流 (two players) miss a turn; 时光倒流 turns the table', () => {
     const t = tableOf(['5 shadowShift', '6', '3'])
     cast(t, 0, 'shadowShift')
     expect(t.hands[0]).toHaveLength(0)
