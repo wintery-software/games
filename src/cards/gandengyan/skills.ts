@@ -11,14 +11,16 @@
 // - 扑克牌 and 技能牌 (法术, 召唤物 and 陷阱); 手牌 is both. 使用: a 技能牌 played from the hand. 对某名玩家使用: a
 //   法术 aimed at that one player.
 // - 出牌: to play out playing cards (打出), one play (所出的牌, 打出的牌) at a time. 领出 leads, 跟牌 follows, and
-//   选择不出 passes (the button's 不出); a turn missed (跳过回合) is no pass.
+//   选择不出 passes (the button's 不出).
 // - 牌型: 单张, 对子, 顺子, 连对, 炸弹. 张数: how many cards a play holds; 单数 / 双数 of it.
 // - 大小: 3 lowest, then up to K, A, and 2 highest. 大一级 / 小一级: the next higher or lower. 最小的: by 大小.
 // - 点数: a play's highest card by 大小, as a number: A 1, J 11, Q 12, K 13, 2 2; 奇数 / 偶数 and 质数 / 合数 of
 //   it (1 is neither). Written of the cards just played: 打出的牌点数为奇数.
-// - 回合: one player's turn, in four steps, each written so: 回合开始时, 摸牌阶段 (a player draws 1 for each time they
-//   选择不出 since their last turn), 出牌阶段 (they 出牌 or 选择不出), 回合结束时. Nothing happens between turns, so
-//   a card acts in one of these steps, or as something is done (当…时). 下个回合, 下个摸牌阶段: the player's next.
+// - 回合: one player's turn, told only by its two 阶段 and what comes before and after them: 摸牌阶段前, 摸牌阶段
+//   (a player draws 1 for each time they 选择不出 since their last turn), 出牌阶段 (they 出牌 or 选择不出), 出牌阶段后.
+//   Nothing happens between turns, so a card acts at one of these, or as something is done (当…时). 下个摸牌阶段,
+//   下个出牌阶段: the player's next; 跳过出牌阶段 misses only that 阶段 (the player still draws), and is no pass.
+//   本出牌阶段: the one under way. A rule lasting 直到你的下个摸牌阶段前 ends as your next turn comes.
 // - 轮: from a 领出 till all the others 选择不出 after a play; that play's player is the 轮's 赢家 (赢得一轮), and
 //   leads the next.
 // - 下家, 上家 (in the order of play as it is now), 一名对手 (whichever other player does what the text says), 所有对手,
@@ -120,11 +122,11 @@ const CARDS: Record<SkillKey, SkillCard> = {
   ironGuard: { kind: 'minion', name: '铁壁守卫', cost: 3, rarity: 'common', copies: 2, hp: 3, timing: 'always', verb: 'guard', who: 'you', n: 1, vfx: { kind: 'light', colour: '#cbd5e1', power: 1, story: 'A shield shimmers up before it as it takes a strike meant for another.' } },
   stalker: { kind: 'minion', name: '传销组织', cost: 3, rarity: 'rare', copies: 2, hp: 2, timing: 'when', condition: { who: 'next', test: 'pass' }, verb: 'draw', who: 'them', n: 1, vfx: { kind: 'shadow', colour: '#f87171', power: 1, story: 'As the next player passes, claws slash out of the dark at them; a card follows the slash into their hand.' } },
   echoGolem: { kind: 'minion', name: '回声魔像', cost: 2, rarity: 'common', copies: 2, hp: 2, timing: 'when', condition: { who: 'you', test: 'pair' }, verb: 'draw', who: 'next', n: 1, vfx: { kind: 'light', colour: '#fbbf24', power: 1, story: 'The pair rings out in echoing copies; the echo carries a card from the deck to the next player.' } },
-  scavenger: { kind: 'minion', name: '清道夫', cost: 3, rarity: 'rare', copies: 2, hp: 2, timing: 'turnEnd', verb: 'discardLowest', who: 'you', n: 1, vfx: { kind: 'fire', colour: '#f97316', power: 1, story: 'As its player\'s turn ends their lowest card catches fire where it is in the hand and goes to ash.' } },
+  scavenger: { kind: 'minion', name: '清道夫', cost: 3, rarity: 'rare', copies: 2, hp: 2, timing: 'afterPlay', verb: 'discardLowest', who: 'you', n: 1, vfx: { kind: 'fire', colour: '#f97316', power: 1, story: 'As its player\'s turn ends their lowest card catches fire where it is in the hand and goes to ash.' } },
   shadowWalker: { kind: 'minion', name: '幽影行者', cost: 4, rarity: 'rare', copies: 2, hp: 2, timing: 'when', condition: { who: 'you', test: 'pass' }, verb: 'noDraw', who: 'you', n: 1, vfx: { kind: 'shadow', colour: '#64748b', power: 1, story: 'When its player does not play their seat fades into mist, and in their next draw step the card drawn passes them by.' } },
   selfDestructMech: { kind: 'minion', name: '自爆卡车', cost: 2, rarity: 'rare', copies: 2, hp: 1, timing: 'lastWords', verb: 'damage', who: 'allPlayers', n: 1, vfx: { kind: 'fire', colour: '#f59e0b', power: 3, story: 'Its countdown flashes red; the blast rolls over the table and strikes every minion.' } },
   cursedPuppet: { kind: 'minion', name: '诅咒傀儡', cost: 2, rarity: 'common', copies: 2, hp: 2, timing: 'lastWords', verb: 'give', who: 'next', n: 1, vfx: { kind: 'curse', colour: '#a3a3a3', power: 1, story: 'Its strings snap; one jerks a card from its player\'s hand into the next player\'s.' } },
-  abyssLord: { kind: 'minion', name: '深渊领主', cost: 7, rarity: 'legendary', copies: 1, hp: 4, timing: 'turnStart', verb: 'draw', who: 'allOpponents', n: 1, vfx: { kind: 'fire', colour: '#b91c1c', power: 2, story: 'As its player\'s turn starts hellfire rises round it; a burning card falls from the deck to each opponent.', summon: 'abyssLord' } },
+  abyssLord: { kind: 'minion', name: '深渊领主', cost: 7, rarity: 'legendary', copies: 1, hp: 4, timing: 'beforeDraw', verb: 'draw', who: 'allOpponents', n: 1, vfx: { kind: 'fire', colour: '#b91c1c', power: 2, story: 'As its player\'s turn starts hellfire rises round it; a burning card falls from the deck to each opponent.', summon: 'abyssLord' } },
 
   snipe: { kind: 'secret', name: '致命狙击', cost: 2, rarity: 'common', copies: 2, timing: 'when', condition: { who: 'next', test: 'single' }, verb: 'draw', who: 'them', n: 2, vfx: { kind: 'light', colour: '#ef4444', power: 1, story: 'A red sight settles on the single played; a shot, and two cards fly to its player.' } },
   oddCurse: { kind: 'secret', name: '奇数诅咒', cost: 1, rarity: 'common', copies: 2, timing: 'when', condition: { who: 'next', test: 'odd' }, verb: 'draw', who: 'them', n: 1, vfx: { kind: 'curse', colour: '#a3e635', power: 1, story: 'A green sigil flares under the player; a chain pulls a card to them.' } },

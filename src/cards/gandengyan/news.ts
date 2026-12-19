@@ -46,7 +46,7 @@ export function newsOf(was: Snap | null, e: TableEvent): News[] {
       const to = now.skips.findIndex((k, s) => k > (was.skips[s] ?? 0))
       if (to >= 0) {
         const turns = now.skips[to] - (was.skips[to] ?? 0)
-        return [{ seat: to, text: turns > 1 ? `跳过 ${turns} 个回合` : '跳过下个回合', tone: 'loss' }]
+        return [{ seat: to, text: turns > 1 ? `跳过 ${turns} 个出牌阶段` : '跳过出牌阶段', tone: 'loss' }]
       }
       if (n.skill && SKILLS[n.skill].verb === 'reverse') return [{ seat: n.seat, text: '出牌顺序反转', tone: 'gain' }]
       return []

@@ -3,8 +3,8 @@
 // parts, never a card, so a new card is a new line of data. A new kind of effect is a new verb here, done by the
 // table for every card that names it. The card's text is written from its parts, in the terms of skills.ts.
 
-/** When it acts: as it is cast (a spell), before its player's turn or after it, as it dies (遗言), when its condition holds, or all the while it stands. */
-export type Timing = 'cast' | 'turnStart' | 'turnEnd' | 'lastWords' | 'when' | 'always'
+/** When it acts: as it is cast (a spell), before its player's 摸牌阶段 or after their 出牌阶段, as it dies (遗言), when its condition holds, or all the while it stands. */
+export type Timing = 'cast' | 'beforeDraw' | 'afterPlay' | 'lastWords' | 'when' | 'always'
 
 /** Whom: 下家, 上家, 一名对手 (in a condition), 所有对手, 所有玩家, 你, 其 (the player the condition named). */
 export type Who = 'next' | 'prev' | 'anyOpponent' | 'allOpponents' | 'allPlayers' | 'you' | 'them'
@@ -68,7 +68,7 @@ export const isAimed = (a: Pick<Ability, 'timing' | 'who'>) => a.timing === 'cas
 // The parts in words, in the terms of skills.ts. Every text speaks as the card's player (你): what they do has no
 // subject (摸 2 张牌 is 你摸), what another does is made to happen (令下家摸 2 张牌).
 
-export const TIMING_NAME: Record<Timing, string> = { cast: '使用时', turnStart: '你的回合开始时', turnEnd: '你的回合结束时', lastWords: '遗言', when: '条件满足时', always: '持续' }
+export const TIMING_NAME: Record<Timing, string> = { cast: '使用时', beforeDraw: '你的摸牌阶段前', afterPlay: '你的出牌阶段后', lastWords: '遗言', when: '条件满足时', always: '持续' }
 
 export const WHO_NAME: Record<Who, string> = { next: '下家', prev: '上家', anyOpponent: '一名对手', allOpponents: '所有对手', allPlayers: '所有玩家', you: '你', them: '其' }
 
@@ -84,7 +84,7 @@ export const TEST_NAME: Record<Test, string> = {
 export const PLAY_TESTS: ReadonlySet<Test> = new Set<Test>(['single', 'pair', 'straight', 'pairs', 'bomb', 'run', 'odd', 'even', 'prime', 'composite', 'royal', 'oddCount', 'evenCount', 'lastOne'])
 
 export const VERB_NAME: Record<Verb, string> = {
-  draw: '摸牌', discardLowest: '弃置最小的扑克牌', skip: '跳过回合', give: '交出随机手牌', damage: '对召唤物造成伤害', destroy: '消灭召唤物',
+  draw: '摸牌', discardLowest: '弃置最小的扑克牌', skip: '跳过出牌阶段', give: '交出随机手牌', damage: '对召唤物造成伤害', destroy: '消灭召唤物',
   removeTraps: '移除陷阱', swapHands: '交换手牌', noDraw: '跳过摸牌阶段', reverse: '出牌顺序反转', passHands: '手牌交给下家',
   leeway: '跟牌只需更大', swapParity: '奇偶互换', swapCount: '单双互换', invertOrder: '跟牌须小一级', winnerDraws: '仅赢家摸牌', allRules: '所有悖论',
   guard: '优先承受伤害', cancelPlay: '出牌无效', reflect: '反转技能牌',
@@ -98,8 +98,8 @@ export function conditionText(c: Condition) {
 /** Whom a card makes do something, and the word that does it for each of many: 下家, 所有对手各. */
 const made = (who: Who) => `令${WHO_NAME[who]}${who === 'allOpponents' || who === 'allPlayers' ? '各' : ''}`
 
-/** How many of their turns. */
-const turns = (n: number) => (n > 1 ? `接下来的 ${n} 个回合` : '下个回合')
+/** How many of their 出牌阶段. */
+const turns = (n: number) => (n > 1 ? `接下来的 ${n} 个出牌阶段` : '下个出牌阶段')
 
 /**
  * What it does, in words (without the closing stop). `rules`: the names of the cards whose rules 所有悖论 (allRules)
@@ -130,7 +130,7 @@ export function effectText(a: Pick<Ability, 'verb' | 'who' | 'n'>, rules: readon
     case 'noDraw':
       return isYou ? '跳过你的下个摸牌阶段' : `${made(who)}跳过其下个摸牌阶段`
     case 'reverse':
-      return '直到你的下个回合开始，出牌顺序反转。若为两人对局，改为令下家跳过其下个回合'
+      return '直到你的下个摸牌阶段前，出牌顺序反转。若为两人对局，改为令下家跳过其下个出牌阶段'
     case 'passHands':
       return '令所有玩家将手牌交给各自的下家'
     case 'leeway':
@@ -160,11 +160,11 @@ export function abilityText(a: Ability, rules: readonly string[] = []) {
   switch (a.timing) {
     case 'cast':
       if (!isRule(a.verb)) return `${effect}。`
-      return a.isLasting ? `直到你的下个回合开始，${effect}。` : `本回合，${effect}。`
-    case 'turnStart':
-      return `你的回合开始时，${effect}。`
-    case 'turnEnd':
-      return `你的回合结束时，${effect}。`
+      return a.isLasting ? `直到你的下个摸牌阶段前，${effect}。` : `本出牌阶段，${effect}。`
+    case 'beforeDraw':
+      return `你的摸牌阶段前，${effect}。`
+    case 'afterPlay':
+      return `你的出牌阶段后，${effect}。`
     case 'lastWords':
       return `遗言：${effect}。`
     case 'always':
