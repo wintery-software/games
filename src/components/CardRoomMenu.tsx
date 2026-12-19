@@ -1,15 +1,15 @@
 import ConsoleMenu, { type Entry } from '@/components/ConsoleMenu'
+import { CASINO_TILE } from '@/components/ui'
+import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 
 // The card room: its games, each with its own scene behind it.
-
-const CASINO = 'bg-[radial-gradient(120%_100%_at_50%_25%,#16684a,#082b1f)]'
 
 const GAMES: Entry[] = [
   {
     id: 'blackjack',
     name: '21点',
     art: 'blackjack',
-    tile: CASINO,
+    tile: CASINO_TILE,
     scene: 'blackjack',
     note: '六副牌 · 庄家 17 点停牌 · Blackjack 赔 3 比 2',
     start: { label: '入座', href: '/cards/blackjack/' },
@@ -19,11 +19,26 @@ const GAMES: Entry[] = [
     id: 'doudizhu',
     name: '斗地主',
     art: 'doudizhu',
-    tile: CASINO,
+    tile: CASINO_TILE,
     scene: 'doudizhu',
     note: '三人 · 叫分 · 炸弹与春天翻倍',
     start: { label: '入座', href: '/cards/doudizhu/' },
     activities: [{ href: '/cards/doudizhu/', title: '斗地主', art: 'doudizhu' }],
+  },
+  {
+    id: 'gandengyan',
+    name: '干瞪眼',
+    art: 'gandengyan',
+    tile: CASINO_TILE,
+    // (Its own film is still to be shot: till then, the square table's.)
+    scene: 'doudizhu',
+    note: '二至四人 · 两副牌 · 技能牌、召唤物与奥秘',
+    start: { label: '入座', href: '/cards/gandengyan/' },
+    activities: [
+      { href: '/cards/gandengyan/', title: '干瞪眼', art: 'gandengyan' },
+      // On the dev server: the skill cards' manager.
+      ...(DEV_PANEL_ENABLED ? [{ href: '/cards/gandengyan/manager/', title: '卡牌管理器', art: 'gandengyan' as const }] : []),
+    ],
   },
 ]
 

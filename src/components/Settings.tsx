@@ -7,7 +7,7 @@ import Rename from '@/components/Rename'
 import { useScene } from '@/components/Scenes'
 import { useNav } from '@/components/useNav'
 import { useSettings } from '@/components/useSettings'
-import type { Look } from '@/game/settings'
+import type { Look } from '@/shared/settings'
 
 // The settings screen, from the button at the end of every menu's bar (Bar.tsx): the look of the controls, the
 // sound, and the account. The games' own menus keep the sound and the account too (GameBase.tsx), for use

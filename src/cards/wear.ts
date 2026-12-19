@@ -12,7 +12,7 @@
 import * as THREE from 'three'
 
 import { canvas } from './art'
-import { seeded } from './deck'
+import { seeded } from '@/shared/random'
 
 type G = CanvasRenderingContext2D
 

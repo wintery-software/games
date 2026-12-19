@@ -1,4 +1,4 @@
-// The settings files (src/settings, see src/game/tunable.ts): their schemas say exactly what the code's knobs
+// The settings files (src/settings, see src/shared/tunable.ts): their schemas say exactly what the code's knobs
 // do, every file keeps to its schema, and the schemas refuse anything else. `npm run build` runs this first:
 // a fault here fails the build. After changing a knob, write the schemas again with
 // `UPDATE_SETTINGS_SCHEMAS=1 npx vitest run test/settings.test.ts`.
@@ -10,15 +10,17 @@ import { join } from 'node:path'
 
 import { afterEach, describe, expect, test } from 'vitest'
 
-import { cardsTuning } from '@/cards/tuning'
-import { ddzTuning } from '@/cards/ddzTuning'
-import { RENDERING_KEYS, RIG_KEYS, renderingTuning } from '@/game/rendering'
-import { billiardsTuning } from '@/game/tuning'
-import { type Knob, type Tunable, schemaFor, tunable } from '@/game/tunable'
+import { blackjackTuning } from '@/cards/blackjack/tuning'
+import { doudizhuTuning } from '@/cards/doudizhu/tuning'
+import { anycubeTuning } from '@/puzzles/anycube/tuning'
+import { gandengyanTuning } from '@/cards/gandengyan/tuning'
+import { RENDERING_KEYS, RIG_KEYS, renderingTuning } from '@/shared/rendering'
+import { billiardsTuning } from '@/billiards/tuning'
+import { type Knob, type Tunable, schemaFor, tunable } from '@/shared/tunable'
 import { SETTINGS_DIR, checkSettings, settings, settingsAjv } from '../scripts/settings.mjs'
 
-const ALL: Tunable[] = [renderingTuning, billiardsTuning, cardsTuning, ddzTuning]
-const GAMES: Tunable[] = [billiardsTuning, cardsTuning, ddzTuning]
+const ALL: Tunable[] = [renderingTuning, billiardsTuning, blackjackTuning, doudizhuTuning, anycubeTuning, gandengyanTuning]
+const GAMES: Tunable[] = [billiardsTuning, blackjackTuning, doudizhuTuning, anycubeTuning, gandengyanTuning]
 const read = (dir: string, file: string) => JSON.parse(readFileSync(join(dir, file), 'utf8'))
 const validator = (t: Tunable) => settingsAjv().compile(read(SETTINGS_DIR, `${t.name}.schema.json`))
 const full = (t: Tunable) => ({ $schema: `./${t.name}.schema.json`, ...t.defaults })
@@ -81,14 +83,14 @@ describe('the files', () => {
 })
 
 describe('the schemas refuse', () => {
-  const t = cardsTuning
+  const t = blackjackTuning
   const ok = full(t)
   const knob = t.knobs.fov
 
   test('every setting at its default, and an empty file, as they are', () => {
     const validate = validator(t)
     expect(validate(ok), JSON.stringify(validate.errors)).toBe(true)
-    expect(validate({ $schema: './cards.schema.json' })).toBe(true)
+    expect(validate({ $schema: './blackjack.schema.json' })).toBe(true)
   })
 
   test.each([
@@ -151,11 +153,11 @@ describe('the build and the dev server', () => {
   test('the build fails on a file that does not keep to its schema, on one that is not JSON, and on one with no schema', () => {
     const d = copy()
     expect(() => checkSettings(d)).not.toThrow()
-    writeFileSync(join(d, 'cards.json'), JSON.stringify({ $schema: './cards.schema.json', fov: 999 }))
-    expect(() => checkSettings(d)).toThrow(/cards\.json.*fov/s)
-    writeFileSync(join(d, 'cards.json'), '{ "$schema": ')
-    expect(() => checkSettings(d)).toThrow(/cards\.json is not JSON/)
-    writeFileSync(join(d, 'cards.json'), JSON.stringify({ $schema: './cards.schema.json' }))
+    writeFileSync(join(d, 'blackjack.json'), JSON.stringify({ $schema: './blackjack.schema.json', fov: 999 }))
+    expect(() => checkSettings(d)).toThrow(/blackjack\.json.*fov/s)
+    writeFileSync(join(d, 'blackjack.json'), '{ "$schema": ')
+    expect(() => checkSettings(d)).toThrow(/blackjack\.json is not JSON/)
+    writeFileSync(join(d, 'blackjack.json'), JSON.stringify({ $schema: './blackjack.schema.json' }))
     writeFileSync(join(d, 'extra.json'), '{}')
     expect(() => checkSettings(d)).toThrow(/extra\.json has no readable schema/)
   })
@@ -164,7 +166,8 @@ describe('the build and the dev server', () => {
   const post = (d: string, name: string, body: string, method = 'POST') =>
     new Promise<{ status: number; text: string }>((done) => {
       let handler: (req: unknown, res: unknown) => void = () => {}
-      settings(d).configureServer({ middlewares: { use: (_: string, fn: typeof handler) => (handler = fn) } })
+      // (The settings' own: the plugin's other is the card manager's, scripts/cards.mjs.)
+      settings(d).configureServer({ middlewares: { use: (path: string, fn: typeof handler) => path === '/api/settings/' && (handler = fn) } })
       const req = Object.assign(new EventEmitter(), { url: `/${name}`, method, setEncoding: () => {} })
       const res = {
         statusCode: 200,
@@ -178,16 +181,16 @@ describe('the build and the dev server', () => {
 
   test('the panel’s save writes the file, and only one that keeps to its schema', async () => {
     const d = copy()
-    const good = { $schema: './cards.schema.json', fov: 42 }
-    expect((await post(d, 'cards', JSON.stringify(good))).status).toBe(204)
-    expect(read(d, 'cards.json')).toEqual(good)
-    const before = readFileSync(join(d, 'cards.json'), 'utf8')
-    expect((await post(d, 'cards', JSON.stringify({ ...good, fov: 999 }))).status).toBe(400)
-    expect((await post(d, 'cards', JSON.stringify({ ...good, brightness: 1 }))).status).toBe(400)
-    expect((await post(d, 'cards', 'not json')).status).toBe(400)
+    const good = { $schema: './blackjack.schema.json', fov: 42 }
+    expect((await post(d, 'blackjack', JSON.stringify(good))).status).toBe(204)
+    expect(read(d, 'blackjack.json')).toEqual(good)
+    const before = readFileSync(join(d, 'blackjack.json'), 'utf8')
+    expect((await post(d, 'blackjack', JSON.stringify({ ...good, fov: 999 }))).status).toBe(400)
+    expect((await post(d, 'blackjack', JSON.stringify({ ...good, brightness: 1 }))).status).toBe(400)
+    expect((await post(d, 'blackjack', 'not json')).status).toBe(400)
     expect((await post(d, '../package', '{}')).status).toBe(404)
     expect((await post(d, 'nothing', '{}')).status).toBe(404)
-    expect((await post(d, 'cards', JSON.stringify(good), 'GET')).status).toBe(405)
-    expect(readFileSync(join(d, 'cards.json'), 'utf8')).toBe(before)
+    expect((await post(d, 'blackjack', JSON.stringify(good), 'GET')).status).toBe(405)
+    expect(readFileSync(join(d, 'blackjack.json'), 'utf8')).toBe(before)
   })
 })

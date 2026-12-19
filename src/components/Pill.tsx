@@ -36,3 +36,17 @@ export function PillPlace({ children }: { children: ReactNode }) {
     </span>
   )
 }
+
+/** A place as wide as the widest of `widest` (laid out unseen under it), whatever it holds, or nothing. */
+export function Kept({ widest, children }: { widest: string[]; children: ReactNode }) {
+  return (
+    <span className="grid justify-items-center [&>*]:col-start-1 [&>*]:row-start-1">
+      {widest.map((w) => (
+        <span key={w} className="invisible" aria-hidden>
+          {w}
+        </span>
+      ))}
+      {children}
+    </span>
+  )
+}

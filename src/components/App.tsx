@@ -6,6 +6,7 @@ import { artReady } from '@/components/art'
 import { Front, TopBar } from '@/components/Bar'
 import BilliardsMenu from '@/components/BilliardsMenu'
 import CardRoomMenu from '@/components/CardRoomMenu'
+import PuzzlesMenu from '@/components/PuzzlesMenu'
 import Console from '@/components/Console'
 import { go, held, onGo, screenOf, SCREENS, type Cover } from '@/components/nav'
 import { preloadAll } from '@/components/preload'
@@ -13,6 +14,7 @@ import { Scenes, SceneSet, type SceneWish } from '@/components/Scenes'
 import Settings from '@/components/Settings'
 import SignIn from '@/components/SignIn'
 import { uiSound } from '@/components/uiSound'
+import WorldLineToaster from '@/components/WorldLineToaster'
 import { booted, fontsReady } from '@/layouts/boot'
 
 // Every page of the site is this: the screen for the address, changed in place when the address
@@ -33,8 +35,17 @@ import { booted, fontsReady } from '@/layouts/boot'
 
 const GAMES = {
   '/billiards/eight-ball/': () => import('@/components/EightBall'),
-  '/cards/blackjack/': () => import('@/components/BlackjackOnline'),
-  '/cards/doudizhu/': () => import('@/components/DouDizhu'),
+  '/cards/blackjack/': () => import('@/components/Blackjack'),
+  '/cards/doudizhu/': () => import('@/components/Doudizhu'),
+  '/puzzles/anycube/mirage/': () => import('@/components/AnycubeMirage'),
+  '/puzzles/anycube/': () => import('@/components/Anycube'),
+  '/puzzles/anycube/random/': () => import('@/components/AnycubeRandom'),
+  '/cards/gandengyan/': () => import('@/components/Gandengyan'),
+  '/puzzles/anycube/workshop/': () => import('@/components/AnycubeWorkshop'),
+  '/puzzles/anycube/workshop/edit/': () => import('@/components/AnycubeWorkshopEditor'),
+  '/puzzles/anycube/workshop/play/': () => import('@/components/AnycubeWorkshopPlay'),
+  '/puzzles/anycube/workshop/edit/play/': () => import('@/components/AnycubeWorkshopPlay'),
+  '/puzzles/anycube/workshop/edit/publish/': () => import('@/components/AnycubeWorkshopPublish'),
 }
 
 const VIEWS: Record<string, ComponentType> = {
@@ -42,9 +53,20 @@ const VIEWS: Record<string, ComponentType> = {
   '/billiards/': BilliardsMenu,
   '/cards/': CardRoomMenu,
   '/settings/': Settings,
+  '/puzzles/': PuzzlesMenu,
   '/billiards/eight-ball/': lazy(GAMES['/billiards/eight-ball/']),
   '/cards/blackjack/': lazy(GAMES['/cards/blackjack/']),
   '/cards/doudizhu/': lazy(GAMES['/cards/doudizhu/']),
+  '/puzzles/anycube/mirage/': lazy(GAMES['/puzzles/anycube/mirage/']),
+  '/puzzles/anycube/': lazy(GAMES['/puzzles/anycube/']),
+  '/puzzles/anycube/random/': lazy(GAMES['/puzzles/anycube/random/']),
+  '/cards/gandengyan/': lazy(GAMES['/cards/gandengyan/']),
+  '/cards/gandengyan/manager/': lazy(() => import('@/components/CardManager')),
+  '/puzzles/anycube/workshop/': lazy(GAMES['/puzzles/anycube/workshop/']),
+  '/puzzles/anycube/workshop/edit/': lazy(GAMES['/puzzles/anycube/workshop/edit/']),
+  '/puzzles/anycube/workshop/play/': lazy(GAMES['/puzzles/anycube/workshop/play/']),
+  '/puzzles/anycube/workshop/edit/play/': lazy(GAMES['/puzzles/anycube/workshop/edit/play/']),
+  '/puzzles/anycube/workshop/edit/publish/': lazy(GAMES['/puzzles/anycube/workshop/edit/publish/']),
 }
 
 type Shown = { key: number; url: string; cover?: Cover }
@@ -231,6 +253,8 @@ export default function App({ path }: { path: string }) {
     <TopBar path={frontPath}>
       {/* The menus' scenes, behind every screen (none plays under a game). */}
       {client && scenesOn && <Scenes shown={SCREENS[frontPath].game ? null : wish} onDrawn={() => scenesDrawn.current()} />}
+      {/* A random world line made aside: said on whatever screen is up. */}
+      {client && <WorldLineToaster />}
       <div className="grid">
         {shown.map((s) => {
           const p = pathOf(s.url)

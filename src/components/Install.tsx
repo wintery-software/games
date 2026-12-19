@@ -94,8 +94,9 @@ function stepsFor(way: Exclude<Way, 'ask'>, safari: number): Steps {
   }
 }
 
-/** Set once the steps have shown by themselves, so they do not again. */
-const TOLD = 'install-told'
+/** Set once the steps have shown by themselves, so they do not again. `install-told` was its name before. */
+const TOLD_KEY = 'games:install-told'
+const told = () => localStorage.getItem(TOLD_KEY) ?? localStorage.getItem('install-told')
 
 export default function Install() {
   const [here, setHere] = useState<ReturnType<typeof wayHere>>(null)
@@ -116,11 +117,11 @@ export default function Install() {
 
   // On an iPhone or iPad, the steps once, a moment after the screen has come up (the loading screen gone, layouts/boot.ts).
   useEffect(() => {
-    if ((way !== 'iphone' && way !== 'ipad' && way !== 'chrome-ios') || localStorage.getItem(TOLD)) return
+    if ((way !== 'iphone' && way !== 'ipad' && way !== 'chrome-ios') || told()) return
     let t = 0
     const later = () => {
       t = window.setTimeout(() => {
-        localStorage.setItem(TOLD, '1')
+        localStorage.setItem(TOLD_KEY, '1')
         setOpen(true)
       }, 1500)
     }

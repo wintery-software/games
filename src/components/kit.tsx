@@ -6,6 +6,7 @@ import { Switch as GlassSwitch } from '@/components/liquid-glass/controls/Switch
 import { GlassActionButton as GlassActionButtonG } from '@/components/liquid-glass/glass-action-button'
 import * as GDialog from '@/components/liquid-glass/glass-dialog'
 import * as GDropdown from '@/components/liquid-glass/glass-dropdown-menu'
+import * as GGroup from '@/components/liquid-glass/glass-button-group'
 import { GlassInput as GlassInputG } from '@/components/liquid-glass/glass-input'
 import { followGlass as followGlassG } from '@/components/liquid-glass/glass-layer'
 import * as GMenu from '@/components/liquid-glass/glass-menu'
@@ -31,6 +32,8 @@ function either<C extends ElementType>(glass: C, plain: ElementType, name: strin
 
 export const GlassButton = either(G.GlassButton, P.GlassButton, 'GlassButton')
 export const GlassActionButton = either(GlassActionButtonG, P.GlassActionButton, 'GlassActionButton')
+export const GlassButtonGroup = either(GGroup.GlassButtonGroup, P.GlassButtonGroup, 'GlassButtonGroup')
+export const GlassButtonGroupItem = either(GGroup.GlassButtonGroupItem, P.GlassButtonGroupItem, 'GlassButtonGroupItem')
 export const GlassBadge = either(G.GlassBadge, P.GlassBadge, 'GlassBadge')
 export const GlassCard = either(G.GlassCard, P.GlassCard, 'GlassCard')
 export const GlassLens = either(G.GlassLens, P.GlassLens, 'GlassLens')
@@ -49,6 +52,9 @@ export const GlassMenuRadioItem = either(GMenu.GlassMenuRadioItem, P.GlassMenuRa
 export const GlassMenuGroup = either(GMenu.GlassMenuGroup, P.GlassMenuGroup, 'GlassMenuGroup')
 export const GlassMenuLabel = either(GMenu.GlassMenuLabel, P.GlassMenuLabel, 'GlassMenuLabel')
 export const GlassMenuSeparator = either(GMenu.GlassMenuSeparator, P.GlassMenuSeparator, 'GlassMenuSeparator')
+export const GlassMenuSub = either(GMenu.GlassMenuSub, P.GlassMenuSub, 'GlassMenuSub')
+export const GlassMenuSubTrigger = either(GMenu.GlassMenuSubTrigger, P.GlassMenuSubTrigger, 'GlassMenuSubTrigger')
+export const GlassMenuSubContent = either(GMenu.GlassMenuSubContent, P.GlassMenuSubContent, 'GlassMenuSubContent')
 
 export const GlassDropdownMenu = either(GDropdown.GlassDropdownMenu, P.GlassDropdownMenu, 'GlassDropdownMenu')
 export const GlassDropdownMenuTrigger = either(GDropdown.GlassDropdownMenuTrigger, P.GlassDropdownMenuTrigger, 'GlassDropdownMenuTrigger')
@@ -68,7 +74,29 @@ export const GlassDialogDescription = either(GDialog.GlassDialogDescription, P.G
 export const GlassDialogFooter = either(GDialog.GlassDialogFooter, P.GlassDialogFooter, 'GlassDialogFooter')
 export const GlassDialogClose = either(GDialog.GlassDialogClose, P.GlassDialogClose, 'GlassDialogClose')
 
-export const GlassToaster = either(GToast.GlassToaster, P.GlassToaster, 'GlassToaster')
+type ToastOptions = { duration?: number; description?: ReactNode; action?: { label: ReactNode; onAction: () => void } }
+
+/** A toaster of its own (the kit's `createToaster`), for a `GlassToaster` given it as `toaster`: its toasts show only there. */
+export type Toaster = ReturnType<typeof createToaster>
+
+let toasters = 0
+
+export function createToaster() {
+  const glass = GToast.createToaster()
+  const id = `toaster-${++toasters}`
+  const plain = P.toastOn(id)
+  return Object.assign((text: ReactNode, o: ToastOptions = {}) => (glassOn() ? glass(text, o) : plain(text, o)), {
+    error: (text: ReactNode, o: ToastOptions = {}) => (glassOn() ? glass.error(text, o) : plain.error(text, o)),
+    dismiss: (id?: string | number) => (glassOn() ? glass.dismiss(id as never) : plain.dismiss(id)),
+    glass,
+    id,
+  })
+}
+
+/** The toaster, the page's own or one made by `createToaster` (`toaster`). */
+export function GlassToaster({ toaster, ...props }: Omit<ComponentProps<typeof GToast.GlassToaster>, 'toaster'> & { toaster?: Toaster }) {
+  return useGlass() ? <GToast.GlassToaster toaster={toaster?.glass} {...props} /> : <P.GlassToaster toasterId={toaster?.id} {...props} />
+}
 export const GlassToast = either(GToast.GlassToast, P.GlassToast, 'GlassToast')
 export const GlassToastTitle = either(GToast.GlassToastTitle, P.GlassToastTitle, 'GlassToastTitle')
 

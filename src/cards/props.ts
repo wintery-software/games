@@ -8,11 +8,12 @@
 import * as THREE from 'three'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-import { MAHOGANY, MAHOGANY_STRIP, lifted, mahoganyTexture } from '@/game/surfaces'
+import { MAHOGANY, MAHOGANY_STRIP, lifted, mahoganyTexture } from '@/shared/surfaces'
 
-import { CHIPS, type Chip } from './blackjack'
+import { CHIPS, type Chip } from './chips'
 import { ARC_R, ARC_Z, CARD_H, CARD_W, CHIP_D, CHIP_T, FELT_X, FELT_Z0, FELT_Z1, SEATS, TABLE_CHORD, canvas, courtReady, courtsLoaded, paintLimitSign, paintBack, paintCarpet, paintChipEdge, paintChipFace, paintChipPrint, paintFace, paintFelt, PREMIUM, type Premium } from './art'
-import { JOKERS, RANKS, SUITS, seeded, type Card } from './deck'
+import { JOKERS, RANKS, SUITS, type Card } from './deck'
+import { seeded } from '@/shared/random'
 import { armrestWear, cardFinish, feltNap, leatherSurface, scuffs } from './wear'
 
 export const CARD_T = 0.32
@@ -184,6 +185,9 @@ export function backMaterial() {
 const LAYER_CARDS: Omit<Card, 'id'>[] = [...SUITS.flatMap((suit) => RANKS.map((rank) => ({ rank, suit }))), ...JOKERS]
 const BACK_LAYER = LAYER_CARDS.length
 
+/** A face that is no playing card's (a game's own cards): its painter, to fit a canvas of w × h px. */
+export type FacePainter = (g: CanvasRenderingContext2D, w: number, h: number) => void
+
 /**
  * Each card's face (and the back) as a layer of one array texture, for a deck drawn as one instanced mesh
  * (see FaceLayersMaterial). A layer is a face's own texture, made as faceMaterial's is (its canvas sent and
@@ -197,11 +201,15 @@ export class FaceLayers {
   /** Faces painted before their pictures had come (see the constructor). */
   private readonly early = new Set<number>()
   private disposed = false
+  /** A game's own faces, in the layers after the back's (see layerOfExtra). */
+  private readonly extra: FacePainter[]
 
-  constructor(gl: THREE.WebGLRenderer) {
+  /** `extraLoaded`: when the game's own faces' pictures have come, those already painted are painted again. */
+  constructor(gl: THREE.WebGLRenderer, extra: FacePainter[] = [], extraLoaded?: Promise<unknown>) {
     const [w, h] = CARD_PX
     this.gl = gl
-    const t = new THREE.DataArrayTexture(null, w, h, BACK_LAYER + 1)
+    this.extra = extra
+    const t = new THREE.DataArrayTexture(null, w, h, BACK_LAYER + 1 + extra.length)
     // As a canvas's texture (see texture): filtered, with mipmaps, sRGB. Its levels (each half the one
     // before, rounded down, as the graphics card has them) are room for a face texture's, copied in (see
     // paint): none is sent from here, nor made.
@@ -221,6 +229,9 @@ export class FaceLayers {
       for (const i of this.early) this.paint(i)
       this.early.clear()
     })
+    void extraLoaded?.then(() => {
+      for (const i of [...this.painted]) if (i > BACK_LAYER) this.paint(i)
+    })
   }
 
   /** The layer of a card's face, painted if it is not yet; the back's for a card not known. */
@@ -230,9 +241,16 @@ export class FaceLayers {
     return i
   }
 
+  /** The layer of the game's own face `i` (of those the layers were made with), painted if it is not yet. */
+  layerOfExtra(i: number) {
+    const layer = BACK_LAYER + 1 + i
+    if (!this.painted.has(layer)) this.paint(layer)
+    return layer
+  }
+
   /** Paints the next face not yet painted; false once all are. */
   paintNext() {
-    for (let i = 0; i <= BACK_LAYER; i++)
+    for (let i = 0; i <= BACK_LAYER + this.extra.length; i++)
       if (!this.painted.has(i)) {
         this.paint(i)
         return true
@@ -243,7 +261,7 @@ export class FaceLayers {
   private paint(i: number) {
     if (this.disposed) return
     const [w, h] = CARD_PX
-    const c = canvas(w, h, (g) => (i === BACK_LAYER ? paintBack(g, w, h) : paintFace(g, { ...LAYER_CARDS[i], id: 0 }, w, h)))
+    const c = canvas(w, h, (g) => (i > BACK_LAYER ? this.extra[i - BACK_LAYER - 1](g, w, h) : i === BACK_LAYER ? paintBack(g, w, h) : paintFace(g, { ...LAYER_CARDS[i], id: 0 }, w, h)))
     const face = texture(c)
     this.gl.initTexture(face)
     for (let level = 0; level < this.texture.mipmaps.length; level++) {
@@ -253,7 +271,7 @@ export class FaceLayers {
     }
     face.dispose()
     this.painted.add(i)
-    if (i !== BACK_LAYER && !courtReady({ ...LAYER_CARDS[i], id: 0 })) this.early.add(i)
+    if (i < BACK_LAYER && !courtReady({ ...LAYER_CARDS[i], id: 0 })) this.early.add(i)
   }
 
   dispose() {
@@ -841,7 +859,7 @@ export function buildTable(maxTexture: number) {
     specularIntensity: 0.6,
   })
   lathe(pad, leather)
-  // The pool table's lacquered mahogany (src/game/surfaces.ts), its UVs in the wood's own measure;
+  // The pool table's lacquered mahogany (src/shared/surfaces.ts), its UVs in the wood's own measure;
   // the lacquer scuffed where dealers' and players' hands go.
   const lacquer = scuffs(41, 0.1, 220)
   lacquer.repeat.set(MAHOGANY_STRIP.length / 220, MAHOGANY_STRIP.width / 220)
@@ -962,7 +980,7 @@ const SHOE_FLOOR = 9.5
 const SHOE_FOOT = 30
 /** The front plate's lower edge: the card is drawn out under it, through the mouth. */
 const SHOE_SLOT = 17
-/** The cards in a full shoe, and how many lie behind the cut card (a quarter: see blackjack.ts). */
+/** The cards in a full shoe, and how many lie behind the cut card (a quarter: see blackjack/game.ts). */
 export const SHOE_CARDS = 312
 const SHOE_CUT = 78
 /** The brass plate on the floor's lip (mm): its thickness, and its front and back edges from the mouth. */

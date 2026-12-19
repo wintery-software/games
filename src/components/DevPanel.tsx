@@ -1,17 +1,17 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react'
 
-import { CLAIMS } from '@/cards/net'
-import { chipsTyped } from '@/cards/money'
 import { changeChips, readChips, resetClaims, useAccount } from '@/components/account'
+import { CLAIMS } from '@/cards/chips'
+import { chipsTyped } from '@/cards/money'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
-import { fpsShown, setFpsShown } from '@/game/devFps'
-import type { DevConfig, Tunable } from '@/game/tunable'
+import { fpsShown, setFpsShown } from '@/shared/devFps'
+import type { DevConfig, Tunable } from '@/shared/tunable'
 
 // The dev server's panel, the same for every game (GameBase puts it up), in shadcn/ui, as it is not a game's own
 // screen: the settings every game shares and the game's own (see tunable.ts), each changing the picture as it is

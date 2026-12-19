@@ -1,7 +1,7 @@
 // The plain look (Settings.tsx): every kit control the site uses, drawn with shadcn/ui in place of the glass, with
 // the same props (those for the glass alone are let go). components/kit.tsx draws these or the glass, as the player
 // chose; nothing else imports this file.
-import { useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { toast as sonnerToast } from 'sonner'
 import { cn } from 'cn'
@@ -20,6 +20,9 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
@@ -68,6 +71,27 @@ export function GlassActionButton({ children, onAction, onActionError, pendingLa
     <Button variant={variantOf(material)} disabled={disabled || state === 'pending'} className={cn(BTN, H[size as keyof typeof H], className)} onClick={run} {...rest}>
       {label}
       {icon}
+    </Button>
+  )
+}
+
+// ---- A group of buttons, in one border
+const GroupSize = createContext<keyof typeof H>('md')
+const SQUARE = { sm: 'h-8 min-w-8', md: 'h-10 min-w-10', lg: 'h-12 min-w-12', xl: 'h-16 min-w-16' } as const
+export function GlassButtonGroup({ children, orientation = 'horizontal', size = 'md', material, tint, disabled, loop, tempo, className = '', ...rest }: Any) {
+  return (
+    <GroupSize.Provider value={size}>
+      <div role="group" className={cn('inline-flex items-center rounded-full border border-border bg-background dark:border-input dark:bg-input/30', orientation === 'vertical' && 'flex-col', className)} {...rest}>
+        {children}
+      </div>
+    </GroupSize.Provider>
+  )
+}
+export function GlassButtonGroupItem({ children, asChild, reveal, className = '', type = 'button', ...rest }: Any) {
+  const size = useContext(GroupSize)
+  return (
+    <Button type={type} variant="ghost" className={cn('rounded-full px-0 [&_svg]:size-[18px]', SQUARE[size], className)} {...rest}>
+      {children}
     </Button>
   )
 }
@@ -185,6 +209,9 @@ export function GlassMenuRadioItem({ closeOnSelect, ...rest }: Any) {
 export const GlassMenuGroup = (props: Any) => <DropdownMenuGroup {...props} />
 export const GlassMenuLabel = (props: Any) => <DropdownMenuLabel {...props} />
 export const GlassMenuSeparator = (props: Any) => <DropdownMenuSeparator {...props} />
+export const GlassMenuSub = (props: Any) => <DropdownMenuSub {...props} />
+export const GlassMenuSubTrigger = (props: Any) => <DropdownMenuSubTrigger {...props} />
+export const GlassMenuSubContent = ({ sideOffset, alignOffset, ...rest }: Any) => <DropdownMenuSubContent {...rest} />
 
 export const GlassDropdownMenu = GlassMenu
 export const GlassDropdownMenuTrigger = GlassMenuTrigger
@@ -239,13 +266,23 @@ export function GlassDialogClose({ variant = 'quiet', className = '', type, acti
   return <DialogClose render={<Button variant={v} className={look} />} {...rest} />
 }
 
-// ---- Toasts: sonner, as shadcn's docs set it up.
-type ToastOptions = { duration?: number }
-export const toast = Object.assign((text: ReactNode, o: ToastOptions = {}) => sonnerToast(text as Any, { duration: o.duration }), {
-  dismiss: (id?: string | number) => void sonnerToast.dismiss(id),
+// ---- Toasts: sonner, as shadcn's docs set it up. A toaster of its own (`toasterId`) shows only its own toasts.
+type ToastOptions = { duration?: number; description?: ReactNode; action?: { label: ReactNode; onAction: () => void } }
+const sonnerOptions = (o: ToastOptions, toasterId?: string) => ({
+  duration: o.duration,
+  description: o.description as Any,
+  action: o.action && { label: o.action.label, onClick: () => o.action!.onAction() },
+  toasterId,
 })
-export function GlassToaster({ side = 'top', align = 'center', offset, maxVisible, className = '' }: Any) {
-  return <Toaster theme="dark" position={`${side}-${align}` as Any} offset={offset} visibleToasts={maxVisible} className={className} />
+/** The toasts of the toaster `toasterId` (none: the page's own). */
+export const toastOn = (toasterId?: string) =>
+  Object.assign((text: ReactNode, o: ToastOptions = {}) => sonnerToast(text as Any, sonnerOptions(o, toasterId)), {
+    error: (text: ReactNode, o: ToastOptions = {}) => sonnerToast.error(text as Any, sonnerOptions(o, toasterId)),
+    dismiss: (id?: string | number) => void sonnerToast.dismiss(id),
+  })
+export const toast = toastOn()
+export function GlassToaster({ side = 'top', align = 'center', offset, maxVisible, toasterId, className = '' }: Any) {
+  return <Toaster id={toasterId} theme="dark" position={`${side}-${align}` as Any} offset={offset} visibleToasts={maxVisible} className={className} />
 }
 export const GlassToast = (_: Any) => null
 export const GlassToastTitle = (_: Any) => null

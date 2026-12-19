@@ -17,7 +17,7 @@ export async function preloadAll(code: (() => Promise<unknown>)[]) {
     ...code,
     () => import('@/components/uiSound').then((m) => m.prepareUiSound()),
     ...(glassOn() ? [() => import('@/components/liquid-glass/controls/glass/runtime')] : []),
-    () => import('@/game/sound').then((m) => m.preloadSounds()),
+    () => import('@/billiards/sound').then((m) => m.preloadSounds()),
     () => import('@/cards/sound').then((m) => m.preloadSounds()),
     () => import('@/cards/art').then((m) => m.courtsLoaded()),
   ]

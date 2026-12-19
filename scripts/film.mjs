@@ -7,7 +7,7 @@
 //
 //   npm run dev                      (the film page is on the dev server only)
 //   chrome --remote-debugging-port=9222    (a Chrome that draws on the GPU)
-//   node scripts/film.mjs <pool|blackjack|doudizhu> <portrait|landscape> [--take 1] [--cdp http://127.0.0.1:9222] [--base http://localhost:4321]
+//   node scripts/film.mjs <pool|blackjack|doudizhu|anycube> <portrait|landscape> [--take 1] [--cdp http://127.0.0.1:9222] [--base http://localhost:4321]
 //   node scripts/film.mjs all [--takes 3] [--cdp …] [--base …]
 //
 // `all` films every scene in both shapes, `--takes` takes of each, JOBS at once: each its own
@@ -39,6 +39,7 @@ const LOOPS = {
   pool: { starts: 2, shortest: 25, longest: 32, fade: 0.8 },
   blackjack: { starts: 12, shortest: 13, longest: 30, fade: 0.8 },
   doudizhu: { starts: 4, shortest: 20, longest: 40, fade: 0.8 },
+  anycube: { starts: 3, shortest: 15, longest: 30, fade: 0.8 },
 }
 
 const [scene, shape] = process.argv.slice(2)
@@ -146,7 +147,7 @@ const browser = await chromium.connectOverCDP(cdp)
 try {
   const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale })
   await context.addInitScript(clock)
-  // The dev server's frame rate readout (game/devFps.ts) is no part of the scene.
+  // The dev server's frame rate readout (shared/devFps.ts) is no part of the scene.
   await context.addInitScript(() => localStorage.setItem('games:dev-fps', 'off'))
   const page = await context.newPage()
   await page.goto(`${base}/film/${scene}/`, { waitUntil: 'domcontentloaded', timeout: 120000 })

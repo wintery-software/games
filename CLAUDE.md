@@ -1,6 +1,9 @@
 # wintery.io games
 
-Astro 7 with React islands and Tailwind CSS v4, served as a Cloudflare Worker. Game logic is in `src/game`, React UI in `src/components`, pages in `src/pages`, tests in `test` (Vitest).
+Astro 7 with React islands and Tailwind CSS v4, served as a Cloudflare Worker. Pages are in `src/pages`, React UI in `src/components`, tests in `test` (Vitest).
+
+- Each game's logic has a folder: `src/billiards` (eight-ball), `src/cards/blackjack`, `src/cards/doudizhu`, `src/cards/gandengyan` (gan deng yan with skill cards), `src/puzzles/anycube`. anycube's levels are made by `scripts/anycube-levels.mjs` into `levels.json`; it is played alone, kept in the browser, with no worker. What the card games share is in `src/cards`; what every game shares (rendering, online play, settings, dev tools) in `src/shared`. Code two games could use goes there, never copied.
+- The worker (`worker/`) routes `/api/<game>/<code>(/ws)` to a Durable Object per room: `EightBallRoom` (`billiards.ts`), and `BlackjackTable`, `DoudizhuTable` and `GandengyanTable`, all built on `CardTable` (`table.ts`). Renaming a Durable Object class takes a `renamed_classes` migration in `wrangler.toml`.
 
 ## UI: Liquid Glass UI
 
@@ -18,6 +21,17 @@ The player chooses the look in the settings screen (`src/components/Settings.tsx
 - Keep separate glass controls at least 8 px apart; closer, they melt into one body.
 - Use `disabled` on a control that cannot be used, never `opacity-*`.
 - Every glass motion plays at the quick tempo: `setGlassTempo('quick')` runs once, in `src/components/ui.tsx`, which every page's island imports. A popover is the one exception: `GlassPopover` takes `tempo="default"`. Pass `tempo` to no other component.
+- Two renderers draw the glass, chosen for the whole site by `glassRenderer` in `src/config/app.json`: `default`, the kit's own, and `3d`, where the clear glass over a 3D scene is drawn by that scene, in the same frame, with the kit's own shader (`src/shared/glass3d.ts`). Everything else, glass over the page, tinted glass, menus and dialogs, is the kit's in both. It works by itself for any kit control over a scene whose picture goes through `Post` (`src/shared/post.ts`): a game never turns it on, and never draws glass in its own scene. A change to either is checked with both (`?glass=default`, `?glass=3d` on a dev build).
+- What the 3d renderer draws lies in the scene's canvas, under all of the page: nothing of the page may lie between a clear glass control and the scene.
+
+## UI off the games: shadcn/ui
+
+Every screen that is not one players use (the dev panel, editors, managers, tools) is plain shadcn/ui, in `src/components/ui`, set up with its CLI as its docs say (https://ui.shadcn.com/docs/installation/astro; `components.json`).
+
+- Add a component with `npx shadcn@latest add <name>`, and read its page at https://ui.shadcn.com/docs/components first. Never edit files in `src/components/ui`; use the components as their docs do.
+- Icons are lucide (`lucide-react`), as in shadcn's docs.
+- The screen's root has the class `shadcn` (with `dark` for a dark one): shadcn's radii and border colours hold only inside it, so the glass controls keep theirs (`global.css`).
+- Never mix the two kits on one screen.
 
 ## UI off the games: shadcn/ui
 
@@ -41,7 +55,7 @@ A game hands GameBase its own things to place, in six places named as they lie o
 
 ## Rendering: no hand-drawn light or shadow
 
-The billiards table is drawn in 3D by three.js (`src/game/stage.ts`). All light and shade must come
+The billiards table is drawn in 3D by three.js (`src/billiards/stage.ts`). All light and shade must come
 from the engine: lights (`DirectionalLight`, `RectAreaLight`, `HemisphereLight`), the environment map,
 real geometry, normal/bump maps and the shadow map.
 
@@ -53,6 +67,10 @@ Never paint lighting or shading by hand. That rules out, for example:
   (creases, rolled edges, a pool of light);
 - tweaking normals, or turning off a mesh's shadows, to fake the look of the lighting.
 
+A game's effects are the exception (the user's choice, 2026-12-15: 特效放开，做电影级): a skill card's effect, a bomb's blast and the like may glow and bloom, use flipbooks of real fire, smoke and dust, heat-haze distortion, GPU particles and noise-shaded volumes, so long as they are effects passing over the table. The table, the cards and everything that stays on it keep to the rule above, and the light an effect throws on them comes from a real light.
+
+The one thing a scene draws that is not in it is the interface's glass, laid over the finished picture (`src/shared/glass3d.ts`, see Liquid Glass UI): its light is the kit's, and it lights nothing in the scene.
+
 If something looks wrong, fix the scene instead: move or resize the lights, cast and receive shadows
 (`castShadow` / `receiveShadow`), refine the geometry, or tune the shadow map. A texture may carry a
 material's own colour and pattern (wood figure, cloth nap, ink marks), never light falling on it.
@@ -63,7 +81,7 @@ The menus play films of the scenes, not live 3D, from the R2 bucket behind media
 
 Every game has its own layout for each screen: a computer's, a phone held upright, and a phone held sideways. A new game ships with all three; a phone held sideways never falls back to another layout.
 
-- A phone held sideways is `(orientation: landscape) and (max-height: 540px)`: the `landscape-phone:` variant in CSS (`src/styles/global.css`), and `LANDSCAPE_PHONE`, `isLandscapePhone()` and `useLandscapePhone()` in script (`src/components/layout.ts`). Never write the query again.
+- A phone held sideways is `(orientation: landscape) and (max-height: 540px)`: the `landscape-phone:` variant in CSS (`src/styles/global.css`), and `LANDSCAPE_PHONE_QUERY`, `isLandscapePhone()` and `useLandscapePhone()` in script (`src/components/layout.ts`). Never write the query again.
 - Held sideways, a game's top bar becomes a column at the left (`Bar.tsx`): the way back at the top, the settings at the bottom. The game keeps clear of `var(--side)`, the column's right edge: its top things go in a column beside it, its controls in a column at the right, and the table takes the screen's full height between them.
 - A game's controls, every button that acts in it (its moves, ready, again, skip, back to one's own view, a seed), go in GameBase's places at the foot: the bar at the foot held upright (the game keeps clear of `var(--foot)`), the column at the right held sideways (it keeps clear of `var(--end)`); none float over the table. The columns are round 48 px icon buttons, stacked. A control that has no upright form, a select or an action button, becomes a round icon button there, with a menu for what the select held. The top bar's middle is for the game's state (whose turn, the seats) and the level chosen before a game.
 - The site is a full-screen app: no touch on any page is the browser's (no pan, zoom, pull to refresh or rubber-banding, no selection, callout, tap flash or long-press menu). `global.css` and `Layout.astro` do this for every page; a page never turns it back on. Only a scroll container in it, such as a menu, scrolls, and only a field takes text.
@@ -74,12 +92,27 @@ Every game has its own layout for each screen: a computer's, a phone held uprigh
 - Follow Apple's Human Interface Guidelines.
 - Colours: slate neutrals, with the soft candy sky accent: fill `bg-sky-200` (light) / `bg-sky-300` (dark) with `text-sky-950`; accent text `sky-700` light, `sky-300` dark.
 - No explanatory or filler text in the UI: only what is needed. UI text is formal written Simplified Chinese.
+- Sounds (the user's ear, 2026-12-15): real recordings (CC0), never synthesized imitations or human voices; little echo or reverb; no sharp highs (soften above about 5 kHz); a long sound plays to its end, never cut or pressed down by the next one.
+- Gan deng yan's motion never stops dead between steps (the user's rule, 2026-12-15). Where one animation leads into the next (a card flying out, shown, then landing; a card thrown to the table), the first eases out toward rest without reaching it: its speed only nears zero, as an exponential decay does. The next one starts from that exact position and velocity. One continuous curve: no step begins from a standstill or jumps in speed.
+- Gan deng yan's card text uses only the terms defined at the top of `src/cards/gandengyan/skills.ts` (点数, 张数, 牌型, 大小, 轮, 回合, 对手…), each for one thing.
+- A gan deng yan skill card is data only: its parts (`src/cards/gandengyan/ability.ts`: timing, condition, verb, whom, how many) in `skills.ts`, its text written from them. The table (`game.ts`) and the robots (`bot.ts`) never name a card; a new kind of effect is a new verb there, for every card.
 
 ## Checks
 
 - `npx astro sync && npx tsc --noEmit -p .`, `npm test` (about 2 minutes) and `npm run build`. `npm run benchmark` runs long benchmarks and is not needed for ordinary changes.
 - Test and screenshot pages in a browser that renders on the GPU, never on a software renderer.
 - A push to `main` deploys to production through `.github/workflows/ci.yml`. Never push to `main` without being asked, and never run `wrangler deploy` by hand.
+
+## Naming
+
+One name for one thing, the same in every file, written out: no abbreviations of our own (`DDZ`, `CG`).
+
+- Constants are UPPER_SNAKE nouns. A time ends in its unit, `_MS` or `_S`; so do pixels, degrees and radians (`_PX`, `_DEG`, `_RAD`). Lengths in the world are millimetres and carry no unit. A size is `_W`, `_H`, `_L`, `_D` (diameter), `_R` or `_T` (thickness).
+- A switch is `X_ENABLED`; any other boolean is `isX`, `hasX` or `canX`. A name says what kind of thing it holds when that is not a plain value: `DEV_CONFIG`, `SOLO_SEAT`, `LANDSCAPE_PHONE_QUERY`.
+- Names in a game's folder carry no game prefix (`Info`, `Player`); outside it they carry its full name (`DoudizhuRoom`, `blackjackTuning`, `eightBallOnline`).
+- Environment variables: `PUBLIC_` for what the client reads, `DEV_` for what only a dev machine has; a switch is `_ENABLED=1`.
+- Browser storage keys are `games:<name>`. Renaming one reads the old key too, so no one loses what was kept.
+- Files: components `PascalCase.tsx`, hooks `useX.ts`, other modules `camelCase.ts` named for what they hold, tests `<module>.test.ts`, scripts `kebab-case.mjs`.
 
 ## Commits
 
