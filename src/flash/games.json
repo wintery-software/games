@@ -21,7 +21,7 @@
       "name": "Super Metal Armor",
       "width": 512,
       "height": 384,
-      "stick": 8,
+      "stick": 4,
       "buttons": "arc",
       "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyZ": "fire", "KeyX": "special", "KeyC": "swap" },
       "save": {
