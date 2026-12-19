@@ -378,6 +378,15 @@ describe('the skill cards', () => {
     expect(n.turn).toBe(2)
     expect(n.played[1]).toBe('pass')
 
+    // Only the 出牌阶段 is skipped: what comes before the 摸牌阶段 is done as in any turn.
+    const m = tableOf(['5 9 frostNova', '6', '3'], '4 4 4')
+    m.boards[1].push({ id: 999, skill: 'abyssLord', hp: 4 })
+    cast(m, 0, 'frostNova')
+    play(m, 0, '5')
+    expect(m.turn).toBe(2)
+    expect(m.hands[0]).toHaveLength(2)
+    expect(m.hands[2]).toHaveLength(2)
+
     const two = tableOf(['5 9 rewind', '6'], '4 4')
     cast(two, 0, 'rewind')
     play(two, 0, '5')

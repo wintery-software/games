@@ -27,7 +27,7 @@ export const designText = (d: Design) => textOf(d, SKILLS)
 export function suggestRarity(d: Pick<Design, 'verb' | 'timing' | 'condition'>): Rarity {
   if (d.verb === 'swapHands' || d.verb === 'passHands' || d.verb === 'allRules' || d.verb === 'destroy') return 'legendary'
   if (isRule(d.verb) || d.verb === 'reverse' || d.verb === 'cancelPlay' || d.verb === 'reflect') return 'epic'
-  if (d.condition || d.timing === 'turnEnd' || d.timing === 'turnStart' || d.timing === 'always') return 'rare'
+  if (d.condition || d.timing === 'afterPlay' || d.timing === 'beforeDraw' || d.timing === 'always') return 'rare'
   return 'common'
 }
 
@@ -165,8 +165,8 @@ export function times(d: Design, m: Measures) {
   switch (d.timing) {
     case 'cast':
       return 1
-    case 'turnStart':
-    case 'turnEnd':
+    case 'beforeDraw':
+    case 'afterPlay':
       return life.turns
     case 'lastWords':
       return life.dies

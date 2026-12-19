@@ -59,7 +59,7 @@ function keepMeasures(key: string, m: Measures) {
   }
 }
 
-const TIMINGS: Record<SkillKind, Timing[]> = { spell: ['cast'], minion: ['turnStart', 'turnEnd', 'lastWords', 'when', 'always'], secret: ['when'] }
+const TIMINGS: Record<SkillKind, Timing[]> = { spell: ['cast'], minion: ['beforeDraw', 'afterPlay', 'lastWords', 'when', 'always'], secret: ['when'] }
 const TESTS = Object.keys(TEST_NAME) as Test[]
 const SUBJECTS: Condition['who'][] = ['next', 'prev', 'anyOpponent', 'you']
 const PLAIN_VERBS: Verb[] = ['draw', 'discardLowest', 'skip', 'give', 'damage', 'destroy', 'removeTraps', 'swapHands', 'noDraw']
@@ -335,7 +335,7 @@ export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoa
     { key: 'draw', label: '对手摸 1 张', max: 3 },
     { key: 'shed', label: '己方少 1 张', max: 3 },
     { key: 'burden', label: '己方多 1 张', max: 3 },
-    { key: 'skip', label: '跳过 1 回合', max: 4 },
+    { key: 'skip', label: '跳过 1 个出牌阶段', max: 4 },
     { key: 'damage', label: '1 点伤害', max: 2 },
     { key: 'destroy', label: '消灭召唤物', max: 4 },
     { key: 'removeTraps', label: '移除陷阱', max: 3 },
@@ -429,7 +429,7 @@ export default function CardBuilder({ design, loaded, onDesign: setDesign, onLoa
           <Row label="持续">
             <div className="flex items-center gap-2">
               <Switch id="lasting" checked={!!design.isLasting} onCheckedChange={(isLasting) => change({ isLasting })} />
-              <Label htmlFor="lasting">直到你的下一回合</Label>
+              <Label htmlFor="lasting">直到你的下个摸牌阶段前</Label>
             </div>
           </Row>
         )}
