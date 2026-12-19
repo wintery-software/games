@@ -66,7 +66,9 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
             <FieldSet>
               <FieldLegend>外观</FieldLegend>
               <Field orientation="horizontal">
-                <FieldLabel htmlFor="settings-look">界面风格</FieldLabel>
+                <FieldContent>
+                  <FieldLabel htmlFor="settings-look">界面风格</FieldLabel>
+                </FieldContent>
                 <Select items={LOOK_ITEMS} value={settings.look} onValueChange={(v) => v && change({ look: v as Look })}>
                   <SelectTrigger id="settings-look" className="w-28">
                     <SelectValue />
@@ -86,11 +88,15 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
               <FieldLegend>声音</FieldLegend>
               <FieldGroup>
                 <Field orientation="horizontal">
-                  <FieldLabel htmlFor="settings-music">音乐</FieldLabel>
+                  <FieldContent>
+                    <FieldLabel htmlFor="settings-music">音乐</FieldLabel>
+                  </FieldContent>
                   <PlainSwitch id="settings-music" checked={settings.music} onCheckedChange={(v) => change({ music: v })} />
                 </Field>
                 <Field orientation="horizontal">
-                  <FieldLabel htmlFor="settings-effects">音效</FieldLabel>
+                  <FieldContent>
+                    <FieldLabel htmlFor="settings-effects">音效</FieldLabel>
+                  </FieldContent>
                   <PlainSwitch id="settings-effects" checked={settings.effects} onCheckedChange={(v) => change({ effects: v })} />
                 </Field>
               </FieldGroup>
@@ -100,7 +106,6 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
               <FieldLegend>账号</FieldLegend>
               {user === null && (
                 <Field orientation="horizontal">
-                  <FieldLabel>未登录</FieldLabel>
                   <Button data-nav onClick={() => askToSignIn('/settings/', () => {})}>
                     登录
                   </Button>
@@ -117,9 +122,11 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
                       修改
                     </Button>
                   </Field>
-                  <Button variant="destructive" data-nav onClick={() => void signOut()}>
-                    退出登录
-                  </Button>
+                  <Field orientation="horizontal">
+                    <Button variant="outline" data-nav onClick={() => void signOut()}>
+                      退出登录
+                    </Button>
+                  </Field>
                 </FieldGroup>
               )}
             </FieldSet>
