@@ -289,8 +289,7 @@ export default function ConsoleMenu({
         <GlassDialog open={isPicking} onOpenChange={setPicking}>
           <GlassDialogContent className="w-[min(92vw,376px)] landscape-phone:w-[min(90vw,616px)]">
             <GlassDialogTitle>选择关卡</GlassDialogTitle>
-            {/* (Room round the buttons inside the scroll, so their rims are not cut.) */}
-            <div className="-mx-1 mt-3 grid max-h-[50dvh] grid-cols-6 gap-2 overflow-x-hidden overflow-y-auto p-1 landscape-phone:grid-cols-10">
+            <div className="mt-4 grid grid-cols-6 gap-2 landscape-phone:grid-cols-10">
               {Array.from({ length: entry.levels.count }, (_, i) => (
                 <GlassButton
                   key={i}
