@@ -69,7 +69,7 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         brown_mud_03                https://polyhaven.com/a/brown_mud_03                  evenCurse ground (lib_curses.mud)
         burned_ground_01            https://polyhaven.com/a/burned_ground_01              primeCurse ground
         monastery_stone_floor       https://polyhaven.com/a/monastery_stone_floor         compositeCurse, mirror floors
-        concrete_floor_damaged_01   https://polyhaven.com/a/concrete_floor_damaged_01     snipe roof, absoluteDefense street, shadowShift wall, overload wall
+        concrete_floor_damaged_01   https://polyhaven.com/a/concrete_floor_damaged_01     snipe roof, absoluteDefense street, overload wall
         rock_face_03                https://polyhaven.com/a/rock_face_03                  evenCurse gravestones, mirror pillars
         rock_boulder_cracked        https://polyhaven.com/a/rock_boulder_cracked          absoluteDefense rubble
         bark_willow_02              https://polyhaven.com/a/bark_willow_02                primeCurse trees
@@ -108,12 +108,12 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
     - round_spectacles (the scientist)
     - brass_candleholders (sacrifice)
     - chemistry_set, vintage_microscope (countParadox)
-    - plastic_monobloc_chair_01 (stalker), dining_chair_02 (shadowShift, frostNova)
+    - plastic_monobloc_chair_01 (stalker), dining_chair_02 (frostNova)
     
     TEXTURES (Poly Haven, CC0) https://polyhaven.com/a/<name>
     - asphalt_02 (deathTrap), snow_02 (frostNova), slate_floor (sacrifice,
-      causeParadox), concrete_floor_worn_001 (arcaneBlast, lawBreak, shadowShift, parityParadox), castle_brick_07 (sacrifice, deathTrap, arcaneBlast),
-      large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox), dark_wood (doomsday, soulSwap, parityParadox, allParadox, absoluteZero, royalCurse), granite_tile (trueSight)
+      causeParadox), concrete_floor_worn_001 (arcaneBlast, lawBreak, parityParadox), castle_brick_07 (sacrifice, deathTrap, arcaneBlast),
+      large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox), dark_wood (doomsday, soulSwap, parityParadox, allParadox, absoluteZero, royalCurse, shadowShift), granite_tile (trueSight)
     - already in the harness, also Poly Haven CC0: rock_boulder_cracked (sacrifice), rusty_metal_02 (sacrifice), rough_linen (robes, the bag of X光机), scuba_suede (the felt of soulSwap and absoluteZero)
     
     HDRIs (Poly Haven, CC0) https://polyhaven.com/a/<name>
