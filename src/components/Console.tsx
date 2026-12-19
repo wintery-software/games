@@ -2,7 +2,7 @@ import { BarEnd } from '@/components/Bar'
 import ConsoleMenu, { type Entry } from '@/components/ConsoleMenu'
 import Install from '@/components/Install'
 import { FELT_TILE, CASINO_TILE, FLASH_TILE, PUZZLE_TILE } from '@/components/ui'
-import { GAMES as FLASH_GAMES, hrefOf } from '@/flash/games'
+import { hrefOf, isSeries, ROOM as FLASH_ROOM, seriesHrefOf } from '@/flash/games'
 
 // The home screen: the rooms. Each opens its own menu of games (BilliardsMenu, CardRoomMenu, PuzzlesMenu, FlashMenu); the
 // cards under a room go straight to a game.
@@ -50,7 +50,8 @@ const ROOMS: Entry[] = [
     tile: FLASH_TILE,
     scene: 'anycube',
     start: { label: '进入', href: '/flash/' },
-    activities: FLASH_GAMES.map((g) => ({ href: hrefOf(g), title: g.name, art: `flash/${g.id}` as const })),
+    // A series' card opens its own menu.
+    activities: FLASH_ROOM.map((g) => ({ href: isSeries(g) ? seriesHrefOf(g) : hrefOf(g), title: g.name, art: `flash/${g.id}` as const })),
   },
 ]
 

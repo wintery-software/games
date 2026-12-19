@@ -2,11 +2,35 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://games.wintery.io/flash/games.schema.json",
   "title": "Flash 游戏",
-  "description": "Flash 房间里的游戏：每款的原版 SWF 放在 public/flash/<id>.swf，图标放在 public/icons/games/flash/<id>.png。",
+  "description": "Flash 房间里的游戏和系列：每款的原版 SWF 放在 public/flash/<id>.swf，图标放在 public/icons/games/flash/<id>.png，系列的图标也一样。",
   "type": "object",
   "properties": {
     "$schema": {
       "const": "./games.schema.json"
+    },
+    "series": {
+      "description": "系列：系列在 Flash 房间里是一个入口，进去是它的各部作品（作品用 series 指明所属系列）",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "地址 /flash/<id>/ 和图标的文件名，不与任何游戏的 id 相同",
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "name": {
+            "description": "系列名",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "additionalProperties": false
+      }
     },
     "games": {
       "type": "array",
@@ -23,6 +47,11 @@
             "description": "游戏名",
             "type": "string",
             "minLength": 1
+          },
+          "series": {
+            "description": "所属系列的 id（series 中的一项）；不填则直接列在 Flash 房间",
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
           },
           "width": {
             "description": "舞台宽（px）",
@@ -82,7 +111,7 @@
             "minimum": 0
           },
           "keys": {
-            "description": "游戏用到的键（浏览器的 KeyboardEvent.code，见 src/flash/games.ts KEYS）各做什么：up、right、down、left 是摇杆的四个方向，每个都要有；其余每个是一个圆形按钮，最常用的写在最前（名字和图标见 src/components/Pad.tsx）：fire 射击、special 特殊武器、swap 切换武器、restart 重新开始、jump 跳、bomb 炸弹、pause 暂停、confirm 确定、cancel 取消",
+            "description": "游戏用到的键（浏览器的 KeyboardEvent.code，见 src/flash/games.ts KEYS）各做什么：up、right、down、left 是摇杆的四个方向，要么四个都有，要么都没有（只用鼠标和按钮的游戏没有摇杆）；其余每个是一个圆形按钮，最常用的写在最前（名字和图标见 src/components/Pad.tsx）：fire 射击、attack 攻击、skill 绝招、guard 防御、special 特殊武器、swap 切换武器、reload 换弹、interact 互动、restart 重新开始、jump 跳、bomb 炸弹、pause 暂停、confirm 确定、cancel 取消",
             "type": "object",
             "propertyNames": {
               "$ref": "#/$defs/key"
@@ -94,8 +123,13 @@
                 "down",
                 "left",
                 "fire",
+                "attack",
+                "skill",
+                "guard",
                 "special",
                 "swap",
+                "reload",
+                "interact",
                 "restart",
                 "jump",
                 "bomb",
@@ -104,7 +138,7 @@
                 "cancel"
               ]
             },
-            "minProperties": 4
+            "minProperties": 1
           },
           "save": {
             "description": "游戏自己不存进度时，由页面替它存（src/flash/save.ts）：在玩某一关时（根时间轴在 playing 帧），关卡变量一变，就把它和 values 存下来；读取时依次执行 resume 里的步骤。",

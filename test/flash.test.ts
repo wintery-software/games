@@ -1,12 +1,13 @@
 // The Flash games' list (src/flash/games.json): it keeps to its schema, the schema names exactly the keys and
-// actions the code has, each game gives the stick's four ways a key each, and every game has its SWF and its
-// tile's picture, and the shell it is played in takes the game's stage.
+// actions the code has, each game gives the stick's four ways a key each or none of them, every game has its SWF
+// and its tile's picture, and the shell it is played in takes the game's stage; each series has its picture and
+// games, and an id no game has.
 
 import { existsSync, readFileSync } from 'node:fs'
 
 import { describe, expect, test } from 'vitest'
 
-import { GAMES, KEYS } from '@/flash/games'
+import { GAMES, KEYS, ROOM, SERIES } from '@/flash/games'
 import { BUTTON_ACTIONS, WAYS } from '@/shared/pad'
 import { shellOf, stageOf } from '../scripts/flash-shell.mjs'
 import { settingsAjv } from '../scripts/settings.mjs'
@@ -26,11 +27,24 @@ describe('the Flash games', () => {
     expect([...schema.properties.games.items.properties.keys.additionalProperties.enum].sort()).toEqual([...WAYS, ...BUTTON_ACTIONS].sort())
   })
 
-  test("each gives the stick's four ways a key each", () => {
+  test("each gives the stick's four ways a key each, or none of them (no stick)", () => {
     for (const g of list.games) {
       const actions = Object.values<string>(g.keys)
-      for (const w of WAYS) expect(actions.filter((a) => a === w), `${g.id} ${w}`).toHaveLength(1)
+      const ways = WAYS.map((w) => actions.filter((a) => a === w).length)
+      expect(ways.every((n) => n === 1) || ways.every((n) => n === 0), `${g.id} ${ways}`).toBe(true)
     }
+  })
+
+  test('each series has its picture and its games, an id of its own, and the room lists it once', () => {
+    const ids = new Set(GAMES.map((g) => g.id))
+    for (const s of SERIES) {
+      expect(ids.has(s.id), s.id).toBe(false)
+      expect(s.games.length, s.id).toBeGreaterThan(0)
+      expect(existsSync(new URL(`../public/icons/games/flash/${s.id}.png`, import.meta.url)), s.id).toBe(true)
+      expect(ROOM.filter((item) => item === s), s.id).toHaveLength(1)
+    }
+    expect(new Set(SERIES.map((s) => s.id)).size).toBe(SERIES.length)
+    for (const g of GAMES) if (g.series) expect(SERIES.some((s) => s.id === g.series), g.id).toBe(true)
   })
 
   test('each has its own id, its SWF and its picture', () => {

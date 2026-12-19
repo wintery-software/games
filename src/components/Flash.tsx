@@ -7,7 +7,7 @@ import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
 import { useSettings } from '@/components/useSettings'
 import { GlassMenuItem, GlassMenuSeparator, GlassMenuSub, GlassMenuSubContent, GlassMenuSubTrigger } from '@/components/kit'
-import { gameOf, KEYS, shellOf, swfOf, type Game } from '@/flash/games'
+import { gameOf, KEYS, parentOf, shellOf, swfOf, type Game } from '@/flash/games'
 import { loadRuffle, type RuffleElement } from '@/flash/ruffle'
 import { useFlashSave } from '@/flash/save'
 import { ROOT, shellIn } from '@/flash/shell'
@@ -148,7 +148,7 @@ function Flash({ game }: { game: Game }) {
 
   return (
     <GameBase
-      inGame={{ quit: () => go('/flash/'), away: false }}
+      inGame={{ quit: () => go(parentOf(game)), away: false }}
       bottomLeft={pad.bottomLeft}
       bottomRight={pad.bottomRight}
       menu={
@@ -184,12 +184,12 @@ function Flash({ game }: { game: Game }) {
         className="fixed flex"
         style={
           sideways
-            ? { top: 0, bottom: 0, left: 'var(--side)', right: pad.isShown ? 'var(--end)' : 0 }
+            ? { top: 0, bottom: 0, left: 'var(--side)', right: pad.bottomRight ? 'var(--end)' : 0 }
             : { top: 'var(--bar)', bottom: 'var(--foot, 0px)', left: 0, right: 0 }
         }
       >
         {/* Held sideways, the stick under the left thumb, at the foot of its own column. */}
-        {pad.isShown && sideways && <div ref={stickColumn} className="flex shrink-0 items-end pb-[max(12px,env(safe-area-inset-bottom))] pl-3">{pad.sidewaysStick}</div>}
+        {pad.sidewaysStick && sideways && <div ref={stickColumn} className="flex shrink-0 items-end pb-[max(12px,env(safe-area-inset-bottom))] pl-3">{pad.sidewaysStick}</div>}
         <div ref={box} className="grid min-w-0 flex-1 place-items-center">
           <div ref={holder} className="overflow-hidden bg-black" style={size ? { width: size.w, height: size.h } : { visibility: 'hidden' }} />
         </div>

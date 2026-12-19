@@ -7,11 +7,11 @@ import { Front, TopBar } from '@/components/Bar'
 import BilliardsMenu from '@/components/BilliardsMenu'
 import CardRoomMenu from '@/components/CardRoomMenu'
 import PuzzlesMenu from '@/components/PuzzlesMenu'
-import FlashMenu from '@/components/FlashMenu'
+import FlashMenu, { flashSeriesScreen } from '@/components/FlashMenu'
 import Console from '@/components/Console'
 import { go, held, onGo, screenOf, SCREENS, type Cover } from '@/components/nav'
 import { preloadAll } from '@/components/preload'
-import { GAMES as FLASH_GAMES, hrefOf } from '@/flash/games'
+import { GAMES as FLASH_GAMES, hrefOf, SERIES as FLASH_SERIES, seriesHrefOf } from '@/flash/games'
 import { Scenes, SceneSet, type SceneWish } from '@/components/Scenes'
 import Settings from '@/components/Settings'
 import SignIn from '@/components/SignIn'
@@ -59,6 +59,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/settings/': Settings,
   '/puzzles/': PuzzlesMenu,
   '/flash/': FlashMenu,
+  ...Object.fromEntries(FLASH_SERIES.map((s) => [seriesHrefOf(s), flashSeriesScreen(s.id).default])),
   '/billiards/eight-ball/': lazy(GAMES['/billiards/eight-ball/']),
   '/cards/blackjack/': lazy(GAMES['/cards/blackjack/']),
   '/cards/doudizhu/': lazy(GAMES['/cards/doudizhu/']),
