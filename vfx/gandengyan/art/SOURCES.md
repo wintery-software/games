@@ -11,9 +11,10 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
 
 ## Fonts
 
-- Liberation Serif Bold and Regular (Red Hat), SIL Open Font License 1.1: the burning numbers, the tablet of 法则崩坏.
-- Caveat (the Caveat Project Authors), SIL Open Font License 1.1: the chalk of 奇偶悖论 and 万象悖论.
-- DejaVu Sans (Bitstream Vera licence): the chalk ∴ of 奇偶悖论.
+- Liberation Serif Bold and Regular (Red Hat), SIL Open Font License 1.1: the burning numbers.
+- Caveat (the Caveat Project Authors), SIL Open Font License 1.1: the chalk of 奇偶悖论 and 天地大同.
+- DejaVu Sans (Bitstream Vera licence): the chalk ∴ of 奇偶悖论, the signs of X光机.
+- DejaVu Sans Mono (Bitstream Vera licence, as DejaVu Sans): the code on the screens of 零日漏洞, the camera's lettering on 人脸识别's.
 
 ## From the minions scenes
 
@@ -21,18 +22,16 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
     All CC0. Kept in %USERPROFILE%\wintery-vfx-bake\art\assets\ (ph = Poly Haven, mh = MakeHuman).
     
     MakeHuman base mesh, default skeleton and weights, shape targets (macrodetails, face, expression units) - https://github.com/makehumancommunity/makehuman (assets: CC0, see https://static.makehumancommunity.org/makehuman/faq/license.html) - CC0
-      used for the bodies of: wraith, cursedPuppet, shadowWalker, stalker, scavenger, ironGuard, echoGolem (proportions and bones)
+      used for the bodies of: wraith, cursedPuppet, shadowWalker, echoGolem (proportions and bones)
     
     Poly Haven (https://polyhaven.com, licence: https://polyhaven.com/license) - CC0
       textures:
-        rough_linen        https://polyhaven.com/a/rough_linen        (wraith rags, puppet linen, stalker face wrap, scavenger canvas)
+        rough_linen        https://polyhaven.com/a/rough_linen        (wraith rags, puppet linen)
         velour_velvet      https://polyhaven.com/a/velour_velvet      (puppet stage curtain)
-        wood_planks_grey   https://polyhaven.com/a/wood_planks_grey   (puppet control bar and stage, scavenger floor and table)
+        wood_planks_grey   https://polyhaven.com/a/wood_planks_grey   (puppet control bar and stage, scavenger floor and table, the desk of 零日漏洞)
         damaged_concrete_floor https://polyhaven.com/a/damaged_concrete_floor (shadowWalker floor, stalker ground)
         fabric_leather_02  https://polyhaven.com/a/fabric_leather_02  (stalker leathers)
-        caban              https://polyhaven.com/a/caban              (stalker cloak and hood, scavenger coat and hood)
-        brown_leather      https://polyhaven.com/a/brown_leather      (scavenger boots, ironGuard gloves and arming coat)
-        hessian_230        https://polyhaven.com/a/hessian_230        (scavenger sack)
+        brown_leather      https://polyhaven.com/a/brown_leather      (soulSwap and absoluteZero table rail)
         quarry_wall        https://polyhaven.com/a/quarry_wall        (echoGolem stone)
         monastery_stone_floor https://polyhaven.com/a/monastery_stone_floor (ironGuard, echoGolem floors)
         rock_wall_08       https://polyhaven.com/a/rock_wall_08       (ironGuard castle wall)
@@ -40,8 +39,9 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         asphalt_02         https://polyhaven.com/a/asphalt_02         (selfDestructMech street)
       models:
         ornate_medieval_dagger https://polyhaven.com/a/ornate_medieval_dagger (stalker's blade)
-        old_gas_mask       https://polyhaven.com/a/old_gas_mask       (scavenger's mask)
-        kite_shield        https://polyhaven.com/a/kite_shield        (ironGuard's shield; by Ulan Cabanilla)
+        dustpan            https://polyhaven.com/a/dustpan            (scavenger)
+        wooden_broom       https://polyhaven.com/a/wooden_broom       (scavenger)
+        kite_shield        https://polyhaven.com/a/kite_shield        (ironGuard's shield, left on the wall; by Ulan Cabanilla)
       HDRIs:
         approaching_storm  https://polyhaven.com/a/approaching_storm  (ironGuard sky light, seen only in the steel)
     
@@ -59,32 +59,29 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
         ornate_medieval_dagger      https://polyhaven.com/a/ornate_medieval_dagger        singleCurse
         ornate_mirror_01            https://polyhaven.com/a/ornate_mirror_01              mirror
       Textures
-        old_planks_02               https://polyhaven.com/a/old_planks_02                 singleCurse floor, royalCurse throne
+        old_planks_02               https://polyhaven.com/a/old_planks_02                 singleCurse floor, overload floor
         rusty_metal_02              https://polyhaven.com/a/rusty_metal_02                chains, padlock, trap, cage (lib_curses.iron)
         rough_linen                 https://polyhaven.com/a/rough_linen                   cloaks
         hessian_230                 https://polyhaven.com/a/hessian_230                   doubleCurse dolls
-        velour_velvet               https://polyhaven.com/a/velour_velvet                 royalCurse robe and crown cap
-        leaves_forest_ground        https://polyhaven.com/a/leaves_forest_ground          deathTrap ground
+        velour_velvet               https://polyhaven.com/a/velour_velvet                 cursedPuppet
         forest_ground_04            https://polyhaven.com/a/forest_ground_04              doubleCurse ground
         mud_cracked_dry_03          https://polyhaven.com/a/mud_cracked_dry_03            evenCurse ground (lib_curses.mud)
         brown_mud_03                https://polyhaven.com/a/brown_mud_03                  evenCurse ground (lib_curses.mud)
         burned_ground_01            https://polyhaven.com/a/burned_ground_01              primeCurse ground
         monastery_stone_floor       https://polyhaven.com/a/monastery_stone_floor         compositeCurse, mirror floors
-        concrete_floor_damaged_01   https://polyhaven.com/a/concrete_floor_damaged_01     snipe roof, absoluteDefense street
+        concrete_floor_damaged_01   https://polyhaven.com/a/concrete_floor_damaged_01     snipe roof, absoluteDefense street, shadowShift wall, overload wall
         rock_face_03                https://polyhaven.com/a/rock_face_03                  evenCurse gravestones, mirror pillars
         rock_boulder_cracked        https://polyhaven.com/a/rock_boulder_cracked          absoluteDefense rubble
-        bark_willow_02              https://polyhaven.com/a/bark_willow_02                deathTrap, primeCurse trees
+        bark_willow_02              https://polyhaven.com/a/bark_willow_02                primeCurse trees
         (downloaded, not used: slate_floor, rusty_metal_03)
       HDRIs
-        satara_night                https://polyhaven.com/a/satara_night                  deathTrap
         cobblestone_street_night    https://polyhaven.com/a/cobblestone_street_night      snipe
     
     MakeHuman (https://github.com/makehumancommunity/makehuman, base mesh, default rig and weights, targets: CC0 1.0)
-      bodies of the witch (primeCurse), the hooded man (snipe, absoluteDefense), the dead king (royalCurse), the corpse and
-      the dead hands (evenCurse), the mask (compositeCurse).
+      the shroud's drape (oddCurse), the mask (compositeCurse).
     
-    The game's own card prints (vfx/gandengyan/art/prints.mjs): runCurse, singleCurse, royalCurse, deathTrap.
-    Everything else (candle, blood, chains, padlock, bear trap, dolls, cage, crown, beams, dome, fire) is built in the scene files.
+    The game's own card prints (vfx/gandengyan/art/prints.mjs): runCurse, singleCurse, royalCurse (on its screen), deathTrap.
+    Everything else (candle, blood, chains, padlock, dolls, cage, crown, beams, fire) is built in the scene files.
 
 ## From the spells scenes
 
@@ -106,19 +103,21 @@ Windows user's `wintery-vfx-bake\art\assets` (`ph` Poly Haven, `mh` MakeHuman), 
     
     MODELS (Poly Haven, CC0) https://polyhaven.com/a/<name>
     - vintage_pocket_watch (rewind, causeParadox, allParadox)
+    - vintage_suitcase (trueSight)
+    - hanging_industrial_lamp (soulSwap, absoluteZero), vintage_lighter, cigarette_pack (soulSwap)
     - round_spectacles (the scientist)
     - brass_candleholders (sacrifice)
     - chemistry_set, vintage_microscope (countParadox)
+    - plastic_monobloc_chair_01 (stalker), dining_chair_02 (shadowShift, frostNova)
     
     TEXTURES (Poly Haven, CC0) https://polyhaven.com/a/<name>
-    - asphalt_02 (overload, trueSight), snow_02 (frostNova, absoluteZero), slate_floor (lawBreak, arcaneBlast, sacrifice,
-      causeParadox), concrete_floor_worn_001 (shadowShift, soulSwap, parityParadox), castle_brick_07 (sacrifice),
-      large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox)
-    - already in the harness, also Poly Haven CC0: rock_boulder_cracked (lawBreak, sacrifice), rusty_metal_02 (trueSight,
-      sacrifice), burned_ground_01 (doomsday), rocks_ground_05 (trueSight), rough_linen (robes)
+    - asphalt_02 (deathTrap), snow_02 (frostNova), slate_floor (sacrifice,
+      causeParadox), concrete_floor_worn_001 (arcaneBlast, lawBreak, shadowShift, parityParadox), castle_brick_07 (sacrifice, deathTrap, arcaneBlast),
+      large_sandstone_blocks (orderParadox, allParadox), marble_01 (causeParadox, allParadox), dark_wood (doomsday, soulSwap, parityParadox, allParadox, absoluteZero, royalCurse), granite_tile (trueSight)
+    - already in the harness, also Poly Haven CC0: rock_boulder_cracked (sacrifice), rusty_metal_02 (sacrifice), rough_linen (robes, the bag of X光机), scuba_suede (the felt of soulSwap and absoluteZero)
     
     HDRIs (Poly Haven, CC0) https://polyhaven.com/a/<name>
-    - snowy_field (frostNova, absoluteZero), vintage_measuring_lab (parityParadox, countParadox)
+    - snowy_field (frostNova), vintage_measuring_lab (parityParadox, countParadox)
     
     CARD FACES
     - assets/prints (playing-card faces), already in the harness.

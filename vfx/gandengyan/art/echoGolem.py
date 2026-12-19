@@ -1,4 +1,4 @@
-"""回声魔像: a golem of cut stone bound in riveted iron, runes burning in it, standing in the flooded floor of a hall: it has struck
+"""回声魔像: a golem of cut stone bound in riveted iron, seen from low against the light from behind, a dark mass with its runes burning in it, standing in the flooded floor of a hall: it has struck
 the ground, and its blow goes out through the water in rings."""
 import math
 
@@ -166,7 +166,7 @@ def build(bpy, kit):
     hm = np.array(lm.frames(b)['head'].to_3x3())
     fwd, up, side_ = hm @ np.array([0, -1, 0]), hm @ np.array([0, 0, 1]), hm @ np.array([1, 0, 0])
     hd0 = W('head') - up * 0.19 + fwd * 0.05
-    head = stone('head', hd0, hd0 + up * 0.36, 0.22, 0.22, 4, pad=0.0, box=0.7)
+    head = stone('head', hd0, hd0 + up * 0.36, 0.27, 0.25, 4, pad=0.0, box=0.7)
     brow = stone('brow', hd0 + up * 0.20 + fwd * 0.13 - side_ * 0.16, hd0 + up * 0.20 + fwd * 0.13 + side_ * 0.16, 0.07, 0.06, 7, pad=-0.05)
     glow = kit.Mat('eyes')
     glow.stuff((0.02, 0.02, 0.02), 0.4, emit=RUNE, strength=40.0)
@@ -308,13 +308,12 @@ def build(bpy, kit):
     wall = bpy.context.object
     wall.scale, wall.rotation_euler = (14, 8, 1), (math.radians(90), 0, 0)
     wall.data.materials.append(kit.scanned('wall', 'large_sandstone_blocks', 0.3, dark=0.3, depth=0.03, rough=1.0))
-    lm.haze('dust', (0, 2.0, 2.4), (10, 6, 5), 0.03, (0.7, 0.72, 0.75), scale=1.2, base=0.012)
+    lm.haze('dust', (0, 2.0, 2.4), (10, 6, 5), 0.045, (0.7, 0.72, 0.75), scale=1.2, base=0.016)
     lm.motes('grit', 60, (-2.0, -1.5, 0.1), (2.0, 1.5, 3.0), (0.0012, 0.004), colour=(0.45, 0.42, 0.38), seed=9)
-    kit.lamp((0.3, 4.0, 6.5), (0.0, 0.5, 1.8), 2600, 3.0, (0.55, 0.72, 1.0), name='glow behind')
-    sun = kit.lamp((-1.6, 3.5, 8.0), (0.0, 0.6, 0.0), 9000, 0.3, (1.0, 0.82, 0.62), 'SPOT', name='shaft')
-    sun.data.spot_size, sun.data.spot_blend = math.radians(18), 0.15
-    kit.lamp((-3.4, -6.0, 5.0), (0, 0, 1.6), 2200, 2.0, (1.0, 0.86, 0.70), name='key')
-    kit.lamp((2.8, 2.4, 3.4), (0, 0, 2.0), 700, 0.8, (0.75, 0.85, 1.0), name='rim', in_air=False)
-    kit.lamp((-2.6, 2.2, 2.8), (0, 0, 2.0), 400, 0.8, (1.0, 0.8, 0.6), name='rim left', in_air=False)
-    kit.lamp((3.0, -6.0, 2.6), (0, 0, 1.4), 300, 2.5, (0.6, 0.7, 0.85), name='fill', in_air=False)
-    kit.camera((0.65, -3.7, 1.6), (0.0, 0.0, 1.22), lens=35, fstop=4.0, focus=W('spine02'))
+    # (Lit from behind only: it stands against the light, a dark mass, its runes and its eyes the light on its front.)
+    kit.lamp((0.3, 4.0, 6.5), (0.0, 0.5, 1.8), 3600, 3.0, (0.55, 0.72, 1.0), name='glow behind')
+    sun = kit.lamp((-0.6, 4.5, 8.0), (0.0, 2.3, 0.0), 14000, 0.3, (1.0, 0.82, 0.62), 'SPOT', name='shaft')
+    sun.data.spot_size, sun.data.spot_blend = math.radians(22), 0.2
+    kit.lamp((2.8, 2.4, 3.4), (0, 0, 2.0), 900, 0.8, (0.75, 0.85, 1.0), name='rim', in_air=False)
+    kit.lamp((-2.6, 2.2, 2.8), (0, 0, 2.0), 500, 0.8, (1.0, 0.8, 0.6), name='rim left', in_air=False)
+    kit.camera((0.5, -2.75, 0.42), (0.0, 0.0, 1.35), lens=24, fstop=4.0, focus=W('spine02'))

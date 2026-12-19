@@ -1,4 +1,4 @@
-"""Ice (冰霜新星, and whatever else has a player miss a turn): it grows over a whole hand and shuts every card in, stays, and as the turn
+"""Ice (急速冷冻, and whatever else has a player miss a turn): it grows over a whole hand and shuts every card in, stays, and as the turn
 missed goes by it cracks, breaks and falls away.
 
 1 unit is a card's height in the hand. The hand lies in x and y, its foot at y 0, its middle at x 0, the camera straight over it (z).

@@ -117,8 +117,8 @@ function light(colour: string, k: number, white = 0.1) {
   return c.lerp(WHITE, white).multiplyScalar(k)
 }
 const WHITE = new THREE.Color(1, 1, 1)
-const IRIS = new THREE.Color(0.2, 0.62, 1)
-const iris = new THREE.Color()
+/** A scanner's light (X光机): cyan. */
+const SCAN = new THREE.Color(0.45, 0.92, 1)
 /** A flame's hottest, as a colour of light. */
 const FLAME_HEART = new THREE.Color(1, 0.42, 0.08)
 
@@ -128,14 +128,15 @@ type Mote = { p: THREE.Vector3; v: THREE.Vector3; t0: number; life: number; size
 type Effect = Stage & { t0: number; seed: number; hit: number; due: number; lines: THREE.Color; ink: THREE.Color }
 
 /** What is cast, by what the card does (cast.ts). */
-const THINGS = ['arc', 'clock', 'curse', 'eye', 'murk', 'pyre', 'rift', 'shaft', 'ward', 'zero'] as const
+const THINGS = ['arc', 'clock', 'curse', 'murk', 'pyre', 'rift', 'scan', 'shaft', 'ward', 'zero'] as const
 type Thing = (typeof THINGS)[number]
 const CAST_OF: Partial<Record<VfxKind, (look: Look) => Thing[]>> = {
-  curse: () => ['curse'],
+  // (人脸识别 is a trap that scans the face, not a curse's sigil.)
+  curse: ({ skill }) => (skill === 'royalCurse' ? ['scan'] : ['curse']),
   fire: ({ doing, verb }) => (doing === 'burn' || doing === 'strike' || verb === 'damage' ? [] : ['pyre']),
   // (The strongest cold is all over the table at once; any other runs to the one it is for.)
   frost: ({ vfx }) => (vfx.power === 3 ? ['zero'] : []),
-  light: ({ verb }) => (verb === 'guard' || verb === 'cancelPlay' || verb === 'reflect' ? ['ward'] : verb === 'leeway' ? ['rift'] : verb === 'removeTraps' ? ['eye', 'shaft'] : ['shaft']),
+  light: ({ verb }) => (verb === 'guard' || verb === 'cancelPlay' || verb === 'reflect' ? ['ward'] : verb === 'leeway' ? ['rift'] : verb === 'removeTraps' ? ['scan', 'shaft'] : ['shaft']),
   lightning: () => ['arc'],
   shadow: () => ['murk'],
   time: () => ['clock'],
@@ -552,7 +553,7 @@ export class Effects {
     return out
   }
 
-  /** How much of the picture is a paradox's book, floating before the table, or a storm, a clock or an eye over it (0 to 1). */
+  /** How much of the picture is a paradox's book, floating before the table, or a storm, a clock or a scanner over it (0 to 1). */
   get isBefore() {
     let most = this.storm.much
     for (const { look, t0 } of this.effects) {
@@ -858,8 +859,8 @@ export class Effects {
       const was = e.ends[i - 1]
       const to = (was?.p ?? e.source).clone().lerp(e.ends[i]?.p ?? e.centre, smooth((s - (was ? was.at + 520 : look.from)) / 420))
       places = [{ p: to, size: 0.95 }]
-      // (Its iris has a colour, whatever the light's.)
-      this.casts.eye.show(t, end, [{ p: a2.copy(e.centre).setY(40), size: 1.35 }], iris.copy(e.ink).multiply(IRIS), this.camera, this.steep)
+      // (Its light is the scanner's own cyan, whatever the card's.)
+      this.casts.scan.show(t, end, [{ p: a2.copy(e.centre).setY(40), size: 1.35 }], SCAN, this.camera, this.steep)
     } else if (look.verb === 'leeway') {
       // The rule breaks over the play there is to beat, struck as the step comes; its pieces hang over it.
       const p = e.play ?? e.centre
@@ -890,6 +891,12 @@ export class Effects {
     const { look } = e
     // A sigil burns itself into the baize under each of them, the stronger the larger.
     const ends = e.ends.length ? e.ends : [{ p: e.source }]
+    if (look.skill === 'royalCurse') {
+      // A scanner's ring stands over the one it has found, its line running over them.
+      const k = this.casts.scan.show(s - look.from, look.end - look.from, ends.map(({ p }) => ({ p: p.clone().setY(40), size: 1.0 })), SCAN, this.camera, this.steep)
+      this.lit(a1.copy(ends[0].p).setY(70), 1.6 * k, SCAN, 110)
+      return
+    }
     const size = 0.72 + 0.12 * look.vfx.power
     const k = this.casts.curse.show(s - look.from, look.end - look.from, ends.map(({ p }, i) => ({ p, size, isFlipped: i % 2 > 0 })), e.ink, this.camera, this.steep)
     // (One lamp: each in its turn would flicker, so the first has it.)

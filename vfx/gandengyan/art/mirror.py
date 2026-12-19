@@ -1,4 +1,4 @@
-"""镜像反射: an old mirror hangs in the air of a dark hall; a beam shot at it is turned back the way it came."""
+"""镜像: an old mirror hangs in the air of a dark hall; a beam shot at it is turned back the way it came."""
 import math
 
 import numpy as np
