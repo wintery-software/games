@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import type { IconSvgElement } from '@hugeicons/react'
 import { HugeiconsIcon } from '@hugeicons/react'
@@ -52,11 +52,47 @@ const ARROW_AT: Record<Way, { left: number; top: number }> = {
   down: { left: (WAYS_D - ARROW_D) / 2, top: WAYS_D - ARROW_D },
   left: { left: 0, top: (WAYS_D - ARROW_D) / 2 },
 }
+// A keyboard playing: a page cannot tell whether one is there, only that a key was pressed. A real key pressed
+// (not one the pad sends, nor one typed into a field) puts the pad away on every game; a finger on the screen
+// brings it back.
+let isKeyboardPlaying = false
+const keyboardListeners = new Set<() => void>()
+function setKeyboardPlaying(is: boolean) {
+  if (is === isKeyboardPlaying) return
+  isKeyboardPlaying = is
+  keyboardListeners.forEach((on) => on())
+}
+function onKeyboard(on: () => void) {
+  if (!keyboardListeners.size) {
+    addEventListener('keydown', onRealKey, true)
+    addEventListener('pointerdown', onFinger, true)
+  }
+  keyboardListeners.add(on)
+  return () => {
+    keyboardListeners.delete(on)
+    if (keyboardListeners.size) return
+    removeEventListener('keydown', onRealKey, true)
+    removeEventListener('pointerdown', onFinger, true)
+  }
+}
+function onRealKey(e: KeyboardEvent) {
+  const el = e.target as HTMLElement | null
+  if (e.isTrusted && !(el?.isContentEditable || el?.closest?.('input, textarea, select'))) setKeyboardPlaying(true)
+}
+function onFinger(e: PointerEvent) {
+  if (e.pointerType === 'touch') setKeyboardPlaying(false)
+}
+/** Whether a keyboard is playing now: a real key pressed since a finger last touched the screen. */
+export function useKeyboardPlaying() {
+  return useSyncExternalStore(onKeyboard, () => isKeyboardPlaying, () => false)
+}
+
 const ARROW_ICONS: Record<Way, IconSvgElement> = { up: ArrowUp01Icon, right: ArrowRight01Icon, down: ArrowDown01Icon, left: ArrowLeft01Icon }
 const ARROW_LABELS: Record<Way, string> = { up: '上', right: '右', down: '下', left: '左' }
 
 /**
- * The pad for a game, where GameBase places it: shown only on a screen touched with a finger (`isShown`). Held
+ * The pad for a game, where GameBase places it: shown only on a screen touched with a finger, and put away while a
+ * keyboard plays (`isShown`, see `useKeyboardPlaying`). Held
  * upright, the stick at the foot's left (`bottomLeft`) and the buttons at its right (`bottomRight`); held sideways
  * the buttons in the column at the right, and the stick (`sidewaysStick`) for the game to put at the left of its
  * table, at the foot: no column of GameBase's lies under the left thumb. And its item in the settings (`menu`), for
@@ -64,7 +100,9 @@ const ARROW_LABELS: Record<Way, string> = { up: '上', right: '右', down: '下'
  * calls the stick up under it, as a phone game's stick does; it rests at its place until then.
  */
 export function usePad(layout: PadLayout, onHold: PadHold, zone?: PadZone | null): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode; menu?: ReactNode } {
-  const isShown = useCoarse()
+  const isCoarse = useCoarse()
+  const isKeyboard = useKeyboardPlaying()
+  const isShown = isCoarse && !isKeyboard
   const hold = useLeastHold(onHold, layout.leastHoldMs)
   if (!isShown) return { isShown, sidewaysStick: null }
   const stick = <PadWays stick={layout.stick} onHold={hold} zone={zone} />
