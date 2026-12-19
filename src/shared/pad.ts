@@ -16,8 +16,18 @@ export type Action = Way | ButtonAction
 
 export const isWay = (a: Action): a is Way => (WAYS as readonly string[]).includes(a)
 
-/** The pad a game asks for: a stick of four ways (one at a time) or eight (two together), and its buttons, in order. */
-export type PadLayout = { ways: 4 | 8; buttons: ButtonAction[] }
+/**
+ * How a game's buttons are laid out under the right thumb: in a row, or round the thumb in an arc, the first
+ * lowest and furthest in, the others up and out from it (as on a handheld console's face).
+ */
+export const BUTTON_LAYOUTS = ['row', 'arc'] as const
+export type ButtonLayout = (typeof BUTTON_LAYOUTS)[number]
+
+/**
+ * The pad a game asks for: a stick of four ways (one at a time) or eight (two together), and its buttons, the one
+ * used most first: nearest the thumb, at the row's right or the arc's foot, and lowest held sideways.
+ */
+export type PadLayout = { ways: 4 | 8; buttons: ButtonAction[]; buttonLayout: ButtonLayout }
 
 /** How the player holds the ways: a stick, or four arrow buttons (the player's choice, kept in the settings). */
 export const PAD_STYLES = ['stick', 'arrows'] as const

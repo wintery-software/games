@@ -7,6 +7,7 @@
       "width": 500,
       "height": 600,
       "stick": 4,
+      "buttons": "row",
       "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "Space": "restart" },
       "save": {
         "level": "lv",
@@ -21,7 +22,8 @@
       "width": 512,
       "height": 384,
       "stick": 8,
-      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyC": "swap", "KeyX": "special", "KeyZ": "fire" },
+      "buttons": "arc",
+      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyZ": "fire", "KeyX": "special", "KeyC": "swap" },
       "save": {
         "level": "getCharData.stageNum",
         "values": [

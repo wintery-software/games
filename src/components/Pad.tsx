@@ -69,11 +69,15 @@ export function usePad(layout: PadLayout, onHold: PadHold): { isShown: boolean; 
   const hold = useLeastHold(onHold)
   if (!isShown) return { isShown, sidewaysStick: null }
   const stick = <PadWays ways={layout.ways} onHold={hold} />
-  const buttons = <PadButtons buttons={layout.buttons} onHold={hold} />
+  // Held sideways, a column at the right: the one used most at its foot.
+  const column = <div className="flex flex-col-reverse items-center gap-3"><PadButtons buttons={layout.buttons} onHold={hold} /></div>
   return {
     isShown,
     bottomLeft: { upright: stick, sideways: null },
-    bottomRight: { upright: <div className="flex items-center gap-3">{buttons}</div>, sideways: <div className="flex flex-col items-center gap-3">{buttons}</div> },
+    bottomRight: {
+      upright: layout.buttonLayout === 'arc' ? <PadArc buttons={layout.buttons} onHold={hold} /> : <div className="flex flex-row-reverse items-center gap-3"><PadButtons buttons={layout.buttons} onHold={hold} /></div>,
+      sideways: column,
+    },
     sidewaysStick: stick,
     menu: <PadMenu />,
   }
@@ -229,6 +233,37 @@ export function PadWays({ ways, onHold }: { ways: 4 | 8; onHold: PadHold }) {
           </GlassButton>
         ))
       )}
+    </div>
+  )
+}
+
+/** The arc's buttons: their round's width, the arc's radius (px), and how far apart they lie on it (rad). */
+const BUTTON_D = 48
+const ARC_R = 104
+const ARC_STEP_RAD = (35 * Math.PI) / 180
+
+/**
+ * The buttons round the right thumb, as on a handheld console's face: on an arc about a point below and right of
+ * them, the first at its lower left, the others up and out to its upper right.
+ */
+function PadArc({ buttons, onHold }: { buttons: ButtonAction[]; onHold: PadHold }) {
+  // From the thumb's point: up and left (y down), each ARC_STEP_RAD on from the last, about the arc's middle.
+  const spots = buttons.map((_, i) => {
+    const angle = (5 * Math.PI) / 4 + (i - (buttons.length - 1) / 2) * ARC_STEP_RAD
+    return { x: ARC_R * Math.cos(angle), y: ARC_R * Math.sin(angle) }
+  })
+  const left = Math.min(...spots.map((p) => p.x))
+  const top = Math.min(...spots.map((p) => p.y))
+  return (
+    <div
+      className="relative"
+      style={{ width: Math.max(...spots.map((p) => p.x)) - left + BUTTON_D, height: Math.max(...spots.map((p) => p.y)) - top + BUTTON_D }}
+    >
+      {buttons.map((a, i) => (
+        <div key={a} className="absolute" style={{ left: spots[i].x - left, top: spots[i].y - top }}>
+          <PadButton action={a} onHold={onHold} />
+        </div>
+      ))}
     </div>
   )
 }

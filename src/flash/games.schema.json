@@ -41,8 +41,15 @@
               8
             ]
           },
+          "buttons": {
+            "description": "手机上按钮的布局：row 为横排，最常用的在最右；arc 为绕右手拇指的弧形，最常用的在最下最内，其余向右上排开",
+            "enum": [
+              "row",
+              "arc"
+            ]
+          },
           "keys": {
-            "description": "游戏用到的键（浏览器的 KeyboardEvent.code，见 src/flash/games.ts KEYS）各做什么：up、right、down、left 是摇杆的四个方向，每个都要有；其余每个是一个圆形按钮，按这里的顺序排（名字和图标见 src/components/Pad.tsx）：fire 射击、item 道具、select 选择、restart 重新开始、jump 跳、bomb 炸弹、pause 暂停、confirm 确定、cancel 取消",
+            "description": "游戏用到的键（浏览器的 KeyboardEvent.code，见 src/flash/games.ts KEYS）各做什么：up、right、down、left 是摇杆的四个方向，每个都要有；其余每个是一个圆形按钮，最常用的写在最前（名字和图标见 src/components/Pad.tsx）：fire 射击、special 特殊武器、swap 切换武器、restart 重新开始、jump 跳、bomb 炸弹、pause 暂停、confirm 确定、cancel 取消",
             "type": "object",
             "propertyNames": {
               "$ref": "#/$defs/key"
@@ -138,6 +145,7 @@
           "width",
           "height",
           "stick",
+          "buttons",
           "keys"
         ],
         "additionalProperties": false
