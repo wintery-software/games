@@ -45,7 +45,15 @@ export type Game = {
   keyOf: Partial<Record<Action, string>>
   /** How its progress is kept (save.ts), for a game that keeps none itself. */
   save?: SaveRule
+  /** A game with music, turned on and off apart from its effects (sound.ts). */
+  music?: Music
 }
+
+/**
+ * A game's music: what a script starts that is long is music (scripts/flash-shell.mjs); music laid on its root's
+ * timeline is told by the frames it plays over (`frames`, from and to), where nothing but it plays.
+ */
+export type Music = { frames?: [number, number] }
 
 /**
  * A game's progress, as save.ts keeps it: the variable holding its level (`level`) and others kept with it
@@ -72,6 +80,7 @@ type Listed = {
   leastHoldMs?: number
   keys: Record<string, Action>
   save?: SaveRule
+  music?: Music
 }
 
 /** A game as games.json writes it (each key and what it does): its pad, the stick's ways then a button for every other key, in order. */

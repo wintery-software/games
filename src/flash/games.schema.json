@@ -140,6 +140,20 @@
             },
             "minProperties": 1
           },
+          "music": {
+            "description": "游戏有背景音乐时写上，设置里就有单独的「音乐」开关（src/flash/sound.ts）。脚本放的长声音（超过 15 秒）算音乐；放在根时间轴上的音乐用 frames 指出它所在的帧（起、止），这些帧里只有音乐",
+            "type": "object",
+            "properties": {
+              "frames": {
+                "description": "根时间轴上只有音乐在放的帧，起和止（含）",
+                "type": "array",
+                "items": { "type": "integer", "minimum": 1 },
+                "minItems": 2,
+                "maxItems": 2
+              }
+            },
+            "additionalProperties": false
+          },
           "save": {
             "description": "游戏自己不存进度时，由页面替它存（src/flash/save.ts）：在玩某一关时（根时间轴在 playing 帧），关卡变量一变，就把它和 values 存下来；读取时依次执行 resume 里的步骤。",
             "type": "object",

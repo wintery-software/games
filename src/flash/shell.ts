@@ -12,6 +12,12 @@ export type Shell = {
   shellSet: (path: string, value: unknown) => void
   shellGoto: (path: string, frame: number) => void
   shellKeys: (path: string) => string
+  /** Which kinds of sound play from now on (scripts/flash-shell.mjs). */
+  shellSounds: (music: boolean, effects: boolean) => void
+  /** Stops all that plays now. */
+  shellStopSounds: () => void
+  /** The music last started, started again as it was. */
+  shellReplay: () => void
 }
 
 /** The player's shell, once it runs. */

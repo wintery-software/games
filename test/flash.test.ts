@@ -9,7 +9,7 @@ import { describe, expect, test } from 'vitest'
 
 import { GAMES, KEYS, ROOM, SERIES } from '@/flash/games'
 import { BUTTON_ACTIONS, WAYS } from '@/shared/pad'
-import { shellOf, stageOf } from '../scripts/flash-shell.mjs'
+import { hookOf, shellOf, stageOf } from '../scripts/flash-shell.mjs'
 import { settingsAjv } from '../scripts/settings.mjs'
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
@@ -55,11 +55,12 @@ describe('the Flash games', () => {
     }
   })
 
-  test("each game's shell has the game's stage, and the list says its size", () => {
+  test("each game's shell has the game's stage, its sounds' hook the game's version, and the list says its size", () => {
     for (const g of GAMES) {
       const stage = stageOf(readFileSync(new URL(`../public/flash/${g.id}.swf`, import.meta.url)))
       expect([stage.width, stage.height], g.id).toEqual([g.width, g.height])
-      expect(stageOf(shellOf(stage)), g.id).toEqual(stage)
+      expect(stageOf(shellOf(g.id, stage)), g.id).toEqual({ ...stage, version: 8 })
+      expect(stageOf(hookOf(stage)).version, g.id).toBe(stage.version)
     }
   })
 })

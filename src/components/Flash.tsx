@@ -10,6 +10,7 @@ import { GlassMenuItem, GlassMenuSeparator, GlassMenuSub, GlassMenuSubContent, G
 import { gameOf, KEYS, parentOf, shellOf, swfOf, type Game } from '@/flash/games'
 import { loadRuffle, type RuffleElement } from '@/flash/ruffle'
 import { useFlashSave } from '@/flash/save'
+import { useFlashSound } from '@/flash/sound'
 import { ROOT, shellIn } from '@/flash/shell'
 import { sceneReady } from '@/layouts/curtain'
 import type { PadHold } from '@/shared/pad'
@@ -64,10 +65,8 @@ function Flash({ game }: { game: Game }) {
     }
   }, [game])
 
-  // As loud as the player's sound effects are set (on or off): a Flash game's sound is all one.
-  useEffect(() => {
-    if (player) player.ruffle().volume = settings.effects ? 1 : 0
-  }, [player, settings.effects])
+  // Its music and effects, as the player's settings have them.
+  useFlashSound(game, player, settings.music, settings.effects)
 
   // The largest picture of the game's own shape that fits the room it has.
   useEffect(() => {
@@ -149,6 +148,7 @@ function Flash({ game }: { game: Game }) {
   return (
     <GameBase
       inGame={{ quit: () => go(parentOf(game)), away: false }}
+      music={!!game.music}
       bottomLeft={pad.bottomLeft}
       bottomRight={pad.bottomRight}
       menu={

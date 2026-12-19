@@ -27,6 +27,7 @@
       "width": 512,
       "height": 384,
       "buttons": "arc",
+      "music": { "frames": [2, 328] },
       "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyZ": "fire", "KeyX": "special", "KeyC": "swap" },
       "save": {
         "level": "getCharData.stageNum",
