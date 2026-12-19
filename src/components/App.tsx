@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useRef, useState, type ComponentType } from 'react'
 import { flushSync } from 'react-dom'
 
-import { cancelSignIn, loadAccount, useAccount } from '@/components/account'
+import { cancelSignIn, loadAccount, skipSignIn, useAccount } from '@/components/account'
 import { artReady } from '@/components/art'
 import { Front, TopBar } from '@/components/Bar'
 import BilliardsMenu from '@/components/BilliardsMenu'
@@ -9,7 +9,7 @@ import CardRoomMenu from '@/components/CardRoomMenu'
 import PuzzlesMenu from '@/components/PuzzlesMenu'
 import FlashMenu, { flashSeriesScreen } from '@/components/FlashMenu'
 import Console from '@/components/Console'
-import { go, held, needsSignIn, onGo, screenOf, SCREENS, type Cover } from '@/components/nav'
+import { canPlaySignedOut, go, held, onGo, screenOf, SCREENS, type Cover } from '@/components/nav'
 import { preloadAll } from '@/components/preload'
 import { GAMES as FLASH_GAMES, hrefOf, SERIES as FLASH_SERIES, seriesHrefOf } from '@/flash/games'
 import { Scenes, SceneSet, type SceneWish } from '@/components/Scenes'
@@ -27,9 +27,10 @@ import { booted, fontsReady } from '@/layouts/boot'
 // Other changes (back, the browser's buttons) are at once. A menu, once made, is kept out of sight
 // when left, and comes back as it was; a game is ended when left.
 //
-// Every game is played signed in (account.ts), but for those played signed out too (the Flash
-// games); the menus are open to anyone. A game opened signed out asks to sign in first (launch.ts);
-// one gone to by its address is not made till then, and giving up the sign-in goes back to its menu.
+// Every game is played signed in (account.ts); the menus are open to anyone. A game opened signed
+// out asks to sign in first (launch.ts); one gone to by its address is not made till then, and
+// giving up the sign-in goes back to its menu. A game played signed out too (the Flash games) may
+// skip the sign-in instead.
 //
 // The page opens under a loading screen (Layout.astro), lifted once the first screen is whole: its
 // scenes drawn (a menu's are all the menus' scenes, Scenes.tsx) and its fonts in. Then everything
@@ -112,7 +113,7 @@ export default function App({ path }: { path: string }) {
   // The menus' scenes: made with the page under a menu, after it is up under a game.
   const [scenesOn, setScenesOn] = useState(!SCREENS[pathOf(path)].game)
   const scenesDrawn = useRef<() => void>(() => {})
-  const { user, google, dev, asking } = useAccount()
+  const { user, google, dev, asking, isSkipped } = useAccount()
   const now = useRef({ front, next })
   now.current = { front, next }
 
@@ -194,8 +195,8 @@ export default function App({ path }: { path: string }) {
     })
     let live = true
     const t = window.setTimeout(booted, 8000)
-    // (Signed out, no game that wants a sign-in is made to draw: the sign-in dialog is the first screen.)
-    void Promise.all([loadAccount().then((a) => (a.user || scenesOn || !needsSignIn(pathOf(path)) ? scene : undefined)), fontsReady(), artReady()]).then(() => {
+    // (Signed out, no game is made to draw: the sign-in dialog is the first screen.)
+    void Promise.all([loadAccount().then((a) => (a.user || scenesOn ? scene : undefined)), fontsReady(), artReady()]).then(() => {
       if (!live) return
       booted()
       setScenesOn(true)
@@ -287,7 +288,7 @@ export default function App({ path }: { path: string }) {
             >
               <Front.Provider value={!hidden}>
                 <SceneSet.Provider value={setWish}>
-                {(!SCREENS[p].game || (client && (user || !needsSignIn(p)))) && (
+                {(!SCREENS[p].game || (client && (user || (isSkipped && canPlaySignedOut(p))))) && (
                   <Suspense fallback={null}>
                     <View />
                   </Suspense>
@@ -300,11 +301,13 @@ export default function App({ path }: { path: string }) {
       </div>
       {client && (
         <SignIn
-          open={!!asking || (user === null && needsSignIn(frontPath))}
+          open={!!asking || (user === null && !!SCREENS[frontPath].game && !(isSkipped && canPlaySignedOut(frontPath)))}
           google={google}
           dev={dev}
           // The address as it is: the first screen's url has only its path, not an invitation's ?table= or ?room=.
           back={asking?.href ?? location.pathname + location.search}
+          // The game asked for (or, by its address, in front) played signed out too: its sign-in may be skipped.
+          onSkip={canPlaySignedOut(asking ? (screenOf(new URL(asking.href, location.href).pathname) ?? '') : frontPath) ? skipSignIn : undefined}
           onCancel={() => {
             cancelSignIn()
             if (SCREENS[frontPath].game) go(SCREENS[frontPath].parent ?? '/')

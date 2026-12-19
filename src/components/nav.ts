@@ -8,7 +8,7 @@ import { GAMES as FLASH_GAMES, hrefOf, parentOf, SERIES as FLASH_SERIES, seriesH
 /**
  * The screens, by path: each one's page title; its name in the top bar (Bar.tsx), if it shows one;
  * the screen its back button goes up to; whether it is a game (no menu glow), and one played signed out too
- * (`canPlaySignedOut`: the Flash games, which keep nothing on the site's side); whether it is a menu deeper than the
+ * (`canPlaySignedOut`: the Flash games, which keep nothing on the site's side: their sign-in may be skipped); whether it is a menu deeper than the
  * rooms (`isMenu`: a Flash series', with the settings as a room has them); and the page's colour.
  *
  * The colour is the page's own and the browser's round it: on an iPhone, an app on the home screen
@@ -51,8 +51,8 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   '/puzzles/anycube/workshop/edit/publish/': { title: '关卡编辑器 · Games', parent: '/puzzles/anycube/workshop/edit/', game: true, color: '#040303' },
 }
 
-/** Whether the screen at `path` is a game that wants its player signed in. */
-export const needsSignIn = (path: string) => !!SCREENS[path]?.game && !SCREENS[path].canPlaySignedOut
+/** Whether the screen at `path` is a game played signed out too (its sign-in may be skipped). */
+export const canPlaySignedOut = (path: string) => !!SCREENS[path]?.canPlaySignedOut
 
 /** The screen's path for a path written with or without its last slash, or null if it is none of the site's. */
 export function screenOf(path: string) {
