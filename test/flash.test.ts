@@ -1,6 +1,6 @@
 // The Flash games' list (src/flash/games.json): it keeps to its schema, the schema names exactly the keys and
 // actions the code has, each game gives the stick's four ways a key each, and every game has its SWF and its
-// tile's picture.
+// tile's picture, and the shell it is played in takes the game's stage.
 
 import { existsSync, readFileSync } from 'node:fs'
 
@@ -8,6 +8,7 @@ import { describe, expect, test } from 'vitest'
 
 import { GAMES, KEYS } from '@/flash/games'
 import { BUTTON_ACTIONS, WAYS } from '@/shared/pad'
+import { shellOf, stageOf } from '../scripts/flash-shell.mjs'
 import { settingsAjv } from '../scripts/settings.mjs'
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
@@ -37,6 +38,14 @@ describe('the Flash games', () => {
     for (const g of GAMES) {
       expect(existsSync(new URL(`../public/flash/${g.id}.swf`, import.meta.url)), g.id).toBe(true)
       expect(existsSync(new URL(`../public/icons/games/flash/${g.id}.png`, import.meta.url)), g.id).toBe(true)
+    }
+  })
+
+  test("each game's shell has the game's stage, and the list says its size", () => {
+    for (const g of GAMES) {
+      const stage = stageOf(readFileSync(new URL(`../public/flash/${g.id}.swf`, import.meta.url)))
+      expect([stage.width, stage.height], g.id).toEqual([g.width, g.height])
+      expect(stageOf(shellOf(stage)), g.id).toEqual(stage)
     }
   })
 })

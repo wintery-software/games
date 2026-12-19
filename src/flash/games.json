@@ -7,7 +7,8 @@
       "width": 500,
       "height": 600,
       "stick": 4,
-      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "Space": "restart" }
+      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "Space": "restart" },
+      "save": { "level": "lv", "values": ["sc", "sc1"], "levelFrame": 4, "titleFrame": 9 }
     },
     {
       "id": "super-metal-armor",

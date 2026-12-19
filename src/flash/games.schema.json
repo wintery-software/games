@@ -65,6 +65,43 @@
               ]
             },
             "minProperties": 4
+          },
+          "save": {
+            "description": "游戏自己不存进度时，由页面替它存（src/flash/save.ts）：在玩某一关时（根时间轴停在 levelFrame），关卡变量一变就存下它和 values；读取时把它们写回，再让根时间轴先到 titleFrame、后到 levelFrame，重新摆出这一关。变量名都相对于游戏的根（_root）。",
+            "type": "object",
+            "properties": {
+              "level": {
+                "description": "存关卡号的变量",
+                "type": "string",
+                "pattern": "^[A-Za-z_$][\\w$]*(\\.[\\w$]+)*$"
+              },
+              "values": {
+                "description": "和关卡一起存的变量（如分数）",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_$][\\w$]*(\\.[\\w$]+)*$"
+                },
+                "uniqueItems": true
+              },
+              "levelFrame": {
+                "description": "玩一关时根时间轴所在的帧",
+                "type": "integer",
+                "minimum": 1
+              },
+              "titleFrame": {
+                "description": "标题画面所在的帧：读取前先到这里，离开正在玩的一关",
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "level",
+              "values",
+              "levelFrame",
+              "titleFrame"
+            ],
+            "additionalProperties": false
           }
         },
         "required": [

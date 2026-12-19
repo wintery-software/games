@@ -4,7 +4,8 @@ import { type Action, isWay, type PadLayout } from '@/shared/pad'
 // The Flash games, as games.json lists them (games.schema.json says what it may hold; test/flash.test.ts checks
 // it): each the original SWF (public/flash/<id>.swf) played in Ruffle (ruffle.ts) at /flash/<id>/, its tile's
 // picture public/icons/games/flash/<id>.png, and what each key it uses does (an action of the pad's, shared/pad.ts),
-// which is how a phone plays it without a keyboard: the stick's four ways, and a round button for every other key.
+// which is how a phone plays it without a keyboard: the stick's four ways, and a round button for every other key;
+// and, for a game that keeps no progress itself, how it is kept for it (`save`, save.ts).
 
 /** A key on the keyboard, as the browser names it (KeyboardEvent `key` and the old `keyCode`), by its `code`. */
 export type Key = { key: string; code: string; keyCode: number }
@@ -37,9 +38,19 @@ export type Game = {
   /** The pad a phone plays it with (shared/pad.ts), and the key each of the pad's actions holds down. */
   pad: PadLayout
   keyOf: Partial<Record<Action, string>>
+  /** How its progress is kept (save.ts), for a game that keeps none itself. */
+  save?: SaveRule
 }
 
-type Listed = { id: string; name: string; width: number; height: number; stick: 4 | 8; keys: Record<string, Action> }
+/**
+ * A game's progress, as save.ts keeps it: the variable holding its level (`level`) and others kept with it
+ * (`values`), named under the game's root; kept whenever the level changes while the root's timeline is on
+ * `levelFrame` (a level being played). Taken up again by writing them back and moving the root to
+ * `titleFrame`, then to `levelFrame`, which sets up the level anew.
+ */
+export type SaveRule = { level: string; values: string[]; levelFrame: number; titleFrame: number }
+
+type Listed = { id: string; name: string; width: number; height: number; stick: 4 | 8; keys: Record<string, Action>; save?: SaveRule }
 
 /** A game as games.json writes it (each key and what it does): its pad, the stick's ways then a button for every other key, in order. */
 function gameFrom({ keys, stick, ...g }: Listed): Game {
@@ -56,6 +67,7 @@ export const GAMES = (data.games as unknown as Listed[]).map(gameFrom)
 
 export const gameOf = (id: string) => GAMES.find((g) => g.id === id)!
 
-/** A game's SWF, and its address. */
+/** A game's SWF, the shell it is played in (scripts/flash-shell.mjs), and its address. */
 export const swfOf = (g: Game) => `/flash/${g.id}.swf`
+export const shellOf = (g: Game) => `/flash/${g.id}/shell.swf`
 export const hrefOf = (g: Game) => `/flash/${g.id}/`

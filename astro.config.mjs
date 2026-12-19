@@ -2,13 +2,15 @@ import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 
+import { flashShell } from './scripts/flash-shell.mjs';
 import { ruffle } from './scripts/ruffle.mjs';
 import { settings } from './scripts/settings.mjs';
 
 export default defineConfig({
   site: 'https://games.wintery.io',
-  // Ruffle, the Flash games' player, served from the site (scripts/ruffle.mjs).
-  integrations: [react(), ruffle()],
+  // Ruffle, the Flash games' player, served from the site (scripts/ruffle.mjs), and the shell each game is
+  // played in (scripts/flash-shell.mjs).
+  integrations: [react(), ruffle(), flashShell()],
   devToolbar: { enabled: false },
   // Phones on the home network open the dev server by the machine's name: http://pi:4399 or http://winter-pc:4399.
   server: { port: 4399, allowedHosts: ['pi', 'winter-pc'] },

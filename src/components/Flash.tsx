@@ -5,8 +5,10 @@ import { useLandscapePhone } from '@/components/layout'
 import { go } from '@/components/nav'
 import { usePad } from '@/components/Pad'
 import { useSettings } from '@/components/useSettings'
-import { gameOf, KEYS, swfOf, type Game } from '@/flash/games'
+import { GlassMenuItem, GlassMenuSeparator } from '@/components/kit'
+import { gameOf, KEYS, shellOf, swfOf, type Game } from '@/flash/games'
 import { loadRuffle, type RuffleElement } from '@/flash/ruffle'
+import { useFlashSave } from '@/flash/save'
 import { sceneReady } from '@/layouts/curtain'
 import type { PadHold } from '@/shared/pad'
 
@@ -43,7 +45,8 @@ function Flash({ game }: { game: Game }) {
       // (Never focused from here: Ruffle then hears no keys until the game is clicked.)
       made.addEventListener('loadeddata', () => sceneReady(made!), { once: true })
       holder.current.append(made)
-      void made.ruffle().load({ url: swfOf(game) })
+      // In its shell, which loads the game itself (scripts/flash-shell.mjs; flash/save.ts).
+      void made.ruffle().load({ url: shellOf(game), parameters: { game: swfOf(game) } })
       setPlayer(made)
     })
     return () => {
@@ -82,9 +85,29 @@ function Flash({ game }: { game: Game }) {
     [game, player],
   )
   const pad = usePad(game.pad, onHold)
+  const save = useFlashSave(game, player)
 
   return (
-    <GameBase inGame={{ quit: () => go('/flash/'), away: false }} bottomLeft={pad.bottomLeft} bottomRight={pad.bottomRight} menu={pad.menu}>
+    <GameBase
+      inGame={{ quit: () => go('/flash/'), away: false }}
+      bottomLeft={pad.bottomLeft}
+      bottomRight={pad.bottomRight}
+      menu={
+        (pad.menu || save.progress) && (
+          <>
+            {pad.menu}
+            {save.progress && (
+              <>
+                {pad.menu && <GlassMenuSeparator />}
+                <GlassMenuItem value="resume" disabled={!save.canResume} onSelect={save.resume}>
+                  从第 {save.progress.level} 关继续
+                </GlassMenuItem>
+              </>
+            )}
+          </>
+        )
+      }
+    >
       {/* Between the bars: held sideways, the column at the left and the one at the right; else the bar and the foot. */}
       <div
         className="fixed flex"
