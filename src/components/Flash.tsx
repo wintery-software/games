@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import GameBase from '@/components/GameBase'
 import { useLandscapePhone } from '@/components/layout'
+import { useForcedLook } from '@/components/look'
 import { go } from '@/components/nav'
 import { usePad } from '@/components/Pad'
 import { useSettings } from '@/components/useSettings'
@@ -27,6 +28,8 @@ export function flashScreen(id: string) {
 const MARGIN_PX = 8
 
 function Flash({ game }: { game: Game }) {
+  // Always plain: the game's picture changes too fast for glass over it.
+  useForcedLook('plain')
   const [settings] = useSettings()
   const sideways = useLandscapePhone()
   const box = useRef<HTMLDivElement>(null)
