@@ -152,6 +152,7 @@ export function PadMenu() {
 export function PadWays({ ways, onHold }: { ways: 4 | 8; onHold: PadHold }) {
   const [{ pad: style }] = useSettings()
   const knob = useRef<HTMLDivElement>(null)
+  const ring = useRef<HTMLDivElement>(null)
   const held = useRef<Way[]>([])
   const [shown, setShown] = useState<Way[]>([])
   const from = useRef<{ id: number; x: number; y: number } | null>(null)
@@ -171,21 +172,14 @@ export function PadWays({ ways, onHold }: { ways: 4 | 8; onHold: PadHold }) {
   }
   const at = (e: React.PointerEvent) => {
     const f = from.current!
-    let x = e.clientX - f.x
-    let y = e.clientY - f.y
-    // The stick's middle follows a thumb gone past its reach, so turning back takes it back at once.
-    const d = Math.hypot(x, y)
-    if (style === 'stick' && d > REACH_PX) {
-      f.x += (x * (d - REACH_PX)) / d
-      f.y += (y * (d - REACH_PX)) / d
-      x = (x * REACH_PX) / d
-      y = (y * REACH_PX) / d
-    }
+    const x = e.clientX - f.x
+    const y = e.clientY - f.y
     place(x, y)
     hold(waysOf(x, y, ways, REACH_PX * DEAD_ZONE, held.current))
   }
   const end = () => {
     from.current = null
+    if (ring.current) ring.current.style.transform = ''
     place(0, 0)
     hold([])
   }
@@ -200,10 +194,13 @@ export function PadWays({ ways, onHold }: { ways: 4 | 8; onHold: PadHold }) {
       onPointerDown={(e) => {
         e.preventDefault()
         e.currentTarget.setPointerCapture(e.pointerId)
-        // The stick's middle is where the thumb lands, so it holds nothing until it moves; the arrows' is where
-        // they are drawn, so a thumb on one holds it at once.
+        // The stick comes to where the thumb lands, its knob under it, and stays there until the thumb lifts: the
+        // knob goes where the thumb goes, as far as its reach. The arrows' middle is where they are drawn, so a
+        // thumb on one holds it at once.
         const r = e.currentTarget.getBoundingClientRect()
-        from.current = style === 'stick' ? { id: e.pointerId, x: e.clientX, y: e.clientY } : { id: e.pointerId, x: r.left + r.width / 2, y: r.top + r.height / 2 }
+        const middle = { x: r.left + r.width / 2, y: r.top + r.height / 2 }
+        from.current = style === 'stick' ? { id: e.pointerId, x: e.clientX, y: e.clientY } : { id: e.pointerId, ...middle }
+        if (style === 'stick' && ring.current) ring.current.style.transform = `translate(${e.clientX - middle.x}px, ${e.clientY - middle.y}px)`
         at(e)
       }}
       onPointerMove={(e) => {
@@ -214,10 +211,10 @@ export function PadWays({ ways, onHold }: { ways: 4 | 8; onHold: PadHold }) {
       onLostPointerCapture={end}
     >
       {style === 'stick' ? (
-        <>
-          <GlassCard className="pointer-events-none absolute inset-0 rounded-full" />
-          <div ref={knob} className="pointer-events-none relative size-14 rounded-full bg-white/75 transition-transform duration-75 ease-out" />
-        </>
+        <div ref={ring} className="pointer-events-none absolute inset-0 grid place-items-center">
+          <GlassCard className="absolute inset-0 rounded-full" />
+          <div ref={knob} className="relative size-14 rounded-full bg-white/75" />
+        </div>
       ) : (
         WAYS.map((w) => (
           <GlassButton
