@@ -12,6 +12,7 @@
         "level": "lv",
         "values": ["sc", "sc1"],
         "levels": 30,
+        "title": 9,
         "playing": 4,
         "resume": [{ "goto": 9 }, { "goto": 3 }, { "write": true }, { "goto": 5 }]
       }
@@ -30,6 +31,7 @@
           "getCharData.chaShotNum", "getCharData.rocShotNum", "getCharData.nowBlood", "getCharData.totalBlood", "score", "CharNum"
         ],
         "levels": 10,
+        "title": 327,
         "playing": { "plusLevel": 329 },
         "resume": [
           { "goto": 329 },

@@ -49,7 +49,7 @@ export default function FlashFilm({ game, take }: { game: Game; take: number }) 
       await player.ruffle().load({ url: shellOf(game), parameters: { game: swfOf(game) } })
       player.ruffle().volume = 0
       // The game in, at its title: then on to the take's level, as its kept progress would be taken up.
-      while (live && shellIn(player)?.shellGet('_level1._currentframe') !== demo.title) await wait(100)
+      while (live && shellIn(player)?.shellGet('_level1._currentframe') !== game.save!.title) await wait(100)
       const shell = shellIn(player)!
       await wait(500)
       await resumeIn(shell, game.save!, { level: demo.levels[(take - 1) % demo.levels.length], values: {} })

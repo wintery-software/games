@@ -46,9 +46,9 @@ export type Game = {
  * A game's progress, as save.ts keeps it: the variable holding its level (`level`) and others kept with it
  * (`values`), named under the game's root, kept whenever the level changes while the root's timeline is on the
  * frame a level is played on (`playing`); taken up again by the steps of `resume`, which also take the player to
- * any of its `levels`.
+ * any of its `levels` once the game waits at its title frame (`title`).
  */
-export type SaveRule = { level: string; values: string[]; levels: number; playing: SaveFrame; resume: SaveStep[] }
+export type SaveRule = { level: string; values: string[]; levels: number; title: number; playing: SaveFrame; resume: SaveStep[] }
 
 /** A frame: its number, or the level's number plus `plusLevel` (a game with a frame for each level). */
 export type SaveFrame = number | { plusLevel: number }
@@ -91,4 +91,4 @@ export const gameOf = (id: string) => GAMES.find((g) => g.id === id)!
 /** A game's SWF, the shell it is played in (scripts/flash-shell.mjs), and its address. */
 export const swfOf = (g: Game) => `/flash/${g.id}.swf`
 export const shellOf = (g: Game) => `/flash/${g.id}/shell.swf`
-export const hrefOf = (g: Game) => `/flash/${g.id}/`
+export const hrefOf = (g: Game, level?: number) => `/flash/${g.id}/${level ? `?level=${level}` : ''}`

@@ -11,6 +11,7 @@ const ENTRIES: Entry[] = GAMES.map((g) => ({
   tile: FLASH_TILE,
   scene: `flash/${g.id}`,
   start: { label: '开始游戏', href: hrefOf(g) },
+  levels: g.save && { count: g.save.levels, href: (level: number) => hrefOf(g, level) },
   activities: [],
 }))
 

@@ -9,8 +9,17 @@ import {
 
 import { type Art, artSrc } from "@/components/art";
 import { Front } from "@/components/Bar";
-import { GlassButton, GlassCard } from "@/components/kit";
+import {
+  GlassButton,
+  GlassCard,
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from "@/components/kit";
 import { launch } from "@/components/launch";
+import { useLandscapePhone } from "@/components/layout";
 import { type Scene, useScene } from "@/components/Scenes";
 import { uiSound } from "@/components/uiSound";
 import { useNav } from "@/components/useNav";
@@ -36,6 +45,8 @@ export type Entry = {
   start: { label: string; href: string; isLocked?: boolean };
   /** A line under the name, if it needs one. */
   note?: string;
+  /** A game played level by level: how many, and where each opens. Picked beside the large button. */
+  levels?: { count: number; href: (level: number) => string };
   activities: Activity[];
 };
 
@@ -56,6 +67,9 @@ export default function ConsoleMenu({
   const [selected, setSelected] = useState(0);
   // Something opened: the scenes rest, so the next screen is made the sooner.
   const [leaving, setLeaving] = useState(false);
+  const [isPicking, setPicking] = useState(false);
+  // Held sideways, the levels' buttons smaller, so their rows fit the dialog's height.
+  const sideways = useLandscapePhone();
   const root = useRef<HTMLDivElement>(null);
   const entry = entries[selected];
   // Which entry was picked when a tile was pressed: pressing focuses the tile, which picks it, before the click.
@@ -200,7 +214,10 @@ export default function ConsoleMenu({
               </p>
             )}
           </div>
-          <div className="rise mt-[clamp(16px,3vh,32px)]" style={d(200)}>
+          <div
+            className="rise mt-[clamp(16px,3vh,32px)] flex gap-3"
+            style={d(200)}
+          >
             <GlassButton
               size="xl"
               material="tinted"
@@ -211,6 +228,16 @@ export default function ConsoleMenu({
             >
               {entry.start.label}
             </GlassButton>
+            {entry.levels && (
+              <GlassButton
+                size="xl"
+                data-nav
+                onClick={() => setPicking(true)}
+                disabled={entry.start.isLocked}
+              >
+                选择关卡
+              </GlassButton>
+            )}
           </div>
         </div>
         {entry.activities.length > 0 && (
@@ -258,6 +285,32 @@ export default function ConsoleMenu({
           </ul>
         )}
       </main>
+      {entry.levels && (
+        <GlassDialog open={isPicking} onOpenChange={setPicking}>
+          <GlassDialogContent className="w-[min(92vw,376px)] landscape-phone:w-[min(90vw,616px)]">
+            <GlassDialogTitle>选择关卡</GlassDialogTitle>
+            {/* (Room round the buttons inside the scroll, so their rims are not cut.) */}
+            <div className="-mx-1 mt-3 grid max-h-[50dvh] grid-cols-6 gap-2 overflow-x-hidden overflow-y-auto p-1 landscape-phone:grid-cols-10">
+              {Array.from({ length: entry.levels.count }, (_, i) => (
+                <GlassButton
+                  key={i}
+                  size={sideways ? "md" : "lg"}
+                  className="w-full !px-0"
+                  onClick={() => {
+                    setPicking(false);
+                    open(entry.levels!.href(i + 1), tileIcon.current);
+                  }}
+                >
+                  {i + 1}
+                </GlassButton>
+              ))}
+            </div>
+            <GlassDialogFooter>
+              <GlassDialogClose>取消</GlassDialogClose>
+            </GlassDialogFooter>
+          </GlassDialogContent>
+        </GlassDialog>
+      )}
     </div>
   );
 }

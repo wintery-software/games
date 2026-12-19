@@ -7,8 +7,6 @@ import { ROOT, type Shell } from './shell'
 type Press = (code: string, isDown: boolean) => void
 
 export type Demo = {
-  /** The game's title frame: the game is in and waits there. */
-  title: number
   /** The level each take starts on. */
   levels: number[]
   /** After the level is taken up, until it is in play (ms). */
@@ -137,6 +135,6 @@ function playMetalArmor(shell: Shell, press: Press, random: () => number) {
 
 /** The games that play themselves, by their ids in games.json. */
 export const DEMOS: Record<string, Demo> = {
-  'orbox-b': { title: 9, levels: [1, 6, 12], settleMs: 1500, play: playOrbox },
-  'super-metal-armor': { title: 327, levels: [1, 3, 5], settleMs: 4500, play: playMetalArmor },
+  'orbox-b': { levels: [1, 6, 12], settleMs: 1500, play: playOrbox },
+  'super-metal-armor': { levels: [1, 3, 5], settleMs: 4500, play: playMetalArmor },
 }

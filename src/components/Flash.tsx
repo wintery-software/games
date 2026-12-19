@@ -10,6 +10,7 @@ import { GlassMenuItem, GlassMenuSeparator, GlassMenuSub, GlassMenuSubContent, G
 import { gameOf, KEYS, shellOf, swfOf, type Game } from '@/flash/games'
 import { loadRuffle, type RuffleElement } from '@/flash/ruffle'
 import { useFlashSave } from '@/flash/save'
+import { ROOT, shellIn } from '@/flash/shell'
 import { sceneReady } from '@/layouts/curtain'
 import type { PadHold } from '@/shared/pad'
 
@@ -29,6 +30,8 @@ const MARGIN_PX = 8
 /** The stick's zone: upright, the share of the screen's width it takes from the left; held sideways, the share of its height above it. */
 const ZONE_W_UPRIGHT = 0.55
 const ZONE_TOP_SIDEWAYS = 0.3
+/** After the game comes to its title, before a level picked in the menu is set up (ms). */
+const TITLE_SETTLE_MS = 500
 
 function Flash({ game }: { game: Game }) {
   // Always plain: the game's picture changes too fast for glass over it.
@@ -120,6 +123,28 @@ function Flash({ game }: { game: Game }) {
   const save = useFlashSave(game, player)
   // The menu takes the keys' focus: given back to the game once the level is set up.
   const playFrom = (level?: number) => void save.resume(level).then(() => player?.focus({ preventScroll: true }))
+  // A level picked in the Flash menu (?level=n): set up once the game waits at its title, a moment after it comes.
+  const [picked] = useState(() => {
+    const level = Number(new URLSearchParams(location.search).get('level'))
+    return game.save && Number.isInteger(level) && level >= 1 && level <= game.save.levels ? level : null
+  })
+  useEffect(() => {
+    const title = game.save?.title
+    if (!picked || !title || !player) return
+    history.replaceState(history.state, '', location.pathname)
+    let live = true
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+    void (async () => {
+      while (live && shellIn(player)?.shellGet(`${ROOT}._currentframe`) !== title) await wait(100)
+      await wait(TITLE_SETTLE_MS)
+      if (live) playFrom(picked)
+    })()
+    return () => {
+      live = false
+    }
+    // (Once, when the game is made.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game, player, picked])
 
   return (
     <GameBase

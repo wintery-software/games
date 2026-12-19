@@ -127,6 +127,11 @@
                 "type": "integer",
                 "minimum": 1
               },
+              "title": {
+                "description": "标题画面的帧：游戏载入完毕，停在这里等玩家开始；从菜单选的关卡在这之后进入",
+                "type": "integer",
+                "minimum": 1
+              },
               "playing": {
                 "description": "玩一关时根时间轴所在的帧",
                 "$ref": "#/$defs/frame"
@@ -172,6 +177,7 @@
               "level",
               "values",
               "levels",
+              "title",
               "playing",
               "resume"
             ],
