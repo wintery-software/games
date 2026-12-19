@@ -9,7 +9,7 @@ import CardRoomMenu from '@/components/CardRoomMenu'
 import PuzzlesMenu from '@/components/PuzzlesMenu'
 import FlashMenu, { flashSeriesScreen } from '@/components/FlashMenu'
 import Console from '@/components/Console'
-import { go, held, onGo, screenOf, SCREENS, type Cover } from '@/components/nav'
+import { go, held, needsSignIn, onGo, screenOf, SCREENS, type Cover } from '@/components/nav'
 import { preloadAll } from '@/components/preload'
 import { GAMES as FLASH_GAMES, hrefOf, SERIES as FLASH_SERIES, seriesHrefOf } from '@/flash/games'
 import { Scenes, SceneSet, type SceneWish } from '@/components/Scenes'
@@ -27,9 +27,9 @@ import { booted, fontsReady } from '@/layouts/boot'
 // Other changes (back, the browser's buttons) are at once. A menu, once made, is kept out of sight
 // when left, and comes back as it was; a game is ended when left.
 //
-// Every game is played signed in (account.ts); the menus are open to anyone. A game opened signed
-// out asks to sign in first (launch.ts); one gone to by its address is not made till then, and
-// giving up the sign-in goes back to its menu.
+// Every game is played signed in (account.ts), but for those played signed out too (the Flash
+// games); the menus are open to anyone. A game opened signed out asks to sign in first (launch.ts);
+// one gone to by its address is not made till then, and giving up the sign-in goes back to its menu.
 //
 // The page opens under a loading screen (Layout.astro), lifted once the first screen is whole: its
 // scenes drawn (a menu's are all the menus' scenes, Scenes.tsx) and its fonts in. Then everything
@@ -194,8 +194,8 @@ export default function App({ path }: { path: string }) {
     })
     let live = true
     const t = window.setTimeout(booted, 8000)
-    // (Signed out, no game is made to draw: the sign-in dialog is the first screen.)
-    void Promise.all([loadAccount().then((a) => (a.user || scenesOn ? scene : undefined)), fontsReady(), artReady()]).then(() => {
+    // (Signed out, no game that wants a sign-in is made to draw: the sign-in dialog is the first screen.)
+    void Promise.all([loadAccount().then((a) => (a.user || scenesOn || !needsSignIn(pathOf(path)) ? scene : undefined)), fontsReady(), artReady()]).then(() => {
       if (!live) return
       booted()
       setScenesOn(true)
@@ -287,7 +287,7 @@ export default function App({ path }: { path: string }) {
             >
               <Front.Provider value={!hidden}>
                 <SceneSet.Provider value={setWish}>
-                {(!SCREENS[p].game || (client && user)) && (
+                {(!SCREENS[p].game || (client && (user || !needsSignIn(p)))) && (
                   <Suspense fallback={null}>
                     <View />
                   </Suspense>
@@ -300,7 +300,7 @@ export default function App({ path }: { path: string }) {
       </div>
       {client && (
         <SignIn
-          open={!!asking || (user === null && !!SCREENS[frontPath].game)}
+          open={!!asking || (user === null && needsSignIn(frontPath))}
           google={google}
           dev={dev}
           // The address as it is: the first screen's url has only its path, not an invitation's ?table= or ?room=.
