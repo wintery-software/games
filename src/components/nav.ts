@@ -7,7 +7,8 @@ import { GAMES as FLASH_GAMES, hrefOf, parentOf, SERIES as FLASH_SERIES, seriesH
 
 /**
  * The screens, by path: each one's page title; its name in the top bar (Bar.tsx), if it shows one;
- * the screen its back button goes up to; whether it is a game (no menu glow); whether it is a menu deeper than the
+ * the screen its back button goes up to; whether it is a game (no menu glow), and one played signed out too
+ * (`canPlaySignedOut`: the Flash games, which keep nothing on the site's side); whether it is a menu deeper than the
  * rooms (`isMenu`: a Flash series', with the settings as a room has them); and the page's colour.
  *
  * The colour is the page's own and the browser's round it: on an iPhone, an app on the home screen
@@ -15,7 +16,7 @@ import { GAMES as FLASH_GAMES, hrefOf, parentOf, SERIES as FLASH_SERIES, seriesH
  * colour the screen's picture has at its top edge, and the two meet without a line: a menu's own top
  * (ConsoleMenu.tsx), the top of a game's scene as it is drawn.
  */
-export const SCREENS: Record<string, { title: string; name?: string; parent?: string; game?: boolean; isMenu?: boolean; color: string }> = {
+export const SCREENS: Record<string, { title: string; name?: string; parent?: string; game?: boolean; canPlaySignedOut?: boolean; isMenu?: boolean; color: string }> = {
   '/': { title: 'Games', color: '#040303' },
   '/billiards/': { title: '台球 · Games', name: '台球', parent: '/', color: '#040303' },
   '/cards/': { title: '棋牌 · Games', name: '棋牌', parent: '/', color: '#040303' },
@@ -34,7 +35,7 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   '/cards/gandengyan/manager/': { title: '卡牌管理器 · Games', name: '卡牌管理器', parent: '/cards/', color: '#040303' },
   // The Flash games (flash/games.json), and the series' menus they are in.
   ...Object.fromEntries(FLASH_SERIES.map((s) => [seriesHrefOf(s), { title: `${s.name} · Games`, name: s.name, parent: '/flash/', isMenu: true, color: '#040303' }])),
-  ...Object.fromEntries(FLASH_GAMES.map((g) => [hrefOf(g), { title: `${g.name} · Games`, name: g.name, parent: parentOf(g), game: true, color: '#000000' }])),
+  ...Object.fromEntries(FLASH_GAMES.map((g) => [hrefOf(g), { title: `${g.name} · Games`, name: g.name, parent: parentOf(g), game: true, canPlaySignedOut: true, color: '#000000' }])),
   // (Their bars hold the level in the middle instead.)
   '/puzzles/anycube/mirage/': { title: 'Anycube Mirage · Games', parent: '/puzzles/', game: true, color: '#040303' },
   '/puzzles/anycube/': { title: 'Anycube · Games', parent: '/puzzles/', game: true, color: '#040303' },
@@ -49,6 +50,9 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   // (A draft about to be published, its ways played over: back to it.)
   '/puzzles/anycube/workshop/edit/publish/': { title: '关卡编辑器 · Games', parent: '/puzzles/anycube/workshop/edit/', game: true, color: '#040303' },
 }
+
+/** Whether the screen at `path` is a game that wants its player signed in. */
+export const needsSignIn = (path: string) => !!SCREENS[path]?.game && !SCREENS[path].canPlaySignedOut
 
 /** The screen's path for a path written with or without its last slash, or null if it is none of the site's. */
 export function screenOf(path: string) {

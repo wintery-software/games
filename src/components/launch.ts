@@ -4,7 +4,7 @@
 // game comes up. Another menu is only gone to: no icon, no chord.
 
 import { account, askToSignIn } from '@/components/account'
-import { go, SCREENS, screenOf } from '@/components/nav'
+import { go, needsSignIn, SCREENS, screenOf } from '@/components/nav'
 import { uiSound } from '@/components/uiSound'
 
 /** Whether a launch is under way (one at a time). */
@@ -19,8 +19,8 @@ export function launch(href: string, from: HTMLElement | null) {
     go(href)
     return true
   }
-  // Every game is played signed in: signed out, the sign-in first, and the game once it is done.
-  if (!account()) {
+  // A game is played signed in (but for those played signed out too): signed out, the sign-in first, and the game once it is done.
+  if (!account() && needsSignIn(screen)) {
     askToSignIn(href, () => launch(href, from))
     return false
   }
