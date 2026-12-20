@@ -13,7 +13,7 @@ import GameBase from '@/components/GameBase'
 import { useReconnecting } from '@/components/status'
 import { blackjackTuning } from '@/cards/blackjack/tuning'
 import { isLandscapePhone, useLandscapePhone } from '@/components/layout'
-import { LeaveTableDialog, TableRefusalDialog, useFindTable, useTableCode, type TableRefusal } from '@/components/CardTableOnline'
+import { BringDialog, LeaveTableDialog, TableRefusalDialog, useBring, useFindTable, useTableCode, type TableRefusal } from '@/components/CardTableOnline'
 import { go, holdScreen, SCREENS } from '@/components/nav'
 import { DEAL_ORDER, SOLO_SEAT, score, type Move, type SeatView, type Snap, type TableEvent } from '@/cards/blackjack/game'
 import { CHIPS, type Chip, CLAIMS, START } from '@/cards/chips'
@@ -227,6 +227,7 @@ export default function Blackjack() {
   }, [playing])
 
   useFindTable(blackjackOnline, code, setCode, setRefusal, () => (made.current = true))
+  const { bring, asking, choose } = useBring(blackjackOnline, code)
 
   const apply = (i: Info, at: number) => {
     setInfo(i)
@@ -237,7 +238,7 @@ export default function Blackjack() {
   const codeNow = useRef(code)
   codeNow.current = code
   useEffect(() => {
-    if (!code) return
+    if (!code || bring === null) return
     blackjackOnline.last.set(code)
     const l = new Link<FromTable, ToTable>(
       blackjackOnline.api,
@@ -281,6 +282,7 @@ export default function Blackjack() {
         }
       },
       setUp,
+      `?bring=${bring}`,
     )
     link.current = l
     // Off to another table on this page: up from the seat here, so the account can sit there. Off the screen, the seat
@@ -290,7 +292,7 @@ export default function Blackjack() {
       l.close()
       link.current = null
     }
-  }, [code, me])
+  }, [code, me, bring])
 
   // The seconds on the clock.
   const left = useSecondsLeft(deadline)
@@ -674,6 +676,7 @@ export default function Blackjack() {
             go(SCREENS['/cards/blackjack/'].parent ?? '/')
           }}
         />
+        <BringDialog open={asking} onBring={choose} onCancel={() => go(SCREENS['/cards/blackjack/'].parent ?? '/')} />
         <TableRefusalDialog
           refusal={refusal}
           stay={() => {

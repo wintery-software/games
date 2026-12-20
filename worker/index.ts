@@ -81,15 +81,16 @@ export default {
     const workshop = await handleWorkshop(request, env, user)
     if (workshop) return workshop
     // The dev panel's chips: on a local server only (DEV_ORIGINS, as its sign-in by username; never set on the site).
-    // (GET: where they are now, at a table the seat's, and the fewest they may be left with; seats.ts, DevChips.)
+    // (GET: where they are now in the game of `?game=`, at a table the seat's, and the fewest they may be left with; seats.ts, DevChips.)
     if (url.pathname === '/api/dev/chips' && (request.method === 'GET' || request.method === 'POST')) {
       if (!env.DEV_ORIGINS) return new Response('Not found', { status: 404 })
+      const game = url.searchParams.get('game') ?? ''
       let now
-      if (request.method === 'GET') now = await devChips(env, user.id)
+      if (request.method === 'GET') now = await devChips(env, user.id, game)
       else {
         const change = chipsChange(await request.json().catch(() => null))
         if (!change) return new Response('Bad request', { status: 400 })
-        now = await changeChips(env, user.id, change)
+        now = await changeChips(env, user.id, change, game)
       }
       // (Null: at a table that has no seat for the account any more.)
       if (!now) return Response.json({ error: 'not seated' }, { status: 409 })

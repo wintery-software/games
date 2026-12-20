@@ -3,9 +3,9 @@
 // game (src/cards/blackjack/game.ts); the players only say what they do (src/cards/blackjack/net.ts). The dealer's
 // hole card and the shoe stay here: a player is sent a card only once it is face up.
 //
-// The chips are the players' accounts' (worker/auth.ts): taken from the account as the player sits
-// down (the account is then at this table, and can sit at no other), written back to it whenever
-// none are in play, and given back with the seat.
+// The chips are those the players' accounts bring (worker/seats.ts): taken from the account as the player sits
+// down (the account then sits at no other blackjack table), written to the seat whenever none are in play, and
+// given back with it.
 //
 // Clocks, once two or more sit here and are here (one alone with seats kept for players who have
 // gone is not hurried): the deal comes when every player at the table (and here) is
@@ -16,7 +16,7 @@
 import { SEAT_COUNT, Table, hidden, type TableEvent, type TableState } from '../src/cards/blackjack/game'
 import { CHIPS, type Chip, START } from '../src/cards/chips'
 import type { FromTable, Info, ToTable } from '../src/cards/blackjack/net'
-import { checkIn, checkOut, pageOf, releaseElsewhere, type DevChips } from './seats'
+import { BLACKJACK_AT, checkIn, checkOut, pageOf, releaseElsewhere, type DevChips } from './seats'
 import { CardTable, HOLD_MS, IDLE_MS, rnd, send, type SavedSeats } from './table'
 
 const BET_MS = 15_000
@@ -37,6 +37,10 @@ type Saved = SavedSeats & {
 }
 
 export class BlackjackTable extends CardTable<Saved, Table, ToTable> {
+  protected get at() {
+    return BLACKJACK_AT + this.saved!.code
+  }
+
   /** Called by the Worker for a new code (a table asks nothing of the player making it). False if the code is already a table. */
   async create(code: string, _asked?: unknown) {
     if (this.saved) return false
@@ -118,14 +122,14 @@ export class BlackjackTable extends CardTable<Saved, Table, ToTable> {
       this.moving.add(id)
       try {
         // Its seat at another table given up first, if the player asked (留在本桌): up there once its round is over, if others play on in it.
-        const still = msg.release ? await releaseElsewhere(this.env, saved.code, id) : null
+        const still = msg.release ? await releaseElsewhere(this.env, this.at, id) : null
         if (still) return send(ws, { t: 'elsewhere', code: still, href: pageOf(still), seat: s, later: true })
-        // The account's chips come to the table with it (none if they are at another).
-        const out = await checkOut(this.env, saved.code, id)
+        // The chips the player brings come to the table with it (none if it sits at another).
+        const out = await checkOut(this.env, this.at, id, (ws.deserializeAttachment() as { bring?: number } | null)?.bring)
         if (out && typeof out === 'object') return send(ws, { t: 'elsewhere', code: out.elsewhere, href: pageOf(out.elsewhere), seat: s })
         if (out === null) return
         if (saved.ids[s] || !table.sit(s, out)) {
-          await checkIn(this.env, saved.code, id, out)
+          await checkIn(this.env, this.at, id, out)
           return
         }
         saved.ids[s] = id

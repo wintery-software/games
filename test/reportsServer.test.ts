@@ -1,25 +1,14 @@
 // The reports of problems (worker/reports.ts) and the admins who read them (worker/admin.ts) on the migrations, over
 // a D1 made of Node's own SQLite.
 
-import { readFileSync, readdirSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
-
 import { beforeEach, describe, expect, test } from 'vitest'
+
+import { d1, migrated } from './d1'
 
 import { handleAdmin } from '../worker/admin'
 import type { AuthEnv, User } from '../worker/auth'
 import { handleReports } from '../worker/reports'
 import { REPORTS_A_DAY_MAX, REPORT_TEXT_MAX, type ReportFacts, type ReportRead } from '@/shared/report'
-
-function d1(db: DatabaseSync) {
-  const statement = (sql: string, args: unknown[] = []) => ({
-    bind: (...a: unknown[]) => statement(sql, a),
-    first: async <T>() => (db.prepare(sql).get(...(args as never[])) ?? null) as T | null,
-    all: async <T>() => ({ results: db.prepare(sql).all(...(args as never[])) as T[] }),
-    run: async () => (db.prepare(sql).run(...(args as never[])), { success: true }),
-  })
-  return { prepare: (sql: string) => statement(sql) }
-}
 
 const player: User = { id: 'u1', username: 'u1', name: '甲', chips: 0, claims: 0 }
 const reader: User = { id: 'u2', username: 'u2', name: '乙', chips: 0, claims: 0 }
@@ -27,9 +16,7 @@ const other: User = { id: 'u3', username: 'u3', name: '丙乙', chips: 0, claims
 let env: AuthEnv
 
 beforeEach(() => {
-  const db = new DatabaseSync(':memory:')
-  db.exec('PRAGMA foreign_keys = ON')
-  for (const f of readdirSync('migrations').sort()) db.exec(readFileSync(`migrations/${f}`, 'utf8'))
+  const db = migrated()
   for (const u of [player, reader, other]) db.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, 0)').run(u.id, u.username, u.name)
   db.prepare('INSERT INTO admins (user_id, added_at) VALUES (?, 0)').run(reader.id)
   env = { DB: d1(db) } as unknown as AuthEnv
