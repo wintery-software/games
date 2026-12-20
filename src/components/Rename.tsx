@@ -9,6 +9,7 @@ const FORM = {
   username: { title: '修改用户名', placeholder: '用户名', maxLength: 16, autoComplete: 'username', bad: '用户名需以字母开头，3 至 16 位，仅含字母、数字和下划线' },
 }
 const TAKEN = '此用户名已被使用'
+const SOON = '用户名每 30 天只能修改一次'
 
 /** A new name or username for the account (worker/auth.ts says what will do). */
 export default function Rename({ field = 'name', open, name, onOpen, onClose }: { field?: 'name' | 'username'; open: boolean; name: string; onOpen: () => void; onClose: () => void }) {
@@ -28,7 +29,7 @@ export default function Rename({ field = 'name', open, name, onOpen, onClose }: 
     const r = await rename(field, value)
     setBusy(false)
     if (r === 'ok') onClose()
-    else setFailed(r === 'taken' ? TAKEN : form.bad)
+    else setFailed(r === 'taken' ? TAKEN : r === 'soon' ? SOON : form.bad)
   }
   return (
     <GlassDialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
