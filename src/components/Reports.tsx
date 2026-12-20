@@ -15,7 +15,12 @@ type Shown = 'open' | 'all'
 type State = { reports: ReportRead[]; isMore: boolean } | 'failed' | null
 
 
-const when = (ms: number) => new Date(ms).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+/** A moment in this browser's time, to the millisecond: 2026-12-19 18:43:12.345. */
+export function when(ms: number) {
+  const t = new Date(ms)
+  const p = (n: number, w = 2) => String(n).padStart(w, '0')
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}.${p(t.getMilliseconds(), 3)}`
+}
 
 /** A value as shown after its key: a list joined, a table as compact JSON, anything else as it is. */
 function shown(v: unknown): string {
@@ -100,7 +105,7 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
     <Card size="sm">
       <CardHeader>
         <CardTitle>{name ?? SCREENS[report.screen]?.name ?? report.screen}</CardTitle>
-        <CardDescription>{when(report.createdAt)}</CardDescription>
+        <CardDescription className="font-mono">{when(report.createdAt)}</CardDescription>
         <CardAction>
           <Button
             variant={report.isDone ? 'outline' : 'default'}
