@@ -29,6 +29,8 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   // 干瞪眼：无限 is the game with skill cards; 干瞪眼, the classic game without them.
   '/cards/gandengyan/': { title: '干瞪眼：无限 · Games', name: '干瞪眼：无限', parent: '/cards/', game: true, color: '#040303' },
   '/cards/gandengyan/classic/': { title: '干瞪眼 · Games', name: '干瞪眼', parent: '/cards/', game: true, color: '#040303' },
+  // The reports of problems met in the games, for their readers (Reports.tsx); no way leads here but its address.
+  '/reports/': { title: '问题反馈 · Games', name: '问题反馈', parent: '/', color: '#040303' },
   // On the dev server only (CardRoomMenu.tsx).
   '/cards/gandengyan/manager/': { title: '卡牌管理器 · Games', name: '卡牌管理器', parent: '/cards/', color: '#040303' },
   // The Flash games (flash/games.json).
