@@ -16,7 +16,8 @@ import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 
 type Admin = { id: string; name: string; added: number }
 type Found = { id: string; name: string; created: number; isAdmin: boolean; isSuper: boolean }
-type Me = { isAdmin: boolean; isSuper: boolean; superAdmin: { id: string; name: string } | null; admins: Admin[] }
+/** `isDev`: on a local server, where the ranks are the dev sign-in's names (worker/admin.ts), not named here. */
+type Me = { isAdmin: boolean; isSuper: boolean; isDev?: boolean; superAdmin: { id: string; name: string } | null; admins: Admin[] }
 type Part = 'reports' | 'admins' | 'tools'
 
 const day = (ms: number) => new Date(ms).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
@@ -67,7 +68,7 @@ function Admins({ me, it, onChange }: { me: string; it: Me; onChange: () => Prom
               </ItemTitle>
               <ItemDescription className="font-mono">{a.id}</ItemDescription>
             </ItemContent>
-            {it.isSuper && (
+            {it.isSuper && !it.isDev && (
               <ItemActions>
                 <Button variant="outline" size="sm" disabled={busy} onClick={() => void change(() => fetch(`/api/admin/admins/${a.id}`, json('DELETE')))}>
                   移除
@@ -77,7 +78,7 @@ function Admins({ me, it, onChange }: { me: string; it: Me; onChange: () => Prom
           </Item>
         ))}
       </ItemGroup>
-      {it.isSuper && (
+      {it.isSuper && !it.isDev && (
         <>
           <form
             className="flex gap-2"

@@ -4,13 +4,16 @@
 //   Always an admin, in no table, and nobody can take that away. Only it names and removes the admins.
 // - The admins: the accounts in the admins table. They read the players' reports (reports.ts) and use the screen.
 //
-// On a local server (DEV_ORIGINS) everyone signed in is the super admin, to try the screen.
+// On a local server (DEV_ORIGINS) the rank is the dev sign-in's name alone, and the database is not asked: `root` is
+// the super admin, a name that begins with `admin` an admin, any other a player. There the admins are not named or
+// removed (409): the list is the accounts so named.
 //
 //   GET    /api/admin              { isAdmin, isSuper, superAdmin: { id, name } | null, admins: Admin[] } (to an admin;
 //                                  to anyone else { isAdmin: false, isSuper: false, superAdmin: null, admins: [] })
 //   GET    /api/admin/users?q=     to the super admin: { users: Found[] }, the accounts whose name holds q, or whose id is q
 //   POST   /api/admin/admins       { id }: to the super admin, that account made an admin: { ok }; 404 if there is none
 //   DELETE /api/admin/admins/:id   to the super admin, that one an admin no longer: { ok }
+//   (On a local server the last two are 409: the ranks there are the names.)
 
 import type { AuthEnv, User } from './auth'
 
@@ -27,13 +30,20 @@ export interface AdminEnv extends AuthEnv {
 
 const superId = (env: AdminEnv) => env.SUPER_ADMIN_ID?.trim() || null
 
+/** On a local server, the rank a dev sign-in's name gives: `root`, or a name beginning with `admin`. */
+const DEV_SUPER_NAME = 'root'
+const DEV_ADMIN_PREFIX = 'admin'
+const isDevSuper = (name: string) => name === DEV_SUPER_NAME
+const isDevAdmin = (name: string) => isDevSuper(name) || name.toLowerCase().startsWith(DEV_ADMIN_PREFIX)
+
 export function isSuperAdmin(env: AdminEnv, user: User | null) {
   if (!user) return false
-  return !!env.DEV_ORIGINS || user.id === superId(env)
+  return env.DEV_ORIGINS ? isDevSuper(user.name) : user.id === superId(env)
 }
 
 export async function isAdmin(env: AdminEnv, user: User | null) {
   if (!user) return false
+  if (env.DEV_ORIGINS) return isDevAdmin(user.name)
   if (isSuperAdmin(env, user)) return true
   return !!(await env.DB.prepare('SELECT 1 FROM admins WHERE user_id = ?').bind(user.id).first())
 }
@@ -46,6 +56,14 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
   const [, part, id] = path
   if (!part && request.method === 'GET') {
     if (!(await isAdmin(env, user))) return Response.json({ isAdmin: false, isSuper: false, superAdmin: null, admins: [] })
+    if (env.DEV_ORIGINS) {
+      // (The accounts so named: the dev sign-in's.)
+      const { results } = await env.DB.prepare('SELECT id, name, created AS added FROM users WHERE name = ?1 OR LOWER(name) LIKE ?2 ORDER BY created')
+        .bind(DEV_SUPER_NAME, `${DEV_ADMIN_PREFIX}%`)
+        .all<Admin>()
+      const root = results.find((a) => isDevSuper(a.name))
+      return Response.json({ isAdmin: true, isSuper: isSuperAdmin(env, user), isDev: true, superAdmin: root ? { id: root.id, name: root.name } : null, admins: results.filter((a) => a !== root) })
+    }
     const sid = superId(env)
     const superAdmin = sid ? await env.DB.prepare('SELECT id, name FROM users WHERE id = ?').bind(sid).first<{ id: string; name: string }>() : null
     const { results } = await env.DB.prepare('SELECT a.user_id AS id, u.name, a.added FROM admins a JOIN users u ON u.id = a.user_id WHERE a.user_id IS NOT ?1 ORDER BY a.added')
@@ -65,8 +83,11 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
       .bind(q, like, FOUND_MAX)
       .all<{ id: string; name: string; created: number; is_admin: number }>()
     const sid = superId(env)
-    return Response.json({ users: results.map((u): Found => ({ id: u.id, name: u.name, created: u.created, isAdmin: !!u.is_admin || u.id === sid, isSuper: u.id === sid })) })
+    const rank = (u: { id: string; name: string; is_admin: number }) =>
+      env.DEV_ORIGINS ? { isAdmin: isDevAdmin(u.name), isSuper: isDevSuper(u.name) } : { isAdmin: !!u.is_admin || u.id === sid, isSuper: u.id === sid }
+    return Response.json({ users: results.map((u): Found => ({ id: u.id, name: u.name, created: u.created, ...rank(u) })) })
   }
+  if (part === 'admins' && env.DEV_ORIGINS) return Response.json({ error: 'dev' }, { status: 409 })
   if (part === 'admins' && !id && request.method === 'POST') {
     const { id: who } = ((await request.json().catch(() => null)) ?? {}) as { id?: unknown }
     if (typeof who !== 'string') return Response.json({ error: 'id' }, { status: 400 })
