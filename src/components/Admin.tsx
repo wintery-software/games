@@ -11,7 +11,7 @@ import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 
 // The admin screen (/admin/; worker/admin.ts), for the site's admins: the players' reports of problems (Reports.tsx),
 // the admins (each named by an admin, found by their account's name or id), and on a dev server its tools. While
-// there is no admin at all, the first account to open it may claim it.
+// there is no admin at all, the account named in FIRST_ADMIN may claim it; any other account is shown its id.
 
 type Admin = { id: string; name: string; added: number }
 type Found = { id: string; name: string; created: number; isAdmin: boolean }
