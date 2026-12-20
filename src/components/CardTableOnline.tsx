@@ -89,7 +89,7 @@ export function BringDialog({ open, onBring, onCancel }: { open: boolean; onBrin
         <GlassDialogDescription>
           {money(n)} / {money(chips)}
         </GlassDialogDescription>
-        <RangeSlider label="带入筹码" showValue={false} min={0} max={chips} value={n} onChange={setN} />
+        <RangeSlider label="" showValue={false} min={0} max={chips} value={n} onChange={setN} />
         <GlassDialogFooter>
           <GlassDialogClose onClick={onCancel}>取消</GlassDialogClose>
           <GlassDialogClose variant="solid" onClick={() => onBring(n)}>
