@@ -9,8 +9,8 @@
 //   POST /api/reports/:id          { isDone }: { ok }; 403 for anyone but an admin
 
 import { kindsOf, REPORT_BYTES_MAX, REPORTS_PAGE, REPORTS_A_DAY_MAX, textOf, type ReportFacts, type ReportRead } from '../src/shared/report'
-import { isAdmin } from './admin'
-import { sha256, type AuthEnv, type User } from './auth'
+import { isAdmin, type AdminEnv } from './admin'
+import { sha256, type User } from './auth'
 
 const DAY_MS = 86_400_000
 
@@ -40,7 +40,7 @@ const read = (r: Row): ReportRead => ({
 })
 
 /** The reports' answer to `request`, or null if it is not theirs. `user`: who sends it, null signed out. */
-export async function handleReports(request: Request, env: AuthEnv, user: User | null): Promise<Response | null> {
+export async function handleReports(request: Request, env: AdminEnv, user: User | null): Promise<Response | null> {
   const url = new URL(request.url)
   const path = url.pathname.match(/^\/api\/reports(?:\/(\d+))?$/)
   if (!path) return null
