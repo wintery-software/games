@@ -66,6 +66,21 @@ function deviceShown(d: Record<string, unknown>) {
 }
 
 /** One part of a report: its name above, its lines below, the full width of the card. */
+/** The address and what Cloudflare knew of its network, under short keys; Cloudflare's own names are in 详细信息. */
+function networkShown(ip: string | null, n: ReportRead['network']) {
+  return {
+    ip,
+    country: n.country,
+    region: n.region,
+    city: n.city,
+    isp: n.asOrganization,
+    asn: n.asn,
+    colo: n.colo,
+    http: n.httpProtocol,
+    rtt: n.clientTcpRtt === undefined ? null : `${n.clientTcpRtt} ms`,
+  }
+}
+
 function Section({ name, children }: { name: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
@@ -123,7 +138,7 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
             <Pairs of={frames ?? {}} />
           </Section>
           <Section name="网络">
-            <Pairs of={{ ip: report.ip, ...report.network }} />
+            <Pairs of={networkShown(report.ip, report.network)} />
           </Section>
           <Section name="游戏">
             <Pairs of={game} />
@@ -137,7 +152,7 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
             </Section>
           )}
         </dl>
-        {isOpen && <pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 text-xs leading-relaxed">{JSON.stringify(facts, null, 2)}</pre>}
+        {isOpen && <pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 text-xs leading-relaxed">{JSON.stringify({ ...facts, ip: report.ip, network: report.network }, null, 2)}</pre>}
       </CardContent>
       <CardFooter>
         <Button variant="ghost" size="sm" onClick={() => setOpen((o) => !o)}>
