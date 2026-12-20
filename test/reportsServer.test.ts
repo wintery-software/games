@@ -98,35 +98,33 @@ const admin = async (user: User, method: string, path = '', body?: unknown) => {
 }
 
 describe('admins', () => {
-  test('the first is the account named in FIRST_ADMIN, claiming it while there is none, and no other', async () => {
-    const db = new DatabaseSync(':memory:')
-    for (const f of readdirSync('migrations').sort()) db.exec(readFileSync(`migrations/${f}`, 'utf8'))
-    for (const u of [player, reader]) db.prepare('INSERT INTO users (id, name, created) VALUES (?, ?, 0)').run(u.id, u.name)
-    env = { DB: d1(db) } as unknown as AuthEnv
-    expect((await admin(player, 'GET')).json).toMatchObject({ isAdmin: false, canClaim: false })
-    expect((await admin(player, 'POST', '/claim')).status).toBe(403)
-    env = { DB: d1(db), FIRST_ADMIN: ` ${player.id} ` } as unknown as AuthEnv
-    expect((await admin(reader, 'GET')).json).toMatchObject({ isAdmin: false, canClaim: false })
-    expect((await admin(reader, 'POST', '/claim')).status).toBe(403)
-    expect((await admin(player, 'GET')).json).toMatchObject({ isAdmin: false, canClaim: true })
-    expect((await admin(player, 'POST', '/claim')).status).toBe(200)
-    expect((await admin(player, 'POST', '/claim')).status).toBe(409)
-    expect((await admin(reader, 'GET')).json).toMatchObject({ isAdmin: false, canClaim: false, admins: [] })
-    expect((await admin(player, 'GET')).json).toMatchObject({ isAdmin: true, admins: [{ id: player.id, name: '甲' }] })
+  test('the super admin is always one, in no table, and only it names and removes the admins', async () => {
+    env = { ...env, SUPER_ADMIN_ID: ` ${player.id} ` } as unknown as AuthEnv
+    expect((await admin(player, 'GET')).json).toMatchObject({ isAdmin: true, isSuper: true, superAdmin: { id: player.id, name: '甲' }, admins: [{ id: reader.id }] })
+    expect((await admin(reader, 'GET')).json).toMatchObject({ isAdmin: true, isSuper: false, superAdmin: { id: player.id } })
+    expect((await admin(other, 'GET')).json).toMatchObject({ isAdmin: false, admins: [] })
+    expect((await call(player, 'GET')).status).toBe(200)
+    // An admin may not name, remove or find.
+    expect((await admin(reader, 'GET', '/users?q=丙')).status).toBe(403)
+    expect((await admin(reader, 'POST', '/admins', { id: other.id })).status).toBe(403)
+    expect((await admin(reader, 'DELETE', `/admins/${player.id}`)).status).toBe(403)
+    const { json } = await admin(player, 'GET', '/users?q=乙')
+    expect((json.users as { id: string; isAdmin: boolean }[]).map((u) => [u.id, u.isAdmin])).toEqual([[reader.id, true], [other.id, false]])
+    expect(((await admin(player, 'GET', `/users?q=${player.id}`)).json.users as { isSuper: boolean }[])[0].isSuper).toBe(true)
+    expect(((await admin(player, 'GET', '/users?q=%25')).json.users as unknown[]).length).toBe(0)
+    expect((await admin(player, 'POST', '/admins', { id: 'nobody' })).status).toBe(404)
+    expect((await admin(player, 'POST', '/admins', { id: other.id })).status).toBe(200)
+    expect((await call(other, 'GET')).status).toBe(200)
+    expect((await admin(player, 'DELETE', `/admins/${reader.id}`)).status).toBe(200)
+    expect((await call(reader, 'GET')).status).toBe(403)
+    // Removing the super admin from the table changes nothing: it is in none.
+    expect((await admin(player, 'DELETE', `/admins/${player.id}`)).status).toBe(200)
+    expect((await admin(player, 'GET')).json).toMatchObject({ isSuper: true })
   })
 
-  test('an admin finds accounts by name or id, names admins, and removes them, but not the last', async () => {
-    expect((await admin(player, 'GET', '/users?q=乙')).status).toBe(403)
-    expect((await admin(player, 'POST', '/admins', { id: player.id })).status).toBe(403)
-    const { json } = await admin(reader, 'GET', '/users?q=乙')
-    expect((json.users as { id: string; isAdmin: boolean }[]).map((u) => [u.id, u.isAdmin])).toEqual([[reader.id, true], [other.id, false]])
-    expect(((await admin(reader, 'GET', `/users?q=${player.id}`)).json.users as { id: string }[]).map((u) => u.id)).toEqual([player.id])
-    expect(((await admin(reader, 'GET', '/users?q=%25')).json.users as unknown[]).length).toBe(0)
-    expect((await admin(reader, 'POST', '/admins', { id: 'nobody' })).status).toBe(404)
-    expect((await admin(reader, 'POST', '/admins', { id: other.id })).status).toBe(200)
-    expect((await call(other, 'GET')).status).toBe(200)
-    expect((await admin(other, 'DELETE', `/admins/${reader.id}`)).status).toBe(200)
-    expect((await admin(other, 'DELETE', `/admins/${other.id}`)).status).toBe(409)
-    expect((await call(reader, 'GET')).status).toBe(403)
+  test('without SUPER_ADMIN_ID there is no super admin, and the admins still read', async () => {
+    expect((await admin(player, 'GET')).json).toMatchObject({ isAdmin: false })
+    expect((await admin(reader, 'GET')).json).toMatchObject({ isAdmin: true, isSuper: false, superAdmin: null })
+    expect((await admin(reader, 'POST', '/admins', { id: other.id })).status).toBe(403)
   })
 })

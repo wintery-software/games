@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { askToSignIn, useAccount } from '@/components/account'
 import { go } from '@/components/nav'
 import Reports from '@/components/Reports'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Item, ItemActions, ItemContent, ItemDescription, ItemGroup, ItemTitle } from '@/components/ui/item'
@@ -10,20 +11,20 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 
 // The admin screen (/admin/; worker/admin.ts), for the site's admins: the players' reports of problems (Reports.tsx),
-// the admins (each named by an admin, found by their account's name or id), and on a dev server its tools. While
-// there is no admin at all, the account named in FIRST_ADMIN may claim it; any other account is shown its id.
+// the admins, and on a dev server its tools. The super admin (SUPER_ADMIN_ID) names and removes the admins, found by
+// their account's name or id; an admin sees who they are. Any other account is shown its id.
 
 type Admin = { id: string; name: string; added: number }
-type Found = { id: string; name: string; created: number; isAdmin: boolean }
-type Me = { isAdmin: boolean; canClaim: boolean; admins: Admin[] }
+type Found = { id: string; name: string; created: number; isAdmin: boolean; isSuper: boolean }
+type Me = { isAdmin: boolean; isSuper: boolean; superAdmin: { id: string; name: string } | null; admins: Admin[] }
 type Part = 'reports' | 'admins' | 'tools'
 
 const day = (ms: number) => new Date(ms).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
 
 const json = (method: string, body?: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
 
-/** The admins, and a search for accounts to make admins. */
-function Admins({ me, admins, onChange }: { me: string; admins: Admin[]; onChange: () => Promise<void> }) {
+/** The super admin and the admins; to the super admin, the way to remove them and a search for accounts to make admins. */
+function Admins({ me, it, onChange }: { me: string; it: Me; onChange: () => Promise<void> }) {
   const [q, setQ] = useState('')
   const [found, setFound] = useState<Found[] | null>(null)
   const [busy, setBusy] = useState(false)
@@ -45,51 +46,72 @@ function Admins({ me, admins, onChange }: { me: string; admins: Admin[]; onChang
   return (
     <div className="flex flex-col gap-6">
       <ItemGroup className="gap-2">
-        {admins.map((a) => (
+        {it.superAdmin && (
+          <Item variant="outline" size="sm">
+            <ItemContent>
+              <ItemTitle>
+                {it.superAdmin.name}
+                {it.superAdmin.id === me ? '（你）' : ''}
+                <Badge variant="secondary">超级管理员</Badge>
+              </ItemTitle>
+              <ItemDescription className="font-mono">{it.superAdmin.id}</ItemDescription>
+            </ItemContent>
+          </Item>
+        )}
+        {it.admins.map((a) => (
           <Item key={a.id} variant="outline" size="sm">
             <ItemContent>
-              <ItemTitle>{a.name}{a.id === me ? '（你）' : ''}</ItemTitle>
+              <ItemTitle>
+                {a.name}
+                {a.id === me ? '（你）' : ''}
+              </ItemTitle>
               <ItemDescription className="font-mono">{a.id}</ItemDescription>
             </ItemContent>
-            <ItemActions>
-              <Button variant="outline" size="sm" disabled={busy || admins.length <= 1} onClick={() => void change(() => fetch(`/api/admin/admins/${a.id}`, json('DELETE')))}>
-                移除
-              </Button>
-            </ItemActions>
+            {it.isSuper && (
+              <ItemActions>
+                <Button variant="outline" size="sm" disabled={busy} onClick={() => void change(() => fetch(`/api/admin/admins/${a.id}`, json('DELETE')))}>
+                  移除
+                </Button>
+              </ItemActions>
+            )}
           </Item>
         ))}
       </ItemGroup>
-      <form
-        className="flex gap-2"
-        onSubmit={(e) => {
-          e.preventDefault()
-          void find()
-        }}
-      >
-        <Input placeholder="昵称或账号 ID" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Button type="submit" variant="outline">
-          查找
-        </Button>
-      </form>
-      {found && found.length === 0 && <p className="text-muted-foreground">未找到账号</p>}
-      {found && found.length > 0 && (
-        <ItemGroup className="gap-2">
-          {found.map((u) => (
-            <Item key={u.id} variant="outline" size="sm">
-              <ItemContent>
-                <ItemTitle>{u.name}</ItemTitle>
-                <ItemDescription>
-                  <span className="font-mono">{u.id}</span> · {day(u.created)} 注册
-                </ItemDescription>
-              </ItemContent>
-              <ItemActions>
-                <Button size="sm" disabled={busy || u.isAdmin} onClick={() => void change(() => fetch('/api/admin/admins', json('POST', { id: u.id })))}>
-                  {u.isAdmin ? '已是管理员' : '设为管理员'}
-                </Button>
-              </ItemActions>
-            </Item>
-          ))}
-        </ItemGroup>
+      {it.isSuper && (
+        <>
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              void find()
+            }}
+          >
+            <Input placeholder="昵称或账号 ID" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Button type="submit" variant="outline">
+              查找
+            </Button>
+          </form>
+          {found && found.length === 0 && <p className="text-muted-foreground">未找到账号</p>}
+          {found && found.length > 0 && (
+            <ItemGroup className="gap-2">
+              {found.map((u) => (
+                <Item key={u.id} variant="outline" size="sm">
+                  <ItemContent>
+                    <ItemTitle>{u.name}</ItemTitle>
+                    <ItemDescription>
+                      <span className="font-mono">{u.id}</span> · {day(u.created)} 注册
+                    </ItemDescription>
+                  </ItemContent>
+                  <ItemActions>
+                    <Button size="sm" disabled={busy || u.isAdmin} onClick={() => void change(() => fetch('/api/admin/admins', json('POST', { id: u.id })))}>
+                      {u.isSuper ? '超级管理员' : u.isAdmin ? '已是管理员' : '设为管理员'}
+                    </Button>
+                  </ItemActions>
+                </Item>
+              ))}
+            </ItemGroup>
+          )}
+        </>
       )}
     </div>
   )
@@ -110,7 +132,6 @@ export default function AdminScreen() {
   const { user } = useAccount()
   const [me, setMe] = useState<Me | 'failed' | null>(null)
   const [part, setPart] = useState<Part>('reports')
-  const [busy, setBusy] = useState(false)
   const load = useCallback(async () => {
     try {
       const res = await fetch('/api/admin', { cache: 'no-store' })
@@ -122,13 +143,6 @@ export default function AdminScreen() {
   useEffect(() => {
     if (user) void load()
   }, [user, load])
-
-  const claim = async () => {
-    setBusy(true)
-    await fetch('/api/admin/claim', json('POST')).catch(() => null)
-    await load()
-    setBusy(false)
-  }
 
   const it = me && me !== 'failed' ? me : null
   return (
@@ -148,21 +162,11 @@ export default function AdminScreen() {
             </Button>
           </div>
         )}
+        {/* (Its id, for the super admin to name it, or to be SUPER_ADMIN_ID: worker/admin.ts.) */}
         {user && it && !it.isAdmin && (
-          <div className="flex flex-col items-start gap-3">
-            {it.canClaim ? (
-              <>
-                <p className="text-muted-foreground">尚无管理员</p>
-                <Button disabled={busy} onClick={() => void claim()}>
-                  成为管理员
-                </Button>
-              </>
-            ) : (
-              <p className="text-muted-foreground">
-                此账号不是管理员（账号 ID：<span className="font-mono">{user.id}</span>）
-              </p>
-            )}
-          </div>
+          <p className="text-muted-foreground">
+            此账号不是管理员（账号 ID：<span className="font-mono">{user.id}</span>）
+          </p>
         )}
         {user && it?.isAdmin && (
           <>
@@ -174,7 +178,7 @@ export default function AdminScreen() {
               </TabsList>
             </Tabs>
             {part === 'reports' && <Reports />}
-            {part === 'admins' && <Admins me={user.id} admins={it.admins} onChange={load} />}
+            {part === 'admins' && <Admins me={user.id} it={it} onChange={load} />}
             {part === 'tools' && <Tools />}
           </>
         )}
