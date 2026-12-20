@@ -195,9 +195,9 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     const user = await userOf(request, env)
     if (!user) return bad('signed out', 401)
     const username = cleanUsername(((await request.json().catch(() => ({}))) as { username?: unknown }).username)
-    if (!username || USERNAME_RESERVED.test(username)) return bad('username')
-    // The unique column, not a look first, keeps two accounts from taking the same one.
-    const done = await env.DB.prepare('UPDATE users SET username = ? WHERE id = ?').bind(username, user.id).run().catch(() => null)
+    if (!username) return bad('username')
+    // The unique column, not a look first, keeps two accounts from taking the same one. (A kept one is taken.)
+    const done = USERNAME_RESERVED.test(username) ? null : await env.DB.prepare('UPDATE users SET username = ? WHERE id = ?').bind(username, user.id).run().catch(() => null)
     if (!done) return bad('taken', 409)
     return json({ user: { ...user, username } })
   }

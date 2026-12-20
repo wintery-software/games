@@ -13,6 +13,8 @@ export type OnlineGame = {
   api: string
   /** The room this player last sat in, kept in this browser, so the game can take them back to it. */
   last: { get(): string | null; set(code: string): void; clear(): void }
+  /** Whether this player still has a seat in the room `code`. */
+  isBack(code: string): Promise<boolean>
   /** The room this player still has a seat in, to go back to instead of making a new one, if any. */
   toGoBackTo(): Promise<string | null>
   /** Makes a room (with what the game asks of it) and answers its code. */
@@ -32,12 +34,15 @@ export function onlineGame(api: string, key: string, was?: string): OnlineGame {
   return {
     api,
     last,
+    async isBack(code) {
+      const res = await fetch(`${api}/${code}`)
+      return res.ok && ((await res.json()) as { back: boolean }).back
+    },
     async toGoBackTo() {
       const code = last.get()
       if (!code) return null
       try {
-        const res = await fetch(`${api}/${code}`)
-        if (res.ok && ((await res.json()) as { back: boolean }).back) return code
+        if (await this.isBack(code)) return code
       } catch {
         return null
       }
@@ -66,6 +71,8 @@ export class Link<In extends { t: string }, Out> {
     private code: string,
     private on: (m: In) => void,
     private onLink: (up: boolean) => void,
+    /** Said to the room as it is joined (`?bring=…`). */
+    private query = '',
   ) {
     this.open()
     addEventListener('online', this.now)
@@ -93,7 +100,7 @@ export class Link<In extends { t: string }, Out> {
   }
 
   private open() {
-    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${this.api}/${this.code}/ws`
+    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${this.api}/${this.code}/ws${this.query}`
     const ws = new WebSocket(url)
     this.ws = ws
     ws.onopen = () => {

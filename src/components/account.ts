@@ -155,6 +155,12 @@ export async function rename(field: 'name' | 'username', value: string): Promise
   return 'ok'
 }
 
+/** The card game of this page, as the Worker names it (the dev panel's chips are its seat's, worker/seats.ts); '' for none. */
+function pageGame() {
+  const m = location.pathname.match(/^\/cards\/(blackjack|doudizhu|gandengyan)\/(classic\/)?/)
+  return m ? m[1] + (m[2] ? '-classic' : '') : ''
+}
+
 /** The dev panel's answer (worker/seats.ts, DevChips): the account with its chips where they are, and the fewest they may be left with; null for none. */
 async function devAnswer(res: Response) {
   if (!res.ok) return null
@@ -169,7 +175,7 @@ async function devAnswer(res: Response) {
  */
 export async function readChips() {
   try {
-    return await devAnswer(await fetch('/api/dev/chips', { cache: 'no-store' }))
+    return await devAnswer(await fetch(`/api/dev/chips?game=${pageGame()}`, { cache: 'no-store' }))
   } catch {
     return null
   }
@@ -178,7 +184,7 @@ export async function readChips() {
 /** On a local server: the account's chips set, or added to (the dev panel), at any time, never below what the game needs. As readChips. */
 export async function changeChips(change: { set: number } | { add: number }) {
   try {
-    return await devAnswer(await post('/api/dev/chips', change))
+    return await devAnswer(await post(`/api/dev/chips?game=${pageGame()}`, change))
   } catch {
     return null
   }

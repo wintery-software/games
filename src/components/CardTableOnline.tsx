@@ -3,10 +3,12 @@
 
 import { useEffect, useState } from 'react'
 
-import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
+import { useAccount } from '@/components/account'
+import { GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle, RangeSlider } from '@/components/kit'
+import { money } from '@/cards/money'
 import type { OnlineGame } from '@/shared/online'
 
-export const TABLE_REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在另一张牌桌入座', later: '另一张牌桌的本局结束后即可入座' } as const
+export const TABLE_REFUSAL = { missing: '牌桌不存在', replaced: '这张牌桌已在另一个页面打开', failed: '牌桌创建失败', elsewhere: '你已在本游戏的另一张牌桌入座', later: '另一张牌桌的本局结束后即可入座' } as const
 export type TableRefusal = keyof typeof TABLE_REFUSAL
 
 /** The table this page is at: the one its address names (?table=<code>). */
@@ -39,6 +41,64 @@ export function useFindTable(online: OnlineGame, code: string | null, setCode: (
       live = false
     }
   }, [code])
+}
+
+/**
+ * The chips this player brings to the table named (worker/seats.ts, checkOut), said as the page joins it: asked for
+ * (`asking`, BringDialog) unless the account sits there already or has none. Null until known.
+ */
+export function useBring(online: OnlineGame, code: string | null) {
+  const { user } = useAccount()
+  const [bring, setBring] = useState<number | null>(null)
+  const [asking, setAsking] = useState(false)
+  useEffect(() => {
+    setBring(null)
+    setAsking(false)
+    if (!code || !user) return
+    let live = true
+    online
+      .isBack(code)
+      .catch(() => false)
+      .then((back) => {
+        if (!live) return
+        if (back || !user.chips) setBring(user.chips)
+        else setAsking(true)
+      })
+    return () => {
+      live = false
+    }
+  }, [code, user?.id])
+  const choose = (chips: number) => {
+    setAsking(false)
+    setBring(chips)
+  }
+  return { bring, asking, choose }
+}
+
+/** How many of the account's chips to bring to the table (useBring): all of them at first. */
+export function BringDialog({ open, onBring, onCancel }: { open: boolean; onBring: (chips: number) => void; onCancel: () => void }) {
+  const chips = useAccount().user?.chips ?? 0
+  const [n, setN] = useState(chips)
+  useEffect(() => {
+    if (open) setN(chips)
+  }, [open])
+  return (
+    <GlassDialog alert open={open}>
+      <GlassDialogContent>
+        <GlassDialogTitle>带入筹码</GlassDialogTitle>
+        <GlassDialogDescription>
+          {money(n)} / {money(chips)}
+        </GlassDialogDescription>
+        <RangeSlider label="带入筹码" showValue={false} min={0} max={chips} value={n} onChange={setN} />
+        <GlassDialogFooter>
+          <GlassDialogClose onClick={onCancel}>取消</GlassDialogClose>
+          <GlassDialogClose variant="solid" onClick={() => onBring(n)}>
+            入座
+          </GlassDialogClose>
+        </GlassDialogFooter>
+      </GlassDialogContent>
+    </GlassDialog>
+  )
 }
 
 /** Asked before leaving a round still on (`what`: what then becomes of the player's part in it). */

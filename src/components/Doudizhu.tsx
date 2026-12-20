@@ -15,7 +15,7 @@ import Chips from '@/components/Chips'
 import DoudizhuCanvas from '@/components/DoudizhuCanvas'
 import GameBase from '@/components/GameBase'
 import { useReconnecting } from '@/components/status'
-import { LeaveTableDialog, TableRefusalDialog, useFindTable, useTableCode, type TableRefusal } from '@/components/CardTableOnline'
+import { BringDialog, LeaveTableDialog, TableRefusalDialog, useBring, useFindTable, useTableCode, type TableRefusal } from '@/components/CardTableOnline'
 import { go, holdScreen, SCREENS } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { cssPx, isLandscapePhone, useLandscapePhone, useNarrow } from '@/components/layout'
@@ -184,6 +184,7 @@ export default function Doudizhu() {
   }, [live])
 
   useFindTable(doudizhuOnline, code, setCode, setRefusal)
+  const { bring, asking, choose } = useBring(doudizhuOnline, code)
 
   /** The table's host as last told (for a room made after: see onReady). */
   const hostNow = useRef(-1)
@@ -196,7 +197,7 @@ export default function Doudizhu() {
   const codeNow = useRef(code)
   codeNow.current = code
   useEffect(() => {
-    if (!code) return
+    if (!code || bring === null) return
     doudizhuOnline.last.set(code)
     const l = new Link<FromTable, ToTable>(
       doudizhuOnline.api,
@@ -242,6 +243,7 @@ export default function Doudizhu() {
         }
       },
       setUp,
+      `?bring=${bring}`,
     )
     link.current = l
     return () => {
@@ -251,7 +253,7 @@ export default function Doudizhu() {
       l.close()
       link.current = null
     }
-  }, [code, me])
+  }, [code, me, bring])
 
   // The seconds on the clock.
   const left = useSecondsLeft(deadline)
@@ -779,6 +781,7 @@ export default function Doudizhu() {
           }}
         />
 
+        <BringDialog open={asking} onBring={choose} onCancel={() => go(SCREENS['/cards/doudizhu/'].parent ?? '/')} />
         <TableRefusalDialog
           refusal={refusal}
           stay={() => {

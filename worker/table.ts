@@ -1,6 +1,6 @@
 // What every card table on the server is (worker/blackjack.ts, worker/doudizhu.ts): one Durable Object per
-// table, its players' sockets, and its seats, whose chips are their accounts' (worker/seats.ts): taken from
-// the account as the player sits down, written back to it while none are in play, and given back with the seat.
+// table, its players' sockets, and its seats, whose chips are those their accounts brought (worker/seats.ts): taken
+// from the account as the player sits down, written to the seat while none are in play, and given back with it.
 // A player who has gone keeps their seat for HOLD_MS; a table nobody is at goes after IDLE_MS.
 
 import { DurableObject } from 'cloudflare:workers'
@@ -90,10 +90,8 @@ export abstract class CardTable<Saved extends SavedSeats, Game extends { drain()
   /** This player's seat being given up for another table's (see release). */
   protected releasing(_id: string) {}
 
-  /** The table's name in the accounts' `at` (seats.ts). */
-  protected get at() {
-    return this.saved!.code
-  }
+  /** The table's name in the accounts' seats (seats.ts, `at`). */
+  protected abstract get at(): string
 
   // ── Called by the Worker and the other tables ────────────────────────────
 
@@ -151,7 +149,9 @@ export abstract class CardTable<Saved extends SavedSeats, Game extends { drain()
     }
     this.ctx.acceptWebSocket(server, [id])
     const name = decodeURIComponent(request.headers.get('X-User-Name') ?? '')
-    server.serializeAttachment({ name })
+    // The chips the player brings to a seat here (seats.ts, checkOut), as the page asks: all of the account's if it does not say.
+    const bring = new URL(request.url).searchParams.get('bring')
+    server.serializeAttachment({ name, bring: bring === null ? undefined : Number(bring) })
     const seat = saved.ids.indexOf(id)
     if (seat >= 0) {
       saved.away[seat] = 0
