@@ -1,9 +1,8 @@
 // The workshop's server (worker/workshop.ts) on the migrations, over a D1 made of Node's own SQLite.
 
-import { readFileSync, readdirSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
-
 import { beforeEach, describe, expect, test } from 'vitest'
+
+import { d1, migrated } from './d1'
 
 import { solve, readLevel } from '@/puzzles/anycube/game'
 import { written } from '@/puzzles/anycube/workshop/code'
@@ -11,41 +10,13 @@ import { newDraft, toLevel } from '@/puzzles/anycube/workshop/draft'
 import type { AuthEnv, User } from '../worker/auth'
 import { handleWorkshop } from '../worker/workshop'
 
-/** As much of D1 as the workshop asks of it. */
-function d1(db: DatabaseSync) {
-  const statement = (sql: string, args: unknown[] = []) => ({
-    sql,
-    args,
-    bind: (...a: unknown[]) => statement(sql, a),
-    first: async <T>() => (db.prepare(sql).get(...(args as never[])) ?? null) as T | null,
-    all: async <T>() => ({ results: db.prepare(sql).all(...(args as never[])) as T[] }),
-    run: async () => (db.prepare(sql).run(...(args as never[])), { success: true }),
-  })
-  return {
-    prepare: (sql: string) => statement(sql),
-    batch: async (all: ReturnType<typeof statement>[]) => {
-      db.exec('BEGIN')
-      try {
-        const out = all.map((s) => (/^\s*SELECT/i.test(s.sql) ? { results: db.prepare(s.sql).all(...(s.args as never[])) } : (db.prepare(s.sql).run(...(s.args as never[])), { results: [] })))
-        db.exec('COMMIT')
-        return out
-      } catch (e) {
-        db.exec('ROLLBACK')
-        throw e
-      }
-    },
-  }
-}
-
 let env: AuthEnv
-const maker: User = { id: 'u1', name: '甲', chips: 0, claims: 0 }
-const player: User = { id: 'u2', name: '乙', chips: 0, claims: 0 }
+const maker: User = { id: 'u1', username: 'u1', name: '甲', chips: 0, claims: 0 }
+const player: User = { id: 'u2', username: 'u2', name: '乙', chips: 0, claims: 0 }
 
 beforeEach(() => {
-  const db = new DatabaseSync(':memory:')
-  db.exec('PRAGMA foreign_keys = ON')
-  for (const f of readdirSync('migrations').sort()) db.exec(readFileSync(`migrations/${f}`, 'utf8'))
-  for (const u of [maker, player]) db.prepare('INSERT INTO users (id, name, created) VALUES (?, ?, 0)').run(u.id, u.name)
+  const db = migrated()
+  for (const u of [maker, player]) db.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, 0)').run(u.id, u.username, u.name)
   env = { DB: d1(db) } as unknown as AuthEnv
 })
 

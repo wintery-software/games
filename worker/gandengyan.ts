@@ -5,8 +5,8 @@
 // player whose time ran out (托管 is not turned on for it).
 // The table deals and keeps the cards; a player is sent the others' cards, and their secrets, only face down (hidden).
 //
-// The chips are the players' accounts' (worker/seats.ts): taken from the account as the player sits
-// down, written back to it between deals, and given back with the seat.
+// The chips are those the players' accounts bring (worker/seats.ts): taken from the account as the player sits
+// down, written to the seat between deals, and given back with it.
 //
 // A player comes to the table and sits in a free seat, if there is one and no deal is on (one more seat is
 // opened for them if those that play are all taken); otherwise they watch, and sit once the deal is over. The
@@ -255,8 +255,8 @@ export class GandengyanTable extends CardTable<Saved, Table, ToTable> {
       if (this.freeSeat() < 0 || table.live) return
       this.moving.add(id)
       try {
-        // The account's chips come to the table with it (none if it is at another).
-        const out = await checkOut(this.env, this.at, id)
+        // The chips the player brings come to the table with it (none if it sits at another).
+        const out = await checkOut(this.env, this.at, id, (ws.deserializeAttachment() as { bring?: number } | null)?.bring)
         if (out && typeof out === 'object') {
           send(ws, { t: 'elsewhere', href: pageOf(out.elsewhere) })
           continue

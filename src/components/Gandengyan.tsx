@@ -15,7 +15,7 @@ import { RecentSkills } from '@/components/RecentSkills'
 import { litBy, Rules, rulesOf, ruleSpot, type Lit } from '@/components/GandengyanRules'
 import { Pop } from '@/components/Pop'
 import { useReconnecting } from '@/components/status'
-import { LeaveTableDialog, TableRefusalDialog, useFindTable, useTableCode, type TableRefusal } from '@/components/CardTableOnline'
+import { BringDialog, LeaveTableDialog, TableRefusalDialog, useBring, useFindTable, useTableCode, type TableRefusal } from '@/components/CardTableOnline'
 import { go, holdScreen, SCREENS } from '@/components/nav'
 import { useSettings } from '@/components/useSettings'
 import { cssPx, isLandscapePhone, useLandscapePhone, useNarrow } from '@/components/layout'
@@ -282,6 +282,7 @@ export default function Gandengyan({ isClassic = false }: { isClassic?: boolean 
   }, [live])
 
   useFindTable(online, code, setCode, setRefusal)
+  const { bring, asking, choose } = useBring(online, code)
 
   const apply = (i: Info, at: number) => {
     setInfo(i)
@@ -296,7 +297,7 @@ export default function Gandengyan({ isClassic = false }: { isClassic?: boolean 
   const codeNow = useRef(code)
   codeNow.current = code
   useEffect(() => {
-    if (!code) return
+    if (!code || bring === null) return
     online.last.set(code)
     const l = new Link<FromTable, ToTable>(
       online.api,
@@ -336,6 +337,7 @@ export default function Gandengyan({ isClassic = false }: { isClassic?: boolean 
         }
       },
       setUp,
+      `?bring=${bring}`,
     )
     link.current = l
     return () => {
@@ -345,7 +347,7 @@ export default function Gandengyan({ isClassic = false }: { isClassic?: boolean 
       l.close()
       link.current = null
     }
-  }, [code, me])
+  }, [code, me, bring])
 
   // The seconds on the clock.
   const left = useSecondsLeft(deadline)
@@ -963,6 +965,7 @@ export default function Gandengyan({ isClassic = false }: { isClassic?: boolean 
           }}
         />
 
+        <BringDialog open={asking} onBring={choose} onCancel={() => go(SCREENS[page].parent ?? '/')} />
         <TableRefusalDialog
           refusal={refusal}
           stay={() => {

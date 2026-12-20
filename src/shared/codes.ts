@@ -11,5 +11,5 @@ export function newCode() {
   return Array.from(bytes, (b) => CODE_ALPHABET[b % CODE_ALPHABET.length]).join('')
 }
 
-/** A player's id: their account's, sixteen hex digits (worker/auth.ts). */
-export const isUserId = (s: string) => /^[0-9a-f]{16}$/.test(s)
+/** A player's id: their account's, a UUID (worker/auth.ts). */
+export const isUserId = (s: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(s)
