@@ -15,8 +15,8 @@ import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 // their account's name or id; an admin sees who they are. Any other account is shown its id.
 
 type Admin = { id: string; name: string; addedAt: number }
-type Found = { id: string; name: string; created: number; isAdmin: boolean; isSuper: boolean }
-/** `isDev`: on a local server, where the ranks are the dev sign-in's names (worker/admin.ts), not named here. */
+type Found = { id: string; username: string; name: string; createdAt: number; isAdmin: boolean; isSuper: boolean }
+/** `isDev`: on a local server, where the ranks are the dev sign-in's usernames (worker/admin.ts), not named here. */
 type Me = { isAdmin: boolean; isSuper: boolean; isDev?: boolean; superAdmin: { id: string; name: string } | null; admins: Admin[] }
 type Part = 'reports' | 'admins' | 'tools'
 
@@ -86,7 +86,7 @@ function Admins({ me, it, onChange }: { me: string; it: Me; onChange: () => Prom
               void find()
             }}
           >
-            <Input placeholder="昵称或账号 ID" value={q} onChange={(e) => setQ(e.target.value)} />
+            <Input placeholder="昵称、用户名或账号 ID" value={q} onChange={(e) => setQ(e.target.value)} />
             <Button type="submit" variant="outline">
               查找
             </Button>
@@ -97,10 +97,12 @@ function Admins({ me, it, onChange }: { me: string; it: Me; onChange: () => Prom
               {found.map((u) => (
                 <Item key={u.id} variant="outline" size="sm">
                   <ItemContent>
-                    <ItemTitle>{u.name}</ItemTitle>
+                    <ItemTitle>
+                      {u.name} <span className="font-mono text-muted-foreground">@{u.username}</span>
+                    </ItemTitle>
                     <ItemDescription>
                       <span className="block font-mono">{u.id}</span>
-                      <span className="block">注册于 <span className="font-mono">{when(u.created)}</span></span>
+                      <span className="block">注册于 <span className="font-mono">{when(u.createdAt)}</span></span>
                     </ItemDescription>
                   </ItemContent>
                   <ItemActions>

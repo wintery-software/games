@@ -1,9 +1,11 @@
 // Accounts: everyone signs in, with a passkey (WebAuthn) or with Google (OpenID Connect). A browser
 // signed in holds a random token in an HttpOnly cookie; the database keeps only its hash.
 //
-//   GET  /api/me                              { user: { id, name, chips, claims } | null, google, dev }
-//   POST /api/auth/dev                        { name }: on a local server only, signed in by name alone
+//   GET  /api/me                              { user: { id, username, name, chips, claims } | null, google, dev }
+//   POST /api/auth/dev                        { username }: on a local server only, signed in by username alone
 //   POST /api/me/name                         { name }: a new name
+//   POST /api/me/username                     { username }: a new username; 409 if another account has it, 429
+//                                             within USERNAME_DAYS of the last one chosen
 //   POST /api/auth/passkey/new                { name }: options for a new passkey (a new account, or
 //                                             another passkey for the one signed in)
 //   POST /api/auth/passkey/new/verify         { ticket, response }
@@ -40,8 +42,12 @@ const SITE = 'https://games.wintery.io'
  */
 const PASSKEY_DOMAIN = 'wintery.io'
 
-/** `claims`: how many times the account has been given chips again (worker/seats.ts, claim). */
-export type User = { id: string; name: string; chips: number; claims: number }
+/**
+ * `id`: a UUID, never changed. `username`: unique on the site, for finding a player; `name`: shown at the tables, shared by
+ * any number. `claims`: how many times the account has been given chips again (worker/seats.ts, claim).
+ */
+export type User = { id: string; username: string; name: string; chips: number; claims: number }
+const USER_COLUMNS = 'u.id, u.username, u.name, u.chips, u.claims'
 
 const COOKIE = 'sid'
 const SESSION_DAYS = 365
@@ -98,11 +104,27 @@ export function cleanName(raw: unknown) {
   return n >= 1 && n <= NAME_MAX ? name : null
 }
 
+/** A username: a letter, then 2 to 15 letters, digits or underscores, in lowercase. */
+const USERNAME = /^[a-z][a-z0-9_]{2,15}$/
+/** How long after choosing a username the account may choose another (its first, given at the start, is no choice). */
+const USERNAME_DAYS = 30
+
+/** Usernames no player may take, so none passes for the site or its admins (a local server's dev sign-in may: admin.ts). */
+const USERNAME_RESERVED = /^(root$|admin|wintery)/
+
+/** A username as given, in lowercase; null if it will not do. */
+export function cleanUsername(raw: unknown) {
+  const username = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
+  return USERNAME.test(username) ? username : null
+}
+
+const userById = (env: AuthEnv, id: string) => env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ?`).bind(id).first<User>()
+
 /** The account a request comes from, by its cookie. */
 export async function userOf(request: Request, env: AuthEnv): Promise<User | null> {
   const token = cookie(request, COOKIE)
   if (!token) return null
-  return await env.DB.prepare('SELECT u.id, u.name, u.chips, u.claims FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ? AND s.expires > ?')
+  return await env.DB.prepare(`SELECT ${USER_COLUMNS} FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.hash = ? AND s.expires_at > ?`)
     .bind(await sha256(token), now())
     .first<User>()
 }
@@ -110,23 +132,23 @@ export async function userOf(request: Request, env: AuthEnv): Promise<User | nul
 /** Signs the browser in as this account: the cookie to set. */
 async function signIn(origin: string, env: AuthEnv, userId: string) {
   const token = random(32)
-  await env.DB.prepare('INSERT INTO sessions (hash, user_id, expires) VALUES (?, ?, ?)')
+  await env.DB.prepare('INSERT INTO sessions (hash, user_id, expires_at) VALUES (?, ?, ?)')
     .bind(await sha256(token), userId, now() + SESSION_DAYS * 86400_000)
     .run()
   return setCookie(origin, COOKIE, token, SESSION_DAYS * 86400)
 }
 
-async function newUser(env: AuthEnv, name: string) {
-  const id = random(8)
-  await env.DB.prepare('INSERT INTO users (id, name, created) VALUES (?, ?, ?)').bind(id, name, now()).run()
+/** A new account (its username one of its own until the player chooses one); its id. */
+async function newUser(env: AuthEnv, name: string, id: string = crypto.randomUUID()) {
+  await env.DB.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, ?)').bind(id, `player_${random(4)}`, name, now()).run()
   return id
 }
 
 async function newTicket(env: AuthEnv, kind: string, challenge: string, data: object) {
   const id = random(16)
   await env.DB.batch([
-    env.DB.prepare('DELETE FROM tickets WHERE expires < ?').bind(now()),
-    env.DB.prepare('INSERT INTO tickets (id, kind, challenge, data, expires) VALUES (?, ?, ?, ?, ?)').bind(id, kind, challenge, JSON.stringify(data), now() + TICKET_MS),
+    env.DB.prepare('DELETE FROM tickets WHERE expires_at < ?').bind(now()),
+    env.DB.prepare('INSERT INTO tickets (id, kind, challenge, data, expires_at) VALUES (?, ?, ?, ?, ?)').bind(id, kind, challenge, JSON.stringify(data), now() + TICKET_MS),
   ])
   return id
 }
@@ -134,7 +156,7 @@ async function newTicket(env: AuthEnv, kind: string, challenge: string, data: ob
 /** A ticket, once: it is used up whether or not what it was for succeeds. */
 async function takeTicket(env: AuthEnv, kind: string, id: unknown) {
   if (typeof id !== 'string') return null
-  const t = await env.DB.prepare('DELETE FROM tickets WHERE id = ? AND kind = ? AND expires > ? RETURNING challenge, data')
+  const t = await env.DB.prepare('DELETE FROM tickets WHERE id = ? AND kind = ? AND expires_at > ? RETURNING challenge, data')
     .bind(id, kind, now())
     .first<{ challenge: string; data: string }>()
   return t ? { challenge: t.challenge, data: JSON.parse(t.data) as Record<string, string> } : null
@@ -147,7 +169,7 @@ const bad = (why = 'bad request', status = 400) => json({ error: why }, { status
 export async function handleAuth(request: Request, env: AuthEnv): Promise<Response | null> {
   const url = new URL(request.url)
   const path = url.pathname
-  if (!path.startsWith('/api/auth/') && path !== '/api/me' && path !== '/api/me/name') return null
+  if (!path.startsWith('/api/auth/') && path !== '/api/me' && path !== '/api/me/name' && path !== '/api/me/username') return null
   // A POST only from the site's own pages (cookies are SameSite=Lax; this closes the rest).
   const origin = await siteOrigin(request, env)
   if (!origin) return bad('origin', 403)
@@ -160,15 +182,37 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     )
   }
 
-  // A local server only (DEV_ORIGINS is never set on the site): the account by this name, or a new one.
+  // A local server only (DEV_ORIGINS is never set on the site): the account by this username, or a new one, named so.
   if (path === '/api/auth/dev' && request.method === 'POST') {
     if (!env.DEV_ORIGINS) return bad('not found', 404)
-    const name = cleanName(((await request.json().catch(() => ({}))) as { name?: unknown }).name)
-    if (!name) return bad('name')
-    const found = await env.DB.prepare('SELECT id FROM users WHERE name = ? ORDER BY created LIMIT 1').bind(name).first<{ id: string }>()
-    const id = found?.id ?? (await newUser(env, name))
-    const user = await env.DB.prepare('SELECT id, name, chips, claims FROM users WHERE id = ?').bind(id).first<User>()
-    return json({ user }, { headers: { 'Set-Cookie': await signIn(origin, env, id) } })
+    const username = cleanUsername(((await request.json().catch(() => ({}))) as { username?: unknown }).username)
+    if (!username) return bad('username')
+    const [, found] = await env.DB.batch<User>([
+      env.DB.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (username) DO NOTHING').bind(crypto.randomUUID(), username, username, now()),
+      env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.username = ?`).bind(username),
+    ])
+    const user = found.results[0]
+    return json({ user }, { headers: { 'Set-Cookie': await signIn(origin, env, user.id) } })
+  }
+
+  if (path === '/api/me/username' && request.method === 'POST') {
+    const user = await userOf(request, env)
+    if (!user) return bad('signed out', 401)
+    const username = cleanUsername(((await request.json().catch(() => ({}))) as { username?: unknown }).username)
+    if (!username) return bad('username')
+    if (USERNAME_RESERVED.test(username)) return bad('taken', 409)
+    // One statement: the unique column, not a look first, keeps two accounts from taking the same one, and the time
+    // in it keeps a second change within USERNAME_DAYS out.
+    let done
+    try {
+      done = await env.DB.prepare('UPDATE users SET username = ?1, username_changed_at = ?2 WHERE id = ?3 AND (username_changed_at IS NULL OR username_changed_at <= ?2 - ?4) RETURNING id')
+        .bind(username, now(), user.id, USERNAME_DAYS * 86400_000)
+        .first()
+    } catch {
+      return bad('taken', 409)
+    }
+    if (!done) return bad('soon', 429)
+    return json({ user: { ...user, username } })
   }
 
   if (path === '/api/me/name' && request.method === 'POST') {
@@ -194,7 +238,7 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     const name = user ? user.name : cleanName(body.name)
     if (!name) return bad('name')
     // The account the passkey is for: the one signed in, or a new one made once it is verified.
-    const userId = user ? user.id : random(8)
+    const userId = user ? user.id : crypto.randomUUID()
     const existing = user ? await env.DB.prepare('SELECT id, transports FROM passkeys WHERE user_id = ?').bind(user.id).all<{ id: string; transports: string | null }>() : null
     const options = await generateRegistrationOptions({
       rpName: 'wintery.io',
@@ -228,13 +272,13 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
       const user = await userOf(request, env)
       if (!user || user.id !== userId) return bad('signed out', 401)
     } else {
-      await env.DB.prepare('INSERT INTO users (id, name, created) VALUES (?, ?, ?)').bind(userId, t.data.name, now()).run()
+      await newUser(env, t.data.name, userId)
     }
-    await env.DB.prepare('INSERT INTO passkeys (id, user_id, public_key, counter, transports, created) VALUES (?, ?, ?, ?, ?, ?)')
+    await env.DB.prepare('INSERT INTO passkeys (id, user_id, public_key, counter, transports, created_at) VALUES (?, ?, ?, ?, ?, ?)')
       .bind(credential.id, userId, isoBase64URL.fromBuffer(credential.publicKey), credential.counter, credential.transports?.join(',') ?? null, now())
       .run()
     const headers = t.data.existing ? undefined : { 'Set-Cookie': await signIn(origin, env, userId) }
-    return json({ user: await env.DB.prepare('SELECT id, name, chips, claims FROM users WHERE id = ?').bind(userId).first<User>() }, { headers })
+    return json({ user: await userById(env, userId) }, { headers })
   }
 
   if (path === '/api/auth/passkey/sign-in' && request.method === 'POST') {
@@ -271,7 +315,7 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     if (!verification.verified) return bad('passkey')
     await env.DB.prepare('UPDATE passkeys SET counter = ? WHERE id = ?').bind(verification.authenticationInfo.newCounter, key.id).run()
     const headers = { 'Set-Cookie': await signIn(origin, env, key.user_id) }
-    return json({ user: await env.DB.prepare('SELECT id, name, chips, claims FROM users WHERE id = ?').bind(key.user_id).first<User>() }, { headers })
+    return json({ user: await userById(env, key.user_id) }, { headers })
   }
 
   // ── Google ────────────────────────────────────────────────────────────────
@@ -309,7 +353,7 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
       return new Response(null, { status: 302, headers: { Location: to.pathname + to.search } })
     }
     if (!state || state !== cookie(request, 'gstate')) return failed('state')
-    const rows = await env.DB.prepare("DELETE FROM tickets WHERE kind = 'google' AND challenge = ? AND expires > ? RETURNING data").bind(state, now()).first<{ data: string }>()
+    const rows = await env.DB.prepare("DELETE FROM tickets WHERE kind = 'google' AND challenge = ? AND expires_at > ? RETURNING data").bind(state, now()).first<{ data: string }>()
     if (!rows) return failed('google')
     const t = JSON.parse(rows.data) as { verifier: string; origin: string; back: string }
     back = t.back

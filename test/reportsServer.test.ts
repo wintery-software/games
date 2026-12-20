@@ -1,36 +1,23 @@
 // The reports of problems (worker/reports.ts) and the admins who read them (worker/admin.ts) on the migrations, over
 // a D1 made of Node's own SQLite.
 
-import { readFileSync, readdirSync } from 'node:fs'
-import { DatabaseSync } from 'node:sqlite'
-
 import { beforeEach, describe, expect, test } from 'vitest'
+
+import { d1, migrated } from './d1'
 
 import { handleAdmin } from '../worker/admin'
 import type { AuthEnv, User } from '../worker/auth'
 import { handleReports } from '../worker/reports'
 import { REPORTS_A_DAY_MAX, REPORT_TEXT_MAX, type ReportFacts, type ReportRead } from '@/shared/report'
 
-function d1(db: DatabaseSync) {
-  const statement = (sql: string, args: unknown[] = []) => ({
-    bind: (...a: unknown[]) => statement(sql, a),
-    first: async <T>() => (db.prepare(sql).get(...(args as never[])) ?? null) as T | null,
-    all: async <T>() => ({ results: db.prepare(sql).all(...(args as never[])) as T[] }),
-    run: async () => (db.prepare(sql).run(...(args as never[])), { success: true }),
-  })
-  return { prepare: (sql: string) => statement(sql) }
-}
-
-const player: User = { id: 'u1', name: '甲', chips: 0, claims: 0 }
-const reader: User = { id: 'u2', name: '乙', chips: 0, claims: 0 }
-const other: User = { id: 'u3', name: '丙乙', chips: 0, claims: 0 }
+const player: User = { id: 'u1', username: 'u1', name: '甲', chips: 0, claims: 0 }
+const reader: User = { id: 'u2', username: 'u2', name: '乙', chips: 0, claims: 0 }
+const other: User = { id: 'u3', username: 'u3', name: '丙乙', chips: 0, claims: 0 }
 let env: AuthEnv
 
 beforeEach(() => {
-  const db = new DatabaseSync(':memory:')
-  db.exec('PRAGMA foreign_keys = ON')
-  for (const f of readdirSync('migrations').sort()) db.exec(readFileSync(`migrations/${f}`, 'utf8'))
-  for (const u of [player, reader, other]) db.prepare('INSERT INTO users (id, name, created) VALUES (?, ?, 0)').run(u.id, u.name)
+  const db = migrated()
+  for (const u of [player, reader, other]) db.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, 0)').run(u.id, u.username, u.name)
   db.prepare('INSERT INTO admins (user_id, added_at) VALUES (?, 0)').run(reader.id)
   env = { DB: d1(db) } as unknown as AuthEnv
 })
@@ -84,12 +71,11 @@ describe('reports', () => {
     expect((await call(other, 'POST', '', { screen: '/x/', kinds: ['lag'], text: '', facts })).status).toBe(200)
   })
 
-  test('on a local server the rank is the name: root, admin…, or a player; the admins table is not asked', async () => {
+  test('on a local server the rank is the username: root, admin…, or a player; the admins table is not asked', async () => {
     env = { ...env, DEV_ORIGINS: 'http://localhost:4321' }
-    const as = (name: string): User => ({ id: `dev-${name}`, name, chips: 0, claims: 0 })
+    const as = (username: string): User => ({ id: `dev-${username}`, username, name: username, chips: 0, claims: 0 })
     expect((await call(as('root'), 'GET')).status).toBe(200)
     expect((await call(as('admin2'), 'GET')).status).toBe(200)
-    expect((await call(as('Admin'), 'GET')).status).toBe(200)
     expect((await call(as('tester'), 'GET')).status).toBe(403)
     expect((await call(reader, 'GET')).status).toBe(403)
   })
@@ -125,13 +111,13 @@ describe('admins', () => {
     expect((await admin(player, 'GET')).json).toMatchObject({ isSuper: true })
   })
 
-  test('on a local server the ranks are the names, listed, and none is named or removed', async () => {
+  test('on a local server the ranks are the usernames, listed, and none is named or removed', async () => {
     env = { ...env, DEV_ORIGINS: 'http://localhost:4321' }
     const db = (env as unknown as { DB: ReturnType<typeof d1> }).DB
-    for (const [id, name] of [['r', 'root'], ['a', 'admin1']]) await db.prepare('INSERT INTO users (id, name, created) VALUES (?, ?, 1)').bind(id, name).run()
-    const root: User = { id: 'r', name: 'root', chips: 0, claims: 0 }
+    for (const [id, name] of [['r', 'root'], ['a', 'admin1']]) await db.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, 1)').bind(id, name, name).run()
+    const root: User = { id: 'r', username: 'root', name: 'root', chips: 0, claims: 0 }
     expect((await admin(root, 'GET')).json).toMatchObject({ isAdmin: true, isSuper: true, isDev: true, superAdmin: { id: 'r' }, admins: [{ id: 'a', name: 'admin1' }] })
-    expect((await admin({ ...root, id: 'a', name: 'admin1' }, 'GET')).json).toMatchObject({ isAdmin: true, isSuper: false })
+    expect((await admin({ ...root, id: 'a', username: 'admin1', name: 'admin1' }, 'GET')).json).toMatchObject({ isAdmin: true, isSuper: false })
     expect((await admin(player, 'GET')).json).toMatchObject({ isAdmin: false })
     expect((await admin(root, 'POST', '/admins', { id: player.id })).status).toBe(409)
     expect(((await admin(root, 'GET', '/users?q=admin')).json.users as { isAdmin: boolean }[]).map((u) => u.isAdmin)).toEqual([true])
