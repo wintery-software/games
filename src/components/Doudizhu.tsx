@@ -626,7 +626,7 @@ export default function Doudizhu() {
   }
 
   return (
-    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}`, icon: levelShown } : null} top={refusal ? undefined : levelForms} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
+    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/doudizhu/?table=${code}`, icon: levelShown } : null} top={refusal ? undefined : levelForms} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null} report={{ kinds: ['connection'], about: () => ({ table: code, seat, isConnected: up, phase: info?.phase ?? null, level: info?.level ?? null, players: info?.players.filter(Boolean).length ?? 0 }) }}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div className="absolute inset-0" onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
           <DoudizhuCanvas

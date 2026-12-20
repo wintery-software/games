@@ -9,7 +9,7 @@ import { useSettings } from '@/components/useSettings'
 import { GlassMenuItem, GlassMenuSeparator, GlassMenuSub, GlassMenuSubContent, GlassMenuSubTrigger } from '@/components/kit'
 import { gameOf, KEYS, shellOf, swfOf, type Game } from '@/flash/games'
 import { loadRuffle, type RuffleElement } from '@/flash/ruffle'
-import { useFlashSave } from '@/flash/save'
+import { placeIn, useFlashSave } from '@/flash/save'
 import { ROOT, shellIn } from '@/flash/shell'
 import { sceneReady } from '@/layouts/curtain'
 import type { PadHold } from '@/shared/pad'
@@ -149,6 +149,7 @@ function Flash({ game }: { game: Game }) {
   return (
     <GameBase
       inGame={{ quit: () => go('/flash/'), away: false }}
+      report={{ kinds: game.save ? ['progress'] : [], about: () => placeIn(game, player, save.progress) }}
       bottomLeft={pad.bottomLeft}
       bottomRight={pad.bottomRight}
       menu={

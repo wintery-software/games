@@ -91,3 +91,17 @@ export async function resumeIn(shell: Shell, rule: SaveRule, progress: Progress)
     await new Promise((r) => setTimeout(r, STEP_MS))
   }
 }
+
+/**
+ * Where the player is in the game now, for a report of a problem (GameBase's `report`): the level as the game holds
+ * it, the frame its root is at, and the progress kept in this browser.
+ */
+export function placeIn(game: Game, player: RuffleElement | null, progress: Progress | null) {
+  const shell = shellIn(player)
+  return {
+    flash: game.id,
+    level: game.save && shell ? (shell.shellGet(`${ROOT}.${game.save.level}`) ?? null) : null,
+    frame: shell?.shellGet(`${ROOT}._currentframe`) ?? null,
+    kept: progress,
+  }
+}
