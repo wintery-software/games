@@ -31,12 +31,17 @@ export const KEYS: Record<string, Key> = Object.fromEntries(
   ].map((k) => [k.code, k]),
 )
 
+/** An encoding a game's text may be in (games.schema.json `encoding`). */
+export type Encoding = 'gbk' | 'big5' | 'shift_jis'
+
 export type Game = {
   /** Its address (/flash/<id>/), its SWF and its tile's picture. */
   id: string
   name: string
   /** The series it is one of (games.json `series`), if any. */
   series?: string
+  /** The encoding its text is in, for a game of version 5 or earlier with text that is not English: it is served remade in UTF-8 (scripts/flash-encoding.mjs). */
+  encoding?: Encoding
   /** Its other names and its kinds (action, puzzle…), for the site's search (components/search.ts). */
   aliases: string[]
   tags: string[]
@@ -76,6 +81,7 @@ type Listed = {
   id: string
   name: string
   series?: string
+  encoding?: Encoding
   aliases?: string[]
   tags?: string[]
   width: number
@@ -132,7 +138,8 @@ export const isSeries = (item: Game | Series): item is Series => 'games' in item
 export const parentOf = (g: Game) => (g.series ? seriesHrefOf(SERIES.find((s) => s.id === g.series)!) : '/flash/')
 
 /** A game's SWF, the shell it is played in (scripts/flash-shell.mjs), and its address. */
-export const swfOf = (g: Game) => `/flash/${g.id}.swf`
+/** Its SWF: the original, or remade with its text in UTF-8 (`encoding`). */
+export const swfOf = (g: Game) => (g.encoding ? `/flash/${g.id}/game.swf` : `/flash/${g.id}.swf`)
 export const shellOf = (g: Game) => `/flash/${g.id}/shell.swf`
 export const hrefOf = (g: Game, level?: number) => `/flash/${g.id}/${level ? `?level=${level}` : ''}`
 export const seriesHrefOf = (s: Series) => `/flash/${s.id}/`

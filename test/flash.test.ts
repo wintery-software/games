@@ -1,7 +1,8 @@
 // The Flash games' list (src/flash/games.json): it keeps to its schema, the schema names exactly the keys and
 // actions the code has, each game gives the stick's four ways a key each or none of them, every game has its SWF
 // and its tile's picture, and the shell it is played in takes the game's stage, where no game loads a movie over
-// itself; each series has its picture and games, and an id no game has.
+// itself; each series has its picture and games, and an id no game has; and a game with an encoding is remade
+// with its text in UTF-8, the same game otherwise.
 
 import { existsSync, readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
@@ -10,6 +11,7 @@ import { describe, expect, test } from 'vitest'
 
 import { GAMES, KEYS, ROOM, SERIES } from '@/flash/games'
 import { BUTTON_ACTIONS, WAYS } from '@/shared/pad'
+import { utf8Of } from '../scripts/flash-encoding.mjs'
 import { hookOf, shellOf, stageOf } from '../scripts/flash-shell.mjs'
 import { settingsAjv } from '../scripts/settings.mjs'
 
@@ -76,4 +78,45 @@ describe('the Flash games', () => {
       expect(body.includes(Buffer.from('_level1\0')), g.id).toBe(false)
     }
   })
+
+  // A game listed with an encoding (version 5 or earlier) is remade as version 6, its text in UTF-8: its tags the
+  // same, in number and kind, and its scripts' text readable, as 过关斩将 II's 中文 and 设置.
+  test('a game with an encoding is remade with its text in UTF-8', () => {
+    const encoded = GAMES.filter((g) => g.encoding)
+    expect(encoded.length).toBeGreaterThan(0)
+    for (const g of encoded) {
+      const swf = readFileSync(new URL(`../public/flash/${g.id}.swf`, import.meta.url))
+      expect(swf[3], g.id).toBeLessThanOrEqual(5)
+      const made = utf8Of(swf, g.encoding!)
+      expect(made[3], g.id).toBe(6)
+      expect(stageOf(made), g.id).toEqual({ ...stageOf(swf), version: 6 })
+      expect(tagsOf(made), g.id).toEqual(tagsOf(swf))
+    }
+    const made = inflateSync(utf8Of(readFileSync(new URL('../public/flash/xiao-xiao-9.swf', import.meta.url)), 'gbk').subarray(8))
+    for (const text of ['中文', '设置', '宋体']) expect(made.includes(Buffer.from(text)), text).toBe(true)
+  })
 })
+
+/** How many tags of each kind a SWF has, in its sprites too. */
+function tagsOf(swf: Buffer) {
+  const body = swf[0] === 0x43 ? inflateSync(swf.subarray(8)) : swf.subarray(8)
+  const counts: Record<number, number> = {}
+  const walk = (b: Buffer, at: number) => {
+    while (at < b.length) {
+      const head = b.readUInt16LE(at)
+      at += 2
+      const type = head >> 6
+      let length = head & 63
+      if (length === 63) {
+        length = b.readUInt32LE(at)
+        at += 4
+      }
+      counts[type] = (counts[type] ?? 0) + 1
+      if (type === 39) walk(b.subarray(at + 4, at + length), 0)
+      if (type === 0) return
+      at += length
+    }
+  }
+  walk(body, Math.ceil((5 + 4 * (body[0] >> 3)) / 8) + 4)
+  return counts
+}

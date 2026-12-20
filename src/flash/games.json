@@ -115,6 +115,7 @@
       "aliases": ["小小作品9", "小小9号", "Xiao Xiao 9", "Fight Man"],
       "tags": ["动作", "格斗"],
       "series": "xiao-xiao",
+      "encoding": "gbk",
       "width": 500,
       "height": 300,
       "stick": { "ways": 8 },
