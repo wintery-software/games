@@ -20,8 +20,8 @@ const when = (ms: number) => new Date(ms).toLocaleString('zh-CN', { year: 'numer
 /** A thing the page sent, in a line: a value as it is, a list joined, a table of a few values as key: value. */
 function line(v: unknown): string {
   if (v === null || v === undefined) return '—'
-  if (Array.isArray(v)) return v.map(line).join('，')
-  if (typeof v === 'object') return Object.entries(v).map(([k, x]) => `${k}: ${line(x)}`).join('，')
+  if (Array.isArray(v)) return v.map(line).join(', ')
+  if (typeof v === 'object') return Object.entries(v).map(([k, x]) => `${k}: ${line(x)}`).join(', ')
   return String(v)
 }
 
@@ -74,15 +74,15 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
         {report.text && <p className="whitespace-pre-wrap">{report.text}</p>}
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <dt>设备</dt>
-          <dd className="min-w-0 break-words text-foreground">{deviceLine(facts.device)}</dd>
+          <dd className="min-w-0 font-mono break-words text-foreground">{deviceLine(facts.device)}</dd>
           <dt>帧时间</dt>
-          <dd className="text-foreground">{frames ? `中位 ${frames.medianMs} ms，95% ${frames.p95Ms} ms，最长 ${frames.worstMs} ms，超过 50 ms ${frames.over50Ms} 帧 / ${frames.count} 帧` : '—'}</dd>
+          <dd className="font-mono text-foreground">{frames ? `中位 ${frames.medianMs} ms，95% ${frames.p95Ms} ms，最长 ${frames.worstMs} ms，超过 50 ms ${frames.over50Ms} 帧 / ${frames.count} 帧` : '—'}</dd>
           <dt>游戏</dt>
-          <dd className="min-w-0 break-words text-foreground">{line(game)}</dd>
+          <dd className="min-w-0 font-mono break-words text-foreground">{line(game)}</dd>
           {facts.errors.length > 0 && (
             <>
               <dt>错误</dt>
-              <dd className="min-w-0 break-words text-foreground">{facts.errors[facts.errors.length - 1].message}{facts.errors.length > 1 ? `（共 ${facts.errors.length} 条）` : ''}</dd>
+              <dd className="min-w-0 font-mono break-words text-foreground">{facts.errors[facts.errors.length - 1].message}{facts.errors.length > 1 ? `（共 ${facts.errors.length} 条）` : ''}</dd>
             </>
           )}
         </dl>

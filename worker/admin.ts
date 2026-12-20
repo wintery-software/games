@@ -1,9 +1,10 @@
 // The site's admins and the admin screen's own requests (Admin.tsx). An admin is an account in the admins table;
-// on a local server (DEV_ORIGINS) everyone signed in is one. While there is no admin at all, the first account to
-// claim it becomes one; after that only an admin names another, by finding their account by its name or id.
+// on a local server (DEV_ORIGINS) everyone signed in is one. The first is the account named in the secret FIRST_ADMIN
+// (`npx wrangler secret put FIRST_ADMIN`), which claims it while there is no admin at all, and no other account may;
+// after that only an admin names another, by finding their account by its name or id.
 //
 //   GET    /api/admin              { isAdmin, canClaim, admins: Admin[] (to an admin; else []) }
-//   POST   /api/admin/claim        the first admin: { ok }; 409 once there is one
+//   POST   /api/admin/claim        FIRST_ADMIN made the first admin: { ok }; 403 for any other account, 409 once there is one
 //   GET    /api/admin/users?q=     to an admin: { users: Found[] }, the accounts whose name holds q, or whose id is q
 //   POST   /api/admin/admins       { id }: to an admin, that account made one: { ok }; 404 if there is none
 //   DELETE /api/admin/admins/:id   to an admin, that one no longer: { ok }; 409 for the last
@@ -16,6 +17,11 @@ export type Found = { id: string; name: string; created: number; isAdmin: boolea
 /** The most accounts a search finds. */
 const FOUND_MAX = 20
 
+export interface AdminEnv extends AuthEnv {
+  /** The account that may claim the first admin, by its id. */
+  FIRST_ADMIN?: string
+}
+
 export async function isAdmin(env: AuthEnv, user: User | null) {
   if (!user) return false
   if (env.DEV_ORIGINS) return true
@@ -23,9 +29,10 @@ export async function isAdmin(env: AuthEnv, user: User | null) {
 }
 
 const noAdmins = async (env: AuthEnv) => !(await env.DB.prepare('SELECT 1 FROM admins LIMIT 1').first())
+const isFirst = (env: AdminEnv, user: User) => !!env.FIRST_ADMIN && env.FIRST_ADMIN.trim() === user.id
 
 /** The admin screen's answer to `request`, or null if it is not its. */
-export async function handleAdmin(request: Request, env: AuthEnv, user: User): Promise<Response | null> {
+export async function handleAdmin(request: Request, env: AdminEnv, user: User): Promise<Response | null> {
   const url = new URL(request.url)
   const path = url.pathname.match(/^\/api\/admin(?:\/(claim|users|admins)(?:\/([\w-]+))?)?$/)
   if (!path) return null
@@ -35,9 +42,10 @@ export async function handleAdmin(request: Request, env: AuthEnv, user: User): P
     const { results } = is
       ? await env.DB.prepare('SELECT a.user_id AS id, u.name, a.added FROM admins a JOIN users u ON u.id = a.user_id ORDER BY a.added').all<Admin>()
       : { results: [] as Admin[] }
-    return Response.json({ isAdmin: is, canClaim: !is && (await noAdmins(env)), admins: results })
+    return Response.json({ isAdmin: is, canClaim: !is && isFirst(env, user) && (await noAdmins(env)), admins: results })
   }
   if (part === 'claim' && !id && request.method === 'POST') {
+    if (!isFirst(env, user)) return Response.json({ error: 'first' }, { status: 403 })
     const r = await env.DB.prepare('INSERT INTO admins (user_id, added_by, added) SELECT ?, NULL, ? WHERE NOT EXISTS (SELECT 1 FROM admins) RETURNING user_id')
       .bind(user.id, Date.now())
       .first()

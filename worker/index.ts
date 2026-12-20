@@ -13,8 +13,8 @@
 // requests (worker/admin.ts).
 
 import { isCode, newCode } from '../src/shared/codes'
-import { handleAdmin } from './admin'
-import { handleAuth, userOf, type AuthEnv } from './auth'
+import { handleAdmin, type AdminEnv } from './admin'
+import { handleAuth, userOf } from './auth'
 import { EightBallRoom } from './billiards'
 import { BlackjackTable } from './blackjack'
 import { DoudizhuTable } from './doudizhu'
@@ -26,7 +26,7 @@ import { handleWorkshop } from './workshop'
 
 export { EightBallRoom, BlackjackTable, DoudizhuTable, GandengyanTable }
 
-interface Env extends AuthEnv {
+interface Env extends AdminEnv {
   ASSETS: Fetcher
   EIGHT_BALL_ROOMS: DurableObjectNamespace<EightBallRoom>
   BLACKJACK_TABLES: DurableObjectNamespace<BlackjackTable>

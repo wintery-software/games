@@ -98,14 +98,19 @@ const admin = async (user: User, method: string, path = '', body?: unknown) => {
 }
 
 describe('admins', () => {
-  test('the first is the account that claims it while there is none', async () => {
+  test('the first is the account named in FIRST_ADMIN, claiming it while there is none, and no other', async () => {
     const db = new DatabaseSync(':memory:')
     for (const f of readdirSync('migrations').sort()) db.exec(readFileSync(`migrations/${f}`, 'utf8'))
     for (const u of [player, reader]) db.prepare('INSERT INTO users (id, name, created) VALUES (?, ?, 0)').run(u.id, u.name)
     env = { DB: d1(db) } as unknown as AuthEnv
+    expect((await admin(player, 'GET')).json).toMatchObject({ isAdmin: false, canClaim: false })
+    expect((await admin(player, 'POST', '/claim')).status).toBe(403)
+    env = { DB: d1(db), FIRST_ADMIN: ` ${player.id} ` } as unknown as AuthEnv
+    expect((await admin(reader, 'GET')).json).toMatchObject({ isAdmin: false, canClaim: false })
+    expect((await admin(reader, 'POST', '/claim')).status).toBe(403)
     expect((await admin(player, 'GET')).json).toMatchObject({ isAdmin: false, canClaim: true })
     expect((await admin(player, 'POST', '/claim')).status).toBe(200)
-    expect((await admin(reader, 'POST', '/claim')).status).toBe(409)
+    expect((await admin(player, 'POST', '/claim')).status).toBe(409)
     expect((await admin(reader, 'GET')).json).toMatchObject({ isAdmin: false, canClaim: false, admins: [] })
     expect((await admin(player, 'GET')).json).toMatchObject({ isAdmin: true, admins: [{ id: player.id, name: '甲' }] })
   })
