@@ -1,12 +1,14 @@
-// The reports of problems (worker/reports.ts) on the migrations, over a D1 made of Node's own SQLite.
+// The reports of problems (worker/reports.ts) and the admins who read them (worker/admin.ts) on the migrations, over
+// a D1 made of Node's own SQLite.
 
 import { readFileSync, readdirSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 
 import { beforeEach, describe, expect, test } from 'vitest'
 
-import type { User } from '../worker/auth'
-import { handleReports, type ReportsEnv } from '../worker/reports'
+import { handleAdmin } from '../worker/admin'
+import type { AuthEnv, User } from '../worker/auth'
+import { handleReports } from '../worker/reports'
 import { REPORTS_A_DAY_MAX, REPORT_TEXT_MAX, type ReportFacts, type ReportRead } from '@/shared/report'
 
 function d1(db: DatabaseSync) {
@@ -21,14 +23,16 @@ function d1(db: DatabaseSync) {
 
 const player: User = { id: 'u1', name: '甲', chips: 0, claims: 0 }
 const reader: User = { id: 'u2', name: '乙', chips: 0, claims: 0 }
-let env: ReportsEnv
+const other: User = { id: 'u3', name: '丙乙', chips: 0, claims: 0 }
+let env: AuthEnv
 
 beforeEach(() => {
   const db = new DatabaseSync(':memory:')
   db.exec('PRAGMA foreign_keys = ON')
   for (const f of readdirSync('migrations').sort()) db.exec(readFileSync(`migrations/${f}`, 'utf8'))
-  for (const u of [player, reader]) db.prepare('INSERT INTO users (id, name, created) VALUES (?, ?, 0)').run(u.id, u.name)
-  env = { DB: d1(db), REPORT_READERS: ` ${reader.id} ,other` } as unknown as ReportsEnv
+  for (const u of [player, reader, other]) db.prepare('INSERT INTO users (id, name, created) VALUES (?, ?, 0)').run(u.id, u.name)
+  db.prepare('INSERT INTO admins (user_id, added) VALUES (?, 0)').run(reader.id)
+  env = { DB: d1(db) } as unknown as AuthEnv
 })
 
 const facts: ReportFacts = { game: { screen: '/flash/orbox-b/', level: 3 }, device: { platform: 'iOS' }, settings: {}, frames: null, errors: [] }
@@ -83,7 +87,41 @@ describe('reports', () => {
   })
 
   test('on a local server anyone signed in reads them', async () => {
-    env = { ...env, REPORT_READERS: undefined, DEV_ORIGINS: 'http://localhost:4321' }
+    env = { ...env, DEV_ORIGINS: 'http://localhost:4321' }
     expect((await call(player, 'GET')).status).toBe(200)
+  })
+})
+
+const admin = async (user: User, method: string, path = '', body?: unknown) => {
+  const r = await handleAdmin(new Request(`http://x/api/admin${path}`, { method, body: body === undefined ? undefined : JSON.stringify(body) }), env, user)
+  return { status: r!.status, json: (await r!.json().catch(() => null)) as Record<string, unknown> }
+}
+
+describe('admins', () => {
+  test('the first is the account that claims it while there is none', async () => {
+    const db = new DatabaseSync(':memory:')
+    for (const f of readdirSync('migrations').sort()) db.exec(readFileSync(`migrations/${f}`, 'utf8'))
+    for (const u of [player, reader]) db.prepare('INSERT INTO users (id, name, created) VALUES (?, ?, 0)').run(u.id, u.name)
+    env = { DB: d1(db) } as unknown as AuthEnv
+    expect((await admin(player, 'GET')).json).toMatchObject({ isAdmin: false, canClaim: true })
+    expect((await admin(player, 'POST', '/claim')).status).toBe(200)
+    expect((await admin(reader, 'POST', '/claim')).status).toBe(409)
+    expect((await admin(reader, 'GET')).json).toMatchObject({ isAdmin: false, canClaim: false, admins: [] })
+    expect((await admin(player, 'GET')).json).toMatchObject({ isAdmin: true, admins: [{ id: player.id, name: '甲' }] })
+  })
+
+  test('an admin finds accounts by name or id, names admins, and removes them, but not the last', async () => {
+    expect((await admin(player, 'GET', '/users?q=乙')).status).toBe(403)
+    expect((await admin(player, 'POST', '/admins', { id: player.id })).status).toBe(403)
+    const { json } = await admin(reader, 'GET', '/users?q=乙')
+    expect((json.users as { id: string; isAdmin: boolean }[]).map((u) => [u.id, u.isAdmin])).toEqual([[reader.id, true], [other.id, false]])
+    expect(((await admin(reader, 'GET', `/users?q=${player.id}`)).json.users as { id: string }[]).map((u) => u.id)).toEqual([player.id])
+    expect(((await admin(reader, 'GET', '/users?q=%25')).json.users as unknown[]).length).toBe(0)
+    expect((await admin(reader, 'POST', '/admins', { id: 'nobody' })).status).toBe(404)
+    expect((await admin(reader, 'POST', '/admins', { id: other.id })).status).toBe(200)
+    expect((await call(other, 'GET')).status).toBe(200)
+    expect((await admin(other, 'DELETE', `/admins/${reader.id}`)).status).toBe(200)
+    expect((await admin(other, 'DELETE', `/admins/${other.id}`)).status).toBe(409)
+    expect((await call(reader, 'GET')).status).toBe(403)
   })
 })

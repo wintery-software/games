@@ -9,22 +9,24 @@
 //
 // The player is the one signed in (the cookie).
 //
-// And the reports of a problem met in a game, sent signed in or not, and read by the readers (worker/reports.ts).
+// And the reports of a problem met in a game, sent signed in or not (worker/reports.ts), and the admin screen's own
+// requests (worker/admin.ts).
 
 import { isCode, newCode } from '../src/shared/codes'
-import { handleAuth, userOf } from './auth'
+import { handleAdmin } from './admin'
+import { handleAuth, userOf, type AuthEnv } from './auth'
 import { EightBallRoom } from './billiards'
 import { BlackjackTable } from './blackjack'
 import { DoudizhuTable } from './doudizhu'
 import { GandengyanTable } from './gandengyan'
 import { changeChips, chipsChange, devChips, gandengyanClassicTable } from './seats'
-import { handleReports, type ReportsEnv } from './reports'
+import { handleReports } from './reports'
 import { handleShop } from './shop'
 import { handleWorkshop } from './workshop'
 
 export { EightBallRoom, BlackjackTable, DoudizhuTable, GandengyanTable }
 
-interface Env extends ReportsEnv {
+interface Env extends AuthEnv {
   ASSETS: Fetcher
   EIGHT_BALL_ROOMS: DurableObjectNamespace<EightBallRoom>
   BLACKJACK_TABLES: DurableObjectNamespace<BlackjackTable>
@@ -69,6 +71,9 @@ export default {
       r.headers.set('X-User-Name', encodeURIComponent(user.name))
       return r
     }
+    // The admin screen (admin.ts).
+    const admin = await handleAdmin(request, env, user)
+    if (admin) return admin
     // What is bought with chips (shop.ts).
     const shop = await handleShop(request, env, user)
     if (shop) return shop
