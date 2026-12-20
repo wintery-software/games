@@ -93,14 +93,14 @@ export default function SignIn({ open, google, dev, back, onSkip, onCancel }: { 
             <GlassButton size="lg" material="clear" className="w-full" onClick={() => setMode('make')} disabled={busy}>
               创建账号
             </GlassButton>
-            {dev && (
-              <GlassButton size="lg" material="clear" className="w-full" onClick={() => setMode('dev')} disabled={busy}>
-                dev
-              </GlassButton>
-            )}
             {onSkip && (
               <GlassButton size="lg" material="clear" className="w-full" onClick={onSkip} disabled={busy}>
                 跳过登录
+              </GlassButton>
+            )}
+            {dev && (
+              <GlassButton size="lg" material="clear" className="w-full" onClick={() => setMode('dev')} disabled={busy}>
+                dev
               </GlassButton>
             )}
           </div>
