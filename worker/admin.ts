@@ -91,8 +91,11 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
   if (part === 'admins' && !id && request.method === 'POST') {
     const { id: who } = ((await request.json().catch(() => null)) ?? {}) as { id?: unknown }
     if (typeof who !== 'string') return Response.json({ error: 'id' }, { status: 400 })
-    if (!(await env.DB.prepare('SELECT 1 FROM users WHERE id = ?').bind(who).first())) return new Response('Not found', { status: 404 })
-    await env.DB.prepare('INSERT INTO admins (user_id, added_by, added_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO NOTHING').bind(who, user.id, Date.now()).run()
+    // One statement: the account can't be deleted between the check and the insert.
+    const added = await env.DB.prepare('INSERT INTO admins (user_id, added_by, added_at) SELECT id, ?2, ?3 FROM users WHERE id = ?1 ON CONFLICT (user_id) DO NOTHING RETURNING user_id')
+      .bind(who, user.id, Date.now())
+      .first()
+    if (!added && !(await env.DB.prepare('SELECT 1 FROM admins WHERE user_id = ?').bind(who).first())) return new Response('Not found', { status: 404 })
     return Response.json({ ok: true })
   }
   if (part === 'admins' && id && request.method === 'DELETE') {

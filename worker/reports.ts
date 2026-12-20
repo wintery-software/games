@@ -60,17 +60,18 @@ export async function handleReports(request: Request, env: AdminEnv, user: User 
     if (!screen || (!kinds.length && !text) || typeof body?.facts !== 'object' || body.facts === null) return Response.json({ error: 'empty' }, { status: 400 })
     const address = await sha256(`report:${request.headers.get('CF-Connecting-IP') ?? ''}`)
     const since = Date.now() - DAY_MS
-    const sent = user
-      ? await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE user_id = ? AND created_at > ?').bind(user.id, since).first<{ n: number }>()
-      : await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE address = ? AND created_at > ?').bind(address, since).first<{ n: number }>()
-    if ((sent?.n ?? 0) >= REPORTS_A_DAY_MAX) return Response.json({ error: 'many' }, { status: 429 })
     const cf = (request as Request & { cf?: { country?: string } }).cf
+    // One statement: the day's count and the insert can't be split by another report.
     const row = await env.DB.prepare(
-      'INSERT INTO reports (user_id, address, screen, kinds, text, facts, user_agent, country, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+      `INSERT INTO reports (user_id, address, screen, kinds, text, facts, user_agent, country, created_at)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
+       WHERE (SELECT COUNT(*) FROM reports WHERE ${user ? 'user_id = ?1' : 'address = ?2'} AND created_at > ?10) < ?11
+       RETURNING id`,
     )
-      .bind(user?.id ?? null, address, screen, JSON.stringify(kinds), text, JSON.stringify(body.facts), request.headers.get('User-Agent')?.slice(0, 500) ?? null, cf?.country ?? null, Date.now())
+      .bind(user?.id ?? null, address, screen, JSON.stringify(kinds), text, JSON.stringify(body.facts), request.headers.get('User-Agent')?.slice(0, 500) ?? null, cf?.country ?? null, Date.now(), since, REPORTS_A_DAY_MAX)
       .first<{ id: number }>()
-    return Response.json({ id: row!.id })
+    if (!row) return Response.json({ error: 'many' }, { status: 429 })
+    return Response.json({ id: row.id })
   }
   if (!(await isAdmin(env, user))) return Response.json({ error: 'admin' }, { status: user ? 403 : 401 })
   if (id === null && request.method === 'GET') {
