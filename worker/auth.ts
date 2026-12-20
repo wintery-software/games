@@ -1,7 +1,7 @@
 // Accounts: everyone signs in, with a passkey (WebAuthn) or with Google (OpenID Connect). A browser
 // signed in holds a random token in an HttpOnly cookie; the database keeps only its hash.
 //
-//   GET  /api/me                              { user: { id, username, name, chips, claims } | null, google, dev }
+//   GET  /api/me                              { user: { id, username, name, chips, totalChips, claims } | null, google, dev }
 //   POST /api/auth/dev                        { username }: on a local server only, signed in by username alone
 //   POST /api/me/name                         { name }: a new name
 //   POST /api/me/username                     { username }: a new username; 409 if another account has it, 429
@@ -44,10 +44,10 @@ const PASSKEY_DOMAIN = 'wintery.io'
 
 /**
  * `id`: a UUID, never changed. `username`: unique on the site, for finding a player; `name`: shown at the tables, shared by
- * any number. `claims`: how many times the account has been given chips again (worker/seats.ts, claim).
+ * any number. `totalChips`: its own and those at its tables' seats (worker/seats.ts). `claims`: how many times the account has been given chips again (worker/seats.ts, claim).
  */
-export type User = { id: string; username: string; name: string; chips: number; claims: number }
-const USER_COLUMNS = 'u.id, u.username, u.name, u.chips, u.claims'
+export type User = { id: string; username: string; name: string; chips: number; totalChips: number; claims: number }
+const USER_COLUMNS = 'u.id, u.username, u.name, u.chips, u.chips + COALESCE((SELECT SUM(chips) FROM seats WHERE user_id = u.id), 0) AS totalChips, u.claims'
 
 const COOKIE = 'sid'
 const SESSION_DAYS = 365

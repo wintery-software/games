@@ -10,9 +10,9 @@ import type { AuthEnv, User } from '../worker/auth'
 import { handleReports } from '../worker/reports'
 import { REPORTS_A_DAY_MAX, REPORT_TEXT_MAX, type ReportFacts, type ReportRead } from '@/shared/report'
 
-const player: User = { id: 'u1', username: 'u1', name: '甲', chips: 0, claims: 0 }
-const reader: User = { id: 'u2', username: 'u2', name: '乙', chips: 0, claims: 0 }
-const other: User = { id: 'u3', username: 'u3', name: '丙乙', chips: 0, claims: 0 }
+const player: User = { id: 'u1', username: 'u1', name: '甲', chips: 0, totalChips: 0, claims: 0 }
+const reader: User = { id: 'u2', username: 'u2', name: '乙', chips: 0, totalChips: 0, claims: 0 }
+const other: User = { id: 'u3', username: 'u3', name: '丙乙', chips: 0, totalChips: 0, claims: 0 }
 let env: AuthEnv
 
 beforeEach(() => {
@@ -73,7 +73,7 @@ describe('reports', () => {
 
   test('on a local server the rank is the username: root, admin…, or a player; the admins table is not asked', async () => {
     env = { ...env, DEV_ORIGINS: 'http://localhost:4321' }
-    const as = (username: string): User => ({ id: `dev-${username}`, username, name: username, chips: 0, claims: 0 })
+    const as = (username: string): User => ({ id: `dev-${username}`, username, name: username, chips: 0, totalChips: 0, claims: 0 })
     expect((await call(as('root'), 'GET')).status).toBe(200)
     expect((await call(as('admin2'), 'GET')).status).toBe(200)
     expect((await call(as('tester'), 'GET')).status).toBe(403)
@@ -115,7 +115,7 @@ describe('admins', () => {
     env = { ...env, DEV_ORIGINS: 'http://localhost:4321' }
     const db = (env as unknown as { DB: ReturnType<typeof d1> }).DB
     for (const [id, name] of [['r', 'root'], ['a', 'admin1']]) await db.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, 1)').bind(id, name, name).run()
-    const root: User = { id: 'r', username: 'root', name: 'root', chips: 0, claims: 0 }
+    const root: User = { id: 'r', username: 'root', name: 'root', chips: 0, totalChips: 0, claims: 0 }
     expect((await admin(root, 'GET')).json).toMatchObject({ isAdmin: true, isSuper: true, isDev: true, superAdmin: { id: 'r' }, admins: [{ id: 'a', name: 'admin1' }] })
     expect((await admin({ ...root, id: 'a', username: 'admin1', name: 'admin1' }, 'GET')).json).toMatchObject({ isAdmin: true, isSuper: false })
     expect((await admin(player, 'GET')).json).toMatchObject({ isAdmin: false })

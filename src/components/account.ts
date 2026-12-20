@@ -5,8 +5,8 @@ import { useSyncExternalStore } from 'react'
 
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 
-/** `username`: unique on the site; `name`: shown at the tables. `claims`: how many times the account has been given chips again (领取; CLAIMS at most). */
-export type User = { id: string; username: string; name: string; chips: number; claims: number }
+/** `username`: unique on the site; `name`: shown at the tables. `totalChips`: its own and those at its tables. `claims`: how many times the account has been given chips again (领取; CLAIMS at most). */
+export type User = { id: string; username: string; name: string; chips: number; totalChips: number; claims: number }
 type State = { user: User | null; google: boolean; dev?: boolean; asking?: Asking | null }
 /** A game asked for while signed out: where it is, and what opens it once signed in. */
 type Asking = { href: string; then: () => void }
