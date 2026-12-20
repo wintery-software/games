@@ -3,8 +3,8 @@
 // (App.tsx). The icon stays there until the game's scene has drawn, then goes on past the eye as the
 // game comes up. Another menu is only gone to: no icon, no chord.
 
-import { account, askToSignIn } from '@/components/account'
-import { go, SCREENS, screenOf } from '@/components/nav'
+import { account, askToSignIn, isSignInSkipped } from '@/components/account'
+import { canPlaySignedOut, go, SCREENS, screenOf } from '@/components/nav'
 import { uiSound } from '@/components/uiSound'
 
 /** Whether a launch is under way (one at a time). */
@@ -19,8 +19,9 @@ export function launch(href: string, from: HTMLElement | null) {
     go(href)
     return true
   }
-  // Every game is played signed in: signed out, the sign-in first, and the game once it is done.
-  if (!account()) {
+  // Every game is played signed in: signed out, the sign-in first, and the game once it is done (or, for
+  // a game played signed out too, once the sign-in is skipped; skipped once, it is not asked again).
+  if (!account() && !(canPlaySignedOut(screen) && isSignInSkipped())) {
     askToSignIn(href, () => launch(href, from))
     return false
   }

@@ -6,10 +6,24 @@ import { useForcedLook } from '@/components/look'
 import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
 import { useSettings } from '@/components/useSettings'
-import { GlassMenuItem, GlassMenuSeparator, GlassMenuSub, GlassMenuSubContent, GlassMenuSubTrigger } from '@/components/kit'
-import { gameOf, KEYS, shellOf, swfOf, type Game } from '@/flash/games'
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+  GlassMenuItem,
+  GlassMenuSeparator,
+  GlassMenuSub,
+  GlassMenuSubContent,
+  GlassMenuSubTrigger,
+} from '@/components/kit'
+import { gameOf, KEYS, parentOf, shellOf, swfOf, type Game } from '@/flash/games'
 import { loadRuffle, type RuffleElement } from '@/flash/ruffle'
+import { useKeyChange } from '@/flash/keyChange'
 import { useFlashSave } from '@/flash/save'
+import { useFlashSound } from '@/flash/sound'
 import { ROOT, shellIn } from '@/flash/shell'
 import { sceneReady } from '@/layouts/curtain'
 import type { PadHold } from '@/shared/pad'
@@ -64,10 +78,8 @@ function Flash({ game }: { game: Game }) {
     }
   }, [game])
 
-  // As loud as the player's sound effects are set (on or off): a Flash game's sound is all one.
-  useEffect(() => {
-    if (player) player.ruffle().volume = settings.effects ? 1 : 0
-  }, [player, settings.effects])
+  // Its music and effects, as the player's settings have them.
+  useFlashSound(game, player, settings.music, settings.effects)
 
   // The largest picture of the game's own shape that fits the room it has.
   useEffect(() => {
@@ -120,6 +132,7 @@ function Flash({ game }: { game: Game }) {
     return () => removeEventListener('resize', find)
   }, [size, sideways])
   const pad = usePad(game.pad, onHold, zone)
+  const keyChange = useKeyChange(game, player)
   const save = useFlashSave(game, player)
   // The menu takes the keys' focus: given back to the game once the level is set up.
   const playFrom = (level?: number) => void save.resume(level).then(() => player?.focus({ preventScroll: true }))
@@ -148,7 +161,8 @@ function Flash({ game }: { game: Game }) {
 
   return (
     <GameBase
-      inGame={{ quit: () => go('/flash/'), away: false }}
+      inGame={{ quit: () => go(parentOf(game)), away: false }}
+      music={!!game.music}
       bottomLeft={pad.bottomLeft}
       bottomRight={pad.bottomRight}
       menu={
@@ -184,16 +198,26 @@ function Flash({ game }: { game: Game }) {
         className="fixed flex"
         style={
           sideways
-            ? { top: 0, bottom: 0, left: 'var(--side)', right: pad.isShown ? 'var(--end)' : 0 }
+            ? { top: 0, bottom: 0, left: 'var(--side)', right: pad.bottomRight ? 'var(--end)' : 0 }
             : { top: 'var(--bar)', bottom: 'var(--foot, 0px)', left: 0, right: 0 }
         }
       >
         {/* Held sideways, the stick under the left thumb, at the foot of its own column. */}
-        {pad.isShown && sideways && <div ref={stickColumn} className="flex shrink-0 items-end pb-[max(12px,env(safe-area-inset-bottom))] pl-3">{pad.sidewaysStick}</div>}
+        {pad.sidewaysStick && sideways && <div ref={stickColumn} className="flex shrink-0 items-end pb-[max(12px,env(safe-area-inset-bottom))] pl-3">{pad.sidewaysStick}</div>}
         <div ref={box} className="grid min-w-0 flex-1 place-items-center">
           <div ref={holder} className="overflow-hidden bg-black" style={size ? { width: size.w, height: size.h } : { visibility: 'hidden' }} />
         </div>
       </div>
+      {/* The game's own key settings: a key changed there is one the pad no longer presses. */}
+      <GlassDialog open={keyChange.isAsking} onOpenChange={(on) => !on && keyChange.agree()}>
+        <GlassDialogContent className="w-[min(92vw,380px)]">
+          <GlassDialogTitle>更改按键</GlassDialogTitle>
+          <GlassDialogDescription>更改按键后，屏幕上的摇杆和按钮将无法使用。</GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>确定</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </GameBase>
   )
 }

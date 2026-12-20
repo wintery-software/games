@@ -8,7 +8,7 @@ export const WAYS = ['up', 'right', 'down', 'left'] as const
 export type Way = (typeof WAYS)[number]
 
 /** What a button does: its name and icon follow from it (components/Pad.tsx). */
-export const BUTTON_ACTIONS = ['fire', 'special', 'swap', 'restart', 'jump', 'bomb', 'pause', 'confirm', 'cancel'] as const
+export const BUTTON_ACTIONS = ['fire', 'attack', 'skill', 'guard', 'special', 'swap', 'reload', 'interact', 'restart', 'jump', 'bomb', 'pause', 'confirm', 'cancel'] as const
 export type ButtonAction = (typeof BUTTON_ACTIONS)[number]
 
 /** Anything the pad holds: one of the stick's ways or a button's action. */
@@ -24,10 +24,11 @@ export const BUTTON_LAYOUTS = ['row', 'arc'] as const
 export type ButtonLayout = (typeof BUTTON_LAYOUTS)[number]
 
 /**
- * The pad a game asks for: a stick of four ways (one at a time) or eight (two together), and its buttons, the one
- * used most first: nearest the thumb, at the row's right or the arc's foot, and lowest held sideways.
+ * The pad a game asks for: a stick of four ways (one at a time) or eight (two together), or none for a game played
+ * with the mouse (a finger on a phone) and its buttons only; and its buttons, the one used most first: nearest the
+ * thumb, at the row's right or the arc's foot, and lowest held sideways.
  */
-export type PadLayout = { stick: Stick; buttons: ButtonAction[]; buttonLayout: ButtonLayout; leastHoldMs: number }
+export type PadLayout = { stick: Stick | null; buttons: ButtonAction[]; buttonLayout: ButtonLayout; leastHoldMs: number }
 
 /**
  * How the stick takes a thumb: its ways (4, one at a time; 8, two together on the diagonals); how far its knob
@@ -85,4 +86,71 @@ export function waysOf(x: number, y: number, stick: Stick, held: readonly Way[] 
   const kept = slices.find((s) => s.ways.length === held.length && s.ways.every((w) => held.includes(w)))
   if (kept && apart(angle, kept.angle) <= Math.PI / stick.ways + (stick.keepDeg * Math.PI) / 180) return kept.ways
   return slices.reduce((a, b) => (apart(angle, b.angle) < apart(angle, a.angle) ? b : a)).ways
+}
+
+/** A clock to pace the pad by: the time now (ms), and a call after a while, which the returned function cancels. */
+export type PadClock = { now: () => number; after: (ms: number, run: () => void) => () => void }
+
+/** The quick taps that may wait their turn on one action, past the one it is on. */
+const WAITING_TAPS = 2
+
+/**
+ * `onHold`, paced for a game that reads the keys once a frame: each action held for at least `leastMs`, and let go
+ * for at least `leastMs` before it is held again, so the game sees every tap, however quick, held and let go. A tap
+ * that comes sooner waits its turn (up to `WAITING_TAPS` of them). A button pressed just after another was let go,
+ * or while another is held only for its least time (its finger already lifted), comes `leastMs` after that one is
+ * let go: some games take a button only in a frame after one with no button held. `stop` lets go of all at once.
+ */
+export function pacedHold(onHold: PadHold, leastMs: number, clock: PadClock): { hold: PadHold; stop: () => void } {
+  type State = { isHeld: boolean; changedAt: number; isPressed: boolean; taps: number; cancel?: () => void }
+  const states = new Map<Action, State>()
+  let buttonsFreeAt = -Infinity
+  const stateOf = (action: Action) => {
+    let s = states.get(action)
+    if (!s) states.set(action, (s = { isHeld: false, changedAt: -Infinity, isPressed: false, taps: 0 }))
+    return s
+  }
+  const step = (action: Action) => {
+    const s = stateOf(action)
+    s.cancel?.()
+    s.cancel = undefined
+    const now = clock.now()
+    const later = (at: number) => (s.cancel = clock.after(at - now, () => step(action)))
+    if (s.isHeld) {
+      if (s.isPressed && !s.taps) return
+      if (now < s.changedAt + leastMs) return later(s.changedAt + leastMs)
+      s.isHeld = false
+      s.changedAt = now
+      if (!isWay(action)) buttonsFreeAt = now + leastMs
+      onHold(action, false)
+      if (s.taps) later(now + leastMs)
+      return
+    }
+    if (!s.taps) return
+    let at = s.changedAt + leastMs
+    if (!isWay(action)) {
+      at = Math.max(at, buttonsFreeAt)
+      for (const [other, o] of states) if (other !== action && !isWay(other) && o.isHeld && !o.isPressed) at = Math.max(at, o.changedAt + 2 * leastMs)
+    }
+    if (now < at) return later(at)
+    s.taps--
+    s.isHeld = true
+    s.changedAt = now
+    onHold(action, true)
+    if (!s.isPressed || s.taps) later(now + leastMs)
+  }
+  const hold: PadHold = (action, isDown) => {
+    const s = stateOf(action)
+    s.isPressed = isDown
+    if (isDown) s.taps = Math.min(s.taps + 1, WAITING_TAPS + 1)
+    step(action)
+  }
+  const stop = () => {
+    for (const [action, s] of states) {
+      s.cancel?.()
+      if (s.isHeld) onHold(action, false)
+    }
+    states.clear()
+  }
+  return { hold, stop }
 }

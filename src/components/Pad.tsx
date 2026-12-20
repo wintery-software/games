@@ -11,6 +11,11 @@ import {
   BombIcon,
   BulletIcon,
   Cancel01Icon,
+  FireIcon,
+  HandPointingRight01Icon,
+  PunchIcon,
+  ReloadIcon,
+  Shield01Icon,
   ExchangeIcon,
   PauseIcon,
   RepeatIcon,
@@ -22,7 +27,7 @@ import type { Forms } from '@/components/GameBase'
 import { GlassButton, GlassCard, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem } from '@/components/kit'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
-import { type Action, type ButtonAction, type PadHold, type PadLayout, type PadStyle, type Stick, type Way, WAYS, waysOf } from '@/shared/pad'
+import { type ButtonAction, type PadHold, type PadLayout, type PadClock, type PadStyle, type Stick, type Way, pacedHold, WAYS, waysOf } from '@/shared/pad'
 
 // The pad a game is played with on a phone (shared/pad.ts): a stick under the left thumb and a round button
 // for each of the game's actions under the right, each holding its action for as long as it is pressed. Any
@@ -32,8 +37,13 @@ import { type Action, type ButtonAction, type PadHold, type PadLayout, type PadS
 /** Each button's name (its accessible label) and icon. Another icon library changes only this. */
 export const PAD_BUTTONS: Record<ButtonAction, { label: string; icon: IconSvgElement }> = {
   fire: { label: '射击', icon: BulletIcon },
+  attack: { label: '攻击', icon: PunchIcon },
+  skill: { label: '绝招', icon: FireIcon },
+  guard: { label: '防御', icon: Shield01Icon },
   special: { label: '特殊武器', icon: Rocket02Icon },
   swap: { label: '切换武器', icon: ExchangeIcon },
+  reload: { label: '换弹', icon: ReloadIcon },
+  interact: { label: '互动', icon: HandPointingRight01Icon },
   restart: { label: '重新开始', icon: RepeatIcon },
   jump: { label: '跳', icon: ArrowUpDoubleIcon },
   bomb: { label: '炸弹', icon: BombIcon },
@@ -89,6 +99,8 @@ export function useKeyboardPlaying() {
 
 const ARROW_ICONS: Record<Way, IconSvgElement> = { up: ArrowUp01Icon, right: ArrowRight01Icon, down: ArrowDown01Icon, left: ArrowLeft01Icon }
 const ARROW_LABELS: Record<Way, string> = { up: '上', right: '右', down: '下', left: '左' }
+/** A pad button or arrow while a finger holds it: the accent's fill (the stick's knob takes it too, while it holds a way). */
+const PRESSED = 'bg-sky-200 text-sky-950 hover:bg-sky-200 dark:bg-sky-300 dark:hover:bg-sky-300'
 
 /**
  * The pad for a game, where GameBase places it: shown only on a screen touched with a finger, and put away while a
@@ -102,62 +114,47 @@ const ARROW_LABELS: Record<Way, string> = { up: '上', right: '右', down: '下'
 export function usePad(layout: PadLayout, onHold: PadHold, zone?: PadZone | null): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode; menu?: ReactNode } {
   const isCoarse = useCoarse()
   const isKeyboard = useKeyboardPlaying()
-  const isShown = isCoarse && !isKeyboard
-  const hold = useLeastHold(onHold, layout.leastHoldMs)
-  if (!isShown) return { isShown, sidewaysStick: null }
-  const stick = <PadWays stick={layout.stick} onHold={hold} zone={zone} />
+  const hold = usePacedHold(onHold, layout.leastHoldMs)
+  // (A game played with the finger alone has no pad.)
+  if (!isCoarse || isKeyboard || (!layout.stick && !layout.buttons.length)) return { isShown: false, sidewaysStick: null }
+  const stick = layout.stick && <PadWays stick={layout.stick} onHold={hold} zone={zone} />
   // Held sideways, a column at the right: the one used most at its foot.
   const column = <div className="flex flex-col-reverse items-center gap-3"><PadButtons buttons={layout.buttons} onHold={hold} /></div>
   return {
-    isShown,
-    bottomLeft: { upright: stick, sideways: null },
-    bottomRight: {
-      upright: layout.buttonLayout === 'arc' ? <PadArc buttons={layout.buttons} onHold={hold} /> : <div className="flex flex-row-reverse items-center gap-3"><PadButtons buttons={layout.buttons} onHold={hold} /></div>,
-      sideways: column,
-    },
+    isShown: true,
+    bottomLeft: stick ? { upright: stick, sideways: null } : undefined,
+    bottomRight: layout.buttons.length
+      ? {
+          upright: layout.buttonLayout === 'arc' ? <PadArc buttons={layout.buttons} onHold={hold} /> : <div className="flex flex-row-reverse items-center gap-3"><PadButtons buttons={layout.buttons} onHold={hold} /></div>,
+          sideways: column,
+        }
+      : undefined,
     sidewaysStick: stick,
-    menu: <PadMenu />,
+    menu: stick ? <PadMenu /> : undefined,
   }
 }
 
-/** `onHold`, each action let go no sooner than `leastMs` after it was held. */
-function useLeastHold(onHold: PadHold, leastMs: number): PadHold {
+/** The browser's clock, for `pacedHold`. */
+const CLOCK: PadClock = {
+  now: () => performance.now(),
+  after: (ms, run) => {
+    const t = setTimeout(run, ms)
+    return () => clearTimeout(t)
+  },
+}
+
+/** `onHold`, paced (`pacedHold`): every tap held and let go long enough for the game to see it. */
+function usePacedHold(onHold: PadHold, leastMs: number): PadHold {
   const holdNow = useRef(onHold)
   holdNow.current = onHold
-  const heldAt = useRef(new Map<Action, number>())
-  const letGo = useRef(new Map<Action, ReturnType<typeof setTimeout>>())
-  // Let go at once of what waits to be when the pad goes.
-  useEffect(
-    () => () => {
-      for (const [action, t] of letGo.current) {
-        clearTimeout(t)
-        holdNow.current(action, false)
-      }
-      letGo.current.clear()
-    },
-    [],
-  )
-  return useCallback((action, isDown) => {
-    const waiting = letGo.current.get(action)
-    if (waiting) {
-      clearTimeout(waiting)
-      letGo.current.delete(action)
-      if (isDown) return
-    }
-    if (isDown) {
-      heldAt.current.set(action, performance.now())
-      return holdNow.current(action, true)
-    }
-    const left = leastMs - (performance.now() - (heldAt.current.get(action) ?? 0))
-    if (left <= 0) return holdNow.current(action, false)
-    letGo.current.set(
-      action,
-      setTimeout(() => {
-        letGo.current.delete(action)
-        holdNow.current(action, false)
-      }, left),
-    )
-  }, [leastMs])
+  const paced = useRef<{ leastMs: number; hold: PadHold; stop: () => void }>(null)
+  if (paced.current?.leastMs !== leastMs) {
+    paced.current?.stop()
+    paced.current = { leastMs, ...pacedHold((action, isDown) => holdNow.current(action, isDown), leastMs, CLOCK) }
+  }
+  // Let go of all at once when the pad goes.
+  useEffect(() => () => paced.current?.stop(), [])
+  return useCallback((action, isDown) => paced.current!.hold(action, isDown), [])
 }
 
 /** The settings' item for the pad: whether its ways are a stick or four arrows (kept for every game). */
@@ -264,7 +261,7 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
       {style === 'stick' ? (
         <div ref={ring} className="pointer-events-none absolute inset-0 grid place-items-center">
           <GlassCard className="absolute inset-0 rounded-full" />
-          <div ref={knob} className="relative size-14 rounded-full bg-white/75" />
+          <div ref={knob} className={`relative size-14 rounded-full ${shown.length ? 'bg-sky-200 dark:bg-sky-300' : 'bg-white/75'}`} />
         </div>
       ) : (
         WAYS.map((w) => (
@@ -274,7 +271,7 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
             tabIndex={-1}
             aria-label={ARROW_LABELS[w]}
             aria-pressed={shown.includes(w)}
-            className={`pointer-events-none absolute w-10 !px-0 ${shown.includes(w) ? 'bg-white/40' : ''}`}
+            className={`pointer-events-none absolute w-10 !px-0 ${shown.includes(w) ? PRESSED : ''}`}
             style={ARROW_AT[w]}
           >
             <HugeiconsIcon icon={ARROW_ICONS[w]} />
@@ -326,19 +323,22 @@ export function PadButtons({ buttons, onHold }: { buttons: ButtonAction[]; onHol
 
 function PadButton({ action, onHold }: { action: ButtonAction; onHold: PadHold }) {
   const isDown = useRef(false)
+  const [isPressed, setPressed] = useState(false)
   const holdNow = useRef(onHold)
   holdNow.current = onHold
   const set = (down: boolean) => {
     if (isDown.current === down) return
     isDown.current = down
+    setPressed(down)
     holdNow.current(action, down)
   }
   useEffect(() => () => set(false), [])
   return (
     <GlassButton
       size="lg"
-      className="w-12 touch-none !px-0"
+      className={`w-12 touch-none !px-0 ${isPressed ? PRESSED : ''}`}
       aria-label={PAD_BUTTONS[action].label}
+      aria-pressed={isPressed}
       onPointerDown={(e) => {
         // (Not taking the focus from the game.)
         e.preventDefault()

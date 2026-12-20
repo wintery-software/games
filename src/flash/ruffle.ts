@@ -28,7 +28,9 @@ declare global {
 /**
  * How every Flash game is played: at once, with no Ruffle splash, menu or overlays of its own, the picture
  * kept whole in its box, nothing opened outside the page. Scripts may reach the page (allowScriptAccess): the
- * shell each game is played in (scripts/flash-shell.mjs) is reached through ExternalInterface.
+ * shell each game is played in (scripts/flash-shell.mjs) is reached through ExternalInterface. Text in the
+ * computer's own fonts is drawn by the browser (`deviceFontRenderer`), whose fonts have Chinese: Ruffle's own have
+ * none.
  */
 const CONFIG = {
   publicPath: RUFFLE_PATH,
@@ -45,6 +47,7 @@ const CONFIG = {
   openUrlMode: 'deny',
   allowNetworking: 'all',
   logLevel: 'error',
+  deviceFontRenderer: 'canvas',
 }
 
 let loading: Promise<Ruffle> | null = null
