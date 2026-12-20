@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useState } from 'react'
+import { Fragment, type ReactNode, useCallback, useEffect, useState } from 'react'
 
 import { SCREENS } from '@/components/nav'
 import { Badge } from '@/components/ui/badge'
@@ -15,7 +15,12 @@ type Shown = 'open' | 'all'
 type State = { reports: ReportRead[]; isMore: boolean } | 'failed' | null
 
 
-const when = (ms: number) => new Date(ms).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+/** A moment in this browser's time, to the millisecond: 2026-12-19 18:43:12.345. */
+export function when(ms: number) {
+  const t = new Date(ms)
+  const p = (n: number, w = 2) => String(n).padStart(w, '0')
+  return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())} ${p(t.getHours())}:${p(t.getMinutes())}:${p(t.getSeconds())}.${p(t.getMilliseconds(), 3)}`
+}
 
 /** A value as shown after its key: a list joined, a table as compact JSON, anything else as it is. */
 function shown(v: unknown): string {
@@ -41,8 +46,54 @@ function Pairs({ of }: { of: Record<string, unknown> }) {
   )
 }
 
-/** The few things on the device that say most of it; all of it is in 详细信息. */
-const DEVICE_SHOWN = ['platform', 'platformVersion', 'model', 'browsers', 'screen', 'viewport', 'gpu', 'inputs']
+/** The browser by its own name: the brands it lists, less the made-up one, and less Chromium when another is named. */
+function browserOf(brands: string[] | null) {
+  const real = (brands ?? []).filter((b) => !/Not.?A.?Brand/i.test(b))
+  const named = real.filter((b) => !/^Chromium /.test(b))
+  return (named.length ? named : real).join(', ') || null
+}
+
+/** The few things on the device that say most of it, under short keys; all of it is in 详细信息. */
+function deviceShown(d: Record<string, unknown>) {
+  const size = (v: unknown) => {
+    const z = v as { w?: number; h?: number; dpr?: number } | undefined
+    return z?.w ? `${z.w}×${z.h}${z.dpr ? ` @${z.dpr}x` : ''}` : null
+  }
+  return {
+    os: [d.platform, d.platformVersion].filter(Boolean).join(' ') || null,
+    model: d.model,
+    browser: browserOf(d.browsers as string[] | null),
+    screen: size(d.screen),
+    viewport: size(d.viewport),
+    gpu: d.gpu,
+    inputs: d.inputs,
+  }
+}
+
+/** One part of a report: its name above, its lines below, the full width of the card. */
+/** The address and what Cloudflare knew of its network, under short keys; Cloudflare's own names are in 详细信息. */
+function networkShown(ip: string | null, n: ReportRead['network']) {
+  return {
+    ip,
+    country: n.country,
+    region: n.region,
+    city: n.city,
+    isp: n.asOrganization,
+    asn: n.asn,
+    colo: n.colo,
+    http: n.httpProtocol,
+    rtt: n.clientTcpRtt === undefined ? null : `${n.clientTcpRtt} ms`,
+  }
+}
+
+function Section({ name, children }: { name: string; children: ReactNode }) {
+  return (
+    <div className="flex flex-col gap-1">
+      <dt className="text-xs text-muted-foreground">{name}</dt>
+      {children}
+    </div>
+  )
+}
 
 function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: boolean) => Promise<void> }) {
   const [isOpen, setOpen] = useState(false)
@@ -54,7 +105,7 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
     <Card size="sm">
       <CardHeader>
         <CardTitle>{name ?? SCREENS[report.screen]?.name ?? report.screen}</CardTitle>
-        <CardDescription>{when(report.createdAt)}</CardDescription>
+        <CardDescription className="font-mono">{when(report.createdAt)}</CardDescription>
         <CardAction>
           <Button
             variant={report.isDone ? 'outline' : 'default'}
@@ -81,25 +132,32 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
           </div>
         )}
         {report.text && <p className="whitespace-pre-wrap">{report.text}</p>}
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-muted-foreground">
-          <dt>账号</dt>
-          <Pairs of={{ name: report.user.name, id: report.user.id }} />
-          <dt>设备</dt>
-          <Pairs of={Object.fromEntries(DEVICE_SHOWN.map((k) => [k, facts.device[k]]))} />
-          <dt>帧时间</dt>
-          <Pairs of={frames ?? {}} />
-          <dt>网络</dt>
-          <Pairs of={{ ip: report.ip, ...report.network }} />
-          <dt>游戏</dt>
-          <Pairs of={game} />
+        <dl className="flex flex-col gap-3 text-sm">
+          <Section name="账号">
+            <Pairs of={{ name: report.user.name, id: report.user.id }} />
+          </Section>
+          <Section name="设备">
+            <Pairs of={deviceShown(facts.device)} />
+          </Section>
+          <Section name="帧时间">
+            <Pairs of={frames ?? {}} />
+          </Section>
+          <Section name="网络">
+            <Pairs of={networkShown(report.ip, report.network)} />
+          </Section>
+          <Section name="游戏">
+            <Pairs of={game} />
+          </Section>
           {facts.errors.length > 0 && (
-            <>
-              <dt>错误</dt>
-              <dd className="min-w-0 font-mono break-words text-foreground">{facts.errors[facts.errors.length - 1].message}{facts.errors.length > 1 ? `（共 ${facts.errors.length} 条）` : ''}</dd>
-            </>
+            <Section name="错误">
+              <dd className="min-w-0 font-mono break-words text-foreground">
+                {facts.errors[facts.errors.length - 1].message}
+                {facts.errors.length > 1 ? `（共 ${facts.errors.length} 条）` : ''}
+              </dd>
+            </Section>
           )}
         </dl>
-        {isOpen && <pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 text-xs leading-relaxed">{JSON.stringify(facts, null, 2)}</pre>}
+        {isOpen && <pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 text-xs leading-relaxed">{JSON.stringify({ ...facts, ip: report.ip, network: report.network }, null, 2)}</pre>}
       </CardContent>
       <CardFooter>
         <Button variant="ghost" size="sm" onClick={() => setOpen((o) => !o)}>

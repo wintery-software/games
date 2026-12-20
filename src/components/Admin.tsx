@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import { askToSignIn, useAccount } from '@/components/account'
 import { go } from '@/components/nav'
-import Reports from '@/components/Reports'
+import Reports, { when } from '@/components/Reports'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -20,7 +20,6 @@ type Found = { id: string; name: string; created: number; isAdmin: boolean; isSu
 type Me = { isAdmin: boolean; isSuper: boolean; isDev?: boolean; superAdmin: { id: string; name: string } | null; admins: Admin[] }
 type Part = 'reports' | 'admins' | 'tools'
 
-const day = (ms: number) => new Date(ms).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' })
 
 const json = (method: string, body?: unknown) => ({ method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) })
 
@@ -101,7 +100,7 @@ function Admins({ me, it, onChange }: { me: string; it: Me; onChange: () => Prom
                     <ItemTitle>{u.name}</ItemTitle>
                     <ItemDescription>
                       <span className="block font-mono">{u.id}</span>
-                      <span className="block">注册于 {day(u.created)}</span>
+                      <span className="block">注册于 <span className="font-mono">{when(u.created)}</span></span>
                     </ItemDescription>
                   </ItemContent>
                   <ItemActions>
