@@ -3,5 +3,5 @@
 CREATE TABLE admins (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   added_by TEXT,
-  added INTEGER NOT NULL
+  added_at INTEGER NOT NULL
 );

@@ -46,7 +46,7 @@ export type ReportFacts = {
 export type ReportSent = { screen: string; kinds: ReportKind[]; text: string; facts: ReportFacts }
 
 /** A report as the reports screen reads it. */
-export type ReportRead = ReportSent & { id: number; user: { id: string; name: string } | null; country: string | null; created: number; isDone: boolean }
+export type ReportRead = ReportSent & { id: number; user: { id: string; name: string } | null; country: string | null; createdAt: number; isDone: boolean }
 
 /** The kinds sent, as kept: the known ones, each once, in their order. */
 export function kindsOf(raw: unknown): ReportKind[] {

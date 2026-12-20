@@ -12,9 +12,9 @@ CREATE TABLE reports (
   facts TEXT NOT NULL,
   user_agent TEXT,
   country TEXT,
-  created INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
   is_done INTEGER NOT NULL DEFAULT 0
 );
-CREATE INDEX reports_user ON reports (user_id, created);
-CREATE INDEX reports_address ON reports (address, created);
+CREATE INDEX reports_user ON reports (user_id, created_at);
+CREATE INDEX reports_address ON reports (address, created_at);
 CREATE INDEX reports_open ON reports (is_done, id);

@@ -14,7 +14,7 @@ import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 // the admins, and on a dev server its tools. The super admin (SUPER_ADMIN_ID) names and removes the admins, found by
 // their account's name or id; an admin sees who they are. Any other account is shown its id.
 
-type Admin = { id: string; name: string; added: number }
+type Admin = { id: string; name: string; addedAt: number }
 type Found = { id: string; name: string; created: number; isAdmin: boolean; isSuper: boolean }
 /** `isDev`: on a local server, where the ranks are the dev sign-in's names (worker/admin.ts), not named here. */
 type Me = { isAdmin: boolean; isSuper: boolean; isDev?: boolean; superAdmin: { id: string; name: string } | null; admins: Admin[] }
