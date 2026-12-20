@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, lazy, Suspense, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Settings01Icon } from '@hugeicons/core-free-icons'
+import { Search01Icon, Settings01Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton } from '@/components/kit'
@@ -55,6 +55,10 @@ export function BarBack({ children }: { children: ReactNode }) {
   return <Slot at="back">{children}</Slot>
 }
 
+/** The site's search (Search.tsx), fetched once it is first opened, or behind the first screen (App.tsx). */
+export const loadSearch = () => import('@/components/Search')
+const Search = lazy(loadSearch)
+
 /** A slot's box: it takes no touches itself, its things do. */
 const SLOT = 'pointer-events-none flex items-center [&>*]:pointer-events-auto'
 
@@ -80,6 +84,22 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
   const value = useMemo(() => ({ slots: { back, start, middle, end }, ownBack: (by: number) => setOwn((n) => n + by) }), [back, start, middle, end])
   const { name, parent, game = false } = SCREENS[path]
   const c = game ? COLUMN : { header: '', slot: '', name: '', middle: '' }
+  // The home screen and the rooms' menus: their search and their settings, at the end.
+  const isMenu = !game && path !== '/settings/' && (path.split('/').filter(Boolean).length <= 1 || !!SCREENS[path]?.isMenu)
+  const [isSearching, setSearching] = useState(false)
+  useEffect(() => {
+    if (!isMenu) return setSearching(false)
+    // ⌘K or Ctrl+K, or / outside a field, as on most sites.
+    const onKey = (e: KeyboardEvent) => {
+      const isField = e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable]')
+      if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !isField && !e.altKey && !e.ctrlKey && !e.metaKey)) {
+        e.preventDefault()
+        setSearching(true)
+      }
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [isMenu])
   return (
     <Bar.Provider value={value}>
       {children}
@@ -101,15 +121,23 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
         </div>
         <div ref={setMiddle} className={`${SLOT} h-12 min-w-0 flex-1 justify-center ${c.slot} ${c.middle}`} />
         <div ref={setEnd} className={`${SLOT} h-12 shrink-0 gap-3 ${c.slot}`} />
-        {/* The menus' settings (the home screen, the rooms' and the menus in them), last (Settings.tsx); a game's are its own menu (GameBase.tsx). */}
-        {!game && path !== '/settings/' && (path.split('/').filter(Boolean).length <= 1 || SCREENS[path]?.isMenu) && (
-          <div className={`${SLOT} h-12 shrink-0`}>
+        {/* The menus' search (Search.tsx) and settings (the home screen, the rooms' and the menus in them), last (Settings.tsx); a game's are its own menu (GameBase.tsx). */}
+        {isMenu && (
+          <div className={`${SLOT} h-12 shrink-0 gap-3`}>
+            <GlassButton size="lg" material="clear" aria-label="搜索" onClick={() => setSearching(true)} className="w-12 !px-0">
+              <HugeiconsIcon icon={Search01Icon} />
+            </GlassButton>
             <GlassButton size="lg" material="clear" aria-label="设置" onClick={() => go('/settings/')} className="w-12 !px-0">
               <HugeiconsIcon icon={Settings01Icon} />
             </GlassButton>
           </div>
         )}
       </header>
+      {isSearching && (
+        <Suspense fallback={null}>
+          <Search onClose={() => setSearching(false)} />
+        </Suspense>
+      )}
     </Bar.Provider>
   )
 }
