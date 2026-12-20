@@ -1,18 +1,30 @@
 import { ROOT, type Shell } from './shell'
 
 // The Flash games playing themselves, for the films behind the Flash room's menu (scripts/film.mjs, on the
-// film page: components/FilmStage.tsx). Each takes up a level of its own for each take, and plays on from there.
+// film page: components/FilmStage.tsx). A game whose progress the page keeps (games.json `save`) takes up a
+// level of its own for each take; any other is taken from its title into play as a player would (`start`:
+// its buttons clicked and keys pressed, the same each time). Then it plays on from there.
 
 /** A key of the keyboard (as KEYS in games.ts names it) held or let go. */
 type Press = (code: string, isDown: boolean) => void
+/** A click at a point of the stage (px, as the stage is drawn at its own size). */
+type Click = (x: number, y: number) => Promise<void>
+
+/**
+ * A step from a game's loading into play: a wait (ms), a click at a point of its stage (px, as the stage is
+ * drawn at its own size), or a key pressed and let go (`key`), or held a while (`hold`, ms).
+ */
+export type StartStep = { wait: number } | { click: [number, number] } | { key: string } | { hold: [string, number] }
 
 export type Demo = {
-  /** The level each take starts on. */
-  levels: number[]
-  /** After the level is taken up, until it is in play (ms). */
+  /** A game with a kept level: the level each take starts on. */
+  levels?: number[]
+  /** Any other: the steps into play. */
+  start?: StartStep[]
+  /** After the level is taken up or the steps are done, until it is in play (ms). */
   settleMs: number
   /** Plays on; the returned call stops it. */
-  play: (shell: Shell, press: Press, random: () => number) => () => void
+  play: (shell: Shell, press: Press, random: () => number, click: Click) => () => void
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
@@ -133,8 +145,112 @@ function playMetalArmor(shell: Shell, press: Press, random: () => number) {
   }
 }
 
+/**
+ * A fighter walking about and hitting out: a way of the stick (`ways`, as up, right, down, left keys) held a
+ * while, toward the right more often than not (where the fight goes on), while `hits` (each key by its weight,
+ * as `[key, weight]`) are struck, now and then.
+ */
+function brawler(ways: [string, string, string, string], hits: [string, number][]) {
+  const total = hits.reduce((n, [, w]) => n + w, 0)
+  return (_shell: Shell, press: Press, random: () => number) => {
+    const [up, right, down, left] = ways
+    let on = true
+    void (async () => {
+      while (on) {
+        const r = random()
+        const way = r < 0.45 ? right : r < 0.6 ? left : r < 0.8 ? up : down
+        const isStill = random() < 0.25
+        if (!isStill) press(way, true)
+        const until = performance.now() + 300 + random() * 900
+        while (on && performance.now() < until) {
+          let pick = random() * total
+          const [hit] = hits.find(([, w]) => (pick -= w) < 0) ?? hits[0]
+          press(hit, true)
+          await wait(80)
+          press(hit, false)
+          await wait(120 + random() * 260)
+        }
+        if (!isStill) press(way, false)
+      }
+    })()
+    return () => void (on = false)
+  }
+}
+
+/** A game that goes on by one key (`key`), pressed now and then. */
+function tapper(key: string, everyMs: number) {
+  return (_shell: Shell, press: Press, random: () => number) => {
+    let on = true
+    void (async () => {
+      while (on) {
+        await wait(everyMs * (0.6 + random() * 0.8))
+        press(key, true)
+        await wait(90)
+        press(key, false)
+      }
+    })()
+    return () => void (on = false)
+  }
+}
+
+/** A game that plays itself, once it is set going. */
+const itself = () => () => {}
+
+/** A game that plays a part by itself when its button (one of `buttons`) is clicked: each in turn, every `everyMs`. */
+function picker(buttons: [number, number][], everyMs: number) {
+  return (_shell: Shell, _press: Press, random: () => number, click: Click) => {
+    let on = true
+    void (async () => {
+      for (let i = Math.floor(random() * buttons.length); on; i = (i + 1) % buttons.length) {
+        await click(...buttons[i])
+        await wait(everyMs)
+      }
+    })()
+    return () => void (on = false)
+  }
+}
+
+const WASD: [string, string, string, string] = ['KeyW', 'KeyD', 'KeyS', 'KeyA']
+
+/** Crazy Flasher 2 and 3: punches (B) most, a jump (N) and a shot (Space) now and then. */
+const crazyFlasherFight = brawler(WASD, [['KeyB', 6], ['KeyN', 1], ['Space', 1]])
+
 /** The games that play themselves, by their ids in games.json. */
 export const DEMOS: Record<string, Demo> = {
   'orbox-b': { levels: [1, 6, 12], settleMs: 1500, play: playOrbox },
   'super-metal-armor': { levels: [1, 3, 5], settleMs: 4500, play: playMetalArmor },
+  // The sponsor's PLAY, the title's Start Game, Normal, the story's skip, out of the door into the street.
+  'crazy-flasher-2': {
+    start: [{ wait: 6000 }, { click: [300, 268] }, { wait: 16000 }, { click: [547, 105] }, { wait: 4000 }, { click: [560, 145] }, { wait: 7000 }, { click: [567, 333] }, { wait: 7000 }, { hold: ['KeyW', 2500] }, { wait: 5000 }],
+    settleMs: 1000,
+    play: crazyFlasherFight,
+  },
+  // The sponsor's PLAY, Game Start, Normal, the kit's OK, the first death match.
+  'crazy-flasher-3': {
+    start: [{ wait: 6000 }, { click: [300, 268] }, { wait: 18000 }, { click: [75, 157] }, { wait: 15000 }, { click: [78, 190] }, { wait: 10000 }, { click: [470, 321] }, { wait: 6000 }, { click: [80, 190] }, { wait: 14000 }],
+    settleMs: 1000,
+    play: crazyFlasherFight,
+  },
+  // The sponsor's PLAY, Play, the help's Play, the kit's OK, the story's first mission, its talk read on; walked about, its talk read on as it comes.
+  'crazy-flasher-4': {
+    start: [{ wait: 6000 }, { click: [240, 328] }, { wait: 16000 }, { click: [112, 139] }, { wait: 4000 }, { click: [240, 435] }, { wait: 4000 }, { click: [240, 455] }, { wait: 6000 }, { click: [312, 455] }, { wait: 6000 }, { click: [62, 68] }, { wait: 10000 }, ...Array.from({ length: 8 }, () => [{ key: 'Space' }, { wait: 1500 }]).flat(), { wait: 3000 }],
+    settleMs: 1000,
+    play: brawler(WASD, [['KeyR', 1], ['Space', 1]]),
+  },
+  // The sponsor's notice, a new game (where one was kept), the story's first mission; its talk read on, then walked into the fight.
+  'crazy-flasher-5': {
+    start: [
+      { wait: 8000 }, { click: [290, 228] }, { wait: 12000 }, { click: [412, 231] }, { wait: 2500 }, { click: [75, 330] }, { wait: 2500 }, { click: [210, 338] }, { wait: 3000 },
+      { click: [105, 140] }, { wait: 6000 }, { key: 'Space' }, { wait: 1500 }, { key: 'Space' }, { wait: 1500 }, { key: 'Space' }, { wait: 1500 }, { key: 'Space' }, { wait: 1500 },
+    ],
+    settleMs: 1000,
+    play: brawler(WASD, [['Space', 2], ['KeyR', 1]]),
+  },
+  // The page's button, then its watching mode (欣赏模式) and its first fight; its three goes at it, played by
+  // themselves, one after another.
+  'xiao-xiao-2': { start: [{ wait: 12000 }, { click: [210, 100] }, { wait: 8000 }, { click: [356, 229] }, { wait: 4000 }, { click: [12, 65] }, { wait: 3000 }], settleMs: 0, play: picker([[53, 65], [53, 101], [53, 137]], 10500) },
+  // The film itself, its fight won by Space pressed fast.
+  'xiao-xiao-6': { start: [{ wait: 30000 }, { click: [133, 133] }, { key: 'Enter' }, { wait: 3000 }], settleMs: 500, play: tapper('Space', 250) },
+  // Its options' Play, which plays its own demo.
+  'xiao-xiao-9': { start: [{ wait: 10000 }, { click: [250, 150] }, { wait: 1000 }, { key: 'Enter' }, { wait: 4000 }, { click: [446, 270] }, { wait: 4000 }], settleMs: 500, play: itself },
 }

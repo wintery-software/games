@@ -158,7 +158,13 @@ try {
   await context.addInitScript(() => localStorage.setItem('games:dev-fps', 'off'))
   const page = await context.newPage()
   await page.goto(`${base}/film/${scene}/?take=${take}`, { waitUntil: 'domcontentloaded', timeout: 120000 })
-  while (!(await page.evaluate(() => window.__booted === true))) await page.evaluate(() => window.__step(1000 / 60))
+  // Till the scene is up, the page's clock keeps to the real one: what it loads comes in real time, and a
+  // scene that is clicked into (a Flash game's way past its title, flash/demos.ts) must find it there.
+  for (let at = performance.now(); !(await page.evaluate(() => window.__booted === true)); at += 1000 / 60) {
+    await page.evaluate(() => window.__step(1000 / 60))
+    const ahead = at + 1000 / 60 - performance.now()
+    if (ahead > 0) await new Promise((r) => setTimeout(r, ahead))
+  }
 
   // Every frame that may be in the loop, nearly losslessly.
   const frames = Math.round((starts + longest + fade + 0.5) * 60)
