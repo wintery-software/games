@@ -3,7 +3,7 @@
 // and its tile's picture, and the shell it is played in takes the game's stage, where no game loads a movie over
 // itself; each series has its picture and games, and an id no game has; and a game with an encoding is remade
 // with its text in UTF-8, the same game otherwise, as is every such game with text that is not plain ASCII; and what a
-// game takes out (its own key settings) is there, and gone from the game as it is played.
+// game's key change buttons are there, and tell the shell as it is played.
 
 import { existsSync, readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
@@ -11,6 +11,7 @@ import { inflateSync } from 'node:zlib'
 import { describe, expect, test } from 'vitest'
 
 import { GAMES, KEYS, ROOM, SERIES } from '@/flash/games'
+import { KEY_CHANGE_PATH } from '@/flash/shell'
 import { BUTTON_ACTIONS, WAYS } from '@/shared/pad'
 import { foreignTextOf, remadeOf } from '../scripts/flash-remake.mjs'
 import { hookOf, shellOf, stageOf } from '../scripts/flash-shell.mjs'
@@ -89,18 +90,14 @@ describe('the Flash games', () => {
     }
   })
 
-  // What a game takes out (`remove`) is there to take out: each depth listed holds something in that sprite of the
-  // original, and nothing in the remade game. (A new SWF for a game needs its list made again.)
-  test("what a game takes out is in its SWF, and not in the game as it is played", () => {
-    for (const g of GAMES.filter((g) => g.remove)) {
+  // A game's key change buttons (`keyChange`) are buttons in its SWF, and as it is played each tells the shell.
+  test("a game's key change buttons are in its SWF, and tell the shell", () => {
+    for (const g of GAMES.filter((g) => g.keyChange)) {
       const swf = readFileSync(new URL(`../public/flash/${g.id}.swf`, import.meta.url))
-      const before = placedOf(swf)
-      const after = placedOf(remadeOf(swf, g))
-      for (const [sprite, depths] of Object.entries(g.remove!))
-        for (const depth of depths) {
-          expect(before.get(Number(sprite))?.has(depth), `${g.id}: sprite ${sprite}, depth ${depth}`).toBe(true)
-          expect(after.get(Number(sprite))?.has(depth), `${g.id}: sprite ${sprite}, depth ${depth}`).toBeFalsy()
-        }
+      const buttons = buttonsOf(swf)
+      for (const id of g.keyChange!) expect(buttons.has(id), `${g.id}: button ${id}`).toBe(true)
+      const made = buttonsOf(remadeOf(swf, g))
+      for (const id of g.keyChange!) expect(made.get(id)!.includes(Buffer.from(KEY_CHANGE_PATH)), `${g.id}: button ${id}`).toBe(true)
     }
   })
 
@@ -146,11 +143,11 @@ function tagsOf(swf: Buffer) {
   return counts
 }
 
-/** The depths at which each sprite of a SWF (0, its root) places something. */
-function placedOf(swf: Buffer) {
+/** Each button of a SWF (DefineButton, DefineButton2), by id: its body. */
+function buttonsOf(swf: Buffer) {
   const body = swf[0] === 0x43 ? inflateSync(swf.subarray(8)) : swf.subarray(8)
-  const placed = new Map<number, Set<number>>()
-  const walk = (b: Buffer, at: number, sprite: number) => {
+  const buttons = new Map<number, Buffer>()
+  const walk = (b: Buffer, at: number) => {
     while (at < b.length) {
       const head = b.readUInt16LE(at)
       at += 2
@@ -160,12 +157,12 @@ function placedOf(swf: Buffer) {
         length = b.readUInt32LE(at)
         at += 4
       }
-      if (type === 39) walk(b.subarray(at + 4, at + length), 0, b.readUInt16LE(at))
-      if (type === 26 && b[at] & 2) placed.set(sprite, (placed.get(sprite) ?? new Set()).add(b.readUInt16LE(at + 1)))
+      if (type === 39) walk(b.subarray(at + 4, at + length), 0)
+      if (type === 7 || type === 34) buttons.set(b.readUInt16LE(at), b.subarray(at, at + length))
       if (type === 0) return
       at += length
     }
   }
-  walk(body, Math.ceil((5 + 4 * (body[0] >> 3)) / 8) + 4, 0)
-  return placed
+  walk(body, Math.ceil((5 + 4 * (body[0] >> 3)) / 8) + 4)
+  return buttons
 }

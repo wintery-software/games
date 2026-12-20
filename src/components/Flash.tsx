@@ -6,9 +6,22 @@ import { useForcedLook } from '@/components/look'
 import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
 import { useSettings } from '@/components/useSettings'
-import { GlassMenuItem, GlassMenuSeparator, GlassMenuSub, GlassMenuSubContent, GlassMenuSubTrigger } from '@/components/kit'
+import {
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+  GlassMenuItem,
+  GlassMenuSeparator,
+  GlassMenuSub,
+  GlassMenuSubContent,
+  GlassMenuSubTrigger,
+} from '@/components/kit'
 import { gameOf, KEYS, parentOf, shellOf, swfOf, type Game } from '@/flash/games'
 import { loadRuffle, type RuffleElement } from '@/flash/ruffle'
+import { useKeyChange } from '@/flash/keyChange'
 import { placeIn, useFlashSave } from '@/flash/save'
 import { useFlashSound } from '@/flash/sound'
 import { ROOT, shellIn } from '@/flash/shell'
@@ -119,6 +132,7 @@ function Flash({ game }: { game: Game }) {
     return () => removeEventListener('resize', find)
   }, [size, sideways])
   const pad = usePad(game.pad, onHold, zone)
+  const keyChange = useKeyChange(game, player)
   const save = useFlashSave(game, player)
   // The menu takes the keys' focus: given back to the game once the level is set up.
   const playFrom = (level?: number) => void save.resume(level).then(() => player?.focus({ preventScroll: true }))
@@ -195,6 +209,16 @@ function Flash({ game }: { game: Game }) {
           <div ref={holder} className="overflow-hidden bg-black" style={size ? { width: size.w, height: size.h } : { visibility: 'hidden' }} />
         </div>
       </div>
+      {/* The game's own key settings: a key changed there is one the pad no longer presses. */}
+      <GlassDialog open={keyChange.isAsking} onOpenChange={(on) => !on && keyChange.agree()}>
+        <GlassDialogContent className="w-[min(92vw,380px)]">
+          <GlassDialogTitle>更改按键</GlassDialogTitle>
+          <GlassDialogDescription>更改按键后，屏幕上的摇杆和按钮将无法使用。</GlassDialogDescription>
+          <GlassDialogFooter>
+            <GlassDialogClose>确定</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
     </GameBase>
   )
 }

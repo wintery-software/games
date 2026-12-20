@@ -6,6 +6,12 @@ import type { RuffleElement } from './ruffle'
 /** The game's root, where its shell loads it. */
 export const ROOT = '_level1'
 
+/**
+ * What a button that starts changing a key sets on the shell, in a game that lists them (games.json `keyChange`;
+ * the same in scripts/flash-remake.mjs).
+ */
+export const KEY_CHANGE_PATH = '_level0.shellKeyChange'
+
 /** The shell's calls, on the player once the shell runs. */
 export type Shell = {
   shellGet: (path: string) => unknown

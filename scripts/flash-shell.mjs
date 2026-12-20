@@ -260,11 +260,11 @@ export function hookOf({ version, frameRate }) {
   return Buffer.concat([Buffer.from('FWS'), bytes(version), u32(8 + body.length), body])
 }
 
-/** The games remade (games.json `encoding` or `remove`, flash-remake.mjs), by id: what each says of it. */
+/** The games remade (games.json `encoding` or `keyChange`, flash-remake.mjs), by id: what each says of it. */
 const REMADE = Object.fromEntries(
   JSON.parse(readFileSync(new URL('../src/flash/games.json', import.meta.url), 'utf8'))
-    .games.filter((g) => g.encoding || g.remove)
-    .map((g) => [g.id, { encoding: g.encoding, remove: g.remove }]),
+    .games.filter((g) => g.encoding || g.keyChange)
+    .map((g) => [g.id, { encoding: g.encoding, keyChange: g.keyChange }]),
 )
 /** A game's SWF as it is played: the original, or remade (flash-remake.mjs). */
 const gameFor = (id) => {

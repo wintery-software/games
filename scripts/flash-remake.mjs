@@ -7,8 +7,9 @@
 // bytes, and text in UTF-8 is longer, so each is counted again; a clip's event flags are 16 bits before version 6
 // and 32 from it, so they are widened.
 //
-// A game may also have parts taken out (games.json `remove`): the things at the depths listed for a sprite (or for
-// the root, 0) are never placed, as the key settings of a game whose keys the pad presses, which would break it.
+// A game with key settings of its own lists the buttons that start changing a key (games.json `keyChange`): each
+// is made to tell the shell first, setting _level0's KEY_CHANGE_VARIABLE, so the page can say that a key changed
+// is one the pad no longer presses (keyChange.ts).
 
 import { deflateSync, inflateSync } from 'node:zlib'
 
@@ -237,15 +238,25 @@ function turnAction(code, body, text) {
 const tagOf = (type, body) =>
   body.length < 63 ? Buffer.concat([u16((type << 6) | body.length), body]) : Buffer.concat([u16((type << 6) | 63), u32(body.length), body])
 
-/** The depth a tag places or removes a thing at, if it is one that does. */
-const depthOf = (type, b) => (type === 26 ? b.readUInt16LE(1) : type === 28 ? b.readUInt16LE(0) : type === 4 || type === 5 ? b.readUInt16LE(2) : null)
+/** The variable on _level0 (the shell) a button that starts changing a key sets (to true) as it is pressed. */
+export const KEY_CHANGE_VARIABLE = 'shellKeyChange'
+
+/** The script put before a key change button's own: `_level0.shellKeyChange = true`. */
+const TELL_KEY_CHANGE = Buffer.concat([
+  Buffer.from([PUSH]),
+  u16(`_level0.${KEY_CHANGE_VARIABLE}`.length + 1 + 1 + 2),
+  Buffer.from([0]),
+  Buffer.from(`_level0.${KEY_CHANGE_VARIABLE}\0`, 'utf8'),
+  Buffer.from([5, 1]),
+  // SetVariable
+  Buffer.from([0x1d]),
+])
 
 /**
- * The tags from `at` to the end tag (or the bytes' end), of the sprite `sprite` (0, the root), each remade as `how`
- * says: its `text` turned (if any), as `version`, without what is at the depths `removed` lists for the sprite.
+ * The tags from `at` to the end tag (or the bytes' end), each remade as `how` says: its `text` turned (if any), as
+ * `version`; the buttons `keyChange` lists telling the shell first.
  */
-function tags(b, at, how, sprite) {
-  const gone = how.removed.get(sprite)
+function tags(b, at, how) {
   const out = []
   while (at < b.length) {
     const head = b.readUInt16LE(at)
@@ -258,7 +269,6 @@ function tags(b, at, how, sprite) {
     }
     const body = b.subarray(at, at + length)
     at += length
-    if (gone?.has(depthOf(type, body))) continue
     out.push(tagOf(type, remade(type, body, how)))
     if (type === 0) break
   }
@@ -269,7 +279,11 @@ function tags(b, at, how, sprite) {
 function remade(type, b, how) {
   const { version, text } = how
   // DefineSprite
-  if (type === 39) return Buffer.concat([b.subarray(0, 4), tags(b, 4, how, b.readUInt16LE(0))])
+  if (type === 39) return Buffer.concat([b.subarray(0, 4), tags(b, 4, how)])
+  // DefineButton, DefineButton2: one that starts changing a key tells the shell first.
+  const before = (type === 7 || type === 34) && how.keyChange.has(b.readUInt16LE(0)) ? TELL_KEY_CHANGE : Buffer.alloc(0)
+  if (type === 7) return button(b, text, before)
+  if (type === 34) return button2(b, text, before)
   if (!text) return b
   switch (type) {
     // DoAction
@@ -281,12 +295,6 @@ function remade(type, b, how) {
     // PlaceObject2
     case 26:
       return placed(b, version, text)
-    // DefineButton
-    case 7:
-      return button(b, text)
-    // DefineButton2
-    case 34:
-      return button2(b, text)
     // DefineEditText
     case 37:
       return editText(b, text)
@@ -380,24 +388,28 @@ function placed(b, version, text) {
   return Buffer.concat(out)
 }
 
-/** A DefineButton: its scripts, after its records. */
-function button(b, text) {
+/** A script with its text turned (if there is text to turn), after `before`. */
+const scriptAfter = (b, text, before) => Buffer.concat([before, text ? script(b, text) : b])
+
+/** A DefineButton: its scripts, after its records, after `before`. */
+function button(b, text, before) {
+  if (!text && !before.length) return b
   let at = 2
   while (b[at] !== 0) at = matrixEnd(b, at + 5)
   at += 1
-  return Buffer.concat([b.subarray(0, at), script(b.subarray(at), text)])
+  return Buffer.concat([b.subarray(0, at), scriptAfter(b.subarray(at), text, before)])
 }
 
-/** A DefineButton2: each of its scripts, counted by its length (0 for the last). */
-function button2(b, text) {
+/** A DefineButton2: each of its scripts, after `before`, counted by its length (0 for the last). */
+function button2(b, text, before) {
   const offset = b.readUInt16LE(3)
-  if (!offset) return b
+  if (!offset || (!text && !before.length)) return b
   let at = 3 + offset
   const out = [b.subarray(0, at)]
   for (;;) {
     const size = b.readUInt16LE(at)
     const end = size ? at + size : b.length
-    const code = script(b.subarray(at + 4, end), text)
+    const code = scriptAfter(b.subarray(at + 4, end), text, before)
     out.push(u16(size ? 4 + code.length : 0), b.subarray(at + 2, at + 4), code)
     if (!size) break
     at = end
@@ -441,7 +453,7 @@ function editText(b, text) {
 }
 
 /** The game `swf`'s tags remade as `how` says (see `tags`), after its header; and its version. */
-function remake(swf, { encoding, removed = {} }, onForeign) {
+function remake(swf, { encoding, keyChange = [] }, onForeign) {
   const kind = swf.subarray(0, 3).toString()
   if (kind !== 'FWS' && kind !== 'CWS') throw new Error(`not a SWF this reads (${kind})`)
   const isTurned = !!encoding && swf[3] < UTF8_VERSION
@@ -451,18 +463,19 @@ function remake(swf, { encoding, removed = {} }, onForeign) {
   const how = {
     version: swf[3],
     text: isTurned ? texter(encoding, onForeign) : null,
-    removed: new Map(Object.entries(removed).map(([sprite, depths]) => [Number(sprite), new Set(depths)])),
+    keyChange: new Set(keyChange),
   }
-  return [Buffer.concat([body.subarray(0, header), tags(body, header, how, 0)]), version]
+  return [Buffer.concat([body.subarray(0, header), tags(body, header, how)]), version]
 }
 
 /**
  * The game `swf` as it is played, remade as its listing (games.json) says: with an `encoding` (GBK…) and of version 5
- * or earlier, its text in UTF-8, as version 6; without the parts it lists in `remove`. As it was, if neither applies.
+ * or earlier, its text in UTF-8, as version 6; the buttons it lists in `keyChange` telling the shell. As it was, if
+ * neither applies.
  */
-export function remadeOf(swf, { encoding, remove } = {}) {
-  if (!(encoding && swf[3] < UTF8_VERSION) && !remove) return swf
-  const [made, version] = remake(swf, { encoding, removed: remove })
+export function remadeOf(swf, { encoding, keyChange } = {}) {
+  if (!(encoding && swf[3] < UTF8_VERSION) && !keyChange) return swf
+  const [made, version] = remake(swf, { encoding, keyChange })
   return Buffer.concat([Buffer.from('CWS'), Buffer.from([version]), u32(8 + made.length), deflateSync(made)])
 }
 
