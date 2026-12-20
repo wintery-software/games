@@ -503,6 +503,7 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
     <GameBase
       dev={DEV_CONFIG}
       inGame={null}
+      report={{ kinds: ['progress'], about: () => ({ course: course.id, level: level + 1, levels: levels.length }) }}
       top={{ upright: where, sideways: whereSideways }}
       // (Up in the top bar, the player asked: at the foot, by the turns, it was too easily hit.)
       topRight={{ upright: restart, sideways: restart }}
