@@ -147,10 +147,13 @@ export async function signOut() {
   set({ user: null, google: state?.google ?? false })
 }
 
-/** The account's name or username changed: 'ok', or why not ('bad': it will not do; 'taken': another account has that username). */
-export async function rename(field: 'name' | 'username', value: string): Promise<'ok' | 'bad' | 'taken'> {
+/**
+ * The account's name or username changed: 'ok', or why not ('bad': it will not do; 'taken': another account has that
+ * username; 'soon': the username was changed less than 30 days ago).
+ */
+export async function rename(field: 'name' | 'username', value: string): Promise<'ok' | 'bad' | 'taken' | 'soon'> {
   const res = await post(`/api/me/${field}`, { [field]: value }).catch(() => null)
-  if (!res?.ok) return res?.status === 409 ? 'taken' : 'bad'
+  if (!res?.ok) return res?.status === 409 ? 'taken' : res?.status === 429 ? 'soon' : 'bad'
   set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
   return 'ok'
 }
