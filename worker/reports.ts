@@ -1,6 +1,6 @@
 // What players report of a problem met in a game (遇到问题, GameBase; src/shared/report.ts), and the reports screen
-// that reads them (the admin screen's, Reports.tsx). Anyone may send one, signed in or not; only an admin may read
-// them (admin.ts).
+// that reads them (the admin screen's, Reports.tsx). A player signed in sends one; only an admin may read them
+// (admin.ts).
 //
 //   POST /api/reports              { screen, kinds, text, facts }: kept: { id }; 400 if it says nothing or is too
 //                                  big, 429 past REPORTS_A_DAY_MAX in a day
@@ -10,14 +10,14 @@
 
 import { kindsOf, REPORT_BYTES_MAX, REPORTS_PAGE, REPORTS_A_DAY_MAX, textOf, type ReportFacts, type ReportRead } from '../src/shared/report'
 import { isAdmin, type AdminEnv } from './admin'
-import { sha256, type User } from './auth'
+import type { User } from './auth'
 
 const DAY_MS = 86_400_000
 
 type Row = {
   id: number
-  user_id: string | null
-  name: string | null
+  user_id: string
+  name: string
   screen: string
   kinds: string
   text: string
@@ -29,7 +29,7 @@ type Row = {
 
 const read = (r: Row): ReportRead => ({
   id: r.id,
-  user: r.user_id ? { id: r.user_id, name: r.name ?? '' } : null,
+  user: { id: r.user_id, name: r.name },
   screen: r.screen,
   kinds: kindsOf(JSON.parse(r.kinds)),
   text: r.text,
@@ -39,8 +39,8 @@ const read = (r: Row): ReportRead => ({
   isDone: !!r.is_done,
 })
 
-/** The reports' answer to `request`, or null if it is not theirs. `user`: who sends it, null signed out. */
-export async function handleReports(request: Request, env: AdminEnv, user: User | null): Promise<Response | null> {
+/** The reports' answer to `request`, or null if it is not theirs. `user`: who sends it, signed in. */
+export async function handleReports(request: Request, env: AdminEnv, user: User): Promise<Response | null> {
   const url = new URL(request.url)
   const path = url.pathname.match(/^\/api\/reports(?:\/(\d+))?$/)
   if (!path) return null
@@ -58,22 +58,21 @@ export async function handleReports(request: Request, env: AdminEnv, user: User 
     const text = textOf(body?.text)
     const screen = typeof body?.screen === 'string' ? body.screen.slice(0, 200) : ''
     if (!screen || (!kinds.length && !text) || typeof body?.facts !== 'object' || body.facts === null) return Response.json({ error: 'empty' }, { status: 400 })
-    const address = await sha256(`report:${request.headers.get('CF-Connecting-IP') ?? ''}`)
     const since = Date.now() - DAY_MS
     const cf = (request as Request & { cf?: { country?: string } }).cf
     // One statement: the day's count and the insert can't be split by another report.
     const row = await env.DB.prepare(
-      `INSERT INTO reports (user_id, address, screen, kinds, text, facts, user_agent, country, created_at)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
-       WHERE (SELECT COUNT(*) FROM reports WHERE ${user ? 'user_id = ?1' : 'address = ?2'} AND created_at > ?10) < ?11
+      `INSERT INTO reports (user_id, screen, kinds, text, facts, user_agent, country, created_at)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+       WHERE (SELECT COUNT(*) FROM reports WHERE user_id = ?1 AND created_at > ?9) < ?10
        RETURNING id`,
     )
-      .bind(user?.id ?? null, address, screen, JSON.stringify(kinds), text, JSON.stringify(body.facts), request.headers.get('User-Agent')?.slice(0, 500) ?? null, cf?.country ?? null, Date.now(), since, REPORTS_A_DAY_MAX)
+      .bind(user.id, screen, JSON.stringify(kinds), text, JSON.stringify(body.facts), request.headers.get('User-Agent')?.slice(0, 500) ?? null, cf?.country ?? null, Date.now(), since, REPORTS_A_DAY_MAX)
       .first<{ id: number }>()
     if (!row) return Response.json({ error: 'many' }, { status: 429 })
     return Response.json({ id: row.id })
   }
-  if (!(await isAdmin(env, user))) return Response.json({ error: 'admin' }, { status: user ? 403 : 401 })
+  if (!(await isAdmin(env, user))) return Response.json({ error: 'admin' }, { status: 403 })
   if (id === null && request.method === 'GET') {
     const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER
     const open = url.searchParams.get('open') === '1'

@@ -102,6 +102,7 @@ export default function GameBase({
   children: ReactNode
 } & Places) {
   const [settings] = useSettings()
+  const { user } = useAccount()
   const sideways = useLandscapePhone()
   const form = (f?: Forms) => (f ? (sideways ? f.sideways : f.upright) : null)
   // The 3D camera leans with the phone, in every game.
@@ -137,11 +138,14 @@ export default function GameBase({
       </GlassToaster>
       {children}
       <BarStart>
-        <ReportProblem
-          place={report}
-          onCover={onCover}
-          game={() => ({ ...screenFacts(screenOf(location.pathname) ?? location.pathname), room: room?.code ?? null, isInGame: !!inGame, url: location.pathname + location.search, sinceLoadS: Math.round(performance.now() / 1000) })}
-        />
+        {/* Only one signed in may report a problem (worker/reports.ts). */}
+        {user && (
+          <ReportProblem
+            place={report}
+            onCover={onCover}
+            game={() => ({ ...screenFacts(screenOf(location.pathname) ?? location.pathname), room: room?.code ?? null, isInGame: !!inGame, url: location.pathname + location.search, sinceLoadS: Math.round(performance.now() / 1000) })}
+          />
+        )}
         {form(topLeft)}
       </BarStart>
       {top && <BarMiddle>{form(top)}</BarMiddle>}

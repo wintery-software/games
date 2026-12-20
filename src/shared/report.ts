@@ -25,7 +25,7 @@ export const REPORT_TEXT_MAX = 500
 export const REPORT_BYTES_MAX = 32_000
 /** Reports in a page of the admin screen's list. */
 export const REPORTS_PAGE = 50
-/** The most reports one account, or one address signed out, may send in a day. */
+/** The most reports one account may send in a day. */
 export const REPORTS_A_DAY_MAX = 30
 
 /** How smoothly the page drew in the seconds before the report: its frames' times (ms). */
@@ -46,7 +46,7 @@ export type ReportFacts = {
 export type ReportSent = { screen: string; kinds: ReportKind[]; text: string; facts: ReportFacts }
 
 /** A report as the reports screen reads it. */
-export type ReportRead = ReportSent & { id: number; user: { id: string; name: string } | null; country: string | null; createdAt: number; isDone: boolean }
+export type ReportRead = ReportSent & { id: number; user: { id: string; name: string }; country: string | null; createdAt: number; isDone: boolean }
 
 /** The kinds sent, as kept: the known ones, each once, in their order. */
 export function kindsOf(raw: unknown): ReportKind[] {

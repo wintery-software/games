@@ -37,9 +37,9 @@ beforeEach(() => {
 
 const facts: ReportFacts = { game: { screen: '/flash/orbox-b/', level: 3 }, device: { platform: 'iOS' }, settings: {}, frames: null, errors: [] }
 
-const call = async (user: User | null, method: string, path = '', body?: unknown, ip = '1.2.3.4') => {
+const call = async (user: User, method: string, path = '', body?: unknown) => {
   const r = await handleReports(
-    new Request(`http://x/api/reports${path}`, { method, headers: { 'CF-Connecting-IP': ip }, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) }),
+    new Request(`http://x/api/reports${path}`, { method, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) }),
     env,
     user,
   )
@@ -47,15 +47,14 @@ const call = async (user: User | null, method: string, path = '', body?: unknown
 }
 
 describe('reports', () => {
-  test('sent by anyone, signed in or not, read back by a reader alone, newest first', async () => {
+  test('sent by a player signed in, read back by a reader alone, newest first', async () => {
     expect((await call(player, 'POST', '', { screen: '/flash/orbox-b/', kinds: ['lag', 'nonsense', 'lag'], text: '  卡\u0007住了 ', facts })).status).toBe(200)
-    expect((await call(null, 'POST', '', { screen: '/cards/doudizhu/', kinds: [], text: '出牌没反应', facts })).status).toBe(200)
+    expect((await call(other, 'POST', '', { screen: '/cards/doudizhu/', kinds: [], text: '出牌没反应', facts })).status).toBe(200)
     expect((await call(player, 'GET')).status).toBe(403)
-    expect((await call(null, 'GET')).status).toBe(401)
     const { json } = await call(reader, 'GET')
     const reports = json.reports as ReportRead[]
     expect(reports.map((r) => r.screen)).toEqual(['/cards/doudizhu/', '/flash/orbox-b/'])
-    expect(reports[0].user).toBeNull()
+    expect(reports[0].user).toEqual({ id: other.id, name: '丙乙' })
     expect(reports[1]).toMatchObject({ kinds: ['lag'], text: '卡住了', user: { id: player.id, name: '甲' }, isDone: false, facts })
   })
 
@@ -79,11 +78,10 @@ describe('reports', () => {
     expect(((await call(reader, 'GET', `?before=${b.id}`)).json.reports as ReportRead[]).map((r) => [r.id, r.isDone])).toEqual([[a.id, true]])
   })
 
-  test('at most REPORTS_A_DAY_MAX a day from one account, or one address signed out', async () => {
-    for (let i = 0; i < REPORTS_A_DAY_MAX; i++) await call(null, 'POST', '', { screen: '/x/', kinds: ['lag'], text: '', facts })
-    expect((await call(null, 'POST', '', { screen: '/x/', kinds: ['lag'], text: '', facts })).status).toBe(429)
-    expect((await call(null, 'POST', '', { screen: '/x/', kinds: ['lag'], text: '', facts }, '5.6.7.8')).status).toBe(200)
-    expect((await call(player, 'POST', '', { screen: '/x/', kinds: ['lag'], text: '', facts })).status).toBe(200)
+  test('at most REPORTS_A_DAY_MAX a day from one account', async () => {
+    for (let i = 0; i < REPORTS_A_DAY_MAX; i++) await call(player, 'POST', '', { screen: '/x/', kinds: ['lag'], text: '', facts })
+    expect((await call(player, 'POST', '', { screen: '/x/', kinds: ['lag'], text: '', facts })).status).toBe(429)
+    expect((await call(other, 'POST', '', { screen: '/x/', kinds: ['lag'], text: '', facts })).status).toBe(200)
   })
 
   test('on a local server the rank is the name: root, admin…, or a player; the admins table is not asked', async () => {

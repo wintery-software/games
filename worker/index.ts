@@ -9,8 +9,8 @@
 //
 // The player is the one signed in (the cookie).
 //
-// And the reports of a problem met in a game, sent signed in or not (worker/reports.ts), and the admin screen's own
-// requests (worker/admin.ts).
+// And the reports of a problem met in a game (worker/reports.ts), and the admin screen's own requests
+// (worker/admin.ts).
 
 import { isCode, newCode } from '../src/shared/codes'
 import { handleAdmin, type AdminEnv } from './admin'
@@ -59,10 +59,8 @@ export default {
       if (!env.DEV_SETTINGS_SERVER) return new Response('Not found', { status: 404 })
       return fetch(new Request(env.DEV_SETTINGS_SERVER + url.pathname, request))
     }
-    // Every room and table is for players signed in; a report of a problem may come from anyone.
+    // Everything here is for players signed in.
     const user = await userOf(request, env)
-    const reports = await handleReports(request, env, user)
-    if (reports) return reports
     if (!user) return new Response('Signed out', { status: 401 })
     /** The request on to a room or table, saying who it is from (set here only: the objects are reached through this Worker alone). */
     const as = () => {
@@ -71,7 +69,9 @@ export default {
       r.headers.set('X-User-Name', encodeURIComponent(user.name))
       return r
     }
-    // The admin screen (admin.ts).
+    // The reports of a problem (reports.ts) and the admin screen (admin.ts).
+    const reports = await handleReports(request, env, user)
+    if (reports) return reports
     const admin = await handleAdmin(request, env, user)
     if (admin) return admin
     // What is bought with chips (shop.ts).
