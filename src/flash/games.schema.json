@@ -153,8 +153,20 @@
             "minProperties": 1
           },
           "encoding": {
-            "description": "版本 5 及以前的游戏里文字的编码（中文的是 gbk）；写上后网站把它转成 UTF-8 再给 Ruffle（scripts/flash-encoding.mjs），不写则按西文读，中文会成乱码",
+            "description": "版本 5 及以前的游戏里文字的编码（中文的是 gbk）；写上后网站把它转成 UTF-8 再给 Ruffle（scripts/flash-remake.mjs），不写则按西文读，中文会成乱码",
             "enum": ["gbk", "big5", "shift_jis"]
+          },
+          "remove": {
+            "description": "从游戏里拿掉的部分（scripts/flash-remake.mjs）：影片剪辑的 id（根时间轴为 0）→ 其中要拿掉的层（depth），放在这些层上的东西不再出现；比如游戏自己的改键设置，改了键手柄就会失灵",
+            "type": "object",
+            "propertyNames": { "pattern": "^[0-9]+$" },
+            "additionalProperties": {
+              "type": "array",
+              "items": { "type": "integer", "minimum": 1 },
+              "minItems": 1,
+              "uniqueItems": true
+            },
+            "minProperties": 1
           },
           "music": {
             "description": "游戏有背景音乐时写上，设置里就有单独的「音乐」开关（src/flash/sound.ts）。脚本放的长声音（超过 15 秒）算音乐；放在根时间轴上的音乐用 frames 指出它所在的帧（起、止），这些帧里只有音乐",
