@@ -106,9 +106,6 @@ export function cleanName(raw: unknown) {
   return n >= 1 && n <= NAME_MAX ? name : null
 }
 
-/** Usernames no player may take, so none passes for the site or its admins (a local server's dev sign-in may: admin.ts). */
-const USERNAME_RESERVED = /^(root$|admin|wintery)/
-
 /** A username as given, in lowercase; null if it will not do. */
 export function cleanUsername(raw: unknown) {
   const username = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
@@ -119,7 +116,7 @@ export function cleanUsername(raw: unknown) {
 async function freeUsername(env: AuthEnv, raw: unknown) {
   const username = cleanUsername(raw)
   if (!username) return bad('username')
-  const isTaken = USERNAME_RESERVED.test(username) || (await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first())
+  const isTaken = await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first()
   return isTaken ? bad('taken', 409) : username
 }
 
