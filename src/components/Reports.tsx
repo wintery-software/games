@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 
 import { SCREENS } from '@/components/nav'
 import { Badge } from '@/components/ui/badge'
@@ -24,16 +24,18 @@ function shown(v: unknown): string {
   return String(v)
 }
 
-/** A table's entries, one `key: value` a line, leaving out those it has no value for. */
+/** A table's entries, one a line, leaving out those it has no value for: the keys dimmed in a column of their own,
+ * the values beside them, a long one wrapping within its column. */
 function Pairs({ of }: { of: Record<string, unknown> }) {
   const entries = Object.entries(of).filter(([, v]) => v !== null && v !== undefined && v !== '')
   if (!entries.length) return <dd className="font-mono text-foreground">—</dd>
   return (
-    <dd className="min-w-0 font-mono break-words text-foreground">
+    <dd className="grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] gap-x-3 font-mono">
       {entries.map(([k, v]) => (
-        <div key={k}>
-          {k}: {shown(v)}
-        </div>
+        <Fragment key={k}>
+          <span className="text-muted-foreground">{k}</span>
+          <span className="break-words text-foreground">{shown(v)}</span>
+        </Fragment>
       ))}
     </dd>
   )
