@@ -8,7 +8,7 @@
 //                                  dealt with yet); 403 for anyone but an admin
 //   POST /api/reports/:id          { isDone }: { ok }; 403 for anyone but an admin
 
-import { kindsOf, REPORT_BYTES_MAX, REPORTS_PAGE, REPORTS_A_DAY_MAX, textOf, type ReportFacts, type ReportRead } from '../src/shared/report'
+import { kindsOf, type Network, REPORT_BYTES_MAX, REPORTS_PAGE, REPORTS_A_DAY_MAX, textOf, type ReportFacts, type ReportRead } from '../src/shared/report'
 import { isAdmin, type AdminEnv } from './admin'
 import type { User } from './auth'
 
@@ -22,7 +22,8 @@ type Row = {
   kinds: string
   text: string
   facts: string
-  country: string | null
+  ip: string | null
+  network: string
   created_at: number
   is_done: number
 }
@@ -34,7 +35,8 @@ const read = (r: Row): ReportRead => ({
   kinds: kindsOf(JSON.parse(r.kinds)),
   text: r.text,
   facts: JSON.parse(r.facts) as ReportFacts,
-  country: r.country,
+  ip: r.ip,
+  network: JSON.parse(r.network) as Network,
   createdAt: r.created_at,
   isDone: !!r.is_done,
 })
@@ -59,15 +61,18 @@ export async function handleReports(request: Request, env: AdminEnv, user: User)
     const screen = typeof body?.screen === 'string' ? body.screen.slice(0, 200) : ''
     if (!screen || (!kinds.length && !text) || typeof body?.facts !== 'object' || body.facts === null) return Response.json({ error: 'empty' }, { status: 400 })
     const since = Date.now() - DAY_MS
-    const cf = (request as Request & { cf?: { country?: string } }).cf
+    const cf = (request as Request & { cf?: Network }).cf
+    const network: Network = cf
+      ? { country: cf.country, region: cf.region, city: cf.city, asn: cf.asn, asOrganization: cf.asOrganization, colo: cf.colo, httpProtocol: cf.httpProtocol, clientTcpRtt: cf.clientTcpRtt }
+      : {}
     // One statement: the day's count and the insert can't be split by another report.
     const row = await env.DB.prepare(
-      `INSERT INTO reports (user_id, screen, kinds, text, facts, user_agent, country, created_at)
-       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
-       WHERE (SELECT COUNT(*) FROM reports WHERE user_id = ?1 AND created_at > ?9) < ?10
+      `INSERT INTO reports (user_id, screen, kinds, text, facts, user_agent, ip, network, created_at)
+       SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
+       WHERE (SELECT COUNT(*) FROM reports WHERE user_id = ?1 AND created_at > ?10) < ?11
        RETURNING id`,
     )
-      .bind(user.id, screen, JSON.stringify(kinds), text, JSON.stringify(body.facts), request.headers.get('User-Agent')?.slice(0, 500) ?? null, cf?.country ?? null, Date.now(), since, REPORTS_A_DAY_MAX)
+      .bind(user.id, screen, JSON.stringify(kinds), text, JSON.stringify(body.facts), request.headers.get('User-Agent')?.slice(0, 500) ?? null, request.headers.get('CF-Connecting-IP'), JSON.stringify(network), Date.now(), since, REPORTS_A_DAY_MAX)
       .first<{ id: number }>()
     if (!row) return Response.json({ error: 'many' }, { status: 429 })
     return Response.json({ id: row.id })
@@ -77,7 +82,7 @@ export async function handleReports(request: Request, env: AdminEnv, user: User)
     const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER
     const open = url.searchParams.get('open') === '1'
     const { results } = await env.DB.prepare(
-      `SELECT r.id, r.user_id, u.name, r.screen, r.kinds, r.text, r.facts, r.country, r.created_at, r.is_done FROM reports r LEFT JOIN users u ON u.id = r.user_id
+      `SELECT r.id, r.user_id, u.name, r.screen, r.kinds, r.text, r.facts, r.ip, r.network, r.created_at, r.is_done FROM reports r LEFT JOIN users u ON u.id = r.user_id
        WHERE r.id < ?1 ${open ? 'AND r.is_done = 0' : ''} ORDER BY r.id DESC LIMIT ?2`,
     )
       .bind(before, REPORTS_PAGE)

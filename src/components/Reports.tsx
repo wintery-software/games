@@ -32,6 +32,13 @@ function deviceLine(d: Record<string, unknown>) {
   return [d.platform, d.platformVersion, d.model, browser, screen && `${screen.w}×${screen.h} @${screen.dpr}x`, d.gpu].filter(Boolean).join(' · ')
 }
 
+/** The address and what Cloudflare knew of its network, on one line. */
+function networkLine(ip: string | null, n: ReportRead['network']) {
+  const place = [n.city, n.region, n.country].filter(Boolean).join(', ')
+  const carrier = n.asOrganization ? `${n.asOrganization}${n.asn ? ` (AS${n.asn})` : ''}` : n.asn ? `AS${n.asn}` : ''
+  return [ip, carrier, place, n.colo, n.httpProtocol, n.clientTcpRtt ? `RTT ${n.clientTcpRtt} ms` : ''].filter(Boolean).join(' · ') || '—'
+}
+
 function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: boolean) => Promise<void> }) {
   const [isOpen, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -45,7 +52,6 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
         <CardDescription>
           {report.isDone ? '已处理 · ' : ''}
           {when(report.createdAt)} · {report.user.name}
-          {report.country ? ` · ${report.country}` : ''}
         </CardDescription>
         <CardAction>
           <Button
@@ -77,6 +83,8 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
           <dd className="min-w-0 font-mono break-words text-foreground">{deviceLine(facts.device)}</dd>
           <dt>帧时间</dt>
           <dd className="font-mono text-foreground">{frames ? `中位 ${frames.medianMs} ms，95% ${frames.p95Ms} ms，最长 ${frames.worstMs} ms，超过 50 ms ${frames.over50Ms} 帧 / ${frames.count} 帧` : '—'}</dd>
+          <dt>网络</dt>
+          <dd className="min-w-0 font-mono break-words text-foreground">{networkLine(report.ip, report.network)}</dd>
           <dt>游戏</dt>
           <dd className="min-w-0 font-mono break-words text-foreground">{line(game)}</dd>
           {facts.errors.length > 0 && (
