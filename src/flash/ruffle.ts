@@ -50,15 +50,59 @@ const CONFIG = {
   deviceFontRenderer: 'canvas',
 }
 
+/**
+ * The Chinese fonts old games were laid out in, each by all its names. In them every printable ASCII character (a
+ * letter, a digit, a space) is half a Chinese character wide; in the fonts a phone draws in their place a space is
+ * about a quarter, so a line falls short of the boxes and buttons drawn around its words.
+ */
+const HALF_WIDTH_FAMILIES = [
+  ['宋体', 'SimSun'],
+  ['新宋体', 'NSimSun'],
+  ['黑体', 'SimHei'],
+  ['楷体', '楷体_GB2312', 'KaiTi', 'KaiTi_GB2312'],
+  ['仿宋', '仿宋_GB2312', 'FangSong', 'FangSong_GB2312'],
+  ['隶书', 'LiSu'],
+  ['幼圆', 'YouYuan'],
+]
+
+/** Printable ASCII, half a Chinese character wide (public/fonts, cut from Noto Sans Mono CJK SC). */
+const HALF_WIDTH_FILES = [
+  { weight: 'normal', url: '/fonts/half-width-regular.woff2' },
+  { weight: 'bold', url: '/fonts/half-width-bold.woff2' },
+]
+
+const ASCII_RANGE = 'U+0020-007E'
+
+/**
+ * Gives the fonts of `HALF_WIDTH_FAMILIES` their ASCII at its own width, before Ruffle measures any text in them (the
+ * browser draws a game's device text, `deviceFontRenderer`, and only with fonts already loaded). Their Chinese stays
+ * the computer's: the font itself where it has it, else its own fallback.
+ */
+async function addHalfWidthFonts() {
+  const files = await Promise.all(
+    HALF_WIDTH_FILES.map(async (file) => ({ ...file, data: await (await fetch(file.url)).arrayBuffer() })),
+  )
+  const faces = HALF_WIDTH_FAMILIES.flatMap((names) =>
+    names.flatMap((family) => [
+      new FontFace(family, names.map((name) => `local("${name}")`).join(', ')),
+      ...files.map((file) => new FontFace(family, file.data, { weight: file.weight, unicodeRange: ASCII_RANGE })),
+    ]),
+  )
+  // Added in order: a later face is the first asked for the characters it has.
+  const loaded = await Promise.all(faces.map((face) => face.load().then(() => face, () => null)))
+  for (const face of loaded) if (face) document.fonts.add(face)
+}
+
 let loading: Promise<Ruffle> | null = null
 
 /** Ruffle, its script fetched the first time. */
 export function loadRuffle() {
   loading ??= new Promise<Ruffle>((resolve, reject) => {
+    const fonts = addHalfWidthFonts().catch(() => {})
     window.RufflePlayer = { ...window.RufflePlayer, config: CONFIG }
     const script = document.createElement('script')
     script.src = `${RUFFLE_PATH}ruffle.js`
-    script.onload = () => resolve(window.RufflePlayer!.newest!())
+    script.onload = () => fonts.then(() => resolve(window.RufflePlayer!.newest!()))
     script.onerror = () => {
       loading = null
       script.remove()
