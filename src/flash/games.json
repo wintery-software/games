@@ -1,5 +1,9 @@
 {
   "$schema": "./games.schema.json",
+  "series": [
+    { "id": "crazy-flasher", "name": "闪客快打" },
+    { "id": "xiao-xiao", "name": "小小作品" }
+  ],
   "games": [
     {
       "id": "orbox-b",
@@ -25,6 +29,7 @@
       "width": 512,
       "height": 384,
       "buttons": "arc",
+      "music": { "frames": [2, 328] },
       "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyZ": "fire", "KeyX": "special", "KeyC": "swap" },
       "save": {
         "level": "getCharData.stageNum",
@@ -44,6 +49,118 @@
           { "write": true }
         ]
       }
+    },
+    {
+      "id": "crazy-flasher-1",
+      "name": "闪客快打",
+      "aliases": ["闪客快打1", "Crazy Flasher", "CF1"],
+      "tags": ["动作", "格斗"],
+      "series": "crazy-flasher",
+      "encoding": "gbk",
+      "width": 400,
+      "height": 300,
+      "stick": { "ways": 8 },
+      "buttons": "row",
+      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyR": "attack", "KeyE": "skill" }
+    },
+    {
+      "id": "crazy-flasher-2",
+      "name": "闪客快打2",
+      "aliases": ["Crazy Flasher 2", "CF2"],
+      "tags": ["动作", "格斗"],
+      "series": "crazy-flasher",
+      "keyChange": [734, 735, 736, 737, 738, 739, 740, 741],
+      "width": 600,
+      "height": 350,
+      "stick": { "ways": 8 },
+      "buttons": "arc",
+      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyZ": "attack", "KeyX": "jump", "KeyV": "fire", "KeyC": "skill" }
+    },
+    {
+      "id": "crazy-flasher-3",
+      "name": "闪客快打3",
+      "aliases": ["Crazy Flasher 3", "拼命之王", "The King of Death Match", "CF3"],
+      "tags": ["动作", "格斗"],
+      "series": "crazy-flasher",
+      "keyChange": [1437, 1438, 1439, 1440, 1441, 1442, 1443, 1444],
+      "width": 600,
+      "height": 350,
+      "stick": { "ways": 8 },
+      "buttons": "arc",
+      "keys": { "KeyW": "up", "KeyD": "right", "KeyS": "down", "KeyA": "left", "KeyB": "attack", "KeyN": "jump", "Space": "fire", "KeyM": "skill" }
+    },
+    {
+      "id": "crazy-flasher-4",
+      "name": "闪客快打4",
+      "aliases": ["Crazy Flasher 4", "枪林弹雨", "Bullets Rain", "CF4"],
+      "tags": ["动作", "射击"],
+      "series": "crazy-flasher",
+      "width": 480,
+      "height": 480,
+      "stick": { "ways": 8 },
+      "buttons": "row",
+      "keys": { "KeyW": "up", "KeyD": "right", "KeyS": "down", "KeyA": "left", "Space": "interact", "KeyR": "reload" }
+    },
+    {
+      "id": "crazy-flasher-5",
+      "name": "闪客快打5",
+      "aliases": ["Crazy Flasher 5", "闪客快打五之超级英雄", "To Be a Super Hero", "CF5"],
+      "tags": ["动作", "射击", "格斗"],
+      "series": "crazy-flasher",
+      "width": 600,
+      "height": 350,
+      "stick": { "ways": 8 },
+      "buttons": "row",
+      "keys": { "KeyW": "up", "KeyD": "right", "KeyS": "down", "KeyA": "left", "KeyE": "swap", "KeyR": "reload", "Space": "interact" }
+    },
+    {
+      "id": "xiao-xiao-2",
+      "name": "过关斩将",
+      "aliases": ["小小作品2", "小小2号", "Xiao Xiao 2"],
+      "tags": ["动作", "格斗"],
+      "encoding": "gbk",
+      "series": "xiao-xiao",
+      "width": 420,
+      "height": 250,
+      "buttons": "row",
+      "keys": { "Space": "confirm" }
+    },
+    {
+      "id": "xiao-xiao-4",
+      "name": "小小特警",
+      "aliases": ["小小作品4", "小小4号", "Xiao Xiao 4"],
+      "tags": ["射击"],
+      "series": "xiao-xiao",
+      "encoding": "gbk",
+      "width": 500,
+      "height": 375,
+      "buttons": "row",
+      "keys": { "Space": "reload" }
+    },
+    {
+      "id": "xiao-xiao-9",
+      "name": "过关斩将 II",
+      "aliases": ["小小作品9", "小小9号", "Xiao Xiao 9", "Fight Man"],
+      "tags": ["动作", "格斗"],
+      "series": "xiao-xiao",
+      "encoding": "gbk",
+      "keyChange": [381, 382, 383, 384, 385, 386, 387],
+      "width": 500,
+      "height": 300,
+      "stick": { "ways": 8 },
+      "buttons": "arc",
+      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyZ": "attack", "KeyX": "jump", "KeyC": "guard", "Enter": "confirm" }
+    },
+    {
+      "id": "xiao-xiao-6",
+      "name": "小小作品6",
+      "aliases": ["小小6号", "Xiao Xiao 6"],
+      "tags": ["动作", "格斗"],
+      "series": "xiao-xiao",
+      "width": 450,
+      "height": 200,
+      "buttons": "row",
+      "keys": { "Space": "confirm" }
     }
   ]
 }
