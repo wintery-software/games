@@ -17,7 +17,7 @@
 
 import type { AuthEnv, User } from './auth'
 
-export type Admin = { id: string; name: string; added: number }
+export type Admin = { id: string; name: string; addedAt: number }
 export type Found = { id: string; name: string; created: number; isAdmin: boolean; isSuper: boolean }
 
 /** The most accounts a search finds. */
@@ -58,7 +58,7 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
     if (!(await isAdmin(env, user))) return Response.json({ isAdmin: false, isSuper: false, superAdmin: null, admins: [] })
     if (env.DEV_ORIGINS) {
       // (The accounts so named: the dev sign-in's.)
-      const { results } = await env.DB.prepare('SELECT id, name, created AS added FROM users WHERE name = ?1 OR LOWER(name) LIKE ?2 ORDER BY created')
+      const { results } = await env.DB.prepare('SELECT id, name, created AS addedAt FROM users WHERE name = ?1 OR LOWER(name) LIKE ?2 ORDER BY created')
         .bind(DEV_SUPER_NAME, `${DEV_ADMIN_PREFIX}%`)
         .all<Admin>()
       const root = results.find((a) => isDevSuper(a.name))
@@ -66,7 +66,7 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
     }
     const sid = superId(env)
     const superAdmin = sid ? await env.DB.prepare('SELECT id, name FROM users WHERE id = ?').bind(sid).first<{ id: string; name: string }>() : null
-    const { results } = await env.DB.prepare('SELECT a.user_id AS id, u.name, a.added FROM admins a JOIN users u ON u.id = a.user_id WHERE a.user_id IS NOT ?1 ORDER BY a.added')
+    const { results } = await env.DB.prepare('SELECT a.user_id AS id, u.name, a.added_at AS addedAt FROM admins a JOIN users u ON u.id = a.user_id WHERE a.user_id IS NOT ?1 ORDER BY a.added_at')
       .bind(sid)
       .all<Admin>()
     return Response.json({ isAdmin: true, isSuper: isSuperAdmin(env, user), superAdmin, admins: results })
@@ -92,7 +92,7 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
     const { id: who } = ((await request.json().catch(() => null)) ?? {}) as { id?: unknown }
     if (typeof who !== 'string') return Response.json({ error: 'id' }, { status: 400 })
     if (!(await env.DB.prepare('SELECT 1 FROM users WHERE id = ?').bind(who).first())) return new Response('Not found', { status: 404 })
-    await env.DB.prepare('INSERT INTO admins (user_id, added_by, added) VALUES (?, ?, ?) ON CONFLICT (user_id) DO NOTHING').bind(who, user.id, Date.now()).run()
+    await env.DB.prepare('INSERT INTO admins (user_id, added_by, added_at) VALUES (?, ?, ?) ON CONFLICT (user_id) DO NOTHING').bind(who, user.id, Date.now()).run()
     return Response.json({ ok: true })
   }
   if (part === 'admins' && id && request.method === 'DELETE') {

@@ -44,7 +44,7 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
         <CardTitle>{name ?? SCREENS[report.screen]?.name ?? report.screen}</CardTitle>
         <CardDescription>
           {report.isDone ? '已处理 · ' : ''}
-          {when(report.created)} · {report.user ? report.user.name : '未登录'}
+          {when(report.createdAt)} · {report.user ? report.user.name : '未登录'}
           {report.country ? ` · ${report.country}` : ''}
         </CardDescription>
         <CardAction>

@@ -31,7 +31,7 @@ beforeEach(() => {
   db.exec('PRAGMA foreign_keys = ON')
   for (const f of readdirSync('migrations').sort()) db.exec(readFileSync(`migrations/${f}`, 'utf8'))
   for (const u of [player, reader, other]) db.prepare('INSERT INTO users (id, name, created) VALUES (?, ?, 0)').run(u.id, u.name)
-  db.prepare('INSERT INTO admins (user_id, added) VALUES (?, 0)').run(reader.id)
+  db.prepare('INSERT INTO admins (user_id, added_at) VALUES (?, 0)').run(reader.id)
   env = { DB: d1(db) } as unknown as AuthEnv
 })
 

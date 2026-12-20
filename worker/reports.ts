@@ -23,7 +23,7 @@ type Row = {
   text: string
   facts: string
   country: string | null
-  created: number
+  created_at: number
   is_done: number
 }
 
@@ -35,7 +35,7 @@ const read = (r: Row): ReportRead => ({
   text: r.text,
   facts: JSON.parse(r.facts) as ReportFacts,
   country: r.country,
-  created: r.created,
+  createdAt: r.created_at,
   isDone: !!r.is_done,
 })
 
@@ -61,12 +61,12 @@ export async function handleReports(request: Request, env: AdminEnv, user: User 
     const address = await sha256(`report:${request.headers.get('CF-Connecting-IP') ?? ''}`)
     const since = Date.now() - DAY_MS
     const sent = user
-      ? await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE user_id = ? AND created > ?').bind(user.id, since).first<{ n: number }>()
-      : await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE address = ? AND created > ?').bind(address, since).first<{ n: number }>()
+      ? await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE user_id = ? AND created_at > ?').bind(user.id, since).first<{ n: number }>()
+      : await env.DB.prepare('SELECT COUNT(*) AS n FROM reports WHERE address = ? AND created_at > ?').bind(address, since).first<{ n: number }>()
     if ((sent?.n ?? 0) >= REPORTS_A_DAY_MAX) return Response.json({ error: 'many' }, { status: 429 })
     const cf = (request as Request & { cf?: { country?: string } }).cf
     const row = await env.DB.prepare(
-      'INSERT INTO reports (user_id, address, screen, kinds, text, facts, user_agent, country, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
+      'INSERT INTO reports (user_id, address, screen, kinds, text, facts, user_agent, country, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id',
     )
       .bind(user?.id ?? null, address, screen, JSON.stringify(kinds), text, JSON.stringify(body.facts), request.headers.get('User-Agent')?.slice(0, 500) ?? null, cf?.country ?? null, Date.now())
       .first<{ id: number }>()
@@ -77,7 +77,7 @@ export async function handleReports(request: Request, env: AdminEnv, user: User 
     const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER
     const open = url.searchParams.get('open') === '1'
     const { results } = await env.DB.prepare(
-      `SELECT r.id, r.user_id, u.name, r.screen, r.kinds, r.text, r.facts, r.country, r.created, r.is_done FROM reports r LEFT JOIN users u ON u.id = r.user_id
+      `SELECT r.id, r.user_id, u.name, r.screen, r.kinds, r.text, r.facts, r.country, r.created_at, r.is_done FROM reports r LEFT JOIN users u ON u.id = r.user_id
        WHERE r.id < ?1 ${open ? 'AND r.is_done = 0' : ''} ORDER BY r.id DESC LIMIT ?2`,
     )
       .bind(before, REPORTS_PAGE)
