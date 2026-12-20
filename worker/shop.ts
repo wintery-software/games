@@ -23,7 +23,7 @@ export const STOCKED: Record<string, number> = { [HINT_ITEM]: HINT_PRICE }
 const STOCK_MOST = 99
 
 async function ownedBy(env: AuthEnv, id: string) {
-  const { results } = await env.DB.prepare('SELECT item FROM owned WHERE user_id = ? ORDER BY bought').bind(id).all<{ item: string }>()
+  const { results } = await env.DB.prepare('SELECT item FROM owned WHERE user_id = ? ORDER BY bought_at').bind(id).all<{ item: string }>()
   return results.map((r) => r.item)
 }
 
@@ -63,7 +63,7 @@ export async function handleShop(request: Request, env: AuthEnv, user: User): Pr
   // (The chips taken and the item given together, or neither: taken only if there are enough and it is not had.)
   const [taken] = await env.DB.batch([
     env.DB.prepare('UPDATE users SET chips = chips - ? WHERE id = ? AND chips >= ? AND NOT EXISTS (SELECT 1 FROM owned WHERE user_id = ? AND item = ?) RETURNING chips').bind(price, user.id, price, user.id, item),
-    env.DB.prepare('INSERT INTO owned (user_id, item, bought) SELECT ?, ?, ? WHERE changes() > 0').bind(user.id, item, Date.now()),
+    env.DB.prepare('INSERT INTO owned (user_id, item, bought_at) SELECT ?, ?, ? WHERE changes() > 0').bind(user.id, item, Date.now()),
   ])
   const row = (taken.results as { chips: number }[])[0]
   if (!row) {

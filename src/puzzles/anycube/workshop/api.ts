@@ -8,7 +8,7 @@ import type { Draft } from './draft'
  * A level as listed: its name, its maker's, its world, the moves its maker won it in, how often begun and won, its
  * stars' average (null with none) and how many gave them, when published, and whether it is the player's own.
  */
-export type Listed = { id: string; name: string; maker: string; world: number; fewest: number; plays: number; wins: number; stars: number | null; rated: number; created: number; mine: boolean }
+export type Listed = { id: string; name: string; maker: string; world: number; fewest: number; plays: number; wins: number; stars: number | null; rated: number; createdAt: number; mine: boolean }
 
 export type Sort = 'new' | 'plays' | 'rated' | 'mine'
 

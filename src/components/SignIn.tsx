@@ -12,12 +12,13 @@ const SAY: Record<Exclude<Failure, null>, string> = {
   unknown: '此通行密钥未注册',
   failed: '登录失败',
   name: '昵称需为 1 至 12 个字',
+  username: '用户名需以字母开头，3 至 16 位，仅含字母、数字和下划线',
 }
 
 /** The accent, as the site's action buttons. */
 
 export default function SignIn({ open, google, dev, back, onCancel }: { open: boolean; google: boolean; dev: boolean; back: string; onCancel: () => void }) {
-  // The main choices, a new account, or (a local server) by name alone.
+  // The main choices, a new account, or (a local server) by username alone.
   const [mode, setMode] = useState<'main' | 'make' | 'dev'>('main')
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
@@ -62,7 +63,7 @@ export default function SignIn({ open, google, dev, back, onCancel }: { open: bo
             </GlassButton>
           </form>
         ) : mode === 'dev' ? (
-          // A local server: by name alone (worker/auth.ts).
+          // A local server: by username alone (worker/auth.ts).
           <form
             className="flex flex-col gap-3"
             onSubmit={(e) => {
@@ -70,7 +71,7 @@ export default function SignIn({ open, google, dev, back, onCancel }: { open: bo
               void run(() => signInAsDev(name))
             }}
           >
-            <GlassInput size="lg" className="w-full" placeholder="昵称" maxLength={12} autoComplete="nickname" autoFocus value={name} onValueChange={(v) => setName(String(v ?? ''))} clearLabel="清除" />
+            <GlassInput size="lg" className="w-full" placeholder="用户名" maxLength={16} autoComplete="username" autoFocus value={name} onValueChange={(v) => setName(String(v ?? ''))} clearLabel="清除" />
             <GlassButton size="lg" material="tinted" type="submit" className={`w-full ${ACCENT}`} disabled={busy || !name.trim()}>
               登录
             </GlassButton>
