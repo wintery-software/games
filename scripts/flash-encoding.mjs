@@ -63,10 +63,14 @@ const colourEnd = (b, at) => {
   return r.end()
 }
 
-/** The game's text turned to UTF-8. */
-function texter(encoding) {
+/** The game's text turned to UTF-8, each piece of it that is not plain ASCII told to `onForeign`. */
+function texter(encoding, onForeign = () => {}) {
   const decoder = new TextDecoder(encoding)
-  const turn = (raw) => Buffer.from(decoder.decode(raw), 'utf8')
+  const turn = (raw) => {
+    const text = decoder.decode(raw)
+    if (raw.some((x) => x >= 0x80)) onForeign(text)
+    return Buffer.from(text, 'utf8')
+  }
   return {
     turn,
     /** The text ending in a zero byte at `at`, turned and with its zero; and where it ended. */
@@ -424,14 +428,30 @@ function editText(b, text) {
   return Buffer.concat([...out, b.subarray(at)])
 }
 
-/** The game `swf`, its text read in `encoding` (GBK…) and remade in UTF-8, as version 6: as it was, if it is version 6 or later. */
-export function utf8Of(swf, encoding) {
+/** The game `swf`'s tags remade, its text read in `encoding` and written in UTF-8; or nothing, if it is version 6 or later. */
+function remake(swf, encoding, onForeign) {
   const kind = swf.subarray(0, 3).toString()
   if (kind !== 'FWS' && kind !== 'CWS') throw new Error(`not a SWF this reads (${kind})`)
   const version = swf[3]
-  if (version >= UTF8_VERSION) return swf
+  if (version >= UTF8_VERSION) return null
   const body = kind === 'CWS' ? inflateSync(swf.subarray(8)) : swf.subarray(8)
   const header = rectEnd(body, 0) + 4
-  const made = Buffer.concat([body.subarray(0, header), tags(body, header, version, texter(encoding))])
+  return Buffer.concat([body.subarray(0, header), tags(body, header, version, texter(encoding, onForeign))])
+}
+
+/** The game `swf`, its text read in `encoding` (GBK…) and remade in UTF-8, as version 6: as it was, if it is version 6 or later. */
+export function utf8Of(swf, encoding) {
+  const made = remake(swf, encoding)
+  if (!made) return swf
   return Buffer.concat([Buffer.from('CWS'), Buffer.from([UTF8_VERSION]), u32(8 + made.length), deflateSync(made)])
+}
+
+/**
+ * The text in a game of version 5 or earlier that is not plain ASCII (read as `encoding`): such a game needs its
+ * encoding listed, or Ruffle shows that text garbled. None for a game of version 6 or later, whose text is UTF-8.
+ */
+export function foreignTextOf(swf, encoding = 'gbk') {
+  const found = new Set()
+  remake(swf, encoding, (text) => found.add(text))
+  return [...found]
 }
