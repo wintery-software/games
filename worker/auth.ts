@@ -109,9 +109,6 @@ const USERNAME = /^[a-z][a-z0-9_]{2,15}$/
 /** How long after choosing a username the account may choose another (its first, given at the start, is no choice). */
 const USERNAME_DAYS = 30
 
-/** Usernames no player may take, so none passes for the site or its admins (a local server's dev sign-in may: admin.ts). */
-const USERNAME_RESERVED = /^(root$|admin|wintery)/
-
 /** A username as given, in lowercase; null if it will not do. */
 export function cleanUsername(raw: unknown) {
   const username = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
@@ -200,7 +197,6 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     if (!user) return bad('signed out', 401)
     const username = cleanUsername(((await request.json().catch(() => ({}))) as { username?: unknown }).username)
     if (!username) return bad('username')
-    if (USERNAME_RESERVED.test(username)) return bad('taken', 409)
     // One statement: the unique column, not a look first, keeps two accounts from taking the same one, and the time
     // in it keeps a second change within USERNAME_DAYS out.
     let done
