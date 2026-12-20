@@ -81,6 +81,18 @@ describe('the Flash games', () => {
     }
   })
 
+  // Ruffle hears no key of the number pad, which 闪客快打2 played with by default (0 to 3): its SWF sets Z, X, C and V
+  // in their place, as games.json lists them.
+  test('闪客快打2 is played with Z, X, C and V, not the number pad', () => {
+    const swf = readFileSync(new URL('../public/flash/crazy-flasher-2.swf', import.meta.url))
+    const body = inflateSync(swf.subarray(8))
+    const sets = (name: string, keyCode: number) => body.includes(Buffer.concat([Buffer.from(`_root:${name}\0`), Buffer.from([7, keyCode, 0, 0, 0])]))
+    for (const [name, numpad, letter] of [['gunkey', 96, 86], ['hitkey', 97, 90], ['jumpkey', 98, 88], ['bloodkey', 99, 67]] as const) {
+      expect(sets(name, numpad), name).toBe(false)
+      expect(sets(name, letter), name).toBe(true)
+    }
+  })
+
   // A game of version 5 or earlier keeps its text in the encoding it was made in, which Ruffle reads as Western:
   // one with any text that is not plain ASCII lists its encoding (GBK, for the Chinese ones), and is remade in UTF-8.
   test('a game of version 5 or earlier with text that is not plain ASCII lists its encoding', () => {

@@ -51,24 +51,38 @@
       }
     },
     {
+      "id": "crazy-flasher-1",
+      "name": "闪客快打",
+      "aliases": ["闪客快打1", "Crazy Flasher", "CF1"],
+      "tags": ["动作", "格斗"],
+      "series": "crazy-flasher",
+      "encoding": "gbk",
+      "width": 400,
+      "height": 300,
+      "stick": { "ways": 8 },
+      "buttons": "row",
+      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyR": "attack", "KeyE": "skill" }
+    },
+    {
       "id": "crazy-flasher-2",
       "name": "闪客快打2",
       "aliases": ["Crazy Flasher 2", "CF2"],
       "tags": ["动作", "格斗"],
       "series": "crazy-flasher",
+      "keyChange": [734, 735, 736, 737, 738, 739, 740, 741],
       "width": 600,
       "height": 350,
       "stick": { "ways": 8 },
       "buttons": "arc",
-      "keys": { "KeyW": "up", "KeyD": "right", "KeyS": "down", "KeyA": "left", "KeyB": "attack", "KeyN": "jump", "Space": "fire", "KeyM": "skill" }
+      "keys": { "ArrowUp": "up", "ArrowRight": "right", "ArrowDown": "down", "ArrowLeft": "left", "KeyZ": "attack", "KeyX": "jump", "KeyV": "fire", "KeyC": "skill" }
     },
     {
       "id": "crazy-flasher-3",
       "name": "闪客快打3",
-      "aliases": ["Crazy Flasher 3", "The King of Death Match", "CF3"],
+      "aliases": ["Crazy Flasher 3", "拼命之王", "The King of Death Match", "CF3"],
       "tags": ["动作", "格斗"],
       "series": "crazy-flasher",
-      "keyChange": [1441, 1442, 1443, 1444, 1445, 1446, 1447, 1448],
+      "keyChange": [1437, 1438, 1439, 1440, 1441, 1442, 1443, 1444],
       "width": 600,
       "height": 350,
       "stick": { "ways": 8 },
@@ -78,7 +92,7 @@
     {
       "id": "crazy-flasher-4",
       "name": "闪客快打4",
-      "aliases": ["Crazy Flasher 4", "Bullets Rain", "CF4"],
+      "aliases": ["Crazy Flasher 4", "枪林弹雨", "Bullets Rain", "CF4"],
       "tags": ["动作", "射击"],
       "series": "crazy-flasher",
       "width": 480,
@@ -106,11 +120,22 @@
       "tags": ["动作", "格斗"],
       "encoding": "gbk",
       "series": "xiao-xiao",
-      "encoding": "gbk",
       "width": 420,
       "height": 250,
       "buttons": "row",
       "keys": { "Space": "confirm" }
+    },
+    {
+      "id": "xiao-xiao-4",
+      "name": "小小特警",
+      "aliases": ["小小作品4", "小小4号", "Xiao Xiao 4"],
+      "tags": ["射击"],
+      "series": "xiao-xiao",
+      "encoding": "gbk",
+      "width": 500,
+      "height": 375,
+      "buttons": "row",
+      "keys": { "Space": "reload" }
     },
     {
       "id": "xiao-xiao-9",
