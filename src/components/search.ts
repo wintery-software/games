@@ -1,7 +1,7 @@
 import { match, pinyin } from 'pinyin-pro'
 
 import type { Art } from '@/components/art'
-import { GAMES as FLASH_GAMES, hrefOf } from '@/flash/games'
+import { GAMES as FLASH_GAMES, hrefOf, SERIES as FLASH_SERIES, seriesHrefOf } from '@/flash/games'
 import { ANYCUBE, MIRAGE } from '@/puzzles/anycube/courses'
 import { isAllPassed } from '@/puzzles/anycube/levels'
 
@@ -45,6 +45,8 @@ export type Listing = {
 
 const EIGHT_BALL = ['八球', '中八', '黑八', '8球', 'Chinese eight-ball', 'eight ball', '8 ball', 'pool']
 const ANYCUBE_WORDS = ['魔方', '方块', '世界线', 'cube']
+/** The Flash series' other names, by their id (flash/games.json). */
+const SERIES_ALIASES: Record<string, string[]> = { 'crazy-flasher': ['Crazy Flasher', '闪客'], 'xiao-xiao': ['小小', '小小系列', 'Xiao Xiao', '火柴人'] }
 
 /** Every game, in the order the menus list them. */
 export const LISTINGS: Listing[] = [
@@ -60,9 +62,21 @@ export const LISTINGS: Listing[] = [
   { href: '/puzzles/anycube/random/', name: '随机世界线', note: ANYCUBE.name, room: 'puzzles', art: 'puzzles', aliases: ['random', '随机', '种子', 'seed'], tags: ['益智', '3D', '单人'] },
   { href: '/puzzles/anycube/mirage/', name: MIRAGE.name, room: 'puzzles', art: 'anycube', aliases: ['Mirage', ...ANYCUBE_WORDS], tags: ['益智', '3D', '单人', '关卡'], isLocked: () => !isAllPassed(ANYCUBE) },
   { href: '/puzzles/anycube/workshop/', name: '创意工坊', note: ANYCUBE.name, room: 'puzzles', art: 'anycube', aliases: ['workshop', '工坊', '关卡编辑器', '编辑器', 'editor'], tags: ['益智', '3D', '关卡', '玩家关卡'] },
-  ...FLASH_GAMES.map(
-    (g): Listing => ({ href: hrefOf(g), name: g.name, room: 'flash', art: `flash/${g.id}`, aliases: g.aliases, tags: [...g.tags, '单人', ...(g.save ? ['关卡'] : [])] }),
-  ),
+  // A game of a series says so (where its name does not), and is found by the series' name too; the series' own
+  // menus are found as well.
+  ...FLASH_GAMES.map((g): Listing => {
+    const series = FLASH_SERIES.find((s) => s.id === g.series)?.name
+    return {
+      href: hrefOf(g),
+      name: g.name,
+      note: series && !g.name.includes(series) ? series : undefined,
+      room: 'flash',
+      art: `flash/${g.id}`,
+      aliases: series ? [...g.aliases, series] : g.aliases,
+      tags: [...g.tags, '单人', ...(g.save ? ['关卡'] : [])],
+    }
+  }),
+  ...FLASH_SERIES.map((s): Listing => ({ href: seriesHrefOf(s), name: s.name, note: '系列', room: 'flash', art: `flash/${s.id}`, aliases: SERIES_ALIASES[s.id] ?? [], tags: ['系列'] })),
 ]
 
 // ---- Text, as it is compared
