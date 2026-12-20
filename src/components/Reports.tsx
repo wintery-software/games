@@ -1,19 +1,19 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import { askToSignIn, useAccount } from '@/components/account'
 import { SCREENS } from '@/components/nav'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { REPORT_KINDS, type ReportRead } from '@/shared/report'
+import { REPORT_KINDS, REPORTS_PAGE, type ReportRead } from '@/shared/report'
 
 // The reports of problems players met in the games (遇到问题, ReportProblem.tsx; worker/reports.ts), newest first,
-// for the readers alone: each with the player's words and kinds, a line on the device and how smoothly it drew,
+// on the admin screen (Admin.tsx): each with the player's words and kinds, a line on the device and how smoothly it drew,
 // where in the game they were, and all the page sent, to open. Each may be marked dealt with.
 
 type Shown = 'open' | 'all'
-type State = { reports: ReportRead[]; isMore: boolean } | 'signedOut' | 'notReader' | 'failed' | null
+type State = { reports: ReportRead[]; isMore: boolean } | 'failed' | null
+
 
 const when = (ms: number) => new Date(ms).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
@@ -97,8 +97,8 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
   )
 }
 
+/** The reports, newest first, those not dealt with yet or all, REPORTS_PAGE at a time (worker/reports.ts). */
 export default function Reports() {
-  const { user } = useAccount()
   const [shown, setShown] = useState<Shown>('open')
   const [state, setState] = useState<State>(null)
   const [busy, setBusy] = useState(false)
@@ -108,11 +108,9 @@ export default function Reports() {
       setBusy(true)
       try {
         const res = await fetch(`/api/reports?${shown === 'open' ? 'open=1&' : ''}${before ? `before=${before}` : ''}`, { cache: 'no-store' })
-        if (res.status === 401) return setState('signedOut')
-        if (res.status === 403) return setState('notReader')
         if (!res.ok) return setState('failed')
         const { reports } = (await res.json()) as { reports: ReportRead[] }
-        setState((s) => ({ reports: [...(before && s && typeof s === 'object' ? s.reports : []), ...reports], isMore: reports.length > 0 && reports.length % 50 === 0 }))
+        setState((s) => ({ reports: [...(before && s && typeof s === 'object' ? s.reports : []), ...reports], isMore: reports.length === REPORTS_PAGE }))
       } catch {
         setState('failed')
       } finally {
@@ -122,9 +120,8 @@ export default function Reports() {
     [shown],
   )
   useEffect(() => {
-    if (user === undefined) return
     void load()
-  }, [load, user])
+  }, [load])
 
   const done = async (r: ReportRead, isDone: boolean) => {
     const res = await fetch(`/api/reports/${r.id}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ isDone }) })
@@ -134,42 +131,28 @@ export default function Reports() {
 
   const list = state && typeof state === 'object' ? state : null
   return (
-    <div className="shadcn dark absolute inset-x-0 top-(--bar) bottom-0 overflow-y-auto overscroll-contain bg-background text-foreground">
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 px-[max(3vw,16px)] pt-6 pb-[max(24px,env(safe-area-inset-bottom))] landscape-phone:pl-[max(3vw,16px,env(safe-area-inset-left))]">
-        <Tabs value={shown} onValueChange={(v) => setShown(v as Shown)}>
-          <TabsList>
-            <TabsTrigger value="open">未处理</TabsTrigger>
-            <TabsTrigger value="all">全部</TabsTrigger>
-          </TabsList>
-        </Tabs>
-        {state === 'signedOut' && (
-          <div className="flex flex-col items-start gap-3">
-            <p className="text-muted-foreground">请先登录</p>
-            <Button onClick={() => askToSignIn('/reports/', () => void load())}>登录</Button>
-          </div>
-        )}
-        {/* (Its id, to be named in REPORT_READERS: worker/reports.ts.) */}
-        {state === 'notReader' && (
-          <p className="text-muted-foreground">
-            此账号无权查看反馈（账号 ID：<span className="font-mono">{user?.id}</span>）
-          </p>
-        )}
-        {state === 'failed' && (
-          <div className="flex flex-col items-start gap-3">
-            <p className="text-muted-foreground">加载失败</p>
-            <Button variant="outline" onClick={() => void load()}>
-              重试
-            </Button>
-          </div>
-        )}
-        {list && list.reports.length === 0 && <p className="text-muted-foreground">{shown === 'open' ? '没有未处理的反馈' : '暂无反馈'}</p>}
-        {list?.reports.map((r) => <ReportCard key={r.id} report={r} onDone={(isDone) => done(r, isDone)} />)}
-        {list?.isMore && (
-          <Button variant="outline" disabled={busy} onClick={() => void load(list.reports[list.reports.length - 1].id)}>
-            加载更多
+    <div className="flex flex-col gap-4">
+      <Tabs value={shown} onValueChange={(v) => setShown(v as Shown)}>
+        <TabsList>
+          <TabsTrigger value="open">未处理</TabsTrigger>
+          <TabsTrigger value="all">全部</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {state === 'failed' && (
+        <div className="flex flex-col items-start gap-3">
+          <p className="text-muted-foreground">加载失败</p>
+          <Button variant="outline" onClick={() => void load()}>
+            重试
           </Button>
-        )}
-      </div>
+        </div>
+      )}
+      {list && list.reports.length === 0 && <p className="text-muted-foreground">{shown === 'open' ? '没有未处理的反馈' : '暂无反馈'}</p>}
+      {list?.reports.map((r) => <ReportCard key={r.id} report={r} onDone={(isDone) => done(r, isDone)} />)}
+      {list?.isMore && (
+        <Button variant="outline" disabled={busy} onClick={() => void load(list.reports[list.reports.length - 1].id)}>
+          加载更多
+        </Button>
+      )}
     </div>
   )
 }

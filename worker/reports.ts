@@ -1,23 +1,17 @@
 // What players report of a problem met in a game (遇到问题, GameBase; src/shared/report.ts), and the reports screen
-// that reads them (Reports.tsx). Anyone may send one, signed in or not; only a reader may read them: an account
-// named in REPORT_READERS (a secret: `npx wrangler secret put REPORT_READERS`), or anyone signed in on a local server (DEV_ORIGINS).
+// that reads them (the admin screen's, Reports.tsx). Anyone may send one, signed in or not; only an admin may read
+// them (admin.ts).
 //
 //   POST /api/reports              { screen, kinds, text, facts }: kept: { id }; 400 if it says nothing or is too
 //                                  big, 429 past REPORTS_A_DAY_MAX in a day
-//   GET  /api/reports?open=1&before=ID   { reports: ReportRead[] }, newest first, PAGE at a time (open: those not
-//                                  dealt with yet); 403 for anyone but a reader
-//   POST /api/reports/:id          { isDone }: { ok }; 403 for anyone but a reader
+//   GET  /api/reports?open=1&before=ID   { reports: ReportRead[] }, newest first, REPORTS_PAGE at a time (open: those not
+//                                  dealt with yet); 403 for anyone but an admin
+//   POST /api/reports/:id          { isDone }: { ok }; 403 for anyone but an admin
 
-import { kindsOf, REPORT_BYTES_MAX, REPORTS_A_DAY_MAX, textOf, type ReportFacts, type ReportRead } from '../src/shared/report'
+import { kindsOf, REPORT_BYTES_MAX, REPORTS_PAGE, REPORTS_A_DAY_MAX, textOf, type ReportFacts, type ReportRead } from '../src/shared/report'
+import { isAdmin } from './admin'
 import { sha256, type AuthEnv, type User } from './auth'
 
-export interface ReportsEnv extends AuthEnv {
-  /** The accounts that may read the reports, by id, comma-separated. */
-  REPORT_READERS?: string
-}
-
-/** Reports in a page of the list. */
-const PAGE = 50
 const DAY_MS = 86_400_000
 
 type Row = {
@@ -33,9 +27,6 @@ type Row = {
   is_done: number
 }
 
-export const canReadReports = (env: ReportsEnv, user: User | null) =>
-  !!user && (!!env.DEV_ORIGINS || (env.REPORT_READERS ?? '').split(',').some((id) => id.trim() === user.id))
-
 const read = (r: Row): ReportRead => ({
   id: r.id,
   user: r.user_id ? { id: r.user_id, name: r.name ?? '' } : null,
@@ -49,7 +40,7 @@ const read = (r: Row): ReportRead => ({
 })
 
 /** The reports' answer to `request`, or null if it is not theirs. `user`: who sends it, null signed out. */
-export async function handleReports(request: Request, env: ReportsEnv, user: User | null): Promise<Response | null> {
+export async function handleReports(request: Request, env: AuthEnv, user: User | null): Promise<Response | null> {
   const url = new URL(request.url)
   const path = url.pathname.match(/^\/api\/reports(?:\/(\d+))?$/)
   if (!path) return null
@@ -81,7 +72,7 @@ export async function handleReports(request: Request, env: ReportsEnv, user: Use
       .first<{ id: number }>()
     return Response.json({ id: row!.id })
   }
-  if (!canReadReports(env, user)) return Response.json({ error: 'reader' }, { status: user ? 403 : 401 })
+  if (!(await isAdmin(env, user))) return Response.json({ error: 'admin' }, { status: user ? 403 : 401 })
   if (id === null && request.method === 'GET') {
     const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER
     const open = url.searchParams.get('open') === '1'
@@ -89,7 +80,7 @@ export async function handleReports(request: Request, env: ReportsEnv, user: Use
       `SELECT r.id, r.user_id, u.name, r.screen, r.kinds, r.text, r.facts, r.country, r.created, r.is_done FROM reports r LEFT JOIN users u ON u.id = r.user_id
        WHERE r.id < ?1 ${open ? 'AND r.is_done = 0' : ''} ORDER BY r.id DESC LIMIT ?2`,
     )
-      .bind(before, PAGE)
+      .bind(before, REPORTS_PAGE)
       .all<Row>()
     return Response.json({ reports: results.map(read) })
   }
