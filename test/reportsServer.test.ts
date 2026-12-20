@@ -86,9 +86,14 @@ describe('reports', () => {
     expect((await call(player, 'POST', '', { screen: '/x/', kinds: ['lag'], text: '', facts })).status).toBe(200)
   })
 
-  test('on a local server anyone signed in reads them', async () => {
+  test('on a local server the rank is the name: root, admin…, or a player; the admins table is not asked', async () => {
     env = { ...env, DEV_ORIGINS: 'http://localhost:4321' }
-    expect((await call(player, 'GET')).status).toBe(200)
+    const as = (name: string): User => ({ id: `dev-${name}`, name, chips: 0, claims: 0 })
+    expect((await call(as('root'), 'GET')).status).toBe(200)
+    expect((await call(as('admin2'), 'GET')).status).toBe(200)
+    expect((await call(as('Admin'), 'GET')).status).toBe(200)
+    expect((await call(as('tester'), 'GET')).status).toBe(403)
+    expect((await call(reader, 'GET')).status).toBe(403)
   })
 })
 
@@ -120,6 +125,18 @@ describe('admins', () => {
     // Removing the super admin from the table changes nothing: it is in none.
     expect((await admin(player, 'DELETE', `/admins/${player.id}`)).status).toBe(200)
     expect((await admin(player, 'GET')).json).toMatchObject({ isSuper: true })
+  })
+
+  test('on a local server the ranks are the names, listed, and none is named or removed', async () => {
+    env = { ...env, DEV_ORIGINS: 'http://localhost:4321' }
+    const db = (env as unknown as { DB: ReturnType<typeof d1> }).DB
+    for (const [id, name] of [['r', 'root'], ['a', 'admin1']]) await db.prepare('INSERT INTO users (id, name, created) VALUES (?, ?, 1)').bind(id, name).run()
+    const root: User = { id: 'r', name: 'root', chips: 0, claims: 0 }
+    expect((await admin(root, 'GET')).json).toMatchObject({ isAdmin: true, isSuper: true, isDev: true, superAdmin: { id: 'r' }, admins: [{ id: 'a', name: 'admin1' }] })
+    expect((await admin({ ...root, id: 'a', name: 'admin1' }, 'GET')).json).toMatchObject({ isAdmin: true, isSuper: false })
+    expect((await admin(player, 'GET')).json).toMatchObject({ isAdmin: false })
+    expect((await admin(root, 'POST', '/admins', { id: player.id })).status).toBe(409)
+    expect(((await admin(root, 'GET', '/users?q=admin')).json.users as { isAdmin: boolean }[]).map((u) => u.isAdmin)).toEqual([true])
   })
 
   test('without SUPER_ADMIN_ID there is no super admin, and the admins still read', async () => {
