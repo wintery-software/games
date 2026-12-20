@@ -52,6 +52,8 @@
     {
       "id": "crazy-flasher-2",
       "name": "闪客快打2",
+      "aliases": ["Crazy Flasher 2", "CF2"],
+      "tags": ["动作", "格斗"],
       "series": "crazy-flasher",
       "width": 600,
       "height": 350,
@@ -62,6 +64,8 @@
     {
       "id": "crazy-flasher-3",
       "name": "闪客快打3",
+      "aliases": ["Crazy Flasher 3", "The King of Death Match", "CF3"],
+      "tags": ["动作", "格斗"],
       "series": "crazy-flasher",
       "width": 600,
       "height": 350,
@@ -72,6 +76,8 @@
     {
       "id": "crazy-flasher-4",
       "name": "闪客快打4",
+      "aliases": ["Crazy Flasher 4", "Bullets Rain", "CF4"],
+      "tags": ["动作", "射击"],
       "series": "crazy-flasher",
       "width": 480,
       "height": 480,
@@ -82,6 +88,8 @@
     {
       "id": "crazy-flasher-5",
       "name": "闪客快打5",
+      "aliases": ["Crazy Flasher 5", "闪客快打五之超级英雄", "To Be a Super Hero", "CF5"],
+      "tags": ["动作", "射击", "格斗"],
       "series": "crazy-flasher",
       "width": 600,
       "height": 350,
@@ -92,6 +100,8 @@
     {
       "id": "xiao-xiao-2",
       "name": "过关斩将",
+      "aliases": ["小小作品2", "小小2号", "Xiao Xiao 2"],
+      "tags": ["动作", "格斗"],
       "series": "xiao-xiao",
       "width": 420,
       "height": 250,
@@ -101,6 +111,8 @@
     {
       "id": "xiao-xiao-9",
       "name": "过关斩将 II",
+      "aliases": ["小小作品9", "小小9号", "Xiao Xiao 9", "Fight Man"],
+      "tags": ["动作", "格斗"],
       "series": "xiao-xiao",
       "width": 500,
       "height": 300,
@@ -111,6 +123,8 @@
     {
       "id": "xiao-xiao-6",
       "name": "小小作品6",
+      "aliases": ["小小6号", "Xiao Xiao 6"],
+      "tags": ["动作", "格斗"],
       "series": "xiao-xiao",
       "width": 450,
       "height": 200,
