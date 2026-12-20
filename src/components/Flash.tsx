@@ -22,7 +22,7 @@ import {
 import { gameOf, KEYS, parentOf, shellOf, swfOf, type Game } from '@/flash/games'
 import { loadRuffle, type RuffleElement } from '@/flash/ruffle'
 import { useKeyChange } from '@/flash/keyChange'
-import { useFlashSave } from '@/flash/save'
+import { placeIn, useFlashSave } from '@/flash/save'
 import { useFlashSound } from '@/flash/sound'
 import { ROOT, shellIn } from '@/flash/shell'
 import { sceneReady } from '@/layouts/curtain'
@@ -163,6 +163,7 @@ function Flash({ game }: { game: Game }) {
     <GameBase
       inGame={{ quit: () => go(parentOf(game)), away: false }}
       music={!!game.music}
+      report={{ kinds: game.save ? ['progress'] : [], about: () => placeIn(game, player, save.progress) }}
       bottomLeft={pad.bottomLeft}
       bottomRight={pad.bottomRight}
       menu={

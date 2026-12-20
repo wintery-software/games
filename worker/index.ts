@@ -8,20 +8,25 @@
 //   GET  /api/<game>/:code       answers { back }: whether this player should go back in
 //
 // The player is the one signed in (the cookie).
+//
+// And the reports of a problem met in a game (worker/reports.ts), and the admin screen's own requests
+// (worker/admin.ts).
 
 import { isCode, newCode } from '../src/shared/codes'
-import { handleAuth, userOf, type AuthEnv } from './auth'
+import { handleAdmin, type AdminEnv } from './admin'
+import { handleAuth, userOf } from './auth'
 import { EightBallRoom } from './billiards'
 import { BlackjackTable } from './blackjack'
 import { DoudizhuTable } from './doudizhu'
 import { GandengyanTable } from './gandengyan'
 import { changeChips, chipsChange, devChips, gandengyanClassicTable } from './seats'
+import { handleReports } from './reports'
 import { handleShop } from './shop'
 import { handleWorkshop } from './workshop'
 
 export { EightBallRoom, BlackjackTable, DoudizhuTable, GandengyanTable }
 
-interface Env extends AuthEnv {
+interface Env extends AdminEnv {
   ASSETS: Fetcher
   EIGHT_BALL_ROOMS: DurableObjectNamespace<EightBallRoom>
   BLACKJACK_TABLES: DurableObjectNamespace<BlackjackTable>
@@ -54,7 +59,7 @@ export default {
       if (!env.DEV_SETTINGS_SERVER) return new Response('Not found', { status: 404 })
       return fetch(new Request(env.DEV_SETTINGS_SERVER + url.pathname, request))
     }
-    // Every room and table is for players signed in.
+    // Everything here is for players signed in.
     const user = await userOf(request, env)
     if (!user) return new Response('Signed out', { status: 401 })
     /** The request on to a room or table, saying who it is from (set here only: the objects are reached through this Worker alone). */
@@ -64,6 +69,11 @@ export default {
       r.headers.set('X-User-Name', encodeURIComponent(user.name))
       return r
     }
+    // The reports of a problem (reports.ts) and the admin screen (admin.ts).
+    const reports = await handleReports(request, env, user)
+    if (reports) return reports
+    const admin = await handleAdmin(request, env, user)
+    if (admin) return admin
     // What is bought with chips (shop.ts).
     const shop = await handleShop(request, env, user)
     if (shop) return shop

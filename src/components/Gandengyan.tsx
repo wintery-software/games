@@ -850,7 +850,7 @@ export default function Gandengyan({ isClassic = false }: { isClassic?: boolean 
   }
 
   return (
-    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : far} room={code && !refusal ? { code, link: `${location.origin}${page}?table=${code}`, icon: sizeShown || rules.length > 0 || times !== null } : null} top={refusal ? undefined : (topForms ?? sizeForms)} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={sideways ? 0 : handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
+    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : far} room={code && !refusal ? { code, link: `${location.origin}${page}?table=${code}`, icon: sizeShown || rules.length > 0 || times !== null } : null} top={refusal ? undefined : (topForms ?? sizeForms)} bottomLeft={refusal ? undefined : autoForms} bottom={refusal ? undefined : statusForms} footLift={sideways ? 0 : handHeight + 10} footAlign="end" inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null} report={{ kinds: ['connection'], about: () => ({ table: code, seat, isConnected: up, phase: info?.phase ?? null, players: info?.players.filter(Boolean).length ?? 0 }) }}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <GandengyanStage
           ref={stage}

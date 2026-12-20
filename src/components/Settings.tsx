@@ -1,9 +1,10 @@
-import { useContext, useState, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 
 import { askToSignIn, signOut, useAccount } from '@/components/account'
 import { Front } from '@/components/Bar'
 import { GlassButton, GlassSelect, Switch } from '@/components/kit'
 import { useGlass } from '@/components/look'
+import { go } from '@/components/nav'
 import { Button } from '@/components/ui/button'
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLegend, FieldSeparator, FieldSet } from '@/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -15,7 +16,7 @@ import { useSettings } from '@/components/useSettings'
 import type { Look } from '@/shared/settings'
 
 // The settings screen, from the button at the end of every menu's bar (Bar.tsx): the look of the controls, the
-// sound, and the account. The games' own menus keep the sound and the account too (GameBase.tsx), for use
+// sound, and the account (and to an admin, the way to the admin screen, Admin.tsx). The games' own menus keep the sound and the account too (GameBase.tsx), for use
 // without leaving the game. In the plain look it is a form laid out as shadcn/ui lays one out (its Field), not the
 // glass's rows drawn plain.
 
@@ -35,6 +36,25 @@ function Row({ name, label, children }: { name: ReactNode; label?: boolean; chil
       <span className="flex shrink-0 items-center gap-2">{children}</span>
     </Box>
   )
+}
+
+/** Whether the account signed in is an admin (worker/admin.ts): asked when it signs in. */
+function useIsAdmin() {
+  const id = useAccount().user?.id
+  const [isAdmin, setAdmin] = useState(false)
+  useEffect(() => {
+    setAdmin(false)
+    if (!id) return
+    let live = true
+    void fetch('/api/admin', { cache: 'no-store' })
+      .then((r) => (r.ok ? (r.json() as Promise<{ isAdmin: boolean }>) : null))
+      .then((me) => live && setAdmin(!!me?.isAdmin))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [id])
+  return isAdmin
 }
 
 const LOOK_ITEMS = (['plain', 'glass'] as const).map((l) => ({ value: l, label: LOOK_NAME[l] }))
@@ -57,6 +77,7 @@ export default function Settings() {
 function PlainSettings({ onRename }: { onRename: () => void }) {
   const [settings, change] = useSettings()
   const { user } = useAccount()
+  const isAdmin = useIsAdmin()
   return (
     <div className="flex h-dvh flex-col bg-background">
       <div aria-hidden className="h-(--bar) shrink-0" />
@@ -122,6 +143,16 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
                       修改
                     </Button>
                   </Field>
+                  {isAdmin && (
+                    <Field orientation="horizontal">
+                      <FieldContent>
+                        <FieldLabel>管理后台</FieldLabel>
+                      </FieldContent>
+                      <Button variant="outline" data-nav onClick={() => go('/admin/')}>
+                        打开
+                      </Button>
+                    </Field>
+                  )}
                   <Field orientation="horizontal">
                     <Button variant="outline" data-nav onClick={() => void signOut()}>
                       退出登录
@@ -140,6 +171,7 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
 function GlassSettings({ onRename }: { onRename: () => void }) {
   const [settings, change] = useSettings()
   const { user } = useAccount()
+  const isAdmin = useIsAdmin()
   return (
     <div className="relative isolate flex h-dvh flex-col overflow-hidden">
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[#040303]/70" />
@@ -183,6 +215,13 @@ function GlassSettings({ onRename }: { onRename: () => void }) {
                     修改
                   </GlassButton>
                 </Row>
+                {isAdmin && (
+                  <Row name="管理后台">
+                    <GlassButton size="lg" data-nav onClick={() => go('/admin/')}>
+                      打开
+                    </GlassButton>
+                  </Row>
+                )}
               </Group>
               <GlassButton size="lg" data-nav className="w-full" onClick={() => void signOut()}>
                 退出登录

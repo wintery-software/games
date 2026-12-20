@@ -8,6 +8,8 @@ import DevPanel from '@/components/DevPanel'
 import { GlassButton, followGlass, GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger, GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuItem, GlassMenuLabel, GlassMenuSeparator, GlassMenuTrigger, GlassToast, GlassToaster, GlassToastTitle } from '@/components/kit'
 import { useLandscapePhone, useNarrow } from '@/components/layout'
 import Rename from '@/components/Rename'
+import ReportProblem, { type ReportPlace, screenFacts } from '@/components/ReportProblem'
+import { watchGame } from '@/components/reportFacts'
 import { go, SCREENS, screenOf } from '@/components/nav'
 import { share } from '@/components/share'
 import { useCoarse } from '@/components/useCoarse'
@@ -56,7 +58,8 @@ export type InGame = { quit: () => void; away: boolean }
  * In the top bar, the same in every game: the way back (the bar's own with nothing in progress, `inGame`
  * null; else a menu to quit the game, or to step away from it); at the end the room's code to share (`room`, while others may still join),
  * then the settings menu: the player's settings every game shares (`music` for a game that has music),
- * then the game's own items (`menu`). `onCover` hears a menu open over the game, and close.
+ * then the game's own items (`menu`), then 遇到问题, a report of a problem met in the game (ReportProblem.tsx), sent
+ * with what the page knows then and what the game adds (`report`), and last the account. `onCover` hears a menu open over the game, and close.
  *
  * The game's own things go in six places (Places), each in both its forms: in the top bar after the way back
  * (`topLeft`), in its middle (`top`), and before the room's code and the settings (`topRight`); in the bar at
@@ -81,6 +84,7 @@ export default function GameBase({
   footLift = 0,
   footAlign = 'center',
   inGame,
+  report,
   onCover,
   children,
 }: {
@@ -93,6 +97,7 @@ export default function GameBase({
   footAlign?: 'center' | 'end'
   /** Always given, so no game forgets it: null with nothing in progress. */
   inGame: InGame | null
+  report?: ReportPlace
   onCover?: (open: boolean) => void
   children: ReactNode
 } & Places) {
@@ -101,6 +106,8 @@ export default function GameBase({
   const form = (f?: Forms) => (f ? (sideways ? f.sideways : f.upright) : null)
   // The 3D camera leans with the phone, in every game.
   useTilt(TILT_ENABLED && settings.tilt)
+  // How smoothly the game draws, how it is played, and the page's errors, for a report of a problem.
+  useEffect(watchGame, [])
   const [at, setAt] = useState(16)
   // The bar's foot, var(--bar), and the safe area's, read off an element that stands between them: --bar is a
   // calc(), not a number to parse. The toaster stands below the safe area by itself, so it is taken off.
@@ -145,7 +152,12 @@ export default function GameBase({
       <BarEnd>
         {form(topRight)}
         {room && <RoomCode room={room} />}
-        <SettingsMenu music={music} onCover={onCover}>
+        <SettingsMenu
+          music={music}
+          onCover={onCover}
+          report={report}
+          game={() => ({ ...screenFacts(screenOf(location.pathname) ?? location.pathname), room: room?.code ?? null, isInGame: !!inGame, url: location.pathname + location.search, sinceLoadS: Math.round(performance.now() / 1000) })}
+        >
           {menu}
         </SettingsMenu>
       </BarEnd>
@@ -280,12 +292,28 @@ function LeaveMenu({ inGame, onCover }: { inGame: InGame; onCover?: (open: boole
   )
 }
 
-/** The settings menu: the player's settings every game shares, then the game's own (`children`), then the account's. */
-function SettingsMenu({ music, onCover, children }: { music: boolean; onCover?: (open: boolean) => void; children?: ReactNode }) {
+/**
+ * The settings menu: the player's settings every game shares, then the game's own (`children`), then 遇到问题 (only
+ * one signed in may report a problem, worker/reports.ts) and the account's.
+ */
+function SettingsMenu({
+  music,
+  onCover,
+  report,
+  game,
+  children,
+}: {
+  music: boolean
+  onCover?: (open: boolean) => void
+  report?: ReportPlace
+  game: () => Record<string, unknown>
+  children?: ReactNode
+}) {
   const [settings, change] = useSettings()
   const coarse = useCoarse()
   const { user } = useAccount()
   const [renaming, setRenaming] = useState(false)
+  const [reporting, setReporting] = useState(false)
   const sideways = useLandscapePhone()
   return (
     <>
@@ -317,6 +345,10 @@ function SettingsMenu({ music, onCover, children }: { music: boolean; onCover?: 
           {user && (
             <>
               <GlassMenuSeparator />
+              <GlassMenuItem value="report" onSelect={() => setReporting(true)}>
+                遇到问题
+              </GlassMenuItem>
+              <GlassMenuSeparator />
               <GlassMenuGroup>
                 <GlassMenuLabel>{user.name}</GlassMenuLabel>
                 <GlassMenuItem value="rename" onSelect={() => setRenaming(true)}>
@@ -330,6 +362,18 @@ function SettingsMenu({ music, onCover, children }: { music: boolean; onCover?: 
           )}
         </GlassMenuContent>
       </GlassMenu>
+      {user && (
+        <ReportProblem
+          open={reporting}
+          place={report}
+          game={game}
+          onOpen={() => onCover?.(true)}
+          onClose={() => {
+            setReporting(false)
+            onCover?.(false)
+          }}
+        />
+      )}
       {user && (
         <Rename
           open={renaming}

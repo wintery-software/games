@@ -85,7 +85,7 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
   const { name, parent, game = false } = SCREENS[path]
   const c = game ? COLUMN : { header: '', slot: '', name: '', middle: '' }
   // The home screen and the rooms' menus: their search and their settings, at the end.
-  const isMenu = !game && path !== '/settings/' && (path.split('/').filter(Boolean).length <= 1 || !!SCREENS[path]?.isMenu)
+  const isMenu = !game && path !== '/settings/' && path !== '/admin/' && (path.split('/').filter(Boolean).length <= 1 || !!SCREENS[path]?.isMenu)
   const [isSearching, setSearching] = useState(false)
   useEffect(() => {
     if (!isMenu) return setSearching(false)
