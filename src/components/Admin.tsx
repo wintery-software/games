@@ -100,7 +100,8 @@ function Admins({ me, it, onChange }: { me: string; it: Me; onChange: () => Prom
                   <ItemContent>
                     <ItemTitle>{u.name}</ItemTitle>
                     <ItemDescription>
-                      <span className="font-mono">{u.id}</span> · {day(u.created)} 注册
+                      <span className="block font-mono">{u.id}</span>
+                      <span className="block">注册于 {day(u.created)}</span>
                     </ItemDescription>
                   </ItemContent>
                   <ItemActions>
