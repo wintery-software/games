@@ -37,6 +37,9 @@ export type Game = {
   name: string
   /** The series it is one of (games.json `series`), if any. */
   series?: string
+  /** Its other names and its kinds (action, puzzle…), for the site's search (components/search.ts). */
+  aliases: string[]
+  tags: string[]
   /** The size of its stage (px). */
   width: number
   height: number
@@ -73,6 +76,8 @@ type Listed = {
   id: string
   name: string
   series?: string
+  aliases?: string[]
+  tags?: string[]
   width: number
   height: number
   stick?: Partial<Stick>
@@ -84,10 +89,12 @@ type Listed = {
 }
 
 /** A game as games.json writes it (each key and what it does): its pad, the stick's ways then a button for every other key, in order. */
-function gameFrom({ keys, stick, buttons, leastHoldMs, ...g }: Listed): Game {
+function gameFrom({ keys, stick, buttons, leastHoldMs, aliases = [], tags = [], ...g }: Listed): Game {
   const entries = Object.entries(keys)
   return {
     ...g,
+    aliases,
+    tags,
     pad: {
       // A stick only for a game that gives its four ways keys (games.json gives all four or none).
       stick: entries.some(([, a]) => isWay(a)) ? { ...STICK_DEFAULTS, ...stick } : null,
