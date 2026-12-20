@@ -4,21 +4,21 @@
 //   Always an admin, in no table, and nobody can take that away. Only it names and removes the admins.
 // - The admins: the accounts in the admins table. They read the players' reports (reports.ts) and use the screen.
 //
-// On a local server (DEV_ORIGINS) the rank is the dev sign-in's name alone, and the database is not asked: `root` is
+// On a local server (DEV_ORIGINS) the rank is the dev sign-in's username alone, and the database is not asked: `root` is
 // the super admin, a name that begins with `admin` an admin, any other a player. There the admins are not named or
 // removed (409): the list is the accounts so named.
 //
 //   GET    /api/admin              { isAdmin, isSuper, superAdmin: { id, name } | null, admins: Admin[] } (to an admin;
 //                                  to anyone else { isAdmin: false, isSuper: false, superAdmin: null, admins: [] })
-//   GET    /api/admin/users?q=     to the super admin: { users: Found[] }, the accounts whose name holds q, or whose id is q
+//   GET    /api/admin/users?q=     to the super admin: { users: Found[] }, the accounts whose name holds q, or whose id or username is q
 //   POST   /api/admin/admins       { id }: to the super admin, that account made an admin: { ok }; 404 if there is none
 //   DELETE /api/admin/admins/:id   to the super admin, that one an admin no longer: { ok }
-//   (On a local server the last two are 409: the ranks there are the names.)
+//   (On a local server the last two are 409: the ranks there are the usernames.)
 
 import type { AuthEnv, User } from './auth'
 
 export type Admin = { id: string; name: string; addedAt: number }
-export type Found = { id: string; name: string; created: number; isAdmin: boolean; isSuper: boolean }
+export type Found = { id: string; username: string; name: string; createdAt: number; isAdmin: boolean; isSuper: boolean }
 
 /** The most accounts a search finds. */
 const FOUND_MAX = 20
@@ -30,20 +30,20 @@ export interface AdminEnv extends AuthEnv {
 
 const superId = (env: AdminEnv) => env.SUPER_ADMIN_ID?.trim() || null
 
-/** On a local server, the rank a dev sign-in's name gives: `root`, or a name beginning with `admin`. */
-const DEV_SUPER_NAME = 'root'
+/** On a local server, the rank a dev sign-in's username gives: `root`, or a username beginning with `admin`. */
+const DEV_SUPER_USERNAME = 'root'
 const DEV_ADMIN_PREFIX = 'admin'
-const isDevSuper = (name: string) => name === DEV_SUPER_NAME
-const isDevAdmin = (name: string) => isDevSuper(name) || name.toLowerCase().startsWith(DEV_ADMIN_PREFIX)
+const isDevSuper = (username: string) => username === DEV_SUPER_USERNAME
+const isDevAdmin = (username: string) => isDevSuper(username) || username.startsWith(DEV_ADMIN_PREFIX)
 
 export function isSuperAdmin(env: AdminEnv, user: User | null) {
   if (!user) return false
-  return env.DEV_ORIGINS ? isDevSuper(user.name) : user.id === superId(env)
+  return env.DEV_ORIGINS ? isDevSuper(user.username) : user.id === superId(env)
 }
 
 export async function isAdmin(env: AdminEnv, user: User | null) {
   if (!user) return false
-  if (env.DEV_ORIGINS) return isDevAdmin(user.name)
+  if (env.DEV_ORIGINS) return isDevAdmin(user.username)
   if (isSuperAdmin(env, user)) return true
   return !!(await env.DB.prepare('SELECT 1 FROM admins WHERE user_id = ?').bind(user.id).first())
 }
@@ -58,10 +58,10 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
     if (!(await isAdmin(env, user))) return Response.json({ isAdmin: false, isSuper: false, superAdmin: null, admins: [] })
     if (env.DEV_ORIGINS) {
       // (The accounts so named: the dev sign-in's.)
-      const { results } = await env.DB.prepare('SELECT id, name, created AS addedAt FROM users WHERE name = ?1 OR LOWER(name) LIKE ?2 ORDER BY created')
-        .bind(DEV_SUPER_NAME, `${DEV_ADMIN_PREFIX}%`)
-        .all<Admin>()
-      const root = results.find((a) => isDevSuper(a.name))
+      const { results } = await env.DB.prepare('SELECT id, username, name, created_at AS addedAt FROM users WHERE username = ?1 OR username LIKE ?2 ORDER BY created_at')
+        .bind(DEV_SUPER_USERNAME, `${DEV_ADMIN_PREFIX}%`)
+        .all<Admin & { username: string }>()
+      const root = results.find((a) => isDevSuper(a.username))
       return Response.json({ isAdmin: true, isSuper: isSuperAdmin(env, user), isDev: true, superAdmin: root ? { id: root.id, name: root.name } : null, admins: results.filter((a) => a !== root) })
     }
     const sid = superId(env)
@@ -77,15 +77,15 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
     if (!q) return Response.json({ users: [] })
     const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`
     const { results } = await env.DB.prepare(
-      `SELECT u.id, u.name, u.created, EXISTS (SELECT 1 FROM admins a WHERE a.user_id = u.id) AS is_admin FROM users u
-       WHERE u.id = ?1 OR u.name LIKE ?2 ESCAPE '\\' ORDER BY u.created LIMIT ?3`,
+      `SELECT u.id, u.username, u.name, u.created_at, EXISTS (SELECT 1 FROM admins a WHERE a.user_id = u.id) AS is_admin FROM users u
+       WHERE u.id = ?1 OR u.username = LOWER(?1) OR u.name LIKE ?2 ESCAPE '\\' ORDER BY u.created_at LIMIT ?3`,
     )
       .bind(q, like, FOUND_MAX)
-      .all<{ id: string; name: string; created: number; is_admin: number }>()
+      .all<{ id: string; username: string; name: string; created_at: number; is_admin: number }>()
     const sid = superId(env)
-    const rank = (u: { id: string; name: string; is_admin: number }) =>
-      env.DEV_ORIGINS ? { isAdmin: isDevAdmin(u.name), isSuper: isDevSuper(u.name) } : { isAdmin: !!u.is_admin || u.id === sid, isSuper: u.id === sid }
-    return Response.json({ users: results.map((u): Found => ({ id: u.id, name: u.name, created: u.created, ...rank(u) })) })
+    const rank = (u: { id: string; username: string; is_admin: number }) =>
+      env.DEV_ORIGINS ? { isAdmin: isDevAdmin(u.username), isSuper: isDevSuper(u.username) } : { isAdmin: !!u.is_admin || u.id === sid, isSuper: u.id === sid }
+    return Response.json({ users: results.map((u): Found => ({ id: u.id, username: u.username, name: u.name, createdAt: u.created_at, ...rank(u) })) })
   }
   if (part === 'admins' && env.DEV_ORIGINS) return Response.json({ error: 'dev' }, { status: 409 })
   if (part === 'admins' && !id && request.method === 'POST') {

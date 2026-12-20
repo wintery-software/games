@@ -22,7 +22,7 @@ import type { AuthEnv, User } from './auth'
 const MOST_EACH = 200
 
 
-type Row = { id: string; user_id: string; name: string; maker: string; world: number; fewest: number; plays: number; wins: number; stars_sum: number; stars_count: number; created: number; level?: string }
+type Row = { id: string; user_id: string; name: string; maker: string; world: number; fewest: number; plays: number; wins: number; stars_sum: number; stars_count: number; created_at: number; level?: string }
 
 /** The stars' average, to a tenth; null with none given. */
 const average = (sum: number, count: number) => (count ? Math.round((sum / count) * 10) / 10 : null)
@@ -37,11 +37,11 @@ const listed = (r: Row, user: User): Listed => ({
   wins: r.wins,
   stars: average(r.stars_sum, r.stars_count),
   rated: r.stars_count,
-  created: r.created,
+  createdAt: r.created_at,
   mine: r.user_id === user.id,
 })
 
-const COLUMNS = 'w.id, w.user_id, w.name, u.name AS maker, w.world, w.fewest, w.plays, w.wins, w.stars_sum, w.stars_count, w.created'
+const COLUMNS = 'w.id, w.user_id, w.name, u.name AS maker, w.world, w.fewest, w.plays, w.wins, w.stars_sum, w.stars_count, w.created_at'
 
 function newId() {
   const b = crypto.getRandomValues(new Uint8Array(9))
@@ -61,13 +61,13 @@ export async function handleWorkshop(request: Request, env: AuthEnv, user: User)
     const page = Math.max(0, Math.min(1000, Number(url.searchParams.get('page')) || 0))
     const [where, order] =
       sort === 'mine'
-        ? ['WHERE w.user_id = ?1', 'w.created DESC']
+        ? ['WHERE w.user_id = ?1', 'w.created_at DESC']
         : sort === 'plays'
-          ? ['', 'w.plays DESC, w.created DESC']
+          ? ['', 'w.plays DESC, w.created_at DESC']
           : sort === 'rated'
             ? // (The best liked first; of those given none, the newest.)
-              ['', 'w.stars_count = 0, CAST(w.stars_sum AS REAL) / MAX(w.stars_count, 1) DESC, w.stars_count DESC, w.created DESC']
-            : ['', 'w.created DESC']
+              ['', 'w.stars_count = 0, CAST(w.stars_sum AS REAL) / MAX(w.stars_count, 1) DESC, w.stars_count DESC, w.created_at DESC']
+            : ['', 'w.created_at DESC']
     const { results } = await env.DB.prepare(`SELECT ${COLUMNS} FROM workshop_levels w JOIN users u ON u.id = w.user_id ${where} ORDER BY ${order} LIMIT ?2 OFFSET ?3`)
       .bind(user.id, PAGE, page * PAGE)
       .all<Row>()
@@ -86,7 +86,7 @@ export async function handleWorkshop(request: Request, env: AuthEnv, user: User)
     const count = await env.DB.prepare('SELECT COUNT(*) AS n FROM workshop_levels WHERE user_id = ?').bind(user.id).first<{ n: number }>()
     if ((count?.n ?? 0) >= MOST_EACH) return Response.json({ error: 'many' }, { status: 409 })
     const row = await env.DB.prepare(
-      `INSERT INTO workshop_levels (id, user_id, draft_id, name, world, level, fewest, author_moves, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+      `INSERT INTO workshop_levels (id, user_id, draft_id, name, world, level, fewest, author_moves, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT (user_id, draft_id) DO UPDATE SET name = excluded.name, world = excluded.world, level = excluded.level, fewest = excluded.fewest, author_moves = excluded.author_moves
        RETURNING id`,
     )

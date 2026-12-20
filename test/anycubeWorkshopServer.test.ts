@@ -38,14 +38,14 @@ function d1(db: DatabaseSync) {
 }
 
 let env: AuthEnv
-const maker: User = { id: 'u1', name: '甲', chips: 0, claims: 0 }
-const player: User = { id: 'u2', name: '乙', chips: 0, claims: 0 }
+const maker: User = { id: 'u1', username: 'u1', name: '甲', chips: 0, claims: 0 }
+const player: User = { id: 'u2', username: 'u2', name: '乙', chips: 0, claims: 0 }
 
 beforeEach(() => {
   const db = new DatabaseSync(':memory:')
   db.exec('PRAGMA foreign_keys = ON')
   for (const f of readdirSync('migrations').sort()) db.exec(readFileSync(`migrations/${f}`, 'utf8'))
-  for (const u of [maker, player]) db.prepare('INSERT INTO users (id, name, created) VALUES (?, ?, 0)').run(u.id, u.name)
+  for (const u of [maker, player]) db.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, 0)').run(u.id, u.username, u.name)
   env = { DB: d1(db) } as unknown as AuthEnv
 })
 

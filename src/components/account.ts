@@ -5,8 +5,8 @@ import { useSyncExternalStore } from 'react'
 
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 
-/** `claims`: how many times the account has been given chips again (领取; CLAIMS at most). */
-export type User = { id: string; name: string; chips: number; claims: number }
+/** `username`: unique on the site; `name`: shown at the tables. `claims`: how many times the account has been given chips again (领取; CLAIMS at most). */
+export type User = { id: string; username: string; name: string; chips: number; claims: number }
 type State = { user: User | null; google: boolean; dev?: boolean; asking?: Asking | null; isSkipped?: boolean }
 /** A game asked for while signed out: where it is, and what opens it once signed in. */
 type Asking = { href: string; then: () => void }
@@ -86,7 +86,7 @@ const post = (path: string, body: object = {}) =>
   fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, origin: location.origin }) })
 
 /** What went wrong signing in, for the page to say; null when the person cancelled. */
-export type Failure = 'unknown' | 'failed' | 'name' | null
+export type Failure = 'unknown' | 'failed' | 'name' | 'username' | null
 
 function failure(e: unknown): Failure {
   // The system's own sheet, closed or timed out: nothing to say.
@@ -124,11 +124,11 @@ export async function createPasskey(name?: string): Promise<Failure | 'ok'> {
   }
 }
 
-/** On a local server: the account by this name, or a new one (worker/auth.ts). */
-export async function signInAsDev(name: string): Promise<Failure | 'ok'> {
+/** On a local server: the account by this username, or a new one (worker/auth.ts). */
+export async function signInAsDev(username: string): Promise<Failure | 'ok'> {
   try {
-    const res = await post('/api/auth/dev', { name })
-    if (res.status === 400) return 'name'
+    const res = await post('/api/auth/dev', { username })
+    if (res.status === 400) return 'username'
     if (!res.ok) return 'failed'
     set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
     return 'ok'
@@ -147,11 +147,12 @@ export async function signOut() {
   set({ user: null, google: state?.google ?? false })
 }
 
-export async function rename(name: string): Promise<boolean> {
-  const res = await post('/api/me/name', { name })
-  if (!res.ok) return false
+/** The account's name or username changed: 'ok', or why not ('bad': it will not do; 'taken': another account has that username). */
+export async function rename(field: 'name' | 'username', value: string): Promise<'ok' | 'bad' | 'taken'> {
+  const res = await post(`/api/me/${field}`, { [field]: value }).catch(() => null)
+  if (!res?.ok) return res?.status === 409 ? 'taken' : 'bad'
   set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
-  return true
+  return 'ok'
 }
 
 /** The dev panel's answer (worker/seats.ts, DevChips): the account with its chips where they are, and the fewest they may be left with; null for none. */

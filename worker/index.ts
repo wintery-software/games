@@ -80,7 +80,7 @@ export default {
     // anycube's workshop: the levels players publish (workshop.ts).
     const workshop = await handleWorkshop(request, env, user)
     if (workshop) return workshop
-    // The dev panel's chips: on a local server only (DEV_ORIGINS, as its sign-in by name; never set on the site).
+    // The dev panel's chips: on a local server only (DEV_ORIGINS, as its sign-in by username; never set on the site).
     // (GET: where they are now, at a table the seat's, and the fewest they may be left with; seats.ts, DevChips.)
     if (url.pathname === '/api/dev/chips' && (request.method === 'GET' || request.method === 'POST')) {
       if (!env.DEV_ORIGINS) return new Response('Not found', { status: 404 })
