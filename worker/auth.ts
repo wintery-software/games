@@ -138,10 +138,26 @@ async function signIn(origin: string, env: AuthEnv, userId: string) {
   return setCookie(origin, COOKIE, token, SESSION_DAYS * 86400)
 }
 
+/** How many digits follow the `u` of a new account's username. */
+const USERNAME_DIGITS = 9
+
+/** A username for a new account: `u`, then USERNAME_DIGITS random digits, the first not 0. */
+export function newUsername() {
+  const [n] = crypto.getRandomValues(new Uint32Array(1))
+  const low = 10 ** (USERNAME_DIGITS - 1)
+  return `u${low + (n % (9 * low))}`
+}
+
 /** A new account (its username one of its own until the player chooses one); its id. */
 async function newUser(env: AuthEnv, name: string, id: string = crypto.randomUUID()) {
-  await env.DB.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, ?)').bind(id, `player_${random(4)}`, name, now()).run()
-  return id
+  // One statement each: the unique column, not a look first, keeps a username another account has out; a new one is
+  // drawn until one is free.
+  for (;;) {
+    const done = await env.DB.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (username) DO NOTHING RETURNING id')
+      .bind(id, newUsername(), name, now())
+      .first<{ id: string }>()
+    if (done) return id
+  }
 }
 
 async function newTicket(env: AuthEnv, kind: string, challenge: string, data: object) {
