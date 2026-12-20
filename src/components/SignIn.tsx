@@ -98,10 +98,14 @@ export default function SignIn({ open, google, dev, back, onSkip, onCancel }: { 
                 跳过登录
               </GlassButton>
             )}
+            {/* A local server's own way in, set apart from the player's (a line as the kit's menus draw one). */}
             {dev && (
-              <GlassButton size="lg" material="clear" className="w-full" onClick={() => setMode('dev')} disabled={busy}>
-                dev
-              </GlassButton>
+              <>
+                <div role="separator" className="my-1 h-px shrink-0 bg-current/15" />
+                <GlassButton size="lg" material="clear" className="w-full" onClick={() => setMode('dev')} disabled={busy}>
+                  dev
+                </GlassButton>
+              </>
             )}
           </div>
         )}
