@@ -7,7 +7,7 @@ import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 
 /** `username`: unique on the site; `name`: shown at the tables. `totalChips`: its own and those at its tables. `claims`: how many times the account has been given chips again (领取; CLAIMS at most). */
 export type User = { id: string; username: string; name: string; chips: number; totalChips: number; claims: number }
-type State = { user: User | null; google: boolean; dev?: boolean; asking?: Asking | null }
+type State = { user: User | null; google: boolean; dev?: boolean; asking?: Asking | null; isSkipped?: boolean }
 /** A game asked for while signed out: where it is, and what opens it once signed in. */
 type Asking = { href: string; then: () => void }
 
@@ -17,7 +17,7 @@ const listeners = new Set<() => void>()
 
 function set(next: State) {
   const was = state
-  state = { ...next, dev: next.dev ?? was?.dev, asking: next.asking === undefined ? (was?.asking ?? null) : next.asking }
+  state = { ...next, dev: next.dev ?? was?.dev, asking: next.asking === undefined ? (was?.asking ?? null) : next.asking, isSkipped: next.isSkipped ?? was?.isSkipped }
   // Signed in for a game: it opens.
   if (!was?.user && state.user && state.asking) {
     const { then } = state.asking
@@ -47,12 +47,28 @@ export function askToSignIn(href: string, then: () => void) {
   set({ user: null, google: state?.google ?? false, asking: { href, then } })
 }
 
+/**
+ * The sign-in skipped, for a game played signed out too (nav.ts): the game opens, and those games ask
+ * no more till the page is opened again.
+ */
+export function skipSignIn() {
+  if (!state) return
+  const then = state.asking?.then
+  set({ ...state, asking: null, isSkipped: true })
+  if (then) queueMicrotask(then)
+}
+
+/** Whether the sign-in was skipped (skipSignIn). */
+export function isSignInSkipped() {
+  return !!state?.isSkipped
+}
+
 /** The sign-in given up: the game is not opened. */
 export function cancelSignIn() {
   if (state) set({ ...state, asking: null })
 }
 
-/** The account (undefined while the page asks), whether Google sign-in is set up, and the game waiting on a sign-in. */
+/** The account (undefined while the page asks), whether Google sign-in is set up, the game waiting on a sign-in, and whether it was skipped. */
 export function useAccount() {
   const s = useSyncExternalStore(
     (l) => {
@@ -62,7 +78,7 @@ export function useAccount() {
     () => state,
     () => null,
   )
-  return { user: s ? s.user : undefined, google: s?.google ?? false, dev: s?.dev ?? false, asking: s?.asking ?? null }
+  return { user: s ? s.user : undefined, google: s?.google ?? false, dev: s?.dev ?? false, asking: s?.asking ?? null, isSkipped: !!s?.isSkipped }
 }
 
 /** (With the page's address: on a local server, the Worker cannot see it; worker/auth.ts.) */

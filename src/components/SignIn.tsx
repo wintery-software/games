@@ -6,7 +6,8 @@ import { ACCENT } from '@/components/accent'
 
 // Signing in, asked for as a game opens (every game is played as an account: its chips, its name at
 // a table); the menus are open to anyone. With a passkey this device has for the site, or with
-// Google; or a new account, with a passkey made for it. `back` is where Google comes back to.
+// Google; or a new account, with a passkey made for it. `back` is where Google comes back to. A game
+// played signed out too (the Flash games) may skip it (`onSkip`).
 
 const SAY: Record<Exclude<Failure, null>, string> = {
   unknown: '此通行密钥未注册',
@@ -17,7 +18,7 @@ const SAY: Record<Exclude<Failure, null>, string> = {
 
 /** The accent, as the site's action buttons. */
 
-export default function SignIn({ open, google, dev, back, onCancel }: { open: boolean; google: boolean; dev: boolean; back: string; onCancel: () => void }) {
+export default function SignIn({ open, google, dev, back, onSkip, onCancel }: { open: boolean; google: boolean; dev: boolean; back: string; onSkip?: () => void; onCancel: () => void }) {
   // The main choices, a new account, or (a local server) by username alone.
   const [mode, setMode] = useState<'main' | 'make' | 'dev'>('main')
   const [name, setName] = useState('')
@@ -93,10 +94,19 @@ export default function SignIn({ open, google, dev, back, onCancel }: { open: bo
             <GlassButton size="lg" material="clear" className="w-full" onClick={() => setMode('make')} disabled={busy}>
               创建账号
             </GlassButton>
-            {dev && (
-              <GlassButton size="lg" material="clear" className="w-full" onClick={() => setMode('dev')} disabled={busy}>
-                dev
+            {onSkip && (
+              <GlassButton size="lg" material="clear" className="w-full" onClick={onSkip} disabled={busy}>
+                跳过登录
               </GlassButton>
+            )}
+            {/* A local server's own way in, set apart from the player's (a line as the kit's menus draw one). */}
+            {dev && (
+              <>
+                <div role="separator" className="my-1 h-px shrink-0 bg-current/15" />
+                <GlassButton size="lg" material="clear" className="w-full" onClick={() => setMode('dev')} disabled={busy}>
+                  dev
+                </GlassButton>
+              </>
             )}
           </div>
         )}
