@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { Fragment, useCallback, useEffect, useState } from 'react'
 
 import { SCREENS } from '@/components/nav'
 import { Badge } from '@/components/ui/badge'
@@ -8,8 +8,8 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { REPORT_KINDS, REPORTS_PAGE, type ReportRead } from '@/shared/report'
 
 // The reports of problems players met in the games (遇到问题, ReportProblem.tsx; worker/reports.ts), newest first,
-// on the admin screen (Admin.tsx): each with the player's words and kinds, a line on the device and how smoothly it drew,
-// where in the game they were, and all the page sent, to open. Each may be marked dealt with.
+// on the admin screen (Admin.tsx): each with the player's words and kinds, then key: value lines on the account, the
+// device, how smoothly it drew, its network and where in the game they were, and all the page sent, to open. Each may be marked dealt with.
 
 type Shown = 'open' | 'all'
 type State = { reports: ReportRead[]; isMore: boolean } | 'failed' | null
@@ -17,20 +17,32 @@ type State = { reports: ReportRead[]; isMore: boolean } | 'failed' | null
 
 const when = (ms: number) => new Date(ms).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
 
-/** A thing the page sent, in a line: a value as it is, a list joined, a table of a few values as key: value. */
-function line(v: unknown): string {
-  if (v === null || v === undefined) return '—'
-  if (Array.isArray(v)) return v.map(line).join(', ')
-  if (typeof v === 'object') return Object.entries(v).map(([k, x]) => `${k}: ${line(x)}`).join(', ')
+/** A value as shown after its key: a list joined, a table as compact JSON, anything else as it is. */
+function shown(v: unknown): string {
+  if (Array.isArray(v)) return v.map(shown).join(', ')
+  if (typeof v === 'object' && v !== null) return JSON.stringify(v)
   return String(v)
 }
 
-/** The device in a line: its system and model, browser, screen, graphics card. */
-function deviceLine(d: Record<string, unknown>) {
-  const screen = d.screen as { w: number; h: number; dpr: number } | undefined
-  const browser = (d.browsers as string[] | null)?.find((b) => !/Not.?A.?Brand|Chromium/i.test(b))
-  return [d.platform, d.platformVersion, d.model, browser, screen && `${screen.w}×${screen.h} @${screen.dpr}x`, d.gpu].filter(Boolean).join(' · ')
+/** A table's entries, one a line, leaving out those it has no value for: the keys dimmed in a column of their own,
+ * the values beside them, a long one wrapping within its column. */
+function Pairs({ of }: { of: Record<string, unknown> }) {
+  const entries = Object.entries(of).filter(([, v]) => v !== null && v !== undefined && v !== '')
+  if (!entries.length) return <dd className="font-mono text-foreground">—</dd>
+  return (
+    <dd className="grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] gap-x-3 font-mono">
+      {entries.map(([k, v]) => (
+        <Fragment key={k}>
+          <span className="text-muted-foreground">{k}</span>
+          <span className="break-words text-foreground">{shown(v)}</span>
+        </Fragment>
+      ))}
+    </dd>
+  )
 }
+
+/** The few things on the device that say most of it; all of it is in 详细信息. */
+const DEVICE_SHOWN = ['platform', 'platformVersion', 'model', 'browsers', 'screen', 'viewport', 'gpu', 'inputs']
 
 function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: boolean) => Promise<void> }) {
   const [isOpen, setOpen] = useState(false)
@@ -42,11 +54,7 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
     <Card size="sm">
       <CardHeader>
         <CardTitle>{name ?? SCREENS[report.screen]?.name ?? report.screen}</CardTitle>
-        <CardDescription>
-          {report.isDone ? '已处理 · ' : ''}
-          {when(report.createdAt)} · {report.user.name}
-          {report.country ? ` · ${report.country}` : ''}
-        </CardDescription>
+        <CardDescription>{when(report.createdAt)}</CardDescription>
         <CardAction>
           <Button
             variant={report.isDone ? 'outline' : 'default'}
@@ -62,8 +70,9 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
         </CardAction>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        {report.kinds.length > 0 && (
+        {(report.isDone || report.kinds.length > 0) && (
           <div className="flex flex-wrap gap-1.5">
+            {report.isDone && <Badge variant="outline">已处理</Badge>}
             {report.kinds.map((k) => (
               <Badge key={k} variant="secondary">
                 {REPORT_KINDS[k]}
@@ -73,12 +82,16 @@ function ReportCard({ report, onDone }: { report: ReportRead; onDone: (isDone: b
         )}
         {report.text && <p className="whitespace-pre-wrap">{report.text}</p>}
         <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          <dt>账号</dt>
+          <Pairs of={{ name: report.user.name, id: report.user.id }} />
           <dt>设备</dt>
-          <dd className="min-w-0 font-mono break-words text-foreground">{deviceLine(facts.device)}</dd>
+          <Pairs of={Object.fromEntries(DEVICE_SHOWN.map((k) => [k, facts.device[k]]))} />
           <dt>帧时间</dt>
-          <dd className="font-mono text-foreground">{frames ? `中位 ${frames.medianMs} ms，95% ${frames.p95Ms} ms，最长 ${frames.worstMs} ms，超过 50 ms ${frames.over50Ms} 帧 / ${frames.count} 帧` : '—'}</dd>
+          <Pairs of={frames ?? {}} />
+          <dt>网络</dt>
+          <Pairs of={{ ip: report.ip, ...report.network }} />
           <dt>游戏</dt>
-          <dd className="min-w-0 font-mono break-words text-foreground">{line(game)}</dd>
+          <Pairs of={game} />
           {facts.errors.length > 0 && (
             <>
               <dt>错误</dt>

@@ -39,7 +39,7 @@ const facts: ReportFacts = { game: { screen: '/flash/orbox-b/', level: 3 }, devi
 
 const call = async (user: User, method: string, path = '', body?: unknown) => {
   const r = await handleReports(
-    new Request(`http://x/api/reports${path}`, { method, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) }),
+    new Request(`http://x/api/reports${path}`, { method, headers: { 'CF-Connecting-IP': '203.0.113.7' }, body: body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body) }),
     env,
     user,
   )
@@ -54,7 +54,7 @@ describe('reports', () => {
     const { json } = await call(reader, 'GET')
     const reports = json.reports as ReportRead[]
     expect(reports.map((r) => r.screen)).toEqual(['/cards/doudizhu/', '/flash/orbox-b/'])
-    expect(reports[0].user).toEqual({ id: other.id, name: '丙乙' })
+    expect(reports[0]).toMatchObject({ user: { id: other.id, name: '丙乙' }, ip: '203.0.113.7', network: {} })
     expect(reports[1]).toMatchObject({ kinds: ['lag'], text: '卡住了', user: { id: player.id, name: '甲' }, isDone: false, facts })
   })
 

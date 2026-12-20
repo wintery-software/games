@@ -45,8 +45,21 @@ export type ReportFacts = {
 /** A report as the page sends it. */
 export type ReportSent = { screen: string; kinds: ReportKind[]; text: string; facts: ReportFacts }
 
+/** What Cloudflare knew of the network a report came from (request.cf), as kept. */
+export type Network = {
+  country?: string
+  region?: string
+  city?: string
+  asn?: number
+  asOrganization?: string
+  /** The Cloudflare data centre it reached, by its airport code. */
+  colo?: string
+  httpProtocol?: string
+  clientTcpRtt?: number
+}
+
 /** A report as the reports screen reads it. */
-export type ReportRead = ReportSent & { id: number; user: { id: string; name: string }; country: string | null; createdAt: number; isDone: boolean }
+export type ReportRead = ReportSent & { id: number; user: { id: string; name: string }; ip: string | null; network: Network; createdAt: number; isDone: boolean }
 
 /** The kinds sent, as kept: the known ones, each once, in their order. */
 export function kindsOf(raw: unknown): ReportKind[] {
