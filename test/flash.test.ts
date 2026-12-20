@@ -2,7 +2,8 @@
 // actions the code has, each game gives the stick's four ways a key each or none of them, every game has its SWF
 // and its tile's picture, and the shell it is played in takes the game's stage, where no game loads a movie over
 // itself; each series has its picture and games, and an id no game has; and a game with an encoding is remade
-// with its text in UTF-8, the same game otherwise, as is every such game with text that is not plain ASCII.
+// with its text in UTF-8, the same game otherwise, as is every such game with text that is not plain ASCII; and what a
+// game takes out (its own key settings) is there, and gone from the game as it is played.
 
 import { existsSync, readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
@@ -11,7 +12,7 @@ import { describe, expect, test } from 'vitest'
 
 import { GAMES, KEYS, ROOM, SERIES } from '@/flash/games'
 import { BUTTON_ACTIONS, WAYS } from '@/shared/pad'
-import { foreignTextOf, utf8Of } from '../scripts/flash-encoding.mjs'
+import { foreignTextOf, remadeOf } from '../scripts/flash-remake.mjs'
 import { hookOf, shellOf, stageOf } from '../scripts/flash-shell.mjs'
 import { settingsAjv } from '../scripts/settings.mjs'
 
@@ -88,6 +89,21 @@ describe('the Flash games', () => {
     }
   })
 
+  // What a game takes out (`remove`) is there to take out: each depth listed holds something in that sprite of the
+  // original, and nothing in the remade game. (A new SWF for a game needs its list made again.)
+  test("what a game takes out is in its SWF, and not in the game as it is played", () => {
+    for (const g of GAMES.filter((g) => g.remove)) {
+      const swf = readFileSync(new URL(`../public/flash/${g.id}.swf`, import.meta.url))
+      const before = placedOf(swf)
+      const after = placedOf(remadeOf(swf, g))
+      for (const [sprite, depths] of Object.entries(g.remove!))
+        for (const depth of depths) {
+          expect(before.get(Number(sprite))?.has(depth), `${g.id}: sprite ${sprite}, depth ${depth}`).toBe(true)
+          expect(after.get(Number(sprite))?.has(depth), `${g.id}: sprite ${sprite}, depth ${depth}`).toBeFalsy()
+        }
+    }
+  })
+
   // A game listed with an encoding (version 5 or earlier) is remade as version 6, its text in UTF-8: its tags the
   // same, in number and kind, and its scripts' text readable, as 过关斩将 II's 中文 and 设置.
   test('a game with an encoding is remade with its text in UTF-8', () => {
@@ -96,12 +112,12 @@ describe('the Flash games', () => {
     for (const g of encoded) {
       const swf = readFileSync(new URL(`../public/flash/${g.id}.swf`, import.meta.url))
       expect(swf[3], g.id).toBeLessThanOrEqual(5)
-      const made = utf8Of(swf, g.encoding!)
+      const made = remadeOf(swf, { encoding: g.encoding })
       expect(made[3], g.id).toBe(6)
       expect(stageOf(made), g.id).toEqual({ ...stageOf(swf), version: 6 })
       expect(tagsOf(made), g.id).toEqual(tagsOf(swf))
     }
-    const made = inflateSync(utf8Of(readFileSync(new URL('../public/flash/xiao-xiao-9.swf', import.meta.url)), 'gbk').subarray(8))
+    const made = inflateSync(remadeOf(readFileSync(new URL('../public/flash/xiao-xiao-9.swf', import.meta.url)), { encoding: 'gbk' }).subarray(8))
     for (const text of ['中文', '设置', '宋体']) expect(made.includes(Buffer.from(text)), text).toBe(true)
   })
 })
@@ -128,4 +144,28 @@ function tagsOf(swf: Buffer) {
   }
   walk(body, Math.ceil((5 + 4 * (body[0] >> 3)) / 8) + 4)
   return counts
+}
+
+/** The depths at which each sprite of a SWF (0, its root) places something. */
+function placedOf(swf: Buffer) {
+  const body = swf[0] === 0x43 ? inflateSync(swf.subarray(8)) : swf.subarray(8)
+  const placed = new Map<number, Set<number>>()
+  const walk = (b: Buffer, at: number, sprite: number) => {
+    while (at < b.length) {
+      const head = b.readUInt16LE(at)
+      at += 2
+      const type = head >> 6
+      let length = head & 63
+      if (length === 63) {
+        length = b.readUInt32LE(at)
+        at += 4
+      }
+      if (type === 39) walk(b.subarray(at + 4, at + length), 0, b.readUInt16LE(at))
+      if (type === 26 && b[at] & 2) placed.set(sprite, (placed.get(sprite) ?? new Set()).add(b.readUInt16LE(at + 1)))
+      if (type === 0) return
+      at += length
+    }
+  }
+  walk(body, Math.ceil((5 + 4 * (body[0] >> 3)) / 8) + 4, 0)
+  return placed
 }

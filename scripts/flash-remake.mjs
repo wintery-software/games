@@ -6,6 +6,9 @@
 // UTF-8, and its version made 6. A script's jumps, and the length of its functions and `with` blocks, are counted in
 // bytes, and text in UTF-8 is longer, so each is counted again; a clip's event flags are 16 bits before version 6
 // and 32 from it, so they are widened.
+//
+// A game may also have parts taken out (games.json `remove`): the things at the depths listed for a sprite (or for
+// the root, 0) are never placed, as the key settings of a game whose keys the pad presses, which would break it.
 
 import { deflateSync, inflateSync } from 'node:zlib'
 
@@ -234,8 +237,15 @@ function turnAction(code, body, text) {
 const tagOf = (type, body) =>
   body.length < 63 ? Buffer.concat([u16((type << 6) | body.length), body]) : Buffer.concat([u16((type << 6) | 63), u32(body.length), body])
 
-/** The tags from `at` to the end tag (or the bytes' end), each remade. */
-function tags(b, at, version, text) {
+/** The depth a tag places or removes a thing at, if it is one that does. */
+const depthOf = (type, b) => (type === 26 ? b.readUInt16LE(1) : type === 28 ? b.readUInt16LE(0) : type === 4 || type === 5 ? b.readUInt16LE(2) : null)
+
+/**
+ * The tags from `at` to the end tag (or the bytes' end), of the sprite `sprite` (0, the root), each remade as `how`
+ * says: its `text` turned (if any), as `version`, without what is at the depths `removed` lists for the sprite.
+ */
+function tags(b, at, how, sprite) {
+  const gone = how.removed.get(sprite)
   const out = []
   while (at < b.length) {
     const head = b.readUInt16LE(at)
@@ -248,14 +258,19 @@ function tags(b, at, version, text) {
     }
     const body = b.subarray(at, at + length)
     at += length
-    out.push(tagOf(type, remade(type, body, version, text)))
+    if (gone?.has(depthOf(type, body))) continue
+    out.push(tagOf(type, remade(type, body, how)))
     if (type === 0) break
   }
   return Buffer.concat(out)
 }
 
-/** A tag's body with its text turned (or as it was, if it holds none). */
-function remade(type, b, version, text) {
+/** A tag's body with its text turned (or as it was, if it holds none or there is none to turn). */
+function remade(type, b, how) {
+  const { version, text } = how
+  // DefineSprite
+  if (type === 39) return Buffer.concat([b.subarray(0, 4), tags(b, 4, how, b.readUInt16LE(0))])
+  if (!text) return b
   switch (type) {
     // DoAction
     case 12:
@@ -263,9 +278,6 @@ function remade(type, b, version, text) {
     // DoInitAction
     case 59:
       return Buffer.concat([b.subarray(0, 2), script(b.subarray(2), text)])
-    // DefineSprite
-    case 39:
-      return Buffer.concat([b.subarray(0, 4), tags(b, 4, version, text)])
     // PlaceObject2
     case 26:
       return placed(b, version, text)
@@ -428,22 +440,30 @@ function editText(b, text) {
   return Buffer.concat([...out, b.subarray(at)])
 }
 
-/** The game `swf`'s tags remade, its text read in `encoding` and written in UTF-8; or nothing, if it is version 6 or later. */
-function remake(swf, encoding, onForeign) {
+/** The game `swf`'s tags remade as `how` says (see `tags`), after its header; and its version. */
+function remake(swf, { encoding, removed = {} }, onForeign) {
   const kind = swf.subarray(0, 3).toString()
   if (kind !== 'FWS' && kind !== 'CWS') throw new Error(`not a SWF this reads (${kind})`)
-  const version = swf[3]
-  if (version >= UTF8_VERSION) return null
+  const isTurned = !!encoding && swf[3] < UTF8_VERSION
+  const version = isTurned ? UTF8_VERSION : swf[3]
   const body = kind === 'CWS' ? inflateSync(swf.subarray(8)) : swf.subarray(8)
   const header = rectEnd(body, 0) + 4
-  return Buffer.concat([body.subarray(0, header), tags(body, header, version, texter(encoding, onForeign))])
+  const how = {
+    version: swf[3],
+    text: isTurned ? texter(encoding, onForeign) : null,
+    removed: new Map(Object.entries(removed).map(([sprite, depths]) => [Number(sprite), new Set(depths)])),
+  }
+  return [Buffer.concat([body.subarray(0, header), tags(body, header, how, 0)]), version]
 }
 
-/** The game `swf`, its text read in `encoding` (GBK…) and remade in UTF-8, as version 6: as it was, if it is version 6 or later. */
-export function utf8Of(swf, encoding) {
-  const made = remake(swf, encoding)
-  if (!made) return swf
-  return Buffer.concat([Buffer.from('CWS'), Buffer.from([UTF8_VERSION]), u32(8 + made.length), deflateSync(made)])
+/**
+ * The game `swf` as it is played, remade as its listing (games.json) says: with an `encoding` (GBK…) and of version 5
+ * or earlier, its text in UTF-8, as version 6; without the parts it lists in `remove`. As it was, if neither applies.
+ */
+export function remadeOf(swf, { encoding, remove } = {}) {
+  if (!(encoding && swf[3] < UTF8_VERSION) && !remove) return swf
+  const [made, version] = remake(swf, { encoding, removed: remove })
+  return Buffer.concat([Buffer.from('CWS'), Buffer.from([version]), u32(8 + made.length), deflateSync(made)])
 }
 
 /**
@@ -452,6 +472,6 @@ export function utf8Of(swf, encoding) {
  */
 export function foreignTextOf(swf, encoding = 'gbk') {
   const found = new Set()
-  remake(swf, encoding, (text) => found.add(text))
+  if (swf[3] < UTF8_VERSION) remake(swf, { encoding }, (text) => found.add(text))
   return [...found]
 }

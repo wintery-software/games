@@ -21,7 +21,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { inflateSync } from 'node:zlib'
 
-import { utf8Of } from './flash-encoding.mjs'
+import { remadeOf } from './flash-remake.mjs'
 
 const GAMES = fileURLToPath(new URL('../public/flash/', import.meta.url))
 
@@ -260,25 +260,25 @@ export function hookOf({ version, frameRate }) {
   return Buffer.concat([Buffer.from('FWS'), bytes(version), u32(8 + body.length), body])
 }
 
-/** Each game's encoding (games.json `encoding`), for those that have one. */
-const ENCODINGS = Object.fromEntries(
+/** The games remade (games.json `encoding` or `remove`, flash-remake.mjs), by id: what each says of it. */
+const REMADE = Object.fromEntries(
   JSON.parse(readFileSync(new URL('../src/flash/games.json', import.meta.url), 'utf8'))
-    .games.filter((g) => g.encoding)
-    .map((g) => [g.id, g.encoding]),
+    .games.filter((g) => g.encoding || g.remove)
+    .map((g) => [g.id, { encoding: g.encoding, remove: g.remove }]),
 )
-/** A game's SWF as it is played: the original, or remade in UTF-8 (flash-encoding.mjs) for a game with an encoding. */
+/** A game's SWF as it is played: the original, or remade (flash-remake.mjs). */
 const gameFor = (id) => {
   const swf = readFileSync(join(GAMES, `${id}.swf`))
-  return ENCODINGS[id] ? utf8Of(swf, ENCODINGS[id]) : swf
+  return REMADE[id] ? remadeOf(swf, REMADE[id]) : swf
 }
 const stageFor = (id) => stageOf(gameFor(id))
 const SWF_URL = /^\/flash\/([a-z0-9]+(?:-[a-z0-9]+)*)\/(shell|sounds|game)\.swf$/
-/** What is served at /flash/<id>/<file>.swf: the game itself only for a game with an encoding (the others' is /flash/<id>.swf). */
+/** What is served at /flash/<id>/<file>.swf: the game itself only for a game remade (the others' is /flash/<id>.swf). */
 const MADE = {
   shell: (id) => shellOf(id, stageFor(id)),
   sounds: (id) => hookOf(stageFor(id)),
   game: (id) => {
-    if (!ENCODINGS[id]) throw new Error(`${id} is played as it is`)
+    if (!REMADE[id]) throw new Error(`${id} is played as it is`)
     return gameFor(id)
   },
 }
@@ -308,7 +308,7 @@ export function flashShell() {
           const id = file.slice(0, -'.swf'.length)
           const to = join(fileURLToPath(dir), 'flash', id)
           await mkdir(to, { recursive: true })
-          for (const [file, made] of Object.entries(MADE)) if (file !== 'game' || ENCODINGS[id]) await writeFile(join(to, `${file}.swf`), made(id))
+          for (const [file, made] of Object.entries(MADE)) if (file !== 'game' || REMADE[id]) await writeFile(join(to, `${file}.swf`), made(id))
         }
       },
     },

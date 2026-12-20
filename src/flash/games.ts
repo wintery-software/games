@@ -40,8 +40,10 @@ export type Game = {
   name: string
   /** The series it is one of (games.json `series`), if any. */
   series?: string
-  /** The encoding its text is in, for a game of version 5 or earlier with text that is not English: it is served remade in UTF-8 (scripts/flash-encoding.mjs). */
+  /** The encoding its text is in, for a game of version 5 or earlier with text that is not English: it is served remade in UTF-8 (scripts/flash-remake.mjs). */
   encoding?: Encoding
+  /** The parts taken out of it, by sprite (0, the root): the depths in it whose things are never placed, as its own key settings, which would break the pad. */
+  remove?: Record<string, number[]>
   /** Its other names and its kinds (action, puzzle…), for the site's search (components/search.ts). */
   aliases: string[]
   tags: string[]
@@ -82,6 +84,7 @@ type Listed = {
   name: string
   series?: string
   encoding?: Encoding
+  remove?: Record<string, number[]>
   aliases?: string[]
   tags?: string[]
   width: number
@@ -138,8 +141,8 @@ export const isSeries = (item: Game | Series): item is Series => 'games' in item
 export const parentOf = (g: Game) => (g.series ? seriesHrefOf(SERIES.find((s) => s.id === g.series)!) : '/flash/')
 
 /** A game's SWF, the shell it is played in (scripts/flash-shell.mjs), and its address. */
-/** Its SWF: the original, or remade with its text in UTF-8 (`encoding`). */
-export const swfOf = (g: Game) => (g.encoding ? `/flash/${g.id}/game.swf` : `/flash/${g.id}.swf`)
+/** Its SWF: the original, or remade (`encoding`, `remove`; scripts/flash-remake.mjs). */
+export const swfOf = (g: Game) => (g.encoding || g.remove ? `/flash/${g.id}/game.swf` : `/flash/${g.id}.swf`)
 export const shellOf = (g: Game) => `/flash/${g.id}/shell.swf`
 export const hrefOf = (g: Game, level?: number) => `/flash/${g.id}/${level ? `?level=${level}` : ''}`
 export const seriesHrefOf = (s: Series) => `/flash/${s.id}/`
