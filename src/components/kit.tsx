@@ -11,6 +11,7 @@ import { GlassInput as GlassInputG } from '@/components/liquid-glass/glass-input
 import { followGlass as followGlassG } from '@/components/liquid-glass/glass-layer'
 import * as GMenu from '@/components/liquid-glass/glass-menu'
 import * as GPopover from '@/components/liquid-glass/glass-popover'
+import { GlassSearch as GlassSearchG } from '@/components/liquid-glass/glass-search'
 import { GlassSelect as GlassSelectG } from '@/components/liquid-glass/glass-select'
 import * as GToast from '@/components/liquid-glass/glass-toast'
 import { glassOn, useGlass } from '@/components/look'
@@ -39,6 +40,8 @@ export const GlassCard = either(G.GlassCard, P.GlassCard, 'GlassCard')
 export const GlassLens = either(G.GlassLens, P.GlassLens, 'GlassLens')
 export const GlassInput = either(GlassInputG, P.GlassInput, 'GlassInput')
 export const GlassSelect = either(GlassSelectG, P.GlassSelect, 'GlassSelect')
+export const GlassSearch = either(GlassSearchG, P.GlassSearch, 'GlassSearch')
+export type { GlassSearchItem, GlassSearchLayer } from '@/components/liquid-glass/glass-search'
 export const RangeSlider = either(GlassRangeSlider, P.RangeSlider, 'RangeSlider')
 export const Switch = either(GlassSwitch, P.Switch, 'Switch')
 

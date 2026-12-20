@@ -4,6 +4,7 @@
     {
       "id": "orbox-b",
       "name": "Orbox B",
+      "tags": ["益智"],
       "width": 500,
       "height": 600,
       "buttons": "row",
@@ -20,6 +21,7 @@
     {
       "id": "super-metal-armor",
       "name": "Super Metal Armor",
+      "tags": ["动作", "射击"],
       "width": 512,
       "height": 384,
       "buttons": "arc",

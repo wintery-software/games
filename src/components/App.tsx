@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 
 import { cancelSignIn, loadAccount, useAccount } from '@/components/account'
 import { artReady } from '@/components/art'
-import { Front, TopBar } from '@/components/Bar'
+import { Front, loadSearch, TopBar } from '@/components/Bar'
 import BilliardsMenu from '@/components/BilliardsMenu'
 import CardRoomMenu from '@/components/CardRoomMenu'
 import PuzzlesMenu from '@/components/PuzzlesMenu'
@@ -198,7 +198,7 @@ export default function App({ path }: { path: string }) {
       if (!live) return
       booted()
       setScenesOn(true)
-      void preloadAll(Object.values(GAMES))
+      void preloadAll([...Object.values(GAMES), loadSearch])
     })
     return () => {
       live = false

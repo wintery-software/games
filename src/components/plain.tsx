@@ -9,6 +9,7 @@ import { cn } from 'cn'
 import { Badge } from '@/components/ui/badge'
 import { Button, buttonVariants } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
+import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from '@/components/ui/command'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogTitle } from '@/components/ui/dialog'
 import {
   DropdownMenu,
@@ -31,6 +32,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider'
 import { Switch as ShadcnSwitch } from '@/components/ui/switch'
 import { Toaster } from '@/components/ui/sonner'
+import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any
@@ -175,6 +177,100 @@ export function RangeSlider({ value, onChange, min = 0, max = 100, step = 1, lab
 
 export function Switch({ checked, onChange, label, disabled, name }: Any) {
   return <ShadcnSwitch aria-label={label || undefined} checked={checked} onCheckedChange={(v: boolean) => onChange?.(v)} disabled={disabled} name={name} />
+}
+
+// ---- Search: shadcn's Command, the field over its list, the layers as toggles under the field (one at a time, or
+// none: every layer). It lists what the layers' `items` hold that the text is in, and what their `search` sends,
+// each layer in order. The field is the kit's 48 px, its text 16 px (Safari zooms into a smaller field).
+const fits = (item: Any, typed: string) => [item.label, ...(item.keywords ?? [])].some((w: string) => w.toLowerCase().includes(typed))
+
+export function GlassSearch({ layers, label, placeholder, onAction, onQueryChange, defaultLayer = null, onLayerChange, empty = 'No results', limit = 50, className = '' }: Any) {
+  const [query, setQuery] = useState('')
+  const [layer, setLayer] = useState<string | null>(defaultLayer)
+  const [remote, setRemote] = useState<Record<string, Any[]>>({})
+  const active = query !== '' || layer !== null
+  useEffect(() => {
+    if (!active) return setRemote({})
+    const abort = new AbortController()
+    for (const l of layers.filter((l: Any) => l.search && (!layer || l.value === layer)))
+      Promise.resolve()
+        .then(() => l.search(query, abort.signal))
+        .then((items: Any[]) => !abort.signal.aborted && setRemote((before) => ({ ...before, [l.value]: items })), () => {})
+    return () => abort.abort()
+  }, [query, layer, active])
+  const typed = query.trim().toLowerCase()
+  const rows = active
+    ? layers
+        .filter((l: Any) => !layer || l.value === layer)
+        .flatMap((l: Any) => [...(l.items ?? []).filter((i: Any) => fits(i, typed)), ...(remote[l.value] ?? [])].map((item: Any) => ({ key: `${l.value}:${item.value}`, item, layer: l })))
+        .slice(0, Math.max(1, limit))
+    : []
+  const type = (next: string) => {
+    setQuery(next)
+    onQueryChange?.(next)
+  }
+  return (
+    <Command
+      shouldFilter={false}
+      label={label}
+      className={cn('h-auto border shadow-md [&_[data-slot=command-input]]:text-[16px] [&_[data-slot=input-group]]:h-12!', className)}
+      onKeyDown={(e) => {
+        // Escape empties the field, then lets the layer go.
+        if (e.key !== 'Escape' || (!query && !layer)) return
+        e.preventDefault()
+        if (query) type('')
+        else {
+          setLayer(null)
+          onLayerChange?.(null)
+        }
+      }}
+    >
+      <CommandInput placeholder={placeholder} value={query} onValueChange={type} enterKeyHint="search" />
+      <ToggleGroup
+        aria-label={label}
+        size="sm"
+        className="flex-wrap px-2 pt-2 pb-1"
+        value={layer ? [layer] : []}
+        onValueChange={(v: string[]) => {
+          setLayer(v[0] ?? null)
+          onLayerChange?.(v[0] ?? null)
+        }}
+      >
+        {layers.map((l: Any) => (
+          <ToggleGroupItem key={l.value} value={l.value}>
+            {l.icon}
+            {l.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+      {active && (
+        <CommandList>
+          {rows.map((row: Any) => (
+            <CommandItem
+              key={row.key}
+              value={row.key}
+              disabled={row.item.disabled}
+              className="min-h-11"
+              onSelect={() =>
+                Promise.resolve(onAction?.(row.item, row.layer)).then(
+                  () => type(''),
+                  () => {},
+                )
+              }
+            >
+              <span className="grid size-7 shrink-0 place-items-center">{row.item.icon ?? row.layer.icon}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[15px] font-medium">{row.item.label}</span>
+                {row.item.description && <span className="block truncate text-xs text-muted-foreground">{row.item.description}</span>}
+              </span>
+              {!layer && <span className="shrink-0 text-xs text-muted-foreground">{row.layer.label}</span>}
+            </CommandItem>
+          ))}
+          <CommandEmpty>{empty}</CommandEmpty>
+        </CommandList>
+      )}
+    </Command>
+  )
 }
 
 // ---- Menus (GlassMenu and GlassDropdownMenu: both shadcn's DropdownMenu)

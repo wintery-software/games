@@ -24,6 +24,18 @@
             "type": "string",
             "minLength": 1
           },
+          "aliases": {
+            "description": "游戏的其他名字（中文名、英文名、简称），供全站搜索（src/components/search.ts）",
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "uniqueItems": true
+          },
+          "tags": {
+            "description": "游戏的类型（如 动作、射击、益智），供全站搜索",
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "uniqueItems": true
+          },
           "width": {
             "description": "舞台宽（px）",
             "type": "integer",
