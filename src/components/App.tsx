@@ -70,6 +70,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/cards/gandengyan/': lazy(GAMES['/cards/gandengyan/']),
   '/cards/gandengyan/classic/': lazy(GAMES['/cards/gandengyan/classic/']),
   '/cards/gandengyan/manager/': lazy(() => import('@/components/CardManager')),
+  '/reports/': lazy(() => import('@/components/Reports')),
   '/puzzles/anycube/workshop/': lazy(GAMES['/puzzles/anycube/workshop/']),
   '/puzzles/anycube/workshop/edit/': lazy(GAMES['/puzzles/anycube/workshop/edit/']),
   '/puzzles/anycube/workshop/play/': lazy(GAMES['/puzzles/anycube/workshop/play/']),

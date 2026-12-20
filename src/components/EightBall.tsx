@@ -1031,6 +1031,7 @@ export default function EightBall() {
       statusBelow={sideways ? undefined : row}
       // Online, before the game: the room's code and its link, to send to the other player.
       room={vs === 'online' && code && !started ? { code, link: `${location.origin}/billiards/eight-ball/?room=${code}` } : null}
+      report={{ kinds: vs === 'online' ? ['connection'] : [], about: () => ({ vs, room: code, isStarted: started, level: vs === 'ai' ? settings.level : null }) }}
       music
       menu={<GameItems settings={settings} onChange={change} clock={clock} assist={assist} onAssist={setAssist} onClock={setClock} roomLocked={roomLocked} />}
       // In the bar's middle, whose turn (before a game against the computer, its level); held sideways, the bar's column

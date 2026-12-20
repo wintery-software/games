@@ -382,7 +382,10 @@ export const toastOn = (toasterId?: string) =>
   })
 export const toast = toastOn()
 export function GlassToaster({ side = 'top', align = 'center', offset, maxVisible, toasterId, className = '' }: Any) {
-  return <Toaster id={toasterId} theme="dark" position={`${side}-${align}` as Any} offset={offset} visibleToasts={maxVisible} className={className} />
+  // (Under 600 px wide sonner keeps to `mobileOffset`, 16 px from the edge by default: the offset from the side it
+  // stands at holds there too, so a game's toasts stay under its top bar on a phone.)
+  const mobileOffset = typeof offset === 'number' ? { [side]: offset } : offset
+  return <Toaster id={toasterId} theme="dark" position={`${side}-${align}` as Any} offset={offset} mobileOffset={mobileOffset} visibleToasts={maxVisible} className={className} />
 }
 export const GlassToast = (_: Any) => null
 export const GlassToastTitle = (_: Any) => null

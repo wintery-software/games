@@ -8,6 +8,8 @@ import DevPanel from '@/components/DevPanel'
 import { GlassButton, followGlass, GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger, GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuItem, GlassMenuLabel, GlassMenuSeparator, GlassMenuTrigger, GlassToast, GlassToaster, GlassToastTitle } from '@/components/kit'
 import { useLandscapePhone, useNarrow } from '@/components/layout'
 import Rename from '@/components/Rename'
+import ReportProblem, { type ReportPlace, screenFacts } from '@/components/ReportProblem'
+import { watchGame } from '@/components/reportFacts'
 import { go, SCREENS, screenOf } from '@/components/nav'
 import { share } from '@/components/share'
 import { useCoarse } from '@/components/useCoarse'
@@ -54,7 +56,8 @@ export type InGame = { quit: () => void; away: boolean }
  * shares first, then the settings and actions the game hands it.
  *
  * In the top bar, the same in every game: the way back (the bar's own with nothing in progress, `inGame`
- * null; else a menu to quit the game, or to step away from it); at the end the room's code to share (`room`, while others may still join),
+ * null; else a menu to quit the game, or to step away from it); after it 遇到问题, a report of a problem met in the
+ * game (ReportProblem.tsx), sent with what the page knows then and what the game adds (`report`); at the end the room's code to share (`room`, while others may still join),
  * then the settings menu: the player's settings every game shares (`music` for a game that has music),
  * then the game's own items (`menu`). `onCover` hears a menu open over the game, and close.
  *
@@ -81,6 +84,7 @@ export default function GameBase({
   footLift = 0,
   footAlign = 'center',
   inGame,
+  report,
   onCover,
   children,
 }: {
@@ -93,6 +97,7 @@ export default function GameBase({
   footAlign?: 'center' | 'end'
   /** Always given, so no game forgets it: null with nothing in progress. */
   inGame: InGame | null
+  report?: ReportPlace
   onCover?: (open: boolean) => void
   children: ReactNode
 } & Places) {
@@ -101,6 +106,8 @@ export default function GameBase({
   const form = (f?: Forms) => (f ? (sideways ? f.sideways : f.upright) : null)
   // The 3D camera leans with the phone, in every game.
   useTilt(TILT_ENABLED && settings.tilt)
+  // How smoothly the game draws, how it is played, and the page's errors, for a report of a problem.
+  useEffect(watchGame, [])
   const [at, setAt] = useState(16)
   // The bar's foot, var(--bar), and the safe area's, read off an element that stands between them: --bar is a
   // calc(), not a number to parse. The toaster stands below the safe area by itself, so it is taken off.
@@ -129,7 +136,14 @@ export default function GameBase({
         )}
       </GlassToaster>
       {children}
-      {topLeft && <BarStart>{form(topLeft)}</BarStart>}
+      <BarStart>
+        <ReportProblem
+          place={report}
+          onCover={onCover}
+          game={() => ({ ...screenFacts(screenOf(location.pathname) ?? location.pathname), room: room?.code ?? null, isInGame: !!inGame, url: location.pathname + location.search, sinceLoadS: Math.round(performance.now() / 1000) })}
+        />
+        {form(topLeft)}
+      </BarStart>
       {top && <BarMiddle>{form(top)}</BarMiddle>}
       {(bottomLeft || bottom || bottomRight) &&
         (sideways ? (

@@ -594,7 +594,7 @@ export default function Blackjack() {
   }
 
   return (
-    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/blackjack/?table=${code}` } : null} bottom={refusal ? undefined : controlForms} inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null}>
+    <GameBase dev={DEV_CONFIG} statusBelow={sideways ? undefined : strip} room={code && !refusal ? { code, link: `${location.origin}/cards/blackjack/?table=${code}` } : null} bottom={refusal ? undefined : controlForms} inGame={code && !refusal && seat >= 0 ? { quit, away: true } : null} report={{ kinds: ['connection'], about: () => ({ table: code, seat, isConnected: up, phase: info?.phase ?? null, players: info?.players.filter(Boolean).length ?? 0 }) }}>
       <div className="relative h-dvh overflow-hidden bg-black text-white">
         <div
           className="absolute inset-0"

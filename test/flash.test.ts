@@ -2,7 +2,7 @@
 // actions the code has, each game gives the stick's four ways a key each or none of them, every game has its SWF
 // and its tile's picture, and the shell it is played in takes the game's stage, where no game loads a movie over
 // itself; each series has its picture and games, and an id no game has; and a game with an encoding is remade
-// with its text in UTF-8, the same game otherwise.
+// with its text in UTF-8, the same game otherwise, as is every such game with text that is not plain ASCII.
 
 import { existsSync, readFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
@@ -11,7 +11,7 @@ import { describe, expect, test } from 'vitest'
 
 import { GAMES, KEYS, ROOM, SERIES } from '@/flash/games'
 import { BUTTON_ACTIONS, WAYS } from '@/shared/pad'
-import { utf8Of } from '../scripts/flash-encoding.mjs'
+import { foreignTextOf, utf8Of } from '../scripts/flash-encoding.mjs'
 import { hookOf, shellOf, stageOf } from '../scripts/flash-shell.mjs'
 import { settingsAjv } from '../scripts/settings.mjs'
 
@@ -76,6 +76,15 @@ describe('the Flash games', () => {
       expect(['FWS', 'CWS'], g.id).toContain(kind)
       const body = kind === 'CWS' ? inflateSync(swf.subarray(8)) : swf.subarray(8)
       expect(body.includes(Buffer.from('_level1\0')), g.id).toBe(false)
+    }
+  })
+
+  // A game of version 5 or earlier keeps its text in the encoding it was made in, which Ruffle reads as Western:
+  // one with any text that is not plain ASCII lists its encoding (GBK, for the Chinese ones), and is remade in UTF-8.
+  test('a game of version 5 or earlier with text that is not plain ASCII lists its encoding', () => {
+    for (const g of GAMES) {
+      const foreign = foreignTextOf(readFileSync(new URL(`../public/flash/${g.id}.swf`, import.meta.url)))
+      if (foreign.length) expect(g.encoding, `${g.id}: ${foreign.slice(0, 3).join(' | ')}`).toBeDefined()
     }
   })
 
