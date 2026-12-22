@@ -1,5 +1,5 @@
-// How a player walks: over the land and the machines on it, up a step of one cell by itself, falling, jumping, and
-// slowly through water. The page moves its own player with this; the server only checks where they say they are.
+// How a player walks: over the land and the machines on it, up half a cell in their stride, up a whole one with a jump
+// (made for them as they come to it, where they have it so), falling, and slowly through water. The page moves its own player with this; the server only checks where they say they are.
 
 import { SIZE, WATER_Y, type Grid } from './grid'
 
@@ -10,7 +10,17 @@ export const WALK_V = 4.2
 export const JUMP_V = 6.6
 export const GRAVITY = 18
 const SWIM_K = 0.55
-const STEP_UP = 1.01
+/** How high a step is walked up, with no jump: a slab. */
+const STRIDE_UP = 0.51
+/** How high a jump is made for them: a cell, and out of the water onto its bank. */
+const AUTO_UP = 1.01
+const AUTO_UP_WET = 1.25
+/** The height such a jump rises to, whatever the gravity. */
+const AUTO_RISE = 1.21
+/** How long before the step it is made (s): over its edge as they come to it, not stopped against it. */
+const AUTO_AHEAD_S = 0.17
+/** A jump out of the water is stronger, to reach the bank. */
+const WET_JUMP_K = 1.12
 
 export type Walker = { x: number; y: number; z: number; vy: number; isGrounded: boolean; /** The machine stood on. */ on: string | null }
 /** The machines' cells near, as they stand now: each a box one unit wide. */
@@ -25,8 +35,7 @@ export function isBlockedAt(grid: Grid, boxes: Boxes, x: number, y: number, z: n
 }
 
 /** The highest thing under a player's feet, at or below `from`; and whose machine it is. */
-export function floorAt(grid: Grid, boxes: Boxes, x: number, z: number, from: number): { y: number; on: string | null } {
-  const r = PLAYER_R - 0.02
+export function floorAt(grid: Grid, boxes: Boxes, x: number, z: number, from: number, r = PLAYER_R - 0.02): { y: number; on: string | null } {
   let y = 0
   let on: string | null = null
   for (const cx of [x - r, x + r]) for (const cz of [z - r, z + r]) y = Math.max(y, grid.floorUnder(cx, cz, from))
@@ -38,32 +47,42 @@ export function floorAt(grid: Grid, boxes: Boxes, x: number, z: number, from: nu
   return { y, on }
 }
 
-/** Moves a player on: (dx, dz) is the way they press (a length of 1 at most). */
-export function walk(w: Walker, dx: number, dz: number, isJump: boolean, dt: number, grid: Grid, boxes: Boxes, rules: { gravity: number; speed: number }) {
+/** Moves a player on: (dx, dz) is the way they press (a length of 1 at most); `isAuto`: a step up is jumped for them. */
+export function walk(w: Walker, dx: number, dz: number, isJump: boolean, isAuto: boolean, dt: number, grid: Grid, boxes: Boxes, rules: { gravity: number; speed: number }) {
   const isWet = w.y < WATER_Y - 0.5
-  const v = WALK_V * rules.speed * (isWet ? SWIM_K : 1) * dt
+  const v = WALK_V * rules.speed * (isWet ? SWIM_K : 1)
+  const isInside = (x: number, z: number) => x - PLAYER_R >= 0 && z - PLAYER_R >= 0 && x + PLAYER_R <= SIZE && z + PLAYER_R <= SIZE
+  /** The top of what is in the way at (x, z), if it is at most `most` up and there is room on it and to rise to it. */
+  const stepAt = (x: number, z: number, most: number) => {
+    const up = floorAt(grid, boxes, x, z, w.y + most, PLAYER_R).y
+    return up > w.y && !isBlockedAt(grid, boxes, x, up, z) && !isBlockedAt(grid, boxes, w.x, up, w.z) ? up : null
+  }
   const go = (x: number, z: number) => {
-    if (x - PLAYER_R < 0 || z - PLAYER_R < 0 || x + PLAYER_R > SIZE || z + PLAYER_R > SIZE) return false
-    if (!isBlockedAt(grid, boxes, x, w.y, z)) {
-      w.x = x
-      w.z = z
-      return true
+    if (!isInside(x, z)) return false
+    if (isBlockedAt(grid, boxes, x, w.y, z)) {
+      const up = w.isGrounded ? stepAt(x, z, STRIDE_UP) : null
+      if (up === null) return false
+      w.y = up
     }
-    // Up a step, if there is room on it.
-    if (!w.isGrounded && !isWet) return false
-    const up = floorAt(grid, boxes, x, z, w.y + STEP_UP).y
-    if (up <= w.y || isBlockedAt(grid, boxes, x, up, z) || isBlockedAt(grid, boxes, w.x, up, w.z)) return false
     w.x = x
     w.z = z
-    w.y = up
     return true
   }
-  if (dx || dz) if (!go(w.x + dx * v, w.z + dz * v)) if (!go(w.x + dx * v, w.z)) go(w.x, w.z + dz * v)
-
-  if (isJump && (w.isGrounded || isWet)) {
-    w.vy = JUMP_V
+  const canJump = w.isGrounded || isWet
+  if (isJump && canJump) {
+    w.vy = JUMP_V * (isWet ? WET_JUMP_K : 1)
     w.isGrounded = false
+  } else if (isAuto && canJump && w.vy <= 0 && (dx || dz)) {
+    const ahead = Math.max(0.1, v * AUTO_AHEAD_S)
+    const [x, z] = [w.x + dx * ahead, w.z + dz * ahead]
+    if (isInside(x, z) && isBlockedAt(grid, boxes, x, w.y, z) && stepAt(x, z, STRIDE_UP) === null && stepAt(x, z, isWet ? AUTO_UP_WET : AUTO_UP) !== null) {
+      w.vy = Math.min(JUMP_V, Math.sqrt(2 * GRAVITY * rules.gravity * AUTO_RISE)) * (isWet ? WET_JUMP_K : 1)
+      w.isGrounded = false
+    }
   }
+  const [mx, mz] = [dx * v * dt, dz * v * dt]
+  if (dx || dz) if (!go(w.x + mx, w.z + mz)) if (!go(w.x + mx, w.z)) go(w.x, w.z + mz)
+
   w.vy = Math.max(-20, w.vy - GRAVITY * rules.gravity * dt)
   const from = w.y
   let y = w.y + w.vy * dt

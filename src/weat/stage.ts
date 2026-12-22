@@ -177,13 +177,15 @@ export class Stage {
     return g
   }
   /** Its limbs as it walks: `at` is how far along its stride it is (rad), `k` how wide it strides (0: it stands). */
-  stride(p: PersonModel, at: number, k: number) {
+  stride(p: PersonModel, at: number, k: number, leap = 0) {
+    // In the air (`leap`, 0 to 1): one leg forward, one back, the arms thrown up.
+    const mix = (a: number, b: number) => a + (b - a) * leap
     const s = Math.sin(at) * 0.75 * k
-    p.userData.legs[0].rotation.x = s
-    p.userData.legs[1].rotation.x = -s
-    p.userData.arms[0].rotation.x = -s
-    p.userData.arms[1].rotation.x = s
-    p.userData.body.position.y = Math.abs(Math.cos(at)) * 0.04 * k
+    p.userData.legs[0].rotation.x = mix(s, -0.95)
+    p.userData.legs[1].rotation.x = mix(-s, 0.6)
+    p.userData.arms[0].rotation.x = mix(-s, -2.1)
+    p.userData.arms[1].rotation.x = mix(s, -1.5)
+    p.userData.body.position.y = Math.abs(Math.cos(at)) * 0.04 * k * (1 - leap)
   }
   sheep() {
     const m = this.mesh(this.sheepGeometry)

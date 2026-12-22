@@ -283,22 +283,61 @@ describe('what players do', () => {
 })
 
 describe('walking', () => {
-  test('up a step, not up two, and never into a wall', () => {
+  test('up a step with a jump, by degrees, and only where it is made for them', () => {
+    const w = make()
+    const { grid } = w
+    for (let x = 40; x < 50; x++) for (let z = 40; z < 50; z++) for (let y = 8; y < HEIGHT; y++) grid.set(x, y, z, 0)
+    for (let x = 40; x < 50; x++) for (let z = 40; z < 50; z++) grid.set(x, 7, z, cellOf('stone'))
+    for (let z = 40; z < 50; z++) grid.set(44, 8, z, cellOf('stone')), grid.set(45, 8, z, cellOf('stone'))
+    const from = (): Walker => ({ x: 42.5, y: 8, z: 45, vy: 0, isGrounded: true, on: null })
+    const p = from()
+    let [most, slow] = [0, Infinity]
+    for (let i = 0; i < 40; i++) {
+      const was = { ...p }
+      walk(p, 1, 0, false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+      most = Math.max(most, p.y - was.y)
+      slow = Math.min(slow, p.x - was.x)
+    }
+    expect(p.y).toBeCloseTo(9)
+    // No leap from one frame to the next, and hardly stopped on the way.
+    expect(most).toBeLessThan(0.12)
+    expect(p.x).toBeGreaterThan(44.8)
+    // Not for them: they stand before it, until they jump.
+    const q = from()
+    for (let i = 0; i < 60; i++) walk(q, 1, 0, false, false, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+    expect(q).toMatchObject({ y: 8, isGrounded: true })
+    expect(q.x).toBeLessThan(43.71)
+    for (let i = 0; i < 60; i++) walk(q, 1, 0, i === 0, false, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+    expect(q.x).toBeGreaterThan(44)
+    // A slab is walked up all the same.
+    for (let z = 40; z < 50; z++) grid.set(43, 8, z, cellOf('stone', 'slab'))
+    const r = from()
+    for (let i = 0; i < 15; i++) walk(r, 1, 0, false, false, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+    expect(r.y).toBeCloseTo(8.5)
+    // Out of deep water onto its bank.
+    for (let x = 40; x < 44; x++) for (let z = 40; z < 50; z++) for (let y = 4; y < 9; y++) grid.set(x, y, z, 0)
+    for (let z = 40; z < 50; z++) grid.set(44, 6, z, cellOf('stone')), grid.set(44, 7, z, 0), grid.set(44, 8, z, 0), grid.set(45, 6, z, cellOf('stone')), grid.set(45, 7, z, 0), grid.set(45, 8, z, 0)
+    const s: Walker = { x: 42.5, y: WATER_Y - 0.75, z: 45, vy: 0, isGrounded: true, on: null }
+    for (let i = 0; i < 70; i++) walk(s, 1, 0, false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+    expect(s.x).toBeGreaterThan(44)
+    expect(s.y).toBeGreaterThanOrEqual(7)
+  })
+  test('not up two, and never into a wall', () => {
     const w = make()
     const { grid } = w
     for (let x = 40; x < 50; x++) for (let z = 40; z < 50; z++) for (let y = 8; y < HEIGHT; y++) grid.set(x, y, z, 0)
     for (let x = 40; x < 50; x++) for (let z = 40; z < 50; z++) grid.set(x, 7, z, cellOf('stone'))
     for (let z = 40; z < 50; z++) grid.set(44, 8, z, cellOf('stone')), grid.set(46, 8, z, cellOf('stone')), grid.set(46, 9, z, cellOf('stone')), grid.set(46, 10, z, cellOf('stone'))
     const p: Walker = { x: 42.5, y: 8, z: 45, vy: 0, isGrounded: true, on: null }
-    for (let i = 0; i < 26; i++) walk(p, 1, 0, false, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+    for (let i = 0; i < 40; i++) walk(p, 1, 0, false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
     expect(p.y).toBeCloseTo(9)
-    for (let i = 0; i < 120; i++) walk(p, 1, 0, false, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+    for (let i = 0; i < 120; i++) walk(p, 1, 0, false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
     expect(p.x).toBeLessThan(45.71)
     expect(p.y).toBeCloseTo(8)
     // A machine's cell is stood on.
     const box = [{ id: 'm', x: 42, y: 8, z: 44.5, h: 1 }]
     Object.assign(p, { x: 42.5, y: 11, z: 45 })
-    for (let i = 0; i < 60; i++) walk(p, 0, 0, false, 1 / 60, grid, box, { gravity: 1, speed: 1 })
+    for (let i = 0; i < 60; i++) walk(p, 0, 0, false, true, 1 / 60, grid, box, { gravity: 1, speed: 1 })
     expect(p).toMatchObject({ on: 'm', isGrounded: true })
     expect(p.y).toBeCloseTo(9)
   })

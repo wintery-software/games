@@ -23,7 +23,7 @@ export type Hearing = {
 }
 export type Sound = 'dig' | 'put' | 'blast' | 'shot'
 
-type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; stride: number; isMoving: boolean }
+type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; stride: number; leap?: number; isMoving: boolean }
 type Person = Mover & { name: string; health: number; model: PersonModel; label: HTMLElement }
 type SheepHere = Mover & { model: T.Mesh }
 type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: number; dx: number; dy: number; dz: number; far: number; pieces: NonNullable<TabletInfo['body']>['pieces']; model: MachineModel; goingS: number }
@@ -38,6 +38,9 @@ const PUT_EVERY_MS = 230
 const HOLD_MS = 260
 const BUBBLE_S = 4
 const STUCK_S = 0.5
+/** How fast a step up is risen to, and the pose of a jump taken (1/s). */
+const RISE_K = 14
+const LEAP_K = 18
 
 const toward = (a: number, b: number, k: number) => a + (b - a) * k
 const turnTo = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
@@ -45,6 +48,8 @@ const turnTo = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - 
 export class Play {
   readonly stage: Stage
   paused = false
+  /** A step up is jumped for the player as they come to it (their setting). */
+  isAutoJump = true
   tool: Tool = 'dig'
   block: { kind: Kind; shape: Shape } = { kind: 'wood', shape: 'block' }
   private grid = new Grid()
@@ -63,6 +68,9 @@ export class Play {
   private way = { x: 0, y: 0 }
   private keys = new Set<string>()
   private isJump = false
+  /** How far the player is still drawn under where they stand, just stepped up (they rise to it, not at once), and how much they are in the air. */
+  private rise = 0
+  private leap = 0
   private pointers = new Map<number, { x: number; y: number }>()
   private press: { id: number; x: number; y: number; at: number; isHeld: boolean; tool: Tool; doneAt: number } | null = null
   private pinch: { far: number; zoom: number } | null = null
@@ -491,7 +499,7 @@ export class Play {
       } else if (far < 0.4 || e.stuckS > STUCK_S) this.errand = null
       else [dx, dz] = [ex / far, ez / far]
     }
-    const was = { x: me.x, z: me.z }
+    const was = { x: me.x, y: me.y, z: me.z, vy: me.vy, onY: me.on ? (this.tablets.get(me.on)?.machine?.dy ?? 0) : 0 }
     const isMoving = !!(dx || dz)
     if (!isStill) {
       const rules = { gravity: 1, speed: 1 }
@@ -508,11 +516,16 @@ export class Play {
       boxes = this.boxesNear(me.x, me.y, me.z)
       // (In small steps, so a slow frame walks through nothing.)
       const steps = Math.max(1, Math.ceil(dt / 0.02))
-      for (let i = 0; i < steps; i++) walk(me, dx, dz, this.isJump && i === 0, dt / steps, this.grid, boxes, rules)
+      for (let i = 0; i < steps; i++) walk(me, dx, dz, this.isJump && i === 0, this.isAutoJump, dt / steps, this.grid, boxes, rules)
       if (isMoving && !on) me.facing = turnTo(me.facing, Math.atan2(dx, dz), 1 - Math.exp(-dt * 16))
       else if (isMoving) me.facing = Math.atan2(dx, dz)
     }
     this.isJump = false
+    // Up a slab, or lifted by a machine come under them, in one frame: drawn rising to it.
+    const up = me.y - was.y - was.onY
+    if (up > 0.2 && me.vy <= 0 && up < 2.5) this.rise += up
+    this.rise *= Math.exp(-dt * RISE_K)
+    this.leap = toward(this.leap, me.isGrounded || isStill ? 0 : 1, 1 - Math.exp(-dt * LEAP_K))
     const went = Math.hypot(me.x - was.x, me.z - was.z)
     if (this.errand) this.errand.stuckS = went < WALK_V * dt * 0.2 ? this.errand.stuckS + dt : 0
     if (isMoving) me.stride += dt * 11
@@ -523,9 +536,9 @@ export class Play {
       if (!isStill) this.link.send({ t: 'me', x: +me.x.toFixed(3), y: +me.y.toFixed(3), z: +me.z.toFixed(3), facing: +me.facing.toFixed(2), isMoving })
     }
     if (me.model) {
-      me.model.position.set(me.x, me.y, me.z)
+      me.model.position.set(me.x, me.y - this.rise, me.z)
       me.model.rotation.y = me.facing
-      this.stage.stride(me.model, me.stride, isMoving ? 1 : 0)
+      this.stage.stride(me.model, me.stride, isMoving ? 1 : 0, this.leap)
       this.stage.shadeOf(me.model, this.isHidden(me))
     }
 
@@ -537,7 +550,9 @@ export class Play {
       if (p.isMoving) p.stride += dt * 11
       p.model.position.set(p.x, p.y, p.z)
       p.model.rotation.y = p.facing
-      this.stage.stride(p.model, p.stride, p.isMoving ? 1 : 0)
+      const isUp = this.grid.floorUnder(p.x, p.z, p.y + 0.1) < p.y - 0.15 && Math.abs(p.ty - p.y) > 0.06
+      p.leap = toward(p.leap ?? 0, isUp ? 1 : 0, 1 - Math.exp(-dt * LEAP_K))
+      this.stage.stride(p.model, p.stride, p.isMoving ? 1 : 0, p.leap)
       this.setWord(p.label, p.x, p.y + 1.45, p.z)
     }
     for (const s of this.sheep.values()) {
