@@ -1,0 +1,633 @@
+// The page's side of the world: the link to the server, the player's own walking (moved here at once, checked
+// there), everyone and everything else brought smoothly to where the server says, and what a tap on the world does.
+// It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
+
+import type { FromWorld, News, Own, TabletInfo, ToWorld } from './net'
+import { DAY_S, isNight, NIGHT_S, OPEN_REACH, REACH, RULE_R } from './day'
+import { FIRST_AREA, Grid, HEIGHT, SIZE, unpack } from './grid'
+import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, type Facing, type Kind, type Shape } from './kinds'
+import { Stage, TO_CAMERA, ZOOMS, type MachineModel, type PersonModel } from './stage'
+import { floorAt, isBlockedAt, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { Link } from '@/shared/online'
+import type * as T from 'three'
+
+export type Tool = 'dig' | 'build'
+export type Opened = Extract<FromWorld, { t: 'code' }>
+/** What the controls show. */
+export type Shown = { own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean }
+export type Hearing = {
+  shown: (s: Partial<Shown>) => void
+  opened: (o: Opened) => void
+  said: (text: string) => void
+  sound: (name: Sound, far: number) => void
+}
+export type Sound = 'dig' | 'put' | 'blast' | 'shot'
+
+type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; stride: number; isMoving: boolean }
+type Person = Mover & { name: string; health: number; model: PersonModel; label: HTMLElement }
+type SheepHere = Mover & { model: T.Mesh }
+type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: number; dx: number; dy: number; dz: number; far: number; pieces: NonNullable<TabletInfo['body']>['pieces']; model: MachineModel; goingS: number }
+type TabletHere = TabletInfo & { machine: Machine | null; label: HTMLElement; bubble: HTMLElement; bubbleS: number }
+type BombHere = { model: T.Mesh; at: number; x: number; y: number; z: number }
+type Aim = { x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number; body?: string; cell: number }
+
+const SEND_EVERY_MS = 100
+const DIG_EVERY_MS = 170
+const PUT_EVERY_MS = 230
+/** How long a finger rests before a tap turns into a held one (ms). */
+const HOLD_MS = 260
+const BUBBLE_S = 4
+const STUCK_S = 0.5
+
+const toward = (a: number, b: number, k: number) => a + (b - a) * k
+const turnTo = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
+
+export class Play {
+  readonly stage: Stage
+  paused = false
+  tool: Tool = 'dig'
+  block: { kind: Kind; shape: Shape } = { kind: 'wood', shape: 'block' }
+  private grid = new Grid()
+  private link: Link<FromWorld, ToWorld>
+  private me: (Walker & { id: string; name: string; facing: number; stride: number; model: PersonModel | null }) | null = null
+  private own: Own = { bag: {}, bombs: 0, health: 100, heldBy: null }
+  private players = new Map<string, Person>()
+  private sheep = new Map<string, SheepHere>()
+  private tablets = new Map<string, TabletHere>()
+  private bombs = new Map<string, BombHere>()
+  private time = 60
+  private raf = 0
+  private last = 0
+  private sentAt = 0
+  private wasMoving = false
+  private way = { x: 0, y: 0 }
+  private keys = new Set<string>()
+  private isJump = false
+  private pointers = new Map<number, { x: number; y: number }>()
+  private press: { id: number; x: number; y: number; at: number; isHeld: boolean; tool: Tool; doneAt: number } | null = null
+  private pinch: { far: number; zoom: number } | null = null
+  private hover: { x: number; y: number } | null = null
+  private zoom = 1
+  /** Something out of reach to do: walked to first. */
+  private errand: { aim: Aim; tool: Tool; stuckS: number } | null = null
+  private isDrawn = false
+  private seen = { x: 0, y: 0, z: 0 }
+
+  constructor(
+    private canvas: HTMLCanvasElement,
+    /** Over the canvas: names, and what is said. */
+    private words: HTMLElement,
+    private hears: Hearing,
+    area: string = FIRST_AREA,
+  ) {
+    this.stage = new Stage(canvas, this.grid)
+    this.link = new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), (isUp) => hears.shown({ isUp }))
+    addEventListener('keydown', this.onKey)
+    addEventListener('keyup', this.onKey)
+    addEventListener('blur', this.letGo)
+  }
+
+  start() {
+    this.last = performance.now()
+    const turn = (now: number) => {
+      this.raf = requestAnimationFrame(turn)
+      const dt = Math.min(0.1, (now - this.last) / 1000)
+      this.last = now
+      if (this.me && !this.paused) this.turn(dt, now)
+    }
+    this.raf = requestAnimationFrame(turn)
+  }
+  end() {
+    cancelAnimationFrame(this.raf)
+    removeEventListener('keydown', this.onKey)
+    removeEventListener('keyup', this.onKey)
+    removeEventListener('blur', this.letGo)
+    this.link.close()
+    this.stage.end()
+    this.words.replaceChildren()
+  }
+  resize(w: number, h: number) {
+    this.stage.resize(w, h)
+  }
+
+  // ── What the server says ──
+
+  private queue: FromWorld[] | null = null
+  private async heard(m: FromWorld) {
+    if (m.t === 'hello') {
+      // (What comes while the land is unpacked waits for it.)
+      this.queue = []
+      const cells = await unpack(m.cells)
+      this.hello(m, cells)
+      const queue = this.queue ?? []
+      this.queue = null
+      for (const q of queue) this.take(q)
+      return
+    }
+    if (this.queue) this.queue.push(m)
+    else this.take(m)
+  }
+
+  private hello(m: Extract<FromWorld, { t: 'hello' }>, cells: Uint16Array) {
+    // Come back after the link dropped: all of it anew.
+    for (const p of this.players.values()) this.stage.remove(p.model), p.label.remove()
+    for (const s of this.sheep.values()) this.stage.remove(s.model)
+    for (const id of [...this.tablets.keys()]) this.dropTablet(id)
+    this.players.clear()
+    this.sheep.clear()
+    this.grid = new Grid(cells)
+    this.stage.setGrid(this.grid)
+    this.time = m.time
+    const model = this.me?.model ?? this.stage.person(m.you.id)
+    this.me = { id: m.you.id, name: m.you.name, x: m.you.x, y: m.you.y, z: m.you.z, vy: 0, isGrounded: true, on: null, facing: m.you.facing, stride: 0, model }
+    this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
+    this.own = m.own
+    for (const p of m.players) this.addPlayer(p)
+    for (const t of m.tablets) this.setTablet(t)
+    for (const s of m.sheep) this.addSheep(...s)
+    this.hears.shown({ own: this.own, isReady: true, isUp: true, count: this.players.size + 1, held: !!this.own.heldBy })
+  }
+
+  private take(m: FromWorld) {
+    if (m.t === 'tick') {
+      this.time = m.time
+      for (const n of m.news) this.happened(n)
+      for (const [id, x, y, z, f, isMoving, health] of m.players) {
+        const p = this.players.get(id)
+        if (p) Object.assign(p, { tx: x, ty: y, tz: z, tf: f, isMoving: !!isMoving, health })
+        else if (id === this.me?.id && this.own.heldBy) Object.assign(this.me, { x, y, z, vy: 0 })
+      }
+      for (const [id, x, y, z, f] of m.sheep) {
+        const s = this.sheep.get(id)
+        if (s) Object.assign(s, { tx: x, ty: y, tz: z, tf: f, isMoving: true })
+      }
+      for (const [id, x, y, z] of m.bodies) {
+        const b = this.tablets.get(id)?.machine
+        if (b) Object.assign(b, { tx: x, ty: y, tz: z })
+      }
+    } else if (m.t === 'own') {
+      const { t: _t, ...own } = m
+      this.own = own
+      this.hears.shown({ own, held: !!own.heldBy })
+    } else if (m.t === 'back') {
+      if (this.me) Object.assign(this.me, { x: m.x, y: m.y, z: m.z, vy: 0 })
+      this.errand = null
+    } else if (m.t === 'code') this.hears.opened(m)
+    else if (m.t === 'no') this.hears.said(m.text)
+    else if (m.t === 'error') this.hears.said('已在其他页面进入')
+  }
+
+  private happened(n: News) {
+    if (n.t === 'cells') {
+      for (const [i, cell] of n.cells) {
+        const [x, z, y] = [Math.floor(i / (SIZE * HEIGHT)), Math.floor(i / HEIGHT) % SIZE, i % HEIGHT]
+        const was = this.grid.get(x, y, z)
+        this.grid.set(x, y, z, cell)
+        this.stage.touch(x, z)
+        if (was && !cell && n.cells.length < 6) this.stage.effects.break(was, x + 0.5, y + 0.2, z + 0.5, 12), this.sound('dig', x, y, z)
+        else if (cell && n.cells.length < 6) this.sound('put', x, y, z)
+      }
+    } else if (n.t === 'struck') {
+      this.stage.effects.break(n.cell, n.x + 0.5, n.y + 0.4, n.z + 0.5, 5, 1.7)
+      this.sound('dig', n.x, n.y, n.z)
+    } else if (n.t === 'blast') {
+      this.stage.effects.blast(n.x, n.y, n.z, n.r)
+      const far = this.me ? Math.hypot(this.me.x - n.x, this.me.z - n.z) : 99
+      if (far < 18) this.stage.jolt((n.r / 3.4) * (1 - far / 18))
+      this.sound('blast', n.x, n.y, n.z)
+    } else if (n.t === 'bomb') {
+      const model = this.stage.bomb()
+      model.position.set(n.x, n.y, n.z)
+      this.bombs.set(n.id, { model, at: this.time + n.fuse, x: n.x, y: n.y, z: n.z })
+    } else if (n.t === 'shell') {
+      this.stage.effects.shell(n.from, n.to, n.s)
+      this.sound('shot', ...n.from)
+    } else if (n.t === 'say') {
+      const t = this.tablets.get(n.id)
+      if (t) (t.bubble.textContent = n.text), (t.bubble.hidden = false), (t.bubbleS = BUBBLE_S)
+    } else if (n.t === 'came') {
+      if (n.player.id !== this.me?.id && !this.players.has(n.player.id)) this.addPlayer(n.player), this.hears.said(`${n.player.name} 进入世界`)
+      this.hears.shown({ count: this.players.size + 1 })
+    } else if (n.t === 'went') {
+      const p = this.players.get(n.id)
+      if (p) this.stage.remove(p.model), p.label.remove(), this.players.delete(n.id)
+      this.hears.shown({ count: this.players.size + 1 })
+    } else if (n.t === 'died') {
+      const name = n.id === this.me?.id ? '您' : this.players.get(n.id)?.name
+      if (name) this.hears.said(`${name}已倒下，回到出生地`)
+    } else if (n.t === 'tablet') this.setTablet(n.tablet)
+    else if (n.t === 'tabletGone') this.dropTablet(n.id)
+    else if (n.t === 'sheep') {
+      const s = this.sheep.get(n.id)
+      if (n.isHere && !s) this.addSheep(n.id, n.x, n.y, n.z, 0)
+      else if (!n.isHere && s) this.stage.remove(s.model), this.sheep.delete(n.id)
+    }
+  }
+  private sound(name: Sound, x: number, y: number, z: number) {
+    if (this.me) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z))
+  }
+
+  private word(className: string, text = '') {
+    const e = document.createElement('div')
+    e.className = `absolute top-0 left-0 whitespace-nowrap will-change-transform ${className}`
+    e.textContent = text
+    this.words.append(e)
+    return e
+  }
+  private addPlayer(p: { id: string; name: string; x: number; y: number; z: number; facing: number; health: number }) {
+    this.players.set(p.id, { ...p, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, isMoving: false, model: this.stage.person(p.id), label: this.word(NAME, p.name) })
+  }
+  private addSheep(id: string, x: number, y: number, z: number, facing: number) {
+    this.sheep.set(id, { x, y, z, tx: x, ty: y, tz: z, facing, tf: facing, stride: 0, isMoving: false, model: this.stage.sheep() })
+  }
+  private setTablet(t: TabletInfo) {
+    const was = this.tablets.get(t.id)
+    const here: TabletHere = { ...t, machine: was?.machine ?? null, label: was?.label ?? this.word(NAME), bubble: was?.bubble ?? this.word(BUBBLE), bubbleS: was?.bubbleS ?? 0 }
+    if (!was) here.bubble.hidden = true
+    here.label.textContent = t.owner
+    if (here.machine && JSON.stringify(here.machine.pieces) !== JSON.stringify(t.body?.pieces)) {
+      // What it has lost flies off it.
+      const left = new Set((t.body?.pieces ?? []).map((p) => p.join()))
+      const m = here.machine
+      let n = 0
+      if (t.body) for (const p of m.pieces) if (!left.has(p.join()) && n++ < 12) this.stage.effects.break(p[3], m.x + p[0] + 0.5, m.y + p[1] + 0.5, m.z + p[2] + 0.5, 6)
+      this.stage.remove(m.model)
+      here.machine = t.body && { ...m, pieces: t.body.pieces, model: this.stage.machine(t.body.pieces), tx: t.body.x, ty: t.body.y, tz: t.body.z }
+    } else if (!here.machine && t.body) here.machine = { x: t.body.x, y: t.body.y, z: t.body.z, tx: t.body.x, ty: t.body.y, tz: t.body.z, dx: 0, dy: 0, dz: 0, far: 0, goingS: 0, pieces: t.body.pieces, model: this.stage.machine(t.body.pieces) }
+    this.tablets.set(t.id, here)
+  }
+  private dropTablet(id: string) {
+    const t = this.tablets.get(id)
+    if (!t) return
+    if (t.machine) this.stage.remove(t.machine.model)
+    t.label.remove()
+    t.bubble.remove()
+    this.tablets.delete(id)
+  }
+
+  // ── What the player does ──
+
+  /** The stick: (x, y) as on the screen, y up. */
+  setWay(x: number, y: number) {
+    this.way = { x, y }
+    if (x || y) this.errand = null
+  }
+  jump() {
+    if (this.own.heldBy) this.link.send({ t: 'free' })
+    else this.isJump = true
+  }
+  bomb() {
+    if (this.own.bombs > 0) this.link.send({ t: 'bomb' })
+    else this.hears.said('炸弹用完，稍后自动补充')
+  }
+  open(id: string) {
+    this.link.send({ t: 'open', id })
+  }
+  run(id: string, code: string) {
+    this.link.send({ t: 'run', id, code })
+  }
+  stop(id: string) {
+    this.link.send({ t: 'stop', id })
+  }
+  raze(id: string) {
+    this.link.send({ t: 'raze', id })
+  }
+  zoomBy(n: number) {
+    this.zoom = Math.max(0, Math.min(ZOOMS.length - 1, this.zoom + n))
+    this.stage.setZoom(this.zoom)
+  }
+  letGo = () => {
+    this.keys.clear()
+    this.press = null
+    this.pointers.clear()
+  }
+
+  private onKey = (e: KeyboardEvent) => {
+    const isDown = e.type === 'keydown'
+    if (isDown && (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]'))) return
+    const key = e.code
+    if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(key)) {
+      if (isDown) this.keys.add(key), (this.errand = null)
+      else this.keys.delete(key)
+      if (isDown) e.preventDefault()
+    } else if (key === 'Space') {
+      if (isDown) e.preventDefault()
+      if (isDown && !e.repeat) this.jump()
+    } else if (key === 'KeyB' && isDown && !e.repeat) this.bomb()
+  }
+
+  pointerDown(id: number, x: number, y: number, isRight: boolean, isTouch: boolean) {
+    this.pointers.set(id, { x, y })
+    if (this.pointers.size === 2) {
+      // Two fingers: nearer or farther.
+      const [a, b] = [...this.pointers.values()]
+      this.pinch = { far: Math.hypot(a.x - b.x, a.y - b.y), zoom: this.zoom }
+      this.press = null
+      return
+    }
+    // The other button does the other thing.
+    const tool = isRight ? (this.tool === 'dig' ? 'build' : 'dig') : this.tool
+    this.press = { id, x, y, at: performance.now(), isHeld: !isTouch, tool, doneAt: 0 }
+    if (!isTouch) this.act(performance.now())
+  }
+  pointerMove(id: number, x: number, y: number, isTouch: boolean) {
+    if (!isTouch) this.hover = { x, y }
+    const p = this.pointers.get(id)
+    if (p) Object.assign(p, { x, y })
+    if (this.pinch && this.pointers.size === 2) {
+      const [a, b] = [...this.pointers.values()]
+      const k = Math.hypot(a.x - b.x, a.y - b.y) / this.pinch.far
+      const zoom = Math.max(0, Math.min(ZOOMS.length - 1, this.pinch.zoom + (k > 1.9 ? 2 : k > 1.25 ? 1 : k < 0.52 ? -2 : k < 0.8 ? -1 : 0)))
+      if (zoom !== this.zoom) (this.zoom = zoom), this.stage.setZoom(zoom)
+      return
+    }
+    if (this.press?.id === id) Object.assign(this.press, { x, y })
+  }
+  pointerUp(id: number) {
+    this.pointers.delete(id)
+    if (this.pointers.size < 2) this.pinch = null
+    if (this.press?.id !== id) return
+    if (!this.press.isHeld) this.act(performance.now())
+    this.press = null
+  }
+  pointerOut() {
+    this.hover = null
+  }
+
+  /** What is under a point of the page: a machine's piece, or a cell of the land. */
+  private aim(x: number, y: number): Aim | null {
+    const { o, d } = this.stage.ray(x, y)
+    // A tree is as tall as it is drawn, though it is one cell to the world.
+    let best: Aim | null = null
+    const hit = this.grid.hit(o.x, o.y, o.z, d.x, d.y, d.z, 90, (cx, cy, cz) => [1, 2].map((k) => cy - k).find((q) => ['tree', 'pine'].includes(kindOf(this.grid.get(cx, q, cz)) ?? '')))
+    if (hit) best = { ...hit, cell: this.grid.get(hit.x, hit.y, hit.z) }
+    for (const t of this.tablets.values()) {
+      const m = t.machine
+      if (!m) continue
+      for (const [px, py, pz, cell] of m.pieces) {
+        const low = [m.x + px, m.y + py, m.z + pz]
+        const [oo, dd] = [[o.x, o.y, o.z], [d.x, d.y, d.z]]
+        let [near, far, side] = [-Infinity, Infinity, 1]
+        for (let i = 0; i < 3; i++) {
+          const [a, b] = [(low[i] - oo[i]) / dd[i], (low[i] + 1 - oo[i]) / dd[i]]
+          if (Math.min(a, b) > near) (near = Math.min(a, b)), (side = i)
+          far = Math.min(far, Math.max(a, b))
+        }
+        if (near > far || far < 0 || (best && near >= best.far)) continue
+        const n = [0, 0, 0]
+        n[side] = 1
+        best = { x: px, y: py, z: pz, nx: n[0], ny: n[1], nz: n[2], far: near, body: t.id, cell }
+      }
+    }
+    return best
+  }
+  /** Where an aim's cell is in the world: its corner. */
+  private placeOf(a: Aim) {
+    const m = a.body ? this.tablets.get(a.body)?.machine : null
+    return m ? { x: m.x + a.x, y: m.y + a.y, z: m.z + a.z } : { x: a.x, y: a.y, z: a.z }
+  }
+  private isNear(a: Aim, tool: Tool) {
+    const me = this.me!
+    const p = this.placeOf(a)
+    const k = tool === 'build' && !a.body ? 1 : 0
+    return Math.hypot(me.x - p.x - 0.5 - a.nx * k, me.y + 0.6 - p.y - 0.5 - a.ny * k, me.z - p.z - 0.5 - a.nz * k) < (kindOf(a.cell) === 'tablet' ? OPEN_REACH : REACH)
+  }
+
+  /** The tool used at the finger, if its time has come. */
+  private act(now: number) {
+    const p = this.press
+    if (!p || !this.me || this.own.heldBy) return
+    if (now - p.doneAt < (p.tool === 'dig' ? DIG_EVERY_MS : PUT_EVERY_MS)) return
+    const aim = this.aim(p.x, p.y)
+    if (!aim) return
+    const isFirst = !p.doneAt
+    p.doneAt = now
+    if (!this.isNear(aim, p.tool)) {
+      // Too far: over there first (once; a held finger does not lead them about).
+      if (isFirst) this.errand = { aim, tool: p.tool, stuckS: 0 }
+      return
+    }
+    this.errand = null
+    this.use(aim, p.tool, isFirst)
+  }
+  private use(a: Aim, tool: Tool, isFirst: boolean) {
+    const me = this.me!
+    const at = this.placeOf(a)
+    me.facing = Math.atan2(at.x + 0.5 - me.x, at.z + 0.5 - me.z)
+    if (kindOf(a.cell) === 'tablet' && !a.body) {
+      const t = [...this.tablets.values()].find((t) => t.x === a.x && t.y === a.y && t.z === a.z)
+      if (t && isFirst) this.open(t.id), (this.press = null)
+      return
+    }
+    if (tool === 'dig') return this.link.send({ t: 'dig', x: a.x, y: a.y, z: a.z, body: a.body })
+    if (a.body) return isFirst ? this.hears.said('机器上的东西由代码搭建') : undefined
+    const { kind, shape } = this.block
+    const lack = lackOf(this.own.bag, costOf(kind))
+    if (lack) {
+      if (isFirst) this.hears.said(`还差${bagText(lack)}`)
+      this.press = null
+      return
+    }
+    // (In place of a tuft or of wheat, not on it.)
+    const over = isGrowth(kindOf(a.cell)) && !heightOf(a.cell)
+    const [x, y, z] = over ? [a.x, a.y, a.z] : [a.x + a.nx, a.y + a.ny, a.z + a.nz]
+    // Its face to the player.
+    const [dx, dz] = [me.x - x - 0.5, me.z - z - 0.5]
+    const facing = FACINGS.map(([fx, fz], i) => ({ i, k: fx * dx + fz * dz })).sort((p, q) => q.k - p.k)[0].i as Facing
+    this.link.send({ t: 'put', x, y, z, cell: cellOf(kind, isMaterial(kind) ? shape : 'block', isMaterial(kind) && shape === 'block' ? 0 : facing) })
+    // One thing a tap, but for whole blocks, laid in a row by a held finger.
+    if (!isMaterial(kind)) this.press = null
+  }
+
+  // ── A frame ──
+
+  private boxesNear(x: number, y: number, z: number): Boxes {
+    const boxes: Boxes = []
+    for (const t of this.tablets.values()) {
+      const m = t.machine
+      if (!m || Math.abs(m.x - x) > 14 || Math.abs(m.z - z) > 14) continue
+      for (const [px, py, pz, cell] of m.pieces) {
+        const b = { id: t.id, x: m.x + px, y: m.y + py, z: m.z + pz, h: heightOf(cell) || 1 }
+        if (Math.abs(b.x + 0.5 - x) < 2.5 && Math.abs(b.z + 0.5 - z) < 2.5 && Math.abs(b.y - y) < 3.5) boxes.push(b)
+      }
+    }
+    return boxes
+  }
+
+  private turn(dt: number, now: number) {
+    const me = this.me!
+    this.time += dt
+    // The machines first: what they do moves who stands on them.
+    const k = 1 - Math.exp(-dt * 10)
+    for (const t of this.tablets.values()) {
+      const m = t.machine
+      if (!m) continue
+      const [x, y, z] = [toward(m.x, m.tx, k), toward(m.y, m.ty, k), toward(m.z, m.tz, k)]
+      Object.assign(m, { dx: x - m.x, dy: y - m.y, dz: z - m.z, x, y, z })
+      const went = Math.hypot(m.dx, m.dz)
+      m.far += went
+      m.goingS = went > dt * 0.3 ? 0.25 : Math.max(0, m.goingS - dt)
+      m.model.position.set(x, y, z)
+      this.stage.work(m.model, m.far, m.goingS > 0, now * 0.03)
+    }
+
+    const isStill = this.own.heldBy
+    let [sx, sy] = [this.way.x, this.way.y]
+    const key = (...c: string[]) => (c.some((q) => this.keys.has(q)) ? 1 : 0)
+    sx += key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft')
+    sy += key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown')
+    // As pushed on the screen, over the ground: right is +x −z, up is −x −z.
+    let [dx, dz] = [(sx - sy) * Math.SQRT1_2, (-sx - sy) * Math.SQRT1_2]
+    const push = Math.hypot(dx, dz)
+    if (push > 1) (dx /= push), (dz /= push)
+    if (this.errand && !push) {
+      const e = this.errand
+      const p = this.placeOf(e.aim)
+      const [ex, ez] = [p.x + 0.5 - me.x, p.z + 0.5 - me.z]
+      const far = Math.hypot(ex, ez)
+      if (this.isNear(e.aim, e.tool)) {
+        this.errand = null
+        this.use(e.aim, e.tool, true)
+      } else if (far < 0.4 || e.stuckS > STUCK_S) this.errand = null
+      else [dx, dz] = [ex / far, ez / far]
+    }
+    const was = { x: me.x, z: me.z }
+    const isMoving = !!(dx || dz)
+    if (!isStill) {
+      const rules = { gravity: 1, speed: 1 }
+      for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
+      rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed))
+      const on = me.on ? this.tablets.get(me.on)?.machine : null
+      let boxes = this.boxesNear(me.x, me.y, me.z)
+      if (on) {
+        const [x, y, z] = [me.x + on.dx, me.y + on.dy, me.z + on.dz]
+        if (!this.grid.isBlocked(x - 0.3, y + 0.05, z - 0.3, x + 0.3, y + 1.2, z + 0.3)) Object.assign(me, { x, y, z })
+      }
+      if (isBlockedAt(this.grid, boxes, me.x, me.y + 0.02, me.z)) this.pushOut(boxes)
+      boxes = this.boxesNear(me.x, me.y, me.z)
+      // (In small steps, so a slow frame walks through nothing.)
+      const steps = Math.max(1, Math.ceil(dt / 0.02))
+      for (let i = 0; i < steps; i++) walk(me, dx, dz, this.isJump && i === 0, dt / steps, this.grid, boxes, rules)
+      if (isMoving && !on) me.facing = turnTo(me.facing, Math.atan2(dx, dz), 1 - Math.exp(-dt * 16))
+      else if (isMoving) me.facing = Math.atan2(dx, dz)
+    }
+    this.isJump = false
+    const went = Math.hypot(me.x - was.x, me.z - was.z)
+    if (this.errand) this.errand.stuckS = went < WALK_V * dt * 0.2 ? this.errand.stuckS + dt : 0
+    if (isMoving) me.stride += dt * 11
+
+    if (now - this.sentAt > SEND_EVERY_MS && (isMoving || this.wasMoving || !me.isGrounded || me.on)) {
+      this.sentAt = now
+      this.wasMoving = isMoving
+      if (!isStill) this.link.send({ t: 'me', x: +me.x.toFixed(3), y: +me.y.toFixed(3), z: +me.z.toFixed(3), facing: +me.facing.toFixed(2), isMoving })
+    }
+    if (me.model) {
+      me.model.position.set(me.x, me.y, me.z)
+      me.model.rotation.y = me.facing
+      this.stage.stride(me.model, me.stride, isMoving ? 1 : 0)
+      this.stage.shadeOf(me.model, this.isHidden(me))
+    }
+
+    // Everyone and everything else.
+    const near = 1 - Math.exp(-dt * 12)
+    for (const p of this.players.values()) {
+      Object.assign(p, { x: toward(p.x, p.tx, near), y: toward(p.y, p.ty, near), z: toward(p.z, p.tz, near), facing: turnTo(p.facing, p.tf, near) })
+      if (Math.hypot(p.tx - p.x, p.tz - p.z) > 6) Object.assign(p, { x: p.tx, y: p.ty, z: p.tz })
+      if (p.isMoving) p.stride += dt * 11
+      p.model.position.set(p.x, p.y, p.z)
+      p.model.rotation.y = p.facing
+      this.stage.stride(p.model, p.stride, p.isMoving ? 1 : 0)
+      this.setWord(p.label, p.x, p.y + 1.45, p.z)
+    }
+    for (const s of this.sheep.values()) {
+      const slow = 1 - Math.exp(-dt * 8)
+      const step = Math.hypot(s.tx - s.x, s.tz - s.z)
+      Object.assign(s, { x: toward(s.x, s.tx, slow), y: toward(s.y, s.ty, slow), z: toward(s.z, s.tz, slow), facing: turnTo(s.facing, s.tf, slow) })
+      s.stride += dt * 12
+      s.model.position.set(s.x, s.y + (step > 0.03 ? Math.abs(Math.sin(s.stride)) * 0.05 : 0), s.z)
+      s.model.rotation.y = s.facing
+    }
+    for (const [id, b] of this.bombs) {
+      const left = b.at - this.time
+      if (left < 0) {
+        this.stage.remove(b.model)
+        this.bombs.delete(id)
+        continue
+      }
+      const s = 1 + Math.max(0, Math.sin(now * (left < 0.8 ? 0.04 : 0.016))) * 0.18
+      b.model.scale.set(s, s, s)
+    }
+    for (const t of this.tablets.values()) {
+      const isClose = Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < OPEN_REACH
+      if (isClose) this.setWord(t.label, t.x + 0.5, t.y + 1.95, t.z + 0.5)
+      else t.label.style.visibility = 'hidden'
+      if (t.bubbleS <= 0) continue
+      t.bubbleS -= dt
+      if (t.bubbleS <= 0) t.bubble.hidden = true
+      const m = t.machine
+      const top = m ? Math.max(...m.pieces.map((p) => p[1])) + 1.3 : 2.4
+      this.setWord(t.bubble, (m?.x ?? t.x) + 0.5, (m?.y ?? t.y) + top, (m?.z ?? t.z) + 0.5)
+    }
+
+    if (this.press) {
+      if (!this.press.isHeld && now - this.press.at > HOLD_MS) this.press.isHeld = true
+      if (this.press.isHeld) this.act(now)
+    }
+    const point = this.press ?? this.hover
+    const aim = point && !isStill ? this.aim(point.x, point.y) : null
+    this.stage.frame(aim && this.isNear(aim, this.press?.tool ?? this.tool) ? this.placeOf(aim) : null)
+
+    // The camera follows them, evenly.
+    const eye = 1 - Math.exp(-dt * 9)
+    if (Math.hypot(me.x - this.seen.x, me.z - this.seen.z) > 12) Object.assign(this.seen, { x: me.x, y: me.y, z: me.z })
+    this.seen = { x: toward(this.seen.x, me.x, eye), y: toward(this.seen.y, me.y, 1 - Math.exp(-dt * 5)), z: toward(this.seen.z, me.z, eye) }
+    this.stage.draw(this.seen.x, this.seen.y + 0.6, this.seen.z, this.day(), dt)
+    if (!this.isDrawn) {
+      this.isDrawn = true
+      dispatchEvent(new CustomEvent('scene-ready', { detail: this.canvas }))
+    }
+  }
+
+  /** 1 by day, 0 by night, and between at dusk and dawn. */
+  private day() {
+    const t = this.time % DAY_S
+    const until = isNight(this.time) ? Math.min(t - (DAY_S - NIGHT_S), DAY_S - t) : 0
+    return 1 - Math.min(1, until / 14)
+  }
+
+  /** A machine has come into them: along with it, or up onto it. */
+  private pushOut(boxes: Boxes) {
+    const me = this.me!
+    for (const b of boxes) {
+      const m = this.tablets.get(b.id)!.machine!
+      if (!(b.x < me.x + 0.3 && b.x + 1 > me.x - 0.3 && b.z < me.z + 0.3 && b.z + 1 > me.z - 0.3 && b.y < me.y + 1.2 && b.y + b.h > me.y + 0.02)) continue
+      const [x, z] = [me.x + m.dx * 1.2, me.z + m.dz * 1.2]
+      if (!isBlockedAt(this.grid, boxes, x, me.y + 0.02, z)) return Object.assign(me, { x, z })
+      const top = floorAt(this.grid, boxes, me.x, me.z, me.y + 2.2).y
+      if (top > me.y && !isBlockedAt(this.grid, boxes, me.x, top, me.z)) return Object.assign(me, { y: top })
+    }
+  }
+
+  /** Whether something of the land stands between the player and the camera. */
+  private isHidden(me: Walker) {
+    const d = TO_CAMERA
+    const hit = this.grid.hit(me.x + d.x * 0.6, me.y + 0.6 + d.y * 0.6, me.z + d.z * 0.6, d.x, d.y, d.z, 26, (x, y, z) => [1, 2].map((k) => y - k).find((q) => ['tree', 'pine'].includes(kindOf(this.grid.get(x, q, z)) ?? '')))
+    return !!hit
+  }
+
+  private setWord(e: HTMLElement, x: number, y: number, z: number) {
+    const p = this.stage.toPage(x, y, z)
+    e.style.visibility = p.x < -80 || p.y < -40 || p.x > this.words.clientWidth + 80 || p.y > this.words.clientHeight + 40 ? 'hidden' : 'visible'
+    e.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`
+  }
+
+  /** Where the player is, for a report of a problem. */
+  about() {
+    const me = this.me
+    return me ? { at: [me.x, me.y, me.z].map((v) => +v.toFixed(1)).join(' '), players: this.players.size + 1, triangles: this.stage.triangles } : {}
+  }
+}
+
+const NAME = 'rounded-full bg-slate-950/55 px-2 py-0.5 text-[12px] leading-4 text-white'
+const BUBBLE = 'max-w-60 !whitespace-normal rounded-2xl bg-white px-3 py-1.5 text-[14px] leading-5 text-slate-900 shadow-lg w-max'

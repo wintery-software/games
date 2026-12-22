@@ -31,6 +31,7 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/compone
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { Switch as ShadcnSwitch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { Toaster } from '@/components/ui/sonner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 
@@ -136,6 +137,20 @@ export function GlassInput({ size = 'md', start, end, clearable, clearLabel, sha
       />
       {end}
     </div>
+  )
+}
+
+/** Many lines of text (code, a letter): 16 px, as the input's, and scrolled inside itself. */
+export function GlassTextarea({ className = '', onValueChange, onChange, ...rest }: Any) {
+  return (
+    <Textarea
+      className={cn('field-sizing-fixed text-[16px] md:text-[16px]', className)}
+      onChange={(e) => {
+        onChange?.(e)
+        onValueChange?.(e.currentTarget.value)
+      }}
+      {...rest}
+    />
   )
 }
 

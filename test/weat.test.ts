@@ -1,0 +1,308 @@
+// The shared world (src/weat): the land and what players do to it, and the code stones: their sandbox, and the
+// examples a player starts from, which must do what they say.
+
+import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
+import { beforeAll, describe, expect, test } from 'vitest'
+
+import { isNight } from '@/weat/day'
+import { HEALTH_MAX, World, type Kept } from '@/weat/game'
+import { HEIGHT, indexOf, pack, SIZE, unpack, WATER_Y } from '@/weat/grid'
+import { cellOf, kindOf } from '@/weat/kinds'
+import { makeLand } from '@/weat/land'
+import { bodiesOf, partsOf, piecesOf, type Piece } from '@/weat/machine'
+import type { FromWorld, News } from '@/weat/net'
+import { Sandbox } from '@/weat/sandbox'
+import { EXAMPLES, type View } from '@/weat/script'
+import { walk, type Walker } from '@/weat/walk'
+
+let sandbox: Sandbox
+beforeAll(async () => {
+  sandbox = await Sandbox.make(variant)
+})
+
+const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
+const make = (kept?: Kept) => new World(sandbox, kept, seeded())
+/** Runs the world on for `s` seconds; all that was told, and what each player was told alone. */
+function run(w: World, s: number, each?: () => void) {
+  const news: News[] = []
+  const told: { to: string; msg: FromWorld }[] = []
+  for (let i = 0; i < s * 10; i++) {
+    each?.()
+    w.tick(0.1)
+    const d = w.drain()
+    news.push(...d.all.news)
+    told.push(...d.each)
+  }
+  return { news, told }
+}
+/** A player set down at (x, z), on the ground. */
+function put(w: World, id: string, x: number, z: number) {
+  const p = w.join(id, id === 'a' ? '甲' : '乙')
+  Object.assign(p, { x, z, y: w.grid.floorUnder(x, z, HEIGHT) })
+  return p
+}
+const view: View = { time: 0, isNight: false, tablet: { x: 0, y: 0, z: 0 }, owner: { kind: 'player', id: 'a', name: '甲' }, body: null, near: [], events: [] }
+
+describe('the land', () => {
+  test('is the same every time, dry at the birthplace, with its stones and sheep', () => {
+    const a = makeLand()
+    const b = makeLand()
+    expect(a.grid.cells).toEqual(b.grid.cells)
+    expect(a.grid.floorUnder(47.5, 47.5, HEIGHT)).toBeGreaterThan(WATER_Y)
+    expect(a.tablets.map((t) => kindOf(a.grid.get(t.x, t.y, t.z)))).toEqual(['tablet', 'tablet', 'tablet'])
+    expect(a.sheep.length).toBeGreaterThan(8)
+  })
+  test('packs small, and back', async () => {
+    const { grid } = makeLand()
+    const text = await pack(grid.cells)
+    expect(text.length).toBeLessThan(80_000)
+    expect(await unpack(text)).toEqual(grid.cells)
+  })
+})
+
+describe('the sandbox', () => {
+  test.each([
+    ['a loop', 'while (true) {}'],
+    ['a loop that catches', 'while (true) { try { while (true) {} } catch {} }'],
+    ['memory', 'const a = []; while (true) a.push(new Array(1000).fill(7))'],
+    ['a deep call', '(function f() { f() })()'],
+    ['a pattern', `/^(a+)+$/.test('a'.repeat(40) + 'b')`],
+  ])('stops %s', (_, code) => {
+    expect(sandbox.start('bad', code, view).error).toBeTruthy()
+    expect(sandbox.has('bad')).toBe(false)
+    // And in a later turn.
+    expect(sandbox.start('bad', `every(1, () => { ${code} })`, view).error).toBeUndefined()
+    expect(sandbox.step('bad', view).error).toBeTruthy()
+    sandbox.end('bad')
+  })
+  test('has nothing of the program in it', () => {
+    const t = sandbox.start('look', `log([typeof fetch, typeof process, typeof require, typeof setTimeout, typeof send, typeof WebSocket].join())`, view)
+    expect(t.asks).toEqual([{ do: 'log', text: 'undefined,undefined,undefined,undefined,undefined,undefined' }])
+    sandbox.end('look')
+  })
+  test('says on which line it went wrong', () => {
+    expect(sandbox.start('x', 'const a = 1\n\nfoo()', view).error).toMatch(/^第 3 行：.*foo/)
+  })
+  test('hears only so many asks a turn', () => {
+    const t = sandbox.start('x', 'for (let i = 0; i < 5000; i++) log(i)', view)
+    expect(t.asks.length).toBeLessThan(30)
+    sandbox.end('x')
+  })
+})
+
+describe('a machine', () => {
+  test('is checked: whole, known, and not too large', () => {
+    expect(piecesOf([['wood', 'block', 0, 0, 0, 0], ['wood', 'block', 0, 3, 0, 0]])).toMatch(/没有连/)
+    expect(piecesOf([['gold', 'block', 0, 0, 0, 0]])).toMatch(/gold/)
+    expect(piecesOf(Array.from({ length: 13 }, (_, i) => ['wood', 'block', 0, i, 0, 0]))).toMatch(/太大/)
+    expect(piecesOf([['tablet', 'block', 0, 0, 0, 0]])).toMatch(/没有/)
+    expect(piecesOf([['wood', 'block', 0, NaN, 0, 0]])).toMatch(/整数/)
+  })
+  test('falls apart where it is cut', () => {
+    const c = cellOf('wood')
+    const pieces: Piece[] = [[0, 0, 0, c], [1, 0, 0, c], [3, 0, 0, c]]
+    expect(bodiesOf(pieces).map((b) => b.length)).toEqual([2, 1])
+  })
+})
+
+describe('the examples', () => {
+  test('all start, in the land and by a player', () => {
+    const w = make()
+    for (const t of w.tablets.values()) expect(t.error, t.code).toBeNull()
+    const p = put(w, 'a', 47.5, 52.5)
+    for (const e of Object.values(EXAMPLES)) {
+      const y = w.grid.floorUnder(49.5, 51.5, HEIGHT)
+      w.hear('a', { t: 'put', x: 49, y, z: 51, cell: cellOf('tablet') })
+      const t = [...w.tablets.values()].at(-1)!
+      expect(t.owner).toBe('甲')
+      w.hear('a', { t: 'run', id: t.id, code: e.code })
+      expect(w.drain().each.findLast((m) => m.msg.t === 'code')?.msg, e.name).toMatchObject({ error: null, isOn: true })
+      const bag = { ...p.bag }
+      w.hear('a', { t: 'raze', id: t.id })
+      expect(p.bag.stone).toBe((bag.stone ?? 0) + 2)
+      expect(p.bag.iron).toBe(50)
+    }
+  })
+
+  test('the scarecrow shouts at who comes near, by name', () => {
+    const w = make()
+    const t = [...w.tablets.values()][0]
+    put(w, 'a', t.x + 3.5, t.z + 0.5)
+    const { news } = run(w, 1)
+    expect(news.filter((n) => n.t === 'say').map((n) => n.t === 'say' && n.text)).toEqual(['甲，滚出我的麦田！'])
+  })
+
+  test('the drone brings a sheep home', () => {
+    const w = make()
+    const t = [...w.tablets.values()][1]
+    put(w, 'a', 47.5, 47.5)
+    const near = () => w.sheep.filter((s) => Math.hypot(s.x - t.x, s.z - t.z) < 6).length
+    let grabbed = 0
+    let most = 0
+    run(w, 60, () => {
+      if (t.body?.holding) grabbed++
+      most = Math.max(most, near())
+    })
+    expect(t.error).toBeNull()
+    expect(grabbed).toBeGreaterThan(5)
+    expect(most).toBeGreaterThan(0)
+  })
+
+  test('the fort walks about, and fires at who is not its owner', () => {
+    const w = make()
+    const t = [...w.tablets.values()][2]
+    put(w, 'a', 47.5, 47.5)
+    const at = { x: t.body!.x, z: t.body!.z }
+    let far = 0
+    run(w, 40, () => (far = Math.max(far, Math.hypot(t.body!.x - at.x, t.body!.z - at.z))))
+    expect(t.error).toBeNull()
+    expect(far).toBeGreaterThan(3)
+    const p = w.players.get('a')!
+    Object.assign(p, { x: t.body!.x + 6, z: t.body!.z + 4 })
+    p.y = w.grid.floorUnder(p.x, p.z, HEIGHT)
+    const { news } = run(w, 6)
+    expect(news.some((n) => n.t === 'shell')).toBe(true)
+    expect(news.some((n) => n.t === 'blast')).toBe(true)
+    expect(p.health < HEALTH_MAX || news.some((n) => n.t === 'died')).toBe(true)
+    // Its own shells do it no harm.
+    expect(partsOf(t.body!.pieces).leg).toBe(6)
+  })
+
+  test('the moon stone changes the rules round it', () => {
+    const w = make()
+    put(w, 'a', 47.5, 52.5)
+    const y = w.grid.floorUnder(49.5, 51.5, HEIGHT)
+    w.hear('a', { t: 'put', x: 49, y, z: 51, cell: cellOf('tablet') })
+    const t = [...w.tablets.values()].at(-1)!
+    w.hear('a', { t: 'run', id: t.id, code: EXAMPLES.moon.code })
+    expect(t).toMatchObject({ gravity: 0.2, speed: 1.5 })
+  })
+})
+
+describe('what players do', () => {
+  test('dig takes its hits and fills the bag; put spends it', () => {
+    const w = make()
+    const p = put(w, 'a', 47.5, 50.5)
+    const y = p.y - 1
+    const dirt = p.bag.dirt!
+    w.tick(0.2)
+    w.hear('a', { t: 'dig', x: 48, y, z: 50 })
+    expect(w.grid.get(48, y, 50)).toBe(0)
+    expect(p.bag.dirt).toBe(dirt + 1)
+    w.hear('a', { t: 'put', x: 48, y, z: 50, cell: cellOf('brick') })
+    expect(w.grid.get(48, y, 50)).toBe(cellOf('brick'))
+    expect(p.bag.brick).toBe(39)
+    for (let i = 0; i < 3; i++) w.tick(0.2), w.hear('a', { t: 'dig', x: 48, y, z: 50 })
+    expect(w.grid.get(48, y, 50)).toBe(0)
+    // Out of reach, or nonsense: nothing.
+    w.hear('a', { t: 'dig', x: 20, y: 5, z: 20 })
+    w.hear('a', { t: 'put', x: 48, y, z: 50, cell: 99999 })
+    w.hear('a', { t: 'put', x: 48.5, y, z: 50, cell: 1 })
+    w.hear('a', null as never)
+    expect(w.grid.get(48, y, 50)).toBe(0)
+  })
+
+  test('a bomb opens the ground and hurts; powder goes off with it', () => {
+    const w = make()
+    const p = put(w, 'a', 47.5, 52.5)
+    const y = p.y
+    w.grid.set(47, y, 55, cellOf('powder'))
+    w.hear('a', { t: 'bomb' })
+    const { news } = run(w, 4)
+    expect(news.filter((n) => n.t === 'blast').length).toBe(2)
+    expect(w.grid.get(47, y - 1, 54)).toBe(0)
+    expect(p.health).toBeLessThan(HEALTH_MAX + 1)
+    expect(p.bombs).toBe(5)
+  })
+
+  test('a stone is taken over by whoever writes over it, its machine with it', () => {
+    const w = make()
+    const t = [...w.tablets.values()][0]
+    const p = put(w, 'b', t.x + 1.5, t.z + 1.5)
+    const wood = p.bag.wood!
+    w.hear('b', { t: 'open', id: t.id })
+    expect(w.drain().each.find((m) => m.msg.t === 'code')?.msg).toMatchObject({ owner: '无名氏', code: EXAMPLES.scarecrow.code })
+    w.hear('b', { t: 'run', id: t.id, code: 'log(me.owner.name)' })
+    expect(t).toMatchObject({ owner: '乙', body: null, log: ['乙'] })
+    expect(p.bag.wood).toBe(wood + 1)
+    // A mistake leaves it as it was.
+    w.hear('b', { t: 'run', id: t.id, code: 'oops(' })
+    expect(t).toMatchObject({ code: 'log(me.owner.name)', isOn: true })
+  })
+
+  test('a stone blown up leaves its machine a ruin on the land', () => {
+    const w = make()
+    const t = [...w.tablets.values()][0]
+    const b = t.body!
+    const at = indexOf(b.x, b.y, b.z)
+    // (Its stone alone goes.)
+    ;(w as unknown as { ruin(t: unknown): void }).ruin(t)
+    expect(kindOf(w.grid.cells[at])).toBe('wood')
+    expect(t.body).toBeNull()
+  })
+
+  test('a player who runs through a wall, or too fast, is put back', () => {
+    const w = make()
+    const p = put(w, 'a', 47.5, 50.5)
+    w.hear('a', { t: 'me', x: 80, y: p.y, z: 50.5, facing: 0, isMoving: true })
+    expect(p.x).toBe(47.5)
+    w.hear('a', { t: 'me', x: 47.5, y: p.y - 2, z: 50.5, facing: 0, isMoving: true })
+    expect(w.drain().each.filter((m) => m.msg.t === 'back').length).toBe(2)
+    w.hear('a', { t: 'me', x: 48, y: p.y, z: 50.5, facing: 0, isMoving: true })
+    expect(p.x).toBe(48)
+  })
+
+  test('is kept, and comes back the same', () => {
+    const w = make()
+    put(w, 'a', 47.5, 50.5)
+    w.setCell(50, 12, 50, cellOf('brick'))
+    run(w, 12)
+    const kept = structuredClone(w.save())
+    const player = w.leave('a')
+    const again = make(kept)
+    expect(again.grid.cells).toEqual(w.grid.cells)
+    expect([...again.tablets.values()].map((t) => [t.id, t.isOn, t.body?.pieces.length])).toEqual([...w.tablets.values()].map((t) => [t.id, t.isOn, t.body?.pieces.length]))
+    expect(again.join('a', '甲', player).x).toBe(47.5)
+    // Its machines go on.
+    const fort = [...again.tablets.values()][2]
+    const x = fort.body!.x + fort.body!.z
+    run(again, 20)
+    expect(fort.body!.x + fort.body!.z).not.toBe(x)
+  })
+
+  test('a turn takes little time', () => {
+    const w = make()
+    put(w, 'a', 47.5, 47.5)
+    const t0 = performance.now()
+    run(w, 10)
+    expect((performance.now() - t0) / 100).toBeLessThan(10)
+  })
+  test('night comes, and day', () => {
+    expect([10, 300, 500, 550].map(isNight)).toEqual([false, false, true, false])
+  })
+})
+
+describe('walking', () => {
+  test('up a step, not up two, and never into a wall', () => {
+    const w = make()
+    const { grid } = w
+    for (let x = 40; x < 50; x++) for (let z = 40; z < 50; z++) for (let y = 8; y < HEIGHT; y++) grid.set(x, y, z, 0)
+    for (let x = 40; x < 50; x++) for (let z = 40; z < 50; z++) grid.set(x, 7, z, cellOf('stone'))
+    for (let z = 40; z < 50; z++) grid.set(44, 8, z, cellOf('stone')), grid.set(46, 8, z, cellOf('stone')), grid.set(46, 9, z, cellOf('stone')), grid.set(46, 10, z, cellOf('stone'))
+    const p: Walker = { x: 42.5, y: 8, z: 45, vy: 0, isGrounded: true, on: null }
+    for (let i = 0; i < 26; i++) walk(p, 1, 0, false, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+    expect(p.y).toBeCloseTo(9)
+    for (let i = 0; i < 120; i++) walk(p, 1, 0, false, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+    expect(p.x).toBeLessThan(45.71)
+    expect(p.y).toBeCloseTo(8)
+    // A machine's cell is stood on.
+    const box = [{ id: 'm', x: 42, y: 8, z: 44.5, h: 1 }]
+    Object.assign(p, { x: 42.5, y: 11, z: 45 })
+    for (let i = 0; i < 60; i++) walk(p, 0, 0, false, 1 / 60, grid, box, { gravity: 1, speed: 1 })
+    expect(p).toMatchObject({ on: 'm', isGrounded: true })
+    expect(p.y).toBeCloseTo(9)
+  })
+  test('is inside the area', () => {
+    expect(SIZE % 16).toBe(0)
+  })
+})

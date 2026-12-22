@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useRef } from 'react'
-import { Billiard02Icon, CardsIcon, FlashIcon, PuzzleIcon } from '@hugeicons/core-free-icons'
+import { Billiard02Icon, CardsIcon, EarthIcon, FlashIcon, PuzzleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { artSrc } from '@/components/art'
 import { GlassSearch, type GlassSearchItem, type GlassSearchLayer } from '@/components/kit'
 import { launch } from '@/components/launch'
 import { find, ROOMS, type Listing, type RoomId } from '@/components/search'
-import { FELT_TILE, CASINO_TILE, FLASH_TILE, PUZZLE_TILE } from '@/components/ui'
+import { FELT_TILE, CASINO_TILE, FLASH_TILE, PUZZLE_TILE, WORLD_TILE } from '@/components/ui'
 
 // The site's search, over the menus (Bar.tsx opens it): the field, near the top where the hand and the eye are and
 // clear of a phone's keyboard, over the screen dimmed behind it. Its layers are the rooms (search.ts ROOMS), so a
 // press on one looks in that room alone, and lists all of it while nothing is typed. A result opens its game as a
 // menu's card does (launch.ts), its picture coming forward. Escape in the empty field, or a press beside it, closes it.
 
-const ICONS = { billiards: Billiard02Icon, cards: CardsIcon, puzzles: PuzzleIcon, flash: FlashIcon } as const
-const TILES: Record<RoomId, string> = { billiards: FELT_TILE, cards: CASINO_TILE, puzzles: PUZZLE_TILE, flash: FLASH_TILE }
+const ICONS = { billiards: Billiard02Icon, cards: CardsIcon, puzzles: PuzzleIcon, flash: FlashIcon, world: EarthIcon } as const
+const TILES: Record<RoomId, string> = { billiards: FELT_TILE, cards: CASINO_TILE, puzzles: PUZZLE_TILE, flash: FLASH_TILE, world: WORLD_TILE }
 
 function itemOf(l: Listing): GlassSearchItem {
   return {

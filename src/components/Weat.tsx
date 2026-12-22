@@ -1,0 +1,458 @@
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUpDoubleIcon, Backpack01Icon, BombIcon, FavouriteIcon, PickaxeIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { cn } from 'cn'
+
+import { ACCENT } from '@/components/accent'
+import GameBase from '@/components/GameBase'
+import {
+  GlassButton,
+  GlassCard,
+  GlassDialog,
+  GlassDialogClose,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+  GlassMenuItem,
+  GlassSelect,
+  GlassTextarea,
+} from '@/components/kit'
+import { useLandscapePhone } from '@/components/layout'
+import { useForcedLook } from '@/components/look'
+import { go } from '@/components/nav'
+import { type PadZone, usePad } from '@/components/Pad'
+import { notify, useReconnecting } from '@/components/status'
+import { settingsNow } from '@/components/useSettings'
+import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
+import { FIRST_AREA } from '@/weat/grid'
+import { bagText, costOf, isMaterial, type Kind, lackOf, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
+import { type Opened, Play, type Shown, type Tool } from '@/weat/play'
+import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
+import { loadSounds, playSound } from '@/weat/sound'
+
+// Weat's screen: the world (weat/play.ts), full screen, and the controls over it. A finger or the mouse on the world
+// itself digs and builds; the stick, or the keyboard, walks.
+
+const PAD: PadLayout = { stick: { ...STICK_DEFAULTS, ways: 8 }, buttons: ['jump', 'bomb'], buttonLayout: 'arc', leastHoldMs: LEAST_HOLD_MS }
+/** Where a thumb calls the stick up: shares of the screen, from its lower left. */
+const ZONE_UPRIGHT = { w: 0.42, h: 0.28 }
+const ZONE_SIDEWAYS = { w: 0.32, h: 0.62 }
+/** The stick lies over the world: seen through. */
+const SEEN_THROUGH = '[&_[data-slot=card]]:bg-slate-950/40'
+const ROUND = 'w-12 !px-0'
+const WAY: Record<Way, [number, number]> = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] }
+/** A turn of the wheel that is one step nearer or farther (px), and the least time between two (ms). */
+const WHEEL_PX = 40
+const WHEEL_MS = 180
+
+/** The area played in: the birthplace; another only for a test (`?area=`). */
+const areaOf = () => new URLSearchParams(location.search).get('area') ?? FIRST_AREA
+
+export default function Weat() {
+  // Always plain: the picture under the controls moves with every step.
+  useForcedLook('plain')
+  const sideways = useLandscapePhone()
+  const box = useRef<HTMLDivElement>(null)
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const words = useRef<HTMLDivElement>(null)
+  const [play, setPlay] = useState<Play | null>(null)
+  const [shown, setShown] = useState<Shown>({ own: { bag: {}, bombs: 0, health: 100, heldBy: null }, isUp: true, isReady: false, count: 1, held: false })
+  const [tool, setTool] = useState<Tool>('dig')
+  const [block, setBlock] = useState<{ kind: Kind; shape: Shape }>({ kind: 'wood', shape: 'block' })
+  const [isBagOpen, setIsBagOpen] = useState(false)
+  const [isHelpOpen, setIsHelpOpen] = useState(false)
+  const [code, setCode] = useState<Opened | null>(null)
+  const isCovered = isBagOpen || isHelpOpen || !!code
+
+  useEffect(() => {
+    const made = new Play(
+      canvas.current!,
+      words.current!,
+      {
+        shown: (s) => setShown((was) => ({ ...was, ...s })),
+        opened: (o) => {
+          if (o.isRun && !o.error) {
+            setCode(null)
+            notify('代码已运行')
+          } else setCode(o)
+        },
+        said: (text) => notify(text),
+        sound: (name, far) => {
+          if (settingsNow().effects) playSound(name, far)
+        },
+      },
+      areaOf(),
+    )
+    const el = box.current!
+    const fit = () => made.resize(el.clientWidth, el.clientHeight)
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    const unload = loadSounds()
+    made.start()
+    setPlay(made)
+    return () => {
+      ro.disconnect()
+      unload()
+      made.end()
+    }
+  }, [])
+
+  useReconnecting(!shown.isUp)
+  useEffect(() => {
+    if (shown.held) notify('已被抓起，按跳跃挣脱', 4000)
+  }, [shown.held])
+  useEffect(() => {
+    if (play) (play.tool = tool), (play.block = block)
+  }, [play, tool, block])
+  useEffect(() => {
+    if (isCovered) play?.letGo()
+  }, [play, isCovered])
+
+  // The keyboard's own: which tool, and the bag. (Walking, jumping and bombs are the game's: play.ts.)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')) return
+      if (e.code === 'KeyQ') setTool((t) => (t === 'dig' ? 'build' : 'dig'))
+      else if (e.code === 'Digit1') setTool('dig')
+      else if (e.code === 'Digit2') setTool('build')
+      else if (e.code === 'KeyE') setIsBagOpen(true)
+    }
+    addEventListener('keydown', onKey)
+    return () => removeEventListener('keydown', onKey)
+  }, [])
+
+  // The pad.
+  const ways = useRef(new Set<Way>())
+  const onHold = useCallback<PadHold>(
+    (action, isDown) => {
+      if (action === 'jump') return isDown ? play?.jump() : undefined
+      if (action === 'bomb') return isDown ? play?.bomb() : undefined
+      if (!(action in WAY)) return
+      const way = action as Way
+      if (isDown) ways.current.add(way)
+      else ways.current.delete(way)
+      let [x, y] = [0, 0]
+      for (const w of ways.current) (x += WAY[w][0]), (y += WAY[w][1])
+      play?.setWay(x, y)
+    },
+    [play],
+  )
+  const [zone, setZone] = useState<PadZone | null>(null)
+  const column = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const find = () => {
+      const share = sideways ? ZONE_SIDEWAYS : ZONE_UPRIGHT
+      const left = sideways ? (column.current?.getBoundingClientRect().left ?? 0) : 0
+      setZone({ left, top: innerHeight * (1 - share.h), right: innerWidth * share.w, bottom: innerHeight })
+    }
+    find()
+    addEventListener('resize', find)
+    return () => removeEventListener('resize', find)
+  }, [sideways])
+  const pad = usePad(PAD, onHold, zone)
+
+  // The world under a finger or the mouse.
+  const at = (e: React.PointerEvent) => {
+    const r = box.current!.getBoundingClientRect()
+    return [e.clientX - r.left, e.clientY - r.top] as const
+  }
+  const isTouch = (e: React.PointerEvent) => e.pointerType === 'touch'
+  const wheel = useRef({ px: 0, at: 0 })
+  const onWheel = (e: React.WheelEvent) => {
+    const w = wheel.current
+    const now = performance.now()
+    if (now - w.at < WHEEL_MS) return
+    w.px += e.deltaY
+    if (Math.abs(w.px) < WHEEL_PX) return
+    play?.zoomBy(w.px > 0 ? -1 : 1)
+    Object.assign(w, { px: 0, at: now })
+  }
+
+  // Each thing's picture, taken once by the stage.
+  const pictures = useMemo(() => new Map<string, string>(), [play])
+  const pictureOf = (kind: Kind, shape: Shape = 'block') => {
+    const key = `${kind}/${shape}`
+    if (!pictures.has(key) && play) pictures.set(key, play.stage.picture(kind, shape))
+    return pictures.get(key)
+  }
+  const Picture = ({ kind, shape, className = 'size-9' }: { kind: Kind; shape?: Shape; className?: string }) => <img src={pictureOf(kind, shape)} alt="" draggable={false} className={cn('pointer-events-none [image-rendering:pixelated]', className)} />
+
+  const tools = (
+    <>
+      <GlassButton size="lg" aria-label="挖" aria-pressed={tool === 'dig'} className={cn(ROUND, tool === 'dig' && ACCENT)} onClick={() => setTool('dig')}>
+        <HugeiconsIcon icon={PickaxeIcon} />
+      </GlassButton>
+      <GlassButton size="lg" aria-label={`放置${nameOf(block.kind)}`} aria-pressed={tool === 'build'} className={cn(ROUND, tool === 'build' && ACCENT)} onClick={() => setTool('build')}>
+        {shown.isReady && <Picture kind={block.kind} shape={block.shape} />}
+      </GlassButton>
+      <GlassButton size="lg" aria-label="背包" className={ROUND} onClick={() => setIsBagOpen(true)}>
+        <HugeiconsIcon icon={Backpack01Icon} />
+      </GlassButton>
+      {!pad.isShown && (
+        <>
+          {sideways && (
+            <GlassButton size="lg" aria-label="跳" className={ROUND} onClick={() => play?.jump()}>
+              <HugeiconsIcon icon={ArrowUpDoubleIcon} />
+            </GlassButton>
+          )}
+          <GlassButton size="lg" aria-label="炸弹" className={ROUND} disabled={!shown.own.bombs} onClick={() => play?.bomb()}>
+            <HugeiconsIcon icon={BombIcon} />
+          </GlassButton>
+        </>
+      )}
+    </>
+  )
+  const state = (isUpright: boolean) =>
+    shown.isReady && (
+      <GlassCard className={cn('w-fit items-center border-0 ring-0 bg-slate-950/60 text-[13px] font-medium text-white tabular-nums', isUpright ? 'flex-row gap-3 rounded-full px-3 py-1.5' : 'flex-col gap-2 rounded-2xl px-2 py-2')}>
+        <State icon={FavouriteIcon} label="生命" isUpright={isUpright}>{Math.max(0, Math.round(shown.own.health))}</State>
+        <State icon={BombIcon} label="炸弹" isUpright={isUpright}>{shown.own.bombs}</State>
+        <State icon={UserMultipleIcon} label="在线人数" isUpright={isUpright}>{shown.count}</State>
+      </GlassCard>
+    )
+
+  return (
+    <GameBase
+      inGame={{ quit: () => go('/'), away: false }}
+      report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
+      top={{ upright: state(true), sideways: state(false) }}
+      bottomLeft={pad.bottomLeft && { ...pad.bottomLeft, upright: <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> }}
+      bottom={{ upright: <div className={cn('flex items-center gap-2', pad.isShown && 'flex-col-reverse')}>{tools}</div>, sideways: <div className="flex flex-col items-center gap-2">{tools}</div> }}
+      bottomRight={pad.bottomRight}
+      footAlign="end"
+      menu={
+        <>
+          {pad.menu}
+          <GlassMenuItem value="help" onSelect={() => setIsHelpOpen(true)}>
+            操作方式
+          </GlassMenuItem>
+        </>
+      }
+    >
+      <div
+        ref={box}
+        className="fixed inset-0 touch-none overflow-hidden bg-[#0f1720] select-none"
+        onPointerDown={(e) => {
+          if (e.button === 1) return
+          e.currentTarget.setPointerCapture(e.pointerId)
+          ;(document.activeElement as HTMLElement | null)?.blur?.()
+          play?.pointerDown(e.pointerId, ...at(e), e.button === 2, isTouch(e))
+        }}
+        onPointerMove={(e) => play?.pointerMove(e.pointerId, ...at(e), isTouch(e))}
+        onPointerUp={(e) => play?.pointerUp(e.pointerId)}
+        onPointerCancel={(e) => play?.pointerUp(e.pointerId)}
+        onPointerLeave={() => play?.pointerOut()}
+        onContextMenu={(e) => e.preventDefault()}
+        onWheel={onWheel}
+      >
+        <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
+        <div ref={words} className="pointer-events-none absolute inset-0 overflow-hidden" />
+      </div>
+      {pad.sidewaysStick && sideways && (
+        <div ref={column} className={cn('fixed bottom-0 left-[var(--side)] pb-[max(12px,env(safe-area-inset-bottom))] pl-3', SEEN_THROUGH)}>
+          {pad.sidewaysStick}
+        </div>
+      )}
+
+      <GlassDialog open={isBagOpen} onOpenChange={setIsBagOpen}>
+        <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
+          <div className="flex items-center justify-between">
+            <GlassDialogTitle>背包</GlassDialogTitle>
+            <GlassDialogClose>关闭</GlassDialogClose>
+          </div>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="形状">
+            {SHAPE_KEYS.map((shape) => (
+              <GlassButton key={shape} size="lg" aria-pressed={block.shape === shape} className={cn('gap-1.5 !pr-3.5 !pl-1.5', block.shape === shape && ACCENT)} onClick={() => setBlock((b) => ({ ...b, shape }))}>
+                <Picture kind={isMaterial(block.kind) ? block.kind : 'wood'} shape={shape} />
+                {SHAPES[shape].name}
+              </GlassButton>
+            ))}
+          </div>
+          <Things title="材料">
+            {MATERIAL_KEYS.map((k) => (
+              <Thing key={k} name={nameOf(k)} note={`${shown.own.bag[k] ?? 0}`} isOn={block.kind === k} isLacked={!shown.own.bag[k]} onPick={() => pick(k)} picture={<Picture kind={k} shape={block.shape} />} />
+            ))}
+          </Things>
+          <Things title="零件">
+            {PART_KEYS.map((k) => (
+              <Thing key={k} name={nameOf(k)} note={bagText(costOf(k))} isOn={block.kind === k} isLacked={!!lackOf(shown.own.bag, costOf(k))} onPick={() => pick(k)} picture={<Picture kind={k} />} />
+            ))}
+          </Things>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      <GlassDialog open={isHelpOpen} onOpenChange={setIsHelpOpen}>
+        <GlassDialogContent className="w-[min(92vw,400px)]">
+          <GlassDialogTitle>操作方式</GlassDialogTitle>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2.5 text-[15px]">
+            {(pad.isShown ? TOUCHES : KEYS).map(([what, how]) => (
+              <div key={what} className="contents">
+                <dt className="text-muted-foreground">{what}</dt>
+                <dd>{how}</dd>
+              </div>
+            ))}
+          </dl>
+          <GlassDialogFooter>
+            <GlassDialogClose>关闭</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      <GlassDialog open={!!code} onOpenChange={(on) => !on && setCode(null)}>
+        {code && play && <CodeStone key={code.id} code={code} play={play} onClose={() => setCode(null)} />}
+      </GlassDialog>
+    </GameBase>
+  )
+
+  function pick(kind: Kind) {
+    setBlock((b) => ({ ...b, kind }))
+    setTool('build')
+    setIsBagOpen(false)
+  }
+}
+
+const KEYS = [
+  ['行走', 'W A S D 或方向键'],
+  ['跳跃', '空格'],
+  ['挖或放置', '鼠标左键，右键使用另一种'],
+  ['切换挖和放置', 'Q，或 1 和 2'],
+  ['背包', 'E'],
+  ['炸弹', 'B'],
+  ['缩放', '鼠标滚轮'],
+  ['代码碑', '点按'],
+] as const
+const TOUCHES = [
+  ['行走', '左下角摇杆'],
+  ['挖或放置', '点按或按住画面'],
+  ['缩放', '双指张开或捏合'],
+  ['代码碑', '点按'],
+] as const
+
+function State({ icon, label, isUpright, children }: { icon: typeof BombIcon; label: string; isUpright: boolean; children: ReactNode }) {
+  return (
+    <span className={cn('flex items-center', isUpright ? 'gap-1' : 'flex-col gap-0.5')} aria-label={label}>
+      <HugeiconsIcon icon={icon} className="size-4" />
+      {children}
+    </span>
+  )
+}
+
+function Things({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3 className="text-muted-foreground mb-2 text-[13px]">{title}</h3>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 landscape-phone:grid-cols-3">{children}</div>
+    </section>
+  )
+}
+
+function Thing({ name, note, isOn, isLacked, picture, onPick }: { name: string; note: string; isOn: boolean; isLacked: boolean; picture: ReactNode; onPick: () => void }) {
+  return (
+    <GlassButton size="lg" aria-pressed={isOn} disabled={isLacked} className={cn('min-w-0 justify-start gap-1.5 !pr-3 !pl-1.5', isOn && ACCENT)} onClick={onPick}>
+      {picture}
+      <span className="flex min-w-0 flex-col items-start leading-tight">
+        <span>{name}</span>
+        <span className="max-w-full truncate text-[12px] font-normal tabular-nums opacity-70">{note}</span>
+      </span>
+    </GlassButton>
+  )
+}
+
+/** Code written and not yet run, by its stone: kept while the page is, over the code it was written from. */
+const drafts = new Map<string, { from: string; text: string }>()
+const BUSY_MS = 3000
+const EXAMPLE_OPTIONS = (Object.keys(EXAMPLES) as Example[]).map((k) => ({ value: k, label: EXAMPLES[k].name }))
+
+function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose: () => void }) {
+  const draft = drafts.get(code.id)
+  const [text, setText] = useState(draft && draft.from === code.code ? draft.text : code.code)
+  const [isBusy, setIsBusy] = useState(false)
+  // (Until the answer to what was asked comes, the error or stopped; or, too far away by then, none.)
+  useEffect(() => setIsBusy(false), [code])
+  useEffect(() => {
+    if (!isBusy) return
+    const t = setTimeout(() => setIsBusy(false), BUSY_MS)
+    return () => clearTimeout(t)
+  }, [isBusy])
+  const write = (next: string) => {
+    setText(next.slice(0, CODE_MAX))
+    drafts.set(code.id, { from: code.code, text: next.slice(0, CODE_MAX) })
+  }
+  const example = EXAMPLE_OPTIONS.find((o) => EXAMPLES[o.value].code === text)?.value ?? null
+  return (
+    <GlassDialogContent className="flex w-[min(94vw,720px)] flex-col sm:max-w-none">
+      <div>
+        <GlassDialogTitle>代码碑</GlassDialogTitle>
+        <GlassDialogDescription>
+          {code.owner}，{code.isOn ? '运行中' : '已停止'}
+        </GlassDialogDescription>
+      </div>
+      <div className="flex flex-wrap items-end gap-2">
+        <GlassSelect label="" className="min-w-40 flex-1 [&_[data-slot=select-trigger]]:h-12" placeholder="示例" options={EXAMPLE_OPTIONS} value={example as string} onValueChange={(v) => void (v && write(EXAMPLES[v as Example].code))} />
+        <GlassButton
+          size="lg"
+          onClick={() =>
+            void navigator.clipboard.writeText(GUIDE).then(
+              () => notify('已复制，粘贴给 AI 并写明需求'),
+              () => notify('无法写入剪贴板'),
+            )
+          }
+        >
+          复制给 AI
+        </GlassButton>
+        <GlassButton
+          size="lg"
+          onClick={() =>
+            void navigator.clipboard.readText().then(
+              (t) => write(t.replace(/^\s*```\w*\n([\s\S]*?)```\s*$/, '$1')),
+              () => notify('无法读取剪贴板'),
+            )
+          }
+        >
+          粘贴
+        </GlassButton>
+      </div>
+      <GlassTextarea
+        aria-label="代码"
+        value={text}
+        onValueChange={write}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoCorrect="off"
+        autoComplete="off"
+        wrap="off"
+        className="h-[38dvh] min-h-24 overflow-auto font-mono leading-6 whitespace-pre landscape-phone:h-[34dvh]"
+      />
+      {(code.error || code.log.length > 0) && (
+        <div className="max-h-24 shrink-0 overflow-y-auto font-mono text-[13px] leading-5 whitespace-pre-wrap">
+          {code.error && <p className="text-destructive">{code.error}</p>}
+          {code.log.map((line, i) => (
+            <p key={i} className="text-muted-foreground">
+              {line}
+            </p>
+          ))}
+        </div>
+      )}
+      <GlassDialogFooter className="flex-row flex-wrap justify-end gap-2">
+        <GlassButton
+          className="text-destructive mr-auto"
+          onClick={() => {
+            play.raze(code.id)
+            onClose()
+          }}
+        >
+          拆除
+        </GlassButton>
+        <GlassDialogClose>关闭</GlassDialogClose>
+        <GlassButton disabled={!code.isOn || isBusy} onClick={() => (setIsBusy(true), play.stop(code.id))}>
+          停止
+        </GlassButton>
+        <GlassButton material="tinted" className={ACCENT} disabled={isBusy || !text.trim()} onClick={() => (setIsBusy(true), play.run(code.id, text))}>
+          运行
+        </GlassButton>
+      </GlassDialogFooter>
+    </GlassDialogContent>
+  )
+}

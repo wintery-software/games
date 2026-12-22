@@ -1,0 +1,478 @@
+// The world's models, each built out of small shapes into one mesh: a colour to every vertex, and how much it glows
+// of itself. Light and shade are never in them: they come from the scene's lights (stage.ts).
+
+import * as T from 'three'
+
+import { cellOf, facingOf, isMaterial, isPart, kindOf, shapeOf, type Kind, type Material, type Part } from './kinds'
+import { hash } from './land'
+
+const TAU = Math.PI * 2
+
+type ShapeName = 'box' | 'ball' | 'bit' | 'rock' | 'tube' | 'cone' | 'stump' | 'gem' | 'blade'
+type Raw = { at: Float32Array; normal: Float32Array; n: number }
+const raw = (g: T.BufferGeometry): Raw => {
+  const flat = g.index ? g.toNonIndexed() : g
+  flat.computeVertexNormals()
+  const at = flat.attributes.position.array as Float32Array
+  return { at, normal: flat.attributes.normal.array as Float32Array, n: at.length / 3 }
+}
+let shapes: Record<ShapeName, Raw> | null = null
+const shapesOf = () =>
+  (shapes ??= {
+    box: raw(new T.BoxGeometry(1, 1, 1)),
+    ball: raw(new T.IcosahedronGeometry(1, 1)),
+    bit: raw(new T.OctahedronGeometry(1, 0)),
+    rock: raw(new T.DodecahedronGeometry(1, 0)),
+    tube: raw(new T.CylinderGeometry(1, 1, 1, 8)),
+    cone: raw(new T.ConeGeometry(1, 1, 7)),
+    stump: raw(new T.CylinderGeometry(0.7, 1, 1, 6)),
+    gem: raw(new T.OctahedronGeometry(1, 0)),
+    blade: raw(new T.ConeGeometry(0.5, 1, 3, 1, true)),
+  })
+
+const color = new T.Color()
+const colors = new Map<string, [number, number, number]>()
+const rgbOf = (c: string) => {
+  let v = colors.get(c)
+  if (!v) {
+    color.set(c)
+    colors.set(c, (v = [color.r, color.g, color.b]))
+  }
+  return v
+}
+const m = new T.Matrix4()
+const n3 = new T.Matrix3()
+const euler = new T.Euler()
+const turn = new T.Quaternion()
+const place = new T.Vector3()
+const size = new T.Vector3()
+const v = new T.Vector3()
+
+/** Gathers small shapes into one mesh. */
+export class Builder {
+  private at: number[] = []
+  private normal: number[] = []
+  private color: number[] = []
+  private stack = [new T.Matrix4()]
+  private seed: number
+
+  constructor(seed = 1) {
+    this.seed = (Math.floor(seed * 2654435761) ^ 0x5bd1e995) >>> 0
+  }
+  get count() {
+    return this.at.length / 3
+  }
+  rnd = () => {
+    this.seed = (Math.imul(this.seed, 1664525) + 1013904223) >>> 0
+    return this.seed / 2 ** 32
+  }
+  pick = <X>(a: readonly X[]) => a[Math.floor(this.rnd() * a.length)]
+  span = (a: number, b: number) => a + this.rnd() * (b - a)
+
+  /** One shape, in the middle at (x, y, z), `w`, `h`, `d` large, turned; `glow`, how much light it gives of its own (0 to 2.5). */
+  part(shape: ShapeName, c: string, x: number, y: number, z: number, w: number, h = w, d = w, rx = 0, ry = 0, rz = 0, glow = 0, jitter = 0.06) {
+    const s = shapesOf()[shape]
+    m.compose(place.set(x, y, z), turn.setFromEuler(euler.set(rx, ry, rz)), size.set(w, h, d)).premultiply(this.stack.at(-1)!)
+    n3.getNormalMatrix(m)
+    const [r, g, b] = rgbOf(c)
+    const j = 1 + (this.rnd() - 0.5) * 2 * jitter
+    for (let i = 0; i < s.n; i++) {
+      v.fromArray(s.at, i * 3).applyMatrix4(m)
+      this.at.push(v.x, v.y, v.z)
+      v.fromArray(s.normal, i * 3).applyMatrix3(n3).normalize()
+      this.normal.push(v.x, v.y, v.z)
+      this.color.push(r * j, g * j, b * j, 1 - glow / 2.55)
+    }
+  }
+  /** A box standing on y. */
+  box(w: number, h: number, d: number, c: string, x: number, y: number, z: number, ry = 0, jitter?: number) {
+    this.part('box', c, x, y + h / 2, z, w, h, d, 0, ry, 0, 0, jitter)
+  }
+  tube(c: string, x: number, y: number, z: number, r: number, h: number, rx = 0, rz = 0, glow = 0) {
+    this.part('tube', c, x, y, z, r, h, r, rx, 0, rz, glow)
+  }
+  /** A bar from one point to another. */
+  beam(a: readonly number[], b: readonly number[], w: number, c: string, glow = 0, shape: ShapeName = 'box') {
+    const A = new T.Vector3(...(a as [number, number, number]))
+    const d = new T.Vector3(...(b as [number, number, number])).sub(A)
+    const far = d.length()
+    const e = new T.Euler().setFromQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.clone().normalize()))
+    A.addScaledVector(d, 0.5)
+    this.part(shape, c, A.x, A.y, A.z, w, far, w, e.x, e.y, e.z, glow)
+  }
+  /** What `f` builds, moved to (x, y, z), turned by `ry` and `s` times as large. */
+  in(x: number, y: number, z: number, ry: number, f: () => void, s = 1) {
+    this.stack.push(new T.Matrix4().compose(new T.Vector3(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(0, ry, 0)), new T.Vector3(s, s, s)).premultiply(this.stack.at(-1)!))
+    f()
+    this.stack.pop()
+  }
+
+  /** All of another's shapes, as they stand. */
+  add(b: Builder) {
+    for (const [mine, theirs] of [[this.at, b.at], [this.normal, b.normal], [this.color, b.color]]) for (let i = 0; i < theirs.length; i++) mine.push(theirs[i])
+  }
+
+  geometry() {
+    const g = new T.BufferGeometry()
+    g.setAttribute('position', new T.BufferAttribute(new Float32Array(this.at), 3))
+    g.setAttribute('normal', new T.BufferAttribute(Int8Array.from(this.normal, (n) => Math.round(n * 127)), 3, true))
+    g.setAttribute('color', new T.BufferAttribute(Uint8Array.from(this.color, (c) => Math.max(0, Math.min(255, Math.round(c * 255)))), 4, true))
+    return g
+  }
+}
+
+// ── Colours ──
+
+const RUST = '#9a5b3a'
+const IRON = '#929a9f'
+const STEEL = '#6f7b86'
+const DARK = '#3c444c'
+export const CYAN = '#46d3dd'
+const CYAN_GLOW = 1.1
+const LEAVES = [
+  ['#3d6b2f', '#4b7d37', '#5b8f3f'],
+  ['#4a7a2f', '#5d8f39', '#74a346'],
+  ['#2f5f3a', '#3b7043', '#4a824c'],
+  ['#7d8a35', '#95a040', '#66782e'],
+]
+/** Each material's own colours: its face, a darker and a lighter of it. */
+export const TONES: Record<Material, readonly [string, string, string]> = {
+  dirt: ['#8a6442', '#765134', '#9c7650'],
+  sand: ['#d8c188', '#c7ad72', '#e6d3a0'],
+  stone: ['#8d867e', '#6f6962', '#a39c92'],
+  wood: ['#a87b49', '#7a5a36', '#c0935b'],
+  straw: ['#c9a24a', '#a57f35', '#e3c56c'],
+  brick: ['#a34a36', '#7f3728', '#bb5f47'],
+  glass: ['#a9d8e4', '#7f8a90', '#d2f0f5'],
+  iron: ['#929a9f', '#9a5b3a', '#a9b1b5'],
+  steel: ['#6f7b86', '#3c444c', '#8a96a1'],
+  alloy: ['#2c4a53', '#1f363d', '#3f6772'],
+  crystal: ['#59c8d8', '#6d6876', '#a5f0f2'],
+}
+
+// ── What stands in one cell: from its middle at the foot, (−½ to ½, 0 to 1, −½ to ½) ──
+
+type Make = (b: Builder) => void
+
+const SHAPED: Record<'slab' | 'pillar' | 'wall' | 'roof', (b: Builder, k: Material) => void> = {
+  slab: (b, k) => {
+    const [a, dark, light] = TONES[k]
+    b.box(0.98, 0.42, 0.98, dark, 0, 0, 0, 0, 0)
+    for (let i = 0; i < 4; i++) b.box(0.235, 0.5, 1, i % 2 ? a : light, -0.375 + i * 0.25, 0, 0, 0, 0.08)
+  },
+  pillar: (b, k) => {
+    const [a, dark, light] = TONES[k]
+    b.box(0.5, 0.12, 0.5, dark, 0, 0, 0)
+    for (let i = 0; i < 4; i++) b.box(0.32 + (i % 2) * 0.02, 0.19, 0.32 + (i % 2) * 0.02, i % 2 ? light : a, 0, 0.12 + i * 0.19, 0, 0, 0.08)
+    b.box(0.5, 0.12, 0.5, dark, 0, 0.88, 0)
+  },
+  wall: (b, k) => {
+    const [a, dark, light] = TONES[k]
+    b.box(0.96, 0.98, 0.18, dark, 0, 0, 0, 0, 0)
+    for (let j = 0; j < 4; j++) for (let i = 0; i < 3; i++) b.box(0.3, 0.215, 0.24, b.rnd() < 0.5 ? a : light, -0.335 + i * 0.335, 0.02 + j * 0.245, 0, 0, 0.08)
+  },
+  roof: (b, k) => {
+    const [a, dark, light] = TONES[k]
+    // Its steps underneath, and rows of tiles over them, falling to +z.
+    for (let i = 0; i < 4; i++) b.box(1, 0.25 * (i + 0.7), 0.25, dark, 0, 0, 0.375 - i * 0.25, 0, 0)
+    for (let r = 0; r < 5; r++)
+      for (let c = 0; c < 4; c++) {
+        const x = -0.375 + c * 0.25 + (r % 2 ? 0.06 : -0.06)
+        b.part('box', b.rnd() < 0.3 ? light : a, Math.max(-0.38, Math.min(0.38, x)), 0.1 + r * 0.2, 0.42 - r * 0.2, 0.235, 0.06, 0.32, 0.62, 0, 0, 0, 0.13)
+      }
+  },
+}
+
+const wheel = (b: Builder, x: number, y: number, z: number, r = 0.42) => {
+  b.tube('#322e2c', x, y, z, r, 0.24, 0, Math.PI / 2)
+  b.tube(RUST, x, y, z, r * 0.66, 0.27, 0, Math.PI / 2)
+  b.tube(IRON, x, y, z, r * 0.24, 0.36, 0, Math.PI / 2)
+  for (let i = 0; i < 10; i++) {
+    const t = (i / 10) * TAU
+    b.part('box', '#201d1c', x, y + Math.sin(t) * r, z + Math.cos(t) * r, 0.26, 0.07, 0.07, -t)
+  }
+}
+const eye = (b: Builder, x: number, y: number, z: number, s = 1) => {
+  b.part('ball', DARK, x, y, z, 0.27 * s)
+  b.part('ball', '#e9eef0', x, y, z + 0.08 * s, 0.22 * s)
+  b.part('ball', CYAN, x, y, z + 0.2 * s, 0.13 * s, 0.13 * s, 0.13 * s, 0, 0, 0, CYAN_GLOW, 0)
+  b.part('ball', '#14202a', x, y, z + 0.3 * s, 0.055 * s)
+}
+const horn = (b: Builder, x: number, y: number, z: number, s = 1) => {
+  for (let i = 0; i < 7; i++) b.tube(i < 6 ? '#c9973a' : '#8c6522', x, y, z - 0.16 * s + i * 0.075 * s, (0.07 + i * i * 0.0065) * s, 0.09 * s, Math.PI / 2)
+}
+const cannon = (b: Builder, s = 1) => {
+  b.box(0.6 * s, 0.24 * s, 0.6 * s, STEEL, 0, 0, 0)
+  const e = 0.35
+  const at = (t: number) => [0, 0.42 * s + Math.sin(e) * t * s, Math.cos(e) * t * s]
+  b.beam(at(-0.3), at(0.62), 0.17 * s, DARK, 0, 'tube')
+  b.beam(at(0.52), at(0.7), 0.22 * s, RUST, 0, 'tube')
+  b.beam(at(-0.38), at(-0.22), 0.22 * s, RUST, 0, 'tube')
+  for (const q of [-1, 1]) b.box(0.09 * s, 0.42 * s, 0.26 * s, IRON, q * 0.22 * s, 0.18 * s, 0)
+}
+const claw = (b: Builder, y: number, open = 0.3) => {
+  for (let i = 0; i < 3; i++) {
+    const t = i * 2.09 + 0.5
+    const [c, s] = [Math.cos(t), Math.sin(t)]
+    b.beam([c * 0.1, y, s * 0.1], [c * open, y - 0.24, s * open], 0.08, RUST)
+    b.beam([c * open, y - 0.24, s * open], [c * open * 0.35, y - 0.5, s * open * 0.35], 0.07, IRON)
+  }
+}
+const drum = (b: Builder, c: string, band: string) => {
+  b.tube(c, 0, 0.42, 0, 0.34, 0.84)
+  for (const y of [0.04, 0.29, 0.55, 0.8]) b.tube(band, 0, y, 0, 0.36, 0.06)
+  b.tube(DARK, 0, 0.85, 0, 0.28, 0.02)
+}
+/** The leg of a machine, its foot swung by `swing`. (In a machine it is a mesh of its own: stage.ts moves it.) */
+export const legModel: Make = (b) => {
+  b.part('ball', DARK, 0, 0.86, 0, 0.17)
+  b.beam([0, 0.86, 0], [0.22, 0.98, 0.22], 0.15, STEEL)
+  b.beam([0.22, 0.98, 0.22], [0.3, 0.16, 0.3], 0.12, RUST)
+  b.beam([0.14, 0.72, 0.14], [0.27, 0.45, 0.27], 0.06, '#c9d0d4')
+  b.part('ball', DARK, 0.22, 0.98, 0.22, 0.13)
+  b.part('stump', DARK, 0.3, 0.08, 0.3, 0.2, 0.16, 0.2)
+}
+/** The blades of a propeller, about their own middle. */
+export const bladesModel: Make = (b) => {
+  for (let i = 0; i < 4; i++) {
+    const t = (i * Math.PI) / 2
+    b.part('box', '#c3cacd', Math.cos(t) * 0.3, 0, Math.sin(t) * 0.3, 0.56, 0.04, 0.14, 0.25, -t, 0)
+  }
+  b.part('ball', '#c0533c', 0, 0.03, 0, 0.1)
+}
+export const BLADES_Y = 0.84
+
+const PART_MODELS: Record<Part, Make> = {
+  leg: legModel,
+  wheel: (b) => wheel(b, 0, 0.44, 0),
+  propeller: (b) => {
+    b.box(0.4, 0.42, 0.4, STEEL, 0, 0, 0)
+    b.box(0.5, 0.08, 0.5, '#d8a13a', 0, 0.4, 0)
+    b.tube(DARK, 0, 0.64, 0, 0.06, 0.4)
+  },
+  eye: (b) => {
+    b.box(0.3, 0.3, 0.3, STEEL, 0, 0, 0)
+    eye(b, 0, 0.55, 0, 1.25)
+  },
+  horn: (b) => {
+    b.box(0.34, 0.3, 0.34, STEEL, 0, 0, -0.1)
+    horn(b, 0, 0.55, 0, 1.3)
+  },
+  cannon: (b) => cannon(b, 1.15),
+  claw: (b) => {
+    b.box(0.5, 0.3, 0.5, STEEL, 0, 0.66, 0)
+    b.tube(DARK, 0, 0.62, 0, 0.13, 0.2)
+    claw(b, 0.6)
+  },
+  battery: (b) => {
+    b.box(0.62, 0.78, 0.5, DARK, 0, 0, 0)
+    b.box(0.66, 0.14, 0.54, '#d8a13a', 0, 0.62, 0)
+    for (const s of [-1, 1]) b.tube(IRON, s * 0.16, 0.84, 0, 0.07, 0.14)
+    for (let i = 0; i < 3; i++) b.part('box', '#7be07a', 0, 0.14 + i * 0.15, 0.255, 0.36, 0.09, 0.02, 0, 0, 0, CYAN_GLOW, 0)
+  },
+  solar: (b) => {
+    b.beam([0, 0, 0], [0, 0.5, 0], 0.1, DARK)
+    b.part('box', '#aeb6ba', 0, 0.58, 0, 1, 0.05, 0.82, 0.5)
+    for (let i = 0; i < 4; i++)
+      for (let j = 0; j < 3; j++) {
+        const at = (j - 1) * 0.25
+        b.part('box', b.pick(['#24477a', '#2c5590', '#1f3d6b']), -0.35 + i * 0.235, 0.62 - at * Math.sin(0.5), at * Math.cos(0.5) + 0.02, 0.2, 0.03, 0.21, 0.5)
+      }
+  },
+  lamp: (b) => {
+    b.box(0.34, 0.1, 0.34, DARK, 0, 0, 0)
+    b.part('box', '#ffc266', 0, 0.36, 0, 0.3, 0.44, 0.3, 0, 0, 0, 1.6, 0)
+    for (const x of [-1, 1]) for (const z of [-1, 1]) b.box(0.05, 0.5, 0.05, DARK, x * 0.17, 0.1, z * 0.17)
+    b.part('cone', DARK, 0, 0.7, 0, 0.32, 0.24, 0.32, 0, 0.4)
+  },
+  powder: (b) => {
+    drum(b, '#8a4a2c', '#4a4442')
+    b.box(0.36, 0.28, 0.02, '#e6d9b8', 0, 0.28, 0.35)
+    b.part('ball', '#2b2526', 0, 0.42, 0.37, 0.09, 0.09, 0.03)
+    b.beam([0, 0.85, 0], [0.1, 1, 0.05], 0.03, '#d9cbb0')
+  },
+  tablet: (b) => {
+    b.box(0.95, 0.14, 0.6, '#6f6c78', 0, 0, 0)
+    b.box(0.82, 1.2, 0.26, '#4b4f66', 0, 0.12, 0)
+    b.box(0.68, 0.88, 0.03, '#182036', 0, 0.32, 0.135, 0, 0)
+    const lines = [[0.3, 0], [0.42, 1], [0.32, 1], [0.44, 2], [0.2, 1], [0.36, 1], [0.12, 0]]
+    lines.forEach(([w, t], i) => b.part('box', ['#46d3dd', '#f0c65a', '#f07f9a', '#86d078'][i % 4], -0.27 + t * 0.06 + w / 2, 1.1 - i * 0.11, 0.16, w, 0.05, 0.02, 0, 0, 0, 1.2, 0))
+    b.part('gem', CYAN, 0, 1.55, 0, 0.12, 0.24, 0.12, 0, 0, 0, CYAN_GLOW, 0)
+  },
+}
+
+const crystal: Make = (b) => {
+  for (let i = 0; i < 6; i++) b.part('rock', '#6d6876', b.span(-0.35, 0.35), 0.1, b.span(-0.35, 0.35), b.span(0.14, 0.24), 0.16, 0.2, b.rnd() * 3, b.rnd() * 3, 0, 0, 0.12)
+  for (const [x, z, h, r, t] of [[0, 0, 1.1, 0.19, 0], [0.26, 0.1, 0.75, 0.13, -0.35], [-0.26, 0.05, 0.8, 0.13, 0.35], [0.05, 0.28, 0.6, 0.11, 0.1], [-0.1, -0.26, 0.7, 0.12, 0.15]])
+    b.part('gem', b.pick(['#7fe3ea', '#a5f0f2', '#59c8d8']), x * 1.2, h * 0.5, z * 1.2, r, h * 0.6, r, 0, b.rnd() * 1.5, t, 0.5, 0.05)
+}
+const glass: Make = (b) => {
+  for (const y of [0, 0.92]) for (const q of [-1, 1]) b.box(1, 0.08, 0.08, '#7f8a90', 0, y, q * 0.46), b.box(0.08, 0.08, 0.84, '#7f8a90', q * 0.46, y, 0)
+  for (const x of [-1, 1]) for (const z of [-1, 1]) b.box(0.08, 0.84, 0.08, '#7f8a90', x * 0.46, 0.08, z * 0.46)
+  b.box(0.86, 0.86, 0.86, '#9fcfdc', 0, 0.07, 0, 0, 0)
+  for (let i = 0; i < 3; i++) b.part('box', '#d2f0f5', 0.44, 0.35 + i * 0.12, -0.1 + i * 0.12, 0.01, 0.05, 0.3, 0.8), b.part('box', '#d2f0f5', -0.1 + i * 0.12, 0.35 + i * 0.12, 0.44, 0.3, 0.05, 0.01, 0, 0, 0.8)
+}
+
+const tree: Make = (b) => {
+  b.part('stump', '#5e4430', 0, 0.6, 0, 0.19, 1.3, 0.19)
+  const leaves = b.pick(LEAVES)
+  for (let i = 0; i < 6; i++) {
+    const a = i * 1.26
+    const r = b.span(0.46, 0.62)
+    const [x, y, z] = [Math.cos(a) * 0.55 * (i ? 1 : 0), 1.95 + (i ? b.span(-0.25, 0.3) : 0.6), Math.sin(a) * 0.55 * (i ? 1 : 0)]
+    b.part('ball', leaves[0], x, y, z, r * 0.9)
+    for (let k = 0; k < 15; k++) {
+      const u = b.span(-0.6, 1)
+      const t = b.rnd() * TAU
+      const q = Math.sqrt(1 - u * u)
+      b.part('bit', b.pick(leaves), x + Math.cos(t) * q * r, y + u * r, z + Math.sin(t) * q * r, b.span(0.13, 0.23), undefined, undefined, b.rnd() * 3, b.rnd() * 3)
+    }
+  }
+}
+const pine: Make = (b) => {
+  const c = b.pick(['#2c5a41', '#33644a', '#27503d'])
+  b.part('stump', '#54392a', 0, 0.35, 0, 0.15, 0.8, 0.15)
+  for (let i = 0; i < 6; i++) {
+    const r = 0.92 - i * 0.14
+    const y = 0.8 + i * 0.44
+    b.part('cone', c, 0, y, 0, r * 0.86, 0.72, r * 0.86, 0, i)
+    for (let k = 0; k < 9 - i; k++) {
+      const t = (k / (9 - i)) * TAU + i
+      b.part('bit', c, Math.cos(t) * r * 0.78, y - 0.24, Math.sin(t) * r * 0.78, r * 0.24, 0.1, r * 0.24, 0, -t, -0.4, 0, 0.14)
+    }
+  }
+}
+const bush: Make = (b) => {
+  const leaves = b.pick(LEAVES)
+  for (let i = 0; i < 16; i++) {
+    const t = b.rnd() * TAU
+    const r = b.rnd() * 0.36
+    b.part('bit', b.pick(leaves), Math.cos(t) * r, b.span(0.08, 0.42), Math.sin(t) * r, b.span(0.12, 0.22), undefined, undefined, b.rnd() * 3, b.rnd() * 3)
+  }
+  if (b.rnd() < 0.5) for (let i = 0; i < 6; i++) b.part('bit', '#c9405a', b.span(-0.3, 0.3), b.span(0.3, 0.55), b.span(-0.3, 0.3), 0.05)
+}
+const wheat: Make = (b) => {
+  for (let r = 0; r < 2; r++)
+    for (let i = 0; i < 7; i++) {
+      const [x, z, h] = [-0.43 + i * 0.143, -0.25 + r * 0.5 + b.span(-0.08, 0.08), b.span(0.5, 0.72)]
+      b.part('blade', b.pick(['#d1ab4b', '#c29a3f', '#dcba5f']), x, h / 2, z, 0.1, h, 0.1, b.span(-0.15, 0.15), b.rnd() * 3, b.span(-0.15, 0.15))
+      b.part('bit', '#e3c56c', x, h, z, 0.07, 0.13, 0.07)
+    }
+}
+const GROWTH_MODELS: Record<string, Make> = { tree, pine, bush, wheat }
+
+/** Whether a cell is drawn by a model of its own, not as a cube of the land (chunk.ts). */
+export function hasModel(cell: number) {
+  const kind = kindOf(cell)
+  return !!kind && (!isMaterial(kind) || shapeOf(cell) !== 'block' || kind === 'glass' || kind === 'crystal')
+}
+
+/** The model of what a cell holds, stood in the cell (from its corner). */
+export function buildCell(b: Builder, cell: number, x: number, y: number, z: number, o: { bare?: boolean } = {}) {
+  const kind = kindOf(cell)
+  if (!kind) return
+  const facing = facingOf(cell)
+  b.in(x + 0.5, y, z + 0.5, (facing * Math.PI) / 2, () => {
+    if (isPart(kind)) {
+      PART_MODELS[kind](b)
+      if (kind === 'propeller' && !o.bare) b.in(0, BLADES_Y, 0, 0.4, () => bladesModel(b))
+    } else if (!isMaterial(kind)) b.in(0, 0, 0, b.rnd() * 6, () => GROWTH_MODELS[kind](b), b.span(0.9, 1.15))
+    else {
+      const shape = shapeOf(cell)
+      if (shape !== 'block') SHAPED[shape](b, kind)
+      else if (kind === 'crystal') crystal(b)
+      else if (kind === 'glass') glass(b)
+      else solid(b, kind)
+    }
+  })
+}
+
+/** A whole block by itself (in a machine, in the bag's pictures): the land draws its own from the tiles. */
+function solid(b: Builder, k: Material) {
+  const [a, dark, light] = TONES[k]
+  b.box(0.96, 0.98, 0.96, dark, 0, 0, 0, 0, 0)
+  if (k === 'wood') {
+    for (let i = 0; i < 5; i++) b.box(1, 0.175, 1, i % 2 ? a : light, 0, i * 0.2 + 0.01, 0, 0, 0.06)
+    for (const x of [-1, 1]) for (const z of [-1, 1]) b.box(0.1, 1, 0.1, dark, x * 0.47, 0.005, z * 0.47)
+  } else if (k === 'brick' || k === 'stone') {
+    const [rows, n] = k === 'brick' ? [4, 3] : [3, 2]
+    for (let r = 0; r < rows; r++)
+      for (let i = 0; i < n; i++)
+        for (let j = 0; j < n; j++) {
+          if (i > 0 && i < n - 1 && j > 0 && j < n - 1 && r < rows - 1) continue
+          const u = 1 / n
+          b.box(u * 0.9, (1 / rows) * 0.86, u * 0.9, b.rnd() < 0.3 ? light : a, -0.5 + u * (i + 0.5), (r + 0.08) / rows, -0.5 + u * (j + 0.5), 0, 0.12)
+        }
+  } else if (k === 'iron') {
+    for (let i = 0; i < 6; i++) for (const s of [-1, 1]) for (const f of [0, 1]) b.box(f ? 0.12 : 0.05, 0.98, f ? 0.05 : 0.12, b.rnd() < 0.3 ? RUST : i % 2 ? a : light, f ? -0.415 + i * 0.166 : s * 0.48, 0, f ? s * 0.48 : -0.415 + i * 0.166, 0, 0.08)
+    for (let i = 0; i < 6; i++) b.box(0.12, 0.04, 0.98, b.rnd() < 0.3 ? RUST : i % 2 ? a : light, -0.415 + i * 0.166, 0.97, 0)
+  } else if (k === 'steel') {
+    for (const s of [-1, 1])
+      for (const q of [-1, 1])
+        for (const y of [0.03, 0.52]) {
+          b.box(0.45, 0.45, 0.04, a, q * 0.24, y, s * 0.49, 0, 0.05)
+          b.box(0.04, 0.45, 0.45, a, s * 0.49, y, q * 0.24, 0, 0.05)
+        }
+    for (const x of [-1, 1]) for (const z of [-1, 1]) b.box(0.45, 0.04, 0.45, light, x * 0.24, 0.97, z * 0.24, 0, 0.05)
+  } else if (k === 'alloy') {
+    for (const s of [-1, 1])
+      for (const [u, y, w, h] of [[-0.2, 0.3, 0.05, 0.42], [0, 0.7, 0.45, 0.05], [0.22, 0.45, 0.05, 0.5], [0.05, 0.2, 0.4, 0.05]]) {
+        b.part('box', CYAN, u, y, s * 0.485, w, h, 0.02, 0, 0, 0, CYAN_GLOW, 0)
+        b.part('box', CYAN, s * 0.485, y, u, 0.02, h, w, 0, 0, 0, CYAN_GLOW, 0)
+      }
+    b.box(0.6, 0.03, 0.6, light, 0, 0.98, 0)
+  } else {
+    b.box(1, 0.97, 1, a, 0, 0, 0, 0, 0)
+    for (let i = 0; i < 26; i++) b.part('bit', b.rnd() < 0.5 ? dark : light, b.span(-0.47, 0.47), 0.98, b.span(-0.47, 0.47), 0.05), b.part('bit', b.rnd() < 0.5 ? dark : light, 0.5, b.span(0.05, 0.9), b.span(-0.47, 0.47), 0.05), b.part('bit', b.rnd() < 0.5 ? dark : light, b.span(-0.47, 0.47), b.span(0.05, 0.9), 0.5, 0.05)
+  }
+}
+
+// ── What moves ──
+
+const HAIR = ['#4a2f22', '#2d2527', '#c99a45', '#a8492c', '#d8d2c8', '#6b4a30']
+const CLOTH = ['#b5443c', '#3f6ea8', '#4f8a55', '#d19a3a', '#7d559c', '#d9cbb0', '#36808a']
+const TROUSERS = ['#4a4038', '#3a4458', '#6a5238']
+const idHash = (id: string) => [...id].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7)
+/** A person's parts, each to swing on its own: the body, and a leg and an arm (the right ones; the left are the same). */
+export function personModels(id: string) {
+  const h = idHash(id)
+  const [hair, cloth, trousers] = [HAIR[h % HAIR.length], CLOTH[(h >> 4) % CLOTH.length], TROUSERS[(h >> 8) % TROUSERS.length]]
+  const body = new Builder(h)
+  body.box(0.34, 0.4, 0.22, cloth, 0, 0.38, 0)
+  body.box(0.36, 0.06, 0.24, '#4b3424', 0, 0.44, 0)
+  body.box(0.28, 0.28, 0.26, '#e8b990', 0, 0.79, 0, 0, 0)
+  body.box(0.32, 0.12, 0.3, hair, 0, 1.0, -0.01)
+  body.box(0.32, 0.22, 0.1, hair, 0, 0.82, -0.12)
+  if (h & 1) body.box(0.26, 0.3, 0.12, '#8b5f38', 0, 0.44, -0.17)
+  for (const s of [-1, 1]) body.box(0.04, 0.055, 0.01, '#241d22', s * 0.07, 0.91, 0.135, 0, 0)
+  const leg = new Builder(h)
+  leg.box(0.13, 0.32, 0.15, trousers, 0, -0.34, 0)
+  leg.box(0.14, 0.09, 0.2, '#33281f', 0, -0.4, 0.03)
+  const arm = new Builder(h)
+  arm.box(0.1, 0.3, 0.12, cloth, 0, -0.28, 0)
+  arm.box(0.09, 0.09, 0.1, '#e5b48c', 0, -0.37, 0)
+  return { body: body.geometry(), leg: leg.geometry(), arm: arm.geometry() }
+}
+export function sheepModel() {
+  const b = new Builder(5)
+  for (let i = 0; i < 22; i++) b.part('bit', '#ece6d8', b.span(-0.17, 0.17), b.span(0.34, 0.62), b.span(-0.3, 0.3), b.span(0.15, 0.22), undefined, undefined, b.rnd() * 3, b.rnd() * 3)
+  b.box(0.18, 0.2, 0.2, '#3b3330', 0, 0.46, 0.44)
+  for (const s of [-1, 1]) b.box(0.12, 0.05, 0.06, '#3b3330', s * 0.13, 0.6, 0.4)
+  for (const x of [-1, 1]) for (const z of [-1, 1]) b.box(0.07, 0.3, 0.07, '#3b3330', x * 0.12, 0, z * 0.2)
+  return b.geometry()
+}
+export function bombModel() {
+  const b = new Builder(6)
+  b.part('ball', '#2b2526', 0, 0.24, 0, 0.24)
+  b.tube('#4a4442', 0, 0.47, 0, 0.08, 0.08)
+  b.beam([0, 0.5, 0], [0.09, 0.66, 0.04], 0.035, '#d9cbb0')
+  b.part('bit', '#ffb84d', 0.09, 0.68, 0.04, 0.09, undefined, undefined, 0, 0, 0, 2.4, 0)
+  return b.geometry()
+}
+
+/** A picture's worth of one kind of thing, about the middle of its cell. */
+export function pieceModel(kind: Kind, shape: Parameters<typeof cellOf>[1] = 'block') {
+  const b = new Builder(hash(kind.length, 3))
+  buildCell(b, cellOf(kind, shape), -0.5, 0, -0.5)
+  return b.geometry()
+}

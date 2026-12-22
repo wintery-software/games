@@ -39,6 +39,8 @@ export const GlassBadge = either(G.GlassBadge, P.GlassBadge, 'GlassBadge')
 export const GlassCard = either(G.GlassCard, P.GlassCard, 'GlassCard')
 export const GlassLens = either(G.GlassLens, P.GlassLens, 'GlassLens')
 export const GlassInput = either(GlassInputG, P.GlassInput, 'GlassInput')
+/** (The glass kit has no field of many lines: shadcn's in both looks.) */
+export const GlassTextarea = P.GlassTextarea as (props: ComponentProps<'textarea'> & { onValueChange?: (v: string) => void }) => ReactNode
 export const GlassSelect = either(GlassSelectG, P.GlassSelect, 'GlassSelect')
 export const GlassSearch = either(GlassSearchG, P.GlassSearch, 'GlassSearch')
 export type { GlassSearchItem, GlassSearchLayer } from '@/components/liquid-glass/glass-search'
