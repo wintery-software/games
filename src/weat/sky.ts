@@ -113,7 +113,7 @@ export class Sky {
   readonly cover: { value: T.DataTexture }
   /** Lightning's light over everything. */
   private flash = new T.DirectionalLight('#cfdcff', 0)
-  private bolt = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: new T.Color(3, 3.4, 4), side: T.DoubleSide }))
+  private bolt = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: new T.Color(3, 3.4, 4), side: T.DoubleSide, depthWrite: false }))
   private boltS = 0
   private weather: Weather = FAIR
   private tops = new Float32Array(SIZE * SIZE * 2)
@@ -216,7 +216,7 @@ export class Sky {
         a = b
       }
     }
-    line(new T.Vector3(x + 3, y + BOLT_H, z - 2), new T.Vector3(x, y, z), 13, 0.09, 1)
+    line(new T.Vector3(x + 3, y + BOLT_H, z - 2), new T.Vector3(x, y, z), 13, 0.12, 1)
     this.bolt.geometry.dispose()
     this.bolt.geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(at, 3))
     this.boltS = BOLT_SHOWN_S
