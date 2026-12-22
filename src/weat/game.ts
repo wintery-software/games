@@ -4,7 +4,7 @@
 //
 // There is no owning anything: whoever stands near may dig, blow up, or take over whatever is there.
 
-import { isNight, OPEN_REACH, REACH, RULE_R } from './day'
+import { isNight, OPEN_REACH, REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
 import { CHUNK, chunkOf, CHUNKS, Grid, HEIGHT, indexOf, isInside, SIZE, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, kindOf, lackOf, toughOf, type Bag } from './kinds'
 import { BIRTHPLACE, makeLand } from './land'
@@ -261,7 +261,7 @@ export class World {
     if (m.t === 'me') return this.moved(p, m)
     if (m.t === 'dig') return this.dig(p, m)
     if (m.t === 'put') return this.put(p, m)
-    if (m.t === 'bomb') return this.throwBomb(p)
+    if (m.t === 'bomb') return this.throwBomb(p, m)
     if (m.t === 'free') {
       if (!p.heldBy) return
       this.letGo(p.id)
@@ -351,22 +351,30 @@ export class World {
     if (kind === 'tablet') this.addTablet(x, y, z, p)
   }
 
-  private throwBomb(p: Here) {
-    if (p.bombs < 1) return
+  private throwBomb(p: Here, m: Extract<ToWorld, { t: 'bomb' }>) {
+    if (p.bombs < 1 || !isFiniteAll(m.x, m.y, m.z)) return
     if (p.bombs === BOMBS_MAX) p.bombAt = this.time
     p.bombs--
     this.ownNew(p)
-    // Two steps ahead, or as far as there is room.
-    let far = 1.6
-    const [dx, dz] = [Math.sin(p.facing), Math.cos(p.facing)]
-    while (far > 0 && this.grid.isBlocked(p.x + dx * far - 0.2, p.y + 0.6, p.z + dz * far - 0.2, p.x + dx * far + 0.2, p.y + 1, p.z + dz * far + 0.2)) far -= 0.4
-    far = Math.max(0, far)
-    this.addBomb(p.x + dx * far, p.y + 0.6, p.z + dz * far, FUSE_S, BOMB_BLAST_R, p.id, 'bomb')
+    // To where it is thrown, or as far that way as it goes; and no farther than there is room on its way, a low arc.
+    const from = [p.x, p.y + 0.6, p.z] as const
+    const way = [m.x - from[0], m.y - from[1], m.z - from[2]]
+    const asked = Math.hypot(...way)
+    const far = Math.min(asked, THROW_REACH)
+    const steps = Math.ceil(far / 0.25)
+    let [x, y, z] = from as readonly number[]
+    for (let i = 1; i <= steps; i++) {
+      const [k, s] = [i / steps, ((i / steps) * far) / asked]
+      const [nx, ny, nz] = [from[0] + way[0] * s, from[1] + way[1] * s + THROW_LIFT * far * 4 * k * (1 - k), from[2] + way[2] * s]
+      if (this.grid.isBlocked(nx - 0.2, ny, nz - 0.2, nx + 0.2, ny + 0.4, nz + 0.2)) break
+      ;[x, y, z] = [nx, ny, nz]
+    }
+    this.addBomb(x, y, z, FUSE_S, BOMB_BLAST_R, p.id, 'bomb', from)
   }
-  private addBomb(x: number, y: number, z: number, fuse: number, r: number, by: string | null, what: Cause['what']) {
+  private addBomb(x: number, y: number, z: number, fuse: number, r: number, by: string | null, what: Cause['what'], from: readonly [number, number, number] = [x, y, z]) {
     const b: Bomb = { id: `b${this.ids++}`, x, y, z, vy: 0, at: this.time + fuse, r, by, what }
     this.bombs.push(b)
-    if (fuse > 0.5) this.news.push({ t: 'bomb', id: b.id, x: round(x), y: round(this.grid.floorUnder(x, z, y)), z: round(z), fuse })
+    if (fuse > 0.5) this.news.push({ t: 'bomb', id: b.id, x: round(x), y: round(this.grid.floorUnder(x, z, y)), z: round(z), fuse, from: [round(from[0]), round(from[1]), round(from[2])] })
   }
 
   private hurt(p: Here, damage: number, cause: Cause) {

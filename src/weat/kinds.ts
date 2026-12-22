@@ -129,5 +129,7 @@ export function lackOf(bag: Bag, cost: Bag): Bag | null {
   for (const [k, n] of Object.entries(cost) as [Material, number][]) if ((bag[k] ?? 0) < n) lack[k] = n - (bag[k] ?? 0)
   return Object.keys(lack).length ? lack : null
 }
+/** How many of a thing `bag` has, or has the makings of. */
+export const countOf = (bag: Bag, kind: Kind) => Math.min(...(Object.entries(costOf(kind)) as [Material, number][]).map(([k, n]) => Math.floor((bag[k] ?? 0) / n)))
 /** 铁皮 6、木 2 */
 export const bagText = (bag: Bag) => (Object.entries(bag) as [Material, number][]).map(([k, n]) => `${MATERIALS[k].name} ${n}`).join('、')

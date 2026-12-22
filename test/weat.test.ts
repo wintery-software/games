@@ -4,10 +4,11 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { isNight } from '@/weat/day'
+import { isNight, THROW_REACH } from '@/weat/day'
 import { HEALTH_MAX, World, type Kept } from '@/weat/game'
 import { HEIGHT, indexOf, pack, SIZE, unpack, WATER_Y } from '@/weat/grid'
-import { cellOf, kindOf } from '@/weat/kinds'
+import { HOTBAR_DEFAULT, HOTBAR_SLOTS, itemName, keyOf, placeItem, readHotbar, type Item } from '@/weat/hotbar'
+import { cellOf, countOf, kindOf } from '@/weat/kinds'
 import { makeLand } from '@/weat/land'
 import { bodiesOf, partsOf, piecesOf, type Piece } from '@/weat/machine'
 import type { FromWorld, News } from '@/weat/net'
@@ -41,6 +42,11 @@ function put(w: World, id: string, x: number, z: number) {
   const p = w.join(id, id === 'a' ? '甲' : '乙')
   Object.assign(p, { x, z, y: w.grid.floorUnder(x, z, HEIGHT) })
   return p
+}
+/** A bomb thrown 1.6 ahead. */
+const throwBomb = (w: World, id: string) => {
+  const p = w.players.get(id)!
+  w.hear(id, { t: 'bomb', x: p.x + Math.sin(p.facing) * 1.6, y: p.y + 0.4, z: p.z + Math.cos(p.facing) * 1.6 })
 }
 const view: View = { time: 0, isNight: false, weather: 'clear', tablet: { x: 0, y: 0, z: 0 }, owner: { kind: 'player', id: 'a', name: '甲' }, body: null, near: [], events: [] }
 
@@ -208,7 +214,7 @@ describe('what players do', () => {
     const p = put(w, 'a', 47.5, 52.5)
     const y = p.y
     w.grid.set(47, y, 55, cellOf('powder'))
-    w.hear('a', { t: 'bomb' })
+    throwBomb(w, 'a')
     const { news } = run(w, 4)
     expect(news.filter((n) => n.t === 'blast').length).toBe(2)
     expect(w.grid.get(47, y - 1, 54)).toBe(0)
@@ -216,11 +222,29 @@ describe('what players do', () => {
     expect(p.bombs).toBe(5)
   })
 
+  test('a bomb goes to where it is thrown, as far as it goes, and not through a wall', () => {
+    const w = make()
+    const p = put(w, 'a', 47.5, 52.5)
+    const thrown = (z: number) => {
+      w.hear('a', { t: 'bomb', x: 47.5, y: p.y, z })
+      return run(w, 0.1).news.find((n) => n.t === 'bomb')!
+    }
+    const y = p.y
+    for (let z = 50; z < 66; z++) for (let up = 0; up < 6; up++) for (let x = 46; x < 50; x++) w.grid.set(x, y + up, z, 0), w.grid.set(x, y - 1, z, cellOf('stone'))
+    expect(thrown(57.5)).toMatchObject({ x: 47.5, y, z: 57.5, from: [47.5, y + 0.6, 52.5] })
+    expect(thrown(64.5).z).toBeCloseTo(52.5 + THROW_REACH, 0)
+    for (let up = 0; up < 5; up++) for (let x = 46; x < 50; x++) w.grid.set(x, y + up, 55, cellOf('stone'))
+    expect(thrown(57.5).z).toBeLessThan(55)
+    w.hear('a', { t: 'bomb', x: NaN, y, z: 57.5 })
+    w.hear('a', { t: 'bomb' } as never)
+    expect(p.bombs).toBe(3)
+  })
+
   test('health lost is told, by how much and where; and the fall that ends it', () => {
     const w = make()
     const p = put(w, 'a', 47.5, 52.5)
     const at = { x: p.x, z: p.z }
-    w.hear('a', { t: 'bomb' })
+    throwBomb(w, 'a')
     const { news } = run(w, 4)
     const hurt = news.filter((n) => n.t === 'hurt')
     expect(hurt).toHaveLength(1)
@@ -228,7 +252,7 @@ describe('what players do', () => {
     expect(hurt[0].damage).toBeGreaterThan(20)
     p.health = 1
     Object.assign(p, at)
-    w.hear('a', { t: 'bomb' })
+    throwBomb(w, 'a')
     const more = run(w, 4).news
     expect(more.find((n) => n.t === 'hurt')).toMatchObject({ damage: 1 })
     expect(more.find((n) => n.t === 'died')).toMatchObject({ id: 'a', ...at })
@@ -243,7 +267,7 @@ describe('what players do', () => {
     expect(q.life).toMatchObject({ dug: 1, felled: 0 })
     p.health = 1
     q.facing = Math.PI
-    w.hear('b', { t: 'bomb' })
+    throwBomb(w, 'b')
     const { news, told } = run(w, 4)
     const cause = { what: 'bomb', by: { id: 'b', name: '乙' } }
     expect(news.find((n) => n.t === 'died')).toMatchObject({ id: 'a', cause })
@@ -254,7 +278,7 @@ describe('what players do', () => {
     expect(w.hello(q).players[0].isDown).toBe(true)
     const at = { x: p.x, z: p.z }
     w.hear('a', { t: 'me', x: p.x + 0.2, y: p.y, z: p.z, facing: 0, isMoving: true })
-    w.hear('a', { t: 'bomb' })
+    throwBomb(w, 'a')
     expect(p).toMatchObject({ ...at, isDown: true, bombs: 6 })
     w.hear('a', { t: 'rise' })
     expect(run(w, 1).news.filter((n) => n.t === 'rose')).toHaveLength(1)
@@ -420,5 +444,32 @@ describe('walking', () => {
   })
   test('is inside the area', () => {
     expect(SIZE % 16).toBe(0)
+  })
+})
+
+describe('the hotbar', () => {
+  const wood: Item = { what: 'block', kind: 'wood', shape: 'block' }
+  test('has nine different things to begin with', () => {
+    expect(new Set(HOTBAR_DEFAULT.map(keyOf)).size).toBe(HOTBAR_SLOTS)
+    expect(HOTBAR_DEFAULT.map(itemName)).toEqual(['镐', '木', '石', '砖', '玻璃', '茅草屋顶', '灯', '代码碑', '炸弹'])
+  })
+  test('takes a thing in, or lets two change places', () => {
+    const steel: Item = { what: 'block', kind: 'steel', shape: 'wall' }
+    const put = placeItem(HOTBAR_DEFAULT, 3, steel)
+    expect(put[3]).toEqual(steel)
+    expect(put).toHaveLength(HOTBAR_SLOTS)
+    const swapped = placeItem(HOTBAR_DEFAULT, 0, wood)
+    expect([swapped[0], swapped[1]]).toEqual([wood, { what: 'pickaxe' }])
+    expect(placeItem(HOTBAR_DEFAULT, 1, wood)).toEqual(HOTBAR_DEFAULT)
+  })
+  test('comes back as it was kept; one that no longer holds is the first one', () => {
+    const own = placeItem(HOTBAR_DEFAULT, 0, wood)
+    expect(readHotbar(JSON.stringify(own))).toEqual(own)
+    for (const bad of [null, '', '{}', '[]', JSON.stringify([...own.slice(1), { what: 'block', kind: 'gold', shape: 'block' }]), JSON.stringify(Array(9).fill(wood))]) expect(readHotbar(bad)).toEqual(HOTBAR_DEFAULT)
+  })
+  test('counts what can be put down', () => {
+    expect(countOf({ iron: 5, wood: 1 }, 'leg')).toBe(2)
+    expect(countOf({ iron: 5, wood: 1 }, 'wheel')).toBe(1)
+    expect(countOf({}, 'wood')).toBe(0)
   })
 })

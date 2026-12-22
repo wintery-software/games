@@ -1,5 +1,5 @@
 import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpDoubleIcon, Backpack01Icon, BombIcon, FavouriteIcon, PickaxeIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, Backpack01Icon, FavouriteIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -7,6 +7,8 @@ import { ACCENT } from '@/components/accent'
 import GameBase from '@/components/GameBase'
 import {
   GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
   GlassCard,
   GlassDialog,
   GlassDialogClose,
@@ -19,7 +21,7 @@ import {
   GlassSelect,
   GlassTextarea,
 } from '@/components/kit'
-import { useLandscapePhone } from '@/components/layout'
+import { useLandscapePhone, useNarrow } from '@/components/layout'
 import { useForcedLook } from '@/components/look'
 import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
@@ -28,16 +30,18 @@ import { settingsNow, useSettings } from '@/components/useSettings'
 import type { DevConfig } from '@/shared/tunable'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { FIRST_AREA } from '@/weat/grid'
-import { bagText, costOf, isMaterial, type Kind, lackOf, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
-import { causeText, type Fallen, type Opened, Play, type Shown, type Tool } from '@/weat/play'
+import { type Item, itemName, keepHotbar, keyOf, loadHotbar, placeItem } from '@/weat/hotbar'
+import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
+import type { Own } from '@/weat/net'
+import { causeText, type Fallen, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { loadSounds, playSound, setRain } from '@/weat/sound'
 import { PLACE, SOURCE, WEATHER_KEYS, WEATHERS } from '@/weat/weather'
 
 // Weat's screen: the world (weat/play.ts), full screen, and the controls over it. A finger or the mouse on the world
-// itself digs and builds; the stick, or the keyboard, walks.
+// itself uses what is in hand, one of the hotbar's nine; the stick, or the keyboard, walks.
 
-const PAD: PadLayout = { stick: { ...STICK_DEFAULTS, ways: 8 }, buttons: ['jump', 'bomb'], buttonLayout: 'arc', leastHoldMs: LEAST_HOLD_MS }
+const PAD: PadLayout = { stick: { ...STICK_DEFAULTS, ways: 8 }, buttons: ['jump'], buttonLayout: 'row', leastHoldMs: LEAST_HOLD_MS }
 /** Where a thumb calls the stick up: shares of the screen, from its lower left. */
 const ZONE_UPRIGHT = { w: 0.42, h: 0.28 }
 const ZONE_SIDEWAYS = { w: 0.32, h: 0.62 }
@@ -48,8 +52,12 @@ const HURT_MS = 700
 const BEAT_MS = 380
 const DAWN_MS = 600
 const LOW_HEALTH = 30
+/** How long the name of the thing just taken in hand is shown (ms). */
+const NAME_MS = 1600
 const EDGES = 'bg-[radial-gradient(ellipse_at_center,transparent_52%,rgb(185_28_28/0.75)_100%)]'
 const ROUND = 'w-12 !px-0'
+/** The one chosen among several, under the mouse too. */
+const CHOSEN = `${ACCENT} hover:bg-sky-200 dark:hover:bg-sky-300`
 const WAY: Record<Way, [number, number]> = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] }
 /** How much nearer or farther a turn of the wheel is, to a pixel of it; a line of it (px), as some browsers count; and the most one turn counts for (px). */
 const ZOOM_EACH_PX = 0.0016
@@ -65,6 +73,7 @@ export default function Weat() {
   // Always plain: the picture under the controls moves with every step.
   useForcedLook('plain')
   const sideways = useLandscapePhone()
+  const isNarrow = useNarrow() && !sideways
   const [settings, change] = useSettings()
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
@@ -74,8 +83,12 @@ export default function Weat() {
   const heart = useRef<HTMLSpanElement>(null)
   const [play, setPlay] = useState<Play | null>(null)
   const [shown, setShown] = useState<Shown>({ own: { bag: {}, bombs: 0, health: 100, heldBy: null }, isUp: true, isReady: false, count: 1, held: false, weather: null })
-  const [tool, setTool] = useState<Tool>('dig')
-  const [block, setBlock] = useState<{ kind: Kind; shape: Shape }>({ kind: 'wood', shape: 'block' })
+  const [slots, setSlots] = useState(loadHotbar)
+  const [at, setAt] = useState(0)
+  const hand = slots[at]
+  /** The shape the bag's materials are shown in: the one in hand's, or the last chosen. */
+  const [lastShape, setLastShape] = useState<Shape>('block')
+  const shape = hand.what === 'block' && isMaterial(hand.kind) ? hand.shape : lastShape
   const [isBagOpen, setIsBagOpen] = useState(false)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isWeatherOpen, setIsWeatherOpen] = useState(false)
@@ -138,24 +151,24 @@ export default function Weat() {
     if (shown.held) notify('已被抓起，按跳跃挣脱', 4000)
   }, [shown.held])
   useEffect(() => {
-    if (play) Object.assign(play, { tool, block, isAutoJump: settings.autoJump })
-  }, [play, tool, block, settings.autoJump])
+    if (play) Object.assign(play, { hand, isAutoJump: settings.autoJump })
+  }, [play, hand, settings.autoJump])
+  useEffect(() => keepHotbar(slots), [slots])
   useEffect(() => {
     if (isCovered) play?.letGo()
   }, [play, isCovered])
 
-  // The keyboard's own: which tool, and the bag. (Walking, jumping and bombs are the game's: play.ts.)
+  // The keyboard's own: what is in hand, and the bag, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')) return
-      if (e.code === 'KeyQ') setTool((t) => (t === 'dig' ? 'build' : 'dig'))
-      else if (e.code === 'Digit1') setTool('dig')
-      else if (e.code === 'Digit2') setTool('build')
-      else if (e.code === 'KeyE') setIsBagOpen(true)
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
+      const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
+      if (slot) setAt(+slot[1] - 1)
+      else if (e.code === 'KeyB') setIsBagOpen(!isBagOpen)
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [])
+  }, [isBagOpen, isCovered])
 
   const dev = useMemo<DevConfig>(() => ({ tunables: [], actions: play ? WEATHER_KEYS.map((k) => ({ label: WEATHERS[k], title: '只在本页显示', run: () => play.tryWeather(k) })) : [] }), [play])
 
@@ -164,7 +177,6 @@ export default function Weat() {
   const onHold = useCallback<PadHold>(
     (action, isDown) => {
       if (action === 'jump') return isDown ? play?.jump() : undefined
-      if (action === 'bomb') return isDown ? play?.bomb() : undefined
       if (!(action in WAY)) return
       const way = action as Way
       if (isDown) ways.current.add(way)
@@ -177,20 +189,25 @@ export default function Weat() {
   )
   const [zone, setZone] = useState<PadZone | null>(null)
   const column = useRef<HTMLDivElement>(null)
+  const hotbar = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const find = () => {
       const share = sideways ? ZONE_SIDEWAYS : ZONE_UPRIGHT
       const left = sideways ? (column.current?.getBoundingClientRect().left ?? 0) : 0
-      setZone({ left, top: innerHeight * (1 - share.h), right: innerWidth * share.w, bottom: innerHeight })
+      // (Clear of the hotbar: over it on a phone held upright, beside it on a larger screen.)
+      const bar = hotbar.current?.getBoundingClientRect()
+      const bottom = isNarrow && bar ? bar.top : innerHeight
+      const right = Math.min(innerWidth * share.w, isNarrow || sideways || !bar ? Infinity : bar.left)
+      setZone({ left, top: bottom - innerHeight * share.h, right, bottom })
     }
     find()
     addEventListener('resize', find)
     return () => removeEventListener('resize', find)
-  }, [sideways])
+  }, [sideways, isNarrow, shown.isReady])
   const pad = usePad(PAD, onHold, zone)
 
   // The world under a finger or the mouse.
-  const at = (e: React.PointerEvent) => {
+  const pointOf = (e: React.PointerEvent) => {
     const r = box.current!.getBoundingClientRect()
     return [e.clientX - r.left, e.clientY - r.top] as const
   }
@@ -209,43 +226,51 @@ export default function Weat() {
 
   // Each thing's picture, taken once by the stage.
   const pictures = useMemo(() => new Map<string, string>(), [play])
-  const pictureOf = (kind: Kind, shape: Shape = 'block') => {
-    const key = `${kind}/${shape}`
-    if (!pictures.has(key) && play) pictures.set(key, play.stage.picture(kind, shape))
+  const pictureOf = (item: Item) => {
+    const key = keyOf(item)
+    if (!pictures.has(key) && play) pictures.set(key, play.stage.picture(item))
     return pictures.get(key)
   }
-  const Picture = ({ kind, shape, className = 'size-9' }: { kind: Kind; shape?: Shape; className?: string }) => <img src={pictureOf(kind, shape)} alt="" draggable={false} className={cn('pointer-events-none [image-rendering:pixelated]', className)} />
 
-  const tools = (
-    <>
-      <GlassButton size="lg" aria-label="挖" aria-pressed={tool === 'dig'} className={cn(ROUND, tool === 'dig' && ACCENT)} onClick={() => setTool('dig')}>
-        <HugeiconsIcon icon={PickaxeIcon} />
-      </GlassButton>
-      <GlassButton size="lg" aria-label={`放置${nameOf(block.kind)}`} aria-pressed={tool === 'build'} className={cn(ROUND, tool === 'build' && ACCENT)} onClick={() => setTool('build')}>
-        {shown.isReady && <Picture kind={block.kind} shape={block.shape} />}
-      </GlassButton>
-      <GlassButton size="lg" aria-label="背包" className={ROUND} onClick={() => setIsBagOpen(true)}>
-        <HugeiconsIcon icon={Backpack01Icon} />
-      </GlassButton>
-      {!pad.isShown && (
-        <>
-          {sideways && (
-            <GlassButton size="lg" aria-label="跳" className={ROUND} onClick={() => play?.jump()}>
-              <HugeiconsIcon icon={ArrowUpDoubleIcon} />
-            </GlassButton>
-          )}
-          <GlassButton size="lg" aria-label="炸弹" className={ROUND} disabled={!shown.own.bombs} onClick={() => play?.bomb()}>
-            <HugeiconsIcon icon={BombIcon} />
-          </GlassButton>
-        </>
-      )}
-    </>
+  // What was just taken in hand, named for a moment.
+  const name = useRef<HTMLSpanElement>(null)
+  const wasAt = useRef(at)
+  useEffect(() => {
+    if (wasAt.current === at) return
+    wasAt.current = at
+    name.current?.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: NAME_MS, easing: 'ease-out' })
+  }, [at])
+
+  const bagButton = (
+    <GlassButton size="lg" aria-label="背包" aria-keyshortcuts="B" className={ROUND} onClick={() => setIsBagOpen(true)}>
+      <HugeiconsIcon icon={Backpack01Icon} />
+    </GlassButton>
   )
+  /** The hotbar at the foot; held sideways, in two columns, the bag its last cell. */
+  const bar = (className: string, isColumn = false) =>
+    shown.isReady && (
+      <div ref={hotbar} className="relative">
+        <span ref={name} className={cn('pointer-events-none absolute rounded-full bg-slate-950/60 px-2.5 py-1 text-[13px] leading-4 font-medium whitespace-nowrap text-white opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
+          {itemName(hand)}
+        </span>
+        <Hotbar
+          {...{ slots, at, own: shown.own, pictureOf, className }}
+          isNumbered={!pad.isShown}
+          onTake={setAt}
+          end={
+            isColumn && (
+              <GlassButtonGroupItem aria-label="背包" className="w-full min-w-0" onClick={() => setIsBagOpen(true)}>
+                <HugeiconsIcon icon={Backpack01Icon} />
+              </GlassButtonGroupItem>
+            )
+          }
+        />
+      </div>
+    )
   const state = (isUpright: boolean) =>
     shown.isReady && (
       <GlassCard className={cn('w-fit items-center border-0 ring-0 bg-slate-950/60 text-[13px] font-medium text-white tabular-nums', isUpright ? 'flex-row gap-3 rounded-full px-3 py-1.5' : 'flex-col gap-2 rounded-2xl px-2 py-2')}>
         <State icon={FavouriteIcon} label="生命" isUpright={isUpright} iconRef={heart} className={shown.own.health < LOW_HEALTH ? 'text-red-400' : undefined}>{Math.max(0, Math.round(shown.own.health))}</State>
-        <State icon={BombIcon} label="炸弹" isUpright={isUpright}>{shown.own.bombs}</State>
         <State icon={UserMultipleIcon} label="在线人数" isUpright={isUpright}>{shown.count}</State>
       </GlassCard>
     )
@@ -257,9 +282,34 @@ export default function Weat() {
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       top={{ upright: state(true), sideways: state(false) }}
       bottomLeft={pad.bottomLeft && { ...pad.bottomLeft, upright: <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> }}
-      bottom={{ upright: <div className={cn('flex items-center gap-2', pad.isShown && 'flex-col-reverse')}>{tools}</div>, sideways: <div className="flex flex-col items-center gap-2">{tools}</div> }}
-      bottomRight={pad.bottomRight}
-      footAlign="end"
+      bottom={{
+        upright: (
+          <div className="flex items-center gap-2">
+            {bar(isNarrow ? 'w-[calc(100vw-1.5rem)]' : 'w-108')}
+            {!isNarrow && bagButton}
+          </div>
+        ),
+        sideways: (
+          <>
+            {bar('w-24 grid-cols-2', true)}
+            {!pad.isShown && (
+              <GlassButton size="lg" aria-label="跳" className={ROUND} onClick={() => play?.jump()}>
+                <HugeiconsIcon icon={ArrowUpDoubleIcon} />
+              </GlassButton>
+            )}
+          </>
+        ),
+      }}
+      bottomRight={{
+        upright: (
+          <div className="flex flex-col items-end gap-3">
+            {isNarrow && bagButton}
+            {pad.bottomRight?.upright}
+          </div>
+        ),
+        sideways: pad.bottomRight?.sideways,
+      }}
+      footAlign={isNarrow ? 'under' : 'end'}
       menu={
         <>
           {pad.menu}
@@ -279,12 +329,12 @@ export default function Weat() {
         ref={box}
         className="fixed inset-0 touch-none overflow-hidden bg-[#0f1720] select-none"
         onPointerDown={(e) => {
-          if (e.button === 1) return
+          if (e.button) return
           e.currentTarget.setPointerCapture(e.pointerId)
           ;(document.activeElement as HTMLElement | null)?.blur?.()
-          play?.pointerDown(e.pointerId, ...at(e), e.button === 2, isTouch(e))
+          play?.pointerDown(e.pointerId, ...pointOf(e), isTouch(e))
         }}
-        onPointerMove={(e) => play?.pointerMove(e.pointerId, ...at(e), isTouch(e))}
+        onPointerMove={(e) => play?.pointerMove(e.pointerId, ...pointOf(e), isTouch(e))}
         onPointerUp={(e) => play?.pointerUp(e.pointerId)}
         onPointerCancel={(e) => play?.pointerUp(e.pointerId, true)}
         onPointerLeave={() => play?.pointerOut()}
@@ -309,23 +359,24 @@ export default function Weat() {
             <GlassDialogTitle>背包</GlassDialogTitle>
             <GlassDialogClose>关闭</GlassDialogClose>
           </div>
+          <Hotbar {...{ slots, at, own: shown.own, pictureOf, isNumbered: !pad.isShown }} onTake={setAt} className="w-full shrink-0" />
           <div className="flex flex-wrap gap-2" role="group" aria-label="形状">
-            {SHAPE_KEYS.map((shape) => (
-              <GlassButton key={shape} size="lg" aria-pressed={block.shape === shape} className={cn('gap-1.5 !pr-3.5 !pl-1.5', block.shape === shape && ACCENT)} onClick={() => setBlock((b) => ({ ...b, shape }))}>
-                <Picture kind={isMaterial(block.kind) ? block.kind : 'wood'} shape={shape} />
-                {SHAPES[shape].name}
+            {SHAPE_KEYS.map((s) => (
+              <GlassButton key={s} size="lg" aria-pressed={shape === s} className={cn('gap-1.5 !pr-3.5 !pl-1.5', shape === s && CHOSEN)} onClick={() => cut(s)}>
+                <Picture src={pictureOf({ what: 'block', kind: hand.what === 'block' && isMaterial(hand.kind) ? hand.kind : 'wood', shape: s })} />
+                {SHAPES[s].name}
               </GlassButton>
             ))}
           </div>
           <Things title="材料">
-            {MATERIAL_KEYS.map((k) => (
-              <Thing key={k} name={nameOf(k)} note={`${shown.own.bag[k] ?? 0}`} isOn={block.kind === k} isLacked={!shown.own.bag[k]} onPick={() => pick(k)} picture={<Picture kind={k} shape={block.shape} />} />
-            ))}
+            {MATERIAL_KEYS.map((k) => thing({ what: 'block', kind: k, shape }, nameOf(k), `${shown.own.bag[k] ?? 0}`))}
           </Things>
           <Things title="零件">
-            {PART_KEYS.map((k) => (
-              <Thing key={k} name={nameOf(k)} note={bagText(costOf(k))} isOn={block.kind === k} isLacked={!!lackOf(shown.own.bag, costOf(k))} onPick={() => pick(k)} picture={<Picture kind={k} />} />
-            ))}
+            {PART_KEYS.map((k) => thing({ what: 'block', kind: k, shape: 'block' }, nameOf(k), bagText(costOf(k))))}
+          </Things>
+          <Things title="工具">
+            {thing({ what: 'pickaxe' }, '镐')}
+            {thing({ what: 'bomb' }, '炸弹', `${shown.own.bombs}`)}
           </Things>
         </GlassDialogContent>
       </GlassDialog>
@@ -375,31 +426,36 @@ export default function Weat() {
     </GameBase>
   )
 
-  function pick(kind: Kind) {
-    setBlock((b) => ({ ...b, kind }))
-    setTool('build')
-    setIsBagOpen(false)
+  /** A thing in the bag: picked, it goes in the slot in hand. */
+  function thing(item: Item, name: string, note?: string) {
+    const key = keyOf(item)
+    return <Thing key={key} name={name} note={note} isOn={keyOf(hand) === key} isLacked={leftOf(item, shown.own) === 0} onPick={() => setSlots(placeItem(slots, at, item))} picture={<Picture src={pictureOf(item)} />} />
+  }
+  /** The material in hand cut to a shape, and the bag's shown in it. */
+  function cut(s: Shape) {
+    setLastShape(s)
+    if (hand.what === 'block' && isMaterial(hand.kind)) setSlots(placeItem(slots, at, { ...hand, shape: s }))
   }
 }
 
 const KEYS = [
   ['行走', 'W A S D 或方向键'],
   ['跳跃', '空格'],
-  ['挖或放置', '鼠标左键，右键使用另一种'],
-  ['切换挖和放置', 'Q，或 1 和 2'],
-  ['背包', 'E'],
-  ['炸弹', 'B'],
+  ['选取道具', '1 至 9'],
+  ['使用道具', '鼠标左键'],
+  ['背包', 'B'],
   ['缩放', '鼠标滚轮'],
   ['代码碑', '点按'],
 ] as const
 const TOUCHES = [
   ['行走', '左下角摇杆'],
-  ['挖或放置', '点按或按住画面'],
+  ['选取道具', '点按道具栏'],
+  ['使用道具', '点按或按住画面'],
   ['缩放', '双指张开或捏合'],
   ['代码碑', '点按'],
 ] as const
 
-function State({ icon, label, isUpright, iconRef, className, children }: { icon: typeof BombIcon; label: string; isUpright: boolean; iconRef?: Ref<HTMLSpanElement>; className?: string; children: ReactNode }) {
+function State({ icon, label, isUpright, iconRef, className, children }: { icon: typeof FavouriteIcon; label: string; isUpright: boolean; iconRef?: Ref<HTMLSpanElement>; className?: string; children: ReactNode }) {
   return (
     <span className={cn('flex items-center', isUpright ? 'gap-1' : 'flex-col gap-0.5', className)} aria-label={label}>
       <span ref={iconRef}>
@@ -410,6 +466,34 @@ function State({ icon, label, isUpright, iconRef, className, children }: { icon:
   )
 }
 
+/** How many of an item the player has left to use; null: it is not used up. */
+const leftOf = (item: Item, own: Own) => (item.what === 'pickaxe' ? null : item.what === 'bomb' ? own.bombs : countOf(own.bag, item.kind))
+
+function Picture({ src, className = 'size-9' }: { src?: string; className?: string }) {
+  return src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none [image-rendering:pixelated]', className)} />
+}
+
+/** The nine things at hand, the one in hand lit; `end`, one more cell after them. */
+function Hotbar({ slots, at, own, pictureOf, isNumbered, onTake, className, end }: { slots: readonly Item[]; at: number; own: Own; pictureOf: (item: Item) => string | undefined; isNumbered: boolean; onTake: (slot: number) => void; className?: string; end?: ReactNode }) {
+  return (
+    <GlassButtonGroup size="lg" aria-label="道具栏" className={cn('grid grid-cols-9 gap-0 overflow-hidden', className)}>
+      {slots.map((item, i) => {
+        const left = leftOf(item, own)
+        return (
+          <GlassButtonGroupItem key={i} aria-label={itemName(item)} aria-pressed={i === at} aria-keyshortcuts={`${i + 1}`} className={cn('relative w-full min-w-0 rounded-xl', i === at && CHOSEN)} onClick={() => onTake(i)}>
+            <Picture src={pictureOf(item)} className={cn('size-9 max-w-full object-contain', left === 0 && 'grayscale')} />
+            {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
+            {left !== null && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', COUNT, i === at ? '[-webkit-text-stroke-color:var(--color-sky-200)] dark:[-webkit-text-stroke-color:var(--color-sky-300)]' : left === 0 && 'text-red-400')}>{left}</span>}
+          </GlassButtonGroupItem>
+        )
+      })}
+      {end}
+    </GlassButtonGroup>
+  )
+}
+/** A count lies over its thing's picture: edged, to be read on any. */
+const COUNT = '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--secondary)]'
+
 function Things({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div role="group" aria-label={title} className="grid grid-cols-2 gap-2 sm:grid-cols-3 landscape-phone:grid-cols-3">
@@ -418,13 +502,13 @@ function Things({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-function Thing({ name, note, isOn, isLacked, picture, onPick }: { name: string; note: string; isOn: boolean; isLacked: boolean; picture: ReactNode; onPick: () => void }) {
+function Thing({ name, note, isOn, isLacked, picture, onPick }: { name: string; note?: string; isOn: boolean; isLacked: boolean; picture: ReactNode; onPick: () => void }) {
   return (
-    <GlassButton size="lg" aria-pressed={isOn} disabled={isLacked} className={cn('min-w-0 justify-start gap-1.5 !pr-3 !pl-1.5', isOn && ACCENT)} onClick={onPick}>
+    <GlassButton size="lg" aria-pressed={isOn} disabled={isLacked} className={cn('min-w-0 justify-start gap-1.5 !pr-3 !pl-1.5', isOn && CHOSEN)} onClick={onPick}>
       {picture}
       <span className="flex min-w-0 flex-col items-start leading-tight">
         <span>{name}</span>
-        <span className="max-w-full truncate text-[12px] font-normal tabular-nums opacity-70">{note}</span>
+        {note && <span className="max-w-full truncate text-[12px] font-normal tabular-nums opacity-70">{note}</span>}
       </span>
     </GlassButton>
   )
