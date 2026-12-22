@@ -24,6 +24,14 @@ const AUTO_AHEAD_S = 0.17
 /** A jump out of the water is stronger, to reach the bank. */
 const WET_JUMP_K = 1.12
 
+/** A fall of up to this many units does no harm; each more takes this much health, for gravity as it is. */
+const FALL_SAFE = 3
+const FALL_HARM = 10
+/** What a fall of `h` units onto the ground takes. */
+export const fallHarm = (h: number, gravity: number) => Math.max(0, h * gravity - FALL_SAFE) * FALL_HARM
+/** Whether someone whose feet are at `y` is in the water: carried by it, and a fall ends softly. */
+export const isWetAt = (y: number) => y < WATER_Y - 0.5
+
 export type Walker = { x: number; y: number; z: number; vy: number; isGrounded: boolean; /** The machine stood on. */ on: string | null }
 /** The machines' cells near, as they stand now: each a box one unit wide. */
 export type Boxes = { id: string; x: number; y: number; z: number; h: number }[]
@@ -51,7 +59,7 @@ export function floorAt(grid: Grid, boxes: Boxes, x: number, z: number, from: nu
 
 /** Moves a player on: (dx, dz) is the way they press (a length of 1 at most); `isAuto`: a step up is jumped for them. */
 export function walk(w: Walker, dx: number, dz: number, isJump: boolean, isAuto: boolean, dt: number, grid: Grid, boxes: Boxes, rules: { gravity: number; speed: number }) {
-  const isWet = w.y < WATER_Y - 0.5
+  const isWet = isWetAt(w.y)
   const v = WALK_V * rules.speed * (isWet ? SWIM_K : 1)
   const isInside = (x: number, z: number) => x - PLAYER_R >= 0 && z - PLAYER_R >= 0 && x + PLAYER_R <= SIZE && z + PLAYER_R <= SIZE
   /** The top of what is in the way at (x, z), if it is at most `most` up and there is room on it and to rise to it. */

@@ -97,6 +97,8 @@ export class Play {
   private last = 0
   private sentAt = 0
   private wasMoving = false
+  /** In the air a frame ago. */
+  private wasUp = false
   private way = { x: 0, y: 0 }
   private keys = new Set<string>()
   private isJump = false
@@ -717,7 +719,10 @@ export class Play {
     // (Against a wall, the feet are still.)
     if (!isStill) this.ears.walked(me, went > WALK_V * dt * 0.1, !me.isGrounded, me.vy, this.grid, white)
 
-    if (now - this.sentAt > SEND_EVERY_MS && (isMoving || this.wasMoving || !me.isGrounded || me.on)) {
+    // (Where they land is told at once: a fall ends there.)
+    const isLanded = this.wasUp && me.isGrounded
+    this.wasUp = !me.isGrounded
+    if (isLanded || (now - this.sentAt > SEND_EVERY_MS && (isMoving || this.wasMoving || !me.isGrounded || me.on))) {
       this.sentAt = now
       this.wasMoving = isMoving
       if (!isStill) this.sendMe()
@@ -867,6 +872,7 @@ export class Play {
 export function causeText({ what, by }: Cause, id: string, me?: string) {
   const whose = !by ? '' : by.id === id ? '自己' : by.id === me ? '您' : by.name
   if (what === 'cannon') return `被${whose}的机器击倒`
+  if (what === 'fall') return whose ? `被${whose}的机器从高处摔下` : '从高处坠落'
   if (what === 'powder') return whose ? `被${whose}引爆的火药桶炸倒` : '被火药桶炸倒'
   return whose ? `被${whose}的炸弹炸倒` : '被炸弹炸倒'
 }

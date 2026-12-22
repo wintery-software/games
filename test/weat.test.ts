@@ -263,6 +263,92 @@ describe('what players do', () => {
     expect(more.find((n) => n.t === 'died')).toMatchObject({ id: 'a', ...at })
   })
 
+  describe('a fall', () => {
+    /** A player falls `h` units onto the plain at the birthplace, told as the page tells it. */
+    const fall = (h: number, o: { before?: (w: World) => void; onto?: number } = {}) => {
+      const w = make()
+      const p = put(w, 'a', 47.5, 52.5)
+      const ground = p.y
+      o.before?.(w)
+      Object.assign(p, { y: ground + h, fallFrom: ground + h })
+      const end = o.onto ?? ground
+      for (let y = ground + h; y > end; y -= 1.3) w.hear('a', { t: 'me', x: p.x, y, z: p.z, facing: 0, isMoving: false })
+      w.hear('a', { t: 'me', x: p.x, y: end, z: p.z, facing: 0, isMoving: false })
+      return { w, p, news: w.drain().all.news }
+    }
+    const harm = (r: ReturnType<typeof fall>) => r.news.filter((n) => n.t === 'hurt').map((n) => n.damage)
+
+    test('hurts by how high it was: not up to 3 units, 10 for each more, and a high enough one ends a life', () => {
+      expect(harm(fall(3))).toEqual([])
+      expect(harm(fall(5))).toEqual([20])
+      expect(harm(fall(9))).toEqual([60])
+      const { news } = fall(13)
+      expect(news.find((n) => n.t === 'died')).toMatchObject({ id: 'a', cause: { what: 'fall', by: null } })
+    })
+    test('takes nothing in water, and less where a code stone makes it light', () => {
+      const pond = (w: World) => {
+        for (let y = 3; y < HEIGHT; y++) for (const x of [46, 47, 48]) for (const z of [51, 52, 53]) w.grid.set(x, y, z, 0)
+      }
+      expect(harm(fall(10, { before: pond, onto: WATER_Y - 0.75 }))).toEqual([])
+      expect(harm(fall(10, { before: (w) => void Object.assign([...w.tablets.values()][0], { x: 50, z: 52, gravity: 0.3 }) }))).toEqual([])
+    })
+    test('is the doing of whoever has the machine that dropped them', () => {
+      const w = make()
+      const p = put(w, 'a', 47.5, 52.5)
+      const q = put(w, 'b', 49.5, 49.5)
+      const ground = p.y
+      q.bag = { iron: 50, stone: 9, crystal: 9 }
+      w.hear('b', { t: 'put', x: 49, y: w.grid.floorUnder(49.5, 51.5, HEIGHT), z: 51, cell: cellOf('tablet') })
+      const code = `build.block('iron', 0, 1, 0)
+        build.part('propeller', 1, 1, 0)
+        build.part('eye', 0, 1, 1)
+        build.part('claw', 0, 0, 0)
+        const top = me.position.y + 9
+        every(0.5, () => {
+          if (!me.claw.holding) { const a = me.eye.nearest('player', { except: me.owner }); if (a && me.position.y < top - 2) me.claw.grab(a) }
+          else if (me.position.y > top - 1) me.claw.drop()
+          else me.flyTo({ x: 47.5, y: top, z: 52.5 })
+        })`
+      const t = [...w.tablets.values()].at(-1)!
+      w.hear('b', { t: 'run', id: t.id, code })
+      expect(t.error).toBeNull()
+      for (let i = 0; i < 150 && !p.heldBy; i++) w.tick(0.1)
+      expect(p.heldBy).toBe(t.id)
+      for (let i = 0; i < 150 && p.heldBy; i++) w.tick(0.1)
+      expect(p.y).toBeGreaterThan(ground + 5)
+      w.drain()
+      p.health = 5
+      for (let y = p.y; y > ground; y -= 1) w.hear('a', { t: 'me', x: p.x, y, z: p.z, facing: 0, isMoving: false })
+      w.hear('a', { t: 'me', x: p.x, y: w.grid.floorUnder(p.x, p.z, ground + 1), z: p.z, facing: 0, isMoving: false })
+      expect(w.drain().all.news.find((n) => n.t === 'died')).toMatchObject({ id: 'a', cause: { what: 'fall', by: { id: 'b', name: '乙' } } })
+      expect(q.life.felled).toBe(1)
+    })
+    test('riding a machine down is none', () => {
+      const w = make()
+      const p = put(w, 'a', 47.5, 52.5)
+      const t = [...w.tablets.values()][0]
+      const y0 = p.y
+      const pieces: Piece[] = [[0, 0, 0, cellOf('iron')]]
+      t.body = { ...t.body!, pieces, x: 47, y: y0 + 11, z: 52 }
+      Object.assign(p, { y: y0 + 12, fallFrom: y0 + 12 })
+      // (As the page tells it: a quarter of a second behind the machine.)
+      for (let y = y0 + 11; y >= y0; y -= 0.34) (t.body.y = y), w.hear('a', { t: 'me', x: 47.5, y: Math.min(y0 + 12, y + 1 + 0.85), z: 52.5, facing: 0, isMoving: false })
+      w.hear('a', { t: 'me', x: 47.5, y: t.body.y + 1, z: 52.5, facing: 0, isMoving: false })
+      expect(p.y).toBeLessThan(y0 + 2)
+      expect(p.health).toBe(HEALTH_MAX)
+    })
+    test('walking down steps is no fall', () => {
+      const w = make()
+      const p = put(w, 'a', 47.5, 52.5)
+      const y = p.y
+      for (let i = 0; i < 6; i++) for (let up = 0; up < 6 - i; up++) w.grid.set(47, y + up, 52 + i, cellOf('stone'))
+      Object.assign(p, { y: y + 6, fallFrom: y + 6 })
+      for (let i = 1; i < 6; i++) run(w, 0.3), w.hear('a', { t: 'me', x: 47.5, y: y + 6 - i, z: 52.5 + i, facing: 0, isMoving: true })
+      expect(p.z).toBe(57.5)
+      expect(p.health).toBe(HEALTH_MAX)
+    })
+  })
+
   test('the fallen are told how, and of their life, and are nowhere until they ask to be up again', () => {
     const w = make()
     const p = put(w, 'a', 47.5, 52.5)
