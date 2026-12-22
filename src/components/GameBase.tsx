@@ -67,7 +67,8 @@ export type InGame = { quit: () => void; away: boolean }
  * height, var(--foot), and may lift it by `footLift` px, over the cards in hand). Held sideways the top bar is
  * the column at the left (Bar.tsx) and the foot the column at the right, the bar's mirrored (var(--end) is
  * where it begins, from the right; global.css), its foot lifted by `footLift` px too. `footAlign` 'end' lines the
- * foot's left and right up with the last row of its middle (a game's buttons), not with the middle of it all.
+ * foot's left and right up with the last row of its middle (a game's buttons), not with the middle of it all;
+ * 'under' gives the middle a row of its own, the screen's width, under them.
  */
 export default function GameBase({
   dev,
@@ -94,7 +95,7 @@ export default function GameBase({
   music?: boolean
   menu?: ReactNode
   footLift?: number
-  footAlign?: 'center' | 'end'
+  footAlign?: 'center' | 'end' | 'under'
   /** Always given, so no game forgets it: null with nothing in progress. */
   inGame: InGame | null
   report?: ReportPlace
@@ -207,7 +208,7 @@ function useFollowGlass(box: RefObject<HTMLDivElement | null>, moved?: unknown) 
   }, [box, moved])
 }
 
-function Foot({ left, middle, right, lift, align }: { left: ReactNode; middle: ReactNode; right: ReactNode; lift: number; align: 'center' | 'end' }) {
+function Foot({ left, middle, right, lift, align }: { left: ReactNode; middle: ReactNode; right: ReactNode; lift: number; align: 'center' | 'end' | 'under' }) {
   const box = useRef<HTMLDivElement>(null)
   useFollowGlass(box, lift)
   useEffect(() => {
@@ -227,11 +228,11 @@ function Foot({ left, middle, right, lift, align }: { left: ReactNode; middle: R
   return (
     <div
       ref={box}
-      className={`pointer-events-none fixed inset-x-0 z-20 grid grid-cols-[1fr_auto_1fr] ${align === 'end' ? 'items-end' : 'items-center'} gap-2 px-3 pt-1 ${lift ? '' : 'pb-[calc(max(12px,env(safe-area-inset-bottom))+8px)]'}`}
+      className={`pointer-events-none fixed inset-x-0 z-20 grid ${align === 'under' ? 'grid-cols-[1fr_1fr] items-end' : align === 'end' ? 'grid-cols-[1fr_auto_1fr] items-end' : 'grid-cols-[1fr_auto_1fr] items-center'} gap-2 px-3 pt-1 ${lift ? '' : 'pb-[calc(max(12px,env(safe-area-inset-bottom))+8px)]'}`}
       style={{ bottom: lift }}
     >
       <div className={`${PLACE} justify-self-start`}>{left}</div>
-      <div className={`${PLACE} flex-col justify-self-center`}>{middle}</div>
+      <div className={`${PLACE} flex-col justify-self-center ${align === 'under' ? 'order-last col-span-2' : ''}`}>{middle}</div>
       <div className={`${PLACE} justify-self-end`}>{right}</div>
     </div>
   )
