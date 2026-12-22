@@ -14,6 +14,8 @@ export const CHUNK = 16
 export const CHUNKS = SIZE / CHUNK
 
 export const indexOf = (x: number, y: number, z: number) => (x * SIZE + z) * HEIGHT + y
+/** A cell a ray has met, the side of it that it came in by, and how far along. */
+export type Hit = { x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number }
 export const isInside = (x: number, y: number, z: number) => x >= 0 && x < SIZE && z >= 0 && z < SIZE && y >= 0 && y < HEIGHT
 export const chunkOf = (x: number, z: number) => Math.floor(x / CHUNK) * CHUNKS + Math.floor(z / CHUNK)
 
@@ -60,9 +62,10 @@ export class Grid {
 
   /**
    * The first cell a ray meets within `reach`, and the side it came in by. `tall`: for an empty cell, the height of the
-   * thing under it that stands up into it (a tree), if any.
+   * thing under it that stands up into it (a tree), if any. `isMeant`: whether a cell met is the one looked for; if not,
+   * the ray goes on through it.
    */
-  hit(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, reach: number, tall?: (x: number, y: number, z: number) => number | undefined): { x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number } | null {
+  hit(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, reach: number, tall?: (x: number, y: number, z: number) => number | undefined, isMeant: (h: Hit) => boolean = () => true): Hit | null {
     const o = [ox, oy, oz]
     const d = [dx, dy, dz]
     const at = o.map(Math.floor)
@@ -82,11 +85,13 @@ export class Grid {
           const n = [0, 0, 0]
           n[side] = -step[side]
           if (inY > at[1] + h) n.fill(0), (n[1] = 1)
-          return { x: at[0], y: at[1], z: at[2], nx: n[0], ny: n[1], nz: n[2], far: t }
+          const met = { x: at[0], y: at[1], z: at[2], nx: n[0], ny: n[1], nz: n[2], far: t }
+          if (isMeant(met)) return met
         }
       } else {
         const y = tall?.(at[0], at[1], at[2])
-        if (y !== undefined) return { x: at[0], y, z: at[2], nx: 0, ny: 1, nz: 0, far: t }
+        const met = y !== undefined && { x: at[0], y, z: at[2], nx: 0, ny: 1, nz: 0, far: t }
+        if (met && isMeant(met)) return met
       }
       side = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : next[1] < next[2] ? 1 : 2
       t = next[side]

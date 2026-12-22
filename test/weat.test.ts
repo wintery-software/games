@@ -4,8 +4,8 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { isNight, THROW_REACH } from '@/weat/day'
-import { HEALTH_MAX, World, type Kept } from '@/weat/game'
+import { HEALTH_MAX, isNight, THROW_REACH } from '@/weat/day'
+import { World, type Kept } from '@/weat/game'
 import { Grid, HEIGHT, indexOf, pack, SIZE, unpack, WATER_Y } from '@/weat/grid'
 import { Ears, groundAt, stuffOf, waterNear, type Around } from '@/weat/hear'
 import { HOTBAR_DEFAULT, HOTBAR_SLOTS, itemName, keyOf, placeItem, readHotbar, type Item } from '@/weat/hotbar'
@@ -13,6 +13,7 @@ import { cellOf, countOf, GRASS, kindOf } from '@/weat/kinds'
 import { makeLand } from '@/weat/land'
 import { bodiesOf, partsOf, piecesOf, type Piece } from '@/weat/machine'
 import type { FromWorld, News } from '@/weat/net'
+import { canReach } from '@/weat/reach'
 import { Sandbox } from '@/weat/sandbox'
 import { EXAMPLES, type View } from '@/weat/script'
 import { CUTS, WAYS } from '@/weat/sound'
@@ -119,6 +120,7 @@ describe('the examples', () => {
     const w = make()
     for (const t of w.tablets.values()) expect(t.error, t.code).toBeNull()
     const p = put(w, 'a', 47.5, 52.5)
+    p.x = 48.5
     for (const e of Object.values(EXAMPLES)) {
       const y = w.grid.floorUnder(49.5, 51.5, HEIGHT)
       w.hear('a', { t: 'put', x: 49, y, z: 51, cell: cellOf('tablet') })
@@ -179,7 +181,7 @@ describe('the examples', () => {
 
   test('the moon stone changes the rules round it', () => {
     const w = make()
-    put(w, 'a', 47.5, 52.5)
+    put(w, 'a', 48.5, 52.5)
     const y = w.grid.floorUnder(49.5, 51.5, HEIGHT)
     w.hear('a', { t: 'put', x: 49, y, z: 51, cell: cellOf('tablet') })
     const t = [...w.tablets.values()].at(-1)!
@@ -532,6 +534,50 @@ describe('walking', () => {
   })
   test('is inside the area', () => {
     expect(SIZE % 16).toBe(0)
+  })
+})
+
+describe('what the hands reach', () => {
+  const p = { x: 10.2, y: 8, z: 10.9 }
+  const ground = () => {
+    const grid = new Grid()
+    for (let x = 5; x < 16; x++) for (let z = 5; z < 16; z++) for (let y = 0; y < 8; y++) grid.set(x, y, z, cellOf('dirt'))
+    return grid
+  }
+  test('is three by three, from under the feet to over the head', () => {
+    const grid = ground()
+    const reached: string[] = []
+    for (let x = 6; x < 15; x++) for (let z = 6; z < 15; z++) for (let y = 4; y < 14; y++) if (canReach(grid, p, x, y, z)) reached.push([x, y, z].join())
+    expect(reached).toHaveLength(9 * 4)
+    for (const c of ['9,7,9', '11,7,11', '10,7,10', '9,10,11']) expect(reached).toContain(c)
+  })
+  test('is not through a wall, nor round a closed corner, but over a low one', () => {
+    const grid = ground()
+    const wall = cellOf('brick', 'wall')
+    for (let y = 8; y < 11; y++) grid.set(11, y, 10, wall), grid.set(10, y, 11, wall)
+    expect(canReach(grid, p, 11, 9, 10)).toBe(true)
+    expect(canReach(grid, p, 11, 8, 11)).toBe(false)
+    // Its top taken off, what is behind is reached over it, but not down there.
+    grid.set(11, 10, 10, 0)
+    expect(canReach(grid, p, 11, 10, 11)).toBe(true)
+    expect(canReach(grid, p, 11, 8, 11)).toBe(false)
+    // Nor through the ceiling, or a floor.
+    grid.set(10, 10, 10, wall)
+    for (const [x, z] of [[9, 9], [10, 9], [11, 9], [9, 10], [9, 11]]) grid.set(x, 10, z, wall)
+    expect(canReach(grid, p, 10, 10, 10)).toBe(true)
+    expect(canReach(grid, p, 10, 6, 10)).toBe(false)
+  })
+  test('is checked by the world, whatever the page asks', () => {
+    const w = make()
+    const p = put(w, 'a', 47.5, 52.5)
+    for (let x = 45; x < 52; x++) for (let z = 50; z < 56; z++) for (let up = 0; up < 5; up++) w.grid.set(x, p.y + up, z, 0)
+    const ask = (x: number, z: number) => (w.hear('a', { t: 'put', x, y: p.y, z, cell: cellOf('wood') }), !!w.grid.get(x, p.y, z))
+    expect([ask(49, 52), ask(47, 54), ask(48, 53), ask(46, 52)]).toEqual([false, false, true, true])
+    expect(p.bag.wood).toBe(78)
+    w.tick(0.2)
+    w.grid.set(49, p.y, 52, cellOf('straw'))
+    w.hear('a', { t: 'dig', x: 49, y: p.y, z: 52 })
+    expect(w.grid.get(49, p.y, 52)).toBeTruthy()
   })
 })
 

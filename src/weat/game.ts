@@ -4,18 +4,18 @@
 //
 // There is no owning anything: whoever stands near may dig, blow up, or take over whatever is there.
 
-import { isNight, OPEN_REACH, REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
+import { HEALTH_MAX, isNight, OPEN_REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
 import { CHUNK, chunkOf, CHUNKS, Grid, HEIGHT, indexOf, isInside, SIZE, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, kindOf, lackOf, toughOf, type Bag } from './kinds'
 import { BIRTHPLACE, makeLand } from './land'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
 import type { Cause, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
+import { canReach } from './reach'
 import type { Turn } from './sandbox'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
 import { fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, WALK_V, type Boxes } from './walk'
 import { FAIR, type Weather } from './weather'
 
-export const HEALTH_MAX = 100
 export const BOMBS_MAX = 6
 const BOMB_S = 7
 const FUSE_S = 2.2
@@ -338,7 +338,7 @@ export class World {
     const piece = t?.body!.pieces.find((q) => q[0] === m.x && q[1] === m.y && q[2] === m.z)
     const cell = t ? (piece?.[3] ?? 0) : this.grid.get(m.x, m.y, m.z)
     const kind = kindOf(cell)
-    if (!kind || !this.near(p, x + 0.5, y + 0.5, z + 0.5, REACH + 1) || kind === 'tablet') return
+    if (!kind || !canReach(this.grid, p, x, y, z) || kind === 'tablet') return
     if (!t && m.y === 0) return this.no(p, '这里挖不动')
     p.dugAt = this.time
     const key = t ? `${t.id}:${m.x},${m.y},${m.z}` : String(indexOf(m.x, m.y, m.z))
@@ -361,7 +361,7 @@ export class World {
     const { x, y, z, cell } = m
     if (![x, y, z].every(Number.isInteger) || !isInside(x, y, z) || y < 1 || !isCell(cell)) return
     const kind = kindOf(cell)!
-    if (isGrowth(kind) || !this.near(p, x + 0.5, y + 0.5, z + 0.5, REACH + 1)) return
+    if (isGrowth(kind) || !canReach(this.grid, p, x, y, z)) return
     const there = this.grid.get(x, y, z)
     if (there && heightOf(there)) return
     if (heightOf(cell) && this.standing().some((q) => Math.abs(q.x - x - 0.5) < 0.5 + PLAYER_R - 0.02 && Math.abs(q.z - z - 0.5) < 0.5 + PLAYER_R - 0.02 && q.y < y + 1 && q.y + PLAYER_H > y)) return this.no(p, '这里有人')

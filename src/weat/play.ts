@@ -3,11 +3,12 @@
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
 import type { Cause, FromWorld, Life, News, Own, TabletInfo, ToWorld } from './net'
-import { DAY_S, isNight, NIGHT_S, OPEN_REACH, REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
+import { DAY_S, isNight, NIGHT_S, OPEN_REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
-import { FIRST_AREA, Grid, HEIGHT, isInside, SIZE, unpack } from './grid'
+import { FIRST_AREA, Grid, HEIGHT, type Hit, isInside, SIZE, unpack } from './grid'
 import type { Block, Item } from './hotbar'
 import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, type Facing } from './kinds'
+import { canReach } from './reach'
 import { Stage, TO_CAMERA, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel } from './stage'
 import { tonesOf } from './model'
 import { floorAt, isBlockedAt, PLAYER_H, PLAYER_R, walk, WALK_V, type Boxes, type Walker } from './walk'
@@ -39,7 +40,7 @@ type SheepHere = Mover & { model: T.Mesh }
 type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: number; dx: number; dy: number; dz: number; far: number; pieces: NonNullable<TabletInfo['body']>['pieces']; model: MachineModel; goingS: number }
 type TabletHere = TabletInfo & { machine: Machine | null; label: HTMLElement; bubble: HTMLElement; bubbleS: number }
 type BombHere = { model: T.Mesh; at: number; x: number; y: number; z: number; /** Where it is thrown from, how long it flies and has flown (s). */ from: [number, number, number]; flightS: number; flownS: number }
-type Aim = { x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number; body?: string; cell: number }
+type Aim = { x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number; body?: string; cell: number; /** Seen through what is before it. */ isBehind?: boolean }
 
 const SEND_EVERY_MS = 100
 const DIG_EVERY_MS = 170
@@ -103,7 +104,7 @@ export class Play {
   private tapped: { frame: NonNullable<Parameters<Stage['frame']>[0]>; until: number } | null = null
   private hover: { x: number; y: number } | null = null
   private zoom = 1
-  /** Something out of reach to do: walked to first. */
+  /** A code stone too far off to open: walked to first. */
   private errand: { aim: Aim; hand: Item; stuckS: number } | null = null
   private isDrawn = false
   private redS = 0
@@ -453,7 +454,7 @@ export class Play {
     const { o, d } = this.stage.ray(x, y)
     // A tree is as tall as it is drawn, though it is one cell to the world.
     let best: Aim | null = null
-    const hit = this.grid.hit(o.x, o.y, o.z, d.x, d.y, d.z, 90, (cx, cy, cz) => [1, 2].map((k) => cy - k).find((q) => ['tree', 'pine'].includes(kindOf(this.grid.get(cx, q, cz)) ?? '')))
+    const hit = this.grid.hit(o.x, o.y, o.z, d.x, d.y, d.z, 90, this.treeUnder)
     if (hit) best = { ...hit, cell: this.grid.get(hit.x, hit.y, hit.z) }
     for (const t of this.tablets.values()) {
       const m = t.machine
@@ -475,20 +476,37 @@ export class Play {
     }
     return best
   }
+  /** The foot of the tree that stands in this cell, if one does. */
+  private treeUnder = (x: number, y: number, z: number) => [y - 1, y - 2].find((q) => ['tree', 'pine'].includes(kindOf(this.grid.get(x, q, z)) ?? ''))
+  /**
+   * What a point of the page means to what is in hand: what is under it; or, that being out of reach (the roof over a
+   * player indoors), the first thing behind it with an open side in reach.
+   */
+  private aimWith(x: number, y: number, hand: Item): Aim | null {
+    const first = this.aim(x, y)
+    if (!first || hand.what === 'bomb' || this.isStone(first) || this.isNear(first, hand)) return first
+    const { o, d } = this.stage.ray(x, y)
+    const aimOf = (h: Hit): Aim => ({ ...h, cell: this.grid.get(h.x, h.y, h.z), isBehind: true })
+    const isMeant = (h: Hit) => heightOf(this.grid.get(h.x + h.nx, h.y + h.ny, h.z + h.nz)) < 1 && this.isNear(aimOf(h), hand)
+    const behind = this.grid.hit(o.x, o.y, o.z, d.x, d.y, d.z, 90, this.treeUnder, isMeant)
+    return behind ? aimOf(behind) : first
+  }
   /** Where an aim's cell is in the world: its corner. */
   private placeOf(a: Aim) {
     const m = a.body ? this.tablets.get(a.body)?.machine : null
     return m ? { x: m.x + a.x, y: m.y + a.y, z: m.z + a.z } : { x: a.x, y: a.y, z: a.z }
   }
+  /** A code stone, to be opened. */
+  private isStone = (a: Aim) => kindOf(a.cell) === 'tablet' && !a.body
   private isNear(a: Aim, hand: Item) {
     const me = this.me!
     if (hand.what === 'bomb') {
       const p = this.throwAt(a)
       return Math.hypot(me.x - p.x, me.y + 0.6 - p.y, me.z - p.z) < THROW_REACH
     }
-    const p = this.placeOf(a)
-    const k = hand.what === 'block' && !a.body ? 1 : 0
-    return Math.hypot(me.x - p.x - 0.5 - a.nx * k, me.y + 0.6 - p.y - 0.5 - a.ny * k, me.z - p.z - 0.5 - a.nz * k) < (kindOf(a.cell) === 'tablet' ? OPEN_REACH : REACH)
+    if (this.isStone(a)) return Math.hypot(me.x - a.x - 0.5, me.y + 0.1 - a.y, me.z - a.z - 0.5) < OPEN_REACH
+    const p = hand.what === 'block' && !a.body ? this.besideOf(a) : this.placeOf(a)
+    return canReach(this.grid, me, p.x, p.y, p.z)
   }
 
   /** What is in hand used at the finger, if its time has come. */
@@ -497,14 +515,14 @@ export class Play {
     // (Held by a machine, a player may still bomb it.)
     if (!p || !this.me || (this.own.heldBy && p.hand.what !== 'bomb') || this.fallen) return
     if (now - p.doneAt < (p.hand.what === 'pickaxe' ? DIG_EVERY_MS : PUT_EVERY_MS)) return
-    const aim = this.aim(p.x, p.y)
+    const aim = this.aimWith(p.x, p.y, p.hand)
     if (!aim) return
     const isFirst = !p.doneAt
     p.doneAt = now
     // (A bomb is thrown that way, as far as it goes.)
     if (p.hand.what !== 'bomb' && !this.isNear(aim, p.hand)) {
-      // Too far: over there first (once; a held finger does not lead them about).
-      if (isFirst) this.errand = { aim, hand: p.hand, stuckS: 0 }
+      // Out of reach. To a code stone they walk first (once; a held finger does not lead them about).
+      if (isFirst && this.isStone(aim)) this.errand = { aim, hand: p.hand, stuckS: 0 }
       return
     }
     this.errand = null
@@ -521,11 +539,13 @@ export class Play {
       else this.hears.said('炸弹用完，稍后自动补充')
       return
     }
-    if (kindOf(a.cell) === 'tablet' && !a.body) {
+    if (this.isStone(a)) {
       const t = [...this.tablets.values()].find((t) => t.x === a.x && t.y === a.y && t.z === a.z)
       if (t && isFirst) this.open(t.id), (this.press = null)
       return
     }
+    // (From where they are now: the server goes by it.)
+    this.sendMe()
     if (hand.what === 'pickaxe') return this.link.send({ t: 'dig', x: a.x, y: a.y, z: a.z, body: a.body })
     if (a.body) return isFirst ? this.hears.said('机器上的东西由代码搭建') : undefined
     const { kind } = hand
@@ -569,14 +589,22 @@ export class Play {
   }
   /** What to frame for a point of the page: the cell that would be dug or bombed, or the one the block would go in, with it. */
   private framed(point: { x: number; y: number }, hand: Item): Parameters<Stage['frame']>[0] {
-    const aim = this.aim(point.x, point.y)
+    const aim = this.aimWith(point.x, point.y, hand)
+    const isBehind = aim?.isBehind
     if (!aim) return null
     const look = this.isNear(aim, hand) ? 'here' : 'far'
     if (hand.what === 'bomb') return { ...this.besideOf(aim), look }
-    if (hand.what === 'pickaxe' || (kindOf(aim.cell) === 'tablet' && !aim.body)) return { ...this.placeOf(aim), look }
+    if (hand.what === 'pickaxe' || this.isStone(aim)) return { ...this.placeOf(aim), look, isBehind }
     if (aim.body) return { ...this.placeOf(aim), look: 'no' }
+    // (Out of reach, the thing is not shown there: it cannot go there.)
+    if (look === 'far') return { ...this.besideOf(aim), look }
     const put = this.putAt(aim, hand)
-    return { ...put, look: this.isRefused(put, hand) ? 'no' : look }
+    return { ...put, isBehind, look: this.isRefused(put, hand) ? 'no' : look }
+  }
+
+  private sendMe() {
+    const me = this.me!
+    this.link.send({ t: 'me', x: +me.x.toFixed(3), y: +me.y.toFixed(3), z: +me.z.toFixed(3), facing: +me.facing.toFixed(2), isMoving: this.wasMoving })
   }
 
   // ── A frame ──
@@ -676,7 +704,7 @@ export class Play {
     if (isLanded || (now - this.sentAt > SEND_EVERY_MS && (isMoving || this.wasMoving || !me.isGrounded || me.on))) {
       this.sentAt = now
       this.wasMoving = isMoving
-      if (!isStill) this.link.send({ t: 'me', x: +me.x.toFixed(3), y: +me.y.toFixed(3), z: +me.z.toFixed(3), facing: +me.facing.toFixed(2), isMoving })
+      if (!isStill) this.sendMe()
     }
     if (me.model) {
       me.model.position.set(me.x, me.y - this.rise, me.z)
@@ -796,7 +824,7 @@ export class Play {
   /** Whether something of the land stands between the player and the camera. */
   private isHidden(me: Walker) {
     const d = TO_CAMERA
-    const hit = this.grid.hit(me.x + d.x * 0.6, me.y + 0.6 + d.y * 0.6, me.z + d.z * 0.6, d.x, d.y, d.z, 26, (x, y, z) => [1, 2].map((k) => y - k).find((q) => ['tree', 'pine'].includes(kindOf(this.grid.get(x, q, z)) ?? '')))
+    const hit = this.grid.hit(me.x + d.x * 0.6, me.y + 0.6 + d.y * 0.6, me.z + d.z * 0.6, d.x, d.y, d.z, 26, this.treeUnder)
     return !!hit
   }
 
