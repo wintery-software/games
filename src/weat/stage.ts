@@ -10,8 +10,9 @@ import * as T from 'three'
 import { buildChunk, type ChunkModel } from './chunk'
 import { Effects } from './effects'
 import { chunkOf, CHUNKS, HEIGHT, SIZE, WATER_Y, type Grid } from './grid'
-import { kindOf, type Kind, type Shape } from './kinds'
-import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, personModels, pieceModel, sheepModel } from './model'
+import type { Item } from './hotbar'
+import { kindOf } from './kinds'
+import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemModel, personModels, sheepModel } from './model'
 import { boundsOf, type Piece } from './machine'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { makeTiles } from './tiles'
@@ -442,17 +443,17 @@ export class Stage {
     return { o: o.addScaledVector(d, (HEIGHT + 4 - o.y) / d.y), d }
   }
 
-  /** A picture of a kind of thing by itself, for the bag. */
-  picture(kind: Kind, shape: Shape, px = 44) {
+  /** A picture of an item by itself, for the hotbar and the bag. */
+  picture(item: Item, px = 44) {
     const target = new T.WebGLRenderTarget(px, px, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
     const scene = new T.Scene()
-    const mesh = new T.Mesh(pieceModel(kind, shape), this.material)
+    const mesh = new T.Mesh(itemModel(item), this.material)
     const sun = new T.DirectionalLight('#ffe9c4', 3.2)
     sun.position.copy(SUN)
     scene.add(mesh, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
-    const r = kind === 'tablet' ? 1.12 : 0.88
+    const { r, y } = item.what === 'pickaxe' ? { r: 0.8, y: 0.5 } : item.what === 'bomb' ? { r: 0.5, y: 0.36 } : item.kind === 'tablet' ? { r: 1.12, y: 0.8 } : { r: 0.88, y: item.shape === 'slab' ? 0.3 : 0.5 }
     const camera = new T.OrthographicCamera(-r, r, r, -r, 0.1, 20)
-    const middle = new T.Vector3(0, kind === 'tablet' ? 0.8 : shape === 'slab' ? 0.3 : 0.5, 0)
+    const middle = new T.Vector3(0, y, 0)
     camera.position.copy(middle).addScaledVector(TO_CAMERA, 8)
     camera.lookAt(middle)
     const clear = this.gl.getClearColor(new T.Color())

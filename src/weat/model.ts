@@ -3,7 +3,8 @@
 
 import * as T from 'three'
 
-import { cellOf, facingOf, isMaterial, isPart, kindOf, shapeOf, type Kind, type Material, type Part } from './kinds'
+import type { Item } from './hotbar'
+import { cellOf, facingOf, isMaterial, isPart, kindOf, shapeOf, type Material, type Part } from './kinds'
 import { hash } from './land'
 
 const TAU = Math.PI * 2
@@ -465,18 +466,31 @@ export function sheepModel() {
   for (const x of [-1, 1]) for (const z of [-1, 1]) b.box(0.07, 0.3, 0.07, '#3b3330', x * 0.12, 0, z * 0.2)
   return b.geometry()
 }
-export function bombModel() {
+export function bombModel(shell = '#2b2526') {
   const b = new Builder(6)
-  b.part('ball', '#2b2526', 0, 0.24, 0, 0.24)
+  b.part('ball', shell, 0, 0.24, 0, 0.24)
   b.tube('#4a4442', 0, 0.47, 0, 0.08, 0.08)
   b.beam([0, 0.5, 0], [0.09, 0.66, 0.04], 0.035, '#d9cbb0')
   b.part('bit', '#ffb84d', 0.09, 0.68, 0.04, 0.09, undefined, undefined, 0, 0, 0, 2.4, 0)
   return b.geometry()
 }
+/** A pickaxe, leaning across the picture: its handle up to the right, its head over the top of it. */
+function pickaxeModel() {
+  const b = new Builder(4)
+  // (Across the picture is +x −z; up is y.)
+  const at = (u: number, y: number) => [u * Math.SQRT1_2, y, -u * Math.SQRT1_2] as const
+  b.beam(at(-0.5, -0.12), at(0.3, 0.92), 0.12, '#8a5a34')
+  b.beam(at(-0.5, -0.12), at(-0.36, 0.06), 0.15, DARK)
+  const head = [at(-0.36, 1.02), at(0.02, 1.14), at(0.38, 1.02), at(0.6, 0.66), at(0.62, 0.24)]
+  head.slice(1).forEach((p, i) => b.beam(head[i], p, i === 1 || i === 2 ? 0.2 : 0.14, i % 2 ? '#a9b4bc' : STEEL))
+  return b.geometry()
+}
 
-/** A picture's worth of one kind of thing, about the middle of its cell. */
-export function pieceModel(kind: Kind, shape: Parameters<typeof cellOf>[1] = 'block') {
-  const b = new Builder(hash(kind.length, 3))
-  buildCell(b, cellOf(kind, shape), -0.5, 0, -0.5)
+/** An item's picture's worth, about the middle of a cell. (A bomb's shell is lighter than the one thrown: the hotbar is dark.) */
+export function itemModel(item: Item) {
+  if (item.what === 'pickaxe') return pickaxeModel()
+  if (item.what === 'bomb') return bombModel('#59626d')
+  const b = new Builder(hash(item.kind.length, 3))
+  buildCell(b, cellOf(item.kind, item.shape), -0.5, 0, -0.5)
   return b.geometry()
 }

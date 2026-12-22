@@ -29,7 +29,8 @@ export type News =
   /** A cell struck, or a machine's piece, and not yet out. */
   | { t: 'struck'; x: number; y: number; z: number; cell: number }
   | { t: 'blast'; x: number; y: number; z: number; r: number }
-  | { t: 'bomb'; id: string; x: number; y: number; z: number; fuse: number }
+  /** A bomb thrown `from` there comes to rest here. */
+  | { t: 'bomb'; id: string; x: number; y: number; z: number; fuse: number; from: [number, number, number] }
   | { t: 'shell'; from: [number, number, number]; to: [number, number, number]; s: number }
   | { t: 'say'; id: string; text: string }
   | { t: 'came'; player: PlayerInfo }
@@ -73,7 +74,8 @@ export type ToWorld =
   | { t: 'me'; x: number; y: number; z: number; facing: number; isMoving: boolean }
   | { t: 'dig'; x: number; y: number; z: number; body?: string }
   | { t: 'put'; x: number; y: number; z: number; cell: number }
-  | { t: 'bomb' }
+  /** A bomb thrown at a point. */
+  | { t: 'bomb'; x: number; y: number; z: number }
   | { t: 'free' }
   | { t: 'rise' }
   | { t: 'open'; id: string }

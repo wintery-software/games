@@ -3,10 +3,11 @@
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
 import type { Cause, FromWorld, Life, News, Own, TabletInfo, ToWorld } from './net'
-import { DAY_S, isNight, NIGHT_S, OPEN_REACH, REACH, RULE_R } from './day'
+import { DAY_S, isNight, NIGHT_S, OPEN_REACH, REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
 import { FIRST_AREA, Grid, HEIGHT, isInside, SIZE, unpack } from './grid'
-import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, type Facing, type Kind, type Shape } from './kinds'
+import type { Block, Item } from './hotbar'
+import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, type Facing } from './kinds'
 import { Stage, TO_CAMERA, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel } from './stage'
 import { tonesOf } from './model'
 import { floorAt, isBlockedAt, PLAYER_H, PLAYER_R, walk, WALK_V, type Boxes, type Walker } from './walk'
@@ -14,7 +15,6 @@ import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { Link } from '@/shared/online'
 import type * as T from 'three'
 
-export type Tool = 'dig' | 'build'
 export type Opened = Extract<FromWorld, { t: 'code' }>
 /** What the controls show. */
 export type Shown = { own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null }
@@ -38,7 +38,7 @@ type Person = Mover & { name: string; health: number; model: PersonModel; label:
 type SheepHere = Mover & { model: T.Mesh }
 type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: number; dx: number; dy: number; dz: number; far: number; pieces: NonNullable<TabletInfo['body']>['pieces']; model: MachineModel; goingS: number }
 type TabletHere = TabletInfo & { machine: Machine | null; label: HTMLElement; bubble: HTMLElement; bubbleS: number }
-type BombHere = { model: T.Mesh; at: number; x: number; y: number; z: number }
+type BombHere = { model: T.Mesh; at: number; x: number; y: number; z: number; /** Where it is thrown from, how long it flies and has flown (s). */ from: [number, number, number]; flightS: number; flownS: number }
 type Aim = { x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number; body?: string; cell: number }
 
 const SEND_EVERY_MS = 100
@@ -56,6 +56,8 @@ const FALLEN_S = 1.1
 const HURT_LATE_MS = 90
 /** After a finger's tap, how long the cell it did something to stays framed (ms): the finger was over it. */
 const TAPPED_MS = 900
+/** How fast a thrown bomb flies (units/s). */
+const THROW_V = 15
 /** How far off thunder is for each second it is late (units; nearer than the real one, for so small a world). */
 const THUNDER_V = 40
 /** How fast a step up is risen to, and the pose of a jump taken (1/s). */
@@ -70,8 +72,8 @@ export class Play {
   paused = false
   /** A step up is jumped for the player as they come to it (their setting). */
   isAutoJump = true
-  tool: Tool = 'dig'
-  block: { kind: Kind; shape: Shape } = { kind: 'wood', shape: 'block' }
+  /** What is in hand: what a tap on the world uses. */
+  hand: Item = { what: 'pickaxe' }
   private grid = new Grid()
   private ears: Ears
   private link: Link<FromWorld, ToWorld>
@@ -93,14 +95,14 @@ export class Play {
   private rise = 0
   private leap = 0
   private pointers = new Map<number, { x: number; y: number }>()
-  private press: { id: number; x: number; y: number; at: number; isHeld: boolean; isTouch: boolean; tool: Tool; doneAt: number } | null = null
+  private press: { id: number; x: number; y: number; at: number; isHeld: boolean; isTouch: boolean; hand: Item; doneAt: number } | null = null
   private pinch: { far: number; zoom: number } | null = null
   /** What a finger's tap has just done, still framed. */
   private tapped: { frame: NonNullable<Parameters<Stage['frame']>[0]>; until: number } | null = null
   private hover: { x: number; y: number } | null = null
   private zoom = 1
   /** Something out of reach to do: walked to first. */
-  private errand: { aim: Aim; tool: Tool; stuckS: number } | null = null
+  private errand: { aim: Aim; hand: Item; stuckS: number } | null = null
   private isDrawn = false
   private redS = 0
   /** Fallen: the picture stays where it was, until they are up again. Told of it once `s` has gone by. */
@@ -236,8 +238,8 @@ export class Play {
       this.sound('blast', n.x, n.y, n.z)
     } else if (n.t === 'bomb') {
       const model = this.stage.bomb()
-      model.position.set(n.x, n.y, n.z)
-      this.bombs.set(n.id, { model, at: this.time + n.fuse, x: n.x, y: n.y, z: n.z })
+      model.position.set(...n.from)
+      this.bombs.set(n.id, { model, at: this.time + n.fuse, x: n.x, y: n.y, z: n.z, from: n.from, flightS: Math.hypot(n.x - n.from[0], n.y - n.from[1], n.z - n.from[2]) / THROW_V, flownS: 0 })
       this.sound('fuse', n.x, n.y, n.z)
     } else if (n.t === 'shell') {
       this.stage.effects.shell(n.from, n.to, n.s)
@@ -363,10 +365,6 @@ export class Play {
     if (this.own.heldBy) this.link.send({ t: 'free' })
     else this.isJump = true
   }
-  bomb() {
-    if (this.own.bombs > 0) this.link.send({ t: 'bomb' })
-    else this.hears.said('炸弹用完，稍后自动补充')
-  }
   open(id: string) {
     this.link.send({ t: 'open', id })
   }
@@ -404,10 +402,10 @@ export class Play {
     } else if (key === 'Space') {
       if (isDown) e.preventDefault()
       if (isDown && !e.repeat) this.jump()
-    } else if (key === 'KeyB' && isDown && !e.repeat) this.bomb()
+    }
   }
 
-  pointerDown(id: number, x: number, y: number, isRight: boolean, isTouch: boolean) {
+  pointerDown(id: number, x: number, y: number, isTouch: boolean) {
     this.pointers.set(id, { x, y })
     if (this.pointers.size === 2) {
       // Two fingers: nearer or farther.
@@ -416,9 +414,7 @@ export class Play {
       this.press = null
       return
     }
-    // The other button does the other thing.
-    const tool = isRight ? (this.tool === 'dig' ? 'build' : 'dig') : this.tool
-    this.press = { id, x, y, at: performance.now(), isHeld: !isTouch, isTouch, tool, doneAt: 0 }
+    this.press = { id, x, y, at: performance.now(), isHeld: !isTouch, isTouch, hand: this.hand, doneAt: 0 }
     this.tapped = null
     if (!isTouch) this.act(performance.now())
   }
@@ -437,10 +433,10 @@ export class Play {
     if (this.pointers.size < 2) this.pinch = null
     if (this.press?.id !== id) return
     if (isCancelled) return void (this.press = null)
-    // A finger puts a thing where it is lifted, having seen it there; it digs as it rests.
-    if (!this.press.isHeld || (this.press.isTouch && this.press.tool === 'build')) {
+    // A finger puts or throws a thing where it is lifted, having seen it there; it digs as it rests.
+    if (!this.press.isHeld || (this.press.isTouch && this.press.hand.what !== 'pickaxe')) {
       const now = performance.now()
-      const frame = this.framed(this.press, this.press.tool)
+      const frame = this.framed(this.press, this.press.hand)
       this.act(now)
       if (frame && frame.look !== 'no') this.tapped = { frame, until: now + TAPPED_MS }
     }
@@ -482,82 +478,103 @@ export class Play {
     const m = a.body ? this.tablets.get(a.body)?.machine : null
     return m ? { x: m.x + a.x, y: m.y + a.y, z: m.z + a.z } : { x: a.x, y: a.y, z: a.z }
   }
-  private isNear(a: Aim, tool: Tool) {
+  private isNear(a: Aim, hand: Item) {
     const me = this.me!
+    if (hand.what === 'bomb') {
+      const p = this.throwAt(a)
+      return Math.hypot(me.x - p.x, me.y + 0.6 - p.y, me.z - p.z) < THROW_REACH
+    }
     const p = this.placeOf(a)
-    const k = tool === 'build' && !a.body ? 1 : 0
+    const k = hand.what === 'block' && !a.body ? 1 : 0
     return Math.hypot(me.x - p.x - 0.5 - a.nx * k, me.y + 0.6 - p.y - 0.5 - a.ny * k, me.z - p.z - 0.5 - a.nz * k) < (kindOf(a.cell) === 'tablet' ? OPEN_REACH : REACH)
   }
 
-  /** The tool used at the finger, if its time has come. */
+  /** What is in hand used at the finger, if its time has come. */
   private act(now: number) {
     const p = this.press
-    if (!p || !this.me || this.own.heldBy || this.fallen) return
-    if (now - p.doneAt < (p.tool === 'dig' ? DIG_EVERY_MS : PUT_EVERY_MS)) return
+    // (Held by a machine, a player may still bomb it.)
+    if (!p || !this.me || (this.own.heldBy && p.hand.what !== 'bomb') || this.fallen) return
+    if (now - p.doneAt < (p.hand.what === 'pickaxe' ? DIG_EVERY_MS : PUT_EVERY_MS)) return
     const aim = this.aim(p.x, p.y)
     if (!aim) return
     const isFirst = !p.doneAt
     p.doneAt = now
-    if (!this.isNear(aim, p.tool)) {
+    // (A bomb is thrown that way, as far as it goes.)
+    if (p.hand.what !== 'bomb' && !this.isNear(aim, p.hand)) {
       // Too far: over there first (once; a held finger does not lead them about).
-      if (isFirst) this.errand = { aim, tool: p.tool, stuckS: 0 }
+      if (isFirst) this.errand = { aim, hand: p.hand, stuckS: 0 }
       return
     }
     this.errand = null
-    this.use(aim, p.tool, isFirst)
+    this.use(aim, p.hand, isFirst)
   }
-  private use(a: Aim, tool: Tool, isFirst: boolean) {
+  private use(a: Aim, hand: Item, isFirst: boolean) {
     const me = this.me!
     const at = this.placeOf(a)
     me.facing = Math.atan2(at.x + 0.5 - me.x, at.z + 0.5 - me.z)
+    if (hand.what === 'bomb') {
+      // One a tap.
+      this.press = null
+      if (this.own.bombs > 0) this.link.send({ t: 'bomb', ...this.throwAt(a) })
+      else this.hears.said('炸弹用完，稍后自动补充')
+      return
+    }
     if (kindOf(a.cell) === 'tablet' && !a.body) {
       const t = [...this.tablets.values()].find((t) => t.x === a.x && t.y === a.y && t.z === a.z)
       if (t && isFirst) this.open(t.id), (this.press = null)
       return
     }
-    if (tool === 'dig') return this.link.send({ t: 'dig', x: a.x, y: a.y, z: a.z, body: a.body })
+    if (hand.what === 'pickaxe') return this.link.send({ t: 'dig', x: a.x, y: a.y, z: a.z, body: a.body })
     if (a.body) return isFirst ? this.hears.said('机器上的东西由代码搭建') : undefined
-    const { kind } = this.block
+    const { kind } = hand
     const lack = lackOf(this.own.bag, costOf(kind))
     if (lack) {
       if (isFirst) this.hears.said(`还差${bagText(lack)}`)
       this.press = null
       return
     }
-    this.link.send({ t: 'put', ...this.putAt(a) })
+    this.link.send({ t: 'put', ...this.putAt(a, hand) })
     // One thing a tap, but for whole blocks, laid in a row by a held finger.
     if (!isMaterial(kind)) this.press = null
   }
 
-  /** Where the block in hand goes, put on what is aimed at, and what the cell then holds. */
-  private putAt(a: Aim) {
+  /** The cell a thing goes in, put on what is aimed at: in place of a tuft or of wheat, not on it. */
+  private besideOf(a: Aim) {
+    const p = this.placeOf(a)
+    return isGrowth(kindOf(a.cell)) && !heightOf(a.cell) ? p : { x: p.x + a.nx, y: p.y + a.ny, z: p.z + a.nz }
+  }
+  /** Where a bomb is thrown to. */
+  private throwAt(a: Aim) {
+    const p = this.besideOf(a)
+    return { x: p.x + 0.5, y: p.y, z: p.z + 0.5 }
+  }
+  /** Where a block goes, and what the cell then holds. */
+  private putAt(a: Aim, { kind, shape }: Block) {
     const me = this.me!
-    const { kind, shape } = this.block
-    // (In place of a tuft or of wheat, not on it.)
-    const isOver = isGrowth(kindOf(a.cell)) && !heightOf(a.cell)
-    const [x, y, z] = isOver ? [a.x, a.y, a.z] : [a.x + a.nx, a.y + a.ny, a.z + a.nz]
+    const { x, y, z } = this.besideOf(a)
     // Its face to the player.
     const [dx, dz] = [me.x - x - 0.5, me.z - z - 0.5]
     const facing = FACINGS.map(([fx, fz], i) => ({ i, k: fx * dx + fz * dz })).sort((p, q) => q.k - p.k)[0].i as Facing
     return { x, y, z, cell: cellOf(kind, isMaterial(kind) ? shape : 'block', isMaterial(kind) && shape === 'block' ? 0 : facing) }
   }
   /** What the server would say no to: taken, out of the world, someone or a machine there, or not enough to make it of. */
-  private isRefused(p: { x: number; y: number; z: number; cell: number }) {
-    if (!isInside(p.x, p.y, p.z) || p.y < 1 || heightOf(this.grid.get(p.x, p.y, p.z)) || lackOf(this.own.bag, costOf(this.block.kind))) return true
+  private isRefused(p: { x: number; y: number; z: number; cell: number }, { kind }: Block) {
+    if (!isInside(p.x, p.y, p.z) || p.y < 1 || heightOf(this.grid.get(p.x, p.y, p.z)) || lackOf(this.own.bag, costOf(kind))) return true
     const r = 0.5 + PLAYER_R - 0.02
     const isIn = (q: { x: number; y: number; z: number }) => Math.abs(q.x - p.x - 0.5) < r && Math.abs(q.z - p.z - 0.5) < r && q.y < p.y + 1 && q.y + PLAYER_H > p.y
     if (heightOf(p.cell) && (isIn(this.me!) || [...this.players.values()].some(isIn))) return true
     return this.boxesNear(p.x + 0.5, p.y, p.z + 0.5).some((b) => Math.abs(b.x - p.x) < 0.98 && Math.abs(b.y - p.y) < 0.98 && Math.abs(b.z - p.z) < 0.98)
   }
-  /** What to frame for a point of the page: the cell the tool would dig, or the one the block would go in, with it. */
-  private framed(point: { x: number; y: number }, tool: Tool): Parameters<Stage['frame']>[0] {
+  /** What to frame for a point of the page: the cell that would be dug or bombed, or the one the block would go in, with it. */
+  private framed(point: { x: number; y: number }, hand: Item): Parameters<Stage['frame']>[0] {
     const aim = this.aim(point.x, point.y)
     if (!aim) return null
-    const look = this.isNear(aim, tool) ? 'here' : 'far'
-    if (tool === 'dig' || (kindOf(aim.cell) === 'tablet' && !aim.body)) return { ...this.placeOf(aim), look }
+    const look = this.isNear(aim, hand) ? 'here' : 'far'
+    if (hand.what === 'bomb') return { ...this.besideOf(aim), look }
+    if (hand.what === 'pickaxe' || (kindOf(aim.cell) === 'tablet' && !aim.body)) return { ...this.placeOf(aim), look }
     if (aim.body) return { ...this.placeOf(aim), look: 'no' }
-    const put = this.putAt(aim)
-    return { ...put, look: this.isRefused(put) ? 'no' : look }
+    const put = this.putAt(aim, hand)
+    return { ...put, look: this.isRefused(put, hand) ? 'no' : look }
   }
 
   // ── A frame ──
@@ -611,9 +628,9 @@ export class Play {
       const p = this.placeOf(e.aim)
       const [ex, ez] = [p.x + 0.5 - me.x, p.z + 0.5 - me.z]
       const far = Math.hypot(ex, ez)
-      if (this.isNear(e.aim, e.tool)) {
+      if (this.isNear(e.aim, e.hand)) {
         this.errand = null
-        this.use(e.aim, e.tool, true)
+        this.use(e.aim, e.hand, true)
       } else if (far < 0.4 || e.stuckS > STUCK_S) this.errand = null
       else [dx, dz] = [ex / far, ez / far]
     }
@@ -702,6 +719,11 @@ export class Play {
       }
       const s = 1 + Math.max(0, Math.sin(now * (left < 0.8 ? 0.04 : 0.016))) * 0.18
       b.model.scale.set(s, s, s)
+      if (b.flownS >= b.flightS) continue
+      b.flownS += dt
+      const k = Math.min(1, b.flownS / b.flightS)
+      const [x, y, z] = b.from
+      b.model.position.set(toward(x, b.x, k), toward(y, b.y, k) + THROW_LIFT * b.flightS * THROW_V * 4 * k * (1 - k), toward(z, b.z, k))
     }
     for (const t of this.tablets.values()) {
       const isClose = Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < OPEN_REACH
@@ -726,11 +748,11 @@ export class Play {
 
     if (this.press) {
       if (!this.press.isHeld && now - this.press.at > HOLD_MS) this.press.isHeld = true
-      if (this.press.isHeld && !(this.press.isTouch && this.press.tool === 'build')) this.act(now)
+      if (this.press.isHeld && !(this.press.isTouch && this.press.hand.what !== 'pickaxe')) this.act(now)
     }
     const point = this.press ?? this.hover
     if (this.tapped && now > this.tapped.until && !this.errand) this.tapped = null
-    this.stage.frame(isStill ? null : point ? this.framed(point, this.press?.tool ?? this.tool) : this.tapped && { ...this.tapped.frame, cell: undefined })
+    this.stage.frame(isStill ? null : point ? this.framed(point, this.press?.hand ?? this.hand) : this.tapped && { ...this.tapped.frame, cell: undefined })
     const { rain, snow, storm, wind } = this.stage.sky.now
     const machines = [...this.tablets.values()].flatMap((t) => t.machine ?? [])
     this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), { day: this.day(), rain, snow, storm, white, windV: wind.length() })
