@@ -4,24 +4,27 @@
 
 import type { FromWorld, News, Own, TabletInfo, ToWorld } from './net'
 import { DAY_S, isNight, NIGHT_S, OPEN_REACH, REACH, RULE_R } from './day'
-import { FIRST_AREA, Grid, HEIGHT, SIZE, unpack } from './grid'
+import { FIRST_AREA, Grid, HEIGHT, isInside, SIZE, unpack } from './grid'
 import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, type Facing, type Kind, type Shape } from './kinds'
 import { Stage, TO_CAMERA, ZOOMS, type MachineModel, type PersonModel } from './stage'
-import { floorAt, isBlockedAt, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { floorAt, isBlockedAt, PLAYER_H, PLAYER_R, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { Link } from '@/shared/online'
 import type * as T from 'three'
 
 export type Tool = 'dig' | 'build'
 export type Opened = Extract<FromWorld, { t: 'code' }>
 /** What the controls show. */
-export type Shown = { own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean }
+export type Shown = { own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null }
 export type Hearing = {
   shown: (s: Partial<Shown>) => void
   opened: (o: Opened) => void
   said: (text: string) => void
   sound: (name: Sound, far: number) => void
+  /** How hard it rains now, 0 to 1. */
+  rained: (k: number) => void
 }
-export type Sound = 'dig' | 'put' | 'blast' | 'shot'
+export type Sound = 'dig' | 'put' | 'blast' | 'shot' | 'thunder'
 
 type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; stride: number; leap?: number; isMoving: boolean }
 type Person = Mover & { name: string; health: number; model: PersonModel; label: HTMLElement }
@@ -38,6 +41,10 @@ const PUT_EVERY_MS = 230
 const HOLD_MS = 260
 const BUBBLE_S = 4
 const STUCK_S = 0.5
+/** After a finger's tap, how long the cell it did something to stays framed (ms): the finger was over it. */
+const TAPPED_MS = 900
+/** How far off thunder is for each second it is late (units; nearer than the real one, for so small a world). */
+const THUNDER_V = 40
 /** How fast a step up is risen to, and the pose of a jump taken (1/s). */
 const RISE_K = 14
 const LEAP_K = 18
@@ -72,13 +79,16 @@ export class Play {
   private rise = 0
   private leap = 0
   private pointers = new Map<number, { x: number; y: number }>()
-  private press: { id: number; x: number; y: number; at: number; isHeld: boolean; tool: Tool; doneAt: number } | null = null
+  private press: { id: number; x: number; y: number; at: number; isHeld: boolean; isTouch: boolean; tool: Tool; doneAt: number } | null = null
   private pinch: { far: number; zoom: number } | null = null
+  /** What a finger's tap has just done, still framed. */
+  private tapped: { frame: NonNullable<Parameters<Stage['frame']>[0]>; until: number } | null = null
   private hover: { x: number; y: number } | null = null
   private zoom = 1
   /** Something out of reach to do: walked to first. */
   private errand: { aim: Aim; tool: Tool; stuckS: number } | null = null
   private isDrawn = false
+  private rained = 0
   private seen = { x: 0, y: 0, z: 0 }
 
   constructor(
@@ -146,6 +156,7 @@ export class Play {
     this.grid = new Grid(cells)
     this.stage.setGrid(this.grid)
     this.time = m.time
+    this.setWeather(m.weather, true)
     const model = this.me?.model ?? this.stage.person(m.you.id)
     this.me = { id: m.you.id, name: m.you.name, x: m.you.x, y: m.you.y, z: m.you.z, vy: 0, isGrounded: true, on: null, facing: m.you.facing, stride: 0, model }
     this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
@@ -223,13 +234,30 @@ export class Play {
     } else if (n.t === 'died') {
       const name = n.id === this.me?.id ? '您' : this.players.get(n.id)?.name
       if (name) this.hears.said(`${name}已倒下，回到出生地`)
-    } else if (n.t === 'tablet') this.setTablet(n.tablet)
+    } else if (n.t === 'weather') this.setWeather(n.weather, false)
+    else if (n.t === 'bolt') this.bolt(n.x, n.y, n.z)
+    else if (n.t === 'tablet') this.setTablet(n.tablet)
     else if (n.t === 'tabletGone') this.dropTablet(n.id)
     else if (n.t === 'sheep') {
       const s = this.sheep.get(n.id)
       if (n.isHere && !s) this.addSheep(n.id, n.x, n.y, n.z, 0)
       else if (!n.isHere && s) this.stage.remove(s.model), this.sheep.delete(n.id)
     }
+  }
+  private setWeather(weather: Weather, isNow: boolean) {
+    this.stage.sky.set(weather, isNow)
+    this.hears.shown({ weather })
+  }
+  private bolt(x: number, y: number, z: number) {
+    this.stage.sky.strike(x, y, z)
+    const far = this.me ? Math.hypot(this.me.x - x, this.me.z - z) : 0
+    setTimeout(() => this.sound('thunder', x, y, z), (far / THUNDER_V) * 1000)
+  }
+  /** On a dev machine: a weather to look at, on this page alone, until the server's next. */
+  tryWeather(kind: WeatherKind) {
+    this.setWeather(sampleOf(kind), true)
+    const me = this.me
+    if (me && kind === 'storm') this.bolt(me.x + 5, this.grid.floorUnder(me.x + 5, me.z - 2, HEIGHT), me.z - 2)
   }
   private sound(name: Sound, x: number, y: number, z: number) {
     if (this.me) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z))
@@ -335,7 +363,8 @@ export class Play {
     }
     // The other button does the other thing.
     const tool = isRight ? (this.tool === 'dig' ? 'build' : 'dig') : this.tool
-    this.press = { id, x, y, at: performance.now(), isHeld: !isTouch, tool, doneAt: 0 }
+    this.press = { id, x, y, at: performance.now(), isHeld: !isTouch, isTouch, tool, doneAt: 0 }
+    this.tapped = null
     if (!isTouch) this.act(performance.now())
   }
   pointerMove(id: number, x: number, y: number, isTouch: boolean) {
@@ -351,11 +380,18 @@ export class Play {
     }
     if (this.press?.id === id) Object.assign(this.press, { x, y })
   }
-  pointerUp(id: number) {
+  pointerUp(id: number, isCancelled = false) {
     this.pointers.delete(id)
     if (this.pointers.size < 2) this.pinch = null
     if (this.press?.id !== id) return
-    if (!this.press.isHeld) this.act(performance.now())
+    if (isCancelled) return void (this.press = null)
+    // A finger puts a thing where it is lifted, having seen it there; it digs as it rests.
+    if (!this.press.isHeld || (this.press.isTouch && this.press.tool === 'build')) {
+      const now = performance.now()
+      const frame = this.framed(this.press, this.press.tool)
+      this.act(now)
+      if (frame && frame.look !== 'no') this.tapped = { frame, until: now + TAPPED_MS }
+    }
     this.press = null
   }
   pointerOut() {
@@ -429,22 +465,47 @@ export class Play {
     }
     if (tool === 'dig') return this.link.send({ t: 'dig', x: a.x, y: a.y, z: a.z, body: a.body })
     if (a.body) return isFirst ? this.hears.said('机器上的东西由代码搭建') : undefined
-    const { kind, shape } = this.block
+    const { kind } = this.block
     const lack = lackOf(this.own.bag, costOf(kind))
     if (lack) {
       if (isFirst) this.hears.said(`还差${bagText(lack)}`)
       this.press = null
       return
     }
+    this.link.send({ t: 'put', ...this.putAt(a) })
+    // One thing a tap, but for whole blocks, laid in a row by a held finger.
+    if (!isMaterial(kind)) this.press = null
+  }
+
+  /** Where the block in hand goes, put on what is aimed at, and what the cell then holds. */
+  private putAt(a: Aim) {
+    const me = this.me!
+    const { kind, shape } = this.block
     // (In place of a tuft or of wheat, not on it.)
-    const over = isGrowth(kindOf(a.cell)) && !heightOf(a.cell)
-    const [x, y, z] = over ? [a.x, a.y, a.z] : [a.x + a.nx, a.y + a.ny, a.z + a.nz]
+    const isOver = isGrowth(kindOf(a.cell)) && !heightOf(a.cell)
+    const [x, y, z] = isOver ? [a.x, a.y, a.z] : [a.x + a.nx, a.y + a.ny, a.z + a.nz]
     // Its face to the player.
     const [dx, dz] = [me.x - x - 0.5, me.z - z - 0.5]
     const facing = FACINGS.map(([fx, fz], i) => ({ i, k: fx * dx + fz * dz })).sort((p, q) => q.k - p.k)[0].i as Facing
-    this.link.send({ t: 'put', x, y, z, cell: cellOf(kind, isMaterial(kind) ? shape : 'block', isMaterial(kind) && shape === 'block' ? 0 : facing) })
-    // One thing a tap, but for whole blocks, laid in a row by a held finger.
-    if (!isMaterial(kind)) this.press = null
+    return { x, y, z, cell: cellOf(kind, isMaterial(kind) ? shape : 'block', isMaterial(kind) && shape === 'block' ? 0 : facing) }
+  }
+  /** What the server would say no to: taken, out of the world, someone or a machine there, or not enough to make it of. */
+  private isRefused(p: { x: number; y: number; z: number; cell: number }) {
+    if (!isInside(p.x, p.y, p.z) || p.y < 1 || heightOf(this.grid.get(p.x, p.y, p.z)) || lackOf(this.own.bag, costOf(this.block.kind))) return true
+    const r = 0.5 + PLAYER_R - 0.02
+    const isIn = (q: { x: number; y: number; z: number }) => Math.abs(q.x - p.x - 0.5) < r && Math.abs(q.z - p.z - 0.5) < r && q.y < p.y + 1 && q.y + PLAYER_H > p.y
+    if (heightOf(p.cell) && (isIn(this.me!) || [...this.players.values()].some(isIn))) return true
+    return this.boxesNear(p.x + 0.5, p.y, p.z + 0.5).some((b) => Math.abs(b.x - p.x) < 0.98 && Math.abs(b.y - p.y) < 0.98 && Math.abs(b.z - p.z) < 0.98)
+  }
+  /** What to frame for a point of the page: the cell the tool would dig, or the one the block would go in, with it. */
+  private framed(point: { x: number; y: number }, tool: Tool): Parameters<Stage['frame']>[0] {
+    const aim = this.aim(point.x, point.y)
+    if (!aim) return null
+    const look = this.isNear(aim, tool) ? 'here' : 'far'
+    if (tool === 'dig' || (kindOf(aim.cell) === 'tablet' && !aim.body)) return { ...this.placeOf(aim), look }
+    if (aim.body) return { ...this.placeOf(aim), look: 'no' }
+    const put = this.putAt(aim)
+    return { ...put, look: this.isRefused(put) ? 'no' : look }
   }
 
   // ── A frame ──
@@ -587,11 +648,13 @@ export class Play {
 
     if (this.press) {
       if (!this.press.isHeld && now - this.press.at > HOLD_MS) this.press.isHeld = true
-      if (this.press.isHeld) this.act(now)
+      if (this.press.isHeld && !(this.press.isTouch && this.press.tool === 'build')) this.act(now)
     }
     const point = this.press ?? this.hover
-    const aim = point && !isStill ? this.aim(point.x, point.y) : null
-    this.stage.frame(aim && this.isNear(aim, this.press?.tool ?? this.tool) ? this.placeOf(aim) : null)
+    if (this.tapped && now > this.tapped.until && !this.errand) this.tapped = null
+    this.stage.frame(isStill ? null : point ? this.framed(point, this.press?.tool ?? this.tool) : this.tapped && { ...this.tapped.frame, cell: undefined })
+    const { rain } = this.stage.sky.now
+    if (Math.abs(rain - this.rained) > 0.02 || (rain < 0.01 && this.rained)) this.hears.rained((this.rained = rain < 0.01 ? 0 : rain))
 
     // The camera follows them, evenly.
     const eye = 1 - Math.exp(-dt * 9)

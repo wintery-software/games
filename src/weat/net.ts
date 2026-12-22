@@ -2,6 +2,7 @@
 
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
+import type { Weather } from './weather'
 
 export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number }
 /** A code stone as everyone sees it: whose, whether its code runs, the rules it sets round it, and its machine. */
@@ -33,6 +34,9 @@ export type News =
   | { t: 'tablet'; tablet: TabletInfo }
   | { t: 'tabletGone'; id: string }
   | { t: 'sheep'; id: string; isHere: boolean; x: number; y: number; z: number }
+  | { t: 'weather'; weather: Weather }
+  /** Lightning comes down here. */
+  | { t: 'bolt'; x: number; y: number; z: number }
 
 /** Where everything that moves is: [id, x, y, z, …]. Only what has moved since the last. */
 export type Moves = {
@@ -45,7 +49,7 @@ export type Moves = {
 export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; own: Own; cells: string; time: number; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep'] }
+  | { t: 'hello'; you: PlayerInfo; own: Own; cells: string; time: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep'] }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   | ({ t: 'own' } & Own)
   /** The player is put back where the world has them. */

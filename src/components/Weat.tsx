@@ -25,12 +25,14 @@ import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { settingsNow, useSettings } from '@/components/useSettings'
+import type { DevConfig } from '@/shared/tunable'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { FIRST_AREA } from '@/weat/grid'
 import { bagText, costOf, isMaterial, type Kind, lackOf, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import { type Opened, Play, type Shown, type Tool } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
-import { loadSounds, playSound } from '@/weat/sound'
+import { loadSounds, playSound, setRain } from '@/weat/sound'
+import { PLACE, SOURCE, WEATHER_KEYS, WEATHERS } from '@/weat/weather'
 
 // Weat's screen: the world (weat/play.ts), full screen, and the controls over it. A finger or the mouse on the world
 // itself digs and builds; the stick, or the keyboard, walks.
@@ -59,13 +61,15 @@ export default function Weat() {
   const canvas = useRef<HTMLCanvasElement>(null)
   const words = useRef<HTMLDivElement>(null)
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ own: { bag: {}, bombs: 0, health: 100, heldBy: null }, isUp: true, isReady: false, count: 1, held: false })
+  const [shown, setShown] = useState<Shown>({ own: { bag: {}, bombs: 0, health: 100, heldBy: null }, isUp: true, isReady: false, count: 1, held: false, weather: null })
   const [tool, setTool] = useState<Tool>('dig')
   const [block, setBlock] = useState<{ kind: Kind; shape: Shape }>({ kind: 'wood', shape: 'block' })
   const [isBagOpen, setIsBagOpen] = useState(false)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
+  const [isWeatherOpen, setIsWeatherOpen] = useState(false)
+  const [rained, setRained] = useState(0)
   const [code, setCode] = useState<Opened | null>(null)
-  const isCovered = isBagOpen || isHelpOpen || !!code
+  const isCovered = isBagOpen || isHelpOpen || isWeatherOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -83,6 +87,7 @@ export default function Weat() {
         sound: (name, far) => {
           if (settingsNow().effects) playSound(name, far)
         },
+        rained: setRained,
       },
       areaOf(),
     )
@@ -100,6 +105,9 @@ export default function Weat() {
       made.end()
     }
   }, [])
+
+  useEffect(() => setRain(settings.effects ? rained : 0), [rained, settings.effects])
+  useEffect(() => () => setRain(0), [])
 
   useReconnecting(!shown.isUp)
   useEffect(() => {
@@ -124,6 +132,8 @@ export default function Weat() {
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [])
+
+  const dev = useMemo<DevConfig>(() => ({ tunables: [], actions: play ? WEATHER_KEYS.map((k) => ({ label: WEATHERS[k], title: '只在本页显示', run: () => play.tryWeather(k) })) : [] }), [play])
 
   // The pad.
   const ways = useRef(new Set<Way>())
@@ -217,6 +227,7 @@ export default function Weat() {
 
   return (
     <GameBase
+      dev={dev}
       inGame={{ quit: () => go('/'), away: false }}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       top={{ upright: state(true), sideways: state(false) }}
@@ -230,6 +241,9 @@ export default function Weat() {
           <GlassMenuCheckboxItem value="autoJump" checked={settings.autoJump} onCheckedChange={(v) => change({ autoJump: v })}>
             自动跳跃
           </GlassMenuCheckboxItem>
+          <GlassMenuItem value="weather" onSelect={() => setIsWeatherOpen(true)}>
+            天气
+          </GlassMenuItem>
           <GlassMenuItem value="help" onSelect={() => setIsHelpOpen(true)}>
             操作方式
           </GlassMenuItem>
@@ -247,7 +261,7 @@ export default function Weat() {
         }}
         onPointerMove={(e) => play?.pointerMove(e.pointerId, ...at(e), isTouch(e))}
         onPointerUp={(e) => play?.pointerUp(e.pointerId)}
-        onPointerCancel={(e) => play?.pointerUp(e.pointerId)}
+        onPointerCancel={(e) => play?.pointerUp(e.pointerId, true)}
         onPointerLeave={() => play?.pointerOut()}
         onContextMenu={(e) => e.preventDefault()}
         onWheel={onWheel}
@@ -299,6 +313,23 @@ export default function Weat() {
               </div>
             ))}
           </dl>
+          <GlassDialogFooter>
+            <GlassDialogClose>关闭</GlassDialogClose>
+          </GlassDialogFooter>
+        </GlassDialogContent>
+      </GlassDialog>
+
+      <GlassDialog open={isWeatherOpen} onOpenChange={setIsWeatherOpen}>
+        <GlassDialogContent className="w-[min(92vw,400px)]">
+          <GlassDialogTitle>{PLACE.name}</GlassDialogTitle>
+          {shown.weather && (
+            <p className="text-[28px] leading-9 font-semibold tabular-nums">
+              {WEATHERS[shown.weather.kind]} {shown.weather.temperature}°C
+            </p>
+          )}
+          <a href={SOURCE.url} target="_blank" rel="noreferrer" className="text-muted-foreground w-fit text-[13px] underline underline-offset-2">
+            {SOURCE.text}
+          </a>
           <GlassDialogFooter>
             <GlassDialogClose>关闭</GlassDialogClose>
           </GlassDialogFooter>

@@ -17,12 +17,17 @@ import { pack } from '../src/weat/grid'
 import type { FromWorld, ToWorld } from '../src/weat/net'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
+import { WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
 import { send } from './table'
 
 const TICK_MS = 100
 const SAVE_EVERY_MS = 5000
 /** The most messages heard from one socket in a second. */
 const HEARD_A_S_MAX = 50
+/** How often the real weather is asked for; after no answer, sooner; and how long an answer is waited for. */
+const WEATHER_EVERY_MS = 15 * 60_000
+const WEATHER_AGAIN_MS = 2 * 60_000
+const WEATHER_WAIT_MS = 8000
 /** The most keys one write to the storage takes. */
 const PUT_MAX = 128
 
@@ -31,6 +36,8 @@ export class WeatArea extends DurableObject<object> {
   private timer: ReturnType<typeof setInterval> | null = null
   private at = 0
   private savedAt = 0
+  /** When the weather is next asked for. */
+  private weatherAt = 0
   /** Sockets whose first picture of the world is being packed: what is said to them meanwhile, in order. */
   private waiting = new Map<WebSocket, FromWorld[]>()
   private heard = new Map<WebSocket, number>()
@@ -43,6 +50,8 @@ export class WeatArea extends DurableObject<object> {
       const meta = await ctx.storage.get('meta')
       Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), { meta, sheep: await ctx.storage.get('sheep') })
       this.world = new World(sandbox, kept)
+      const known = await ctx.storage.get<{ weather: Weather; at: number }>('weather')
+      if (known) (this.world.weather = known.weather), (this.weatherAt = known.at + WEATHER_EVERY_MS)
       // Sockets of before this object was made again: they come back by themselves, to the world as it was kept.
       for (const ws of ctx.getWebSockets()) ws.close(1012, 'again')
     })
@@ -116,6 +125,7 @@ export class WeatArea extends DurableObject<object> {
     if (Math.floor(now / 1000) !== Math.floor(this.at / 1000)) this.heard.clear()
     const dt = Math.min(0.3, (now - this.at) / 1000)
     this.at = now
+    if (now >= this.weatherAt) void this.askWeather(now)
     this.world.tick(dt)
     const { all, each } = this.world.drain()
     const text = JSON.stringify(all)
@@ -136,6 +146,21 @@ export class WeatArea extends DurableObject<object> {
     if (now - this.savedAt > SAVE_EVERY_MS) {
       this.savedAt = now
       void this.save()
+    }
+  }
+
+  /** The real weather, asked for; the last stays while there is no answer. */
+  private async askWeather(now: number) {
+    this.weatherAt = now + WEATHER_AGAIN_MS
+    try {
+      const answer = await fetch(WEATHER_URL, { signal: AbortSignal.timeout(WEATHER_WAIT_MS) })
+      const weather = answer.ok ? weatherFrom(await answer.json()) : null
+      if (!weather) return console.warn('weather: no answer to use', answer.status)
+      this.weatherAt = now + WEATHER_EVERY_MS
+      this.world.setWeather(weather)
+      await this.ctx.storage.put('weather', { weather, at: now })
+    } catch (e) {
+      console.warn('weather:', e)
     }
   }
 
