@@ -4,7 +4,11 @@ import type { Bag } from './kinds'
 import type { Piece } from './machine'
 import type { Weather } from './weather'
 
-export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number }
+export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean }
+/** What felled a player: a bomb, a powder keg or a machine's cannon, and whose (null: no one's). */
+export type Cause = { what: 'bomb' | 'powder' | 'cannon'; by: { id: string; name: string } | null }
+/** A player's life so far: how long (s, while in the world), and what they dug, put down, and whom they felled. */
+export type Life = { s: number; dug: number; put: number; felled: number }
 /** A code stone as everyone sees it: whose, whether its code runs, the rules it sets round it, and its machine. */
 export type TabletInfo = {
   id: string
@@ -32,7 +36,9 @@ export type News =
   | { t: 'went'; id: string }
   /** A player lost so much health, here; and, with none left, fell here. */
   | { t: 'hurt'; id: string; x: number; y: number; z: number; damage: number }
-  | { t: 'died'; id: string; x: number; y: number; z: number }
+  | { t: 'died'; id: string; x: number; y: number; z: number; cause: Cause }
+  /** They are up again, at the birthplace. */
+  | { t: 'rose'; id: string; x: number; y: number; z: number }
   | { t: 'tablet'; tablet: TabletInfo }
   | { t: 'tabletGone'; id: string }
   | { t: 'sheep'; id: string; isHere: boolean; x: number; y: number; z: number }
@@ -54,6 +60,8 @@ export type FromWorld =
   | { t: 'hello'; you: PlayerInfo; own: Own; cells: string; time: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep'] }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   | ({ t: 'own' } & Own)
+  /** The player has fallen: how, and the life it ended. They are up again when they ask (`rise`). */
+  | { t: 'fell'; cause: Cause; life: Life }
   /** The player is put back where the world has them. */
   | { t: 'back'; x: number; y: number; z: number }
   /** A code stone's code, opened; and again after it is run (`isRun`), with what went wrong. */
@@ -67,6 +75,7 @@ export type ToWorld =
   | { t: 'put'; x: number; y: number; z: number; cell: number }
   | { t: 'bomb' }
   | { t: 'free' }
+  | { t: 'rise' }
   | { t: 'open'; id: string }
   | { t: 'run'; id: string; code: string }
   | { t: 'stop'; id: string }

@@ -9,7 +9,7 @@ import { CHUNK, chunkOf, CHUNKS, Grid, HEIGHT, indexOf, isInside, SIZE, WATER_Y 
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, kindOf, lackOf, toughOf, type Bag } from './kinds'
 import { BIRTHPLACE, makeLand } from './land'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
-import type { Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
+import type { Cause, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
 import type { Turn } from './sandbox'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
 import { PLAYER_H, PLAYER_R, WALK_V } from './walk'
@@ -55,10 +55,10 @@ const KIT: Bag = { dirt: 20, wood: 80, stone: 40, brick: 40, straw: 30, glass: 1
 /** Whose the first code stones are. */
 export const NOBODY = { id: 'nobody', name: '无名氏' }
 
-export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number }
-type Here = Player & { hurtAt: number; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean }
+export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life }
+type Here = Player & { hurtAt: number; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean }
 type Sheep = { id: string; x: number; y: number; z: number; facing: number; goal: { x: number; z: number } | null; restS: number; heldBy: string | null; backAt: number; isMoved: boolean }
-type Bomb = { id: string; x: number; y: number; z: number; vy: number; at: number; r: number; by: string | null }
+type Bomb = { id: string; x: number; y: number; z: number; vy: number; at: number; r: number; by: string | null; what: Cause['what'] }
 type Shell = { x: number; y: number; z: number; vx: number; vy: number; vz: number; at: number; from: string; by: string }
 type Body = { x: number; y: number; z: number; pieces: Piece[]; goal: Point | null; isRandom: boolean; mode: 'rest' | 'walk' | 'fly'; holding: string | null; energy: number; firedAt: number; saidAt: number; isMoved: boolean }
 export type Tablet = { id: string; x: number; y: number; z: number; code: string; ownerId: string; owner: string; isOn: boolean; error: string | null; log: string[]; gravity: number; speed: number; body: Body | null }
@@ -70,6 +70,7 @@ export type Runner = { start(id: string, code: string, view: View): Turn; step(i
 /** What is kept of a world, by key; a chunk's cells as they are. */
 export type Kept = Record<string, unknown>
 
+const newLife = (): Life => ({ s: 0, dug: 0, put: 0, felled: 0 })
 const round = (v: number) => Math.round(v * 100) / 100
 const isFiniteAll = (...v: unknown[]) => v.every((x) => typeof x === 'number' && Number.isFinite(x))
 
@@ -170,7 +171,7 @@ export class World {
     return kept
   }
   playerKept(p: Player): Player {
-    return { id: p.id, name: p.name, x: p.x, y: p.y, z: p.z, facing: p.facing, isMoving: false, health: p.health, bag: p.bag, bombs: p.bombs }
+    return { id: p.id, name: p.name, x: p.x, y: p.y, z: p.z, facing: p.facing, isMoving: false, health: p.health, bag: p.bag, bombs: p.bombs, life: p.life }
   }
 
   private revive(tablet: Tablet) {
@@ -191,9 +192,12 @@ export class World {
   /** A player comes (back): `kept` is what was kept of them. */
   join(id: string, name: string, kept?: Player | null) {
     const was = this.players.get(id)
-    if (was) return was
-    const at = kept ?? { ...this.birthplace(), facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX }
-    const p: Here = { id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, hurtAt: -99, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false }
+    if (was) {
+      if (was.isDown) this.rise(was)
+      return was
+    }
+    const at = kept ?? { ...this.birthplace(), facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
+    const p: Here = { id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, hurtAt: -99, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, life: at.life ?? newLife() }
     // (What was built where they stood: on top of it.)
     if (this.isIn(p.x, p.y, p.z)) p.y = this.grid.floorUnder(p.x, p.z, HEIGHT)
     this.players.set(id, p)
@@ -216,8 +220,10 @@ export class World {
     const z = BIRTHPLACE.z + Math.round((this.rnd() - 0.5) * 4)
     return { x, z, y: this.grid.floorUnder(x, z, HEIGHT) }
   }
-  infoOf = (p: Here): PlayerInfo => ({ id: p.id, name: p.name, x: round(p.x), y: round(p.y), z: round(p.z), facing: round(p.facing), health: Math.ceil(p.health) })
-  ownOf = (p: Here): Own => ({ bag: p.bag, bombs: p.bombs, health: Math.ceil(p.health), heldBy: p.heldBy })
+  infoOf = (p: Here): PlayerInfo => ({ id: p.id, name: p.name, x: round(p.x), y: round(p.y), z: round(p.z), facing: round(p.facing), health: Math.ceil(p.health), isDown: p.isDown })
+  /** Those who have not fallen: the rest are nowhere until they are up again. */
+  private standing = () => [...this.players.values()].filter((p) => !p.isDown)
+  ownOf = (p: Here): Own => ({ bag: p.bag, bombs: p.bombs, health: p.isDown ? 0 : Math.ceil(p.health), heldBy: p.heldBy })
   tabletInfo = (t: Live): TabletInfo => ({ id: t.id, x: t.x, y: t.y, z: t.z, owner: t.owner, isOn: t.isOn, gravity: t.gravity, speed: t.speed, body: t.body && { x: round(t.body.x), y: round(t.body.y), z: round(t.body.z), pieces: t.body.pieces } })
 
   /** Everything, for a page just come; the cells apart (they are packed first). */
@@ -250,6 +256,8 @@ export class World {
   hear(id: string, m: ToWorld) {
     const p = this.players.get(id)
     if (!p || !m || typeof m !== 'object') return
+    if (m.t === 'rise') return p.isDown ? this.rise(p) : undefined
+    if (p.isDown) return
     if (m.t === 'me') return this.moved(p, m)
     if (m.t === 'dig') return this.dig(p, m)
     if (m.t === 'put') return this.put(p, m)
@@ -318,6 +326,7 @@ export class World {
     }
     this.hits.delete(key)
     addTo(p.bag, givesOf(kind))
+    p.life.dug++
     this.ownNew(p)
     if (t) this.lose(t, new Set([piece!]))
     else this.setCell(m.x, m.y, m.z, 0)
@@ -330,12 +339,13 @@ export class World {
     if (isGrowth(kind) || !this.near(p, x + 0.5, y + 0.5, z + 0.5, REACH + 1)) return
     const there = this.grid.get(x, y, z)
     if (there && heightOf(there)) return
-    if (heightOf(cell) && [...this.players.values()].some((q) => Math.abs(q.x - x - 0.5) < 0.5 + PLAYER_R - 0.02 && Math.abs(q.z - z - 0.5) < 0.5 + PLAYER_R - 0.02 && q.y < y + 1 && q.y + PLAYER_H > y)) return this.no(p, '这里有人')
+    if (heightOf(cell) && this.standing().some((q) => Math.abs(q.x - x - 0.5) < 0.5 + PLAYER_R - 0.02 && Math.abs(q.z - z - 0.5) < 0.5 + PLAYER_R - 0.02 && q.y < y + 1 && q.y + PLAYER_H > y)) return this.no(p, '这里有人')
     if (this.bodyAt(x + 0.01, y + 0.01, z + 0.01, x + 0.99, y + 0.99, z + 0.99)) return this.no(p, '这里有机器')
     const lack = lackOf(p.bag, costOf(kind))
     if (lack) return this.no(p, `还差${bagText(lack)}`)
     if (kind === 'tablet' && this.tablets.size >= TABLETS_MAX) return this.no(p, '这一带的代码碑已满')
     addTo(p.bag, costOf(kind), -1)
+    p.life.put++
     this.ownNew(p)
     this.setCell(x, y, z, cell)
     if (kind === 'tablet') this.addTablet(x, y, z, p)
@@ -351,15 +361,15 @@ export class World {
     const [dx, dz] = [Math.sin(p.facing), Math.cos(p.facing)]
     while (far > 0 && this.grid.isBlocked(p.x + dx * far - 0.2, p.y + 0.6, p.z + dz * far - 0.2, p.x + dx * far + 0.2, p.y + 1, p.z + dz * far + 0.2)) far -= 0.4
     far = Math.max(0, far)
-    this.addBomb(p.x + dx * far, p.y + 0.6, p.z + dz * far, FUSE_S, BOMB_BLAST_R, p.id)
+    this.addBomb(p.x + dx * far, p.y + 0.6, p.z + dz * far, FUSE_S, BOMB_BLAST_R, p.id, 'bomb')
   }
-  private addBomb(x: number, y: number, z: number, fuse: number, r: number, by: string | null) {
-    const b: Bomb = { id: `b${this.ids++}`, x, y, z, vy: 0, at: this.time + fuse, r, by }
+  private addBomb(x: number, y: number, z: number, fuse: number, r: number, by: string | null, what: Cause['what']) {
+    const b: Bomb = { id: `b${this.ids++}`, x, y, z, vy: 0, at: this.time + fuse, r, by, what }
     this.bombs.push(b)
     if (fuse > 0.5) this.news.push({ t: 'bomb', id: b.id, x: round(x), y: round(this.grid.floorUnder(x, z, y)), z: round(z), fuse })
   }
 
-  private hurt(p: Here, damage: number) {
+  private hurt(p: Here, damage: number, cause: Cause) {
     if (damage <= 0) return
     const at = { x: round(p.x), y: round(p.y), z: round(p.z) }
     this.news.push({ t: 'hurt', id: p.id, ...at, damage: Math.ceil(Math.min(damage, p.health)) })
@@ -368,9 +378,19 @@ export class World {
     this.ownNew(p)
     p.isMoved = true
     if (p.health > 0) return
-    this.news.push({ t: 'died', id: p.id, ...at })
+    this.news.push({ t: 'died', id: p.id, ...at, cause })
     this.letGo(p.id)
-    Object.assign(p, this.birthplace(), { health: HEALTH_MAX, isMoving: false })
+    const by = cause.by && cause.by.id !== p.id && this.players.get(cause.by.id)
+    if (by) by.life.felled++, this.dirty.add(`player:${by.id}`)
+    this.say(p.id, { t: 'fell', cause, life: { ...p.life, s: Math.floor(p.life.s) } })
+    // (Kept as they will be: gone now, they come back at the birthplace.)
+    Object.assign(p, this.birthplace(), { health: HEALTH_MAX, isMoving: false, isDown: true, life: newLife() })
+  }
+  private rise(p: Here) {
+    Object.assign(p, this.birthplace(), { isDown: false })
+    p.isMoved = true
+    this.ownNew(p)
+    this.news.push({ t: 'rose', id: p.id, x: round(p.x), y: round(p.y), z: round(p.z) })
     this.say(p.id, { t: 'back', x: p.x, y: p.y, z: p.z })
   }
 
@@ -387,7 +407,7 @@ export class World {
     if (!cell && isGrowth(kindOf(this.grid.get(x, y + 1, z)))) this.setCell(x, y + 1, z, 0)
   }
 
-  private blast(x: number, y: number, z: number, r: number, by: string | null, o: { force?: number; spares?: string } = {}) {
+  private blast(x: number, y: number, z: number, r: number, by: string | null, cause: Cause, o: { force?: number; spares?: string } = {}) {
     this.news.push({ t: 'blast', x: round(x), y: round(y), z: round(z), r })
     const force = 10 * (o.force ?? 1)
     const strength = (d: number) => force * (1 - d / (r + 0.7))
@@ -401,7 +421,7 @@ export class World {
           const d = Math.hypot(i + 0.5 - x, j + 0.5 - y, k + 0.5 - z)
           if (d > r + 0.4 || strength(d) < toughOf(kind)) continue
           this.setCell(i, j, k, 0)
-          if (kind === 'powder') this.addBomb(i + 0.5, j + 0.5, k + 0.5, 0.12 + d * 0.05, POWDER_BLAST_R, by)
+          if (kind === 'powder') this.addBomb(i + 0.5, j + 0.5, k + 0.5, 0.12 + d * 0.05, POWDER_BLAST_R, by, 'powder')
           else if (kind === 'tablet') {
             const t = [...this.tablets.values()].find((t) => t.x === i && t.y === j && t.z === k)
             if (t) this.ruin(t), this.dropTablet(t)
@@ -410,9 +430,9 @@ export class World {
     // What is blown out, half of it, is the bomber's.
     const bomber = by && this.players.get(by)
     if (bomber && Object.keys(won).length) addTo(bomber.bag, won), this.ownNew(bomber)
-    for (const p of [...this.players.values()]) {
+    for (const p of this.standing()) {
       const d = Math.hypot(p.x - x, p.y + 0.5 - y, p.z - z)
-      if (d < r + 1) this.hurt(p, 85 * (o.force ?? 1) * (1 - d / (r + 1.2)))
+      if (d < r + 1) this.hurt(p, 85 * (o.force ?? 1) * (1 - d / (r + 1.2)), cause)
     }
     for (const s of this.sheep) if (!s.backAt && Math.hypot(s.x - x, s.y + 0.4 - y, s.z - z) < r * 0.9) this.killSheep(s)
     for (const t of [...this.tablets.values()]) {
@@ -420,7 +440,7 @@ export class World {
       const b = t.body
       const lost = new Set(b.pieces.filter((q) => { const d = Math.hypot(b.x + q[0] + 0.5 - x, b.y + q[1] + 0.5 - y, b.z + q[2] + 0.5 - z); return d < r + 0.4 && strength(d) >= toughOf(kindOf(q[3])!) }))
       if (!lost.size) continue
-      for (const q of lost) if (kindOf(q[3]) === 'powder') this.addBomb(b.x + q[0] + 0.5, b.y + q[1] + 0.5, b.z + q[2] + 0.5, 0.15, POWDER_BLAST_R, by)
+      for (const q of lost) if (kindOf(q[3]) === 'powder') this.addBomb(b.x + q[0] + 0.5, b.y + q[1] + 0.5, b.z + q[2] + 0.5, 0.15, POWDER_BLAST_R, by, 'powder')
       t.heard.push({ name: 'hit', by: bomber ? this.seenPlayer(bomber) : undefined })
       this.lose(t, lost)
     }
@@ -559,7 +579,7 @@ export class World {
         if (best && far >= best.far) continue
         if (y + b.y1 > HEIGHT || !isClear(this.grid, pieces, x, y, z)) continue
         const box = [x + b.x0, y + b.y0, z + b.z0, x + b.x1, y + b.y1, z + b.z1] as const
-        if (this.bodyAt(...box, t.id) || [...this.players.values()].some((p) => p.x + PLAYER_R > box[0] && p.x - PLAYER_R < box[3] && p.z + PLAYER_R > box[2] && p.z - PLAYER_R < box[5] && p.y < box[4] && p.y + PLAYER_H > box[1])) continue
+        if (this.bodyAt(...box, t.id) || this.standing().some((p) => p.x + PLAYER_R > box[0] && p.x - PLAYER_R < box[3] && p.z + PLAYER_R > box[2] && p.z - PLAYER_R < box[5] && p.y < box[4] && p.y + PLAYER_H > box[1])) continue
         best = { x, y, z, far }
       }
     return best && { x: best.x, y: best.y, z: best.z }
@@ -580,7 +600,7 @@ export class World {
   private seen(id: string | null): Seen | null {
     if (!id) return null
     const p = this.players.get(id)
-    if (p) return this.seenPlayer(p)
+    if (p) return p.isDown ? null : this.seenPlayer(p)
     const s = this.sheep.find((q) => q.id === id && !q.backAt)
     if (s) return { kind: 'sheep', id: s.id, name: '羊', x: round(s.x), y: round(s.y), z: round(s.z) }
     return null
@@ -593,7 +613,7 @@ export class World {
     if (b && parts.eye) {
       const [x, y, z] = [b.x + 0.5, b.y, b.z + 0.5]
       const isNear = (q: Point) => Math.hypot(q.x - x, q.y - y, q.z - z) <= EYE_REACH
-      for (const p of this.players.values()) if (isNear(p)) near.push(this.seenPlayer(p))
+      for (const p of this.standing()) if (isNear(p)) near.push(this.seenPlayer(p))
       for (const s of this.sheep) if (!s.backAt && isNear(s) && s.heldBy !== t.id) near.push(this.seen(s.id)!)
       for (const o of this.tablets.values()) if (o !== t && o.body && isNear(o.body)) near.push({ kind: 'machine', id: o.id, name: `${o.owner}的机器`, x: round(o.body.x + 0.5), y: round(o.body.y), z: round(o.body.z + 0.5) })
       near.splice(60)
@@ -738,7 +758,7 @@ export class World {
     }
   }
   private isOccupied(x: number, y: number, z: number) {
-    return !!this.bodyAt(x + 0.01, y + 0.01, z + 0.01, x + 0.99, y + 0.99, z + 0.99) || [...this.players.values()].some((q) => Math.abs(q.x - x - 0.5) < 0.8 && Math.abs(q.z - z - 0.5) < 0.8 && q.y < y + 1 && q.y + PLAYER_H > y)
+    return !!this.bodyAt(x + 0.01, y + 0.01, z + 0.01, x + 0.99, y + 0.99, z + 0.99) || this.standing().some((q) => Math.abs(q.x - x - 0.5) < 0.8 && Math.abs(q.z - z - 0.5) < 0.8 && q.y < y + 1 && q.y + PLAYER_H > y)
   }
 
   /** Whatever holds this one lets it go. */
@@ -906,7 +926,8 @@ export class World {
       for (const t of this.tablets.values()) t.heard.push({ name: night ? 'night' : 'day' })
     }
     this.storm()
-    for (const p of this.players.values()) {
+    for (const p of this.standing()) {
+      p.life.s += dt
       const speed = Math.max(1, ...[...this.tablets.values()].filter((t) => t.speed !== 1 && Math.hypot(t.x - p.x, t.z - p.z) < RULE_R + 2).map((t) => t.speed))
       // (More than their legs' own: what they stand on may carry them.)
       p.budget = Math.min(6, p.budget + (WALK_V * speed * 1.4 + 2) * dt)
@@ -929,7 +950,8 @@ export class World {
       if (b.y === floor) b.vy = 0
       if (this.time < b.at) continue
       this.bombs.splice(this.bombs.indexOf(b), 1)
-      this.blast(b.x, b.y + 0.3, b.z, b.r, b.by)
+      const by = b.by && this.players.get(b.by)
+      this.blast(b.x, b.y + 0.3, b.z, b.r, b.by, { what: b.what, by: by ? { id: by.id, name: by.name } : null })
     }
     for (const s of [...this.shells]) {
       s.x += s.vx * dt
@@ -938,7 +960,7 @@ export class World {
       s.vy -= 12 * dt
       if (this.time < s.at && !heightOf(this.grid.get(Math.floor(s.x), Math.floor(s.y), Math.floor(s.z)))) continue
       this.shells.splice(this.shells.indexOf(s), 1)
-      this.blast(s.x, Math.max(s.y, 0.5), s.z, SHELL_BLAST_R, s.by === NOBODY.id ? null : s.by, { force: 0.62, spares: s.from })
+      this.blast(s.x, Math.max(s.y, 0.5), s.z, SHELL_BLAST_R, s.by === NOBODY.id ? null : s.by, { what: 'cannon', by: { id: s.by, name: this.tablets.get(s.from)?.owner ?? NOBODY.name } }, { force: 0.62, spares: s.from })
     }
     for (const t of this.tablets.values()) if (t.body) this.moveBody(t, dt)
     if (this.time >= this.scriptAt) {
