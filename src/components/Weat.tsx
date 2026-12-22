@@ -35,7 +35,8 @@ import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS,
 import type { Own } from '@/weat/net'
 import { causeText, type Fallen, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
-import { loadSounds, playSound, setRain } from '@/weat/sound'
+import { SILENT } from '@/weat/hear'
+import { loadSounds, playSound, setAround } from '@/weat/sound'
 import { PLACE, SOURCE, WEATHER_KEYS, WEATHERS } from '@/weat/weather'
 
 // Weat's screen: the world (weat/play.ts), full screen, and the controls over it. A finger or the mouse on the world
@@ -92,7 +93,6 @@ export default function Weat() {
   const [isBagOpen, setIsBagOpen] = useState(false)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isWeatherOpen, setIsWeatherOpen] = useState(false)
-  const [rained, setRained] = useState(0)
   const [code, setCode] = useState<Opened | null>(null)
   const [fallen, setFallen] = useState<Fallen | null>(null)
   const isCovered = !!fallen || isBagOpen || isHelpOpen || isWeatherOpen || !!code
@@ -110,10 +110,10 @@ export default function Weat() {
           } else setCode(o)
         },
         said: (text) => notify(text),
-        sound: (name, far) => {
-          if (settingsNow().effects) playSound(name, far)
+        sound: (name, far, k) => {
+          if (settingsNow().effects) playSound(name, far, k)
         },
-        rained: setRained,
+        around: (a) => setAround(settingsNow().effects ? a : SILENT),
         hurt: (damage) => {
           const deep = Math.min(1, 0.45 + damage / 90)
           red.current?.animate([{ opacity: deep }, { opacity: deep * 0.8, offset: 0.2 }, { opacity: 0 }], { duration: HURT_MS, easing: 'ease-out' })
@@ -139,12 +139,10 @@ export default function Weat() {
     return () => {
       ro.disconnect()
       unload()
+      setAround(SILENT)
       made.end()
     }
   }, [])
-
-  useEffect(() => setRain(settings.effects ? rained : 0), [rained, settings.effects])
-  useEffect(() => () => setRain(0), [])
 
   useReconnecting(!shown.isUp)
   useEffect(() => {

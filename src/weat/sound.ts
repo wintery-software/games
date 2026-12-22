@@ -1,95 +1,150 @@
-// The world's sounds: recordings the other games already have, quieter the farther off they are; and the rain, a
-// recording of its own (OpenGameArt, "Rain (loopable)" by Ylmir, CC0; 26 s of it, its end laid over its start, softened).
+// Plays the world's sounds, quieter the farther off they are, and what goes on round the player (rain, birds, crickets,
+// wind, water, machines), each going round and turned up and down as told. All are real recordings: some the other games
+// already have, the rest cut by scripts/weat-sounds.mjs, which names their sources; the rain is "Rain (loopable)" by
+// Ylmir (OpenGameArt, CC0), 26 s of it, its end laid over its start, softened.
 
 import { audio, onAudio } from '@/components/audio'
-import type { Sound } from './play'
+import type { Around, Ground, Sound, Stuff } from './hear'
+import sheet from './sounds.json'
 
-/** Each sound's file, and how loud it is close by. */
-const CLIPS: Record<Sound, { file: string; gain: number }> = {
-  dig: { file: 'anycube/smash.mp3', gain: 0.16 },
-  put: { file: 'anycube/land.mp3', gain: 0.3 },
-  blast: { file: 'cards/bomb.mp3', gain: 0.75 },
-  shot: { file: 'anycube/impact.mp3', gain: 0.45 },
-  hurt: { file: 'cards/minion-hit.mp3', gain: 0.75 },
-  fall: { file: 'cards/minion-die.mp3', gain: 0.8 },
-  thunder: { file: 'cards/vfx-lightning.mp3', gain: 0.6 },
+/** The one file with the short sounds, and where each lies in it: [from, how long] (s). */
+const SHEET = 'weat/sounds.mp3'
+export const CUTS: Record<string, number[][]> = sheet.clips
+
+/** How a sound is played: how loud close by, how far off it is heard (units), how fast, and of which recordings: its own by name in the sheet, another's there (`of`), or a file. */
+type Way = { gain: number; heard: number; rate?: number; of?: string; file?: string }
+const GROUNDS: Ground[] = ['plant', 'earth', 'sand', 'stone', 'wood', 'metal', 'glass', 'snow', 'water']
+const STUFFS: Stuff[] = ['plant', 'earth', 'sand', 'stone', 'wood', 'metal', 'glass']
+/** Some ground is loud underfoot. */
+const STEP_K: Partial<Record<Ground, number>> = { plant: 0.7, metal: 0.6, water: 0.8, snow: 0.9 }
+const each = <K extends string, V extends string>(verb: V, of: K[], way: (k: K) => Way) => Object.fromEntries(of.map((k) => [`${verb}-${k}`, way(k)])) as Record<`${V}-${K}`, Way>
+
+export const WAYS: Record<Sound, Way> = {
+  ...each('step', GROUNDS, (g) => ({ gain: 0.15 * (STEP_K[g] ?? 1), heard: 14 })),
+  ...each('jump', GROUNDS, (g) => ({ gain: 0.24 * (STEP_K[g] ?? 1), heard: 14, rate: 1.12, of: `step-${g}` })),
+  ...each('land', GROUNDS, (g) => ({ gain: 0.55 * (STEP_K[g] ?? 1), heard: 18, rate: 0.78, of: `step-${g}` })),
+  ...each('hit', STUFFS, () => ({ gain: 0.32, heard: 14 })),
+  ...each('break', STUFFS, () => ({ gain: 0.42, heard: 16 })),
+  ...each('put', STUFFS, () => ({ gain: 0.38, heard: 14 })),
+  'break-stone': { file: 'anycube/smash.mp3', gain: 0.5, heard: 16 },
+  'put-stone': { file: 'anycube/land.mp3', gain: 0.5, heard: 14 },
+  splash: { gain: 0.6, heard: 20 },
+  fuse: { gain: 0.1, heard: 16 },
+  blast: { file: 'cards/bomb.mp3', gain: 0.75, heard: 45 },
+  shot: { file: 'anycube/impact.mp3', gain: 0.45, heard: 28 },
+  hurt: { file: 'cards/minion-hit.mp3', gain: 0.75, heard: 20 },
+  fall: { file: 'cards/minion-die.mp3', gain: 0.8, heard: 26 },
+  rise: { file: 'anycube/portal.mp3', gain: 0.22, heard: 16 },
+  thunder: { file: 'cards/vfx-lightning.mp3', gain: 0.6, heard: 70 },
+  leg: { gain: 0.3, heard: 22 },
+  sheep: { gain: 0.26, heard: 16 },
+  say: { gain: 0.3, heard: 16 },
+  start: { gain: 0.4, heard: 14 },
 }
-/** How far each is heard (cells). */
-const HEARD: Record<Sound, number> = { dig: 12, put: 12, blast: 45, shot: 28, thunder: 70, hurt: 20, fall: 26 }
+
+/** What goes round: its file, how loud at its most, how long it takes to turn (s), how fast it is played, and where in the file it goes round (s; there is a little over at each end, as decoders add their own). */
+const [FROM, TO] = [0, 1]
+const LOOPS: Record<keyof Around, { file: string; gain: number; turnS: number; rate?: number; at: number[] }> = {
+  rain: { file: 'weat/rain.mp3', gain: 0.32, turnS: 0.8, at: [0.5, 26.5] },
+  birds: { file: 'weat/birds.mp3', gain: 0.11, turnS: 2.5, at: sheet.loops.birds },
+  crickets: { file: 'weat/crickets.mp3', gain: 0.09, turnS: 2.5, at: sheet.loops.crickets },
+  wind: { file: 'weat/wind.mp3', gain: 0.22, turnS: 2, at: sheet.loops.wind },
+  water: { file: 'weat/water.mp3', gain: 0.2, turnS: 0.6, at: sheet.loops.water },
+  wheels: { file: 'weat/wheels.mp3', gain: 0.4, turnS: 0.2, at: sheet.loops.wheels },
+  // (A small propeller's, slowed to a big one's.)
+  propeller: { file: 'weat/propeller.mp3', gain: 0.35, turnS: 0.3, rate: 0.55, at: sheet.loops.propeller },
+}
+/** Under this it is not heard, and its recording not fetched for it. */
+const HEARD_MIN = 0.02
+
 /** The least time between two of the same (ms): a wall dug fast is not a hundred at once. */
 const APART_MS = 70
 /** Above this it is softened (Hz): no sharp highs. */
 const SOFT_HZ = 4500
 
-/** The rain: its file, how loud it is at its hardest, how long it takes to turn (s), and where in the file it goes round (s; there is a little over at each end, as decoders add their own). */
-const RAIN = { file: 'weat/rain.mp3', gain: 0.32, turnS: 0.8, from: 0.5, to: 26.5 }
+let chain: { c: AudioContext; out: AudioNode; loops: Map<keyof Around, GainNode | null> } | null = null
+/** What is decoded belongs to no context, and is kept. */
+const buffers = new Map<string, AudioBuffer>()
+const asked = new Map<string, Promise<AudioBuffer | null>>()
+const played = new Map<Sound, { at: number; cut: number }>()
 
-let loaded: { c: AudioContext; out: AudioNode; buffers: Map<Sound, AudioBuffer> } | null = null
-const playedAt = new Map<Sound, number>()
+function fetched(c: AudioContext, file: string) {
+  let is = asked.get(file)
+  if (!is) {
+    is = fetch(`/sounds/${file}`)
+      .then((r) => r.arrayBuffer())
+      .then((b) => c.decodeAudioData(b))
+      .then((b) => (buffers.set(file, b), b))
+      .catch(() => (asked.delete(file), null))
+    asked.set(file, is)
+  }
+  return is
+}
 
-function load(c: AudioContext) {
-  if (loaded?.c === c) return loaded
+function chainOf(c: AudioContext) {
+  if (chain?.c === c) return chain
   const soft = c.createBiquadFilter()
   soft.type = 'lowpass'
   soft.frequency.value = SOFT_HZ
   const even = c.createDynamicsCompressor()
   soft.connect(even).connect(c.destination)
-  const made = (loaded = { c, out: soft as AudioNode, buffers: new Map<Sound, AudioBuffer>() })
-  for (const [name, { file }] of Object.entries(CLIPS) as [Sound, { file: string }][])
-    void fetch(`/sounds/${file}`)
-      .then((r) => r.arrayBuffer())
-      .then((b) => c.decodeAudioData(b))
-      .then((b) => made.buffers.set(name, b))
-      .catch(() => {})
-  return made
+  return (chain = { c, out: soft, loops: new Map() })
 }
 
 /** Loads them once there is sound to play; returns what stops waiting for it. */
-export const loadSounds = () => onAudio((c) => {
-    load(c)
-    setRain(rainNow)
+export const loadSounds = () =>
+  onAudio((c) => {
+    for (const file of new Set([SHEET, ...Object.values(WAYS).flatMap((w) => w.file ?? [])])) void fetched(c, file)
   })
 
-/** Plays one, `far` cells away. */
-export function playSound(name: Sound, far: number) {
+/** Plays one, `far` units away, `k` (0 to 1) as hard as it can be. */
+export function playSound(name: Sound, far: number, k = 1) {
   const c = audio()
-  if (!c || c.state !== 'running' || far > HEARD[name]) return
-  const { buffers, out } = load(c)
-  const buffer = buffers.get(name)
+  const way = WAYS[name]
+  if (!c || c.state !== 'running' || far > way.heard) return
+  const buffer = buffers.get(way.file ?? SHEET)
   const now = performance.now()
-  if (!buffer || now - (playedAt.get(name) ?? 0) < APART_MS) return
-  playedAt.set(name, now)
+  const last = played.get(name)
+  if (!buffer || (last && now - last.at < APART_MS)) return
+  // Any of its recordings but the last one played.
+  const cuts = way.file ? null : CUTS[way.of ?? name]
+  let cut = 0
+  if (cuts && cuts.length > 1) cut = last ? (last.cut + 1 + Math.floor(Math.random() * (cuts.length - 1))) % cuts.length : Math.floor(Math.random() * cuts.length)
+  played.set(name, { at: now, cut })
   const source = c.createBufferSource()
   source.buffer = buffer
-  source.playbackRate.value = 0.94 + Math.random() * 0.12
+  source.playbackRate.value = (way.rate ?? 1) * (0.94 + Math.random() * 0.12)
   const gain = c.createGain()
-  gain.gain.value = CLIPS[name].gain * (1 - far / HEARD[name]) ** 1.6
-  source.connect(gain).connect(out)
-  source.start()
+  gain.gain.value = way.gain * k * (1 - far / way.heard) ** 1.6
+  source.connect(gain).connect(chainOf(c).out)
+  if (cuts) source.start(0, cuts[cut][0], cuts[cut][1] + 0.05)
+  else source.start()
 }
 
-let rain: { c: AudioContext; gain: GainNode | null } | null = null
-let rainNow = 0
-/** How hard it is heard to rain, 0 to 1; its recording is fetched the first time it does. */
-export function setRain(k: number) {
-  rainNow = k
+/** What goes on round the player now. A recording is fetched the first time it is heard. */
+export function setAround(a: Around) {
   const c = audio()
-  if (!c || (!k && rain?.c !== c)) return
-  if (rain?.c !== c) {
-    const mine: typeof rain = (rain = { c, gain: null })
-    void fetch(`/sounds/${RAIN.file}`)
-      .then((r) => r.arrayBuffer())
-      .then((b) => c.decodeAudioData(b))
-      .then((buffer) => {
+  if (!c || c.state !== 'running') return
+  const { loops, out } = chainOf(c)
+  for (const name of Object.keys(LOOPS) as (keyof Around)[]) {
+    const l = LOOPS[name]
+    const k = a[name] < HEARD_MIN ? 0 : a[name]
+    if (!loops.has(name)) {
+      if (!k) continue
+      loops.set(name, null)
+      void fetched(c, l.file).then((buffer) => {
+        if (!buffer) return loops.delete(name)
         const source = c.createBufferSource()
-        Object.assign(source, { buffer, loop: true, loopStart: RAIN.from, loopEnd: RAIN.to })
-        mine.gain = c.createGain()
-        mine.gain.gain.value = 0
-        source.connect(mine.gain).connect(load(c).out)
-        source.start()
-        setRain(rainNow)
+        Object.assign(source, { buffer, loop: true, loopStart: l.at[FROM], loopEnd: l.at[TO] })
+        source.playbackRate.value = l.rate ?? 1
+        const gain = c.createGain()
+        gain.gain.value = 0
+        source.connect(gain).connect(out)
+        // (Not always from its beginning.)
+        source.start(0, l.at[FROM] + Math.random() * (l.at[TO] - l.at[FROM]))
+        loops.set(name, gain)
       })
-      .catch(() => (rain = null))
+    }
+    loops.get(name)?.gain.setTargetAtTime(l.gain * k ** 0.8, c.currentTime, l.turnS)
   }
-  rain!.gain?.gain.setTargetAtTime(RAIN.gain * k ** 0.7, c.currentTime, RAIN.turnS)
 }

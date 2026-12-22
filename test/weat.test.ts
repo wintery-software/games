@@ -6,14 +6,16 @@ import { beforeAll, describe, expect, test } from 'vitest'
 
 import { isNight, THROW_REACH } from '@/weat/day'
 import { HEALTH_MAX, World, type Kept } from '@/weat/game'
-import { HEIGHT, indexOf, pack, SIZE, unpack, WATER_Y } from '@/weat/grid'
+import { Grid, HEIGHT, indexOf, pack, SIZE, unpack, WATER_Y } from '@/weat/grid'
+import { Ears, groundAt, stuffOf, waterNear, type Around } from '@/weat/hear'
 import { HOTBAR_DEFAULT, HOTBAR_SLOTS, itemName, keyOf, placeItem, readHotbar, type Item } from '@/weat/hotbar'
-import { cellOf, countOf, kindOf } from '@/weat/kinds'
+import { cellOf, countOf, GRASS, kindOf } from '@/weat/kinds'
 import { makeLand } from '@/weat/land'
 import { bodiesOf, partsOf, piecesOf, type Piece } from '@/weat/machine'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { EXAMPLES, type View } from '@/weat/script'
+import { CUTS, WAYS } from '@/weat/sound'
 import { walk, type Walker } from '@/weat/walk'
 import { sampleOf, weatherFrom } from '@/weat/weather'
 
@@ -471,5 +473,79 @@ describe('the hotbar', () => {
     expect(countOf({ iron: 5, wood: 1 }, 'leg')).toBe(2)
     expect(countOf({ iron: 5, wood: 1 }, 'wheel')).toBe(1)
     expect(countOf({}, 'wood')).toBe(0)
+  })
+})
+
+describe('what is heard', () => {
+  /** Flat grass, its top at 8, with a pond (its bed at 4) from x = 20. */
+  const flat = () => {
+    const grid = new Grid()
+    for (let x = 0; x < 40; x++) for (let z = 0; z < 40; z++) for (let y = 0; y < (x < 20 ? 8 : 4); y++) grid.set(x, y, z, GRASS)
+    return grid
+  }
+  const air = { day: 1, rain: 0, snow: 0, storm: 0, white: 0, windV: 2 }
+  const heard = () => {
+    const [sounds, arounds]: [string[], Around[]] = [[], []]
+    return { sounds, arounds, ears: new Ears((name) => sounds.push(name), (a) => arounds.push(a)) }
+  }
+
+  test('there is a recording for every sound', () => {
+    for (const [name, way] of Object.entries(WAYS)) expect(way.file || CUTS[way.of ?? name]?.length, name).toBeTruthy()
+  })
+  test('a foot falls on what is under it', () => {
+    const grid = flat()
+    grid.set(5, 7, 5, cellOf('wood'))
+    grid.set(6, 8, 5, cellOf('stone', 'slab'))
+    grid.set(8, 8, 5, cellOf('wheat'))
+    expect(groundAt(grid, { x: 3.5, y: 8, z: 5.5 }, 0)).toBe('plant')
+    expect(groundAt(grid, { x: 5.5, y: 8, z: 5.5 }, 0)).toBe('wood')
+    expect(groundAt(grid, { x: 6.5, y: 8.5, z: 5.5 }, 0)).toBe('stone')
+    expect(groundAt(grid, { x: 8.5, y: 8, z: 5.5 }, 0)).toBe('plant')
+    expect(groundAt(grid, { x: 22.5, y: 5.8, z: 5.5 }, 0)).toBe('water')
+    // On a machine's deck; and in snow, but not under a roof.
+    expect(groundAt(grid, { x: 3.5, y: 12, z: 5.5 }, 0)).toBe('metal')
+    expect(groundAt(grid, { x: 5.5, y: 8, z: 5.5 }, 1)).toBe('snow')
+    grid.set(5, 11, 5, cellOf('straw'))
+    expect(groundAt(grid, { x: 5.5, y: 8, z: 5.5 }, 1)).toBe('wood')
+    expect([stuffOf(cellOf('brick')), stuffOf(cellOf('pine')), stuffOf(cellOf('cannon'))]).toEqual(['stone', 'wood', 'metal'])
+  })
+  test('walking, a jump and its end, and into the water', () => {
+    const grid = flat()
+    const { sounds, ears } = heard()
+    const me: Walker & { stride: number } = { x: 14, y: 8, z: 5.5, vy: 0, isGrounded: true, on: null, stride: 0 }
+    const go = (s: number, dx: number, isJump = false) => {
+      for (let t = 0; t < s; t += 0.02) {
+        walk(me, dx, 0, isJump && t === 0, true, 0.02, grid, [], { gravity: 1, speed: 1 })
+        if (dx) me.stride += 0.02 * 11
+        ears.walked(me, !!dx, !me.isGrounded, me.vy, grid, 0)
+      }
+      return sounds.splice(0)
+    }
+    expect(go(1, 0)).toEqual([])
+    const steps = go(1, 1)
+    expect(steps.length).toBeGreaterThanOrEqual(3)
+    expect(new Set(steps)).toEqual(new Set(['step-plant']))
+    expect(go(1, 0, true)).toEqual(['jump-plant', 'land-plant'])
+    const wet = go(1.4, 1)
+    expect(wet.filter((s) => s === 'splash')).toHaveLength(1)
+    expect(wet.at(-1)).toBe('step-water')
+  })
+  test('birds by day, crickets by night, neither in the rain; water near, and machines that go', () => {
+    const grid = flat()
+    const at = { x: 10, y: 8, z: 10 }
+    expect(waterNear(grid, at)).toBe(0)
+    expect(waterNear(grid, { x: 19, y: 8, z: 10 })).toBeGreaterThan(0.7)
+    const { sounds, arounds, ears } = heard()
+    const now = (over: Partial<typeof air>, machines: Parameters<Ears['turn']>[3] = []) => (ears.turn(1, at, grid, machines, [], { ...air, ...over }), arounds.at(-1)!)
+    expect(now({})).toMatchObject({ birds: 1, crickets: 0, rain: 0, wheels: 0 })
+    expect(now({ day: 0 })).toMatchObject({ birds: 0, crickets: 1 })
+    expect(now({ rain: 1 })).toMatchObject({ birds: 0, crickets: 0, rain: 1 })
+    const walker = { x: 12, y: 8, z: 10, far: 0, goingS: 0.2, pieces: [[0, 0, 0, cellOf('leg')], [1, 0, 0, cellOf('wheel')]] as Piece[] }
+    expect(now({}, [walker]).wheels).toBeGreaterThan(0.8)
+    walker.far = 1.2
+    now({}, [walker])
+    expect(sounds).toEqual(['leg'])
+    walker.goingS = 0
+    expect(now({}, [walker]).wheels).toBe(0)
   })
 })

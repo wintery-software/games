@@ -4,6 +4,7 @@
 
 import type { Cause, FromWorld, Life, News, Own, TabletInfo, ToWorld } from './net'
 import { DAY_S, isNight, NIGHT_S, OPEN_REACH, REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
+import { Ears, stuffOf, type Around, type Sound } from './hear'
 import { FIRST_AREA, Grid, HEIGHT, isInside, SIZE, unpack } from './grid'
 import type { Block, Item } from './hotbar'
 import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, type Facing } from './kinds'
@@ -21,16 +22,16 @@ export type Hearing = {
   shown: (s: Partial<Shown>) => void
   opened: (o: Opened) => void
   said: (text: string) => void
-  sound: (name: Sound, far: number) => void
-  /** How hard it rains now, 0 to 1. */
-  rained: (k: number) => void
+  /** One is heard, so far off (units), so hard (0 to 1). */
+  sound: (name: Sound, far: number, k?: number) => void
+  /** What goes on round the player now. */
+  around: (a: Around) => void
   /** The player is struck: how much health it took. */
   hurt: (damage: number) => void
   /** The player has fallen, and seen it: how, and the life it ended; null as they are up again. */
   fell: (f: Fallen | null) => void
 }
 export type Fallen = { id: string; cause: Cause; life: Life }
-export type Sound = 'dig' | 'put' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'fall'
 
 type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; stride: number; leap?: number; isMoving: boolean }
 type Person = Mover & { name: string; health: number; model: PersonModel; label: HTMLElement; redS: number; isDown: boolean }
@@ -74,6 +75,7 @@ export class Play {
   /** What is in hand: what a tap on the world uses. */
   hand: Item = { what: 'pickaxe' }
   private grid = new Grid()
+  private ears: Ears
   private link: Link<FromWorld, ToWorld>
   private me: (Walker & { id: string; name: string; facing: number; stride: number; model: PersonModel | null }) | null = null
   private own: Own = { bag: {}, bombs: 0, health: 100, heldBy: null }
@@ -102,7 +104,6 @@ export class Play {
   /** Something out of reach to do: walked to first. */
   private errand: { aim: Aim; hand: Item; stuckS: number } | null = null
   private isDrawn = false
-  private rained = 0
   private redS = 0
   /** Fallen: the picture stays where it was, until they are up again. Told of it once `s` has gone by. */
   private fallen: (Partial<Fallen> & { s: number; isTold: boolean }) | null = null
@@ -117,6 +118,7 @@ export class Play {
     area: string = FIRST_AREA,
   ) {
     this.stage = new Stage(canvas, this.grid)
+    this.ears = new Ears((name, x, y, z, k) => this.sound(name, x, y, z, k), hears.around)
     this.link = new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), (isUp) => hears.shown({ isUp }))
     addEventListener('keydown', this.onKey)
     addEventListener('keyup', this.onKey)
@@ -223,12 +225,12 @@ export class Play {
         const was = this.grid.get(x, y, z)
         this.grid.set(x, y, z, cell)
         this.stage.touch(x, z)
-        if (was && !cell && n.cells.length < 6) this.stage.effects.break(was, x + 0.5, y + 0.2, z + 0.5, 12), this.sound('dig', x, y, z)
-        else if (cell && n.cells.length < 6) this.sound('put', x, y, z)
+        if (was && !cell && n.cells.length < 6) this.stage.effects.break(was, x + 0.5, y + 0.2, z + 0.5, 12), this.sound(`break-${stuffOf(was)}`, x, y, z)
+        else if (cell && !isGrowth(kindOf(cell)) && (!was || isGrowth(kindOf(was)))) this.sound(`put-${stuffOf(cell)}`, x, y, z)
       }
     } else if (n.t === 'struck') {
       this.stage.effects.break(n.cell, n.x + 0.5, n.y + 0.4, n.z + 0.5, 5, 1.7)
-      this.sound('dig', n.x, n.y, n.z)
+      this.sound(`hit-${stuffOf(n.cell)}`, n.x, n.y, n.z)
     } else if (n.t === 'blast') {
       this.stage.effects.blast(n.x, n.y, n.z, n.r)
       const far = this.me ? Math.hypot(this.me.x - n.x, this.me.z - n.z) : 99
@@ -238,12 +240,13 @@ export class Play {
       const model = this.stage.bomb()
       model.position.set(...n.from)
       this.bombs.set(n.id, { model, at: this.time + n.fuse, x: n.x, y: n.y, z: n.z, from: n.from, flightS: Math.hypot(n.x - n.from[0], n.y - n.from[1], n.z - n.from[2]) / THROW_V, flownS: 0 })
+      this.sound('fuse', n.x, n.y, n.z)
     } else if (n.t === 'shell') {
       this.stage.effects.shell(n.from, n.to, n.s)
       this.sound('shot', ...n.from)
     } else if (n.t === 'say') {
       const t = this.tablets.get(n.id)
-      if (t) (t.bubble.textContent = n.text), (t.bubble.hidden = false), (t.bubbleS = BUBBLE_S)
+      if (t) (t.bubble.textContent = n.text), (t.bubble.hidden = false), (t.bubbleS = BUBBLE_S), this.sound('say', t.machine?.x ?? t.x, t.machine?.y ?? t.y, t.machine?.z ?? t.z)
     } else if (n.t === 'came') {
       if (n.player.id !== this.me?.id && !this.players.has(n.player.id)) this.addPlayer(n.player), this.hears.said(`${n.player.name} 进入世界`)
       this.hears.shown({ count: this.players.size + 1 })
@@ -262,14 +265,18 @@ export class Play {
       const p = this.players.get(n.id)
       if (p) Object.assign(p, { isDown: false, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z })
       else if (this.me?.id === n.id) Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 }), this.getUp()
+      this.sound('rise', n.x, n.y, n.z)
     } else if (n.t === 'weather') this.setWeather(n.weather, false)
     else if (n.t === 'bolt') this.bolt(n.x, n.y, n.z)
-    else if (n.t === 'tablet') this.setTablet(n.tablet)
+    else if (n.t === 'tablet') {
+      if (n.tablet.isOn && !this.tablets.get(n.tablet.id)?.isOn) this.sound('start', n.tablet.x, n.tablet.y, n.tablet.z)
+      this.setTablet(n.tablet)
+    }
     else if (n.t === 'tabletGone') this.dropTablet(n.id)
     else if (n.t === 'sheep') {
       const s = this.sheep.get(n.id)
       if (n.isHere && !s) this.addSheep(n.id, n.x, n.y, n.z, 0)
-      else if (!n.isHere && s) this.stage.remove(s.model), this.sheep.delete(n.id)
+      else if (!n.isHere && s) this.stage.remove(s.model), this.sheep.delete(n.id), this.sound('sheep', n.x, n.y, n.z)
     }
   }
   /** Up again: the controls are the player's once more. */
@@ -305,8 +312,8 @@ export class Play {
     const me = this.me
     if (me && kind === 'storm') this.bolt(me.x + 5, this.grid.floorUnder(me.x + 5, me.z - 2, HEIGHT), me.z - 2)
   }
-  private sound(name: Sound, x: number, y: number, z: number) {
-    if (this.me) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z))
+  private sound(name: Sound, x: number, y: number, z: number, k?: number) {
+    if (this.me) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k)
   }
 
   private word(className: string, text = '') {
@@ -657,6 +664,9 @@ export class Play {
     const went = Math.hypot(me.x - was.x, me.z - was.z)
     if (this.errand) this.errand.stuckS = went < WALK_V * dt * 0.2 ? this.errand.stuckS + dt : 0
     if (isMoving) me.stride += dt * 11
+    const white = this.stage.sky.white.value
+    // (Against a wall, the feet are still.)
+    if (!isStill) this.ears.walked(me, went > WALK_V * dt * 0.1, !me.isGrounded, me.vy, this.grid, white)
 
     if (now - this.sentAt > SEND_EVERY_MS && (isMoving || this.wasMoving || !me.isGrounded || me.on)) {
       this.sentAt = now
@@ -676,6 +686,7 @@ export class Play {
     // Everyone and everything else.
     const near = 1 - Math.exp(-dt * 12)
     for (const p of this.players.values()) {
+      const fromY = p.y
       Object.assign(p, { x: toward(p.x, p.tx, near), y: toward(p.y, p.ty, near), z: toward(p.z, p.tz, near), facing: turnTo(p.facing, p.tf, near) })
       if (Math.hypot(p.tx - p.x, p.tz - p.z) > 6) Object.assign(p, { x: p.tx, y: p.ty, z: p.tz })
       if (p.isMoving) p.stride += dt * 11
@@ -684,6 +695,7 @@ export class Play {
       const isUp = this.grid.floorUnder(p.x, p.z, p.y + 0.1) < p.y - 0.15 && Math.abs(p.ty - p.y) > 0.06
       p.leap = toward(p.leap ?? 0, isUp ? 1 : 0, 1 - Math.exp(-dt * LEAP_K))
       this.stage.stride(p.model, p.stride, p.isMoving ? 1 : 0, p.leap)
+      if (!p.isDown) this.ears.walked(p, p.isMoving, isUp, (p.y - fromY) / dt, this.grid, white)
       p.redS = Math.max(0, p.redS - dt)
       this.stage.redden(p.model, p.redS > 0)
       p.model.visible = !p.isDown
@@ -741,8 +753,9 @@ export class Play {
     const point = this.press ?? this.hover
     if (this.tapped && now > this.tapped.until && !this.errand) this.tapped = null
     this.stage.frame(isStill ? null : point ? this.framed(point, this.press?.hand ?? this.hand) : this.tapped && { ...this.tapped.frame, cell: undefined })
-    const { rain } = this.stage.sky.now
-    if (Math.abs(rain - this.rained) > 0.02 || (rain < 0.01 && this.rained)) this.hears.rained((this.rained = rain < 0.01 ? 0 : rain))
+    const { rain, snow, storm, wind } = this.stage.sky.now
+    const machines = [...this.tablets.values()].flatMap((t) => t.machine ?? [])
+    this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), { day: this.day(), rain, snow, storm, white, windV: wind.length() })
 
     // The camera follows them, evenly.
     const eye = 1 - Math.exp(-dt * 9)
