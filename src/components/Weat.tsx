@@ -1,5 +1,5 @@
-import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpDoubleIcon, Backpack01Icon, FavouriteIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { type CSSProperties, type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUpDoubleIcon, Backpack01Icon, FavouriteIcon, FlashIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -38,12 +38,13 @@ import { causeText, type Fallen, type Opened, Play, type Shown } from '@/weat/pl
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { loadSounds, playSound, setAround } from '@/weat/sound'
+import { STAMINA_MAX } from '@/weat/stamina'
 import { PLACE, SOURCE, WEATHER_KEYS, WEATHERS } from '@/weat/weather'
 
 // Weat's screen: the world (weat/play.ts), full screen, and the controls over it. A finger or the mouse on the world
 // itself uses what is in hand, one of the hotbar's nine; the stick, or the keyboard, walks.
 
-const PAD: PadLayout = { stick: { ...STICK_DEFAULTS, ways: 8 }, buttons: ['jump'], buttonLayout: 'row', leastHoldMs: LEAST_HOLD_MS }
+const PAD: PadLayout = { stick: { ...STICK_DEFAULTS, ways: 8, runPx: 48 }, buttons: ['jump'], buttonLayout: 'row', leastHoldMs: LEAST_HOLD_MS }
 /** Where a thumb calls the stick up: shares of the screen, from its lower left. */
 const ZONE_UPRIGHT = { w: 0.42, h: 0.28 }
 const ZONE_SIDEWAYS = { w: 0.32, h: 0.62 }
@@ -83,6 +84,7 @@ export default function Weat() {
   const red = useRef<HTMLDivElement>(null)
   const dark = useRef<HTMLDivElement>(null)
   const heart = useRef<HTMLSpanElement>(null)
+  const stamina = useRef<HTMLDivElement>(null)
   const [play, setPlay] = useState<Play | null>(null)
   const [shown, setShown] = useState<Shown>({ own: { bag: {}, bombs: 0, health: 100, heldBy: null }, isUp: true, isReady: false, count: 1, held: false, weather: null })
   const [slots, setSlots] = useState(loadHotbar)
@@ -119,6 +121,13 @@ export default function Weat() {
           const deep = Math.min(1, 0.45 + damage / 90)
           red.current?.animate([{ opacity: deep }, { opacity: deep * 0.8, offset: 0.2 }, { opacity: 0 }], { duration: HURT_MS, easing: 'ease-out' })
           heart.current?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: BEAT_MS, easing: 'ease-out' })
+        },
+        // (Many times a second: written to the bar itself.)
+        stamina: ({ left, isTired }) => {
+          const share = `${(left / STAMINA_MAX) * 100}`
+          stamina.current?.style.setProperty('--left', `${share}%`)
+          stamina.current?.toggleAttribute('data-tired', isTired)
+          stamina.current?.setAttribute('aria-valuenow', `${Math.round(+share)}`)
         },
         fell: (f) => {
           setFallen(f)
@@ -176,6 +185,7 @@ export default function Weat() {
   const onHold = useCallback<PadHold>(
     (action, isDown) => {
       if (action === 'jump') return isDown ? play?.jump() : undefined
+      if (action === 'run') return play?.setRun(isDown)
       if (!(action in WAY)) return
       const way = action as Way
       if (isDown) ways.current.add(way)
@@ -252,7 +262,15 @@ export default function Weat() {
         <span ref={name} className={cn('pointer-events-none absolute rounded-full bg-slate-950/60 px-2.5 py-1 text-[13px] leading-4 font-medium whitespace-nowrap text-white opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
           {itemName(hand)}
         </span>
-        <Meter label="生命" icon={FavouriteIcon} iconRef={heart} share={shown.own.health / HEALTH_MAX} />
+        <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
+          <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / HEALTH_MAX}>
+            <div className={cn(FILL, 'bg-red-100 transition-[width] delay-300 duration-500 ease-out')} />
+            <div className={cn(FILL, 'bg-red-500 transition-[width] duration-150 ease-out')} />
+          </Meter>
+          <Meter label="体力" icon={FlashIcon} barRef={stamina} className="text-amber-300">
+            <div className={cn(FILL, 'bg-amber-400 group-data-tired:bg-amber-400/45')} />
+          </Meter>
+        </div>
         <Hotbar
           {...{ slots, at, own: shown.own, pictureOf, className }}
           isNumbered={!pad.isShown}
@@ -439,6 +457,7 @@ export default function Weat() {
 
 const KEYS = [
   ['行走', 'W A S D 或方向键'],
+  ['疾跑', '按住 Shift'],
   ['跳跃', '空格'],
   ['选取道具', '1 至 9'],
   ['使用道具', '鼠标左键'],
@@ -448,23 +467,26 @@ const KEYS = [
 ] as const
 const TOUCHES = [
   ['行走', '左下角摇杆'],
+  ['疾跑', '摇杆推到边缘'],
   ['选取道具', '点按道具栏'],
   ['使用道具', '点按或按住画面'],
   ['缩放', '双指张开或捏合'],
   ['代码碑', '点按'],
 ] as const
 
-/** How much is left of something (`share`, 0 to 1), as a bar. What is lost stays pale for a moment, then goes. */
-function Meter({ label, icon, iconRef, share }: { label: string; icon: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; share: number }) {
-  const width = `${Math.max(0, Math.min(1, share)) * 100}%`
+/** A meter's bar, as wide as the meter's `--left`. */
+const FILL = 'absolute inset-y-0 left-0 w-(--left) rounded-full'
+
+/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill. One that changes with every picture is written to by `barRef`. */
+function Meter({ label, icon, iconRef, barRef, className, share = 1, children }: { label: string; icon: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className: string; share?: number; children: ReactNode }) {
+  const percent = Math.max(0, Math.min(1, share)) * 100
   return (
-    <div className="flex items-center gap-1.5 rounded-full bg-slate-950/60 p-1 pr-1.5 text-red-400">
+    <div className={cn('flex flex-1 items-center gap-1.5 rounded-full bg-slate-950/60 p-1 pr-1.5', className)}>
       <span ref={iconRef}>
         <HugeiconsIcon icon={icon} className="size-3.5 [&_path]:fill-current" />
       </span>
-      <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} className="relative h-2 flex-1 overflow-hidden rounded-full bg-white/15">
-        <div className="absolute inset-y-0 left-0 rounded-full bg-red-100 transition-[width] delay-300 duration-500 ease-out" style={{ width }} />
-        <div className="absolute inset-y-0 left-0 rounded-full bg-red-500 transition-[width] duration-150 ease-out" style={{ width }} />
+      <div ref={barRef} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className="group relative h-2 flex-1 overflow-hidden rounded-full bg-white/15" style={{ '--left': `${percent}%` } as CSSProperties}>
+        {children}
       </div>
     </div>
   )

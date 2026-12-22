@@ -17,7 +17,8 @@ import { canReach } from '@/weat/reach'
 import { Sandbox } from '@/weat/sandbox'
 import { EXAMPLES, type View } from '@/weat/script'
 import { CUTS, WAYS } from '@/weat/sound'
-import { walk, type Walker } from '@/weat/walk'
+import { canRun, rested, spend, STAMINA_MAX } from '@/weat/stamina'
+import { RUN_K, walk, WALK_V, type Walker } from '@/weat/walk'
 import { sampleOf, weatherFrom } from '@/weat/weather'
 
 let sandbox: Sandbox
@@ -412,6 +413,20 @@ describe('what players do', () => {
     expect(p.x).toBe(48)
   })
 
+  test('a player who runs is not put back', () => {
+    const w = make()
+    const p = put(w, 'a', 47.5, 50.5)
+    w.grid.cells.fill(0)
+    let x = 20
+    p.x = x
+    for (let i = 0; i < 80; i++) {
+      w.tick(0.1)
+      x += WALK_V * RUN_K * 0.1
+      w.hear('a', { t: 'me', x, y: p.y, z: 50.5, facing: 0, isMoving: true })
+      expect(p.x).toBe(x)
+    }
+  })
+
   test('is kept, and comes back the same', () => {
     const w = make()
     put(w, 'a', 47.5, 50.5)
@@ -679,5 +694,25 @@ describe('what is heard', () => {
     expect(sounds).toEqual(['leg'])
     walker.goingS = 0
     expect(now({}, [walker]).wheels).toBe(0)
+  })
+})
+
+describe('stamina', () => {
+  const after = (s: ReturnType<typeof rested>, isRunning: boolean, seconds: number) => {
+    for (let i = 0; i < seconds * 50; i++) spend(s, isRunning, 0.02)
+    return s
+  }
+  test('running uses it up, and rest brings it all back', () => {
+    const s = rested()
+    expect(after(s, true, 2).left).toBeCloseTo(60)
+    expect(canRun(s)).toBe(true)
+    expect(after(s, true, 4).left).toBe(0)
+    expect(canRun(s)).toBe(false)
+    expect(after(s, false, 10)).toEqual({ left: STAMINA_MAX, isTired: false })
+  })
+  test('run out, one runs again only once some is back', () => {
+    const s = after(rested(), true, 6)
+    expect(canRun(after(s, false, 1))).toBe(false)
+    expect(canRun(after(s, false, 1))).toBe(true)
   })
 })

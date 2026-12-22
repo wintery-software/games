@@ -27,7 +27,7 @@ import type { Forms } from '@/components/GameBase'
 import { GlassButton, GlassCard, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem } from '@/components/kit'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
-import { type ButtonAction, type PadHold, type PadLayout, type PadClock, type PadStyle, type Stick, type Way, pacedHold, WAYS, waysOf } from '@/shared/pad'
+import { type ButtonAction, type PadHold, type PadLayout, type PadClock, type PadStyle, type Stick, type Way, isRunAt, pacedHold, WAYS, waysOf } from '@/shared/pad'
 
 // The pad a game is played with on a phone (shared/pad.ts): a stick under the left thumb and a round button
 // for each of the game's actions under the right, each holding its action for as long as it is pressed. Any
@@ -54,6 +54,8 @@ export const PAD_BUTTONS: Record<ButtonAction, { label: string; icon: IconSvgEle
 
 /** The width of the ways' square: the stick's round, or the four arrows' cross (px). */
 const WAYS_D = 136
+/** Past the arrows' outer edges a thumb runs, in a game one runs in: on them it would each time. */
+const ARROWS_RUN_PX = WAYS_D / 2
 /** The arrows' cross: each arrow round, 40 px, 8 px clear of the next. */
 const ARROW_D = 40
 const ARROW_AT: Record<Way, { left: number; top: number }> = {
@@ -187,6 +189,8 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
   const ring = useRef<HTMLDivElement>(null)
   const held = useRef<Way[]>([])
   const [shown, setShown] = useState<Way[]>([])
+  const isRunning = useRef(false)
+  const [isRunShown, setIsRunShown] = useState(false)
   const from = useRef<{ id: number; x: number; y: number } | null>(null)
   const holdNow = useRef(onHold)
   holdNow.current = onHold
@@ -196,6 +200,12 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
     for (const w of next) if (!held.current.includes(w)) holdNow.current(w, true)
     held.current = next
     setShown(next)
+  }
+  const run = (is: boolean) => {
+    if (is === isRunning.current) return
+    isRunning.current = is
+    setIsRunShown(is)
+    holdNow.current('run', is)
   }
   const place = (x: number, y: number) => {
     const d = Math.hypot(x, y)
@@ -208,11 +218,13 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
     const y = e.clientY - f.y
     place(x, y)
     hold(waysOf(x, y, stick, held.current))
+    run(isRunAt(Math.hypot(x, y), stick.runPx && (style === 'stick' ? stick.runPx : ARROWS_RUN_PX), isRunning.current))
   }
   const end = () => {
     from.current = null
     if (ring.current) ring.current.style.transform = ''
     place(0, 0)
+    run(false)
     hold([])
   }
   // Whatever is held is let go when the ways go, or change their look.
@@ -260,7 +272,7 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
         )}
       {style === 'stick' ? (
         <div ref={ring} className="pointer-events-none absolute inset-0 grid place-items-center">
-          <GlassCard className="absolute inset-0 rounded-full" />
+          <GlassCard className={`absolute inset-0 rounded-full ${isRunShown ? 'ring-2 ring-sky-300 dark:ring-sky-300' : ''}`} />
           <div ref={knob} className={`relative size-14 rounded-full ${shown.length ? 'bg-sky-200 dark:bg-sky-300' : 'bg-white/75'}`} />
         </div>
       ) : (
