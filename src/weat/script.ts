@@ -6,6 +6,7 @@
 // world (game.ts) checks every ask, whatever the code is.
 
 import { MATERIALS, PARTS } from './kinds'
+import { WEATHERS, type WeatherKind } from './weather'
 
 /** Something a script's eye sees, or `me.owner`. */
 export type Seen = { kind: 'player' | 'sheep' | 'machine'; id: string; name: string; x: number; y: number; z: number }
@@ -15,6 +16,7 @@ export type View = {
   /** The world's clock (s), and whether it is night. */
   time: number
   isNight: boolean
+  weather: WeatherKind
   tablet: { x: number; y: number; z: number }
   owner: { kind: 'player'; id: string; name: string }
   /** What it has built, null before it stands. */
@@ -50,7 +52,7 @@ const say = (o) => send(JSON.stringify(o))
 const SIDES = { front: 0, right: 1, back: 2, left: 3 }
 const sideOf = (f) => typeof f === 'number' ? ((f % 4) + 4) % 4 | 0 : SIDES[f] ?? 0
 const span = (r, name) => { if (typeof r === 'number') return [r, r]; if (Array.isArray(r) && r.length === 2 && r.every(Number.isFinite)) return r[0] <= r[1] ? r : [r[1], r[0]]; throw new TypeError(name + ' 应为一个数或 [起, 止]') }
-let view = { time: 0, isNight: false, body: null, near: [], events: [], owner: {}, tablet: { x: 0, y: 0, z: 0 } }
+let view = { time: 0, isNight: false, weather: 'clear', body: null, near: [], events: [], owner: {}, tablet: { x: 0, y: 0, z: 0 } }
 let pieces = [], isFirst = true
 const built = new Set()
 const put = (kind, x, y, z, o = {}) => { if (![x, y, z].every(Number.isFinite)) throw new TypeError('位置应为三个数：左右、上下、前后'); if (pieces.length >= 400) throw new RangeError('搭得太多了'); pieces.push([String(kind), o.shape ?? 'block', sideOf(o.facing), Math.round(x), Math.round(y), Math.round(z)]) }
@@ -85,7 +87,7 @@ globalThis.me = Object.freeze(Object.defineProperties({
   distance: (a) => distance(a), walk: (to) => say({ do: 'walk', to: typeof to === 'string' ? to : pointOf(to) }), flyTo: (to) => say({ do: 'fly', to: pointOf(to) }), stop: () => say({ do: 'stop' }),
 }, { position: { get: here, enumerable: true }, tablet: { get: () => ({ ...view.tablet }), enumerable: true }, owner: { get: () => view.owner, enumerable: true }, energy: { get: () => view.body?.energy ?? 0, enumerable: true }, eye: part('eye', eye), horn: part('horn', horn), cannon: part('cannon', cannon), claw: part('claw', claw) }))
 globalThis.rule = Object.freeze({ gravity: (v) => say({ do: 'rule', name: 'gravity', value: +v }), speed: (v) => say({ do: 'rule', name: 'speed', value: +v }) })
-globalThis.world = Object.freeze({ get time() { return view.time }, get isNight() { return view.isNight } })
+globalThis.world = Object.freeze({ get time() { return view.time }, get isNight() { return view.isNight }, get weather() { return view.weather } })
 globalThis.every = (s, f) => { if (!(s > 0)) throw new TypeError('every 的第一个参数是秒数'); if (timers.length >= 20) throw new RangeError('every 太多了'); timers.push({ s, f: need(f, 'every'), at: 0 }) }
 globalThis.on = (name, f) => { if (hears.length >= 20) throw new RangeError('on 太多了'); hears.push({ name, f: need(f, 'on') }) }
 const show = (v) => typeof v === 'string' ? v : v instanceof Error ? v.message : (() => { try { return JSON.stringify(v) ?? String(v) } catch { return String(v) } })()
@@ -198,9 +200,10 @@ me.cannon.fire(目标)：耗 15 能量，间隔 1.5 秒
 me.claw.grab(羊或玩家)　me.claw.drop()　me.claw.holding　me.claw.dig(位置)　me.claw.place(材料, 位置)：伸手 4 格以内
 目标是看见的东西，或 { x, y, z }；看见的东西有 kind、id、name、x、y、z。
 
-三、规则和时间
+三、规则、时间和天气
 rule.gravity(0.1 到 3)　rule.speed(0.3 到 3)：改写代码碑周围 8 格内的重力和走路速度
-every(秒, 函数)　on('hit' | 'night' | 'day', 函数)　world.time　world.isNight　distance(a, b)　log(...)
+every(秒, 函数)　on('hit' | 'night' | 'day' | 'weather', 函数)　world.time　world.isNight　distance(a, b)　log(...)
+world.weather（与现实天气一致）：${Object.entries(WEATHERS).map(([k, name]) => `'${k}' ${name}`).join('、')}；天气变化时触发 on('weather', 函数)
 
 例子：
 ${EXAMPLES.drone.code}

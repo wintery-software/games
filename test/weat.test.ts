@@ -14,6 +14,7 @@ import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { EXAMPLES, type View } from '@/weat/script'
 import { walk, type Walker } from '@/weat/walk'
+import { sampleOf, weatherFrom } from '@/weat/weather'
 
 let sandbox: Sandbox
 beforeAll(async () => {
@@ -41,7 +42,7 @@ function put(w: World, id: string, x: number, z: number) {
   Object.assign(p, { x, z, y: w.grid.floorUnder(x, z, HEIGHT) })
   return p
 }
-const view: View = { time: 0, isNight: false, tablet: { x: 0, y: 0, z: 0 }, owner: { kind: 'player', id: 'a', name: '甲' }, body: null, near: [], events: [] }
+const view: View = { time: 0, isNight: false, weather: 'clear', tablet: { x: 0, y: 0, z: 0 }, owner: { kind: 'player', id: 'a', name: '甲' }, body: null, near: [], events: [] }
 
 describe('the land', () => {
   test('is the same every time, dry at the birthplace, with its stones and sheep', () => {
@@ -279,6 +280,37 @@ describe('what players do', () => {
   })
   test('night comes, and day', () => {
     expect([10, 300, 500, 550].map(isNight)).toEqual([false, false, true, false])
+  })
+})
+
+describe('the weather', () => {
+  const answer = { current: { time: '2026-12-22T22:30', temperature_2m: 5.7, weather_code: 3, cloud_cover: 100, wind_speed_10m: 2.2, wind_direction_10m: 270, visibility: 14800, snow_depth: 0 } }
+  const of = (more: object) => weatherFrom({ current: { ...answer.current, ...more } })!
+  test('is what the forecast says', () => {
+    expect(of({})).toEqual({ kind: 'overcast', temperature: 6, cloud: 1, fall: 0, fog: 0, white: 0, wind: [2.2, 0] })
+    expect(of({ weather_code: 61, cloud_cover: 20 })).toMatchObject({ kind: 'rain', cloud: 0.75 })
+    expect(of({ weather_code: 75 })).toMatchObject({ kind: 'snow', fall: 1, white: 1 })
+    expect(of({ weather_code: 0, snow_depth: 0.05 })).toMatchObject({ kind: 'clear', white: 1 })
+    expect(of({ weather_code: 45, visibility: 200 })).toMatchObject({ kind: 'fog', fog: 1 })
+    expect(of({ wind_direction_10m: 0, wind_speed_10m: 90 }).wind).toEqual([0, 18])
+  })
+  test('is left as it was by an answer that is none', () => {
+    for (const bad of [null, 'x', {}, { current: {} }, { error: true, reason: 'x' }, { current: { ...answer.current, weather_code: 1234 } }]) expect(weatherFrom(bad)).toBeNull()
+  })
+  test('is told to all, to who comes, and to the code; lightning only in a storm', () => {
+    const w = make()
+    const p = put(w, 'a', 48, 60)
+    w.setWeather(sampleOf('rain'))
+    expect(w.hello(p).weather.kind).toBe('rain')
+    const rain = run(w, 30).news
+    expect(rain.filter((n) => n.t === 'weather')).toHaveLength(1)
+    expect(rain.some((n) => n.t === 'bolt')).toBe(false)
+    w.setWeather(sampleOf('storm'))
+    expect(run(w, 60).news.filter((n) => n.t === 'bolt').length).toBeGreaterThan(2)
+    const r = sandbox.start('weather', `log(world.weather); on('weather', () => log('now ' + world.weather))`, view)
+    expect(r.asks).toEqual([{ do: 'log', text: 'clear' }])
+    expect(sandbox.step('weather', { ...view, weather: 'snow', events: [{ name: 'weather' }] }).asks).toEqual([{ do: 'log', text: 'now snow' }])
+    sandbox.end('weather')
   })
 })
 

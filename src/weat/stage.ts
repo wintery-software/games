@@ -13,6 +13,7 @@ import { chunkOf, CHUNKS, HEIGHT, SIZE, WATER_Y, type Grid } from './grid'
 import { kindOf, type Kind, type Shape } from './kinds'
 import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, personModels, pieceModel, sheepModel } from './model'
 import { boundsOf, type Piece } from './machine'
+import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { makeTiles } from './tiles'
 
 /** How large the world is drawn: CSS pixels to a unit, on a computer and on a phone. */
@@ -37,6 +38,7 @@ export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 export class Stage {
   readonly scene = new T.Scene()
   readonly effects: Effects
+  readonly sky = new Sky(RIGHT)
   private gl: T.WebGLRenderer
   private camera = new T.OrthographicCamera(-1, 1, 1, -1, NEAR, FAR)
   private target: T.WebGLRenderTarget
@@ -44,7 +46,7 @@ export class Stage {
   private quad = new T.Scene()
   private quadCamera = new T.OrthographicCamera()
   private sun = new T.DirectionalLight('#ffe9c4', 3.4)
-  private sky = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
+  private air = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
   private lamps = Array.from({ length: LAMPS }, () => new T.PointLight('#ffab4f', 0, 9, 1.6))
   private landMaterial: T.MeshLambertMaterial
   private material: T.MeshLambertMaterial
@@ -53,7 +55,11 @@ export class Stage {
   private chunks: ({ land: T.Mesh; things: T.Mesh; lamps: T.Vector3[] } | null)[] = []
   private stale = new Set<number>()
   private water: T.Mesh<T.PlaneGeometry, T.MeshPhongMaterial>
-  private mark = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1.03, 1.03, 1.03)), new T.LineBasicMaterial({ color: '#e0f2fe' }))
+  private mark = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1.03, 1, 1.03).translate(0, 0.025, 0)), new T.LineBasicMaterial({ color: '#e0f2fe' }))
+  private markMaterials = { here: this.mark.material, far: new T.LineBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.35 }), no: new T.LineBasicMaterial({ color: '#f87171' }) }
+  /** What is about to be put down, seen through. */
+  private ghost: { cell: number; mesh: T.Mesh } | null = null
+  private ghostMaterial: T.MeshLambertMaterial
   private sheepGeometry = sheepModel()
   private bombGeometry = bombModel()
   private legGeometry: T.BufferGeometry
@@ -79,6 +85,7 @@ export class Stage {
     const tiles = makeTiles()
     this.landMaterial = this.glowing(new T.MeshLambertMaterial({ map: tiles.color, normalMap: tiles.relief, normalScale: new T.Vector2(0.9, 0.9), vertexColors: true }), 'sampledDiffuseColor.a', 'sampledDiffuseColor.rgb')
     this.material = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb')
+    this.ghostMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.75 }), 'vColor.a', 'vColor.rgb')
     this.landMaterial.shadowSide = this.material.shadowSide = T.FrontSide
     this.legGeometry = this.geometryOf(legModel)
     this.bladesGeometry = this.geometryOf(bladesModel)
@@ -97,19 +104,20 @@ export class Stage {
     this.water.position.set(SIZE / 2, WATER_Y, SIZE / 2)
     this.water.receiveShadow = true
     this.mark.visible = false
-    this.scene.add(this.sun, this.sun.target, this.sky, ...this.lamps, this.water, this.mark, this.effects.group)
+    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, this.water, this.mark, this.effects.group, this.sky.group)
 
     this.target = new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
-    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, px: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false })
+    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
     this.all()
   }
 
-  /** A material that gives off its own colour where its alpha is under 1. */
+  /** A material that gives off its own colour where its alpha is under 1, and that snow lies on. */
   private glowing(m: T.MeshLambertMaterial, alpha: string, color: string) {
     m.onBeforeCompile = (s) => {
-      s.uniforms.glow = this.glow
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float glow;').replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
+      Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover })
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow;\n${SNOW_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
     }
     m.customProgramCacheKey = () => alpha
     return m
@@ -135,9 +143,11 @@ export class Stage {
   }
   private all() {
     for (let c = 0; c < CHUNKS * CHUNKS; c++) this.stale.add(c)
+    this.sky.setGrid(this.grid)
   }
   /** A cell changed: its square, and any other whose sides it opens or hides, are drawn again. */
   touch(x: number, z: number) {
+    this.sky.column(this.grid, x, z)
     for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + dx >= 0 && z + dz >= 0 && x + dx < SIZE && z + dz < SIZE) this.stale.add(chunkOf(x + dx, z + dz))
   }
   /** Draws the squares that have changed, the nearest first, no more than `most` now. */
@@ -261,10 +271,23 @@ export class Stage {
     for (const s of this.shade.children) s.matrix.copy((s.userData.of as T.Mesh).matrixWorld)
   }
 
-  /** The cell pointed at, framed. */
-  frame(at: { x: number; y: number; z: number } | null) {
+  /** A cell framed: the one to be dug, or the one something is about to be put in (`cell`: what), shown there. */
+  frame(at: { x: number; y: number; z: number; look: 'here' | 'far' | 'no'; cell?: number } | null) {
     this.mark.visible = !!at
-    if (at) this.mark.position.set(at.x + 0.5, at.y + 0.5, at.z + 0.5)
+    if (at) this.mark.position.set(at.x + 0.5, at.y + 0.5, at.z + 0.5), (this.mark.material = this.markMaterials[at.look])
+    const cell = at?.cell
+    if (this.ghost && this.ghost.cell !== cell) {
+      this.scene.remove(this.ghost.mesh)
+      this.ghost.mesh.geometry.dispose()
+      this.ghost = null
+    }
+    if (!at || !cell) return
+    if (!this.ghost) {
+      const mesh = new T.Mesh(this.geometryOf((b) => buildCell(b, cell, 0, 0, 0)), this.ghostMaterial)
+      this.scene.add(mesh)
+      this.ghost = { cell, mesh }
+    }
+    this.ghost.mesh.position.set(at.x, at.y, at.z)
   }
 
   // ── The picture ──
@@ -303,9 +326,17 @@ export class Stage {
     const mix = (a: string, b: string) => new T.Color(a).lerp(new T.Color(b), day)
     this.sun.color = mix('#9db2ff', '#ffe9c4')
     this.sun.intensity = 1.05 + 2.35 * day
-    this.sky.color = mix('#6f86d2', '#b9d2f2')
-    this.sky.groundColor = mix('#34385c', '#b09a72')
-    this.sky.intensity = 1 + 0.5 * day
+    this.air.color = mix('#6f86d2', '#b9d2f2')
+    this.air.groundColor = mix('#34385c', '#b09a72')
+    this.air.intensity = 1 + 0.5 * day
+    // Clouds before the sun: less of its light, more of the grey sky's.
+    const { cloud, rain, snow, storm } = this.sky.now
+    const dull = cloud * cloud
+    this.sun.intensity *= 1 - dull * (0.42 + 0.18 * day) - 0.16 * Math.max(rain, storm) * day
+    this.sun.color.lerp(mix('#9fb0dc', '#e8edf3'), dull * 0.8)
+    this.air.color.lerp(mix('#7484b4', '#c5cfda'), dull * 0.7)
+    this.air.intensity *= 1 + 0.12 * dull * day - 0.34 * storm + 0.1 * snow
+    ;(this.post.uniforms.fogColor.value as T.Color).copy(mix('#1d2740', '#aebfcb').multiplyScalar(1 - 0.45 * Math.max(rain, storm)))
     this.glow.value = 1.7 - 0.85 * day
     // The nearest lamps give their light; the rest only glow.
     const near = this.chunks.flatMap((c) => c?.lamps ?? []).map((p) => ({ p, far: p.distanceToSquared(this.look) })).sort((a, b) => a.far - b.far)
@@ -321,6 +352,8 @@ export class Stage {
     this.renew(this.chunks.length < CHUNKS * CHUNKS ? 6 : 2)
     this.light(day)
     this.effects.move(dt)
+    const half = { w: this.camera.right, h: this.camera.top }
+    this.sky.move(dt, this.look, half, this.unit, day)
     this.shake = Math.max(0, this.shake - dt * 1.6)
     const s = this.shake * this.shake * 0.5
     const at = this.look.clone().addScaledVector(RIGHT, (Math.random() - 0.5) * s).addScaledVector(UP, (Math.random() - 0.5) * s)
@@ -335,6 +368,12 @@ export class Stage {
     const over = this.scale / this.dpr
     this.canvas.style.transform = `translate(${rest(U - u) - over}px, ${-rest(V - v) - over}px)`
     this.shine(at)
+    const fog = this.post.uniforms
+    fog.fog.value = this.sky.now.fog
+    fog.eye.value.copy(this.camera.position)
+    fog.across.value.copy(RIGHT).multiplyScalar(half.w)
+    fog.up.value.copy(UP).multiplyScalar(half.h)
+    fog.drift.value.addScaledVector(this.sky.now.wind, -dt * 0.25)
     const wave = this.water.material.normalMap!
     wave.offset.x += dt * 0.012
     wave.offset.y += dt * 0.007
@@ -410,6 +449,7 @@ export class Stage {
   }
 
   end() {
+    this.sky.end()
     this.scene.traverse((o) => {
       if (o instanceof T.Mesh || o instanceof T.LineSegments) o.geometry.dispose()
     })
@@ -437,13 +477,17 @@ function waves() {
   return t
 }
 
-/** The small picture, finished: an ink line where a thing stands well in front of what is behind it, and few colours, dithered between. */
-const POST = `varying vec2 u;uniform sampler2D t,z;uniform vec2 px;
+/** The small picture, finished: fog, thickest low on the land and drifting with the wind; an ink line where a thing stands well in front of what is behind it, and few colours, dithered between. */
+const POST = `varying vec2 u;uniform sampler2D t,z;uniform vec2 px,drift;uniform float fog;uniform vec3 fogColor,eye,across,up;
+float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
 const mat3 A=mat3(.4122,.2119,.0883,.5363,.6807,.2817,.0514,.1074,.6300),B=mat3(.2105,1.978,.0259,.7936,-2.4286,.7828,-.0041,.4506,-.8087);
 float d(vec2 o){return texture2D(z,u+o*px).r*${(FAR - NEAR).toFixed(1)};}
 float bayer(vec2 p){ivec2 i=ivec2(mod(p,4.));int m[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);return (float(m[i.y*4+i.x])+.5)/16.-.5;}
 void main(){vec3 c=texture2D(t,u).rgb;c=c/(1.+max(0.,max(c.r,max(c.g,c.b))-1.));
 float here=d(vec2(0.)),far=max(max(d(vec2(1.,0.)),d(vec2(-1.,0.))),d(vec2(0.,1.)));if(far-here>.8)c*=.5;
+if(fog>.01){vec2 s=u*2.-1.;vec3 w=eye+across*s.x+up*s.y-vec3(${TO_CAMERA.toArray().map((v) => v.toFixed(6)).join()})*(here+${NEAR.toFixed(1)});
+vec2 q=w.xz+drift;float k=n(q*.11)*.6+n(q*.27+7.)*.3+n(q*.6)*.1;c=mix(c,fogColor,clamp(fog*(.1+exp(-max(0.,w.y-6.5)*.2)*(smoothstep(.2,.8,k)*.75)),0.,.7));}
 vec3 l=B*pow(max(A*c,0.),vec3(1./3.));float b=bayer(gl_FragCoord.xy);l.yz*=1.08;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;
 vec3 m=mat3(1.,1.,1.,.3963,-.1056,-.0894,.2158,-.0639,-1.2915)*l;m=m*m*m;
 c=mat3(4.0767,-1.2685,-.0042,-3.3077,2.6098,-.7034,.2309,-.3413,1.7076)*m;gl_FragColor=vec4(clamp(c,0.,1.),1.);

@@ -5,7 +5,7 @@
 // There is no owning anything: whoever stands near may dig, blow up, or take over whatever is there.
 
 import { isNight, OPEN_REACH, REACH, RULE_R } from './day'
-import { CHUNK, chunkOf, CHUNKS, Grid, HEIGHT, indexOf, isInside, WATER_Y } from './grid'
+import { CHUNK, chunkOf, CHUNKS, Grid, HEIGHT, indexOf, isInside, SIZE, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, kindOf, lackOf, toughOf, type Bag } from './kinds'
 import { BIRTHPLACE, makeLand } from './land'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
@@ -13,6 +13,7 @@ import type { Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } fro
 import type { Turn } from './sandbox'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
 import { PLAYER_H, PLAYER_R, WALK_V } from './walk'
+import { FAIR, type Weather } from './weather'
 
 export const HEALTH_MAX = 100
 export const BOMBS_MAX = 6
@@ -45,6 +46,9 @@ const BODIES_EACH_MAX = 3
 const TABLETS_MAX = 60
 const ERRORS_MAX = 5
 const LOG_MAX = 30
+/** In a storm, the least and the most time from one lightning to the next (s), and how far from a player it comes down. */
+const BOLT_S = [6, 20]
+const BOLT_R = 26
 
 /** What a player comes with. */
 const KIT: Bag = { dirt: 20, wood: 80, stone: 40, brick: 40, straw: 30, glass: 12, iron: 50, steel: 6, alloy: 2, crystal: 8, sand: 6 }
@@ -71,6 +75,7 @@ const isFiniteAll = (...v: unknown[]) => v.every((x) => typeof x === 'number' &&
 
 export class World {
   time = 60
+  weather: Weather = FAIR
   grid: Grid
   players = new Map<string, Here>()
   sheep: Sheep[] = []
@@ -84,6 +89,7 @@ export class World {
   private dirty = new Set<string>()
   private scriptAt = 0
   private wasNight = false
+  private boltAt = 0
   private ids = 1
 
   constructor(
@@ -221,6 +227,7 @@ export class World {
       you: this.infoOf(p),
       own: this.ownOf(p),
       time: this.time,
+      weather: this.weather,
       players: [...this.players.values()].filter((q) => q !== p).map(this.infoOf),
       tablets: [...this.tablets.values()].map(this.tabletInfo),
       sheep: this.sheep.filter((s) => !s.backAt).map((s) => [s.id, round(s.x), round(s.y), round(s.z), round(s.facing)]),
@@ -593,6 +600,7 @@ export class World {
     return {
       time: round(this.time),
       isNight: isNight(this.time),
+      weather: this.weather.kind,
       tablet: { x: t.x + 0.5, y: t.y, z: t.z + 0.5 },
       owner: { kind: 'player', id: t.ownerId, name: t.owner },
       body: b && { x: round(b.x + 0.5), y: round(b.y), z: round(b.z + 0.5), energy: Math.floor(b.energy), parts: parts as Record<string, number>, holding: this.seen(b.holding) },
@@ -871,7 +879,21 @@ export class World {
     this.dirty.add('sheep')
   }
 
-  // ── Time ──
+  // ── Time and weather ──
+
+  setWeather(weather: Weather) {
+    if (weather.kind !== this.weather.kind) for (const t of this.tablets.values()) t.heard.push({ name: 'weather' })
+    this.weather = weather
+    this.news.push({ t: 'weather', weather })
+  }
+  /** Lightning, now and then in a storm, near someone. (It is seen and heard, and harms nothing.) */
+  private storm() {
+    if (this.weather.kind !== 'storm' || this.time < this.boltAt || !this.players.size) return
+    this.boltAt = this.time + BOLT_S[0] + this.rnd() * (BOLT_S[1] - BOLT_S[0])
+    const p = [...this.players.values()][Math.floor(this.rnd() * this.players.size)]
+    const [x, z] = [p.x, p.z].map((v) => Math.min(SIZE - 1, Math.max(1, v + (this.rnd() - 0.5) * 2 * BOLT_R)))
+    this.news.push({ t: 'bolt', x: round(x), y: round(this.grid.floorUnder(x, z, HEIGHT)), z: round(z) })
+  }
 
   tick(dt: number) {
     this.time += dt
@@ -880,6 +902,7 @@ export class World {
       this.wasNight = night
       for (const t of this.tablets.values()) t.heard.push({ name: night ? 'night' : 'day' })
     }
+    this.storm()
     for (const p of this.players.values()) {
       const speed = Math.max(1, ...[...this.tablets.values()].filter((t) => t.speed !== 1 && Math.hypot(t.x - p.x, t.z - p.z) < RULE_R + 2).map((t) => t.speed))
       // (More than their legs' own: what they stand on may carry them.)
