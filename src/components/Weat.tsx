@@ -390,7 +390,7 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
         </GlassDialogDescription>
       </div>
       <div className="flex flex-wrap items-end gap-2">
-        <GlassSelect label="" className="min-w-40 flex-1 [&_[data-slot=select-trigger]]:h-12" placeholder="示例" options={EXAMPLE_OPTIONS} value={example as string} onValueChange={(v) => void (v && write(EXAMPLES[v as Example].code))} />
+        <GlassSelect label="" className="min-w-28 flex-1 [&_[data-slot=select-trigger]]:h-12" placeholder="示例" options={EXAMPLE_OPTIONS} value={example as string} onValueChange={(v) => void (v && write(EXAMPLES[v as Example].code))} />
         <GlassButton
           size="lg"
           onClick={() =>
