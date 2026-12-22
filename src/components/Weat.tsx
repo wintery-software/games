@@ -1,4 +1,4 @@
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpDoubleIcon, Backpack01Icon, BombIcon, FavouriteIcon, PickaxeIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
@@ -43,6 +43,12 @@ const ZONE_UPRIGHT = { w: 0.42, h: 0.28 }
 const ZONE_SIDEWAYS = { w: 0.32, h: 0.62 }
 /** The stick lies over the world: seen through. */
 const SEEN_THROUGH = '[&_[data-slot=card]]:bg-slate-950/40'
+/** How long the red of a blow takes to go, the heart to beat at it, and the picture to come back after a fall (ms). */
+const HURT_MS = 700
+const BEAT_MS = 380
+const DAWN_MS = 600
+const LOW_HEALTH = 30
+const EDGES = 'bg-[radial-gradient(ellipse_at_center,transparent_52%,rgb(185_28_28/0.75)_100%)]'
 const ROUND = 'w-12 !px-0'
 const WAY: Record<Way, [number, number]> = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] }
 /** How much nearer or farther a turn of the wheel is, to a pixel of it; a line of it (px), as some browsers count; and the most one turn counts for (px). */
@@ -63,6 +69,9 @@ export default function Weat() {
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const words = useRef<HTMLDivElement>(null)
+  const red = useRef<HTMLDivElement>(null)
+  const dark = useRef<HTMLDivElement>(null)
+  const heart = useRef<HTMLSpanElement>(null)
   const [play, setPlay] = useState<Play | null>(null)
   const [shown, setShown] = useState<Shown>({ own: { bag: {}, bombs: 0, health: 100, heldBy: null }, isUp: true, isReady: false, count: 1, held: false, weather: null })
   const [tool, setTool] = useState<Tool>('dig')
@@ -91,6 +100,13 @@ export default function Weat() {
           if (settingsNow().effects) playSound(name, far)
         },
         rained: setRained,
+        hurt: (damage) => {
+          const deep = Math.min(1, 0.45 + damage / 90)
+          red.current?.animate([{ opacity: deep }, { opacity: deep * 0.8, offset: 0.2 }, { opacity: 0 }], { duration: HURT_MS, easing: 'ease-out' })
+          heart.current?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: BEAT_MS, easing: 'ease-out' })
+        },
+        // Dark by the time they are back at the birthplace, and light again there.
+        fell: (ms) => dark.current?.animate([{ opacity: 0 }, { opacity: 0, offset: (ms * 0.5) / (ms + DAWN_MS) }, { opacity: 1, offset: ms / (ms + DAWN_MS) }, { opacity: 0 }], { duration: ms + DAWN_MS }),
       },
       areaOf(),
     )
@@ -223,7 +239,7 @@ export default function Weat() {
   const state = (isUpright: boolean) =>
     shown.isReady && (
       <GlassCard className={cn('w-fit items-center border-0 ring-0 bg-slate-950/60 text-[13px] font-medium text-white tabular-nums', isUpright ? 'flex-row gap-3 rounded-full px-3 py-1.5' : 'flex-col gap-2 rounded-2xl px-2 py-2')}>
-        <State icon={FavouriteIcon} label="生命" isUpright={isUpright}>{Math.max(0, Math.round(shown.own.health))}</State>
+        <State icon={FavouriteIcon} label="生命" isUpright={isUpright} iconRef={heart} className={shown.own.health < LOW_HEALTH ? 'text-red-400' : undefined}>{Math.max(0, Math.round(shown.own.health))}</State>
         <State icon={BombIcon} label="炸弹" isUpright={isUpright}>{shown.own.bombs}</State>
         <State icon={UserMultipleIcon} label="在线人数" isUpright={isUpright}>{shown.count}</State>
       </GlassCard>
@@ -270,7 +286,11 @@ export default function Weat() {
         onContextMenu={(e) => e.preventDefault()}
       >
         <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
+        {/* Struck: red comes in from the edges; near the end of one's health it stays. */}
+        <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && shown.own.health < LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
+        <div ref={red} className={cn('pointer-events-none absolute inset-0 opacity-0', EDGES)} />
         <div ref={words} className="pointer-events-none absolute inset-0 overflow-hidden" />
+        <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
       {pad.sidewaysStick && sideways && (
         <div ref={column} className={cn('fixed bottom-0 left-[var(--side)] pb-[max(12px,env(safe-area-inset-bottom))] pl-3', SEEN_THROUGH)}>
@@ -369,10 +389,12 @@ const TOUCHES = [
   ['代码碑', '点按'],
 ] as const
 
-function State({ icon, label, isUpright, children }: { icon: typeof BombIcon; label: string; isUpright: boolean; children: ReactNode }) {
+function State({ icon, label, isUpright, iconRef, className, children }: { icon: typeof BombIcon; label: string; isUpright: boolean; iconRef?: Ref<HTMLSpanElement>; className?: string; children: ReactNode }) {
   return (
-    <span className={cn('flex items-center', isUpright ? 'gap-1' : 'flex-col gap-0.5')} aria-label={label}>
-      <HugeiconsIcon icon={icon} className="size-4" />
+    <span className={cn('flex items-center', isUpright ? 'gap-1' : 'flex-col gap-0.5', className)} aria-label={label}>
+      <span ref={iconRef}>
+        <HugeiconsIcon icon={icon} className="size-4" />
+      </span>
       {children}
     </span>
   )

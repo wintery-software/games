@@ -360,12 +360,15 @@ export class World {
   }
 
   private hurt(p: Here, damage: number) {
+    if (damage <= 0) return
+    const at = { x: round(p.x), y: round(p.y), z: round(p.z) }
+    this.news.push({ t: 'hurt', id: p.id, ...at, damage: Math.ceil(Math.min(damage, p.health)) })
     p.health -= damage
     p.hurtAt = this.time
     this.ownNew(p)
     p.isMoved = true
     if (p.health > 0) return
-    this.news.push({ t: 'died', id: p.id })
+    this.news.push({ t: 'died', id: p.id, ...at })
     this.letGo(p.id)
     Object.assign(p, this.birthplace(), { health: HEALTH_MAX, isMoving: false })
     this.say(p.id, { t: 'back', x: p.x, y: p.y, z: p.z })

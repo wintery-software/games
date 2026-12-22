@@ -216,6 +216,24 @@ describe('what players do', () => {
     expect(p.bombs).toBe(5)
   })
 
+  test('health lost is told, by how much and where; and the fall that ends it', () => {
+    const w = make()
+    const p = put(w, 'a', 47.5, 52.5)
+    const at = { x: p.x, z: p.z }
+    w.hear('a', { t: 'bomb' })
+    const { news } = run(w, 4)
+    const hurt = news.filter((n) => n.t === 'hurt')
+    expect(hurt).toHaveLength(1)
+    expect(hurt[0]).toMatchObject({ id: 'a', ...at })
+    expect(hurt[0].damage).toBeGreaterThan(20)
+    p.health = 1
+    Object.assign(p, at)
+    w.hear('a', { t: 'bomb' })
+    const more = run(w, 4).news
+    expect(more.find((n) => n.t === 'hurt')).toMatchObject({ damage: 1 })
+    expect(more.find((n) => n.t === 'died')).toMatchObject({ id: 'a', ...at })
+  })
+
   test('a stone is taken over by whoever writes over it, its machine with it', () => {
     const w = make()
     const t = [...w.tablets.values()][0]

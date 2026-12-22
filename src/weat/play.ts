@@ -7,6 +7,7 @@ import { DAY_S, isNight, NIGHT_S, OPEN_REACH, REACH, RULE_R } from './day'
 import { FIRST_AREA, Grid, HEIGHT, isInside, SIZE, unpack } from './grid'
 import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, type Facing, type Kind, type Shape } from './kinds'
 import { Stage, TO_CAMERA, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel } from './stage'
+import { tonesOf } from './model'
 import { floorAt, isBlockedAt, PLAYER_H, PLAYER_R, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { Link } from '@/shared/online'
@@ -23,11 +24,14 @@ export type Hearing = {
   sound: (name: Sound, far: number) => void
   /** How hard it rains now, 0 to 1. */
   rained: (k: number) => void
+  /** The player is struck (how much health it took), or has fallen: back at the birthplace in so long (ms). */
+  hurt: (damage: number) => void
+  fell: (ms: number) => void
 }
-export type Sound = 'dig' | 'put' | 'blast' | 'shot' | 'thunder'
+export type Sound = 'dig' | 'put' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'fall'
 
 type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; stride: number; leap?: number; isMoving: boolean }
-type Person = Mover & { name: string; health: number; model: PersonModel; label: HTMLElement }
+type Person = Mover & { name: string; health: number; model: PersonModel; label: HTMLElement; redS: number }
 type SheepHere = Mover & { model: T.Mesh }
 type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: number; dx: number; dy: number; dz: number; far: number; pieces: NonNullable<TabletInfo['body']>['pieces']; model: MachineModel; goingS: number }
 type TabletHere = TabletInfo & { machine: Machine | null; label: HTMLElement; bubble: HTMLElement; bubbleS: number }
@@ -41,6 +45,12 @@ const PUT_EVERY_MS = 230
 const HOLD_MS = 260
 const BUBBLE_S = 4
 const STUCK_S = 0.5
+/** How long someone struck is red (s), and the number of what they lost is shown; and how long a fallen player sees where they fell. */
+const RED_S = 0.22
+const LOSS_S = 1
+const FALLEN_S = 1.3
+/** The blow is heard just after the blast that dealt it (ms). */
+const HURT_LATE_MS = 90
 /** After a finger's tap, how long the cell it did something to stays framed (ms): the finger was over it. */
 const TAPPED_MS = 900
 /** How far off thunder is for each second it is late (units; nearer than the real one, for so small a world). */
@@ -89,6 +99,10 @@ export class Play {
   private errand: { aim: Aim; tool: Tool; stuckS: number } | null = null
   private isDrawn = false
   private rained = 0
+  private redS = 0
+  /** Fallen: the picture stays where it was, for so long yet (s). */
+  private fallenS = 0
+  private losses: { x: number; y: number; z: number; s: number; word: HTMLElement }[] = []
   private seen = { x: 0, y: 0, z: 0 }
 
   constructor(
@@ -231,7 +245,11 @@ export class Play {
       const p = this.players.get(n.id)
       if (p) this.stage.remove(p.model), p.label.remove(), this.players.delete(n.id)
       this.hears.shown({ count: this.players.size + 1 })
-    } else if (n.t === 'died') {
+    } else if (n.t === 'hurt') this.hurt(n)
+    else if (n.t === 'died') {
+      this.stage.effects.fall(n.x, n.y, n.z, tonesOf(n.id))
+      this.sound('fall', n.x, n.y, n.z)
+      if (n.id === this.me?.id) (this.fallenS = FALLEN_S), (this.errand = null), (this.press = null), this.hears.fell(FALLEN_S * 1000)
       const name = n.id === this.me?.id ? '您' : this.players.get(n.id)?.name
       if (name) this.hears.said(`${name}已倒下，回到出生地`)
     } else if (n.t === 'weather') this.setWeather(n.weather, false)
@@ -243,6 +261,15 @@ export class Play {
       if (n.isHere && !s) this.addSheep(n.id, n.x, n.y, n.z, 0)
       else if (!n.isHere && s) this.stage.remove(s.model), this.sheep.delete(n.id)
     }
+  }
+  private hurt(n: Extract<News, { t: 'hurt' }>) {
+    this.stage.effects.wound(n.x, n.y, n.z, n.damage)
+    // (From over their name.)
+    this.losses.push({ x: n.x, y: n.y + 1.95, z: n.z, s: 0, word: this.word(LOSS, `-${n.damage}`) })
+    setTimeout(() => this.sound('hurt', n.x, n.y, n.z), HURT_LATE_MS)
+    const p = this.players.get(n.id)
+    if (p) p.redS = RED_S
+    else if (n.id === this.me?.id) (this.redS = RED_S), this.stage.jolt(0.2 + n.damage / 200), this.hears.hurt(n.damage)
   }
   private setWeather(weather: Weather, isNow: boolean) {
     this.stage.sky.set(weather, isNow)
@@ -271,7 +298,7 @@ export class Play {
     return e
   }
   private addPlayer(p: { id: string; name: string; x: number; y: number; z: number; facing: number; health: number }) {
-    this.players.set(p.id, { ...p, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, isMoving: false, model: this.stage.person(p.id), label: this.word(NAME, p.name) })
+    this.players.set(p.id, { ...p, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, isMoving: false, redS: 0, model: this.stage.person(p.id), label: this.word(NAME, p.name) })
   }
   private addSheep(id: string, x: number, y: number, z: number, facing: number) {
     this.sheep.set(id, { x, y, z, tx: x, ty: y, tz: z, facing, tf: facing, stride: 0, isMoving: false, model: this.stage.sheep() })
@@ -441,7 +468,7 @@ export class Play {
   /** The tool used at the finger, if its time has come. */
   private act(now: number) {
     const p = this.press
-    if (!p || !this.me || this.own.heldBy) return
+    if (!p || !this.me || this.own.heldBy || this.fallenS) return
     if (now - p.doneAt < (p.tool === 'dig' ? DIG_EVERY_MS : PUT_EVERY_MS)) return
     const aim = this.aim(p.x, p.y)
     if (!aim) return
@@ -541,7 +568,9 @@ export class Play {
       this.stage.work(m.model, m.far, m.goingS > 0, now * 0.03)
     }
 
-    const isStill = this.own.heldBy
+    this.fallenS = Math.max(0, this.fallenS - dt)
+    const isFallen = this.fallenS > 0
+    const isStill = this.own.heldBy || isFallen
     let [sx, sy] = [this.way.x, this.way.y]
     const key = (...c: string[]) => (c.some((q) => this.keys.has(q)) ? 1 : 0)
     sx += key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft')
@@ -601,7 +630,10 @@ export class Play {
       me.model.position.set(me.x, me.y - this.rise, me.z)
       me.model.rotation.y = me.facing
       this.stage.stride(me.model, me.stride, isMoving ? 1 : 0, this.leap)
-      this.stage.shadeOf(me.model, this.isHidden(me))
+      this.redS = Math.max(0, this.redS - dt)
+      this.stage.redden(me.model, this.redS > 0)
+      me.model.visible = !isFallen
+      this.stage.shadeOf(me.model, !isFallen && this.isHidden(me))
     }
 
     // Everyone and everything else.
@@ -615,6 +647,8 @@ export class Play {
       const isUp = this.grid.floorUnder(p.x, p.z, p.y + 0.1) < p.y - 0.15 && Math.abs(p.ty - p.y) > 0.06
       p.leap = toward(p.leap ?? 0, isUp ? 1 : 0, 1 - Math.exp(-dt * LEAP_K))
       this.stage.stride(p.model, p.stride, p.isMoving ? 1 : 0, p.leap)
+      p.redS = Math.max(0, p.redS - dt)
+      this.stage.redden(p.model, p.redS > 0)
       this.setWord(p.label, p.x, p.y + 1.45, p.z)
     }
     for (const s of this.sheep.values()) {
@@ -647,6 +681,15 @@ export class Play {
       this.setWord(t.bubble, (m?.x ?? t.x) + 0.5, (m?.y ?? t.y) + top, (m?.z ?? t.z) + 0.5)
     }
 
+    for (const l of [...this.losses]) {
+      l.s += dt
+      const k = l.s / LOSS_S
+      // Up fast, then slower, and gone.
+      this.setWord(l.word, l.x, l.y + 1.1 * (1 - (1 - k) ** 3), l.z)
+      l.word.style.opacity = String(Math.min(1, (1 - k) * 3))
+      if (k >= 1) l.word.remove(), this.losses.splice(this.losses.indexOf(l), 1)
+    }
+
     if (this.press) {
       if (!this.press.isHeld && now - this.press.at > HOLD_MS) this.press.isHeld = true
       if (this.press.isHeld && !(this.press.isTouch && this.press.tool === 'build')) this.act(now)
@@ -659,8 +702,8 @@ export class Play {
 
     // The camera follows them, evenly.
     const eye = 1 - Math.exp(-dt * 9)
-    if (Math.hypot(me.x - this.seen.x, me.z - this.seen.z) > 12) Object.assign(this.seen, { x: me.x, y: me.y, z: me.z })
-    this.seen = { x: toward(this.seen.x, me.x, eye), y: toward(this.seen.y, me.y, 1 - Math.exp(-dt * 5)), z: toward(this.seen.z, me.z, eye) }
+    if (!isFallen && Math.hypot(me.x - this.seen.x, me.z - this.seen.z) > 12) Object.assign(this.seen, { x: me.x, y: me.y, z: me.z })
+    if (!isFallen) this.seen = { x: toward(this.seen.x, me.x, eye), y: toward(this.seen.y, me.y, 1 - Math.exp(-dt * 5)), z: toward(this.seen.z, me.z, eye) }
     this.stage.draw(this.seen.x, this.seen.y + 0.6, this.seen.z, this.day(), dt)
     if (!this.isDrawn) {
       this.isDrawn = true
@@ -709,4 +752,6 @@ export class Play {
 }
 
 const NAME = 'rounded-full bg-slate-950/55 px-2 py-0.5 text-[12px] leading-4 text-white'
+/** What was lost, over who lost it. */
+const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-red-500 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#450a0a]'
 const BUBBLE = 'max-w-60 !whitespace-normal rounded-2xl bg-white px-3 py-1.5 text-[14px] leading-5 text-slate-900 shadow-lg w-max'

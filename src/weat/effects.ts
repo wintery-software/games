@@ -10,6 +10,7 @@ const CHIPS = 420
 const PUFFS = 220
 const LIGHTS = 2
 const G = 14
+const WOUND = ['#e5383b', '#b3202a', '#f26b6b']
 
 type Bit = { x: number; y: number; z: number; vx: number; vy: number; vz: number; size: number; age: number; life: number; floor: number; spin: number }
 type Puff = Bit & { isFire: boolean }
@@ -53,6 +54,15 @@ export class Effects {
     const kind = kindOf(cell)
     const tones = isMaterial(kind) ? TONES[kind] : kind === 'tree' || kind === 'pine' || kind === 'bush' ? ['#4b7d37', '#5e4430', '#74a346'] : kind === 'wheat' ? TONES.straw : TONES.steel
     for (let i = 0; i < n; i++) this.chip(tones[i % 3], x + (Math.random() - 0.5) * 0.8, y + Math.random() * 0.8, z + (Math.random() - 0.5) * 0.8, force, y - 0.4)
+  }
+  /** Someone struck: red bits off them, more for more health lost. */
+  wound(x: number, y: number, z: number, damage: number) {
+    for (let i = 0; i < 5 + damage * 0.22; i++) this.chip(WOUND[i % 3], x + (Math.random() - 0.5) * 0.3, y + 0.5 + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.3, 2.2, y)
+  }
+  /** Someone fallen: they come apart, in what they wore (`tones`), and dust. */
+  fall(x: number, y: number, z: number, tones: string[]) {
+    for (let i = 0; i < 46; i++) this.chip(i % 5 ? tones[i % tones.length] : WOUND[i % 3], x + (Math.random() - 0.5) * 0.35, y + 0.1 + Math.random() * 1, z + (Math.random() - 0.5) * 0.35, 2.6, y)
+    for (let i = 0; i < 9; i++) this.puff(false, x, y + 0.4, z, 1.5, 0.2, 0.9)
   }
   private chip(color: string, x: number, y: number, z: number, force: number, floor: number) {
     const i = this.nextBit
