@@ -35,6 +35,8 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   '/admin/': { title: '管理后台 · Games', name: '管理后台', parent: '/settings/', color: '#040303' },
   // On the dev server only (CardRoomMenu.tsx).
   '/cards/gandengyan/manager/': { title: '卡牌管理器 · Games', name: '卡牌管理器', parent: '/cards/', color: '#040303' },
+  // The world everyone shares (weat/). (Its bar holds the player's state in the middle instead.)
+  '/weat/': { title: 'Weat · Games', parent: '/', game: true, color: '#0f1720' },
   // The Flash games (flash/games.json), and the series' menus they are in.
   ...Object.fromEntries(FLASH_SERIES.map((s) => [seriesHrefOf(s), { title: `${s.name} · Games`, name: s.name, parent: '/flash/', isMenu: true, color: '#040303' }])),
   ...Object.fromEntries(FLASH_GAMES.map((g) => [hrefOf(g), { title: `${g.name} · Games`, name: g.name, parent: parentOf(g), game: true, canPlaySignedOut: true, color: '#000000' }])),

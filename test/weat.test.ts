@@ -4,7 +4,8 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { HEALTH_MAX, isNight, World, type Kept } from '@/weat/game'
+import { isNight } from '@/weat/day'
+import { HEALTH_MAX, World, type Kept } from '@/weat/game'
 import { HEIGHT, indexOf, pack, SIZE, unpack, WATER_Y } from '@/weat/grid'
 import { cellOf, kindOf } from '@/weat/kinds'
 import { makeLand } from '@/weat/land'

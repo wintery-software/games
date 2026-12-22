@@ -24,6 +24,7 @@ export const ROOMS = [
   { id: 'cards', name: '棋牌', words: ['卡牌', '纸牌', '扑克', '牌', 'cards', 'card', 'poker'] },
   { id: 'puzzles', name: '解谜', words: ['益智', '谜题', 'puzzle', 'puzzles'] },
   { id: 'flash', name: 'Flash', words: ['小游戏', 'swf'] },
+  { id: 'world', name: '开放世界', words: ['沙盒', 'open world', 'sandbox'] },
 ] as const
 
 export type RoomId = (typeof ROOMS)[number]['id']
@@ -62,6 +63,7 @@ export const LISTINGS: Listing[] = [
   { href: '/puzzles/anycube/random/', name: '随机世界线', note: ANYCUBE.name, room: 'puzzles', art: 'puzzles', aliases: ['random', '随机', '种子', 'seed'], tags: ['益智', '3D', '单人'] },
   { href: '/puzzles/anycube/mirage/', name: MIRAGE.name, room: 'puzzles', art: 'anycube', aliases: ['Mirage', ...ANYCUBE_WORDS], tags: ['益智', '3D', '单人', '关卡'], isLocked: () => !isAllPassed(ANYCUBE) },
   { href: '/puzzles/anycube/workshop/', name: '创意工坊', note: ANYCUBE.name, room: 'puzzles', art: 'anycube', aliases: ['workshop', '工坊', '关卡编辑器', '编辑器', 'editor'], tags: ['益智', '3D', '关卡', '玩家关卡'] },
+  { href: '/weat/', name: 'Weat', room: 'world', art: 'weat', aliases: ['weat.io', '开放世界', '共享世界'], tags: ['在线', '联机', '多人', '建造', '沙盒', '编程', '代码', '像素', '3D', 'online'] },
   // A game of a series says so (where its name does not), and is found by the series' name too; the series' own
   // menus are found as well.
   ...FLASH_GAMES.map((g): Listing => {

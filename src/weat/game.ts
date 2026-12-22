@@ -4,6 +4,7 @@
 //
 // There is no owning anything: whoever stands near may dig, blow up, or take over whatever is there.
 
+import { isNight, OPEN_REACH, REACH, RULE_R } from './day'
 import { CHUNK, chunkOf, CHUNKS, Grid, HEIGHT, indexOf, isInside, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, kindOf, lackOf, toughOf, type Bag } from './kinds'
 import { BIRTHPLACE, makeLand } from './land'
@@ -13,14 +14,6 @@ import type { Turn } from './sandbox'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
 import { PLAYER_H, PLAYER_R, WALK_V } from './walk'
 
-/** A day and its night (s). */
-export const DAY_S = 540
-const NIGHT_S = 180
-export const isNight = (time: number) => time % DAY_S > DAY_S - NIGHT_S
-
-/** How far a player reaches (from their middle), and how near they come to a code stone to open it. */
-export const REACH = 6.5
-export const OPEN_REACH = 8
 export const HEALTH_MAX = 100
 export const BOMBS_MAX = 6
 const BOMB_S = 7
@@ -48,8 +41,6 @@ const SAY_EVERY_S = 0.8
 export const SAY_MAX = 60
 const CLAW_REACH = 3.6
 const EYE_REACH = 30
-/** How far a code stone's rules reach. */
-export const RULE_R = 8
 const BODIES_EACH_MAX = 3
 const TABLETS_MAX = 60
 const ERRORS_MAX = 5

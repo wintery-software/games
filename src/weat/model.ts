@@ -107,6 +107,11 @@ export class Builder {
     this.stack.pop()
   }
 
+  /** All of another's shapes, as they stand. */
+  add(b: Builder) {
+    for (const [mine, theirs] of [[this.at, b.at], [this.normal, b.normal], [this.color, b.color]]) for (let i = 0; i < theirs.length; i++) mine.push(theirs[i])
+  }
+
   geometry() {
     const g = new T.BufferGeometry()
     g.setAttribute('position', new T.BufferAttribute(new Float32Array(this.at), 3))

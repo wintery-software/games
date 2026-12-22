@@ -58,8 +58,11 @@ export class Grid {
     return isCube(this.get(x, y, z))
   }
 
-  /** The first cell a ray meets within `reach`, and the side it came in by. */
-  hit(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, reach: number): { x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number } | null {
+  /**
+   * The first cell a ray meets within `reach`, and the side it came in by. `tall`: for an empty cell, the height of the
+   * thing under it that stands up into it (a tree), if any.
+   */
+  hit(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, reach: number, tall?: (x: number, y: number, z: number) => number | undefined): { x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number } | null {
     const o = [ox, oy, oz]
     const d = [dx, dy, dz]
     const at = o.map(Math.floor)
@@ -81,6 +84,9 @@ export class Grid {
           if (inY > at[1] + h) n.fill(0), (n[1] = 1)
           return { x: at[0], y: at[1], z: at[2], nx: n[0], ny: n[1], nz: n[2], far: t }
         }
+      } else {
+        const y = tall?.(at[0], at[1], at[2])
+        if (y !== undefined) return { x: at[0], y, z: at[2], nx: 0, ny: 1, nz: 0, far: t }
       }
       side = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : next[1] < next[2] ? 1 : 2
       t = next[side]

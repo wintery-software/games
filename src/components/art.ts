@@ -4,9 +4,9 @@
 
 import { GAMES, SERIES } from '@/flash/games'
 
-export type Art = 'eight-ball' | 'duo' | 'cards' | 'blackjack' | 'doudizhu' | 'gandengyan' | 'gandengyan-classic' | 'puzzles' | 'anycube' | 'flash' | `flash/${string}`
+export type Art = 'eight-ball' | 'duo' | 'cards' | 'blackjack' | 'doudizhu' | 'gandengyan' | 'gandengyan-classic' | 'puzzles' | 'anycube' | 'weat' | 'flash' | `flash/${string}`
 
-const ARTS: Art[] = ['eight-ball', 'duo', 'cards', 'blackjack', 'doudizhu', 'gandengyan', 'gandengyan-classic', 'puzzles', 'anycube', 'flash', ...[...GAMES, ...SERIES].map((g) => `flash/${g.id}` as const)]
+const ARTS: Art[] = ['eight-ball', 'duo', 'cards', 'blackjack', 'doudizhu', 'gandengyan', 'gandengyan-classic', 'puzzles', 'anycube', 'weat', 'flash', ...[...GAMES, ...SERIES].map((g) => `flash/${g.id}` as const)]
 
 export const artSrc = (art: Art) => `/icons/games/${art}.png`
 
