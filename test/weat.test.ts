@@ -4,8 +4,8 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { isNight, THROW_REACH } from '@/weat/day'
-import { HEALTH_MAX, World, type Kept } from '@/weat/game'
+import { HEALTH_MAX, isNight, THROW_REACH } from '@/weat/day'
+import { World, type Kept } from '@/weat/game'
 import { Grid, HEIGHT, indexOf, pack, SIZE, unpack, WATER_Y } from '@/weat/grid'
 import { Ears, groundAt, stuffOf, waterNear, type Around } from '@/weat/hear'
 import { HOTBAR_DEFAULT, HOTBAR_SLOTS, itemName, keyOf, placeItem, readHotbar, type Item } from '@/weat/hotbar'

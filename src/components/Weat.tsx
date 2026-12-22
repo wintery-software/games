@@ -29,6 +29,7 @@ import { notify, useReconnecting } from '@/components/status'
 import { settingsNow, useSettings } from '@/components/useSettings'
 import type { DevConfig } from '@/shared/tunable'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
+import { HEALTH_MAX } from '@/weat/day'
 import { FIRST_AREA } from '@/weat/grid'
 import { type Item, itemName, keepHotbar, keyOf, loadHotbar, placeItem } from '@/weat/hotbar'
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
@@ -247,10 +248,11 @@ export default function Weat() {
   /** The hotbar at the foot; held sideways, in two columns, the bag its last cell. */
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
-      <div ref={hotbar} className="relative">
+      <div ref={hotbar} className="relative flex flex-col gap-1.5">
         <span ref={name} className={cn('pointer-events-none absolute rounded-full bg-slate-950/60 px-2.5 py-1 text-[13px] leading-4 font-medium whitespace-nowrap text-white opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
           {itemName(hand)}
         </span>
+        <Meter label="生命" icon={FavouriteIcon} iconRef={heart} share={shown.own.health / HEALTH_MAX} />
         <Hotbar
           {...{ slots, at, own: shown.own, pictureOf, className }}
           isNumbered={!pad.isShown}
@@ -268,7 +270,6 @@ export default function Weat() {
   const state = (isUpright: boolean) =>
     shown.isReady && (
       <GlassCard className={cn('w-fit items-center border-0 ring-0 bg-slate-950/60 text-[13px] font-medium text-white tabular-nums', isUpright ? 'flex-row gap-3 rounded-full px-3 py-1.5' : 'flex-col gap-2 rounded-2xl px-2 py-2')}>
-        <State icon={FavouriteIcon} label="生命" isUpright={isUpright} iconRef={heart} className={shown.own.health < LOW_HEALTH ? 'text-red-400' : undefined}>{Math.max(0, Math.round(shown.own.health))}</State>
         <State icon={UserMultipleIcon} label="在线人数" isUpright={isUpright}>{shown.count}</State>
       </GlassCard>
     )
@@ -282,7 +283,7 @@ export default function Weat() {
       bottomLeft={pad.bottomLeft && { ...pad.bottomLeft, upright: <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> }}
       bottom={{
         upright: (
-          <div className="flex items-center gap-2">
+          <div className="flex items-end gap-2">
             {bar(isNarrow ? 'w-[calc(100vw-1.5rem)]' : 'w-108')}
             {!isNarrow && bagButton}
           </div>
@@ -453,12 +454,26 @@ const TOUCHES = [
   ['代码碑', '点按'],
 ] as const
 
-function State({ icon, label, isUpright, iconRef, className, children }: { icon: typeof FavouriteIcon; label: string; isUpright: boolean; iconRef?: Ref<HTMLSpanElement>; className?: string; children: ReactNode }) {
+/** How much is left of something (`share`, 0 to 1), as a bar. What is lost stays pale for a moment, then goes. */
+function Meter({ label, icon, iconRef, share }: { label: string; icon: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; share: number }) {
+  const width = `${Math.max(0, Math.min(1, share)) * 100}%`
   return (
-    <span className={cn('flex items-center', isUpright ? 'gap-1' : 'flex-col gap-0.5', className)} aria-label={label}>
+    <div className="flex items-center gap-1.5 rounded-full bg-slate-950/60 p-1 pr-1.5 text-red-400">
       <span ref={iconRef}>
-        <HugeiconsIcon icon={icon} className="size-4" />
+        <HugeiconsIcon icon={icon} className="size-3.5 [&_path]:fill-current" />
       </span>
+      <div role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)} className="relative h-2 flex-1 overflow-hidden rounded-full bg-white/15">
+        <div className="absolute inset-y-0 left-0 rounded-full bg-red-100 transition-[width] delay-300 duration-500 ease-out" style={{ width }} />
+        <div className="absolute inset-y-0 left-0 rounded-full bg-red-500 transition-[width] duration-150 ease-out" style={{ width }} />
+      </div>
+    </div>
+  )
+}
+
+function State({ icon, label, isUpright, children }: { icon: typeof FavouriteIcon; label: string; isUpright: boolean; children: ReactNode }) {
+  return (
+    <span className={cn('flex items-center', isUpright ? 'gap-1' : 'flex-col gap-0.5')} aria-label={label}>
+      <HugeiconsIcon icon={icon} className="size-4" />
       {children}
     </span>
   )

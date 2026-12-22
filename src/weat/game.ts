@@ -4,7 +4,7 @@
 //
 // There is no owning anything: whoever stands near may dig, blow up, or take over whatever is there.
 
-import { isNight, OPEN_REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
+import { HEALTH_MAX, isNight, OPEN_REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
 import { CHUNK, chunkOf, CHUNKS, Grid, HEIGHT, indexOf, isInside, SIZE, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, kindOf, lackOf, toughOf, type Bag } from './kinds'
 import { BIRTHPLACE, makeLand } from './land'
@@ -16,7 +16,6 @@ import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, typ
 import { PLAYER_H, PLAYER_R, WALK_V } from './walk'
 import { FAIR, type Weather } from './weather'
 
-export const HEALTH_MAX = 100
 export const BOMBS_MAX = 6
 const BOMB_S = 7
 const FUSE_S = 2.2
