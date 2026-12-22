@@ -107,6 +107,8 @@ export default function ConsoleMenu({
   // More than three tiles do not fit a phone held upright with the picked one's name beside it: there the
   // others are smaller and closer, and the name is only the large one below.
   const isCrowded = entries.length > 3;
+  // More than four do not fit it even so: the others share the width the picked one (smaller too) leaves them.
+  const isPacked = entries.length > 4;
   const open = (href: string, from: HTMLElement | null) => {
     if (launch(href, from)) setLeaving(true);
   };
@@ -130,8 +132,8 @@ export default function ConsoleMenu({
 
       <nav
         aria-label="游戏"
-        className={`${PAD} rise mt-[clamp(12px,3vh,40px)] flex shrink-0 items-center ${isCrowded ? "gap-3 sm:gap-4" : "gap-4"} landscape-phone:mt-2`}
-        style={d(60)}
+        className={`${PAD} rise mt-[clamp(12px,3vh,40px)] flex shrink-0 items-center ${isPacked ? "gap-1.5 sm:gap-4" : isCrowded ? "gap-3 sm:gap-4" : "gap-4"} landscape-phone:mt-2`}
+        style={{ ...d(60), "--tile": `min(60px, calc((100vw - 40px - 80px) / ${entries.length - 1} - 14px))` } as CSSProperties}
       >
         {entries.map((g, i) => {
           const on = i === selected;
@@ -161,7 +163,7 @@ export default function ConsoleMenu({
                 {/* Its size changes at once: glass that changes size takes a new picture of the film behind it
                   on every frame, which a phone cannot keep up with (a stutter on each pick). */}
                 <GlassCard
-                  className={`rounded-[22px] p-[6px] ${on ? "size-[88px] sm:size-[104px] landscape-phone:size-[80px]" : `${isCrowded ? "size-[60px]" : "size-[68px]"} sm:size-[80px] landscape-phone:size-[64px]`}`}
+                  className={`rounded-[22px] p-[6px] ${on ? `${isPacked ? "size-[72px]" : "size-[88px]"} sm:size-[104px] landscape-phone:size-[80px]` : `${isPacked ? "size-(--tile)" : isCrowded ? "size-[60px]" : "size-[68px]"} sm:size-[80px] landscape-phone:size-[64px]`}`}
                 >
                   <span
                     data-icon
