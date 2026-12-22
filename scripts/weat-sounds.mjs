@@ -1,0 +1,188 @@
+#!/usr/bin/env node
+// Weat's sounds, cut from free recordings (all CC0) into public/sounds/weat: the short ones in one file,
+// sounds.mp3, with where each lies in it (s) in src/weat/sounds.json; and the loops, a file each.
+//
+//   node scripts/weat-sounds.mjs <folder>
+//
+// The folder holds the recordings, each pack unpacked in a folder of its own:
+//   steps/     "Fantozzi's Footsteps (Grass/Sand & Stone)", https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
+//   sfx/       "100 CC0 SFX", https://opengameart.org/content/100-cc0-sfx
+//   sfx2/      "100 CC0 SFX #2", https://opengameart.org/content/100-cc0-sfx-2
+//   material/  "100 CC0 metal and wood SFX", https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+//   water/     "40 CC0 water / splash / slime SFX", https://opengameart.org/content/40-cc0-water-splash-slime-sfx
+//   mud/       "25 CC0 mud SFX", https://opengameart.org/content/25-cc0-mud-sfx
+//   fuse/      "Simple Fuse Sound", https://opengameart.org/content/simple-fuse-sound
+//   bsb/       BigSoundBank's, by number: https://bigsoundbank.com/UPLOAD/mp3/<number>.mp3
+// Each is softened above 5 kHz, starts on its sound, fades out, and is as loud as the others.
+
+import { spawnSync } from 'node:child_process'
+import { readdirSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+
+const from = process.argv[2]
+if (!from) throw new Error('node scripts/weat-sounds.mjs <folder of recordings>')
+const OUT = new URL('../public/sounds/weat/', import.meta.url).pathname
+const JSON_OUT = new URL('../src/weat/sounds.json', import.meta.url).pathname
+const RATE = 44100
+/** Between two in the one file (s): some decoders put a little of their own before it. */
+const GAP_S = 0.15
+/** The loudest 50 ms of a short sound, and the whole of a loop (root mean square). */
+const LOUD = 0.2
+const LOOP_LOUD = 0.1
+
+/** `pack/name`, or `pack/name@from-to` (s) for a part of it, or `pack/name*rate` to play it slower. */
+const many = (pack, ...names) => names.map((n) => `${pack}/${n}`)
+const CLIPS = {
+  'step-plant': many('bsb', '1253@2.75-3.4', '1253@3.84-4.4', '1253@4.77-5.35', '1253@5.7-6.35', '1253@10.62-11.2', '1253@14.52-15.15'),
+  'step-snow': many('bsb', '2890@0.3-0.8', '2890@2.64-3.2', '2890@3.88-4.4', '2890@5.04-5.6', '2890@6.24-6.8', '2890@7.41-7.95'),
+  'step-earth': many('steps', 'Fantozzi-SandL1*.85', 'Fantozzi-SandL3*.85', 'Fantozzi-SandR1*.85', 'Fantozzi-SandR3*.85'),
+  'step-sand': many('steps', 'Fantozzi-SandL1', 'Fantozzi-SandL2', 'Fantozzi-SandL3', 'Fantozzi-SandR1', 'Fantozzi-SandR2', 'Fantozzi-SandR3'),
+  'step-stone': many('steps', 'Fantozzi-StoneL1', 'Fantozzi-StoneL2', 'Fantozzi-StoneL3', 'Fantozzi-StoneR1', 'Fantozzi-StoneR2', 'Fantozzi-StoneR3'),
+  'step-wood': many('sfx2', 'sfx100v2_footstep_wood_01', 'sfx100v2_footstep_wood_02', 'sfx100v2_footstep_wood_03', 'sfx100v2_footstep_wood_04'),
+  'step-metal': [...many('material', 'metal_hit_03*.9', 'metal_sheet_05*.8'), ...many('sfx', 'metal_03', 'metal_01')],
+  'step-glass': many('steps', 'Fantozzi-StoneL1*1.15', 'Fantozzi-StoneR1*1.15', 'Fantozzi-StoneR2*1.15'),
+  'step-water': [...many('water', 'splash_13', 'splash_14', 'splash_11'), ...many('sfx', 'splash_01', 'splash_02')],
+  splash: many('water', 'splash_04', 'splash_08', 'splash_03'),
+
+  'hit-plant': many('bsb', '1254@0.05-0.5', '1253@20.35-20.9'),
+  'hit-earth': many('mud', 'mud_06', 'mud_10', 'mud_25', 'mud_24'),
+  'hit-sand': many('steps', 'Fantozzi-SandR2*.8', 'Fantozzi-SandL2*.8'),
+  'hit-stone': many('sfx2', 'sfx100v2_stones_01*.8', 'sfx100v2_stones_02*.8', 'sfx100v2_stones_03*.8'),
+  'hit-wood': many('material', 'wood_hammer_01', 'wood_hammer_02', 'wood_hit_05', 'wood_hit_03'),
+  'hit-metal': [...many('material', 'metal_hit_01', 'metal_sheet_05', 'metal_hit_03'), ...many('sfx', 'metal_03')],
+  'hit-glass': many('sfx', 'glass_02'),
+
+  'break-plant': many('bsb', '1254@0.05-0.6', '1253@11.4-12.1'),
+  'break-earth': many('mud', 'mud_08', 'mud_12', 'mud_05', 'mud_13'),
+  'break-sand': many('steps', 'Fantozzi-SandL1*.7', 'Fantozzi-SandR1*.7'),
+  'break-wood': many('material', 'wood_breaking_01', 'wood_falling_02', 'wood_falling_04'),
+  'break-metal': [...many('material', 'metal_slam_01'), ...many('sfx', 'metal_09', 'metal_10')],
+  'break-glass': many('sfx2', 'sfx100v2_glass_02', 'sfx100v2_glass_03'),
+
+  'put-plant': many('bsb', '1253@3.84-4.4', '1253@13.66-14.3'),
+  'put-earth': many('mud', 'mud_11', 'mud_24*.85', 'mud_25*.85'),
+  'put-sand': many('steps', 'Fantozzi-SandR3*.75', 'Fantozzi-SandL2*.75'),
+  'put-wood': [...many('material', 'wood_hit_09', 'wood_hit_08'), ...many('sfx2', 'sfx100v2_wood_hit_01', 'sfx100v2_wood_hit_02')],
+  'put-metal': many('sfx', 'metal_01', 'metal_07', 'metal_05'),
+  'put-glass': many('sfx2', 'sfx100v2_glass_01*.85'),
+
+  leg: [...many('material', 'metal_slam_01*.8'), ...many('sfx', 'metal_12*.9')],
+  sheep: many('bsb', '2343', '2346', '2348'),
+  say: many('sfx', 'plop_01', 'plop_02'),
+  start: many('sfx', 'switch_01', 'switch_02'),
+}
+/** The bomb's fuse: the one short recording, end over start, for as long as it burns. */
+const FUSE = { of: 'fuse/fuse_0', s: 2.2, overS: 0.14 }
+
+/** Each goes round: `s` of it from `at`, its end laid over its start. */
+const LOOPS = {
+  birds: { of: 'bsb/1906', at: 92, s: 40, soft: 5000 },
+  crickets: { of: 'bsb/1880', at: 100, s: 30, soft: 3600 },
+  wind: { of: 'bsb/0908', at: 5.5, s: 28, soft: 1600 },
+  water: { of: 'sfx2/sfx100v2_loop_water_02', at: 0, s: 7.4, soft: 4000 },
+  wheels: { of: 'sfx2/sfx100v2_loop_machine_01', at: 0, s: 6.2, soft: 3000 },
+  propeller: { of: 'bsb/3546', at: 8, s: 9, soft: 3000 },
+}
+const LOOP_OVER_S = 1.2
+/** More of it at each end of the file: a decoder may add its own there. */
+const LOOP_SPARE_S = 0.5
+
+function ffmpeg(args, input) {
+  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { input, maxBuffer: 1 << 30 })
+  if (r.status) throw new Error(`${args.join(' ')}\n${r.stderr}`)
+  return r.stdout
+}
+function fileOf(of) {
+  const [pack, name] = of.split('/')
+  const seen = readdirSync(join(from, pack), { recursive: true }).filter((f) => new RegExp(`(^|/)${name}\\.(ogg|mp3|wav)$`).test(f))
+  if (!seen.length) throw new Error(`no ${of}`)
+  return join(from, pack, seen[0])
+}
+function read(of, { at, s, rate = 1, soft = 5000 }) {
+  const out = ffmpeg([...(at === undefined ? [] : ['-ss', String(at), '-t', String(s)]), '-i', fileOf(of), '-af', `aresample=${RATE},asetrate=${Math.round(RATE * rate)},aresample=${RATE},highpass=f=50,lowpass=f=${soft},lowpass=f=${soft}`, '-ac', '1', '-f', 'f32le', '-'])
+  return new Float32Array(out.buffer.slice(out.byteOffset, out.byteOffset + (out.length & ~3)))
+}
+const rms = (a, i = 0, j = a.length) => {
+  let s = 0
+  for (let k = i; k < j; k++) s += a[k] ** 2
+  return Math.sqrt(s / (j - i))
+}
+/** As loud as asked, unless that would clip. */
+function scale(a, k) {
+  const most = a.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
+  const by = Math.min(k, 0.95 / most)
+  return a.map((v) => v * by)
+}
+/** Steps that swell slowly (grass, snow) start nearer their loudest, and end sooner: the foot is heard as it falls. */
+const isSwelling = (name) => name === 'step-plant' || name === 'step-snow'
+const STEP_S = 0.36
+function clip(spec, isShort) {
+  const [, of, part, rate] = spec.match(/^([^@*]+)(?:@([\d.-]+))?(?:\*([\d.]+))?$/)
+  const [at, to] = part?.split('-').map(Number) ?? []
+  const a = read(of, { at, s: to - at, rate: rate ? Number(rate) : 1 })
+  const w = Math.round(RATE * 0.01)
+  const parts = Array.from({ length: Math.floor(a.length / w) }, (_, i) => rms(a, i * w, (i + 1) * w))
+  const top = Math.max(...parts)
+  const first = Math.max(0, parts.findIndex((v) => v > top * (isShort ? 0.4 : 0.12)) * w - Math.round(RATE * 0.004))
+  const last = Math.min(a.length, isShort ? first + STEP_S * RATE : Infinity, (parts.findLastIndex((v) => v > top * 0.03) + 2) * w)
+  const cut = a.slice(first, last)
+  const [rise, fade] = [RATE * (isShort ? 0.012 : 0.004), Math.min(RATE * (isShort ? 0.16 : 0.06), cut.length / 2)]
+  for (let i = 0; i < cut.length; i++) cut[i] *= Math.min(1, i / rise, (cut.length - 1 - i) / fade)
+  let loud = 0
+  for (let i = 0; i < cut.length; i += w) loud = Math.max(loud, rms(cut, i, Math.min(cut.length, i + w * 5)))
+  return scale(cut, LOUD / loud)
+}
+/** `b` laid on from sample `at`, over what is there, one out as the other comes in. */
+function over(a, b, at) {
+  const n = a.length - at
+  const out = new Float32Array(at + b.length)
+  out.set(a)
+  for (let i = 0; i < b.length; i++) {
+    const k = i < n ? i / n : 1
+    out[at + i] = i < n ? a[at + i] * Math.cos((k * Math.PI) / 2) + b[i] * Math.sin((k * Math.PI) / 2) : b[i]
+  }
+  return out
+}
+const save = (a, file, bits) => ffmpeg(['-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', '-', '-b:a', bits, join(OUT, file)], Buffer.from(a.buffer, a.byteOffset, a.byteLength))
+
+const all = Object.entries(CLIPS).map(([name, specs]) => [name, specs.map((c) => clip(c, isSwelling(name)))])
+{
+  const one = read(FUSE.of, {})
+  let a = one
+  while (a.length < RATE * FUSE.s) a = over(a, one, a.length - Math.round(RATE * FUSE.overS))
+  a = a.slice(0, RATE * FUSE.s)
+  for (let i = 0; i < a.length; i++) a[i] *= Math.min(1, i / (RATE * 0.05), (a.length - 1 - i) / (RATE * 0.05))
+  all.push(['fuse', [scale(a, LOUD / rms(a))]])
+}
+const where = {}
+const laid = []
+let at = GAP_S
+for (const [name, clips] of all)
+  where[name] = clips.map((c) => {
+    laid.push([at, c])
+    const is = [+at.toFixed(3), +(c.length / RATE).toFixed(3)]
+    at += c.length / RATE + GAP_S
+    return is
+  })
+const sheet = new Float32Array(Math.ceil(at * RATE))
+for (const [s, c] of laid) sheet.set(c, Math.round(+s.toFixed(3) * RATE))
+save(sheet, 'sounds.mp3', '80k')
+
+const loops = {}
+for (const [name, l] of Object.entries(LOOPS)) {
+  const a = read(l.of, { at: l.at, s: l.s + LOOP_OVER_S, soft: l.soft })
+  const n = Math.round(l.s * RATE)
+  // What comes after its end is laid over its start.
+  const round = a.slice(0, n)
+  for (let i = n; i < a.length; i++) {
+    const k = (i - n) / (a.length - n)
+    round[i - n] = a[i] * Math.cos((k * Math.PI) / 2) + round[i - n] * Math.sin((k * Math.PI) / 2)
+  }
+  const spare = Math.round(LOOP_SPARE_S * RATE)
+  const out = new Float32Array(n + spare * 2)
+  for (let i = 0; i < out.length; i++) out[i] = round[(i - spare + n) % n]
+  save(scale(out, LOOP_LOUD / rms(out)), `${name}.mp3`, '56k')
+  loops[name] = [LOOP_SPARE_S, +(LOOP_SPARE_S + n / RATE).toFixed(3)]
+}
+writeFileSync(JSON_OUT, `${JSON.stringify({ clips: where, loops }, null, 1).replace(/\[\s+([\d.]+),\s+([\d.]+)\s+\]/g, '[$1, $2]')}\n`)
+console.log(`${laid.length} clips, ${at.toFixed(1)} s`)
