@@ -13,7 +13,7 @@ import type { Cause, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, 
 import { canReach } from './reach'
 import type { Turn } from './sandbox'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
-import { PLAYER_H, PLAYER_R, WALK_V } from './walk'
+import { PLAYER_H, PLAYER_R, RUN_K, WALK_V } from './walk'
 import { FAIR, type Weather } from './weather'
 
 export const BOMBS_MAX = 6
@@ -35,6 +35,8 @@ const LEG_V = 1.4
 const WHEEL_V = 2.3
 const FLY_V = 3.4
 const FALL_V = 7
+/** How far a player may have gone since they were last heard of, at most: a link that stops for a second does not put a runner back. */
+const BUDGET_MAX = 9
 const SHELL_ENERGY = 15
 const SHELL_EVERY_S = 1.5
 const SHELL_REACH = 26
@@ -937,8 +939,8 @@ export class World {
     for (const p of this.standing()) {
       p.life.s += dt
       const speed = Math.max(1, ...[...this.tablets.values()].filter((t) => t.speed !== 1 && Math.hypot(t.x - p.x, t.z - p.z) < RULE_R + 2).map((t) => t.speed))
-      // (More than their legs' own: what they stand on may carry them.)
-      p.budget = Math.min(6, p.budget + (WALK_V * speed * 1.4 + 2) * dt)
+      // (More than a run: what they stand on may carry them.)
+      p.budget = Math.min(BUDGET_MAX, p.budget + (WALK_V * RUN_K * speed * 1.1 + FLY_V) * dt)
       if (p.bombs < BOMBS_MAX && this.time - p.bombAt > BOMB_S) {
         p.bombs++
         p.bombAt = this.time

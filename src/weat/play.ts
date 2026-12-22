@@ -11,7 +11,8 @@ import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf,
 import { canReach } from './reach'
 import { Stage, TO_CAMERA, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel } from './stage'
 import { tonesOf } from './model'
-import { floorAt, isBlockedAt, PLAYER_H, PLAYER_R, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { canRun, rested, spend, type Stamina } from './stamina'
+import { floorAt, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { Link } from '@/shared/online'
 import type * as T from 'three'
@@ -29,6 +30,8 @@ export type Hearing = {
   around: (a: Around) => void
   /** The player is struck: how much health it took. */
   hurt: (damage: number) => void
+  /** The player's stamina, as it changes. */
+  stamina: (s: Stamina) => void
   /** The player has fallen, and seen it: how, and the life it ended; null as they are up again. */
   fell: (f: Fallen | null) => void
 }
@@ -64,8 +67,13 @@ const THUNDER_V = 40
 /** How fast a step up is risen to, and the pose of a jump taken (1/s). */
 const RISE_K = 14
 const LEAP_K = 18
+/** How fast the feet go, walking (rad of the stride a second); faster as one goes faster, to so many times that. */
+const STRIDE_V = 11
+const STRIDE_K_MAX = 1.6
 
 const toward = (a: number, b: number, k: number) => a + (b - a) * k
+/** How far the stride goes on in `dt` for one who went `went`. */
+const strideOf = (went: number, dt: number) => STRIDE_V * Math.min(STRIDE_K_MAX, Math.max(1, went / dt / WALK_V)) * dt
 const turnTo = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
 
 export class Play {
@@ -92,6 +100,9 @@ export class Play {
   private way = { x: 0, y: 0 }
   private keys = new Set<string>()
   private isJump = false
+  /** The stick is pushed right out. */
+  private isPushed = false
+  private stamina = rested()
   /** How far the player is still drawn under where they stand, just stepped up (they rise to it, not at once), and how much they are in the air. */
   private rise = 0
   private leap = 0
@@ -282,7 +293,7 @@ export class Play {
   }
   /** Up again: the controls are the player's once more. */
   private getUp() {
-    if (this.fallen) this.hears.fell(null)
+    if (this.fallen) this.hears.fell(null), this.hears.stamina((this.stamina = rested()))
     this.fallen = null
   }
   /** The player asks to be up again. */
@@ -362,6 +373,10 @@ export class Play {
     this.way = { x, y }
     if (x || y) this.errand = null
   }
+  /** The stick pushed right out: they run while they have the stamina. (On the keyboard, Shift.) */
+  setRun(isPushed: boolean) {
+    this.isPushed = isPushed
+  }
   jump() {
     if (this.own.heldBy) this.link.send({ t: 'free' })
     else this.isJump = true
@@ -400,6 +415,9 @@ export class Play {
       if (isDown) this.keys.add(key), (this.errand = null)
       else this.keys.delete(key)
       if (isDown) e.preventDefault()
+    } else if (key === 'ShiftLeft' || key === 'ShiftRight') {
+      if (isDown) this.keys.add(key)
+      else this.keys.delete(key)
     } else if (key === 'Space') {
       if (isDown) e.preventDefault()
       if (isDown && !e.repeat) this.jump()
@@ -664,11 +682,12 @@ export class Play {
     }
     const was = { x: me.x, y: me.y, z: me.z, vy: me.vy, onY: me.on ? (this.tablets.get(me.on)?.machine?.dy ?? 0) : 0 }
     const isMoving = !!(dx || dz)
+    const isRunning = isMoving && !isStill && (this.isPushed || !!key('ShiftLeft', 'ShiftRight')) && canRun(this.stamina)
     if (!isStill) {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed))
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1)
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
@@ -691,7 +710,9 @@ export class Play {
     this.leap = toward(this.leap, me.isGrounded || isStill ? 0 : 1, 1 - Math.exp(-dt * LEAP_K))
     const went = Math.hypot(me.x - was.x, me.z - was.z)
     if (this.errand) this.errand.stuckS = went < WALK_V * dt * 0.2 ? this.errand.stuckS + dt : 0
-    if (isMoving) me.stride += dt * 11
+    if (isMoving) me.stride += strideOf(went, dt)
+    // (Against a wall, no one runs.)
+    this.tire(isRunning && went > WALK_V * dt * 0.1, dt)
     const white = this.stage.sky.white.value
     // (Against a wall, the feet are still.)
     if (!isStill) this.ears.walked(me, went > WALK_V * dt * 0.1, !me.isGrounded, me.vy, this.grid, white)
@@ -714,10 +735,10 @@ export class Play {
     // Everyone and everything else.
     const near = 1 - Math.exp(-dt * 12)
     for (const p of this.players.values()) {
-      const fromY = p.y
+      const [fromX, fromY, fromZ] = [p.x, p.y, p.z]
       Object.assign(p, { x: toward(p.x, p.tx, near), y: toward(p.y, p.ty, near), z: toward(p.z, p.tz, near), facing: turnTo(p.facing, p.tf, near) })
       if (Math.hypot(p.tx - p.x, p.tz - p.z) > 6) Object.assign(p, { x: p.tx, y: p.ty, z: p.tz })
-      if (p.isMoving) p.stride += dt * 11
+      if (p.isMoving) p.stride += strideOf(Math.hypot(p.x - fromX, p.z - fromZ), dt)
       p.model.position.set(p.x, p.y, p.z)
       p.model.rotation.y = p.facing
       const isUp = this.grid.floorUnder(p.x, p.z, p.y + 0.1) < p.y - 0.15 && Math.abs(p.ty - p.y) > 0.06
@@ -794,6 +815,12 @@ export class Play {
       this.isDrawn = true
       dispatchEvent(new CustomEvent('scene-ready', { detail: this.canvas }))
     }
+  }
+
+  private tire(isRunning: boolean, dt: number) {
+    const was = this.stamina.left
+    spend(this.stamina, isRunning, dt)
+    if (this.stamina.left !== was) this.hears.stamina(this.stamina)
   }
 
   /** 1 by day, 0 by night, and between at dusk and dawn. */

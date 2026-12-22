@@ -7,6 +7,8 @@ export const PLAYER_R = 0.3
 export const PLAYER_H = 1.2
 /** Units a second. */
 export const WALK_V = 4.2
+/** How much faster one runs. */
+export const RUN_K = 1.5
 export const JUMP_V = 6.6
 export const GRAVITY = 18
 const SWIM_K = 0.55
