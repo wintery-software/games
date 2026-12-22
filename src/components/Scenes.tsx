@@ -11,9 +11,9 @@ import { hideAmbient } from '@/layouts/ambient'
 // and keeps its graphics for the glass over it.
 
 /** A scene a menu can have behind it: a game's own, or a Flash game (flash/<its id>) playing itself. */
-export type Scene = 'pool' | 'blackjack' | 'doudizhu' | 'anycube' | `flash/${string}`
+export type Scene = 'pool' | 'blackjack' | 'doudizhu' | 'anycube' | 'weat' | `flash/${string}`
 
-const ALL: Scene[] = ['pool', 'blackjack', 'doudizhu', 'anycube', ...GAMES.map((g) => `flash/${g.id}` as const)]
+const ALL: Scene[] = ['pool', 'blackjack', 'doudizhu', 'anycube', 'weat', ...GAMES.map((g) => `flash/${g.id}` as const)]
 
 export type SceneWish = { scene: Scene; resting: boolean } | null
 
@@ -42,6 +42,8 @@ const shapeNow = (): Shape => (matchMedia('(orientation: portrait)').matches ? '
  */
 const FILMS = 'https://media.wintery.io/films/5'
 const TAKES = 3
+/** A scene whose films are the site's own files, one take, not (yet) with the others: its path, before the shape. */
+const OWN: Partial<Record<Scene, string>> = { weat: '/scenes/weat' }
 /** The take each scene plays on this visit, one picked at random. */
 const takes = new Map<Scene, number>()
 const takeOf = (scene: Scene) => {
@@ -60,7 +62,7 @@ function SceneFilm({ scene, shape, on, onDrawn }: { scene: Scene; shape: Shape; 
   // A picture that could not be had is not shown at all (no browser's sign for a missing picture), and
   // the page goes on without it: the screen's own colour is there instead.
   const [missing, setMissing] = useState(false)
-  const name = `${FILMS}/${scene}-${shape}-${takeOf(scene)}`
+  const name = OWN[scene] ? `${OWN[scene]}-${shape}` : `${FILMS}/${scene}-${shape}-${takeOf(scene)}`
 
   useEffect(() => {
     const v = video.current!
