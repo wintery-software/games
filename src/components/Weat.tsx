@@ -341,10 +341,9 @@ function State({ icon, label, isUpright, children }: { icon: typeof BombIcon; la
 
 function Things({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section>
-      <h3 className="text-muted-foreground mb-2 text-[13px]">{title}</h3>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 landscape-phone:grid-cols-3">{children}</div>
-    </section>
+    <div role="group" aria-label={title} className="grid grid-cols-2 gap-2 sm:grid-cols-3 landscape-phone:grid-cols-3">
+      {children}
+    </div>
   )
 }
 
@@ -395,7 +394,7 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
           size="lg"
           onClick={() =>
             void navigator.clipboard.writeText(GUIDE).then(
-              () => notify('已复制，粘贴给 AI 并写明需求'),
+              () => notify('已复制'),
               () => notify('无法写入剪贴板'),
             )
           }
