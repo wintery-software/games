@@ -57,6 +57,8 @@ export class Stage {
   private lamps = Array.from({ length: LAMPS }, () => new T.PointLight('#ffab4f', 0, 9, 1.6))
   private landMaterial: T.MeshLambertMaterial
   private material: T.MeshLambertMaterial
+  /** Someone just struck. */
+  private hurtMaterial = new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 })
   private hiddenMaterial = new T.MeshBasicMaterial({ color: '#7dd3fc', depthFunc: T.GreaterDepth, depthWrite: false, transparent: true, opacity: 0.6 })
   private glow = { value: 1 }
   private chunks: ({ land: T.Mesh; things: T.Mesh; lamps: T.Vector3[] } | null)[] = []
@@ -206,6 +208,10 @@ export class Stage {
     p.userData.arms[0].rotation.x = mix(-s, -2.1)
     p.userData.arms[1].rotation.x = mix(s, -1.5)
     p.userData.body.position.y = Math.abs(Math.cos(at)) * 0.04 * k * (1 - leap)
+  }
+  /** Red all over, or as they are. */
+  redden(p: PersonModel, isHurt: boolean) {
+    for (const m of [p.userData.body, ...p.userData.legs, ...p.userData.arms]) m.material = isHurt ? this.hurtMaterial : this.material
   }
   sheep() {
     const m = this.mesh(this.sheepGeometry)

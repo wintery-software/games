@@ -434,9 +434,13 @@ const CLOTH = ['#b5443c', '#3f6ea8', '#4f8a55', '#d19a3a', '#7d559c', '#d9cbb0',
 const TROUSERS = ['#4a4038', '#3a4458', '#6a5238']
 const idHash = (id: string) => [...id].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7)
 /** A person's parts, each to swing on its own: the body, and a leg and an arm (the right ones; the left are the same). */
+export function tonesOf(id: string) {
+  const h = idHash(id)
+  return [HAIR[h % HAIR.length], CLOTH[(h >> 4) % CLOTH.length], TROUSERS[(h >> 8) % TROUSERS.length], '#e8b990']
+}
 export function personModels(id: string) {
   const h = idHash(id)
-  const [hair, cloth, trousers] = [HAIR[h % HAIR.length], CLOTH[(h >> 4) % CLOTH.length], TROUSERS[(h >> 8) % TROUSERS.length]]
+  const [hair, cloth, trousers] = tonesOf(id)
   const body = new Builder(h)
   body.box(0.34, 0.4, 0.22, cloth, 0, 0.38, 0)
   body.box(0.36, 0.06, 0.24, '#4b3424', 0, 0.44, 0)

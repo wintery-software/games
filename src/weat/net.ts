@@ -30,7 +30,9 @@ export type News =
   | { t: 'say'; id: string; text: string }
   | { t: 'came'; player: PlayerInfo }
   | { t: 'went'; id: string }
-  | { t: 'died'; id: string }
+  /** A player lost so much health, here; and, with none left, fell here. */
+  | { t: 'hurt'; id: string; x: number; y: number; z: number; damage: number }
+  | { t: 'died'; id: string; x: number; y: number; z: number }
   | { t: 'tablet'; tablet: TabletInfo }
   | { t: 'tabletGone'; id: string }
   | { t: 'sheep'; id: string; isHere: boolean; x: number; y: number; z: number }

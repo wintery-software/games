@@ -10,10 +10,12 @@ const CLIPS: Record<Sound, { file: string; gain: number }> = {
   put: { file: 'anycube/land.mp3', gain: 0.3 },
   blast: { file: 'cards/bomb.mp3', gain: 0.75 },
   shot: { file: 'anycube/impact.mp3', gain: 0.45 },
+  hurt: { file: 'cards/minion-hit.mp3', gain: 0.75 },
+  fall: { file: 'cards/minion-die.mp3', gain: 0.8 },
   thunder: { file: 'cards/vfx-lightning.mp3', gain: 0.6 },
 }
 /** How far each is heard (cells). */
-const HEARD: Record<Sound, number> = { dig: 12, put: 12, blast: 45, shot: 28, thunder: 70 }
+const HEARD: Record<Sound, number> = { dig: 12, put: 12, blast: 45, shot: 28, thunder: 70, hurt: 20, fall: 26 }
 /** The least time between two of the same (ms): a wall dug fast is not a hundred at once. */
 const APART_MS = 70
 /** Above this it is softened (Hz): no sharp highs. */
