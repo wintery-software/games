@@ -17,7 +17,7 @@ import { pack } from '../src/weat/grid'
 import type { FromWorld, ToWorld } from '../src/weat/net'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
-import { WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
+import { PLACE, WEATHER_URL, weatherFrom, type Weather } from '../src/weat/weather'
 import { send } from './table'
 
 const TICK_MS = 100
@@ -50,8 +50,9 @@ export class WeatArea extends DurableObject<object> {
       const meta = await ctx.storage.get('meta')
       Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), { meta, sheep: await ctx.storage.get('sheep') })
       this.world = new World(sandbox, kept)
-      const known = await ctx.storage.get<{ weather: Weather; at: number }>('weather')
-      if (known) (this.world.weather = known.weather), (this.weatherAt = known.at + WEATHER_EVERY_MS)
+      const known = await ctx.storage.get<{ place?: string; weather: Weather; at: number }>('weather')
+      // (Of another place: asked for anew.)
+      if (known?.place === PLACE.name) (this.world.weather = known.weather), (this.weatherAt = known.at + WEATHER_EVERY_MS)
       // Sockets of before this object was made again: they come back by themselves, to the world as it was kept.
       for (const ws of ctx.getWebSockets()) ws.close(1012, 'again')
     })
@@ -158,7 +159,7 @@ export class WeatArea extends DurableObject<object> {
       if (!weather) return console.warn('weather: no answer to use', answer.status)
       this.weatherAt = now + WEATHER_EVERY_MS
       this.world.setWeather(weather)
-      await this.ctx.storage.put('weather', { weather, at: now })
+      await this.ctx.storage.put('weather', { place: PLACE.name, weather, at: now })
     } catch (e) {
       console.warn('weather:', e)
     }

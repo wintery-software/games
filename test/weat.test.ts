@@ -294,7 +294,7 @@ describe('what players do', () => {
     test('is the doing of whoever has the machine that dropped them', () => {
       const w = make()
       const p = put(w, 'a', 47.5, 52.5)
-      const q = put(w, 'b', 49.5, 49.5)
+      const q = put(w, 'b', 49.5, 50.5)
       const ground = p.y
       q.bag = { iron: 50, stone: 9, crystal: 9 }
       w.hear('b', { t: 'put', x: 49, y: w.grid.floorUnder(49.5, 51.5, HEIGHT), z: 51, cell: cellOf('tablet') })
