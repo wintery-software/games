@@ -5,6 +5,7 @@
 import { HEIGHT, WATER_Y, type Grid } from './grid'
 import { GRASS, kindOf, type Kind } from './kinds'
 import type { Piece } from './machine'
+import { isWetAt } from './walk'
 
 /** What a thing sounds made of; and what a foot can fall on besides. */
 export type Stuff = 'plant' | 'earth' | 'sand' | 'stone' | 'wood' | 'metal' | 'glass'
@@ -44,11 +45,9 @@ const STUFF: Partial<Record<Kind, Stuff>> = {
 /** What a cell sounds made of. (Every part not named is of iron.) */
 export const stuffOf = (cell: number): Stuff => STUFF[kindOf(cell) ?? 'dirt'] ?? 'metal'
 
-const isWet = (y: number) => y < WATER_Y - 0.5
-
 /** What someone standing at `p` stands on. `white`: how much of the ground is under snow. */
 export function groundAt(grid: Grid, p: Place, white: number): Ground {
-  if (isWet(p.y)) return 'water'
+  if (isWetAt(p.y)) return 'water'
   // (Through a bush, or wheat.)
   const amid = grid.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z))
   if (amid && stuffOf(amid) === 'plant') return 'plant'
@@ -88,7 +87,7 @@ export class Ears {
   walked(w: Walking, isMoving: boolean, isUp: boolean, vy: number, grid: Grid, white: number) {
     const was = this.feet.get(w)
     // One foot falls each half of a stride; in water, every other one is heard.
-    const now = { n: Math.floor(w.stride / Math.PI), isUp, isWet: isWet(w.y), vy }
+    const now = { n: Math.floor(w.stride / Math.PI), isUp, isWet: isWetAt(w.y), vy }
     this.feet.set(w, now)
     if (!was) return
     const { x, y, z } = w
