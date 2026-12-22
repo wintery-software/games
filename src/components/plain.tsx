@@ -2,6 +2,7 @@
 // the same props (those for the glass alone are let go). components/kit.tsx draws these or the glass, as the player
 // chose; nothing else imports this file.
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { toast as sonnerToast } from 'sonner'
 import { cn } from 'cn'
@@ -400,7 +401,11 @@ export function GlassToaster({ side = 'top', align = 'center', offset, maxVisibl
   // (Under 600 px wide sonner keeps to `mobileOffset`, 16 px from the edge by default: the offset from the side it
   // stands at holds there too, so a game's toasts stay under its top bar on a phone.)
   const mobileOffset = typeof offset === 'number' ? { [side]: offset } : offset
-  return <Toaster id={toasterId} theme="dark" position={`${side}-${align}` as Any} offset={offset} mobileOffset={mobileOffset} visibleToasts={maxVisible} className={className} />
+  // At the end of the page, as the dialogs are: left in its screen, it would lie under them, whatever its z-index.
+  const [body, setBody] = useState<HTMLElement | null>(null)
+  useEffect(() => setBody(document.body), [])
+  if (!body) return null
+  return createPortal(<Toaster id={toasterId} theme="dark" position={`${side}-${align}` as Any} offset={offset} mobileOffset={mobileOffset} visibleToasts={maxVisible} className={className} />, body)
 }
 export const GlassToast = (_: Any) => null
 export const GlassToastTitle = (_: Any) => null
