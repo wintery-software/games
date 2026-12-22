@@ -7,12 +7,15 @@
 //   GET  /api/<game>/:code/ws    joins it over a WebSocket
 //   GET  /api/<game>/:code       answers { back }: whether this player should go back in
 //
+// The shared world (worker/weat.ts) has areas instead of rooms, at /api/weat/<area>/ws.
+//
 // The player is the one signed in (the cookie).
 //
 // And the reports of a problem met in a game (worker/reports.ts), and the admin screen's own requests
 // (worker/admin.ts).
 
 import { isCode, newCode } from '../src/shared/codes'
+import { FIRST_AREA } from '../src/weat/grid'
 import { handleAdmin, type AdminEnv } from './admin'
 import { handleAuth, userOf } from './auth'
 import { EightBallRoom } from './billiards'
@@ -23,8 +26,9 @@ import { changeChips, chipsChange, devChips, gandengyanClassicTable } from './se
 import { handleReports } from './reports'
 import { handleShop } from './shop'
 import { handleWorkshop } from './workshop'
+import { WeatArea } from './weat'
 
-export { EightBallRoom, BlackjackTable, DoudizhuTable, GandengyanTable }
+export { EightBallRoom, BlackjackTable, DoudizhuTable, GandengyanTable, WeatArea }
 
 interface Env extends AdminEnv {
   ASSETS: Fetcher
@@ -32,6 +36,7 @@ interface Env extends AdminEnv {
   BLACKJACK_TABLES: DurableObjectNamespace<BlackjackTable>
   DOUDIZHU_TABLES: DurableObjectNamespace<DoudizhuTable>
   GANDENGYAN_TABLES: DurableObjectNamespace<GandengyanTable>
+  WEAT_AREAS: DurableObjectNamespace<WeatArea>
   /** On a local server only (.env): where the dev panel's settings files are written (scripts/settings-server.mjs). */
   DEV_SETTINGS_SERVER?: string
 }
@@ -101,6 +106,13 @@ export default {
       if (!env.DEV_ORIGINS) return new Response('Not found', { status: 404 })
       await env.DB.prepare('UPDATE users SET claims = 0 WHERE id = ?').bind(user.id).run()
       return Response.json({ user: { ...user, claims: 0 } })
+    }
+    // The shared world's areas (weat.ts): one for now. (On a local server, others too, to try things in.)
+    const area = url.pathname.match(/^\/api\/weat\/([a-z0-9-]{1,24})\/ws$/)
+    if (area) {
+      if (area[1] !== FIRST_AREA && !env.DEV_ORIGINS) return new Response('Not found', { status: 404 })
+      if (request.headers.get('Upgrade') !== 'websocket') return new Response('Bad request', { status: 400 })
+      return env.WEAT_AREAS.getByName(area[1]).fetch(as())
     }
     const room = url.pathname.match(/^\/api\/(eight-ball|blackjack|doudizhu|gandengyan-classic|gandengyan)(?:\/([^/]+)(\/ws)?)?$/)
     if (!room) return new Response('Not found', { status: 404 })

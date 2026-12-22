@@ -1,0 +1,953 @@
+// The world as the server runs it (worker/weat.ts), with nothing of the server in it: the land, the players, the
+// sheep, the bombs, and the code stones with their machines. Everything a player or a script does comes through
+// here and is checked here. It keeps no clock of its own: `tick` moves it on.
+//
+// There is no owning anything: whoever stands near may dig, blow up, or take over whatever is there.
+
+import { CHUNK, chunkOf, CHUNKS, Grid, HEIGHT, indexOf, isInside, WATER_Y } from './grid'
+import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, kindOf, lackOf, toughOf, type Bag } from './kinds'
+import { BIRTHPLACE, makeLand } from './land'
+import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
+import type { Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
+import type { Turn } from './sandbox'
+import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
+import { PLAYER_H, PLAYER_R, WALK_V } from './walk'
+
+/** A day and its night (s). */
+export const DAY_S = 540
+const NIGHT_S = 180
+export const isNight = (time: number) => time % DAY_S > DAY_S - NIGHT_S
+
+/** How far a player reaches (from their middle), and how near they come to a code stone to open it. */
+export const REACH = 6.5
+export const OPEN_REACH = 8
+export const HEALTH_MAX = 100
+export const BOMBS_MAX = 6
+const BOMB_S = 7
+const FUSE_S = 2.2
+const BOMB_BLAST_R = 2.7
+const POWDER_BLAST_R = 3.4
+const SHELL_BLAST_R = 1.6
+const DIG_EVERY_S = 0.12
+/** How long a struck cell remembers its hits (s). */
+const HITS_KEPT_S = 4
+
+const SCRIPT_EVERY_S = 0.2
+const ENERGY_MAX = 100
+const BATTERY_ENERGY = 100
+const ENERGY_A_S = 5
+const SOLAR_ENERGY_A_S = 3
+const LEG_V = 1.4
+const WHEEL_V = 2.3
+const FLY_V = 3.4
+const FALL_V = 7
+const SHELL_ENERGY = 15
+const SHELL_EVERY_S = 1.5
+const SHELL_REACH = 26
+const SAY_EVERY_S = 0.8
+export const SAY_MAX = 60
+const CLAW_REACH = 3.6
+const EYE_REACH = 30
+/** How far a code stone's rules reach. */
+export const RULE_R = 8
+const BODIES_EACH_MAX = 3
+const TABLETS_MAX = 60
+const ERRORS_MAX = 5
+const LOG_MAX = 30
+
+/** What a player comes with. */
+const KIT: Bag = { dirt: 20, wood: 80, stone: 40, brick: 40, straw: 30, glass: 12, iron: 50, steel: 6, alloy: 2, crystal: 8, sand: 6 }
+/** Whose the first code stones are. */
+export const NOBODY = { id: 'nobody', name: '无名氏' }
+
+export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number }
+type Here = Player & { hurtAt: number; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean }
+type Sheep = { id: string; x: number; y: number; z: number; facing: number; goal: { x: number; z: number } | null; restS: number; heldBy: string | null; backAt: number; isMoved: boolean }
+type Bomb = { id: string; x: number; y: number; z: number; vy: number; at: number; r: number; by: string | null }
+type Shell = { x: number; y: number; z: number; vx: number; vy: number; vz: number; at: number; from: string; by: string }
+type Body = { x: number; y: number; z: number; pieces: Piece[]; goal: Point | null; isRandom: boolean; mode: 'rest' | 'walk' | 'fly'; holding: string | null; energy: number; firedAt: number; saidAt: number; isMoved: boolean }
+export type Tablet = { id: string; x: number; y: number; z: number; code: string; ownerId: string; owner: string; isOn: boolean; error: string | null; log: string[]; gravity: number; speed: number; body: Body | null }
+type Live = Tablet & { run: string | null; errors: number; heard: { name: string; by?: Seen }[]; isNew: boolean }
+
+/** Where scripts run (sandbox.ts). */
+export type Runner = { start(id: string, code: string, view: View): Turn; step(id: string, view: View): Turn; end(id: string): void }
+
+/** What is kept of a world, by key; a chunk's cells as they are. */
+export type Kept = Record<string, unknown>
+
+const round = (v: number) => Math.round(v * 100) / 100
+const isFiniteAll = (...v: unknown[]) => v.every((x) => typeof x === 'number' && Number.isFinite(x))
+
+export class World {
+  time = 60
+  grid: Grid
+  players = new Map<string, Here>()
+  sheep: Sheep[] = []
+  tablets = new Map<string, Live>()
+  private bombs: Bomb[] = []
+  private shells: Shell[] = []
+  private hits = new Map<string, { n: number; at: number }>()
+  private news: News[] = []
+  private changed = new Map<number, number>()
+  private toEach: { to: string; msg: FromWorld }[] = []
+  private dirty = new Set<string>()
+  private scriptAt = 0
+  private wasNight = false
+  private ids = 1
+
+  constructor(
+    private runner: Runner,
+    kept?: Kept,
+    private rnd: () => number = Math.random,
+  ) {
+    if (kept && kept.meta) {
+      const meta = kept.meta as { time: number; ids: number }
+      this.time = meta.time
+      this.ids = meta.ids
+      this.grid = new Grid()
+      for (let c = 0; c < CHUNKS * CHUNKS; c++) {
+        const cells = kept[`chunk:${c}`] as Uint16Array | undefined
+        if (cells) this.putChunk(c, cells)
+      }
+      this.sheep = (kept.sheep as [number, number, number][]).map((s, i) => this.newSheep(i, ...s))
+      for (const [key, value] of Object.entries(kept)) if (key.startsWith('tablet:')) this.revive(value as Tablet)
+    } else {
+      const land = makeLand()
+      this.grid = land.grid
+      this.sheep = land.sheep.map((s, i) => this.newSheep(i, s.x, this.grid.floorUnder(s.x, s.z, HEIGHT), s.z))
+      for (let c = 0; c < CHUNKS * CHUNKS; c++) this.dirty.add(`chunk:${c}`)
+      for (const t of land.tablets) {
+        const tablet = this.addTablet(t.x, t.y, t.z, NOBODY)
+        tablet.code = EXAMPLES[t.example].code
+        const error = this.build(tablet, null)
+        if (error) tablet.error = error
+      }
+      this.dirty.add('sheep')
+      this.dirty.add('meta')
+    }
+    this.wasNight = isNight(this.time)
+    this.news = []
+    this.changed.clear()
+  }
+
+  private newSheep(i: number, x: number, y: number, z: number): Sheep {
+    return { id: `s${i}`, x, y, z, facing: this.rnd() * 6, goal: null, restS: this.rnd() * 4, heldBy: null, backAt: 0, isMoved: false }
+  }
+
+  // ── Kept ──
+
+  private chunkCells(c: number) {
+    const cells = new Uint16Array(CHUNK * CHUNK * HEIGHT)
+    this.eachColumn(c, (from, i) => cells.set(this.grid.cells.subarray(from, from + CHUNK * HEIGHT), i))
+    return cells
+  }
+  private putChunk(c: number, cells: Uint16Array) {
+    this.eachColumn(c, (from, i) => this.grid.cells.set(cells.subarray(i, i + CHUNK * HEIGHT), from))
+  }
+  private eachColumn(c: number, f: (from: number, i: number) => void) {
+    const x0 = Math.floor(c / CHUNKS) * CHUNK
+    const z0 = (c % CHUNKS) * CHUNK
+    for (let x = 0; x < CHUNK; x++) f(indexOf(x0 + x, 0, z0), x * CHUNK * HEIGHT)
+  }
+
+  /** What has changed since the last time it was asked for, to be kept (null: gone). */
+  save(): Kept {
+    const kept: Kept = {}
+    for (const key of this.dirty) {
+      const [what, id] = key.split(':')
+      if (what === 'chunk') kept[key] = this.chunkCells(+id)
+      else if (what === 'tablet') {
+        const t = this.tablets.get(id)
+        if (!t) kept[key] = null
+        else {
+          const { run: _run, errors: _errors, heard: _heard, isNew: _isNew, ...tablet } = t
+          kept[key] = tablet
+        }
+      } else if (what === 'player') {
+        const p = this.players.get(id)
+        if (p) kept[key] = this.playerKept(p)
+      } else if (what === 'sheep') kept.sheep = this.sheep.map((s) => [round(s.x), round(s.y), round(s.z)])
+    }
+    this.dirty.clear()
+    kept.meta = { time: this.time, ids: this.ids }
+    return kept
+  }
+  playerKept(p: Player): Player {
+    return { id: p.id, name: p.name, x: p.x, y: p.y, z: p.z, facing: p.facing, isMoving: false, health: p.health, bag: p.bag, bombs: p.bombs }
+  }
+
+  private revive(tablet: Tablet) {
+    const t: Live = { ...tablet, run: null, errors: 0, heard: [], isNew: false }
+    this.tablets.set(t.id, t)
+    if (t.body) t.body.holding = null
+    if (!t.isOn) return
+    // Its code from the start again; what it had built stands already.
+    const run = `${t.id}#${this.ids++}`
+    const turn = this.runner.start(run, t.code, this.viewOf(t))
+    if (turn.error) return this.fail(t, turn)
+    t.run = run
+    for (const ask of turn.asks) if (ask.do !== 'build') this.ask(t, ask)
+  }
+
+  // ── Players ──
+
+  /** A player comes (back): `kept` is what was kept of them. */
+  join(id: string, name: string, kept?: Player | null) {
+    const was = this.players.get(id)
+    if (was) return was
+    const at = kept ?? { ...this.birthplace(), facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX }
+    const p: Here = { id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, hurtAt: -99, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false }
+    // (What was built where they stood: on top of it.)
+    if (this.isIn(p.x, p.y, p.z)) p.y = this.grid.floorUnder(p.x, p.z, HEIGHT)
+    this.players.set(id, p)
+    this.dirty.add(`player:${id}`)
+    this.news.push({ t: 'came', player: this.infoOf(p) })
+    return p
+  }
+  /** What to keep of a player who goes. */
+  leave(id: string): Player | null {
+    const p = this.players.get(id)
+    if (!p) return null
+    this.letGo(id)
+    this.players.delete(id)
+    this.dirty.delete(`player:${id}`)
+    this.news.push({ t: 'went', id })
+    return this.playerKept(p)
+  }
+  private birthplace() {
+    const x = BIRTHPLACE.x + Math.round((this.rnd() - 0.5) * 4)
+    const z = BIRTHPLACE.z + Math.round((this.rnd() - 0.5) * 4)
+    return { x, z, y: this.grid.floorUnder(x, z, HEIGHT) }
+  }
+  infoOf = (p: Here): PlayerInfo => ({ id: p.id, name: p.name, x: round(p.x), y: round(p.y), z: round(p.z), facing: round(p.facing), health: Math.ceil(p.health) })
+  ownOf = (p: Here): Own => ({ bag: p.bag, bombs: p.bombs, health: Math.ceil(p.health), heldBy: p.heldBy })
+  tabletInfo = (t: Live): TabletInfo => ({ id: t.id, x: t.x, y: t.y, z: t.z, owner: t.owner, isOn: t.isOn, gravity: t.gravity, speed: t.speed, body: t.body && { x: round(t.body.x), y: round(t.body.y), z: round(t.body.z), pieces: t.body.pieces } })
+
+  /** Everything, for a page just come; the cells apart (they are packed first). */
+  hello(p: Here): Omit<Extract<FromWorld, { t: 'hello' }>, 'cells'> {
+    return {
+      t: 'hello',
+      you: this.infoOf(p),
+      own: this.ownOf(p),
+      time: this.time,
+      players: [...this.players.values()].filter((q) => q !== p).map(this.infoOf),
+      tablets: [...this.tablets.values()].map(this.tabletInfo),
+      sheep: this.sheep.filter((s) => !s.backAt).map((s) => [s.id, round(s.x), round(s.y), round(s.z), round(s.facing)]),
+    }
+  }
+
+  private isIn(x: number, y: number, z: number, slack = 0) {
+    const r = PLAYER_R - slack
+    return this.grid.isBlocked(x - r, y + slack, z - r, x + r, y + PLAYER_H - slack, z + r)
+  }
+  private say(to: string, msg: FromWorld) {
+    this.toEach.push({ to, msg })
+  }
+  private no(p: Here, text: string) {
+    this.say(p.id, { t: 'no', text })
+  }
+  private near = (p: Player, x: number, y: number, z: number, reach: number) => Math.hypot(p.x - x, p.y + 0.6 - y, p.z - z) <= reach
+
+  /** A player's word. */
+  hear(id: string, m: ToWorld) {
+    const p = this.players.get(id)
+    if (!p || !m || typeof m !== 'object') return
+    if (m.t === 'me') return this.moved(p, m)
+    if (m.t === 'dig') return this.dig(p, m)
+    if (m.t === 'put') return this.put(p, m)
+    if (m.t === 'bomb') return this.throwBomb(p)
+    if (m.t === 'free') {
+      if (!p.heldBy) return
+      this.letGo(p.id)
+      p.freeAt = this.time + 4
+      return
+    }
+    if (m.t !== 'open' && m.t !== 'run' && m.t !== 'stop' && m.t !== 'raze') return
+    const t = this.tablets.get(String(m.id))
+    if (!t) return
+    if (!this.near(p, t.x + 0.5, t.y + 0.5, t.z + 0.5, OPEN_REACH + 1)) return this.no(p, '离代码碑太远')
+    if (m.t === 'open') return this.sayCode(p, t, false)
+    if (m.t === 'run') {
+      if (typeof m.code !== 'string') return
+      return this.rewrite(p, t, m.code)
+    }
+    this.takeApart(t, p)
+    if (m.t === 'raze') {
+      addTo(p.bag, costOf('tablet'))
+      this.setCell(t.x, t.y, t.z, 0)
+      this.dropTablet(t)
+    } else this.sayCode(p, t, false)
+    this.ownNew(p)
+  }
+
+  private moved(p: Here, m: Extract<ToWorld, { t: 'me' }>) {
+    if (p.heldBy || !isFiniteAll(m.x, m.y, m.z, m.facing)) return
+    const far = Math.hypot(m.x - p.x, m.z - p.z)
+    if (far > p.budget || m.y - p.y > 6 || this.isIn(m.x, m.y, m.z, 0.12)) return this.say(p.id, { t: 'back', x: p.x, y: p.y, z: p.z })
+    p.budget -= far
+    p.x = m.x
+    p.y = m.y
+    p.z = m.z
+    p.facing = m.facing
+    p.isMoving = !!m.isMoving
+    p.isMoved = true
+    this.dirty.add(`player:${p.id}`)
+  }
+
+  private ownNew(p: Here) {
+    p.isOwnNew = true
+    this.dirty.add(`player:${p.id}`)
+  }
+
+  private dig(p: Here, m: Extract<ToWorld, { t: 'dig' }>) {
+    if (![m.x, m.y, m.z].every(Number.isInteger) || this.time - p.dugAt < DIG_EVERY_S) return
+    const t = m.body === undefined ? null : this.tablets.get(String(m.body))
+    if (m.body !== undefined && !t?.body) return
+    const [x, y, z] = t ? [t.body!.x + m.x, t.body!.y + m.y, t.body!.z + m.z] : [m.x, m.y, m.z]
+    const piece = t?.body!.pieces.find((q) => q[0] === m.x && q[1] === m.y && q[2] === m.z)
+    const cell = t ? (piece?.[3] ?? 0) : this.grid.get(m.x, m.y, m.z)
+    const kind = kindOf(cell)
+    if (!kind || !this.near(p, x + 0.5, y + 0.5, z + 0.5, REACH + 1) || kind === 'tablet') return
+    if (!t && m.y === 0) return this.no(p, '这里挖不动')
+    p.dugAt = this.time
+    const key = t ? `${t.id}:${m.x},${m.y},${m.z}` : String(indexOf(m.x, m.y, m.z))
+    const was = this.hits.get(key)
+    const n = was && this.time - was.at < HITS_KEPT_S ? was.n + 1 : 1
+    if (n < hitsOf(kind)) {
+      this.hits.set(key, { n, at: this.time })
+      this.news.push({ t: 'struck', x: round(x), y: round(y), z: round(z), cell })
+      return
+    }
+    this.hits.delete(key)
+    addTo(p.bag, givesOf(kind))
+    this.ownNew(p)
+    if (t) this.lose(t, new Set([piece!]))
+    else this.setCell(m.x, m.y, m.z, 0)
+  }
+
+  private put(p: Here, m: Extract<ToWorld, { t: 'put' }>) {
+    const { x, y, z, cell } = m
+    if (![x, y, z].every(Number.isInteger) || !isInside(x, y, z) || y < 1 || !isCell(cell)) return
+    const kind = kindOf(cell)!
+    if (isGrowth(kind) || !this.near(p, x + 0.5, y + 0.5, z + 0.5, REACH + 1)) return
+    const there = this.grid.get(x, y, z)
+    if (there && heightOf(there)) return
+    if (heightOf(cell) && [...this.players.values()].some((q) => Math.abs(q.x - x - 0.5) < 0.5 + PLAYER_R - 0.02 && Math.abs(q.z - z - 0.5) < 0.5 + PLAYER_R - 0.02 && q.y < y + 1 && q.y + PLAYER_H > y)) return this.no(p, '这里有人')
+    if (this.bodyAt(x + 0.01, y + 0.01, z + 0.01, x + 0.99, y + 0.99, z + 0.99)) return this.no(p, '这里有机器')
+    const lack = lackOf(p.bag, costOf(kind))
+    if (lack) return this.no(p, `还差${bagText(lack)}`)
+    if (kind === 'tablet' && this.tablets.size >= TABLETS_MAX) return this.no(p, '这一带的代码碑已满')
+    addTo(p.bag, costOf(kind), -1)
+    this.ownNew(p)
+    this.setCell(x, y, z, cell)
+    if (kind === 'tablet') this.addTablet(x, y, z, p)
+  }
+
+  private throwBomb(p: Here) {
+    if (p.bombs < 1) return
+    if (p.bombs === BOMBS_MAX) p.bombAt = this.time
+    p.bombs--
+    this.ownNew(p)
+    // Two steps ahead, or as far as there is room.
+    let far = 1.6
+    const [dx, dz] = [Math.sin(p.facing), Math.cos(p.facing)]
+    while (far > 0 && this.grid.isBlocked(p.x + dx * far - 0.2, p.y + 0.6, p.z + dz * far - 0.2, p.x + dx * far + 0.2, p.y + 1, p.z + dz * far + 0.2)) far -= 0.4
+    far = Math.max(0, far)
+    this.addBomb(p.x + dx * far, p.y + 0.6, p.z + dz * far, FUSE_S, BOMB_BLAST_R, p.id)
+  }
+  private addBomb(x: number, y: number, z: number, fuse: number, r: number, by: string | null) {
+    const b: Bomb = { id: `b${this.ids++}`, x, y, z, vy: 0, at: this.time + fuse, r, by }
+    this.bombs.push(b)
+    if (fuse > 0.5) this.news.push({ t: 'bomb', id: b.id, x: round(x), y: round(this.grid.floorUnder(x, z, y)), z: round(z), fuse })
+  }
+
+  private hurt(p: Here, damage: number) {
+    p.health -= damage
+    p.hurtAt = this.time
+    this.ownNew(p)
+    p.isMoved = true
+    if (p.health > 0) return
+    this.news.push({ t: 'died', id: p.id })
+    this.letGo(p.id)
+    Object.assign(p, this.birthplace(), { health: HEALTH_MAX, isMoving: false })
+    this.say(p.id, { t: 'back', x: p.x, y: p.y, z: p.z })
+  }
+
+  // ── The land ──
+
+  setCell(x: number, y: number, z: number, cell: number) {
+    if (!isInside(x, y, z)) return
+    const i = indexOf(x, y, z)
+    if (this.grid.cells[i] === cell) return
+    this.grid.cells[i] = cell
+    this.changed.set(i, cell)
+    this.dirty.add(`chunk:${chunkOf(x, z)}`)
+    // What grew on it goes with it.
+    if (!cell && isGrowth(kindOf(this.grid.get(x, y + 1, z)))) this.setCell(x, y + 1, z, 0)
+  }
+
+  private blast(x: number, y: number, z: number, r: number, by: string | null, o: { force?: number; spares?: string } = {}) {
+    this.news.push({ t: 'blast', x: round(x), y: round(y), z: round(z), r })
+    const force = 10 * (o.force ?? 1)
+    const strength = (d: number) => force * (1 - d / (r + 0.7))
+    const won: Bag = {}
+    for (let i = Math.floor(x - r); i <= Math.floor(x + r); i++)
+      for (let k = Math.floor(z - r); k <= Math.floor(z + r); k++)
+        for (let j = Math.max(1, Math.floor(y - r)); j <= Math.floor(y + r); j++) {
+          const cell = this.grid.get(i, j, k)
+          const kind = kindOf(cell)
+          if (!kind) continue
+          const d = Math.hypot(i + 0.5 - x, j + 0.5 - y, k + 0.5 - z)
+          if (d > r + 0.4 || strength(d) < toughOf(kind)) continue
+          this.setCell(i, j, k, 0)
+          if (kind === 'powder') this.addBomb(i + 0.5, j + 0.5, k + 0.5, 0.12 + d * 0.05, POWDER_BLAST_R, by)
+          else if (kind === 'tablet') {
+            const t = [...this.tablets.values()].find((t) => t.x === i && t.y === j && t.z === k)
+            if (t) this.ruin(t), this.dropTablet(t)
+          } else if (this.rnd() < 0.5) addTo(won, givesOf(kind))
+        }
+    // What is blown out, half of it, is the bomber's.
+    const bomber = by && this.players.get(by)
+    if (bomber && Object.keys(won).length) addTo(bomber.bag, won), this.ownNew(bomber)
+    for (const p of [...this.players.values()]) {
+      const d = Math.hypot(p.x - x, p.y + 0.5 - y, p.z - z)
+      if (d < r + 1) this.hurt(p, 85 * (o.force ?? 1) * (1 - d / (r + 1.2)))
+    }
+    for (const s of this.sheep) if (!s.backAt && Math.hypot(s.x - x, s.y + 0.4 - y, s.z - z) < r * 0.9) this.killSheep(s)
+    for (const t of [...this.tablets.values()]) {
+      if (!t.body || t.id === o.spares) continue
+      const b = t.body
+      const lost = new Set(b.pieces.filter((q) => { const d = Math.hypot(b.x + q[0] + 0.5 - x, b.y + q[1] + 0.5 - y, b.z + q[2] + 0.5 - z); return d < r + 0.4 && strength(d) >= toughOf(kindOf(q[3])!) }))
+      if (!lost.size) continue
+      for (const q of lost) if (kindOf(q[3]) === 'powder') this.addBomb(b.x + q[0] + 0.5, b.y + q[1] + 0.5, b.z + q[2] + 0.5, 0.15, POWDER_BLAST_R, by)
+      t.heard.push({ name: 'hit', by: bomber ? this.seenPlayer(bomber) : undefined })
+      this.lose(t, lost)
+    }
+  }
+
+  // ── Code stones and their machines ──
+
+  private addTablet(x: number, y: number, z: number, owner: { id: string; name: string }) {
+    const t: Live = { id: `t${this.ids++}`, x, y, z, code: '', ownerId: owner.id, owner: owner.name, isOn: false, error: null, log: [], gravity: 1, speed: 1, body: null, run: null, errors: 0, heard: [], isNew: true }
+    this.tablets.set(t.id, t)
+    this.dirty.add(`tablet:${t.id}`)
+    return t
+  }
+  private dropTablet(t: Live) {
+    if (t.run) this.runner.end(t.run)
+    this.tablets.delete(t.id)
+    this.dirty.add(`tablet:${t.id}`)
+    this.news.push({ t: 'tabletGone', id: t.id })
+  }
+  private tabletNew(t: Live) {
+    t.isNew = true
+    this.dirty.add(`tablet:${t.id}`)
+  }
+  private sayCode(p: Here, t: Live, isRun: boolean, error = t.error) {
+    this.say(p.id, { t: 'code', id: t.id, code: t.code, owner: t.owner, isOn: t.isOn, error, log: t.log, isRun })
+  }
+
+  /** The machine taken apart, its materials to `to`; its code stopped. */
+  private takeApart(t: Live, to: Here | null) {
+    if (t.run) this.runner.end(t.run)
+    t.run = null
+    t.isOn = false
+    t.error = null
+    t.gravity = t.speed = 1
+    if (t.body) {
+      this.letGo(t.body.holding)
+      if (to) addTo(to.bag, worthOf(t.body.pieces)), this.ownNew(to)
+      t.body = null
+    }
+    this.tabletNew(t)
+  }
+  /** Its machine left without its stone: it comes down where it stands, part of the land. */
+  private ruin(t: Live) {
+    const b = t.body
+    if (!b) return
+    this.letGo(b.holding)
+    t.body = null
+    for (const q of [...b.pieces].sort((p, r) => p[1] - r[1])) this.settle(b.x + q[0], b.y + q[1], b.z + q[2], q[3])
+  }
+  /** A piece come loose at (x, y, z): it falls to the ground under it, and lies there. */
+  private settle(x: number, y: number, z: number, cell: number) {
+    const [i, k] = [Math.round(x), Math.round(z)]
+    let j = Math.min(HEIGHT - 1, Math.max(1, Math.round(y)))
+    while (j < HEIGHT && heightOf(this.grid.get(i, j, k))) j++
+    while (j > 1 && !heightOf(this.grid.get(i, j - 1, k))) j--
+    if (j < HEIGHT) this.setCell(i, j, k, cell)
+  }
+  /** Pieces gone from a machine: what they held up falls off. */
+  private lose(t: Live, lost: Set<Piece>) {
+    const b = t.body!
+    const [body, ...loose] = bodiesOf(b.pieces.filter((q) => !lost.has(q)))
+    b.pieces = body ?? []
+    for (const part of loose) for (const q of part) this.settle(b.x + q[0], b.y + q[1], b.z + q[2], q[3])
+    if (!body) this.letGo(b.holding), (t.body = null)
+    else if (b.holding && !partsOf(b.pieces).claw) this.letGo(b.holding)
+    this.tabletNew(t)
+  }
+
+  /** A player writes over a stone's code and runs it: it, and what it builds, are theirs from then on. */
+  private rewrite(p: Here, t: Live, code: string) {
+    if (code.length > CODE_MAX) return this.sayCode(p, t, true, `代码最多 ${CODE_MAX} 个字符`)
+    const had = t.code
+    t.code = code
+    const error = this.build(t, p)
+    if (error) {
+      t.code = had
+      return this.say(p.id, { t: 'code', id: t.id, code, owner: t.owner, isOn: t.isOn, error, log: t.log, isRun: true })
+    }
+    this.sayCode(p, t, true)
+  }
+
+  /**
+   * Runs a stone's code from its start and stands what it builds beside it, paid for by `p` (nobody: for nothing).
+   * What is wrong, in the player's words, with everything left as it was; or null.
+   */
+  private build(t: Live, p: Here | null): string | null {
+    const run = `${t.id}#${this.ids++}`
+    const owner = p ?? NOBODY
+    const turn = this.runner.start(run, t.code, { ...this.viewOf(t), owner: { kind: 'player', id: owner.id, name: owner.name }, body: null, near: [] })
+    const stop = (why: string) => {
+      this.runner.end(run)
+      return why
+    }
+    if (turn.error) return stop(turn.error)
+    const asked = turn.asks.flatMap((a) => (a.do === 'build' ? a.pieces : [])) as PieceAsk[]
+    const pieces = piecesOf(asked)
+    if (typeof pieces === 'string') return stop(pieces)
+    const had = t.body ? worthOf(t.body.pieces) : {}
+    if (p && pieces.length) {
+      const bag = { ...p.bag }
+      addTo(bag, had)
+      const lack = lackOf(bag, worthOf(pieces))
+      if (lack) return stop(`材料不够，还差${bagText(lack)}`)
+      if ([...this.tablets.values()].filter((q) => q !== t && q.body && q.ownerId === p.id).length >= BODIES_EACH_MAX) return stop(`每人最多同时有 ${BODIES_EACH_MAX} 台机器`)
+    }
+    const spot = pieces.length ? this.spotFor(t, pieces) : null
+    if (pieces.length && !spot) return stop('附近没有足够的空地')
+    this.takeApart(t, p)
+    if (p) addTo(p.bag, worthOf(pieces), -1), this.ownNew(p)
+    t.body = spot && { ...spot, pieces, goal: null, isRandom: false, mode: 'rest', holding: null, energy: ENERGY_MAX, firedAt: 0, saidAt: 0, isMoved: false }
+    t.run = run
+    t.isOn = true
+    t.errors = 0
+    t.log = []
+    t.heard = []
+    t.ownerId = owner.id
+    t.owner = owner.name
+    for (const ask of turn.asks) if (ask.do !== 'build') this.ask(t, ask)
+    this.tabletNew(t)
+    return null
+  }
+
+  /** Where a machine fits near its stone: on the ground, clear of everything, as near and as level as can be. */
+  private spotFor(t: Live, pieces: Piece[]): Point | null {
+    let best: (Point & { far: number }) | null = null
+    const b = boundsOf(pieces)
+    for (let dx = -10; dx <= 10; dx++)
+      for (let dz = -10; dz <= 10; dz++) {
+        const x = t.x + dx
+        const z = t.z + dz
+        // (In front of the stone, on the screen, sooner than behind it.)
+        const far0 = Math.hypot(dx + (b.x0 + b.x1 - 1) / 2, dz + (b.z0 + b.z1 - 1) / 2) - (dx + dz) * 0.05
+        if (best && far0 >= best.far) continue
+        const y = standingY(this.grid, pieces, x, z, t.y + 3)
+        const far = far0 + Math.abs(y + b.y0 - t.y) * 1.5 + (y + b.y0 < WATER_Y ? 20 : 0)
+        if (best && far >= best.far) continue
+        if (y + b.y1 > HEIGHT || !isClear(this.grid, pieces, x, y, z)) continue
+        const box = [x + b.x0, y + b.y0, z + b.z0, x + b.x1, y + b.y1, z + b.z1] as const
+        if (this.bodyAt(...box, t.id) || [...this.players.values()].some((p) => p.x + PLAYER_R > box[0] && p.x - PLAYER_R < box[3] && p.z + PLAYER_R > box[2] && p.z - PLAYER_R < box[5] && p.y < box[4] && p.y + PLAYER_H > box[1])) continue
+        best = { x, y, z, far }
+      }
+    return best && { x: best.x, y: best.y, z: best.z }
+  }
+
+  /** The machine whose box meets this one. */
+  private bodyAt(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, but?: string) {
+    for (const t of this.tablets.values()) {
+      if (!t.body || t.id === but) continue
+      const b = boundsOf(t.body.pieces)
+      const { x, y, z } = t.body
+      if (x + b.x0 < x1 && x + b.x1 > x0 && y + b.y0 < y1 && y + b.y1 > y0 && z + b.z0 < z1 && z + b.z1 > z0) return t
+    }
+    return null
+  }
+
+  private seenPlayer = (p: Here): Seen => ({ kind: 'player', id: p.id, name: p.name, x: round(p.x), y: round(p.y), z: round(p.z) })
+  private seen(id: string | null): Seen | null {
+    if (!id) return null
+    const p = this.players.get(id)
+    if (p) return this.seenPlayer(p)
+    const s = this.sheep.find((q) => q.id === id && !q.backAt)
+    if (s) return { kind: 'sheep', id: s.id, name: '羊', x: round(s.x), y: round(s.y), z: round(s.z) }
+    return null
+  }
+
+  private viewOf(t: Live): View {
+    const b = t.body
+    const parts = b ? partsOf(b.pieces) : {}
+    const near: Seen[] = []
+    if (b && parts.eye) {
+      const [x, y, z] = [b.x + 0.5, b.y, b.z + 0.5]
+      const isNear = (q: Point) => Math.hypot(q.x - x, q.y - y, q.z - z) <= EYE_REACH
+      for (const p of this.players.values()) if (isNear(p)) near.push(this.seenPlayer(p))
+      for (const s of this.sheep) if (!s.backAt && isNear(s) && s.heldBy !== t.id) near.push(this.seen(s.id)!)
+      for (const o of this.tablets.values()) if (o !== t && o.body && isNear(o.body)) near.push({ kind: 'machine', id: o.id, name: `${o.owner}的机器`, x: round(o.body.x + 0.5), y: round(o.body.y), z: round(o.body.z + 0.5) })
+      near.splice(60)
+    }
+    const events = t.heard ?? []
+    t.heard = []
+    return {
+      time: round(this.time),
+      isNight: isNight(this.time),
+      tablet: { x: t.x + 0.5, y: t.y, z: t.z + 0.5 },
+      owner: { kind: 'player', id: t.ownerId, name: t.owner },
+      body: b && { x: round(b.x + 0.5), y: round(b.y), z: round(b.z + 0.5), energy: Math.floor(b.energy), parts: parts as Record<string, number>, holding: this.seen(b.holding) },
+      near,
+      events,
+    }
+  }
+
+  private fail(t: Live, turn: Turn) {
+    t.error = turn.error ?? null
+    if (turn.isStuck || ++t.errors >= ERRORS_MAX || !t.run) {
+      if (t.run) this.runner.end(t.run)
+      t.run = null
+      t.isOn = false
+      if (!turn.isStuck) t.error += '（已停止）'
+      if (t.body) t.body.mode = t.body.mode === 'fly' ? 'rest' : t.body.mode, (t.body.goal = null)
+    }
+    this.tabletNew(t)
+  }
+
+  /** One turn of every stone's code. */
+  private runScripts() {
+    for (const t of [...this.tablets.values()]) {
+      if (!t.run || !this.tablets.has(t.id)) continue
+      const turn = this.runner.step(t.run, this.viewOf(t))
+      for (const ask of turn.asks) this.ask(t, ask)
+      if (turn.error) this.fail(t, turn)
+      else t.errors = 0
+    }
+  }
+
+  /** What a script asks for, done if its machine can. */
+  private ask(t: Live, a: Ask) {
+    const text = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').slice(0, max)
+    if (a.do === 'log') {
+      t.log.push(text(a.text, 200))
+      t.log.splice(0, t.log.length - LOG_MAX)
+      return
+    }
+    if (a.do === 'rule') {
+      if (!isFiniteAll(a.value)) return
+      if (a.name === 'gravity') t.gravity = Math.min(3, Math.max(0.1, a.value))
+      else if (a.name === 'speed') t.speed = Math.min(3, Math.max(0.3, a.value))
+      return this.tabletNew(t)
+    }
+    const b = t.body
+    if (!b) return
+    const parts = partsOf(b.pieces)
+    const spend = (e: number) => b.energy >= e && ((b.energy -= e), true)
+    const isPoint = (p: unknown): p is Point => !!p && typeof p === 'object' && isFiniteAll((p as Point).x, (p as Point).y, (p as Point).z)
+    const at = (part: string) => {
+      const q = b.pieces.find((q) => kindOf(q[3]) === part)!
+      return { x: b.x + q[0] + 0.5, y: b.y + q[1] + 0.5, z: b.z + q[2] + 0.5 }
+    }
+    if (a.do === 'stop') {
+      b.goal = null
+      b.isRandom = false
+      if (b.mode === 'walk') b.mode = 'rest'
+    } else if (a.do === 'walk') {
+      if (!parts.leg && !parts.wheel) return
+      if (a.to === 'random') {
+        if (b.mode !== 'walk' || !b.isRandom) b.goal = null
+        b.isRandom = true
+      } else {
+        const way = ({ north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] } as Record<string, number[]>)[String(a.to)]
+        if (way) b.goal = { x: b.x + 0.5 + way[0] * 6, y: b.y, z: b.z + 0.5 + way[1] * 6 }
+        else if (isPoint(a.to)) b.goal = { x: a.to.x, y: a.to.y, z: a.to.z }
+        else return
+        b.isRandom = false
+      }
+      b.mode = 'walk'
+    } else if (a.do === 'fly') {
+      if (!isPoint(a.to) || (parts.propeller ?? 0) * LIFT < b.pieces.length) return
+      b.goal = { x: a.to.x, y: a.to.y, z: a.to.z }
+      b.isRandom = false
+      b.mode = 'fly'
+    } else if (a.do === 'say') {
+      if (!parts.horn || this.time - b.saidAt < SAY_EVERY_S) return
+      b.saidAt = this.time
+      this.news.push({ t: 'say', id: t.id, text: text(a.text, SAY_MAX) })
+    } else if (a.do === 'fire') {
+      if (!parts.cannon || !isPoint(a.at) || this.time - b.firedAt < SHELL_EVERY_S || !spend(SHELL_ENERGY)) return
+      b.firedAt = this.time
+      const from = at('cannon')
+      const [dx, dy, dz] = [a.at.x - from.x, a.at.y + 0.4 - from.y, a.at.z - from.z]
+      const far = Math.hypot(dx, dz)
+      if (far > SHELL_REACH) return
+      const s = Math.max(0.6, far / 11)
+      const g = 12
+      this.shells.push({ x: from.x, y: from.y + 0.4, z: from.z, vx: dx / s, vy: dy / s + (g * s) / 2, vz: dz / s, at: this.time + s, from: t.id, by: t.ownerId })
+      this.news.push({ t: 'shell', from: [round(from.x), round(from.y + 0.4), round(from.z)], to: [round(a.at.x), round(a.at.y + 0.4), round(a.at.z)], s: round(s) })
+    } else if (a.do === 'grab') {
+      if (!parts.claw || b.holding || typeof a.id !== 'string') return
+      const what = this.seen(a.id)
+      const claw = at('claw')
+      if (!what || Math.hypot(what.x - claw.x, what.y + 0.4 - claw.y, what.z - claw.z) > CLAW_REACH) return
+      const held = this.players.get(a.id) ?? this.sheep.find((s) => s.id === a.id)!
+      if (held.heldBy || ('freeAt' in held && held.freeAt > this.time) || !spend(5)) return
+      held.heldBy = t.id
+      b.holding = a.id
+      if ('bag' in held) this.ownNew(held)
+    } else if (a.do === 'drop') this.letGo(b.holding)
+    else if (a.do === 'dig' || a.do === 'place') {
+      if (!parts.claw || !isPoint(a.at)) return
+      const [x, y, z] = [Math.floor(a.at.x), Math.floor(a.at.y), Math.floor(a.at.z)]
+      const claw = at('claw')
+      const owner = this.players.get(t.ownerId)
+      if (!owner || y < 1 || !isInside(x, y, z) || Math.hypot(x + 0.5 - claw.x, y + 0.5 - claw.y, z + 0.5 - claw.z) > CLAW_REACH + 1) return
+      const there = this.grid.get(x, y, z)
+      if (a.do === 'dig') {
+        const kind = kindOf(there)
+        if (!kind || kind === 'tablet' || !spend(hitsOf(kind) * 2)) return
+        this.setCell(x, y, z, 0)
+        addTo(owner.bag, givesOf(kind))
+      } else {
+        if (there || !isMaterial(a.kind) || lackOf(owner.bag, costOf(a.kind)) || this.isOccupied(x, y, z) || !spend(3)) return
+        this.setCell(x, y, z, cellOf(a.kind))
+        addTo(owner.bag, costOf(a.kind), -1)
+      }
+      this.ownNew(owner)
+    } else if (a.do === 'build') {
+      const more = piecesOf(a.pieces, b.pieces)
+      const owner = this.players.get(t.ownerId)
+      if (typeof more === 'string') return this.fail(t, { asks: [], error: more })
+      const cost = worthOf(more)
+      addTo(cost, worthOf(b.pieces), -1)
+      if (!owner || lackOf(owner.bag, cost) || !isClear(this.grid, more, b.x, b.y, b.z)) return
+      addTo(owner.bag, cost, -1)
+      this.ownNew(owner)
+      b.pieces = more
+      this.tabletNew(t)
+    }
+  }
+  private isOccupied(x: number, y: number, z: number) {
+    return !!this.bodyAt(x + 0.01, y + 0.01, z + 0.01, x + 0.99, y + 0.99, z + 0.99) || [...this.players.values()].some((q) => Math.abs(q.x - x - 0.5) < 0.8 && Math.abs(q.z - z - 0.5) < 0.8 && q.y < y + 1 && q.y + PLAYER_H > y)
+  }
+
+  /** Whatever holds this one lets it go. */
+  private letGo(id: string | null) {
+    if (!id) return
+    const held = this.players.get(id) ?? this.sheep.find((s) => s.id === id)
+    if (!held?.heldBy) return
+    const b = this.tablets.get(held.heldBy)?.body
+    if (b?.holding === id) b.holding = null
+    held.heldBy = null
+    if ('bag' in held) this.ownNew(held), this.say(held.id, { t: 'back', x: held.x, y: held.y, z: held.z })
+  }
+
+  private moveBody(t: Live, dt: number) {
+    const b = t.body!
+    const parts = partsOf(b.pieces)
+    const most = ENERGY_MAX + (parts.battery ?? 0) * BATTERY_ENERGY
+    b.energy = Math.min(most, b.energy + (ENERGY_A_S + (isNight(this.time) ? 0 : (parts.solar ?? 0) * SOLAR_ENERGY_A_S)) * dt)
+    const was = [b.x, b.y, b.z]
+    if (b.mode === 'fly' && ((parts.propeller ?? 0) * LIFT < b.pieces.length || b.energy < 1)) b.mode = 'rest'
+    if (b.mode === 'walk' && !parts.leg && !parts.wheel) b.mode = 'rest'
+    const isFree = (x: number, y: number, z: number) => {
+      const o = boundsOf(b.pieces)
+      return !this.bodyAt(x + o.x0, y + o.y0, z + o.z0, x + o.x1, y + o.y1, z + o.z1, t.id)
+    }
+    if (b.mode === 'fly' && b.goal) {
+      b.energy -= 2.5 * dt
+      const [dx, dz] = [b.goal.x - 0.5 - b.x, b.goal.z - 0.5 - b.z]
+      const far = Math.hypot(dx, dz)
+      // High over what lies between, then down.
+      const under = standingY(this.grid, b.pieces, b.x, b.z, HEIGHT)
+      const high = far > 1.5 ? Math.max(b.goal.y, under) + 3 : b.goal.y
+      const most = FLY_V * dt
+      const dy = Math.max(-most, Math.min(most, high - b.y))
+      const k = far > most ? most / far : 1
+      const tries = [
+        [dx * k, dy, dz * k],
+        [dx * k, 0, dz * k],
+        [0, dy, 0],
+        [0, most, 0],
+      ]
+      for (const [x, y, z] of tries)
+        if (b.y + y + boundsOf(b.pieces).y1 < HEIGHT + 6 && isClear(this.grid, b.pieces, b.x + x, b.y + y, b.z + z) && isFree(b.x + x, b.y + y, b.z + z)) {
+          b.x += x
+          b.y += y
+          b.z += z
+          break
+        }
+    } else if (b.mode === 'walk' && b.energy > 1) {
+      if (!b.goal && b.isRandom) {
+        const a = this.rnd() * Math.PI * 2
+        const far = 4 + this.rnd() * 8
+        b.goal = { x: b.x + 0.5 + Math.cos(a) * far, y: b.y, z: b.z + 0.5 + Math.sin(a) * far }
+      }
+      if (b.goal) {
+        b.energy -= 1.5 * dt
+        const [dx, dz] = [b.goal.x - 0.5 - b.x, b.goal.z - 0.5 - b.z]
+        const far = Math.hypot(dx, dz)
+        const go = (parts.leg ? LEG_V : WHEEL_V) * dt
+        const climb = parts.leg ? 2 : 1
+        const k = far > go ? go / far : 1
+        const isStep = ([x, z]: number[]) => {
+          if (!x && !z) return false
+          const y = standingY(this.grid, b.pieces, b.x + x, b.z + z, b.y + boundsOf(b.pieces).y0 + climb + 0.01)
+          if (y < b.y - 4 || !isClear(this.grid, b.pieces, b.x + x, y, b.z + z, !!parts.leg) || !isFree(b.x + x, y, b.z + z)) return false
+          b.x += x
+          b.y = y
+          b.z += z
+          return true
+        }
+        const isGone = far > 0.1 && [[dx * k, dz * k], [dx * k, 0], [0, dz * k]].some(isStep)
+        if (!isGone) {
+          b.goal = null
+          if (!b.isRandom) b.mode = 'rest'
+        } else if (parts.leg) this.fell(b)
+      }
+    }
+    if (b.mode !== 'fly') {
+      const floor = standingY(this.grid, b.pieces, b.x, b.z, b.y + boundsOf(b.pieces).y0 + 0.01)
+      if (floor < b.y - 0.001) b.y = Math.max(floor, b.y - FALL_V * dt)
+    }
+    if (b.x !== was[0] || b.y !== was[1] || b.z !== was[2]) {
+      b.isMoved = true
+      this.dirty.add(`tablet:${t.id}`)
+    }
+    const held = b.holding && (this.players.get(b.holding) ?? this.sheep.find((s) => s.id === b.holding))
+    if (held) {
+      const q = b.pieces.find((q) => kindOf(q[3]) === 'claw')!
+      Object.assign(held, { x: b.x + q[0] + 0.5, y: b.y + q[1] - 0.75, z: b.z + q[2] + 0.5, isMoved: true })
+      held.y = Math.max(held.y, this.grid.floorUnder(held.x, held.z, held.y + 1))
+    }
+  }
+  /** What grows where a machine walks is trodden down. */
+  private fell(b: Body) {
+    for (const [px, py, pz] of b.pieces)
+      for (const x of [Math.floor(b.x + px + 0.01), Math.floor(b.x + px + 0.99)])
+        for (const z of [Math.floor(b.z + pz + 0.01), Math.floor(b.z + pz + 0.99)]) {
+          const y = Math.floor(b.y + py + 0.01)
+          if (isGrowth(kindOf(this.grid.get(x, y, z)))) this.setCell(x, y, z, 0)
+        }
+  }
+
+  private killSheep(s: Sheep) {
+    this.letGo(s.id)
+    s.backAt = this.time + 45
+    this.news.push({ t: 'sheep', id: s.id, isHere: false, x: s.x, y: s.y, z: s.z })
+  }
+  private moveSheep(s: Sheep, dt: number) {
+    if (s.backAt) {
+      if (this.time < s.backAt) return
+      const x = 58 + this.rnd() * 12 - 6
+      const z = 72 + this.rnd() * 10 - 5
+      const y = this.grid.floorUnder(x, z, HEIGHT)
+      if (y < WATER_Y) return
+      Object.assign(s, { backAt: 0, x, y, z, goal: null })
+      this.news.push({ t: 'sheep', id: s.id, isHere: true, x: round(x), y: round(y), z: round(z) })
+      return
+    }
+    if (s.heldBy) return
+    const floor = this.grid.floorUnder(s.x, s.z, s.y + 0.6)
+    if (s.y > floor) {
+      s.y = Math.max(floor, s.y - FALL_V * dt)
+      s.isMoved = true
+    }
+    if ((s.restS -= dt) > 0) return
+    if (!s.goal) {
+      const a = this.rnd() * Math.PI * 2
+      const far = 1.5 + this.rnd() * 4
+      s.goal = { x: s.x + Math.sin(a) * far, z: s.z + Math.cos(a) * far }
+    }
+    const [dx, dz] = [s.goal.x - s.x, s.goal.z - s.z]
+    const far = Math.hypot(dx, dz)
+    const [x, z] = [s.x + (dx / far) * 0.9 * dt, s.z + (dz / far) * 0.9 * dt]
+    const y = this.grid.floorUnder(x, z, s.y + 1.01)
+    if (far < 0.15 || y < WATER_Y || s.y - y > 1.1 || this.grid.isBlocked(x - 0.3, y, z - 0.3, x + 0.3, y + 0.7, z + 0.3)) {
+      s.goal = null
+      s.restS = 1 + this.rnd() * 5
+      return
+    }
+    Object.assign(s, { x, y, z, facing: Math.atan2(dx, dz), isMoved: true })
+    this.dirty.add('sheep')
+  }
+
+  // ── Time ──
+
+  tick(dt: number) {
+    this.time += dt
+    const night = isNight(this.time)
+    if (night !== this.wasNight) {
+      this.wasNight = night
+      for (const t of this.tablets.values()) t.heard.push({ name: night ? 'night' : 'day' })
+    }
+    for (const p of this.players.values()) {
+      const speed = Math.max(1, ...[...this.tablets.values()].filter((t) => t.speed !== 1 && Math.hypot(t.x - p.x, t.z - p.z) < RULE_R + 2).map((t) => t.speed))
+      // (More than their legs' own: what they stand on may carry them.)
+      p.budget = Math.min(6, p.budget + (WALK_V * speed * 1.4 + 2) * dt)
+      if (p.bombs < BOMBS_MAX && this.time - p.bombAt > BOMB_S) {
+        p.bombs++
+        p.bombAt = this.time
+        this.ownNew(p)
+      }
+      if (p.health < HEALTH_MAX && this.time - p.hurtAt > 5) {
+        const was = Math.ceil(p.health)
+        p.health = Math.min(HEALTH_MAX, p.health + 5 * dt)
+        if (Math.ceil(p.health) !== was) this.ownNew(p), (p.isMoved = true)
+      }
+    }
+    for (const s of this.sheep) this.moveSheep(s, dt)
+    for (const b of [...this.bombs]) {
+      const floor = this.grid.floorUnder(b.x, b.z, b.y + 0.01)
+      b.vy -= 16 * dt
+      b.y = Math.max(floor, b.y + b.vy * dt)
+      if (b.y === floor) b.vy = 0
+      if (this.time < b.at) continue
+      this.bombs.splice(this.bombs.indexOf(b), 1)
+      this.blast(b.x, b.y + 0.3, b.z, b.r, b.by)
+    }
+    for (const s of [...this.shells]) {
+      s.x += s.vx * dt
+      s.y += s.vy * dt
+      s.z += s.vz * dt
+      s.vy -= 12 * dt
+      if (this.time < s.at && !heightOf(this.grid.get(Math.floor(s.x), Math.floor(s.y), Math.floor(s.z)))) continue
+      this.shells.splice(this.shells.indexOf(s), 1)
+      this.blast(s.x, Math.max(s.y, 0.5), s.z, SHELL_BLAST_R, s.by === NOBODY.id ? null : s.by, { force: 0.62, spares: s.from })
+    }
+    for (const t of this.tablets.values()) if (t.body) this.moveBody(t, dt)
+    if (this.time >= this.scriptAt) {
+      this.scriptAt = this.time + SCRIPT_EVERY_S - dt / 2
+      this.runScripts()
+    }
+    if (this.hits.size > 500) for (const [k, h] of this.hits) if (this.time - h.at > HITS_KEPT_S) this.hits.delete(k)
+  }
+
+  /** Everything to be said since the last time: to everyone, and to one alone. */
+  drain(): { all: Extract<FromWorld, { t: 'tick' }>; each: { to: string; msg: FromWorld }[] } {
+    for (const t of this.tablets.values()) if (t.isNew) (t.isNew = false), this.news.push({ t: 'tablet', tablet: this.tabletInfo(t) })
+    if (this.changed.size) this.news.unshift({ t: 'cells', cells: [...this.changed] })
+    const moves: Moves = { players: [], sheep: [], bodies: [] }
+    for (const p of this.players.values()) {
+      if (p.isMoved) moves.players.push([p.id, round(p.x), round(p.y), round(p.z), round(p.facing), p.isMoving ? 1 : 0, Math.ceil(p.health)])
+      if (p.isOwnNew) this.toEach.push({ to: p.id, msg: { t: 'own', ...this.ownOf(p) } })
+      p.isMoved = p.isOwnNew = false
+    }
+    for (const s of this.sheep) if (s.isMoved && !s.backAt) (s.isMoved = false), moves.sheep.push([s.id, round(s.x), round(s.y), round(s.z), round(s.facing)])
+    for (const t of this.tablets.values()) if (t.body?.isMoved) (t.body.isMoved = false), moves.bodies.push([t.id, round(t.body.x), round(t.body.y), round(t.body.z)])
+    const all = { t: 'tick' as const, time: round(this.time), news: this.news, ...moves }
+    const each = this.toEach
+    this.news = []
+    this.changed.clear()
+    this.toEach = []
+    return { all, each }
+  }
+}
