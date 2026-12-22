@@ -2,8 +2,8 @@
 // (free, no key, for uses that make no money; its data are CC BY 4.0, so the page names it beside them), and keeps the
 // last it heard while it cannot.
 
-/** The place on earth whose weather the world has. */
-export const PLACE = { name: '格林尼治', latitude: 51.4779, longitude: 0 }
+/** The place on earth whose weather the world has: the one its map is of. */
+export const PLACE = { name: '圣克拉拉', latitude: 37.35, longitude: -121.95 }
 /** Whose data they are, in the words its licence asks for (https://open-meteo.com/en/licence). */
 export const SOURCE = { text: 'Weather data by Open-Meteo.com', url: 'https://open-meteo.com/' }
 
