@@ -12,7 +12,7 @@ import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthO
 import type { Cause, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
 import type { Turn } from './sandbox'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
-import { PLAYER_H, PLAYER_R, WALK_V } from './walk'
+import { fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, WALK_V, type Boxes } from './walk'
 import { FAIR, type Weather } from './weather'
 
 export const HEALTH_MAX = 100
@@ -34,6 +34,9 @@ const SOLAR_ENERGY_A_S = 3
 const LEG_V = 1.4
 const WHEEL_V = 2.3
 const FLY_V = 3.4
+/** A machine's pieces are never farther than this from its middle; and how far under its riders' feet, as they tell it, one going down is. */
+const BODY_FAR = 14
+const RIDE_LAG = 0.9
 const FALL_V = 7
 const SHELL_ENERGY = 15
 const SHELL_EVERY_S = 1.5
@@ -56,7 +59,8 @@ const KIT: Bag = { dirt: 20, wood: 80, stone: 40, brick: 40, straw: 30, glass: 1
 export const NOBODY = { id: 'nobody', name: '无名氏' }
 
 export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life }
-type Here = Player & { hurtAt: number; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean }
+/** `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
+type Here = Player & { fallFrom: number; droppedBy: Cause['by']; hurtAt: number; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean }
 type Sheep = { id: string; x: number; y: number; z: number; facing: number; goal: { x: number; z: number } | null; restS: number; heldBy: string | null; backAt: number; isMoved: boolean }
 type Bomb = { id: string; x: number; y: number; z: number; vy: number; at: number; r: number; by: string | null; what: Cause['what'] }
 type Shell = { x: number; y: number; z: number; vx: number; vy: number; vz: number; at: number; from: string; by: string }
@@ -197,9 +201,10 @@ export class World {
       return was
     }
     const at = kept ?? { ...this.birthplace(), facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
-    const p: Here = { id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, hurtAt: -99, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, life: at.life ?? newLife() }
+    const p: Here = { id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, hurtAt: -99, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, life: at.life ?? newLife() }
     // (What was built where they stood: on top of it.)
     if (this.isIn(p.x, p.y, p.z)) p.y = this.grid.floorUnder(p.x, p.z, HEIGHT)
+    p.fallFrom = p.y
     this.players.set(id, p)
     this.dirty.add(`player:${id}`)
     this.news.push({ t: 'came', player: this.infoOf(p) })
@@ -265,6 +270,7 @@ export class World {
     if (m.t === 'free') {
       if (!p.heldBy) return
       this.letGo(p.id)
+      p.droppedBy = null
       p.freeAt = this.time + 4
       return
     }
@@ -298,6 +304,25 @@ export class World {
     p.isMoving = !!m.isMoving
     p.isMoved = true
     this.dirty.add(`player:${p.id}`)
+    this.falls(p)
+  }
+  /** How far they have fallen, once they stand on something again: hurt by it, but not in water. */
+  private falls(p: Here) {
+    p.fallFrom = Math.max(p.fallFrom, p.y)
+    const boxes: Boxes = []
+    for (const { id, body: b } of this.tablets.values()) if (b && Math.hypot(b.x - p.x, b.z - p.z) < BODY_FAR) for (const [x, y, z, cell] of b.pieces) boxes.push({ id, x: b.x + x, y: b.y + y, z: b.z + z, h: heightOf(cell) || 1 })
+    const floor = floorAt(this.grid, boxes, p.x, p.z, p.y + 0.05)
+    const isWet = isWetAt(p.y)
+    // (A machine going down is a little ahead of who rides it.)
+    if (!isWet && floor.y < p.y - (floor.on ? RIDE_LAG : 0.1)) return
+    const [high, by] = [p.fallFrom - floor.y, p.droppedBy]
+    p.fallFrom = p.y
+    p.droppedBy = null
+    if (isWet) return
+    let gravity = 1
+    for (const t of this.tablets.values()) if (Math.hypot(t.x + 0.5 - p.x, t.z + 0.5 - p.z) < RULE_R) gravity *= t.gravity
+    const harm = Math.round(fallHarm(high, Math.min(3, Math.max(0.1, gravity))))
+    this.hurt(p, harm, { what: 'fall', by })
   }
 
   private ownNew(p: Here) {
@@ -395,7 +420,8 @@ export class World {
     Object.assign(p, this.birthplace(), { health: HEALTH_MAX, isMoving: false, isDown: true, life: newLife() })
   }
   private rise(p: Here) {
-    Object.assign(p, this.birthplace(), { isDown: false })
+    Object.assign(p, this.birthplace(), { isDown: false, droppedBy: null })
+    p.fallFrom = p.y
     p.isMoved = true
     this.ownNew(p)
     this.news.push({ t: 'rose', id: p.id, x: round(p.x), y: round(p.y), z: round(p.z) })
@@ -774,10 +800,10 @@ export class World {
     if (!id) return
     const held = this.players.get(id) ?? this.sheep.find((s) => s.id === id)
     if (!held?.heldBy) return
-    const b = this.tablets.get(held.heldBy)?.body
-    if (b?.holding === id) b.holding = null
+    const t = this.tablets.get(held.heldBy)
+    if (t?.body?.holding === id) t.body.holding = null
     held.heldBy = null
-    if ('bag' in held) this.ownNew(held), this.say(held.id, { t: 'back', x: held.x, y: held.y, z: held.z })
+    if ('bag' in held) (held.fallFrom = held.y), (held.droppedBy = t ? { id: t.ownerId, name: t.owner } : null), this.ownNew(held), this.say(held.id, { t: 'back', x: held.x, y: held.y, z: held.z })
   }
 
   private moveBody(t: Live, dt: number) {

@@ -5,8 +5,8 @@ import type { Piece } from './machine'
 import type { Weather } from './weather'
 
 export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean }
-/** What felled a player: a bomb, a powder keg or a machine's cannon, and whose (null: no one's). */
-export type Cause = { what: 'bomb' | 'powder' | 'cannon'; by: { id: string; name: string } | null }
+/** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them). */
+export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall'; by: { id: string; name: string } | null }
 /** A player's life so far: how long (s, while in the world), and what they dug, put down, and whom they felled. */
 export type Life = { s: number; dug: number; put: number; felled: number }
 /** A code stone as everyone sees it: whose, whether its code runs, the rules it sets round it, and its machine. */
