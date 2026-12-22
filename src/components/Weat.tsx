@@ -45,9 +45,12 @@ const ZONE_SIDEWAYS = { w: 0.32, h: 0.62 }
 const SEEN_THROUGH = '[&_[data-slot=card]]:bg-slate-950/40'
 const ROUND = 'w-12 !px-0'
 const WAY: Record<Way, [number, number]> = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] }
-/** A turn of the wheel that is one step nearer or farther (px), and the least time between two (ms). */
-const WHEEL_PX = 40
-const WHEEL_MS = 180
+/** How much nearer or farther a turn of the wheel is, to a pixel of it; a line of it (px), as some browsers count; and the most one turn counts for (px). */
+const ZOOM_EACH_PX = 0.0016
+const WHEEL_LINE_PX = 33
+const WHEEL_PX_MAX = 120
+/** Two fingers on a trackpad, told as a wheel with Ctrl, turn it so much less. */
+const PINCH_TIMES = 6
 
 /** The area played in: the birthplace; another only for a test (`?area=`). */
 const areaOf = () => new URLSearchParams(location.search).get('area') ?? FIRST_AREA
@@ -171,16 +174,17 @@ export default function Weat() {
     return [e.clientX - r.left, e.clientY - r.top] as const
   }
   const isTouch = (e: React.PointerEvent) => e.pointerType === 'touch'
-  const wheel = useRef({ px: 0, at: 0 })
-  const onWheel = (e: React.WheelEvent) => {
-    const w = wheel.current
-    const now = performance.now()
-    if (now - w.at < WHEEL_MS) return
-    w.px += e.deltaY
-    if (Math.abs(w.px) < WHEEL_PX) return
-    play?.zoomBy(w.px > 0 ? -1 : 1)
-    Object.assign(w, { px: 0, at: now })
-  }
+  // (Listened to by hand: only so can it keep the browser from zooming the page.)
+  useEffect(() => {
+    const el = box.current!
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const px = e.deltaY * (e.deltaMode === WheelEvent.DOM_DELTA_LINE ? WHEEL_LINE_PX : 1) * (e.ctrlKey ? PINCH_TIMES : 1)
+      play?.zoomBy(Math.exp(-Math.max(-WHEEL_PX_MAX, Math.min(WHEEL_PX_MAX, px)) * ZOOM_EACH_PX))
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [play])
 
   // Each thing's picture, taken once by the stage.
   const pictures = useMemo(() => new Map<string, string>(), [play])
@@ -264,7 +268,6 @@ export default function Weat() {
         onPointerCancel={(e) => play?.pointerUp(e.pointerId, true)}
         onPointerLeave={() => play?.pointerOut()}
         onContextMenu={(e) => e.preventDefault()}
-        onWheel={onWheel}
       >
         <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
         <div ref={words} className="pointer-events-none absolute inset-0 overflow-hidden" />

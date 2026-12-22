@@ -19,7 +19,14 @@ import { makeTiles } from './tiles'
 /** How large the world is drawn: CSS pixels to a unit, on a computer and on a phone. */
 const UNIT_PX = 44
 const PHONE_UNIT_PX = 31
-export const ZOOMS = [0.7, 1, 1.4]
+/** The farthest and the nearest it is seen from, times that. */
+export const ZOOM_MIN = 0.65
+export const ZOOM_MAX = 1.6
+/** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
+const ZOOM_K = 13
+const ZOOM_REST_S = 0.18
+/** The shadow map's reach goes by steps (units), so the shadows' edges keep still as the picture zooms. */
+const SHADOW_STEP = 6
 
 const RAISED = Math.PI / 6
 /** From what is looked at to the camera, and the picture's right and up, in the world. */
@@ -70,7 +77,10 @@ export class Stage {
   private scale = 2
   private dpr = 1
   private unit = 22
+  /** The zoom now, the one it is on its way to, and since when that has not changed (s). */
   private zoom = 1
+  private zoomTo = 1
+  private zoomRestS = 0
   private look = new T.Vector3()
   private shake = 0
 
@@ -306,17 +316,32 @@ export class Stage {
     this.canvas.style.height = `${(H * this.scale) / this.dpr}px`
     this.fit()
   }
-  setZoom(i: number) {
-    this.zoom = ZOOMS[Math.max(0, Math.min(ZOOMS.length - 1, i))]
+  /** The zoom to come to, smoothly. */
+  setZoom(zoom: number) {
+    this.zoomTo = zoom
+    this.zoomRestS = 0
+  }
+  private approach(dt: number) {
+    this.zoomRestS += dt
+    if (this.zoomRestS > ZOOM_REST_S) this.zoomTo = Math.round(this.zoomTo * this.unitAt1) / this.unitAt1
+    if (this.zoom === this.zoomTo) return
+    // (By shares, not by amounts: as fast near as far.)
+    this.zoom *= (this.zoomTo / this.zoom) ** (1 - Math.exp(-dt * ZOOM_K))
+    if (Math.abs(this.zoomTo / this.zoom - 1) < 0.0008) this.zoom = this.zoomTo
     this.fit()
   }
-  private fit() {
+  /** Small pixels to a unit, at a zoom of 1. */
+  private get unitAt1() {
     const isPhone = Math.min(this.css.w, this.css.h) < 540
-    this.unit = Math.max(8, Math.round(((isPhone ? PHONE_UNIT_PX : UNIT_PX) * this.zoom * this.dpr) / this.scale))
+    return ((isPhone ? PHONE_UNIT_PX : UNIT_PX) * this.dpr) / this.scale
+  }
+  private fit() {
+    this.unit = this.unitAt1 * this.zoom
     const [w, h] = [this.target.width / this.unit / 2, this.target.height / this.unit / 2]
     Object.assign(this.camera, { left: -w, right: w, top: h, bottom: -h })
     this.camera.updateProjectionMatrix()
-    const r = Math.min(56, Math.max(w, h * 2) + 7)
+    const r = Math.min(56, Math.ceil((Math.max(w, h * 2) + 7) / SHADOW_STEP) * SHADOW_STEP)
+    if (r === this.sun.shadow.camera.right) return
     Object.assign(this.sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r })
     this.sun.shadow.camera.updateProjectionMatrix()
   }
@@ -348,6 +373,7 @@ export class Stage {
 
   /** Draws the world as it is now, looking at (x, y, z). */
   draw(x: number, y: number, z: number, day: number, dt: number) {
+    this.approach(dt)
     this.look.set(x, y, z)
     this.renew(this.chunks.length < CHUNKS * CHUNKS ? 6 : 2)
     this.light(day)

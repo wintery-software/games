@@ -6,7 +6,7 @@ import type { FromWorld, News, Own, TabletInfo, ToWorld } from './net'
 import { DAY_S, isNight, NIGHT_S, OPEN_REACH, REACH, RULE_R } from './day'
 import { FIRST_AREA, Grid, HEIGHT, isInside, SIZE, unpack } from './grid'
 import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, type Facing, type Kind, type Shape } from './kinds'
-import { Stage, TO_CAMERA, ZOOMS, type MachineModel, type PersonModel } from './stage'
+import { Stage, TO_CAMERA, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel } from './stage'
 import { floorAt, isBlockedAt, PLAYER_H, PLAYER_R, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { Link } from '@/shared/online'
@@ -328,8 +328,12 @@ export class Play {
   raze(id: string) {
     this.link.send({ t: 'raze', id })
   }
-  zoomBy(n: number) {
-    this.zoom = Math.max(0, Math.min(ZOOMS.length - 1, this.zoom + n))
+  /** Nearer (over 1) or farther, times what it is. */
+  zoomBy(k: number) {
+    this.zoomTo(this.zoom * k)
+  }
+  private zoomTo(zoom: number) {
+    this.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom))
     this.stage.setZoom(this.zoom)
   }
   letGo = () => {
@@ -373,10 +377,7 @@ export class Play {
     if (p) Object.assign(p, { x, y })
     if (this.pinch && this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()]
-      const k = Math.hypot(a.x - b.x, a.y - b.y) / this.pinch.far
-      const zoom = Math.max(0, Math.min(ZOOMS.length - 1, this.pinch.zoom + (k > 1.9 ? 2 : k > 1.25 ? 1 : k < 0.52 ? -2 : k < 0.8 ? -1 : 0)))
-      if (zoom !== this.zoom) (this.zoom = zoom), this.stage.setZoom(zoom)
-      return
+      return this.zoomTo((this.pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / this.pinch.far)
     }
     if (this.press?.id === id) Object.assign(this.press, { x, y })
   }
