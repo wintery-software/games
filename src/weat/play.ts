@@ -2,7 +2,7 @@
 // there), everyone and everything else brought smoothly to where the server says, and what a tap on the world does.
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
-import type { FromWorld, News, Own, TabletInfo, ToWorld } from './net'
+import type { Cause, FromWorld, Life, News, Own, TabletInfo, ToWorld } from './net'
 import { DAY_S, isNight, NIGHT_S, OPEN_REACH, REACH, RULE_R } from './day'
 import { FIRST_AREA, Grid, HEIGHT, isInside, SIZE, unpack } from './grid'
 import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, type Facing, type Kind, type Shape } from './kinds'
@@ -24,14 +24,16 @@ export type Hearing = {
   sound: (name: Sound, far: number) => void
   /** How hard it rains now, 0 to 1. */
   rained: (k: number) => void
-  /** The player is struck (how much health it took), or has fallen: back at the birthplace in so long (ms). */
+  /** The player is struck: how much health it took. */
   hurt: (damage: number) => void
-  fell: (ms: number) => void
+  /** The player has fallen, and seen it: how, and the life it ended; null as they are up again. */
+  fell: (f: Fallen | null) => void
 }
+export type Fallen = { id: string; cause: Cause; life: Life }
 export type Sound = 'dig' | 'put' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'fall'
 
 type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; stride: number; leap?: number; isMoving: boolean }
-type Person = Mover & { name: string; health: number; model: PersonModel; label: HTMLElement; redS: number }
+type Person = Mover & { name: string; health: number; model: PersonModel; label: HTMLElement; redS: number; isDown: boolean }
 type SheepHere = Mover & { model: T.Mesh }
 type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: number; dx: number; dy: number; dz: number; far: number; pieces: NonNullable<TabletInfo['body']>['pieces']; model: MachineModel; goingS: number }
 type TabletHere = TabletInfo & { machine: Machine | null; label: HTMLElement; bubble: HTMLElement; bubbleS: number }
@@ -45,10 +47,10 @@ const PUT_EVERY_MS = 230
 const HOLD_MS = 260
 const BUBBLE_S = 4
 const STUCK_S = 0.5
-/** How long someone struck is red (s), and the number of what they lost is shown; and how long a fallen player sees where they fell. */
+/** How long someone struck is red (s), and the number of what they lost is shown; and how long a fallen player sees where they fell before they are told of it. */
 const RED_S = 0.22
 const LOSS_S = 1
-const FALLEN_S = 1.3
+const FALLEN_S = 1.1
 /** The blow is heard just after the blast that dealt it (ms). */
 const HURT_LATE_MS = 90
 /** After a finger's tap, how long the cell it did something to stays framed (ms): the finger was over it. */
@@ -100,8 +102,8 @@ export class Play {
   private isDrawn = false
   private rained = 0
   private redS = 0
-  /** Fallen: the picture stays where it was, for so long yet (s). */
-  private fallenS = 0
+  /** Fallen: the picture stays where it was, until they are up again. Told of it once `s` has gone by. */
+  private fallen: (Partial<Fallen> & { s: number; isTold: boolean }) | null = null
   private losses: { x: number; y: number; z: number; s: number; word: HTMLElement }[] = []
   private seen = { x: 0, y: 0, z: 0 }
 
@@ -170,6 +172,7 @@ export class Play {
     this.grid = new Grid(cells)
     this.stage.setGrid(this.grid)
     this.time = m.time
+    this.getUp()
     this.setWeather(m.weather, true)
     const model = this.me?.model ?? this.stage.person(m.you.id)
     this.me = { id: m.you.id, name: m.you.name, x: m.you.x, y: m.you.y, z: m.you.z, vy: 0, isGrounded: true, on: null, facing: m.you.facing, stride: 0, model }
@@ -206,6 +209,7 @@ export class Play {
       if (this.me) Object.assign(this.me, { x: m.x, y: m.y, z: m.z, vy: 0 })
       this.errand = null
     } else if (m.t === 'code') this.hears.opened(m)
+    else if (m.t === 'fell') this.fallen = { s: 0, isTold: false, ...this.fallen, cause: m.cause, life: m.life }
     else if (m.t === 'no') this.hears.said(m.text)
     else if (m.t === 'error') this.hears.said('已在其他页面进入')
   }
@@ -249,9 +253,13 @@ export class Play {
     else if (n.t === 'died') {
       this.stage.effects.fall(n.x, n.y, n.z, tonesOf(n.id))
       this.sound('fall', n.x, n.y, n.z)
-      if (n.id === this.me?.id) (this.fallenS = FALLEN_S), (this.errand = null), (this.press = null), this.hears.fell(FALLEN_S * 1000)
-      const name = n.id === this.me?.id ? '您' : this.players.get(n.id)?.name
-      if (name) this.hears.said(`${name}已倒下，回到出生地`)
+      if (n.id === this.me?.id) (this.fallen = { s: 0, isTold: false }), (this.errand = null), (this.press = null)
+      const p = this.players.get(n.id)
+      if (p) (p.isDown = true), this.hears.said(`${p.name}${causeText(n.cause, n.id, this.me?.id)}`)
+    } else if (n.t === 'rose') {
+      const p = this.players.get(n.id)
+      if (p) Object.assign(p, { isDown: false, x: n.x, y: n.y, z: n.z, tx: n.x, ty: n.y, tz: n.z })
+      else if (this.me?.id === n.id) Object.assign(this.me, { x: n.x, y: n.y, z: n.z, vy: 0 }), this.getUp()
     } else if (n.t === 'weather') this.setWeather(n.weather, false)
     else if (n.t === 'bolt') this.bolt(n.x, n.y, n.z)
     else if (n.t === 'tablet') this.setTablet(n.tablet)
@@ -261,6 +269,15 @@ export class Play {
       if (n.isHere && !s) this.addSheep(n.id, n.x, n.y, n.z, 0)
       else if (!n.isHere && s) this.stage.remove(s.model), this.sheep.delete(n.id)
     }
+  }
+  /** Up again: the controls are the player's once more. */
+  private getUp() {
+    if (this.fallen) this.hears.fell(null)
+    this.fallen = null
+  }
+  /** The player asks to be up again. */
+  askRise() {
+    this.link.send({ t: 'rise' })
   }
   private hurt(n: Extract<News, { t: 'hurt' }>) {
     this.stage.effects.wound(n.x, n.y, n.z, n.damage)
@@ -297,7 +314,7 @@ export class Play {
     this.words.append(e)
     return e
   }
-  private addPlayer(p: { id: string; name: string; x: number; y: number; z: number; facing: number; health: number }) {
+  private addPlayer(p: { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; isDown: boolean }) {
     this.players.set(p.id, { ...p, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, isMoving: false, redS: 0, model: this.stage.person(p.id), label: this.word(NAME, p.name) })
   }
   private addSheep(id: string, x: number, y: number, z: number, facing: number) {
@@ -468,7 +485,7 @@ export class Play {
   /** The tool used at the finger, if its time has come. */
   private act(now: number) {
     const p = this.press
-    if (!p || !this.me || this.own.heldBy || this.fallenS) return
+    if (!p || !this.me || this.own.heldBy || this.fallen) return
     if (now - p.doneAt < (p.tool === 'dig' ? DIG_EVERY_MS : PUT_EVERY_MS)) return
     const aim = this.aim(p.x, p.y)
     if (!aim) return
@@ -568,8 +585,11 @@ export class Play {
       this.stage.work(m.model, m.far, m.goingS > 0, now * 0.03)
     }
 
-    this.fallenS = Math.max(0, this.fallenS - dt)
-    const isFallen = this.fallenS > 0
+    const isFallen = !!this.fallen
+    if (this.fallen && (this.fallen.s += dt) > FALLEN_S && !this.fallen.isTold && this.fallen.cause && this.fallen.life) {
+      this.fallen.isTold = true
+      this.hears.fell({ id: me.id, cause: this.fallen.cause, life: this.fallen.life })
+    }
     const isStill = this.own.heldBy || isFallen
     let [sx, sy] = [this.way.x, this.way.y]
     const key = (...c: string[]) => (c.some((q) => this.keys.has(q)) ? 1 : 0)
@@ -649,7 +669,9 @@ export class Play {
       this.stage.stride(p.model, p.stride, p.isMoving ? 1 : 0, p.leap)
       p.redS = Math.max(0, p.redS - dt)
       this.stage.redden(p.model, p.redS > 0)
-      this.setWord(p.label, p.x, p.y + 1.45, p.z)
+      p.model.visible = !p.isDown
+      if (p.isDown) p.label.style.visibility = 'hidden'
+      else this.setWord(p.label, p.x, p.y + 1.45, p.z)
     }
     for (const s of this.sheep.values()) {
       const slow = 1 - Math.exp(-dt * 8)
@@ -749,6 +771,14 @@ export class Play {
     const me = this.me
     return me ? { at: [me.x, me.y, me.z].map((v) => +v.toFixed(1)).join(' '), players: this.players.size + 1, triangles: this.stage.triangles } : {}
   }
+}
+
+/** How `id` fell, after their name; `me`: the player at this page. */
+export function causeText({ what, by }: Cause, id: string, me?: string) {
+  const whose = !by ? '' : by.id === id ? '自己' : by.id === me ? '您' : by.name
+  if (what === 'cannon') return `被${whose}的机器击倒`
+  if (what === 'powder') return whose ? `被${whose}引爆的火药桶炸倒` : '被火药桶炸倒'
+  return whose ? `被${whose}的炸弹炸倒` : '被炸弹炸倒'
 }
 
 const NAME = 'rounded-full bg-slate-950/55 px-2 py-0.5 text-[12px] leading-4 text-white'

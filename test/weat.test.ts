@@ -234,6 +234,33 @@ describe('what players do', () => {
     expect(more.find((n) => n.t === 'died')).toMatchObject({ id: 'a', ...at })
   })
 
+  test('the fallen are told how, and of their life, and are nowhere until they ask to be up again', () => {
+    const w = make()
+    const p = put(w, 'a', 47.5, 52.5)
+    const q = put(w, 'b', 47.5, 56)
+    run(w, 5)
+    for (let i = 0; i < 2; i++) w.hear('b', { t: 'dig', x: 48, y: q.y - 1, z: 57 }), run(w, 1)
+    expect(q.life).toMatchObject({ dug: 1, felled: 0 })
+    p.health = 1
+    q.facing = Math.PI
+    w.hear('b', { t: 'bomb' })
+    const { news, told } = run(w, 4)
+    const cause = { what: 'bomb', by: { id: 'b', name: '乙' } }
+    expect(news.find((n) => n.t === 'died')).toMatchObject({ id: 'a', cause })
+    const fell = told.find((m) => m.msg.t === 'fell')
+    expect(fell).toMatchObject({ to: 'a', msg: { cause, life: { dug: 0, put: 0, felled: 0 } } })
+    expect((fell!.msg as { life: { s: number } }).life.s).toBeGreaterThanOrEqual(7)
+    expect(q.life.felled).toBe(1)
+    expect(w.hello(q).players[0].isDown).toBe(true)
+    const at = { x: p.x, z: p.z }
+    w.hear('a', { t: 'me', x: p.x + 0.2, y: p.y, z: p.z, facing: 0, isMoving: true })
+    w.hear('a', { t: 'bomb' })
+    expect(p).toMatchObject({ ...at, isDown: true, bombs: 6 })
+    w.hear('a', { t: 'rise' })
+    expect(run(w, 1).news.filter((n) => n.t === 'rose')).toHaveLength(1)
+    expect(p).toMatchObject({ isDown: false, health: HEALTH_MAX, life: { dug: 0, felled: 0 } })
+  })
+
   test('a stone is taken over by whoever writes over it, its machine with it', () => {
     const w = make()
     const t = [...w.tablets.values()][0]

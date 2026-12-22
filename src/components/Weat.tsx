@@ -29,7 +29,7 @@ import type { DevConfig } from '@/shared/tunable'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { FIRST_AREA } from '@/weat/grid'
 import { bagText, costOf, isMaterial, type Kind, lackOf, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
-import { type Opened, Play, type Shown, type Tool } from '@/weat/play'
+import { causeText, type Fallen, type Opened, Play, type Shown, type Tool } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { loadSounds, playSound, setRain } from '@/weat/sound'
 import { PLACE, SOURCE, WEATHER_KEYS, WEATHERS } from '@/weat/weather'
@@ -43,7 +43,7 @@ const ZONE_UPRIGHT = { w: 0.42, h: 0.28 }
 const ZONE_SIDEWAYS = { w: 0.32, h: 0.62 }
 /** The stick lies over the world: seen through. */
 const SEEN_THROUGH = '[&_[data-slot=card]]:bg-slate-950/40'
-/** How long the red of a blow takes to go, the heart to beat at it, and the picture to come back after a fall (ms). */
+/** How long the red of a blow takes to go, the heart to beat at it, and the picture to come out of the dark after a fall (ms). */
 const HURT_MS = 700
 const BEAT_MS = 380
 const DAWN_MS = 600
@@ -81,7 +81,8 @@ export default function Weat() {
   const [isWeatherOpen, setIsWeatherOpen] = useState(false)
   const [rained, setRained] = useState(0)
   const [code, setCode] = useState<Opened | null>(null)
-  const isCovered = isBagOpen || isHelpOpen || isWeatherOpen || !!code
+  const [fallen, setFallen] = useState<Fallen | null>(null)
+  const isCovered = !!fallen || isBagOpen || isHelpOpen || isWeatherOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -105,8 +106,12 @@ export default function Weat() {
           red.current?.animate([{ opacity: deep }, { opacity: deep * 0.8, offset: 0.2 }, { opacity: 0 }], { duration: HURT_MS, easing: 'ease-out' })
           heart.current?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: BEAT_MS, easing: 'ease-out' })
         },
-        // Dark by the time they are back at the birthplace, and light again there.
-        fell: (ms) => dark.current?.animate([{ opacity: 0 }, { opacity: 0, offset: (ms * 0.5) / (ms + DAWN_MS) }, { opacity: 1, offset: ms / (ms + DAWN_MS) }, { opacity: 0 }], { duration: ms + DAWN_MS }),
+        fell: (f) => {
+          setFallen(f)
+          if (f) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setCode(null)
+          // Back at the birthplace: out of the dark.
+          if (!f) dark.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DAWN_MS, easing: 'ease-out' })
+        },
       },
       areaOf(),
     )
@@ -359,6 +364,11 @@ export default function Weat() {
         </GlassDialogContent>
       </GlassDialog>
 
+      {/* (Only the button ends it: nothing pressed in the fight closes it by chance.) */}
+      <GlassDialog open={!!fallen} onOpenChange={() => {}}>
+        {fallen && play && <Fell fallen={fallen} onRise={() => play.askRise()} />}
+      </GlassDialog>
+
       <GlassDialog open={!!code} onOpenChange={(on) => !on && setCode(null)}>
         {code && play && <CodeStone key={code.id} code={code} play={play} onClose={() => setCode(null)} />}
       </GlassDialog>
@@ -417,6 +427,49 @@ function Thing({ name, note, isOn, isLacked, picture, onPick }: { name: string; 
         <span className="max-w-full truncate text-[12px] font-normal tabular-nums opacity-70">{note}</span>
       </span>
     </GlassButton>
+  )
+}
+
+const spanText = (s: number) => {
+  const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60]
+  return h ? `${h} 小时 ${m} 分` : m ? `${m} 分 ${s % 60} 秒` : `${s} 秒`
+}
+/** So long after it comes up its button is dead (ms): a key or a tap of the fight's is not taken for it. */
+const FELL_DEAD_MS = 500
+
+/** A life ended: how, and what it came to. */
+function Fell({ fallen: { id, cause, life }, onRise }: { fallen: Fallen; onRise: () => void }) {
+  const [isReady, setIsReady] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setIsReady(true), FELL_DEAD_MS)
+    return () => clearTimeout(t)
+  }, [])
+  const rows = [
+    ['存活', spanText(life.s)],
+    ['挖掘', life.dug],
+    ['放置', life.put],
+    ['击倒', life.felled],
+  ] as const
+  return (
+    <GlassDialogContent className="w-[min(92vw,400px)]">
+      <div>
+        <GlassDialogTitle className="text-[28px] leading-9 font-semibold">您已倒下</GlassDialogTitle>
+        <GlassDialogDescription>{causeText(cause, id)}</GlassDialogDescription>
+      </div>
+      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 landscape-phone:grid-cols-4">
+        {rows.map(([what, n]) => (
+          <div key={what}>
+            <dt className="text-muted-foreground text-[13px]">{what}</dt>
+            <dd className="text-[20px] leading-7 font-semibold whitespace-nowrap tabular-nums">{n}</dd>
+          </div>
+        ))}
+      </dl>
+      <GlassDialogFooter>
+        <GlassButton size="lg" material="tinted" className={cn('w-full', ACCENT)} disabled={!isReady} onClick={onRise}>
+          重生
+        </GlassButton>
+      </GlassDialogFooter>
+    </GlassDialogContent>
   )
 }
 
