@@ -25,6 +25,8 @@ export type Settings = {
   level: Level
   /** On a phone, how the pad's ways are held (shared/pad.ts). */
   pad: PadStyle
+  /** Weat: a step up is jumped for the player as they come to it. */
+  autoJump: boolean
 }
 
 export const CLOCKS = [15, 30, 45, 60] as const
@@ -37,7 +39,7 @@ const KEY = 'games:settings'
 const LOOK_KEY = 'games:look'
 
 /** Before the player has chosen anything (and off the browser, where nothing is kept). */
-export const DEFAULTS: Settings = { look: 'plain', music: true, effects: true, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick' }
+export const DEFAULTS: Settings = { look: 'plain', music: true, effects: true, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true }
 
 export function loadSettings(): Settings {
   // The single sound switch there was before.

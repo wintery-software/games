@@ -14,6 +14,7 @@ import {
   GlassDialogDescription,
   GlassDialogFooter,
   GlassDialogTitle,
+  GlassMenuCheckboxItem,
   GlassMenuItem,
   GlassSelect,
   GlassTextarea,
@@ -23,7 +24,7 @@ import { useForcedLook } from '@/components/look'
 import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
-import { settingsNow } from '@/components/useSettings'
+import { settingsNow, useSettings } from '@/components/useSettings'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { FIRST_AREA } from '@/weat/grid'
 import { bagText, costOf, isMaterial, type Kind, lackOf, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
@@ -53,6 +54,7 @@ export default function Weat() {
   // Always plain: the picture under the controls moves with every step.
   useForcedLook('plain')
   const sideways = useLandscapePhone()
+  const [settings, change] = useSettings()
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const words = useRef<HTMLDivElement>(null)
@@ -104,8 +106,8 @@ export default function Weat() {
     if (shown.held) notify('已被抓起，按跳跃挣脱', 4000)
   }, [shown.held])
   useEffect(() => {
-    if (play) (play.tool = tool), (play.block = block)
-  }, [play, tool, block])
+    if (play) Object.assign(play, { tool, block, isAutoJump: settings.autoJump })
+  }, [play, tool, block, settings.autoJump])
   useEffect(() => {
     if (isCovered) play?.letGo()
   }, [play, isCovered])
@@ -225,6 +227,9 @@ export default function Weat() {
       menu={
         <>
           {pad.menu}
+          <GlassMenuCheckboxItem value="autoJump" checked={settings.autoJump} onCheckedChange={(v) => change({ autoJump: v })}>
+            自动跳跃
+          </GlassMenuCheckboxItem>
           <GlassMenuItem value="help" onSelect={() => setIsHelpOpen(true)}>
             操作方式
           </GlassMenuItem>
