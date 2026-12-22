@@ -117,6 +117,7 @@ export class Stage {
     this.water.position.set(SIZE / 2, WATER_Y, SIZE / 2)
     this.water.receiveShadow = true
     this.mark.visible = false
+    this.mark.renderOrder = 9
     this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, this.water, this.mark, this.effects.group, this.sky.group)
 
     this.target = new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
@@ -289,9 +290,9 @@ export class Stage {
   }
 
   /** A cell framed: the one to be dug, or the one something is about to be put in (`cell`: what), shown there. */
-  frame(at: { x: number; y: number; z: number; look: 'here' | 'far' | 'no'; cell?: number } | null) {
+  frame(at: { x: number; y: number; z: number; look: 'here' | 'far' | 'no'; cell?: number; isBehind?: boolean } | null) {
     this.mark.visible = !!at
-    if (at) this.mark.position.set(at.x + 0.5, at.y + 0.5, at.z + 0.5), (this.mark.material = this.markMaterials[at.look])
+    if (at) this.mark.position.set(at.x + 0.5, at.y + 0.5, at.z + 0.5), (this.mark.material = this.markMaterials[at.look]), (this.mark.material.depthTest = !at.isBehind)
     const cell = at?.cell
     if (this.ghost && this.ghost.cell !== cell) {
       this.scene.remove(this.ghost.mesh)
