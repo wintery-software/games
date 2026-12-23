@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { cn } from 'cn'
 
-import { ACCENT } from '@/components/accent'
+import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, Tip } from '@/components/kit'
 import { clockText, Details, type FactRow } from '@/components/WeatDetails'
@@ -16,8 +16,6 @@ import type { Play } from '@/weat/play'
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
 // What each thing is and does is weat/gear.ts's.
 
-/** The one chosen among several, under the mouse too. */
-export const CHOSEN = `${ACCENT} hover:bg-sky-200 dark:hover:bg-sky-300`
 /** Where what is dragged would go. */
 const UNDER = 'ring-2 ring-sky-300 ring-inset dark:ring-sky-300'
 /** A count lies over its thing's picture: edged, to be read on any. */

@@ -11,6 +11,7 @@ import { effectIcon } from '@/weat/effectIcons'
 import { effectOf } from '@/weat/effectKinds'
 import { gearOf } from '@/weat/gear'
 import type { Play } from '@/weat/play'
+import { BODY, NOTE, PANEL } from '@/weat/style'
 import { type ZombieInfo, type ZombieKind, zombieOf } from '@/weat/zombies'
 
 // The codex (weat/codex.ts) on the screen: every kind there is, a picture each, told of in its tip; of one not met
@@ -51,7 +52,7 @@ function shownOf(section: CodexSection, play: Play, pictureOf: PictureOf): { nam
 }
 
 const Count = ({ n, of }: { n: number; of: number }) => (
-  <span className="text-muted-foreground text-[13px] font-normal tabular-nums">
+  <span className={cn(NOTE, 'font-normal')}>
     {n} / {of}
   </span>
 )
@@ -60,7 +61,7 @@ export function CodexDialog({ codex, play, pictureOf }: { codex: readonly CodexE
   const met = new Set(codex)
   const countOf = (entries: readonly CodexEntry[]) => entries.filter((e) => met.has(e)).length
   return (
-    <GlassDialogContent className="flex max-h-[78dvh] w-[min(94vw,680px)] flex-col gap-3 overflow-hidden max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
+    <GlassDialogContent className={cn(PANEL, 'flex flex-col gap-3 overflow-hidden')}>
       <DialogHead title="图鉴">
         <Count n={countOf(CODEX_ENTRIES)} of={CODEX_ENTRIES.length} />
       </DialogHead>
@@ -71,7 +72,7 @@ export function CodexDialog({ codex, play, pictureOf }: { codex: readonly CodexE
           const height = isLarge ? '!h-18' : 'h-12'
           return (
             <section key={section.name} aria-label={section.name} className="flex flex-col gap-2">
-              <h3 className="flex items-baseline gap-2 text-[15px] leading-5 font-semibold">
+              <h3 className={cn(BODY, 'flex items-baseline gap-2 font-semibold')}>
                 {section.name}
                 <Count n={countOf(entries)} of={entries.length} />
               </h3>
@@ -79,12 +80,12 @@ export function CodexDialog({ codex, play, pictureOf }: { codex: readonly CodexE
                 {shownOf(section, play, pictureOf).map(({ name, facts, picture }, i) =>
                   met.has(entries[i]) ? (
                     <Tip key={entries[i]} content={<Details name={name} facts={facts()} />}>
-                      <GlassButton size="lg" aria-label={name} className={cn('w-full min-w-0 rounded-xl !px-0', height)}>
+                      <GlassButton size="lg" aria-label={name} className={cn('w-full min-w-0 !px-0', height)}>
                         {picture()}
                       </GlassButton>
                     </Tip>
                   ) : (
-                    <GlassButton key={entries[i]} size="lg" disabled aria-label="未解锁" className={cn('w-full min-w-0 rounded-xl !px-0 text-[20px] font-semibold', height)}>
+                    <GlassButton key={entries[i]} size="lg" disabled aria-label="未解锁" className={cn('w-full min-w-0 !px-0 text-[20px] font-semibold', height)}>
                       ?
                     </GlassButton>
                   ),
