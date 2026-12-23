@@ -4,7 +4,7 @@
 // it and the less of the bad.
 
 import { isBlade, swingCost, type GearKind, type Weapon } from './gear'
-import type { Gun, GunKind } from './guns'
+import type { Gun } from './guns'
 import type { Quality } from './quality'
 
 export type Armed = Weapon | Gun
@@ -25,7 +25,7 @@ export const STATS = {
   critical: { name: '暴击几率', is: 'chance', digits: 2, of: (g) => g.critical ?? 0, put: (_, critical) => ({ critical }) },
   rending: { name: '流血几率', is: 'chance', digits: 2, of: (g) => g.rending ?? 0, put: (_, rending) => ({ rending }) },
   stunning: { name: '停顿几率', is: 'chance', digits: 2, of: (g) => weapon(g).stunning ?? 0, put: (_, stunning) => ({ stunning }) },
-  bounty: { name: '击杀金币', is: 'chance', digits: 2, of: (g) => g.bounty ?? 0, put: (_, bounty) => ({ bounty }) },
+  moreXp: { name: '击杀经验', is: 'chance', digits: 2, of: (g) => g.moreXp ?? 0, put: (_, moreXp) => ({ moreXp }) },
   reach: { name: '攻击距离', is: 'share', digits: 2, of: (g) => weapon(g).reach, put: (_, reach) => ({ reach }) },
   effort: { name: '体力消耗', is: 'share', isLess: true, digits: 2, of: (g) => swingCost(weapon(g)), put: (g, v) => ({ easy: 1 - v / swingCost(weapon(g)) }) },
   range: { name: '射程', is: 'share', digits: 1, of: (g) => gun(g).range, put: (_, range) => ({ range }) },
@@ -64,13 +64,20 @@ type Effect = readonly [stat: StatId, from: number, to: number]
 type Part = { name: string; category: Category; effects: readonly [Effect, ...Effect[]]; fits: (kind: GearKind, g: Armed) => boolean; isWornOnly?: boolean }
 
 const among = (...kinds: GearKind[]) => (kind: GearKind) => kinds.includes(kind)
-const CARBINES: GunKind[] = ['ar15', 'ak47', 'ddm4', 'mcx', 'mp5']
-const SELF_LOADING: GunKind[] = ['rimfireRifle', 'pistol', ...CARBINES]
 const isGun = (_: GearKind, g: Armed) => g.is === 'gun'
 const isMelee = (_: GearKind, g: Armed) => g.is === 'weapon'
 const isLong = (_: GearKind, g: Armed) => g.is === 'gun' && g.isLong
+const isFed = (feed: Gun['feed']) => (_: GearKind, g: Armed) => g.is === 'gun' && g.feed === feed
+const isSelfLoading = (_: GearKind, g: Armed) => g.is === 'gun' && g.feed === 'magazine' && !g.isManual
+const isManual = (_: GearKind, g: Armed) => g.is === 'gun' && !!g.isManual
+const isCarbine = (kind: GearKind, g: Armed) => isSelfLoading(kind, g) && isLong(kind, g)
+const isShotgun = (_: GearKind, g: Armed) => g.is === 'gun' && g.ammo === 'shells'
+/** What shoots far enough to look so far. */
+const SCOPE_RANGE = 25
+/** What goes through so many has rounds too large for a drum. */
+const LARGE_THROUGH = 3
 const isHandgun = (_: GearKind, g: Armed) => g.is === 'gun' && !g.isLong
-const isBulletGun = (kind: GearKind, g: Armed) => g.is === 'gun' && kind !== 'shotgun'
+const isBulletGun = (_: GearKind, g: Armed) => g.is === 'gun' && g.ammo !== 'shells'
 const isSharp = (_: GearKind, g: Armed) => g.is === 'weapon' && g.isSharp
 const isBlunt = (_: GearKind, g: Armed) => g.is === 'weapon' && !g.isSharp
 /** (An axe is sharp, but has a shaft.) */
@@ -78,49 +85,49 @@ const isShafted = (kind: GearKind, g: Armed) => g.is === 'weapon' && !isBlade(ki
 
 const PARTS = {
   // ── Guns ──
-  extendedMagazine: { name: '扩容弹匣', category: 'feed', fits: among(...SELF_LOADING, 't3x'), effects: [['holds', 0.2, 0.4], ['kg', 0.1, 0.05]] },
-  drum: { name: '弹鼓', category: 'feed', fits: among(...SELF_LOADING), effects: [['holds', 0.6, 1], ['kg', 0.35, 0.2], ['spread', 0.25, 0.15], ['reload', 0.25, 0.15]] },
-  quickMagazine: { name: '快拔弹匣', category: 'feed', fits: among(...SELF_LOADING, 't3x'), effects: [['reload', -0.15, -0.3]] },
-  coupledMagazines: { name: '并联弹匣', category: 'feed', fits: among(...CARBINES), effects: [['reload', -0.25, -0.4], ['kg', 0.2, 0.1]] },
-  bigCylinder: { name: '扩容转轮', category: 'feed', fits: among('revolver'), effects: [['holds', 0.17, 0.34], ['kg', 0.12, 0.06]] },
-  speedLoader: { name: '快速装弹器', category: 'feed', fits: among('revolver'), effects: [['reload', -0.2, -0.35]] },
-  longTube: { name: '加长弹仓管', category: 'feed', fits: among('shotgun'), effects: [['holds', 0.2, 0.6], ['kg', 0.12, 0.06]] },
-  shellCarrier: { name: '侧置弹托', category: 'feed', fits: among('shotgun'), effects: [['reload', -0.2, -0.35], ['kg', 0.08, 0.04]] },
-  deepMagazine: { name: '加深弹仓', category: 'feed', fits: among('huntingRifle'), effects: [['holds', 0.2, 0.6], ['kg', 0.12, 0.06]] },
-  stripperClip: { name: '装弹桥夹', category: 'feed', fits: among('huntingRifle'), effects: [['reload', -0.2, -0.35]] },
+  extendedMagazine: { name: '扩容弹匣', category: 'feed', fits: isFed('magazine'), effects: [['holds', 0.2, 0.4], ['kg', 0.1, 0.05]] },
+  drum: { name: '弹鼓', category: 'feed', fits: (kind, g) => isSelfLoading(kind, g) && gun(g).through < LARGE_THROUGH, effects: [['holds', 0.6, 1], ['kg', 0.35, 0.2], ['spread', 0.25, 0.15], ['reload', 0.25, 0.15]] },
+  quickMagazine: { name: '快拔弹匣', category: 'feed', fits: isFed('magazine'), effects: [['reload', -0.15, -0.3]] },
+  coupledMagazines: { name: '并联弹匣', category: 'feed', fits: isCarbine, effects: [['reload', -0.25, -0.4], ['kg', 0.2, 0.1]] },
+  bigCylinder: { name: '扩容转轮', category: 'feed', fits: isFed('cylinder'), effects: [['holds', 0.17, 0.34], ['kg', 0.12, 0.06]] },
+  speedLoader: { name: '快速装弹器', category: 'feed', fits: isFed('cylinder'), effects: [['reload', -0.2, -0.35]] },
+  longTube: { name: '加长弹仓管', category: 'feed', fits: isFed('tube'), effects: [['holds', 0.2, 0.6], ['kg', 0.12, 0.06]] },
+  shellCarrier: { name: '侧置弹托', category: 'feed', fits: isFed('tube'), effects: [['reload', -0.2, -0.35], ['kg', 0.08, 0.04]] },
+  deepMagazine: { name: '加深弹仓', category: 'feed', fits: isFed('internal'), effects: [['holds', 0.2, 0.6], ['kg', 0.12, 0.06]] },
+  stripperClip: { name: '装弹桥夹', category: 'feed', fits: isFed('internal'), effects: [['reload', -0.2, -0.35]] },
 
   hotLoad: { name: '高压弹', category: 'round', fits: isGun, effects: [['damage', 0.1, 0.18], ['push', 0.15, 0.3], ['spread', 0.2, 0.1], ['hits', -0.2, -0.1]] },
   hollowPoint: { name: '空尖弹', category: 'round', fits: isBulletGun, effects: [['damage', 0.06, 0.12], ['rending', 0.1, 0.2], ['range', -0.2, -0.1]] },
   piercing: { name: '穿甲弹', category: 'round', fits: isBulletGun, effects: [['range', 0.1, 0.2], ['through', 1, 1], ['push', -0.3, -0.15]] },
-  // (The MCX's own round is slower than sound already.)
-  subsonic: { name: '亚音速弹', category: 'round', fits: (kind, g) => isBulletGun(kind, g) && kind !== 'mcx', effects: [['heard', -0.12, -0.25], ['spread', -0.05, -0.1], ['damage', -0.1, -0.05]] },
+  // (.300 Blackout is slower than sound already.)
+  subsonic: { name: '亚音速弹', category: 'round', fits: (kind, g) => isBulletGun(kind, g) && gun(g).ammo !== 'blackoutRounds', effects: [['heard', -0.12, -0.25], ['spread', -0.05, -0.1], ['damage', -0.1, -0.05]] },
   matchLoad: { name: '比赛级弹', category: 'round', fits: isBulletGun, effects: [['spread', -0.08, -0.15], ['critical', 0.05, 0.1]] },
-  bigBuckshot: { name: '大号鹿弹', category: 'round', fits: among('shotgun'), effects: [['damage', 0.12, 0.2], ['spread', 0.2, 0.1], ['reload', 0.1, 0.05]] },
-  platedBuckshot: { name: '镀铜霰弹', category: 'round', fits: among('shotgun'), effects: [['range', 0.1, 0.2], ['spread', -0.08, -0.15]] },
+  bigBuckshot: { name: '大号鹿弹', category: 'round', fits: isShotgun, effects: [['damage', 0.12, 0.2], ['spread', 0.2, 0.1], ['reload', 0.1, 0.05]] },
+  platedBuckshot: { name: '镀铜霰弹', category: 'round', fits: isShotgun, effects: [['range', 0.1, 0.2], ['spread', -0.08, -0.15]] },
 
   longBarrel: { name: '加长枪管', category: 'barrel', fits: isGun, effects: [['range', 0.15, 0.3], ['damage', 0.04, 0.08], ['kg', 0.15, 0.08]] },
   heavyBarrel: { name: '重型枪管', category: 'barrel', fits: isLong, effects: [['spread', -0.12, -0.25], ['hits', 0.1, 0.2], ['kg', 0.25, 0.15]] },
   shortBarrel: { name: '短枪管', category: 'barrel', fits: isLong, effects: [['rate', 0.06, 0.12], ['kg', -0.1, -0.2], ['range', -0.2, -0.1], ['heard', 0.2, 0.1]] },
   // (One is of no use on a revolver: it is loud at its cylinder too.)
-  suppressor: { name: '消音器', category: 'barrel', fits: (kind, g) => isGun(kind, g) && kind !== 'revolver', effects: [['heard', -0.3, -0.5], ['kg', 0.15, 0.08], ['range', -0.1, -0.05]] },
+  suppressor: { name: '消音器', category: 'barrel', fits: (kind, g) => isGun(kind, g) && gun(g).feed !== 'cylinder', effects: [['heard', -0.3, -0.5], ['kg', 0.15, 0.08], ['range', -0.1, -0.05]] },
   brake: { name: '枪口制退器', category: 'barrel', fits: isGun, effects: [['spread', -0.1, -0.2], ['heard', 0.25, 0.12]] },
-  choke: { name: '收束器', category: 'barrel', fits: among('shotgun'), effects: [['spread', -0.15, -0.28]] },
+  choke: { name: '收束器', category: 'barrel', fits: isShotgun, effects: [['spread', -0.15, -0.28]] },
 
   redDot: { name: '红点瞄准镜', category: 'sight', fits: isGun, effects: [['spread', -0.08, -0.15], ['rate', 0.03, 0.06]] },
-  scope: { name: '高倍瞄准镜', category: 'sight', fits: (kind, g) => isLong(kind, g) && kind !== 'shotgun' && kind !== 'mp5', effects: [['range', 0.15, 0.3], ['spread', -0.06, -0.12], ['rate', -0.1, -0.05], ['kg', 0.15, 0.08]] },
+  scope: { name: '高倍瞄准镜', category: 'sight', fits: (kind, g) => isLong(kind, g) && gun(g).range > SCOPE_RANGE, effects: [['range', 0.15, 0.3], ['spread', -0.06, -0.12], ['rate', -0.1, -0.05], ['kg', 0.15, 0.08]] },
   laser: { name: '激光指示器', category: 'sight', fits: isGun, effects: [['critical', 0.08, 0.15]] },
 
-  foregrip: { name: '垂直前握把', category: 'ergonomics', fits: among(...CARBINES, 'shotgun'), effects: [['spread', -0.1, -0.2], ['kg', 0.06, 0.03]] },
+  foregrip: { name: '垂直前握把', category: 'ergonomics', fits: (kind, g) => isCarbine(kind, g) || isShotgun(kind, g), effects: [['spread', -0.1, -0.2], ['kg', 0.06, 0.03]] },
   texturedGrip: { name: '防滑握把', category: 'ergonomics', fits: isGun, effects: [['reload', -0.1, -0.2], ['rate', 0.03, 0.06]] },
   recoilStock: { name: '缓冲枪托', category: 'ergonomics', fits: isLong, effects: [['spread', -0.12, -0.22], ['kg', 0.12, 0.06]] },
   skeletonStock: { name: '骨架枪托', category: 'ergonomics', fits: isLong, effects: [['kg', -0.15, -0.3], ['reload', -0.05, -0.1], ['spread', 0.15, 0.08]] },
   largeGrip: { name: '加大握把', category: 'ergonomics', fits: isHandgun, effects: [['spread', -0.12, -0.22], ['kg', 0.1, 0.05]] },
 
-  lightBolt: { name: '轻量枪机', category: 'action', fits: among(...SELF_LOADING), effects: [['rate', 0.1, 0.18], ['hits', -0.2, -0.1]] },
-  polishedBolt: { name: '抛光枪机', category: 'action', fits: among('shotgun', 'huntingRifle', 't3x'), effects: [['rate', 0.08, 0.15]] },
+  lightBolt: { name: '轻量枪机', category: 'action', fits: isSelfLoading, effects: [['rate', 0.1, 0.18], ['hits', -0.2, -0.1]] },
+  polishedBolt: { name: '抛光枪机', category: 'action', fits: isManual, effects: [['rate', 0.08, 0.15]] },
   matchTrigger: { name: '比赛扳机', category: 'action', fits: isGun, effects: [['rate', 0.06, 0.12], ['critical', 0.03, 0.06]] },
   chromedAction: { name: '镀铬机件', category: 'action', fits: isGun, isWornOnly: true, effects: [['hits', 0.3, 0.6]] },
-  killCounter: { name: '击杀计数器', category: 'action', fits: isGun, effects: [['bounty', 0.2, 0.4]] },
+  killCounter: { name: '击杀计数器', category: 'action', fits: isGun, effects: [['moreXp', 0.2, 0.4]] },
 
   // ── What cuts ──
   honedEdge: { name: '精磨刃口', category: 'edge', fits: isSharp, effects: [['damage', 0.08, 0.15], ['hits', -0.1, -0.05]] },
@@ -154,7 +161,7 @@ const PARTS = {
 
   rustproof: { name: '防锈涂层', category: 'finish', fits: isMelee, isWornOnly: true, effects: [['hits', 0.3, 0.6]] },
   slickCoating: { name: '特氟龙涂层', category: 'finish', fits: isMelee, effects: [['rate', 0.06, 0.12]] },
-  killNotches: { name: '战绩刻痕', category: 'finish', fits: isMelee, effects: [['bounty', 0.2, 0.4]] },
+  killNotches: { name: '战绩刻痕', category: 'finish', fits: isMelee, effects: [['moreXp', 0.2, 0.4]] },
 
   lanyard: { name: '防脱腕绳', category: 'extra', fits: isMelee, effects: [['effort', -0.1, -0.2]] },
   spikedGuard: { name: '带刺护手', category: 'extra', fits: isMelee, effects: [['stunning', 0.1, 0.2], ['kg', 0.08, 0.04]] },

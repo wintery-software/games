@@ -304,7 +304,7 @@ export class World {
       hurt: (id, damage, cause) => { const p = this.someone(id)!; const k = this.throughCar(p, damage); if (k) this.hurt(p, damage * k * (1 - guard(p).value), cause) },
       give: (id, effect, s) => { const p = this.someone(id)!; if (this.throughCar(p, 0) && (!WOUNDS.has(effect) || rnd() >= coverOf(p.worn))) this.give(p, effect, s) },
       tell: (news) => this.news.push(news),
-      slain: (z, by, bounty) => this.slain(z, by, bounty),
+      slain: (z, by, moreXp) => this.slain(z, by, moreXp),
       burst: (x, y, z, r) => this.scar(x, y, z, burstPitOf(r)),
     })
     this.traffic = new Traffic({
@@ -1299,13 +1299,12 @@ export class World {
       if (!left || this.now() >= d.until) this.unlay(d)
     }
   }
-  /** A zombie is dead: its bounty to whoever did it, and what it had on it on the ground. */
-  private slain(z: { kind: Parameters<typeof zombieOf>[0]; x: number; y: number; z: number }, by: string | null, bounty = 0) {
+  /** A zombie is dead: what it is worth to whoever did it, with so much more experience, and what it had on it on the ground. */
+  private slain(z: { kind: Parameters<typeof zombieOf>[0]; x: number; y: number; z: number }, by: string | null, moreXp = 0) {
     const p = by && this.players.get(by)
     if (p) {
-      const { coins: worth, xp } = zombieOf(z.kind)
-      const coins = Math.round(worth * (1 + bounty))
-      p.xp = Math.min(XP_MAX, p.xp + xp)
+      const { coins, xp } = zombieOf(z.kind)
+      p.xp = Math.min(XP_MAX, p.xp + Math.round(xp * (1 + moreXp)))
       p.coins += coins
       p.life.coins += coins
       p.life.slain++

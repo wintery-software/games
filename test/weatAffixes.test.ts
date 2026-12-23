@@ -385,16 +385,17 @@ describe('in a fight', () => {
     expect(f.z.stunS).toBeGreaterThan(0.8)
     expect(fight(withOne('knife', 'spikedGuard', 0.2), never).z.stunS).toBeLessThan(0.5)
   })
-  test('a bounty is paid by whoever is killed with it', () => {
-    const coins = (s: Stack) => {
+  test('one killed with what counts kills teaches more, and is worth no more coins', () => {
+    const got = (s: Stack) => {
       const f = fight(s, never)
       f.z.health = 1
       f.w.time += 5
       f.w.hear('a', { t: 'swing', facing: 0 })
-      return f.p.coins
+      return [f.p.xp, f.p.coins]
     }
-    expect(coins(newStack('sledgehammer', NOW))).toBe(zombieOf('walker').coins)
-    expect(coins(withOne('sledgehammer', 'killNotches', 0.4))).toBe(Math.round(zombieOf('walker').coins * 1.4))
+    const [xp, coins] = got(newStack('sledgehammer', NOW))
+    expect(xp).toBe(zombieOf('walker').xp)
+    expect(got(withOne('sledgehammer', 'killNotches', 0.4))).toEqual([Math.round(xp * 1.4), coins])
   })
   test('the strong strike harder', () => {
     const w = fight(newStack('bat', NOW), never)
