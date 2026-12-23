@@ -1,0 +1,134 @@
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { describe, expect, test } from 'vitest'
+import { doorsOf, outOf } from '@/weat/doors'
+import type { Player } from '@/weat/game'
+import { GEAR_KINDS, newStack, PACK_SLOTS, stackOf } from '@/weat/gear'
+import { Grid } from '@/weat/grid'
+import { bareLand, LAND_URL, readLand } from '@/weat/land'
+import type { ActHost } from '@/weat/roomActs'
+import { USE_R } from '@/weat/rooms'
+import { SHOP_PLACES, SHOP_ROOMS, shelfIn } from '@/weat/rooms/shops'
+import { shopAct } from '@/weat/shopActs'
+import { broughtTo, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, shelfOf, SHOPS, soldNow, TRUCK_EVERY_MS, truckOf, type ShopShows } from '@/weat/shops'
+
+const NOW = Date.UTC(2026, 11, 22, 20)
+const COSTCO = SHOPS[0]
+/** Someone at a shelf of a shop, and all that is told them. */
+function at(shop = COSTCO, now = NOW, state: Record<string, unknown> = {}) {
+  const p = { coins: 0, pack: Array.from({ length: PACK_SLOTS }, () => null) } as unknown as Player
+  const no: string[] = []
+  const shown: ShopShows[] = []
+  let kept = 0
+  const host = { now, place: SHOP_PLACES.find((q) => q.id === shop.id)!, state, no: (t: string) => no.push(t), say: (m: { what: ShopShows }) => shown.push(structuredClone(m.what)), stateNew: () => kept++, packNew: () => {}, ownNew: () => {} } as unknown as ActHost
+  return { p, no, shown, state, buy: (kind: unknown, n: unknown) => shopAct(p, { kind, n }, host), look: () => shopAct(p, {}, host), kept: () => kept }
+}
+/** Something there is enough of, that stacks. */
+const good = goodsOf('market').find((k) => broughtTo(COSTCO, k, truckOf(NOW)) >= 5 && stackOf(k) >= 5)!
+
+describe('what is on the shelves', () => {
+  test('the market sells all there is, each other shop only its own', () => {
+    expect(goodsOf('market').length).toBe(GEAR_KINDS.length)
+    for (const { kind } of SHOPS) for (const k of goodsOf(kind)) expect(priceAt(kind, k), k).toBeGreaterThan(0)
+    expect(goodsOf('clothes').every((k) => shelfOf(k) === 'clothing')).toBe(true)
+    expect(goodsOf('guns')).toContain('stabVest')
+    expect(goodsOf('station')).not.toContain('steak')
+    expect(priceAt('station', 'water')).toBeGreaterThan(priceAt('market', 'water'))
+  })
+  test('a truck brings the same to all who look, and another lot the next time', () => {
+    const lots = [0, 1, 2, 3].map((i) => goodsOf('market').map((k) => broughtTo(COSTCO, k, truckOf(NOW) + i)).join())
+    expect(new Set(lots).size).toBe(4)
+    expect(goodsOf('market').map((k) => broughtTo(COSTCO, k, truckOf(NOW))).join()).toBe(lots[0])
+  })
+  test('some goods are lacking each time, never most', () => {
+    for (let i = 0; i < 20; i++) {
+      const none = goodsOf('market').filter((k) => !broughtTo(COSTCO, k, truckOf(NOW) + i)).length / goodsOf('market').length
+      expect(none).toBeGreaterThan(0)
+      expect(none).toBeLessThan(0.5)
+    }
+  })
+  test('what is sold is gone until the next truck', () => {
+    const sold = { truck: truckOf(NOW), n: { [good]: 3 } }
+    expect(leftAt(COSTCO, good, soldNow(sold, NOW))).toBe(broughtTo(COSTCO, good, sold.truck) - 3)
+    expect(nextTruckAt(NOW) - NOW).toBeLessThanOrEqual(TRUCK_EVERY_MS)
+    expect(soldNow(sold, nextTruckAt(NOW)).n).toEqual({})
+  })
+})
+
+describe('buying', () => {
+  test('takes the coins and the goods at once', () => {
+    const { p, buy, shown, kept, state } = at()
+    p.coins = priceAt('market', good) * 3 + 1
+    buy(good, 3)
+    expect(p.coins).toBe(1)
+    expect(p.pack[0]).toMatchObject({ kind: good, n: 3 })
+    expect(shown.at(-1)).toMatchObject({ bought: { kind: good, n: 3 }, sold: { n: { [good]: 3 } } })
+    expect(kept()).toBe(1)
+    // The next one there finds so many fewer.
+    const next = at(COSTCO, NOW, structuredClone(state))
+    next.look()
+    expect(next.shown[0].sold.n[good]).toBe(3)
+  })
+  test('takes nothing where a coin, a place or a piece is wanting', () => {
+    const { p, buy, no, state, kept } = at()
+    const left = broughtTo(COSTCO, good, truckOf(NOW))
+    p.coins = priceAt('market', good) * 2 - 1
+    buy(good, 2)
+    p.coins = 1e6
+    buy(good, left + 1)
+    p.pack = p.pack.map(() => newStack('bat', NOW))
+    buy(good, 1)
+    expect(no).toEqual(['金币不足', '库存不足', '背包空间不足'])
+    expect([p.coins, state.sold, kept()]).toEqual([1e6, undefined, 0])
+  })
+  test('hears nothing that is not a purchase', () => {
+    const { p, buy, state } = at(SHOPS[1])
+    p.coins = 1e6
+    for (const [kind, n] of [['steak', 1], ['nothing', 1], [good, 0], [good, -4], [good, 1.5], [good, BUY_MAX + 1], [good, '2'], ['toString', 1]]) buy(kind, n)
+    expect([p.coins, state.sold]).toEqual([1e6, undefined])
+  })
+})
+
+describe('the shops inside', () => {
+  test.each(Object.entries(SHOP_ROOMS))('%s: all stands within its walls, apart, and is come to from the door', (_, plan) => {
+    const taken = new Map<string, string>()
+    const fill = (id: string, a: { x: number; z: number; w: number; d: number }) => {
+      for (let x = a.x; x < a.x + a.w; x++)
+        for (let z = a.z; z < a.z + a.d; z++) {
+          expect(x >= 0 && z >= 0 && x < plan.w && z < plan.d, `${id} at ${x},${z}`).toBe(true)
+          expect(taken.get(`${x},${z}`), `${id} at ${x},${z}`).toBeUndefined()
+          taken.set(`${x},${z}`, id)
+        }
+    }
+    plan.walls.forEach((a, i) => fill(`wall${i}`, a))
+    plan.fixtures.forEach((f) => fill(f.id, f))
+    expect(new Set(plan.fixtures.map((f) => f.id)).size).toBe(plan.fixtures.length)
+    const { side, at: from, w } = plan.door
+    const start = { north: [from, 0], south: [from, plan.d - 1], west: [0, from], east: [plan.w - 1, from] }[side]
+    for (let i = 0; i < w; i++) expect(taken.has(side === 'north' || side === 'south' ? `${from + i},${start[1]}` : `${start[0]},${from + i}`)).toBe(false)
+    const seen = new Set([start.join()])
+    for (const c of seen) {
+      const [x, z] = c.split(',').map(Number)
+      for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + dx >= 0 && z + dz >= 0 && x + dx < plan.w && z + dz < plan.d && !taken.has(`${x + dx},${z + dz}`)) seen.add(`${x + dx},${z + dz}`)
+    }
+    for (const f of plan.fixtures.filter((g) => g.does)) {
+      // (Before its front.)
+      const [x, z] = { north: [f.x + f.w / 2, f.z - 0.5], south: [f.x + f.w / 2, f.z + f.d + 0.5], west: [f.x - 0.5, f.z + f.d / 2], east: [f.x + f.w + 0.5, f.z + f.d / 2] }[f.faces]
+      expect(seen.has(`${Math.floor(x)},${Math.floor(z)}`), f.id).toBe(true)
+      expect(0.5).toBeLessThan(USE_R)
+    }
+  })
+  test('a shelf shows what stands on it, and the shop has some of that', () => {
+    for (const { id, kind } of SHOPS) {
+      const plan = SHOP_ROOMS[SHOP_PLACES.find((p) => p.id === id)!.room]
+      for (const f of plan.fixtures.filter((g) => g.does === 'shop' && shelfIn(g.id))) expect(goodsOf(kind).some((k) => shelfOf(k) === shelfIn(f.id)), `${id} ${f.id}`).toBe(true)
+    }
+  })
+  test('each has a way in from the land, and room to stand before it', () => {
+    const land = bareLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))
+    const grid = new Grid((c) => land.chunk(c))
+    const doors = doorsOf(land, SHOP_PLACES)
+    for (const { id } of SHOP_PLACES) expect(doors.filter((d) => d.place === id).some((d) => outOf(grid, d)), id).toBe(true)
+    for (const d of doors) if (d.y < 0) expect(outOf(grid, d), d.place).not.toBeNull()
+  })
+})
