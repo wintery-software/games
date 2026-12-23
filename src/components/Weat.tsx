@@ -47,7 +47,7 @@ import { holdPreload } from '@/components/preload'
 import { prepareUiSound } from '@/components/uiSound'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
-import { refreshByItself } from '@/shared/newVersion'
+import { isPutOff, refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
 import { namePartsOf } from '@/weat/gear'
@@ -210,8 +210,8 @@ function Game() {
         moved: (isDark, { inMs = 0, isBack = false } = {}) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
           dark.current?.animate([{ opacity: isDark && inMs ? 0 : 1 }, { opacity: isDark ? 1 : 0 }], { duration: isDark ? inMs : DAWN_MS, easing: isDark ? 'ease-in' : 'ease-out', fill: 'forwards' })
-          // (A new version: in the dark they are in anyway, once through a door or up again; or back after the link dropped, unless in a fight. Not as it only grows dark: the server has not let them through yet.)
-          if (isDark && !inMs && !(isBack && made.isBusy)) refreshByItself({ leave: () => made.leave() })
+          // (A new version: in the dark they are in anyway, once through a door or up again; or back after the link dropped, unless in a fight or put off. Not as it only grows dark: the server has not let them through yet.)
+          if (isDark && !inMs && !(isBack && (made.isBusy || isPutOff()))) refreshByItself({ leave: () => made.leave() })
         },
         // (With every frame: written to the bar itself.)
         loading: (share, trouble) => {

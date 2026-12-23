@@ -2,10 +2,11 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { cn } from 'cn'
 
 import { followGlass, GlassButton } from '@/components/kit'
-import { check, CHECK_LEAST_MS, type Count, countOn, FULL_COUNT, isCounting, newerNow, onNewer, refresh, refreshByItself } from '@/shared/newVersion'
+import { check, CHECK_LEAST_MS, type Count, countOn, FULL_COUNT, isCounting, isPutOff, newerNow, onNewer, putOff, refresh, refreshByItself } from '@/shared/newVersion'
 
 // There is a new version of the site (shared/newVersion.ts): the same on every screen, a button at the top in the
-// middle, under the bar or the game's own top row, that refreshes the page. Where a refresh spoils nothing, the page
+// middle, under the bar or the game's own top row, that refreshes the page, and one beside it that puts it off until
+// the next scene is loaded. Where a refresh spoils nothing, the page
 // does it by itself, and the player need not press it.
 
 /** What a screen tells of when its page may be refreshed. */
@@ -14,9 +15,11 @@ export type RefreshWhen = {
   isBusy: () => boolean
   /** A game with no hands or levels, so no end to wait for: said only while the player is not busy, and after a time counted down to. */
   isEndless?: boolean
+  /** Whether it may be put off (true if not said): not where all that is done loads something anyway, as on a menu. */
+  hasLater?: boolean
   /** What the screen does before the page goes. */
   leave?: () => unknown
-  /** Classes of its own for the button's row, and for the button; and the button's height, that of the row it is in. */
+  /** Classes of its own for the buttons' row, and for the buttons; and their height, that of the row it is in. */
   row?: string
   button?: string
   size?: 'md' | 'lg'
@@ -48,7 +51,7 @@ export default function NewVersion({ when, at, onShown }: { when: RefreshWhen; a
     const onBack = () => {
       if (document.hidden) return
       void check(CHECK_LEAST_MS).then(() => {
-        if (!document.hidden && !now.current.isBusy()) refreshByItself({ leave: now.current.leave })
+        if (!document.hidden && !isPutOff() && !now.current.isBusy()) refreshByItself({ leave: now.current.leave })
       })
     }
     document.addEventListener('visibilitychange', onBack)
@@ -61,6 +64,7 @@ export default function NewVersion({ when, at, onShown }: { when: RefreshWhen; a
     let touchedAt = last
     let endedAt = Infinity
     let wasBusy = false
+    let wasPutOff = isPutOff()
     let count: Count = FULL_COUNT
     const touched = () => (touchedAt = performance.now())
     for (const e of TOUCHES) addEventListener(e, touched, { capture: true, passive: true })
@@ -72,7 +76,9 @@ export default function NewVersion({ when, at, onShown }: { when: RefreshWhen; a
       if (document.hidden) return
       const { isBusy: busyNow, isEndless, leave } = now.current
       const isBusy = busyNow()
+      if (isPutOff()) setShown((was) => (was.is ? { ...was, is: false } : was))
       if (isEndless) {
+        if (isPutOff()) return
         const knownMs = Date.now() - newerNow()!.at
         count = countOn(count, ms, knownMs, isBusy)
         const isDue = count.leftMs === 0
@@ -84,11 +90,13 @@ export default function NewVersion({ when, at, onShown }: { when: RefreshWhen; a
         if (isDue) refreshByItself({ leave })
         return
       }
-      setShown((was) => (was.is ? was : { is: true, leftS: null }))
+      if (!isPutOff()) setShown((was) => (was.is ? was : { is: true, leftS: null }))
+      // (Put off at the end of one: until the end of the next.)
+      if (isPutOff() && !wasPutOff) (wasPutOff = true), (endedAt = Infinity)
       if (wasBusy && !isBusy) endedAt = time
       wasBusy = isBusy
       const idleMs = time - touchedAt
-      if (!isBusy && (idleMs >= IDLE_MS || (time - endedAt >= END_SEEN_MS && idleMs >= HANDS_OFF_MS))) refreshByItself({ leave })
+      if (!isBusy && ((idleMs >= IDLE_MS && !isPutOff()) || (time - endedAt >= END_SEEN_MS && idleMs >= HANDS_OFF_MS))) refreshByItself({ leave })
     }
     turn()
     const timer = setInterval(turn, TURN_MS)
@@ -105,7 +113,7 @@ export default function NewVersion({ when, at, onShown }: { when: RefreshWhen; a
         role="status"
         inert={!is}
         onTransitionRun={(e) => followGlass(e.currentTarget)}
-        className="pointer-events-auto transition-[opacity,translate] duration-300 ease-out inert:pointer-events-none inert:-translate-y-3 inert:opacity-0"
+        className="pointer-events-auto flex gap-2 transition-[opacity,translate] duration-300 ease-out inert:pointer-events-none inert:-translate-y-3 inert:opacity-0"
       >
         <GlassButton size={when.size ?? 'md'} material="clear" className={when.button} aria-label="有新版本，刷新" onClick={() => void refresh({ leave: when.leave })}>
           <span aria-hidden className="font-normal text-muted-foreground">
@@ -113,6 +121,11 @@ export default function NewVersion({ when, at, onShown }: { when: RefreshWhen; a
           </span>
           <span aria-hidden className="tabular-nums">{shown.leftS === null ? '刷新' : `${shown.leftS} 秒后刷新`}</span>
         </GlassButton>
+        {when.hasLater !== false && (
+          <GlassButton size={when.size ?? 'md'} material="clear" className={when.button} aria-label="稍后刷新" onClick={() => (putOff(), setShown((was) => ({ ...was, is: false })))}>
+            稍后
+          </GlassButton>
+        )}
       </div>
     </div>
   )

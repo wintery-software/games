@@ -278,7 +278,7 @@ export default function App({ path }: { path: string }) {
       {/* A random world line made aside: said on whatever screen is up. */}
       {client && <WorldLineToaster />}
       {/* A new version of the site, said on a menu, in the bar, or where that has no room for it just under it; on a game's screen by GameBase. */}
-      {client && !SCREENS[frontPath].game && !TOOLS.includes(frontPath) && <NewVersion when={{ isBusy: () => !!asking, ...(isNarrow ? { row: 'mt-[calc(var(--bar)-env(safe-area-inset-top,0px)-4px)] pr-2' } : { row: 'mt-[calc(var(--bar)-env(safe-area-inset-top,0px)-48px)]', size: 'lg' }) }} at={0} />}
+      {client && !SCREENS[frontPath].game && !TOOLS.includes(frontPath) && <NewVersion when={{ isBusy: () => !!asking, hasLater: false, ...(isNarrow ? { row: 'mt-[calc(var(--bar)-env(safe-area-inset-top,0px)-4px)] pr-2' } : { row: 'mt-[calc(var(--bar)-env(safe-area-inset-top,0px)-48px)]', size: 'lg' }) }} at={0} />}
       <div className="grid">
         {shown.map((s) => {
           const p = pathOf(s.url)
