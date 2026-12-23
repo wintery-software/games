@@ -58,7 +58,43 @@ export const ZOMBIES = {
 
 export type ZombieKind = keyof typeof ZOMBIES
 export const ZOMBIE_KINDS = Object.keys(ZOMBIES) as ZombieKind[]
-export const zombieOf = (kind: ZombieKind): ZombieInfo => ZOMBIES[kind]
+
+/** What each level after the first adds, as a share of what one of the first has. (`xp` grows as what a player's own level takes: attributes.ts. `v` keeps the quickest of the last slower than a survivor worn out who runs.) */
+const EACH_LEVEL = { health: 0.1, damage: 0.06, v: 0.005, coins: 0.1, xp: 0.125, dropChance: 0.02, luck: 0.02 } as const
+export const ZOMBIE_LEVEL_MAX = 20
+const grown = new Map<string, ZombieInfo>()
+/** A kind's numbers, at a level: that of the zone it comes from (zones.ts). */
+export function zombieOf(kind: ZombieKind, level = 1): ZombieInfo {
+  const info: ZombieInfo = ZOMBIES[kind]
+  if (level <= 1) return info
+  const key = `${kind}${level}`
+  const known = grown.get(key)
+  if (known) return known
+  const more = (what: keyof typeof EACH_LEVEL, v: number) => v * (1 + EACH_LEVEL[what] * (level - 1))
+  const whole = (what: 'health' | 'damage' | 'coins' | 'xp', v: number) => Math.round(more(what, v))
+  const is: ZombieInfo = {
+    ...info,
+    health: whole('health', info.health),
+    damage: whole('damage', info.damage),
+    v: more('v', info.v),
+    coins: whole('coins', info.coins),
+    xp: whole('xp', info.xp),
+    dropChance: Math.min(1, more('dropChance', info.dropChance)),
+    luck: more('luck', info.luck ?? 1),
+    ...(info.burst && { burst: { ...info.burst, damage: whole('damage', info.burst.damage) } }),
+  }
+  grown.set(key, is)
+  return is
+}
+
+/** One so many levels under whoever kills it still brings all its experience; each more takes a share of it, down to the least. */
+const EVEN_GAP = 3
+const EACH_GAP = 0.2
+const LEAST_WORTH = 0.1
+/** How much of its experience a zombie brings a player: the less, the farther they are past it. */
+export const shareOf = (playerLevel: number, zombieLevel: number) => Math.max(LEAST_WORTH, Math.min(1, 1 - EACH_GAP * (playerLevel - zombieLevel - EVEN_GAP)))
+/** One worth less than so much to them does not count toward its zone's level (zones.ts). */
+export const COUNTS_FROM = 0.5
 
 /** What any of them may have had on it, and how often of a hundred or so. */
 const COMMON: Partial<Record<GearKind, number>> = {
@@ -80,8 +116,8 @@ export function pick<K extends string>(shares: Partial<Record<K, number>>, rnd: 
 }
 
 /** What one leaves as it dies; null: nothing. */
-export function dropOf(kind: ZombieKind, now: number, rnd: () => number): Stack | null {
-  const info = zombieOf(kind)
+export function dropOf(kind: ZombieKind, now: number, rnd: () => number, level = 1): Stack | null {
+  const info = zombieOf(kind, level)
   if (rnd() >= info.dropChance) return null
   const shares = { ...COMMON }
   for (const [k, n] of Object.entries(info.drops ?? {}) as [GearKind, number][]) shares[k] = (shares[k] ?? 0) + n
@@ -91,12 +127,12 @@ export function dropOf(kind: ZombieKind, now: number, rnd: () => number): Stack 
   return stack
 }
 
-/** Which comes next, for someone who has lived `s` seconds. */
-export function nextKind(s: number, night: boolean, rnd: () => number): ZombieKind {
+/** Which comes next, for someone who has lived `s` seconds; `times`: so many times as many of a kind as elsewhere. */
+export function nextKind(s: number, night: boolean, rnd: () => number, times: Partial<Record<ZombieKind, number>> = {}): ZombieKind {
   const shares: Partial<Record<ZombieKind, number>> = {}
   for (const k of ZOMBIE_KINDS) {
     const { share, fromS } = zombieOf(k)
-    if (s >= fromS) shares[k] = share * (night && k === 'runner' ? 2 : 1)
+    if (s >= fromS) shares[k] = share * (night && k === 'runner' ? 2 : 1) * (times[k] ?? 1)
   }
   return pick(shares, rnd)
 }

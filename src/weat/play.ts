@@ -66,6 +66,7 @@ import { weatTuning } from './tuning'
 import { DRAG_RAD } from './turning'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { zombieOf, type ZombieKind } from './zombies'
+import { isHard, type Rises } from './zones'
 import { Link } from '@/shared/online'
 import type * as T from 'three'
 
@@ -128,7 +129,7 @@ type Under = { car: number; along: number; across: number }
 type Person = Mover & { id: string; holds: GearKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
 /** What someone is eating or putting to use; `end`: ends its ring, and is null once it is over, `overS` ago (s). */
 type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone: boolean) => void) | null; overS: number }
-type ZombieHere = Mover & { id: number; kind: ZombieKind; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
+type ZombieHere = Mover & { id: number; kind: ZombieKind; level: number; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; /** Over it: its level, and while it is being hurt how much health it has. */ bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
 type CarHere = CarInfo & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isGone?: boolean; bar: HTMLElement | null; barS: number; fumeS: number }
@@ -386,6 +387,8 @@ export class Play {
   /** The area from above, as it is known, each part of the land on a canvas a pixel to a cell; under it, once it has come, the part's picture as it was made. */
   readonly mapSheets = LAND_PARTS.map(([x, z]) => ({ x, z, canvas: document.createElement('canvas'), picture: null as HTMLImageElement | null }))
   readonly map: LandMap
+  /** How far the land's zones are up (zones.ts). */
+  rises: Rises = {}
   /** The whole of it is looked at. */
   isMapOpen = false
   /** Where on the land they were last. */
@@ -785,6 +788,7 @@ export class Play {
     for (const t of m.tablets) this.setTablet(t)
     for (const s of m.sheep) this.addSheep(...s)
     for (const z of m.zombies) this.addZombie(z)
+    this.rises = m.rises ?? {}
     for (const d of m.drops) this.addDrop(d)
     for (const c of m.cars) this.addCar(c)
     this.leaveWheel()
@@ -1095,14 +1099,15 @@ export class Play {
       if (by) this.thrownBack(z.model, by, z, 1)
       this.dead.push(z)
       this.sound('slain', z.x, z.y, z.z)
-    } else if (n.t === 'spit') this.stage.effects.spit(n.from, n.to, n.s), this.sound('spit', ...n.from)
+    } else if (n.t === 'rises') this.rises = n.rises
+    else if (n.t === 'spit') this.stage.effects.spit(n.from, n.to, n.s), this.sound('spit', ...n.from)
     else if (n.t === 'burst') {
       this.stage.effects.burst(n.x, n.y, n.z, n.r)
       const far = this.me ? Math.hypot(this.me.x - n.x, this.me.z - n.z) : 99
       if (far < 14) this.stage.jolt(0.7 * (1 - far / 14))
       this.sound('burst', n.x, n.y, n.z)
       // (What is left of it.)
-      for (const z of this.dead) if (z.deadS! < 0.1 && zombieOf(z.kind).burst && Math.hypot(z.x - n.x, z.z - n.z) < 1) z.model.visible = false
+      for (const z of this.dead) if (z.deadS! < 0.1 && zombieOf(z.kind, z.level).burst && Math.hypot(z.x - n.x, z.z - n.z) < 1) z.model.visible = false
     } else if (n.t === 'drop') this.addDrop(n.drop)
     else if (n.t === 'dropGone') this.dropGone(n.id)
     else if (n.t === 'car') this.addCar(n.car)
@@ -1785,7 +1790,7 @@ export class Play {
   private zombieHurt(n: Extract<News, { t: 'zombieHurt' }>) {
     const z = this.zombies.get(n.id)
     if (!z) return
-    const { h, mass, burst } = zombieOf(z.kind)
+    const { h, mass, burst } = zombieOf(z.kind, z.level)
     const by = n.by === this.me?.id ? this.me : n.by ? this.players.get(n.by) : null
     // (As its blow is broken off: horde.ts.)
     const isWound = n.is === 'bleeding'
@@ -2042,6 +2047,15 @@ export class Play {
     if (this.me && this.isIn && !this.lift && !this.isCatchingUp) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k)
   }
 
+  /** What is over a zombie: its level, and a bar under that. */
+  private zombieBar(level: number) {
+    const all = this.word('flex flex-col items-center gap-1')
+    const [word, bar] = [ZOMBIE_LEVEL, BAR].map((className) => Object.assign(document.createElement('div'), { className }))
+    word.append(Object.assign(document.createElement('span'), { className: 'text-muted-foreground', textContent: '等级 ' }), `${level}`)
+    bar.append(Object.assign(document.createElement('div'), { className: 'h-full bg-red-500' }))
+    all.append(word, bar)
+    return all
+  }
   private word(className: string, text = '') {
     const e = document.createElement('div')
     e.className = `absolute top-0 left-0 whitespace-nowrap will-change-transform ${className}`
@@ -2715,7 +2729,7 @@ export class Play {
       const off = p ? Math.hypot(p.x - point.x, p.y - point.y) : far
       if (off < near) (near = off), (best = z)
     }
-    for (const z of this.zombies.values()) look(z, zombieOf(z.kind).h)
+    for (const z of this.zombies.values()) look(z, zombieOf(z.kind, z.level).h)
     if ((point || !best) && !this.room?.plan.isSafe) for (const p of this.players.values()) if (!p.isDown && !p.proofS) look(p, PLAYER_H)
     return best as { x: number; z: number } | null
   }
@@ -3203,6 +3217,10 @@ export class Play {
   get fellAt() {
     return this.own.fellAt
   }
+  /** The player's own level. */
+  get level() {
+    return levelOf(this.own.xp).level
+  }
   /** The place marked on the map; null: none, or they have come there. */
   get mark() {
     return this.own.mark
@@ -3388,11 +3406,13 @@ export class Play {
       this.comeDown(z.model)
       this.stage.outline(z.model, Math.hypot(z.x - this.me!.x, z.z - this.me!.z) < OUTLINE_R ? (isDark ? 'foeInDark' : 'foe') : null)
       z.barS -= dt
-      if (z.barS > 0) {
-        z.bar ??= this.word(BAR)
-        if (!z.bar.firstChild) z.bar.append(Object.assign(document.createElement('div'), { className: 'h-full bg-red-500' }))
-        ;(z.bar.firstChild as HTMLElement).style.width = `${(z.health / zombieOf(z.kind).health) * 100}%`
-        this.setWord(z.bar, z.x, z.y + zombieOf(z.kind).h + 0.2, z.z)
+      if (z.barS > 0 || Math.hypot(z.x - this.me!.x, z.z - this.me!.z) < LEVEL_R) {
+        z.bar ??= this.zombieBar(z.level)
+        const [word, bar] = z.bar.children as unknown as HTMLElement[]
+        word.toggleAttribute('data-hard', isHard(z.level, this.level))
+        bar.hidden = z.barS <= 0
+        ;(bar.firstChild as HTMLElement).style.width = `${(z.health / zombieOf(z.kind, z.level).health) * 100}%`
+        this.setWord(z.bar, z.x, z.y + zombieOf(z.kind, z.level).h + 0.2, z.z)
       } else if (z.bar) z.bar.remove(), (z.bar = null)
     }
     for (const z of [...this.dead]) {
@@ -3415,7 +3435,7 @@ export class Play {
     const [dx, dz] = [this.me!.x - z.tx, this.me!.z - z.tz]
     const far = Math.hypot(dx, dz)
     if (far < 1.3 || far > AFTER_R) return
-    const v = zombieOf(z.kind).strollV
+    const v = zombieOf(z.kind, z.level).strollV
     Object.assign(z, { leftS: GLIDE_S, tx: z.tx + (dx / far) * v * dt, tz: z.tz + (dz / far) * v * dt, tf: Math.atan2(dx, dz) })
   }
   private poseZombie(z: ZombieHere, v: Speed, dt: number) {
@@ -3535,6 +3555,8 @@ const NAMES_APART_PX = 4
 const MATE = '!text-sky-300'
 /** Zombies and people so near are outlined where a building seen through covers them; and cars on their way, that come faster (m). With less daylight than so much (sun.ts `dayAt`), the zombies are wherever they stand. */
 const OUTLINE_R = 10
+/** So near, a zombie's level is told over it (m). */
+const LEVEL_R = 12
 const CAR_OUTLINE_R = 20
 const DARK_DAY = 0.3
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
@@ -3553,4 +3575,6 @@ const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-red-300 [pai
 const COINS = 'text-[20px] font-bold leading-none tabular-nums text-amber-300 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#451a03]'
 const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-sky-300 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#0f172a]'
 const GOT = 'text-[15px] font-semibold leading-none text-white [paint-order:stroke_fill] [-webkit-text-stroke:4px_#0f172a]'
+/** A zombie's level; `data-hard`: far over the player's own. */
+const ZOMBIE_LEVEL = 'text-[12px] font-semibold leading-none tabular-nums text-foreground data-hard:text-destructive [paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--popover)]'
 const BAR = `h-1.5 w-11 overflow-hidden ${MARK} ${GROUND} p-px`

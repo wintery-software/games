@@ -24,7 +24,7 @@ import { newStore, type HomeKept } from './home'
 import { CAR_PART, HOLD_UP_R, inCar, outOfCar, sizeOf } from './cars'
 import { SEAT } from './carHarm'
 import { burnt, DRIVE_V, FILL_S, FILL_V, isAtPumps } from './driving'
-import { Horde, isZombieKind, MUZZLE_H, type Prey } from './horde'
+import { Horde, isZombieKind, MUZZLE_H, type Prey, type Zombie } from './horde'
 import { GUARDS_MOST, Indoors, type InRoom, type KeptIn, type Passing } from './indoors'
 import { SITE_ACTS } from './siteActs'
 import { Traffic, type Car } from './traffic'
@@ -47,7 +47,8 @@ import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V,
 import { type Team, Teams } from './teams'
 import { hasWayOut, isShutIn, openNear, type Ways } from './wayOut'
 import { FAIR, type Weather } from './weather'
-import { dropOf, zombieOf } from './zombies'
+import { COUNTS_FROM, dropOf, shareOf, zombieOf } from './zombies'
+import { levelIn, zoneAt, type ZoneId, ZoneRises, type ZonesKept } from './zones'
 
 export const BOMBS_MAX = 6
 const BOMB_S = 7
@@ -64,6 +65,8 @@ const HITS_KEPT_S = 4
 const SCRIPT_EVERY_S = 0.2
 /** How often it is seen whether a player's level or city is another. */
 const PROFILE_EVERY_S = 1
+/** How often the zones that come down with time are looked at. */
+const ZONES_EVERY_S = 60
 const ENERGY_MAX = 100
 const BATTERY_ENERGY = 100
 const ENERGY_A_S = 5
@@ -243,6 +246,7 @@ export class World {
   readonly traffic: Traffic
   readonly folk: Folk
   readonly teams: Teams
+  readonly zones: ZoneRises
   /** Whose team has changed since the last time: their mates are told anew how they are. */
   private mateNew = new Set<string>()
   /** Each player's level and city as last told, and when they are looked at next. */
@@ -293,6 +297,7 @@ export class World {
       grid: () => this.grid,
       roads: land.roads,
       rnd,
+      levelIn: this.levelIn,
       prey: () => this.everyone().filter((p) => !this.indoors.planFor(p)?.isSafe).map(this.preyOf),
       // (Not where it is safe, nor just up again; nor one's own team.)
       foes: (by) => this.everyone().filter((p) => p.id !== by && !this.teams.isMate(by, p.id) && p.drives === null && !isProof(p.effects) && !isGuarded(p) && !this.indoors.planFor(p)?.isSafe),
@@ -337,6 +342,7 @@ export class World {
     this.indoors = new Indoors(land, {
       grid: () => this.grid,
       horde: () => this.horde,
+      levelIn: this.levelIn,
       players: this.players,
       drops: this.drops,
       time: () => this.time,
@@ -352,6 +358,7 @@ export class World {
       rest: (p, fixture, how) => this.settleIn(p, fixture, how),
       keep: (place) => this.dirty.add(`room:${place}`),
     })
+    this.zones = new ZoneRises((kept?.zones ?? {}) as ZonesKept, { now, keep: () => this.dirty.add('zones'), tell: (rises) => this.news.push({ t: 'rises', rises }) })
     this.teams = new Teams(Object.entries(kept ?? {}).flatMap(([key, value]) => (key.startsWith('team:') ? [value as Team] : [])), {
       players: this.players,
       time: () => this.time,
@@ -451,7 +458,8 @@ export class World {
       } else if (what === 'drop') {
         const d = this.drops.get(+id)
         kept[key] = d ? ({ x: d.x, y: d.y, z: d.z, stack: { ...d.stack }, until: d.until, of: d.of } satisfies LyingKept) : null
-      } else if (what === 'sheep') kept.sheep = this.sheep.map((s) => [round(s.x), round(s.y), round(s.z)])
+      } else if (what === 'zones') kept.zones = structuredClone(this.zones.save())
+      else if (what === 'sheep') kept.sheep = this.sheep.map((s) => [round(s.x), round(s.y), round(s.z)])
     }
     this.dirty.clear()
     this.isMarked = false
@@ -673,6 +681,7 @@ export class World {
   }
   /** Those who have not fallen, whose page has loaded, and who ride no lift: the rest are nowhere until then. */
   private standing = () => [...this.players.values()].filter((p) => !p.isDown && !this.isAway(p))
+  private levelIn = (zone: ZoneId) => levelIn(zone, this.zones.now, this.rnd)
   private isAway = (p: Here) => p.isComing || this.time < p.rideUntil
   /** Those, and the ones out of their cars. */
   private everyone = () => [...this.standing(), ...[...this.folk.all.values()].map((o) => o.p).filter((p) => !p.isDown)]
@@ -706,6 +715,7 @@ export class World {
       tablets: [...this.tablets.values()].map(this.tabletInfo),
       sheep: this.sheep.filter((s) => !s.backAt).map((s) => [s.id, round(s.x), round(s.y), round(s.z), round(s.facing)]),
       zombies: [...this.horde.all.values()].map(this.horde.infoOf),
+      rises: this.zones.now,
       drops: [...this.drops.values()].map(dropInfo),
       cars: [...this.traffic.all.values()].map(this.traffic.infoOf),
       uses: [...this.uses].map(([id, u]) => this.usesOf(id, u)),
@@ -859,7 +869,11 @@ export class World {
       this.ownNew(p)
     } else if (m.do === 'zombie' && isZombieKind(m.kind)) {
       const [x, z] = [p.x + Math.sin(p.facing) * 7, p.z + Math.cos(p.facing) * 7]
-      if (isInside(Math.floor(x), 0, Math.floor(z))) this.horde.add(m.kind, x, this.grid.floorUnder(x, z, p.y + 3), z)
+      if (isInside(Math.floor(x), 0, Math.floor(z))) {
+        // (Its zone does not count it.)
+        const zone = zoneAt(p.x, p.z)
+        this.horde.add(m.kind, x, this.grid.floorUnder(x, z, p.y + 3), z, { level: zone ? this.levelIn(zone) : 1, zone: null })
+      }
     }
   }
 
@@ -1297,12 +1311,14 @@ export class World {
     }
   }
   /** A zombie is dead: its bounty to whoever did it, and what it had on it on the ground. */
-  private slain(z: { kind: Parameters<typeof zombieOf>[0]; x: number; y: number; z: number }, by: string | null, bounty = 0) {
+  private slain(z: Zombie, by: string | null, bounty = 0) {
     const p = by && this.players.get(by)
     if (p) {
-      const { coins: worth, xp } = zombieOf(z.kind)
+      const { coins: worth, xp } = zombieOf(z.kind, z.level)
+      const share = shareOf(levelOf(p.xp).level, z.level)
       const coins = Math.round(worth * (1 + bounty))
-      p.xp = Math.min(XP_MAX, p.xp + xp)
+      p.xp = Math.min(XP_MAX, p.xp + Math.max(1, Math.round(xp * share)))
+      if (z.zone && share >= COUNTS_FROM) this.zones.count(z.zone, p.id)
       p.coins += coins
       p.life.coins += coins
       p.life.slain++
@@ -1310,7 +1326,7 @@ export class World {
       this.ownNew(p)
       this.met(p, [`zombie:${z.kind}`])
     }
-    const stack = dropOf(z.kind, this.now(), this.rnd)
+    const stack = dropOf(z.kind, this.now(), this.rnd, z.level)
     if (stack) this.lay(stack, z.x, z.y, z.z)
   }
   private give(p: Here, effect: EffectKind, s: number) {
@@ -2154,6 +2170,7 @@ export class World {
     for (const { p } of this.folk.all.values()) if (p.reload && !p.isDown) this.reloaded(p)
     this.pickUp()
     this.teams.tick()
+    if (Math.floor(this.time / ZONES_EVERY_S) !== Math.floor((this.time - dt) / ZONES_EVERY_S)) this.zones.turn()
     for (const s of this.sheep) this.moveSheep(s, dt)
     for (const b of [...this.bombs]) {
       const floor = this.grid.floorUnder(b.x, b.z, b.y + 0.01)

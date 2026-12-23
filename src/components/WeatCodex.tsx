@@ -17,7 +17,7 @@ import { gearOf } from '@/weat/gear'
 import type { Play } from '@/weat/play'
 import { NOTE } from '@/weat/style'
 import { UNKNOWN_ICON } from '@/weat/unknownIcon'
-import { type ZombieInfo, type ZombieKind, zombieOf } from '@/weat/zombies'
+import { ZOMBIE_LEVEL_MAX, type ZombieInfo, type ZombieKind, zombieOf } from '@/weat/zombies'
 
 // The codex (weat/codex.ts) on the screen: its sections at the left, every kind of the one chosen at the
 // right, a picture each, and what is told of the one picked; of one not met there is only a question mark.
@@ -31,23 +31,28 @@ function zombiePictureOf(play: Play, kind: ZombieKind) {
   return pictures.get(kind)
 }
 
-function zombieFactsOf({ health, damage, v, everyS, coins, gives, guard, spitR, burst, screamR }: ZombieInfo): FactRow[] {
+/** What is told of a kind: what grows with its level, from the first of them to the last. */
+function zombieFactsOf(kind: ZombieKind): FactRow[] {
+  const [first, last]: ZombieInfo[] = [zombieOf(kind), zombieOf(kind, ZOMBIE_LEVEL_MAX)]
+  const { damage, everyS, gives, guard, spitR, burst, screamR } = first
+  const range = (of: (info: ZombieInfo) => number) => `${of(first)}–${of(last)}`
   return [
-    ['血量', `${health}`],
-    ...(damage ? [['伤害', `${damage}`] as const, ['攻击速度', `${+(1 / everyS).toFixed(2)} 次/s`] as const] : []),
-    ['移动速度', `${v} m/s`],
+    ['等级', `1–${ZOMBIE_LEVEL_MAX}`],
+    ['血量', range((z) => z.health)],
+    ...(damage ? [['伤害', range((z) => z.damage)] as const, ['攻击速度', `${+(1 / everyS).toFixed(2)} 次/s`] as const] : []),
+    ['移动速度', `${range((z) => +z.v.toFixed(1))} m/s`],
     ...(guard ? [['正面伤害减免', `${Math.round((1 - guard) * 100)}%`] as const] : []),
     ...(spitR ? [['喷吐距离', `${spitR} m`] as const] : []),
-    ...(burst ? [['自爆伤害', `${burst.damage}`] as const, ['自爆范围', `${burst.r} m`] as const] : []),
+    ...(burst ? [['自爆伤害', range((z) => z.burst!.damage)] as const, ['自爆范围', `${burst.r} m`] as const] : []),
     ...(screamR ? [['尖叫范围', `${screamR} m`] as const] : []),
     ...(gives ? [['造成状态', gives.map((g) => effectOf(g.effect).name).join('、')] as const] : []),
-    ['金币', `${coins}`],
+    ['金币', range((z) => z.coins)],
   ]
 }
 
 /** What is told of each kind of a section, and its picture. */
 function shownOf(section: CodexSection, play: Play, pictureOf: PictureOf): { name: string; facts: () => readonly FactRow[]; picture: () => ReactNode }[] {
-  if (section.of === 'zombie') return section.kinds.map((k) => ({ name: zombieOf(k).name, facts: () => zombieFactsOf(zombieOf(k)), picture: () => <Picture src={zombiePictureOf(play, k)} className="size-16" /> }))
+  if (section.of === 'zombie') return section.kinds.map((k) => ({ name: zombieOf(k).name, facts: () => zombieFactsOf(k), picture: () => <Picture src={zombiePictureOf(play, k)} className="size-16" /> }))
   if (section.of === 'gear') return section.kinds.map((k) => ({ name: gearOf(k).name, facts: () => gearFactsOf({ kind: k, n: 1 }), picture: () => <Picture src={pictureOf(k)} className="size-9" /> }))
   return section.kinds.map((k) => ({
     name: effectOf(k).name,
