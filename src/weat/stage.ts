@@ -13,7 +13,9 @@ import type { Worn } from './clothes'
 import type { Bathing } from './bathing'
 import { BathModel, headOf } from './bathModel'
 import { buildChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
+import type { Door } from './doors'
 import { Effects } from './effects'
+import { Entrances } from './entrances'
 import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
@@ -160,6 +162,8 @@ const doorGeometry = ({ x, y, z, w, h, turn }: DoorAt) => new T.BoxGeometry(w, h
 export class Stage {
   readonly scene = new T.Scene()
   readonly effects: Effects
+  /** The ways in that lead somewhere, lit. */
+  private entrances: Entrances
   /** (The world is first seen with north up.) */
   readonly turning = new Turning(NORTH_TURN)
   /** From what is looked at to the camera, and the picture's right and up, in the world, as it is turned now. */
@@ -283,6 +287,7 @@ export class Stage {
     this.scene.background = new T.Color('#0f1d27')
     this.sun.castShadow = true
     const isCoarse = matchMedia('(pointer: coarse)').matches
+    this.entrances = new Entrances(isCoarse)
     this.sun.shadow.mapSize.setScalar(isCoarse ? 2048 : 4096)
     this.sun.shadow.camera.near = 0
     this.water = new T.Mesh(new T.PlaneGeometry(SIZE, SIZE), new T.MeshPhongMaterial({ color: '#2f86a8', transparent: true, opacity: 0.8, normalMap: waves(), shininess: 60, specular: '#2c464e' }))
@@ -291,13 +296,13 @@ export class Stage {
     this.water.receiveShadow = true
     this.mark.visible = false
     this.mark.renderOrder = 9
-    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.water, this.mark, this.effects.group, this.sky.group, this.veil.caps)
+    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.water, this.mark, this.effects.group, this.entrances.group, this.sky.group, this.veil.caps)
 
     const target = (type: T.TextureDataType) => new T.WebGLRenderTarget(2, 2, { type, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
     this.target = target(T.HalfFloatType)
     this.veilTarget = target(T.HalfFloatType)
     this.figureTarget = target(T.UnsignedByteType)
-    for (const l of [this.sun, this.air, ...this.lamps, ...this.beams]) l.layers.enable(VEIL_LAYER)
+    for (const l of [this.sun, this.air, ...this.lamps, ...this.beams, ...this.entrances.lights]) l.layers.enable(VEIL_LAYER)
     this.sky.group.traverse((o) => o instanceof T.Light && o.layers.enable(VEIL_LAYER))
     this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, figure: { value: this.figureTarget.texture }, outline: { value: 0 }, drain: { value: 0 }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
@@ -345,6 +350,10 @@ export class Stage {
     this.stale.clear()
     this.ground = { c: -1, y: 0 }
     this.viewed = ''
+  }
+  /** The land's ways in that lead somewhere: they are lit, and no others. */
+  setEntrances(doors: readonly Door[]) {
+    if (this.tones && this.land) this.entrances.set(this.land, doors, this.thingsMaterial, VEIL_LAYER)
   }
   /** A cell changed: its square, and any other whose sides it opens or hides, are drawn again. */
   touch(x: number, z: number) {
@@ -928,6 +937,7 @@ export class Stage {
     if (this.room) this.lightRoom(this.room)
     else this.light(day, sun.height)
     this.lightCars(this.room ? 1 : day)
+    this.entrances.light(this.room ? null : day, this.look)
     const slow = dt * this.pace
     this.effects.move(slow)
     const half = { w: this.camera.right, h: this.camera.top }

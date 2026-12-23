@@ -11,6 +11,8 @@ const KNOBS = {
   airNight: { group: '灯光', label: '天空 · 夜间亮度', value: 1, min: 0, max: 4, step: 0.05 },
   lamp: { group: '灯光', label: '灯 · 亮度', value: 26, min: 0, max: 80, step: 1 },
   lampReach: { group: '灯光', label: '灯 · 照射距离 (m)', value: 14, min: 2, max: 40, step: 1 },
+  doorDay: { group: '灯光', label: '入口 · 白天亮度', value: 60, min: 0, max: 200, step: 1 },
+  doorNight: { group: '灯光', label: '入口 · 夜间亮度', value: 16, min: 0, max: 80, step: 1 },
   windows: { group: '灯光', label: '窗内灯光 · 亮度', value: 3.4, min: 0, max: 8, step: 0.1 },
 
   shadowBias: { group: '阴影', label: '深度偏移 (m)', value: -0.06, min: -0.5, max: 0.1, step: 0.01 },
