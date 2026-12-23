@@ -112,6 +112,13 @@ const unzipped = async (answer: Response) => {
 }
 /** The land out of what its address answered, with the planes that stand on it. */
 export const landFrom = async (answer: Response): Promise<Land> => parkPlanes(readLand(await unzipped(answer)))
+/** An answer as it comes, `hears` told how much of it has (0 to 1). */
+export function counted(answer: Response, hears: (share: number) => void) {
+  const all = Number(answer.headers.get('Content-Length'))
+  if (!answer.ok || !answer.body || !all) return answer
+  let n = 0
+  return new Response(answer.body.pipeThrough(new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({ transform: (part, to) => (hears(Math.min(1, (n += part.length) / all)), to.enqueue(part)) })))
+}
 /** Only the squares of one, of whatever make it is. */
 export async function squaresFrom(answer: Response): Promise<Land['chunk']> {
   const cells = openLand(await unzipped(answer)).part()

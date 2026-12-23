@@ -43,6 +43,36 @@ const zombieAt = (w: World, kind: (typeof ZOMBIE_KINDS)[number], x: number, z: n
 /** Open, level ground of the village. */
 const [X, Z] = [47.5, 47.5]
 
+describe('one whose page is still loading', () => {
+  const beside = (w: World, x: number, isComing: boolean) => Object.assign(w.join('b', '乙', null, isComing), { x, z: Z, y: w.grid.floorUnder(x, Z, HEIGHT) })
+  test('is met by no one, however long it takes; and by all, a while after it has', () => {
+    const w = make(undefined, LOCKED)
+    const p = beside(w, X, true)
+    zombieAt(w, 'runner', X + 3, Z)
+    const loading = run(w, 20)
+    expect(p.health).toBe(HEALTH_MAX)
+    expect(has(loading.news, 'came')).toBe(false)
+    w.blast(X, p.y, Z + 1, 3, null, { what: 'bomb', by: null })
+    expect(p.health).toBe(HEALTH_MAX)
+    w.horde.all.clear()
+    w.hear('b', { t: 'here' })
+    zombieAt(w, 'runner', X + 3, Z)
+    expect(has(run(w, 4).news, 'came')).toBe(true)
+    expect(p.health).toBe(HEALTH_MAX)
+    run(w, 12)
+    expect(p.health).toBeLessThan(HEALTH_MAX)
+  })
+  test('is not among the others until then, nor taken for one who is here', () => {
+    const w = make()
+    const a = put(w, X, Z)
+    beside(w, X + 2, true)
+    expect(w.hello(a).players).toEqual([])
+    // (What a page without the word does is as good as it.)
+    w.hear('b', { t: 'swing', facing: 0 })
+    expect(w.hello(a).players.map((q) => q.id)).toEqual(['b'])
+  })
+})
+
 describe('the land is left as it is', () => {
   test('what was built and broken before is gone, and kept no more', () => {
     const built = (kept?: Kept) => make(kept, { isBuildable: true, hasZombies: false })
