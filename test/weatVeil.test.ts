@@ -125,7 +125,9 @@ describe('what hides the player', () => {
     const ways = () => built().filter((b) => b.z)
     expect(ways()).toHaveLength(1)
     expect(veil.uniforms.veilStorey.value.toArray()).toEqual([GROUND_Y - 4, GROUND_Y - 1])
-    const columns = new Set(wayAt(grid, { x: 102.5, z: 110.5 }, GROUND_Y - 4, GROUND_Y, toCamera))
+    const way = wayAt(grid, { x: 102.5, z: 110.5 }, GROUND_Y - 4, GROUND_Y, toCamera)
+    expect([way.low, way.open.length]).toEqual([GROUND_Y - 4, 5 * 6])
+    const columns = new Set(way.columns)
     const has = (x: number, z: number) => columns.has(x * SIZE + z)
     // All of it, and what is before it as far as it hides its floor; and nothing behind it.
     expect([has(100, 96), has(104, 139), has(108, 114), has(98, 108), has(125, 125)]).toEqual([true, true, true, false, false])

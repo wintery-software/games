@@ -21,8 +21,8 @@ export type RoomLook = {
   fixture: (b: Builder, f: Fixture, w: number, d: number) => void
   /** Anything more that lies or hangs in it, from the room's corner. */
   more?: (b: Builder, plan: RoomPlan) => void
-  /** What hangs on its outer walls, and is seen only with them: `at`, its middle along the wall (x or z, from the room's corner); drawn there from the floor up, into the room toward +z. */
-  hung?: readonly { side: Side; at: number; model: (b: Builder) => void }[]
+  /** What hangs on its outer walls, and is seen only with them: `at`, its middle along the wall (x or z, from the room's corner); drawn there from the floor up, into the room toward +z. `of`: the fixture it is a part of, to who points at it. */
+  hung?: readonly { side: Side; at: number; of?: string; model: (b: Builder) => void }[]
   /** Where its lamps are, from the room's corner (at most LAMPS of stage.ts give their light). */
   lamps?: readonly [x: number, y: number, z: number][]
   /** Its mirrors, that show what is before them (mirror.ts). */
@@ -47,7 +47,8 @@ const DOOR = '#7a5638'
 const MAT = '#4b5563'
 
 /** A room's parts: what is always seen, and each outer wall, seen only from inside. */
-export type RoomParts = { inside: Builder; walls: Record<Side, Builder>; lamps: [number, number, number][]; mirrors: MirrorPlan[]; baths: BathPlace[]; /** Of what there is something to do with, by its id: which points of `inside` are its own, from one to before another. */ things: Map<string, readonly [from: number, to: number]> }
+export type RoomParts = { inside: Builder; walls: Record<Side, Builder>; lamps: [number, number, number][]; mirrors: MirrorPlan[]; baths: BathPlace[]; /** Of what there is something to do with, by its id: which points of `inside` are its own, from one to before another; and of a wall, where a part of it hangs there. */ things: Map<string, { own: Points; hung?: { side: Side; own: Points } }> }
+type Points = readonly [from: number, to: number]
 
 export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
   const look = LOOKS[plan.look]
@@ -79,7 +80,7 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
       const isAcross = f.faces === 'east' || f.faces === 'west'
       const from = inside.count
       inside.in(f.x + f.w / 2, 0, f.z + f.d / 2, TURN[f.faces], () => look.fixture(inside, f, isAcross ? f.d : f.w, isAcross ? f.w : f.d))
-      if (f.does) things.set(f.id, [from, inside.count])
+      if (f.does) things.set(f.id, { own: [from, inside.count] })
       if (f.does === 'bathe') baths.push({ id: f.id, x: ox + f.x + f.w / 2, y: FLOOR_Y, z: oz + f.z + f.d / 2, turn: TURN[f.faces], w: isAcross ? f.d : f.w, d: isAcross ? f.w : f.d })
     }
     look.more?.(inside, plan)
@@ -102,7 +103,12 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
           b.box(q - p, h, WALL_T, look.wall, flip * ((p + q) / 2 - long / 2), y, -WALL_T / 2, 0, 0)
           if (!y) b.box(z - a, 0.1, 0.03, look.trim, flip * ((a + z) / 2 - long / 2), 0, 0.015, 0, 0)
         }
-        for (const { at, model } of look.hung?.filter((h) => h.side === side) ?? []) b.in(flip * (at - long / 2), 0, 0, 0, () => model(b))
+        for (const { at, of, model } of look.hung?.filter((h) => h.side === side) ?? []) {
+          const first = b.count
+          b.in(flip * (at - long / 2), 0, 0, 0, () => model(b))
+          const thing = of && things.get(of)
+          if (thing) thing.hung = { side, own: [first, b.count] }
+        }
         if (side !== door.side) return run(0, long, 0, H)
         run(0, door.at, 0, H)
         run(door.at + door.w, long, 0, H)

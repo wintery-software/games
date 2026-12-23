@@ -69,6 +69,8 @@ const COVER_R = 112
 const RAISED = Math.PI / 6
 /** From an item to where its own picture is taken from. */
 const ITEM_VIEW = new T.Vector3(Math.cos(RAISED) * Math.SQRT1_2, Math.sin(RAISED), Math.cos(RAISED) * Math.SQRT1_2)
+/** Before its own picture is taken a zombie has gone so long, to stand as it does on its way (s). */
+const ZOMBIE_POSED_S = 1
 /** How much farther off the foot of what is in the picture may be, for each unit it is tall. */
 const RISES = 1 / Math.tan(RAISED)
 /** Squares only a turn of the camera would bring into the picture are drawn one in so many frames, while no other waits. */
@@ -204,7 +206,7 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; things: Map<string, { mesh: T.Mesh; box: T.Box3 }> } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; things: Map<string, { mesh: T.Mesh; box: T.Box3; /** What of it hangs on a wall, seen only with that. */ hung?: { mesh: T.Mesh; side: Side } }> } | null = null
   /** Those that would be, were the camera turned. */
   private round: number[] = []
   private frames = 0
@@ -462,18 +464,25 @@ export class Stage {
     // (A wall not seen, being before what it is round, would leave its shadow behind.)
     for (const { mesh } of outer) mesh.castShadow = false
     const all = inside.geometry()
-    const things = new Map([...parts].map(([id, [from, to]]) => {
+    const partOf = (whole: T.BufferGeometry, [from, to]: readonly [number, number]) => {
       const g = new T.BufferGeometry()
-      g.setAttribute('position', all.attributes.position)
+      g.setAttribute('position', whole.attributes.position)
       g.setDrawRange(from, to - from)
       const box = new T.Box3()
-      for (let i = from; i < to; i++) box.expandByPoint(new T.Vector3().fromBufferAttribute(all.attributes.position, i))
+      for (let i = from; i < to; i++) box.expandByPoint(new T.Vector3().fromBufferAttribute(whole.attributes.position, i))
       g.boundingBox = box
       g.boundingSphere = box.getBoundingSphere(new T.Sphere())
       const mesh = new T.Mesh(g, this.flat)
       mesh.layers.set(THING_LAYER)
+      return { mesh, box }
+    }
+    const things = new Map([...parts].map(([id, { own, hung }]) => {
+      const { mesh, box } = partOf(all, own)
       mesh.visible = false
-      return [id, { mesh, box }] as const
+      if (!hung) return [id, { mesh, box }] as const
+      const part = partOf(outer.find((w) => w.side === hung.side)!.mesh.geometry, hung.own).mesh
+      mesh.add(part)
+      return [id, { mesh, box, hung: { mesh: part, side: hung.side } }] as const
     }))
     const mirrors = hung.map((m) => new Mirror(m, this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), 'vColor.a', 'vColor.rgb')))
     const baths = places.map((p) => new BathModel(p, (g) => this.mesh(g)))
@@ -488,8 +497,8 @@ export class Stage {
     const ray = new T.Raycaster(o, d)
     ray.layers.set(THING_LAYER)
     let [best, least]: [string | null, number] = [null, Infinity]
-    for (const [id, { mesh }] of this.room.things) {
-      const far = ray.intersectObject(mesh, false)[0]?.distance ?? Infinity
+    for (const [id, { mesh, hung }] of this.room.things) {
+      const far = ray.intersectObjects(hung?.mesh.visible ? [mesh, hung.mesh] : [mesh], false)[0]?.distance ?? Infinity
       if (far < least) [best, least] = [id, far]
     }
     if (best || !slackPx) return best
@@ -520,9 +529,10 @@ export class Stage {
   outlineThing(id: string | null) {
     for (const [k, { mesh }] of this.room?.things ?? []) mesh.visible = k === id
   }
-  /** Those of a room's outer walls that are seen from there. */
-  private openTo({ walls }: NonNullable<Stage['room']>, toCamera: T.Vector3) {
+  /** Those of a room's outer walls that are seen from there, and what hangs on them. */
+  private openTo({ walls, things }: NonNullable<Stage['room']>, toCamera: T.Vector3) {
     for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * toCamera.x + WALL_WAYS[side][1] * toCamera.z > 0
+    for (const { hung } of things.values()) if (hung) hung.mesh.visible = walls.find((w) => w.side === hung.side)!.mesh.visible
   }
   private lightRoom({ light, lamps }: NonNullable<Stage['room']>) {
     const k = ROOM_LIGHTS[light]
@@ -1048,6 +1058,17 @@ export class Stage {
     const box = new T.Box3().setFromObject(mesh, true)
     const size = box.getSize(new T.Vector3())
     return this.pictureOf(mesh, box.getCenter(new T.Vector3()), Math.max(0.17, Math.max(Math.hypot(size.x, size.z) * 0.72, size.y) * 0.56), px)
+  }
+  /** The same of a zombie, as it comes for someone. */
+  zombiePicture(kind: ZombieKind, px = 72) {
+    const zombie = this.zombie(kind, 0)
+    for (let s = 0; s < ZOMBIE_POSED_S; s += 0.05) this.move(zombie, { facing: 0, vx: 0, vz: 0, vy: 0, stride: 0.9, step: 0.4, leap: 0, isAfter: 0.5 }, 0.05)
+    zombie.updateMatrixWorld(true)
+    const box = new T.Box3().setFromObject(zombie, true)
+    const size = box.getSize(new T.Vector3())
+    const picture = this.pictureOf(zombie, box.getCenter(new T.Vector3()), Math.max(Math.hypot(size.x, size.z) * 0.6, size.y) * 0.54, px, px, PERSON_VIEW)
+    this.remove(zombie)
+    return picture
   }
   /** A picture of a person by themselves, all of them, in what they have on. */
   personPicture(id: string, worn: Worn, w = 40, h = 80) {
