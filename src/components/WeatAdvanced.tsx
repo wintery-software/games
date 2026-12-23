@@ -1,13 +1,18 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { cn } from 'cn'
 
-import { GlassDialogClose, GlassDialogContent, GlassDialogFooter, GlassDialogTitle, Switch } from '@/components/kit'
+import { useAccount } from '@/components/account'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassDialogContent } from '@/components/kit'
 import { fpsNow } from '@/components/reportFacts'
+import { AccountSettings, SettingsGroup, SettingsSwitch, SoundSettings } from '@/components/SettingsRows'
 import { useSettings } from '@/components/useSettings'
+import { MapSources } from '@/components/WeatSources'
 import type { Play } from '@/weat/play'
 
-// Weat's advanced settings, a dialog opened from the settings menu, and what its 显示 group puts on the screen: the
-// frame rate and the latency, small, in the corner.
+// Weat's advanced settings, a dialog opened from the settings menu, with all there is to set, so that the menu is short;
+// and what its 显示 group puts on the screen: the frame rate and the latency, small, in the corner. The account and the
+// map's credits are in it too.
 
 /** How often the figures are new (ms). */
 const READ_EVERY_MS = 1000
@@ -17,25 +22,33 @@ const DISPLAY = [
   { key: 'isLatencyShown', name: '延迟' },
 ] as const
 
-export function AdvancedSettings() {
+/** `pad`: how the pad's ways are held, where there is a pad. */
+export function AdvancedSettings({ pad }: { pad?: ReactNode }) {
   const [settings, change] = useSettings()
+  const { user } = useAccount()
   return (
     <GlassDialogContent className="w-[min(92vw,400px)]">
-      <GlassDialogTitle>高级设置</GlassDialogTitle>
-      <div role="group" aria-labelledby="weat-advanced-display">
-        <h3 id="weat-advanced-display" className="text-muted-foreground text-[13px] font-medium">
-          显示
-        </h3>
+      <DialogHead title="高级设置" />
+      <SettingsGroup name="声音">
+        <SoundSettings hasMusic={false} />
+      </SettingsGroup>
+      <SettingsGroup name="控制">
+        {pad}
+        <SettingsSwitch name="自动攀爬" isOn={settings.autoJump} onChange={(autoJump) => change({ autoJump })} />
+      </SettingsGroup>
+      <SettingsGroup name="显示">
         {DISPLAY.map(({ key, name }) => (
-          <label key={key} className="flex h-12 items-center justify-between text-[15px]">
-            {name}
-            <Switch label={name} checked={settings[key]} onChange={(v) => change({ [key]: v })} />
-          </label>
+          <SettingsSwitch key={key} name={name} isOn={settings[key]} onChange={(v) => change({ [key]: v })} />
         ))}
-      </div>
-      <GlassDialogFooter>
-        <GlassDialogClose>关闭</GlassDialogClose>
-      </GlassDialogFooter>
+      </SettingsGroup>
+      {user && (
+        <SettingsGroup name="账号">
+          <AccountSettings />
+        </SettingsGroup>
+      )}
+      <SettingsGroup name="地图数据">
+        <MapSources />
+      </SettingsGroup>
     </GlassDialogContent>
   )
 }

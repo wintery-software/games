@@ -1,4 +1,5 @@
 import { type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'react'
+import { SkullIcon } from '@hugeicons/core-free-icons'
 
 import { SIZE } from '@/weat/grid'
 import { fromMap, headingOnMap, nameTurn, STREET_NAMES, toMap } from '@/weat/map'
@@ -21,7 +22,13 @@ const PINCH_TIMES = 6
 const GLIDE_K = 12
 const NAME_PX = 12
 const MARK_R_PX = 4
-const SPILT_R_PX = 5
+/** A zombie, red; those within so far of the player are shown (m). */
+const ZOMBIE = '#ef4444'
+const ZOMBIE_R_PX = 3
+const ZOMBIES_R = 100
+/** Where the player last fell: a white skull so large (drawn on a square of 24). */
+const SKULL_PX = 22
+const [SKULL, ...SKULL_FACE] = SkullIcon.map(([, { d }]) => String(d))
 
 export type Place = { x: number; z: number }
 /** A dot on the map. */
@@ -47,20 +54,21 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       const me = play.where()
       const view = w && h && me && now.current.next(dt, w, h)
       if (!view) return
-      const is = [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + play.spilt.map((s) => [s.x, s.z].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
+      const zombies = play.zombiesNear(ZOMBIES_R)
+      const is = [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.fellAt?.x},${play.fellAt?.z}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
       if (is === was) return
       was = is
       const dpr = devicePixelRatio
       if (el.width !== Math.round(w * dpr)) el.width = Math.round(w * dpr)
       if (el.height !== Math.round(h * dpr)) el.height = Math.round(h * dpr)
-      draw(g, play, view, me, w, h, dpr, isNamed, arrowPx, now.current.marks)
+      draw(g, play, view, me, w, h, dpr, isNamed, arrowPx, now.current.marks, zombies)
     }
     raf = requestAnimationFrame(turn)
     return () => (cancelAnimationFrame(raf), ro.disconnect())
   }, [play, canvas, isNamed, arrowPx])
 }
 
-function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, w: number, h: number, dpr: number, isNamed: boolean, arrowPx: number, marks: Mark[]) {
+function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, w: number, h: number, dpr: number, isNamed: boolean, arrowPx: number, marks: Mark[], zombies: Place[]) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0)
   g.clearRect(0, 0, w, h)
   g.translate(w / 2, h / 2)
@@ -111,16 +119,33 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     g.stroke()
   }
 
-  // Where what they lost lies; on the small map, off it, at the edge it is beyond.
-  for (const { x, z } of play.spilt) {
-    let [px, py] = at(x, z)
-    const over = isNamed ? 1 : Math.max(1, Math.abs(px) / (w / 2 - SPILT_R_PX - 3), Math.abs(py) / (h / 2 - SPILT_R_PX - 3))
-    ;[px, py] = [px / over, py / over]
+  g.lineWidth = 1
+  g.strokeStyle = '#450a0a'
+  g.fillStyle = ZOMBIE
+  for (const { x, z } of zombies) {
     g.beginPath()
-    g.arc(px, py, SPILT_R_PX, 0, Math.PI * 2)
-    g.fillStyle = '#f59e0b'
+    g.arc(...at(x, z), ZOMBIE_R_PX, 0, Math.PI * 2)
     g.fill()
     g.stroke()
+  }
+
+  // Where they last fell; on the small map, off it, at the edge it is beyond.
+  if (play.fellAt) {
+    const [px, py] = at(play.fellAt.x, play.fellAt.z)
+    const over = isNamed ? 1 : Math.max(1, Math.abs(px) / (w / 2 - SKULL_PX / 2 - 2), Math.abs(py) / (h / 2 - SKULL_PX / 2 - 2))
+    g.save()
+    g.translate(px / over, py / over)
+    g.scale(SKULL_PX / 24, SKULL_PX / 24)
+    g.translate(-12, -12)
+    g.lineJoin = g.lineCap = 'round'
+    g.strokeStyle = '#0f172a'
+    g.lineWidth = 4
+    g.stroke(new Path2D(SKULL))
+    g.fillStyle = '#fff'
+    g.fill(new Path2D(SKULL))
+    g.lineWidth = 2
+    for (const d of SKULL_FACE) g.stroke(new Path2D(d))
+    g.restore()
   }
 
   // The player, facing as they do.
