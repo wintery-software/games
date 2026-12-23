@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Backpack01Icon, BubbleChatIcon, Cancel01Icon, Cursor01Icon, Touch05Icon, TriangleIcon } from '@hugeicons/core-free-icons'
+import { Backpack01Icon, BubbleChatIcon, Cancel01Icon, Cursor01Icon, Touch05Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -8,6 +8,7 @@ import { GlassButton, GlassButtonGroup, GlassButtonGroupItem } from '@/component
 import { PAD_BUTTONS } from '@/components/Pad'
 import { useMap } from '@/components/useWeatMap'
 import { CHANNEL_COLOURS } from '@/components/WeatChat'
+import { Needle } from '@/components/WeatMap'
 import { PackBar, type PictureOf, Slot } from '@/components/WeatPack'
 import { CHANNEL_NAMES, CHANNELS } from '@/weat/chat'
 import { type GearKind, HAND_SLOTS, type Stack } from '@/weat/gear'
@@ -16,7 +17,7 @@ import { type Control, LESSON_REST, LessonPlay, type LessonShown, thing } from '
 import { type Lesson, LESSONS } from '@/weat/lessons'
 import { mapTurnOf, NORTH_UP, northOnMap } from '@/weat/map'
 import { NOTHING, type Play } from '@/weat/play'
-import { BAR, BODY, CONTROL, GROUND, KEY, LABEL, NAME, SMALL } from '@/weat/style'
+import { BAR, BODY, CONTROL, GROUND, KEY, LABEL, NAME } from '@/weat/style'
 
 // How Weat is played: a small stage where the thing chosen is done over and over (weat/lessons.ts), as anycube's lessons
 // are, with the keys, the mouse or the finger that does it shown over it. Its controls are pictures of the game's.
@@ -265,9 +266,7 @@ function SmallMap({ play, turnOf, isOpen }: { play: Play; turnOf: () => number; 
         <HugeiconsIcon icon={Cancel01Icon} className="size-5" />
       </span>
       <span data-place="compass" className={cn(CONTROL, 'absolute -bottom-3 -left-3 flex size-9 items-center justify-center bg-secondary text-secondary-foreground transition-opacity', isOpen && 'opacity-0')}>
-        <span ref={needle} className={cn(SMALL, 'flex flex-col items-center gap-px')}>
-          <HugeiconsIcon icon={TriangleIcon} className="size-2.5 text-red-500 [&_path]:fill-current" />北
-        </span>
+        <Needle needle={needle} />
       </span>
     </div>
   )
