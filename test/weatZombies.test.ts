@@ -289,6 +289,30 @@ describe('fighting', () => {
       expect(again.drain().each.some((e) => e.to === 'a' && e.msg.t === 'own' && e.msg.fellAt === null)).toBe(true)
       expect(make(structuredClone(again.save()) as Kept).join('a', '甲', again.leave('a')).fellAt).toBeNull()
     })
+    test('a place marked on the map is theirs alone, over a restart, until they come there', () => {
+      const w = locked()
+      const p = put(w, X, Z)
+      w.hear(p.id, { t: 'mark', at: { x: X + 30, z: Z } })
+      w.hear(p.id, { t: 'mark', at: { x: Infinity, z: Z } })
+      expect(p.mark).toEqual({ x: X + 30, z: Z })
+      const { all, each } = w.drain()
+      expect(JSON.stringify(all)).not.toContain('mark')
+      expect(each.filter((e) => e.msg.t === 'own' && e.msg.mark).every((e) => e.to === p.id)).toBe(true)
+      const again = make(structuredClone(w.save()) as Kept)
+      const q = again.join(p.id, '甲', w.leave(p.id))
+      expect(again.hello(q).own.mark).toEqual({ x: X + 30, z: Z })
+      const comeTo = (x: number) => {
+        Object.assign(q, { x, y: again.grid.floorUnder(x, Z, 20), z: Z, budget: 9, sparedUntil: Infinity })
+        again.hear(q.id, { t: 'me', x: q.x, y: q.y, z: q.z, facing: 0, isMoving: false })
+      }
+      comeTo(X + 20)
+      expect(q.mark).not.toBeNull()
+      comeTo(X + 27)
+      expect(q.mark).toBeNull()
+      again.hear(q.id, { t: 'mark', at: { x: X, z: Z } })
+      again.hear(q.id, { t: 'mark', at: null })
+      expect(q.mark).toBeNull()
+    })
     test('leaves it for a day of the earth', () => {
       let now = NOON
       const w = new World(sandbox, VILLAGE, undefined, seeded(), () => now, undefined, { ...LOCKED, hasZombies: false })

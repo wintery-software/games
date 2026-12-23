@@ -21,6 +21,8 @@ const LEAST_H = 1.6
 /** How far toward the camera something may stand and still hide them. */
 const SIGHT = 110
 const LINGER_S = 0.25
+/** What is so near a wall is on it (units). */
+const ON_WALL = 0.7
 const LOOK_EVERY_S = 0.08
 /** How high a storey is at most: over it all is seen through, for a player with a roof over them. */
 const STOREY_H = 3.5
@@ -183,6 +185,15 @@ export class Veil {
   /** Whether anything is seen through now. */
   get isOn() {
     return this.buildings.some((b) => b && b.k > 0) || this.trees.some((t) => t && t.k > 0)
+  }
+  /** How much is left (0 to 1) of what is on a building's wall or roof at a place: it goes with the building as that is seen through. */
+  leftAt(x: number, y: number, z: number) {
+    let k = 0
+    for (const [dx, dz] of [[0, 0], [ON_WALL, 0], [-ON_WALL, 0], [0, ON_WALL], [0, -ON_WALL]]) {
+      const b = this.buildings[this.at[slotOf(Math.floor(x + dx), Math.floor(z + dz))]]
+      if (b && y > b.foot + LEAST_H) k = Math.max(k, b.k)
+    }
+    return 1 - k
   }
   /** The land has changed: what stands on it is found again. */
   touch() {
