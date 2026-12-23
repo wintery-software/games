@@ -236,6 +236,18 @@ export class Horde {
     this.noise(p, HEAR_BLOW_R)
     return struck.length
   }
+  /** One struck by no one's hand (a car): so hard, and thrown so fast. */
+  knock(z: Zombie, damage: number, push: { x: number; z: number }) {
+    const { mass } = zombieOf(z.kind)
+    Object.assign(z.push, { x: push.x / mass, z: push.z / mass })
+    z.stunS = Math.max(z.stunS, 0.9 / mass)
+    if (z.blow?.what !== 'burst') z.blow = null
+    this.strike(z, damage, null)
+  }
+  /** One moved aside by so much, where there is room. */
+  shove(z: Zombie, dx: number, dz: number) {
+    this.step(z, dx, dz, 0)
+  }
   private strike(z: Zombie, damage: number, by: string | null) {
     z.health -= damage
     if (by) this.know(z, by)
