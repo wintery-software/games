@@ -60,7 +60,7 @@ export type ZombieKind = keyof typeof ZOMBIES
 export const ZOMBIE_KINDS = Object.keys(ZOMBIES) as ZombieKind[]
 
 /** What each level after the first adds, as a share of what one of the first has. (`xp` grows as what a player's own level takes: attributes.ts. `v` keeps the quickest of the last slower than a survivor worn out who runs.) */
-const EACH_LEVEL = { health: 0.1, damage: 0.06, v: 0.005, coins: 0.1, xp: 0.125, dropChance: 0.02, luck: 0.02 } as const
+const EACH_LEVEL = { health: 0.1, damage: 0.06, v: 0.005, xp: 0.125, dropChance: 0.02, luck: 0.02 } as const
 export const ZOMBIE_LEVEL_MAX = 20
 const grown = new Map<string, ZombieInfo>()
 /** A kind's numbers, at a level: that of the zone it comes from (zones.ts). */
@@ -71,13 +71,12 @@ export function zombieOf(kind: ZombieKind, level = 1): ZombieInfo {
   const known = grown.get(key)
   if (known) return known
   const more = (what: keyof typeof EACH_LEVEL, v: number) => v * (1 + EACH_LEVEL[what] * (level - 1))
-  const whole = (what: 'health' | 'damage' | 'coins' | 'xp', v: number) => Math.round(more(what, v))
+  const whole = (what: 'health' | 'damage' | 'xp', v: number) => Math.round(more(what, v))
   const is: ZombieInfo = {
     ...info,
     health: whole('health', info.health),
     damage: whole('damage', info.damage),
     v: more('v', info.v),
-    coins: whole('coins', info.coins),
     xp: whole('xp', info.xp),
     dropChance: Math.min(1, more('dropChance', info.dropChance)),
     luck: more('luck', info.luck ?? 1),

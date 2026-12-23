@@ -46,7 +46,7 @@ function zombieFactsOf(kind: ZombieKind): FactRow[] {
     ...(burst ? [['自爆伤害', range((z) => z.burst!.damage)] as const, ['自爆范围', `${burst.r} m`] as const] : []),
     ...(screamR ? [['尖叫范围', `${screamR} m`] as const] : []),
     ...(gives ? [['造成状态', gives.map((g) => effectOf(g.effect).name).join('、')] as const] : []),
-    ['金币', range((z) => z.coins)],
+    ['金币', `${first.coins}`],
   ]
 }
 

@@ -99,7 +99,8 @@ describe('a zombie of a higher level', () => {
       const [first, last] = [zombieOf(kind), zombieOf(kind, ZOMBIE_LEVEL_MAX)]
       expect(last.health).toBeGreaterThan(first.health * 2)
       expect(last.xp).toBeGreaterThan(first.xp * 2)
-      expect(last.coins).toBeGreaterThan(first.coins)
+      // (Money is earned, not taken off the dead.)
+      expect(last.coins).toBe(first.coins)
       expect(last.dropChance).toBeLessThanOrEqual(1)
       expect(Math.max(last.damage, last.burst?.damage ?? 0) * 1.15).toBeLessThan(HEALTH_MAX)
       expect(last.v).toBeLessThan(pace({ pack: [], kg: 10, health: HEALTH_MAX, worn: {}, effects: {} }, MOST_MIN).value * WALK_V * RUN_K)
