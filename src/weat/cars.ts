@@ -1,0 +1,46 @@
+// The cars, parked (kinds.ts `car`) and those people flee in, as the server moves them (traffic.ts) and the page shows
+// them: how large each is, the same as it is drawn (model.ts), and what is in its way.
+
+/** A car's body: across, long and high (m); up to `hood` all along it, and higher from `from` to `to`, its cabin (from its middle, its front to +). */
+export type CarSize = { w: number; l: number; h: number; hood: number; from: number; to: number }
+const LOW: CarSize = { w: 1.8, l: 4.6, h: 1.44, hood: 0.88, from: -1.65, to: 0.95 }
+const TALL: CarSize = { w: 1.86, l: 4.7, h: 1.72, hood: 0.88, from: -2.2, to: 0.95 }
+export const isTallCar = (look: number) => look % BODIES >= 12
+export const sizeOf = (look: number) => (isTallCar(look) ? TALL : LOW)
+/** Those of the largest. */
+export const CAR_W = TALL.w
+export const CAR_L = TALL.l
+/** From its middle to either pair of wheels. */
+export const AXLE = 1.4
+/** The bodies there are (model.ts `car`), and what is tied to a roof (0: nothing). */
+export const BODIES = 16
+export const LOADS = 4
+
+/** `y`: the ground under its middle; `tilt`: how far its nose is down (rad); `v`: how fast it goes (m/s). */
+export type CarInfo = { id: number; look: number; x: number; y: number; z: number; facing: number; tilt: number; v: number }
+type Point = { x: number; y: number; z: number }
+
+/** The way out of a car for something round that is in it, `r` wide and `h` high: the shorter one, along it or to a side; null: it is not in it. `k`: how much of the car's own size counts. */
+export function outOfCar(p: Point, r: number, h: number, car: Point & { facing: number; look: number }, k = 1): { x: number; z: number } | null {
+  const size = sizeOf(car.look)
+  if (p.y > car.y + size.h || p.y + h < car.y) return null
+  const [sin, cos] = [Math.sin(car.facing), Math.cos(car.facing)]
+  const [dx, dz] = [p.x - car.x, p.z - car.z]
+  const [along, across] = [dx * sin + dz * cos, dx * cos - dz * sin]
+  const [inL, inW] = [(size.l / 2) * k + r - Math.abs(along), (size.w / 2) * k + r - Math.abs(across)]
+  if (inL <= 0 || inW <= 0) return null
+  if (inL < inW) return { x: sin * Math.sign(along) * inL, z: cos * Math.sign(along) * inL }
+  const side = across < 0 ? -1 : 1
+  return { x: cos * side * inW, z: -sin * side * inW }
+}
+
+/** A parked car: where its middle is, on the ground. */
+export type ParkedCar = Point & { sin: number; cos: number; size: CarSize }
+/** How high a parked car is over a place, from the ground it stands on (0: it is not there); under the roof it is all car. */
+export function highOver(car: ParkedCar, x: number, z: number) {
+  const [dx, dz] = [x - car.x, z - car.z]
+  const along = dx * car.sin + dz * car.cos
+  const { w, l, h, hood, from, to } = car.size
+  if (Math.abs(along) > l / 2 || Math.abs(dx * car.cos - dz * car.sin) > w / 2) return 0
+  return along > from && along < to ? h : hood
+}

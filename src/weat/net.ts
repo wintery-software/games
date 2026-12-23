@@ -1,20 +1,25 @@
 // What the page and the world on the server say to each other (worker/weat.ts), as JSON.
 
+import type { CarInfo } from './cars'
+import type { WearPlace, Worn } from './clothes'
 import type { EffectKind, Effects } from './effectKinds'
 import type { GearKind, Pack } from './gear'
+import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
+import type { RoomAt } from './rooms'
 import type { Weather } from './weather'
 import type { ZombieKind } from './zombies'
 
-export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: GearKind | null }
-/** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; or what they were under (effectKinds.ts). */
-export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; effect?: EffectKind }
+export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: GearKind | null; worn: Worn }
+/** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; a car; or what they were under (effectKinds.ts). */
+export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'car' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; effect?: EffectKind }
 /** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many zombies, and what those brought in. */
 export type Life = { s: number; dug: number; put: number; felled: number; slain: number; coins: number }
 export type ZombieInfoNow = { id: number; kind: ZombieKind; x: number; y: number; z: number; facing: number; health: number }
-/** Something lying on the ground. */
-export type Drop = { id: number; kind: GearKind; n: number; x: number; y: number; z: number }
+export type DropKind = GearKind | 'coins'
+/** Something lying on the ground. `of`: whoever it was on as they fell. */
+export type Drop = { id: number; kind: DropKind; n: number; x: number; y: number; z: number; of?: string }
 /** A code stone as everyone sees it: whose, whether its code runs, the rules it sets round it, and its machine. */
 export type TabletInfo = {
   id: string
@@ -32,6 +37,8 @@ export type TabletInfo = {
 export type News =
   /** Cells changed: where (grid.ts indexOf) and what they hold now. */
   | { t: 'cells'; cells: [number, number][] }
+  /** What explosions have left on the ground of these squares, as it is now (scar.ts), packed. */
+  | { t: 'scars'; scars: [c: number, scar: string][] }
   /** A cell struck, or a machine's piece, and not yet out. */
   | { t: 'struck'; x: number; y: number; z: number; cell: number }
   | { t: 'blast'; x: number; y: number; z: number; r: number }
@@ -55,6 +62,10 @@ export type News =
   /** A player swings what is in their hand; or has something else in it. */
   | { t: 'swing'; id: string; facing: number }
   | { t: 'holds'; id: string; kind: GearKind | null }
+  /** A player fires their gun: where each of its pellets ends (x, y, z); or begins to fill it, for so long. */
+  | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][] }
+  | { t: 'reloads'; id: string; s: number }
+  | { t: 'wears'; id: string; worn: Worn }
   /** A zombie comes; is gone (let go, far from all); begins its blow, which lands in `s`; is struck; dies. */
   | { t: 'zombie'; zombie: ZombieInfoNow }
   | { t: 'zombieGone'; id: number }
@@ -65,6 +76,13 @@ export type News =
   | { t: 'burst'; x: number; y: number; z: number; r: number }
   | { t: 'drop'; drop: Drop }
   | { t: 'dropGone'; id: number }
+  /** A car comes along a road; is gone, far from all; sounds its horn; runs into someone or something here, so fast. */
+  | { t: 'car'; car: CarInfo }
+  | { t: 'carGone'; id: number }
+  | { t: 'honk'; id: number }
+  | { t: 'ram'; x: number; y: number; z: number; v: number }
+  /** A player is thrown, this fast. */
+  | { t: 'thrown'; id: string; x: number; z: number }
 
 /** Where everything that moves is: [id, x, y, z, …]. Only what has moved since the last. */
 export type Moves = {
@@ -72,24 +90,32 @@ export type Moves = {
   sheep: [id: string, x: number, y: number, z: number, facing: number][]
   bodies: [id: string, x: number, y: number, z: number][]
   zombies: [id: number, x: number, y: number, z: number, facing: number][]
+  cars: [id: number, x: number, y: number, z: number, facing: number, tilt: number, v: number][]
 }
 
 /** What a player has: only they are told. */
-export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects }
+export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; worn: Worn; /** The building they have their home in; null: none yet. */ flat: string | null }
+
+/** The room a player is in, and where on the land its door is; null: they are on the land. */
+export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[] }
+  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[]; cars: CarInfo[] }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
-  | { t: 'land'; chunks: [c: number, cells: string][] }
+  | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }
   | ({ t: 'own' } & Own)
-  | { t: 'stamina'; left: number; isTired: boolean }
+  | { t: 'stamina'; left: number; /** As much as there can be for now. */ most: number; isTired: boolean }
   /** So many coins, or so much of a thing, have come to the player, from there. */
   | { t: 'got'; coins?: number; kind?: GearKind; n?: number; x: number; y: number; z: number }
   /** The player has fallen: how, and the life it ended. They are up again when they ask (`rise`). */
   | { t: 'fell'; cause: Cause; life: Life }
   /** The player is put back where the world has them. */
   | { t: 'back'; x: number; y: number; z: number }
+  /** The player is in a room now, or, null, out on the land again; and where. */
+  | ({ t: 'room'; x: number; y: number; z: number; facing: number } & Inside)
+  /** What the thing they use in a room has to show (`act`), for its panel. */
+  | { t: 'shows'; fixture: string; what: unknown }
   /** A code stone's code, opened; and again after it is run (`isRun`), with what went wrong. */
   | { t: 'code'; id: string; code: string; owner: string; isOn: boolean; error: string | null; log: string[]; isRun: boolean }
   | { t: 'no'; text: string }
@@ -103,6 +129,8 @@ export type DevAsk =
   | { do: 'fill' }
   /** To be hurt by nothing, never tired, and to walk so many times as fast. */
   | { do: 'be'; isSafe: boolean; isTireless?: boolean; speed: number }
+  /** An explosion a few steps ahead, of such a reach. */
+  | { do: 'blast'; r: number }
   /** A zombie of a kind, close by. */
   | { do: 'zombie'; kind: ZombieKind }
 
@@ -120,10 +148,23 @@ export type ToWorld =
   | { t: 'rise' }
   /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use; moved to another; or laid down. */
   | { t: 'swing'; facing: number }
+  /** The gun in hand fired that way; or filled from the pack. */
+  | { t: 'shoot'; facing: number }
+  | { t: 'reload' }
   | { t: 'hand'; slot: number }
   | { t: 'use'; slot: number }
   | { t: 'move'; from: number; to: number }
   | { t: 'discard'; slot: number }
+  /** What is in a place of the pack put on; what is worn in a place taken off. */
+  | { t: 'wear'; slot: number }
+  | { t: 'undress'; place: WearPlace }
+  /** In at the door they are at, or out of the room by its own. */
+  | { t: 'enter' }
+  /** To live in the flats whose door they are at, and in. */
+  | { t: 'claim' }
+  | { t: 'leave' }
+  /** Something done with the thing in the room they are at (roomActs.ts). */
+  | { t: 'act'; fixture: string; ask?: Record<string, unknown> }
   | { t: 'open'; id: string }
   | { t: 'run'; id: string; code: string }
   | { t: 'stop'; id: string }

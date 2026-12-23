@@ -1,0 +1,95 @@
+// What is done at home, on the server (rooms/home.ts): the stores filled and emptied, food cooked, and the bed slept in.
+
+import type { Player } from '../game'
+import { addTo, gearOf, isSpoiled, newStack, type GearKind, type Pack, type Stack } from '../gear'
+import { chilled, newStore, warmed, type CookShows, type SleepShows, type StoreKind, type StoreShows } from '../home'
+import { INGREDIENTS, RECIPES } from '../recipes'
+import type { Act } from '../roomActs'
+import { planOf } from '../rooms/all'
+import { rested, STAMINA_MAX, strain } from '../stamina'
+
+/** What cooking takes of one's stamina. */
+const COOK_COST = 2
+
+/** What each store takes, in the words of a refusal. */
+const TAKES = { cupboard: ['food', '食物'], fridge: ['food', '食物'], dress: ['clothing', '衣物'] } as const
+
+const storeOf = (p: Player) => (p.store ??= newStore())
+
+/** A whole stack from one place to another, as much of it as fits; `as`: what becomes of it on the way. Whether any did. */
+function carryOver(from: Pack, at: number, to: Pack, now: number, as: (s: Stack, now: number) => Stack) {
+  const s = from[at]!
+  const left = addTo(to, as(s, now), now)
+  if (left === s.n) return false
+  from[at] = left ? { ...s, n: left } : null
+  return true
+}
+
+const store = (kind: StoreKind): Act => (p, { put, take }, host) => {
+  // (A changing room keeps nothing: there one only looks at what one wears.)
+  if (!planOf(host.place.id)?.isPrivate) return host.show({ slots: [] } satisfies StoreShows)
+  const slots = storeOf(p)[kind]
+  const name = host.fixture.name ?? ''
+  const isCold = kind === 'fridge'
+  const as = (s: Stack) => s
+  const [is, what] = TAKES[kind]
+  const isIn = (pack: Pack, at: unknown): at is number => Number.isInteger(at) && !!pack[at as number]
+  if (isIn(p.pack, put)) {
+    if (gearOf(p.pack[put]!.kind).is !== is) host.no(`${name}只能存放${what}`)
+    else if (carryOver(p.pack, put, slots, host.now, isCold ? chilled : as)) host.packNew()
+    else host.no(`${name}已满`)
+  } else if (isIn(slots, take)) {
+    if (carryOver(slots, take, p.pack, host.now, isCold ? warmed : as)) host.packNew()
+    else host.no('背包已满')
+  }
+  host.show({ slots } satisfies StoreShows)
+}
+
+/** So much of each taken out of `packs`, what is soonest to spoil first, and nothing spoiled; whether there was enough. */
+function takeAll(packs: Pack[], needs: Partial<Record<GearKind, number>>, now: number) {
+  for (const [kind, n] of Object.entries(needs)) {
+    let left = n
+    const good = packs.flatMap((pack) => pack.flatMap((s, at) => (s?.kind === kind && !isSpoiled(s, now) ? [{ pack, at, s }] : [])))
+    for (const { pack, at, s } of good.sort((a, b) => (a.s.until ?? Infinity) - (b.s.until ?? Infinity))) {
+      const used = Math.min(left, s.n)
+      left -= used
+      pack[at] = s.n > used ? { ...s, n: s.n - used } : null
+    }
+    if (left) return false
+  }
+  return true
+}
+
+const cook: Act = (p, { make }, host) => {
+  const all = () => [p.pack, storeOf(p).cupboard, storeOf(p).fridge]
+  const show = (made?: GearKind) => {
+    const has: CookShows['has'] = {}
+    for (const s of all().flat()) if (s && INGREDIENTS.has(s.kind) && !isSpoiled(s, host.now)) has[s.kind] = (has[s.kind] ?? 0) + s.n
+    host.show({ has, made } satisfies CookShows)
+  }
+  const recipe = RECIPES.find((r) => r.id === make)
+  if (!recipe) return show()
+  // On copies, to be theirs only once all of it is done.
+  const [pack, cupboard, fridge] = all().map((slots) => slots.map((s) => s && { ...s }))
+  if (!takeAll([pack, cupboard, fridge], recipe.needs, host.now)) host.no('食材不足')
+  else if (addTo(pack, newStack(recipe.makes, host.now, recipe.n), host.now)) host.no('背包已满')
+  else {
+    p.pack = pack
+    p.store = { ...storeOf(p), cupboard, fridge }
+    strain(p.stamina, COOK_COST)
+    host.tellStamina()
+    host.packNew()
+    return show(recipe.makes)
+  }
+  show()
+}
+
+const sleep: Act = (p, _ask, host) => {
+  if (p.stamina.most >= STAMINA_MAX && p.stamina.left >= STAMINA_MAX) return host.no('体力充沛，无需休息')
+  p.stamina = rested()
+  host.tellStamina()
+  host.ownNew()
+  host.show({ isRested: true } satisfies SleepShows)
+}
+
+export const HOME_ACTS: Record<string, Act> = { cupboard: store('cupboard'), fridge: store('fridge'), dress: store('dress'), cook, sleep }

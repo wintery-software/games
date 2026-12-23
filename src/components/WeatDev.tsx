@@ -99,8 +99,19 @@ export default function WeatDev({ play }: { play: Play }) {
           <Slider id="weat-dev-speed" min={1} max={PACE_MAX} step={1} value={[speed]} onValueChange={(v) => act(() => play.ask({ do: 'be', isSafe, speed: first(v) }))} />
         </Row>
         <Button variant="secondary" size="sm" className="self-start" onClick={() => play.ask({ do: 'fill' })}>
-          {RULES.isBuildable ? '补满材料与炸弹' : '补满状态与装备'}
+          {RULES.isBuildable ? '补满材料与炸弹' : '补满状态、装备与金币'}
         </Button>
+      </section>
+      <Separator />
+      <section className="flex flex-col gap-3">
+        <h2 className="font-medium">前方爆炸</h2>
+        <div className="flex flex-wrap gap-2">
+          {BLASTS.map(([name, r]) => (
+            <Button key={name} variant="secondary" size="sm" onClick={() => play.ask({ do: 'blast', r })}>
+              {name}
+            </Button>
+          ))}
+        </div>
       </section>
       {RULES.hasZombies && (
         <>
@@ -120,6 +131,9 @@ export default function WeatDev({ play }: { play: Play }) {
     </>
   )
 }
+
+/** The explosions to set off, by how far each reaches (m). */
+const BLASTS = [['小', 1.6], ['中', 2.7], ['大', 4.5]] as const
 
 const first = (v: number | readonly number[]) => (typeof v === 'number' ? v : v[0])
 

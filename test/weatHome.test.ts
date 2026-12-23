@@ -1,0 +1,300 @@
+import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
+import { beforeAll, describe, expect, test } from 'vitest'
+import { DISHES } from '@/weat/dishes'
+import { type Kept, type Player, World } from '@/weat/game'
+import { DAY_MS, GEAR, gearOf, isSpoiled, newStack, stackOf, swingCost, type Food, type GearKind, type Stack } from '@/weat/gear'
+import { gearModel } from '@/weat/gearModel'
+import { chilled, STORES, warmed, type CookShows, type StoreShows } from '@/weat/home'
+import { RECIPES } from '@/weat/recipes'
+import { FLOOR_Y, originOf } from '@/weat/rooms'
+import { PLACES, planOf } from '@/weat/rooms/all'
+import { Sandbox } from '@/weat/sandbox'
+import { addStamina, canRun, MOST_MIN, rested, spend, STAMINA_MAX, strain, type Gait } from '@/weat/stamina'
+import { VILLAGE } from './weatVillage'
+
+let sandbox: Sandbox
+beforeAll(async () => {
+  sandbox = await Sandbox.make(variant)
+})
+const NOW = Date.UTC(2026, 11, 22, 20)
+const HOUR_MS = DAY_MS / 24
+const [X, Z] = [47.5, 47.5]
+const HOME = PLACES.find((p) => planOf(p.id).isPrivate)!.id
+const FITTING = PLACES.find((p) => !planOf(p.id).isPrivate && planOf(p.id).fixtures.some((f) => f.does === 'dress'))!.id
+
+/** Someone in a room (their home, unless told), with nothing in their pack; and what they are shown and refused as they ask. */
+function make(place = HOME, kept?: Player) {
+  let now = NOW
+  const w = new World(sandbox, VILLAGE, undefined, () => 0.5, () => now, undefined, { isBuildable: false, hasZombies: false })
+  w.indoors.doors = [{ place, x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2 }]
+  const p = w.join('a', 'a', kept)
+  if (!kept) {
+    Object.assign(p, { x: X, z: Z - 2, y: w.grid.floorUnder(X, Z - 2, 40) })
+    p.pack.fill(null)
+    w.hear('a', { t: place === HOME ? 'claim' : 'enter' })
+  }
+  w.drain()
+  /** At the thing that does `what`, asking `ask` of it. */
+  const ask = (what: string, asked?: Record<string, unknown>) => {
+    const f = planOf(place).fixtures.find((g) => g.does === what)!
+    const { x, z } = originOf(p.inside!.slot)
+    Object.assign(p, { x: x + f.x + f.w / 2, z: z + f.z + f.d / 2, y: FLOOR_Y })
+    w.hear('a', { t: 'act', fixture: f.id, ask: asked })
+    const told = w.drain().each.map((e) => e.msg)
+    return { no: told.flatMap((m) => (m.t === 'no' ? [m.text] : [])), shows: told.flatMap((m) => (m.t === 'shows' ? [structuredClone(m.what)] : [])).at(-1), stamina: told.find((m) => m.t === 'stamina'), told }
+  }
+  return { w, p, ask, slots: (what: string, asked?: Record<string, unknown>) => (ask(what, asked).shows as StoreShows).slots, pass: (ms: number) => (now += ms) }
+}
+/** How many of each kind there are in all that is theirs. */
+const count = (p: Player) => {
+  const n: Partial<Record<GearKind, number>> = {}
+  for (const s of [p.pack, ...Object.values(p.store!)].flat()) if (s) n[s.kind] = (n[s.kind] ?? 0) + s.n
+  return n
+}
+
+describe('the cold', () => {
+  const eggs = newStack('eggs', NOW)
+  const { roomDays, fridgeDays } = gearOf('eggs') as Food
+  test('keeps what share of its life a food has left, there and back', () => {
+    const later = NOW + (roomDays * DAY_MS) / 2
+    const cold = chilled(eggs, later)
+    expect(cold.until! - later).toBeCloseTo((fridgeDays * DAY_MS) / 2, -1)
+    expect(warmed(cold, later).until).toBeCloseTo(eggs.until!, -1)
+    // Half of what was left gone there, half of it is left out of it.
+    const after = later + (fridgeDays * DAY_MS) / 4
+    expect(warmed(cold, after).until! - after).toBeCloseTo((roomDays * DAY_MS) / 4, -1)
+  })
+  test('does not save what is spoiled', () => {
+    const later = eggs.until! + 1
+    expect(chilled(eggs, later)).toEqual(eggs)
+    const cold = chilled(eggs, NOW)
+    expect(isSpoiled(warmed(cold, cold.until! + 1), cold.until! + 1)).toBe(true)
+  })
+  test('does no food harm, in and out many times over', () => {
+    for (const kind of Object.keys(GEAR) as GearKind[]) {
+      if (gearOf(kind).is !== 'food') continue
+      let s: Stack = newStack(kind, NOW)
+      const { until } = s
+      for (let i = 1; i <= 50; i++) s = warmed(chilled(s, NOW + i * 1000), NOW + i * 1000)
+      expect(s.until!, kind).toBeGreaterThan(until! - 1)
+      expect(s.until!, kind).toBeLessThan(until! + 1)
+    }
+    const potato = newStack('potato', NOW)
+    expect(chilled(potato, NOW)).toEqual(potato)
+  })
+})
+
+describe('the stores', () => {
+  test('take a whole stack and give it back, kept with their owner', () => {
+    const { w, p, ask, slots } = make()
+    expect(slots('cupboard')).toEqual(Array(STORES.cupboard).fill(null))
+    p.pack[3] = newStack('water', NOW, 4)
+    expect(slots('cupboard', { put: 3 })[0]).toMatchObject({ kind: 'water', n: 4 })
+    expect(p.pack[3]).toBeNull()
+    const again = make(HOME, structuredClone(w.playerKept(p)))
+    expect(again.p.inside?.place).toBe(HOME)
+    expect(again.slots('cupboard', { take: 0 })[0]).toBeNull()
+    expect(again.p.pack[0]).toMatchObject({ kind: 'water', n: 4 })
+    expect(ask('fridge').shows).toEqual({ slots: Array(STORES.fridge).fill(null) })
+  })
+  test('one from before all this has empty ones, and all their stamina', () => {
+    const { store: _s, ...old } = structuredClone(make().w.leave('a')!)
+    const { p, slots } = make(HOME, { ...old, stamina: { left: 40, isTired: false } as never })
+    expect(slots('fridge')).toHaveLength(STORES.fridge)
+    expect(p.stamina).toEqual({ left: 40, most: STAMINA_MAX, isTired: false })
+  })
+  test('hold food alone, the wardrobe clothes alone', () => {
+    const { p, ask } = make()
+    p.pack[0] = newStack('knife', NOW)
+    p.pack[1] = newStack('apple', NOW)
+    p.pack[2] = newStack('cap', NOW)
+    expect(ask('cupboard', { put: 0 }).no).toEqual(['橱柜只能存放食物'])
+    expect(ask('fridge', { put: 2 }).no).toEqual(['冰箱只能存放食物'])
+    expect(ask('dress', { put: 1 }).no).toEqual(['衣柜只能存放衣物'])
+    expect(p.pack.slice(0, 3).map((s) => s?.kind)).toEqual(['knife', 'apple', 'cap'])
+    ask('dress', { put: 2 })
+    expect(p.store!.dress[0]).toMatchObject({ kind: 'cap', n: 1 })
+  })
+  test('take as much as fits, and nothing is lost or doubled', () => {
+    const { p, ask } = make()
+    const most = stackOf('water')
+    p.store!.cupboard = p.store!.cupboard.map((_, i) => newStack('water', NOW, i ? most : most - 2))
+    p.pack[0] = newStack('water', NOW, most)
+    const all = count(p)
+    expect(ask('cupboard', { put: 0 }).no).toEqual([])
+    expect(p.pack[0]?.n).toBe(most - 2)
+    expect(ask('cupboard', { put: 0 }).no).toEqual(['橱柜已满'])
+    p.pack.fill(newStack('bat', NOW), 1)
+    expect(ask('cupboard', { take: 5 }).no).toEqual([])
+    expect(ask('cupboard', { take: 5 }).no).toEqual(['背包已满'])
+    expect(count(p).water).toBe(all.water)
+  })
+  test('hear nothing that is not a place with something in it', () => {
+    const { p, ask } = make()
+    p.pack[0] = newStack('apple', NOW, 2)
+    const was = structuredClone([p.pack, p.store])
+    for (const bad of [-1, 99, 0.5, '0', null, 3, [0], {}, 'length', NaN]) for (const what of ['cupboard', 'fridge']) for (const way of ['put', 'take']) expect(ask(what, { [way]: bad }).no).toEqual([])
+    ask('fridge', { take: 0 })
+    expect([p.pack, p.store]).toEqual(was)
+  })
+  test('the fridge keeps milk for days, and good milk is not put on spoiled', () => {
+    const { p, ask, pass } = make()
+    p.pack[0] = newStack('milk', NOW, 2)
+    ask('fridge', { put: 0 })
+    pass(3 * DAY_MS)
+    const [cold] = p.store!.fridge
+    expect(isSpoiled(cold!, NOW + 3 * DAY_MS)).toBe(false)
+    p.pack[0] = newStack('milk', NOW, 1)
+    ask('fridge', { take: 0 })
+    expect(p.pack.slice(0, 2).map((s) => [s?.n, isSpoiled(s!, NOW + 3 * DAY_MS)])).toEqual([[1, true], [2, false]])
+    expect(p.pack[1]!.until! - NOW - 3 * DAY_MS).toBeCloseTo((4 / 7) * 2 * HOUR_MS, -1)
+  })
+  test('a changing room keeps nothing', () => {
+    const { p, ask } = make(FITTING)
+    p.pack[0] = newStack('cap', NOW)
+    expect(ask('dress', { put: 0 })).toMatchObject({ no: [], shows: { slots: [] } })
+    expect(p.pack[0]?.kind).toBe('cap')
+    expect(p.store!.dress.some(Boolean)).toBe(false)
+  })
+})
+
+describe('the stove', () => {
+  test('makes of each recipe more than its parts eaten one by one, and keeps for hours', () => {
+    expect(new Set(RECIPES.map((r) => r.makes))).toEqual(new Set(Object.keys(DISHES)))
+    expect(new Set(RECIPES.map((r) => r.id)).size).toBe(RECIPES.length)
+    for (const { makes, n, needs } of RECIPES) {
+      const dish = gearOf(makes) as Food
+      const parts = Object.entries(needs).map(([k, m]) => [gearOf(k as GearKind) as Food, m] as const)
+      for (const what of ['health', 'stamina'] as const) expect(dish[what] * n, `${makes} ${what}`).toBeGreaterThan(parts.reduce((v, [f, m]) => v + f[what] * m, 0) * 1.25)
+      for (const [f] of parts) expect(dish.gives!.fed!, makes).toBeGreaterThan(f.gives?.fed ?? 0)
+      expect(dish.gives).not.toHaveProperty('poison')
+      expect(dish.kg * n, makes).toBeLessThanOrEqual(parts.reduce((v, [f, m]) => v + f.kg * m, 0) + 0.05)
+      expect(dish.roomDays * 24).toBeCloseTo(2)
+      expect(n).toBeLessThanOrEqual(stackOf(makes))
+    }
+  })
+  test('takes from the pack and both stores, soonest to spoil first, nothing spoiled', () => {
+    const { p, ask } = make()
+    p.pack[0] = newStack('rice', NOW, 2)
+    p.pack[1] = { ...newStack('onion', NOW), until: NOW - 1 }
+    p.store!.cupboard[4] = newStack('onion', NOW, 1)
+    p.store!.fridge[2] = { ...newStack('eggs', NOW, 5), until: NOW + 9 * DAY_MS }
+    p.pack[2] = { ...newStack('eggs', NOW, 1), until: NOW + HOUR_MS }
+    expect((ask('cook').shows as CookShows).has).toEqual({ rice: 2, onion: 1, eggs: 6 })
+    const { shows, no, stamina } = ask('cook', { make: 'friedRice' })
+    expect(no).toEqual([])
+    expect(shows).toEqual({ has: { rice: 1, eggs: 4 }, made: 'friedRice' })
+    expect(stamina).toMatchObject({ left: p.stamina.left })
+    expect(p.stamina.left).toBeLessThan(STAMINA_MAX)
+    expect(count(p)).toEqual({ rice: 1, onion: 1, eggs: 4, friedRice: 2 })
+    expect([p.pack[2]?.kind, p.store!.cupboard[4], p.store!.fridge[2]?.n]).toEqual(['friedRice', null, 4])
+    expect(p.pack[2]?.until).toBe(NOW + 2 * HOUR_MS)
+  })
+  test('takes nothing where something is wanting, or there is no room', () => {
+    const { p, ask } = make()
+    p.store!.fridge[0] = newStack('eggs', NOW, 2)
+    const was = structuredClone([p.pack, p.store, p.stamina])
+    for (const made of ['steak', 'nothing', 7, null, { id: 'pizza' }]) expect(ask('cook', { make: made })).toMatchObject({ no: [], shows: { has: { eggs: 2 } } })
+    expect(ask('cook', { make: 'scrambledEggs' }).no).toEqual(['食材不足'])
+    expect([p.pack, p.store, p.stamina]).toEqual(was)
+    p.store!.fridge[0]!.n = 3
+    p.pack.fill(newStack('bat', NOW))
+    expect(ask('cook', { make: 'scrambledEggs' }).no).toEqual(['背包已满'])
+    expect(p.store!.fridge[0]!.n).toBe(3)
+    // (The place of what goes in the pan is room enough.)
+    p.pack[5] = newStack('eggs', NOW - HOUR_MS, 3)
+    expect(ask('cook', { make: 'scrambledEggs' }).no).toEqual([])
+    expect(p.pack[5]?.kind).toBe('scrambledEggs')
+  })
+  test('each dish has a model, no larger than what else is carried', () => {
+    for (const kind of Object.keys(DISHES) as GearKind[]) {
+      const g = gearModel(kind)
+      g.computeBoundingBox()
+      const { min, max } = g.boundingBox!
+      expect(min.y, kind).toBeGreaterThan(-0.01)
+      expect(Math.max(max.x - min.x, max.y - min.y, max.z - min.z), kind).toBeLessThan(0.6)
+    }
+  })
+})
+
+describe('the bed', () => {
+  test('gives back all stamina and all there can be of it, and cures nothing', () => {
+    const { p, ask } = make()
+    Object.assign(p, { stamina: { left: 3, most: 22, isTired: true }, health: 50, effects: { infection: null } })
+    const { shows, stamina } = ask('sleep')
+    expect(shows).toEqual({ isRested: true })
+    expect(stamina).toEqual({ t: 'stamina', left: STAMINA_MAX, most: STAMINA_MAX, isTired: false })
+    expect([p.health, p.effects]).toEqual([50, { infection: null }])
+    expect(ask('sleep')).toMatchObject({ no: ['体力充沛，无需休息'], shows: undefined })
+    p.stamina.most = p.stamina.left = 90
+    expect(ask('sleep').no).toEqual([])
+  })
+})
+
+describe('stamina worn down', () => {
+  /** Minutes of a player's day: in each, so much running, walking, and standing; and a fight every other minute. */
+  function live(minutes: number, runS: number, walkS: number, weapon: 'knife' | 'bat', seen: (s: ReturnType<typeof rested>, minute: number) => void) {
+    const s = rested()
+    for (let i = 0; i < minutes * 600; i++) {
+      const at = (i / 10) % 60
+      let gait: Gait = at < runS ? 'run' : at < runS + walkS ? 'walk' : 'stand'
+      if (gait === 'run' && !canRun(s)) gait = 'walk'
+      spend(s, gait, 0.1)
+      if (i % 1200 >= 1120 && i % 8 === 0) strain(s, swingCost(GEAR[weapon]))
+      seen(s, i / 600)
+    }
+  }
+  test.each(['knife', 'bat'] as const)('an ordinary quarter of an hour, with a %s, wears one out; the first five minutes hardly do', (weapon) => {
+    let wornAt = 0
+    let least = STAMINA_MAX
+    live(20, 21, 24, weapon, (s, minute) => {
+      if (minute < 5) least = Math.min(least, s.left)
+      if (minute < 5) expect([s.isTired, s.most > 70]).toEqual([false, true])
+      if (!wornAt && s.most < MOST_MIN + 3) wornAt = minute
+      expect(s.left).toBeLessThanOrEqual(s.most)
+      expect(s.most).toBeGreaterThanOrEqual(MOST_MIN)
+    })
+    expect(least).toBeGreaterThan(40)
+    expect(wornAt).toBeGreaterThan(13)
+    expect(wornAt).toBeLessThan(17)
+  })
+  test('worn all the way, one still has a few steps’ run after a rest', () => {
+    const s = { left: 0, most: MOST_MIN, isTired: true }
+    for (let i = 0; i < 80; i++) spend(s, 'stand', 0.1)
+    expect(canRun(s)).toBe(true)
+    expect(s.left).toBe(MOST_MIN)
+  })
+  test('food gives back no more than there can be', () => {
+    const s = { left: 10, most: 40, isTired: true }
+    addStamina(s, 90)
+    expect(s).toEqual({ left: 40, most: 40, isTired: false })
+    const { w, p } = make()
+    p.stamina = { left: 40, most: 40, isTired: false }
+    p.pack[0] = newStack('chips', NOW)
+    w.time += 5
+    w.hear('a', { t: 'use', slot: 0 })
+    expect(w.drain().each.some((e) => e.msg.t === 'no')).toBe(true)
+  })
+  test('at home it comes back faster, and walking costs a little', () => {
+    const { w, p } = make()
+    const from = (o: Partial<typeof p>) => {
+      Object.assign(p, { stamina: { left: 20, most: 80, isTired: false }, ...o })
+      for (let i = 0; i < 20; i++) (p.heardAt = w.time), w.tick(0.1)
+      return p.stamina.left - 20
+    }
+    const home = from({ isMoving: false })
+    expect(from({ isMoving: true })).toBeLessThan(0)
+    expect(from({ isMoving: true })).toBeGreaterThan(-0.5)
+    p.inside = null
+    expect(home).toBeCloseTo(from({ isMoving: false }) * planOf(HOME).rests!)
+  })
+  test('one who falls is up again with all of it, and what they kept is still there', () => {
+    const { w, p } = make()
+    p.store!.cupboard[0] = newStack('water', NOW)
+    Object.assign(p, { stamina: { left: 1, most: 20, isTired: true }, effects: { bleeding: 60 }, health: 0.01 })
+    w.tick(0.1)
+    w.hear('a', { t: 'rise' })
+    expect(p.stamina).toEqual(rested())
+    expect((w.save() as Kept)['player:a']).toMatchObject({ store: { cupboard: { 0: { kind: 'water' } } } })
+  })
+})
