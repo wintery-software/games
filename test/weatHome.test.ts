@@ -52,6 +52,31 @@ const count = (p: Player) => {
   return n
 }
 
+describe('all of it put away at once', () => {
+  test('what a store keeps goes in, and the rest stays in the pack', () => {
+    const { p, ask } = make()
+    p.pack[0] = newStack('knife', NOW)
+    p.pack[1] = newStack('eggs', NOW, 6)
+    p.pack[4] = newStack('water', NOW, 2)
+    const { shows, no } = ask('fridge', { putAll: true })
+    expect((shows as StoreShows).slots.flatMap((s) => (s ? [[s.kind, s.n]] : []))).toEqual([['eggs', 6], ['water', 2]])
+    expect(p.pack.flatMap((s) => (s ? [s.kind] : []))).toEqual(['knife'])
+    expect(no).toEqual([])
+    expect(ask('fridge', { putAll: true }).no).toEqual(['背包中没有食物'])
+  })
+  test('of what does not fit nothing is lost', () => {
+    const { p, ask } = make()
+    ask('cupboard')
+    p.store!.cupboard.fill(newStack('knife', NOW))
+    p.store!.cupboard[3] = null
+    p.pack[0] = newStack('eggs', NOW, 6)
+    p.pack[1] = newStack('bread', NOW, 2)
+    expect(ask('cupboard', { putAll: true }).no).toEqual(['橱柜已满'])
+    expect(count(p)).toMatchObject({ eggs: 6, bread: 2 })
+    expect(p.pack.filter(Boolean)).toHaveLength(1)
+  })
+})
+
 describe('the cold', () => {
   const eggs = newStack('eggs', NOW)
   const { roomDays, fridgeDays } = gearOf('eggs') as Food
