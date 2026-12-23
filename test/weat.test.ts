@@ -6,20 +6,22 @@ import { beforeAll, describe, expect, test } from 'vitest'
 
 import { HEALTH_MAX, isNight, THROW_REACH } from '@/weat/day'
 import { World, type Kept } from '@/weat/game'
-import { Grid, HEIGHT, indexOf, pack, SIZE, unpack, WATER_Y } from '@/weat/grid'
+import { MIDDLE, toLatLon, toWorld } from '@/weat/geo'
+import { chunkOf, fromText, Grid, HEIGHT, packChunk, SIZE, toText, unpackChunk, WATER_Y } from '@/weat/grid'
 import { Ears, groundAt, stuffOf, waterNear, type Around } from '@/weat/hear'
 import { HOTBAR_DEFAULT, HOTBAR_SLOTS, itemName, keyOf, placeItem, readHotbar, type Item } from '@/weat/hotbar'
 import { cellOf, countOf, GRASS, kindOf } from '@/weat/kinds'
-import { makeLand } from '@/weat/land'
 import { bodiesOf, partsOf, piecesOf, type Piece } from '@/weat/machine'
 import type { FromWorld, News } from '@/weat/net'
 import { canReach } from '@/weat/reach'
 import { Sandbox } from '@/weat/sandbox'
 import { EXAMPLES, type View } from '@/weat/script'
 import { CUTS, WAYS } from '@/weat/sound'
+import { wayIn } from '@/weat/spot'
 import { canRun, rested, spend, STAMINA_MAX } from '@/weat/stamina'
-import { RUN_K, walk, WALK_V, type Walker } from '@/weat/walk'
+import { CHEST_H, RUN_K, walk, WALK_V, type Walker } from '@/weat/walk'
 import { sampleOf, weatherFrom } from '@/weat/weather'
+import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
 beforeAll(async () => {
@@ -27,7 +29,7 @@ beforeAll(async () => {
 })
 
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
-const make = (kept?: Kept) => new World(sandbox, kept, seeded())
+const make = (kept?: Kept) => new World(sandbox, VILLAGE, kept, seeded())
 /** Runs the world on for `s` seconds; all that was told, and what each player was told alone. */
 function run(w: World, s: number, each?: () => void) {
   const news: News[] = []
@@ -55,19 +57,37 @@ const throwBomb = (w: World, id: string) => {
 const view: View = { time: 0, isNight: false, weather: 'clear', tablet: { x: 0, y: 0, z: 0 }, owner: { kind: 'player', id: 'a', name: '甲' }, body: null, near: [], events: [] }
 
 describe('the land', () => {
-  test('is the same every time, dry at the birthplace, with its stones and sheep', () => {
-    const a = makeLand()
-    const b = makeLand()
-    expect(a.grid.cells).toEqual(b.grid.cells)
-    expect(a.grid.floorUnder(47.5, 47.5, HEIGHT)).toBeGreaterThan(WATER_Y)
-    expect(a.tablets.map((t) => kindOf(a.grid.get(t.x, t.y, t.z)))).toEqual(['tablet', 'tablet', 'tablet'])
-    expect(a.sheep.length).toBeGreaterThan(8)
+  test('packs small, a square at a time, and back', () => {
+    for (const c of [chunkOf(47, 47), chunkOf(20, 20), chunkOf(500, 500)]) {
+      const cells = VILLAGE.chunk(c)
+      const packed = packChunk(cells)
+      expect(packed.length).toBeLessThan(5000)
+      expect(unpackChunk(fromText(toText(packed)))).toEqual(cells)
+    }
   })
-  test('packs small, and back', async () => {
-    const { grid } = makeLand()
-    const text = await pack(grid.cells)
-    expect(text.length).toBeLessThan(80_000)
-    expect(await unpack(text)).toEqual(grid.cells)
+  test('is made as it is looked at, and let go', () => {
+    const grid = new Grid(VILLAGE.chunk)
+    expect(grid.held).toBe(0)
+    expect(grid.floorUnder(47.5, 47.5, HEIGHT)).toBeGreaterThan(WATER_Y)
+    expect(grid.held).toBe(1)
+    grid.free(() => true)
+    expect(grid.held).toBe(0)
+    // Not known yet: nothing is there to see, and no one gets in.
+    const none = new Grid(() => null)
+    expect([none.get(5, 5, 5), none.isKnown(5, 5), none.isBlocked(5, 5, 5, 6, 6, 6)]).toEqual([0, false, true])
+  })
+  test('lies on the earth: every cell a latitude and a longitude, a metre there a metre here', () => {
+    // (By PROJ, UTM zone 10 north.)
+    for (const [lat, lon, x, z] of [[37.3559, -121.9345, 511.735, 512.033], [37.3549469, -121.9407747, 100.006, 900.002], [37.3573082, -121.9265148, 1024.005, 0.002]]) {
+      const p = toWorld({ lat, lon })
+      expect(p.x).toBeCloseTo(x, 2)
+      expect(p.z).toBeCloseTo(z, 2)
+      const back = toLatLon(p.x, p.z)
+      expect(back.lat).toBeCloseTo(lat, 8)
+      expect(back.lon).toBeCloseTo(lon, 8)
+    }
+    expect(MIDDLE.lat).toBeCloseTo(37.3559, 4)
+    expect(MIDDLE.lon).toBeCloseTo(-121.9345, 4)
   })
 })
 
@@ -236,7 +256,7 @@ describe('what players do', () => {
     }
     const y = p.y
     for (let z = 50; z < 66; z++) for (let up = 0; up < 6; up++) for (let x = 46; x < 50; x++) w.grid.set(x, y + up, z, 0), w.grid.set(x, y - 1, z, cellOf('stone'))
-    expect(thrown(57.5)).toMatchObject({ x: 47.5, y, z: 57.5, from: [47.5, y + 0.6, 52.5] })
+    expect(thrown(57.5)).toMatchObject({ x: 47.5, y, z: 57.5, from: [47.5, y + CHEST_H, 52.5] })
     expect(thrown(64.5).z).toBeCloseTo(52.5 + THROW_REACH, 0)
     for (let up = 0; up < 5; up++) for (let x = 46; x < 50; x++) w.grid.set(x, y + up, 55, cellOf('stone'))
     expect(thrown(57.5).z).toBeLessThan(55)
@@ -278,11 +298,11 @@ describe('what players do', () => {
     }
     const harm = (r: ReturnType<typeof fall>) => r.news.filter((n) => n.t === 'hurt').map((n) => n.damage)
 
-    test('hurts by how high it was: not up to 3 units, 10 for each more, and a high enough one ends a life', () => {
+    test('hurts by how high it was: not up to 3 units, then more for each, and one of 15 ends a life', () => {
       expect(harm(fall(3))).toEqual([])
-      expect(harm(fall(5))).toEqual([20])
-      expect(harm(fall(9))).toEqual([60])
-      const { news } = fall(13)
+      expect(harm(fall(5))).toEqual([17])
+      expect(harm(fall(9))).toEqual([50])
+      const { news } = fall(15)
       expect(news.find((n) => n.t === 'died')).toMatchObject({ id: 'a', cause: { what: 'fall', by: null } })
     })
     test('takes nothing in water, and less where a code stone makes it light', () => {
@@ -376,6 +396,38 @@ describe('what players do', () => {
     expect(p).toMatchObject({ isDown: false, health: HEALTH_MAX, life: { dug: 0, felled: 0 } })
   })
 
+  test('one comes in by a road near where they are on the earth, and is up again there', () => {
+    const w = make()
+    const p = put(w, 'a', 47.5, 52.5)
+    expect(w.hello(p).isNew).toBe(true)
+    w.tick(0.1)
+    for (const road of [-1, 0.5, 99, null as never]) w.hear('a', { t: 'arrive', road })
+    expect(p).toMatchObject({ x: 47.5, z: 52.5 })
+    w.hear('a', { t: 'arrive', road: 1 })
+    const [x, z] = VILLAGE.roads[1]
+    expect(p).toMatchObject({ x: x + 0.5, z: z + 0.5 })
+    expect(run(w, 0.2).told.find((m) => m.msg.t === 'back')).toMatchObject({ to: 'a', msg: { x: x + 0.5, z: z + 0.5 } })
+    // Not twice in a breath.
+    w.hear('a', { t: 'arrive', road: 0 })
+    expect(p.x).toBe(x + 0.5)
+    p.health = 1
+    throwBomb(w, 'a')
+    run(w, 4)
+    expect(p.isDown).toBe(true)
+    w.hear('a', { t: 'rise' })
+    expect(p).toMatchObject({ x: x + 0.5, z: z + 0.5, isDown: false })
+    // Gone and come back: where they were, and new no more.
+    const kept = w.leave('a')
+    expect(w.hello(w.join('a', '甲', kept)).isNew).toBe(false)
+  })
+  test('the way in is not at the door, but not far; off the map there is none', () => {
+    const roads: [number, number][] = [[100, 100], [130, 100], [160, 100], [400, 400]]
+    const drawn = new Set(Array.from({ length: 50 }, (_, i) => wayIn(roads, { x: 100, z: 100 }, SIZE, () => i / 50)))
+    expect(drawn).toEqual(new Set([1, 2]))
+    expect(wayIn(roads, { x: 600, z: 600 }, SIZE, () => 0)).toBe(3)
+    for (const [x, z] of [[-1, 50], [50, SIZE], [NaN, 5]]) expect(wayIn(roads, { x, z }, SIZE)).toBeNull()
+  })
+
   test('a stone is taken over by whoever writes over it, its machine with it', () => {
     const w = make()
     const t = [...w.tablets.values()][0]
@@ -394,11 +446,10 @@ describe('what players do', () => {
   test('a stone blown up leaves its machine a ruin on the land', () => {
     const w = make()
     const t = [...w.tablets.values()][0]
-    const b = t.body!
-    const at = indexOf(b.x, b.y, b.z)
+    const at = { ...t.body! }
     // (Its stone alone goes.)
     ;(w as unknown as { ruin(t: unknown): void }).ruin(t)
-    expect(kindOf(w.grid.cells[at])).toBe('wood')
+    expect(kindOf(w.grid.get(at.x, at.y, at.z))).toBe('wood')
     expect(t.body).toBeNull()
   })
 
@@ -416,7 +467,7 @@ describe('what players do', () => {
   test('a player who runs is not put back', () => {
     const w = make()
     const p = put(w, 'a', 47.5, 50.5)
-    w.grid.cells.fill(0)
+    for (let x = 18; x < 80; x++) for (let z = 49; z < 52; z++) for (let y = 0; y < HEIGHT; y++) w.grid.set(x, y, z, 0)
     let x = 20
     p.x = x
     for (let i = 0; i < 80; i++) {
@@ -435,7 +486,12 @@ describe('what players do', () => {
     const kept = structuredClone(w.save())
     const player = w.leave('a')
     const again = make(kept)
-    expect(again.grid.cells).toEqual(w.grid.cells)
+    // Only the squares that are not as the land began are kept.
+    const squares = Object.keys(kept).filter((k) => k.startsWith('chunk:'))
+    expect(squares).toContain(`chunk:${chunkOf(50, 50)}`)
+    expect(squares.length).toBeLessThan(12)
+    for (const k of squares) expect(again.grid.chunk(+k.slice(6))).toEqual(w.grid.chunk(+k.slice(6)))
+    expect(again.grid.get(50, 12, 50)).toBe(cellOf('brick'))
     expect([...again.tablets.values()].map((t) => [t.id, t.isOn, t.body?.pieces.length])).toEqual([...w.tablets.values()].map((t) => [t.id, t.isOn, t.body?.pieces.length]))
     expect(again.join('a', '甲', player).x).toBe(47.5)
     // Its machines go on.
@@ -443,6 +499,46 @@ describe('what players do', () => {
     const x = fort.body!.x + fort.body!.z
     run(again, 20)
     expect(fort.body!.x + fort.body!.z).not.toBe(x)
+  })
+
+  test('is told a square at a time, as it is when it is told', () => {
+    const w = make()
+    const p = put(w, 'a', 47.5, 50.5)
+    const c = chunkOf(50, 50)
+    expect(w.hello(p)).toMatchObject({ land: 'village' })
+    expect(w.hello(p).changed).not.toContain(c)
+    w.setCell(50, 12, 50, cellOf('brick'))
+    expect(w.hello(p).changed).toContain(c)
+    w.hear('a', { t: 'look', chunks: [c, chunkOf(500, 500), -1, 0.5, 9e9] })
+    w.setCell(50, 13, 50, cellOf('stone'))
+    const answer = w.drain().each.find((m) => m.msg.t === 'land')!.msg as Extract<FromWorld, { t: 'land' }>
+    expect(answer.chunks.map(([q]) => q)).toEqual([c])
+    const grid = new Grid(() => unpackChunk(fromText(answer.chunks[0][1])))
+    expect([grid.get(50, 12, 50), grid.get(50, 13, 50)]).toEqual([cellOf('brick'), cellOf('stone')])
+  })
+  test('begins again on another land, and its players at its birthplace, with what they had', () => {
+    const w = make()
+    const p = put(w, 'a', 20.5, 50.5)
+    p.bag = { iron: 3 }
+    w.setCell(50, 12, 50, cellOf('brick'))
+    const kept = structuredClone(w.save())
+    const player = w.leave('a')
+    const other = new World(sandbox, { ...VILLAGE, id: 'other' }, kept, seeded())
+    expect(other.grid.get(50, 12, 50)).toBe(0)
+    expect(other.save()[`chunk:${chunkOf(50, 50)}`]).toBeNull()
+    const again = other.join('a', '甲', player)
+    expect(Math.hypot(again.x - VILLAGE.birthplace.x, again.z - VILLAGE.birthplace.z)).toBeLessThan(4)
+    expect(again.bag).toEqual({ iron: 3 })
+  })
+  test('a car goes whole, whichever part of it is broken', () => {
+    const w = make()
+    const p = put(w, 'a', 47.5, 50.5)
+    for (let x = 48; x < 50; x++) for (let z = 49; z < 54; z++) w.grid.set(x, p.y, z, 55 | ((49 - x + 3) << 6) | ((51 - z + 3) << 9))
+    w.grid.set(49, p.y, 51, 54)
+    const iron = p.bag.iron!
+    for (let i = 0; i < 5; i++) w.tick(0.2), w.hear('a', { t: 'dig', x: 48, y: p.y, z: 51 })
+    for (let x = 48; x < 50; x++) for (let z = 49; z < 54; z++) expect(w.grid.get(x, p.y, z)).toBe(0)
+    expect(p.bag.iron).toBe(iron + 6)
   })
 
   test('a turn takes little time', () => {
@@ -461,12 +557,12 @@ describe('the weather', () => {
   const answer = { current: { time: '2026-12-22T22:30', temperature_2m: 5.7, weather_code: 3, cloud_cover: 100, wind_speed_10m: 2.2, wind_direction_10m: 270, visibility: 14800, snow_depth: 0 } }
   const of = (more: object) => weatherFrom({ current: { ...answer.current, ...more } })!
   test('is what the forecast says', () => {
-    expect(of({})).toEqual({ kind: 'overcast', temperature: 6, cloud: 1, fall: 0, fog: 0, white: 0, wind: [2.2, 0] })
+    expect(of({})).toEqual({ kind: 'overcast', temperature: 6, cloud: 1, fall: 0, fog: 0, white: 0, wind: [1.87, -1.16] })
     expect(of({ weather_code: 61, cloud_cover: 20 })).toMatchObject({ kind: 'rain', cloud: 0.75 })
     expect(of({ weather_code: 75 })).toMatchObject({ kind: 'snow', fall: 1, white: 1 })
     expect(of({ weather_code: 0, snow_depth: 0.05 })).toMatchObject({ kind: 'clear', white: 1 })
     expect(of({ weather_code: 45, visibility: 200 })).toMatchObject({ kind: 'fog', fog: 1 })
-    expect(of({ wind_direction_10m: 0, wind_speed_10m: 90 }).wind).toEqual([0, 18])
+    expect(of({ wind_direction_10m: 0, wind_speed_10m: 90 }).wind).toEqual([9.51, 15.28])
   })
   test('is left as it was by an answer that is none', () => {
     for (const bad of [null, 'x', {}, { current: {} }, { error: true, reason: 'x' }, { current: { ...answer.current, weather_code: 1234 } }]) expect(weatherFrom(bad)).toBeNull()
@@ -489,7 +585,7 @@ describe('the weather', () => {
 })
 
 describe('walking', () => {
-  test('up a step with a jump, by degrees, and only where it is made for them', () => {
+  test('up a step by climbing it, by degrees, and only where it is made for them', () => {
     const w = make()
     const { grid } = w
     for (let x = 40; x < 50; x++) for (let z = 40; z < 50; z++) for (let y = 8; y < HEIGHT; y++) grid.set(x, y, z, 0)
@@ -498,7 +594,7 @@ describe('walking', () => {
     const from = (): Walker => ({ x: 42.5, y: 8, z: 45, vy: 0, isGrounded: true, on: null })
     const p = from()
     let [most, slow] = [0, Infinity]
-    for (let i = 0; i < 40; i++) {
+    for (let i = 0; i < 80; i++) {
       const was = { ...p }
       walk(p, 1, 0, false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
       most = Math.max(most, p.y - was.y)
@@ -518,13 +614,13 @@ describe('walking', () => {
     // A slab is walked up all the same.
     for (let z = 40; z < 50; z++) grid.set(43, 8, z, cellOf('stone', 'slab'))
     const r = from()
-    for (let i = 0; i < 15; i++) walk(r, 1, 0, false, false, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+    for (let i = 0; i < 32; i++) walk(r, 1, 0, false, false, 1 / 60, grid, [], { gravity: 1, speed: 1 })
     expect(r.y).toBeCloseTo(8.5)
     // Out of deep water onto its bank.
     for (let x = 40; x < 44; x++) for (let z = 40; z < 50; z++) for (let y = 4; y < 9; y++) grid.set(x, y, z, 0)
     for (let z = 40; z < 50; z++) grid.set(44, 6, z, cellOf('stone')), grid.set(44, 7, z, 0), grid.set(44, 8, z, 0), grid.set(45, 6, z, cellOf('stone')), grid.set(45, 7, z, 0), grid.set(45, 8, z, 0)
     const s: Walker = { x: 42.5, y: WATER_Y - 0.75, z: 45, vy: 0, isGrounded: true, on: null }
-    for (let i = 0; i < 70; i++) walk(s, 1, 0, false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+    for (let i = 0; i < 140; i++) walk(s, 1, 0, false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
     expect(s.x).toBeGreaterThan(44)
     expect(s.y).toBeGreaterThanOrEqual(7)
   })
@@ -535,9 +631,9 @@ describe('walking', () => {
     for (let x = 40; x < 50; x++) for (let z = 40; z < 50; z++) grid.set(x, 7, z, cellOf('stone'))
     for (let z = 40; z < 50; z++) grid.set(44, 8, z, cellOf('stone')), grid.set(46, 8, z, cellOf('stone')), grid.set(46, 9, z, cellOf('stone')), grid.set(46, 10, z, cellOf('stone'))
     const p: Walker = { x: 42.5, y: 8, z: 45, vy: 0, isGrounded: true, on: null }
-    for (let i = 0; i < 40; i++) walk(p, 1, 0, false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+    for (let i = 0; i < 80; i++) walk(p, 1, 0, false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
     expect(p.y).toBeCloseTo(9)
-    for (let i = 0; i < 120; i++) walk(p, 1, 0, false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+    for (let i = 0; i < 200; i++) walk(p, 1, 0, false, true, 1 / 60, grid, [], { gravity: 1, speed: 1 })
     expect(p.x).toBeLessThan(45.71)
     expect(p.y).toBeCloseTo(8)
     // A machine's cell is stood on.
@@ -669,11 +765,11 @@ describe('what is heard', () => {
       return sounds.splice(0)
     }
     expect(go(1, 0)).toEqual([])
-    const steps = go(1, 1)
+    const steps = go(1.2, 1)
     expect(steps.length).toBeGreaterThanOrEqual(3)
     expect(new Set(steps)).toEqual(new Set(['step-plant']))
     expect(go(1, 0, true)).toEqual(['jump-plant', 'land-plant'])
-    const wet = go(1.4, 1)
+    const wet = go(3.5, 1)
     expect(wet.filter((s) => s === 'splash')).toHaveLength(1)
     expect(wet.at(-1)).toBe('step-water')
   })

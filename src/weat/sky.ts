@@ -6,8 +6,8 @@
 
 import * as T from 'three'
 
-import { SIZE, HEIGHT, WATER_Y, type Grid } from './grid'
-import { heightOf, isGrowth, kindOf } from './kinds'
+import { CHUNK, cornerOf, HEIGHT, SIZE, WATER_Y, type Grid } from './grid'
+import { heightOf, isPlant, kindOf, treeOf } from './kinds'
 import { FAIR, type Weather } from './weather'
 
 const DROPS_MAX = 3600
@@ -21,7 +21,10 @@ const SNOW_V = 1.9
 /** How fast the weather turns into another (1/s), and how long snow takes to cover the ground, and to melt (s). */
 const TURN_K = 0.35
 const WHITE_S = 30
-/** How tall a tree stands over its cell. */
+/** How high the land stands is known for so much of it across, round the player: one place of the picture it is kept in is every so many units of the land's. A height is kept in quarters. */
+const COVER = 256
+const COVER_H = 63.75
+/** How tall a young tree stands over its cell. */
 const TREE_H = 2.4
 const BOLT_SHOWN_S = 0.24
 const BOLT_H = 24
@@ -37,10 +40,9 @@ vec3 landing(float n){
   vec2 s = vec2(hash(seed.xy + n * .137), hash(seed.yx + n * .311)) * size;
   vec2 p = mod(s - at, size) - size * .5 + at;
   vec2 q = vec2(p.x - p.y, -p.x - p.y) * ${Math.SQRT1_2.toFixed(6)};
-  vec2 c = q / ${SIZE.toFixed(1)};
-  float isIn = step(0., c.x) * step(0., c.y) * step(c.x, 1.) * step(c.y, 1.);
+  float isIn = step(0., q.x) * step(0., q.y) * step(q.x, ${SIZE.toFixed(1)}) * step(q.y, ${SIZE.toFixed(1)});
   seen = isIn;
-  return vec3(q.x, max(texture2D(cover, c).r, ${WATER_Y}), q.y);
+  return vec3(q.x, max(texture2D(cover, q / ${COVER.toFixed(1)}).r * ${COVER_H}, ${WATER_Y}), q.y);
 }
 `
 const RAIN = /* glsl */ `${SEEDS}
@@ -90,7 +92,7 @@ if (white > 0.) {
   vec3 n = normalize((vec4(vNormal, 0.) * viewMatrix).xyz);
   float up = n.y;
   // (A little inside the face: its own column, not the next.)
-  float top = texture2D(cover, (vPlace.xz - n.xz * .02) / ${SIZE.toFixed(1)}).g;
+  float top = texture2D(cover, (vPlace.xz - n.xz * .02) / ${COVER.toFixed(1)}).g * ${COVER_H};
   // In small squares, as the tiles are drawn.
   vec2 q = floor(vPlace.xz * 16. + .01);
   float r = fract(sin(dot(q, vec2(12.9898, 78.233))) * 43758.5453);
@@ -116,14 +118,15 @@ export class Sky {
   private bolt = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: new T.Color(3, 3.4, 4), side: T.DoubleSide, depthWrite: false }))
   private boltS = 0
   private weather: Weather = FAIR
-  private tops = new Float32Array(SIZE * SIZE * 2)
+  private tops = new Uint8Array(COVER * COVER * 2)
   private shared: Record<string, T.IUniform>
   private rain: T.LineSegments<T.BufferGeometry, T.ShaderMaterial>
   private splashes: T.Points<T.BufferGeometry, T.ShaderMaterial>
   private snow: T.Points<T.BufferGeometry, T.ShaderMaterial>
 
   constructor(private right: T.Vector3) {
-    this.cover = { value: new T.DataTexture(this.tops, SIZE, SIZE, T.RGFormat, T.FloatType) }
+    this.cover = { value: new T.DataTexture(this.tops, COVER, COVER, T.RGFormat) }
+    this.cover.value.wrapS = this.cover.value.wrapT = T.RepeatWrapping
     this.shared = { time: { value: 0 }, unit: { value: 22 }, at: { value: new T.Vector2() }, size: { value: new T.Vector2(1, 1) }, wind: { value: this.now.wind }, cover: this.cover }
     const material = (vertexShader: string) => new T.ShaderMaterial({ vertexShader, fragmentShader: PLAIN, uniforms: { ...this.shared, color: { value: new T.Vector4() } }, transparent: true, depthWrite: false })
     this.rain = new T.LineSegments(drops([0, 1]), material(RAIN))
@@ -155,8 +158,10 @@ export class Sky {
 
   // ── The land under it ──
 
-  setGrid(grid: Grid) {
-    for (let x = 0; x < SIZE; x++) for (let z = 0; z < SIZE; z++) this.column(grid, x, z)
+  /** A square of it come near. */
+  square(grid: Grid, c: number) {
+    const [x0, z0] = cornerOf(c)
+    for (let x = x0; x < x0 + CHUNK; x++) for (let z = z0; z < z0 + CHUNK; z++) this.column(grid, x, z)
   }
   column(grid: Grid, x: number, z: number) {
     let [top, tree] = [0, 0]
@@ -164,10 +169,10 @@ export class Sky {
       const cell = grid.get(x, y, z)
       const h = heightOf(cell)
       if (!h) continue
-      if (isGrowth(kindOf(cell))) tree ||= y + TREE_H
+      if (isPlant(kindOf(cell))) tree ||= y + (treeOf(cell).h || TREE_H)
       else top = y + h
     }
-    this.tops.set([Math.max(top, tree), top], (z * SIZE + x) * 2)
+    this.tops.set([Math.min(COVER_H, Math.max(top, tree)) * 4, Math.min(COVER_H, top) * 4], ((z % COVER) * COVER + (x % COVER)) * 2)
     this.cover.value.needsUpdate = true
   }
 

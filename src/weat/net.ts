@@ -38,7 +38,7 @@ export type News =
   /** A player lost so much health, here; and, with none left, fell here. */
   | { t: 'hurt'; id: string; x: number; y: number; z: number; damage: number }
   | { t: 'died'; id: string; x: number; y: number; z: number; cause: Cause }
-  /** They are up again, at the birthplace. */
+  /** They are up again, where they came in. */
   | { t: 'rose'; id: string; x: number; y: number; z: number }
   | { t: 'tablet'; tablet: TabletInfo }
   | { t: 'tabletGone'; id: string }
@@ -58,8 +58,10 @@ export type Moves = {
 export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; own: Own; cells: string; time: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep'] }
+  | { t: 'hello'; you: PlayerInfo; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep'] }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
+  /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
+  | { t: 'land'; chunks: [c: number, cells: string][] }
   | ({ t: 'own' } & Own)
   /** The player has fallen: how, and the life it ended. They are up again when they ask (`rise`). */
   | { t: 'fell'; cause: Cause; life: Life }
@@ -72,11 +74,15 @@ export type FromWorld =
 
 export type ToWorld =
   | { t: 'me'; x: number; y: number; z: number; facing: number; isMoving: boolean }
+  /** To see squares, those that have changed. */
+  | { t: 'look'; chunks: number[] }
   | { t: 'dig'; x: number; y: number; z: number; body?: string }
   | { t: 'put'; x: number; y: number; z: number; cell: number }
   /** A bomb thrown at a point. */
   | { t: 'bomb'; x: number; y: number; z: number }
   | { t: 'free' }
+  /** To come in at one of the roads' places (land.ts `roads`), and again there after each fall. */
+  | { t: 'arrive'; road: number }
   | { t: 'rise' }
   | { t: 'open'; id: string }
   | { t: 'run'; id: string; code: string }

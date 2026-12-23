@@ -7,27 +7,42 @@
 
 import * as T from 'three'
 
-import { buildChunk, type ChunkModel } from './chunk'
+import { buildChunk, TINT_MAX, type ChunkModel, type Crown } from './chunk'
 import { Effects } from './effects'
-import { chunkOf, CHUNKS, HEIGHT, SIZE, WATER_Y, type Grid } from './grid'
+import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, SIZE, WATER_Y, type Grid } from './grid'
 import type { Item } from './hotbar'
 import { kindOf } from './kinds'
-import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemModel, personModels, sheepModel } from './model'
+import type { Land } from './land'
+import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemModel, LEG_H, personModels, sheepModel, SHOULDER_H } from './model'
 import { boundsOf, type Piece } from './machine'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { makeTiles } from './tiles'
 
 /** How large the world is drawn: CSS pixels to a unit, on a computer and on a phone. */
-const UNIT_PX = 44
-const PHONE_UNIT_PX = 31
+const UNIT_PX = 34
+const PHONE_UNIT_PX = 26
 /** The farthest and the nearest it is seen from, times that. */
-export const ZOOM_MIN = 0.65
-export const ZOOM_MAX = 1.6
+export const ZOOM_MIN = 0.45
+export const ZOOM_MAX = 2
 /** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
 const ZOOM_K = 13
 const ZOOM_REST_S = 0.18
 /** The shadow map's reach goes by steps (units), so the shadows' edges keep still as the picture zooms. */
-const SHADOW_STEP = 6
+const SHADOW_STEP = 8
+const SHADOW_R_MAX = 112
+/** How long the drawing of squares come into view may take of a frame (ms): of the first, and of any other. */
+const FIRST_BUILD_MS = 30
+const BUILD_MS = 5
+/** Squares this far out of the picture (units) are drawn ahead, and those farther than that are let go. */
+const AHEAD = 10
+const LEAVE = 56
+/** What stands before the player, and hides them, is cut open round them, so far (units; farther with a roof over them), and so fast (1/s). */
+const CUT_R = 4.6
+const CUT_INDOORS_R = 8
+const CUT_K = 9
+
+/** No tree farther than this (units, along x or z) stands before anyone. */
+const CROWN_FAR = 34
 
 const RAISED = Math.PI / 6
 /** From what is looked at to the camera, and the picture's right and up, in the world. */
@@ -37,7 +52,20 @@ const UP = new T.Vector3().crossVectors(TO_CAMERA, RIGHT)
 const SUN = new T.Vector3(-17, 42, 25).normalize()
 const LAMPS = 6
 const NEAR = 1
-const FAR = 240
+const FAR = 380
+const CAMERA_FAR = 180
+const SUN_FAR = 170
+
+/** How tall a person is. */
+const PERSON_H = 1.7
+/** Away with what is nearer the camera than the player, close about the line from them to it: but not the ground they are on. */
+const CUT_OPEN = /* glsl */ `
+if (cutR > .1) {
+  vec3 to = vPlace - cutAt;
+  float along = dot(to, vec3(${TO_CAMERA.toArray().map((v) => v.toFixed(6)).join()}));
+  vec3 off = to - along * vec3(${TO_CAMERA.toArray().map((v) => v.toFixed(6)).join()});
+  if (along > .5 && to.y > ${(-PERSON_H / 2 + 0.15).toFixed(2)} && length(off) < cutR) discard;
+}`
 
 type Swing = { legs: { mesh: T.Mesh; phase: number }[]; blades: T.Mesh[] }
 export type PersonModel = T.Group & { userData: { body: T.Mesh; legs: T.Mesh[]; arms: T.Mesh[] } }
@@ -55,15 +83,21 @@ export class Stage {
   private quadCamera = new T.OrthographicCamera()
   private sun = new T.DirectionalLight('#ffe9c4', 3.4)
   private air = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
-  private lamps = Array.from({ length: LAMPS }, () => new T.PointLight('#ffab4f', 0, 9, 1.6))
+  private lamps = Array.from({ length: LAMPS }, () => new T.PointLight('#ffab4f', 0, 14, 1.6))
   private landMaterial: T.MeshLambertMaterial
   private material: T.MeshLambertMaterial
   /** Someone just struck. */
   private hurtMaterial = new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 })
-  private hiddenMaterial = new T.MeshBasicMaterial({ color: '#7dd3fc', depthFunc: T.GreaterDepth, depthWrite: false, transparent: true, opacity: 0.6 })
   private glow = { value: 1 }
-  private chunks: ({ land: T.Mesh; things: T.Mesh; lamps: T.Vector3[] } | null)[] = []
+  /** How brightly the lamps behind the windows burn. */
+  private night = { value: 0 }
+  /** Where the player is (their middle), and how far round them what hides them is cut open. */
+  private cut = { me: { value: new T.Vector3() }, r: { value: 0 }, to: 0 }
+  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; lamps: T.Vector3[]; crowns: Crown[] }>()
   private stale = new Set<number>()
+  private inView: number[] = []
+  private viewed = ''
+  private land: Land | null = null
   private water: T.Mesh<T.PlaneGeometry, T.MeshPhongMaterial>
   private mark = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1.03, 1, 1.03).translate(0, 0.025, 0)), new T.LineBasicMaterial({ color: '#e0f2fe' }))
   private markMaterials = { here: this.mark.material, far: new T.LineBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.35 }), no: new T.LineBasicMaterial({ color: '#f87171' }) }
@@ -74,7 +108,6 @@ export class Stage {
   private bombGeometry = bombModel()
   private legGeometry: T.BufferGeometry
   private bladesGeometry: T.BufferGeometry
-  private shade: T.Group | null = null
   /** The canvas's size on the page, a small pixel's in the screen's, and small pixels to a unit. */
   private css = { w: 1, h: 1 }
   private scale = 2
@@ -93,10 +126,11 @@ export class Stage {
   ) {
     this.gl = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
     this.gl.setPixelRatio(1)
+    this.gl.info.autoReset = false
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = T.PCFShadowMap
     const tiles = makeTiles()
-    this.landMaterial = this.glowing(new T.MeshLambertMaterial({ map: tiles.color, normalMap: tiles.relief, normalScale: new T.Vector2(0.9, 0.9), vertexColors: true }), 'sampledDiffuseColor.a', 'sampledDiffuseColor.rgb')
+    this.landMaterial = this.glowing(new T.MeshLambertMaterial({ map: tiles.color, normalMap: tiles.relief, normalScale: new T.Vector2(0.9, 0.9), vertexColors: true, color: new T.Color(TINT_MAX, TINT_MAX, TINT_MAX) }), 'sampledDiffuseColor.a', 'sampledDiffuseColor.rgb')
     this.material = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb')
     this.ghostMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.75 }), 'vColor.a', 'vColor.rgb')
     this.landMaterial.shadowSide = this.material.shadowSide = T.FrontSide
@@ -108,10 +142,10 @@ export class Stage {
     this.sun.castShadow = true
     const isCoarse = matchMedia('(pointer: coarse)').matches
     this.sun.shadow.mapSize.setScalar(isCoarse ? 2048 : 4096)
-    this.sun.shadow.bias = -0.0005
+    this.sun.shadow.bias = -0.0003
     this.sun.shadow.normalBias = 0.05
     this.sun.shadow.camera.near = 1
-    this.sun.shadow.camera.far = 160
+    this.sun.shadow.camera.far = SUN_FAR * 2
     this.water = new T.Mesh(new T.PlaneGeometry(SIZE, SIZE), new T.MeshPhongMaterial({ color: '#2f86a8', transparent: true, opacity: 0.8, normalMap: waves(), shininess: 60, specular: '#2c464e' }))
     this.water.rotation.x = -Math.PI / 2
     this.water.position.set(SIZE / 2, WATER_Y, SIZE / 2)
@@ -123,15 +157,15 @@ export class Stage {
     this.target = new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
     this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
-    this.all()
   }
 
-  /** A material that gives off its own colour where its alpha is under 1, and that snow lies on. */
+  /** A material that gives off its own colour where its alpha is under a half, and a lamp's light at night where it is under 1 (tiles.ts); that snow lies on; and that is cut open where it hides the player. */
   private glowing(m: T.MeshLambertMaterial, alpha: string, color: string) {
+    const isLand = alpha.startsWith('sampled')
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover })
+      Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, cutAt: this.cut.me, cutR: this.cut.r })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow;\n${SNOW_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow, night, cutR; uniform vec3 cutAt;\n${SNOW_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${CUT_OPEN}\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', isLand ? `float lit = 1. - ${alpha}; totalEmissiveRadiance += lit > .5 ? ${color} * lit * 2.55 * glow : vec3(1., .62, .28) * lit * night;` : `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
     }
     m.customProgramCacheKey = () => alpha
     return m
@@ -150,37 +184,81 @@ export class Stage {
 
   // ── The land ──
 
-  /** Another land in place of this one: all of it drawn anew. */
-  setGrid(grid: Grid) {
+  /** The land to draw, from the start. */
+  setGrid(grid: Grid, land: Land) {
     this.grid = grid
-    this.all()
-  }
-  private all() {
-    for (let c = 0; c < CHUNKS * CHUNKS; c++) this.stale.add(c)
-    this.sky.setGrid(this.grid)
+    this.land = land
+    for (const c of [...this.chunks.keys()]) this.drop(c)
+    this.stale.clear()
+    this.viewed = ''
   }
   /** A cell changed: its square, and any other whose sides it opens or hides, are drawn again. */
   touch(x: number, z: number) {
     this.sky.column(this.grid, x, z)
     for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + dx >= 0 && z + dz >= 0 && x + dx < SIZE && z + dz < SIZE) this.stale.add(chunkOf(x + dx, z + dz))
   }
-  /** Draws the squares that have changed, the nearest first, no more than `most` now. */
+  /** How far out of the picture a square is (units), with all that stands on it and its shadow: 0, in it. */
+  private outOf(c: number) {
+    const [x, z] = cornerOf(c)
+    const top = this.land?.topOf(c) ?? HEIGHT
+    // (Its shadow falls to +x −z.)
+    const [x1, z0] = [x + CHUNK + top * 0.45, z - top * 0.65]
+    const z1 = z + CHUNK
+    const [low, high] = [(x - z1) * Math.SQRT1_2, (x1 - z0) * Math.SQRT1_2]
+    const [foot, head] = [(x1 + z1) * UP.x, (x + z0) * UP.x + top * UP.y]
+    const [u, v] = [this.look.dot(RIGHT), this.look.dot(UP)]
+    return Math.max(0, low - u - this.camera.right, u - this.camera.right - high, foot - v - this.camera.top, v - this.camera.top - head)
+  }
+  private farOf(c: number) {
+    const [x, z] = cornerOf(c)
+    return Math.hypot(x + CHUNK / 2 - this.look.x, z + CHUNK / 2 - this.look.z)
+  }
+  /** Which squares are in the picture, or nearly, the nearest first; those long out of it are let go. */
+  private survey() {
+    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top)].join()
+    if (at === this.viewed) return
+    this.viewed = at
+    this.inView = []
+    const r = Math.ceil((Math.max(this.camera.right, this.camera.top * 2) * 1.5 + HEIGHT * 2) / CHUNK)
+    const [X, Z] = [Math.floor(this.look.x / CHUNK), Math.floor(this.look.z / CHUNK)]
+    for (let x = Math.max(0, X - r); x <= Math.min(CHUNKS - 1, X + r); x++) for (let z = Math.max(0, Z - r); z <= Math.min(CHUNKS - 1, Z + r); z++) if (this.outOf(x * CHUNKS + z) < AHEAD) this.inView.push(x * CHUNKS + z)
+    this.inView.sort((a, b) => this.farOf(a) - this.farOf(b))
+    for (const c of [...this.chunks.keys()]) if (this.outOf(c) > LEAVE) this.drop(c)
+  }
+  /** Draws the squares come into view, and those that have changed, the nearest first, for so long (ms). */
   private renew(most: number) {
-    if (!this.stale.size) return
-    const far = (c: number) => Math.hypot((Math.floor(c / CHUNKS) + 0.5) * (SIZE / CHUNKS) - this.look.x, ((c % CHUNKS) + 0.5) * (SIZE / CHUNKS) - this.look.z)
-    for (const c of [...this.stale].sort((a, b) => far(a) - far(b)).slice(0, most)) {
+    const until = performance.now() + most
+    const isKnown = (c: number) => {
+      const [x, z] = cornerOf(c)
+      return [[8, 8], [-1, 8], [CHUNK, 8], [8, -1], [8, CHUNK]].every(([dx, dz]) => x + dx < 0 || z + dz < 0 || x + dx >= SIZE || z + dz >= SIZE || this.grid.isKnown(x + dx, z + dz))
+    }
+    for (const c of this.inView) {
+      const isNew = !this.chunks.has(c)
+      if ((!isNew && !this.stale.has(c)) || !isKnown(c)) continue
       this.stale.delete(c)
-      this.put(c, buildChunk(this.grid, c))
+      if (isNew) this.sky.square(this.grid, c)
+      this.put(c, buildChunk(this.grid, c, this.land?.linesOf(c)))
+      if (performance.now() > until) return
     }
   }
+  /** Whether all that is in the picture is drawn. */
+  get isWhole() {
+    return this.inView.length > 0 && this.inView.every((c) => this.chunks.has(c) || this.outOf(c) > 0)
+  }
   private put(c: number, model: ChunkModel) {
-    const was = this.chunks[c]
-    if (was) for (const m of [was.land, was.things]) this.scene.remove(m), m.geometry.dispose()
+    this.drop(c)
     const land = new T.Mesh(model.land, this.landMaterial)
     land.castShadow = land.receiveShadow = true
     const things = this.mesh(model.things)
+    for (const m of [land, things]) m.matrixAutoUpdate = false
     this.scene.add(land, things)
-    this.chunks[c] = { land, things, lamps: model.lamps }
+    this.chunks.set(c, { land, things, lamps: model.lamps, crowns: model.crowns })
+  }
+  private drop(c: number) {
+    const was = this.chunks.get(c)
+    if (!was) return
+    for (const m of [was.land, was.things]) this.scene.remove(m), m.geometry.dispose()
+    this.chunks.delete(c)
   }
 
   // ── What moves ──
@@ -194,22 +272,22 @@ export class Stage {
       return m
     }
     g.userData.body = this.mesh(body)
-    g.userData.legs = [limb(leg, -0.085, 0.4), limb(leg, 0.085, 0.4)]
-    g.userData.arms = [limb(arm, -0.225, 0.76), limb(arm, 0.225, 0.76)]
+    g.userData.legs = [limb(leg, -0.095, LEG_H), limb(leg, 0.095, LEG_H)]
+    g.userData.arms = [limb(arm, -0.245, SHOULDER_H), limb(arm, 0.245, SHOULDER_H)]
     g.add(g.userData.body, ...g.userData.legs, ...g.userData.arms)
     this.scene.add(g)
     return g
   }
-  /** Its limbs as it walks: `at` is how far along its stride it is (rad), `k` how wide it strides (0: it stands). */
-  stride(p: PersonModel, at: number, k: number, leap = 0) {
+  /** Its limbs as it walks: `at` is how far along its stride it is (rad), `step` how long each step is (0: it stands). */
+  stride(p: PersonModel, at: number, step: number, leap = 0) {
     // In the air (`leap`, 0 to 1): one leg forward, one back, the arms thrown up.
     const mix = (a: number, b: number) => a + (b - a) * leap
-    const s = Math.sin(at) * 0.75 * k
+    const s = Math.sin(at) * Math.asin(Math.min(0.8, step / 2 / LEG_H))
     p.userData.legs[0].rotation.x = mix(s, -0.95)
     p.userData.legs[1].rotation.x = mix(-s, 0.6)
     p.userData.arms[0].rotation.x = mix(-s, -2.1)
     p.userData.arms[1].rotation.x = mix(s, -1.5)
-    p.userData.body.position.y = Math.abs(Math.cos(at)) * 0.04 * k * (1 - leap)
+    p.userData.body.position.y = Math.abs(Math.cos(at)) * 0.05 * step * (1 - leap)
   }
   /** Red all over, or as they are. */
   redden(p: PersonModel, isHurt: boolean) {
@@ -270,25 +348,26 @@ export class Stage {
     })
   }
 
-  /** The player's own figure seen through what stands before it. */
-  shadeOf(p: PersonModel, isHidden: boolean) {
-    if (!this.shade) {
-      this.shade = new T.Group()
-      for (const m of [p.userData.body, ...p.userData.legs, ...p.userData.arms]) {
-        const s = new T.Mesh(m.geometry, this.hiddenMaterial)
-        s.userData.of = m
-        s.matrixAutoUpdate = false
-        s.renderOrder = 10
-        this.shade.add(s)
+  /** Whether a tree's crown stands between the camera and a point. */
+  isUnderCrown(x: number, y: number, z: number) {
+    for (const { crowns } of this.chunks.values())
+      for (const { at, r, up } of crowns) {
+        const [dx, dz] = [at.x - x, at.z - z]
+        if (Math.abs(dx) > CROWN_FAR || Math.abs(dz) > CROWN_FAR) continue
+        // (As if the crown were a ball: heights by as much as it is taller than wide.)
+        const k = r / up
+        const [ax, ay, az] = [TO_CAMERA.x, TO_CAMERA.y * k, TO_CAMERA.z]
+        const dy = (at.y - y) * k
+        const along = (dx * ax + dy * ay + dz * az) / (ax * ax + ay * ay + az * az)
+        if (along > 0 && Math.hypot(dx - along * ax, dy - along * ay, dz - along * az) < r) return true
       }
-      this.scene.add(this.shade)
-    }
-    this.shade.visible = isHidden
-    if (!isHidden) return
-    p.updateMatrixWorld(true)
-    for (const s of this.shade.children) s.matrix.copy((s.userData.of as T.Mesh).matrixWorld)
+    return false
   }
-
+  /** Opens what stands between the camera and the player, whose feet are at (x, y, z), or lets it close. */
+  openTo(x: number, y: number, z: number, isHidden: boolean, isIndoors: boolean) {
+    this.cut.me.value.set(x, y + PERSON_H / 2, z)
+    this.cut.to = !isHidden ? 0 : isIndoors ? CUT_INDOORS_R : CUT_R
+  }
   /** A cell framed: the one to be dug, or the one something is about to be put in (`cell`: what), shown there. */
   frame(at: { x: number; y: number; z: number; look: 'here' | 'far' | 'no'; cell?: number; isBehind?: boolean } | null) {
     this.mark.visible = !!at
@@ -348,7 +427,7 @@ export class Stage {
     const [w, h] = [this.target.width / this.unit / 2, this.target.height / this.unit / 2]
     Object.assign(this.camera, { left: -w, right: w, top: h, bottom: -h })
     this.camera.updateProjectionMatrix()
-    const r = Math.min(56, Math.ceil((Math.max(w, h * 2) + 7) / SHADOW_STEP) * SHADOW_STEP)
+    const r = Math.min(SHADOW_R_MAX, Math.ceil((Math.max(w, h * 2) + 7) / SHADOW_STEP) * SHADOW_STEP)
     if (r === this.sun.shadow.camera.right) return
     Object.assign(this.sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r })
     this.sun.shadow.camera.updateProjectionMatrix()
@@ -361,7 +440,7 @@ export class Stage {
     this.sun.intensity = 1.05 + 2.35 * day
     this.air.color = mix('#6f86d2', '#b9d2f2')
     this.air.groundColor = mix('#34385c', '#b09a72')
-    this.air.intensity = 1 + 0.5 * day
+    this.air.intensity = 1 + 0.85 * day
     // Clouds before the sun: less of its light, more of the grey sky's.
     const { cloud, rain, snow, storm } = this.sky.now
     const dull = cloud * cloud
@@ -371,10 +450,11 @@ export class Stage {
     this.air.intensity *= 1 + 0.12 * dull * day - 0.34 * storm + 0.1 * snow
     ;(this.post.uniforms.fogColor.value as T.Color).copy(mix('#1d2740', '#aebfcb').multiplyScalar(1 - 0.45 * Math.max(rain, storm)))
     this.glow.value = 1.7 - 0.85 * day
+    this.night.value = 3.4 * (1 - day)
     // The nearest lamps give their light; the rest only glow.
-    const near = this.chunks.flatMap((c) => c?.lamps ?? []).map((p) => ({ p, far: p.distanceToSquared(this.look) })).sort((a, b) => a.far - b.far)
+    const near = [...this.chunks.values()].flatMap((c) => c.lamps).map((p) => ({ p, far: p.distanceToSquared(this.look) })).sort((a, b) => a.far - b.far)
     this.lamps.forEach((l, i) => {
-      l.intensity = near[i] && near[i].far < 700 ? 9 * (1 - day) : 0
+      l.intensity = near[i] && near[i].far < 700 ? 26 * (1 - day) : 0
       if (near[i]) l.position.copy(near[i].p).addScaledVector(TO_CAMERA, 0.6)
     })
   }
@@ -383,7 +463,9 @@ export class Stage {
   draw(x: number, y: number, z: number, day: number, dt: number) {
     this.approach(dt)
     this.look.set(x, y, z)
-    this.renew(this.chunks.length < CHUNKS * CHUNKS ? 6 : 2)
+    this.survey()
+    this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)
+    this.cut.r.value += (this.cut.to - this.cut.r.value) * (1 - Math.exp(-dt * CUT_K))
     this.light(day)
     this.effects.move(dt)
     const half = { w: this.camera.right, h: this.camera.top }
@@ -395,7 +477,7 @@ export class Stage {
     const [u, v] = [at.dot(RIGHT) * this.unit, at.dot(UP) * this.unit]
     const [U, V] = [Math.round(u), Math.round(v)]
     at.addScaledVector(RIGHT, (U - u) / this.unit).addScaledVector(UP, (V - v) / this.unit)
-    this.camera.position.copy(at).addScaledVector(TO_CAMERA, 110)
+    this.camera.position.copy(at).addScaledVector(TO_CAMERA, CAMERA_FAR)
     this.camera.up.copy(UP)
     this.camera.lookAt(at)
     const rest = (k: number) => Math.round(k * this.scale) / this.dpr
@@ -411,6 +493,7 @@ export class Stage {
     const wave = this.water.material.normalMap!
     wave.offset.x += dt * 0.012
     wave.offset.y += dt * 0.007
+    this.gl.info.reset()
     this.gl.setRenderTarget(this.target)
     this.gl.render(this.scene, this.camera)
     this.gl.setRenderTarget(null)
@@ -424,7 +507,7 @@ export class Stage {
     const step = (this.sun.shadow.camera.right * 2) / this.sun.shadow.mapSize.x
     const [a, b, c] = [side, over, SUN].map((v) => at.dot(v))
     this.sun.target.position.set(0, 0, 0).addScaledVector(side, Math.round(a / step) * step).addScaledVector(over, Math.round(b / step) * step).addScaledVector(SUN, c)
-    this.sun.position.copy(this.sun.target.position).addScaledVector(SUN, 80)
+    this.sun.position.copy(this.sun.target.position).addScaledVector(SUN, SUN_FAR)
   }
 
   /** The ground jolts: `k` from 0 to 1. */

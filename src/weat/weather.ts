@@ -2,8 +2,10 @@
 // (free, no key, for uses that make no money; its data are CC BY 4.0, so the page names it beside them), and keeps the
 // last it heard while it cannot.
 
-/** The place on earth whose weather the world has: the one its map is of. */
-export const PLACE = { name: '圣克拉拉', latitude: 37.35, longitude: -121.95 }
+import { MIDDLE, turned } from './geo'
+
+/** The place on earth whose weather the world has: the middle of its map. */
+export const PLACE = { name: '圣克拉拉', latitude: +MIDDLE.lat.toFixed(4), longitude: +MIDDLE.lon.toFixed(4) }
 /** Whose data they are, in the words its licence asks for (https://open-meteo.com/en/licence). */
 export const SOURCE = { text: 'Weather data by Open-Meteo.com', url: 'https://open-meteo.com/' }
 
@@ -76,8 +78,8 @@ export function weatherFrom(answer: unknown): Weather | null {
     fall,
     fog: kind === 'fog' ? 1 : number('visibility', HAZE_M) < HAZE_M ? 0.4 : 0,
     white: kind === 'snow' || number('snow_depth', 0) >= SNOW_LIES_M ? 1 : 0,
-    // (It is told by where it comes from, clockwise from the north; north is -z.)
-    wind: [round(-Math.sin(from) * v), round(Math.cos(from) * v)],
+    // (It is told by where it comes from, clockwise from the north.)
+    wind: turned(-Math.sin(from) * v, Math.cos(from) * v).map(round) as [number, number],
   }
 }
 

@@ -2,7 +2,7 @@
 // piece cut off from the rest falls from it. Legs and wheels walk it over the ground, propellers fly it.
 
 import { Grid, SIZE } from './grid'
-import { addTo, cellOf, costOf, isGrowth, isMaterial, isPart, isShape, kindOf, type Bag, type Facing, type Part } from './kinds'
+import { addTo, cellOf, costOf, isMaterial, isPart, isPlant, isShape, kindOf, type Bag, type Facing, type Part } from './kinds'
 import type { PieceAsk } from './script'
 
 /** The largest machine: across, up, and in cells. */
@@ -103,7 +103,7 @@ export function isClear(grid: Grid, pieces: readonly Piece[], x: number, y: numb
       for (let k = Math.floor(z0 + e); k <= Math.floor(z0 + 1 - e); k++)
         for (let j = Math.floor(y0 + e); j <= Math.floor(y0 + 1 - e); j++) {
           const cell = grid.get(i, j, k)
-          if (cell && !(fells && isGrowth(kindOf(cell)))) return false
+          if (cell && !(fells && isPlant(kindOf(cell)))) return false
         }
   }
   return true
@@ -120,7 +120,7 @@ export function standingY(grid: Grid, pieces: readonly Piece[], x: number, z: nu
       for (const cz of [z + pz + e, z + pz + 1 - e]) {
         let top = grid.floorUnder(cx, cz, from + y0)
         // (What grows is stood through, not on.)
-        while (top > 0 && isGrowth(kindOf(grid.get(Math.floor(cx), Math.ceil(top) - 1, Math.floor(cz))))) top = grid.floorUnder(cx, cz, Math.ceil(top) - 1)
+        while (top > 0 && isPlant(kindOf(grid.get(Math.floor(cx), Math.ceil(top) - 1, Math.floor(cz))))) top = grid.floorUnder(cx, cz, Math.ceil(top) - 1)
         y = Math.max(y, top)
       }
   }

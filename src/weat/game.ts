@@ -5,15 +5,15 @@
 // There is no owning anything: whoever stands near may dig, blow up, or take over whatever is there.
 
 import { HEALTH_MAX, isNight, OPEN_REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
-import { CHUNK, chunkOf, CHUNKS, Grid, HEIGHT, indexOf, isInside, SIZE, WATER_Y } from './grid'
-import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, kindOf, lackOf, toughOf, type Bag } from './kinds'
-import { BIRTHPLACE, makeLand } from './land'
+import { chunkOf, CHUNKS, Grid, HEIGHT, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
+import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, toughOf, type Bag } from './kinds'
+import type { Land } from './land'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
 import type { Cause, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
 import { canReach } from './reach'
 import type { Turn } from './sandbox'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
-import { fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
+import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
 import { FAIR, type Weather } from './weather'
 
 export const BOMBS_MAX = 6
@@ -51,18 +51,23 @@ const BODIES_EACH_MAX = 3
 const TABLETS_MAX = 60
 const ERRORS_MAX = 5
 const LOG_MAX = 30
+/** The most squares a page asks to see at once; and with more than so many held, those no one is at are let go. */
+export const LOOK_MAX = 64
+const HELD_MAX = 400
 /** In a storm, the least and the most time from one lightning to the next (s), and how far from a player it comes down. */
 const BOLT_S = [6, 20]
 const BOLT_R = 26
 
+/** How soon one may come in elsewhere again. */
+const ARRIVE_EVERY_S = 10
 /** What a player comes with. */
 const KIT: Bag = { dirt: 20, wood: 80, stone: 40, brick: 40, straw: 30, glass: 12, iron: 50, steel: 6, alloy: 2, crystal: 8, sand: 6 }
 /** Whose the first code stones are. */
 export const NOBODY = { id: 'nobody', name: '无名氏' }
 
-export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life }
-/** `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
-type Here = Player & { fallFrom: number; droppedBy: Cause['by']; hurtAt: number; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean }
+export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; /** The land they were in: put down in another, they begin at its birthplace. */ land?: string }
+/** `home`: where they came in (one of the land's `roads`; null: the birthplace), not kept; `arrivedAt`: when; `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
+type Here = Player & { fallFrom: number; droppedBy: Cause['by']; hurtAt: number; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number }
 type Sheep = { id: string; x: number; y: number; z: number; facing: number; goal: { x: number; z: number } | null; restS: number; heldBy: string | null; backAt: number; isMoved: boolean }
 type Bomb = { id: string; x: number; y: number; z: number; vy: number; at: number; r: number; by: string | null; what: Cause['what'] }
 type Shell = { x: number; y: number; z: number; vx: number; vy: number; vz: number; at: number; from: string; by: string }
@@ -73,7 +78,7 @@ type Live = Tablet & { run: string | null; errors: number; heard: { name: string
 /** Where scripts run (sandbox.ts). */
 export type Runner = { start(id: string, code: string, view: View): Turn; step(id: string, view: View): Turn; end(id: string): void }
 
-/** What is kept of a world, by key; a chunk's cells as they are. */
+/** What is kept of a world, by key; a square's cells packed, and only of one that is not as the land began. */
 export type Kept = Record<string, unknown>
 
 const newLife = (): Life => ({ s: 0, dug: 0, put: 0, felled: 0 })
@@ -91,9 +96,16 @@ export class World {
   private shells: Shell[] = []
   private hits = new Map<string, { n: number; at: number }>()
   private news: News[] = []
+  /** Cells changed and not told yet. */
   private changed = new Map<number, number>()
+  /** The squares that are not as the land began, packed; one that has changed since is in `dirty` too. */
+  private packed = new Map<number, Uint8Array>()
+  /** Who asked to see which squares. */
+  private looks: { to: string; chunks: number[] }[] = []
   private toEach: { to: string; msg: FromWorld }[] = []
   private dirty = new Set<string>()
+  /** What was kept and is of no use any more. */
+  private gone = new Set<string>()
   private scriptAt = 0
   private wasNight = false
   private boltAt = 0
@@ -101,25 +113,24 @@ export class World {
 
   constructor(
     private runner: Runner,
+    readonly land: Land,
     kept?: Kept,
     private rnd: () => number = Math.random,
   ) {
-    if (kept && kept.meta) {
-      const meta = kept.meta as { time: number; ids: number }
-      this.time = meta.time
-      this.ids = meta.ids
-      this.grid = new Grid()
-      for (let c = 0; c < CHUNKS * CHUNKS; c++) {
-        const cells = kept[`chunk:${c}`] as Uint16Array | undefined
-        if (cells) this.putChunk(c, cells)
-      }
+    this.grid = new Grid((c) => {
+      const packed = this.packed.get(c)
+      return packed ? unpackChunk(packed) : land.chunk(c)
+    })
+    const meta = kept?.meta as { time: number; ids: number; land?: string } | undefined
+    if (meta) (this.time = meta.time), (this.ids = meta.ids)
+    if (kept && meta?.land === land.id) {
+      for (const [key, value] of Object.entries(kept)) if (key.startsWith('chunk:')) this.packed.set(+key.slice(6), value as Uint8Array)
       this.sheep = (kept.sheep as [number, number, number][]).map((s, i) => this.newSheep(i, ...s))
       for (const [key, value] of Object.entries(kept)) if (key.startsWith('tablet:')) this.revive(value as Tablet)
     } else {
-      const land = makeLand()
-      this.grid = land.grid
+      // (Of another land, what was kept is of no use here: it goes.)
+      for (const key of Object.keys(kept ?? {})) if (/^(chunk|tablet):/.test(key)) this.gone.add(key)
       this.sheep = land.sheep.map((s, i) => this.newSheep(i, s.x, this.grid.floorUnder(s.x, s.z, HEIGHT), s.z))
-      for (let c = 0; c < CHUNKS * CHUNKS; c++) this.dirty.add(`chunk:${c}`)
       for (const t of land.tablets) {
         const tablet = this.addTablet(t.x, t.y, t.z, NOBODY)
         tablet.code = EXAMPLES[t.example].code
@@ -140,26 +151,23 @@ export class World {
 
   // ── Kept ──
 
-  private chunkCells(c: number) {
-    const cells = new Uint16Array(CHUNK * CHUNK * HEIGHT)
-    this.eachColumn(c, (from, i) => cells.set(this.grid.cells.subarray(from, from + CHUNK * HEIGHT), i))
-    return cells
+  /** A square packed, as it is now; null: as the land began. */
+  private packedOf(c: number) {
+    if (this.dirty.has(`chunk:${c}`) && this.grid.has(c)) this.packed.set(c, packChunk(this.grid.chunk(c)!))
+    return this.packed.get(c) ?? null
   }
-  private putChunk(c: number, cells: Uint16Array) {
-    this.eachColumn(c, (from, i) => this.grid.cells.set(cells.subarray(i, i + CHUNK * HEIGHT), from))
-  }
-  private eachColumn(c: number, f: (from: number, i: number) => void) {
-    const x0 = Math.floor(c / CHUNKS) * CHUNK
-    const z0 = (c % CHUNKS) * CHUNK
-    for (let x = 0; x < CHUNK; x++) f(indexOf(x0 + x, 0, z0), x * CHUNK * HEIGHT)
+  /** The squares no one is at, let go. (Those that have changed are kept packed.) */
+  private rest() {
+    if (this.grid.held > HELD_MAX) this.grid.free((c) => !this.dirty.has(`chunk:${c}`))
   }
 
   /** What has changed since the last time it was asked for, to be kept (null: gone). */
   save(): Kept {
-    const kept: Kept = {}
+    const kept: Kept = Object.fromEntries([...this.gone].map((key) => [key, null]))
+    this.gone.clear()
     for (const key of this.dirty) {
       const [what, id] = key.split(':')
-      if (what === 'chunk') kept[key] = this.chunkCells(+id)
+      if (what === 'chunk') kept[key] = this.packedOf(+id)
       else if (what === 'tablet') {
         const t = this.tablets.get(id)
         if (!t) kept[key] = null
@@ -173,11 +181,12 @@ export class World {
       } else if (what === 'sheep') kept.sheep = this.sheep.map((s) => [round(s.x), round(s.y), round(s.z)])
     }
     this.dirty.clear()
-    kept.meta = { time: this.time, ids: this.ids }
+    this.rest()
+    kept.meta = { time: this.time, ids: this.ids, land: this.land.id }
     return kept
   }
   playerKept(p: Player): Player {
-    return { id: p.id, name: p.name, x: p.x, y: p.y, z: p.z, facing: p.facing, isMoving: false, health: p.health, bag: p.bag, bombs: p.bombs, life: p.life }
+    return { id: p.id, name: p.name, x: p.x, y: p.y, z: p.z, facing: p.facing, isMoving: false, health: p.health, bag: p.bag, bombs: p.bombs, life: p.life, land: this.land.id }
   }
 
   private revive(tablet: Tablet) {
@@ -199,11 +208,14 @@ export class World {
   join(id: string, name: string, kept?: Player | null) {
     const was = this.players.get(id)
     if (was) {
+      was.isNew = false
       if (was.isDown) this.rise(was)
       return was
     }
-    const at = kept ?? { ...this.birthplace(), facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
-    const p: Here = { id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, hurtAt: -99, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, life: at.life ?? newLife() }
+    const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
+    const isNew = kept?.land !== this.land.id
+    const at = { ...own, ...(kept && !isNew ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }
+    const p: Here = { id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, hurtAt: -99, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, life: at.life ?? newLife() }
     // (What was built where they stood: on top of it.)
     if (this.isIn(p.x, p.y, p.z)) p.y = this.grid.floorUnder(p.x, p.z, HEIGHT)
     p.fallFrom = p.y
@@ -222,9 +234,28 @@ export class World {
     this.news.push({ t: 'went', id })
     return this.playerKept(p)
   }
+  /** Where a player comes in, and is up again after a fall. */
+  private homeOf({ home }: Pick<Here, 'home'>) {
+    if (home === null) return this.birthplace()
+    const [x, z] = [this.land.roads[home][0] + 0.5, this.land.roads[home][1] + 0.5]
+    return { x, z, y: this.grid.floorUnder(x, z, HEIGHT) }
+  }
+  private arrive(p: Here, road: number) {
+    if (!Number.isInteger(road) || !this.land.roads[road] || p.heldBy) return
+    if (this.time - p.arrivedAt < ARRIVE_EVERY_S) return this.no(p, '操作过于频繁，请稍后重试')
+    p.home = road
+    p.arrivedAt = this.time
+    this.placeAt(p, this.homeOf(p))
+  }
+  private placeAt(p: Here, at: Point) {
+    Object.assign(p, at, { droppedBy: null, isMoved: true })
+    p.fallFrom = p.y
+    this.dirty.add(`player:${p.id}`)
+    this.say(p.id, { t: 'back', x: p.x, y: p.y, z: p.z })
+  }
   private birthplace() {
-    const x = BIRTHPLACE.x + Math.round((this.rnd() - 0.5) * 4)
-    const z = BIRTHPLACE.z + Math.round((this.rnd() - 0.5) * 4)
+    const x = this.land.birthplace.x + Math.round((this.rnd() - 0.5) * 4)
+    const z = this.land.birthplace.z + Math.round((this.rnd() - 0.5) * 4)
     return { x, z, y: this.grid.floorUnder(x, z, HEIGHT) }
   }
   infoOf = (p: Here): PlayerInfo => ({ id: p.id, name: p.name, x: round(p.x), y: round(p.y), z: round(p.z), facing: round(p.facing), health: Math.ceil(p.health), isDown: p.isDown })
@@ -233,11 +264,14 @@ export class World {
   ownOf = (p: Here): Own => ({ bag: p.bag, bombs: p.bombs, health: p.isDown ? 0 : Math.ceil(p.health), heldBy: p.heldBy })
   tabletInfo = (t: Live): TabletInfo => ({ id: t.id, x: t.x, y: t.y, z: t.z, owner: t.owner, isOn: t.isOn, gravity: t.gravity, speed: t.speed, body: t.body && { x: round(t.body.x), y: round(t.body.y), z: round(t.body.z), pieces: t.body.pieces } })
 
-  /** Everything, for a page just come; the cells apart (they are packed first). */
-  hello(p: Here): Omit<Extract<FromWorld, { t: 'hello' }>, 'cells'> {
+  /** Everything but the land, for a page just come: that it has by itself, and asks to see the squares that are changed. */
+  hello(p: Here): Extract<FromWorld, { t: 'hello' }> {
     return {
       t: 'hello',
+      land: this.land.id,
+      changed: [...new Set([...this.packed.keys(), ...[...this.dirty].filter((k) => k.startsWith('chunk:')).map((k) => +k.slice(6))])],
       you: this.infoOf(p),
+      isNew: p.isNew,
       own: this.ownOf(p),
       time: this.time,
       weather: this.weather,
@@ -257,18 +291,23 @@ export class World {
   private no(p: Here, text: string) {
     this.say(p.id, { t: 'no', text })
   }
-  private near = (p: Player, x: number, y: number, z: number, reach: number) => Math.hypot(p.x - x, p.y + 0.6 - y, p.z - z) <= reach
+  private near = (p: Player, x: number, y: number, z: number, reach: number) => Math.hypot(p.x - x, p.y + CHEST_H - y, p.z - z) <= reach
 
   /** A player's word. */
   hear(id: string, m: ToWorld) {
     const p = this.players.get(id)
     if (!p || !m || typeof m !== 'object') return
+    if (m.t === 'look') {
+      if (Array.isArray(m.chunks)) this.looks.push({ to: id, chunks: m.chunks.slice(0, LOOK_MAX).filter((c) => Number.isInteger(c) && c >= 0 && c < CHUNKS * CHUNKS) })
+      return
+    }
     if (m.t === 'rise') return p.isDown ? this.rise(p) : undefined
     if (p.isDown) return
     if (m.t === 'me') return this.moved(p, m)
     if (m.t === 'dig') return this.dig(p, m)
     if (m.t === 'put') return this.put(p, m)
     if (m.t === 'bomb') return this.throwBomb(p, m)
+    if (m.t === 'arrive') return this.arrive(p, m.road)
     if (m.t === 'free') {
       if (!p.heldBy) return
       this.letGo(p.id)
@@ -384,7 +423,7 @@ export class World {
     p.bombs--
     this.ownNew(p)
     // To where it is thrown, or as far that way as it goes; and no farther than there is room on its way, a low arc.
-    const from = [p.x, p.y + 0.6, p.z] as const
+    const from = [p.x, p.y + CHEST_H, p.z] as const
     const way = [m.x - from[0], m.y - from[1], m.z - from[2]]
     const asked = Math.hypot(...way)
     const far = Math.min(asked, THROW_REACH)
@@ -418,29 +457,40 @@ export class World {
     const by = cause.by && cause.by.id !== p.id && this.players.get(cause.by.id)
     if (by) by.life.felled++, this.dirty.add(`player:${by.id}`)
     this.say(p.id, { t: 'fell', cause, life: { ...p.life, s: Math.floor(p.life.s) } })
-    // (Kept as they will be: gone now, they come back at the birthplace.)
-    Object.assign(p, this.birthplace(), { health: HEALTH_MAX, isMoving: false, isDown: true, life: newLife() })
+    // (Kept as they will be: gone now, they come back where they came in.)
+    Object.assign(p, this.homeOf(p), { health: HEALTH_MAX, isMoving: false, isDown: true, life: newLife() })
   }
   private rise(p: Here) {
-    Object.assign(p, this.birthplace(), { isDown: false, droppedBy: null })
-    p.fallFrom = p.y
-    p.isMoved = true
+    p.isDown = false
+    this.placeAt(p, this.homeOf(p))
     this.ownNew(p)
     this.news.push({ t: 'rose', id: p.id, x: round(p.x), y: round(p.y), z: round(p.z) })
-    this.say(p.id, { t: 'back', x: p.x, y: p.y, z: p.z })
   }
 
   // ── The land ──
 
   setCell(x: number, y: number, z: number, cell: number) {
     if (!isInside(x, y, z)) return
-    const i = indexOf(x, y, z)
-    if (this.grid.cells[i] === cell) return
-    this.grid.cells[i] = cell
-    this.changed.set(i, cell)
+    const was = this.grid.get(x, y, z)
+    if (was === cell) return
+    this.grid.set(x, y, z, cell)
+    this.changed.set(indexOf(x, y, z), cell)
     this.dirty.add(`chunk:${chunkOf(x, z)}`)
+    if (cell) return
+    // A car goes whole.
+    if (isCar(kindOf(was))) {
+      const [mx, mz] = middleOf(was)
+      const [cx, cz] = [x + mx, z + mz]
+      for (let i = cx - CAR_R; i <= cx + CAR_R; i++)
+        for (let k = cz - CAR_R; k <= cz + CAR_R; k++) {
+          const other = this.grid.get(i, y, k)
+          const [dx, dz] = middleOf(other)
+          if (isCar(kindOf(other)) && i + dx === cx && k + dz === cz) this.setCell(i, y, k, 0)
+        }
+    }
     // What grew on it goes with it.
-    if (!cell && isGrowth(kindOf(this.grid.get(x, y + 1, z)))) this.setCell(x, y + 1, z, 0)
+    const above = kindOf(this.grid.get(x, y + 1, z))
+    if (isPlant(above)) this.setCell(x, y + 1, z, 0)
   }
 
   private blast(x: number, y: number, z: number, r: number, by: string | null, cause: Cause, o: { force?: number; spares?: string } = {}) {
@@ -893,7 +943,7 @@ export class World {
       for (const x of [Math.floor(b.x + px + 0.01), Math.floor(b.x + px + 0.99)])
         for (const z of [Math.floor(b.z + pz + 0.01), Math.floor(b.z + pz + 0.99)]) {
           const y = Math.floor(b.y + py + 0.01)
-          if (isGrowth(kindOf(this.grid.get(x, y, z)))) this.setCell(x, y, z, 0)
+          if (isPlant(kindOf(this.grid.get(x, y, z)))) this.setCell(x, y, z, 0)
         }
   }
 
@@ -905,8 +955,9 @@ export class World {
   private moveSheep(s: Sheep, dt: number) {
     if (s.backAt) {
       if (this.time < s.backAt) return
-      const x = 58 + this.rnd() * 12 - 6
-      const z = 72 + this.rnd() * 10 - 5
+      const { pasture } = this.land
+      const x = pasture.x + this.rnd() * pasture.w
+      const z = pasture.z + this.rnd() * pasture.d
       const y = this.grid.floorUnder(x, z, HEIGHT)
       if (y < WATER_Y) return
       Object.assign(s, { backAt: 0, x, y, z, goal: null })
@@ -1019,6 +1070,10 @@ export class World {
     for (const s of this.sheep) if (s.isMoved && !s.backAt) (s.isMoved = false), moves.sheep.push([s.id, round(s.x), round(s.y), round(s.z), round(s.facing)])
     for (const t of this.tablets.values()) if (t.body?.isMoved) (t.body.isMoved = false), moves.bodies.push([t.id, round(t.body.x), round(t.body.y), round(t.body.z)])
     const all = { t: 'tick' as const, time: round(this.time), news: this.news, ...moves }
+    // (Packed now, with all that was changed until now: what changes after is told after.)
+    for (const { to, chunks } of this.looks)
+      if (this.players.has(to)) this.say(to, { t: 'land', chunks: chunks.flatMap((c) => { const packed = this.packedOf(c); return packed ? [[c, toText(packed)] as [number, string]] : [] }) })
+    this.looks = []
     const each = this.toEach
     this.news = []
     this.changed.clear()

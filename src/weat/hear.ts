@@ -3,7 +3,7 @@
 // says what is to be heard and how far off; sound.ts plays it.
 
 import { HEIGHT, WATER_Y, type Grid } from './grid'
-import { GRASS, kindOf, type Kind } from './kinds'
+import { DRY_GRASS, GRASS, kindOf, type Kind } from './kinds'
 import type { Piece } from './machine'
 import { isWetAt } from './walk'
 
@@ -40,7 +40,7 @@ const BLEAT_S = [14, 50] as const
 const LEG_PACE = Math.PI / 3.2
 
 const STUFF: Partial<Record<Kind, Stuff>> = {
-  dirt: 'earth', sand: 'sand', stone: 'stone', brick: 'stone', tablet: 'stone', glass: 'glass', crystal: 'glass', wood: 'wood', powder: 'wood', tree: 'wood', pine: 'wood', straw: 'plant', bush: 'plant', wheat: 'plant',
+  dirt: 'earth', sand: 'sand', stone: 'stone', brick: 'stone', tablet: 'stone', glass: 'glass', crystal: 'glass', window: 'glass', asphalt: 'stone', concrete: 'stone', plaster: 'stone', tile: 'stone', gravel: 'sand', wood: 'wood', powder: 'wood', tree: 'wood', pine: 'wood', straw: 'plant', bush: 'plant', wheat: 'plant',
 }
 /** What a cell sounds made of. (Every part not named is of iron.) */
 export const stuffOf = (cell: number): Stuff => STUFF[kindOf(cell) ?? 'dirt'] ?? 'metal'
@@ -57,7 +57,7 @@ export function groundAt(grid: Grid, p: Place, white: number): Ground {
   // Nothing of the land there: a machine.
   if (!cell) return 'metal'
   if (white > SNOW_WHITE && grid.floorUnder(p.x, p.z, HEIGHT) <= p.y + 0.1) return 'snow'
-  return cell === GRASS ? 'plant' : stuffOf(cell)
+  return cell === GRASS || cell === DRY_GRASS ? 'plant' : stuffOf(cell)
 }
 
 /** How near water is, 0 (none in earshot) to 1 (beside it). */
@@ -66,7 +66,7 @@ export function waterNear(grid: Grid, p: Place) {
   for (let dx = -WATER_FAR; dx <= WATER_FAR; dx += 1.5)
     for (let dz = -WATER_FAR; dz <= WATER_FAR; dz += 1.5) {
       const d = Math.hypot(dx, dz)
-      if (d < far && p.x + dx >= 0 && p.z + dz >= 0 && grid.floorUnder(p.x + dx, p.z + dz, HEIGHT) < WATER_Y) far = d
+      if (d < far && p.x + dx >= 0 && p.z + dz >= 0 && grid.isKnown(p.x + dx, p.z + dz) && grid.floorUnder(p.x + dx, p.z + dz, HEIGHT) < WATER_Y) far = d
     }
   return 1 - far / WATER_FAR
 }
