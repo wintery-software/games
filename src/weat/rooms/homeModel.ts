@@ -520,7 +520,7 @@ const wallCupboard = (w: number, y: number, h: number) => (b: Builder) => {
 const HUNG: NonNullable<RoomLook['hung']> = [
   // The kitchen: tiles behind the worktop, cupboards, a hood over the stove, a window over the sink.
   { side: 'north', at: 3.5, model: (b) => put(b, 3, 0.56, 0.015, '#d9dccf', 0, 0.92, 0.008) },
-  { side: 'north', at: 2.5, model: wallCupboard(0.96, 1.48, 0.72) },
+  { side: 'north', at: 2.5, of: 'counter', model: wallCupboard(0.96, 1.48, 0.72) },
   {
     side: 'north',
     at: 3.5,
