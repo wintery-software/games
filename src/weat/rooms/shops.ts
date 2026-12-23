@@ -86,12 +86,12 @@ const GUNS: RoomPlan = {
 }
 
 export const SHOP_ROOMS: Record<string, RoomPlan> = { station: STATION, guns: GUNS }
-// (Reed’s Indoor Range is where it really is, at 1100 Duane Avenue. No shop on this land sells clothes, so a real one of
-// the town, Marshalls of 535 Coleman Avenue, has moved into an empty unit. The large stores no longer trade, each for its
-// own reason: signs.ts SHUT_SIGNS.)
+// (Each is where it really is: Reed’s Indoor Range at 1100 Duane Avenue. The large stores no longer trade: signs.ts
+// SHUT_SIGNS.)
 export const SHOP_PLACES: Place[] = [
-  { id: 'costco', room: null, name: 'Costco', area: 'Costco', isShut: true, doors: [{ x: 154.4, z: 594.5, faces: [Math.SQRT1_2, -Math.SQRT1_2], w: 5.2 }] },
+  { id: 'costco', room: null, name: 'Costco', area: 'Costco', isKnown: true, isShut: true, doors: [{ x: 154.4, z: 594.5, faces: [Math.SQRT1_2, -Math.SQRT1_2], w: 5.2 }] },
   { id: 'costco-gas', room: 'station', name: 'Costco Gasoline', doors: [{ x: 192, z: 697.5, faces: 'east', w: 2 }] },
   { id: 'reeds', room: 'guns', name: 'Reed’s Indoor Range', doors: [{ x: -2197.7, z: -734, faces: [-0.535, -0.845], w: 3.3 }] },
-  { id: 'coleman-clothes', room: null, name: 'Marshalls', isShut: true, doors: [{ x: 391.5, z: 509.6, faces: 'north', w: 3.7 }] },
+  // (Nothing: a place in this list that was given up, kept so that those after it keep theirs, and what lies in their rooms.)
+  { id: 'none', room: null, name: '', isShut: true },
 ]
