@@ -114,7 +114,9 @@ const GUNS: RoomPlan = {
     thing('sandbags', 'door', 17, 11, 2, 1, 'north'),
     // The range: its lanes run north.
     ...[1, 4, 7].map((x) => thing('target', `${x}`, x, 0, 1, 1, 'south')),
-    ...[0, 3, 6].map((x) => thing('booth', `${x}`, x, 8, 3, 1, 'south')),
+    // (A way round them, to the targets.)
+    ...[0, 3].map((x) => thing('booth', `${x}`, x, 8, 3, 1, 'south')),
+    thing('booth', '6', 6, 8, 2, 1, 'south'),
     thing('boards', 'west', 0, 10, 1, 2, 'east'),
   ],
   isSafe: true,

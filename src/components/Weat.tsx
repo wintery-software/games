@@ -96,6 +96,7 @@ export default function Weat() {
   const red = useRef<HTMLDivElement>(null)
   const dark = useRef<HTMLDivElement>(null)
   const heart = useRef<HTMLSpanElement>(null)
+  const filling = useRef<HTMLDivElement>(null)
   const stamina = useRef<HTMLDivElement>(null)
   const [play, setPlay] = useState<Play | null>(null)
   const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, claims: null, shows: {} })
@@ -157,6 +158,13 @@ export default function Weat() {
           stamina.current?.toggleAttribute('data-tired', isTired)
           stamina.current?.setAttribute('aria-valuenow', `${Math.round(+share)}`)
         },
+        reload: (s) => {
+          const el = filling.current
+          el?.getAnimations({ subtree: true }).forEach((a) => a.cancel())
+          if (!s || !el) return
+          el.animate([{ opacity: 1 }, { opacity: 1 }], { duration: s * 1000 })
+          el.firstElementChild!.animate([{ width: '0%' }, { width: '100%' }], { duration: s * 1000 })
+        },
         fell: (f) => {
           setFallen(f)
           if (f) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setIsMapOpen(false), setIsSourcesOpen(false), setCode(null), setUsing(null)
@@ -217,10 +225,11 @@ export default function Weat() {
       if (e.code === 'KeyB' && !isMapOpen) setIsBagOpen(!isBagOpen)
       else if (e.code === 'KeyM' && !isBagOpen) setIsMapOpen(!isMapOpen)
       else if (e.code === 'KeyF' && !isBagOpen && !isMapOpen) use()
+      else if (e.code === 'KeyR' && !isBagOpen && !isMapOpen) play?.reload()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [isBagOpen, isMapOpen, isCovered, setAt, use])
+  }, [isBagOpen, isMapOpen, isCovered, setAt, use, play])
 
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
 
@@ -319,6 +328,9 @@ export default function Weat() {
         <span ref={name} className={cn('pointer-events-none absolute rounded-full bg-slate-950/60 px-2.5 py-1 text-[13px] leading-4 font-medium whitespace-nowrap text-white opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
           {handName}
         </span>
+        <div ref={filling} role="status" aria-label="装填" className={cn('pointer-events-none absolute h-1.5 w-24 overflow-hidden rounded-full bg-slate-950/60 opacity-0', isColumn ? 'top-1/2 right-full mt-5 mr-2' : 'bottom-full left-1/2 mb-9 -translate-x-1/2')}>
+          <div className="h-full w-0 rounded-full bg-sky-300" />
+        </div>
         {panel?.is === 'beside' && panelProps && (
           <div className={cn('absolute z-10', isColumn ? 'right-full bottom-14 mr-2' : 'bottom-full left-1/2 mb-10 -translate-x-1/2')}>
             <panel.View key={near!.id} {...panelProps} />
@@ -337,7 +349,7 @@ export default function Weat() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
-          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
+          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.reload() : setAt(i))} end={isColumn && bagCell} />
         )}
       </div>
     )
@@ -588,6 +600,7 @@ const KEYS = [
   ['跳跃', '空格'],
   ['选取道具', '1 至 9'],
   [RULES.isBuildable ? '使用道具' : '攻击或使用道具', '鼠标左键'],
+  ...(RULES.isBuildable ? [] : [['装填', 'R']]),
   ['背包', 'B'],
   ['使用室内物品', 'F'],
   ['地图', 'M'],
@@ -601,6 +614,7 @@ const TOUCHES = [
   ['疾跑', '摇杆推到边缘'],
   ['选取道具', '点按道具栏'],
   ...(RULES.isBuildable ? [['使用道具', '点按或按住画面']] : [['攻击或使用道具', '攻击按钮，或点按画面']]),
+  ...(RULES.isBuildable ? [] : [['装填', '点按手中的枪械']]),
   ['缩放', '双指张开或捏合'],
   ['旋转镜头', '双指转动'],
   ['移动镜头', '双指同向拖动'],

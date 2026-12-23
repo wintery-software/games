@@ -2,6 +2,7 @@
 
 import { type Clothing, CLOTHES, type ClothingKind } from '../clothes'
 import { CLOTHES_MODELS } from '../groceryModel'
+import { GUN_MODELS } from '../gunModel'
 import type { Builder } from '../model'
 import type { RoomLook } from '../roomModel'
 import type { Fixture } from '../rooms'
@@ -63,6 +64,9 @@ const long = (c: string, head: string): Good => (b, x, y, z) => {
   b.beam([x, y + 0.55, z - 0.02], [x, y + 0.75, z - 0.07], 0.12, head)
 }
 
+/** A long gun of the racks, stood on its butt. */
+const stood = (make: (b: Builder) => void): Good => (b, x, y, z) => b.in(x, y + 0.42, z, 0, () => make(b))
+
 const GOODS: Record<Shelf, readonly Good[]> = {
   food: [
     carton(['#d8a13a', '#b5342c', '#e9e2d0', '#3b62a8'], ['#f4e7c0', '#c2352b', '#2f5fa0']),
@@ -94,6 +98,8 @@ const GOODS: Record<Shelf, readonly Good[]> = {
       box(b, 0.055, 0.16, 0.19, PAPER, x, y + 0.05, z)
     },
   ],
+  gun: [stood(GUN_MODELS.shotgun), stood(GUN_MODELS.huntingRifle), stood(GUN_MODELS.rimfireRifle)],
+  ammo: [carton(['#3b7a57', '#3b62a8', '#7d3a8a', '#b5342c'], ['#f1ece2'], 0.2, 0.13, 0.15), carton(['#2b2f33', '#4a5a48'], ['#c2352b', '#e2b23a'], 0.24, 0.16, 0.17)],
   weapon: [long(WOOD, STEEL), long('#d9b23c', '#c2352b'), long(BLACK, STEEL), long('#c2352b', '#c2352b'), carton(['#4a5a48', '#5b6470'], ['#e2b23a'], 0.34, 0.26, 0.3)],
   clothing: [
     (b, x, y, z) => {
@@ -392,7 +398,7 @@ const pistol = (b: Builder, x: number, y: number, z: number, ry: number) => b.in
   b.part('box', b.pick([BLACK, WOOD_DARK]), -0.07, 0.025, 0.08, 0.07, 0.045, 0.14, 0, 0.25)
 })
 const GUNS: Record<string, Make> = {
-  gunwall: (b, w, d) => {
+  gunwall: (b, w, d, of) => {
     const z = -d / 2 + 0.06
     box(b, w - 0.04, 2.5, 0.1, '#8a6a48', 0, 0, z)
     for (let y = 0.95; y < 2.45; y += 0.3) box(b, w - 0.06, 0.02, 0.11, WOOD_DARK, 0, y, z)
@@ -400,16 +406,23 @@ const GUNS: Record<string, Make> = {
     box(b, w, 0.05, d * 0.54, WOOD, 0, 0.8, z + d * 0.2)
     // Drawers below, boxes of rounds on them, and the rest hung up.
     row(b, w, 0.7, 1, (x) => (box(b, 0.6, 0.28, 0.03, WOOD, x, 0.42, z + d * 0.46), box(b, 0.6, 0.28, 0.03, WOOD, x, 0.08, z + d * 0.46), box(b, 0.14, 0.03, 0.04, STEEL, x, 0.56, z + d * 0.48)))
-    row(b, w - 0.2, 0.24, 0.6, (x) => b.box(0.19, 0.11, 0.14, b.pick(['#4a5a48', '#c2352b', '#e2b23a', '#2f5f96']), x, 0.85, z + d * 0.24))
+    stock(b, 'ammo', w - 0.2, 0.85, z + d * 0.24, 0.6, 0.27)
     const each = w / Math.max(1, Math.floor(w / 1.45))
-    for (const [i, y] of [1.25, 1.62, 1.99].entries()) row(b, w, each, 0.85, (x) => rifle(b, x - 0.15, y, z + 0.1, b.rnd() < 0.45 + i * 0.1))
+    for (const [i, y] of [1.25, 1.62, 1.99].entries()) if (of === 'gun') row(b, w, each, 0.85, (x) => rifle(b, x - 0.15, y, z + 0.1, b.rnd() < 0.45 + i * 0.1))
+    // (Clubs, axes and long blades, head up.)
+    if (of !== 'gun') row(b, w - 0.3, 0.26, 0.9, (x) => {
+      const [c, head, isBlade] = b.pick([[WOOD, STEEL, false], ['#d9b23c', '#c2352b', false], [BLACK, STEEL, true], [WOOD, WOOD, false], [WOOD_DARK, STEEL, true]] as const)
+      box(b, 0.045, isBlade ? 0.2 : 0.75, 0.045, c, x, 1.2, z + 0.1)
+      if (isBlade) box(b, 0.075, 0.6, 0.02, head, x, 1.4, z + 0.1)
+      else box(b, head === WOOD ? 0.08 : 0.19, head === WOOD ? 0.36 : 0.14, 0.07, head, x + (head === WOOD ? 0 : 0.03), head === WOOD ? 1.66 : 1.88, z + 0.1)
+    })
     row(b, w - 0.3, 0.55, 0.75, (x) => {
       box(b, 0.13, 0.05, 0.04, WOOD_DARK, x - 0.17, 2.25, z + 0.09)
       box(b, 0.32, 0.075, 0.02, STEEL, x + 0.05, 2.24, z + 0.09)
     })
     bars(b, w - 0.06, 1.65, 0, 0.85, d * 0.3, 0.28, '#4c535b')
   },
-  showcase: (b, w, d) => {
+  showcase: (b, w, d, of) => {
     box(b, w - 0.02, 0.5, d * 0.8, WOOD_DARK, 0, 0, 0)
     box(b, w - 0.08, 0.03, d * 0.76, '#3a5a46', 0, 0.5, 0)
     light(b, w - 0.16, 0.03, 0.03, '#fff2d2', 0, 0.9, -d * 0.36, 1.6)
@@ -419,7 +432,8 @@ const GUNS: Record<string, Make> = {
     }
     for (const s of [-1, 1]) box(b, 0.04, 0.05, d * 0.8, STEEL, s * (w / 2 - 0.02), 0.93, 0)
     // (Its glass is what is not there: seen into from above.)
-    for (const z of [-0.17, 0.14]) row(b, w - 0.2, 0.42, 0.8, (x) => pistol(b, x, 0.54, z, b.span(-0.3, 0.3)))
+    for (const z of [-0.17, 0.14]) if (of === 'ammo') stock(b, of, w - 0.2, 0.53, z, 0.85, 0.27)
+    else row(b, w - 0.2, 0.42, 0.8, (x) => pistol(b, x, 0.54, z, b.span(-0.3, 0.3)))
   },
   safe: (b, w, d) => {
     box(b, w * 0.9, 1.6, d * 0.84, '#3f4a44', 0, 0.04, -d * 0.04)

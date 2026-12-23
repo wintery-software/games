@@ -10,7 +10,7 @@ import type { ActHost } from '@/weat/roomActs'
 import { USE_R } from '@/weat/rooms'
 import { SHOP_PLACES, SHOP_ROOMS, shelfIn } from '@/weat/rooms/shops'
 import { shopAct } from '@/weat/shopActs'
-import { broughtTo, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, shelfOf, SHOPS, soldNow, TRUCK_EVERY_MS, truckOf, type ShopShows } from '@/weat/shops'
+import { boxOf, broughtTo, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, shelfOf, SHOPS, soldNow, TRUCK_EVERY_MS, truckOf, type ShopShows } from '@/weat/shops'
 
 const NOW = Date.UTC(2026, 11, 22, 20)
 const COSTCO = SHOPS[0]
@@ -28,7 +28,8 @@ const good = goodsOf('market').find((k) => broughtTo(COSTCO, k, truckOf(NOW)) >=
 
 describe('what is on the shelves', () => {
   test('the market sells all there is, each other shop only its own', () => {
-    expect(goodsOf('market').length).toBe(GEAR_KINDS.length)
+    expect(goodsOf('market').length).toBe(GEAR_KINDS.filter((k) => !['gun', 'ammo'].includes(shelfOf(k))).length)
+    expect(goodsOf('guns')).toEqual(expect.arrayContaining(GEAR_KINDS.filter((k) => ['gun', 'ammo'].includes(shelfOf(k)))))
     for (const { kind } of SHOPS) for (const k of goodsOf(kind)) expect(priceAt(kind, k), k).toBeGreaterThan(0)
     expect(goodsOf('clothes').every((k) => shelfOf(k) === 'clothing')).toBe(true)
     expect(goodsOf('guns')).toContain('stabVest')
@@ -80,6 +81,15 @@ describe('buying', () => {
     buy(good, 1)
     expect(no).toEqual(['金币不足', '库存不足', '背包空间不足'])
     expect([p.coins, state.sold, kept()]).toEqual([1e6, undefined, 0])
+  })
+  test('rounds come by the box', () => {
+    const guns = SHOPS.find((s) => s.kind === 'guns')!
+    let now = NOW
+    while (!broughtTo(guns, 'pistolRounds', truckOf(now))) now += TRUCK_EVERY_MS
+    const { p, buy } = at(guns, now)
+    p.coins = priceAt('guns', 'pistolRounds')
+    buy('pistolRounds', 1)
+    expect([p.coins, p.pack[0]?.n]).toEqual([0, boxOf('pistolRounds')])
   })
   test('hears nothing that is not a purchase', () => {
     const { p, buy, state } = at(SHOPS[1])
