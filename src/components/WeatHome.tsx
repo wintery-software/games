@@ -2,7 +2,8 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
-import { GlassButton, GlassButtonGroup, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassButton, GlassButtonGroup, GlassDialogContent } from '@/components/kit'
 import { notify } from '@/components/status'
 import { CHOSEN, Facts, Picture, Slot, WornSlots } from '@/components/WeatPack'
 import type { PanelProps } from '@/components/WeatRoom'
@@ -14,15 +15,6 @@ import { RECIPES } from '@/weat/recipes'
 // The panels of the things at home (weat/home.ts): where things are kept, the stove and the bed.
 
 const PANEL = 'max-h-[82dvh] w-[min(94vw,680px)] overflow-y-auto max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3'
-
-function Head({ title }: { title?: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <GlassDialogTitle>{title}</GlassDialogTitle>
-      <GlassDialogClose>关闭</GlassDialogClose>
-    </div>
-  )
-}
 
 type At = { in: 'store' | 'pack'; i: number } | { in: 'worn'; place: WearPlace }
 
@@ -47,7 +39,7 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
   )
   return (
     <GlassDialogContent className={PANEL}>
-      <Head title={fixture.name} />
+      <DialogHead title={fixture.name} />
       <div className={cn('grid gap-3 landscape-phone:gap-2', isWardrobe && 'sm:grid-cols-[1fr_6.5rem] landscape-phone:grid-cols-[1fr_6.5rem]')}>
         <div className="grid min-w-0 content-start gap-3 landscape-phone:gap-2">
           {slots.length > 0 && grid(fixture.name ?? '', 'store', slots)}
@@ -97,7 +89,7 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
   }, [shows])
   return (
     <GlassDialogContent className={PANEL}>
-      <Head title={fixture.name} />
+      <DialogHead title={fixture.name} />
       <div className="grid gap-4 sm:grid-cols-[1fr_1fr] landscape-phone:grid-cols-[1fr_1fr] landscape-phone:gap-3">
         <div role="group" aria-label="菜品" className="grid max-h-[34dvh] auto-rows-min grid-cols-2 gap-2 overflow-y-auto sm:max-h-[56dvh] sm:grid-cols-1 landscape-phone:max-h-[calc(100dvh-6.5rem)] landscape-phone:grid-cols-1">
           {(order ?? []).map((r) => (

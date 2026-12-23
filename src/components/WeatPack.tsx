@@ -3,7 +3,8 @@ import { createPortal } from 'react-dom'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogClose, GlassDialogContent, GlassDialogTitle, Tip } from '@/components/kit'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, Tip } from '@/components/kit'
 import { clockText, Details } from '@/components/WeatDetails'
 import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
@@ -222,12 +223,10 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
   )
   return (
     <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,680px)] max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
-      <div className="flex items-center gap-3">
-        <GlassDialogTitle>背包</GlassDialogTitle>
-        <span className="text-muted-foreground mr-auto text-[13px] tabular-nums">负重 {kgOf(own.pack).toFixed(1)} kg</span>
-        <GlassDialogClose>关闭</GlassDialogClose>
+      <DialogHead title="背包">
+        <span className="text-muted-foreground text-[13px] tabular-nums">负重 {kgOf(own.pack).toFixed(1)} kg</span>
         {dragged}
-      </div>
+      </DialogHead>
       <div className="grid gap-3 sm:grid-cols-[1fr_6.5rem] landscape-phone:grid-cols-[1fr_6.5rem] landscape-phone:gap-2">
         <div className="flex min-w-0 flex-col gap-3 landscape-phone:gap-2">
           {slots(0, HAND_SLOTS)}

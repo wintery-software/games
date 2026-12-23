@@ -4,6 +4,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
+import { DialogHead } from '@/components/DialogHead'
 import GameBase from '@/components/GameBase'
 import {
   GlassButton,
@@ -11,7 +12,6 @@ import {
   GlassButtonGroupItem,
   GlassCard,
   GlassDialog,
-  GlassDialogClose,
   GlassDialogContent,
   GlassDialogDescription,
   GlassDialogFooter,
@@ -519,7 +519,7 @@ function Game() {
         <EffectIcons effects={shown.own.effects} spans={shown.own.spans} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
       )}
       <GlassDialog open={isMapOpen} onOpenChange={setIsMapOpen}>
-        {play && <WholeMap play={play} onClose={() => setIsMapOpen(false)} />}
+        {play && <WholeMap play={play} />}
       </GlassDialog>
 
       <GlassDialog open={isBagOpen && !RULES.isBuildable} onOpenChange={setIsBagOpen}>
@@ -527,10 +527,7 @@ function Game() {
       </GlassDialog>
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
-          <div className="flex items-center justify-between">
-            <GlassDialogTitle>背包</GlassDialogTitle>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </div>
+          <DialogHead title="背包" />
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, isNumbered: !pad.isShown }} onTake={setAt} className="w-full shrink-0" />
           <div className="flex flex-wrap gap-2" role="group" aria-label="形状">
             {SHAPE_KEYS.map((s) => (
@@ -567,7 +564,7 @@ function Game() {
 
       <GlassDialog open={isHelpOpen} onOpenChange={setIsHelpOpen}>
         <GlassDialogContent className="w-[min(92vw,400px)]">
-          <GlassDialogTitle>操作方式</GlassDialogTitle>
+          <DialogHead title="操作方式" />
           <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2.5 text-[15px]">
             {(pad.isShown ? TOUCHES : KEYS).map(([what, how]) => (
               <div key={what} className="contents">
@@ -576,15 +573,12 @@ function Game() {
               </div>
             ))}
           </dl>
-          <GlassDialogFooter>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>
 
       <GlassDialog open={isWeatherOpen} onOpenChange={setIsWeatherOpen}>
         <GlassDialogContent className="w-[min(92vw,400px)]">
-          <GlassDialogTitle>{PLACE.name}</GlassDialogTitle>
+          <DialogHead title={PLACE.name} />
           {shown.weather && (
             <p className="text-[28px] leading-9 font-semibold tabular-nums">
               {WEATHERS[shown.weather.kind]} {shown.weather.temperature}°C
@@ -593,15 +587,12 @@ function Game() {
           <a href={SOURCE.url} target="_blank" rel="noreferrer" className="text-muted-foreground w-fit text-[13px] underline underline-offset-2">
             {SOURCE.text}
           </a>
-          <GlassDialogFooter>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>
 
       <GlassDialog open={isSourcesOpen} onOpenChange={setIsSourcesOpen}>
         <GlassDialogContent className="w-[min(92vw,400px)]">
-          <GlassDialogTitle>地图数据</GlassDialogTitle>
+          <DialogHead title="地图数据" />
           <ul className="flex flex-col gap-2 text-[15px]">
             {MAP_SOURCES.map(({ text, url }) => (
               <li key={url}>
@@ -611,9 +602,6 @@ function Game() {
               </li>
             ))}
           </ul>
-          <GlassDialogFooter>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>
 
@@ -822,12 +810,14 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
   const example = EXAMPLE_OPTIONS.find((o) => EXAMPLES[o.value].code === text)?.value ?? null
   return (
     <GlassDialogContent className="flex w-[min(94vw,720px)] flex-col sm:max-w-none">
-      <div>
-        <GlassDialogTitle>代码碑</GlassDialogTitle>
-        <GlassDialogDescription>
-          {code.owner}，{code.isOn ? '运行中' : '已停止'}
-        </GlassDialogDescription>
-      </div>
+      <DialogHead
+        title="代码碑"
+        note={
+          <GlassDialogDescription>
+            {code.owner}，{code.isOn ? '运行中' : '已停止'}
+          </GlassDialogDescription>
+        }
+      />
       <div className="flex flex-wrap items-end gap-2">
         <GlassSelect label="" className="min-w-28 flex-1 [&_[data-slot=select-trigger]]:h-12" placeholder="示例" options={EXAMPLE_OPTIONS} value={example as string} onValueChange={(v) => void (v && write(EXAMPLES[v as Example].code))} />
         <GlassButton
@@ -884,7 +874,6 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
         >
           拆除
         </GlassButton>
-        <GlassDialogClose>关闭</GlassDialogClose>
         <GlassButton disabled={!code.isOn || isBusy} onClick={() => (setIsBusy(true), play.stop(code.id))}>
           停止
         </GlassButton>
