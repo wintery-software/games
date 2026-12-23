@@ -5,7 +5,8 @@
 // - pages: from the network, so a new version is seen at once; the kept copy when offline;
 // - anycube's sounds: from the network, the kept copy when offline (a sound taken out is never heard again);
 // - everything else of the site's (sounds, music, icons): the kept copy at once, fetched again behind it.
-// The online game's /api is never touched.
+// The online game's /api is never touched, nor /version.json: which version there is now (src/shared/newVersion.ts, which
+// also has the kept copies of what is not named for its contents fetched anew with a new version).
 
 const CACHE = 'games-v1'
 
@@ -27,7 +28,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
   const req = e.request
   const url = new URL(req.url)
-  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') || req.headers.has('range')) return
+  if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') || url.pathname === '/version.json' || req.headers.has('range')) return
   if (req.mode === 'navigate') e.respondWith(networkFirst(req))
   else if (url.pathname.startsWith('/_astro/')) e.respondWith(cacheFirst(req))
   else if (isFresh(url)) e.respondWith(fetch(req).then((res) => keep(req, res), async (err) => (await caches.match(req)) ?? Promise.reject(err)))

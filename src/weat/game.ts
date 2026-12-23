@@ -447,8 +447,8 @@ export class World {
       was.isNew = false
       this.arise(was)
       // (As the dev panel of a page just opened has them: one come back asks for its own again.)
-      Object.assign(was, { isSafe: false, isTireless: false, pace: 1, isComing, rideUntil: 0, passing: null, isMoving: false, isRunning: false }, isComing && { sparedUntil: this.time + LOADING_MOST_S })
       if (was.isDown) this.rise(was)
+      Object.assign(was, { isSafe: false, isTireless: false, pace: 1, isComing, rideUntil: 0, passing: null, isMoving: false, isRunning: false }, isComing && { sparedUntil: this.time + LOADING_MOST_S })
       this.alight(was, 'stands')
       this.teams.came(was)
       return was

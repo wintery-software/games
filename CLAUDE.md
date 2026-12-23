@@ -43,6 +43,7 @@ Every game's screen is set in `GameBase` (`src/components/GameBase.tsx`). It giv
 - The settings menu: the settings every game shares (sound, and music with `music`; tilt is off for now, `TILT_ENABLED` in `useTilt.ts`) come first, kept in `useSettings()` (`src/components/useSettings.ts`); a game's own items go in `menu`, after them (a game with many gives them as `settings` instead, by kind, and all of the settings are then one dialog in two panes, `SettingsPanel.tsx`, made of `SettingsRows.tsx`: no menu beside it; the two panes themselves, for anything told by kinds, are `PanesDialog.tsx`); then 遇到问题 (below); the account (its name, a new name, signing out) comes last.
 - The report of a problem (遇到问题, `ReportProblem.tsx`), in the settings menu before the account: it sends what the page knows then (the device, how smoothly it drew, the screen and the room) to `worker/reports.ts`, read on the admin screen (`/admin/`, `Admin.tsx`, `worker/admin.ts`: the super admin, `SUPER_ADMIN_ID`, names the admins). A game passes `report`: the kinds of problem it has besides the common ones (`src/shared/report.ts`), and where the player is (the level, the table, the seat).
 - The status toasts and the dev panel.
+- The new version's button (`NewVersion.tsx`; `src/shared/newVersion.ts`): a page of an older version than the site's offers to refresh, and refreshes by itself when the game has nothing on. A game whose play a refresh would spoil says so in `refresh` (`isBusy`), unless it holds its screen (`holdScreen`) meanwhile.
 
 A game hands GameBase its own things to place, in six places named as they lie on a phone held upright: `topLeft`, `top` and `topRight` in the top bar (after the way back, in its middle, before the room's code and the settings), and `bottomLeft`, `bottom` and `bottomRight` in the bar at the foot. Each is given in both its forms, always, as `{ upright, sideways }` (the type `Forms`). Held sideways each place keeps its own, one to one: the top bar becomes the column at the left (top left, top and top right are its top, middle and bottom), the foot the column at the right (bottom left, bottom and bottom right are its top, middle and bottom). A game never puts anything in the bar's slots (`Bar.tsx`) itself.
 
@@ -91,6 +92,10 @@ Every game has its own layout for each screen: a computer's, a phone held uprigh
 - Gan deng yan's motion never stops dead between steps (the user's rule, 2026-12-15). Where one animation leads into the next (a card flying out, shown, then landing; a card thrown to the table), the first eases out toward rest without reaching it: its speed only nears zero, as an exponential decay does. The next one starts from that exact position and velocity. One continuous curve: no step begins from a standstill or jumps in speed.
 - Gan deng yan's card text uses only the terms defined at the top of `src/cards/gandengyan/skills.ts` (点数, 张数, 牌型, 大小, 轮, 回合, 对手…), each for one thing.
 - A gan deng yan skill card is data only: its parts (`src/cards/gandengyan/ability.ts`: timing, condition, verb, whom, how many) in `skills.ts`, its text written from them. The table (`game.ts`) and the robots (`bot.ts`) never name a card; a new kind of effect is a new verb there, for every card.
+
+## Versions
+
+A build is marked with its version, made from its contents (`scripts/version.mjs`). `protocol` in `src/config/app.json` is the number of the language the pages and the worker speak: raise it by one with any change to the online rooms' or Weat's messages that a page already open would not understand, or be understood in; such a page is refused and refreshes at once. For any other change leave it.
 
 ## Checks
 
