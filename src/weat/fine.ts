@@ -24,13 +24,13 @@ export const tonesFrom = (list: readonly [string, number][]): Tone[] => list.map
 type Patch = { tone: number; isPaint: boolean; at: number[] }
 const PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door', 'gate', 'panel', 'open', 'ribbon', 'fins', 'dock', 'sash', 'hangar', 'blades'] as const
 /** A storey's height of one bay of a wall: from its left foot to its right one, as it is seen from outside. */
-type Piece = { kind: (typeof PIECES)[number]; /** Drawn with another square: here it only covers cells. */ isElsewhere: boolean; tone: number; trim: number; flags: number; ax: number; az: number; bx: number; bz: number; y: number; h: number; /** The open sides of the cells it covers, x, z and which side by turns. */ over: number[]; /** A way in that is shut (shut.ts). */ isShut?: boolean; /** What a war has done to it (ruin.ts). */ harm?: WallHarm }
+type Piece = { kind: (typeof PIECES)[number]; /** Drawn with another square: here it only covers cells. */ isElsewhere: boolean; tone: number; trim: number; flags: number; ax: number; az: number; bx: number; bz: number; y: number; h: number; /** The open sides of the cells it covers, x, z and which side by turns. */ over: number[]; /** A way in that is shut (shut.ts). */ isShut?: boolean; /** A garage or a dock that leads somewhere (shut.ts): its shutter goes up (gateModel.ts), and is not drawn here. */ isWayIn?: boolean; /** What a war has done to it (ruin.ts). */ harm?: WallHarm }
 type Box = { x: number; z: number; y: number; w: number; d: number; h: number; tone: number; turn: number; under: [x: number, y: number, z: number] }
 /** A face that lies as it likes, a roof's slope or a wall under it: its corners (x, y, z, and where in its tile each is), and the cell it is there with. */
 type Slope = { tone: number; under: [x: number, y: number, z: number]; at: number[]; uv: number[] }
 export type FineSquare = { /** How high the ground is at its cells' corners (0: not known). */ high: Float32Array | null; tops: Map<number, Patch[]>; pieces: Piece[]; boxes: Box[]; slopes: Slope[] }
 
-const HAS = { parapet: 1, infill: 2, belt: 4, ground: 8, awning: 16, innerA: 32, innerB: 64 }
+const HAS = { parapet: 1, infill: 2, belt: 4, ground: 8, awning: 16, innerA: 32, innerB: 64, solid: 128 }
 const STEP = 80
 /** The sides of a cell in the file's order: +x, +z, -x, -z. */
 export const topKey = (x: number, z: number, y: number) => (((x & 15) << 4) | (z & 15)) * 256 + y * 2
@@ -159,9 +159,16 @@ export const OVER_ROOF_H = PARAPET_H + COPING_H
 /** How deep the sides of a way in go. */
 const DOOR_DEEP = 0.9
 
+/** Whether a door is a single leaf of metal in the wall, not leaves of glass. */
+export const isSolid = (p: Piece) => p.kind === 'door' && (p.flags & HAS.solid) !== 0
+
 /** What of a way in is open, from its left foot (m): from and to, from how high and how high; null: it is none. */
 export function openingOf(p: Piece): { from: number; to: number; foot: number; top: number } | null {
   const W = Math.hypot(p.bx - p.ax, p.bz - p.az)
+  if (isSolid(p)) {
+    const w = Math.min(1.1, W - 0.3)
+    return { from: (W - w) / 2, to: (W + w) / 2, foot: 0, top: Math.min(2.1, p.h - 0.4) }
+  }
   if (p.kind === 'door') {
     const w = Math.min(1.5, (Math.max(W - 0.4, W * 0.88) - Math.min(0.4, W * 0.12)) * 0.6)
     return { from: (W - w) / 2, to: (W + w) / 2, foot: 0, top: Math.min(2.1, p.h - 0.4) }
@@ -299,7 +306,7 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     // Where lorries are unloaded: a shutter as high over the ground as their floors, and what they back against.
     const { from: a, to: b, top } = openingOf(p)!
     round(a, b, 1.1, top, 0.2)
-    front(a, b, 1.1, top, -0.2, trims.shutter)
+    if (!p.isWayIn) front(a, b, 1.1, top, -0.2, trims.shutter)
     block(a - 0.35, a, 1.1, top + 0.3, 0, 0.3, trims.louvre)
     block(b, b + 0.35, 1.1, top + 0.3, 0, 0.3, trims.louvre)
     block(a - 0.35, b + 0.35, top, top + 0.35, 0, 0.3, trims.louvre)
@@ -378,7 +385,7 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     // A shutter, as high as it may be.
     const { top } = openingOf(p)!
     round(0.1, W - 0.1, 0, top, 0.3)
-    front(0.1, W - 0.1, 0, top, -0.3, trims.shutter)
+    if (!p.isWayIn) front(0.1, W - 0.1, 0, top, -0.3, trims.shutter)
     block(0, W, top, top + 0.25, 0, 0.12, trims.frame)
   } else if (kind === 'gate') {
     // A way in for cars, open all across, a beam over it.
@@ -389,6 +396,13 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     block(0, W, top, top + 0.3, 0, 0.16, trims.frame)
     if (p.isShut) front(0, W, 0, top, -0.3, trims.shutter)
     lid(0, W, p.isShut ? -0.3 : -1.2, 0.04, 0.01, trims.bay)
+  } else if (isSolid(p)) {
+    const { from: a, to: b, top } = openingOf(p)!
+    const deep = p.isShut ? 0.2 : DOOR_DEEP
+    round(a, b, 0, top, 0.2)
+    side(a, -deep, -0.2, 0, top, 1, trims.frame)
+    side(b, -deep, -0.2, 0, top, -1, trims.frame)
+    if (p.isShut) front(a, b, 0, top, -0.2, trims.coping), lid(a, b, -0.2, 0, 0.01, wall)
   } else {
     // A way in: glass from side to side and over it, and open in the middle, where its leaves have slid aside.
     const [u0, u1] = [Math.min(0.4, W * 0.12), Math.max(W - 0.4, W * 0.88)]

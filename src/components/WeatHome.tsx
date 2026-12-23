@@ -13,7 +13,7 @@ import type { PanelProps } from '@/components/WeatRoom'
 import { affixFrom, affixName } from '@/weat/affixes'
 import type { WearPlace } from '@/weat/clothes'
 import { type GearKind, gearIn, gearOf, newStack, type Pack, type Stack } from '@/weat/gear'
-import type { CookShows, StoreShows } from '@/weat/home'
+import { isKeptIn, type CookShows, type StoreKind, type StoreShows } from '@/weat/home'
 import { RECIPES } from '@/weat/recipes'
 import { NAME, NOTE, PANEL } from '@/weat/style'
 
@@ -33,7 +33,7 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
   const stack: Stack | null = !at ? null : at.in === 'worn' ? (kind ? { kind, n: 1 } : null) : ((at.in === 'store' ? slots : own.pack)[at.i] ?? null)
   const gear = stack && gearIn(stack)
   const isFridge = fixture.does === 'fridge'
-  const isIts = (k: GearKind) => gearOf(k).is === (isWardrobe ? 'clothing' : 'food')
+  const isIts = (k: GearKind) => isKeptIn(fixture.does as StoreKind, k)
   const keeps = (k: GearKind) => slots.length > 0 && isIts(k)
   const isKept = !!stack && keeps(stack.kind)
   const drag = usePackDrag(pictureOf, {

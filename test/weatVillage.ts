@@ -1,6 +1,7 @@
 // A small land for the tests: a village, its fields, a river, and a plateau with ruins on it, in the area's north-west
 // corner. Made from fixed numbers, the same every time. (It was the world's first; the world's own now is a file.)
 
+import type { Player, World } from '@/weat/game'
 import { Grid, WATER_Y } from '@/weat/grid'
 import { cellOf, GRASS, kindOf, SOIL, type Facing, type Material } from '@/weat/kinds'
 import { fbm, hash, noise, type FirstTablet, type Land } from '@/weat/land'
@@ -283,4 +284,10 @@ export const VILLAGE: Land = {
   chunk: (c) => made.grid.chunk(c)!.slice(),
   topOf: () => HIGH,
   linesOf: () => [], fineOf: () => null, isFine: () => false, tones: [], trims: {} as Land['trims'],
+}
+
+/** On until they are through the door they go in or out by, to its other side. */
+export function through(w: World, p: Player) {
+  const isAtIt = () => ['in', 'arrive', 'leave'].includes(w.players.get(p.id)?.passing?.way ?? '')
+  while (isAtIt()) w.tick(0.05)
 }

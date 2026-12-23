@@ -78,12 +78,13 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
         const angle = ringAt(i, doings.length)
         const [x, y] = [Math.cos(angle), Math.sin(angle)]
         return (
-          // (Each reaches outward from the ring: its near side is on it.)
-          <div key={doing.name} role="group" aria-label={thing.name} className="absolute" style={{ transform: `translate(${x * RING_PX}px, ${y * RING_PX}px) translate(${(x - 1) * 50}%, ${(y - 1) * 50}%)` }}>
+          // (Each reaches outward from the ring: its near side is on it. A press on one that is off goes no farther, to the world.)
+          <div key={doing.name} role="group" aria-label={thing.name} className="pointer-events-auto absolute" style={{ transform: `translate(${x * RING_PX}px, ${y * RING_PX}px) translate(${(x - 1) * 50}%, ${(y - 1) * 50}%)` }}>
             <GlassButton
               size="sm"
               material={i ? 'clear' : 'tinted'}
               className={`${i ? '' : ACCENT} ${FINGER} pointer-events-auto gap-1.5 px-3 text-[13px] shadow-lg transition-[opacity,scale] duration-200 ease-out starting:scale-75 starting:opacity-0 motion-reduce:transition-none`}
+              disabled={doing.isOff}
               style={{ transitionDelay: `${i * RING_EACH_MS}ms` }}
               aria-keyshortcuts={i ? `${i + 1}` : 'F 1'}
               onPointerDown={() => void (isPressed.current = true)}

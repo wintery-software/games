@@ -39,9 +39,11 @@ import { NORTH_TURN } from './map'
 import { personGeometry } from './personModel'
 import { Outside } from './outside'
 import { HOME_FLOORS, Ride } from './ride'
-import { buildRoom, DOOR_H, WALL_WAYS } from './roomModel'
+import { Gate } from './gateModel'
+import { buildRoom, DOOR, DOOR_H, WALL_WAYS } from './roomModel'
 import { QUALITY_COLORS, type Quality } from './quality'
-import { entryOf, type Fixture, type RoomPlan, type Side } from './rooms'
+import { entryOf, FLOOR_Y, originOf, type Fixture, type RoomPlan, type Side } from './rooms'
+import { lookInto, sizeOfRoom, type Clear } from './roomView'
 import { harmAt, struckAt, type Fire } from './ruin'
 import type { Scar } from './scar'
 import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
@@ -61,8 +63,6 @@ const TUNED = weatTuning.values
 /** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts). */
 export const ZOOM_MIN = 0.85
 export const ZOOM_MAX = 2
-/** How much of the screen a room takes as one comes into it. */
-const ROOM_SHARE = 0.7
 /** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
 const ZOOM_K = 13
 const ZOOM_REST_S = 0.18
@@ -276,7 +276,7 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
   /** What there is something to do with now, by its id: of the room; or on the land the doors near, and the wreck at hand. */
   private things = new Map<string, Thing>()
   private wreckId: string | null = null
@@ -429,6 +429,15 @@ export class Stage {
   /** The land's ways in that lead somewhere: they are lit, and no others. */
   setEntrances(doors: readonly Door[]) {
     if (this.tones && this.land) this.entrances.set(this.land, doors, this.thingsMaterial, VEIL_LAYER)
+  }
+  /** Whether what faces so is seen from the front. */
+  isFaced = ({ nx, nz }: { nx: number; nz: number }) => nx * this.toCamera.x + nz * this.toCamera.z > 0
+  /** What opens in one of those ways in, by its place among them. */
+  frameOf = (door: number) => this.entrances.gates[door]?.frame ?? null
+  /** How far each door is open now, by its place among the ways in, or the room's own (0 to 1): the rest are shut. */
+  openDoors(open: ReadonlyMap<number | 'room', number>) {
+    this.entrances.gates.forEach((g, i) => g.open(open.get(i) ?? 0))
+    this.room?.door.open(open.get('room') ?? 0)
   }
   /** A cell changed: its square, and any other whose sides it opens or hides, are drawn again. */
   touch(x: number, z: number) {
@@ -592,7 +601,7 @@ export class Stage {
     this.fires.group.visible = this.water.visible = !room
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
     if (!room) return
-    const { inside, walls, lamps, mirrors: hung, baths: places, things: parts } = buildRoom(room.plan, room.slot)
+    const { inside, walls, lamps, mirrors: hung, baths: places, things: parts, door: frame } = buildRoom(room.plan, room.slot)
     const group = new T.Group()
     const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
     // (A wall not seen, being before what it is round, would leave its shadow behind.)
@@ -625,9 +634,10 @@ export class Stage {
     if (inside.panes.length) group.add(this.outside.mesh(inside.panes))
     const mirrors = hung.map((m) => new Mirror(m, this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), 'vColor.a', 'vColor.rgb')))
     const baths = places.map((p) => new BathModel(p, (g) => this.mesh(g)))
-    group.add(this.mesh(all), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
+    const door = new Gate(frame, { frame: DOOR, boards: DOOR }, (g) => this.mesh(g))
+    group.add(this.mesh(all), door.group, ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, lamps, mirrors, baths, panes, open }
+    this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, lamps, mirrors, baths, panes, open }
   }
   /** The wreck out on the land whose trunk is at hand (trunks.ts): the whole of it is outlined, its name is over the trunk; null: none. */
   setWreck(at: { trunk: Fixture; car: ParkedCar } | null) {
@@ -703,8 +713,9 @@ export class Stage {
     for (const [k, { mesh }] of this.things) mesh.visible = k === id
   }
   /** Those of a room's outer walls that are seen from there, and what hangs on them. */
-  private openTo({ walls }: NonNullable<Stage['room']>, toCamera: T.Vector3) {
+  private openTo({ walls, door, doorIn }: NonNullable<Stage['room']>, toCamera: T.Vector3) {
     for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * toCamera.x + WALL_WAYS[side][1] * toCamera.z > 0
+    door.group.visible = walls.find((w) => w.side === doorIn)!.mesh.visible
     for (const { hung } of this.things.values()) if (hung) hung.mesh.visible = walls.find((w) => w.side === hung.side)!.mesh.visible
   }
   /** The light in a room: its lamps', and what of the day comes in by its windows. */
@@ -988,11 +999,17 @@ export class Stage {
   zoomFor(h: number, share: number) {
     return (share * Math.min(this.css.w, this.css.h) * this.dpr) / this.scale / h / this.unitAt1
   }
-  /** The zoom at which a room takes most of the screen, whichever way it is turned. */
-  zoomOf({ w, d, h }: RoomPlan) {
-    const across = Math.hypot(w, d)
-    const [wide, high] = [this.target.width / this.unitAt1, this.target.height / this.unitAt1]
-    return Math.min((wide * ROOM_SHARE) / across, (high * ROOM_SHARE) / (across * Math.sin(RAISED) + h * Math.cos(RAISED)))
+  /** The zoom at which a room fills what is clear of the page, whichever way it is turned; in whole small pixels to a unit. */
+  zoomOf(plan: RoomPlan, { left, top, right, bottom }: Clear) {
+    const { w, h } = sizeOfRoom(plan, RAISED)
+    const unit = (Math.min((this.css.w - left - right) / w, (this.css.h - top - bottom) / h) * this.dpr) / this.scale
+    return Math.max(1, Math.floor(unit)) / this.unitAt1
+  }
+  /** Where to look, at the height of the player at `at`, for the room they are in to lie in what is clear of the page. */
+  lookInto({ plan, slot }: { plan: RoomPlan; slot: number }, at: Point, { left, top, right, bottom }: Clear) {
+    const { w, h } = this.css
+    const units = (px: number) => (px * this.dpr) / this.scale / this.unit
+    return lookInto(plan, { ...originOf(slot), y: FLOOR_Y }, at, this.right, this.up, { left: units(left - w / 2), right: units(w / 2 - right), bottom: units(bottom - h / 2), top: units(h / 2 - top) })
   }
   private approach(dt: number) {
     this.zoomRestS += dt
