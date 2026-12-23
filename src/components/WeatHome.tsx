@@ -124,7 +124,7 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
                 </li>
               ))}
             </ul>
-            <Facts stack={newStack(recipe.makes, Date.now(), recipe.n)} />
+            <Facts stack={newStack(recipe.makes, Date.now(), recipe.n)} className="sm:grid-cols-3 landscape-phone:grid-cols-3" />
           </div>
         )}
       </div>

@@ -8,8 +8,8 @@ import type { Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInf
 import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { carryOf, paceOf, type WearPlace, type Worn } from './clothes'
 import { doorAt, doorsOf, type Door } from './doors'
-import { effectOf, isLame, restOf } from './effectKinds'
-import { gearOf, gunAt, HAND_SLOTS, isBlade, kgOf, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
+import { EFFECT_KINDS, effectOf, isLame, restOf, type EffectKind } from './effectKinds'
+import { gearOf, gunAt, HAND_SLOTS, isBlade, kgOf, move, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
 import type { Gun } from './guns'
 import { MUZZLE_H } from './horde'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
@@ -30,7 +30,7 @@ import { wayIn } from './spot'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { tonesOf } from './model'
 import { canRun, rested, spend, strain, type Gait, type Stamina } from './stamina'
-import { CHEST_H, floorAt, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { weatTuning } from './tuning'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
@@ -107,6 +107,8 @@ const AFTER_R = 12
 /** So near one of them, one gets on so much more slowly. */
 const HELD_R = 0.75
 const HELD_K = 0.6
+/** So long in something solid, with no step getting out of it, they are put beside it (s). */
+const WEDGED_S = 0.3
 /** The name of what lies there, the nearest of it, is shown so near (m). */
 const DROP_NAME_R = 5
 /** What was lost in one fall lies no farther apart than this (m). */
@@ -231,6 +233,8 @@ export class Play {
   private cars = new Map<number, CarHere>()
   /** How fast the player is thrown. */
   private thrown = { x: 0, z: 0 }
+  /** For how long they have pressed on with something solid in them, and got nowhere (s). */
+  private wedgedS = 0
   private passedAt = -Infinity
   private hornAt = -Infinity
   /** The attack button is held; when the last swing was (ms), and until when one faces its way. */
@@ -774,6 +778,10 @@ export class Play {
     if (what.do === 'go') this.look = null
     this.link.send({ t: 'dev', ...what })
   }
+  /** Under these and no others, those new for so long (s). */
+  setEffects(kinds: readonly EffectKind[], s: number) {
+    for (const effect of EFFECT_KINDS) if (kinds.includes(effect) !== effect in this.own.effects) this.ask({ do: 'effect', effect, s: kinds.includes(effect) ? s : null })
+  }
   setTireless(isTireless: boolean) {
     this.ask({ do: 'be', ...this.being, isTireless })
     if (isTireless) this.hears.stamina((this.stamina = rested()))
@@ -794,6 +802,7 @@ export class Play {
       weather: this.tried ?? this.weather?.kind ?? null,
       isWeatherTried: !!this.tried,
       look: this.look,
+      effects: Object.keys(this.own.effects),
       ...this.being,
       ...this.stage.load,
     }
@@ -894,8 +903,14 @@ export class Play {
     this.link.send({ t: 'use', slot })
     this.sound(gearOf(kind).is === 'food' ? 'eat' : 'treat', this.me.x, this.me.y, this.me.z)
   }
+  /** Moved here at once, as the server will. */
   moveGear(from: number, to: number) {
     this.link.send({ t: 'move', from, to })
+    const pack = structuredClone(this.own.pack)
+    move(pack, from, to)
+    this.own = { ...this.own, pack }
+    if (this.me?.model) this.stage.hold(this.me.model, this.inHand)
+    this.hears.shown({ own: this.own })
   }
   discard(slot: number) {
     this.link.send({ t: 'discard', slot })
@@ -1393,6 +1408,9 @@ export class Play {
       const steps = Math.max(1, Math.ceil((dt / 0.02) * this.being.speed))
       for (let i = 0; i < steps; i++) walk(me, dx, dz, this.isJump && i === 0, this.isAutoJump, dt / steps, this.grid, boxes, rules)
       this.shoved(dt, boxes)
+      const isWedged = isMoving && Math.hypot(me.x - was.x, me.z - was.z) < WALK_V * dt * 0.1 && isBlockedAt(this.grid, boxes, me.x, me.y + 0.02, me.z)
+      this.wedgedS = isWedged ? this.wedgedS + dt : 0
+      if (this.wedgedS > WEDGED_S) Object.assign(me, freeNear(this.grid, boxes, me)), (this.wedgedS = 0)
       if (now < this.facedUntil) this.errand = null
       else if (isMoving && !on) me.facing = turnTo(me.facing, Math.atan2(dx, dz), 1 - Math.exp(-dt * 16))
       else if (isMoving) me.facing = Math.atan2(dx, dz)
@@ -1740,7 +1758,7 @@ export class Play {
 
 /** The land as it is played on. */
 const landed = () => fetch(LAND_URL).then(landFrom).then((land) => (RULES.isBuildable ? land : withAidStation(bareLand(land))))
-export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, worn: {}, flat: null }
+export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, worn: {}, flat: null }
 
 /** How `id` fell, after their name; `me`: the player at this page. */
 export function causeText({ what, by, kind, effect }: Cause, id: string, me?: string) {

@@ -164,7 +164,12 @@ export class Grid {
     for (const car of this.carsNear(x0, z0, x1, z1)) {
       if (y1 - e <= car.y || y0 + e >= car.y + car.size.h) continue
       const [n, m] = [Math.ceil((x1 - x0) / LOOK_EVERY), Math.ceil((z1 - z0) / LOOK_EVERY)]
-      for (let i = 0; i <= n; i++) for (let k = 0; k <= m; k++) if (y0 + e < car.y + highOver(car, x0 + e + ((x1 - x0 - 2 * e) * i) / (n || 1), z0 + e + ((z1 - z0 - 2 * e) * k) / (m || 1))) return true
+      for (let i = 0; i <= n; i++)
+        for (let k = 0; k <= m; k++) {
+          // (0: it is not over that place. Whoever stands lower than its wheels, beside its kerb, is not in it.)
+          const h = highOver(car, x0 + e + ((x1 - x0 - 2 * e) * i) / (n || 1), z0 + e + ((z1 - z0 - 2 * e) * k) / (m || 1))
+          if (h && y0 + e < car.y + h) return true
+        }
     }
     return false
   }

@@ -67,6 +67,19 @@ export function floorAt(grid: Grid, boxes: Boxes, x: number, z: number, from: nu
   return { y, on }
 }
 
+/** How far off room is looked for, for someone in what is solid (m). */
+const FREE_R = 1.5
+/** For someone in what is solid, whom no step gets out: the nearest place with room for them, up a step at the most; null: none so near. */
+export function freeNear(grid: Grid, boxes: Boxes, { x, y, z }: { x: number; y: number; z: number }) {
+  for (let r = 0.05; r <= FREE_R; r += 0.05)
+    for (let k = 0; k < 16; k++) {
+      const [nx, nz] = [x + Math.sin((k * Math.PI) / 8) * r, z + Math.cos((k * Math.PI) / 8) * r]
+      const ny = Math.max(y, floorAt(grid, boxes, nx, nz, y + STRIDE_UP, PLAYER_R).y)
+      if (!isBlockedAt(grid, boxes, nx, ny, nz)) return { x: nx, y: ny, z: nz }
+    }
+  return null
+}
+
 /** Moves a player on: (dx, dz) is the way they press (a length of 1 at most); `isAuto`: a step up is climbed with no jump asked for. */
 export function walk(w: Walker, dx: number, dz: number, isJump: boolean, isAuto: boolean, dt: number, grid: Grid, boxes: Boxes, rules: { gravity: number; speed: number }) {
   const isWet = isWetAt(w.y)
