@@ -177,7 +177,7 @@ const camera: Script = function* (t) {
     for (const [cap, way] of [['Q', 1], ['E', -1]] as const) {
       t.show({ held: [cap] })
       t.turnKeys = way
-      yield 0.7
+      yield 0.4 // no further: past it a building stands before the player
       t.turnKeys = 0
       t.show({ held: [] })
       yield 0.35
