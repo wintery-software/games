@@ -10,7 +10,7 @@ import { keepNoFocus } from '@/components/weatPlace'
 import type { Mate } from '@/weat/net'
 import type { Listed, Play } from '@/weat/play'
 import { healthMost } from '@/weat/stats'
-import { BAR, BODY, CONTROL, GROUND, NOTE, SMALL } from '@/weat/style'
+import { BAR, BODY, CONTROL, CORNER, GROUND, LABEL, NOTE, SMALL } from '@/weat/style'
 import { TEAM_MAX, type TeamNow } from '@/weat/teams'
 
 // The player's team in Weat (weat/teams.ts), in the corner at the top left: under how many are in the world, one plate
@@ -32,7 +32,7 @@ export function Online({ play, id, count, team, people, isOpen, onOpenChange }: 
         aria-label={`在线人数 ${count}`}
         aria-keyshortcuts="T"
         onMouseDown={keepNoFocus}
-        className={cn(GROUND, "relative !h-6 !min-w-0 gap-1 !rounded-lg !px-2 text-[13px] font-medium tabular-nums before:absolute before:-inset-2.5 before:content-['']")}
+        className={cn(LABEL, CORNER, "relative !h-6 !min-w-0 gap-1 !rounded-lg !border-0 !px-2 before:absolute before:-inset-2.5 before:content-[''] landscape-phone:!h-5 landscape-phone:!px-1.5")}
       >
         <HugeiconsIcon icon={UserMultipleIcon} className="size-3.5" />
         {count}
