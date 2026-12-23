@@ -109,7 +109,7 @@ export class Grid {
       if ((cells[i] & 63) !== CAR) continue
       const column = Math.floor(i / HEIGHT)
       const turn = headingOf(cells[i])
-      cars.push({ x: x + (column >> 4) + 0.5, y: (i % HEIGHT) - sinkOf(cells[i], (down) => cells[i - down]), z: z + (column & 15) + 0.5, sin: Math.sin(turn), cos: Math.cos(turn), size: sizeOf(lookOf(cells[i])) })
+      cars.push({ x: x + (column >> 4) + 0.5, y: (i % HEIGHT) - sinkOf(cells[i], (down) => cells[i - down]), z: z + (column & 15) + 0.5, sin: Math.sin(turn), cos: Math.cos(turn), size: sizeOf(lookOf(cells[i])), look: lookOf(cells[i]) })
     }
     return cars
   }
