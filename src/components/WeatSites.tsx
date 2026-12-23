@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
@@ -16,6 +16,8 @@ import { BAR, CONTROL, GROUND, PANEL_SMALL } from '@/weat/style'
 // the world goes on; and the doctor's bill at the aid station.
 
 const SECOND_MS = 1000
+/** What came of a search is told for so long (ms). */
+const TOLD_MS = 4000
 
 /** How far a search is; over, it asks for what is in the box. */
 function Searching({ s, onDone }: { s: number; onDone: () => void }) {
@@ -42,9 +44,18 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
   const begun = useRef(0)
   const last = useRef(now)
   if (last.current !== now) (last.current = now), begun.current++
+  const [told, setTold] = useState<SearchShown>()
+  useEffect(() => {
+    if (!now || now.is === 'begun') return
+    const timer = setTimeout(() => setTold(now), TOLD_MS)
+    return () => clearTimeout(timer)
+  }, [now])
   if (!now) return null
   return (
-    <GlassCard className={cn(CONTROL, GROUND, 'flex w-48 flex-col gap-1 !p-3 text-[15px] leading-5')} aria-live="polite">
+    <GlassCard
+      className={cn(CONTROL, GROUND, 'flex flex-col gap-1 !p-3 text-[15px] leading-5 transition-[opacity,visibility] duration-500 ease-out', now.is === 'begun' ? 'w-48' : 'w-fit max-w-56', told === now && 'invisible opacity-0')}
+      aria-live="polite"
+    >
       {now?.is === 'begun' && <Searching key={begun.current} s={now.s} onDone={() => ask({ isDone: true })} />}
       {now?.is === 'stopped' && <span className="text-destructive">搜索中断</span>}
       {(now?.is === 'empty' || (now?.is === 'found' && !now.got.length && !now.coins && !now.isLeft)) && <span className="text-muted-foreground">空</span>}

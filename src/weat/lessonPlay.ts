@@ -2,8 +2,11 @@
 // it over and over by a script (lessons.ts). No server, no sound: what each step does is made up here, as it looks in
 // the game. What is pressed for it is shown over the picture by the page (components/WeatLessons.tsx).
 
-import { stepOn } from './gait'
+import { unharmed, SEAT } from './carHarm'
+import { inCar, partPlace, sizeOf, type CarInfo } from './cars'
 import type { Channel } from './chat'
+import { drive, DRIVE_ZOOM, stickWheel, type Driven, type Wheel } from './driving'
+import { stepOn } from './gait'
 import { gearOf, newStack, type GearKind, type Pack, PACK_SLOTS, type Stack, weaponAt } from './gear'
 import { Grid, HEIGHT } from './grid'
 import { MUZZLE_H } from './horde'
@@ -15,7 +18,7 @@ import { FIRST_WAY } from './turning'
 import { FLOOR_Y, originOf } from './rooms'
 import { HOME } from './rooms/home'
 import { solidsOf } from './solids'
-import { type PersonModel, Stage, type ZombieModel } from './stage'
+import { type CarModel, type PersonModel, Stage, type ZombieModel } from './stage'
 import { GRAVITY, JUMP_V, RUN_K, WALK_V } from './walk'
 import { zombieOf } from './zombies'
 
@@ -36,11 +39,14 @@ const PUSH_K = 10
 const AFTER_R = 5
 const SHOT_L = 7
 const FRAME_S_MAX = 0.05
+/** Beside a car one stands so far from its side (m); the camera comes after it so soon (1/s). */
+const BESIDE = 0.5
+const FOLLOW_K = 6
 
 export type Way = readonly [right: number, up: number]
 /** A place of the picture: by the name of what is there (`data-place`), or a point of the world. */
 export type Spot = string | { x: number; y: number; z: number }
-export type Control = 'jump' | 'attack' | 'bag' | 'chat'
+export type Control = 'jump' | 'attack' | 'bag' | 'chat' | 'brake' | 'getOut'
 
 /** What the page shows over the picture. */
 export type LessonShown = {
@@ -61,8 +67,10 @@ export type LessonShown = {
   fillS: number | null
   /** The chat: the channel, what is written in its field (null: it is shut), and what has been said. */
   chat: { channel: Channel; text: string | null; said: string | null } | null
+  /** At the wheel: the screen has a car's buttons. */
+  isDriving: boolean
 }
-export const LESSON_REST: LessonShown = { held: [], stick: null, pressed: null, pack: [], hand: 0, panel: null, dragged: null, thing: null, fillS: null, chat: null }
+export const LESSON_REST: LessonShown = { held: [], stick: null, pressed: null, pack: [], hand: 0, panel: null, dragged: null, thing: null, fillS: null, chat: null, isDriving: false }
 
 /** What a lesson does, step by step: each step gives how long until the next (s); 0, the next frame. */
 export type Script = (t: LessonPlay) => Generator<number, void>
@@ -74,6 +82,9 @@ export type LessonPage = {
 }
 
 type Figure = { x: number; y: number; z: number; facing: number; stride: number; step: number }
+/** A car: how its wheel is held, by the keys, or the way the stick is pushed. */
+type Car = Driven & CarInfo & { model: CarModel; wheel: Wheel; way: Way | null; isIn: boolean }
+const NO_HANDS: Wheel = { gas: 0, steer: 0, isBraking: false }
 type Zombie = Figure & { model: ZombieModel; health: number; redS: number; deadS: number | null; push: { x: number; z: number }; t: number }
 
 const turnTo = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
@@ -93,6 +104,9 @@ export class LessonPlay {
   private isRunning = false
   private blowS: number | null = null
   private zombie: Zombie | null = null
+  private car: Car | null = null
+  /** How far from the middle the camera has gone after the car. */
+  private gone = { x: 0, z: 0 }
   private isIndoors = false
   private script: Script | null = null
   private steps: Generator<number, void> | null = null
@@ -130,7 +144,9 @@ export class LessonPlay {
   }
   private clear() {
     if (this.zombie) this.stage.remove(this.zombie.model)
-    this.zombie = this.to = this.blowS = null
+    if (this.car) this.stage.remove(this.car.model)
+    this.zombie = this.car = this.to = this.blowS = null
+    this.gone = { x: 0, z: 0 }
     this.model.userData.motion.stop()
     this.way = [0, 0]
     this.isRunning = false
@@ -193,6 +209,62 @@ export class LessonPlay {
     const o = originOf(0)
     this.to = { x: o.x + x, z: o.z + z }
     while (this.to) yield 0
+  }
+  /** A car no one is in stands so far from the picture's middle, along x and z, turned so. */
+  park(x: number, z: number, facing: number, look: number) {
+    const at = { x: this.home.x + x, z: this.home.z + z }
+    const car: Car = { id: 0, look, ...at, y: this.grid.floorUnder(at.x, at.z, HEIGHT), facing, tilt: 0, v: 0, steer: 0, harm: { ...unharmed(), driver: 'out' }, model: this.stage.car(look), wheel: NO_HANDS, way: null, isIn: false }
+    this.car = car
+    this.stage.harmCar(car.model, look, car.id, car.harm)
+    this.stage.putCar(car.model, car, false)
+  }
+  /** Beside its driver's door. */
+  private get door() {
+    return inCar(this.car!, SEAT.along, sizeOf(this.car!.look).w / 2 + BESIDE)
+  }
+  /** Walks up to the car: its name is over it. */
+  *goToCar() {
+    const { car, stage } = this
+    this.to = this.door
+    while (this.to) yield 0
+    this.me.facing = Math.atan2(car!.x - this.me.x, car!.z - this.me.z)
+    const { x, y, z, high } = partPlace(car!, 'seat')
+    this.show({ thing: { name: '汽车', ...stage.toPage(x, y + high * 0.7, z), top: stage.toPage(x, y + high + 0.15, z).y, doings: null } })
+  }
+  /** Into the car, or out of it. */
+  sit(isIn: boolean) {
+    const { car, me, stage } = this
+    car!.isIn = isIn
+    car!.harm = { ...car!.harm, driver: isIn ? 'player' : 'out', ...(isIn && { who: 'lesson' }) }
+    stage.harmCar(car!.model, car!.look, car!.id, car!.harm)
+    stage.setZoom(ZOOM * (isIn ? DRIVE_ZOOM : 1))
+    if (!isIn) Object.assign(me, this.door, { facing: car!.facing + Math.PI / 2 }), (this.model.userData.motion.yaw = me.facing)
+    this.show({ thing: null, isDriving: isIn })
+    this.point(null)
+  }
+  /** Drives on for so long (s): by keys held, or with the stick pushed some way of the picture. */
+  *drive(caps: string[], way: Way, s: number) {
+    const car = this.car!
+    const key = (cap: string) => (caps.includes(cap) ? 1 : 0)
+    if (this.isTouch) car.way = way
+    else car.wheel = { gas: key('W') - key('S'), steer: key('A') - key('D'), isBraking: false }
+    this.show({ held: caps, stick: way })
+    yield s
+    car.way = null
+    car.wheel = NO_HANDS
+    this.show({ held: [], stick: null })
+  }
+  /** Stops the car: the key, or the button, is held until it stands. */
+  *brake() {
+    if (this.isTouch) yield* this.move('brake', 0.3)
+    this.point(this.points, this.isTouch)
+    this.show({ held: ['空格'], pressed: this.isTouch ? 'brake' : null })
+    this.car!.wheel = { ...NO_HANDS, isBraking: true }
+    while (this.car!.v) yield 0
+    yield 0.2
+    this.car!.wheel = NO_HANDS
+    this.show({ held: [], pressed: null })
+    this.point(null)
   }
   /** Into the flat, at a place of it, turned to another. */
   indoors(x: number, z: number, toX: number, toZ: number) {
@@ -298,7 +370,7 @@ export class LessonPlay {
   /** A key pressed; by touch, a button of the screen, or (`spot`) something else on it, tapped. */
   *press(cap: string | string[], spot: string, does: () => void) {
     if (this.isTouch) yield* this.move(spot, 0.45)
-    const button = this.isTouch && (['jump', 'attack', 'bag', 'chat'] as string[]).includes(spot) ? (spot as Control) : null
+    const button = this.isTouch && (['jump', 'attack', 'bag', 'chat', 'getOut'] as string[]).includes(spot) ? (spot as Control) : null
     this.point(this.points, this.isTouch)
     this.show({ held: [cap].flat(), pressed: button })
     yield 0.12
@@ -381,8 +453,8 @@ export class LessonPlay {
 
   private frame(dt: number) {
     const { me, stage } = this
-    // (Nothing is done until there is ground to do it on.)
-    if (stage.isWhole && this.steps && (this.waitS -= dt) <= 0) {
+    // (Nothing is done until there is ground to do it on; a car under way goes on.)
+    if ((stage.isWhole || this.car?.isIn) && this.steps && (this.waitS -= dt) <= 0) {
       let step = this.steps.next()
       // (Its first step at once: no frame of the one between two rounds, out of doors.)
       if (step.done) this.again(), (step = this.steps.next())
@@ -408,13 +480,25 @@ export class LessonPlay {
     } else me.y = me.floor = this.floorAt(me)
     me.leap += ((me.y > me.floor ? 1 : 0) - me.leap) * (1 - Math.exp(-dt * LEAP_K))
     stepOn(me, Math.hypot(me.x - was.x, me.z - was.z), dt)
+    if (this.car?.isIn) this.moveCar(this.car, dt)
+    this.model.visible = !this.car?.isIn
     stage.hold(this.model, this.inHand?.kind ?? null)
     this.model.position.set(me.x, me.y, me.z)
     stage.move(this.model, { facing: me.facing, vx: dt ? (me.x - was.x) / dt : 0, vz: dt ? (me.z - was.z) / dt : 0, vy: me.vy, stride: me.stride, step: me.step, leap: me.leap }, dt)
     if (this.blowS !== null && (this.blowS -= dt) <= 0) (this.blowS = null), this.land()
     this.moveZombie(dt)
-    const look = this.isIndoors ? { x: originOf(0).x + LOOK_IN.x, z: originOf(0).z + LOOK_IN.z } : this.home
+    const look = this.isIndoors ? { x: originOf(0).x + LOOK_IN.x, z: originOf(0).z + LOOK_IN.z } : { x: this.home.x + this.gone.x, z: this.home.z + this.gone.z }
     stage.draw(look.x + this.aside.x, me.floor + CHEST_H, look.z + this.aside.z, 1, DAY, dt, this.turnKeys)
+  }
+  private moveCar(car: Car, dt: number) {
+    const by = car.way && this.across(car.way)
+    const wheel = by ? { ...stickWheel(car, by.x, by.z, Math.hypot(by.x, by.z)), isBraking: false } : car.wheel
+    if (dt) drive(car, car.look, wheel, 1, dt, this.grid, [])
+    this.stage.putCar(car.model, car, Math.abs(car.v) > 0.3 && (wheel.isBraking || wheel.gas * car.v < 0))
+    Object.assign(this.me, { x: car.x, y: car.y, z: car.z, floor: car.y })
+    const k = 1 - Math.exp(-dt * FOLLOW_K)
+    this.gone.x += (car.x - this.home.x - this.gone.x) * k
+    this.gone.z += (car.z - this.home.z - this.gone.z) * k
   }
   private moveZombie(dt: number) {
     const z = this.zombie
