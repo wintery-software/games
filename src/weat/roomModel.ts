@@ -17,6 +17,8 @@ export type RoomLook = {
   fixture: (b: Builder, f: Fixture, w: number, d: number) => void
   /** Anything more that lies or hangs in it, from the room's corner. */
   more?: (b: Builder, plan: RoomPlan) => void
+  /** What hangs on its outer walls, and is seen only with them: `at`, its middle along the wall (x or z, from the room's corner); drawn there from the floor up, into the room toward +z. */
+  hung?: readonly { side: Side; at: number; model: (b: Builder) => void }[]
   /** Where its lamps are, from the room's corner (at most LAMPS of stage.ts give their light). */
   lamps?: readonly [x: number, y: number, z: number][]
 }
@@ -49,6 +51,8 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
 
   from(inside, () => {
     inside.box(W + WALL_T * 2, 0.3, D + WALL_T * 2, look.trim, W / 2, -0.32, D / 2, 0, 0)
+    // (Under the boards, of their colour: nothing shows between two.)
+    inside.box(W, 0.012, D, look.floor, W / 2, -0.018, D / 2, 0, 0)
     if (look.laid === 'plain') inside.part('flat', look.floor, W / 2, 0, D / 2, W, 1, D, 0, 0, 0, 0, 0)
     else if (look.laid === 'boards')
       for (let z = 0; z < D; z += BOARD_W)
@@ -77,11 +81,15 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
       b.in(cx, 0, cz, TURN[({ north: 'south', south: 'north', east: 'west', west: 'east' } as const)[side]], () => {
         // (Turned so, its own x runs against the room's along the south and the west walls.)
         const flip = side === 'south' || side === 'west' ? -1 : 1
+        // (The north and the south walls go on round the corners.)
+        const over = isAcross ? WALL_T : 0
         const run = (a: number, z: number, y: number, h: number) => {
           if (z <= a) return
-          b.box(z - a, h, WALL_T, look.wall, flip * ((a + z) / 2 - long / 2), y, -WALL_T / 2, 0, 0)
+          const [p, q] = [a ? a : -over, z < long ? z : long + over]
+          b.box(q - p, h, WALL_T, look.wall, flip * ((p + q) / 2 - long / 2), y, -WALL_T / 2, 0, 0)
           if (!y) b.box(z - a, 0.1, 0.03, look.trim, flip * ((a + z) / 2 - long / 2), 0, 0.015, 0, 0)
         }
+        for (const { at, model } of look.hung?.filter((h) => h.side === side) ?? []) b.in(flip * (at - long / 2), 0, 0, 0, () => model(b))
         if (side !== door.side) return run(0, long, 0, H)
         run(0, door.at, 0, H)
         run(door.at + door.w, long, 0, H)
