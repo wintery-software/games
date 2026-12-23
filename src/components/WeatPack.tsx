@@ -9,7 +9,8 @@ import { clockText, Details, type FactRow } from '@/components/WeatDetails'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
-import { QUALITY_CELL, QUALITY_TEXT } from '@/components/weatQuality'
+import { GearName } from '@/components/WeatGearName'
+import { QUALITY_CELL } from '@/components/weatQuality'
 import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isSpoiled, type Stack, takesOf } from '@/weat/gear'
 import { freshness } from '@/weat/home'
 import type { Own } from '@/weat/net'
@@ -105,7 +106,7 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
   const now = useFoodClock(stack)
   const bar = stack && barOf(stack, now, isInFridge)
   return (
-    <Tip side={tipSide} isTapped={false} content={gear && <Details name={gear.name} tone={QUALITY_TEXT[stack!.q ?? 0]} facts={factsOf(stack!, now, isInFridge)} />}>
+    <Tip side={tipSide} isTapped={false} content={gear && <Details name={<GearName stack={stack!} />} facts={factsOf(stack!, now, isInFridge)} />}>
       <GlassButtonGroupItem data-place={place} data-has={stack ? '' : undefined} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', placeLook(isOn, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={onPick}>
         {!!stack?.q && <span className={cn('absolute inset-1 rounded-lg ring-[1.5px] ring-inset max-sm:inset-x-px', QUALITY_CELL[stack.q], isOn && 'bg-transparent')} />}
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isSpoiled(stack, now) && 'grayscale', drag?.from === place && 'opacity-30')} />}
@@ -352,7 +353,9 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
         {stack && gear && (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <GearName stack={stack} />
+              <span className={NAME}>
+                <GearName stack={stack} />
+              </span>
               <div className="ml-auto flex gap-2">
                 {on ? (
                   <GlassButton size="md" onClick={() => play.undress(on)}>
@@ -379,9 +382,6 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
     </>
   )
 }
-
-/** Its name, in its quality's colour. */
-export const GearName = ({ stack, name = gearIn(stack).name, className }: { stack: Pick<Stack, 'kind' | 'q'>; name?: string; className?: string }) => <span className={cn(NAME, QUALITY_TEXT[stack.q ?? 0], className)}>{name}</span>
 
 /** What a thing is good for, in numbers. */
 export function Facts({ stack, isInFridge, className = 'sm:grid-cols-4 landscape-phone:grid-cols-7' }: { stack: Stack; isInFridge?: boolean; className?: string }) {

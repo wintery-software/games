@@ -16,12 +16,12 @@ import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind } from './effectKinds'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
-import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, swingCost, TIRED_TIMES, USING_PACE, weaponAt, type GearKind } from './gear'
+import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, namePartsOf, swingCost, TIRED_TIMES, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { Bathing } from './bathing'
 import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import type { Gun } from './guns'
-import { QUALITY_COLORS, type Quality } from './quality'
+import { QUALITY_COLORS } from './quality'
 import { BOXES } from './loot'
 import { MUZZLE_H } from './horde'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
@@ -759,7 +759,7 @@ export class Play {
       this.stamina = { ...this.stamina, left: isOff ? left : Math.min(most, (left + this.stamina.left) / 2), most, isTired }
       this.hears.stamina(this.stamina)
     } else if (m.t === 'got') {
-      this.gain(m.coins ? `+${m.coins}` : `${gearIn({ kind: m.kind!, q: m.q }).name}${m.n! > 1 ? ` ×${m.n}` : ''}`, m.coins ? COINS : GOT, m.x, m.y + (m.coins ? 2.3 : 1.3), m.z, m.q)
+      this.gain(m.coins ? this.word(COINS, `+${m.coins}`) : this.gearWord(GOT, { kind: m.kind!, q: m.q, n: m.n! }), m.x, m.y + (m.coins ? 2.3 : 1.3), m.z)
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
       if (m.kind) this.me?.model?.userData.motion.pickUp()
     } else if (m.t === 'fuel') {
@@ -1460,9 +1460,7 @@ export class Play {
     model?.userData.motion.strike((at.x - from.x) / far, (at.z - from.z) / far, k)
   }
   /** So many of something to the player's good, up from there; in its quality's colour. */
-  private gain(text: string, className: string, x: number, y: number, z: number, q: Quality = 0) {
-    const word = this.word(className, text)
-    word.style.color = QUALITY_COLORS[q] ?? ''
+  private gain(word: HTMLElement, x: number, y: number, z: number) {
     this.losses.push({ x, y, z, s: 0, word })
   }
   private zombieHurt(n: Extract<News, { t: 'zombieHurt' }>) {
@@ -1479,7 +1477,7 @@ export class Play {
     this.stage.effects.gore(z.x, z.y + h * 0.55, z.z, n.damage)
     // (The player's own blows are counted. A swing through several jolts the ground once.)
     if (n.by === this.me?.id) {
-      this.gain(`${n.damage}`, BLOW, z.x + (Math.random() - 0.5) * 0.4, z.y + h + 0.35, z.z)
+      this.gain(this.word(BLOW, `${n.damage}`), z.x + (Math.random() - 0.5) * 0.4, z.y + h + 0.35, z.z)
       if (this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500)
       this.joltedFor = this.swungAt
     }
@@ -1503,9 +1501,8 @@ export class Play {
   }
   private addDrop(d: Drop) {
     if (this.drops.has(d.id)) return
-    const label = this.word(LABEL, `${d.kind === 'coins' ? '金币' : gearIn({ kind: d.kind, q: d.q }).name}${d.n > 1 ? ` ×${d.n}` : ''}`)
+    const label = d.kind === 'coins' ? this.word(LABEL, `金币${timesText(d.n)}`) : this.gearWord(LABEL, { kind: d.kind, q: d.q, n: d.n })
     label.style.visibility = 'hidden'
-    label.style.color = QUALITY_COLORS[d.q ?? 0] ?? ''
     const model = this.stage.lying(d.kind, d.q)
     model.position.set(d.x, d.y + 0.05, d.z)
     // What someone had on them, as they fall.
@@ -1730,6 +1727,19 @@ export class Play {
     e.className = `absolute top-0 left-0 whitespace-nowrap will-change-transform ${className}`
     e.textContent = text
     this.words.append(e)
+    return e
+  }
+  /** Some of a thing, named: its quality's word alone in the quality's colour. */
+  private gearWord(className: string, some: Pick<Stack, 'kind' | 'q' | 'n'>) {
+    const [quality, rest] = namePartsOf(some)
+    const e = this.word(className)
+    if (quality) {
+      const word = document.createElement('span')
+      word.style.color = QUALITY_COLORS[some.q ?? 0] ?? ''
+      word.textContent = quality
+      e.append(word)
+    }
+    e.append(`${rest}${timesText(some.n)}`)
     return e
   }
   private countPlayers = () => 1 + [...this.players.values()].filter((p) => !p.isFolk).length
@@ -2989,6 +2999,7 @@ const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-red-500 [pain
 const BUBBLE = `max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 text-[15px] leading-5 shadow-lg w-max`
 /** What a blow of the player's takes off one of them; what they gain by it; what they pick up. */
 const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-white [paint-order:stroke_fill] [-webkit-text-stroke:3px_#0f172a]'
+const timesText = (n: number) => (n > 1 ? ` ×${n}` : '')
 const COINS = 'text-[20px] font-bold leading-none tabular-nums text-amber-300 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#451a03]'
 const GOT = 'text-[15px] font-semibold leading-none text-white [paint-order:stroke_fill] [-webkit-text-stroke:4px_#0f172a]'
 const BAR = `h-1.5 w-11 overflow-hidden ${MARK} ${GROUND} p-px`
