@@ -11,6 +11,7 @@ from shapely.ops import unary_union
 
 from weat_fine import polygons
 from weat_block import park, run, strip
+from weat_costco import COSTCO
 
 STYLE = lambda wall: run(1, '-', wall) | dict(bay='-')
 
@@ -346,8 +347,10 @@ NEAR = dict(
     # What a roof that slopes is laid with.
     tiles={},
     models={941651813: highline, 1075452741: pavilion, 941651814: commons, 1075452749: plant, 997047340: structure4,
-        95542838: depot, 368341771: tower, 614129592: control, 353731031: shelter, 353731032: shelter, 353731034: shelter, 407637623: shelter, 407637624: shelter, 407637625: shelter},
+        95542838: depot, 368341771: tower, 614129592: control, 353731031: shelter, 353731032: shelter, 353731034: shelter, 407637623: shelter, 407637624: shelter, 407637625: shelter, **COSTCO['models']},
     # What lies on the ground, over what the map has.
-    ground=[*highline_ground()],
+    ground=[*highline_ground(), *COSTCO['ground']()],
+    # What is painted on that, and where nothing else is.
+    paint=COSTCO['paint'](), bare=COSTCO['bare'](),
     gone=(),
 )

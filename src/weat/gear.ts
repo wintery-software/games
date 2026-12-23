@@ -64,6 +64,9 @@ export type GearKind = keyof typeof GEAR
 export const gearOf = (kind: GearKind): Gear => GEAR[kind]
 export const isGear = (kind: unknown): kind is GearKind => typeof kind === 'string' && Object.hasOwn(GEAR, kind)
 export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
+/** What cuts, and sounds of it. (An axe is sharp too, but it chops: it is heard as what is heavy is.) */
+const BLADES: readonly GearKind[] = ['knife', 'kitchenKnife', 'machete', 'katana']
+export const isBlade = (kind: GearKind | null) => !!kind && BLADES.includes(kind)
 /** With nothing in hand, or no weapon. */
 export const FISTS: Weapon = weapon('拳头', 7, 1.1, 80, 0.5, Infinity, 0, 0.35, 1)
 

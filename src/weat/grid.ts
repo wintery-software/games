@@ -178,7 +178,15 @@ export class Grid {
       for (let i = 0; i <= n; i++) for (let k = 0; k <= m; k++) if (isIn(x0 + e + ((x1 - x0 - 2 * e) * i) / (n || 1), z0 + e + ((z1 - z0 - 2 * e) * k) / (m || 1))) return true
       return false
     }
-    for (const car of this.carsNear(x0, z0, x1, z1)) if (y1 - e > car.y && y0 + e < car.y + car.size.h && isAnyAt((x, z) => y0 + e < car.y + highOver(car, x, z))) return true
+    for (const car of this.carsNear(x0, z0, x1, z1)) {
+      if (y1 - e <= car.y || y0 + e >= car.y + car.size.h) continue
+      // (0: it is not over that place. Whoever stands lower than its wheels, beside its kerb, is not in it.)
+      const isIn = (x: number, z: number) => {
+        const h = highOver(car, x, z)
+        return h > 0 && y0 + e < car.y + h
+      }
+      if (isAnyAt(isIn)) return true
+    }
     for (const p of this.planesNear(x0, z0, x1, z1)) if (isAnyAt((x, z) => spansAt(p, x, z).some(([from, to]) => y1 - e > p.y + from && y0 + SOFT < p.y + to))) return true
     return false
   }

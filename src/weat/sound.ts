@@ -16,10 +16,10 @@ export const CUTS: Record<string, number[][]> = { ...sheet.clips, ...sheet.birds
 
 /** How a sound is played: how loud close by, how far off it is heard (units), how fast, and of which recordings: its own by name in the sheet, another's there (`of`), or a file. (`sheet`: when it is not the one all are in.) */
 type Way = { gain: number; heard: number; rate?: number; of?: string; file?: string; sheet?: string }
-const GROUNDS: Ground[] = ['plant', 'earth', 'sand', 'stone', 'wood', 'metal', 'glass', 'snow', 'water']
 const STUFFS: Stuff[] = ['plant', 'earth', 'sand', 'stone', 'wood', 'metal', 'glass']
-/** Some ground is loud underfoot. */
-const STEP_K: Partial<Record<Ground, number>> = { plant: 0.7, metal: 0.6, water: 0.8, snow: 0.9 }
+/** A step, walking: hardly more than what goes on round it, and on all ground about as loud to the ear (which hears a dull thud less than a crunch). */
+const STEP_GAIN: Record<Ground, number> = { stone: 0.115, asphalt: 0.145, wet: 0.052, plant: 0.043, dry: 0.065, earth: 0.14, gravel: 0.105, sand: 0.052, wood: 0.26, metal: 0.145, glass: 0.125, snow: 0.035, water: 0.065 }
+const GROUNDS = Object.keys(STEP_GAIN) as Ground[]
 const each = <K extends string, V extends string>(verb: V, of: K[], way: (k: K) => Way) => Object.fromEntries(of.map((k) => [`${verb}-${k}`, way(k)])) as Record<`${V}-${K}`, Way>
 
 /** Quiet, all of them. (The ear hears low calls less.) */
@@ -35,9 +35,11 @@ const HORNS: Record<Make, { short: Way; long: Way }> = {
 }
 
 export const WAYS: Record<Sound, Way> = {
-  ...each('step', GROUNDS, (g) => ({ gain: 0.15 * (STEP_K[g] ?? 1), heard: 14 })),
-  ...each('jump', GROUNDS, (g) => ({ gain: 0.24 * (STEP_K[g] ?? 1), heard: 14, rate: 1.12, of: `step-${g}` })),
-  ...each('land', GROUNDS, (g) => ({ gain: 0.55 * (STEP_K[g] ?? 1), heard: 18, rate: 0.78, of: `step-${g}` })),
+  ...each('step', GROUNDS, (g) => ({ gain: STEP_GAIN[g], heard: 8 })),
+  // (Running, a foot falls harder, and is off again sooner.)
+  ...each('run', GROUNDS, (g) => ({ gain: STEP_GAIN[g] * 1.7, heard: 14, rate: 1.1, of: `step-${g}` })),
+  ...each('jump', GROUNDS, (g) => ({ gain: STEP_GAIN[g] * 1.4, heard: 10, rate: 1.12, of: `step-${g}` })),
+  ...each('land', GROUNDS, (g) => ({ gain: STEP_GAIN[g] * 3, heard: 16, rate: 0.82, of: `step-${g}` })),
   ...each('hit', STUFFS, () => ({ gain: 0.32, heard: 14 })),
   ...each('break', STUFFS, () => ({ gain: 0.42, heard: 16 })),
   ...each('put', STUFFS, () => ({ gain: 0.38, heard: 14 })),
@@ -57,6 +59,8 @@ export const WAYS: Record<Sound, Way> = {
   start: { gain: 0.4, heard: 14 },
   swing: { gain: 0.16, heard: 12 },
   strike: { gain: 0.5, heard: 18 },
+  'swing-blade': { gain: 0.17, heard: 12 },
+  'strike-blade': { gain: 0.36, heard: 18 },
   slain: { gain: 0.5, heard: 20 },
   spit: { gain: 0.3, heard: 20 },
   burst: { gain: 0.6, heard: 34 },

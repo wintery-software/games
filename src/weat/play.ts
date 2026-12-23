@@ -9,7 +9,7 @@ import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { carryOf, paceOf, type WearPlace, type Worn } from './clothes'
 import { doorAt, doorsOf, type Door } from './doors'
 import { effectOf, isLame, restOf } from './effectKinds'
-import { gearOf, gunAt, HAND_SLOTS, kgOf, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
+import { gearOf, gunAt, HAND_SLOTS, isBlade, kgOf, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
 import type { Gun } from './guns'
 import { MUZZLE_H } from './horde'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
@@ -21,6 +21,7 @@ import { bareLand, LAND_URL, landFrom, type Land } from './land'
 import { LandMap, NORTH_TURN } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
+import { LOOKS } from './roomModel'
 import { entryOf, fixtureNear, FLOOR_Y, isLeaving, originOf, roomChunk, slotAt, type Fixture, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { unpackScar, type Scar } from './scar'
@@ -28,7 +29,7 @@ import { wayIn } from './spot'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { tonesOf } from './model'
 import { canRun, rested, spend, strain, type Gait, type Stamina } from './stamina'
-import { CHEST_H, floorAt, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { weatTuning } from './tuning'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
@@ -105,6 +106,8 @@ const AFTER_R = 12
 /** So near one of them, one gets on so much more slowly. */
 const HELD_R = 0.75
 const HELD_K = 0.6
+/** So long in something solid, with no step getting out of it, they are put beside it (s). */
+const WEDGED_S = 0.3
 /** The name of what lies there, the nearest of it, is shown so near (m). */
 const DROP_NAME_R = 5
 /** What was lost in one fall lies no farther apart than this (m). */
@@ -234,6 +237,8 @@ export class Play {
   private cars = new Map<number, CarHere>()
   /** How fast the player is thrown. */
   private thrown = { x: 0, z: 0 }
+  /** For how long they have pressed on with something solid in them, and got nowhere (s). */
+  private wedgedS = 0
   private passedAt = -Infinity
   /** The horn heard last: whose, when, and how loud it was. */
   private horn = { id: -1, at: -Infinity, k: 1 }
@@ -622,7 +627,7 @@ export class Play {
   }
   private roomSquare(c: number) {
     const [x, z] = cornerOf(c)
-    return this.room && x >= ROOMS_X && slotAt(x, z) === this.room.slot ? roomChunk(this.room.plan, this.room.slot, c) : null
+    return this.room && x >= ROOMS_X && slotAt(x, z) === this.room.slot ? roomChunk(this.room.plan, this.room.slot, c, LOOKS[this.room.plan.look].laid === 'boards' ? cellOf('wood') : undefined) : null
   }
   private setNear(near: Fixture | null) {
     if (this.near === near) return
@@ -710,7 +715,9 @@ export class Play {
     this.stage.effects.gore(z.x, z.y + h * 0.55, z.z, n.damage)
     // (The player's own blows are counted.)
     if (n.by === this.me?.id) this.gain(`${n.damage}`, BLOW, z.x + (Math.random() - 0.5) * 0.4, z.y + h + 0.35, z.z), this.stage.jolt(0.1 + n.damage / 500)
-    this.sound('strike', z.x, z.y, z.z, Math.min(1, 0.55 + n.damage / 90))
+    const held: GearKind | null = n.by === this.me?.id ? this.inHand : n.by ? (this.players.get(n.by)?.model.userData.held ?? null) : null
+    if (isBlade(held)) this.sound('strike-blade', z.x, z.y, z.z)
+    else this.sound('strike', z.x, z.y, z.z, Math.min(1, 0.55 + n.damage / 90))
   }
   private addZombie(z: ZombieInfoNow) {
     if (this.zombies.has(z.id)) return
@@ -1238,7 +1245,8 @@ export class Play {
   private swept(p: { x: number; y: number; z: number; swing?: Swing | null }, held: GearKind | null, facing: number): Swing {
     const w = weaponAt([held && { kind: held, n: 1 }], 0)
     this.stage.effects.sweep(p.x, p.y + 0.95, p.z, facing, w.reach, (w.arcDeg * Math.PI) / 180)
-    this.sound('swing', p.x, p.y, p.z, Math.min(1, 0.5 + w.kg / 4))
+    if (isBlade(held)) this.sound('swing-blade', p.x, p.y, p.z)
+    else this.sound('swing', p.x, p.y, p.z, Math.min(1, 0.5 + w.kg / 4))
     const swing = { age: 0, s: Math.min(SWING_S, w.everyS), isWide: w.isSharp || w.most > 1 }
     if ('swing' in p) p.swing = swing
     return swing
@@ -1405,6 +1413,9 @@ export class Play {
       const steps = Math.max(1, Math.ceil((dt / 0.02) * this.being.speed))
       for (let i = 0; i < steps; i++) walk(me, dx, dz, this.isJump && i === 0, this.isAutoJump, dt / steps, this.grid, boxes, rules)
       this.shoved(dt, boxes)
+      const isWedged = isMoving && Math.hypot(me.x - was.x, me.z - was.z) < WALK_V * dt * 0.1 && isBlockedAt(this.grid, boxes, me.x, me.y + 0.02, me.z)
+      this.wedgedS = isWedged ? this.wedgedS + dt : 0
+      if (this.wedgedS > WEDGED_S) Object.assign(me, freeNear(this.grid, boxes, me)), (this.wedgedS = 0)
       if (now < this.facedUntil) this.errand = null
       else if (isMoving && !on) me.facing = turnTo(me.facing, Math.atan2(dx, dz), 1 - Math.exp(-dt * 16))
       else if (isMoving) me.facing = Math.atan2(dx, dz)
@@ -1421,8 +1432,10 @@ export class Play {
     // (Against a wall, no one runs.)
     this.tire(!isMoving || went <= WALK_V * dt * 0.1 ? 'stand' : isRunning ? 'run' : 'walk', dt)
     const white = this.stage.sky.white.value
+    const { rain, snow, storm, wind } = this.stage.sky.now
+    const air = this.room ? { day: INDOOR_DAY, rain: 0, snow: 0, storm: 0, white: 0, windV: 0 } : { day: dayAt(this.now), rain, snow, storm, white, windV: wind.length() }
     // (Against a wall, the feet are still.)
-    if (!isStill) this.ears.walked(me, went > WALK_V * dt * 0.1, !me.isGrounded, me.vy, this.grid, white)
+    if (!isStill) this.ears.walked(me, went > WALK_V * dt * 0.1 ? went / dt : 0, !me.isGrounded, me.vy, this.grid, air.white, air.rain)
 
     // (Where they land is told at once: a fall ends there.)
     const isLanded = this.wasUp && me.isGrounded
@@ -1459,7 +1472,7 @@ export class Play {
       p.leap = toward(p.leap ?? 0, isUp ? 1 : 0, 1 - Math.exp(-dt * LEAP_K))
       this.stage.stride(p.model, p.stride, p.step, p.leap)
       p.swing = this.swinging(p.model, p.swing, dt)
-      if (!p.isDown) this.ears.walked(p, p.isMoving, isUp, (p.y - fromY) / dt, this.grid, white)
+      if (!p.isDown) this.ears.walked(p, p.isMoving ? Math.hypot(p.x - fromX, p.z - fromZ) / dt : 0, isUp, (p.y - fromY) / dt, this.grid, air.white, air.rain)
       p.redS = Math.max(0, p.redS - dt)
       this.stage.redden(p.model, p.redS > 0)
       p.model.visible = !p.isDown
@@ -1531,10 +1544,9 @@ export class Play {
     const point = this.press ?? this.hover
     if (this.tapped && now > this.tapped.until && !this.errand) this.tapped = null
     this.stage.frame(isStill || !RULES.isBuildable ? null : point ? this.framed(point, this.press?.hand ?? this.hand) : this.tapped && { ...this.tapped.frame, cell: undefined })
-    const { rain, snow, storm, wind } = this.stage.sky.now
     const day = dayAt(this.now)
     const machines = [...this.tablets.values()].flatMap((t) => t.machine ?? [])
-    this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), this.room ? { day: INDOOR_DAY, rain: 0, snow: 0, storm: 0, white: 0, windV: 0 } : { day, rain, snow, storm, white, windV: wind.length() })
+    this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), air)
 
     // The camera follows them, evenly.
     const eye = 1 - Math.exp(-dt * weatTuning.values.follow)
