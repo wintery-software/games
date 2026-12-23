@@ -862,8 +862,7 @@ describe('what is heard', () => {
     expect(waterNear(grid, { x: 19, y: 8, z: 10 })).toBeGreaterThan(0.7)
     const { sounds, arounds, ears } = heard()
     const now = (over: Partial<typeof air>, machines: Parameters<Ears['turn']>[3] = []) => (ears.turn(1, at, grid, machines, [], { ...air, ...over }), arounds.at(-1)!)
-    expect(now({})).toMatchObject({ birds: 1, crickets: 0, rain: 0, wheels: 0 })
-    expect(now({ day: 0 })).toMatchObject({ birds: 0, crickets: 1 })
+    expect(now({})).toMatchObject({ crickets: 0, rain: 0, wheels: 0 })
     expect(now({ rain: 1 })).toMatchObject({ birds: 0, crickets: 0, rain: 1 })
     const walker = { x: 12, y: 8, z: 10, far: 0, goingS: 0.2, pieces: [[0, 0, 0, cellOf('leg')], [1, 0, 0, cellOf('wheel')]] as Piece[] }
     expect(now({}, [walker]).wheels).toBeGreaterThan(0.8)
@@ -872,6 +871,28 @@ describe('what is heard', () => {
     expect(sounds).toEqual(['leg'])
     walker.goingS = 0
     expect(now({}, [walker]).wheels).toBe(0)
+  })
+  test('birds, crickets and wind come now and then; the rain goes on', () => {
+    const at = { x: 10, y: 8, z: 10 }
+    /** An hour of it, a second at a time. */
+    const hour = (over: Partial<typeof air>) => {
+      const { arounds, ears } = heard()
+      for (let s = 0; s < 3600; s++) ears.turn(1, at, new Grid(), [], [], { ...air, ...over })
+      return (of: keyof Around) => arounds.map((a) => a[of] > 0)
+    }
+    /** How long each stretch of it is, heard or not (s), but the first and the last. */
+    const stretches = (is: boolean[], isHeard: boolean) => is.map((v) => (v ? '1' : '0')).join('').match(/1+|0+/g)!.slice(1, -1).filter((s) => (s[0] === '1') === isHeard).map((s) => s.length)
+    const [day, night, wet] = [hour({}), hour({ day: 0 }), hour({ rain: 1, storm: 1 })]
+    for (const is of [day('birds'), night('crickets'), day('wind'), wet('wind')]) {
+      const [on, off] = [stretches(is, true), stretches(is, false)]
+      expect(on.length).toBeGreaterThan(15)
+      expect(Math.max(...on)).toBeLessThanOrEqual(15)
+      expect(Math.min(...off)).toBeGreaterThanOrEqual(59)
+    }
+    expect(day('crickets')).not.toContain(true)
+    expect(night('birds')).not.toContain(true)
+    expect(wet('birds')).not.toContain(true)
+    expect(wet('rain')).not.toContain(false)
   })
 })
 
