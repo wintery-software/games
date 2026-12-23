@@ -79,7 +79,7 @@ export type News =
   /** A car comes along a road; is gone, far from all; sounds its horn; runs into someone or something here, so fast. */
   | { t: 'car'; car: CarInfo }
   | { t: 'carGone'; id: number }
-  | { t: 'honk'; id: number }
+  | { t: 'honk'; id: number; isLong: boolean }
   | { t: 'ram'; x: number; y: number; z: number; v: number }
   /** A player is thrown, this fast. */
   | { t: 'thrown'; id: string; x: number; z: number }

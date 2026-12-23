@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 import { expect, test } from 'vitest'
 
 import { chunkOf, Grid, HEIGHT, inChunk, SIZE } from '@/weat/grid'
@@ -10,7 +11,8 @@ import { headingOf, heightOf, hitsOf, isPlane, isPlant, kindOf } from '@/weat/ki
 import { LAND_URL, readLand } from '@/weat/land'
 import LANES from '@/weat/lanes.json'
 import { Builder, buildCell } from '@/weat/model'
-import { overOf, parkPlanes, PARKED, planeOf, PLANES, type PlaneKind } from '@/weat/planes'
+import { overOf, parkPlanes } from '@/weat/parkPlanes'
+import { PARKED, planeOf, PLANES, spansOver, type PlaneKind } from '@/weat/planes'
 import { floorAt, isBlockedAt } from '@/weat/walk'
 
 const bare = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
@@ -122,5 +124,32 @@ test('each is drawn as large as it is, and whole on the ground', () => {
     const all = g.attributes.position.array as Float32Array
     expect(all.every(Number.isFinite)).toBe(true)
     expect(all.length / 9).toBeLessThan(2600)
+  }
+})
+
+test('each is in the way just where it is drawn, as high as anyone reaches', () => {
+  const around = [[0, 0], ...[0.08, 0.16].flatMap((d) => [[d, 0], [-d, 0], [0, d], [0, -d]])]
+  for (const kind of Object.keys(PLANES) as PlaneKind[]) {
+    const p = PARKED.find((q) => q.kind === kind)!
+    const { cell } = cells.find(({ x, z, cell }) => kindOf(cell) === 'plane' && x === Math.floor(p.x) && z === Math.floor(p.z))!
+    const b = new Builder()
+    buildCell(b, cell & 0x7ff, -0.5, 0, -0.5)
+    const mesh = new Mesh(b.geometry(), new MeshBasicMaterial({ side: DoubleSide }))
+    const { l, span } = PLANES[kind]
+    let [n, unmet, undrawn] = [0, 0, 0]
+    for (let x = -span / 2 + 0.05; x < span / 2; x += 0.31)
+      for (let z = -l / 2 + 0.05; z < l / 2; z += 0.31) {
+        // What is drawn over the place, and what is in the way there.
+        const drawn = new Raycaster(new Vector3(x, -1, z), new Vector3(0, 1, 0), 0, 3.2).intersectObject(mesh).map((h) => h.point.y)
+        const spans = around.map(([dx, dz]) => spansOver(kind, z + dz, x + dx))
+        if (!drawn.length && !spans[0].some(([from]) => from < 2)) continue
+        n++
+        if (drawn.some((y) => !spans.some((all) => all.some(([from, to]) => y > from - 0.12 && y < to + 0.12)))) unmet++
+        if (spans[0].some(([from]) => from < 2) && !around.some(([dx, dz]) => new Raycaster(new Vector3(x + dx, -1, z + dz), new Vector3(0, 1, 0), 0, 3.2).intersectObject(mesh).length)) undrawn++
+      }
+    // (But for a blade of a propeller, and what is thinner than a hand.)
+    expect(n, kind).toBeGreaterThan(80)
+    expect(unmet / n, `${kind}: drawn, and not in the way`).toBeLessThan(0.02)
+    expect(undrawn / n, `${kind}: in the way, and not drawn`).toBeLessThan(0.02)
   }
 })

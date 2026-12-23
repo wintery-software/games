@@ -5,6 +5,7 @@
 // Ylmir (OpenGameArt, CC0), 26 s of it, its end laid over its start, softened.
 
 import { audio, onAudio } from '@/components/audio'
+import { MAKES, type Make } from './cars'
 import type { Around, Bird, Ground, Sound, Stuff } from './hear'
 import sheet from './sounds.json'
 
@@ -23,6 +24,15 @@ const each = <K extends string, V extends string>(verb: V, of: K[], way: (k: K) 
 
 /** Quiet, all of them. (The ear hears low calls less.) */
 const BIRD_GAIN: Record<Bird, number> = { crow: 0.1, pigeon: 0.18, 'collared-dove': 0.15, 'mourning-dove': 0.15, finch: 0.08, sparrow: 0.07, jay: 0.07, chaffinch: 0.08, 'horned-owl': 0.22, 'screech-owl': 0.14 }
+
+/** A car's horn by where it was made, pressed for a moment and held. (One recording for all until each has its own.) */
+const HORN: Way = { file: 'weat/car-horn.mp3', gain: 0.22, heard: 44 }
+const HORNS: Record<Make, { short: Way; long: Way }> = {
+  japanese: { short: HORN, long: HORN },
+  american: { short: { ...HORN, rate: 0.86 }, long: { ...HORN, rate: 0.86 } },
+  german: { short: { ...HORN, rate: 0.93 }, long: { ...HORN, rate: 0.93 } },
+  korean: { short: { ...HORN, rate: 1.06 }, long: { ...HORN, rate: 1.06 } },
+}
 
 export const WAYS: Record<Sound, Way> = {
   ...each('step', GROUNDS, (g) => ({ gain: STEP_GAIN[g], heard: 8 })),
@@ -67,7 +77,8 @@ export const WAYS: Record<Sound, Way> = {
   'gun-huntingRifle': { file: 'weat/gun-huntingRifle.mp3', gain: 0.65, heard: 80 },
   // (The cars': quiet, and one in some while at the most (play.ts).)
   car: { file: 'weat/car-pass.mp3', gain: 0.3, heard: 34 },
-  horn: { file: 'weat/car-horn.mp3', gain: 0.22, heard: 44 },
+  ...each('horn', [...MAKES], (m) => HORNS[m].short),
+  ...(Object.fromEntries(MAKES.map((m) => [`horn-${m}-long`, HORNS[m].long])) as Record<`horn-${Make}-long`, Way>),
   ram: { file: 'anycube/impact.mp3', gain: 0.5, heard: 30, rate: 0.75 },
   ...each('bird', Object.keys(BIRD_GAIN) as Bird[], (b) => ({ gain: BIRD_GAIN[b], heard: 40, sheet: BIRD_SHEET })),
 }
