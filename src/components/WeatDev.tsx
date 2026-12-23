@@ -31,7 +31,8 @@ type State = NonNullable<ReturnType<Play['state']>>
 const DAY_MINUTES = 24 * 60
 const clockText = (minutes: number) => [Math.floor(minutes / 60), minutes % 60].map((n) => String(n).padStart(2, '0')).join(':')
 
-export default function WeatDev({ play }: { play: Play }) {
+/** `onRefused`: shows what a new player is told who does not say where they are. */
+export default function WeatDev({ play, onRefused }: { play: Play; onRefused: () => void }) {
   const [state, setState] = useState<State | null>(() => play.state())
   const read = () => setState(play.state())
   useEffect(() => {
@@ -94,6 +95,9 @@ export default function WeatDev({ play }: { play: Play }) {
       </section>
       <Separator />
       <MapSection {...{ play, state, act }} />
+      <Button variant="secondary" size="sm" className="self-start" onClick={onRefused}>
+        预览拒绝定位的提示
+      </Button>
       <Separator />
       <section className="flex flex-col gap-3">
         <h2 className="font-medium">角色</h2>
