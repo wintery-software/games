@@ -454,7 +454,7 @@ const FIXTURES: Record<string, Make> = {
     potted(b, 0.1, 1.28, WALLED_BACK + 0.18, 0.3, 0.2, WHITE, 10)
   },
   shower: (b, w) => {
-    // A bath with a shower over it: its curtain drawn to one end of the rail.
+    // A bath with a shower over it. (Its curtain and its water: bathModel.ts.)
     const [long, deep] = [w - 0.06, 0.8]
     const z = BACK + deep / 2
     const rim = 0.56
@@ -473,8 +473,6 @@ const FIXTURES: Record<string, Make> = {
     for (const x of [-long / 2 + 0.03, pipe]) b.beam([x, 1.9, back], [x, 1.9, z + 0.36], 0.035, STEEL)
     b.beam([-long / 2 + 0.03, 1.9, z + 0.36], [pipe, 1.9, z + 0.36], 0.035, STEEL)
     put(b, 0.04, 1.36, 0.04, STEEL, -long / 2 + 0.03, rim, z + 0.36)
-    for (let i = 0; i < 6; i++) put(b, 0.1, 1.5, i % 2 ? 0.05 : 0.09, i % 2 ? '#cfd6cc' : '#dfe3d8', -long / 2 + 0.1 + i * 0.09, 0.38, z + 0.36 + (i % 2 ? 0.03 : 0))
-    for (const y of [0.62]) for (let i = 0; i < 6; i++) put(b, 0.1, 0.07, i % 2 ? 0.055 : 0.095, SAGE, -long / 2 + 0.1 + i * 0.09, y, z + 0.36 + (i % 2 ? 0.03 : 0))
     for (const [x, c] of [[0.34, RUST], [0.46, SAGE_DARK]] as const) b.tube(c, x, rim + 0.09, back - 0.06, 0.04, 0.18)
   },
 }
