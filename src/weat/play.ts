@@ -3,11 +3,7 @@
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
 import { keptAside } from './aside'
-<<<<<<< HEAD
-import { type CarInfo, outOfCar } from './cars'
-=======
 import { type CarInfo, makeOf, outOfCar } from './cars'
->>>>>>> fc9773808c1bd57f55ea82e6b457a82ecbe06ea5
 import type { Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
 import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { carryOf, paceOf, type WearPlace, type Worn } from './clothes'
