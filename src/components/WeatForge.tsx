@@ -7,14 +7,14 @@ import { GlassButton, GlassDialogContent } from '@/components/kit'
 import { notify } from '@/components/status'
 import { useNews } from '@/components/useNews'
 import { GearName } from '@/components/WeatGearName'
-import { AffixLine, AffixList, Picture } from '@/components/WeatPack'
+import { AffixLine, AffixList, FactGrid, factsOf, gainsOf, Picture } from '@/components/WeatPack'
 import type { PanelProps } from '@/components/WeatRoom'
 import { affixesMost, openTo } from '@/weat/affixes'
 import { AFFIX_COST, canForge, lookOf, partsIn, scrapOf, type ForgeAsk, type ForgeShows } from '@/weat/forge'
 import { gearOf } from '@/weat/gear'
 import { BODY, NAME, NOTE, PANEL, WHOLE } from '@/weat/style'
 
-/** The workbench at home (weat/forge.ts): the weapons in the pack, and of one picked its affixes, those it has and those there is room for, each with what it costs in parts of those there are; and all it may yet be given. */
+/** The workbench at home (weat/forge.ts): the weapons in the pack, and of one picked its numbers, with how much of each its affixes have done, and its affixes, those it has and those there is room for, each with what it costs in parts of those there are; and all it may yet be given. */
 export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps) {
   const came = (shows ?? {}) as ForgeShows
   const slots = own.pack.flatMap((s, i) => (canForge(s) ? [i] : []))
@@ -63,6 +63,7 @@ export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps)
                 {isSure ? '确认拆解' : '拆解'}
               </GlassButton>
             </div>
+            <FactGrid facts={factsOf(stack)} gains={gainsOf(stack)} className="grid-cols-[repeat(3,auto)] gap-x-2 whitespace-nowrap" />
             <ol aria-label="词条" className="flex flex-col gap-1">
               {AFFIX_COST.slice(0, affixesMost(is, stack.q)).map((cost, i) => {
                 const affix = affixes[i]
