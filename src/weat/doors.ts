@@ -10,7 +10,7 @@ import { floorAt, isBlockedAt } from './walk'
 /** A way in: the middle of its foot, the way it faces (out of the building), how wide it is, and how high where it is drawn (m). */
 export type Door = { place: string; x: number; y: number; z: number; nx: number; nz: number; w: number; h?: number }
 
-const FACES: Record<Side, [x: number, z: number]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] }
+export const FACES: Record<Side, [x: number, z: number]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] }
 /** A door is at hand from so far before it to so far in, and so far past either side of it (m): in a hurry, too. One stands so far before it, come out. */
 const BEFORE = 2.2
 const BEHIND = 1.8

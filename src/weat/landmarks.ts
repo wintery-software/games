@@ -1,6 +1,7 @@
 // What the player's map names: every building there is a room in, by the name it goes by (rooms/all.ts), and what else one
 // looks for in the town.
 
+import { FACES } from './doors'
 import { middleOfArea } from './places'
 import type { Place } from './rooms'
 import { PLACES } from './rooms/all'
@@ -29,9 +30,15 @@ const KINDS: Record<string, [LandmarkKind, number]> = {
 /** The flats' own way in, where it is not simply the door nearest to their middle: the leasing office's, on the street. */
 const WAYS_IN: Record<string, { x: number; z: number }> = { orlo: { x: 542.4, z: 503 } }
 
+/** A place told by its door alone is shown so far in from it (m): over the building, clear of a mark at the door. */
+const IN = 9
+function behind({ x, z, faces }: NonNullable<Place['doors']>[number]) {
+  const [nx, nz] = typeof faces === 'string' ? FACES[faces] : faces
+  return { x: x - nx * IN, z: z - nz * IN }
+}
 function landmarkOf({ id, room, name, area, doors }: Place): Landmark {
   const [kind, rank] = KINDS[room] ?? ['store', 3]
-  const at = (area && middleOfArea(area)) || doors![0]
+  const at = (area && middleOfArea(area)) || behind(doors![0])
   const { x, z } = WAYS_IN[id] ?? doors?.[0] ?? at
   return { id, kind, name, rank, x: at.x, z: at.z, to: { x, z } }
 }

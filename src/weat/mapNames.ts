@@ -15,7 +15,7 @@ export const LINE_PX = 14
 const LINE_MAX_PX = 110
 /** Clear between one thing and the next, and between an icon and its name (px). */
 const CLEAR_PX = 3
-const NAME_GAP_PX = 2
+const NAME_GAP_PX = 4
 /** Places of each rank are shown from this large on (px to a metre). */
 const LEAST_SCALES = [0, 0, 0.6, 1.1]
 /** Those of a higher rank than this come before the streets. */
@@ -23,6 +23,8 @@ const STREETS_RANK = 2
 /** A street has its name again after so much, about, and never sooner than so much (px). */
 const AGAIN_PX = 300
 const APART_PX = 220
+/** Tried at so many of those steps to either side of where it would be. */
+const ASIDE = [0, 0.125, -0.125, 0.25, -0.25, 0.375, -0.375]
 /** It is written where the street runs no farther off the straight than this (px). */
 const BENT_PX = 5
 
@@ -83,13 +85,13 @@ export function namesOn(landmarks: readonly Landmark[], scale: number, turn: num
       taken.push(box)
       those.push({ of: l, x, y, text: null })
     }
-    // Their names once all their icons are there: under them, or where else beside them there is room.
+    // Their names once all their icons are there: beside them, or where else there is room.
     for (const p of those) {
       if (!p.of.name) continue
       const lines = linesOf(p.of.name, widthOf)
       const [w, h] = [Math.max(...lines.map(widthOf)) / 2, (lines.length * LINE_PX) / 2]
-      const [aside, off] = [half + NAME_GAP_PX + w + 2, half + NAME_GAP_PX + h]
-      const free = ([[0, off], [aside, 0], [-aside, 0], [0, -off]] as const).find(([dx, dy]) => isFree({ x: p.x + dx, y: p.y + dy, w, h, turn: 0 }) )
+      const [aside, off] = [half + NAME_GAP_PX + w, half + NAME_GAP_PX + h]
+      const free = ([[aside, 0], [-aside, 0], [0, off], [0, -off]] as const).find(([dx, dy]) => isFree({ x: p.x + dx, y: p.y + dy, w, h, turn: 0 }))
       if (!free) continue
       p.text = { lines, x: p.x + free[0], y: p.y + free[1], w: w * 2 }
       taken.push({ x: p.text.x, y: p.text.y, w, h, turn: 0 })
@@ -107,20 +109,23 @@ export function namesOn(landmarks: readonly Landmark[], scale: number, turn: num
     }).sort((a, b) => b.length - a.length)
     for (const { name, at, length } of lines) {
       const w = widthOf(name)
-      // From its middle outward.
-      for (let n = 0; n * step < length; n++) {
-        const l = length / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * step
-        if (l < w / 2 || l > length - w / 2) continue
-        const [[ax, ay], [x, y], [bx, by]] = [at(l - w / 2), at(l), at(l + w / 2)]
-        const along = Math.atan2(by - ay, bx - ax)
-        const bent = [0.25, 0.5, 0.75].some((k) => {
-          const [px, py] = at(l + (k - 0.5) * w)
-          return Math.abs((px - ax) * Math.sin(along) - (py - ay) * Math.cos(along)) > BENT_PX
+      // From its middle outward; each a little to either side, where it does not go just there.
+      for (let n = 0; n * step < length + step; n++) {
+        const middle = length / 2 + (n % 2 ? 1 : -1) * Math.ceil(n / 2) * step
+        ASIDE.map((k) => middle + k * step).some((l) => {
+          if (l < w / 2 || l > length - w / 2) return false
+          const [[ax, ay], [x, y], [bx, by]] = [at(l - w / 2), at(l), at(l + w / 2)]
+          const along = Math.atan2(by - ay, bx - ax)
+          const isBent = [0.25, 0.5, 0.75].some((k) => {
+            const [px, py] = at(l + (k - 0.5) * w)
+            return Math.abs((px - ax) * Math.sin(along) - (py - ay) * Math.cos(along)) > BENT_PX
+          })
+          const box = { x, y, w: w / 2, h: NAME_PX / 2, turn: nameTurn(along, 0) }
+          if (isBent || streets.some((o) => o.name === name && Math.hypot(o.x - x, o.y - y) < APART_PX) || !isFree(box)) return false
+          taken.push(box)
+          streets.push({ name, x, y, turn: box.turn, w })
+          return true
         })
-        const box = { x, y, w: w / 2, h: NAME_PX / 2, turn: nameTurn(along, 0) }
-        if (bent || streets.some((o) => o.name === name && Math.hypot(o.x - x, o.y - y) < APART_PX) || !isFree(box)) continue
-        taken.push(box)
-        streets.push({ name, x, y, turn: box.turn, w })
       }
     }
   }
