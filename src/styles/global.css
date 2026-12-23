@@ -689,6 +689,11 @@ html {
     --radius-3xl: 20px;
     --radius-4xl: 20px;
   }
+  /* (And one scrollbar: thin, in the popover's own greys.) */
+  .weat * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--input) transparent;
+  }
   .shadcn,
   .shadcn * {
     @apply border-border outline-ring/50;

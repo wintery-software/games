@@ -198,6 +198,10 @@ export class Effects {
     for (let i = 0; i < 6; i++) this.puff(false, from[0], from[1], from[2], 1.4, 0.16, 0.5)
     this.puff(true, from[0], from[1], from[2], 0.6, 0.3, 0.15)
   }
+  /** A wisp of steam, on its way up. */
+  steam(x: number, y: number, z: number) {
+    this.puff(false, x, y, z, 0.25, 0.07 + Math.random() * 0.06, 1.3 + Math.random() * 0.8, '#eef3f3')
+  }
   /** Dust where feet or legs come down. */
   dust(x: number, y: number, z: number) {
     this.puff(false, x, y + 0.05, z, 0.5, 0.09, 0.4)
