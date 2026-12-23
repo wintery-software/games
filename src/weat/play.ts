@@ -25,6 +25,7 @@ import { QUALITY_COLORS } from './quality'
 import { BOXES } from './loot'
 import { MUZZLE_H } from './horde'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
+import type { Engine } from './sound'
 import { Fingers } from './fingers'
 import { CHUNK, chunkOf, CHUNK_CELLS, CHUNKS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isInside, placeOf, ROOMS_X, SIZE, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
@@ -34,6 +35,7 @@ import { solidsOf } from './solids'
 import { LandMap, NORTH_TURN } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
+import { homeFloorOf, Ride } from './ride'
 import { ringIn } from './ring'
 import { LOOKS } from './roomModel'
 import { entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isInReach, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
@@ -74,12 +76,16 @@ export type Hearing = {
   sound: (name: Sound, far: number, k?: number) => void
   /** What goes on round the player now. */
   around: (a: Around) => void
+  /** The engines that run about the player now, every frame. */
+  engines: (running: readonly Engine[]) => void
   /** The player is somewhere else at once: it is dark (`isDark`), until that is there to be seen. */
   moved: (isDark: boolean) => void
   /** Before they are in the world: how much of what they will see is there (0 to 1), and what has gone wrong, if anything has. */
   loading: (share: number, trouble: string | null) => void
   /** They are in the world, and see it. */
   entered: () => void
+  /** They ride a lift: it is all that is seen (`on`), goes (`out`), and they are out of it (null). */
+  riding: (ride: 'on' | 'out' | null) => void
   /** A thing in the room is put to use, by its id. */
   using: (thing: string) => void
   /** The player is struck: how much health it took. */
@@ -105,7 +111,7 @@ type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone:
 type ZombieHere = Mover & { id: number; kind: ZombieKind; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
-type CarHere = CarInfo & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isPassed: boolean; isGone?: boolean; bar: HTMLElement | null; barS: number; fumeS: number }
+type CarHere = CarInfo & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isGone?: boolean; bar: HTMLElement | null; barS: number; fumeS: number }
 type SheepHere = Mover & { model: T.Mesh }
 type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: number; dx: number; dy: number; dz: number; far: number; pieces: NonNullable<TabletInfo['body']>['pieces']; model: MachineModel; goingS: number }
 type TabletHere = TabletInfo & { machine: Machine | null; label: HTMLElement; bubble: HTMLElement; bubbleS: number }
@@ -222,10 +228,6 @@ const THROWN_V_MIN = 1.5
 /** A car slower than it was by this much (m/s) between two words of the server brakes: its lamps are lit so long (s). */
 const BRAKE_V = 0.25
 const BRAKE_S = 0.35
-/** One going by is heard from this speed on (m/s), so near (m), one in so long at the most (ms); and a horn. */
-const PASS_V = 6
-const PASS_R = 15
-const PASS_EVERY_MS = 12_000
 /** After one driver's horn no other's is heard for so long (ms): the street is never loud with them. One about to run into the player is heard sooner. What one driver presses again within so long is all one; each press is a little quieter. */
 const HORN_EVERY_MS = 20_000
 const HORN_NEAR_EVERY_MS = 6000
@@ -384,8 +386,6 @@ export class Play {
   /** What the player sleeps in or sits on, and for how long (s); and where they are in it, how far, 0 to 1, and whether they stay. */
   private resting: { thing: Fixture; how: Rest; s: number } | null = null
   private spot: (Spot & { isBack: boolean; k: number; isIn: boolean }) | null = null
-  /** The pictures in their rings, each taken once. */
-  private pictures = new Map<GearKind, string>()
   private dead: ZombieHere[] = []
   private drops = new Map<number, DropHere>()
   private cars = new Map<number, CarHere>()
@@ -400,7 +400,6 @@ export class Play {
   private wheel: (Driven & { id: number }) | null = null
   private fuel = 1
   private isBraking = false
-  private passedAt = -Infinity
   /** The horn heard last: whose, when, and how loud it was. */
   private horn = { id: -1, at: -Infinity, k: 1 }
   /** The attack button is held; when the last swing was (ms), and until when one faces its way. */
@@ -456,6 +455,8 @@ export class Play {
   private bath: { id: string; bathing: Bathing; x: number; z: number; went: { x: number; z: number } } | null = null
   /** A code stone too far off to open, or a thing in the room something is to be done with: walked to first. */
   private errand: { aim: Aim; hand: Item; stuckS: number } | { thing: Fixture; doing: Doing; way: { x: number; z: number }[]; stuckS: number } | null = null
+  /** How large the world is on the page (px): kept, for to ask the page while things on it change makes it lay itself out at once, for every word. */
+  private page = { w: 0, h: 0 }
   /** They are in the world, and see it; until then it is made ready (`load`). */
   isIn = false
   private landShare = 0
@@ -471,6 +472,8 @@ export class Play {
   private share = 0
   /** Since when it is dark, somewhere else (ms); null: it is not. */
   private darkAt: number | null = null
+  /** The lift they ride, since when (ms), and how many pictures of what is at its other end were drawn unseen, one after another each in good time, and in all. */
+  private lift: { ride: Ride; at: number; smooth: number; all: number } | null = null
   private redS = 0
   /** Fallen: seen as falling.ts says, until they are up again; from what zoom, and turned how far. */
   private fallen: Falling | null = null
@@ -553,6 +556,7 @@ export class Play {
     this.words.replaceChildren()
   }
   resize(w: number, h: number) {
+    this.page = { w, h }
     this.stage.resize(w, h)
   }
 
@@ -628,8 +632,10 @@ export class Play {
     }, solidsOf(land))
     this.scars.clear()
     this.stage.setGrid(this.grid, land, (c) => this.scars.get(c) ?? land.pitsOf?.(c) ?? null)
+    this.stage.setEntrances(this.doors)
     this.later = []
     this.getUp()
+    this.alight()
     this.goIn(m.inside)
     this.map.touchAll(m.you.x, m.you.z)
     this.time = m.time
@@ -698,6 +704,37 @@ export class Play {
     this.hears.moved(true)
   }
 
+  /** Into the lift: up to their home, or down from it. */
+  private board(isUp: boolean) {
+    const me = this.me!
+    this.letPointersGo()
+    this.lift = { ride: new Ride(isUp, homeFloorOf(me.id), (name) => this.hears.sound(name, 0)), at: performance.now(), smooth: 0, all: 0 }
+    this.stage.board(this.lift.ride, { id: me.id, worn: this.own.worn, held: this.inHand })
+    this.hears.riding('on')
+  }
+  /** Out of the lift: they are in the world again. */
+  private alight() {
+    if (!this.lift) return
+    this.lift = null
+    this.stage.leaveLift()
+    this.link.send({ t: 'here' })
+    this.hears.riding(null)
+  }
+  /** The ride on by `dt`: it stops once what is at its other end is there, and has been drawn without a jerk. */
+  private turnLift(dt: number) {
+    const { lift, stage } = this
+    if (!lift) return
+    const { ride } = lift
+    if (stage.isWarming) (lift.smooth = dt * 1000 < SMOOTH_MS ? lift.smooth + 1 : 0), lift.all++
+    const isReady = lift.smooth >= SMOOTH_N || lift.all >= SMOOTH_MOST_N || performance.now() - lift.at > DARK_MOST_MS
+    stage.isWarming = ride.isShut && stage.isWhole && !isReady
+    const wasOut = ride.isOut
+    ride.step(dt, isReady)
+    if (ride.isOut && !wasOut) this.hears.riding('out')
+    stage.moveRider(ride, dt)
+    if (ride.isOver) this.alight()
+  }
+
   private take(m: FromWorld) {
     if (m.t === 'tick' && this.fallen) {
       if (!m.news.some((n) => n.t === 'rose' && n.id === this.me?.id)) {
@@ -763,6 +800,7 @@ export class Play {
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
       if (m.kind) this.me?.model?.userData.motion.pickUp()
     } else if (m.t === 'fuel') {
+      if (!m.left && this.fuel && this.wheel) this.sound('engine-stop', this.wheel.x, this.wheel.y, this.wheel.z)
       this.fuel = m.left
       this.tellWheel()
     } else if (m.t === 'carBack') {
@@ -777,10 +815,14 @@ export class Play {
       this.errand = null
     } else if (m.t === 'room') {
       // (One who has fallen in a room is up again out of it.)
+      const isUp = !this.fallen
+      const from = this.room?.plan
       this.getUp()
       this.leaveWheel()
       this.goIn(m.room)
-      this.cover()
+      // (A home is up in its building, a lift away from the door.)
+      if (isUp && this.isIn && (from ?? this.room?.plan)?.isPrivate) this.board(!!this.room)
+      else this.alight(), this.cover()
       if (this.me) Object.assign(this.me, { x: m.x, y: m.y, z: m.z, facing: m.facing, vy: 0 })
       this.errand = null
     } else if (m.t === 'rests') this.settleIn(m.fixture, m.how)
@@ -1082,6 +1124,8 @@ export class Play {
     this.shows = {}
     this.wayOut?.remove()
     this.wayOut = this.room && this.word(LABEL, '出口')
+    // (It has no place before they can move: in a lift, only after the ride.)
+    if (this.wayOut) this.wayOut.style.visibility = 'hidden'
     this.leaveThings()
     this.hears.shown({ claims: null, shows: this.shows })
   }
@@ -1118,7 +1162,7 @@ export class Play {
     const { hover } = this
     this.pointed = hover && this.isPointing && !this.drag ? this.pick(hover.x, hover.y) : null
     const errand = this.errand && 'thing' in this.errand ? this.errand.thing : null
-    this.setLit(this.bath || this.resting?.how === 'sleep' ? null : (this.menu ?? errand ?? this.pointed ?? (this.resting ? null : this.near)))
+    this.setLit(this.bath || this.lift || this.resting?.how === 'sleep' ? null : (this.menu ?? errand ?? this.pointed ?? (this.resting ? null : this.near)))
     const at = this.lit && this.thingOnPage(this.lit.id)
     if (at && this.litName) this.putWord(this.litName, at.x, at.top - NAME_OVER_PX)
     if (this.litKey) this.litKey.hidden = this.lit !== this.near || !!this.menu
@@ -1226,7 +1270,7 @@ export class Play {
   useNear() {
     if (this.wheel) return this.getOut()
     const thing = this.menu ?? this.resting?.thing ?? this.near
-    if (!thing || this.fallen || this.isFloored) return
+    if (!thing || this.fallen || this.isFloored || this.lift) return
     const doings = this.doingsWith(thing)
     if (this.menu || doings.length === 1) this.do(thing, doings[0])
     else this.setMenu(thing)
@@ -1243,7 +1287,7 @@ export class Play {
     // (Something else asked for from a seat: up, and to it.)
     if (this.rouse() && Object.values(GET_UP).includes(doing)) return
     this.setMenu(null)
-    if (!this.me || this.fallen) return
+    if (!this.me || this.fallen || this.lift) return
     const isHere = this.isAtHand(thing)
     if (isHere && !this.spot) return this.doNow(thing, doing)
     const door = this.doorOf(thing)
@@ -1306,7 +1350,7 @@ export class Play {
   }
   /** A press on a point of the page that did not move: the menu of the thing there, or through the door there; on none, an open one is shut. */
   private pressThing({ x, y, isTouch }: { x: number; y: number; isTouch: boolean }) {
-    const thing = this.fallen ? null : this.pick(x, y, isTouch ? THING_SLACK_PX : 0)
+    const thing = this.fallen || this.lift ? null : this.pick(x, y, isTouch ? THING_SLACK_PX : 0)
     if (thing?.does === 'enter' || thing?.does === 'leave') return this.do(thing, this.doingsWith(thing)[0])
     this.setMenu(thing ?? (!this.room && !this.fallen && !this.menu && this.isOnCar(x, y) ? this.near : null))
   }
@@ -1513,7 +1557,7 @@ export class Play {
   }
   private addCar(c: CarInfo) {
     if (this.cars.has(c.id)) return
-    this.cars.set(c.id, { ...c, tx: c.x, ty: c.y, tz: c.z, tf: c.facing, tt: c.tilt, model: this.stage.car(c.look), brakeS: 0, isPassed: false, bar: null, barS: 0, fumeS: 0 })
+    this.cars.set(c.id, { ...c, tx: c.x, ty: c.y, tz: c.z, tf: c.facing, tt: c.tilt, model: this.stage.car(c.look), brakeS: 0, bar: null, barS: 0, fumeS: 0 })
     this.stage.harmCar(this.cars.get(c.id)!.model, c.look, c.id, c.harm)
   }
   /** A car struck: what of it is broken by that is seen and heard. */
@@ -1521,6 +1565,7 @@ export class Play {
     const c = this.cars.get(id)
     if (!c) return
     const was = c.harm
+    const isOn = this.isRunning(c)
     c.harm = harm
     this.stage.harmCar(c.model, c.look, id, harm)
     if (harm.who && harm.who === this.me?.id) this.takeWheel(c)
@@ -1531,7 +1576,8 @@ export class Play {
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('break-glass', x, y, z)
     else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound('hit-metal', x, y, z)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('put-metal', c.x, c.y + 1, c.z)
-    if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('fuse', x, y, z, 0.6)
+    if (harm.driver !== was.driver && !harm.burnS && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? 'engine-start' : 'engine-stop', c.x, c.y + 1, c.z)
+    if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
   }
   // ── At the wheel ──
 
@@ -1571,10 +1617,13 @@ export class Play {
     const steer = isBack ? -turnTo(0, off + Math.PI, 1) : off
     return { gas: Math.min(1, push) * (isBack ? -1 : 1), steer: Math.max(-1, Math.min(1, steer * STICK_STEER)), isBraking }
   }
+  /** Whether they give gas at the wheel: the engine sounds of it. */
+  private isPulling = false
   private driveOn(dt: number, now: number, x: number, z: number, isKnown: boolean) {
     const d = this.wheel!
     const c = this.cars.get(d.id)!
     const wheel = this.steered(d, x, z)
+    this.isPulling = !!wheel.gas && !wheel.isBraking && wheel.gas * d.v >= 0
     // (Not on before the ground there has come.)
     const hit = isKnown && dt ? drive(d, c.look, wheel, powerOf(c.harm, this.fuel), dt, this.grid, [...this.cars.values()].filter((o) => o !== c)) : { v: 0, car: null }
     const { y, facing, tilt, v } = d
@@ -1719,7 +1768,7 @@ export class Play {
   }
 
   private sound(name: Sound, x: number, y: number, z: number, k?: number) {
-    if (this.me && this.isIn && !this.isCatchingUp) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k)
+    if (this.me && this.isIn && !this.lift && !this.isCatchingUp) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k)
   }
 
   private word(className: string, text = '') {
@@ -1840,9 +1889,7 @@ export class Play {
     if (!p?.model || !isRemedy(gear)) return
     this.over(id, false)
     const ring = this.word('')
-    const picture = this.pictures.get(kind) ?? this.stage.gearPicture(kind)
-    this.pictures.set(kind, picture)
-    this.uses.set(id, { kind, slot, ring, end: ringIn(ring, picture, s, goneS), overS: 0 })
+    this.uses.set(id, { kind, slot, ring, end: ringIn(ring, this.stage.gearPicture(kind), s, goneS), overS: 0 })
     this.stage.hold(p.model, kind)
     p.model.userData.motion.use(s - goneS, isSwallowed(gear))
     this.sound(gear.is === 'food' ? 'eat' : 'treat', p.x, p.y, p.z)
@@ -2173,7 +2220,7 @@ export class Play {
   private wield(now: number, point: { x: number; y: number } | null, isFirst: boolean) {
     if (this.rouse()) return
     const { me } = this
-    if (!me || this.fallen || this.isFloored) return
+    if (!me || this.fallen || this.isFloored || this.lift) return
     const { pack, hand } = this.own
     // (At the wheel they have no hand free for a weapon.)
     if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo'].includes(gearOf(pack[hand].kind).is))) return
@@ -2214,7 +2261,7 @@ export class Play {
   private holdUp(now: number, isMoving: boolean) {
     const me = this.me!
     let on: CarHere | null = null
-    if (!this.fallen && !this.isFloored && !this.room && !this.wheel && now >= this.loadedAt && gunAt(this.own.pack, this.own.hand)) {
+    if (!this.fallen && !this.isFloored && !this.lift && !this.room && !this.wheel && now >= this.loadedAt && gunAt(this.own.pack, this.own.hand)) {
       const can = (c: CarHere) => c.harm.driver === 'in' && Math.hypot(c.x - me.x, c.z - me.z) < HOLD_UP_R
       const at = this.press ?? this.hover
       const pointed = this.carAt(at)
@@ -2445,14 +2492,14 @@ export class Play {
       this.stage.work(m.model, m.far, m.goingS > 0, now * 0.03)
     }
 
-    this.turnCars(dt, now)
+    this.turnCars(dt)
 
     const { fallen } = this
     const isFallen = !!fallen
     if (fallen && !fallen.isTold && fallen.s > TOLD_S && this.fellBy) (fallen.isTold = true), this.hears.fell({ id: me.id, ...this.fellBy })
     // (Nor before the ground under them has come.)
     const isKnown = [-2, 2].every((d) => this.grid.isKnown(me.x + d, me.z + d) && this.grid.isKnown(me.x + d, me.z - d))
-    const isStill = !!this.own.heldBy || isFallen || !isKnown || !this.isIn || !!this.under || !!this.wheel || !!this.resting
+    const isStill = !!this.own.heldBy || isFallen || !isKnown || !this.isIn || !!this.lift || !!this.under || !!this.wheel || !!this.resting
     this.downS = Math.max(0, this.downS - dt)
     let [sx, sy] = [this.way.x, this.way.y]
     const key = (...c: string[]) => (!this.isCovered && c.some((q) => this.keys.has(q)) ? 1 : 0)
@@ -2682,7 +2729,8 @@ export class Play {
     this.stage.frame(isStill || !RULES.isBuildable ? null : point ? this.framed(point, this.press?.hand ?? this.hand) : this.tapped && { ...this.tapped.frame, cell: undefined })
     const day = dayAt(this.now)
     const machines = [...this.tablets.values()].flatMap((t) => t.machine ?? [])
-    if (this.isIn) this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), { ...air, shower: this.bath?.bathing.water })
+    if (this.isIn) this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), { ...air, shower: this.bath?.bathing.water }, this.lift?.ride.hum)
+    this.turnLift(clockDt)
 
     // The camera follows them, evenly.
     const eye = 1 - Math.exp(-clockDt * weatTuning.values.follow)
@@ -2716,7 +2764,7 @@ export class Play {
   /** The camera as the fallen see it: in, and round, and the colours going; how far it looks aside to leave the words room (units over the ground). */
   private closeUp(f: Falling) {
     const { stage, before } = this
-    const [w, h] = [this.words.clientWidth, this.words.clientHeight]
+    const { w, h } = this.page
     stage.setZoom(before.zoom * Math.max(FALLEN_TIMES_MIN, stage.zoomFor(PLAYER_H, FALLEN_SHARE) / before.zoom) ** f.near)
     stage.turning.by(f.round - before.round)
     before.round = f.round
@@ -2829,7 +2877,7 @@ export class Play {
       if (out) go(out.x, out.z)
     }
   }
-  private turnCars(dt: number, now: number) {
+  private turnCars(dt: number) {
     const me = this.me!
     const near = 1 - Math.exp(-dt * 10)
     for (const c of this.cars.values()) {
@@ -2849,14 +2897,11 @@ export class Play {
       c.brakeS = Math.max(0, c.brakeS - dt)
       this.putCar(c)
       this.turnHarm(c, dt)
-      const far = Math.hypot(c.x - me.x, c.z - me.z)
-      if (far > PASS_R * 2) c.isPassed = false
-      if (c.isPassed || c.v < PASS_V || far > PASS_R || now - this.passedAt < PASS_EVERY_MS) continue
-      c.isPassed = true
-      this.passedAt = now
-      this.sound('car', c.x, c.y, c.z)
     }
+    this.hears.engines([...this.cars.values()].filter(this.isRunning).map((c) => ({ id: c.id, v: c.v, isPulling: c.id === this.wheel?.id && this.isPulling, far: Math.hypot(c.x - me.x, c.z - me.z) })))
   }
+  /** Whether its engine runs: with someone in it, until it burns; the player's own, as long as it has fuel. */
+  private isRunning = ({ id, harm }: CarHere) => (harm.driver === 'in' || harm.driver === 'player') && !harm.isWreck && !harm.burnS && (id !== this.wheel?.id || this.fuel > 0)
   private turnZombies(dt: number) {
     const near = 1 - Math.exp(-dt * 11)
     const people = [...(this.fallen ? [] : [this.me!]), ...[...this.players.values()].filter((p) => !p.isDown)]
@@ -2958,9 +3003,8 @@ export class Play {
   }
   /** At a point of the page: over it. */
   private putWord(e: HTMLElement, x: number, y: number) {
-    const p = { x, y }
-    e.style.visibility = p.x < -80 || p.y < -40 || p.x > this.words.clientWidth + 80 || p.y > this.words.clientHeight + 40 ? 'hidden' : 'visible'
-    e.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`
+    e.style.visibility = x < -80 || y < -40 || x > this.page.w + 80 || y > this.page.h + 40 ? 'hidden' : 'visible'
+    e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`
   }
 
   /** Where the player is, for a report of a problem. */
