@@ -7,6 +7,7 @@ import { comeIntoRoom, comeOut, goIn, leaveRoom, type Gate, type GateKind, type 
 import { entryOf } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
+import { Through } from '@/weat/through'
 import { through, VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -50,6 +51,22 @@ describe.each(['pull', 'shutter'] as const)('through a way in (%s)', (kind) => {
       expect(p.isOver(2.2)).toBe(true)
     }
   })
+})
+
+test('down to a door at the foot of its steps, and up from it again; each of its sounds is heard once', () => {
+  for (const [passage, first, last] of [[goIn(gate('shutter'), { x: 10, z: 22 }), 12, 10], [comeOut(gate('shutter'), { x: 10, z: 21.7 }), 10, 12]] as const) {
+    const g = new Through(passage, 0, 12, 10)
+    expect(g.at.y).toBeCloseTo(first)
+    const heard: unknown[] = []
+    let was: number = first
+    for (; !g.isOver; ) {
+      heard.push(g.step(step))
+      expect(Math.abs(g.at.y - was)).toBeLessThan(0.15)
+      was = g.at.y
+    }
+    expect(was).toBeCloseTo(last)
+    expect(heard.filter(Boolean)).toEqual(['shutter-up', 'shutter-down'])
+  }
 })
 
 const [X, Z] = [47.5, 47.5]
