@@ -2,19 +2,22 @@ import { type ReactNode, type RefObject, useEffect, useState } from 'react'
 import { cn } from 'cn'
 
 import { DialogHead } from '@/components/DialogHead'
-import { GlassButton, GlassDialogContent, Tip } from '@/components/kit'
+import { ACCENT } from '@/components/accent'
+import { GlassButton, GlassDialogContent, GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger, Tip } from '@/components/kit'
+import { Coins } from '@/components/WeatCoins'
 import { Details, type FactRow, rateText as perSecond, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import { loadText, percentText, Picture, type PictureOf, rateText, WornSlots } from '@/components/WeatPack'
+import { ATTRIBUTE_KINDS, ATTRIBUTES, type AttributeKind, freePoints, type Gains, levelOf, POINTS_MAX, resetCost } from '@/weat/attributes'
 import { HEALTH_MAX } from '@/weat/day'
 import { isLame } from '@/weat/effectKinds'
-import { gunAt, LIGHT_KG, swingCost, TIRED_K, TIRED_TIMES, weaponAt } from '@/weat/gear'
+import { gunAt, LIGHT_KG, swingCost, weaponAt } from '@/weat/gear'
 import { STRAY_RUN, STRAY_WALK } from '@/weat/guns'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import { REST_GAIN, type Stamina } from '@/weat/stamina'
-import { cover, guard, loadMost, loadOf, pace, type Part, rest } from '@/weat/stats'
-import { BODY, NAME, NOTE, PANEL } from '@/weat/style'
+import { cover, guard, healthMost, loadMost, loadOf, melee, pace, type Part, reloading, rest, straying, swinging } from '@/weat/stats'
+import { BAR, BODY, NAME, NOTE, PANEL } from '@/weat/style'
 import { RUN_K, WALK_V } from '@/weat/walk'
 
 // The player themselves, on the screen: the figure in what it wears, and every number that goes for them now, each with
@@ -23,8 +26,10 @@ import { RUN_K, WALK_V } from '@/weat/walk'
 /** How often the stamina shown is read (ms). */
 const READ_EVERY_MS = 200
 
+/** To a tenth: what one point does is less than a hundredth. */
+const shareText = (share: number) => `${+(Math.abs(share) * 100).toFixed(1)}%`
 const signed = (v: number, text: string) => `${v > 0 ? '+' : '−'}${text}`
-const shares = (parts: readonly Part[]): FactRow[] => parts.map(([name, by]) => [name, signed(by, percentText(Math.abs(by)))])
+const shares = (parts: readonly Part[]): FactRow[] => parts.map(([name, by]) => [name, signed(by, shareText(by))])
 /** Better or worse than of itself. */
 const toneOf = (v: number, usual = 1) => (Math.abs(v - usual) < 0.005 ? '' : v > usual ? 'text-emerald-600 dark:text-emerald-400' : 'text-destructive')
 
@@ -46,6 +51,7 @@ function Player({ own, play, stamina, pictureOf, onPack }: PlayerProps) {
   const isHeavy = loadOf(own) > load.value
   const speed = pace(own)
   const resting = rest(own, play.restsHere)
+  const health = healthMost(own)
   const [kept, covered] = [guard(own), cover(own)]
   return (
     <>
@@ -58,10 +64,16 @@ function Player({ own, play, stamina, pictureOf, onPack }: PlayerProps) {
         <div className="flex flex-col items-center gap-3">
           <WornSlots play={play} worn={own.worn} on={null} pictureOf={pictureOf} />
           <EffectIcons effects={own.effects} spans={own.spans} className="w-48 justify-center" />
+          <Level own={own} play={play} />
         </div>
         <div className="flex min-w-0 flex-col gap-3 landscape-phone:gap-2">
+          <div className="grid grid-cols-4 gap-2">
+            {ATTRIBUTE_KINDS.map((kind) => (
+              <Attribute key={kind} {...{ kind, own, play }} />
+            ))}
+          </div>
           <Rows>
-            <Row name="血量" value={`${own.health} / ${HEALTH_MAX}`} facts={healthFacts(own.effects)} />
+            <Row name="血量" value={`${own.health} / ${health.value}`} facts={[...(health.parts.length ? [['基础', `${HEALTH_MAX}`] as const] : []), ...health.parts.map(([name, by]) => [name, `+${by}`] as const), ...healthFacts(own.effects)]} />
             <Row name="体力" value={<StaminaText left={left} most={most} />} />
             <Row name="负重" value={loadText(own)} tone={isHeavy ? 'text-destructive' : ''} facts={[['基础', `${LIGHT_KG} kg`], ...load.parts.map(([name, kg]) => [name, `+${kg} kg`] as const)]} />
             <Row
@@ -81,11 +93,90 @@ function Player({ own, play, stamina, pictureOf, onPack }: PlayerProps) {
   )
 }
 
+/** Their level, and how far they are to the next; at home, the way to have all their points back. */
+function Level({ own, play }: { own: Own; play: Play }) {
+  const { level, into, need } = levelOf(own.xp)
+  const cost = resetCost(own.points)
+  return (
+    <>
+      <div className="flex w-48 flex-col gap-1.5">
+        <div className="flex items-baseline justify-between">
+          <span className={NAME}>等级 {level}</span>
+          {need > 0 && <span className={NOTE}>{into} / {need}</span>}
+        </div>
+        <div role="meter" aria-label="经验" aria-valuemin={0} aria-valuemax={need || 1} aria-valuenow={need ? into : 1} className={cn(BAR, 'h-1.5')}>
+          <div className="h-full bg-sky-300" style={{ width: `${need ? (into / need) * 100 : 100}%` }} />
+        </div>
+      </div>
+      {play.isHome && cost > 0 && (
+        <GlassButton size="md" className="w-48 gap-2" disabled={own.coins < cost} onClick={() => play.resetPoints()}>
+          重置 <Coins n={cost} />
+        </GlassButton>
+      )}
+    </>
+  )
+}
+
+/** What a kind of gain is called, and so much of it. */
+const GAINS: Record<keyof Gains, readonly [name: string, text: (v: number) => string]> = {
+  melee: ['近战伤害', shareText],
+  load: ['负重上限', (v) => `${v} kg`],
+  pace: ['移动速度', shareText],
+  swing: ['攻击速度', shareText],
+  health: ['血量上限', (v) => `${v}`],
+  rest: ['体力恢复', shareText],
+  stray: ['散布', shareText],
+  reload: ['装填时间', shareText],
+}
+/** An attribute and the points on it; pressed, what they do, what one more would, and that one put on it. */
+function Attribute({ kind, own, play }: { kind: AttributeKind; own: Own; play: Play }) {
+  const { name, each } = ATTRIBUTES[kind]
+  const n = own.points[kind] ?? 0
+  const free = freePoints(own.xp, own.points)
+  const canAdd = free > 0 && n < POINTS_MAX
+  return (
+    <GlassPopover tempo="default">
+      <GlassPopoverTrigger aria-label={`${name} ${n}`} className="w-full min-w-0 gap-1.5 !px-0 tabular-nums">
+        <span className={NOTE}>{name}</span>
+        <span className={cn(canAdd && 'text-sky-300')}>{n}</span>
+      </GlassPopoverTrigger>
+      <GlassPopoverContent className="w-56">
+        <GlassPopoverTitle className="flex justify-between">
+          {name}
+          <span className="tabular-nums">{n} / {POINTS_MAX}</span>
+        </GlassPopoverTitle>
+        <dl className={cn('flex flex-col gap-1', BODY)}>
+          {(Object.entries(each) as [keyof Gains, number][]).map(([what, by]) => {
+            const [title, text] = GAINS[what]
+            return (
+              <div key={what} className="flex items-center justify-between gap-2 whitespace-nowrap tabular-nums">
+                <dt className={NOTE}>{title}</dt>
+                <dd>
+                  {signed(by, text(Math.abs(by * n)))}
+                  {canAdd && <span className="text-sky-300"> → {signed(by, text(Math.abs(by * (n + 1))))}</span>}
+                </dd>
+              </div>
+            )
+          })}
+        </dl>
+        {canAdd && (
+          <GlassButton size="md" material="tinted" className={cn('w-full', ACCENT)} onClick={() => play.improve(kind)}>
+            加点（{free}）
+          </GlassButton>
+        )}
+      </GlassPopoverContent>
+    </GlassPopover>
+  )
+}
+
 /** What is in hand, as it strikes now. */
-function InHand({ own: { pack, hand }, isTired, pictureOf }: { own: Own; isTired: boolean; pictureOf: PictureOf }) {
+function InHand({ own, isTired, pictureOf }: { own: Own; isTired: boolean; pictureOf: PictureOf }) {
+  const { pack, hand } = own
   const gun = gunAt(pack, hand)
   const weapon = weaponAt(pack, hand)
   const { name } = gun ?? weapon
+  const [hard, often, wide, slow] = [melee(own, isTired), swinging(own, isTired), straying(own), reloading(own)]
+  const spread = gun ? gun.spreadDeg * wide.value : 0
   const isArmed = !!gun || weapon.hits < Infinity
   return (
     <div className="border-border flex flex-col gap-1.5 border-t pt-3 landscape-phone:pt-2">
@@ -98,13 +189,13 @@ function InHand({ own: { pack, hand }, isTired, pictureOf }: { own: Own; isTired
           <Row name="伤害" value={gun.pellets > 1 ? `${gun.damage} × ${gun.pellets}` : `${gun.damage}`} />
           <Row name="射击速度" value={rateText(gun.everyS)} />
           <Row name="射程" value={`${gun.range} m`} />
-          <Row name="散布" value={`${gun.spreadDeg}°`} facts={[['行走', `${+(gun.spreadDeg * STRAY_WALK).toFixed(1)}°`], ['疾跑', `${+(gun.spreadDeg * STRAY_RUN).toFixed(1)}°`]]} />
-          <Row name="装填" value={`${gun.reloadS} 秒`} />
+          <Row name="散布" value={`${+spread.toFixed(1)}°`} facts={[['行走', `${+(spread * STRAY_WALK).toFixed(1)}°`], ['疾跑', `${+(spread * STRAY_RUN).toFixed(1)}°`], ...shares(wide.parts)]} />
+          <Row name="装填" value={`${+(gun.reloadS * slow.value).toFixed(1)} 秒`} facts={shares(slow.parts)} />
         </Rows>
       ) : (
         <Rows>
-          <Row name="伤害" value={`${+(weapon.damage * (isTired ? TIRED_K : 1)).toFixed(1)}`} tone={isTired ? 'text-destructive' : ''} facts={isTired ? shares([['体力耗尽', TIRED_K - 1]]) : []} />
-          <Row name="攻击速度" value={rateText(weapon.everyS * (isTired ? TIRED_TIMES : 1))} tone={isTired ? 'text-destructive' : ''} facts={isTired ? shares([['体力耗尽', 1 / TIRED_TIMES - 1]]) : []} />
+          <Row name="伤害" value={`${+(weapon.damage * hard.value).toFixed(1)}`} tone={isTired ? 'text-destructive' : ''} facts={shares(hard.parts)} />
+          <Row name="攻击速度" value={rateText(weapon.everyS / often.value)} tone={isTired ? 'text-destructive' : ''} facts={shares(often.parts)} />
           <Row name="攻击距离" value={`${weapon.reach} m`} />
           <Row name="体力消耗" value={`${+swingCost(weapon).toFixed(2)}`} />
         </Rows>

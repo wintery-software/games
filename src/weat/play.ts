@@ -3,6 +3,7 @@
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
 import { keptAside } from './aside'
+import { levelOf, type AttributeKind } from './attributes'
 import { CAR_HEALTH, spotOf } from './carHarm'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import { drive, powerOf, type Driven, type Wheel } from './driving'
@@ -16,7 +17,7 @@ import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind } from './effectKinds'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
-import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, swingCost, TIRED_TIMES, USING_PACE, weaponAt, type GearKind } from './gear'
+import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, swingCost, USING_PACE, weaponAt, type GearKind } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { Bathing } from './bathing'
 import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
@@ -46,7 +47,7 @@ import { Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type Perso
 import { survivorsLand } from './shut'
 import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
 import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
-import { pace, rest } from './stats'
+import { pace, rest, swinging } from './stats'
 import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
@@ -641,6 +642,8 @@ export class Play {
       }
     } else if (m.t === 'own') {
       const { t: _t, ...own } = m
+      const { level } = levelOf(own.xp)
+      if (this.me && level > levelOf(this.own.xp).level) this.gain(`等级 ${level}`, LEVEL, this.me.x, this.me.y + 2.6, this.me.z)
       this.own = own
       // (What the fallen wore lies on the ground by now, but they are seen in it until they are up.)
       if (own.health > 0) this.dressMe(own.worn)
@@ -1570,6 +1573,7 @@ export class Play {
       isWeatherTried: !!this.tried,
       look: this.look,
       effects: Object.keys(this.own.effects),
+      level: levelOf(this.own.xp).level,
       ...this.being,
       ...this.stage.load,
     }
@@ -1756,6 +1760,12 @@ export class Play {
   }
   undress(place: WearPlace, slot?: number) {
     this.link.send({ t: 'undress', place, slot })
+  }
+  improve(attribute: AttributeKind) {
+    this.link.send({ t: 'improve', attribute })
+  }
+  resetPoints() {
+    this.link.send({ t: 'resetPoints' })
   }
   /** The player's own figure in what they have on, for the pack. */
   myPicture = () => (this.me ? this.stage.personPicture(this.me.id, this.own.worn) : undefined)
@@ -2043,7 +2053,7 @@ export class Play {
     if (gear?.is === 'gun') return this.shoot(now, point, gear)
     if (gear && gear.is !== 'weapon' && gear.is !== 'ammo') return isFirst ? this.consume(hand) : undefined
     const w = weaponAt(pack, hand)
-    if (now - this.swungAt < w.everyS * 1000 * (this.stamina.isTired ? TIRED_TIMES : 1)) return
+    if (now - this.swungAt < (w.everyS * 1000) / swinging(this.own, this.stamina.isTired).value) return
     this.swungAt = now
     const facing = this.wayTo(point, w.reach) ?? me.facing
     me.facing = besides(me.facing, facing)
@@ -2749,6 +2759,9 @@ export class Play {
   get restsHere() {
     return this.room?.plan.rests ?? 1
   }
+  get isHome() {
+    return !!this.room?.plan.isPrivate
+  }
   private tire(gait: Gait, dt: number) {
     const was = this.stamina.left
     if (this.resting?.how === 'sleep') return sleepOn(this.stamina, this.resting.s, dt), this.hears.stamina(this.stamina)
@@ -2809,7 +2822,7 @@ const isBlink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 1
 
 /** The land as it is played on. */
 const landed = () => fetch(LAND_URL).then(landFrom).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
-export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, worn: {}, fellAt: null, flat: null }
+export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, worn: {}, fellAt: null, flat: null, xp: 0, points: {} }
 
 /** How `id` fell, after their name; `me`: the player at this page. */
 export function causeText({ what, by, kind, effect, gear }: Cause, id: string, me?: string) {
@@ -2835,5 +2848,6 @@ const BUBBLE = `max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 tex
 /** What a blow of the player's takes off one of them; what they gain by it; what they pick up. */
 const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-white [paint-order:stroke_fill] [-webkit-text-stroke:3px_#0f172a]'
 const COINS = 'text-[20px] font-bold leading-none tabular-nums text-amber-300 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#451a03]'
+const LEVEL = 'text-[20px] font-bold leading-none tabular-nums text-sky-300 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#0f172a]'
 const GOT = 'text-[15px] font-semibold leading-none text-white [paint-order:stroke_fill] [-webkit-text-stroke:4px_#0f172a]'
 const BAR = `h-1.5 w-11 overflow-hidden ${MARK} ${GROUND} p-px`

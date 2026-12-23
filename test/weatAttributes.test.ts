@@ -1,0 +1,119 @@
+import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
+import { beforeAll, describe, expect, test } from 'vitest'
+import { ATTRIBUTE_KINDS, type AttributeKind, freePoints, LEVEL_MAX, levelOf, POINTS_MAX, resetCost, XP_MAX, xpAt } from '@/weat/attributes'
+import { HEALTH_MAX } from '@/weat/day'
+import { type Kept, type Player, World } from '@/weat/game'
+import { GEAR, newStack } from '@/weat/gear'
+import { HEIGHT } from '@/weat/grid'
+import { Sandbox } from '@/weat/sandbox'
+import { healthMost, loadMost, melee, pace, reloading, rest, straying, swinging } from '@/weat/stats'
+import { ZOMBIES } from '@/weat/zombies'
+import { VILLAGE } from './weatVillage'
+
+let sandbox: Sandbox
+beforeAll(async () => {
+  sandbox = await Sandbox.make(variant)
+})
+const NOON = Date.UTC(2026, 11, 21, 20)
+const make = (kept?: Kept) => new World(sandbox, VILLAGE, kept, () => 0.5, () => NOON, undefined, { isBuildable: false, hasZombies: false })
+const [X, Z] = [47.5, 47.5]
+function put(w: World, kept?: Player) {
+  const p = w.join('a', '甲', kept)
+  Object.assign(p, { x: X, z: Z, y: w.grid.floorUnder(X, Z, HEIGHT), sparedUntil: 0 })
+  w.drain()
+  return p
+}
+const improve = (w: World, attribute: AttributeKind, n = 1) => { for (let i = 0; i < n; i++) w.hear('a', { t: 'improve', attribute }) }
+
+describe('levels', () => {
+  test('each begins where the last ends, and takes more; the last has no next', () => {
+    expect(levelOf(0)).toEqual({ level: 1, into: 0, need: xpAt(2) })
+    for (let l = 2; l <= LEVEL_MAX; l++) {
+      expect(levelOf(xpAt(l)).level).toBe(l)
+      expect(levelOf(xpAt(l) - 1).level).toBe(l - 1)
+    }
+    expect(levelOf(XP_MAX)).toEqual({ level: LEVEL_MAX, into: 0, need: 0 })
+  })
+  test('there are points for half of all there is', () => {
+    expect(freePoints(XP_MAX, {})).toBe((ATTRIBUTE_KINDS.length * POINTS_MAX) / 2)
+  })
+})
+
+describe('what points do', () => {
+  const full = (kind: AttributeKind) => ({ pack: [], worn: {}, effects: {}, points: { [kind]: POINTS_MAX } })
+  test('all ten on one', () => {
+    expect(melee(full('strength'), false).value).toBeCloseTo(1.2)
+    expect(loadMost(full('strength')).value).toBe(20)
+    expect(pace(full('agility')).value).toBeCloseTo(1.05)
+    expect(swinging(full('agility'), false).value).toBeCloseTo(1.1)
+    expect(healthMost(full('physique')).value).toBe(130)
+    expect(rest(full('physique')).value).toBeCloseTo(1.4)
+    expect(straying(full('marksmanship')).value).toBeCloseTo(0.7)
+    expect(reloading(full('marksmanship')).value).toBeCloseTo(0.8)
+  })
+  test('what makes a number more adds up, what makes it less is taken after', () => {
+    expect(rest({ effects: { energized: 9, infection: null }, points: { physique: 10 } }, 3).value).toBeCloseTo((1 + 0.4 + 1) * 0.5 * 3)
+  })
+})
+
+describe('in the world', () => {
+  test('a zombie killed brings experience, and a level a point; a fall takes neither, nor going and coming back', () => {
+    const w = make()
+    const p = put(w)
+    p.xp = xpAt(3) - 1
+    const z = w.horde.add('runner', p.x, p.y, p.z + 1)!
+    z.health = 1
+    w.hear('a', { t: 'swing', facing: 0 })
+    expect(p.xp).toBe(xpAt(3) - 1 + ZOMBIES.runner.xp)
+    improve(w, 'physique', 5)
+    expect(p.points).toEqual({ physique: 3 })
+    expect(p.health).toBe(HEALTH_MAX + 9)
+    const { xp } = p
+    p.health = 1
+    p.effects = { bleeding: 60 }
+    for (let i = 0; i < 40; i++) w.tick(0.1)
+    expect(p.isDown).toBe(true)
+    expect(p).toMatchObject({ xp, points: { physique: 3 }, health: HEALTH_MAX + 9 })
+    const again = make()
+    expect(put(again, structuredClone(w.leave('a')!))).toMatchObject({ xp, points: { physique: 3 } })
+  })
+  test('no more than there are points, nor ten on one, nor on what is none', () => {
+    const w = make()
+    const p = put(w)
+    improve(w, 'strength', 3)
+    expect(p.points).toEqual({ strength: 1 })
+    p.xp = XP_MAX
+    improve(w, 'strength', 15)
+    improve(w, 'toString' as AttributeKind)
+    expect(p.points).toEqual({ strength: POINTS_MAX })
+  })
+  test('one from before there were any comes with none', () => {
+    const w = make()
+    put(w)
+    const { xp: _xp, points: _points, ...before } = structuredClone(w.leave('a')!)
+    expect(put(make(), before)).toMatchObject({ xp: 0, points: {} })
+  })
+  test('a gun fills sooner, and a blow is harder', () => {
+    const w = make()
+    const p = put(w)
+    p.pack[0] = newStack('pistol', NOON)
+    p.pack[1] = newStack('pistolRounds', NOON, 10)
+    p.points = { marksmanship: 10 }
+    w.hear('a', { t: 'reload' })
+    const told = w.drain().all
+    expect(JSON.stringify(told)).toContain(`"s":${+(GEAR.pistol.reloadS * 0.8).toFixed(2)}`)
+  })
+  test('the points come back only at home, for coins', () => {
+    const w = make()
+    const p = put(w)
+    Object.assign(p, { xp: xpAt(5), points: { physique: 5 }, health: 115, coins: 150 })
+    w.hear('a', { t: 'resetPoints' })
+    expect(p.points).toEqual({ physique: 5 })
+    w.indoors.planFor = () => ({ isPrivate: true }) as ReturnType<typeof w.indoors.planFor>
+    w.hear('a', { t: 'resetPoints' })
+    expect(p).toMatchObject({ points: {}, health: HEALTH_MAX, coins: 150 - resetCost({ physique: 5 }) })
+    p.points = { strength: 5 }
+    w.hear('a', { t: 'resetPoints' })
+    expect(p).toMatchObject({ points: { strength: 5 }, coins: 50 })
+  })
+})
