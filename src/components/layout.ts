@@ -35,6 +35,13 @@ export function useNarrow() {
   return useMedia(NARROW)
 }
 
+/** Whether the screen is a phone held upright, following it as the phone turns. (Both hooks each time: one left out as the phone turns would take the whole game down.) */
+export function useUprightPhone() {
+  const isNarrow = useNarrow()
+  const isSideways = useLandscapePhone()
+  return isNarrow && !isSideways
+}
+
 /** A CSS length (`var(--side)`, `env(safe-area-inset-bottom)` …) in CSS px, as the page has it now. */
 export function cssPx(length: string) {
   if (typeof document === 'undefined') return 0
