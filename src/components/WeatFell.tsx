@@ -24,10 +24,8 @@ const COMING = 'transition-opacity duration-1000 ease-out starting:opacity-0'
 /** Words with no ground of their own, over a picture that may be light under them. */
 const EDGED = '[text-shadow:0_0_2px_rgb(0_0_0/0.8),0_1px_10px_rgb(0_0_0/0.8)]'
 
-/** The characters of the word hop in one after another (ms), and the ghost comes up from behind them; there it floats, one square up and down (ms). */
-const HOP_EACH_MS = 130
+/** The word and the ghost over it hop in as one (ms: the user's wish, 2026-12-23); then the ghost floats, one square up and down (ms). */
 const HOP_MS = 420
-const RISE_MS = 700
 const FLOAT_MS = 2400
 const WORDS = DEATH_WORD.map((rows) => ({ src: pictureOfSquares(rows), w: rows[0].length, h: rows.length }))
 /** So many squares of it, on the page. */
@@ -36,23 +34,19 @@ const squares = (n: number) => `calc(var(--square) * ${n})`
 /** The word itself, in squares as large as `--square`. */
 function Word() {
   const box = useRef<HTMLDivElement>(null)
+  const ghost = useRef<HTMLImageElement>(null)
   useEffect(() => {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) return
-    box.current!.querySelectorAll('[data-hop]').forEach((el, i) =>
-      el.animate([{ opacity: 0, translate: `0 ${squares(5)}` }, { opacity: 1, translate: `0 ${squares(-2)}`, offset: 0.6 }, { translate: '0 0' }], { duration: HOP_MS, delay: i * HOP_EACH_MS, easing: 'ease-out', fill: 'backwards' }),
-    )
-    const ghost = box.current!.querySelector('[data-ghost]')!
-    const delay = WORDS.length * HOP_EACH_MS + HOP_MS
-    ghost.animate([{ opacity: 0, translate: `0 ${squares(10)}` }, { opacity: 1, translate: '0 0' }], { duration: RISE_MS, delay, easing: 'ease-out', fill: 'backwards' })
-    ghost.animate([{ translate: '0 0' }, { translate: `0 ${squares(-1)}` }, { translate: '0 0' }], { duration: FLOAT_MS, delay: delay + RISE_MS, easing: 'steps(2, jump-none)', iterations: Infinity })
+    box.current!.animate([{ opacity: 0, translate: `0 ${squares(5)}` }, { opacity: 1, translate: `0 ${squares(-2)}`, offset: 0.6 }, { translate: '0 0' }], { duration: HOP_MS, easing: 'ease-out', fill: 'backwards' })
+    ghost.current!.animate([{ translate: '0 0' }, { translate: `0 ${squares(-1)}` }, { translate: '0 0' }], { duration: FLOAT_MS, delay: HOP_MS, easing: 'steps(2, jump-none)', iterations: Infinity })
   }, [])
   const picture = 'block max-w-none [image-rendering:pixelated]'
   return (
     <div ref={box} aria-hidden className="flex flex-col items-center gap-[calc(var(--square)*2)] [--square:3px] sm:[--square:4px] landscape-phone:[--square:2px]">
-      <img data-ghost="" src={GHOST_ICON} alt="" draggable={false} className={picture} style={{ width: squares(16), height: squares(16) }} />
+      <img ref={ghost} src={GHOST_ICON} alt="" draggable={false} className={picture} style={{ width: squares(16), height: squares(16) }} />
       <div className="relative flex items-start gap-[calc(var(--square)*2)]">
         {WORDS.map(({ src, w, h }, i) => (
-          <img key={i} data-hop="" src={src} alt="" draggable={false} className={picture} style={{ width: squares(w), height: squares(h) }} />
+          <img key={i} src={src} alt="" draggable={false} className={picture} style={{ width: squares(w), height: squares(h) }} />
         ))}
       </div>
     </div>
