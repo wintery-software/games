@@ -112,7 +112,7 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
         <div className={`${SLOT} h-12 shrink-0 gap-4 ${c.slot}`}>
           <div ref={setBack} className={`${SLOT} empty:hidden`} />
           {/* (Its place is kept, so the middle stays the middle.) */}
-          {isBackInMenu && <span aria-hidden className="size-12" />}
+          {isBackInMenu && <span aria-hidden className="!pointer-events-none size-12" />}
           {own === 0 && !isBackInMenu && (parent ? <BackButton href={parent} label="返回" size="lg" /> : <Brand />)}
           {name && (
             <span key={path} className={`bar-in text-[18px] font-semibold tracking-[-0.01em] ${c.name}`} style={{ viewTransitionName: 'bar-title' }}>

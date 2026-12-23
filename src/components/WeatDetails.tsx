@@ -8,7 +8,7 @@ import type { Own } from '@/weat/net'
 import { STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { MARK, SMALL } from '@/weat/style'
 
-export type FactRow = readonly [name: string, value: string, className?: string]
+export type FactRow = readonly [name: string, value: string, className?: string, /** Of its name. */ nameClassName?: string]
 
 export const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
@@ -41,9 +41,9 @@ export function Details({ name, value, facts = [] }: { name: ReactNode; value?: 
         {value !== undefined && <span className="font-medium whitespace-nowrap tabular-nums">{value}</span>}
       </span>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px] leading-[18px] empty:hidden">
-        {facts.map(([what, value, className]) => (
+        {facts.map(([what, value, className, nameClassName]) => (
           <div key={what} className="contents">
-            <dt className="whitespace-nowrap opacity-60">{what}</dt>
+            <dt className={cn('whitespace-nowrap', nameClassName || 'opacity-60')}>{what}</dt>
             <dd className={cn('tabular-nums', className)}>{value}</dd>
           </div>
         ))}

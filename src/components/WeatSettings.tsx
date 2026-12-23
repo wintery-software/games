@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { ComputerIcon, GameController03Icon, MapsIcon, PlayCircleIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { ComputerIcon, GameController03Icon, MapsIcon, PlayCircleIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
 import { fpsNow } from '@/components/reportFacts'
@@ -9,11 +8,11 @@ import { SettingsChoice, SettingsGroup, SettingsSwitch } from '@/components/Sett
 import { useSettings } from '@/components/useSettings'
 import { MapSources } from '@/components/WeatSources'
 import type { Play } from '@/weat/play'
-import { shadowsOf } from '@/weat/stage'
+import type { PictureQuality } from '@/weat/autoPicture'
 import { LABEL } from '@/weat/style'
 
-// Weat's own settings (GameBase shows them in its panel), and the corner of the screen: how many are in the world, and what
-// 显示 puts there, the frame rate and the latency; and how finely the picture is drawn.
+// Weat's own settings (GameBase shows them in its panel), and what 显示 puts in the corner
+// of the screen, the frame rate and the latency; and how finely the picture is drawn.
 
 /** How often the figures are new (ms). */
 const READ_EVERY_MS = 1000
@@ -33,9 +32,9 @@ const SHADOW = [
   { key: 'high', name: '高' },
 ] as const
 
-/** Weat's own settings, by kind. `pad`: how the pad's ways are held, where there is a pad; `lessons`: how it is played. */
-export const weatSettings = ({ pad, lessons }: { pad?: ReactNode; lessons: ReactNode }): SettingsSection[] => [
-  { key: 'display', name: '显示', icon: ComputerIcon, content: <Display /> },
+/** Weat's own settings, by kind. `picture`: how finely the world is drawn now; `pad`: how the pad's ways are held, where there is a pad; `lessons`: how it is played. */
+export const weatSettings = ({ picture, pad, lessons }: { picture: PictureQuality; pad?: ReactNode; lessons: ReactNode }): SettingsSection[] => [
+  { key: 'display', name: '显示', icon: ComputerIcon, content: <Display picture={picture} /> },
   {
     key: 'control',
     name: '控制',
@@ -51,13 +50,16 @@ export const weatSettings = ({ pad, lessons }: { pad?: ReactNode; lessons: React
   { key: 'map', name: '地图数据', icon: MapsIcon, content: <MapSources /> },
 ]
 
-function Display() {
+function Display({ picture }: { picture: PictureQuality }) {
   const [settings, change] = useSettings()
+  const isAuto = settings.isPictureAuto
   return (
     <div>
       <SettingsGroup name="画质">
-        <SettingsChoice name="清晰度" options={SHARPNESS} value={settings.sharpness} onChange={(sharpness) => change({ sharpness })} />
-        <SettingsChoice name="阴影" options={SHADOW} value={shadowsOf(settings.shadows)} onChange={(shadows) => change({ shadows })} />
+        {/* (Taken over, it is as the game had it: nothing changes until something is picked.) */}
+        <SettingsSwitch name="自动" isOn={isAuto} onChange={(on) => change(on ? { isPictureAuto: true } : { isPictureAuto: false, ...picture })} />
+        <SettingsChoice name="清晰度" options={SHARPNESS} disabled={isAuto} value={picture.sharpness} onChange={(sharpness) => change({ sharpness })} />
+        <SettingsChoice name="阴影" options={SHADOW} disabled={isAuto} value={picture.shadows} onChange={(shadows) => change({ shadows })} />
       </SettingsGroup>
       <SettingsGroup name="性能">
         {DISPLAY.map(({ key, name }) => (
@@ -72,8 +74,8 @@ function Climbing() {
   return <SettingsSwitch name="自动攀爬" isOn={settings.autoJump} onChange={(autoJump) => change({ autoJump })} />
 }
 
-/** What the corner tells of the world, not of the player: how many are in it (`count`; null: not to be told now), and the figures the player has asked to see. */
-export function Readings({ play, count, className }: { play: Play; count: number | null; className?: string }) {
+/** The figures the player has asked to see. */
+export function Readings({ play, className }: { play: Play; className?: string }) {
   const [{ isFpsShown, isLatencyShown }] = useSettings()
   const [now, setNow] = useState<{ fps: number | null; latencyMs: number | null }>({ fps: null, latencyMs: null })
   const isShown = isFpsShown || isLatencyShown
@@ -87,19 +89,11 @@ export function Readings({ play, count, className }: { play: Play; count: number
     const timer = setInterval(read, READ_EVERY_MS)
     return () => clearInterval(timer)
   }, [play, isShown, isLatencyShown])
-  if (!isShown && count === null) return null
+  if (!isShown) return null
   return (
-    <div className={cn('pointer-events-none', className)}>
-      <div className={cn(LABEL, 'flex flex-col text-right')}>
-        {count !== null && (
-          <span aria-label="在线人数" className="flex items-center justify-end gap-1">
-            <HugeiconsIcon icon={UserMultipleIcon} className="size-3.5" />
-            {count}
-          </span>
-        )}
-        {isFpsShown && <span aria-label="帧率">{figure(now.fps)} FPS</span>}
-        {isLatencyShown && <span aria-label="延迟">{figure(now.latencyMs)} ms</span>}
-      </div>
+    <div className={cn(LABEL, 'pointer-events-none flex gap-x-2 text-right', className)}>
+      {isFpsShown && <span aria-label="帧率">{figure(now.fps)} FPS</span>}
+      {isLatencyShown && <span aria-label="延迟">{figure(now.latencyMs)} ms</span>}
     </div>
   )
 }

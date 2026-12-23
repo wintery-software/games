@@ -1,5 +1,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
+import { xpAt } from '@/weat/attributes'
+import { cityOf } from '@/weat/cities'
 import { HEALTH_MAX, PROOF_S } from '@/weat/day'
 import { isProof } from '@/weat/effectKinds'
 import { type Here, World } from '@/weat/game'
@@ -179,5 +181,20 @@ describe('up again after a fall', () => {
     expect(again.sparedUntil).toBeLessThanOrEqual(w.time)
     swing(w, 'a')
     expect(again.health).toBeLessThan(HEALTH_MAX)
+  })
+})
+
+describe('who is in the world', () => {
+  test('everyone hears of what level a player is and which city they are in, and again only once either is another', () => {
+    const w = make()
+    const [a, b] = [put(w, 'a'), put(w, 'b', 2)]
+    const city = cityOf(X, Z)
+    expect(city).toBeTruthy()
+    expect(w.infoOf(a).profile).toEqual({ level: 1, city })
+    run(w, 2)
+    b.xp = xpAt(4)
+    const told = () => run(w, 2).news.filter((n) => n.t === 'profile')
+    expect(told()).toEqual([{ t: 'profile', id: 'b', profile: { level: 4, city } }])
+    expect(told()).toEqual([])
   })
 })
