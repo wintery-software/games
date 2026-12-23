@@ -84,13 +84,14 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
             const isLeft = leftAt(shop, k, sold)
             const q = qualityOf(shop, k, sold.truck)
             return (
-              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col gap-0.5 !px-1 py-2', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => (setPicked(k), setMany(1))}>
+              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col justify-start gap-0.5 !px-1 py-2', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => (setPicked(k), setMany(1))}>
                 <Picture src={pictureOf(k)} className={cn('size-10', !isLeft && 'grayscale')} />
-                <span className="max-w-full truncate text-[13px] leading-4">
+                {/* (Its whole name, on as many lines as it takes, broken between its words.) */}
+                <span className="max-w-full text-center text-[13px] leading-4 break-keep wrap-anywhere whitespace-normal">
                   {k === kind ? gearIn({ kind: k, q }).name : <GearName stack={{ kind: k, q }} />}
                   {boxText(k)}
                 </span>
-                <span className="flex max-w-full items-center gap-1.5 text-[13px] leading-4 font-normal tabular-nums">
+                <span className="mt-auto flex max-w-full items-center gap-1.5 text-[13px] leading-4 font-normal tabular-nums">
                   <Coins n={priceAt(shop.kind, k, q)} />
                   <span className="opacity-70">{isLeft ? `余 ${isLeft}` : '售罄'}</span>
                 </span>

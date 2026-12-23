@@ -12,13 +12,13 @@ import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
 import { GearName } from '@/components/WeatGearName'
 import { QUALITY_CELL } from '@/components/weatQuality'
-import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isSpoiled, type Stack, takesOf } from '@/weat/gear'
+import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isSpoiled, placeFor, type Stack, takesOf } from '@/weat/gear'
 import { freshness } from '@/weat/home'
 import type { Own } from '@/weat/net'
 import type { Play, Using } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { goRound, RING } from '@/weat/ring'
-import { loadMost, loadOf } from '@/weat/stats'
+import { loadMost, loadOf, overload } from '@/weat/stats'
 import { BAR, NAME, NOTE, PANEL, SMALL } from '@/weat/style'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
@@ -30,6 +30,8 @@ const dragOver = (place: Place, drag?: Drag) => (!drag || drag.from === null ? n
 /** A count lies over its thing's picture: edged, to be read on any. */
 const COUNT = '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--secondary)]'
 const COUNT_CHOSEN = '[-webkit-text-stroke-color:var(--color-sky-200)] dark:[-webkit-text-stroke-color:var(--color-sky-300)]'
+/** What is dark is seen on a dark place by the light edge round its picture. */
+const EDGE = 'drop-shadow-[0_0_1px_rgb(255_255_255/0.7),0_0_1px_rgb(255_255_255/0.5)]'
 /** Under so much of what it lasts a weapon's bar, or a food's, is red; a food's under so much, amber. */
 const WORN = 0.25
 const STALE = 0.5
@@ -49,7 +51,7 @@ const DRAG_PX = 6
 
 export type PictureOf = (kind: GearKind) => string | undefined
 
-export const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', className)} />
+export const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', EDGE, className)} />
 
 /** Round a thing being eaten or put to use, for as long as it takes. */
 function UseRing({ using: { s, from } }: { using: Using }) {
@@ -103,7 +105,7 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
       <GlassButtonGroupItem data-place={place} data-has={stack ? '' : undefined} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', placeLook(isOn, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={onPick}>
         {!!stack?.q && <span className={cn('absolute inset-1 rounded-lg ring-[1.5px] ring-inset max-sm:inset-x-px', QUALITY_CELL[stack.q], isOn && 'bg-transparent')} />}
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isSpoiled(stack, now) && 'grayscale', drag?.from === place && 'opacity-30')} />}
-        {isNumbered && <span className={cn(SMALL, 'absolute top-1 left-1.5 opacity-70')}>{i + 1}</span>}
+        {isNumbered && <span className={cn(SMALL, 'absolute top-1 left-1.5', COUNT, isOn && COUNT_CHOSEN)}>{i + 1}</span>}
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn(SMALL, 'absolute right-1 bottom-1', (bar || stack.loaded !== undefined) && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
         {using?.slot === i && <UseRing using={using} />}
         {bar && (
@@ -281,10 +283,10 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
     }
     if (typeof to !== 'number') return
     play.undress(from as WearPlace, to)
-    // (Among other things it goes to the first empty place: World.undress.)
+    // (Among other things it goes to an empty place: World.undress.)
     const there = own.pack[to]
     const isTaken = there && !(isClothing(there.kind) && CLOTHES[there.kind].place === from)
-    pickAt(isTaken ? Math.max(0, own.pack.indexOf(null)) : to)
+    pickAt(isTaken ? Math.max(0, placeFor(own.pack, own.worn[from as WearPlace]!)) : to)
   }
   const drag = usePackDrag(pictureOf, { kindAt: (place) => kindAt(own, place), goalOf: (from, over) => goalOf(own, from, over), onDrop: move })
   /** The place the mouse was last moved over, until a number picks another. */
@@ -329,7 +331,9 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
   return (
     <>
       <DialogHead title="背包">
-        <span className={NOTE}>负重 {loadText(own)}</span>
+        <span className={NOTE}>
+          负重 <span className={loadTone(own)}>{loadText(own)}</span>
+        </span>
         <GlassButton size="md" className="relative" onClick={onPlayer}>
           人物
           <FreePoints own={own} />
@@ -416,6 +420,11 @@ const affixFacts = ({ kind, affixes = [] }: Stack): FactRow[] => affixes.map(({ 
 
 /** What is carried, of what goes with ease. */
 export const loadText = (own: Own) => `${loadOf(own).toFixed(1)} / ${loadMost(own).value} kg`
+/** Its colour, the more of a warning the more it is too much. */
+export const loadTone = (own: Own) => {
+  const over = overload(own)
+  return !over ? '' : over < 0.5 ? 'text-amber-600 dark:text-amber-400' : over < 1 ? 'text-destructive' : 'font-bold text-destructive'
+}
 /** So many in a second, from how long one takes (s). */
 export const rateText = (everyS: number) => `${+(1 / everyS).toFixed(2)} 次/s`
 export const percentText = (share: number) => `${Math.round(share * 100)}%`

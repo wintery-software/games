@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import type { Worn } from '@/weat/clothes'
 import { newStack, type Pack } from '@/weat/gear'
-import { cover, guard, loadMost, loadOf, pace, rest } from '@/weat/stats'
+import { cover, guard, loadMost, loadOf, overload, pace, rest } from '@/weat/stats'
 
 const NOON = Date.UTC(2026, 11, 21, 20)
 const self = (pack: Pack = [], worn: Worn = {}) => ({ pack, worn, effects: {} })
@@ -21,9 +21,12 @@ describe('what a survivor comes to', () => {
     const slow = pace(self(pack))
     expect(slow.value).toBeCloseTo(1 - 0.3 * (10.4 / 20))
     expect(slow.parts).toEqual([['负重', slow.value - 1]])
+    expect(overload(self(pack))).toBeCloseTo(10.4 / 20)
+    expect(overload(self(Array(5).fill(newStack('ram', NOON))))).toBe(1)
     const eased = self(pack, { back: 'hikingPack' })
     expect(loadMost(eased)).toEqual({ value: 22, parts: [['登山包', 12]] })
     expect(pace(eased).value).toBe(1)
+    expect(overload(eased)).toBe(0)
   })
   test('clothes add up in pace, and each keeps off its share of what the others let through', () => {
     const one = self([], { feet: 'sneakers', vest: 'stabVest', body: 'leatherJacket' })

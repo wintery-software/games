@@ -12,6 +12,8 @@ type Floors = [front: number, back: number]
 /** Each from -1 to 1: forward, and to its left. */
 export type Wheel = { gas: number; steer: number; isBraking: boolean }
 
+/** The world is seen from so much farther off by one who drives. */
+export const DRIVE_ZOOM = 0.7
 /** As fast as it goes, forward and back (m/s); how it pulls, brakes, and rolls to a stop (m/s²). */
 export const DRIVE_V = 17
 const BACK_V = 5
@@ -89,6 +91,19 @@ function carIn(c: Driven, look: number, others: Iterable<CarInfo>) {
     }
   }
   return null
+}
+
+/** A stick pushed so far off the way it goes (rad) backs it up; otherwise its wheels are turned so much for each radian off. */
+const STICK_BACK = 2.2
+const STICK_STEER = 1.8
+const turned = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+/** What a stick asks of it, that says which way to go over the ground, pushed so far (0 to 1). */
+export function stickWheel({ facing }: Driven, x: number, z: number, push: number): Omit<Wheel, 'isBraking'> {
+  const off = turned(Math.atan2(x, z) - facing)
+  // (Backing up, its back goes that way.)
+  const isBack = Math.abs(off) > STICK_BACK
+  const steer = isBack ? -turned(off + Math.PI) : off
+  return { gas: Math.min(1, push) * (isBack ? -1 : 1), steer: clamp(steer * STICK_STEER, -1, 1) }
 }
 
 /** Drives it on: how hard it ran into something (m/s; 0: it did not), and into which car, if one. */
