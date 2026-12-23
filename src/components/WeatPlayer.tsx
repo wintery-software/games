@@ -5,15 +5,16 @@ import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassDialogContent, Tip } from '@/components/kit'
 import { Details, type FactRow, rateText as perSecond, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
-import { loadText, percentText, Picture, type PictureOf, rateText, WornSlots } from '@/components/WeatPack'
+import { AffixList, loadText, percentText, Picture, type PictureOf, rateText, WornSlots } from '@/components/WeatPack'
 import { HEALTH_MAX } from '@/weat/day'
 import { isLame } from '@/weat/effectKinds'
-import { gunAt, LIGHT_KG, swingCost, TIRED_K, TIRED_TIMES, weaponAt } from '@/weat/gear'
+import { GearName } from '@/components/WeatGearName'
+import { gunAt, LIGHT_KG, FISTS, swingCost, TIRED_K, TIRED_TIMES, weaponAt } from '@/weat/gear'
 import { STRAY_RUN, STRAY_WALK } from '@/weat/guns'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import { REST_GAIN, type Stamina } from '@/weat/stamina'
-import { cover, guard, loadMost, loadOf, pace, type Part, rest } from '@/weat/stats'
+import { cover, effort, guard, loadMost, loadOf, might, pace, type Part, rest } from '@/weat/stats'
 import { BODY, NAME, NOTE, PANEL } from '@/weat/style'
 import { RUN_K, WALK_V } from '@/weat/walk'
 
@@ -57,7 +58,7 @@ function Player({ own, play, stamina, pictureOf, onPack }: PlayerProps) {
       <div className="grid gap-x-8 gap-y-4 sm:grid-cols-[12rem_1fr] landscape-phone:grid-cols-[12rem_1fr]">
         <div className="flex flex-col items-center gap-3">
           <WornSlots play={play} worn={own.worn} on={null} pictureOf={pictureOf} />
-          <EffectIcons effects={own.effects} spans={own.spans} className="w-48 justify-center" />
+          <EffectIcons own={own} className="w-48 justify-center" />
         </div>
         <div className="flex min-w-0 flex-col gap-3 landscape-phone:gap-2">
           <Rows>
@@ -82,20 +83,24 @@ function Player({ own, play, stamina, pictureOf, onPack }: PlayerProps) {
 }
 
 /** What is in hand, as it strikes now. */
-function InHand({ own: { pack, hand }, isTired, pictureOf }: { own: Own; isTired: boolean; pictureOf: PictureOf }) {
+function InHand({ own, isTired, pictureOf }: { own: Own; isTired: boolean; pictureOf: PictureOf }) {
+  const { pack, hand } = own
   const gun = gunAt(pack, hand)
   const weapon = weaponAt(pack, hand)
   const { name } = gun ?? weapon
-  const isArmed = !!gun || weapon.hits < Infinity
+  const isArmed = !!gun || weapon !== FISTS
+  const [strong, eased] = [might(own), effort(own)]
+  const tired: Part[] = isTired ? [['体力耗尽', TIRED_K - 1]] : []
+  const damage = (v: number) => `${+v.toFixed(1)}`
   return (
     <div className="border-border flex flex-col gap-1.5 border-t pt-3 landscape-phone:pt-2">
       <div className={cn('flex h-8 items-center gap-2', NAME)}>
         {isArmed && <Picture src={pictureOf(pack[hand]!.kind)} className="size-8" />}
-        {name}
+        {isArmed ? <GearName stack={pack[hand]!} /> : name}
       </div>
       {gun ? (
         <Rows>
-          <Row name="伤害" value={gun.pellets > 1 ? `${gun.damage} × ${gun.pellets}` : `${gun.damage}`} />
+          <Row name="伤害" value={`${damage(gun.damage * strong.value)}${gun.pellets > 1 ? ` × ${gun.pellets}` : ''}`} tone={toneOf(strong.value)} facts={shares(strong.parts)} />
           <Row name="射击速度" value={rateText(gun.everyS)} />
           <Row name="射程" value={`${gun.range} m`} />
           <Row name="散布" value={`${gun.spreadDeg}°`} facts={[['行走', `${+(gun.spreadDeg * STRAY_WALK).toFixed(1)}°`], ['疾跑', `${+(gun.spreadDeg * STRAY_RUN).toFixed(1)}°`]]} />
@@ -103,12 +108,13 @@ function InHand({ own: { pack, hand }, isTired, pictureOf }: { own: Own; isTired
         </Rows>
       ) : (
         <Rows>
-          <Row name="伤害" value={`${+(weapon.damage * (isTired ? TIRED_K : 1)).toFixed(1)}`} tone={isTired ? 'text-destructive' : ''} facts={isTired ? shares([['体力耗尽', TIRED_K - 1]]) : []} />
+          <Row name="伤害" value={damage(weapon.damage * strong.value * (isTired ? TIRED_K : 1))} tone={toneOf(strong.value * (isTired ? TIRED_K : 1))} facts={shares([...strong.parts, ...tired])} />
           <Row name="攻击速度" value={rateText(weapon.everyS * (isTired ? TIRED_TIMES : 1))} tone={isTired ? 'text-destructive' : ''} facts={isTired ? shares([['体力耗尽', 1 / TIRED_TIMES - 1]]) : []} />
           <Row name="攻击距离" value={`${weapon.reach} m`} />
-          <Row name="体力消耗" value={`${+swingCost(weapon).toFixed(2)}`} />
+          <Row name="体力消耗" value={`${+(swingCost(weapon) * eased.value).toFixed(2)}`} tone={toneOf(2 - eased.value)} facts={shares(eased.parts)} />
         </Rows>
       )}
+      {isArmed && <AffixList affixes={pack[hand]!.affixes} is={gun ? 'gun' : 'weapon'} />}
     </div>
   )
 }

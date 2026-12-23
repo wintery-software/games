@@ -14,7 +14,7 @@ export type CodexEntry = `zombie:${ZombieKind}` | `gear:${GearKind}` | `effect:$
 export type CodexSection = { name: string } & ({ of: 'zombie'; kinds: readonly ZombieKind[] } | { of: 'gear'; kinds: readonly GearKind[] } | { of: 'effect'; kinds: readonly EffectKind[] })
 
 /** The things' sections, in the order they are shown; one not named here comes after them. */
-const GEAR_ORDER: readonly Gear['is'][] = ['weapon', 'gun', 'ammo', 'medicine', 'food', 'clothing']
+const GEAR_ORDER: readonly Gear['is'][] = ['weapon', 'gun', 'ammo', 'medicine', 'food', 'clothing', 'material']
 const gearSections = [...new Set([...GEAR_ORDER, ...GEAR_KINDS.map((k) => gearOf(k).is)])]
 
 export const CODEX: readonly CodexSection[] = [
