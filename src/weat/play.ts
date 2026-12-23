@@ -2,6 +2,7 @@
 // there), everyone and everything else brought smoothly to where the server says, and what a tap on the world does.
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
+import { withAidStation } from './aidStation'
 import { type CarInfo, outOfCar } from './cars'
 import type { Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
 import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
@@ -738,7 +739,12 @@ export class Play {
   /** Where what the player had on them as they fell still lies: a place for each fall. */
   private countSpilt() {
     this.spilt = []
-    for (const d of this.drops.values()) if (d.of === this.me?.id && !this.spilt.some((s) => Math.hypot(s.x - d.x, s.z - d.z) < SPILT_R)) this.spilt.push({ x: d.x, z: d.z })
+    for (const d of this.drops.values()) {
+      if (d.of !== this.me?.id) continue
+      // (In a room: at the door it is behind.)
+      const { x, z } = (d.x >= ROOMS_X && this.doors.find((q) => q.place === PLACES[slotAt(d.x, d.z)]?.id)) || d
+      if (!this.spilt.some((s) => Math.hypot(s.x - x, s.z - z) < SPILT_R)) this.spilt.push({ x, z })
+    }
   }
   private setWeather(weather: Weather, isNow: boolean) {
     this.weather = weather
@@ -1727,7 +1733,7 @@ export class Play {
 }
 
 /** The land as it is played on. */
-const landed = () => fetch(LAND_URL).then(landFrom).then((land) => (RULES.isBuildable ? land : bareLand(land)))
+const landed = () => fetch(LAND_URL).then(landFrom).then((land) => (RULES.isBuildable ? land : withAidStation(bareLand(land))))
 export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, worn: {}, flat: null }
 
 /** How `id` fell, after their name; `me`: the player at this page. */

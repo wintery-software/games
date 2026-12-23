@@ -333,7 +333,7 @@ export default function Weat() {
           <div className="h-full w-0 rounded-full bg-sky-300" />
         </div>
         {panel?.is === 'beside' && panelProps && (
-          <div className={cn('absolute z-10', isColumn ? 'right-full bottom-14 mr-2' : 'bottom-full left-1/2 mb-10 -translate-x-1/2')}>
+          <div className={cn('absolute z-10', isColumn ? 'right-full bottom-14 mr-2' : isNarrow && pad.isShown ? 'right-15 bottom-full mb-38' : 'bottom-full left-1/2 mb-10 -translate-x-1/2')}>
             <panel.View key={near!.id} {...panelProps} />
           </div>
         )}

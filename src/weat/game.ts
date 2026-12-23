@@ -10,6 +10,7 @@ import { EFFECT_KINDS, effectOf, give, isLame, restOf, type EffectKind, type Eff
 import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearOf, gunAt, HAND_SLOTS, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, TIRED_TIMES, weaponAt, type Pack, type Stack } from './gear'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
+import { withAidStation } from './aidStation'
 import { carry } from './carry'
 import { CLOTHES, coverOf, guardOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
 import { STRAY_RUN, STRAY_WALK, type GunKind } from './guns'
@@ -187,7 +188,7 @@ export class World {
     was?: (c: number) => Uint16Array,
     readonly rules: Rules = RULES,
   ) {
-    const land = (this.land = rules.isBuildable ? made : bareLand(made))
+    const land = (this.land = rules.isBuildable ? made : withAidStation(bareLand(made)))
     this.horde = new Horde({
       grid: () => this.grid,
       roads: land.roads,
@@ -304,6 +305,8 @@ export class World {
       } else if (what === 'player') {
         const p = this.players.get(id)
         if (p) kept[key] = structuredClone(this.playerKept(p))
+      } else if (what === 'room') {
+        kept[key] = structuredClone(this.indoors.states.get(id))
       } else if (what === 'drop') {
         const d = this.drops.get(+id)
         kept[key] = d ? ({ x: d.x, y: d.y, z: d.z, stack: { ...d.stack }, until: d.until, of: d.of } satisfies LyingKept) : null
@@ -717,7 +720,7 @@ export class World {
   }
   /** All that is on someone who falls, on the ground round where they are, for whoever comes for it; they have what one begins with. */
   private spill(p: Here) {
-    const all: Laid[] = p.pack.filter((s) => s !== null)
+    const all: Laid[] = [...p.pack.filter((s) => s !== null), ...Object.values(p.worn).map((kind) => newStack(kind, this.now()))]
     if (p.coins) all.unshift({ kind: 'coins', n: p.coins })
     all.forEach((stack, i) => {
       // (Each a little farther round than the last; none behind a wall or over an edge.)
@@ -727,8 +730,8 @@ export class World {
       const isLevel = Math.abs(this.grid.floorUnder(x, z, p.y + 1) - this.grid.floorUnder(p.x, p.z, p.y + 1)) < 1
       this.lay(stack, ...(isOpen && isLevel ? ([x, p.y, z] as const) : ([p.x, p.y, p.z] as const)), p.id)
     })
-    Object.assign(p, { pack: newPack(this.now()), hand: 0, coins: 0 })
-    this.packNew(p)
+    Object.assign(p, { pack: newPack(this.now()), hand: 0, coins: 0, worn: {}, reload: null })
+    this.wornNew(p)
     this.isMarked = true
   }
   /** Takes up what there is room for; how much of it is left. */

@@ -869,10 +869,8 @@ export class Stage {
     this.veil.uniforms.veilLeft.value = TUNED.veil
     this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, figure ? this.groundAt(figure.x, figure.z) : 0)
     if (this.room) this.lightRoom(this.room)
-    else {
-      this.light(day, sun.height)
-      this.lightCars(day)
-    }
+    else this.light(day, sun.height)
+    this.lightCars(day)
     this.effects.move(dt)
     const half = { w: this.camera.right, h: this.camera.top }
     this.sky.move(dt, this.look, half, this.unit, day)

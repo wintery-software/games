@@ -7,6 +7,7 @@ import { CookDialog, Rest, StoreDialog } from '@/components/WeatHome'
 import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
 import { ShopPanel } from '@/components/WeatShop'
+import { SITE_PANELS } from '@/components/WeatSites'
 import type { GearKind } from '@/weat/gear'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
@@ -33,6 +34,7 @@ export type PanelProps = {
 export type Panel = { is: 'dialog' | 'beside'; View: (props: PanelProps) => ReactNode }
 
 export const PANELS: Record<string, Panel> = {
+  ...SITE_PANELS,
   shop: { is: 'dialog', View: ShopPanel },
   cupboard: { is: 'dialog', View: StoreDialog },
   fridge: { is: 'dialog', View: StoreDialog },

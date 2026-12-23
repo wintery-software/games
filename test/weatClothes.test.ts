@@ -53,6 +53,17 @@ describe('clothes', () => {
     expect(p.worn).toEqual({})
     expect(p.pack[0]?.kind).toBe('bat')
   })
+  test('whoever falls leaves them there with the rest', () => {
+    const { w, p } = make()
+    p.worn = { body: 'hoodie', feet: 'sneakers' }
+    p.effects = { poison: 999 }
+    p.health = 0.01
+    p.sparedUntil = 0
+    for (let i = 0; i < 100 && !p.isDown; i++) w.tick(0.05)
+    expect(p.isDown).toBe(true)
+    expect(p.worn).toEqual({})
+    expect([...w.drops.values()].map((d) => d.kind)).toEqual(expect.arrayContaining(['hoodie', 'sneakers']))
+  })
   test('they are kept with their wearer', () => {
     const { w, p } = make()
     p.worn = { feet: 'sneakers' }

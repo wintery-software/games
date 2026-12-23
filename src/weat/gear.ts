@@ -24,6 +24,7 @@ export const GEAR = {
   kitchenKnife: weapon('厨刀', 19, 1.35, 70, 0.48, 90, 0.25, 0.25, 1, true),
   fryingPan: weapon('平底锅', 21, 1.3, 90, 0.72, 140, 1.6, 0.9, 1),
   baton: weapon('警棍', 20, 1.55, 90, 0.52, 220, 0.6, 0.6, 1),
+  stunBaton: weapon('电击棍', 27, 1.5, 80, 0.6, 130, 0.7, 1.4, 1),
   wrench: weapon('扳手', 24, 1.35, 80, 0.68, 240, 1.4, 0.6, 1),
   bat: weapon('棒球棍', 27, 1.75, 110, 0.78, 110, 0.95, 1.2, 2),
   crowbar: weapon('撬棍', 28, 1.65, 80, 0.82, 260, 1.8, 0.8, 1),
@@ -33,6 +34,7 @@ export const GEAR = {
   katana: weapon('武士刀', 44, 1.95, 130, 0.7, 70, 1.2, 0.35, 3, true),
   fireAxe: weapon('消防斧', 50, 1.75, 90, 1.15, 130, 2.7, 1, 2, true),
   sledgehammer: weapon('大锤', 64, 1.75, 100, 1.55, 180, 5, 2, 3),
+  ram: weapon('破门锤', 78, 1.5, 70, 2.1, 260, 16, 3, 3),
 
   water: food('瓶装水', 0.5, 0, 22, 730, 730, { cures: ['poison'] }),
   soda: food('汽水', 0.36, 0, 18, 270, 270, { gives: { energized: 45 } }),

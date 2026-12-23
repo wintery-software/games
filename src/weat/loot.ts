@@ -1,0 +1,51 @@
+// What is found where it is searched: the boxes an abandoned place has in it (sites.ts), what each kind of box may hold,
+// and how long it takes. A box is the same for everyone: emptied by one, it is empty for all until it fills again.
+
+import { gearOf, newStack, type GearKind, type Stack } from './gear'
+import { pick } from './zombies'
+
+/** `s`: how long it is searched. `finds`: from so many things to so many. `coins`: the same of coins. `shares`: how often each thing is among them. */
+type Box = { name: string; s: number; finds: readonly [number, number]; coins?: readonly [number, number]; shares: Partial<Record<GearKind, number>> }
+
+export const BOXES = {
+  till: { name: '收银台', s: 3, finds: [0, 1], coins: [8, 35], shares: { energyBar: 4, painkiller: 2, chips: 3, chocolate: 3, cap: 1 } },
+  shelf: { name: '货架', s: 3, finds: [1, 2], shares: { chips: 7, soda: 6, water: 6, jerky: 4, energyBar: 4, cannedBeans: 5, sportsDrink: 3, tunaCan: 4, soupCan: 4, peanutButter: 3, cookies: 3, cereal: 3, pasta: 2, rice: 2 } },
+  coldRoom: { name: '冷柜', s: 4, finds: [1, 3], shares: { water: 8, soda: 8, coldBrew: 5, orangeJuice: 4, cheese: 4, apple: 4, sportsDrink: 4 } },
+  kitchen: { name: '厨台', s: 4, finds: [1, 2], shares: { kitchenKnife: 6, fryingPan: 6, cannedBeans: 6, rice: 4, pasta: 4, potato: 4, onion: 4, water: 5 } },
+  crate: { name: '货箱', s: 5, finds: [1, 3], shares: { water: 9, soda: 9, sportsDrink: 5, cannedBeans: 5, soupCan: 4, tunaCan: 4, coldBrew: 4, crowbar: 3, workBoots: 1.5, hikingPack: 0.8 } },
+  tools: { name: '工具柜', s: 5, finds: [1, 2], shares: { wrench: 10, crowbar: 7, sledgehammer: 2.5, shovel: 3, machete: 1.5, fireAxe: 1, workPants: 2.5, workBoots: 2.5, motorHelmet: 1 } },
+  desk: { name: '办公桌', s: 3, finds: [0, 1], coins: [0, 12], shares: { energyBar: 6, painkiller: 5, chips: 4, chocolate: 4, coldBrew: 4, golfClub: 1.5, daypack: 1 } },
+  medicine: { name: '药柜', s: 5, finds: [1, 3], shares: { bandage: 12, painkiller: 9, splint: 5, antibiotics: 5, firstAidKit: 3 } },
+  locker: { name: '储物柜', s: 4, finds: [0, 2], coins: [0, 15], shares: { baton: 5, bandage: 6, water: 5, energyBar: 6, bat: 3, sportsDrink: 3, painkiller: 3, pistolRounds: 3, hoodie: 3, jeans: 2, sneakers: 2, daypack: 2, leatherJacket: 1 } },
+  evidence: { name: '证物柜', s: 7, finds: [1, 2], coins: [10, 60], shares: { machete: 6, katana: 2.5, bat: 6, crowbar: 5, kitchenKnife: 5, sledgehammer: 2, painkiller: 4, revolver: 2, magnumRounds: 3 } },
+  equipment: { name: '警用装备柜', s: 9, finds: [2, 3], shares: { baton: 10, stunBaton: 7, ram: 2.5, firstAidKit: 7, stabVest: 7, bandage: 5, fireAxe: 2, splint: 3, pistol: 3, shotgun: 1.5, pistolRounds: 8, shells: 5 } },
+} satisfies Record<string, Box>
+export type BoxKind = keyof typeof BOXES
+export const boxOf = (kind: BoxKind): Box => BOXES[kind]
+
+/** Emptied, a box has something in it again after so long: from so much to so much (ms). */
+export const REFILL_MS = [25 * 60_000, 45 * 60_000] as const
+/** A weapon left behind has been used, food has lain there for a while: so much of what it lasts is left, from and to. */
+const LEFT = [0.45, 1] as const
+/** Of what is found by the piece, up to so many at once. */
+const MANY_MAX = 3
+const MANY: ReadonlySet<GearKind> = new Set<GearKind>(['bandage', 'painkiller', 'energyBar', 'jerky', 'water', 'soda'])
+/** Rounds, so many at once. */
+const ROUNDS = [4, 12] as const
+
+const between = ([a, b]: readonly [number, number], rnd: () => number) => a + Math.floor(rnd() * (b - a + 1))
+
+/** What is in a box as it is opened. */
+export function lootOf(kind: BoxKind, now: number, rnd: () => number): { stacks: Stack[]; coins: number } {
+  const { finds, coins, shares } = boxOf(kind)
+  const stacks: Stack[] = []
+  for (let n = between(finds, rnd); n > 0; n--) {
+    const what = pick(shares, rnd)
+    const stack = newStack(what, now, gearOf(what).is === 'ammo' ? between(ROUNDS, rnd) : MANY.has(what) ? between([1, MANY_MAX], rnd) : 1)
+    const left = LEFT[0] + rnd() * (LEFT[1] - LEFT[0])
+    if (gearOf(what).is === 'weapon') stack.left = Math.ceil(stack.left! * left)
+    else if (stack.until !== undefined) stack.until = Math.round(now + (stack.until - now) * left)
+    stacks.push(stack)
+  }
+  return { stacks, coins: coins ? between(coins, rnd) : 0 }
+}

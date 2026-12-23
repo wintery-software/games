@@ -48,11 +48,7 @@ export class WeatArea extends DurableObject<Env> {
       const sandbox = await Sandbox.make(newVariant(base, { wasmModule: wasm }))
       const kept = Object.fromEntries(await ctx.storage.list({ start: 'chunk:', end: 'player:' })) as Kept
       const meta = await ctx.storage.get('meta')
-<<<<<<< HEAD
-      Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'room:' })), { meta, sheep: await ctx.storage.get('sheep') })
-=======
-      Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'scar:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), { meta, sheep: await ctx.storage.get('sheep') })
->>>>>>> origin/claude/project-thread-6ed4ax
+      Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'scar:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'room:' })), { meta, sheep: await ctx.storage.get('sheep') })
       const land = await landFrom(await env.ASSETS.fetch(`https://assets${LAND_URL}`))
       const last = (meta as { land?: string } | undefined)?.land
       // (Not here any more: the world begins again.)

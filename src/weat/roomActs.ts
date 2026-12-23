@@ -5,6 +5,7 @@ import type { Player } from './game'
 import { HOME_ACTS } from './roomActs/home'
 import type { Fixture, Place } from './rooms'
 import { shopAct } from './shopActs'
+import { SITE_ACTS } from './siteActs'
 
 /** What an act may do in the world. What it changes of the player, it says it has (`packNew`, `ownNew`). */
 export type ActHost = {
@@ -29,6 +30,7 @@ export type ActHost = {
 export type Act = (p: Player, ask: Record<string, unknown>, host: ActHost) => void
 
 export const ROOM_ACTS: Record<string, Act> = {
+  ...SITE_ACTS,
   shop: shopAct,
   ...HOME_ACTS,
 }
