@@ -68,7 +68,7 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
 }
 
 function TreatView({ own, ask }: PanelProps) {
-  const bills = billsOf(own.effects, own.health)
+  const bills = billsOf(own)
   return (
     <GlassDialogContent className={PANEL_SMALL}>
       <DialogHead title="治疗">

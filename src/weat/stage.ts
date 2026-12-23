@@ -14,7 +14,7 @@ import { BODIES, LOADS, type ParkedCar } from './cars'
 import type { Worn } from './clothes'
 import type { Bathing } from './bathing'
 import { BathModel, headOf } from './bathModel'
-import { buildingChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
+import { buildingChunk, isCovered, TINT_MAX, type ChunkModel, type Crown, type Lamp, type Tones } from './chunk'
 import type { Door } from './doors'
 import { Effects } from './effects'
 import { Entrances } from './entrances'
@@ -45,6 +45,7 @@ import { entryOf, type Fixture, type RoomPlan, type Side } from './rooms'
 import { harmAt, struckAt, type Fire } from './ruin'
 import type { Scar } from './scar'
 import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
+import { lightOf, type SignalLight } from './signals'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
@@ -269,7 +270,7 @@ export class Stage {
   private flat = new T.MeshBasicMaterial()
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
-  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: T.Vector3[]; crowns: Crown[] }>()
+  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: Lamp[]; crowns: Crown[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[] }>()
   private stale = new Set<number>()
   /** Those the sky knows the height of. */
   private covered = new Set<number>()
@@ -553,15 +554,32 @@ export class Stage {
     const leaves = model.leaves && this.leaves.mesh(model.leaves)
     for (const m of [land, things, leaves]) if (m) (m.matrixAutoUpdate = false), m.layers.enable(VEIL_LAYER), this.scene.add(m)
     this.veil.touch()
-    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns })
+    const signals = model.signals.map(({ crossing, way, lit }) => {
+      const burning = (light: SignalLight) => {
+        const m = new T.Mesh(lit[light], this.material)
+        m.visible = m.matrixAutoUpdate = false
+        this.scene.add(m)
+        return m
+      }
+      return { crossing, way, lit: { red: burning('red'), yellow: burning('yellow'), green: burning('green') } }
+    })
+    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns, signals })
   }
   private drop(c: number) {
     const was = this.chunks.get(c)
     if (!was) return
-    for (const m of [was.land, was.things, was.leaves]) if (m) this.scene.remove(m), m.geometry.dispose()
+    for (const m of [was.land, was.things, was.leaves, ...was.signals.flatMap((s) => Object.values(s.lit))]) if (m) this.scene.remove(m), m.geometry.dispose()
     this.chunks.delete(c)
     this.burning.delete(c)
     this.covered.delete(c)
+  }
+
+  /** The traffic lights change, as they are at a time (ms). */
+  turnSignals(ms: number) {
+    for (const { signals } of this.chunks.values()) for (const { crossing, way, lit } of signals) {
+      const now = lightOf(crossing, way, ms)
+      for (const light of ['red', 'yellow', 'green'] as const) lit[light].visible = !this.room && light === now
+    }
   }
 
   /** A room to be looked into; null: the land again, which is kept as it was drawn. */
@@ -1039,8 +1057,9 @@ export class Stage {
     ;(this.post.uniforms.fogColor.value as T.Color).copy(mix('#1d2740', '#aebfcb').multiplyScalar(1 - 0.45 * Math.max(rain, storm)))
     this.glow.value = 1.7 - 0.85 * day
     this.night.value = TUNED.windows * (1 - day)
-    // The nearest lamps give their light; the rest only glow.
-    const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).map((p) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day }))
+    const isUnder = isCovered(this.grid, Math.floor(this.look.x), this.look.y, Math.floor(this.look.z))
+    // The nearest lamps give their light; the rest only glow. (Not those under a roof, but for one who is under it too: they would light the top of it.)
+    const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).filter((l) => !l.isIndoors || isUnder).map(({ at: p }) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day }))
     // (Fires too: theirs is seen by day as well, a little.)
     const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: at.distanceToSquared(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day) }))
     const near = [...lamps, ...fires].sort((a, b) => a.far - b.far)
