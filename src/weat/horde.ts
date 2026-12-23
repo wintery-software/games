@@ -7,7 +7,7 @@ import type { Gun } from './guns'
 import { heightOf } from './kinds'
 import { HEIGHT, isSomewhere, type Grid } from './grid'
 import type { Cause, News, ZombieInfoNow } from './net'
-import { floorAt } from './walk'
+import { floorAt, PLAYER_H } from './walk'
 import { nextKind, zombieOf, ZOMBIE_KINDS, type ZombieKind } from './zombies'
 
 type Point = { x: number; y: number; z: number }
@@ -34,11 +34,16 @@ export type Zombie = Point & {
   stuckS: number
   isMoved: boolean
 }
+/** What a blow or a shot may strike: a zombie, or a player (`id`); and how tall it is. */
+type Body = { at: Point; h: number } & ({ zombie: Zombie } | { zombie: null; id: string })
 type Host = {
   grid: () => Grid
   roads: readonly [x: number, z: number][]
   rnd: () => number
   prey: () => Prey[]
+  /** The other players someone's weapon may strike; and one of them struck by it, and thrown so far (m). */
+  foes: (by: string) => (Point & { id: string })[]
+  strike: (id: string, by: string, damage: number, push: { x: number; z: number }) => void
   hurt: (id: string, damage: number, cause: Cause) => void
   give: (id: string, effect: EffectKind, s: number) => void
   tell: (news: News) => void
@@ -225,33 +230,43 @@ export class Horde {
     z.restS = 0
   }
 
-  /** A weapon swung by someone at `p` toward `facing`: whom it struck. `k`: how hard. */
+  private bodiesFor(by: string): Body[] {
+    return [...[...this.all.values()].map((z) => ({ at: z, h: zombieOf(z.kind).h, zombie: z })), ...this.host.foes(by).map((p) => ({ at: p, h: PLAYER_H, zombie: null, id: p.id }))]
+  }
+  /** A weapon swung by someone at `p` toward `facing`: how many it struck, zombies and players alike. `k`: how hard. */
   swing(p: Point & { id: string }, facing: number, w: Weapon, k: number): number {
     const grid = this.host.grid()
     const [fx, fz] = [Math.sin(facing), Math.cos(facing)]
-    const struck: { z: Zombie; ux: number; uz: number; after: number }[] = []
-    for (const z of this.all.values()) {
-      const [dx, dz] = [z.x - p.x, z.z - p.z]
+    const struck: { body: Body; ux: number; uz: number; after: number }[] = []
+    for (const body of this.bodiesFor(p.id)) {
+      const { at, h } = body
+      const [dx, dz] = [at.x - p.x, at.z - p.z]
       const far = Math.hypot(dx, dz)
-      if (far > w.reach + R || z.y - p.y > 1.7 || p.y - z.y > 1.3) continue
+      if (far > w.reach + R || at.y - p.y > 1.7 || p.y - at.y > 1.3) continue
       // (One right against them is struck whichever way.)
       const aside = far > 0.01 ? Math.acos(Math.max(-1, Math.min(1, (dx * fx + dz * fz) / far))) : 0
       if (far > 0.45 && aside > (w.arcDeg / 2) * (Math.PI / 180)) continue
-      if (!isOpen(grid, { x: p.x, y: p.y + 1.1, z: p.z }, { x: z.x, y: z.y + zombieOf(z.kind).h * 0.6, z: z.z })) continue
+      if (!isOpen(grid, { x: p.x, y: p.y + 1.1, z: p.z }, { x: at.x, y: at.y + h * 0.6, z: at.z })) continue
       // (Each is thrown back from them, not all one way.)
       const [ux, uz] = far > 0.01 ? [dx / far, dz / far] : [fx, fz]
-      struck.push({ z, ux, uz, after: far + aside * ASIDE_FAR })
+      struck.push({ body, ux, uz, after: far + aside * ASIDE_FAR })
     }
     struck.sort((a, b) => a.after - b.after).splice(w.most)
-    for (const [i, { z, ux, uz }] of struck.entries()) {
+    for (const [i, { body, ux, uz }] of struck.entries()) {
+      const hard = k * SWEEP_K ** i
+      const harm = w.damage * hard * (0.85 + this.host.rnd() * 0.3)
+      if (!body.zombie) {
+        this.host.strike(body.id, p.id, harm, { x: ux * w.push * hard, z: uz * w.push * hard })
+        continue
+      }
+      const z = body.zombie
       // (One before it burst, and took it along.)
       if (!this.all.has(z.id)) continue
-      const hard = k * SWEEP_K ** i
       const info = zombieOf(z.kind)
       // (Its front to them: how much of the blow its guard takes.)
       const isFront = Math.sin(z.facing) * ux + Math.cos(z.facing) * uz < -0.3
       const isUnaware = !z.prey
-      const damage = w.damage * hard * (0.85 + this.host.rnd() * 0.3) * (isUnaware ? SNEAK_TIMES : 1) * (info.guard && isFront ? info.guard : 1)
+      const damage = harm * (isUnaware ? SNEAK_TIMES : 1) * (info.guard && isFront ? info.guard : 1)
       const push = (w.push * hard * PUSH_FADE) / info.mass
       Object.assign(z.push, { x: ux * push, z: uz * push })
       z.stunS = Math.max(z.stunS, ((0.18 + w.push * 0.35) * SWEEP_K ** i) / info.mass)
@@ -265,33 +280,40 @@ export class Horde {
   shoot(p: Point & { id: string }, facing: number, g: Gun, stray: number): Point[] {
     const grid = this.host.grid()
     const from = { x: p.x, y: p.y + MUZZLE_H, z: p.z }
-    const struck = new Map<Zombie, { damage: number; fx: number; fz: number }>()
+    const bodies = this.bodiesFor(p.id)
+    const struck = new Map<Body, { damage: number; fx: number; fz: number }>()
     const ends = Array.from({ length: g.pellets }, () => {
       // (More of them near the middle than far out.)
       const way = facing + (this.host.rnd() - this.host.rnd()) * stray * g.spreadDeg * (Math.PI / 180)
       const [fx, fz] = [Math.sin(way), Math.cos(way)]
-      const inWay = [...this.all.values()]
-        .map((z) => ({ z, far: (z.x - p.x) * fx + (z.z - p.z) * fz, off: Math.abs((z.x - p.x) * fz - (z.z - p.z) * fx) }))
-        .filter(({ z, far, off }) => far > -R && far < g.range && off < R + AIM_HELP && Math.abs(z.y - p.y) < SHOT_RISE)
+      const inWay = bodies
+        .map((body) => ({ body, far: (body.at.x - p.x) * fx + (body.at.z - p.z) * fz, off: Math.abs((body.at.x - p.x) * fz - (body.at.z - p.z) * fx) }))
+        .filter(({ body, far, off }) => far > -R && far < g.range && off < R + AIM_HELP && Math.abs(body.at.y - p.y) < SHOT_RISE)
         .sort((a, b) => a.far - b.far)
       let left = g.through
-      for (const { z, far } of inWay) {
-        const at = { x: z.x, y: z.y + zombieOf(z.kind).h * 0.65, z: z.z }
+      for (const { body, far } of inWay) {
+        const at = { x: body.at.x, y: body.at.y + body.h * 0.65, z: body.at.z }
         if (!isOpen(grid, from, at)) break
-        const info = zombieOf(z.kind)
-        const isFront = Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3
-        const damage = g.damage * (0.85 + this.host.rnd() * 0.3) * (1 - Math.max(0, far / g.range - 0.5)) * (info.guard && isFront ? info.guard : 1)
-        const was = struck.get(z)
-        struck.set(z, { damage: (was?.damage ?? 0) + damage, fx, fz })
+        const z = body.zombie
+        const guard = z && Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3 ? (zombieOf(z.kind).guard ?? 1) : 1
+        const damage = g.damage * (0.85 + this.host.rnd() * 0.3) * (1 - Math.max(0, far / g.range - 0.5)) * guard
+        const was = struck.get(body)
+        struck.set(body, { damage: (was?.damage ?? 0) + damage, fx, fz })
         if (!--left) return at
       }
       let far = 0.5
       while (far < g.range && isOpen(grid, from, { x: p.x + fx * far, y: from.y, z: p.z + fz * far })) far += 0.5
       return { x: p.x + fx * far, y: from.y, z: p.z + fz * far }
     })
-    for (const [z, { damage, fx, fz }] of struck) {
+    for (const [body, { damage, fx, fz }] of struck) {
+      const thrown = g.push * Math.min(1, damage / (g.damage * g.pellets * 0.6))
+      if (!body.zombie) {
+        this.host.strike(body.id, p.id, damage, { x: fx * thrown, z: fz * thrown })
+        continue
+      }
+      const z = body.zombie
       const { mass } = zombieOf(z.kind)
-      const push = (g.push * PUSH_FADE * Math.min(1, damage / (g.damage * g.pellets * 0.6))) / mass
+      const push = (thrown * PUSH_FADE) / mass
       Object.assign(z.push, { x: fx * push, z: fz * push })
       z.stunS = Math.max(z.stunS, (0.12 + g.push * 0.2) / mass)
       this.strike(z, damage, p.id)
