@@ -174,8 +174,8 @@ export type DevAsk =
   | { do: 'go'; x: number; z: number }
   /** To be well, with all there is to build with. */
   | { do: 'fill' }
-  /** To be hurt by nothing, never tired, and to walk so many times as fast. */
-  | { do: 'be'; isSafe: boolean; isTireless?: boolean; speed: number }
+  /** To be hurt by nothing, never tired, never short of rounds, and to walk so many times as fast. */
+  | { do: 'be'; isSafe: boolean; isTireless?: boolean; hasEndlessRounds?: boolean; speed: number }
   /** An explosion a few steps ahead, of such a reach. */
   | { do: 'blast'; r: number }
   /** To come under an effect for so long (s), or to be rid of it (null). */

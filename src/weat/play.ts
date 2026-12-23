@@ -563,8 +563,8 @@ export class Play {
   latencyMs: number | null = null
   /** When the `ping` not yet answered was asked. */
   private pingAt: number | null = null
-  /** The dev panel's, told to the server: hurt by nothing, and so many times as fast; and, for this page to see to, never tired. */
-  private being = { isSafe: false, isTireless: false, speed: 1 }
+  /** The dev panel's, told to the server: hurt by nothing, never short of rounds, and so many times as fast; and, for this page to see to, never tired. */
+  private being = { isSafe: false, isTireless: false, hasEndlessRounds: false, speed: 1 }
 
   constructor(
     canvas: HTMLCanvasElement,
@@ -781,7 +781,7 @@ export class Play {
     this.leaveWheel()
     this.stage.hold(model, this.inHand)
     for (const u of m.uses) this.begun(u)
-    if (this.being.isSafe || this.being.isTireless || this.being.speed !== 1) this.ask({ do: 'be', ...this.being })
+    if (this.being.isSafe || this.being.isTireless || this.being.hasEndlessRounds || this.being.speed !== 1) this.ask({ do: 'be', ...this.being })
     this.hears.shown({ own: this.own, codex: (this.codex = m.codex), isNew: m.isNew, isReady: true, isUp: true, count: this.countPlayers(), people: this.people(), held: !!this.own.heldBy })
     this.saidAt ||= performance.now()
     // (Come back, the land is drawn anew.)
@@ -2564,7 +2564,7 @@ export class Play {
     const me = this.me!
     if (now < this.loadedAt || now - this.swungAt < g.everyS * 1000) return
     const { pack, hand } = this.own
-    if (!pack[hand]!.loaded) return this.reload()
+    if (!pack[hand]!.loaded && !this.being.hasEndlessRounds) return this.reload()
     this.swungAt = now
     const aim = this.carAt(point)
     const facing = this.wayTo(point, g.range * AIM_FAR) ?? me.facing
@@ -2616,7 +2616,7 @@ export class Play {
   pressHand() {
     const { pack, hand } = this.own
     const g = gunAt(pack, hand)
-    if (g && performance.now() >= this.loadedAt && pack[hand]!.loaded! < g.holds && countOf(pack, g.ammo)) this.reload()
+    if (g && performance.now() >= this.loadedAt && pack[hand]!.loaded! < g.holds && (this.being.hasEndlessRounds || countOf(pack, g.ammo))) this.reload()
     else this.turnHand(hand)
   }
   /** The gun in hand filled from the pack. */
