@@ -1,11 +1,13 @@
-// What is done at home, on the server (rooms/home.ts): the stores filled and emptied, food cooked, and the bed slept in.
+// What is done at home, on the server (rooms/home.ts): the stores filled and emptied, food cooked, and the bed slept in. (The workbench: forge.ts.)
 
+import { rollFoodAffixes, type Affix } from '../affixes'
 import type { Player } from '../game'
 import { addTo, gearOf, isSpoiled, move as moveIn, newStack, type GearKind, type Pack, type Stack } from '../gear'
 import { chilled, newStore, warmed, type CookShows, type StoreKind, type StoreShows } from '../home'
 import { rollQuality, type Quality } from '../quality'
 import { INGREDIENTS, RECIPES } from '../recipes'
 import type { Act } from '../roomActs'
+import { forge } from './forge'
 import { planOf } from '../rooms/all'
 import { isRested, strain } from '../stamina'
 
@@ -82,10 +84,10 @@ function takeAll(packs: Pack[], needs: Partial<Record<GearKind, number>>, now: n
 
 const cook: Act = (p, { make }, host) => {
   const all = () => [p.pack, storeOf(p).cupboard, storeOf(p).fridge]
-  const show = (made?: GearKind, q?: Quality) => {
+  const show = (made?: GearKind, q?: Quality, affixes?: readonly Affix[]) => {
     const has: CookShows['has'] = {}
     for (const s of all().flat()) if (s && INGREDIENTS.has(s.kind) && !isSpoiled(s, host.now)) has[s.kind] = (has[s.kind] ?? 0) + s.n
-    host.show({ has, made, q } satisfies CookShows)
+    host.show({ has, made, q, affixes } satisfies CookShows)
   }
   const recipe = RECIPES.find((r) => r.id === make)
   if (!recipe) return show()
@@ -94,14 +96,15 @@ const cook: Act = (p, { make }, host) => {
   const good = takeAll([pack, cupboard, fridge], recipe.needs, host.now)
   if (good === null) return host.no('食材不足'), show()
   const quality = rollQuality(COOK_LUCK + COOK_LUCK_MORE * good, host.rnd)
-  if (addTo(pack, newStack(recipe.makes, host.now, recipe.n, quality), host.now)) host.no('背包已满')
+  const affixes = rollFoodAffixes(recipe.main, quality, host.rnd)
+  if (addTo(pack, newStack(recipe.makes, host.now, recipe.n, quality, affixes), host.now)) host.no('背包已满')
   else {
     p.pack = pack
     p.store = { ...storeOf(p), cupboard, fridge }
     strain(p.stamina, COOK_COST)
     host.tellStamina()
     host.packNew()
-    return show(recipe.makes, quality)
+    return show(recipe.makes, quality, affixes)
   }
   show()
 }
@@ -112,4 +115,4 @@ const sleep: Act = (p, _ask, host) => {
 }
 const sit: Act = (_p, _ask, host) => host.rest('sit')
 
-export const HOME_ACTS: Record<string, Act> = { cupboard: store('cupboard'), fridge: store('fridge'), dress: store('dress'), cook, sleep, sit }
+export const HOME_ACTS: Record<string, Act> = { cupboard: store('cupboard'), fridge: store('fridge'), dress: store('dress'), cook, forge, sleep, sit }

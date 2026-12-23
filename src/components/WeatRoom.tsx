@@ -1,6 +1,7 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react'
 
 import { CookDialog, StoreDialog } from '@/components/WeatHome'
+import { ForgeDialog } from '@/components/WeatForge'
 import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
 import { ShopPanel } from '@/components/WeatShop'
@@ -38,6 +39,7 @@ export const PANELS: Record<string, Panel> = {
   fridge: { is: 'dialog', View: StoreDialog },
   dress: { is: 'dialog', View: StoreDialog },
   cook: { is: 'dialog', View: CookDialog },
+  forge: { is: 'dialog', View: ForgeDialog },
 }
 
 /** Something that stands on the screen at a thing in the room, and goes with it: laid out about the thing's middle (play.ts keeps all of it on the screen). */

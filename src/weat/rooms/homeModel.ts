@@ -223,16 +223,45 @@ const FIXTURES: Record<string, Make> = {
       books(b, -long / 2 + 0.07, y < 0.4 ? -0.35 : -0.05, y, WALLED_BACK + 0.06, 0.3)
       books(b, y > 0.7 ? 0.4 : 0.05, long / 2 - 0.07, y, WALLED_BACK + 0.06, 0.3)
     }
-    // Among them a basket, a clock and a jar; on it a radio, a candle and a plant.
+    // Among them a basket, a clock and a jar; on it a radio and a plant.
     put(b, 0.28, 0.2, 0.22, '#b08c58', -0.2, 0.07, WALLED_BACK + 0.17)
     b.tube(MUSTARD, 0.2, 0.9, WALLED_BACK + 0.18, 0.07, 0.18)
     const top = high + 0.03
-    put(b, 0.34, 0.2, 0.14, RUST, 0.3, top, WALLED_BACK + 0.16)
-    put(b, 0.14, 0.12, 0.02, '#3b3030', 0.23, top + 0.04, WALLED_BACK + 0.235)
-    put(b, 0.1, 0.06, 0.02, LINEN, 0.38, top + 0.1, WALLED_BACK + 0.235)
-    b.beam([0.44, top + 0.18, WALLED_BACK + 0.12], [0.56, top + 0.44, WALLED_BACK + 0.12], 0.025, STEEL)
-    potted(b, -0.62, top, WALLED_BACK + 0.17, 0.36, 0.22, WHITE)
-    for (const [x, h] of [[-0.12, 0.16], [-0.24, 0.1]]) b.tube(LINEN, x, top + h / 2, WALLED_BACK + 0.16, 0.035, h)
+    put(b, 0.34, 0.2, 0.14, RUST, 0.22, top, WALLED_BACK + 0.16)
+    put(b, 0.14, 0.12, 0.02, '#3b3030', 0.15, top + 0.04, WALLED_BACK + 0.235)
+    put(b, 0.1, 0.06, 0.02, LINEN, 0.3, top + 0.1, WALLED_BACK + 0.235)
+    b.beam([0.34, top + 0.18, WALLED_BACK + 0.12], [0.44, top + 0.42, WALLED_BACK + 0.12], 0.025, STEEL)
+    potted(b, -0.27, top, WALLED_BACK + 0.17, 0.36, 0.22, WHITE)
+  },
+  workbench: (b) => {
+    // A small one, against the wall inside, and what is under it: a box of tools and a crate of odds and ends.
+    const z = WALLED_BACK + 0.32
+    legs(b, 0.92, 0.56, 0.84, 0.08, OAK_DARK, 0, z)
+    from(b, WALLED_BACK, 0.98, 0.07, 0.66, OAK, 0, 0.84)
+    from(b, WALLED_BACK, 0.88, 0.04, 0.54, OAK_DARK, 0, 0.2)
+    put(b, 0.4, 0.2, 0.24, RUST, -0.2, 0.24, z + 0.06)
+    put(b, 0.41, 0.03, 0.25, '#7d4a38', -0.2, 0.36, z + 0.06)
+    put(b, 0.2, 0.035, 0.035, STEEL_DARK, -0.2, 0.47, z + 0.06)
+    put(b, 0.34, 0.16, 0.28, PLANK, 0.24, 0.24, z + 0.04)
+    for (const [x, c] of [[0.16, STEEL], [0.26, STEEL_DARK], [0.33, MUSTARD]] as const) b.beam([x, 0.36, z + 0.02], [x + 0.05, 0.5, z + 0.08], 0.05, c)
+    // Tools on a board behind it: a wrench, two screwdrivers, a saw.
+    from(b, WALLED_BACK, 0.92, 0.48, 0.03, PLANK, 0, 0.91)
+    const hung = WALLED_BACK + 0.045
+    put(b, 0.05, 0.24, 0.025, STEEL_DARK, -0.36, 1.05, hung)
+    put(b, 0.1, 0.07, 0.03, STEEL_DARK, -0.36, 1.27, hung)
+    for (const [x, c] of [[-0.24, MUSTARD], [-0.15, BLUE]] as const) put(b, 0.05, 0.12, 0.04, c, x, 1.22, hung), put(b, 0.025, 0.14, 0.02, STEEL, x, 1.09, hung)
+    put(b, 0.34, 0.09, 0.015, STEEL, 0.14, 1.21, hung)
+    put(b, 0.1, 0.13, 0.03, RUST, 0.34, 1.19, hung)
+    // On it, a vice, a hammer, and what is being taken apart.
+    put(b, 0.2, 0.07, 0.16, BLUE_DARK, 0.3, 0.91, z + 0.18)
+    for (const i of [-1, 1]) put(b, 0.05, 0.1, 0.17, BLUE_DARK, 0.3 + i * 0.05, 0.97, z + 0.18)
+    b.beam([0.36, 1, z + 0.18], [0.47, 1, z + 0.18], 0.035, STEEL)
+    b.beam([-0.34, 0.93, z + 0.2], [-0.08, 0.93, z + 0.1], 0.035, OAK_DARK)
+    put(b, 0.07, 0.07, 0.15, STEEL_DARK, -0.07, 0.91, z + 0.1, 0.36)
+    put(b, 0.3, 0.012, 0.2, LINEN, -0.18, 0.91, z - 0.14)
+    b.tube(STEEL_DARK, -0.25, 0.94, z - 0.14, 0.05, 0.04)
+    b.beam([-0.16, 0.94, z - 0.18], [-0.06, 0.94, z - 0.1], 0.035, STEEL)
+    b.tube(MUSTARD, 0.12, 0.99, z - 0.2, 0.05, 0.16)
   },
   plant: (b) => potted(b, 0, 0, 0.06, 1.35, 0.44, '#c2b7a2', 22),
   television: (b, w) => {

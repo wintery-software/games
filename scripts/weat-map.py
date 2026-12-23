@@ -5,8 +5,7 @@
   python scripts/weat-map.py fetch <folder>   what is there, into a folder (some 750 MB)
   python scripts/weat-map.py make <folder>    the land out of it: public/weat/<id>.bin and src/weat/land.json
   python scripts/weat-map.py block <folder>   the same, only what is drawn finely (weat_town.py, weat_block.py) made anew
-  python scripts/weat-map.py names <folder>   the streets' names, for the player's map: src/weat/streets.json
-  python scripts/weat-map.py places <folder>  what each place is called, for the dev panel: src/weat/places.json
+  python scripts/weat-map.py places <folder>  what each place is called, for the maps: src/weat/places.json
 
 What it is made from:
   OpenStreetMap (ODbL), by the Overpass API: where the buildings, streets, paths, rails, lines and trees are.
@@ -1097,48 +1096,7 @@ def write(cells, lines, meta, fine):
     open(os.path.join(ROOT, 'src/weat/land.json'), 'a').write('\n')
     print(name, f'{len(data) / 1e6:.1f} MB, {len(small) / 1e6:.2f} MB zipped')
 
-# ── The streets' names (src/weat/map.ts) ──
-
-# A street shorter than this in the area (m) is not named, and one as long as this has its name again.
-NAMED_L, AGAIN_L = 100, 420
-# How much of a street its name lies along, and how far apart the two ways of one are at most (m).
-NAME_L, WAYS_APART = 80, 40
-
-def names(folder):
-    from pyproj import Transformer
-    from shapely.geometry import LineString, box
-    from shapely.ops import linemerge, unary_union
-    project = Transformer.from_crs(4326, 32610, always_xy=True)
-    by = {}
-    for e in json.load(open(f'{folder}/osm.json'))['elements']:
-        t = e.get('tags') or {}
-        if e['type'] != 'way' or not t.get('name') or t.get('highway') in (None, 'proposed', 'construction', 'footway'): continue
-        by.setdefault(t['name'], []).append(LineString([to_cells(*project.transform(p['lon'], p['lat'])) for p in e['geometry']]))
-    found = []
-    for name, lines in by.items():
-        whole = unary_union(lines)
-        whole = (linemerge(whole) if whole.geom_type == 'MultiLineString' else whole).intersection(box(0, 0, SIZE, SIZE))
-        parts = [g for g in getattr(whole, 'geoms', [whole]) if g.length > NAME_L]
-        if whole.length < NAMED_L or not parts: continue
-        # Every place it could be: the straightest first, of those the ones nearest the middle of their part.
-        places = []
-        for g in parts:
-            for s in np.arange(NAME_L / 2, g.length - NAME_L / 2 + 1, 10):
-                a, m, b = (g.interpolate(s + d) for d in (-NAME_L / 2, 0, NAME_L / 2))
-                places.append((round(NAME_L - a.distance(b)), abs(s - g.length / 2), m, math.atan2(b.y - a.y, b.x - a.x)))
-        taken = []
-        for _, _, m, turn in sorted(places, key=lambda p: p[:2]):
-            if any(m.distance(q) < AGAIN_L for q in taken): continue
-            taken.append(m)
-            # Between its two ways, where it has two.
-            across = LineString([(m.x + math.sin(turn) * d, m.y - math.cos(turn) * d) for d in (-WAYS_APART, WAYS_APART)])
-            met = across.intersection(whole)
-            met = [p for p in getattr(met, 'geoms', [met]) if p.geom_type == 'Point']
-            x, z = (sum(getattr(p, k) for p in met) / len(met) for k in 'xy') if met else (m.x, m.y)
-            found.append((-whole.length, dict(name=name, x=round(x), z=round(z), turn=round(math.degrees(turn)))))
-    found.sort(key=lambda f: f[0])
-    with open(os.path.join(ROOT, 'src/weat/streets.json'), 'w') as f:
-        f.write('[\n' + ',\n'.join('  ' + json.dumps(s, ensure_ascii=False) for _, s in found) + '\n]\n')
+# ── What its places are called (src/weat/places.ts) ──
 
 def places(folder):
     """The streets' own lines, and round each named building, park and the like: x and z by turns, whole cells."""
@@ -1178,6 +1136,6 @@ def places(folder):
 
 
 if __name__ == '__main__':
-    DO = {'fetch': fetch, 'make': make, 'block': block, 'names': names, 'places': places}
+    DO = {'fetch': fetch, 'make': make, 'block': block, 'places': places}
     if len(sys.argv) != 3 or sys.argv[1] not in DO: sys.exit(__doc__)
     DO[sys.argv[1]](sys.argv[2])

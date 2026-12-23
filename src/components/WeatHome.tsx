@@ -7,9 +7,10 @@ import { GlassButton, GlassButtonGroup, GlassDialogContent } from '@/components/
 import { notify } from '@/components/status'
 import { useNews } from '@/components/useNews'
 import { GearName } from '@/components/WeatGearName'
-import { Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
+import { AffixList, Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
 import { PLACES } from '@/components/weatPlace'
 import type { PanelProps } from '@/components/WeatRoom'
+import { affixFrom, affixName } from '@/weat/affixes'
 import type { WearPlace } from '@/weat/clothes'
 import { type GearKind, gearIn, gearOf, newStack, type Pack, type Stack } from '@/weat/gear'
 import type { CookShows, StoreShows } from '@/weat/home'
@@ -106,7 +107,7 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
   )
 }
 
-const Do = ({ onDo, isOff, children }: { onDo: () => void; isOff?: boolean; children: ReactNode }) => (
+export const Do = ({ onDo, isOff, children }: { onDo: () => void; isOff?: boolean; children: ReactNode }) => (
   <GlassButton size="md" material="tinted" className={ACCENT} disabled={isOff} onClick={onDo}>
     {children}
   </GlassButton>
@@ -114,7 +115,7 @@ const Do = ({ onDo, isOff, children }: { onDo: () => void; isOff?: boolean; chil
 
 /** The dishes there are, those there is enough for first; one picked shows what it takes and what it is good for. */
 export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
-  const { has = {}, made, q } = (shows as CookShows | undefined) ?? {}
+  const { has = {}, made, q, affixes = [] } = (shows as CookShows | undefined) ?? {}
   const isReady = ({ needs }: (typeof RECIPES)[number]) => (Object.entries(needs) as [GearKind, number][]).every(([k, n]) => (has[k] ?? 0) >= n)
   // (In the order they were in as it was opened: none jumps away under the finger.)
   const [order, setOrder] = useState<readonly (typeof RECIPES)[number][] | null>(null)
@@ -123,7 +124,7 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
   }, [shows, order])
   const [id, setId] = useState<string | null>(null)
   const recipe = (order ?? []).find((r) => r.id === id) ?? order?.[0]
-  useNews(shows, () => made && notify(`已完成${gearIn({ kind: made, q }).name}`))
+  useNews(shows, () => made && notify(`已完成${gearIn({ kind: made, q }).name}：${affixes.map((a) => affixName(a.id)).join('、')}`))
   return (
     <GlassDialogContent className={PANEL}>
       <DialogHead title={fixture.name} />
@@ -154,6 +155,7 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
               ))}
             </ul>
             <Facts stack={newStack(recipe.makes, Date.now(), recipe.n)} className="sm:grid-cols-3 landscape-phone:grid-cols-3" />
+            <AffixList affixes={[{ id: affixFrom(recipe.main)! }]} is="food" />
           </div>
         )}
       </div>
