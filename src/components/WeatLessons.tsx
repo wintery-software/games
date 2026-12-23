@@ -100,7 +100,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
   const slots = (stacks: (Stack | null)[], from: number) => (
     <GlassButtonGroup size="lg" className="grid h-auto w-full grid-cols-9 gap-0 overflow-hidden">
       {stacks.map((stack, k) => (
-        <Slot key={k} stack={stack} i={from + k} isOn={false} isDragged={from + k === shown.dragged} isNumbered={!isTouch && !from} pictureOf={pictureOf} onPick={() => {}} />
+        <Slot key={k} stack={stack} i={from + k} isOn={false} drag={{ from: shown.dragged, under: null }} isNumbered={!isTouch && !from} pictureOf={pictureOf} onPick={() => {}} />
       ))}
     </GlassButtonGroup>
   )

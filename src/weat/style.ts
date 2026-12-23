@@ -26,7 +26,7 @@ export const KEY = `${MARK} bg-current/15 px-1 font-sans text-[11px] leading-4 f
 
 /** What a panel comes to, in a number; the name of the thing picked; what is read; what is told beside it; a count on a picture. (A panel's title is the kit's.) */
 export const FIGURE = 'text-[20px] leading-7 font-semibold whitespace-nowrap tabular-nums'
-export const NAME = 'text-[17px] leading-6 font-semibold'
+export const NAME = 'text-[15px] leading-6 font-semibold'
 export const BODY = 'text-[15px] leading-6'
 export const NOTE = 'text-[13px] leading-4 text-muted-foreground tabular-nums'
 export const SMALL = 'text-[11px] leading-none font-semibold tabular-nums'
