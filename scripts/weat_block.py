@@ -57,6 +57,7 @@ def tones_of(cell):
         'ribWhite': ('#e2e2dc', 'ribs'), 'ribSand': ('#cfc4ab', 'ribs'), 'ribGrey': ('#a7adb0', 'ribs'), 'ribBlue': ('#6d8599', 'ribs'), 'screen': ('#b9b8b2', 'slats'), 'skylight': ('#c9d6dc', 'smooth'),
         'shingleBrown': ('#8a7058', 'shingle'), 'shingleGrey': ('#7d7a75', 'shingle'), 'shingleTeal': ('#5b8580', 'shingle'), 'clay': ('#b87a5a', 'clay'), 'solar': ('#5d7290', 'solar'), 'trimWood': ('#6b5a4a', 'smooth'),
         'board': ('#6d5151', 'ribs'), 'boardYellow': ('#d6a552', 'ribs'), 'trimYellow': ('#dcb161', 'smooth'),
+        'wallPearl': ('#e4e2dc', 'smooth'), 'wallStone': ('#a39c92', 'smooth'), 'signRed': ('#cf2a3c', 'smooth'), 'signBlue': ('#2563a6', 'smooth'), 'coldKerb': ('#c9c6bd', 'smooth'), 'brickPink': ('#b9806a', 'bond'),
     })
 
 # ── The buildings ──

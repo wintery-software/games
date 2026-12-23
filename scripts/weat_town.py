@@ -483,7 +483,7 @@ def build(fine, cells, level, town, photo, roof, about, tools, taken):
         rng = np.random.default_rng(i % 2 ** 32)
         ring = [level[int(np.clip(q.x, 0, SIZE - 1)), int(np.clip(q.y, 0, SIZE - 1))] for q in (p.buffer(2.5).exterior.interpolate(d) for d in np.arange(0, p.buffer(2.5).exterior.length, 2))]
         base = int(round(float(np.median(ring))))
-        if i in NEAR['models']: models = NEAR['models'][i](p, base, dict(roof=roof, survey=survey))
+        if i in NEAR['models']: models = NEAR['models'][i](p, base, dict(roof=roof, survey=survey, photo=photo, level=level))
         else: models = [model_of(t, p, i, base, photo, roof, about, rng, nd)]
         for model in models:
             whole, high = fine.raise_model(cells, level, model, tools)
@@ -795,6 +795,8 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
     from weat_near import NEAR
     layers, about = ground(town, photo, nd)
     paint, left = painted(lines, level, about['platforms'], {**town, 'roads': about['roads']})
+    # (Where it is told by hand, nothing else is painted.)
+    paint = [(k, p) for k, g in paint for p in ([g] if not g.intersects(NEAR['bare']) else polygons(g.difference(NEAR['bare'])))] + NEAR['paint']
     say('ground', len(layers), 'painted', len(paint))
     s, c = coverage(block)
     skip = np.zeros((SIZE, SIZE), bool)
