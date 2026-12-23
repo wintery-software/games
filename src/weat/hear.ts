@@ -3,18 +3,18 @@
 // night, and gusts of wind. It says what is to be heard and how far off; sound.ts plays it.
 
 import { HEIGHT, WATER_Y, type Grid } from './grid'
-import { isGrass, kindOf, type Kind } from './kinds'
+import { DRY_GRASS, isGrass, kindOf, plainOf, type Kind } from './kinds'
 import type { Piece } from './machine'
 import { isWetAt } from './walk'
 
 /** What a thing sounds made of; and what a foot can fall on besides. */
 export type Stuff = 'plant' | 'earth' | 'sand' | 'stone' | 'wood' | 'metal' | 'glass'
-export type Ground = Stuff | 'snow' | 'water'
+export type Ground = Stuff | 'dry' | 'gravel' | 'asphalt' | 'wet' | 'snow' | 'water'
 /** The birds about Santa Clara, by day and by night. (The chaffinch is a European bird, kept as the first one the world had.) */
 export const DAY_BIRDS = ['crow', 'pigeon', 'collared-dove', 'mourning-dove', 'finch', 'sparrow', 'jay', 'chaffinch'] as const
 export const NIGHT_BIRDS = ['horned-owl', 'screech-owl'] as const
 export type Bird = (typeof DAY_BIRDS)[number] | (typeof NIGHT_BIRDS)[number]
-export type Sound = `${'step' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | 'swing' | 'strike' | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | 'car' | 'horn' | 'ram' | `bird-${Bird}`
+export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade'}` | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | 'car' | 'horn' | 'ram' | `bird-${Bird}`
 /** What goes on all the time, each from 0 (not heard) to 1. */
 export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number }
 export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0 }
@@ -26,6 +26,12 @@ type Air = { day: number; rain: number; snow: number; storm: number; white: numb
 
 /** Of the ground, so much is white before a foot falls on snow. */
 const SNOW_WHITE = 0.5
+/** In rain this hard (0 to 1), what is hard underfoot is wet. */
+const WET_RAIN = 0.15
+/** Faster than this (units/s), one runs. */
+const RUN_V = 3
+/** No two steps are as loud as each other: at the least, so much of the loudest. */
+const STEP_K_MIN = 0.75
 /** Faster down than this (units/s) a fall is heard to end, and one into the water to splash. */
 const LAND_V = 2.5
 /** A fall this fast is as loud as one gets. */
@@ -61,8 +67,12 @@ const STUFF: Partial<Record<Kind, Stuff>> = {
 /** What a cell sounds made of. (Every part not named is of iron.) */
 export const stuffOf = (cell: number): Stuff => STUFF[kindOf(cell) ?? 'dirt'] ?? 'metal'
 
-/** What someone standing at `p` stands on. `white`: how much of the ground is under snow. */
-export function groundAt(grid: Grid, p: Place, white: number): Ground {
+/** The same, where a foot tells more apart than a pickaxe does. */
+const GROUND: Partial<Record<Kind, Ground>> = { asphalt: 'asphalt', gravel: 'gravel' }
+const isHard = (g: Ground) => g === 'stone' || g === 'asphalt'
+
+/** What someone standing at `p` stands on. `white`: how much of the ground is under snow; `rain`: how hard it falls, 0 to 1. */
+export function groundAt(grid: Grid, p: Place, white: number, rain = 0): Ground {
   if (isWetAt(p.y)) return 'water'
   // (Through a bush, or wheat.)
   const amid = grid.get(Math.floor(p.x), Math.floor(p.y + 0.1), Math.floor(p.z))
@@ -72,8 +82,11 @@ export function groundAt(grid: Grid, p: Place, white: number): Ground {
   const cell = under(0, 0) || under(0.28, 0) || under(-0.28, 0) || under(0, 0.28) || under(0, -0.28)
   // Nothing of the land there: a machine.
   if (!cell) return 'metal'
-  if (white > SNOW_WHITE && grid.floorUnder(p.x, p.z, HEIGHT) <= p.y + 0.1) return 'snow'
-  return isGrass(cell) ? 'plant' : stuffOf(cell)
+  const isOpen = () => grid.floorUnder(p.x, p.z, HEIGHT) <= p.y + 0.1
+  if (white > SNOW_WHITE && isOpen()) return 'snow'
+  if (isGrass(cell)) return plainOf(cell) === DRY_GRASS ? 'dry' : 'plant'
+  const ground = GROUND[kindOf(cell)!] ?? stuffOf(cell)
+  return isHard(ground) && rain > WET_RAIN && isOpen() ? 'wet' : ground
 }
 
 /** How near water is, 0 (none in earshot) to 1 (beside it). */
@@ -104,8 +117,8 @@ export class Ears {
     private around: (a: Around) => void,
   ) {}
 
-  /** A player's feet this frame. `vy`: how fast they go up. */
-  walked(w: Walking, isMoving: boolean, isUp: boolean, vy: number, grid: Grid, white: number) {
+  /** A player's feet this frame. `v`: how fast they go; `vy`: how fast up. */
+  walked(w: Walking, v: number, isUp: boolean, vy: number, grid: Grid, white: number, rain: number) {
     const was = this.feet.get(w)
     // One foot falls each half of a stride; in water, every other one is heard.
     const now = { n: Math.floor(w.stride / Math.PI), isUp, isWet: isWetAt(w.y), vy }
@@ -113,9 +126,9 @@ export class Ears {
     if (!was) return
     const { x, y, z } = w
     if (now.isWet && !was.isWet && was.vy < -LAND_V) return this.sound('splash', x, y, z, Math.min(1, -was.vy / LAND_V_MAX + 0.2))
-    if (!was.isUp && isUp && vy > JUMP_V_MIN) return this.sound(`jump-${groundAt(grid, { x, y: y - 0.1, z }, white)}`, x, y, z)
-    if (was.isUp && !isUp && was.vy < -LAND_V) return this.sound(`land-${groundAt(grid, w, white)}`, x, y, z, Math.min(1, -was.vy / LAND_V_MAX + 0.2))
-    if (isMoving && !isUp && now.n !== was.n && !(now.isWet && now.n % 2)) this.sound(`step-${groundAt(grid, w, white)}`, x, y, z)
+    if (!was.isUp && isUp && vy > JUMP_V_MIN) return this.sound(`jump-${groundAt(grid, { x, y: y - 0.1, z }, white, rain)}`, x, y, z)
+    if (was.isUp && !isUp && was.vy < -LAND_V) return this.sound(`land-${groundAt(grid, w, white, rain)}`, x, y, z, Math.min(1, -was.vy / LAND_V_MAX + 0.2))
+    if (v && !isUp && now.n !== was.n && !(now.isWet && now.n % 2)) this.sound(`${v > RUN_V ? 'run' : 'step'}-${groundAt(grid, w, white, rain)}`, x, y, z, STEP_K_MIN + Math.random() * (1 - STEP_K_MIN))
   }
 
   /** The rest of it, about the player at `me`. */
