@@ -186,7 +186,8 @@ export function RangeSlider({ value, onChange, min = 0, max = 100, step = 1, lab
       min={min}
       max={max}
       step={step}
-      value={value}
+      // (A list, or shadcn's draws two thumbs.)
+      value={[value]}
       onValueChange={(v: Any) => onChange?.(Array.isArray(v) ? v[0] : v)}
     />
   )

@@ -119,6 +119,14 @@ export function wayAt(grid: Pick<Grid, 'get'>, me: { x: number; z: number }, foo
   return { columns: [...columns], open, low: Math.min(...met.values()) }
 }
 
+function capsOf(at: number[], normal: number[], cap: number[]) {
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
+  g.setAttribute('normal', new T.Float32BufferAttribute(normal, 3))
+  g.setAttribute('cap', new T.Float32BufferAttribute(cap, 1))
+  return g
+}
+
 export class Veil {
   /** Which building stands in each column: 0, none; or its place in `built`. */
   private at = new Uint8Array(SPAN * SPAN)
@@ -158,7 +166,7 @@ export class Veil {
   constructor(private toCamera: T.Vector3) {
     this.uniforms.veilAt.value.wrapS = this.uniforms.veilAt.value.wrapT = T.RepeatWrapping
     this.uniforms.veilOpen.value.wrapS = this.uniforms.veilOpen.value.wrapT = T.RepeatWrapping
-    this.caps = new T.Mesh(new T.BufferGeometry(), new T.MeshLambertMaterial({ color: CAP_COLOR }))
+    this.caps = new T.Mesh(capsOf([0, 0, 0], [0, 1, 0], [CAP.all]), new T.MeshLambertMaterial({ color: CAP_COLOR }))
     this.caps.frustumCulled = false
     this.caps.receiveShadow = true
     this.caps.material.onBeforeCompile = (s) => {
@@ -281,13 +289,10 @@ export class Veil {
         }
       }
     })
-    // (With nothing to see it is still drawn, a point: its shader is ready when there is.)
+    // (With nothing to see it is still drawn, a point.)
     if (!at.length) face(Array<number>(12).fill(0), 0, 1, 0, CAP.all)
     this.caps.geometry.dispose()
-    const g = (this.caps.geometry = new T.BufferGeometry())
-    g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
-    g.setAttribute('normal', new T.Float32BufferAttribute(normal, 3))
-    g.setAttribute('cap', new T.Float32BufferAttribute(cap, 1))
+    this.caps.geometry = capsOf(at, normal, cap)
   }
 
   /** Whether they are in a way under the ground that was made with the land, and not in a hole someone dug. */
