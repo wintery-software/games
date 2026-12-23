@@ -30,8 +30,8 @@ const FILE_SIDE = [-1, 0, 1, 2, 3]
 export const TINT_MAX = 1.5
 
 export type ChunkModel = { land: T.BufferGeometry; things: T.BufferGeometry; /** The leaves of its trees and bushes (foliage.ts); null: it has none. */ leaves: T.BufferGeometry | null; /** The lamps in it, and the trees' crowns: each its middle, and how far it reaches round and up. */ lamps: Lamp[]; crowns: Crown[]; signals: SignalModel[] }
-/** A lamp; `isDeep`: under a roof that goes on all round it, as in a garage. */
-export type Lamp = { at: T.Vector3; isDeep: boolean }
+/** A lamp; `isIndoors`: under a roof, as in a garage. */
+export type Lamp = { at: T.Vector3; isIndoors: boolean }
 /** What burns of a traffic light (signals.ts), by what it shows. */
 export type SignalModel = { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.BufferGeometry> }
 export type Crown = { at: T.Vector3; r: number; up: number }
@@ -55,9 +55,6 @@ export const isCovered = (grid: Grid, x: number, y: number, z: number) => {
   }
   return false
 }
-/** One over it, and over those so far round it (m). */
-const DEEP_R = 3
-const isDeep = (grid: Grid, x: number, y: number, z: number) => [[0, 0], [DEEP_R, 0], [-DEEP_R, 0], [0, DEEP_R], [0, -DEEP_R]].every(([dx, dz]) => isCovered(grid, x + dx, y, z + dz))
 
 /** Where the middle of a tree's crown is, of its height. */
 const CROWN_AT = 0.6
@@ -181,7 +178,7 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
           buildCell(one, cell, x, foot, z)
           b.add(one)
           const kind = kindOf(cell)
-          if (kind === 'lamp') lamps.push({ at: new T.Vector3(x + 0.5, foot + 0.5, z + 0.5), isDeep: isDeep(grid, x, y, z) })
+          if (kind === 'lamp') lamps.push({ at: new T.Vector3(x + 0.5, foot + 0.5, z + 0.5), isIndoors: isCovered(grid, x, y, z) })
           if (isTree(kind)) {
             const { h, r } = treeOf(cell)
             const tall = h || 3
