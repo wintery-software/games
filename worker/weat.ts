@@ -48,7 +48,7 @@ export class WeatArea extends DurableObject<Env> {
       const sandbox = await Sandbox.make(newVariant(base, { wasmModule: wasm }))
       const kept = Object.fromEntries(await ctx.storage.list({ start: 'chunk:', end: 'player:' })) as Kept
       const meta = await ctx.storage.get('meta')
-      Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), { meta, sheep: await ctx.storage.get('sheep') })
+      Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'scar:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), { meta, sheep: await ctx.storage.get('sheep') })
       const land = await landFrom(await env.ASSETS.fetch(`https://assets${LAND_URL}`))
       const last = (meta as { land?: string } | undefined)?.land
       // (Not here any more: the world begins again.)
@@ -125,6 +125,11 @@ export class WeatArea extends DurableObject<Env> {
     this.at = now
     if (now >= this.weatherAt) void this.askWeather(now)
     this.world.tick(dt)
+    // (What has marked the land for good is kept at once.)
+    if (this.world.isMarked) {
+      this.savedAt = now
+      void this.save()
+    }
     const { all, each } = this.world.drain()
     const text = JSON.stringify(all)
     for (const ws of this.ctx.getWebSockets()) {

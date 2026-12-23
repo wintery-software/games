@@ -15,6 +15,7 @@ import { bareLand, LAND_URL, landFrom, type Land } from './land'
 import { LandMap, NORTH_UP } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
+import { unpackScar, type Scar } from './scar'
 import { wayIn } from './spot'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { tonesOf } from './model'
@@ -164,6 +165,8 @@ export class Play {
   private mapAskedAt = 0
   /** The squares that are not as the land began: null until what they are now has come. When each was asked for (ms), and those to ask for. */
   private changed = new Map<number, Uint8Array | null>()
+  /** What explosions have left on the squares' ground (scar.ts): of one that is not at hand, as it was last known. */
+  private scars = new Map<number, Scar>()
   private askedAt = new Map<number, number>()
   private wanted = new Set<number>()
   private ears: Ears
@@ -319,7 +322,8 @@ export class Play {
       this.wanted.add(c)
       return null
     })
-    this.stage.setGrid(this.grid, land)
+    this.scars.clear()
+    this.stage.setGrid(this.grid, land, (c) => this.scars.get(c) ?? null)
     this.map.touchAll(m.you.x, m.you.z)
     this.time = m.time
     this.aheadMs = m.now - Date.now()
@@ -361,7 +365,12 @@ export class Play {
         if (one) Object.assign(one, { tx: x, ty: y, tz: z, tf: f })
       }
     } else if (m.t === 'land') {
-      for (const [c, cells] of m.chunks) this.changed.set(c, fromText(cells)), this.askedAt.delete(c), this.map.touchSquare(c)
+      for (const [c, cells, scar] of m.chunks) {
+        this.changed.set(c, fromText(cells))
+        this.setScar(c, scar)
+        this.askedAt.delete(c)
+        this.map.touchSquare(c)
+      }
     } else if (m.t === 'own') {
       const { t: _t, ...own } = m
       this.own = own
@@ -387,6 +396,12 @@ export class Play {
     else if (m.t === 'error') this.hears.said('已在其他页面进入')
   }
 
+  private setScar(c: number, scar?: string) {
+    if (scar) this.scars.set(c, unpackScar(fromText(scar)))
+    else this.scars.delete(c)
+    this.stage.touchSquare(c)
+  }
+
   private happened(n: News) {
     if (n.t === 'cells') {
       for (const [i, cell] of n.cells) {
@@ -405,6 +420,9 @@ export class Play {
         if (was && !cell && n.cells.length < 6) this.stage.effects.break(was, x + 0.5, y + 0.2, z + 0.5, 12), this.sound(`break-${stuffOf(was)}`, x, y, z)
         else if (cell && !isGrowth(kindOf(cell)) && (!was || isGrowth(kindOf(was)))) this.sound(`put-${stuffOf(cell)}`, x, y, z)
       }
+    } else if (n.t === 'scars') {
+      // (Asked for again with its cells, once it is let go of; or now, if it is not at hand.)
+      for (const [c, scar] of n.scars) this.changed.set(c, null), this.setScar(c, scar)
     } else if (n.t === 'struck') {
       this.stage.effects.break(n.cell, n.x + 0.5, n.y + 0.4, n.z + 0.5, 5, 1.7)
       this.sound(`hit-${stuffOf(n.cell)}`, n.x, n.y, n.z)

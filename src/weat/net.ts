@@ -32,6 +32,8 @@ export type TabletInfo = {
 export type News =
   /** Cells changed: where (grid.ts indexOf) and what they hold now. */
   | { t: 'cells'; cells: [number, number][] }
+  /** What explosions have left on the ground of these squares, as it is now (scar.ts), packed. */
+  | { t: 'scars'; scars: [c: number, scar: string][] }
   /** A cell struck, or a machine's piece, and not yet out. */
   | { t: 'struck'; x: number; y: number; z: number; cell: number }
   | { t: 'blast'; x: number; y: number; z: number; r: number }
@@ -81,7 +83,7 @@ export type FromWorld =
   | { t: 'hello'; you: PlayerInfo; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[] }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
-  | { t: 'land'; chunks: [c: number, cells: string][] }
+  | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }
   | ({ t: 'own' } & Own)
   | { t: 'stamina'; left: number; isTired: boolean }
   /** So many coins, or so much of a thing, have come to the player, from there. */
@@ -103,6 +105,8 @@ export type DevAsk =
   | { do: 'fill' }
   /** To be hurt by nothing, never tired, and to walk so many times as fast. */
   | { do: 'be'; isSafe: boolean; isTireless?: boolean; speed: number }
+  /** An explosion a few steps ahead, of such a reach. */
+  | { do: 'blast'; r: number }
   /** A zombie of a kind, close by. */
   | { do: 'zombie'; kind: ZombieKind }
 

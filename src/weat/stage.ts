@@ -20,6 +20,7 @@ import { kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
 import { ARM_X, BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemModel, LEG_H, LEG_X, personModels, sheepModel, SHOULDER_H } from './model'
 import { boundsOf, type Piece } from './machine'
+import type { Scar } from './scar'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
@@ -167,6 +168,7 @@ export class Stage {
   private frames = 0
   private viewed = ''
   private land: Land | null = null
+  private scarOf: (c: number) => Scar | null = () => null
   private tones: Tones | null = null
   private water: T.Mesh<T.PlaneGeometry, T.MeshPhongMaterial>
   private mark = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1.03, 1, 1.03).translate(0, 0.025, 0)), new T.LineBasicMaterial({ color: '#e0f2fe' }))
@@ -274,9 +276,10 @@ export class Stage {
   // ── The land ──
 
   /** The land to draw, from the start. */
-  setGrid(grid: Grid, land: Land) {
+  setGrid(grid: Grid, land: Land, scarOf: (c: number) => Scar | null = () => null) {
     this.grid = grid
     this.land = land
+    this.scarOf = scarOf
     this.tones = land.tones.length ? { all: land.tones, trims: land.trims } : null
     for (const c of [...this.chunks.keys()]) this.drop(c)
     this.stale.clear()
@@ -290,6 +293,10 @@ export class Stage {
     for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + dx >= 0 && z + dz >= 0 && x + dx < SIZE && z + dz < SIZE) this.stale.add(chunkOf(x + dx, z + dz))
     // (A piece of a wall lies over cells of more than one.)
     for (const dx of [-PIECE_REACH, 0, PIECE_REACH]) for (const dz of [-PIECE_REACH, 0, PIECE_REACH]) if (isInside(x + dx, 0, z + dz) && this.land?.isFine(chunkOf(x + dx, z + dz))) this.stale.add(chunkOf(x + dx, z + dz))
+  }
+  /** What is on a square's ground has changed (scar.ts). */
+  touchSquare(c: number) {
+    this.stale.add(c)
   }
   /** How high the ground is about a place, as the land was made. */
   private groundAt(x: number, z: number) {
@@ -357,7 +364,7 @@ export class Stage {
     const isPut = (c: number) => {
       if ((this.chunks.has(c) && !this.stale.has(c)) || !isKnown(c)) return false
       this.stale.delete(c)
-      this.put(c, buildChunk(this.grid, c, this.land?.linesOf(c), this.land?.fineOf(c), this.tones))
+      this.put(c, buildChunk(this.grid, c, this.land?.linesOf(c), this.land?.fineOf(c), this.tones, this.land && { chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: this.scarOf }))
       this.cover(c)
       return true
     }
