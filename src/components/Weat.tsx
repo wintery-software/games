@@ -35,8 +35,8 @@ import { Chat, ChatButton, TeamDialog, useChat } from '@/components/WeatChat'
 import { Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
-import { Details } from '@/components/WeatDetails'
-import { EffectIcons } from '@/components/WeatEffects'
+import { Details, StaminaText } from '@/components/WeatDetails'
+import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
 import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { PlayerDialog } from '@/components/WeatPlayer'
@@ -419,7 +419,7 @@ function Game() {
           <div className="h-full w-0 bg-sky-300" />
         </div>
         <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
-          <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / HEALTH_MAX} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" facts={[['当前', `${shown.own.health} / ${HEALTH_MAX}`]]} />}>
+          <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / HEALTH_MAX} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" value={`${shown.own.health} / ${HEALTH_MAX}`} facts={healthFacts(shown.own.effects)} />}>
             <div className={cn(FILL, 'bg-red-100 transition-[width] delay-300 duration-500 ease-out')} />
             <div className={cn(FILL, 'bg-red-500 transition-[width] duration-150 ease-out')} />
           </Meter>
@@ -724,7 +724,7 @@ const TOUCHES = [
 const FILL = 'absolute inset-y-0 left-0 w-(--left)'
 /** The end of the bar that is not to be had until one has rested: striped, a line where it begins; it draws back as one sleeps or sits. */
 const WORN =
-  'absolute inset-y-0 right-0 w-(--worn,0%) bg-neutral-700 bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--color-neutral-400)_2px_4px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
+  'absolute inset-y-0 right-0 w-(--worn,0%) bg-neutral-800 bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--color-amber-400)_3px_4.5px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
 
 /** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill. One that changes with every picture is written to by `barRef`. `details`: its tip. */
 function Meter({ label, icon, iconRef, barRef, className, share = 1, details, tipSide, children }: { label: string; icon: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className: string; share?: number; details: ReactNode; tipSide: 'top' | 'left'; children: ReactNode }) {
@@ -753,8 +753,7 @@ function StaminaDetails({ now }: { now: RefObject<Stamina> }) {
     const timer = setInterval(() => setShown({ ...now.current }), TIP_EVERY_MS)
     return () => clearInterval(timer)
   }, [now])
-  const worn = STAMINA_MAX - Math.round(most)
-  return <Details name="体力" facts={[['当前', `${Math.round(left)} / ${STAMINA_MAX - worn}`], ...(worn ? [['损耗', `${worn}，休息后恢复`] as const] : [])]} />
+  return <Details name="体力" value={<StaminaText left={left} most={most} />} />
 }
 
 function State({ icon, label, isUpright, children }: { icon: typeof FavouriteIcon; label: string; isUpright: boolean; children: ReactNode }) {

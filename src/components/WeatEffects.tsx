@@ -4,7 +4,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { GlassButton, Tip } from '@/components/kit'
-import { clockText, Details, type FactRow } from '@/components/WeatDetails'
+import { clockText, Details, type FactRow, rateText } from '@/components/WeatDetails'
 import { effectIcon } from '@/weat/effectIcons'
 import { effectOf, EFFECT_KINDS, shareLeft, type EffectKind, type Effects, type Spans } from '@/weat/effectKinds'
 import { GEAR_KINDS, gearOf } from '@/weat/gear'
@@ -75,6 +75,9 @@ function EffectIcon({ kind, left, span, side }: { kind: EffectKind; left: number
   )
 }
 
+/** What each one is under gives or takes of their health. */
+export const healthFacts = (effects: Effects): FactRow[] => EFFECT_KINDS.flatMap((k) => (k in effects && effectOf(k).health ? [[effectOf(k).name, rateText(effectOf(k).health!)] as const] : []))
+
 const AID = '救护站'
 const signed = (v: number) => `${v > 0 ? '+' : '−'}${Math.abs(v)}`
 
@@ -86,12 +89,12 @@ export function factsOf(kind: EffectKind, left?: number | null): FactRow[] {
     return 'cures' in gear && gear.cures?.includes(kind)
   }).map((g) => gearOf(g).name)
   return [
-    ...(health ? [['血量', `每秒 ${signed(health)}${least ? `，最低降至 ${least}` : ''}`] as const] : []),
+    ...(health ? [['血量', `${rateText(health)}${least ? ` (≥${least})` : ''}`] as const] : []),
     ...(rest ? [['体力恢复', `${signed(Math.round((rest - 1) * 100))}%`] as const] : []),
-    ...(isLame ? [['移动', '无法疾跑'] as const] : []),
-    ...(isNumb ? [['移动', '骨折时仍可疾跑'] as const] : []),
-    ...(isProof ? [['伤害', '免疫，攻击后失效'] as const] : []),
-    ...(left === undefined ? [] : [['剩余时间', left === null ? '治愈前持续' : clockText(Math.ceil(left))] as const]),
+    ...(isLame ? [['疾跑', '0%'] as const] : []),
+    ...(isNumb ? [['疾跑', '100%'] as const] : []),
+    ...(isProof ? [['伤害减免', '100%'] as const] : []),
+    ...(left === undefined ? [] : [['剩余时间', left === null ? '∞' : clockText(Math.ceil(left))] as const]),
     ...(isGood ? [] : [['治疗', [...cures, AID].join('、')] as const]),
   ]
 }
