@@ -75,7 +75,8 @@ export type Hearing = {
   /** What goes on round the player now. */
   around: (a: Around) => void
   /** The player is somewhere else at once: it is dark (`isDark`), until that is there to be seen. */
-  moved: (isDark: boolean) => void
+  /** Somewhere else, in the dark, or seen there; `isBack`: come back after the link dropped. */
+  moved: (isDark: boolean, isBack?: boolean) => void
   /** Before they are in the world: how much of what they will see is there (0 to 1), and what has gone wrong, if anything has. */
   loading: (share: number, trouble: string | null) => void
   /** They are in the world, and see it. */
@@ -540,9 +541,9 @@ export class Play {
     this.link.send({ t: 'ping', at: now })
   }
 
-  /** In a fight, or fallen in one: not to be disturbed. */
-  get isFighting() {
-    return !!this.fallen || performance.now() - Math.max(this.swungAt, this.beset) < FIGHT_MS
+  /** In a fight, fallen in one, or at a wheel: not to be disturbed. */
+  get isBusy() {
+    return !!this.fallen || !!this.wheel || performance.now() - Math.max(this.swungAt, this.beset) < FIGHT_MS
   }
   /** The page is about to be refreshed: out of the world, which keeps their place; the picture stays as it is, and the camera is as it was when they are back. */
   leave() {
@@ -686,7 +687,7 @@ export class Play {
     this.hears.shown({ own: this.own, codex: (this.codex = m.codex), isNew: m.isNew, isReady: true, isUp: true, count: this.countPlayers(), others: this.others(), held: !!this.own.heldBy })
     this.saidAt ||= performance.now()
     // (Come back, the land is drawn anew.)
-    if (this.isIn) this.link.send({ t: 'here' }), this.cover()
+    if (this.isIn) this.link.send({ t: 'here' }), this.cover(true)
   }
 
   // ── Before they are in it ──
@@ -724,11 +725,11 @@ export class Play {
     this.hears.entered()
   }
   /** They are somewhere else: dark, until that is there to be seen. */
-  private cover() {
+  private cover(isBack = false) {
     if (!this.isIn) return
     this.darkAt = performance.now()
     this.stage.isCovered = true
-    this.hears.moved(true)
+    this.hears.moved(true, isBack)
   }
 
   private take(m: FromWorld) {

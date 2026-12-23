@@ -200,11 +200,11 @@ function Game() {
         },
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
         using: setUsing,
-        moved: (isDark) => {
+        moved: (isDark, isBack) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
           dark.current?.animate([{ opacity: 1 }, { opacity: isDark ? 1 : 0 }], { duration: isDark ? 0 : DAWN_MS, easing: 'ease-out', fill: 'forwards' })
-          // (A new version: in the dark they are in anyway, through a door or up again.)
-          if (isDark) refreshByItself({ leave: () => made.leave() })
+          // (A new version: in the dark they are in anyway, through a door or up again; or back after the link dropped, unless in a fight.)
+          if (isDark && !(isBack && made.isBusy)) refreshByItself({ leave: () => made.leave() })
         },
         // (With every frame: written to the bar itself.)
         loading: (share, trouble) => {
@@ -501,7 +501,7 @@ function Game() {
       dev={dev}
       inGame={{ quit: () => go('/'), away: false }}
       refresh={{
-        isBusy: () => !play || isLoading || play.isFighting,
+        isBusy: () => !play || isLoading || play.isBusy,
         isEndless: true,
         leave,
         // (Held upright, in the middle of what the small map leaves.)
