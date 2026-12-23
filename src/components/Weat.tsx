@@ -17,7 +17,6 @@ import {
   GlassDialogDescription,
   GlassDialogFooter,
   GlassDialogTitle,
-  GlassMenuItem,
   GlassSelect,
   GlassTextarea,
   Tip,
@@ -30,8 +29,8 @@ import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { useCoarse } from '@/components/useCoarse'
 import { settingsNow, useSettings } from '@/components/useSettings'
-import { AdvancedSettings, Readings } from '@/components/WeatAdvanced'
 import { Chat, ChatButton, TeamDialog, useChat } from '@/components/WeatChat'
+import { Lessons } from '@/components/WeatLessons'
 import { Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
@@ -41,6 +40,7 @@ import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
 import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { PlayerDialog } from '@/components/WeatPlayer'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
+import { Readings, weatSettings } from '@/components/WeatSettings'
 import { WeatherNow } from '@/components/WeatWeather'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
@@ -140,9 +140,8 @@ function Game() {
   const [isBagOpen, setIsBagOpen] = useState(false)
   const [isPlayerOpen, setIsPlayerOpen] = useState(false)
   const [isCodexOpen, setIsCodexOpen] = useState(false)
-  const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
-  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [isTeamOpen, setIsTeamOpen] = useState(false)
   const chat = useChat()
   const { setIsOpen: setIsChatOpen, hear: hearChat } = chat
@@ -158,7 +157,7 @@ function Game() {
   const { near } = shown
   const panel = near?.does ? PANELS[near.does] : undefined
   const isUsing = !!near && using === near.id && panel?.is === 'dialog'
-  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isHelpOpen || isMapOpen || isAdvancedOpen || isTeamOpen || !!code
+  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || isTeamOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -212,7 +211,7 @@ function Game() {
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
-          if (is) setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsHelpOpen(false), setIsMapOpen(false), setIsAdvancedOpen(false), setIsTeamOpen(false), setIsChatOpen(false), setCode(null), setUsing(null)
+          if (is) setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsMapOpen(false), setIsTeamOpen(false), setIsChatOpen(false), setCode(null), setUsing(null)
         },
       },
       areaOf(),
@@ -496,17 +495,8 @@ function Game() {
       }}
       footAlign={isNarrow ? 'under' : 'end'}
       isFootHidden={isFalling}
-      isMenuBrief
-      menu={
-        <>
-          <GlassMenuItem value="help" onSelect={() => setIsHelpOpen(true)}>
-            操作方式
-          </GlassMenuItem>
-          <GlassMenuItem value="advanced" onSelect={() => setIsAdvancedOpen(true)}>
-            高级设置
-          </GlassMenuItem>
-        </>
-      }
+      settings={play ? weatSettings({ pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
+      onCover={setIsSettingsOpen}
     >
       <div
         ref={box}
@@ -640,24 +630,6 @@ function Game() {
         onClose={() => setShown((was) => ({ ...was, claims: null }))}
       />
 
-      <GlassDialog open={isHelpOpen} onOpenChange={setIsHelpOpen}>
-        <GlassDialogContent className={PANEL_SMALL}>
-          <DialogHead title="操作方式" />
-          <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2.5 text-[15px]">
-            {(pad.isShown ? TOUCHES : KEYS).map(([what, how]) => (
-              <div key={what} className="contents">
-                <dt className="text-muted-foreground">{what}</dt>
-                <dd>{how}</dd>
-              </div>
-            ))}
-          </dl>
-        </GlassDialogContent>
-      </GlassDialog>
-
-      <GlassDialog open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen}>
-        <AdvancedSettings pad={pad.setting} />
-      </GlassDialog>
-
       {/* (Only the button ends it: nothing pressed in the fight closes it by chance.) */}
       <GlassDialog open={!!fallen && !isRising} onOpenChange={() => {}}>
         {fallen && <Fell fallen={fallen} onRise={rise} />}
@@ -680,45 +652,6 @@ function Game() {
     if (hand.what === 'block' && isMaterial(hand.kind)) setSlots(placeItem(slots, at, { ...hand, shape: s }))
   }
 }
-
-const KEYS = [
-  ['行走', 'W A S D 或方向键'],
-  ['疾跑', '按住 Shift'],
-  ['跳跃', '空格'],
-  ['选取道具', '1 至 9'],
-  ...(RULES.isBuildable ? [] : [['收起道具', '再按一次当前数字']]),
-  [RULES.isBuildable ? '使用道具' : '攻击或使用道具', '鼠标左键'],
-  ...(RULES.isBuildable ? [] : [['装填', 'R']]),
-  ['背包', 'B'],
-  ...(RULES.isBuildable ? [] : [['人物', 'C']]),
-  ...(RULES.isBuildable ? [] : [['放入道具栏', '在背包中按 Ctrl + 1 至 9，或拖动']]),
-  ['进出门、使用室内物品', '靠近后按 F，或点按鼠标右键'],
-  ['选择操作', '1 至 9，或按 F 选择第一项'],
-  ...(RULES.isBuildable ? [] : [['图鉴', 'J']]),
-  ['地图', 'M'],
-  ['聊天', '回车键，Tab 键切换频道'],
-  ['队伍', 'T'],
-  ['缩放', '鼠标滚轮'],
-  ['旋转镜头', '按住 Q 或 E，或按住鼠标中键拖动'],
-  ['移动镜头', '按住鼠标右键拖动'],
-  ...(RULES.isBuildable ? [['代码碑', '点按']] : []),
-]
-const TOUCHES = [
-  ['行走', '左下角摇杆'],
-  ['疾跑', '摇杆推到边缘'],
-  ['选取道具', '点按道具栏'],
-  ...(RULES.isBuildable ? [] : [['收起道具', '再点按一次']]),
-  ...(RULES.isBuildable ? [] : [['移动道具', '在背包中拖动'], ['人物', '在背包中点按“人物”']]),
-  ...(RULES.isBuildable ? [['使用道具', '点按或按住画面']] : [['攻击或使用道具', '攻击按钮，或点按画面']]),
-  ...(RULES.isBuildable ? [] : [['装填', '点按手中的枪械']]),
-  ['进出门、使用室内物品', '点按门或物品'],
-  ['缩放', '双指张开或捏合'],
-  ['旋转镜头', '双指转动'],
-  ['移动镜头', '双指同向拖动'],
-  ['地图', '点按右上角小地图'],
-  ['聊天', '点按聊天按钮'],
-  ...(RULES.isBuildable ? [['代码碑', '点按']] : []),
-]
 
 /** A meter's bar, as wide as the meter's `--left`. */
 const FILL = 'absolute inset-y-0 left-0 w-(--left)'
