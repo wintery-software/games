@@ -266,7 +266,7 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
       {kind && <Picture src={pictureOf(kind)} className="size-12 -translate-x-1/2 -translate-y-1/2" />}
       {n > 1 && <span className={cn(MARK, ACCENT, SMALL, 'absolute top-2 left-2 px-1 py-0.5')}>{n}</span>}
       {/* (Over it, for a finger hides what is under.) */}
-      {isOut && <span className={cn(LABEL, 'absolute bottom-7 left-0 -translate-x-1/2 text-destructive')}>丢弃</span>}
+      {isOut && <span className={cn(LABEL, 'absolute -top-7 left-0 -translate-x-1/2 -translate-y-full text-destructive')}>丢弃</span>}
     </div>,
     document.body,
   )
