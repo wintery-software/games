@@ -18,7 +18,7 @@ import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInf
 import { canReach } from './reach'
 import type { Turn } from './sandbox'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
-import { addStamina, canRun, rested, spend, STAMINA_MAX, type Stamina } from './stamina'
+import { addStamina, canRun, rested, spend, strain, STAMINA_MAX, type Stamina } from './stamina'
 import { isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
 import { FAIR, type Weather } from './weather'
@@ -498,7 +498,7 @@ export class World {
     p.facing = facing
     p.isMoved = true
     this.news.push({ t: 'swing', id: p.id, facing: round(facing) })
-    if (!p.isTireless) addStamina(p.stamina, -swingCost(w)), this.tellStamina(p)
+    if (!p.isTireless) strain(p.stamina, swingCost(w)), this.tellStamina(p)
     if (!this.horde.swing(p, facing, w, isTired ? TIRED_K : 1) || w === FISTS) return
     // A blow that lands wears it.
     const stack = p.pack[p.hand]!

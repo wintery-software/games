@@ -18,7 +18,7 @@ import { canReach } from './reach'
 import { wayIn } from './spot'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { tonesOf } from './model'
-import { addStamina, canRun, rested, spend, type Stamina } from './stamina'
+import { canRun, rested, spend, strain, type Stamina } from './stamina'
 import { CHEST_H, floorAt, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { FIRST_WAY } from './turning'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
@@ -370,10 +370,10 @@ export class Play {
     } else if (m.t === 'stamina') {
       const { left, isTired } = m
       const isOff = Math.abs(left - this.stamina.left) > STAMINA_OFF || isTired !== this.stamina.isTired
-      this.stamina = { left: isOff ? left : (left + this.stamina.left) / 2, isTired }
+      this.stamina = { ...this.stamina, left: isOff ? left : (left + this.stamina.left) / 2, isTired }
       this.hears.stamina(this.stamina)
     } else if (m.t === 'got') {
-      this.gain(m.coins ? `+${m.coins}` : `${gearOf(m.kind!).name}${m.n! > 1 ? ` ×${m.n}` : ''}`, m.coins ? COINS : GOT, m.x, m.y + 1.3, m.z)
+      this.gain(m.coins ? `+${m.coins}` : `${gearOf(m.kind!).name}${m.n! > 1 ? ` ×${m.n}` : ''}`, m.coins ? COINS : GOT, m.x, m.y + (m.coins ? 2.3 : 1.3), m.z)
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
     } else if (m.t === 'back') {
       if (this.me) {
@@ -934,7 +934,7 @@ export class Play {
     this.facedUntil = now + FACE_MS
     this.sendMe()
     this.link.send({ t: 'swing', facing: +facing.toFixed(3) })
-    if (!this.being.isTireless) addStamina(this.stamina, -swingCost(w)), this.hears.stamina(this.stamina)
+    if (!this.being.isTireless) strain(this.stamina, swingCost(w)), this.hears.stamina(this.stamina)
     this.mySwing = this.swept(me, this.inHand, facing)
   }
   /** The way to strike: at the zombie the pointer is on or by, or over the ground it is on; or, with no point, at the nearest in reach. */

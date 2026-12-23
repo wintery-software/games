@@ -32,7 +32,7 @@ import { zombieOf, type ZombieKind } from './zombies'
 const TUNED = weatTuning.values
 
 /** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts). */
-export const ZOOM_MIN = 0.75
+export const ZOOM_MIN = 0.85
 export const ZOOM_MAX = 2
 /** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
 const ZOOM_K = 13
