@@ -1,7 +1,7 @@
-import { MeshBasicMaterial, Vector3 } from 'three'
+import { Euler, MeshBasicMaterial, Vector3 } from 'three'
 import { describe, expect, test } from 'vitest'
 
-import { BONES, figureOf } from '@/weat/figure'
+import { BONES, figureOf, type BoneName } from '@/weat/figure'
 import { stepOn } from '@/weat/gait'
 import { Motion } from '@/weat/motion'
 import { personGeometry } from '@/weat/personModel'
@@ -45,7 +45,7 @@ describe('a body', () => {
     expect(put).toBeGreaterThan(40)
   })
   test('goes from one thing it does into the next with no jump, also broken off halfway', () => {
-    const swings = [1, 1.2, 1.29, 1.7].map((t): [number, (m: Motion) => void] => [t, (m) => m.swing('across', 1)])
+    const swings = [1, 1.2, 1.29, 1.7].map((t): [number, (m: Motion) => void] => [t, (m) => m.swing('across', 1, 0)])
     const frames = seen(null, 4, (t) => (t < 2 ? 0 : WALK_V), [...swings, [1.9, (m) => m.stop()], [2.2, (m) => m.pickUp()], [2.3, (m) => m.strike(0, -1, 1)], [2.4, (m) => m.reload(1)]])
     expect(most(frames)).toBeLessThan(0.75)
   })
@@ -53,6 +53,14 @@ describe('a body', () => {
     const frames = seen(kind, 5, (t) => (t < 2 ? 1.2 : 0), [[2, (m) => m.blow('strike', 0.5)], [2.2, (m) => m.strike(0, -1, 1)], [3, (m) => m.blow('strike', 0.5)], [3.2, (m) => m.strike(0, 1, 1)]], 3.2)
     for (const f of frames) for (const q of f.bones) expect(Number.isFinite(q.x + q.y + q.z + q.w)).toBe(true)
     expect(most(frames)).toBeLessThan(0.75)
+  })
+  test.each([['jab', 0], ['across', 0.15], ['across', 5], ['down', 1.4]] as const)('swings (%s, %s kg) with the arms: the feet stay, and the trunk turns only a little', (how, kg) => {
+    const frames = seen(null, 3, () => 0, [[1, (m) => m.swing(how, kg, 0)], [1.8, (m) => m.swing(how, kg, 0.8)]]).slice(50)
+    const turned = (n: BoneName) => Math.max(...frames.map((f) => Math.abs(new Euler().setFromQuaternion(f.bones[BONES.indexOf(n)], 'YXZ').y)))
+    expect(turned('hips')).toBeLessThan(0.02)
+    expect(turned('chest')).toBeLessThan(0.4)
+    expect(Math.max(...frames.map((f) => f.bones[BONES.indexOf('armR')].angleTo(frames[0].bones[BONES.indexOf('armR')])))).toBeGreaterThan(1)
+    for (const side of [0, 1]) expect(Math.max(...frames.map((f) => f.feet[side].distanceTo(frames[0].feet[side])))).toBeLessThan(0.03)
   })
   test('comes to rest where it stands, and is never quite still', () => {
     const frames = seen(null, 6, (t) => (t < 2 ? WALK_V : 0)).slice(300)

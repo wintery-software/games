@@ -16,7 +16,6 @@ import {
   GlassDialogDescription,
   GlassDialogFooter,
   GlassDialogTitle,
-  GlassMenuCheckboxItem,
   GlassMenuItem,
   GlassSelect,
   GlassTextarea,
@@ -36,6 +35,7 @@ import { Details } from '@/components/WeatDetails'
 import { EffectIcons } from '@/components/WeatEffects'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
+import { WeatherNow } from '@/components/WeatWeather'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
@@ -48,12 +48,10 @@ import type { Own } from '@/weat/net'
 import { causeText, type Fallen, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
-import { LAND_URL } from '@/weat/land'
 import { askSpot } from '@/weat/spot'
 import { loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { weatTuning } from '@/weat/tuning'
-import { PLACE, SOURCE, WEATHERS } from '@/weat/weather'
 
 // Weat's screen: the world (weat/play.ts), full screen, and the controls over it. A finger or the mouse on the world
 // itself uses what is in hand, one of the hotbar's nine; the stick, or the keyboard, walks.
@@ -88,7 +86,7 @@ const WHEEL_PX_MAX = 120
 const PINCH_TIMES = 6
 
 /** The dev panel, clear of the small map: at the left; on a phone held upright, under it and what is under it. */
-const DEV_AT = '[--dev-top:calc(var(--bar)+12px)] left-2 max-sm:[--dev-top:calc(var(--bar)+166px)] landscape-phone:[--dev-top:8px] landscape-phone:left-[calc(var(--side)+8px)]'
+const DEV_AT = '[--dev-top:calc(var(--bar)+12px)] left-2 max-sm:[--dev-top:calc(var(--bar)+196px)] landscape-phone:[--dev-top:8px] landscape-phone:left-[calc(var(--side)+8px)]'
 
 /** The area played in: the birthplace; another only for a test (`?area=`). */
 const areaOf = () => new URLSearchParams(location.search).get('area') ?? FIRST_AREA
@@ -107,7 +105,7 @@ function Game() {
   useForcedLook('plain')
   const sideways = useLandscapePhone()
   const isNarrow = useNarrow() && !sideways
-  const [settings, change] = useSettings()
+  const [settings] = useSettings()
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const words = useRef<HTMLDivElement>(null)
@@ -131,10 +129,8 @@ function Game() {
   const shape = hand.what === 'block' && isMaterial(hand.kind) ? hand.shape : lastShape
   const [isBagOpen, setIsBagOpen] = useState(false)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
-  const [isWeatherOpen, setIsWeatherOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false)
-  const [isSourcesOpen, setIsSourcesOpen] = useState(false)
   const [code, setCode] = useState<Opened | null>(null)
   const [fallen, setFallen] = useState<Fallen | null>(null)
   /** From the blow a player falls by until they are up again. */
@@ -146,7 +142,7 @@ function Game() {
   const { near } = shown
   const panel = near?.does ? PANELS[near.does] : undefined
   const isUsing = !!near && using === near.id && panel?.is === 'dialog'
-  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || isAdvancedOpen || !!code
+  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isMapOpen || isAdvancedOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -199,7 +195,7 @@ function Game() {
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
-          if (is) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setIsMapOpen(false), setIsSourcesOpen(false), setIsAdvancedOpen(false), setCode(null), setUsing(null)
+          if (is) setIsBagOpen(false), setIsHelpOpen(false), setIsMapOpen(false), setIsAdvancedOpen(false), setCode(null), setUsing(null)
         },
       },
       areaOf(),
@@ -233,18 +229,10 @@ function Game() {
     if (isCovered) play?.letGo()
   }, [play, isCovered])
 
-  // Into the world where they are on the earth: the first time by itself; later, from the menu.
-  const arrive = useCallback(
-    async (isAsked: boolean) => {
-      const spot = await askSpot()
-      if (typeof spot === 'string') return isAsked ? notify(spot === 'refused' ? '未获得定位权限，请在浏览器设置中允许' : '无法获取当前位置') : undefined
-      if (!play?.arrive(spot)) notify('当前位置不在地图范围内')
-    },
-    [play],
-  )
+  // The first time, into the world where they are on the earth, if that is on the map.
   useEffect(() => {
-    if (play && shown.isReady && shown.isNew) void arrive(false)
-  }, [play, shown.isReady, shown.isNew, arrive])
+    if (play && shown.isReady && shown.isNew) void askSpot().then((spot) => typeof spot !== 'string' && play.arrive(spot))
+  }, [play, shown.isReady, shown.isNew])
 
   // The keyboard's own: what is in hand, and the bag and the map, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
@@ -438,21 +426,9 @@ function Game() {
       }}
       footAlign={isNarrow ? 'under' : 'end'}
       isFootHidden={isFalling}
+      isMenuBrief
       menu={
         <>
-          {pad.menu}
-          <GlassMenuCheckboxItem value="autoJump" checked={settings.autoJump} onCheckedChange={(v) => change({ autoJump: v })}>
-            自动攀爬
-          </GlassMenuCheckboxItem>
-          <GlassMenuItem value="arrive" onSelect={() => void arrive(true)}>
-            前往当前位置
-          </GlassMenuItem>
-          <GlassMenuItem value="weather" onSelect={() => setIsWeatherOpen(true)}>
-            天气
-          </GlassMenuItem>
-          <GlassMenuItem value="map" onSelect={() => setIsSourcesOpen(true)}>
-            地图数据
-          </GlassMenuItem>
           <GlassMenuItem value="help" onSelect={() => setIsHelpOpen(true)}>
             操作方式
           </GlassMenuItem>
@@ -515,7 +491,9 @@ function Game() {
           className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 size-40 max-sm:size-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:size-24"
           onOpen={() => setIsMapOpen(true)}
           onNorth={() => play.faceNorth()}
-        />
+        >
+          {shown.weather && <WeatherNow weather={shown.weather} />}
+        </Minimap>
       )}
       {/* (Held sideways, beside the small map; else over the meters.) */}
       {sideways && shown.isReady && (
@@ -579,37 +557,8 @@ function Game() {
         </GlassDialogContent>
       </GlassDialog>
 
-      <GlassDialog open={isWeatherOpen} onOpenChange={setIsWeatherOpen}>
-        <GlassDialogContent className="w-[min(92vw,400px)]">
-          <DialogHead title={PLACE.name} />
-          {shown.weather && (
-            <p className="text-[28px] leading-9 font-semibold tabular-nums">
-              {WEATHERS[shown.weather.kind]} {shown.weather.temperature}°C
-            </p>
-          )}
-          <a href={SOURCE.url} target="_blank" rel="noreferrer" className="text-muted-foreground w-fit text-[13px] underline underline-offset-2">
-            {SOURCE.text}
-          </a>
-        </GlassDialogContent>
-      </GlassDialog>
-
-      <GlassDialog open={isSourcesOpen} onOpenChange={setIsSourcesOpen}>
-        <GlassDialogContent className="w-[min(92vw,400px)]">
-          <DialogHead title="地图数据" />
-          <ul className="flex flex-col gap-2 text-[15px]">
-            {MAP_SOURCES.map(({ text, url }) => (
-              <li key={url}>
-                <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-                  {text}
-                </a>
-              </li>
-            ))}
-          </ul>
-        </GlassDialogContent>
-      </GlassDialog>
-
       <GlassDialog open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen}>
-        <AdvancedSettings />
+        <AdvancedSettings pad={pad.setting} />
       </GlassDialog>
 
       {/* (Only the button ends it: nothing pressed in the fight closes it by chance.) */}
@@ -634,13 +583,6 @@ function Game() {
     if (hand.what === 'block' && isMaterial(hand.kind)) setSlots(placeItem(slots, at, { ...hand, shape: s }))
   }
 }
-
-/** Whose the map is made of, as they ask to be named; and the map itself, open as theirs is. */
-const MAP_SOURCES = [
-  { text: '© OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright' },
-  { text: 'U.S. Geological Survey, National Geospatial Program', url: 'https://www.usgs.gov/programs/national-geospatial-program' },
-  { text: '本地图文件（ODbL）', url: LAND_URL },
-]
 
 const KEYS = [
   ['行走', 'W A S D 或方向键'],
