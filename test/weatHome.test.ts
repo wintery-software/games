@@ -4,7 +4,7 @@ import { DISHES } from '@/weat/dishes'
 import { type Kept, type Player, World } from '@/weat/game'
 import { DAY_MS, GEAR, gearOf, isSpoiled, newStack, stackOf, swingCost, type Food, type GearKind, type Stack } from '@/weat/gear'
 import { gearModel } from '@/weat/gearModel'
-import { chilled, STORES, warmed, type CookShows, type StoreShows } from '@/weat/home'
+import { chilled, freshness, STORES, warmed, type CookShows, type StoreShows } from '@/weat/home'
 import { RECIPES } from '@/weat/recipes'
 import { FLOOR_Y, originOf } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
@@ -52,6 +52,31 @@ const count = (p: Player) => {
   return n
 }
 
+describe('all of it put away at once', () => {
+  test('what a store keeps goes in, and the rest stays in the pack', () => {
+    const { p, ask } = make()
+    p.pack[0] = newStack('knife', NOW)
+    p.pack[1] = newStack('eggs', NOW, 6)
+    p.pack[4] = newStack('water', NOW, 2)
+    const { shows, no } = ask('fridge', { putAll: true })
+    expect((shows as StoreShows).slots.flatMap((s) => (s ? [[s.kind, s.n]] : []))).toEqual([['eggs', 6], ['water', 2]])
+    expect(p.pack.flatMap((s) => (s ? [s.kind] : []))).toEqual(['knife'])
+    expect(no).toEqual([])
+    expect(ask('fridge', { putAll: true }).no).toEqual(['背包内无食物'])
+  })
+  test('of what does not fit nothing is lost', () => {
+    const { p, ask } = make()
+    ask('cupboard')
+    p.store!.cupboard.fill(newStack('knife', NOW))
+    p.store!.cupboard[3] = null
+    p.pack[0] = newStack('eggs', NOW, 6)
+    p.pack[1] = newStack('bread', NOW, 2)
+    expect(ask('cupboard', { putAll: true }).no).toEqual(['橱柜已满'])
+    expect(count(p)).toMatchObject({ eggs: 6, bread: 2 })
+    expect(p.pack.filter(Boolean)).toHaveLength(1)
+  })
+})
+
 describe('the cold', () => {
   const eggs = newStack('eggs', NOW)
   const { roomDays, fridgeDays } = gearOf('eggs') as Food
@@ -82,6 +107,18 @@ describe('the cold', () => {
     const potato = newStack('potato', NOW)
     expect(chilled(potato, NOW)).toEqual(potato)
   })
+  test('is told of by the time left, there and out of it', () => {
+    const later = NOW + (roomDays * DAY_MS) / 2
+    const [out, cold] = [freshness(eggs, later, false)!, freshness(chilled(eggs, later), later, true)!]
+    expect(out.isCold).toBe(false)
+    expect(cold.isCold).toBe(true)
+    expect(out.share).toBeCloseTo(0.5)
+    expect(cold.share).toBeCloseTo(0.5)
+    expect(cold.leftMs / out.leftMs).toBeCloseTo(fridgeDays / roomDays, 3)
+    expect(freshness(newStack('potato', NOW), NOW, true)).toMatchObject({ share: 1, isCold: false })
+    expect(freshness(eggs, eggs.until! + 1, false)).toMatchObject({ leftMs: 0, share: 0 })
+    expect(freshness(newStack('knife', NOW), NOW, false)).toBeNull()
+  })
 })
 
 describe('the stores', () => {
@@ -108,9 +145,9 @@ describe('the stores', () => {
     p.pack[0] = newStack('knife', NOW)
     p.pack[1] = newStack('apple', NOW)
     p.pack[2] = newStack('cap', NOW)
-    expect(ask('cupboard', { put: 0 }).no).toEqual(['橱柜只能存放食物'])
-    expect(ask('fridge', { put: 2 }).no).toEqual(['冰箱只能存放食物'])
-    expect(ask('dress', { put: 1 }).no).toEqual(['衣柜只能存放衣物'])
+    expect(ask('cupboard', { put: 0 }).no).toEqual(['橱柜仅可存放食物'])
+    expect(ask('fridge', { put: 2 }).no).toEqual(['冰箱仅可存放食物'])
+    expect(ask('dress', { put: 1 }).no).toEqual(['衣柜仅可存放衣物'])
     expect(p.pack.slice(0, 3).map((s) => s?.kind)).toEqual(['knife', 'apple', 'cap'])
     ask('dress', { put: 2 })
     expect(p.store!.dress[0]).toMatchObject({ kind: 'cap', n: 1 })
@@ -128,6 +165,22 @@ describe('the stores', () => {
     expect(ask('cupboard', { take: 5 }).no).toEqual([])
     expect(ask('cupboard', { take: 5 }).no).toEqual(['背包已满'])
     expect(count(p).water).toBe(all.water)
+  })
+  test('take and give into the empty place asked for, and move their own', () => {
+    const { p, ask, slots } = make()
+    p.pack.fill(null)
+    p.pack[3] = newStack('water', NOW, 4)
+    expect(slots('cupboard', { put: 3, to: 5 })[5]).toMatchObject({ kind: 'water', n: 4 })
+    expect(slots('cupboard', { move: 5, to: 2 })[2]).toMatchObject({ kind: 'water', n: 4 })
+    ask('cupboard', { take: 2, to: 11 })
+    expect(p.pack[11]).toMatchObject({ kind: 'water', n: 4 })
+    // Among other things, to the first empty place; nowhere, never lost.
+    p.pack[4] = newStack('bat', NOW)
+    ask('cupboard', { put: 11, to: 99 })
+    ask('cupboard', { move: 0, to: 99 })
+    ask('cupboard', { take: 0, to: 4 })
+    expect(p.pack[4]?.kind).toBe('bat')
+    expect(p.pack[0]).toMatchObject({ kind: 'water', n: 4 })
   })
   test('hear nothing that is not a place with something in it', () => {
     const { p, ask } = make()
