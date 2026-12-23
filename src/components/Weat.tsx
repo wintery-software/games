@@ -535,6 +535,8 @@ function Game() {
         onPointerCancel={(e) => play?.pointerUp(e.pointerId, true)}
         onPointerLeave={() => play?.pointerOut()}
         onContextMenu={(e) => e.preventDefault()}
+        // (Nor does the middle button scroll the page.)
+        onMouseDown={(e) => e.button === 1 && e.preventDefault()}
       >
         <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
         {/* Struck: red comes in from the edges; near the end of one's health it stays. */}
