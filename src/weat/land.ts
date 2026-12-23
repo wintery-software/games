@@ -42,12 +42,8 @@ type Meta = Pick<Land, 'birthplace' | 'pasture' | 'sheep' | 'tablets' | 'roads'>
 
 const LINE_BYTES = 7
 
-/**
- * The land out of its file (unzipped): how long its description is, the description (JSON), a byte for each square of
- * how high it reaches; then, for its cells, for its lines and for what is drawn finer, where each square's begin and where the last ends, and
- * they themselves. (Numbers of four bytes, the least first.)
- */
-export function readLand(bytes: Uint8Array): Land {
+/** A land's file (unzipped), opened: its description, how high each square reaches, and its parts, one after another. */
+function openLand(bytes: Uint8Array) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const n = CHUNKS * CHUNKS
   let at = 4 + view.getUint32(0, true)
@@ -59,6 +55,16 @@ export function readLand(bytes: Uint8Array): Land {
     at = from + offsets[n]
     return (c: number) => bytes.subarray(from + offsets[c], from + offsets[c + 1])
   }
+  return { meta, tops, part }
+}
+
+/**
+ * The land out of its file (unzipped): how long its description is, the description (JSON), a byte for each square of
+ * how high it reaches; then, for its cells, for its lines and for what is drawn finer, where each square's begin and where the last ends, and
+ * they themselves. (Numbers of four bytes, the least first.)
+ */
+export function readLand(bytes: Uint8Array): Land {
+  const { meta, tops, part } = openLand(bytes)
   const cells = part()
   const lines = part()
   const fine = part()
@@ -82,10 +88,16 @@ export function readLand(bytes: Uint8Array): Land {
   }
 }
 
-/** The land out of what its address answered. */
-export async function landFrom(answer: Response): Promise<Land> {
+const unzipped = async (answer: Response) => {
   if (!answer.ok || !answer.body) throw new Error(`no land: ${answer.status}`)
-  return readLand(new Uint8Array(await new Response(answer.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()))
+  return new Uint8Array(await new Response(answer.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
+}
+/** The land out of what its address answered. */
+export const landFrom = async (answer: Response): Promise<Land> => readLand(await unzipped(answer))
+/** Only the squares of one, of whatever make it is. */
+export async function squaresFrom(answer: Response): Promise<Land['chunk']> {
+  const cells = openLand(await unzipped(answer)).part()
+  return (c) => unpackChunk(cells(c))
 }
 
 // ── Noise, for whatever is a little different from place to place ──

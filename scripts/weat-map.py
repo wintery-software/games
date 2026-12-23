@@ -991,6 +991,9 @@ def stairs(cells, m, floors, storey, rooms, x0, z0, nd, what, to_roof):
 
 # ── The file (src/weat/land.ts) ──
 
+# Lands a world may still be kept on: what its players made is carried over from them (src/weat/carry.ts).
+LANDS_BEFORE = ['0e12a83c3608.bin']
+
 def write(cells, lines, meta, fine):
     n = SIZE // CHUNK
     tops, packed, painted = bytearray(), [], []
@@ -1033,7 +1036,7 @@ def write(cells, lines, meta, fine):
     folder = os.path.join(ROOT, 'public/weat')
     os.makedirs(folder, exist_ok=True)
     for old in os.listdir(folder):
-        if old.endswith('.bin'): os.remove(os.path.join(folder, old))
+        if old.endswith('.bin') and old not in LANDS_BEFORE: os.remove(os.path.join(folder, old))
     open(os.path.join(folder, name), 'wb').write(small)
     json.dump({'file': name}, open(os.path.join(ROOT, 'src/weat/land.json'), 'w'))
     open(os.path.join(ROOT, 'src/weat/land.json'), 'a').write('\n')
