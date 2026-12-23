@@ -75,7 +75,7 @@ describe('searching', () => {
     const p = { pack: newPack(NOW), coins: 0, health: HEALTH_MAX, effects: {}, life: { coins: 0 }, x: 5, z: 5 } as unknown as Player
     const told: SearchShown[] = []
     const state: Record<string, unknown> = {}
-    const host = { time: 100, now: NOW, rnd: seeded(), place: SITES[1], fixture: plan.fixtures.find((f) => f.kind === kind)!, state, packNew() {}, ownNew() {}, tellStamina() {}, no() {}, stateNew() {}, say: (m: { what: SearchShown }) => told.push(m.what) } as unknown as ActHost
+    const host = { time: 100, now: NOW, rnd: seeded(), place: SITES[1], fixture: plan.fixtures.find((f) => f.kind === kind)!, state, packNew() {}, ownNew() {}, tellStamina() {}, no() {}, stateNew() {}, show: (what: SearchShown) => told.push(what) } as unknown as ActHost
     const act = (ask = {}) => (ROOM_ACTS.search(p, ask, host), told.at(-1)!)
     return { p, host, state, act }
   }

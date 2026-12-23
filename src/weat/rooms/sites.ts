@@ -47,7 +47,7 @@ const box = (kind: BoxKind, x: number, z: number, w: number, d: number, faces: S
 /** What is walked over. */
 const flat = (kind: string, x: number, z: number, w: number, d: number): Fixture => ({ ...stand(kind, x, z, w, d), isFlat: true })
 const wall = (x: number, z: number, w: number, d: number) => ({ x, z, w, d })
-const ruin = (plan: Pick<RoomPlan, 'w' | 'd' | 'door' | 'walls' | 'fixtures'> & Partial<RoomPlan>): RoomPlan => ({ look: 'ruin', h: 3, isSafe: false, isPrivate: false, light: 'dim', ...plan })
+const ruin = (plan: Pick<RoomPlan, 'w' | 'd' | 'door' | 'walls' | 'fixtures' | 'look'> & Partial<RoomPlan>): RoomPlan => ({ h: 3, isSafe: false, isPrivate: false, light: 'dim', ...plan })
 
 export const SITE_ROOMS: Record<string, RoomPlan> = {
   aid: {
@@ -79,7 +79,7 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
     ],
   }),
   restaurant: ruin({
-    w: 15, d: 12,
+    look: 'restaurant', w: 15, d: 12,
     door: { side: 'south', at: 6, w: 2 },
     walls: [wall(0, 4, 3, 1), wall(5, 4, 10, 1)],
     fixtures: [
@@ -90,7 +90,7 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
     ],
   }),
   garage: ruin({
-    w: 18, d: 13,
+    look: 'garage', w: 18, d: 13,
     door: { side: 'south', at: 8, w: 3 },
     walls: [wall(13, 0, 1, 2), wall(13, 4, 1, 1), wall(13, 5, 5, 1)],
     fixtures: [
@@ -101,7 +101,7 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
     ],
   }),
   warehouse: ruin({
-    w: 24, d: 16, h: 4,
+    look: 'warehouse', w: 24, d: 16, h: 4,
     door: { side: 'south', at: 10, w: 3 },
     walls: [],
     fixtures: [
@@ -111,7 +111,7 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
     ],
   }),
   office: ruin({
-    w: 16, d: 11,
+    look: 'office', w: 16, d: 11,
     door: { side: 'south', at: 7, w: 2 },
     walls: [wall(10, 0, 1, 2), wall(10, 4, 1, 1), wall(10, 5, 6, 1)],
     fixtures: [
@@ -121,7 +121,7 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
     ],
   }),
   bank: ruin({
-    w: 16, d: 11,
+    look: 'bank', w: 16, d: 11,
     door: { side: 'south', at: 7, w: 2 },
     walls: [wall(0, 3, 2, 1), wall(4, 3, 12, 1)],
     fixtures: [
@@ -130,7 +130,7 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
     ],
   }),
   clinic: ruin({
-    w: 14, d: 10,
+    look: 'clinic', w: 14, d: 10,
     door: { side: 'south', at: 6, w: 2 },
     walls: [wall(0, 4, 2, 1), wall(4, 4, 6, 1), wall(12, 4, 2, 1), wall(6, 0, 1, 4)],
     fixtures: [
@@ -139,7 +139,7 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
     ],
   }),
   store: ruin({
-    w: 16, d: 12,
+    look: 'store', w: 16, d: 12,
     door: { side: 'south', at: 7, w: 2 },
     walls: [wall(0, 2, 6, 1), wall(8, 2, 8, 1)],
     fixtures: [

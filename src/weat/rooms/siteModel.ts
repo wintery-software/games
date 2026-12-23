@@ -1,7 +1,9 @@
 // What stands in the rooms of the places left behind (rooms/sites.ts): each a model of its real size (m), its foot on
 // the floor under its middle and its front to +z, `w` wide and `d` deep.
 
-import type { Builder } from './model'
+import type { Builder } from '../model'
+import type { RoomLook } from '../roomModel'
+import { isFreeIn, type RoomPlan } from '../rooms'
 
 const STEEL = '#8b959d'
 const STEEL_DARK = '#4d565e'
@@ -231,5 +233,34 @@ const MODELS: Record<string, Make> = {
     for (let i = 0; i < 9; i++) b.tube(b.pick(['#5b1f1c', '#4a1a18', '#662421']), b.span(-w * 0.32, w * 0.32), 0.003 + i * 0.001, b.span(-d * 0.32, d * 0.32), b.span(0.1, 0.34), 0.004)
   },
 }
-export const siteFixture = (b: Builder, kind: string, w: number, d: number) => MODELS[kind]?.(b, w, d)
+
+/** What was let fall and left, here and there on the free floor: one bit to so many cells. */
+const LITTER_CELLS = 7
+const litter = (b: Builder, plan: RoomPlan) => {
+  for (let i = 0; i < (plan.w * plan.d) / LITTER_CELLS; i++) {
+    const [x, z] = [b.span(0.2, plan.w - 0.2), b.span(0.2, plan.d - 0.2)]
+    if (!isFreeIn(plan, Math.floor(x), Math.floor(z))) continue
+    const turn = b.span(0, 6)
+    const what = b.rnd()
+    if (what < 0.45) b.box(0.2, 0.006, 0.28, b.pick([WHITE, '#d8cfa6']), x, 0.002, z, turn, 0.04)
+    else if (what < 0.7) b.box(b.span(0.3, 0.6), 0.02, b.span(0.25, 0.45), CARDBOARD, x, 0.002, z, turn)
+    else if (what < 0.9) b.in(x, 0, z, turn, () => b.tube(b.pick(GOODS), 0, 0.035, 0, 0.035, 0.12, 0, Math.PI / 2))
+    else for (let k = 0; k < 4; k++) b.box(b.span(0.05, 0.12), 0.05, b.span(0.05, 0.12), '#a9a69c', x + b.span(-0.2, 0.2), 0, z + b.span(-0.2, 0.2), b.span(0, 3))
+  }
+}
+const fixture: RoomLook['fixture'] = (b, f, w, d) => MODELS[f.kind]?.(b, w, d)
+const left = (look: Omit<RoomLook, 'fixture' | 'more'>): RoomLook => ({ ...look, fixture, more: litter })
+
+/** The looks of the rooms of rooms/sites.ts. (Where no one is left, a lamp or two still burn.) */
+export const SITE_LOOKS: Record<string, RoomLook> = {
+  aid: { floor: '#7d7f63', wall: '#666e49', trim: '#4a5136', laid: 'plain', fixture, lamps: [[3.5, 2.4, 4], [7, 2.4, 4], [10.5, 2.4, 4]] },
+  police: left({ floor: '#a7adb0', wall: '#c3c8ca', trim: '#2f4668', laid: 1, lamps: [[13, 2.6, 15.5], [4, 2.6, 8.5], [16, 2.6, 8.5], [22.5, 2.6, 8.5], [6, 2.6, 2.5], [18, 2.6, 2.5]] }),
+  restaurant: left({ floor: '#b7a08a', wall: '#d2bf9b', trim: '#8d3a2c', laid: 0.5, lamps: [[8, 2.6, 8], [9, 2.6, 2]] }),
+  garage: left({ floor: '#8b8c89', wall: '#b9bcb8', trim: '#3f6a94', laid: 'plain', lamps: [[5, 2.7, 6], [15, 2.6, 2.5]] }),
+  warehouse: left({ floor: '#92928c', wall: '#a9afb0', trim: '#c7962f', laid: 'plain', lamps: [[12, 3.4, 5], [4, 3.4, 13], [21, 3.4, 12]] }),
+  office: left({ floor: '#7f8a93', wall: '#d3d1c7', trim: '#6b6f70', laid: 1, lamps: [[4, 2.6, 4], [13, 2.6, 2.5], [9, 2.6, 8.5]] }),
+  bank: left({ floor: '#b5aa95', wall: '#d5cdb9', trim: '#6b4a30', laid: 1, lamps: [[8, 2.6, 7.5], [9, 2.6, 1.5]] }),
+  clinic: left({ floor: '#b3bfbf', wall: '#d5ddda', trim: '#4a8c90', laid: 0.5, lamps: [[7, 2.6, 7], [3, 2.6, 2]] }),
+  store: left({ floor: '#b1ada2', wall: '#cbc7b8', trim: '#6d6a60', laid: 0.5, lamps: [[8, 2.6, 7], [7, 2.6, 1]] }),
+}
 export const SITE_FIXTURES = Object.keys(MODELS)

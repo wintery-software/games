@@ -11,7 +11,7 @@ import type { Act } from './roomActs'
 /** What is kept of a box once it is opened: what was left in it, and when it is full again (the earth's ms). */
 type Opened = { left: Stack[]; until: number }
 /** What the page is told of a search: begun, and how long it takes; over, and what was found; or that there is nothing. */
-export type SearchShown = { fixture: string; is: 'begun'; s: number } | { fixture: string; is: 'found'; got: { kind: GearKind; n: number }[]; coins: number; isLeft: boolean } | { fixture: string; is: 'empty' } | { fixture: string; is: 'stopped' }
+export type SearchShown = { is: 'begun'; s: number } | { is: 'found'; got: { kind: GearKind; n: number }[]; coins: number; isLeft: boolean } | { is: 'empty' } | { is: 'stopped' }
 
 /** A page's clock is not the server's: a search may be over so much sooner. */
 const EARLY_K = 0.9
@@ -23,19 +23,19 @@ const searches = new WeakMap<Player, { place: string; fixture: string; since: nu
 const search: Act = (p, ask, host) => {
   const { fixture, place, state } = host
   if (!Object.hasOwn(BOXES, fixture.kind)) return
-  const shows = (what: SearchShown) => host.say({ t: 'shows', does: 'search', what })
+  const shows = (what: SearchShown) => host.show(what)
   const kind = fixture.kind as BoxKind
   const was = state[fixture.id] as Opened | undefined
   const opened = was && host.now < was.until ? was : undefined
-  if (opened && !opened.left.length) return searches.delete(p), shows({ fixture: fixture.id, is: 'empty' })
+  if (opened && !opened.left.length) return searches.delete(p), shows({ is: 'empty' })
   if (!ask.isDone) {
     searches.set(p, { place: place.id, fixture: fixture.id, since: host.time, health: p.health, x: p.x, z: p.z })
-    return shows({ fixture: fixture.id, is: 'begun', s: boxOf(kind).s })
+    return shows({ is: 'begun', s: boxOf(kind).s })
   }
   const begun = searches.get(p)
   searches.delete(p)
   // (Struck, or gone from it meanwhile: it is begun again.)
-  if (!begun || begun.place !== place.id || begun.fixture !== fixture.id || host.time - begun.since < boxOf(kind).s * EARLY_K || p.health < begun.health - 1 || Math.hypot(p.x - begun.x, p.z - begun.z) > STILL_R) return shows({ fixture: fixture.id, is: 'stopped' })
+  if (!begun || begun.place !== place.id || begun.fixture !== fixture.id || host.time - begun.since < boxOf(kind).s * EARLY_K || p.health < begun.health - 1 || Math.hypot(p.x - begun.x, p.z - begun.z) > STILL_R) return shows({ is: 'stopped' })
   const { stacks, coins } = opened ? { stacks: opened.left, coins: 0 } : lootOf(kind, host.now, host.rnd)
   const got: { kind: GearKind; n: number }[] = []
   const left: Stack[] = []
@@ -49,7 +49,7 @@ const search: Act = (p, ask, host) => {
   if (coins) (p.coins += coins), (p.life.coins += coins)
   if (got.length) host.packNew()
   else if (coins) host.ownNew()
-  shows({ fixture: fixture.id, is: 'found', got, coins, isLeft: left.length > 0 })
+  shows({ is: 'found', got, coins, isLeft: left.length > 0 })
 }
 
 const treatAct: Act = (p, ask, host) => {
