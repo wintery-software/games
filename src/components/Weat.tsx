@@ -201,7 +201,7 @@ export default function Weat() {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
-      // (Over the open pack a number puts the thing picked there: WeatPack.tsx.)
+      // (Over the open pack a number picks its place there too: WeatPack.tsx.)
       if (slot) return isBagOpen && !RULES.isBuildable ? undefined : setAt(+slot[1] - 1)
       if (e.code === 'KeyB' && !isMapOpen) setIsBagOpen(!isBagOpen)
       else if (e.code === 'KeyM' && !isBagOpen) setIsMapOpen(!isMapOpen)
