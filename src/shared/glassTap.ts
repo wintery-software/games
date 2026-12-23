@@ -80,6 +80,14 @@ let pending: Frame | null = null
 function tap() {
   const gl2 = WebGL2RenderingContext.prototype
   const source = gl2.shaderSource
+  const create = gl2.createShader
+  // (Kept as each is made: to ask the context for a shader's type is to wait for all it is compiling, whoever's it is.)
+  const vertexShaders = new WeakSet<WebGLShader>()
+  gl2.createShader = function (this: WebGL2RenderingContext, type: number) {
+    const shader = create.call(this, type)
+    if (shader && type === this.VERTEX_SHADER) vertexShaders.add(shader)
+    return shader
+  }
   const kit = new WeakSet<WebGLShader>()
   const adopted = new WeakSet<WebGL2RenderingContext>()
   /** The last vertex shader each context was given: the kit's comes just before its fragment shader. */
@@ -87,7 +95,7 @@ function tap() {
   // The kit's context is the one given the kit's fragment shader.
   gl2.shaderSource = function (this: WebGL2RenderingContext, shader: WebGLShader, src: string) {
     if (!own) {
-      if (this.getShaderParameter(shader, this.SHADER_TYPE) === this.VERTEX_SHADER) vertex.set(this, src)
+      if (vertexShaders.has(shader)) vertex.set(this, src)
       else if (src.includes(KIT_MARK)) {
         kitShaders.fragment = src
         kitShaders.vertex = vertex.get(this) ?? ''

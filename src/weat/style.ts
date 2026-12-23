@@ -3,11 +3,16 @@
 // Shapes. Everything is a rounded rectangle, of one of three radii (`.weat` in global.css sets them, for the kit's
 // controls too): a panel's, 20 px (a dialog, a popover, a card beside a thing: the kit's own shape); a control's,
 // 12 px, CONTROL (a button, a cell, a menu, a tip); a label's, 8 px, LABEL (what only tells: a name, a
-// number, the readings). A mark in one of them, a bar or a badge, is MARK. Round is only what turns: the stick,
-// the small map (she asked for it round), and the hand that sweeps a status's time away.
+// number, the readings). A mark in one of them, a bar or a badge, is MARK. Round is only what turns: the small
+// map (the user's choice, 2026-12-23), the stick, and the hand that sweeps a status's time away.
 // Ground. All that lies over the world is on GROUND, a panel's own: dark, opaque, a thin light line round it. A button
 // is the kit's, on its own grey, over the world and in a panel alike: `w-12 !px-0` with an icon alone, 40 px in a
 // panel. No other grounds, no white, no slate.
+// Told of in the game. What happens to the player, or is so now (a death, a blow, what they did), is words over the
+// world, with no panel, no ground and no dialog (the user's choice, 2026-12-23): it comes once what it tells of has
+// been seen, fades in and out, and the picture is darkened or drained of colour where the words must be read. A panel
+// is only for what the player opens or chooses in. What is said to the player says 你, never 您.
+// Words. Short, each saying one thing: no comma where the words can do without one, and no full stop after a line.
 // To close: in a panel DialogHead's X, bare, with no ring; over a map, a button as the others there.
 // Text. One face, its numbers `tabular-nums`; one of the sizes below. Buttons in a panel are words alone; over the
 // world, an icon alone. Icons are Hugeicons as they come, their line and size not set. As few words as will do.
