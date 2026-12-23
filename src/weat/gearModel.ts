@@ -2,6 +2,7 @@
 // apart. A weapon stands on its grip: the hand holds it at the middle of the world, and it goes up from there.
 
 import { GEAR, type GearKind } from './gear'
+import { CLOTHES_MODELS, GROCERY_MODELS } from './groceryModel'
 import { Builder } from './model'
 
 const WOOD = '#a9773f'
@@ -93,6 +94,9 @@ const MODELS: Record<GearKind, (b: Builder) => void> = {
     for (const y of [0.08, 0.36]) b.box(0.25, 0.07, 0.06, '#f0ece2', 0, y, 0, 0, 0)
   },
   antibiotics: (b) => (b.box(0.36, 0.22, 0.1, '#eef1f3', 0, 0, 0, 0, 0), b.box(0.365, 0.07, 0.105, '#3a83c0', 0, 0.02, 0, 0, 0), cross(b, 0.155, 0.055, 0.09, '#3a83c0')),
+
+  ...GROCERY_MODELS,
+  ...CLOTHES_MODELS,
 }
 
 /** A thing by itself, for the hand and the ground. */

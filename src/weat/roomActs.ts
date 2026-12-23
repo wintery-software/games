@@ -3,6 +3,7 @@
 
 import type { Player } from './game'
 import type { Fixture, Place } from './rooms'
+import { shopAct } from './shopActs'
 
 /** What an act may do in the world. What it changes of the player, it says it has (`packNew`, `ownNew`). */
 export type ActHost = {
@@ -26,4 +27,6 @@ export type ActHost = {
 /** `ask`: what the page sent with it, not to be trusted. */
 export type Act = (p: Player, ask: Record<string, unknown>, host: ActHost) => void
 
-export const ROOM_ACTS: Record<string, Act> = {}
+export const ROOM_ACTS: Record<string, Act> = {
+  shop: shopAct,
+}

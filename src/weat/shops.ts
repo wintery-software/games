@@ -1,0 +1,91 @@
+// The few shops still open: where they are, what each sells, at what price, and how much of it is there. What is on
+// the shelves is the same for everyone. A truck comes every so often; it brings of each thing some, or none, and what
+// is sold is gone until the next. The page and the server go by the same.
+
+import { GEAR_KINDS, gearOf, type GearKind } from './gear'
+import { hash } from './land'
+
+export const SHOP_KINDS = ['market', 'station', 'guns', 'clothes'] as const
+export type ShopKind = (typeof SHOP_KINDS)[number]
+/** The shelves a shop's goods stand on. */
+export const SHELVES = ['fresh', 'food', 'drink', 'medicine', 'weapon', 'clothing'] as const
+export type Shelf = (typeof SHELVES)[number]
+export const SHELF_NAMES: Record<Shelf, string> = { fresh: '生鲜', food: '食品', drink: '饮料', medicine: '药品', weapon: '武器', clothing: '服装' }
+
+/** (`id`: the place's, rooms/shops.ts.) */
+export type Shop = { id: string; kind: ShopKind }
+/**
+ * Costco and its petrol station are where they really are. There is no gun shop and no clothes shop on this square
+ * kilometre: they are in a shop that stands empty there, and in the row of shops at Coleman Avenue.
+ */
+export const SHOPS: readonly Shop[] = [
+  { id: 'costco', kind: 'market' },
+  { id: 'costco-gas', kind: 'station' },
+  { id: 'coleman-guns', kind: 'guns' },
+  { id: 'coleman-clothes', kind: 'clothes' },
+]
+export const shopOf = (id: unknown) => SHOPS.find((s) => s.id === id)
+
+const FRESH: readonly GearKind[] = ['milk', 'cheese', 'eggs', 'groundBeef', 'steak', 'chicken', 'salmon', 'bacon', 'hotDogs', 'frozenPizza', 'apple', 'banana', 'orange', 'lettuce', 'tomato', 'potato', 'onion']
+const DRINKS: readonly GearKind[] = ['water', 'soda', 'sportsDrink', 'orangeJuice', 'coldBrew']
+export function shelfOf(kind: GearKind): Shelf {
+  const { is } = gearOf(kind)
+  return is !== 'food' ? is : FRESH.includes(kind) ? 'fresh' : DRINKS.includes(kind) ? 'drink' : 'food'
+}
+
+/** What each costs in coins, at the market. (A walker brings in five: zombies.ts.) What has no price is not sold. */
+const PRICES: Partial<Record<GearKind, number>> = {
+  water: 6, soda: 7, sportsDrink: 14, orangeJuice: 14, coldBrew: 16,
+  energyBar: 8, chips: 6, cookies: 9, chocolate: 10, jerky: 14, bread: 12, sandwich: 20, cereal: 14, peanutButter: 20, cannedBeans: 18, soupCan: 20, tunaCan: 18, rice: 10, pasta: 9,
+  apple: 6, banana: 6, orange: 7, lettuce: 5, tomato: 5, potato: 4, onion: 4,
+  milk: 14, cheese: 18, eggs: 4, hotDogs: 18, bacon: 18, groundBeef: 18, chicken: 18, steak: 30, salmon: 32, frozenPizza: 22,
+  bandage: 14, painkiller: 24, splint: 26, antibiotics: 60, firstAidKit: 85,
+  knife: 18, kitchenKnife: 30, fryingPan: 45, wrench: 65, baton: 75, bat: 90, golfClub: 80, crowbar: 110, shovel: 120, machete: 190, fireAxe: 280, sledgehammer: 340, katana: 520,
+  cap: 15, beanie: 18, bikeHelmet: 60, motorHelmet: 170, tee: 15, hoodie: 45, denimJacket: 90, leatherJacket: 220, stabVest: 320, jeans: 50, joggers: 45, workPants: 95, sneakers: 110, hikingBoots: 130, workBoots: 120, daypack: 90, hikingPack: 260,
+}
+
+/** What each kind of shop sells, how many times the market's price it asks, and how many times as much of each it has. */
+const TRADE: Record<ShopKind, { dear: number; plenty: number; sells: (kind: GearKind) => boolean }> = {
+  // (Anything there is.)
+  market: { dear: 1, plenty: 1, sells: () => true },
+  station: { dear: 1.4, plenty: 0.5, sells: (k) => ['drink', 'food'].includes(shelfOf(k)) && !['rice', 'pasta', 'cereal'].includes(k) || ['banana', 'apple', 'hotDogs', 'milk', 'bandage', 'painkiller', 'cap'].includes(k) },
+  guns: { dear: 0.85, plenty: 1.5, sells: (k) => (shelfOf(k) === 'weapon' && !['fryingPan', 'golfClub', 'wrench', 'kitchenKnife'].includes(k)) || k === 'stabVest' },
+  clothes: { dear: 0.8, plenty: 1.5, sells: (k) => shelfOf(k) === 'clothing' && k !== 'stabVest' },
+}
+
+export const goodsOf = (kind: ShopKind): GearKind[] => GEAR_KINDS.filter((k) => PRICES[k] !== undefined && TRADE[kind].sells(k))
+export const priceAt = (kind: ShopKind, good: GearKind) => Math.max(1, Math.round((PRICES[good] ?? 0) * TRADE[kind].dear))
+
+/** From one truck to the next. */
+export const TRUCK_EVERY_MS = 30 * 60_000
+/** How often a truck brings none of a thing: of what is cheap, and of what is dear. */
+const LACK = [0.12, 0.45] as const
+const DEAR = 200
+/** What one lot of a thing is worth, about (coins): of what is dear there are few. */
+const LOT_WORTH = 420
+const LOT_MAX = 40
+
+/** What has been sold since a truck came (`truck`: which, counted from the epoch). */
+export type Sold = { truck: number; n: Partial<Record<GearKind, number>> }
+export const truckOf = (now: number) => Math.floor(now / TRUCK_EVERY_MS)
+export const nextTruckAt = (now: number) => (truckOf(now) + 1) * TRUCK_EVERY_MS
+export const soldNow = (sold: Sold | undefined, now: number): Sold => (sold?.truck === truckOf(now) ? sold : { truck: truckOf(now), n: {} })
+
+/** How many of a thing a truck brought a shop. */
+export function broughtTo(shop: Shop, good: GearKind, truck: number) {
+  const price = PRICES[good]
+  if (price === undefined || !TRADE[shop.kind].sells(good)) return 0
+  const lot = [...`${shop.id}/${good}`].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7)
+  const lack = LACK[0] + (LACK[1] - LACK[0]) * Math.min(1, price / DEAR)
+  if (hash(lot, truck) < lack) return 0
+  const most = Math.min(LOT_MAX, (LOT_WORTH / price) * TRADE[shop.kind].plenty)
+  return Math.max(1, Math.round(most * (0.4 + 0.6 * hash(lot + 1, truck))))
+}
+export const leftAt = (shop: Shop, good: GearKind, sold: Sold) => Math.max(0, broughtTo(shop, good, sold.truck) - (sold.n[good] ?? 0))
+
+/** The most of one thing bought at once. */
+export const BUY_MAX = 50
+/** What is asked at a shelf (the act `shop`): nothing, to see what is there; or to buy so many of a thing. */
+export type ShopAsk = { kind?: GearKind; n?: number }
+/** What a shelf shows; and what was just bought there, if that was what was asked. */
+export type ShopShows = { shop: string; sold: Sold; bought?: { kind: GearKind; n: number } }

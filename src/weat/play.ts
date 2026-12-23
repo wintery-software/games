@@ -4,6 +4,7 @@
 
 import type { Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
 import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
+import { carryOf, paceOf, type WearPlace, type Worn } from './clothes'
 import { doorAt, doorsOf, type Door } from './doors'
 import { effectOf, isLame, restOf } from './effectKinds'
 import { gearOf, HAND_SLOTS, kgOf, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
@@ -349,6 +350,7 @@ export class Play {
     this.me = { id: m.you.id, name: m.you.name, x: m.you.x, y: m.you.y, z: m.you.z, vy: 0, isGrounded: true, on: null, facing: m.you.facing, stride: 0, step: 0, model }
     this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
     this.own = m.own
+    this.dressMe(m.own.worn)
     for (const p of m.players) this.addPlayer(p)
     for (const t of m.tablets) this.setTablet(t)
     for (const s of m.sheep) this.addSheep(...s)
@@ -385,6 +387,7 @@ export class Play {
     } else if (m.t === 'own') {
       const { t: _t, ...own } = m
       this.own = own
+      this.dressMe(own.worn)
       if (this.me?.model) this.stage.hold(this.me.model, this.inHand)
       this.hears.shown({ own, held: !!own.heldBy })
     } else if (m.t === 'stamina') {
@@ -464,6 +467,9 @@ export class Play {
     } else if (n.t === 'holds') {
       const p = this.players.get(n.id)
       if (p) this.stage.hold(p.model, n.kind)
+    } else if (n.t === 'wears') {
+      const p = this.players.get(n.id)
+      if (p) this.stage.dress(p.model, n.id, n.worn)
     } else if (n.t === 'zombie') this.addZombie(n.zombie)
     else if (n.t === 'zombieGone') {
       const z = this.zombies.get(n.id)
@@ -722,6 +728,7 @@ export class Play {
   private addPlayer(p: PlayerInfo) {
     this.players.set(p.id, { ...p, swing: null, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, model: this.stage.person(p.id), label: this.word(NAME, p.name) })
     this.stage.hold(this.players.get(p.id)!.model, p.holds)
+    if (Object.keys(p.worn).length) this.stage.dress(this.players.get(p.id)!.model, p.id, p.worn)
   }
   private addSheep(id: string, x: number, y: number, z: number, facing: number) {
     this.sheep.set(id, { x, y, z, tx: x, ty: y, tz: z, facing, tf: facing, stride: 0, step: 0, isMoving: false, model: this.stage.sheep() })
@@ -787,6 +794,23 @@ export class Play {
   }
   discard(slot: number) {
     this.link.send({ t: 'discard', slot })
+  }
+  /** What is in a place of the pack put on; what is worn in a place taken off. */
+  wear(slot: number) {
+    this.link.send({ t: 'wear', slot })
+    if (this.me) this.sound('pick', this.me.x, this.me.y, this.me.z)
+  }
+  undress(place: WearPlace) {
+    this.link.send({ t: 'undress', place })
+  }
+  /** What the player's own figure is drawn in. */
+  private dressed = ''
+  private dressMe(worn: Worn) {
+    const { me } = this
+    const as = JSON.stringify(worn)
+    if (!me?.model || as === this.dressed) return
+    this.dressed = as
+    this.stage.dress(me.model, me.id, worn)
   }
   private get inHand(): GearKind | null {
     return this.own.pack[this.own.hand]?.kind ?? null
@@ -1203,7 +1227,7 @@ export class Play {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * paceWith(kgOf(this.own.pack)) * (this.isBeset(me) ? HELD_K : 1)
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * paceWith(kgOf(this.own.pack), carryOf(this.own.worn)) * paceOf(this.own.worn) * (this.isBeset(me) ? HELD_K : 1)
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
@@ -1512,7 +1536,7 @@ export class Play {
 
 /** The land as it is played on. */
 const landed = () => fetch(LAND_URL).then(landFrom).then((land) => (RULES.isBuildable ? land : bareLand(land)))
-export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, flat: null }
+export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, worn: {}, flat: null }
 
 /** How `id` fell, after their name; `me`: the player at this page. */
 export function causeText({ what, by, kind, effect }: Cause, id: string, me?: string) {
