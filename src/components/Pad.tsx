@@ -24,10 +24,11 @@ import {
 } from '@hugeicons/core-free-icons'
 
 import type { Forms } from '@/components/GameBase'
-import { GlassButton, GlassCard, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem } from '@/components/kit'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem } from '@/components/kit'
+import { SettingsRow } from '@/components/SettingsRows'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
-import { type ButtonAction, type PadHold, type PadLayout, type PadClock, type PadStyle, type Stick, type Way, isRunAt, pacedHold, WAYS, waysOf } from '@/shared/pad'
+import { type ButtonAction, type PadHold, type PadLayout, type PadClock, type PadStyle, type Stick, type Way, isRunAt, PAD_STYLES, pacedHold, WAYS, waysOf } from '@/shared/pad'
 
 // The pad a game is played with on a phone (shared/pad.ts): a stick under the left thumb and a round button
 // for each of the game's actions under the right, each holding its action for as long as it is pressed. Any
@@ -110,10 +111,10 @@ const PRESSED = 'bg-sky-200 text-sky-950 hover:bg-sky-200 dark:bg-sky-300 dark:h
  * upright, the stick at the foot's left (`bottomLeft`) and the buttons at its right (`bottomRight`); held sideways
  * the buttons in the column at the right, and the stick (`sidewaysStick`) for the game to put at the left of its
  * table, at the foot: no column of GameBase's lies under the left thumb. And its item in the settings (`menu`), for
- * GameBase's `menu`: a stick or four arrows. A thumb anywhere in `zone` (the room the game leaves at the lower left)
+ * GameBase's `menu`, or as a row of a settings dialog (`setting`): a stick or four arrows. A thumb anywhere in `zone` (the room the game leaves at the lower left)
  * calls the stick up under it, as a phone game's stick does; it rests at its place until then.
  */
-export function usePad(layout: PadLayout, onHold: PadHold, zone?: PadZone | null): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode; menu?: ReactNode } {
+export function usePad(layout: PadLayout, onHold: PadHold, zone?: PadZone | null): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode; menu?: ReactNode; setting?: ReactNode } {
   const isCoarse = useCoarse()
   const isKeyboard = useKeyboardPlaying()
   const hold = usePacedHold(onHold, layout.leastHoldMs)
@@ -133,6 +134,7 @@ export function usePad(layout: PadLayout, onHold: PadHold, zone?: PadZone | null
       : undefined,
     sidewaysStick: stick,
     menu: stick ? <PadMenu /> : undefined,
+    setting: stick ? <PadSetting /> : undefined,
   }
 }
 
@@ -174,6 +176,23 @@ export function PadMenu() {
         </GlassMenuRadioItem>
       </GlassMenuRadioGroup>
     </GlassMenuGroup>
+  )
+}
+
+const STYLE_NAMES: Record<PadStyle, string> = { stick: '摇杆', arrows: '方向键' }
+/** The same as a row of a settings dialog (SettingsRows.tsx). */
+export function PadSetting() {
+  const [settings, change] = useSettings()
+  return (
+    <SettingsRow name="方向">
+      <GlassButtonGroup aria-label="方向">
+        {PAD_STYLES.map((style) => (
+          <GlassButtonGroupItem key={style} aria-pressed={style === settings.pad} className={`px-4 ${style === settings.pad ? PRESSED : ''}`} onClick={() => change({ pad: style })}>
+            {STYLE_NAMES[style]}
+          </GlassButtonGroupItem>
+        ))}
+      </GlassButtonGroup>
+    </SettingsRow>
   )
 }
 

@@ -4,6 +4,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
+import { DialogHead } from '@/components/DialogHead'
 import GameBase from '@/components/GameBase'
 import {
   GlassButton,
@@ -11,12 +12,10 @@ import {
   GlassButtonGroupItem,
   GlassCard,
   GlassDialog,
-  GlassDialogClose,
   GlassDialogContent,
   GlassDialogDescription,
   GlassDialogFooter,
   GlassDialogTitle,
-  GlassMenuCheckboxItem,
   GlassMenuItem,
   GlassSelect,
   GlassTextarea,
@@ -35,7 +34,8 @@ import WeatDev from '@/components/WeatDev'
 import { Details } from '@/components/WeatDetails'
 import { EffectIcons } from '@/components/WeatEffects'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
-import { ClaimDialog, PANELS, type PanelProps, UseButton } from '@/components/WeatRoom'
+import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
+import { WeatherNow } from '@/components/WeatWeather'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
@@ -48,12 +48,10 @@ import type { Own } from '@/weat/net'
 import { causeText, type Fallen, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
-import { LAND_URL } from '@/weat/land'
 import { askSpot } from '@/weat/spot'
 import { loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { weatTuning } from '@/weat/tuning'
-import { PLACE, SOURCE, WEATHERS } from '@/weat/weather'
 
 // Weat's screen: the world (weat/play.ts), full screen, and the controls over it. A finger or the mouse on the world
 // itself uses what is in hand, one of the hotbar's nine; the stick, or the keyboard, walks.
@@ -88,7 +86,7 @@ const WHEEL_PX_MAX = 120
 const PINCH_TIMES = 6
 
 /** The dev panel, clear of the small map: at the left; on a phone held upright, under it and what is under it. */
-const DEV_AT = '[--dev-top:calc(var(--bar)+12px)] left-2 max-sm:[--dev-top:calc(var(--bar)+166px)] landscape-phone:[--dev-top:8px] landscape-phone:left-[calc(var(--side)+8px)]'
+const DEV_AT = '[--dev-top:calc(var(--bar)+12px)] left-2 max-sm:[--dev-top:calc(var(--bar)+196px)] landscape-phone:[--dev-top:8px] landscape-phone:left-[calc(var(--side)+8px)]'
 
 /** The area played in: the birthplace; another only for a test (`?area=`). */
 const areaOf = () => new URLSearchParams(location.search).get('area') ?? FIRST_AREA
@@ -107,7 +105,7 @@ function Game() {
   useForcedLook('plain')
   const sideways = useLandscapePhone()
   const isNarrow = useNarrow() && !sideways
-  const [settings, change] = useSettings()
+  const [settings] = useSettings()
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const words = useRef<HTMLDivElement>(null)
@@ -119,7 +117,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, claims: null, shows: {} })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, menu: null, claims: null, shows: {} })
   const [slots, setSlots] = useState(loadHotbar)
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -131,10 +129,8 @@ function Game() {
   const shape = hand.what === 'block' && isMaterial(hand.kind) ? hand.shape : lastShape
   const [isBagOpen, setIsBagOpen] = useState(false)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
-  const [isWeatherOpen, setIsWeatherOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false)
-  const [isSourcesOpen, setIsSourcesOpen] = useState(false)
   const [code, setCode] = useState<Opened | null>(null)
   const [fallen, setFallen] = useState<Fallen | null>(null)
   /** From the blow a player falls by until they are up again. */
@@ -146,12 +142,7 @@ function Game() {
   const { near } = shown
   const panel = near?.does ? PANELS[near.does] : undefined
   const isUsing = !!near && using === near.id && panel?.is === 'dialog'
-  const use = useCallback(() => {
-    if (!near || !play) return
-    play.askThing(near.id)
-    if (PANELS[near.does!]?.is === 'dialog') setUsing(near.id)
-  }, [near, play])
-  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || isAdvancedOpen || !!code
+  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isMapOpen || isAdvancedOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -170,6 +161,7 @@ function Game() {
           if (settingsNow().effects) playSound(name, far, k)
         },
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
+        using: setUsing,
         moved: () => void dark.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DAWN_MS, easing: 'ease-out' }),
         hurt: (damage) => {
           const deep = Math.min(1, 0.45 + damage / 90)
@@ -203,7 +195,7 @@ function Game() {
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
-          if (is) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setIsMapOpen(false), setIsSourcesOpen(false), setIsAdvancedOpen(false), setCode(null), setUsing(null)
+          if (is) setIsBagOpen(false), setIsHelpOpen(false), setIsMapOpen(false), setIsAdvancedOpen(false), setCode(null), setUsing(null)
         },
       },
       areaOf(),
@@ -237,18 +229,10 @@ function Game() {
     if (isCovered) play?.letGo()
   }, [play, isCovered])
 
-  // Into the world where they are on the earth: the first time by itself; later, from the menu.
-  const arrive = useCallback(
-    async (isAsked: boolean) => {
-      const spot = await askSpot()
-      if (typeof spot === 'string') return isAsked ? notify(spot === 'refused' ? '未获得定位权限，请在浏览器设置中允许' : '无法获取当前位置') : undefined
-      if (!play?.arrive(spot)) notify('当前位置不在地图范围内')
-    },
-    [play],
-  )
+  // The first time, into the world where they are on the earth, if that is on the map.
   useEffect(() => {
-    if (play && shown.isReady && shown.isNew) void arrive(false)
-  }, [play, shown.isReady, shown.isNew, arrive])
+    if (play && shown.isReady && shown.isNew) void askSpot().then((spot) => typeof spot !== 'string' && play.arrive(spot))
+  }, [play, shown.isReady, shown.isNew])
 
   // The keyboard's own: what is in hand, and the bag and the map, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
@@ -256,15 +240,17 @@ function Game() {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
       // (Over the open pack a number picks its place there too: WeatPack.tsx.)
-      if (slot) return isBagOpen && !RULES.isBuildable ? undefined : setAt(+slot[1] - 1)
+      if (slot && !RULES.isBuildable) return isBagOpen ? undefined : play?.turnHand(+slot[1] - 1)
+      if (slot) return setAt(+slot[1] - 1)
       if (e.code === 'KeyB' && !isMapOpen) setIsBagOpen(!isBagOpen)
       else if (e.code === 'KeyM' && !isBagOpen) setIsMapOpen(!isMapOpen)
-      else if (e.code === 'KeyF' && !isBagOpen && !isMapOpen) use()
+      else if (e.code === 'KeyF' && !isBagOpen && !isMapOpen) play?.useNear()
+      else if (e.code === 'Escape') play?.closeMenu()
       else if (e.code === 'KeyR' && !isBagOpen && !isMapOpen) play?.reload()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [isBagOpen, isMapOpen, isCovered, setAt, use, play])
+  }, [isBagOpen, isMapOpen, isCovered, setAt, play])
 
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
 
@@ -360,7 +346,6 @@ function Game() {
     </GlassButton>
   )
   const panelProps: PanelProps | null = near && play && { fixture: near, own: shown.own, play, shows: shown.shows[near.id], ask: (what) => play.askThing(near.id, what), onClose: () => setUsing(null), pictureOf: gearPictureOf }
-  const useButton = near && <UseButton near={near} onUse={use} />
   /** The hotbar at the foot; held sideways, in two columns, the bag its last cell. */
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
@@ -372,12 +357,6 @@ function Game() {
         <div ref={filling} role="status" aria-label="装填" className={cn('pointer-events-none absolute h-1.5 w-24 overflow-hidden rounded-full bg-slate-950/60 opacity-0', isColumn ? 'top-1/2 right-full mt-5 mr-2' : 'bottom-full left-1/2 mb-9 -translate-x-1/2')}>
           <div className="h-full w-0 rounded-full bg-sky-300" />
         </div>
-        {panel?.is === 'beside' && panelProps && (
-          <div className={cn('absolute z-10', isColumn ? 'right-full bottom-14 mr-2' : isNarrow && pad.isShown ? 'right-15 bottom-full mb-38' : 'bottom-full left-1/2 mb-10 -translate-x-1/2')}>
-            <panel.View key={near!.id} {...panelProps} />
-          </div>
-        )}
-        {isColumn && useButton && <div className="absolute right-full bottom-0 mr-2">{useButton}</div>}
         <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
           <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / HEALTH_MAX} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" facts={[['当前', `${shown.own.health} / ${HEALTH_MAX}`]]} />}>
             <div className={cn(FILL, 'bg-red-100 transition-[width] delay-300 duration-500 ease-out')} />
@@ -391,7 +370,7 @@ function Game() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
-          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.reload() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
+          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
         )}
       </div>
     )
@@ -415,7 +394,6 @@ function Game() {
           <div className="flex items-end gap-2">
             {bar(isNarrow ? 'w-[calc(100vw-1.5rem)]' : 'w-108')}
             {!isNarrow && bagButton}
-            {!isNarrow && useButton}
           </div>
         ),
         sideways: (
@@ -439,7 +417,6 @@ function Game() {
       bottomRight={{
         upright: (
           <div className="flex flex-col items-end gap-3">
-            {isNarrow && useButton}
             {isNarrow && bagButton}
             {pad.bottomRight?.upright}
           </div>
@@ -449,21 +426,9 @@ function Game() {
       }}
       footAlign={isNarrow ? 'under' : 'end'}
       isFootHidden={isFalling}
+      isMenuBrief
       menu={
         <>
-          {pad.menu}
-          <GlassMenuCheckboxItem value="autoJump" checked={settings.autoJump} onCheckedChange={(v) => change({ autoJump: v })}>
-            自动攀爬
-          </GlassMenuCheckboxItem>
-          <GlassMenuItem value="arrive" onSelect={() => void arrive(true)}>
-            前往当前位置
-          </GlassMenuItem>
-          <GlassMenuItem value="weather" onSelect={() => setIsWeatherOpen(true)}>
-            天气
-          </GlassMenuItem>
-          <GlassMenuItem value="map" onSelect={() => setIsSourcesOpen(true)}>
-            地图数据
-          </GlassMenuItem>
           <GlassMenuItem value="help" onSelect={() => setIsHelpOpen(true)}>
             操作方式
           </GlassMenuItem>
@@ -479,7 +444,7 @@ function Game() {
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
           // (The others move the camera as they are dragged: play.ts.)
-          if (e.button) return play?.dragFrom(...pointOf(e))
+          if (e.button) return play?.dragFrom(...pointOf(e), e.button === 2)
           ;(document.activeElement as HTMLElement | null)?.blur?.()
           play?.pointerDown(e.pointerId, ...pointOf(e), isTouch(e))
         }}
@@ -493,9 +458,18 @@ function Game() {
         {/* Struck: red comes in from the edges; near the end of one's health it stays. */}
         <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && !isFalling && shown.own.health < LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
         <div ref={red} className={cn('pointer-events-none absolute inset-0 opacity-0', EDGES)} />
-        <div ref={words} inert={isFalling} className={cn('pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
+        <div ref={words} data-keyed={pad.isShown ? undefined : ''} inert={isFalling} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
+      {/* At the thing in the room they use, or press on. */}
+      {play && shown.menu && !isFalling && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
+      {play && panel?.is === 'beside' && panelProps && !shown.menu && (
+        <AtThing key={near!.id} play={play} thing={near!.id}>
+          <div className="absolute left-12 w-max -translate-y-1/2">
+            <panel.View {...panelProps} />
+          </div>
+        </AtThing>
+      )}
       {pad.sidewaysStick && sideways && (
         <div ref={column} inert={isFalling} className={cn(HIDING, 'fixed bottom-0 left-[var(--side)] pb-[max(12px,env(safe-area-inset-bottom))] pl-3', SEEN_THROUGH)}>
           {pad.sidewaysStick}
@@ -517,7 +491,9 @@ function Game() {
           className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 size-40 max-sm:size-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:size-24"
           onOpen={() => setIsMapOpen(true)}
           onNorth={() => play.faceNorth()}
-        />
+        >
+          {shown.weather && <WeatherNow weather={shown.weather} />}
+        </Minimap>
       )}
       {/* (Held sideways, beside the small map; else over the meters.) */}
       {sideways && shown.isReady && (
@@ -532,10 +508,7 @@ function Game() {
       </GlassDialog>
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
-          <div className="flex items-center justify-between">
-            <GlassDialogTitle>背包</GlassDialogTitle>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </div>
+          <DialogHead title="背包" />
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, isNumbered: !pad.isShown }} onTake={setAt} className="w-full shrink-0" />
           <div className="flex flex-wrap gap-2" role="group" aria-label="形状">
             {SHAPE_KEYS.map((s) => (
@@ -572,7 +545,7 @@ function Game() {
 
       <GlassDialog open={isHelpOpen} onOpenChange={setIsHelpOpen}>
         <GlassDialogContent className="w-[min(92vw,400px)]">
-          <GlassDialogTitle>操作方式</GlassDialogTitle>
+          <DialogHead title="操作方式" />
           <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2.5 text-[15px]">
             {(pad.isShown ? TOUCHES : KEYS).map(([what, how]) => (
               <div key={what} className="contents">
@@ -581,49 +554,11 @@ function Game() {
               </div>
             ))}
           </dl>
-          <GlassDialogFooter>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
-
-      <GlassDialog open={isWeatherOpen} onOpenChange={setIsWeatherOpen}>
-        <GlassDialogContent className="w-[min(92vw,400px)]">
-          <GlassDialogTitle>{PLACE.name}</GlassDialogTitle>
-          {shown.weather && (
-            <p className="text-[28px] leading-9 font-semibold tabular-nums">
-              {WEATHERS[shown.weather.kind]} {shown.weather.temperature}°C
-            </p>
-          )}
-          <a href={SOURCE.url} target="_blank" rel="noreferrer" className="text-muted-foreground w-fit text-[13px] underline underline-offset-2">
-            {SOURCE.text}
-          </a>
-          <GlassDialogFooter>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </GlassDialogFooter>
-        </GlassDialogContent>
-      </GlassDialog>
-
-      <GlassDialog open={isSourcesOpen} onOpenChange={setIsSourcesOpen}>
-        <GlassDialogContent className="w-[min(92vw,400px)]">
-          <GlassDialogTitle>地图数据</GlassDialogTitle>
-          <ul className="flex flex-col gap-2 text-[15px]">
-            {MAP_SOURCES.map(({ text, url }) => (
-              <li key={url}>
-                <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-2">
-                  {text}
-                </a>
-              </li>
-            ))}
-          </ul>
-          <GlassDialogFooter>
-            <GlassDialogClose>关闭</GlassDialogClose>
-          </GlassDialogFooter>
         </GlassDialogContent>
       </GlassDialog>
 
       <GlassDialog open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen}>
-        <AdvancedSettings />
+        <AdvancedSettings pad={pad.setting} />
       </GlassDialog>
 
       {/* (Only the button ends it: nothing pressed in the fight closes it by chance.) */}
@@ -649,23 +584,17 @@ function Game() {
   }
 }
 
-/** Whose the map is made of, as they ask to be named; and the map itself, open as theirs is. */
-const MAP_SOURCES = [
-  { text: '© OpenStreetMap contributors', url: 'https://www.openstreetmap.org/copyright' },
-  { text: 'U.S. Geological Survey, National Geospatial Program', url: 'https://www.usgs.gov/programs/national-geospatial-program' },
-  { text: '本地图文件（ODbL）', url: LAND_URL },
-]
-
 const KEYS = [
   ['行走', 'W A S D 或方向键'],
   ['疾跑', '按住 Shift'],
   ['跳跃', '空格'],
   ['选取道具', '1 至 9'],
+  ...(RULES.isBuildable ? [] : [['收起道具', '再按一次当前数字']]),
   [RULES.isBuildable ? '使用道具' : '攻击或使用道具', '鼠标左键'],
   ...(RULES.isBuildable ? [] : [['装填', 'R']]),
   ['背包', 'B'],
   ...(RULES.isBuildable ? [] : [['放入道具栏', '在背包中按 Ctrl + 1 至 9，或拖动']]),
-  ['使用室内物品', 'F'],
+  ['使用室内物品', '靠近后按 F，或右键点按物品'],
   ['地图', 'M'],
   ['缩放', '鼠标滚轮'],
   ['旋转镜头', '按住 Q 或 E，或按住鼠标中键拖动'],
@@ -676,9 +605,11 @@ const TOUCHES = [
   ['行走', '左下角摇杆'],
   ['疾跑', '摇杆推到边缘'],
   ['选取道具', '点按道具栏'],
+  ...(RULES.isBuildable ? [] : [['收起道具', '再点按一次']]),
   ...(RULES.isBuildable ? [] : [['移动道具', '在背包中拖动']]),
   ...(RULES.isBuildable ? [['使用道具', '点按或按住画面']] : [['攻击或使用道具', '攻击按钮，或点按画面']]),
   ...(RULES.isBuildable ? [] : [['装填', '点按手中的枪械']]),
+  ['使用室内物品', '点按物品'],
   ['缩放', '双指张开或捏合'],
   ['旋转镜头', '双指转动'],
   ['移动镜头', '双指同向拖动'],
@@ -843,12 +774,14 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
   const example = EXAMPLE_OPTIONS.find((o) => EXAMPLES[o.value].code === text)?.value ?? null
   return (
     <GlassDialogContent className="flex w-[min(94vw,720px)] flex-col sm:max-w-none">
-      <div>
-        <GlassDialogTitle>代码碑</GlassDialogTitle>
-        <GlassDialogDescription>
-          {code.owner}，{code.isOn ? '运行中' : '已停止'}
-        </GlassDialogDescription>
-      </div>
+      <DialogHead
+        title="代码碑"
+        note={
+          <GlassDialogDescription>
+            {code.owner}，{code.isOn ? '运行中' : '已停止'}
+          </GlassDialogDescription>
+        }
+      />
       <div className="flex flex-wrap items-end gap-2">
         <GlassSelect label="" className="min-w-28 flex-1 [&_[data-slot=select-trigger]]:h-12" placeholder="示例" options={EXAMPLE_OPTIONS} value={example as string} onValueChange={(v) => void (v && write(EXAMPLES[v as Example].code))} />
         <GlassButton
@@ -905,7 +838,6 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
         >
           拆除
         </GlassButton>
-        <GlassDialogClose>关闭</GlassDialogClose>
         <GlassButton disabled={!code.isOn || isBusy} onClick={() => (setIsBusy(true), play.stop(code.id))}>
           停止
         </GlassButton>
