@@ -17,13 +17,14 @@ import PLACES from './places.json'
 import { BURNT, COLUMNS, LEAST, LEFT_ALONE, LINES, SHELLS, STREET_K, STREET_R, STRUCK, WALLS_ALONE, WIDE_STREETS } from './ruinPlaces'
 import { isSpill, lookOfStand, type SpillKind, type StandKind } from './ruinModel'
 import { groundIn, groundReader, mark, newScar, pitOf, squaresOf, type Scar } from './scar'
+import { armOf, SIGNALS, SIGNALS_BEFORE } from './signals'
 import { harmFrom, type Harm } from './wreckModel'
 
 /** This make of it: another has another number, and what players' explosions have done is carried over to it (carry.ts). */
-export const RUIN = 1
+export const RUIN = 2
 
 /** Something that stands or lies there: where its middle is, on the ground at `y`, and the cell it is there with. */
-export type Stand = { kind: StandKind | SpillKind; x: number; y: number; z: number; turn: number; seed: number; under: readonly [x: number, y: number, z: number] }
+export type Stand = { kind: StandKind | SpillKind; x: number; y: number; z: number; turn: number; seed: number; under: readonly [x: number, y: number, z: number]; /** A traffic light: which of them (signals.ts). */ signal?: number }
 /** What burns: so large (m), and whether its smoke is seen from far. */
 export type Fire = { x: number; y: number; z: number; size: number; isColumn: boolean; /** How much of it is flame: the rest is smoke. */ flame: number }
 /** What has become of a piece of a wall. */
@@ -44,6 +45,8 @@ const CAR_BODY = GROWTHS.carBody.id
 const HEADINGS = 32
 /** Nothing in the way stands nearer to the middle of a lane than this (m): half a car, and room to steer. */
 const LANE_FREE = 1.65
+/** Nothing else stands nearer a traffic light's pole than this (m). */
+const BY_SIGNAL = 0.7
 /** Something right in a lane leaves another way by it, no farther to a side than this (m), as traffic.ts drives. */
 const SIDES = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.2, -3.2]
 const PASS_BY = 13
@@ -283,6 +286,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
 
   const isKeptOpen = (r: Rect) => {
     const reach = Math.hypot(r.w, r.d) / 2
+    if (SIGNALS.some((s) => farFromRect(s.x, s.z, r) < BY_SIGNAL)) return true
     for (const d of doors) {
       if (Math.hypot(d.x - r.x, d.z - r.z) > DOOR_FREE + reach + d.w) continue
       // (The ground before it, as wide as it is.)
@@ -493,37 +497,6 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
 
   // ── What stands and lies about ──
 
-  /** Where streets meet: the middle of where their turns begin. */
-  const crossings = (() => {
-    const all: { x: number; z: number; n: number }[] = []
-    for (const { at, isTurn } of LANES as { at: number[]; isTurn?: number }[]) {
-      if (!isTurn) continue
-      const [x, z] = [at[0], at[1]]
-      const near = all.find((a) => Math.hypot(a.x / a.n - x, a.z / a.n - z) < 40)
-      if (near) (near.x += x), (near.z += z), near.n++
-      else all.push({ x, z, n: 1 })
-    }
-    return all.filter((a) => a.n > 3).map((a) => ({ x: a.x / a.n, z: a.z / a.n }))
-  })()
-  /** The traffic lights at a crossing: at its corners, each with its arm out over the street. */
-  const signalsOf = kept((i: number): Stand[] => {
-    const at = crossings[i]
-    const made: Stand[] = []
-    for (let q = 0; q < 4; q++)
-      for (let far = 5; far < 24; far += 0.7) {
-        const a = (q + 0.5) * (Math.PI / 2) + 0.2
-        const [x, z] = [at.x + Math.sin(a) * far, at.z + Math.cos(a) * far]
-        const h = hash(Math.round(x), Math.round(z) + q)
-        const kind: StandKind = h < 0.3 ? 'signalBent' : h < 0.42 ? 'lampDown' : 'signal'
-        const turn = Math.round(((a + Math.PI) / Math.PI) * 2 + (q % 2 ? 0.5 : -0.5)) * (Math.PI / 2)
-        const rect = rectOf(kind, x, z, turn)
-        if (farOfLane(x, z) < 2.6 || isRoad(x, z) || !isLevel(rect) || isKeptOpen(rect)) continue
-        made.push(standAt(kind, x, z, turn))
-        break
-      }
-    return made
-  }, 100)
-
   /** By a way in, open or shut, nothing burns: a lit door is one that opens (the light by it is told apart from no other). */
   const isByWayIn = (c: number, { x, z }: { x: number; z: number }) =>
     doors.some((d) => Math.hypot(d.x - x, d.z - z) < DOOR_FREE + d.w / 2) ||
@@ -541,7 +514,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     const [cars, lines] = [wrecksNear(c), heldNear(x0 + 8, z0 + 8, 45)]
     const isMine = (x: number, z: number) => x >= x0 && z >= z0 && x < x0 + CHUNK && z < z0 + CHUNK
     for (const l of lines) stands.push(...l.stands.filter((s) => isMine(s.x, s.z)))
-    crossings.forEach((at, i) => Math.hypot(at.x - x0 - 8, at.z - z0 - 8) < 40 && stands.push(...signalsOf(i).filter((s) => isMine(s.x, s.z))))
+    SIGNALS.forEach((s, i) => isMine(s.x, s.z) && stands.push({ ...standAt('signal', s.x, s.z, armOf(s).turn), signal: i }))
     const inStreet = [...cars.map(rectOfWreck), ...parkedNear(x0 + 8, z0 + 8), ...lines.flatMap((l) => l.rects), ...stands.flatMap((s) => (isSpill(s.kind) || !lookOfStand(s.kind).solids ? [] : [rectOf(s.kind, s.x, s.z, s.turn)]))]
     /** Something put down, if there is room for it; whether there was. */
     const put = (kind: StandKind | SpillKind, x: number, z: number, turn = rnd() * TAU, o: { isByLane?: boolean } = {}) => {
@@ -637,7 +610,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
       else if (kind < 0.88) about('scorch', 1, 0.5), about('tyres', 1.2, 2), about('bricks', 1, 3), about('ash', 1, 2)
       else about('blood', 1.6, 2.5), about('trail', 0.8, 1), about('glass', 0.8, 3), about('cone', 1, 4), about('trestleDown', 0.5, 4)
     }
-    // Carts were left about the shops, and lamps stand along the streets with no light in them.
+    // Carts were left about the shops, and lamps stand along the streets with no light in them, a few brought down beside them.
     const isByShop = Math.hypot(x0 - 175, z0 - 630) < 70
     for (let n = isByShop ? some(1.5) : 0; n > 0; n--) put(rnd() < 0.6 ? 'cart' : 'cartDown', ...anywhere())
     if (ways.has(c) && (Math.floor(c / CHUNKS) + (c % CHUNKS)) % 2 === 0)
@@ -652,7 +625,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
         const isRight = (x - w.ax) * (w.bz - w.az) - (z - w.az) * (w.bx - w.ax) > 0
         const over = way + (isRight ? -Math.PI / 2 : Math.PI / 2)
         const h = rnd()
-        const what: StandKind = h < 0.16 + k * 0.3 ? 'lampDown' : h < 0.32 + k * 0.4 ? 'lampBent' : h > 0.94 ? 'pole' : 'lamp'
+        const what: StandKind = h < 0.06 + k * 0.12 ? 'lampDown' : h > 0.94 ? 'pole' : 'lamp'
         if (put(what, x, z, what === 'lampDown' ? way + (rnd() - 0.5) * 0.7 : over)) break
       }
     // Paper and rubbish, that the wind has brought together.
@@ -719,7 +692,10 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     topOf: (c) => Math.max(land.topOf(c), ways.has(c) ? Math.min(land.topOf(c) + LAMP_H, LAMPS_TOP) : 0),
     fineOf: (c) => {
       const fine = land.fineOf(c)
-      return fine?.pieces.length ? { ...fine, pieces: wallsOf(c, fine) } : fine
+      if (!fine) return fine
+      const [x0, z0] = cornerOf(c)
+      const boxes = fine.boxes.filter(({ under: [x, , z] }) => !SIGNALS_BEFORE.has(`${x0 + x},${z0 + z}`))
+      return { ...fine, boxes, pieces: fine.pieces.length ? wallsOf(c, fine) : fine.pieces }
     },
     pitsOf: pits,
     grimeOf,

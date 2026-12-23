@@ -2,14 +2,17 @@
 // way as `STANDS` says it; what lies (stains, glass, litter) is laid on the ground as it goes, up and down with it.
 
 import type { Builder } from './model'
+import type { SignalLight } from './signals'
 
 type Lie = (x: number, z: number) => number | null
 type Solid = readonly [x: number, z: number, w: number, d: number, h: number, y?: number]
-type Look = { /** The room it takes: across (its x) and deep (its z). */ w: number; d: number; /** What of it is in the way, from its middle; none: it is walked over. */ solids?: readonly Solid[]; draw: (b: Builder) => void }
+type Look = { /** The room it takes: across (its x) and deep (its z). */ w: number; d: number; /** What of it is in the way, from its middle; none: it is walked over. */ solids?: readonly Solid[]; draw: (b: Builder, long?: number) => void }
 /** What lies: how far it reaches (m), and how it is laid, `lie` being how high the ground is at a place (null: none is open there). */
 type Spill = { r: number; lay: (b: Builder, x: number, z: number, turn: number, lie: Lie) => void }
 
 const TAU = Math.PI * 2
+/** How much light of its own a traffic light's burning lens gives (model.ts). */
+const SIGNAL_GLOW = 1.5
 const CONCRETE = ['#a19c90', '#8f8b81', '#b1aca0'] as const
 const SAND = ['#a8946c', '#99865f', '#b5a27a', '#8d7b58'] as const
 const OLIVE = '#4b5138'
@@ -60,9 +63,21 @@ function lampPost(b: Builder) {
   b.box(0.26, 0.12, 0.62, '#3c4043', 0, 6.95, 1.9, 0, 0)
 }
 /** The three dark eyes of a traffic light, facing +z. */
-function eyes(b: Builder, x: number, y: number, z: number, lean = 0) {
-  b.part('box', '#2a2c22', x, y, z, 0.36, 1.05, 0.26, 0, 0, lean)
-  for (const [i, c] of ['#4a1512', '#4a3a10', '#123a1e'].entries()) b.part('box', c, x - Math.sin(lean) * (0.33 - i * 0.33), y + 0.33 - i * 0.33, z + 0.14, 0.22, 0.22, 0.05, 0, 0, lean, 0, 0)
+/** The lights of a traffic light with an arm so long over +z, each its middle, all looking to +x: at the arm's end, half way along a long one, and on its pole. */
+const heads = (long: number) => [[0, 5.45, long - 0.35], ...(long > 7 ? [[0, 5.35, long * 0.55]] : []), [0.22, 3.1, 0]] as const
+const LENSES = [['red', '#e0261c', '#34100e'], ['yellow', '#f0a81e', '#362a0c'], ['green', '#1fd68a', '#0c2c1c']] as const
+const LENS_H = 0.34
+function signal(b: Builder, long: number) {
+  b.box(0.5, 0.2, 0.5, CONCRETE[1], 0, 0, 0), b.part('tube', STEEL, 0, 3, 0, 0.12, 5.8, 0.12), b.beam([0, 5.6, 0], [0, 5.95, long], 0.14, STEEL)
+  for (const [x, y, z] of heads(long)) {
+    b.part('box', '#17191a', x + 0.02, y, z, 0.05, 1.36, 0.66, 0, 0, 0, 0, 0), b.part('box', '#24272a', x + 0.12, y, z, 0.22, 1.1, 0.4, 0, 0, 0, 0, 0)
+    LENSES.forEach(([, , dark], i) => b.part('box', dark, x + 0.24, y + (1 - i) * LENS_H, z, 0.04, 0.26, 0.26, 0, 0, 0, 0, 0))
+  }
+}
+/** Those of its lights that burn while it shows `light`. */
+export function signalLit(b: Builder, long: number, light: SignalLight) {
+  const i = LENSES.findIndex(([is]) => is === light)
+  for (const [x, y, z] of heads(long)) b.part('box', LENSES[i][1], x + 0.27, y + (1 - i) * LENS_H, z, 0.06, 0.3, 0.3, 0, 0, 0, SIGNAL_GLOW, 0)
 }
 function truckBody(b: Builder) {
   // Its cab before (+z), its bed behind under a cover torn on its hoops.
@@ -162,13 +177,11 @@ export const STANDS = {
     for (let i = 0; i < 5; i++) b.part('clump', b.pick(['#24262a', '#dcdad2', '#3b3f45']), b.span(-0.7, 0.7), 1.24, b.span(-0.3, 0.3), 0.3, 0.2, 0.3)
   } },
   rubble: { w: 3, d: 2.4, solids: [[0, 0, 1.7, 1.3, 0.5]], draw: (b) => { heap(b, 1.6, 0.75, 46, BRICK); for (let i = 0; i < 3; i++) b.beam([b.span(-1, 1), 0.1, b.span(-0.8, 0.8)], [b.span(-1.2, 1.2), b.span(0.5, 1), b.span(-0.9, 0.9)], 0.05, b.pick(RUST)) } },
-  /** A lamp with no light in it, and one brought down. */
+  /** A street lamp with no light in it, and one brought down. */
   lamp: { w: 0.6, d: 0.6, solids: [[0, 0, 0.3, 0.3, 6.6]], draw: lampPost },
-  lampBent: { w: 0.6, d: 0.6, solids: [[0, 0, 0.3, 0.3, 2.2]], draw: (b) => { b.box(0.3, 0.35, 0.3, CONCRETE[1], 0, 0, 0); b.beam([0, 0.3, 0], [0.1, 2.4, 0.15], 0.15, STEEL); b.beam([0.1, 2.35, 0.15], [0.7, 4.6, 2.6], 0.14, STEEL); b.beam([0.7, 4.6, 2.6], [0.9, 4.2, 4.1], 0.09, STEEL); b.part('box', '#3c4043', 0.92, 4.1, 4.3, 0.26, 0.12, 0.62, 0.3) } },
   lampDown: { w: 1, d: 8, solids: [[0, 0, 0.3, 7, 0.24]], draw: (b) => { b.part('box', CONCRETE[1], 0, 0.2, -3.5, 0.34, 0.34, 0.4, 0.5); b.beam([0, 0.14, -3.4], [0, 0.14, 3], 0.16, STEEL); b.beam([0, 0.14, 3], [0.5, 0.12, 4], 0.09, STEEL); b.part('box', '#3c4043', 0.62, 0.12, 4.2, 0.62, 0.12, 0.26, 0, -0.5); for (let i = 0; i < 6; i++) b.part('box', '#a9bcc4', b.span(0.2, 1), 0.03, b.span(3.8, 4.6), 0.08, 0.03, 0.08, 0, i) } },
-  /** A traffic light on its arm (over +z), with no power. */
-  signal: { w: 0.7, d: 0.7, solids: [[0, 0, 0.4, 0.4, 5.6]], draw: (b) => { b.box(0.5, 0.2, 0.5, CONCRETE[1], 0, 0, 0); b.part('tube', STEEL, 0, 2.9, 0, 0.12, 5.6, 0.12); b.beam([0, 5.5, 0], [0, 5.9, 6.2], 0.14, STEEL); b.in(0, 0, 0, Math.PI / 2, () => (eyes(b, -6, 5.3, 0), eyes(b, -3.4, 5.15, 0), eyes(b, 0, 3, 0.2))) } },
-  signalBent: { w: 0.7, d: 0.7, solids: [[0, 0, 0.4, 0.4, 5]], draw: (b) => { b.box(0.5, 0.2, 0.5, CONCRETE[1], 0, 0, 0); b.beam([0, 0.1, 0], [0.5, 5.4, 0.5], 0.22, STEEL); b.beam([0.5, 5.4, 0.5], [0.7, 2.9, 5.6], 0.14, STEEL); b.in(0, 0, 0, Math.PI / 2, () => (eyes(b, -5.5, 2.3, 0.7, 0.4), eyes(b, -3.2, 3.5, 0.6, -0.2), eyes(b, -0.3, 3, 0.4))); b.beam([0.6, 3.2, 5], [0.9, 0.3, 5.3], 0.04, DARK) } },
+  /** A traffic light, its arm over +z, so long (m). */
+  signal: { w: 0.7, d: 0.7, solids: [[0, 0, 0.4, 0.4, 5.8]], draw: (b, long = 8) => signal(b, long) },
   /** A pole for wires, half fallen, with what is left of them. */
   pole: { w: 0.8, d: 0.8, solids: [[0, 0, 0.4, 0.4, 3]], draw: (b) => { const tip = [2.2, 7.6, 0.6] as const; b.beam([0, 0, 0], tip, 0.28, WOOD[2]); b.beam([1.2, 7, -0.6], [2.9, 6.9, 1.7], 0.14, WOOD[2]); for (const [x, z] of [[1.3, -0.4], [2.8, 1.5]] as const) { let at: number[] = [x, 7, z]; for (let i = 1; i <= 8; i++) { const next = [x + i * 0.5, Math.max(0.05, 7 - i * i * 0.13), z + i * 0.32]; b.beam(at, next, 0.05, DARK); at = next } } } },
   cart: { w: 0.9, d: 1.2, solids: [[0, 0, 0.6, 0.9, 0.95]], draw: (b) => cart(b) },
