@@ -574,7 +574,6 @@ function Game() {
           onClose={() => setIsChatOpen(false)}
           onTeam={() => setIsTeamOpen(true)}
           isHidden={isFalling}
-          isTouch={isTouched}
           className={cn(
             'left-[max(12px,env(safe-area-inset-left))] landscape-phone:left-[calc(var(--side)+8px)]',
             chat.isOpen && isTouched
