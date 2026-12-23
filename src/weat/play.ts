@@ -337,6 +337,8 @@ export class Play {
   /** What a finger's tap has just done, still framed. */
   private tapped: { frame: NonNullable<Parameters<Stage['frame']>[0]>; until: number } | null = null
   private hover: { x: number; y: number } | null = null
+  /** Whether the mouse was moved since they last walked by the keys or went through a door: one left lying points at nothing. */
+  private isPointing = false
   private zoom = 1
   /** The zoom out on the land, kept while in a room. */
   private zoomOut = 1
@@ -802,7 +804,12 @@ export class Play {
     this.setMenu(null)
     this.setLit(null)
     this.pointed = this.click = null
+    this.isPointing = false
     this.stage.canvas.style.cursor = ''
+  }
+  private point(x: number, y: number) {
+    if (x !== this.hover?.x || y !== this.hover.y) this.isPointing = true
+    this.hover = { x, y }
   }
   private setMenu(menu: Fixture | null) {
     if (this.menu === menu) return
@@ -815,7 +822,7 @@ export class Play {
   /** Which thing is lit and named: the one whose menu is open, or they are on their way to, or point at; else the one at hand. */
   private light() {
     const { hover } = this
-    this.pointed = hover && !this.drag ? this.pick(hover.x, hover.y) : null
+    this.pointed = hover && this.isPointing && !this.drag ? this.pick(hover.x, hover.y) : null
     this.stage.canvas.style.cursor = this.pointed ? 'pointer' : ''
     const errand = this.errand && 'thing' in this.errand ? this.errand.thing : null
     this.setLit(this.menu ?? errand ?? this.pointed ?? this.near)
@@ -1334,7 +1341,7 @@ export class Play {
     if (isDown && (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]'))) return
     const key = e.code
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(key)) {
-      if (isDown) this.keys.add(key), (this.errand = null)
+      if (isDown) this.keys.add(key), (this.errand = null), (this.isPointing &&= e.repeat)
       else this.keys.delete(key)
       if (isDown) e.preventDefault()
     } else if (['ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyE'].includes(key)) {
@@ -1370,7 +1377,7 @@ export class Play {
   /** `buttons`: the mouse's, held. */
   pointerMove(id: number, x: number, y: number, isTouch: boolean, buttons = 0) {
     if (this.click) {
-      if (!isTouch) this.hover = { x, y }
+      if (!isTouch) this.point(x, y)
       if (Math.hypot(x - this.click.x, y - this.click.y) <= (isTouch ? TAP_PX : CLICK_PX)) return
       this.click = null
       if (this.drag) this.drag = { x, y }
@@ -1381,7 +1388,7 @@ export class Play {
       if (buttons & (MOVE_BUTTON | TURN_BUTTON)) this.drag = { x, y }
       else if (this.drag) this.letCameraGo()
     }
-    if (!isTouch) this.hover = { x, y }
+    if (!isTouch) this.point(x, y)
     const p = this.pointers.get(id)
     if (p) Object.assign(p, { x, y })
     if (this.fingers && !this.fallen && this.pointers.size === 2) {
