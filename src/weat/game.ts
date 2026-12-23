@@ -18,7 +18,7 @@ import { STRAY_RUN, STRAY_WALK, type GunKind } from './guns'
 import { Folk, packOf, type One } from './folk'
 import { type CodexEntry, meet, metBy } from './codex'
 import { newStore, type HomeKept } from './home'
-import { HOLD_UP_R, inCar, sizeOf } from './cars'
+import { CAR_PART, HOLD_UP_R, inCar, sizeOf } from './cars'
 import { SEAT } from './carHarm'
 import { burnt, DRIVE_V, FILL_S, FILL_V, isAtPumps } from './driving'
 import { Horde, isZombieKind, MUZZLE_H, type Prey } from './horde'
@@ -613,7 +613,7 @@ export class World {
     if (m.t === 'enter') return this.indoors.enter(p)
     if (m.t === 'leave') return this.indoors.leave(p)
     if (m.t === 'claim') return this.indoors.claim(p)
-    if (m.t === 'act' && !p.inside) return this.carAct(p, m.fixture, m.ask)
+    if (m.t === 'act' && !p.inside && CAR_PART.test(String(m.fixture))) return this.carAct(p, m.fixture, m.ask)
     if (m.t === 'act') return this.indoors.act(p, m.fixture, m.ask)
     if (!this.rules.isBuildable) return
     if (m.t === 'dig') return this.dig(p, m)
@@ -697,14 +697,14 @@ export class World {
   }
   /** At a car that stands and no one is in: its wheel taken, or its trunk searched. */
   private carAct(p: Here, id: unknown, ask: unknown) {
-    const [, what, car] = /^(seat|trunk) (\d+)$/.exec(String(id)) ?? []
+    const [, what, car] = CAR_PART.exec(String(id)) ?? []
     const c = what && this.traffic.all.get(+car)
     if (!c || p.heldBy || c.harm.isWreck || c.harm.burnS || (c.harm.driver !== 'out' && c.harm.driver !== 'dead') || Math.abs(c.v) > CAR_STILL_V) return
     const { l, w } = sizeOf(c.look)
     const doors = what === 'trunk' ? [inCar(c, -l / 2, 0)] : [1, -1].map((side) => inCar(c, SEAT.along, (side * w) / 2))
     if (Math.abs(p.y - c.y) > 1.5 || !doors.some((d) => Math.hypot(p.x - d.x, p.z - d.z) < CAR_REACH)) return
     if (what === 'seat') return this.board(p, c)
-    const fixture = { id: `trunk ${c.id}`, kind: 'trunk', does: 'search', x: 0, z: 0, w: 1, d: 1, faces: 'south' as const }
+    const fixture = { id: `trunk ${c.id}`, kind: 'carTrunk', does: 'search', x: 0, z: 0, w: 1, d: 1, faces: 'south' as const }
     SITE_ACTS.search(p, ask && typeof ask === 'object' ? (ask as Record<string, unknown>) : {}, {
       time: this.time,
       now: this.now(),

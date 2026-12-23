@@ -14,7 +14,7 @@ import { CAR_R, GROWTHS, heightOf, kindOf, lookOf, middleOf, toneOf } from './ki
 import { hash, noise, type Land } from './land'
 import LANES from './lanes.json'
 import PLACES from './places.json'
-import { COLUMNS, LEAST, LEFT_ALONE, LINES, SHELLS, STREET_K, STREET_R, STRUCK, WALLS_ALONE, WIDE_STREETS } from './ruinPlaces'
+import { BURNT, COLUMNS, LEAST, LEFT_ALONE, LINES, SHELLS, STREET_K, STREET_R, STRUCK, WALLS_ALONE, WIDE_STREETS } from './ruinPlaces'
 import { isSpill, lookOfStand, type SpillKind, type StandKind } from './ruinModel'
 import { groundIn, groundReader, mark, newScar, pitOf, squaresOf, type Scar } from './scar'
 import { harmFrom, type Harm } from './wreckModel'
@@ -35,18 +35,27 @@ type Ground = { cells: Uint16Array; fine: FineSquare | null; /** How many cells 
 /** A car put in a street: the cell its middle is in. */
 type Wreck = { x: number; y: number; z: number; look: number; heading: number }
 
+/** How dirty the ground of a square is and how much of it is burnt black (0 to 1 each, by turns), at each corner of its cells, x by x. */
+export type Grime = Float32Array
+
 const TAU = Math.PI * 2
 const CAR = GROWTHS.car.id
 const CAR_BODY = GROWTHS.carBody.id
 const HEADINGS = 32
 /** Nothing in the way stands nearer to the middle of a lane than this (m): half a car, and room to steer. */
-const LANE_FREE = 1.45
+const LANE_FREE = 1.65
 /** Something right in a lane leaves another way by it, no farther to a side than this (m), as traffic.ts drives. */
 const SIDES = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.2, -3.2]
-const PASS_BY = 9
+const PASS_BY = 13
+/** The middles of two that meet are no nearer than this (m). */
+const APART = 2.25
+/** All of a square's with what is about it. */
+const PASS_SQUARE = 20
 const TURN_FREE = 7
 /** Before a door that leads somewhere so much is left open (m). */
 const DOOR_FREE = 5
+/** And no fire so near a way in that is shut (m). */
+const SHUT_FREE = 4
 /** Round where someone may come into the world (m). */
 const COME_IN_FREE = 2.2
 const STEP = 0.4
@@ -166,6 +175,36 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     return true
   }
 
+  // ── The cars that were parked ──
+
+  /** What has become of a parked car, by the cell its middle is in: few are as they were, and there are gaps where others got away. */
+  const fateOf = (x: number, z: number): 'gone' | 'whole' | 'wreck' => {
+    const h = hash(x * 3 + 11, z * 5 + 17)
+    const k = struckAt(x, z)
+    const gone = 0.46 - k * 0.16
+    return h < gone ? 'gone' : h < gone + 0.075 - k * 0.05 ? 'whole' : 'wreck'
+  }
+  const rectOfWreck = (w: Wreck): Rect => ({ x: w.x + 0.5, z: w.z + 0.5, w: sizeOf(w.look).w, d: sizeOf(w.look).l, turn: (w.heading * TAU) / HEADINGS })
+  const around = (c: number, r = 1) => {
+    const [i, k] = [Math.floor(c / CHUNKS), c % CHUNKS]
+    const all: number[] = []
+    for (let a = Math.max(0, i - r); a <= Math.min(CHUNKS - 1, i + r); a++) for (let b = Math.max(0, k - r); b <= Math.min(CHUNKS - 1, k + r); b++) all.push(a * CHUNKS + b)
+    return all
+  }
+  /** The room those still there take, of a square and those round it. */
+  const parkedIn = kept((c: number): Rect[] => {
+    const [x0, z0] = cornerOf(c)
+    const { cells } = ground(c)
+    const all: Rect[] = []
+    for (let i = 0; i < cells.length; i++) {
+      if ((cells[i] & 63) !== CAR) continue
+      const [x, z] = [x0 + Math.floor(i / HEIGHT / CHUNK), z0 + (Math.floor(i / HEIGHT) % CHUNK)]
+      if (fateOf(x, z) !== 'gone') all.push(rectOfWreck({ x, y: i % HEIGHT, z, look: lookOf(cells[i]) % BODIES, heading: cells[i] >> 11 }))
+    }
+    return all
+  }, KEPT * 4)
+  const parkedNear = (x: number, z: number) => around(chunkOf(Math.max(0, Math.min(1023, x)), Math.max(0, Math.min(1023, z)))).flatMap(parkedIn)
+
   // ── The streets ──
 
   const ways = new Map<number, Way[]>()
@@ -182,21 +221,63 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     return [...near]
   }
   const farOfLane = (x: number, z: number) => waysNear(x, z, 6).reduce((far, w) => Math.min(far, farFromLine(x, z, w)), 6)
-  /** Whether cars still get by, with these in the street: along each lane near them, all the way past them to one side. */
-  const leavesWay = (all: readonly Rect[], x: number, z: number) =>
-    waysNear(x, z, PASS_BY).every((w) => {
-      const long = Math.hypot(w.bx - w.ax, w.bz - w.az) || 1
-      const [ux, uz] = [(w.bx - w.ax) / long, (w.bz - w.az) / long]
-      const dots = Array.from({ length: Math.ceil(long) + 1 }, (_, i) => [w.ax + ux * Math.min(long, i), w.az + uz * Math.min(long, i)] as const).filter(([a, b]) => Math.hypot(a - x, b - z) < PASS_BY)
-      return SIDES.some((s) =>
-        dots.every(([a, b]) => {
-          const [px, pz] = [a - uz * s, b + ux * s]
-          if (all.some((r) => farFromRect(px, pz, r) < LANE_FREE)) return false
-          const [mid, side] = [topAt(a, b), topAt(px, pz)]
-          return !s || mid === null || (side !== null && Math.abs(side - mid) <= STEP)
+  /** Every lane, a place each metre with the way it goes there; and which come through each square. */
+  const lanes = (LANES as { at: number[] }[]).map(({ at }) => {
+    const all: { x: number; z: number; wx: number; wz: number }[] = []
+    for (let i = 2; i < at.length; i += 2) {
+      const [dx, dz] = [at[i] - at[i - 2], at[i + 1] - at[i - 1]]
+      const long = Math.hypot(dx, dz) || 1
+      for (let s = 0; s < long; s++) all.push({ x: at[i - 2] + (dx * s) / long, z: at[i - 1] + (dz * s) / long, wx: dx / long, wz: dz / long })
+    }
+    return all
+  })
+  const lanesIn = new Map<number, Set<number>>()
+  lanes.forEach((dots, l) => {
+    for (const { x, z } of dots) {
+      if (!isInside(Math.floor(x), 0, Math.floor(z))) continue
+      const c = chunkOf(x, z)
+      if (!lanesIn.has(c)) lanesIn.set(c, new Set())
+      lanesIn.get(c)!.add(l)
+    }
+  })
+  /** Whether cars still get by, with these in the street: along each lane near them, past all of them on one and the same side. */
+  const leavesWay = (all: readonly Rect[], x: number, z: number, by = PASS_BY) => {
+    const near = new Set<number>()
+    for (let i = Math.max(0, Math.floor((x - by) / CHUNK)); i <= Math.min(CHUNKS - 1, Math.floor((x + by) / CHUNK)); i++) for (let k = Math.max(0, Math.floor((z - by) / CHUNK)); k <= Math.min(CHUNKS - 1, Math.floor((z + by) / CHUNK)); k++) for (const l of lanesIn.get(i * CHUNKS + k) ?? []) near.add(l)
+    // (Those parked beside it as well.)
+    const rects = [...all, ...parkedNear(x, z)].filter((r) => Math.hypot(r.x - x, r.z - z) < by + 10)
+    const taken: { dots: (typeof lanes)[number]; side: number }[] = []
+    for (const l of near) {
+      const dots = lanes[l].filter((d) => Math.abs(d.x - x) < by && Math.abs(d.z - z) < by)
+      // (What is nowhere near this one is nothing to it.)
+      const inWay = rects.filter((r) => dots.some((d) => Math.hypot(d.x - r.x, d.z - r.z) < 9))
+      const side = !inWay.length ? 0 : SIDES.find((s) =>
+        dots.every((d) => {
+          const [px, pz] = [d.x - d.wz * s, d.z + d.wx * s]
+          if (inWay.some((r) => farFromRect(px, pz, r) < LANE_FREE)) return false
+          if (!s) return true
+          const [mid, side] = [topAt(d.x, d.z), topAt(px, pz)]
+          return mid === null || (side !== null && Math.abs(side - mid) <= STEP)
         }),
       )
-    })
+      if (side === undefined) return false
+      if (dots.length) taken.push({ dots, side })
+    }
+    // Two that come the other way each have room beside one another: else they stand nose to nose.
+    return taken.every(({ dots, side }, i) =>
+      taken.slice(i + 1).every((o) => {
+        if (!side && !o.side) return true
+        for (let n = 0; n < dots.length; n += 3) {
+          const d = dots[n]
+          const e = o.dots.reduce((a, b) => (Math.hypot(b.x - d.x, b.z - d.z) < Math.hypot(a.x - d.x, a.z - d.z) ? b : a))
+          if (Math.hypot(e.x - d.x, e.z - d.z) > 8 || d.wx * e.wx + d.wz * e.wz > -0.7) continue
+          const right = (e.x - d.x) * -d.wz + (e.z - d.z) * d.wx
+          if (side - (right - o.side) < APART) return false
+        }
+        return true
+      }),
+    )
+  }
 
   // ── What may stand where ──
 
@@ -228,7 +309,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
       const rect = rectOf(kind, x, z, line.turn + turn)
       if (!isLevel(rect)) return false
       if (lookOfStand(kind).solids) {
-        if (isKeptOpen(rect) || made.rects.some((r) => [...placesIn(rect)].some(([a, b]) => farFromRect(a, b, r) < 0.15))) return false
+        if (isKeptOpen(rect) || [...made.rects, ...parkedNear(x, z)].some((r) => [...placesIn(rect)].some(([a, b]) => farFromRect(a, b, r) < 0.15))) return false
         if (!leavesWay([...made.rects, rect], x, z)) return false
         made.rects.push(rect)
       }
@@ -246,7 +327,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     for (const [u, v] of [[-10, 5], [10.5, 2], [-9, -2.5], [9, -6]] as const) put('crates', u, v, rnd() * 3)
     put('sign', -5.4, -13, Math.PI), put('sign', 5.4, 13)
     for (let i = 0; i < 9; i++) put('cone', (rnd() - 0.5) * 13, (rnd() - 0.5) * 26, rnd() * 3)
-    for (const [kind, n] of [['casings', 9], ['blood', 6], ['trail', 2], ['glass', 4], ['litter', 8], ['scorch', 1], ['skid', 2]] as const) for (let i = 0; i < n; i++) put(kind, (rnd() - 0.5) * 15, (rnd() - 0.5) * 24, kind === 'skid' ? (rnd() - 0.5) * 0.4 : rnd() * TAU)
+    for (const [kind, n] of [['casings', 5], ['blood', 3], ['trail', 1], ['glass', 4], ['litter', 8], ['scorch', 1], ['skid', 2]] as const) for (let i = 0; i < n; i++) put(kind, (rnd() - 0.5) * 15, (rnd() - 0.5) * 24, kind === 'skid' ? (rnd() - 0.5) * 0.4 : rnd() * TAU)
     for (let i = 0; i < 3; i++) put('covered', 5 + rnd() * 6, -4 + rnd() * 10, rnd() * 3)
     return made
   }))
@@ -254,57 +335,52 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
 
   // ── Cars ──
 
-  const rectOfWreck = (w: Wreck): Rect => ({ x: w.x + 0.5, z: w.z + 0.5, w: sizeOf(w.look).w, d: sizeOf(w.look).l, turn: (w.heading * TAU) / HEADINGS })
-  /** Those left in the streets of one square, by its lanes: a car given up, or two that met. */
+  /** Those left in the streets of one square, by its lanes: cars given up in a row, or slewed round, or two that met. */
   const wrecksOf = kept((c: number): Wreck[] => {
-    const [i, k] = [Math.floor(c / CHUNKS), c % CHUNKS]
     const all = ways.get(c)?.filter((w) => !w.isTurn)
-    if (!all?.length || (i + k) % 2) return []
+    if (!all?.length) return []
+    const [i, k] = [Math.floor(c / CHUNKS), c % CHUNKS]
     const [x0, z0] = cornerOf(c)
     const rnd = rndOf(hash(i + 900, k + 77) + 0.001)
-    if (rnd() > 0.12 + struckAt(x0 + 8, z0 + 8) * 0.95) return []
-    for (let tries = 0; tries < 7; tries++) {
+    const struck = struckAt(x0 + 8, z0 + 8)
+    const many = Math.floor(0.1 + struck * 2.2 + rnd() * 0.95)
+    if (!many) return []
+    // (Four squares about a corner go by turns, each after those that have its neighbours' already: no two make a wall between them.)
+    const order = (n: number) => (Math.floor(n / CHUNKS) % 2) * 2 + ((n % CHUNKS) % 2)
+    const others = around(c).filter((n) => order(n) < order(c)).flatMap((n) => wrecksOf(n))
+    const stood = [...heldNear(x0 + 8, z0 + 8, 45).flatMap((l) => l.rects), ...others.map(rectOfWreck), ...parkedNear(x0 + 8, z0 + 8)]
+    const wrecks: Wreck[] = []
+    const isApart = (rect: Rect, from: readonly Rect[], far: number) => !from.some((r) => [...placesIn(rect)].some(([a, b]) => farFromRect(a, b, r) < far))
+    const make = (px: number, pz: number, turn: number): Wreck | null => {
+      const y = topAt(px, pz)
+      const wreck = { x: Math.floor(px), y: y === null ? 0 : Math.ceil(y), z: Math.floor(pz), look: Math.floor(rnd() * BODIES), heading: ((Math.round((turn / TAU) * HEADINGS) % HEADINGS) + HEADINGS) % HEADINGS }
+      const rect = rectOfWreck(wreck)
+      const isIn = px > x0 + 1.5 && pz > z0 + 1.5 && px < x0 + CHUNK - 1.5 && pz < z0 + CHUNK - 1.5
+      return isIn && y !== null && isLevel(rect) && !isKeptOpen(rect) && isApart(rect, stood, 0.4) && isApart(rect, wrecks.map(rectOfWreck), 0.25) ? wreck : null
+    }
+    const isPassed = (more: Wreck[]) => leavesWay([...stood, ...[...wrecks, ...more].map(rectOfWreck)], x0 + 8, z0 + 8, PASS_SQUARE)
+    for (let tries = 0; tries < 9 + many * 5 && wrecks.length < many; tries++) {
       const w = all[Math.floor(rnd() * all.length)]
       const t = rnd()
       const way = Math.atan2(w.bx - w.ax, w.bz - w.az)
-      const off = (rnd() - 0.35) * 5
+      // (Most stand as they were driven, to one side of their lane; the rest were turned across it.)
+      const isInRow = rnd() < 0.55
+      const off = isInRow ? 0.5 + rnd() * 2.6 : (rnd() - 0.35) * 5
       const [x, z] = [w.ax + (w.bx - w.ax) * t - Math.cos(way) * off, w.az + (w.bz - w.az) * t + Math.sin(way) * off]
-      if (x < x0 + 2 || z < z0 + 2 || x > x0 + 14 || z > z0 + 14 || heldNear(x, z, 26).length || waysNear(x, z, TURN_FREE).some((o) => o.isTurn)) continue
-      const make = (px: number, pz: number, turn: number): Wreck | null => {
-        const y = topAt(px, pz)
-        const wreck = { x: Math.floor(px), y: y === null ? 0 : Math.ceil(y), z: Math.floor(pz), look: Math.floor(rnd() * BODIES), heading: ((Math.round((turn / TAU) * HEADINGS) % HEADINGS) + HEADINGS) % HEADINGS }
-        const rect = rectOfWreck(wreck)
-        return y !== null && isLevel(rect) && !isKeptOpen(rect) ? wreck : null
-      }
-      const askew = way + (rnd() < 0.5 ? 1 : -1) * (0.25 + rnd() ** 2 * 1.2) + (rnd() < 0.3 ? Math.PI : 0)
+      if (heldNear(x, z, 9).length || waysNear(x, z, TURN_FREE).some((o) => o.isTurn)) continue
+      const askew = way + (rnd() < 0.5 ? 1 : -1) * (isInRow ? rnd() * 0.2 : 0.25 + rnd() ** 2 * 1.2) + (!isInRow && rnd() < 0.3 ? Math.PI : 0)
       const first = make(x, z, askew)
-      if (!first) continue
-      const wrecks = [first]
-      if (rnd() < 0.42) {
-        // The one that ran into it, its nose in its side.
-        const [a, s] = [askew + (rnd() < 0.5 ? 1 : -1) * (1.1 + rnd() * 0.7), 3.3 + rnd() * 0.5]
-        const other = make(first.x + 0.5 - Math.sin(a) * s, first.z + 0.5 - Math.cos(a) * s, a)
-        if (other && leavesWay([first, other].map(rectOfWreck), x, z)) wrecks.push(other)
-      }
-      if (leavesWay(wrecks.map(rectOfWreck), x, z)) return wrecks
+      if (!first || !isPassed([first])) continue
+      wrecks.push(first)
+      if (rnd() > 0.4) continue
+      // The one that ran into it, its nose in its side or its tail.
+      const [a, s] = isInRow ? [askew + (rnd() - 0.5) * 0.5, 4.5] : [askew + (rnd() < 0.5 ? 1 : -1) * (1.1 + rnd() * 0.7), 3.4 + rnd() * 0.5]
+      const other = make(first.x + 0.5 - Math.sin(a) * s, first.z + 0.5 - Math.cos(a) * s, a)
+      if (other && isPassed([other])) wrecks.push(other)
     }
-    return []
-  }, KEPT * 4)
-  const around = (c: number, r = 1) => {
-    const [i, k] = [Math.floor(c / CHUNKS), c % CHUNKS]
-    const all: number[] = []
-    for (let a = Math.max(0, i - r); a <= Math.min(CHUNKS - 1, i + r); a++) for (let b = Math.max(0, k - r); b <= Math.min(CHUNKS - 1, k + r); b++) all.push(a * CHUNKS + b)
-    return all
-  }
+    return wrecks
+  }, KEPT * 8)
   const wrecksNear = (c: number, r = 1) => around(c, r).flatMap(wrecksOf)
-  /** What has become of a parked car, by the cell its middle is in: few are as they were, and there are gaps where others got away. */
-  const fateOf = (x: number, z: number): 'gone' | 'whole' | 'wreck' => {
-    const h = hash(x * 3 + 11, z * 5 + 17)
-    const k = struckAt(x, z)
-    const gone = 0.46 - k * 0.16
-    return h < gone ? 'gone' : h < gone + 0.075 - k * 0.05 ? 'whole' : 'wreck'
-  }
-
   const withCars = (c: number, cells: Uint16Array) => {
     const [x0, z0] = cornerOf(c)
     for (let i = 0; i < cells.length; i++) {
@@ -356,17 +432,29 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
 
   // ── Walls ──
 
-  /** Where a building burnt, in each part of the land so large (m): its middle, how far the fire went, and from how high up. */
-  const BURN = 38
+  /** Where a building burnt, in each part of the land so large (m): a place at its wall, how far the fire went, and from how high up. */
+  const BURN = 32
   const burnOf = kept((key: number) => {
     const [i, k] = [Math.floor(key / 64), key % 64]
     const h = (n: number) => hash(i * 31 + n, k * 17 + n * 7)
-    const [x, z] = [(i + 0.15 + h(1) * 0.7) * BURN, (k + 0.15 + h(2) * 0.7) * BURN]
-    return h(3) < 0.12 + struckAt(x, z) * 0.85 ? { x, z, r: 6 + h(4) * 9, from: h(5) < 0.5 ? 0 : h(5) * 14, high: 5 + h(6) * 14 } : null
-  }, 800)
-  const burnsNear = (x: number, z: number) => {
+    if (h(3) > 0.1 + struckAt((i + 0.5) * BURN, (k + 0.5) * BURN) * 0.8) return null
+    for (let n = 0; n < 5; n++) {
+      const [x, z] = [(i + h(10 + n)) * BURN, (k + h(20 + n)) * BURN]
+      if (!isInside(Math.floor(x), 0, Math.floor(z))) continue
+      const c = chunkOf(x, z)
+      const walls = (ground(c).fine?.pieces ?? []).filter((p) => !p.isElsewhere)
+      if (!walls.length) continue
+      const p = walls[Math.floor(h(30) * walls.length)]
+      const [x0, z0] = cornerOf(c)
+      return { x: x0 + (p.ax + p.bx) / 2, z: z0 + (p.az + p.bz) / 2, r: 7 + h(4) * 8, from: p.y - Math.min(...walls.map((w) => w.y)), high: 6 + h(6) * 14 }
+    }
+    return null
+  }, 1200)
+  type Burn = { x: number; z: number; r: number; from: number; high: number }
+  const burnsNear = (x: number, z: number): Burn[] => {
     const [i, k] = [Math.floor(x / BURN), Math.floor(z / BURN)]
-    return [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => (i + a < 0 || k + b < 0 ? [] : [burnOf((i + a) * 64 + k + b)]))).filter((b) => b !== null)
+    const by = [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => (i + a < 0 || k + b < 0 ? [] : [burnOf((i + a) * 64 + k + b)]))).filter((b) => b !== null)
+    return [...BURNT.filter((b) => Math.hypot(b.x - x, b.z - z) < BURN), ...by]
   }
   const wallsOf = (c: number, fine: FineSquare): FineSquare['pieces'] => {
     const [x0, z0] = cornerOf(c)
@@ -411,7 +499,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     for (const { at, isTurn } of LANES as { at: number[]; isTurn?: number }[]) {
       if (!isTurn) continue
       const [x, z] = [at[0], at[1]]
-      const near = all.find((a) => Math.hypot(a.x / a.n - x, a.z / a.n - z) < 26)
+      const near = all.find((a) => Math.hypot(a.x / a.n - x, a.z / a.n - z) < 40)
       if (near) (near.x += x), (near.z += z), near.n++
       else all.push({ x, z, n: 1 })
     }
@@ -436,6 +524,13 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     return made
   }, 100)
 
+  /** By a way in, open or shut, nothing burns: a lit door is one that opens (the light by it is told apart from no other). */
+  const isByWayIn = (c: number, { x, z }: { x: number; z: number }) =>
+    doors.some((d) => Math.hypot(d.x - x, d.z - z) < DOOR_FREE + d.w / 2) ||
+    around(c).some((n) => {
+      const [x0, z0] = cornerOf(n)
+      return land.fineOf(n)?.pieces.some((p) => (p.kind === 'door' || p.kind === 'gate') && Math.hypot(x0 + (p.ax + p.bx) / 2 - x, z0 + (p.az + p.bz) / 2 - z) < SHUT_FREE + Math.hypot(p.bx - p.ax, p.bz - p.az) / 2)
+    })
   const make = kept((c: number): { stands: Stand[]; fires: Fire[] } => {
     const [x0, z0] = cornerOf(c)
     const rnd = rndOf(hash(c % CHUNKS + 300, Math.floor(c / CHUNKS) + 40) + 0.001)
@@ -447,7 +542,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     const isMine = (x: number, z: number) => x >= x0 && z >= z0 && x < x0 + CHUNK && z < z0 + CHUNK
     for (const l of lines) stands.push(...l.stands.filter((s) => isMine(s.x, s.z)))
     crossings.forEach((at, i) => Math.hypot(at.x - x0 - 8, at.z - z0 - 8) < 40 && stands.push(...signalsOf(i).filter((s) => isMine(s.x, s.z))))
-    const inStreet = [...cars.map(rectOfWreck), ...lines.flatMap((l) => l.rects), ...stands.flatMap((s) => (isSpill(s.kind) || !lookOfStand(s.kind).solids ? [] : [rectOf(s.kind, s.x, s.z, s.turn)]))]
+    const inStreet = [...cars.map(rectOfWreck), ...parkedNear(x0 + 8, z0 + 8), ...lines.flatMap((l) => l.rects), ...stands.flatMap((s) => (isSpill(s.kind) || !lookOfStand(s.kind).solids ? [] : [rectOf(s.kind, s.x, s.z, s.turn)]))]
     /** Something put down, if there is room for it; whether there was. */
     const put = (kind: StandKind | SpillKind, x: number, z: number, turn = rnd() * TAU, o: { isByLane?: boolean } = {}) => {
       if (!isMine(x, z) || topAt(x, z) === null || isIn(LEFT_ALONE, x, z)) return false
@@ -560,8 +655,46 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
       if (rnd() < (thick - 0.32) * (0.5 + k * 1.6)) put(rnd() < 0.85 ? 'litter' : 'ash', x, z)
     }
     if (rnd() < k * 0.3) put('dumpster', ...anywhere())
-    return { stands, fires }
+    return { stands, fires: fires.filter((f) => !isByWayIn(c, f)) }
   }, KEPT * 2)
+
+  // ── Dirt and soot on the ground, and on the roofs ──
+
+  /** Those burnt where they were parked, of a square, under the open sky: what is under a roof leaves no mark on it. */
+  const burntIn = kept((c: number) => {
+    const [x0, z0] = cornerOf(c)
+    const { cells } = ground(c)
+    const all: { x: number; z: number; r: number; k: number }[] = []
+    for (let i = 0; i < cells.length; i++) {
+      if ((cells[i] & 63) !== CAR) continue
+      const [x, z] = [x0 + Math.floor(i / HEIGHT / CHUNK), z0 + (Math.floor(i / HEIGHT) % CHUNK)]
+      if (fateOf(x, z) !== 'wreck' || !isBurntAt(x, z)) continue
+      let up = i + 1
+      while (up % HEIGHT && !heightOf(cells[up])) up++
+      if (!(up % HEIGHT)) all.push({ x: x + 0.5, z: z + 0.5, r: 3.4, k: 0.8 })
+    }
+    return all
+  }, KEPT * 4)
+  const grimeOf = kept((c: number): Grime => {
+    const [x0, z0] = cornerOf(c)
+    const grime = new Float32Array((CHUNK + 1) ** 2 * 2)
+    const burnt: { x: number; z: number; r: number; k: number }[] = burnsNear(x0 + 8, z0 + 8).map((b) => ({ x: b.x, z: b.z, r: b.r * 1.15, k: 1 }))
+    for (const s of SHELLS) if (Math.hypot(s.x - x0 - 8, s.z - z0 - 8) < 20) burnt.push({ x: s.x, z: s.z, r: s.r * 2.6, k: 0.75 })
+    for (const s of COLUMNS) if (Math.hypot(s.x - x0 - 8, s.z - z0 - 8) < 24) burnt.push({ x: s.x, z: s.z, r: 9 * s.size, k: 1 })
+    for (const w of wrecksNear(c)) if (isBurntAt(w.x, w.z)) burnt.push({ x: w.x + 0.5, z: w.z + 0.5, r: 5, k: 0.85 })
+    burnt.push(...around(c).flatMap(burntIn))
+    for (let i = 0; i <= CHUNK; i++)
+      for (let k = 0; k <= CHUNK; k++) {
+        const [x, z] = [x0 + i, z0 + k]
+        const [wide, small] = [noise(x * 0.07 + 13, z * 0.07 + 5), noise(x * 0.31, z * 0.31 + 21)]
+        let char = 0
+        for (const b of burnt) char = Math.max(char, b.k * Math.min(1, Math.max(0, 1 - Math.hypot(b.x - x, b.z - z) / b.r + (small - 0.5) * 0.5) * 1.5))
+        const at = (i * (CHUNK + 1) + k) * 2
+        grime[at] = Math.max(0, Math.min(1, (0.28 + struckAt(x, z) * 0.6) * (0.25 + wide * 1.1 + (small - 0.5) * 0.7)))
+        grime[at + 1] = Math.max(0, char)
+      }
+    return grime
+  }, KEPT)
 
   const columns = COLUMNS.map(({ x, z, size }): Fire => {
     // (On whatever is highest there.)
@@ -582,6 +715,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
       return fine?.pieces.length ? { ...fine, pieces: wallsOf(c, fine) } : fine
     },
     pitsOf: pits,
+    grimeOf,
     standsOf: (c) => make(c).stands,
     firesOf: (c) => make(c).fires,
     columns,

@@ -56,7 +56,7 @@ export function outOfCar(p: Point, r: number, h: number, car: Point & { facing: 
 }
 
 /** A parked car: where its middle is, on the ground. */
-export type ParkedCar = Point & { sin: number; cos: number; size: CarSize }
+export type ParkedCar = Point & { sin: number; cos: number; size: CarSize; look: number }
 /** How high a parked car is over a place, from the ground it stands on (0: it is not there); under the roof it is all car. */
 export function highOver(car: ParkedCar, x: number, z: number) {
   const [dx, dz] = [x - car.x, z - car.z]
@@ -69,6 +69,8 @@ export function highOver(car: ParkedCar, x: number, z: number) {
 const DOOR_R = 1.1
 const TRUNK_R = 1.25
 const USED_V = 0.8
+/** A part of a car that goes, as the things in the rooms are named: which, and of which car. (A wreck's trunk is named by its place: trunks.ts.) */
+export const CAR_PART = /^(seat|trunk) (\d+)$/
 /** What of a car someone is at: a door in the front, to drive it; or its trunk. */
 export function partAt(c: CarInfo, p: Point): 'seat' | 'trunk' | null {
   const { harm } = c

@@ -4,7 +4,7 @@
 
 import { keptAside } from './aside'
 import { CAR_HEALTH, spotOf } from './carHarm'
-import { type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
+import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import { drive, powerOf, type Driven, type Wheel } from './driving'
 import type { CarAim, Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
 import type { Channel } from './chat'
@@ -46,6 +46,7 @@ import { canRun, rested, spend, strain, type Gait, type Stamina } from './stamin
 import { pace, rest } from './stats'
 import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
+import { trunkNear } from './trunks'
 import { weatTuning } from './tuning'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { zombieOf, type ZombieKind } from './zombies'
@@ -271,9 +272,6 @@ const besides = (facing: number, way: number) => {
   const off = Math.atan2(Math.sin(way - facing), Math.cos(way - facing))
   return facing + Math.sign(off) * Math.max(0, Math.abs(off) - SWING_SIDE)
 }
-
-/** A part of a car, as the things in the rooms are named (game.ts `carAct`). */
-const CAR_PART = /^(seat|trunk) (\d+)$/
 
 export class Play {
   readonly stage: Stage
@@ -955,10 +953,10 @@ export class Play {
     this.setMenu(null)
   }
   /** Which thing is lit and named: the one whose menu is open, or they are on their way to, or point at; else the one at hand. */
-  private light(plan: RoomPlan | null) {
+  private light() {
     const { hover } = this
-    const id = plan && hover && !this.drag ? this.stage.thingAt(hover.x, hover.y) : null
-    this.pointed = plan?.fixtures.find((f) => f.id === id) ?? null
+    const id = hover && !this.drag ? this.stage.thingAt(hover.x, hover.y) : null
+    this.pointed = this.thingOf(id)
     this.stage.canvas.style.cursor = this.pointed ? 'pointer' : ''
     const errand = this.errand && 'thing' in this.errand ? this.errand.thing : null
     this.setLit(this.bath ? null : this.menu ?? errand ?? this.pointed ?? this.near)
@@ -1002,7 +1000,7 @@ export class Play {
       const part = Math.abs(c.x - me.x) < 4 && Math.abs(c.z - me.z) < 4 && partAt(c, me)
       if (!part) continue
       const id = `${part} ${c.id}`
-      return this.near?.id === id ? this.near : { id, kind: part, does: part === 'seat' ? 'drive' : 'search', name: part === 'seat' ? '汽车' : BOXES.trunk.name, x: c.x, z: c.z, w: 0, d: 0, faces: 'south' }
+      return this.near?.id === id ? this.near : { id, kind: part === 'seat' ? part : 'carTrunk', does: part === 'seat' ? 'drive' : 'search', name: part === 'seat' ? '汽车' : BOXES.trunk.name, x: c.x, z: c.z, w: 0, d: 0, faces: 'south' }
     }
     return null
   }
@@ -1024,6 +1022,8 @@ export class Play {
     Object.assign(pin, { x, y })
     e.style.transform = `translate(${x}px, ${y}px)`
   }
+  /** The thing of that id: in the room, or out on the land the trunk at hand. */
+  private thingOf = (id: string | null) => (this.room ? this.room.plan.fixtures.find((f) => f.id === id) : this.near?.id === id ? this.near : null) ?? null
   /** What there is to do with a thing. */
   doingsWith(thing: Fixture): readonly Doing[] {
     return doingsOf(thing, this.room?.plan ?? null)
@@ -1095,7 +1095,7 @@ export class Play {
   /** A press on a point of the page that did not move: the menu of the thing there; on none, an open one is shut. */
   private pressThing({ x, y, isTouch }: { x: number; y: number; isTouch: boolean }) {
     const id = this.fallen ? null : this.stage.thingAt(x, y, isTouch ? THING_SLACK_PX : 0)
-    this.setMenu((this.room ? this.room.plan.fixtures.find((f) => f.id === id) : !this.fallen && !this.menu && this.isOnCar(x, y) && this.near) || null)
+    this.setMenu(this.thingOf(id) ?? (!this.room && !this.fallen && !this.menu && this.isOnCar(x, y) ? this.near : null))
   }
   /** At a door, in it; at the way out, out of it; and what in the room is at hand. */
   private turnDoors(now: number) {
@@ -1114,8 +1114,8 @@ export class Play {
       if (this.wayOut) this.setWord(this.wayOut, x - Math.sin(facing) * 1.2, FLOOR_Y + 0.5, z - Math.cos(facing) * 1.2)
       return
     }
-    this.setNear(this.isFloored ? null : this.carThing())
-    if (!this.near) this.setMenu(null)
+    const isBusy = this.isFloored || !!this.wheel
+    this.setThingOutside(isBusy ? null : this.carThing(), isBusy ? null : trunkNear(this.grid, me))
     const door = doorAt(this.doors, me)
     const place = door && placeOfId(door.place)!
     const isUnclaimed = !!place && planOf(place.id).isPrivate && !this.own.flat
@@ -1123,6 +1123,14 @@ export class Play {
     if (door?.place === this.door?.place) return
     this.door = door
     this.hears.shown({ claims: isUnclaimed ? place.name : null })
+  }
+  /** Out on the land, what is at hand of a car that no one is in; else the wreck whose trunk is. */
+  private setThingOutside(car: Fixture | null, wreck: ReturnType<typeof trunkNear>) {
+    const thing = car ?? wreck?.trunk ?? null
+    if ((this.near?.id ?? null) === (thing?.id ?? null)) return
+    this.setMenu(null)
+    this.stage.setWreck(car ? null : wreck)
+    this.setNear(thing)
   }
   /** The flats they are at are their home from now on. */
   claim() {
@@ -1670,7 +1678,7 @@ export class Play {
       return
     }
     // On a thing in the room a finger presses that, unless one of them stands there; so does the mouse where none ever does. Beside an open menu a press only shuts it.
-    const isThing = !!this.room && (isTouch ? !(this.me && this.meant({ x, y }, 0)) : this.room.plan.isSafe) && !!this.stage.thingAt(x, y, isTouch ? THING_SLACK_PX : 0)
+    const isThing = (isTouch ? !(this.me && this.meant({ x, y }, 0)) : !!this.room?.plan.isSafe) && !!this.stage.thingAt(x, y, isTouch ? THING_SLACK_PX : 0)
     const isCar = isTouch && !this.wheel && this.isOnCar(x, y)
     if (this.menu || isThing || isCar) return void (this.click = { x, y, isTouch })
     this.press = { id, x, y, at: performance.now(), isHeld: !isTouch, isTouch, hand: this.hand, doneAt: 0 }
@@ -2227,7 +2235,7 @@ export class Play {
     }
 
     if (!isStill) this.turnDoors(now)
-    if (!isFallen) this.light(this.room?.plan ?? null)
+    if (!isFallen) this.light()
 
     // Everyone and everything else.
     const near = 1 - Math.exp(-dt * 12)

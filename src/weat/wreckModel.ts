@@ -35,6 +35,7 @@ const STEEL = '#4b4d4f'
 const CHAR = '#2a2523'
 const RUST = ['#5e3a28', '#6f4630', '#4a3228'] as const
 const ASH = '#8b8781'
+const DUST = '#6a6255'
 /** The shut lid of its trunk and its hood are so thick. */
 const PANEL_T = 0.05
 const FLOOR_Y = 0.3
@@ -53,7 +54,8 @@ export function wreck(b: Builder, look: number, harm: Harm = {}) {
   const glass = { front: 0, back: 0, left: 0, right: 0, ...harm.glass }
   const { w, l, h, from: rear } = sizeOf(look)
   const isTall = isTallCar(look)
-  const paint = CAR_COLOURS[(look % BODIES) % CAR_COLOURS.length]
+  // (It has stood there since: dust, and what came down on it.)
+  const paint = mix(CAR_COLOURS[(look % BODIES) % CAR_COLOURS.length], DUST, b.span(0.4, 0.78))
   // (A burnt one is no one colour: bare steel gone to rust, char and ash.)
   const c = () => (isBurnt ? mix(b.pick(RUST), b.pick([CHAR, CHAR, ASH]), b.span(0.15, 0.75)) : mix(paint, CHAR, burnt))
   const [half, end] = [w / 2, l / 2]
@@ -171,12 +173,12 @@ export function harmFrom(rnd: () => number): Harm {
   const some = (chance: number, a = 0.4, b = 1) => (rnd() < chance ? a + rnd() * (b - a) : 0)
   const four = (chance: number, a = 0.4, b = 1) => [some(chance, a, b), some(chance, a, b), some(chance, a, b), some(chance, a, b)] as const
   const kind = rnd()
-  if (kind < 0.3) return { burnt: 0.75 + rnd() * 0.25, front: some(0.4, 0.2, 0.7), back: some(0.25, 0.2, 0.6), doors: four(0.3), hood: some(0.3, 0.3), trunk: some(0.35, 0.4) }
-  if (kind < 0.66) {
+  if (kind < 0.42) return { burnt: 0.75 + rnd() * 0.25, front: some(0.4, 0.2, 0.7), back: some(0.25, 0.2, 0.6), doors: four(0.3), hood: some(0.3, 0.3), trunk: some(0.35, 0.4) }
+  if (kind < 0.73) {
     const isFront = rnd() < 0.65
     return { burnt: some(0.25, 0.1, 0.4), front: isFront ? 0.4 + rnd() * 0.6 : some(0.2, 0.2, 0.5), back: isFront ? some(0.25, 0.3, 0.8) : 0.5 + rnd() * 0.5, left: some(0.35), right: some(0.35), hood: isFront ? 0 : some(0.2), doors: four(0.22), tyres: four(0.35, 0.5, 0.9), glass: { front: isFront ? 0.2 + rnd() * 0.8 : some(0.4), back: isFront ? some(0.3) : 0.6, left: some(0.5), right: some(0.5) } }
   }
-  if (kind < 0.92) return { doors: [some(0.8), some(0.6), some(0.45), some(0.45)], trunk: some(0.6, 0.6), hood: some(0.12, 0.6), isPacked: rnd() < 0.5, left: some(0.12, 0.2, 0.6), tyres: four(0.15, 0.5, 0.9), glass: { front: some(0.25, 0.1, 0.9), back: some(0.25), left: some(0.45), right: some(0.45) } }
+  if (kind < 0.94) return { doors: [some(0.8), some(0.6), some(0.45), some(0.45)], trunk: some(0.6, 0.6), hood: some(0.12, 0.6), isPacked: rnd() < 0.5, left: some(0.12, 0.2, 0.6), tyres: four(0.15, 0.5, 0.9), glass: { front: some(0.25, 0.1, 0.9), back: some(0.25), left: some(0.45), right: some(0.45) } }
   // One stripped of what could be used.
   return { tyres: [1, 1, some(0.6, 0.98), some(0.6, 0.98)], hood: 0.9, doors: four(0.4), glass: { front: some(0.5), back: some(0.5), left: 1, right: 1 } }
 }

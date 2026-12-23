@@ -74,6 +74,12 @@ export const SHELLS = [
   { x: 725, z: 230, r: 3 }, { x: 760, z: 262, r: 2.6 }, { x: 560, z: 312, r: 2.4 }, { x: 436, z: 455, r: 2.6 }, { x: 186, z: 470, r: 2.6 },
 ] as const
 
+/** Buildings that burnt, told by hand; others did by chance. A place at the wall, how far the fire went (m), and from how high over the building's foot to how much higher. */
+export const BURNT = [
+  { x: 572, z: 501.5, r: 12, from: 4, high: 16 }, { x: 611, z: 517, r: 13, from: 0, high: 15 }, { x: 604, z: 478, r: 11, from: 3, high: 12 }, { x: 505, z: 501.5, r: 10, from: 6, high: 10 },
+  { x: 288, z: 905, r: 13, from: 0, high: 9 }, { x: 330, z: 920, r: 12, from: 0, high: 9 },
+] as const
+
 /** What still burns so that its smoke is seen streets away: a wreck, a store, a roof. */
 export const COLUMNS = [
   { x: 606, z: 498, size: 1 }, { x: 236, z: 700, size: 1.3 }, { x: 345, z: 925, size: 1 }, { x: 120, z: 985, size: 1.1 }, { x: 655, z: 330, size: 1.2 },

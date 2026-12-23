@@ -6,7 +6,7 @@ import { readFine, tonesFrom, type FineSquare, type Tone, type Trims } from './f
 import { chunkOf, CHUNKS, inChunk, unpackChunk } from './grid'
 import type { EXAMPLES } from './script'
 import FILE from './land.json'
-import type { Fire, Stand } from './ruin'
+import type { Fire, Grime, Stand } from './ruin'
 import type { Scar } from './scar'
 import { parkPlanes } from './parkPlanes'
 
@@ -39,6 +39,8 @@ export type Land = {
   linesOf: (c: number) => Line[]
   /** What a war has left on it (ruin.ts): the pits of its shells, what stands and lies about, what burns in a square; and what burns so that it is seen from far. */
   pitsOf?: (c: number) => Scar | null
+  /** The dirt and the soot on its ground. */
+  grimeOf?: (c: number) => Grime
   standsOf?: (c: number) => Stand[]
   firesOf?: (c: number) => Fire[]
   columns?: Fire[]
