@@ -39,6 +39,10 @@ const ZOMBIES_R = 100
 /** Where the player last fell: a white skull so large (drawn on a square of 24). */
 const SKULL_PX = 22
 const [SKULL, ...SKULL_FACE] = partsOf(SkullIcon)
+/** The way they are led along: so wide, with a darker rim so wide on each side (px). */
+const ROUTE_PX = 5
+const ROUTE_RIM_PX = 1.5
+const ROUTE_RIM = '#075985'
 /** The place marked: a pin so large, its point on the place. */
 export const PIN_PX = 26
 const [PIN, PIN_EYE] = partsOf(Location01Icon)
@@ -84,7 +88,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       const view = w && h && me && now.current.next(dt, w, h)
       if (!view) return
       const zombies = play.zombiesNear(ZOMBIES_R)
-      const is = [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
+      const is = [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z},${play.routeIs}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
       if (is === was) return
       was = is
       const dpr = devicePixelRatio
@@ -122,6 +126,19 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
   g.drawImage(play.mapCanvas, -view.x, -view.z)
   g.restore()
   const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, view.turn)
+
+  const route = play.route
+  if (route) {
+    g.beginPath()
+    for (const p of route) g.lineTo(...at(p.x, p.z))
+    g.lineJoin = g.lineCap = 'round'
+    g.lineWidth = ROUTE_PX + ROUTE_RIM_PX * 2
+    g.strokeStyle = ROUTE_RIM
+    g.stroke()
+    g.lineWidth = ROUTE_PX
+    g.strokeStyle = OWN
+    g.stroke()
+  }
 
   /** A place's icon on its plate. */
   const badge = (kind: Landmark['kind'], px: number, py: number, size: number) => {

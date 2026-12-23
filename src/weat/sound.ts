@@ -154,7 +154,7 @@ export function pickupIn(now: number) {
   return { lateMs: at - now, k }
 }
 
-function fetched(c: AudioContext, file: string) {
+export function fetched(c: AudioContext, file: string) {
   let is = asked.get(file)
   if (!is) {
     is = bytes(`/sounds/${file}`)
@@ -184,6 +184,8 @@ function chainOf(c: AudioContext) {
   playing.clear()
   return (chain = { c, out: dull, clear: soft, loud, dull, far, loops: new Map() })
 }
+/** Where goes what is no sound of the world's, and is neither softened nor slowed with them: as loud as the player has it. */
+export const aside = (c: AudioContext): AudioNode => chainOf(c).loud
 /** One of the world's begins, so fast; slower while the world is slow. */
 function begin(source: AudioBufferSourceNode, rate: number) {
   source.playbackRate.value = rate * (isSlow ? SLOW_RATE : 1)
