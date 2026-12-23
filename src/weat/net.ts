@@ -1,11 +1,12 @@
 // What the page and the world on the server say to each other (worker/weat.ts), as JSON.
 
+import type { AttributeKind, Points } from './attributes'
 import type { CarHarm } from './carHarm'
 import type { CarInfo } from './cars'
 import type { Channel } from './chat'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
-import type { EffectKind, Effects, Spans } from './effectKinds'
+import type { EffectKind, Effects, Powers, Spans } from './effectKinds'
 import type { GearKind, Pack } from './gear'
 import type { GunKind } from './guns'
 import type { Bag } from './kinds'
@@ -81,7 +82,8 @@ export type News =
   | { t: 'zombie'; zombie: ZombieInfoNow }
   | { t: 'zombieGone'; id: number }
   | { t: 'zombieBlow'; id: number; what: 'strike' | 'spit' | 'burst' | 'scream'; s: number }
-  | { t: 'zombieHurt'; id: number; damage: number; health: number; by: string | null }
+  /** (`is`: struck twice as hard; or it only bleeds, from a blow before. `isStunned`: it stands still for a moment.) */
+  | { t: 'zombieHurt'; id: number; damage: number; health: number; by: string | null; is?: 'critical' | 'bleeding'; isStunned?: true }
   | { t: 'zombieDied'; id: number; by: string | null }
   | { t: 'spit'; from: [number, number, number]; to: [number, number, number]; s: number }
   | { t: 'burst'; x: number; y: number; z: number; r: number }
@@ -111,7 +113,7 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; spans: Spans; worn: Worn; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null }
+export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; spans: Spans; powers: Powers; worn: Worn; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
 
 /** The room a player is in, and where on the land its door is; null: they are on the land. */
 export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
@@ -166,6 +168,8 @@ export type DevAsk =
   | { do: 'effect'; effect: EffectKind; s: number | null }
   /** What is in hand made so good. */
   | { do: 'quality'; q: Quality }
+  /** To be at the beginning of a level, with all its points to put somewhere. */
+  | { do: 'level'; level: number }
   /** A zombie of a kind, close by. */
   | { do: 'zombie'; kind: ZombieKind }
 
@@ -207,6 +211,9 @@ export type ToWorld =
   /** What is in a place of the pack put on; what is worn in a place taken off. */
   | { t: 'wear'; slot: number }
   | { t: 'undress'; place: WearPlace; /** Where in the pack it goes; none, or taken: the first empty place. */ slot?: number }
+  /** A point put on an attribute; or, at home, all of them taken back, for coins. */
+  | { t: 'improve'; attribute: AttributeKind }
+  | { t: 'resetPoints' }
   /** In at the door they are at, or out of the room by its own. */
   | { t: 'enter' }
   /** To live in the flats whose door they are at, and in. */

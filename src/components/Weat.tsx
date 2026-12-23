@@ -34,7 +34,7 @@ import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
 import { WeatTip } from '@/components/WeatTip'
-import { Details, StaminaText } from '@/components/WeatDetails'
+import { Details, FreePoints, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
 import { PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
@@ -49,8 +49,9 @@ import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
-import { HEALTH_MAX, RULES } from '@/weat/day'
+import { RULES } from '@/weat/day'
 import { namePartsOf } from '@/weat/gear'
+import { healthMost } from '@/weat/stats'
 import { QUALITY_COLORS } from '@/weat/quality'
 import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
@@ -439,13 +440,16 @@ function Game() {
   const inHand = shown.own.pack[at]
   const [handWord, handName] = RULES.isBuildable ? ['', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', '空手']
   const bagCell = (
-    <GlassButtonGroupItem aria-label="背包" className={cn('w-full min-w-0', placeLook(false))} onMouseDown={keepNoFocus} onClick={() => setIsBagOpen(true)}>
+    <GlassButtonGroupItem aria-label="背包" className={cn('relative w-full min-w-0', placeLook(false))} onMouseDown={keepNoFocus} onClick={() => setIsBagOpen(true)}>
       <HugeiconsIcon icon={Backpack01Icon} />
+      <FreePoints own={shown.own} className="top-0.5 right-0.5" />
     </GlassButtonGroupItem>
   )
   const bagButton = (
-    <GlassButton size="lg" aria-label="背包" aria-keyshortcuts="B" className={ROUND} onClick={() => setIsBagOpen(true)}>
+    <GlassButton size="lg" aria-label="背包" aria-keyshortcuts="B" className={cn(ROUND, 'relative')} onClick={() => setIsBagOpen(true)}>
       <HugeiconsIcon icon={Backpack01Icon} />
+      {/* (Where the player's own button has no room, the way to them is through the bag.) */}
+      {isNarrow && <FreePoints own={shown.own} />}
     </GlassButton>
   )
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
@@ -456,8 +460,9 @@ function Game() {
     </GlassButton>
   )
   const playerButton = !RULES.isBuildable && (
-    <GlassButton size="lg" aria-label="人物" aria-keyshortcuts="C" className={ROUND} onClick={() => setIsPlayerOpen(true)}>
+    <GlassButton size="lg" aria-label="人物" aria-keyshortcuts="C" className={cn(ROUND, 'relative')} onClick={() => setIsPlayerOpen(true)}>
       <HugeiconsIcon icon={UserIcon} />
+      <FreePoints own={shown.own} />
     </GlassButton>
   )
   const panelProps: PanelProps | null = near && play && { fixture: near, own: shown.own, play, shows: shown.shows[near.id], ask: (what) => play.askThing(near.id, what), onClose: () => setUsing(null), pictureOf: gearPictureOf }
@@ -465,7 +470,7 @@ function Game() {
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isColumn && 'w-26')}>
-        {!isColumn && <EffectIcons effects={shown.own.effects} spans={shown.own.spans} className="-my-1.5 -ml-1" />}
+        {!isColumn && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
           {handWord && <span style={{ color: QUALITY_COLORS[inHand?.q ?? 0] ?? undefined }}>{handWord}</span>}
           {handName}
@@ -474,7 +479,7 @@ function Game() {
           <div className="h-full w-0 bg-sky-300" />
         </div>
         <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
-          <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / HEALTH_MAX} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" value={`${shown.own.health} / ${HEALTH_MAX}`} facts={healthFacts(shown.own.effects)} />}>
+          <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / healthMost(shown.own).value} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" value={`${shown.own.health} / ${healthMost(shown.own).value}`} facts={healthFacts(shown.own.effects)} />}>
             <div className={cn(FILL, 'bg-red-100 transition-[width] delay-300 duration-500 ease-out')} />
             <div className={cn(FILL, 'bg-red-500 transition-[width] duration-150 ease-out')} />
           </Meter>
@@ -645,7 +650,7 @@ function Game() {
       )}
       {/* (Held sideways, beside the small map; else over the meters.) */}
       {sideways && shown.isReady && !isAway && (
-        <EffectIcons effects={shown.own.effects} spans={shown.own.spans} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
+        <EffectIcons own={shown.own} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
       )}
       {/* In the corner at the lower left: beside the hotbar where there is room, else over it, and over the stick. Written with the screen's own keyboard, at the top, clear of it. */}
       {play && shown.isReady && (

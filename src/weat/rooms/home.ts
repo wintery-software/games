@@ -31,7 +31,8 @@ export const HOME: RoomPlan = {
     { id: 'water', kind: 'water', x: 5, z: 0, w: 1, d: 1, faces: 'south' },
     { id: 'table', kind: 'table', x: 1, z: 3, w: 2, d: 2, faces: 'south', name: '餐椅', does: 'sit' },
     // The living room.
-    { id: 'bookcase', kind: 'bookcase', x: 5, z: 1, w: 1, d: 2, faces: 'west' },
+    { id: 'bookcase', kind: 'bookcase', x: 5, z: 1, w: 1, d: 1, faces: 'west' },
+    { id: 'workbench', kind: 'workbench', x: 5, z: 2, w: 1, d: 1, faces: 'west', name: '工作台', does: 'forge' },
     { id: 'plant', kind: 'plant', x: 5, z: 4, w: 1, d: 1, faces: 'west' },
     { id: 'television', kind: 'television', x: 5, z: 5, w: 1, d: 2, faces: 'west' },
     { id: 'sofa', kind: 'sofa', x: 0, z: 5, w: 1, d: 2, faces: 'east', name: '沙发', does: 'sit' },

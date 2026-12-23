@@ -1,13 +1,13 @@
 // What is done in the places left behind (rooms/sites.ts), on the server: a box is searched, for as long as it takes
 // (loot.ts), and at the aid station one is treated (medical.ts).
 
-import { HEALTH_MAX } from './day'
 import type { Player } from './game'
 import { addTo, type GearKind, type Stack } from './gear'
 import type { Quality } from './quality'
 import { boxOf, BOXES, lootOf, REFILL_MS, type BoxKind } from './loot'
 import { treat } from './medical'
 import type { Act } from './roomActs'
+import { healthMost } from './stats'
 
 /** What is kept of a box once it is opened: what was left in it, and when it is full again (the earth's ms). */
 type Opened = { left: Stack[]; until: number }
@@ -60,7 +60,7 @@ const treatAct: Act = (p, ask, host) => {
   // (Asked for nothing: come to see what there is.)
   if (ask.what === undefined) return
   if (treat(p, ask.what)) host.ownNew()
-  else if (p.health < HEALTH_MAX || Object.keys(p.effects).length) host.no('金币不足')
+  else if (p.health < healthMost(p).value || Object.keys(p.effects).length) host.no('金币不足')
 }
 
 export const SITE_ACTS: Record<string, Act> = { search, treat: treatAct }

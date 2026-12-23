@@ -258,6 +258,6 @@ export const LESSONS: Lesson[] = [
   { key: 'pack', title: '背包', keys: '按 B 打开背包\n拖动道具可移动位置\n按 Ctrl + 1 至 9 将光标所指道具放入道具栏\n按 C 打开人物、按 J 打开图鉴', touch: '点按背包按钮打开背包\n拖动道具可移动位置\n在背包中点按“人物”打开人物\n点按书本按钮打开图鉴', caps: [['B', '左键', 'Ctrl', '3']], has: ['bag'], script: pack },
   { key: 'indoors', title: '室内', keys: '靠近门或室内物品后按 F\n也可用鼠标右键点按', touch: '点按门或室内物品', caps: [['F']], has: [], script: indoors },
   { key: 'camera', title: '镜头', keys: '滚动鼠标滚轮缩放\n按住 Q 或 E 旋转镜头\n按住鼠标右键拖动旋转镜头\n按住鼠标中键拖动移动镜头', touch: '双指张开或捏合缩放\n双指转动旋转镜头\n双指同向拖动移动镜头', caps: [['滚轮', 'Q', 'E', '右键', '中键']], has: [], script: camera },
-  { key: 'map', title: '地图', keys: '按 M 打开地图\n点按鼠标右键放置标记\n点按标记将其删除\n点按指南针使镜头转回正北', touch: '点按小地图打开地图\n长按地图放置标记\n点按标记将其删除\n点按指南针使镜头转回正北', caps: [['M', '左键']], has: ['map'], script: map },
+  { key: 'map', title: '地图', keys: '按 M 打开地图\n点按地点图标或用鼠标右键放置标记\n点按标记将其删除\n点按指南针使镜头转回正北', touch: '点按小地图打开地图\n点按地点图标或长按地图放置标记\n点按标记将其删除\n点按指南针使镜头转回正北', caps: [['M', '左键']], has: ['map'], script: map },
   { key: 'chat', title: '聊天', keys: '按回车键打开聊天\n再按一次发送\n按 Tab 键切换队伍、附近、本地频道\n按 T 打开队伍', touch: '点按聊天按钮打开聊天\n频道分为队伍、附近和本地\n点按“组队”打开队伍', caps: [['回车', 'Tab']], has: ['chat'], script: chat },
 ]

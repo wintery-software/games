@@ -68,6 +68,8 @@ const long = (c: string, head: string): Good => (b, x, y, z) => {
 const stood = (make: (b: Builder) => void): Good => (b, x, y, z) => b.in(x, y + 0.42, z, 0, () => make(b))
 
 const GOODS: Record<Shelf, readonly Good[]> = {
+  // (Sold nowhere.)
+  material: [],
   food: [
     carton(['#d8a13a', '#b5342c', '#e9e2d0', '#3b62a8'], ['#f4e7c0', '#c2352b', '#2f5fa0']),
     carton(['#efece2', '#dcd7c8'], ['#c2352b', '#4c8a4a'], 0.34, 0.3),

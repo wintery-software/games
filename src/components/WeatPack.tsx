@@ -5,8 +5,9 @@ import { cn } from 'cn'
 import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, Tip } from '@/components/kit'
-import { clockText, Details, type FactRow } from '@/components/WeatDetails'
+import { clockText, Details, FreePoints, type FactRow } from '@/components/WeatDetails'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
+import { affixName, affixText, isOfAffix, type AffixId } from '@/weat/affixes'
 import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
 import { GearName } from '@/components/WeatGearName'
@@ -98,7 +99,7 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
   const now = useFoodClock(stack)
   const bar = stack && barOf(stack, now, isInFridge)
   return (
-    <Tip side={tipSide} isTapped={false} content={gear && <Details name={<GearName stack={stack!} />} facts={factsOf(stack!, now, isInFridge)} />}>
+    <Tip side={tipSide} isTapped={false} content={gear && <Details name={<GearName stack={stack!} />} facts={[...factsOf(stack!, now, isInFridge), ...affixFacts(stack!)]} />}>
       <GlassButtonGroupItem data-place={place} data-has={stack ? '' : undefined} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', placeLook(isOn, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={onPick}>
         {!!stack?.q && <span className={cn('absolute inset-1 rounded-lg ring-[1.5px] ring-inset max-sm:inset-x-px', QUALITY_CELL[stack.q], isOn && 'bg-transparent')} />}
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isSpoiled(stack, now) && 'grayscale', drag?.from === place && 'opacity-30')} />}
@@ -329,8 +330,9 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
     <>
       <DialogHead title="背包">
         <span className={NOTE}>负重 {loadText(own)}</span>
-        <GlassButton size="md" onClick={onPlayer}>
+        <GlassButton size="md" className="relative" onClick={onPlayer}>
           人物
+          <FreePoints own={own} />
         </GlassButton>
         {drag.dragged}
       </DialogHead>
@@ -354,7 +356,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
                     脱下
                   </GlassButton>
                 ) : (
-                  !['weapon', 'gun', 'ammo'].includes(gear.is) && (
+                  !['weapon', 'gun', 'ammo', 'material'].includes(gear.is) && (
                     <GlassButton size="md" material="tinted" className={ACCENT} onClick={() => (gear.is === 'clothing' ? play.wear(at) : using?.slot === at ? play.stopConsuming() : play.consume(at))}>
                       {gear.is === 'clothing' ? '穿上' : using?.slot === at ? '取消' : '使用'}
                     </GlassButton>
@@ -379,16 +381,38 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
 export function Facts({ stack, isInFridge, className = 'sm:grid-cols-4 landscape-phone:grid-cols-7' }: { stack: Stack; isInFridge?: boolean; className?: string }) {
   const now = useFoodClock(stack)
   return (
-    <dl className={cn('grid grid-cols-3 gap-x-4 gap-y-2 text-[15px]', className)}>
-      {factsOf(stack, now, isInFridge).map(([name, value, colour]) => (
-        <div key={name} className="min-w-0">
-          <dt className={NOTE}>{name}</dt>
-          <dd className={cn('leading-5 tabular-nums', colour)}>{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <div className="flex flex-col gap-3 landscape-phone:gap-2">
+      <dl className={cn('grid grid-cols-3 gap-x-4 gap-y-2 text-[15px]', className)}>
+        {factsOf(stack, now, isInFridge).map(([name, value, colour]) => (
+          <div key={name} className="min-w-0">
+            <dt className={NOTE}>{name}</dt>
+            <dd className={cn('leading-5 tabular-nums', colour)}>{value}</dd>
+          </div>
+        ))}
+      </dl>
+      <AffixList affixes={stack.affixes} is={gearOf(stack.kind).is} />
+    </div>
   )
 }
+
+/** One of a thing's affixes in words: its name, and what it does. */
+export const AffixLine = ({ id, by, is }: { id: AffixId; by?: number; is: Gear['is'] }) => (
+  <>
+    <span className="font-medium whitespace-nowrap">{affixName(id)}</span> <span className="text-muted-foreground tabular-nums">{affixText(id, is, by)}</span>
+  </>
+)
+/** All of them (`by`: none told, between which bounds it may be). */
+export const AffixList = ({ affixes, is, className }: { affixes?: readonly { id: AffixId; by?: number }[]; is: Gear['is']; className?: string }) =>
+  !!affixes?.length && (
+    <ul aria-label="词条" className={cn('grid gap-x-6 gap-y-1 text-[15px] leading-5 sm:grid-cols-2 landscape-phone:grid-cols-2', className)}>
+      {affixes.map((a) => (
+        <li key={a.id}>
+          <AffixLine {...a} is={is} />
+        </li>
+      ))}
+    </ul>
+  )
+const affixFacts = ({ kind, affixes = [] }: Stack): FactRow[] => affixes.map(({ id, by }) => [affixName(id), affixText(id, gearOf(kind).is, by)])
 
 /** What is carried, of what goes with ease. */
 export const loadText = (own: Own) => `${loadOf(own).toFixed(1)} / ${loadMost(own).value} kg`
@@ -418,7 +442,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
       ['同时命中', `${gear.most} 个`],
     ]
   if (gear.is === 'clothing') return [...clothingFacts(gear), weight]
-  if (gear.is === 'ammo') return [weight]
+  if (gear.is === 'ammo' || gear.is === 'material') return [weight]
   if (gear.is === 'gun')
     return [
       ['伤害', gear.pellets > 1 ? `${gear.damage} × ${gear.pellets}` : `${gear.damage}`],
@@ -432,7 +456,8 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
       weight,
     ]
   const fresh = freshness(stack, now, isInFridge)
-  const gives = Object.entries(gear.gives ?? {}) as [EffectKind, number][]
+  // (What an affix gives is told with it.)
+  const gives = (Object.entries(gear.gives ?? {}) as [EffectKind, number][]).filter(([k]) => !isOfAffix(k))
   return [
     ['用时', `${takesOf(gear)} 秒`],
     ...(gear.health ? [['血量', `+${gear.health}`] as [string, string]] : []),

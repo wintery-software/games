@@ -130,7 +130,7 @@ describe('the aid station', () => {
     const p = { effects: { virus: null, bleeding: 12, fed: 30 } as Effects, health: 60, coins: 100 }
     expect(Object.values(GEAR).some((g) => 'cures' in g && (g.cures as readonly string[])?.includes('virus'))).toBe(false)
     expect(effectOf('virus').isLasting).toBe(true)
-    expect(billsOf(p.effects, p.health).map((b) => b.what)).toEqual(['virus', 'bleeding', 'wounds'])
+    expect(billsOf(p).map((b) => b.what)).toEqual(['virus', 'bleeding', 'wounds'])
     expect(treat(p, 'virus')).toBe(true)
     expect(p.effects).toEqual({ bleeding: 12, fed: 30 })
     expect(p.coins).toBe(10)
