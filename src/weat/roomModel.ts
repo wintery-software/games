@@ -6,6 +6,7 @@ import type { BathPlace } from './bathModel'
 import type { MirrorPlan } from './mirror'
 import { Builder } from './model'
 import { FLOOR_Y, type Fixture, originOf, type RoomPlan, type Side } from './rooms'
+import { TURN } from './spots'
 import { HOME_LOOK } from './rooms/homeModel'
 import { SHOP_LOOKS } from './rooms/shopsModel'
 import { SITE_LOOKS } from './rooms/siteModel'
@@ -37,7 +38,6 @@ export const LOOKS: Record<string, RoomLook> = {
 
 const SIDES: Side[] = ['north', 'east', 'south', 'west']
 /** The turn that brings +z to face each side. */
-const TURN: Record<Side, number> = { south: 0, east: Math.PI / 2, north: Math.PI, west: -Math.PI / 2 }
 const WALL_T = 0.16
 /** The walls inside a room are drawn so low, to see over. */
 const INNER_H = 1.15

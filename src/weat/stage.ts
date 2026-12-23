@@ -8,42 +8,50 @@
 
 import * as T from 'three'
 
-import { carParts, isCarPart } from './carModel'
+import { carParts, harmedParts, isCarPart, seenHarm } from './carModel'
+import type { CarHarm } from './carHarm'
+import { BODIES, LOADS, type ParkedCar } from './cars'
 import type { Worn } from './clothes'
 import type { Bathing } from './bathing'
 import { BathModel, headOf } from './bathModel'
-import { buildChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
+import { buildingChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
 import type { Door } from './doors'
 import { Effects } from './effects'
 import { Entrances } from './entrances'
+import { Fires } from './fires'
 import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
 import { figureOf, FOREARM_L, type Bones, type Build } from './figure'
 import type { Pose } from './falling'
-import type { GearKind } from './gear'
+import { GEAR_KINDS, type GearKind } from './gear'
 import type { DropKind } from './net'
 import { gearModel, isLong } from './gearModel'
 import type { Item } from './hotbar'
-import { kindOf, sinkOf } from './kinds'
+import { cellOf, kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
 import { Mirror } from './mirror'
-import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, idHash, legModel, itemModel, sheepModel } from './model'
+import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, idHash, legModel, itemModel, sheepModel, type Pane } from './model'
 import { holdOf, Motion, type Going } from './motion'
 import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
 import { personGeometry } from './personModel'
+import { Outside } from './outside'
 import { buildRoom, DOOR_H, WALL_WAYS } from './roomModel'
-import { entryOf, type RoomPlan, type Side } from './rooms'
+import { QUALITY_COLORS, type Quality } from './quality'
+import { entryOf, type Fixture, type RoomPlan, type Side } from './rooms'
+import { harmAt, struckAt, type Fire } from './ruin'
 import type { Scar } from './scar'
+import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
 import { FIRST_WAY, Turning } from './turning'
 import { weatTuning } from './tuning'
 import { Veil, veilIn, VEIL_PARS } from './veil'
-import { buildOf, isShared, zombieGeometry } from './zombieModel'
-import { zombieOf, type ZombieKind } from './zombies'
+import { wreck } from './wreckModel'
+import { buildOf, isShared, LOOKS, zombieGeometry } from './zombieModel'
+import { ZOMBIE_KINDS, zombieOf, type ZombieKind } from './zombies'
 
 const TUNED = weatTuning.values
 
@@ -58,11 +66,13 @@ const ZOOM_REST_S = 0.18
 /** The shadow map's reach goes by steps (units), so the shadows' edges keep still as the picture zooms. */
 const SHADOW_STEP = 8
 const SHADOW_R_MAX = 112
-/** How long the drawing of squares come into view may take of a frame (ms): of the first, and of any other. */
-const FIRST_BUILD_MS = 30
+/** How long the drawing of squares may take of a frame (ms): while the picture is covered; of those in it; and of those only a turn of the camera, or a walk, would bring into it. */
+const COVERED_BUILD_MS = 26
 const BUILD_MS = 5
-/** Squares this far out of the picture (units) are drawn ahead, and those farther than that are let go. */
+const ROUND_BUILD_MS = 2.5
+/** Squares this far out of the picture (units) are drawn ahead; so far out of it whichever way the camera is turned, while no others wait; and those farther than that are let go. */
 const AHEAD = 10
+const ROUND_AHEAD = 24
 const LEAVE = 56
 /** How far a piece of a wall drawn finer than its cells reaches over them (fine.ts). */
 const PIECE_REACH = 6
@@ -75,8 +85,6 @@ const ITEM_VIEW = new T.Vector3(Math.cos(RAISED) * Math.SQRT1_2, Math.sin(RAISED
 const ZOMBIE_POSED_S = 1
 /** How much farther off the foot of what is in the picture may be, for each unit it is tall. */
 const RISES = 1 / Math.tan(RAISED)
-/** Squares only a turn of the camera would bring into the picture are drawn one in so many frames, while no other waits. */
-const ROUND_EVERY = 4
 /** Where light comes from that is not the sun's: the moon's, and an item's own picture's. */
 /** Where a person is looked at from, for their picture: before them, a little to a side and over them. */
 const PERSON_VIEW = new T.Vector3(0.42, 0.24, 1).normalize()
@@ -96,8 +104,23 @@ const ROOM_LIGHTS = {
   warm: { sun: 1.5, sunColor: '#ffe2ba', air: 1.45, airColor: '#ffeeda', groundColor: '#9a8168', lamp: 12, glow: 1.2 },
   dim: { sun: 0.42, sunColor: '#b7c4ee', air: 0.75, airColor: '#7f8db8', groundColor: '#3b3a4e', lamp: 7, glow: 1.6 },
 } as const
+/** A room is as light by its windows as they are large: wholly so with so much of them open for each square unit of floor. */
+const PANES_EACH = 0.035
+/** Of the light in a room so lit, what is left when none comes in: from over it and from all round; and what its lamps give by day, when little is left to them. */
+const NO_DAY = { sun: 0.3, air: 0.42, lamp: 1 }
+const DAY_LAMP = 0.2
+/** The colour of the day in a room, from over it and from all round. */
+const DAY_COLOR = { sun: '#fff6e8', air: '#e6effa' }
+/** What comes in by a window, by each square unit of it, on a clear day: by the lights that are the cars' out on the land. */
+const PANE_LIGHT = 9
+const PANE_REACH = 9
+const PANE_RAD = 1.15
 const ROOM_LAMP_COLOR = '#ffd9a0'
 const LAMP_COLOR = '#ffab4f'
+/** A fire's light for a lamp's, by night and by day; and how often the nearest are chosen (s). */
+const FIRE_NIGHT = 1.5
+const FIRE_DAY = 0.5
+const CHOOSE_EVERY_S = 0.4
 const ROOM_LAMP_REACH = 7
 const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
 /** How high the middle of a body that lies is (units). */
@@ -115,6 +138,8 @@ const BEAMS = 3
 const BEAM_REACH = 22
 const BEAM_RAD = 0.48
 const BEAM = 150
+const BEAM_SOFT = 0.6
+const BEAM_COLOR = '#ffe6b8'
 const FIGURE_LAYER = 2
 /** The things there is something to do with, in a room or the doors out on the land, each by itself: never drawn but for its outline, and met by the pointer. */
 const THING_LAYER = 3
@@ -148,22 +173,41 @@ type Swing = { legs: { mesh: T.Mesh; phase: number }[]; blades: T.Mesh[] }
 type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.Object3D[]; motion: Motion }
 export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; held: GearKind | null } }
 export type ZombieModel = T.Group & { userData: Figure }
-/** `lamps`, lit by night; `brakes`, as it slows. */
-export type CarModel = T.Group & { userData: { lamps: T.Mesh; brakes: T.Mesh } }
+/** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
+export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; seen: string } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
+/** What a picture of a thing by itself is drawn on, and the thing in the light it is drawn in. */
+const pictureTarget = (w: number, h: number) => new T.WebGLRenderTarget(w, h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
+function pictureScene(o: T.Object3D) {
+  const scene = new T.Scene()
+  const sun = new T.DirectionalLight('#ffe9c4', 3.2)
+  sun.position.copy(FROM_ABOVE)
+  scene.add(o, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
+  return scene
+}
+/** A mesh, or points, or lines: what has a shape and a material. */
+const isDrawable = (o: T.Object3D): o is T.Mesh => 'geometry' in o && 'material' in o
 /** A door, by the middle of its foot, so wide and so high, facing `turn` (rad). */
 export type DoorAt = { x: number; y: number; z: number; w: number; h: number; turn: number }
 const DOOR_T = 0.08
 /** From where one comes into a room back to its door (m). */
 const EXIT_BACK = 1.13
 const doorGeometry = ({ x, y, z, w, h, turn }: DoorAt) => new T.BoxGeometry(w, h, DOOR_T).rotateY(turn).translate(x, y + h / 2, z)
+/** Something there is something to do with: its shape, for its outline, and where it is. `hung`: what of it hangs on a wall, seen only with that. */
+type Thing = { mesh: T.Mesh; box: T.Box3; hung?: { mesh: T.Mesh; side: Side } }
 
 export class Stage {
   readonly scene = new T.Scene()
   readonly effects: Effects
   /** The ways in that lead somewhere, lit. */
   private entrances: Entrances
+  /** What burns, of the squares drawn and of those farther off; those near are chosen anew so often. */
+  private fires: Fires
+  private burning = new Map<number, Fire[]>()
+  /** Cars that burn, or did. */
+  private alight = new Map<CarModel, Fire>()
+  private choseS = 0
   /** (The world is first seen with north up.) */
   readonly turning = new Turning(NORTH_TURN)
   /** From what is looked at to the camera, and the picture's right and up, in the world, as it is turned now. */
@@ -185,7 +229,8 @@ export class Stage {
   private air = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
   private lamps = Array.from({ length: LAMPS }, () => new T.PointLight(LAMP_COLOR, 0, TUNED.lampReach, 1.6))
   /** What the cars nearest light before them by night. */
-  private beams = Array.from({ length: BEAMS }, () => new T.SpotLight('#ffe6b8', 0, BEAM_REACH, BEAM_RAD, 0.6, 1.1))
+  private beams = Array.from({ length: BEAMS }, () => new T.SpotLight(BEAM_COLOR, 0, BEAM_REACH, BEAM_RAD, BEAM_SOFT, 1.1))
+  private outside = new Outside()
   private cars = new Set<CarModel>()
   private landMaterial: T.MeshLambertMaterial
   private material: T.MeshLambertMaterial
@@ -206,7 +251,6 @@ export class Stage {
   /** How high the ground is in the square asked for last. */
   private ground = { c: -1, y: 0 }
   private isVeil = { value: 0 }
-  private isRevealReady = false
   private figure: { model: PersonModel; x: number; y: number; z: number; isGrounded: boolean } | null = null
   private flat = new T.MeshBasicMaterial()
   private veilTarget: T.WebGLRenderTarget
@@ -217,12 +261,20 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[] } | null = null
-  /** What there is something to do with now, by its id: of the room, or the doors near on the land. */
-  private things = new Map<string, { mesh: T.Mesh; box: T.Box3; /** What of it hangs on a wall, seen only with that. */ hung?: { mesh: T.Mesh; side: Side } }>()
-  /** Those that would be, were the camera turned. */
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
+  /** What there is something to do with now, by its id: of the room; or on the land the doors near, and the wreck at hand. */
+  private things = new Map<string, Thing>()
+  private wreckId: string | null = null
+  /** Those that would be, were the camera turned, or moved a little. */
   private round: number[] = []
-  private frames = 0
+  /** The square being drawn, a little of it at a time. */
+  private drawing: { c: number; steps: ReturnType<typeof buildingChunk> } | null = null
+  /** One of each thing there may be, in the scene until it is rehearsed. */
+  private samples = new T.Group()
+  /** Nobody sees the picture now: there is more time in a frame for the squares. */
+  isCovered = false
+  /** There is nothing left to draw round there. */
+  isResting = false
   private viewed = ''
   private land: Land | null = null
   private scarOf: (c: number) => Scar | null = () => null
@@ -288,6 +340,7 @@ export class Stage {
     this.sun.castShadow = true
     const isCoarse = matchMedia('(pointer: coarse)').matches
     this.entrances = new Entrances(isCoarse)
+    this.fires = new Fires(isCoarse)
     this.sun.shadow.mapSize.setScalar(isCoarse ? 2048 : 4096)
     this.sun.shadow.camera.near = 0
     this.water = new T.Mesh(new T.PlaneGeometry(SIZE, SIZE), new T.MeshPhongMaterial({ color: '#2f86a8', transparent: true, opacity: 0.8, normalMap: waves(), shininess: 60, specular: '#2c464e' }))
@@ -296,13 +349,14 @@ export class Stage {
     this.water.receiveShadow = true
     this.mark.visible = false
     this.mark.renderOrder = 9
-    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.water, this.mark, this.effects.group, this.entrances.group, this.sky.group, this.veil.caps)
+    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.water, this.mark, this.effects.group, this.fires.group, this.entrances.group, this.sky.group, this.veil.caps)
 
     const target = (type: T.TextureDataType) => new T.WebGLRenderTarget(2, 2, { type, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
     this.target = target(T.HalfFloatType)
     this.veilTarget = target(T.HalfFloatType)
     this.figureTarget = target(T.UnsignedByteType)
-    for (const l of [this.sun, this.air, ...this.lamps, ...this.beams, ...this.entrances.lights]) l.layers.enable(VEIL_LAYER)
+    // (All of them: with others, the land would take shaders of its own there.)
+    for (const l of [this.sun, this.air, ...this.lamps, ...this.beams, ...this.effects.lights, ...this.entrances.lights]) l.layers.enable(VEIL_LAYER)
     this.sky.group.traverse((o) => o instanceof T.Light && o.layers.enable(VEIL_LAYER))
     this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, figure: { value: this.figureTarget.texture }, outline: { value: 0 }, drain: { value: 0 }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
@@ -317,6 +371,7 @@ export class Stage {
     m.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, soft: this.soft }, isLands && { ...this.veil.uniforms, veilWay: { value: this.toCamera }, isVeil: this.isVeil })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
+      if (isLand) (s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${SOIL_VERTEX}`).replace('#include <begin_vertex>', '#include <begin_vertex>\nvSoil = soil;')), (s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${SOIL_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${SOILED}`))
       if (isLands && !isLand) for (const k of ['vertexShader', 'fragmentShader'] as const) s[k] = s[k].replace('#include <common>', `#include <common>\n${k === 'vertexShader' ? 'attribute vec2 stem;' : ''} varying vec2 vStem;`)
       if (isLands && !isLand) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStem = stem;')
       if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (isVeil > .5) gl_FragColor.a = veiled;')
@@ -348,6 +403,7 @@ export class Stage {
     this.tones = land.tones.length ? { all: land.tones, trims: land.trims } : null
     for (const c of [...this.chunks.keys()]) this.drop(c)
     this.stale.clear()
+    this.drawing = null
     this.ground = { c: -1, y: 0 }
     this.viewed = ''
   }
@@ -409,7 +465,7 @@ export class Stage {
     for (let x = Math.max(0, X - r); x <= Math.min(CHUNKS - 1, X + r); x++) for (let z = Math.max(0, Z - r); z <= Math.min(CHUNKS - 1, Z + r); z++) {
       const c = x * CHUNKS + z
       if (this.outOf(c) < AHEAD) this.inView.push(c)
-      else if (!this.outOfRound(c)) this.round.push(c)
+      else if (this.outOfRound(c) < ROUND_AHEAD) this.round.push(c)
     }
     for (const list of [this.inView, this.round]) list.sort((a, b) => this.farOf(a) - this.farOf(b))
     for (const c of [...this.chunks.keys()]) {
@@ -424,27 +480,47 @@ export class Stage {
     if (!isNear) this.covered.delete(c)
     else if (!this.covered.has(c)) this.covered.add(c), this.sky.square(this.grid, c)
   }
-  /** Draws the squares come into view, and those that have changed, the nearest first, for so long (ms). */
-  private renew(most: number) {
-    const until = performance.now() + most
-    const isKnown = (c: number) => {
-      const [x, z] = cornerOf(c)
-      return [[8, 8], [-1, 8], [CHUNK, 8], [8, -1], [8, CHUNK]].every(([dx, dz]) => x + dx < 0 || z + dz < 0 || x + dx >= SIZE || z + dz >= SIZE || this.grid.isKnown(x + dx, z + dz))
-    }
-    const isPut = (c: number) => {
-      if ((this.chunks.has(c) && !this.stale.has(c)) || !isKnown(c)) return false
-      this.stale.delete(c)
-      this.put(c, buildChunk(this.grid, c, this.land?.linesOf(c), this.land?.fineOf(c), this.tones, this.land && { chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: this.scarOf }))
+  /** Whether a square is to be drawn, or drawn again; and can be: it and the edges of those round it are known. */
+  private isWanting = (c: number) => {
+    if (this.chunks.has(c) && !this.stale.has(c)) return false
+    const [x, z] = cornerOf(c)
+    return [[8, 8], [-1, 8], [CHUNK, 8], [8, -1], [8, CHUNK]].every(([dx, dz]) => x + dx < 0 || z + dz < 0 || x + dx >= SIZE || z + dz >= SIZE || this.grid.isKnown(x + dx, z + dz))
+  }
+  /** Draws the squares come into view, and those that have changed, the nearest first: for so long at most, a part of one if there is no time for more. */
+  private renew() {
+    this.isResting = false
+    const from = performance.now()
+    // (Changed since it was begun: begun again.)
+    if (this.drawing && this.stale.has(this.drawing.c)) this.drawing = null
+    let isRound = !this.inView.some((c) => c === this.drawing?.c || this.isWanting(c))
+    while (performance.now() - from < (this.isCovered ? COVERED_BUILD_MS : isRound ? ROUND_BUILD_MS : BUILD_MS)) {
+      if (!this.drawing) {
+        let c = this.inView.find(this.isWanting)
+        isRound = c === undefined
+        c ??= this.round.find(this.isWanting)
+        if (c === undefined) return void (this.isResting = true)
+        this.stale.delete(c)
+        this.drawing = { c, steps: buildingChunk(this.grid, c, this.land?.linesOf(c), this.land?.fineOf(c), this.tones, this.land && { chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: this.scarOf }, this.land?.standsOf?.(c), this.land?.grimeOf?.(c)) }
+      }
+      const { c, steps } = this.drawing
+      const step = steps.next()
+      if (!step.done) continue
+      this.drawing = null
+      this.put(c, step.value)
+      const fires = this.land?.firesOf?.(c)
+      if (fires?.length) this.burning.set(c, fires)
       this.cover(c)
-      return true
     }
-    let isBusy = false
-    for (const c of this.inView) {
-      if (!isPut(c)) continue
-      isBusy = true
-      if (performance.now() > until) return
-    }
-    if (!isBusy && ++this.frames % ROUND_EVERY === 0) this.round.some(isPut)
+  }
+  /** Has the land round (x, y, z) drawn, a frame's worth of it, before it is looked at: how much of what is seen from there, whichever way the camera is turned, there is by now (0 to 1). */
+  prepare(x: number, y: number, z: number, sun: { height: number; azimuth: number }) {
+    if (this.room) return 1
+    this.look.set(x, y, z)
+    this.turnSun(sun)
+    this.survey()
+    this.renew()
+    const near = [...this.inView, ...this.round.filter((c) => !this.outOfRound(c))]
+    return near.length ? near.filter((c) => this.chunks.has(c)).length / near.length : 0
   }
   /** Whether all that is in the picture is drawn. */
   get isWhole() {
@@ -466,6 +542,7 @@ export class Stage {
     if (!was) return
     for (const m of [was.land, was.things, was.leaves]) if (m) this.scene.remove(m), m.geometry.dispose()
     this.chunks.delete(c)
+    this.burning.delete(c)
     this.covered.delete(c)
   }
 
@@ -473,8 +550,10 @@ export class Stage {
   setRoom(room: { plan: RoomPlan; slot: number } | null) {
     if (this.room) this.scene.remove(this.room.group), this.room.group.traverse((o) => o instanceof T.Mesh && o.geometry.dispose()), this.room.mirrors.forEach((m) => m.end())
     this.room = this.bath = null
+    this.setWreck(null)
     this.setDoors([])
-    this.sky.group.visible = this.water.visible = !room
+    this.sky.hide(!!room)
+    this.fires.group.visible = this.water.visible = !room
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
     if (!room) return
     const { inside, walls, lamps, mirrors: hung, baths: places, things: parts } = buildRoom(room.plan, room.slot)
@@ -482,6 +561,10 @@ export class Stage {
     const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
     // (A wall not seen, being before what it is round, would leave its shadow behind.)
     for (const { mesh } of outer) mesh.castShadow = false
+    for (const { side, mesh } of outer) if (walls[side].panes.length) mesh.add(this.outside.mesh(walls[side].panes))
+    const lightOf = ({ w, h, open }: Pane) => w * h * open
+    const panes = [inside, ...Object.values(walls)].flatMap((b) => b.panes).sort((a, b) => lightOf(b) - lightOf(a))
+    const open = Math.min(1, panes.reduce((sum, p) => sum + lightOf(p), 0) / (room.plan.w * room.plan.d * PANES_EACH))
     const all = inside.geometry()
     const partOf = (whole: T.BufferGeometry, [from, to]: readonly [number, number]) => {
       const g = new T.BufferGeometry()
@@ -503,16 +586,33 @@ export class Stage {
     const { x, y, z, facing } = entryOf(room.plan, room.slot)
     // (In the wall itself, which may not be seen: its outline is.)
     this.addThing('exit', doorGeometry({ x: x - Math.sin(facing) * EXIT_BACK, y, z: z - Math.cos(facing) * EXIT_BACK, w: room.plan.door.w, h: DOOR_H, turn: facing }))
+    if (inside.panes.length) group.add(this.outside.mesh(inside.panes))
     const mirrors = hung.map((m) => new Mirror(m, this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), 'vColor.a', 'vColor.rgb')))
     const baths = places.map((p) => new BathModel(p, (g) => this.mesh(g)))
     group.add(this.mesh(all), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, lamps, mirrors, baths }
+    this.room = { light: room.plan.light, group, walls: outer, lamps, mirrors, baths, panes, open }
   }
-  /** The doors on the land there is something to do with now, in place of all there was. */
+  /** The wreck out on the land whose trunk is at hand (trunks.ts): the whole of it is outlined, its name is over the trunk; null: none. */
+  setWreck(at: { trunk: Fixture; car: ParkedCar } | null) {
+    if (this.wreckId) this.dropThing(this.wreckId)
+    this.wreckId = at && at.trunk.id
+    if (!at) return
+    const { trunk, car } = at
+    const b = new Builder()
+    b.in(car.x, car.y, car.z, Math.atan2(car.sin, car.cos), () => wreck(b, car.look % BODIES, harmAt(Math.floor(car.x), Math.floor(car.z))))
+    this.addThing(trunk.id, b.geometry()).box = new T.Box3(new T.Vector3(trunk.x, car.y, trunk.z), new T.Vector3(trunk.x + trunk.w, car.y + car.size.hood, trunk.z + trunk.d))
+  }
+  private dropThing(id: string) {
+    const { mesh, hung } = this.things.get(id)!
+    this.scene.remove(mesh)
+    mesh.geometry.dispose()
+    hung?.mesh.geometry.dispose()
+    this.things.delete(id)
+  }
+  /** The doors on the land there is something to do with now, in place of all there was but the wreck. */
   setDoors(doors: readonly ({ id: string } & DoorAt)[]) {
-    for (const { mesh, hung } of this.things.values()) this.scene.remove(mesh), mesh.geometry.dispose(), hung?.mesh.geometry.dispose()
-    this.things.clear()
+    for (const id of [...this.things.keys()]) if (id !== this.wreckId) this.dropThing(id)
     for (const d of doors) this.addThing(d.id, doorGeometry(d))
   }
   private thingMesh(g: T.BufferGeometry) {
@@ -522,7 +622,7 @@ export class Stage {
   }
   private addThing(id: string, g: T.BufferGeometry) {
     if (!g.boundingBox) g.computeBoundingBox()
-    const thing: { mesh: T.Mesh; box: T.Box3; hung?: { mesh: T.Mesh; side: Side } } = { mesh: this.thingMesh(g), box: g.boundingBox! }
+    const thing: Thing = { mesh: this.thingMesh(g), box: g.boundingBox! }
     thing.mesh.visible = false
     this.scene.add(thing.mesh)
     this.things.set(id, thing)
@@ -571,23 +671,31 @@ export class Stage {
     for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * toCamera.x + WALL_WAYS[side][1] * toCamera.z > 0
     for (const { hung } of this.things.values()) if (hung) hung.mesh.visible = walls.find((w) => w.side === hung.side)!.mesh.visible
   }
-  private lightRoom({ light, lamps }: NonNullable<Stage['room']>) {
+  /** The light in a room: its lamps', and what of the day comes in by its windows. */
+  private lightRoom({ light, lamps, panes, open }: NonNullable<Stage['room']>) {
     const k = ROOM_LIGHTS[light]
+    const { bright } = this.outside
+    const lit = (dark: number, day = 1) => 1 + open * (dark + (day - dark) * bright - 1)
     this.toSun.copy(FROM_CEILING)
     this.casts = { x: -FROM_CEILING.x / FROM_CEILING.y, z: -FROM_CEILING.z / FROM_CEILING.y }
-    this.sun.color.set(k.sunColor)
-    this.sun.intensity = k.sun
+    this.sun.color.set(k.sunColor).lerp(new T.Color(DAY_COLOR.sun), open * bright * 0.7)
+    this.sun.intensity = k.sun * lit(NO_DAY.sun)
     this.sun.shadow.intensity = 0.7
     this.sun.shadow.radius = 1.5
-    this.air.color.set(k.airColor)
+    this.air.color.set(k.airColor).lerp(new T.Color(DAY_COLOR.air), open * bright * 0.7)
     this.air.groundColor.set(k.groundColor)
-    this.air.intensity = k.air
+    this.air.intensity = k.air * lit(NO_DAY.air)
     this.glow.value = k.glow
     this.night.value = 0
     this.lamps.forEach((l, i) => {
-      l.intensity = lamps[i] ? k.lamp : 0
+      l.intensity = lamps[i] ? k.lamp * lit(NO_DAY.lamp, DAY_LAMP) : 0
       l.distance = ROOM_LAMP_REACH
       if (lamps[i]) l.position.set(...lamps[i])
+    })
+    this.beams.forEach((l, i) => {
+      l.intensity = 0
+      Object.assign(l, { distance: PANE_REACH, angle: PANE_RAD, penumbra: 1 })
+      if (panes[i]) this.outside.lightBy(l, panes[i], PANE_LIGHT)
     })
   }
 
@@ -647,14 +755,20 @@ export class Stage {
     motion.bend(bones, 'grip' in p.userData ? p.userData.grip : null)
     p.rotation.y = motion.yaw
   }
-  /** A thing lying on the ground. */
-  lying(kind: DropKind) {
+  /** A thing lying on the ground; one better than plain in a ring of its quality's colour, a mark laid over the world as a name is. */
+  lying(kind: DropKind, q: Quality = 0) {
     const g = new T.Group()
     const m = this.mesh(this.gearGeometry(kind))
     if (isLong(kind)) (m.rotation.z = Math.PI / 2 - 0.08), m.position.set(0.3, 0.06, 0)
     g.add(m)
+    if (q) g.add(new T.Mesh(new T.RingGeometry(0.34, 0.42, 28).rotateX(-Math.PI / 2), this.ringOf(q)))
     this.scene.add(g)
     return g
+  }
+  private rings = new Map<Quality, T.MeshBasicMaterial>()
+  private ringOf(q: Quality) {
+    if (!this.rings.has(q)) this.rings.set(q, new T.MeshBasicMaterial({ color: QUALITY_COLORS[q]!, toneMapped: false }))
+    return this.rings.get(q)!
   }
   /** As their body falls and lies, over what it was at (`move`); null: on their feet. */
   lay(p: PersonModel, pose: Pose | null) {
@@ -693,14 +807,33 @@ export class Stage {
   car(look: number): CarModel {
     const g = new T.Group() as CarModel
     const { body, lamps, brakes } = carParts(look)
-    g.userData = { lamps: this.mesh(lamps), brakes: this.mesh(brakes) }
+    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), seen: '' }
     g.userData.brakes.visible = false
-    g.add(this.mesh(body), g.userData.lamps, g.userData.brakes)
+    g.add(g.userData.body, g.userData.lamps, g.userData.brakes)
     // (Its nose down the way it goes, whichever that is.)
     g.rotation.order = 'YXZ'
     this.scene.add(g)
     this.cars.add(g)
     return g
+  }
+  /** A car as it is, harmed so. */
+  harmCar(g: CarModel, look: number, id: number, harm: CarHarm) {
+    const seen = seenHarm(harm)
+    if (seen === g.userData.seen) return
+    g.userData.seen = seen
+    const parts = harmedParts(look, id, harm)
+    for (const k of ['body', 'lamps', 'brakes'] as const) {
+      const m = g.userData[k]
+      if (!isCarPart(m.geometry)) m.geometry.dispose()
+      m.geometry = parts[k]
+    }
+  }
+  /** One burns, so much of it flame; null: it does not. */
+  burnCar(g: CarModel, flame: number | null) {
+    if (flame === null) return void this.alight.delete(g)
+    const { x, y, z } = g.position
+    const [sin, cos] = [Math.sin(g.rotation.y), Math.cos(g.rotation.y)]
+    this.alight.set(g, { x: x + sin * 1.4, y: y + 0.7, z: z + cos * 1.4, size: 0.9, isColumn: false, flame })
   }
   sheep() {
     const m = this.mesh(this.sheepGeometry)
@@ -753,6 +886,7 @@ export class Stage {
   remove(o: T.Object3D) {
     this.scene.remove(o)
     this.cars.delete(o as CarModel)
+    this.alight.delete(o as CarModel)
     o.traverse((m) => {
       if (m instanceof T.SkinnedMesh) m.skeleton.dispose()
       if (m instanceof T.Mesh && ![this.sheepGeometry, this.bombGeometry, this.legGeometry, this.bladesGeometry, ...this.gear.values()].includes(m.geometry) && !isShared(m.geometry) && !isCarPart(m.geometry)) m.geometry.dispose()
@@ -888,9 +1022,12 @@ export class Stage {
     this.glow.value = 1.7 - 0.85 * day
     this.night.value = TUNED.windows * (1 - day)
     // The nearest lamps give their light; the rest only glow.
-    const near = [...this.chunks.values()].flatMap((c) => c.lamps).map((p) => ({ p, far: p.distanceToSquared(this.look) })).sort((a, b) => a.far - b.far)
+    const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).map((p) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day }))
+    // (Fires too: theirs is seen by day as well, a little.)
+    const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: at.distanceToSquared(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day) }))
+    const near = [...lamps, ...fires].sort((a, b) => a.far - b.far)
     this.lamps.forEach((l, i) => {
-      l.intensity = near[i] && near[i].far < 700 ? TUNED.lamp * (1 - day) : 0
+      l.intensity = near[i] && near[i].far < 700 ? TUNED.lamp * near[i].k : 0
       l.distance = TUNED.lampReach
       if (near[i]) l.position.copy(near[i].p).addScaledVector(this.toCamera, 0.6)
     })
@@ -899,10 +1036,11 @@ export class Stage {
   /** The cars' lamps, once it is dark. */
   private lightCars(day: number) {
     const dark = T.MathUtils.smoothstep(1 - day, 0.35, 0.8)
-    const near = [...this.cars].sort((a, b) => a.position.distanceToSquared(this.look) - b.position.distanceToSquared(this.look))
+    const near = [...this.cars].filter((c) => c.userData.seen !== 'wreck').sort((a, b) => a.position.distanceToSquared(this.look) - b.position.distanceToSquared(this.look))
     for (const c of near) c.userData.lamps.visible = dark > 0
     this.beams.forEach((l, i) => {
       l.intensity = near[i] ? BEAM * dark : 0
+      Object.assign(l, { distance: BEAM_REACH, angle: BEAM_RAD, penumbra: BEAM_SOFT }).color.set(BEAM_COLOR)
       if (!near[i]) return
       near[i].updateMatrixWorld()
       near[i].localToWorld(l.position.set(0, 1.15, 2.3))
@@ -927,20 +1065,33 @@ export class Stage {
     if (!this.room) {
       this.turnSun(sun)
       this.survey()
-      this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)
+      this.renew()
     }
     // (Nothing hides them in a room.)
     const figure = this.room ? null : this.figure
     this.veil.uniforms.veilLeft.value = TUNED.veil
     this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, figure ? this.groundAt(figure.x, figure.z) : 0)
     for (const m of this.room?.baths ?? []) m.turn(dt, m.place.id === this.bath?.id ? this.bath.bathing : null, this.effects)
-    if (this.room) this.lightRoom(this.room)
-    else this.light(day, sun.height)
-    this.lightCars(this.room ? 1 : day)
+    if (this.room) {
+      this.outside.turn(dt, day, sun, this.sky.now)
+      this.lightRoom(this.room)
+    } else {
+      this.light(day, sun.height)
+      this.lightCars(day)
+    }
     this.entrances.light(this.room ? null : day, this.look)
     const slow = dt * this.pace
     this.effects.move(slow)
     const half = { w: this.camera.right, h: this.camera.top }
+    if (!this.room) {
+      this.choseS -= dt
+      if (this.choseS <= 0) {
+        this.choseS = CHOOSE_EVERY_S
+        this.fires.choose([...[...this.burning.values()].flat(), ...this.alight.values()], this.land?.columns ?? [], this.look)
+        this.sky.ash = this.land?.columns ? struckAt(this.look.x, this.look.z) : 0
+      }
+      this.fires.move(slow, this.sky.now.wind, day)
+    }
     this.sky.move(slow, this.look, half, this.unit, day)
     this.shake = Math.max(0, this.shake - dt * 1.6)
     const s = this.shake * this.shake * 0.5
@@ -995,6 +1146,100 @@ export class Stage {
     this.openTo(room, this.toCamera)
   }
 
+  // ── Before it is seen ──
+
+  /** Has every shader the world is drawn with made, many at once, while the page goes on. Of each there is something in the scene, till `rehearse`. */
+  async compile() {
+    const land = new T.BufferGeometry()
+    for (const [name, size] of [['position', 3], ['normal', 3], ['uv', 2], ['color', 3]] as const) land.setAttribute(name, new T.Float32BufferAttribute(size * 3, size))
+    const tree = new Builder(1)
+    buildCell(tree, cellOf('tree'), 0, 0, 0)
+    const [things, one, hurt] = [this.mesh(tree.geometry()), this.zombie('walker', 0), this.zombie('walker', 0)]
+    things.material = this.thingsMaterial
+    this.redden(hurt, true)
+    const leaves = tree.foliage.geometry()
+    const leafy = leaves && this.leaves.mesh(leaves)
+    // (And a room's window.)
+    const pane = this.outside.mesh([{ x: 0, y: 0, z: 0, out: [0, 1], w: 1, h: 1, open: 1 }])
+    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, pane, ...(leafy ? [leafy] : []))
+    this.effects.all(0, 0, 0)
+    // As they are for their shadows, and as the figure; and by themselves.
+    const body = (m: T.Material) => figureOf(one.userData.mesh.geometry, m).mesh
+    const [apart, alone] = [new T.Group(), new T.Group()]
+    apart.add(new T.Mesh(things.geometry, new T.MeshDepthMaterial()), body(this.bodyShadow), new T.Mesh(things.geometry, this.flat), body(this.flat))
+    if (leafy?.customDepthMaterial) apart.add(new T.Mesh(leafy.geometry, leafy.customDepthMaterial))
+    alone.add(new T.Mesh(things.geometry, this.material), body(this.bodyMaterial))
+    // (A shader is of what it draws to, too: a picture of a thing, the world's own, then the screen.)
+    const target = pictureTarget(1, 1)
+    this.gl.setRenderTarget(target)
+    const all = [this.gl.compileAsync(pictureScene(alone), this.camera)]
+    this.scene.add(this.samples)
+    this.gl.setRenderTarget(this.target)
+    all.push(this.gl.compileAsync(this.scene, this.camera), this.gl.compileAsync(apart, this.camera, this.scene))
+    this.gl.setRenderTarget(null)
+    all.push(this.gl.compileAsync(this.quad, this.quadCamera))
+    await Promise.all(all)
+    target.dispose()
+  }
+  /** How much of what `compile` asked for is made (0 to 1). */
+  get compiled() {
+    const all = this.gl.info.programs ?? []
+    return all.length ? all.filter((p) => (p as unknown as { isReady: () => boolean }).isReady()).length / all.length : 0
+  }
+  /** Has what comes and goes in the world made, one with each step: every zombie, car and thing there is. */
+  *models() {
+    const put = (...all: T.BufferGeometry[]) => void this.samples.add(...all.map((g) => this.mesh(g)))
+    for (const kind of ZOMBIE_KINDS)
+      for (let look = 0; look < LOOKS; look++) yield put(zombieGeometry(kind, look))
+    for (let look = 0; look < BODIES * LOADS; look++) {
+      const { body, lamps, brakes } = carParts(look)
+      yield put(body, lamps, brakes)
+    }
+    for (const kind of [...GEAR_KINDS, 'coins'] as const) yield put(this.gearGeometry(kind))
+  }
+  /** Draws all there is once, in sight or not, every way it is ever drawn, so that the graphics card has it all from then on: with each step those of one kind, and how many steps of all are done by then (0 to 1). */
+  *rehearse() {
+    const { scene } = this
+    this.samples.position.copy(this.look)
+    this.samples.traverse((o) => (o.layers.enable(VEIL_LAYER), o.layers.enable(FIGURE_LAYER)))
+    // (What is drawn with one shader, whichever thing it is of.)
+    const kinds = new Map<string, T.Mesh[]>()
+    scene.traverse((o) => {
+      if (!isDrawable(o)) return
+      const key = [o.material].flat().map((m) => m.uuid).join() + [o.type, !!o.customDepthMaterial, o.castShadow, Object.keys(o.geometry.attributes)].join()
+      kinds.set(key, [...(kinds.get(key) ?? []), o])
+    })
+    let done = 0
+    for (const some of kinds.values()) {
+      this.drawOnly(new Set(some))
+      yield ++done / (kinds.size + 1)
+    }
+    this.gl.setRenderTarget(null)
+    this.gl.render(this.quad, this.quadCamera)
+    this.effects.clear()
+    scene.remove(this.samples)
+    this.samples.traverse((o) => o instanceof T.SkinnedMesh && o.skeleton.dispose())
+    this.samples.clear()
+    // (Those by themselves, in a light of their own, too.)
+    this.gearPicture('bat')
+    this.personPicture('', {})
+  }
+  /** These, in sight or not, drawn as they are, through the veil and as the figure; and nothing else. */
+  private drawOnly(some: ReadonlySet<T.Object3D>) {
+    const were: [T.Object3D, boolean, boolean, number][] = []
+    this.scene.traverse((o) => {
+      were.push([o, o.visible, o.frustumCulled, o.layers.mask])
+      o.visible = true
+      o.frustumCulled = false
+      if (isDrawable(o) && !some.has(o)) o.layers.disableAll()
+    })
+    this.gl.shadowMap.autoUpdate = true
+    this.gl.setRenderTarget(this.target)
+    this.gl.render(this.scene, this.camera)
+    this.drawApart(true, [FIGURE_LAYER])
+    for (const [o, isVisible, isCulled, mask] of were) (o.visible = isVisible), (o.frustumCulled = isCulled), (o.layers.mask = mask)
+  }
+
   /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. */
   private reveal() {
     const { isLaid, outline } = this.post.uniforms
@@ -1004,9 +1249,11 @@ export class Stage {
     const isHidden = isThing || (this.veil.isHidden && !!this.figure)
     isLaid.value = isOn ? 1 : 0
     outline.value = isThing ? THING_OUTLINE_PX : isHidden ? TUNED.outlinePx : 0
-    // (The first time for nothing: its shaders are ready when something does.)
-    if (!isOn && !isHidden && this.isRevealReady) return
-    this.isRevealReady = !!this.figure
+    // (Hidden by the very wall whose door it is, the player is outlined with it.)
+    if (isOn || isHidden) this.drawApart(isOn, [...(isThing ? [THING_LAYER] : []), ...(isFigure || (!isThing && this.figure) ? [FIGURE_LAYER] : [])])
+  }
+  /** `outlined`: the layers of what is drawn round: a thing there is something to do with, whoever is the figure. */
+  private drawApart(isOn: boolean, outlined: readonly number[]) {
     const { background } = this.scene
     this.scene.background = null
     this.gl.shadowMap.autoUpdate = false
@@ -1019,11 +1266,10 @@ export class Stage {
       this.isVeil.value = 0
     }
     this.scene.overrideMaterial = this.flat
-    // (Hidden by the very wall whose door it is, the player is outlined with it.)
-    this.camera.layers.set(isThing ? THING_LAYER : FIGURE_LAYER)
-    if (isFigure) this.camera.layers.enable(FIGURE_LAYER)
+    this.camera.layers.disableAll()
+    for (const layer of outlined) this.camera.layers.enable(layer)
     this.gl.setRenderTarget(this.figureTarget)
-    if (isThing || this.figure) this.gl.render(this.scene, this.camera)
+    if (outlined.length) this.gl.render(this.scene, this.camera)
     this.scene.overrideMaterial = null
     this.camera.layers.set(0)
     this.scene.background = background
@@ -1124,11 +1370,8 @@ export class Stage {
   }
   /** `r`: half the height of what is seen; `h` and `w`: the picture's pixels. */
   private pictureOf(mesh: T.Object3D, middle: T.Vector3, r: number, h: number, w = h, view = ITEM_VIEW) {
-    const target = new T.WebGLRenderTarget(w, h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
-    const scene = new T.Scene()
-    const sun = new T.DirectionalLight('#ffe9c4', 3.2)
-    sun.position.copy(FROM_ABOVE)
-    scene.add(mesh, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
+    const target = pictureTarget(w, h)
+    const scene = pictureScene(mesh)
     const camera = new T.OrthographicCamera((-r * w) / h, (r * w) / h, r, -r, 0.1, 20)
     camera.position.copy(middle).addScaledVector(view, 8)
     camera.lookAt(middle)
@@ -1176,6 +1419,7 @@ export class Stage {
     this.veil.caps.geometry.dispose()
     this.veil.caps.material.dispose()
     this.leaves.end()
+    this.fires.end()
     this.landMaterial.map?.dispose()
     this.landMaterial.normalMap?.dispose()
     this.water.material.normalMap?.dispose()

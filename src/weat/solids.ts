@@ -3,6 +3,8 @@
 
 import { CHUNK, CHUNKS, chunkOf, cornerOf } from './grid'
 import type { Land } from './land'
+import type { Stand } from './ruin'
+import { isSpill, lookOfStand } from './ruinModel'
 
 /** From its foot `y` to its `top`, about its middle: `w` and `d`, half of it along its turn (cos, sin) and across; gone with the cell `under` it. */
 export type Solid = { x: number; z: number; y: number; top: number; cos: number; sin: number; w: number; d: number; under: readonly [x: number, y: number, z: number] }
@@ -15,6 +17,13 @@ const TOWER = { x: 487, z: 534.6, side: 3, h: 5, under: [487, 13, 534] } as cons
 
 const solidOf = (x: number, z: number, y: number, w: number, d: number, h: number, turn: number, under: Solid['under']): Solid => ({ x, z, y, top: y + h, cos: Math.cos(turn), sin: Math.sin(turn), w: w / 2, d: d / 2, under })
 const TOWER_FULL = [0, Math.PI / 4].map((turn) => solidOf(TOWER.x, TOWER.z, TOWER.under[1], TOWER.side, TOWER.side, TOWER.h, turn, TOWER.under))
+
+/** What is in the way of something a war has left there (ruin.ts). */
+const solidsOfStand = (s: Stand): Solid[] => {
+  if (isSpill(s.kind)) return []
+  const [sin, cos] = [Math.sin(s.turn), Math.cos(s.turn)]
+  return (lookOfStand(s.kind).solids ?? []).map(([u, v, w, d, h]) => solidOf(s.x + u * cos + v * sin, s.z - u * sin + v * cos, s.y, w, d, h, -s.turn, s.under))
+}
 
 export const isOver = (s: Solid, x: number, z: number) => {
   const [dx, dz] = [x - s.x, z - s.z]
@@ -48,7 +57,8 @@ export function solidsOf(land: Land): Solids {
     all = land.isFine(c)
       ? land.fineOf(c)!.boxes.filter((b) => Math.max(b.w, b.d, b.h) >= LEAST).map((b) => solidOf(x0 + b.x, z0 + b.z, b.y, b.w, b.d, b.h, b.turn, [x0 + b.under[0], b.under[1], z0 + b.under[2]]))
       : []
-    if (c === chunkOf(TOWER.under[0], TOWER.under[2]) && all.length) all.push(...TOWER_FULL)
+    all.push(...(land.standsOf?.(c) ?? []).flatMap(solidsOfStand))
+    if (c === chunkOf(TOWER.under[0], TOWER.under[2]) && land.isFine(c)) all.push(...TOWER_FULL)
     own.set(c, all)
     return all
   }

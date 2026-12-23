@@ -14,6 +14,8 @@ const DROPS_MAX = 3600
 /** How many fall over one square unit, at the hardest. */
 const DROPS_EACH = 1.1
 const FLAKES_EACH = 1.5
+/** The ash that comes down where much has burnt: so much less of it. */
+const ASH_EACH = 0.05
 /** From how high over where it lands a drop is seen, and how fast each falls (units/s). */
 const FROM_Y = 14
 const RAIN_V = 21
@@ -108,6 +110,8 @@ const toward = (a: number, b: number, k: number) => a + (b - a) * k
 
 export class Sky {
   readonly group = new T.Group()
+  /** What of it is out in the open: there is none in a room. (Lightning's light is there all the same, out: with one light fewer every shader would be made again.) */
+  private open = new T.Group()
   /** The weather as it is drawn now, on its way to what it is. */
   readonly now = { cloud: 0, rain: 0, snow: 0, fog: 0, storm: 0, wind: new T.Vector2() }
   /** How much of the ground snow covers; and, by column, how high the land stands: with its trees, and without. */
@@ -115,7 +119,7 @@ export class Sky {
   readonly cover: { value: T.DataTexture }
   /** Lightning's light over everything. */
   private flash = new T.DirectionalLight('#cfdcff', 0)
-  private bolt = new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: new T.Color(3, 3.4, 4), side: T.DoubleSide, depthWrite: false }))
+  private bolt = new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(9, 3)), new T.MeshBasicMaterial({ color: new T.Color(3, 3.4, 4), side: T.DoubleSide, depthWrite: false }))
   private boltS = 0
   private weather: Weather = FAIR
   private tops = new Uint8Array(COVER * COVER * 2)
@@ -123,6 +127,9 @@ export class Sky {
   private rain: T.LineSegments<T.BufferGeometry, T.ShaderMaterial>
   private splashes: T.Points<T.BufferGeometry, T.ShaderMaterial>
   private snow: T.Points<T.BufferGeometry, T.ShaderMaterial>
+  private ashes: T.Points<T.BufferGeometry, T.ShaderMaterial>
+  /** How much ash is in the air (0 to 1). */
+  ash = 0
 
   /** What the picture is of, and how far it has gone since the start: across, and away. */
   private look = new T.Vector3()
@@ -137,11 +144,17 @@ export class Sky {
     this.rain = new T.LineSegments(drops([0, 1]), material(RAIN))
     this.splashes = new T.Points(drops([2, 3]), this.rain.material)
     this.snow = new T.Points(drops([0]), material(SNOW))
-    for (const o of [this.rain, this.splashes, this.snow]) (o.frustumCulled = false), (o.renderOrder = 5), (o.visible = false)
+    this.ashes = new T.Points(this.snow.geometry.clone(), material(SNOW))
+    for (const o of [this.rain, this.splashes, this.snow, this.ashes]) (o.frustumCulled = false), (o.renderOrder = 5), (o.visible = false)
     this.bolt.visible = false
     this.bolt.frustumCulled = false
     this.flash.position.set(-10, 40, 6)
-    this.group.add(this.rain, this.splashes, this.snow, this.bolt, this.flash, this.flash.target)
+    this.open.add(this.rain, this.splashes, this.snow, this.ashes, this.bolt)
+    this.group.add(this.open, this.flash, this.flash.target)
+  }
+  /** Under a roof, in a room, none of it is seen. */
+  hide(isHidden: boolean) {
+    this.open.visible = !isHidden
   }
 
   /** The weather from now on; at once, for a page just come. */
@@ -210,9 +223,12 @@ export class Sky {
     this.show(this.rain, this.now.rain, DROPS_EACH * size.x * size.y, 2)
     this.show(this.splashes, this.now.rain, DROPS_EACH * size.x * size.y, 2)
     this.show(this.snow, this.now.snow, FLAKES_EACH * size.x * size.y, 1)
+    // (Rain washes it out of the air.)
+    this.show(this.ashes, this.ash * (1 - Math.min(1, (this.now.rain + this.now.snow) * 3)), ASH_EACH * size.x * size.y, 1)
+    ;(this.ashes.material.uniforms.color.value as T.Vector4).set(0.4 * lit, 0.39 * lit, 0.38 * lit, 0.85)
     ;(this.rain.material.uniforms.color.value as T.Vector4).set(0.55 * lit, 0.68 * lit, 0.8 * lit, 0.55)
     ;(this.snow.material.uniforms.color.value as T.Vector4).set(0.92 * lit, 0.96 * lit, lit, 0.95)
-    this.flash.intensity = this.flash.intensity < 0.05 ? 0 : this.flash.intensity * Math.exp(-dt * FLASH_K)
+    this.flash.intensity = this.flash.intensity < 0.05 || !this.open.visible ? 0 : this.flash.intensity * Math.exp(-dt * FLASH_K)
     this.boltS = Math.max(0, this.boltS - dt)
     this.bolt.visible = this.boltS > 0
   }
@@ -245,7 +261,7 @@ export class Sky {
   }
 
   end() {
-    for (const o of [this.rain, this.splashes, this.snow, this.bolt]) o.geometry.dispose(), (o.material as T.Material).dispose()
+    for (const o of [this.rain, this.splashes, this.snow, this.ashes, this.bolt]) o.geometry.dispose(), (o.material as T.Material).dispose()
     this.cover.value.dispose()
   }
 }

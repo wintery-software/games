@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { HEALTH_MAX, type Rules } from '@/weat/day'
 import { type Effects, give, isLame, restOf } from '@/weat/effectKinds'
 import { type Kept, World } from '@/weat/game'
-import { addTo, GEAR, gearOf, HEAVY_KG, isSpoiled, move, newPack, newStack, paceWith, type Pack, PACK_SLOTS, swingCost, weaponAt } from '@/weat/gear'
+import { addTo, GEAR, gearOf, HEAVY_KG, isSpoiled, move, newPack, newStack, paceWith, type Pack, PACK_SLOTS, swingCost, takesOf, weaponAt } from '@/weat/gear'
 import { chunkOf, HEIGHT } from '@/weat/grid'
 import { cellOf } from '@/weat/kinds'
 import type { FromWorld, News } from '@/weat/net'
@@ -42,6 +42,52 @@ function put(w: World, x: number, z: number) {
 const zombieAt = (w: World, kind: (typeof ZOMBIE_KINDS)[number], x: number, z: number) => w.horde.add(kind, x, w.grid.floorUnder(x, z, HEIGHT), z)
 /** Open, level ground of the village. */
 const [X, Z] = [47.5, 47.5]
+
+describe('one whose page is still loading', () => {
+  const beside = (w: World, x: number, isComing: boolean) => Object.assign(w.join('b', '乙', null, isComing), { x, z: Z, y: w.grid.floorUnder(x, Z, HEIGHT) })
+  test('is met by no one while it does; and by all, a while after it has', () => {
+    const w = make(undefined, LOCKED)
+    const p = beside(w, X, true)
+    zombieAt(w, 'runner', X + 3, Z)
+    const loading = run(w, 20)
+    expect(p.health).toBe(HEALTH_MAX)
+    expect(has(loading.news, 'came')).toBe(false)
+    w.blast(X, p.y, Z + 1, 3, null, { what: 'bomb', by: null })
+    expect(p.health).toBe(HEALTH_MAX)
+    w.horde.all.clear()
+    w.hear('b', { t: 'here' })
+    zombieAt(w, 'runner', X + 3, Z)
+    expect(has(run(w, 4).news, 'came')).toBe(true)
+    expect(p.health).toBe(HEALTH_MAX)
+    run(w, 12)
+    expect(p.health).toBeLessThan(HEALTH_MAX)
+  })
+  test('has so long for it and no longer, and one who has been here before is let be no more once it has', () => {
+    const met = (until: (w: World) => void) => {
+      const w = make(undefined, LOCKED)
+      const kept = structuredClone(w.playerKept(beside(w, X, false)))
+      w.leave('b')
+      const p = Object.assign(w.join('b', '乙', kept, true), { x: X, z: Z, y: w.grid.floorUnder(X, Z, HEIGHT) })
+      until(w)
+      w.horde.all.clear()
+      zombieAt(w, 'runner', X + 3, Z)
+      run(w, 4)
+      return p.health < HEALTH_MAX
+    }
+    expect(met((w) => run(w, 30))).toBe(false)
+    expect(met((w) => run(w, 41))).toBe(true)
+    expect(met((w) => w.hear('b', { t: 'here' }))).toBe(true)
+  })
+  test('is not among the others until then, nor taken for one who is here', () => {
+    const w = make()
+    const a = put(w, X, Z)
+    beside(w, X + 2, true)
+    expect(w.hello(a).players).toEqual([])
+    // (What a page without the word does is as good as it.)
+    w.hear('b', { t: 'swing', facing: 0 })
+    expect(w.hello(a).players.map((q) => q.id)).toEqual(['b'])
+  })
+})
 
 describe('the land is left as it is', () => {
   test('what was built and broken before is gone, and kept no more', () => {
@@ -287,12 +333,66 @@ describe('what is carried', () => {
     w.hear('a', { t: 'use', slot: 1 })
     expect(p.pack[1]!.n).toBe(2)
     Object.assign(p, { health: 50, effects: { bleeding: 20 } })
+    // (Bleeding on meanwhile does not break it off.)
     w.hear('a', { t: 'use', slot: 1 })
+    run(w, takesOf(GEAR.bandage) - 0.5)
+    expect(p.pack[1]!.n).toBe(2)
+    expect(p.health).toBeLessThan(50)
+    expect(has(run(w, 1).news, 'used')).toBe(true)
     expect(p.pack[1]!.n).toBe(1)
-    expect(p.health).toBe(60)
+    expect(p.health).toBeGreaterThan(55)
     expect(p.effects.bleeding).toBeUndefined()
     expect(isSpoiled(newStack('sandwich', NOON), NOON + 5 * 3_600_000)).toBe(true)
     expect(isSpoiled(newStack('cannedBeans', NOON), NOON + 365 * 86_400_000)).toBe(false)
+  })
+  test('eating takes its time, each thing its own, and is seen by all', () => {
+    const w = make()
+    const p = put(w, X, Z)
+    p.pack[1] = newStack('energyBar', NOON, 2)
+    p.pack[2] = newStack('cannedBeans', NOON)
+    p.health = 50
+    expect(takesOf(GEAR.cannedBeans)).toBeGreaterThan(takesOf(GEAR.energyBar))
+    w.hear('a', { t: 'use', slot: 1 })
+    const { news } = run(w, 1)
+    expect(news).toContainEqual({ t: 'uses', id: 'a', kind: 'energyBar', slot: 1, s: takesOf(GEAR.energyBar), goneS: 0 })
+    expect(w.hello(p).uses).toEqual([{ t: 'uses', id: 'a', kind: 'energyBar', slot: 1, s: takesOf(GEAR.energyBar), goneS: 1 }])
+    // No running with one's mouth full; and to ask again is not to begin again.
+    w.hear('a', { t: 'me', x: p.x, y: p.y, z: p.z, facing: 0, isMoving: true, isRunning: true })
+    expect(p.isRunning).toBe(false)
+    w.hear('a', { t: 'use', slot: 1 })
+    expect(run(w, takesOf(GEAR.energyBar)).news).toContainEqual({ t: 'used', id: 'a', isDone: true })
+    expect([p.pack[1]!.n, p.health]).toEqual([1, 54])
+    expect(w.hello(p).uses).toEqual([])
+    // One thing at a time: the second takes the first's place.
+    w.hear('a', { t: 'use', slot: 1 })
+    run(w, 1)
+    w.hear('a', { t: 'use', slot: 2 })
+    run(w, takesOf(GEAR.cannedBeans) + 0.2)
+    expect([p.pack[1]!.n, p.pack[2]]).toEqual([1, null])
+  })
+  test('eating is broken off by a blow, a swing, another thing in hand or its being gone, and nothing is used up', () => {
+    const breaks: [string, (w: World) => void][] = [
+      ['a blow', (w) => zombieAt(w, 'walker', X, Z + 0.8)],
+      ['a swing', (w) => w.hear('a', { t: 'swing', facing: 0 })],
+      ['another in hand', (w) => w.hear('a', { t: 'hand', slot: 3 })],
+      ['asked to', (w) => w.hear('a', { t: 'useStop' })],
+      ['moved', (w) => w.hear('a', { t: 'move', from: 1, to: 5 })],
+      ['thrown away', (w) => w.hear('a', { t: 'discard', slot: 1 })],
+    ]
+    for (const [what, act] of breaks) {
+      const w = make(undefined, what === 'a blow' ? LOCKED : undefined)
+      const p = put(w, X, Z)
+      Object.assign(p.stamina, { left: 5 })
+      p.pack[1] = newStack('cannedBeans', NOON)
+      w.hear('a', { t: 'use', slot: 1 })
+      run(w, 0.5)
+      act(w)
+      const { news } = run(w, takesOf(GEAR.cannedBeans) + 1)
+      expect(news, what).toContainEqual({ t: 'used', id: 'a', isDone: false })
+      expect(news, what).not.toContainEqual({ t: 'used', id: 'a', isDone: true })
+      expect(p.effects.fed, what).toBeUndefined()
+      if (what !== 'thrown away') expect(p.pack.some((s) => s?.kind === 'cannedBeans'), what).toBe(true)
+    }
   })
   test('a heavy load slows one', () => {
     expect(paceWith(1)).toBe(1)

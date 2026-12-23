@@ -5,10 +5,12 @@ import * as T from 'three'
 
 import type { Item } from './hotbar'
 import { cellOf, facingOf, growthOf, headingOf, isMaterial, isPart, isTiledSlab, isTree, kindOf, lookOf, shapeOf, treeOf, type Material, type Part } from './kinds'
-import { sizeOf } from './cars'
+import { BODIES, sizeOf } from './cars'
 import { Foliage, rollOf, type Root, type Spray } from './foliage'
 import { hash } from './land'
 import { buildPlane } from './planeModel'
+import { harmAt } from './ruin'
+import { wreck } from './wreckModel'
 
 const TAU = Math.PI * 2
 
@@ -55,6 +57,9 @@ const size = new T.Vector3()
 const v = new T.Vector3()
 const turned = new T.Vector3()
 
+/** A window's pane, that shows what is outside (outside.ts): the middle of its foot, the way it faces into the room (x, z), how large it is, and how much of it is open to the light (0 to 1). */
+export type Pane = { x: number; y: number; z: number; out: readonly [x: number, z: number]; w: number; h: number; open: number }
+
 /** Gathers small shapes into one mesh. */
 export class Builder {
   private at: number[] = []
@@ -66,6 +71,7 @@ export class Builder {
   private seed: number
   /** The leaves of what is built, that are drawn apart (foliage.ts); and the tree those to come are on. */
   readonly foliage: Foliage
+  readonly panes: Pane[] = []
   private root: Root = { x: 0, y: 0, z: 0, tall: 1, turn: 0 }
   private isTree = false
 
@@ -118,6 +124,13 @@ export class Builder {
   box(w: number, h: number, d: number, c: string, x: number, y: number, z: number, ry = 0, jitter?: number) {
     this.part('box', c, x, y + h / 2, z, w, h, d, 0, ry, 0, 0, jitter)
   }
+  /** A window's pane, standing on `y`, its front to +z. */
+  pane(w: number, h: number, x: number, y: number, z: number, open = 1) {
+    const at = this.stack.at(-1)!
+    v.set(x, y, z).applyMatrix4(at)
+    turned.set(0, 0, 1).transformDirection(at)
+    this.panes.push({ x: v.x, y: v.y, z: v.z, out: [turned.x, turned.z], w, h, open })
+  }
   tube(c: string, x: number, y: number, z: number, r: number, h: number, rx = 0, rz = 0, glow = 0) {
     this.part('tube', c, x, y, z, r, h, r, rx, 0, rz, glow)
   }
@@ -155,6 +168,7 @@ export class Builder {
   /** All of another's shapes, as they stand. */
   add(b: Builder) {
     for (const [mine, theirs] of [[this.at, b.at], [this.normal, b.normal], [this.color, b.color], [this.stem, b.stem]]) for (let i = 0; i < theirs.length; i++) mine.push(theirs[i])
+    this.panes.push(...b.panes)
   }
 
   geometry() {
@@ -506,7 +520,7 @@ const wheat: Make = (b) => {
       b.part('bit', '#e3c56c', x, h, z, 0.07, 0.13, 0.07)
     }
 }
-const CAR_COLOURS = ['#e9eaea', '#26292d', '#8c9298', '#b9bec2', '#4a5058', '#f2f2ef', '#7a2a2c', '#2f4d78'] as const
+export const CAR_COLOURS = ['#e9eaea', '#26292d', '#8c9298', '#b9bec2', '#4a5058', '#f2f2ef', '#7a2a2c', '#2f4d78'] as const
 /** A car, its front to +z, as large as cars.ts says, in one of the looks (kinds.ts lookOf): colours, and a car or a taller one. */
 export const car = (b: Builder, look: number) => {
   const c = CAR_COLOURS[look % 8]
@@ -536,7 +550,8 @@ export function hasModel(cell: number) {
 export function buildCell(b: Builder, cell: number, x: number, y: number, z: number, o: { bare?: boolean } = {}) {
   const kind = kindOf(cell)
   if (!kind || kind === 'carBody' || kind === 'planeBody') return
-  if (kind === 'car') return b.in(x + 0.5, y, z + 0.5, headingOf(cell), () => car(b, lookOf(cell)))
+  // (Of a parked one, the looks past the bodies there are, are the same bodies wrecked: ruin.ts.)
+  if (kind === 'car') return b.in(x + 0.5, y, z + 0.5, headingOf(cell), () => (lookOf(cell) < BODIES ? car(b, lookOf(cell)) : wreck(b, lookOf(cell) % BODIES, harmAt(x, z))))
   if (kind === 'plane') return b.in(x + 0.5, y, z + 0.5, headingOf(cell), () => buildPlane(b, cell))
   if (isTree(kind)) {
     const { h, r } = treeOf(cell)

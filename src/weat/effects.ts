@@ -14,6 +14,7 @@ const WOUND = ['#e5383b', '#b3202a', '#f26b6b']
 /** A zombie's blood is old; and what is in the ones that spit and burst. */
 const GORE = ['#6e1c1a', '#4f1a18', '#7a4a3a']
 const BILE = ['#a9cf4a', '#7f9f36', '#c9d95a']
+const PANE = ['#a9c3cc', '#7f9aa3', '#dbe8ec']
 /** How long the sweep of a weapon is seen (s). */
 const SWEEP_S = 0.2
 const SWEEPS = 6
@@ -35,13 +36,13 @@ export class Effects {
   private puffs: (Puff | null)[] = Array(PUFFS).fill(null)
   private nextBit = 0
   private nextPuff = 0
-  private lights = Array.from({ length: LIGHTS }, () => new T.PointLight('#ffb060', 0, 14, 1.4))
+  readonly lights = Array.from({ length: LIGHTS }, () => new T.PointLight('#ffb060', 0, 14, 1.4))
   private shells: Shell[] = []
   private shellGeometry = new T.IcosahedronGeometry(0.16, 1)
   private shellMaterial = new T.MeshLambertMaterial({ color: '#2b2f36' })
   private spitGeometry = new T.IcosahedronGeometry(0.13, 0)
   private spitMaterial = new T.MeshLambertMaterial({ color: BILE[0], emissive: BILE[1], emissiveIntensity: 0.5 })
-  private sweeps = Array.from({ length: SWEEPS }, () => ({ mesh: new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: '#f4f8fb', transparent: true, side: T.DoubleSide, depthWrite: false })), age: SWEEP_S }))
+  private sweeps = Array.from({ length: SWEEPS }, () => ({ mesh: new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(9, 3)), new T.MeshBasicMaterial({ color: '#f4f8fb', transparent: true, side: T.DoubleSide, depthWrite: false })), age: SWEEP_S }))
   private traces = Array.from({ length: TRACES }, () => ({ mesh: new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: '#ffe9ae', transparent: true, depthWrite: false })), age: TRACE_S }))
   private nextTrace = 0
   private m = new T.Matrix4()
@@ -112,6 +113,19 @@ export class Effects {
     s.mesh.geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(at, 3))
     s.mesh.position.set(x, y, z)
   }
+  /** Steel struck: sparks, more of them for a harder blow. */
+  sparks(x: number, y: number, z: number, damage: number) {
+    for (let i = 0; i < 4 + damage * 0.12; i++) this.puff(true, x, y, z, 4.5, 0.035 + Math.random() * 0.03, 0.12 + Math.random() * 0.2)
+  }
+  /** A window broken: it falls out in bits. */
+  shatter(x: number, y: number, z: number) {
+    for (let i = 0; i < 26; i++) this.chip(PANE[i % 3], x + (Math.random() - 0.5) * 0.7, y + (Math.random() - 0.5) * 0.3, z + (Math.random() - 0.5) * 0.7, 1.5, y - 1)
+  }
+  /** Smoke from under a hood: thicker and darker, `k` (0 to 1). */
+  fume(x: number, y: number, z: number, k: number) {
+    const g = 0.42 - 0.34 * k
+    this.puff(false, x + (Math.random() - 0.5) * 0.5, y, z + (Math.random() - 0.5) * 0.5, 0.5, 0.14 + 0.16 * k + Math.random() * 0.1, 1 + Math.random() * 0.8, `#${this.color.setRGB(g, g, g).getHexString()}`)
+  }
   /** A gun fired: fire at its muzzle, with its light, and a streak to where each pellet ends, and dust there. */
   shot(from: [number, number, number], ends: [number, number, number][]) {
     const a = new T.Vector3(...from)
@@ -142,6 +156,13 @@ export class Effects {
       const r = 0.55 + Math.random() * 0.25
       this.puff(false, x + Math.cos(a) * r, y + 0.03, z + Math.sin(a) * r, 0.5, 0.035 + Math.random() * 0.035, 0.3 + Math.random() * 0.15, '#7d7364')
     }
+  }
+  /** One of all there is that is not there till something happens, at once. */
+  all(x: number, y: number, z: number) {
+    this.sweep(x, y, z, 0, 1, 1)
+    this.shot([x, y, z], [[x, y, z + 1]])
+    this.spit([x, y, z], [x, y, z], 1)
+    this.shell([x, y, z], [x, y, z], 1)
   }
   /** Nothing flies any more: it is somewhere else that is looked at. */
   clear() {

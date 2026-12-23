@@ -6,6 +6,8 @@ import { readFine, tonesFrom, type FineSquare, type Tone, type Trims } from './f
 import { chunkOf, CHUNKS, inChunk, unpackChunk } from './grid'
 import type { EXAMPLES } from './script'
 import FILE from './land.json'
+import type { Fire, Grime, Stand } from './ruin'
+import type { Scar } from './scar'
 import { parkPlanes } from './parkPlanes'
 
 /** Where the land's file is. Its name is of what is in it: another land has another. */
@@ -35,6 +37,13 @@ export type Land = {
   /** How far what stands in a square is drawn out over its edges (m): a plane's wings (planes.ts). */
   wideOf?: (c: number) => number
   linesOf: (c: number) => Line[]
+  /** What a war has left on it (ruin.ts): the pits of its shells, what stands and lies about, what burns in a square; and what burns so that it is seen from far. */
+  pitsOf?: (c: number) => Scar | null
+  /** The dirt and the soot on its ground. */
+  grimeOf?: (c: number) => Grime
+  standsOf?: (c: number) => Stand[]
+  firesOf?: (c: number) => Fire[]
+  columns?: Fire[]
   /** What of a square is drawn finer than its cells (fine.ts), and in which tones; whether anything is. */
   fineOf: (c: number) => FineSquare | null
   isFine: (c: number) => boolean
@@ -112,6 +121,13 @@ const unzipped = async (answer: Response) => {
 }
 /** The land out of what its address answered, with the planes that stand on it. */
 export const landFrom = async (answer: Response): Promise<Land> => parkPlanes(readLand(await unzipped(answer)))
+/** An answer as it comes, `hears` told how much of it has (0 to 1). */
+export function counted(answer: Response, hears: (share: number) => void) {
+  const all = Number(answer.headers.get('Content-Length'))
+  if (!answer.ok || !answer.body || !all) return answer
+  let n = 0
+  return new Response(answer.body.pipeThrough(new TransformStream<Uint8Array<ArrayBuffer>, Uint8Array<ArrayBuffer>>({ transform: (part, to) => (hears(Math.min(1, (n += part.length) / all)), to.enqueue(part)) })))
+}
 /** Only the squares of one, of whatever make it is. */
 export async function squaresFrom(answer: Response): Promise<Land['chunk']> {
   const cells = openLand(await unzipped(answer)).part()
