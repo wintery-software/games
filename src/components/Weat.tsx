@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUpDoubleIcon, Backpack01Icon, BarrelIcon, BookOpen01Icon, Car01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, Backpack01Icon, BookOpen01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -32,12 +32,14 @@ import { Lessons } from '@/components/WeatLessons'
 import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
+import { Fell } from '@/components/WeatFell'
+import { Key } from '@/components/WeatKey'
 import { WeatTip } from '@/components/WeatTip'
 import { Coins } from '@/components/WeatCoins'
 import { Details, FreePoints, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
-import { PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
+import { HandBar, PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { MateDialog, PlayerDialog } from '@/components/WeatPlayer'
 import { Online, TeamPlates } from '@/components/WeatTeam'
@@ -51,7 +53,7 @@ import type { DevConfig } from '@/shared/tunable'
 import { refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
-import { namePartsOf } from '@/weat/gear'
+import { gunAt, namePartsOf } from '@/weat/gear'
 import { healthMost } from '@/weat/stats'
 import { QUALITY_COLORS } from '@/weat/quality'
 import { FIRST_AREA } from '@/weat/grid'
@@ -59,12 +61,13 @@ import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own } from '@/weat/net'
 import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
-import { causeText, type Fallen, NOT_PLAYED, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
+import { type Fallen, NOT_PLAYED, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
-import { BAR, FIGURE, GROUND, LABEL, MARK } from '@/weat/style'
+import { BAR, GROUND, LABEL, MARK } from '@/weat/style'
+import { shadowsOf } from '@/weat/stage'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
 import { weatTuning } from '@/weat/tuning'
@@ -73,6 +76,8 @@ import { weatTuning } from '@/weat/tuning'
 // itself uses what is in hand, one of the hotbar's nine; the stick, or the keyboard, walks.
 
 const PAD: PadLayout = { stick: { ...STICK_DEFAULTS, ways: 8, runPx: 48 }, buttons: RULES.isBuildable ? ['jump'] : ['attack', 'jump'], buttonLayout: 'row', leastHoldMs: LEAST_HOLD_MS }
+/** With a gun in hand. */
+const GUN_PAD: PadLayout = { ...PAD, buttons: ['fire', 'jump', 'reload'] }
 /** At the wheel of a car. */
 const DRIVING_PAD: PadLayout = { ...PAD, buttons: ['brake', 'getOut'] }
 /** Where a thumb calls the stick up: shares of the screen, from its lower left. */
@@ -101,8 +106,9 @@ const WHEEL_PX_MAX = 120
 /** Two fingers on a trackpad, told as a wheel with Ctrl, turn it so much less. */
 const PINCH_TIMES = 6
 
-/** The dev panel, in a button's shape, as it is one when shut, clear of the small map: at the left; on a phone held upright, under it and what is under it. */
-const DEV_AT = '!rounded-2xl [--dev-top:calc(var(--bar)+12px)] left-2 max-sm:[--dev-top:calc(var(--bar)+196px)] landscape-phone:[--dev-top:8px] landscape-phone:left-[calc(var(--side)+8px)] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
+/** The dev panel, a small button when shut: at the right, under the small map and what is under it, clear of what lies at the left. Open and held sideways it takes the screen's height. */
+const DEV_AT =
+  '[--dev-top:calc(var(--bar)+244px)] right-[max(4vw,20px,env(safe-area-inset-right))] max-sm:[--dev-top:calc(var(--bar)+196px)] landscape-phone:[--dev-top:calc(max(8px,env(safe-area-inset-top))+134px)] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:data-open:[--dev-top:8px] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
 
 /** The area played in: the birthplace; another only for a test (`?area=`). */
 const areaOf = () => new URLSearchParams(location.search).get('area') ?? FIRST_AREA
@@ -302,11 +308,12 @@ function Game() {
 
   useReconnecting(!shown.isUp)
   useEffect(() => {
-    if (shown.held) notify('按跳跃挣脱', 4000)
+    if (shown.held) notify(isTouched ? '点按跳跃按钮挣脱' : <>按 <Key>空格</Key> 挣脱</>, 4000)
   }, [shown.held])
   useEffect(() => {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump }, RULES.isBuildable && { hand })
   }, [play, hand, settings.autoJump])
+  useEffect(() => play?.stage.setPicture(settings.sharpness, shadowsOf(settings.shadows)), [play, settings.sharpness, settings.shadows])
   useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
   useEffect(() => {
     play?.setCovered(isCovered)
@@ -381,7 +388,8 @@ function Game() {
   const onHold = useCallback<PadHold>(
     (action, isDown) => {
       if (action === 'jump') return isDown ? play?.jump() : undefined
-      if (action === 'attack') return play?.setAttack(isDown)
+      if (action === 'attack' || action === 'fire') return play?.setAttack(isDown)
+      if (action === 'reload') return isDown ? play?.reload() : undefined
       if (action === 'brake') return play?.setBrake(isDown)
       if (action === 'getOut') return isDown ? play?.getOut() : undefined
       if (action === 'run') return play?.setRun(isDown)
@@ -418,7 +426,7 @@ function Game() {
       ro.disconnect()
     }
   }, [sideways, isNarrow, shown.isReady])
-  const pad = usePad(shown.drives ? DRIVING_PAD : PAD, onHold, zone)
+  const pad = usePad(shown.drives ? DRIVING_PAD : gunAt(shown.own.pack, shown.own.hand) ? GUN_PAD : PAD, onHold, zone)
 
   // The world under a finger or the mouse.
   const pointOf = (e: React.PointerEvent) => {
@@ -486,15 +494,19 @@ function Game() {
     </GlassButton>
   )
   const panelProps: PanelProps | null = near && play && { fixture: near, own: shown.own, play, shows: shown.shows[near.id], ask: (what) => play.askThing(near.id, what), onClose: () => setUsing(null), pictureOf: gearPictureOf }
-  const coins = (className = 'relative') =>
+  const coins = () =>
     !RULES.isBuildable && (
       <Tip side="top" content={<Details name="金币" value={shown.own.coins} />}>
-        <div className={cn('flex items-center before:absolute before:inset-x-0 before:-inset-y-1.5', LABEL, className)}>
+        <div className={cn('flex items-center before:absolute before:inset-x-0 before:-inset-y-1.5', LABEL, 'relative')}>
           <Coins n={shown.own.coins} />
         </div>
       </Tip>
     )
-  /** The hotbar at the foot; held sideways, in two columns, the bag its last cell. */
+  const packBar = (className: string, isColumn: boolean) => {
+    const props = { own: shown.own, using: shown.using, isNumbered: !pad.isShown, pictureOf: gearPictureOf, onTake: (i: number) => (i === at ? play?.pressHand() : setAt(i)) }
+    return isColumn ? <HandBar {...props} end={bagCell} /> : <PackBar {...props} className={className} tipSide="top" />
+  }
+  /** The meters and what is in hand, at the foot; held sideways, one under the other in a column, only what is in hand and the bag at once. */
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isColumn && 'w-26')}>
@@ -515,14 +527,14 @@ function Game() {
             <div className={cn(FILL, 'bg-amber-400 group-data-tired:bg-amber-400/45')} />
             <div className={WORN} />
           </Meter>
-          {!isColumn && coins()}
+          {coins()}
         </div>
         {shown.drives && (
           <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
-            <Meter label="车况" icon={Car01Icon} className="text-slate-200" share={shown.drives.health} tipSide={isColumn ? 'left' : 'top'} details={<Details name="车况" facts={[['当前', percentOf(shown.drives.health)]]} />}>
+            <Meter label="车况" share={shown.drives.health} tipSide={isColumn ? 'left' : 'top'} details={<Details name="车况" facts={[['当前', percentOf(shown.drives.health)]]} />}>
               <div className={cn(FILL, 'bg-slate-300 transition-[width] duration-150 ease-out')} />
             </Meter>
-            <Meter label="油量" icon={BarrelIcon} className="text-sky-300" share={shown.drives.fuel} tipSide={isColumn ? 'left' : 'top'} details={<Details name="油量" facts={[['当前', percentOf(shown.drives.fuel)]]} />}>
+            <Meter label="油量" share={shown.drives.fuel} tipSide={isColumn ? 'left' : 'top'} details={<Details name="油量" facts={[['当前', percentOf(shown.drives.fuel)]]} />}>
               <div className={cn(FILL, 'bg-sky-400 transition-[width] duration-500 ease-out')} />
             </Meter>
           </div>
@@ -530,8 +542,7 @@ function Game() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
-          // (At the wheel, held sideways, there is no room for more than the bag: the car's own are there, and nothing in hand is used.)
-          <PackBar {...{ own: shown.own, using: shown.using, pictureOf: gearPictureOf }} {...(isColumn && shown.drives ? { places: 0, className: 'w-13 grid-cols-1 self-end' } : { className })} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
+          packBar(className, isColumn)
         )}
       </div>
     )
@@ -550,7 +561,8 @@ function Game() {
       }}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       topLeft={{ upright: null, sideways: <div inert={isAway} className={cn(HIDING, 'mt-2')}>{chatButton}</div> }}
-      topRight={{ upright: codexButton, sideways: codexButton }}
+      // (Held sideways it is in the pack: the columns are for what a fight takes.)
+      topRight={{ upright: codexButton, sideways: null }}
       bottomLeft={{ upright: pad.bottomLeft ? <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> : !isNarrow && chatButton, sideways: null }}
       bottom={{
         upright: (
@@ -591,8 +603,8 @@ function Game() {
             {pad.bottomRight?.upright}
           </div>
         ),
-        // (Side by side, as wide as the hotbar over them: the column has no room for one over the other.)
-        sideways: pad.bottomRight && <div className="[&>div]:flex-row-reverse [&>div]:gap-2">{pad.bottomRight.sideways}</div>,
+        // (Two side by side, as wide as what is over them, a third over the first.)
+        sideways: pad.bottomRight && <div className="w-26 [&>div]:flex-row-reverse [&>div]:flex-wrap-reverse [&>div]:gap-2">{pad.bottomRight.sideways}</div>,
       }}
       footAlign={isNarrow ? 'under' : 'end'}
       isFootHidden={isAway}
@@ -642,9 +654,7 @@ function Game() {
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (
         <AtThing key={near!.id} play={play} thing={near!.id}>
-          <div className="absolute left-[max(48px,calc(var(--name,0px)+12px))] w-max -translate-y-1/2">
-            <panel.View {...panelProps} />
-          </div>
+          <panel.View {...panelProps} />
         </AtThing>
       )}
       {pad.sidewaysStick && sideways && (
@@ -688,8 +698,6 @@ function Game() {
       {sideways && shown.isReady && !isAway && (
         <EffectIcons own={shown.own} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
       )}
-      {/* (Held sideways the column is full: at the foot beside it. Else after the meters.) */}
-      {sideways && shown.isReady && !isAway && coins('fixed right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] bottom-[max(8px,env(safe-area-inset-bottom))] z-10')}
       {/* In the corner at the lower left: beside the hotbar where there is room, else over it, and over the stick. Written with the screen's own keyboard, at the top, clear of it. */}
       {play && shown.isReady && (
         <Chat
@@ -709,7 +717,7 @@ function Game() {
       </GlassDialog>
 
       <GlassDialog open={isBagOpen && !RULES.isBuildable} onOpenChange={setIsBagOpen}>
-        {play && <PackDialog {...{ play, own: shown.own, using: shown.using, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} onPlayer={() => (setIsBagOpen(false), setIsPlayerOpen(true))} />}
+        {play && <PackDialog {...{ play, own: shown.own, using: shown.using, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} onPlayer={() => (setIsBagOpen(false), setIsPlayerOpen(true))} onCodex={sideways ? () => (setIsBagOpen(false), setIsCodexOpen(true)) : undefined} />}
       </GlassDialog>
       <GlassDialog open={isPlayerOpen} onOpenChange={setIsPlayerOpen}>
         {play && <PlayerDialog {...{ play, own: shown.own, stamina: staminaNow, pictureOf: gearPictureOf }} onPack={() => (setIsPlayerOpen(false), setIsBagOpen(true))} />}
@@ -779,15 +787,15 @@ const FILL = 'absolute inset-y-0 left-0 w-(--left)'
 const WORN =
   'absolute inset-y-0 right-0 w-(--worn,0%) bg-neutral-800 bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--color-amber-400)_3px_4.5px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
 
-/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill. One that changes with every picture is written to by `barRef`. `details`: its tip. */
-function Meter({ label, icon, iconRef, barRef, className, share = 1, details, tipSide, children }: { label: string; icon: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className: string; share?: number; details: ReactNode; tipSide: 'top' | 'left'; children: ReactNode }) {
+/** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon`: what tells which it is, else its name does. One that changes with every picture is written to by `barRef`. `details`: its tip. */
+function Meter({ label, icon, iconRef, barRef, className, share = 1, details, tipSide, children }: { label: string; icon?: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className?: string; share?: number; details: ReactNode; tipSide: 'top' | 'left'; children: ReactNode }) {
   const percent = Math.max(0, Math.min(1, share)) * 100
   return (
     <Tip side={tipSide} content={details}>
       {/* (Taller to a finger than it looks.) */}
       <div className={cn('relative flex flex-1 items-center gap-1.5 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND, className)}>
-        <span ref={iconRef}>
-          <HugeiconsIcon icon={icon} className="size-3.5 [&_path]:fill-current" />
+        <span ref={iconRef} className="text-[13px] leading-[14px] font-medium">
+          {icon ? <HugeiconsIcon icon={icon} className="size-3.5 [&_path]:fill-current" /> : label}
         </span>
         <div ref={barRef} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className={cn(BAR, 'group relative h-2 flex-1')} style={{ '--left': `${percent}%` } as CSSProperties}>
           {children}
@@ -856,54 +864,6 @@ function Thing({ name, note, isOn, isLacked, picture, onPick }: { name: string; 
         {note && <span className="max-w-full truncate text-[12px] font-normal tabular-nums opacity-70">{note}</span>}
       </span>
     </GlassButton>
-  )
-}
-
-const spanText = (s: number) => {
-  const [h, m] = [Math.floor(s / 3600), Math.floor(s / 60) % 60]
-  return h ? `${h} 小时 ${m} 分` : m ? `${m} 分 ${s % 60} 秒` : `${s} 秒`
-}
-/** Its button comes last, and is dead until then (ms): a key or a tap of the fight's is not taken for it. */
-const FELL_DEAD_MS = 1300
-/** Its parts come one after the other, slowly, and go all at once. */
-const COMING = 'transition-opacity duration-1000 ease-out starting:opacity-0'
-/** Words with no ground of their own, over a picture that may be light under them. */
-const EDGED = '[text-shadow:0_0_2px_rgb(0_0_0/0.8),0_1px_10px_rgb(0_0_0/0.8)]'
-
-/** A life ended: how, what it came to, and a word on being human. Once the fall is over, straight over the picture of it, which leaves the room (`closeUp` in play.ts): below the one who fell, or, on a phone held sideways, to their right. */
-function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen: Fallen; isRising: boolean; onRise: () => void }) {
-  const [isReady, setIsReady] = useState(false)
-  useEffect(() => {
-    const t = setTimeout(() => setIsReady(true), FELL_DEAD_MS)
-    return () => clearTimeout(t)
-  }, [])
-  const lived = [['死因', causeText(cause, id)], ['存活', spanText(life.s)]]
-  const rows = [...lived, ...(RULES.isBuildable ? [['挖掘', life.dug], ['放置', life.put], ['击倒', life.felled]] : [['击杀', life.slain], ['获得金币', life.coins]])]
-  return (
-    <section aria-labelledby="weat-fell" className={cn('pointer-events-none fixed inset-0 z-10 transition-opacity duration-300', isRising && 'opacity-0')}>
-      <div className={cn(COMING, 'absolute inset-0 bg-linear-to-b from-black/25 via-black/55 via-45% to-black/75 landscape-phone:bg-linear-to-r')} />
-      <div className={cn(EDGED, 'absolute inset-x-4 top-[44%] flex flex-col items-center gap-5 text-center text-foreground landscape-phone:inset-y-0 landscape-phone:right-[max(16px,env(safe-area-inset-right))] landscape-phone:left-[36%] landscape-phone:justify-center landscape-phone:gap-4')}>
-        <div className={COMING}>
-          <h2 id="weat-fell" role="alert" className="text-[56px] leading-tight font-bold tracking-[0.12em] text-red-500 indent-[0.12em] sm:text-[80px] landscape-phone:text-[56px]">
-            你死了
-          </h2>
-          {!RULES.isBuildable && <WeatTip className="mt-1" />}
-        </div>
-        <dl className={cn(COMING, 'flex justify-center gap-x-10 gap-y-3 delay-500 max-sm:grid max-sm:grid-cols-2')}>
-          {rows.map(([what, n]) => (
-            <div key={what}>
-              <dt className="text-[13px] leading-4 text-foreground/80">{what}</dt>
-              <dd className={FIGURE}>{n}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className={cn(COMING, 'mt-2 delay-1000 [text-shadow:none] landscape-phone:mt-0')}>
-          <GlassButton size="lg" material="tinted" className={cn('w-44', ACCENT, isReady && !isRising && 'pointer-events-auto')} disabled={!isReady || isRising} onClick={onRise}>
-            重生
-          </GlassButton>
-        </div>
-      </div>
-    </section>
   )
 }
 

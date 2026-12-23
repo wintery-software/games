@@ -26,8 +26,8 @@ import {
 } from '@hugeicons/core-free-icons'
 
 import type { Forms } from '@/components/GameBase'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem } from '@/components/kit'
-import { SettingsRow } from '@/components/SettingsRows'
+import { GlassButton, GlassCard, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem } from '@/components/kit'
+import { SettingsChoice } from '@/components/SettingsRows'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
 import { type ButtonAction, type PadHold, type PadLayout, type PadClock, type PadStyle, type Stick, type Way, isRunAt, PAD_STYLES, pacedHold, WAYS, waysOf } from '@/shared/pad'
@@ -45,7 +45,7 @@ export const PAD_BUTTONS: Record<ButtonAction, { label: string; icon: IconSvgEle
   guard: { label: '防御', icon: Shield01Icon },
   special: { label: '特殊武器', icon: Rocket02Icon },
   swap: { label: '切换武器', icon: ExchangeIcon },
-  reload: { label: '换弹', icon: ReloadIcon },
+  reload: { label: '装填', icon: ReloadIcon },
   interact: { label: '互动', icon: HandPointingRight01Icon },
   restart: { label: '重新开始', icon: RepeatIcon },
   jump: { label: '跳', icon: ArrowUpDoubleIcon },
@@ -188,15 +188,7 @@ const STYLE_NAMES: Record<PadStyle, string> = { stick: '摇杆', arrows: '方向
 export function PadSetting() {
   const [settings, change] = useSettings()
   return (
-    <SettingsRow name="方向">
-      <GlassButtonGroup aria-label="方向">
-        {PAD_STYLES.map((style) => (
-          <GlassButtonGroupItem key={style} aria-pressed={style === settings.pad} className={`px-4 ${style === settings.pad ? PRESSED : ''}`} onClick={() => change({ pad: style })}>
-            {STYLE_NAMES[style]}
-          </GlassButtonGroupItem>
-        ))}
-      </GlassButtonGroup>
-    </SettingsRow>
+    <SettingsChoice name="方向" options={PAD_STYLES.map((key) => ({ key, name: STYLE_NAMES[key] }))} value={settings.pad} onChange={(pad) => change({ pad })} />
   )
 }
 

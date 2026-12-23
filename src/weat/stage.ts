@@ -8,6 +8,7 @@
 
 import * as T from 'three'
 
+import type { Shadows, Sharpness } from '@/shared/settings'
 import { carParts, harmedParts, isCarPart, seenHarm } from './carModel'
 import type { CarHarm } from './carHarm'
 import { BODIES, LOADS, type ParkedCar } from './cars'
@@ -66,6 +67,12 @@ export const ZOOM_MAX = 2
 /** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
 const ZOOM_K = 13
 const ZOOM_REST_S = 0.18
+/** How much larger a small pixel is than it is at first (the screen's pixels), as sharp as the player has chosen; and how wide the shadow map is (texels; with no shadows, as small as it goes). */
+const SQUARE_MORE: Record<Sharpness, number> = { low: 1, medium: 0, high: -1 }
+const SHADOW_MAP: Record<Shadows, number> = { off: 16, low: 2048, high: 4096 }
+/** The shadows as the player has chosen, or, before they have, as suits the device. */
+export const shadowsOf = (chosen: Shadows | null) => chosen ?? (matchMedia('(pointer: coarse)').matches ? 'low' : 'high')
+
 /** The shadow map's reach goes by steps (units), so the shadows' edges keep still as the picture zooms. */
 const SHADOW_STEP = 8
 const SHADOW_R_MAX = 112
@@ -319,6 +326,9 @@ export class Stage {
   /** The canvas's size on the page, a small pixel's in the screen's, and small pixels to a unit. */
   private css = { w: 1, h: 1 }
   private scale = 2
+  private sharpness: Sharpness = 'medium'
+  /** 0 with no shadows, or 1. (The sun goes on casting them: without, every material would be made anew.) */
+  private shadowed = 1
   private dpr = 1
   private unit = 22
   /** The zoom now, the one it is on its way to, and since when that has not changed (s). */
@@ -374,7 +384,7 @@ export class Stage {
     const isCoarse = matchMedia('(pointer: coarse)').matches
     this.entrances = new Entrances(isCoarse)
     this.fires = new Fires(isCoarse)
-    this.sun.shadow.mapSize.setScalar(isCoarse ? 2048 : 4096)
+    this.sun.shadow.mapSize.setScalar(SHADOW_MAP[shadowsOf(null)])
     this.sun.shadow.camera.near = 0
     this.water = new T.Mesh(new T.PlaneGeometry(SIZE, SIZE), new T.MeshPhongMaterial({ color: '#2f86a8', transparent: true, opacity: 0.8, normalMap: waves(), shininess: 60, specular: '#2c464e' }))
     this.water.rotation.x = -Math.PI / 2
@@ -743,7 +753,7 @@ export class Stage {
     this.casts = { x: -FROM_CEILING.x / FROM_CEILING.y, z: -FROM_CEILING.z / FROM_CEILING.y }
     this.sun.color.set(k.sunColor).lerp(new T.Color(DAY_COLOR.sun), open * bright * 0.7)
     this.sun.intensity = k.sun * lit(NO_DAY.sun)
-    this.sun.shadow.intensity = 0.7
+    this.sun.shadow.intensity = 0.7 * this.shadowed
     this.sun.shadow.radius = 1.5
     this.air.color.set(k.airColor).lerp(new T.Color(DAY_COLOR.air), open * bright * 0.7)
     this.air.groundColor.set(k.groundColor)
@@ -1011,7 +1021,7 @@ export class Stage {
   resize(w: number, h: number) {
     this.css = { w: Math.max(1, w), h: Math.max(1, h) }
     this.dpr = devicePixelRatio
-    this.scale = Math.max(2, Math.round(this.dpr))
+    this.scale = Math.max(1, Math.max(2, Math.round(this.dpr)) + SQUARE_MORE[this.sharpness])
     // One small pixel more all round, for the canvas to move by what the camera does not.
     const W = Math.ceil((this.css.w * this.dpr) / this.scale) + 2
     const H = Math.ceil((this.css.h * this.dpr) / this.scale) + 2
@@ -1021,6 +1031,19 @@ export class Stage {
     this.canvas.style.width = `${(W * this.scale) / this.dpr}px`
     this.canvas.style.height = `${(H * this.scale) / this.dpr}px`
     this.fit()
+  }
+  /** How finely it is drawn, as the player has chosen: its squares, and its shadows. */
+  setPicture(sharpness: Sharpness, shadows: Shadows) {
+    if (sharpness !== this.sharpness) {
+      this.sharpness = sharpness
+      this.resize(this.css.w, this.css.h)
+    }
+    this.shadowed = shadows === 'off' ? 0 : 1
+    const { shadow } = this.sun
+    if (shadow.mapSize.x === SHADOW_MAP[shadows]) return
+    shadow.mapSize.setScalar(SHADOW_MAP[shadows])
+    shadow.map?.dispose()
+    shadow.map = null
   }
   /** The zoom to come to, smoothly. */
   setZoom(zoom: number) {
@@ -1101,7 +1124,7 @@ export class Stage {
     const { shadow } = this.sun
     const { fog } = this.sky.now
     const veiled = T.MathUtils.smoothstep(cloud, 0.3, 0.9)
-    shadow.intensity = sunlight ? (1 - 0.85 * veiled) * (1 - 0.6 * Math.max(rain, snow, storm)) * (1 - 0.85 * fog) : 0
+    shadow.intensity = sunlight ? this.shadowed * (1 - 0.85 * veiled) * (1 - 0.6 * Math.max(rain, snow, storm)) * (1 - 0.85 * fog) : 0
     shadow.radius = 1 + ((TUNED.shadowSoft * Math.max(veiled, fog)) / (2 * shadow.camera.right)) * shadow.mapSize.x
     this.sun.intensity *= 1 - dull * (0.42 + 0.18 * day) - 0.16 * Math.max(rain, storm) * day
     this.sun.color.lerp(mix('#9fb0dc', '#e8edf3'), dull * 0.8)

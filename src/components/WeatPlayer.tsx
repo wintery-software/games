@@ -7,7 +7,7 @@ import { GlassButton, GlassDialog, GlassDialogContent, Tip } from '@/components/
 import { Coins } from '@/components/WeatCoins'
 import { Details, type FactRow, rateText as perSecond, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
-import { AffixList, loadText, loadTone, percentText, Picture, type PictureOf, rateText, WornSlots } from '@/components/WeatPack'
+import { AffixList, Load, percentText, Picture, type PictureOf, rateText, WornSlots } from '@/components/WeatPack'
 import { ATTRIBUTE_KINDS, ATTRIBUTES, type AttributeKind, freePoints, type Gains, levelOf, POINTS_MAX, resetCost } from '@/weat/attributes'
 import { HEALTH_MAX } from '@/weat/day'
 import { isLame } from '@/weat/effectKinds'
@@ -99,7 +99,7 @@ function Screen({ of, own, play, stamina, pictureOf }: { of: Sheet | Mate; own?:
         <Rows>
           <Row name="血量" value={`${of.health} / ${health.value}`} facts={[...(health.parts.length ? [['基础', `${HEALTH_MAX}`] as const] : []), ...health.parts.map(([name, by]) => [name, `+${by}`] as const), ...healthFacts(of.effects)]} />
           {stamina && <Row name="体力" value={<StaminaText left={stamina.left} most={stamina.most} />} />}
-          <Row name="负重" value={loadText(of)} tone={loadTone(of)} facts={[['基础', `${LIGHT_KG} kg`], ...load.parts.map(([name, kg]) => [name, `+${kg} kg`] as const)]} />
+          <Row name="负重" value={<Load own={of} />} facts={[['基础', `${LIGHT_KG} kg`], ...load.parts.map(([name, kg]) => [name, `+${kg} kg`] as const)]} />
           <Row
             name="移动速度"
             value={percentText(speed.value)}
