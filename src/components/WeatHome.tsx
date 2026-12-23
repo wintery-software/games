@@ -37,10 +37,10 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
   const isKept = gear?.is === (isWardrobe ? 'clothing' : 'food') && slots.length > 0
   const grid = (title: string, name: 'store' | 'pack', pack: Pack) => (
     <section className="flex min-w-0 flex-col gap-1.5">
-      <h3 className="text-muted-foreground text-[13px] leading-4">{title}</h3>
+      {name === 'pack' && <h3 className="text-muted-foreground text-[13px] leading-4">{title}</h3>}
       <GlassButtonGroup size="lg" aria-label={title} className="grid h-auto w-full shrink-0 grid-cols-9 gap-0 overflow-hidden">
         {pack.map((s, i) => (
-          <Slot key={i} stack={s} i={i} isNumbered={false} isOn={at?.in === name && at.i === i} pictureOf={pictureOf} onPick={() => setAt({ in: name, i })} />
+          <Slot key={i} stack={s} i={i} isNumbered={false} isOn={!!s && at?.in === name && at.i === i} pictureOf={pictureOf} onPick={() => setAt({ in: name, i })} />
         ))}
       </GlassButtonGroup>
     </section>

@@ -23,6 +23,8 @@ const DOOR_NEAR = 0.3
 const COME_IN = 1.5
 /** How near a thing in a room one comes to use it (cells, from its edge). */
 export const USE_R = 1.3
+/** A thing one stands beside counts as so much farther than one whose face one stands before (cells). */
+const BESIDE = 0.7
 
 export type Side = 'north' | 'east' | 'south' | 'west'
 /** The way each side of a room faces: into it. */
@@ -108,14 +110,22 @@ export function isLeaving(plan: RoomPlan, slot: number, at: { x: number; z: numb
   const { x, z } = originOf(slot)
   return farFrom(doorway(plan), at.x - x, at.z - z) < DOOR_NEAR + slack
 }
-/** The nearest thing within reach there is something to do with. */
+/** Whether someone stands before a thing's face, not at its side. */
+const isBefore = (f: Fixture, x: number, z: number) => {
+  const isAcross = f.faces === 'north' || f.faces === 'south'
+  if (isAcross ? x < f.x || x > f.x + f.w : z < f.z || z > f.z + f.d) return false
+  return { north: z <= f.z, south: z >= f.z + f.d, west: x <= f.x, east: x >= f.x + f.w }[f.faces]
+}
+/** The nearest thing within reach there is something to do with; before one thing and beside another, the one. */
 export function fixtureNear(plan: RoomPlan, slot: number, at: { x: number; z: number }, slack = 0): Fixture | null {
   const { x, z } = originOf(slot)
-  let [best, least]: [Fixture | null, number] = [null, USE_R + slack]
+  let [best, least]: [Fixture | null, number] = [null, Infinity]
   for (const f of plan.fixtures) {
     if (!f.does) continue
     const far = farFrom(f, at.x - x, at.z - z)
-    if (far < least) [best, least] = [f, far]
+    if (far >= USE_R + slack) continue
+    const rank = far + (isBefore(f, at.x - x, at.z - z) ? 0 : BESIDE)
+    if (rank < least) [best, least] = [f, rank]
   }
   return best
 }

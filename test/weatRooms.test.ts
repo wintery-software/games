@@ -53,6 +53,14 @@ describe('every room', () => {
       if (f.does) expect([...cells].some((c) => { const [x, z] = c.split(',').map(Number); const o = originOf(0); return fixtureNear(plan, 0, { x: o.x + x + 0.5, z: o.z + z + 0.5 })?.id === f.id })).toBe(true)
     }
   })
+  test('at home, what one stands before is what is at hand, whatever is beside one', () => {
+    const o = originOf(0)
+    const before = { north: [0.5, 0, 0, -0.5], south: [0.5, 1, 0, 0.5], west: [0, 0.5, -0.5, 0], east: [1, 0.5, 0.5, 0] }
+    for (const f of ROOMS.home.fixtures.filter((f) => f.does)) {
+      const [kx, kz, dx, dz] = before[f.faces]
+      expect(fixtureNear(ROOMS.home, 0, { x: o.x + f.x + f.w * kx + dx, z: o.z + f.z + f.d * kz + dz })?.id).toBe(f.id)
+    }
+  })
   test('has a building, known by one name', () => {
     expect(new Set(PLACES.map((p) => p.id)).size).toBe(PLACES.length)
     for (const p of PLACES) expect(ROOMS[p.room]).toBeDefined()
