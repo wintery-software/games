@@ -20,10 +20,41 @@ const INKS: Record<string, string> = {
   a: '#f2b377',
   o: '#cf7a3c',
   O: '#8f4a22',
+  n: '#8d97b5',
+  N: '#5f6887',
 }
+/** The colour a letter stands for; null: none. */
+export const inkOf = (letter: string | undefined): string | null => (letter && INKS[letter]) || null
+/** The line round what is drawn, so that it is seen over anything. */
+export const LINE = 'k'
 
 /** Its rows, as they are written one under another. */
 export const art = (text: string) => text.trim().split(/\s+/)
+
+/** The upper over the lower, laid so many squares right and down. */
+export const over = (upper: readonly string[], lower: readonly string[], right = 0, down = 0) =>
+  lower.map((row, y) => [...row].map((c, x) => (upper[y - down]?.[x - right] ?? '.').replace('.', c)).join(''))
+/** With a line round all that is drawn: a square more on each side. */
+export function outlined(rows: readonly string[], line = LINE): string[] {
+  const [w, h] = [rows[0].length, rows.length]
+  const at = (x: number, y: number) => rows[y]?.[x] ?? '.'
+  return Array.from({ length: h + 2 }, (_, j) =>
+    Array.from({ length: w + 2 }, (_, i) => {
+      const [x, y] = [i - 1, j - 1]
+      if (at(x, y) !== '.') return at(x, y)
+      return [at(x - 1, y), at(x + 1, y), at(x, y - 1), at(x, y + 1)].some((c) => c !== '.') ? line : '.'
+    }).join(''),
+  )
+}
+
+/** Rows of squares on a canvas, a pixel of it to a square, from its square (x, y). */
+export function paintSquares(g: CanvasRenderingContext2D, rows: readonly string[], x = 0, y = 0) {
+  for (const [j, row] of rows.entries())
+    for (const { 0: run, index: i } of row.matchAll(/([^.])\1*/g)) {
+      g.fillStyle = INKS[run[0]]
+      g.fillRect(x + i, y + j, run.length, 1)
+    }
+}
 
 /** Rows of squares, as many of them as each is long, as an image's address: sharp at any size. `ground`: the colour behind them; none: seen through. */
 export function pictureOfSquares(rows: readonly string[], ground?: string): string {

@@ -24,6 +24,9 @@ export const GROUND = 'bg-popover text-popover-foreground ring-1 ring-foreground
 /** Only told, over the world: a name, a number. */
 export const LABEL = `rounded-lg ${GROUND} px-2 py-1 text-[13px] leading-4 font-medium whitespace-nowrap tabular-nums`
 
+/** Words with no ground, over the world: a line of the ground's colour round each letter. */
+export const OVER = 'text-popover-foreground [-webkit-text-stroke:3px_var(--popover)] [paint-order:stroke_fill]'
+
 export const MARK = 'rounded-xs'
 /** A bar: what it runs in, and what of it is full (its colour is its own). */
 export const BAR = `overflow-hidden ${MARK} bg-foreground/15`

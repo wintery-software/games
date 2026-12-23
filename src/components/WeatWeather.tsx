@@ -1,28 +1,20 @@
-import { CloudFogIcon, CloudIcon, CloudLightningIcon, CloudRainIcon, CloudSnowIcon, Moon02Icon, MoonCloudIcon, Sun03Icon, SunCloudIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/kit'
-import { FIGURE, NOTE } from '@/weat/style'
+import { FIGURE, NOTE, OVER } from '@/weat/style'
 import { isNight } from '@/weat/sun'
+import { DAY_ICONS, NIGHT_ICONS } from '@/weat/weatherIcons'
 import { PLACE, SOURCE, type Weather, WEATHERS } from '@/weat/weather'
 
-// The world's weather now, under the small map; pressed, where it is the weather of, and whose data it is (their
-// licence asks for the link where the weather is shown).
-
-const ICONS = { clear: Sun03Icon, cloudy: SunCloudIcon, overcast: CloudIcon, fog: CloudFogIcon, rain: CloudRainIcon, snow: CloudSnowIcon, storm: CloudLightningIcon }
-const NIGHT_ICONS = { ...ICONS, clear: Moon02Icon, cloudy: MoonCloudIcon }
+// The world's weather now, on the small map's rim: a picture of it, its middle where this is put, and the degrees under it;
+// pressed, where it is the weather of, and whose data it is (their licence asks for the link where the weather is shown).
 
 export function WeatherNow({ weather: { kind, temperature } }: { weather: Weather }) {
   return (
     <GlassPopover tempo="default">
-      {/* (One with the coordinates over it, as wide as their plate.) */}
-      <GlassPopoverTrigger
-        aria-label={`天气：${WEATHERS[kind]} ${temperature}°C`}
-        className="!h-7 w-full !min-w-0 gap-1.5 !rounded-none border-0 !bg-transparent !px-0 !text-[11px] leading-4 !font-normal [&_svg]:!size-3.5"
-      >
-        <HugeiconsIcon icon={(isNight(Date.now()) ? NIGHT_ICONS : ICONS)[kind]} />
-        {temperature}°C
+      <GlassPopoverTrigger aria-label={`天气：${WEATHERS[kind]} ${temperature}°C`} className="-mt-4.5 !h-auto !min-w-0 flex-col gap-0 rounded-lg border-0 !bg-transparent !p-0">
+        <img src={(isNight(Date.now()) ? NIGHT_ICONS : DAY_ICONS)[kind]} alt="" draggable={false} className="pointer-events-none size-9 [image-rendering:pixelated]" />
+        <span className={cn(OVER, 'text-[13px] leading-4 font-semibold tabular-nums')}>{temperature}°C</span>
       </GlassPopoverTrigger>
       <GlassPopoverContent align="end" className="w-fit gap-1">
         <GlassPopoverTitle>{PLACE.name}</GlassPopoverTitle>

@@ -1,6 +1,6 @@
-import { drawBadge, drawPlayer, drawZombies } from '@/components/mapMarks'
+import { SmallMap, SQUARE_PX } from '@/components/weatSmallMap'
+import { RIM_T } from '@/weat/compass'
 import { headingOnMap, toMap } from '@/weat/map'
-import { SMALL_BADGE_PX } from '@/weat/mapNames'
 import type { RoomNow } from '@/weat/play'
 import { exitOn, viewOfRoom } from '@/weat/roomMap'
 import { exitOf, originOf } from '@/weat/rooms'
@@ -8,6 +8,7 @@ import { exitOf, originOf } from '@/weat/rooms'
 // The small map of the room the player is in: its floor, its walls and what stands in it, out of the plan it is laid out by
 // (weat/rooms.ts), with the way out, the zombies in it and the player.
 
+const OUTSIDE = '#171717'
 const WALL = '#d4d4d4'
 const FLOOR = '#404040'
 /** What only stands there, and what there is something to do with. */
@@ -15,18 +16,21 @@ const THING = '#6b6b6b'
 const USED = '#a3a3a3'
 /** How thick the walls round it are drawn (m), and the least a thin one within it is (px). */
 const WALL_T = 0.5
-const THIN_PX = 1.5
+const THIN_PX = SQUARE_PX
 /** Between one thing and the next (px). */
 const GAP_PX = 1
+/** The way out's sign, from its middle (px). */
+const EXIT_R_PX = 11
 
 /** On a round map of `size` px across, turned so. */
-export function drawRoom(g: CanvasRenderingContext2D, { plan, slot, me, zombies }: RoomNow, turn: number, size: number, dpr: number, arrowPx: number) {
-  const view = viewOfRoom(plan, slot, me, size / 2)
+export function drawRoom(g: CanvasRenderingContext2D, { plan, slot, me, zombies }: RoomNow, turn: number, size: number) {
+  const view = viewOfRoom(plan, slot, me, size / 2 - RIM_T * SQUARE_PX)
   const o = originOf(slot)
   const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, turn)
-  g.setTransform(dpr, 0, 0, dpr, 0, 0)
-  g.clearRect(0, 0, size, size)
-  g.translate(size / 2, size / 2)
+  const map = new SmallMap(g, size)
+  map.begin()
+  g.fillStyle = OUTSIDE
+  g.fillRect(-size / 2, -size / 2, size, size)
   g.save()
   g.rotate(turn)
   g.scale(view.scale, view.scale)
@@ -48,9 +52,7 @@ export function drawRoom(g: CanvasRenderingContext2D, { plan, slot, me, zombies 
 
   // The way out, or, out of sight, the way it lies.
   const exit = exitOn(plan, slot)
-  const [x, y] = at(exit.x, exit.z)
-  const over = Math.max(1, Math.hypot(x, y) / (size / 2 - SMALL_BADGE_PX / 2 - 2))
-  drawBadge(g, 'exit', [x / over, y / over], SMALL_BADGE_PX)
-  drawZombies(g, zombies.map((z) => at(z.x, z.z)))
-  drawPlayer(g, at(me.x, me.z), headingOnMap(me.facing, turn), arrowPx)
+  map.sign('exit', map.inSight(at(exit.x, exit.z), EXIT_R_PX))
+  map.zombies(zombies.map((z) => at(z.x, z.z)))
+  map.end(at(me.x, me.z), headingOnMap(me.facing, turn))
 }
