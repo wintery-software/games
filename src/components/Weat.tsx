@@ -242,7 +242,7 @@ function Game() {
   }, [play, hand, settings.autoJump])
   useEffect(() => keepHotbar(slots), [slots])
   useEffect(() => {
-    if (isCovered) play?.letGo()
+    play?.setCovered(isCovered)
   }, [play, isCovered])
 
   // The first time, into the world where they are on the earth, if that is on the map.
