@@ -114,6 +114,44 @@ describe('fighting', () => {
     expect(near.health).toBeLessThan(full)
     expect([far.health, back.health]).toEqual([full, full])
   })
+  test('a long weapon sweeps through all before one, each less than the one before; a short one strikes one', () => {
+    const w = locked()
+    const p = put(w, X, Z)
+    const full = zombieOf('brute').health
+    const lost = (kind: 'knife' | 'katana') => {
+      w.horde.clear(p, 999)
+      const ring = [0, -0.6, 0.6, -1.1, 1.1, Math.PI].map((a, i) => zombieAt(w, 'brute', X + Math.sin(a) * (1.2 + i * 0.05), Z + Math.cos(a) * (1.2 + i * 0.05)))
+      for (const z of ring) z.prey = 'a'
+      const n = w.horde.swing(p, 0, GEAR[kind], 1)
+      return { n, lost: ring.map((z) => full - z.health), ring }
+    }
+    const katana = lost('katana')
+    expect(katana.n).toBe(5)
+    expect(katana.lost[5]).toBe(0)
+    expect(Math.min(...katana.lost.slice(0, 5))).toBeGreaterThan(0)
+    expect(katana.lost[0]).toBeGreaterThan(katana.lost[4])
+    // Each is thrown its own way, from the one who swung.
+    expect(katana.ring[3].push.x).toBeLessThan(0)
+    expect(katana.ring[4].push.x).toBeGreaterThan(0)
+    const knife = lost('knife')
+    expect(knife.n).toBe(1)
+    expect(knife.lost[0]).toBeGreaterThan(0)
+  })
+  test('each weapon has its own time between swings, and no one swings sooner', () => {
+    for (const kind of ['knife', 'baton', 'bat', 'sledgehammer'] as const) {
+      const w = locked()
+      const p = put(w, X, Z)
+      w.horde.clear(p, 999)
+      Object.assign(p, { isTireless: true })
+      p.pack[0] = newStack(kind, NOON)
+      const { news } = run(w, 12, () => w.hear('a', { t: 'swing', facing: 0 }))
+      const swings = news.filter((n) => n.t === 'swing').length
+      expect(swings).toBeGreaterThan((12 / GEAR[kind].everyS) * 0.75)
+      expect(swings).toBeLessThan((12 / GEAR[kind].everyS) * 1.25)
+    }
+    const times = (['knife', 'baton', 'bat', 'fireAxe', 'sledgehammer', 'ram'] as const).map((k) => GEAR[k].everyS)
+    expect(times).toEqual([...times].sort((a, b) => a - b))
+  })
   test('it comes round a wall', () => {
     const w = locked()
     const p = put(w, X, Z)
