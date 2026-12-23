@@ -2790,6 +2790,7 @@ export class Play {
       // (At a wheel, they are seen in the car: carModel.ts.)
       const car = this.carOf(id)
       if (car) p.model.visible = false
+      this.stage.outline(p.model, !p.isDown && Math.hypot(p.x - me.x, p.z - me.z) < OUTLINE_R ? 'other' : null)
       if (p.isDown || p.passing?.isHidden) p.label.style.visibility = 'hidden'
       else if (car) this.setWord(p.label, car.x, car.y + sizeOf(car.look).h + 0.45, car.z)
       else this.setWord(p.label, p.x, p.y + PLAYER_H + 0.25, p.z)
@@ -3024,6 +3025,7 @@ export class Play {
     for (const c of this.cars.values()) {
       // (Their own is moved here: driveOn.)
       if (c.id === this.wheel?.id) {
+        this.stage.outline(c.model, 'own')
         this.turnHarm(c, dt)
         continue
       }
@@ -3037,6 +3039,7 @@ export class Play {
       if (Math.hypot(c.tx - c.x, c.tz - c.z) > 8) Object.assign(c, { x: c.tx, y: c.ty, z: c.tz, facing: c.tf })
       c.brakeS = Math.max(0, c.brakeS - dt)
       this.putCar(c)
+      this.stage.outline(c.model, this.isRunning(c) && Math.hypot(c.x - me.x, c.z - me.z) < CAR_OUTLINE_R ? 'foe' : null)
       this.turnHarm(c, dt)
     }
     this.hears.engines([...this.cars.values()].filter(this.isRunning).map((c) => ({ id: c.id, v: c.v, isPulling: c.id === this.wheel?.id && this.isPulling, far: Math.hypot(c.x - me.x, c.z - me.z) })))
@@ -3060,6 +3063,7 @@ export class Play {
       z.blowS -= dt
       this.poseZombie(z, speedOf(z, fromX, fromY, fromZ, dt), dt)
       this.comeDown(z.model)
+      this.stage.outline(z.model, Math.hypot(z.x - this.me!.x, z.z - this.me!.z) < OUTLINE_R ? 'foe' : null)
       z.barS -= dt
       if (z.barS > 0) {
         z.bar ??= this.word(BAR)
@@ -3070,6 +3074,7 @@ export class Play {
     }
     for (const z of [...this.dead]) {
       z.deadS! += dt
+      this.stage.outline(z.model, null)
       z.redS = Math.max(0, z.redS - dt)
       // (Thrown on by the blow that ended it.)
       Object.assign(z, { x: toward(z.x, z.tx, near), z: toward(z.z, z.tz, near) })
@@ -3181,6 +3186,9 @@ export function causeText({ what, by, kind, effect, gear }: Cause, id: string, m
 /** How far over a thing its name is (px); and in it the key that uses it, where there is a keyboard. */
 const NAME_OVER_PX = 6
 const MATE = '!text-sky-300'
+/** Zombies and people so near are outlined where a building seen through covers them; and cars on their way, that come faster (m). */
+const OUTLINE_R = 18
+const CAR_OUTLINE_R = 36
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
 const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-red-500 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#450a0a]'
