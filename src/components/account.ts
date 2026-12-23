@@ -5,8 +5,8 @@ import { useSyncExternalStore } from 'react'
 
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 
-/** `username`: unique on the site; `name`: shown at the tables. `claims`: how many times the account has been given chips again (领取; CLAIMS at most). */
-export type User = { id: string; username: string; name: string; chips: number; claims: number }
+/** `username`: unique on the site; `name`: shown at the tables. `claims`: how many times the account has been given chips again (领取; CLAIMS at most). `usernameChangedAt`: null while the username may still be changed, once. */
+export type User = { id: string; username: string; name: string; chips: number; claims: number; usernameChangedAt: number | null }
 type State = { user: User | null; google: boolean; dev?: boolean; asking?: Asking | null; isSkipped?: boolean }
 /** A game asked for while signed out: where it is, and what opens it once signed in. */
 type Asking = { href: string; then: () => void }
@@ -149,11 +149,11 @@ export async function signOut() {
 
 /**
  * The account's name or username changed: 'ok', or why not ('bad': it will not do; 'taken': another account has that
- * username; 'soon': the username was changed less than 30 days ago).
+ * username; 'fixed': the username was changed before).
  */
-export async function rename(field: 'name' | 'username', value: string): Promise<'ok' | 'bad' | 'taken' | 'soon'> {
+export async function rename(field: 'name' | 'username', value: string): Promise<'ok' | 'bad' | 'taken' | 'fixed'> {
   const res = await post(`/api/me/${field}`, { [field]: value }).catch(() => null)
-  if (!res?.ok) return res?.status === 409 ? 'taken' : res?.status === 429 ? 'soon' : 'bad'
+  if (!res?.ok) return res?.status === 409 ? 'taken' : res?.status === 403 ? 'fixed' : 'bad'
   set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
   return 'ok'
 }

@@ -4,8 +4,8 @@
 //   GET  /api/me                              { user: { id, username, name, chips, claims } | null, google, dev }
 //   POST /api/auth/dev                        { username }: on a local server only, signed in by username alone
 //   POST /api/me/name                         { name }: a new name
-//   POST /api/me/username                     { username }: a new username; 409 if another account has it, 429
-//                                             within USERNAME_DAYS of the last one chosen
+//   POST /api/me/username                     { username }: a new username; 409 if another account has it, 403
+//                                             if one was chosen before: it changes once
 //   POST /api/auth/passkey/new                { name }: options for a new passkey (a new account, or
 //                                             another passkey for the one signed in)
 //   POST /api/auth/passkey/new/verify         { ticket, response }
@@ -45,9 +45,10 @@ const PASSKEY_DOMAIN = 'wintery.io'
 /**
  * `id`: a UUID, never changed. `username`: unique on the site, for finding a player; `name`: shown at the tables, shared by
  * any number. `claims`: how many times the account has been given chips again (worker/seats.ts, claim).
+ * `usernameChangedAt`: when the player chose the username, which is for good; null while it is the one given at the start.
  */
-export type User = { id: string; username: string; name: string; chips: number; claims: number }
-const USER_COLUMNS = 'u.id, u.username, u.name, u.chips, u.claims'
+export type User = { id: string; username: string; name: string; chips: number; claims: number; usernameChangedAt?: number | null }
+const USER_COLUMNS = 'u.id, u.username, u.name, u.chips, u.claims, u.username_changed_at AS usernameChangedAt'
 
 const COOKIE = 'sid'
 const SESSION_DAYS = 365
@@ -106,8 +107,6 @@ export function cleanName(raw: unknown) {
 
 /** A username: a letter, then 2 to 15 letters, digits or underscores, in lowercase. */
 const USERNAME = /^[a-z][a-z0-9_]{2,15}$/
-/** How long after choosing a username the account may choose another (its first, given at the start, is no choice). */
-const USERNAME_DAYS = 30
 
 /** Usernames no player may take, so none passes for the site or its admins (a local server's dev sign-in may: admin.ts). */
 const USERNAME_RESERVED = /^(root$|admin|wintery)/
@@ -202,17 +201,18 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     if (!username) return bad('username')
     if (USERNAME_RESERVED.test(username)) return bad('taken', 409)
     // One statement: the unique column, not a look first, keeps two accounts from taking the same one, and the time
-    // in it keeps a second change within USERNAME_DAYS out.
+    // in it keeps a second change out.
+    const usernameChangedAt = now()
     let done
     try {
-      done = await env.DB.prepare('UPDATE users SET username = ?1, username_changed_at = ?2 WHERE id = ?3 AND (username_changed_at IS NULL OR username_changed_at <= ?2 - ?4) RETURNING id')
-        .bind(username, now(), user.id, USERNAME_DAYS * 86400_000)
+      done = await env.DB.prepare('UPDATE users SET username = ?1, username_changed_at = ?2 WHERE id = ?3 AND username_changed_at IS NULL RETURNING id')
+        .bind(username, usernameChangedAt, user.id)
         .first()
     } catch {
       return bad('taken', 409)
     }
-    if (!done) return bad('soon', 429)
-    return json({ user: { ...user, username } })
+    if (!done) return bad('fixed', 403)
+    return json({ user: { ...user, username, usernameChangedAt } })
   }
 
   if (path === '/api/me/name' && request.method === 'POST') {

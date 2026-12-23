@@ -139,9 +139,11 @@ function PlainSettings({ onRename }: { onRename: (field: 'name' | 'username') =>
                       <FieldLabel>用户名</FieldLabel>
                       <FieldDescription className="truncate">@{user.username}</FieldDescription>
                     </FieldContent>
-                    <Button variant="outline" data-nav onClick={() => onRename('username')}>
-                      修改
-                    </Button>
+                    {!user.usernameChangedAt && (
+                      <Button variant="outline" data-nav onClick={() => onRename('username')}>
+                        修改
+                      </Button>
+                    )}
                   </Field>
                   <Field orientation="horizontal">
                     <FieldContent>
@@ -219,10 +221,12 @@ function GlassSettings({ onRename }: { onRename: (field: 'name' | 'username') =>
             <>
               <Group>
                 <Row name="用户名">
-                  <span className="max-w-[40vw] truncate text-[16px] text-slate-400">@{user.username}</span>
-                  <GlassButton size="lg" data-nav onClick={() => onRename('username')}>
-                    修改
-                  </GlassButton>
+                  <span className={`max-w-[40vw] truncate text-[16px] text-slate-400 ${user.usernameChangedAt ? 'pr-3' : ''}`}>@{user.username}</span>
+                  {!user.usernameChangedAt && (
+                    <GlassButton size="lg" data-nav onClick={() => onRename('username')}>
+                      修改
+                    </GlassButton>
+                  )}
                 </Row>
                 <Row name="昵称">
                   <span className="max-w-[40vw] truncate text-[16px] text-slate-400">{user.name}</span>

@@ -9,7 +9,7 @@ const FORM = {
   username: { title: '修改用户名', placeholder: '用户名', maxLength: 16, autoComplete: 'username', bad: '用户名需以字母开头，3 至 16 位，仅含字母、数字和下划线' },
 }
 const TAKEN = '此用户名已被使用'
-const SOON = '用户名每 30 天只能修改一次'
+const ONCE = '用户名只能修改一次'
 
 /** A new name or username for the account (worker/auth.ts says what will do). */
 export default function Rename({ field = 'name', open, name, onOpen, onClose }: { field?: 'name' | 'username'; open: boolean; name: string; onOpen: () => void; onClose: () => void }) {
@@ -29,7 +29,7 @@ export default function Rename({ field = 'name', open, name, onOpen, onClose }: 
     const r = await rename(field, value)
     setBusy(false)
     if (r === 'ok') onClose()
-    else setFailed(r === 'taken' ? TAKEN : r === 'soon' ? SOON : form.bad)
+    else setFailed(r === 'taken' ? TAKEN : r === 'fixed' ? ONCE : form.bad)
   }
   return (
     <GlassDialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
@@ -37,12 +37,14 @@ export default function Rename({ field = 'name', open, name, onOpen, onClose }: 
         <GlassDialogTitle>{form.title}</GlassDialogTitle>
         {failed && <GlassDialogDescription className="text-red-600 dark:text-red-400">{failed}</GlassDialogDescription>}
         <form
+          className="flex flex-col gap-3"
           onSubmit={(e) => {
             e.preventDefault()
             void save()
           }}
         >
           <GlassInput size="lg" className="w-full" placeholder={form.placeholder} maxLength={form.maxLength} autoComplete={form.autoComplete} value={value} onValueChange={(v) => setValue(String(v ?? ''))} clearLabel="清除" />
+          {field === 'username' && <p className="px-4 text-[15px] text-amber-700 dark:text-amber-400">{ONCE}</p>}
         </form>
         <GlassDialogFooter>
           <GlassDialogClose disabled={busy}>取消</GlassDialogClose>
