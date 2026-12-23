@@ -123,11 +123,13 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, isTou
 
   const invite = team.invites[0]
   const shown = isOpen ? lines : lines.filter((l) => l.at > (last?.at ?? 0) - RECENT_MS)
+  // (Over the room where a thumb calls the stick up, whose touches the lines let through; opened, over the dev panel too.)
   return (
-    <div inert={isHidden} className={cn('pointer-events-none fixed flex flex-col items-start gap-2 transition-opacity duration-500 ease-out inert:opacity-0', isOpen ? 'z-30' : 'z-10', className)}>
+    <div inert={isHidden} className={cn('pointer-events-none fixed flex flex-col items-start gap-2 transition-opacity duration-500 ease-out inert:opacity-0', isOpen ? 'z-45' : 'z-30', className)}>
       {invite && (
         <div role="alertdialog" aria-label="组队邀请" className={cn(PANE, 'pointer-events-auto flex max-w-full items-center gap-2 py-1.5 pr-1.5 pl-3')}>
-          <span className="min-w-0 truncate">{invite.name} 邀请组队</span>
+          <span className="min-w-0 truncate">{invite.name}</span>
+          <span className="shrink-0">邀请组队</span>
           <GlassButton className="ml-1 shrink-0" onClick={() => play.answer(invite.id, false)}>
             拒绝
           </GlassButton>
@@ -145,7 +147,7 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, isTou
           onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && document.hasFocus() && onClose()}
           className={cn(PANE, 'pointer-events-auto flex w-full flex-col gap-2 p-2')}
         >
-          <Lines lines={shown} className="h-40 flex-col-reverse overflow-y-auto overscroll-contain landscape-phone:h-20" />
+          {shown.length > 0 && <Lines lines={shown} className="max-h-40 flex-col-reverse overflow-y-auto overscroll-contain px-1 landscape-phone:max-h-20" />}
           <div className="flex flex-col gap-2 landscape-phone:flex-row">
             <div className="flex items-center gap-2">
               <GlassButtonGroup aria-label="频道" className="grid min-w-36 flex-1 grid-cols-3">
