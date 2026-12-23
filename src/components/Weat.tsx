@@ -709,11 +709,11 @@ function Game() {
       {play && (
         <div className="pointer-events-none fixed top-[calc(var(--bar)-48px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 flex h-12 items-center gap-1.5 landscape-phone:gap-1 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[max(12px,env(safe-area-inset-left))] landscape-phone:h-auto landscape-phone:flex-col landscape-phone:items-start">
           {shown.isReady && !isLoading && (
-            <div inert={isAway} className={cn('pointer-events-auto', HIDING)}>
+            <div inert={isAway} className={cn('pointer-events-auto flex', HIDING)}>
               <Online {...{ play, count: shown.count, team: shown.team, people: shown.people, id: play.myId }} isOpen={isOnlineOpen && !isAway} onOpenChange={setIsOnlineOpen} />
             </div>
           )}
-          <Readings play={play} className="landscape-phone:flex-col landscape-phone:px-1.5 landscape-phone:py-0.5 landscape-phone:text-[11px]" />
+          <Readings play={play} className="landscape-phone:flex-col" />
         </div>
       )}
       {/* How a driver is led: at the top, in the middle; on a phone held upright, in the corner, over the team. */}
