@@ -9,6 +9,7 @@ import { drawBox, drawPiece, drawSlope, isWhole, slopeAt, topKey, type Face, typ
 import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, isTree, kindOf, sinkOf, toneOf, treeOf } from './kinds'
 import { fbm, hash, noise, type Line } from './land'
 import { buildCell, Builder, hasModel } from './model'
+import { deepAt, dustAt, groundReader, markOn, type Made, type Scar } from './scar'
 import { fineTile, tileAt, tileOf, TILE_VARIANTS } from './tiles'
 
 /** The sides that can be seen: up, and the four round. (Never the one below.) */
@@ -47,11 +48,22 @@ export type Tones = { all: readonly Tone[]; trims: Trims }
 /** (The ground slopes from one height to the next, so much at most.) */
 const SLOPE_MOST = 0.55
 
-export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], fine: FineSquare | null = null, tones: Tones | null = null): ChunkModel {
+export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], fine: FineSquare | null = null, tones: Tones | null = null, made: Omit<Made, 'get'> | null = null): ChunkModel {
   const [x0, z0] = cornerOf(c)
   const cells = grid.chunk(c)!
   // (Within the square straight from its cells: it is asked for many thousand times.)
-  const get = (x: number, y: number, z: number) => (chunkOf(x, z) === c && isInside(x, y, z) ? cells[inChunk(x, y, z)] : grid.get(x, y, z))
+  const getNow = (x: number, y: number, z: number) => (chunkOf(x, z) === c && isInside(x, y, z) ? cells[inChunk(x, y, z)] : grid.get(x, y, z))
+  // Ground an explosion has marked is drawn as it was made, only lower: its cells, taken down for walking, are not looked at.
+  const isScarred = !!made && [[0, 0], [-1, 0], [CHUNK, 0], [0, -1], [0, CHUNK]].some(([dx, dz]) => isInside(x0 + dx, 0, z0 + dz) && made.scarOf(chunkOf(x0 + dx, z0 + dz)))
+  const ground = isScarred ? groundReader({ ...made, get: getNow }) : null
+  const scar = made?.scarOf(c) ?? null
+  const get = ground
+    ? (x: number, y: number, z: number) => {
+        const was = ground.at(x, z)
+        return was && y >= 0 && y < was.length ? was[y] : getNow(x, y, z)
+      }
+    : getNow
+  const lowerBy = (x: number, z: number) => (scar ? deepAt(scar, x - x0, z - z0) : 0)
   let n = 0
   const lamps: T.Vector3[] = []
   const crowns: Crown[] = []
@@ -87,7 +99,7 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
   /** How high the ground is drawn at a place, where a cell's top is at `y`. */
   const slope = (x: number, z: number, y: number) => {
     const at = slopeAt(fine, x - x0, z - z0, y)
-    return at !== null && Math.abs(at - y) <= SLOPE_MOST ? at : y
+    return (at !== null && Math.abs(at - y) <= SLOPE_MOST ? at : y) - lowerBy(x, z)
   }
   /** Where a thing's foot is drawn: on the slope of finely drawn ground, or on half a cube. */
   const footOf = (cell: number, x: number, y: number, z: number) => {
@@ -114,8 +126,10 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
       const column = inChunk(x, 0, z)
       // Meadows of one green and another; the rest only a little lighter and darker, from place to place.
       const greens = [fbm(x * 0.13 + 3, z * 0.13), fbm(x * 0.13 + 3.13, z * 0.13), fbm(x * 0.13 + 3, z * 0.13 + 0.13), fbm(x * 0.13 + 3.13, z * 0.13 + 0.13)]
+      const was = ground?.at(x, z)
+      const onIt = scar && was ? markOn(scar, x - x0, z - z0) : 0
       for (let y = 0; y < HEIGHT; y++) {
-        const cell = cells[column + y]
+        const cell = was && y < was.length ? was[y] : cells[column + y]
         if (!cell) continue
         if (hasModel(cell)) {
           const one = new Builder(hash(x * 97 + y, z * 89) + 0.001, b.foliage)
@@ -134,11 +148,19 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
         const high = isTiledSlab(cell) ? 0.5 : 1
         const above = get(x, y + 1, z)
         const tone = tones?.all[toneOf(cell)]
+        const isMarked = !!onIt && y === was!.length - 1
         for (let s = 0; s < SIDES.length; s++) {
           const side = SIDES[s]
           const beside = s ? get(x + side.n[0], y, z + side.n[2]) : above
           if (s || high === 1 ? isCube(beside) || ((!s || high < 1) && isTiledSlab(beside)) : false) continue
           const isTop = s === 0
+          if (scar && isMarked && isTop) {
+            const patches = fine?.tops.get(topKey(x, z, y + high))
+            const all = (patches ?? []).map((p) => ({ at: p.at, tone: tones!.all[p.tone], isPaint: p.isPaint }))
+            if (!all.some((p) => !p.isPaint)) all.unshift({ at: [0, 1, 1, 1, 1, 0, 0, 0], tone: toneOf(cell) ? tone! : BARE, isPaint: false })
+            drawScarred(face, scar, x - x0, z - z0, x0, z0, all, (px, pz) => slope(px, pz, y + high), onIt)
+            continue
+          }
           if (tone && toneOf(cell)) {
             const variant = Math.floor(hash(x * 5 + s, z * 7 + y * 3) * TILE_VARIANTS)
             const k = 0.97 + noise(x * 0.4, z * 0.4 + y * 0.7) * 0.06
@@ -148,7 +170,8 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
               // (From where the ground before it is drawn, up to where its own top is.)
               const isOpenAbove = !above || hasModel(above)
               const isFoot = !beside && toneOf(get(x + side.n[0], y - 1, z + side.n[2]))
-              const heightAt = (px: number, pz: number, up: number) => (up ? (isOpenAbove ? Math.max(y, slope(px, pz, y + high)) : y + high) : isFoot ? Math.min(y, slope(px, pz, y)) : y)
+              // (Lower, where an explosion has taken it down.)
+              const heightAt = (px: number, pz: number, up: number) => onIt ? (up ? (isOpenAbove ? slope(px, pz, y + high) : y + high) : Math.min(y, slope(px, pz, y))) : (up ? (isOpenAbove ? Math.max(y, slope(px, pz, y + high)) : y + high) : isFoot ? Math.min(y, slope(px, pz, y)) : y)
               face(side.at.flatMap((p) => [x + p[0], heightAt(x + p[0], z + p[2], p[1]), z + p[2]]), side.n, tone, UV.flat(), variant, k)
               continue
             }
@@ -191,7 +214,7 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
           }
           n++
         }
-        if (!above && (cell === GRASS || cell === DRY_GRASS)) grow(b, x, y + high, z, cell === DRY_GRASS)
+        if (!above && !isMarked && (cell === GRASS || cell === DRY_GRASS)) grow(b, x, y + high, z, cell === DRY_GRASS)
       }
     }
   if (fine && tones)
@@ -200,7 +223,8 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
       if (toneOf(get(x0 + x, y, z0 + z))) drawBox(face, box, slope(x0 + x + 0.5, z0 + z + 0.5, y + 1) - (y + 1) + box.y, tones.all, x0, z0)
     }
   if (fine && tones) for (const p of fine.slopes) if (toneOf(get(x0 + p.under[0], p.under[1], z0 + p.under[2]))) drawSlope(face, p, tones.all, x0, z0)
-  for (const l of lines) paint(b, l, x0, z0, get, slope)
+  for (const l of lines) paint(b, l, x0, z0, get, slope, lowerBy)
+  if (scar) strew(b, scar, x0, z0, (x, z) => { const was = ground?.at(x, z); return was ? was.length - 1 + heightOf(was[was.length - 1]) : null }, slope)
   const land = new T.BufferGeometry()
   land.setAttribute('position', new T.BufferAttribute(room.at.slice(0, n * 12), 3))
   land.setAttribute('normal', new T.BufferAttribute(room.normal.slice(0, n * 12), 3, true))
@@ -227,15 +251,96 @@ function grow(b: Builder, x: number, y: number, z: number, isDry: boolean) {
 
 const PAINTS = { white: '#e4e4dc', yellow: '#e0ab35', blue: '#4d7fb8' }
 /** A line on the ground, so long as the ground it was painted on is there, and nothing stands on it. */
-function paint(b: Builder, l: Line, x0: number, z0: number, get: Grid['get'], slope: (x: number, z: number, y: number) => number) {
+function paint(b: Builder, l: Line, x0: number, z0: number, get: Grid['get'], slope: (x: number, z: number, y: number) => number, lowerBy: (x: number, z: number) => number) {
   const [x, z] = [(l.x0 + l.x1) / 2, (l.z0 + l.z1) / 2]
   const [X, Z] = [x0 + Math.min(CHUNK - 1, Math.floor(x)), z0 + Math.min(CHUNK - 1, Math.floor(z))]
   const under = Math.ceil(l.y) - 1
   if (under + (heightOf(get(X, under, Z)) || -1) !== l.y || heightOf(get(X, under + 1, Z))) return
   const far = Math.hypot(l.x1 - l.x0, l.z1 - l.z0)
   const way = Math.atan2(l.x1 - l.x0, l.z1 - l.z0)
-  const y = slope(x0 + x, z0 + z, l.y)
+  // (Rails and what they lie on go on over a pit; paint is gone with what it was on.)
+  const deep = lowerBy(x0 + x, z0 + z)
+  const isTrack = l.kind === 'rail' || l.kind === 'sleeper'
+  if (deep > BROKEN_DEEP && !isTrack) return
+  const y = slope(x0 + x, z0 + z, l.y) + (isTrack ? deep : 0)
   if (l.kind === 'rail') b.part('box', '#8d8078', x0 + x, y + 0.16, z0 + z, l.w, 0.14, far, 0, way, 0, 0, 0)
   else if (l.kind === 'sleeper') b.part('box', '#8b8378', x0 + x, y + 0.04, z0 + z, l.w, 0.12, far, 0, way)
   else b.part('flat', PAINTS[l.kind], x0 + x, y + 0.012, z0 + z, l.w, 1, far, 0, way, 0, 0, 0.03)
+}
+
+// ── What an explosion has left (scar.ts) ──
+
+/** Lower than this (m), what covered the ground is broken, and the earth under it lies open. */
+const BROKEN_DEEP = 0.07
+const EARTH = [new T.Color('#5a4433'), new T.Color('#6a523d'), new T.Color('#4c3a2d')].map((c) => c.toArray() as [number, number, number])
+const DUST = [new T.Color('#9b8a73'), new T.Color('#8c7b66'), new T.Color('#a89880')].map((c) => c.toArray() as [number, number, number])
+const BARE: Tone = { color: EARTH[1], tile: 'grit' }
+/** How much of what it lies on the thickest dust hides. */
+const DUST_HIDES = 0.86
+
+/** The part of a flat shape (its corners x and z by turns) between two lines across it. */
+function between(at: readonly number[], axis: 0 | 1, from: number, to: number): number[] {
+  let shape = at as number[]
+  for (const [edge, way] of [[from, 1], [to, -1]] as const) {
+    const out: number[] = []
+    for (let i = 0; i < shape.length; i += 2) {
+      const j = (i + 2) % shape.length
+      const [a, b] = [(shape[i + axis] - edge) * way, (shape[j + axis] - edge) * way]
+      if (a >= 0) out.push(shape[i], shape[i + 1])
+      if ((a > 1e-6 && b < -1e-6) || (a < -1e-6 && b > 1e-6)) out.push(shape[i] + ((shape[j] - shape[i]) * a) / (a - b), shape[i + 1] + ((shape[j + 1] - shape[i + 1]) * a) / (a - b))
+    }
+    shape = out
+  }
+  return shape
+}
+
+/** Draws the top of a cell that is marked, piece by small piece: how low each lies, and the earth or the dust on it. `x` and `z` in its square. */
+function drawScarred(face: Face, s: Scar, x: number, z: number, x0: number, z0: number, patches: readonly { at: readonly number[]; tone: Tone; isPaint: boolean }[], heightAt: (x: number, z: number) => number, onIt: 1 | 2) {
+  const n = onIt === 2 ? 4 : 2
+  const [X, Z] = [x0 + x, z0 + z]
+  for (const p of patches)
+    for (let i = 0; i < n; i++) {
+      const strip = between(p.at, 0, i / n, (i + 1) / n)
+      if (strip.length < 6) continue
+      for (let k = 0; k < n; k++) {
+        const at = between(strip, 1, k / n, (k + 1) / n)
+        if (at.length < 6) continue
+        const [mx, mz] = [x + (i + 0.5) / n, z + (k + 0.5) / n]
+        const [px, pz] = [Math.floor((x0 + mx) * 4), Math.floor((z0 + mz) * 4)]
+        const chance = hash(px, pz)
+        const deep = deepAt(s, mx, mz)
+        // (Its broken edge is as it happens to break; what is thrown up round it is earth too.)
+        const isEarth = deep > BROKEN_DEEP * (0.6 + 0.9 * chance) || deep < -0.03 - chance * 0.05
+        if (isEarth && p.isPaint) continue
+        const dust = Math.min(1, dustAt(s, mx, mz) * (0.75 + 0.5 * hash(px + 31, pz + 7)))
+        const pick = Math.floor(hash(px + 5, pz + 11) * 3)
+        const under = isEarth ? EARTH[pick] : p.tone.color
+        const hides = dust * (isEarth ? 0.3 : DUST_HIDES)
+        const tone: Tone = { color: [0, 1, 2].map((j) => under[j] + (DUST[pick][j] - under[j]) * hides) as [number, number, number], tile: isEarth || hides > 0.45 ? 'grit' : p.tone.tile }
+        const E = 0.02
+        const [hx, hz] = [heightAt(X + mx - x + E, Z + mz - z) - heightAt(X + mx - x - E, Z + mz - z), heightAt(X + mx - x, Z + mz - z + E) - heightAt(X + mx - x, Z + mz - z - E)]
+        const l = Math.hypot(hx, 2 * E, hz)
+        const m = at.length / 2
+        for (let q = 1; q < m - 1; q += 2) {
+          const corners = [0, q, q + 1, Math.min(q + 2, m - 1)]
+          face(corners.flatMap((j) => [X + at[j * 2], heightAt(X + at[j * 2], Z + at[j * 2 + 1]) + (p.isPaint ? 0.012 : 0), Z + at[j * 2 + 1]]), [-hx / l, (2 * E) / l, -hz / l], tone, corners.flatMap((j) => [Math.max(0, Math.min(1, at[j * 2])), Math.max(0, Math.min(1, 1 - at[j * 2 + 1]))]), Math.floor(chance * TILE_VARIANTS), 0.94 + chance * 0.12)
+        }
+      }
+    }
+}
+
+const CLODS = ['#5a4433', '#6a523d', '#77756f', '#4d5158']
+/** Clods of earth and broken bits of what covered it, about a pit. */
+function strew(b: Builder, s: Scar, x0: number, z0: number, topAt: (x: number, z: number) => number | null, slope: (x: number, z: number, y: number) => number) {
+  for (let i = 0; i < CHUNK * 2; i++)
+    for (let k = 0; k < CHUNK * 2; k++) {
+      const [px, pz] = [x0 * 2 + i, z0 * 2 + k]
+      const [u, v, w] = [hash(px, pz + 900), hash(px + 900, pz), hash(px + 300, pz + 300)]
+      const [x, z] = [i / 2 + u / 2, k / 2 + v / 2]
+      if (w > dustAt(s, x, z) ** 2 * 0.3) continue
+      const top = topAt(x0 + Math.floor(x), z0 + Math.floor(z))
+      if (top === null) continue
+      const size = 0.05 + hash(px + 77, pz) ** 2 * 0.16
+      b.part('box', CLODS[Math.floor(hash(px, pz + 55) * 4)], x0 + x, slope(x0 + x, z0 + z, top) + size * 0.25, z0 + z, size, size * 0.8, size * 1.2, u * 0.7, v * 6, w)
+    }
 }
