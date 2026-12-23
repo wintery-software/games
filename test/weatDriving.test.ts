@@ -258,6 +258,18 @@ describe('whoever is in its way', () => {
     const { news } = ride(w, c, 5, GAS)
     expect(news.find((n) => n.t === 'died' && n.id === 'b')).toMatchObject({ cause: { what: 'car', by: { id: 'a' } } })
   })
+  test('one of the same team is thrown down, unhurt', () => {
+    const { w, c } = scene()
+    const q = w.join('b', 'b')
+    stand(w, q, inCar(c, 26, 0.6))
+    q.sparedUntil = 0
+    w.hear('a', { t: 'invite', id: 'b' })
+    w.hear('b', { t: 'answer', id: 'a', isYes: true })
+    board(w, c)
+    const { news } = ride(w, c, 5, GAS)
+    expect(news.some((n) => n.t === 'knocked' && n.id === 'b')).toBe(true)
+    expect(news.some((n) => n.t === 'hurt' && n.id === 'b')).toBe(false)
+  })
   test('zombies beat on it, and get at whoever is in it once a window is broken', () => {
     const { w, c, p } = scene()
     board(w, c)
