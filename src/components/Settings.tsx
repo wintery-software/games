@@ -143,6 +143,12 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
                       修改
                     </Button>
                   </Field>
+                  <Field orientation="horizontal">
+                    <FieldContent>
+                      <FieldLabel>总筹码</FieldLabel>
+                      <FieldDescription className="truncate tabular-nums">{user.totalChips.toLocaleString('zh-CN')}</FieldDescription>
+                    </FieldContent>
+                  </Field>
                   {isAdmin && (
                     <Field orientation="horizontal">
                       <FieldLabel>管理后台</FieldLabel>
@@ -215,6 +221,9 @@ function GlassSettings({ onRename }: { onRename: () => void }) {
                   <GlassButton size="lg" data-nav onClick={onRename}>
                     修改
                   </GlassButton>
+                </Row>
+                <Row name="总筹码">
+                  <span className="truncate text-[16px] text-slate-400 tabular-nums">{user.totalChips.toLocaleString('zh-CN')}</span>
                 </Row>
                 {isAdmin && (
                   <Row name="管理后台">

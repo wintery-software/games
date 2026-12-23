@@ -1,8 +1,10 @@
 """The way on foot under the railway at Santa Clara's station: from the old station's side down, under the tracks to the
-platform between them, and under the rest of them to Brokaw Road; with stairs and a ramp at each of the first two.
+platform between them, and under the rest of them to Brokaw Road; with stairs and a ramp at each of the first two, and at
+the road one long ramp, that bikes go down too: 76 m from the court to where it turns up to the road.
 
 Where it goes is OpenStreetMap's; how deep it is, and where its walls, ramps, stairs and beds are, was measured in the
-lidar (USGS, 2020); what it looks like was told by hand after photographs of it.
+lidar (USGS, 2020), and how it turns at Brokaw Road in the air photo of 2024 (NAIP) and the builder's plan of it (VTA);
+what it looks like was told by hand after photographs of it.
 
 It is told as regions, each a shape and how high its floor is: the first of two over one place is the one there. What is
 round them is the ground. A wall stands wherever one is lower than what is beside it.
@@ -10,6 +12,7 @@ round them is the ground. A wall stands wherever one is lower than what is besid
 import math
 import numpy as np
 import shapely
+import shapely.affinity
 from shapely.geometry import Point, Polygon, box
 from shapely.ops import unary_union
 
@@ -18,6 +21,7 @@ from weat_fine import CHUNK, HEIGHT, SIDES, STEP, convex, coverage, polygons
 FLOOR, ROOF, GROUND = 12, 15, 16
 # The way under the tracks, from side to side.
 WEST, EAST = 482, 487
+TUBE_L = 4
 # The strip of red slabs down its middle.
 PAVER = box(484.1, 700, 484.9, 900)
 
@@ -31,6 +35,12 @@ def level_at(y): return lambda x, z: y
 def between(a, b):
     """What lies between two edges, each told from west to east."""
     return Polygon([*a, *b[::-1]])
+
+# Where the ramp turns up to Brokaw Road, level by then: its inner side and its outer one, each from the way in on.
+TURN_IN = [(420.7, 792.6), (421.2, 794.1), (422.2, 795.5), (423.6, 796.5), (425, 797)]
+TURN_OUT = [(418.9, 798.8), (420, 799.6), (421.6, 800), (425, 800.05)]
+# What stands along the pavement there, from the north: its pillars, every other one with a lamp on it.
+PILLARS = [(419.3, 787.2, True), (419.6, 788.95, False), (420, 790.7, True), (420.6, 792.4, False), (418.7, 799, False)]
 
 def regions():
     """Each: its name, its shape, how high it is, what it is laid with, and whether it slopes."""
@@ -59,10 +69,10 @@ def regions():
     put('ramp', between([p for p in middle if p[0] <= 480], [p for p in near if 453 <= p[0] <= 480]), along((453, 13.7), (456, 13.55), (480, FLOOR)), 'walk', True)
     put('ramp', between(far, [(449.6, 829.2), (453, 829.2), *middle]), along((450, 13.7), (453, 13.75), (460, 14.2), (470, 15), (480, 15.6), (488, 15.9), (501, 17)), 'walk', True)
     # ── Brokaw Road's side ──
-    upper = [(421, 796.6), (424, 797), (426, 797.4), (429, 797.4), (432, 796.9), (435, 796.4), (438, 795.9), (441, 795.4), (444, 794.8), (447, 794.4), (450, 794), (453, 793.7), (456, 793.4), (459, 793), (468, 792.7), (478, 792.4)]
-    lower = [(421, 800), (429, 800), (432, 799.9), (435, 799.7), (438, 798.6), (441, 797.8), (444, 797.3), (447, 796.9), (450, 796.8), (453, 796.2), (456, 795.9), (465, 796), (474, 796.2), (478, 796.4)]
+    upper = [*TURN_IN, (426.4, 797.3), (429, 797.4), (432, 796.9), (435, 796.4), (438, 795.9), (441, 795.4), (444, 794.8), (447, 794.4), (450, 794), (453, 793.7), (456, 793.4), (459, 793), (468, 792.7), (478, 792.4)]
+    lower = [*TURN_OUT, (429, 800), (432, 799.9), (435, 799.7), (438, 798.6), (441, 797.8), (444, 797.3), (447, 796.9), (450, 796.8), (453, 796.2), (456, 795.9), (465, 796), (474, 796.2), (478, 796.4)]
     put('court', Polygon([(478, 792.4), (485.8, 792.4), (487, 793.6), (487, 798), (478, 798)]), level_at(FLOOR), 'underFloor')
-    put('ramp', between(upper, lower), along((421, 16), (426, 15.55), (429, 15.4), (438, 14.7), (447, 14), (456, 13.4), (468, 12.55), (478, FLOOR)), 'walk', True)
+    put('ramp', between(upper, lower), along((418, 16), (426, 16), (429, 15.5), (438, 14.75), (447, 14), (456, 13.4), (468, 12.55), (478, FLOOR)), 'walk', True)
     bank = [(447, 796.9), (450, 798.7), (456, 798.6), (466, 798.4), (474, 798.2), (478, 798)]
     for x0, x1, y in ((470, 478, 13.5), (458, 470, 14.5), (446, 458, 15)): put('cobbles', between([p for p in lower if p[0] >= 447], bank).intersection(box(x0, 780, x1, 800)), level_at(y), 'roofTan')
     # Each less those before it, on the grid its points are kept on.
@@ -77,7 +87,7 @@ def regions():
 def cleared():
     """Where the ground beside it has no path of its own: all along it, but where its ways come up."""
     _, pit, _ = regions()
-    return pit.buffer(2.5).difference(unary_union([box(499.5, 850, 506, 861), box(498, 820, 506, 829), box(412, 790, 422, 803)]))
+    return pit.buffer(2.5).difference(unary_union([box(499.5, 850, 506, 861), box(498, 820, 506, 829), box(412, 780, 421.5, 803)]))
 
 def round_it(new):
     """The ground beside it is level: the lidar sees it slope down into the way, and it ends at a wall."""
@@ -129,13 +139,14 @@ def make(fine, cells, lines, meta, level, tools):
         c[FLOOR - 1] = tones.cells['path']
         c[FLOOR:ROOF] = 0
         if not c[ROOF] >> 11: c[ROOF] = concrete
-    lamps = [(484, z) for z in range(800, 852, 4) if ways[484, z]]
-    for x, z in lamps: cells[x, z, ROOF - 1] = tools['lamp']
+    # (Tubes end to end along the middle of its ceiling: each reaches over TUBE_L cells.)
+    lamps = [(484, z) for z in range(800, 852, TUBE_L) if ways[484, z]]
+    for x, z in lamps: cells[x, z, ROOF - 1] = tools['tube']
     # (The map's own walls and fences along it are told here.)
     shapely.prepare(pit)
     for x in range(x0, x1):
         for z in range(z0, z1):
-            if owner[x, z] >= 0 or pit.distance(Point(x + 0.5, z + 0.5)) > 3: continue
+            if owner[x, z] >= 0 or pit.distance(Point(x + 0.5, z + 0.5)) > 3 and not (417 <= x <= 422 and z >= 786): continue
             y = math.ceil(ground[x, z])
             c = cells[x, z, y:y + 3]
             c[np.isin(c & 63, (tones.cells['wall'] & 63, tools['cell']('concrete') & 63, tools['cell']('steel') & 63)) & ((c >> 6 & 7) != 2)] = 0
@@ -223,10 +234,11 @@ def make(fine, cells, lines, meta, level, tools):
     for x, way in ((WEST, 1), (EAST, -1)):
         for s in polygons(tunnel):
             a, b = s.bounds[1], s.bounds[3]
-            fine.slope(box(a, FLOOR - 0.1, b, ROOF), lambda u, v, x=x: (x, v, u), 'screen', lambda X, Z, way=way: toned(X - way * 0.5, Z, FLOOR + 1), out=(way, 0, 0), tile=1)
+            fine.slope(box(a, FLOOR - 0.1, b, ROOF), lambda u, v, x=x: (x, v, u), 'underRibs', lambda X, Z, way=way: toned(X - way * 0.5, Z, FLOOR + 1), out=(way, 0, 0), tile=1)
     treads(fine, parts, top, owner)
     beds(cells, fine, parts, top, owner, tools)
     entrance(fine, cells, ground, tools)
+    signs(fine, toned)
     lines[:] = [l for l in lines if owner[l[0], l[1]] < 0]
     meta['roads'] = [p for p in meta['roads'] if owner[p[0], p[1]] < 0]
     print('under:', len(top), 'cells dug,', int(ways.sum()), 'under the tracks,', count, 'walls')
@@ -304,6 +316,10 @@ def wall(fine, r, run, toned, ways):
             band = arch(middle, w1, FLOOR, c1).difference(arch(middle, w0, FLOOR, c0))
             fine.slope(band.intersection(shape), place(0.03), tone, under, out)
     fine.slope(shape, place(0), 'underWall', under, out)
+    # (Cast in lengths, a joint between two.)
+    for k in range(1, math.floor(l / 2.44)):
+        u = k * l / math.floor(l / 2.44)
+        fine.slope(shapely.make_valid(box(u - 0.018, -1, u + 0.018, 40)).intersection(shape), place(0.012), 'joint', under, out)
     deep = max(up(u) - low(u) for u in (0, l))
     is_way = r['name'] in ('ramp', 'court', 'stairs')
     if not is_portal and is_way and not other and l > 0.4:
@@ -356,7 +372,7 @@ def wall(fine, r, run, toned, ways):
             if 0.1 < u < l - 0.1 and (s := under(*at(u))): fine.box(*at(u, 0.08), low(u) + 0.42, 0.26, 0.18, 0.24, 'metal', turn, s)
 
 def railing(fine, at, l, up, under, turn, foot):
-    """A steel rail: posts, a bar along the top, and thin ones close together under it."""
+    """A steel rail: posts, a bar along the top, and a sheet with holes in it between them."""
     n = max(1, round(l / 1.6))
     for i in range(n):
         u = (i + 0.5) * l / n
@@ -367,11 +383,21 @@ def railing(fine, at, l, up, under, turn, foot):
         fine.box(*at(i * l / n, -0.12), y - 0.02, 0.07, 0.07, 0.95, 'metal', turn, s)
         # (A little wider than its posts: who goes along it is not caught by them.)
         fine.box(x, z, y + 0.9, l / n + 0.02, 0.12, 0.07, 'metal', turn, s)
-        for v in (0.12, 0.27, 0.42, 0.57, 0.72): fine.box(x, z, y + v, l / n, 0.03, 0.035, 'joint', turn, s)
+        # (Between them a sheet of steel with small holes in it.)
+        fine.box(x, z, y + 0.14, l / n - 0.14, 0.03, 0.62, 'underMesh', turn, s)
+        for v in (0.1, 0.78): fine.box(x, z, y + v, l / n, 0.045, 0.045, 'metal', turn, s)
 
-def fence(fine, at, l, y, under, turn):
-    """A tall black fence: posts, bars, and pickets."""
+def fence(fine, at, l, y, under, turn, has_rings=False):
+    """A tall black fence: posts, bars, and pickets; by the road with a row of rings between its two bars at the top."""
     n = max(1, round(l / 2.4))
+    if has_rings:
+        m = max(1, round(l / 0.21))
+        ring = Point(0, 0).buffer(0.1, 5).difference(Point(0, 0).buffer(0.068, 5))
+        ux, uz = math.cos(turn), math.sin(turn)
+        for k in range(m):
+            x, z = at((k + 0.5) * l / m, -0.15)
+            if not (s := under(*at((k + 0.5) * l / m))): continue
+            for way in (1, -1): fine.slope(ring, lambda u, v, x=x, z=z, way=way: (x + ux * u - uz * 0.012 * way, y + 1.38 + v, z + uz * u + ux * 0.012 * way), 'frame', lambda X, Z, s=s: s, (-uz * way, 0, ux * way), grid=1)
     for i in range(n):
         s = under(*at((i + 0.5) * l / n))
         if not s: continue
@@ -412,21 +438,99 @@ def beds(cells, fine, parts, top, owner, tools):
             for _ in range(5): fine.box(x + rng.uniform(0.12, 0.88), z + rng.uniform(0.12, 0.88), y - 0.03, *rng.uniform(0.16, 0.34, 2), rng.uniform(0.07, 0.16), ('wallSand', 'wallTaupe', 'wallGrey')[int(rng.integers(3))], rng.uniform(0, 3.1), s)
 
 def entrance(fine, cells, ground, tools):
-    """Where it comes up by Brokaw Road: a pillar at each side with a lamp on it, and the station's sign; and the signs at the stairs."""
+    """Where it comes up by Brokaw Road: low walls with a fence on them round its turn, pillars, two with a lamp on, the station's pylon; and the signs at the stairs."""
     def on(x, z):
         X, Z = math.floor(x), math.floor(z)
         return ground[X, Z], (X, math.ceil(ground[X, Z]) - 1, Z)
-    for x, z in ((420.6, 796), (420.6, 800.6)):
+    under = lambda x, z: on(x, z)[1]
+    def low_wall(points, side):
+        """A wall as high as one's hip along these points, `side` of them (1: to the left of who goes along it), and the fence on it."""
+        for a, b in zip(points, points[1:]):
+            l = math.dist(a, b)
+            ux, uz = (b[0] - a[0]) / l, (b[1] - a[1]) / l
+            # (Its fence stands on its middle.)
+            at = lambda u, o=0.0, a=a, ux=ux, uz=uz: (a[0] + ux * u + uz * side * (0.17 + o + 0.15), a[1] + uz * u - ux * side * (0.17 + o + 0.15))
+            x, z = at(l / 2, -0.15)
+            y, s = on(x, z)
+            turn = math.atan2(uz, ux)
+            fine.box(x, z, y - 0.1, l + 0.1, 0.32, 1.05, 'underWall', turn, s)
+            fence(fine, at, l, y + 0.95, under, turn, True)
+    low_wall([p[:2] for p in PILLARS[:4]], 0)
+    low_wall([*TURN_IN, (426.4, 797.3), (428, 797.4)], 1)
+    low_wall([*TURN_OUT, (428, 800.02)], -1)
+    for x, z, has_lamp in PILLARS:
         y, s = on(x, z)
-        fine.box(x, z, y, 0.6, 0.6, 2.7, 'underWall', 0, s)
-        fine.box(x, z, y + 2.7, 0.7, 0.7, 0.12, 'wallWhite', 0, s)
-        fine.box(x, z, y + 2.8, 0.09, 0.09, 1.7, 'frame', 0, s)
-        fine.box(x, z, y + 4.3, 0.44, 0.44, 0.26, 'frame', 0, s)
-        fine.box(x, z, y + 4.16, 0.34, 0.34, 0.14, 'cream', 0, s)
-    for x, z, h, w in ((418.4, 801.6, 3.3, 1.1), (501.6, 851.4, 2.6, 0.6), (499.8, 828, 2.6, 0.6)):
+        fine.box(x, z, y, 0.58, 0.58, 2, 'underWall', 0.2, s)
+        fine.box(x, z, y + 2, 0.5, 0.5, 0.05, 'underWall', 0.2, s)
+        if not has_lamp: continue
+        # A cast post with a crook, its bell hanging out over the pavement.
+        fine.box(x, z, y + 2.04, 0.26, 0.26, 0.3, 'frame', 0, s)
+        fine.box(x, z, y + 2.3, 0.12, 0.12, 2.5, 'frame', 0, s)
+        crook = [(0, 4.8), (-0.08, 5.02), (-0.28, 5.12), (-0.48, 5.02), (-0.55, 4.86)]
+        for (o0, v0), (o1, v1) in zip(crook, crook[1:]): fine.box(x + (o0 + o1) / 2, z, y + min(v0, v1), abs(o1 - o0) + 0.07, 0.07, abs(v1 - v0) + 0.06, 'frame', 0, s)
+        for v, w in ((4.74, 0.16), (4.62, 0.3), (4.52, 0.44)): fine.box(x - 0.55, z, y + v, w, w, 0.12, 'frame', 0, s)
+        fine.box(x - 0.55, z, y + 4.47, 0.3, 0.3, 0.06, 'cream', 0, s)
+    # The pylon, its railways' marks one over another, and the name down its side.
+    pylon(fine, 418.1, 788.4, *on(418.1, 788.4))
+    # The board of times on its post; and what keeps cars out.
+    y, s = on(418.7, 791)
+    fine.box(418.7, 791, y, 0.3, 0.3, 0.04, 'metal', 0, s)
+    fine.box(418.7, 791, y, 0.08, 0.08, 1, 'metal', 0, s)
+    fine.box(418.7, 791, y + 0.9, 0.12, 0.34, 1.2, 'metal', 0, s)
+    for o in (-0.065, 0.065): fine.box(418.7 + o, 791, y + 1.8, 0.02, 0.3, 0.26, 'green', 0, s), fine.box(418.7 + o, 791, y + 1.05, 0.02, 0.24, 0.66, 'white', 0, s)
+    y, s = on(420.3, 796.4)
+    fine.box(420.3, 796.4, y, 0.12, 0.12, 1.1, 'yellow', 0, s)
+    for v in (0.62, 0.9): fine.box(420.3, 796.4, y + v, 0.13, 0.13, 0.08, 'white', 0, s)
+    for x, z, h, w in ((501.6, 851.4, 2.6, 0.6), (499.8, 828, 2.6, 0.6)):
         y, s = on(x, z)
         fine.box(x, z, y, 0.22, w, h, 'frame', 0, s)
         for o in (-0.13, 0.13): fine.box(x + o, z, y + h * 0.42, 0.04, w * 0.8, h * 0.42, 'white', 0, s)
         for o in (-0.13, 0.13): fine.box(x + o * 1.2, z, y + h * 0.86, 0.04, w * 0.8, h * 0.08, 'redKerb', 0, s)
-    y, s = on(419.5, 798.3)
-    fine.box(419.5, 798.3, y, 0.2, 0.2, 1.05, 'yellow', 0, s)
+
+def pylon(fine, x, z, y, s):
+    """The station's: four black sides, on each the marks of those who stop there and, reading down, its name."""
+    from weat_costco import letters
+    fine.box(x, z, y, 0.5, 0.5, 0.45, 'underWall', 0, s)
+    fine.box(x, z, y + 0.45, 0.54, 0.54, 2.65, 'frame', 0, s)
+    name, long = letters('Santa Clara', 0.26, 0.17)
+    small, wide = letters('TRANSIT CENTER', 0.1, 0.16)
+    for nx, nz in ((1, 0), (0, 1), (-1, 0), (0, -1)):
+        ux, uz = nz, -nx
+        # (`u` across a side and `v` up it.)
+        place = lambda o: lambda u, v, ux=ux, uz=uz, nx=nx, nz=nz: (x + ux * u + nx * (0.27 + o), y + v, z + uz * u + nz * (0.27 + o))
+        out = (nx, 0, nz)
+        for k, tone in enumerate(('redKerb', 'signBlue', 'wallSlate', 'signBlue')):
+            fine.slope(box(-0.2, 2.72 - k * 0.27, 0.2, 2.95 - k * 0.27), place(0.012), 'white', lambda X, Z: s, out, grid=1)
+            fine.slope(box(-0.15, 2.76 - k * 0.27, 0.05 + 0.03 * k, 2.9 - k * 0.27), place(0.02), tone, lambda X, Z: s, out, grid=1)
+        turned = lambda g, o, top: shapely.affinity.affine_transform(g, [0, 1, -1, 0, o, top])
+        fine.slope(turned(name, -0.02, 1.8), place(0.015), 'white', lambda X, Z: s, out, grid=4)
+        fine.slope(turned(small, -0.17, 1.8), place(0.015), 'white', lambda X, Z: s, out, grid=4)
+
+def signs(fine, toned):
+    """What is fixed to its walls: the name let into the long ramp's wall, the round mirrors at the platform's corners, and the boards that tell the way."""
+    from weat_costco import letters
+    # (Read from the ramp, its wall to the north.)
+    name, long = letters('Santa Clara', 0.42, 0.16)
+    a, b = (459, 793), (468, 792.7)
+    l = math.dist(a, b)
+    ux, uz = (b[0] - a[0]) / l, (b[1] - a[1]) / l
+    at = lambda u, v, o: (a[0] + ux * (3 + u) - uz * o, 14.62 + v, a[1] + uz * (3 + u) + ux * o)
+    s = lambda X, Z: toned(X, Z - 0.6, 15.5)
+    fine.slope(name, lambda u, v: at(u, v, 0.05), 'bronze', s, (-uz, 0, ux), grid=2)
+    # At the portals: which way to which trains, and that bikes are to be walked.
+    for z, way in ((852.3, 1), (827.6, -1), (825, 1), (798, -1)):
+        for x, side in ((WEST, 1), (EAST, -1)):
+            Z = z - way * 0.55
+            s = toned(x - side * 0.5, Z, FLOOR + 1)
+            if not s: continue
+            fine.box(x + side * 0.05, Z, FLOOR + 1.35, 0.06, 0.62, 1.05, 'frame', 0, s)
+            for v, w in ((2.2, 0.44), (2.05, 0.3), (1.85, 0.4), (1.7, 0.36), (1.5, 0.26)): fine.box(x + side * 0.085, Z, FLOOR + v, 0.02, w, 0.06, 'white', 0, s)
+            if side > 0:
+                fine.box(x + side * 0.05, Z - way * 0.95, FLOOR + 1.45, 0.05, 1.05, 0.5, 'white', 0, s)
+                for o, tone in ((-0.34, 'redKerb'), (0, 'frame'), (0.34, 'redKerb')): fine.box(x + side * 0.08, Z - way * 0.95 + o, FLOOR + 1.57, 0.02, 0.22, 0.24, tone, 0, s)
+    for x, side in ((481.7, 1), (487.4, -1)):
+        for z, way in ((827.45, -1), (825.15, 1)):
+            s = toned(x, z - way * 0.6, 14.5)
+            if not s: continue
+            for r, tone, o in ((0.4, 'frame', 0.1), (0.34, 'glass', 0.13)):
+                fine.slope(Point(0, 0).buffer(r, 6), lambda u, v, x=x, z=z, way=way, o=o: (x + u, 14.4 + v, z + way * (o + 0.12 * (0.4 + v))), tone, lambda X, Z, s=s: s, (0, 0, way), grid=1)

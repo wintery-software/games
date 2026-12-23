@@ -11,8 +11,8 @@ import type { AuthEnv, User } from '../worker/auth'
 import { handleWorkshop } from '../worker/workshop'
 
 let env: AuthEnv
-const maker: User = { id: 'u1', username: 'u1', name: '甲', chips: 0, claims: 0 }
-const player: User = { id: 'u2', username: 'u2', name: '乙', chips: 0, claims: 0 }
+const maker: User = { id: 'u1', username: 'u1', name: '甲', chips: 0, totalChips: 0, claims: 0 }
+const player: User = { id: 'u2', username: 'u2', name: '乙', chips: 0, totalChips: 0, claims: 0 }
 
 beforeEach(() => {
   const db = migrated()

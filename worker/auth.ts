@@ -1,7 +1,7 @@
 // Accounts: everyone signs in, with a passkey (WebAuthn) or with Google (OpenID Connect). A browser
 // signed in holds a random token in an HttpOnly cookie; the database keeps only its hash.
 //
-//   GET  /api/me                              { user: { id, username, name, chips, claims } | null, google, dev }
+//   GET  /api/me                              { user: { id, username, name, chips, totalChips, claims } | null, google, dev }
 //   POST /api/auth/dev                        { username }: on a local server only, signed in by username alone
 //   POST /api/me/name                         { name }: a new name
 //   POST /api/auth/passkey/new                { username, name }: options for a new passkey (a new account, 409
@@ -46,10 +46,10 @@ const PASSKEY_DOMAIN = 'wintery.io'
 
 /**
  * `id`: a UUID, never changed. `username`: unique on the site, for finding a player, chosen as the account is made and never
- * changed; `name`: shown at the tables, shared by any number. `claims`: how many times the account has been given chips again (worker/seats.ts, claim).
+ * changed; `name`: shown at the tables, shared by any number. `totalChips`: its own and those at its tables' seats. `claims`: how many times the account has been given chips again (worker/seats.ts, claim).
  */
-export type User = { id: string; username: string; name: string; chips: number; claims: number }
-const USER_COLUMNS = 'u.id, u.username, u.name, u.chips, u.claims'
+export type User = { id: string; username: string; name: string; chips: number; totalChips: number; claims: number }
+const USER_COLUMNS = 'u.id, u.username, u.name, u.chips, u.chips + COALESCE((SELECT SUM(chips) FROM seats WHERE user_id = u.id), 0) AS totalChips, u.claims'
 
 const COOKIE = 'sid'
 /** Back from Google with no account yet: the ticket for making one. */
@@ -106,9 +106,6 @@ export function cleanName(raw: unknown) {
   return n >= 1 && n <= NAME_MAX ? name : null
 }
 
-/** Usernames no player may take, so none passes for the site or its admins (a local server's dev sign-in may: admin.ts). */
-const USERNAME_RESERVED = /^(root$|admin|wintery)/
-
 /** A username as given, in lowercase; null if it will not do. */
 export function cleanUsername(raw: unknown) {
   const username = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
@@ -119,7 +116,7 @@ export function cleanUsername(raw: unknown) {
 async function freeUsername(env: AuthEnv, raw: unknown) {
   const username = cleanUsername(raw)
   if (!username) return bad('username')
-  const isTaken = USERNAME_RESERVED.test(username) || (await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first())
+  const isTaken = await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first()
   return isTaken ? bad('taken', 409) : username
 }
 

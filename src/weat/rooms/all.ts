@@ -16,4 +16,5 @@ export const ROOMS: Record<string, RoomPlan> = {
 export const PLACES: readonly Place[] = [...HOMES, ...SHOP_PLACES, ...SITES]
 
 export const placeOfId = (id: string) => PLACES.find((p) => p.id === id)
+/** (Of a store that is shut there is none.) */
 export const planOf = (place: string) => ROOMS[placeOfId(place)?.room ?? '']
