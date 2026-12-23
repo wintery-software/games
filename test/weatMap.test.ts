@@ -6,6 +6,7 @@ import { altitudeOf, turned } from '@/weat/geo'
 import { CHUNK, CHUNK_CELLS, cornerOf, inChunk } from '@/weat/grid'
 import { cellOf, GRASS } from '@/weat/kinds'
 import { landmarksOf } from '@/weat/landmarks'
+import { HOMES } from '@/weat/rooms/home'
 import { fromMap, headingOnMap, LandMap, mapTurnOf, NORTH_UP, northOnMap, toMap } from '@/weat/map'
 import { BADGE_PX, LINE_PX, NAME_PX, namesOn } from '@/weat/mapNames'
 import { namesAt } from '@/weat/places'
@@ -114,6 +115,12 @@ test('what is written on the map lies over nothing else, however large it is and
   const shown = [0.3, 0.92, 1.66, 6].map((scale) => namesOn(all, scale, NORTH_UP, widthOf).places.length)
   expect(shown).toEqual([...shown].sort((a, b) => a - b))
   expect(shown[3]).toBe(all.length)
+})
+
+test('who has no home yet sees one wherever they may have one; who has, theirs alone', () => {
+  const homes = (flat: string | null) => landmarksOf(flat).filter((l) => l.kind === 'home').map((l) => l.id)
+  expect(homes(null).sort()).toEqual(HOMES.map((h) => h.id).sort())
+  expect(homes('alba')).toEqual(['alba'])
 })
 
 test('a place is told by the smallest named thing it is in, and the street by it', () => {

@@ -42,7 +42,8 @@ const PRICES: Partial<Record<GearKind, number>> = {
   bandage: 14, painkiller: 24, splint: 26, antibiotics: 60, firstAidKit: 85,
   knife: 18, kitchenKnife: 30, fryingPan: 45, wrench: 65, baton: 75, bat: 90, golfClub: 80, crowbar: 110, shovel: 120, machete: 190, fireAxe: 280, sledgehammer: 340, katana: 520,
   cap: 15, beanie: 18, bikeHelmet: 60, motorHelmet: 170, tee: 15, hoodie: 45, denimJacket: 90, leatherJacket: 220, stabVest: 320, jeans: 50, joggers: 45, workPants: 95, sneakers: 110, hikingBoots: 130, workBoots: 120, daypack: 90, hikingPack: 260,
-  rimfireRifle: 360, pistol: 420, revolver: 520, shotgun: 640, huntingRifle: 880,
+  // (A gun is what the real one is in a shop there, in dollars, at the end of 2026; and no shop asks more or less for it.)
+  rimfireRifle: 360, pistol: 600, revolver: 850, shotgun: 530, huntingRifle: 1170,
   rimfireRounds: 14, pistolRounds: 16, magnumRounds: 26, shells: 18, rifleRounds: 24,
 }
 
@@ -59,7 +60,7 @@ const TRADE: Record<ShopKind, { dear: number; plenty: number; sells: (kind: Gear
 }
 
 export const goodsOf = (kind: ShopKind): GearKind[] => GEAR_KINDS.filter((k) => PRICES[k] !== undefined && TRADE[kind].sells(k))
-export const priceAt = (kind: ShopKind, good: GearKind, q: Quality = 0) => Math.max(1, Math.round((PRICES[good] ?? 0) * TRADE[kind].dear * PRICE_TIMES[q]))
+export const priceAt = (kind: ShopKind, good: GearKind, q: Quality = 0) => Math.max(1, Math.round((PRICES[good] ?? 0) * (gearOf(good).is === 'gun' ? 1 : TRADE[kind].dear) * PRICE_TIMES[q]))
 
 /** From one truck to the next. */
 export const TRUCK_EVERY_MS = 30 * 60_000

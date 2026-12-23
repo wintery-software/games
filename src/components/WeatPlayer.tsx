@@ -132,7 +132,7 @@ const GAINS: Record<keyof Gains, readonly [name: string, text: (v: number) => st
   swing: ['攻击速度', shareText],
   health: ['血量上限', (v) => `${v}`],
   rest: ['体力恢复', shareText],
-  stray: ['散布', shareText],
+  stray: ['远程散布', shareText],
   reload: ['装填时间', shareText],
 }
 const canImprove = ({ xp, points }: Own, kind: AttributeKind) => freePoints(xp, points) > 0 && (points[kind] ?? 0) < POINTS_MAX
@@ -142,7 +142,7 @@ function Attribute({ kind, own, play }: { kind: AttributeKind; own: Own; play: P
   const n = own.points[kind] ?? 0
   const canAdd = canImprove(own, kind)
   return (
-    <div role="group" aria-label={name} className="flex h-40 w-48 shrink-0 flex-col gap-3">
+    <div role="group" aria-label={name} className="flex h-40 w-48 shrink-0 flex-col gap-2">
       <div className={cn('flex justify-between', NAME)}>
         {name}
         <span className="tabular-nums">{n} / {POINTS_MAX}</span>
@@ -160,10 +160,16 @@ function Attribute({ kind, own, play }: { kind: AttributeKind; own: Own; play: P
             </div>
           )
         })}
+        {canAdd && (
+          <div className="flex items-center justify-between gap-2 whitespace-nowrap tabular-nums">
+            <dt className={NOTE}>可用属性点</dt>
+            <dd>{freePoints(own.xp, own.points)}</dd>
+          </div>
+        )}
       </dl>
       {canAdd && (
         <GlassButton size="md" material="tinted" className={cn('mt-auto w-full', ACCENT)} onClick={() => play.improve(kind)}>
-          加点（{freePoints(own.xp, own.points)}）
+          提升
         </GlassButton>
       )}
     </div>
