@@ -2029,7 +2029,7 @@ export class Play {
   }
   /** The attack button, held or let go. */
   setAttack(isDown: boolean) {
-    if (isDown && this.rouse()) return
+    if (isDown && !this.isDining && this.rouse()) return
     this.isAttacking = isDown
     if (isDown) this.wield(performance.now(), null, true)
   }
@@ -2042,6 +2042,10 @@ export class Play {
     this.link.send({ t: 'hand', slot })
     if (this.me?.model) this.stage.hold(this.me.model, this.myHand)
     this.hears.shown({ own: this.own })
+  }
+  /** On a seat, with something in hand to eat or put to use: they stay on it for that. */
+  private get isDining() {
+    return this.resting?.how === 'sit' && !!this.inHand && isRemedy(gearOf(this.inHand))
   }
   /** One of what is in a place of the pack, begun to be eaten or put to use. */
   consume(slot: number) {
@@ -2241,7 +2245,9 @@ export class Play {
       return
     }
     // On a thing in the room, or a door, a finger presses that, unless one of them stands there; so does the mouse where none ever does. Beside an open menu a press only shuts it.
-    const isThing = (isTouch ? !(this.me && this.meant({ x, y }, 0)) : !!this.room?.plan.isSafe) && !!this.pick(x, y, isTouch ? THING_SLACK_PX : 0)
+    const thing = (isTouch ? !(this.me && this.meant({ x, y }, 0)) : !!this.room?.plan.isSafe) && this.pick(x, y, isTouch ? THING_SLACK_PX : 0)
+    // (With food in hand, the mouse on the seat they are on, or the table at it, is for the food.)
+    const isThing = !!thing && !(!isTouch && this.isDining && thing.id === this.resting?.thing.id)
     const isCar = isTouch && !this.wheel && this.isOnCar(x, y)
     if (this.menu || isThing || isCar) return void (this.click = { x, y, isTouch })
     this.press = { id, x, y, at: performance.now(), isHeld: !isTouch, isTouch, hand: this.hand, doneAt: 0 }
@@ -2397,7 +2403,9 @@ export class Play {
 
   /** What is in hand put to use: a weapon swung at a point of the page (null: at whatever is nearest), over and over while it is held; food begun to be eaten, once a press. */
   private wield(now: number, point: { x: number; y: number } | null, isFirst: boolean) {
-    if (this.rouse()) return
+    // (Held on as the last of it is eaten, a press does not get them up.)
+    if (this.resting && !isFirst) return
+    if (!this.isDining && this.rouse()) return
     const { me } = this
     if (!me || this.fallen || this.isFloored || this.isAway) return
     const { pack, hand } = this.own
