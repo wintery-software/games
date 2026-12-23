@@ -1029,13 +1029,14 @@ export class Play {
     if (this.drag && !this.click) pointer = 'shut'
     else if (hover && this.me && !this.fallen && !RULES.isBuildable) {
       const { pack, hand } = this.own
-      const isSafe = !!this.room?.plan.isSafe
+      // (At the wheel they have no hand free for a weapon.)
+      const canStrike = !this.room?.plan.isSafe && !this.wheel
       const strike = gunAt(pack, hand) ? 'sight' : 'attack'
-      const foe = isSafe ? null : this.meant(hover, weaponAt(pack, hand).reach)
+      const foe = !canStrike ? null : this.meant(hover, weaponAt(pack, hand).reach)
       const isZombie = !!foe && 'kind' in foe
       if (isZombie) pointer = strike
       else if (pointed) pointer = 'use'
-      else if (!isSafe && (foe || strike === 'sight')) pointer = strike
+      else if (canStrike && (foe || strike === 'sight')) pointer = strike
     }
     if (pointer === this.pointer) return
     // (A drag of the camera may pass over the controls.)
