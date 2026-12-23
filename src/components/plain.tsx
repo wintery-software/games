@@ -409,10 +409,10 @@ export function GlassDialog({ alert, ...props }: Any) {
 }
 export function GlassDialogContent({ children, className = '', dim, tint, blur, optics, inline, ...rest }: Any) {
   const popup = useRef<HTMLDivElement>(null)
-  // (One with a head and an X, DialogHead, has the focus itself as it opens, not its X.)
-  const isOnlyLookedAt = () => (popup.current?.querySelector('[data-head-close]') ? popup.current : true)
+  // (As it opens the dialog has the focus itself, not the first of its buttons, which would be ringed for no reason; one to write in, its field.)
+  const firstFocus = () => (popup.current?.querySelector('input, textarea') ? true : popup.current)
   return (
-    <DialogContent ref={popup} showCloseButton={false} initialFocus={isOnlyLookedAt} className={cn(DIALOG, className)} {...rest}>
+    <DialogContent ref={popup} showCloseButton={false} initialFocus={firstFocus} className={cn(DIALOG, className)} {...rest}>
       {children}
     </DialogContent>
   )
