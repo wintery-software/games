@@ -1,0 +1,36 @@
+// How all of Weat's screen looks: one style, for every part of it.
+//
+// Shapes. Everything is a rounded rectangle, of one of three radii (`.weat` in global.css sets them, for the kit's
+// controls too): a panel's, 20 px (a dialog, a popover, a card beside a thing: the kit's own shape); a control's,
+// 12 px, CONTROL (a button, a cell, a menu, a tip, the small map); a label's, 8 px, LABEL (what only tells: a name, a
+// number, the readings). A mark in one of them, a bar or a badge, is MARK. Round is only what turns: the stick, and
+// the hand that sweeps a status's time away.
+// Ground. All that lies over the world is on GROUND, a panel's own: dark, opaque, a thin light line round it. A button
+// is the kit's, on its own grey, over the world and in a panel alike: `w-12 !px-0` with an icon alone, 40 px in a
+// panel. No other grounds, no white, no slate.
+// To close: in a panel DialogHead's X, bare, with no ring; over a map, a button as the others there.
+// Text. One face, its numbers `tabular-nums`; one of the sizes below. Buttons in a panel are words alone; over the
+// world, an icon alone. Icons are Hugeicons as they come, their line and size not set. As few words as will do.
+// Colour. CHOSEN (accent.ts) for the one picked, ACCENT for the one to press, red for harm and what cannot be had.
+
+export const CONTROL = 'rounded-2xl'
+export const GROUND = 'bg-popover text-popover-foreground ring-1 ring-foreground/10'
+/** Only told, over the world: a name, a number. */
+export const LABEL = `rounded-lg ${GROUND} px-2 py-1 text-[13px] leading-4 font-medium whitespace-nowrap tabular-nums`
+
+export const MARK = 'rounded-xs'
+/** A bar: what it runs in, and what of it is full (its colour is its own). */
+export const BAR = `overflow-hidden ${MARK} bg-foreground/15`
+/** The key that does a thing, after its name. */
+export const KEY = `${MARK} bg-current/15 px-1 font-sans text-[11px] leading-4 font-semibold`
+
+/** What a panel comes to, in a number; the name of the thing picked; what is read; what is told beside it; a count on a picture. (A panel's title is the kit's.) */
+export const FIGURE = 'text-[20px] leading-7 font-semibold whitespace-nowrap tabular-nums'
+export const NAME = 'text-[15px] leading-6 font-semibold'
+export const BODY = 'text-[15px] leading-6'
+export const NOTE = 'text-[13px] leading-4 text-muted-foreground tabular-nums'
+export const SMALL = 'text-[11px] leading-none font-semibold tabular-nums'
+
+/** A panel's width and room: one that asks or tells one thing, and one that holds things. On a phone it is nearly all of the screen. */
+export const PANEL_SMALL = 'w-[min(92vw,400px)]'
+export const PANEL = 'max-h-[82dvh] w-[min(94vw,680px)] overflow-y-auto max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3'

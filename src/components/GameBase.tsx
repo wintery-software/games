@@ -7,7 +7,6 @@ import { signOut, useAccount } from '@/components/account'
 import DevPanel from '@/components/DevPanel'
 import { GlassButton, followGlass, GlassDropdownMenu, GlassDropdownMenuContent, GlassDropdownMenuItem, GlassDropdownMenuTrigger, GlassMenu, GlassMenuCheckboxItem, GlassMenuContent, GlassMenuGroup, GlassMenuItem, GlassMenuLabel, GlassMenuSeparator, GlassMenuTrigger, GlassToast, GlassToaster, GlassToastTitle } from '@/components/kit'
 import { useLandscapePhone, useNarrow } from '@/components/layout'
-import Rename from '@/components/Rename'
 import ReportProblem, { type ReportPlace, screenFacts } from '@/components/ReportProblem'
 import { watchGame } from '@/components/reportFacts'
 import { go, SCREENS, screenOf } from '@/components/nav'
@@ -76,6 +75,7 @@ export default function GameBase({
   room,
   music = false,
   menu,
+  isMenuBrief = false,
   topLeft,
   top,
   topRight,
@@ -95,6 +95,8 @@ export default function GameBase({
   room?: Room | null
   music?: boolean
   menu?: ReactNode
+  /** The settings every game shares and the account are not in the menu: the game has them in a dialog of its own (SettingsRows.tsx). */
+  isMenuBrief?: boolean
   footLift?: number
   footAlign?: 'center' | 'end' | 'under'
   /** The foot goes out of sight for a while, a scene being played out over the game; it keeps its place. */
@@ -159,6 +161,7 @@ export default function GameBase({
         {room && <RoomCode room={room} />}
         <SettingsMenu
           music={music}
+          isBrief={isMenuBrief}
           onCover={onCover}
           onQuit={isBackInMenu ? (inGame?.quit ?? (() => go(parent))) : undefined}
           report={report}
@@ -308,6 +311,7 @@ function LeaveMenu({ inGame, onCover }: { inGame: InGame; onCover?: (open: boole
  */
 function SettingsMenu({
   music,
+  isBrief,
   onCover,
   onQuit,
   report,
@@ -315,6 +319,7 @@ function SettingsMenu({
   children,
 }: {
   music: boolean
+  isBrief: boolean
   onCover?: (open: boolean) => void
   /** The way out of a game whose bar has none. */
   onQuit?: () => void
@@ -325,7 +330,6 @@ function SettingsMenu({
   const [settings, change] = useSettings()
   const coarse = useCoarse()
   const { user } = useAccount()
-  const [renaming, setRenaming] = useState(false)
   const [reporting, setReporting] = useState(false)
   const sideways = useLandscapePhone()
   return (
@@ -336,22 +340,24 @@ function SettingsMenu({
         </GlassMenuTrigger>
         {/* Held sideways, from the bottom of the bar's column (Bar.tsx), out to its right. */}
         <GlassMenuContent side={sideways ? 'right' : 'bottom'} align="end">
-          {music && (
+          {!isBrief && music && (
             <GlassMenuCheckboxItem value="music" checked={settings.music} onCheckedChange={(v) => change({ music: v })}>
               音乐
             </GlassMenuCheckboxItem>
           )}
-          <GlassMenuCheckboxItem value="effects" checked={settings.effects} onCheckedChange={(v) => change({ effects: v })}>
-            音效
-          </GlassMenuCheckboxItem>
-          {TILT_ENABLED && coarse && (
+          {!isBrief && (
+            <GlassMenuCheckboxItem value="effects" checked={settings.effects} onCheckedChange={(v) => change({ effects: v })}>
+              音效
+            </GlassMenuCheckboxItem>
+          )}
+          {!isBrief && TILT_ENABLED && coarse && (
             <GlassMenuCheckboxItem value="tilt" checked={settings.tilt} onCheckedChange={(v) => change({ tilt: v })}>
               重力感应
             </GlassMenuCheckboxItem>
           )}
           {children && (
             <>
-              <GlassMenuSeparator />
+              {!isBrief && <GlassMenuSeparator />}
               {children}
             </>
           )}
@@ -369,12 +375,13 @@ function SettingsMenu({
               <GlassMenuItem value="report" onSelect={() => setReporting(true)}>
                 遇到问题
               </GlassMenuItem>
+            </>
+          )}
+          {user && !isBrief && (
+            <>
               <GlassMenuSeparator />
               <GlassMenuGroup>
                 <GlassMenuLabel>{user.name}</GlassMenuLabel>
-                <GlassMenuItem value="rename" onSelect={() => setRenaming(true)}>
-                  修改昵称
-                </GlassMenuItem>
                 <GlassMenuItem value="signOut" destructive onSelect={() => void signOut()}>
                   退出登录
                 </GlassMenuItem>
@@ -393,17 +400,6 @@ function SettingsMenu({
             setReporting(false)
             onCover?.(false)
           }}
-        />
-      )}
-      {user && (
-        <Rename
-          open={renaming}
-          name={user.name}
-          onClose={() => {
-            setRenaming(false)
-            onCover?.(false)
-          }}
-          onOpen={() => onCover?.(true)}
         />
       )}
     </>

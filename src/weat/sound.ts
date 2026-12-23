@@ -63,6 +63,8 @@ export const WAYS: Record<Sound, Way> = {
   strike: { gain: 0.5, heard: 18 },
   'swing-blade': { gain: 0.17, heard: 12 },
   'strike-blade': { gain: 0.36, heard: 18 },
+  'swing-fist': { gain: 0.15, heard: 10 },
+  'strike-fist': { gain: 0.42, heard: 16 },
   slain: { gain: 0.5, heard: 20 },
   spit: { gain: 0.3, heard: 20 },
   burst: { gain: 0.6, heard: 34 },
@@ -94,6 +96,7 @@ const LOOPS: Record<keyof Around, { file: string; gain: number; turnS: number; r
   wind: { file: 'weat/wind.mp3', gain: 0.22, turnS: 2, at: sheet.loops.wind },
   water: { file: 'weat/water.mp3', gain: 0.2, turnS: 0.6, at: sheet.loops.water },
   wheels: { file: 'weat/wheels.mp3', gain: 0.4, turnS: 0.2, at: sheet.loops.wheels },
+  shower: { file: 'weat/shower.mp3', gain: 0.3, turnS: 0.25, at: [0.5, 5.3] },
   // (A small propeller's, slowed to a big one's.)
   propeller: { file: 'weat/propeller.mp3', gain: 0.35, turnS: 0.3, rate: 0.55, at: sheet.loops.propeller },
 }
