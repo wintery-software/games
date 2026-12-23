@@ -19,9 +19,9 @@ SIZE, HEIGHT, CHUNK = 1024, 64, 16
 STEP = 80
 TILES = ['smooth', 'lawn', 'grit', 'flags', 'bond', 'slats', 'pane', 'ribs', 'shingle', 'clay', 'solar']
 PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door', 'gate', 'panel', 'open', 'ribbon', 'fins', 'dock', 'sash', 'hangar', 'blades']
-CODES = {'-': 'blank', 'w': 'window', 'n': 'narrow', 'g': 'glass', 'b': 'balcony', 'r': 'shop', 'l': 'louvre', 'd': 'garage', 'D': 'door', 'G': 'gate', 'p': 'panel', 'o': 'open', 'i': 'ribbon', 'f': 'fins', 'k': 'dock', 's': 'sash', 'h': 'hangar', 'v': 'blades'}
+CODES = {'-': 'blank', 'w': 'window', 'n': 'narrow', 'g': 'glass', 'b': 'balcony', 'r': 'shop', 'l': 'louvre', 'd': 'garage', 'D': 'door', 'S': 'door', 'G': 'gate', 'p': 'panel', 'o': 'open', 'i': 'ribbon', 'f': 'fins', 'k': 'dock', 's': 'sash', 'h': 'hangar', 'v': 'blades'}
 SIDES = ((1, 0), (0, 1), (-1, 0), (0, -1))
-PARAPET, INFILL, BELT, GROUND, AWNING, INNER_A, INNER_B = 1, 2, 4, 8, 16, 32, 64
+PARAPET, INFILL, BELT, GROUND, AWNING, INNER_A, INNER_B, SOLID = 1, 2, 4, 8, 16, 32, 64, 128
 
 
 class Tones:
@@ -272,7 +272,7 @@ class Fine:
                 if (x + x0) % 10 == 5 and (z + z0) % 10 == 5 and y > base + f + 1 and not cells[x + x0, z + z0, y]: cells[x + x0, z + z0, y] = tools['lamp']
         # Its roofs.
         for top, g in parts.items():
-            mine = {(int(x + x0), int(z + z0)): 2 * (base + top) for x, z in np.argwhere(T == top)}
+            mine = {(int(x + x0), int(z + z0)): 2 * (base + top) for x, z in np.argwhere((T == top) & m)}
             if not mine: continue
             # (A little under the walls that stand on it, and a little short of its own edge: no gap is seen by either.)
             lower = unary_union([h for t, h in parts.items() if t < top])
@@ -458,6 +458,8 @@ class Fine:
         elif w['w'] < 2 and kind == 'window': kind = 'narrow'
         if kind == 'dock' and (y0 != w['low'] or y1 - y0 < 3 or w['w'] < 3.6): kind = 'blank'
         if kind == 'hangar' and y0 != w['low']: kind = 'blank'
+        # (A leaf of metal in the wall, not one of glass.)
+        if code == 'S' and kind == 'door': flags |= SOLID
         return kind, tone, flags, s.get('trim', 'frame')
 
     # ── What lies as it likes ──

@@ -13,7 +13,7 @@ import { SHOP_LOOKS } from '@/weat/rooms/shopsModel'
 import { SITE_LOOKS } from '@/weat/rooms/siteModel'
 import { SITE_ROOMS } from '@/weat/rooms/sites'
 import { Sandbox } from '@/weat/sandbox'
-import { VILLAGE } from './weatVillage'
+import { through, VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
 beforeAll(async () => {
@@ -25,7 +25,7 @@ const HOME = PLACES.find((p) => planOf(p.id).isPrivate)!.id
 /** A world with one door, on the village's square, out to the south. */
 function make(kept?: Kept, place = HOME) {
   const w = new World(sandbox, VILLAGE, kept, seeded(), () => 0, undefined, { isBuildable: false, hasZombies: true })
-  const door: Door = { place, x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2 }
+  const door: Door = { place, x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2, kind: 'pull' }
   w.indoors.doors = [door]
   return w
 }
@@ -137,8 +137,10 @@ describe('in and out', () => {
     const w = make()
     const p = put(w, 'a')
     w.hear('a', { t: 'enter' })
+    through(w, p)
     expect(p.inside).toBeNull()
     w.hear('a', { t: 'claim' })
+    through(w, p)
     expect(p.flat).toBe(HOME)
     expect(p.x).toBeGreaterThan(ROOMS_X)
     const [m] = inRoom(told(w))
@@ -153,11 +155,13 @@ describe('in and out', () => {
     // Not out from the middle of it.
     p.z = z - 2
     w.hear('a', { t: 'leave' })
+    through(w, p)
     expect(p.inside).not.toBeNull()
     // (By its door, not through it.)
     expect(w.grid.isBlocked(x - 0.1, FLOOR_Y, z + 1.1, x + 0.1, FLOOR_Y + 1, z + 1.3)).toBe(true)
     p.z = z
     w.hear('a', { t: 'leave' })
+    through(w, p)
     expect(p.inside).toBeNull()
     expect(p.x).toBeCloseTo(X)
     expect(p.z).toBeCloseTo(Z - 0.3)
@@ -169,10 +173,11 @@ describe('in and out', () => {
     expect(p.inside).toBeNull()
     expect(doorAt(w.indoors.doors, p)).toBe(w.indoors.doors[0])
     w.hear('a', { t: 'enter' })
+    through(w, p)
     expect(p.inside?.place).toBe(HOME)
   })
   test('of doors side by side the nearest is at hand, from a few steps off, and none from across the street', () => {
-    const door = (x: number): Door => ({ place: `${x}`, x, y: 5, z: 10, nx: 0, nz: 1, w: 1.4 })
+    const door = (x: number): Door => ({ place: `${x}`, x, y: 5, z: 10, nx: 0, nz: 1, w: 1.4, kind: 'pull' })
     const doors = [door(10), door(12)]
     const at = (x: number, z: number, y = 5) => doorAt(doors, { x, y, z })?.place
     expect(at(10.8, 11)).toBe('10')
@@ -196,7 +201,10 @@ describe('in and out', () => {
   test('each has their own home; it is safe, and mends them slowly, but cures nothing', () => {
     const w = make()
     const [a, b] = ['a', 'b'].map((id) => put(w, id))
-    for (const p of [a, b]) w.hear(p.id, { t: 'claim' })
+    for (const p of [a, b]) {
+      w.hear(p.id, { t: 'claim' })
+      through(w, p)
+    }
     expect(a.inside!.slot).not.toBe(b.inside!.slot)
     a.health = 40
     a.effects = { infection: null }
@@ -211,6 +219,7 @@ describe('in and out', () => {
     const w = make()
     const p = put(w, 'a')
     w.hear('a', { t: 'claim' })
+    through(w, p)
     p.z -= 1
     const at = { x: p.x - originOf(p.inside!.slot).x, z: p.z - originOf(p.inside!.slot).z }
     const kept = structuredClone(w.leave('a')!)
@@ -226,6 +235,7 @@ describe('in and out', () => {
     const w = make()
     const p = put(w, 'a')
     w.hear('a', { t: 'claim' })
+    through(w, p)
     p.worn = { head: 'cap' as never }
     p.coins = 5
     p.store!.cupboard[0] = { kind: 'bread', n: 1 }
