@@ -1,17 +1,18 @@
 // What still burns about the town (ruin.ts): flames, and the smoke that goes up from them with the wind, some of it so
 // high and thick that it is seen from streets away. Where each flame and puff is follows from the time alone, so there is
-// nothing to keep; the nearest are drawn, all in two draws. Their light is of the stage's own lamps.
+// nothing to keep; the nearest are drawn, all in two draws, each flame and puff a flat piece turned to who looks, torn by noise. Their light is of the stage's own lamps.
 
 import * as T from 'three'
 
 import type { Fire } from './ruin'
+import { NOISE } from './soil'
 
 /** So many burn at once in the picture, and so many columns stand over it; less on a phone. */
 const FIRES = [10, 6] as const
 const COLUMNS = [4, 3] as const
-const FLAMES_EACH = 7
+const FLAMES_EACH = 3
 const PUFFS_EACH = 6
-const COLUMN_PUFFS = 34
+const COLUMN_PUFFS = 30
 /** How far one is seen (m): a fire, and a column, that leans in over the picture from outside it. */
 const FIRE_R = 60
 const COLUMN_R = 95
@@ -19,11 +20,53 @@ const COLUMN_R = 95
 const COLUMN_H = 46
 const COLUMN_S = 26
 const PUFF_S = 4.5
-const FLAME_S = 0.75
 /** How far the wind takes smoke, for how it blows. */
 const DRIFT = 0.55
-/** How much hides what is behind a puff. */
-const OPACITY = 0.3
+/** How much hides what is behind a puff, and what is left of that right before who is looked at. */
+const OPACITY = 0.62
+const OPACITY_HERE = 0.3
+
+/** A piece facing who looks, a little towards them, so that the ground does not cut it: its middle and size from its matrix. */
+const FACING = `
+attribute vec3 own;
+varying vec2 vAt; varying vec3 vOwn; varying vec2 vView;
+void main() {
+  vAt = position.xy; vOwn = own;
+  vec2 size = vec2(instanceMatrix[0][0], instanceMatrix[1][1]);
+  vec4 p = modelViewMatrix * instanceMatrix * vec4(0., 0., 0., 1.);
+  p.xy += position.xy * size;
+  p.z += size.x * .7;
+  vView = p.xy;
+  gl_Position = projectionMatrix * p;
+}`
+/** 'vOwn': which one it is, and how strong. From pale yellow at its heart to a dull red at its tips, in steps. */
+const FLAME = `
+uniform float time;
+varying vec2 vAt; varying vec3 vOwn; varying vec2 vView;
+${NOISE}
+void main() {
+  float y = vAt.y * .5 + .5;
+  vec2 p = vec2(vAt.x * 1.7 + vOwn.x * 31., y * 2.6 - time * (2.6 + vOwn.x)) ;
+  float n = soilNoise(p) * .65 + soilNoise(p * 2.3 + 5.) * .35;
+  float bend = (soilNoise(vec2(vOwn.x * 9., y * 1.6 - time * 1.4)) - .5) * y * .9;
+  float heat = 1.02 - abs(vAt.x + bend) * (1.25 + y * .9) - y * .95 + (n - .5) * (.5 + y * 1.1);
+  heat *= smoothstep(0., .1, y) * vOwn.y;
+  if (heat < .16) discard;
+  gl_FragColor = vec4(heat > .66 ? vec3(2.6, 1.75, .62) : heat > .46 ? vec3(2.1, .86, .12) : heat > .29 ? vec3(1.35, .33, .035) : vec3(.5, .075, .012), 1.);
+}`
+/** 'vOwn': which one it is, how far up it is, and how much of it there is. */
+const SMOKE = `
+uniform float lit;
+varying vec2 vAt; varying vec3 vOwn; varying vec2 vView;
+${NOISE}
+void main() {
+  vec2 p = vAt * 1.5 + vec2(vOwn.x * 57., vOwn.x * 23. - vOwn.y * 3.);
+  float n = soilNoise(p) * .5 + soilNoise(p * 2.1 + 3.) * .3 + soilNoise(p * 4.6 + 9.) * .2;
+  float a = smoothstep(.95, .25, length(vAt) + (n - .5) * 1.5) * vOwn.z * ${OPACITY};
+  a *= mix(${OPACITY_HERE}, 1., smoothstep(2.5, 8., length(vView)));
+  if (a < .02) discard;
+  gl_FragColor = vec4(mix(vec3(.03, .028, .027), vec3(.13, .125, .12), clamp(n * .75 + vOwn.y * .45, 0., 1.)) * lit, a);
+}`
 
 type Shown = Fire & { far: number; phase: number }
 const fract = (v: number) => v - Math.floor(v)
@@ -37,24 +80,26 @@ export class Fires {
   private time = 0
   private few: 0 | 1
   private m = new T.Matrix4()
-  private q = new T.Quaternion()
-  private e = new T.Euler()
-  private at = new T.Vector3()
-  private size = new T.Vector3()
-  private color = new T.Color()
+  private now = { value: 0 }
+  private lit = { value: 1 }
 
   constructor(isPhone: boolean) {
     this.few = isPhone ? 1 : 0
-    const ball = new T.IcosahedronGeometry(1, 1)
-    this.flames = new T.InstancedMesh(ball, new T.MeshBasicMaterial(), (FIRES[this.few] + COLUMNS[this.few]) * FLAMES_EACH * 2)
-    this.smoke = new T.InstancedMesh(ball, new T.MeshLambertMaterial({ transparent: true, opacity: OPACITY, depthWrite: false }), FIRES[this.few] * PUFFS_EACH + COLUMNS[this.few] * COLUMN_PUFFS)
-    for (const m of [this.flames, this.smoke]) {
-      m.setColorAt(0, this.color.set('#ffffff'))
+    const [flames, puffs] = [FIRES[this.few] * FLAMES_EACH + COLUMNS[this.few] * FLAMES_EACH * 2, FIRES[this.few] * PUFFS_EACH + COLUMNS[this.few] * COLUMN_PUFFS]
+    const made = (n: number, fragmentShader: string, isThin: boolean) => {
+      const piece = new T.PlaneGeometry(2, 2).setAttribute('own', new T.InstancedBufferAttribute(new Float32Array(n * 3), 3))
+      const m = new T.InstancedMesh(piece, new T.ShaderMaterial({ vertexShader: FACING, fragmentShader, uniforms: { time: this.now, lit: this.lit }, transparent: isThin, depthWrite: !isThin }), n)
       m.frustumCulled = false
       m.count = 0
       this.group.add(m)
+      return m
     }
+    this.flames = made(flames, FLAME, false)
+    this.smoke = made(puffs, SMOKE, true)
     this.smoke.renderOrder = 4
+  }
+  end() {
+    for (const m of [this.flames, this.smoke]) m.geometry.dispose(), (m.material as T.Material).dispose(), m.dispose()
   }
 
   /** Those about what is looked at, of all there are. */
@@ -69,25 +114,25 @@ export class Fires {
     for (const f of [...this.near, ...this.high]) if (f.flame > 0.2) yield { at: new T.Vector3(f.x, f.y + 0.5 + f.size * 0.6, f.z), k: f.size * (0.8 + 0.2 * Math.sin(this.time * 11 + f.phase * 40) * Math.sin(this.time * 7.3 + f.phase * 9)) }
   }
 
-  move(dt: number, wind: T.Vector2) {
+  /** `day`: from 0, night, to 1. */
+  move(dt: number, wind: T.Vector2, day: number) {
     this.time += dt
     const t = this.time
+    // (Over an hour of it a phone's shader has no fine steps left.)
+    this.now.value = t % 1800
+    this.lit.value = 0.16 + 0.84 * day
     let [n, s] = [0, 0]
-    const put = (of: T.InstancedMesh, i: number, x: number, y: number, z: number, w: number, h: number, spin: number, r: number, g: number, b: number) => {
-      of.setMatrixAt(i, this.m.compose(this.at.set(x, y, z), this.q.setFromEuler(this.e.set(spin, spin * 1.7, 0)), this.size.set(w, h, w)))
-      of.setColorAt(i, this.color.setRGB(r, g, b))
+    const put = (of: T.InstancedMesh, i: number, x: number, y: number, z: number, w: number, h: number, a: number, b: number, c: number) => {
+      of.setMatrixAt(i, this.m.makeScale(w, h, w).setPosition(x, y, z))
+      of.geometry.attributes.own.setXYZ(i, a, b, c)
     }
     for (const f of [...this.near, ...this.high]) {
-      const many = Math.round(FLAMES_EACH * f.flame * (f.isColumn ? 2 : 1))
-      const wide = f.isColumn ? f.size * 0.8 : f.size * 0.45
+      const many = f.flame > 0.2 ? FLAMES_EACH * (f.isColumn ? 2 : 1) : 0
       for (let i = 0; i < many; i++) {
         const own = fract(i * 0.618 + f.phase)
-        const k = fract(t / (FLAME_S * (0.8 + own * 0.5)) + own * 7)
-        const a = own * 40 + Math.floor(t / FLAME_S + own * 7) * 2.4
-        const out = wide * (0.25 + 0.75 * fract(own * 9.7)) * (1 - k * 0.75)
-        const w = f.size * (f.isColumn ? 0.42 : 0.3) * (1.15 - k) * (0.7 + own * 0.6)
-        // From white-hot to a dull red.
-        put(this.flames, n++, f.x + Math.cos(a) * out + wind.x * 0.05 * k, f.y + k * f.size * 1.5, f.z + Math.sin(a) * out + wind.y * 0.05 * k, w, w * 1.7, k * 2 + own * 6, 3 - k * 1.7, Math.max(0.12, 1.9 - k * 2.1), Math.max(0.02, 0.7 - k * 1.4))
+        const out = i ? f.size * (f.isColumn ? 0.8 : 0.42) : 0
+        const h = f.size * (i ? 0.62 + own * 0.5 : 1.1) * (0.75 + f.flame * 0.4)
+        put(this.flames, n++, f.x + Math.cos(own * 40) * out, f.y + h * 0.9 - 0.1, f.z + Math.sin(own * 40) * out, h * 0.62, h, own, 0.85 + f.flame * 0.25, 0)
       }
       const [puffs, high, life] = f.isColumn ? [COLUMN_PUFFS, COLUMN_H * (0.75 + f.size * 0.2), COLUMN_S] : [PUFFS_EACH, 5 + f.size * 4, PUFF_S]
       for (let i = 0; i < puffs; i++) {
@@ -95,14 +140,13 @@ export class Fires {
         const k = fract(t / life + i / puffs)
         const sway = Math.sin(t * 0.5 + own * 30 + k * 5) * 0.25
         // (It widens as it rises, and is thin at its end.)
-        const w = f.size * (f.isColumn ? 0.75 + k * 3.2 : 0.3 + k * 0.85) * (0.8 + own * 0.45) * Math.min(1, k * 9) * Math.min(1, (1 - k) * 3.2)
+        const w = f.size * (f.isColumn ? 1.5 + k * 5.2 : 0.55 + k * 1.5) * (0.8 + own * 0.45)
         const drift = k ** 1.35 * high * DRIFT * 0.18
-        const dark = 0.035 + k * (f.isColumn ? 0.1 : 0.16) + own * 0.03
-        put(this.smoke, s++, f.x + wind.x * drift + (own - 0.5 + sway) * w * 0.9, f.y + f.size * 0.7 + k * high, f.z + wind.y * drift + (fract(own * 5.3) - 0.5 - sway) * w * 0.9, w, w * 0.9, own * 6 + k * 1.5, dark, dark * 0.97, dark * 0.94)
+        put(this.smoke, s++, f.x + wind.x * drift + (own - 0.5 + sway) * w * 0.55, f.y + f.size * 1.1 + k * high, f.z + wind.y * drift + (fract(own * 5.3) - 0.5 - sway) * w * 0.55, w, w, own, k, Math.min(1, k * 9) * Math.min(1, (1 - k) * 2.2))
       }
     }
     this.flames.count = n
     this.smoke.count = s
-    for (const m of [this.flames, this.smoke]) (m.instanceMatrix.needsUpdate = true), (m.instanceColor!.needsUpdate = true)
+    for (const m of [this.flames, this.smoke]) (m.instanceMatrix.needsUpdate = true), (m.geometry.attributes.own.needsUpdate = true)
   }
 }

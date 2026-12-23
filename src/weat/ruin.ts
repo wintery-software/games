@@ -43,10 +43,12 @@ const CAR = GROWTHS.car.id
 const CAR_BODY = GROWTHS.carBody.id
 const HEADINGS = 32
 /** Nothing in the way stands nearer to the middle of a lane than this (m): half a car, and room to steer. */
-const LANE_FREE = 1.65
+const LANE_FREE = 1.8
 /** Something right in a lane leaves another way by it, no farther to a side than this (m), as traffic.ts drives. */
 const SIDES = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.2, -3.2]
 const PASS_BY = 13
+/** The middles of two that meet are no nearer than this (m). */
+const APART = 2.25
 /** All of a square's with what is about it. */
 const PASS_SQUARE = 20
 const TURN_FREE = 7
@@ -171,6 +173,36 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     return true
   }
 
+  // ── The cars that were parked ──
+
+  /** What has become of a parked car, by the cell its middle is in: few are as they were, and there are gaps where others got away. */
+  const fateOf = (x: number, z: number): 'gone' | 'whole' | 'wreck' => {
+    const h = hash(x * 3 + 11, z * 5 + 17)
+    const k = struckAt(x, z)
+    const gone = 0.46 - k * 0.16
+    return h < gone ? 'gone' : h < gone + 0.075 - k * 0.05 ? 'whole' : 'wreck'
+  }
+  const rectOfWreck = (w: Wreck): Rect => ({ x: w.x + 0.5, z: w.z + 0.5, w: sizeOf(w.look).w, d: sizeOf(w.look).l, turn: (w.heading * TAU) / HEADINGS })
+  const around = (c: number, r = 1) => {
+    const [i, k] = [Math.floor(c / CHUNKS), c % CHUNKS]
+    const all: number[] = []
+    for (let a = Math.max(0, i - r); a <= Math.min(CHUNKS - 1, i + r); a++) for (let b = Math.max(0, k - r); b <= Math.min(CHUNKS - 1, k + r); b++) all.push(a * CHUNKS + b)
+    return all
+  }
+  /** The room those still there take, of a square and those round it. */
+  const parkedIn = kept((c: number): Rect[] => {
+    const [x0, z0] = cornerOf(c)
+    const { cells } = ground(c)
+    const all: Rect[] = []
+    for (let i = 0; i < cells.length; i++) {
+      if ((cells[i] & 63) !== CAR) continue
+      const [x, z] = [x0 + Math.floor(i / HEIGHT / CHUNK), z0 + (Math.floor(i / HEIGHT) % CHUNK)]
+      if (fateOf(x, z) !== 'gone') all.push(rectOfWreck({ x, y: i % HEIGHT, z, look: lookOf(cells[i]) % BODIES, heading: cells[i] >> 11 }))
+    }
+    return all
+  }, KEPT * 4)
+  const parkedNear = (x: number, z: number) => around(chunkOf(Math.max(0, Math.min(1023, x)), Math.max(0, Math.min(1023, z)))).flatMap(parkedIn)
+
   // ── The streets ──
 
   const ways = new Map<number, Way[]>()
@@ -187,21 +219,63 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     return [...near]
   }
   const farOfLane = (x: number, z: number) => waysNear(x, z, 6).reduce((far, w) => Math.min(far, farFromLine(x, z, w)), 6)
-  /** Whether cars still get by, with these in the street: along each lane near them, all the way past them to one side. */
-  const leavesWay = (all: readonly Rect[], x: number, z: number, by = PASS_BY) =>
-    waysNear(x, z, by).every((w) => {
-      const long = Math.hypot(w.bx - w.ax, w.bz - w.az) || 1
-      const [ux, uz] = [(w.bx - w.ax) / long, (w.bz - w.az) / long]
-      const dots = Array.from({ length: Math.ceil(long) + 1 }, (_, i) => [w.ax + ux * Math.min(long, i), w.az + uz * Math.min(long, i)] as const).filter(([a, b]) => Math.hypot(a - x, b - z) < by)
-      return SIDES.some((s) =>
-        dots.every(([a, b]) => {
-          const [px, pz] = [a - uz * s, b + ux * s]
-          if (all.some((r) => farFromRect(px, pz, r) < LANE_FREE)) return false
-          const [mid, side] = [topAt(a, b), topAt(px, pz)]
-          return !s || mid === null || (side !== null && Math.abs(side - mid) <= STEP)
+  /** Every lane, a place each metre with the way it goes there; and which come through each square. */
+  const lanes = (LANES as { at: number[] }[]).map(({ at }) => {
+    const all: { x: number; z: number; wx: number; wz: number }[] = []
+    for (let i = 2; i < at.length; i += 2) {
+      const [dx, dz] = [at[i] - at[i - 2], at[i + 1] - at[i - 1]]
+      const long = Math.hypot(dx, dz) || 1
+      for (let s = 0; s < long; s++) all.push({ x: at[i - 2] + (dx * s) / long, z: at[i - 1] + (dz * s) / long, wx: dx / long, wz: dz / long })
+    }
+    return all
+  })
+  const lanesIn = new Map<number, Set<number>>()
+  lanes.forEach((dots, l) => {
+    for (const { x, z } of dots) {
+      if (!isInside(Math.floor(x), 0, Math.floor(z))) continue
+      const c = chunkOf(x, z)
+      if (!lanesIn.has(c)) lanesIn.set(c, new Set())
+      lanesIn.get(c)!.add(l)
+    }
+  })
+  /** Whether cars still get by, with these in the street: along each lane near them, past all of them on one and the same side. */
+  const leavesWay = (all: readonly Rect[], x: number, z: number, by = PASS_BY) => {
+    const near = new Set<number>()
+    for (let i = Math.max(0, Math.floor((x - by) / CHUNK)); i <= Math.min(CHUNKS - 1, Math.floor((x + by) / CHUNK)); i++) for (let k = Math.max(0, Math.floor((z - by) / CHUNK)); k <= Math.min(CHUNKS - 1, Math.floor((z + by) / CHUNK)); k++) for (const l of lanesIn.get(i * CHUNKS + k) ?? []) near.add(l)
+    // (Those parked beside it as well.)
+    const rects = [...all, ...parkedNear(x, z)].filter((r) => Math.hypot(r.x - x, r.z - z) < by + 10)
+    const taken: { dots: (typeof lanes)[number]; side: number }[] = []
+    for (const l of near) {
+      const dots = lanes[l].filter((d) => Math.abs(d.x - x) < by && Math.abs(d.z - z) < by)
+      // (What is nowhere near this one is nothing to it.)
+      const inWay = rects.filter((r) => dots.some((d) => Math.hypot(d.x - r.x, d.z - r.z) < 9))
+      const side = !inWay.length ? 0 : SIDES.find((s) =>
+        dots.every((d) => {
+          const [px, pz] = [d.x - d.wz * s, d.z + d.wx * s]
+          if (inWay.some((r) => farFromRect(px, pz, r) < LANE_FREE)) return false
+          if (!s) return true
+          const [mid, side] = [topAt(d.x, d.z), topAt(px, pz)]
+          return mid === null || (side !== null && Math.abs(side - mid) <= STEP)
         }),
       )
-    })
+      if (side === undefined) return false
+      if (dots.length) taken.push({ dots, side })
+    }
+    // Two that come the other way each have room beside one another: else they stand nose to nose.
+    return taken.every(({ dots, side }, i) =>
+      taken.slice(i + 1).every((o) => {
+        if (!side && !o.side) return true
+        for (let n = 0; n < dots.length; n += 3) {
+          const d = dots[n]
+          const e = o.dots.reduce((a, b) => (Math.hypot(b.x - d.x, b.z - d.z) < Math.hypot(a.x - d.x, a.z - d.z) ? b : a))
+          if (Math.hypot(e.x - d.x, e.z - d.z) > 8 || d.wx * e.wx + d.wz * e.wz > -0.7) continue
+          const right = (e.x - d.x) * -d.wz + (e.z - d.z) * d.wx
+          if (side - (right - o.side) < APART) return false
+        }
+        return true
+      }),
+    )
+  }
 
   // ── What may stand where ──
 
@@ -233,7 +307,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
       const rect = rectOf(kind, x, z, line.turn + turn)
       if (!isLevel(rect)) return false
       if (lookOfStand(kind).solids) {
-        if (isKeptOpen(rect) || made.rects.some((r) => [...placesIn(rect)].some(([a, b]) => farFromRect(a, b, r) < 0.15))) return false
+        if (isKeptOpen(rect) || [...made.rects, ...parkedNear(x, z)].some((r) => [...placesIn(rect)].some(([a, b]) => farFromRect(a, b, r) < 0.15))) return false
         if (!leavesWay([...made.rects, rect], x, z)) return false
         made.rects.push(rect)
       }
@@ -259,13 +333,6 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
 
   // ── Cars ──
 
-  const rectOfWreck = (w: Wreck): Rect => ({ x: w.x + 0.5, z: w.z + 0.5, w: sizeOf(w.look).w, d: sizeOf(w.look).l, turn: (w.heading * TAU) / HEADINGS })
-  const around = (c: number, r = 1) => {
-    const [i, k] = [Math.floor(c / CHUNKS), c % CHUNKS]
-    const all: number[] = []
-    for (let a = Math.max(0, i - r); a <= Math.min(CHUNKS - 1, i + r); a++) for (let b = Math.max(0, k - r); b <= Math.min(CHUNKS - 1, k + r); b++) all.push(a * CHUNKS + b)
-    return all
-  }
   /** Those left in the streets of one square, by its lanes: cars given up in a row, or slewed round, or two that met. */
   const wrecksOf = kept((c: number): Wreck[] => {
     const all = ways.get(c)?.filter((w) => !w.isTurn)
@@ -279,7 +346,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     // (Four squares about a corner go by turns, each after those that have its neighbours' already: no two make a wall between them.)
     const order = (n: number) => (Math.floor(n / CHUNKS) % 2) * 2 + ((n % CHUNKS) % 2)
     const others = around(c).filter((n) => order(n) < order(c)).flatMap((n) => wrecksOf(n))
-    const stood = [...heldNear(x0 + 8, z0 + 8, 45).flatMap((l) => l.rects), ...others.map(rectOfWreck)]
+    const stood = [...heldNear(x0 + 8, z0 + 8, 45).flatMap((l) => l.rects), ...others.map(rectOfWreck), ...parkedNear(x0 + 8, z0 + 8)]
     const wrecks: Wreck[] = []
     const isApart = (rect: Rect, from: readonly Rect[], far: number) => !from.some((r) => [...placesIn(rect)].some(([a, b]) => farFromRect(a, b, r) < far))
     const make = (px: number, pz: number, turn: number): Wreck | null => {
@@ -312,14 +379,6 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     return wrecks
   }, KEPT * 8)
   const wrecksNear = (c: number, r = 1) => around(c, r).flatMap(wrecksOf)
-  /** What has become of a parked car, by the cell its middle is in: few are as they were, and there are gaps where others got away. */
-  const fateOf = (x: number, z: number): 'gone' | 'whole' | 'wreck' => {
-    const h = hash(x * 3 + 11, z * 5 + 17)
-    const k = struckAt(x, z)
-    const gone = 0.46 - k * 0.16
-    return h < gone ? 'gone' : h < gone + 0.075 - k * 0.05 ? 'whole' : 'wreck'
-  }
-
   const withCars = (c: number, cells: Uint16Array) => {
     const [x0, z0] = cornerOf(c)
     for (let i = 0; i < cells.length; i++) {
@@ -438,7 +497,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     for (const { at, isTurn } of LANES as { at: number[]; isTurn?: number }[]) {
       if (!isTurn) continue
       const [x, z] = [at[0], at[1]]
-      const near = all.find((a) => Math.hypot(a.x / a.n - x, a.z / a.n - z) < 26)
+      const near = all.find((a) => Math.hypot(a.x / a.n - x, a.z / a.n - z) < 40)
       if (near) (near.x += x), (near.z += z), near.n++
       else all.push({ x, z, n: 1 })
     }
@@ -474,7 +533,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     const isMine = (x: number, z: number) => x >= x0 && z >= z0 && x < x0 + CHUNK && z < z0 + CHUNK
     for (const l of lines) stands.push(...l.stands.filter((s) => isMine(s.x, s.z)))
     crossings.forEach((at, i) => Math.hypot(at.x - x0 - 8, at.z - z0 - 8) < 40 && stands.push(...signalsOf(i).filter((s) => isMine(s.x, s.z))))
-    const inStreet = [...cars.map(rectOfWreck), ...lines.flatMap((l) => l.rects), ...stands.flatMap((s) => (isSpill(s.kind) || !lookOfStand(s.kind).solids ? [] : [rectOf(s.kind, s.x, s.z, s.turn)]))]
+    const inStreet = [...cars.map(rectOfWreck), ...parkedNear(x0 + 8, z0 + 8), ...lines.flatMap((l) => l.rects), ...stands.flatMap((s) => (isSpill(s.kind) || !lookOfStand(s.kind).solids ? [] : [rectOf(s.kind, s.x, s.z, s.turn)]))]
     /** Something put down, if there is room for it; whether there was. */
     const put = (kind: StandKind | SpillKind, x: number, z: number, turn = rnd() * TAU, o: { isByLane?: boolean } = {}) => {
       if (!isMine(x, z) || topAt(x, z) === null || isIn(LEFT_ALONE, x, z)) return false

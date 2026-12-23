@@ -65,6 +65,8 @@ const COME_EVERY_S = 0.9
 const APART = 13
 /** One comes only where it has so far to go (m). */
 const GO_ON = 20
+/** And with nothing on the road before it for so far. */
+const CLEAR_AHEAD = 16
 /** A place every so far along a lane (m), and how far ahead its way is known. */
 const DOT = 1
 const AHEAD = 62
@@ -82,6 +84,9 @@ const REACT_S = [0.6, 1.2] as const
 const OVER_V = 2.1
 const OVER_K = 0.17
 const OVER_PULL = 4.2
+/** Going slowly it turns its wheels farther: up to so much, at this speed (m/s) and under. */
+const OVER_SLOW_K = 0.5
+const SLOW_V = 3.5
 /** With no way round them it slows for zombies to so much of what it drives there, and goes through. */
 const THROUGH_K = 0.6
 const SIDES = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.2, -3.2]
@@ -202,6 +207,8 @@ export class Traffic {
         if (this.lanes[lane].isTurn || Math.hypot(at.x - p.x, at.z - p.z) > COME_R[1] || farOf(at) < COME_R[0]) continue
         found++
         if ([...this.all.values()].some((c) => Math.hypot(c.x - at.x, c.z - at.z) < APART)) continue
+        // (Nor on a wreck, or so near before one that it could not get round it.)
+        if (!this.isClear(lane, i)) continue
         const to = this.dots[lane][Math.min(this.dots[lane].length - 1, i + 1)]
         const from = this.dots[lane][Math.max(0, i - 1)]
         const near = ((to.x - from.x) * (p.x - at.x) + (to.z - from.z) * (p.z - at.z)) / Math.hypot(p.x - at.x, p.z - at.z)
@@ -209,6 +216,17 @@ export class Traffic {
       }
       if (best) this.add(best.lane, best.i)
     }
+  }
+  /** Nothing stands on a lane about the i-th of its places, and for a way on. */
+  private isClear(lane: number, i: number) {
+    const grid = this.host.grid()
+    let was: number | null = null
+    return this.dots[lane].slice(Math.max(0, i - 3), i + CLEAR_AHEAD).every(({ x, z }) => {
+      const floor = grid.floorUnder(x, z, HEIGHT)
+      const isStep = was !== null && Math.abs(floor - was) > KERB
+      was = floor
+      return !isStep && !grid.isBlocked(x - CAR_W / 2, floor + KERB, z - CAR_W / 2, x + CAR_W / 2, floor + 1.4, z + CAR_W / 2)
+    })
   }
   /** One on a lane, at the i-th of its places, going as fast as it is driven there. */
   add(lane: number, i = 0): Car {
@@ -351,6 +369,11 @@ export class Traffic {
     const stop = (far: number) => Math.sqrt(2 * BRAKE * 0.7 * Math.max(0, far - GAP))
     const through = Math.max(PUSH_V, dots[0].v * THROUGH_K)
     let v = Math.min(Math.max(through, stop(free.zombie)), free.car.v + stop(free.car.free), now.car.v + stop(now.car.free))
+    // (What stands before it where it is now, a wreck: it slows until it is past the side of it.)
+    const aside = Math.abs(best.side - c.side)
+    if (aside > 0.2) v = Math.min(v, Math.sqrt(SLOW_V ** 2 + 2 * BRAKE * 0.6 * Math.max(0, roomOf(c.side, sight) - GAP - aside / (OVER_SLOW_K * 0.8))))
+    // (And where its new place ends too, to move over once more.)
+    v = Math.min(v, Math.sqrt(SLOW_V ** 2 + 2 * BRAKE * 0.6 * Math.max(0, roomOf(best.side, sight) - GAP - 2)))
     for (const d of dots) v = Math.min(v, Math.sqrt(d.v * d.v + 2 * BEND_BRAKE * Math.max(0, d.at - c.s)))
     c.vTo = v
     // (An angry one sounds the horn as soon as anyone can be seen at all.)
@@ -403,7 +426,7 @@ export class Traffic {
   private move(c: Car, dt: number) {
     c.v += clamp(c.vTo - c.v, -BRAKE * dt, PULL * dt)
     // (It moves over only as it goes, and slows into its new place.)
-    const most = Math.min(OVER_V, c.v * OVER_K)
+    const most = Math.min(OVER_V, c.v * (OVER_K + (OVER_SLOW_K - OVER_K) * clamp(2 - c.v / SLOW_V, 0, 1)))
     c.sideV += clamp(clamp((c.sideTo - c.side) * 1.6, -most, most) - c.sideV, -OVER_PULL * dt, OVER_PULL * dt)
     c.side += c.sideV * dt
     c.s += c.v * dt

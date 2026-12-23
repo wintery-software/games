@@ -913,7 +913,7 @@ export class Stage {
         this.fires.choose([...this.burning.values()].flat(), this.land?.columns ?? [], this.look)
         this.sky.ash = this.land?.columns ? struckAt(this.look.x, this.look.z) : 0
       }
-      this.fires.move(slow, this.sky.now.wind)
+      this.fires.move(slow, this.sky.now.wind, day)
     }
     this.sky.move(slow, this.look, half, this.unit, day)
     this.shake = Math.max(0, this.shake - dt * 1.6)
@@ -1136,6 +1136,7 @@ export class Stage {
     this.veil.caps.geometry.dispose()
     this.veil.caps.material.dispose()
     this.leaves.end()
+    this.fires.end()
     this.landMaterial.map?.dispose()
     this.landMaterial.normalMap?.dispose()
     this.water.material.normalMap?.dispose()
