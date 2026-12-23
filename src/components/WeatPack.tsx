@@ -384,7 +384,7 @@ const clothingFacts = (c: Clothing): [string, string][] => [
 const leftText = (left: number | undefined, most: number) => (left === undefined ? `${most}` : `${left} / ${most}`)
 export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] {
   const gear: Gear = gearOf(stack.kind)
-  const weight: [string, string] = ['重量', `${+(gear.kg * stack.n).toFixed(2)} kg`]
+  const weight: [string, string] = ['重量', `${+(gear.kg * stack.n).toFixed(3)} kg`]
   if (gear.is === 'weapon')
     return [
       ['伤害', `${gear.damage}`],
