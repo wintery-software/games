@@ -2,8 +2,8 @@
 
 /** A place to stand; what is under foot there is its `y`. */
 type Spot = { x: number; y: number; z: number }
-/** What there is to stand on somewhere, come to from such a height (null: nowhere to stand), and whether a car is there. */
-export type Ways = { stand: (x: number, z: number, y: number) => Spot | null; isInCar: (p: Spot) => boolean }
+/** What there is to stand on somewhere, come to from such a height (null: no way through), whether a car is there, and whether there is room to stay. */
+export type Ways = { stand: (x: number, z: number, y: number) => Spot | null; isInCar: (p: Spot) => boolean; isFree: (p: Spot) => boolean }
 
 /** Whoever comes so far from a place has got away from it (m). */
 const AWAY = 4
@@ -45,6 +45,6 @@ export function hasWayOut(from: Spot, { stand, isInCar }: Ways, isPastCars = fal
 export const isShutIn = (at: Spot, ways: Ways) => !hasWayOut(at, ways) && hasWayOut(at, ways, true)
 /** The nearest place, gone to as if no car were there, that is in none and has a way out; so it is never behind a wall. */
 export function openNear(from: Spot, ways: Ways): Spot | null {
-  for (const at of walked(from, LOOK_STEP, PUT_MOST, ways.stand, false)) if (!ways.isInCar(at) && hasWayOut(at, ways)) return at
+  for (const at of walked(from, LOOK_STEP, PUT_MOST, ways.stand, false)) if (ways.isFree(at) && hasWayOut(at, ways)) return at
   return null
 }

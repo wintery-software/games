@@ -151,10 +151,11 @@ const CAR_STILL_V = 1
 /** Out of one that goes faster than this (m/s), they are thrown down; and hurt so much for each m/s more. */
 const LEAP_V = 4
 const LEAP_HARM = 3
-/** Among cars: those so near a place count for the ways from it (m); how much of someone gives between two; and what can be climbed and stepped down there. */
+/** Among cars: those so near a place count for the ways from it (m); how wide a way someone needs, half of it, a little more than they are; and what can be climbed and stepped down there. */
 const WAYS_R = 22
-const SQUEEZE = 0.04
+const ROOM_R = PLAYER_R + 0.06
 const CLIMB = 1.05
+const CLIMBS = [0, 0.5, 1]
 const DROP_MOST = 1.2
 /** Whoever is so near a car's middle (m) is asked about so often, and freed after being shut in for so long (s). */
 const SHUT_R = 4.5
@@ -487,17 +488,21 @@ export class World {
   private besideOf(c: Car): Point {
     const ways = this.waysBy(c)
     const beside = [1, -1].map((side) => inCar(c, SEAT.along, side * (sizeOf(c.look).w / 2 + PLAYER_R + 0.15))).map((at) => ({ ...at, y: this.grid.floorUnder(at.x, at.z, c.y + 1) }))
-    return beside.find((q) => !this.isIn(q.x, q.y, q.z) && !ways.isInCar(q) && hasWayOut(q, ways)) ?? openNear({ x: c.x, y: c.y, z: c.z }, ways) ?? this.nearTo({ ...beside[0] })
+    return beside.find((q) => ways.isFree(q) && hasWayOut(q, ways)) ?? openNear({ x: c.x, y: c.y, z: c.z }, ways) ?? this.nearTo({ ...beside[0] })
   }
   /** How one walks among the cars around a place. */
   private waysBy(p: Point): Ways {
     const cars = [...this.traffic.all.values()].filter((c) => Math.hypot(c.x - p.x, c.z - p.z) < WAYS_R)
+    const isShut = (x: number, y: number, z: number) => this.grid.isBlocked(x - ROOM_R, y, z - ROOM_R, x + ROOM_R, y + PLAYER_H, z + ROOM_R)
+    const isInCar = (q: Point) => cars.some((c) => outOfCar(q, ROOM_R, PLAYER_H, c))
     return {
       stand: (x, z, y) => {
         const floor = this.grid.floorUnder(x, z, y + CLIMB)
-        return y - floor > DROP_MOST || this.isIn(x, floor, z) ? null : { x, y: floor, z }
+        // (Before a kerb or a low wall it is the way up it that has to be free.)
+        return y - floor > DROP_MOST || CLIMBS.every((up) => isShut(x, floor + up, z)) ? null : { x, y: floor, z }
       },
-      isInCar: (q) => cars.some((c) => outOfCar(q, PLAYER_R - SQUEEZE, PLAYER_H, c)),
+      isInCar,
+      isFree: (q) => !isShut(q.x, q.y, q.z) && !isInCar(q),
     }
   }
   /** Whoever has stood shut in by cars for a while is put at the nearest place they can walk away from. */
