@@ -15,7 +15,7 @@ import { Effects } from './effects'
 import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
-import { footAt, type Foot } from './gait'
+import { figureOf, FOREARM_L, type Bones, type Build } from './figure'
 import type { Pose } from './falling'
 import type { GearKind } from './gear'
 import type { DropKind } from './net'
@@ -23,9 +23,11 @@ import { gearModel, isLong } from './gearModel'
 import type { Item } from './hotbar'
 import { kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
-import { ARM_X, BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemModel, LEG_H, LEG_X, personModels, sheepModel, SHOULDER_H } from './model'
+import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, idHash, legModel, itemModel, sheepModel } from './model'
+import { holdOf, Motion, type Going } from './motion'
 import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
+import { personGeometry } from './personModel'
 import { buildRoom, WALL_WAYS } from './roomModel'
 import type { RoomPlan, Side } from './rooms'
 import type { Scar } from './scar'
@@ -35,7 +37,7 @@ import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
 import { FIRST_WAY, Turning } from './turning'
 import { weatTuning } from './tuning'
 import { Veil, veilIn, VEIL_PARS } from './veil'
-import { isShared, zombieParts } from './zombieModel'
+import { buildOf, isShared, zombieGeometry } from './zombieModel'
 import { zombieOf, type ZombieKind } from './zombies'
 
 const TUNED = weatTuning.values
@@ -91,13 +93,6 @@ const ROOM_LAMP_COLOR = '#ffd9a0'
 const LAMP_COLOR = '#ffab4f'
 const ROOM_LAMP_REACH = 7
 const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
-/** How the hand holds a thing as it hangs, and out along the arm at the end of a swing (rad); and how far down the arm the hand is. */
-const GRIP_REST = 1.25
-const GRIP_OUT = 2.55
-const HAND_L = 0.6
-/** A crawler lies this far over, and this high. */
-const CRAWL_LEAN = 1.42
-const CRAWL_H = 0.16
 /** How high the middle of a body that lies is (units). */
 const BODY_T = 0.11
 /** The outline of a thing in a room, in small pixels. */
@@ -142,10 +137,10 @@ const CRISP_K = 9
 
 type Point = { x: number; y: number; z: number }
 type Swing = { legs: { mesh: T.Mesh; phase: number }[]; blades: T.Mesh[] }
-/** `grip`: what the right hand holds, turned about it; the right arm is the first. */
-export type PersonModel = T.Group & { userData: { body: T.Mesh; legs: T.Mesh[]; arms: T.Mesh[]; grip: T.Group; held: GearKind | null } }
-/** `lean`: the whole of it, to lie down by and fall over. */
-export type ZombieModel = T.Group & { userData: { kind: ZombieKind; lean: T.Group; body: T.Mesh; legs: T.Mesh[]; arms: T.Mesh[] } }
+/** Someone's body, on its bones: what the right is of comes first of its legs and arms. `grip`: what the right hand holds, turned about it. */
+type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.Object3D[]; motion: Motion }
+export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; held: GearKind | null } }
+export type ZombieModel = T.Group & { userData: Figure }
 /** `lamps`, lit by night; `brakes`, as it slows. */
 export type CarModel = T.Group & { userData: { lamps: T.Mesh; brakes: T.Mesh } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
@@ -181,7 +176,10 @@ export class Stage {
   /** The same, for what stands on the land. */
   private thingsMaterial: T.MeshLambertMaterial
   /** Someone just struck. */
-  private hurtMaterial = new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 })
+  /** The bodies' (figure.ts), as they are, and red all over; and what their shadows are drawn with. Their own: a material that goes from what has bones to what has none and back is made ready anew each time. */
+  private bodyMaterial: T.MeshLambertMaterial
+  private hurtMaterial: T.MeshLambertMaterial
+  private bodyShadow = new T.MeshDepthMaterial()
   private leaves: LeafMaterials
   private glow = { value: 1 }
   /** How brightly the lamps behind the windows burn. */
@@ -195,7 +193,6 @@ export class Stage {
   private isRevealReady = false
   private figure: { model: PersonModel; x: number; y: number; z: number; isGrounded: boolean } | null = null
   private flat = new T.MeshBasicMaterial()
-  private foot: Foot = { z: 0, y: 0, down: 0 }
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
   private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: T.Vector3[]; crowns: Crown[] }>()
@@ -257,7 +254,9 @@ export class Stage {
     this.material = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb')
     this.thingsMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', true)
     this.ghostMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.75 }), 'vColor.a', 'vColor.rgb')
-    this.material.shadowSide = this.thingsMaterial.shadowSide = T.FrontSide
+    this.bodyMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb')
+    this.hurtMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 }), 'vColor.a', 'vColor.rgb')
+    for (const m of [this.material, this.thingsMaterial, this.bodyMaterial, this.hurtMaterial]) m.shadowSide = T.FrontSide
     // (The far walls of a building too: no thread of sun gets through where two pieces of its near ones meet.)
     this.landMaterial.shadowSide = T.DoubleSide
     this.leaves = new LeafMaterials({ white: this.sky.white, cover: this.sky.cover }, this.veil, this.isVeil, { pars: SNOW_PARS, lies: SNOW_LIES })
@@ -529,40 +528,31 @@ export class Stage {
 
   // ── What moves ──
 
+  private body(geometry: T.BufferGeometry, motion: Motion, build?: Build) {
+    const { mesh, bones } = figureOf(geometry, this.bodyMaterial, build)
+    mesh.customDepthMaterial = this.bodyShadow
+    return { mesh, bones, motion, legs: [bones.legR, bones.legL], arms: [bones.armR, bones.armL] }
+  }
   person(id: string): PersonModel {
     const g = new T.Group() as PersonModel
-    const { body, leg, arm } = personModels(id)
-    const limb = (geometry: T.BufferGeometry, x: number, y: number) => {
-      const m = this.mesh(geometry)
-      m.position.set(x, y, 0)
-      return m
-    }
-    g.userData.body = this.mesh(body)
-    g.userData.legs = [limb(leg, -LEG_X, LEG_H), limb(leg, LEG_X, LEG_H)]
-    g.userData.arms = [limb(arm, -ARM_X, SHOULDER_H), limb(arm, ARM_X, SHOULDER_H)]
-    g.userData.grip = new T.Group()
-    g.userData.grip.position.set(0, -HAND_L, 0.02)
-    g.userData.grip.rotation.x = GRIP_REST
-    g.userData.held = null
-    g.userData.arms[0].add(g.userData.grip)
-    g.add(g.userData.body, ...g.userData.legs, ...g.userData.arms)
+    const grip = new T.Group()
+    g.userData = { ...this.body(personGeometry(id), new Motion(null, idHash(id) % 997)), grip, held: null }
+    grip.position.set(0, -FOREARM_L, 0.02)
+    g.userData.bones.foreR.add(grip)
+    g.add(g.userData.mesh)
     this.scene.add(g)
     return g
   }
   /** Someone in what they have on now. */
   dress(p: PersonModel, id: string, worn: Worn) {
-    const { body, leg, arm } = personModels(id, worn)
-    const { userData: of } = p
-    const old = new Set([of.body.geometry, of.legs[0].geometry, of.arms[0].geometry])
-    of.body.geometry = body
-    for (const m of of.legs) m.geometry = leg
-    for (const m of of.arms) m.geometry = arm
-    for (const g of old) g.dispose()
+    p.userData.mesh.geometry.dispose()
+    p.userData.mesh.geometry = personGeometry(id, worn)
   }
   /** What is in someone's hand; null: nothing. */
   hold(p: PersonModel, kind: GearKind | null) {
     if (p.userData.held === kind) return
     p.userData.held = kind
+    p.userData.motion.holds(holdOf(kind))
     p.userData.grip.clear()
     if (!kind) return
     const m = this.mesh(this.gearGeometry(kind))
@@ -576,97 +566,21 @@ export class Stage {
     if (!g) this.gear.set(kind, (g = gearModel(kind)))
     return g
   }
-  /** Their arm in a swing, `k` from 0 to 1 through it: raised, brought down across them, and back. How far their body turns with it (rad). */
-  swing(p: PersonModel, k: number, isWide: boolean) {
-    const { arms, grip } = p.userData
-    const ease = (a: number, b: number, v: number) => T.MathUtils.smoothstep(v, a, b)
-    // (Up in the first quarter, down by the half, and back to rest.)
-    const [up, down, back] = [ease(0, 0.22, k), ease(0.2, 0.48, k), ease(0.55, 1, k)]
-    const at = (rest: number, high: number, low: number) => T.MathUtils.lerp(T.MathUtils.lerp(T.MathUtils.lerp(rest, high, up), low, down), rest, back)
-    arms[0].rotation.x = at(arms[0].rotation.x, isWide ? -1.7 : -2.7, isWide ? -1.35 : -0.75)
-    arms[0].rotation.z = at(0, isWide ? -0.9 : -0.25, isWide ? 0.5 : 0.25)
-    grip.rotation.x = at(GRIP_REST, isWide ? 2 : 1.5, GRIP_OUT)
-    if (k >= 1) arms[0].rotation.z = 0
-    return at(0, isWide ? -0.75 : -0.3, isWide ? 0.7 : 0.35)
-  }
-
-  /** Their arms holding a gun out, `k` from 0 to 1 after a shot: thrown up by it, level again, and let down. */
-  aim(p: PersonModel, k: number, isLong: boolean) {
-    const { arms, grip } = p.userData
-    const kick = Math.max(0, 1 - k / 0.25) * 0.28
-    const up = 1 - T.MathUtils.smoothstep(k, 0.75, 1)
-    const at = (rest: number, held: number) => T.MathUtils.lerp(rest, held, up)
-    arms[0].rotation.x = at(arms[0].rotation.x, -Math.PI / 2 - kick)
-    arms[0].rotation.z = at(0, 0.12)
-    arms[1].rotation.x = at(arms[1].rotation.x, -Math.PI / 2 - kick)
-    arms[1].rotation.z = at(0, isLong ? -0.5 : -0.3)
-    grip.rotation.x = at(GRIP_REST, Math.PI)
-    if (k >= 1) arms[0].rotation.z = arms[1].rotation.z = 0
-  }
 
   zombie(kind: ZombieKind, id: number): ZombieModel {
     const g = new T.Group() as ZombieModel
-    const { body, leg, arm } = zombieParts(kind, id)
-    const isWide = kind === 'brute'
-    const limb = (geometry: T.BufferGeometry, x: number, y: number) => {
-      const m = this.mesh(geometry)
-      m.position.set(x, y, 0)
-      return m
-    }
-    const [lx, ax] = isWide ? [0.15, 0.37] : [LEG_X, kind === 'bloater' ? 0.27 : ARM_X]
-    g.userData.kind = kind
-    g.userData.lean = new T.Group()
-    g.userData.body = this.mesh(body)
-    g.userData.legs = [limb(leg, -lx, LEG_H), limb(leg, lx, LEG_H)]
-    g.userData.arms = [limb(arm, -ax, SHOULDER_H), limb(arm, ax, SHOULDER_H)]
-    g.userData.lean.add(g.userData.body, ...g.userData.legs, ...g.userData.arms)
-    g.add(g.userData.lean)
-    if (isWide) g.scale.setScalar(zombieOf(kind).h / 1.72)
+    g.userData = this.body(zombieGeometry(kind, id), new Motion(kind, id), buildOf(kind))
+    g.add(g.userData.mesh)
+    if (kind === 'brute') g.scale.setScalar(zombieOf(kind).h / 1.72)
     this.scene.add(g)
     return g
   }
-  /**
-   * A zombie as it goes: `at` how far along its stride (rad), `step` how long each step is; `isAfter`, 0 to 1, how far
-   * its arms are out for someone; `blow`, 0 to 1 through one (0: none); `down`, 0 to 1, how far it has fallen; `t` a clock of its own (s).
-   */
-  shamble(z: ZombieModel, o: { at: number; step: number; isAfter: number; blow: number; what: string; down: number; t: number }) {
-    const { kind, lean, legs, arms, body } = z.userData
-    const mix = T.MathUtils.lerp
-    const s = -Math.cos(o.at) * Math.asin(Math.min(0.6, o.step / 2 / LEG_H))
-    // (Up as it winds up, down hard at its end.)
-    const lift = o.blow ? (o.blow < 0.7 ? o.blow / 0.7 : 1 - (o.blow - 0.7) / 0.3) : 0
-    const sway = Math.sin(o.t * 1.7) * 0.06
-    if (kind === 'crawler') {
-      lean.rotation.x = CRAWL_LEAN
-      lean.position.set(0, CRAWL_H, -0.95)
-      const pull = Math.sin(o.at)
-      arms[0].rotation.x = -2.75 + pull * 0.45 - lift * 0.5
-      arms[1].rotation.x = -2.75 - pull * 0.45 - lift * 0.5
-      legs[0].rotation.x = 0.1 + pull * 0.1
-      legs[1].rotation.x = 0.16 - pull * 0.06
-      lean.rotation.z = pull * 0.06
-      if (o.down) lean.rotation.y = o.down * 2.6
-      return
-    }
-    // (One leg drags.)
-    this.walkLegs(legs, o.at, o.step / z.scale.y, 1 - o.down, kind === 'runner' ? 1 : 0.15)
-    const isRunning = kind === 'runner' && o.isAfter > 0.5
-    const reach = isRunning ? -0.9 : -1.35
-    const swing = isRunning ? s * 1.1 : 0
-    const scream = o.what === 'scream' ? lift : 0
-    const strike = o.what === 'strike' ? lift : 0
-    const swell = o.what === 'burst' ? lift : 0
-    arms[0].rotation.x = mix(-s * 0.4 + sway, reach + sway - swing, o.isAfter) - strike * 1.25 + scream * 0.7
-    arms[1].rotation.x = mix(s * 0.4 - sway, reach * 0.86 - sway + swing, o.isAfter) - strike * 0.9 + scream * 0.7
-    arms[0].rotation.z = -scream * 1.1 - 0.05
-    arms[1].rotation.z = scream * 1.1 + 0.05
-    const spit = o.what === 'spit' ? lift : 0
-    lean.rotation.x = mix(0.05, isRunning ? 0.34 : 0.14, o.isAfter) - strike * 0.1 - scream * 0.35 - spit * 0.3 - o.down * (Math.PI / 2 + 0.1)
-    lean.rotation.z = sway + (kind === 'runner' ? 0 : Math.sin(o.at) * 0.05)
-    lean.position.set(0, o.down * 0.14, 0)
-    body.position.y = Math.abs(Math.cos(o.at)) * 0.045 * o.step
-    const fat = 1 + swell * 0.35 + (swell ? Math.sin(o.t * 40) * 0.03 : 0)
-    body.scale.set(fat, 1, fat)
+  /** Someone's body on by `dt` (motion.ts), as they go now. */
+  move(p: PersonModel | ZombieModel, going: Going, dt: number) {
+    const { motion, bones } = p.userData
+    motion.step(dt, going)
+    motion.bend(bones, 'grip' in p.userData ? p.userData.grip : null)
+    p.rotation.y = motion.yaw
   }
   /** A thing lying on the ground. */
   lying(kind: DropKind) {
@@ -677,58 +591,39 @@ export class Stage {
     this.scene.add(g)
     return g
   }
-  /** Its limbs as it walks: `at` is how far along its stride it is (rad), `step` how long each step is (0: it stands). */
-  stride(p: PersonModel, at: number, step: number, leap = 0) {
-    // In the air (`leap`, 0 to 1): one leg forward, one back, the arms thrown up.
-    const mix = (a: number, b: number) => a + (b - a) * leap
-    const s = -Math.cos(at) * Math.asin(Math.min(0.6, step / 2 / LEG_H))
-    const { legs, arms, body } = p.userData
-    this.walkLegs(legs, at, step, 1 - leap, 1)
-    legs[0].rotation.x += -0.95 * leap
-    legs[1].rotation.x += 0.6 * leap
-    arms[0].rotation.x = mix(-s, -2.1)
-    arms[1].rotation.x = mix(s, -1.5)
-    body.position.y = (1 - Math.abs(Math.cos(at))) * 0.03 * step * (1 - leap)
-  }
-  /** Legs from the hips to where each foot is (gait.ts), `k` (0 to 1) of it; `lift`: how high the left foot goes, of the right's. */
-  private walkLegs(legs: T.Object3D[], at: number, step: number, k: number, lift: number) {
-    legs.forEach((leg, i) => {
-      footAt(at, i ? 1 : 0, step, this.foot, i ? lift : 1)
-      const [z, h] = [this.foot.z * k, LEG_H - this.foot.y * k]
-      leg.rotation.x = -Math.atan2(z, h)
-      // (A leg has no knee: it is as long as it need be.)
-      leg.scale.y = Math.hypot(z, h) / LEG_H
-    })
-  }
-  /** As their body falls and lies, over what their limbs did (`stride`, `swing`); null: on their feet. */
+  /** As their body falls and lies, over what it was at (`move`); null: on their feet. */
   lay(p: PersonModel, pose: Pose | null) {
-    const { legs, arms } = p.userData
+    const { bones: b, arms, legs } = p.userData
     p.rotation.order = 'YXZ'
-    if (!pose) {
-      p.rotation.x = 0
-      for (const m of [...legs, ...arms]) m.rotation.z = 0
-      return
-    }
+    if (!pose) return void (p.rotation.x = 0)
     const { down, limp, fling, rest, isForward } = pose
     const mix = T.MathUtils.lerp
     const side = isForward ? 1 : -1
-    p.rotation.y = pose.facing
+    p.rotation.y += Math.atan2(Math.sin(pose.facing - p.rotation.y), Math.cos(pose.facing - p.rotation.y)) * limp
     p.rotation.x = side * down * (Math.PI / 2)
     p.position.y += down * BODY_T
+    // The trunk goes last, bent over the way it is driven, and the head after it, to one side as it lies.
+    const bend = side * 0.3 * Math.sin(Math.min(1, down) * Math.PI)
+    b.chest.rotation.x = mix(b.chest.rotation.x, bend, limp)
+    b.head.rotation.x = mix(b.head.rotation.x, -bend, limp)
+    b.head.rotation.y = mix(b.head.rotation.y, 0.6 * rest, limp)
     // The arms are left behind by the fall, before a body that falls back, over the head of one that falls on its face, and come down beside it; one knee is a little up.
     arms.forEach((m, i) => {
       const out = i ? 1 : -1
-      m.rotation.x = mix(m.rotation.x, isForward ? mix(-1.1 * fling, -2.75, rest) : mix(-1.5 * fling, -0.05, rest), limp)
+      m.rotation.x = mix(m.rotation.x, isForward ? mix(-1.1 * fling, -2.75, 0.75 * down ** 3 + 0.25 * rest) : mix(-1.5 * fling, -0.05, rest), limp)
       m.rotation.z = mix(m.rotation.z, out * mix(0.35 * fling, isForward ? 0.35 : i ? 1.25 : 0.8, rest), limp)
     })
+    for (const [n, k] of [['foreR', 0.5], ['foreL', 0.7]] as const) b[n].rotation.x = mix(b[n].rotation.x, -k * mix(fling, 0.25, rest), limp)
     legs.forEach((m, i) => {
-      m.rotation.x = mix(m.rotation.x, -side * mix((i ? 0.5 : 0.15) * fling, 0, rest), limp)
+      m.rotation.x = mix(m.rotation.x, mix((i ? 0.9 : 0.35) * -fling, isForward ? 0 : i ? -0.5 : -0.04, rest), limp)
       m.rotation.z = mix(m.rotation.z, (i ? 0.22 : -0.1) * fling, limp)
     })
+    for (const [n, k, lies] of [['shinR', 0.6, 0.06], ['shinL', 1.3, isForward ? 0.35 : 0.95]] as const) b[n].rotation.x = mix(b[n].rotation.x, mix(k * fling, lies, rest), limp)
+    for (const n of ['footR', 'footL'] as const) b[n].rotation.x = mix(b[n].rotation.x, isForward ? 0.9 * rest : 0.3, limp)
   }
   /** Red all over, or as they are. */
   redden(p: PersonModel | ZombieModel, isHurt: boolean) {
-    for (const m of [p.userData.body, ...p.userData.legs, ...p.userData.arms]) m.material = isHurt ? this.hurtMaterial : this.material
+    p.userData.mesh.material = isHurt ? this.hurtMaterial : this.bodyMaterial
   }
   car(look: number): CarModel {
     const g = new T.Group() as CarModel
@@ -794,6 +689,7 @@ export class Stage {
     this.scene.remove(o)
     this.cars.delete(o as CarModel)
     o.traverse((m) => {
+      if (m instanceof T.SkinnedMesh) m.skeleton.dispose()
       if (m instanceof T.Mesh && ![this.sheepGeometry, this.bombGeometry, this.legGeometry, this.bladesGeometry, ...this.gear.values()].includes(m.geometry) && !isShared(m.geometry) && !isCarPart(m.geometry)) m.geometry.dispose()
     })
   }
@@ -1128,8 +1024,7 @@ export class Stage {
     const box = new T.Box3().setFromObject(p, true)
     const size = box.getSize(new T.Vector3())
     const picture = this.pictureOf(p, box.getCenter(new T.Vector3()), Math.max(size.y * 0.53, ((Math.hypot(size.x, size.z) / 2) * h) / w), h, w, PERSON_VIEW)
-    const { body, legs, arms } = p.userData
-    for (const g of new Set([body, ...legs, ...arms].map((m) => m.geometry))) g.dispose()
+    this.remove(p)
     return picture
   }
   /** `r`: half the height of what is seen; `h` and `w`: the picture's pixels. */

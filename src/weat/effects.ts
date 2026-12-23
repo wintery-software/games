@@ -140,7 +140,7 @@ export class Effects {
     for (let i = 0; i < 12; i++) {
       const a = ((i + Math.random()) / 12) * Math.PI * 2
       const r = 0.55 + Math.random() * 0.25
-      this.puff(false, x + Math.cos(a) * r, y + 0.03, z + Math.sin(a) * r, 0.5, 0.035 + Math.random() * 0.035, 0.3 + Math.random() * 0.15)
+      this.puff(false, x + Math.cos(a) * r, y + 0.03, z + Math.sin(a) * r, 0.5, 0.035 + Math.random() * 0.035, 0.3 + Math.random() * 0.15, '#7d7364')
     }
   }
   /** Nothing flies any more: it is somewhere else that is looked at. */
