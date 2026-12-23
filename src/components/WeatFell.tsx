@@ -91,7 +91,7 @@ export function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen
             你死了
           </h2>
           <Word />
-          {!RULES.isBuildable && <WeatTip className={cn(COMING, 'mt-6 delay-700 landscape-phone:mt-4')} />}
+          {!RULES.isBuildable && <WeatTip className={cn(COMING, 'mt-9 delay-700 landscape-phone:mt-5')} />}
         </div>
         <dl className={cn(COMING, 'flex justify-center gap-x-10 gap-y-3 delay-1000 max-sm:grid max-sm:grid-cols-2')}>
           {rows.map(([what, n]) => (
