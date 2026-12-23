@@ -66,6 +66,7 @@ import { SILENT } from '@/weat/hear'
 import { askSpot } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, GROUND, LABEL, MARK } from '@/weat/style'
+import { AUTO_STEPS } from '@/weat/autoPicture'
 import { shadowsOf } from '@/weat/stage'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
@@ -152,7 +153,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, drives: null, claims: null, shows: {}, team: NO_TEAM, others: [] })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, drives: null, claims: null, shows: {}, team: NO_TEAM, picture: AUTO_STEPS[0], others: [] })
   const [slots, setSlots] = useState(() => readHotbar(localStorage.getItem(HOTBAR_KEY)))
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -308,7 +309,7 @@ function Game() {
   useEffect(() => {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump }, RULES.isBuildable && { hand })
   }, [play, hand, settings.autoJump])
-  useEffect(() => play?.stage.setPicture(settings.sharpness, shadowsOf(settings.shadows)), [play, settings.sharpness, settings.shadows])
+  useEffect(() => play?.setPicture(settings.isPictureAuto ? null : { sharpness: settings.sharpness, shadows: shadowsOf(settings.shadows) }), [play, settings.isPictureAuto, settings.sharpness, settings.shadows])
   useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
   useEffect(() => {
     play?.setCovered(isCovered)
@@ -603,7 +604,7 @@ function Game() {
       }}
       footAlign={isNarrow ? 'under' : 'end'}
       isFootHidden={isAway}
-      settings={play ? weatSettings({ pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
+      settings={play ? weatSettings({ picture: shown.picture, pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
       onCover={setIsSettingsOpen}
     >
       <div

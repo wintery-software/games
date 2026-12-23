@@ -4,6 +4,7 @@
 
 import { keptAside } from './aside'
 import { levelOf, type AttributeKind } from './attributes'
+import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
 import { CAR_HEALTH, spotOf } from './carHarm'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import { drive, DRIVE_ZOOM, powerOf, stickWheel, type Driven, type Wheel } from './driving'
@@ -49,7 +50,7 @@ import { raised, readS, type Told } from './rows'
 import { unpackScar, withPits, type Scar } from './scar'
 import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
-import { Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
+import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
@@ -68,7 +69,7 @@ import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
 /** What the controls show. */
-export type Shown = { /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** The others in the world. */ others: { id: string; name: string }[] }
+export type Shown = { /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** The others in the world. */ others: { id: string; name: string }[] }
 export type Said = Omit<Extract<FromWorld, { t: 'chat' }>, 't'>
 /** What the player is eating or putting to use: from which place of the pack, how long it takes (s), and since when (ms, as performance.now). */
 export type Using = { slot: number; s: number; from: number }
@@ -133,6 +134,8 @@ const NOWHERE_S = 4
 const FIGHT_MS = 10_000
 /** The camera as it was, kept in the tab over a refresh. */
 const VIEW_KEPT = 'games:weat-view'
+/** The step of the picture left to the game (autoPicture.ts), kept for the next time on this device. */
+const PICTURE_KEY = 'games:weat-picture'
 
 /** One who drives sees so far ahead of the car for each m/s (m). */
 const AHEAD_S = 0.42
@@ -592,10 +595,18 @@ export class Play {
     this.last = performance.now()
     const turn = (now: number) => {
       this.raf = requestAnimationFrame(turn)
-      const dt = Math.min(0.1, (now - this.last) / 1000)
+      const s = (now - this.last) / 1000
+      const dt = Math.min(0.1, s)
       this.last = now
       if (!this.isIn) this.load(dt, now)
-      else if (this.me && !this.paused) this.turn(dt, now)
+      else if (this.me && !this.paused) {
+        this.turn(dt, now)
+        // (Under a panel or a ride of the lift the picture is not what it is in play.)
+        if (!this.isCovered && !this.stage.isCovered && !this.lift && this.auto?.drew(s)) {
+          localStorage.setItem(PICTURE_KEY, `${this.auto.step}`)
+          this.showPicture(this.auto.picture)
+        }
+      }
     }
     this.raf = requestAnimationFrame(turn)
   }
@@ -608,6 +619,17 @@ export class Play {
     this.link.close()
     this.stage.end()
     this.words.replaceChildren()
+  }
+  /** How finely the world is drawn: as the player has chosen, or, left to the game (null), as finely as is smooth, from where that was the last time. */
+  setPicture(chosen: PictureQuality | null) {
+    const kept = localStorage.getItem(PICTURE_KEY)
+    this.auto = chosen ? null : new AutoPicture(kept === null ? AUTO_STEPS.findIndex((p) => p.sharpness === 'medium' && p.shadows === shadowsOf(null)) : +kept || 0)
+    this.showPicture(chosen ?? this.auto!.picture)
+  }
+  private auto: AutoPicture | null = null
+  private showPicture(picture: PictureQuality) {
+    this.stage.setPicture(picture)
+    this.hears.shown({ picture })
   }
   resize(w: number, h: number) {
     this.page = { w, h }

@@ -9,6 +9,7 @@
 import * as T from 'three'
 
 import type { Shadows, Sharpness } from '@/shared/settings'
+import type { PictureQuality } from './autoPicture'
 import { carParts, harmedParts, isCarPart, seenHarm } from './carModel'
 import type { CarHarm } from './carHarm'
 import { BODIES, LOADS, type ParkedCar } from './cars'
@@ -1034,7 +1035,7 @@ export class Stage {
     this.fit()
   }
   /** How finely it is drawn, as the player has chosen: its squares, and its shadows. */
-  setPicture(sharpness: Sharpness, shadows: Shadows) {
+  setPicture({ sharpness, shadows }: PictureQuality) {
     if (sharpness !== this.sharpness) {
       this.sharpness = sharpness
       this.resize(this.css.w, this.css.h)
