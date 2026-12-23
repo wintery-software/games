@@ -974,8 +974,7 @@ describe('what is heard', () => {
     }
     expect(hours({ day: 0.3 }).birds).toEqual([])
     expect(hours({ rain: 1 }).birds).toEqual([])
-    // (Whole days of it: longer than most, on a busy machine.)
-  }, 30_000)
+  })
 })
 
 describe('stamina', () => {
