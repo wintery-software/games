@@ -11,7 +11,7 @@ import { carryOf, paceOf, type WearPlace, type Worn } from './clothes'
 import { doorAt, doorsOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isLame, restOf, type EffectKind } from './effectKinds'
 import { stepOn } from './gait'
-import { swingingOf } from './motion'
+import { swingingOf, SWING_SIDE } from './motion'
 import { countOf, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isRemedy, isSwallowed, kgOf, move, paceWith, swingCost, TIRED_TIMES, USING_PACE, weaponAt, type GearKind } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { bodyOf, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
@@ -104,8 +104,9 @@ const STRUCK_R = 3
 /** How long someone struck is red (s), and the number of what they lost is shown. */
 const RED_S = 0.22
 const LOSS_S = 1
-/** How long one faces the way it went (ms); and how near the pointer a zombie is meant (px). */
+/** How long one faces the way it went, at the least and the most (ms); and how near the pointer a zombie is meant (px). */
 const FACE_MS = 320
+const FACE_MAX_MS = 900
 /** A gun is held out so long after a shot (s); aimed with no pointer, at the nearest within so much of its range; and asked to be filled so often at most (ms). */
 const SHOT_S = 0.6
 const AIM_FAR = 0.7
@@ -247,6 +248,11 @@ const joltOf = (damage: number) => Math.min(1.5, 0.35 + damage / 45)
 
 const toward = (a: number, b: number, k: number) => a + (b - a) * k
 const turnTo = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
+/** `facing` turned no more than a swing that way needs: until the arms reach it from there. */
+const besides = (facing: number, way: number) => {
+  const off = Math.atan2(Math.sin(way - facing), Math.cos(way - facing))
+  return facing + Math.sign(off) * Math.max(0, Math.abs(off) - SWING_SIDE)
+}
 
 export class Play {
   readonly stage: Stage
@@ -255,7 +261,7 @@ export class Play {
   isAutoJump = true
   /** What is in hand: what a tap on the world uses. */
   hand: Item = { what: 'pickaxe' }
-  private land: Land | null = null
+  land: Land | null = null
   private landing: Promise<Land>
   private grid = new Grid(() => null)
   /** The area from above, as it is known, on a canvas a pixel to a cell. */
@@ -318,6 +324,8 @@ export class Play {
   /** The swing the ground has jolted for (its `swungAt`). */
   private joltedFor = -Infinity
   private facedUntil = 0
+  /** The way of the last swing (rad): the body turns only as far as the arms cannot reach it; null: they face all the way there, as with a gun. */
+  private swungTo: number | null = null
   private time = 60
   /** How far the server's clock is ahead of this device's (ms). */
   private aheadMs = 0
@@ -663,7 +671,7 @@ export class Play {
     } else if (n.t === 'hurt') this.hurt(n)
     else if (n.t === 'swing') {
       const p = this.players.get(n.id)
-      if (p) (p.tf = p.facing = n.facing), this.swept(p, p.model, p.model.userData.held, n.facing)
+      if (p) this.swept(p, p.model, p.model.userData.held, n.facing)
     } else if (n.t === 'shoots') this.shot(n)
     else if (n.t === 'reloads') this.reloading(n)
     else if (n.t === 'holds') {
@@ -1619,8 +1627,10 @@ export class Play {
     if (now - this.swungAt < w.everyS * 1000 * (this.stamina.isTired ? TIRED_TIMES : 1)) return
     this.swungAt = now
     const facing = this.wayTo(point, w.reach) ?? me.facing
-    me.facing = facing
-    this.facedUntil = now + FACE_MS
+    me.facing = besides(me.facing, facing)
+    this.swungTo = facing
+    // (Until the next one, if it is to come: no turning to and fro between them.)
+    this.facedUntil = now + Math.min(FACE_MAX_MS, Math.max(FACE_MS, w.everyS * 1000 + 80))
     this.sendMe()
     this.link.send({ t: 'swing', facing: +facing.toFixed(3) })
     if (!this.being.isTireless) strain(this.stamina, swingCost(w)), this.hears.stamina(this.stamina)
@@ -1634,6 +1644,7 @@ export class Play {
     this.swungAt = now
     const facing = this.wayTo(point, g.range * AIM_FAR) ?? me.facing
     me.facing = facing
+    this.swungTo = null
     this.facedUntil = now + FACE_MS * 2
     this.sendMe()
     this.link.send({ t: 'shoot', facing: +facing.toFixed(4) })
@@ -1712,7 +1723,7 @@ export class Play {
     this.stage.effects.sweep(p.x, p.y + 0.95, p.z, facing, w.reach, (w.arcDeg * Math.PI) / 180)
     if (isBlade(held)) this.sound('swing-blade', p.x, p.y, p.z)
     else this.sound('swing', p.x, p.y, p.z, Math.min(1, 0.5 + w.kg / 4))
-    model?.userData.motion.swing(swingingOf(held), w.kg)
+    model?.userData.motion.swing(swingingOf(held), w.kg, facing)
   }
 
   private use(a: Aim, hand: Item, isFirst: boolean) {
@@ -1895,7 +1906,10 @@ export class Play {
       const isWedged = isMoving && Math.hypot(me.x - was.x, me.z - was.z) < WALK_V * dt * 0.1 && isBlockedAt(this.grid, boxes, me.x, me.y + 0.02, me.z)
       this.wedgedS = isWedged ? this.wedgedS + dt : 0
       if (this.wedgedS > WEDGED_S) Object.assign(me, freeNear(this.grid, boxes, me)), (this.wedgedS = 0)
-      if (now < this.facedUntil) this.errand = null
+      if (now < this.facedUntil) {
+        this.errand = null
+        if (isMoving && this.swungTo !== null) me.facing = turnTo(me.facing, besides(Math.atan2(dx, dz), this.swungTo), 1 - Math.exp(-dt * 16))
+      }
       else if (isMoving && !on) me.facing = turnTo(me.facing, Math.atan2(dx, dz), 1 - Math.exp(-dt * 16))
       else if (isMoving) me.facing = Math.atan2(dx, dz)
     } else if (isFallen && isKnown) {

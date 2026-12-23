@@ -13,12 +13,12 @@ export const HOME: RoomPlan = {
   door: { side: 'south', at: 3, w: 1 },
   walls: [],
   fixtures: [
-    // The kitchen, and the table before it.
+    // The kitchen, and the table before it. (Each cupboard in it opens on the same store, those under a worktop too.)
     { id: 'cupboard', kind: 'cupboard', x: 0, z: 0, w: 1, d: 1, faces: 'south', name: '橱柜', does: 'cupboard' },
     { id: 'fridge', kind: 'fridge', x: 1, z: 0, w: 1, d: 1, faces: 'south', name: '冰箱', does: 'fridge' },
-    { id: 'counter', kind: 'counter', x: 2, z: 0, w: 1, d: 1, faces: 'south' },
+    { id: 'counter', kind: 'counter', x: 2, z: 0, w: 1, d: 1, faces: 'south', name: '橱柜', does: 'cupboard' },
     { id: 'stove', kind: 'stove', x: 3, z: 0, w: 1, d: 1, faces: 'south', name: '灶台', does: 'cook' },
-    { id: 'sink', kind: 'sink', x: 4, z: 0, w: 1, d: 1, faces: 'south' },
+    { id: 'sink', kind: 'sink', x: 4, z: 0, w: 1, d: 1, faces: 'south', name: '橱柜', does: 'cupboard' },
     { id: 'water', kind: 'water', x: 5, z: 0, w: 1, d: 1, faces: 'south' },
     { id: 'table', kind: 'table', x: 1, z: 3, w: 2, d: 2, faces: 'south', name: '餐椅', does: 'sit' },
     // The living room.
