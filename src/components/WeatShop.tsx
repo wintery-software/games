@@ -16,7 +16,7 @@ import { newStack, roomFor, type GearKind } from '@/weat/gear'
 import { placeOfId } from '@/weat/rooms/all'
 import { shelfIn } from '@/weat/rooms/shops'
 import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, qualityOf, SHELF_NAMES, SHELVES, shelfOf, shopOf, soldNow, type Shelf, type ShopAsk, type ShopShows } from '@/weat/shops'
-import { NAME, NOTE, PANEL, PANEL_SMALL, WHOLE } from '@/weat/style'
+import { NAME, NOTE, PANEL, PANEL_SMALL, VALUE, WHOLE } from '@/weat/style'
 
 // The shelves of a shop (weat/shops.ts), on the screen: what stands on each, what it costs and how much of it is left;
 // one picked is bought, so many at once.
@@ -66,7 +66,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
 
   return (
     <GlassDialogContent className={cn(PANEL, 'flex h-[min(82dvh,620px)] w-[min(94vw,820px)] flex-col landscape-phone:h-[calc(100dvh-1rem)]')}>
-      <DialogHead title={placeOfId(shop.id)?.name} note={<p className={NOTE}>{Math.ceil((truckAt - now) / MINUTE_MS)} 分钟后补货</p>}>
+      <DialogHead title={placeOfId(shop.id)?.name} note={<p className={NOTE}><span className={VALUE}>{Math.ceil((truckAt - now) / MINUTE_MS)} 分钟</span>后补货</p>}>
         <Coins n={own.coins} className="text-[15px] font-semibold" />
       </DialogHead>
       {shelves.length > 1 && (
@@ -92,7 +92,11 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
                 </span>
                 <span className="mt-auto flex max-w-full items-center gap-1.5 text-[13px] leading-4 font-normal tabular-nums">
                   <Coins n={priceAt(shop.kind, k, q)} />
-                  <span className="opacity-70">{isLeft ? `余 ${isLeft}` : '售罄'}</span>
+                  <span>
+                    {/* (In the colour of what it is on: the one chosen is light.) */}
+                    <span className="opacity-70">{isLeft ? '余' : '售罄'}</span>
+                    {isLeft > 0 && ` ${isLeft}`}
+                  </span>
                 </span>
               </GlassButton>
             )
@@ -104,7 +108,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
               <GearName stack={{ kind, q: quality }} />
               {boxText(kind)}
             </span>
-            <span className={NOTE}>库存 {left}</span>
+            <span className={NOTE}>库存 <span className={VALUE}>{left}</span></span>
           </div>
           <div className="min-h-0 sm:flex-1 landscape-phone:flex-1 landscape-phone:overflow-y-auto">
             <Facts stack={newStack(kind, now, 1, quality)} className="sm:grid-cols-2 landscape-phone:grid-cols-3" />

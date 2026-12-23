@@ -10,7 +10,7 @@ import { keepNoFocus } from '@/components/weatPlace'
 import type { Mate } from '@/weat/net'
 import type { Listed, Play } from '@/weat/play'
 import { healthMost } from '@/weat/stats'
-import { BAR, BODY, CONTROL, GROUND, NOTE, SMALL } from '@/weat/style'
+import { BAR, BODY, CONTROL, GROUND, NOTE, SMALL, VALUE } from '@/weat/style'
 import { TEAM_MAX, type TeamNow } from '@/weat/teams'
 
 // The player's team in Weat (weat/teams.ts), in the corner at the top left: under how many are in the world, one plate
@@ -71,8 +71,8 @@ function Person({ name, level, city, children }: Listed & { children: ReactNode 
         <span className="truncate leading-5">{name}</span>
         {level && (
           <span className={cn(NOTE, 'truncate')}>
-            等级 {level}
-            {city && ` · ${city}`}
+            等级 <span className={VALUE}>{level}</span>
+            {city && <> · <span className={VALUE}>{city}</span></>}
           </span>
         )}
       </span>

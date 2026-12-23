@@ -18,7 +18,7 @@ import type { Mate, Own, Sheet } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import { REST_GAIN, RUN_COST, type Stamina, WALK_COST } from '@/weat/stamina'
 import { cover, effort, guard, healthMost, loadMost, melee, might, pace, type Part, reloading, rest, stepEffort, straying, swinging } from '@/weat/stats'
-import { BAR, BODY, NAME, NOTE, PANEL } from '@/weat/style'
+import { BAR, BODY, NAME, NOTE, PANEL, VALUE, WORDS } from '@/weat/style'
 import { RUN_K, WALK_V } from '@/weat/walk'
 
 // The player themselves, or one of their team, on the screen: the figure in what it wears, and every number that goes for them now, each with
@@ -128,8 +128,8 @@ function Level({ of, own, play }: { of: Sheet; own?: Own; play: Play }) {
     <>
       <div className="flex w-48 flex-col gap-1.5">
         <div className="flex items-baseline justify-between">
-          <span className={NAME}>等级 {level}</span>
-          {need > 0 && <span className={NOTE}>{into} / {need}</span>}
+          <span className={NAME}><span className={WORDS}>等级</span> {level}</span>
+          {need > 0 && <span className={cn(NOTE, VALUE)}>{into} / {need}</span>}
         </div>
         <div role="meter" aria-label="经验" aria-valuemin={0} aria-valuemax={need || 1} aria-valuenow={need ? into : 1} className={cn(BAR, 'h-1.5')}>
           <div className="h-full bg-highlight" style={{ width: `${need ? (into / need) * 100 : 100}%` }} />

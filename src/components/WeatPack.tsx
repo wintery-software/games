@@ -23,7 +23,7 @@ import type { Play, Using } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { goRound, RING } from '@/weat/ring'
 import { loadMost, loadOf, overload } from '@/weat/stats'
-import { BAR, NAME, NOTE, PANEL, SMALL } from '@/weat/style'
+import { BAR, NAME, NOTE, PANEL, SMALL, WORDS } from '@/weat/style'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
 // What each thing is and does is weat/gear.ts's.
@@ -548,7 +548,7 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
   ]
 }
 /** How long food has left. */
-const lifeText = (ms: number) => (ms <= 0 ? '已变质' : `剩余 ${longText(ms)}`)
+const lifeText = (ms: number) => (ms <= 0 ? '已变质' : <><span className={WORDS}>剩余</span> {longText(ms)}</>)
 /** So long, in the largest unit there is one of. */
 function longText(ms: number) {
   if (ms >= DAY_MS) return `${Math.round(ms / DAY_MS)} 天`

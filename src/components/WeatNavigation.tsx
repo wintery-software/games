@@ -6,7 +6,7 @@ import { cn } from 'cn'
 import type { Leading } from '@/weat/navigation'
 import type { Play } from '@/weat/play'
 import type { Turn } from '@/weat/roads'
-import { CONTROL, FIGURE, GROUND, NAME, NOTE, WHOLE } from '@/weat/style'
+import { CONTROL, FIGURE, GROUND, NAME, NOTE, VALUE, WHOLE } from '@/weat/style'
 
 // How a driver in Weat is led to the place they have marked (weat/navigation.ts): what to do next, in how far and into
 // which street; or that the way is being worked out, or ends there.
@@ -70,7 +70,7 @@ export function Navigator({ play, leads, className }: { play: Play; leads: Leadi
         {then && (
           <span className={cn(NOTE, 'mt-1 flex items-center gap-1')}>
             然后
-            <Sign turn={then} className="size-4" />
+            <Sign turn={then} className={cn(VALUE, 'size-4')} />
           </span>
         )}
       </div>

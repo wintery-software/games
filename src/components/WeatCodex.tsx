@@ -58,7 +58,7 @@ function shownOf(section: CodexSection, play: Play, pictureOf: PictureOf): { nam
 
 const Count = ({ n, of }: { n: number; of: number }) => (
   // (In the colour of what it is in: the row chosen is light.)
-  <span className={cn(NOTE, 'font-normal text-current opacity-65')}>
+  <span className={cn(NOTE, 'font-normal text-current')}>
     {n} / {of}
   </span>
 )

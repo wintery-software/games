@@ -90,11 +90,11 @@ export function AccountSettings() {
   return (
     <div>
       <SettingsRow name="用户名">
-        <span className="text-muted-foreground min-w-0 truncate">@{user.username}</span>
+        <span className="min-w-0 truncate">@{user.username}</span>
       </SettingsRow>
       <SettingsRow name="昵称">
         <span className="flex min-w-0 items-center gap-3">
-          <span className="text-muted-foreground min-w-0 truncate">{user.name}</span>
+          <span className="min-w-0 truncate">{user.name}</span>
           <GlassButton className="shrink-0" onClick={() => setIsRenaming(true)}>
             修改昵称
           </GlassButton>

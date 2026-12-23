@@ -68,7 +68,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot, isAsking, setAsking } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
-import { BAR, GROUND, LABEL, MARK } from '@/weat/style'
+import { BAR, GROUND, LABEL, MARK, VALUE } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
 import { shadowsOf } from '@/weat/stage'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
@@ -950,7 +950,7 @@ function CodeStone({ code, play, onClose }: { code: Opened; play: Play; onClose:
         title="代码碑"
         note={
           <GlassDialogDescription>
-            {code.owner}，{code.isOn ? '运行中' : '已停止'}
+            <span className={VALUE}>{code.owner}</span>，{code.isOn ? '运行中' : '已停止'}
           </GlassDialogDescription>
         }
       />

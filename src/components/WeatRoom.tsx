@@ -10,7 +10,7 @@ import type { GearKind } from '@/weat/gear'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import type { Fixture } from '@/weat/rooms'
-import { KEY, PANEL_SMALL } from '@/weat/style'
+import { KEY, PANEL_SMALL, VALUE } from '@/weat/style'
 
 // What there is to do with the things in the rooms behind the map's doors (weat/rooms.ts), on the screen: the menu
 // round a thing, and its panel. Each kind of room has its panels in a file of its own.
@@ -107,7 +107,7 @@ export function ClaimDialog({ name, onClaim, onClose }: { name: string | null; o
       <GlassDialogContent className={PANEL_SMALL}>
         <div>
           <GlassDialogTitle>认领公寓</GlassDialogTitle>
-          <GlassDialogDescription>{name}</GlassDialogDescription>
+          <GlassDialogDescription className={VALUE}>{name}</GlassDialogDescription>
         </div>
         <p className="text-[15px] leading-6">认领后即为你唯一的家<br />可从任意公寓的入口或车库进入</p>
         <GlassDialogFooter>
