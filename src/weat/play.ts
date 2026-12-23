@@ -920,8 +920,9 @@ export class Play {
     if (this.rouse() && Object.values(GET_UP).includes(doing)) return
     this.setMenu(null)
     if (!this.room || !this.me || this.fallen) return
-    if (this.isAtHand(thing)) return this.doNow(thing, doing)
-    const way = wayToThing(this.room.plan, this.room.slot, this.me, thing)
+    const isHere = this.isAtHand(thing)
+    if (isHere && !this.spot) return this.doNow(thing, doing)
+    const way = isHere ? [] : wayToThing(this.room.plan, this.room.slot, this.me, thing)
     if (way) this.errand = { thing, doing, way, stuckS: 0 }
   }
   private isAtHand = (thing: Fixture) => this.near?.id === thing.id || (!!this.room && isInReach(this.room.plan, this.room.slot, this.me!, thing))
@@ -1894,8 +1895,11 @@ export class Play {
       if ('thing' in e) {
         while (e.way.length && Math.hypot(e.way[0].x - me.x, e.way[0].z - me.z) < CAME_R) e.way.shift()
         if (!e.way.length || e.stuckS > STUCK_S) {
-          this.errand = null
-          if (this.isAtHand(e.thing)) this.doNow(e.thing, e.doing)
+          // (Once they are up from where they sat or lay.)
+          if (!this.spot) {
+            this.errand = null
+            if (this.isAtHand(e.thing)) this.doNow(e.thing, e.doing)
+          }
         } else {
           const [ex, ez] = [e.way[0].x - me.x, e.way[0].z - me.z]
           const far = Math.hypot(ex, ez)
