@@ -163,11 +163,11 @@ function Game() {
   /** Until the world round them is there to be seen, and they are in it; and while the loading screen goes. */
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingGone, setIsLoadingGone] = useState(false)
-  /** In a lift: nothing but it is there. */
-  const [isRiding, setIsRiding] = useState(false)
+  /** In a lift: nothing but it is there (play.ts, `riding`). */
+  const [ride, setRide] = useState<'on' | 'out' | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const loaded = useRef<HTMLDivElement>(null)
-  const isAway = isFalling || isRiding
+  const isAway = isFalling || !!ride
   const isCovered = isLoading || isAway || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || isTeamOpen || !!code
 
   useEffect(() => {
@@ -200,7 +200,7 @@ function Game() {
           setTrouble(trouble)
         },
         entered: () => (setIsLoading(false), fetchSounds()),
-        riding: setIsRiding,
+        riding: setRide,
         hurt: (damage) => {
           const deep = Math.min(1, 0.45 + damage / 90)
           red.current?.animate([{ opacity: deep }, { opacity: deep * 0.8, offset: 0.2 }, { opacity: 0 }], { duration: HURT_MS, easing: 'ease-out' })
@@ -545,6 +545,12 @@ function Game() {
         <div ref={words} data-keyed={pad.isShown ? undefined : ''} inert={isAway} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
         {/* Asleep: slowly darker, never all black. */}
         <div className={cn('pointer-events-none absolute inset-0 bg-slate-950 transition-opacity ease-in-out', shown.isAsleep ? 'opacity-80 duration-[4000ms]' : 'opacity-0 duration-700')} />
+        {/* (Under the lift, whose foot is no lower than this on any screen.) */}
+        {ride && (
+          <div className={cn('dark pointer-events-none absolute inset-x-4 top-[86%] transition-opacity duration-300', ride === 'out' && 'opacity-0')}>
+            <WeatTip isOne />
+          </div>
+        )}
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
       {/* At the thing in the room they use, or press on. */}

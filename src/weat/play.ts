@@ -75,8 +75,8 @@ export type Hearing = {
   loading: (share: number, trouble: string | null) => void
   /** They are in the world, and see it. */
   entered: () => void
-  /** They ride a lift: it is all that is seen, until they are out of it. */
-  riding: (is: boolean) => void
+  /** They ride a lift: it is all that is seen (`on`), goes (`out`), and they are out of it (null). */
+  riding: (ride: 'on' | 'out' | null) => void
   /** A thing in the room is put to use, by its id. */
   using: (thing: string) => void
   /** The player is struck: how much health it took. */
@@ -667,7 +667,7 @@ export class Play {
     this.letPointersGo()
     this.lift = { ride: new Ride(isUp, homeFloorOf(me.id), (name) => this.hears.sound(name, 0)), at: performance.now(), smooth: 0, all: 0 }
     this.stage.board(this.lift.ride, { id: me.id, worn: this.own.worn, held: this.inHand })
-    this.hears.riding(true)
+    this.hears.riding('on')
   }
   /** Out of the lift: they are in the world again. */
   private alight() {
@@ -675,7 +675,7 @@ export class Play {
     this.lift = null
     this.stage.alight()
     this.link.send({ t: 'here' })
-    this.hears.riding(false)
+    this.hears.riding(null)
   }
   /** The ride on by `dt`: it stops once what is at its other end is there, and has been drawn without a jerk. */
   private turnLift(dt: number) {
@@ -685,7 +685,9 @@ export class Play {
     if (stage.isWarming) (lift.smooth = dt * 1000 < SMOOTH_MS ? lift.smooth + 1 : 0), lift.all++
     const isReady = lift.smooth >= SMOOTH_N || lift.all >= SMOOTH_MOST_N || performance.now() - lift.at > DARK_MOST_MS
     stage.isWarming = ride.isShut && stage.isWhole && !isReady
+    const wasOut = ride.isOut
     ride.step(dt, isReady)
+    if (ride.isOut && !wasOut) this.hears.riding('out')
     stage.moveRider(ride, dt)
     if (ride.isOver) this.alight()
   }

@@ -6,13 +6,14 @@ import { nextTip } from '@/weat/tips'
 /** How long each is shown (ms). */
 const TIP_MS = 3000
 
-/** A word on being human (tips.ts), and every three seconds another: the last goes, then the next comes, in the same place. For the screens on which one only waits. */
-export function WeatTip({ className }: { className?: string }) {
+/** A word on being human (tips.ts), and every three seconds another: the last goes, then the next comes, in the same place. For the screens on which one only waits; `isOne`: for a short one, the same to its end. */
+export function WeatTip({ className, isOne = false }: { className?: string; isOne?: boolean }) {
   const [[now, was], setTips] = useState<string[]>(() => [nextTip()])
   useEffect(() => {
+    if (isOne) return
     const timer = setInterval(() => setTips(([now]) => [nextTip(), now]), TIP_MS)
     return () => clearInterval(timer)
-  }, [])
+  }, [isOne])
   return (
     <p aria-live="off" className={cn('grid justify-items-center text-center text-[15px] leading-6 text-foreground/80 *:[grid-area:1/1]', className)}>
       {was && (
