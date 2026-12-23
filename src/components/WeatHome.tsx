@@ -6,7 +6,8 @@ import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassDialogContent } from '@/components/kit'
 import { notify } from '@/components/status'
 import { useNews } from '@/components/useNews'
-import { Facts, GearName, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
+import { GearName } from '@/components/WeatGearName'
+import { Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
 import { PLACES } from '@/components/weatPlace'
 import type { PanelProps } from '@/components/WeatRoom'
 import type { WearPlace } from '@/weat/clothes'
@@ -87,7 +88,9 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
         {at && stack && gear && (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <GearName stack={stack} />
+              <span className={NAME}>
+                <GearName stack={stack} />
+              </span>
               <div className="flex gap-2">
                 {at.in === 'worn' && <GlassButton size="md" onClick={() => play.undress(at.place)}>脱下</GlassButton>}
                 {at.in === 'pack' && gear.is === 'clothing' && <GlassButton size="md" onClick={() => play.wear(at.i)}>穿上</GlassButton>}

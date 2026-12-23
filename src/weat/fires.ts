@@ -71,7 +71,7 @@ void main() {
   gl_FragColor = vec4(mix(vec3(.008, .0075, .007), vec3(.15, .145, .14), pale) * lit, a);
 }`
 
-type Shown = Fire & { far: number; phase: number }
+type Shown = Fire & { far: number; phase: number; /** How much of it is seen: less as the building it is on is seen through. */ left: number }
 const fract = (v: number) => v - Math.floor(v)
 
 export class Fires {
@@ -108,18 +108,19 @@ export class Fires {
   /** Those about what is looked at, of all there are. */
   choose(fires: Iterable<Fire>, columns: readonly Fire[], look: T.Vector3) {
     const nearest = (all: Iterable<Fire>, r: number, most: number) =>
-      [...all].map((f): Shown => ({ ...f, far: Math.hypot(f.x - look.x, f.z - look.z), phase: fract(f.x * 0.37 + f.z * 0.71) })).filter((f) => f.far < r).sort((a, b) => a.far - b.far).slice(0, most)
+      [...all].map((f): Shown => ({ ...f, far: Math.hypot(f.x - look.x, f.z - look.z), phase: fract(f.x * 0.37 + f.z * 0.71), left: 0 })).filter((f) => f.far < r).sort((a, b) => a.far - b.far).slice(0, most)
     this.near = nearest(fires, FIRE_R, FIRES[this.few])
     this.high = nearest(columns, COLUMN_R, COLUMNS[this.few])
   }
   /** Where their light comes from. */
   *lights() {
-    for (const f of [...this.near, ...this.high]) if (f.flame > 0.2) yield { at: new T.Vector3(f.x, f.y + 0.5 + f.size * 0.6, f.z), k: f.size * (0.8 + 0.2 * Math.sin(this.time * 11 + f.phase * 40) * Math.sin(this.time * 7.3 + f.phase * 9)) }
+    for (const f of [...this.near, ...this.high]) if (f.flame > 0.2 && f.left > 0.01) yield { at: new T.Vector3(f.x, f.y + 0.5 + f.size * 0.6, f.z), k: f.left * f.size * (0.8 + 0.2 * Math.sin(this.time * 11 + f.phase * 40) * Math.sin(this.time * 7.3 + f.phase * 9)) }
   }
 
-  /** `day`: from 0, night, to 1. */
-  move(dt: number, wind: T.Vector2, day: number) {
+  /** `day`: from 0, night, to 1; `leftAt`: how much of what is at a place is seen (veil.ts). */
+  move(dt: number, wind: T.Vector2, day: number, leftAt: (x: number, y: number, z: number) => number) {
     this.time += dt
+    for (const f of [...this.near, ...this.high]) f.left = leftAt(f.x, f.y, f.z)
     const t = this.time
     // (Over an hour of it a phone's shader has no fine steps left.)
     this.now.value = t % 1800
@@ -130,12 +131,13 @@ export class Fires {
       of.geometry.attributes.own.setXYZ(i, a, b, c)
     }
     for (const f of [...this.near, ...this.high]) {
+      if (f.left < 0.01) continue
       const many = f.flame > 0.2 ? FLAMES_EACH * (f.isColumn ? 2 : 1) : 0
       for (let i = 0; i < many; i++) {
         const own = fract(i * 0.618 + f.phase)
         const out = i ? f.size * (f.isColumn ? 0.8 : 0.42) : 0
         const h = f.size * (i ? 0.62 + own * 0.5 : 1.1) * (0.75 + f.flame * 0.4)
-        put(this.flames, n++, f.x + Math.cos(own * 40) * out, f.y + h * 0.9 - 0.1, f.z + Math.sin(own * 40) * out, h * 0.62, h, own, 0.85 + f.flame * 0.25, 0)
+        put(this.flames, n++, f.x + Math.cos(own * 40) * out, f.y + h * 0.9 - 0.1, f.z + Math.sin(own * 40) * out, h * 0.62, h, own, (0.85 + f.flame * 0.25) * f.left, 0)
       }
       const [puffs, high, life] = f.isColumn ? [COLUMN_PUFFS, COLUMN_H * (0.75 + f.size * 0.2), COLUMN_S] : [PUFFS_EACH, 5 + f.size * 4, PUFF_S]
       for (let i = 0; i < puffs; i++) {
@@ -145,7 +147,7 @@ export class Fires {
         // (It widens as it rises, and is thin at its end.)
         const w = f.size * (f.isColumn ? 1.1 + k * 3.1 : 0.55 + k * 1.5) * (0.8 + own * 0.45)
         const drift = k ** 1.35 * high * DRIFT * 0.18
-        put(this.smoke, s++, f.x + wind.x * drift + (own - 0.5 + sway) * w * 0.55, f.y + f.size * 1.1 + k * high, f.z + wind.y * drift + (fract(own * 5.3) - 0.5 - sway) * w * 0.55, w, w, own, k, Math.min(1, k * 9) * Math.min(1, (1 - k) * 1.5))
+        put(this.smoke, s++, f.x + wind.x * drift + (own - 0.5 + sway) * w * 0.55, f.y + f.size * 1.1 + k * high, f.z + wind.y * drift + (fract(own * 5.3) - 0.5 - sway) * w * 0.55, w, w, own, k, Math.min(1, k * 9) * Math.min(1, (1 - k) * 1.5) * f.left)
       }
     }
     this.flames.count = n

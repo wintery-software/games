@@ -699,3 +699,33 @@ html {
     @apply border-border outline-ring/50;
   }
 }
+
+/* Weat's own pointers (src/weat/pointers.ts), over all the controls' own: in no layer, so they win. Over the world, play.ts says which. */
+.weat {
+  cursor: var(--pointer-plain);
+}
+.weat * {
+  cursor: inherit;
+}
+.weat :is(a, button, select, .cursor-pointer, [role='button'], [role^='menuitem'], [role='option'], [role='tab'], [role='switch'], [role='checkbox'], [role='slider'], input) {
+  cursor: var(--pointer-use);
+}
+.weat :is(textarea, [contenteditable], input:is([type='text'], [type='search'], [type='number'], [type='password'], [type='email'], :not([type]))) {
+  cursor: var(--pointer-text);
+}
+.weat :is(.cursor-grab, .cursor-crosshair, [role='dialog'] [data-place][data-has]) {
+  cursor: var(--pointer-open);
+}
+.weat :is(.cursor-grab, .cursor-crosshair):active {
+  cursor: var(--pointer-shut);
+}
+.weat[data-over-disabled],
+.weat[data-over-disabled] *,
+.weat[data-held='no'],
+.weat[data-held='no'] * {
+  cursor: var(--pointer-no) !important;
+}
+.weat[data-held='shut'],
+.weat[data-held='shut'] * {
+  cursor: var(--pointer-shut) !important;
+}

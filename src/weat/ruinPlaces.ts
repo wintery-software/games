@@ -53,7 +53,7 @@ export const WALLS_ALONE = [
 /** Where a line was held across a street: its middle, and the way the street goes there (rad, from +z towards +x). `kind`: who held it. */
 export const LINES = [
   { x: 566, z: 516, turn: Math.PI / 2, kind: 'army' },
-  { x: 589, z: 560, turn: 0, kind: 'police' },
+  { x: 588, z: 588, turn: 0, kind: 'police' },
   { x: 455, z: 516, turn: Math.PI / 2, kind: 'police' },
   { x: 360, z: 940, turn: 2.4, kind: 'police' },
   { x: 232, z: 482, turn: Math.PI / 2, kind: 'army' },

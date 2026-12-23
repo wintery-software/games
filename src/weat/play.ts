@@ -16,12 +16,12 @@ import { beforeOf, doorAt, doorsOf, isAbout, outOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind } from './effectKinds'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
-import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, swingCost, TIRED_TIMES, USING_PACE, weaponAt, type GearKind } from './gear'
+import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, namePartsOf, swingCost, TIRED_TIMES, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { Bathing } from './bathing'
 import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import type { Gun } from './guns'
-import { QUALITY_COLORS, type Quality } from './quality'
+import { QUALITY_COLORS } from './quality'
 import { BOXES } from './loot'
 import { MUZZLE_H } from './horde'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
@@ -45,6 +45,7 @@ import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
+import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
 import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
 import { pace, rest } from './stats'
@@ -192,6 +193,8 @@ const SEATED_DOWN = 0.36
 /** A fallen player is drawn so large: from head to foot, such a share of the picture's shorter side; but no less than so many times as large as before. */
 const FALLEN_SHARE = 0.34
 const FALLEN_TIMES_MIN = 1.4
+/** The marked place shows where it is within an oval round the middle, clear of all that lies over the world; beyond it, on its rim, the way it lies: how far it reaches each way, of the page's width and height. */
+const WAY_IN = { wide: [0.4, 0.3], upright: [0.4, 0.18], sideways: [0.24, 0.3] }
 /** The picture makes room for the words by such a share of its height, or, on a phone held sideways, of its width. */
 const FALLEN_UP = 0.27
 const FALLEN_LEFT = 0.32
@@ -352,6 +355,8 @@ export class Play {
   private near: Fixture | null = null
   /** The one under the mouse, whether near or not; the one that is lit and named, and its name; and the one whose menu is open. */
   private pointed: Fixture | null = null
+  /** The mouse's pointer over the world; null: the plain one. */
+  private pointer: Pointer | null = null
   /** The one put to use last, and what was pointed at then: it stays the one at hand till they walk, or point at another. */
   private used: { thing: Fixture; pointed: Fixture | null } | null = null
   private lit: Fixture | null = null
@@ -360,6 +365,7 @@ export class Play {
   private menu: Fixture | null = null
   /** What stands on the page at a thing in the room, and where it was put last (px). */
   private pins = new Map<HTMLElement, { thing: string; x: number; y: number }>()
+  private wayHeard: ((way: { x: number; y: number; far: number } | null) => void) | null = null
   private wayOut: HTMLElement | null = null
   /** What explosions have left on the squares' ground (scar.ts): of one that is not at hand, as it was last known. */
   private scars = new Map<number, Scar>()
@@ -790,7 +796,7 @@ export class Play {
       this.stamina = { ...this.stamina, left: isOff ? left : Math.min(most, (left + this.stamina.left) / 2), most, isTired }
       this.hears.stamina(this.stamina)
     } else if (m.t === 'got') {
-      this.gain(m.coins ? `+${m.coins}` : `${gearIn({ kind: m.kind!, q: m.q }).name}${m.n! > 1 ? ` ×${m.n}` : ''}`, m.coins ? COINS : GOT, m.x, m.y + (m.coins ? 2.3 : 1.3), m.z, m.q)
+      this.gain(m.coins ? this.word(COINS, `+${m.coins}`) : this.gearWord(GOT, { kind: m.kind!, q: m.q, n: m.n! }), m.x, m.y + (m.coins ? 2.3 : 1.3), m.z)
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
       if (m.kind) this.me?.model?.userData.motion.pickUp()
     } else if (m.t === 'fuel') {
@@ -1137,7 +1143,6 @@ export class Play {
     this.setLit(null)
     this.pointed = this.click = this.used = null
     this.isPointing = false
-    this.stage.canvas.style.cursor = ''
   }
   private point(x: number, y: number) {
     if (x !== this.hover?.x || y !== this.hover.y) this.isPointing = true
@@ -1155,7 +1160,6 @@ export class Play {
   private light() {
     const { hover } = this
     this.pointed = hover && this.isPointing && !this.drag ? this.pick(hover.x, hover.y) : null
-    this.stage.canvas.style.cursor = this.pointed ? 'pointer' : ''
     const errand = this.errand && 'thing' in this.errand ? this.errand.thing : null
     this.setLit(this.bath || this.lift || this.resting?.how === 'sleep' ? null : (this.menu ?? errand ?? this.pointed ?? (this.resting ? null : this.near)))
     const at = this.lit && this.thingOnPage(this.lit.id)
@@ -1163,6 +1167,29 @@ export class Play {
     if (this.litKey) this.litKey.hidden = this.lit !== this.near || !!this.menu
     if (this.wayOut && this.lit?.does === 'leave') this.wayOut.style.visibility = 'hidden'
     for (const [e, pin] of this.pins) this.putPin(e, pin)
+    this.tellWay()
+  }
+  /** What the mouse's pointer is, by what a press would do where it is. */
+  private turnPointer() {
+    const { hover, pointed } = this
+    let pointer: Pointer | null = null
+    if (this.drag && !this.click) pointer = 'shut'
+    else if (hover && this.me && !this.fallen && !this.lift && !RULES.isBuildable) {
+      const { pack, hand } = this.own
+      // (At the wheel they have no hand free for a weapon.)
+      const canStrike = !this.room?.plan.isSafe && !this.wheel
+      const strike = gunAt(pack, hand) ? 'sight' : 'attack'
+      const foe = !canStrike ? null : this.meant(hover, weaponAt(pack, hand).reach)
+      const isZombie = !!foe && 'kind' in foe
+      if (isZombie) pointer = strike
+      else if (pointed) pointer = 'use'
+      else if (canStrike && (foe || strike === 'sight')) pointer = strike
+    }
+    if (pointer === this.pointer) return
+    // (A drag of the camera may pass over the controls.)
+    if (pointer === 'shut' || this.pointer === 'shut') holdPointer(pointer === 'shut' ? pointer : null)
+    this.pointer = pointer
+    this.stage.canvas.style.cursor = cursorOf(pointer)
   }
   /** The thing at a point of the page, or the door: not one seen from behind, through its wall, unless it is at hand. */
   private pick(x: number, y: number, slackPx = 0): Fixture | null {
@@ -1476,9 +1503,7 @@ export class Play {
     model?.userData.motion.strike((at.x - from.x) / far, (at.z - from.z) / far, k)
   }
   /** So many of something to the player's good, up from there; in its quality's colour. */
-  private gain(text: string, className: string, x: number, y: number, z: number, q: Quality = 0) {
-    const word = this.word(className, text)
-    word.style.color = QUALITY_COLORS[q] ?? ''
+  private gain(word: HTMLElement, x: number, y: number, z: number) {
     this.losses.push({ x, y, z, s: 0, word })
   }
   private zombieHurt(n: Extract<News, { t: 'zombieHurt' }>) {
@@ -1495,7 +1520,7 @@ export class Play {
     this.stage.effects.gore(z.x, z.y + h * 0.55, z.z, n.damage)
     // (The player's own blows are counted. A swing through several jolts the ground once.)
     if (n.by === this.me?.id) {
-      this.gain(`${n.damage}`, BLOW, z.x + (Math.random() - 0.5) * 0.4, z.y + h + 0.35, z.z)
+      this.gain(this.word(BLOW, `${n.damage}`), z.x + (Math.random() - 0.5) * 0.4, z.y + h + 0.35, z.z)
       if (this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500)
       this.joltedFor = this.swungAt
     }
@@ -1519,9 +1544,8 @@ export class Play {
   }
   private addDrop(d: Drop) {
     if (this.drops.has(d.id)) return
-    const label = this.word(LABEL, `${d.kind === 'coins' ? '金币' : gearIn({ kind: d.kind, q: d.q }).name}${d.n > 1 ? ` ×${d.n}` : ''}`)
+    const label = d.kind === 'coins' ? this.word(LABEL, `金币${timesText(d.n)}`) : this.gearWord(LABEL, { kind: d.kind, q: d.q, n: d.n })
     label.style.visibility = 'hidden'
-    label.style.color = QUALITY_COLORS[d.q ?? 0] ?? ''
     const model = this.stage.lying(d.kind, d.q)
     model.position.set(d.x, d.y + 0.05, d.z)
     // What someone had on them, as they fall.
@@ -1746,6 +1770,19 @@ export class Play {
     e.className = `absolute top-0 left-0 whitespace-nowrap will-change-transform ${className}`
     e.textContent = text
     this.words.append(e)
+    return e
+  }
+  /** Some of a thing, named: its quality's word alone in the quality's colour. */
+  private gearWord(className: string, some: Pick<Stack, 'kind' | 'q' | 'n'>) {
+    const [quality, rest] = namePartsOf(some)
+    const e = this.word(className)
+    if (quality) {
+      const word = document.createElement('span')
+      word.style.color = QUALITY_COLORS[some.q ?? 0] ?? ''
+      word.textContent = quality
+      e.append(word)
+    }
+    e.append(`${rest}${timesText(some.n)}`)
     return e
   }
   private countPlayers = () => 1 + [...this.players.values()].filter((p) => !p.isFolk).length
@@ -2587,6 +2624,7 @@ export class Play {
 
     if (!isStill) this.reachThings(now)
     if (!isFallen) this.light()
+    this.turnPointer()
 
     // Everyone and everything else.
     const near = 1 - Math.exp(-dt * 12)
@@ -2737,6 +2775,30 @@ export class Play {
   /** Where the player last fell; null: they have not, or have been back there since. */
   get fellAt() {
     return this.own.fellAt
+  }
+  /** The place marked on the map; null: none, or they have come there. */
+  get mark() {
+    return this.own.mark
+  }
+  setMark(at: { x: number; z: number } | null) {
+    this.own = { ...this.own, mark: at }
+    this.link.send({ t: 'mark', at })
+  }
+  /** Tells, with every picture, where on the page the marked place is, or the way to it, and how far (m); null: none to show. Until the answer is called. */
+  followMark(hear: NonNullable<Play['wayHeard']>) {
+    this.wayHeard = hear
+    return () => void (this.wayHeard = null)
+  }
+  private tellWay() {
+    const { mark } = this
+    const me = this.where()
+    if (!mark || !me || this.room) return this.wayHeard?.(null)
+    const { clientWidth: w, clientHeight: h } = this.words
+    const p = this.stage.toPage(mark.x, this.seen.y, mark.z)
+    const [x, y] = [p.x - w / 2, p.y - h / 2]
+    const [rx, ry] = isLandscapePhone() ? WAY_IN.sideways : h > w ? WAY_IN.upright : WAY_IN.wide
+    const over = Math.max(1, Math.hypot(x / (w * rx), y / (h * ry)))
+    this.wayHeard?.({ x: w / 2 + x / over, y: h / 2 + y / over, far: Math.hypot(mark.x - me.x, mark.z - me.z) })
   }
   /** Where the zombies near the player are. */
   zombiesNear(r: number) {
@@ -2956,7 +3018,7 @@ const isBlink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 1
 
 /** The land as it is played on; `hears`: how much of its file has come (0 to 1). */
 const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
-export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, worn: {}, fellAt: null, flat: null }
+export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, worn: {}, fellAt: null, mark: null, flat: null }
 
 /** How `id` fell, after their name; `me`: the player at this page. */
 export function causeText({ what, by, kind, effect, gear }: Cause, id: string, me?: string) {
@@ -2981,6 +3043,7 @@ const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-red-500 [pain
 const BUBBLE = `max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 text-[15px] leading-5 shadow-lg w-max`
 /** What a blow of the player's takes off one of them; what they gain by it; what they pick up. */
 const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-white [paint-order:stroke_fill] [-webkit-text-stroke:3px_#0f172a]'
+const timesText = (n: number) => (n > 1 ? ` ×${n}` : '')
 const COINS = 'text-[20px] font-bold leading-none tabular-nums text-amber-300 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#451a03]'
 const GOT = 'text-[15px] font-semibold leading-none text-white [paint-order:stroke_fill] [-webkit-text-stroke:4px_#0f172a]'
 const BAR = `h-1.5 w-11 overflow-hidden ${MARK} ${GROUND} p-px`

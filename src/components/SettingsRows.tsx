@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from 'react'
 
 import { signOut, useAccount } from '@/components/account'
-import { GlassButton, Switch } from '@/components/kit'
+import { GlassButton, RangeSlider, Switch } from '@/components/kit'
 import Rename from '@/components/Rename'
 import { useSettings } from '@/components/useSettings'
 
@@ -28,12 +28,26 @@ export function SettingsSwitch({ name, isOn, onChange }: { name: string; isOn: b
   )
 }
 
-export function SoundSettings({ hasMusic }: { hasMusic: boolean }) {
+/** A row with how much of something, 0 to 100, dragged along it. */
+export function SettingsSlider({ name, value, onChange }: { name: string; value: number; onChange: (value: number) => void }) {
+  return (
+    <SettingsRow name={name}>
+      {/* (The arrows are the slider's own, not the panel's.) */}
+      <span role="group" aria-label={name} onKeyDown={(e) => e.key.startsWith('Arrow') && e.stopPropagation()} className="flex max-w-80 flex-1 items-center gap-3 [&>:first-child]:!w-full">
+        <RangeSlider label="" showValue={false} value={value} onChange={onChange} />
+        <span className="w-8 shrink-0 text-right tabular-nums">{value}</span>
+      </span>
+    </SettingsRow>
+  )
+}
+
+/** How loud; at 0, off, as the other games' switches have it: switched on again there, it is as loud as it goes. */
+export function SoundSettings() {
   const [settings, change] = useSettings()
   return (
     <div>
-      {hasMusic && <SettingsSwitch name="音乐" isOn={settings.music} onChange={(music) => change({ music })} />}
-      <SettingsSwitch name="音效" isOn={settings.effects} onChange={(effects) => change({ effects })} />
+      <SettingsSlider name="音效" value={settings.effects ? settings.effectsVolume : 0} onChange={(v) => change({ effects: v > 0, effectsVolume: v || 100 })} />
+      <SettingsSlider name="音乐" value={settings.music ? settings.musicVolume : 0} onChange={(v) => change({ music: v > 0, musicVolume: v || 100 })} />
     </div>
   )
 }
