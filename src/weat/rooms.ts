@@ -71,6 +71,7 @@ export type Place = {
   id: string
   /** The room: one of ROOMS (rooms/all.ts). */
   room: string
+  /** What it is called everywhere, on the map, at its door and in its panels: the real shop's own name, as on its sign. */
   name: string
   area?: string
   /** Of which kinds the ways in are: a door, unless told. */
