@@ -1101,7 +1101,7 @@ export class World {
   private burst(p: Here, g: Gun) {
     const stack = p.pack[p.hand]!
     // (What the pack has no room for stays in the magazine.)
-    if (stack.loaded) stack.loaded = addToPack(p.pack, newStack(g.ammo, this.now(), stack.loaded), this.now())
+    if (stack.loaded && !p.hasEndlessRounds) stack.loaded = addToPack(p.pack, newStack(g.ammo, this.now(), stack.loaded), this.now())
     this.horde.blast(p.x, p.y, p.z, BURST.r, BURST.force, p.id)
     this.horde.noise(p, BURST.heard)
     this.no(p, `${g.name}炸膛`)

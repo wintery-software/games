@@ -41,6 +41,7 @@ export const GUN_FIELD_GROUPS = [
       holds: own('holds', { name: '弹匣容量', unit: '发', min: 1, max: 1000, isWhole: true }),
       reloadS: own('reloadS', { name: '装填时间', unit: '秒', min: 0.1, max: 30 }),
       hits: own('hits', { name: '耐久度', unit: '发', min: 1, max: 1_000_000, isWhole: true }),
+      bursts: own('bursts', { name: '炸膛几率', isShare: true, unit: '%', min: 0, max: 1 }),
       kg: own('kg', { name: '重量', unit: '千克', min: 0.01, max: 100 }),
     },
   },
