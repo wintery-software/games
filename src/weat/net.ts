@@ -1,19 +1,22 @@
 // What the page and the world on the server say to each other (worker/weat.ts), as JSON.
 
 import type { CarInfo } from './cars'
+import type { Channel } from './chat'
 import type { WearPlace, Worn } from './clothes'
+import type { CodexEntry } from './codex'
 import type { EffectKind, Effects, Spans } from './effectKinds'
 import type { GearKind, Pack } from './gear'
 import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
 import type { RoomAt } from './rooms'
+import type { TeamNow } from './teams'
 import type { Weather } from './weather'
 import type { ZombieKind } from './zombies'
 
 export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: GearKind | null; worn: Worn }
-/** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; a car; or what they were under (effectKinds.ts). */
-export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'car' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; effect?: EffectKind }
+/** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; another player, with what in hand (none: bare hands); a car; or what they were under (effectKinds.ts). */
+export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'player' | 'car' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; gear?: GearKind; effect?: EffectKind }
 /** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many zombies, and what those brought in. */
 export type Life = { s: number; dug: number; put: number; felled: number; slain: number; coins: number }
 export type ZombieInfoNow = { id: number; kind: ZombieKind; x: number; y: number; z: number; facing: number; health: number }
@@ -48,8 +51,8 @@ export type News =
   | { t: 'say'; id: string; text: string }
   | { t: 'came'; player: PlayerInfo }
   | { t: 'went'; id: string }
-  /** A player lost so much health, here; and, with none left, fell here. */
-  | { t: 'hurt'; id: string; x: number; y: number; z: number; damage: number }
+  /** A player lost so much health, here (`by`: struck by that player); and, with none left, fell here. */
+  | { t: 'hurt'; id: string; x: number; y: number; z: number; damage: number; by?: string }
   | { t: 'died'; id: string; x: number; y: number; z: number; cause: Cause }
   /** They are up again, where they came in. */
   | { t: 'rose'; id: string; x: number; y: number; z: number }
@@ -81,8 +84,8 @@ export type News =
   | { t: 'carGone'; id: number }
   | { t: 'honk'; id: number; isLong: boolean }
   | { t: 'ram'; x: number; y: number; z: number; v: number }
-  /** A player is thrown, this fast. */
-  | { t: 'thrown'; id: string; x: number; z: number }
+  /** A player is thrown, this fast; `isLow`: pushed along the ground, by a blow. */
+  | { t: 'thrown'; id: string; x: number; z: number; isLow?: boolean }
 
 /** Where everything that moves is: [id, x, y, z, …]. Only what has moved since the last. */
 export type Moves = {
@@ -100,11 +103,13 @@ export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | nu
 export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[]; cars: CarInfo[] }
+  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[]; cars: CarInfo[] }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }
   | ({ t: 'own' } & Own)
+  /** Met for the first time (codex.ts). */
+  | { t: 'met'; entries: CodexEntry[] }
   | { t: 'stamina'; left: number; /** As much as there can be for now. */ most: number; isTired: boolean }
   /** So many coins, or so much of a thing, have come to the player, from there. */
   | { t: 'got'; coins?: number; kind?: GearKind; n?: number; x: number; y: number; z: number }
@@ -119,6 +124,9 @@ export type FromWorld =
   /** A code stone's code, opened; and again after it is run (`isRun`), with what went wrong. */
   | { t: 'code'; id: string; code: string; owner: string; isOn: boolean; error: string | null; log: string[]; isRun: boolean }
   | { t: 'no'; text: string }
+  /** Said by a player, or, with no `id`, told of them (`甲 加入队伍`); only those who hear it are sent it. */
+  | { t: 'chat'; channel: Channel; id: string | null; name: string; text: string }
+  | ({ t: 'team' } & TeamNow)
   /** A `ping` answered, with the time it was asked at. */
   | { t: 'pong'; at: number }
   | { t: 'error'; code: string }
@@ -175,6 +183,11 @@ export type ToWorld =
   | { t: 'run'; id: string; code: string }
   | { t: 'stop'; id: string }
   | { t: 'raze'; id: string }
+  | { t: 'chat'; channel: Channel; text: string }
+  /** To ask a player into one's team; to answer whoever has asked; to be out of it. */
+  | { t: 'invite'; id: string }
+  | { t: 'answer'; id: string; isYes: boolean }
+  | { t: 'quitTeam' }
   /** To be answered at once, for how long the way there and back takes: `at`, the page's own time (ms). Heard by worker/weat.ts, not by the world. */
   | { t: 'ping'; at: number }
   | ({ t: 'dev' } & DevAsk)

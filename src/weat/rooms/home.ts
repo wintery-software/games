@@ -2,6 +2,8 @@
 
 import type { Place, RoomPlan } from '../rooms'
 
+export const INNER_WALL_T = 0.16
+
 // One large room, the kitchen along its north wall and the way out in the south; east of it the bedroom, and the bathroom
 // south of that. The walls between them are thin and share their cells with what stands against them (homeModel.ts
 // draws them): the column x = 5 and the row z = 6. They are open where a door is, at (5, 3) and (5, 7).
@@ -12,6 +14,13 @@ export const HOME: RoomPlan = {
   h: 2.7,
   door: { side: 'south', at: 3, w: 1 },
   walls: [],
+  // (With a gap for each door.)
+  thinWalls: [
+    { x: 6 - INNER_WALL_T, z: 0, w: INNER_WALL_T, d: 3 },
+    { x: 6 - INNER_WALL_T, z: 4, w: INNER_WALL_T, d: 3 },
+    { x: 6 - INNER_WALL_T, z: 8, w: INNER_WALL_T, d: 1 },
+    { x: 6, z: 6, w: 4, d: INNER_WALL_T },
+  ],
   fixtures: [
     // The kitchen, and the table before it. (Each cupboard in it opens on the same store, those under a worktop too.)
     { id: 'cupboard', kind: 'cupboard', x: 0, z: 0, w: 1, d: 1, faces: 'south', name: '橱柜', does: 'cupboard' },
@@ -42,7 +51,7 @@ export const HOME: RoomPlan = {
     { id: 'basin', kind: 'basin', x: 7, z: 6, w: 1, d: 1, faces: 'south' },
     { id: 'toilet', kind: 'toilet', x: 8, z: 6, w: 1, d: 1, faces: 'south' },
     { id: 'towels', kind: 'towels', x: 9, z: 6, w: 1, d: 1, faces: 'south' },
-    { id: 'shower', kind: 'shower', x: 9, z: 7, w: 1, d: 2, faces: 'west' },
+    { id: 'shower', kind: 'shower', x: 9, z: 7, w: 1, d: 2, faces: 'west', name: '浴缸', does: 'bathe' },
   ],
   isSafe: true,
   isPrivate: true,

@@ -45,7 +45,7 @@ const [X, Z] = [47.5, 47.5]
 
 describe('one whose page is still loading', () => {
   const beside = (w: World, x: number, isComing: boolean) => Object.assign(w.join('b', '乙', null, isComing), { x, z: Z, y: w.grid.floorUnder(x, Z, HEIGHT) })
-  test('is met by no one, however long it takes; and by all, a while after it has', () => {
+  test('is met by no one while it does; and by all, a while after it has', () => {
     const w = make(undefined, LOCKED)
     const p = beside(w, X, true)
     zombieAt(w, 'runner', X + 3, Z)
@@ -61,6 +61,22 @@ describe('one whose page is still loading', () => {
     expect(p.health).toBe(HEALTH_MAX)
     run(w, 12)
     expect(p.health).toBeLessThan(HEALTH_MAX)
+  })
+  test('has so long for it and no longer, and one who has been here before is let be no more once it has', () => {
+    const met = (until: (w: World) => void) => {
+      const w = make(undefined, LOCKED)
+      const kept = structuredClone(w.playerKept(beside(w, X, false)))
+      w.leave('b')
+      const p = Object.assign(w.join('b', '乙', kept, true), { x: X, z: Z, y: w.grid.floorUnder(X, Z, HEIGHT) })
+      until(w)
+      w.horde.all.clear()
+      zombieAt(w, 'runner', X + 3, Z)
+      run(w, 4)
+      return p.health < HEALTH_MAX
+    }
+    expect(met((w) => run(w, 30))).toBe(false)
+    expect(met((w) => run(w, 41))).toBe(true)
+    expect(met((w) => w.hear('b', { t: 'here' }))).toBe(true)
   })
   test('is not among the others until then, nor taken for one who is here', () => {
     const w = make()

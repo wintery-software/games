@@ -267,11 +267,13 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     front(0, W, 0, 0.3, 0, wall)
     front(0, W, p.h - 0.35, p.h, 0, wall)
     lid(0, W, -0.12, 0, 0.3, wall)
+    side(0, -0.1, 0, 0.3, p.h - 0.35, 1, wall)
+    side(W, -0.1, 0, 0.3, p.h - 0.35, -1, wall)
     pane(0, W, 0.3, p.h - 0.35, 0.1, Math.max(1, Math.round(W / 1.15)), 0.62)
   } else if (kind === 'balcony') {
     const [u0, u1] = [Math.min(0.35, W * 0.12), Math.max(W - 0.35, W * 0.88)]
     round(u0, u1, 0, p.h - 0.5, 0.35)
-    pane(u0, u1, 0.05, p.h - 0.5, 0.35, lights(u1 - u0), 0)
+    pane(u0, u1, 0.01, p.h - 0.5, 0.35, lights(u1 - u0), 0)
     if (!has(HAS.ground)) {
       const [a, b, out] = [0.1, W - 0.1, 1.25]
       block(a, b, -0.12, 0.1, -0.35, out, trims.frame)

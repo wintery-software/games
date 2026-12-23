@@ -4,6 +4,7 @@
 import type { Builder } from '../model'
 import type { RoomLook } from '../roomModel'
 import type { Fixture } from '../rooms'
+import { HOME, INNER_WALL_T } from './home'
 
 const FLOOR = '#a48a6e'
 const WALL = '#dcd8cc'
@@ -34,7 +35,6 @@ const LAMP = '#ffdca8'
 const LEAF = ['#54784a', '#648a56', '#47683f'] as const
 const BOOKS = ['#8a4f3f', '#c0a15c', '#5c7584', '#e0d8c4', '#6c7f62', '#3f4a55', '#a9704e'] as const
 
-const INNER_WALL_T = 0.16
 const INNER_WALL_H = 1.15
 /** The back of a cell of its own, and of one that a wall takes its share of (from its middle). */
 const BACK = -0.49
@@ -456,7 +456,7 @@ const FIXTURES: Record<string, Make> = {
     potted(b, 0.1, 1.28, WALLED_BACK + 0.18, 0.3, 0.2, WHITE, 10)
   },
   shower: (b, w) => {
-    // A bath with a shower over it: its curtain drawn to one end of the rail.
+    // A bath with a shower over it. (Its curtain and its water: bathModel.ts.)
     const [long, deep] = [w - 0.06, 0.8]
     const z = BACK + deep / 2
     const rim = 0.56
@@ -475,17 +475,17 @@ const FIXTURES: Record<string, Make> = {
     for (const x of [-long / 2 + 0.03, pipe]) b.beam([x, 1.9, back], [x, 1.9, z + 0.36], 0.035, STEEL)
     b.beam([-long / 2 + 0.03, 1.9, z + 0.36], [pipe, 1.9, z + 0.36], 0.035, STEEL)
     put(b, 0.04, 1.36, 0.04, STEEL, -long / 2 + 0.03, rim, z + 0.36)
-    for (let i = 0; i < 6; i++) put(b, 0.1, 1.5, i % 2 ? 0.05 : 0.09, i % 2 ? '#cfd6cc' : '#dfe3d8', -long / 2 + 0.1 + i * 0.09, 0.38, z + 0.36 + (i % 2 ? 0.03 : 0))
-    for (const y of [0.62]) for (let i = 0; i < 6; i++) put(b, 0.1, 0.07, i % 2 ? 0.055 : 0.095, SAGE, -long / 2 + 0.1 + i * 0.09, y, z + 0.36 + (i % 2 ? 0.03 : 0))
     for (const [x, c] of [[0.34, RUST], [0.46, SAGE_DARK]] as const) b.tube(c, x, rim + 0.09, back - 0.06, 0.04, 0.18)
   },
 }
 
 // ── What hangs on the outer walls ──
 
+/** So much of the light comes in between the boards. */
+const BOARDED_OPEN = 0.15
 /** A window `w` wide, its curtains drawn aside; or boarded up from inside. */
 const glazed = (w: number, h: number, y: number, curtain: string | null, isBoarded = false) => (b: Builder) => {
-  b.part('box', isBoarded ? '#5d7280' : '#a9c3cf', 0, y + h / 2, 0.012, w, h, 0.02, 0, 0, 0, isBoarded ? 0 : 0.3, 0)
+  b.pane(w, h, 0, y, 0.022, isBoarded ? BOARDED_OPEN : 1)
   for (const i of [-1, 1]) put(b, 0.07, h + 0.14, 0.05, TRIM, i * (w / 2 + 0.035), y - 0.07, 0.025)
   put(b, w, 0.07, 0.05, TRIM, 0, y + h, 0.025)
   put(b, 0.05, h, 0.04, TRIM, 0, y, 0.025)
@@ -567,13 +567,6 @@ const HUNG: NonNullable<RoomLook['hung']> = [
 
 // ── What is of the flat itself ──
 
-/** The walls inside, thin, and with a gap for each door. */
-const INNER_WALLS = [
-  { x: 6 - INNER_WALL_T, z: 0, w: INNER_WALL_T, d: 3 },
-  { x: 6 - INNER_WALL_T, z: 4, w: INNER_WALL_T, d: 3 },
-  { x: 6 - INNER_WALL_T, z: 8, w: INNER_WALL_T, d: 1 },
-  { x: 6, z: 6, w: 4, d: INNER_WALL_T },
-]
 const DOORWAYS_Z = [3, 7]
 /** Tiles lie this far over the edge of the floor, on which they stand up: none of it shows under them (m). */
 const OVER = 0.02
@@ -597,7 +590,7 @@ const more = (b: Builder) => {
   tiled(b, -OVER, -OVER, 6 - INNER_WALL_T, 2, 0.5, ['#cbc1ae', '#bfb49f'])
   put(b, 6 - INNER_WALL_T, 0.02, 0.05, OAK_DARK, (6 - INNER_WALL_T) / 2, 0, 2)
   tiled(b, 6, 6, 10 + OVER, 9 + OVER, 0.5, ['#d6dad3', '#a9b6ad'])
-  for (const { x, z, w, d } of INNER_WALLS) {
+  for (const { x, z, w, d } of HOME.thinWalls!) {
     put(b, w, INNER_WALL_H, d, WALL, x + w / 2, 0, z + d / 2)
     put(b, w + 0.03, 0.05, d + 0.03, TRIM, x + w / 2, INNER_WALL_H, z + d / 2)
     put(b, w + 0.04, 0.1, d, TRIM, x + w / 2, 0, z + d / 2)
