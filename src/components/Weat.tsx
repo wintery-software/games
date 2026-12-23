@@ -427,8 +427,8 @@ function Game() {
     </GlassButton>
   )
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
-  const chatButton = shown.isReady && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
-  const codexButton = shown.isReady && !RULES.isBuildable && (
+  const chatButton = shown.isReady && !isLoading && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
+  const codexButton = shown.isReady && !isLoading && !RULES.isBuildable && (
     <GlassButton size="lg" aria-label="图鉴" aria-keyshortcuts="J" inert={isFalling} className={cn(ROUND, HIDING)} onClick={() => setIsCodexOpen(true)}>
       <HugeiconsIcon icon={BookOpen01Icon} />
     </GlassButton>
