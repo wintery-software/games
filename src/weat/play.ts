@@ -30,7 +30,7 @@ import { canReach } from './reach'
 import { LOOKS } from './roomModel'
 import { entryOf, fixtureNear, FLOOR_Y, isLeaving, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
-import { unpackScar, type Scar } from './scar'
+import { unpackScar, withPits, type Scar } from './scar'
 import { wayIn } from './spot'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
@@ -478,14 +478,14 @@ export class Play {
     this.doors = doorsOf(land, PLACES)
     this.grid = new Grid((c) => {
       if (c >= CHUNKS * CHUNKS) return this.roomSquare(c)
-      if (!this.changed.has(c)) return land.chunk(c)
+      if (!this.changed.has(c)) return withPits(land, c)
       const packed = this.changed.get(c)
       if (packed) return unpackChunk(packed)
       this.wanted.add(c)
       return null
     }, solidsOf(land))
     this.scars.clear()
-    this.stage.setGrid(this.grid, land, (c) => this.scars.get(c) ?? null)
+    this.stage.setGrid(this.grid, land, (c) => this.scars.get(c) ?? land.pitsOf?.(c) ?? null)
     this.later = []
     this.getUp()
     this.goIn(m.inside)
