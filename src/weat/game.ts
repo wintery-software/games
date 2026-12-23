@@ -29,6 +29,7 @@ import { GUARDS_MOST, Indoors, type InRoom, type KeptIn, type Passing } from './
 import { SITE_ACTS } from './siteActs'
 import { Traffic, type Car } from './traffic'
 import type { Land } from './land'
+import { LIES_MS } from './lying'
 import { solidsOf } from './solids'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
 import type { CarAim, Cause, DevAsk, Drop, Life, Mate, Moves, News, Own, PlayerInfo, Profile, TabletInfo, FromWorld, ToWorld, Uses } from './net'
@@ -108,9 +109,7 @@ const SPARED_S = 5
 const SPARED_R = 14
 /** A blow throws a player so fast for each metre it is to throw them (1/s): as the page slows them (play.ts THROWN_K). */
 const BLOW_V = 3.2
-/** How long a thing lies on the ground (s, the earth's own), and what was on someone who fell; the most that lie about; how near it is picked up (m), and how soon after it was laid down. */
-const DROP_S = 180
-const SPILT_S = 24 * 3600
+/** The most things that lie on the ground; how near one is picked up (m), and how soon after it was laid down. (For how long they lie: lying.ts.) */
 const DROPS_MAX = 600
 const PICK_R = 1
 const PICK_AFTER_S = 1.5
@@ -186,9 +185,10 @@ export type Here = Player & { inside: InRoom | null; codex: CodexEntry[]; xp: nu
 type Use = { slot: number; stack: Stack; from: number; at: number }
 /** Laid down: some of one thing, or coins. */
 type Laid = Stack | { kind: 'coins'; n: number }
-/** `until`: when it is gone (ms, as `now`). `by`: whoever threw it away and has not gone from it yet. */
-type Lying = Drop & { stack: Laid; until: number; from: number; by?: string }
-type LyingKept = Pick<Lying, 'x' | 'y' | 'z' | 'stack' | 'until' | 'of'>
+/** `laidAt`: when (ms, as `now`). `by`: whoever threw it away and has not gone from it yet. */
+type Lying = Omit<Drop, 'goesAt'> & { stack: Laid; laidAt: number; from: number; by?: string }
+/** (One kept before things were gone after LIES_MS does not say when it was laid.) */
+type LyingKept = Pick<Lying, 'x' | 'y' | 'z' | 'stack' | 'of'> & Partial<Pick<Lying, 'laidAt'>>
 type Sheep = { id: string; x: number; y: number; z: number; facing: number; goal: { x: number; z: number } | null; restS: number; heldBy: string | null; backAt: number; isMoved: boolean }
 type Bomb = { id: string; x: number; y: number; z: number; vy: number; at: number; r: number; by: string | null; what: Cause['what'] }
 type Shell = { x: number; y: number; z: number; vx: number; vy: number; vz: number; at: number; from: string; by: string }
@@ -221,7 +221,7 @@ const round = (v: number) => Math.round(v * 100) / 100
 const isGuarded = (p: Here) => !!p.passing?.isGuarded
 const withoutProof = ({ proof: _, ...effects }: Effects): Effects => effects
 const isSlot = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < PACK_SLOTS
-const dropInfo = ({ id, kind, n, stack, x, y, z, of }: Lying): Drop => ({ id, kind, n, q: 'q' in stack ? stack.q : undefined, x, y, z, of })
+const dropInfo = ({ id, kind, n, stack, x, y, z, of, laidAt }: Lying): Drop => ({ id, kind, n, q: 'q' in stack ? stack.q : undefined, x, y, z, of, goesAt: laidAt + LIES_MS })
 const isFiniteAll = (...v: unknown[]) => v.every((x) => typeof x === 'number' && Number.isFinite(x))
 
 export class World {
@@ -448,7 +448,7 @@ export class World {
         kept[key] = structuredClone(this.teams.all.get(id)) ?? null
       } else if (what === 'drop') {
         const d = this.drops.get(+id)
-        kept[key] = d ? ({ x: d.x, y: d.y, z: d.z, stack: { ...d.stack }, until: d.until, of: d.of } satisfies LyingKept) : null
+        kept[key] = d ? ({ x: d.x, y: d.y, z: d.z, stack: { ...d.stack }, laidAt: d.laidAt, of: d.of } satisfies LyingKept) : null
       } else if (what === 'sheep') kept.sheep = this.sheep.map((s) => [round(s.x), round(s.y), round(s.z)])
     }
     this.dirty.clear()
@@ -501,6 +501,7 @@ export class World {
     p.fallFrom = p.y
     // (What they have from before there was a codex, too.)
     meet(p.codex, metBy(p))
+    if (!this.isLeftAt(p)) p.fellAt = null
     this.players.set(id, p)
     this.profiles.set(id, this.profileOf(p))
     if (!isNew) this.indoors.back(p, kept?.inRoom)
@@ -704,7 +705,7 @@ export class World {
       tablets: [...this.tablets.values()].map(this.tabletInfo),
       sheep: this.sheep.filter((s) => !s.backAt).map((s) => [s.id, round(s.x), round(s.y), round(s.z), round(s.facing)]),
       zombies: [...this.horde.all.values()].map(this.horde.infoOf),
-      drops: [...this.drops.values()].map(dropInfo),
+      drops: [...this.drops.values()].filter((d) => !this.isOver(d)).map(dropInfo),
       cars: [...this.traffic.all.values()].map(this.traffic.infoOf),
       uses: [...this.uses].map(([id, u]) => this.usesOf(id, u)),
     }
@@ -1234,23 +1235,28 @@ export class World {
   }
   /** Something laid on the ground at about (x, z). */
   private lay(stack: Laid, x: number, y: number, z: number, of?: string): Lying {
-    const lying: Lying = { id: this.ids++, kind: stack.kind, n: stack.n, x: round(x), y: round(this.grid.floorUnder(x, z, y + 1)), z: round(z), stack, until: this.now() + (of ? SPILT_S : DROP_S) * 1000, from: this.time + PICK_AFTER_S, of }
+    const lying: Lying = { id: this.ids++, kind: stack.kind, n: stack.n, x: round(x), y: round(this.grid.floorUnder(x, z, y + 1)), z: round(z), stack, laidAt: this.now(), from: this.time + PICK_AFTER_S, of }
     this.drops.set(lying.id, lying)
     this.dirty.add(`drop:${lying.id}`)
     this.news.push({ t: 'drop', drop: dropInfo(lying) })
     if (this.drops.size > DROPS_MAX) this.unlay(this.drops.values().next().value!)
     return lying
   }
-  private unlay({ id }: Lying) {
+  private unlay({ id, of }: Lying, isTaken = false) {
     this.drops.delete(id)
     this.dirty.add(`drop:${id}`)
-    this.news.push({ t: 'dropGone', id })
+    this.news.push({ t: 'dropGone', id, ...(isTaken && { isTaken }) })
+    const p = of && this.players.get(of)
+    if (p && p.fellAt && !this.isLeftAt(p)) (p.fellAt = null), this.ownNew(p)
   }
+  private isOver = (d: Lying) => this.now() >= d.laidAt + LIES_MS
+  /** Whether anything of theirs still lies where they last fell: there is nothing to go back for otherwise, and the place is told of no more. */
+  private isLeftAt = ({ id, fellAt }: Pick<Player, 'id' | 'fellAt'>) => !!fellAt && [...this.drops.values()].some((d) => d.of === id && !this.isOver(d) && Math.hypot(d.x - fellAt.x, d.z - fellAt.z) < BACK_R)
   /** Something kept, on the ground again where it lay. */
-  private relay(id: number, { stack, x, y, z, until, of }: LyingKept, isSameLand: boolean) {
+  private relay(id: number, { stack, x, y, z, laidAt, of }: LyingKept, isSameLand: boolean) {
     const at = isSameLand ? { x, y, z } : this.outdoors({ x, y, z })
-    this.drops.set(id, { id, kind: stack.kind, n: stack.n, x: round(at.x), y: isSameLand ? y : round(this.grid.floorUnder(at.x, at.z, at.y + 1)), z: round(at.z), stack, until, from: 0, of })
-    if (!isSameLand) this.dirty.add(`drop:${id}`)
+    this.drops.set(id, { id, kind: stack.kind, n: stack.n, x: round(at.x), y: isSameLand ? y : round(this.grid.floorUnder(at.x, at.z, at.y + 1)), z: round(at.z), stack, laidAt: laidAt ?? this.now(), from: 0, of })
+    if (!isSameLand || laidAt === undefined) this.dirty.add(`drop:${id}`)
   }
   /** All that is on someone who falls, what they wear too, on the ground round where they are (in a room, outside its door), for whoever comes for it; they have what one begins with. What they keep at home stays there. */
   private spill(p: Here) {
@@ -1278,6 +1284,10 @@ export class World {
   }
   private pickUp() {
     for (const d of [...this.drops.values()]) {
+      if (this.isOver(d)) {
+        this.unlay(d)
+        continue
+      }
       const near = this.standing().filter((q) => Math.hypot(q.x - d.x, q.z - d.z) < PICK_R && Math.abs(q.y - d.y) < 1.5)
       // (Whoever threw it away takes it up again only once they have gone from it.)
       if (d.by && !near.some((q) => q.id === d.by)) d.by = undefined
@@ -1290,7 +1300,7 @@ export class World {
         d.stack.n = d.n = left
         this.dirty.add(`drop:${d.id}`)
       }
-      if (!left || this.now() >= d.until) this.unlay(d)
+      if (!left) this.unlay(d, true)
     }
   }
   /** A zombie is dead: its bounty to whoever did it, and what it had on it on the ground. */
@@ -1462,6 +1472,7 @@ export class World {
     if (p.isFolk) return void Object.assign(p, { isDown: true, isMoving: false, isRunning: false, under: null, reload: null })
     const from = p.inside?.out ?? p
     p.fellAt = { x: round(from.x), z: round(from.z) }
+    if (!this.isLeftAt(p)) p.fellAt = null
     // (Kept as they will be, and where they will be up again; fallen in a room, near its door.)
     const place = riseNear(this.grid, this.land.roads, [...this.horde.all.values()], from, this.rnd) ?? this.homeOf(p)
     Object.assign(p, place, { health: healthMost(p).value, isMoving: false, isRunning: false, isDown: true, under: null, flooredUntil: 0, life: newLife(), effects: {}, stamina: rested() })
