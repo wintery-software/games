@@ -10,6 +10,7 @@ import type { GearKind, Pack } from './gear'
 import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
+import type { Way } from './passage'
 import type { Quality } from './quality'
 import type { RoomAt } from './rooms'
 import type { Rest } from './spots'
@@ -54,6 +55,8 @@ export type News =
   | { t: 'bomb'; id: string; x: number; y: number; z: number; fuse: number; from: [number, number, number] }
   | { t: 'shell'; from: [number, number, number]; to: [number, number, number]; s: number }
   | { t: 'say'; id: string; text: string }
+  /** Someone goes through one of the land's doors (`door`: which of them, doors.ts), or through a room's (`slot`), from there (passage.ts). */
+  | { t: 'passes'; id: string; way: Way; door?: number; slot?: number; from: [x: number, z: number] }
   | { t: 'came'; player: PlayerInfo }
   | { t: 'went'; id: string }
   /** A player lost so much health, here (`by`: struck by that player); and, with none left, fell here. */

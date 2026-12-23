@@ -6,7 +6,8 @@ import type { Here } from './game'
 import { CHUNK, CHUNKS, cornerOf, ROOMS_X, type Grid } from './grid'
 import type { Horde } from './horde'
 import type { Land } from './land'
-import type { FromWorld, Inside } from './net'
+import type { FromWorld, Inside, News } from './net'
+import { comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { ROOM_ACTS } from './roomActs'
 import { cellsFarIn, entryOf, FLOOR_Y, isInReach, isLeaving, originOf, roomChunk, slotAt, type Fixture, type Place, type RoomAt, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
@@ -14,9 +15,13 @@ import type { Rest } from './spots'
 import { trunkNear, trunksPlace } from './trunks'
 import { pick, type ZombieKind } from './zombies'
 
-export type InRoom = RoomAt & { /** Where they stand once out of it again. */ out: { x: number; y: number; z: number; facing: number } }
+export type InRoom = RoomAt & { /** Where they stand once out of it again. */ out: { x: number; y: number; z: number; facing: number }; /** The door they came in by (one of `doors`): they go out by it again. */ door?: number }
+/** On their way through a door (passage.ts), or between the two sides of it (`away`: page and lift show them the way): until when at the latest; and whether nothing harms them the while. */
+export type Passing = { way: Way | 'away'; until: number; isGuarded: boolean; door?: number }
 /** As it is kept: where in the room, from its corner. */
 export type KeptIn = { place: string; x: number; y: number; z: number }
+
+const round = (v: number) => Math.round(v * 1000) / 1000
 
 /** The page may be so far from where the server has it (m). */
 const SLACK = 1
@@ -24,6 +29,13 @@ const SLACK = 1
 const COME_SPARED_S = 3
 /** Down from a home one rides the lift (ride.ts), until the page says they are out of it, or for so long at the most (s). */
 const RIDE_MOST_S = 12
+const AWAY_MOST_S = 6
+/** So long is a page given to show them come into a room; and it may be so far ahead of the server at the end of a way (s). */
+const ARRIVE_MOST_S = 2.5
+const EARLY_S = 0.35
+/** Nothing harms them as they go through: so many times one after another, each to be had again after so long (s). (Through a door over and over, one is safe no more.) */
+export const GUARDS_MOST = 2
+export const GUARD_AGAIN_S = 8
 /** A room has all its zombies again so long after it last had (s), once no one is in it; and none is so near its door (cells). */
 const HAUNT_AGAIN_S = 1200
 const HAUNT_FAR = 5
@@ -38,6 +50,7 @@ type Host = {
   now: () => number
   rnd: () => number
   /** Put somewhere at once, and told of it. */
+  tell: (news: News) => void
   place: (p: Here, at: { x: number; y: number; z: number; facing: number }, inside: InRoom | null) => void
   no: (p: Here, text: string) => void
   say: (p: Here, msg: FromWorld) => void
@@ -94,11 +107,52 @@ export class Indoors {
 
   /** In at the door they are at. */
   enter(p: Here) {
-    const door = !p.inside && doorAt(this.doors, p, SLACK)
+    const door = !p.inside && !p.passing && doorAt(this.doors, p, SLACK)
     if (!door) return
     const plan = planOf(door.place)
     if (plan.isPrivate && !p.flat) return this.host.no(p, '尚未认领住所')
-    this.put(p, door.place, outOf(this.host.grid(), door) ?? { x: p.x, y: p.y, z: p.z, facing: Math.atan2(door.nx, door.nz) })
+    this.pass(p, 'in', goIn(gateOf(door), p).s, this.guard(p), this.doors.indexOf(door))
+  }
+  /** Whether nothing harms them on a way they begin now. */
+  private guard(p: Here) {
+    const time = this.host.time()
+    const n = Math.min(GUARDS_MOST, p.guards.n + (time - p.guards.at) / GUARD_AGAIN_S)
+    const isGuarded = n >= 1
+    p.guards = { n: isGuarded ? n - 1 : n, at: time }
+    return isGuarded
+  }
+  private pass(p: Here, way: Way, s: number, isGuarded: boolean, door?: number) {
+    p.passing = { way, until: this.host.time() + s, isGuarded, door }
+    this.host.tell({ t: 'passes', id: p.id, way, ...(way === 'leave' ? { slot: p.inside!.slot } : { door }), from: [round(p.x), round(p.z)] })
+  }
+  /** On with whoever is on their way through a door. */
+  turn(p: Here) {
+    const { passing } = p
+    if (!passing) return
+    const time = this.host.time()
+    if (p.isDown) p.passing = null
+    else if (time >= passing.until) this.passed(p, passing)
+  }
+  /** At the end of a way, or of a part of it. */
+  private passed(p: Here, { way, isGuarded, door }: Passing) {
+    const time = this.host.time()
+    p.passing = null
+    if (way === 'in') {
+      const d = this.doors[door!]
+      if (!d) return
+      this.put(p, d.place, outOf(this.host.grid(), d) ?? { x: p.x, y: p.y, z: p.z, facing: Math.atan2(d.nx, d.nz) }, undefined, door)
+      p.passing = { way: 'arrive', until: time + ARRIVE_MOST_S, isGuarded }
+    } else if (way === 'leave') this.putOut(p, isGuarded)
+    else if (way === 'away') this.alight(p, { isGuarded, door })
+    if (!isGuarded) p.sparedUntil = Math.min(p.sparedUntil, time)
+  }
+  /** Something they say while on their way: whether it is heard. (Their page may be at its end a little sooner.) */
+  hears(p: Here) {
+    const { passing } = p
+    if (!passing) return true
+    if (passing.way !== 'arrive' && (passing.way !== 'out' || this.host.time() < passing.until - EARLY_S)) return false
+    p.passing = null
+    return true
   }
   /** The flats at whose door they are are where they live from now on. */
   claim(p: Here) {
@@ -113,29 +167,39 @@ export class Indoors {
     if (!kept || !planOf(kept.place)) return
     this.put(p, kept.place, { x: p.x, y: p.y, z: p.z, facing: p.facing }, kept)
   }
-  private put(p: Here, place: string, out: InRoom['out'], at?: KeptIn) {
+  private put(p: Here, place: string, out: InRoom['out'], at?: KeptIn, door?: number) {
     const slot = this.slotFor(place, p)
     const plan = planOf(place)
     const { x, z } = originOf(slot)
     const entry = entryOf(plan, slot)
     const isKeptGood = at && !this.host.grid().isBlocked(x + at.x - 0.2, FLOOR_Y, z + at.z - 0.2, x + at.x + 0.2, FLOOR_Y + 1.7, z + at.z + 0.2)
     if (!this.othersIn(slot, p)) this.wake(placeOfId(place)!, plan, slot)
-    this.host.place(p, isKeptGood ? { x: x + at.x, y: FLOOR_Y, z: z + at.z, facing: p.facing } : entry, { place, slot, out })
+    this.host.place(p, isKeptGood ? { x: x + at.x, y: FLOOR_Y, z: z + at.z, facing: p.facing } : entry, { place, slot, out, door })
     if (!at) p.sparedUntil = this.host.time() + COME_SPARED_S
   }
   /** Out by the door, to where they came in from. */
   leave(p: Here) {
-    if (!p.inside) return
-    const { place, slot, out } = p.inside
-    if (!isLeaving(planOf(place), slot, p, SLACK)) return
-    this.host.place(p, out, null)
-    p.sparedUntil = this.host.time() + COME_SPARED_S
-    if (planOf(place).isPrivate) p.rideUntil = this.host.time() + RIDE_MOST_S
+    if (!p.inside || (p.passing && p.passing.way !== 'arrive')) return
+    const { place, slot } = p.inside
+    const plan = planOf(place)
+    if (!isLeaving(plan, slot, p, SLACK)) return
+    this.pass(p, 'leave', leaveRoom(roomGate(plan, slot), p).s, this.guard(p))
   }
-  /** Out of the lift, and let be a while. */
-  alight(p: Here) {
+  private putOut(p: Here, isGuarded: boolean) {
+    const { place, out, door } = p.inside!
+    this.host.place(p, out, null)
+    p.rideUntil = this.host.time() + (planOf(place).isPrivate ? RIDE_MOST_S : AWAY_MOST_S)
+    const by = this.doors[door ?? -1] ?? doorAt(this.doors, out)
+    p.passing = { way: 'away', until: p.rideUntil, isGuarded, door: by ? this.doors.indexOf(by) : undefined }
+  }
+  /** Their page has them at the door they come out by (out of the lift, where there is one): out they walk, and are let be a while. */
+  alight(p: Here, { isGuarded, door }: Pick<Passing, 'isGuarded' | 'door'> = p.passing ?? { isGuarded: true }) {
     p.rideUntil = 0
-    p.sparedUntil = this.host.time() + COME_SPARED_S
+    p.passing = null
+    p.isMoved = true
+    const d = this.doors[door ?? -1]
+    if (d) this.pass(p, 'out', comeOut(gateOf(d), p).s, isGuarded, door)
+    if (isGuarded) p.sparedUntil = (p.passing as Passing | null ?? { until: this.host.time() }).until + COME_SPARED_S
   }
   /** They are in it no more, however they went. */
   gone(p: Here, { place, slot }: RoomAt) {
