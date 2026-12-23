@@ -43,7 +43,7 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
   useMap(play, canvas, next, null, 7)
   return (
     <div inert={isHidden} className={cn('transition-opacity duration-500 ease-out inert:opacity-0', className)}>
-      <button type="button" aria-label="地图" aria-keyshortcuts="M" className={cn('block aspect-square w-full cursor-pointer rounded-full p-[3px]', GROUND)} onClick={onOpen}>
+      <button type="button" data-map="" aria-label="地图" aria-keyshortcuts="M" className={cn('block aspect-square w-full rounded-full p-[3px]', GROUND)} onClick={onOpen}>
         <canvas ref={canvas} className="block size-full rounded-full" />
       </button>
       {/* (A plate at the map's foot, over its rim, so that the two are one.) */}
@@ -203,7 +203,7 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
 
   return (
     <>
-      <canvas ref={canvas} className="block size-full cursor-grab touch-none select-none active:cursor-grabbing" {...hears} />
+      <canvas ref={canvas} className="block size-full touch-none select-none" {...hears} />
       {/* (On the same ground as the buttons that turn it: bare, as in other panels, they would be lost on the map.) */}
       <div className="absolute top-(--edge-t) right-(--edge-r) flex gap-2">
         <GlassButton aria-label={isFull ? '缩小' : '放大'} className="w-10 !px-0" onClick={onSize}>

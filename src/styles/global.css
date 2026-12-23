@@ -711,13 +711,17 @@ html {
 .weat :is(a, button, select, .cursor-pointer, [role='button'], [role^='menuitem'], [role='option'], [role='tab'], [role='switch'], [role='checkbox'], [role='slider'], input) {
   cursor: var(--pointer-use);
 }
+/* (Over a map, even one that is pressed whole, the plain one; while it is dragged, useWeatMap.ts holds the shut hand.) */
+.weat [data-map] {
+  cursor: var(--pointer-plain);
+}
 .weat :is(textarea, [contenteditable], input:is([type='text'], [type='search'], [type='number'], [type='password'], [type='email'], :not([type]))) {
   cursor: var(--pointer-text);
 }
-.weat :is(.cursor-grab, .cursor-crosshair, [role='dialog'] [data-place][data-has]) {
+.weat :is(.cursor-grab, [role='dialog'] [data-place][data-has]) {
   cursor: var(--pointer-open);
 }
-.weat :is(.cursor-grab, .cursor-crosshair):active {
+.weat .cursor-grab:active {
   cursor: var(--pointer-shut);
 }
 .weat[data-over-disabled],
