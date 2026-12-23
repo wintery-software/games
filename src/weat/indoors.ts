@@ -8,7 +8,7 @@ import type { Horde } from './horde'
 import type { Land } from './land'
 import type { FromWorld, Inside } from './net'
 import { ROOM_ACTS } from './roomActs'
-import { cellsFarIn, entryOf, fixtureNear, FLOOR_Y, isLeaving, originOf, roomChunk, slotAt, type Place, type RoomAt, type RoomPlan } from './rooms'
+import { cellsFarIn, entryOf, FLOOR_Y, isInReach, isLeaving, originOf, roomChunk, slotAt, type Place, type RoomAt, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import type { Rest } from './spots'
 import { pick, type ZombieKind } from './zombies'
@@ -161,7 +161,7 @@ export class Indoors {
   act(p: Here, id: unknown, ask: unknown) {
     const plan = this.planFor(p)
     const fixture = plan?.fixtures.find((f) => f.id === id)
-    if (!plan || !fixture?.does || !fixtureNear({ ...plan, fixtures: [fixture] }, p.inside!.slot, p, SLACK)) return
+    if (!plan || !fixture?.does || !isInReach(plan, p.inside!.slot, p, fixture, SLACK)) return
     const place = placeOfId(p.inside!.place)!
     const { host } = this
     const state = this.states.get(place.id) ?? {}
