@@ -1,14 +1,16 @@
 // What a survivor may be under for a while, good or bad: how it is named, what it does each second, and whether it
 // goes by itself. (What gives and ends each is with the thing that does: gear.ts, zombies.ts.)
 
-/** `health`: what it gives or takes in a second, and `least`, under which it takes no more; `rest`: how many times as fast stamina comes back; `isLame`: no running; `isNumb`: one runs all the same; `isLasting`: it does not go by itself. */
-export type Effect = { name: string; isGood: boolean; health?: number; least?: number; rest?: number; isLame?: boolean; isNumb?: boolean; isLasting?: boolean }
+/** `health`: what it gives or takes in a second, and `least`, under which it takes no more; `rest`: how many times as fast stamina comes back; `isLame`: no running; `isNumb`: one runs all the same; `isLasting`: it does not go by itself; `isMedical`: only a doctor ends it (medical.ts), or its own time. */
+export type Effect = { name: string; isGood: boolean; health?: number; least?: number; rest?: number; isLame?: boolean; isNumb?: boolean; isLasting?: boolean; isMedical?: boolean }
 
 export const EFFECTS = {
   bleeding: { name: '流血', isGood: false, health: -0.6 },
   poison: { name: '中毒', isGood: false, health: -0.8 },
   fracture: { name: '骨折', isGood: false, isLame: true },
   infection: { name: '感染', isGood: false, health: -0.2, least: 25, rest: 0.5, isLasting: true },
+  trauma: { name: '内伤', isGood: false, rest: 0.6, isMedical: true },
+  virus: { name: '尸毒', isGood: false, health: -0.12, least: 40, rest: 0.7, isLasting: true, isMedical: true },
   energized: { name: '精力充沛', isGood: true, rest: 2 },
   numb: { name: '镇痛', isGood: true, isNumb: true },
   fed: { name: '饱足', isGood: true, health: 0.2 },

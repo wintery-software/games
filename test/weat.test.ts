@@ -73,7 +73,8 @@ describe('the land', () => {
   test('is made as it is looked at, and let go', () => {
     const grid = new Grid(VILLAGE.chunk)
     expect(grid.held).toBe(0)
-    expect(grid.floorUnder(47.5, 47.5, HEIGHT)).toBeGreaterThan(WATER_Y)
+    // (In the middle of a square: near its edge, a car of the next may reach in.)
+    expect(grid.floorUnder(40.5, 40.5, HEIGHT)).toBeGreaterThan(WATER_Y)
     expect(grid.held).toBe(1)
     grid.free(() => true)
     expect(grid.held).toBe(0)
@@ -935,8 +936,9 @@ describe('what is heard', () => {
     const arounds: Around[] = []
     const birds: { name: string; s: number }[] = []
     let s = 0
+    const grid = new Grid()
     const ears = new Ears((name) => name.startsWith('bird-') && birds.push({ name: name.slice(5), s }), (a) => arounds.push(a))
-    for (; s < 36_000; s++) ears.turn(1, { x: 10, y: 8, z: 10 }, new Grid(), [], [], { ...air, ...over })
+    for (; s < 36_000; s++) ears.turn(1, { x: 10, y: 8, z: 10 }, grid, [], [], { ...air, ...over })
     return { arounds, birds }
   }
   test('the wind and the birds come once in some minutes, never two together; the rain goes on', () => {
@@ -972,22 +974,23 @@ describe('what is heard', () => {
 })
 
 describe('stamina', () => {
-  const after = (s: ReturnType<typeof rested>, isRunning: boolean, seconds: number) => {
-    for (let i = 0; i < seconds * 50; i++) spend(s, isRunning, 0.02)
+  const after = (s: ReturnType<typeof rested>, gait: 'run' | 'stand', seconds: number) => {
+    for (let i = 0; i < seconds * 50; i++) spend(s, gait, 0.02)
     return s
   }
-  test('running uses it up, and rest brings it all back', () => {
+  test('running uses it up, and rest brings back as much as there can be', () => {
     const s = rested()
-    expect(after(s, true, 10).left).toBeCloseTo(60)
+    expect(after(s, 'run', 50).left).toBeCloseTo(40)
     expect(canRun(s)).toBe(true)
-    expect(after(s, true, 16).left).toBe(0)
+    expect(after(s, 'run', 34).left).toBe(0)
     expect(canRun(s)).toBe(false)
-    expect(after(s, false, 34)).toEqual({ left: STAMINA_MAX, isTired: false })
+    expect(after(s, 'stand', 50)).toEqual({ left: s.most, most: s.most, isTired: false })
+    expect(s.most).toBeLessThan(STAMINA_MAX)
   })
   test('run out, one runs again only once some is back', () => {
-    const s = after(rested(), true, 26)
-    expect(canRun(after(s, false, 6))).toBe(false)
-    expect(canRun(after(s, false, 1))).toBe(true)
+    const s = after(rested(), 'run', 84)
+    expect(canRun(after(s, 'stand', 9))).toBe(false)
+    expect(canRun(after(s, 'stand', 2))).toBe(true)
   })
 })
 
