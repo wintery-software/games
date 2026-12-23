@@ -38,6 +38,7 @@ import WeatDev from '@/components/WeatDev'
 import { Details } from '@/components/WeatDetails'
 import { EffectIcons } from '@/components/WeatEffects'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
+import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { PlayerDialog } from '@/components/WeatPlayer'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { WeatherNow } from '@/components/WeatWeather'
@@ -55,6 +56,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot } from '@/weat/spot'
 import { loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
+import { BAR, FIGURE, GROUND, LABEL, MARK, NOTE, PANEL_SMALL } from '@/weat/style'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
 import { weatTuning } from '@/weat/tuning'
@@ -89,8 +91,8 @@ const WHEEL_PX_MAX = 120
 /** Two fingers on a trackpad, told as a wheel with Ctrl, turn it so much less. */
 const PINCH_TIMES = 6
 
-/** The dev panel, clear of the small map: at the left; on a phone held upright, under it and what is under it. */
-const DEV_AT = '[--dev-top:calc(var(--bar)+12px)] left-2 max-sm:[--dev-top:calc(var(--bar)+196px)] landscape-phone:[--dev-top:8px] landscape-phone:left-[calc(var(--side)+8px)]'
+/** The dev panel, in a button's shape, as it is one when shut, clear of the small map: at the left; on a phone held upright, under it and what is under it. */
+const DEV_AT = '!rounded-2xl [--dev-top:calc(var(--bar)+12px)] left-2 max-sm:[--dev-top:calc(var(--bar)+196px)] landscape-phone:[--dev-top:8px] landscape-phone:left-[calc(var(--side)+8px)]'
 
 /** The area played in: the birthplace; another only for a test (`?area=`). */
 const areaOf = () => new URLSearchParams(location.search).get('area') ?? FIRST_AREA
@@ -381,7 +383,7 @@ function Game() {
   const inHand = shown.own.pack[at]
   const handName = RULES.isBuildable ? itemName(hand) : inHand ? gearOf(inHand.kind).name : '空手'
   const bagCell = (
-    <GlassButtonGroupItem aria-label="背包" className="w-full min-w-0" onClick={() => setIsBagOpen(true)}>
+    <GlassButtonGroupItem aria-label="背包" className={cn('w-full min-w-0', placeLook(false))} onMouseDown={keepNoFocus} onClick={() => setIsBagOpen(true)}>
       <HugeiconsIcon icon={Backpack01Icon} />
     </GlassButtonGroupItem>
   )
@@ -408,11 +410,11 @@ function Game() {
     shown.isReady && (
       <div ref={hotbar} className="relative flex flex-col gap-1.5">
         {!isColumn && <EffectIcons effects={shown.own.effects} spans={shown.own.spans} className="-my-1.5 -ml-1" />}
-        <span ref={name} className={cn('pointer-events-none absolute rounded-full bg-slate-950/60 px-2.5 py-1 text-[13px] leading-4 font-medium whitespace-nowrap text-white opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
+        <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
           {handName}
         </span>
-        <div ref={filling} role="status" aria-label="装填" className={cn('pointer-events-none absolute h-1.5 w-24 overflow-hidden rounded-full bg-slate-950/60 opacity-0', isColumn ? 'top-1/2 right-full mt-5 mr-2' : 'bottom-full left-1/2 mb-9 -translate-x-1/2')}>
-          <div className="h-full w-0 rounded-full bg-sky-300" />
+        <div ref={filling} role="status" aria-label="装填" className={cn(MARK, GROUND, 'pointer-events-none absolute h-1.5 w-24 overflow-hidden opacity-0', isColumn ? 'top-1/2 right-full mt-5 mr-2' : 'bottom-full left-1/2 mb-9 -translate-x-1/2')}>
+          <div className="h-full w-0 bg-sky-300" />
         </div>
         <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
           <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / HEALTH_MAX} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" facts={[['当前', `${shown.own.health} / ${HEALTH_MAX}`]]} />}>
@@ -433,7 +435,7 @@ function Game() {
     )
   const state = (isUpright: boolean) =>
     shown.isReady && (
-      <GlassCard inert={isFalling} className={cn(HIDING, 'w-fit items-center border-0 ring-0 bg-slate-950/60 text-[13px] font-medium text-white tabular-nums', isUpright ? 'flex-row gap-3 rounded-full px-3 py-1.5' : 'flex-col gap-2 rounded-2xl px-2 py-2')}>
+      <GlassCard inert={isFalling} className={cn(LABEL, HIDING, 'w-fit items-center', isUpright ? 'flex-row gap-3 px-2.5 py-1.5' : 'flex-col gap-2 px-2 py-2')}>
         <State icon={UserMultipleIcon} label="在线人数" isUpright={isUpright}>{shown.count}</State>
         {!RULES.isBuildable && <State icon={Coins01Icon} label="金币" isUpright={isUpright}>{shown.own.coins}</State>}
       </GlassCard>
@@ -635,7 +637,7 @@ function Game() {
       />
 
       <GlassDialog open={isHelpOpen} onOpenChange={setIsHelpOpen}>
-        <GlassDialogContent className="w-[min(92vw,400px)]">
+        <GlassDialogContent className={PANEL_SMALL}>
           <DialogHead title="操作方式" />
           <dl className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-2.5 text-[15px]">
             {(pad.isShown ? TOUCHES : KEYS).map(([what, how]) => (
@@ -714,10 +716,10 @@ const TOUCHES = [
 ]
 
 /** A meter's bar, as wide as the meter's `--left`. */
-const FILL = 'absolute inset-y-0 left-0 w-(--left) rounded-full'
+const FILL = 'absolute inset-y-0 left-0 w-(--left)'
 /** The end of the bar that is not to be had until one has slept: striped, a line where it begins; it draws back slowly after a sleep. */
 const WORN =
-  'absolute inset-y-0 right-0 w-(--worn,0%) bg-slate-700 bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--color-slate-400)_2px_4px)] shadow-[-1.5px_0_0_var(--color-slate-950)] transition-[width] duration-1000 ease-out'
+  'absolute inset-y-0 right-0 w-(--worn,0%) bg-neutral-700 bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--color-neutral-400)_2px_4px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
 
 /** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill. One that changes with every picture is written to by `barRef`. `details`: its tip. */
 function Meter({ label, icon, iconRef, barRef, className, share = 1, details, tipSide, children }: { label: string; icon: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className: string; share?: number; details: ReactNode; tipSide: 'top' | 'left'; children: ReactNode }) {
@@ -725,11 +727,11 @@ function Meter({ label, icon, iconRef, barRef, className, share = 1, details, ti
   return (
     <Tip side={tipSide} content={details}>
       {/* (Taller to a finger than it looks.) */}
-      <div className={cn('relative flex flex-1 items-center gap-1.5 rounded-full bg-slate-950/60 p-1 pr-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', className)}>
+      <div className={cn('relative flex flex-1 items-center gap-1.5 rounded-lg p-1.5 before:absolute before:inset-x-0 before:-inset-y-1.5', GROUND, className)}>
         <span ref={iconRef}>
           <HugeiconsIcon icon={icon} className="size-3.5 [&_path]:fill-current" />
         </span>
-        <div ref={barRef} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className="group relative h-2 flex-1 overflow-hidden rounded-full bg-white/15" style={{ '--left': `${percent}%` } as CSSProperties}>
+        <div ref={barRef} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(percent)} className={cn(BAR, 'group relative h-2 flex-1')} style={{ '--left': `${percent}%` } as CSSProperties}>
           {children}
         </div>
       </div>
@@ -773,7 +775,7 @@ function Hotbar({ slots, at, own, pictureOf, isNumbered, onTake, className, end 
       {slots.map((item, i) => {
         const left = leftOf(item, own)
         return (
-          <GlassButtonGroupItem key={i} aria-label={itemName(item)} aria-pressed={i === at} aria-keyshortcuts={`${i + 1}`} className={cn('relative w-full min-w-0 rounded-xl', i === at && CHOSEN)} onClick={() => onTake(i)}>
+          <GlassButtonGroupItem key={i} aria-label={itemName(item)} aria-pressed={i === at} aria-keyshortcuts={`${i + 1}`} className={cn('relative w-full min-w-0', placeLook(i === at))} onMouseDown={keepNoFocus} onClick={() => onTake(i)}>
             <Picture src={pictureOf(item)} className={cn('size-9 max-w-full object-contain', left === 0 && 'grayscale')} />
             {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
             {left !== null && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', COUNT, i === at ? '[-webkit-text-stroke-color:var(--color-sky-200)] dark:[-webkit-text-stroke-color:var(--color-sky-300)]' : left === 0 && 'text-red-400')}>{left}</span>}
@@ -825,16 +827,16 @@ function Fell({ fallen: { id, cause, life }, onRise }: { fallen: Fallen; onRise:
     ? [['存活', spanText(life.s)], ['挖掘', life.dug], ['放置', life.put], ['击倒', life.felled]]
     : [['存活', spanText(life.s)], ['击杀', life.slain], ['获得金币', life.coins]]
   return (
-    <GlassDialogContent className="w-[min(92vw,400px)]">
+    <GlassDialogContent className={PANEL_SMALL}>
       <div>
-        <GlassDialogTitle className="text-[28px] leading-9 font-semibold">您已倒下</GlassDialogTitle>
+        <GlassDialogTitle className={FIGURE}>您已倒下</GlassDialogTitle>
         <GlassDialogDescription>{causeText(cause, id)}{!RULES.isBuildable && '，随身物品和金币已掉落在原地'}</GlassDialogDescription>
       </div>
-      <dl className={cn('grid gap-x-6 gap-y-3', RULES.isBuildable ? 'grid-cols-2 landscape-phone:grid-cols-4' : 'grid-cols-3')}>
+      <dl className={cn('grid gap-x-6 gap-y-3', RULES.isBuildable ? 'grid-cols-2 landscape-phone:grid-cols-4' : 'grid-cols-[auto_auto_auto] justify-between')}>
         {rows.map(([what, n]) => (
           <div key={what}>
-            <dt className="text-muted-foreground text-[13px]">{what}</dt>
-            <dd className="text-[20px] leading-7 font-semibold whitespace-nowrap tabular-nums">{n}</dd>
+            <dt className={NOTE}>{what}</dt>
+            <dd className={FIGURE}>{n}</dd>
           </div>
         ))}
       </dl>
