@@ -129,6 +129,22 @@ describe('the stores', () => {
     expect(ask('cupboard', { take: 5 }).no).toEqual(['背包已满'])
     expect(count(p).water).toBe(all.water)
   })
+  test('take and give into the empty place asked for, and move their own', () => {
+    const { p, ask, slots } = make()
+    p.pack.fill(null)
+    p.pack[3] = newStack('water', NOW, 4)
+    expect(slots('cupboard', { put: 3, to: 5 })[5]).toMatchObject({ kind: 'water', n: 4 })
+    expect(slots('cupboard', { move: 5, to: 2 })[2]).toMatchObject({ kind: 'water', n: 4 })
+    ask('cupboard', { take: 2, to: 11 })
+    expect(p.pack[11]).toMatchObject({ kind: 'water', n: 4 })
+    // Among other things, to the first empty place; nowhere, never lost.
+    p.pack[4] = newStack('bat', NOW)
+    ask('cupboard', { put: 11, to: 99 })
+    ask('cupboard', { move: 0, to: 99 })
+    ask('cupboard', { take: 0, to: 4 })
+    expect(p.pack[4]?.kind).toBe('bat')
+    expect(p.pack[0]).toMatchObject({ kind: 'water', n: 4 })
+  })
   test('hear nothing that is not a place with something in it', () => {
     const { p, ask } = make()
     p.pack[0] = newStack('apple', NOW, 2)

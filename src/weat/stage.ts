@@ -71,6 +71,8 @@ const RISES = 1 / Math.tan(RAISED)
 /** Squares only a turn of the camera would bring into the picture are drawn one in so many frames, while no other waits. */
 const ROUND_EVERY = 4
 /** Where light comes from that is not the sun's: the moon's, and an item's own picture's. */
+/** Where a person is looked at from, for their picture: before them, a little to a side and over them. */
+const PERSON_VIEW = new T.Vector3(0.42, 0.24, 1).normalize()
 const FROM_ABOVE = new T.Vector3(-17, 42, 25).normalize()
 /** The sun is drawn no lower than this (degrees), and shadows are followed no farther (units): as far as they would be are they no more told apart. */
 const SUN_LOW_DEG = 3
@@ -964,14 +966,26 @@ export class Stage {
     const size = box.getSize(new T.Vector3())
     return this.pictureOf(mesh, box.getCenter(new T.Vector3()), Math.max(0.17, Math.max(Math.hypot(size.x, size.z) * 0.72, size.y) * 0.56), px)
   }
-  private pictureOf(mesh: T.Mesh, middle: T.Vector3, r: number, px: number) {
-    const target = new T.WebGLRenderTarget(px, px, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
+  /** A picture of a person by themselves, all of them, in what they have on. */
+  personPicture(id: string, worn: Worn, w = 40, h = 80) {
+    const p = this.person(id)
+    this.dress(p, id, worn)
+    p.updateMatrixWorld(true)
+    const box = new T.Box3().setFromObject(p, true)
+    const size = box.getSize(new T.Vector3())
+    const picture = this.pictureOf(p, box.getCenter(new T.Vector3()), Math.max(size.y * 0.53, ((Math.hypot(size.x, size.z) / 2) * h) / w), h, w, PERSON_VIEW)
+    this.remove(p)
+    return picture
+  }
+  /** `r`: half the height of what is seen; `h` and `w`: the picture's pixels. */
+  private pictureOf(mesh: T.Object3D, middle: T.Vector3, r: number, h: number, w = h, view = ITEM_VIEW) {
+    const target = new T.WebGLRenderTarget(w, h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
     const scene = new T.Scene()
     const sun = new T.DirectionalLight('#ffe9c4', 3.2)
     sun.position.copy(FROM_ABOVE)
     scene.add(mesh, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
-    const camera = new T.OrthographicCamera(-r, r, r, -r, 0.1, 20)
-    camera.position.copy(middle).addScaledVector(ITEM_VIEW, 8)
+    const camera = new T.OrthographicCamera((-r * w) / h, (r * w) / h, r, -r, 0.1, 20)
+    camera.position.copy(middle).addScaledVector(view, 8)
     camera.lookAt(middle)
     const clear = this.gl.getClearColor(new T.Color())
     const alpha = this.gl.getClearAlpha()
@@ -979,16 +993,17 @@ export class Stage {
     this.gl.setRenderTarget(target)
     this.gl.clear()
     this.gl.render(scene, camera)
-    const data = new Uint8Array(px * px * 4)
-    this.gl.readRenderTargetPixels(target, 0, 0, px, px, data)
+    const data = new Uint8Array(w * h * 4)
+    this.gl.readRenderTargetPixels(target, 0, 0, w, h, data)
     this.gl.setRenderTarget(null)
     this.gl.setClearColor(clear, alpha)
     target.dispose()
     const c = document.createElement('canvas')
-    c.width = c.height = px
+    c.width = w
+    c.height = h
     const g = c.getContext('2d')!
-    const image = g.createImageData(px, px)
-    for (let y = 0; y < px; y++) image.data.set(data.subarray((px - 1 - y) * px * 4, (px - y) * px * 4), y * px * 4)
+    const image = g.createImageData(w, h)
+    for (let y = 0; y < h; y++) image.data.set(data.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4)
     g.putImageData(image, 0, 0)
     return c.toDataURL()
   }
