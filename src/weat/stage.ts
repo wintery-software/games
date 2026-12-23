@@ -31,8 +31,8 @@ import { holdOf, Motion, type Going } from './motion'
 import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
 import { personGeometry } from './personModel'
-import { buildRoom, WALL_WAYS } from './roomModel'
-import type { RoomPlan, Side } from './rooms'
+import { buildRoom, DOOR_H, WALL_WAYS } from './roomModel'
+import { entryOf, type RoomPlan, type Side } from './rooms'
 import type { Scar } from './scar'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
@@ -100,7 +100,7 @@ const ROOM_LAMP_REACH = 7
 const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
 /** How high the middle of a body that lies is (units). */
 const BODY_T = 0.11
-/** The outline of a thing in a room, in small pixels. */
+/** The outline of a thing there is something to do with, in small pixels. */
 const THING_OUTLINE_PX = 1
 const NEAR = 1
 const FAR = 380
@@ -114,7 +114,7 @@ const BEAM_REACH = 22
 const BEAM_RAD = 0.48
 const BEAM = 150
 const FIGURE_LAYER = 2
-/** The things in a room there is something to do with, each by itself: never drawn but for its outline, and met by the pointer. */
+/** The things there is something to do with, in a room or the doors out on the land, each by itself: never drawn but for its outline, and met by the pointer. */
 const THING_LAYER = 3
 
 /**
@@ -149,6 +149,13 @@ export type ZombieModel = T.Group & { userData: Figure }
 /** `lamps`, lit by night; `brakes`, as it slows. */
 export type CarModel = T.Group & { userData: { lamps: T.Mesh; brakes: T.Mesh } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
+
+/** A door, by the middle of its foot, so wide and so high, facing `turn` (rad). */
+export type DoorAt = { x: number; y: number; z: number; w: number; h: number; turn: number }
+const DOOR_T = 0.08
+/** From where one comes into a room back to its door (m). */
+const EXIT_BACK = 1.13
+const doorGeometry = ({ x, y, z, w, h, turn }: DoorAt) => new T.BoxGeometry(w, h, DOOR_T).rotateY(turn).translate(x, y + h / 2, z)
 
 export class Stage {
   readonly scene = new T.Scene()
@@ -206,7 +213,9 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; things: Map<string, { mesh: T.Mesh; box: T.Box3; /** What of it hangs on a wall, seen only with that. */ hung?: { mesh: T.Mesh; side: Side } }> } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[] } | null = null
+  /** What there is something to do with now, by its id: of the room, or the doors near on the land. */
+  private things = new Map<string, { mesh: T.Mesh; box: T.Box3; /** What of it hangs on a wall, seen only with that. */ hung?: { mesh: T.Mesh; side: Side } }>()
   /** Those that would be, were the camera turned. */
   private round: number[] = []
   private frames = 0
@@ -455,6 +464,7 @@ export class Stage {
   setRoom(room: { plan: RoomPlan; slot: number } | null) {
     if (this.room) this.scene.remove(this.room.group), this.room.group.traverse((o) => o instanceof T.Mesh && o.geometry.dispose()), this.room.mirrors.forEach((m) => m.end())
     this.room = this.bath = null
+    this.setDoors([])
     this.sky.group.visible = this.water.visible = !room
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
     if (!room) return
@@ -472,47 +482,65 @@ export class Stage {
       for (let i = from; i < to; i++) box.expandByPoint(new T.Vector3().fromBufferAttribute(whole.attributes.position, i))
       g.boundingBox = box
       g.boundingSphere = box.getBoundingSphere(new T.Sphere())
-      const mesh = new T.Mesh(g, this.flat)
-      mesh.layers.set(THING_LAYER)
-      return { mesh, box }
+      return g
     }
-    const things = new Map([...parts].map(([id, { own, hung }]) => {
-      const { mesh, box } = partOf(all, own)
-      mesh.visible = false
-      if (!hung) return [id, { mesh, box }] as const
-      const part = partOf(outer.find((w) => w.side === hung.side)!.mesh.geometry, hung.own).mesh
-      mesh.add(part)
-      return [id, { mesh, box, hung: { mesh: part, side: hung.side } }] as const
-    }))
+    for (const [id, { own, hung }] of parts) {
+      const thing = this.addThing(id, partOf(all, own))
+      if (!hung) continue
+      const part = this.thingMesh(partOf(outer.find((w) => w.side === hung.side)!.mesh.geometry, hung.own))
+      thing.mesh.add(part)
+      thing.hung = { mesh: part, side: hung.side }
+    }
+    const { x, y, z, facing } = entryOf(room.plan, room.slot)
+    // (In the wall itself, which may not be seen: its outline is.)
+    this.addThing('exit', doorGeometry({ x: x - Math.sin(facing) * EXIT_BACK, y, z: z - Math.cos(facing) * EXIT_BACK, w: room.plan.door.w, h: DOOR_H, turn: facing }))
     const mirrors = hung.map((m) => new Mirror(m, this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), 'vColor.a', 'vColor.rgb')))
     const baths = places.map((p) => new BathModel(p, (g) => this.mesh(g)))
-    group.add(this.mesh(all), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh), ...[...things.values()].map((t) => t.mesh))
+    group.add(this.mesh(all), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, lamps, mirrors, baths, things }
+    this.room = { light: room.plan.light, group, walls: outer, lamps, mirrors, baths }
   }
-  /** The thing in the room, with something to do with it, at a point of the page; or, by a finger, that is not so fine, the nearest no farther off than `slackPx`. */
+  /** The doors on the land there is something to do with now, in place of all there was. */
+  setDoors(doors: readonly ({ id: string } & DoorAt)[]) {
+    for (const { mesh, hung } of this.things.values()) this.scene.remove(mesh), mesh.geometry.dispose(), hung?.mesh.geometry.dispose()
+    this.things.clear()
+    for (const d of doors) this.addThing(d.id, doorGeometry(d))
+  }
+  private thingMesh(g: T.BufferGeometry) {
+    const mesh = new T.Mesh(g, this.flat)
+    mesh.layers.set(THING_LAYER)
+    return mesh
+  }
+  private addThing(id: string, g: T.BufferGeometry) {
+    if (!g.boundingBox) g.computeBoundingBox()
+    const thing: { mesh: T.Mesh; box: T.Box3; hung?: { mesh: T.Mesh; side: Side } } = { mesh: this.thingMesh(g), box: g.boundingBox! }
+    thing.mesh.visible = false
+    this.scene.add(thing.mesh)
+    this.things.set(id, thing)
+    return thing
+  }
+  /** The thing there is something to do with at a point of the page; or, by a finger, that is not so fine, the nearest no farther off than `slackPx`. */
   thingAt(px: number, py: number, slackPx = 0): string | null {
-    if (!this.room) return null
     const { o, d } = this.ray(px, py)
     const ray = new T.Raycaster(o, d)
     ray.layers.set(THING_LAYER)
     let [best, least]: [string | null, number] = [null, Infinity]
-    for (const [id, { mesh, hung }] of this.room.things) {
+    for (const [id, { mesh, hung }] of this.things) {
       const far = ray.intersectObjects(hung?.mesh.visible ? [mesh, hung.mesh] : [mesh], false)[0]?.distance ?? Infinity
       if (far < least) [best, least] = [id, far]
     }
     if (best || !slackPx) return best
     least = slackPx
-    for (const id of this.room.things.keys()) {
+    for (const id of this.things.keys()) {
       const at = this.thingOnPage(id)!
       const far = Math.hypot(at.x - px, at.y - py)
       if (far < least) [best, least] = [id, far]
     }
     return best
   }
-  /** Where the middle of a thing in the room is on the page (px), and the top of it. */
+  /** Where the middle of such a thing is on the page (px), and the top of it. */
   thingOnPage(id: string) {
-    const box = this.room?.things.get(id)?.box
+    const box = this.things.get(id)?.box
     if (!box) return null
     const { x, y, z } = box.getCenter(new T.Vector3())
     return { ...this.toPage(x, y, z), top: this.toPage(x, box.max.y, z).y }
@@ -525,14 +553,14 @@ export class Stage {
     const at = bath.group.localToWorld(new T.Vector3(x - 0.12, 0, z))
     return { x: at.x, z: at.z, facing: bath.place.turn + Math.PI / 2 }
   }
-  /** The one thing in the room that is outlined. */
+  /** The one of them that is outlined. */
   outlineThing(id: string | null) {
-    for (const [k, { mesh }] of this.room?.things ?? []) mesh.visible = k === id
+    for (const [k, { mesh }] of this.things) mesh.visible = k === id
   }
   /** Those of a room's outer walls that are seen from there, and what hangs on them. */
-  private openTo({ walls, things }: NonNullable<Stage['room']>, toCamera: T.Vector3) {
+  private openTo({ walls }: NonNullable<Stage['room']>, toCamera: T.Vector3) {
     for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * toCamera.x + WALL_WAYS[side][1] * toCamera.z > 0
-    for (const { hung } of things.values()) if (hung) hung.mesh.visible = walls.find((w) => w.side === hung.side)!.mesh.visible
+    for (const { hung } of this.things.values()) if (hung) hung.mesh.visible = walls.find((w) => w.side === hung.side)!.mesh.visible
   }
   private lightRoom({ light, lamps }: NonNullable<Stage['room']>) {
     const k = ROOM_LIGHTS[light]
@@ -961,7 +989,8 @@ export class Stage {
   private reveal() {
     const { isLaid, outline } = this.post.uniforms
     const isOn = this.veil.isOn
-    const isThing = !!this.room && [...this.room.things.values()].some((t) => t.mesh.visible)
+    const isThing = [...this.things.values()].some((t) => t.mesh.visible)
+    const isFigure = !this.room && !!this.figure && (isOn || this.veil.isHidden)
     const isHidden = isThing || (this.veil.isHidden && !!this.figure)
     isLaid.value = isOn ? 1 : 0
     outline.value = isThing ? THING_OUTLINE_PX : isHidden ? TUNED.outlinePx : 0
@@ -980,7 +1009,9 @@ export class Stage {
       this.isVeil.value = 0
     }
     this.scene.overrideMaterial = this.flat
+    // (Hidden by the very wall whose door it is, the player is outlined with it.)
     this.camera.layers.set(isThing ? THING_LAYER : FIGURE_LAYER)
+    if (isFigure) this.camera.layers.enable(FIGURE_LAYER)
     this.gl.setRenderTarget(this.figureTarget)
     if (isThing || this.figure) this.gl.render(this.scene, this.camera)
     this.scene.overrideMaterial = null

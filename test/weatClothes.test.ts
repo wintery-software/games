@@ -124,6 +124,8 @@ describe('groceries', () => {
     p.health = 50
     w.tick(0.1)
     w.hear('a', { t: 'use', slot: 2 })
+    // (Eating takes its time.)
+    for (let s = 0; s < 15; s += 0.1) w.tick(0.1)
     expect(p.effects).toHaveProperty('poison')
   })
   test('there is room for what fills up the stacks and the empty places', () => {
