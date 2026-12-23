@@ -441,6 +441,9 @@ def region():
     if top[0][0] > top[-1][0]: top = top[::-1]
     return Polygon([(702, 608), (414, 608), (415.4, 575), (417.6, 545), (421, 520), (423, 500), (423.4, 484), (424.4, 470), (424, 460), (420, 463), (420, 424), (426.5, 418.5), (432, 411), (433, 398), (444.6, 398), (447, 401), *top, (702, 329)]).buffer(0)
 
+# What grows before the front of the first building, between the ways to its doors.
+FRONT_BEDS = [box(a, 502.4, b, 505.2) for a, b in ((450.5, 468.8), (473.6, 475.8), (478.2, 482.4), (485, 496.2), (498.9, 507), (518, 528.2), (531.2, 537.8))]
+
 def ground():
     """What lies where, each over those before it; and what is painted on it."""
     R = region()
@@ -464,7 +467,7 @@ def ground():
     layers += [('plaza', unary_union([box(577.2, 474, 586.6, 505), box(560, 502, 586, 505.4)])), ('plaza', box(577, 404, 581, 470).intersection(R))]
     layers += [('plaza', box(570.5, 396.5, 582, 425))]
     # What grows before its front, and the ways through to its doors.
-    layers += [('bed', box(a, 502.4, b, 505.2)) for a, b in ((450.5, 468.8), (473.6, 475.8), (478.2, 482.4), (485, 496.2), (498.9, 507), (518, 528.2), (531.2, 537.8))]
+    layers += [('bed', b) for b in FRONT_BEDS]
     layers += [('plaza', box(538.4, 501, 546.6, 511))] + [('mulch', box(x - 0.8, 505, x + 0.8, 506.6)) for x in (529.4, 536.4, 548.6, 557.2, 565.8, 574.4)]
     layers += [('bed', box(577.6, a, 580.4, b)) for a, b in ((429.6, 437), (439.4, 447), (450.4, 458), (460.4, 468.6), (417, 424.6))]
     layers += [('bed', box(583.6, a, 586.4, b)) for a, b in ((434, 440), (447, 453), (456, 462), (478, 484), (492, 498))]
@@ -562,6 +565,8 @@ def rows():
 PALMS = [(476, 482), (481, 498.4), (490, 498.4), (499, 498.4), (507, 495), (507, 486), (479, 490), (511, 478), (620, 543.6), (628, 541), (634, 552), (666, 541), (667, 551)]
 COURT_TREES = [(511, 424.4, 5), (516.6, 419.6, 4), (522, 438.6, 5), (527, 443, 4), (530.4, 451, 5), (532.6, 459, 4), (534.4, 466, 5), (553.6, 426, 5), (546, 426.4, 4), (538, 430, 4), (553.8, 434.6, 5), (554, 470, 5), (548, 476.6, 5), (540, 478.4, 4), (533, 479, 4), (521.3, 429.8, 4), (472, 472, 4), (478, 467.6, 4), (486, 462, 4), (494, 457, 4), (502, 462.6, 4), (508, 473, 4), (628, 474, 5), (635.4, 480, 4), (628, 496, 4), (635.6, 503, 5), (661.4, 474, 4), (669, 481, 5), (661.4, 497, 5), (669, 503, 4), (606.2, 534, 4), (606.2, 541, 4), (606.2, 548, 4), (613, 548.6, 4), (619, 548.6, 4), (670.6, 536, 4), (670.6, 556, 4), (640, 565.2, 4), (655, 565.2, 4)]
 CARS = [((476, 510.5), (506, 510.5), 5, 90), ((521, 510.5), (578, 510.5), 9, 90), ((448, 520.8), (506, 520.8), 9, 90), ((446, 585.3), (463, 585.3), 3, 90), ((487, 585.3), (546, 585.3), 9, 90), ((612, 433.4), (690, 433.4), 12, 90), ((593.2, 455), (593.2, 498), 7, 0), ((593.2, 536), (593.2, 572), 6, 0)]
+# Where in the row of chances the cars begin.
+CARS_FROM = 7111
 # On the roofs, the rows of what cools the rooms under them: from where to where.
 UNITS = {23: [(543.3, 412.5, 561.7, 412.5), (472.5, 453.3, 489.2, 447.5), (502.5, 444.2, 505, 451.7), (510.8, 461.7, 515, 465.8), (516.7, 470, 520, 475.8), (560.4, 425, 560.8, 430.8), (560.8, 435, 560.8, 451.7), (563.3, 462.5, 566, 462.5), (562.5, 470.8, 562.5, 484.2), (565.8, 484.2, 565.8, 490), (524.2, 493.3, 538.3, 493.3), (522.5, 486.7, 522.5, 491.7), (460.8, 478.3, 462, 486), (462, 464, 462, 474), (543, 407, 560, 407)],
     24: [(640, 579.2, 653, 579.2), (672.5, 570, 672.5, 576), (678.3, 516.7, 678.3, 530), (678.3, 541, 678.3, 576), (615, 462, 615, 505), (648.4, 468, 648.4, 508), (680, 460, 680, 500), (612, 520.4, 660, 520.4), (616, 456.6, 640, 456.6), (656, 456.6, 670, 456.6)], 21: [(608, 578, 630, 578), (610, 560, 620, 560)]}
@@ -771,12 +776,16 @@ def make(fine, cells, lines, meta, level, tools, town):
     for x, z in PALMS: stand(x, z, tree(9 + rng.uniform(-1, 1), 1.6, 0, 'palm'), True)
     for x, z, h in COURT_TREES: stand(x, z, tree(h, 1.6, 1), True)
     beds = {k for k, v in cover.items() if v == 'bed'}
+    # (Those of the front by a chance of their own: the rest of the block, the parked cars too, stays as it was.)
+    own = np.random.default_rng(12)
+    before = unary_union(FRONT_BEDS)
     for (x, z) in sorted(beds):
-        if rng.random() < 0.3: stand(x, z, cell('bush'))
+        if (own if before.contains(Point(x + 0.5, z + 0.5)) else rng).random() < 0.3: stand(x, z, cell('bush'))
     for x, z in np.argwhere(built):
         t = int(np.flatnonzero(cells[x, z])[-1])
         if cells[x, z, t] == tones.cells['bed'] and rng.random() < 0.34: cells[x, z, t + 1] = cell('bush')
-    # Cars along the kerbs.
+    # Cars along the kerbs: by chance from a place of their own on, so that they stay where they are when what grows changes.
+    rng = np.random.Generator(np.random.PCG64(11).advance(CARS_FROM))
     cars = 0
     for a, b, k, way in CARS:
         for i in range(k):

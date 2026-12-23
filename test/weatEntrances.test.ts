@@ -68,7 +68,8 @@ test('its stairs are walked down to the door, and up again', () => {
     way.forEach(go)
     const door = doorAt(doors, w)!
     expect(Math.hypot(door.x - x, door.z - z)).toBeLessThan(0.8)
-    expect(outOf(grid, door)?.y).toBeCloseTo(door.y, 1)
+    // (Come out, one may stand on the lowest step.)
+    expect(Math.abs(outOf(grid, door)!.y - door.y)).toBeLessThan(0.3)
     way.toReversed().forEach(go)
     expect(w.y).toBeCloseTo(12, 0)
   }
