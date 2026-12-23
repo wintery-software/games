@@ -75,6 +75,8 @@ export type Place = {
   /** What it is called everywhere, on the map, at its door and in its panels: the real shop's own name, as on its sign. */
   name: string
   area?: string
+  /** A name anyone knows, a chain's: it is on the player's map. (What is of use in the game always is: landmarks.ts.) */
+  isKnown?: boolean
   /** Of which kinds the ways in are: a door, unless told. */
   by?: ('door' | 'gate' | 'garage' | 'dock')[]
   /** `faces`: a side, or how far along x and along z of 1 m that way. */
