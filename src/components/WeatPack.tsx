@@ -291,14 +291,16 @@ const clothingFacts = (c: Clothing): [string, string][] => [
   ...(c.pace ? [['移动速度', `${c.pace > 0 ? '+' : '−'}${percentText(Math.abs(c.pace))}`] as [string, string]] : []),
   ...(c.carryKg ? [['负重上限', `+${c.carryKg} kg`] as [string, string]] : []),
 ]
-function factsOf(stack: Stack, gear: Gear): [string, string][] {
+/** So many are left of the most there can be; not told how many: a thing of its kind, no one's. */
+const leftText = (left: number | undefined, most: number) => (left === undefined ? `${most}` : `${left} / ${most}`)
+export function factsOf(stack: Stack, gear: Gear): [string, string][] {
   const weight: [string, string] = ['重量', `${+(gear.kg * stack.n).toFixed(2)} kg`]
   if (gear.is === 'weapon')
     return [
       ['伤害', `${gear.damage}`],
       ['攻击距离', `${gear.reach} m`],
       ['攻击速度', rateText(gear.everyS)],
-      ['耐久度', `${stack.left ?? gear.hits} / ${gear.hits}`],
+      ['耐久度', leftText(stack.left, gear.hits)],
       weight,
       ['击退', `${gear.push} m`],
       ['同时命中', `${gear.most} 个`],
@@ -311,10 +313,10 @@ function factsOf(stack: Stack, gear: Gear): [string, string][] {
       ['射程', `${gear.range} m`],
       ['射击速度', rateText(gear.everyS)],
       ['弹药', gearOf(gear.ammo).name],
-      ['装弹量', `${stack.loaded ?? 0} / ${gear.holds}`],
+      ['装弹量', leftText(stack.loaded, gear.holds)],
       ['装填', `${gear.reloadS} 秒`],
       ['声响范围', `${gear.heard} m`],
-      ['耐久度', `${stack.left ?? gear.hits} / ${gear.hits}`],
+      ['耐久度', leftText(stack.left, gear.hits)],
       weight,
     ]
   const gives = Object.entries(gear.gives ?? {}) as [EffectKind, number][]
@@ -323,7 +325,7 @@ function factsOf(stack: Stack, gear: Gear): [string, string][] {
     ...(gear.stamina ? [['体力', `+${gear.stamina}`] as [string, string]] : []),
     ...(gear.cures?.length ? [['解除', gear.cures.map((k) => effectOf(k).name).join('、')] as [string, string]] : []),
     ...gives.map(([k, s]) => [effectOf(k).name, clockText(s)] as [string, string]),
-    ...(stack.until === undefined ? [] : [['保质期', lifeText(stack.until - Date.now())] as [string, string]]),
+    ...(gear.is === 'food' ? [['保质期', lifeText(stack.until === undefined ? Math.round(gear.roomDays * DAY_MS) : stack.until - Date.now())] as [string, string]] : []),
     weight,
   ]
 }

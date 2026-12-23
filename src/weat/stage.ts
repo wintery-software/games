@@ -62,6 +62,8 @@ const COVER_R = 112
 const RAISED = Math.PI / 6
 /** From an item to where its own picture is taken from. */
 const ITEM_VIEW = new T.Vector3(Math.cos(RAISED) * Math.SQRT1_2, Math.sin(RAISED), Math.cos(RAISED) * Math.SQRT1_2)
+/** In its own picture a zombie faces nearly to the eye (rad). */
+const ZOMBIE_TURN = 0.45
 /** How much farther off the foot of what is in the picture may be, for each unit it is tall. */
 const RISES = 1 / Math.tan(RAISED)
 /** Squares only a turn of the camera would bring into the picture are drawn one in so many frames, while no other waits. */
@@ -1004,7 +1006,19 @@ export class Stage {
     const size = box.getSize(new T.Vector3())
     return this.pictureOf(mesh, box.getCenter(new T.Vector3()), Math.max(0.17, Math.max(Math.hypot(size.x, size.z) * 0.72, size.y) * 0.56), px)
   }
-  private pictureOf(mesh: T.Mesh, middle: T.Vector3, r: number, px: number) {
+  /** The same of a zombie, as it comes for someone. */
+  zombiePicture(kind: ZombieKind, px = 72) {
+    const zombie = this.zombie(kind, 0)
+    this.shamble(zombie, { at: 0.9, step: 0.5, isAfter: 0.55, blow: 0, what: '', down: 0, t: 0 })
+    zombie.rotation.y = ZOMBIE_TURN
+    zombie.updateMatrixWorld()
+    const box = new T.Box3().setFromObject(zombie, true)
+    const size = box.getSize(new T.Vector3())
+    const picture = this.pictureOf(zombie, box.getCenter(new T.Vector3()), Math.max(Math.hypot(size.x, size.z) * 0.72, size.y) * 0.54, px)
+    this.remove(zombie)
+    return picture
+  }
+  private pictureOf(mesh: T.Object3D, middle: T.Vector3, r: number, px: number) {
     const target = new T.WebGLRenderTarget(px, px, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
     const scene = new T.Scene()
     const sun = new T.DirectionalLight('#ffe9c4', 3.2)
