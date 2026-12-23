@@ -127,7 +127,7 @@ describe('a car that is shot at', () => {
   })
   test('with its driver dead it rolls to a stop', () => {
     const { w, c } = scene({ isStill: false })
-    w.traffic['hurtDriver'](c, 200)
+    w.traffic['hurtDriver'](c, 200, 'a')
     run(w, 9)
     expect(c.v).toBeLessThan(0.05)
   })
@@ -138,6 +138,8 @@ describe('a car that is shot at', () => {
     expect(c.harm.burnS).toBeGreaterThan(0)
     const near = inCar(c, 0, -2)
     const z = w.horde.add('walker', near.x, c.y, near.z)
+    // (It stays there.)
+    z.stunS = 20
     const news = run(w, 6)
     expect(c.harm).toMatchObject({ isWreck: true, burnS: 0, flat: 15, glass: 15 })
     expect(news.some((m) => m.t === 'blast')).toBe(true)

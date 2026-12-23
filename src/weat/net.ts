@@ -81,7 +81,7 @@ export type News =
   | { t: 'car'; car: CarInfo }
   | { t: 'carGone'; id: number }
   | { t: 'honk'; id: number; isLong: boolean }
-  | { t: 'ram'; x: number; y: number; z: number; v: number }
+  | { t: 'ram'; car: number; x: number; y: number; z: number; v: number }
   /** A car is struck here, and is now so. */
   | { t: 'carHarm'; id: number; harm: CarHarm; x: number; y: number; z: number }
   /** A player (a name) or a zombie (a number) is knocked off their feet and thrown, this fast: up again in `s`. */
@@ -112,6 +112,10 @@ export type FromWorld =
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }
   | ({ t: 'own' } & Own)
+  /** What is in the tank of the car they drive, of a full one. */
+  | { t: 'fuel'; left: number }
+  /** That car is put back where the world has it. */
+  | { t: 'carBack'; x: number; y: number; z: number; facing: number; tilt: number }
   | { t: 'stamina'; left: number; /** As much as there can be for now. */ most: number; isTired: boolean }
   /** So many coins, or so much of a thing, have come to the player, from there. */
   | { t: 'got'; coins?: number; kind?: GearKind; n?: number; x: number; y: number; z: number }
@@ -166,6 +170,9 @@ export type ToWorld =
   | { t: 'reload' }
   /** The gun in hand held on whoever drives a car, from now on; or on no one (null). */
   | { t: 'aim'; car: number | null }
+  /** The car they drive is there, going so fast; and has run into something, that hard, and into that car. */
+  | { t: 'drive'; x: number; y: number; z: number; facing: number; tilt: number; v: number; hit?: { v: number; car: number | null } }
+  | { t: 'alight' }
   | { t: 'hand'; slot: number }
   | { t: 'use'; slot: number }
   | { t: 'move'; from: number; to: number }

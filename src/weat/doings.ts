@@ -17,8 +17,10 @@ const DOINGS: Record<string, readonly Doing[]> = {
   shop: [{ name: '购物' }],
   search: [{ name: '搜索' }],
   treat: [{ name: '治疗' }],
+  drive: [{ name: '驾驶' }],
 }
 /** (A shop's changing room keeps nothing.) */
 const CHANGE: readonly Doing[] = [{ name: '更衣' }]
 
-export const doingsOf = ({ does }: Fixture, plan: RoomPlan): readonly Doing[] => (does === 'dress' && !plan.isPrivate ? CHANGE : ((does && DOINGS[does]) || []))
+/** `plan`: the room it is in; null: it is outdoors. */
+export const doingsOf = ({ does }: Fixture, plan: RoomPlan | null): readonly Doing[] => (does === 'dress' && plan && !plan.isPrivate ? CHANGE : ((does && DOINGS[does]) || []))

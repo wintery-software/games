@@ -6,6 +6,7 @@
 // pages; none are kept.
 
 import { CAR_HEALTH, DRIVER_HEALTH, strikeOf, THROUGH_GLASS, TYRES, PANES, unharmed, type Struck } from './carHarm'
+import { crashCost, crashHarm, drive } from './driving'
 import { AXLE, BODIES, CAR_L, CAR_W, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, sizeOf, type CarInfo } from './cars'
 import { HEIGHT, isInside, type Grid } from './grid'
 import type { Weapon } from './gear'
@@ -17,7 +18,7 @@ import { zombieOf } from './zombies'
 /** `at`: x and z, one place after another; `to`: the lanes it leads into (none: out of the area); `v`: as fast as it is driven (m/s). */
 export type Lane = { at: number[]; to: number[]; v: number; isTurn?: number }
 /** `isLying`: knocked off their feet; `isUnder`: under a car. */
-export type Walking = { id: string; x: number; y: number; z: number; isSpared: boolean; isLying: boolean; isUnder: boolean; /** One out of a car: no car comes for them. */ isFolk: boolean }
+export type Walking = { id: string; x: number; y: number; z: number; isSpared: boolean; isLying: boolean; isUnder: boolean; /** One out of a car: no car comes for them. */ isFolk: boolean; /** At the wheel of one. */ isDriving: boolean }
 /** A place on its way: how far along it is, and as fast as it is driven there. */
 type Dot = { x: number; z: number; at: number; v: number }
 export type Car = CarInfo & {
@@ -55,6 +56,12 @@ export type Car = CarInfo & {
   fright: Fright | null
   /** How often its driver has been frightened and driven on. */
   scares: number
+  /** What is in its tank, of a full one; what is kept of its trunk (siteActs.ts); and of a player at its wheel: how far it may still have gone since they last said where it is (m), and when that was. */
+  fuel: number
+  trunk: Record<string, unknown>
+  budget: number
+  toldAt: number
+  struckAt: number
 }
 /** Held up or shot at, by whom (null: their car goes no farther); when they act on it, and what they do then, until when; and when a gun was last on them. */
 type Fright = { by: string | null; at: number; does: Reaction | null; until: number; aimedAt: number; isShot: boolean }
@@ -68,14 +75,17 @@ type Host = {
   people: () => Walking[]
   zombies: () => Iterable<Zombie>
   /** One struck, so hard, thrown so fast; one only pushed aside. */
-  knock: (z: Zombie, damage: number, push: { x: number; z: number }, downS: number) => void
+  knock: (z: Zombie, damage: number, push: { x: number; z: number }, downS: number, by: string | null) => void
   shove: (z: Zombie, x: number, z2: number) => void
   /** Someone run into: so hard, thrown so fast, and knocked off their feet for so long (s; 0: they are not). */
-  ram: (id: string, damage: number, push: { x: number; z: number }, downS: number) => void
+  ram: (id: string, damage: number, push: { x: number; z: number }, downS: number, by: string | null) => void
+  /** The player at its wheel hurt, by whom; thrown out of it, before it blows up. */
+  hurt: (id: string, damage: number, by: string | null) => void
+  alight: (id: string) => void
   /** One of either dragged under a car from now on, or let go of (null) and down for `s` more; whether they are. */
   pin: (who: Zombie | Walking, car: number | null, s: number) => boolean
   /** Dragged there, and hurt so much by it; whether there is anyone left to drag. */
-  drag: (who: Zombie | Walking, to: { x: number; y: number; z: number }, facing: number, damage: number) => boolean
+  drag: (who: Zombie | Walking, to: { x: number; y: number; z: number }, facing: number, damage: number, by: string | null) => boolean
   tell: (news: News) => void
   /** One blows up there. */
   blow: (x: number, y: number, z: number, by: string | null) => void
@@ -95,6 +105,8 @@ const APART = 13
 const GO_ON = 20
 /** A place every so far along a lane (m), and how far ahead its way is known. */
 const DOT = 1
+/** And clear for so many of its places on. */
+const CLEAR_AHEAD = 24
 const AHEAD = 62
 const BEHIND = 6
 const THINK_EVERY_S = 0.2
@@ -193,6 +205,15 @@ const REACTIONS: Record<Temper, Record<Reaction, number>> = {
   plain: { halt: 3, leave: 2.5, bolt: 3, ram: 1, fight: 0.8 },
   angry: { halt: 0.8, leave: 0.8, bolt: 2, ram: 3.2, fight: 3.2 },
 }
+/** What is in the tank of one fleeing, of a full one: from, to. */
+const FUEL = [0.15, 0.85] as const
+/** A player's car may have gone so far at once (m), going no faster than this (m/s); one not heard of for so long stands (s). */
+const BUDGET_MAX = 14
+const BUDGET_V = 21
+const SILENT_S = 1
+const NO_HANDS = { gas: 0, steer: 0, isBraking: false }
+/** Run into something faster than this (m/s), its window there breaks. */
+const SHATTER_V = 10
 /** They take so long to act on it (s); one who has stopped sits so long after the gun is gone; one before whom it is held so near gets out (m). */
 const FRIGHT_S = [0.45, 1] as const
 const SIT_S = [4, 9] as const
@@ -255,17 +276,21 @@ export class Traffic {
 
   tick(dt: number, night: boolean) {
     this.time += dt
-    const people = this.host.people()
-    const players = people.filter((p) => !p.isFolk)
+    const all = this.host.people()
+    const people = all.filter((p) => !p.isDriving)
+    const players = all.filter((p) => !p.isFolk)
     const farOf = (p: { x: number; z: number }) => Math.min(...players.map((q) => Math.hypot(q.x - p.x, q.z - p.z)))
-    for (const c of [...this.all.values()]) if (farOf(c) > (c.harm.isWreck ? WRECK_GO_R : GO_R) || (c.stuckS > GONE_S && farOf(c) > COME_R[0])) this.drop(c)
+    for (const c of [...this.all.values()]) if (farOf(c) > (c.harm.isWreck ? WRECK_GO_R : GO_R) || (c.way.length && c.stuckS > GONE_S && farOf(c) > COME_R[0])) this.drop(c)
     this.come(players, farOf, night)
     const zombies = [...this.host.zombies()]
     for (const c of [...this.all.values()]) {
       if (c.harm.burnS) this.burn(c, dt)
       if (c.harm.driver === 'in') this.mind(c, people)
       if (c.harm.driver === 'in' && this.time >= c.thinkAt) (c.thinkAt = this.time + THINK_EVERY_S), this.think(c, people, zombies, night)
-      if (!this.move(c, dt)) this.drop(c)
+      // (Moved by whoever is at its wheel.)
+      const isDriven = c.harm.driver === 'player'
+      if (isDriven) c.budget = Math.min(BUDGET_MAX, c.budget + BUDGET_V * dt), this.time - c.toldAt > SILENT_S && (c.v = 0)
+      if (!isDriven && !this.move(c, dt)) this.drop(c)
       else this.drag(c, dt), this.meet(c, people, zombies)
     }
     this.tellHarm()
@@ -296,6 +321,7 @@ export class Traffic {
         if (!this.lanes[lane].to.length && this.dots[lane].length - i < GO_ON) continue
         if (this.lanes[lane].isTurn || Math.hypot(at.x - p.x, at.z - p.z) > COME_R[1] || farOf(at) < COME_R[0]) continue
         found++
+        if (!this.isClear(lane, i)) continue
         if ([...this.all.values()].some((c) => Math.hypot(c.x - at.x, c.z - at.z) < APART)) continue
         const to = this.dots[lane][Math.min(this.dots[lane].length - 1, i + 1)]
         const from = this.dots[lane][Math.max(0, i - 1)]
@@ -305,12 +331,24 @@ export class Traffic {
       if (best) this.add(best.lane, best.i)
     }
   }
+  /** Whether nothing stands on a lane from a little before its i-th place on to where one that comes there could stop. */
+  private isClear(lane: number, i: number) {
+    const grid = this.host.grid()
+    const dots = this.dots[lane].slice(Math.max(0, i - Math.ceil(CAR_L / 2 / DOT)), i + CLEAR_AHEAD)
+    let y = grid.floorUnder(dots[0].x, dots[0].z, HEIGHT)
+    return dots.every(({ x, z }) => {
+      const floor = grid.floorUnder(x, z, HEIGHT)
+      const isLevel = Math.abs(floor - y) < KERB
+      y = floor
+      return isLevel
+    })
+  }
   /** One on a lane, at the i-th of its places, going as fast as it is driven there. */
   add(lane: number, i = 0): Car {
     const { rnd } = this.host
     const way = this.dots[lane].slice(i).map((d, k) => ({ ...d, at: k * DOT }))
     const { x, z, v } = way[0]
-    const c: Car = { id: this.ids++, look: Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: this.host.grid().floorUnder(x, z, HEIGHT), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: this.temper(), mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: unharmed(), driverHealth: DRIVER_HEALTH, flatAt: 0, litBy: null, fright: null, scares: 0 }
+    const c: Car = { id: this.ids++, look: Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: this.host.grid().floorUnder(x, z, HEIGHT), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: this.temper(), mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: unharmed(), driverHealth: DRIVER_HEALTH, flatAt: 0, litBy: null, fright: null, scares: 0, fuel: FUEL[0] + (FUEL[1] - FUEL[0]) * rnd(), trunk: {}, budget: 0, toldAt: 0, struckAt: -Infinity }
     this.measure(c.way, 0)
     this.goOn(c)
     this.place(c)
@@ -563,6 +601,7 @@ export class Traffic {
     c.facing = Math.atan2(wx - wz * lean, wz + wx * lean)
   }
   private move(c: Car, dt: number) {
+    if (!c.way.length) return this.roll(c, dt)
     // (Its driver brakes; what no longer goes only rolls to a stop.)
     const power = this.powerOf(c)
     const isFast = c.fright?.does === 'ram' || c.fright?.does === 'bolt'
@@ -588,12 +627,61 @@ export class Traffic {
     return true
   }
 
+  /** One left by a player, off every lane: it rolls on until it stands. */
+  private roll(c: Car, dt: number) {
+    if (Math.abs(c.v) < 0.05) return (c.v = 0), true
+    const d = { ...c, steer: 0 }
+    const hit = drive(d, c.look, NO_HANDS, 0, dt, this.host.grid(), this.others(c))
+    Object.assign(c, { x: d.x, y: d.y, z: d.z, tilt: d.tilt, v: d.v })
+    if (hit.v) this.crash(c, hit.v, hit.car, null)
+    return true
+  }
+  private others = (c: Car) => [...this.all.values()].filter((o) => o !== c)
+  /** A player takes its wheel. */
+  take(c: Car, by: string) {
+    Object.assign(c.harm, { driver: 'player', who: by })
+    // (Its way is theirs now.)
+    Object.assign(c, { way: [], v: 0, struckAt: -Infinity, budget: BUDGET_MAX, toldAt: this.time, fright: null, honksLeft: 0, stuckS: 0, side: 0, sideTo: 0, sideV: 0 })
+    this.harmed.set(c, { x: c.x, y: c.y + 0.8, z: c.z })
+  }
+  leave(c: Car) {
+    c.harm.driver = 'out'
+    delete c.harm.who
+    this.harmed.set(c, { x: c.x, y: c.y + 0.8, z: c.z })
+  }
+  /** Where a player says the car they drive is; whether it can be. */
+  drivenTo(c: Car, to: { x: number; y: number; z: number; facing: number; tilt: number; v: number }) {
+    const far = Math.hypot(to.x - c.x, to.z - c.z)
+    if (far > c.budget || Math.abs(to.y - c.y) > 4 || !isInside(Math.floor(to.x), 0, Math.floor(to.z)) || this.host.grid().isBlocked(to.x - 0.4, to.y + KERB + 0.2, to.z - 0.4, to.x + 0.4, to.y + 1.2, to.z + 0.4)) return false
+    c.budget -= far
+    Object.assign(c, { x: to.x, y: to.y, z: to.z, facing: to.facing, tilt: clamp(to.tilt, -0.8, 0.8), v: clamp(to.v, -BUDGET_V, BUDGET_V) })
+    c.toldAt = this.time
+    return true
+  }
+  /** It ran into something, so fast, or into another car. */
+  crash(c: Car, v: number, other: number | null, by: string | null) {
+    const damage = crashCost(v)
+    if (!damage || this.time - c.struckAt < STRUCK_S / 2) return
+    c.struckAt = this.time
+    const way = c.v < 0 ? 1 : c.v > 0 ? -1 : 1
+    if (v > SHATTER_V) c.harm.glass |= 1 << PANES.indexOf(way > 0 ? 'front' : 'back')
+    this.wear(c, damage, { x: c.x + Math.sin(c.facing) * 2 * way, y: c.y + 0.6, z: c.z + Math.cos(c.facing) * 2 * way }, null)
+    if (c.harm.who) this.host.hurt(c.harm.who, crashHarm(v), null)
+    const o = other === null ? undefined : this.all.get(other)
+    if (!o || Math.hypot(o.x - c.x, o.z - c.z) > CAR_L * 1.6) return
+    this.wear(o, damage, { x: (o.x + c.x) / 2, y: o.y + 0.6, z: (o.z + c.z) / 2 }, by)
+    o.v *= 0.5
+  }
   /** What it has run into. */
   private meet(c: Car, people: Walking[], zombies: Zombie[]) {
-    const [sin, cos] = [Math.sin(c.facing), Math.cos(c.facing)]
+    // (Backing up, its back is its front.)
+    const way = c.v < 0 ? -1 : 1
+    let v = Math.abs(c.v)
+    const [sin, cos] = [Math.sin(c.facing) * way, Math.cos(c.facing) * way]
     const canStrike = (id: string | number) => (c.struck.get(id) ?? -Infinity) < this.time - STRUCK_S
     // (Only what is before it, or was a moment ago, is run into: the rest walks into its side.)
-    const isBefore = (p: { x: number; z: number }) => (p.x - c.x) * sin + (p.z - c.z) * cos > CAR_L / 2 - 1.2 - c.v * 0.1
+    const by = c.harm.who ?? null
+    const isBefore = (p: { x: number; z: number }) => (p.x - c.x) * sin + (p.z - c.z) * cos > CAR_L / 2 - 1.2 - v * 0.1
     for (const z of zombies) {
       if (z.health <= 0 || z.under !== null || Math.abs(z.x - c.x) > 4 || Math.abs(z.z - c.z) > 4) continue
       const { h, mass } = zombieOf(z.kind)
@@ -601,33 +689,33 @@ export class Traffic {
       const out = outOfCar(z, BODY_R, isLying ? LYING_H : h, c)
       if (!out) continue
       if (isLying) {
-        if (c.v > HURT_V && isBefore(z) && canStrike(z.id) && this.runOver(c, z)) this.host.knock(z, ramHarm(c.v) * 1.7 * OVER_HARM, { x: 0, z: 0 }, this.downFor(c.v))
+        if (v > HURT_V && isBefore(z) && canStrike(z.id) && this.runOver(c, z)) this.host.knock(z, ramHarm(v) * 1.7 * OVER_HARM, { x: 0, z: 0 }, this.downFor(v), by)
         continue
       }
-      if (c.v > HURT_V && isBefore(z) && canStrike(z.id)) {
+      if (v > HURT_V && isBefore(z) && canStrike(z.id)) {
         c.struck.set(z.id, this.time)
         const side = (z.x - c.x) * cos - (z.z - c.z) * sin < 0 ? -1 : 1
-        this.host.tell({ t: 'ram', x: round(z.x), y: round(z.y), z: round(z.z), v: round(c.v) })
-        const isDown = c.v / mass >= DOWN_V
-        this.host.knock(z, ramHarm(c.v) * 1.7, { x: sin * c.v * 0.9 + cos * side * 3.6, z: cos * c.v * 0.9 - sin * side * 3.6 }, isDown ? this.downFor(c.v) : 0)
+        this.host.tell({ t: 'ram', car: c.id, x: round(z.x), y: round(z.y), z: round(z.z), v: round(v) })
+        const isDown = v / mass >= DOWN_V
+        this.host.knock(z, ramHarm(v) * 1.7, { x: sin * v * 0.9 + cos * side * 3.6, z: cos * v * 0.9 - sin * side * 3.6 }, isDown ? this.downFor(v) : 0, by)
         if (isDown) this.headOn(c, z)
-        this.wear(c, ramHarm(c.v) * RAM_COST * mass, z, null)
-        c.v *= 0.82
+        this.wear(c, ramHarm(v) * RAM_COST * mass, z, null)
+        v = Math.abs((c.v *= 0.82))
       } else this.host.shove(z, out.x, out.z)
     }
     for (const p of people) {
-      if (p.isSpared || p.isUnder || c.v < HURT_V || !isBefore(p) || !canStrike(p.id) || !outOfCar(p, BODY_R, p.isLying ? LYING_H : 1.7, c, 0.92)) continue
+      if (p.isSpared || p.isUnder || v < HURT_V || !isBefore(p) || !canStrike(p.id) || !outOfCar(p, BODY_R, p.isLying ? LYING_H : 1.7, c, 0.92)) continue
       if (p.isLying) {
-        if (this.runOver(c, p)) this.host.ram(p.id, Math.min(HARM_MAX, ramHarm(c.v) * OVER_HARM), { x: 0, z: 0 }, this.downFor(c.v))
+        if (this.runOver(c, p)) this.host.ram(p.id, Math.min(HARM_MAX, ramHarm(v) * OVER_HARM), { x: 0, z: 0 }, this.downFor(v), by)
         continue
       }
       c.struck.set(p.id, this.time)
       const side = (p.x - c.x) * cos - (p.z - c.z) * sin < 0 ? -1 : 1
-      this.host.tell({ t: 'ram', x: round(p.x), y: round(p.y), z: round(p.z), v: round(c.v) })
-      this.host.ram(p.id, Math.min(HARM_MAX, ramHarm(c.v)), { x: sin * c.v * 0.55 + cos * side * 4, z: cos * c.v * 0.55 - sin * side * 4 }, c.v >= DOWN_V ? this.downFor(c.v) : 0)
-      if (c.v >= DOWN_V) this.headOn(c, p)
-      this.wear(c, ramHarm(c.v) * RAM_COST, p, null)
-      c.v *= 0.85
+      this.host.tell({ t: 'ram', car: c.id, x: round(p.x), y: round(p.y), z: round(p.z), v: round(v) })
+      this.host.ram(p.id, Math.min(HARM_MAX, ramHarm(v)), { x: sin * v * 0.55 + cos * side * 4, z: cos * v * 0.55 - sin * side * 4 }, v >= DOWN_V ? this.downFor(v) : 0, by)
+      if (v >= DOWN_V) this.headOn(c, p)
+      this.wear(c, ramHarm(v) * RAM_COST, p, null)
+      v = Math.abs((c.v *= 0.85))
     }
     if (c.struck.size > 20) for (const [id, at] of c.struck) if (at < this.time - STRUCK_S) c.struck.delete(id)
   }
@@ -638,7 +726,7 @@ export class Traffic {
   /** It goes over one who lies before it; whether they are hurt by that alone, and not caught under it. */
   private runOver(c: Car, who: Zombie | Walking) {
     c.struck.set(who.id, this.time)
-    this.host.tell({ t: 'ram', x: round(who.x), y: round(who.y), z: round(who.z), v: round(c.v * 0.6) })
+    this.host.tell({ t: 'ram', car: c.id, x: round(who.x), y: round(who.y), z: round(who.z), v: round(Math.abs(c.v) * 0.6) })
     c.v *= 0.9
     return !this.catches(c, who, CATCH_OVER)
   }
@@ -663,7 +751,7 @@ export class Traffic {
     const at = inCar(c, u.along, u.across)
     const isHurt = this.time >= u.hurtAt
     if (isHurt) u.hurtAt = this.time + DRAG_EVERY_S
-    if (!this.host.drag(u.who, { ...at, y: this.host.grid().floorUnder(at.x, at.z, c.y + 1.1) }, c.facing, isHurt ? c.v * DRAG_HARM : 0)) c.under = null
+    if (!this.host.drag(u.who, { ...at, y: this.host.grid().floorUnder(at.x, at.z, c.y + 1.1) }, c.facing, isHurt ? c.v * DRAG_HARM : 0, c.harm.who ?? null)) c.under = null
   }
 
   // ── What is done to it ──
@@ -681,7 +769,7 @@ export class Traffic {
     this.harmed.clear()
   }
   /** So much of its health gone, struck there; out of it, it burns. */
-  private wear(c: Car, damage: number, at: { x: number; y: number; z: number }, by: string | null) {
+  wear(c: Car, damage: number, at: { x: number; y: number; z: number }, by: string | null) {
     const { harm } = c
     if (harm.isWreck) return
     harm.health = Math.max(0, harm.health - damage)
@@ -689,7 +777,8 @@ export class Traffic {
     if (by) this.frighten(c, by, true)
     this.harmed.set(c, { x: at.x, y: at.y, z: at.z })
   }
-  private hurtDriver(c: Car, damage: number) {
+  private hurtDriver(c: Car, damage: number, by: string | null) {
+    if (c.harm.who) return this.host.hurt(c.harm.who, damage, by)
     if (c.harm.driver !== 'in' || (c.driverHealth -= damage) > 0) return
     c.harm.driver = 'dead'
     c.honksLeft = 0
@@ -702,7 +791,8 @@ export class Traffic {
   private burn(c: Car, dt: number) {
     c.harm.burnS -= dt
     if (c.harm.burnS > 0) return
-    Object.assign(c.harm, { burnS: 0, isWreck: true, health: 0, flat: (1 << TYRES) - 1, glass: (1 << PANES.length) - 1, driver: c.harm.driver === 'out' ? 'out' : 'dead' })
+    if (c.harm.who) this.host.alight(c.harm.who)
+    Object.assign(c.harm, { burnS: 0, isWreck: true, health: 0, flat: (1 << TYRES) - 1, glass: (1 << PANES.length) - 1, driver: c.harm.driver === 'in' || c.harm.driver === 'dead' ? 'dead' : 'out' })
     c.v = 0
     this.letGo(c)
     this.harmed.set(c, { x: c.x, y: c.y + 0.5, z: c.z })
@@ -726,7 +816,7 @@ export class Traffic {
     if (at.part === 'pane') {
       const isWhole = !(c.harm.glass & (1 << at.at))
       c.harm.glass |= 1 << at.at
-      if (at.isAtDriver) this.hurtDriver(c, damage * (isWhole ? THROUGH_GLASS : 1))
+      if (at.isAtDriver) this.hurtDriver(c, damage * (isWhole ? THROUGH_GLASS : 1), by)
     }
     this.wear(c, damage * (at.part === 'tyre' ? TYRE_SHARE : at.part === 'pane' ? PANE_SHARE : 1), spot, by)
   }
@@ -763,7 +853,7 @@ export class Traffic {
       // (Its windows on that side go, and, near enough, all of them.)
       c.harm.glass |= k > 0.45 ? (1 << PANES.length) - 1 : 1 << PANES.indexOf(offL > offW ? (along > 0 ? 'front' : 'back') : across > 0 ? 'left' : 'right')
       if (k > 0.55) this.flatten(c, (along > 0 ? 0 : 2) + (across > 0 ? 0 : 1))
-      this.hurtDriver(c, 85 * k)
+      this.hurtDriver(c, 85 * k, by)
       this.wear(c, BLAST_HARM * k, { x: c.x, y: c.y + 0.5, z: c.z }, by)
     }
   }

@@ -1,6 +1,7 @@
 // The zombies: where they come from, whom they see and hear, how they get to them and strike, and what a blow does to
 // them. The world (game.ts) moves them on and tells the pages; none are kept.
 
+import { ofCar, sizeOf } from './cars'
 import type { EffectKind } from './effectKinds'
 import type { Weapon } from './gear'
 import type { Gun } from './guns'
@@ -12,7 +13,7 @@ import { nextKind, zombieOf, ZOMBIE_KINDS, type ZombieKind } from './zombies'
 
 type Point = { x: number; y: number; z: number }
 /** Someone they may go for. `livedS`: how long they have lived; `isSpared`: just come, and let be. */
-export type Prey = Point & { id: string; isMoving: boolean; isRunning: boolean; livedS: number; isSpared: boolean; /** No player: none come for them. */ isFolk?: boolean }
+export type Prey = Point & { id: string; isMoving: boolean; isRunning: boolean; livedS: number; isSpared: boolean; /** No player: none come for them. */ isFolk?: boolean; /** The car they are in: that is what is struck. */ car?: { x: number; z: number; facing: number; look: number } }
 export type Zombie = Point & {
   id: number
   kind: ZombieKind
@@ -372,10 +373,10 @@ export class Horde {
     this.host.tell({ t: 'under', id: z.id, car, s: car === null ? round(z.downS) : 0 })
   }
   /** Dragged there, and hurt so much by it; whether there is anything left to drag. */
-  drag(z: Zombie, to: Point, facing: number, damage: number) {
+  drag(z: Zombie, to: Point, facing: number, damage: number, by: string | null = null) {
     if (this.all.get(z.id) !== z) return false
     Object.assign(z, to, { facing, isMoved: true })
-    if (damage) this.strike(z, damage, null)
+    if (damage) this.strike(z, damage, by)
     return z.health > 0
   }
   /** One moved aside by so much, where there is room. */
@@ -475,7 +476,7 @@ export class Horde {
       return this.stroll(z, all, dt)
     }
     const [dx, dz] = [p.x - z.x, p.z - z.z]
-    const far = Math.hypot(dx, dz)
+    const far = farTo(z, p)
     const isLevel = Math.abs(p.y - z.y) < 1.5
     const isSeen = far < 14 && isOpen(this.host.grid(), eyesOf(z), eyesOf(p))
     if (this.time >= z.readyAt && isSeen) {
@@ -617,7 +618,7 @@ export class Horde {
       return p && this.noise({ ...p, x: z.x, z: z.z }, info.screamR!)
     }
     if (!p) return
-    const far = Math.hypot(p.x - z.x, p.z - z.z)
+    const far = what === 'strike' ? farTo(z, p) : Math.hypot(p.x - z.x, p.z - z.z)
     if (what === 'strike') return far < info.reach + LATE_REACH && Math.abs(p.y - z.y) < 1.6 ? this.bite(z.kind, p, info.damage) : undefined
     // It spits at where they are now: who moves on is missed.
     const s = Math.max(0.35, far / SPIT_V)
@@ -630,5 +631,14 @@ export class Horde {
   }
 }
 
+/** One stands so far from what they strike, against it (m). */
+const AGAINST = 0.5
+/** How far one is from someone; of someone in a car, from its side. */
+function farTo(z: Point, p: Prey) {
+  if (!p.car) return Math.hypot(p.x - z.x, p.z - z.z)
+  const { along, across } = ofCar(p.car, z)
+  const { l, w } = sizeOf(p.car.look)
+  return Math.hypot(Math.max(0, Math.abs(along) - l / 2), Math.max(0, Math.abs(across) - w / 2)) + AGAINST
+}
 const eyesOf = (p: Point & { kind?: ZombieKind }) => ({ x: p.x, y: p.y + (p.kind ? zombieOf(p.kind).h * 0.88 : 1.45), z: p.z })
 export const isZombieKind = (k: unknown): k is ZombieKind => ZOMBIE_KINDS.includes(k as ZombieKind)

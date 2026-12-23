@@ -43,7 +43,7 @@ function load(b: Builder, kind: number, y: number, z: number) {
 const DENTS = 4
 const lostOf = ({ health }: CarHarm) => Math.floor((1 - health / CAR_HEALTH) * DENTS) / DENTS
 /** How a car looks that has been harmed so: the same for all the harm that is seen the same. */
-export const seenHarm = (h: CarHarm) => (h.isWreck ? 'wreck' : h.flat || h.glass || h.driver !== 'in' || lostOf(h) ? `${h.flat} ${h.glass} ${h.driver} ${lostOf(h)}` : '')
+export const seenHarm = (h: CarHarm) => (h.isWreck ? 'wreck' : h.flat || h.glass || h.driver !== 'in' || lostOf(h) ? `${h.flat} ${h.glass} ${h.driver} ${h.who ?? ''} ${lostOf(h)}` : '')
 /** Its dents and all else that is broken; `id`: each car's are its own. */
 function harmOf(id: number, h: CarHarm): Harm {
   const lost = lostOf(h)
@@ -56,8 +56,8 @@ function harmOf(id: number, h: CarHarm): Harm {
 }
 
 /** Whoever drives it, at the wheel; or dead, down on it. */
-function sit(b: Builder, id: number, isDead: boolean) {
-  const [hair, cloth, , skin] = tonesOf(`driver ${id}`)
+function sit(b: Builder, id: string, isDead: boolean) {
+  const [hair, cloth, , skin] = tonesOf(id)
   const lean = isDead ? 0.75 : -0.12
   b.in(SEAT.across, 0, SEAT.along - 0.12, 0, () => {
     const at = (up: number) => [0.42 + Math.cos(lean) * up, Math.sin(lean) * up] as const
@@ -78,7 +78,7 @@ function build(look: number, id = 0, harm: CarHarm | null = null): Parts {
   const h = harm && harmOf(id, harm)
   if (h) wreck(body, kind, h)
   else car(body, kind)
-  if (harm && harm.driver !== 'out' && !harm.isWreck) sit(body, id, harm.driver === 'dead')
+  if (harm && harm.driver !== 'out' && !harm.isWreck) sit(body, harm.who ?? `driver ${id}`, harm.driver === 'dead')
   if (!harm?.isWreck) load(body, Math.floor(look / BODIES), isTall ? 1.69 : 1.41, isTall ? -0.75 : -0.5)
   // (Just over the unlit ones it is drawn with; pushed in with its ends.)
   const end = sizeOf(kind).l / 2 + 0.03

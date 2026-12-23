@@ -10,10 +10,10 @@ export const DRIVER_HEALTH = 100
 export const PANES = ['front', 'back', 'left', 'right'] as const
 /** In fours: the front left, the front right, the back left, the back right. */
 export const TYRES = 4
-/** At the wheel; dead at it; or gone from it. */
-export type Driver = 'in' | 'dead' | 'out'
+/** At the wheel; dead at it; gone from it; or a player is at it. */
+export type Driver = 'in' | 'dead' | 'out' | 'player'
 /** `flat` and `glass`: which tyres are, and which windows are broken, a bit each (as TYRES and PANES go); `burnS`: alight, it blows up in so long (s; 0: it is not); `isWreck`: it has. */
-export type CarHarm = { health: number; flat: number; glass: number; driver: Driver; burnS: number; isWreck: boolean }
+export type CarHarm = { health: number; flat: number; glass: number; driver: Driver; burnS: number; isWreck: boolean; /** The player at its wheel. */ who?: string }
 export const unharmed = (): CarHarm => ({ health: CAR_HEALTH, flat: 0, glass: 0, driver: 'in', burnS: 0, isWreck: false })
 
 /** Where the driver sits, from a car's middle: to its front, and to its left (m). */
