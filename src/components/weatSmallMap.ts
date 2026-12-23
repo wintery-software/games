@@ -36,6 +36,26 @@ export class SmallMap {
     g.clearRect(0, 0, squares, squares)
     g.setTransform(squares / size, 0, 0, squares / size, squares / 2, squares / 2)
   }
+  /** Every square in a colour of its own, by where its middle is, from the map's (px). */
+  fill(colorAt: (right: number, down: number) => string) {
+    const { g, squares } = this
+    const half = squares / 2
+    g.save()
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    for (let j = 0; j < squares; j++) {
+      const y = j + 0.5 - half
+      // (A stretch of one colour is one box.)
+      let [from, was] = [0, '']
+      for (let i = 0; i <= squares; i++) {
+        const color = i < squares ? colorAt((i + 0.5 - half) * SQUARE_PX, y * SQUARE_PX) : ''
+        if (color === was) continue
+        g.fillStyle = was
+        if (was) g.fillRect(from, j, i - from, 1)
+        ;[from, was] = [i, color]
+      }
+    }
+    g.restore()
+  }
   /** The land is drawn: darker, for the rest. */
   dim() {
     const { g, size } = this
