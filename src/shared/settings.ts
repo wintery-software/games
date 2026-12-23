@@ -39,7 +39,9 @@ export type Settings = {
   /** Weat: the frame rate, and how long the way to the server and back takes, are shown on the screen. */
   isFpsShown: boolean
   isLatencyShown: boolean
-  /** Weat: how small the squares of its picture are, and how sharp its shadows; null: as suits the device. */
+  /** Weat: how finely the picture is drawn is left to the game (src/weat/autoPicture.ts); else, as chosen here. */
+  isPictureAuto: boolean
+  /** How small the squares of its picture are, and how sharp its shadows; null: as suits the device. */
   sharpness: Sharpness
   shadows: Shadows | null
 }
@@ -54,7 +56,7 @@ const KEY = 'games:settings'
 const LOOK_KEY = 'games:look'
 
 /** Before the player has chosen anything (and off the browser, where nothing is kept). */
-export const DEFAULTS: Settings = { look: 'plain', music: true, effects: true, musicVolume: 100, effectsVolume: 100, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true, isFpsShown: false, isLatencyShown: false, sharpness: 'medium', shadows: null }
+export const DEFAULTS: Settings = { look: 'plain', music: true, effects: true, musicVolume: 100, effectsVolume: 100, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true, isFpsShown: false, isLatencyShown: false, isPictureAuto: true, sharpness: 'medium', shadows: null }
 
 export function loadSettings(): Settings {
   // The single sound switch there was before.

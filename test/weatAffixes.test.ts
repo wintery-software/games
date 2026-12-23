@@ -1,6 +1,6 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
-import { affixesMost, affixFrom, affixText, BLEED_HARM, BLEED_S, openTo, rollFoodAffixes, rollWeaponAffix, type Affix } from '@/weat/affixes'
+import { affixesMost, affixFrom, affixQuality, affixText, BLEED_HARM, BLEED_S, openTo, rollFoodAffixes, rollWeaponAffix, type Affix } from '@/weat/affixes'
 import { type Effects, give, type Powers } from '@/weat/effectKinds'
 import { AFFIX_COST, lookOf, partsIn, scrapOf, type ForgeShows } from '@/weat/forge'
 import { type Player, World } from '@/weat/game'
@@ -65,6 +65,24 @@ describe('an affix', () => {
           for (const { by } of got) expect(by).toBeGreaterThan(0)
         }
     expect(openTo('weapon', 4, [])).toHaveLength(8)
+  })
+  test('is of a quality by how much of it there is, the better the rarer', () => {
+    expect([0.08, 0.1, 0.11, 0.13, 0.15].map((by) => affixQuality({ id: 'sharp', by }))).toEqual([0, 1, 2, 3, 4])
+    expect([5, 6, 7, 8, 10].map((by) => affixQuality({ id: 'hearty', by }))).toEqual([0, 1, 2, 3, 4])
+    expect(affixQuality({ id: 'refreshing', by: 0 })).toBe(1)
+    const rnd = seeded()
+    const many = QUALITIES.map(() => 0)
+    const bounds: Partial<Record<Affix['id'], number[]>> = {}
+    for (let i = 0; i < 20000; i++) {
+      const a = rollWeaponAffix(i % 2 ? 'gun' : 'weapon', 0, [], rnd)
+      many[affixQuality(a)]++
+      ;(bounds[a.id] ??= []).push(a.by)
+    }
+    for (const q of [1, 2, 3, 4]) expect(many[q]).toBeLessThan(many[q - 1])
+    expect(many[4]).toBeGreaterThan(400)
+    // All there may be of it comes, and no more or less.
+    expect([Math.min(...bounds.quick!), Math.max(...bounds.quick!)]).toEqual([0.06, 0.12])
+    expect([Math.min(...bounds.sturdy!), Math.max(...bounds.sturdy!)]).toEqual([0.3, 0.6])
   })
   test('is told apart in the pack', () => {
     const pack = empty()
