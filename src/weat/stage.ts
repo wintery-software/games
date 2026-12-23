@@ -1,6 +1,7 @@
 // The world's picture: a 3D scene seen as a strategy game's, from high up at 45 degrees with no perspective, drawn
 // small and enlarged by whole pixels, in few colours with ink lines round things. The camera moves by whole pixels
-// of that small picture (the rest is made up by moving the canvas), so nothing on the land shimmers as it goes by.
+// of that small picture (the rest is made up by moving the canvas), so nothing on the land shimmers as it goes by. It
+// turns about what it looks at, any way round (turning.ts).
 //
 // All light and shade are the scene's: a sun (or moon) with its shadow map, the sky, the lamps, and an explosion's
 // own light.
@@ -17,6 +18,7 @@ import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemMod
 import { boundsOf, type Piece } from './machine'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { makeTiles } from './tiles'
+import { Turning } from './turning'
 
 /** How large the world is drawn: CSS pixels to a unit, on a computer and on a phone. */
 const UNIT_PX = 34
@@ -45,10 +47,14 @@ const CUT_K = 9
 const CROWN_FAR = 34
 
 const RAISED = Math.PI / 6
-/** From what is looked at to the camera, and the picture's right and up, in the world. */
-export const TO_CAMERA = new T.Vector3(Math.cos(RAISED) * Math.SQRT1_2, Math.sin(RAISED), Math.cos(RAISED) * Math.SQRT1_2)
-const RIGHT = new T.Vector3(Math.SQRT1_2, 0, -Math.SQRT1_2)
-const UP = new T.Vector3().crossVectors(TO_CAMERA, RIGHT)
+/** Which way round the camera stands before it is turned, from +z toward +x. */
+const FIRST_WAY = Math.PI / 4
+/** From an item to where its own picture is taken from. */
+const ITEM_VIEW = new T.Vector3(Math.cos(RAISED) * Math.SQRT1_2, Math.sin(RAISED), Math.cos(RAISED) * Math.SQRT1_2)
+/** How much farther off the foot of what is in the picture may be, for each unit it is tall. */
+const RISES = 1 / Math.tan(RAISED)
+/** Squares only a turn of the camera would bring into the picture are drawn one in so many frames, while no other waits. */
+const ROUND_EVERY = 4
 const SUN = new T.Vector3(-17, 42, 25).normalize()
 const LAMPS = 6
 const NEAR = 1
@@ -62,8 +68,8 @@ const PERSON_H = 1.7
 const CUT_OPEN = /* glsl */ `
 if (cutR > .1) {
   vec3 to = vPlace - cutAt;
-  float along = dot(to, vec3(${TO_CAMERA.toArray().map((v) => v.toFixed(6)).join()}));
-  vec3 off = to - along * vec3(${TO_CAMERA.toArray().map((v) => v.toFixed(6)).join()});
+  float along = dot(to, toCamera);
+  vec3 off = to - along * toCamera;
   if (along > .5 && to.y > ${(-PERSON_H / 2 + 0.15).toFixed(2)} && length(off) < cutR) discard;
 }`
 
@@ -74,7 +80,12 @@ export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 export class Stage {
   readonly scene = new T.Scene()
   readonly effects: Effects
-  readonly sky = new Sky(RIGHT)
+  readonly turning = new Turning()
+  /** From what is looked at to the camera, and the picture's right and up, in the world, as it is turned now. */
+  readonly toCamera = new T.Vector3()
+  readonly right = new T.Vector3()
+  private up = new T.Vector3()
+  readonly sky = new Sky(this.right)
   private gl: T.WebGLRenderer
   private camera = new T.OrthographicCamera(-1, 1, 1, -1, NEAR, FAR)
   private target: T.WebGLRenderTarget
@@ -96,6 +107,9 @@ export class Stage {
   private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; lamps: T.Vector3[]; crowns: Crown[] }>()
   private stale = new Set<number>()
   private inView: number[] = []
+  /** Those that would be, were the camera turned. */
+  private round: number[] = []
+  private frames = 0
   private viewed = ''
   private land: Land | null = null
   private water: T.Mesh<T.PlaneGeometry, T.MeshPhongMaterial>
@@ -119,11 +133,15 @@ export class Stage {
   private zoomRestS = 0
   private look = new T.Vector3()
   private shake = 0
+  /** Where the camera's whole pixels are counted from, across and up (small pixels), and what the canvas was moved by. */
+  private base = { u: 0, v: 0 }
+  private rest = { u: 0, v: 0 }
 
   constructor(
     readonly canvas: HTMLCanvasElement,
     private grid: Grid,
   ) {
+    this.orient()
     this.gl = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
     this.gl.setPixelRatio(1)
     this.gl.info.autoReset = false
@@ -155,7 +173,7 @@ export class Stage {
     this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, this.water, this.mark, this.effects.group, this.sky.group)
 
     this.target = new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
-    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false })
+    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
   }
 
@@ -163,9 +181,9 @@ export class Stage {
   private glowing(m: T.MeshLambertMaterial, alpha: string, color: string) {
     const isLand = alpha.startsWith('sampled')
     m.onBeforeCompile = (s) => {
-      Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, cutAt: this.cut.me, cutR: this.cut.r })
+      Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, cutAt: this.cut.me, cutR: this.cut.r, toCamera: { value: this.toCamera } })
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow, night, cutR; uniform vec3 cutAt;\n${SNOW_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${CUT_OPEN}\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', isLand ? `float lit = 1. - ${alpha}; totalEmissiveRadiance += lit > .5 ? ${color} * lit * 2.55 * glow : vec3(1., .62, .28) * lit * night;` : `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow, night, cutR; uniform vec3 cutAt, toCamera;\n${SNOW_PARS}`).replace('#include <color_fragment>', `#include <color_fragment>\n${CUT_OPEN}\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', isLand ? `float lit = 1. - ${alpha}; totalEmissiveRadiance += lit > .5 ? ${color} * lit * 2.55 * glow : vec3(1., .62, .28) * lit * night;` : `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
     }
     m.customProgramCacheKey = () => alpha
     return m
@@ -204,10 +222,16 @@ export class Stage {
     // (Its shadow falls to +x −z.)
     const [x1, z0] = [x + CHUNK + top * 0.45, z - top * 0.65]
     const z1 = z + CHUNK
-    const [low, high] = [(x - z1) * Math.SQRT1_2, (x1 - z0) * Math.SQRT1_2]
-    const [foot, head] = [(x1 + z1) * UP.x, (x + z0) * UP.x + top * UP.y]
-    const [u, v] = [this.look.dot(RIGHT), this.look.dot(UP)]
+    const least = (v: T.Vector3) => Math.min(v.x * x, v.x * x1) + Math.min(v.z * z0, v.z * z1)
+    const most = (v: T.Vector3) => Math.max(v.x * x, v.x * x1) + Math.max(v.z * z0, v.z * z1)
+    const [low, high] = [least(this.right), most(this.right)]
+    const [foot, head] = [least(this.up), most(this.up) + top * this.up.y]
+    const [u, v] = [this.look.dot(this.right), this.look.dot(this.up)]
     return Math.max(0, low - u - this.camera.right, u - this.camera.right - high, foot - v - this.camera.top, v - this.camera.top - head)
+  }
+  /** The same, whichever way the camera is turned. */
+  private outOfRound(c: number) {
+    return Math.max(0, this.farOf(c) - CHUNK * Math.SQRT1_2 - Math.hypot(this.camera.right, this.camera.top / Math.sin(RAISED)) - (this.land?.topOf(c) ?? HEIGHT) * RISES)
   }
   private farOf(c: number) {
     const [x, z] = cornerOf(c)
@@ -215,15 +239,20 @@ export class Stage {
   }
   /** Which squares are in the picture, or nearly, the nearest first; those long out of it are let go. */
   private survey() {
-    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top)].join()
+    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top), Math.round(this.turning.at * 30)].join()
     if (at === this.viewed) return
     this.viewed = at
     this.inView = []
+    this.round = []
     const r = Math.ceil((Math.max(this.camera.right, this.camera.top * 2) * 1.5 + HEIGHT * 2) / CHUNK)
     const [X, Z] = [Math.floor(this.look.x / CHUNK), Math.floor(this.look.z / CHUNK)]
-    for (let x = Math.max(0, X - r); x <= Math.min(CHUNKS - 1, X + r); x++) for (let z = Math.max(0, Z - r); z <= Math.min(CHUNKS - 1, Z + r); z++) if (this.outOf(x * CHUNKS + z) < AHEAD) this.inView.push(x * CHUNKS + z)
-    this.inView.sort((a, b) => this.farOf(a) - this.farOf(b))
-    for (const c of [...this.chunks.keys()]) if (this.outOf(c) > LEAVE) this.drop(c)
+    for (let x = Math.max(0, X - r); x <= Math.min(CHUNKS - 1, X + r); x++) for (let z = Math.max(0, Z - r); z <= Math.min(CHUNKS - 1, Z + r); z++) {
+      const c = x * CHUNKS + z
+      if (this.outOf(c) < AHEAD) this.inView.push(c)
+      else if (!this.outOfRound(c)) this.round.push(c)
+    }
+    for (const list of [this.inView, this.round]) list.sort((a, b) => this.farOf(a) - this.farOf(b))
+    for (const c of [...this.chunks.keys()]) if (this.outOf(c) > LEAVE && this.outOfRound(c) > LEAVE) this.drop(c)
   }
   /** Draws the squares come into view, and those that have changed, the nearest first, for so long (ms). */
   private renew(most: number) {
@@ -232,14 +261,21 @@ export class Stage {
       const [x, z] = cornerOf(c)
       return [[8, 8], [-1, 8], [CHUNK, 8], [8, -1], [8, CHUNK]].every(([dx, dz]) => x + dx < 0 || z + dz < 0 || x + dx >= SIZE || z + dz >= SIZE || this.grid.isKnown(x + dx, z + dz))
     }
-    for (const c of this.inView) {
+    const isPut = (c: number) => {
       const isNew = !this.chunks.has(c)
-      if ((!isNew && !this.stale.has(c)) || !isKnown(c)) continue
+      if ((!isNew && !this.stale.has(c)) || !isKnown(c)) return false
       this.stale.delete(c)
       if (isNew) this.sky.square(this.grid, c)
       this.put(c, buildChunk(this.grid, c, this.land?.linesOf(c)))
+      return true
+    }
+    let isBusy = false
+    for (const c of this.inView) {
+      if (!isPut(c)) continue
+      isBusy = true
       if (performance.now() > until) return
     }
+    if (!isBusy && ++this.frames % ROUND_EVERY === 0) this.round.some(isPut)
   }
   /** Whether all that is in the picture is drawn. */
   get isWhole() {
@@ -356,7 +392,7 @@ export class Stage {
         if (Math.abs(dx) > CROWN_FAR || Math.abs(dz) > CROWN_FAR) continue
         // (As if the crown were a ball: heights by as much as it is taller than wide.)
         const k = r / up
-        const [ax, ay, az] = [TO_CAMERA.x, TO_CAMERA.y * k, TO_CAMERA.z]
+        const [ax, ay, az] = [this.toCamera.x, this.toCamera.y * k, this.toCamera.z]
         const dy = (at.y - y) * k
         const along = (dx * ax + dy * ay + dz * az) / (ax * ax + ay * ay + az * az)
         if (along > 0 && Math.hypot(dx - along * ax, dy - along * ay, dz - along * az) < r) return true
@@ -427,7 +463,7 @@ export class Stage {
     const [w, h] = [this.target.width / this.unit / 2, this.target.height / this.unit / 2]
     Object.assign(this.camera, { left: -w, right: w, top: h, bottom: -h })
     this.camera.updateProjectionMatrix()
-    const r = Math.min(SHADOW_R_MAX, Math.ceil((Math.max(w, h * 2) + 7) / SHADOW_STEP) * SHADOW_STEP)
+    const r = Math.min(SHADOW_R_MAX, Math.ceil((Math.hypot(w, h * 2) + 7) / SHADOW_STEP) * SHADOW_STEP)
     if (r === this.sun.shadow.camera.right) return
     Object.assign(this.sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r })
     this.sun.shadow.camera.updateProjectionMatrix()
@@ -455,13 +491,22 @@ export class Stage {
     const near = [...this.chunks.values()].flatMap((c) => c.lamps).map((p) => ({ p, far: p.distanceToSquared(this.look) })).sort((a, b) => a.far - b.far)
     this.lamps.forEach((l, i) => {
       l.intensity = near[i] && near[i].far < 700 ? 26 * (1 - day) : 0
-      if (near[i]) l.position.copy(near[i].p).addScaledVector(TO_CAMERA, 0.6)
+      if (near[i]) l.position.copy(near[i].p).addScaledVector(this.toCamera, 0.6)
     })
   }
 
-  /** Draws the world as it is now, looking at (x, y, z). */
-  draw(x: number, y: number, z: number, day: number, dt: number) {
+  private orient() {
+    const way = FIRST_WAY + this.turning.at
+    this.toCamera.set(Math.sin(way) * Math.cos(RAISED), Math.sin(RAISED), Math.cos(way) * Math.cos(RAISED))
+    this.right.set(Math.cos(way), 0, -Math.sin(way))
+    this.up.crossVectors(this.toCamera, this.right)
+  }
+
+  /** Draws the world as it is now, looking at (x, y, z); `keys`: which way they turn it (turning.ts). */
+  draw(x: number, y: number, z: number, day: number, dt: number, keys = 0) {
     this.approach(dt)
+    const isTurned = this.turning.step(dt, keys)
+    if (isTurned) this.orient()
     this.look.set(x, y, z)
     this.survey()
     this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)
@@ -472,13 +517,17 @@ export class Stage {
     this.sky.move(dt, this.look, half, this.unit, day)
     this.shake = Math.max(0, this.shake - dt * 1.6)
     const s = this.shake * this.shake * 0.5
-    const at = this.look.clone().addScaledVector(RIGHT, (Math.random() - 0.5) * s).addScaledVector(UP, (Math.random() - 0.5) * s)
+    const at = this.look.clone().addScaledVector(this.right, (Math.random() - 0.5) * s).addScaledVector(this.up, (Math.random() - 0.5) * s)
     // Whole pixels for the camera; what is left over, for the canvas.
-    const [u, v] = [at.dot(RIGHT) * this.unit, at.dot(UP) * this.unit]
-    const [U, V] = [Math.round(u), Math.round(v)]
-    at.addScaledVector(RIGHT, (U - u) / this.unit).addScaledVector(UP, (V - v) / this.unit)
-    this.camera.position.copy(at).addScaledVector(TO_CAMERA, CAMERA_FAR)
-    this.camera.up.copy(UP)
+    const [u, v] = [at.dot(this.right) * this.unit, at.dot(this.up) * this.unit]
+    // (As it turns, what it turns about keeps its place among the pixels.)
+    if (isTurned) this.base = { u: u + this.rest.u, v: v + this.rest.v }
+    const whole = (k: number, from: number) => Math.round(k - from) + from
+    const [U, V] = [whole(u, this.base.u), whole(v, this.base.v)]
+    this.rest = { u: U - u, v: V - v }
+    at.addScaledVector(this.right, (U - u) / this.unit).addScaledVector(this.up, (V - v) / this.unit)
+    this.camera.position.copy(at).addScaledVector(this.toCamera, CAMERA_FAR)
+    this.camera.up.copy(this.up)
     this.camera.lookAt(at)
     const rest = (k: number) => Math.round(k * this.scale) / this.dpr
     const over = this.scale / this.dpr
@@ -487,8 +536,8 @@ export class Stage {
     const fog = this.post.uniforms
     fog.fog.value = this.sky.now.fog
     fog.eye.value.copy(this.camera.position)
-    fog.across.value.copy(RIGHT).multiplyScalar(half.w)
-    fog.up.value.copy(UP).multiplyScalar(half.h)
+    fog.across.value.copy(this.right).multiplyScalar(half.w)
+    fog.up.value.copy(this.up).multiplyScalar(half.h)
     fog.drift.value.addScaledVector(this.sky.now.wind, -dt * 0.25)
     const wave = this.water.material.normalMap!
     wave.offset.x += dt * 0.012
@@ -523,7 +572,7 @@ export class Stage {
   /** The line of sight through a point of the page: from where it comes over the world, and its way. */
   ray(px: number, py: number) {
     const o = new T.Vector3((px / this.css.w) * 2 - 1, 1 - (py / this.css.h) * 2, 0).unproject(this.camera)
-    const d = TO_CAMERA.clone().negate()
+    const d = this.toCamera.clone().negate()
     return { o: o.addScaledVector(d, (HEIGHT + 4 - o.y) / d.y), d }
   }
 
@@ -538,7 +587,7 @@ export class Stage {
     const { r, y } = item.what === 'pickaxe' ? { r: 0.8, y: 0.5 } : item.what === 'bomb' ? { r: 0.5, y: 0.36 } : item.kind === 'tablet' ? { r: 1.12, y: 0.8 } : { r: 0.88, y: item.shape === 'slab' ? 0.3 : 0.5 }
     const camera = new T.OrthographicCamera(-r, r, r, -r, 0.1, 20)
     const middle = new T.Vector3(0, y, 0)
-    camera.position.copy(middle).addScaledVector(TO_CAMERA, 8)
+    camera.position.copy(middle).addScaledVector(ITEM_VIEW, 8)
     camera.lookAt(middle)
     const clear = this.gl.getClearColor(new T.Color())
     const alpha = this.gl.getClearAlpha()
@@ -595,7 +644,7 @@ function waves() {
 }
 
 /** The small picture, finished: fog, thickest low on the land and drifting with the wind; an ink line where a thing stands well in front of what is behind it, and few colours, dithered between. */
-const POST = `varying vec2 u;uniform sampler2D t,z;uniform vec2 px,drift;uniform float fog;uniform vec3 fogColor,eye,across,up;
+const POST = `varying vec2 u;uniform sampler2D t,z;uniform vec2 px,drift;uniform float fog;uniform vec3 fogColor,eye,across,up,toCamera;
 float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
 const mat3 A=mat3(.4122,.2119,.0883,.5363,.6807,.2817,.0514,.1074,.6300),B=mat3(.2105,1.978,.0259,.7936,-2.4286,.7828,-.0041,.4506,-.8087);
@@ -603,7 +652,7 @@ float d(vec2 o){return texture2D(z,u+o*px).r*${(FAR - NEAR).toFixed(1)};}
 float bayer(vec2 p){ivec2 i=ivec2(mod(p,4.));int m[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);return (float(m[i.y*4+i.x])+.5)/16.-.5;}
 void main(){vec3 c=texture2D(t,u).rgb;c=c/(1.+max(0.,max(c.r,max(c.g,c.b))-1.));
 float here=d(vec2(0.)),far=max(max(d(vec2(1.,0.)),d(vec2(-1.,0.))),d(vec2(0.,1.)));if(far-here>.8)c*=.5;
-if(fog>.01){vec2 s=u*2.-1.;vec3 w=eye+across*s.x+up*s.y-vec3(${TO_CAMERA.toArray().map((v) => v.toFixed(6)).join()})*(here+${NEAR.toFixed(1)});
+if(fog>.01){vec2 s=u*2.-1.;vec3 w=eye+across*s.x+up*s.y-toCamera*(here+${NEAR.toFixed(1)});
 vec2 q=w.xz+drift;float k=n(q*.11)*.6+n(q*.27+7.)*.3+n(q*.6)*.1;c=mix(c,fogColor,clamp(fog*(.1+exp(-max(0.,w.y-6.5)*.2)*(smoothstep(.2,.8,k)*.75)),0.,.7));}
 vec3 l=B*pow(max(A*c,0.),vec3(1./3.));float b=bayer(gl_FragCoord.xy);l.yz*=1.08;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;
 vec3 m=mat3(1.,1.,1.,.3963,-.1056,-.0894,.2158,-.0639,-1.2915)*l;m=m*m*m;

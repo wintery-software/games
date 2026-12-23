@@ -32,14 +32,14 @@ const FLASH_K = 6
 
 const SEEDS = /* glsl */ `
 attribute vec4 seed; attribute float part;
-uniform float time, unit; uniform vec2 at, size, wind; uniform sampler2D cover;
+uniform float time, unit; uniform vec2 at, size, wind, origin, across, away; uniform sampler2D cover;
 varying float seen;
 float hash(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }
-/** Where drop \`n\` of this seed lands: a place of the world's own, in the part of it that is seen. */
+/** Where drop \`n\` of this seed lands: a place of the world's own, in the part of it that is seen (while the camera turns, they turn with it). */
 vec3 landing(float n){
   vec2 s = vec2(hash(seed.xy + n * .137), hash(seed.yx + n * .311)) * size;
   vec2 p = mod(s - at, size) - size * .5 + at;
-  vec2 q = vec2(p.x - p.y, -p.x - p.y) * ${Math.SQRT1_2.toFixed(6)};
+  vec2 q = origin + across * p.x + away * p.y;
   float isIn = step(0., q.x) * step(0., q.y) * step(q.x, ${SIZE.toFixed(1)}) * step(q.y, ${SIZE.toFixed(1)});
   seen = isIn;
   return vec3(q.x, max(texture2D(cover, q / ${COVER.toFixed(1)}).r * ${COVER_H}, ${WATER_Y}), q.y);
@@ -124,10 +124,15 @@ export class Sky {
   private splashes: T.Points<T.BufferGeometry, T.ShaderMaterial>
   private snow: T.Points<T.BufferGeometry, T.ShaderMaterial>
 
+  /** What the picture is of, and how far it has gone since the start: across, and away. */
+  private look = new T.Vector3()
+  private gone = new T.Vector2()
+
+  /** `right`: the picture's right in the world, as it is now. */
   constructor(private right: T.Vector3) {
     this.cover = { value: new T.DataTexture(this.tops, COVER, COVER, T.RGFormat) }
     this.cover.value.wrapS = this.cover.value.wrapT = T.RepeatWrapping
-    this.shared = { time: { value: 0 }, unit: { value: 22 }, at: { value: new T.Vector2() }, size: { value: new T.Vector2(1, 1) }, wind: { value: this.now.wind }, cover: this.cover }
+    this.shared = { time: { value: 0 }, unit: { value: 22 }, at: { value: new T.Vector2() }, size: { value: new T.Vector2(1, 1) }, wind: { value: this.now.wind }, origin: { value: new T.Vector2() }, across: { value: new T.Vector2() }, away: { value: new T.Vector2() }, cover: this.cover }
     const material = (vertexShader: string) => new T.ShaderMaterial({ vertexShader, fragmentShader: PLAIN, uniforms: { ...this.shared, color: { value: new T.Vector4() } }, transparent: true, depthWrite: false })
     this.rain = new T.LineSegments(drops([0, 1]), material(RAIN))
     this.splashes = new T.Points(drops([2, 3]), this.rain.material)
@@ -187,7 +192,14 @@ export class Sky {
     // (farther this way than that: what is over the ground nearer than the picture is in it).
     const size = this.shared.size.value as T.Vector2
     size.set(half.w * 2 + 4, half.h * 4 + 28)
-    ;(this.shared.at.value as T.Vector2).set(look.dot(this.right), -(look.x + look.z) * Math.SQRT1_2 - 8)
+    const [x, z] = [look.x - this.look.x, look.z - this.look.z]
+    this.look.copy(look)
+    const across = (this.shared.across.value as T.Vector2).set(this.right.x, this.right.z)
+    const away = (this.shared.away.value as T.Vector2).set(this.right.z, -this.right.x)
+    this.gone.x += x * across.x + z * across.y
+    this.gone.y += x * away.x + z * away.y
+    ;(this.shared.at.value as T.Vector2).set(this.gone.x, this.gone.y - 8)
+    ;(this.shared.origin.value as T.Vector2).set(look.x, look.z).addScaledVector(across, -this.gone.x).addScaledVector(away, -this.gone.y)
     this.shared.time.value = (this.shared.time.value + dt) % 10_000
     this.shared.unit.value = unit
     const lit = 0.3 + 0.7 * day

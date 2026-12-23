@@ -9,10 +9,10 @@ import { chunkOf, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, isInsi
 import type { Block, Item } from './hotbar'
 import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, treeOf, type Facing, type Shape } from './kinds'
 import { LAND_URL, landFrom, type Land } from './land'
-import { type LatLon, toWorld } from './geo'
+import { type LatLon, NORTH_TURN, toWorld } from './geo'
 import { canReach } from './reach'
 import { wayIn } from './spot'
-import { Stage, TO_CAMERA, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel } from './stage'
+import { Stage, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel } from './stage'
 import { tonesOf } from './model'
 import { canRun, rested, spend, type Stamina } from './stamina'
 import { CHEST_H, floorAt, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
@@ -83,6 +83,14 @@ const LEAP_K = 18
 const STEP_L = 0.43
 const STEP_K = 0.16
 
+/** How far a drag of the right button turns the camera (rad for each pixel). */
+const DRAG_RAD = 0.005
+/** How far two fingers go round (px, each along its way) before they turn the camera, and before they do once they zoom; and how much nearer or farther apart they come before they zoom, once they turn it (a share). */
+const TWIST_PX = 14
+const TWIST_ZOOMING_PX = 24
+const ZOOMING_SHARE = 0.05
+const ZOOM_TURNING_SHARE = 0.12
+
 /** The shapes with no front: a material's facing is its look (tiles.ts), the first as it is put down. */
 const UNTURNED: Shape[] = ['block', 'slab', 'pillar']
 /** Put down farther than this from where they were (units), a player comes out of the dark there. */
@@ -140,7 +148,10 @@ export class Play {
   private leap = 0
   private pointers = new Map<number, { x: number; y: number }>()
   private press: { id: number; x: number; y: number; at: number; isHeld: boolean; isTouch: boolean; hand: Item; doneAt: number } | null = null
-  private pinch: { far: number; zoom: number } | null = null
+  /** Two fingers: how far apart they were and at what zoom, which way they lay last, how far round they have gone since, and what they do. */
+  private pinch: { far: number; zoom: number; way: number; gone: number; isTurning: boolean; isZooming: boolean } | null = null
+  /** Where the mouse was last, its right button held. */
+  private dragX: number | null = null
   /** What a finger's tap has just done, still framed. */
   private tapped: { frame: NonNullable<Parameters<Stage['frame']>[0]>; until: number } | null = null
   private hover: { x: number; y: number } | null = null
@@ -470,8 +481,14 @@ export class Play {
     this.zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, zoom))
     this.stage.setZoom(this.zoom)
   }
+  /** Turns the camera until the earth's north is straight up. */
+  faceNorth() {
+    this.stage.turning.face(NORTH_TURN)
+  }
   letGo = () => {
     this.keys.clear()
+    this.pinch = this.dragX = null
+    this.stage.turning.letGo()
     this.press = null
     this.pointers.clear()
   }
@@ -484,7 +501,7 @@ export class Play {
       if (isDown) this.keys.add(key), (this.errand = null)
       else this.keys.delete(key)
       if (isDown) e.preventDefault()
-    } else if (key === 'ShiftLeft' || key === 'ShiftRight') {
+    } else if (['ShiftLeft', 'ShiftRight', 'KeyQ', 'KeyE'].includes(key)) {
       if (isDown) this.keys.add(key)
       else this.keys.delete(key)
     } else if (key === 'Space') {
@@ -496,9 +513,9 @@ export class Play {
   pointerDown(id: number, x: number, y: number, isTouch: boolean) {
     this.pointers.set(id, { x, y })
     if (this.pointers.size === 2) {
-      // Two fingers: nearer or farther.
+      // Two fingers: nearer or farther, and round.
       const [a, b] = [...this.pointers.values()]
-      this.pinch = { far: Math.hypot(a.x - b.x, a.y - b.y), zoom: this.zoom }
+      this.pinch = { far: Math.hypot(a.x - b.x, a.y - b.y), zoom: this.zoom, way: Math.atan2(b.y - a.y, b.x - a.x), gone: 0, isTurning: false, isZooming: false }
       this.press = null
       return
     }
@@ -506,19 +523,37 @@ export class Play {
     this.tapped = null
     if (!isTouch) this.act(performance.now())
   }
-  pointerMove(id: number, x: number, y: number, isTouch: boolean) {
+  /** `isDrag`: the mouse's right button is held, which turns the camera. */
+  pointerMove(id: number, x: number, y: number, isTouch: boolean, isDrag = false) {
+    if (isDrag && this.dragX !== null) this.stage.turning.by((this.dragX - x) * DRAG_RAD)
+    if (!isDrag && this.dragX !== null) this.stage.turning.letGo()
+    this.dragX = isDrag ? x : null
     if (!isTouch) this.hover = { x, y }
     const p = this.pointers.get(id)
     if (p) Object.assign(p, { x, y })
     if (this.pinch && this.pointers.size === 2) {
-      const [a, b] = [...this.pointers.values()]
-      return this.zoomTo((this.pinch.zoom * Math.hypot(a.x - b.x, a.y - b.y)) / this.pinch.far)
+      return this.pinched(this.pinch)
     }
     if (this.press?.id === id) Object.assign(this.press, { x, y })
   }
+  private pinched(p: NonNullable<Play['pinch']>) {
+    const [a, b] = [...this.pointers.values()]
+    const far = Math.hypot(a.x - b.x, a.y - b.y)
+    const way = Math.atan2(b.y - a.y, b.x - a.x)
+    const more = Math.atan2(Math.sin(way - p.way), Math.cos(way - p.way))
+    p.way = way
+    p.gone += more
+    if (p.isTurning) this.stage.turning.by(more)
+    else if (Math.abs(p.gone) * (far / 2) > (p.isZooming ? TWIST_ZOOMING_PX : TWIST_PX)) p.isTurning = true
+    // (Turning, they do not keep just as far apart: that is no zoom yet.)
+    const share = Math.abs(Math.log(far / p.far))
+    if (!p.isZooming && share > (p.isTurning ? ZOOM_TURNING_SHARE : ZOOMING_SHARE)) Object.assign(p, { isZooming: true, far, zoom: this.zoom })
+    if (p.isZooming) this.zoomTo((p.zoom * far) / p.far)
+  }
   pointerUp(id: number, isCancelled = false) {
     this.pointers.delete(id)
-    if (this.pointers.size < 2) this.pinch = null
+    if (this.pointers.size < 2 && this.pinch) (this.pinch = null), this.stage.turning.letGo()
+    if (this.dragX !== null) (this.dragX = null), this.stage.turning.letGo()
     if (this.press?.id !== id) return
     if (isCancelled) return void (this.press = null)
     // A finger puts or throws a thing where it is lifted, having seen it there; it digs as it rests.
@@ -555,7 +590,7 @@ export class Play {
         }
         if (near > far || far < 0 || (best && near >= best.far)) continue
         const n = [0, 0, 0]
-        n[side] = 1
+        n[side] = dd[side] > 0 ? -1 : 1
         best = { x: px, y: py, z: pz, nx: n[0], ny: n[1], nz: n[2], far: near, body: t.id, cell }
       }
     }
@@ -745,8 +780,9 @@ export class Play {
     const key = (...c: string[]) => (c.some((q) => this.keys.has(q)) ? 1 : 0)
     sx += key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft')
     sy += key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown')
-    // As pushed on the screen, over the ground: right is +x −z, up is −x −z.
-    let [dx, dz] = [(sx - sy) * Math.SQRT1_2, (-sx - sy) * Math.SQRT1_2]
+    // As pushed on the screen, over the ground.
+    const { x: rightX, z: rightZ } = this.stage.right
+    let [dx, dz] = [sx * rightX + sy * rightZ, sx * rightZ - sy * rightX]
     const push = Math.hypot(dx, dz)
     if (push > 1) (dx /= push), (dz /= push)
     if (this.errand && !push) {
@@ -895,7 +931,7 @@ export class Play {
     if (!isFallen) this.seen = { x: toward(this.seen.x, me.x, eye), y: toward(this.seen.y, me.y, 1 - Math.exp(-dt * 5)), z: toward(this.seen.z, me.z, eye) }
     if (this.look) this.seen = { ...this.look, y: this.grid.floorUnder(this.look.x, this.look.z, HEIGHT) }
     this.askLand(now)
-    this.stage.draw(this.seen.x, this.seen.y + CHEST_H, this.seen.z, this.day(), dt)
+    this.stage.draw(this.seen.x, this.seen.y + CHEST_H, this.seen.z, this.day(), dt, key('KeyQ') - key('KeyE'))
     if (!this.isDrawn && this.stage.isWhole) {
       this.isDrawn = true
       dispatchEvent(new CustomEvent('scene-ready', { detail: this.canvas }))
@@ -946,7 +982,7 @@ export class Play {
 
   /** Whether something of the land stands between the player and the camera. */
   private isHidden(me: Walker) {
-    const d = TO_CAMERA
+    const d = this.stage.toCamera
     return this.stage.isUnderCrown(me.x, me.y + CHEST_H, me.z) || !!this.grid.hit(me.x + d.x * 0.6, me.y + CHEST_H + d.y * 0.6, me.z + d.z * 0.6, d.x, d.y, d.z, 90)
   }
 
