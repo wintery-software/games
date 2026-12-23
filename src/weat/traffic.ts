@@ -8,6 +8,7 @@
 import { CAR_HEALTH, DRIVER_HEALTH, strikeOf, THROUGH_GLASS, TYRES, PANES, unharmed, type Struck } from './carHarm'
 import { crashCost, crashHarm, drive } from './driving'
 import { AXLE, BODIES, CAR_L, CAR_W, DRAG_AT, DRAG_K, inCar, LOADS, ofCar, outOfCar, sizeOf, type CarInfo } from './cars'
+import { ON_CARS, ON_PLAYERS } from './guns'
 import { isInside, type Grid } from './grid'
 import type { Weapon } from './gear'
 import type { Zombie } from './horde'
@@ -851,9 +852,9 @@ export class Traffic {
     if (at.part === 'pane') {
       const isWhole = !(c.harm.glass & (1 << at.at))
       c.harm.glass |= 1 << at.at
-      if (at.isAtDriver) this.hurtDriver(c, damage * (isWhole ? THROUGH_GLASS : 1), by)
+      if (at.isAtDriver) this.hurtDriver(c, damage * (isWhole ? THROUGH_GLASS : 1) * (c.harm.who ? ON_PLAYERS : 1), by)
     }
-    this.wear(c, damage * (at.part === 'tyre' ? TYRE_SHARE : at.part === 'pane' ? PANE_SHARE : 1), spot, by)
+    this.wear(c, damage * ON_CARS * (at.part === 'tyre' ? TYRE_SHARE : at.part === 'pane' ? PANE_SHARE : 1), spot, by)
   }
   /** A weapon swung at whatever car is in its reach, that way: whether one was struck. */
   struckBy(p: { id: string; x: number; y: number; z: number }, facing: number, w: Weapon, k: number) {
