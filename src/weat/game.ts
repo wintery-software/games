@@ -7,7 +7,7 @@
 
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
 import { EFFECT_KINDS, effectOf, give, isLame, restOf, type EffectKind, type Effects, type Spans } from './effectKinds'
-import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearOf, gunAt, HAND_SLOTS, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, TIRED_TIMES, weaponAt, type Pack, type Stack } from './gear'
+import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, TIRED_TIMES, weaponAt, type Pack, type Stack } from './gear'
 import { groundOf } from './fine'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
@@ -629,7 +629,7 @@ export class World {
     this.news.push({ t: 'holds', id: p.id, kind: p.pack[p.hand]?.kind ?? null })
   }
   private takeInHand(p: Here, slot: number) {
-    if (!isSlot(slot) || slot >= HAND_SLOTS) return
+    if (slot !== NO_SLOT && (!isSlot(slot) || slot >= HAND_SLOTS)) return
     p.hand = slot
     this.packNew(p)
   }
@@ -640,8 +640,7 @@ export class World {
     if (this.time - p.swungAt < w.everyS * (isTired ? TIRED_TIMES : 1) * EARLY_K) return
     p.swungAt = this.time
     p.sparedUntil = 0
-    p.facing = facing
-    p.isMoved = true
+    // (Where they face is theirs to tell: a swing goes to one side of it.)
     this.news.push({ t: 'swing', id: p.id, facing: round(facing) })
     if (!p.isTireless) strain(p.stamina, swingCost(w)), this.tellStamina(p)
     if (!this.horde.swing(p, facing, w, isTired ? TIRED_K : 1) || w === FISTS) return

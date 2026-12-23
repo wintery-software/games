@@ -1,15 +1,20 @@
 // Where one is up again after a fall: somewhere by lot, out of doors and not far from where they fell. They can stand
-// there and walk away from it to the streets, and none of the zombies is near, if there is such a place.
+// there and walk away from it to the streets, but are not on one, where the cars stop for no one; and none of the zombies
+// is near, if there is such a place.
 
 import { HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
 import { isMaterial, kindOf } from './kinds'
 import type { Point } from './script'
+import { farOfLane } from './traffic'
 import { floorAt, isBlockedAt } from './walk'
 
 /** No farther than this from where they fell (m). */
 export const RISE_R = 200
 /** Nor so near the land's edge (m). */
 const EDGE = 4
+/** So near the middle of a lane cars may come (m): it is as wide as a car, and they steer round what is on it. And asphalt so near one is still the street. */
+const LANE_R = 5
+const STREET_R = 10
 /** No zombie is so near (m): farther than one sees. */
 const QUIET_R = 25
 /** So many places are looked at, at most; and of so many good ones with zombies near, the one farthest from them is taken. */
@@ -64,8 +69,19 @@ function isWayOut(grid: Grid, roads: readonly (readonly [number, number])[], fro
   return false
 }
 
+/** Whether cars drive there, or at its edge. */
+function isStreet(grid: Grid, { x, y, z }: Point) {
+  const far = farOfLane(x, z)
+  return far < LANE_R || (far < STREET_R && kindOf(grid.get(Math.floor(x), Math.ceil(y) - 1, Math.floor(z))) === 'asphalt')
+}
+
+type Flat = { x: number; z: number }
 /** Where someone who fell at `at` is up again; null: nowhere about can one stand. */
-export function riseNear(grid: Grid, roads: readonly (readonly [number, number])[], zombies: readonly { x: number; z: number }[], at: { x: number; z: number }, rnd: () => number): Point | null {
+export function riseNear(grid: Grid, roads: readonly (readonly [number, number])[], zombies: readonly Flat[], at: Flat, rnd: () => number): Point | null {
+  // (On a street only where there is nothing else.)
+  return drawn(grid, roads, zombies, at, rnd, (p) => !isStreet(grid, p)) ?? drawn(grid, roads, zombies, at, rnd, () => true)
+}
+function drawn(grid: Grid, roads: readonly (readonly [number, number])[], zombies: readonly Flat[], at: Flat, rnd: () => number, isFit: (p: Point) => boolean): Point | null {
   let best: { p: Point; quiet: number } | null = null
   for (let tries = 0, good = 0; tries < TRIES && good < GOOD_MAX; tries++) {
     // (Anywhere in the circle as likely as anywhere else.)
@@ -73,7 +89,7 @@ export function riseNear(grid: Grid, roads: readonly (readonly [number, number])
     const [x, z] = [Math.floor(at.x + Math.cos(way) * far) + 0.5, Math.floor(at.z + Math.sin(way) * far) + 0.5]
     if (Math.hypot(x - at.x, z - at.z) > RISE_R || Math.min(x, z) < EDGE || Math.max(x, z) > SIZE - EDGE) continue
     const y = groundAt(grid, x, z)
-    if (y === null || !isWayOut(grid, roads, { x, y, z })) continue
+    if (y === null || !isFit({ x, y, z }) || !isWayOut(grid, roads, { x, y, z })) continue
     good++
     const quiet = Math.min(...zombies.map((q) => Math.hypot(q.x - x, q.z - z)))
     if (quiet > QUIET_R) return { x, y, z }

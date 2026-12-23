@@ -10,6 +10,7 @@ import { riseNear, RISE_R } from '@/weat/rising'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
+import { farOfLane } from '@/weat/traffic'
 import { PLAYER_H, PLAYER_R } from '@/weat/walk'
 
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
@@ -20,7 +21,7 @@ const isFree = (p: { x: number; y: number; z: number }) => !grid.isBlocked(p.x -
 const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
 
 describe('up again near where one fell', () => {
-  test('wherever that was: not far, by lot, on the open ground and dry', () => {
+  test('wherever that was: not far, by lot, on the open ground and dry, off the streets', () => {
     const rnd = seeded()
     for (let i = 0; i < 80; i++) {
       // (The corners and edges of the land too, and the middle of a building.)
@@ -31,6 +32,7 @@ describe('up again near where one fell', () => {
       expect(isFree(p)).toBe(true)
       expect(p.y).toBe(grid.floorUnder(p.x, p.z, HEIGHT))
       expect(p.y).toBeGreaterThanOrEqual(WATER_Y)
+      expect(farOfLane(p.x, p.z)).toBeGreaterThanOrEqual(5)
     }
     const { birthplace } = land
     const all = Array.from({ length: 40 }, () => riseNear(grid, land.roads, [], birthplace, rnd)!)

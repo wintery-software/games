@@ -5,7 +5,8 @@ import { doorAt, outOf, type Door } from '@/weat/doors'
 import { type Kept, World } from '@/weat/game'
 import { chunkOf, CHUNKS, HEIGHT, ROOMS_X } from '@/weat/grid'
 import type { FromWorld } from '@/weat/net'
-import { entryOf, fixtureNear, FLOOR_Y, isFreeIn, originOf, ROOM_MAX, type RoomPlan } from '@/weat/rooms'
+import { doingsOf } from '@/weat/doings'
+import { entryOf, fixtureNear, FLOOR_Y, isFreeIn, originOf, ROOM_MAX, wayToThing, type RoomPlan } from '@/weat/rooms'
 import { PLACES, planOf, ROOMS } from '@/weat/rooms/all'
 import { SHOP_ROOMS } from '@/weat/rooms/shops'
 import { SHOP_LOOKS } from '@/weat/rooms/shopsModel'
@@ -55,6 +56,21 @@ describe('every room', () => {
       expect(f.x >= 0 && f.z >= 0 && f.x + f.w <= plan.w && f.z + f.d <= plan.d).toBe(true)
       // (And is the nearest there.)
       if (f.does) expect([...cells].some((c) => { const [x, z] = c.split(',').map(Number); const o = originOf(0); return fixtureNear(plan, 0, { x: o.x + x + 0.5, z: o.z + z + 0.5 })?.id === f.id })).toBe(true)
+    }
+  })
+  test.each(Object.entries(ROOMS))('in %s there is a way from the door to all there is something to do with, through nothing that stands there', (_, plan) => {
+    const slot = 2
+    const o = originOf(slot)
+    const door = entryOf(plan, slot)
+    for (const f of plan.fixtures.filter((f) => f.does)) {
+      expect(doingsOf(f, plan).length).toBeGreaterThan(0)
+      const way = wayToThing(plan, slot, door, f)!
+      expect(fixtureNear(plan, slot, way.at(-1)!)?.id).toBe(f.id)
+      let at: { x: number; z: number } = door
+      for (const to of way) {
+        for (let k = 0; k <= 1; k += 0.05) expect(isFreeIn(plan, Math.floor(at.x + (to.x - at.x) * k - o.x), Math.floor(at.z + (to.z - at.z) * k - o.z))).toBe(true)
+        at = to
+      }
     }
   })
   test('at home, what one stands before is what is at hand, whatever is beside one', () => {
