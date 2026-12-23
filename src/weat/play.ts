@@ -627,6 +627,7 @@ export class Play {
     }, solidsOf(land))
     this.scars.clear()
     this.stage.setGrid(this.grid, land, (c) => this.scars.get(c) ?? land.pitsOf?.(c) ?? null)
+    this.stage.setEntrances(this.doors)
     this.later = []
     this.getUp()
     this.alight()
