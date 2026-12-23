@@ -315,8 +315,8 @@ function Game() {
     if (shown.held) notify(isTouched ? '点按跳跃按钮挣脱' : <>按 <Key>空格</Key> 挣脱</>, 4000)
   }, [shown.held])
   useEffect(() => {
-    if (play) Object.assign(play, { isAutoJump: settings.autoJump }, RULES.isBuildable && { hand })
-  }, [play, hand, settings.autoJump])
+    if (play) Object.assign(play, { isAutoJump: settings.autoJump, isHeldToUse: settings.useBy === 'hold' }, RULES.isBuildable && { hand })
+  }, [play, hand, settings.autoJump, settings.useBy])
   useEffect(() => play?.setPicture(settings.isPictureAuto ? null : { sharpness: settings.sharpness, shadows: shadowsOf(settings.shadows) }), [play, settings.isPictureAuto, settings.sharpness, settings.shadows])
   useEffect(() => localStorage.setItem(HOTBAR_KEY, JSON.stringify(slots)), [slots])
   useEffect(() => {

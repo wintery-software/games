@@ -21,6 +21,8 @@ export type Lesson = {
   /** What of the screen is shown over the picture. */
   has: ('bar' | 'bag' | 'stick' | 'jump' | 'attack' | 'map' | 'chat' | 'car')[]
   script: Script
+  /** The same where things are used by holding (the settings, `useBy`), where that is otherwise. */
+  byHolding?: Partial<Pick<Lesson, 'keys' | 'touch' | 'sideways' | 'script'>>
 }
 
 /** Between one round of a lesson and the next (s). */
@@ -71,16 +73,17 @@ const attack: Script = function* (t) {
   yield AGAIN_S
 }
 
-const items: Script = function* (t) {
+const EATEN_S = 2
+const items = (isHeld: boolean): Script => function* (t) {
   t.place([0, 0], [0, -1])
-  t.carry({ 0: thing('bat'), 1: thing('pistol', 1, 10), 2: thing('apple', 3), 3: thing('bandage', 2) })
+  t.carry({ 0: thing('bat'), 1: thing('pistol', 1, (gearOf('pistol') as Gun).holds), 2: thing('apple', 3), 3: thing('bandage', 2) })
   yield 0.8
   for (const slot of [1, 2]) {
     yield* t.press(`${slot + 1}`, `${slot}`, () => t.take(slot))
     yield 0.8
   }
   if (!t.isTouch) yield* t.move(t.middle, 0.5)
-  yield* t.use(() => t.put(2, thing('apple', 2)))
+  yield* t.consume(EATEN_S, isHeld)
   yield 0.8
   // Put away again.
   yield* t.press('3', '2', () => t.take(NO_SLOT))
@@ -108,7 +111,7 @@ const reload: Script = function* (t) {
 
 const pack: Script = function* (t) {
   t.place([0, 0], [0, -1])
-  t.carry({ 0: thing('bat'), 10: thing('fireAxe'), 12: thing('bandage', 4), 15: thing('water', 2) })
+  t.carry({ 0: thing('bat'), 10: thing('fireAxe'), 12: thing('bandage', 4), 15: thing('water', 2), 16: thing('jerky', 3) })
   yield 0.6
   yield* t.press('B', 'bag', () => t.show({ panel: 'pack' }))
   yield 0.5
@@ -131,6 +134,14 @@ const pack: Script = function* (t) {
     yield* t.move('12', 0.5)
     yield 0.2
     yield* t.press(['Ctrl', '3'], '12', () => t.swap(12, 2))
+    // Two picked, and thrown away.
+    yield 0.5
+    yield* t.move('15', 0.5)
+    yield* t.click(() => t.show({ picked: [15] }))
+    yield* t.move('16', 0.3)
+    yield* t.click(() => t.show({ picked: [15, 16] }), ['Ctrl', '左键'])
+    yield 0.4
+    yield* t.press('G', '16', () => (t.put(15, null), t.put(16, null), t.show({ picked: [] })))
   }
   yield AGAIN_S
 }
@@ -282,9 +293,9 @@ export const LESSONS: Lesson[] = [
   { key: 'move', title: '行走', keys: '按 [W] [A] [S] [D] 或 [↑] [←] [↓] [→] 行走\n按住 [Shift] 疾跑', touch: '推动左下角的摇杆行走\n推到边缘疾跑', caps: [['W', ''], ['Shift', 'A', 'S', 'D']], has: ['stick'], script: move },
   { key: 'jump', title: '跳跃', keys: '按 [空格] 跳跃', touch: '点按跳跃按钮', caps: [['空格']], has: ['jump', 'attack'], script: jump },
   { key: 'attack', title: '攻击', keys: '将光标移向目标\n点按 [鼠标左键] 攻击', touch: '点按攻击按钮或目标', caps: [['左键']], has: ['jump', 'attack'], script: attack },
-  { key: 'items', title: '道具', keys: '按 [1] 至 [9] 选取道具\n再按一次收起\n点按 [鼠标左键] 使用', touch: '点按道具栏选取道具\n再点按一次收起\n点按攻击按钮使用', sideways: '点按手中道具展开道具栏并选取\n再选取一次收起\n点按攻击按钮使用', caps: [['1', '2', '3', '左键']], has: ['bar', 'attack'], script: items },
+  { key: 'items', title: '道具', keys: '按 [1] 至 [9] 选取道具\n再按一次收起\n点按 [鼠标左键] 使用', touch: '点按道具栏选取道具\n再点按一次收起\n点按攻击按钮使用', sideways: '点按手中道具展开道具栏并选取\n再选取一次收起\n点按攻击按钮使用', caps: [['1', '2', '3', '左键']], has: ['bar', 'attack'], script: items(false), byHolding: { keys: '按 [1] 至 [9] 选取道具\n再按一次收起\n按住 [鼠标左键] 使用', touch: '点按道具栏选取道具\n再点按一次收起\n按住攻击按钮使用', sideways: '点按手中道具展开道具栏并选取\n再选取一次收起\n按住攻击按钮使用', script: items(true) } },
   { key: 'reload', title: '枪械', keys: '将光标移向目标\n点按 [鼠标左键] 射击\n按 [R] 装填', touch: '点按射击按钮向最近的目标射击\n点按目标可指定射击方向\n点按装填按钮装填', caps: [['左键', 'R']], has: ['bar', 'attack'], script: reload },
-  { key: 'pack', title: '背包', keys: '按 [B] 打开背包\n拖动道具可移动位置\n按 [Ctrl] + [1] 至 [9] 将光标所指道具放入道具栏\n按 [C] 打开人物、按 [J] 打开图鉴', touch: '点按背包按钮打开背包\n拖动道具可移动位置\n在背包中点按“人物”打开人物\n点按书本按钮打开图鉴', sideways: '点按背包按钮打开背包\n拖动道具可移动位置\n在背包中点按“人物”或“图鉴”将其打开', caps: [['B', '左键', 'Ctrl', '3']], has: ['bag'], script: pack },
+  { key: 'pack', title: '背包', keys: '按 [B] 打开背包\n拖动道具可移动位置\n按 [Ctrl] + [1] 至 [9] 将光标所指道具放入道具栏\n按住 [Ctrl] 或 [Shift] 点按可选取多个道具\n按 [F] 使用、按 [G] 丢弃\n按 [C] 打开人物、按 [J] 打开图鉴', touch: '点按背包按钮打开背包\n拖动道具可移动位置\n在背包中点按“人物”打开人物\n点按书本按钮打开图鉴', sideways: '点按背包按钮打开背包\n拖动道具可移动位置\n在背包中点按“人物”或“图鉴”将其打开', caps: [['B', '左键', 'Ctrl', 'Shift', '3', 'F', 'G']], has: ['bag'], script: pack },
   { key: 'indoors', title: '室内', keys: '靠近门或室内物品后按 [F]\n也可用 [鼠标右键] 点按', touch: '点按门或室内物品', caps: [['F']], has: [], script: indoors },
   { key: 'drive', title: '驾驶', keys: '靠近空车后按 [F] 上车，再按一次下车\n按 [W] 前进，按 [S] 减速或倒车\n按 [A] 或 [D] 转向\n按 [空格] 刹车', touch: '靠近空车后点按车身上车\n向行驶方向推动摇杆\n按住刹车按钮刹车\n点按下车按钮下车', caps: [['W', ''], ['F', '空格', 'A', 'S', 'D']], has: ['stick', 'car'], script: driving },
   { key: 'camera', title: '镜头', keys: '滚动 [鼠标滚轮] 缩放\n按住 [Q] 或 [E] 旋转镜头\n按住 [鼠标右键] 拖动旋转镜头\n按住 [鼠标中键] 拖动移动镜头', touch: '双指张开或捏合缩放\n双指转动旋转镜头\n双指同向拖动移动镜头', caps: [['滚轮', 'Q', 'E', '右键', '中键']], has: [], script: camera },
