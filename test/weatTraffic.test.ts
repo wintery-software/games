@@ -11,9 +11,9 @@ import LANES from '@/weat/lanes.json'
 import { Builder, car } from '@/weat/model'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
-import { type Car, CARS_MAX, type Lane, ramHarm } from '@/weat/traffic'
+import { type Car, CARS_MAX, dotsOf, type Lane, ramHarm, streetAt } from '@/weat/traffic'
 import { freeNear, isBlockedAt, PLAYER_R, walk } from '@/weat/walk'
-import { wholeLand } from './weatWholeLand'
+import { isInFirstPart, wholeLand } from './weatWholeLand'
 
 const lanes: readonly Lane[] = LANES
 const land = await wholeLand()
@@ -42,7 +42,7 @@ function run(w: World, s: number, each?: () => void) {
 /** The longest straight lane, driven fast: where it is so far along, and `side` to the right of it. */
 const long = lanes
   .map((l, i) => ({ i, l, far: Math.hypot(l.at.at(-2)! - l.at[0], l.at.at(-1)! - l.at[1]), way: lengthOf(l) }))
-  .filter(({ far, way, l }) => !l.isTurn && far > way * 0.9998)
+  .filter(({ far, way, l }) => !l.isTurn && far > way * 0.9998 && isInFirstPart(l))
   .sort((a, b) => b.far - a.far)[0]
 function lengthOf({ at }: Lane) {
   let far = 0
@@ -69,8 +69,9 @@ describe('the lanes', () => {
     const grid = new Grid(land.chunk)
     const steps: string[] = []
     const blocked = new Set<number>()
+    const dots = lanes.map(dotsOf)
     lanes.forEach(({ at }, lane) => {
-      let y = grid.floorUnder(at[0], at[1], HEIGHT)
+      let y = streetAt(grid, lanes, dots, lane, 0)
       for (let i = 2; i < at.length; i += 2) {
         const [x0, z0, x1, z1] = at.slice(i - 2, i + 2)
         const far = Math.hypot(x1 - x0, z1 - z0)

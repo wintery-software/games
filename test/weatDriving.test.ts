@@ -13,7 +13,7 @@ import LANES from '@/weat/lanes.json'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import type { Car, Lane } from '@/weat/traffic'
-import { wholeLand } from './weatWholeLand'
+import { isInFirstPart, wholeLand } from './weatWholeLand'
 
 const lanes: readonly Lane[] = LANES
 const land = await wholeLand()
@@ -24,7 +24,7 @@ beforeAll(async () => {
 })
 const long = lanes
   .map((l, i) => ({ i, l, far: Math.hypot(l.at.at(-2)! - l.at[0], l.at.at(-1)! - l.at[1]) }))
-  .filter(({ l }) => !l.isTurn && l.at.length === 4)
+  .filter(({ l }) => !l.isTurn && l.at.length === 4 && isInFirstPart(l))
   .sort((a, b) => b.far - a.far)[0]
 const GAS: Wheel = { gas: 1, steer: 0, isBraking: false }
 const REST: Wheel = { gas: 0, steer: 0, isBraking: false }

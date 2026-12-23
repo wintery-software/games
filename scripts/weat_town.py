@@ -16,6 +16,7 @@ from shapely.ops import unary_union
 
 from weat_fine import SIZE, coverage, polygons
 from weat_block import ladder, rough, run, strip
+from weat_part import PAD, PART
 
 # The photograph and the roofs' heights are kept so many to a metre.
 K = 2
@@ -369,6 +370,20 @@ def beside(a, b, d):
     l = math.dist(a, b)
     return Point((a[0] + b[0]) / 2 - (b[1] - a[1]) / l * d, (a[1] + b[1]) / 2 + (b[0] - a[0]) / l * d)
 
+# The ways in of shops with a room behind them (src/weat/rooms/shops.ts), where a wall is by rule: the middle of each, and its width.
+WAYS_IN = [(-2197.7, -734, 3.3)]
+
+def told_in(a, b, code):
+    """What the foot of a wall is, from left to right, if one of WAYS_IN is in it."""
+    l = math.dist(a, b)
+    ux, uz = (b[0] - a[0]) / l, (b[1] - a[1]) / l
+    for x, z, w in WAYS_IN:
+        x, z = x - PART[0] + PAD - a[0], z - PART[1] + PAD - a[1]
+        at = x * ux + z * uz - w / 2
+        if abs(z * ux - x * uz) > 0.5 or at < 2.4 or at + w > l - 2.4: continue
+        return [(at - 2.4, code), (2.4, 'r'), (w, 'D'), (2.4, 'r'), (l - at - w - 2.4, code)]
+    return None
+
 def facades(p, kind, high, storeys, tones, about, rng):
     """What each side of a building is, by its kind and what lies before it: strips (weat_block.strip)."""
     wall, foot, trim = tones
@@ -424,6 +439,7 @@ def facades(p, kind, high, storeys, tones, about, rng):
                     elif kind == 'hangar' and j % 4 == 1: feet += [(w * 0.2, '-'), (w * 0.6, 'd'), (w * 0.2, '-')]
                     else: feet += [(w, code)]
                 else: feet += [(w, code)]
+            feet = told_in(a, b, code) or feet
             if two: r = run(l, upper, wall, base=(upper, foot), low=1, foot=feet, trim=trim, awning=False)
             else: r = None
             out.append((strip(a, b, [r] if r else [run(q, c, wall if c in '-p' else wall, trim=trim) for q, c in feet]), None))
@@ -895,6 +911,10 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
     for x, z, y in np.argwhere(np.isin(cells & 63, (12, 13)) & (cells >> 11 == 0) & free[..., None]):
         v = int(cells[x, z, y])
         if y >= level[x, z] and (v >> 6 & 7) < 2: cells[x, z, y] = tones.cells['road' if (v & 63) == 12 else 'wall'] | (v & 7 << 6)
+    for x0, z0, x1, z1, y in meta.pop('bridgeWalls', []):
+        x, z = (x0 + x1) / 2, (z0 + z1) / 2
+        under = math.ceil(y) - 1
+        if cells[math.floor(x), math.floor(z), under]: fine.box(x, z, y, math.dist((x0, z0), (x1, z1)) + 0.06, 0.3, 1.0, 'wall', math.atan2(z1 - z0, x1 - x0), (math.floor(x), under, math.floor(z)))
     # (What stands in the air stands on what is under it now, or is gone.)
     for x, z in np.argwhere(built):
         c = cells[x, z]

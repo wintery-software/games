@@ -238,7 +238,7 @@ const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
 export const ramHarm = (v: number) => (v < HURT_V ? 0 : 0.3 * v * v + 3)
 
 /** A lane's places, evenly. */
-function dotsOf({ at, v }: Lane) {
+export function dotsOf({ at, v }: Lane) {
   const dots: Omit<Dot, 'at'>[] = [{ x: at[0], z: at[1], v }]
   for (let i = 2; i < at.length; i += 2) {
     const [x0, z0, x1, z1] = [at[i - 2], at[i - 1], at[i], at[i + 1]]
@@ -274,6 +274,30 @@ export function farOfLane(x: number, z: number, lanes: readonly Lane[] = LANES) 
       least = Math.min(least, (ax + dx * k - x) ** 2 + (az + dz * k - z) ** 2)
     }
   return Math.sqrt(least)
+}
+
+/** So many places on from it at most (DOT apart) one looks for where nothing is over a lane. */
+const OPEN_MOST = 160
+/** How high the street is at the i-th place of a lane, not on a bridge over it: told along the lane, from where nothing is over it. */
+export function streetAt(grid: Grid, lanes: readonly Lane[], dots: readonly { x: number; z: number }[][], lane: number, i: number) {
+  const isOpen = ({ x, z }: { x: number; z: number }) => {
+    const [cx, cz] = [Math.floor(x), Math.floor(z)]
+    const top = Math.ceil(grid.floorUnder(x, z, HEIGHT)) - 1
+    let y = top
+    while (y > 0 && y > top - 6 && grid.get(cx, y, cz)) y--
+    // (Solid for some way down: the ground, and no bridge.)
+    return y === 0 || y === top - 6
+  }
+  const follow = (way: readonly { x: number; z: number }[]) => {
+    const open = way.findIndex(isOpen)
+    if (open < 0) return null
+    let y = grid.floorUnder(way[open].x, way[open].z, HEIGHT)
+    for (let k = open - 1; k >= 0; k--) y = grid.floorUnder(way[k].x, way[k].z, y + 1.1)
+    return y
+  }
+  const on = dots[lane].slice(i)
+  for (let at = lane; on.length < OPEN_MOST && lanes[at].to.length; ) on.push(...dots[(at = lanes[at].to[0])])
+  return follow(on) ?? follow(dots[lane].slice(0, i + 1).reverse()) ?? grid.floorUnder(dots[lane][i].x, dots[lane][i].z, HEIGHT)
 }
 
 export class Traffic {
@@ -354,10 +378,11 @@ export class Traffic {
   /** Nothing stands on a lane about the i-th of its places, and for a way on. */
   private isClear(lane: number, i: number) {
     const grid = this.host.grid()
-    let was: number | null = null
-    return this.dots[lane].slice(Math.max(0, i - 3), i + CLEAR_AHEAD).every(({ x, z }) => {
-      const floor = grid.floorUnder(x, z, HEIGHT)
-      const isStep = was !== null && Math.abs(floor - was) > KERB
+    const from = Math.max(0, i - 3)
+    let was = streetAt(grid, this.lanes, this.dots, lane, from)
+    return this.dots[lane].slice(from, i + CLEAR_AHEAD).every(({ x, z }) => {
+      const floor = grid.floorUnder(x, z, was + 1.1)
+      const isStep = Math.abs(floor - was) > KERB
       was = floor
       return !isStep && !grid.isBlocked(x - CAR_W / 2, floor + KERB, z - CAR_W / 2, x + CAR_W / 2, floor + 1.4, z + CAR_W / 2)
     })
@@ -367,7 +392,7 @@ export class Traffic {
     const { rnd } = this.host
     const way = this.dots[lane].slice(i).map((d, k) => ({ ...d, at: k * DOT }))
     const { x, z, v } = way[0]
-    const c: Car = { id: this.ids++, look: Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: this.host.grid().floorUnder(x, z, HEIGHT), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: this.temper(), mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: unharmed(), driverHealth: DRIVER_HEALTH, flatAt: 0, litBy: null, fright: null, scares: 0, fuel: FUEL[0] + (FUEL[1] - FUEL[0]) * rnd(), trunk: {}, budget: 0, toldAt: 0, struckAt: -Infinity }
+    const c: Car = { id: this.ids++, look: Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: streetAt(this.host.grid(), this.lanes, this.dots, lane, i), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, temper: this.temper(), mindedAt: -Infinity, honksLeft: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map(), under: null, haltUntil: 0, harm: unharmed(), driverHealth: DRIVER_HEALTH, flatAt: 0, litBy: null, fright: null, scares: 0, fuel: FUEL[0] + (FUEL[1] - FUEL[0]) * rnd(), trunk: {}, budget: 0, toldAt: 0, struckAt: -Infinity }
     this.measure(c.way, 0)
     this.goOn(c)
     this.place(c)

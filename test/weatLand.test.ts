@@ -56,8 +56,8 @@ test('is whole, and all of it is reached on foot', () => {
   expect(land.roads.length).toBeGreaterThan(300)
   expect(land.roads.filter(([x, z]) => !columns.has(columnOf(x, z)))).toEqual([])
   expect(columns.size / LAND_PARTS.length / PART_SIZE ** 2).toBeGreaterThan(0.95)
-  // (Floors over floors: the insides, up to the roofs.)
-  expect(seen.size / columns.size).toBeGreaterThan(1.2)
+  // (Floors over floors: the insides, up to the roofs; the airfield has none.)
+  expect(seen.size / columns.size).toBeGreaterThan(1.05)
 }, 240_000)
 
 test('has a way under the railway, walked by its stairs and by its ramps, with no jump or climb', () => {

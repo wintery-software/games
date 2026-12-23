@@ -231,6 +231,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
       const squares = new Set(Array.from({ length: n + 1 }, (_, k) => [way.ax + ((way.bx - way.ax) * k) / n, way.az + ((way.bz - way.az) * k) / n] as const).filter((p) => isLand(...p)).map((p) => chunkOf(...p)))
       for (const c of squares) ways.set(c, [...(ways.get(c) ?? []), way])
     }
+  const signalsIn = new Set(SIGNALS.map((s) => chunkOf(s.x, s.z)))
   const waysNear = (x: number, z: number, r: number) => {
     const near = new Set<Way>()
     for (const c of squaresIn(x - r, z - r, x + r, z + r)) for (const w of ways.get(c) ?? []) if (farFromLine(x, z, w) < r) near.add(w)
@@ -721,7 +722,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     id: `${land.id}+${RUIN}`,
     chunk: (c) => withCars(c, land.chunk(c)),
     // (A lamp or a traffic light may stand by any street.)
-    topOf: (c) => Math.max(land.topOf(c), ways.has(c) ? Math.min(land.topOf(c) + LAMP_H, LAMPS_TOP) : 0),
+    topOf: (c) => Math.max(land.topOf(c), ways.has(c) || signalsIn.has(c) ? Math.min(land.topOf(c) + LAMP_H, LAMPS_TOP) : 0),
     fineOf: (c) => {
       const fine = land.fineOf(c)
       if (!fine) return fine

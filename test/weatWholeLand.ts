@@ -11,3 +11,6 @@ export async function wholeLand() {
   await land.parts!.round(LAND_PARTS.map(([x, z]) => ({ x: x + PART_SIZE / 2, z: z + PART_SIZE / 2 })))
   return land
 }
+
+/** A lane that lies wholly in the first part, along the city's own streets: the freeways are in the others. */
+export const isInFirstPart = ({ at }: { at: readonly number[] }) => at.every((v) => v >= 0 && v <= PART_SIZE)

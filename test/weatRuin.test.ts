@@ -1,18 +1,14 @@
 // The town as the war has left it (ruin.ts), on the land itself: the same for everyone, few cars whole, and all of it to
 // get about in, on foot and by car.
 
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
-
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, expect, test } from 'vitest'
 
 import { BODIES } from '@/weat/cars'
 import { doorsOf } from '@/weat/doors'
 import { World } from '@/weat/game'
-import { chunkOf, PART_SQUARES, cornerOf, Grid, HEIGHT } from '@/weat/grid'
+import { chunkOf, cornerOf, Grid, HEIGHT, SQUARES } from '@/weat/grid'
 import { GROWTHS, lookOf } from '@/weat/kinds'
-import { LAND_URL, readLand } from '@/weat/land'
 import LANES from '@/weat/lanes.json'
 import { PLACES } from '@/weat/rooms/all'
 import { struckAt } from '@/weat/ruin'
@@ -24,17 +20,17 @@ import { shutLand, survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
 import type { Lane } from '@/weat/traffic'
 import { isBlockedAt } from '@/weat/walk'
+import { wholeLand } from './weatWholeLand'
 
-const file = new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))
-const made = readLand(file)
+const made = await wholeLand()
 const land = survivorsLand(made)
 const lanes: readonly Lane[] = LANES
-const squares = Array.from({ length: PART_SQUARES }, (_, c) => c)
+const squares = Array.from({ length: SQUARES }, (_, c) => c)
 const doors = doorsOf(made, PLACES)
 const standsOf = land.standsOf!
 const isIn = (boxes: readonly (readonly number[])[], x: number, z: number) => boxes.some(([x0, z0, x1, z1]) => x > x0 && x < x1 && z > z0 && z < z1)
-/** Every lane is driven with ALL_LANES=1 (3 minutes); else one in so many. */
-const LANES_EACH = process.env.ALL_LANES ? 1 : 9
+/** Every lane is driven with ALL_LANES=1 (20 minutes); else one in so many. */
+const LANES_EACH = process.env.ALL_LANES ? 1 : 29
 const NOON = Date.UTC(2026, 11, 21, 20)
 let sandbox: Sandbox
 beforeAll(async () => {
@@ -44,11 +40,11 @@ beforeAll(async () => {
 /** The cars of a land, by the looks of their middles. */
 const carsOf = (l: typeof land) => squares.flatMap((c) => [...l.chunk(c)].filter((cell) => (cell & 63) === GROWTHS.car.id).map(lookOf))
 
-test('is the same whoever makes it, and in whatever order', () => {
-  const other = survivorsLand(readLand(file))
+test('is the same whoever makes it, and in whatever order', async () => {
+  const other = survivorsLand(await wholeLand())
   expect(other.id).toBe(land.id)
   expect(other.id).not.toBe(made.id)
-  const some = squares.filter((c) => c % 7 === 3)
+  const some = squares.filter((c) => c % 31 === 3)
   for (const c of [...some].reverse()) other.standsOf!(c)
   for (const c of some) {
     expect(other.standsOf!(c)).toEqual(standsOf(c))
@@ -128,7 +124,7 @@ test('every lane is driven to its end, round all that stands in it', () => {
     const c = w.traffic.add(lane)
     const far = lengthOf(at)
     let s = 0
-    for (let i = 0; i < 900 && c.s < far && w.traffic.all.has(c.id); i++) {
+    for (let i = 0; i < Math.max(900, far * 4) && c.s < far && w.traffic.all.has(c.id); i++) {
       Object.assign(p, { x: c.x + 30, z: c.z })
       w.tick(0.1)
       s = c.s

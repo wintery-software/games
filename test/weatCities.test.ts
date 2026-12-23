@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import { cityOf } from '@/weat/cities'
 import { toWorld } from '@/weat/geo'
-import { SIZE } from '@/weat/grid'
+import { PART_SIZE } from '@/weat/grid'
 
 const at = (lat: number, lon: number) => {
   const { x, z } = toWorld({ lat, lon })
@@ -9,7 +9,7 @@ const at = (lat: number, lon: number) => {
 }
 
 test('a place is in the city it is really in, on the land and off it', () => {
-  expect(cityOf(SIZE / 2, SIZE / 2)).toBe('圣克拉拉')
+  expect(cityOf(PART_SIZE / 2, PART_SIZE / 2)).toBe('圣克拉拉')
   // The city halls, and the airport.
   expect(at(37.3541, -121.9552)).toBe('圣克拉拉')
   expect(at(37.3377, -121.8863)).toBe('圣何塞')

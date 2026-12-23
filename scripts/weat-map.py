@@ -340,9 +340,24 @@ def make(folder):
             at = tuple(slice(max(0, s.start - 1), s.stop + 1) for s in at)
             patch = parts[at] == i
             rim = nd.binary_dilation(patch) & ~patch
-            if rim.any(): level[at][patch] = np.median(level[at][rim] * 2).round() / 2
+            r = level[at][rim]
+            # (One of the steps of a ramp has lower ground on one side of it and higher on the other.)
+            if rim.any() and not ((r < h).mean() > 0.12 and (r > h).mean() > 0.12): level[at][patch] = np.median(level[at][rim] * 2).round() / 2
     # (The deepest of the ways under the rails lie lower than there are cells.)
     level = np.maximum(level, 1)
+    # (Beside a part made before this one, its ground goes on from that one's: WEAT_EAST is the folder of the part to the east.)
+    if os.environ.get('WEAT_EAST'):
+        with open(f"{os.environ['WEAT_EAST']}/land.pickle", 'rb') as f: east = pickle.load(f)[3]
+        edge = SIZE - PAD
+        by = np.zeros(SIZE)
+        by[PAD:edge] = east[0] - level[edge - 1, PAD:edge]
+        for i in range(24): level[edge - 1 - i] = np.round((level[edge - 1 - i] + by * (1 - i / 24)) * 2) / 2
+    # (A street has no step of a whole cell in it, which no car gets up: only of half a one.)
+    if not IS_FIRST:
+        for _ in range(12):
+            for axis, by in ((0, 1), (0, -1), (1, 1), (1, -1)):
+                up = level - np.roll(level, by, axis)
+                level[street & np.roll(street, by, axis) & (up > 0.5) & (up <= 1.5)] -= 0.5
     platforms = []
     for t, g, _ in areas:
         if t.get('railway') == 'platform':
@@ -439,39 +454,61 @@ def make(folder):
     cells[xs[q], zs[q], full[q]] = cover[q] | SLAB
 
     # ── The bridge ──
-    decks = [(t, g) for t, g, _ in roads if is_up(t)]
+    # (Each is told by its layer: where one goes over another, the lower is as high under it as it is beside it.)
+    of_layer = lambda t: int(t['layer']) if t.get('layer', '').isdigit() else 1
+    railways = [(t, g) for t, g in rails if t.get('bridge')]
+    decks = [(of_layer(t), g.buffer(width_of(t) / 2 + 0.6, cap_style='flat'), g) for t, g, _ in roads if is_up(t)]
+    decks += [(of_layer(t), g.buffer(1.5, cap_style='flat'), g) for t, g, _ in ways if t.get('highway') == 'footway' and is_up(t)]
+    decks += [(of_layer(t), g.buffer(2.9, cap_style='flat'), g) for t, g in railways]
+    def cells_of(shapes):
+        m = np.zeros((SIZE, SIZE), bool)
+        for g in shapes:
+            r = raster(g)
+            if r: m[r[0]] |= r[1]
+        return m
+    railway = cells_of([g.buffer(2.9, cap_style='flat') for _, g in railways])
+    masks = {}
+    for l in sorted({l for l, _, _ in decks}):
+        # (Two halves of a street side by side are on one bridge.)
+        masks[l] = cells_of([unary_union([b for k, b, _ in decks if k == l]).buffer(1.3, join_style='mitre').buffer(-1.3, join_style='mitre')])
     deck = np.zeros((SIZE, SIZE), bool)
-    for t, g in decks:
-        r = raster(g.buffer(width_of(t) / 2 + 0.6, cap_style='flat'))
-        if r: deck[r[0]] |= r[1]
-    for t, g, _ in ways:
-        if t.get('highway') == 'footway' and is_up(t):
-            r = raster(g.buffer(1.5, cap_style='flat'))
-            if r: deck[r[0]] |= r[1]
-    # (The railway's own bridges, of concrete.)
-    railway = np.zeros_like(deck)
-    for t, g in rails:
-        r = t.get('bridge') and raster(g.buffer(2.9, cap_style='flat'))
-        if r: railway[r[0]] |= r[1]
-    deck |= railway
-    dz = nd.gaussian_filter(filled(np.where(np.isfinite(deck_z), deck_z, np.where(deck, np.nan, np.nan))), 1.5)
-    measured = nd.binary_dilation(np.isfinite(deck_z), iterations=3)
-    deck &= measured
-    deck_level = np.round(dz * 2) / 2
-    rim = deck & ~nd.binary_erosion(deck, np.ones((3, 3)))
-    beside = nd.binary_dilation(~deck & (level > deck_level - 1.2), np.ones((3, 3)))
-    for x, z in zip(*np.nonzero(deck)):
-        d = deck_level[x, z]
-        if d - level[x, z] < 0.6: continue
-        f = int(d)
-        top = WALL if railway[x, z] else ROAD
-        cells[x, z, f - 1] = top
-        if d - f >= 0.5: cells[x, z, f] = top | SLAB
-        if f - 2 > level[x, z]: cells[x, z, f - 2] = WALL
-        if rim[x, z] and not beside[x, z]: cells[x, z, int(np.ceil(d))] = WALL
-        # Its piers.
-        if (x * 0.5 + z * 0.87) % 26 < 1.6 and nd_inner(deck, x, z) and not street[x, z] and cover[x, z] != BALLAST: cells[x, z, int(np.ceil(level[x, z])):f - 2] = WALL
-    walk_top = np.where(deck & (deck_level - level >= 0.6), deck_level, level)
+    walk_tops = {0: level}
+    walk_top = level
+    # The walls along their edges, in pieces a metre long: from where to where, and how high the bridge is there.
+    bridge_walls = []
+    for l, mask in masks.items():
+        over = nd.binary_dilation(np.logical_or.reduce([masks[k] for k in masks if k > l] or [np.zeros_like(mask)]), iterations=2)
+        seen = np.where(mask & ~over, deck_z, np.nan)
+        dz = nd.gaussian_filter(filled(seen), 1.5)
+        mask &= nd.binary_dilation(np.isfinite(seen), iterations=3) | over
+        high = np.round(dz * 2) / 2
+        is_up_there = mask & (high - level >= 0.6)
+        for x, z in zip(*np.nonzero(is_up_there)):
+            d = high[x, z]
+            f = int(d)
+            top = WALL if railway[x, z] else ROAD
+            cells[x, z, f - 1] = top
+            if d - f >= 0.5: cells[x, z, f] = top | SLAB
+            if f - 2 > level[x, z]: cells[x, z, f - 2] = WALL
+            # Its piers.
+            if (x * 0.5 + z * 0.87) % 26 < 1.6 and nd_inner(mask, x, z) and not street[x, z] and cover[x, z] != BALLAST and not cells[x, z, int(np.ceil(level[x, z])):f - 2].any(): cells[x, z, int(np.ceil(level[x, z])):f - 2] = WALL
+        walk_tops[l] = np.where(is_up_there, high, level)
+        walk_top = np.where(is_up_there, high, walk_top)
+        deck |= mask
+        ends = unary_union([LineString([g.interpolate(d - 0.4 if d else 0), g.interpolate(d if d else 0.4)]).buffer(b.area / g.length / 2 - 0.5, cap_style='flat') for k, b, g in decks if k == l and g.length > 1 for d in (0, g.length)])
+        shape = unary_union([b for k, b, _ in decks if k == l]).buffer(1.3, join_style='mitre').buffer(-1.6, join_style='mitre')
+        for p in getattr(shape, 'geoms', [shape]):
+            for ring in (p.exterior, *p.interiors) if p.geom_type == 'Polygon' else ():
+                ring = LineString(ring.coords)
+                n = max(1, round(ring.length))
+                for i in range(n):
+                    a, b = ring.interpolate(i / n, True), ring.interpolate((i + 1) / n, True)
+                    mx, mz = (a.x + b.x) / 2, (a.y + b.y) / 2
+                    x, z = math.floor(mx), math.floor(mz)
+                    if not (1 < x < SIZE - 2 and 1 < z < SIZE - 2) or not is_up_there[x, z] or ends.buffer(0.3).contains(Point(mx, mz)): continue
+                    # (None where one steps off it onto ground as high.)
+                    if (~mask[x - 1:x + 2, z - 1:z + 2] & (level[x - 1:x + 2, z - 1:z + 2] > high[x, z] - 1.2)).any(): continue
+                    bridge_walls.append((a.x, a.y, b.x, b.y, float(high[x, z])))
 
     # ── The lines on the ground ──
     crossing = [(t, g) for t, g, _ in ways if t.get('footway') == 'crossing']
@@ -498,9 +535,9 @@ def make(folder):
             mx, mz = x0 + (x1 - x0) * (c0 + c1) / 2, z0 + (z1 - z0) * (c0 + c1) / 2
             X, Z = math.floor(mx), math.floor(mz)
             if not (0 <= X < SIZE and 0 <= Z < SIZE) or built[X, Z]: continue
-            if kind not in ('rail', 'sleeper') and cover[X, Z] in GREENS and tops is walk_top and not deck[X, Z]: continue
+            if kind not in ('rail', 'sleeper') and cover[X, Z] in GREENS and tops[X, Z] == level[X, Z]: continue
             lines.append((X, Z, x0 + (x1 - x0) * c0, z0 + (z1 - z0) * c0, x0 + (x1 - x0) * c1, z0 + (z1 - z0) * c1, tops[X, Z], w, KIND[kind]))
-    def along(g, w, kind, dash=None, off=None):
+    def along(g, w, kind, dash=None, off=None, tops=walk_top):
         g = g.difference(off) if off is not None else g
         for p in getattr(g, 'geoms', [g]):
             if p.is_empty or p.geom_type != 'LineString': continue
@@ -509,11 +546,11 @@ def make(folder):
                 d = 0
                 while d < p.length:
                     a, b = p.interpolate(d), p.interpolate(min(p.length, d + on))
-                    line((a.x, a.y), (b.x, b.y), w, kind)
+                    line((a.x, a.y), (b.x, b.y), w, kind, tops)
                     d += on + gap
             else:
                 c = list(p.coords)
-                for a, b in zip(c, c[1:]): line(a, b, w, kind)
+                for a, b in zip(c, c[1:]): line(a, b, w, kind, tops)
     def beside_of(g, d):
         o = g.parallel_offset(abs(d), 'right' if d > 0 else 'left', join_style=2) if abs(d) > 0.01 else g
         return o
@@ -524,16 +561,17 @@ def make(folder):
         one = t.get('oneway') == 'yes'
         n_ = lanes or (1 if one else 2)
         w = WIDE[k]
+        tops = walk_tops[of_layer(t) if is_up(t) else 0]
         if n_ < 2 and k == 'residential': continue
         middle = None if one else (n_ // 2 if not t.get('lanes:forward') else n_ - int(t['lanes:forward']))
         for j in range(1, n_):
             d = (j - n_ / 2) * w
             if middle is not None and j == middle:
-                for e in (-0.14, 0.14): along(beside_of(g, d + e), 0.12, 'yellow', None, keep_off)
-            elif middle is not None and n_ % 2 and j == middle + 1: along(beside_of(g, d), 0.12, 'yellow', None, keep_off)
-            else: along(beside_of(g, d), 0.12, 'white', (3, 6), keep_off)
+                for e in (-0.14, 0.14): along(beside_of(g, d + e), 0.12, 'yellow', None, keep_off, tops)
+            elif middle is not None and n_ % 2 and j == middle + 1: along(beside_of(g, d), 0.12, 'yellow', None, keep_off, tops)
+            else: along(beside_of(g, d), 0.12, 'white', (3, 6), keep_off, tops)
         if k in BIG and n_ > 1:
-            for sgn in (-1, 1): along(beside_of(g, sgn * (n_ / 2 * w - 0.1)), 0.12, 'white' if not one or sgn > 0 else 'yellow', None, keep_off)
+            for sgn in (-1, 1): along(beside_of(g, sgn * (n_ / 2 * w - 0.1)), 0.12, 'white' if not one or sgn > 0 else 'yellow', None, keep_off, tops)
     for t, g in crossing:
         k = t.get('crossing:markings', 'lines')
         if k in ('no', 'surface'): continue
@@ -552,8 +590,9 @@ def make(folder):
                     c = p.interpolate(d)
                     line((c.x - ux * 1.5, c.y - uz * 1.5), (c.x + ux * 1.5, c.y + uz * 1.5), 0.55, 'white')
                     d += 1.2
-    for _, g in rails:
-        for d in (-0.72, 0.72): along(beside_of(g, d), 0.09, 'rail')
+    for t, g in rails:
+        tops = walk_tops[of_layer(t) if t.get('bridge') else 0]
+        for d in (-0.72, 0.72): along(beside_of(g, d), 0.09, 'rail', tops=tops)
         d = 0.4
         while d < g.length:
             a, b = g.interpolate(d), g.interpolate(min(g.length, d + 0.2))
@@ -561,7 +600,7 @@ def make(folder):
             l = math.hypot(ux, uz)
             if l > 0.01:
                 ux, uz = -uz / l, ux / l
-                line((a.x - ux * 1.25, a.y - uz * 1.25), (a.x + ux * 1.25, a.y + uz * 1.25), 0.24, 'sleeper')
+                line((a.x - ux * 1.25, a.y - uz * 1.25), (a.x + ux * 1.25, a.y + uz * 1.25), 0.24, 'sleeper', tops)
             d += 0.9
 
     # ── Cars, parked ──
@@ -809,6 +848,7 @@ def make(folder):
             ways_in.append([int(x), int(z)])
     print('ways in', len(ways_in), 'lines', len(lines))
     meta['roads'] = ways_in
+    meta['bridgeWalls'] = bridge_walls
     with open(f'{folder}/land.pickle', 'wb') as f: pickle.dump((cells, lines, meta, level), f)
     block(folder)
 

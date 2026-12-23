@@ -3,7 +3,7 @@
 import { expect, test } from 'vitest'
 
 import { altitudeOf, turned } from '@/weat/geo'
-import { CHUNK, CHUNK_CELLS, cornerOf, inChunk } from '@/weat/grid'
+import { CHUNK, CHUNK_CELLS, cornerOf, inChunk, LAND_PARTS, PART_SIZE, PART_SQUARES } from '@/weat/grid'
 import { cellOf, GRASS } from '@/weat/kinds'
 import { landmarksOf } from '@/weat/landmarks'
 import { HOMES } from '@/weat/rooms/home'
@@ -24,8 +24,9 @@ function meadow(more: [x: number, y: number, z: number, cell: number][] = []) {
       return cells
     },
     () => [],
-    (pixels, x0, z0) => {
-      for (let i = 0; i < CHUNK * CHUNK; i++) drawn.set([x0 + (i % CHUNK), z0 + Math.floor(i / CHUNK)].join(), [...pixels.slice(i * 4, i * 4 + 3)])
+    (pixels, part, x0, z0) => {
+      const [x, z] = LAND_PARTS[part]
+      for (let i = 0; i < CHUNK * CHUNK; i++) drawn.set([x + x0 + (i % CHUNK), z + z0 + Math.floor(i / CHUNK)].join(), [...pixels.slice(i * 4, i * 4 + 3)])
     },
   )
   map.touchAll(40, 40)
@@ -35,8 +36,8 @@ function meadow(more: [x: number, y: number, z: number, cell: number][] = []) {
 
 test('all of the area is drawn, each square once', () => {
   const { map, drawn } = meadow()
-  expect(drawn.size).toBe(1024 ** 2)
-  expect(map.version).toBe(4096)
+  expect(drawn.size).toBe(LAND_PARTS.length * PART_SIZE ** 2)
+  expect(map.version).toBe(LAND_PARTS.length * PART_SQUARES)
 })
 
 test('what is built is on it once it is told of, and what is high has an edge', () => {

@@ -18,6 +18,8 @@ const made = await wholeLand()
 const land = survivorsLand(made)
 /** Under a canopy, a bridge or the edge of a roof one may still go: no more of it from one place in the open than this (cells). */
 const CANOPY_MOST = 400
+/** Under the long bridge of De La Cruz Boulevard there is more of it (x0, z0, x1, z1). */
+const UNDER_BRIDGE = [-100, 740, 0, 980] as const
 
 test('no one gets into a building on the land itself, and every door with a room behind it is come to', () => {
   const grid = new Grid(land.chunk, solidsOf(land))
@@ -48,7 +50,8 @@ test('no one gets into a building on the land itself, and every door with a room
   }
   const under = new Map<number, number>()
   for (const [at, open] of seen) if (at !== open) under.set(open, (under.get(open) ?? 0) + 1)
-  expect([...under].filter(([, n]) => n > CANOPY_MOST).map(([at, n]) => [...placeOf(at), n])).toEqual([])
+  const isUnderBridge = ([x, , z]: readonly number[]) => x > UNDER_BRIDGE[0] && z > UNDER_BRIDGE[1] && x < UNDER_BRIDGE[2] && z < UNDER_BRIDGE[3]
+  expect([...under].filter(([at, n]) => n > CANOPY_MOST && !isUnderBridge(placeOf(at))).map(([at, n]) => [...placeOf(at), n])).toEqual([])
 
   const isThere = (p: { x: number; y: number; z: number }) => [0, 0.5, -0.5, 1, -1].some((d) => seen.has(keyOf(Math.floor(p.x), p.y + d, Math.floor(p.z))))
   for (const place of PLACES.filter((p) => !p.isShut)) expect([place.id, doorsOf(land, [place]).some((d) => ((out) => out && isThere(out))(outOf(grid, d)))]).toEqual([place.id, true])

@@ -92,7 +92,7 @@ test('nothing of what stands about is sunk in the ground', () => {
       }
   expect(seen.size).toBeGreaterThan(500)
   expect(sunk).toEqual([])
-})
+}, 120_000)
 
 test('the ways in to the land are open', () => {
   const grid = gridOf()

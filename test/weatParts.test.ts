@@ -64,7 +64,7 @@ test('an earlier make of the land, of one part, is read with nothing where it ha
 })
 
 test("the gun shop is where it stands: by the freeway, two kilometres and more from the first part's middle", () => {
-  const [{ x, z }] = PLACES.find((p) => p.id === 'reeds')!.doors
+  const [{ x, z }] = PLACES.find((p) => p.id === 'reeds')!.doors!
   expect(isLand(x, z)).toBe(true)
   expect(Math.hypot(x - middleOf(0).x, z - middleOf(0).z)).toBeGreaterThan(2500)
 })
