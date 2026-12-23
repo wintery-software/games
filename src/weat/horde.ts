@@ -3,8 +3,9 @@
 
 import type { EffectKind } from './effectKinds'
 import type { Weapon } from './gear'
+import type { Gun } from './guns'
 import { heightOf } from './kinds'
-import { HEIGHT, isInside, type Grid } from './grid'
+import { HEIGHT, isSomewhere, type Grid } from './grid'
 import type { Cause, News, ZombieInfoNow } from './net'
 import { floorAt } from './walk'
 import { nextKind, zombieOf, ZOMBIE_KINDS, type ZombieKind } from './zombies'
@@ -65,6 +66,10 @@ const SEE_COS = -0.2
 const HEAR_WALK_R = 4.5
 const HEAR_RUN_R = 13
 const HEAR_BLOW_R = 9
+/** How high a gun is held; how far beside one a shot still strikes it; and how far over or under who fires (m). */
+export const MUZZLE_H = 1.2
+const AIM_HELP = 0.14
+const SHOT_RISE = 5
 /** How often one looks about (s), and how long it keeps after someone it has lost. */
 const LOOK_EVERY_S = 0.4
 const KEEP_S = 9
@@ -122,7 +127,7 @@ class Field {
           const j = nx * FIELD_W + nz
           if (this.far[j] < Infinity) continue
           const [x, z] = [this.x0 + nx, this.z0 + nz]
-          if (!isInside(x, 0, z)) continue
+          if (!isSomewhere(x, z)) continue
           // They come from there to here: down to it at most so far, or up a step.
           const y = grid.floorUnder(x + 0.5, z + 0.5, this.floor[i] + DROP - 1)
           if (this.floor[i] - y > CLIMB || grid.isBlocked(x + 0.5 - R, y, z + 0.5 - R, x + 0.5 + R, y + 1.6, z + 0.5 + R)) continue
@@ -199,6 +204,12 @@ export class Horde {
   clear(p: Point, r: number) {
     for (const z of [...this.all.values()]) if (Math.hypot(z.x - p.x, z.z - p.z) < r) this.drop(z)
   }
+  /** Those `isOne` says let go; who they were. */
+  clearIf(isOne: (z: Zombie) => boolean) {
+    const gone = [...this.all.values()].filter(isOne)
+    for (const z of gone) this.drop(z)
+    return gone
+  }
   /** A noise: those who hear it come to see. */
   noise(p: Point & { id: string }, r: number) {
     for (const z of this.all.values()) if (Math.hypot(z.x - p.x, z.z - p.z) < r) this.know(z, p.id)
@@ -240,6 +251,44 @@ export class Horde {
     }
     this.noise(p, HEAR_BLOW_R)
     return struck.length
+  }
+  /** A gun fired by someone at `p` toward `facing`, straying `stray` times as far as it does: where each of its pellets ends. */
+  shoot(p: Point & { id: string }, facing: number, g: Gun, stray: number): Point[] {
+    const grid = this.host.grid()
+    const from = { x: p.x, y: p.y + MUZZLE_H, z: p.z }
+    const struck = new Map<Zombie, { damage: number; fx: number; fz: number }>()
+    const ends = Array.from({ length: g.pellets }, () => {
+      // (More of them near the middle than far out.)
+      const way = facing + (this.host.rnd() - this.host.rnd()) * stray * g.spreadDeg * (Math.PI / 180)
+      const [fx, fz] = [Math.sin(way), Math.cos(way)]
+      const inWay = [...this.all.values()]
+        .map((z) => ({ z, far: (z.x - p.x) * fx + (z.z - p.z) * fz, off: Math.abs((z.x - p.x) * fz - (z.z - p.z) * fx) }))
+        .filter(({ z, far, off }) => far > -R && far < g.range && off < R + AIM_HELP && Math.abs(z.y - p.y) < SHOT_RISE)
+        .sort((a, b) => a.far - b.far)
+      let left = g.through
+      for (const { z, far } of inWay) {
+        const at = { x: z.x, y: z.y + zombieOf(z.kind).h * 0.65, z: z.z }
+        if (!isOpen(grid, from, at)) break
+        const info = zombieOf(z.kind)
+        const isFront = Math.sin(z.facing) * fx + Math.cos(z.facing) * fz < -0.3
+        const damage = g.damage * (0.85 + this.host.rnd() * 0.3) * (1 - Math.max(0, far / g.range - 0.5)) * (info.guard && isFront ? info.guard : 1)
+        const was = struck.get(z)
+        struck.set(z, { damage: (was?.damage ?? 0) + damage, fx, fz })
+        if (!--left) return at
+      }
+      let far = 0.5
+      while (far < g.range && isOpen(grid, from, { x: p.x + fx * far, y: from.y, z: p.z + fz * far })) far += 0.5
+      return { x: p.x + fx * far, y: from.y, z: p.z + fz * far }
+    })
+    for (const [z, { damage, fx, fz }] of struck) {
+      const { mass } = zombieOf(z.kind)
+      const push = (g.push * PUSH_FADE * Math.min(1, damage / (g.damage * g.pellets * 0.6))) / mass
+      Object.assign(z.push, { x: fx * push, z: fz * push })
+      z.stunS = Math.max(z.stunS, (0.12 + g.push * 0.2) / mass)
+      this.strike(z, damage, p.id)
+    }
+    this.noise(p, g.heard)
+    return ends
   }
   /** One struck by no one's hand (a car): so hard, and thrown so fast. */
   knock(z: Zombie, damage: number, push: { x: number; z: number }) {
@@ -428,7 +477,7 @@ export class Horde {
     for (const [mx, mz] of [[dx, dz], [dx, 0], [0, dz]]) {
       if (!mx && !mz) continue
       const [x, k] = [z.x + mx, z.z + mz]
-      if (!isInside(Math.floor(x), 0, Math.floor(k))) continue
+      if (!isSomewhere(Math.floor(x), Math.floor(k))) continue
       let { y } = z
       if (grid.isBlocked(x - R, y, k - R, x + R, y + h, k + R)) {
         y = floorAt(grid, [], x, k, z.y + climb, R).y

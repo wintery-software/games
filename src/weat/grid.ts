@@ -2,7 +2,8 @@
 // across (east and south), y up. A cell's number is what is in it (kinds.ts). It is held in squares of CHUNK cells,
 // each made (land.ts) as something first looks at it: no one ever needs all of it at once.
 
-import { heightOf, isCube } from './kinds'
+import { CAR_L, CAR_W, highOver, type ParkedCar, sizeOf } from './cars'
+import { GROWTHS, headingOf, heightOf, isCube, lookOf, sinkOf } from './kinds'
 
 /** The area every player comes into first, by its name in /api/weat/<area>. */
 export const FIRST_AREA = 'city'
@@ -13,6 +14,8 @@ export const WATER_Y = 6.55
 /** The area is kept and drawn in squares of this many cells. (A power of two, as SIZE is.) */
 export const CHUNK = 16
 export const CHUNKS = SIZE / CHUNK
+/** From here on, past the land's east edge, lie the rooms behind its doors (rooms.ts); between them and it there is nothing. */
+export const ROOMS_X = SIZE + 128
 /** The cells in one square. */
 export const CHUNK_CELLS = CHUNK * CHUNK * HEIGHT
 
@@ -20,6 +23,8 @@ export const indexOf = (x: number, y: number, z: number) => (x * SIZE + z) * HEI
 /** Where an index is: [x, y, z]. */
 export const placeOf = (i: number): [x: number, y: number, z: number] => [Math.floor(i / (SIZE * HEIGHT)), i % HEIGHT, Math.floor(i / HEIGHT) % SIZE]
 export const isInside = (x: number, y: number, z: number) => x >= 0 && x < SIZE && z >= 0 && z < SIZE && y >= 0 && y < HEIGHT
+/** Whether something may be at (x, z): on the land, or among the rooms. */
+export const isSomewhere = (x: number, z: number) => x >= 0 && (x < SIZE || x >= ROOMS_X) && z >= 0 && z < SIZE
 export const chunkOf = (x: number, z: number) => (x >> 4) * CHUNKS + (z >> 4)
 /** The corner of a square. */
 export const cornerOf = (c: number): [x: number, z: number] => [Math.floor(c / CHUNKS) * CHUNK, (c % CHUNKS) * CHUNK]
@@ -29,7 +34,16 @@ export const inChunk = (x: number, y: number, z: number) => ((x & 15) * CHUNK + 
 /** A cell a ray has met, the side of it that it came in by, and how far along. */
 export type Hit = { x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number }
 
+const CAR = GROWTHS.car.id
+const CAR_BODY = GROWTHS.carBody.id
+const isCarCell = (cell: number) => (cell & 63) === CAR || (cell & 63) === CAR_BODY
+const CAR_FAR = Math.hypot(CAR_L, CAR_W) / 2
+/** Of what is asked whether something is in it, a place at least so often is looked at (m): each way of a player's own. */
+const LOOK_EVERY = 0.51
+
 export class Grid {
+  /** The cars parked in a square, by its cells. A car is in the way as it stands and is drawn, not as the cells it is held in. */
+  private cars = new WeakMap<Uint16Array, ParkedCar[]>()
   private chunks: (Uint16Array | null)[] = Array(CHUNKS * CHUNKS).fill(null)
 
   /** `make`: a square's cells as they are now; null while they are not known yet (nothing is in it, and no one gets in). */
@@ -45,7 +59,7 @@ export class Grid {
   }
   /** Whether what is at (x, z) is known yet. */
   isKnown(x: number, z: number) {
-    return isInside(Math.floor(x), 0, Math.floor(z)) && !!this.chunk(chunkOf(x, z))
+    return isSomewhere(Math.floor(x), Math.floor(z)) && !!this.chunk(chunkOf(x, z))
   }
   /** Lets go of the squares `isDone` says it may (they are made again as they are next looked at). */
   free(isDone: (c: number) => boolean) {
@@ -60,45 +74,82 @@ export class Grid {
 
   /** What is in a cell; outside the area, nothing. */
   get(x: number, y: number, z: number) {
-    if (!isInside(x, y, z)) return 0
+    if (!isSomewhere(x, z) || y < 0 || y >= HEIGHT) return 0
     const cells = this.chunk(chunkOf(x, z))
     return cells ? cells[inChunk(x, y, z)] : 0
   }
   set(x: number, y: number, z: number, cell: number) {
     if (!isInside(x, y, z)) return
     const cells = this.chunk(chunkOf(x, z))
-    if (cells) cells[inChunk(x, y, z)] = cell
+    if (!cells) return
+    const at = inChunk(x, y, z)
+    if (isCarCell(cells[at]) || isCarCell(cell)) this.cars.delete(cells)
+    cells[at] = cell
+  }
+
+  private carsOf(c: number) {
+    const cells = this.chunk(c)
+    if (!cells) return []
+    let cars = this.cars.get(cells)
+    if (cars) return cars
+    this.cars.set(cells, (cars = []))
+    const [x, z] = cornerOf(c)
+    for (let i = 0; i < CHUNK_CELLS; i++) {
+      if ((cells[i] & 63) !== CAR) continue
+      const column = Math.floor(i / HEIGHT)
+      const turn = headingOf(cells[i])
+      cars.push({ x: x + (column >> 4) + 0.5, y: (i % HEIGHT) - sinkOf(cells[i], (down) => cells[i - down]), z: z + (column & 15) + 0.5, sin: Math.sin(turn), cos: Math.cos(turn), size: sizeOf(lookOf(cells[i])) })
+    }
+    return cars
+  }
+  /** The parked cars that reach into the box from (x0, z0) to (x1, z1), or nearly. */
+  carsNear(x0: number, z0: number, x1 = x0, z1 = z0): ParkedCar[] {
+    const near: ParkedCar[] = []
+    for (let i = Math.max(0, Math.floor((x0 - CAR_FAR) / CHUNK)); i <= Math.min(CHUNKS - 1, Math.floor((x1 + CAR_FAR) / CHUNK)); i++)
+      for (let k = Math.max(0, Math.floor((z0 - CAR_FAR) / CHUNK)); k <= Math.min(CHUNKS - 1, Math.floor((z1 + CAR_FAR) / CHUNK)); k++)
+        for (const car of this.carsOf(i * CHUNKS + k)) if (car.x > x0 - CAR_FAR && car.x < x1 + CAR_FAR && car.z > z0 - CAR_FAR && car.z < z1 + CAR_FAR) near.push(car)
+    return near
   }
 
   /** How high the highest thing in the column of (x, z) at or under `from` reaches, to stand on: 0 at the lowest. */
   floorUnder(x: number, z: number, from: number) {
     const cx = Math.floor(x)
     const cz = Math.floor(z)
-    if (cx < 0 || cz < 0 || cx >= SIZE || cz >= SIZE) return 0
+    if (!isSomewhere(cx, cz)) return 0
     const cells = this.chunk(chunkOf(cx, cz))
     if (!cells) return 0
     const column = inChunk(cx, 0, cz)
-    for (let y = Math.min(HEIGHT - 1, Math.floor(from + 1e-6)); y >= 0; y--) {
-      const h = heightOf(cells[column + y])
-      if (h && y + h <= from + 1e-6) return y + h
+    let floor = 0
+    for (let y = Math.min(HEIGHT - 1, Math.floor(from + 1e-6)); y >= 0 && !floor; y--) {
+      const h = isCarCell(cells[column + y]) ? 0 : heightOf(cells[column + y])
+      if (h && y + h <= from + 1e-6) floor = y + h
     }
-    return 0
+    for (const car of this.carsNear(x, z)) {
+      const h = highOver(car, x, z)
+      for (const top of [car.y + h, car.y + Math.min(h, car.size.hood)]) if (h && top <= from + 1e-6) floor = Math.max(floor, top)
+    }
+    return floor
   }
 
   /** Whether anything solid is in the box from (x0, y0, z0) to (x1, y1, z1). The area's edge is a wall. */
   isBlocked(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
     const e = 1e-4
-    if (x0 < 0 || z0 < 0 || x1 > SIZE || z1 > SIZE || y0 < 0) return true
+    if (x0 < 0 || z0 < 0 || (x1 > SIZE && x0 < ROOMS_X) || z1 > SIZE || y0 < 0) return true
     for (let x = Math.floor(x0 + e); x <= Math.floor(x1 - e); x++)
       for (let z = Math.floor(z0 + e); z <= Math.floor(z1 - e); z++) {
         const cells = this.chunk(chunkOf(x, z))
         if (!cells) return true
         const column = inChunk(x, 0, z)
         for (let y = Math.floor(y0 + e); y <= Math.min(HEIGHT - 1, Math.floor(y1 - e)); y++) {
-          const h = heightOf(cells[column + y])
+          const h = isCarCell(cells[column + y]) ? 0 : heightOf(cells[column + y])
           if (h && y0 + e < y + h) return true
         }
       }
+    for (const car of this.carsNear(x0, z0, x1, z1)) {
+      if (y1 - e <= car.y || y0 + e >= car.y + car.size.h) continue
+      const [n, m] = [Math.ceil((x1 - x0) / LOOK_EVERY), Math.ceil((z1 - z0) / LOOK_EVERY)]
+      for (let i = 0; i <= n; i++) for (let k = 0; k <= m; k++) if (y0 + e < car.y + highOver(car, x0 + e + ((x1 - x0 - 2 * e) * i) / (n || 1), z0 + e + ((z1 - z0 - 2 * e) * k) / (m || 1))) return true
+    }
     return false
   }
 

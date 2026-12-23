@@ -99,7 +99,7 @@ export default function WeatDev({ play }: { play: Play }) {
           <Slider id="weat-dev-speed" min={1} max={PACE_MAX} step={1} value={[speed]} onValueChange={(v) => act(() => play.ask({ do: 'be', isSafe, speed: first(v) }))} />
         </Row>
         <Button variant="secondary" size="sm" className="self-start" onClick={() => play.ask({ do: 'fill' })}>
-          {RULES.isBuildable ? '补满材料与炸弹' : '补满状态与装备'}
+          {RULES.isBuildable ? '补满材料与炸弹' : '补满状态、装备与金币'}
         </Button>
       </section>
       <Separator />

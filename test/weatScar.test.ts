@@ -88,7 +88,7 @@ describe('what an explosion leaves is there for good', () => {
     w.blast(X, y + 0.3, Z, 2.7, null, cause)
     expect(w.grid.get(48, y, 48)).toBe(0)
   })
-  test('however many there are, it is no deeper than so, and one walks out of it', () => {
+  test('however many there are, it is no deeper than so, and it is walked and driven through', () => {
     const w = make(VILLAGE)
     const y = topAt(w, X, Z)
     const rnd = seeded(8)
@@ -102,7 +102,7 @@ describe('what an explosion leaves is there for good', () => {
       if (!isLevel(x, z)) continue
       const here = w.grid.floorUnder(x + 0.5, z + 0.5, y)
       low = Math.min(low, here)
-      for (const [i, k] of [[x + 1, z], [x, z + 1]]) if (isLevel(i, k)) n++, expect(Math.abs(here - w.grid.floorUnder(i + 0.5, k + 0.5, y))).toBeLessThanOrEqual(1)
+      for (const [i, k] of [[x + 1, z], [x, z + 1]]) if (isLevel(i, k)) n++, expect(Math.abs(here - w.grid.floorUnder(i + 0.5, k + 0.5, y))).toBeLessThanOrEqual(0.5)
     }
     expect(n).toBeGreaterThan(100)
     expect(low).toBeGreaterThanOrEqual(y - PIT_MOST - 0.25)

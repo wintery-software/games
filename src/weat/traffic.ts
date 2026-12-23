@@ -1,6 +1,7 @@
 // The people fleeing by car: along the real lanes of the streets (lanes.json, by scripts/weat_lanes.py), from out of
-// sight of everyone to out of sight again. They steer round zombies, and wait where there is no way round; round
-// someone in the road too, if there is room, but they stop for no one. The world (game.ts) moves them on and tells the
+// sight of everyone to out of sight again. They steer round zombies, and round someone in the road, as well as a
+// frightened driver can: seen late, and turned from no quicker than a car turns; whoever is still in the way is run
+// into. They stop for no one. The world (game.ts) moves them on and tells the
 // pages; none are kept.
 
 import { AXLE, BODIES, CAR_L, CAR_W, LOADS, outOfCar, type CarInfo } from './cars'
@@ -23,13 +24,15 @@ export type Car = CarInfo & {
   side: number
   sideTo: number
   sideV: number
+  /** Whom its driver has before them, and since when; how long they take to act on it (s). */
+  seen: Map<string | number, number>
+  reactS: number
   /** As fast as it means to go. */
   vTo: number
   thinkAt: number
   honkAt: number
-  /** How long it has stood, and for what. */
+  /** How long it has stood. */
   stuckS: number
-  isMobbed: boolean
   /** Whom it struck last, and when. */
   struck: Map<string | number, number>
 }
@@ -66,14 +69,22 @@ const PULL = 3.6
 const BRAKE = 8.5
 const BEND_BRAKE = 4.5
 /** The sides they may take, right of their lane (m), and how much room they leave. */
+/** They see someone on the road so far off (m), by day and by night, and take so long to act on it (s). */
+const SEE_R = [26, 17] as const
+const REACT_S = [0.6, 1.2] as const
+/** How quickly it moves over: so fast at the most (m/s), and for each m/s it goes; and how soon it is that fast (m/s²). */
+const OVER_V = 2.1
+const OVER_K = 0.17
+const OVER_PULL = 4.2
+/** With no way round them it slows for zombies to so much of what it drives there, and goes through. */
+const THROUGH_K = 0.6
 const SIDES = [0, 0.8, -0.8, 1.6, -1.6, 2.4, -2.4, 3.2, -3.2]
 const ROOM = 0.45
 const GAP = 1.3
 const BODY_R = 0.3
 /** Up a kerb, no higher (m). */
 const KERB = 0.55
-/** Stood among zombies for so long (s), it pushes through them, so fast. */
-const MOBBED_S = 1.8
+/** Slowed down to this among zombies, it pushes on through them. */
 const PUSH_V = 2.2
 /** Stood behind another for so long, it is let through, if no one is near; or gone. */
 const JAM_S = 7
@@ -127,7 +138,7 @@ export class Traffic {
     this.come(people, farOf, night)
     const zombies = [...this.host.zombies()]
     for (const c of [...this.all.values()]) {
-      if (this.time >= c.thinkAt) (c.thinkAt = this.time + THINK_EVERY_S), this.think(c, people, zombies)
+      if (this.time >= c.thinkAt) (c.thinkAt = this.time + THINK_EVERY_S), this.think(c, people, zombies, night)
       if (this.move(c, dt)) this.meet(c, people, zombies)
       else this.drop(c)
     }
@@ -171,7 +182,7 @@ export class Traffic {
     const { rnd } = this.host
     const way = this.dots[lane].slice(i).map((d, k) => ({ ...d, at: k * DOT }))
     const { x, z, v } = way[0]
-    const c: Car = { id: this.ids++, look: Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: this.host.grid().floorUnder(x, z, HEIGHT), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, honkAt: 0, stuckS: 0, isMobbed: false, struck: new Map() }
+    const c: Car = { id: this.ids++, look: Math.floor(rnd() * BODIES) + BODIES * (rnd() < 0.55 ? 0 : Math.floor(rnd() * LOADS)), x, z, y: this.host.grid().floorUnder(x, z, HEIGHT), facing: 0, tilt: 0, v, way, lane, s: 0, side: 0, sideTo: 0, sideV: 0, vTo: v, thinkAt: 0, honkAt: 0, stuckS: 0, seen: new Map(), reactS: REACT_S[0] + (REACT_S[1] - REACT_S[0]) * rnd(), struck: new Map() }
     this.measure(c.way, 0)
     this.goOn(c)
     this.place(c)
@@ -200,7 +211,7 @@ export class Traffic {
 
   // ── Which way, and how fast ──
 
-  private think(c: Car, people: Walking[], zombies: Zombie[]) {
+  private think(c: Car, people: Walking[], zombies: Zombie[], night: boolean) {
     const grid = this.host.grid()
     const sight = clamp((c.v * c.v) / (2 * BRAKE) + c.v * 1.3 + 7, 14, 42)
     const from = c.way.findIndex((d) => d.at >= c.s)
@@ -234,8 +245,18 @@ export class Traffic {
       }
       return near
     }
-    const mob = found(zombies)
-    const walking = found(people)
+    // (Only those its driver has had before them for a moment.)
+    const before = new Map<string | number, number>()
+    const noticed = <X extends { it: { id: string | number }; ahead: number }>(all: X[]) =>
+      all.filter(({ it: { id }, ahead }) => {
+        if (ahead > SEE_R[night ? 1 : 0]) return false
+        const since = c.seen.get(id) ?? this.time
+        before.set(id, since)
+        return this.time - since >= c.reactS
+      })
+    const mob = noticed(found(zombies))
+    const walking = noticed(found(people))
+    c.seen = before
     const isLetThrough = c.stuckS > JAM_S
     const cars = found([...this.all.values()].filter((o) => o !== c)).flatMap(({ it, ahead, off, way }) => {
       if (ahead < 0.5) return []
@@ -280,7 +301,7 @@ export class Traffic {
     for (const side of SIDES) {
       const free = freeOf(side)
       let far = Math.min(sight, free.zombie, free.person, free.car.free + free.car.v * 2)
-      const cost = Math.abs(side) * 1.6 + Math.abs(side - c.sideTo) * 1.1
+      const cost = Math.abs(side) * 1.6 + Math.abs(side - c.sideTo) * 1.6
       if (far - cost <= best.score) continue
       far = Math.min(far, roomOf(side, far + CAR_L))
       if (far - cost > best.score) best = { side, score: far - cost, free }
@@ -291,10 +312,8 @@ export class Traffic {
     const now = Math.abs(best.side - c.side) > 0.5 ? freeOf(c.side) : best.free
     const { free } = best
     const stop = (far: number) => Math.sqrt(2 * BRAKE * 0.7 * Math.max(0, far - GAP))
-    const zombie = Math.min(free.zombie, now.zombie < c.v * 0.5 ? now.zombie : Infinity)
-    let v = Math.min(stop(zombie), free.car.v + stop(free.car.free), now.car.v + stop(now.car.free))
-    c.isMobbed = zombie < GAP + 1.2 && free.car.free > GAP + 1
-    if (c.isMobbed && c.stuckS > MOBBED_S) v = Math.max(v, PUSH_V)
+    const through = Math.max(PUSH_V, dots[0].v * THROUGH_K)
+    let v = Math.min(Math.max(through, stop(free.zombie)), free.car.v + stop(free.car.free), now.car.v + stop(now.car.free))
     for (const d of dots) v = Math.min(v, Math.sqrt(d.v * d.v + 2 * BEND_BRAKE * Math.max(0, d.at - c.s)))
     c.vTo = v
     const { person } = freeOf(c.side)
@@ -327,11 +346,11 @@ export class Traffic {
   private move(c: Car, dt: number) {
     c.v += clamp(c.vTo - c.v, -BRAKE * dt, PULL * dt)
     // (It moves over only as it goes, and slows into its new place.)
-    const most = Math.min(3.4, c.v * 0.34)
-    c.sideV += clamp(clamp((c.sideTo - c.side) * 3, -most, most) - c.sideV, -14 * dt, 14 * dt)
+    const most = Math.min(OVER_V, c.v * OVER_K)
+    c.sideV += clamp(clamp((c.sideTo - c.side) * 1.6, -most, most) - c.sideV, -OVER_PULL * dt, OVER_PULL * dt)
     c.side += c.sideV * dt
     c.s += c.v * dt
-    c.stuckS = c.v < 0.6 ? c.stuckS + dt : c.isMobbed && c.v < PUSH_V + 0.3 ? Math.max(c.stuckS, MOBBED_S) : 0
+    c.stuckS = c.v < 0.6 ? c.stuckS + dt : 0
     this.goOn(c)
     if (c.s >= c.way.at(-1)!.at) return false
     while (c.way.length > 3 && c.way[1].at < c.s - BEHIND) c.way.shift()
