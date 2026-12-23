@@ -8,7 +8,7 @@ import { GlassDialogClose, GlassDialogTitle } from '@/components/kit'
 export function DialogHead({ title, note, children }: { title: ReactNode; note?: ReactNode; children?: ReactNode }) {
   return (
     <div className="flex shrink-0 items-center gap-3">
-      <div className="mr-auto min-w-0">
+      <div className="mr-auto flex min-w-0 flex-col gap-1">
         <GlassDialogTitle className="truncate">{title}</GlassDialogTitle>
         {note}
       </div>
