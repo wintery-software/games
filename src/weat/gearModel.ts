@@ -1,7 +1,10 @@
 // The models of what a survivor carries (gear.ts), of their real sizes (m), the small ones a little larger, to be told
 // apart. A weapon stands on its grip: the hand holds it at the middle of the world, and it goes up from there.
 
+import { DISH_MODELS } from './dishModel'
 import { GEAR, type GearKind } from './gear'
+import { CLOTHES_MODELS, GROCERY_MODELS } from './groceryModel'
+import { AMMO_MODELS, GUN_MODELS } from './gunModel'
 import { Builder } from './model'
 import type { DropKind } from './net'
 
@@ -48,6 +51,13 @@ const MODELS: Record<GearKind, (b: Builder) => void> = {
     b.part('tube', '#4c535b', 0.012, 0.33, 0, 0.145, 0.05, 0.145, 0, 0, Math.PI / 2, 0, 0)
   },
   baton: (b) => (b.tube('#5a626b', 0, 0.2, 0, 0.022, 0.58), b.tube('#7a838c', 0, -0.03, 0, 0.028, 0.14), b.beam([0, 0.08, 0], [0, 0.08, 0.14], 0.035, '#5a626b')),
+  stunBaton: (b) => {
+    b.tube('#1d2024', 0, -0.02, 0, 0.032, 0.24)
+    b.tube('#e2b93b', 0, 0.12, 0, 0.034, 0.04)
+    b.tube(RUBBER, 0, 0.32, 0, 0.025, 0.38)
+    for (const z of [-0.02, 0.02]) b.tube(STEEL, 0, 0.54, z, 0.008, 0.07)
+    b.box(0.012, 0.012, 0.05, '#7fd4ff', 0, 0.555, 0, 0, 0)
+  },
   wrench: (b) => {
     b.box(0.03, 0.36, 0.045, STEEL, 0, -0.08, 0, 0, 0)
     b.box(0.045, 0.07, 0.11, STEEL_DARK, 0, 0.27, 0, 0, 0)
@@ -72,6 +82,13 @@ const MODELS: Record<GearKind, (b: Builder) => void> = {
     b.part('cone', STEEL_DARK, 0, 0.74, -0.1, 0.03, 0.12, 0.03, -Math.PI / 2)
   },
   sledgehammer: (b) => (b.tube(WOOD, 0, 0.3, 0, 0.023, 0.98), b.box(0.11, 0.12, 0.26, '#565e66', 0, 0.72, 0, 0, 0), b.box(0.115, 0.125, 0.03, STEEL, 0, 0.717, 0.125, 0, 0)),
+  ram: (b) => {
+    b.tube('#23272c', 0, 0.3, 0, 0.085, 0.72)
+    b.tube('#3a4047', 0, 0.68, 0, 0.105, 0.07)
+    b.tube('#15181b', 0, -0.07, 0, 0.09, 0.04)
+    for (const y of [0.1, 0.46]) b.beam([0, y, -0.08], [0, y, -0.17], 0.03, STEEL_DARK)
+    b.beam([0, 0.1, -0.17], [0, 0.46, -0.17], 0.034, RUBBER)
+  },
 
   water: (b) => bottle(b, '#a8d4ea', '#3e7fc4', '#2f64a8'),
   soda: (b) => can(b, '#c23a33', '#f1ece2', 0.085, 0.3),
@@ -94,6 +111,12 @@ const MODELS: Record<GearKind, (b: Builder) => void> = {
     for (const y of [0.08, 0.36]) b.box(0.25, 0.07, 0.06, '#f0ece2', 0, y, 0, 0, 0)
   },
   antibiotics: (b) => (b.box(0.36, 0.22, 0.1, '#eef1f3', 0, 0, 0, 0, 0), b.box(0.365, 0.07, 0.105, '#3a83c0', 0, 0.02, 0, 0, 0), cross(b, 0.155, 0.055, 0.09, '#3a83c0')),
+
+  ...GROCERY_MODELS,
+  ...DISH_MODELS,
+  ...CLOTHES_MODELS,
+  ...GUN_MODELS,
+  ...AMMO_MODELS,
 }
 
 /** Coins, a few on a small heap. */
@@ -109,4 +132,4 @@ export function gearModel(kind: DropKind) {
   return b.geometry()
 }
 /** How long it is, and how far under the hand it begins: what its picture is taken by. */
-export const isLong = (kind: DropKind) => kind !== 'coins' && GEAR[kind].is === 'weapon'
+export const isLong = (kind: DropKind) => kind !== 'coins' && (GEAR[kind].is === 'weapon' || GEAR[kind].is === 'gun')

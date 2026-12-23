@@ -25,6 +25,8 @@ const AGAIN_TIMES = 1.6
 const RIM_K = 0.14
 const RIM_W = 0.45
 const DUST_R = 2
+/** From one point to the next a pit goes down so much at most (m): from one cell to the next, half a cell, which is walked and driven over. */
+const SLOPE_MOST = 0.25
 /** Ground that steps up or down by more (m) keeps its edge: there is no pit across it. */
 const STEP_MOST = 0.6
 /** Ground is as high as it was measured, but for so much (m): higher, a building stands on it. */
@@ -196,6 +198,36 @@ export function mark(s: Scar, c: number, ground: GroundReader, x: number, y: num
       isMarked = true
     }
   return isMarked
+}
+/** Eases the sides of what an explosion there has made of the ground: no point lies much lower than those beside it. `scarOf`: of the squares that have one. */
+export function ease(scarOf: (c: number) => Scar | undefined, x: number, z: number, { r }: Pit) {
+  const far = r * DUST_R
+  const [i0, k0] = [Math.floor((x - far) * POINTS), Math.floor((z - far) * POINTS)]
+  const n = Math.ceil(far * 2 * POINTS) + 2
+  /** A point's places: it is in more than one square on their edges. */
+  const placesOf = (i: number, k: number) => {
+    const places: [Int8Array, number][] = []
+    for (const a of i % (SIDE_N - 1) ? [0] : [0, -1])
+      for (const b of k % (SIDE_N - 1) ? [0] : [0, -1]) {
+        const [sx, sz] = [Math.floor(i / (SIDE_N - 1)) + a, Math.floor(k / (SIDE_N - 1)) + b]
+        const s = isInside(sx * CHUNK, 0, sz * CHUNK) ? scarOf(chunkOf(sx * CHUNK, sz * CHUNK)) : undefined
+        if (s) places.push([s.deep, (i - sx * (SIDE_N - 1)) * SIDE_N + k - sz * (SIDE_N - 1)])
+      }
+    return places
+  }
+  const places = Array.from({ length: n * n }, (_, at) => placesOf(i0 + Math.floor(at / n), k0 + (at % n)))
+  const deep = Float32Array.from(places, ([p]) => (p ? p[0][p[1]] : 0))
+  const most = SLOPE_MOST * PARTS
+  for (let isMoved = true; isMoved; ) {
+    isMoved = false
+    for (let i = 1; i < n - 1; i++)
+      for (let k = 1; k < n - 1; k++) {
+        const at = i * n + k
+        const to = Math.min(deep[at - 1], deep[at + 1], deep[at - n], deep[at + n]) + most
+        if (deep[at] > to) (deep[at] = to), (isMoved = true)
+      }
+  }
+  places.forEach((all, at) => all.forEach(([of, i]) => (of[i] = deep[at])))
 }
 /** Holds the ground of a square where it may not be lowered: for a scar carried over to another make of the land. */
 export function hold(s: Scar, c: number, ground: GroundReader) {
