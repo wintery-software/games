@@ -292,7 +292,13 @@ function Game() {
     }
     find()
     addEventListener('resize', find)
-    return () => removeEventListener('resize', find)
+    // (The effects over the meters make it taller as they come, and are to be tapped.)
+    const ro = new ResizeObserver(find)
+    if (hotbar.current) ro.observe(hotbar.current)
+    return () => {
+      removeEventListener('resize', find)
+      ro.disconnect()
+    }
   }, [sideways, isNarrow, shown.isReady])
   const pad = usePad(PAD, onHold, zone)
 
