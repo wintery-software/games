@@ -1,13 +1,13 @@
 // The places the army and the city left behind, all where they really are: the aid station in the park, the police
 // station, and the shops and yards nobody came back to. Which building each is, and how the room behind its door is laid
-// out (rooms.ts). What is found in them: loot.ts; what is done in them: search.ts and medical.ts.
+// out (rooms.ts). What is found in them: ../loot.ts; what is done in them: ../siteActs.ts.
 
-import { AID_DOORS } from './aidStation'
-import { boxOf, type BoxKind } from './loot'
-import type { Fixture, Place, RoomPlan, Side } from './rooms'
-import type { ZombieKind } from './zombies'
+import { AID_DOORS } from '../aidStation'
+import { boxOf, type BoxKind } from '../loot'
+import type { Fixture, Place, RoomPlan, Side } from '../rooms'
+import type { ZombieKind } from '../zombies'
 
-/** How many zombies are in a room as it fills (search.ts), from and to; and of which kinds, by shares. */
+/** How many zombies are in a room as it fills, from and to; and of which kinds, by shares. */
 type Haunt = { n: readonly [number, number]; kinds: Partial<Record<ZombieKind, number>> }
 export type Site = Place & { haunt?: Haunt }
 
@@ -71,7 +71,7 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
       stand('counter', 8, 14, 10, 1), box('desk', 10, 13, 2, 1, 'north'),
       ...[1, 23].map((x) => stand('bench', x, 17, 3, 1, 'north')), stand('barrier', 4, 15, 2, 1), stand('barrier', 20, 16, 2, 1),
       box('desk', 1, 7, 2, 1), box('desk', 5, 7, 2, 1), box('desk', 1, 10, 2, 1), box('desk', 5, 10, 2, 1), stand('chairDown', 8, 8, 1, 1), box('locker', 10, 6, 2, 1),
-      box('evidence', 14, 6, 2, 1), box('evidence', 17, 6, 2, 1), box('evidence', 14, 11, 3, 1, 'north'),
+      box('evidence', 14, 6, 2, 1), box('evidence', 17, 11, 2, 1, 'north'), box('evidence', 14, 11, 3, 1, 'north'),
       box('equipment', 21, 6, 2, 1), box('equipment', 24, 6, 2, 1), box('equipment', 24, 11, 2, 1, 'north'),
       stand('bars', 0, 3, 4, 1), stand('bars', 7, 3, 5, 1), stand('bunk', 0, 0, 1, 2), stand('bunk', 9, 0, 2, 1),
       box('locker', 13, 0, 2, 1), box('locker', 16, 0, 2, 1), box('locker', 19, 0, 2, 1), box('medicine', 23, 0, 2, 1), stand('bench', 15, 3, 3, 1),
@@ -113,7 +113,7 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
   office: ruin({
     w: 16, d: 11,
     door: { side: 'south', at: 7, w: 2 },
-    walls: [wall(10, 0, 1, 2), wall(10, 4, 1, 2), wall(10, 5, 6, 1)],
+    walls: [wall(10, 0, 1, 2), wall(10, 4, 1, 1), wall(10, 5, 6, 1)],
     fixtures: [
       box('desk', 1, 1, 2, 1), box('desk', 5, 1, 2, 1), box('desk', 1, 5, 2, 1), box('desk', 5, 5, 2, 1), box('desk', 13, 1, 2, 1),
       box('locker', 11, 0, 1, 1), stand('counter', 10, 8, 4, 1), stand('chairDown', 3, 3, 1, 1), stand('plant', 15, 10, 1, 1), stand('plant', 0, 10, 1, 1),
