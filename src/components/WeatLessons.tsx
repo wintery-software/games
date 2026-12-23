@@ -257,7 +257,7 @@ function SmallMap({ play, turnOf, isOpen }: { play: Play; turnOf: () => number; 
     if (needle.current) needle.current.style.rotate = `${northOnMap(turn).toFixed(3)}rad`
     return { x, z, scale: open.current ? OPEN_MAP_SCALE : SMALL_MAP_SCALE, turn: open.current ? NORTH_UP : turn }
   }
-  useMap(play, canvas, next, false, 8)
+  useMap(play, canvas, next, null, 8)
   return (
     <div className={cn('absolute z-10 transition-[top,right,width,height] duration-250 ease-out', isOpen ? 'top-0 right-0 size-full' : 'top-2 right-2 size-24')}>
       <canvas ref={canvas} data-place="map" className={cn('block size-full bg-popover', !isOpen && `${CONTROL} ring-1 ring-foreground/10`)} />

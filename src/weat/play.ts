@@ -2784,6 +2784,10 @@ export class Play {
   get mark() {
     return this.own.mark
   }
+  /** The building they have their home in. */
+  get flat() {
+    return this.own.flat
+  }
   setMark(at: { x: number; z: number } | null) {
     this.own = { ...this.own, mark: at }
     this.link.send({ t: 'mark', at })
