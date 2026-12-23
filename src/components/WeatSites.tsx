@@ -28,7 +28,7 @@ function Searching({ s, onDone }: { s: number; onDone: () => void }) {
   const done = useRef(onDone)
   done.current = onDone
   useEffect(() => {
-    bar.current?.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: s * SECOND_MS, fill: 'forwards' })
+    bar.current?.animate([{ scale: '0 1' }, { scale: '1 1' }], { duration: s * SECOND_MS, fill: 'forwards' })
     const timer = setTimeout(() => done.current(), s * SECOND_MS)
     return () => clearTimeout(timer)
   }, [s])

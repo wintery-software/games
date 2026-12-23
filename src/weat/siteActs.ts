@@ -53,6 +53,8 @@ const search: Act = (p, ask, host) => {
 }
 
 const treatAct: Act = (p, ask, host) => {
+  // (Asked for nothing: come to see what there is.)
+  if (ask.what === undefined) return
   if (treat(p, ask.what)) host.ownNew()
   else if (p.health < HEALTH_MAX || Object.keys(p.effects).length) host.no('金币不足')
 }
