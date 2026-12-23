@@ -48,7 +48,19 @@ export type Tones = { all: readonly Tone[]; trims: Trims }
 /** (The ground slopes from one height to the next, so much at most.) */
 const SLOPE_MOST = 0.55
 
-export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], fine: FineSquare | null = null, tones: Tones | null = null, made: Omit<Made, 'get'> | null = null): ChunkModel {
+type Asked = [grid: Grid, c: number, lines?: readonly Line[], fine?: FineSquare | null, tones?: Tones | null, made?: Omit<Made, 'get'> | null]
+
+/** A square, all of it at once. */
+export function buildChunk(...asked: Asked): ChunkModel {
+  const steps = buildingChunk(...asked)
+  for (;;) {
+    const step = steps.next()
+    if (step.done) return step.value
+  }
+}
+
+/** The same a little at a time, for a frame to stop where its time is up: each step is a row of cells or less. One square alone may be on its way (`room`). */
+export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = null, made = null]: Asked): Generator<void, ChunkModel> {
   const [x0, z0] = cornerOf(c)
   const cells = grid.chunk(c)!
   // (Within the square straight from its cells: it is asked for many thousand times.)
@@ -96,6 +108,7 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
         if (x >= 0 && z >= 0 && x < CHUNK && z < CHUNK) for (let y = p.y; y < p.y + p.h; y++) covered[(x * CHUNK + z) * HEIGHT + y] |= 1 << p.over[i + 2]
       }
     }
+  yield
   /** How high the ground is drawn at a place, where a cell's top is at `y`. */
   const slope = (x: number, z: number, y: number) => {
     const at = slopeAt(fine, x - x0, z - z0, y)
@@ -216,6 +229,7 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
         }
         if (!above && !isMarked && (cell === GRASS || cell === DRY_GRASS)) grow(b, x, y + high, z, cell === DRY_GRASS)
       }
+      if (z % 4 === 3) yield
     }
   if (fine && tones)
     for (const box of fine.boxes) {
@@ -225,6 +239,7 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
   if (fine && tones) for (const p of fine.slopes) if (toneOf(get(x0 + p.under[0], p.under[1], z0 + p.under[2]))) drawSlope(face, p, tones.all, x0, z0)
   for (const l of lines) paint(b, l, x0, z0, get, slope, lowerBy)
   if (scar) strew(b, scar, x0, z0, (x, z) => { const was = ground?.at(x, z); return was ? was.length - 1 + heightOf(was[was.length - 1]) : null }, slope)
+  yield
   const land = new T.BufferGeometry()
   land.setAttribute('position', new T.BufferAttribute(room.at.slice(0, n * 12), 3))
   land.setAttribute('normal', new T.BufferAttribute(room.normal.slice(0, n * 12), 3, true))
@@ -233,7 +248,10 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
   const index = n * 4 > 65535 ? new Uint32Array(n * 6) : new Uint16Array(n * 6)
   for (let i = 0; i < n; i++) index.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6)
   land.setIndex(new T.BufferAttribute(index, 1))
-  return { land, things: b.geometry(), leaves: b.foliage.geometry(), lamps, crowns }
+  yield
+  const things = b.geometry()
+  yield
+  return { land, things, leaves: b.foliage.geometry(), lamps, crowns }
 }
 
 const GREENS = ['#6b9f45', '#7fb050', '#548a3c', '#8fbb5c']
