@@ -10,7 +10,7 @@ import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIG
 import type { Block, Item } from './hotbar'
 import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, isTree, treeOf, type Facing, type Shape } from './kinds'
 import { LAND_URL, landFrom, type Land } from './land'
-import { LandMap, NORTH_UP } from './map'
+import { LandMap, NORTH_TURN } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
 import { wayIn } from './spot'
@@ -18,7 +18,6 @@ import { Stage, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel } from '
 import { tonesOf } from './model'
 import { canRun, rested, spend, type Stamina } from './stamina'
 import { CHEST_H, floorAt, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
-import { FIRST_WAY } from './turning'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { weatTuning } from './tuning'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
@@ -577,7 +576,7 @@ export class Play {
   }
   /** Turns the camera until the earth's north is straight up. */
   faceNorth() {
-    this.stage.turning.face(NORTH_UP - FIRST_WAY)
+    this.stage.turning.face(NORTH_TURN)
   }
   /** Moves the camera to look elsewhere: the ground goes along with a drag so far (px). */
   private moveCamera(x: number, y: number) {
