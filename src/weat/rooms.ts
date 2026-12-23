@@ -73,7 +73,8 @@ export type Place = {
   area?: string
   /** Of which kinds the ways in are: a door, unless told. */
   by?: ('door' | 'gate' | 'garage' | 'dock')[]
-  doors?: { x: number; z: number; faces: Side; w: number }[]
+  /** `faces`: a side, or how far along x and along z of 1 m that way. */
+  doors?: { x: number; z: number; faces: Side | readonly [x: number, z: number]; w: number }[]
   /** The zombies in it, once someone comes in: so many, somewhere from the least to the most, and what share of them is of each kind. */
   haunt?: { n: readonly [least: number, most: number]; kinds: Partial<Record<ZombieKind, number>> }
 }
