@@ -2,7 +2,8 @@
 // once seen, without a network.
 //
 // - /_astro/ (built files, their names change with their contents): from the cache, else fetched and kept;
-// - pages: from the network, so a new version is seen at once; the kept copy when offline;
+// - pages: from the network, so a new version is seen at once (never the browser's own kept copy, which an app opened
+//   again on an iPhone is otherwise given without the network being asked); the kept copy when offline;
 // - anycube's sounds: from the network, the kept copy when offline (a sound taken out is never heard again);
 // - everything else of the site's (sounds, music, icons): the kept copy at once, fetched again behind it.
 // The online game's /api is never touched, nor /version.json: which version there is now (src/shared/newVersion.ts, which
@@ -42,7 +43,7 @@ async function keep(req, res) {
 
 async function networkFirst(req) {
   try {
-    return await keep(req, await fetch(req))
+    return await keep(req, await fetch(req.url, { cache: 'no-cache', credentials: 'same-origin', redirect: 'manual' }))
   } catch (err) {
     const kept = (await caches.match(req, { ignoreSearch: true })) ?? (await caches.match('/'))
     if (kept) return kept

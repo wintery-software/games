@@ -1,8 +1,9 @@
 // A page open on an older version of the site than there is by now: how it finds out, and how it is refreshed.
 //
 // Each page is told as it is built which version it is of, and /version.json says which there is (scripts/version.mjs).
-// That is asked every few minutes, as the player comes back to the page, and as a link to a room or to Weat comes back
-// after a drop, as it does with every new version put up (online.ts). The player may then refresh (NewVersion.tsx), and
+// That is asked as the page is opened, every few minutes, as the player comes back to the page, and as a link to a room
+// or to Weat comes back after a drop, as it does with every new version put up (online.ts). A page may be opened from what
+// was kept of an old version (the network asleep): it is refreshed before anything is begun. The player may then refresh (NewVersion.tsx), and
 // where a refresh spoils nothing the page does it by itself: the browser's own, so all of the page is new.
 //
 // A page whose protocol (`protocol`, src/config/protocol.ts) is no longer the server's is let in nowhere: it refreshes at once.
@@ -12,6 +13,11 @@ import { PROTOCOL } from '@/config/protocol'
 /** How often it is asked for while the page is looked at, and, coming back to the page, no sooner than so long after the last time (ms). */
 const CHECK_EVERY_MS = 5 * 60_000
 export const CHECK_LEAST_MS = 20_000
+/** Opened, it is asked at these times until it is answered; and answered so soon after, the page is refreshed (ms). */
+const OPENED_ASKS_MS = [0, 1500, 5000, 15_000]
+const OPENED_MS = 6000
+/** No answer in so long: there is none (ms). An answer that never came would stop every later asking. */
+const ANSWER_MOST_MS = 10_000
 /** A link come back may be ahead of the files: asked for again after so long (ms). */
 const CHECK_AGAIN_MS = 30_000
 /** Refused by the server, no sooner than so long after the last time (ms). */
@@ -47,6 +53,7 @@ export function onNewer(fn: () => void) {
 
 let checking: Promise<void> | null = null
 let checkedAt = -Infinity
+let isAnswered = false
 
 /** Asks which version there is, unless that was asked less than `leastMs` ago. No answer: as it was. */
 export function check(leastMs = 0): Promise<void> {
@@ -55,10 +62,11 @@ export function check(leastMs = 0): Promise<void> {
 }
 async function ask() {
   try {
-    const answer = await fetch('/version.json', { cache: 'no-store' })
+    const answer = await fetch('/version.json', { cache: 'no-store', signal: AbortSignal.timeout(ANSWER_MOST_MS) })
     if (!answer.ok) return
     const { version, protocol } = (await answer.json()) as { version?: unknown; protocol?: unknown }
     if (typeof version !== 'string') return
+    isAnswered = true
     // (Known since the first of them, when there has been one more since.)
     newer = version === OWN ? null : { version, at: newer?.at ?? Date.now(), isUnfit: protocol !== PROTOCOL }
     for (const fn of listeners) fn()
@@ -67,10 +75,19 @@ async function ask() {
   }
 }
 
-/** Asks from time to time, for as long as the page is open. */
+/** Asks as the page is opened, and from time to time for as long as it is open. */
 export function watchVersion() {
+  const openedAt = performance.now()
+  const asks = OPENED_ASKS_MS.map((ms) =>
+    setTimeout(() => {
+      if (!isAnswered) void check().then(() => performance.now() - openedAt < OPENED_MS && refreshByItself())
+    }, ms),
+  )
   const timer = setInterval(() => document.hidden || void check(), CHECK_EVERY_MS)
-  return () => clearInterval(timer)
+  return () => {
+    asks.forEach(clearTimeout)
+    clearInterval(timer)
+  }
 }
 
 /** A link has come back after a drop. */
