@@ -10,6 +10,7 @@ import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
 import type { RoomAt } from './rooms'
+import type { Rest } from './spots'
 import type { TeamNow } from './teams'
 import type { Weather } from './weather'
 import type { ZombieKind } from './zombies'
@@ -35,6 +36,8 @@ export type TabletInfo = {
   speed: number
   body: { x: number; y: number; z: number; pieces: Piece[] } | null
 }
+
+export type Uses = { t: 'uses'; id: string; kind: GearKind; slot: number; s: number; goneS?: number }
 
 /** Something that happened, told to everyone, in order. */
 export type News =
@@ -65,6 +68,9 @@ export type News =
   /** A player swings what is in their hand; or has something else in it. */
   | { t: 'swing'; id: string; facing: number }
   | { t: 'holds'; id: string; kind: GearKind | null }
+  /** A player begins to eat, or put to use, what is in that place of their pack: it takes `s`, `goneS` of it gone already. And it is over: done, or broken off and nothing used up. */
+  | Uses
+  | { t: 'used'; id: string; isDone: boolean }
   /** A player fires their gun: where each of its pellets ends (x, y, z); or begins to fill it, for so long. */
   | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][] }
   | { t: 'reloads'; id: string; s: number }
@@ -103,7 +109,7 @@ export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | nu
 export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[]; cars: CarInfo[] }
+  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[]; cars: CarInfo[]; uses: Uses[] }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }
@@ -121,6 +127,9 @@ export type FromWorld =
   | ({ t: 'room'; x: number; y: number; z: number; facing: number } & Inside)
   /** What the thing they use in a room has to show (`act`), for its panel. */
   | { t: 'shows'; fixture: string; what: unknown }
+  /** The player lies down to sleep in that thing, or sits down on it; and is up again: slept until they were rested, or before. */
+  | { t: 'rests'; fixture: string; how: Rest }
+  | { t: 'gotUp'; isRested: boolean }
   /** A code stone's code, opened; and again after it is run (`isRun`), with what went wrong. */
   | { t: 'code'; id: string; code: string; owner: string; isOn: boolean; error: string | null; log: string[]; isRun: boolean }
   | { t: 'no'; text: string }
@@ -160,13 +169,16 @@ export type ToWorld =
   /** To come in at one of the roads' places (land.ts `roads`), and again there after each fall. */
   | { t: 'arrive'; road: number }
   | { t: 'rise' }
-  /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use; moved to another; or laid down. */
+  /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use, which takes its time, and that broken off; moved to another; or laid down. */
   | { t: 'swing'; facing: number }
   /** The gun in hand fired that way; or filled from the pack. */
   | { t: 'shoot'; facing: number }
   | { t: 'reload' }
   | { t: 'hand'; slot: number }
   | { t: 'use'; slot: number }
+  | { t: 'useStop' }
+  /** To get up, from a sleep or a seat. */
+  | { t: 'getUp' }
   | { t: 'move'; from: number; to: number }
   | { t: 'discard'; slot: number }
   /** What is in a place of the pack put on; what is worn in a place taken off. */

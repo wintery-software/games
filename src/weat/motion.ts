@@ -128,6 +128,16 @@ const FILLS: Pose[] = [
   { armR: 0.75, elbowR: 0.95, grip: 3, outR: -0.1, armL: 0.15, outL: -0.1, elbowL: 1.3, headPitch: 0.35, chestPitch: 0.08 },
 ]
 const FILL_BEAT_S = 0.34
+/** Something eaten or drunk: what is in the right hand to the mouth, and a little down from it, over and over; or put on oneself, both hands to the left arm. */
+const BITES: Pose[] = [
+  { armR: 0.92, elbowR: 2.05, outR: -0.5, grip: 2.6, chestYaw: 0.32, headPitch: 0.06, chestPitch: 0 },
+  { armR: 0.66, elbowR: 1.75, outR: -0.45, grip: 2.35, chestYaw: 0.28, headPitch: 0.18, chestPitch: 0.03 },
+]
+const TREATS: Pose[] = [
+  { armR: 0.7, elbowR: 1.5, outR: -0.62, grip: 2.4, armL: 0.75, elbowL: 1.35, outL: -0.3, headPitch: 0.42, chestPitch: 0.1 },
+  { armR: 0.95, elbowR: 1.1, outR: -0.55, grip: 2.4, armL: 0.7, elbowL: 1.45, outL: -0.3, headPitch: 0.42, chestPitch: 0.1 },
+]
+const BITE_S = 0.42
 /** Something picked up in passing: down to it with the left hand, and up with it. */
 const PICK_UP: Beat[] = [
   { s: 0.15, k: 24, pose: { armL: 0.95, elbowL: 0.12, outL: 0.05, chestPitch: 0.55, chestYaw: -0.4, chestRoll: -0.12, hipY: -0.17, headPitch: 0.1 } },
@@ -191,6 +201,10 @@ const LOOSE_DAMP = 0.28
 /** Someone who turns where they stand takes steps to it: as long as this for each rad a second, this at most (units). */
 const SHUFFLE = 0.055
 const SHUFFLE_MAX = 0.3
+/** On a seat: the hips so high over it, and the feet so far before them (units). On their back: the hips so high over what they lie on. */
+const SEAT_T = 0.09
+const SEAT_FOOT = 0.42
+const BACK_T = 0.12
 /** A dead one is down in so long (s), and comes up from the ground once more, so far (of a quarter turn), for so long (s). */
 const TOPPLE_S = 0.62
 const BOUNCE = 0.045
@@ -240,6 +254,9 @@ export class Motion {
   private to = new Float32Array(N)
   private isIn = new Uint8Array(N)
   private beats: Beat[] = []
+  private uses: Beat[] | null = null
+  /** On a seat whose top is so high over the floor (units), or, null, on their back where the body is put; and how far, 0 to 1. */
+  rest: { seatH: number | null; k: number } | null = null
   private beat = -1
   private beatS = 0
   private swings = 0
@@ -289,6 +306,15 @@ export class Motion {
   }
   reload(s: number) {
     this.play(Array.from({ length: max(1, Math.round(s / FILL_BEAT_S)) }, (_, i) => ({ s: FILL_BEAT_S, k: 17, pose: FILLS[i % 2] })))
+  }
+  /** Something to be eaten (`isSwallowed`) or put on themselves, for so long (s). */
+  use(s: number, isSwallowed: boolean) {
+    const poses = isSwallowed ? BITES : TREATS
+    this.play((this.uses = Array.from({ length: max(1, Math.ceil(s / BITE_S)) }, (_, i) => ({ s: BITE_S, k: 13, pose: poses[i % 2] }))))
+  }
+  /** And no more of it; whatever else they are at by now goes on. */
+  stopUse() {
+    if (this.beats === this.uses) this.stop()
   }
   pickUp() {
     if (this.beat < 0) this.play(PICK_UP)
@@ -466,6 +492,7 @@ export class Motion {
       p[J.outL] = h.outL + 0.05 * run + breath * 0.012
       p[J.grip] = h.grip
     }
+    if (this.rest) this.settle(this.rest.seatH, this.rest.k, breath)
     if (o.leap > 0.001) this.fly(o)
   }
   /** One of them: how it lurches, and its arms. */
@@ -550,6 +577,31 @@ export class Motion {
     p[J.elbowL] = mix(p[J.elbowL], 0.6, k)
     p[J.chestPitch] = mix(p[J.chestPitch], mix(-0.02, 0.2, down), k)
     p[J.hipY] = mix(p[J.hipY], 0.01, k)
+  }
+  /** On a seat, their hands on their knees; or on their back. */
+  private settle(seatH: number | null, k: number, breath: number) {
+    const { pose: p } = this
+    const isBack = seatH === null
+    const to = (n: Joint, v: number) => (p[J[n]] = mix(p[J[n]], v, k))
+    to('hipX', 0)
+    to('hipYaw', 0)
+    to('hipRoll', 0)
+    to('chestRoll', 0)
+    to('hipY', (isBack ? BACK_T : seatH + SEAT_T) - LEG_H)
+    to('hipPitch', isBack ? -PI / 2 : -0.12)
+    to('chestPitch', breath * 0.02 + (isBack ? 0 : 0.04))
+    to('headPitch', isBack ? 0.22 : 0.06)
+    if (isBack) to('headYaw', 0.25), to('chestYaw', 0)
+    for (const [side, i] of [['R', 0], ['L', 1]] as const) {
+      const f = this.feet[i]
+      f.z = mix(f.z, isBack ? THIGH_L + SHIN_L : SEAT_FOOT - i * 0.05, k)
+      f.y = mix(f.y, isBack ? BACK_T - ANKLE_H : 0, k)
+      f.down *= 1 - k
+      f.x = mix(f.x, (i ? 1 : -1) * 0.03, k)
+      to(`arm${side}`, isBack ? 0.1 : 0.42)
+      to(`elbow${side}`, isBack ? 0.25 : 0.95)
+      to(`out${side}`, isBack ? 0.16 : 0.02)
+    }
   }
   private carry(dt: number) {
     const [h, v, to] = [this.carried, this.carriedV, CARRIED[this.hold]]
@@ -702,6 +754,8 @@ export class Motion {
     b.loose.rotation.set(clamp(((p[J.hipPitch] + p[J.chestPitch]) * 0.5 - hipY * 2.4 - l.x) * 0.5, -0.3, 0.3), 0, clamp((l.z - (p[J.chestRoll] + p[J.hipRoll]) * 1.1) * 0.8, -0.3, 0.3) * m)
     const swell = 1 + p[J.swell] * (this.kind === 'spitter' ? 0.25 : 0.38 + sin(this.t * 38) * 0.03)
     b.loose.scale.set(swell, mix(1, swell, 0.6), swell)
+    // (At rest, the pack is off their back.)
+    if (this.rest) b.loose.scale.setScalar(max(0.001, 1 - smooth(0.1, 0.5, this.rest.k)))
     b[`arm${R}`].rotation.set(-p[J.armR], 0, -p[J.outR] * m)
     b[`fore${R}`].rotation.x = -p[J.elbowR]
     b[`arm${L}`].rotation.set(-p[J.armL], 0, p[J.outL] * m)
@@ -732,7 +786,8 @@ export class Motion {
       const thigh = mix(front + pitch, 0.62 * k + (side ? 0.28 : 0.06) * this.over, over)
       leg.rotation.set(-thigh, outward * 0.07 * m, (mix(atan2(x, max(0.2, y)) - p[J.hipRoll], outward * 0.16 * this.over, over)) * m)
       shin.rotation.x = bend
-      foot.rotation.x = mix(down + front - knee, 0.5 * this.over, over)
+      // (On their back, the toes point up.)
+      foot.rotation.x = mix(mix(down + front - knee, 0.5 * this.over, over), 0.25, this.rest?.seatH === null ? this.rest.k : 0)
     }
   }
 }
