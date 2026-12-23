@@ -43,7 +43,7 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
   useMap(play, canvas, next, null, 7)
   return (
     <div inert={isHidden} className={cn('transition-opacity duration-500 ease-out inert:opacity-0', className)}>
-      <button type="button" aria-label="地图" aria-keyshortcuts="M" className={cn('block aspect-square w-full cursor-pointer rounded-full p-[3px]', GROUND)} onClick={onOpen}>
+      <button type="button" data-map="" aria-label="地图" aria-keyshortcuts="M" className={cn('block aspect-square w-full rounded-full p-[3px]', GROUND)} onClick={onOpen}>
         <canvas ref={canvas} className="block size-full rounded-full" />
       </button>
       {/* (A plate at the map's foot, over its rim, so that the two are one.) */}
@@ -175,7 +175,7 @@ function Sheet({ play }: { play: Play }) {
 
   return (
     <>
-      <canvas ref={canvas} className="block size-full cursor-grab touch-none select-none active:cursor-grabbing" {...hears} />
+      <canvas ref={canvas} className="block size-full touch-none select-none" {...hears} />
       {/* (On the same ground as the buttons that turn it: bare, as in other panels, it would be lost on the map.) */}
       <GlassDialogClose data-head-close="" aria-label="关闭" className="absolute top-[max(12px,env(safe-area-inset-top))] right-[max(12px,env(safe-area-inset-right))] w-10 !px-0">
         <HugeiconsIcon icon={Cancel01Icon} />
