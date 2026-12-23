@@ -6,7 +6,7 @@ import { keptAside } from './aside'
 import { levelOf, type AttributeKind } from './attributes'
 import { CAR_HEALTH, spotOf } from './carHarm'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
-import { drive, powerOf, type Driven, type Wheel } from './driving'
+import { drive, DRIVE_ZOOM, powerOf, stickWheel, type Driven, type Wheel } from './driving'
 import type { CarAim, Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, Uses, ZombieInfoNow } from './net'
 import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
@@ -132,12 +132,8 @@ const FIGHT_MS = 10_000
 /** The camera as it was, kept in the tab over a refresh. */
 const VIEW_KEPT = 'games:weat-view'
 
-/** The world is seen from so much farther off by one who drives, and so far ahead of the car for each m/s (m). */
-const DRIVE_ZOOM = 0.7
+/** One who drives sees so far ahead of the car for each m/s (m). */
 const AHEAD_S = 0.42
-/** With the stick, a car turns as hard as it goes for being so far off its way (1/rad); pushed farther behind it than this (rad), it backs up. */
-const STICK_STEER = 1.8
-const STICK_BACK = 2.2
 /** It runs into something so hard (m/s) that it is told; and so many of these are a whole jolt. */
 const CRASH_V = 2.5
 const CRASH_JOLT_V = 18
@@ -1783,11 +1779,7 @@ export class Play {
     const isBraking = this.isBraking || !!key('Space')
     const push = Math.hypot(this.way.x, this.way.y)
     if (!push) return { gas: key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown'), steer: key('KeyA', 'ArrowLeft') - key('KeyD', 'ArrowRight'), isBraking }
-    const off = turnTo(0, Math.atan2(x, z) - d.facing, 1)
-    // (Backing up, its back goes that way.)
-    const isBack = Math.abs(off) > STICK_BACK
-    const steer = isBack ? -turnTo(0, off + Math.PI, 1) : off
-    return { gas: Math.min(1, push) * (isBack ? -1 : 1), steer: Math.max(-1, Math.min(1, steer * STICK_STEER)), isBraking }
+    return { ...stickWheel(d, x, z, push), isBraking }
   }
   /** Whether they give gas at the wheel: the engine sounds of it. */
   private isPulling = false
@@ -1809,9 +1801,7 @@ export class Play {
     this.link.send({ t: 'drive', x: +d.x.toFixed(3), y: +y.toFixed(3), z: +d.z.toFixed(3), facing: +facing.toFixed(3), tilt: +tilt.toFixed(3), v: +v.toFixed(2), ...(isHit && { hit: { v: +hit.v.toFixed(2), car: hit.car } }) })
   }
   private putCar(c: CarHere) {
-    c.model.userData.brakes.visible = c.brakeS > 0
-    c.model.position.set(c.x, c.y, c.z)
-    c.model.rotation.set(c.tilt, c.facing, 0)
+    this.stage.putCar(c.model, c, c.brakeS > 0)
   }
   /** The car someone drives, as it is drawn. */
   private carOf(id: string) {
