@@ -19,8 +19,12 @@ export function carry(kept: Kept, was: Cells, is: Cells, id: string, nobody: str
     while (y < HEIGHT && isMaterial(kindOf(grid.get(x, y, z)))) y++
     return y
   }
+  // (As the ground lies before anything is dug of it: the next cell down of a hole is as far off as its first.)
+  const found = new Map<number, number>()
   const shiftAt = (x: number, z: number) => {
-    const d = groundAt(now, x, z) - groundAt(old, x, z)
+    const column = x * SIZE + z
+    const d = found.get(column) ?? groundAt(now, x, z) - groundAt(old, x, z)
+    found.set(column, d)
     return Math.abs(d) > SHIFT_MOST ? 0 : d
   }
   const puts = new Map<number, [y: number, cell: number][]>()
