@@ -14,7 +14,7 @@ import { GearName } from '@/components/WeatGearName'
 import { QUALITY_CELL } from '@/components/weatQuality'
 import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isSpoiled, placeFor, type Stack, takesOf } from '@/weat/gear'
 import { freshness } from '@/weat/home'
-import type { Own } from '@/weat/net'
+import type { Own, Sheet } from '@/weat/net'
 import type { Play, Using } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { goRound, RING } from '@/weat/ring'
@@ -232,8 +232,8 @@ const BESIDE: readonly (readonly WearPlace[])[] = [
   ['back', 'vest', 'feet'],
 ]
 /** What is worn: the player's own figure in it, each place beside its part of the body; an empty one says which it is. `drag`: what is dragged from one, or over it. Without `onPick` they only tell of themselves. */
-export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: Play; worn: Worn; on: WearPlace | null; pictureOf: PictureOf; onPick?: (place: WearPlace) => void; drag?: Drag }) {
-  const figure = useMemo(() => play.myPicture(), [play, WEAR_PLACES.map((place) => worn[place]).join()])
+export function WornSlots({ play, of, worn, on, pictureOf, onPick, drag }: { play: Play; /** Whose; none: the player's own. */ of?: string; worn: Worn; on: WearPlace | null; pictureOf: PictureOf; onPick?: (place: WearPlace) => void; drag?: Drag }) {
+  const figure = useMemo(() => play.figureIn(worn, of), [play, of, WEAR_PLACES.map((place) => worn[place]).join()])
   const [left, right] = BESIDE.map((places, side) => (
     <div key={side} className="flex w-12 flex-col justify-between gap-2">
       {places.map((place) => {
@@ -427,9 +427,9 @@ export const AffixList = ({ affixes, is, className }: { affixes?: readonly { id:
 const affixFacts = ({ kind, affixes = [] }: Stack): FactRow[] => affixes.map(({ id, by }) => [affixName(id), affixText(id, gearOf(kind).is, by)])
 
 /** What is carried, of what goes with ease. */
-export const loadText = (own: Own) => `${loadOf(own).toFixed(1)} / ${loadMost(own).value} kg`
+export const loadText = (own: Sheet) => `${loadOf(own).toFixed(1)} / ${loadMost(own).value} kg`
 /** Its colour, the more of a warning the more it is too much. */
-export const loadTone = (own: Own) => {
+export const loadTone = (own: Sheet) => {
   const over = overload(own)
   return !over ? '' : over < 0.5 ? 'text-amber-600 dark:text-amber-400' : over < 1 ? 'text-destructive' : 'font-bold text-destructive'
 }

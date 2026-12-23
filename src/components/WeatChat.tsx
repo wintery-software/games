@@ -4,17 +4,16 @@ import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { ACCENT, CHOSEN } from '@/components/accent'
-import { DialogHead } from '@/components/DialogHead'
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, GlassDialogFooter, GlassInput } from '@/components/kit'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassInput } from '@/components/kit'
 import { notify } from '@/components/status'
 import { type Channel, CHANNEL_NAMES, CHANNELS, CHAT_BURST, CHAT_EVERY_S, CHAT_MAX, cleanText, isChannel, Pace, TOO_OFTEN } from '@/weat/chat'
 import type { Play, Said } from '@/weat/play'
-import { BODY, CONTROL, GROUND, NOTE, PANEL_SMALL } from '@/weat/style'
-import { TEAM_MAX, type TeamNow } from '@/weat/teams'
+import { CONTROL, GROUND } from '@/weat/style'
+import type { TeamNow } from '@/weat/teams'
 
 // What players say to one another in Weat (weat/chat.ts), in the corner at the lower left: the last lines, which go
 // out of sight by themselves, and, opened (Enter, or its button), the field to write in and all the lines there are.
-// Over it, who asks the player into their team; and the team itself (weat/teams.ts), in a dialog.
+// Over it, who asks the player into their team (the team itself: WeatTeam.tsx).
 
 type Line = Said & { key: number; at: number }
 
@@ -54,7 +53,7 @@ function keptChannel(): Channel {
   return 'near'
 }
 
-export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, onTeam, className }: { play: Play; lines: Line[]; isOpen: boolean; onClose: () => void; team: TeamNow; /** The link is up: what is written now is heard. */ isUp: boolean; isHidden: boolean; onTeam: () => void; className: string }) {
+export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, className }: { play: Play; lines: Line[]; isOpen: boolean; onClose: () => void; team: TeamNow; /** The link is up: what is written now is heard. */ isUp: boolean; isHidden: boolean; className: string }) {
   const [chosen, setChosen] = useState(keptChannel)
   const [text, setText] = useState('')
   const field = useRef<HTMLInputElement>(null)
@@ -165,9 +164,6 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, onTea
                   </GlassButtonGroupItem>
                 ))}
               </GlassButtonGroup>
-              <GlassButton tabIndex={-1} aria-keyshortcuts="T" onClick={onTeam}>
-                组队
-              </GlassButton>
             </div>
             <GlassInput
               ref={field as Ref<HTMLInputElement>}
@@ -206,72 +202,5 @@ function Lines({ lines, className }: { lines: Line[]; className: string }) {
         ))}
       </ol>
     </div>
-  )
-}
-
-/** The player's team, and everyone else in the world, to be asked into it. */
-export function TeamDialog({ play, team, others }: { play: Play; team: TeamNow; others: { id: string; name: string }[] }) {
-  const { members, asked, invites } = team
-  const rest = others.filter((o) => !members.some((m) => m.id === o.id))
-  const isFull = members.length >= TEAM_MAX
-  return (
-    <GlassDialogContent className={cn(PANEL_SMALL, 'flex max-h-[82dvh] flex-col landscape-phone:max-h-[calc(100dvh-1rem)]')}>
-      <DialogHead title="队伍" />
-      <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain">
-        {members.length > 0 && (
-          <People title={`队员 ${members.length} / ${TEAM_MAX}`}>
-            {members.map((m) => (
-              <Person key={m.id} name={m.name}>
-                {!m.isHere && <span className={NOTE}>离线</span>}
-              </Person>
-            ))}
-          </People>
-        )}
-        <People title="在线玩家">
-          {rest.length ? (
-            rest.map((o) => (
-              <Person key={o.id} name={o.name}>
-                {invites.some((i) => i.id === o.id) ? (
-                  <GlassButton material="tinted" className={ACCENT} onClick={() => play.answer(o.id, true)}>
-                    接受邀请
-                  </GlassButton>
-                ) : (
-                  <GlassButton disabled={isFull || asked.includes(o.id)} onClick={() => play.invite(o.id)}>
-                    {asked.includes(o.id) ? '已邀请' : '邀请'}
-                  </GlassButton>
-                )}
-              </Person>
-            ))
-          ) : (
-            <li className={cn(BODY, 'text-muted-foreground')}>暂无</li>
-          )}
-        </People>
-      </div>
-      {members.length > 0 && (
-        <GlassDialogFooter>
-          <GlassButton className="text-destructive" onClick={() => play.quitTeam()}>
-            退出队伍
-          </GlassButton>
-        </GlassDialogFooter>
-      )}
-    </GlassDialogContent>
-  )
-}
-
-function People({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <section className="flex flex-col gap-1.5">
-      <h3 className={NOTE}>{title}</h3>
-      <ul className="flex flex-col gap-2">{children}</ul>
-    </section>
-  )
-}
-
-function Person({ name, children }: { name: string; children: React.ReactNode }) {
-  return (
-    <li className={cn(BODY, 'flex min-h-10 items-center justify-between gap-3')}>
-      <span className="min-w-0 truncate">{name}</span>
-      {children}
-    </li>
   )
 }

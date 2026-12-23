@@ -6,6 +6,7 @@ import { newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
 import type { FromWorld } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
+import { loadOf } from '@/weat/stats'
 import { INVITE_S, TEAM_MAX } from '@/weat/teams'
 import { VILLAGE } from './weatVillage'
 
@@ -127,6 +128,32 @@ describe('teams', () => {
     teamUp(w, 'e', 'f')
     teamUp(w, 'e', 'a')
     expect(w.teams.isMate('a', 'e')).toBe(false)
+  })
+  test('each is told how the others are, as it changes; and no one else is', () => {
+    const w = make()
+    const [a, , c] = crowd(w, 'a', 'b', 'c')
+    const mates = () => told(w).flatMap(({ to, msg }) => (msg.t === 'mate' ? [{ to, ...msg }] : []))
+    a.pack[a.hand] = newStack('machete', NOON)
+    a.pack[a.hand + 1] = newStack('bandage', NOON)
+    teamUp(w, 'a', 'b')
+    const first = mates()
+    expect(first.map((m) => [m.to, m.id])).toEqual([['b', 'a'], ['a', 'b']])
+    // Of the pack, what is in hand and what all of it weighs, no more.
+    expect(first[0].pack.map((s) => s?.kind)).toEqual(['machete'])
+    expect(first[0].kg).toBeCloseTo(loadOf(a), 1)
+    expect(mates()).toEqual([])
+    Object.assign(a, { effects: { bleeding: 20 }, spans: { bleeding: 20 } })
+    for (let i = 0; i < 20; i++) w.tick(0.1)
+    const bled = mates()
+    expect(bled.every((m) => m.to === 'b' && m.id === 'a')).toBe(true)
+    expect(bled.at(-1)!.health).toBeLessThan(100)
+    expect(bled.at(-1)!.effects.bleeding).toBeLessThan(20)
+    // One who comes into it is told of all, and all of them.
+    c.health = 40
+    teamUp(w, 'a', 'c')
+    expect(new Set(mates().map((m) => `${m.to}${m.id}`))).toEqual(new Set(['ab', 'ac', 'ba', 'bc', 'ca', 'cb']))
+    w.hear('a', { t: 'quitTeam' })
+    expect(mates().some((m) => m.to === 'a' || m.id === 'a')).toBe(false)
   })
   test('one goes: the rest stay; the last alone has none', () => {
     const w = make()
