@@ -16,8 +16,8 @@ export const CUTS: Record<string, number[][]> = { ...sheet.clips, ...sheet.birds
 /** How a sound is played: how loud close by, how far off it is heard (units), how fast, and of which recordings: its own by name in the sheet, another's there (`of`), or a file; and how long after one the next may be (ms), when not `APART_MS`. (`sheet`: when it is not the one all are in.) */
 type Way = { gain: number; heard: number; rate?: number; of?: string; file?: string; sheet?: string; apartMs?: number }
 const STUFFS: Stuff[] = ['plant', 'earth', 'sand', 'stone', 'wood', 'metal', 'glass']
-/** A step, walking: hardly more than what goes on round it, and on all ground about as loud to the ear (which hears a dull thud less than a crunch). */
-const STEP_GAIN: Record<Ground, number> = { stone: 0.115, asphalt: 0.145, wet: 0.052, plant: 0.043, dry: 0.065, earth: 0.14, gravel: 0.105, sand: 0.052, wood: 0.26, metal: 0.145, glass: 0.125, snow: 0.035, water: 0.065 }
+/** A step, walking: only just heard (the user's wish, 2026-12-22), and on all ground about as loud to the ear (which hears a dull thud less than a crunch). */
+const STEP_GAIN: Record<Ground, number> = { stone: 0.04, asphalt: 0.051, wet: 0.018, plant: 0.015, dry: 0.023, earth: 0.049, gravel: 0.037, sand: 0.018, wood: 0.091, metal: 0.051, glass: 0.044, snow: 0.012, water: 0.023 }
 const GROUNDS = Object.keys(STEP_GAIN) as Ground[]
 const each = <K extends string, V extends string>(verb: V, of: K[], way: (k: K) => Way) => Object.fromEntries(of.map((k) => [`${verb}-${k}`, way(k)])) as Record<`${V}-${K}`, Way>
 
@@ -25,9 +25,9 @@ const each = <K extends string, V extends string>(verb: V, of: K[], way: (k: K) 
 const BIRD_GAIN: Record<Bird, number> = { crow: 0.1, pigeon: 0.18, 'collared-dove': 0.15, 'mourning-dove': 0.15, finch: 0.08, sparrow: 0.07, jay: 0.07, chaffinch: 0.08, 'horned-owl': 0.22, 'screech-owl': 0.14 }
 
 export const WAYS: Record<Sound, Way> = {
-  ...each('step', GROUNDS, (g) => ({ gain: STEP_GAIN[g], heard: 8 })),
+  ...each('step', GROUNDS, (g) => ({ gain: STEP_GAIN[g], heard: 6 })),
   // (Running, a foot falls harder, and is off again sooner.)
-  ...each('run', GROUNDS, (g) => ({ gain: STEP_GAIN[g] * 1.7, heard: 14, rate: 1.1, of: `step-${g}` })),
+  ...each('run', GROUNDS, (g) => ({ gain: STEP_GAIN[g] * 1.4, heard: 10, rate: 1.1, of: `step-${g}` })),
   ...each('jump', GROUNDS, (g) => ({ gain: STEP_GAIN[g] * 1.4, heard: 10, rate: 1.12, of: `step-${g}` })),
   ...each('land', GROUNDS, (g) => ({ gain: STEP_GAIN[g] * 3, heard: 16, rate: 0.82, of: `step-${g}` })),
   ...each('hit', STUFFS, () => ({ gain: 0.32, heard: 14 })),
