@@ -8,6 +8,7 @@ import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import type { EffectKind, Effects, Powers, Spans } from './effectKinds'
 import type { GearKind, Pack } from './gear'
+import type { GunEdits } from './gunEdits'
 import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
@@ -84,6 +85,8 @@ export type News =
   /** A player fires their gun: where each of its pellets ends (x, y, z); or begins to fill it, for so long. */
   | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][]; /** It burst in the hand (guns.ts `BURST`). */ isBurst?: true }
   | { t: 'reloads'; id: string; s: number }
+  /** The guns' numbers have been edited (gunEdits.ts). */
+  | { t: 'guns'; guns: GunEdits }
   | { t: 'wears'; id: string; worn: Worn }
   /** A zombie comes; is gone (let go, far from all); begins its blow, which lands in `s`; is struck; dies. */
   | { t: 'zombie'; zombie: ZombieInfoNow }
@@ -131,7 +134,7 @@ export type Mate = Sheet & { id: string }
 export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[]; cars: CarInfo[]; uses: Uses[] }
+  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[]; cars: CarInfo[]; uses: Uses[]; /** The guns' numbers, as edited (gunEdits.ts). */ guns: GunEdits }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }

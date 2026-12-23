@@ -101,3 +101,15 @@ export function setGunEdits(edits: GunEdits) {
   for (const k of GUN_KINDS) for (const f of GUN_FIELD_KEYS) GUN_FIELDS[f].write(k, edits[k]?.[f] ?? GUN_DEFAULTS[k][f])
   forgetGear()
 }
+
+/** A number as it is told and typed. */
+export const gunTextOf = (field: GunFieldKey, v: number) => `${GUN_FIELDS[field].isShare ? +(v * 100).toFixed(4) : v}`
+/** What was typed, as a number for that gun; null if it may not be that. */
+export function gunNumberFrom(kind: GunKind, field: GunFieldKey, text: string): number | null {
+  const typed = text.trim()
+  const was = GUN_DEFAULTS[kind][field]
+  // (A share is told rounded: untouched, it stays all it is.)
+  if (typed === gunTextOf(field, was)) return was
+  const v = /^\d*\.?\d+$/.test(typed) ? (GUN_FIELDS[field].isShare ? +(+typed / 100).toFixed(6) : +typed) : NaN
+  return isGunNumber(field, v) ? v : null
+}

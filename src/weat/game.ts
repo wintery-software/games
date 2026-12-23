@@ -16,6 +16,7 @@ import { carry } from './carry'
 import { Chat } from './chat'
 import { cityOf } from './cities'
 import { CLOTHES, coverOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
+import { setGunEdits, type GunEdits } from './gunEdits'
 import { BURST, ON_PLAYERS, STRAY_RUN, STRAY_WALK, type Gun, type GunKind } from './guns'
 import { powerBounds } from './affixes'
 import { Folk, packOf, type One } from './folk'
@@ -229,6 +230,8 @@ const isFiniteAll = (...v: unknown[]) => v.every((x) => typeof x === 'number' &&
 export class World {
   time = 60
   weather: Weather = FAIR
+  /** The guns' numbers, as edited. */
+  private guns: GunEdits = {}
   grid: Grid
   players = new Map<string, Here>()
   /** Who is eating or putting something to use. */
@@ -709,6 +712,7 @@ export class World {
       drops: [...this.drops.values()].map(dropInfo),
       cars: [...this.traffic.all.values()].map(this.traffic.infoOf),
       uses: [...this.uses].map(([id, u]) => this.usesOf(id, u)),
+      guns: this.guns,
     }
   }
 
@@ -816,6 +820,17 @@ export class World {
       this.dropTablet(t)
     } else this.sayCode(p, t, false)
     this.ownNew(p)
+  }
+
+  /** The guns' numbers are as edited from now on (gunEdits.ts), here and on every page. */
+  setGuns(guns: GunEdits) {
+    if (JSON.stringify(guns) === JSON.stringify(this.guns)) return
+    this.guns = guns
+    setGunEdits(guns)
+    if (!this.players.size) return
+    this.news.push({ t: 'guns', guns })
+    // (What they carry may weigh more or less.)
+    for (const p of this.players.values()) this.ownNew(p)
   }
 
   /** What the dev panel asks (net.ts DevAsk). On a dev machine only: whoever calls this sees to that. */

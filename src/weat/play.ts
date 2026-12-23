@@ -25,6 +25,7 @@ import { isLandscapePhone } from '@/components/layout'
 import { Bathing } from './bathing'
 import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import { muzzleOf } from './gunModel'
+import { setGunEdits } from './gunEdits'
 import type { Gun } from './guns'
 import { QUALITY_COLORS } from './quality'
 import { BOXES } from './loot'
@@ -787,6 +788,7 @@ export class Play {
     this.me = { id: m.you.id, name: m.you.name, x: m.you.x, y: m.you.y, z: m.you.z, vy: 0, isGrounded: true, on: null, facing: m.you.facing, stride: 0, step: 0, model }
     this.myProfile = m.you.profile
     this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
+    setGunEdits(m.guns)
     this.own = m.own
     this.dressMe(m.own.worn)
     for (const p of m.players) this.addPlayer(p)
@@ -1071,6 +1073,7 @@ export class Play {
       if (p) (p.proofS = 0), this.swept(p, p.model, p.model.userData.held, n.facing)
     } else if (n.t === 'shoots') this.shotDue(n)
     else if (n.t === 'reloads') this.reloading(n)
+    else if (n.t === 'guns') setGunEdits(n.guns)
     else if (n.t === 'holds') {
       const p = this.players.get(n.id)
       if (p) (p.holds = n.kind), this.stage.hold(p.model, this.usedBy(n.id) ?? n.kind)
