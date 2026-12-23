@@ -132,9 +132,9 @@ const GAINS: Record<keyof Gains, readonly [name: string, text: (v: number) => st
 }
 /** Between two attributes, and between them and what a press on one shows (px): their row's `gap-2`. */
 const GAP_PX = 8
-/** Where that is shown, for the attribute at `nth`: beside them all, over the figure, or on a phone held upright over them, so the numbers it changes are always in sight. */
-const besideAll = (nth: number) =>
-  ({ align: 'end', sideOffset: ({ anchor }: { anchor: { height: number } }) => -anchor.height, alignOffset: ({ anchor }: { anchor: { width: number } }) => (nth + 1) * (anchor.width + GAP_PX) }) as const
+/** Where that is shown, for the attribute at `nth`, a button of that size: beside them all, over the figure, or on a phone held upright over them, so the numbers it changes are always in sight. */
+const placeOf = (nth: number, { w, h }: { w: number; h: number }, isUpright: boolean) =>
+  isUpright ? ({ side: 'top', sideOffset: GAP_PX } as const) : ({ align: 'end', sideOffset: -h, alignOffset: (nth + 1) * (w + GAP_PX) } as const)
 /** An attribute and the points on it; pressed, what they do, what one more would, and that one put on it. */
 function Attribute({ kind, own, play }: { kind: AttributeKind; own: Own; play: Play }) {
   const { name, each } = ATTRIBUTES[kind]
@@ -142,13 +142,14 @@ function Attribute({ kind, own, play }: { kind: AttributeKind; own: Own; play: P
   const free = freePoints(own.xp, own.points)
   const canAdd = free > 0 && n < POINTS_MAX
   const isUpright = useUprightPhone()
+  const [size, setSize] = useState({ w: 0, h: 0 })
   return (
     <GlassPopover tempo="default">
-      <GlassPopoverTrigger aria-label={`${name} ${n}`} className="w-full min-w-0 gap-1.5 !px-0 tabular-nums">
+      <GlassPopoverTrigger aria-label={`${name} ${n}`} onClick={({ currentTarget: { offsetWidth: w, offsetHeight: h } }) => setSize({ w, h })} className="w-full min-w-0 gap-1.5 !px-0 tabular-nums">
         <span className={NOTE}>{name}</span>
         <span className={cn(canAdd && 'text-sky-300')}>{n}</span>
       </GlassPopoverTrigger>
-      <GlassPopoverContent className="w-56" {...(isUpright ? { side: 'top', sideOffset: GAP_PX } : besideAll(ATTRIBUTE_KINDS.indexOf(kind)))}>
+      <GlassPopoverContent className="w-56" {...placeOf(ATTRIBUTE_KINDS.indexOf(kind), size, isUpright)}>
         <GlassPopoverTitle className="flex justify-between">
           {name}
           <span className="tabular-nums">{n} / {POINTS_MAX}</span>
