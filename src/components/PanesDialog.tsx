@@ -136,7 +136,11 @@ export function PanesDialog({ open, onOpenChange, title, note, sections, deeds =
     <GlassDialog open={open} onOpenChange={onOpenChange}>
       <GlassDialogContent
         initialFocus={toChosen}
-        className="flex h-[min(84dvh,640px)] max-h-none w-[min(92vw,840px)] max-w-none flex-col !gap-0 overflow-hidden !p-0 sm:max-w-none landscape-phone:h-[calc(100dvh-1rem)] landscape-phone:w-[min(840px,calc(100vw-2*max(12px,env(safe-area-inset-left),env(safe-area-inset-right))))]"
+        className={cn(
+          'flex h-[min(84dvh,640px)] max-h-none w-[min(92vw,840px)] max-w-none flex-col !gap-0 overflow-hidden !p-0 sm:max-w-none landscape-phone:h-[calc(100dvh-1rem)] landscape-phone:w-[min(840px,calc(100vw-2*max(12px,env(safe-area-inset-left),env(safe-area-inset-right))))]',
+          // (A dialog opened from it dims it, as the page behind it is: both are the same black.)
+          'after:pointer-events-none after:absolute after:inset-0 after:z-10 after:rounded-[inherit] after:bg-black/60 after:opacity-0 after:transition-opacity after:duration-200 data-nested-dialog-open:after:opacity-100',
+        )}
       >
         {isOnePane ? (
           <div className="min-h-0 flex-1 overflow-hidden rounded-[inherit]">
