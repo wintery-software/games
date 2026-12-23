@@ -31,7 +31,7 @@ const WEATHER_WAIT_MS = 8000
 /** The most keys one write to the storage takes. */
 const PUT_MAX = 128
 
-type Env = { ASSETS: Fetcher }
+type Env = { ASSETS: Fetcher; /** Set on a dev machine alone (auth.ts). */ DEV_ORIGINS?: string }
 
 export class WeatArea extends DurableObject<Env> {
   private world!: World
@@ -85,7 +85,9 @@ export class WeatArea extends DurableObject<Env> {
     } catch {
       return
     }
-    this.world.hear(this.ctx.getTags(ws)[0], m)
+    const id = this.ctx.getTags(ws)[0]
+    if (m?.t !== 'dev') this.world.hear(id, m)
+    else if (this.env.DEV_ORIGINS) this.world.dev(id, m)
   }
 
   async webSocketClose(ws: WebSocket) {

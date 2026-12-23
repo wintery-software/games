@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://games.wintery.io/settings/weat.schema.json",
+  "title": "Weat",
+  "description": "盖过代码中默认值（常量）的设置：只写与默认值不同的项。",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "const": "./weat.schema.json"
+    },
+    "sunDay": {
+      "description": "灯光 · 太阳 · 亮度（默认 3.4）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 8,
+      "multipleOf": 0.05
+    },
+    "sunNight": {
+      "description": "灯光 · 月亮 · 亮度（默认 1.05）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4,
+      "multipleOf": 0.05
+    },
+    "airDay": {
+      "description": "灯光 · 天空 · 白天亮度（默认 1.85）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4,
+      "multipleOf": 0.05
+    },
+    "airNight": {
+      "description": "灯光 · 天空 · 夜间亮度（默认 1）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 4,
+      "multipleOf": 0.05
+    },
+    "lamp": {
+      "description": "灯光 · 灯 · 亮度（默认 26）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 80,
+      "multipleOf": 1
+    },
+    "lampReach": {
+      "description": "灯光 · 灯 · 照射距离 (m)（默认 14）",
+      "type": "number",
+      "minimum": 2,
+      "maximum": 40,
+      "multipleOf": 1
+    },
+    "windows": {
+      "description": "灯光 · 窗内灯光 · 亮度（默认 3.4）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 8,
+      "multipleOf": 0.1
+    },
+    "shadowBias": {
+      "description": "阴影 · 深度偏移（默认 -0.0003）",
+      "type": "number",
+      "minimum": -0.003,
+      "maximum": 0.001,
+      "multipleOf": 0.00001
+    },
+    "shadowNormalBias": {
+      "description": "阴影 · 法线偏移（默认 0.05）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 0.5,
+      "multipleOf": 0.01
+    },
+    "unitPx": {
+      "description": "镜头 · 电脑 · 每米 (CSS px)（默认 34）",
+      "type": "number",
+      "minimum": 12,
+      "maximum": 80,
+      "multipleOf": 1
+    },
+    "phoneUnitPx": {
+      "description": "镜头 · 手机 · 每米 (CSS px)（默认 26）",
+      "type": "number",
+      "minimum": 12,
+      "maximum": 80,
+      "multipleOf": 1
+    },
+    "follow": {
+      "description": "镜头 · 跟随速度 (1/s)（默认 9）",
+      "type": "number",
+      "minimum": 1,
+      "maximum": 30,
+      "multipleOf": 0.5
+    },
+    "cutR": {
+      "description": "遮挡剖开 · 室外 · 半径 (m)（默认 4.6）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 16,
+      "multipleOf": 0.1
+    },
+    "cutIndoorsR": {
+      "description": "遮挡剖开 · 室内 · 半径 (m)（默认 8）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 24,
+      "multipleOf": 0.1
+    },
+    "cutSpeed": {
+      "description": "遮挡剖开 · 开合速度 (1/s)（默认 9）",
+      "type": "number",
+      "minimum": 1,
+      "maximum": 30,
+      "multipleOf": 0.5
+    }
+  },
+  "required": [
+    "$schema"
+  ],
+  "additionalProperties": false
+}

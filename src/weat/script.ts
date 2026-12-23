@@ -13,7 +13,7 @@ export type Seen = { kind: 'player' | 'sheep' | 'machine'; id: string; name: str
 
 /** What a script knows, each step. */
 export type View = {
-  /** The world's clock (s), and whether it is night. */
+  /** The world's clock (s, only for how long things take), and whether it is night there (sun.ts). */
   time: number
   isNight: boolean
   weather: WeatherKind
