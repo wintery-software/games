@@ -22,6 +22,11 @@ const CLIMB_UP = 1.01
 const CLIMB_UP_WET = 1.25
 /** The height a climb rises to, whatever the gravity. */
 const CLIMB_RISE = 1.21
+/** The turns from the way they press by which they slide along a wall at a slant, the least first (radians). */
+const SLIDE_TURNS = [10, 20, 30, 40, 50, 60].flatMap((deg) => [(deg * Math.PI) / 180, (-deg * Math.PI) / 180])
+/** How far aside one goes round what juts out of a wall by a hair, the least first; and how far past it there must be room (units). */
+const ROUND_BY = [0.005, -0.005, 0.01, -0.01, 0.02, -0.02]
+const ROUND_AHEAD = 0.1
 /** How long before the step it is begun (s): over its edge as they come to it, not stopped against it. */
 const CLIMB_AHEAD_S = 0.22
 /** How far before it at the least (units). */
@@ -101,6 +106,25 @@ export function walk(w: Walker, dx: number, dz: number, isJump: boolean, isAuto:
     w.z = z
     return true
   }
+  const [mx, mz] = [dx * v * dt, dz * v * dt]
+  /** Along a wall that stands at a slant. */
+  const slide = () =>
+    SLIDE_TURNS.some((turn) => {
+      const [cos, sin] = [Math.cos(turn), Math.sin(turn)]
+      return go(w.x + (mx * cos - mz * sin) * cos, w.z + (mz * cos + mx * sin) * cos)
+    })
+  /** Round what juts out by a hair from a wall they go along: where the next piece of it stands. */
+  const round = () => {
+    const isFree = (x: number, z: number) => isInside(x, z) && (!isBlockedAt(grid, boxes, x, w.y, z) || stepAt(x, z, STRIDE_UP) !== null)
+    const m = Math.hypot(mx, mz)
+    return [0, ...SLIDE_TURNS].some((turn) => {
+      const [ux, uz] = [(mx * Math.cos(turn) - mz * Math.sin(turn)) / m, (mz * Math.cos(turn) + mx * Math.sin(turn)) / m]
+      return ROUND_BY.some((o) => {
+        const [x, z] = [w.x - uz * o, w.z + ux * o]
+        return isFree(x + ux * ROUND_AHEAD, z + uz * ROUND_AHEAD) && go(x + ux * m * Math.cos(turn), z + uz * m * Math.cos(turn))
+      })
+    })
+  }
   if ((w.isGrounded || isWet) && (isJump || (isAuto && w.vy <= 0))) {
     const isStepAt = (x: number, z: number) => isInside(x, z) && isBlockedAt(grid, boxes, x, w.y, z) && stepAt(x, z, STRIDE_UP) === null && stepAt(x, z, isWet ? CLIMB_UP_WET : CLIMB_UP) !== null
     // (Along either wall too, as they slide where they press at a slant; and nearer, where a running step ahead is past
@@ -114,8 +138,7 @@ export function walk(w: Walker, dx: number, dz: number, isJump: boolean, isAuto:
       w.isGrounded = false
     }
   }
-  const [mx, mz] = [dx * v * dt, dz * v * dt]
-  if (dx || dz) if (!go(w.x + mx, w.z + mz)) if (!go(w.x + mx, w.z)) go(w.x, w.z + mz)
+  if ((dx || dz) && !go(w.x + mx, w.z + mz) && !(mx && go(w.x + mx, w.z)) && !(mz && go(w.x, w.z + mz)) && !slide()) round()
 
   w.vy = Math.max(-FALL_V_MAX, w.vy - GRAVITY * rules.gravity * dt)
   const from = w.y
