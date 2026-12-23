@@ -194,6 +194,7 @@ describe('the traffic', () => {
     alone(w)
     const p = put(w, along(45).x, along(45).z)
     let c = w.traffic.add(long.i, 0)
+    c.temper = 'angry'
     let news = run(w, 8, () => Object.assign(p, along(45)))
     expect(c.s).toBeGreaterThan(55)
     expect(news.some((n) => n.t === 'honk')).toBe(true)
@@ -206,6 +207,28 @@ describe('the traffic', () => {
     const [harm] = news.flatMap((n) => (n.t === 'hurt' ? n.damage : []))
     expect(harm).toBeGreaterThan(20)
     expect(harm).toBeLessThan(90)
+  })
+  test('sounds its horn as its driver is: from far off and again and again, once now and then, or never', () => {
+    const times = { calm: [0, 0], plain: [0, 0], angry: [0, 0] }
+    for (const temper of ['calm', 'plain', 'angry'] as const)
+      for (let i = 0; i < 12; i++) {
+        const w = make()
+        alone(w)
+        const p = put(w, along(45).x, along(45).z)
+        p.sparedUntil = Infinity
+        const c = w.traffic.add(long.i, 0)
+        c.temper = temper
+        const news = run(w, 6, () => Object.assign(p, along(45)))
+        const n = news.filter((n) => n.t === 'honk' && n.id === c.id).length
+        times[temper][0] += n ? 1 : 0
+        times[temper][1] += n
+      }
+    expect(times.calm).toEqual([0, 0])
+    expect(times.angry[0]).toBe(12)
+    expect(times.angry[1]).toBeGreaterThan(20)
+    expect(times.plain[0]).toBeGreaterThan(0)
+    expect(times.plain[0]).toBeLessThan(12)
+    expect(times.plain[1]).toBe(times.plain[0])
   })
   test('does no harm to one who has just come in', () => {
     const w = make()
