@@ -1,23 +1,27 @@
-// Plays the world's sounds, quieter the farther off they are, and what goes on round the player (rain, birds, crickets,
-// wind, water, machines), each going round and turned up and down as told. All are real recordings: some the other games
+// Plays the world's sounds, quieter the farther off they are, and what goes on round the player (rain, wind,
+// water, machines), each going round and turned up and down as told. All are real recordings: some the other games
 // already have, the rest cut by scripts/weat-sounds.mjs, which names their sources; the rain is "Rain (loopable)" by
 // Ylmir (OpenGameArt, CC0), 26 s of it, its end laid over its start, softened.
 
 import { audio, onAudio } from '@/components/audio'
-import type { Around, Ground, Sound, Stuff } from './hear'
+import type { Around, Bird, Ground, Sound, Stuff } from './hear'
 import sheet from './sounds.json'
 
-/** The one file with the short sounds, and where each lies in it: [from, how long] (s). */
+/** The file with the short sounds, and the one with the birds'; and where each lies in its own: [from, how long] (s). */
 const SHEET = 'weat/sounds.mp3'
-export const CUTS: Record<string, number[][]> = sheet.clips
+const BIRD_SHEET = 'weat/bird-calls.mp3'
+export const CUTS: Record<string, number[][]> = { ...sheet.clips, ...sheet.birds }
 
-/** How a sound is played: how loud close by, how far off it is heard (units), how fast, and of which recordings: its own by name in the sheet, another's there (`of`), or a file. */
-type Way = { gain: number; heard: number; rate?: number; of?: string; file?: string }
+/** How a sound is played: how loud close by, how far off it is heard (units), how fast, and of which recordings: its own by name in the sheet, another's there (`of`), or a file. (`sheet`: when it is not the one all are in.) */
+type Way = { gain: number; heard: number; rate?: number; of?: string; file?: string; sheet?: string }
 const GROUNDS: Ground[] = ['plant', 'earth', 'sand', 'stone', 'wood', 'metal', 'glass', 'snow', 'water']
 const STUFFS: Stuff[] = ['plant', 'earth', 'sand', 'stone', 'wood', 'metal', 'glass']
 /** Some ground is loud underfoot. */
 const STEP_K: Partial<Record<Ground, number>> = { plant: 0.7, metal: 0.6, water: 0.8, snow: 0.9 }
 const each = <K extends string, V extends string>(verb: V, of: K[], way: (k: K) => Way) => Object.fromEntries(of.map((k) => [`${verb}-${k}`, way(k)])) as Record<`${V}-${K}`, Way>
+
+/** (The ear hears low calls less.) */
+const BIRD_GAIN: Record<Bird, number> = { crow: 0.15, pigeon: 0.26, 'collared-dove': 0.22, 'mourning-dove': 0.22, finch: 0.12, sparrow: 0.1, jay: 0.1, chaffinch: 0.12, 'horned-owl': 0.32, 'screech-owl': 0.2 }
 
 export const WAYS: Record<Sound, Way> = {
   ...each('step', GROUNDS, (g) => ({ gain: 0.15 * (STEP_K[g] ?? 1), heard: 14 })),
@@ -40,14 +44,15 @@ export const WAYS: Record<Sound, Way> = {
   sheep: { gain: 0.26, heard: 16 },
   say: { gain: 0.3, heard: 16 },
   start: { gain: 0.4, heard: 14 },
+  ...each('bird', Object.keys(BIRD_GAIN) as Bird[], (b) => ({ gain: BIRD_GAIN[b], heard: 40, sheet: BIRD_SHEET })),
 }
+
+const fileOf = (w: Way) => w.file ?? w.sheet ?? SHEET
 
 /** What goes round: its file, how loud at its most, how long it takes to turn (s), how fast it is played, and where in the file it goes round (s; there is a little over at each end, as decoders add their own). */
 const [FROM, TO] = [0, 1]
 const LOOPS: Record<keyof Around, { file: string; gain: number; turnS: number; rate?: number; at: number[] }> = {
   rain: { file: 'weat/rain.mp3', gain: 0.32, turnS: 0.8, at: [0.5, 26.5] },
-  birds: { file: 'weat/birds.mp3', gain: 0.11, turnS: 2.5, at: sheet.loops.birds },
-  crickets: { file: 'weat/crickets.mp3', gain: 0.09, turnS: 2.5, at: sheet.loops.crickets },
   wind: { file: 'weat/wind.mp3', gain: 0.22, turnS: 2, at: sheet.loops.wind },
   water: { file: 'weat/water.mp3', gain: 0.2, turnS: 0.6, at: sheet.loops.water },
   wheels: { file: 'weat/wheels.mp3', gain: 0.4, turnS: 0.2, at: sheet.loops.wheels },
@@ -94,7 +99,7 @@ function chainOf(c: AudioContext) {
 /** Loads them once there is sound to play; returns what stops waiting for it. */
 export const loadSounds = () =>
   onAudio((c) => {
-    for (const file of new Set([SHEET, ...Object.values(WAYS).flatMap((w) => w.file ?? [])])) void fetched(c, file)
+    for (const file of new Set(Object.values(WAYS).map(fileOf))) void fetched(c, file)
   })
 
 /** Plays one, `far` units away, `k` (0 to 1) as hard as it can be. */
@@ -102,7 +107,7 @@ export function playSound(name: Sound, far: number, k = 1) {
   const c = audio()
   const way = WAYS[name]
   if (!c || c.state !== 'running' || far > way.heard) return
-  const buffer = buffers.get(way.file ?? SHEET)
+  const buffer = buffers.get(fileOf(way))
   const now = performance.now()
   const last = played.get(name)
   if (!buffer || (last && now - last.at < APART_MS)) return
