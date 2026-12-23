@@ -71,6 +71,15 @@ export const GROCERY_MODELS: Record<keyof typeof GROCERIES, Make> = {
     for (let i = 0; i < 5; i++) b.part('tube', '#b8533c', 0, 0.065, -0.12 + i * 0.06, 0.031, 0.36, 0.031, 0, 0, Math.PI / 2)
     box(b, 0.12, 0.075, 0.345, '#e2b23a', 0.025)
   },
+  duckNeck: (b) => tray(b, (b) => {
+    // (Chopped, each piece bone in the middle, dark with the sauce.)
+    for (const [x, z, turn] of [[-0.16, -0.07, 0.3], [-0.05, 0.05, 1.2], [0.05, -0.07, -0.4], [0.15, 0.06, 0.7], [-0.15, 0.08, -0.9]] as const) {
+      const [dx, dz] = [Math.cos(turn) * 0.055, Math.sin(turn) * 0.055]
+      b.beam([x - dx, 0.085, z - dz], [x + dx, 0.085, z + dz], 0.085, b.pick(['#7a3018', '#8c3a1c', '#6a2814']))
+      b.beam([x - dx * 1.12, 0.085, z - dz * 1.12], [x + dx * 1.12, 0.085, z + dz * 1.12], 0.034, '#e2c39c')
+    }
+    for (const [x, z] of [[-0.09, -0.02], [0.1, 0], [0.01, 0.1]] as const) b.part('bit', '#d8362a', x, 0.12, z, 0.022)
+  }, '#2b2f33'),
   eggs: (b) => {
     box(b, 0.44, 0.08, 0.2, '#a9aaa2')
     for (let i = 0; i < 6; i++) for (const z of [-0.045, 0.045]) b.part('ball', i % 2 ? '#e8d3b4' : '#f0e2cb', -0.175 + i * 0.07, 0.1, z, 0.034, 0.045, 0.034)

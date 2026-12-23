@@ -37,7 +37,7 @@ import WeatDev from '@/components/WeatDev'
 import { Details, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
-import { keepNoFocus, placeLook } from '@/components/weatPlace'
+import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { PlayerDialog } from '@/components/WeatPlayer'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { Readings, weatSettings } from '@/components/WeatSettings'
@@ -46,7 +46,8 @@ import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { HEALTH_MAX, RULES } from '@/weat/day'
-import { gearOf } from '@/weat/gear'
+import { gearIn } from '@/weat/gear'
+import { QUALITY_COLORS } from '@/weat/quality'
 import { FIRST_AREA } from '@/weat/grid'
 import { type Item, itemName, keepHotbar, keyOf, loadHotbar, placeItem } from '@/weat/hotbar'
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
@@ -384,7 +385,7 @@ function Game() {
   }, [at])
 
   const inHand = shown.own.pack[at]
-  const handName = RULES.isBuildable ? itemName(hand) : inHand ? gearOf(inHand.kind).name : '空手'
+  const handName = RULES.isBuildable ? itemName(hand) : inHand ? gearIn(inHand).name : '空手'
   const bagCell = (
     <GlassButtonGroupItem aria-label="背包" className={cn('w-full min-w-0', placeLook(false))} onMouseDown={keepNoFocus} onClick={() => setIsBagOpen(true)}>
       <HugeiconsIcon icon={Backpack01Icon} />
@@ -414,7 +415,7 @@ function Game() {
       <div ref={hotbar} className="relative flex flex-col gap-1.5">
         {!isColumn && <EffectIcons effects={shown.own.effects} spans={shown.own.spans} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
-          {handName}
+          <span style={{ color: QUALITY_COLORS[inHand?.q ?? 0] ?? undefined }}>{handName}</span>
         </span>
         <div ref={filling} role="status" aria-label="装填" className={cn(MARK, GROUND, 'pointer-events-none absolute h-1.5 w-24 overflow-hidden opacity-0', isColumn ? 'top-1/2 right-full mt-5 mr-2' : 'bottom-full left-1/2 mb-9 -translate-x-1/2')}>
           <div className="h-full w-0 bg-sky-300" />
@@ -712,7 +713,7 @@ function Picture({ src, className = 'size-9' }: { src?: string; className?: stri
 /** The nine things at hand, the one in hand lit; `end`, one more cell after them. */
 function Hotbar({ slots, at, own, pictureOf, isNumbered, onTake, className, end }: { slots: readonly Item[]; at: number; own: Own; pictureOf: (item: Item) => string | undefined; isNumbered: boolean; onTake: (slot: number) => void; className?: string; end?: ReactNode }) {
   return (
-    <GlassButtonGroup size="lg" aria-label="道具栏" className={cn('grid grid-cols-9 gap-0 overflow-hidden', className)}>
+    <GlassButtonGroup size="lg" aria-label="道具栏" className={cn(PLACES, className)}>
       {slots.map((item, i) => {
         const left = leftOf(item, own)
         return (
