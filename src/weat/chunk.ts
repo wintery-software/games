@@ -177,7 +177,9 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
         const isMarked = !!onIt && y === was!.length - 1
         for (let s = 0; s < SIDES.length; s++) {
           const side = SIDES[s]
-          const beside = s ? get(x + side.n[0], y, z + side.n[2]) : above
+          // (Ground goes on under what fills a shut way in, which may stand out before a wall at a slant and is not drawn.)
+          const isUnderWay = !s && y + 1 < HEIGHT && !!covered?.[column + y + 1] && !!fine?.tops.has(topKey(x, z, y + high))
+          const beside = s ? get(x + side.n[0], y, z + side.n[2]) : isUnderWay ? 0 : above
           if (s || high === 1 ? isCube(beside) || ((!s || high < 1) && isTiledSlab(beside)) : false) continue
           const isTop = s === 0
           if (scar && isMarked && isTop) {
