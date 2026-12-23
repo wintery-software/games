@@ -19,7 +19,7 @@ const SMALL_SCALE = 1.1
 /** The player's latitude and longitude to so many digits. */
 const PLACE_DIGITS = 4
 
-/** What is round the player, in a circle; pressed, the whole map opens. On its rim the compass: pressed, the camera turns back to north (`onNorth`; none, no compass). On a plate at its foot, where the player is, and `children`. (`className` gives its width.) */
+/** What is round the player, in a circle; pressed, the whole map opens. At its rim the compass: pressed, the camera turns back to north (`onNorth`; none, no compass). On a plate at its foot, where the player is, and `children`. (`className` gives its width.) */
 export function Minimap({ play, className, isHidden = false, onOpen, onNorth, children }: { play: Play; className?: string; /** Out of sight for a while. */ isHidden?: boolean; onOpen: () => void; onNorth?: () => void; children?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const needle = useRef<HTMLSpanElement>(null)
@@ -48,10 +48,10 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
         </p>
         {children}
       </GlassCard>
-      {/* (On the rim, half off the map, so that a thumb finds the one or the other; clear of the plate.) */}
+      {/* (Outside the rim, touching it: what shows on the rim is not under it, and it is clear of the plate.) */}
       {onNorth && (
         <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
-          <GlassButton aria-label="转回正北" className="pointer-events-auto absolute top-[46%] -left-4 w-10 !px-0" onClick={onNorth}>
+          <GlassButton aria-label="转回正北" className="pointer-events-auto absolute top-[58%] -left-9 w-10 !px-0" onClick={onNorth}>
             <Needle needle={needle} />
           </GlassButton>
         </div>
