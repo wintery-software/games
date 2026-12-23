@@ -43,9 +43,10 @@ export function devFps(on = fpsShown()) {
   }
   if (box) return
   const el = (box = document.createElement('div'))
-  // (On a phone held upright a line of it is as wide as the screen, over the buttons at its corners: a column there, at the left, clear of the bar.)
+  // (On a phone held upright a line of it is as wide as the screen, over the buttons at its corners: a column there, at the left, clear of the bar.
+  // Under an open dialog there are none to press, and the column would lie on the dialog: a line again, over it; but for one that is all of the screen.)
   el.className =
-    'pointer-events-none fixed top-[calc(env(safe-area-inset-top)+4px)] left-1/2 z-[99999] flex -translate-x-1/2 rounded-[8px] bg-popover px-2 py-1 text-[13px] leading-4 font-medium whitespace-pre text-popover-foreground tabular-nums ring-1 ring-foreground/10 max-sm:portrait:top-[calc(var(--bar)+60px)] max-sm:portrait:left-[max(4vw,20px,env(safe-area-inset-left))] max-sm:portrait:translate-x-0 max-sm:portrait:flex-col'
+    'pointer-events-none fixed top-[calc(env(safe-area-inset-top)+4px)] left-1/2 z-[99999] flex -translate-x-1/2 gap-x-2.5 rounded-[8px] bg-popover px-2 py-1 text-[13px] leading-4 font-medium whitespace-pre text-popover-foreground tabular-nums ring-1 ring-foreground/10 max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:top-[calc(var(--bar)+60px)] max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:left-[max(4vw,20px,env(safe-area-inset-left))] max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:translate-x-0 max-sm:portrait:in-[body:not(:has([role=dialog]:not([data-full-screen])))]:flex-col'
   document.body.appendChild(el)
   // Each frame's time and the gap before it, over the last LOOKBACK_WINDOW_MS (a ring, never more than MAX_FRAMES of
   // them), and each second's frame rate over that time.
@@ -120,13 +121,12 @@ export function devFps(on = fpsShown()) {
       ]
       if (OFF.size) parts.push(['off ', [...OFF].join(',')])
       el.replaceChildren(
-        ...parts.map(([words, figure], i) => {
+        ...parts.map(([words, figure]) => {
           const part = document.createElement('span')
           const w = document.createElement('span')
           w.textContent = words
           w.className = 'text-muted-foreground'
           part.append(w, figure)
-          if (i) part.className = 'ml-2.5 max-sm:portrait:ml-0'
           return part
         }),
       )

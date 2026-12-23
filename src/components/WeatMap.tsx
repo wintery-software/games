@@ -102,7 +102,7 @@ function write(el: HTMLElement | null, text: string) {
 /** The whole map, over all of the screen, with nothing round it. */
 export function WholeMap({ play }: { play: Play }) {
   return (
-    <GlassDialogContent className="block h-dvh max-h-none w-screen max-w-none overflow-hidden rounded-none p-0 ring-0 sm:max-w-none landscape-phone:p-0">
+    <GlassDialogContent data-full-screen className="block h-dvh max-h-none w-screen max-w-none overflow-hidden rounded-none p-0 ring-0 sm:max-w-none landscape-phone:p-0">
       <GlassDialogTitle className="sr-only">地图</GlassDialogTitle>
       <Sheet play={play} />
     </GlassDialogContent>
