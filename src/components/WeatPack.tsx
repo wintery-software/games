@@ -38,13 +38,13 @@ export type PictureOf = (kind: GearKind) => string | undefined
 
 export const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', className)} />
 
-/** One place of the pack: its thing, how many, and how worn. `isUnder`: a thing dragged is over it. */
-export function Slot({ stack, i, isOn, isUnder = false, isNumbered, pictureOf, onPick }: { stack: Stack | null; i: number; isOn: boolean; isUnder?: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void }) {
+/** One place of the pack: its thing, how many, and how worn. `isDragged`: its thing is away, dragged; `isUnder`: one dragged is over it. */
+export function Slot({ stack, i, isOn, isDragged = false, isUnder = false, isNumbered, pictureOf, onPick }: { stack: Stack | null; i: number; isOn: boolean; isDragged?: boolean; isUnder?: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void }) {
   const gear = stack && gearOf(stack.kind)
   const wear = gear?.is === 'weapon' || gear?.is === 'gun' ? (stack!.left ?? gear.hits) / gear.hits : 1
   return (
     <GlassButtonGroupItem data-place={i} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 rounded-xl !px-0', isOn && CHOSEN, isUnder && 'ring-2 ring-sky-300 ring-inset dark:ring-sky-300')} onClick={onPick}>
-      {stack && <Picture src={pictureOf(stack.kind)} className={cn('size-9', isSpoiled(stack, Date.now()) && 'grayscale')} />}
+      {stack && <Picture src={pictureOf(stack.kind)} className={cn('size-9', isSpoiled(stack, Date.now()) && 'grayscale', isDragged && 'opacity-30')} />}
       {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
       {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', stack.loaded !== undefined && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
       {wear < 1 && (
@@ -74,7 +74,7 @@ const placeOf = (at: Element | null) => {
   return place === undefined ? null : +place
 }
 
-/** The things of the open pack, dragged from place to place by the mouse or a finger: `under`, the place a dragged one is over; `dragged`, its picture, to be drawn. */
+/** The things of the open pack, dragged from place to place by the mouse or a finger: `from`, the place of the one dragged; `under`, the place it is over; `dragged`, its picture, to be drawn. */
 function usePackDrag(pack: Own['pack'], pictureOf: PictureOf, onDrop: (from: number, to: number) => void) {
   const [from, setFrom] = useState<number | null>(null)
   const [under, setUnder] = useState<number | null>(null)
@@ -144,7 +144,7 @@ function usePackDrag(pack: Own['pack'], pictureOf: PictureOf, onDrop: (from: num
     </div>,
     document.body,
   )
-  return { under, dragged }
+  return { from, under, dragged }
 }
 
 /** What is worn, place by place: an empty one says which it is. */
@@ -176,7 +176,7 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
     play.moveGear(from, to)
     pickAt(to)
   }
-  const { under, dragged } = usePackDrag(own.pack, pictureOf, move)
+  const { from: draggedFrom, under, dragged } = usePackDrag(own.pack, pictureOf, move)
   /** The place the mouse was last moved over, until a number picks another. */
   const pointed = useRef<number | null>(null)
   useEffect(() => {
@@ -210,9 +210,9 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
     return () => removeEventListener('keydown', onKey)
   }, [play])
   const slots = (from: number, to: number) => (
-    <GlassButtonGroup size="lg" aria-label={from ? '背包' : '道具栏'} className="grid h-auto w-full shrink-0 grid-cols-9 gap-0 overflow-hidden">
+    <GlassButtonGroup size="lg" aria-label={from ? '背包' : '道具栏'} className="grid h-auto w-full shrink-0 touch-none grid-cols-9 gap-0 overflow-hidden">
       {own.pack.slice(from, to).map((s, k) => (
-        <Slot key={from + k} stack={s} i={from + k} isOn={!on && from + k === at} isUnder={from + k === under} isNumbered={isNumbered && !from} pictureOf={pictureOf} onPick={() => pickAt(from + k)} />
+        <Slot key={from + k} stack={s} i={from + k} isOn={!on && from + k === at} isDragged={from + k === draggedFrom} isUnder={from + k === under} isNumbered={isNumbered && !from} pictureOf={pictureOf} onPick={() => pickAt(from + k)} />
       ))}
     </GlassButtonGroup>
   )
