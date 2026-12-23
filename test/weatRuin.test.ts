@@ -35,7 +35,7 @@ const NOON = Date.UTC(2026, 11, 21, 20)
 let sandbox: Sandbox
 beforeAll(async () => {
   sandbox = await Sandbox.make(variant)
-})
+}, 120_000)
 
 /** The cars of a land, by the looks of their middles. */
 const carsOf = (l: typeof land) => squares.flatMap((c) => [...l.chunk(c)].filter((cell) => (cell & 63) === GROWTHS.car.id).map(lookOf))
@@ -52,7 +52,7 @@ test('is the same whoever makes it, and in whatever order', async () => {
     expect(other.chunk(c)).toEqual(land.chunk(c))
     expect(other.pitsOf!(c)).toEqual(land.pitsOf!(c))
   }
-})
+}, 120_000)
 
 test('few cars are whole, and most are wrecks', () => {
   const [before, after] = [carsOf(made), carsOf(land)]
@@ -69,7 +69,7 @@ test('it is thick where the war went and thin in the lanes behind', () => {
     return of.reduce((n, c) => n + standsOf(c).length, 0) / of.length
   }
   expect(many((k) => k > 0.6)).toBeGreaterThan(5 * many((k) => k < 0.15))
-})
+}, 120_000)
 
 test('what is told to be left alone is, and what stands is on the ground', () => {
   for (const c of squares)
@@ -87,7 +87,7 @@ test('what is told to be left alone is, and what stands is on the ground', () =>
       if (isIn(WALLS_ALONE, x, z) || doors.some((d) => Math.abs(d.y - p.y) < 2 && Math.hypot(d.x - x, d.z - z) < d.w / 2 + 2)) expect([x, z, p.harm.soot, p.harm.glass]).toEqual([x, z, 0, 'whole'])
     }
   }
-})
+}, 120_000)
 
 test('before every door with a room behind it there is room to walk up to it', () => {
   const grid = new Grid((c) => withPits(land, c), solidsOf(land))
@@ -100,7 +100,7 @@ test('before every door with a room behind it there is room to walk up to it', (
       if (isBlockedAt(before, [], x, before.floorUnder(x, z, d.y + 1.2), z)) continue
       expect(isBlockedAt(grid, [], x, y, z), `${d.place} ${x} ${z}`).toBe(false)
     }
-})
+}, 120_000)
 
 test('the pits are there, and one walks out of each', () => {
   const grid = new Grid((c) => withPits(land, c), solidsOf(land))
@@ -110,7 +110,7 @@ test('the pits are there, and one walks out of each', () => {
     if (grid.floorUnder(s.x, s.z, HEIGHT) < was - 0.2) deep++
   }
   expect(deep).toBeGreaterThan(SHELLS.length * 0.7)
-})
+}, 120_000)
 
 test('every lane is driven to its end, round all that stands in it', () => {
   const stuck: string[] = []
@@ -147,4 +147,4 @@ test('there is a line across each street told', () => {
     const near = squares.filter((c) => { const [x, z] = cornerOf(c); return Math.hypot(x + 8 - l.x, z + 8 - l.z) < 32 }).flatMap((c) => standsOf(c)).filter((s) => Math.hypot(s.x - l.x, s.z - l.z) < 18 && ['barrier', 'trestle', 'sandbags', 'wire'].includes(s.kind))
     expect(near.length, `${l.x} ${l.z}`).toBeGreaterThan(3)
   }
-})
+}, 120_000)

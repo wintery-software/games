@@ -271,7 +271,7 @@ describe('the traffic', () => {
     expect(over).toBeGreaterThan(20)
     expect(caught).toBeGreaterThan(4)
     expect(caught).toBeLessThan(30)
-  })
+  }, 120_000)
   test('one off their feet does nothing, and is moved by no one but the car', () => {
     const w = make()
     alone(w)

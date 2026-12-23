@@ -24,7 +24,7 @@ SIGNED = {'motorway': 65, 'trunk': 45, **wl.SIGNED}
 EDGE = 4
 LEAST = 1.5
 # A street that goes by here is none: something of the land's own stands in it (test/weatRoads.test.ts finds them).
-SHUT = [(30.8, 480.3)]
+SHUT = [(30.8, 480.3), (4621.4, 752.9)]
 # Where a stretch ends and another begins is one crossing, however wide (m).
 CROSSING = 60
 

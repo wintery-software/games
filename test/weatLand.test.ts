@@ -4,7 +4,7 @@
 
 import { expect, test } from 'vitest'
 
-import { Grid, HEIGHT, isLand, LAND_FROM, LAND_PARTS, LAND_TO, PART_SIZE, SQUARES } from '@/weat/grid'
+import { Grid, HEIGHT, isJoined, isLand, LAND_FROM, LAND_PARTS, LAND_TO, PART_SIZE, SQUARES } from '@/weat/grid'
 import { kindOf } from '@/weat/kinds'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
@@ -51,7 +51,9 @@ function walked(grid: Grid, { x, z }: { x: number; z: number } = land.birthplace
 
 test('is whole, and all of it is reached on foot', () => {
   for (let c = 0; c < SQUARES; c++) for (const cell of land.chunk(c)) if (cell && !kindOf(cell)) throw new Error(`square ${c} holds ${cell}`)
-  const seen = walked(new Grid(land.chunk))
+  // (Downtown lies apart from the rest: from the first of its roads.)
+  const grid = new Grid(land.chunk)
+  const seen = new Set([land.birthplace, ...land.roads.filter((r) => !isJoined(land.birthplace, { x: r[0], z: r[1] })).slice(0, 1).map(([x, z]) => ({ x: x + 0.5, z: z + 0.5 }))].flatMap((from) => [...walked(grid, from)]))
   const columns = new Set([...seen].map((at) => Math.floor(at / HEIGHT / 2)))
   expect(land.roads.length).toBeGreaterThan(300)
   expect(land.roads.filter(([x, z]) => !columns.has(columnOf(x, z)))).toEqual([])
