@@ -3,7 +3,7 @@
 // unpacked as it is needed. From then on the area is what its players made of it.
 
 import { readFine, tonesFrom, type FineSquare, type Tone, type Trims } from './fine'
-import { CHUNKS, unpackChunk } from './grid'
+import { chunkOf, CHUNKS, inChunk, unpackChunk } from './grid'
 import type { EXAMPLES } from './script'
 import FILE from './land.json'
 
@@ -84,6 +84,21 @@ export function readLand(bytes: Uint8Array): Land {
         const [x0, z0, x1, z1, y, w, kind] = b.subarray(i * LINE_BYTES, (i + 1) * LINE_BYTES)
         return { x0: x0 / 15.9375, z0: z0 / 15.9375, x1: x1 / 15.9375, z1: z1 / 15.9375, y: y / 2, w: w / 100, kind: LINE_KINDS[kind] }
       })
+    },
+  }
+}
+
+/** The land with none of the code stones and sheep it was made with. */
+export function bareLand(land: Land): Land {
+  const stones = land.tablets.map(({ x, y, z }) => ({ c: chunkOf(x, z), at: inChunk(x, y, z) }))
+  return {
+    ...land,
+    tablets: [],
+    sheep: [],
+    chunk: (c) => {
+      const cells = land.chunk(c)
+      for (const s of stones) if (s.c === c) cells[s.at] = 0
+      return cells
     },
   }
 }

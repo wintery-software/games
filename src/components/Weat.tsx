@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, type Ref, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpDoubleIcon, Backpack01Icon, FavouriteIcon, FlashIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, Backpack01Icon, Coins01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -29,15 +29,17 @@ import { notify, useReconnecting } from '@/components/status'
 import { settingsNow, useSettings } from '@/components/useSettings'
 import { Minimap, WholeMap } from '@/components/WeatMap'
 import WeatDev from '@/components/WeatDev'
+import { EffectChips, PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
-import { HEALTH_MAX } from '@/weat/day'
+import { HEALTH_MAX, RULES } from '@/weat/day'
+import { gearOf } from '@/weat/gear'
 import { FIRST_AREA } from '@/weat/grid'
 import { type Item, itemName, keepHotbar, keyOf, loadHotbar, placeItem } from '@/weat/hotbar'
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own } from '@/weat/net'
-import { causeText, type Fallen, type Opened, Play, type Shown } from '@/weat/play'
+import { causeText, type Fallen, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { LAND_URL } from '@/weat/land'
@@ -50,7 +52,7 @@ import { PLACE, SOURCE, WEATHERS } from '@/weat/weather'
 // Weat's screen: the world (weat/play.ts), full screen, and the controls over it. A finger or the mouse on the world
 // itself uses what is in hand, one of the hotbar's nine; the stick, or the keyboard, walks.
 
-const PAD: PadLayout = { stick: { ...STICK_DEFAULTS, ways: 8, runPx: 48 }, buttons: ['jump'], buttonLayout: 'row', leastHoldMs: LEAST_HOLD_MS }
+const PAD: PadLayout = { stick: { ...STICK_DEFAULTS, ways: 8, runPx: 48 }, buttons: RULES.isBuildable ? ['jump'] : ['attack', 'jump'], buttonLayout: 'row', leastHoldMs: LEAST_HOLD_MS }
 /** Where a thumb calls the stick up: shares of the screen, from its lower left. */
 const ZONE_UPRIGHT = { w: 0.42, h: 0.28 }
 const ZONE_SIDEWAYS = { w: 0.32, h: 0.62 }
@@ -95,10 +97,13 @@ export default function Weat() {
   const heart = useRef<HTMLSpanElement>(null)
   const stamina = useRef<HTMLDivElement>(null)
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: { bag: {}, bombs: 0, health: 100, heldBy: null }, isUp: true, isReady: false, count: 1, held: false, weather: null })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null })
   const [slots, setSlots] = useState(loadHotbar)
-  const [at, setAt] = useState(0)
-  const hand = slots[at]
+  const [slotAt, setSlotAt] = useState(0)
+  const hand = slots[slotAt]
+  /** Of the nine, the one in hand. */
+  const at = RULES.isBuildable ? slotAt : shown.own.hand
+  const setAt = useCallback((slot: number) => (RULES.isBuildable ? setSlotAt(slot) : play?.takeInHand(slot)), [play])
   /** The shape the bag's materials are shown in: the one in hand's, or the last chosen. */
   const [lastShape, setLastShape] = useState<Shape>('block')
   const shape = hand.what === 'block' && isMaterial(hand.kind) ? hand.shape : lastShape
@@ -171,7 +176,7 @@ export default function Weat() {
     if (shown.held) notify('已被抓起，按跳跃挣脱', 4000)
   }, [shown.held])
   useEffect(() => {
-    if (play) Object.assign(play, { hand, isAutoJump: settings.autoJump })
+    if (play) Object.assign(play, { isAutoJump: settings.autoJump }, RULES.isBuildable && { hand })
   }, [play, hand, settings.autoJump])
   useEffect(() => keepHotbar(slots), [slots])
   useEffect(() => {
@@ -196,13 +201,14 @@ export default function Weat() {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
-      if (slot) setAt(+slot[1] - 1)
-      else if (e.code === 'KeyB' && !isMapOpen) setIsBagOpen(!isBagOpen)
+      // (Over the open pack a number puts the thing picked there: WeatPack.tsx.)
+      if (slot) return isBagOpen && !RULES.isBuildable ? undefined : setAt(+slot[1] - 1)
+      if (e.code === 'KeyB' && !isMapOpen) setIsBagOpen(!isBagOpen)
       else if (e.code === 'KeyM' && !isBagOpen) setIsMapOpen(!isMapOpen)
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [isBagOpen, isMapOpen, isCovered])
+  }, [isBagOpen, isMapOpen, isCovered, setAt])
 
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
 
@@ -211,6 +217,7 @@ export default function Weat() {
   const onHold = useCallback<PadHold>(
     (action, isDown) => {
       if (action === 'jump') return isDown ? play?.jump() : undefined
+      if (action === 'attack') return play?.setAttack(isDown)
       if (action === 'run') return play?.setRun(isDown)
       if (!(action in WAY)) return
       const way = action as Way
@@ -267,6 +274,8 @@ export default function Weat() {
     return pictures.get(key)
   }
 
+  const gearPictureOf = useGearPictures(play)
+
   // What was just taken in hand, named for a moment.
   const name = useRef<HTMLSpanElement>(null)
   const wasAt = useRef(at)
@@ -276,6 +285,13 @@ export default function Weat() {
     name.current?.animate([{ opacity: 1 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: NAME_MS, easing: 'ease-out' })
   }, [at])
 
+  const inHand = shown.own.pack[at]
+  const handName = RULES.isBuildable ? itemName(hand) : inHand ? gearOf(inHand.kind).name : '空手'
+  const bagCell = (
+    <GlassButtonGroupItem aria-label="背包" className="w-full min-w-0" onClick={() => setIsBagOpen(true)}>
+      <HugeiconsIcon icon={Backpack01Icon} />
+    </GlassButtonGroupItem>
+  )
   const bagButton = (
     <GlassButton size="lg" aria-label="背包" aria-keyshortcuts="B" className={ROUND} onClick={() => setIsBagOpen(true)}>
       <HugeiconsIcon icon={Backpack01Icon} />
@@ -285,8 +301,9 @@ export default function Weat() {
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
       <div ref={hotbar} className="relative flex flex-col gap-1.5">
+        <EffectChips effects={shown.own.effects} className={cn(isColumn && 'absolute top-0 right-full mr-2 w-max flex-col items-end')} />
         <span ref={name} className={cn('pointer-events-none absolute rounded-full bg-slate-950/60 px-2.5 py-1 text-[13px] leading-4 font-medium whitespace-nowrap text-white opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
-          {itemName(hand)}
+          {handName}
         </span>
         <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
           <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / HEALTH_MAX}>
@@ -297,24 +314,18 @@ export default function Weat() {
             <div className={cn(FILL, 'bg-amber-400 group-data-tired:bg-amber-400/45')} />
           </Meter>
         </div>
-        <Hotbar
-          {...{ slots, at, own: shown.own, pictureOf, className }}
-          isNumbered={!pad.isShown}
-          onTake={setAt}
-          end={
-            isColumn && (
-              <GlassButtonGroupItem aria-label="背包" className="w-full min-w-0" onClick={() => setIsBagOpen(true)}>
-                <HugeiconsIcon icon={Backpack01Icon} />
-              </GlassButtonGroupItem>
-            )
-          }
-        />
+        {RULES.isBuildable ? (
+          <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
+        ) : (
+          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
+        )}
       </div>
     )
   const state = (isUpright: boolean) =>
     shown.isReady && (
       <GlassCard className={cn('w-fit items-center border-0 ring-0 bg-slate-950/60 text-[13px] font-medium text-white tabular-nums', isUpright ? 'flex-row gap-3 rounded-full px-3 py-1.5' : 'flex-col gap-2 rounded-2xl px-2 py-2')}>
         <State icon={UserMultipleIcon} label="在线人数" isUpright={isUpright}>{shown.count}</State>
+        {!RULES.isBuildable && <State icon={Coins01Icon} label="金币" isUpright={isUpright}>{shown.own.coins}</State>}
       </GlassCard>
     )
 
@@ -336,9 +347,16 @@ export default function Weat() {
           <>
             {bar('w-24 grid-cols-2', true)}
             {!pad.isShown && (
-              <GlassButton size="lg" aria-label="跳" className={ROUND} onClick={() => play?.jump()}>
-                <HugeiconsIcon icon={ArrowUpDoubleIcon} />
-              </GlassButton>
+              <div className="flex gap-2">
+                {!RULES.isBuildable && (
+                  <GlassButton size="lg" aria-label="攻击" className={ROUND} onPointerDown={() => play?.setAttack(true)} onPointerUp={() => play?.setAttack(false)} onPointerLeave={() => play?.setAttack(false)}>
+                    <HugeiconsIcon icon={PunchIcon} />
+                  </GlassButton>
+                )}
+                <GlassButton size="lg" aria-label="跳" className={ROUND} onClick={() => play?.jump()}>
+                  <HugeiconsIcon icon={ArrowUpDoubleIcon} />
+                </GlassButton>
+              </div>
             )}
           </>
         ),
@@ -416,7 +434,10 @@ export default function Weat() {
         {play && <WholeMap play={play} />}
       </GlassDialog>
 
-      <GlassDialog open={isBagOpen} onOpenChange={setIsBagOpen}>
+      <GlassDialog open={isBagOpen && !RULES.isBuildable} onOpenChange={setIsBagOpen}>
+        {play && <PackDialog {...{ play, own: shown.own, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} />}
+      </GlassDialog>
+      <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
           <div className="flex items-center justify-between">
             <GlassDialogTitle>背包</GlassDialogTitle>
@@ -531,25 +552,25 @@ const KEYS = [
   ['疾跑', '按住 Shift'],
   ['跳跃', '空格'],
   ['选取道具', '1 至 9'],
-  ['使用道具', '鼠标左键'],
+  [RULES.isBuildable ? '使用道具' : '攻击或使用道具', '鼠标左键'],
   ['背包', 'B'],
   ['地图', 'M'],
   ['缩放', '鼠标滚轮'],
   ['旋转镜头', '按住 Q 或 E，或按住鼠标中键拖动'],
   ['移动镜头', '按住鼠标右键拖动'],
-  ['代码碑', '点按'],
-] as const
+  ...(RULES.isBuildable ? [['代码碑', '点按']] : []),
+]
 const TOUCHES = [
   ['行走', '左下角摇杆'],
   ['疾跑', '摇杆推到边缘'],
   ['选取道具', '点按道具栏'],
-  ['使用道具', '点按或按住画面'],
+  ...(RULES.isBuildable ? [['使用道具', '点按或按住画面']] : [['攻击或使用道具', '攻击按钮，或点按画面']]),
   ['缩放', '双指张开或捏合'],
   ['旋转镜头', '双指转动'],
   ['移动镜头', '双指同向拖动'],
   ['地图', '点按右上角小地图'],
-  ['代码碑', '点按'],
-] as const
+  ...(RULES.isBuildable ? [['代码碑', '点按']] : []),
+]
 
 /** A meter's bar, as wide as the meter's `--left`. */
 const FILL = 'absolute inset-y-0 left-0 w-(--left) rounded-full'
@@ -640,19 +661,16 @@ function Fell({ fallen: { id, cause, life }, onRise }: { fallen: Fallen; onRise:
     const t = setTimeout(() => setIsReady(true), FELL_DEAD_MS)
     return () => clearTimeout(t)
   }, [])
-  const rows = [
-    ['存活', spanText(life.s)],
-    ['挖掘', life.dug],
-    ['放置', life.put],
-    ['击倒', life.felled],
-  ] as const
+  const rows = RULES.isBuildable
+    ? [['存活', spanText(life.s)], ['挖掘', life.dug], ['放置', life.put], ['击倒', life.felled]]
+    : [['存活', spanText(life.s)], ['击杀', life.slain], ['获得金币', life.coins]]
   return (
     <GlassDialogContent className="w-[min(92vw,400px)]">
       <div>
         <GlassDialogTitle className="text-[28px] leading-9 font-semibold">您已倒下</GlassDialogTitle>
         <GlassDialogDescription>{causeText(cause, id)}</GlassDialogDescription>
       </div>
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-3 landscape-phone:grid-cols-4">
+      <dl className={cn('grid gap-x-6 gap-y-3', RULES.isBuildable ? 'grid-cols-2 landscape-phone:grid-cols-4' : 'grid-cols-3')}>
         {rows.map(([what, n]) => (
           <div key={what}>
             <dt className="text-muted-foreground text-[13px]">{what}</dt>

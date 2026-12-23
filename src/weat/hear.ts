@@ -14,7 +14,7 @@ export type Ground = Stuff | 'snow' | 'water'
 export const DAY_BIRDS = ['crow', 'pigeon', 'collared-dove', 'mourning-dove', 'finch', 'sparrow', 'jay', 'chaffinch'] as const
 export const NIGHT_BIRDS = ['horned-owl', 'screech-owl'] as const
 export type Bird = (typeof DAY_BIRDS)[number] | (typeof NIGHT_BIRDS)[number]
-export type Sound = `${'step' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `bird-${Bird}`
+export type Sound = `${'step' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | 'swing' | 'strike' | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | `bird-${Bird}`
 /** What goes on all the time, each from 0 (not heard) to 1. */
 export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number }
 export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0 }

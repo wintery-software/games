@@ -592,7 +592,7 @@ function solid(b: Builder, k: Material) {
 const HAIR = ['#4a2f22', '#2d2527', '#c99a45', '#a8492c', '#d8d2c8', '#6b4a30']
 const CLOTH = ['#b5443c', '#3f6ea8', '#4f8a55', '#d19a3a', '#7d559c', '#d9cbb0', '#36808a']
 const TROUSERS = ['#4a4038', '#3a4458', '#6a5238']
-const idHash = (id: string) => [...id].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7)
+export const idHash = (id: string) => [...id].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0, 7)
 export function tonesOf(id: string) {
   const h = idHash(id)
   return [HAIR[h % HAIR.length], CLOTH[(h >> 4) % CLOTH.length], TROUSERS[(h >> 8) % TROUSERS.length], '#e8b990']
