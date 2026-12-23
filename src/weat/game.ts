@@ -18,7 +18,7 @@ import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthO
 import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
 import { canReach } from './reach'
 import type { Turn } from './sandbox'
-import { burstPitOf, deepAt, groundReader, hold, lowered, mark, newScar, packScar, pitOf, squaresOf, unpackScar, type GroundReader, type Pit, type Scar } from './scar'
+import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, packScar, pitOf, squaresOf, unpackScar, type GroundReader, type Pit, type Scar } from './scar'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
 import { addStamina, canRun, rested, spend, strain, STAMINA_MAX, type Stamina } from './stamina'
 import { isNight } from './sun'
@@ -833,16 +833,20 @@ export class World {
   /** An explosion's pit and dust left on the ground, for good. */
   private scar(x: number, y: number, z: number, pit: Pit) {
     const ground = this.ground()
-    for (const c of squaresOf(x, z, pit)) {
+    const squares = squaresOf(x, z, pit).filter((c) => {
       const s = this.scars.get(c) ?? newScar()
-      if (!mark(s, c, ground, x, y, z, pit)) continue
+      if (!mark(s, c, ground, x, y, z, pit)) return false
       this.scars.set(c, s)
+      return true
+    })
+    ease((c) => this.scars.get(c), x, z, pit)
+    for (const c of squares) {
       this.scarred.add(c)
       this.dirty.add(`scar:${c}`)
       // (A page asks for the squares that are changed, and is told of both at once.)
       this.dirty.add(`chunk:${c}`)
       this.grid.chunk(c)
-      this.lower(c, s, ground)
+      this.lower(c, this.scars.get(c)!, ground)
       this.isMarked = true
     }
     for (const d of this.drops.values()) {
