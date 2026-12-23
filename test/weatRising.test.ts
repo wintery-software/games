@@ -6,7 +6,8 @@ import { World } from '@/weat/game'
 import { Grid, HEIGHT, SIZE, WATER_Y } from '@/weat/grid'
 import { LAND_URL, readLand } from '@/weat/land'
 import { parkPlanes } from '@/weat/parkPlanes'
-import { riseNear, RISE_R } from '@/weat/rising'
+import { groundAt, riseNear, RISE_R } from '@/weat/rising'
+import { boundsOfArea } from '@/weat/places'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
@@ -89,4 +90,34 @@ describe('up again near where one fell', () => {
     expect(far(p, door)).toBeLessThanOrEqual(RISE_R + 2)
     expect(isFree(p)).toBe(true)
   })
+  test('a place marked on the map comes to where one can: to the door of a building with a room, else to the ground nearest', () => {
+    const w = make()
+    const p = w.join('a', '甲')
+    const put = (x: number, z: number) => {
+      w.hear('a', { t: 'mark', at: { x, z } })
+      for (let i = 0; i < 80; i++) w.tick(0.01)
+      return p.mark!
+    }
+    const { birthplace } = land
+    expect(put(birthplace.x + 0.5, birthplace.z + 0.5)).toEqual({ x: birthplace.x + 0.5, z: birthplace.z + 0.5 })
+    const [x0, z0, x1, z1] = boundsOfArea('Costco')!
+    const door = put((x0 + x1) / 2, (z0 + z1) / 2)
+    const doors = doorsOf(land, PLACES).filter((d) => d.place === 'costco')
+    expect(Math.min(...doors.map((d) => far(d, door)))).toBeLessThan(2.5)
+    // (The door nearest to there is on a deck, eight metres up.)
+    const alba = put(626.6, 559.38)
+    expect(grid.floorUnder(alba.x, alba.z, HEIGHT)).toBeLessThan(16)
+    // (Any roof, wall or car: within reach of it, one can stand on the ground.)
+    const rnd = seeded(9)
+    for (let i = 0; i < 30; i++) {
+      const at = put(20 + rnd() * (SIZE - 40), 20 + rnd() * (SIZE - 40))
+      let isNear = false
+      for (let dx = -4; dx <= 4; dx++) for (let dz = -4; dz <= 4; dz++) isNear ||= Math.hypot(dx, dz) < 4 && groundAt(grid, Math.floor(at.x) + dx + 0.5, Math.floor(at.z) + dz + 0.5) !== null
+      expect(isNear, `${at.x}, ${at.z}`).toBe(true)
+    }
+    w.hear('a', { t: 'mark', at: { x: 400, z: 400 } })
+    w.hear('a', { t: 'mark', at: null })
+    w.tick(0.01)
+    expect(p.mark).toBeNull()
+  }, 60_000)
 })

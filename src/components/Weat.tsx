@@ -30,7 +30,7 @@ import { useCoarse } from '@/components/useCoarse'
 import { settingsNow, useSettings } from '@/components/useSettings'
 import { Chat, ChatButton, TeamDialog, useChat } from '@/components/WeatChat'
 import { Lessons } from '@/components/WeatLessons'
-import { Minimap, WholeMap } from '@/components/WeatMap'
+import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
 import { WeatTip } from '@/components/WeatTip'
@@ -566,6 +566,7 @@ function Game() {
         <div className={cn('pointer-events-none absolute inset-0 bg-slate-950 transition-opacity ease-in-out', shown.isAsleep ? 'opacity-80 duration-[4000ms]' : 'opacity-0 duration-700')} />
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
+      {play && shown.isReady && <Guide play={play} isHidden={isFalling} />}
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isFalling && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (
