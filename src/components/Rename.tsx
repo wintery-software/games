@@ -44,11 +44,11 @@ export default function Rename({ open, name, onOpen, onClose }: { open: boolean;
             <form.Field name="name">{(field) => <TextEntry field={field} label="昵称" maxLength={NAME_MAX} autoComplete="nickname" />}</form.Field>
             <form.Subscribe selector={(s) => s.isSubmitting}>
               {(busy) => (
-                <Field className="landscape-phone:flex-row">
-                  <GlassButton size="lg" material="tinted" type="submit" className={`shrink ${ACCENT}`} disabled={busy}>
+                <Field className="landscape-phone:grid landscape-phone:auto-cols-fr landscape-phone:grid-flow-col">
+                  <GlassButton size="lg" material="tinted" type="submit" className={ACCENT} disabled={busy}>
                     保存
                   </GlassButton>
-                  <GlassButton size="lg" material="clear" type="button" className="shrink" onClick={onClose} disabled={busy}>
+                  <GlassButton size="lg" material="clear" type="button" onClick={onClose} disabled={busy}>
                     取消
                   </GlassButton>
                 </Field>
