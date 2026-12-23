@@ -124,7 +124,7 @@ describe('player against player', () => {
   test('no one strikes another where it is safe; in a building left to the zombies they do', () => {
     const lost = (isSafe: boolean) => {
       const w = make()
-      const place = PLACES.find((p) => planOf(p.id).isSafe === isSafe && !planOf(p.id).isPrivate)!.id
+      const place = PLACES.find((p) => planOf(p.id)?.isSafe === isSafe && !planOf(p.id).isPrivate)!.id
       const [a, b] = [put(w, 'a', 0, 'bat'), put(w, 'b', 1.2)]
       for (const p of [a, b]) p.inside = { place, slot: 0, out: { x: X, y: p.y, z: Z, facing: 0 } }
       swing(w, 'a')
