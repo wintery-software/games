@@ -20,6 +20,7 @@ import {
   GlassMenuItem,
   GlassSelect,
   GlassTextarea,
+  TipGroup,
 } from '@/components/kit'
 import { useLandscapePhone, useNarrow } from '@/components/layout'
 import { useForcedLook } from '@/components/look'
@@ -29,7 +30,8 @@ import { notify, useReconnecting } from '@/components/status'
 import { settingsNow, useSettings } from '@/components/useSettings'
 import { Minimap, WholeMap } from '@/components/WeatMap'
 import WeatDev from '@/components/WeatDev'
-import { EffectChips, PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
+import { EffectIcons } from '@/components/WeatEffects'
+import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
 import { ClaimDialog, PANELS, type PanelProps, UseButton } from '@/components/WeatRoom'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
@@ -84,7 +86,16 @@ const DEV_AT = '[--dev-top:calc(var(--bar)+12px)] left-2 max-sm:[--dev-top:calc(
 /** The area played in: the birthplace; another only for a test (`?area=`). */
 const areaOf = () => new URLSearchParams(location.search).get('area') ?? FIRST_AREA
 
+/** All its tips take turns: from one thing to the next they show at once. */
 export default function Weat() {
+  return (
+    <TipGroup>
+      <Game />
+    </TipGroup>
+  )
+}
+
+function Game() {
   // Always plain: the picture under the controls moves with every step.
   useForcedLook('plain')
   const sideways = useLandscapePhone()
@@ -325,7 +336,7 @@ export default function Weat() {
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
       <div ref={hotbar} className="relative flex flex-col gap-1.5">
-        <EffectChips effects={shown.own.effects} className={cn(isColumn && 'absolute top-0 right-full mr-2 w-max flex-col items-end')} />
+        {!isColumn && <EffectIcons effects={shown.own.effects} spans={shown.own.spans} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn('pointer-events-none absolute rounded-full bg-slate-950/60 px-2.5 py-1 text-[13px] leading-4 font-medium whitespace-nowrap text-white opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
           {handName}
         </span>
@@ -351,7 +362,7 @@ export default function Weat() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
-          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.reload() : setAt(i))} end={isColumn && bagCell} />
+          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.reload() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
         )}
       </div>
     )
@@ -466,6 +477,10 @@ export default function Weat() {
           onOpen={() => setIsMapOpen(true)}
           onNorth={() => play.faceNorth()}
         />
+      )}
+      {/* (Held sideways, beside the small map; else over the meters.) */}
+      {sideways && shown.isReady && (
+        <EffectIcons effects={shown.own.effects} spans={shown.own.spans} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
       )}
       <GlassDialog open={isMapOpen} onOpenChange={setIsMapOpen}>
         {play && <WholeMap play={play} />}
