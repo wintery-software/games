@@ -8,6 +8,7 @@
 
 import * as T from 'three'
 
+import type { Worn } from './clothes'
 import { buildChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
 import { Effects } from './effects'
 import { groundOf } from './fine'
@@ -413,6 +414,16 @@ export class Stage {
     g.add(g.userData.body, ...g.userData.legs, ...g.userData.arms)
     this.scene.add(g)
     return g
+  }
+  /** Someone in what they have on now. */
+  dress(p: PersonModel, id: string, worn: Worn) {
+    const { body, leg, arm } = personModels(id, worn)
+    const { userData: of } = p
+    const old = new Set([of.body.geometry, of.legs[0].geometry, of.arms[0].geometry])
+    of.body.geometry = body
+    for (const m of of.legs) m.geometry = leg
+    for (const m of of.arms) m.geometry = arm
+    for (const g of old) g.dispose()
   }
   /** What is in someone's hand; null: nothing. */
   hold(p: PersonModel, kind: GearKind | null) {
