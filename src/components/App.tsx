@@ -276,7 +276,7 @@ export default function App({ path }: { path: string }) {
       {/* A random world line made aside: said on whatever screen is up. */}
       {client && <WorldLineToaster />}
       {/* A new version of the site, said on a menu; on a game's screen by GameBase. */}
-      {client && !SCREENS[frontPath].game && !TOOLS.includes(frontPath) && <NewVersion when={{ isBusy: () => !!asking }} at={0} className="mt-[calc(var(--bar)-env(safe-area-inset-top,0px)+8px)]" />}
+      {client && !SCREENS[frontPath].game && !TOOLS.includes(frontPath) && <NewVersion when={{ isBusy: () => !!asking, row: 'mt-[calc(var(--bar)-env(safe-area-inset-top,0px)+8px)]' }} at={0} />}
       <div className="grid">
         {shown.map((s) => {
           const p = pathOf(s.url)

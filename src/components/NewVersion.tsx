@@ -16,6 +16,9 @@ export type RefreshWhen = {
   isEndless?: boolean
   /** What the screen does before the page goes. */
   leave?: () => unknown
+  /** Classes of its own for the button's row, and for the button. */
+  row?: string
+  button?: string
 }
 
 const TURN_MS = 500
@@ -28,7 +31,7 @@ const IDLE_MS = 30_000
 const TOUCHES = ['pointerdown', 'pointermove', 'keydown', 'wheel'] as const
 
 /** `at`: how far under the safe area it stands (px); `onShown`: it takes up its row, or no longer. */
-export default function NewVersion({ when, at, className, onShown }: { when: RefreshWhen; at: number; className?: string; onShown?: (isShown: boolean) => void }) {
+export default function NewVersion({ when, at, onShown }: { when: RefreshWhen; at: number; onShown?: (isShown: boolean) => void }) {
   const newer = useSyncExternalStore(onNewer, newerNow, () => null)
   const [shown, setShown] = useState<{ is: boolean; leftS: number | null }>({ is: false, leftS: null })
   const now = useRef(when)
@@ -96,15 +99,15 @@ export default function NewVersion({ when, at, className, onShown }: { when: Ref
 
   if (!isKnown) return null
   return (
-    <div className={cn('pointer-events-none fixed inset-x-0 z-20 flex justify-center', className)} style={{ top: `calc(env(safe-area-inset-top, 0px) + ${at}px)` }}>
+    <div className={cn('pointer-events-none fixed inset-x-0 z-20 flex justify-center', when.row)} style={{ top: `calc(env(safe-area-inset-top, 0px) + ${at}px)` }}>
       <div
         role="status"
         inert={!is}
         onTransitionRun={(e) => followGlass(e.currentTarget)}
         className="pointer-events-auto transition-[opacity,translate] duration-300 ease-out inert:pointer-events-none inert:-translate-y-3 inert:opacity-0"
       >
-        <GlassButton size="md" material="clear" aria-label="有新版本，刷新" onClick={() => void refresh({ leave: when.leave })}>
-          <span aria-hidden className="font-normal text-slate-500 dark:text-slate-400">
+        <GlassButton size="md" material="clear" className={when.button} aria-label="有新版本，刷新" onClick={() => void refresh({ leave: when.leave })}>
+          <span aria-hidden className="font-normal text-muted-foreground">
             有新版本
           </span>
           <span aria-hidden className="tabular-nums">{shown.leftS === null ? '刷新' : `${shown.leftS} 秒后刷新`}</span>

@@ -50,6 +50,7 @@ import type { Own } from '@/weat/net'
 import { causeText, type Fallen, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
+import { GROUND } from '@/weat/style'
 import { askSpot } from '@/weat/spot'
 import { loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
@@ -416,9 +417,14 @@ function Game() {
     <GameBase
       dev={dev}
       inGame={{ quit: () => go('/'), away: false }}
-      refresh={{ isBusy: () => !play || isLoading || play.isFighting, isEndless: true, leave }}
-      // (Held upright, in the middle of what the small map leaves.)
-      refreshClass="max-sm:pr-[calc(max(4vw,20px,env(safe-area-inset-right))+104px)] landscape-phone:pr-0"
+      refresh={{
+        isBusy: () => !play || isLoading || play.isFighting,
+        isEndless: true,
+        leave,
+        // (Held upright, in the middle of what the small map leaves.)
+        row: 'max-sm:pr-[calc(max(4vw,20px,env(safe-area-inset-right))+104px)] landscape-phone:pr-0',
+        button: GROUND,
+      }}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       top={{ upright: state(true), sideways: state(false) }}
       bottomLeft={pad.bottomLeft && { ...pad.bottomLeft, upright: <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> }}

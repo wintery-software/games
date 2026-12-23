@@ -66,7 +66,7 @@ export type InGame = { quit: () => void; away: boolean }
  *
  * With a new version of the site, the button that refreshes the page (NewVersion.tsx), where the status is. The page
  * refreshes by itself when the game has nothing on: `refresh` says when; a game that does not say has something on while
- * it holds its screen (`holdScreen`, nav.ts: a hand being played) or would be given up by leaving it. `refreshClass`: its row's own.
+ * it holds its screen (`holdScreen`, nav.ts: a hand being played) or would be given up by leaving it.
  *
  * The game's own things go in six places (Places), each in both its forms: in the top bar after the way back
  * (`topLeft`), in its middle (`top`), and before the room's code and the settings (`topRight`); in the bar at
@@ -95,7 +95,6 @@ export default function GameBase({
   isFootHidden = false,
   inGame,
   refresh,
-  refreshClass,
   report,
   onCover,
   children,
@@ -114,7 +113,6 @@ export default function GameBase({
   /** Always given, so no game forgets it: null with nothing in progress. */
   inGame: InGame | null
   refresh?: RefreshWhen
-  refreshClass?: string
   report?: ReportPlace
   onCover?: (open: boolean) => void
   children: ReactNode
@@ -156,7 +154,7 @@ export default function GameBase({
         )}
       </GlassToaster>
       {children}
-      <NewVersion when={refresh ?? { isBusy: () => !!held() || (!!inGame && !inGame.away) }} at={at} className={refreshClass} onShown={setIsNewVersionShown} />
+      <NewVersion when={refresh ?? { isBusy: () => !!held() || (!!inGame && !inGame.away) }} at={at} onShown={setIsNewVersionShown} />
       {topLeft && <BarStart>{form(topLeft)}</BarStart>}
       {top && <BarMiddle>{form(top)}</BarMiddle>}
       {(bottomLeft || bottom || bottomRight) &&
