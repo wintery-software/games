@@ -1,12 +1,15 @@
+import { existsSync } from 'node:fs'
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { type Kept, World } from '@/weat/game'
 import { countOf, GEAR, load, newPack, newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
 import { type Gun, GUNS, type GunKind, ON_PLAYERS } from '@/weat/guns'
-import { slideIn } from '@/weat/hear'
+import { CHANGES, changeOf, slideIn } from '@/weat/hear'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
+import { boxOf, goodsOf, priceAt } from '@/weat/shops'
+import { WAYS } from '@/weat/sound'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -48,7 +51,36 @@ test('a gun does far more than any blow; to a player no more than they can take 
   expect(GUNS.pistol.damage * ON_PLAYERS * 3).toBeLessThan(100)
 })
 
+test('each gun is sold, and what it fires, and has a sound of its own; a long one that is changed a magazine is heard so', () => {
+  const sold = goodsOf('guns')
+  for (const [kind, g] of Object.entries(GUNS) as [GunKind, Gun][]) {
+    expect(sold, kind).toEqual(expect.arrayContaining([kind, g.ammo]))
+    expect(boxOf(g.ammo), kind).toBeGreaterThan(1)
+    expect(priceAt('guns', kind), kind).toBeGreaterThan(priceAt('guns', g.ammo) * 10)
+    const { in: put, out } = changeOf(kind) ?? { in: 'reload' as const, out: 'reload' as const }
+    for (const sound of [`gun-${kind}` as const, put, out]) expect(existsSync(`public/sounds/${WAYS[sound].file}`), sound).toBe(true)
+  }
+  for (const [kind, c] of Object.entries(CHANGES)) expect(slideIn(GUNS[kind as GunKind].reloadS, c), kind).toBeGreaterThan(0.4)
+})
+
 describe('a gun', () => {
+  test('fires as fast as it can, though the world goes by in steps; and no faster for being asked more often', () => {
+    const fired = (kind: GunKind, everyMs: number, forMs: number) => {
+      const { w, run, shots } = make(kind)
+      let at = 0
+      for (let now = 100; now <= forMs; now += 100) {
+        for (; at < now; at += everyMs) w.hear('a', { t: 'shoot', facing: 0 })
+        run(0.1)
+      }
+      return shots()
+    }
+    for (const kind of ['mp5', 'ddm4', 'ar15'] as const) {
+      const everyMs = GUNS[kind].everyS * 1000 + 7
+      expect(fired(kind, everyMs, everyMs * 9), kind).toBeGreaterThanOrEqual(9)
+    }
+    expect(fired('ar15', 20, 1500)).toBeLessThanOrEqual(1 + Math.ceil(1.65 / (0.25 * 0.85)))
+    expect(fired('huntingRifle', 20, 3000)).toBe(3)
+  })
   test('strikes whoever is that way, a round at a time, and no sooner than it can', () => {
     const { w, p, zombie, run, shots } = make('huntingRifle')
     const [ahead, behind] = [zombie(X, Z + 5), zombie(X, Z - 5)]

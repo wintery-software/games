@@ -28,7 +28,7 @@ import type { Gun } from './guns'
 import { QUALITY_COLORS } from './quality'
 import { BOXES } from './loot'
 import { MUZZLE_H } from './horde'
-import { Ears, slideIn, stuffOf, type Around, type Sound } from './hear'
+import { changeOf, Ears, slideIn, stuffOf, type Around, type Sound } from './hear'
 import type { Engine } from './sound'
 import { Fingers } from './fingers'
 import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isAmongRooms, isInside, placeOf, isLand, LAND_PARTS, PART_SIZE, partAt as landPartAt, SQUARES, unpackChunk } from './grid'
@@ -2639,26 +2639,28 @@ export class Play {
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z)
     if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
   }
-  /** The pistols whose next magazine is still to be heard put in, by whose, and when (`time`). */
-  private slides = new Map<string, number>()
+  /** The guns whose next magazine is still to be heard put in, by whose, which, and when (`time`). */
+  private slides = new Map<string, { kind: string; at: number }>()
   /** Those that are due are heard, unless whoever it was has broken off. */
   private slide() {
-    for (const [id, at] of this.slides) {
+    for (const [id, { kind, at }] of this.slides) {
       if (this.time < at) continue
       this.slides.delete(id)
       const isMe = id === this.me?.id
       const p = isMe ? this.me! : this.players.get(id)
-      if (!p || (isMe ? this.fallen || performance.now() > this.loadedAt : (p as Person).isDown || (p as Person).holds !== 'pistol')) continue
-      this.sound('reload-pistol', p.x, p.y, p.z)
+      if (!p || (isMe ? this.fallen || performance.now() > this.loadedAt : (p as Person).isDown || (p as Person).holds !== kind)) continue
+      this.sound(changeOf(kind)!.in, p.x, p.y, p.z)
     }
   }
   private reloading(n: Extract<News, { t: 'reloads' }>) {
     const isMe = n.id === this.me?.id
     const p = isMe ? this.me! : this.players.get(n.id)
     if (!p) return
-    if ((isMe ? this.inHand : (p as Person).holds) === 'pistol') {
-      this.sound('reload-pistol-drop', p.x, p.y, p.z)
-      this.slides.set(n.id, this.time + slideIn(n.s))
+    const kind = isMe ? this.inHand : (p as Person).holds
+    const change = changeOf(kind)
+    if (change) {
+      this.sound(change.out, p.x, p.y, p.z)
+      this.slides.set(n.id, { kind: kind!, at: this.time + slideIn(n.s, change) })
     } else this.slides.delete(n.id), this.sound('reload', p.x, p.y, p.z)
     p.model?.userData.motion.reload(n.s)
     if (isMe) (this.loadedAt = performance.now() + n.s * 1000), this.hears.reload(n.s)

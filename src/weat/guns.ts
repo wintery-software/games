@@ -19,6 +19,9 @@ export const AMMO = {
   magnumRounds: ammo('.357 子弹', 0.016, 60),
   shells: ammo('12 号霰弹', 0.045, 40),
   rifleRounds: ammo('.308 子弹', 0.025, 40),
+  carbineRounds: ammo('.223 子弹', 0.012, 60),
+  shortRifleRounds: ammo('7.62 × 39 子弹', 0.016, 60),
+  blackoutRounds: ammo('.300 BLK 子弹', 0.017, 60),
 } satisfies Record<string, Ammo>
 export type AmmoKind = keyof typeof AMMO
 
@@ -29,6 +32,15 @@ export const GUNS = {
   revolver: gun('Smyth 686 左轮手枪', 'magnumRounds', { kg: 1.1, damage: 130, range: 22, spreadDeg: 2.5, everyS: 0.6, holds: 6, reloadS: 3, push: 0.8, hits: 800, heard: 38, isLong: false }),
   shotgun: gun('Lemington 870 霰弹枪', 'shells', { kg: 3.3, damage: 32, pellets: 8, range: 14, spreadDeg: 9, everyS: 0.95, holds: 5, reloadS: 3.2, push: 1.6, hits: 500, heard: 42 }),
   huntingRifle: gun('Manchester 70 猎枪', 'rifleRounds', { kg: 3.6, damage: 280, range: 40, spreadDeg: 0.6, everyS: 1.4, holds: 5, reloadS: 3, through: 3, push: 1.2, hits: 500, heard: 50 }),
+  // (Its bolt is quick and its magazine is changed whole, but holds only three.)
+  t3x: gun('Tikko T3x 猎枪', 'rifleRounds', { kg: 3, damage: 270, range: 44, spreadDeg: 0.4, everyS: 1, holds: 3, reloadS: 1.9, through: 3, push: 1.2, hits: 600, heard: 50 }),
+  // (A round for each pull of the trigger, as fast as it is pulled: a civilian's.)
+  ar15: gun('Holt AR-15 步枪', 'carbineRounds', { kg: 2.9, damage: 135, range: 34, spreadDeg: 1.4, everyS: 0.25, holds: 10, reloadS: 2, push: 0.5, hits: 900, heard: 44 }),
+  ak47: gun('Zastova AK-47 步枪', 'shortRifleRounds', { kg: 3.6, damage: 165, range: 30, spreadDeg: 2.4, everyS: 0.3, holds: 10, reloadS: 2.4, through: 2, push: 0.9, hits: 1400, heard: 46 }),
+  ddm4: gun('Danyel DDM4 步枪', 'carbineRounds', { kg: 2.9, damage: 145, range: 40, spreadDeg: 0.8, everyS: 0.2, holds: 10, reloadS: 1.7, push: 0.5, hits: 1200, heard: 44 }),
+  // (Its round is heavy and slow: hard near by, less far off, and heard about half as far.)
+  mcx: gun('Zig MCX 步枪', 'blackoutRounds', { kg: 3.4, damage: 175, range: 28, spreadDeg: 1.1, everyS: 0.22, holds: 10, reloadS: 1.8, push: 0.8, hits: 1200, heard: 24 }),
+  mp5: gun('Hekler MP5 冲锋枪', 'pistolRounds', { kg: 2.5, damage: 85, range: 22, spreadDeg: 2, everyS: 0.14, holds: 10, reloadS: 1.6, push: 0.3, hits: 1200, heard: 30 }),
 } satisfies Record<string, Gun>
 export type GunKind = keyof typeof GUNS
 
