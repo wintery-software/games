@@ -1,5 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useRef } from 'react'
-import { Cancel01Icon, Gps01Icon, RotateLeft01Icon, RotateRight01Icon, TriangleIcon } from '@hugeicons/core-free-icons'
+import { Cancel01Icon, Gps01Icon, RotateCcwIcon, RotateCwIcon, TriangleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
@@ -76,10 +76,10 @@ export function MapButtons({ needle, onTurn, onNorth, onPlayer, size = 'md', cla
   return (
     <GlassButtonGroup orientation="vertical" size={size} aria-label="地图控制" className={cn('absolute overflow-hidden', className)}>
       <GlassButtonGroupItem aria-label="向左旋转" aria-keyshortcuts="E" className="rounded-none" onClick={() => onTurn(-1)}>
-        <HugeiconsIcon icon={RotateLeft01Icon} />
+        <HugeiconsIcon icon={RotateCcwIcon} />
       </GlassButtonGroupItem>
       <GlassButtonGroupItem aria-label="向右旋转" aria-keyshortcuts="Q" className="rounded-none" onClick={() => onTurn(1)}>
-        <HugeiconsIcon icon={RotateRight01Icon} />
+        <HugeiconsIcon icon={RotateCwIcon} />
       </GlassButtonGroupItem>
       <GlassButtonGroupItem aria-label="转回正北" className="rounded-none" onClick={onNorth}>
         <Needle needle={needle} />
