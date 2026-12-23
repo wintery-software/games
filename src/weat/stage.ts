@@ -323,7 +323,8 @@ export class Stage {
     const [left, right] = reach(this.right)
     const [foot, head] = reach(this.up)
     const [u, v] = [this.look.dot(this.right), this.look.dot(this.up)]
-    return Math.max(0, left - u - this.camera.right, u - this.camera.right - right, foot - v - this.camera.top, v - this.camera.top - head - top * this.up.y)
+    // (A plane's wings reach out of the square it stands in.)
+    return Math.max(0, Math.max(left - u - this.camera.right, u - this.camera.right - right, foot - v - this.camera.top, v - this.camera.top - head - top * this.up.y) - (this.land?.wideOf?.(c) ?? 0))
   }
   /** The same, whichever way the camera is turned. */
   private outOfRound(c: number) {
