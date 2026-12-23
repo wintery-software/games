@@ -53,8 +53,8 @@ export type PictureOf = (kind: GearKind) => string | undefined
 
 export const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', EDGE, className)} />
 
-/** Round a thing being eaten or put to use, for as long as it takes. */
-function UseRing({ using: { s, from } }: { using: Using }) {
+/** Round a thing being eaten or put to use, or a box being searched, for as long as it takes. */
+export function UseRing({ using: { s, from }, className }: { using: Pick<Using, 's' | 'from'>; className?: string }) {
   const arc = useRef<SVGCircleElement>(null)
   useEffect(() => {
     const going = goRound(arc.current!, s, (performance.now() - from) / SECOND_MS)
@@ -62,7 +62,7 @@ function UseRing({ using: { s, from } }: { using: Using }) {
   }, [s, from])
   const circle = { cx: 20, cy: 20, r: RING.r, strokeWidth: RING.width, fill: 'none', pathLength: 1 }
   return (
-    <svg viewBox={RING.viewBox} aria-hidden className="pointer-events-none absolute top-1/2 left-1/2 !size-10 max-w-full -translate-1/2 -rotate-90">
+    <svg viewBox={RING.viewBox} aria-hidden className={cn('pointer-events-none absolute top-1/2 left-1/2 !size-10 max-w-full -translate-1/2 -rotate-90', className)}>
       <circle {...circle} className="stroke-slate-950/25" />
       <circle ref={arc} {...circle} className="stroke-sky-500 [stroke-dasharray:1]" />
     </svg>
@@ -332,7 +332,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
     <>
       <DialogHead title="背包">
         <span className={NOTE}>
-          负重 <span className={loadTone(own)}>{loadText(own)}</span>
+          负重 <Load own={own} />
         </span>
         <GlassButton size="md" className="relative" onClick={onPlayer}>
           人物
@@ -426,12 +426,14 @@ export const AffixList = ({ affixes, is, className }: { affixes?: readonly { id:
   )
 const affixFacts = ({ kind, affixes = [] }: Stack): FactRow[] => affixes.map(({ id, by }) => [affixName(id), affixText(id, gearOf(kind).is, by)])
 
-/** What is carried, of what goes with ease. */
-export const loadText = (own: Own) => `${loadOf(own).toFixed(1)} / ${loadMost(own).value} kg`
-/** Its colour, the more of a warning the more it is too much. */
-export const loadTone = (own: Own) => {
+/** What is carried, of what goes with ease: the first alone in a colour, the more of a warning the more it is too much. */
+export function Load({ own }: { own: Own }) {
   const over = overload(own)
-  return !over ? '' : over < 0.5 ? 'text-amber-600 dark:text-amber-400' : over < 1 ? 'text-destructive' : 'font-bold text-destructive'
+  return (
+    <>
+      <span className={!over ? '' : over < 0.5 ? 'text-amber-600 dark:text-amber-400' : over < 1 ? 'text-destructive' : 'font-bold text-destructive'}>{loadOf(own).toFixed(1)}</span> / {loadMost(own).value} kg
+    </>
+  )
 }
 /** So many in a second, from how long one takes (s). */
 export const rateText = (everyS: number) => `${+(1 / everyS).toFixed(2)} 次/s`
