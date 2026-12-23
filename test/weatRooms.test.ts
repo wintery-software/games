@@ -1,0 +1,151 @@
+import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
+import { beforeAll, describe, expect, test } from 'vitest'
+import { HEALTH_MAX } from '@/weat/day'
+import { doorAt, outOf, type Door } from '@/weat/doors'
+import { type Kept, World } from '@/weat/game'
+import { chunkOf, CHUNKS, HEIGHT, ROOMS_X } from '@/weat/grid'
+import type { FromWorld } from '@/weat/net'
+import { entryOf, fixtureNear, FLOOR_Y, isFreeIn, originOf, ROOM_MAX, type RoomPlan } from '@/weat/rooms'
+import { PLACES, planOf, ROOMS } from '@/weat/rooms/all'
+import { Sandbox } from '@/weat/sandbox'
+import { VILLAGE } from './weatVillage'
+
+let sandbox: Sandbox
+beforeAll(async () => {
+  sandbox = await Sandbox.make(variant)
+})
+const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
+const [X, Z] = [47.5, 47.5]
+const HOME = PLACES.find((p) => planOf(p.id).isPrivate)!.id
+/** A world with one door, on the village's square, out to the south. */
+function make(kept?: Kept, place = HOME) {
+  const w = new World(sandbox, VILLAGE, kept, seeded(), () => 0, undefined, { isBuildable: false, hasZombies: true })
+  const door: Door = { place, x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2 }
+  w.indoors.doors = [door]
+  return w
+}
+const put = (w: World, id: string, z = Z - 2) => Object.assign(w.join(id, id), { x: X, z, y: w.grid.floorUnder(X, z, HEIGHT) })
+const told = (w: World) => (w.tick(0.1), w.drain().each.map((e) => e.msg))
+const inRoom = (all: FromWorld[]) => all.filter((m) => m.t === 'room')
+
+describe('every room', () => {
+  // The cells one can walk to from the door.
+  const reached = (plan: RoomPlan) => {
+    const { x, z } = entryOf(plan, 0)
+    const o = originOf(0)
+    const next = [[Math.floor(x - o.x), Math.floor(z - o.z)]]
+    const seen = new Set<string>()
+    for (const [cx, cz] of next) {
+      if (seen.has(`${cx},${cz}`) || !isFreeIn(plan, cx, cz)) continue
+      seen.add(`${cx},${cz}`)
+      next.push([cx + 1, cz], [cx - 1, cz], [cx, cz + 1], [cx, cz - 1])
+    }
+    return seen
+  }
+  test.each(Object.entries(ROOMS))('%s is laid out so that all of it is come to', (_, plan) => {
+    expect(Math.max(plan.w, plan.d)).toBeLessThanOrEqual(ROOM_MAX)
+    const cells = reached(plan)
+    expect(cells.size).toBeGreaterThan(0)
+    for (let x = 0; x < plan.w; x++) for (let z = 0; z < plan.d; z++) if (isFreeIn(plan, x, z)) expect([x, z, cells.has(`${x},${z}`)]).toEqual([x, z, true])
+    expect(new Set(plan.fixtures.map((f) => f.id)).size).toBe(plan.fixtures.length)
+    for (const f of plan.fixtures) {
+      expect(f.x >= 0 && f.z >= 0 && f.x + f.w <= plan.w && f.z + f.d <= plan.d).toBe(true)
+      // What there is something to do with is come up to, and is the nearest there.
+      if (f.does) expect([...cells].some((c) => { const [x, z] = c.split(',').map(Number); const o = originOf(0); return fixtureNear(plan, 0, { x: o.x + x + 0.5, z: o.z + z + 0.5 })?.id === f.id })).toBe(true)
+    }
+  })
+  test('has a building, known by one name', () => {
+    expect(new Set(PLACES.map((p) => p.id)).size).toBe(PLACES.length)
+    for (const p of PLACES) expect(ROOMS[p.room]).toBeDefined()
+  })
+})
+
+describe('in and out', () => {
+  test('no home until one is claimed; then in, about, and out where one came in', () => {
+    const w = make()
+    const p = put(w, 'a')
+    w.hear('a', { t: 'enter' })
+    expect(p.inside).toBeNull()
+    w.hear('a', { t: 'claim' })
+    expect(p.flat).toBe(HOME)
+    expect(p.x).toBeGreaterThan(ROOMS_X)
+    const [m] = inRoom(told(w))
+    expect(m).toMatchObject({ room: { place: HOME }, y: FLOOR_Y })
+    // Walking about in it is heard; into its walls, not.
+    const { x, z } = p
+    for (let i = 0; i < 5; i++) w.tick(0.1)
+    w.hear('a', { t: 'me', x, y: FLOOR_Y, z: z - 0.4, facing: 0, isMoving: true })
+    expect(p.z).toBeCloseTo(z - 0.4)
+    w.hear('a', { t: 'me', x: x + 40, y: FLOOR_Y, z, facing: 0, isMoving: true })
+    expect(p.x).toBeCloseTo(x)
+    // Not out from the middle of it.
+    w.hear('a', { t: 'leave' })
+    p.z = z - 2
+    w.hear('a', { t: 'leave' })
+    expect(p.inside).not.toBeNull()
+    p.z = z + 1.1
+    w.hear('a', { t: 'leave' })
+    expect(p.inside).toBeNull()
+    expect(p.x).toBeCloseTo(X)
+    expect(p.z).toBeCloseTo(Z - 0.3)
+    expect(inRoom(told(w)).at(-1)).toMatchObject({ room: null })
+    // Not at the door any more: it does not take them in again.
+    expect(doorAt(w.indoors.doors, p)).toBeNull()
+  })
+  test('each has their own home; it is safe, and mends them slowly, but cures nothing', () => {
+    const w = make()
+    const [a, b] = ['a', 'b'].map((id) => put(w, id))
+    for (const p of [a, b]) w.hear(p.id, { t: 'claim' })
+    expect(a.inside!.slot).not.toBe(b.inside!.slot)
+    a.health = 40
+    a.effects = { infection: null }
+    w.horde.add('walker' as never, a.x, a.y, a.z - 1)
+    const was = a.health
+    for (let i = 0; i < 100; i++) w.tick(0.1)
+    expect(a.health).toBeGreaterThan(was)
+    expect(a.health).toBeLessThan(HEALTH_MAX)
+    expect(a.effects.infection).toBeNull()
+  })
+  test('one who goes while in a room is there again as they come back', () => {
+    const w = make()
+    const p = put(w, 'a')
+    w.hear('a', { t: 'claim' })
+    p.z -= 1
+    const at = { x: p.x - originOf(p.inside!.slot).x, z: p.z - originOf(p.inside!.slot).z }
+    const kept = structuredClone(w.leave('a')!)
+    expect(kept.x).toBeCloseTo(X)
+    const again = make(w.save() as Kept)
+    const q = again.join('a', 'a', kept)
+    expect(q.inside?.place).toBe(HOME)
+    expect(q.x - originOf(q.inside!.slot).x).toBeCloseTo(at.x)
+    expect(q.z - originOf(q.inside!.slot).z).toBeCloseTo(at.z)
+    expect(again.hello(q).inside?.out.x).toBeCloseTo(X)
+  })
+  test('one who falls in a room is up again on the land', () => {
+    const w = make()
+    const p = put(w, 'a')
+    w.hear('a', { t: 'claim' })
+    p.effects = { bleeding: 60 }
+    p.health = 0.01
+    w.tick(0.1)
+    expect(p.isDown).toBe(true)
+    expect(w.playerKept(p).inRoom).toBeUndefined()
+    w.hear('a', { t: 'rise' })
+    expect(p.inside).toBeNull()
+    expect(p.x).toBeLessThan(ROOMS_X)
+  })
+  test('there is nothing where no room is', () => {
+    const w = make()
+    const { x, z } = originOf(60)
+    expect(w.grid.chunk(chunkOf(x, z))).toBeNull()
+    expect(w.grid.isBlocked(x, FLOOR_Y, z, x + 0.5, FLOOR_Y + 1, z + 0.5)).toBe(true)
+    expect(w.grid.isBlocked(1023.9, 20, 5, 1024.2, 21, 5.5)).toBe(true)
+    expect(chunkOf(x, z)).toBeGreaterThan(CHUNKS * CHUNKS)
+  })
+  test('one comes out before the door, facing away from it', () => {
+    const w = make()
+    const at = outOf(w.grid, w.indoors.doors[0])!
+    expect(at.z).toBeGreaterThan(Z - 2)
+    expect(at.facing).toBeCloseTo(0)
+  })
+})
