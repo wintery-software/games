@@ -3,7 +3,7 @@
 // says what is to be heard and how far off; sound.ts plays it.
 
 import { HEIGHT, WATER_Y, type Grid } from './grid'
-import { DRY_GRASS, GRASS, kindOf, type Kind } from './kinds'
+import { isGrass, kindOf, type Kind } from './kinds'
 import type { Piece } from './machine'
 import { isWetAt } from './walk'
 
@@ -57,7 +57,7 @@ export function groundAt(grid: Grid, p: Place, white: number): Ground {
   // Nothing of the land there: a machine.
   if (!cell) return 'metal'
   if (white > SNOW_WHITE && grid.floorUnder(p.x, p.z, HEIGHT) <= p.y + 0.1) return 'snow'
-  return cell === GRASS || cell === DRY_GRASS ? 'plant' : stuffOf(cell)
+  return isGrass(cell) ? 'plant' : stuffOf(cell)
 }
 
 /** How near water is, 0 (none in earshot) to 1 (beside it). */
