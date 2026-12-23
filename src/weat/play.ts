@@ -898,7 +898,7 @@ export class Play {
   }
   /** The thing at hand put to use: what there is to do with it done, or its menu opened; with its menu open, the first of it. */
   useNear() {
-    const thing = this.menu ?? this.near
+    const thing = this.menu ?? this.resting?.thing ?? this.near
     if (!thing || !this.room || this.fallen) return
     const doings = this.doingsWith(thing)
     if (this.menu || doings.length === 1) this.do(thing, doings[0])
@@ -914,6 +914,7 @@ export class Play {
     const way = wayToThing(this.room.plan, this.room.slot, this.me, thing)
     if (way) this.errand = { thing, doing, way, stuckS: 0 }
   }
+  private isAt = (thing: Fixture) => !!this.room && !!fixtureNear({ ...this.room.plan, fixtures: [thing] }, this.room.slot, this.me!)
   private doNow(thing: Fixture, { ask }: Doing) {
     const me = this.me!
     const o = originOf(this.room!.slot)
@@ -1863,7 +1864,8 @@ export class Play {
       const e = this.errand
       if ('thing' in e) {
         while (e.way.length && Math.hypot(e.way[0].x - me.x, e.way[0].z - me.z) < CAME_R) e.way.shift()
-        if (this.near?.id === e.thing.id && e.way.length < 2) (this.errand = null), this.doNow(e.thing, e.doing)
+        // (Between two things, at the end of the way, it is the one meant that counts.)
+        if ((this.near?.id === e.thing.id && e.way.length < 2) || (!e.way.length && this.isAt(e.thing))) (this.errand = null), this.doNow(e.thing, e.doing)
         else if (!e.way.length || e.stuckS > STUCK_S) this.errand = null
         else {
           const [ex, ez] = [e.way[0].x - me.x, e.way[0].z - me.z]
