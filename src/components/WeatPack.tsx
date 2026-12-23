@@ -377,7 +377,9 @@ const clothingFacts = (c: Clothing): [string, string][] => [
   ...(c.pace ? [['移动速度', `${c.pace > 0 ? '+' : '−'}${percentText(Math.abs(c.pace))}`] as [string, string]] : []),
   ...(c.carryKg ? [['负重上限', `+${c.carryKg} kg`] as [string, string]] : []),
 ]
-function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] {
+/** So many are left of the most there can be; not told how many: a thing of its kind, no one's. */
+const leftText = (left: number | undefined, most: number) => (left === undefined ? `${most}` : `${left} / ${most}`)
+export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] {
   const gear: Gear = gearOf(stack.kind)
   const weight: [string, string] = ['重量', `${+(gear.kg * stack.n).toFixed(2)} kg`]
   if (gear.is === 'weapon')
@@ -385,7 +387,7 @@ function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] 
       ['伤害', `${gear.damage}`],
       ['攻击距离', `${gear.reach} m`],
       ['攻击速度', rateText(gear.everyS)],
-      ['耐久度', `${stack.left ?? gear.hits} / ${gear.hits}`],
+      ['耐久度', leftText(stack.left, gear.hits)],
       weight,
       ['击退', `${gear.push} m`],
       ['同时命中', `${gear.most} 个`],
@@ -398,10 +400,10 @@ function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] 
       ['射程', `${gear.range} m`],
       ['射击速度', rateText(gear.everyS)],
       ['弹药', gearOf(gear.ammo).name],
-      ['装弹量', `${stack.loaded ?? 0} / ${gear.holds}`],
+      ['装弹量', leftText(stack.loaded, gear.holds)],
       ['装填', `${gear.reloadS} 秒`],
       ['声响范围', `${gear.heard} m`],
-      ['耐久度', `${stack.left ?? gear.hits} / ${gear.hits}`],
+      ['耐久度', leftText(stack.left, gear.hits)],
       weight,
     ]
   const fresh = freshness(stack, now, isInFridge)
@@ -411,14 +413,15 @@ function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] 
     ...(gear.stamina ? [['体力', `+${gear.stamina}`] as [string, string]] : []),
     ...(gear.cures?.length ? [['解除', gear.cures.map((k) => effectOf(k).name).join('、')] as [string, string]] : []),
     ...gives.map(([k, s]) => [effectOf(k).name, clockText(s)] as [string, string]),
-    ...(fresh ? [['保质期', lifeText(fresh.leftMs), fresh.isCold ? COLD_TEXT : undefined] as const] : []),
+    ...(fresh ? [['保质期', lifeText(fresh.leftMs), fresh.isCold ? COLD_TEXT : undefined] as const] : gear.is === 'food' ? [['保质期', longText(gear.roomDays * DAY_MS)] as const] : []),
     weight,
   ]
 }
-/** How long food has left, in the largest unit there is one of. */
-function lifeText(ms: number) {
-  if (ms <= 0) return '已变质'
-  if (ms >= DAY_MS) return `剩余 ${Math.round(ms / DAY_MS)} 天`
-  if (ms >= HOUR_MS) return `剩余 ${Math.round(ms / HOUR_MS)} 小时`
-  return `剩余 ${Math.ceil(ms / MINUTE_MS)} 分钟`
+/** How long food has left. */
+const lifeText = (ms: number) => (ms <= 0 ? '已变质' : `剩余 ${longText(ms)}`)
+/** So long, in the largest unit there is one of. */
+function longText(ms: number) {
+  if (ms >= DAY_MS) return `${Math.round(ms / DAY_MS)} 天`
+  if (ms >= HOUR_MS) return `${Math.round(ms / HOUR_MS)} 小时`
+  return `${Math.ceil(ms / MINUTE_MS)} 分钟`
 }

@@ -2,6 +2,7 @@
 
 import type { CarInfo } from './cars'
 import type { WearPlace, Worn } from './clothes'
+import type { CodexEntry } from './codex'
 import type { EffectKind, Effects, Spans } from './effectKinds'
 import type { GearKind, Pack } from './gear'
 import type { GunKind } from './guns'
@@ -100,11 +101,13 @@ export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | nu
 export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[]; cars: CarInfo[] }
+  | { t: 'hello'; you: PlayerInfo; inside: Inside['room']; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** All they have met. */ codex: CodexEntry[]; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[]; cars: CarInfo[] }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }
   | ({ t: 'own' } & Own)
+  /** Met for the first time (codex.ts). */
+  | { t: 'met'; entries: CodexEntry[] }
   | { t: 'stamina'; left: number; /** As much as there can be for now. */ most: number; isTired: boolean }
   /** So many coins, or so much of a thing, have come to the player, from there. */
   | { t: 'got'; coins?: number; kind?: GearKind; n?: number; x: number; y: number; z: number }
