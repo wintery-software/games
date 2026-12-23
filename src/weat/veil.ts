@@ -4,7 +4,7 @@
 
 import * as T from 'three'
 
-import { type Grid, HEIGHT, SIZE } from './grid'
+import { chunkOf, type Grid, HEIGHT, SIZE } from './grid'
 import type { Crown } from './chunk'
 import { OVER_ROOF_H } from './fine'
 import { heightOf, isCar, isGrowth, isPlane, kindOf, toneOf } from './kinds'
@@ -41,7 +41,7 @@ const CAP_COLOR = '#8b909a'
 /** Which of the faces of what is cut are there: all; those of columns before the player; of those not before them; and between the two. */
 const CAP = { all: 0, before: 1, behind: 2, between: 3 }
 
-type Building = { columns: number[]; k: number; seenAt: number; foot: number; /** Of a way under the ground: how high its lowest floor is. */ low?: number }
+type Building = { columns: number[]; k: number; seenAt: number; foot: number; /** Of a way under the ground: how high its lowest floor is. */ low?: number; /** The land's squares it is drawn with (`squaresOf`), once they are asked for. */ squares?: ReadonlySet<number> }
 type Tree = { crown: Crown; k: number; seenAt: number }
 type Place = { x: number; y: number; z: number }
 
@@ -70,6 +70,16 @@ export function buildingAt(topAt: (x: number, z: number) => number, x: number, z
   }
   round.sort((a, b) => a - b)
   return { columns, foot: round.length ? round[round.length >> 1] : 0 }
+}
+
+/** How far over a building what is drawn with another square may reach, a tree's boughs or an awning (m). */
+const REACH_OVER = 8
+/** The land's squares that what stands in, or reaches over, these columns is drawn with. */
+export function squaresOf(columns: readonly number[]) {
+  const all = new Set<number>()
+  const within = (n: number) => Math.max(0, Math.min(SIZE - 1, n))
+  for (const c of columns) for (const dx of [-REACH_OVER, REACH_OVER]) for (const dz of [-REACH_OVER, REACH_OVER]) all.add(chunkOf(within(Math.floor(c / SIZE) + dx), within((c % SIZE) + dz)))
+  return all
 }
 
 /** How far under the ground a way made with the land has to be, to be seen into; and how far of it is, from the player (units). */
@@ -187,6 +197,10 @@ export class Veil {
   /** Whether anything is seen through now. */
   get isOn() {
     return this.buildings.some((b) => b && b.k > 0) || this.trees.some((t) => t && t.k > 0)
+  }
+  /** Whether anything of a square of the land may be seen through now: the others need not be drawn for it. */
+  isIn(square: number) {
+    return this.buildings.some((b) => b && b.k > 0 && (b.squares ??= squaresOf(b.columns)).has(square)) || this.trees.some((t) => t && t.k > 0 && chunkOf(Math.floor(t.crown.at.x), Math.floor(t.crown.at.z)) === square)
   }
   /** How much is left (0 to 1) of what is on a building's wall or roof at a place: it goes with the building as that is seen through. */
   leftAt(x: number, y: number, z: number) {
