@@ -27,7 +27,7 @@ const WEAPON_AFFIXES = {
   critical: { name: '暴击', from: 0.08, to: 0.15, fits: any, text: (n) => `${n} 几率造成双倍伤害`, on: (g, by) => ({ ...g, critical: by }) },
   bounty: { name: '赏金', from: 0.2, to: 0.4, fits: any, text: (n) => `击杀金币 +${n}`, on: (g, by) => ({ ...g, bounty: by }) },
   rending: { name: '放血', from: 0.15, to: 0.3, fits: melee, text: (n) => `${n} 几率使丧尸流血`, on: onWeapon((_, by) => ({ rending: by })) },
-  stunning: { name: '震慑', from: 0.1, to: 0.2, fits: melee, text: (n) => `${n} 几率使丧尸停顿 ${STUN_S}\u00a0秒`, on: onWeapon((_, by) => ({ stunning: by })) },
+  stunning: { name: '震慑', from: 0.1, to: 0.2, fits: melee, text: (n) => `${n} 几率使丧尸停顿 ${STUN_S} 秒`, on: onWeapon((_, by) => ({ stunning: by })) },
   long: { name: '加长', from: 0.1, to: 0.2, fits: melee, text: (n) => `攻击距离 +${n}`, on: onWeapon((w, by) => ({ reach: neat(w.reach * (1 + by)) })) },
   easy: { name: '省力', from: 0.15, to: 0.3, fits: melee, text: (n) => `体力消耗 −${n}`, on: onWeapon((_, by) => ({ easy: by })) },
   steady: { name: '精准', from: 0.2, to: 0.4, fits: gun, text: (n) => `散布 −${n}`, on: onGun((g, by) => ({ spreadDeg: neat(g.spreadDeg * (1 - by)) })) },
@@ -111,8 +111,9 @@ function withFoodAffix(food: Food, id: FoodAffixId, by: number): Food {
 }
 
 const share = (v: number) => `${Math.round(v * 100)}%`
-/** What it does; with no `by`, between which bounds. */
-export function affixText(id: AffixId, is: Gear['is'], by?: number): string {
+/** What it does; with no `by`, between which bounds. (No number breaks from its unit.) */
+export const affixText = (id: AffixId, is: Gear['is'], by?: number) => toldOf(id, is, by).replace(/(?<=\d) /g, '\u00a0')
+function toldOf(id: AffixId, is: Gear['is'], by?: number): string {
   const { from, to } = boundsOf(id)
   if (!isFoodAffix(id)) return WEAPON_AFFIXES[id].text(by === undefined ? `${Math.round(from * 100)}~${share(to)}` : share(by), is === 'gun' ? 'gun' : 'weapon')
   if (id === 'filling') return `${effectOf('fed').name}时间 +${by === undefined ? `${from * 100}~${share(to)}` : share(by)}`
