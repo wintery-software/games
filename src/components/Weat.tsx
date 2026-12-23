@@ -37,7 +37,7 @@ import { WeatTip } from '@/components/WeatTip'
 import { Details, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
-import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
+import { PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { PlayerDialog } from '@/components/WeatPlayer'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
@@ -409,7 +409,7 @@ function Game() {
     return pictures.get(key)
   }
 
-  const gearPictureOf = useGearPictures(play)
+  const gearPictureOf: PictureOf = (kind) => play?.stage.gearPicture(kind)
 
   // What was just taken in hand, named for a moment.
   const name = useRef<HTMLSpanElement>(null)
@@ -582,7 +582,7 @@ function Game() {
         )}
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
-      {play && shown.isReady && <Guide play={play} isHidden={isFalling} />}
+      {play && shown.isReady && <Guide play={play} isHidden={isAway} />}
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (

@@ -386,8 +386,6 @@ export class Play {
   /** What the player sleeps in or sits on, and for how long (s); and where they are in it, how far, 0 to 1, and whether they stay. */
   private resting: { thing: Fixture; how: Rest; s: number } | null = null
   private spot: (Spot & { isBack: boolean; k: number; isIn: boolean }) | null = null
-  /** The pictures in their rings, each taken once. */
-  private pictures = new Map<GearKind, string>()
   private dead: ZombieHere[] = []
   private drops = new Map<number, DropHere>()
   private cars = new Map<number, CarHere>()
@@ -457,6 +455,8 @@ export class Play {
   private bath: { id: string; bathing: Bathing; x: number; z: number; went: { x: number; z: number } } | null = null
   /** A code stone too far off to open, or a thing in the room something is to be done with: walked to first. */
   private errand: { aim: Aim; hand: Item; stuckS: number } | { thing: Fixture; doing: Doing; way: { x: number; z: number }[]; stuckS: number } | null = null
+  /** How large the world is on the page (px): kept, for to ask the page while things on it change makes it lay itself out at once, for every word. */
+  private page = { w: 0, h: 0 }
   /** They are in the world, and see it; until then it is made ready (`load`). */
   isIn = false
   private landShare = 0
@@ -556,6 +556,7 @@ export class Play {
     this.words.replaceChildren()
   }
   resize(w: number, h: number) {
+    this.page = { w, h }
     this.stage.resize(w, h)
   }
 
@@ -1887,9 +1888,7 @@ export class Play {
     if (!p?.model || !isRemedy(gear)) return
     this.over(id, false)
     const ring = this.word('')
-    const picture = this.pictures.get(kind) ?? this.stage.gearPicture(kind)
-    this.pictures.set(kind, picture)
-    this.uses.set(id, { kind, slot, ring, end: ringIn(ring, picture, s, goneS), overS: 0 })
+    this.uses.set(id, { kind, slot, ring, end: ringIn(ring, this.stage.gearPicture(kind)!, s, goneS), overS: 0 })
     this.stage.hold(p.model, kind)
     p.model.userData.motion.use(s - goneS, isSwallowed(gear))
     this.sound(gear.is === 'food' ? 'eat' : 'treat', p.x, p.y, p.z)
@@ -2764,7 +2763,7 @@ export class Play {
   /** The camera as the fallen see it: in, and round, and the colours going; how far it looks aside to leave the words room (units over the ground). */
   private closeUp(f: Falling) {
     const { stage, before } = this
-    const [w, h] = [this.words.clientWidth, this.words.clientHeight]
+    const { w, h } = this.page
     stage.setZoom(before.zoom * Math.max(FALLEN_TIMES_MIN, stage.zoomFor(PLAYER_H, FALLEN_SHARE) / before.zoom) ** f.near)
     stage.turning.by(f.round - before.round)
     before.round = f.round
@@ -3003,9 +3002,8 @@ export class Play {
   }
   /** At a point of the page: over it. */
   private putWord(e: HTMLElement, x: number, y: number) {
-    const p = { x, y }
-    e.style.visibility = p.x < -80 || p.y < -40 || p.x > this.words.clientWidth + 80 || p.y > this.words.clientHeight + 40 ? 'hidden' : 'visible'
-    e.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -100%)`
+    e.style.visibility = x < -80 || y < -40 || x > this.page.w + 80 || y > this.page.h + 40 ? 'hidden' : 'visible'
+    e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`
   }
 
   /** Where the player is, for a report of a problem. */
