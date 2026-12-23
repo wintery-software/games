@@ -48,7 +48,7 @@ export class WeatArea extends DurableObject<Env> {
       const sandbox = await Sandbox.make(newVariant(base, { wasmModule: wasm }))
       const kept = Object.fromEntries(await ctx.storage.list({ start: 'chunk:', end: 'player:' })) as Kept
       const meta = await ctx.storage.get('meta')
-      Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'scar:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), { meta, sheep: await ctx.storage.get('sheep') })
+      Object.assign(kept, Object.fromEntries(await ctx.storage.list({ prefix: 'scar:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'tablet:' })), Object.fromEntries(await ctx.storage.list({ prefix: 'room:' })), { meta, sheep: await ctx.storage.get('sheep') })
       const land = await landFrom(await env.ASSETS.fetch(`https://assets${LAND_URL}`))
       const last = (meta as { land?: string } | undefined)?.land
       // (Not here any more: the world begins again.)
@@ -100,7 +100,8 @@ export class WeatArea extends DurableObject<Env> {
     // (Come back in another tab: still here.)
     if (this.ctx.getWebSockets(id).some((other) => other !== ws && other.readyState === WebSocket.OPEN)) return
     const player = this.world.leave(id)
-    if (player) await this.ctx.storage.put(`player:${id}`, player)
+    // (With all else that has changed: what they had laid down or taken up is never in two places, or in none.)
+    if (player) await this.save({ [`player:${id}`]: player })
     if (this.world.players.size) return
     if (this.timer) clearInterval(this.timer)
     this.timer = null
@@ -163,12 +164,12 @@ export class WeatArea extends DurableObject<Env> {
     }
   }
 
-  /** What has changed, written; all of it in one go wherever it fits one. */
-  private async save() {
-    const kept = Object.entries(this.world.save())
+  /** What has changed, and `more`, written; all of it in one go. */
+  private async save(more?: Kept) {
+    const kept = Object.entries({ ...this.world.save(), ...more })
     await this.ctx.storage.transaction(async (tx) => {
       const gone = kept.filter(([, v]) => v === null).map(([k]) => k)
-      if (gone.length) await tx.delete(gone)
+      for (let i = 0; i < gone.length; i += PUT_MAX) await tx.delete(gone.slice(i, i + PUT_MAX))
       const stays = kept.filter(([, v]) => v !== null)
       for (let i = 0; i < stays.length; i += PUT_MAX) await tx.put(Object.fromEntries(stays.slice(i, i + PUT_MAX)))
     })

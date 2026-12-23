@@ -17,6 +17,10 @@ const BILE = ['#a9cf4a', '#7f9f36', '#c9d95a']
 /** How long the sweep of a weapon is seen (s). */
 const SWEEP_S = 0.2
 const SWEEPS = 6
+/** The streak of a shot is seen so long (s), and is so thick (units). */
+const TRACE_S = 0.09
+const TRACE_T = 0.045
+const TRACES = 24
 
 type Bit = { x: number; y: number; z: number; vx: number; vy: number; vz: number; size: number; age: number; life: number; floor: number; spin: number }
 type Puff = Bit & { isFire: boolean }
@@ -38,6 +42,8 @@ export class Effects {
   private spitGeometry = new T.IcosahedronGeometry(0.13, 0)
   private spitMaterial = new T.MeshLambertMaterial({ color: BILE[0], emissive: BILE[1], emissiveIntensity: 0.5 })
   private sweeps = Array.from({ length: SWEEPS }, () => ({ mesh: new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: '#f4f8fb', transparent: true, side: T.DoubleSide, depthWrite: false })), age: SWEEP_S }))
+  private traces = Array.from({ length: TRACES }, () => ({ mesh: new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: '#ffe9ae', transparent: true, depthWrite: false })), age: TRACE_S }))
+  private nextTrace = 0
   private m = new T.Matrix4()
   private q = new T.Quaternion()
   private e = new T.Euler()
@@ -55,8 +61,8 @@ export class Effects {
       this.group.add(x)
     }
     this.chips.castShadow = this.smoke.castShadow = true
-    this.group.add(...this.lights, ...this.sweeps.map((s) => s.mesh))
-    for (const s of this.sweeps) s.mesh.visible = false
+    this.group.add(...this.lights, ...[...this.sweeps, ...this.traces].map((s) => s.mesh))
+    for (const s of [...this.sweeps, ...this.traces]) s.mesh.visible = false
   }
 
   /** `n` chips of what `cell` is, flying from about (x, y, z). */
@@ -106,6 +112,25 @@ export class Effects {
     s.mesh.geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(at, 3))
     s.mesh.position.set(x, y, z)
   }
+  /** A gun fired: fire at its muzzle, with its light, and a streak to where each pellet ends, and dust there. */
+  shot(from: [number, number, number], ends: [number, number, number][]) {
+    const a = new T.Vector3(...from)
+    for (const end of ends) {
+      const t = this.traces[this.nextTrace]
+      this.nextTrace = (this.nextTrace + 1) % TRACES
+      const b = new T.Vector3(...end)
+      t.age = 0
+      t.mesh.position.lerpVectors(a, b, 0.5)
+      t.mesh.scale.set(TRACE_T, TRACE_T, Math.max(0.1, a.distanceTo(b)))
+      t.mesh.lookAt(b)
+      this.puff(false, ...end, 0.5, 0.07, 0.35)
+    }
+    for (let i = 0; i < 4; i++) this.puff(true, ...from, 0.8, 0.13 + Math.random() * 0.08, 0.09)
+    for (let i = 0; i < 3; i++) this.puff(false, ...from, 0.6, 0.09, 0.55)
+    const l = this.lights.reduce((p, q) => (p.intensity < q.intensity ? p : q))
+    l.position.set(...from)
+    l.intensity = 26
+  }
   /** The blow someone falls by. */
   fall(x: number, y: number, z: number) {
     for (let i = 0; i < 26; i++) this.chip(WOUND[i % 3], x + (Math.random() - 0.5) * 0.3, y + 0.8 + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.3, 2.4, y)
@@ -122,6 +147,7 @@ export class Effects {
     for (const s of this.shells) this.group.remove(s.mesh)
     this.shells = []
     for (const s of this.sweeps) s.age = SWEEP_S
+    for (const t of this.traces) t.age = TRACE_S
     for (const l of this.lights) l.intensity = 0
   }
   private chip(color: string, x: number, y: number, z: number, force: number, floor: number) {
@@ -171,6 +197,11 @@ export class Effects {
       s.age += dt
       s.mesh.visible = s.age < SWEEP_S
       s.mesh.material.opacity = 0.42 * Math.max(0, 1 - s.age / SWEEP_S) ** 1.5
+    }
+    for (const t of this.traces) {
+      t.age += dt
+      t.mesh.visible = t.age < TRACE_S
+      t.mesh.material.opacity = 0.85 * Math.max(0, 1 - t.age / TRACE_S)
     }
     for (const l of this.lights) l.intensity = l.intensity < 1 ? 0 : l.intensity * Math.exp(-dt * 9)
     this.bits.forEach((b, i) => {

@@ -9,6 +9,7 @@
 import * as T from 'three'
 
 import { carParts, isCarPart } from './carModel'
+import type { Worn } from './clothes'
 import { buildChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
 import { Effects } from './effects'
 import { groundOf } from './fine'
@@ -16,6 +17,7 @@ import { LeafMaterials } from './foliage'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
 import type { Pose } from './falling'
 import type { GearKind } from './gear'
+import type { DropKind } from './net'
 import { gearModel, isLong } from './gearModel'
 import type { Item } from './hotbar'
 import { kindOf, sinkOf } from './kinds'
@@ -23,6 +25,8 @@ import type { Land } from './land'
 import { ARM_X, BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemModel, LEG_H, LEG_X, personModels, sheepModel, SHOULDER_H } from './model'
 import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
+import { buildRoom, WALL_WAYS } from './roomModel'
+import type { RoomPlan, Side } from './rooms'
 import type { Scar } from './scar'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
@@ -38,6 +42,8 @@ const TUNED = weatTuning.values
 /** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts). */
 export const ZOOM_MIN = 0.85
 export const ZOOM_MAX = 2
+/** How much of the screen a room takes as one comes into it. */
+const ROOM_SHARE = 0.7
 /** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
 const ZOOM_K = 13
 const ZOOM_REST_S = 0.18
@@ -72,6 +78,16 @@ const LOWEST_Y = 8
 const SUN_HIGH = 0.8
 const SUN_MORE_MAX = 1.15
 const LAMPS = 6
+/** The light in a room (rooms.ts): from over it, and from all round; its lamps', and what gives light of itself. */
+const ROOM_LIGHTS = {
+  bright: { sun: 2.1, sunColor: '#fff8ee', air: 1.9, airColor: '#f3f6fb', groundColor: '#a59c90', lamp: 8, glow: 1 },
+  warm: { sun: 1.5, sunColor: '#ffe2ba', air: 1.45, airColor: '#ffeeda', groundColor: '#9a8168', lamp: 12, glow: 1.2 },
+  dim: { sun: 0.42, sunColor: '#b7c4ee', air: 0.75, airColor: '#7f8db8', groundColor: '#3b3a4e', lamp: 7, glow: 1.6 },
+} as const
+const ROOM_LAMP_COLOR = '#ffd9a0'
+const LAMP_COLOR = '#ffab4f'
+const ROOM_LAMP_REACH = 7
+const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
 /** How the hand holds a thing as it hangs, and out along the arm at the end of a swing (rad); and how far down the arm the hand is. */
 const GRIP_REST = 1.25
 const GRIP_OUT = 2.55
@@ -91,7 +107,7 @@ const VEIL_LAYER = 1
 const BEAMS = 3
 const BEAM_REACH = 22
 const BEAM_RAD = 0.48
-const BEAM = 60
+const BEAM = 150
 const FIGURE_LAYER = 2
 
 /**
@@ -149,7 +165,7 @@ export class Stage {
   private toSun = FROM_ABOVE.clone()
   private casts = { x: 0, z: 0 }
   private air = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
-  private lamps = Array.from({ length: LAMPS }, () => new T.PointLight('#ffab4f', 0, TUNED.lampReach, 1.6))
+  private lamps = Array.from({ length: LAMPS }, () => new T.PointLight(LAMP_COLOR, 0, TUNED.lampReach, 1.6))
   /** What the cars nearest light before them by night. */
   private beams = Array.from({ length: BEAMS }, () => new T.SpotLight('#ffe6b8', 0, BEAM_REACH, BEAM_RAD, 0.6, 1.1))
   private cars = new Set<CarModel>()
@@ -179,6 +195,8 @@ export class Stage {
   /** Those the sky knows the height of. */
   private covered = new Set<number>()
   private inView: number[] = []
+  /** The room looked into, instead of the land. */
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][] } | null = null
   /** Those that would be, were the camera turned. */
   private round: number[] = []
   private frames = 0
@@ -194,7 +212,7 @@ export class Stage {
   private ghostMaterial: T.MeshLambertMaterial
   private sheepGeometry = sheepModel()
   private bombGeometry = bombModel()
-  private gear = new Map<GearKind, T.BufferGeometry>()
+  private gear = new Map<DropKind, T.BufferGeometry>()
   private legGeometry: T.BufferGeometry
   private bladesGeometry: T.BufferGeometry
   /** The canvas's size on the page, a small pixel's in the screen's, and small pixels to a unit. */
@@ -398,7 +416,7 @@ export class Stage {
   }
   /** Whether all that is in the picture is drawn. */
   get isWhole() {
-    return this.inView.length > 0 && this.inView.every((c) => this.chunks.has(c) || this.outOf(c) > 0)
+    return !!this.room || this.inView.length > 0 && this.inView.every((c) => this.chunks.has(c) || this.outOf(c) > 0)
   }
   private put(c: number, model: ChunkModel) {
     this.drop(c)
@@ -417,6 +435,43 @@ export class Stage {
     for (const m of [was.land, was.things, was.leaves]) if (m) this.scene.remove(m), m.geometry.dispose()
     this.chunks.delete(c)
     this.covered.delete(c)
+  }
+
+  /** A room to be looked into; null: the land again, which is kept as it was drawn. */
+  setRoom(room: { plan: RoomPlan; slot: number } | null) {
+    if (this.room) this.scene.remove(this.room.group), this.room.group.traverse((o) => o instanceof T.Mesh && o.geometry.dispose())
+    this.room = null
+    this.sky.group.visible = this.water.visible = !room
+    for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
+    if (!room) return
+    const { inside, walls, lamps } = buildRoom(room.plan, room.slot)
+    const group = new T.Group()
+    const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
+    // (A wall not seen, being before what it is round, would leave its shadow behind.)
+    for (const { mesh } of outer) mesh.castShadow = false
+    group.add(this.mesh(inside.geometry()), ...outer.map((w) => w.mesh))
+    this.scene.add(group)
+    this.room = { light: room.plan.light, group, walls: outer, lamps }
+  }
+  private lightRoom({ light, walls, lamps }: NonNullable<Stage['room']>) {
+    for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * this.toCamera.x + WALL_WAYS[side][1] * this.toCamera.z > 0
+    const k = ROOM_LIGHTS[light]
+    this.toSun.copy(FROM_CEILING)
+    this.casts = { x: -FROM_CEILING.x / FROM_CEILING.y, z: -FROM_CEILING.z / FROM_CEILING.y }
+    this.sun.color.set(k.sunColor)
+    this.sun.intensity = k.sun
+    this.sun.shadow.intensity = 0.7
+    this.sun.shadow.radius = 1.5
+    this.air.color.set(k.airColor)
+    this.air.groundColor.set(k.groundColor)
+    this.air.intensity = k.air
+    this.glow.value = k.glow
+    this.night.value = 0
+    this.lamps.forEach((l, i) => {
+      l.intensity = lamps[i] ? k.lamp : 0
+      l.distance = ROOM_LAMP_REACH
+      if (lamps[i]) l.position.set(...lamps[i])
+    })
   }
 
   // ── What moves ──
@@ -441,6 +496,16 @@ export class Stage {
     this.scene.add(g)
     return g
   }
+  /** Someone in what they have on now. */
+  dress(p: PersonModel, id: string, worn: Worn) {
+    const { body, leg, arm } = personModels(id, worn)
+    const { userData: of } = p
+    const old = new Set([of.body.geometry, of.legs[0].geometry, of.arms[0].geometry])
+    of.body.geometry = body
+    for (const m of of.legs) m.geometry = leg
+    for (const m of of.arms) m.geometry = arm
+    for (const g of old) g.dispose()
+  }
   /** What is in someone's hand; null: nothing. */
   hold(p: PersonModel, kind: GearKind | null) {
     if (p.userData.held === kind) return
@@ -453,7 +518,7 @@ export class Stage {
     if (p === this.figure?.model) m.layers.enable(FIGURE_LAYER)
     p.userData.grip.add(m)
   }
-  private gearGeometry(kind: GearKind) {
+  private gearGeometry(kind: DropKind) {
     let g = this.gear.get(kind)
     if (!g) this.gear.set(kind, (g = gearModel(kind)))
     return g
@@ -470,6 +535,20 @@ export class Stage {
     grip.rotation.x = at(GRIP_REST, isWide ? 2 : 1.5, GRIP_OUT)
     if (k >= 1) arms[0].rotation.z = 0
     return at(0, isWide ? -0.75 : -0.3, isWide ? 0.7 : 0.35)
+  }
+
+  /** Their arms holding a gun out, `k` from 0 to 1 after a shot: thrown up by it, level again, and let down. */
+  aim(p: PersonModel, k: number, isLong: boolean) {
+    const { arms, grip } = p.userData
+    const kick = Math.max(0, 1 - k / 0.25) * 0.28
+    const up = 1 - T.MathUtils.smoothstep(k, 0.75, 1)
+    const at = (rest: number, held: number) => T.MathUtils.lerp(rest, held, up)
+    arms[0].rotation.x = at(arms[0].rotation.x, -Math.PI / 2 - kick)
+    arms[0].rotation.z = at(0, 0.12)
+    arms[1].rotation.x = at(arms[1].rotation.x, -Math.PI / 2 - kick)
+    arms[1].rotation.z = at(0, isLong ? -0.5 : -0.3)
+    grip.rotation.x = at(GRIP_REST, Math.PI)
+    if (k >= 1) arms[0].rotation.z = arms[1].rotation.z = 0
   }
 
   zombie(kind: ZombieKind, id: number): ZombieModel {
@@ -538,7 +617,7 @@ export class Stage {
     body.scale.set(fat, 1, fat)
   }
   /** A thing lying on the ground. */
-  lying(kind: GearKind) {
+  lying(kind: DropKind) {
     const g = new T.Group()
     const m = this.mesh(this.gearGeometry(kind))
     if (isLong(kind)) (m.rotation.z = Math.PI / 2 - 0.08), m.position.set(0.3, 0.06, 0)
@@ -714,6 +793,12 @@ export class Stage {
   zoomFor(h: number, share: number) {
     return (share * Math.min(this.css.w, this.css.h) * this.dpr) / this.scale / h / this.unitAt1
   }
+  /** The zoom at which a room takes most of the screen, whichever way it is turned. */
+  zoomOf({ w, d, h }: RoomPlan) {
+    const across = Math.hypot(w, d)
+    const [wide, high] = [this.target.width / this.unitAt1, this.target.height / this.unitAt1]
+    return Math.min((wide * ROOM_SHARE) / across, (high * ROOM_SHARE) / (across * Math.sin(RAISED) + h * Math.cos(RAISED)))
+  }
   private approach(dt: number) {
     this.zoomRestS += dt
     if (this.zoomRestS > ZOOM_REST_S) this.zoomTo = Math.round(this.zoomTo * this.unitAt1) / this.unitAt1
@@ -795,8 +880,8 @@ export class Stage {
       l.intensity = near[i] ? BEAM * dark : 0
       if (!near[i]) return
       near[i].updateMatrixWorld()
-      near[i].localToWorld(l.position.set(0, 0.75, 2.2))
-      near[i].localToWorld(l.target.position.set(0, 0, 10))
+      near[i].localToWorld(l.position.set(0, 1.15, 2.3))
+      near[i].localToWorld(l.target.position.set(0, 0, 9))
     })
   }
 
@@ -814,13 +899,18 @@ export class Stage {
     if (isTurned) this.orient()
     this.soft.value += ((isTurned ? 1 : 0) - this.soft.value) * (1 - Math.exp(-dt * (isTurned ? SOFT_K : CRISP_K)))
     this.look.set(x, y, z)
-    this.turnSun(sun)
-    this.survey()
-    this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)
+    if (!this.room) {
+      this.turnSun(sun)
+      this.survey()
+      this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)
+    }
+    // (Nothing hides them in a room.)
+    const figure = this.room ? null : this.figure
     this.veil.uniforms.veilLeft.value = TUNED.veil
-    this.veil.move(dt, TUNED.veilSpeed, this.figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, this.figure ? this.groundAt(this.figure.x, this.figure.z) : 0)
-    this.light(day, sun.height)
-    this.lightCars(day)
+    this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, figure ? this.groundAt(figure.x, figure.z) : 0)
+    if (this.room) this.lightRoom(this.room)
+    else this.light(day, sun.height)
+    this.lightCars(this.room ? 1 : day)
     const slow = dt * this.pace
     this.effects.move(slow)
     const half = { w: this.camera.right, h: this.camera.top }
@@ -845,7 +935,7 @@ export class Stage {
     this.shine(at)
     this.leaves.move(slow, this.sky.now.wind, this.toSun, { right: this.right, up: this.up, unit: this.unit }, { sway: TUNED.leafSway, flutter: TUNED.leafFlutter, through: TUNED.leafThrough })
     const fog = this.post.uniforms
-    fog.fog.value = this.sky.now.fog
+    fog.fog.value = this.room ? 0 : this.sky.now.fog
     fog.drain.value = this.drain
     fog.eye.value.copy(this.camera.position)
     fog.across.value.copy(this.right).multiplyScalar(half.w)
