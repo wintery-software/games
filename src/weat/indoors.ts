@@ -18,7 +18,7 @@ export type KeptIn = { place: string; x: number; y: number; z: number }
 
 /** The page may be so far from where the server has it (m). */
 const SLACK = 1
-/** Come in or out, one is let be for so long (s). */
+/** Come in or out by the door, one is let be by the zombies for so long (s). */
 const COME_SPARED_S = 3
 /** A room has all its zombies again so long after it last had (s), once no one is in it; and none is so near its door (cells). */
 const HAUNT_AGAIN_S = 1200
@@ -116,7 +116,7 @@ export class Indoors {
     const isKeptGood = at && !this.host.grid().isBlocked(x + at.x - 0.2, FLOOR_Y, z + at.z - 0.2, x + at.x + 0.2, FLOOR_Y + 1.7, z + at.z + 0.2)
     if (!this.othersIn(slot, p)) this.wake(placeOfId(place)!, plan, slot)
     this.host.place(p, isKeptGood ? { x: x + at.x, y: FLOOR_Y, z: z + at.z, facing: p.facing } : entry, { place, slot, out })
-    p.sparedUntil = this.host.time() + COME_SPARED_S
+    if (!at) p.sparedUntil = this.host.time() + COME_SPARED_S
   }
   /** Out by the door, to where they came in from. */
   leave(p: Here) {

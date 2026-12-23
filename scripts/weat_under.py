@@ -294,8 +294,7 @@ def wall(fine, r, run, toned, ways):
     place = lambda o: lambda u, v: (at(u, o)[0], v, at(u, o)[1])
     out = (nx, 0, nz)
     # Where the way under the tracks comes out through it.
-    is_portal = r['name'] == 'court' and abs(ux) > 0.9 and min(at(0)[0], at(l)[0]) < WEST + 0.1 and max(at(0)[0], at(l)[0]) > EAST - 0.1
-    if r['name'] == 'court' and abs(ux) > 0.9 and any(ways[int(at(u, -0.8)[0]), int(at(u, -0.8)[1])] for u in np.linspace(0.1, l - 0.1, 5)): is_portal = True
+    is_portal = r['name'] == 'court' and abs(ux) > 0.9 and any(ways[int(at(u, -0.8)[0]), int(at(u, -0.8)[1])] for u in np.linspace(0.1, l - 0.1, 9))
     middle = ((WEST + EAST) / 2 - ax) / ux if abs(ux) > 0.5 else 0
     if is_portal:
         hole = arch(middle, 2.5, 13.6, 14.85)
@@ -382,7 +381,8 @@ def treads(fine, parts, top, owner):
         for x, y in ys.items():
             s = (x, math.ceil(y) - 1, row)
             rise = ys.get(x + 1, y) - y
-            fine.box(x + 0.02, mid, y - 0.02, 0.07, z1 - z0 - 0.02, 0.035, 'trimYellow', 0, s)
+            # (Paint, not a box: a box on the edge would make the step too high for a stride.)
+            fine.slope(box(x, z0 + 0.01, x + 0.09, z1 - 0.01), lambda u, v, y=y: (u, y + 0.015, v), 'trimYellow', lambda X, Z, s=s: s, (0, 1, 0), grid=1)
             for k in range(1, 3 if rise > 0.1 else 1):
                 w = 1 - k / 3
                 fine.box(x + 1 - w / 2, mid, y, w, z1 - z0 - 0.02, rise * k / 3, 'walk', 0, s)

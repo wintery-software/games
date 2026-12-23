@@ -1,9 +1,9 @@
-import { type CSSProperties, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpDoubleIcon, Backpack01Icon, Coins01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { type CSSProperties, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { ArrowUpDoubleIcon, Backpack01Icon, BookOpen01Icon, Coins01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
-import { ACCENT } from '@/components/accent'
+import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import GameBase from '@/components/GameBase'
 import {
@@ -30,10 +30,12 @@ import { notify, useReconnecting } from '@/components/status'
 import { settingsNow, useSettings } from '@/components/useSettings'
 import { AdvancedSettings, Readings } from '@/components/WeatAdvanced'
 import { Minimap, WholeMap } from '@/components/WeatMap'
+import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
 import { Details } from '@/components/WeatDetails'
 import { EffectIcons } from '@/components/WeatEffects'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
+import { PlayerDialog } from '@/components/WeatPlayer'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { WeatherNow } from '@/components/WeatWeather'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
@@ -75,8 +77,6 @@ const LOW_HEALTH = 30
 const NAME_MS = 1600
 const EDGES = 'bg-[radial-gradient(ellipse_at_center,transparent_52%,rgb(185_28_28/0.75)_100%)]'
 const ROUND = 'w-12 !px-0'
-/** The one chosen among several, under the mouse too. */
-const CHOSEN = `${ACCENT} hover:bg-sky-200 dark:hover:bg-sky-300`
 const WAY: Record<Way, [number, number]> = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] }
 /** How much nearer or farther a turn of the wheel is, to a pixel of it; a line of it (px), as some browsers count; and the most one turn counts for (px). */
 const ZOOM_EACH_PX = 0.0016
@@ -103,6 +103,10 @@ export default function Weat() {
 function Game() {
   // Always plain: the picture under the controls moves with every step.
   useForcedLook('plain')
+  useLayoutEffect(() => {
+    document.documentElement.classList.add('weat')
+    return () => document.documentElement.classList.remove('weat')
+  }, [])
   const sideways = useLandscapePhone()
   const isNarrow = useNarrow() && !sideways
   const [settings] = useSettings()
@@ -117,7 +121,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, menu: null, claims: null, shows: {} })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, menu: null, claims: null, shows: {} })
   const [slots, setSlots] = useState(loadHotbar)
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -128,6 +132,8 @@ function Game() {
   const [lastShape, setLastShape] = useState<Shape>('block')
   const shape = hand.what === 'block' && isMaterial(hand.kind) ? hand.shape : lastShape
   const [isBagOpen, setIsBagOpen] = useState(false)
+  const [isPlayerOpen, setIsPlayerOpen] = useState(false)
+  const [isCodexOpen, setIsCodexOpen] = useState(false)
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false)
@@ -142,7 +148,7 @@ function Game() {
   const { near } = shown
   const panel = near?.does ? PANELS[near.does] : undefined
   const isUsing = !!near && using === near.id && panel?.is === 'dialog'
-  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isMapOpen || isAdvancedOpen || !!code
+  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isHelpOpen || isMapOpen || isAdvancedOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -195,7 +201,7 @@ function Game() {
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
-          if (is) setIsBagOpen(false), setIsHelpOpen(false), setIsMapOpen(false), setIsAdvancedOpen(false), setCode(null), setUsing(null)
+          if (is) setIsBagOpen(false), setIsPlayerOpen(false), setIsCodexOpen(false), setIsHelpOpen(false), setIsMapOpen(false), setIsAdvancedOpen(false), setCode(null), setUsing(null)
         },
       },
       areaOf(),
@@ -234,23 +240,26 @@ function Game() {
     if (play && shown.isReady && shown.isNew) void askSpot().then((spot) => typeof spot !== 'string' && play.arrive(spot))
   }, [play, shown.isReady, shown.isNew])
 
-  // The keyboard's own: what is in hand, and the bag and the map, open or not. (Walking and jumping are the game's: play.ts.)
+  // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isPlayerOpen && !isCodexOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
       // (Over the open pack a number picks its place there too: WeatPack.tsx.)
       if (slot && !RULES.isBuildable) return isBagOpen ? undefined : play?.turnHand(+slot[1] - 1)
       if (slot) return setAt(+slot[1] - 1)
-      if (e.code === 'KeyB' && !isMapOpen) setIsBagOpen(!isBagOpen)
-      else if (e.code === 'KeyM' && !isBagOpen) setIsMapOpen(!isMapOpen)
-      else if (e.code === 'KeyF' && !isBagOpen && !isMapOpen) play?.useNear()
+      const isInPanel = isBagOpen || isPlayerOpen || isCodexOpen
+      if (e.code === 'KeyB' && !isMapOpen && !isCodexOpen) setIsBagOpen(!isBagOpen), setIsPlayerOpen(false)
+      else if (e.code === 'KeyC' && !isMapOpen && !isCodexOpen && !RULES.isBuildable) setIsPlayerOpen(!isPlayerOpen), setIsBagOpen(false)
+      else if (e.code === 'KeyJ' && !RULES.isBuildable && !isMapOpen && (isCodexOpen || !isInPanel)) setIsCodexOpen(!isCodexOpen)
+      else if (e.code === 'KeyM' && !isInPanel) setIsMapOpen(!isMapOpen)
+      else if (e.code === 'KeyF' && !isInPanel && !isMapOpen) play?.useNear()
       else if (e.code === 'Escape') play?.closeMenu()
-      else if (e.code === 'KeyR' && !isBagOpen && !isMapOpen) play?.reload()
+      else if (e.code === 'KeyR' && !isInPanel && !isMapOpen) play?.reload()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [isBagOpen, isMapOpen, isCovered, setAt, play])
+  }, [isBagOpen, isPlayerOpen, isCodexOpen, isMapOpen, isCovered, setAt, play])
 
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
 
@@ -351,6 +360,16 @@ function Game() {
       <HugeiconsIcon icon={Backpack01Icon} />
     </GlassButton>
   )
+  const codexButton = shown.isReady && !RULES.isBuildable && (
+    <GlassButton size="lg" aria-label="图鉴" aria-keyshortcuts="J" className={ROUND} onClick={() => setIsCodexOpen(true)}>
+      <HugeiconsIcon icon={BookOpen01Icon} />
+    </GlassButton>
+  )
+  const playerButton = !RULES.isBuildable && (
+    <GlassButton size="lg" aria-label="人物" aria-keyshortcuts="C" className={ROUND} onClick={() => setIsPlayerOpen(true)}>
+      <HugeiconsIcon icon={UserIcon} />
+    </GlassButton>
+  )
   const panelProps: PanelProps | null = near && play && { fixture: near, own: shown.own, play, shows: shown.shows[near.id], ask: (what) => play.askThing(near.id, what), onClose: () => setUsing(null), pictureOf: gearPictureOf }
   /** The hotbar at the foot; held sideways, in two columns, the bag its last cell. */
   const bar = (className: string, isColumn = false) =>
@@ -394,12 +413,14 @@ function Game() {
       inGame={{ quit: () => go('/'), away: false }}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       top={{ upright: state(true), sideways: state(false) }}
+      topRight={{ upright: codexButton, sideways: codexButton }}
       bottomLeft={pad.bottomLeft && { ...pad.bottomLeft, upright: <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> }}
       bottom={{
         upright: (
           <div className="flex items-end gap-2">
             {bar(isNarrow ? 'w-[calc(100vw-1.5rem)]' : 'w-108')}
             {!isNarrow && bagButton}
+            {!isNarrow && playerButton}
           </div>
         ),
         sideways: (
@@ -494,7 +515,7 @@ function Game() {
         <Minimap
           play={play}
           isHidden={isFalling}
-          className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 size-40 max-sm:size-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:size-24"
+          className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 w-40 max-sm:w-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:w-24"
           onOpen={() => setIsMapOpen(true)}
           onNorth={() => play.faceNorth()}
         >
@@ -510,7 +531,13 @@ function Game() {
       </GlassDialog>
 
       <GlassDialog open={isBagOpen && !RULES.isBuildable} onOpenChange={setIsBagOpen}>
-        {play && <PackDialog {...{ play, own: shown.own, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} />}
+        {play && <PackDialog {...{ play, own: shown.own, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} onPlayer={() => (setIsBagOpen(false), setIsPlayerOpen(true))} />}
+      </GlassDialog>
+      <GlassDialog open={isPlayerOpen} onOpenChange={setIsPlayerOpen}>
+        {play && <PlayerDialog {...{ play, own: shown.own, stamina: staminaNow, pictureOf: gearPictureOf }} onPack={() => (setIsPlayerOpen(false), setIsBagOpen(true))} />}
+      </GlassDialog>
+      <GlassDialog open={isCodexOpen} onOpenChange={setIsCodexOpen}>
+        {play && <CodexDialog {...{ play, codex: shown.codex, pictureOf: gearPictureOf }} />}
       </GlassDialog>
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
@@ -599,8 +626,10 @@ const KEYS = [
   [RULES.isBuildable ? '使用道具' : '攻击或使用道具', '鼠标左键'],
   ...(RULES.isBuildable ? [] : [['装填', 'R']]),
   ['背包', 'B'],
+  ...(RULES.isBuildable ? [] : [['人物', 'C']]),
   ...(RULES.isBuildable ? [] : [['放入道具栏', '在背包中按 Ctrl + 1 至 9，或拖动']]),
   ['使用室内物品', '靠近后按 F，或右键点按物品'],
+  ...(RULES.isBuildable ? [] : [['图鉴', 'J']]),
   ['地图', 'M'],
   ['缩放', '鼠标滚轮'],
   ['旋转镜头', '按住 Q 或 E，或按住鼠标中键拖动'],
@@ -612,7 +641,7 @@ const TOUCHES = [
   ['疾跑', '摇杆推到边缘'],
   ['选取道具', '点按道具栏'],
   ...(RULES.isBuildable ? [] : [['收起道具', '再点按一次']]),
-  ...(RULES.isBuildable ? [] : [['移动道具', '在背包中拖动']]),
+  ...(RULES.isBuildable ? [] : [['移动道具', '在背包中拖动'], ['人物', '在背包中点按“人物”']]),
   ...(RULES.isBuildable ? [['使用道具', '点按或按住画面']] : [['攻击或使用道具', '攻击按钮，或点按画面']]),
   ...(RULES.isBuildable ? [] : [['装填', '点按手中的枪械']]),
   ['使用室内物品', '点按物品'],

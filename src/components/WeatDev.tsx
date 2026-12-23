@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, LocateFixed, RotateCcw, X } from 'lucide-react'
+import { Check, Copy, RotateCcw, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -8,6 +8,7 @@ import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { type Place, useMapSheet } from '@/components/useWeatMap'
+import { MapButtons } from '@/components/WeatMap'
 import { PACE_MAX, RULES } from '@/weat/day'
 import { EFFECT_KINDS, effectOf, type EffectKind } from '@/weat/effectKinds'
 import { altitudeOf } from '@/weat/geo'
@@ -207,8 +208,7 @@ function MapSection({ play, state, act }: { play: Play; state: State; act: (what
   const tapped = useRef({ at: -Infinity, x: 0, y: 0 })
   const land = play.whole
   const go = (to: Place) => act(() => play.ask({ do: 'go', ...to }))
-  const { goTo, hears } = useMapSheet(play, canvas, {
-    turn: 0,
+  const { goTo, hears, buttons } = useMapSheet(play, canvas, {
     openScale: OPEN_SCALE,
     arrowPx: 8,
     marks: [...state.others.map(({ x, z }) => ({ x, z, color: '#64748b' })), ...(state.look ? [{ ...state.look, color: '#f59e0b' }] : []), ...(place ? [{ ...place, color: '#a855f7' }] : [])],
@@ -242,9 +242,7 @@ function MapSection({ play, state, act }: { play: Play; state: State; act: (what
       {/* (Lower on a phone held sideways, to leave the panel something to be scrolled by.) */}
       <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-muted landscape-phone:aspect-video">
         <canvas ref={canvas} aria-label="地图" className="block size-full cursor-crosshair touch-none active:cursor-grabbing" {...hears} />
-        <Button variant="secondary" size="icon-sm" className="absolute right-2 bottom-2" aria-label="角色位置" onClick={() => goTo(null)}>
-          <LocateFixed />
-        </Button>
+        <MapButtons {...buttons} size="sm" className="right-2 bottom-2" />
       </div>
       {place && (
         <>
