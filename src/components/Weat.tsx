@@ -44,7 +44,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { LAND_URL } from '@/weat/land'
 import { askSpot } from '@/weat/spot'
-import { loadSounds, playSound, setAround } from '@/weat/sound'
+import { loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
 import { STAMINA_MAX } from '@/weat/stamina'
 import { weatTuning } from '@/weat/tuning'
 import { PLACE, SOURCE, WEATHERS } from '@/weat/weather'
@@ -62,6 +62,10 @@ const SEEN_THROUGH = '[&_[data-slot=card]]:bg-slate-950/40'
 const HURT_MS = 700
 const BEAT_MS = 380
 const DAWN_MS = 600
+/** And, before the player is up again, to go into it (ms). */
+const DUSK_MS = 320
+/** What is over the world goes out of sight as the player falls, and is back once they are up. */
+const HIDING = 'transition-opacity duration-500 ease-out inert:opacity-0'
 const LOW_HEALTH = 30
 /** How long the name of the thing just taken in hand is shown (ms). */
 const NAME_MS = 1600
@@ -114,7 +118,11 @@ export default function Weat() {
   const [isSourcesOpen, setIsSourcesOpen] = useState(false)
   const [code, setCode] = useState<Opened | null>(null)
   const [fallen, setFallen] = useState<Fallen | null>(null)
-  const isCovered = !!fallen || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || !!code
+  /** From the blow a player falls by until they are up again. */
+  const [isFalling, setIsFalling] = useState(false)
+  /** On their way up: into the dark first. */
+  const [isRising, setIsRising] = useState(false)
+  const isCovered = isFalling || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -148,9 +156,16 @@ export default function Weat() {
         },
         fell: (f) => {
           setFallen(f)
-          if (f) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setIsMapOpen(false), setIsSourcesOpen(false), setCode(null)
-          // Back at the birthplace: out of the dark.
-          if (!f) dark.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DAWN_MS, easing: 'ease-out' })
+          setIsRising(false)
+          if (f) return
+          // Up again: out of the dark.
+          dark.current?.getAnimations().forEach((a) => a.cancel())
+          dark.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DAWN_MS, easing: 'ease-out' })
+        },
+        falling: (is) => {
+          setIsFalling(is)
+          slowSounds(is)
+          if (is) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setIsMapOpen(false), setIsSourcesOpen(false), setCode(null)
         },
       },
       areaOf(),
@@ -167,6 +182,7 @@ export default function Weat() {
       ro.disconnect()
       unload()
       setAround(SILENT)
+      slowSounds(false)
       made.end()
     }
   }, [])
@@ -211,6 +227,12 @@ export default function Weat() {
   }, [isBagOpen, isMapOpen, isCovered, setAt])
 
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
+
+  const rise = () => {
+    setIsRising(true)
+    const dusk = dark.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUSK_MS, easing: 'ease-in-out', fill: 'forwards' })
+    void dusk?.finished.then(() => play?.askRise(), () => {})
+  }
 
   // The pad.
   const ways = useRef(new Set<Way>())
@@ -323,7 +345,7 @@ export default function Weat() {
     )
   const state = (isUpright: boolean) =>
     shown.isReady && (
-      <GlassCard className={cn('w-fit items-center border-0 ring-0 bg-slate-950/60 text-[13px] font-medium text-white tabular-nums', isUpright ? 'flex-row gap-3 rounded-full px-3 py-1.5' : 'flex-col gap-2 rounded-2xl px-2 py-2')}>
+      <GlassCard inert={isFalling} className={cn(HIDING, 'w-fit items-center border-0 ring-0 bg-slate-950/60 text-[13px] font-medium text-white tabular-nums', isUpright ? 'flex-row gap-3 rounded-full px-3 py-1.5' : 'flex-col gap-2 rounded-2xl px-2 py-2')}>
         <State icon={UserMultipleIcon} label="在线人数" isUpright={isUpright}>{shown.count}</State>
         {!RULES.isBuildable && <State icon={Coins01Icon} label="金币" isUpright={isUpright}>{shown.own.coins}</State>}
       </GlassCard>
@@ -372,6 +394,7 @@ export default function Weat() {
         sideways: pad.bottomRight && <div className="[&>div]:flex-row-reverse [&>div]:gap-2">{pad.bottomRight.sideways}</div>,
       }}
       footAlign={isNarrow ? 'under' : 'end'}
+      isFootHidden={isFalling}
       menu={
         <>
           {pad.menu}
@@ -411,13 +434,13 @@ export default function Weat() {
       >
         <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
         {/* Struck: red comes in from the edges; near the end of one's health it stays. */}
-        <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && shown.own.health < LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
+        <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && !isFalling && shown.own.health < LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
         <div ref={red} className={cn('pointer-events-none absolute inset-0 opacity-0', EDGES)} />
-        <div ref={words} className="pointer-events-none absolute inset-0 overflow-hidden" />
+        <div ref={words} inert={isFalling} className={cn('pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
       {pad.sidewaysStick && sideways && (
-        <div ref={column} className={cn('fixed bottom-0 left-[var(--side)] pb-[max(12px,env(safe-area-inset-bottom))] pl-3', SEEN_THROUGH)}>
+        <div ref={column} inert={isFalling} className={cn(HIDING, 'fixed bottom-0 left-[var(--side)] pb-[max(12px,env(safe-area-inset-bottom))] pl-3', SEEN_THROUGH)}>
           {pad.sidewaysStick}
         </div>
       )}
@@ -426,6 +449,7 @@ export default function Weat() {
       {play && shown.isReady && (
         <Minimap
           play={play}
+          isHidden={isFalling}
           className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 size-40 max-sm:size-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:size-24"
           onOpen={() => setIsMapOpen(true)}
           onNorth={() => play.faceNorth()}
@@ -519,8 +543,8 @@ export default function Weat() {
       </GlassDialog>
 
       {/* (Only the button ends it: nothing pressed in the fight closes it by chance.) */}
-      <GlassDialog open={!!fallen} onOpenChange={() => {}}>
-        {fallen && play && <Fell fallen={fallen} onRise={() => play.askRise()} />}
+      <GlassDialog open={!!fallen && !isRising} onOpenChange={() => {}}>
+        {fallen && <Fell fallen={fallen} onRise={rise} />}
       </GlassDialog>
 
       <GlassDialog open={!!code} onOpenChange={(on) => !on && setCode(null)}>

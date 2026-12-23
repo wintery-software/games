@@ -4,6 +4,7 @@ import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
 import { useMap, useMapSheet } from '@/components/useWeatMap'
+import { cn } from '@/lib/utils'
 import { mapTurnOf, NORTH_UP, northOnMap } from '@/weat/map'
 import type { Play } from '@/weat/play'
 
@@ -16,7 +17,7 @@ const SMALL_SCALE = 1.1
 const OPEN_SCALE = 0.5
 
 /** What is round the player; pressed, the whole map opens. At its corner the compass: pressed, the camera turns back to north (`onNorth`; none, no compass). */
-export function Minimap({ play, className, onOpen, onNorth }: { play: Play; className?: string; onOpen: () => void; onNorth?: () => void }) {
+export function Minimap({ play, className, isHidden = false, onOpen, onNorth }: { play: Play; className?: string; /** Out of sight for a while. */ isHidden?: boolean; onOpen: () => void; onNorth?: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const needle = useRef<HTMLSpanElement>(null)
   const next = () => {
@@ -27,7 +28,7 @@ export function Minimap({ play, className, onOpen, onNorth }: { play: Play; clas
   }
   useMap(play, canvas, next, false, 7)
   return (
-    <div className={className}>
+    <div inert={isHidden} className={cn('transition-opacity duration-500 ease-out inert:opacity-0', className)}>
       <GlassCard className="size-full gap-0 overflow-hidden rounded-2xl border-2 border-slate-950/70 bg-slate-950 p-0 ring-0">
         <button type="button" aria-label="地图" aria-keyshortcuts="M" className="block size-full cursor-pointer" onClick={onOpen}>
           <canvas ref={canvas} className="block size-full" />
