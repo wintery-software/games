@@ -197,8 +197,15 @@ export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: P
   )
 }
 
+type PackProps = { own: Own; play: Play; isNumbered: boolean; pictureOf: PictureOf }
+/** The pack's dialog. What is in it (Pack) is there only while it is open: shut, it hears no key and no drag. */
+export const PackDialog = (props: PackProps) => (
+  <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,680px)] max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
+    <Pack {...props} />
+  </GlassDialogContent>
+)
 /** All that is carried, and what is worn: one picked shows what it is, and is used or thrown away; any is dragged from place to place. */
-export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; play: Play; isNumbered: boolean; pictureOf: PictureOf }) {
+function Pack({ own, play, isNumbered, pictureOf }: PackProps) {
   const [at, setAt] = useState(Math.max(0, own.hand))
   /** What is worn there is picked, and nothing of the pack. */
   const [wornAt, setWornAt] = useState<WearPlace | null>(null)
@@ -260,7 +267,7 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
     </GlassButtonGroup>
   )
   return (
-    <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,680px)] max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
+    <>
       <DialogHead title="背包">
         <span className="text-muted-foreground text-[13px] tabular-nums">负重 {kgOf(own.pack).toFixed(1)} kg</span>
         {drag.dragged}
@@ -300,7 +307,7 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
           </>
         )}
       </div>
-    </GlassDialogContent>
+    </>
   )
 }
 
