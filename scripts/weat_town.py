@@ -114,7 +114,7 @@ def ground(town, photo, nd):
     for t, g, _ in areas:
         if t.get('highway') in ('pedestrian', 'footway') and t.get('area') == 'yes' or t.get('area:highway') == 'footway': squares.append(g)
     for t, g, _ in ways:
-        if t.get('highway') in ('footway', 'pedestrian', 'steps', 'path', 'cycleway') and t.get('footway') not in ('crossing', 'access_aisle', 'traffic_island') and t.get('area') != 'yes' and not is_up(t) and not t.get('indoor'):
+        if t.get('highway') in ('footway', 'pedestrian', 'steps', 'path', 'cycleway') and t.get('footway') not in ('crossing', 'access_aisle', 'traffic_island') and t.get('area') != 'yes' and not is_up(t) and not t.get('tunnel') and not t.get('indoor'):
             (paths if t.get('surface') in ('gravel', 'ground', 'fine_gravel', 'dirt') else walks).append(g.buffer(2.2 if t['highway'] == 'pedestrian' else 1.0, cap_style='square'))
     by = defaultdict(list)
     for t, g in roads:
@@ -739,7 +739,7 @@ def lay_ground(fine, layers, paint, mine, wholes, skip=None):
     tiles = [(x, z, x + TILE, z + TILE) for x in range(0, SIZE, TILE) for z in range(0, SIZE, TILE)]
     cover = {}
     tops = fine.tops
-    with mp.get_context('fork').Pool(min(12, mp.cpu_count())) as pool:
+    with mp.get_context('fork').Pool(min(6, mp.cpu_count())) as pool:
         for t, c in pool.imap_unordered(_lay_one, tiles):
             for k, v in t.items(): tops[k] += v
             cover.update(c)
