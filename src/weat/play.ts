@@ -739,12 +739,7 @@ export class Play {
   /** Where what the player had on them as they fell still lies: a place for each fall. */
   private countSpilt() {
     this.spilt = []
-    for (const d of this.drops.values()) {
-      if (d.of !== this.me?.id) continue
-      // (In a room: at the door it is behind.)
-      const { x, z } = (d.x >= ROOMS_X && this.doors.find((q) => q.place === PLACES[slotAt(d.x, d.z)]?.id)) || d
-      if (!this.spilt.some((s) => Math.hypot(s.x - x, s.z - z) < SPILT_R)) this.spilt.push({ x, z })
-    }
+    for (const { of, x, z } of this.drops.values()) if (of === this.me?.id && !this.spilt.some((s) => Math.hypot(s.x - x, s.z - z) < SPILT_R)) this.spilt.push({ x, z })
   }
   private setWeather(weather: Weather, isNow: boolean) {
     this.weather = weather
