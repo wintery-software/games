@@ -1,9 +1,9 @@
-import { type ReactNode, type RefObject, useEffect, useRef } from 'react'
-import { Cancel01Icon, Gps01Icon, RotateCcwIcon, RotateCwIcon, TriangleIcon } from '@hugeicons/core-free-icons'
+import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
+import { Cancel01Icon, Gps01Icon, Location01Icon, RotateCcwIcon, RotateCwIcon, TriangleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
-import { useMap, useMapSheet } from '@/components/useWeatMap'
+import { PIN_PX, useMap, useMapSheet } from '@/components/useWeatMap'
 import { cn } from '@/lib/utils'
 import { toLatLon } from '@/weat/geo'
 import { mapTurnOf, northOnMap } from '@/weat/map'
@@ -18,6 +18,8 @@ import { GROUND, LABEL, SMALL } from '@/weat/style'
 const SMALL_SCALE = 1.1
 /** The player's latitude and longitude to so many digits. */
 const PLACE_DIGITS = 4
+/** So near the middle of the pin (px), it is the pin that is pressed. */
+const PIN_R_PX = 22
 
 /** What is round the player, in a circle; pressed, the whole map opens. At its rim the compass: pressed, the camera turns back to north (`onNorth`; none, no compass). On a plate at its foot, where the player is, and `children`. (`className` gives its width.) */
 export function Minimap({ play, className, isHidden = false, onOpen, onNorth, children }: { play: Play; className?: string; /** Out of sight for a while. */ isHidden?: boolean; onOpen: () => void; onNorth?: () => void; children?: ReactNode }) {
@@ -104,14 +106,48 @@ export function WholeMap({ play }: { play: Play }) {
   )
 }
 
-/** The map itself: dragged, and zoomed by the wheel or by two fingers. */
+/** The way to the place marked on the map, over the world: a pin on it, or, out of sight, towards it, and how far it is. */
+export function Guide({ play, isHidden = false }: { play: Play; isHidden?: boolean }) {
+  const at = useRef<HTMLDivElement>(null)
+  const far = useRef<HTMLSpanElement>(null)
+  useLayoutEffect(
+    () =>
+      play.followMark((way) => {
+        const { style } = at.current!
+        style.visibility = way ? '' : 'hidden'
+        if (!way) return
+        style.transform = `translate(${way.x.toFixed(1)}px, ${way.y.toFixed(1)}px) translate(-50%, -100%)`
+        write(far.current, `${Math.round(way.far)} 米`)
+      }),
+    [play],
+  )
+  return (
+    <div inert={isHidden} className="pointer-events-none fixed inset-0 overflow-hidden transition-opacity duration-500 ease-out inert:opacity-0">
+      <div ref={at} style={{ visibility: 'hidden' }} className="absolute top-0 left-0 flex flex-col items-center gap-1 will-change-transform">
+        <span ref={far} className={LABEL} />
+        <HugeiconsIcon icon={Location01Icon} className="text-popover size-8 [&_path:first-child]:fill-sky-300 [&_path:last-child]:fill-current" />
+      </div>
+    </div>
+  )
+}
+
+/** The map itself: dragged, and zoomed by the wheel or by two fingers; the right button, or a finger held, marks a place, and the mark pressed is gone. */
 function Sheet({ play }: { play: Play }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     play.isMapOpen = true
     return () => void (play.isMapOpen = false)
   }, [play])
-  const { spin, hears, buttons } = useMapSheet(play, canvas, { arrowPx: 10 })
+  const { spin, hears, buttons, pointOn } = useMapSheet(play, canvas, {
+    arrowPx: 10,
+    onTap: (_, x, y) => isPin(x, y) && play.setMark(null),
+    onHold: (to, x, y) => play.setMark(isPin(x, y) ? null : to),
+  })
+  const isPin = (x: number, y: number) => {
+    if (!play.mark) return false
+    const pin = pointOn(play.mark)
+    return Math.hypot(x - pin.x, y - (pin.y - PIN_PX / 2)) < PIN_R_PX
+  }
   // Q and E turn it as they turn the camera, for as long as they are held.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

@@ -6,9 +6,8 @@ import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassCard, GlassDialogContent } from '@/components/kit'
 import { Coins } from '@/components/WeatCoins'
 import { Picture } from '@/components/WeatPack'
-import { QUALITY_TEXT } from '@/components/weatQuality'
+import { GearName } from '@/components/WeatGearName'
 import type { Panel, PanelProps } from '@/components/WeatRoom'
-import { gearIn } from '@/weat/gear'
 import { billsOf } from '@/weat/medical'
 import type { SearchShown } from '@/weat/siteActs'
 import { BAR, CONTROL, GROUND, PANEL_SMALL } from '@/weat/style'
@@ -54,7 +53,9 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
           {now.got.map(({ kind, n, q }, i) => (
             <span key={i} className="flex items-center gap-2">
               <Picture src={pictureOf(kind)} className="size-6" />
-              <span className={cn('min-w-0 flex-1 truncate', QUALITY_TEXT[q ?? 0])}>{gearIn({ kind, q }).name}</span>
+              <span className="min-w-0 flex-1 truncate">
+                <GearName stack={{ kind, q }} />
+              </span>
               <span className="tabular-nums">×{n}</span>
             </span>
           ))}

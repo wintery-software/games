@@ -1,4 +1,4 @@
-// The player's settings kept in the browser (src/shared/settings.ts): the look is plain until the player chooses.
+// The player's settings kept in the browser (src/shared/settings.ts): the look is plain until the player chooses; how loud the sound is.
 
 import { beforeEach, describe, expect, test } from 'vitest'
 
@@ -32,5 +32,20 @@ describe('the look', () => {
     saveSettings({ ...loadSettings(), look: 'glass' })
     expect(loadSettings().look).toBe('glass')
     expect(JSON.parse(kept.get('games:settings')!)).not.toHaveProperty('look')
+  })
+})
+
+describe('how loud the sound is', () => {
+  beforeEach(() => kept.clear())
+
+  test('full until it is set, and kept as set', () => {
+    expect(loadSettings()).toMatchObject({ musicVolume: 100, effectsVolume: 100 })
+    saveSettings({ ...loadSettings(), effectsVolume: 40, musicVolume: 1 })
+    expect(loadSettings()).toMatchObject({ musicVolume: 1, effectsVolume: 40 })
+  })
+
+  test('what is kept wrongly is full', () => {
+    kept.set('games:settings', JSON.stringify({ musicVolume: 'loud', effectsVolume: 400 }))
+    expect(loadSettings()).toMatchObject({ musicVolume: 100, effectsVolume: 100 })
   })
 })

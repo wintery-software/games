@@ -3,6 +3,7 @@
 // the game. What is pressed for it is shown over the picture by the page (components/WeatLessons.tsx).
 
 import { stepOn } from './gait'
+import type { Channel } from './chat'
 import { gearOf, newStack, type GearKind, type Pack, PACK_SLOTS, type Stack, weaponAt } from './gear'
 import { Grid, HEIGHT } from './grid'
 import { MUZZLE_H } from './horde'
@@ -39,7 +40,7 @@ const FRAME_S_MAX = 0.05
 export type Way = readonly [right: number, up: number]
 /** A place of the picture: by the name of what is there (`data-place`), or a point of the world. */
 export type Spot = string | { x: number; y: number; z: number }
-export type Control = 'jump' | 'attack' | 'bag'
+export type Control = 'jump' | 'attack' | 'bag' | 'chat'
 
 /** What the page shows over the picture. */
 export type LessonShown = {
@@ -58,8 +59,10 @@ export type LessonShown = {
   thing: { name: string; x: number; y: number; top: number; doings: readonly string[] | null } | null
   /** The gun is being filled: for how long (s). */
   fillS: number | null
+  /** The chat: the channel, what is written in its field (null: it is shut), and what has been said. */
+  chat: { channel: Channel; text: string | null; said: string | null } | null
 }
-export const LESSON_REST: LessonShown = { held: [], stick: null, pressed: null, pack: [], hand: 0, panel: null, dragged: null, thing: null, fillS: null }
+export const LESSON_REST: LessonShown = { held: [], stick: null, pressed: null, pack: [], hand: 0, panel: null, dragged: null, thing: null, fillS: null, chat: null }
 
 /** What a lesson does, step by step: each step gives how long until the next (s); 0, the next frame. */
 export type Script = (t: LessonPlay) => Generator<number, void>
@@ -295,7 +298,7 @@ export class LessonPlay {
   /** A key pressed; by touch, a button of the screen, or (`spot`) something else on it, tapped. */
   *press(cap: string | string[], spot: string, does: () => void) {
     if (this.isTouch) yield* this.move(spot, 0.45)
-    const button = this.isTouch && (['jump', 'attack', 'bag'] as string[]).includes(spot) ? (spot as Control) : null
+    const button = this.isTouch && (['jump', 'attack', 'bag', 'chat'] as string[]).includes(spot) ? (spot as Control) : null
     this.point(this.points, this.isTouch)
     this.show({ held: [cap].flat(), pressed: button })
     yield 0.12
