@@ -140,6 +140,13 @@ export function drawSign(model: Builder, sign: Sign, foot: number) {
   })
 }
 
+/** A line of letters on something, the middle of its foot at (x, y), just before `z`, toward +z. */
+export function write(model: Builder, letters: string, line: Omit<Line, 'y'>, x: number, y: number, z: number) {
+  const from = x - widthOf({ ...line, y: 0 }) / 2
+  const at = trianglesOf({ ...line, y: 0 }, []).flatMap(([u, v]) => [from + u, y + v, z + BEFORE])
+  model.faces(letters, at, at.map((_, i) => (i % 3 === 2 ? 1 : 0)))
+}
+
 const stepOf = (c: string, thick: number) => (c === ' ' ? SPACE : GLYPHS[c][0] + thick + LETTER_GAP)
 /** How long a line of letters is (m). */
 export const widthOf = ({ text, high, thick }: Line) => ([...text].reduce((sum, c) => sum + stepOf(c, thick), 0) - LETTER_GAP) * high

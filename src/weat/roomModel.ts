@@ -18,8 +18,10 @@ export type RoomLook = {
   floor: string
   wall: string
   trim: string
-  /** How the floor is laid: in boards, in squares so large (m), or all of a piece. */
-  laid: 'boards' | 'plain' | number
+  /** The tops of the walls inside it, where they are not of `trim`. */
+  cap?: string
+  /** How the floor is laid: in boards, in squares so large (m), or all of a piece; or drawn by itself, at 0 high from the room's corner. */
+  laid: 'boards' | 'plain' | number | ((b: Builder, plan: RoomPlan) => void)
   /** Drawn standing on the floor about its middle, its front toward +z: `w` across its front, `d` deep. */
   fixture: (b: Builder, f: Fixture, w: number, d: number) => void
   /** Anything more that lies or hangs in it, from the room's corner. */
@@ -69,7 +71,8 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
     inside.box(W + WALL_T * 2, 0.3, D + WALL_T * 2, look.trim, W / 2, -0.32, D / 2, 0, 0)
     // (Under the boards, of their colour: nothing shows between two.)
     inside.part('flat', look.floor, W / 2, -0.01, D / 2, W, 1, D, 0, 0, 0, 0, 0)
-    if (look.laid === 'plain') inside.part('flat', look.floor, W / 2, 0, D / 2, W, 1, D, 0, 0, 0, 0, 0)
+    if (typeof look.laid === 'function') look.laid(inside, plan)
+    else if (look.laid === 'plain') inside.part('flat', look.floor, W / 2, 0, D / 2, W, 1, D, 0, 0, 0, 0, 0)
     else if (look.laid === 'boards')
       for (let z = 0; z < D; z += BOARD_W)
         for (let x = -inside.rnd() * 1.6; x < W; x += 1.6) {
@@ -79,7 +82,7 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
     else for (let x = 0; x < W; x += look.laid) for (let z = 0; z < D; z += look.laid) inside.part('flat', look.floor, x + look.laid / 2, 0, z + look.laid / 2, look.laid, 1, look.laid, 0, 0, 0, 0, 0.035)
     for (const a of plan.walls) {
       inside.box(a.w, INNER_H, a.d, look.wall, a.x + a.w / 2, 0, a.z + a.d / 2, 0, 0)
-      inside.box(a.w + 0.04, 0.06, a.d + 0.04, look.trim, a.x + a.w / 2, INNER_H, a.z + a.d / 2, 0, 0)
+      inside.box(a.w + 0.04, 0.06, a.d + 0.04, look.cap ?? look.trim, a.x + a.w / 2, INNER_H, a.z + a.d / 2, 0, 0)
     }
     for (const f of plan.fixtures) {
       if (f.does === 'leave') continue

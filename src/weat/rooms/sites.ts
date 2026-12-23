@@ -17,7 +17,7 @@ const few: Haunt = { n: [0, 3], kinds: USUAL }
 const some: Haunt = { n: [2, 4], kinds: USUAL }
 const many: Haunt = { n: [4, 6], kinds: { ...USUAL, bloater: 10, brute: 4 } }
 /** Its own people, still in what they wore. */
-const officers: Haunt = { n: [5, 7], kinds: { walker: 45, riot: 32, runner: 14, crawler: 10 } }
+const officers: Haunt = { n: [7, 9], kinds: { walker: 45, riot: 32, runner: 14, crawler: 10 } }
 
 export const AID_ID = 'aid'
 export const SITES: readonly Site[] = [
@@ -68,20 +68,40 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
       { ...thing('fitting', 'one', 23, 6, 2, 2, 'west'), name: '更衣处', does: 'dress' }, thing('mirror', 'one', 24, 5, 1, 1, 'west'),
     ],
   },
-  // The desk one comes to; behind it the officers' room, evidence and equipment, and at the back the cells and lockers.
+  // After its own tour: the lobby with the desk in its arch and the stairs; behind the desk the records, and dispatch. To the
+  // west of them the briefing room, the room reports are written in, and the cells; to the east the gym, evidence, and the
+  // motor officers' garage with what they are armed with.
   police: ruin({
-    look: 'police', w: 26, d: 19,
-    door: { side: 'south', at: 12, w: 2 },
-    walls: [wall(0, 12, 4, 1), wall(6, 12, 14, 1), wall(22, 12, 4, 1), wall(0, 5, 5, 1), wall(7, 5, 10, 1), wall(19, 5, 7, 1), wall(12, 6, 1, 2), wall(12, 10, 1, 2), wall(19, 6, 1, 2), wall(19, 10, 1, 2), wall(12, 0, 1, 5)],
+    look: 'police', w: 44, d: 28,
+    door: { side: 'south', at: 21, w: 2 },
+    walls: [
+      ...[12, 31].flatMap((x) => [wall(x, 0, 1, 7), wall(x, 9, 1, 5), wall(x, 16, 1, 7), wall(x, 25, 1, 3)]),
+      wall(0, 10, 5, 1), wall(7, 10, 5, 1), wall(13, 10, 8, 1), wall(23, 10, 8, 1), wall(32, 10, 5, 1), wall(39, 10, 5, 1),
+      wall(0, 18, 5, 1), wall(7, 18, 5, 1), wall(13, 18, 2, 1), wall(23, 18, 3, 1), wall(28, 18, 3, 1), wall(32, 18, 5, 1), wall(39, 18, 5, 1),
+      wall(3, 0, 1, 5), wall(7, 0, 1, 5), wall(11, 0, 1, 5),
+    ],
     fixtures: [
-      stand('counter', 8, 14, 10, 1), box('desk', 10, 13, 2, 1, 'north'),
-      ...[1, 23].map((x) => stand('bench', x, 17, 3, 1, 'north')), stand('barrier', 4, 15, 2, 1), stand('barrier', 20, 16, 2, 1),
-      box('desk', 1, 7, 2, 1), box('desk', 5, 7, 2, 1), box('desk', 1, 10, 2, 1), box('desk', 5, 10, 2, 1), stand('chairDown', 8, 8, 1, 1), box('locker', 10, 6, 2, 1),
-      box('evidence', 14, 6, 2, 1), box('evidence', 17, 11, 2, 1, 'north'), box('evidence', 14, 11, 3, 1, 'north'),
-      box('equipment', 21, 6, 2, 1), box('equipment', 24, 6, 2, 1), box('equipment', 24, 11, 2, 1, 'north'),
-      stand('bars', 0, 3, 4, 1), stand('bars', 7, 3, 5, 1), stand('bunk', 0, 0, 1, 2), stand('bunk', 9, 0, 2, 1),
-      box('locker', 13, 0, 2, 1), box('locker', 16, 0, 2, 1), box('locker', 19, 0, 2, 1), box('medicine', 23, 0, 2, 1), stand('bench', 15, 3, 3, 1),
-      flat('papers', 7, 8, 1, 1), flat('stain', 21, 9, 2, 1), flat('papers', 13, 16, 1, 1),
+      // The lobby.
+      stand('reception', 15, 18, 8, 1), stand('stairs', 28, 19, 3, 4), stand('flags', 13, 20, 2, 1), stand('stanchions', 17, 21, 5, 1), stand('pillar', 15, 23, 1, 1), stand('pillar', 27, 24, 1, 1),
+      stand('bench', 14, 27, 4, 1, 'north'), stand('bench', 26, 27, 4, 1, 'north'), stand('barrier', 18, 25, 2, 1), flat('papers', 24, 21, 1, 1), flat('stain', 20, 23, 2, 1),
+      // Records.
+      box('desk', 17, 16, 2, 1, 'north'), box('desk', 24, 14, 2, 1), stand('cabinets', 13, 11, 7, 1), stand('cabinets', 24, 11, 6, 1), stand('copier', 30, 17, 1, 1, 'west'), stand('chairDown', 20, 14, 1, 1), flat('papers', 21, 13, 1, 1), flat('papers', 27, 15, 1, 1),
+      // Dispatch.
+      ...[14, 18, 23, 27].map((x) => stand('console', x, 1, 3, 2)), stand('console', 15, 5, 3, 2), stand('console', 26, 5, 3, 2), stand('island', 20, 5, 4, 1), box('desk', 14, 9, 2, 1, 'north'), flat('stain', 23, 8, 2, 1), flat('papers', 19, 7, 1, 1),
+      // The cells, one of them open.
+      ...[0, 4, 8].flatMap((x) => [stand('cellBunk', x, 0, 3, 1), stand('cellSink', x, 3, 1, 1, 'east')]), stand('cellFront', 0, 4, 3, 1), stand('cellFront', 8, 4, 3, 1), stand('cellFront', 4, 4, 2, 1),
+      stand('booking', 0, 7, 3, 1, 'north'), stand('cuffBench', 1, 9, 3, 1, 'north'), box('desk', 9, 9, 2, 1, 'north'), flat('stain', 5, 2, 1, 1),
+      // Reports.
+      box('desk', 1, 12, 2, 1), box('desk', 8, 12, 2, 1), stand('chargers', 8, 17, 3, 1, 'north'), stand('copier', 0, 17, 1, 1, 'north'), stand('chairDown', 4, 15, 1, 1), flat('papers', 7, 15, 1, 1),
+      // Briefing.
+      ...[2, 5, 8].flatMap((x) => [stand('briefTable', x, 20, 1, 3, 'west'), stand('briefTable', x, 24, 1, 3, 'west')]), stand('chairDown', 10, 26, 1, 1), flat('papers', 4, 23, 1, 1),
+      // The garage and the armoury.
+      box('equipment', 33, 0, 2, 1), box('equipment', 36, 0, 2, 1), box('equipment', 39, 0, 2, 1), box('locker', 43, 2, 1, 2, 'west'), box('locker', 43, 5, 1, 2, 'west'),
+      ...[34, 36, 40].map((x) => stand('policeBike', x, 3, 1, 3)), stand('bikeBench', 40, 9, 3, 1, 'north'), flat('stain', 34, 8, 2, 1),
+      // Evidence.
+      box('evidence', 33, 11, 2, 1), box('evidence', 40, 11, 2, 1), box('evidence', 34, 17, 2, 1, 'north'), stand('evidenceTable', 40, 14, 2, 1), flat('papers', 35, 14, 1, 1),
+      // The gym.
+      stand('dumbbells', 43, 20, 1, 5, 'west'), stand('squatRack', 33, 19, 3, 2), stand('punchBag', 41, 26, 1, 1), stand('weightBench', 39, 21, 1, 2), stand('weightBench', 41, 21, 1, 2), box('locker', 33, 27, 2, 1, 'north'), box('locker', 36, 27, 2, 1, 'north'), box('medicine', 39, 27, 1, 1, 'north'),
     ],
   }),
   restaurant: ruin({

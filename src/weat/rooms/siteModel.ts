@@ -4,6 +4,7 @@
 import type { Builder } from '../model'
 import type { RoomLook } from '../roomModel'
 import { isFreeIn, type RoomPlan } from '../rooms'
+import { floors, POLICE, POLICE_HUNG, wainscot } from './policeModel'
 import { isRelief, reliefFixture } from './shopsModel'
 
 const STEEL = '#8b959d'
@@ -256,7 +257,10 @@ const cross = (b: Builder) => {
 /** The looks of the rooms of rooms/sites.ts. (Where no one is left, a lamp or two still burn.) */
 export const SITE_LOOKS: Record<string, RoomLook> = {
   aid: { floor: '#7d7f63', wall: '#666e49', trim: '#4a5136', laid: 'plain', fixture: (b, f, w, d) => (isRelief(f.kind) ? reliefFixture : fixture)(b, f, w, d), more: cross, lamps: [[3.5, 2.4, 4], [7, 2.4, 4], [10.5, 2.4, 4], [17, 2.4, 3.4], [21.5, 2.4, 3.4]] },
-  police: left({ floor: '#a7adb0', wall: '#c3c8ca', trim: '#2f4668', laid: 1, lamps: [[13, 2.6, 15.5], [4, 2.6, 8.5], [16, 2.6, 8.5], [22.5, 2.6, 8.5], [6, 2.6, 2.5], [18, 2.6, 2.5]] }),
+  police: {
+    floor: '#9b9a92', wall: '#d8d1bf', trim: '#24565e', cap: '#aaa28f', laid: floors, fixture: (b, f, w, d) => (POLICE[f.kind] ?? MODELS[f.kind])?.(b, w, d), more: (b, plan) => (wainscot(b, plan), litter(b, plan)), hung: POLICE_HUNG,
+    lamps: [[21.5, 2.7, 23], [21.5, 2.7, 6], [6, 2.7, 7], [6, 2.7, 20.5], [37.5, 2.7, 6.5], [37.5, 2.7, 20.5]],
+  },
   restaurant: left({ floor: '#b7a08a', wall: '#d2bf9b', trim: '#8d3a2c', laid: 0.5, lamps: [[8, 2.6, 8], [9, 2.6, 2]] }),
   garage: left({ floor: '#8b8c89', wall: '#b9bcb8', trim: '#3f6a94', laid: 'plain', lamps: [[5, 2.7, 6], [15, 2.6, 2.5]] }),
   warehouse: left({ floor: '#92928c', wall: '#a9afb0', trim: '#c7962f', laid: 'plain', lamps: [[12, 3.4, 5], [4, 3.4, 13], [21, 3.4, 12]] }),
