@@ -447,7 +447,8 @@ function Game() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
-          <PackBar {...{ own: shown.own, using: shown.using, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
+          // (At the wheel, held sideways, there is no room for more than the bag: the car's own are there, and nothing in hand is used.)
+          <PackBar {...{ own: shown.own, using: shown.using, pictureOf: gearPictureOf }} {...(isColumn && shown.drives ? { places: 0, className: 'w-13 grid-cols-1 self-end' } : { className })} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
         )}
       </div>
     )
