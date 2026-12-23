@@ -70,8 +70,8 @@ export type RoomPlan = {
  */
 export type Place = {
   id: string
-  /** The room: one of ROOMS (rooms/all.ts). */
-  room: string
+  /** The room: one of ROOMS (rooms/all.ts); none behind the doors of a place that is shut. */
+  room: string | null
   /** What it is called everywhere, on the map, at its door and in its panels: the real shop's own name, as on its sign. */
   name: string
   area?: string
@@ -79,6 +79,8 @@ export type Place = {
   by?: ('door' | 'gate' | 'garage' | 'dock')[]
   /** `faces`: a side, or how far along x and along z of 1 m that way. */
   doors?: { x: number; z: number; faces: Side | readonly [x: number, z: number]; w: number; /** What opens in it: leaves, unless told. */ kind?: GateKind }[]
+  /** What is left of a store the war has shut (SHUT_SIGNS in signs.ts, ruinPlaces.ts): no way in leads anywhere. */
+  isShut?: boolean
   /** The zombies in it, once someone comes in: so many, somewhere from the least to the most, and what share of them is of each kind. */
   haunt?: { n: readonly [least: number, most: number]; kinds: Partial<Record<ZombieKind, number>> }
 }

@@ -1,4 +1,4 @@
-import { ApartmentIcon, BankIcon, Briefcase01Icon, FirstAidKitIcon, FuelStationIcon, GunIcon, Home09Icon, PoliceBadgeIcon, Restaurant01Icon, ShoppingCart02Icon, StethoscopeIcon, Store01Icon, Train01Icon, TShirtIcon, WalkingIcon, WarehouseIcon, Wrench01Icon } from '@hugeicons/core-free-icons'
+import { ApartmentIcon, BankIcon, BlockedIcon, Briefcase01Icon, FirstAidKitIcon, FuelStationIcon, GunIcon, Home09Icon, PoliceBadgeIcon, Restaurant01Icon, StethoscopeIcon, Store01Icon, Train01Icon, WalkingIcon, WarehouseIcon, Wrench01Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 
 import type { LandmarkKind } from '@/weat/landmarks'
@@ -12,10 +12,8 @@ const circle = (x: number, y: number, r: number) => `M${x - r} ${y}a${r} ${r} 0 
 const ICONS: Record<LandmarkKind, IconSvgElement> = {
   home: Home09Icon,
   flats: ApartmentIcon,
-  market: ShoppingCart02Icon,
   fuel: FuelStationIcon,
   guns: GunIcon,
-  clothes: TShirtIcon,
   aid: FirstAidKitIcon,
   police: PoliceBadgeIcon,
   station: Train01Icon,
@@ -27,6 +25,7 @@ const ICONS: Record<LandmarkKind, IconSvgElement> = {
   bank: BankIcon,
   clinic: StethoscopeIcon,
   store: Store01Icon,
+  shut: BlockedIcon,
 }
 /** Each trade's own colour, white on it to be read; what is no business has none. */
 const COLORS: Partial<Record<LandmarkKind, string>> = {

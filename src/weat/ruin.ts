@@ -14,7 +14,7 @@ import { CAR_R, GROWTHS, heightOf, kindOf, lookOf, middleOf, toneOf } from './ki
 import { hash, noise, type Land } from './land'
 import LANES from './lanes.json'
 import PLACES from './places.json'
-import { BURNT, COLUMNS, LEAST, LEFT_ALONE, LINES, SHELLS, STREET_K, STREET_R, STRUCK, WALLS_ALONE, WIDE_STREETS } from './ruinPlaces'
+import { BURNT, COLUMNS, LEAST, LEFT_ALONE, LINES, PUT, SHELLS, STREET_K, STREET_R, STRUCK, WALLS_ALONE, WALLS_TOLD, WIDE_STREETS } from './ruinPlaces'
 import { isSpill, lookOfStand, type SpillKind, type StandKind } from './ruinModel'
 import { groundIn, groundReader, mark, newScar, pitOf, squaresOf, type Scar } from './scar'
 import { armOf, SIGNALS, SIGNALS_BEFORE } from './signals'
@@ -460,6 +460,8 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     const by = [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => (i + a < 0 || k + b < 0 ? [] : [burnOf((i + a) * 64 + k + b)]))).filter((b) => b !== null)
     return [...BURNT.filter((b) => Math.hypot(b.x - x, b.z - z) < BURN), ...by]
   }
+  /** Whether there is room on it for what is sprayed. */
+  const isPlain = ({ kind }: FineSquare['pieces'][number]) => kind === 'blank' || kind === 'panel' || kind === 'garage' || kind === 'dock' || kind === 'louvre'
   const wallsOf = (c: number, fine: FineSquare): FineSquare['pieces'] => {
     const [x0, z0] = cornerOf(c)
     let base = Infinity
@@ -476,6 +478,8 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
       const isLow = p.y <= base + 3
       const isBesideDoor = isLow && near.some((d) => Math.hypot(d.x - x, d.z - z) < d.w / 2 + 3.4)
       const harm: WallHarm = { soot: 0, glass: 'whole', isDark: h(1) < 0.86, holes: 0, seed }
+      const told = isLow && WALLS_TOLD.find((w) => isIn([w.at], x, z))
+      if (told) return { ...p, harm: { ...harm, glass: told.glass, ...('text' in told && isPlain(p) && wide > 2 ? { text: told.text } : {}) } }
       if (isIn(WALLS_ALONE, x, z) && p.y < base + 8) return { ...p, harm }
       const k = struckAt(x, z)
       if (!isBesideDoor) {
@@ -488,8 +492,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
         const broken = isLow ? 0.12 + k * 0.6 : 0.03 + k * 0.3
         harm.glass = harm.soot > 0.38 ? 'burnt' : isLow && h(3) < 0.1 + k * 0.42 ? 'boarded' : h(4) < broken ? 'broken' : 'whole'
         if (h(5) < k * (isLow ? 0.5 : 0.2)) harm.holes = 3 + Math.floor(h(6) * 9)
-        const isPlain = p.kind === 'blank' || p.kind === 'panel' || p.kind === 'garage' || p.kind === 'dock' || p.kind === 'louvre'
-        if (isPlain && isLow && p.y === base && harm.soot < 0.3 && wide > 2 && h(7) < 0.05 + k * 0.16) harm.text = wide > 3.6 ? SPRAYED.large[Math.floor(h(8) * SPRAYED.large.length)] : SPRAYED.small[Math.floor(h(8) * SPRAYED.small.length)]
+        if (isPlain(p) && isLow && p.y === base && harm.soot < 0.3 && wide > 2 && h(7) < 0.05 + k * 0.16) harm.text = wide > 3.6 ? SPRAYED.large[Math.floor(h(8) * SPRAYED.large.length)] : SPRAYED.small[Math.floor(h(8) * SPRAYED.small.length)]
       }
       return { ...p, harm }
     })
@@ -534,6 +537,11 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
       }
       stands.push(standAt(kind, x, z, turn))
       return true
+    }
+    for (const { kind, x, z, turn } of PUT) {
+      if (!isMine(x, z) || topAt(x, z) === null) continue
+      stands.push(standAt(kind, x, z, turn))
+      if (!isSpill(kind) && lookOfStand(kind).solids) solid.push(rectOf(kind, x, z, turn))
     }
     const some = (n: number) => Math.floor(n + rnd())
     const anywhere = () => [x0 + rnd() * CHUNK, z0 + rnd() * CHUNK] as const

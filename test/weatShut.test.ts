@@ -52,7 +52,7 @@ test('no one gets into a building on the land itself, and every door with a room
   expect([...under].filter(([, n]) => n > CANOPY_MOST).map(([at, n]) => [...placeOf(at), n])).toEqual([])
 
   const isThere = (p: { x: number; y: number; z: number }) => [0, 0.5, -0.5, 1, -1].some((d) => seen.has(keyOf(Math.floor(p.x), p.y + d, Math.floor(p.z))))
-  for (const place of PLACES) expect([place.id, doorsOf(land, [place]).some((d) => ((out) => out && isThere(out))(outOf(grid, d)))]).toEqual([place.id, true])
+  for (const place of PLACES.filter((p) => !p.isShut)) expect([place.id, doorsOf(land, [place]).some((d) => ((out) => out && isThere(out))(outOf(grid, d)))]).toEqual([place.id, true])
 }, 30_000)
 
 test('who, and what, was in a building before they were shut is outside it, on the ground', () => {
