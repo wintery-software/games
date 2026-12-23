@@ -4,7 +4,7 @@
 //   Always an admin, in no table, and nobody can take that away. Only it names and removes the admins.
 // - The admins: the accounts in the admins table. They read the players' reports (reports.ts) and use the screen.
 //
-// On a local server (DEV_ORIGINS) the rank is the dev sign-in's username alone, and the database is not asked: `root` is
+// On a local server (DEV_ORIGINS) the rank is the dev sign-in's username alone, and the database is not asked: `winter` is
 // the super admin, a name that begins with `admin` an admin, any other a player. There the admins are not named or
 // removed (409): the list is the accounts so named.
 //
@@ -30,8 +30,8 @@ export interface AdminEnv extends AuthEnv {
 
 const superId = (env: AdminEnv) => env.SUPER_ADMIN_ID?.trim() || null
 
-/** On a local server, the rank a dev sign-in's username gives: `root`, or a username beginning with `admin`. */
-const DEV_SUPER_USERNAME = 'root'
+/** On a local server, the rank a dev sign-in's username gives: `winter`, or a username beginning with `admin`. */
+const DEV_SUPER_USERNAME = 'winter'
 const DEV_ADMIN_PREFIX = 'admin'
 const isDevSuper = (username: string) => username === DEV_SUPER_USERNAME
 const isDevAdmin = (username: string) => isDevSuper(username) || username.startsWith(DEV_ADMIN_PREFIX)
@@ -61,8 +61,8 @@ export async function handleAdmin(request: Request, env: AdminEnv, user: User): 
       const { results } = await env.DB.prepare('SELECT id, username, name, created_at AS addedAt FROM users WHERE username = ?1 OR username LIKE ?2 ORDER BY created_at')
         .bind(DEV_SUPER_USERNAME, `${DEV_ADMIN_PREFIX}%`)
         .all<Admin & { username: string }>()
-      const root = results.find((a) => isDevSuper(a.username))
-      return Response.json({ isAdmin: true, isSuper: isSuperAdmin(env, user), isDev: true, superAdmin: root ? { id: root.id, name: root.name } : null, admins: results.filter((a) => a !== root) })
+      const top = results.find((a) => isDevSuper(a.username))
+      return Response.json({ isAdmin: true, isSuper: isSuperAdmin(env, user), isDev: true, superAdmin: top ? { id: top.id, name: top.name } : null, admins: results.filter((a) => a !== top) })
     }
     const sid = superId(env)
     const superAdmin = sid ? await env.DB.prepare('SELECT id, name FROM users WHERE id = ?').bind(sid).first<{ id: string; name: string }>() : null

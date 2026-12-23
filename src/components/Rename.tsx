@@ -1,61 +1,61 @@
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
+import { revalidateLogic, useForm } from '@tanstack/react-form'
+import * as z from 'zod'
 
 import { ACCENT } from '@/components/accent'
 import { rename } from '@/components/account'
-import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle, GlassInput } from '@/components/kit'
+import { NAME_SCHEMA } from '@/components/accountForm'
+import { GlassButton, GlassDialog, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
+import TextEntry from '@/components/TextEntry'
+import { Field, FieldGroup } from '@/components/ui/field'
+import { NAME_MAX } from '@/shared/account'
 
-const FORM = {
-  name: { title: '修改昵称', placeholder: '昵称', maxLength: 12, autoComplete: 'nickname', bad: '昵称需为 1 至 12 个字' },
-  username: { title: '修改用户名', placeholder: '用户名', maxLength: 16, autoComplete: 'username', bad: '用户名需以字母开头，3 至 16 位，仅含字母、数字和下划线' },
-}
-const TAKEN = '此用户名已被使用'
-const SOON = '用户名每 30 天只能修改一次'
+const SCHEMA = z.object({ name: NAME_SCHEMA })
 
-/** A new name or username for the account (worker/auth.ts says what will do). */
-export default function Rename({ field = 'name', open, name, onOpen, onClose }: { field?: 'name' | 'username'; open: boolean; name: string; onOpen: () => void; onClose: () => void }) {
-  const form = FORM[field]
-  const [value, setValue] = useState(name)
-  const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState<string | null>(null)
+/** A new name for the account (worker/auth.ts says what will do). */
+export default function Rename({ open, name, onOpen, onClose }: { open: boolean; name: string; onOpen: () => void; onClose: () => void }) {
+  const form = useForm({
+    defaultValues: { name },
+    validationLogic: revalidateLogic(),
+    validators: { onDynamic: SCHEMA },
+    onSubmit: async ({ value, formApi }) => {
+      if (value.name.trim() === name || (await rename(value.name))) onClose()
+      else formApi.setErrorMap({ onDynamic: { fields: { name: { message: '修改失败' } } } })
+    },
+  })
   useEffect(() => {
     if (!open) return
-    setValue(name)
-    setFailed(null)
+    form.reset()
     onOpen()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
-  const save = async () => {
-    setBusy(true)
-    const r = await rename(field, value)
-    setBusy(false)
-    if (r === 'ok') onClose()
-    else setFailed(r === 'taken' ? TAKEN : r === 'soon' ? SOON : form.bad)
-  }
   return (
-    <GlassDialog open={open} onOpenChange={(o) => !o && !busy && onClose()}>
-      <GlassDialogContent className="w-[min(92vw,380px)]">
-        <GlassDialogTitle>{form.title}</GlassDialogTitle>
-        {failed && <GlassDialogDescription className="text-red-600 dark:text-red-400">{failed}</GlassDialogDescription>}
+    <GlassDialog open={open} onOpenChange={(o) => !o && !form.state.isSubmitting && onClose()}>
+      <GlassDialogContent className="w-[min(92vw,380px)] !gap-6 !p-6 landscape-phone:!gap-4 landscape-phone:!p-4">
+        <GlassDialogTitle>修改昵称</GlassDialogTitle>
         <form
+          noValidate
           onSubmit={(e) => {
             e.preventDefault()
-            void save()
+            void form.handleSubmit()
           }}
         >
-          <GlassInput size="lg" className="w-full" placeholder={form.placeholder} maxLength={form.maxLength} autoComplete={form.autoComplete} value={value} onValueChange={(v) => setValue(String(v ?? ''))} clearLabel="清除" />
+          <FieldGroup className="landscape-phone:gap-4">
+            <form.Field name="name">{(field) => <TextEntry field={field} label="昵称" maxLength={NAME_MAX} autoComplete="nickname" />}</form.Field>
+            <form.Subscribe selector={(s) => s.isSubmitting}>
+              {(busy) => (
+                <Field className="landscape-phone:grid landscape-phone:auto-cols-fr landscape-phone:grid-flow-col">
+                  <GlassButton size="lg" material="tinted" type="submit" className={ACCENT} disabled={busy}>
+                    保存
+                  </GlassButton>
+                  <GlassButton size="lg" material="clear" type="button" onClick={onClose} disabled={busy}>
+                    取消
+                  </GlassButton>
+                </Field>
+              )}
+            </form.Subscribe>
+          </FieldGroup>
         </form>
-        <GlassDialogFooter>
-          <GlassDialogClose disabled={busy}>取消</GlassDialogClose>
-          <GlassButton
-            size="md"
-            material="tinted"
-            className={ACCENT}
-            disabled={busy || !value.trim() || value.trim() === name}
-            onClick={() => void save()}
-          >
-            保存
-          </GlassButton>
-        </GlassDialogFooter>
       </GlassDialogContent>
     </GlassDialog>
   )
