@@ -37,6 +37,7 @@ import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIG
 import type { Block, Item } from './hotbar'
 import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, isTree, treeOf, type Facing, type Shape } from './kinds'
 import { counted, LAND_URL, landFrom, PICTURES, type Land } from './land'
+import { isLyingSeen } from './lying'
 import { solidsOf } from './solids'
 import { LandMap, NORTH_TURN } from './map'
 import { upClear } from './names'
@@ -1107,7 +1108,7 @@ export class Play {
       // (What is left of it.)
       for (const z of this.dead) if (z.deadS! < 0.1 && zombieOf(z.kind).burst && Math.hypot(z.x - n.x, z.z - n.z) < 1) z.model.visible = false
     } else if (n.t === 'drop') this.addDrop(n.drop)
-    else if (n.t === 'dropGone') this.dropGone(n.id)
+    else if (n.t === 'dropGone') this.dropGone(n.id, n.isTaken)
     else if (n.t === 'car') this.addCar(n.car)
     else if (n.t === 'carGone') {
       const c = this.cars.get(n.id)
@@ -1956,12 +1957,12 @@ export class Play {
     if (c) c.bar?.remove(), this.stage.remove(c.model), this.cars.delete(id)
     if (this.wheel?.id === id) this.leaveWheel()
   }
-  private dropGone(id: number) {
+  private dropGone(id: number, isTaken = false) {
     const d = this.drops.get(id)
     if (!d) return
     this.stage.remove(d.model)
     d.label.remove()
-    for (const p of this.players.values()) if (Math.hypot(p.x - d.x, p.z - d.z) < PICK_UP_R) p.model.userData.motion.pickUp()
+    if (isTaken) for (const p of this.players.values()) if (Math.hypot(p.x - d.x, p.z - d.z) < PICK_UP_R) p.model.userData.motion.pickUp()
     this.drops.delete(id)
   }
   private setWeather(weather: Weather, isNow: boolean) {
@@ -3101,6 +3102,7 @@ export class Play {
     for (const d of this.drops.values()) {
       d.t += dt
       d.model.rotation.y = d.t * 0.8
+      d.model.visible = isLyingSeen(d.goesAt - this.earthNow)
       if (d.hop) this.hopOn(d, d.hop, dt)
       else {
         d.lainS += dt
@@ -3195,7 +3197,7 @@ export class Play {
         this.asideV[k] = (this.asideV[k] - BACK_K * pull * clockDt) * left
       }
     }
-    this.stage.turnSignals(Date.now() + this.aheadMs)
+    this.stage.turnSignals(this.earthNow)
     this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, isFallen ? 0 : key('KeyQ') - key('KeyE'), this.isMachineMet)
     if (this.darkAt !== null && (this.stage.isWhole || (performance.now() - this.darkAt > DARK_MOST_MS && this.grid.isKnown(me.x, me.z)))) {
       this.darkAt = null
@@ -3480,10 +3482,13 @@ export class Play {
     if (this.stamina.left !== was) this.hears.stamina(this.stamina)
   }
 
+  /** The time on the earth, as the server has it (ms). */
+  private get earthNow() {
+    return Date.now() + this.aheadMs
+  }
   /** The time day and night go by (ms). */
   private get now() {
-    const now = Date.now() + this.aheadMs
-    return this.clock === null ? now : timeAt(now, this.clock)
+    return this.clock === null ? this.earthNow : timeAt(this.earthNow, this.clock)
   }
 
   /** A machine has come into them: along with it, or up onto it. */
