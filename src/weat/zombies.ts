@@ -38,16 +38,19 @@ export type ZombieInfo = {
 
 const SCRATCH = { effect: 'bleeding', chance: 0.12, s: 25 } as const
 const BITE = { effect: 'infection', chance: 0.03, s: 0 } as const
+/** What only a doctor ends. */
+const VIRUS = { effect: 'virus', chance: 0.05, s: 0 } as const
+const TRAUMA = { effect: 'trauma', chance: 0.18, s: 5400 } as const
 
 export const ZOMBIES = {
   walker: { name: '感染者', health: 48, v: 1.35, strollV: 0.5, damage: 9, everyS: 1.5, reach: 0.95, mass: 1, h: 1.7, coins: 5, share: 50, fromS: 0, gives: [SCRATCH, BITE], dropChance: 0.35 },
   crawler: { name: '爬行者', health: 26, v: 0.8, strollV: 0.3, damage: 8, everyS: 1.3, reach: 0.9, mass: 0.7, h: 0.6, coins: 4, share: 12, fromS: 30, gives: [{ effect: 'bleeding', chance: 0.35, s: 30 }, BITE], dropChance: 0.25 },
   runner: { name: '疾行者', health: 32, v: 3.9, strollV: 0.8, damage: 8, everyS: 1, reach: 0.95, mass: 0.8, h: 1.7, coins: 10, share: 12, fromS: 90, gives: [SCRATCH, BITE], dropChance: 0.4, drops: { sportsDrink: 30, energyBar: 20 } },
   bloater: { name: '爆尸', health: 70, v: 1, strollV: 0.4, damage: 0, everyS: 2, reach: 1.2, mass: 1.6, h: 1.7, coins: 15, share: 7, fromS: 150, burst: { r: 2.6, damage: 34 }, dropChance: 0.5, drops: { cannedBeans: 30, sandwich: 20 } },
-  spitter: { name: '喷吐者', health: 40, v: 1.25, strollV: 0.5, damage: 7, everyS: 2.6, reach: 0.95, mass: 0.9, h: 1.7, coins: 14, share: 8, fromS: 180, gives: [{ effect: 'poison', chance: 1, s: 14 }], spitR: 8, dropChance: 0.45, drops: { antibiotics: 12, water: 20 } },
+  spitter: { name: '喷吐者', health: 40, v: 1.25, strollV: 0.5, damage: 7, everyS: 2.6, reach: 0.95, mass: 0.9, h: 1.7, coins: 14, share: 8, fromS: 180, gives: [{ effect: 'poison', chance: 1, s: 14 }, VIRUS], spitR: 8, dropChance: 0.45, drops: { antibiotics: 12, water: 20 } },
   screamer: { name: '尖叫者', health: 36, v: 1.7, strollV: 0.4, damage: 6, everyS: 1.2, reach: 0.95, mass: 0.8, h: 1.7, coins: 16, share: 5, fromS: 240, gives: [SCRATCH], screamR: 40, dropChance: 0.5, drops: { painkiller: 30, bandage: 20 } },
-  riot: { name: '防暴感染者', health: 110, v: 1.2, strollV: 0.5, damage: 14, everyS: 1.6, reach: 1, mass: 1.8, h: 1.75, coins: 22, share: 6, fromS: 240, guard: 0.4, gives: [SCRATCH], dropChance: 0.8, drops: { baton: 90, firstAidKit: 25 } },
-  brute: { name: '壮汉', health: 200, v: 1.15, strollV: 0.4, damage: 26, everyS: 2.2, reach: 1.25, mass: 3.5, h: 2.1, coins: 30, share: 4, fromS: 300, gives: [{ effect: 'fracture', chance: 0.2, s: 600 }], dropChance: 1, drops: { sledgehammer: 20, fireAxe: 20, firstAidKit: 25 } },
+  riot: { name: '防暴感染者', health: 110, v: 1.2, strollV: 0.5, damage: 14, everyS: 1.6, reach: 1, mass: 1.8, h: 1.75, coins: 22, share: 6, fromS: 240, guard: 0.4, gives: [SCRATCH, VIRUS], dropChance: 0.8, drops: { baton: 90, firstAidKit: 25, pistolRounds: 40 } },
+  brute: { name: '壮汉', health: 200, v: 1.15, strollV: 0.4, damage: 26, everyS: 2.2, reach: 1.25, mass: 3.5, h: 2.1, coins: 30, share: 4, fromS: 300, gives: [{ effect: 'fracture', chance: 0.2, s: 600 }, TRAUMA], dropChance: 1, drops: { sledgehammer: 20, fireAxe: 20, firstAidKit: 25 } },
 } satisfies Record<string, ZombieInfo>
 
 export type ZombieKind = keyof typeof ZOMBIES
@@ -62,6 +65,8 @@ const COMMON: Partial<Record<GearKind, number>> = {
 }
 /** A weapon found has been used: from so much of its hits left to so much. */
 const USED = [0.35, 0.9] as const
+/** Of rounds, so many at once: from, and so many more at the most. */
+const ROUNDS = [4, 8] as const
 
 /** One of these, by how many shares each has. */
 export function pick<K extends string>(shares: Partial<Record<K, number>>, rnd: () => number): K {
@@ -77,7 +82,8 @@ export function dropOf(kind: ZombieKind, now: number, rnd: () => number): Stack 
   if (rnd() >= info.dropChance) return null
   const shares = { ...COMMON }
   for (const [k, n] of Object.entries(info.drops ?? {}) as [GearKind, number][]) shares[k] = (shares[k] ?? 0) + n
-  const stack = newStack(pick(shares, rnd), now)
+  const what = pick(shares, rnd)
+  const stack = newStack(what, now, gearOf(what).is === 'ammo' ? ROUNDS[0] + Math.floor(rnd() * (ROUNDS[1] + 1)) : 1)
   if (stack.left !== undefined && gearOf(stack.kind).is === 'weapon') stack.left = Math.ceil(stack.left * (USED[0] + rnd() * (USED[1] - USED[0])))
   return stack
 }

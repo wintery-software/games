@@ -23,7 +23,7 @@ export const tonesFrom = (list: readonly [string, number][]): Tone[] => list.map
 type Patch = { tone: number; isPaint: boolean; at: number[] }
 const PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door', 'gate', 'panel', 'open', 'ribbon', 'fins', 'dock', 'sash', 'hangar', 'blades'] as const
 /** A storey's height of one bay of a wall: from its left foot to its right one, as it is seen from outside. */
-type Piece = { kind: (typeof PIECES)[number]; /** Drawn with another square: here it only covers cells. */ isElsewhere: boolean; tone: number; trim: number; flags: number; ax: number; az: number; bx: number; bz: number; y: number; h: number; /** The open sides of the cells it covers, x, z and which side by turns. */ over: number[] }
+type Piece = { kind: (typeof PIECES)[number]; /** Drawn with another square: here it only covers cells. */ isElsewhere: boolean; tone: number; trim: number; flags: number; ax: number; az: number; bx: number; bz: number; y: number; h: number; /** The open sides of the cells it covers, x, z and which side by turns. */ over: number[]; /** A way in that is shut (shut.ts). */ isShut?: boolean }
 type Box = { x: number; z: number; y: number; w: number; d: number; h: number; tone: number; turn: number; under: [x: number, y: number, z: number] }
 /** A face that lies as it likes, a roof's slope or a wall under it: its corners (x, y, z, and where in its tile each is), and the cell it is there with. */
 type Slope = { tone: number; under: [x: number, y: number, z: number]; at: number[]; uv: number[] }
@@ -101,10 +101,10 @@ export function slopeAt(square: FineSquare | null, x: number, z: number, y = 0):
   return sum
 }
 
-/** How high the ground of a square is as it was made: the middle of all its corners' heights; 0 where none is known. */
+/** How high the ground of a square is as it was made: as most of its corners are, or lower, by a ramp down from it; 0 where none is known. */
 export function groundOf(square: FineSquare | null) {
   const known = square?.high?.filter((y) => y > 0).sort()
-  return known?.length ? known[known.length >> 1] : 0
+  return known?.length ? known[Math.floor(known.length * 0.9)] : 0
 }
 
 /** Draws a face: its four corners (from the lower left, round to the upper left), the way it faces, and where in its tile each corner is. */
@@ -307,7 +307,8 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     side(0, -DOOR_DEEP, 0, 0, top, 1, wall)
     side(W, -DOOR_DEEP, 0, 0, top, -1, wall)
     block(0, W, top, top + 0.3, 0, 0.16, trims.frame)
-    lid(0, W, -1.2, 0.04, 0.01, trims.bay)
+    if (p.isShut) front(0, W, 0, top, -0.3, trims.shutter)
+    lid(0, W, p.isShut ? -0.3 : -1.2, 0.04, 0.01, trims.bay)
   } else {
     // A way in: glass from side to side and over it, and open in the middle, where its leaves have slid aside.
     const [u0, u1] = [Math.min(0.4, W * 0.12), Math.max(W - 0.4, W * 0.88)]
@@ -317,8 +318,10 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     pane(u0, a, 0, top, 0.2, 1, 0, true)
     pane(b, u1, 0, top, 0.2, 1, 0, true)
     pane(u0, u1, top, p.h - 0.35, 0.2, lights(u1 - u0), 0, true)
-    side(a, -DOOR_DEEP, -0.2, 0, top, 1, trims.frame)
-    side(b, -DOOR_DEEP, -0.2, 0, top, -1, trims.frame)
+    // (Shut, its two leaves meet in the middle.)
+    if (p.isShut) pane(a, b, 0, top, 0.24, 2, 0, false)
+    side(a, p.isShut ? -0.24 : -DOOR_DEEP, -0.2, 0, top, 1, trims.frame)
+    side(b, p.isShut ? -0.24 : -DOOR_DEEP, -0.2, 0, top, -1, trims.frame)
   }
   if (has(HAS.belt)) block(0, W, p.h - 0.16, p.h + 0.1, 0, 0.1, trims.coping)
   if (has(HAS.awning)) {

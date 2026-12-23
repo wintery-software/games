@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { type Place, useMapSheet } from '@/components/useWeatMap'
 import { PACE_MAX, RULES } from '@/weat/day'
+import { EFFECT_KINDS, effectOf, type EffectKind } from '@/weat/effectKinds'
 import { altitudeOf } from '@/weat/geo'
 import { namesAt } from '@/weat/places'
 import type { Play } from '@/weat/play'
@@ -99,8 +100,19 @@ export default function WeatDev({ play }: { play: Play }) {
           <Slider id="weat-dev-speed" min={1} max={PACE_MAX} step={1} value={[speed]} onValueChange={(v) => act(() => play.ask({ do: 'be', isSafe, speed: first(v) }))} />
         </Row>
         <Button variant="secondary" size="sm" className="self-start" onClick={() => play.ask({ do: 'fill' })}>
-          {RULES.isBuildable ? '补满材料与炸弹' : '补满状态与装备'}
+          {RULES.isBuildable ? '补满材料与炸弹' : '补满状态、装备与金币'}
         </Button>
+      </section>
+      <Separator />
+      <section className="flex flex-col gap-3">
+        <h2 className="font-medium">增益与减益</h2>
+        <ToggleGroup multiple aria-label="增益与减益" variant="outline" size="sm" className="flex-wrap" value={state.effects} onValueChange={(on) => act(() => play.setEffects(on as EffectKind[], EFFECT_TRY_S))}>
+          {EFFECT_KINDS.map((k) => (
+            <ToggleGroupItem key={k} value={k}>
+              {effectOf(k).name}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
       </section>
       <Separator />
       <section className="flex flex-col gap-3">
@@ -132,6 +144,8 @@ export default function WeatDev({ play }: { play: Play }) {
   )
 }
 
+/** An effect given from here lasts so long (s). */
+const EFFECT_TRY_S = 60
 /** The explosions to set off, by how far each reaches (m). */
 const BLASTS = [['小', 1.6], ['中', 2.7], ['大', 4.5]] as const
 

@@ -9,11 +9,13 @@
 import * as T from 'three'
 
 import { carParts, isCarPart } from './carModel'
+import type { Worn } from './clothes'
 import { buildChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
 import { Effects } from './effects'
 import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
+import { footAt, type Foot } from './gait'
 import type { GearKind } from './gear'
 import type { DropKind } from './net'
 import { gearModel, isLong } from './gearModel'
@@ -23,6 +25,8 @@ import type { Land } from './land'
 import { ARM_X, BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemModel, LEG_H, LEG_X, personModels, sheepModel, SHOULDER_H } from './model'
 import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
+import { buildRoom, WALL_WAYS } from './roomModel'
+import type { RoomPlan, Side } from './rooms'
 import type { Scar } from './scar'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
@@ -38,6 +42,8 @@ const TUNED = weatTuning.values
 /** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts). */
 export const ZOOM_MIN = 0.85
 export const ZOOM_MAX = 2
+/** How much of the screen a room takes as one comes into it. */
+const ROOM_SHARE = 0.7
 /** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
 const ZOOM_K = 13
 const ZOOM_REST_S = 0.18
@@ -72,6 +78,16 @@ const LOWEST_Y = 8
 const SUN_HIGH = 0.8
 const SUN_MORE_MAX = 1.15
 const LAMPS = 6
+/** The light in a room (rooms.ts): from over it, and from all round; its lamps', and what gives light of itself. */
+const ROOM_LIGHTS = {
+  bright: { sun: 2.1, sunColor: '#fff8ee', air: 1.9, airColor: '#f3f6fb', groundColor: '#a59c90', lamp: 8, glow: 1 },
+  warm: { sun: 1.5, sunColor: '#ffe2ba', air: 1.45, airColor: '#ffeeda', groundColor: '#9a8168', lamp: 12, glow: 1.2 },
+  dim: { sun: 0.42, sunColor: '#b7c4ee', air: 0.75, airColor: '#7f8db8', groundColor: '#3b3a4e', lamp: 7, glow: 1.6 },
+} as const
+const ROOM_LAMP_COLOR = '#ffd9a0'
+const LAMP_COLOR = '#ffab4f'
+const ROOM_LAMP_REACH = 7
+const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
 /** How the hand holds a thing as it hangs, and out along the arm at the end of a swing (rad); and how far down the arm the hand is. */
 const GRIP_REST = 1.25
 const GRIP_OUT = 2.55
@@ -147,7 +163,7 @@ export class Stage {
   private toSun = FROM_ABOVE.clone()
   private casts = { x: 0, z: 0 }
   private air = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
-  private lamps = Array.from({ length: LAMPS }, () => new T.PointLight('#ffab4f', 0, TUNED.lampReach, 1.6))
+  private lamps = Array.from({ length: LAMPS }, () => new T.PointLight(LAMP_COLOR, 0, TUNED.lampReach, 1.6))
   /** What the cars nearest light before them by night. */
   private beams = Array.from({ length: BEAMS }, () => new T.SpotLight('#ffe6b8', 0, BEAM_REACH, BEAM_RAD, 0.6, 1.1))
   private cars = new Set<CarModel>()
@@ -170,6 +186,7 @@ export class Stage {
   private isRevealReady = false
   private figure: { model: PersonModel; x: number; y: number; z: number; isGrounded: boolean } | null = null
   private flat = new T.MeshBasicMaterial()
+  private foot: Foot = { z: 0, y: 0, down: 0 }
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
   private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: T.Vector3[]; crowns: Crown[] }>()
@@ -177,6 +194,8 @@ export class Stage {
   /** Those the sky knows the height of. */
   private covered = new Set<number>()
   private inView: number[] = []
+  /** The room looked into, instead of the land. */
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][] } | null = null
   /** Those that would be, were the camera turned. */
   private round: number[] = []
   private frames = 0
@@ -393,7 +412,7 @@ export class Stage {
   }
   /** Whether all that is in the picture is drawn. */
   get isWhole() {
-    return this.inView.length > 0 && this.inView.every((c) => this.chunks.has(c) || this.outOf(c) > 0)
+    return !!this.room || this.inView.length > 0 && this.inView.every((c) => this.chunks.has(c) || this.outOf(c) > 0)
   }
   private put(c: number, model: ChunkModel) {
     this.drop(c)
@@ -412,6 +431,43 @@ export class Stage {
     for (const m of [was.land, was.things, was.leaves]) if (m) this.scene.remove(m), m.geometry.dispose()
     this.chunks.delete(c)
     this.covered.delete(c)
+  }
+
+  /** A room to be looked into; null: the land again, which is kept as it was drawn. */
+  setRoom(room: { plan: RoomPlan; slot: number } | null) {
+    if (this.room) this.scene.remove(this.room.group), this.room.group.traverse((o) => o instanceof T.Mesh && o.geometry.dispose())
+    this.room = null
+    this.sky.group.visible = this.water.visible = !room
+    for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
+    if (!room) return
+    const { inside, walls, lamps } = buildRoom(room.plan, room.slot)
+    const group = new T.Group()
+    const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
+    // (A wall not seen, being before what it is round, would leave its shadow behind.)
+    for (const { mesh } of outer) mesh.castShadow = false
+    group.add(this.mesh(inside.geometry()), ...outer.map((w) => w.mesh))
+    this.scene.add(group)
+    this.room = { light: room.plan.light, group, walls: outer, lamps }
+  }
+  private lightRoom({ light, walls, lamps }: NonNullable<Stage['room']>) {
+    for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * this.toCamera.x + WALL_WAYS[side][1] * this.toCamera.z > 0
+    const k = ROOM_LIGHTS[light]
+    this.toSun.copy(FROM_CEILING)
+    this.casts = { x: -FROM_CEILING.x / FROM_CEILING.y, z: -FROM_CEILING.z / FROM_CEILING.y }
+    this.sun.color.set(k.sunColor)
+    this.sun.intensity = k.sun
+    this.sun.shadow.intensity = 0.7
+    this.sun.shadow.radius = 1.5
+    this.air.color.set(k.airColor)
+    this.air.groundColor.set(k.groundColor)
+    this.air.intensity = k.air
+    this.glow.value = k.glow
+    this.night.value = 0
+    this.lamps.forEach((l, i) => {
+      l.intensity = lamps[i] ? k.lamp : 0
+      l.distance = ROOM_LAMP_REACH
+      if (lamps[i]) l.position.set(...lamps[i])
+    })
   }
 
   // ── What moves ──
@@ -435,6 +491,16 @@ export class Stage {
     g.add(g.userData.body, ...g.userData.legs, ...g.userData.arms)
     this.scene.add(g)
     return g
+  }
+  /** Someone in what they have on now. */
+  dress(p: PersonModel, id: string, worn: Worn) {
+    const { body, leg, arm } = personModels(id, worn)
+    const { userData: of } = p
+    const old = new Set([of.body.geometry, of.legs[0].geometry, of.arms[0].geometry])
+    of.body.geometry = body
+    for (const m of of.legs) m.geometry = leg
+    for (const m of of.arms) m.geometry = arm
+    for (const g of old) g.dispose()
   }
   /** What is in someone's hand; null: nothing. */
   hold(p: PersonModel, kind: GearKind | null) {
@@ -467,6 +533,20 @@ export class Stage {
     return at(0, isWide ? -0.75 : -0.3, isWide ? 0.7 : 0.35)
   }
 
+  /** Their arms holding a gun out, `k` from 0 to 1 after a shot: thrown up by it, level again, and let down. */
+  aim(p: PersonModel, k: number, isLong: boolean) {
+    const { arms, grip } = p.userData
+    const kick = Math.max(0, 1 - k / 0.25) * 0.28
+    const up = 1 - T.MathUtils.smoothstep(k, 0.75, 1)
+    const at = (rest: number, held: number) => T.MathUtils.lerp(rest, held, up)
+    arms[0].rotation.x = at(arms[0].rotation.x, -Math.PI / 2 - kick)
+    arms[0].rotation.z = at(0, 0.12)
+    arms[1].rotation.x = at(arms[1].rotation.x, -Math.PI / 2 - kick)
+    arms[1].rotation.z = at(0, isLong ? -0.5 : -0.3)
+    grip.rotation.x = at(GRIP_REST, Math.PI)
+    if (k >= 1) arms[0].rotation.z = arms[1].rotation.z = 0
+  }
+
   zombie(kind: ZombieKind, id: number): ZombieModel {
     const g = new T.Group() as ZombieModel
     const { body, leg, arm } = zombieParts(kind, id)
@@ -495,7 +575,7 @@ export class Stage {
   shamble(z: ZombieModel, o: { at: number; step: number; isAfter: number; blow: number; what: string; down: number; t: number }) {
     const { kind, lean, legs, arms, body } = z.userData
     const mix = T.MathUtils.lerp
-    const s = Math.sin(o.at) * Math.asin(Math.min(0.75, o.step / 2 / LEG_H))
+    const s = -Math.cos(o.at) * Math.asin(Math.min(0.6, o.step / 2 / LEG_H))
     // (Up as it winds up, down hard at its end.)
     const lift = o.blow ? (o.blow < 0.7 ? o.blow / 0.7 : 1 - (o.blow - 0.7) / 0.3) : 0
     const sway = Math.sin(o.t * 1.7) * 0.06
@@ -511,9 +591,8 @@ export class Stage {
       if (o.down) lean.rotation.y = o.down * 2.6
       return
     }
-    legs[0].rotation.x = s
     // (One leg drags.)
-    legs[1].rotation.x = -s * (kind === 'runner' ? 1 : 0.6)
+    this.walkLegs(legs, o.at, o.step / z.scale.y, 1 - o.down, kind === 'runner' ? 1 : 0.15)
     const isRunning = kind === 'runner' && o.isAfter > 0.5
     const reach = isRunning ? -0.9 : -1.35
     const swing = isRunning ? s * 1.1 : 0
@@ -545,12 +624,24 @@ export class Stage {
   stride(p: PersonModel, at: number, step: number, leap = 0) {
     // In the air (`leap`, 0 to 1): one leg forward, one back, the arms thrown up.
     const mix = (a: number, b: number) => a + (b - a) * leap
-    const s = Math.sin(at) * Math.asin(Math.min(0.8, step / 2 / LEG_H))
-    p.userData.legs[0].rotation.x = mix(s, -0.95)
-    p.userData.legs[1].rotation.x = mix(-s, 0.6)
-    p.userData.arms[0].rotation.x = mix(-s, -2.1)
-    p.userData.arms[1].rotation.x = mix(s, -1.5)
-    p.userData.body.position.y = Math.abs(Math.cos(at)) * 0.05 * step * (1 - leap)
+    const s = -Math.cos(at) * Math.asin(Math.min(0.6, step / 2 / LEG_H))
+    const { legs, arms, body } = p.userData
+    this.walkLegs(legs, at, step, 1 - leap, 1)
+    legs[0].rotation.x += -0.95 * leap
+    legs[1].rotation.x += 0.6 * leap
+    arms[0].rotation.x = mix(-s, -2.1)
+    arms[1].rotation.x = mix(s, -1.5)
+    body.position.y = (1 - Math.abs(Math.cos(at))) * 0.03 * step * (1 - leap)
+  }
+  /** Legs from the hips to where each foot is (gait.ts), `k` (0 to 1) of it; `lift`: how high the left foot goes, of the right's. */
+  private walkLegs(legs: T.Object3D[], at: number, step: number, k: number, lift: number) {
+    legs.forEach((leg, i) => {
+      footAt(at, i ? 1 : 0, step, this.foot, i ? lift : 1)
+      const [z, h] = [this.foot.z * k, LEG_H - this.foot.y * k]
+      leg.rotation.x = -Math.atan2(z, h)
+      // (A leg has no knee: it is as long as it need be.)
+      leg.scale.y = Math.hypot(z, h) / LEG_H
+    })
   }
   /** Red all over, or as they are. */
   redden(p: PersonModel | ZombieModel, isHurt: boolean) {
@@ -675,6 +766,12 @@ export class Stage {
     this.zoomTo = zoom
     this.zoomRestS = 0
   }
+  /** The zoom at which a room takes most of the screen, whichever way it is turned. */
+  zoomOf({ w, d, h }: RoomPlan) {
+    const across = Math.hypot(w, d)
+    const [wide, high] = [this.target.width / this.unitAt1, this.target.height / this.unitAt1]
+    return Math.min((wide * ROOM_SHARE) / across, (high * ROOM_SHARE) / (across * Math.sin(RAISED) + h * Math.cos(RAISED)))
+  }
   private approach(dt: number) {
     this.zoomRestS += dt
     if (this.zoomRestS > ZOOM_REST_S) this.zoomTo = Math.round(this.zoomTo * this.unitAt1) / this.unitAt1
@@ -775,13 +872,18 @@ export class Stage {
     if (isTurned) this.orient()
     this.soft.value += ((isTurned ? 1 : 0) - this.soft.value) * (1 - Math.exp(-dt * (isTurned ? SOFT_K : CRISP_K)))
     this.look.set(x, y, z)
-    this.turnSun(sun)
-    this.survey()
-    this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)
+    if (!this.room) {
+      this.turnSun(sun)
+      this.survey()
+      this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)
+    }
+    // (Nothing hides them in a room.)
+    const figure = this.room ? null : this.figure
     this.veil.uniforms.veilLeft.value = TUNED.veil
-    this.veil.move(dt, TUNED.veilSpeed, this.figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, this.figure ? this.groundAt(this.figure.x, this.figure.z) : 0)
-    this.light(day, sun.height)
-    this.lightCars(day)
+    this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, figure ? this.groundAt(figure.x, figure.z) : 0)
+    if (this.room) this.lightRoom(this.room)
+    else this.light(day, sun.height)
+    this.lightCars(this.room ? 1 : day)
     this.effects.move(dt)
     const half = { w: this.camera.right, h: this.camera.top }
     this.sky.move(dt, this.look, half, this.unit, day)
@@ -805,7 +907,7 @@ export class Stage {
     this.shine(at)
     this.leaves.move(dt, this.sky.now.wind, this.toSun, { right: this.right, up: this.up, unit: this.unit }, { sway: TUNED.leafSway, flutter: TUNED.leafFlutter, through: TUNED.leafThrough })
     const fog = this.post.uniforms
-    fog.fog.value = this.sky.now.fog
+    fog.fog.value = this.room ? 0 : this.sky.now.fog
     fog.eye.value.copy(this.camera.position)
     fog.across.value.copy(this.right).multiplyScalar(half.w)
     fog.up.value.copy(this.up).multiplyScalar(half.h)
