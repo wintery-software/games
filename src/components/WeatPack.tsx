@@ -103,7 +103,7 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
       </div>
       {slots(0, HAND_SLOTS)}
       {[1, 2].map((row) => (
-        <div key={row} className={cn(row > 1 && '-mt-2')}>
+        <div key={row} className={cn(row > 1 && '-mt-2 landscape-phone:mt-0')}>
           {slots(row * HAND_SLOTS, (row + 1) * HAND_SLOTS)}
         </div>
       ))}
@@ -126,7 +126,7 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
                 </GlassButton>
               </div>
             </div>
-            <dl className="grid grid-cols-3 gap-x-4 gap-y-2 text-[15px] sm:grid-cols-4 landscape-phone:grid-cols-6">
+            <dl className="grid grid-cols-3 gap-x-4 gap-y-2 text-[15px] sm:grid-cols-4 landscape-phone:grid-cols-7">
               {factsOf(stack, gear).map(([name, value]) => (
                 <div key={name} className="min-w-0">
                   <dt className="text-muted-foreground text-[12px] leading-4">{name}</dt>
@@ -151,7 +151,7 @@ function factsOf(stack: Stack, gear: Weapon | Food | Medicine): [string, string]
       ['耐久度', `${stack.left ?? gear.hits} / ${gear.hits}`],
       weight,
       ['击退', `${gear.push} m`],
-      ['命中上限', `${gear.most}`],
+      ['同时命中', `${gear.most} 个`],
     ]
   const gives = Object.entries(gear.gives ?? {}) as [EffectKind, number][]
   return [

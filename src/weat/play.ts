@@ -2,25 +2,27 @@
 // there), everyone and everything else brought smoothly to where the server says, and what a tap on the world does.
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
-import type { Cause, DevAsk, Drop, FromWorld, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
+import type { Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
 import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
+import { doorAt, doorsOf, type Door } from './doors'
 import { effectOf, isLame, restOf } from './effectKinds'
 import { gearOf, HAND_SLOTS, kgOf, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
 import { Fingers } from './fingers'
-import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isInside, placeOf, SIZE, unpackChunk } from './grid'
+import { CHUNK, chunkOf, CHUNK_CELLS, CHUNKS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isInside, placeOf, ROOMS_X, SIZE, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
 import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, isTree, treeOf, type Facing, type Shape } from './kinds'
 import { bareLand, LAND_URL, landFrom, type Land } from './land'
-import { LandMap, NORTH_UP } from './map'
+import { LandMap, NORTH_TURN } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
+import { entryOf, fixtureNear, FLOOR_Y, isLeaving, originOf, roomChunk, slotAt, type Fixture, type RoomPlan } from './rooms'
+import { PLACES, placeOfId, planOf } from './rooms/all'
 import { wayIn } from './spot'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { tonesOf } from './model'
-import { addStamina, canRun, rested, spend, type Stamina } from './stamina'
+import { canRun, rested, spend, strain, type Stamina } from './stamina'
 import { CHEST_H, floorAt, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
-import { FIRST_WAY } from './turning'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { weatTuning } from './tuning'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
@@ -30,7 +32,7 @@ import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
 /** What the controls show. */
-export type Shown = { /** Never here before. */ isNew: boolean; own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null }
+export type Shown = { /** Never here before. */ isNew: boolean; own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; /** The thing in the room they may use now. */ near: Fixture | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown> }
 export type Hearing = {
   shown: (s: Partial<Shown>) => void
   opened: (o: Opened) => void
@@ -93,6 +95,12 @@ const DROP_NAME_R = 5
 /** The page's own count of stamina, off by more than this, is set to the server's at once. */
 const STAMINA_OFF = 6
 const FALLEN_S = 1.1
+/** At a door that has not let them through, it is asked again after so long (ms). */
+const KNOCK_EVERY_MS = 1500
+/** How high the name of a thing in a room is over the floor (m). */
+const LABEL_H = 1.9
+/** Neither day birds nor owls are heard in a room: the light between day and night (hear.ts). */
+const INDOOR_DAY = 0.45
 /** The blow is heard just after the blast that dealt it (ms). */
 const HURT_LATE_MS = 90
 /** After a finger's tap, how long the cell it did something to stays framed (ms): the finger was over it. */
@@ -164,6 +172,15 @@ export class Play {
   private mapAskedAt = 0
   /** The squares that are not as the land began: null until what they are now has come. When each was asked for (ms), and those to ask for. */
   private changed = new Map<number, Uint8Array | null>()
+  /** The ways into the buildings with a room, and the room the player is in. */
+  private doors: Door[] = []
+  private room: (NonNullable<Inside['room']> & { plan: RoomPlan }) | null = null
+  private near: Fixture | null = null
+  private nearLabel: HTMLElement | null = null
+  private wayOut: HTMLElement | null = null
+  /** The door they are at, and when it was last asked to let them through (ms): not again and again while they stand in it. */
+  private door: Door | null = null
+  private knockedAt = -Infinity
   private askedAt = new Map<number, number>()
   private wanted = new Set<number>()
   private ears: Ears
@@ -312,7 +329,9 @@ export class Play {
     this.changed = new Map(m.changed.map((c) => [c, null]))
     this.askedAt.clear()
     this.wanted.clear()
+    this.doors = doorsOf(land, PLACES)
     this.grid = new Grid((c) => {
+      if (c >= CHUNKS * CHUNKS) return this.roomSquare(c)
       if (!this.changed.has(c)) return land.chunk(c)
       const packed = this.changed.get(c)
       if (packed) return unpackChunk(packed)
@@ -320,6 +339,7 @@ export class Play {
       return null
     })
     this.stage.setGrid(this.grid, land)
+    this.goIn(m.inside)
     this.map.touchAll(m.you.x, m.you.z)
     this.time = m.time
     this.aheadMs = m.now - Date.now()
@@ -370,10 +390,10 @@ export class Play {
     } else if (m.t === 'stamina') {
       const { left, isTired } = m
       const isOff = Math.abs(left - this.stamina.left) > STAMINA_OFF || isTired !== this.stamina.isTired
-      this.stamina = { left: isOff ? left : (left + this.stamina.left) / 2, isTired }
+      this.stamina = { ...this.stamina, left: isOff ? left : (left + this.stamina.left) / 2, isTired }
       this.hears.stamina(this.stamina)
     } else if (m.t === 'got') {
-      this.gain(m.coins ? `+${m.coins}` : `${gearOf(m.kind!).name}${m.n! > 1 ? ` ×${m.n}` : ''}`, m.coins ? COINS : GOT, m.x, m.y + 1.3, m.z)
+      this.gain(m.coins ? `+${m.coins}` : `${gearOf(m.kind!).name}${m.n! > 1 ? ` ×${m.n}` : ''}`, m.coins ? COINS : GOT, m.x, m.y + (m.coins ? 2.3 : 1.3), m.z)
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
     } else if (m.t === 'back') {
       if (this.me) {
@@ -381,7 +401,13 @@ export class Play {
         Object.assign(this.me, { x: m.x, y: m.y, z: m.z, vy: 0 })
       }
       this.errand = null
-    } else if (m.t === 'code') this.hears.opened(m)
+    } else if (m.t === 'room') {
+      this.goIn(m.room)
+      this.hears.moved()
+      if (this.me) Object.assign(this.me, { x: m.x, y: m.y, z: m.z, facing: m.facing, vy: 0 })
+      this.errand = null
+    } else if (m.t === 'shows') this.shows = { ...this.shows, [m.fixture]: m.what }, this.hears.shown({ shows: this.shows })
+    else if (m.t === 'code') this.hears.opened(m)
     else if (m.t === 'fell') this.fallen = { s: 0, isTold: false, ...this.fallen, cause: m.cause, life: m.life }
     else if (m.t === 'no') this.hears.said(m.text)
     else if (m.t === 'error') this.hears.said('已在其他页面进入')
@@ -489,6 +515,73 @@ export class Play {
       else if (!n.isHere && s) this.stage.remove(s.model), this.sheep.delete(n.id), this.sound('sheep', n.x, n.y, n.z)
     }
   }
+
+  // ── The rooms behind the doors ──
+
+  private shows: Record<string, unknown> = {}
+  /** In a room, or out on the land again (null). */
+  private goIn(inside: Inside['room']) {
+    const plan = inside && planOf(inside.place)
+    this.room = inside && plan ? { ...inside, plan } : null
+    this.grid.free((c) => c >= CHUNKS * CHUNKS)
+    this.stage.setRoom(this.room)
+    this.door = null
+    this.knockedAt = -Infinity
+    this.shows = {}
+    this.wayOut?.remove()
+    this.wayOut = this.room && this.word(NAME, '出口')
+    this.setNear(null)
+    this.hears.shown({ claims: null, shows: this.shows })
+  }
+  private roomSquare(c: number) {
+    const [x, z] = cornerOf(c)
+    return this.room && x >= ROOMS_X && slotAt(x, z) === this.room.slot ? roomChunk(this.room.plan, this.room.slot, c) : null
+  }
+  private setNear(near: Fixture | null) {
+    if (this.near === near) return
+    this.near = near
+    this.nearLabel?.remove()
+    this.nearLabel = near?.name ? this.word(NAME, near.name) : null
+    this.hears.shown({ near })
+  }
+  /** At a door, in it; at the way out, out of it; and what in the room is at hand. */
+  private turnDoors(now: number) {
+    const me = this.me!
+    const knock = (what: 'enter' | 'leave') => {
+      if (now - this.knockedAt < KNOCK_EVERY_MS) return
+      this.knockedAt = now
+      this.sendMe()
+      this.link.send({ t: what })
+    }
+    if (this.room) {
+      const { plan, slot } = this.room
+      if (isLeaving(plan, slot, me)) knock('leave')
+      this.setNear(fixtureNear(plan, slot, me))
+      const o = originOf(slot)
+      if (this.near && this.nearLabel) this.setWord(this.nearLabel, o.x + this.near.x + this.near.w / 2, FLOOR_Y + LABEL_H, o.z + this.near.z + this.near.d / 2)
+      const { x, z, facing } = entryOf(plan, slot)
+      if (this.wayOut) this.setWord(this.wayOut, x - Math.sin(facing) * 1.2, FLOOR_Y + 0.5, z - Math.cos(facing) * 1.2)
+      return
+    }
+    const door = doorAt(this.doors, me)
+    const place = door && placeOfId(door.place)!
+    const isUnclaimed = !!place && planOf(place.id).isPrivate && !this.own.flat
+    if (door && !isUnclaimed) knock('enter')
+    if (door?.place === this.door?.place) return
+    this.door = door
+    this.hears.shown({ claims: isUnclaimed ? place.name : null })
+  }
+  /** The flats they are at are their home from now on. */
+  claim() {
+    this.sendMe()
+    this.link.send({ t: 'claim' })
+  }
+  /** Asks something of a thing in the room (roomActs.ts). */
+  askThing(fixture: string, ask?: Record<string, unknown>) {
+    this.sendMe()
+    this.link.send({ t: 'act', fixture, ask })
+  }
+
   /** Up again: the controls are the player's once more. */
   private getUp() {
     if (this.fallen) this.hears.fell(null), this.hears.stamina((this.stamina = rested()))
@@ -730,7 +823,7 @@ export class Play {
   }
   /** Turns the camera until the earth's north is straight up. */
   faceNorth() {
-    this.stage.turning.face(NORTH_UP - FIRST_WAY)
+    this.stage.turning.face(NORTH_TURN)
   }
   /** Moves the camera to look elsewhere: the ground goes along with a drag so far (px). */
   private moveCamera(x: number, y: number) {
@@ -934,7 +1027,7 @@ export class Play {
     this.facedUntil = now + FACE_MS
     this.sendMe()
     this.link.send({ t: 'swing', facing: +facing.toFixed(3) })
-    if (!this.being.isTireless) addStamina(this.stamina, -swingCost(w)), this.hears.stamina(this.stamina)
+    if (!this.being.isTireless) strain(this.stamina, swingCost(w)), this.hears.stamina(this.stamina)
     this.mySwing = this.swept(me, this.inHand, facing)
   }
   /** The way to strike: at the zombie the pointer is on or by, or over the ground it is on; or, with no point, at the nearest in reach. */
@@ -1161,6 +1254,8 @@ export class Play {
       this.stage.show(isFallen ? null : { model: me.model, x: me.x, y: me.y, z: me.z, isGrounded: me.isGrounded })
     }
 
+    if (!isStill) this.turnDoors(now)
+
     // Everyone and everything else.
     const near = 1 - Math.exp(-dt * 12)
     for (const p of this.players.values()) {
@@ -1244,7 +1339,7 @@ export class Play {
     const { rain, snow, storm, wind } = this.stage.sky.now
     const day = dayAt(this.now)
     const machines = [...this.tablets.values()].flatMap((t) => t.machine ?? [])
-    this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), { day, rain, snow, storm, white, windV: wind.length() })
+    this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), this.room ? { day: INDOOR_DAY, rain: 0, snow: 0, storm: 0, white: 0, windV: 0 } : { day, rain, snow, storm, white, windV: wind.length() })
 
     // The camera follows them, evenly.
     const eye = 1 - Math.exp(-dt * weatTuning.values.follow)
@@ -1273,7 +1368,8 @@ export class Play {
 
   /** Where the player is, the way they face, and how far the camera is turned; null before the world is there. */
   where() {
-    return this.me && { x: this.me.x, z: this.me.z, facing: this.me.facing, turn: this.stage.turning.at }
+    const at = this.room?.out ?? this.me
+    return this.me && { x: at!.x, z: at!.z, facing: this.me.facing, turn: this.stage.turning.at }
   }
   /** A square as it is, as far as is known here; as the land began, while what it is now has not come. */
   private cellsKnown = (c: number): Uint16Array => {
@@ -1416,7 +1512,7 @@ export class Play {
 
 /** The land as it is played on. */
 const landed = () => fetch(LAND_URL).then(landFrom).then((land) => (RULES.isBuildable ? land : bareLand(land)))
-export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {} }
+export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, flat: null }
 
 /** How `id` fell, after their name; `me`: the player at this page. */
 export function causeText({ what, by, kind, effect }: Cause, id: string, me?: string) {

@@ -97,7 +97,7 @@ export type FromWorld =
   /** The player is in a room now, or, null, out on the land again; and where. */
   | ({ t: 'room'; x: number; y: number; z: number; facing: number } & Inside)
   /** What the thing they use in a room has to show (`act`), for its panel. */
-  | { t: 'shows'; does: string; what: unknown }
+  | { t: 'shows'; fixture: string; what: unknown }
   /** A code stone's code, opened; and again after it is run (`isRun`), with what went wrong. */
   | { t: 'code'; id: string; code: string; owner: string; isOn: boolean; error: string | null; log: string[]; isRun: boolean }
   | { t: 'no'; text: string }

@@ -174,7 +174,7 @@ export class Indoors {
       ownNew: () => host.ownNew(p),
       tellStamina: () => host.tellStamina(p),
       no: (text) => host.no(p, text),
-      say: (msg) => host.say(p, msg),
+      show: (what) => host.say(p, { t: 'shows', fixture: fixture.id, what }),
       state,
       stateNew: () => host.keep(place.id),
     })
