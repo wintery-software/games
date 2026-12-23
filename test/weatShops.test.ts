@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 import { DISHES } from '@/weat/dishes'
 import { doorsOf, outOf } from '@/weat/doors'
 import type { Player } from '@/weat/game'
-import { GEAR_KINDS, isGear, newStack, PACK_SLOTS, stackOf } from '@/weat/gear'
+import { GEAR_KINDS, HAND_SLOTS, isGear, newStack, PACK_SLOTS, stackOf } from '@/weat/gear'
 import { Grid } from '@/weat/grid'
 import { bareLand, LAND_URL, readLand } from '@/weat/land'
 import type { ActHost } from '@/weat/roomActs'
@@ -103,7 +103,7 @@ describe('buying', () => {
     const { p, buy } = at(guns, now)
     p.coins = priceAt('guns', 'pistolRounds')
     buy('pistolRounds', 1)
-    expect([p.coins, p.pack[0]?.n]).toEqual([0, boxOf('pistolRounds')])
+    expect([p.coins, p.pack[HAND_SLOTS]?.n]).toEqual([0, boxOf('pistolRounds')])
   })
   test('hears nothing that is not a purchase', () => {
     const { p, buy, state } = at(SHOPS[1])
