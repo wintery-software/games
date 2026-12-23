@@ -119,8 +119,10 @@ const SLOWS_S = 0.3
 const WAKES_S = 0.25
 
 /** `out`: where the world's sounds go, through `dull`; `clear`: where one goes that is no part of it. */
-let chain: { c: AudioContext; out: AudioNode; clear: AudioNode; dull: BiquadFilterNode; far: GainNode; loops: Map<keyof Around, GainNode | null> } | null = null
+let chain: { c: AudioContext; out: AudioNode; clear: AudioNode; loud: GainNode; dull: BiquadFilterNode; far: GainNode; loops: Map<keyof Around, GainNode | null> } | null = null
 let isSlow = false
+/** How loud all of it is, 0 to 1, as the player has it. */
+let volume = 1
 /** The world's, playing now, and how fast each is played. */
 const playing = new Map<AudioBufferSourceNode, number>()
 /** What is decoded belongs to no context, and is kept. */
@@ -156,7 +158,9 @@ function chainOf(c: AudioContext) {
   soft.type = 'lowpass'
   soft.frequency.value = SOFT_HZ
   const even = c.createDynamicsCompressor()
-  soft.connect(even).connect(c.destination)
+  const loud = c.createGain()
+  loud.gain.value = volume
+  soft.connect(even).connect(loud).connect(c.destination)
   const dull = c.createBiquadFilter()
   dull.type = 'lowpass'
   dull.frequency.value = isSlow ? SLOW_HZ : SOFT_HZ * 2
@@ -164,13 +168,18 @@ function chainOf(c: AudioContext) {
   far.gain.value = isSlow ? SLOW_GAIN : 1
   dull.connect(far).connect(soft)
   playing.clear()
-  return (chain = { c, out: dull, clear: soft, dull, far, loops: new Map() })
+  return (chain = { c, out: dull, clear: soft, loud, dull, far, loops: new Map() })
 }
 /** One of the world's begins, so fast; slower while the world is slow. */
 function begin(source: AudioBufferSourceNode, rate: number) {
   source.playbackRate.value = rate * (isSlow ? SLOW_RATE : 1)
   playing.set(source, rate)
   source.addEventListener('ended', () => playing.delete(source))
+}
+/** How loud the player has it, 0 to 100: evenly to the ear, which hears half of what is there as nearly all of it. */
+export function setVolume(percent: number) {
+  volume = (percent / 100) ** 2
+  if (chain && chain.c.state !== 'closed') chain.loud.gain.setTargetAtTime(volume, chain.c.currentTime, 0.03)
 }
 /** The world slows about the player, and all of its sounds with it, those that play too; or is as it was. */
 export function slowSounds(is: boolean) {

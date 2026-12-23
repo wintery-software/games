@@ -56,7 +56,7 @@ import { causeText, type Fallen, NOTHING, type Opened, Play, type Shown } from '
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot } from '@/weat/spot'
-import { loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
+import { loadSounds, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, FIGURE, GROUND, LABEL, MARK, NOTE, PANEL_SMALL } from '@/weat/style'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
@@ -119,6 +119,8 @@ function Game() {
   const sideways = useLandscapePhone()
   const isNarrow = useNarrow() && !sideways
   const [settings] = useSettings()
+  const volume = settings.effects ? settings.effectsVolume : 0
+  useEffect(() => setVolume(volume), [volume])
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const words = useRef<HTMLDivElement>(null)

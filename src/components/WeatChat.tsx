@@ -23,7 +23,7 @@ const KEPT_LINES = 100
 const RECENT_MS = 60_000
 const SHOWN_MS = 10_000
 const CHANNEL_KEY = 'games:weat-chat-channel'
-const COLOURS: Record<Channel, string> = { team: 'text-sky-300', near: 'text-emerald-300', city: 'text-amber-300' }
+export const CHANNEL_COLOURS: Record<Channel, string> = { team: 'text-sky-300', near: 'text-emerald-300', city: 'text-amber-300' }
 const PANE = `${CONTROL} ${GROUND} text-[13px] leading-5`
 
 let keys = 0
@@ -152,7 +152,7 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, isTou
             <div className="flex items-center gap-2">
               <GlassButtonGroup aria-label="频道" className="grid min-w-36 flex-1 grid-cols-3">
                 {CHANNELS.map((c) => (
-                  <GlassButtonGroupItem key={c} tabIndex={-1} aria-pressed={c === channel} disabled={!open.includes(c)} className={cn('w-full', c === channel ? CHOSEN : COLOURS[c])} onClick={() => choose(c)}>
+                  <GlassButtonGroupItem key={c} tabIndex={-1} aria-pressed={c === channel} disabled={!open.includes(c)} className={cn('w-full', c === channel ? CHOSEN : CHANNEL_COLOURS[c])} onClick={() => choose(c)}>
                     {CHANNEL_NAMES[c]}
                   </GlassButtonGroupItem>
                 ))}
@@ -189,7 +189,7 @@ function Lines({ lines, className }: { lines: Line[]; className: string }) {
       <ol role="log" className="flex flex-col">
         {lines.map((l) => (
           <li key={l.key} className="[overflow-wrap:anywhere]">
-            <span className={COLOURS[l.channel]}>
+            <span className={CHANNEL_COLOURS[l.channel]}>
               [{CHANNEL_NAMES[l.channel]}] {l.name}
             </span>
             {l.id === null ? ' ' : '：'}
