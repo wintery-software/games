@@ -124,19 +124,6 @@ export async function createPasskey(name?: string): Promise<Failure | 'ok'> {
   }
 }
 
-/** Back from Google with no account yet: a new one by this name. */
-export async function createWithGoogle(name: string): Promise<Failure | 'ok'> {
-  try {
-    const res = await post('/api/auth/google/new', { name })
-    if (res.status === 400) return 'name'
-    if (!res.ok) return 'failed'
-    set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
-    return 'ok'
-  } catch {
-    return 'failed'
-  }
-}
-
 /** On a local server: the account by this username, or a new one (worker/auth.ts). */
 export async function signInAsDev(username: string): Promise<Failure | 'ok'> {
   try {
@@ -160,9 +147,12 @@ export async function signOut() {
   set({ user: null, google: state?.google ?? false })
 }
 
-/** The account's username changed: 'ok', or why not ('bad': it will not do; 'taken': another account has it; 'soon': changed less than 30 days ago). */
-export async function rename(username: string): Promise<'ok' | 'bad' | 'taken' | 'soon'> {
-  const res = await post('/api/me/username', { username }).catch(() => null)
+/**
+ * The account's name or username changed: 'ok', or why not ('bad': it will not do; 'taken': another account has that
+ * username; 'soon': the username was changed less than 30 days ago).
+ */
+export async function rename(field: 'name' | 'username', value: string): Promise<'ok' | 'bad' | 'taken' | 'soon'> {
+  const res = await post(`/api/me/${field}`, { [field]: value }).catch(() => null)
   if (!res?.ok) return res?.status === 409 ? 'taken' : res?.status === 429 ? 'soon' : 'bad'
   set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
   return 'ok'
