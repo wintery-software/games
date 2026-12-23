@@ -13,7 +13,7 @@ const SHEET = `weat/${sheet.files.clips}`
 const BIRD_SHEET = `weat/${sheet.files.birds}`
 export const CUTS: Record<string, number[][]> = { ...sheet.clips, ...sheet.birds }
 
-/** How a sound is played: how loud close by, how far off it is heard (units), how fast, and of which recordings: its own by name in the sheet, another's there (`of`), or a file; `isPickup`: of these only so many are heard at once (`PICKUPS`). (`sheet`: when it is not the one all are in; `isClear`: heard as it is while all else is slow and dull.) */
+/** How a sound is played: how loud close by, how far off it is heard (units), how fast, and of which recordings: its own by name in the sheet, another's there (`of`), or a file; `isPickup`: each is heard, however many at once (`PICKUPS`). (`sheet`: when it is not the one all are in; `isClear`: heard as it is while all else is slow and dull.) */
 type Way = { gain: number; heard: number; rate?: number; of?: string; file?: string; sheet?: string; isPickup?: boolean; isClear?: boolean }
 const STUFFS: Stuff[] = ['plant', 'earth', 'sand', 'stone', 'wood', 'metal', 'glass']
 /** A step, walking: only just heard (the user's wish, 2026-12-22), and on all ground about as loud to the ear (which hears a dull thud less than a crunch). */
@@ -89,8 +89,8 @@ const HEARD_MIN = 0.02
 
 /** The least time between two of the same (ms): a wall dug fast is not a hundred at once. */
 const APART_MS = 70
-/** Of a heap picked up at once only the first few are heard, one after another: how many, how far apart, and after how long a pause the next is a new one (ms). */
-const PICKUPS = { most: 2, apartMs: 200, pauseMs: 400 }
+/** Each thing picked up is heard. Those of a heap picked up at once come one just after another: how far apart (ms), nearer once so many (ms) are still to come, so that a heap does not go on; and how loud, while the one before still sounds (ms), so that many are no louder than one. */
+const PICKUPS = { apartMs: 60, nearMs: 35, longMs: 450, soundMs: 110, gain: 0.7 }
 /** Above this it is softened (Hz): no sharp highs. */
 const SOFT_HZ = 4500
 
@@ -99,15 +99,14 @@ let chain: { c: AudioContext; out: AudioNode; loops: Map<keyof Around, GainNode 
 const buffers = new Map<string, AudioBuffer>()
 const asked = new Map<string, Promise<AudioBuffer | null>>()
 const played = new Map<Sound, { at: number; cut: number }>()
-const heap = { heard: 0, heardAt: -Infinity, askedAt: -Infinity }
-/** Whether one more thing picked up now is heard. */
-export function isPickupHeard(now: number) {
-  if (now - heap.askedAt > PICKUPS.pauseMs) heap.heard = 0
-  heap.askedAt = now
-  if (heap.heard >= PICKUPS.most || now - heap.heardAt < PICKUPS.apartMs) return false
-  heap.heard++
-  heap.heardAt = now
-  return true
+/** When the last thing picked up is heard (ms). */
+let pickupAt = -Infinity
+/** For a thing picked up now: how long until it is heard (ms), and how loud (0 to 1). */
+export function pickupIn(now: number) {
+  const at = Math.max(now, pickupAt + (pickupAt - now > PICKUPS.longMs ? PICKUPS.nearMs : PICKUPS.apartMs))
+  const k = at - pickupAt < PICKUPS.soundMs ? PICKUPS.gain : 1
+  pickupAt = at
+  return { lateMs: at - now, k }
 }
 
 function fetched(c: AudioContext, file: string) {
@@ -147,8 +146,8 @@ export function playSound(name: Sound, far: number, k = 1) {
   const buffer = buffers.get(fileOf(way))
   const now = performance.now()
   const last = played.get(name)
-  if (!buffer || (last && now - last.at < APART_MS)) return
-  if (way.isPickup && !isPickupHeard(now)) return
+  if (!buffer || (!way.isPickup && last && now - last.at < APART_MS)) return
+  const { lateMs, k: many } = way.isPickup ? pickupIn(now) : { lateMs: 0, k: 1 }
   // Any of its recordings but the last one played.
   const cuts = way.file ? null : CUTS[way.of ?? name]
   let cut = 0
@@ -158,10 +157,11 @@ export function playSound(name: Sound, far: number, k = 1) {
   source.buffer = buffer
   source.playbackRate.value = (way.rate ?? 1) * (0.94 + Math.random() * 0.12)
   const gain = c.createGain()
-  gain.gain.value = way.gain * k * (1 - far / way.heard) ** 1.6
+  gain.gain.value = way.gain * k * many * (1 - far / way.heard) ** 1.6
   source.connect(gain).connect(chainOf(c).out)
-  if (cuts) source.start(0, cuts[cut][0], cuts[cut][1] + 0.05)
-  else source.start()
+  const at = c.currentTime + lateMs / 1000
+  if (cuts) source.start(at, cuts[cut][0], cuts[cut][1] + 0.05)
+  else source.start(at)
 }
 
 /** What goes on round the player now. A recording is fetched the first time it is heard. */
