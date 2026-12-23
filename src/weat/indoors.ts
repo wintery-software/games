@@ -20,6 +20,8 @@ export type KeptIn = { place: string; x: number; y: number; z: number }
 const SLACK = 1
 /** Come in or out, one is let be for so long (s). */
 const COME_SPARED_S = 3
+/** Down from a home one rides the lift (ride.ts), until the page says they are out of it, or for so long at the most (s). */
+const RIDE_MOST_S = 12
 /** A room has all its zombies again so long after it last had (s), once no one is in it; and none is so near its door (cells). */
 const HAUNT_AGAIN_S = 1200
 const HAUNT_FAR = 5
@@ -124,6 +126,12 @@ export class Indoors {
     const { place, slot, out } = p.inside
     if (!isLeaving(planOf(place), slot, p, SLACK)) return
     this.host.place(p, out, null)
+    p.sparedUntil = this.host.time() + COME_SPARED_S
+    if (planOf(place).isPrivate) p.rideUntil = this.host.time() + RIDE_MOST_S
+  }
+  /** Out of the lift, and let be a while. */
+  alight(p: Here) {
+    p.rideUntil = 0
     p.sparedUntil = this.host.time() + COME_SPARED_S
   }
   /** They are in it no more, however they went. */

@@ -24,11 +24,13 @@ import { gearModel, isLong } from './gearModel'
 import type { Item } from './hotbar'
 import { cellOf, kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
+import { Lift, type Boarding } from './liftModel'
 import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, idHash, legModel, itemModel, sheepModel } from './model'
 import { holdOf, Motion, type Going } from './motion'
 import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
 import { personGeometry } from './personModel'
+import type { Ride } from './ride'
 import { buildRoom, WALL_WAYS } from './roomModel'
 import type { RoomPlan, Side } from './rooms'
 import type { Scar } from './scar'
@@ -56,6 +58,8 @@ const SHADOW_STEP = 8
 const SHADOW_R_MAX = 112
 /** How long the drawing of squares may take of a frame (ms): while the picture is covered; of those in it; and of those only a turn of the camera, or a walk, would bring into it. */
 const COVERED_BUILD_MS = 26
+/** While a lift is ridden: it goes evenly. */
+const RIDING_BUILD_MS = 7
 const BUILD_MS = 5
 const ROUND_BUILD_MS = 2.5
 /** Squares this far out of the picture (units) are drawn ahead; so far out of it whichever way the camera is turned, while no others wait; and those farther than that are let go. */
@@ -159,6 +163,11 @@ export class Stage {
   private gl: T.WebGLRenderer
   private camera = new T.OrthographicCamera(-1, 1, 1, -1, NEAR, FAR)
   private target: T.WebGLRenderTarget
+  /** The lift they ride (ride.ts), null: none; its scene, and its picture. `isWarming`: the world is drawn all the same, under it, so that nothing of it is drawn for the first time as it is seen. */
+  private ride: Ride | null = null
+  private lift = new Lift(NEAR, FAR)
+  private liftTarget: T.WebGLRenderTarget
+  isWarming = false
   private post: T.ShaderMaterial
   private quad = new T.Scene()
   private quadCamera = new T.OrthographicCamera()
@@ -254,6 +263,8 @@ export class Stage {
     this.gl = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
     this.gl.setPixelRatio(1)
     this.gl.info.autoReset = false
+    // (The lift's landings, seen through its doors alone.)
+    this.gl.localClippingEnabled = true
     this.gl.shadowMap.enabled = true
     this.gl.shadowMap.type = T.PCFShadowMap
     const tiles = makeTiles()
@@ -288,10 +299,11 @@ export class Stage {
     this.target = target(T.HalfFloatType)
     this.veilTarget = target(T.HalfFloatType)
     this.figureTarget = target(T.UnsignedByteType)
+    this.liftTarget = target(T.HalfFloatType)
     // (All of them: with others, the land would take shaders of its own there.)
     for (const l of [this.sun, this.air, ...this.lamps, ...this.beams, ...this.effects.lights]) l.layers.enable(VEIL_LAYER)
     this.sky.group.traverse((o) => o instanceof T.Light && o.layers.enable(VEIL_LAYER))
-    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, figure: { value: this.figureTarget.texture }, outline: { value: 0 }, drain: { value: 0 }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false })
+    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, share: { value: 1 }, figure: { value: this.figureTarget.texture }, outline: { value: 0 }, drain: { value: 0 }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false, transparent: true })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
     this.untune = weatTuning.on((k) => {
       if (k === 'unitPx' || k === 'phoneUnitPx') this.fit()
@@ -421,7 +433,7 @@ export class Stage {
     // (Changed since it was begun: begun again.)
     if (this.drawing && this.stale.has(this.drawing.c)) this.drawing = null
     let isRound = !this.inView.some((c) => c === this.drawing?.c || this.isWanting(c))
-    while (performance.now() - from < (this.isCovered ? COVERED_BUILD_MS : isRound ? ROUND_BUILD_MS : BUILD_MS)) {
+    while (performance.now() - from < (this.ride ? RIDING_BUILD_MS : this.isCovered ? COVERED_BUILD_MS : isRound ? ROUND_BUILD_MS : BUILD_MS)) {
       if (!this.drawing) {
         let c = this.inView.find(this.isWanting)
         isRound = c === undefined
@@ -935,11 +947,61 @@ export class Stage {
     this.gl.info.reset()
     // (By night nothing asks where the shadows are; but the map is there from the start.)
     this.gl.shadowMap.autoUpdate = this.sun.shadow.intensity > 0 || !this.sun.shadow.map
-    this.gl.setRenderTarget(this.target)
-    this.gl.render(this.scene, this.camera)
-    this.reveal()
+    // (Come to the lift, the world's picture stays as it was: by now they are elsewhere in it.)
+    const { ride } = this
+    if (!ride || ride.isOut || this.isWarming) {
+      this.gl.setRenderTarget(this.target)
+      this.gl.render(this.scene, this.camera)
+      this.reveal()
+    }
     this.gl.setRenderTarget(null)
+    if (!ride || ride.share < 1) this.gl.render(this.quad, this.quadCamera)
+    if (ride) this.drawLift(ride)
+  }
+
+  // ── The lift ──
+
+  /** Someone gets into the lift, as they are; from then on it is what is seen, as far as the ride says. */
+  board(ride: Ride, { id, worn, held }: Boarding) {
+    this.alight()
+    const p = this.person(id)
+    this.dress(p, id, worn)
+    this.hold(p, held)
+    this.lift.take(p)
+    this.liftTarget.setSize(this.target.width, this.target.height)
+    this.ride = ride
+  }
+  /** The ride is over. */
+  alight() {
+    const p = this.lift.empty()
+    if (p) this.lift.scene.remove(p), this.remove(p)
+    this.ride = null
+    this.isWarming = false
+    this.liftTarget.setSize(2, 2)
+  }
+  private drawLift(ride: Ride) {
+    const { width, height } = this.target
+    if (this.liftTarget.width !== width || this.liftTarget.height !== height) this.liftTarget.setSize(width, height)
+    this.lift.set(ride, width, height)
+    const { t, z, isLaid, outline, fog, drain, share } = this.post.uniforms
+    const was = [t, z, isLaid, outline, fog, drain, share].map((u) => [u, u.value] as const)
+    Object.assign(t, { value: this.liftTarget.texture })
+    Object.assign(z, { value: this.liftTarget.depthTexture })
+    for (const u of [isLaid, outline, fog, drain]) u.value = 0
+    share.value = ride.share
+    this.gl.shadowMap.autoUpdate = true
+    this.gl.setRenderTarget(this.liftTarget)
+    this.gl.render(this.lift.scene, this.lift.camera)
+    this.gl.setRenderTarget(null)
+    this.gl.autoClear = false
     this.gl.render(this.quad, this.quadCamera)
+    this.gl.autoClear = true
+    for (const [u, value] of was) u.value = value
+  }
+  /** Who rides, as they go now. */
+  moveRider({ person: { z: _z, v, facing, stride, step } }: Ride, dt: number) {
+    const p = this.lift.person
+    if (p) this.move(p, { facing, vx: 0, vz: v, vy: 0, stride, step, leap: 0 }, dt)
   }
 
   // ── Before it is seen ──
@@ -961,7 +1023,20 @@ export class Stage {
     this.gl.setRenderTarget(this.target)
     const world = this.gl.compileAsync(this.scene, this.camera)
     this.gl.setRenderTarget(null)
-    await Promise.all([world, this.gl.compileAsync(this.quad, this.quadCamera)])
+    this.gl.setRenderTarget(this.liftTarget)
+    const lift = this.compileLift()
+    this.gl.setRenderTarget(null)
+    await Promise.all([world, lift, this.gl.compileAsync(this.quad, this.quadCamera)])
+  }
+  /** (With someone in it.) */
+  private async compileLift() {
+    const p = this.person('')
+    this.lift.take(p)
+    const made = this.gl.compileAsync(this.lift.scene, this.lift.camera)
+    this.lift.empty()
+    this.lift.scene.remove(p)
+    this.remove(p)
+    await made
   }
   /** How much of what `compile` asked for is made (0 to 1). */
   get compiled() {
@@ -1176,6 +1251,8 @@ export class Stage {
     this.veil.caps.geometry.dispose()
     this.veil.caps.material.dispose()
     this.leaves.end()
+    this.lift.end()
+    this.liftTarget.dispose()
     this.landMaterial.map?.dispose()
     this.landMaterial.normalMap?.dispose()
     this.water.material.normalMap?.dispose()
@@ -1203,7 +1280,7 @@ function waves() {
 /** Among leaves a line is drawn only where they stand so far before what is behind them (units): round a bough, not round each leaf. */
 const LEAF_LINE = 2.4
 /** The small picture, finished: what hides the player laid over it, and their outline; fog, thickest low on the land and drifting with the wind; for one who has fallen, the colours gone (`drain`) and the edges dark; an ink line where a thing stands well in front of what is behind it (not where the ground only falls away, or by a kerb's height), and few colours, quiet ones, dithered between. */
-const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure;uniform vec2 px,drift;uniform float fog,isLaid,outline,drain;uniform vec3 fogColor,eye,across,up,toCamera;
+const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure;uniform vec2 px,drift;uniform float fog,isLaid,outline,drain,share;uniform vec3 fogColor,eye,across,up,toCamera;
 float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
 const mat3 A=mat3(.4122,.2119,.0883,.5363,.6807,.2817,.0514,.1074,.6300),B=mat3(.2105,1.978,.0259,.7936,-2.4286,.7828,-.0041,.4506,-.8087);
@@ -1223,6 +1300,6 @@ if(fog>.01){vec2 s=u*2.-1.;vec3 w=eye+across*s.x+up*s.y-toCamera*(here+${NEAR.to
 vec2 q=w.xz+drift;float k=n(q*.11)*.6+n(q*.27+7.)*.3+n(q*.6)*.1;c=mix(c,fogColor,clamp(fog*(.1+exp(-max(0.,w.y-6.5)*.2)*(smoothstep(.2,.8,k)*.75)),0.,.7));}
 vec3 l=B*pow(max(A*c,0.),vec3(1./3.));if(drain>0.){l.yz*=1.-.9*drain;l.x*=1.-drain*(.04+.45*smoothstep(.45,1.35,length(u*2.-1.)));}float b=bayer(gl_FragCoord.xy);l.yz*=.93;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;
 vec3 m=mat3(1.,1.,1.,.3963,-.1056,-.0894,.2158,-.0639,-1.2915)*l;m=m*m*m;
-c=mat3(4.0767,-1.2685,-.0042,-3.3077,2.6098,-.7034,.2309,-.3413,1.7076)*m;gl_FragColor=vec4(clamp(c,0.,1.),1.);
+c=mat3(4.0767,-1.2685,-.0042,-3.3077,2.6098,-.7034,.2309,-.3413,1.7076)*m;gl_FragColor=vec4(clamp(c,0.,1.),share);
 #include <colorspace_fragment>
 }`

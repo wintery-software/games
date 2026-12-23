@@ -27,6 +27,7 @@ import { solidsOf } from './solids'
 import { LandMap, NORTH_TURN } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
+import { homeFloorOf, Ride } from './ride'
 import { LOOKS } from './roomModel'
 import { entryOf, fixtureNear, FLOOR_Y, isLeaving, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
@@ -60,6 +61,8 @@ export type Hearing = {
   loading: (share: number, trouble: string | null) => void
   /** They are in the world, and see it. */
   entered: () => void
+  /** They ride a lift: it is all that is seen, until they are out of it. */
+  riding: (is: boolean) => void
   /** A thing in the room is put to use, by its id. */
   using: (thing: string) => void
   /** The player is struck: how much health it took. */
@@ -372,6 +375,8 @@ export class Play {
   private share = 0
   /** Since when it is dark, somewhere else (ms); null: it is not. */
   private darkAt: number | null = null
+  /** The lift they ride, since when (ms), and how many pictures of what is at its other end were drawn unseen, one after another each in good time, and in all. */
+  private lift: { ride: Ride; at: number; smooth: number; all: number } | null = null
   private redS = 0
   /** Fallen: seen as falling.ts says, until they are up again; from what zoom, and turned how far. */
   private fallen: Falling | null = null
@@ -528,6 +533,7 @@ export class Play {
     this.stage.setGrid(this.grid, land, (c) => this.scars.get(c) ?? null)
     this.later = []
     this.getUp()
+    this.alight()
     this.goIn(m.inside)
     this.map.touchAll(m.you.x, m.you.z)
     this.time = m.time
@@ -591,6 +597,37 @@ export class Play {
     this.darkAt = performance.now()
     this.stage.isCovered = true
     this.hears.moved(true)
+  }
+
+  /** Into the lift: up to their home, or down from it. */
+  private board(isUp: boolean) {
+    const me = this.me!
+    this.keys.clear()
+    this.press = this.click = null
+    this.setAttack(false)
+    this.lift = { ride: new Ride(isUp, homeFloorOf(me.id), (name) => this.hears.sound(name, 0)), at: performance.now(), smooth: 0, all: 0 }
+    this.stage.board(this.lift.ride, { id: me.id, worn: this.own.worn, held: this.inHand })
+    this.hears.riding(true)
+  }
+  /** Out of the lift: they are in the world again. */
+  private alight() {
+    if (!this.lift) return
+    this.lift = null
+    this.stage.alight()
+    this.link.send({ t: 'here' })
+    this.hears.riding(false)
+  }
+  /** The ride on by `dt`: it stops once what is at its other end is there, and has been drawn without a jerk. */
+  private turnLift(dt: number) {
+    const { lift, stage } = this
+    if (!lift) return
+    const { ride } = lift
+    if (stage.isWarming) (lift.smooth = dt * 1000 < SMOOTH_MS ? lift.smooth + 1 : 0), lift.all++
+    const isReady = lift.smooth >= SMOOTH_N || lift.all >= SMOOTH_MOST_N || performance.now() - lift.at > DARK_MOST_MS
+    stage.isWarming = ride.isShut && stage.isWhole && !isReady
+    ride.step(dt, isReady)
+    stage.moveRider(ride, dt)
+    if (ride.isOver) this.alight()
   }
 
   private take(m: FromWorld) {
@@ -664,9 +701,13 @@ export class Play {
       this.errand = null
     } else if (m.t === 'room') {
       // (One who has fallen in a room is up again out of it.)
+      const isUp = !this.fallen
+      const from = this.room?.plan
       this.getUp()
       this.goIn(m.room)
-      this.cover()
+      // (A home is up in its building, a lift away from the door.)
+      if (isUp && this.isIn && (from ?? this.room?.plan)?.isPrivate) this.board(!!this.room)
+      else this.alight(), this.cover()
       if (this.me) Object.assign(this.me, { x: m.x, y: m.y, z: m.z, facing: m.facing, vy: 0 })
       this.errand = null
     } else if (m.t === 'shows') this.shows = { ...this.shows, [m.fixture]: m.what }, this.hears.shown({ shows: this.shows })
@@ -1224,7 +1265,7 @@ export class Play {
   }
 
   private sound(name: Sound, x: number, y: number, z: number, k?: number) {
-    if (this.me && this.isIn && !this.isCatchingUp) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k)
+    if (this.me && this.isIn && !this.lift && !this.isCatchingUp) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k)
   }
 
   private word(className: string, text = '') {
@@ -1572,7 +1613,7 @@ export class Play {
   /** What is in hand put to use: a weapon swung at a point of the page (null: at whatever is nearest), over and over while it is held; food eaten, once a press. */
   private wield(now: number, point: { x: number; y: number } | null, isFirst: boolean) {
     const { me } = this
-    if (!me || this.fallen) return
+    if (!me || this.fallen || this.lift) return
     const { pack, hand } = this.own
     const gear = pack[hand] && gearOf(pack[hand].kind)
     if (gear?.is === 'gun') return this.shoot(now, point, gear)
@@ -1803,7 +1844,7 @@ export class Play {
     if (fallen && !fallen.isTold && fallen.s > TOLD_S && this.fellBy) (fallen.isTold = true), this.hears.fell({ id: me.id, ...this.fellBy })
     // (Nor before the ground under them has come.)
     const isKnown = [-2, 2].every((d) => this.grid.isKnown(me.x + d, me.z + d) && this.grid.isKnown(me.x + d, me.z - d))
-    const isStill = !!this.own.heldBy || isFallen || !isKnown || !this.isIn
+    const isStill = !!this.own.heldBy || isFallen || !isKnown || !this.isIn || !!this.lift
     let [sx, sy] = [this.way.x, this.way.y]
     const key = (...c: string[]) => (c.some((q) => this.keys.has(q)) ? 1 : 0)
     sx += key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft')
@@ -2004,7 +2045,8 @@ export class Play {
     this.stage.frame(isStill || !RULES.isBuildable ? null : point ? this.framed(point, this.press?.hand ?? this.hand) : this.tapped && { ...this.tapped.frame, cell: undefined })
     const day = dayAt(this.now)
     const machines = [...this.tablets.values()].flatMap((t) => t.machine ?? [])
-    if (this.isIn) this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), air)
+    if (this.isIn) this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), air, this.lift?.ride.hum)
+    this.turnLift(clockDt)
 
     // The camera follows them, evenly.
     const eye = 1 - Math.exp(-clockDt * weatTuning.values.follow)

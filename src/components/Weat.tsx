@@ -150,9 +150,12 @@ function Game() {
   /** Until the world round them is there to be seen, and they are in it; and while the loading screen goes. */
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingGone, setIsLoadingGone] = useState(false)
+  /** In a lift: nothing but it is there. */
+  const [isRiding, setIsRiding] = useState(false)
   const [trouble, setTrouble] = useState<string | null>(null)
   const loaded = useRef<HTMLDivElement>(null)
-  const isCovered = isLoading || isFalling || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || isAdvancedOpen || !!code
+  const isAway = isFalling || isRiding
+  const isCovered = isLoading || isAway || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || isAdvancedOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -183,6 +186,7 @@ function Game() {
           setTrouble(trouble)
         },
         entered: () => setIsLoading(false),
+        riding: setIsRiding,
         hurt: (damage) => {
           const deep = Math.min(1, 0.45 + damage / 90)
           red.current?.animate([{ opacity: deep }, { opacity: deep * 0.8, offset: 0.2 }, { opacity: 0 }], { duration: HURT_MS, easing: 'ease-out' })
@@ -400,7 +404,7 @@ function Game() {
     )
   const state = (isUpright: boolean) =>
     shown.isReady && !isLoading && (
-      <GlassCard inert={isFalling} className={cn(HIDING, 'w-fit items-center border-0 ring-0 bg-slate-950/60 text-[13px] font-medium text-white tabular-nums', isUpright ? 'flex-row gap-3 rounded-full px-3 py-1.5' : 'flex-col gap-2 rounded-2xl px-2 py-2')}>
+      <GlassCard inert={isAway} className={cn(HIDING, 'w-fit items-center border-0 ring-0 bg-slate-950/60 text-[13px] font-medium text-white tabular-nums', isUpright ? 'flex-row gap-3 rounded-full px-3 py-1.5' : 'flex-col gap-2 rounded-2xl px-2 py-2')}>
         <State icon={UserMultipleIcon} label="在线人数" isUpright={isUpright}>{shown.count}</State>
         {!RULES.isBuildable && <State icon={Coins01Icon} label="金币" isUpright={isUpright}>{shown.own.coins}</State>}
       </GlassCard>
@@ -449,7 +453,7 @@ function Game() {
         sideways: pad.bottomRight && <div className="[&>div]:flex-row-reverse [&>div]:gap-2">{pad.bottomRight.sideways}</div>,
       }}
       footAlign={isNarrow ? 'under' : 'end'}
-      isFootHidden={isFalling}
+      isFootHidden={isAway}
       menu={
         <>
           {pad.menu}
@@ -492,13 +496,13 @@ function Game() {
       >
         <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
         {/* Struck: red comes in from the edges; near the end of one's health it stays. */}
-        <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && !isFalling && shown.own.health < LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
+        <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && !isAway && shown.own.health < LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
         <div ref={red} className={cn('pointer-events-none absolute inset-0 opacity-0', EDGES)} />
-        <div ref={words} data-keyed={pad.isShown ? undefined : ''} inert={isFalling} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
+        <div ref={words} data-keyed={pad.isShown ? undefined : ''} inert={isAway} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
       {/* At the thing in the room they use, or press on. */}
-      {play && shown.menu && !isFalling && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
+      {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (
         <AtThing key={near!.id} play={play} thing={near!.id}>
           <div className="absolute left-12 w-max -translate-y-1/2">
@@ -507,7 +511,7 @@ function Game() {
         </AtThing>
       )}
       {pad.sidewaysStick && sideways && (
-        <div ref={column} inert={isFalling} className={cn(HIDING, 'fixed bottom-0 left-[var(--side)] pb-[max(12px,env(safe-area-inset-bottom))] pl-3', SEEN_THROUGH)}>
+        <div ref={column} inert={isAway} className={cn(HIDING, 'fixed bottom-0 left-[var(--side)] pb-[max(12px,env(safe-area-inset-bottom))] pl-3', SEEN_THROUGH)}>
           {pad.sidewaysStick}
         </div>
       )}
@@ -525,14 +529,14 @@ function Game() {
       {play && shown.isReady && (
         <Minimap
           play={play}
-          isHidden={isFalling}
+          isHidden={isAway}
           className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 size-40 max-sm:size-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:size-24"
           onOpen={() => setIsMapOpen(true)}
           onNorth={() => play.faceNorth()}
         />
       )}
       {/* (Held sideways, beside the small map; else over the meters.) */}
-      {sideways && shown.isReady && (
+      {sideways && shown.isReady && !isAway && (
         <EffectIcons effects={shown.own.effects} spans={shown.own.spans} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
       )}
       <GlassDialog open={isMapOpen} onOpenChange={setIsMapOpen}>
