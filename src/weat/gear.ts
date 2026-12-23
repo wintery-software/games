@@ -94,6 +94,8 @@ export type Pack = (Stack | null)[]
 /** The first nine are at hand, on the keys 1 to 9. */
 export const PACK_SLOTS = 27
 export const HAND_SLOTS = 9
+/** In hand: none of them, all put away. */
+export const NO_SLOT = -1
 export const DAY_MS = 86_400_000
 
 export const newStack = (kind: GearKind, now: number, n = 1, quality: Quality = 0): Stack => {

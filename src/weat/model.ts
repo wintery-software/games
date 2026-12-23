@@ -3,7 +3,6 @@
 
 import * as T from 'three'
 
-import { CLOTHES, type WearPlace, type Worn } from './clothes'
 import type { Item } from './hotbar'
 import { cellOf, facingOf, growthOf, headingOf, isMaterial, isPart, isTiledSlab, isTree, kindOf, lookOf, shapeOf, treeOf, type Material, type Part } from './kinds'
 import { sizeOf } from './cars'
@@ -613,50 +612,6 @@ export const idHash = (id: string) => [...id].reduce((h, c) => (Math.imul(h, 31)
 export function tonesOf(id: string) {
   const h = idHash(id)
   return [HAIR[h % HAIR.length], CLOTH[(h >> 4) % CLOTH.length], TROUSERS[(h >> 8) % TROUSERS.length], '#e8b990']
-}
-/** How high a person's hips are, and their shoulders; how far from their middle a leg hangs, and an arm. A grown one 1.7 m tall, 0.49 m across the arms, clothed. */
-export const LEG_H = 0.88
-export const SHOULDER_H = 1.38
-export const LEG_X = 0.08
-export const ARM_X = 0.2
-/** A person's parts, each to swing on its own: the body, and a leg and an arm (the right ones; the left are the same); `worn`: what they have on (clothes.ts), over what they came in. */
-export function personModels(id: string, worn: Worn = {}) {
-  const h = idHash(id)
-  const [hair, ownCloth, ownTrousers] = tonesOf(id)
-  const on = (place: WearPlace) => (worn[place] ? CLOTHES[worn[place]] : null)
-  const [head, top, vest, legs, feet, back] = (['head', 'body', 'vest', 'legs', 'feet', 'back'] as const).map(on)
-  const cloth = top?.tone ?? ownCloth
-  const trousers = legs?.tone ?? ownTrousers
-  const body = new Builder(h)
-  body.box(0.32, 0.53, 0.2, cloth, 0, 0.88, 0)
-  if (top) body.box(0.03, 0.5, 0.205, top.trim, 0, 0.9, 0, 0, 0)
-  body.box(0.33, 0.06, 0.21, legs?.trim ?? '#4b3424', 0, 0.85, 0)
-  if (vest) body.box(0.35, 0.4, 0.25, vest.tone, 0, 0.96, 0), [1.02, 1.15, 1.28].forEach((y) => body.box(0.3, 0.035, 0.265, vest.trim, 0, y, 0))
-  body.box(0.11, 0.07, 0.11, '#d9a57c', 0, 1.41, 0, 0, 0)
-  body.box(0.16, 0.2, 0.18, '#e8b990', 0, 1.48, 0.01, 0, 0)
-  body.box(0.18, 0.06, 0.21, hair, 0, 1.64, 0)
-  body.box(0.18, 0.15, 0.07, hair, 0, 1.5, -0.07)
-  if (worn.head === 'motorHelmet') body.box(0.25, 0.27, 0.27, head!.tone, 0, 1.45, 0), body.box(0.2, 0.09, 0.03, '#7fb0c8', 0, 1.55, 0.135)
-  else if (head) {
-    body.box(0.21, 0.09, 0.23, head.tone, 0, 1.64, 0)
-    if (worn.head === 'cap') body.box(0.17, 0.02, 0.12, head.trim, 0, 1.64, 0.16)
-    else body.box(0.215, 0.03, 0.235, head.trim, 0, 1.635, 0)
-  }
-  if (back) {
-    const isLarge = worn.back === 'hikingPack'
-    body.box(0.3, isLarge ? 0.56 : 0.42, isLarge ? 0.22 : 0.16, back.tone, 0, isLarge ? 0.92 : 0.96, isLarge ? -0.23 : -0.19)
-    body.box(0.22, 0.16, 0.06, back.trim, 0, 0.99, isLarge ? -0.35 : -0.28)
-    if (isLarge) body.part('tube', '#4a5a48', 0, 1.53, -0.23, 0.07, 0.34, 0.07, 0, 0, Math.PI / 2)
-  } else if (h & 1) body.box(0.28, 0.42, 0.14, '#8b5f38', 0, 0.96, -0.165)
-  if (worn.head !== 'motorHelmet') for (const s of [-1, 1]) body.box(0.026, 0.035, 0.01, '#241d22', s * 0.036, 1.575, 0.102, 0, 0)
-  const leg = new Builder(h)
-  leg.box(0.145, 0.8, 0.16, trousers, 0, -0.78, 0)
-  leg.box(0.11, 0.1, 0.26, feet?.tone ?? '#33281f', 0, -LEG_H, 0.04)
-  if (feet) leg.box(0.12, 0.03, 0.27, feet.trim, 0, -LEG_H, 0.04)
-  const arm = new Builder(h)
-  arm.box(0.09, 0.54, 0.11, cloth, 0, -0.51, 0)
-  arm.box(0.07, 0.15, 0.09, '#e5b48c', 0, -0.66, 0)
-  return { body: body.geometry(), leg: leg.geometry(), arm: arm.geometry() }
 }
 export function sheepModel() {
   const b = new Builder(5)
