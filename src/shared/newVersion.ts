@@ -83,6 +83,13 @@ export function linkRefused() {
   void check(REFUSED_LEAST_MS).then(() => newer?.isUnfit && refreshByItself({ isNeeded: true }))
 }
 
+// ── Put off ──
+
+let isLater = false
+/** The player would rather go on: no more is said of it, and the page refreshes by itself only where a scene is loaded anyway (a door, a hand over, another screen); or if it can no longer play. */
+export const putOff = () => void (isLater = true)
+export const isPutOff = () => isLater
+
 // ── Refreshing ──
 
 const spoiled = new Set<() => boolean>()
