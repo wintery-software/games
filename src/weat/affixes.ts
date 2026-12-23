@@ -95,7 +95,7 @@ const stepsOf = (id: AffixId) => {
   return { from, step, n: Math.round((to - from) / step) }
 }
 const qualityAt = (i: number, n: number): Quality => (n ? (Math.min(QUALITIES.length - 1, Math.max(0, Math.floor((i * QUALITIES.length) / n))) as Quality) : EVEN_QUALITY)
-/** How good one is: a fifth of its bounds for each quality, the best at the top. */
+/** How good one is: a fifth of its bounds for each quality, the best at the top. It has nothing to do with how good the thing is that has it (the user's rule, 2026-12-23). */
 export function affixQuality({ id, by }: Affix): Quality {
   const { from, step, n } = stepsOf(id)
   return qualityAt(Math.round((by - from) / step), n)

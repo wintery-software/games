@@ -7,14 +7,16 @@ import { cn } from 'cn'
 import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, Tip } from '@/components/kit'
-import { clockText, Details, FreePoints, type FactRow } from '@/components/WeatDetails'
+import { AffixRule, clockText, Details, FreePoints, type FactRow } from '@/components/WeatDetails'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { affixName, affixQuality, affixText, isOfAffix, type AffixId } from '@/weat/affixes'
 import { effectOf, type EffectKind } from '@/weat/effectKinds'
 import { CLOTHES, isClothing, WEAR_NAMES, WEAR_PLACES, type Clothing, type WearPlace, type Worn } from '@/weat/clothes'
 import { GearName } from '@/components/WeatGearName'
 import { QUALITY_CELL, QUALITY_TEXT } from '@/components/weatQuality'
-import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isSpoiled, placeFor, type Stack, takesOf } from '@/weat/gear'
+import { type Gear, gearIn, gearOf, type GearKind, HAND_SLOTS, isSpoiled, placeFor, type Stack, takesOf, type Weapon } from '@/weat/gear'
+import { gainOf } from '@/weat/gains'
+import type { Gun } from '@/weat/guns'
 import { freshness } from '@/weat/home'
 import type { Own, Sheet } from '@/weat/net'
 import type { Play, Using } from '@/weat/play'
@@ -103,7 +105,7 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
   const now = useFoodClock(stack)
   const bar = stack && barOf(stack, now, isInFridge)
   return (
-    <Tip side={tipSide} isTapped={false} content={gear && <Details name={<GearName stack={stack!} />} facts={[...factsOf(stack!, now, isInFridge), ...affixFacts(stack!)]} />}>
+    <Tip side={tipSide} isTapped={false} content={gear && <Details name={<GearName stack={stack!} />} facts={factsOf(stack!, now, isInFridge)} affixes={affixFacts(stack!)} />}>
       <GlassButtonGroupItem data-place={place} data-has={stack ? '' : undefined} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 !px-0', stack && 'touch-none', placeLook(isOn, dragOver(place, drag)))} onMouseDown={keepNoFocus} onClick={onPick}>
         {!!stack?.q && <span className={cn('absolute inset-1 rounded-lg ring-[1.5px] ring-inset max-sm:inset-x-px', QUALITY_CELL[stack.q], isOn && 'bg-transparent')} />}
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isSpoiled(stack, now) && 'grayscale', drag?.from === place && 'opacity-30')} />}
@@ -411,16 +413,13 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer, onCodex }: Pa
   )
 }
 
-/** Each fact under its name; and, of those in `gains`, how much of it is its affixes' doing. */
-export const FactGrid = ({ facts, gains, className }: { facts: readonly FactRow[]; gains?: ReadonlyMap<string, string>; className?: string }) => (
-  <dl className={cn('grid grid-cols-3 gap-x-4 gap-y-2 text-[15px]', className)}>
+/** Each fact under its name. */
+export const FactGrid = ({ facts, className }: { facts: readonly FactRow[]; className?: string }) => (
+  <dl className={cn('grid grid-cols-[repeat(3,auto)] gap-x-4 gap-y-2 text-[15px]', className)}>
     {facts.map(([name, value, colour]) => (
       <div key={name} className="min-w-0">
         <dt className={NOTE}>{name}</dt>
-        <dd className={cn('leading-5 tabular-nums', colour)}>
-          {value}
-          {gains?.has(name) && <span className="text-[13px] whitespace-nowrap text-emerald-600 dark:text-emerald-400"> ({gains.get(name)})</span>}
-        </dd>
+        <dd className={cn('leading-5 tabular-nums', colour)}>{value}</dd>
       </div>
     ))}
   </dl>
@@ -432,31 +431,48 @@ export function Facts({ stack, isInFridge, className = 'sm:grid-cols-4 landscape
   return (
     <div className="flex flex-col gap-3 landscape-phone:gap-2">
       <FactGrid facts={factsOf(stack, now, isInFridge)} className={className} />
-      <AffixList affixes={stack.affixes} is={gearOf(stack.kind).is} />
+      <AffixList affixes={stack.affixes} is={gearOf(stack.kind).is} stack={stack} />
     </div>
   )
 }
 
+/** How much affixes add, or take off, after what they do it to. */
+const Gain = ({ children }: { children: string }) => children && <> <span className="whitespace-nowrap">({children})</span></>
+/** A number, with what is told of it: its sign, its bounds, its unit. */
+const NUMBER = /([+−]?\d[\d.~]*(?:%|°|\u00a0(?:秒|kg|分钟))?)/
+
 /** An affix's name, in the colour of how good it is (`by`: none told, in none). */
 export const AffixName = ({ id, by }: { id: AffixId; by?: number }) => <span className={cn('font-medium whitespace-nowrap', by !== undefined && QUALITY_TEXT[affixQuality({ id, by })])}>{affixName(id)}</span>
+/** What one does, the numbers alone in full colour (the user's choice, 2026-12-23); and, of a thing that has it (`stack`), how much that comes to. */
+const AffixDoes = ({ id, by, is, stack }: { id: AffixId; by?: number; is: Gear['is']; stack?: Stack }) => (
+  <span className="break-keep tabular-nums">
+    {affixText(id, is, by)
+      .split(NUMBER)
+      .map((part, i) => part && <span key={i} className={i % 2 ? 'whitespace-nowrap' : 'text-muted-foreground'}>{part}</span>)}
+    {stack && by !== undefined && <Gain>{gainOf(stack, id, [{ id, by }])}</Gain>}
+  </span>
+)
 /** One of a thing's affixes in words: its name, and what it does. */
-export const AffixLine = ({ id, by, is }: { id: AffixId; by?: number; is: Gear['is'] }) => (
+export const AffixLine = (of: { id: AffixId; by?: number; is: Gear['is']; stack?: Stack }) => (
   <>
-    <AffixName id={id} by={by} /> <span className="text-muted-foreground tabular-nums">{affixText(id, is, by)}</span>
+    <AffixName id={of.id} by={of.by} /> <AffixDoes {...of} />
   </>
 )
-/** All of them (`by`: none told, between which bounds it may be). */
-export const AffixList = ({ affixes, is, className }: { affixes?: readonly { id: AffixId; by?: number }[]; is: Gear['is']; className?: string }) =>
+/** All of them, a line between them and the thing's own numbers over them (`by`: none told, between which bounds it may be). */
+export const AffixList = ({ affixes, is, stack, className }: { affixes?: readonly { id: AffixId; by?: number }[]; is: Gear['is']; stack?: Stack; className?: string }) =>
   !!affixes?.length && (
-    <ul aria-label="词条" className={cn('grid gap-x-6 gap-y-1 text-[15px] leading-5 sm:grid-cols-2 landscape-phone:grid-cols-2', className)}>
-      {affixes.map((a) => (
-        <li key={a.id}>
-          <AffixLine {...a} is={is} />
-        </li>
-      ))}
-    </ul>
+    <>
+      <AffixRule />
+      <ul aria-label="词条" className={cn('grid gap-x-6 gap-y-1 text-[15px] leading-5 sm:grid-cols-2 landscape-phone:grid-cols-2', className)}>
+        {affixes.map((a) => (
+          <li key={a.id}>
+            <AffixLine {...a} is={is} stack={stack} />
+          </li>
+        ))}
+      </ul>
+    </>
   )
-const affixFacts = ({ kind, affixes = [] }: Stack): FactRow[] => affixes.map(({ id, by }) => [affixName(id), affixText(id, gearOf(kind).is, by), undefined, QUALITY_TEXT[affixQuality({ id, by })]])
+const affixFacts = (stack: Stack): FactRow[] => (stack.affixes ?? []).map((a) => [affixName(a.id), <AffixDoes {...a} is={gearOf(stack.kind).is} stack={stack} />, undefined, <AffixName {...a} />])
 
 /** What is carried, of what goes with ease: the first alone in a colour, the more of a warning the more it is too much. */
 export function Load({ own }: { own: Sheet }) {
@@ -479,33 +495,45 @@ const clothingFacts = (c: Clothing): [string, string][] => [
 ]
 /** So many are left of the most there can be; not told how many: a thing of its kind, no one's. What never wears out says so. */
 const leftText = (left: number | undefined, most: number) => (most === Infinity ? '永不损坏' : left === undefined ? `${most}` : `${left} / ${most}`)
+/** A weapon's numbers are told as they are without its affixes, and how much those add after each: 79 (+12). What it has left, of what it lasts or holds, is told of all there is. */
 export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): FactRow[] {
   const gear: Gear = gearIn(stack)
+  const plain = { kind: stack.kind, q: stack.q }
+  const and = (value: string, id: AffixId) => (
+    <>
+      <span className="whitespace-nowrap">{value}</span>
+      <Gain>{gainOf(stack, id)}</Gain>
+    </>
+  )
   const weight: [string, string] = ['重量', `${+(gear.kg * stack.n).toFixed(3)} kg`]
-  if (gear.is === 'weapon')
+  if (gear.is === 'weapon') {
+    const bare = gearIn(plain) as Weapon
     return [
-      ['伤害', `${gear.damage}`],
-      ['攻击距离', `${gear.reach} m`],
-      ['攻击速度', rateText(gear.everyS)],
+      ['伤害', and(`${bare.damage}`, 'sharp')],
+      ['攻击距离', and(`${bare.reach} m`, 'long')],
+      ['攻击速度', and(rateText(bare.everyS), 'quick')],
       ['耐久度', leftText(stack.left, gear.hits)],
       weight,
       ['击退', `${gear.push} m`],
       ['同时命中', `${gear.most} 个`],
     ]
+  }
   if (gear.is === 'clothing') return [...clothingFacts(gear), weight]
   if (gear.is === 'ammo' || gear.is === 'material') return [weight]
-  if (gear.is === 'gun')
+  if (gear.is === 'gun') {
+    const bare = gearIn(plain) as Gun
     return [
-      ['伤害', gear.pellets > 1 ? `${gear.damage} × ${gear.pellets}` : `${gear.damage}`],
+      ['伤害', and(bare.pellets > 1 ? `${bare.damage} × ${bare.pellets}` : `${bare.damage}`, 'sharp')],
       ['射程', `${gear.range} m`],
-      ['射击速度', rateText(gear.everyS)],
+      ['射击速度', and(rateText(bare.everyS), 'quick')],
       ['弹药', gearOf(gear.ammo).name],
       ['装弹量', leftText(stack.loaded, gear.holds)],
-      ['装填', `${gear.reloadS} 秒`],
-      ['声响范围', `${gear.heard} m`],
+      ['装填', and(`${bare.reloadS} 秒`, 'deft')],
+      ['声响范围', and(`${bare.heard} m`, 'silent')],
       ['耐久度', leftText(stack.left, gear.hits)],
       weight,
     ]
+  }
   const fresh = freshness(stack, now, isInFridge)
   // (What an affix gives is told with it.)
   const gives = (Object.entries(gear.gives ?? {}) as [EffectKind, number][]).filter(([k]) => !isOfAffix(k))
@@ -518,20 +546,6 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
     ...(fresh ? [['保质期', lifeText(fresh.leftMs), fresh.isCold ? COLD_TEXT : undefined] as const] : gear.is === 'food' ? [['保质期', longText(gear.roomDays * DAY_MS)] as const] : []),
     weight,
   ]
-}
-/** How much of a weapon's or a gun's numbers is its affixes' doing, by the fact's name (`factsOf`); of those they leave as they are, nothing. */
-export function gainsOf(stack: Stack): Map<string, string> {
-  const [now, bare] = [gearIn(stack), gearIn({ kind: stack.kind, q: stack.q })]
-  const numbers = (gear: Gear): [string, number][] =>
-    gear.is === 'weapon'
-      ? [['伤害', gear.damage], ['攻击距离', gear.reach], ['攻击速度', 1 / gear.everyS], ['耐久度', gear.hits]]
-      : gear.is === 'gun'
-        ? [['伤害', gear.damage], ['射击速度', 1 / gear.everyS], ['装弹量', gear.holds], ['装填', gear.reloadS], ['声响范围', gear.heard], ['耐久度', gear.hits]]
-        : []
-  const were = new Map(numbers(bare))
-  // (Of the numbers as they are told, to two places. What never wears out is ∞ either way.)
-  const by = numbers(now).map(([name, v]) => [name, v === were.get(name) ? 0 : +(+v.toFixed(2) - +were.get(name)!.toFixed(2)).toFixed(2)] as const)
-  return new Map(by.filter(([, more]) => more).map(([name, more]) => [name, `${more > 0 ? '+' : '−'}${Math.abs(more)}`]))
 }
 /** How long food has left. */
 const lifeText = (ms: number) => (ms <= 0 ? '已变质' : `剩余 ${longText(ms)}`)

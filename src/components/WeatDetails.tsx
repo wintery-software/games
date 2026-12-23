@@ -8,7 +8,8 @@ import type { Own } from '@/weat/net'
 import { STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { MARK, SMALL } from '@/weat/style'
 
-export type FactRow = readonly [name: string, value: string, className?: string, /** Of its name. */ nameClassName?: string]
+/** `drawn`: its name as it is drawn, where it is more than grey words. */
+export type FactRow = readonly [name: string, value: ReactNode, className?: string, drawn?: ReactNode]
 
 export const clockText = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 
@@ -32,8 +33,17 @@ export function FreePoints({ own, className = '-top-1 -right-1' }: { own: Pick<O
   return n > 0 && <span className={cn('absolute min-w-4 bg-sky-300 px-1 py-0.5 text-center text-sky-950', MARK, SMALL, className)}>{n}</span>
 }
 
-/** `value`: what it comes to, beside its name. */
-export function Details({ name, value, facts = [] }: { name: ReactNode; value?: ReactNode; facts?: readonly FactRow[] }) {
+/** Between a thing's own numbers and its affixes; short of the whole width (the user's choice, 2026-12-23). */
+export const AffixRule = ({ className }: { className?: string }) => <div aria-hidden className={cn('border-border w-1/2 border-t', className)} />
+
+/** `value`: what it comes to, beside its name. `affixes`: under a line of their own. */
+export function Details({ name, value, facts = [], affixes = [] }: { name: ReactNode; value?: ReactNode; facts?: readonly FactRow[]; affixes?: readonly FactRow[] }) {
+  const row = ([what, value, className, drawn]: FactRow) => (
+    <div key={what} className="contents">
+      <dt className={cn('whitespace-nowrap', !drawn && 'opacity-60')}>{drawn ?? what}</dt>
+      <dd className={cn('tabular-nums', className)}>{value}</dd>
+    </div>
+  )
   return (
     <div className="flex flex-col gap-1 py-1 text-left">
       <span className="flex justify-between gap-3 text-[15px] leading-5 font-semibold">
@@ -41,12 +51,9 @@ export function Details({ name, value, facts = [] }: { name: ReactNode; value?: 
         {value !== undefined && <span className="font-medium whitespace-nowrap tabular-nums">{value}</span>}
       </span>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px] leading-[18px] empty:hidden">
-        {facts.map(([what, value, className, nameClassName]) => (
-          <div key={what} className="contents">
-            <dt className={cn('whitespace-nowrap', nameClassName || 'opacity-60')}>{what}</dt>
-            <dd className={cn('tabular-nums', className)}>{value}</dd>
-          </div>
-        ))}
+        {facts.map(row)}
+        {affixes.length > 0 && <AffixRule className="col-span-full my-1" />}
+        {affixes.map(row)}
       </dl>
     </div>
   )
