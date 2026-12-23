@@ -119,7 +119,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, near: null, menu: null, claims: null, shows: {} })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, claims: null, shows: {} })
   const [slots, setSlots] = useState(loadHotbar)
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -483,6 +483,8 @@ function Game() {
         <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && !isFalling && shown.own.health < LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
         <div ref={red} className={cn('pointer-events-none absolute inset-0 opacity-0', EDGES)} />
         <div ref={words} data-keyed={pad.isShown ? undefined : ''} inert={isFalling} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
+        {/* Asleep: slowly darker, never all black. */}
+        <div className={cn('pointer-events-none absolute inset-0 bg-slate-950 transition-opacity ease-in-out', shown.isAsleep ? 'opacity-80 duration-[4000ms]' : 'opacity-0 duration-700')} />
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
       {/* At the thing in the room they use, or press on. */}

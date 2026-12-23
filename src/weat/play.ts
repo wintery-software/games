@@ -27,14 +27,14 @@ import { LandMap, NORTH_TURN } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
 import { ringIn } from './ring'
-import { LOOKS } from './roomModel'
+import { LOOKS, TURN } from './roomModel'
 import { entryOf, fixtureNear, FLOOR_Y, isLeaving, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { unpackScar, type Scar } from './scar'
 import { wayIn } from './spot'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
-import { canRun, rested, spend, strain, type Gait, type Stamina } from './stamina'
+import { canRun, rested, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
 import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { weatTuning } from './tuning'
@@ -45,7 +45,7 @@ import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
 /** What the controls show. */
-export type Shown = { /** Never here before. */ isNew: boolean; own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; /** The thing in the room they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown> }
+export type Shown = { /** Never here before. */ isNew: boolean; own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown> }
 /** What the player is eating or putting to use: from which place of the pack, how long it takes (s), and since when (ms, as performance.now). */
 export type Using = { slot: number; s: number; from: number }
 export type Hearing = {
@@ -128,6 +128,15 @@ const WEDGED_S = 0.3
 const DROP_NAME_R = 5
 /** The page's own count of stamina, off by more than this, is set to the server's at once. */
 const STAMINA_OFF = 6
+/** How long lying down takes, and getting up (s); how high they step over the edge of the bed, and how high they lie in it (m). */
+const RECLINE_S = 1.1
+const UP_S = 0.6
+const RECLINE_UP = 0.22
+const BED_H = 0.58
+/** Their feet are so far from the foot of the bed, and they so far from its middle (m). */
+const FOOT_ROOM = 0.1
+const SIDE_R = 0.4
+const GET_UP: readonly Doing[] = [{ name: '起床' }]
 /** How soon arms are raised to eat, and come down (1/s); and how high over a head the ring is (m): over the name, where there is one. */
 const USE_EASE = 14
 const RING_UP = 0.3
@@ -268,6 +277,9 @@ export class Play {
   private zombies = new Map<number, ZombieHere>()
   /** Who is eating or putting something to use, the player too. */
   private uses = new Map<string, UseHere>()
+  /** The player's sleep: in which bed, and for how long (s); and how far they lie in it, 0 to 1, where (their feet), and turned which way. */
+  private asleep: { thing: Fixture; s: number } | null = null
+  private bed: { k: number; x: number; z: number; facing: number } | null = null
   /** The pictures in their rings, each taken once. */
   private pictures = new Map<GearKind, string>()
   private dead: ZombieHere[] = []
@@ -540,7 +552,7 @@ export class Play {
       this.own = own
       // (What the fallen wore lies on the ground by now, but they are seen in it until they are up.)
       if (own.health > 0) this.dressMe(own.worn)
-      if (this.me?.model) this.stage.hold(this.me.model, this.usedBy(this.me.id) ?? this.inHand)
+      if (this.me?.model) this.stage.hold(this.me.model, this.myHand)
       this.hears.shown({ own, held: !!own.heldBy })
     } else if (m.t === 'stamina') {
       const { left, most, isTired } = m
@@ -563,6 +575,10 @@ export class Play {
       this.hears.moved()
       if (this.me) Object.assign(this.me, { x: m.x, y: m.y, z: m.z, facing: m.facing, vy: 0 })
       this.errand = null
+    } else if (m.t === 'sleeps') this.sleep(m.fixture)
+    else if (m.t === 'woke') {
+      this.awake()
+      if (m.isRested) this.hears.said('体力已完全恢复')
     } else if (m.t === 'shows') this.shows = { ...this.shows, [m.fixture]: m.what }, this.hears.shown({ shows: this.shows })
     else if (m.t === 'code') this.hears.opened(m)
     else if (m.t === 'fell') this.fellBy = { cause: m.cause, life: m.life }
@@ -719,6 +735,8 @@ export class Play {
     this.later = []
     this.errand = this.press = this.fingers = this.drag = null
     this.isBack = true
+    this.awake()
+    this.bed = null
     // Nothing is at hand any more, no door is asked of, no gun is being filled.
     this.leaveThings()
     this.door = null
@@ -755,6 +773,8 @@ export class Play {
   private shows: Record<string, unknown> = {}
   /** In a room, or out on the land again (null). */
   private goIn(inside: Inside['room']) {
+    this.awake()
+    this.leaveBed()
     const plan = inside && planOf(inside.place)
     const wasIn = !!this.room
     this.room = inside && plan ? { ...inside, plan } : null
@@ -803,7 +823,7 @@ export class Play {
     this.pointed = plan.fixtures.find((f) => f.id === id) ?? null
     this.stage.canvas.style.cursor = this.pointed ? 'pointer' : ''
     const errand = this.errand && 'thing' in this.errand ? this.errand.thing : null
-    this.setLit(this.menu ?? errand ?? this.pointed ?? this.near)
+    this.setLit(this.asleep ? null : this.menu ?? errand ?? this.pointed ?? this.near)
     const at = this.lit && this.stage.thingOnPage(this.lit.id)
     if (at && this.litName) this.putWord(this.litName, at.x, at.top - NAME_OVER_PX)
     if (this.litKey) this.litKey.hidden = this.lit !== this.near || !!this.menu
@@ -844,6 +864,7 @@ export class Play {
   }
   /** What there is to do with a thing in the room. */
   doingsWith(thing: Fixture): readonly Doing[] {
+    if (this.asleep) return GET_UP
     return this.room ? doingsOf(thing, this.room.plan) : []
   }
   /** The thing at hand put to use: what there is to do with it done, or its menu opened; with its menu open, the first of it. */
@@ -856,6 +877,7 @@ export class Play {
   }
   /** Something done with a thing in the room; from too far off, they walk to it first. */
   do(thing: Fixture, doing: Doing) {
+    if (this.rouse()) return
     this.setMenu(null)
     if (!this.room || !this.me || this.fallen) return
     if (this.near?.id === thing.id) return this.doNow(thing, doing)
@@ -904,9 +926,51 @@ export class Play {
     this.sendMe()
     this.link.send({ t: 'claim' })
   }
-  /** Out of the dark, as after a sleep. */
-  wake() {
-    this.hears.moved()
+  private sleep(id: string) {
+    const thing = this.room?.plan.fixtures.find((f) => f.id === id)
+    if (!thing || !this.me) return
+    const o = originOf(this.room!.slot)
+    const [x, z] = [o.x + thing.x + thing.w / 2, o.z + thing.z + thing.d / 2]
+    // (Their head on the pillow, on the side they come from.)
+    const facing = TURN[thing.faces]
+    const [ahead, across] = [(Math.sin(facing) ** 2 > 0.5 ? thing.w : thing.d) / 2 - FOOT_ROOM, Math.sign((this.me.x - x) * Math.cos(facing) - (this.me.z - z) * Math.sin(facing)) || 1]
+    this.bed = { k: this.bed?.k ?? 0, x: x + Math.sin(facing) * ahead + Math.cos(facing) * across * SIDE_R, z: z + Math.cos(facing) * ahead - Math.sin(facing) * across * SIDE_R, facing }
+    this.asleep = { thing, s: 0 }
+    this.errand = this.press = this.tapped = null
+    if (this.me.model) this.stage.hold(this.me.model, null)
+    this.setMenu(thing)
+    this.hears.shown({ isAsleep: true })
+  }
+  /** The player gets up: at a key, a press, a push of the stick. Whether they were asleep. */
+  private rouse() {
+    if (!this.asleep) return false
+    this.link.send({ t: 'wake' })
+    this.awake()
+    return true
+  }
+  private awake() {
+    if (!this.asleep) return
+    this.asleep = null
+    this.setMenu(null)
+    if (this.me?.model) this.stage.hold(this.me.model, this.myHand)
+    this.hears.shown({ isAsleep: false })
+  }
+  /** On their way into the bed, in it, or out of it, over what their body did; how far they are from where they stand (m, along x and z). */
+  private inBed(model: PersonModel, bed: NonNullable<Play['bed']>, dt: number) {
+    const me = this.me!
+    if (this.asleep) this.asleep.s += dt
+    bed.k = Math.max(0, Math.min(1, bed.k + (this.asleep ? dt / RECLINE_S : -dt / UP_S)))
+    const k = bed.k * bed.k * (3 - 2 * bed.k)
+    model.position.set(me.x + (bed.x - me.x) * k, me.y + BED_H * k + Math.sin(k * Math.PI) * RECLINE_UP, me.z + (bed.z - me.z) * k)
+    this.stage.recline(model, k, turnTo(me.facing, bed.facing, k))
+    if (!bed.k) this.leaveBed()
+    const far = PLAYER_H * 0.5 * k
+    return { x: model.position.x - me.x - Math.sin(bed.facing) * far, z: model.position.z - me.z - Math.cos(bed.facing) * far }
+  }
+  private leaveBed() {
+    if (!this.bed) return
+    this.bed = null
+    if (this.me?.model) this.stage.lay(this.me.model, null)
   }
   /** Asks something of a thing in the room (roomActs.ts). */
   askThing(fixture: string, ask?: Record<string, unknown>) {
@@ -1150,7 +1214,7 @@ export class Play {
   /** The stick: (x, y) as on the screen, y up. */
   setWay(x: number, y: number) {
     this.way = { x, y }
-    if (x || y) this.errand = null
+    if (x || y) (this.errand = null), this.rouse()
   }
   /** The stick pushed right out: they run while they have the stamina. (On the keyboard, Shift.) */
   setRun(isPushed: boolean) {
@@ -1158,6 +1222,7 @@ export class Play {
   }
   /** The attack button, held or let go. */
   setAttack(isDown: boolean) {
+    if (isDown && this.rouse()) return
     this.isAttacking = isDown
     if (isDown) this.wield(performance.now(), null, true)
   }
@@ -1168,7 +1233,7 @@ export class Play {
     this.hears.reload(0)
     this.own = { ...this.own, hand: slot }
     this.link.send({ t: 'hand', slot })
-    if (this.me?.model) this.stage.hold(this.me.model, this.usedBy(this.me.id) ?? this.inHand)
+    if (this.me?.model) this.stage.hold(this.me.model, this.myHand)
     this.hears.shown({ own: this.own })
   }
   /** One of what is in a place of the pack, begun to be eaten or put to use. */
@@ -1208,7 +1273,7 @@ export class Play {
     const p = this.players.get(id)
     if (p) this.stage.hold(p.model, p.holds)
     if (id !== this.me?.id) return
-    if (this.me.model) this.stage.hold(this.me.model, this.inHand)
+    if (this.me.model) this.stage.hold(this.me.model, this.myHand)
     this.hears.shown({ using: null })
   }
   /** What someone is eating or putting to use: it is in their hand meanwhile. */
@@ -1233,7 +1298,7 @@ export class Play {
     const pack = structuredClone(this.own.pack)
     move(pack, from, to)
     this.own = { ...this.own, pack }
-    if (this.me?.model) this.stage.hold(this.me.model, this.inHand)
+    if (this.me?.model) this.stage.hold(this.me.model, this.myHand)
     this.hears.shown({ own: this.own })
   }
   discard(slot: number) {
@@ -1261,7 +1326,12 @@ export class Play {
   private get inHand(): GearKind | null {
     return this.own.pack[this.own.hand]?.kind ?? null
   }
+  /** What is in the player's hand now, as it is seen. */
+  private get myHand(): GearKind | null {
+    return this.asleep ? null : ((this.me && this.usedBy(this.me.id)) ?? this.inHand)
+  }
   jump() {
+    if (this.rouse()) return
     if (this.own.heldBy) this.link.send({ t: 'free' })
     else this.isJump = true
   }
@@ -1322,6 +1392,8 @@ export class Play {
     const isDown = e.type === 'keydown'
     if (isDown && (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]'))) return
     const key = e.code
+    // (F is the menu's: useNear.)
+    if (isDown && !e.repeat && key !== 'KeyF' && this.rouse() && key === 'Space') return e.preventDefault()
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(key)) {
       if (isDown) this.keys.add(key), (this.errand = null)
       else this.keys.delete(key)
@@ -1336,6 +1408,7 @@ export class Play {
   }
 
   pointerDown(id: number, x: number, y: number, isTouch: boolean) {
+    if (this.rouse()) return
     this.pointers.set(id, { x, y })
     if (this.pointers.size === 2) {
       const [a, b] = [...this.pointers.values()]
@@ -1728,7 +1801,7 @@ export class Play {
     if (fallen && !fallen.isTold && fallen.s > TOLD_S && this.fellBy) (fallen.isTold = true), this.hears.fell({ id: me.id, ...this.fellBy })
     // (Nor before the ground under them has come.)
     const isKnown = [-2, 2].every((d) => this.grid.isKnown(me.x + d, me.z + d) && this.grid.isKnown(me.x + d, me.z - d))
-    const isStill = !!this.own.heldBy || isFallen || !isKnown
+    const isStill = !!this.own.heldBy || isFallen || !isKnown || !!this.asleep
     let [sx, sy] = [this.way.x, this.way.y]
     const key = (...c: string[]) => (c.some((q) => this.keys.has(q)) ? 1 : 0)
     sx += key('KeyD', 'ArrowRight') - key('KeyA', 'ArrowLeft')
@@ -1832,6 +1905,7 @@ export class Play {
       this.redS = Math.max(0, this.redS - clockDt)
       this.stage.redden(me.model, this.redS > 0)
       if (this.body) middle = this.fallOn(me.model, this.body, dt)
+      else if (this.bed) middle = this.inBed(me.model, this.bed, dt)
       this.stage.show({ model: me.model, x: me.x, y: me.y, z: me.z, isGrounded: me.isGrounded })
     }
 
@@ -2137,6 +2211,7 @@ export class Play {
 
   private tire(gait: Gait, dt: number) {
     const was = this.stamina.left
+    if (this.asleep) return sleepOn(this.stamina, this.asleep.s, dt), this.hears.stamina(this.stamina)
     if (this.being.isTireless) return
     spend(this.stamina, gait, dt, restOf(this.own.effects) * (this.room?.plan.rests ?? 1))
     if (this.stamina.left !== was) this.hears.stamina(this.stamina)

@@ -121,6 +121,9 @@ export type FromWorld =
   | ({ t: 'room'; x: number; y: number; z: number; facing: number } & Inside)
   /** What the thing they use in a room has to show (`act`), for its panel. */
   | { t: 'shows'; fixture: string; what: unknown }
+  /** The player lies down to sleep in that bed; and is awake again: rested, or before they were. */
+  | { t: 'sleeps'; fixture: string }
+  | { t: 'woke'; isRested: boolean }
   /** A code stone's code, opened; and again after it is run (`isRun`), with what went wrong. */
   | { t: 'code'; id: string; code: string; owner: string; isOn: boolean; error: string | null; log: string[]; isRun: boolean }
   | { t: 'no'; text: string }
@@ -163,6 +166,8 @@ export type ToWorld =
   | { t: 'hand'; slot: number }
   | { t: 'use'; slot: number }
   | { t: 'useStop' }
+  /** To get up from a sleep: as whatever else they do does. */
+  | { t: 'wake' }
   | { t: 'move'; from: number; to: number }
   | { t: 'discard'; slot: number }
   /** What is in a place of the pack put on; what is worn in a place taken off. */

@@ -40,6 +40,7 @@ type Host = {
   packNew: (p: Here) => void
   ownNew: (p: Here) => void
   tellStamina: (p: Here) => void
+  sleep: (p: Here, fixture: string) => void
   /** What is kept of a room has changed. */
   keep: (place: string) => void
 }
@@ -173,6 +174,7 @@ export class Indoors {
       packNew: () => host.packNew(p),
       ownNew: () => host.ownNew(p),
       tellStamina: () => host.tellStamina(p),
+      sleep: () => host.sleep(p, fixture.id),
       no: (text) => host.no(p, text),
       show: (what) => host.say(p, { t: 'shows', fixture: fixture.id, what }),
       state,

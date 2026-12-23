@@ -2,11 +2,11 @@
 
 import type { Player } from '../game'
 import { addTo, gearOf, isSpoiled, move as moveIn, newStack, type GearKind, type Pack, type Stack } from '../gear'
-import { chilled, newStore, warmed, type CookShows, type SleepShows, type StoreKind, type StoreShows } from '../home'
+import { chilled, newStore, warmed, type CookShows, type StoreKind, type StoreShows } from '../home'
 import { INGREDIENTS, RECIPES } from '../recipes'
 import type { Act } from '../roomActs'
 import { planOf } from '../rooms/all'
-import { rested, STAMINA_MAX, strain } from '../stamina'
+import { isRested, strain } from '../stamina'
 
 /** What cooking takes of one's stamina. */
 const COOK_COST = 0.6
@@ -98,11 +98,8 @@ const cook: Act = (p, { make }, host) => {
 }
 
 const sleep: Act = (p, _ask, host) => {
-  if (p.stamina.most >= STAMINA_MAX && p.stamina.left >= STAMINA_MAX) return host.no('体力充沛，无需休息')
-  p.stamina = rested()
-  host.tellStamina()
-  host.ownNew()
-  host.show({ isRested: true } satisfies SleepShows)
+  if (isRested(p.stamina)) return host.no('体力充沛，无需休息')
+  host.sleep()
 }
 
 export const HOME_ACTS: Record<string, Act> = { cupboard: store('cupboard'), fridge: store('fridge'), dress: store('dress'), cook, sleep }

@@ -9,7 +9,7 @@ import { RECIPES } from '@/weat/recipes'
 import { FLOOR_Y, originOf } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
-import { addStamina, canRun, MOST_MIN, rested, resumed, spend, STAMINA_MAX, strain, type Gait } from '@/weat/stamina'
+import { addStamina, canRun, DOZE_S, MOST_MIN, rested, resumed, SLEEP_S, spend, STAMINA_MAX, strain, type Gait } from '@/weat/stamina'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -259,16 +259,71 @@ describe('the stove', () => {
 })
 
 describe('the bed', () => {
-  test('gives back all stamina and all there can be of it, and cures nothing', () => {
-    const { p, ask } = make()
-    Object.assign(p, { stamina: { left: 3, most: 22, isTired: true }, health: 50, effects: { infection: null } })
-    const { shows, stamina } = ask('sleep')
-    expect(shows).toEqual({ isRested: true })
-    expect(stamina).toEqual({ t: 'stamina', left: STAMINA_MAX, most: STAMINA_MAX, isTired: false })
-    expect([p.health, p.effects]).toEqual([50, { infection: null }])
-    expect(ask('sleep')).toMatchObject({ no: ['体力充沛，无需休息'], shows: undefined })
-    p.stamina.most = p.stamina.left = 90
-    expect(ask('sleep').no).toEqual([])
+  /** Someone tired who has just lain down, and `s` seconds of the world gone by. */
+  function lie(left: number, most: number) {
+    const made = make()
+    Object.assign(made.p, { stamina: { ...rested(), left, most, isTired: left < 10 }, health: 50 })
+    const { told, no } = made.ask('sleep')
+    expect([told.filter((m) => m.t === 'sleeps').length, no]).toEqual([1, []])
+    const on = (s: number) => {
+      const seen = []
+      for (let i = 0; i < s * 10; i++) made.w.tick(0.1), seen.push(...made.w.drain().each.map((e) => e.msg))
+      return seen.filter((m) => m.t === 'woke')
+    }
+    return { ...made, on }
+  }
+  test('gives back stamina and all there can be of it little by little, the longer the more is worn, and cures nothing', () => {
+    const { p, on, ask } = lie(0, MOST_MIN)
+    p.effects = { infection: null }
+    expect(p.stamina).toMatchObject({ left: 0, most: MOST_MIN })
+    expect(on(DOZE_S - 0.2)).toEqual([])
+    expect(p.stamina).toMatchObject({ left: 0, most: MOST_MIN })
+    expect(on((SLEEP_S - DOZE_S) / 2)).toEqual([])
+    expect(p.stamina.most).toBeGreaterThan(50)
+    expect(p.stamina.most).toBeLessThan(65)
+    expect(on((SLEEP_S - DOZE_S) / 2 + 0.5)).toEqual([{ t: 'woke', isRested: true }])
+    expect(p.stamina).toMatchObject({ left: STAMINA_MAX, most: STAMINA_MAX, isTired: false })
+    expect(p.effects).toEqual({ infection: null })
+    expect(ask('sleep')).toMatchObject({ no: ['体力充沛，无需休息'] })
+    // (Little worn, it is soon over.)
+    expect(lie(85, 90).on(DOZE_S + 3)).toEqual([{ t: 'woke', isRested: true }])
+  })
+  test('is over with whatever they do, or a blow, and what came back stays', () => {
+    for (const stir of [{ t: 'wake' }, { t: 'swing', facing: 0 }, { t: 'hand', slot: 3 }] as const) {
+      const { w, p, on } = lie(0, 20)
+      on(10)
+      const { most } = p.stamina
+      expect(most).toBeGreaterThan(40)
+      w.hear('a', stir)
+      expect(w.drain().each.filter((e) => e.msg.t === 'woke').map((e) => e.msg)).toEqual([{ t: 'woke', isRested: false }])
+      on(5)
+      expect(Math.abs(p.stamina.most - most)).toBeLessThan(1)
+    }
+    const { w, p, on } = lie(0, 20)
+    const me = { t: 'me', x: p.x, y: p.y, z: p.z, facing: 1 } as const
+    w.hear('a', { ...me, isMoving: false })
+    expect(w.drain().each.filter((e) => e.msg.t === 'woke')).toEqual([])
+    w.hear('a', { ...me, isMoving: true })
+    expect(w.drain().each.filter((e) => e.msg.t === 'woke').length).toBe(1)
+    expect(on(3)).toEqual([])
+    // (Bleeding, one sleeps on.)
+    const struck = lie(0, 20)
+    const hurt = (what: 'effect' | 'bomb') => (struck.w as unknown as { hurt: (p: Player, damage: number, cause: { what: string; by: null }) => void }).hurt(struck.p, 5, { what, by: null })
+    hurt('effect')
+    expect(struck.on(1)).toEqual([])
+    hurt('bomb')
+    expect(struck.on(1)).toEqual([{ t: 'woke', isRested: false }])
+  })
+  test('no one sleeps while they are away', () => {
+    const { w, p, on } = lie(0, 20)
+    on(8)
+    const { most } = p.stamina
+    const kept = w.leave('a')!
+    expect(kept.stamina.most).toBe(most)
+    for (let i = 0; i < 300; i++) w.tick(0.1)
+    const again = w.join('a', 'a', kept)
+    for (let i = 0; i < 100; i++) w.tick(0.1)
+    expect(again.stamina.most).toBeLessThanOrEqual(most)
   })
 })
 

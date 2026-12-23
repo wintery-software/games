@@ -742,6 +742,16 @@ export class Stage {
       m.rotation.z = mix(m.rotation.z, (i ? 0.22 : -0.1) * fling, limp)
     })
   }
+  /** On their back in a bed, over what their limbs did: `k`, 0 on their feet to 1 lying, their feet toward `facing` (rad). */
+  recline(p: PersonModel, k: number, facing: number) {
+    const { legs, arms, body } = p.userData
+    p.rotation.order = 'YXZ'
+    p.rotation.set(-k * (Math.PI / 2), facing, 0)
+    p.position.y += k * BODY_T
+    body.position.y *= 1 - k
+    arms.forEach((m, i) => m.rotation.set(m.rotation.x * (1 - k), m.rotation.y, (i ? 1 : -1) * k * 0.12))
+    legs.forEach((m) => m.rotation.set(m.rotation.x * (1 - k), m.rotation.y, 0))
+  }
   /** Red all over, or as they are. */
   redden(p: PersonModel | ZombieModel, isHurt: boolean) {
     for (const m of [p.userData.body, ...p.userData.legs, ...p.userData.arms]) m.material = isHurt ? this.hurtMaterial : this.material

@@ -1,5 +1,5 @@
 // A player's stamina: running uses it up, swinging a weapon and walking too, and it comes back while they stand. What
-// is spent wears down how much there can be (`most`), which only a bed gives back. The server keeps it; the page goes
+// is spent wears down how much there can be (`most`), which only sleep gives back, little by little. The server keeps it; the page goes
 // by the same numbers until it hears.
 
 export const STAMINA_MAX = 100
@@ -35,6 +35,17 @@ export const canRun = (s: Stamina) => !s.isTired && s.left > 0
 export function addStamina(s: Stamina, n: number) {
   s.left = Math.min(s.most, s.left + n)
   if (s.left >= Math.min(TIRED_UNTIL, s.most * TIRED_SHARE)) s.isTired = false
+}
+/** A sleep: so long before anything comes back (s); and how long it is in all for one worn all the way. */
+export const DOZE_S = 3
+export const SLEEP_S = 20
+export const isRested = (s: Stamina) => s.most >= STAMINA_MAX && s.left >= STAMINA_MAX
+/** `dt` seconds more of a sleep that has gone on for `sleptS`. */
+export function sleepOn(s: Stamina, sleptS: number, dt: number) {
+  const k = Math.max(0, Math.min(dt, sleptS + dt - DOZE_S)) / (SLEEP_S - DOZE_S)
+  s.most = Math.min(STAMINA_MAX, s.most + k * (STAMINA_MAX - MOST_MIN))
+  delete s.waitS
+  addStamina(s, k * STAMINA_MAX)
 }
 /** So much less, as far as there is any; it wears. */
 function take(s: Stamina, n: number) {

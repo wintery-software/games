@@ -9,7 +9,7 @@ import { CHOSEN, Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag
 import type { PanelProps } from '@/components/WeatRoom'
 import type { WearPlace } from '@/weat/clothes'
 import { type GearKind, gearOf, newStack, type Pack, type Stack } from '@/weat/gear'
-import type { CookShows, SleepShows, StoreShows } from '@/weat/home'
+import type { CookShows, StoreShows } from '@/weat/home'
 import { RECIPES } from '@/weat/recipes'
 
 // The panels of the things at home (weat/home.ts): where things are kept, the stove and the bed.
@@ -147,13 +147,4 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
       </div>
     </GlassDialogContent>
   )
-}
-
-/** The bed: slept in at once, and up again. */
-export function Rest({ shows, play }: PanelProps) {
-  const isRested = !!(shows as SleepShows | undefined)?.isRested
-  useEffect(() => {
-    if (isRested) play.wake(), notify('体力已完全恢复')
-  }, [shows, isRested, play])
-  return null
 }

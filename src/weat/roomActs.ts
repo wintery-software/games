@@ -19,6 +19,8 @@ export type ActHost = {
   packNew: () => void
   ownNew: () => void
   tellStamina: () => void
+  /** They lie down in it, and sleep until they are rested or do anything else. */
+  sleep: () => void
   /** To this player alone: a refusal in words; or what the thing has to show, for its panel (components/WeatRoom.tsx). */
   no: (text: string) => void
   show: (what: unknown) => void
