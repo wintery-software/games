@@ -12,12 +12,13 @@ import { CHUNK, chunkOf, CHUNKS, cornerOf, Grid, HEIGHT, inChunk, indexOf, isIns
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
 import { carry } from './carry'
 import { Horde, isZombieKind, type Prey } from './horde'
+import { Traffic } from './traffic'
 import { bareLand, type Land } from './land'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
 import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
 import { canReach } from './reach'
 import type { Turn } from './sandbox'
-import { burstPitOf, deepAt, groundReader, hold, lowered, mark, newScar, packScar, pitOf, squaresOf, unpackScar, type GroundReader, type Pit, type Scar } from './scar'
+import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, packScar, pitOf, squaresOf, unpackScar, type GroundReader, type Pit, type Scar } from './scar'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
 import { addStamina, canRun, rested, spend, strain, STAMINA_MAX, type Stamina } from './stamina'
 import { isNight } from './sun'
@@ -138,6 +139,7 @@ export class World {
   tablets = new Map<string, Live>()
   readonly land: Land
   readonly horde: Horde
+  readonly traffic: Traffic
   drops = new Map<number, Lying>()
   private bombs: Bomb[] = []
   private shells: Shell[] = []
@@ -185,6 +187,16 @@ export class World {
       tell: (news) => this.news.push(news),
       slain: (z, by) => this.slain(z, by),
       burst: (x, y, z, r) => this.scar(x, y, z, burstPitOf(r)),
+    })
+    this.traffic = new Traffic({
+      grid: () => this.grid,
+      rnd,
+      people: () => this.standing().map(({ id, x, y, z, sparedUntil }) => ({ id, x, y, z, isSpared: this.time < sparedUntil })),
+      zombies: () => this.horde.all.values(),
+      knock: (z, damage, push) => this.horde.knock(z, damage, push),
+      shove: (z, dx, dz) => this.horde.shove(z, dx, dz),
+      ram: (id, damage, push) => this.ram(this.players.get(id)!, damage, push),
+      tell: (news) => this.news.push(news),
     })
     this.grid = new Grid((c) => {
       const packed = this.packed.get(c)
@@ -378,6 +390,7 @@ export class World {
       sheep: this.sheep.filter((s) => !s.backAt).map((s) => [s.id, round(s.x), round(s.y), round(s.z), round(s.facing)]),
       zombies: [...this.horde.all.values()].map(this.horde.infoOf),
       drops: [...this.drops.values()].map(dropInfo),
+      cars: [...this.traffic.all.values()].map(this.traffic.infoOf),
     }
   }
 
@@ -730,6 +743,12 @@ export class World {
     // (Kept as they will be: gone now, they come back where they came in.)
     Object.assign(p, this.homeOf(p), { health: HEALTH_MAX, isMoving: false, isRunning: false, isDown: true, life: newLife(), effects: {}, stamina: rested(), coins: p.coins - Math.floor(p.coins * COINS_LOST) })
   }
+  /** A car runs into them: thrown, they are farther on at once than they could walk. */
+  private ram(p: Here, damage: number, push: { x: number; z: number }) {
+    p.budget = BUDGET_MAX * p.pace
+    this.news.push({ t: 'thrown', id: p.id, x: round(push.x), z: round(push.z) })
+    this.hurt(p, damage, { what: 'car', by: null })
+  }
   private rise(p: Here) {
     p.isDown = false
     this.placeAt(p, this.homeOf(p))
@@ -771,16 +790,20 @@ export class World {
   /** An explosion's pit and dust left on the ground, for good. */
   private scar(x: number, y: number, z: number, pit: Pit) {
     const ground = this.ground()
-    for (const c of squaresOf(x, z, pit)) {
+    const squares = squaresOf(x, z, pit).filter((c) => {
       const s = this.scars.get(c) ?? newScar()
-      if (!mark(s, c, ground, x, y, z, pit)) continue
+      if (!mark(s, c, ground, x, y, z, pit)) return false
       this.scars.set(c, s)
+      return true
+    })
+    ease((c) => this.scars.get(c), x, z, pit)
+    for (const c of squares) {
       this.scarred.add(c)
       this.dirty.add(`scar:${c}`)
       // (A page asks for the squares that are changed, and is told of both at once.)
       this.dirty.add(`chunk:${c}`)
       this.grid.chunk(c)
-      this.lower(c, s, ground)
+      this.lower(c, this.scars.get(c)!, ground)
       this.isMarked = true
     }
     for (const d of this.drops.values()) {
@@ -1355,6 +1378,7 @@ export class World {
       this.live(p, dt)
     }
     if (this.rules.hasZombies) this.horde.tick(dt, night)
+    if (this.rules.hasCars) this.traffic.tick(dt, night)
     this.pickUp()
     for (const s of this.sheep) this.moveSheep(s, dt)
     for (const b of [...this.bombs]) {
@@ -1390,7 +1414,7 @@ export class World {
     if (this.scarred.size) this.news.unshift({ t: 'scars', scars: [...this.scarred].map((c) => [c, toText(packScar(this.scars.get(c)!))]) })
     this.scarred.clear()
     if (this.changed.size) this.news.unshift({ t: 'cells', cells: [...this.changed] })
-    const moves: Moves = { players: [], sheep: [], bodies: [], zombies: [] }
+    const moves: Moves = { players: [], sheep: [], bodies: [], zombies: [], cars: [] }
     for (const p of this.players.values()) {
       if (p.isMoved) moves.players.push([p.id, round(p.x), round(p.y), round(p.z), round(p.facing), p.isMoving ? 1 : 0, Math.ceil(p.health)])
       if (p.isOwnNew) this.toEach.push({ to: p.id, msg: { t: 'own', ...this.ownOf(p) } })
@@ -1399,6 +1423,7 @@ export class World {
     for (const s of this.sheep) if (s.isMoved && !s.backAt) (s.isMoved = false), moves.sheep.push([s.id, round(s.x), round(s.y), round(s.z), round(s.facing)])
     for (const t of this.tablets.values()) if (t.body?.isMoved) (t.body.isMoved = false), moves.bodies.push([t.id, round(t.body.x), round(t.body.y), round(t.body.z)])
     for (const z of this.horde.all.values()) if (z.isMoved) (z.isMoved = false), moves.zombies.push([z.id, round(z.x), round(z.y), round(z.z), round(z.facing)])
+    for (const { id, x, y, z, facing, tilt, v } of this.traffic.all.values()) moves.cars.push([id, round(x), round(y), round(z), round(facing), round(tilt), round(v)])
     const all = { t: 'tick' as const, time: round(this.time), news: this.news, ...moves }
     // (Packed now, with all that was changed until now: what changes after is told after.)
     for (const { to, chunks } of this.looks)
