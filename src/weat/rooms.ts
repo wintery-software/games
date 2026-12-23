@@ -142,6 +142,58 @@ export function cellsFarIn(plan: RoomPlan, far: number): [x: number, z: number][
   return cells
 }
 
+/** How far from the middle of who walks a straight way, to either side, is free (cells). */
+const WAY_R = 0.34
+const WAY_STEP = 0.2
+/**
+ * The way to a thing in a room, from where one stands: the points to walk to, one after another, round what stands
+ * between, to the nearest cell before its face where it is at hand (or, there being none, beside it). Null: none leads there.
+ */
+export function wayToThing(plan: RoomPlan, slot: number, at: { x: number; z: number }, f: Fixture): { x: number; z: number }[] | null {
+  const o = originOf(slot)
+  const middle = (c: readonly number[]) => ({ x: o.x + c[0] + 0.5, z: o.z + c[1] + 0.5 })
+  const clamp = (v: number, n: number) => Math.max(0, Math.min(n - 1, Math.floor(v)))
+  const from = [clamp(at.x - o.x, plan.w), clamp(at.z - o.z, plan.d)]
+  const cells: number[][] = [from]
+  const cameFrom = new Map<string, number[] | null>([[from.join(), null]])
+  const isThere = (c: number[]) => fixtureNear(plan, slot, middle(c))?.id === f.id
+  let end: number[] | null = null
+  let beside: number[] | null = null
+  for (const c of cells) {
+    if (isFreeIn(plan, c[0], c[1]) && isThere(c)) {
+      if (isBefore(f, c[0] + 0.5, c[1] + 0.5)) {
+        end = c
+        break
+      }
+      beside ??= c
+    }
+    for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const n = [c[0] + dx, c[1] + dz]
+      if (cameFrom.has(n.join()) || !isFreeIn(plan, n[0], n[1])) continue
+      cameFrom.set(n.join(), c)
+      cells.push(n)
+    }
+  }
+  end ??= beside
+  if (!end) return null
+  const way: { x: number; z: number }[] = []
+  for (let c: number[] | null = end; c; c = cameFrom.get(c.join())!) way.unshift(middle(c))
+  // Straight on, as far as nothing stands in the way.
+  const isOpen = (a: { x: number; z: number }, b: { x: number; z: number }) => {
+    const n = Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / WAY_STEP)
+    for (let i = 1; i <= n; i++) for (const dx of [-WAY_R, WAY_R]) for (const dz of [-WAY_R, WAY_R]) if (!isFreeIn(plan, Math.floor(a.x + ((b.x - a.x) * i) / n - o.x + dx), Math.floor(a.z + ((b.z - a.z) * i) / n - o.z + dz))) return false
+    return true
+  }
+  const straight: typeof way = []
+  for (let a: { x: number; z: number } = at, i = 0; i < way.length; ) {
+    let far = way.length - 1
+    while (far > i && !isOpen(a, way[far])) far--
+    straight.push((a = way[far]))
+    i = far + 1
+  }
+  return straight
+}
+
 const SOLID = cellOf('stone')
 /** A square of a room's as cells: only what is stood on and walked into, never drawn. `floor`: what it is of, for how a foot sounds on it. */
 export function roomChunk(plan: RoomPlan, slot: number, c: number, floor = SOLID): Uint16Array {

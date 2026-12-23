@@ -39,17 +39,17 @@ function Searching({ s, onDone }: { s: number; onDone: () => void }) {
   )
 }
 
-/** The box one is at: its name, and, once it is searched, what came of it. */
-function SearchView({ fixture, shows, ask, pictureOf }: PanelProps) {
+/** The box one is at, once it is searched: what came of it. (Its name is over it.) */
+function SearchView({ shows, ask, pictureOf }: PanelProps) {
   // (What it showed the last time one was here is no news.)
   const old = useRef(shows)
   const now = shows === old.current ? undefined : (shows as SearchShown | undefined)
   const begun = useRef(0)
   const last = useRef(now)
   if (last.current !== now) (last.current = now), begun.current++
+  if (!now) return null
   return (
     <GlassCard className="flex w-48 flex-col gap-1 !rounded-2xl !p-3 text-[14px] leading-5" aria-live="polite">
-      <span className="font-semibold">{fixture.name}</span>
       {now?.is === 'begun' && <Searching key={begun.current} s={now.s} onDone={() => ask({ isDone: true })} />}
       {now?.is === 'stopped' && <span className="text-destructive">搜索中断</span>}
       {(now?.is === 'empty' || (now?.is === 'found' && !now.got.length && !now.coins && !now.isLeft)) && <span className="text-muted-foreground">空</span>}

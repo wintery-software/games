@@ -1,7 +1,4 @@
-import type { ReactNode } from 'react'
-import { HandPointingRight01Icon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
-import { cn } from 'cn'
+import { type ReactNode, useLayoutEffect, useRef } from 'react'
 
 import { CookDialog, Rest, StoreDialog } from '@/components/WeatHome'
 import { ACCENT } from '@/components/accent'
@@ -13,8 +10,8 @@ import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import type { Fixture } from '@/weat/rooms'
 
-// What there is to do with the things in the rooms behind the map's doors (weat/rooms.ts), on the screen: the button
-// that shows as one comes to a thing, and its panel. Each kind of room has its panels in a file of its own.
+// What there is to do with the things in the rooms behind the map's doors (weat/rooms.ts), on the screen: the menu
+// round a thing, and its panel. Each kind of room has its panels in a file of its own.
 
 export type PanelProps = {
   fixture: Fixture
@@ -28,8 +25,8 @@ export type PanelProps = {
   pictureOf: (kind: GearKind) => string | undefined
 }
 /**
- * By a fixture's `does`. A `dialog` is all of a GlassDialogContent, open from the button to its close; one `beside`
- * the controls is there as long as one is at the thing, and the button only asks (with nothing) of it.
+ * By a fixture's `does`. A `dialog` is all of a GlassDialogContent, open from when the thing is put to use to its close;
+ * one `beside` the thing is there as long as one is at it.
  */
 export type Panel = { is: 'dialog' | 'beside'; View: (props: PanelProps) => ReactNode }
 
@@ -43,12 +40,54 @@ export const PANELS: Record<string, Panel> = {
   sleep: { is: 'beside', View: Rest },
 }
 
-/** Uses the thing one is at. */
-export function UseButton({ near, onUse, className }: { near: Fixture; onUse: () => void; className?: string }) {
+/** Something that stands on the screen at a thing in the room, and goes with it: laid out about the thing's middle (play.ts keeps all of it on the screen). */
+export function AtThing({ play, thing, children }: { play: Play; thing: string; children: ReactNode }) {
+  const at = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => play.pin(at.current!, thing), [play, thing])
   return (
-    <GlassButton size="lg" material="tinted" aria-label={near.name} aria-keyshortcuts="F" className={cn('w-12 !px-0', ACCENT, className)} onClick={onUse}>
-      <HugeiconsIcon icon={HandPointingRight01Icon} />
-    </GlassButton>
+    <div className="pointer-events-none fixed inset-0 z-20 overflow-hidden">
+      <div ref={at} className="absolute top-0 left-0 w-max">
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/** How far from a thing's middle what there is to do with it stands (px), and how long after each the next one comes (ms). */
+const RING_PX = 46
+const RING_EACH_MS = 35
+/** Where each stands, of so many: from the right, round under the thing, to the left (its name is over it); more than three go on up both sides. */
+const ringAt = (i: number, n: number) => {
+  const over = n > 3 ? Math.PI / 5 : 0
+  return n === 1 ? 0 : -over + (i / (n - 1)) * (Math.PI + over * 2)
+}
+
+/** What there is to do with a thing, in a ring round it. `isKeyed`: with the key that does the first of it. */
+export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture; isKeyed: boolean }) {
+  const doings = play.doingsWith(thing)
+  return (
+    <AtThing play={play} thing={thing.id}>
+      {doings.map((doing, i) => {
+        const angle = ringAt(i, doings.length)
+        const [x, y] = [Math.cos(angle), Math.sin(angle)]
+        return (
+          // (Each reaches outward from the ring: its near side is on it.)
+          <div key={doing.name} role="group" aria-label={thing.name} className="absolute" style={{ transform: `translate(${x * RING_PX}px, ${y * RING_PX}px) translate(${(x - 1) * 50}%, ${(y - 1) * 50}%)` }}>
+            <GlassButton
+              size="lg"
+              material={i ? 'clear' : 'tinted'}
+              className={`${i ? '' : ACCENT} pointer-events-auto rounded-full shadow-lg transition-[opacity,scale] duration-200 ease-out starting:scale-75 starting:opacity-0 motion-reduce:transition-none`}
+              style={{ transitionDelay: `${i * RING_EACH_MS}ms` }}
+              aria-keyshortcuts={i ? undefined : 'F'}
+              onClick={() => play.do(thing, doing)}
+            >
+              {doing.name}
+              {!i && isKeyed && <kbd className="rounded-[4px] bg-sky-950/15 px-1 font-sans text-[12px]">F</kbd>}
+            </GlassButton>
+          </div>
+        )
+      })}
+    </AtThing>
   )
 }
 
