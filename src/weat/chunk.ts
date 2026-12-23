@@ -271,7 +271,9 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
       // (Gone with the ground an explosion took from under it: solids.ts has it so too.)
       const under = getNow(x0 + x, y, z0 + z)
       const top = y + heightOf(under)
-      isOnRoof = !isCovered(grid, x0 + x, y, z0 + z)
+      // (Not what stands on the ground against a wall, a corner of it in the building's own cells.)
+      const [cos, sin] = [Math.cos(box.turn) / 2, Math.sin(box.turn) / 2]
+      isOnRoof = [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]].every(([u, o]) => !isCovered(grid, Math.floor(x0 + box.x + cos * box.w * u - sin * box.d * o), y, Math.floor(z0 + box.z + sin * box.w * u + cos * box.d * o)))
       if (toneOf(under)) drawBox(face, box, slope(x0 + x + 0.5, z0 + z + 0.5, top) - top + box.y, tones.all, x0, z0)
     }
   isOnRoof = false

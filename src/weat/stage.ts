@@ -53,7 +53,7 @@ import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
 import { FIRST_WAY, Turning } from './turning'
 import { weatTuning } from './tuning'
-import { Veil, veilIn, VEIL_PARS } from './veil'
+import { ROOF_SINKS, ROOF_SINKS_PARS, Veil, veilIn, VEIL_PARS } from './veil'
 import { wreck } from './wreckModel'
 import { buildOf, isShared, LOOKS, zombieGeometry } from './zombieModel'
 import { ZOMBIE_KINDS, zombieOf, type ZombieKind } from './zombies'
@@ -155,8 +155,8 @@ const THING_LAYER = 3
 const OUTLINES = { own: FIGURE_LAYER, foe: 4, other: 5 } as const
 export type Outline = keyof typeof OUTLINES
 const OUTLINE_COLORS = { own: [0.2, 0.65, 0.97], foe: [1, 0.13, 0.07], other: [0.4, 0.95, 0.3] } as const
-/** What the outlined are drawn with, for the finished picture to tell by its alpha: the player, or a thing (1); or one outlined only where covered. */
-const flatOf = (who: Outline) => new T.MeshBasicMaterial({ color: new T.Color(...OUTLINE_COLORS[who]), opacity: who === 'own' ? 1 : 0.5, blending: T.NoBlending })
+/** What the outlined are drawn with, for the finished picture to tell by its alpha: the player, or a thing (1), over all others, whoever is before them; or one outlined only where covered. */
+const flatOf = (who: Outline) => new T.MeshBasicMaterial({ color: new T.Color(...OUTLINE_COLORS[who]), opacity: who === 'own' ? 1 : 0.5, blending: T.NoBlending, depthTest: who !== 'own' })
 
 /**
  * A tile's colour or relief: the pixel of it that is met, or, by `soft`, the middle of the four round it that a small
@@ -262,6 +262,7 @@ export class Stage {
   private bodyMaterial: T.MeshLambertMaterial
   private hurtMaterial: T.MeshLambertMaterial
   private bodyShadow = new T.MeshDepthMaterial()
+  private landShadow = new T.MeshDepthMaterial({ side: T.DoubleSide })
   private leaves: LeafMaterials
   private glow = { value: 1 }
   /** How brightly the lamps behind the windows burn. */
@@ -358,6 +359,11 @@ export class Stage {
     for (const m of [this.material, this.thingsMaterial, this.bodyMaterial, this.hurtMaterial]) m.shadowSide = T.FrontSide
     // (The far walls of a building too: no thread of sun gets through where two pieces of its near ones meet.)
     this.landMaterial.shadowSide = T.DoubleSide
+    this.landShadow.onBeforeCompile = (s) => {
+      const { veilAt, veilBuilt } = this.veil.uniforms
+      Object.assign(s.uniforms, { veilAt, veilBuilt })
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${ROOF_SINKS_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${ROOF_SINKS}`)
+    }
     this.leaves = new LeafMaterials({ white: this.sky.white, cover: this.sky.cover }, this.veil, this.isVeil, { pars: SNOW_PARS, lies: SNOW_LIES })
     this.legGeometry = this.geometryOf(legModel)
     this.bladesGeometry = this.geometryOf(bladesModel)
@@ -567,6 +573,7 @@ export class Stage {
     this.drop(c)
     const land = new T.Mesh(model.land, this.landMaterial)
     land.castShadow = land.receiveShadow = true
+    land.customDepthMaterial = this.landShadow
     const things = this.mesh(model.things)
     things.material = this.thingsMaterial
     const leaves = model.leaves && this.leaves.mesh(model.leaves)
@@ -1293,7 +1300,7 @@ export class Stage {
     // As they are for their shadows, and as the figure; and by themselves.
     const body = (m: T.Material) => figureOf(one.userData.mesh.geometry, m).mesh
     const [apart, alone] = [new T.Group(), new T.Group()]
-    apart.add(new T.Mesh(things.geometry, new T.MeshDepthMaterial()), body(this.bodyShadow), new T.Mesh(things.geometry, this.flat), body(this.flat))
+    apart.add(new T.Mesh(things.geometry, new T.MeshDepthMaterial()), new T.Mesh(land, this.landShadow), body(this.bodyShadow), new T.Mesh(things.geometry, this.flat), body(this.flat))
     if (leafy?.customDepthMaterial) apart.add(new T.Mesh(leafy.geometry, leafy.customDepthMaterial))
     alone.add(new T.Mesh(things.geometry, this.material), body(this.bodyMaterial))
     // (A shader is of what it draws to, too: a picture of a thing, the world's own, then the screen.)
@@ -1422,8 +1429,6 @@ export class Stage {
     }
     const others = isOn ? new Set(this.outlined.values()) : null
     for (const who of ['foe', 'other'] as const) if (others?.has(who)) outline(this.flats[who], [OUTLINES[who]])
-    // (The player over all of them, whoever is before them.)
-    this.gl.clearDepth()
     if (outlined.length) outline(this.flat, outlined)
     this.gl.autoClear = true
     this.scene.overrideMaterial = null
