@@ -169,7 +169,7 @@ export function load(pack: Pack, at: number) {
 }
 
 /** What a swing takes of one's stamina. */
-export const swingCost = (w: Weapon) => 0.6 + w.kg * 1.2
+export const swingCost = (w: Weapon) => 0.1 + w.kg * 0.3
 
 /** Tired out, one is so many times as slow to swing again. */
 export const TIRED_TIMES = 1.35
