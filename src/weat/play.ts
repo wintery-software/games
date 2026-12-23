@@ -10,6 +10,7 @@ import { carryOf, paceOf, type WearPlace, type Worn } from './clothes'
 import { doorAt, doorsOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isLame, restOf, type EffectKind } from './effectKinds'
 import { stepOn } from './gait'
+import { swingingOf } from './motion'
 import { gearOf, gunAt, HAND_SLOTS, isBlade, kgOf, move, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
 import type { Gun } from './guns'
 import { MUZZLE_H } from './horde'
@@ -62,12 +63,10 @@ export type Hearing = {
 }
 export type Fallen = { id: string; cause: Cause; life: Life }
 
-type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; stride: number; step: number; leap?: number; isMoving: boolean }
-type Person = Mover & { name: string; health: number; model: PersonModel; label: HTMLElement; redS: number; isDown: boolean; swing: Swing | null }
-/** A weapon on its way: how far through it is (s), and how long it takes; wide, or down from over the head. */
-/** `gun`: a shot from it, not a swing. */
-type Swing = { age: number; s: number; isWide: boolean; gun?: Gun }
-type ZombieHere = Mover & { id: number; kind: ZombieKind; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; blow: { what: string; age: number; s: number } | null; bar: HTMLElement | null; barS: number; t: number; /** Dead: for how long (s). */ deadS: number | null }
+/** `t…`: where they are by the last word of the server, and how long they still take to get there (s). */
+type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; leftS: number; stride: number; step: number; leap?: number; isMoving: boolean }
+type Person = Mover & { name: string; health: number; model: PersonModel; label: HTMLElement; redS: number; isDown: boolean }
+type ZombieHere = Mover & { id: number; kind: ZombieKind; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
 type CarHere = CarInfo & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isPassed: boolean }
@@ -84,11 +83,12 @@ const PUT_EVERY_MS = 230
 const HOLD_MS = 260
 const BUBBLE_S = 4
 const STUCK_S = 0.5
+/** What struck someone is the nearest of them, so near (m). */
+const STRUCK_R = 3
 /** How long someone struck is red (s), and the number of what they lost is shown; and how long a fallen player sees where they fell before they are told of it. */
 const RED_S = 0.22
 const LOSS_S = 1
-/** A swing's own motion takes so long at the most (s); how long one faces the way it went (ms); and how near the pointer a zombie is meant (px). */
-const SWING_S = 0.55
+/** How long one faces the way it went (ms); and how near the pointer a zombie is meant (px). */
 const FACE_MS = 320
 /** A gun is held out so long after a shot (s); aimed with no pointer, at the nearest within so much of its range; and asked to be filled so often at most (ms). */
 const SHOT_S = 0.6
@@ -97,8 +97,7 @@ const RELOAD_ASK_MS = 600
 const MEANT_PX = 44
 /** With no way pointed, the nearest within so much more than the weapon's reach is struck at (m). */
 const MEANT_R = 1.6
-/** A dead one falls in so long, lies, and is gone (s); how long its health is shown after a blow. */
-const TOPPLE_S = 0.5
+/** A dead one falls, lies, and is gone, all in so long (s); how long its health is shown after a blow. */
 const DEAD_S = 3
 const SINK_S = 0.6
 const BAR_S = 3
@@ -111,6 +110,8 @@ const HELD_K = 0.6
 const WEDGED_S = 0.3
 /** The name of what lies there, the nearest of it, is shown so near (m). */
 const DROP_NAME_R = 5
+/** Someone so near a thing that is gone from there has picked it up (m). */
+const PICK_UP_R = 1.2
 /** What was lost in one fall lies no farther apart than this (m). */
 const SPILT_R = 8
 /** The page's own count of stamina, off by more than this, is set to the server's at once. */
@@ -172,6 +173,23 @@ const UNTURNED: Shape[] = ['block', 'slab', 'pillar']
 /** Put down farther than this from where they were (units), a player comes out of the dark there. */
 const FAR_OFF = 20
 
+type Speed = { vx: number; vy: number; vz: number }
+const STILL: Speed = { vx: 0, vy: 0, vz: 0 }
+const speedOf = (at: { x: number; y: number; z: number }, x: number, y: number, z: number, dt: number): Speed => (dt ? { vx: (at.x - x) / dt, vy: (at.y - y) / dt, vz: (at.z - z) / dt } : STILL)
+/** From one word of the server to the next takes so long, and a little (s): whoever it tells of goes evenly from place to place meanwhile, not in jerks. */
+const GLIDE_S = 0.12
+function glide(m: Mover, dt: number) {
+  const k = m.leftS > dt ? dt / m.leftS : 1
+  m.x += (m.tx - m.x) * k
+  m.y += (m.ty - m.y) * k
+  m.z += (m.tz - m.z) * k
+  m.leftS = Math.max(0, m.leftS - dt)
+}
+/** How hard a gun kicks (1: a rifle's kick). */
+const kickOf = (g: Gun) => Math.min(1.5, 0.4 + (g.damage * g.pellets) / 95)
+/** How hard a blow of so much damage throws a body about (1: a good one). */
+const joltOf = (damage: number) => Math.min(1.5, 0.35 + damage / 45)
+
 const toward = (a: number, b: number, k: number) => a + (b - a) * k
 const turnTo = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
 
@@ -229,7 +247,6 @@ export class Play {
   private isAttacking = false
   private swungAt = -Infinity
   private facedUntil = 0
-  private mySwing: Swing | null = null
   private time = 60
   /** How far the server's clock is ahead of this device's (ms). */
   private aheadMs = 0
@@ -402,7 +419,7 @@ export class Play {
       for (const n of m.news) this.happened(n)
       for (const [id, x, y, z, f, isMoving, health] of m.players) {
         const p = this.players.get(id)
-        if (p) Object.assign(p, { tx: x, ty: y, tz: z, tf: f, isMoving: !!isMoving, health })
+        if (p) Object.assign(p, { tx: x, ty: y, tz: z, tf: f, leftS: GLIDE_S, isMoving: !!isMoving, health })
         else if (id === this.me?.id && this.own.heldBy) Object.assign(this.me, { x, y, z, vy: 0 })
       }
       for (const [id, x, y, z, f] of m.sheep) {
@@ -415,7 +432,7 @@ export class Play {
       }
       for (const [id, x, y, z, f] of m.zombies) {
         const one = this.zombies.get(id)
-        if (one) Object.assign(one, { tx: x, ty: y, tz: z, tf: f })
+        if (one) Object.assign(one, { tx: x, ty: y, tz: z, tf: f, leftS: GLIDE_S })
       }
       for (const [id, x, y, z, f, tilt, v] of m.cars) {
         const c = this.cars.get(id)
@@ -442,6 +459,7 @@ export class Play {
     } else if (m.t === 'got') {
       this.gain(m.coins ? `+${m.coins}` : `${gearOf(m.kind!).name}${m.n! > 1 ? ` ×${m.n}` : ''}`, m.coins ? COINS : GOT, m.x, m.y + (m.coins ? 2.3 : 1.3), m.z)
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
+      if (m.kind) this.me?.model?.userData.motion.pickUp()
     } else if (m.t === 'back') {
       if (this.me) {
         if (Math.hypot(m.x - this.me.x, m.z - this.me.z) > FAR_OFF) this.hears.moved()
@@ -516,7 +534,7 @@ export class Play {
     } else if (n.t === 'hurt') this.hurt(n)
     else if (n.t === 'swing') {
       const p = this.players.get(n.id)
-      if (p) (p.tf = p.facing = n.facing), this.swept(p, p.model.userData.held, n.facing)
+      if (p) (p.tf = p.facing = n.facing), this.swept(p, p.model, p.model.userData.held, n.facing)
     } else if (n.t === 'shoots') this.shot(n)
     else if (n.t === 'reloads') this.reloading(n)
     else if (n.t === 'holds') {
@@ -531,7 +549,7 @@ export class Play {
       if (z) this.stage.remove(z.model), z.bar?.remove(), this.zombies.delete(n.id)
     } else if (n.t === 'zombieBlow') {
       const z = this.zombies.get(n.id)
-      if (z) z.blow = { what: n.what, age: 0, s: n.s }
+      if (z) (z.blowS = n.s), z.model.userData.motion.blow(n.what, n.s)
     } else if (n.t === 'zombieHurt') this.zombieHurt(n)
     else if (n.t === 'zombieDied') {
       const z = this.zombies.get(n.id)
@@ -540,6 +558,9 @@ export class Play {
       z.bar?.remove()
       z.bar = null
       z.deadS = 0
+      z.model.userData.motion.stop()
+      const by = n.by === this.me?.id ? this.me : n.by ? this.players.get(n.by) : null
+      if (by) this.thrownBack(z.model, by, z, 1)
       this.dead.push(z)
       this.sound('slain', z.x, z.y, z.z)
     } else if (n.t === 'spit') this.stage.effects.spit(n.from, n.to, n.s), this.sound('spit', ...n.from)
@@ -682,8 +703,18 @@ export class Play {
     this.losses.push({ x: n.x, y: n.y + PLAYER_H + 0.75, z: n.z, s: 0, word: this.word(LOSS, `-${n.damage}`) })
     setTimeout(() => this.sound('hurt', n.x, n.y, n.z), HURT_LATE_MS)
     const p = this.players.get(n.id)
+    // (Thrown back by the nearest of them.)
+    const who = p ?? (n.id === this.me?.id ? this.me : null)
+    let [from, near]: [ZombieHere | null, number] = [null, STRUCK_R]
+    if (who) for (const z of this.zombies.values()) if (Math.hypot(z.x - who.x, z.z - who.z) < near) (from = z), (near = Math.hypot(z.x - who.x, z.z - who.z))
+    if (who) this.thrownBack(who.model, from ?? { x: who.x + Math.sin(who.facing), z: who.z + Math.cos(who.facing) }, who, joltOf(n.damage * 1.6))
     if (p) p.redS = RED_S
     else if (n.id === this.me?.id) (this.redS = RED_S), this.stage.jolt(0.2 + n.damage / 200), this.hears.hurt(n.damage)
+  }
+  /** Someone struck from there: how their body takes it. */
+  private thrownBack(model: PersonModel | ZombieModel | null, from: { x: number; z: number }, at: { x: number; z: number }, k: number) {
+    const far = Math.hypot(at.x - from.x, at.z - from.z) || 1
+    model?.userData.motion.strike((at.x - from.x) / far, (at.z - from.z) / far, k)
   }
   /** So many of something to the player's good, up from there. */
   private gain(text: string, className: string, x: number, y: number, z: number) {
@@ -692,7 +723,11 @@ export class Play {
   private zombieHurt(n: Extract<News, { t: 'zombieHurt' }>) {
     const z = this.zombies.get(n.id)
     if (!z) return
-    const { h } = zombieOf(z.kind)
+    const { h, mass, burst } = zombieOf(z.kind)
+    const by = n.by === this.me?.id ? this.me : n.by ? this.players.get(n.by) : null
+    // (As its blow is broken off: horde.ts.)
+    if (mass < 1.7 && !burst) z.model.userData.motion.stop(), (z.blowS = 0)
+    if (by) this.thrownBack(z.model, by, z, joltOf(n.damage) / Math.sqrt(mass))
     z.health = n.health
     z.redS = RED_S * 0.6
     z.barS = BAR_S
@@ -705,7 +740,7 @@ export class Play {
   }
   private addZombie(z: ZombieInfoNow) {
     if (this.zombies.has(z.id)) return
-    this.zombies.set(z.id, { ...z, tx: z.x, ty: z.y, tz: z.z, tf: z.facing, stride: z.id, step: 0, isMoving: false, model: this.stage.zombie(z.kind, z.id), redS: 0, isAfter: 0, blow: null, bar: null, barS: 0, t: z.id * 1.37, deadS: null })
+    this.zombies.set(z.id, { ...z, tx: z.x, ty: z.y, tz: z.z, tf: z.facing, leftS: 0, stride: z.id, step: 0, isMoving: false, model: this.stage.zombie(z.kind, z.id), redS: 0, isAfter: 0, blowS: 0, bar: null, barS: 0, deadS: null })
   }
   private addDrop(d: Drop) {
     if (this.drops.has(d.id)) return
@@ -729,6 +764,7 @@ export class Play {
     if (!d) return
     this.stage.remove(d.model)
     d.label.remove()
+    for (const p of this.players.values()) if (Math.hypot(p.x - d.x, p.z - d.z) < PICK_UP_R) p.model.userData.motion.pickUp()
     this.drops.delete(id)
     if (d.of) this.countSpilt()
   }
@@ -826,12 +862,12 @@ export class Play {
     return e
   }
   private addPlayer(p: PlayerInfo) {
-    this.players.set(p.id, { ...p, swing: null, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, model: this.stage.person(p.id), label: this.word(NAME, p.name) })
+    this.players.set(p.id, { ...p, leftS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, model: this.stage.person(p.id), label: this.word(NAME, p.name) })
     this.stage.hold(this.players.get(p.id)!.model, p.holds)
     if (Object.keys(p.worn).length) this.stage.dress(this.players.get(p.id)!.model, p.id, p.worn)
   }
   private addSheep(id: string, x: number, y: number, z: number, facing: number) {
-    this.sheep.set(id, { x, y, z, tx: x, ty: y, tz: z, facing, tf: facing, stride: 0, step: 0, isMoving: false, model: this.stage.sheep() })
+    this.sheep.set(id, { x, y, z, tx: x, ty: y, tz: z, facing, tf: facing, leftS: 0, stride: 0, step: 0, isMoving: false, model: this.stage.sheep() })
   }
   private setTablet(t: TabletInfo) {
     const was = this.tablets.get(t.id)
@@ -1161,7 +1197,7 @@ export class Play {
     this.sendMe()
     this.link.send({ t: 'swing', facing: +facing.toFixed(3) })
     if (!this.being.isTireless) strain(this.stamina, swingCost(w)), this.hears.stamina(this.stamina)
-    this.mySwing = this.swept(me, this.inHand, facing)
+    this.swept(me, me.model, this.inHand, facing)
   }
   private shoot(now: number, point: { x: number; y: number } | null, g: Gun) {
     const me = this.me!
@@ -1174,7 +1210,7 @@ export class Play {
     this.facedUntil = now + FACE_MS * 2
     this.sendMe()
     this.link.send({ t: 'shoot', facing: +facing.toFixed(4) })
-    this.mySwing = { age: 0, s: SHOT_S, isWide: false, gun: g }
+    me.model?.userData.motion.shoot(SHOT_S, kickOf(g))
   }
   /** When the gun in hand is filled again (ms), by this page's clock. */
   private loadedAt = 0
@@ -1193,7 +1229,7 @@ export class Play {
     const p = isMe ? this.me! : this.players.get(n.id)
     if (!p) return
     const g = gearOf(n.kind) as Gun
-    if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), ((p as Person).swing = { age: 0, s: SHOT_S, isWide: false, gun: g })
+    if (!isMe) (p.facing = n.facing), ((p as Person).tf = n.facing), (p as Person).model.userData.motion.shoot(SHOT_S, kickOf(g))
     const out = g.isLong ? 1.15 : 0.8
     this.stage.effects.shot([p.x + Math.sin(n.facing) * out, p.y + MUZZLE_H, p.z + Math.cos(n.facing) * out], n.ends)
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z)
@@ -1204,6 +1240,7 @@ export class Play {
     const p = isMe ? this.me! : this.players.get(n.id)
     if (!p) return
     this.sound('reload', p.x, p.y, p.z)
+    p.model?.userData.motion.reload(n.s)
     if (isMe) (this.loadedAt = performance.now() + n.s * 1000), this.hears.reload(n.s)
   }
   /** The way to strike: at the zombie the pointer is on or by, or over the ground it is on; or, with no point, at the nearest in reach. */
@@ -1225,14 +1262,12 @@ export class Play {
     return Math.atan2(o.x + d.x * t - me.x, o.z + d.z * t - me.z)
   }
   /** A swing begun, seen and heard. */
-  private swept(p: { x: number; y: number; z: number; swing?: Swing | null }, held: GearKind | null, facing: number): Swing {
+  private swept(p: { x: number; y: number; z: number }, model: PersonModel | null, held: GearKind | null, facing: number) {
     const w = weaponAt([held && { kind: held, n: 1 }], 0)
     this.stage.effects.sweep(p.x, p.y + 0.95, p.z, facing, w.reach, (w.arcDeg * Math.PI) / 180)
     if (isBlade(held)) this.sound('swing-blade', p.x, p.y, p.z)
     else this.sound('swing', p.x, p.y, p.z, Math.min(1, 0.5 + w.kg / 4))
-    const swing = { age: 0, s: Math.min(SWING_S, w.everyS), isWide: w.isSharp || w.most > 1 }
-    if ('swing' in p) p.swing = swing
-    return swing
+    model?.userData.motion.swing(swingingOf(held), w.kg)
   }
 
   private use(a: Aim, hand: Item, isFirst: boolean) {
@@ -1431,9 +1466,7 @@ export class Play {
     }
     if (me.model) {
       me.model.position.set(me.x, me.y - this.rise, me.z)
-      me.model.rotation.y = me.facing
-      this.stage.stride(me.model, me.stride, me.step, this.leap)
-      this.mySwing = this.swinging(me.model, this.mySwing, dt)
+      this.stage.move(me.model, { facing: me.facing, vx: dt ? (me.x - was.x) / dt : 0, vz: dt ? (me.z - was.z) / dt : 0, vy: me.vy, stride: me.stride, step: me.step, leap: this.leap }, dt)
       this.redS = Math.max(0, this.redS - dt)
       this.stage.redden(me.model, this.redS > 0)
       me.model.visible = !isFallen
@@ -1446,15 +1479,14 @@ export class Play {
     const near = 1 - Math.exp(-dt * 12)
     for (const p of this.players.values()) {
       const [fromX, fromY, fromZ] = [p.x, p.y, p.z]
-      Object.assign(p, { x: toward(p.x, p.tx, near), y: toward(p.y, p.ty, near), z: toward(p.z, p.tz, near), facing: turnTo(p.facing, p.tf, near) })
+      glide(p, dt)
+      p.facing = turnTo(p.facing, p.tf, near)
       if (Math.hypot(p.tx - p.x, p.tz - p.z) > 6) Object.assign(p, { x: p.tx, y: p.ty, z: p.tz })
       stepOn(p, p.isMoving ? Math.min(Math.hypot(p.x - fromX, p.z - fromZ), WALK_V * RUN_K * 3 * dt) : 0, dt)
       p.model.position.set(p.x, p.y, p.z)
-      p.model.rotation.y = p.facing
       const isUp = this.grid.floorUnder(p.x, p.z, p.y + 0.1) < p.y - 0.15 && Math.abs(p.ty - p.y) > 0.06
       p.leap = toward(p.leap ?? 0, isUp ? 1 : 0, 1 - Math.exp(-dt * LEAP_K))
-      this.stage.stride(p.model, p.stride, p.step, p.leap)
-      p.swing = this.swinging(p.model, p.swing, dt)
+      this.stage.move(p.model, { facing: p.facing, ...speedOf(p, fromX, fromY, fromZ, dt), stride: p.stride, step: p.step, leap: p.leap }, dt)
       if (!p.isDown) this.ears.walked(p, p.isMoving ? Math.hypot(p.x - fromX, p.z - fromZ) / dt : 0, isUp, (p.y - fromY) / dt, this.grid, air.white, air.rain)
       p.redS = Math.max(0, p.redS - dt)
       this.stage.redden(p.model, p.redS > 0)
@@ -1595,15 +1627,6 @@ export class Play {
     })
   }
 
-  /** A swing on by `dt`; null once it is over. */
-  private swinging(model: PersonModel, swing: Swing | null, dt: number) {
-    if (!swing) return null
-    swing.age += dt
-    const k = Math.min(1, swing.age / swing.s)
-    if (swing.gun) return this.stage.aim(model, k, swing.gun.isLong), k < 1 ? swing : null
-    model.rotation.y += this.stage.swing(model, k, swing.isWide)
-    return k < 1 ? swing : null
-  }
   /** One of them is right against the player. */
   private isBeset(me: { x: number; y: number; z: number }) {
     for (const z of this.zombies.values()) if (Math.hypot(z.x - me.x, z.z - me.z) < HELD_R && Math.abs(z.y - me.y) < 1.2) return true
@@ -1656,16 +1679,16 @@ export class Play {
     const near = 1 - Math.exp(-dt * 11)
     const people = [...(this.fallen ? [] : [this.me!]), ...[...this.players.values()].filter((p) => !p.isDown)]
     for (const z of this.zombies.values()) {
-      const [x, y] = [z.x, z.z]
-      Object.assign(z, { x: toward(z.x, z.tx, near), y: toward(z.y, z.ty, near), z: toward(z.z, z.tz, near), facing: turnTo(z.facing, z.tf, near) })
+      const [fromX, fromY, fromZ] = [z.x, z.y, z.z]
+      glide(z, dt)
+      z.facing = turnTo(z.facing, z.tf, near)
       if (Math.hypot(z.tx - z.x, z.tz - z.z) > 6) Object.assign(z, { x: z.tx, y: z.ty, z: z.tz })
-      z.t += dt
       z.redS = Math.max(0, z.redS - dt)
-      stepOn(z, Math.min(Math.hypot(z.x - x, z.z - y), 6 * dt), dt)
-      const isAfter = !!z.blow || people.some((p) => { const [dx, dz] = [p.x - z.x, p.z - z.z]; const far = Math.hypot(dx, dz); return far < AFTER_R && dx * Math.sin(z.facing) + dz * Math.cos(z.facing) > far * 0.6 })
+      stepOn(z, Math.min(Math.hypot(z.x - fromX, z.z - fromZ), 6 * dt), dt)
+      const isAfter = z.blowS > 0 || people.some((p) => { const [dx, dz] = [p.x - z.x, p.z - z.z]; const far = Math.hypot(dx, dz); return far < AFTER_R && dx * Math.sin(z.facing) + dz * Math.cos(z.facing) > far * 0.6 })
       z.isAfter = toward(z.isAfter, isAfter ? 1 : 0, 1 - Math.exp(-dt * 6))
-      if (z.blow && (z.blow.age += dt) > z.blow.s + 0.12) z.blow = null
-      this.poseZombie(z, 0)
+      z.blowS -= dt
+      this.poseZombie(z, speedOf(z, fromX, fromY, fromZ, dt), dt)
       z.barS -= dt
       if (z.barS > 0) {
         z.bar ??= this.word(BAR)
@@ -1679,8 +1702,7 @@ export class Play {
       z.redS = Math.max(0, z.redS - dt)
       // (Thrown on by the blow that ended it.)
       Object.assign(z, { x: toward(z.x, z.tx, near), z: toward(z.z, z.tz, near) })
-      const k = Math.min(1, z.deadS! / TOPPLE_S)
-      this.poseZombie(z, k * k)
+      this.poseZombie(z, STILL, dt)
       const sunk = Math.max(0, z.deadS! - DEAD_S) / SINK_S
       z.model.position.y -= sunk * 0.6
       if (sunk < 1) continue
@@ -1688,10 +1710,9 @@ export class Play {
       this.dead.splice(this.dead.indexOf(z), 1)
     }
   }
-  private poseZombie(z: ZombieHere, down: number) {
+  private poseZombie(z: ZombieHere, v: Speed, dt: number) {
     z.model.position.set(z.x, z.y, z.z)
-    z.model.rotation.y = z.facing
-    this.stage.shamble(z.model, { at: z.stride, step: z.step, isAfter: z.isAfter, blow: z.blow ? Math.min(1, z.blow.age / z.blow.s) : 0, what: z.blow?.what ?? '', down, t: z.t })
+    this.stage.move(z.model, { facing: z.facing, ...v, stride: z.stride, step: z.deadS === null ? z.step / z.model.scale.y : 0, leap: 0, isAfter: z.isAfter, deadS: z.deadS }, dt)
     this.stage.redden(z.model, z.redS > 0)
   }
 
