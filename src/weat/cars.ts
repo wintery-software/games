@@ -1,6 +1,8 @@
 // The cars, parked (kinds.ts `car`) and those people flee in, as the server moves them (traffic.ts) and the page shows
 // them: how large each is, the same as it is drawn (model.ts), and what is in its way.
 
+import { SEAT, type CarHarm } from './carHarm'
+
 /** A car's body: across, long and high (m); up to `hood` all along it, and higher from `from` to `to`, its cabin (from its middle, its front to +). */
 export type CarSize = { w: number; l: number; h: number; hood: number; from: number; to: number }
 const LOW: CarSize = { w: 1.8, l: 4.6, h: 1.44, hood: 0.88, from: -1.65, to: 0.95 }
@@ -21,8 +23,22 @@ export type Make = (typeof MAKES)[number]
 const MAKE_OF: Make[] = ['japanese', 'american', 'japanese', 'german', 'korean', 'japanese', 'american', 'german', 'japanese', 'korean', 'japanese', 'german', 'american', 'japanese', 'american', 'japanese']
 export const makeOf = (look: number) => MAKE_OF[look % BODIES]
 
+/** Someone under a car lies so far behind its middle, once dragged there, and that soon (1/s). */
+export const DRAG_AT = -1.85
+export const DRAG_K = 4
+/** Where in the world a place in a car is: so far to its front, so far to its side. */
+export const inCar = (c: { x: number; z: number; facing: number }, along: number, across: number) => {
+  const [sin, cos] = [Math.sin(c.facing), Math.cos(c.facing)]
+  return { x: c.x + sin * along + cos * across, z: c.z + cos * along - sin * across }
+}
+/** Where in a car a place in the world is. */
+export const ofCar = (c: { x: number; z: number; facing: number }, p: { x: number; z: number }) => {
+  const [sin, cos, dx, dz] = [Math.sin(c.facing), Math.cos(c.facing), p.x - c.x, p.z - c.z]
+  return { along: dx * sin + dz * cos, across: dx * cos - dz * sin }
+}
+
 /** `y`: the ground under its middle; `tilt`: how far its nose is down (rad); `v`: how fast it goes (m/s). */
-export type CarInfo = { id: number; look: number; x: number; y: number; z: number; facing: number; tilt: number; v: number }
+export type CarInfo = { id: number; look: number; x: number; y: number; z: number; facing: number; tilt: number; v: number; harm: CarHarm }
 type Point = { x: number; y: number; z: number }
 
 /** The way out of a car for something round that is in it, `r` wide and `h` high: the shorter one, along it or to a side; null: it is not in it. `k`: how much of the car's own size counts. */
@@ -49,3 +65,25 @@ export function highOver(car: ParkedCar, x: number, z: number) {
   if (Math.abs(along) > l / 2 || Math.abs(dx * car.cos - dz * car.sin) > w / 2) return 0
   return along > from && along < to ? h : hood
 }
+/** A car no one is in is used from so near its door, or its back (m), once it goes no faster than this (m/s). */
+const DOOR_R = 1.1
+const TRUNK_R = 1.25
+const USED_V = 0.8
+/** A part of a car that goes, as the things in the rooms are named: which, and of which car. (A wreck's trunk is named by its place: trunks.ts.) */
+export const CAR_PART = /^(seat|trunk) (\d+)$/
+/** What of a car someone is at: a door in the front, to drive it; or its trunk. */
+export function partAt(c: CarInfo, p: Point): 'seat' | 'trunk' | null {
+  const { harm } = c
+  if (harm.isWreck || harm.burnS || (harm.driver !== 'out' && harm.driver !== 'dead') || Math.abs(c.v) > USED_V || Math.abs(p.y - c.y) > 1.2) return null
+  const { along, across } = ofCar(c, p)
+  const { l, w } = sizeOf(c.look)
+  if (Math.hypot(along + l / 2, Math.max(0, Math.abs(across) - w / 3)) < TRUNK_R && along < 0.15 - l / 2) return 'trunk'
+  return Math.abs(across) - w / 2 < DOOR_R && Math.abs(along - SEAT.along) < DOOR_R ? 'seat' : null
+}
+/** Where that is, for its name and what there is to do with it (`y`: over the ground). */
+export function partPlace(c: CarInfo, part: 'seat' | 'trunk') {
+  const { l, h, hood } = sizeOf(c.look)
+  return { ...inCar(c, part === 'seat' ? SEAT.along : -l / 2 + 0.35, 0), y: c.y, high: part === 'seat' ? h : hood }
+}
+/** A gun held on whoever drives a car is seen by them so far off (m). */
+export const HOLD_UP_R = 13

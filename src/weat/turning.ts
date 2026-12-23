@@ -10,6 +10,8 @@ const QUARTER = Math.PI / 2
 const SPIN_V = 2.1
 const SPIN_K = 14
 const FOLLOW_K = 24
+/** How far a drag of the mouse turns it, leftward clockwise (rad for each pixel). */
+export const DRAG_RAD = 0.005
 /** Let go so near a quarter turn (rad), come to from farther off, it settles on it: there the picture's lines are cleanest. */
 const SETTLE_RAD = (3.5 * Math.PI) / 180
 /** How long it takes to turn by itself (s): so much, and more for each radian. */

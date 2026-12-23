@@ -10,6 +10,7 @@ import type { FromWorld, Inside } from './net'
 import { ROOM_ACTS } from './roomActs'
 import { cellsFarIn, entryOf, FLOOR_Y, isInReach, isLeaving, originOf, roomChunk, slotAt, type Fixture, type Place, type RoomAt, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
+import type { Rest } from './spots'
 import { trunkNear, trunksPlace } from './trunks'
 import { pick, type ZombieKind } from './zombies'
 
@@ -41,6 +42,7 @@ type Host = {
   packNew: (p: Here) => void
   ownNew: (p: Here) => void
   tellStamina: (p: Here) => void
+  rest: (p: Here, fixture: string, how: Rest) => void
   /** What is kept of a room has changed. */
   keep: (place: string) => void
 }
@@ -184,6 +186,7 @@ export class Indoors {
       packNew: () => host.packNew(p),
       ownNew: () => host.ownNew(p),
       tellStamina: () => host.tellStamina(p),
+      rest: (how) => host.rest(p, fixture.id, how),
       no: (text) => host.no(p, text),
       show: (what) => host.say(p, { t: 'shows', fixture: fixture.id, what }),
       state,

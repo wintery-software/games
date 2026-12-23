@@ -57,6 +57,9 @@ const size = new T.Vector3()
 const v = new T.Vector3()
 const turned = new T.Vector3()
 
+/** A window's pane, that shows what is outside (outside.ts): the middle of its foot, the way it faces into the room (x, z), how large it is, and how much of it is open to the light (0 to 1). */
+export type Pane = { x: number; y: number; z: number; out: readonly [x: number, z: number]; w: number; h: number; open: number }
+
 /** Gathers small shapes into one mesh. */
 export class Builder {
   private at: number[] = []
@@ -68,6 +71,7 @@ export class Builder {
   private seed: number
   /** The leaves of what is built, that are drawn apart (foliage.ts); and the tree those to come are on. */
   readonly foliage: Foliage
+  readonly panes: Pane[] = []
   private root: Root = { x: 0, y: 0, z: 0, tall: 1, turn: 0 }
   private isTree = false
 
@@ -120,6 +124,13 @@ export class Builder {
   box(w: number, h: number, d: number, c: string, x: number, y: number, z: number, ry = 0, jitter?: number) {
     this.part('box', c, x, y + h / 2, z, w, h, d, 0, ry, 0, 0, jitter)
   }
+  /** A window's pane, standing on `y`, its front to +z. */
+  pane(w: number, h: number, x: number, y: number, z: number, open = 1) {
+    const at = this.stack.at(-1)!
+    v.set(x, y, z).applyMatrix4(at)
+    turned.set(0, 0, 1).transformDirection(at)
+    this.panes.push({ x: v.x, y: v.y, z: v.z, out: [turned.x, turned.z], w, h, open })
+  }
   tube(c: string, x: number, y: number, z: number, r: number, h: number, rx = 0, rz = 0, glow = 0) {
     this.part('tube', c, x, y, z, r, h, r, rx, 0, rz, glow)
   }
@@ -157,6 +168,7 @@ export class Builder {
   /** All of another's shapes, as they stand. */
   add(b: Builder) {
     for (const [mine, theirs] of [[this.at, b.at], [this.normal, b.normal], [this.color, b.color], [this.stem, b.stem]]) for (let i = 0; i < theirs.length; i++) mine.push(theirs[i])
+    this.panes.push(...b.panes)
   }
 
   geometry() {

@@ -5,6 +5,7 @@ import type { Player } from './game'
 import { HOME_ACTS } from './roomActs/home'
 import type { Fixture, Place } from './rooms'
 import { shopAct } from './shopActs'
+import type { Rest } from './spots'
 import { SITE_ACTS } from './siteActs'
 
 /** What an act may do in the world. What it changes of the player, it says it has (`packNew`, `ownNew`). */
@@ -19,6 +20,8 @@ export type ActHost = {
   packNew: () => void
   ownNew: () => void
   tellStamina: () => void
+  /** They lie down in it to sleep, until they are rested or do anything else; or sit down on it, until they get up. */
+  rest: (how: Rest) => void
   /** To this player alone: a refusal in words; or what the thing has to show, for its panel (components/WeatRoom.tsx). */
   no: (text: string) => void
   show: (what: unknown) => void

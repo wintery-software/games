@@ -20,6 +20,8 @@ import {
   PauseIcon,
   RepeatIcon,
   Rocket02Icon,
+  StopIcon,
+  Logout03Icon,
   Tick02Icon,
 } from '@hugeicons/core-free-icons'
 
@@ -47,6 +49,8 @@ export const PAD_BUTTONS: Record<ButtonAction, { label: string; icon: IconSvgEle
   interact: { label: '互动', icon: HandPointingRight01Icon },
   restart: { label: '重新开始', icon: RepeatIcon },
   jump: { label: '跳', icon: ArrowUpDoubleIcon },
+  brake: { label: '刹车', icon: StopIcon },
+  getOut: { label: '下车', icon: Logout03Icon },
   bomb: { label: '炸弹', icon: BombIcon },
   pause: { label: '暂停', icon: PauseIcon },
   confirm: { label: '确定', icon: Tick02Icon },
