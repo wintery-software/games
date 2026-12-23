@@ -9,7 +9,7 @@ import CardRoomMenu from '@/components/CardRoomMenu'
 import PuzzlesMenu from '@/components/PuzzlesMenu'
 import FlashMenu, { flashSeriesScreen } from '@/components/FlashMenu'
 import Console from '@/components/Console'
-import { canPlaySignedOut, go, held, onGo, screenOf, SCREENS, type Cover } from '@/components/nav'
+import { canPlaySignedOut, go, held, onGo, screenOf, SCREENS, SITE_ICON, type Cover } from '@/components/nav'
 import { preloadAll } from '@/components/preload'
 import { GAMES as FLASH_GAMES, hrefOf, SERIES as FLASH_SERIES, seriesHrefOf } from '@/flash/games'
 import { Scenes, SceneSet, type SceneWish } from '@/components/Scenes'
@@ -45,6 +45,7 @@ const GAMES = {
   '/puzzles/anycube/random/': () => import('@/components/AnycubeRandom'),
   '/cards/gandengyan/': () => import('@/components/Gandengyan'),
   '/cards/gandengyan/classic/': () => import('@/components/GandengyanClassic'),
+  '/weat/': () => import('@/components/Weat'),
   '/puzzles/anycube/workshop/': () => import('@/components/AnycubeWorkshop'),
   '/puzzles/anycube/workshop/edit/': () => import('@/components/AnycubeWorkshopEditor'),
   '/puzzles/anycube/workshop/play/': () => import('@/components/AnycubeWorkshopPlay'),
@@ -70,6 +71,7 @@ const VIEWS: Record<string, ComponentType> = {
   '/cards/gandengyan/': lazy(GAMES['/cards/gandengyan/']),
   '/cards/gandengyan/classic/': lazy(GAMES['/cards/gandengyan/classic/']),
   '/cards/gandengyan/manager/': lazy(() => import('@/components/CardManager')),
+  '/weat/': lazy(GAMES['/weat/']),
   '/admin/': lazy(() => import('@/components/Admin')),
   '/puzzles/anycube/workshop/': lazy(GAMES['/puzzles/anycube/workshop/']),
   '/puzzles/anycube/workshop/edit/': lazy(GAMES['/puzzles/anycube/workshop/edit/']),
@@ -86,10 +88,11 @@ const ENTRANCES = new Set(['rise', 'tile-name', 'bar-in'])
 
 const pathOf = (url: string) => url.split('?')[0]
 
-/** The page around the screen: its title and colour, and the menus' glow under a menu (as Layout.astro first draws it). */
+/** The page around the screen: its title, icon and colour, and the menus' glow under a menu (as Layout.astro first draws it). */
 function dress(path: string) {
-  const { title, game = false, color } = SCREENS[path]
+  const { title, game = false, icon = SITE_ICON, color } = SCREENS[path]
   document.title = title
+  document.querySelector('link[rel=icon]')?.setAttribute('href', icon)
   document.documentElement.style.backgroundColor = color
   for (const c of ['bg-slate-50', 'text-slate-900', 'dark:bg-[#040303]', 'dark:text-slate-100']) document.body.classList.toggle(c, !game)
   document.body.classList.toggle('text-slate-100', game)

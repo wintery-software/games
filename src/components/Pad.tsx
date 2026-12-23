@@ -24,10 +24,11 @@ import {
 } from '@hugeicons/core-free-icons'
 
 import type { Forms } from '@/components/GameBase'
-import { GlassButton, GlassCard, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem } from '@/components/kit'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard, GlassMenuGroup, GlassMenuLabel, GlassMenuRadioGroup, GlassMenuRadioItem } from '@/components/kit'
+import { SettingsRow } from '@/components/SettingsRows'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
-import { type ButtonAction, type PadHold, type PadLayout, type PadClock, type PadStyle, type Stick, type Way, pacedHold, WAYS, waysOf } from '@/shared/pad'
+import { type ButtonAction, type PadHold, type PadLayout, type PadClock, type PadStyle, type Stick, type Way, isRunAt, PAD_STYLES, pacedHold, WAYS, waysOf } from '@/shared/pad'
 
 // The pad a game is played with on a phone (shared/pad.ts): a stick under the left thumb and a round button
 // for each of the game's actions under the right, each holding its action for as long as it is pressed. Any
@@ -54,6 +55,8 @@ export const PAD_BUTTONS: Record<ButtonAction, { label: string; icon: IconSvgEle
 
 /** The width of the ways' square: the stick's round, or the four arrows' cross (px). */
 const WAYS_D = 136
+/** Past the arrows' outer edges a thumb runs, in a game one runs in: on them it would each time. */
+const ARROWS_RUN_PX = WAYS_D / 2
 /** The arrows' cross: each arrow round, 40 px, 8 px clear of the next. */
 const ARROW_D = 40
 const ARROW_AT: Record<Way, { left: number; top: number }> = {
@@ -108,10 +111,10 @@ const PRESSED = 'bg-sky-200 text-sky-950 hover:bg-sky-200 dark:bg-sky-300 dark:h
  * upright, the stick at the foot's left (`bottomLeft`) and the buttons at its right (`bottomRight`); held sideways
  * the buttons in the column at the right, and the stick (`sidewaysStick`) for the game to put at the left of its
  * table, at the foot: no column of GameBase's lies under the left thumb. And its item in the settings (`menu`), for
- * GameBase's `menu`: a stick or four arrows. A thumb anywhere in `zone` (the room the game leaves at the lower left)
+ * GameBase's `menu`, or as a row of a settings dialog (`setting`): a stick or four arrows. A thumb anywhere in `zone` (the room the game leaves at the lower left)
  * calls the stick up under it, as a phone game's stick does; it rests at its place until then.
  */
-export function usePad(layout: PadLayout, onHold: PadHold, zone?: PadZone | null): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode; menu?: ReactNode } {
+export function usePad(layout: PadLayout, onHold: PadHold, zone?: PadZone | null): { isShown: boolean; bottomLeft?: Forms; bottomRight?: Forms; sidewaysStick: ReactNode; menu?: ReactNode; setting?: ReactNode } {
   const isCoarse = useCoarse()
   const isKeyboard = useKeyboardPlaying()
   const hold = usePacedHold(onHold, layout.leastHoldMs)
@@ -131,6 +134,7 @@ export function usePad(layout: PadLayout, onHold: PadHold, zone?: PadZone | null
       : undefined,
     sidewaysStick: stick,
     menu: stick ? <PadMenu /> : undefined,
+    setting: stick ? <PadSetting /> : undefined,
   }
 }
 
@@ -175,6 +179,23 @@ export function PadMenu() {
   )
 }
 
+const STYLE_NAMES: Record<PadStyle, string> = { stick: '摇杆', arrows: '方向键' }
+/** The same as a row of a settings dialog (SettingsRows.tsx). */
+export function PadSetting() {
+  const [settings, change] = useSettings()
+  return (
+    <SettingsRow name="方向">
+      <GlassButtonGroup aria-label="方向">
+        {PAD_STYLES.map((style) => (
+          <GlassButtonGroupItem key={style} aria-pressed={style === settings.pad} className={`px-4 ${style === settings.pad ? PRESSED : ''}`} onClick={() => change({ pad: style })}>
+            {STYLE_NAMES[style]}
+          </GlassButtonGroupItem>
+        ))}
+      </GlassButtonGroup>
+    </SettingsRow>
+  )
+}
+
 /**
  * The ways, as the player chose in the settings: a stick, or four arrows in a cross. Either way the thumb's way
  * from the middle holds that way, so a thumb slides from one arrow to the next as it does round the stick, and
@@ -187,6 +208,8 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
   const ring = useRef<HTMLDivElement>(null)
   const held = useRef<Way[]>([])
   const [shown, setShown] = useState<Way[]>([])
+  const isRunning = useRef(false)
+  const [isRunShown, setIsRunShown] = useState(false)
   const from = useRef<{ id: number; x: number; y: number } | null>(null)
   const holdNow = useRef(onHold)
   holdNow.current = onHold
@@ -196,6 +219,12 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
     for (const w of next) if (!held.current.includes(w)) holdNow.current(w, true)
     held.current = next
     setShown(next)
+  }
+  const run = (is: boolean) => {
+    if (is === isRunning.current) return
+    isRunning.current = is
+    setIsRunShown(is)
+    holdNow.current('run', is)
   }
   const place = (x: number, y: number) => {
     const d = Math.hypot(x, y)
@@ -208,11 +237,13 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
     const y = e.clientY - f.y
     place(x, y)
     hold(waysOf(x, y, stick, held.current))
+    run(isRunAt(Math.hypot(x, y), stick.runPx && (style === 'stick' ? stick.runPx : ARROWS_RUN_PX), isRunning.current))
   }
   const end = () => {
     from.current = null
     if (ring.current) ring.current.style.transform = ''
     place(0, 0)
+    run(false)
     hold([])
   }
   // Whatever is held is let go when the ways go, or change their look.
@@ -260,7 +291,7 @@ export function PadWays({ stick, onHold, zone }: { stick: Stick; onHold: PadHold
         )}
       {style === 'stick' ? (
         <div ref={ring} className="pointer-events-none absolute inset-0 grid place-items-center">
-          <GlassCard className="absolute inset-0 rounded-full" />
+          <GlassCard className={`absolute inset-0 rounded-full ${isRunShown ? 'ring-2 ring-sky-300 dark:ring-sky-300' : ''}`} />
           <div ref={knob} className={`relative size-14 rounded-full ${shown.length ? 'bg-sky-200 dark:bg-sky-300' : 'bg-white/75'}`} />
         </div>
       ) : (

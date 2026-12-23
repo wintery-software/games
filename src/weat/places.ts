@@ -1,0 +1,42 @@
+// What a place on the land is called, for the dev panel and for the ways into its buildings (doors.ts): the building,
+// the park or the like it is in, and the street it is on. From the map it was made of, by scripts/weat-map.py.
+
+import PLACES from './places.json'
+
+/** How far from the middle of a street is still on it, or right by it (cells). */
+const STREET_NEAR = 25
+
+/** `at`: x and z by turns. */
+function isWithin(at: number[], x: number, z: number) {
+  let is = false
+  for (let i = 0, j = at.length - 2; i < at.length; j = i, i += 2) if (at[i + 1] > z !== at[j + 1] > z && x < ((at[j] - at[i]) * (z - at[i + 1])) / (at[j + 1] - at[i + 1]) + at[i]) is = !is
+  return is
+}
+function farFrom(at: number[], x: number, z: number) {
+  let far = Infinity
+  for (let i = 0; i + 3 < at.length; i += 2) {
+    const [ax, az, dx, dz] = [at[i], at[i + 1], at[i + 2] - at[i], at[i + 3] - at[i + 1]]
+    const k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)))
+    far = Math.min(far, Math.hypot(ax + dx * k - x, az + dz * k - z))
+  }
+  return far
+}
+
+/** The least and the most x and z of the areas of that name; whether (x, z) is in one of them. */
+export function boundsOfArea(name: string): [x0: number, z0: number, x1: number, z1: number] | null {
+  const at = PLACES.areas.filter((a) => a.name === name).flatMap((a) => a.at)
+  const [xs, zs] = [0, 1].map((k) => at.filter((_, i) => i % 2 === k))
+  return at.length ? [Math.min(...xs), Math.min(...zs), Math.max(...xs), Math.max(...zs)] : null
+}
+export const isInArea = (name: string, x: number, z: number) => PLACES.areas.some((a) => a.name === name && isWithin(a.at, x, z))
+
+/** The names of (x, z): null where the map has none. */
+export function namesAt(x: number, z: number): { area: string | null; street: string | null } {
+  let [street, least]: [string | null, number] = [null, STREET_NEAR]
+  for (const s of PLACES.streets) {
+    const far = farFrom(s.at, x, z)
+    if (far < least) [street, least] = [s.name, far]
+  }
+  // (The smallest come first.)
+  return { area: PLACES.areas.find((a) => isWithin(a.at, x, z))?.name ?? null, street }
+}

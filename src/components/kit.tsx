@@ -39,6 +39,8 @@ export const GlassBadge = either(G.GlassBadge, P.GlassBadge, 'GlassBadge')
 export const GlassCard = either(G.GlassCard, P.GlassCard, 'GlassCard')
 export const GlassLens = either(G.GlassLens, P.GlassLens, 'GlassLens')
 export const GlassInput = either(GlassInputG, P.GlassInput, 'GlassInput')
+/** (The glass kit has no field of many lines: shadcn's in both looks.) */
+export const GlassTextarea = P.GlassTextarea as (props: ComponentProps<'textarea'> & { onValueChange?: (v: string) => void }) => ReactNode
 export const GlassSelect = either(GlassSelectG, P.GlassSelect, 'GlassSelect')
 export const GlassSearch = either(GlassSearchG, P.GlassSearch, 'GlassSearch')
 export type { GlassSearchItem, GlassSearchLayer } from '@/components/liquid-glass/glass-search'
@@ -69,6 +71,9 @@ export const GlassPopoverTrigger = either(GPopover.GlassPopoverTrigger, P.GlassP
 export const GlassPopoverContent = either(GPopover.GlassPopoverContent, P.GlassPopoverContent, 'GlassPopoverContent')
 export const GlassPopoverTitle = either(GPopover.GlassPopoverTitle, P.GlassPopoverTitle, 'GlassPopoverTitle')
 export const GlassPopoverClose = either(GPopover.GlassPopoverClose, P.GlassPopoverClose, 'GlassPopoverClose')
+
+/** (The glass kit has no tooltip: shadcn's in both looks.) */
+export { Tip, TipGroup } from '@/components/plain'
 
 export const GlassDialog = either(GDialog.GlassDialog, P.GlassDialog, 'GlassDialog')
 export const GlassDialogContent = either(GDialog.GlassDialogContent, P.GlassDialogContent, 'GlassDialogContent')

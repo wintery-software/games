@@ -1,0 +1,149 @@
+import * as T from 'three'
+import { beforeEach, describe, expect, it } from 'vitest'
+
+import { Grid, HEIGHT, SIZE } from '@/weat/grid'
+import { cellOf, heightOf } from '@/weat/kinds'
+import { buildingAt, isUnder, Veil, wayAt } from '@/weat/veil'
+import { WALK_V } from '@/weat/walk'
+
+const GROUND_Y = 13
+const toCamera = new T.Vector3(1, 0.816, 1).normalize()
+const right = new T.Vector3(1, 0, -1).normalize()
+
+describe('what hides the player', () => {
+  let grid: Grid
+  let veil: Veil
+  const topAt = (x: number, z: number) => grid.floorUnder(x + 0.5, z + 0.5, HEIGHT)
+  /** Two storeys from (110, 110) to (120, 120), and a house by itself from (130, 104). */
+  beforeEach(() => {
+    grid = new Grid()
+    veil = new Veil(toCamera.clone())
+    for (let x = 90; x < 150; x++) for (let z = 90; z < 150; z++) for (let y = 0; y < GROUND_Y; y++) grid.set(x, y, z, cellOf('dirt'))
+    for (let x = 110; x < 120; x++)
+      for (let z = 110; z < 120; z++)
+        for (let y = GROUND_Y; y < 20; y++) {
+          const isWall = x === 110 || z === 110 || x === 119 || z === 119
+          if (isWall || y === 16 || y === 19) grid.set(x, y, z, cellOf('brick'))
+        }
+    for (let x = 130; x < 134; x++) for (let z = 104; z < 108; z++) for (let y = GROUND_Y; y < 18; y++) grid.set(x, y, z, cellOf('wood'))
+  })
+  const stand = (x: number, y: number, z: number, s = 1, crowns: Parameters<typeof isUnder>[0][] = []) => {
+    for (let t = 0; t < s; t += 0.05) veil.move(0.05, 10, { x, y, z, isGrounded: true }, right, grid, topAt, () => crowns, () => false)
+  }
+  const built = () => veil.uniforms.veilBuilt.value.filter((b) => b.x > 0)
+  const faces = (way: 'up' | 'side') => {
+    const n = veil.caps.geometry.getAttribute('normal')
+    return Array.from({ length: n.count / 6 }, (_, i) => n.getY(i * 6)).filter((y) => (way === 'up' ? y === 1 : y === 0)).length
+  }
+
+  it('is all of a building, and none of the next', () => {
+    const { columns, foot } = buildingAt(topAt, 110, 114, GROUND_Y + 1.6, { x: 108, z: 112 })
+    expect(columns).toHaveLength(100)
+    expect(foot).toBe(GROUND_Y)
+  })
+  it('is seen through while they are behind it, and whole again after', () => {
+    stand(108.5, GROUND_Y, 108.5)
+    expect(veil.isHidden).toBe(true)
+    expect(built()).toHaveLength(1)
+    expect(built()[0].x).toBe(1)
+    expect(built()[0].z).toBe(0)
+    // The tops of the walls, all round.
+    expect(faces('up')).toBe(36)
+    stand(100.5, GROUND_Y, 140.5, 2)
+    expect(veil.isHidden).toBe(false)
+    expect(veil.isOn).toBe(false)
+  })
+  it('depends on where the camera is', () => {
+    stand(121.5, GROUND_Y, 121.5)
+    expect(veil.isHidden).toBe(false)
+    const back = new Veil(toCamera.clone().multiply(new T.Vector3(-1, 1, -1)))
+    veil = back
+    stand(121.5, GROUND_Y, 121.5)
+    expect(veil.isHidden).toBe(true)
+  })
+  it('knows the player is inside, and how high their storey is', () => {
+    stand(114.5, GROUND_Y, 114.5)
+    expect(built()[0].z).toBe(1)
+    expect(veil.uniforms.veilStorey.value.toArray()).toEqual([GROUND_Y, 16])
+    // (Upstairs.)
+    stand(114.5, 17, 114.5)
+    expect(veil.uniforms.veilStorey.value.toArray()).toEqual([17, 19])
+  })
+  it('closes the ground that stands against it', () => {
+    // (Higher than the building's foot, on one side.)
+    for (let x = 112; x < 118; x++) grid.set(x, GROUND_Y, 109, cellOf('dirt'))
+    stand(108.5, GROUND_Y, 108.5)
+    expect(faces('side')).toBe(6)
+  })
+  it('is found again as it is built on', () => {
+    stand(108.5, GROUND_Y, 108.5)
+    for (let z = 112; z < 115; z++) for (let y = GROUND_Y; y < 18; y++) grid.set(120, y, z, cellOf('brick'))
+    veil.touch()
+    stand(108.5, GROUND_Y, 108.5, 0.1)
+    expect(built()).toHaveLength(1)
+    // (Without closing first.)
+    expect(built()[0].x).toBe(1)
+    expect(faces('up')).toBe(39)
+  })
+  it('is a tree too', () => {
+    const crown = { at: new T.Vector3(103, 17, 103), r: 2, up: 2 }
+    stand(100, GROUND_Y, 100, 1, [crown])
+    expect(veil.isHidden).toBe(true)
+    expect(veil.uniforms.veilTreesK.value.filter((k) => k === 1)).toHaveLength(1)
+    expect(built()).toHaveLength(0)
+    expect(isUnder(crown, { x: 106, y: GROUND_Y, z: 106 }, toCamera)).toBe(false)
+  })
+  it('is not the ground round a pit, nor a building past it that hides nothing', () => {
+    for (let x = 104; x < 107; x++) for (let z = 124; z < 127; z++) for (let y = GROUND_Y - 2; y < GROUND_Y; y++) grid.set(x, y, z, 0)
+    // (Paved, as what is dug through first may be.)
+    for (let x = 90; x < 150; x++) for (let z = 90; z < 150; z++) if (grid.get(x, GROUND_Y - 1, z)) grid.set(x, GROUND_Y - 1, z, cellOf('brick'))
+    const inPit = (x: number, z: number) => {
+      for (let t = 0; t < 1; t += 0.05) veil.move(0.05, 10, { x, y: GROUND_Y - 2, z, isGrounded: true }, right, grid, topAt, () => [], () => false, GROUND_Y)
+    }
+    inPit(106.5, 126.5)
+    expect(veil.isHidden).toBe(true)
+    expect(built()).toHaveLength(0)
+    // (One that does hide them is still seen through, and by itself.)
+    for (let y = GROUND_Y - 2; y < GROUND_Y; y++) grid.set(108, y, 108, 0)
+    inPit(108.5, 108.5)
+    expect(built()).toHaveLength(1)
+    expect(built()[0].y).toBe(GROUND_Y)
+  })
+  it('is what is over a way under the ground, and before it: not a hole dug there', () => {
+    // From x 100 to 105 and z 96 to 140, four deep, with a roof on it but from z 120 to 126.
+    const paved = cellOf('concrete') | (1 << 11)
+    for (let x = 100; x < 105; x++)
+      for (let z = 96; z < 140; z++) {
+        grid.set(x, GROUND_Y - 5, z, paved)
+        for (let y = GROUND_Y - 4; y < (z >= 120 && z < 126 ? GROUND_Y : GROUND_Y - 1); y++) grid.set(x, y, z, 0)
+      }
+    const inWay = (x: number, z: number, s = 1) => {
+      for (let t = 0; t < s; t += 0.05) veil.move(0.05, 10, { x, y: GROUND_Y - 4, z, isGrounded: true }, right, grid, topAt, () => [], () => false, GROUND_Y)
+    }
+    inWay(102.5, 110.5)
+    expect(veil.isHidden).toBe(true)
+    const ways = () => built().filter((b) => b.z)
+    expect(ways()).toHaveLength(1)
+    expect(veil.uniforms.veilStorey.value.toArray()).toEqual([GROUND_Y - 4, GROUND_Y - 1])
+    const columns = new Set(wayAt(grid, { x: 102.5, z: 110.5 }, GROUND_Y - 4, GROUND_Y, toCamera))
+    const has = (x: number, z: number) => columns.has(x * SIZE + z)
+    // All of it, and what is before it as far as it hides its floor; and nothing behind it.
+    expect([has(100, 96), has(104, 139), has(108, 114), has(98, 108), has(125, 125)]).toEqual([true, true, true, false, false])
+    // On along it, it stays open.
+    inWay(102.5, 118.5, 0.1)
+    expect(ways()[0].x).toBe(1)
+    // Under the open sky nothing behind them is cut.
+    inWay(102.5, 123.5)
+    expect(veil.uniforms.veilStorey.value.y).toBe(HEIGHT)
+    // (One dug by hand.)
+    for (let z = 96; z < 140; z++) for (let x = 100; x < 105; x++) grid.set(x, GROUND_Y - 5, z, cellOf('stone'))
+    veil.touch()
+    inWay(102.5, 110.5, 3)
+    expect(ways()).toHaveLength(0)
+  })
+  it('opens within a step or two', () => {
+    stand(108.5, GROUND_Y, 108.5, 1.5 / WALK_V)
+    expect(built()[0].x).toBeGreaterThan(0.8)
+    expect(heightOf(grid.get(112, GROUND_Y, 110))).toBe(1)
+  })
+})

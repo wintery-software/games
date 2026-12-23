@@ -82,7 +82,7 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
   const [end, setEnd] = useState<HTMLElement | null>(null)
   const [own, setOwn] = useState(0)
   const value = useMemo(() => ({ slots: { back, start, middle, end }, ownBack: (by: number) => setOwn((n) => n + by) }), [back, start, middle, end])
-  const { name, parent, game = false } = SCREENS[path]
+  const { name, parent, game = false, isBackInMenu = false } = SCREENS[path]
   const c = game ? COLUMN : { header: '', slot: '', name: '', middle: '' }
   // The home screen and the rooms' menus: their search and their settings, at the end.
   const isMenu = !game && path !== '/settings/' && path !== '/admin/' && (path.split('/').filter(Boolean).length <= 1 || !!SCREENS[path]?.isMenu)
@@ -111,7 +111,9 @@ export function TopBar({ path, children }: { path: string; children: ReactNode }
       >
         <div className={`${SLOT} h-12 shrink-0 gap-4 ${c.slot}`}>
           <div ref={setBack} className={`${SLOT} empty:hidden`} />
-          {own === 0 && (parent ? <BackButton href={parent} label="返回" size="lg" /> : <Brand />)}
+          {/* (Its place is kept, so the middle stays the middle.) */}
+          {isBackInMenu && <span aria-hidden className="size-12" />}
+          {own === 0 && !isBackInMenu && (parent ? <BackButton href={parent} label="返回" size="lg" /> : <Brand />)}
           {name && (
             <span key={path} className={`bar-in text-[18px] font-semibold tracking-[-0.01em] ${c.name}`} style={{ viewTransitionName: 'bar-title' }}>
               {name}

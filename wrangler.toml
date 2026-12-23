@@ -59,6 +59,15 @@ class_name = "GandengyanTable"
 tag = "v5"
 new_sqlite_classes = ["GandengyanTable"]
 
+# One object per area of Weat's world.
+[[durable_objects.bindings]]
+name = "WEAT_AREAS"
+class_name = "WeatArea"
+
+[[migrations]]
+tag = "v6"
+new_sqlite_classes = ["WeatArea"]
+
 # Accounts (migrations/): applied by CI before each deploy.
 [[d1_databases]]
 binding = "DB"

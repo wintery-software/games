@@ -1,0 +1,183 @@
+// What a survivor carries: weapons, food and medicine, each with its own numbers, and the pack they are carried in. The
+// page and the server go by the same. Shelf lives are the real ones (USDA FoodKeeper), in days, in a room and in a
+// fridge: the world's days are the earth's own.
+
+import { CLOTHES, type Clothing } from './clothes'
+import { DISHES } from './dishes'
+import type { EffectKind } from './effectKinds'
+import { food, GROCERIES } from './groceries'
+import { AMMO, GUNS, type Ammo, type Gun } from './guns'
+
+/** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. */
+export type Weapon = { is: 'weapon'; name: string; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean }
+/** `gives`: an effect, for so long (s). `cures`: those it ends. */
+type Remedy = { name: string; kg: number; health: number; stamina: number; gives?: Partial<Record<EffectKind, number>>; cures?: readonly EffectKind[]; stack: number }
+export type Food = Remedy & { is: 'food'; roomDays: number; fridgeDays: number }
+export type Medicine = Remedy & { is: 'medicine' }
+export type Gear = Weapon | Gun | Ammo | Food | Medicine | Clothing
+
+const weapon = (name: string, damage: number, reach: number, arcDeg: number, everyS: number, hits: number, kg: number, push: number, most: number, isSharp = false): Weapon => ({ is: 'weapon', name, damage, reach, arcDeg, everyS, hits, kg, push, most, isSharp })
+const medicine = (name: string, kg: number, health: number, more: Partial<Remedy> = {}): Medicine => ({ is: 'medicine', name, kg, health, stamina: 0, stack: 5, ...more })
+
+export const GEAR = {
+  knife: weapon('小刀', 15, 1.25, 70, 0.42, 160, 0.15, 0.25, 1, true),
+  kitchenKnife: weapon('厨刀', 19, 1.35, 70, 0.48, 90, 0.25, 0.25, 1, true),
+  fryingPan: weapon('平底锅', 21, 1.3, 90, 0.72, 140, 1.6, 0.9, 1),
+  baton: weapon('警棍', 20, 1.55, 90, 0.52, 220, 0.6, 0.6, 1),
+  stunBaton: weapon('电击棍', 27, 1.5, 80, 0.6, 130, 0.7, 1.4, 1),
+  wrench: weapon('扳手', 24, 1.35, 80, 0.68, 240, 1.4, 0.6, 1),
+  bat: weapon('棒球棍', 27, 1.75, 130, 0.78, 110, 0.95, 1.2, 4),
+  crowbar: weapon('撬棍', 28, 1.65, 100, 0.82, 260, 1.8, 0.8, 2),
+  golfClub: weapon('高尔夫球杆', 28, 1.95, 140, 0.92, 45, 0.5, 0.9, 4),
+  shovel: weapon('铁铲', 31, 1.95, 130, 1, 150, 2.2, 1.3, 5),
+  machete: weapon('砍刀', 33, 1.65, 110, 0.62, 120, 0.6, 0.35, 3, true),
+  katana: weapon('武士刀', 44, 1.95, 150, 0.7, 70, 1.2, 0.35, 6, true),
+  fireAxe: weapon('消防斧', 50, 1.75, 120, 1.15, 130, 2.7, 1, 4, true),
+  sledgehammer: weapon('大锤', 64, 1.75, 120, 1.55, 180, 5, 2, 5),
+  ram: weapon('破门锤', 78, 1.5, 70, 2.1, 260, 16, 3, 3),
+
+  water: food('瓶装水', 0.5, 0, 22, 730, 730, { cures: ['poison'] }),
+  soda: food('汽水', 0.36, 0, 18, 270, 270, { gives: { energized: 45 } }),
+  sportsDrink: food('运动饮料', 0.6, 0, 35, 270, 270, { gives: { energized: 120 }, cures: ['poison'] }),
+  energyBar: food('能量棒', 0.06, 4, 22, 180, 180, { stack: 10 }),
+  chips: food('薯片', 0.1, 3, 10, 60, 60),
+  jerky: food('牛肉干', 0.1, 9, 16, 365, 365, { stack: 10 }),
+  cannedBeans: food('豆子罐头', 0.45, 14, 24, 1095, 1095, { gives: { fed: 90 } }),
+  bread: food('面包', 0.5, 10, 16, 5, 14, { gives: { fed: 60 } }),
+  apple: food('苹果', 0.2, 8, 8, 7, 42, { cures: ['poison'] }),
+  sandwich: food('三明治', 0.25, 18, 22, 0.17, 3, { gives: { fed: 120 } }),
+
+  bandage: medicine('绷带', 0.05, 10, { cures: ['bleeding'], stack: 10 }),
+  firstAidKit: medicine('急救包', 0.6, 55, { cures: ['bleeding', 'poison'], stack: 3 }),
+  painkiller: medicine('止痛药', 0.03, 0, { gives: { numb: 240 }, stack: 10 }),
+  splint: medicine('夹板', 0.3, 0, { cures: ['fracture'] }),
+  antibiotics: medicine('抗生素', 0.03, 0, { cures: ['infection'], stack: 10 }),
+
+  ...GROCERIES,
+  ...DISHES,
+  ...CLOTHES,
+  ...GUNS,
+  ...AMMO,
+} satisfies Record<string, Gear>
+
+export type GearKind = keyof typeof GEAR
+export const gearOf = (kind: GearKind): Gear => GEAR[kind]
+export const isGear = (kind: unknown): kind is GearKind => typeof kind === 'string' && Object.hasOwn(GEAR, kind)
+export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
+/** What cuts, and sounds of it. (An axe is sharp too, but it chops: it is heard as what is heavy is.) */
+const BLADES: readonly GearKind[] = ['knife', 'kitchenKnife', 'machete', 'katana']
+export const isBlade = (kind: GearKind | null) => !!kind && BLADES.includes(kind)
+/** With nothing in hand, or no weapon. */
+export const FISTS: Weapon = weapon('拳头', 7, 1.1, 80, 0.5, Infinity, 0, 0.35, 1)
+
+/** How many of it go in one place. */
+export const stackOf = (kind: GearKind) => {
+  const gear = gearOf(kind)
+  return 'stack' in gear ? gear.stack : 1
+}
+
+/** Some of one thing: a weapon with how many hits it has left, a gun with how many shots and how many rounds in it; food with when it goes bad (ms, as Date.now). */
+export type Stack = { kind: GearKind; n: number; left?: number; loaded?: number; until?: number }
+export type Pack = (Stack | null)[]
+/** The first nine are at hand, on the keys 1 to 9. */
+export const PACK_SLOTS = 27
+export const HAND_SLOTS = 9
+/** In hand: none of them, all put away. */
+export const NO_SLOT = -1
+export const DAY_MS = 86_400_000
+
+export const newStack = (kind: GearKind, now: number, n = 1): Stack => {
+  const gear = gearOf(kind)
+  if (gear.is === 'weapon') return { kind, n: 1, left: gear.hits }
+  if (gear.is === 'gun') return { kind, n: 1, left: gear.hits, loaded: 0 }
+  return gear.is === 'food' ? { kind, n, until: now + gear.roomDays * DAY_MS } : { kind, n }
+}
+/** What a survivor begins with. */
+export const newPack = (now: number): Pack => [newStack('knife', now), ...Array<null>(PACK_SLOTS - 1).fill(null)]
+
+export const isSpoiled = (s: Stack, now: number) => s.until !== undefined && now > s.until
+
+/** How many of a kind there is room for. */
+export const roomFor = (pack: Pack, kind: GearKind) => pack.reduce((n, s) => n + (!s ? stackOf(kind) : s.kind === kind ? Math.max(0, stackOf(kind) - s.n) : 0), 0)
+
+/** Puts it in, on others of its kind first, then in the first empty place; how many of it there was no room for. `now`: with it, what is good goes on nothing spoiled. */
+export function addTo(pack: Pack, stack: Stack, now?: number): number {
+  const most = stackOf(stack.kind)
+  let { n } = stack
+  if (most > 1)
+    for (const s of pack) {
+      if (s?.kind !== stack.kind || s.n >= most || !n) continue
+      if (now !== undefined && isSpoiled(s, now) !== isSpoiled(stack, now)) continue
+      const more = Math.min(n, most - s.n)
+      s.n += more
+      n -= more
+      // (Together, they are as old as the oldest.)
+      if (stack.until !== undefined) s.until = Math.min(s.until ?? Infinity, stack.until)
+    }
+  while (n > 0) {
+    const at = pack.indexOf(null)
+    if (at < 0) return n
+    pack[at] = { ...stack, n: Math.min(n, most) }
+    n -= pack[at].n
+  }
+  return 0
+}
+/** From one place to another: onto others of its kind, as many as go; or the two change places. */
+export function move(pack: Pack, from: number, to: number) {
+  const [a, b] = [pack[from], pack[to]]
+  if (!a || from === to) return
+  const most = stackOf(a.kind)
+  if (b?.kind === a.kind && b.n < most) {
+    const n = Math.min(a.n, most - b.n)
+    b.n += n
+    a.n -= n
+    if (a.until !== undefined) b.until = Math.min(b.until ?? Infinity, a.until)
+    if (!a.n) pack[from] = null
+    return
+  }
+  pack[from] = b
+  pack[to] = a
+}
+/** One of it gone. */
+export function takeOne(pack: Pack, at: number) {
+  const s = pack[at]
+  if (s && --s.n < 1) pack[at] = null
+}
+
+export const kgOf = (pack: Pack) => pack.reduce((kg, s) => kg + (s ? gearOf(s.kind).kg * s.n : 0), 0)
+/** Up to so much (kg) is carried with ease; with so much, one goes at the least of one's pace. */
+const LIGHT_KG = 10
+export const HEAVY_KG = 30
+const HEAVY_PACE = 0.7
+/** `more`: so much more goes with ease (kg), for what one wears. */
+export const paceWith = (kg: number, more = 0) => 1 - (1 - HEAVY_PACE) * Math.min(1, Math.max(0, (kg - more - LIGHT_KG) / (HEAVY_KG - LIGHT_KG)))
+
+/** How many of a kind are in the pack. */
+export const countOf = (pack: Pack, kind: GearKind) => pack.reduce((n, s) => n + (s?.kind === kind ? s.n : 0), 0)
+/** The gun in a place of the pack, or null. */
+export const gunAt = (pack: Pack, at: number): Gun | null => {
+  const gear = pack[at] && gearOf(pack[at].kind)
+  return gear?.is === 'gun' ? gear : null
+}
+/** The gun in a place of the pack filled from the rest of it, as far as it goes. */
+export function load(pack: Pack, at: number) {
+  const g = gunAt(pack, at)
+  if (!g) return
+  for (let i = 0; i < pack.length; i++)
+    while (pack[i]?.kind === g.ammo && pack[at]!.loaded! < g.holds) {
+      pack[at]!.loaded!++
+      takeOne(pack, i)
+    }
+}
+
+/** What a swing takes of one's stamina. */
+export const swingCost = (w: Weapon) => 0.1 + w.kg * 0.3
+
+/** Tired out, one is so many times as slow to swing again. */
+export const TIRED_TIMES = 1.35
+
+/** The weapon in a place of the pack; anything else there is in the way of no one's fists. */
+export const weaponAt = (pack: Pack, at: number): Weapon => {
+  const gear = pack[at] && gearOf(pack[at].kind)
+  return gear?.is === 'weapon' ? gear : FISTS
+}

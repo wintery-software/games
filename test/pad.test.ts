@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 
 import { PAD_BUTTONS } from '@/components/Pad'
 import { GAMES } from '@/flash/games'
-import { type Action, BUTTON_ACTIONS, pacedHold, type PadClock, STICK_DEFAULTS, waysOf } from '@/shared/pad'
+import { type Action, BUTTON_ACTIONS, isRunAt, pacedHold, type PadClock, STICK_DEFAULTS, waysOf } from '@/shared/pad'
 
 const STICK_4 = { ...STICK_DEFAULTS, ways: 4 } as const
 const STICK_8 = { ...STICK_DEFAULTS, ways: 8 } as const
@@ -145,4 +145,12 @@ describe('pacedHold', () => {
     to(300)
     expect(heard).toEqual(['0 fire down', '0 special down', '0 left down'])
   })
+})
+
+test('a stick pushed right out runs, and still does a little way back', () => {
+  expect(isRunAt(47, 48, false)).toBe(false)
+  expect(isRunAt(48, 48, false)).toBe(true)
+  expect(isRunAt(41, 48, true)).toBe(true)
+  expect(isRunAt(39, 48, true)).toBe(false)
+  expect(isRunAt(200, undefined, false)).toBe(false)
 })

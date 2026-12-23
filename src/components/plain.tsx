@@ -1,7 +1,8 @@
 // The plain look (Settings.tsx): every kit control the site uses, drawn with shadcn/ui in place of the glass, with
 // the same props (those for the glass alone are let go). components/kit.tsx draws these or the glass, as the player
 // chose; nothing else imports this file.
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { Popover as PopoverPrimitive } from '@base-ui/react/popover'
 import { toast as sonnerToast } from 'sonner'
 import { cn } from 'cn'
@@ -31,8 +32,10 @@ import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from '@/compone
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Slider } from '@/components/ui/slider'
 import { Switch as ShadcnSwitch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { Toaster } from '@/components/ui/sonner'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 type Any = any
@@ -136,6 +139,20 @@ export function GlassInput({ size = 'md', start, end, clearable, clearLabel, sha
       />
       {end}
     </div>
+  )
+}
+
+/** Many lines of text (code, a letter): 16 px, as the input's, and scrolled inside itself. */
+export function GlassTextarea({ className = '', onValueChange, onChange, ...rest }: Any) {
+  return (
+    <Textarea
+      className={cn('field-sizing-fixed text-[16px] md:text-[16px]', className)}
+      onChange={(e) => {
+        onChange?.(e)
+        onValueChange?.(e.currentTarget.value)
+      }}
+      {...rest}
+    />
   )
 }
 
@@ -342,14 +359,60 @@ export function GlassPopoverClose({ variant = 'quiet', className = '', ...rest }
   return <PopoverPrimitive.Close render={<Button variant={variant === 'solid' ? 'default' : 'secondary'} size="lg" className={cn('h-10', className)} />} {...rest} />
 }
 
+// ---- Tips: shadcn's tooltip, more about one control, under the mouse
+/** How long the mouse rests on a control before its tip shows (ms); on to its neighbour, the next shows at once. */
+const TIP_DELAY_MS = 150
+/** The popover's colours, for the tooltip's reversed ones: dark over a game, as all else there; its arrow (the one thing in it that has a side) too. */
+const TIP = 'bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/15 [&>[data-side]]:bg-popover [&>[data-side]]:fill-popover'
+/** Controls side by side whose tips take turns. */
+export const TipGroup = ({ children }: { children: ReactNode }) => <TooltipProvider delay={TIP_DELAY_MS}>{children}</TooltipProvider>
+
+/**
+ * A control (`children`, one element) and what is told of it (`content`; none: no tip). A finger has no hover: a tap
+ * shows it, and the next tap anywhere takes it away, unless `isTapped` is false. Nothing shows while a button of the
+ * mouse is down, as in a drag.
+ */
+export function Tip({ content, children, side = 'top', isTapped = true }: { content?: ReactNode; children: ReactElement; side?: 'top' | 'bottom' | 'left' | 'right'; isTapped?: boolean }) {
+  const [isOpen, setIsOpen] = useState(false)
+  const wasOpen = useRef(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const isShown = isOpen && !!content
+  useEffect(() => {
+    if (!isShown) return
+    const onDown = (e: PointerEvent) => {
+      if (!trigger.current?.contains(e.target as Node)) setIsOpen(false)
+    }
+    addEventListener('pointerdown', onDown, true)
+    return () => removeEventListener('pointerdown', onDown, true)
+  }, [isShown])
+  return (
+    <Tooltip open={isShown} disableHoverablePopup onOpenChange={(open, { event }) => setIsOpen(open && !(event as MouseEvent).buttons)}>
+      <TooltipTrigger
+        ref={trigger}
+        render={children}
+        onPointerDownCapture={() => (wasOpen.current = isShown)}
+        onClick={(e) => isTapped && (e.nativeEvent as PointerEvent).pointerType === 'touch' && setIsOpen(!wasOpen.current)}
+      />
+      {content && (
+        <TooltipContent side={side} sideOffset={8} className={TIP}>
+          {content}
+        </TooltipContent>
+      )}
+    </Tooltip>
+  )
+}
+
 // ---- Dialogs. Held sideways a phone is short: the dialog keeps to the screen, closer to its edges, and scrolls.
 const DIALOG = 'max-h-[calc(100dvh-1rem)] overflow-y-auto landscape-phone:gap-4 landscape-phone:p-4'
 export function GlassDialog({ alert, ...props }: Any) {
   return <Dialog {...props} />
 }
 export function GlassDialogContent({ children, className = '', dim, tint, blur, optics, inline, ...rest }: Any) {
+  const popup = useRef<HTMLDivElement>(null)
+  // (One with a head and an X, DialogHead, has the focus itself as it opens, not its X.)
+  const isOnlyLookedAt = () => (popup.current?.querySelector('[data-head-close]') ? popup.current : true)
   return (
-    <DialogContent showCloseButton={false} className={cn(DIALOG, className)} {...rest}>
+    <DialogContent ref={popup} showCloseButton={false} initialFocus={isOnlyLookedAt} className={cn(DIALOG, className)} {...rest}>
       {children}
     </DialogContent>
   )
@@ -385,7 +448,11 @@ export function GlassToaster({ side = 'top', align = 'center', offset, maxVisibl
   // (Under 600 px wide sonner keeps to `mobileOffset`, 16 px from the edge by default: the offset from the side it
   // stands at holds there too, so a game's toasts stay under its top bar on a phone.)
   const mobileOffset = typeof offset === 'number' ? { [side]: offset } : offset
-  return <Toaster id={toasterId} theme="dark" position={`${side}-${align}` as Any} offset={offset} mobileOffset={mobileOffset} visibleToasts={maxVisible} className={className} />
+  // At the end of the page, as the dialogs are: left in its screen, it would lie under them, whatever its z-index.
+  const [body, setBody] = useState<HTMLElement | null>(null)
+  useEffect(() => setBody(document.body), [])
+  if (!body) return null
+  return createPortal(<Toaster id={toasterId} theme="dark" position={`${side}-${align}` as Any} offset={offset} mobileOffset={mobileOffset} visibleToasts={maxVisible} className={className} />, body)
 }
 export const GlassToast = (_: Any) => null
 export const GlassToastTitle = (_: Any) => null

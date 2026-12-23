@@ -1,0 +1,9 @@
+---
+import App from '@/components/App'
+import { SCREENS } from '@/components/nav'
+import Layout from '@/layouts/Layout.astro'
+---
+
+<Layout title={SCREENS['/weat/'].title} color={SCREENS['/weat/'].color} icon={SCREENS['/weat/'].icon} logo={{ src: '/icons/weat/logo.png', width: 888, height: 687 }} night game>
+  <App client:load path="/weat/" />
+</Layout>

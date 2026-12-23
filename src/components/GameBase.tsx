@@ -55,7 +55,7 @@ export type InGame = { quit: () => void; away: boolean }
  * shares first, then the settings and actions the game hands it.
  *
  * In the top bar, the same in every game: the way back (the bar's own with nothing in progress, `inGame`
- * null; else a menu to quit the game, or to step away from it); at the end the room's code to share (`room`, while others may still join),
+ * null; else a menu to quit the game, or to step away from it; for a screen with `isBackInMenu`, nav.ts, none: 退出游戏 is in the settings menu); at the end the room's code to share (`room`, while others may still join),
  * then the settings menu: the player's settings every game shares (`music` for a game that has music),
  * then the game's own items (`menu`), then 遇到问题, a report of a problem met in the game (ReportProblem.tsx), sent
  * with what the page knows then and what the game adds (`report`), and last the account. `onCover` hears a menu open over the game, and close.
@@ -66,7 +66,8 @@ export type InGame = { quit: () => void; away: boolean }
  * height, var(--foot), and may lift it by `footLift` px, over the cards in hand). Held sideways the top bar is
  * the column at the left (Bar.tsx) and the foot the column at the right, the bar's mirrored (var(--end) is
  * where it begins, from the right; global.css), its foot lifted by `footLift` px too. `footAlign` 'end' lines the
- * foot's left and right up with the last row of its middle (a game's buttons), not with the middle of it all.
+ * foot's left and right up with the last row of its middle (a game's buttons), not with the middle of it all;
+ * 'under' gives the middle a row of its own, the screen's width, under them.
  */
 export default function GameBase({
   dev,
@@ -74,6 +75,7 @@ export default function GameBase({
   room,
   music = false,
   menu,
+  isMenuBrief = false,
   topLeft,
   top,
   topRight,
@@ -82,6 +84,7 @@ export default function GameBase({
   bottomRight,
   footLift = 0,
   footAlign = 'center',
+  isFootHidden = false,
   inGame,
   report,
   onCover,
@@ -92,8 +95,12 @@ export default function GameBase({
   room?: Room | null
   music?: boolean
   menu?: ReactNode
+  /** The settings every game shares and the account are not in the menu: the game has them in a dialog of its own (SettingsRows.tsx). */
+  isMenuBrief?: boolean
   footLift?: number
-  footAlign?: 'center' | 'end'
+  footAlign?: 'center' | 'end' | 'under'
+  /** The foot goes out of sight for a while, a scene being played out over the game; it keeps its place. */
+  isFootHidden?: boolean
   /** Always given, so no game forgets it: null with nothing in progress. */
   inGame: InGame | null
   report?: ReportPlace
@@ -102,6 +109,7 @@ export default function GameBase({
 } & Places) {
   const [settings] = useSettings()
   const sideways = useLandscapePhone()
+  const { isBackInMenu, parent = '/' } = SCREENS[screenOf(location.pathname) ?? '/'] ?? {}
   const form = (f?: Forms) => (f ? (sideways ? f.sideways : f.upright) : null)
   // The 3D camera leans with the phone, in every game.
   useTilt(TILT_ENABLED && settings.tilt)
@@ -139,11 +147,11 @@ export default function GameBase({
       {top && <BarMiddle>{form(top)}</BarMiddle>}
       {(bottomLeft || bottom || bottomRight) &&
         (sideways ? (
-          <EndColumn top={form(bottomLeft)} middle={form(bottom)} bottom={form(bottomRight)} lift={footLift} />
+          <EndColumn top={form(bottomLeft)} middle={form(bottom)} bottom={form(bottomRight)} lift={footLift} isHidden={isFootHidden} />
         ) : (
-          <Foot left={form(bottomLeft)} middle={form(bottom)} right={form(bottomRight)} lift={footLift} align={footAlign} />
+          <Foot left={form(bottomLeft)} middle={form(bottom)} right={form(bottomRight)} lift={footLift} align={footAlign} isHidden={isFootHidden} />
         ))}
-      {inGame && (
+      {inGame && !isBackInMenu && (
         <BarBack>
           <LeaveMenu inGame={inGame} onCover={onCover} />
         </BarBack>
@@ -153,20 +161,24 @@ export default function GameBase({
         {room && <RoomCode room={room} />}
         <SettingsMenu
           music={music}
+          isBrief={isMenuBrief}
           onCover={onCover}
+          onQuit={isBackInMenu ? (inGame?.quit ?? (() => go(parent))) : undefined}
           report={report}
           game={() => ({ ...screenFacts(screenOf(location.pathname) ?? location.pathname), room: room?.code ?? null, isInGame: !!inGame, url: location.pathname + location.search, sinceLoadS: Math.round(performance.now() / 1000) })}
         >
           {menu}
         </SettingsMenu>
       </BarEnd>
-      {DEV_PANEL_ENABLED && dev && <DevPanel config={{ ...dev, tunables: [renderingTuning, ...dev.tunables] }} />}
+      {DEV_PANEL_ENABLED && dev && <DevPanel config={{ ...dev, tunables: dev.without?.includes('rendering') ? dev.tunables : [renderingTuning, ...dev.tunables] }} />}
     </>
   )
 }
 
 /** A place's box: it takes no touches itself, its things do. */
 const PLACE = 'pointer-events-none flex items-center gap-2 [&>*]:pointer-events-auto'
+/** The foot, out of sight and back. */
+const HIDING = 'transition-opacity duration-500 ease-out inert:opacity-0'
 
 /**
  * The bar at the foot: its left, middle and right, the middle in the middle of the screen. `lift`: how far it
@@ -206,7 +218,7 @@ function useFollowGlass(box: RefObject<HTMLDivElement | null>, moved?: unknown) 
   }, [box, moved])
 }
 
-function Foot({ left, middle, right, lift, align }: { left: ReactNode; middle: ReactNode; right: ReactNode; lift: number; align: 'center' | 'end' }) {
+function Foot({ left, middle, right, lift, align, isHidden }: { left: ReactNode; middle: ReactNode; right: ReactNode; lift: number; align: 'center' | 'end' | 'under'; isHidden: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   useFollowGlass(box, lift)
   useEffect(() => {
@@ -226,24 +238,26 @@ function Foot({ left, middle, right, lift, align }: { left: ReactNode; middle: R
   return (
     <div
       ref={box}
-      className={`pointer-events-none fixed inset-x-0 z-20 grid grid-cols-[1fr_auto_1fr] ${align === 'end' ? 'items-end' : 'items-center'} gap-2 px-3 pt-1 ${lift ? '' : 'pb-[calc(max(12px,env(safe-area-inset-bottom))+8px)]'}`}
+      inert={isHidden}
+      className={`${HIDING} pointer-events-none fixed inset-x-0 z-20 grid ${align === 'under' ? 'grid-cols-[1fr_1fr] items-end' : align === 'end' ? 'grid-cols-[1fr_auto_1fr] items-end' : 'grid-cols-[1fr_auto_1fr] items-center'} gap-2 px-3 pt-1 ${lift ? '' : 'pb-[calc(max(12px,env(safe-area-inset-bottom))+8px)]'}`}
       style={{ bottom: lift }}
     >
       <div className={`${PLACE} justify-self-start`}>{left}</div>
-      <div className={`${PLACE} flex-col justify-self-center`}>{middle}</div>
+      <div className={`${PLACE} flex-col justify-self-center ${align === 'under' ? 'order-last col-span-2' : ''}`}>{middle}</div>
       <div className={`${PLACE} justify-self-end`}>{right}</div>
     </div>
   )
 }
 
 /** Held sideways, the foot's places in a column at the right, as the top bar's are at the left (Bar.tsx). */
-function EndColumn({ top, middle, bottom, lift }: { top: ReactNode; middle: ReactNode; bottom: ReactNode; lift: number }) {
+function EndColumn({ top, middle, bottom, lift, isHidden }: { top: ReactNode; middle: ReactNode; bottom: ReactNode; lift: number; isHidden: boolean }) {
   const box = useRef<HTMLDivElement>(null)
   useFollowGlass(box, lift)
   return (
     <div
       ref={box}
-      className={`pointer-events-none fixed top-0 right-0 z-20 grid grid-rows-[1fr_auto_1fr] justify-items-end gap-2 pt-[max(8px,env(safe-area-inset-top))] pr-[max(12px,env(safe-area-inset-right))] ${lift ? 'pb-2' : 'pb-[max(8px,env(safe-area-inset-bottom))]'}`}
+      inert={isHidden}
+      className={`${HIDING} pointer-events-none fixed top-0 right-0 z-20 grid grid-rows-[1fr_auto_1fr] justify-items-end gap-2 pt-[max(8px,env(safe-area-inset-top))] pr-[max(12px,env(safe-area-inset-right))] ${lift ? 'pb-2' : 'pb-[max(8px,env(safe-area-inset-bottom))]'}`}
       style={{ bottom: lift }}
     >
       <div className={`${PLACE} flex-col items-end self-start`}>{top}</div>
@@ -297,13 +311,18 @@ function LeaveMenu({ inGame, onCover }: { inGame: InGame; onCover?: (open: boole
  */
 function SettingsMenu({
   music,
+  isBrief,
   onCover,
+  onQuit,
   report,
   game,
   children,
 }: {
   music: boolean
+  isBrief: boolean
   onCover?: (open: boolean) => void
+  /** The way out of a game whose bar has none. */
+  onQuit?: () => void
   report?: ReportPlace
   game: () => Record<string, unknown>
   children?: ReactNode
@@ -321,23 +340,33 @@ function SettingsMenu({
         </GlassMenuTrigger>
         {/* Held sideways, from the bottom of the bar's column (Bar.tsx), out to its right. */}
         <GlassMenuContent side={sideways ? 'right' : 'bottom'} align="end">
-          {music && (
+          {!isBrief && music && (
             <GlassMenuCheckboxItem value="music" checked={settings.music} onCheckedChange={(v) => change({ music: v })}>
               音乐
             </GlassMenuCheckboxItem>
           )}
-          <GlassMenuCheckboxItem value="effects" checked={settings.effects} onCheckedChange={(v) => change({ effects: v })}>
-            音效
-          </GlassMenuCheckboxItem>
-          {TILT_ENABLED && coarse && (
+          {!isBrief && (
+            <GlassMenuCheckboxItem value="effects" checked={settings.effects} onCheckedChange={(v) => change({ effects: v })}>
+              音效
+            </GlassMenuCheckboxItem>
+          )}
+          {!isBrief && TILT_ENABLED && coarse && (
             <GlassMenuCheckboxItem value="tilt" checked={settings.tilt} onCheckedChange={(v) => change({ tilt: v })}>
               重力感应
             </GlassMenuCheckboxItem>
           )}
           {children && (
             <>
-              <GlassMenuSeparator />
+              {!isBrief && <GlassMenuSeparator />}
               {children}
+            </>
+          )}
+          {onQuit && (
+            <>
+              <GlassMenuSeparator />
+              <GlassMenuItem value="quit" destructive onSelect={onQuit}>
+                退出游戏
+              </GlassMenuItem>
             </>
           )}
           {user && (
@@ -346,6 +375,10 @@ function SettingsMenu({
               <GlassMenuItem value="report" onSelect={() => setReporting(true)}>
                 遇到问题
               </GlassMenuItem>
+            </>
+          )}
+          {user && !isBrief && (
+            <>
               <GlassMenuSeparator />
               <GlassMenuGroup>
                 <GlassMenuLabel>{user.name}</GlassMenuLabel>

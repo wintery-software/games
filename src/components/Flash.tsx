@@ -100,7 +100,7 @@ function Flash({ game }: { game: Game }) {
   // An action of the pad's held or let go: its key, sent to the game as the keyboard would send it.
   const onHold = useCallback<PadHold>(
     (action, isDown) => {
-      const code = game.keyOf[action]
+      const code = action !== 'run' && game.keyOf[action]
       if (!code || !player) return
       // Ruffle hears keys only while the player holds the page's focus, which a touch anywhere else
       // takes from it: the pad gives it back. (Ruffle is listening by then, so it sees the focus come.)

@@ -6,6 +6,8 @@
 // On the dev server, or a local build made with PUBLIC_DEV_PANEL_ENABLED=1 (.env), a panel (see DevPanel.tsx)
 // changes the settings as the game runs, and writes them to their file. Only the engine's settings: nothing here paints light on (see CLAUDE.md).
 
+import type { ReactNode } from 'react'
+
 /** `switch`: an on/off setting, 0 or 1 (min 0, max 1, step 1), shown on the panel as a switch. */
 export type Knob = { label: string; group: string; value: number; min: number; max: number; step: number; switch?: true }
 
@@ -31,7 +33,16 @@ export type Tunable<K extends string = string> = {
 }
 
 /** What a game hands the panel: its own settings, and anything else it can do. */
-export type DevConfig = { tunables: Tunable[]; actions?: DevAction[] }
+export type DevConfig = {
+  tunables: Tunable[]
+  actions?: DevAction[]
+  /** The game's own part of the panel, over the settings (made once: the panel is drawn again with each new one). */
+  sections?: ReactNode
+  /** What every game's panel has and this one has no use for: the account's chips, the shared rendering settings. */
+  without?: readonly ('chips' | 'rendering')[]
+  /** Where it is until it is dragged, in a game that has something of its own at the top right: classes that set --dev-top, and its left or right. */
+  at?: string
+}
 
 /** A settings file as it is read: the settings it sets, and the schema it keeps to. */
 export type SettingsFile = { $schema?: string } & Record<string, unknown>

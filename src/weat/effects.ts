@@ -1,0 +1,261 @@
+// What flies, burns and is gone: chips off what is struck, an explosion's earth, fire and smoke with its own light,
+// and shells on their way. Small shapes lit with the rest of the scene, moved here one by one.
+
+import * as T from 'three'
+
+import { TONES } from './model'
+import { isMaterial, isTree, kindOf } from './kinds'
+
+const CHIPS = 420
+const PUFFS = 220
+const LIGHTS = 2
+const G = 14
+const WOUND = ['#e5383b', '#b3202a', '#f26b6b']
+/** A zombie's blood is old; and what is in the ones that spit and burst. */
+const GORE = ['#6e1c1a', '#4f1a18', '#7a4a3a']
+const BILE = ['#a9cf4a', '#7f9f36', '#c9d95a']
+/** How long the sweep of a weapon is seen (s). */
+const SWEEP_S = 0.2
+const SWEEPS = 6
+/** The streak of a shot is seen so long (s), and is so thick (units). */
+const TRACE_S = 0.09
+const TRACE_T = 0.045
+const TRACES = 24
+
+type Bit = { x: number; y: number; z: number; vx: number; vy: number; vz: number; size: number; age: number; life: number; floor: number; spin: number }
+type Puff = Bit & { isFire: boolean }
+type Shell = { from: number[]; to: number[]; s: number; age: number; mesh: T.Mesh; /** How high its way rises (units). */ lift: number }
+
+export class Effects {
+  readonly group = new T.Group()
+  private chips: T.InstancedMesh
+  private smoke: T.InstancedMesh
+  private fire: T.InstancedMesh
+  private bits: (Bit | null)[] = Array(CHIPS).fill(null)
+  private puffs: (Puff | null)[] = Array(PUFFS).fill(null)
+  private nextBit = 0
+  private nextPuff = 0
+  private lights = Array.from({ length: LIGHTS }, () => new T.PointLight('#ffb060', 0, 14, 1.4))
+  private shells: Shell[] = []
+  private shellGeometry = new T.IcosahedronGeometry(0.16, 1)
+  private shellMaterial = new T.MeshLambertMaterial({ color: '#2b2f36' })
+  private spitGeometry = new T.IcosahedronGeometry(0.13, 0)
+  private spitMaterial = new T.MeshLambertMaterial({ color: BILE[0], emissive: BILE[1], emissiveIntensity: 0.5 })
+  private sweeps = Array.from({ length: SWEEPS }, () => ({ mesh: new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: '#f4f8fb', transparent: true, side: T.DoubleSide, depthWrite: false })), age: SWEEP_S }))
+  private traces = Array.from({ length: TRACES }, () => ({ mesh: new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: '#ffe9ae', transparent: true, depthWrite: false })), age: TRACE_S }))
+  private nextTrace = 0
+  private m = new T.Matrix4()
+  private q = new T.Quaternion()
+  private e = new T.Euler()
+  private hidden = new T.Matrix4().makeScale(0, 0, 0)
+  private color = new T.Color()
+
+  constructor() {
+    const lit = new T.MeshLambertMaterial({ flatShading: true })
+    this.chips = new T.InstancedMesh(new T.BoxGeometry(1, 1, 1), lit, CHIPS)
+    this.smoke = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), lit, PUFFS)
+    this.fire = new T.InstancedMesh(new T.IcosahedronGeometry(1, 1), new T.MeshBasicMaterial(), PUFFS)
+    for (const x of [this.chips, this.smoke, this.fire]) {
+      for (let i = 0; i < x.count; i++) x.setMatrixAt(i, this.hidden), x.setColorAt(i, this.color.set('#ffffff'))
+      x.frustumCulled = false
+      this.group.add(x)
+    }
+    this.chips.castShadow = this.smoke.castShadow = true
+    this.group.add(...this.lights, ...[...this.sweeps, ...this.traces].map((s) => s.mesh))
+    for (const s of [...this.sweeps, ...this.traces]) s.mesh.visible = false
+  }
+
+  /** `n` chips of what `cell` is, flying from about (x, y, z). */
+  break(cell: number, x: number, y: number, z: number, n: number, force = 2.4) {
+    const kind = kindOf(cell)
+    const tones = isMaterial(kind) ? TONES[kind] : isTree(kind) || kind === 'bush' ? ['#4b7d37', '#5e4430', '#74a346'] : kind === 'wheat' ? TONES.straw : TONES.steel
+    for (let i = 0; i < n; i++) this.chip(tones[i % 3], x + (Math.random() - 0.5) * 0.8, y + Math.random() * 0.8, z + (Math.random() - 0.5) * 0.8, force, y - 0.4)
+  }
+  /** Someone struck: red bits off them, more for more health lost. */
+  wound(x: number, y: number, z: number, damage: number) {
+    for (let i = 0; i < 5 + damage * 0.22; i++) this.chip(WOUND[i % 3], x + (Math.random() - 0.5) * 0.3, y + 0.5 + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.3, 2.2, y)
+  }
+  /** A zombie struck; and one that is dead. */
+  gore(x: number, y: number, z: number, damage: number) {
+    for (let i = 0; i < 4 + damage * 0.2; i++) this.chip(GORE[i % 3], x + (Math.random() - 0.5) * 0.3, y + Math.random() * 0.4, z + (Math.random() - 0.5) * 0.3, 2.2, y - 0.9)
+  }
+  /** One that was swollen, burst: what was in it, all about, and a foul mist. */
+  burst(x: number, y: number, z: number, r: number) {
+    for (let i = 0; i < 80; i++) this.chip(i % 4 ? BILE[i % 3] : GORE[i % 3], x, y + 0.9, z, r * 2.1, y)
+    for (let i = 0; i < 26; i++) this.puff(false, x, y + 0.8, z, r * 1.7, 0.28 + Math.random() * 0.3, 0.9 + Math.random() * 0.8, '#8fa348')
+  }
+  /** Bile spat from there to here. */
+  spit(from: number[], to: number[], s: number) {
+    const mesh = new T.Mesh(this.spitGeometry, this.spitMaterial)
+    mesh.castShadow = true
+    this.group.add(mesh)
+    this.shells.push({ from, to, s, age: 0, mesh, lift: 0.35 + s * 0.8 })
+  }
+  private splash(x: number, y: number, z: number) {
+    for (let i = 0; i < 14; i++) this.chip(BILE[i % 3], x, y + 0.1, z, 1.7, y)
+    for (let i = 0; i < 4; i++) this.puff(false, x, y + 0.1, z, 0.8, 0.16, 0.7, '#8fa348')
+  }
+  /** What a weapon's swing covers, seen for a moment: `facing`, so far, so wide (rad). */
+  sweep(x: number, y: number, z: number, facing: number, reach: number, arc: number) {
+    const s = this.sweeps.reduce((a, b) => (a.age > b.age ? a : b))
+    s.age = 0
+    s.mesh.geometry.dispose()
+    // (Thin where it begins, full where it ends.)
+    const n = 14
+    const at: number[] = []
+    const point = (i: number, isOut: boolean) => {
+      const t = facing + arc / 2 - (arc * i) / n
+      const r = isOut ? reach : reach * (0.97 - 0.3 * Math.sin((i / n) * Math.PI * 0.75))
+      return [Math.sin(t) * r, 0, Math.cos(t) * r]
+    }
+    for (let i = 0; i < n; i++) at.push(...point(i, true), ...point(i, false), ...point(i + 1, true), ...point(i + 1, true), ...point(i, false), ...point(i + 1, false))
+    s.mesh.geometry = new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(at, 3))
+    s.mesh.position.set(x, y, z)
+  }
+  /** A gun fired: fire at its muzzle, with its light, and a streak to where each pellet ends, and dust there. */
+  shot(from: [number, number, number], ends: [number, number, number][]) {
+    const a = new T.Vector3(...from)
+    for (const end of ends) {
+      const t = this.traces[this.nextTrace]
+      this.nextTrace = (this.nextTrace + 1) % TRACES
+      const b = new T.Vector3(...end)
+      t.age = 0
+      t.mesh.position.lerpVectors(a, b, 0.5)
+      t.mesh.scale.set(TRACE_T, TRACE_T, Math.max(0.1, a.distanceTo(b)))
+      t.mesh.lookAt(b)
+      this.puff(false, ...end, 0.5, 0.07, 0.35)
+    }
+    for (let i = 0; i < 4; i++) this.puff(true, ...from, 0.8, 0.13 + Math.random() * 0.08, 0.09)
+    for (let i = 0; i < 3; i++) this.puff(false, ...from, 0.6, 0.09, 0.55)
+    const l = this.lights.reduce((p, q) => (p.intensity < q.intensity ? p : q))
+    l.position.set(...from)
+    l.intensity = 26
+  }
+  /** The blow someone falls by. */
+  fall(x: number, y: number, z: number) {
+    for (let i = 0; i < 26; i++) this.chip(WOUND[i % 3], x + (Math.random() - 0.5) * 0.3, y + 0.8 + Math.random() * 0.5, z + (Math.random() - 0.5) * 0.3, 2.4, y)
+  }
+  /** A body comes down, its middle here: a little dust, out from round it. */
+  thud(x: number, y: number, z: number) {
+    for (let i = 0; i < 12; i++) {
+      const a = ((i + Math.random()) / 12) * Math.PI * 2
+      const r = 0.55 + Math.random() * 0.25
+      this.puff(false, x + Math.cos(a) * r, y + 0.03, z + Math.sin(a) * r, 0.5, 0.035 + Math.random() * 0.035, 0.3 + Math.random() * 0.15, '#7d7364')
+    }
+  }
+  /** Nothing flies any more: it is somewhere else that is looked at. */
+  clear() {
+    this.bits.fill(null)
+    this.puffs.fill(null)
+    for (const x of [this.chips, this.smoke, this.fire]) for (let i = 0; i < x.count; i++) x.setMatrixAt(i, this.hidden)
+    for (const s of this.shells) this.group.remove(s.mesh)
+    this.shells = []
+    for (const s of this.sweeps) s.age = SWEEP_S
+    for (const t of this.traces) t.age = TRACE_S
+    for (const l of this.lights) l.intensity = 0
+  }
+  private chip(color: string, x: number, y: number, z: number, force: number, floor: number) {
+    const i = this.nextBit
+    this.nextBit = (i + 1) % CHIPS
+    const a = Math.random() * Math.PI * 2
+    const v = force * (0.3 + Math.random() * 0.8)
+    this.bits[i] = { x, y, z, vx: Math.cos(a) * v, vz: Math.sin(a) * v, vy: force * (0.6 + Math.random()), size: 0.06 + Math.random() * 0.13, age: 0, life: 0.7 + Math.random() * 0.7, floor, spin: Math.random() * 12 }
+    this.chips.setColorAt(i, this.color.set(color))
+    this.chips.instanceColor!.needsUpdate = true
+  }
+  private puff(isFire: boolean, x: number, y: number, z: number, v: number, size: number, life: number, color?: string) {
+    const i = this.nextPuff
+    this.nextPuff = (i + 1) % PUFFS
+    const a = Math.random() * Math.PI * 2
+    const up = Math.random()
+    const k = v * Math.sqrt(1 - up * up) * (0.4 + Math.random() * 0.6)
+    this.puffs[i] = { x, y, z, vx: Math.cos(a) * k, vz: Math.sin(a) * k, vy: v * up * 0.9 + 0.4, size, age: isFire ? 0 : -0.08 - Math.random() * 0.15, life, floor: y - 0.6, spin: Math.random() * 3, isFire }
+    const g = 0.3 + Math.random() * 0.25
+    this.smoke.setColorAt(i, color ? this.color.set(color) : this.color.setRGB(g, g * 0.94, g * 0.88))
+    this.smoke.instanceColor!.needsUpdate = true
+  }
+
+  blast(x: number, y: number, z: number, r: number) {
+    for (let i = 0; i < r * 12; i++) this.puff(true, x, y, z, r * 3.4, 0.24 + Math.random() * r * 0.2, 0.28 + Math.random() * 0.3)
+    for (let i = 0; i < r * 11; i++) this.puff(false, x, y, z, r * 2.3, 0.3 + Math.random() * r * 0.2, 1 + Math.random() * 1.3)
+    for (let i = 0; i < r * 26; i++) this.chip(['#5a4838', '#8a6442', '#3b312b', '#8d867e'][i % 4], x, y + 0.2, z, r * 3.1, y - 0.6)
+    const l = this.lights.reduce((a, b) => (a.intensity < b.intensity ? a : b))
+    l.position.set(x, y + 1, z)
+    l.intensity = 60 * r
+  }
+  shell(from: number[], to: number[], s: number) {
+    const mesh = new T.Mesh(this.shellGeometry, this.shellMaterial)
+    mesh.castShadow = true
+    this.group.add(mesh)
+    this.shells.push({ from, to, s, age: 0, mesh, lift: 1.5 * s * s })
+    for (let i = 0; i < 6; i++) this.puff(false, from[0], from[1], from[2], 1.4, 0.16, 0.5)
+    this.puff(true, from[0], from[1], from[2], 0.6, 0.3, 0.15)
+  }
+  /** Dust where feet or legs come down. */
+  dust(x: number, y: number, z: number) {
+    this.puff(false, x, y + 0.05, z, 0.5, 0.09, 0.4)
+  }
+
+  move(dt: number) {
+    for (const s of this.sweeps) {
+      s.age += dt
+      s.mesh.visible = s.age < SWEEP_S
+      s.mesh.material.opacity = 0.42 * Math.max(0, 1 - s.age / SWEEP_S) ** 1.5
+    }
+    for (const t of this.traces) {
+      t.age += dt
+      t.mesh.visible = t.age < TRACE_S
+      t.mesh.material.opacity = 0.85 * Math.max(0, 1 - t.age / TRACE_S)
+    }
+    for (const l of this.lights) l.intensity = l.intensity < 1 ? 0 : l.intensity * Math.exp(-dt * 9)
+    this.bits.forEach((b, i) => {
+      if (!b) return
+      b.age += dt
+      if (b.age > b.life) {
+        this.bits[i] = null
+        return this.chips.setMatrixAt(i, this.hidden)
+      }
+      b.vy -= G * dt
+      b.x += b.vx * dt
+      b.y += b.vy * dt
+      b.z += b.vz * dt
+      if (b.y < b.floor) (b.y = b.floor), (b.vy *= -0.35), (b.vx *= 0.6), (b.vz *= 0.6), (b.spin *= 0.6)
+      const s = b.size * Math.min(1, (b.life - b.age) * 4)
+      this.chips.setMatrixAt(i, this.m.compose(new T.Vector3(b.x, b.y, b.z), this.q.setFromEuler(this.e.set(b.age * b.spin, b.age * b.spin * 0.7, 0)), new T.Vector3(s, s, s)))
+    })
+    this.puffs.forEach((p, i) => {
+      if (!p) return
+      p.age += dt
+      const isOver = p.age > p.life
+      if (isOver) this.puffs[i] = null
+      const mine = p.isFire ? this.fire : this.smoke
+      const other = p.isFire ? this.smoke : this.fire
+      other.setMatrixAt(i, this.hidden)
+      if (isOver || p.age < 0) return mine.setMatrixAt(i, this.hidden)
+      const drag = Math.exp(-dt * (p.isFire ? 5 : 2.6))
+      p.vx *= drag
+      p.vz *= drag
+      p.vy = p.vy * drag + (p.isFire ? 1 : 0.8) * dt
+      p.x += p.vx * dt
+      p.y += p.vy * dt
+      p.z += p.vz * dt
+      const k = p.age / p.life
+      const s = p.size * (p.isFire ? 1.25 - k : Math.sin(Math.PI * Math.min(1, k * 0.8 + 0.2)) * (1 + k))
+      mine.setMatrixAt(i, this.m.compose(new T.Vector3(p.x, p.y, p.z), this.q.setFromEuler(this.e.set(p.spin, p.spin * 2, 0)), new T.Vector3(s, s, s)))
+      // From white-hot to a dull red.
+      if (p.isFire) this.fire.setColorAt(i, this.color.setRGB(3.2 - k * 2, Math.max(0.1, 2.2 - k * 2.6), Math.max(0.02, 1.1 - k * 2.4)))
+    })
+    for (const x of [this.chips, this.smoke, this.fire]) x.instanceMatrix.needsUpdate = true
+    this.fire.instanceColor!.needsUpdate = true
+    for (const s of [...this.shells]) {
+      s.age += dt
+      const k = Math.min(1, s.age / s.s)
+      const at = s.from.map((v, i) => v + (s.to[i] - v) * k)
+      s.mesh.position.set(at[0], at[1] + 4 * k * (1 - k) * s.lift, at[2])
+      if (k < 1) continue
+      this.group.remove(s.mesh)
+      this.shells.splice(this.shells.indexOf(s), 1)
+      if (s.mesh.geometry === this.spitGeometry) this.splash(at[0], at[1], at[2])
+    }
+  }
+}

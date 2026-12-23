@@ -1,0 +1,1160 @@
+// The world's picture: a 3D scene seen as a strategy game's, from high up at 45 degrees with no perspective, drawn
+// small and enlarged by whole pixels, in few colours with ink lines round things. The camera moves by whole pixels
+// of that small picture (the rest is made up by moving the canvas), so nothing on the land shimmers as it goes by. It
+// turns about what it looks at, any way round (turning.ts).
+//
+// All light and shade are the scene's: a sun (or moon) with its shadow map, the sky, the lamps, and an explosion's
+// own light.
+
+import * as T from 'three'
+
+import { carParts, isCarPart } from './carModel'
+import type { Worn } from './clothes'
+import { buildChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
+import { Effects } from './effects'
+import { groundOf } from './fine'
+import { LeafMaterials } from './foliage'
+import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
+import { figureOf, FOREARM_L, type Bones, type Build } from './figure'
+import type { Pose } from './falling'
+import type { GearKind } from './gear'
+import type { DropKind } from './net'
+import { gearModel, isLong } from './gearModel'
+import type { Item } from './hotbar'
+import { kindOf, sinkOf } from './kinds'
+import type { Land } from './land'
+import { Mirror } from './mirror'
+import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, idHash, legModel, itemModel, sheepModel } from './model'
+import { holdOf, Motion, type Going } from './motion'
+import { boundsOf, type Piece } from './machine'
+import { NORTH_TURN } from './map'
+import { personGeometry } from './personModel'
+import { buildRoom, WALL_WAYS } from './roomModel'
+import type { RoomPlan, Side } from './rooms'
+import type { Scar } from './scar'
+import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
+import { moonlightAt, sunlightAt, wayToSun } from './sun'
+import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
+import { FIRST_WAY, Turning } from './turning'
+import { weatTuning } from './tuning'
+import { Veil, veilIn, VEIL_PARS } from './veil'
+import { buildOf, isShared, zombieGeometry } from './zombieModel'
+import { zombieOf, type ZombieKind } from './zombies'
+
+const TUNED = weatTuning.values
+
+/** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts). */
+export const ZOOM_MIN = 0.85
+export const ZOOM_MAX = 2
+/** How much of the screen a room takes as one comes into it. */
+const ROOM_SHARE = 0.7
+/** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
+const ZOOM_K = 13
+const ZOOM_REST_S = 0.18
+/** The shadow map's reach goes by steps (units), so the shadows' edges keep still as the picture zooms. */
+const SHADOW_STEP = 8
+const SHADOW_R_MAX = 112
+/** How long the drawing of squares come into view may take of a frame (ms): of the first, and of any other. */
+const FIRST_BUILD_MS = 30
+const BUILD_MS = 5
+/** Squares this far out of the picture (units) are drawn ahead, and those farther than that are let go. */
+const AHEAD = 10
+const LEAVE = 56
+/** How far a piece of a wall drawn finer than its cells reaches over them (fine.ts). */
+const PIECE_REACH = 6
+/** The sky knows the land so far round the player each way (units): half of its own COVER, less a square. */
+const COVER_R = 112
+const RAISED = Math.PI / 6
+/** From an item to where its own picture is taken from. */
+const ITEM_VIEW = new T.Vector3(Math.cos(RAISED) * Math.SQRT1_2, Math.sin(RAISED), Math.cos(RAISED) * Math.SQRT1_2)
+/** How much farther off the foot of what is in the picture may be, for each unit it is tall. */
+const RISES = 1 / Math.tan(RAISED)
+/** Squares only a turn of the camera would bring into the picture are drawn one in so many frames, while no other waits. */
+const ROUND_EVERY = 4
+/** Where light comes from that is not the sun's: the moon's, and an item's own picture's. */
+/** Where a person is looked at from, for their picture: before them, a little to a side and over them. */
+const PERSON_VIEW = new T.Vector3(0.42, 0.24, 1).normalize()
+const FROM_ABOVE = new T.Vector3(-17, 42, 25).normalize()
+/** The sun is drawn no lower than this (degrees), and shadows are followed no farther (units): as far as they would be are they no more told apart. */
+const SUN_LOW_DEG = 3
+const SHADOW_L_MAX = 120
+/** Nothing in the picture lies lower (y): shadows fall no farther than to here. */
+const LOWEST_Y = 8
+/** At its best the sun stands so high (its y); lower, it is let shine so many times as bright at most, as an eye would get used to it. */
+const SUN_HIGH = 0.8
+const SUN_MORE_MAX = 1.15
+const LAMPS = 6
+/** The light in a room (rooms.ts): from over it, and from all round; its lamps', and what gives light of itself. */
+const ROOM_LIGHTS = {
+  bright: { sun: 2.1, sunColor: '#fff8ee', air: 1.9, airColor: '#f3f6fb', groundColor: '#a59c90', lamp: 8, glow: 1 },
+  warm: { sun: 1.5, sunColor: '#ffe2ba', air: 1.45, airColor: '#ffeeda', groundColor: '#9a8168', lamp: 12, glow: 1.2 },
+  dim: { sun: 0.42, sunColor: '#b7c4ee', air: 0.75, airColor: '#7f8db8', groundColor: '#3b3a4e', lamp: 7, glow: 1.6 },
+} as const
+const ROOM_LAMP_COLOR = '#ffd9a0'
+const LAMP_COLOR = '#ffab4f'
+const ROOM_LAMP_REACH = 7
+const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
+/** How high the middle of a body that lies is (units). */
+const BODY_T = 0.11
+/** The outline of a thing in a room, in small pixels. */
+const THING_OUTLINE_PX = 1
+const NEAR = 1
+const FAR = 380
+const CAMERA_FAR = 180
+
+/** What is drawn apart: the land, for what of it is seen through; and the player, for their outline. */
+const VEIL_LAYER = 1
+/** So many cars light the road before them, so far (m), so wide (rad, to either side), and so brightly. */
+const BEAMS = 3
+const BEAM_REACH = 22
+const BEAM_RAD = 0.48
+const BEAM = 150
+const FIGURE_LAYER = 2
+/** The things in a room there is something to do with, each by itself: never drawn but for its outline, and met by the pointer. */
+const THING_LAYER = 3
+
+/**
+ * A tile's colour or relief: the pixel of it that is met, or, by `soft`, the middle of the four round it that a small
+ * pixel of the picture covers. (A turn brings every pixel to another place among the tile's: they would sparkle.)
+ */
+const TILED = /* glsl */ `
+uniform float soft;
+vec4 tiled(sampler2D tiles, vec2 at) {
+  vec2 across = dFdx(at) * .5 * soft, up = dFdy(at) * .5 * soft;
+  vec4 one = texture2D(tiles, at);
+  if (soft < .01) return one;
+  const vec2 grid = vec2(${TILE_GRID.map((n) => n.toFixed(1)).join()}), edge = vec2(${(0.5 / TILE_PX).toFixed(6)});
+  vec2 tile = floor(at * grid), low = (tile + edge) / grid, high = (tile + 1. - edge) / grid;
+  vec4 sum = vec4(0.);
+  for (int i = 0; i < 4; i++) {
+    vec2 q = vec2(i < 2 ? -.75 : .75, i % 2 == 0 ? -.25 : .75) * (i < 2 ? vec2(1.) : vec2(.33, -1.));
+    sum += texture2D(tiles, clamp(at + across * q.x + up * q.y, low, high));
+  }
+  return vec4(sum.rgb * .25, one.a);
+}`
+/** How fast the tiles go soft as the camera turns, and crisp again after (1/s). */
+const SOFT_K = 24
+const CRISP_K = 9
+
+type Point = { x: number; y: number; z: number }
+type Swing = { legs: { mesh: T.Mesh; phase: number }[]; blades: T.Mesh[] }
+/** Someone's body, on its bones: what the right is of comes first of its legs and arms. `grip`: what the right hand holds, turned about it. */
+type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.Object3D[]; motion: Motion }
+export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; held: GearKind | null } }
+export type ZombieModel = T.Group & { userData: Figure }
+/** `lamps`, lit by night; `brakes`, as it slows. */
+export type CarModel = T.Group & { userData: { lamps: T.Mesh; brakes: T.Mesh } }
+export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
+
+export class Stage {
+  readonly scene = new T.Scene()
+  readonly effects: Effects
+  /** (The world is first seen with north up.) */
+  readonly turning = new Turning(NORTH_TURN)
+  /** From what is looked at to the camera, and the picture's right and up, in the world, as it is turned now. */
+  readonly toCamera = new T.Vector3()
+  readonly right = new T.Vector3()
+  private up = new T.Vector3()
+  readonly sky = new Sky(this.right)
+  private gl: T.WebGLRenderer
+  private camera = new T.OrthographicCamera(-1, 1, 1, -1, NEAR, FAR)
+  private target: T.WebGLRenderTarget
+  private post: T.ShaderMaterial
+  private quad = new T.Scene()
+  private quadCamera = new T.OrthographicCamera()
+  /** The sun; by night, the moon. */
+  private sun = new T.DirectionalLight('#ffe9c4', 3.4)
+  /** The way to it, and how far a shadow falls for each unit of height (along x and z). */
+  private toSun = FROM_ABOVE.clone()
+  private casts = { x: 0, z: 0 }
+  private air = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
+  private lamps = Array.from({ length: LAMPS }, () => new T.PointLight(LAMP_COLOR, 0, TUNED.lampReach, 1.6))
+  /** What the cars nearest light before them by night. */
+  private beams = Array.from({ length: BEAMS }, () => new T.SpotLight('#ffe6b8', 0, BEAM_REACH, BEAM_RAD, 0.6, 1.1))
+  private cars = new Set<CarModel>()
+  private landMaterial: T.MeshLambertMaterial
+  private material: T.MeshLambertMaterial
+  /** The same, for what stands on the land. */
+  private thingsMaterial: T.MeshLambertMaterial
+  /** Someone just struck. */
+  /** The bodies' (figure.ts), as they are, and red all over; and what their shadows are drawn with. Their own: a material that goes from what has bones to what has none and back is made ready anew each time. */
+  private bodyMaterial: T.MeshLambertMaterial
+  private hurtMaterial: T.MeshLambertMaterial
+  private bodyShadow = new T.MeshDepthMaterial()
+  private leaves: LeafMaterials
+  private glow = { value: 1 }
+  /** How brightly the lamps behind the windows burn. */
+  private night = { value: 0 }
+  private soft = { value: 0 }
+  /** What hides the player, seen through; whether it is what is drawn now; and the player, seen or not. */
+  private veil = new Veil(this.toCamera)
+  /** How high the ground is in the square asked for last. */
+  private ground = { c: -1, y: 0 }
+  private isVeil = { value: 0 }
+  private isRevealReady = false
+  private figure: { model: PersonModel; x: number; y: number; z: number; isGrounded: boolean } | null = null
+  private flat = new T.MeshBasicMaterial()
+  private veilTarget: T.WebGLRenderTarget
+  private figureTarget: T.WebGLRenderTarget
+  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: T.Vector3[]; crowns: Crown[] }>()
+  private stale = new Set<number>()
+  /** Those the sky knows the height of. */
+  private covered = new Set<number>()
+  private inView: number[] = []
+  /** The room looked into, instead of the land. */
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[]; things: Map<string, { mesh: T.Mesh; box: T.Box3; /** What of it hangs on a wall, seen only with that. */ hung?: { mesh: T.Mesh; side: Side } }> } | null = null
+  /** Those that would be, were the camera turned. */
+  private round: number[] = []
+  private frames = 0
+  private viewed = ''
+  private land: Land | null = null
+  private scarOf: (c: number) => Scar | null = () => null
+  private tones: Tones | null = null
+  private water: T.Mesh<T.PlaneGeometry, T.MeshPhongMaterial>
+  private mark = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1.03, 1, 1.03).translate(0, 0.025, 0)), new T.LineBasicMaterial({ color: '#e0f2fe' }))
+  private markMaterials = { here: this.mark.material, far: new T.LineBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.35 }), no: new T.LineBasicMaterial({ color: '#f87171' }) }
+  /** What is about to be put down, seen through. */
+  private ghost: { cell: number; mesh: T.Mesh } | null = null
+  private ghostMaterial: T.MeshLambertMaterial
+  private sheepGeometry = sheepModel()
+  private bombGeometry = bombModel()
+  private gear = new Map<DropKind, T.BufferGeometry>()
+  private legGeometry: T.BufferGeometry
+  private bladesGeometry: T.BufferGeometry
+  /** The canvas's size on the page, a small pixel's in the screen's, and small pixels to a unit. */
+  private css = { w: 1, h: 1 }
+  private scale = 2
+  private dpr = 1
+  private unit = 22
+  /** The zoom now, the one it is on its way to, and since when that has not changed (s). */
+  private zoom = 1
+  private zoomTo = 1
+  private zoomRestS = 0
+  private look = new T.Vector3()
+  private shake = 0
+  /** Where the camera's whole pixels are counted from, across and up (small pixels), and what the canvas was moved by. */
+  private base = { u: 0, v: 0 }
+  private rest = { u: 0, v: 0 }
+  private untune: () => void
+  /** How fast what is in the picture goes, times as fast as it does; and how much of the colour is gone, 0 to 1. */
+  pace = 1
+  drain = 0
+
+  constructor(
+    readonly canvas: HTMLCanvasElement,
+    private grid: Grid,
+  ) {
+    this.orient()
+    this.gl = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' })
+    this.gl.setPixelRatio(1)
+    this.gl.info.autoReset = false
+    this.gl.shadowMap.enabled = true
+    this.gl.shadowMap.type = T.PCFShadowMap
+    const tiles = makeTiles()
+    this.landMaterial = this.glowing(new T.MeshLambertMaterial({ map: tiles.color, normalMap: tiles.relief, normalScale: new T.Vector2(0.9, 0.9), vertexColors: true, color: new T.Color(TINT_MAX, TINT_MAX, TINT_MAX) }), 'sampledDiffuseColor.a', 'sampledDiffuseColor.rgb', true)
+    this.material = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb')
+    this.thingsMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb', true)
+    this.ghostMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.75 }), 'vColor.a', 'vColor.rgb')
+    this.bodyMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true }), 'vColor.a', 'vColor.rgb')
+    this.hurtMaterial = this.glowing(new T.MeshLambertMaterial({ vertexColors: true, emissive: '#ff2418', emissiveIntensity: 0.85 }), 'vColor.a', 'vColor.rgb')
+    for (const m of [this.material, this.thingsMaterial, this.bodyMaterial, this.hurtMaterial]) m.shadowSide = T.FrontSide
+    // (The far walls of a building too: no thread of sun gets through where two pieces of its near ones meet.)
+    this.landMaterial.shadowSide = T.DoubleSide
+    this.leaves = new LeafMaterials({ white: this.sky.white, cover: this.sky.cover }, this.veil, this.isVeil, { pars: SNOW_PARS, lies: SNOW_LIES })
+    this.legGeometry = this.geometryOf(legModel)
+    this.bladesGeometry = this.geometryOf(bladesModel)
+    this.effects = new Effects()
+
+    this.scene.background = new T.Color('#0f1d27')
+    this.sun.castShadow = true
+    const isCoarse = matchMedia('(pointer: coarse)').matches
+    this.sun.shadow.mapSize.setScalar(isCoarse ? 2048 : 4096)
+    this.sun.shadow.camera.near = 0
+    this.water = new T.Mesh(new T.PlaneGeometry(SIZE, SIZE), new T.MeshPhongMaterial({ color: '#2f86a8', transparent: true, opacity: 0.8, normalMap: waves(), shininess: 60, specular: '#2c464e' }))
+    this.water.rotation.x = -Math.PI / 2
+    this.water.position.set(SIZE / 2, WATER_Y, SIZE / 2)
+    this.water.receiveShadow = true
+    this.mark.visible = false
+    this.mark.renderOrder = 9
+    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.water, this.mark, this.effects.group, this.sky.group, this.veil.caps)
+
+    const target = (type: T.TextureDataType) => new T.WebGLRenderTarget(2, 2, { type, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
+    this.target = target(T.HalfFloatType)
+    this.veilTarget = target(T.HalfFloatType)
+    this.figureTarget = target(T.UnsignedByteType)
+    for (const l of [this.sun, this.air, ...this.lamps, ...this.beams]) l.layers.enable(VEIL_LAYER)
+    this.sky.group.traverse((o) => o instanceof T.Light && o.layers.enable(VEIL_LAYER))
+    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, figure: { value: this.figureTarget.texture }, outline: { value: 0 }, drain: { value: 0 }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false })
+    this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
+    this.untune = weatTuning.on((k) => {
+      if (k === 'unitPx' || k === 'phoneUnitPx') this.fit()
+    })
+  }
+
+  /** A material that gives off its own colour where its alpha is under a half, and a lamp's light at night where it is under 1 (tiles.ts); that snow lies on; and, the land's, that is seen through where it hides the player. */
+  private glowing(m: T.MeshLambertMaterial, alpha: string, color: string, isLands = false) {
+    const isLand = alpha.startsWith('sampled')
+    m.onBeforeCompile = (s) => {
+      Object.assign(s.uniforms, { glow: this.glow, white: this.sky.white, cover: this.sky.cover, night: this.night, soft: this.soft }, isLands && { ...this.veil.uniforms, veilWay: { value: this.toCamera }, isVeil: this.isVeil })
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.)).xyz;')
+      if (isLands && !isLand) for (const k of ['vertexShader', 'fragmentShader'] as const) s[k] = s[k].replace('#include <common>', `#include <common>\n${k === 'vertexShader' ? 'attribute vec2 stem;' : ''} varying vec2 vStem;`)
+      if (isLands && !isLand) s.vertexShader = s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvStem = stem;')
+      if (isLands) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', '#include <opaque_fragment>\nif (isVeil > .5) gl_FragColor.a = veiled;')
+      if (isLand) s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${TILED}`).replace('#include <map_fragment>', 'vec4 sampledDiffuseColor = tiled(map, vMapUv); diffuseColor *= sampledDiffuseColor;').replace('#include <normal_fragment_maps>', 'vec3 mapN = tiled(normalMap, vNormalMapUv).xyz * 2. - 1.; mapN.xy *= normalScale; normal = normalize(tbn * mapN);')
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform float glow, night;\n${SNOW_PARS}\n${isLands ? VEIL_PARS : ''}`).replace('#include <color_fragment>', `#include <color_fragment>\n${isLands ? veilIn(!isLand) : ''}\n${SNOW_LIES}`).replace('#include <emissivemap_fragment>', isLand ? `float lit = 1. - ${alpha}; totalEmissiveRadiance += lit > .5 ? ${color} * lit * 2.55 * glow : vec3(1., .62, .28) * lit * night;` : `totalEmissiveRadiance += ${color} * (1. - ${alpha}) * 2.55 * glow;`)
+    }
+    m.customProgramCacheKey = () => `${alpha} ${isLands}`
+    return m
+  }
+
+  private geometryOf(make: (b: Builder) => void) {
+    const b = new Builder(4)
+    make(b)
+    return b.geometry()
+  }
+  private mesh(g: T.BufferGeometry) {
+    const m = new T.Mesh(g, this.material)
+    m.castShadow = m.receiveShadow = true
+    return m
+  }
+
+  // ── The land ──
+
+  /** The land to draw, from the start. */
+  setGrid(grid: Grid, land: Land, scarOf: (c: number) => Scar | null = () => null) {
+    this.grid = grid
+    this.land = land
+    this.scarOf = scarOf
+    this.tones = land.tones.length ? { all: land.tones, trims: land.trims } : null
+    for (const c of [...this.chunks.keys()]) this.drop(c)
+    this.stale.clear()
+    this.ground = { c: -1, y: 0 }
+    this.viewed = ''
+  }
+  /** A cell changed: its square, and any other whose sides it opens or hides, are drawn again. */
+  touch(x: number, z: number) {
+    this.veil.touch()
+    this.sky.column(this.grid, x, z)
+    for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + dx >= 0 && z + dz >= 0 && x + dx < SIZE && z + dz < SIZE) this.stale.add(chunkOf(x + dx, z + dz))
+    // (A piece of a wall lies over cells of more than one.)
+    for (const dx of [-PIECE_REACH, 0, PIECE_REACH]) for (const dz of [-PIECE_REACH, 0, PIECE_REACH]) if (isInside(x + dx, 0, z + dz) && this.land?.isFine(chunkOf(x + dx, z + dz))) this.stale.add(chunkOf(x + dx, z + dz))
+  }
+  /** What is on a square's ground has changed (scar.ts). */
+  touchSquare(c: number) {
+    this.stale.add(c)
+  }
+  /** How high the ground is about a place, as the land was made. */
+  private groundAt(x: number, z: number) {
+    if (!this.land || !isInside(Math.floor(x), 0, Math.floor(z))) return 0
+    const c = chunkOf(x, z)
+    if (this.ground.c !== c) this.ground = { c, y: groundOf(this.land.fineOf(c)) }
+    return this.ground.y
+  }
+  /** How far out of the picture a square is (units), with all that stands on it and its shadow: 0, in it. */
+  private outOf(c: number) {
+    const [x, z] = cornerOf(c)
+    const top = this.land?.topOf(c) ?? HEIGHT
+    const high = Math.min(Math.max(0, top - LOWEST_Y), SHADOW_L_MAX / Math.hypot(this.casts.x, this.casts.z))
+    const reach = (v: T.Vector3) => {
+      const shadow = (v.x * this.casts.x + v.z * this.casts.z) * high
+      return [Math.min(v.x, 0) * CHUNK + Math.min(v.z, 0) * CHUNK + v.x * x + v.z * z + Math.min(shadow, 0), Math.max(v.x, 0) * CHUNK + Math.max(v.z, 0) * CHUNK + v.x * x + v.z * z + Math.max(shadow, 0)]
+    }
+    const [left, right] = reach(this.right)
+    const [foot, head] = reach(this.up)
+    const [u, v] = [this.look.dot(this.right), this.look.dot(this.up)]
+    // (A plane's wings reach out of the square it stands in.)
+    return Math.max(0, Math.max(left - u - this.camera.right, u - this.camera.right - right, foot - v - this.camera.top, v - this.camera.top - head - top * this.up.y) - (this.land?.wideOf?.(c) ?? 0))
+  }
+  /** The same, whichever way the camera is turned. */
+  private outOfRound(c: number) {
+    return Math.max(0, this.farOf(c) - CHUNK * Math.SQRT1_2 - Math.hypot(this.camera.right, this.camera.top / Math.sin(RAISED)) - (this.land?.topOf(c) ?? HEIGHT) * RISES)
+  }
+  private farOf(c: number) {
+    const [x, z] = cornerOf(c)
+    return Math.hypot(x + CHUNK / 2 - this.look.x, z + CHUNK / 2 - this.look.z)
+  }
+  /** Which squares are in the picture, or nearly, the nearest first; those long out of it are let go. */
+  private survey() {
+    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top), Math.round(this.turning.at * 30), Math.round(this.casts.x * 20), Math.round(this.casts.z * 20)].join()
+    if (at === this.viewed) return
+    this.viewed = at
+    this.inView = []
+    this.round = []
+    const r = Math.ceil((Math.max(this.camera.right, this.camera.top * 2) * 1.5 + HEIGHT * 2) / CHUNK)
+    const [X, Z] = [Math.floor(this.look.x / CHUNK), Math.floor(this.look.z / CHUNK)]
+    for (let x = Math.max(0, X - r); x <= Math.min(CHUNKS - 1, X + r); x++) for (let z = Math.max(0, Z - r); z <= Math.min(CHUNKS - 1, Z + r); z++) {
+      const c = x * CHUNKS + z
+      if (this.outOf(c) < AHEAD) this.inView.push(c)
+      else if (!this.outOfRound(c)) this.round.push(c)
+    }
+    for (const list of [this.inView, this.round]) list.sort((a, b) => this.farOf(a) - this.farOf(b))
+    for (const c of [...this.chunks.keys()]) {
+      if (this.outOf(c) > LEAVE && this.outOfRound(c) > LEAVE) this.drop(c)
+      else this.cover(c)
+    }
+  }
+  /** Tells the sky how high a drawn square stands, while it is near: of those farther off, there only for their shadows, it has no room to know. */
+  private cover(c: number) {
+    const [x, z] = cornerOf(c)
+    const isNear = Math.max(Math.abs(x + CHUNK / 2 - this.look.x), Math.abs(z + CHUNK / 2 - this.look.z)) < COVER_R
+    if (!isNear) this.covered.delete(c)
+    else if (!this.covered.has(c)) this.covered.add(c), this.sky.square(this.grid, c)
+  }
+  /** Draws the squares come into view, and those that have changed, the nearest first, for so long (ms). */
+  private renew(most: number) {
+    const until = performance.now() + most
+    const isKnown = (c: number) => {
+      const [x, z] = cornerOf(c)
+      return [[8, 8], [-1, 8], [CHUNK, 8], [8, -1], [8, CHUNK]].every(([dx, dz]) => x + dx < 0 || z + dz < 0 || x + dx >= SIZE || z + dz >= SIZE || this.grid.isKnown(x + dx, z + dz))
+    }
+    const isPut = (c: number) => {
+      if ((this.chunks.has(c) && !this.stale.has(c)) || !isKnown(c)) return false
+      this.stale.delete(c)
+      this.put(c, buildChunk(this.grid, c, this.land?.linesOf(c), this.land?.fineOf(c), this.tones, this.land && { chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: this.scarOf }))
+      this.cover(c)
+      return true
+    }
+    let isBusy = false
+    for (const c of this.inView) {
+      if (!isPut(c)) continue
+      isBusy = true
+      if (performance.now() > until) return
+    }
+    if (!isBusy && ++this.frames % ROUND_EVERY === 0) this.round.some(isPut)
+  }
+  /** Whether all that is in the picture is drawn. */
+  get isWhole() {
+    return !!this.room || this.inView.length > 0 && this.inView.every((c) => this.chunks.has(c) || this.outOf(c) > 0)
+  }
+  private put(c: number, model: ChunkModel) {
+    this.drop(c)
+    const land = new T.Mesh(model.land, this.landMaterial)
+    land.castShadow = land.receiveShadow = true
+    const things = this.mesh(model.things)
+    things.material = this.thingsMaterial
+    const leaves = model.leaves && this.leaves.mesh(model.leaves)
+    for (const m of [land, things, leaves]) if (m) (m.matrixAutoUpdate = false), m.layers.enable(VEIL_LAYER), this.scene.add(m)
+    this.veil.touch()
+    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns })
+  }
+  private drop(c: number) {
+    const was = this.chunks.get(c)
+    if (!was) return
+    for (const m of [was.land, was.things, was.leaves]) if (m) this.scene.remove(m), m.geometry.dispose()
+    this.chunks.delete(c)
+    this.covered.delete(c)
+  }
+
+  /** A room to be looked into; null: the land again, which is kept as it was drawn. */
+  setRoom(room: { plan: RoomPlan; slot: number } | null) {
+    if (this.room) this.scene.remove(this.room.group), this.room.group.traverse((o) => o instanceof T.Mesh && o.geometry.dispose()), this.room.mirrors.forEach((m) => m.end())
+    this.room = null
+    this.sky.group.visible = this.water.visible = !room
+    for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
+    if (!room) return
+    const { inside, walls, lamps, mirrors: hung, things: parts } = buildRoom(room.plan, room.slot)
+    const group = new T.Group()
+    const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
+    // (A wall not seen, being before what it is round, would leave its shadow behind.)
+    for (const { mesh } of outer) mesh.castShadow = false
+    const all = inside.geometry()
+    const partOf = (whole: T.BufferGeometry, [from, to]: readonly [number, number]) => {
+      const g = new T.BufferGeometry()
+      g.setAttribute('position', whole.attributes.position)
+      g.setDrawRange(from, to - from)
+      const box = new T.Box3()
+      for (let i = from; i < to; i++) box.expandByPoint(new T.Vector3().fromBufferAttribute(whole.attributes.position, i))
+      g.boundingBox = box
+      g.boundingSphere = box.getBoundingSphere(new T.Sphere())
+      const mesh = new T.Mesh(g, this.flat)
+      mesh.layers.set(THING_LAYER)
+      return { mesh, box }
+    }
+    const things = new Map([...parts].map(([id, { own, hung }]) => {
+      const { mesh, box } = partOf(all, own)
+      mesh.visible = false
+      if (!hung) return [id, { mesh, box }] as const
+      const part = partOf(outer.find((w) => w.side === hung.side)!.mesh.geometry, hung.own).mesh
+      mesh.add(part)
+      return [id, { mesh, box, hung: { mesh: part, side: hung.side } }] as const
+    }))
+    const mirrors = hung.map((m) => new Mirror(m, this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), 'vColor.a', 'vColor.rgb')))
+    group.add(this.mesh(all), ...mirrors.map((m) => m.group), ...outer.map((w) => w.mesh), ...[...things.values()].map((t) => t.mesh))
+    this.scene.add(group)
+    this.room = { light: room.plan.light, group, walls: outer, lamps, mirrors, things }
+  }
+  /** The thing in the room, with something to do with it, at a point of the page; or, by a finger, that is not so fine, the nearest no farther off than `slackPx`. */
+  thingAt(px: number, py: number, slackPx = 0): string | null {
+    if (!this.room) return null
+    const { o, d } = this.ray(px, py)
+    const ray = new T.Raycaster(o, d)
+    ray.layers.set(THING_LAYER)
+    let [best, least]: [string | null, number] = [null, Infinity]
+    for (const [id, { mesh, hung }] of this.room.things) {
+      const far = ray.intersectObjects(hung?.mesh.visible ? [mesh, hung.mesh] : [mesh], false)[0]?.distance ?? Infinity
+      if (far < least) [best, least] = [id, far]
+    }
+    if (best || !slackPx) return best
+    least = slackPx
+    for (const id of this.room.things.keys()) {
+      const at = this.thingOnPage(id)!
+      const far = Math.hypot(at.x - px, at.y - py)
+      if (far < least) [best, least] = [id, far]
+    }
+    return best
+  }
+  /** Where the middle of a thing in the room is on the page (px), and the top of it. */
+  thingOnPage(id: string) {
+    const box = this.room?.things.get(id)?.box
+    if (!box) return null
+    const { x, y, z } = box.getCenter(new T.Vector3())
+    return { ...this.toPage(x, y, z), top: this.toPage(x, box.max.y, z).y }
+  }
+  /** The one thing in the room that is outlined. */
+  outlineThing(id: string | null) {
+    for (const [k, { mesh }] of this.room?.things ?? []) mesh.visible = k === id
+  }
+  /** Those of a room's outer walls that are seen from there, and what hangs on them. */
+  private openTo({ walls, things }: NonNullable<Stage['room']>, toCamera: T.Vector3) {
+    for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * toCamera.x + WALL_WAYS[side][1] * toCamera.z > 0
+    for (const { hung } of things.values()) if (hung) hung.mesh.visible = walls.find((w) => w.side === hung.side)!.mesh.visible
+  }
+  private lightRoom({ light, lamps }: NonNullable<Stage['room']>) {
+    const k = ROOM_LIGHTS[light]
+    this.toSun.copy(FROM_CEILING)
+    this.casts = { x: -FROM_CEILING.x / FROM_CEILING.y, z: -FROM_CEILING.z / FROM_CEILING.y }
+    this.sun.color.set(k.sunColor)
+    this.sun.intensity = k.sun
+    this.sun.shadow.intensity = 0.7
+    this.sun.shadow.radius = 1.5
+    this.air.color.set(k.airColor)
+    this.air.groundColor.set(k.groundColor)
+    this.air.intensity = k.air
+    this.glow.value = k.glow
+    this.night.value = 0
+    this.lamps.forEach((l, i) => {
+      l.intensity = lamps[i] ? k.lamp : 0
+      l.distance = ROOM_LAMP_REACH
+      if (lamps[i]) l.position.set(...lamps[i])
+    })
+  }
+
+  // ── What moves ──
+
+  private body(geometry: T.BufferGeometry, motion: Motion, build?: Build) {
+    const { mesh, bones } = figureOf(geometry, this.bodyMaterial, build)
+    mesh.customDepthMaterial = this.bodyShadow
+    return { mesh, bones, motion, legs: [bones.legR, bones.legL], arms: [bones.armR, bones.armL] }
+  }
+  person(id: string): PersonModel {
+    const g = new T.Group() as PersonModel
+    const grip = new T.Group()
+    g.userData = { ...this.body(personGeometry(id), new Motion(null, idHash(id) % 997)), grip, held: null }
+    grip.position.set(0, -FOREARM_L, 0.02)
+    g.userData.bones.foreR.add(grip)
+    g.add(g.userData.mesh)
+    this.scene.add(g)
+    return g
+  }
+  /** Someone in what they have on now. */
+  dress(p: PersonModel, id: string, worn: Worn) {
+    p.userData.mesh.geometry.dispose()
+    p.userData.mesh.geometry = personGeometry(id, worn)
+  }
+  /** What is in someone's hand; null: nothing. */
+  hold(p: PersonModel, kind: GearKind | null) {
+    if (p.userData.held === kind) return
+    p.userData.held = kind
+    p.userData.motion.holds(holdOf(kind))
+    p.userData.grip.clear()
+    if (!kind) return
+    const m = this.mesh(this.gearGeometry(kind))
+    if (!isLong(kind)) m.scale.setScalar(0.55)
+    // (Seen through walls with whoever holds it.)
+    if (p === this.figure?.model) m.layers.enable(FIGURE_LAYER)
+    p.userData.grip.add(m)
+  }
+  private gearGeometry(kind: DropKind) {
+    let g = this.gear.get(kind)
+    if (!g) this.gear.set(kind, (g = gearModel(kind)))
+    return g
+  }
+
+  zombie(kind: ZombieKind, id: number): ZombieModel {
+    const g = new T.Group() as ZombieModel
+    g.userData = this.body(zombieGeometry(kind, id), new Motion(kind, id), buildOf(kind))
+    g.add(g.userData.mesh)
+    if (kind === 'brute') g.scale.setScalar(zombieOf(kind).h / 1.72)
+    this.scene.add(g)
+    return g
+  }
+  /** Someone's body on by `dt` (motion.ts), as they go now. */
+  move(p: PersonModel | ZombieModel, going: Going, dt: number) {
+    const { motion, bones } = p.userData
+    motion.step(dt, going)
+    motion.bend(bones, 'grip' in p.userData ? p.userData.grip : null)
+    p.rotation.y = motion.yaw
+  }
+  /** A thing lying on the ground. */
+  lying(kind: DropKind) {
+    const g = new T.Group()
+    const m = this.mesh(this.gearGeometry(kind))
+    if (isLong(kind)) (m.rotation.z = Math.PI / 2 - 0.08), m.position.set(0.3, 0.06, 0)
+    g.add(m)
+    this.scene.add(g)
+    return g
+  }
+  /** As their body falls and lies, over what it was at (`move`); null: on their feet. */
+  lay(p: PersonModel, pose: Pose | null) {
+    const { bones: b, arms, legs } = p.userData
+    p.rotation.order = 'YXZ'
+    if (!pose) return void (p.rotation.x = 0)
+    const { down, limp, fling, rest, isForward } = pose
+    const mix = T.MathUtils.lerp
+    const side = isForward ? 1 : -1
+    p.rotation.y += Math.atan2(Math.sin(pose.facing - p.rotation.y), Math.cos(pose.facing - p.rotation.y)) * limp
+    p.rotation.x = side * down * (Math.PI / 2)
+    p.position.y += down * BODY_T
+    // The trunk goes last, bent over the way it is driven, and the head after it, to one side as it lies.
+    const bend = side * 0.3 * Math.sin(Math.min(1, down) * Math.PI)
+    b.chest.rotation.x = mix(b.chest.rotation.x, bend, limp)
+    b.head.rotation.x = mix(b.head.rotation.x, -bend, limp)
+    b.head.rotation.y = mix(b.head.rotation.y, 0.6 * rest, limp)
+    // The arms are left behind by the fall, before a body that falls back, over the head of one that falls on its face, and come down beside it; one knee is a little up.
+    arms.forEach((m, i) => {
+      const out = i ? 1 : -1
+      m.rotation.x = mix(m.rotation.x, isForward ? mix(-1.1 * fling, -2.75, 0.75 * down ** 3 + 0.25 * rest) : mix(-1.5 * fling, -0.05, rest), limp)
+      m.rotation.z = mix(m.rotation.z, out * mix(0.35 * fling, isForward ? 0.35 : i ? 1.25 : 0.8, rest), limp)
+    })
+    for (const [n, k] of [['foreR', 0.5], ['foreL', 0.7]] as const) b[n].rotation.x = mix(b[n].rotation.x, -k * mix(fling, 0.25, rest), limp)
+    legs.forEach((m, i) => {
+      m.rotation.x = mix(m.rotation.x, mix((i ? 0.9 : 0.35) * -fling, isForward ? 0 : i ? -0.5 : -0.04, rest), limp)
+      m.rotation.z = mix(m.rotation.z, (i ? 0.22 : -0.1) * fling, limp)
+    })
+    for (const [n, k, lies] of [['shinR', 0.6, 0.06], ['shinL', 1.3, isForward ? 0.35 : 0.95]] as const) b[n].rotation.x = mix(b[n].rotation.x, mix(k * fling, lies, rest), limp)
+    for (const n of ['footR', 'footL'] as const) b[n].rotation.x = mix(b[n].rotation.x, isForward ? 0.9 * rest : 0.3, limp)
+  }
+  /** Red all over, or as they are. */
+  redden(p: PersonModel | ZombieModel, isHurt: boolean) {
+    p.userData.mesh.material = isHurt ? this.hurtMaterial : this.bodyMaterial
+  }
+  car(look: number): CarModel {
+    const g = new T.Group() as CarModel
+    const { body, lamps, brakes } = carParts(look)
+    g.userData = { lamps: this.mesh(lamps), brakes: this.mesh(brakes) }
+    g.userData.brakes.visible = false
+    g.add(this.mesh(body), g.userData.lamps, g.userData.brakes)
+    // (Its nose down the way it goes, whichever that is.)
+    g.rotation.order = 'YXZ'
+    this.scene.add(g)
+    this.cars.add(g)
+    return g
+  }
+  sheep() {
+    const m = this.mesh(this.sheepGeometry)
+    this.scene.add(m)
+    return m
+  }
+  bomb() {
+    const m = this.mesh(this.bombGeometry)
+    this.scene.add(m)
+    return m
+  }
+  machine(pieces: Piece[]): MachineModel {
+    const g = new T.Group() as MachineModel
+    const b = new Builder(pieces.length)
+    const swing: Swing = { legs: [], blades: [] }
+    const box = boundsOf(pieces)
+    const [mx, mz] = [(box.x0 + box.x1) / 2, (box.z0 + box.z1) / 2]
+    for (const [x, y, z, cell] of pieces) {
+      const kind = kindOf(cell)
+      if (kind === 'leg') {
+        const m = this.mesh(this.legGeometry)
+        m.position.set(x + 0.5, y, z + 0.5)
+        // Its foot out from the machine's middle.
+        const [dx, dz] = [x + 0.5 - mx, z + 0.5 - mz]
+        m.rotation.y = Math.atan2(dx || 0.01, dz || 0.01) - Math.PI / 4
+        swing.legs.push({ mesh: m, phase: (Math.round(x + z) & 1) * Math.PI + (swing.legs.length % 3) * 0.7 })
+        g.add(m)
+      } else buildCell(b, cell, x, y, z, { bare: true })
+      if (kind === 'propeller') {
+        const m = this.mesh(this.bladesGeometry)
+        m.position.set(x + 0.5, y + BLADES_Y, z + 0.5)
+        swing.blades.push(m)
+        g.add(m)
+      }
+    }
+    g.add(this.mesh(b.geometry()))
+    g.userData = { ...swing, pieces }
+    this.scene.add(g)
+    return g
+  }
+  /** Its legs and its blades as it goes: `at` how far it has walked, `spin` how far its blades have turned. */
+  work(m: MachineModel, at: number, isWalking: boolean, spin: number) {
+    for (const l of m.userData.legs) {
+      const t = at * 3.2 + l.phase
+      l.mesh.position.y = isWalking ? Math.max(0, Math.sin(t)) * 0.22 : 0
+      l.mesh.rotation.x = isWalking ? Math.cos(t) * 0.16 : 0
+    }
+    m.userData.blades.forEach((b, i) => (b.rotation.y = i % 2 ? spin : -spin))
+  }
+  remove(o: T.Object3D) {
+    this.scene.remove(o)
+    this.cars.delete(o as CarModel)
+    o.traverse((m) => {
+      if (m instanceof T.SkinnedMesh) m.skeleton.dispose()
+      if (m instanceof T.Mesh && ![this.sheepGeometry, this.bombGeometry, this.legGeometry, this.bladesGeometry, ...this.gear.values()].includes(m.geometry) && !isShared(m.geometry) && !isCarPart(m.geometry)) m.geometry.dispose()
+    })
+  }
+
+  /** The player, to be seen whatever stands before them; null: no one. */
+  show(figure: Stage['figure']) {
+    if (figure?.model !== this.figure?.model) {
+      this.figure?.model.traverse((o) => o.layers.disable(FIGURE_LAYER))
+      figure?.model.traverse((o) => o.layers.enable(FIGURE_LAYER))
+    }
+    this.figure = figure
+  }
+  private *crowns() {
+    for (const { crowns } of this.chunks.values()) yield* crowns
+  }
+  /** A cell framed: the one to be dug, or the one something is about to be put in (`cell`: what), shown there. */
+  frame(at: { x: number; y: number; z: number; look: 'here' | 'far' | 'no'; cell?: number; isBehind?: boolean } | null) {
+    this.mark.visible = !!at
+    if (at) this.mark.position.set(at.x + 0.5, at.y + 0.5, at.z + 0.5), (this.mark.material = this.markMaterials[at.look]), (this.mark.material.depthTest = !at.isBehind)
+    const cell = at?.cell
+    if (this.ghost && this.ghost.cell !== cell) {
+      this.scene.remove(this.ghost.mesh)
+      this.ghost.mesh.geometry.dispose()
+      this.ghost = null
+    }
+    if (!at || !cell) return
+    if (!this.ghost) {
+      const mesh = new T.Mesh(this.geometryOf((b) => buildCell(b, cell, 0, 0, 0)), this.ghostMaterial)
+      this.scene.add(mesh)
+      this.ghost = { cell, mesh }
+    }
+    this.ghost.mesh.position.set(at.x, at.y - sinkOf(cell, (down) => this.grid.get(at.x, at.y - down, at.z)), at.z)
+  }
+
+  // ── The picture ──
+
+  resize(w: number, h: number) {
+    this.css = { w: Math.max(1, w), h: Math.max(1, h) }
+    this.dpr = devicePixelRatio
+    this.scale = Math.max(2, Math.round(this.dpr))
+    // One small pixel more all round, for the canvas to move by what the camera does not.
+    const W = Math.ceil((this.css.w * this.dpr) / this.scale) + 2
+    const H = Math.ceil((this.css.h * this.dpr) / this.scale) + 2
+    this.gl.setSize(W, H, false)
+    for (const t of [this.target, this.veilTarget, this.figureTarget]) t.setSize(W, H)
+    this.post.uniforms.px.value.set(1 / W, 1 / H)
+    this.canvas.style.width = `${(W * this.scale) / this.dpr}px`
+    this.canvas.style.height = `${(H * this.scale) / this.dpr}px`
+    this.fit()
+  }
+  /** The zoom to come to, smoothly. */
+  setZoom(zoom: number) {
+    this.zoomTo = zoom
+    this.zoomRestS = 0
+  }
+  private putZoom(zoom: number) {
+    this.zoom = this.zoomTo = zoom
+    this.fit()
+  }
+  /** The zoom at which so much (units) takes such a share of the picture's shorter side. */
+  zoomFor(h: number, share: number) {
+    return (share * Math.min(this.css.w, this.css.h) * this.dpr) / this.scale / h / this.unitAt1
+  }
+  /** The zoom at which a room takes most of the screen, whichever way it is turned. */
+  zoomOf({ w, d, h }: RoomPlan) {
+    const across = Math.hypot(w, d)
+    const [wide, high] = [this.target.width / this.unitAt1, this.target.height / this.unitAt1]
+    return Math.min((wide * ROOM_SHARE) / across, (high * ROOM_SHARE) / (across * Math.sin(RAISED) + h * Math.cos(RAISED)))
+  }
+  private approach(dt: number) {
+    this.zoomRestS += dt
+    if (this.zoomRestS > ZOOM_REST_S) this.zoomTo = Math.round(this.zoomTo * this.unitAt1) / this.unitAt1
+    if (this.zoom === this.zoomTo) return
+    // (By shares, not by amounts: as fast near as far.)
+    this.zoom *= (this.zoomTo / this.zoom) ** (1 - Math.exp(-dt * ZOOM_K))
+    if (Math.abs(this.zoomTo / this.zoom - 1) < 0.0008) this.zoom = this.zoomTo
+    this.fit()
+  }
+  /** Small pixels to a unit, at a zoom of 1. */
+  private get unitAt1() {
+    const isPhone = Math.min(this.css.w, this.css.h) < 540
+    return ((isPhone ? TUNED.phoneUnitPx : TUNED.unitPx) * this.dpr) / this.scale
+  }
+  private fit() {
+    this.unit = this.unitAt1 * this.zoom
+    const [w, h] = [this.target.width / this.unit / 2, this.target.height / this.unit / 2]
+    Object.assign(this.camera, { left: -w, right: w, top: h, bottom: -h })
+    this.camera.updateProjectionMatrix()
+    const r = Math.min(SHADOW_R_MAX, Math.ceil((Math.hypot(w, h * 2) + 7) / SHADOW_STEP) * SHADOW_STEP)
+    if (r === this.sun.shadow.camera.right) return
+    Object.assign(this.sun.shadow.camera, { left: -r, right: r, top: r, bottom: -r })
+    this.sun.shadow.camera.updateProjectionMatrix()
+  }
+
+  /** The sun where it is; once it has set, the moon's light, which casts no shadow. */
+  private turnSun({ height, azimuth }: { height: number; azimuth: number }) {
+    const isUp = sunlightAt(height) > 0
+    if (isUp) this.toSun.set(...wayToSun({ height: Math.max(SUN_LOW_DEG, height), azimuth }))
+    else this.toSun.copy(FROM_ABOVE)
+    const { x, y, z } = this.toSun
+    this.casts = isUp ? { x: -x / y, z: -z / y } : { x: 0, z: 0 }
+  }
+  /** `day`: how bright it is, 1 by day, 0 by night; `height`: the sun's (degrees). */
+  private light(day: number, height: number) {
+    const mix = (a: string, b: string) => new T.Color(a).lerp(new T.Color(b), day)
+    const sunlight = sunlightAt(height)
+    if (sunlight) {
+      this.sun.color.set('#ff9a55').lerp(new T.Color('#ffe9c4'), Math.min(1, Math.max(0, height / 24)))
+      this.sun.intensity = TUNED.sunDay * sunlight * Math.min(SUN_MORE_MAX, Math.sqrt(SUN_HIGH / this.toSun.y))
+    } else {
+      this.sun.color.set('#9db2ff')
+      this.sun.intensity = TUNED.sunNight * moonlightAt(height)
+    }
+    this.air.color = mix('#6f86d2', '#b9d2f2')
+    this.air.groundColor = mix('#34385c', '#b09a72')
+    this.air.intensity = TUNED.airNight + (TUNED.airDay - TUNED.airNight) * day
+    // Clouds before the sun: less of its light, more of the grey sky's.
+    const { cloud, rain, snow, storm } = this.sky.now
+    const dull = cloud * cloud
+    // Its shadows are cast by what comes straight from it: through clouds, rain and fog the less of it does, and the wider the part of the sky it comes from.
+    const { shadow } = this.sun
+    const { fog } = this.sky.now
+    const veiled = T.MathUtils.smoothstep(cloud, 0.3, 0.9)
+    shadow.intensity = sunlight ? (1 - 0.85 * veiled) * (1 - 0.6 * Math.max(rain, snow, storm)) * (1 - 0.85 * fog) : 0
+    shadow.radius = 1 + ((TUNED.shadowSoft * Math.max(veiled, fog)) / (2 * shadow.camera.right)) * shadow.mapSize.x
+    this.sun.intensity *= 1 - dull * (0.42 + 0.18 * day) - 0.16 * Math.max(rain, storm) * day
+    this.sun.color.lerp(mix('#9fb0dc', '#e8edf3'), dull * 0.8)
+    this.air.color.lerp(mix('#7484b4', '#c5cfda'), dull * 0.7)
+    this.air.intensity *= 1 + 0.12 * dull * day - 0.34 * storm + 0.1 * snow
+    ;(this.post.uniforms.fogColor.value as T.Color).copy(mix('#1d2740', '#aebfcb').multiplyScalar(1 - 0.45 * Math.max(rain, storm)))
+    this.glow.value = 1.7 - 0.85 * day
+    this.night.value = TUNED.windows * (1 - day)
+    // The nearest lamps give their light; the rest only glow.
+    const near = [...this.chunks.values()].flatMap((c) => c.lamps).map((p) => ({ p, far: p.distanceToSquared(this.look) })).sort((a, b) => a.far - b.far)
+    this.lamps.forEach((l, i) => {
+      l.intensity = near[i] && near[i].far < 700 ? TUNED.lamp * (1 - day) : 0
+      l.distance = TUNED.lampReach
+      if (near[i]) l.position.copy(near[i].p).addScaledVector(this.toCamera, 0.6)
+    })
+  }
+
+  /** The cars' lamps, once it is dark. */
+  private lightCars(day: number) {
+    const dark = T.MathUtils.smoothstep(1 - day, 0.35, 0.8)
+    const near = [...this.cars].sort((a, b) => a.position.distanceToSquared(this.look) - b.position.distanceToSquared(this.look))
+    for (const c of near) c.userData.lamps.visible = dark > 0
+    this.beams.forEach((l, i) => {
+      l.intensity = near[i] ? BEAM * dark : 0
+      if (!near[i]) return
+      near[i].updateMatrixWorld()
+      near[i].localToWorld(l.position.set(0, 1.15, 2.3))
+      near[i].localToWorld(l.target.position.set(0, 0, 9))
+    })
+  }
+
+  private orient() {
+    const way = FIRST_WAY + this.turning.at
+    this.toCamera.set(Math.sin(way) * Math.cos(RAISED), Math.sin(RAISED), Math.cos(way) * Math.cos(RAISED))
+    this.right.set(Math.cos(way), 0, -Math.sin(way))
+    this.up.crossVectors(this.toCamera, this.right)
+  }
+
+  /** Draws the world as it is now, `dt` s on (what is in it goes at its own `pace`), looking at (x, y, z); `keys`: which way they turn it (turning.ts); `isMet`: whether something that moves is on the way from a point to the camera. */
+  draw(x: number, y: number, z: number, day: number, sun: { height: number; azimuth: number }, dt: number, keys = 0, isMet: (p: Point, d: Point) => boolean = () => false) {
+    this.approach(dt)
+    const isTurned = this.turning.step(dt, keys)
+    if (isTurned) this.orient()
+    this.soft.value += ((isTurned ? 1 : 0) - this.soft.value) * (1 - Math.exp(-dt * (isTurned ? SOFT_K : CRISP_K)))
+    this.look.set(x, y, z)
+    if (!this.room) {
+      this.turnSun(sun)
+      this.survey()
+      this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)
+    }
+    // (Nothing hides them in a room.)
+    const figure = this.room ? null : this.figure
+    this.veil.uniforms.veilLeft.value = TUNED.veil
+    this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, figure ? this.groundAt(figure.x, figure.z) : 0)
+    if (this.room) this.lightRoom(this.room)
+    else this.light(day, sun.height)
+    this.lightCars(this.room ? 1 : day)
+    const slow = dt * this.pace
+    this.effects.move(slow)
+    const half = { w: this.camera.right, h: this.camera.top }
+    this.sky.move(slow, this.look, half, this.unit, day)
+    this.shake = Math.max(0, this.shake - dt * 1.6)
+    const s = this.shake * this.shake * 0.5
+    const at = this.look.clone().addScaledVector(this.right, (Math.random() - 0.5) * s).addScaledVector(this.up, (Math.random() - 0.5) * s)
+    // Whole pixels for the camera; what is left over, for the canvas.
+    const [u, v] = [at.dot(this.right) * this.unit, at.dot(this.up) * this.unit]
+    // (As it turns, what it turns about keeps its place among the pixels.)
+    if (isTurned) this.base = { u: u + this.rest.u, v: v + this.rest.v }
+    const whole = (k: number, from: number) => Math.round(k - from) + from
+    const [U, V] = [whole(u, this.base.u), whole(v, this.base.v)]
+    this.rest = { u: U - u, v: V - v }
+    at.addScaledVector(this.right, (U - u) / this.unit).addScaledVector(this.up, (V - v) / this.unit)
+    this.camera.position.copy(at).addScaledVector(this.toCamera, CAMERA_FAR)
+    this.camera.up.copy(this.up)
+    this.camera.lookAt(at)
+    const rest = (k: number) => Math.round(k * this.scale) / this.dpr
+    const over = this.scale / this.dpr
+    this.canvas.style.transform = `translate(${rest(U - u) - over}px, ${-rest(V - v) - over}px)`
+    this.shine(at)
+    this.leaves.move(slow, this.sky.now.wind, this.toSun, { right: this.right, up: this.up, unit: this.unit }, { sway: TUNED.leafSway, flutter: TUNED.leafFlutter, through: TUNED.leafThrough })
+    const fog = this.post.uniforms
+    fog.fog.value = this.room ? 0 : this.sky.now.fog
+    fog.drain.value = this.drain
+    fog.eye.value.copy(this.camera.position)
+    fog.across.value.copy(this.right).multiplyScalar(half.w)
+    fog.up.value.copy(this.up).multiplyScalar(half.h)
+    fog.drift.value.addScaledVector(this.sky.now.wind, -slow * 0.25)
+    const wave = this.water.material.normalMap!
+    wave.offset.x += slow * 0.012
+    wave.offset.y += slow * 0.007
+    this.gl.info.reset()
+    // (By night nothing asks where the shadows are; but the map is there from the start.)
+    this.gl.shadowMap.autoUpdate = this.sun.shadow.intensity > 0 || !this.sun.shadow.map
+    if (this.room) this.mirrored(this.room, dt)
+    this.gl.setRenderTarget(this.target)
+    this.gl.render(this.scene, this.camera)
+    this.reveal()
+    this.gl.setRenderTarget(null)
+    this.gl.render(this.quad, this.quadCamera)
+  }
+
+  /** What the mirrors in the picture show; and the walls as the camera itself sees them. */
+  private mirrored(room: NonNullable<Stage['room']>, dt: number) {
+    const view = { eye: this.camera.position, right: this.right, up: this.up, toCamera: this.toCamera, w: this.camera.right, h: this.camera.top, unit: this.unit }
+    for (const m of room.mirrors) {
+      if (!m.turn(dt, view, this.figure)) continue
+      this.openTo(room, m.toCamera)
+      m.draw(this.gl, this.scene)
+      // (The shadows are the same for all who look.)
+      this.gl.shadowMap.autoUpdate = false
+    }
+    this.openTo(room, this.toCamera)
+  }
+
+  /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. */
+  private reveal() {
+    const { isLaid, outline } = this.post.uniforms
+    const isOn = this.veil.isOn
+    const isThing = !!this.room && [...this.room.things.values()].some((t) => t.mesh.visible)
+    const isHidden = isThing || (this.veil.isHidden && !!this.figure)
+    isLaid.value = isOn ? 1 : 0
+    outline.value = isThing ? THING_OUTLINE_PX : isHidden ? TUNED.outlinePx : 0
+    // (The first time for nothing: its shaders are ready when something does.)
+    if (!isOn && !isHidden && this.isRevealReady) return
+    this.isRevealReady = !!this.figure
+    const { background } = this.scene
+    this.scene.background = null
+    this.gl.shadowMap.autoUpdate = false
+    this.gl.setClearColor('#000000', 0)
+    if (isOn) {
+      this.isVeil.value = 1
+      this.camera.layers.set(VEIL_LAYER)
+      this.gl.setRenderTarget(this.veilTarget)
+      this.gl.render(this.scene, this.camera)
+      this.isVeil.value = 0
+    }
+    this.scene.overrideMaterial = this.flat
+    this.camera.layers.set(isThing ? THING_LAYER : FIGURE_LAYER)
+    this.gl.setRenderTarget(this.figureTarget)
+    if (isThing || this.figure) this.gl.render(this.scene, this.camera)
+    this.scene.overrideMaterial = null
+    this.camera.layers.set(0)
+    this.scene.background = background
+  }
+
+  /** The sun over what is looked at, moved by whole pixels of its shadow map, so the shadows' edges keep still. */
+  private shine(at: T.Vector3) {
+    const { toSun } = this
+    const { shadow, target, position } = this.sun
+    const r = shadow.camera.right
+    const side = new T.Vector3(0, 1, 0).cross(toSun).normalize()
+    const over = new T.Vector3().crossVectors(toSun, side)
+    const step = (r * 2) / shadow.mapSize.x
+    const [a, b, c] = [side, over, toSun].map((v) => at.dot(v))
+    target.position.set(0, 0, 0).addScaledVector(side, Math.round(a / step) * step).addScaledVector(over, Math.round(b / step) * step).addScaledVector(toSun, c)
+    // (So far off that all whose shadow is followed is before it.)
+    const far = Math.ceil(r + Math.min((HEIGHT - LOWEST_Y) / toSun.y, SHADOW_L_MAX / Math.hypot(toSun.x, toSun.z) + HEIGHT))
+    position.copy(target.position).addScaledVector(toSun, far)
+    shadow.bias = TUNED.shadowBias / (far + r)
+    shadow.normalBias = TUNED.shadowNormalBias
+    if (shadow.camera.far === far + r) return
+    shadow.camera.far = far + r
+    shadow.camera.updateProjectionMatrix()
+  }
+
+  /** As it was before a fall: at once at a zoom and turned an angle, with its colours, and nothing in the air. */
+  settle(zoom: number, turn: number) {
+    this.putZoom(zoom)
+    this.turning.put(turn)
+    this.orient()
+    this.shake = this.drain = 0
+    this.pace = 1
+    this.effects.clear()
+  }
+  /** The ground jolts: `k` from 0 to 1. */
+  jolt(k: number) {
+    this.shake = Math.min(1, this.shake + k)
+  }
+
+  /** How far over level ground so much of the page is (px, right and down). */
+  overGround(x: number, y: number) {
+    const [across, near] = [x, y / Math.sin(RAISED)].map((v) => (v * this.dpr) / this.scale / this.unit)
+    return { x: this.right.x * across - this.right.z * near, z: this.right.z * across + this.right.x * near }
+  }
+  /** Where a point of the world is on the page (px from the canvas's box). */
+  toPage(x: number, y: number, z: number) {
+    const v = new T.Vector3(x, y, z).project(this.camera)
+    return { x: (v.x * 0.5 + 0.5) * this.css.w, y: (0.5 - v.y * 0.5) * this.css.h }
+  }
+  /** The line of sight through a point of the page: from where it comes over the world, and its way. */
+  ray(px: number, py: number) {
+    const o = new T.Vector3((px / this.css.w) * 2 - 1, 1 - (py / this.css.h) * 2, 0).unproject(this.camera)
+    const d = this.toCamera.clone().negate()
+    return { o: o.addScaledVector(d, (HEIGHT + 4 - o.y) / d.y), d }
+  }
+
+  /** A picture of an item by itself, for the hotbar and the bag. */
+  picture(item: Item, px = 44) {
+    const { r, y } = item.what === 'pickaxe' ? { r: 0.8, y: 0.5 } : item.what === 'bomb' ? { r: 0.5, y: 0.36 } : item.kind === 'tablet' ? { r: 1.12, y: 0.8 } : { r: 0.88, y: item.shape === 'slab' ? 0.3 : 0.5 }
+    const mesh = new T.Mesh(itemModel(item), this.material)
+    const picture = this.pictureOf(mesh, new T.Vector3(0, y, 0), r, px)
+    mesh.geometry.dispose()
+    return picture
+  }
+  /** The same of what a survivor carries: a weapon across it, from the lower left. */
+  gearPicture(kind: GearKind, px = 44) {
+    const mesh = new T.Mesh(this.gearGeometry(kind), this.material)
+    // (Its flat side to the eye, then leaning in the picture's own plane.)
+    const turn = new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), isLong(kind) ? -Math.PI / 4 : Math.PI / 8)
+    if (isLong(kind)) turn.premultiply(new T.Quaternion().setFromAxisAngle(ITEM_VIEW, -Math.PI / 4))
+    mesh.quaternion.copy(turn)
+    mesh.updateMatrixWorld()
+    const box = new T.Box3().setFromObject(mesh, true)
+    const size = box.getSize(new T.Vector3())
+    return this.pictureOf(mesh, box.getCenter(new T.Vector3()), Math.max(0.17, Math.max(Math.hypot(size.x, size.z) * 0.72, size.y) * 0.56), px)
+  }
+  /** A picture of a person by themselves, all of them, in what they have on. */
+  personPicture(id: string, worn: Worn, w = 40, h = 80) {
+    const p = this.person(id)
+    this.dress(p, id, worn)
+    p.updateMatrixWorld(true)
+    const box = new T.Box3().setFromObject(p, true)
+    const size = box.getSize(new T.Vector3())
+    const picture = this.pictureOf(p, box.getCenter(new T.Vector3()), Math.max(size.y * 0.53, ((Math.hypot(size.x, size.z) / 2) * h) / w), h, w, PERSON_VIEW)
+    this.remove(p)
+    return picture
+  }
+  /** `r`: half the height of what is seen; `h` and `w`: the picture's pixels. */
+  private pictureOf(mesh: T.Object3D, middle: T.Vector3, r: number, h: number, w = h, view = ITEM_VIEW) {
+    const target = new T.WebGLRenderTarget(w, h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
+    const scene = new T.Scene()
+    const sun = new T.DirectionalLight('#ffe9c4', 3.2)
+    sun.position.copy(FROM_ABOVE)
+    scene.add(mesh, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
+    const camera = new T.OrthographicCamera((-r * w) / h, (r * w) / h, r, -r, 0.1, 20)
+    camera.position.copy(middle).addScaledVector(view, 8)
+    camera.lookAt(middle)
+    const clear = this.gl.getClearColor(new T.Color())
+    const alpha = this.gl.getClearAlpha()
+    this.gl.setClearColor('#000000', 0)
+    this.gl.setRenderTarget(target)
+    this.gl.clear()
+    this.gl.render(scene, camera)
+    const data = new Uint8Array(w * h * 4)
+    this.gl.readRenderTargetPixels(target, 0, 0, w, h, data)
+    this.gl.setRenderTarget(null)
+    this.gl.setClearColor(clear, alpha)
+    target.dispose()
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    const g = c.getContext('2d')!
+    const image = g.createImageData(w, h)
+    for (let y = 0; y < h; y++) image.data.set(data.subarray((h - 1 - y) * w * 4, (h - y) * w * 4), y * w * 4)
+    g.putImageData(image, 0, 0)
+    return c.toDataURL()
+  }
+
+  get triangles() {
+    return this.gl.info.render.triangles
+  }
+  /** Whether a square is among what is drawn. */
+  isDrawn(c: number) {
+    return this.chunks.has(c)
+  }
+  /** For the dev panel: what the picture takes. */
+  get load() {
+    return { triangles: this.triangles, calls: this.gl.info.render.calls, squares: this.chunks.size }
+  }
+
+  end() {
+    this.untune()
+    this.sky.end()
+    this.scene.traverse((o) => {
+      if (o instanceof T.Mesh || o instanceof T.LineSegments) o.geometry.dispose()
+    })
+    for (const g of this.gear.values()) g.dispose()
+    for (const t of [this.veilTarget, this.figureTarget]) t.dispose()
+    this.veil.caps.geometry.dispose()
+    this.veil.caps.material.dispose()
+    this.leaves.end()
+    this.landMaterial.map?.dispose()
+    this.landMaterial.normalMap?.dispose()
+    this.water.material.normalMap?.dispose()
+    this.target.dispose()
+    this.gl.dispose()
+    this.gl.forceContextLoss()
+  }
+}
+
+/** The water's waves, as a normal map. */
+function waves() {
+  const S = 128
+  const TAU = Math.PI * 2
+  const data = new Uint8Array(S * S * 4)
+  const high = (a: number, b: number) => Math.sin((a / S) * TAU * 5 + 2 * Math.sin((b / S) * TAU * 3)) + 0.7 * Math.sin(((a * 9 + b * 14) / S) * TAU + 1.5 * Math.sin((a / S) * TAU * 4)) + 0.5 * Math.sin(((a * 17 - b * 19) / S) * TAU)
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) data.set([128 + (high(i - 1, j) - high(i + 1, j)) * 20, 128 + (high(i, j - 1) - high(i, j + 1)) * 20, 230, 255], (j * S + i) * 4)
+  const t = new T.DataTexture(data, S, S)
+  t.wrapS = t.wrapT = T.RepeatWrapping
+  t.repeat.setScalar(SIZE / 7)
+  t.magFilter = T.LinearFilter
+  t.needsUpdate = true
+  return t
+}
+
+/** Among leaves a line is drawn only where they stand so far before what is behind them (units): round a bough, not round each leaf. */
+const LEAF_LINE = 2.4
+/** The small picture, finished: what hides the player laid over it, and their outline; fog, thickest low on the land and drifting with the wind; for one who has fallen, the colours gone (`drain`) and the edges dark; an ink line where a thing stands well in front of what is behind it (not where the ground only falls away, or by a kerb's height), and few colours, quiet ones, dithered between. */
+const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure;uniform vec2 px,drift;uniform float fog,isLaid,outline,drain;uniform vec3 fogColor,eye,across,up,toCamera;
+float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
+const mat3 A=mat3(.4122,.2119,.0883,.5363,.6807,.2817,.0514,.1074,.6300),B=mat3(.2105,1.978,.0259,.7936,-2.4286,.7828,-.0041,.4506,-.8087);
+float d(vec2 o){return texture2D(z,u+o*px).r*${(FAR - NEAR).toFixed(1)};}
+float bend(vec2 o){return d(o)+d(-o)-2.*texture2D(z,u).r*${(FAR - NEAR).toFixed(1)};}
+float bayer(vec2 p){ivec2 i=ivec2(mod(p,4.));int m[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);return (float(m[i.y*4+i.x])+.5)/16.-.5;}
+float e(vec2 o){return texture2D(veilZ,u+o*px).r*${(FAR - NEAR).toFixed(1)};}
+float g(vec2 o){return texture2D(figure,u+o*px).a;}
+vec3 low(vec3 c){return c/(1.+max(0.,max(c.r,max(c.g,c.b))-1.));}
+void main(){vec4 seen=texture2D(t,u);vec3 c=low(seen.rgb);
+float here=d(vec2(0.)),far=max(max(d(vec2(1.,0.)),d(vec2(-1.,0.))),d(vec2(0.,1.)));if(far-here>(seen.a<.6?${LEAF_LINE}:.8)&&max(bend(vec2(1.,0.)),bend(vec2(0.,1.)))>1.1)c*=.55;
+float me=isLaid>0.||outline>0.?g(vec2(0.)):0.;
+if(isLaid>0.){vec4 v=texture2D(veil,u);float w=e(vec2(0.));if(v.a>0.&&w<here){v.rgb=low(v.rgb);if(max(max(e(vec2(1.,0.)),e(vec2(-1.,0.))),e(vec2(0.,1.)))-w>.8)v.rgb*=.5;
+c=here>${(FAR - NEAR - 1).toFixed(1)}?v.rgb*.5:mix(v.rgb,c,mix(v.a,1.,me*.7));}}
+if(outline>0.&&me<.5){float o=0.;for(float i=-3.;i<=3.;i++)for(float j=-3.;j<=3.;j++)if(i*i+j*j<=outline*outline+.5)o=max(o,g(vec2(i,j)));c=mix(c,vec3(.2,.65,.97),o);}
+if(fog>.01){vec2 s=u*2.-1.;vec3 w=eye+across*s.x+up*s.y-toCamera*(here+${NEAR.toFixed(1)});
+vec2 q=w.xz+drift;float k=n(q*.11)*.6+n(q*.27+7.)*.3+n(q*.6)*.1;c=mix(c,fogColor,clamp(fog*(.1+exp(-max(0.,w.y-6.5)*.2)*(smoothstep(.2,.8,k)*.75)),0.,.7));}
+vec3 l=B*pow(max(A*c,0.),vec3(1./3.));if(drain>0.){l.yz*=1.-.9*drain;l.x*=1.-drain*(.04+.45*smoothstep(.45,1.35,length(u*2.-1.)));}float b=bayer(gl_FragCoord.xy);l.yz*=.93;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;
+vec3 m=mat3(1.,1.,1.,.3963,-.1056,-.0894,.2158,-.0639,-1.2915)*l;m=m*m*m;
+c=mat3(4.0767,-1.2685,-.0042,-3.3077,2.6098,-.7034,.2309,-.3413,1.7076)*m;gl_FragColor=vec4(clamp(c,0.,1.),1.);
+#include <colorspace_fragment>
+}`

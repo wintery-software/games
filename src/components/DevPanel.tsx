@@ -1,4 +1,5 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react'
 
 import { changeChips, readChips, resetClaims, useAccount } from '@/components/account'
@@ -10,12 +11,13 @@ import { Label } from '@/components/ui/label'
 import { Separator } from '@/components/ui/separator'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
-import { fpsShown, setFpsShown } from '@/shared/devFps'
+import { devFps, fpsShown, setFpsShown } from '@/shared/devFps'
 import type { DevConfig, Tunable } from '@/shared/tunable'
 
 // The dev server's panel, the same for every game (GameBase puts it up), in shadcn/ui, as it is not a game's own
 // screen: the settings every game shares and the game's own (see tunable.ts), each changing the picture as it is
-// moved; saved into their files in src/settings, or put back to the defaults there; and the game's own actions.
+// moved; saved into their files in src/settings, or put back to the defaults there; and the game's own actions and
+// sections (Weat's: WeatDev.tsx).
 // Never on the built site.
 
 type Values = Record<string, Record<string, number>>
@@ -24,6 +26,8 @@ type Point = { x: number; y: number }
 // Where the panel was left on this device, once it has been dragged; until then it keeps its place under the
 // game bar on the right.
 const STORAGE_KEY = 'games:dev-panel'
+/** Where it is until it is dragged. */
+const AT = '[--dev-top:calc(env(safe-area-inset-top)+64px)] right-2'
 /** How far a press must move before it is a drag rather than a tap that opens or closes the panel. */
 const DRAG_PX = 4
 /** The gap kept between the panel and the edges of the screen (and its notch and home bar). */
@@ -58,21 +62,32 @@ const read = (tunables: Tunable[]): Values => Object.fromEntries(tunables.map((t
 
 /** The same settings and actions, in a config made afresh (GameBase makes one each time it draws). */
 const sameConfig = (a: DevConfig, b: DevConfig) => {
-  const same = <T,>(x: T[] = [], y: T[] = []) => x.length === y.length && x.every((v, i) => v === y[i])
-  return same(a.tunables, b.tunables) && same(a.actions, b.actions)
+  const same = <T,>(x: readonly T[] = [], y: readonly T[] = []) => x.length === y.length && x.every((v, i) => v === y[i])
+  return same(a.tunables, b.tunables) && same(a.actions, b.actions) && a.sections === b.sections && same(a.without, b.without)
 }
 
 // Drawn again only when its own settings or actions change: not with every change of the game under it.
-export default memo(DevPanel, (a, b) => sameConfig(a.config, b.config))
+// It is the page's own, not the game's: the pad's ground, which is the page's too, would lie over it (Pad.tsx).
+export default memo(function OnPage(props: { config: DevConfig }) {
+  const isInBrowser = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  )
+  return isInBrowser && createPortal(<DevPanel {...props} />, document.body)
+}, (a, b) => sameConfig(a.config, b.config))
 
 function DevPanel({ config }: { config: DevConfig }) {
-  const { tunables, actions = [] } = config
+  const { tunables, actions = [], sections, without = [], at = AT } = config
   const [open, setOpen] = useState(false)
   const [values, setValues] = useState(() => read(tunables))
   const [, setSaved] = useState(0)
   const [status, setStatus] = useState('')
   const [fps, setFps] = useState(fpsShown)
-  const { user } = useAccount()
+  // Shown from the start if it was left on: a game whose picture goes through no `Post` (Weat, the Flash games) has nothing else to start it.
+  useEffect(() => devFps(), [])
+  const { user: account } = useAccount()
+  const user = without.includes('chips') ? null : account
   const [amount, setAmount] = useState('')
   const [chipsStatus, setChipsStatus] = useState('')
   const [changing, setChanging] = useState(false)
@@ -111,8 +126,8 @@ function DevPanel({ config }: { config: DevConfig }) {
   // The chips where they are now (at a table, the seat's), and the fewest the game being played needs, each time the
   // panel opens.
   useEffect(() => {
-    if (open) void readChips().then((f) => f !== null && setFloor(f))
-  }, [open])
+    if (open && user) void readChips().then((f) => f !== null && setFloor(f))
+  }, [open, !user])
 
   /** The number typed: a whole number of chips, 0 or more, in thousands, millions or billions too (5K, 2.5M, 10B); null for anything else. */
   const typed = chipsTyped(amount)
@@ -190,8 +205,8 @@ function DevPanel({ config }: { config: DevConfig }) {
       ref={panel}
       // shadcn/ui, dark: not a game's screen. Opaque, with no blur or shadow, and contained, so that what changes in it
       // is drawn again alone over the 3D scene.
-      className={`shadcn dark fixed z-[60] flex w-[min(320px,calc(100vw-16px))] flex-col rounded-xl border bg-card text-sm text-card-foreground [contain:layout_paint] ${pos ? '' : 'top-[calc(env(safe-area-inset-top)+64px)] right-2'}`}
-      style={pos ? place(pos) : { maxHeight: `calc(100dvh - env(safe-area-inset-top) - 64px - env(safe-area-inset-bottom) - ${EDGE_PX}px)` }}
+      className={`shadcn dark fixed z-40 flex w-[min(320px,calc(100vw-16px))] flex-col rounded-xl border bg-card text-sm text-card-foreground [contain:layout_paint] ${pos ? '' : `top-(--dev-top) ${at}`}`}
+      style={pos ? place(pos) : { maxHeight: `calc(100dvh - var(--dev-top) - env(safe-area-inset-bottom) - ${EDGE_PX}px)` }}
       // The game's keys (arrows nudge the aim) stay off while a slider has them.
       onKeyDown={(e) => e.stopPropagation()}
       onKeyUp={(e) => e.stopPropagation()}
@@ -273,6 +288,8 @@ function DevPanel({ config }: { config: DevConfig }) {
             </section>
           )}
           {user && <Separator />}
+          {sections}
+          {sections && <Separator />}
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" disabled={!unsaved.length} title="写入 src/settings 中的 JSON 文件" onClick={() => void save(tunables.filter((t) => keys(t).some((k) => values[t.name][k] !== t.saved[k])))}>
               保存

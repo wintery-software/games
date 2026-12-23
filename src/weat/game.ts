@@ -1,0 +1,1645 @@
+// The world as the server runs it (worker/weat.ts), with nothing of the server in it: the land, the players and what
+// they carry, the zombies (horde.ts), and what explosions leave on the ground (scar.ts); and, where the land may be built on (day.ts RULES), the sheep, the bombs, and the
+// code stones with their machines. Everything a player or a script does comes through here and is checked here. It
+// keeps no clock of its own: `tick` moves it on.
+//
+// There is no owning anything: whoever stands near may take what lies there, and dig, blow up, or take over whatever is.
+
+import { HEALTH_MAX, OPEN_REACH, PACE_MAX, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
+import { EFFECT_KINDS, effectOf, give, isLame, restOf, type EffectKind, type Effects, type Spans } from './effectKinds'
+import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, TIRED_TIMES, weaponAt, type Pack, type Stack } from './gear'
+import { groundOf } from './fine'
+import { CHUNK, chunkOf, CHUNKS, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
+import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
+import { carry } from './carry'
+import { CLOTHES, coverOf, guardOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
+import { STRAY_RUN, STRAY_WALK, type GunKind } from './guns'
+import { newStore, type HomeKept } from './home'
+import { Horde, isZombieKind, type Prey } from './horde'
+import { Indoors, type InRoom, type KeptIn } from './indoors'
+import { Traffic } from './traffic'
+import type { Land } from './land'
+import { solidsOf } from './solids'
+import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
+import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
+import { canReach } from './reach'
+import { riseNear } from './rising'
+import type { Turn } from './sandbox'
+import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, packScar, pitOf, squaresOf, unpackScar, type GroundReader, type Pit, type Scar } from './scar'
+import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
+import { survivorsLand } from './shut'
+import { addStamina, canRun, rested, resumed, spend, strain, type Gait, type Stamina } from './stamina'
+import { isNight } from './sun'
+import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
+import { FAIR, type Weather } from './weather'
+import { dropOf, zombieOf } from './zombies'
+
+export const BOMBS_MAX = 6
+const BOMB_S = 7
+const FUSE_S = 2.2
+const BOMB_BLAST_R = 2.7
+const POWDER_BLAST_R = 3.4
+const SHELL_BLAST_R = 1.6
+/** The widest explosion the dev panel sets off. */
+const DEV_BLAST_MAX = 6
+const DIG_EVERY_S = 0.12
+/** How long a struck cell remembers its hits (s). */
+const HITS_KEPT_S = 4
+
+const SCRIPT_EVERY_S = 0.2
+const ENERGY_MAX = 100
+const BATTERY_ENERGY = 100
+const ENERGY_A_S = 5
+const SOLAR_ENERGY_A_S = 3
+const LEG_V = 1.4
+const WHEEL_V = 2.3
+const FLY_V = 3.4
+/** A machine's pieces are never farther than this from its middle; and how far under its riders' feet, as they tell it, one going down is. */
+const BODY_FAR = 14
+const RIDE_LAG = 0.9
+const FALL_V = 7
+/** How far a player may have gone since they were last heard of, at most: a link that stops for a second does not put a runner back. */
+const BUDGET_MAX = 9
+/** How much of each material the dev panel gives. */
+const FILL_N = 999
+const FILL_COINS = 5000
+const SHELL_ENERGY = 15
+const SHELL_EVERY_S = 1.5
+const SHELL_REACH = 26
+const SAY_EVERY_S = 0.8
+export const SAY_MAX = 60
+const CLAW_REACH = 3.6
+const EYE_REACH = 30
+const BODIES_EACH_MAX = 3
+const TABLETS_MAX = 60
+const ERRORS_MAX = 5
+const LOG_MAX = 30
+/** The most squares a page asks to see at once; and with more than so many held, those no one is at are let go. */
+export const LOOK_MAX = 64
+const HELD_MAX = 400
+/** In a storm, the least and the most time from one lightning to the next (s), and how far from a player it comes down. */
+const BOLT_S = [6, 20]
+const BOLT_R = 26
+
+/** Just come, or up again, one is let be for so long (s), and none of them are so near (m). */
+const SPARED_S = 5
+const SPARED_R = 14
+/** How long a thing lies on the ground (s, the earth's own), and what was on someone who fell; the most that lie about; how near it is picked up (m), and how soon after it was laid down. */
+const DROP_S = 180
+const SPILT_S = 24 * 3600
+const DROPS_MAX = 600
+const PICK_R = 1
+const PICK_AFTER_S = 1.5
+/** Come so near to where they last fell (m), a player has been back there: it is no longer marked. */
+const BACK_R = 5
+/** From one thing eaten or put to use to the next (s). */
+const USE_EVERY_S = 0.8
+/** Food gone bad gives so much less, and may poison one for so long (s). */
+const SPOILED_K = 0.4
+const SPOILED_CHANCE = 0.5
+const SPOILED_S = 25
+/** Tired out, one strikes only so hard. */
+const TIRED_K = 0.55
+/** A swing may come so much sooner than its time: the page's clock is not the server's. */
+const EARLY_K = 0.85
+const STAMINA_EVERY_S = 1
+/** Not heard of for so long (s), one no longer runs. */
+const HEARD_S = 0.5
+
+/** How soon one may come in elsewhere again. */
+const ARRIVE_EVERY_S = 10
+/** In a pit deeper than this (m), what grew there is gone. */
+const UPROOT_DEEP = 0.2
+/** What a player comes with. */
+const KIT: Bag = { dirt: 20, wood: 80, stone: 40, brick: 40, straw: 30, glass: 12, iron: 50, steel: 6, alloy: 2, crystal: 8, sand: 6 }
+/** What clothes keep off. */
+const WOUNDS: ReadonlySet<EffectKind> = new Set(['bleeding', 'fracture', 'infection'])
+/** Whose the first code stones are. */
+export const NOBODY = { id: 'nobody', name: '无名氏' }
+
+export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; spans?: Spans; stamina: Stamina; worn: Worn; /** Where they last fell, until they have been back; in a room, where one comes out of it. */ fellAt?: { x: number; z: number } | null; /** The building they have their home in (rooms.ts). */ flat?: string | null; /** What they keep there; none: nothing yet. */ store?: HomeKept; /** Kept: the room they were in; x, y and z are then where they come out of it. */ inRoom?: KeptIn; /** The land they were in: it may have been made again since. */ land?: string }
+/** `home`: where they came in (one of the land's `roads`; null: the birthplace), not kept; `arrivedAt`: when; `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
+export type Here = Player & { inside: InRoom | null } & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; /** Filling the gun in that place of the pack, until then. */ reload: { slot: number; at: number } | null; usedAt: number; sparedUntil: number; /** What of their stamina they were last told. */ toldStamina: number }
+/** Laid down: some of one thing, or coins. */
+type Laid = Stack | { kind: 'coins'; n: number }
+/** `until`: when it is gone (ms, as `now`). `by`: whoever threw it away and has not gone from it yet. */
+type Lying = Drop & { stack: Laid; until: number; from: number; by?: string }
+type LyingKept = Pick<Lying, 'x' | 'y' | 'z' | 'stack' | 'until' | 'of'>
+type Sheep = { id: string; x: number; y: number; z: number; facing: number; goal: { x: number; z: number } | null; restS: number; heldBy: string | null; backAt: number; isMoved: boolean }
+type Bomb = { id: string; x: number; y: number; z: number; vy: number; at: number; r: number; by: string | null; what: Cause['what'] }
+type Shell = { x: number; y: number; z: number; vx: number; vy: number; vz: number; at: number; from: string; by: string }
+type Body = { x: number; y: number; z: number; pieces: Piece[]; goal: Point | null; isRandom: boolean; mode: 'rest' | 'walk' | 'fly'; holding: string | null; energy: number; firedAt: number; saidAt: number; isMoved: boolean }
+export type Tablet = { id: string; x: number; y: number; z: number; code: string; ownerId: string; owner: string; isOn: boolean; error: string | null; log: string[]; gravity: number; speed: number; body: Body | null }
+type Live = Tablet & { run: string | null; errors: number; heard: { name: string; by?: Seen }[]; isNew: boolean }
+
+/** Where scripts run (sandbox.ts). */
+export type Runner = { start(id: string, code: string, view: View): Turn; step(id: string, view: View): Turn; end(id: string): void }
+
+/** What is kept of a world, by key; a square's cells packed, and only of one that is not as the land began. */
+export type Kept = Record<string, unknown>
+
+/** How far off one is put who cannot stand where they were (cells). */
+const NEAR_MOST = 12
+const OUTDOORS_MOST = 90
+const newLife = (): Life => ({ s: 0, dug: 0, put: 0, felled: 0, slain: 0, coins: 0 })
+const round = (v: number) => Math.round(v * 100) / 100
+const isSlot = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < PACK_SLOTS
+const dropInfo = ({ id, kind, n, x, y, z, of }: Lying): Drop => ({ id, kind, n, x, y, z, of })
+const isFiniteAll = (...v: unknown[]) => v.every((x) => typeof x === 'number' && Number.isFinite(x))
+
+export class World {
+  time = 60
+  weather: Weather = FAIR
+  grid: Grid
+  players = new Map<string, Here>()
+  sheep: Sheep[] = []
+  tablets = new Map<string, Live>()
+  readonly land: Land
+  readonly horde: Horde
+  readonly indoors: Indoors
+  readonly traffic: Traffic
+  drops = new Map<number, Lying>()
+  private bombs: Bomb[] = []
+  private shells: Shell[] = []
+  private hits = new Map<string, { n: number; at: number }>()
+  private news: News[] = []
+  /** Cells changed and not told yet. */
+  private changed = new Map<number, number>()
+  /** The squares that are not as the land began, packed; one that has changed since is in `dirty` too. */
+  private packed = new Map<number, Uint8Array>()
+  /** What explosions have left on the squares' ground (scar.ts), and of which it is not told yet. */
+  private scars = new Map<number, Scar>()
+  private scarred = new Set<number>()
+  /** Whether something has changed the land for good, or someone has fallen, and it is not kept yet: it is to be kept at once. */
+  isMarked = false
+  /** Who asked to see which squares. */
+  private looks: { to: string; chunks: number[] }[] = []
+  private toEach: { to: string; msg: FromWorld }[] = []
+  private dirty = new Set<string>()
+  /** What was kept and is of no use any more. */
+  private gone = new Set<string>()
+  private scriptAt = 0
+  private wasNight = false
+  private boltAt = 0
+  private ids = 1
+
+  constructor(
+    private runner: Runner,
+    made: Land,
+    kept?: Kept,
+    private rnd: () => number = Math.random,
+    /** The time on the earth (ms): what day and night go by. (`time` is the world's own, which stands still with no one there.) */
+    private now: () => number = Date.now,
+    /** The squares of the land `kept` is of, where that is an earlier make of this one. */
+    was?: (c: number) => Uint16Array,
+    readonly rules: Rules = RULES,
+  ) {
+    const land = (this.land = rules.isBuildable ? made : survivorsLand(made))
+    this.horde = new Horde({
+      grid: () => this.grid,
+      roads: land.roads,
+      rnd,
+      prey: () => this.standing().filter((p) => !this.indoors.planFor(p)?.isSafe).map(this.preyOf),
+      // (What they wear takes off some of it.)
+      hurt: (id, damage, cause) => { const p = this.players.get(id)!; this.hurt(p, damage * (1 - guardOf(p.worn)), cause) },
+      give: (id, effect, s) => { const p = this.players.get(id)!; if (!WOUNDS.has(effect) || rnd() >= coverOf(p.worn)) this.give(p, effect, s) },
+      tell: (news) => this.news.push(news),
+      slain: (z, by) => this.slain(z, by),
+      burst: (x, y, z, r) => this.scar(x, y, z, burstPitOf(r)),
+    })
+    this.traffic = new Traffic({
+      grid: () => this.grid,
+      rnd,
+      people: () => this.standing().map(({ id, x, y, z, sparedUntil }) => ({ id, x, y, z, isSpared: this.time < sparedUntil })),
+      zombies: () => this.horde.all.values(),
+      knock: (z, damage, push) => this.horde.knock(z, damage, push),
+      shove: (z, dx, dz) => this.horde.shove(z, dx, dz),
+      ram: (id, damage, push) => this.ram(this.players.get(id)!, damage, push),
+      tell: (news) => this.news.push(news),
+    })
+    this.indoors = new Indoors(land, {
+      grid: () => this.grid,
+      horde: () => this.horde,
+      players: this.players,
+      drops: this.drops,
+      time: () => this.time,
+      now: this.now,
+      rnd,
+      place: (p, at, inside) => this.placeAt(p, at, inside),
+      no: (p, text) => this.no(p, text),
+      say: (p, msg) => this.say(p.id, msg),
+      packNew: (p) => this.packNew(p),
+      ownNew: (p) => this.ownNew(p),
+      tellStamina: (p) => this.tellStamina(p),
+      keep: (place) => this.dirty.add(`room:${place}`),
+    })
+    for (const [key, value] of Object.entries(kept ?? {})) if (key.startsWith('room:')) this.indoors.states.set(key.slice(5), value as Record<string, unknown>)
+    this.grid = new Grid((c) => {
+      if (c >= CHUNKS * CHUNKS) return this.indoors.chunk(c)
+      const packed = this.packed.get(c)
+      return packed ? unpackChunk(packed) : land.chunk(c)
+    }, solidsOf(land))
+    const meta = kept?.meta as { time: number; ids: number; land?: string; isLeft?: boolean } | undefined
+    if (meta) (this.time = meta.time), (this.ids = meta.ids)
+    // (Of what was made of the land while players could, nothing is left once they no longer can: only what has happened to it since.)
+    const own = rules.isBuildable || meta?.isLeft ? kept : undefined
+    const isSame = own && meta?.land === land.id
+    // (Of an earlier make of this land: what was made of it is carried over.)
+    const carried = own && meta && !isSame && was ? carry(own, was, land.chunk, land.id, NOBODY.id) : null
+    for (const [key, value] of Object.entries(own ?? {})) if (key.startsWith('scar:')) this.scars.set(+key.slice(5), unpackScar(value as Uint8Array))
+    if (isSame) {
+      for (const [key, value] of Object.entries(own)) if (key.startsWith('chunk:')) this.packed.set(+key.slice(6), value as Uint8Array)
+      this.sheep = ((own.sheep ?? []) as [number, number, number][]).map((s, i) => this.newSheep(i, ...s))
+      for (const [key, value] of Object.entries(own)) if (key.startsWith('tablet:')) this.revive(value as Tablet)
+    } else {
+      // (Of another land, what was kept is of no use here: it goes.)
+      for (const key of Object.keys(kept ?? {})) if ((/^(chunk|tablet):/.test(key) && !carried?.[key]) || (key.startsWith('scar:') && !own)) this.gone.add(key)
+      for (const [key, value] of Object.entries(carried ?? {})) {
+        if (key.startsWith('chunk:')) this.packed.set(+key.slice(6), value as Uint8Array), this.dirty.add(key)
+        else if (key.startsWith('tablet:')) this.revive(value as Tablet), this.dirty.add(key)
+      }
+      this.sheep = land.sheep.map((s, i) => this.newSheep(i, s.x, this.grid.floorUnder(s.x, s.z, HEIGHT), s.z))
+      for (const t of land.tablets) {
+        const tablet = this.addTablet(t.x, t.y, t.z, NOBODY)
+        tablet.code = EXAMPLES[t.example].code
+        const error = this.build(tablet, null)
+        if (error) tablet.error = error
+      }
+      this.rescar()
+      this.dirty.add('sheep')
+      this.dirty.add('meta')
+    }
+    for (const [key, value] of Object.entries(kept ?? {})) if (key.startsWith('drop:')) this.relay(+key.slice(5), value as LyingKept, meta?.land === land.id)
+    // (The oldest first, as they were laid.)
+    this.drops = new Map([...this.drops].sort(([a], [b]) => a - b))
+    this.wasNight = isNight(this.now())
+    this.news = []
+    this.changed.clear()
+  }
+
+  private newSheep(i: number, x: number, y: number, z: number): Sheep {
+    return { id: `s${i}`, x, y, z, facing: this.rnd() * 6, goal: null, restS: this.rnd() * 4, heldBy: null, backAt: 0, isMoved: false }
+  }
+
+  // ── Kept ──
+
+  /** A square packed, as it is now; null: as the land began. */
+  private packedOf(c: number) {
+    if (this.dirty.has(`chunk:${c}`) && this.grid.has(c)) this.packed.set(c, packChunk(this.grid.chunk(c)!))
+    return this.packed.get(c) ?? null
+  }
+  /** The squares no one is at, let go. (Those that have changed are kept packed.) */
+  private rest() {
+    if (this.grid.held > HELD_MAX) this.grid.free((c) => !this.dirty.has(`chunk:${c}`))
+  }
+
+  /** What has changed since the last time it was asked for, to be kept (null: gone). */
+  save(): Kept {
+    const kept: Kept = Object.fromEntries([...this.gone].map((key) => [key, null]))
+    this.gone.clear()
+    for (const key of this.dirty) {
+      const [what, id] = key.split(':')
+      if (what === 'chunk') kept[key] = this.packedOf(+id)
+      else if (what === 'scar') kept[key] = packScar(this.scars.get(+id)!)
+      else if (what === 'tablet') {
+        const t = this.tablets.get(id)
+        if (!t) kept[key] = null
+        else {
+          const { run: _run, errors: _errors, heard: _heard, isNew: _isNew, ...tablet } = t
+          kept[key] = tablet
+        }
+      } else if (what === 'player') {
+        const p = this.players.get(id)
+        if (p) kept[key] = structuredClone(this.playerKept(p))
+      } else if (what === 'room') {
+        kept[key] = structuredClone(this.indoors.states.get(id))
+      } else if (what === 'drop') {
+        const d = this.drops.get(+id)
+        kept[key] = d ? ({ x: d.x, y: d.y, z: d.z, stack: { ...d.stack }, until: d.until, of: d.of } satisfies LyingKept) : null
+      } else if (what === 'sheep') kept.sheep = this.sheep.map((s) => [round(s.x), round(s.y), round(s.z)])
+    }
+    this.dirty.clear()
+    this.isMarked = false
+    this.rest()
+    kept.meta = { time: this.time, ids: this.ids, land: this.land.id, isLeft: !this.rules.isBuildable }
+    return kept
+  }
+  playerKept(p: Here): Player {
+    const inRoom = this.indoors.keptOf(p)
+    const { x, y, z } = inRoom ? p.inside!.out : p
+    return { id: p.id, name: p.name, x, y, z, facing: p.facing, flat: p.flat, store: p.store, inRoom, isMoving: false, health: p.health, bag: p.bag, bombs: p.bombs, life: p.life, pack: p.pack, hand: p.hand, coins: p.coins, effects: p.effects, spans: p.spans, stamina: p.stamina, worn: p.worn, fellAt: p.fellAt, land: this.land.id }
+  }
+
+  private revive(tablet: Tablet) {
+    const t: Live = { ...tablet, run: null, errors: 0, heard: [], isNew: false }
+    this.tablets.set(t.id, t)
+    if (t.body) t.body.holding = null
+    if (!t.isOn) return
+    // Its code from the start again; what it had built stands already.
+    const run = `${t.id}#${this.ids++}`
+    const turn = this.runner.start(run, t.code, this.viewOf(t))
+    if (turn.error) return this.fail(t, turn)
+    t.run = run
+    for (const ask of turn.asks) if (ask.do !== 'build') this.ask(t, ask)
+  }
+
+  // ── Players ──
+
+  /** A player comes (back): `kept` is what was kept of them. */
+  join(id: string, name: string, kept?: (Omit<Player, 'pack' | 'hand' | 'coins' | 'effects' | 'stamina' | 'worn'> & Partial<Player>) | null) {
+    const was = this.players.get(id)
+    if (was) {
+      was.isNew = false
+      // (As the dev panel of a page just opened has them: one come back asks for its own again.)
+      Object.assign(was, { isSafe: false, isTireless: false, pace: 1 })
+      if (was.isDown) this.rise(was)
+      return was
+    }
+    const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
+    const isNew = !kept
+    const at = { ...own, ...(kept ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }
+    const p: Here = { inside: null, flat: kept?.flat ?? null, store: kept?.store ?? newStore(), id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, reload: null, usedAt: -99, sparedUntil: this.time + SPARED_S, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, spans: kept?.spans ?? {}, stamina: resumed(kept?.stamina), worn: kept?.worn ?? {}, fellAt: kept?.land === this.land.id ? kept.fellAt : null }
+    // (Built on since, or the land made again: as near to where they were as they can stand.)
+    if (kept && kept.land !== this.land.id) Object.assign(p, this.outdoors(p))
+    if (kept?.land !== this.land.id || this.isIn(p.x, p.y, p.z)) Object.assign(p, this.nearTo(p))
+    p.fallFrom = p.y
+    this.players.set(id, p)
+    if (!isNew) this.indoors.back(p, kept?.inRoom)
+    this.dirty.add(`player:${id}`)
+    this.news.push({ t: 'came', player: this.infoOf(p) })
+    return p
+  }
+  /** What to keep of a player who goes. */
+  leave(id: string): Player | null {
+    const p = this.players.get(id)
+    if (!p) return null
+    this.letGo(id)
+    this.players.delete(id)
+    this.dirty.delete(`player:${id}`)
+    this.news.push({ t: 'went', id })
+    const keep = this.playerKept(p)
+    if (p.inside) this.indoors.gone(p, p.inside)
+    return keep
+  }
+  /** The nearest place to `at` where one can stand, on the same floor if there is one; with none about, on top of all that is there. */
+  private nearTo({ x, y, z }: Point): Point {
+    for (let r = 0; r <= NEAR_MOST; r++)
+      for (let dx = -r; dx <= r; dx++)
+        for (let dz = -r; dz <= r; dz++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue
+          const [nx, nz] = r ? [Math.floor(x) + dx + 0.5, Math.floor(z) + dz + 0.5] : [x, z]
+          for (const up of [0.5, 1, 2, 3]) {
+            const floor = this.grid.floorUnder(nx, nz, y + up)
+            if (!this.isIn(nx, floor, nz)) return { x: nx, y: floor, z: nz }
+          }
+        }
+    return { x, z, y: this.grid.floorUnder(x, z, HEIGHT) }
+  }
+  /** For what was somewhere before the land was made again: there, or, where that is in a building now shut (shut.ts), the nearest place on the ground outside. */
+  private outdoors({ x, y, z }: Point): Point {
+    const isRoofed = (x: number, y: number, z: number) => this.grid.floorUnder(x, z, HEIGHT) > y + PLAYER_H
+    if (this.rules.isBuildable || !isRoofed(x, y, z)) return { x, y, z }
+    for (let r = 1; r <= OUTDOORS_MOST; r++)
+      for (let dx = -r; dx <= r; dx++)
+        for (let dz = -r; dz <= r; dz += Math.abs(dx) === r ? 1 : 2 * r) {
+          const [nx, nz] = [Math.floor(x) + dx + 0.5, Math.floor(z) + dz + 0.5]
+          if (nx < 1 || nz < 1 || nx > SIZE - 1 || nz > SIZE - 1) continue
+          const ground = groundOf(this.land.fineOf(chunkOf(nx, nz)))
+          const floor = this.grid.floorUnder(nx, nz, HEIGHT)
+          if (ground && Math.abs(floor - ground) < 1.5 && !this.isIn(nx, floor, nz)) return { x: nx, y: floor, z: nz }
+        }
+    return { x, y, z }
+  }
+  /** Where a player comes in. */
+  private homeOf({ home }: Pick<Here, 'home'>) {
+    if (home === null) return this.birthplace()
+    const [x, z] = [this.land.roads[home][0] + 0.5, this.land.roads[home][1] + 0.5]
+    return { x, z, y: this.grid.floorUnder(x, z, HEIGHT) }
+  }
+  private arrive(p: Here, road: number) {
+    if (!Number.isInteger(road) || !this.land.roads[road] || p.heldBy || p.inside) return
+    if (this.time - p.arrivedAt < ARRIVE_EVERY_S) return this.no(p, '操作过于频繁，请稍后重试')
+    p.home = road
+    p.arrivedAt = this.time
+    this.placeAt(p, this.homeOf(p))
+  }
+  /** Put somewhere at once: on the land, or in a room (`inside`). */
+  private placeAt(p: Here, at: Point & { facing?: number }, inside: InRoom | null = null) {
+    const was = p.inside
+    Object.assign(p, at, { droppedBy: null, isMoved: true, inside })
+    p.fallFrom = p.y
+    this.dirty.add(`player:${p.id}`)
+    if (was) this.indoors.gone(p, was)
+    if (was || inside) this.say(p.id, { t: 'room', room: this.indoors.infoOf(p), x: round(p.x), y: round(p.y), z: round(p.z), facing: round(p.facing) })
+    else this.say(p.id, { t: 'back', x: p.x, y: p.y, z: p.z })
+  }
+  private birthplace() {
+    const x = this.land.birthplace.x + Math.round((this.rnd() - 0.5) * 4)
+    const z = this.land.birthplace.z + Math.round((this.rnd() - 0.5) * 4)
+    return { x, z, y: this.grid.floorUnder(x, z, HEIGHT) }
+  }
+  infoOf = (p: Here): PlayerInfo => ({ id: p.id, name: p.name, x: round(p.x), y: round(p.y), z: round(p.z), facing: round(p.facing), health: Math.ceil(p.health), isDown: p.isDown, holds: p.pack[p.hand]?.kind ?? null, worn: p.worn })
+  /** Those who have not fallen: the rest are nowhere until they are up again. */
+  private standing = () => [...this.players.values()].filter((p) => !p.isDown)
+  ownOf = (p: Here): Own => ({ bag: p.bag, bombs: p.bombs, health: p.isDown ? 0 : Math.ceil(p.health), heldBy: p.heldBy, pack: p.pack, hand: p.hand, coins: p.coins, worn: p.worn, fellAt: p.fellAt ?? null, flat: p.flat ?? null, spans: p.spans ?? {}, effects: Object.fromEntries(Object.entries(p.effects).map(([k, s]) => [k, s === null ? null : round(s)])) })
+  private preyOf = (p: Here): Prey => ({ id: p.id, x: p.x, y: p.y, z: p.z, isMoving: p.isMoving, isRunning: p.isRunning, livedS: p.life.s, isSpared: this.time < p.sparedUntil })
+  tabletInfo = (t: Live): TabletInfo => ({ id: t.id, x: t.x, y: t.y, z: t.z, owner: t.owner, isOn: t.isOn, gravity: t.gravity, speed: t.speed, body: t.body && { x: round(t.body.x), y: round(t.body.y), z: round(t.body.z), pieces: t.body.pieces } })
+
+  /** Everything but the land, for a page just come: that it has by itself, and asks to see the squares that are changed. */
+  hello(p: Here): Extract<FromWorld, { t: 'hello' }> {
+    return {
+      t: 'hello',
+      land: this.land.id,
+      changed: [...new Set([...this.packed.keys(), ...[...this.dirty].filter((k) => k.startsWith('chunk:')).map((k) => +k.slice(6))])],
+      you: this.infoOf(p),
+      inside: this.indoors.infoOf(p),
+      isNew: p.isNew,
+      own: this.ownOf(p),
+      time: this.time,
+      now: this.now(),
+      weather: this.weather,
+      players: [...this.players.values()].filter((q) => q !== p).map(this.infoOf),
+      tablets: [...this.tablets.values()].map(this.tabletInfo),
+      sheep: this.sheep.filter((s) => !s.backAt).map((s) => [s.id, round(s.x), round(s.y), round(s.z), round(s.facing)]),
+      zombies: [...this.horde.all.values()].map(this.horde.infoOf),
+      drops: [...this.drops.values()].map(dropInfo),
+      cars: [...this.traffic.all.values()].map(this.traffic.infoOf),
+    }
+  }
+
+  private isIn(x: number, y: number, z: number, slack = 0) {
+    const r = PLAYER_R - slack
+    return this.grid.isBlocked(x - r, y + slack, z - r, x + r, y + PLAYER_H - slack, z + r)
+  }
+  private say(to: string, msg: FromWorld) {
+    this.toEach.push({ to, msg })
+  }
+  private no(p: Here, text: string) {
+    this.say(p.id, { t: 'no', text })
+  }
+  private near = (p: Player, x: number, y: number, z: number, reach: number) => Math.hypot(p.x - x, p.y + CHEST_H - y, p.z - z) <= reach
+
+  /** A player's word. */
+  hear(id: string, m: ToWorld) {
+    const p = this.players.get(id)
+    if (!p || !m || typeof m !== 'object') return
+    if (m.t === 'look') {
+      if (Array.isArray(m.chunks)) this.looks.push({ to: id, chunks: m.chunks.slice(0, LOOK_MAX).filter((c) => Number.isInteger(c) && c >= 0 && c < CHUNKS * CHUNKS) })
+      return
+    }
+    if (m.t === 'rise') return p.isDown ? this.rise(p) : undefined
+    if (p.isDown) return
+    if (m.t === 'me') return this.moved(p, m)
+    if (m.t === 'arrive') return this.arrive(p, m.road)
+    if (m.t === 'swing') return this.swing(p, m.facing)
+    if (m.t === 'shoot') return this.shoot(p, m.facing)
+    if (m.t === 'reload') return this.reload(p)
+    if (m.t === 'hand') return this.takeInHand(p, m.slot)
+    if (m.t === 'use') return this.use(p, m.slot)
+    if (m.t === 'move') {
+      if (![m.from, m.to].every(isSlot)) return
+      move(p.pack, m.from, m.to)
+      return this.packNew(p)
+    }
+    if (m.t === 'discard') return this.discard(p, m.slot)
+    if (m.t === 'wear') return this.wear(p, m.slot)
+    if (m.t === 'undress') return this.undress(p, m.place, m.slot)
+    if (m.t === 'enter') return this.indoors.enter(p)
+    if (m.t === 'leave') return this.indoors.leave(p)
+    if (m.t === 'claim') return this.indoors.claim(p)
+    if (m.t === 'act') return this.indoors.act(p, m.fixture, m.ask)
+    if (!this.rules.isBuildable) return
+    if (m.t === 'dig') return this.dig(p, m)
+    if (m.t === 'put') return this.put(p, m)
+    if (m.t === 'bomb') return this.throwBomb(p, m)
+    if (m.t === 'free') {
+      if (!p.heldBy) return
+      this.letGo(p.id)
+      p.droppedBy = null
+      p.freeAt = this.time + 4
+      return
+    }
+    if (m.t !== 'open' && m.t !== 'run' && m.t !== 'stop' && m.t !== 'raze') return
+    const t = this.tablets.get(String(m.id))
+    if (!t) return
+    if (!this.near(p, t.x + 0.5, t.y + 0.5, t.z + 0.5, OPEN_REACH + 1)) return this.no(p, '离代码碑太远')
+    if (m.t === 'open') return this.sayCode(p, t, false)
+    if (m.t === 'run') {
+      if (typeof m.code !== 'string') return
+      return this.rewrite(p, t, m.code)
+    }
+    this.takeApart(t, p)
+    if (m.t === 'raze') {
+      addTo(p.bag, costOf('tablet'))
+      this.setCell(t.x, t.y, t.z, 0)
+      this.dropTablet(t)
+    } else this.sayCode(p, t, false)
+    this.ownNew(p)
+  }
+
+  /** What the dev panel asks (net.ts DevAsk). On a dev machine only: whoever calls this sees to that. */
+  dev(id: string, m: DevAsk) {
+    const p = this.players.get(id)
+    if (!p || p.isDown) return
+    if (m.do === 'go') {
+      if (!isFiniteAll(m.x, m.z) || !isInside(Math.floor(m.x), 0, Math.floor(m.z))) return
+      this.letGo(p.id)
+      this.placeAt(p, { x: m.x, z: m.z, y: this.grid.floorUnder(m.x, m.z, HEIGHT) })
+    } else if (m.do === 'fill') {
+      for (const k of MATERIAL_KEYS) p.bag[k] = Math.max(p.bag[k] ?? 0, FILL_N)
+      Object.assign(p, { bombs: BOMBS_MAX, health: HEALTH_MAX, stamina: rested(), effects: {}, isMoved: true })
+      // (One of each, of what there is to fight and heal with, as far as there is room; the rest is bought.)
+      if (!this.rules.isBuildable) {
+        p.coins = Math.max(p.coins, FILL_COINS)
+        for (const is of ['gun', 'ammo', 'medicine', 'weapon']) for (const k of GEAR_KINDS) if (gearOf(k).is === is && !p.pack.some((s) => s?.kind === k)) addToPack(p.pack, newStack(k, this.now(), is === 'ammo' ? 40 : 5))
+      }
+      this.packNew(p)
+    } else if (m.do === 'be' && isFiniteAll(m.speed)) {
+      p.isSafe = !!m.isSafe
+      p.isTireless = !!m.isTireless
+      if (p.isTireless) p.stamina = rested()
+      if (p.isSafe) Object.assign(p, { health: HEALTH_MAX, isMoved: true }), this.ownNew(p)
+      p.pace = Math.min(PACE_MAX, Math.max(1, m.speed))
+    } else if (m.do === 'blast' && isFiniteAll(m.r)) {
+      const [x, z] = [p.x + Math.sin(p.facing) * 5, p.z + Math.cos(p.facing) * 5]
+      if (isInside(Math.floor(x), 0, Math.floor(z))) this.blast(x, this.grid.floorUnder(x, z, p.y + 3) + 0.3, z, Math.min(DEV_BLAST_MAX, Math.max(1, m.r)), p.id, { what: 'bomb', by: null })
+    } else if (m.do === 'effect' && EFFECT_KINDS.includes(m.effect)) {
+      delete p.effects[m.effect]
+      if (isFiniteAll(m.s)) give(p.effects, m.effect, m.s as number, p.spans)
+      this.ownNew(p)
+    } else if (m.do === 'zombie' && isZombieKind(m.kind)) {
+      const [x, z] = [p.x + Math.sin(p.facing) * 7, p.z + Math.cos(p.facing) * 7]
+      if (isInside(Math.floor(x), 0, Math.floor(z))) this.horde.add(m.kind, x, this.grid.floorUnder(x, z, p.y + 3), z)
+    }
+  }
+
+  private moved(p: Here, m: Extract<ToWorld, { t: 'me' }>) {
+    if (p.heldBy || !isFiniteAll(m.x, m.y, m.z, m.facing)) return
+    const far = Math.hypot(m.x - p.x, m.z - p.z)
+    if (far > p.budget || m.y - p.y > 6 || this.isIn(m.x, m.y, m.z, 0.12)) return this.say(p.id, { t: 'back', x: p.x, y: p.y, z: p.z })
+    p.budget -= far
+    p.x = m.x
+    p.y = m.y
+    p.z = m.z
+    p.facing = m.facing
+    p.isMoving = !!m.isMoving
+    p.isRunning = p.isMoving && !!m.isRunning && canRun(p.stamina) && !isLame(p.effects)
+    p.heardAt = this.time
+    p.isMoved = true
+    this.dirty.add(`player:${p.id}`)
+    const at = p.inside?.out ?? p
+    if (p.fellAt && Math.hypot(p.fellAt.x - at.x, p.fellAt.z - at.z) < BACK_R) (p.fellAt = null), this.ownNew(p)
+    this.falls(p)
+  }
+  /** How far they have fallen, once they stand on something again: hurt by it, but not in water. */
+  private falls(p: Here) {
+    p.fallFrom = Math.max(p.fallFrom, p.y)
+    const boxes: Boxes = []
+    for (const { id, body: b } of this.tablets.values()) if (b && Math.hypot(b.x - p.x, b.z - p.z) < BODY_FAR) for (const [x, y, z, cell] of b.pieces) boxes.push({ id, x: b.x + x, y: b.y + y, z: b.z + z, h: heightOf(cell) || 1 })
+    const floor = floorAt(this.grid, boxes, p.x, p.z, p.y + 0.05)
+    const isWet = isWetAt(p.y)
+    // (A machine going down is a little ahead of who rides it.)
+    if (!isWet && floor.y < p.y - (floor.on ? RIDE_LAG : 0.1)) return
+    const [high, by] = [p.fallFrom - floor.y, p.droppedBy]
+    p.fallFrom = p.y
+    p.droppedBy = null
+    if (isWet) return
+    let gravity = 1
+    for (const t of this.tablets.values()) if (Math.hypot(t.x + 0.5 - p.x, t.z + 0.5 - p.z) < RULE_R) gravity *= t.gravity
+    const harm = Math.round(fallHarm(high, Math.min(3, Math.max(0.1, gravity))))
+    this.hurt(p, harm, { what: 'fall', by })
+  }
+
+  // ── What a survivor does ──
+
+  /** Their pack, or what is in hand, is another. */
+  private packNew(p: Here) {
+    this.ownNew(p)
+    this.news.push({ t: 'holds', id: p.id, kind: p.pack[p.hand]?.kind ?? null })
+  }
+  private takeInHand(p: Here, slot: number) {
+    if (slot !== NO_SLOT && (!isSlot(slot) || slot >= HAND_SLOTS)) return
+    p.hand = slot
+    this.packNew(p)
+  }
+  private swing(p: Here, facing: number) {
+    if (!isFiniteAll(facing)) return
+    const w = weaponAt(p.pack, p.hand)
+    const { isTired } = p.stamina
+    if (this.time - p.swungAt < w.everyS * (isTired ? TIRED_TIMES : 1) * EARLY_K) return
+    p.swungAt = this.time
+    p.sparedUntil = 0
+    // (Where they face is theirs to tell: a swing goes to one side of it.)
+    this.news.push({ t: 'swing', id: p.id, facing: round(facing) })
+    if (!p.isTireless) strain(p.stamina, swingCost(w)), this.tellStamina(p)
+    if (!this.horde.swing(p, facing, w, isTired ? TIRED_K : 1) || w === FISTS) return
+    // A blow that lands wears it.
+    const stack = p.pack[p.hand]!
+    if (--stack.left! > 0) return this.ownNew(p)
+    p.pack[p.hand] = null
+    this.no(p, `${w.name}已损坏`)
+    this.packNew(p)
+  }
+  private shoot(p: Here, facing: number) {
+    const g = gunAt(p.pack, p.hand)
+    if (!g || !isFiniteAll(facing) || p.reload || this.time - p.swungAt < g.everyS * EARLY_K) return
+    const stack = p.pack[p.hand]!
+    if (!stack.loaded) return this.reload(p)
+    p.swungAt = this.time
+    p.sparedUntil = 0
+    p.facing = facing
+    p.isMoved = true
+    stack.loaded--
+    const ends = this.horde.shoot(p, facing, g, p.isRunning ? STRAY_RUN : p.isMoving ? STRAY_WALK : 1)
+    this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]) })
+    if (--stack.left! > 0) return this.ownNew(p)
+    p.pack[p.hand] = null
+    this.no(p, `${g.name}已损坏`)
+    this.packNew(p)
+  }
+  /** Begun; done once its time is up, if they still have it in hand (`live`). */
+  private reload(p: Here) {
+    const g = gunAt(p.pack, p.hand)
+    if (!g || p.reload || p.pack[p.hand]!.loaded! >= g.holds) return
+    if (!countOf(p.pack, g.ammo)) return this.no(p, `${gearOf(g.ammo).name}不足`)
+    p.reload = { slot: p.hand, at: this.time + g.reloadS }
+    this.news.push({ t: 'reloads', id: p.id, s: g.reloadS })
+  }
+  private reloaded(p: Here) {
+    const { slot, at } = p.reload!
+    if (slot !== p.hand || !gunAt(p.pack, slot)) return void (p.reload = null)
+    if (this.time < at) return
+    p.reload = null
+    load(p.pack, slot)
+    this.packNew(p)
+  }
+  /** One of what is in a place of the pack, eaten or put to use. */
+  private use(p: Here, slot: number) {
+    const s = isSlot(slot) && p.pack[slot]
+    if (!s || this.time - p.usedAt < USE_EVERY_S) return
+    const gear = gearOf(s.kind)
+    if (gear.is === 'clothing') return this.wear(p, slot)
+    if (gear.is === 'weapon' || gear.is === 'gun' || gear.is === 'ammo') return
+    const cures = (gear.cures ?? []).filter((k) => k in p.effects)
+    // (Not wasted.)
+    if (!cures.length && !gear.gives && !(gear.health && p.health < HEALTH_MAX) && !(gear.stamina && p.stamina.left < p.stamina.most)) return this.no(p, `无需使用${gear.name}`)
+    p.usedAt = this.time
+    const isBad = isSpoiled(s, this.now())
+    const k = isBad ? SPOILED_K : 1
+    p.health = Math.min(HEALTH_MAX, p.health + gear.health * k)
+    addStamina(p.stamina, gear.stamina * k)
+    if (!isBad) {
+      for (const e of cures) delete p.effects[e]
+      for (const [e, seconds] of Object.entries(gear.gives ?? {}) as [EffectKind, number][]) give(p.effects, e, seconds, p.spans)
+    } else if (this.rnd() < SPOILED_CHANCE) give(p.effects, 'poison', SPOILED_S, p.spans)
+    takeOne(p.pack, slot)
+    p.isMoved = true
+    this.tellStamina(p)
+    this.packNew(p)
+  }
+  /** What is in a place of the pack put on; what was worn there goes in its stead. */
+  private wear(p: Here, slot: number) {
+    const s = isSlot(slot) && p.pack[slot]
+    if (!s || !isClothing(s.kind)) return
+    const { place } = CLOTHES[s.kind]
+    const was = p.worn[place]
+    p.worn = { ...p.worn, [place]: s.kind }
+    p.pack[slot] = was ? newStack(was, this.now()) : null
+    this.wornNew(p)
+  }
+  /** What is worn there taken off, into that place of the pack if it is empty; another thing for the same part of the body there is put on in its stead. */
+  private undress(p: Here, place: unknown, slot: unknown) {
+    const at = WEAR_PLACES.find((q) => q === place)
+    const was = at && p.worn[at]
+    if (!was) return
+    const there = isSlot(slot) ? p.pack[slot] : null
+    if (there && isClothing(there.kind) && CLOTHES[there.kind].place === at) return this.wear(p, slot as number)
+    if (isSlot(slot) && !there) p.pack[slot] = newStack(was, this.now())
+    else if (addToPack(p.pack, newStack(was, this.now()))) return this.no(p, '背包已满')
+    const { [at]: _was, ...worn } = p.worn
+    p.worn = worn
+    this.wornNew(p)
+  }
+  private wornNew(p: Here) {
+    this.packNew(p)
+    this.news.push({ t: 'wears', id: p.id, worn: p.worn })
+  }
+
+  private discard(p: Here, slot: number) {
+    const s = isSlot(slot) && p.pack[slot]
+    if (!s) return
+    p.pack[slot] = null
+    this.lay(s, p.x + Math.sin(p.facing) * 0.8, p.y, p.z + Math.cos(p.facing) * 0.8).by = p.id
+    this.packNew(p)
+  }
+  /** Something laid on the ground at about (x, z). */
+  private lay(stack: Laid, x: number, y: number, z: number, of?: string): Lying {
+    const lying: Lying = { id: this.ids++, kind: stack.kind, n: stack.n, x: round(x), y: round(this.grid.floorUnder(x, z, y + 1)), z: round(z), stack, until: this.now() + (of ? SPILT_S : DROP_S) * 1000, from: this.time + PICK_AFTER_S, of }
+    this.drops.set(lying.id, lying)
+    this.dirty.add(`drop:${lying.id}`)
+    this.news.push({ t: 'drop', drop: dropInfo(lying) })
+    if (this.drops.size > DROPS_MAX) this.unlay(this.drops.values().next().value!)
+    return lying
+  }
+  private unlay({ id }: Lying) {
+    this.drops.delete(id)
+    this.dirty.add(`drop:${id}`)
+    this.news.push({ t: 'dropGone', id })
+  }
+  /** Something kept, on the ground again where it lay. */
+  private relay(id: number, { stack, x, y, z, until, of }: LyingKept, isSameLand: boolean) {
+    const at = isSameLand ? { x, y, z } : this.outdoors({ x, y, z })
+    this.drops.set(id, { id, kind: stack.kind, n: stack.n, x: round(at.x), y: isSameLand ? y : round(this.grid.floorUnder(at.x, at.z, at.y + 1)), z: round(at.z), stack, until, from: 0, of })
+    if (!isSameLand) this.dirty.add(`drop:${id}`)
+  }
+  /** All that is on someone who falls, what they wear too, on the ground round where they are (in a room, outside its door), for whoever comes for it; they have what one begins with. What they keep at home stays there. */
+  private spill(p: Here) {
+    const all: Laid[] = [...p.pack.filter((s) => s !== null), ...Object.values(p.worn).map((kind) => newStack(kind, this.now()))]
+    if (p.coins) all.unshift({ kind: 'coins', n: p.coins })
+    // (Fallen in a room, before the door they came in by.)
+    const at = p.inside?.out ?? p
+    all.forEach((stack, i) => {
+      // (Each a little farther round than the last; none behind a wall or over an edge.)
+      const r = i && 0.3 + Math.sqrt(i) * 0.3
+      const [x, z] = [at.x + Math.cos(i * 2.4) * r, at.z + Math.sin(i * 2.4) * r]
+      const isOpen = !this.grid.isBlocked(Math.min(x, at.x) - 0.1, at.y + 0.6, Math.min(z, at.z) - 0.1, Math.max(x, at.x) + 0.1, at.y + 1, Math.max(z, at.z) + 0.1)
+      const isLevel = Math.abs(this.grid.floorUnder(x, z, at.y + 1) - this.grid.floorUnder(at.x, at.z, at.y + 1)) < 1
+      this.lay(stack, ...(isOpen && isLevel ? ([x, at.y, z] as const) : ([at.x, at.y, at.z] as const)), p.id)
+    })
+    Object.assign(p, { pack: newPack(this.now()), hand: 0, coins: 0, worn: {}, reload: null })
+    this.wornNew(p)
+    this.isMarked = true
+  }
+  /** Takes up what there is room for; how much of it is left. */
+  private take(p: Here, stack: Laid) {
+    if (stack.kind !== 'coins') return addToPack(p.pack, stack)
+    p.coins += stack.n
+    return 0
+  }
+  private pickUp() {
+    for (const d of [...this.drops.values()]) {
+      const near = this.standing().filter((q) => Math.hypot(q.x - d.x, q.z - d.z) < PICK_R && Math.abs(q.y - d.y) < 1.5)
+      // (Whoever threw it away takes it up again only once they have gone from it.)
+      if (d.by && !near.some((q) => q.id === d.by)) d.by = undefined
+      const p = this.time >= d.from && near.find((q) => q.id !== d.by)
+      const left = p ? this.take(p, d.stack) : d.stack.n
+      if (p && left < d.stack.n) {
+        const n = d.stack.n - left
+        this.say(p.id, { t: 'got', ...(d.kind === 'coins' ? { coins: n } : { kind: d.kind, n }), x: d.x, y: d.y, z: d.z })
+        this.packNew(p)
+        d.stack.n = d.n = left
+        this.dirty.add(`drop:${d.id}`)
+      }
+      if (!left || this.now() >= d.until) this.unlay(d)
+    }
+  }
+  /** A zombie is dead: its bounty to whoever did it, and what it had on it on the ground. */
+  private slain(z: { kind: Parameters<typeof zombieOf>[0]; x: number; y: number; z: number }, by: string | null) {
+    const p = by && this.players.get(by)
+    if (p) {
+      const { coins } = zombieOf(z.kind)
+      p.coins += coins
+      p.life.coins += coins
+      p.life.slain++
+      this.say(p.id, { t: 'got', coins, x: round(z.x), y: round(z.y), z: round(z.z) })
+      this.ownNew(p)
+    }
+    const stack = dropOf(z.kind, this.now(), this.rnd)
+    if (stack) this.lay(stack, z.x, z.y, z.z)
+  }
+  private give(p: Here, effect: EffectKind, s: number) {
+    if (p.isSafe || p.isDown) return
+    give(p.effects, effect, s, p.spans)
+    this.ownNew(p)
+  }
+  private tellStamina(p: Here) {
+    p.toldStamina = p.stamina.left
+    this.say(p.id, { t: 'stamina', left: round(p.stamina.left), most: round(p.stamina.most), isTired: p.stamina.isTired })
+  }
+  /** What a second does to someone: their stamina, and what they are under. */
+  private live(p: Here, dt: number) {
+    const isHeard = this.time - p.heardAt <= HEARD_S
+    if (!isHeard) p.isRunning = false
+    const gait: Gait = p.isRunning ? 'run' : p.isMoving && isHeard ? 'walk' : 'stand'
+    const plan = this.indoors.planFor(p)
+    if (!p.isTireless) spend(p.stamina, gait, dt, restOf(p.effects) * (plan?.rests ?? 1))
+    if (Math.floor(this.time / STAMINA_EVERY_S) !== Math.floor((this.time - dt) / STAMINA_EVERY_S) && Math.abs(p.stamina.left - p.toldStamina) > 0.5) this.tellStamina(p)
+    const heals = plan?.heals ?? 0
+    if (heals && p.health < HEALTH_MAX) {
+      const was = Math.ceil(p.health)
+      p.health = Math.min(HEALTH_MAX, p.health + heals * dt)
+      if (Math.ceil(p.health) !== was) this.ownNew(p), (p.isMoved = true)
+    }
+    for (const k of EFFECT_KINDS) {
+      const left = p.effects[k]
+      if (left === undefined) continue
+      const { health = 0, least = 0 } = effectOf(k)
+      const was = Math.ceil(p.health)
+      if (health > 0) p.health = Math.min(HEALTH_MAX, p.health + health * dt)
+      else if (health && p.health > least && !p.isSafe) p.health = p.health + health * dt
+      if (p.health <= 0) return this.hurt(p, 1, { what: 'effect', effect: k, by: null })
+      if (Math.ceil(p.health) !== was) this.ownNew(p), (p.isMoved = true)
+      if (left === null) continue
+      if (left > (p.spans?.[k] ?? 0)) (p.spans ??= {})[k] = left
+      p.effects[k] = left - dt
+      if (left > dt) continue
+      delete p.effects[k]
+      this.ownNew(p)
+    }
+  }
+
+  private ownNew(p: Here) {
+    p.isOwnNew = true
+    this.dirty.add(`player:${p.id}`)
+  }
+
+  private dig(p: Here, m: Extract<ToWorld, { t: 'dig' }>) {
+    if (![m.x, m.y, m.z].every(Number.isInteger) || this.time - p.dugAt < DIG_EVERY_S) return
+    const t = m.body === undefined ? null : this.tablets.get(String(m.body))
+    if (m.body !== undefined && !t?.body) return
+    const [x, y, z] = t ? [t.body!.x + m.x, t.body!.y + m.y, t.body!.z + m.z] : [m.x, m.y, m.z]
+    const piece = t?.body!.pieces.find((q) => q[0] === m.x && q[1] === m.y && q[2] === m.z)
+    const cell = t ? (piece?.[3] ?? 0) : this.grid.get(m.x, m.y, m.z)
+    const kind = kindOf(cell)
+    if (!kind || !canReach(this.grid, p, x, y, z) || kind === 'tablet') return
+    if (!t && m.y === 0) return this.no(p, '这里挖不动')
+    p.dugAt = this.time
+    const key = t ? `${t.id}:${m.x},${m.y},${m.z}` : String(indexOf(m.x, m.y, m.z))
+    const was = this.hits.get(key)
+    const n = was && this.time - was.at < HITS_KEPT_S ? was.n + 1 : 1
+    if (n < hitsOf(kind)) {
+      this.hits.set(key, { n, at: this.time })
+      this.news.push({ t: 'struck', x: round(x), y: round(y), z: round(z), cell })
+      return
+    }
+    this.hits.delete(key)
+    addTo(p.bag, givesOf(kind))
+    p.life.dug++
+    this.ownNew(p)
+    if (t) this.lose(t, new Set([piece!]))
+    else this.setCell(m.x, m.y, m.z, 0)
+  }
+
+  private put(p: Here, m: Extract<ToWorld, { t: 'put' }>) {
+    const { x, y, z, cell } = m
+    if (![x, y, z].every(Number.isInteger) || !isInside(x, y, z) || y < 1 || !isCell(cell)) return
+    const kind = kindOf(cell)!
+    if (isGrowth(kind) || !canReach(this.grid, p, x, y, z)) return
+    const there = this.grid.get(x, y, z)
+    if (there && heightOf(there)) return
+    if (heightOf(cell) && this.standing().some((q) => Math.abs(q.x - x - 0.5) < 0.5 + PLAYER_R - 0.02 && Math.abs(q.z - z - 0.5) < 0.5 + PLAYER_R - 0.02 && q.y < y + 1 && q.y + PLAYER_H > y)) return this.no(p, '这里有人')
+    if (this.bodyAt(x + 0.01, y + 0.01, z + 0.01, x + 0.99, y + 0.99, z + 0.99)) return this.no(p, '这里有机器')
+    const lack = lackOf(p.bag, costOf(kind))
+    if (lack) return this.no(p, `还差${bagText(lack)}`)
+    if (kind === 'tablet' && this.tablets.size >= TABLETS_MAX) return this.no(p, '这一带的代码碑已满')
+    addTo(p.bag, costOf(kind), -1)
+    p.life.put++
+    this.ownNew(p)
+    this.setCell(x, y, z, cell)
+    if (kind === 'tablet') this.addTablet(x, y, z, p)
+  }
+
+  private throwBomb(p: Here, m: Extract<ToWorld, { t: 'bomb' }>) {
+    if (p.bombs < 1 || !isFiniteAll(m.x, m.y, m.z)) return
+    if (p.bombs === BOMBS_MAX) p.bombAt = this.time
+    p.bombs--
+    this.ownNew(p)
+    // To where it is thrown, or as far that way as it goes; and no farther than there is room on its way, a low arc.
+    const from = [p.x, p.y + CHEST_H, p.z] as const
+    const way = [m.x - from[0], m.y - from[1], m.z - from[2]]
+    const asked = Math.hypot(...way)
+    const far = Math.min(asked, THROW_REACH)
+    const steps = Math.ceil(far / 0.25)
+    let [x, y, z] = from as readonly number[]
+    for (let i = 1; i <= steps; i++) {
+      const [k, s] = [i / steps, ((i / steps) * far) / asked]
+      const [nx, ny, nz] = [from[0] + way[0] * s, from[1] + way[1] * s + THROW_LIFT * far * 4 * k * (1 - k), from[2] + way[2] * s]
+      if (this.grid.isBlocked(nx - 0.2, ny, nz - 0.2, nx + 0.2, ny + 0.4, nz + 0.2)) break
+      ;[x, y, z] = [nx, ny, nz]
+    }
+    this.addBomb(x, y, z, FUSE_S, BOMB_BLAST_R, p.id, 'bomb', from)
+  }
+  private addBomb(x: number, y: number, z: number, fuse: number, r: number, by: string | null, what: Cause['what'], from: readonly [number, number, number] = [x, y, z]) {
+    const b: Bomb = { id: `b${this.ids++}`, x, y, z, vy: 0, at: this.time + fuse, r, by, what }
+    this.bombs.push(b)
+    if (fuse > 0.5) this.news.push({ t: 'bomb', id: b.id, x: round(x), y: round(this.grid.floorUnder(x, z, y)), z: round(z), fuse, from: [round(from[0]), round(from[1]), round(from[2])] })
+  }
+
+  private hurt(p: Here, damage: number, cause: Cause) {
+    if (damage <= 0 || p.isSafe || p.isDown) return
+    const at = { x: round(p.x), y: round(p.y), z: round(p.z) }
+    this.news.push({ t: 'hurt', id: p.id, ...at, damage: Math.ceil(Math.max(1, Math.min(damage, p.health))) })
+    p.health -= damage
+    this.ownNew(p)
+    p.isMoved = true
+    if (p.health > 0) return
+    this.news.push({ t: 'died', id: p.id, ...at, cause })
+    this.letGo(p.id)
+    const by = cause.by && cause.by.id !== p.id && this.players.get(cause.by.id)
+    if (by) by.life.felled++, this.dirty.add(`player:${by.id}`)
+    this.say(p.id, { t: 'fell', cause, life: { ...p.life, s: Math.floor(p.life.s) } })
+    this.spill(p)
+    const from = p.inside?.out ?? p
+    p.fellAt = { x: round(from.x), z: round(from.z) }
+    // (Kept as they will be, and where they will be up again; fallen in a room, near its door.)
+    const place = riseNear(this.grid, this.land.roads, [...this.horde.all.values()], from, this.rnd) ?? this.homeOf(p)
+    Object.assign(p, place, { health: HEALTH_MAX, isMoving: false, isRunning: false, isDown: true, life: newLife(), effects: {}, stamina: rested() })
+  }
+  /** A car runs into them: thrown, they are farther on at once than they could walk. */
+  private ram(p: Here, damage: number, push: { x: number; z: number }) {
+    p.budget = BUDGET_MAX * p.pace
+    this.news.push({ t: 'thrown', id: p.id, x: round(push.x), z: round(push.z) })
+    this.hurt(p, damage, { what: 'car', by: null })
+  }
+  private rise(p: Here) {
+    p.isDown = false
+    // (Something may have gone off there since.)
+    this.placeAt(p, this.nearTo(p))
+    p.sparedUntil = this.time + SPARED_S
+    this.horde.clear(p, SPARED_R)
+    this.tellStamina(p)
+    this.ownNew(p)
+    this.news.push({ t: 'rose', id: p.id, x: round(p.x), y: round(p.y), z: round(p.z) })
+  }
+
+  // ── The land ──
+
+  setCell(x: number, y: number, z: number, cell: number) {
+    if (!isInside(x, y, z)) return
+    const was = this.grid.get(x, y, z)
+    if (was === cell) return
+    this.grid.set(x, y, z, cell)
+    this.changed.set(indexOf(x, y, z), cell)
+    this.dirty.add(`chunk:${chunkOf(x, z)}`)
+    if (cell) return
+    // A car goes whole.
+    if (isCar(kindOf(was))) {
+      const [mx, mz] = middleOf(was)
+      const [cx, cz] = [x + mx, z + mz]
+      for (let i = cx - CAR_R; i <= cx + CAR_R; i++)
+        for (let k = cz - CAR_R; k <= cz + CAR_R; k++) {
+          const other = this.grid.get(i, y, k)
+          const [dx, dz] = middleOf(other)
+          if (isCar(kindOf(other)) && i + dx === cx && k + dz === cz) this.setCell(i, y, k, 0)
+        }
+    }
+    // What grew on it goes with it.
+    const above = kindOf(this.grid.get(x, y + 1, z))
+    if (isPlant(above)) this.setCell(x, y + 1, z, 0)
+  }
+
+  /** The ground as it is now, seen through its scars. */
+  private ground = () => groundReader({ chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: (c) => this.scars.get(c) ?? null, get: (x, y, z) => this.grid.get(x, y, z) })
+  /** An explosion's pit and dust left on the ground, for good. */
+  private scar(x: number, y: number, z: number, pit: Pit) {
+    // (A room's floor takes none.)
+    if (!isInside(x, y, z)) return
+    const ground = this.ground()
+    const squares = squaresOf(x, z, pit).filter((c) => {
+      const s = this.scars.get(c) ?? newScar()
+      if (!mark(s, c, ground, x, y, z, pit)) return false
+      this.scars.set(c, s)
+      return true
+    })
+    ease((c) => this.scars.get(c), x, z, pit)
+    for (const c of squares) {
+      this.scarred.add(c)
+      this.dirty.add(`scar:${c}`)
+      // (A page asks for the squares that are changed, and is told of both at once.)
+      this.dirty.add(`chunk:${c}`)
+      this.grid.chunk(c)
+      this.lower(c, this.scars.get(c)!, ground)
+      this.isMarked = true
+    }
+    for (const d of this.drops.values()) {
+      const y = round(this.grid.floorUnder(d.x, d.z, d.y + 0.1))
+      if (y === d.y) continue
+      d.y = y
+      this.dirty.add(`drop:${d.id}`)
+      this.news.push({ t: 'dropGone', id: d.id }, { t: 'drop', drop: dropInfo(d) })
+    }
+  }
+  /** Takes the cells of a square's ground down as low as its scar has it, with what grew there. */
+  private lower(c: number, s: Scar, ground: GroundReader) {
+    const [x0, z0] = cornerOf(c)
+    for (let i = 0; i < CHUNK; i++)
+      for (let k = 0; k < CHUNK; k++) {
+        const deep = deepAt(s, i + 0.5, k + 0.5)
+        const made = deep > 0 && ground.at(x0 + i, z0 + k)
+        if (!made) continue
+        const cells = lowered(made, deep)
+        for (let y = 0; y < cells.length; y++) this.setCell(x0 + i, y, z0 + k, cells[y])
+        if (deep > UPROOT_DEEP && isPlant(kindOf(this.grid.get(x0 + i, cells.length, z0 + k)))) this.setCell(x0 + i, cells.length, z0 + k, 0)
+      }
+  }
+  /** The scars of an earlier make of this land, on the ground as it is now made. */
+  private rescar() {
+    if (!this.scars.size) return
+    const ground = groundReader({ chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: () => null, get: (x, y, z) => this.land.chunk(chunkOf(x, z))[inChunk(x, y, z)] })
+    for (const [c, s] of this.scars) {
+      hold(s, c, ground)
+      this.dirty.add(`scar:${c}`)
+      this.dirty.add(`chunk:${c}`)
+      this.grid.chunk(c)
+      this.lower(c, s, ground)
+    }
+  }
+
+  /** An explosion: what is blown out of the land is gone for good, and the ground keeps its pit. */
+  blast(x: number, y: number, z: number, r: number, by: string | null, cause: Cause, o: { force?: number; spares?: string } = {}) {
+    this.news.push({ t: 'blast', x: round(x), y: round(y), z: round(z), r })
+    const force = 10 * (o.force ?? 1)
+    const strength = (d: number) => force * (1 - d / (r + 0.7))
+    const won: Bag = {}
+    const ground = this.rules.isBuildable ? null : this.ground()
+    for (let i = Math.floor(x - r); i <= Math.floor(x + r); i++)
+      for (let k = Math.floor(z - r); k <= Math.floor(z + r); k++)
+        for (let j = Math.max(1, Math.floor(y - r)); j <= Math.floor(y + r); j++) {
+          const cell = this.grid.get(i, j, k)
+          const kind = kindOf(cell)
+          if (!kind) continue
+          // (The ground gets a pit, below.)
+          if (ground && j < (ground.at(i, k)?.length ?? 0)) continue
+          const d = Math.hypot(i + 0.5 - x, j + 0.5 - y, k + 0.5 - z)
+          if (d > r + 0.4 || strength(d) < toughOf(kind)) continue
+          this.setCell(i, j, k, 0)
+          if (kind === 'powder') this.addBomb(i + 0.5, j + 0.5, k + 0.5, 0.12 + d * 0.05, POWDER_BLAST_R, by, 'powder')
+          else if (kind === 'tablet') {
+            const t = [...this.tablets.values()].find((t) => t.x === i && t.y === j && t.z === k)
+            if (t) this.ruin(t), this.dropTablet(t)
+          } else if (!ground && this.rnd() < 0.5) addTo(won, givesOf(kind))
+          if (ground) this.isMarked = true
+        }
+    if (ground) this.scar(x, y, z, pitOf(r * (o.force ?? 1)))
+    // What is blown out, half of it, is the bomber's.
+    const bomber = by && this.players.get(by)
+    if (bomber && Object.keys(won).length) addTo(bomber.bag, won), this.ownNew(bomber)
+    for (const p of this.standing()) {
+      const d = Math.hypot(p.x - x, p.y + 0.5 - y, p.z - z)
+      if (d < r + 1) this.hurt(p, 85 * (o.force ?? 1) * (1 - d / (r + 1.2)), cause)
+    }
+    for (const s of this.sheep) if (!s.backAt && Math.hypot(s.x - x, s.y + 0.4 - y, s.z - z) < r * 0.9) this.killSheep(s)
+    for (const t of [...this.tablets.values()]) {
+      if (!t.body || t.id === o.spares) continue
+      const b = t.body
+      const lost = new Set(b.pieces.filter((q) => { const d = Math.hypot(b.x + q[0] + 0.5 - x, b.y + q[1] + 0.5 - y, b.z + q[2] + 0.5 - z); return d < r + 0.4 && strength(d) >= toughOf(kindOf(q[3])!) }))
+      if (!lost.size) continue
+      for (const q of lost) if (kindOf(q[3]) === 'powder') this.addBomb(b.x + q[0] + 0.5, b.y + q[1] + 0.5, b.z + q[2] + 0.5, 0.15, POWDER_BLAST_R, by, 'powder')
+      t.heard.push({ name: 'hit', by: bomber ? this.seenPlayer(bomber) : undefined })
+      this.lose(t, lost)
+    }
+  }
+
+  // ── Code stones and their machines ──
+
+  private addTablet(x: number, y: number, z: number, owner: { id: string; name: string }) {
+    const t: Live = { id: `t${this.ids++}`, x, y, z, code: '', ownerId: owner.id, owner: owner.name, isOn: false, error: null, log: [], gravity: 1, speed: 1, body: null, run: null, errors: 0, heard: [], isNew: true }
+    this.tablets.set(t.id, t)
+    this.dirty.add(`tablet:${t.id}`)
+    return t
+  }
+  private dropTablet(t: Live) {
+    if (t.run) this.runner.end(t.run)
+    this.tablets.delete(t.id)
+    this.dirty.add(`tablet:${t.id}`)
+    this.news.push({ t: 'tabletGone', id: t.id })
+  }
+  private tabletNew(t: Live) {
+    t.isNew = true
+    this.dirty.add(`tablet:${t.id}`)
+  }
+  private sayCode(p: Here, t: Live, isRun: boolean, error = t.error) {
+    this.say(p.id, { t: 'code', id: t.id, code: t.code, owner: t.owner, isOn: t.isOn, error, log: t.log, isRun })
+  }
+
+  /** The machine taken apart, its materials to `to`; its code stopped. */
+  private takeApart(t: Live, to: Here | null) {
+    if (t.run) this.runner.end(t.run)
+    t.run = null
+    t.isOn = false
+    t.error = null
+    t.gravity = t.speed = 1
+    if (t.body) {
+      this.letGo(t.body.holding)
+      if (to) addTo(to.bag, worthOf(t.body.pieces)), this.ownNew(to)
+      t.body = null
+    }
+    this.tabletNew(t)
+  }
+  /** Its machine left without its stone: it comes down where it stands, part of the land. */
+  private ruin(t: Live) {
+    const b = t.body
+    if (!b) return
+    this.letGo(b.holding)
+    t.body = null
+    for (const q of [...b.pieces].sort((p, r) => p[1] - r[1])) this.settle(b.x + q[0], b.y + q[1], b.z + q[2], q[3])
+  }
+  /** A piece come loose at (x, y, z): it falls to the ground under it, and lies there. */
+  private settle(x: number, y: number, z: number, cell: number) {
+    const [i, k] = [Math.round(x), Math.round(z)]
+    let j = Math.min(HEIGHT - 1, Math.max(1, Math.round(y)))
+    while (j < HEIGHT && heightOf(this.grid.get(i, j, k))) j++
+    while (j > 1 && !heightOf(this.grid.get(i, j - 1, k))) j--
+    if (j < HEIGHT) this.setCell(i, j, k, cell)
+  }
+  /** Pieces gone from a machine: what they held up falls off. */
+  private lose(t: Live, lost: Set<Piece>) {
+    const b = t.body!
+    const [body, ...loose] = bodiesOf(b.pieces.filter((q) => !lost.has(q)))
+    b.pieces = body ?? []
+    for (const part of loose) for (const q of part) this.settle(b.x + q[0], b.y + q[1], b.z + q[2], q[3])
+    if (!body) this.letGo(b.holding), (t.body = null)
+    else if (b.holding && !partsOf(b.pieces).claw) this.letGo(b.holding)
+    this.tabletNew(t)
+  }
+
+  /** A player writes over a stone's code and runs it: it, and what it builds, are theirs from then on. */
+  private rewrite(p: Here, t: Live, code: string) {
+    if (code.length > CODE_MAX) return this.sayCode(p, t, true, `代码最多 ${CODE_MAX} 个字符`)
+    const had = t.code
+    t.code = code
+    const error = this.build(t, p)
+    if (error) {
+      t.code = had
+      return this.say(p.id, { t: 'code', id: t.id, code, owner: t.owner, isOn: t.isOn, error, log: t.log, isRun: true })
+    }
+    this.sayCode(p, t, true)
+  }
+
+  /**
+   * Runs a stone's code from its start and stands what it builds beside it, paid for by `p` (nobody: for nothing).
+   * What is wrong, in the player's words, with everything left as it was; or null.
+   */
+  private build(t: Live, p: Here | null): string | null {
+    const run = `${t.id}#${this.ids++}`
+    const owner = p ?? NOBODY
+    const turn = this.runner.start(run, t.code, { ...this.viewOf(t), owner: { kind: 'player', id: owner.id, name: owner.name }, body: null, near: [] })
+    const stop = (why: string) => {
+      this.runner.end(run)
+      return why
+    }
+    if (turn.error) return stop(turn.error)
+    const asked = turn.asks.flatMap((a) => (a.do === 'build' ? a.pieces : [])) as PieceAsk[]
+    const pieces = piecesOf(asked)
+    if (typeof pieces === 'string') return stop(pieces)
+    const had = t.body ? worthOf(t.body.pieces) : {}
+    if (p && pieces.length) {
+      const bag = { ...p.bag }
+      addTo(bag, had)
+      const lack = lackOf(bag, worthOf(pieces))
+      if (lack) return stop(`材料不够，还差${bagText(lack)}`)
+      if ([...this.tablets.values()].filter((q) => q !== t && q.body && q.ownerId === p.id).length >= BODIES_EACH_MAX) return stop(`每人最多同时有 ${BODIES_EACH_MAX} 台机器`)
+    }
+    const spot = pieces.length ? this.spotFor(t, pieces) : null
+    if (pieces.length && !spot) return stop('附近没有足够的空地')
+    this.takeApart(t, p)
+    if (p) addTo(p.bag, worthOf(pieces), -1), this.ownNew(p)
+    t.body = spot && { ...spot, pieces, goal: null, isRandom: false, mode: 'rest', holding: null, energy: ENERGY_MAX, firedAt: 0, saidAt: 0, isMoved: false }
+    t.run = run
+    t.isOn = true
+    t.errors = 0
+    t.log = []
+    t.heard = []
+    t.ownerId = owner.id
+    t.owner = owner.name
+    for (const ask of turn.asks) if (ask.do !== 'build') this.ask(t, ask)
+    this.tabletNew(t)
+    return null
+  }
+
+  /** Where a machine fits near its stone: on the ground, clear of everything, as near and as level as can be. */
+  private spotFor(t: Live, pieces: Piece[]): Point | null {
+    let best: (Point & { far: number }) | null = null
+    const b = boundsOf(pieces)
+    for (let dx = -10; dx <= 10; dx++)
+      for (let dz = -10; dz <= 10; dz++) {
+        const x = t.x + dx
+        const z = t.z + dz
+        // (In front of the stone, on the screen, sooner than behind it.)
+        const far0 = Math.hypot(dx + (b.x0 + b.x1 - 1) / 2, dz + (b.z0 + b.z1 - 1) / 2) - (dx + dz) * 0.05
+        if (best && far0 >= best.far) continue
+        const y = standingY(this.grid, pieces, x, z, t.y + 3)
+        const far = far0 + Math.abs(y + b.y0 - t.y) * 1.5 + (y + b.y0 < WATER_Y ? 20 : 0)
+        if (best && far >= best.far) continue
+        if (y + b.y1 > HEIGHT || !isClear(this.grid, pieces, x, y, z)) continue
+        const box = [x + b.x0, y + b.y0, z + b.z0, x + b.x1, y + b.y1, z + b.z1] as const
+        if (this.bodyAt(...box, t.id) || this.standing().some((p) => p.x + PLAYER_R > box[0] && p.x - PLAYER_R < box[3] && p.z + PLAYER_R > box[2] && p.z - PLAYER_R < box[5] && p.y < box[4] && p.y + PLAYER_H > box[1])) continue
+        best = { x, y, z, far }
+      }
+    return best && { x: best.x, y: best.y, z: best.z }
+  }
+
+  /** The machine whose box meets this one. */
+  private bodyAt(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, but?: string) {
+    for (const t of this.tablets.values()) {
+      if (!t.body || t.id === but) continue
+      const b = boundsOf(t.body.pieces)
+      const { x, y, z } = t.body
+      if (x + b.x0 < x1 && x + b.x1 > x0 && y + b.y0 < y1 && y + b.y1 > y0 && z + b.z0 < z1 && z + b.z1 > z0) return t
+    }
+    return null
+  }
+
+  private seenPlayer = (p: Here): Seen => ({ kind: 'player', id: p.id, name: p.name, x: round(p.x), y: round(p.y), z: round(p.z) })
+  private seen(id: string | null): Seen | null {
+    if (!id) return null
+    const p = this.players.get(id)
+    if (p) return p.isDown ? null : this.seenPlayer(p)
+    const s = this.sheep.find((q) => q.id === id && !q.backAt)
+    if (s) return { kind: 'sheep', id: s.id, name: '羊', x: round(s.x), y: round(s.y), z: round(s.z) }
+    return null
+  }
+
+  private viewOf(t: Live): View {
+    const b = t.body
+    const parts = b ? partsOf(b.pieces) : {}
+    const near: Seen[] = []
+    if (b && parts.eye) {
+      const [x, y, z] = [b.x + 0.5, b.y, b.z + 0.5]
+      const isNear = (q: Point) => Math.hypot(q.x - x, q.y - y, q.z - z) <= EYE_REACH
+      for (const p of this.standing()) if (isNear(p)) near.push(this.seenPlayer(p))
+      for (const s of this.sheep) if (!s.backAt && isNear(s) && s.heldBy !== t.id) near.push(this.seen(s.id)!)
+      for (const o of this.tablets.values()) if (o !== t && o.body && isNear(o.body)) near.push({ kind: 'machine', id: o.id, name: `${o.owner}的机器`, x: round(o.body.x + 0.5), y: round(o.body.y), z: round(o.body.z + 0.5) })
+      near.splice(60)
+    }
+    const events = t.heard ?? []
+    t.heard = []
+    return {
+      time: round(this.time),
+      isNight: isNight(this.now()),
+      weather: this.weather.kind,
+      tablet: { x: t.x + 0.5, y: t.y, z: t.z + 0.5 },
+      owner: { kind: 'player', id: t.ownerId, name: t.owner },
+      body: b && { x: round(b.x + 0.5), y: round(b.y), z: round(b.z + 0.5), energy: Math.floor(b.energy), parts: parts as Record<string, number>, holding: this.seen(b.holding) },
+      near,
+      events,
+    }
+  }
+
+  private fail(t: Live, turn: Turn) {
+    t.error = turn.error ?? null
+    if (turn.isStuck || ++t.errors >= ERRORS_MAX || !t.run) {
+      if (t.run) this.runner.end(t.run)
+      t.run = null
+      t.isOn = false
+      if (!turn.isStuck) t.error += '（已停止）'
+      if (t.body) t.body.mode = t.body.mode === 'fly' ? 'rest' : t.body.mode, (t.body.goal = null)
+    }
+    this.tabletNew(t)
+  }
+
+  /** One turn of every stone's code. */
+  private runScripts() {
+    for (const t of [...this.tablets.values()]) {
+      if (!t.run || !this.tablets.has(t.id)) continue
+      const turn = this.runner.step(t.run, this.viewOf(t))
+      for (const ask of turn.asks) this.ask(t, ask)
+      if (turn.error) this.fail(t, turn)
+      else t.errors = 0
+    }
+  }
+
+  /** What a script asks for, done if its machine can. */
+  private ask(t: Live, a: Ask) {
+    const text = (v: unknown, max: number) => String(v ?? '').replace(/\s+/g, ' ').slice(0, max)
+    if (a.do === 'log') {
+      t.log.push(text(a.text, 200))
+      t.log.splice(0, t.log.length - LOG_MAX)
+      return
+    }
+    if (a.do === 'rule') {
+      if (!isFiniteAll(a.value)) return
+      if (a.name === 'gravity') t.gravity = Math.min(3, Math.max(0.1, a.value))
+      else if (a.name === 'speed') t.speed = Math.min(3, Math.max(0.3, a.value))
+      return this.tabletNew(t)
+    }
+    const b = t.body
+    if (!b) return
+    const parts = partsOf(b.pieces)
+    const spend = (e: number) => b.energy >= e && ((b.energy -= e), true)
+    const isPoint = (p: unknown): p is Point => !!p && typeof p === 'object' && isFiniteAll((p as Point).x, (p as Point).y, (p as Point).z)
+    const at = (part: string) => {
+      const q = b.pieces.find((q) => kindOf(q[3]) === part)!
+      return { x: b.x + q[0] + 0.5, y: b.y + q[1] + 0.5, z: b.z + q[2] + 0.5 }
+    }
+    if (a.do === 'stop') {
+      b.goal = null
+      b.isRandom = false
+      if (b.mode === 'walk') b.mode = 'rest'
+    } else if (a.do === 'walk') {
+      if (!parts.leg && !parts.wheel) return
+      if (a.to === 'random') {
+        if (b.mode !== 'walk' || !b.isRandom) b.goal = null
+        b.isRandom = true
+      } else {
+        const way = ({ north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] } as Record<string, number[]>)[String(a.to)]
+        if (way) b.goal = { x: b.x + 0.5 + way[0] * 6, y: b.y, z: b.z + 0.5 + way[1] * 6 }
+        else if (isPoint(a.to)) b.goal = { x: a.to.x, y: a.to.y, z: a.to.z }
+        else return
+        b.isRandom = false
+      }
+      b.mode = 'walk'
+    } else if (a.do === 'fly') {
+      if (!isPoint(a.to) || (parts.propeller ?? 0) * LIFT < b.pieces.length) return
+      b.goal = { x: a.to.x, y: a.to.y, z: a.to.z }
+      b.isRandom = false
+      b.mode = 'fly'
+    } else if (a.do === 'say') {
+      if (!parts.horn || this.time - b.saidAt < SAY_EVERY_S) return
+      b.saidAt = this.time
+      this.news.push({ t: 'say', id: t.id, text: text(a.text, SAY_MAX) })
+    } else if (a.do === 'fire') {
+      if (!parts.cannon || !isPoint(a.at) || this.time - b.firedAt < SHELL_EVERY_S || !spend(SHELL_ENERGY)) return
+      b.firedAt = this.time
+      const from = at('cannon')
+      const [dx, dy, dz] = [a.at.x - from.x, a.at.y + 0.4 - from.y, a.at.z - from.z]
+      const far = Math.hypot(dx, dz)
+      if (far > SHELL_REACH) return
+      const s = Math.max(0.6, far / 11)
+      const g = 12
+      this.shells.push({ x: from.x, y: from.y + 0.4, z: from.z, vx: dx / s, vy: dy / s + (g * s) / 2, vz: dz / s, at: this.time + s, from: t.id, by: t.ownerId })
+      this.news.push({ t: 'shell', from: [round(from.x), round(from.y + 0.4), round(from.z)], to: [round(a.at.x), round(a.at.y + 0.4), round(a.at.z)], s: round(s) })
+    } else if (a.do === 'grab') {
+      if (!parts.claw || b.holding || typeof a.id !== 'string') return
+      const what = this.seen(a.id)
+      const claw = at('claw')
+      if (!what || Math.hypot(what.x - claw.x, what.y + 0.4 - claw.y, what.z - claw.z) > CLAW_REACH) return
+      const held = this.players.get(a.id) ?? this.sheep.find((s) => s.id === a.id)!
+      if (held.heldBy || ('freeAt' in held && held.freeAt > this.time) || !spend(5)) return
+      held.heldBy = t.id
+      b.holding = a.id
+      if ('bag' in held) this.ownNew(held)
+    } else if (a.do === 'drop') this.letGo(b.holding)
+    else if (a.do === 'dig' || a.do === 'place') {
+      if (!parts.claw || !isPoint(a.at)) return
+      const [x, y, z] = [Math.floor(a.at.x), Math.floor(a.at.y), Math.floor(a.at.z)]
+      const claw = at('claw')
+      const owner = this.players.get(t.ownerId)
+      if (!owner || y < 1 || !isInside(x, y, z) || Math.hypot(x + 0.5 - claw.x, y + 0.5 - claw.y, z + 0.5 - claw.z) > CLAW_REACH + 1) return
+      const there = this.grid.get(x, y, z)
+      if (a.do === 'dig') {
+        const kind = kindOf(there)
+        if (!kind || kind === 'tablet' || !spend(hitsOf(kind) * 2)) return
+        this.setCell(x, y, z, 0)
+        addTo(owner.bag, givesOf(kind))
+      } else {
+        if (there || !isMaterial(a.kind) || lackOf(owner.bag, costOf(a.kind)) || this.isOccupied(x, y, z) || !spend(3)) return
+        this.setCell(x, y, z, cellOf(a.kind))
+        addTo(owner.bag, costOf(a.kind), -1)
+      }
+      this.ownNew(owner)
+    } else if (a.do === 'build') {
+      const more = piecesOf(a.pieces, b.pieces)
+      const owner = this.players.get(t.ownerId)
+      if (typeof more === 'string') return this.fail(t, { asks: [], error: more })
+      const cost = worthOf(more)
+      addTo(cost, worthOf(b.pieces), -1)
+      if (!owner || lackOf(owner.bag, cost) || !isClear(this.grid, more, b.x, b.y, b.z)) return
+      addTo(owner.bag, cost, -1)
+      this.ownNew(owner)
+      b.pieces = more
+      this.tabletNew(t)
+    }
+  }
+  private isOccupied(x: number, y: number, z: number) {
+    return !!this.bodyAt(x + 0.01, y + 0.01, z + 0.01, x + 0.99, y + 0.99, z + 0.99) || this.standing().some((q) => Math.abs(q.x - x - 0.5) < 0.5 + PLAYER_R && Math.abs(q.z - z - 0.5) < 0.5 + PLAYER_R && q.y < y + 1 && q.y + PLAYER_H > y)
+  }
+
+  /** Whatever holds this one lets it go. */
+  private letGo(id: string | null) {
+    if (!id) return
+    const held = this.players.get(id) ?? this.sheep.find((s) => s.id === id)
+    if (!held?.heldBy) return
+    const t = this.tablets.get(held.heldBy)
+    if (t?.body?.holding === id) t.body.holding = null
+    held.heldBy = null
+    if ('bag' in held) (held.fallFrom = held.y), (held.droppedBy = t ? { id: t.ownerId, name: t.owner } : null), this.ownNew(held), this.say(held.id, { t: 'back', x: held.x, y: held.y, z: held.z })
+  }
+
+  private moveBody(t: Live, dt: number) {
+    const b = t.body!
+    const parts = partsOf(b.pieces)
+    const most = ENERGY_MAX + (parts.battery ?? 0) * BATTERY_ENERGY
+    b.energy = Math.min(most, b.energy + (ENERGY_A_S + (isNight(this.now()) ? 0 : (parts.solar ?? 0) * SOLAR_ENERGY_A_S)) * dt)
+    const was = [b.x, b.y, b.z]
+    if (b.mode === 'fly' && ((parts.propeller ?? 0) * LIFT < b.pieces.length || b.energy < 1)) b.mode = 'rest'
+    if (b.mode === 'walk' && !parts.leg && !parts.wheel) b.mode = 'rest'
+    const isFree = (x: number, y: number, z: number) => {
+      const o = boundsOf(b.pieces)
+      return !this.bodyAt(x + o.x0, y + o.y0, z + o.z0, x + o.x1, y + o.y1, z + o.z1, t.id)
+    }
+    if (b.mode === 'fly' && b.goal) {
+      b.energy -= 2.5 * dt
+      const [dx, dz] = [b.goal.x - 0.5 - b.x, b.goal.z - 0.5 - b.z]
+      const far = Math.hypot(dx, dz)
+      // High over what lies between, then down.
+      const under = standingY(this.grid, b.pieces, b.x, b.z, HEIGHT)
+      const high = far > 1.5 ? Math.max(b.goal.y, under) + 3 : b.goal.y
+      const most = FLY_V * dt
+      const dy = Math.max(-most, Math.min(most, high - b.y))
+      const k = far > most ? most / far : 1
+      const tries = [
+        [dx * k, dy, dz * k],
+        [dx * k, 0, dz * k],
+        [0, dy, 0],
+        [0, most, 0],
+      ]
+      for (const [x, y, z] of tries)
+        if (b.y + y + boundsOf(b.pieces).y1 < HEIGHT + 6 && isClear(this.grid, b.pieces, b.x + x, b.y + y, b.z + z) && isFree(b.x + x, b.y + y, b.z + z)) {
+          b.x += x
+          b.y += y
+          b.z += z
+          break
+        }
+    } else if (b.mode === 'walk' && b.energy > 1) {
+      if (!b.goal && b.isRandom) {
+        const a = this.rnd() * Math.PI * 2
+        const far = 4 + this.rnd() * 8
+        b.goal = { x: b.x + 0.5 + Math.cos(a) * far, y: b.y, z: b.z + 0.5 + Math.sin(a) * far }
+      }
+      if (b.goal) {
+        b.energy -= 1.5 * dt
+        const [dx, dz] = [b.goal.x - 0.5 - b.x, b.goal.z - 0.5 - b.z]
+        const far = Math.hypot(dx, dz)
+        const go = (parts.leg ? LEG_V : WHEEL_V) * dt
+        const climb = parts.leg ? 2 : 1
+        const k = far > go ? go / far : 1
+        const isStep = ([x, z]: number[]) => {
+          if (!x && !z) return false
+          const y = standingY(this.grid, b.pieces, b.x + x, b.z + z, b.y + boundsOf(b.pieces).y0 + climb + 0.01)
+          if (y < b.y - 4 || !isClear(this.grid, b.pieces, b.x + x, y, b.z + z, !!parts.leg) || !isFree(b.x + x, y, b.z + z)) return false
+          b.x += x
+          b.y = y
+          b.z += z
+          return true
+        }
+        const isGone = far > 0.1 && [[dx * k, dz * k], [dx * k, 0], [0, dz * k]].some(isStep)
+        if (!isGone) {
+          b.goal = null
+          if (!b.isRandom) b.mode = 'rest'
+        } else if (parts.leg) this.fell(b)
+      }
+    }
+    if (b.mode !== 'fly') {
+      const floor = standingY(this.grid, b.pieces, b.x, b.z, b.y + boundsOf(b.pieces).y0 + 0.01)
+      if (floor < b.y - 0.001) b.y = Math.max(floor, b.y - FALL_V * dt)
+    }
+    if (b.x !== was[0] || b.y !== was[1] || b.z !== was[2]) {
+      b.isMoved = true
+      this.dirty.add(`tablet:${t.id}`)
+    }
+    const held = b.holding && (this.players.get(b.holding) ?? this.sheep.find((s) => s.id === b.holding))
+    if (held) {
+      const q = b.pieces.find((q) => kindOf(q[3]) === 'claw')!
+      Object.assign(held, { x: b.x + q[0] + 0.5, y: b.y + q[1] - 0.75, z: b.z + q[2] + 0.5, isMoved: true })
+      held.y = Math.max(held.y, this.grid.floorUnder(held.x, held.z, held.y + 1))
+    }
+  }
+  /** What grows where a machine walks is trodden down. */
+  private fell(b: Body) {
+    for (const [px, py, pz] of b.pieces)
+      for (const x of [Math.floor(b.x + px + 0.01), Math.floor(b.x + px + 0.99)])
+        for (const z of [Math.floor(b.z + pz + 0.01), Math.floor(b.z + pz + 0.99)]) {
+          const y = Math.floor(b.y + py + 0.01)
+          if (isPlant(kindOf(this.grid.get(x, y, z)))) this.setCell(x, y, z, 0)
+        }
+  }
+
+  private killSheep(s: Sheep) {
+    this.letGo(s.id)
+    s.backAt = this.time + 45
+    this.news.push({ t: 'sheep', id: s.id, isHere: false, x: s.x, y: s.y, z: s.z })
+  }
+  private moveSheep(s: Sheep, dt: number) {
+    if (s.backAt) {
+      if (this.time < s.backAt) return
+      const { pasture } = this.land
+      const x = pasture.x + this.rnd() * pasture.w
+      const z = pasture.z + this.rnd() * pasture.d
+      const y = this.grid.floorUnder(x, z, HEIGHT)
+      if (y < WATER_Y) return
+      Object.assign(s, { backAt: 0, x, y, z, goal: null })
+      this.news.push({ t: 'sheep', id: s.id, isHere: true, x: round(x), y: round(y), z: round(z) })
+      return
+    }
+    if (s.heldBy) return
+    const floor = this.grid.floorUnder(s.x, s.z, s.y + 0.6)
+    if (s.y > floor) {
+      s.y = Math.max(floor, s.y - FALL_V * dt)
+      s.isMoved = true
+    }
+    if ((s.restS -= dt) > 0) return
+    if (!s.goal) {
+      const a = this.rnd() * Math.PI * 2
+      const far = 1.5 + this.rnd() * 4
+      s.goal = { x: s.x + Math.sin(a) * far, z: s.z + Math.cos(a) * far }
+    }
+    const [dx, dz] = [s.goal.x - s.x, s.goal.z - s.z]
+    const far = Math.hypot(dx, dz)
+    const [x, z] = [s.x + (dx / far) * 0.9 * dt, s.z + (dz / far) * 0.9 * dt]
+    const y = this.grid.floorUnder(x, z, s.y + 1.01)
+    if (far < 0.15 || y < WATER_Y || s.y - y > 1.1 || this.grid.isBlocked(x - 0.3, y, z - 0.3, x + 0.3, y + 0.7, z + 0.3)) {
+      s.goal = null
+      s.restS = 1 + this.rnd() * 5
+      return
+    }
+    Object.assign(s, { x, y, z, facing: Math.atan2(dx, dz), isMoved: true })
+    this.dirty.add('sheep')
+  }
+
+  // ── Time and weather ──
+
+  setWeather(weather: Weather) {
+    if (weather.kind !== this.weather.kind) for (const t of this.tablets.values()) t.heard.push({ name: 'weather' })
+    this.weather = weather
+    this.news.push({ t: 'weather', weather })
+  }
+  /** Lightning, now and then in a storm, near someone. (It is seen and heard, and harms nothing.) */
+  private storm() {
+    if (this.weather.kind !== 'storm' || this.time < this.boltAt || !this.players.size) return
+    this.boltAt = this.time + BOLT_S[0] + this.rnd() * (BOLT_S[1] - BOLT_S[0])
+    const p = [...this.players.values()][Math.floor(this.rnd() * this.players.size)]
+    const [x, z] = [p.x, p.z].map((v) => Math.min(SIZE - 1, Math.max(1, v + (this.rnd() - 0.5) * 2 * BOLT_R)))
+    this.news.push({ t: 'bolt', x: round(x), y: round(this.grid.floorUnder(x, z, HEIGHT)), z: round(z) })
+  }
+
+  tick(dt: number) {
+    this.time += dt
+    const night = isNight(this.now())
+    if (night !== this.wasNight) {
+      this.wasNight = night
+      for (const t of this.tablets.values()) t.heard.push({ name: night ? 'night' : 'day' })
+    }
+    this.storm()
+    for (const p of this.standing()) {
+      p.life.s += dt
+      const speed = Math.max(1, ...[...this.tablets.values()].filter((t) => t.speed !== 1 && Math.hypot(t.x - p.x, t.z - p.z) < RULE_R + 2).map((t) => t.speed))
+      // (More than a run: what they stand on may carry them.)
+      p.budget = Math.min(BUDGET_MAX * p.pace, p.budget + (WALK_V * RUN_K * speed * p.pace * 1.1 + FLY_V) * dt)
+      if (p.bombs < BOMBS_MAX && this.time - p.bombAt > BOMB_S) {
+        p.bombs++
+        p.bombAt = this.time
+        this.ownNew(p)
+      }
+      this.live(p, dt)
+      if (p.reload) this.reloaded(p)
+    }
+    if (this.rules.hasZombies) this.horde.tick(dt, night)
+    if (this.rules.hasCars) this.traffic.tick(dt, night)
+    this.pickUp()
+    for (const s of this.sheep) this.moveSheep(s, dt)
+    for (const b of [...this.bombs]) {
+      const floor = this.grid.floorUnder(b.x, b.z, b.y + 0.01)
+      b.vy -= 16 * dt
+      b.y = Math.max(floor, b.y + b.vy * dt)
+      if (b.y === floor) b.vy = 0
+      if (this.time < b.at) continue
+      this.bombs.splice(this.bombs.indexOf(b), 1)
+      const by = b.by && this.players.get(b.by)
+      this.blast(b.x, b.y + 0.3, b.z, b.r, b.by, { what: b.what, by: by ? { id: by.id, name: by.name } : null })
+    }
+    for (const s of [...this.shells]) {
+      s.x += s.vx * dt
+      s.y += s.vy * dt
+      s.z += s.vz * dt
+      s.vy -= 12 * dt
+      if (this.time < s.at && !heightOf(this.grid.get(Math.floor(s.x), Math.floor(s.y), Math.floor(s.z)))) continue
+      this.shells.splice(this.shells.indexOf(s), 1)
+      this.blast(s.x, Math.max(s.y, 0.5), s.z, SHELL_BLAST_R, s.by === NOBODY.id ? null : s.by, { what: 'cannon', by: { id: s.by, name: this.tablets.get(s.from)?.owner ?? NOBODY.name } }, { force: 0.62, spares: s.from })
+    }
+    for (const t of this.tablets.values()) if (t.body) this.moveBody(t, dt)
+    if (this.time >= this.scriptAt) {
+      this.scriptAt = this.time + SCRIPT_EVERY_S - dt / 2
+      this.runScripts()
+    }
+    if (this.hits.size > 500) for (const [k, h] of this.hits) if (this.time - h.at > HITS_KEPT_S) this.hits.delete(k)
+  }
+
+  /** Everything to be said since the last time: to everyone, and to one alone. */
+  drain(): { all: Extract<FromWorld, { t: 'tick' }>; each: { to: string; msg: FromWorld }[] } {
+    for (const t of this.tablets.values()) if (t.isNew) (t.isNew = false), this.news.push({ t: 'tablet', tablet: this.tabletInfo(t) })
+    if (this.scarred.size) this.news.unshift({ t: 'scars', scars: [...this.scarred].map((c) => [c, toText(packScar(this.scars.get(c)!))]) })
+    this.scarred.clear()
+    if (this.changed.size) this.news.unshift({ t: 'cells', cells: [...this.changed] })
+    const moves: Moves = { players: [], sheep: [], bodies: [], zombies: [], cars: [] }
+    for (const p of this.players.values()) {
+      if (p.isMoved) moves.players.push([p.id, round(p.x), round(p.y), round(p.z), round(p.facing), p.isMoving ? 1 : 0, Math.ceil(p.health)])
+      if (p.isOwnNew) this.toEach.push({ to: p.id, msg: { t: 'own', ...this.ownOf(p) } })
+      p.isMoved = p.isOwnNew = false
+    }
+    for (const s of this.sheep) if (s.isMoved && !s.backAt) (s.isMoved = false), moves.sheep.push([s.id, round(s.x), round(s.y), round(s.z), round(s.facing)])
+    for (const t of this.tablets.values()) if (t.body?.isMoved) (t.body.isMoved = false), moves.bodies.push([t.id, round(t.body.x), round(t.body.y), round(t.body.z)])
+    for (const z of this.horde.all.values()) if (z.isMoved) (z.isMoved = false), moves.zombies.push([z.id, round(z.x), round(z.y), round(z.z), round(z.facing)])
+    for (const { id, x, y, z, facing, tilt, v } of this.traffic.all.values()) moves.cars.push([id, round(x), round(y), round(z), round(facing), round(tilt), round(v)])
+    const all = { t: 'tick' as const, time: round(this.time), news: this.news, ...moves }
+    // (Packed now, with all that was changed until now: what changes after is told after.)
+    for (const { to, chunks } of this.looks)
+      if (this.players.has(to)) this.say(to, { t: 'land', chunks: chunks.flatMap((c) => { const packed = this.packedOf(c); const scar = this.scars.get(c); return packed ? [[c, toText(packed), ...(scar ? [toText(packScar(scar))] : [])] as [number, string, string?]] : [] }) })
+    this.looks = []
+    const each = this.toEach
+    this.news = []
+    this.changed.clear()
+    this.toEach = []
+    return { all, each }
+  }
+}

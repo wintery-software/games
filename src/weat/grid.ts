@@ -1,0 +1,297 @@
+// The land of one area, cell by cell: SIZE × SIZE across and HEIGHT up, each cell a cube one metre wide. x and z go
+// across (east and south), y up. A cell's number is what is in it (kinds.ts). It is held in squares of CHUNK cells,
+// each made (land.ts) as something first looks at it: no one ever needs all of it at once.
+
+import { CAR_L, CAR_W, highOver, type ParkedCar, sizeOf } from './cars'
+import { GROWTHS, headingOf, heightOf, isCube, isPlaneCell, lookOf, sinkOf, toneOf } from './kinds'
+import { PARKED, planeOf, PLANES, spansOver, type PlaneKind } from './planes'
+import { isOver, meets, type Solid, type Solids } from './solids'
+
+/** The area every player comes into first, by its name in /api/weat/<area>. */
+export const FIRST_AREA = 'city'
+export const SIZE = 1024
+export const HEIGHT = 64
+/** Where the water stands: whatever is dug lower fills with it. */
+export const WATER_Y = 6.55
+/** The area is kept and drawn in squares of this many cells. (A power of two, as SIZE is.) */
+export const CHUNK = 16
+export const CHUNKS = SIZE / CHUNK
+/** From here on, past the land's east edge, lie the rooms behind its doors (rooms.ts); between them and it there is nothing. */
+export const ROOMS_X = SIZE + 128
+/** The cells in one square. */
+export const CHUNK_CELLS = CHUNK * CHUNK * HEIGHT
+
+export const indexOf = (x: number, y: number, z: number) => (x * SIZE + z) * HEIGHT + y
+/** Where an index is: [x, y, z]. */
+export const placeOf = (i: number): [x: number, y: number, z: number] => [Math.floor(i / (SIZE * HEIGHT)), i % HEIGHT, Math.floor(i / HEIGHT) % SIZE]
+export const isInside = (x: number, y: number, z: number) => x >= 0 && x < SIZE && z >= 0 && z < SIZE && y >= 0 && y < HEIGHT
+/** Whether something may be at (x, z): on the land, or among the rooms. */
+export const isSomewhere = (x: number, z: number) => x >= 0 && (x < SIZE || x >= ROOMS_X) && z >= 0 && z < SIZE
+export const chunkOf = (x: number, z: number) => (x >> 4) * CHUNKS + (z >> 4)
+/** The corner of a square. */
+export const cornerOf = (c: number): [x: number, z: number] => [Math.floor(c / CHUNKS) * CHUNK, (c % CHUNKS) * CHUNK]
+/** A cell's place in its own square's. */
+export const inChunk = (x: number, y: number, z: number) => ((x & 15) * CHUNK + (z & 15)) * HEIGHT + y
+
+/** A cell a ray has met, the side of it that it came in by, and how far along. */
+export type Hit = { x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number }
+
+const CAR = GROWTHS.car.id
+const CAR_BODY = GROWTHS.carBody.id
+const isCarCell = (cell: number) => (cell & 63) === CAR || (cell & 63) === CAR_BODY
+const CAR_FAR = Math.hypot(CAR_L, CAR_W) / 2
+/** Of what is asked whether something is in it, a place at least so often is looked at (m): each way of a player's own. */
+const LOOK_EVERY = 0.51
+const NO_SOLIDS: readonly Solid[] = []
+/** How far under the top of a plane one's feet may be and still be on it (m): its top is round, and its wings slope. */
+const SOFT = 0.04
+const PLANES_AT = PARKED.map(({ kind, x, z }) => ({ x: Math.floor(x), z: Math.floor(z), far: Math.hypot(PLANES[kind].l, PLANES[kind].span) / 2 }))
+/** Whether what is in a cell is in the way as it is drawn, not as its cell is: cars and planes. */
+const isShaped = (cell: number) => isCarCell(cell) || isPlaneCell(cell)
+type ParkedPlane = { kind: PlaneKind; x: number; y: number; z: number; sin: number; cos: number }
+/** From where to where something of a plane is over a place. */
+const spansAt = (p: ParkedPlane, x: number, z: number) => spansOver(p.kind, (x - p.x) * p.sin + (z - p.z) * p.cos, (x - p.x) * p.cos - (z - p.z) * p.sin)
+
+export class Grid {
+  /** The cars parked in a square, by its cells. A car is in the way as it stands and is drawn, not as the cells it is held in; so is a plane. */
+  private cars = new WeakMap<Uint16Array, ParkedCar[]>()
+  private chunks: (Uint16Array | null)[] = Array(CHUNKS * CHUNKS).fill(null)
+
+  /** `make`: a square's cells as they are now; null while they are not known yet (nothing is in it, and no one gets in). `solids`: what stands on them besides. */
+  constructor(private make: (c: number) => Uint16Array | null = () => new Uint16Array(CHUNK_CELLS), private solids: Solids | null = null) {}
+
+  /** A square's own cells, made if they are not yet: inChunk says which is which. */
+  chunk(c: number) {
+    return (this.chunks[c] ??= this.make(c))
+  }
+  /** Whether a square has been made and not let go. */
+  has(c: number) {
+    return !!this.chunks[c]
+  }
+  /** Whether what is at (x, z) is known yet. */
+  isKnown(x: number, z: number) {
+    return isSomewhere(Math.floor(x), Math.floor(z)) && !!this.chunk(chunkOf(x, z))
+  }
+  /** Lets go of the squares `isDone` says it may (they are made again as they are next looked at). */
+  free(isDone: (c: number) => boolean) {
+    this.chunks.forEach((cells, c) => {
+      if (cells && isDone(c)) this.chunks[c] = null
+    })
+  }
+  /** How many squares are held. */
+  get held() {
+    return this.chunks.reduce((n, c) => n + (c ? 1 : 0), 0)
+  }
+
+  /** What is in a cell; outside the area, nothing. */
+  get(x: number, y: number, z: number) {
+    if (!isSomewhere(x, z) || y < 0 || y >= HEIGHT) return 0
+    const cells = this.chunk(chunkOf(x, z))
+    return cells ? cells[inChunk(x, y, z)] : 0
+  }
+  set(x: number, y: number, z: number, cell: number) {
+    if (!isInside(x, y, z)) return
+    const cells = this.chunk(chunkOf(x, z))
+    if (!cells) return
+    const at = inChunk(x, y, z)
+    if (isCarCell(cells[at]) || isCarCell(cell)) this.cars.delete(cells)
+    cells[at] = cell
+  }
+
+  private carsOf(c: number) {
+    const cells = this.chunk(c)
+    if (!cells) return []
+    let cars = this.cars.get(cells)
+    if (cars) return cars
+    this.cars.set(cells, (cars = []))
+    const [x, z] = cornerOf(c)
+    for (let i = 0; i < CHUNK_CELLS; i++) {
+      if ((cells[i] & 63) !== CAR) continue
+      const column = Math.floor(i / HEIGHT)
+      const turn = headingOf(cells[i])
+      cars.push({ x: x + (column >> 4) + 0.5, y: (i % HEIGHT) - sinkOf(cells[i], (down) => cells[i - down]), z: z + (column & 15) + 0.5, sin: Math.sin(turn), cos: Math.cos(turn), size: sizeOf(lookOf(cells[i])) })
+    }
+    return cars
+  }
+  /** The parked cars that reach into the box from (x0, z0) to (x1, z1), or nearly. */
+  carsNear(x0: number, z0: number, x1 = x0, z1 = z0): ParkedCar[] {
+    const near: ParkedCar[] = []
+    for (let i = Math.max(0, Math.floor((x0 - CAR_FAR) / CHUNK)); i <= Math.min(CHUNKS - 1, Math.floor((x1 + CAR_FAR) / CHUNK)); i++)
+      for (let k = Math.max(0, Math.floor((z0 - CAR_FAR) / CHUNK)); k <= Math.min(CHUNKS - 1, Math.floor((z1 + CAR_FAR) / CHUNK)); k++)
+        for (const car of this.carsOf(i * CHUNKS + k)) if (car.x > x0 - CAR_FAR && car.x < x1 + CAR_FAR && car.z > z0 - CAR_FAR && car.z < z1 + CAR_FAR) near.push(car)
+    return near
+  }
+
+  /** What stands on the land over the cell of (x, z), of all that its own cell is still under. */
+  private solidsAt(x: number, z: number) {
+    const all = this.solids?.at(x, z)
+    return all?.length ? all.filter((s) => toneOf(this.get(...s.under))) : NO_SOLIDS
+  }
+  /** How high what stands on the land reaches in the box from (x0, z0) to (x1, z1), of what ends at or under `from`: 0, nothing does. (However thin, one stands on it.) */
+  solidUnder(x0: number, z0: number, x1: number, z1: number, from: number) {
+    let floor = 0
+    for (let x = Math.floor(x0); x <= Math.floor(x1); x++) for (let z = Math.floor(z0); z <= Math.floor(z1); z++) for (const s of this.solidsAt(x, z)) if (s.top <= from + 1e-6 && s.top > floor && meets(s, x0, z0, x1, z1)) floor = s.top
+    return floor
+  }
+  /** The planes that reach into the box from (x0, z0) to (x1, z1), or nearly. */
+  planesNear(x0: number, z0: number, x1 = x0, z1 = z0): ParkedPlane[] {
+    const near: ParkedPlane[] = []
+    for (const { x, z, far } of PLANES_AT) {
+      if (x + 0.5 < x0 - far || x + 0.5 > x1 + far || z + 0.5 < z0 - far || z + 0.5 > z1 + far) continue
+      const cells = this.chunk(chunkOf(x, z))
+      const column = inChunk(x, 0, z)
+      for (let y = 0; cells && y < HEIGHT; y++) {
+        const cell = cells[column + y]
+        if ((cell & 63) !== GROWTHS.plane.id) continue
+        const turn = headingOf(cell)
+        near.push({ kind: planeOf(cell).kind, x: x + 0.5, y: y - sinkOf(cell, (down) => cells[column + y - down]), z: z + 0.5, sin: Math.sin(turn), cos: Math.cos(turn) })
+        break
+      }
+    }
+    return near
+  }
+
+  /** How high the highest thing in the column of (x, z) at or under `from` reaches, to stand on: 0 at the lowest. */
+  floorUnder(x: number, z: number, from: number) {
+    const cx = Math.floor(x)
+    const cz = Math.floor(z)
+    if (!isSomewhere(cx, cz)) return 0
+    const cells = this.chunk(chunkOf(cx, cz))
+    if (!cells) return 0
+    const column = inChunk(cx, 0, cz)
+    let floor = 0
+    for (let y = Math.min(HEIGHT - 1, Math.floor(from + 1e-6)); y >= 0 && !floor; y--) {
+      const h = isShaped(cells[column + y]) ? 0 : heightOf(cells[column + y])
+      if (h && y + h <= from + 1e-6) floor = y + h
+    }
+    for (const car of this.carsNear(x, z)) {
+      const h = highOver(car, x, z)
+      for (const top of [car.y + h, car.y + Math.min(h, car.size.hood)]) if (h && top <= from + 1e-6) floor = Math.max(floor, top)
+    }
+    for (const s of this.solidsAt(cx, cz)) if (s.top <= from + 1e-6 && isOver(s, x, z)) floor = Math.max(floor, s.top)
+    for (const p of this.planesNear(x, z)) for (const [, to] of spansAt(p, x, z)) if (p.y + to <= from + 1e-6) floor = Math.max(floor, p.y + to)
+    return floor
+  }
+
+  /** Whether anything solid is in the box from (x0, y0, z0) to (x1, y1, z1). The area's edge is a wall. */
+  isBlocked(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number) {
+    const e = 1e-4
+    if (x0 < 0 || z0 < 0 || (x1 > SIZE && x0 < ROOMS_X) || z1 > SIZE || y0 < 0) return true
+    for (let x = Math.floor(x0 + e); x <= Math.floor(x1 - e); x++)
+      for (let z = Math.floor(z0 + e); z <= Math.floor(z1 - e); z++) {
+        const cells = this.chunk(chunkOf(x, z))
+        if (!cells) return true
+        const column = inChunk(x, 0, z)
+        for (let y = Math.floor(y0 + e); y <= Math.min(HEIGHT - 1, Math.floor(y1 - e)); y++) {
+          const h = isShaped(cells[column + y]) ? 0 : heightOf(cells[column + y])
+          if (h && y0 + e < y + h) return true
+        }
+        for (const s of this.solidsAt(x, z)) if (y0 + e < s.top && y1 - e > s.y && meets(s, x0 + e, z0 + e, x1 - e, z1 - e)) return true
+      }
+    // (0: it is not over that place. Whoever stands lower than its wheels, beside its kerb, is not in it.)
+    const isUnder = (h: number, y: number) => h > 0 && y0 + e < y + h
+    const isAnyAt = (isIn: (x: number, z: number) => boolean) => {
+      const [n, m] = [Math.ceil((x1 - x0) / LOOK_EVERY), Math.ceil((z1 - z0) / LOOK_EVERY)]
+      for (let i = 0; i <= n; i++) for (let k = 0; k <= m; k++) if (isIn(x0 + e + ((x1 - x0 - 2 * e) * i) / (n || 1), z0 + e + ((z1 - z0 - 2 * e) * k) / (m || 1))) return true
+      return false
+    }
+    for (const car of this.carsNear(x0, z0, x1, z1)) if (y1 - e > car.y && y0 + e < car.y + car.size.h && isAnyAt((x, z) => isUnder(highOver(car, x, z), car.y))) return true
+    for (const p of this.planesNear(x0, z0, x1, z1)) if (isAnyAt((x, z) => spansAt(p, x, z).some(([from, to]) => y1 - e > p.y + from && y0 + SOFT < p.y + to))) return true
+    return false
+  }
+
+  /** Whether a face of a cube there is hidden by a cube against it. */
+  isHidden(x: number, y: number, z: number) {
+    return isCube(this.get(x, y, z))
+  }
+
+  /**
+   * The first cell a ray meets within `reach`, and the side it came in by. `tall`: for an empty cell, the height of the
+   * thing under it that stands up into it (a tree), if any. `isMeant`: whether a cell met is the one looked for; if not,
+   * the ray goes on through it.
+   */
+  hit(ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, reach: number, tall?: (x: number, y: number, z: number) => number | undefined, isMeant: (h: Hit) => boolean = () => true): Hit | null {
+    const o = [ox, oy, oz]
+    const d = [dx, dy, dz]
+    const at = o.map(Math.floor)
+    const step = d.map((v) => (v > 0 ? 1 : -1))
+    const gap = d.map((v) => (v ? Math.abs(1 / v) : Infinity))
+    const next = o.map((v, i) => (d[i] ? (d[i] > 0 ? at[i] + 1 - v : v - at[i]) * gap[i] : Infinity))
+    let side = 1
+    let t = 0
+    while (t < reach) {
+      const cell = this.get(at[0], at[1], at[2])
+      if (cell) {
+        // (A slab fills half its cell: a ray over it goes on, unless it comes down on it.)
+        const h = heightOf(cell) || 0.6
+        const inY = oy + dy * t
+        const outY = oy + dy * Math.min(...next)
+        if (Math.min(inY, outY) <= at[1] + h) {
+          const n = [0, 0, 0]
+          n[side] = -step[side]
+          if (inY > at[1] + h) n.fill(0), (n[1] = 1)
+          const met = { x: at[0], y: at[1], z: at[2], nx: n[0], ny: n[1], nz: n[2], far: t }
+          if (isMeant(met)) return met
+        }
+      } else {
+        const y = tall?.(at[0], at[1], at[2])
+        const met = y !== undefined && { x: at[0], y, z: at[2], nx: 0, ny: 1, nz: 0, far: t }
+        if (met && isMeant(met)) return met
+      }
+      side = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : next[1] < next[2] ? 1 : 2
+      t = next[side]
+      at[side] += step[side]
+      next[side] += gap[side]
+      if (at[1] < 0) return null
+    }
+    return null
+  }
+}
+
+// ── As it is kept and sent ──
+//
+// A square, packed: its columns one after another (z, then x), each the number of its runs from the ground up, and for
+// each run how many cells and what is in them (two bytes); 0 runs: the same as the column before it. What is over the
+// last run is air.
+
+const EMPTY_COLUMN = 255
+
+export function packChunk(cells: Uint16Array): Uint8Array<ArrayBuffer> {
+  const out: number[] = []
+  let last = ''
+  for (let column = 0; column < CHUNK_CELLS; column += HEIGHT) {
+    const runs: number[] = []
+    let top = HEIGHT
+    while (top > 0 && !cells[column + top - 1]) top--
+    for (let y = 0; y < top; ) {
+      const cell = cells[column + y]
+      let n = 1
+      while (y + n < top && cells[column + y + n] === cell) n++
+      runs.push(n, cell & 255, cell >> 8)
+      y += n
+    }
+    const key = runs.join()
+    if (column && key === last) out.push(0)
+    else out.push(runs.length / 3 || EMPTY_COLUMN, ...runs)
+    last = key
+  }
+  return Uint8Array.from(out)
+}
+export function unpackChunk(b: Uint8Array): Uint16Array {
+  const cells = new Uint16Array(CHUNK_CELLS)
+  let i = 0
+  for (let column = 0; column < CHUNK_CELLS; column += HEIGHT) {
+    const n = b[i++]
+    if (n === 0) cells.copyWithin(column, column - HEIGHT, column)
+    else if (n !== EMPTY_COLUMN)
+      for (let r = 0, y = column; r < n; r++, i += 3) {
+        cells.fill(b[i + 1] | (b[i + 2] << 8), y, y + b[i])
+        y += b[i]
+      }
+  }
+  return cells
+}
+
+/** Bytes as text, and back. */
+export const toText = (b: Uint8Array) => btoa(Array.from(b, (v) => String.fromCharCode(v)).join(''))
+export const fromText = (text: string) => Uint8Array.from(atob(text), (c) => c.charCodeAt(0))
