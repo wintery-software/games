@@ -10,6 +10,8 @@ import * as T from 'three'
 
 import { carParts, isCarPart } from './carModel'
 import type { Worn } from './clothes'
+import type { Bathing } from './bathing'
+import { BathModel, headOf } from './bathModel'
 import { buildChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
 import { Effects } from './effects'
 import { groundOf } from './fine'
@@ -205,7 +207,7 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[]; things: Map<string, { mesh: T.Mesh; box: T.Box3; /** What of it hangs on a wall, seen only with that. */ hung?: { mesh: T.Mesh; side: Side } }> } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; things: Map<string, { mesh: T.Mesh; box: T.Box3; /** What of it hangs on a wall, seen only with that. */ hung?: { mesh: T.Mesh; side: Side } }> } | null = null
   /** Those that would be, were the camera turned. */
   private round: number[] = []
   private frames = 0
@@ -242,6 +244,8 @@ export class Stage {
   /** How fast what is in the picture goes, times as fast as it does; and how much of the colour is gone, 0 to 1. */
   pace = 1
   drain = 0
+  /** Which of the room's baths someone is in. */
+  bath: { id: string; bathing: Bathing } | null = null
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -451,11 +455,11 @@ export class Stage {
   /** A room to be looked into; null: the land again, which is kept as it was drawn. */
   setRoom(room: { plan: RoomPlan; slot: number } | null) {
     if (this.room) this.scene.remove(this.room.group), this.room.group.traverse((o) => o instanceof T.Mesh && o.geometry.dispose()), this.room.mirrors.forEach((m) => m.end())
-    this.room = null
+    this.room = this.bath = null
     this.sky.group.visible = this.water.visible = !room
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
     if (!room) return
-    const { inside, walls, lamps, mirrors: hung, things: parts } = buildRoom(room.plan, room.slot)
+    const { inside, walls, lamps, mirrors: hung, baths: places, things: parts } = buildRoom(room.plan, room.slot)
     const group = new T.Group()
     const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
     // (A wall not seen, being before what it is round, would leave its shadow behind.)
@@ -482,9 +486,10 @@ export class Stage {
       return [id, { mesh, box, hung: { mesh: part, side: hung.side } }] as const
     }))
     const mirrors = hung.map((m) => new Mirror(m, this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), 'vColor.a', 'vColor.rgb')))
-    group.add(this.mesh(all), ...mirrors.map((m) => m.group), ...outer.map((w) => w.mesh), ...[...things.values()].map((t) => t.mesh))
+    const baths = places.map((p) => new BathModel(p, (g) => this.mesh(g)))
+    group.add(this.mesh(all), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh), ...[...things.values()].map((t) => t.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, lamps, mirrors, things }
+    this.room = { light: room.plan.light, group, walls: outer, lamps, mirrors, baths, things }
   }
   /** The thing in the room, with something to do with it, at a point of the page; or, by a finger, that is not so fine, the nearest no farther off than `slackPx`. */
   thingAt(px: number, py: number, slackPx = 0): string | null {
@@ -512,6 +517,14 @@ export class Stage {
     if (!box) return null
     const { x, y, z } = box.getCenter(new T.Vector3())
     return { ...this.toPage(x, y, z), top: this.toPage(x, box.max.y, z).y }
+  }
+  /** Where one stands in a bath, under its shower, and the way they face then; null: there is no such bath. */
+  inBath(id: string) {
+    const bath = this.room?.baths.find((m) => m.place.id === id)
+    if (!bath) return null
+    const { x, z } = headOf(bath.place)
+    const at = bath.group.localToWorld(new T.Vector3(x - 0.12, 0, z))
+    return { x: at.x, z: at.z, facing: bath.place.turn + Math.PI / 2 }
   }
   /** The one thing in the room that is outlined. */
   outlineThing(id: string | null) {
@@ -890,6 +903,7 @@ export class Stage {
     const figure = this.room ? null : this.figure
     this.veil.uniforms.veilLeft.value = TUNED.veil
     this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, figure ? this.groundAt(figure.x, figure.z) : 0)
+    for (const m of this.room?.baths ?? []) m.turn(dt, m.place.id === this.bath?.id ? this.bath.bathing : null, this.effects)
     if (this.room) this.lightRoom(this.room)
     else this.light(day, sun.height)
     this.lightCars(this.room ? 1 : day)
@@ -941,7 +955,7 @@ export class Stage {
   private mirrored(room: NonNullable<Stage['room']>, dt: number) {
     const view = { eye: this.camera.position, right: this.right, up: this.up, toCamera: this.toCamera, w: this.camera.right, h: this.camera.top, unit: this.unit }
     for (const m of room.mirrors) {
-      if (!m.turn(dt, view, this.figure)) continue
+      if (!m.turn(dt, view, this.figure, this.bath?.bathing.steam)) continue
       this.openTo(room, m.toCamera)
       m.draw(this.gl, this.scene)
       // (The shadows are the same for all who look.)
