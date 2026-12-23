@@ -3,10 +3,10 @@ import { Coins01Icon, MinusSignIcon, PlusSignIcon } from '@hugeicons/core-free-i
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
-import { ACCENT } from '@/components/accent'
+import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent } from '@/components/kit'
-import { CHOSEN, Facts, GearName, Picture } from '@/components/WeatPack'
+import { Facts, GearName, Picture } from '@/components/WeatPack'
 import { QUALITY_TEXT } from '@/components/weatQuality'
 import type { PanelProps } from '@/components/WeatRoom'
 import { gearIn, newStack, roomFor, type GearKind } from '@/weat/gear'

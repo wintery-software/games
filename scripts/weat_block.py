@@ -59,6 +59,7 @@ def tones_of(cell):
         'board': ('#6d5151', 'ribs'), 'boardYellow': ('#d6a552', 'ribs'), 'trimYellow': ('#dcb161', 'smooth'),
         'wallPearl': ('#e4e2dc', 'smooth'), 'wallStone': ('#a39c92', 'smooth'), 'signRed': ('#cf2a3c', 'smooth'), 'signBlue': ('#2563a6', 'smooth'), 'coldKerb': ('#c9c6bd', 'smooth'), 'brickPink': ('#b9806a', 'bond'),
         'underFloor': ('#b3967a', 'flags'), 'underPaver': ('#9c5752', 'flags'), 'underWall': ('#b4b3ac', 'smooth'), 'underOrange': ('#dc9440', 'smooth'), 'underMaroon': ('#86404a', 'smooth'),
+        'brickFawn': ('#bfa283', 'bond'), 'brickOrange': ('#c07a58', 'bond'), 'terracotta': ('#c47a55', 'smooth'), 'gold': ('#dba63f', 'smooth'), 'goldDark': ('#7d5a24', 'smooth'), 'plum': ('#6b2f52', 'smooth'),
     })
 
 # ── The buildings ──
@@ -66,7 +67,8 @@ def tones_of(cell):
 def run(w, bays, wall, attic=None, base=None, low=2, infill=False, trim='frame', awning=False, foot=None, high=1):
     """
     A stretch of wall `w` wide: its openings from left to right (weat_fine.CODES), what it is of, over its base.
-    `foot`: what its lowest `high` storeys are instead, each part of it with a width of its own.
+    `foot`: what its lowest `high` storeys are instead, each part of it with a width of its own: how wide, its code (one for
+    each storey of the base, or one for all), and what it is of, in the base and over it, where that is not the stretch's own.
     """
     return dict(foot=foot, high=high if foot else 0, w=w, bays=bays, wall=wall, attic=attic, base=base, low=low, infill=infill, trim=trim, awning=awning)
 
@@ -76,9 +78,10 @@ def strip(a, b, runs, deep=5.5):
     bays, foot, at = [], [], 0.0
     for r in runs:
         d = at
-        for w, c in r['foot'] or ():
-            foot.append((d, dict(r, bay=c, awning=r['awning'] and c not in 'Gd-', base=(c, (r['base'] or (0, r['wall']))[1]))))
-            d += r['w'] * k * w / sum(w for w, _ in r['foot'])
+        for w, c, *of in r['foot'] or ():
+            tone, over = [*of, None, None][:2]
+            foot.append((d, dict(r, bay=c[-1], awning=r['awning'] and c not in 'Gd-', wall=over or r['wall'], base=(c, tone or (r['base'] or (0, r['wall']))[1]))))
+            d += r['w'] * k * w / sum(p[0] for p in r['foot'])
         if not r['foot']: foot.append((at, None))
         n = len(r['bays'])
         base = r['base'] and r['base'][0]
@@ -90,6 +93,52 @@ def strip(a, b, runs, deep=5.5):
     return dict(a=a, b=b, bays=bays, foot=foot, deep=deep)
 
 RED, BROWN, LIGHT, GREY = 'brickRed', 'brickBrown', 'brickLight', 'brickGrey'
+FAWN, ORANGE, BLACK = 'brickFawn', 'brickOrange', 'charcoal'
+
+# The front of the first building, from left to right: where its people come in is the wide glass in its middle.
+FRONT_A, FRONT_B = (516.5, 501.7), (577, 501.5)
+FRONT_LIGHTS = [(1.0, '-'), *[(w, c, *of) for _ in range(4) for w, c, *of in ((1.95, 'g', BLACK, BLACK), (1.95, '-'))][:-1], (1.0, '-')]
+FRONT_DOOR = [(1.2, '-'), (1.9, 'g', BLACK), (1.1, '-'), (1.4, 'g', BLACK), (2.6, 'Dg', BLACK), (1.4, 'g', BLACK), (1.4, '-'), (2.3, 'g', BLACK), (2.4, '-')]
+FRONT_SHOPS = [(3.75, c, ORANGE, 'dark') for c in ('rlw', 'rlw', 'Dlw', 'rlw')]
+
+def front():
+    """What stands out from it: the roof over the way in with the building's name on it, the small ones beside it, the number and the lamps."""
+    from weat_costco import boxes, letters, on_wall, words
+    a, b = FRONT_A, FRONT_B
+    DOOR, LIGHTS = 18.97, 0.02
+    at = lambda d, out=0.0: (a[0] + (b[0] - a[0]) * d / math.dist(a, b), a[1] + (b[1] - a[1]) * d / math.dist(a, b) + out)
+    after = []
+    def roof(d0, d1, y, out, thick, rods):
+        x, z = at((d0 + d1) / 2, out / 2)
+        after.append(boxes((x, z, y, d1 - d0, out, thick, 'frame'), at=at((d0 + d1) / 2, 1), hangs=True))
+        # The rods it hangs by, from its edge up to the wall.
+        def hang(fine, cells, model, high, tools):
+            from weat_town import column_under
+            under = column_under(cells, high, model['base'])
+            up = 0.9 * out
+            for d in rods:
+                fine.slope(box(0, 0, 0.07, 1), lambda u, v, d=d: (at(d + u)[0], model['base'] + y + thick + up * v, at(d)[1] + 0.05 + (out - 0.15) * (1 - v)), 'frame', under, out=(0, 1, 1), grid=4)
+        after.append(hang)
+    for i in range(4): roof(LIGHTS + 0.8 + 3.9 * i, LIGHTS + 3.15 + 3.9 * i, 3.35, 1.1, 0.14, (LIGHTS + 0.95 + 3.9 * i, LIGHTS + 2.95 + 3.9 * i))
+    roof(DOOR + 1.0, DOOR + 3.2, 3.35, 1.1, 0.14, (DOOR + 1.15, DOOR + 3.0))
+    roof(DOOR + 10.8, DOOR + 13.5, 3.35, 1.1, 0.14, (DOOR + 11, DOOR + 13.25))
+    roof(DOOR + 3.7, DOOR + 10.1, 3.75, 1.6, 0.26, (DOOR + 3.95, DOOR + 9.8))
+    # The glass of the way in, in small lights as a workshop's door has them.
+    bars = lambda x0, x1, n, y0, y1, *ys: [*[box(x0 + (x1 - x0) * i / n - 0.035, y0, x0 + (x1 - x0) * i / n + 0.035, y1) for i in range(1, n)], *[box(x0, y - 0.035, x1, y + 0.035) for y in ys]]
+    bars = unary_union([*bars(0.05, 1.35, 2, 0.3, 2.65, 1.03, 2.2), *bars(4.05, 5.35, 2, 0.3, 2.65, 1.03, 2.2), *bars(0.05, 5.35, 6, 4.05, 6.6, 4.5, 6.0)])
+    after.append(on_wall(a, b, DOOR + 6.9, 0, bars, 5.4, 'frame', -0.05))
+    # Its name in brass, standing on that roof, and its number on the brick.
+    for out, tone in ((0.98, 'goldDark'), (1.12, 'gold')):
+        shape, long = letters('ORLO', 1.45, 0.24)
+        after.append(on_wall(a, b, DOOR + 5.9, 4.01, affinity.scale(shape, 0.7, 1, origin=(0, 0)), long * 0.7, tone, out))
+    after += [on_wall(a, b, DOOR + 3.65, 1.75, box(0, 0, 0.9, 0.6), 0.9, 'frame', 0.05), words(a, b, DOOR + 3.65, 1.93, '1200', 0.24, 'white', 0.22)]
+    # The lamps on the brick, racks for bicycles, and the flag by the crossing that says where to rent.
+    for d in (LIGHTS + 0.45, LIGHTS + 7.8, LIGHTS + 15.3, DOOR + 0.6, DOOR + 10.45, DOOR + 14.4):
+        x, z = at(d, 0.1)
+        after.append(boxes((x, z, 2.5, 0.2, 0.2, 0.5, 'frame'), at=at(d, 1), hangs=True))
+    for x in (551.6, 552.6, 553.6): after.append(boxes((x, 507.2, 0, 0.07, 0.07, 0.85, 'metal'), (x, 508, 0, 0.07, 0.07, 0.85, 'metal'), (x, 507.6, 0.8, 0.07, 0.87, 0.07, 'metal')))
+    after.append(boxes((521.4, 508.6, 0, 0.5, 0.5, 0.1, 'frame'), (521.4, 508.6, 0.1, 0.06, 0.06, 3.5, 'frame'), (521.76, 508.6, 0.9, 0.66, 0.06, 2.6, 'plum')))
+    return after
 
 def orlo():
     outline = [(469.7, 501.9), (469.4, 491.6), (469.4, 490.1), (468.7, 468.9), (498.6, 450.0), (517.0, 481.1), (516.7, 493.3), (516.5, 498.2), (516.5, 501.7), (577.0, 501.5), (577.0, 401.0), (543.3, 401.1), (522.5, 413.5), (532.7, 430.6), (548.5, 421.2), (556.7, 421.3), (557.1, 482.1), (528.1, 482.0), (528.1, 476.6), (533.9, 471.5), (506.0, 423.3), (451.5, 455.6), (451.5, 460.8), (449.6, 460.8), (449.6, 502.0)]
@@ -107,16 +156,16 @@ def orlo():
         strip((543.3, 401.1), (522.5, 413.5), [run(12.6, 'www', LIGHT, attic='dark', base=('lll', LIGHT)), run(10.9, 'www', LIGHT, base=('lll', LIGHT))]),
         strip((522.5, 413.5), (506, 423.3), [run(16, 'llll', 'charcoal')]),
         strip((506, 423.3), (451.5, 455.6), [run(15.7, 'wwww', RED, base=('llll', RED)), run(2, '-', 'dark'), run(3.8, '-n', 'dark'), run(3.6, 'b', 'dark'), run(15.8, 'wwww', BROWN, base=('llll', RED)), run(3.6, 'b', 'dark'), run(15.9, 'wwww', BROWN, attic='dark', base=('wwww', RED)), run(4.4, 'gg', 'dark', base=('rr', RED))]),
-        strip((577, 501.5), (577, 401), [run(5.6, 'bn', 'dark', base=('rr', RED), awning=True), run(19.2, 'wwwww', 'rust', base=('rrrrr', RED), infill=True, awning=True), run(7.9, 'bw', 'dark', base=('--', 'dark'), foot=[(7.9, 'G')]),
+        strip((577, 501.5), (577, 401), [run(5.6, 'bn', 'dark', base=('rr', ORANGE), awning=True), run(19.2, 'wwwww', 'terracotta', base=('rrrrr', ORANGE), infill=True, awning=True), run(7.9, 'bw', 'dark', base=('--', 'dark'), foot=[(7.9, 'G')]),
             run(18.7, 'wwwww', GREY, attic='dark', base=('wwwww', GREY), awning=True, foot=[(0.9, '-'), (6.4, 'l'), (1, '-'), (2.6, 'l'), (1, '-'), (6.2, 'l'), (0.6, '-')]), run(5.8, '-n', 'rose'),
             run(20.2, 'wwwww', GREY, base=('wwwww', GREY), awning=True, foot=[(1.2, '-'), (6.4, 'l'), (1.2, '-'), (2.3, 'l'), (7.8, 'G'), (1.3, '-')]), run(3, 'b', 'dark', foot=[(3, 'l')]),
             run(12, 'www', GREY, base=('www', GREY), foot=[(1.4, '-'), (5.7, 'd'), (1.2, '-'), (2.7, 'w'), (1, '-')], high=2), run(6.5, 'gb', 'dark', base=('Dr', LIGHT))]),
-        strip((449.6, 501.8), (577, 501.5), [run(20.2, 'bwwww', RED, base=('rrrrr', RED), awning=True), run(7.4, 'l', RED), run(31, 'rrrrrrrr', RED, awning=True), run(8.3, 'gg', 'dark', base=('gg', 'dark')), run(15.7, 'wwww', BROWN, base=('rrDr', BROWN), awning=True), run(3, 'b', 'dark'), run(15.7, 'wwww', BROWN, attic='dark', base=('rrrr', BROWN), awning=True), run(1.6, '-', 'dark'), run(5.4, 'n-', 'rust'), run(3.7, 'w', 'dark'), run(15, 'wwwb', 'rust', base=('rrDr', RED), awning=True)]),
+        strip((449.6, 501.8), (577, 501.5), [run(20.2, 'bwwww', RED, base=('rrrrr', RED), awning=True), run(7.4, 'l', RED), run(31, 'rrrrrrrr', RED, awning=True), run(8.3, 'gg', 'dark', base=('gg', 'dark')), run(15.7, 'wwww', FAWN, foot=FRONT_LIGHTS, high=4), run(3, 'b', 'dark'), run(15.7, 'wwww', FAWN, attic='wallTaupe', foot=FRONT_DOOR, high=2), run(1.6, 'n', 'wallTaupe'), run(5.4, 'n-', 'terracotta'), run(3.7, 'w', 'dark'), run(15, 'wwwb', 'terracotta', infill=True, awning=True, foot=FRONT_SHOPS, high=3)]),
         strip((449.6, 455.6), (449.6, 502), [run(6, 'gb', 'dark', base=('rr', RED)), run(19.2, 'wwwww', BROWN, base=('lllll', RED)), run(5.4, 'b', 'dark'), run(3.7, '-', BROWN), run(2.4, 'n', 'dark'), run(8.4, 'ww', RED, base=('ll', RED))]),
         strip((469.4, 501.9), (468.7, 468.9), [run(9, 'bw', RED), run(3.6, 'b', 'dark'), run(19.2, 'wDwww', 'rust')], 2),
         strip((468.7, 468.9), (498.6, 450), [run(1.6, '-', 'dark'), run(14, 'wwww', 'rust', attic='dark'), run(2, 'n', 'dark'), run(17.8, 'wwwww', 'rust')], 2),
         strip((498.6, 450), (517, 481.1), [run(2.6, 'w', 'dark'), run(11, 'www', 'rust', attic='dark'), run(4.3, 'w', 'dark'), run(14.5, 'wDww', 'rust'), run(3.8, 'b', 'dark')], 2),
-        strip((516.8, 481.1), (516.5, 501.7), [run(20.6, 'wwwwb', BROWN)], 2),
+        strip((516.8, 481.1), (516.5, 501.7), [run(20.6, 'wwwwb', FAWN)], 2),
         strip((533.9, 471.5), (506, 423.3), [run(5, 'w', 'dark'), run(15.7, 'wwww', 'rust', attic='dark'), run(2.6, 'w', 'dark'), run(19, 'wwDww', 'rust'), run(5.7, 'b', 'dark'), run(10.9, 'www', RED)], 2),
         strip((528.1, 482), (557.1, 482.1), [run(3.9, 'w', 'dark'), run(25.1, 'wwwDwww', 'stucco')], 2),
         strip((557.1, 482.1), (556.7, 421.3), [run(14.6, 'wwww', 'stucco', attic='dark'), run(2, '-', 'dark'), run(15.7, 'wwDw', 'stucco'), run(5.5, 'b', 'dark'), run(15.7, 'wwww', 'stucco', attic='dark'), run(4, 'w', 'dark')], 2),
@@ -149,7 +198,7 @@ def orlo():
         ([(552.4, 495.2), (557.8, 495.2), (557.8, 501.6), (552.4, 501.6)], 26),
         ([(568, 443.7), (572.4, 443.7), (572.4, 450), (568, 450)], 26),
         ([(572.4, 443.7), (577.6, 443.7), (577.6, 450), (572.4, 450)], 3)]
-    return dict(base=12, storeys=[0, 3, 7, 10, 13, 17, 20, 23], roof=23, masses=masses, strips=strips, roofs=roofs, style=run(1, 'w', 'dark') | dict(bay='w'), outline=Polygon(podium), garage=dict(
+    return dict(base=12, storeys=[0, 3, 7, 10, 13, 17, 20, 23], roof=23, masses=masses, strips=strips, roofs=roofs, style=run(1, 'w', 'dark') | dict(bay='w'), outline=Polygon(podium), after=front(), garage=dict(
         room=Polygon([(452, 489), (452, 462), (506, 428), (524, 416.5), (545, 404), (561, 404), (574, 424), (574, 477), (559, 477), (559, 489)]), floors=[0, 3],
         rows=[(495.5, 430.9, 561, 441.3, 0), (479, 449, 561, 459.4, 0), (452, 466.7, 553, 477.1, 0), (452, 484.4, 531, 489.4, 0), (516.8, 418, 545, 423.6, 0), (568.4, 433, 574, 443.8, 1), (568.4, 450.6, 574, 467.6, 1)],
         ramp=((576, 472.7), (563, 472.7), 7.4, 0, 3), signs=[((577.1, 472.7), 2.98), ((577.1, 429.3), 2.98)]))
@@ -307,6 +356,7 @@ def ground():
     layers += [('lawn', Polygon([(540, 395.6), (556, 387.6), (567.6, 383), (570.4, 383.4), (574.6, 390.6), (564, 394.8), (553, 395.4)]))]
     layers += [('bed', LineString([(515, 404.8), (559, 380.6)]).buffer(0.7, cap_style='flat')), ('bed', LineString([(455, 439.6), (478, 426.6)]).buffer(0.7, cap_style='flat'))]
     layers += [('plaza', unary_union([box(577.2, 474, 586.6, 505), box(560, 502, 586, 505.4)])), ('plaza', box(577, 404, 581, 470).intersection(R))]
+    layers += [('plaza', box(538.4, 501, 546.6, 511))] + [('mulch', box(x - 0.8, 505, x + 0.8, 506.6)) for x in (529.4, 536.4, 548.6, 557.2, 565.8, 574.4)]
     layers += [('bed', box(577.6, a, 580.4, b)) for a, b in ((429.6, 437), (439.4, 447), (450.4, 458), (460.4, 468.6), (417, 424.6))]
     layers += [('bed', box(583.6, a, 586.4, b)) for a, b in ((434, 440), (447, 453), (456, 462), (478, 484), (492, 498))]
     layers += [('bay', unary_union(DRIVES))]
@@ -394,7 +444,7 @@ def rows():
     """Trees in rows: from where to where, how far apart, how tall, how wide, and of what kind."""
     return [
         ((557, 381.6), (516, 404.2), 7.4, 7, 2.2, 1), ((510, 413.8), (490, 425.4), 7.6, 6, 2, 1), ((484, 430), (458, 445.4), 7.6, 6, 2, 1), ((477, 427.2), (456, 439), 7.6, 7, 2.2, 1),
-        ((446, 460), (446, 486), 8, 6.5, 2, 1), ((447, 509.4), (475, 509.4), 7, 5.5, 1.7, 1), ((509, 509.3), (520, 509.3), 9, 5.5, 1.7, 1), ((530, 505.8), (574, 505.8), 7.6, 5, 1.6, 1),
+        ((446, 460), (446, 486), 8, 6.5, 2, 1), ((447, 509.4), (475, 509.4), 7, 5.5, 1.7, 1), ((509, 509.3), (520, 509.3), 9, 5.5, 1.7, 1), ((529.4, 505.8), (536.4, 505.8), 7, 5, 1.6, 1), ((548.6, 505.8), (574.4, 505.8), 8.6, 5, 1.6, 1),
         ((579, 419), (579, 467), 5.2, 5.5, 1.6, 1), ((585, 436), (585, 498), 7.4, 6, 1.9, 1), ((580.6, 477), (580.6, 500), 5.6, 5, 1.6, 1),
         ((596.7, 452), (596.7, 572), 9.4, 6, 1.9, 1), ((612, 443), (688, 443), 9.6, 6, 1.9, 1), ((694.6, 450), (694.6, 584), 8.8, 6, 2, 1), ((614, 594), (688, 595.2), 9.6, 5.5, 1.7, 1),
         ((444, 521.9), (506, 521.9), 8.2, 0, 0, 1), ((462, 526.8), (510, 526.8), 7.4, 5.5, 1.8, 1), ((520, 527), (578, 527), 7.8, 5.5, 1.8, 1), ((579.4, 531), (579.4, 569), 7.6, 5.5, 1.8, 1), ((462, 569.6), (572, 569.6), 7.8, 6, 2, 1), ((443.4, 528), (443.4, 568), 8, 5.5, 1.8, 1),
@@ -573,6 +623,7 @@ def make(fine, cells, lines, meta, level, tools, town):
         g, t = fine.raise_model(cells, level, m, tools)
         whole.append(g)
         tops.update(t)
+        m['high'] = t
     built = np.zeros_like(mine)
     for x, z in tops: built[x, z] = True
     free = mine & ~built
@@ -635,6 +686,8 @@ def make(fine, cells, lines, meta, level, tools, town):
     for m in models:
         cars += garage(fine, cells, m, rng, tools)
         for (x, z), y in m['garage']['signs']: sign(fine, 'PARKING', x, z, m['base'] + y, m)
+    for m in models:
+        for f in m.get('after', ()): f(fine, cells, m, m['high'], tools)
     street_things(fine, lambda x, z: float(level[math.floor(x), math.floor(z)]))
     # What the land begins with stands on the new ground.
     for t in meta['tablets']:

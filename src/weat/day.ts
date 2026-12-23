@@ -1,6 +1,8 @@
 // The world's people: their health, and how far they and its stones reach. The page and the server go by the same.
 
 export const HEALTH_MAX = 100
+/** Up again after a fall, nothing hurts one for so long (s), or until they attack. */
+export const PROOF_S = 5
 /** How near a player comes to a code stone to open it. (How far their hands reach: reach.ts.) */
 export const OPEN_REACH = 8
 /** How far a bomb is thrown, at most; and the height of its way there over the straight line, for each unit of it. */

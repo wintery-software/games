@@ -80,7 +80,9 @@ export function gearIn({ kind, q = 0 }: Pick<Stack, 'kind' | 'q'>): Gear {
 const BLADES: readonly GearKind[] = ['knife', 'kitchenKnife', 'machete', 'katana']
 export const isBlade = (kind: GearKind | null) => !!kind && BLADES.includes(kind)
 /** With nothing in hand, or no weapon. */
-export const FISTS: Weapon = weapon('拳头', 7, 1.1, 80, 0.5, Infinity, 0, 0.35, 1)
+export const FISTS: Weapon = weapon('拳头', 7, 1.1, 80, 0.35, Infinity, 0, 0.35, 1)
+/** Whoever holds this strikes with their fists: it is no weapon, and no gun. */
+export const isFists = (kind: GearKind | null) => !kind || !['weapon', 'gun'].includes(gearOf(kind).is)
 
 /** How many of it go in one place. */
 export const stackOf = (kind: GearKind) => {
@@ -160,7 +162,7 @@ export function takeOne(pack: Pack, at: number) {
 
 export const kgOf = (pack: Pack) => pack.reduce((kg, s) => kg + (s ? gearOf(s.kind).kg * s.n : 0), 0)
 /** Up to so much (kg) is carried with ease; with so much, one goes at the least of one's pace. */
-const LIGHT_KG = 10
+export const LIGHT_KG = 10
 export const HEAVY_KG = 30
 const HEAVY_PACE = 0.7
 /** `more`: so much more goes with ease (kg), for what one wears. */
@@ -189,6 +191,8 @@ export const swingCost = (w: Weapon) => 0.1 + w.kg * 0.3
 
 /** Tired out, one is so many times as slow to swing again. */
 export const TIRED_TIMES = 1.35
+/** And strikes with so much of a weapon's force. */
+export const TIRED_K = 0.55
 
 /** The weapon in a place of the pack; anything else there is in the way of no one's fists. */
 export const weaponAt = (pack: Pack, at: number): Weapon => {
