@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Weat's sounds, cut from free recordings (all CC0) into public/sounds/weat: the short ones in one file,
-// sounds.mp3, with where each lies in it (s) in src/weat/sounds.json; and the loops, a file each.
+// sounds.mp3, and the birds in another, bird-calls.mp3, with where each lies in it (s) in src/weat/sounds.json; and the
+// loops, a file each.
 //
 //   node scripts/weat-sounds.mjs <folder>
 //
@@ -12,6 +13,7 @@
 //   water/     "40 CC0 water / splash / slime SFX", https://opengameart.org/content/40-cc0-water-splash-slime-sfx
 //   mud/       "25 CC0 mud SFX", https://opengameart.org/content/25-cc0-mud-sfx
 //   fuse/      "Simple Fuse Sound", https://opengameart.org/content/simple-fuse-sound
+//   inat/      iNaturalist's, by number (only those given to the public, CC0): https://static.inaturalist.org/sounds/<number>.<wav, m4a, mp3 or mpga>
 //   bsb/       BigSoundBank's, by number: https://bigsoundbank.com/UPLOAD/mp3/<number>.mp3
 // Each is softened above 5 kHz, starts on its sound, fades out, and is as loud as the others.
 
@@ -74,10 +76,25 @@ const CLIPS = {
 /** The bomb's fuse: the one short recording, end over start, for as long as it burns. */
 const FUSE = { of: 'fuse/fuse_0', s: 2.2, overS: 0.14 }
 
+/** The birds, each heard only between two pitches (Hz), its own: what else was about where it was recorded is left out. */
+const BIRDS = {
+  // American crow, rock pigeon, Eurasian collared-dove, mourning dove.
+  'bird-crow': { band: [500, 5000], of: many('inat', '1029593@4.45-7', '1373620@4.4-6.5') },
+  'bird-pigeon': { band: [180, 1100], of: many('inat', '988543@0.85-4.5', '436410@11.45-16.7') },
+  'bird-collared-dove': { band: [350, 900], of: many('inat', '88197@2.75-6.05', '159841@49.2-51.85', '306643@1.35-3.95') },
+  'bird-mourning-dove': { band: [350, 1100], of: many('inat', '743820@1.7-5.6', '6924@0.75-4.35') },
+  // House finch, white-crowned sparrow, California scrub-jay; and a chaffinch in a wood at dawn.
+  'bird-finch': { band: [1500, 5000], of: many('inat', '653017@18.3-21.45', '1918145@7-9.9') },
+  'bird-sparrow': { band: [1700, 5000], of: many('inat', '784325@0.42-2.2', '838759@1.6-3.6', '838759@4.9-6.9') },
+  'bird-jay': { band: [900, 4500], of: many('inat', '420103@15.65-17.8') },
+  'bird-chaffinch': { band: [1500, 5000], of: many('bsb', '1906@99.8-102.8', '1906@108.6-111.6') },
+  // Great horned owl, western screech-owl.
+  'bird-horned-owl': { band: [180, 700], of: many('inat', '788277@1.1-3.95', '305906@1.1-3.55') },
+  'bird-screech-owl': { band: [450, 1300], of: many('inat', '1814408@1.45-3.4') },
+}
+
 /** Each goes round: `s` of it from `at`, its end laid over its start. */
 const LOOPS = {
-  birds: { of: 'bsb/1906', at: 92, s: 40, soft: 5000 },
-  crickets: { of: 'bsb/1880', at: 100, s: 30, soft: 3600 },
   wind: { of: 'bsb/0908', at: 5.5, s: 28, soft: 1600 },
   water: { of: 'sfx2/sfx100v2_loop_water_02', at: 0, s: 7.4, soft: 4000 },
   wheels: { of: 'sfx2/sfx100v2_loop_machine_01', at: 0, s: 6.2, soft: 3000 },
@@ -94,12 +111,12 @@ function ffmpeg(args, input) {
 }
 function fileOf(of) {
   const [pack, name] = of.split('/')
-  const seen = readdirSync(join(from, pack), { recursive: true }).filter((f) => new RegExp(`(^|/)${name}\\.(ogg|mp3|wav)$`).test(f))
+  const seen = readdirSync(join(from, pack), { recursive: true }).filter((f) => new RegExp(`(^|/)${name}\\.(ogg|mp3|wav|m4a|mpga)$`).test(f))
   if (!seen.length) throw new Error(`no ${of}`)
   return join(from, pack, seen[0])
 }
-function read(of, { at, s, rate = 1, soft = 5000 }) {
-  const out = ffmpeg([...(at === undefined ? [] : ['-ss', String(at), '-t', String(s)]), '-i', fileOf(of), '-af', `aresample=${RATE},asetrate=${Math.round(RATE * rate)},aresample=${RATE},highpass=f=50,lowpass=f=${soft},lowpass=f=${soft}`, '-ac', '1', '-f', 'f32le', '-'])
+function read(of, { at, s, rate = 1, low = 50, soft = 5000 }) {
+  const out = ffmpeg([...(at === undefined ? [] : ['-ss', String(at), '-t', String(s)]), '-i', fileOf(of), '-af', `aresample=${RATE},asetrate=${Math.round(RATE * rate)},aresample=${RATE},highpass=f=${low}${low > 50 ? `,highpass=f=${low}` : ''},lowpass=f=${soft},lowpass=f=${soft}`, '-ac', '1', '-f', 'f32le', '-'])
   return new Float32Array(out.buffer.slice(out.byteOffset, out.byteOffset + (out.length & ~3)))
 }
 const rms = (a, i = 0, j = a.length) => {
@@ -116,17 +133,18 @@ function scale(a, k) {
 /** Steps that swell slowly (grass, snow) start nearer their loudest, and end sooner: the foot is heard as it falls. */
 const isSwelling = (name) => name === 'step-plant' || name === 'step-snow'
 const STEP_S = 0.36
-function clip(spec, isShort) {
+function clip(spec, isShort, band) {
   const [, of, part, rate] = spec.match(/^([^@*]+)(?:@([\d.-]+))?(?:\*([\d.]+))?$/)
   const [at, to] = part?.split('-').map(Number) ?? []
-  const a = read(of, { at, s: to - at, rate: rate ? Number(rate) : 1 })
+  const a = read(of, { at, s: to - at, rate: rate ? Number(rate) : 1, low: band?.[0], soft: band?.[1] })
   const w = Math.round(RATE * 0.01)
   const parts = Array.from({ length: Math.floor(a.length / w) }, (_, i) => rms(a, i * w, (i + 1) * w))
   const top = Math.max(...parts)
   const first = Math.max(0, parts.findIndex((v) => v > top * (isShort ? 0.4 : 0.12)) * w - Math.round(RATE * 0.004))
   const last = Math.min(a.length, isShort ? first + STEP_S * RATE : Infinity, (parts.findLastIndex((v) => v > top * 0.03) + 2) * w)
   const cut = a.slice(first, last)
-  const [rise, fade] = [RATE * (isShort ? 0.012 : 0.004), Math.min(RATE * (isShort ? 0.16 : 0.06), cut.length / 2)]
+  // (A bird comes in and goes out softly, and the air it was recorded in with it.)
+  const [rise, fade] = [RATE * (isShort ? 0.012 : band ? 0.05 : 0.004), Math.min(RATE * (isShort ? 0.16 : band ? 0.3 : 0.06), cut.length / 2)]
   for (let i = 0; i < cut.length; i++) cut[i] *= Math.min(1, i / rise, (cut.length - 1 - i) / fade)
   let loud = 0
   for (let i = 0; i < cut.length; i += w) loud = Math.max(loud, rms(cut, i, Math.min(cut.length, i + w * 5)))
@@ -154,19 +172,26 @@ const all = Object.entries(CLIPS).map(([name, specs]) => [name, specs.map((c) =>
   for (let i = 0; i < a.length; i++) a[i] *= Math.min(1, i / (RATE * 0.05), (a.length - 1 - i) / (RATE * 0.05))
   all.push(['fuse', [scale(a, LOUD / rms(a))]])
 }
-const where = {}
-const laid = []
-let at = GAP_S
-for (const [name, clips] of all)
-  where[name] = clips.map((c) => {
-    laid.push([at, c])
-    const is = [+at.toFixed(3), +(c.length / RATE).toFixed(3)]
-    at += c.length / RATE + GAP_S
-    return is
-  })
-const sheet = new Float32Array(Math.ceil(at * RATE))
-for (const [s, c] of laid) sheet.set(c, Math.round(+s.toFixed(3) * RATE))
-save(sheet, 'sounds.mp3', '80k')
+/** Lays them one after another in a file; where each lies in it. */
+function lay(all, file, bits) {
+  const where = {}
+  const laid = []
+  let at = GAP_S
+  for (const [name, clips] of all)
+    where[name] = clips.map((c) => {
+      laid.push([at, c])
+      const is = [+at.toFixed(3), +(c.length / RATE).toFixed(3)]
+      at += c.length / RATE + GAP_S
+      return is
+    })
+  const sheet = new Float32Array(Math.ceil(at * RATE))
+  for (const [s, c] of laid) sheet.set(c, Math.round(+s.toFixed(3) * RATE))
+  save(sheet, file, bits)
+  console.log(`${file}: ${laid.length} clips, ${at.toFixed(1)} s`)
+  return where
+}
+const clips = lay(all, 'sounds.mp3', '80k')
+const birds = lay(Object.entries(BIRDS).map(([name, b]) => [name, b.of.map((c) => clip(c, false, b.band))]), 'bird-calls.mp3', '64k')
 
 const loops = {}
 for (const [name, l] of Object.entries(LOOPS)) {
@@ -184,5 +209,4 @@ for (const [name, l] of Object.entries(LOOPS)) {
   save(scale(out, LOOP_LOUD / rms(out)), `${name}.mp3`, '56k')
   loops[name] = [LOOP_SPARE_S, +(LOOP_SPARE_S + n / RATE).toFixed(3)]
 }
-writeFileSync(JSON_OUT, `${JSON.stringify({ clips: where, loops }, null, 1).replace(/\[\s+([\d.]+),\s+([\d.]+)\s+\]/g, '[$1, $2]')}\n`)
-console.log(`${laid.length} clips, ${at.toFixed(1)} s`)
+writeFileSync(JSON_OUT, `${JSON.stringify({ clips, birds, loops }, null, 1).replace(/\[\s+([\d.]+),\s+([\d.]+)\s+\]/g, '[$1, $2]')}\n`)

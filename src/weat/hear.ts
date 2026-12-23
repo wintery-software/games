@@ -1,6 +1,6 @@
 // What of the world is heard at this page, and when: a foot as it falls, by what is under it; what is dug and put, by
-// what it is of; the machines and the sheep near; and what is round the player, birds by day, crickets by night, now and then. It
-// says what is to be heard and how far off; sound.ts plays it.
+// what it is of; the machines and the sheep near; and what is round the player: a bird now and then, an owl by
+// night, and gusts of wind. It says what is to be heard and how far off; sound.ts plays it.
 
 import { HEIGHT, WATER_Y, type Grid } from './grid'
 import { isGrass, kindOf, type Kind } from './kinds'
@@ -10,10 +10,14 @@ import { isWetAt } from './walk'
 /** What a thing sounds made of; and what a foot can fall on besides. */
 export type Stuff = 'plant' | 'earth' | 'sand' | 'stone' | 'wood' | 'metal' | 'glass'
 export type Ground = Stuff | 'snow' | 'water'
-export type Sound = `${'step' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start'
+/** The birds about Santa Clara, by day and by night. (The chaffinch is a European bird, kept as the first one the world had.) */
+export const DAY_BIRDS = ['crow', 'pigeon', 'collared-dove', 'mourning-dove', 'finch', 'sparrow', 'jay', 'chaffinch'] as const
+export const NIGHT_BIRDS = ['horned-owl', 'screech-owl'] as const
+export type Bird = (typeof DAY_BIRDS)[number] | (typeof NIGHT_BIRDS)[number]
+export type Sound = `${'step' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `bird-${Bird}`
 /** What goes on all the time, each from 0 (not heard) to 1. */
-export type Around = { rain: number; birds: number; crickets: number; wind: number; water: number; wheels: number; propeller: number }
-export const SILENT: Around = { rain: 0, birds: 0, crickets: 0, wind: 0, water: 0, wheels: 0, propeller: 0 }
+export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number }
+export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0 }
 
 type Place = { x: number; y: number; z: number }
 type Walking = Place & { stride: number }
@@ -36,10 +40,15 @@ const WIND_V = 9
 const AROUND_EVERY_S = 0.25
 /** A sheep bleats after so long, somewhere between (s). */
 const BLEAT_S = [14, 50] as const
-/** Birds, crickets and wind come now and then, each in its own time: heard for so long (one bird's call or so), then quiet for so long, somewhere between (s). Only the rain goes on as long as it falls. */
-const PASSING = ['birds', 'crickets', 'wind'] as const
-const HEARD_S = [10, 14] as const
+/** What is round the player comes only now and then: a bird calls once, or the wind blows for so long, and then it is quiet for so long, somewhere between (s). Only the rain goes on as long as it falls. */
+const WIND_S = [10, 14] as const
 const QUIET_S = [60, 150] as const
+const OWL_QUIET_S = [180, 420] as const
+/** A bird is so far off, somewhere between (units). */
+const BIRD_FAR = [5, 22] as const
+/** Day birds call in at least so much of the day's light, owls in at most so much; at dusk and dawn, neither. */
+const DAY_MIN = 0.5
+const NIGHT_MAX = 0.1
 /** A machine's leg comes down each time this much of its way is gone (as stage.ts moves them). */
 const LEG_PACE = Math.PI / 3.2
 
@@ -83,7 +92,9 @@ export class Ears {
   private bleats = new WeakMap<object, number>()
   private lookS = 0
   /** (Quiet at first, so that not all are heard on coming in.) */
-  private passing = PASSING.map(() => ({ isHeard: false, leftS: between(QUIET_S) * Math.random() }))
+  private wind = { isHeard: false, leftS: between(QUIET_S) * Math.random() }
+  private birdS = between(QUIET_S) * Math.random()
+  private lastBird: Bird | null = null
 
   constructor(
     /** One is heard, from there; `k`: how hard, 0 to 1. */
@@ -118,21 +129,29 @@ export class Ears {
       this.bleats.set(s, left > 0 ? left : between(BLEAT_S))
       if (left <= 0) this.sound('sheep', s.x, s.y, s.z)
     }
-    for (const p of this.passing) if ((p.leftS -= dt) <= 0) (p.isHeard = !p.isHeard), (p.leftS = between(p.isHeard ? HEARD_S : QUIET_S))
+    if ((this.wind.leftS -= dt) <= 0) (this.wind.isHeard = !this.wind.isHeard), (this.wind.leftS = between(this.wind.isHeard ? WIND_S : QUIET_S))
+    if ((this.birdS -= dt) <= 0) this.bird(me, air)
     if ((this.lookS -= dt) > 0) return
     this.lookS = AROUND_EVERY_S
     const near = (part: 'wheel' | 'propeller') => Math.max(0, ...machines.filter((m) => (m.goingS > 0 || part === 'propeller') && m.pieces.some((p) => kindOf(p[3]) === part)).map((m) => (1 - Math.hypot(m.x - me.x, m.y - me.y, m.z - me.z) / MACHINE_FAR) * (m.goingS > 0 ? 1 : 0.6)))
-    const wet = Math.max(air.rain, air.storm, air.snow)
-    const calm = Math.max(0, 1 - wet * 1.6)
-    const [birds, crickets, wind] = this.passing.map((p) => (p.isHeard ? 1 : 0))
     this.around({
       rain: air.rain,
-      birds: birds * air.day * calm * (1 - air.white * 0.6),
-      crickets: crickets * (1 - air.day) * calm * (1 - air.white),
-      wind: wind * (Math.min(1, air.windV / WIND_V) * 0.8 + air.storm * 0.2),
+      wind: this.wind.isHeard ? Math.min(1, air.windV / WIND_V) * 0.8 + air.storm * 0.2 : 0,
       water: waterNear(grid, me),
       wheels: near('wheel'),
       propeller: near('propeller'),
     })
+  }
+
+  /** One bird calls, of those about at this hour, but not the one heard last; in the wet, none. */
+  private bird(me: Place, air: Air) {
+    const isNight = air.day <= NIGHT_MAX
+    this.birdS = between(isNight ? OWL_QUIET_S : QUIET_S)
+    const calm = (1 - Math.max(air.rain, air.storm, air.snow) * 1.6) * (1 - air.white * 0.6)
+    if (calm <= 0 || (!isNight && air.day < DAY_MIN)) return
+    const about = (isNight ? NIGHT_BIRDS : DAY_BIRDS).filter((b) => b !== this.lastBird)
+    this.lastBird = about[Math.floor(Math.random() * about.length)]
+    const [far, way] = [between(BIRD_FAR), Math.random() * Math.PI * 2]
+    this.sound(`bird-${this.lastBird}`, me.x + Math.cos(way) * far, me.y, me.z + Math.sin(way) * far, calm)
   }
 }

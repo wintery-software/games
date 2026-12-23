@@ -8,7 +8,7 @@ import { HEALTH_MAX, THROW_REACH } from '@/weat/day'
 import { World, type Kept } from '@/weat/game'
 import { MIDDLE, toLatLon, toWorld } from '@/weat/geo'
 import { chunkOf, fromText, Grid, HEIGHT, packChunk, SIZE, toText, unpackChunk, WATER_Y } from '@/weat/grid'
-import { Ears, groundAt, stuffOf, waterNear, type Around } from '@/weat/hear'
+import { DAY_BIRDS, Ears, groundAt, NIGHT_BIRDS, stuffOf, waterNear, type Around } from '@/weat/hear'
 import { HOTBAR_DEFAULT, HOTBAR_SLOTS, itemName, keyOf, placeItem, readHotbar, type Item } from '@/weat/hotbar'
 import { cellOf, countOf, GRASS, kindOf, MATERIAL_KEYS, sinkOf } from '@/weat/kinds'
 import { bodiesOf, partsOf, piecesOf, type Piece } from '@/weat/machine'
@@ -875,44 +875,57 @@ describe('what is heard', () => {
     expect(wet.filter((s) => s === 'splash')).toHaveLength(1)
     expect(wet.at(-1)).toBe('step-water')
   })
-  test('birds by day, crickets by night, neither in the rain; water near, and machines that go', () => {
+  test('rain, water near, and machines that go', () => {
     const grid = flat()
     const at = { x: 10, y: 8, z: 10 }
     expect(waterNear(grid, at)).toBe(0)
     expect(waterNear(grid, { x: 19, y: 8, z: 10 })).toBeGreaterThan(0.7)
     const { sounds, arounds, ears } = heard()
     const now = (over: Partial<typeof air>, machines: Parameters<Ears['turn']>[3] = []) => (ears.turn(1, at, grid, machines, [], { ...air, ...over }), arounds.at(-1)!)
-    expect(now({})).toMatchObject({ crickets: 0, rain: 0, wheels: 0 })
-    expect(now({ rain: 1 })).toMatchObject({ birds: 0, crickets: 0, rain: 1 })
+    expect(now({})).toMatchObject({ rain: 0, wheels: 0 })
+    expect(now({ rain: 1 })).toMatchObject({ rain: 1 })
     const walker = { x: 12, y: 8, z: 10, far: 0, goingS: 0.2, pieces: [[0, 0, 0, cellOf('leg')], [1, 0, 0, cellOf('wheel')]] as Piece[] }
     expect(now({}, [walker]).wheels).toBeGreaterThan(0.8)
     walker.far = 1.2
     now({}, [walker])
-    expect(sounds).toEqual(['leg'])
+    expect(sounds.filter((s) => !s.startsWith('bird-'))).toEqual(['leg'])
     walker.goingS = 0
     expect(now({}, [walker]).wheels).toBe(0)
   })
-  test('birds, crickets and wind come now and then; the rain goes on', () => {
-    const at = { x: 10, y: 8, z: 10 }
-    /** An hour of it, a second at a time. */
-    const hour = (over: Partial<typeof air>) => {
-      const { arounds, ears } = heard()
-      for (let s = 0; s < 3600; s++) ears.turn(1, at, new Grid(), [], [], { ...air, ...over })
-      return (of: keyof Around) => arounds.map((a) => a[of] > 0)
+  /** An hour of it, a second at a time: what is round the player, and each bird that calls, and when (s). */
+  const hour = (over: Partial<typeof air>) => {
+    const arounds: Around[] = []
+    const birds: { name: string; s: number }[] = []
+    let s = 0
+    const ears = new Ears((name) => name.startsWith('bird-') && birds.push({ name: name.slice(5), s }), (a) => arounds.push(a))
+    for (; s < 3600; s++) ears.turn(1, { x: 10, y: 8, z: 10 }, new Grid(), [], [], { ...air, ...over })
+    return { arounds, birds }
+  }
+  test('the wind comes now and then; the rain goes on', () => {
+    const { arounds } = hour({ rain: 1, storm: 1 })
+    // How long each stretch is, heard or not (s), but the first and the last.
+    const stretches = arounds.map((a) => (a.wind ? '1' : '0')).join('').match(/1+|0+/g)!.slice(1, -1)
+    const [on, off] = ['1', '0'].map((k) => stretches.filter((t) => t[0] === k).map((t) => t.length))
+    expect(on.length).toBeGreaterThan(15)
+    expect(Math.max(...on)).toBeLessThanOrEqual(15)
+    expect(Math.min(...off)).toBeGreaterThanOrEqual(59)
+    expect(arounds.every((a) => a.rain === 1)).toBe(true)
+  })
+  test('birds call now and then: many kinds by day, owls alone by night, none at dusk or in the rain', () => {
+    const day = hour({}).birds
+    const night = hour({ day: 0 }).birds
+    for (const [birds, about, least] of [[day, DAY_BIRDS, 60], [night, NIGHT_BIRDS, 180]] as const) {
+      expect(birds.every((b) => (about as readonly string[]).includes(b.name))).toBe(true)
+      for (let i = 1; i < birds.length; i++) {
+        expect(birds[i].s - birds[i - 1].s).toBeGreaterThanOrEqual(least - 1)
+        expect(birds[i].name).not.toBe(birds[i - 1].name)
+      }
     }
-    /** How long each stretch of it is, heard or not (s), but the first and the last. */
-    const stretches = (is: boolean[], isHeard: boolean) => is.map((v) => (v ? '1' : '0')).join('').match(/1+|0+/g)!.slice(1, -1).filter((s) => (s[0] === '1') === isHeard).map((s) => s.length)
-    const [day, night, wet] = [hour({}), hour({ day: 0 }), hour({ rain: 1, storm: 1 })]
-    for (const is of [day('birds'), night('crickets'), day('wind'), wet('wind')]) {
-      const [on, off] = [stretches(is, true), stretches(is, false)]
-      expect(on.length).toBeGreaterThan(15)
-      expect(Math.max(...on)).toBeLessThanOrEqual(15)
-      expect(Math.min(...off)).toBeGreaterThanOrEqual(59)
-    }
-    expect(day('crickets')).not.toContain(true)
-    expect(night('birds')).not.toContain(true)
-    expect(wet('birds')).not.toContain(true)
-    expect(wet('rain')).not.toContain(false)
+    expect(day.length).toBeGreaterThan(20)
+    expect(new Set(day.map((b) => b.name)).size).toBeGreaterThan(4)
+    expect(night.length).toBeGreaterThan(6)
+    expect(hour({ day: 0.3 }).birds).toEqual([])
+    expect(hour({ rain: 1 }).birds).toEqual([])
   })
 })
 
