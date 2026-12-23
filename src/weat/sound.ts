@@ -1,7 +1,8 @@
 // Plays the world's sounds, quieter the farther off they are, and what goes on round the player (rain, wind,
 // water, machines), each going round and turned up and down as told. All are real recordings: some the other games
 // already have, the rest cut by scripts/weat-sounds.mjs, which names their sources (the cars' by
-// scripts/weat-car-sounds.mjs, an engine's by scripts/weat-engine-sounds.mjs, a lift's by scripts/weat-lift-sounds.mjs); the rain is "Rain (loopable)" by
+// scripts/weat-car-sounds.mjs, an engine's by scripts/weat-engine-sounds.mjs, a lift's by
+// scripts/weat-lift-sounds.mjs, a door's by scripts/weat-door-sounds.mjs); the rain is "Rain (loopable)" by
 // Ylmir (OpenGameArt, CC0), 26 s of it, its end laid over its start, softened.
 
 import { audio, onAudio } from '@/components/audio'
@@ -85,6 +86,11 @@ export const WAYS: Record<Sound, Way> = {
   'engine-start': { file: 'weat/engine-start.mp3', gain: 0.3, heard: 24 },
   'engine-stop': { file: 'weat/engine-stop.mp3', gain: 0.26, heard: 20 },
   'tyre-burst': { file: 'weat/tyre-burst.mp3', gain: 0.6, heard: 36 },
+  // (The doors of shops and garages: scripts/weat-door-sounds.mjs.)
+  'door-open': { file: 'weat/door-open.mp3', gain: 0.24, heard: 12 },
+  'door-shut': { file: 'weat/door-shut.mp3', gain: 0.24, heard: 12 },
+  'shutter-up': { file: 'weat/shutter-up.mp3', gain: 0.28, heard: 18 },
+  'shutter-down': { file: 'weat/shutter-down.mp3', gain: 0.28, heard: 18 },
   ...each('horn', [...MAKES], (m) => HORNS[m].short),
   ...(Object.fromEntries(MAKES.map((m) => [`horn-${m}-long`, HORNS[m].long])) as Record<`horn-${Make}-long`, Way>),
   // (In a lift, heard by who rides it alone: scripts/weat-lift-sounds.mjs.)

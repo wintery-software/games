@@ -183,6 +183,7 @@ export default function AnycubeWorkshopPublish() {
   return (
     <GameBase
       inGame={null}
+      refresh={{ isBusy: () => true }}
       top={same ? { upright: tag, sideways: tagSideways } : { upright: select, sideways: menu }}
       bottomLeft={{ upright: again, sideways: again }}
       bottom={{ upright: publishWide, sideways: publishRound }}

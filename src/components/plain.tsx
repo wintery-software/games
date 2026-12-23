@@ -130,7 +130,7 @@ export function GlassInput({ size = 'md', start, end, clearable, clearLabel, sha
       {start}
       {/* 16 px, as Safari zooms into a smaller field when it takes focus (shadcn's is 14 px from 768 px wide: an iPad). */}
       <Input
-        className={cn(size === 'lg' ? 'h-12' : size === 'sm' ? 'h-8' : 'h-10', 'text-[16px]', inputClassName)}
+        className={cn(size === 'lg' ? 'h-12' : size === 'sm' ? 'h-8' : 'h-10', 'text-[16px] md:text-[16px]', inputClassName)}
         onChange={(e) => {
           onChange?.(e)
           onValueChange?.(e.currentTarget.value)

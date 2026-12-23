@@ -4,6 +4,7 @@ import { go } from '@/components/nav'
 import { worldLineToast } from '@/components/WorldLineToaster'
 import { DIFFICULTIES, type Difficulty, type RandomLevel, type RandomProgress } from '@/puzzles/anycube/random'
 import { makeAside } from '@/puzzles/anycube/randomAside'
+import { keepPageWhile } from '@/shared/newVersion'
 
 // The random world lines being made, and those made: one made at a time, in a worker (randomAside.ts), for as long as
 // the page is open, whatever screen is on it (the site changes screens in place, nav.ts). The screen that asked for
@@ -45,6 +46,8 @@ export const hrefOf = (seed: string, difficulty: Difficulty) => `/puzzles/anycub
 export type Job = { seed: string; difficulty: Difficulty; progress: RandomProgress; isAside: boolean; done: Promise<RandomLevel | null> }
 
 let job: (Job & { cancel: () => void }) | null = null
+// (A page refreshed would have it to make from the start.)
+keepPageWhile(() => !!job)
 const listeners = new Set<() => void>()
 const tell = () => {
   for (const fn of listeners) fn()

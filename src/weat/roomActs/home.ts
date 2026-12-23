@@ -2,8 +2,8 @@
 
 import { rollFoodAffixes, type Affix } from '../affixes'
 import type { Player } from '../game'
-import { addTo, gearOf, isSpoiled, move as moveIn, newStack, type GearKind, type Pack, type Stack } from '../gear'
-import { chilled, newStore, warmed, type CookShows, type StoreKind, type StoreShows } from '../home'
+import { addTo, isSpoiled, move as moveIn, newStack, type GearKind, type Pack, type Stack } from '../gear'
+import { chilled, isKeptIn, newStore, warmed, type CookShows, type StoreKind, type StoreShows } from '../home'
 import { rollQuality, type Quality } from '../quality'
 import { INGREDIENTS, RECIPES } from '../recipes'
 import type { Act } from '../roomActs'
@@ -18,7 +18,7 @@ const COOK_LUCK = 2
 const COOK_LUCK_MORE = 0.5
 
 /** What each store takes, in the words of a refusal. */
-const TAKES = { cupboard: ['food', '食物'], fridge: ['food', '食物'], dress: ['clothing', '衣物'] } as const
+const TAKES = { cupboard: '食物', fridge: '食物', dress: '衣物' } as const
 
 const storeOf = (p: Player) => (p.store ??= newStore())
 
@@ -43,14 +43,14 @@ const store = (kind: StoreKind): Act => (p, { put, putAll, take, move, to }, hos
   const name = host.fixture.name ?? ''
   const isCold = kind === 'fridge'
   const as = (s: Stack) => s
-  const [is, what] = TAKES[kind]
+  const what = TAKES[kind]
   const isIn = (pack: Pack, at: unknown): at is number => Number.isInteger(at) && !!pack[at as number]
   if (isIn(p.pack, put)) {
-    if (gearOf(p.pack[put]!.kind).is !== is) host.no(`${name}仅可存放${what}`)
+    if (!isKeptIn(kind, p.pack[put]!.kind)) host.no(`${name}仅可存放${what}`)
     else if (carryOver(p.pack, put, slots, host.now, isCold ? chilled : as, true, to)) host.packNew()
     else host.no(`${name}已满`)
   } else if (putAll === true) {
-    const all = p.pack.flatMap((s, i) => (s && gearOf(s.kind).is === is ? [i] : []))
+    const all = p.pack.flatMap((s, i) => (s && isKeptIn(kind, s.kind) ? [i] : []))
     if (all.filter((i) => carryOver(p.pack, i, slots, host.now, isCold ? chilled : as, true)).length) host.packNew()
     if (!all.length) host.no(`背包内无${what}`)
     else if (all.some((i) => p.pack[i])) host.no(`${name}已满`)

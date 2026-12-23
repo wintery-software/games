@@ -13,19 +13,13 @@
 //   cannon.ogg, impact_punch_heavy_000.ogg, impact_soft_heavy_000.ogg   the burst itself; no free recording of a real tyre was found: OpenGameArt and Kenney (CC0)
 // An exhaust is nearly all under 100 Hz, which a phone or a laptop does not play: that part is turned down, so the rest of it is heard.
 
-import { spawnSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
+import { ends, layered, RATE, read, rms, through, writeOptions } from './weat-cut.mjs'
 
 const [from, all] = process.argv.slice(2)
 if (!from) throw new Error('node scripts/weat-engine-sounds.mjs <folder of recordings> [<folder for every option>]')
-const OUT = new URL('../public/sounds/weat/', import.meta.url).pathname
-const RATE = 44100
 /** What goes round has so much over at each end (s), as decoders add their own. */
 const SPARE_S = 0.5
-/** As loud to an ear (its loudest 50 ms, what is low counting little). */
-const LOUD = 0.12
-const PEAK_MAX = 0.9
 
 const EXHAUST = '433584.mp3'
 const INSIDE = 'Starting_a_car_and_driving.ogg'
@@ -33,7 +27,7 @@ const DEEP = 'highpass=f=42,bass=g=-16:f=170,lowpass=f=3200,lowpass=f=3200'
 const SOFT = 'highpass=f=60,lowpass=f=1500,lowpass=f=1500'
 
 const CHOSEN = { 'engine-start': 1, 'engine-idle': 1, 'engine-run': 1, 'engine-stop': 1, 'tyre-burst': 1 }
-/** `at`: from and to (s); `lapS`: what goes round, its end laid over its start for so long; `hz`: turned evenly at so many, found between `from` and `to` (its firing, as engine.ts has it); parts of a burst: [file, from, to, how fast, how loud, how late (s), filter, how soon it fades (s)]. */
+/** `at`: from and to (s); `lapS`: what goes round, its end laid over its start for so long; `hz`: turned evenly at so many, found between `from` and `to` (its firing, as engine.ts has it); `parts`: laid over one another (weat-cut.mjs). */
 const OPTIONS = {
   'engine-start': [
     { of: EXHAUST, at: [1.38, 3.4], filter: DEEP, inS: 0.02, outS: 0.7 },
@@ -56,33 +50,29 @@ const OPTIONS = {
     { of: 'Car_Engine_Turning_Off.ogg', at: [0.2, 1.9], filter: SOFT, inS: 0.1, outS: 0.5 },
   ],
   'tyre-burst': [
-    { parts: [['cannon.ogg', 0, 0.5, 1.7, 1, 0, 'lowpass=f=2200', 0.3], ['impact_punch_heavy_000.ogg', 0, 0.3, 0.9, 0.7, 0, 'lowpass=f=2600', 0.2], ['Can_of_compressed_air.ogg', 1.4, 2.2, 0.75, 0.8, 0.03, 'lowpass=f=2600,lowpass=f=3200', 1.3]] },
-    { parts: [['impact_soft_heavy_000.ogg', 0, 0.3, 0.9, 1, 0, 'lowpass=f=2600', 0.2], ['cannon.ogg', 0, 0.4, 2.2, 0.7, 0, 'lowpass=f=2600', 0.2], ['Air_duster.ogg', 13, 15.4, 0.7, 0.45, 0.04, 'lowpass=f=1500,lowpass=f=2000', 3]] },
-    { parts: [['cannon.ogg', 0, 0.5, 1.4, 1, 0, 'lowpass=f=1500', 0.35], ['Can_of_compressed_air.ogg', 0.25, 0.85, 0.7, 0.7, 0.02, 'lowpass=f=2000,lowpass=f=2600', 0.6]] },
+    {
+      parts: [
+        { of: 'cannon.ogg', at: [0, 0.5], rate: 1.7, filter: 'lowpass=f=2200' },
+        { of: 'impact_punch_heavy_000.ogg', at: [0, 0.3], rate: 0.9, gain: 0.7, filter: 'lowpass=f=2600' },
+        { of: 'Can_of_compressed_air.ogg', at: [1.4, 2.2], rate: 0.75, gain: 0.8, lateS: 0.03, filter: 'lowpass=f=2600,lowpass=f=3200', inS: 0.03 },
+      ],
+    },
+    {
+      parts: [
+        { of: 'impact_soft_heavy_000.ogg', at: [0, 0.3], rate: 0.9, filter: 'lowpass=f=2600' },
+        { of: 'cannon.ogg', at: [0, 0.4], rate: 2.2, gain: 0.7, filter: 'lowpass=f=2600' },
+        { of: 'Air_duster.ogg', at: [13, 15.1], rate: 0.7, gain: 0.45, lateS: 0.04, filter: 'lowpass=f=1500,lowpass=f=2000', inS: 0.04 },
+      ],
+    },
+    {
+      parts: [
+        { of: 'cannon.ogg', at: [0, 0.5], rate: 1.4, filter: 'lowpass=f=1500' },
+        { of: 'Can_of_compressed_air.ogg', at: [0.25, 0.85], rate: 0.7, gain: 0.7, lateS: 0.02, filter: 'lowpass=f=2000,lowpass=f=2600', inS: 0.02 },
+      ],
+    },
   ],
 }
 
-function ffmpeg(args, input) {
-  const r = spawnSync('ffmpeg', ['-v', 'error', '-y', ...args], { input, maxBuffer: 1 << 30 })
-  if (r.status) throw new Error(`${args.join(' ')}\n${r.stderr}`)
-  return r.stdout
-}
-const floats = (b) => new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length & ~3)))
-const PIPE = ['-f', 'f32le', '-ar', String(RATE), '-ac', '1']
-const read = (file, [a, b], filter) => floats(ffmpeg(['-ss', String(a), '-t', String(b - a), '-i', join(from, file), '-af', `aresample=${RATE},${filter}`, '-ac', '1', '-f', 'f32le', '-']))
-const through = (a, filter) => floats(ffmpeg([...PIPE, '-i', '-', '-af', filter, '-f', 'f32le', '-'], Buffer.from(a.buffer, a.byteOffset, a.byteLength)))
-const rms = (a, i, j) => {
-  let s = 0
-  for (let k = i; k < j; k++) s += a[k] ** 2
-  return Math.sqrt(s / Math.max(1, j - i))
-}
-function loudest(a) {
-  const heard = through(a, 'highpass=f=350:p=1')
-  const w = Math.round(RATE * 0.05)
-  let most = 0
-  for (let i = 0; i + w <= heard.length; i += w >> 2) most = Math.max(most, rms(heard, i, i + w))
-  return most
-}
 const at = (a, x) => {
   const i = Math.floor(x)
   return i + 1 < a.length ? a[i] + (a[i + 1] - a[i]) * (x - i) : 0
@@ -149,38 +139,11 @@ function round(a, lapS) {
   const spare = SPARE_S * RATE
   return Float32Array.from({ length: n + 2 * spare }, (_, i) => ring[(i - spare + 10 * n) % n])
 }
-function burst(parts) {
-  const made = parts.map(([file, a, b, rate, gain, lateS, filter, fadeS]) => {
-    const x = read(file, [a, b], `highpass=f=50,asetrate=${Math.round(RATE * rate)},aresample=${RATE},${filter}`)
-    const top = loudest(x)
-    return { late: Math.round(lateS * RATE), x: x.map((v, i) => (v / top) * gain * Math.max(0, 1 - i / (fadeS * RATE)) ** 2 * Math.min(1, i / (lateS * RATE + 40))) }
-  })
-  const out = new Float32Array(Math.max(...made.map(({ late, x }) => late + x.length)))
-  for (const { late, x } of made) x.forEach((v, i) => (out[late + i] += v))
-  return out
-}
-
 function made(o) {
-  if (o.parts) return burst(o.parts)
-  let a = read(o.of, o.at, o.filter)
+  if (o.parts) return layered(from, o.parts)
+  let a = read(join(from, o.of), o.at, o.filter)
   if (o.hz) a = steady(a, o)
   if (o.isEven) a = even(a)
-  if (o.lapS) return round(a, o.lapS)
-  const n = a.length
-  return a.map((v, i) => v * Math.min(1, i / (o.inS * RATE)) * Math.min(1, (n - 1 - i) / (o.outS * RATE)) ** 1.5)
+  return o.lapS ? round(a, o.lapS) : ends(a, o.inS, o.outS)
 }
-if (all) mkdirSync(all, { recursive: true })
-for (const [name, options] of Object.entries(OPTIONS))
-  options.forEach((o, i) => {
-    const isChosen = CHOSEN[name] === i + 1
-    if (!isChosen && !all) return
-    console.log(name, i + 1)
-    let a = made(o)
-    const peak = a.reduce((m, v) => Math.max(m, Math.abs(v)), 0)
-    const by = Math.min(LOUD / loudest(a), PEAK_MAX / peak)
-    console.log('   peak', (peak * by).toFixed(2), 'loud', (loudest(a) * by).toFixed(3), `${(a.length / RATE).toFixed(2)} s`)
-    a = a.map((v) => v * by)
-    const save = (path) => ffmpeg([...PIPE, '-i', '-', '-map_metadata', '-1', '-codec:a', 'libmp3lame', '-b:a', '96k', path], Buffer.from(a.buffer, a.byteOffset, a.byteLength))
-    if (isChosen) save(join(OUT, `${name}.mp3`))
-    if (all) save(join(all, `${name}-${i + 1}.mp3`))
-  })
+writeOptions(OPTIONS, CHOSEN, made, all)

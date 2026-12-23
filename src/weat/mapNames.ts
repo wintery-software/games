@@ -68,10 +68,15 @@ function walker(points: [number, number][]) {
   return { at, length: ends[ends.length - 1] }
 }
 
-/** All that is written on the map, `scale` px to a metre and turned so. `widthOf`: how wide a text is (px). */
-export function namesOn(landmarks: readonly Landmark[], scale: number, turn: number, widthOf: (text: string) => number): MapNames {
+/** Something drawn over the map, that hides what is written under it: its middle, and half its size (px). */
+export type Over = { x: number; y: number; r: number }
+
+/** All that is written on the map, `scale` px to a metre and turned so. `widthOf`: how wide a text is (px). No name goes under `overs`, where there is another place for it. */
+export function namesOn(landmarks: readonly Landmark[], scale: number, turn: number, widthOf: (text: string) => number, overs: readonly Over[] = []): MapNames {
   const taken: Box[] = []
   const isFree = (box: Box) => !taken.some((o) => isOver(box, o))
+  const hidden = overs.map(({ x, y, r }): Box => ({ x, y, w: r, h: r, turn: 0 }))
+  const isSeen = (box: Box) => !hidden.some((o) => isOver(box, o))
   const places: PlaceName[] = []
   const streets: StreetName[] = []
 
@@ -91,7 +96,9 @@ export function namesOn(landmarks: readonly Landmark[], scale: number, turn: num
       const lines = linesOf(p.of.name, widthOf)
       const [w, h] = [Math.max(...lines.map(widthOf)) / 2, (lines.length * LINE_PX) / 2]
       const [aside, off] = [half + NAME_GAP_PX + w, half + NAME_GAP_PX + h]
-      const free = ([[aside, 0], [-aside, 0], [0, off], [0, -off]] as const).find(([dx, dy]) => isFree({ x: p.x + dx, y: p.y + dy, w, h, turn: 0 }))
+      const boxAt = ([dx, dy]: readonly number[]): Box => ({ x: p.x + dx, y: p.y + dy, w, h, turn: 0 })
+      const all = ([[aside, 0], [-aside, 0], [0, off], [0, -off]] as const).filter((d) => isFree(boxAt(d)))
+      const free = all.find((d) => isSeen(boxAt(d))) ?? all[0]
       if (!free) continue
       p.text = { lines, x: p.x + free[0], y: p.y + free[1], w: w * 2 }
       taken.push({ x: p.text.x, y: p.text.y, w, h, turn: 0 })
@@ -121,7 +128,7 @@ export function namesOn(landmarks: readonly Landmark[], scale: number, turn: num
             return Math.abs((px - ax) * Math.sin(along) - (py - ay) * Math.cos(along)) > BENT_PX
           })
           const box = { x, y, w: w / 2, h: NAME_PX / 2, turn: nameTurn(along, 0) }
-          if (isBent || streets.some((o) => o.name === name && Math.hypot(o.x - x, o.y - y) < APART_PX) || !isFree(box)) return false
+          if (isBent || streets.some((o) => o.name === name && Math.hypot(o.x - x, o.y - y) < APART_PX) || !isFree(box) || !isSeen(box)) return false
           taken.push(box)
           streets.push({ name, x, y, turn: box.turn, w })
           return true

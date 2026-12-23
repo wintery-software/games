@@ -14,6 +14,7 @@ import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
 import { farOfLane } from '@/weat/traffic'
 import { PLAYER_H, PLAYER_R } from '@/weat/walk'
+import { through } from './weatVillage'
 
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 const made = parkPlanes(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))
@@ -83,6 +84,7 @@ describe('up again near where one fell', () => {
     const door = doorsOf(land, PLACES).find((d) => !planOf(d.place).isPrivate)!
     Object.assign(p, { x: door.x + door.nx * 0.5, y: Math.max(door.y, grid.floorUnder(door.x + door.nx, door.z + door.nz, HEIGHT)), z: door.z + door.nz * 0.5 })
     w.hear('a', { t: 'enter' })
+    through(w, p)
     expect(p.inside).not.toBeNull()
     fall(w, 'a')
     expect(p.isDown).toBe(true)
