@@ -1,9 +1,10 @@
-import { type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'react'
-import { SkullIcon } from '@hugeicons/core-free-icons'
+import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'react'
+import { Location01Icon, SkullIcon } from '@hugeicons/core-free-icons'
 
 import { SIZE } from '@/weat/grid'
 import { fromMap, headingOnMap, nameTurn, NORTH_UP, northOnMap, STREET_NAMES, toMap } from '@/weat/map'
 import type { Play } from '@/weat/play'
+import { DRAG_RAD } from '@/weat/turning'
 
 // Weat's map on a canvas: the picture the game keeps of the area (weat/map.ts), with the player on it. The player's maps
 // (WeatMap.tsx) and the dev panel's (WeatDev.tsx) are drawn, dragged and zoomed by this.
@@ -14,6 +15,8 @@ export type View = { x: number; z: number; scale: number; turn: number }
 const SCALE_MAX = 6
 /** A finger, or the mouse, is dragging once it has gone so far (px); until then it is a tap. */
 const DRAG_FROM_PX = 6
+/** A finger so long at one place is held there (ms). */
+const HOLD_MS = 450
 /** To a pixel of the wheel; a line of it (px); and two fingers on a trackpad, told as a wheel with Ctrl, so many times as much. */
 const ZOOM_EACH_PX = 0.0016
 const WHEEL_LINE_PX = 33
@@ -31,6 +34,11 @@ const ZOMBIES_R = 100
 /** Where the player last fell: a white skull so large (drawn on a square of 24). */
 const SKULL_PX = 22
 const [SKULL, ...SKULL_FACE] = SkullIcon.map(([, { d }]) => String(d))
+/** The place marked: a pin so large, its point on the place. */
+export const PIN_PX = 26
+const [PIN, PIN_EYE] = Location01Icon.map(([, { d }]) => String(d))
+
+const OUTLINE = '#0f172a'
 
 export type Place = { x: number; z: number }
 /** A dot on the map. */
@@ -57,7 +65,7 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       const view = w && h && me && now.current.next(dt, w, h)
       if (!view) return
       const zombies = play.zombiesNear(ZOMBIES_R)
-      const is = [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.fellAt?.x},${play.fellAt?.z}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
+      const is = [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
       if (is === was) return
       was = is
       const dpr = devicePixelRatio
@@ -131,23 +139,36 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     g.stroke()
   }
 
-  // Where they last fell; on the small map, off it, at the edge it is beyond.
-  if (play.fellAt) {
-    const [px, py] = at(play.fellAt.x, play.fellAt.z)
-    const over = isNamed ? 1 : Math.max(1, Math.abs(px) / (w / 2 - SKULL_PX / 2 - 2), Math.abs(py) / (h / 2 - SKULL_PX / 2 - 2))
+  /** An icon of the kit (on a square of 24), filled and outlined; on the small map, which is round, off it, at the rim, the way it lies. */
+  const sign = (px: number, py: number, size: number, shape: string, color: string, inside: () => void) => {
+    const over = isNamed ? 1 : Math.max(1, Math.hypot(px, py) / (w / 2 - size / 2 - 2))
     g.save()
     g.translate(px / over, py / over)
-    g.scale(SKULL_PX / 24, SKULL_PX / 24)
+    g.scale(size / 24, size / 24)
     g.translate(-12, -12)
     g.lineJoin = g.lineCap = 'round'
-    g.strokeStyle = '#0f172a'
+    g.strokeStyle = OUTLINE
     g.lineWidth = 4
-    g.stroke(new Path2D(SKULL))
-    g.fillStyle = '#fff'
-    g.fill(new Path2D(SKULL))
+    g.stroke(new Path2D(shape))
+    g.fillStyle = color
+    g.fill(new Path2D(shape))
     g.lineWidth = 2
-    for (const d of SKULL_FACE) g.stroke(new Path2D(d))
+    inside()
     g.restore()
+  }
+  // Where they last fell, and the place they have marked.
+  if (play.fellAt) {
+    const [px, py] = at(play.fellAt.x, play.fellAt.z)
+    sign(px, py, SKULL_PX, SKULL, '#fff', () => {
+      for (const d of SKULL_FACE) g.stroke(new Path2D(d))
+    })
+  }
+  if (play.mark) {
+    const [px, py] = at(play.mark.x, play.mark.z)
+    sign(px, py - PIN_PX / 2, PIN_PX, PIN, '#7dd3fc', () => {
+      g.fillStyle = OUTLINE
+      g.fill(new Path2D(PIN_EYE))
+    })
   }
 
   // The player, facing as they do.
@@ -168,14 +189,16 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
 }
 
 /**
- * The map as a sheet, north up at first: dragged, turned, and zoomed by the wheel or by two fingers. `openScale`: how
- * large it is at first (none: as large as fills the canvas with the land, round its middle); `onTap`: a tap on the land, with where on the canvas it was. Gives what the canvas hears, the
+ * The map as a sheet, north up at first: dragged by a finger or the mouse's left or middle button, turned by its right one
+ * (as the camera is: play.ts), and zoomed by the wheel or by two fingers. `openScale`: how large it is at first (none: as
+ * large as fills the canvas with the land, round its middle); `onTap`: a tap on the land, with where on the canvas it was;
+ * `onHold`: a finger held there, or the mouse's right button clicked. Gives what the canvas hears, the
  * way to a place, or (null) to the player, and what its buttons do (MapButtons).
  */
 export function useMapSheet(
   play: Play,
   canvas: RefObject<HTMLCanvasElement | null>,
-  { openScale, arrowPx, marks, onTap }: { openScale?: number; arrowPx: number; marks?: Mark[]; onTap?: (to: Place, x: number, y: number, timeMs: number) => void },
+  { openScale, arrowPx, marks, onTap, onHold }: { openScale?: number; arrowPx: number; marks?: Mark[]; onTap?: (to: Place, x: number, y: number, timeMs: number) => void; onHold?: (to: Place, x: number, y: number) => void },
 ) {
   const view = useRef<View | null>(null)
   const goal = useRef<Place | 'player' | null>(null)
@@ -186,6 +209,11 @@ export function useMapSheet(
   const pointers = useMemo(() => new Map<number, { x: number; y: number }>(), [])
   /** Where the first finger came down, for as long as it may be a tap. */
   const tap = useRef<{ x: number; y: number } | null>(null)
+  const hold = useRef(0)
+  const letGo = () => clearTimeout(hold.current)
+  useEffect(() => letGo, [])
+  /** The right button held: where it was last; it turns the map once it has gone farther than a click does. */
+  const right = useRef<{ x: number; y: number; isDrag: boolean } | null>(null)
 
   /** All of it in sight, however it is turned. */
   const leastFor = (w: number, h: number) => Math.min(w, h) / (SIZE * Math.SQRT2)
@@ -229,6 +257,20 @@ export function useMapSheet(
     const r = canvas.current!.getBoundingClientRect()
     return { x: e.clientX - r.left, y: e.clientY - r.top }
   }
+  /** The land under a point of the canvas; null: off it. */
+  const placeAt = ({ x, y }: { x: number; y: number }): Place | null => {
+    const v = view.current
+    if (!v) return null
+    const [dx, dz] = landAt(v, canvas.current!, x, y)
+    const to = { x: v.x + dx, z: v.z + dz }
+    return to.x >= 0 && to.x < SIZE && to.z >= 0 && to.z < SIZE ? to : null
+  }
+  /** The finger, or the button, has been held there: no tap any more. */
+  const holdAt = (at: { x: number; y: number }) => {
+    tap.current = null
+    const to = placeAt(at)
+    if (to) onHold?.(to, at.x, at.y)
+  }
   /** The middle of the fingers, and how far they are from it. */
   const grip = () => {
     const all = [...pointers.values()]
@@ -248,6 +290,12 @@ export function useMapSheet(
   }, [])
 
   return {
+    /** Where on the canvas a place is (px). */
+    pointOn: (to: Place) => {
+      const [v, el] = [view.current!, canvas.current!]
+      const [x, y] = toMap((to.x - v.x) * v.scale, (to.z - v.z) * v.scale, v.turn)
+      return { x: el.clientWidth / 2 + x, y: el.clientHeight / 2 + y }
+    },
     goTo: (to: Place | null) => void (goal.current = to ?? 'player'),
     /** By a key held: 1 the way a clock goes, -1 the other, 0 no more. */
     spin: (way: number) => void (spin.current = way),
@@ -260,35 +308,52 @@ export function useMapSheet(
     },
     hears: {
       onPointerDown: (e: PointerEvent) => {
-        if (e.button) return
+        if (e.button > 2) return
         e.currentTarget.setPointerCapture(e.pointerId)
+        if (e.button === 2) return void (right.current = { ...pointOf(e), isDrag: false })
         // (Two fingers are never a tap.)
-        tap.current = pointers.size ? null : pointOf(e)
+        const at = pointOf(e)
+        tap.current = pointers.size || e.button ? null : at
+        letGo()
+        if (tap.current && onHold && e.pointerType !== 'mouse') hold.current = window.setTimeout(() => holdAt(at), HOLD_MS)
         pointers.set(e.pointerId, pointOf(e))
       },
       onPointerMove: (e: PointerEvent) => {
-        if (!pointers.has(e.pointerId)) return
         const to = pointOf(e)
+        const held = right.current
+        if (held) {
+          if (!held.isDrag && Math.hypot(to.x - held.x, to.y - held.y) < DRAG_FROM_PX) return
+          if (held.isDrag) turn.current += (held.x - to.x) * DRAG_RAD
+          return void (right.current = { ...to, isDrag: true })
+        }
+        if (!pointers.has(e.pointerId)) return
         if (tap.current && Math.hypot(to.x - tap.current.x, to.y - tap.current.y) < DRAG_FROM_PX) return
         tap.current = null
+        letGo()
         const was = grip()
         pointers.set(e.pointerId, to)
         const is = grip()
         move(was.x, was.y, is.x, is.y, was.far > 1 ? is.far / was.far : 1)
       },
       onPointerUp: (e: PointerEvent) => {
+        const click = right.current
+        right.current = null
+        if (click) return click.isDrag ? undefined : holdAt(click)
         pointers.delete(e.pointerId)
-        const [at, v] = [tap.current, view.current]
+        letGo()
+        const at = tap.current
         tap.current = null
-        if (!at || !v || !onTap) return
-        const [dx, dz] = landAt(v, canvas.current!, at.x, at.y)
-        const to = { x: v.x + dx, z: v.z + dz }
-        if (to.x >= 0 && to.x < SIZE && to.z >= 0 && to.z < SIZE) onTap(to, at.x, at.y, e.timeStamp)
+        const to = at && placeAt(at)
+        if (to) onTap?.(to, at.x, at.y, e.timeStamp)
       },
       onPointerCancel: (e: PointerEvent) => {
+        right.current = null
         pointers.delete(e.pointerId)
+        letGo()
         tap.current = null
       },
+      // (The middle button scrolls nothing.)
+      onMouseDown: (e: MouseEvent) => e.button === 1 && e.preventDefault(),
     },
   }
 }

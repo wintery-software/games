@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { HEALTH_MAX, type Rules } from '@/weat/day'
 import { type Effects, give, isLame, restOf } from '@/weat/effectKinds'
 import { type Kept, World } from '@/weat/game'
-import { addTo, GEAR, gearOf, HEAVY_KG, isSpoiled, move, newPack, newStack, paceWith, type Pack, PACK_SLOTS, swingCost, weaponAt } from '@/weat/gear'
+import { addTo, GEAR, gearOf, HEAVY_KG, isSpoiled, move, newPack, newStack, paceWith, type Pack, PACK_SLOTS, swingCost, takesOf, weaponAt } from '@/weat/gear'
 import { chunkOf, HEIGHT } from '@/weat/grid'
 import { cellOf } from '@/weat/kinds'
 import type { FromWorld, News } from '@/weat/net'
@@ -289,6 +289,30 @@ describe('fighting', () => {
       expect(again.drain().each.some((e) => e.to === 'a' && e.msg.t === 'own' && e.msg.fellAt === null)).toBe(true)
       expect(make(structuredClone(again.save()) as Kept).join('a', '甲', again.leave('a')).fellAt).toBeNull()
     })
+    test('a place marked on the map is theirs alone, over a restart, until they come there', () => {
+      const w = locked()
+      const p = put(w, X, Z)
+      w.hear(p.id, { t: 'mark', at: { x: X + 30, z: Z } })
+      w.hear(p.id, { t: 'mark', at: { x: Infinity, z: Z } })
+      expect(p.mark).toEqual({ x: X + 30, z: Z })
+      const { all, each } = w.drain()
+      expect(JSON.stringify(all)).not.toContain('mark')
+      expect(each.filter((e) => e.msg.t === 'own' && e.msg.mark).every((e) => e.to === p.id)).toBe(true)
+      const again = make(structuredClone(w.save()) as Kept)
+      const q = again.join(p.id, '甲', w.leave(p.id))
+      expect(again.hello(q).own.mark).toEqual({ x: X + 30, z: Z })
+      const comeTo = (x: number) => {
+        Object.assign(q, { x, y: again.grid.floorUnder(x, Z, 20), z: Z, budget: 9, sparedUntil: Infinity })
+        again.hear(q.id, { t: 'me', x: q.x, y: q.y, z: q.z, facing: 0, isMoving: false })
+      }
+      comeTo(X + 20)
+      expect(q.mark).not.toBeNull()
+      comeTo(X + 27)
+      expect(q.mark).toBeNull()
+      again.hear(q.id, { t: 'mark', at: { x: X, z: Z } })
+      again.hear(q.id, { t: 'mark', at: null })
+      expect(q.mark).toBeNull()
+    })
     test('leaves it for a day of the earth', () => {
       let now = NOON
       const w = new World(sandbox, VILLAGE, undefined, seeded(), () => now, undefined, { ...LOCKED, hasZombies: false })
@@ -333,12 +357,66 @@ describe('what is carried', () => {
     w.hear('a', { t: 'use', slot: 1 })
     expect(p.pack[1]!.n).toBe(2)
     Object.assign(p, { health: 50, effects: { bleeding: 20 } })
+    // (Bleeding on meanwhile does not break it off.)
     w.hear('a', { t: 'use', slot: 1 })
+    run(w, takesOf(GEAR.bandage) - 0.5)
+    expect(p.pack[1]!.n).toBe(2)
+    expect(p.health).toBeLessThan(50)
+    expect(has(run(w, 1).news, 'used')).toBe(true)
     expect(p.pack[1]!.n).toBe(1)
-    expect(p.health).toBe(60)
+    expect(p.health).toBeGreaterThan(55)
     expect(p.effects.bleeding).toBeUndefined()
     expect(isSpoiled(newStack('sandwich', NOON), NOON + 5 * 3_600_000)).toBe(true)
     expect(isSpoiled(newStack('cannedBeans', NOON), NOON + 365 * 86_400_000)).toBe(false)
+  })
+  test('eating takes its time, each thing its own, and is seen by all', () => {
+    const w = make()
+    const p = put(w, X, Z)
+    p.pack[1] = newStack('energyBar', NOON, 2)
+    p.pack[2] = newStack('cannedBeans', NOON)
+    p.health = 50
+    expect(takesOf(GEAR.cannedBeans)).toBeGreaterThan(takesOf(GEAR.energyBar))
+    w.hear('a', { t: 'use', slot: 1 })
+    const { news } = run(w, 1)
+    expect(news).toContainEqual({ t: 'uses', id: 'a', kind: 'energyBar', slot: 1, s: takesOf(GEAR.energyBar), goneS: 0 })
+    expect(w.hello(p).uses).toEqual([{ t: 'uses', id: 'a', kind: 'energyBar', slot: 1, s: takesOf(GEAR.energyBar), goneS: 1 }])
+    // No running with one's mouth full; and to ask again is not to begin again.
+    w.hear('a', { t: 'me', x: p.x, y: p.y, z: p.z, facing: 0, isMoving: true, isRunning: true })
+    expect(p.isRunning).toBe(false)
+    w.hear('a', { t: 'use', slot: 1 })
+    expect(run(w, takesOf(GEAR.energyBar)).news).toContainEqual({ t: 'used', id: 'a', isDone: true })
+    expect([p.pack[1]!.n, p.health]).toEqual([1, 54])
+    expect(w.hello(p).uses).toEqual([])
+    // One thing at a time: the second takes the first's place.
+    w.hear('a', { t: 'use', slot: 1 })
+    run(w, 1)
+    w.hear('a', { t: 'use', slot: 2 })
+    run(w, takesOf(GEAR.cannedBeans) + 0.2)
+    expect([p.pack[1]!.n, p.pack[2]]).toEqual([1, null])
+  })
+  test('eating is broken off by a blow, a swing, another thing in hand or its being gone, and nothing is used up', () => {
+    const breaks: [string, (w: World) => void][] = [
+      ['a blow', (w) => zombieAt(w, 'walker', X, Z + 0.8)],
+      ['a swing', (w) => w.hear('a', { t: 'swing', facing: 0 })],
+      ['another in hand', (w) => w.hear('a', { t: 'hand', slot: 3 })],
+      ['asked to', (w) => w.hear('a', { t: 'useStop' })],
+      ['moved', (w) => w.hear('a', { t: 'move', from: 1, to: 5 })],
+      ['thrown away', (w) => w.hear('a', { t: 'discard', slot: 1 })],
+    ]
+    for (const [what, act] of breaks) {
+      const w = make(undefined, what === 'a blow' ? LOCKED : undefined)
+      const p = put(w, X, Z)
+      Object.assign(p.stamina, { left: 5 })
+      p.pack[1] = newStack('cannedBeans', NOON)
+      w.hear('a', { t: 'use', slot: 1 })
+      run(w, 0.5)
+      act(w)
+      const { news } = run(w, takesOf(GEAR.cannedBeans) + 1)
+      expect(news, what).toContainEqual({ t: 'used', id: 'a', isDone: false })
+      expect(news, what).not.toContainEqual({ t: 'used', id: 'a', isDone: true })
+      expect(p.effects.fed, what).toBeUndefined()
+      if (what !== 'thrown away') expect(p.pack.some((s) => s?.kind === 'cannedBeans'), what).toBe(true)
+    }
   })
   test('a heavy load slows one', () => {
     expect(paceWith(1)).toBe(1)

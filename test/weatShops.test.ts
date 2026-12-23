@@ -4,14 +4,14 @@ import { describe, expect, test } from 'vitest'
 import { DISHES } from '@/weat/dishes'
 import { doorsOf, outOf } from '@/weat/doors'
 import type { Player } from '@/weat/game'
-import { GEAR_KINDS, newStack, PACK_SLOTS, stackOf } from '@/weat/gear'
+import { GEAR_KINDS, isGear, newStack, PACK_SLOTS, stackOf } from '@/weat/gear'
 import { Grid } from '@/weat/grid'
 import { bareLand, LAND_URL, readLand } from '@/weat/land'
 import type { ActHost } from '@/weat/roomActs'
 import { USE_R } from '@/weat/rooms'
 import { SHOP_PLACES, SHOP_ROOMS, shelfIn } from '@/weat/rooms/shops'
 import { shopAct } from '@/weat/shopActs'
-import { boxOf, broughtTo, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, shelfOf, SHOPS, soldNow, TRUCK_EVERY_MS, truckOf, type ShopShows } from '@/weat/shops'
+import { boxOf, broughtTo, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, qualityOf, shelfOf, SHOPS, soldNow, TRUCK_EVERY_MS, truckOf, type ShopAsk, type ShopShows } from '@/weat/shops'
 
 const NOW = Date.UTC(2026, 11, 22, 20)
 const COSTCO = SHOPS[0]
@@ -22,10 +22,10 @@ function at(shop = COSTCO, now = NOW, state: Record<string, unknown> = {}) {
   const shown: ShopShows[] = []
   let kept = 0
   const host = { now, place: SHOP_PLACES.find((q) => q.id === shop.id)!, state, no: (t: string) => no.push(t), show: (what: ShopShows) => shown.push(structuredClone(what)), stateNew: () => kept++, packNew: () => {}, ownNew: () => {} } as unknown as ActHost
-  return { p, no, shown, state, buy: (kind: unknown, n: unknown) => shopAct(p, { kind, n }, host), look: () => shopAct(p, {}, host), kept: () => kept }
+  return { p, no, shown, state, buy: (kind: unknown, n: unknown) => shopAct(p, { kind, n, q: isGear(kind) ? qualityOf(shop, kind, truckOf(now)) : 0 }, host), ask: (what: ShopAsk) => shopAct(p, what, host), look: () => shopAct(p, {}, host), kept: () => kept }
 }
 /** Something there is enough of, that stacks. */
-const good = goodsOf('market').find((k) => broughtTo(COSTCO, k, truckOf(NOW)) >= 5 && stackOf(k) >= 5)!
+const good = goodsOf('market').find((k) => broughtTo(COSTCO, k, truckOf(NOW)) >= 5 && !qualityOf(COSTCO, k, truckOf(NOW)) && stackOf(k) >= 5)!
 
 /** The police's own: only found. */
 const UNSOLD = ['stunBaton', 'ram']
@@ -85,6 +85,16 @@ describe('buying', () => {
     buy(good, 1)
     expect(no).toEqual(['金币不足', '库存不足', '背包空间不足'])
     expect([p.coins, state.sold, kept()]).toEqual([1e6, undefined, 0])
+  })
+  test('sells it as good as it was seen to be, and nothing else in its stead', () => {
+    const fine = goodsOf('market').find((k) => qualityOf(COSTCO, k, truckOf(NOW)) && broughtTo(COSTCO, k, truckOf(NOW)))!
+    const q = qualityOf(COSTCO, fine, truckOf(NOW))
+    const { p, ask, no } = at()
+    p.coins = priceAt('market', fine, q)
+    ask({ kind: fine, n: 1 })
+    expect([no, p.coins]).toEqual([['商品已更新'], priceAt('market', fine, q)])
+    ask({ kind: fine, n: 1, q })
+    expect([p.coins, p.pack[0]]).toEqual([0, newStack(fine, NOW, 1, q)])
   })
   test('rounds come by the box', () => {
     const guns = SHOPS.find((s) => s.kind === 'guns')!

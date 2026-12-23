@@ -209,10 +209,78 @@ describe('the traffic', () => {
     c = w.traffic.add(long.i, 0)
     news = run(w, 8, () => c.s < 43 && Object.assign(p, along(c.s + 3.6, c.side)))
     expect(news.some((n) => n.t === 'ram')).toBe(true)
-    expect(news.some((n) => n.t === 'thrown' && n.id === 'a')).toBe(true)
+    expect(news.some((n) => n.t === 'knocked' && n.id === 'a' && n.s > 1)).toBe(true)
     const [harm] = news.flatMap((n) => (n.t === 'hurt' ? n.damage : []))
     expect(harm).toBeGreaterThan(20)
     expect(harm).toBeLessThan(90)
+  })
+  test('one knocked down is thrown some way, lies there and gets up; a heavy one only staggers', () => {
+    const w = make(3, true)
+    alone(w)
+    Object.assign(w.horde, { come: () => {} })
+    put(w, along(40, 14).x, along(40, 14).z)
+    const z = w.horde.add('riot', along(45).x, 0, along(45).z)
+    Object.assign(z, { y: w.grid.floorUnder(z.x, z.z, HEIGHT), health: 9999 })
+    w.horde.knock(z, 5, { x: 14, z: 0 }, 2)
+    const from = { x: z.x, z: z.z }
+    run(w, 1.5)
+    expect(Math.hypot(z.x - from.x, z.z - from.z)).toBeGreaterThan(1.2)
+    const lay = { x: z.x, z: z.z }
+    run(w, 0.8)
+    expect(Math.hypot(z.x - lay.x, z.z - lay.z)).toBeLessThan(0.3)
+    expect(z.downS).toBeGreaterThan(0)
+    run(w, 1)
+    expect(z.downS).toBeLessThanOrEqual(0)
+    const brute = w.horde.add('brute', z.x + 3, z.y, z.z)
+    const c = w.traffic.add(long.i, 0)
+    c.v = 8
+    const knocked: number[] = []
+    w.traffic['host'].knock = (_, __, ___, downS) => knocked.push(downS)
+    Object.assign(brute, { x: c.x + Math.sin(c.facing) * 2.4, y: c.y, z: c.z + Math.cos(c.facing) * 2.4 })
+    w.traffic['meet'](c, [], [brute])
+    expect(knocked).toEqual([0])
+  })
+  test('goes over one who lies in its way, and now and then drags them along until dead, or until it stands', () => {
+    let over = 0
+    let caught = 0
+    for (let i = 0; i < 40; i++) {
+      const w = make(i + 1)
+      alone(w)
+      const p = put(w, along(45).x, along(45).z)
+      const c = w.traffic.add(long.i, 0)
+      c.temper = i % 2 ? 'calm' : 'angry'
+      let [underS, isLaid] = [0, false]
+      const news = run(w, 14, () => {
+        if (c.s < 36) p.sparedUntil = w.time + 0.05
+        else if (!isLaid) (isLaid = true), Object.assign(p, along(c.s + 4, c.side), { flooredUntil: w.time + 2 })
+        // (Under it, wherever it goes.)
+        if (p.under === null) underS = 0
+        else if (underS++ > 12) expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeLessThan(2.6)
+      })
+      const of = news.filter((n) => (n.t === 'under' || n.t === 'died') && n.id === 'a')
+      if (news.some((n) => n.t === 'hurt')) over++
+      if (of[0]?.t !== 'under') continue
+      caught++
+      expect(news.filter((n) => n.t === 'hurt').length).toBeGreaterThan(1)
+      const end = of[1]
+      expect(end?.t === 'died' || (end?.t === 'under' && end.car === null)).toBe(true)
+      if (end.t === 'under') expect(c.temper).toBe('calm')
+    }
+    expect(over).toBeGreaterThan(20)
+    expect(caught).toBeGreaterThan(4)
+    expect(caught).toBeLessThan(30)
+  })
+  test('one off their feet does nothing, and is moved by no one but the car', () => {
+    const w = make()
+    alone(w)
+    const p = put(w, along(45, 5).x, along(45, 5).z)
+    p.flooredUntil = w.time + 2
+    w.hear('a', { t: 'swing', facing: 0 })
+    expect(w.drain().all.news.some((n) => n.t === 'swing')).toBe(false)
+    p.under = 1
+    const { x } = p
+    w.hear('a', { t: 'me', x: x + 0.5, y: p.y, z: p.z, facing: 0, isMoving: true })
+    expect(p.x).toBe(x)
   })
   test('sounds its horn as its driver is: from far off and again and again, once now and then, or never', () => {
     const times = { calm: [0, 0], plain: [0, 0], angry: [0, 0] }

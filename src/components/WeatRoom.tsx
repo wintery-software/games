@@ -1,6 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef } from 'react'
 
-import { CookDialog, Rest, StoreDialog } from '@/components/WeatHome'
+import { CookDialog, StoreDialog } from '@/components/WeatHome'
 import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
 import { ShopPanel } from '@/components/WeatShop'
@@ -38,7 +38,6 @@ export const PANELS: Record<string, Panel> = {
   fridge: { is: 'dialog', View: StoreDialog },
   dress: { is: 'dialog', View: StoreDialog },
   cook: { is: 'dialog', View: CookDialog },
-  sleep: { is: 'beside', View: Rest },
 }
 
 /** Something that stands on the screen at a thing in the room, and goes with it: laid out about the thing's middle (play.ts keeps all of it on the screen). */
@@ -55,7 +54,7 @@ export function AtThing({ play, thing, children }: { play: Play; thing: string; 
 }
 
 /** How far from a thing's middle what there is to do with it stands (px), and how long after each the next one comes (ms). */
-const RING_PX = 46
+const RING_PX = 40
 const RING_EACH_MS = 35
 /** Where each stands, of so many: from the right, round under the thing, to the left (its name is over it); more than three go on up both sides. */
 const ringAt = (i: number, n: number) => {
@@ -63,7 +62,10 @@ const ringAt = (i: number, n: number) => {
   return n === 1 ? 0 : -over + (i / (n - 1)) * (Math.PI + over * 2)
 }
 
-/** What there is to do with a thing, in a ring round it. `isKeyed`: with the key that does the first of it. */
+/** Small, its words as large as the thing's name, so that little of the room is behind it; a finger finds it 8 px round it too (48 px high). */
+const FINGER = "relative pointer-coarse:before:absolute pointer-coarse:before:-inset-2 pointer-coarse:before:content-['']"
+
+/** What there is to do with a thing, in a ring round it. `isKeyed`: with the key that does each (a number does the first too). */
 export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture; isKeyed: boolean }) {
   const doings = play.doingsWith(thing)
   /** (A tap that opened the menu ends in a click on whatever has come under the finger: only what is pressed anew is meant.) */
@@ -77,16 +79,16 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
           // (Each reaches outward from the ring: its near side is on it.)
           <div key={doing.name} role="group" aria-label={thing.name} className="absolute" style={{ transform: `translate(${x * RING_PX}px, ${y * RING_PX}px) translate(${(x - 1) * 50}%, ${(y - 1) * 50}%)` }}>
             <GlassButton
-              size="lg"
+              size="sm"
               material={i ? 'clear' : 'tinted'}
-              className={`${i ? '' : ACCENT} pointer-events-auto shadow-lg transition-[opacity,scale] duration-200 ease-out starting:scale-75 starting:opacity-0 motion-reduce:transition-none`}
+              className={`${i ? '' : ACCENT} ${FINGER} pointer-events-auto gap-1.5 px-3 text-[13px] shadow-lg transition-[opacity,scale] duration-200 ease-out starting:scale-75 starting:opacity-0 motion-reduce:transition-none`}
               style={{ transitionDelay: `${i * RING_EACH_MS}ms` }}
-              aria-keyshortcuts={i ? undefined : 'F'}
+              aria-keyshortcuts={i ? `${i + 1}` : 'F 1'}
               onPointerDown={() => void (isPressed.current = true)}
               onClick={(e) => (isPressed.current || !e.detail) && play.do(thing, doing)}
             >
               {doing.name}
-              {!i && isKeyed && <kbd className={KEY}>F</kbd>}
+              {isKeyed && <kbd className={KEY}>{i ? i + 1 : 'F'}</kbd>}
             </GlassButton>
           </div>
         )
@@ -104,7 +106,7 @@ export function ClaimDialog({ name, onClaim, onClose }: { name: string | null; o
           <GlassDialogTitle>认领公寓</GlassDialogTitle>
           <GlassDialogDescription>{name}</GlassDialogDescription>
         </div>
-        <p className="text-[15px] leading-6">认领后即为您唯一的家，可从任意公寓的入口或车库进入。</p>
+        <p className="text-[15px] leading-6">认领后即为你唯一的家<br />可从任意公寓的入口或车库进入</p>
         <GlassDialogFooter>
           <GlassDialogClose>取消</GlassDialogClose>
           <GlassButton size="md" material="tinted" className={ACCENT} onClick={onClaim}>
