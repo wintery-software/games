@@ -13,8 +13,8 @@ const SHEET = 'weat/sounds.mp3'
 const BIRD_SHEET = 'weat/bird-calls.mp3'
 export const CUTS: Record<string, number[][]> = { ...sheet.clips, ...sheet.birds }
 
-/** How a sound is played: how loud close by, how far off it is heard (units), how fast, and of which recordings: its own by name in the sheet, another's there (`of`), or a file. (`sheet`: when it is not the one all are in.) */
-type Way = { gain: number; heard: number; rate?: number; of?: string; file?: string; sheet?: string }
+/** How a sound is played: how loud close by, how far off it is heard (units), how fast, and of which recordings: its own by name in the sheet, another's there (`of`), or a file; and how long after one the next may be (ms), when not `APART_MS`. (`sheet`: when it is not the one all are in.) */
+type Way = { gain: number; heard: number; rate?: number; of?: string; file?: string; sheet?: string; apartMs?: number }
 const STUFFS: Stuff[] = ['plant', 'earth', 'sand', 'stone', 'wood', 'metal', 'glass']
 /** A step, walking: hardly more than what goes on round it, and on all ground about as loud to the ear (which hears a dull thud less than a crunch). */
 const STEP_GAIN: Record<Ground, number> = { stone: 0.115, asphalt: 0.145, wet: 0.052, plant: 0.043, dry: 0.065, earth: 0.14, gravel: 0.105, sand: 0.052, wood: 0.26, metal: 0.145, glass: 0.125, snow: 0.035, water: 0.065 }
@@ -54,8 +54,9 @@ export const WAYS: Record<Sound, Way> = {
   slain: { gain: 0.5, heard: 20 },
   spit: { gain: 0.3, heard: 20 },
   burst: { gain: 0.6, heard: 34 },
-  pick: { gain: 0.3, heard: 8 },
-  coins: { gain: 0.25, heard: 8 },
+  // (Many picked up at once: one after another, never one over another.)
+  pick: { gain: 0.36, heard: 8, apartMs: 240 },
+  coins: { gain: 0.25, heard: 8, apartMs: 240 },
   eat: { gain: 0.3, heard: 8 },
   treat: { gain: 0.3, heard: 8 },
   reload: { file: 'weat/reload.mp3', gain: 0.35, heard: 10 },
@@ -134,7 +135,7 @@ export function playSound(name: Sound, far: number, k = 1) {
   const buffer = buffers.get(fileOf(way))
   const now = performance.now()
   const last = played.get(name)
-  if (!buffer || (last && now - last.at < APART_MS)) return
+  if (!buffer || (last && now - last.at < (way.apartMs ?? APART_MS))) return
   // Any of its recordings but the last one played.
   const cuts = way.file ? null : CUTS[way.of ?? name]
   let cut = 0
