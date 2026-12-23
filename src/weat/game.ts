@@ -722,13 +722,15 @@ export class World {
   private spill(p: Here) {
     const all: Laid[] = [...p.pack.filter((s) => s !== null), ...Object.values(p.worn).map((kind) => newStack(kind, this.now()))]
     if (p.coins) all.unshift({ kind: 'coins', n: p.coins })
+    // (Fallen in a room, before the door they came in by.)
+    const at = p.inside?.out ?? p
     all.forEach((stack, i) => {
       // (Each a little farther round than the last; none behind a wall or over an edge.)
       const r = i && 0.3 + Math.sqrt(i) * 0.3
-      const [x, z] = [p.x + Math.cos(i * 2.4) * r, p.z + Math.sin(i * 2.4) * r]
-      const isOpen = !this.grid.isBlocked(Math.min(x, p.x) - 0.1, p.y + 0.6, Math.min(z, p.z) - 0.1, Math.max(x, p.x) + 0.1, p.y + 1, Math.max(z, p.z) + 0.1)
-      const isLevel = Math.abs(this.grid.floorUnder(x, z, p.y + 1) - this.grid.floorUnder(p.x, p.z, p.y + 1)) < 1
-      this.lay(stack, ...(isOpen && isLevel ? ([x, p.y, z] as const) : ([p.x, p.y, p.z] as const)), p.id)
+      const [x, z] = [at.x + Math.cos(i * 2.4) * r, at.z + Math.sin(i * 2.4) * r]
+      const isOpen = !this.grid.isBlocked(Math.min(x, at.x) - 0.1, at.y + 0.6, Math.min(z, at.z) - 0.1, Math.max(x, at.x) + 0.1, at.y + 1, Math.max(z, at.z) + 0.1)
+      const isLevel = Math.abs(this.grid.floorUnder(x, z, at.y + 1) - this.grid.floorUnder(at.x, at.z, at.y + 1)) < 1
+      this.lay(stack, ...(isOpen && isLevel ? ([x, at.y, z] as const) : ([at.x, at.y, at.z] as const)), p.id)
     })
     Object.assign(p, { pack: newPack(this.now()), hand: 0, coins: 0, worn: {}, reload: null })
     this.wornNew(p)
