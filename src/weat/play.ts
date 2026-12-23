@@ -2,6 +2,7 @@
 // there), everyone and everything else brought smoothly to where the server says, and what a tap on the world does.
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
+import { keptAside } from './aside'
 import { type CarInfo, makeOf, outOfCar } from './cars'
 import type { Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
 import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
@@ -189,8 +190,7 @@ const LEAP_K = 18
 const MOVE_BUTTON = 2
 const TURN_BUTTON = 4
 const DRAG_RAD = 0.005
-/** How far from the player the camera may be moved (units), and how soon it is back at them once they go on (1/s): a spring that does not swing. */
-const ASIDE_MAX = 90
+/** How soon the camera, moved aside, is back at the player once they go on (1/s): a spring that does not swing. */
 const BACK_K = 9
 
 /** The shapes with no front: a material's facing is its look (tiles.ts), the first as it is put down. */
@@ -1126,11 +1126,7 @@ export class Play {
   private moveCamera(x: number, y: number) {
     if (!x && !y) return
     const by = this.stage.overGround(x, y)
-    this.aside = { x: this.aside.x - by.x, z: this.aside.z - by.z }
-    const k = Math.min(1, ASIDE_MAX / Math.hypot(this.aside.x, this.aside.z))
-    // (Nor off the edge of the land.)
-    const keep = (v: number, from: number) => Math.max(0, Math.min(SIZE, from + v * k)) - from
-    this.aside = { x: keep(this.aside.x, this.seen.x), z: keep(this.aside.z, this.seen.z) }
+    this.aside = keptAside({ x: this.aside.x - by.x, z: this.aside.z - by.z }, this.seen, this.room)
     this.isBack = false
     this.asideV = { x: 0, z: 0 }
   }
