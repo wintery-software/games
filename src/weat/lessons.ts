@@ -73,7 +73,7 @@ const attack: Script = function* (t) {
 
 const items: Script = function* (t) {
   t.place([0, 0], [0, -1])
-  t.carry({ 0: thing('bat'), 1: thing('pistol', 1, 10), 2: thing('apple', 3), 3: thing('bandage', 2) })
+  t.carry({ 0: thing('bat'), 1: thing('pistol', 1, (gearOf('pistol') as Gun).holds), 2: thing('apple', 3), 3: thing('bandage', 2) })
   yield 0.8
   for (const slot of [1, 2]) {
     yield* t.press(`${slot + 1}`, `${slot}`, () => t.take(slot))

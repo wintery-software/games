@@ -48,7 +48,7 @@ const PRICES: Partial<Record<GearKind, number>> = {
 }
 
 /** What is sold by the box: how many in one, at its one price. */
-const BOX: Partial<Record<GearKind, number>> = { rimfireRounds: 25, pistolRounds: 10, magnumRounds: 10, shells: 5, rifleRounds: 5, carbineRounds: 10, shortRifleRounds: 10, blackoutRounds: 10 }
+const BOX: Partial<Record<GearKind, number>> = { rimfireRounds: 25, pistolRounds: 10, magnumRounds: 10, shells: 5, rifleRounds: 5, carbineRounds: 20, shortRifleRounds: 20, blackoutRounds: 20 }
 export const boxOf = (kind: GearKind) => BOX[kind] ?? 1
 
 /** What each kind of shop sells, how many times that price it asks, and how many times as much of each it has. */
