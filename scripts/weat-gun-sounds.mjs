@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Weat's guns, cut from BigSoundBank's recordings (all CC0) into public/sounds/weat/gun-*.mp3 and reload.mp3.
+// Weat's guns, cut from BigSoundBank's recordings (all CC0) into public/sounds/weat/gun-*.mp3, and what is heard as they are filled, reload-*.mp3.
 //
 //   node scripts/weat-gun-sounds.mjs <folder> [names…]      (only those, with names)
 //
@@ -13,7 +13,8 @@
 //
 // The rifles, the submachine gun and how they are filled are from the USC and Sunset Editorial sound effects libraries
 // (CC0), https://archive.org/details/SSE_Library_GUNS (GUN….wav, without the names' `_CS_USC`, `;` and `,`, a `_` for
-// each space) and https://archive.org/details/Red_Library_Guns_Misc (R….wav, named in the same way).
+// each space), https://archive.org/details/SSE_Library_BULLETS (BLLT….wav, named in the same way) and
+// https://archive.org/details/Red_Library_Guns_Misc (R….wav, named in the same way).
 
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
@@ -54,7 +55,6 @@ const CUTS = {
   'gun-m82': [['2854', 0.055, 0.45, 0.55, 1, 0], ['0397', 1.01, 1.72, 0.6, 1, 0]],
   // (A crack, and what is loose rattles.)
   'gun-burst': [['R23-27-Rifle_Blast.wav', 2.205, 2.5, 1.25], ['R28-36-Handling_and_Rattling_Rifle.wav', 1.17, 1.75, 1.1, 0.5]],
-  reload: [['1990', 0.28, 0.75, 1], ['1991', 0.2, 0.7, 1], ['1984', 0.02, 0.45, 1]],
 }
 
 for (const [name, parts] of Object.entries(CUTS).filter(isWanted)) {
@@ -77,11 +77,14 @@ for (const [name, [at, s]] of Object.entries(PISTOL).filter(isWanted)) {
   if (status) throw new Error(`${name}: ${stderr}`)
 }
 
-/** A magazine changed: its parts one after the other, each whole, [recording, from, to (s)], the loudest as loud as in the others. */
+/** Guns filled: the parts one after the other, each whole, [recording, from, to (s), how fast it is played (1 if not said)], the loudest as loud as in the others. */
 const CLIP = 'GUNMech_Loading_a_clip_into_a_rifle.wav'
 const BOLT = 'GUNMech_Cocking_bolt_action_rifle_indoors.wav'
 const CLOSE = 'R12-24-Rifle_Cocking_Close.wav'
 const LARGE = 'R11-50-Cocking_Rifle.wav'
+const CASES = 'BLLTShel_Ejecting_shells_from_357_magnum_pistol.wav'
+const ROUNDS = 'BLLTShel_Loading_cartridges_into_a_rifle.wav'
+const PUMP = 'R12-26-Guns_Cocking.wav'
 const PEAK_DB = -3
 const FILLED = {
   'reload-rifle-out': [[CLIP, 1.375, 1.57]],
@@ -92,9 +95,27 @@ const FILLED = {
   'reload-marksman': [[CLIP, 4.58, 5], [CLOSE, 2.15, 2.62]],
   'reload-heavy-out': [[LARGE, 1.74, 2.25]],
   'reload-heavy': [[CLIP, 4.58, 5], [LARGE, 5.22, 5.98]],
+  'reload-cylinder-out': [[CASES, 22.76, 23.98]],
+  'reload-cylinder-1': [[CASES, 4.04, 4.17]],
+  'reload-cylinder-2': [[CASES, 9.285, 9.42]],
+  'reload-cylinder-3': [[CASES, 15.665, 15.83]],
+  'reload-cylinder': [[CASES, 19.645, 20.05]],
+  // (A shell is bigger than a round, and sounds lower.)
+  'reload-shell-1': [[ROUNDS, 4.06, 4.26, 0.85]],
+  'reload-shell-2': [[ROUNDS, 8.4, 8.62, 0.85]],
+  'reload-shell-3': [[ROUNDS, 15.11, 15.3, 0.85]],
+  'reload-shell': [[PUMP, 2.3, 2.98]],
+  'reload-round-1': [[ROUNDS, 6.48, 6.7]],
+  'reload-round-2': [[ROUNDS, 8.94, 9.1]],
+  'reload-round-3': [[ROUNDS, 15.36, 15.56]],
+  'reload-round': [[BOLT, 2.33, 2.9]],
 }
 for (const [name, parts] of Object.entries(FILLED).filter(isWanted)) {
-  const chains = parts.map(([, a, z], i) => `[${i}]atrim=${a}:${z},asetpts=PTS-STARTPTS,aformat=channel_layouts=mono,aresample=${RATE},afade=t=in:d=0.004,afade=t=out:st=${(z - a - 0.06).toFixed(3)}:d=0.06[p${i}]`)
+  const chains = parts.map(([, a, z, k = 1], i) => {
+    const s = (z - a) / k
+    const out = Math.min(0.06, s / 3)
+    return `[${i}]atrim=${a}:${z},asetpts=PTS-STARTPTS,aformat=channel_layouts=mono,aresample=${RATE},${k === 1 ? '' : `asetrate=${Math.round(RATE * k)},aresample=${RATE},`}afade=t=in:d=0.004,afade=t=out:st=${(s - out).toFixed(3)}:d=${out.toFixed(3)}[p${i}]`
+  })
   const make = (gain, ...out) => spawnSync('ffmpeg', ['-y', '-v', 'info', ...parts.flatMap(([n]) => ['-i', fileOf(n)]), '-filter_complex', `${chains.join(';')};${parts.map((_, i) => `[p${i}]`).join('')}concat=n=${parts.length}:v=0:a=1,highpass=f=60,lowpass=f=5000,volume=${gain}dB,volumedetect`, '-ac', '1', ...out], { encoding: 'utf8' })
   const peak = +make(0, '-f', 'null', '-').stderr.match(/max_volume: (-?[\d.]+)/)[1]
   const { status, stderr } = make(PEAK_DB - peak, '-b:a', '80k', join(OUT, `${name}.mp3`))

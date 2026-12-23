@@ -76,8 +76,7 @@ export const WAYS: Record<Sound, Way> = {
   coins: { gain: 0.28, heard: 8, isPickup: true, of: 'pick' },
   eat: { gain: 0.3, heard: 8 },
   treat: { gain: 0.3, heard: 8 },
-  reload: { file: 'weat/reload.mp3', gain: 0.35, heard: 10 },
-  // (A pistol's: its magazine dropped; and the next one put in and the slide racked, as `slideIn` (hear.ts) has it.)
+  // (A pistol's: its magazine dropped; and the next one put in and the slide racked, as `CHANGES` (hear.ts) has it.)
   'reload-pistol-drop': { file: 'weat/reload-pistol-drop.mp3', gain: 0.7, heard: 10 },
   'reload-pistol': { file: 'weat/reload-pistol.mp3', gain: 0.3, heard: 10 },
   // (A rifle's and a submachine gun's, the same way; and that of one with a bolt worked by hand.)
@@ -89,6 +88,14 @@ export const WAYS: Record<Sound, Way> = {
   'reload-marksman': { file: 'weat/reload-marksman.mp3', gain: 0.3, heard: 10 },
   'reload-heavy-out': { file: 'weat/reload-heavy-out.mp3', gain: 0.3, heard: 12 },
   'reload-heavy': { file: 'weat/reload-heavy.mp3', gain: 0.38, heard: 12 },
+  // (A revolver's cases, its rounds and its cylinder; a shotgun's shells and its pump; rounds pressed in from above, and the bolt shut on them.)
+  'reload-cylinder-out': { file: 'weat/reload-cylinder-out.mp3', gain: 0.32, heard: 10 },
+  'reload-cylinder': { file: 'weat/reload-cylinder.mp3', gain: 0.34, heard: 10 },
+  ...each('reload-cylinder', ['1', '2', '3'], (n) => ({ file: `weat/reload-cylinder-${n}.mp3`, gain: 0.36, heard: 8 })),
+  'reload-shell': { file: 'weat/reload-shell.mp3', gain: 0.38, heard: 10 },
+  ...each('reload-shell', ['1', '2', '3'], (n) => ({ file: `weat/reload-shell-${n}.mp3`, gain: 0.36, heard: 8 })),
+  'reload-round': { file: 'weat/reload-round.mp3', gain: 0.32, heard: 10 },
+  ...each('reload-round', ['1', '2', '3'], (n) => ({ file: `weat/reload-round-${n}.mp3`, gain: 0.34, heard: 8 })),
   'gun-rimfireRifle': { file: 'weat/gun-rimfireRifle.mp3', gain: 0.35, heard: 45 },
   'gun-pistol': { file: 'weat/gun-pistol.mp3', gain: 0.5, heard: 60 },
   'gun-revolver': { file: 'weat/gun-revolver.mp3', gain: 0.6, heard: 65 },
