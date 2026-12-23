@@ -105,7 +105,7 @@ const AFTER_R = 12
 /** So near one of them, one gets on so much more slowly. */
 const HELD_R = 0.75
 const HELD_K = 0.6
-/** The name of what lies there is shown so near (m). */
+/** The name of what lies there, the nearest of it, is shown so near (m). */
 const DROP_NAME_R = 5
 /** What was lost in one fall lies no farther apart than this (m). */
 const SPILT_R = 8
@@ -1455,13 +1455,18 @@ export class Play {
       else this.setWord(p.label, p.x, p.y + PLAYER_H + 0.25, p.z)
     }
     this.turnZombies(dt)
+    let named: DropHere | null = null
+    let namedR = DROP_NAME_R
     for (const d of this.drops.values()) {
       d.t += dt
       d.model.rotation.y = d.t * 0.8
       d.model.position.y = d.y + 0.14 + Math.sin(d.t * 2.2) * 0.05
-      if (Math.hypot(d.x - me.x, d.z - me.z) < DROP_NAME_R) this.setWord(d.label, d.x, d.y + 0.75, d.z)
-      else d.label.style.visibility = 'hidden'
+      d.label.style.visibility = 'hidden'
+      const r = Math.hypot(d.x - me.x, d.z - me.z)
+      if (r < namedR) (named = d), (namedR = r)
     }
+    // (Of a heap, one name alone: more would lie over each other.)
+    if (named) this.setWord(named.label, named.x, named.y + 0.75, named.z)
     for (const s of this.sheep.values()) {
       const slow = 1 - Math.exp(-dt * 8)
       const step = Math.hypot(s.tx - s.x, s.tz - s.z)
