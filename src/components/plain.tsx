@@ -408,8 +408,11 @@ export function GlassDialog({ alert, ...props }: Any) {
   return <Dialog {...props} />
 }
 export function GlassDialogContent({ children, className = '', dim, tint, blur, optics, inline, ...rest }: Any) {
+  const popup = useRef<HTMLDivElement>(null)
+  // One with an X in its head (DialogHead.tsx) has the focus itself as it opens: the X would show a ring, as if picked.
+  const toFocus = () => (popup.current?.querySelector('[data-head-close]') ? popup.current : true)
   return (
-    <DialogContent showCloseButton={false} className={cn(DIALOG, className)} {...rest}>
+    <DialogContent ref={popup} initialFocus={toFocus} showCloseButton={false} className={cn(DIALOG, className)} {...rest}>
       {children}
     </DialogContent>
   )

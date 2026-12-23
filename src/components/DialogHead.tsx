@@ -14,7 +14,7 @@ export function DialogHead({ title, note, children }: { title: ReactNode; note?:
       </div>
       {children}
       {/* (Its own room is less than it takes a finger, so that the head is no higher for it, and the X ends where the rest does.) */}
-      <GlassDialogClose aria-label="关闭" className="-my-2.5 -mr-3 w-10 shrink-0 !bg-transparent !px-0 hover:!bg-muted">
+      <GlassDialogClose data-head-close="" aria-label="关闭" className="-my-2.5 -mr-3 w-10 shrink-0 !bg-transparent !px-0 hover:!bg-muted">
         <HugeiconsIcon icon={Cancel01Icon} className="size-5" />
       </GlassDialogClose>
     </div>
