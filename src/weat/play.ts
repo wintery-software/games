@@ -8,12 +8,13 @@ import type { Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInf
 import type { Channel } from './chat'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { doingsOf, type Doing } from './doings'
-import { carryOf, paceOf, type WearPlace, type Worn } from './clothes'
+import type { WearPlace, Worn } from './clothes'
+import type { CodexEntry } from './codex'
 import { doorAt, doorsOf, type Door } from './doors'
-import { EFFECT_KINDS, effectOf, isLame, isProof, restOf, type EffectKind } from './effectKinds'
+import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind } from './effectKinds'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
-import { countOf, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, kgOf, move, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
+import { countOf, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, move, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { bodyOf, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import type { Gun } from './guns'
@@ -37,6 +38,7 @@ import { NO_TEAM, type TeamNow } from './teams'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
 import { canRun, rested, spend, strain, type Gait, type Stamina } from './stamina'
+import { pace, rest } from './stats'
 import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { weatTuning } from './tuning'
@@ -47,7 +49,7 @@ import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
 /** What the controls show. */
-export type Shown = { /** Never here before. */ isNew: boolean; own: Own; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; /** The thing in the room they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** The others in the world. */ others: { id: string; name: string }[] }
+export type Shown = { /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; /** The thing in the room they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** The others in the world. */ others: { id: string; name: string }[] }
 export type Said = Omit<Extract<FromWorld, { t: 'chat' }>, 't'>
 export type Hearing = {
   shown: (s: Partial<Shown>) => void
@@ -284,6 +286,7 @@ export class Play {
   private me: (Walker & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null }) | null = null
   private own: Own = NOTHING
   private team = NO_TEAM
+  private codex: readonly CodexEntry[] = []
   private players = new Map<string, Person>()
   private sheep = new Map<string, SheepHere>()
   private tablets = new Map<string, TabletHere>()
@@ -502,7 +505,7 @@ export class Play {
     for (const c of m.cars) this.addCar(c)
     this.stage.hold(model, this.inHand)
     if (this.being.isSafe || this.being.isTireless || this.being.speed !== 1) this.ask({ do: 'be', ...this.being })
-    this.hears.shown({ own: this.own, isNew: m.isNew, isReady: true, isUp: true, count: this.players.size + 1, others: this.others(), held: !!this.own.heldBy })
+    this.hears.shown({ own: this.own, codex: (this.codex = m.codex), isNew: m.isNew, isReady: true, isUp: true, count: this.players.size + 1, others: this.others(), held: !!this.own.heldBy })
   }
 
   private take(m: FromWorld) {
@@ -559,7 +562,8 @@ export class Play {
       if (own.health > 0) this.dressMe(own.worn)
       if (this.me?.model) this.stage.hold(this.me.model, this.inHand)
       this.hears.shown({ own, held: !!own.heldBy })
-    } else if (m.t === 'stamina') {
+    } else if (m.t === 'met') this.hears.shown({ codex: (this.codex = [...this.codex, ...m.entries]) })
+    else if (m.t === 'stamina') {
       const { left, most, isTired } = m
       const isOff = Math.abs(left - this.stamina.left) > STAMINA_OFF || isTired !== this.stamina.isTired
       this.stamina = { ...this.stamina, left: isOff ? left : Math.min(most, (left + this.stamina.left) / 2), most, isTired }
@@ -1022,6 +1026,7 @@ export class Play {
   private landed(by: string | null, { x, y, z, damage }: { x: number; y: number; z: number; damage: number }) {
     const held: GearKind | null = by === this.me?.id ? this.inHand : by ? (this.players.get(by)?.model.userData.held ?? null) : null
     if (isBlade(held)) this.sound('strike-blade', x, y, z)
+    else if (by && isFists(held)) this.sound('strike-fist', x, y, z)
     else this.sound('strike', x, y, z, Math.min(1, 0.55 + damage / 90))
   }
   private addZombie(z: ZombieInfoNow) {
@@ -1623,6 +1628,7 @@ export class Play {
     const w = weaponAt([held && { kind: held, n: 1 }], 0)
     this.stage.effects.sweep(p.x, p.y + 0.95, p.z, facing, w.reach, (w.arcDeg * Math.PI) / 180)
     if (isBlade(held)) this.sound('swing-blade', p.x, p.y, p.z)
+    else if (isFists(held)) this.sound('swing-fist', p.x, p.y, p.z)
     else this.sound('swing', p.x, p.y, p.z, Math.min(1, 0.5 + w.kg / 4))
     model?.userData.motion.swing(swingingOf(held), w.kg, facing)
   }
@@ -1791,7 +1797,7 @@ export class Play {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * paceWith(kgOf(this.own.pack), carryOf(this.own.worn)) * paceOf(this.own.worn) * (this.isBeset(me) ? HELD_K : 1)
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * pace(this.own).value * (this.isBeset(me) ? HELD_K : 1)
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
@@ -2146,10 +2152,14 @@ export class Play {
     this.stage.redden(z.model, z.redS > 0)
   }
 
+  /** How many times as fast stamina comes back where the player is. */
+  get restsHere() {
+    return this.room?.plan.rests ?? 1
+  }
   private tire(gait: Gait, dt: number) {
     const was = this.stamina.left
     if (this.being.isTireless) return
-    spend(this.stamina, gait, dt, restOf(this.own.effects) * (this.room?.plan.rests ?? 1))
+    spend(this.stamina, gait, dt, rest(this.own, this.restsHere).value)
     if (this.stamina.left !== was) this.hears.stamina(this.stamina)
   }
 

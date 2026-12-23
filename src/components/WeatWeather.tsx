@@ -1,7 +1,9 @@
 import { CloudFogIcon, CloudIcon, CloudLightningIcon, CloudRainIcon, CloudSnowIcon, Moon02Icon, MoonCloudIcon, Sun03Icon, SunCloudIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
+import { cn } from 'cn'
 
 import { GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger } from '@/components/kit'
+import { FIGURE, NOTE } from '@/weat/style'
 import { isNight } from '@/weat/sun'
 import { PLACE, SOURCE, type Weather, WEATHERS } from '@/weat/weather'
 
@@ -14,20 +16,20 @@ const NIGHT_ICONS = { ...ICONS, clear: Moon02Icon, cloudy: MoonCloudIcon }
 export function WeatherNow({ weather: { kind, temperature } }: { weather: Weather }) {
   return (
     <GlassPopover tempo="default">
-      {/* (Small, as the coordinates over it; a finger has the room round it too.) */}
+      {/* (One with the coordinates over it, as wide as the map.) */}
       <GlassPopoverTrigger
         aria-label={`天气：${WEATHERS[kind]} ${temperature}°C`}
-        className="pointer-events-auto relative !h-6 !min-w-0 gap-1 rounded-lg border-0 !bg-slate-950/70 !px-1.5 text-[12px] leading-4 font-medium text-white tabular-nums before:absolute before:-inset-x-3 before:-top-1 before:-bottom-4 [&_svg]:!size-4"
+        className="!h-7 w-full !min-w-0 gap-1.5 !rounded-none border-0 !bg-transparent !px-0 !text-[11px] leading-4 !font-normal [&_svg]:!size-3.5"
       >
         <HugeiconsIcon icon={(isNight(Date.now()) ? NIGHT_ICONS : ICONS)[kind]} />
         {temperature}°C
       </GlassPopoverTrigger>
       <GlassPopoverContent align="end" className="w-fit gap-1">
         <GlassPopoverTitle>{PLACE.name}</GlassPopoverTitle>
-        <p className="text-[20px] leading-7 font-semibold tabular-nums">
+        <p className={FIGURE}>
           {WEATHERS[kind]} {temperature}°C
         </p>
-        <a href={SOURCE.url} target="_blank" rel="noreferrer" className="text-muted-foreground w-fit text-[13px] underline underline-offset-2">
+        <a href={SOURCE.url} target="_blank" rel="noreferrer" className={cn(NOTE, 'w-fit underline underline-offset-2')}>
           {SOURCE.text}
         </a>
       </GlassPopoverContent>

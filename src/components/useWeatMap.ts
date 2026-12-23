@@ -2,7 +2,7 @@ import { type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'r
 import { SkullIcon } from '@hugeicons/core-free-icons'
 
 import { SIZE } from '@/weat/grid'
-import { fromMap, headingOnMap, nameTurn, STREET_NAMES, toMap } from '@/weat/map'
+import { fromMap, headingOnMap, nameTurn, NORTH_UP, northOnMap, STREET_NAMES, toMap } from '@/weat/map'
 import type { Play } from '@/weat/play'
 
 // Weat's map on a canvas: the picture the game keeps of the area (weat/map.ts), with the player on it. The player's maps
@@ -18,8 +18,10 @@ const DRAG_FROM_PX = 6
 const ZOOM_EACH_PX = 0.0016
 const WHEEL_LINE_PX = 33
 const PINCH_TIMES = 6
-/** How fast it goes back to the player (1/s). */
+/** How fast it goes to a place, or comes to a turn, asked for (1/s); so much is a press of a turning button (rad), and so much a key held (rad/s). */
 const GLIDE_K = 12
+const TURN_EACH = Math.PI / 4
+const TURN_V = 2.2
 const NAME_PX = 12
 const MARK_R_PX = 4
 /** A zombie, red; those within so far of the player are shown (m). */
@@ -166,30 +168,38 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
 }
 
 /**
- * The map as a sheet: dragged, and zoomed by the wheel or by two fingers. `turn`: how far it is turned; `openScale`: how
- * large it is at first; `onTap`: a tap on the land, with where on the canvas it was. Gives what the canvas hears, and
- * the way to a place, or (null) to the player.
+ * The map as a sheet, north up at first: dragged, turned, and zoomed by the wheel or by two fingers. `openScale`: how
+ * large it is at first (none: as large as fills the canvas with the land, round its middle); `onTap`: a tap on the land, with where on the canvas it was. Gives what the canvas hears, the
+ * way to a place, or (null) to the player, and what its buttons do (MapButtons).
  */
 export function useMapSheet(
   play: Play,
   canvas: RefObject<HTMLCanvasElement | null>,
-  { turn, openScale, arrowPx, marks, onTap }: { turn: number; openScale: number; arrowPx: number; marks?: Mark[]; onTap?: (to: Place, x: number, y: number, timeMs: number) => void },
+  { openScale, arrowPx, marks, onTap }: { openScale?: number; arrowPx: number; marks?: Mark[]; onTap?: (to: Place, x: number, y: number, timeMs: number) => void },
 ) {
   const view = useRef<View | null>(null)
   const goal = useRef<Place | 'player' | null>(null)
+  /** How far it is to be turned; and, by a key held, which way it goes on turning. */
+  const turn = useRef(NORTH_UP)
+  const spin = useRef(0)
+  const needle = useRef<HTMLSpanElement>(null)
   const pointers = useMemo(() => new Map<number, { x: number; y: number }>(), [])
   /** Where the first finger came down, for as long as it may be a tap. */
   const tap = useRef<{ x: number; y: number } | null>(null)
 
-  /** All of it in sight. */
-  const leastFor = (w: number, h: number) => Math.min(w, h) / (SIZE * (Math.abs(Math.cos(turn)) + Math.abs(Math.sin(turn))))
+  /** All of it in sight, however it is turned. */
+  const leastFor = (w: number, h: number) => Math.min(w, h) / (SIZE * Math.SQRT2)
   const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v))
   useMap(
     play,
     canvas,
     (dt, w, h) => {
       const me = play.where()!
-      const v = (view.current ??= { x: me.x, z: me.z, scale: Math.max(openScale, leastFor(w, h)), turn })
+      const v = (view.current ??= { x: me.x, z: me.z, scale: openScale ?? Math.hypot(w, h) / SIZE, turn: NORTH_UP })
+      turn.current += spin.current * TURN_V * dt
+      const left = turn.current - v.turn
+      v.turn = Math.abs(left) < 1e-3 ? turn.current : v.turn + left * (1 - Math.exp(-dt * GLIDE_K))
+      if (needle.current) needle.current.style.rotate = `${northOnMap(v.turn).toFixed(3)}rad`
       if (goal.current) {
         const to = goal.current === 'player' ? me : goal.current
         const k = 1 - Math.exp(-dt * GLIDE_K)
@@ -239,6 +249,15 @@ export function useMapSheet(
 
   return {
     goTo: (to: Place | null) => void (goal.current = to ?? 'player'),
+    /** By a key held: 1 the way a clock goes, -1 the other, 0 no more. */
+    spin: (way: number) => void (spin.current = way),
+    buttons: {
+      needle,
+      onTurn: (way: 1 | -1) => void (turn.current += way * TURN_EACH),
+      // (The short way round.)
+      onNorth: () => void (turn.current = NORTH_UP + Math.round((turn.current - NORTH_UP) / (2 * Math.PI)) * 2 * Math.PI),
+      onPlayer: () => void (goal.current = 'player'),
+    },
     hears: {
       onPointerDown: (e: PointerEvent) => {
         if (e.button) return

@@ -112,6 +112,15 @@ describe('player against player', () => {
     expect(causeText(cause, 'b')).toBe('被a用武士刀击倒')
     expect(causeText({ ...cause, gear: undefined }, 'b', 'a')).toBe('被您徒手击倒')
   })
+  test('what is no weapon strikes as bare hands do', () => {
+    const w = make()
+    put(w, 'a', 0, 'bandage')
+    put(w, 'b', 0.8).health = 1
+    swing(w, 'a')
+    const died = run(w, 0.1).news.find((n) => n.t === 'died')
+    expect(died).toMatchObject({ id: 'b', cause: { what: 'player' } })
+    expect(died!.t === 'died' && died!.cause.gear).toBeUndefined()
+  })
   test('no one strikes another where it is safe; in a building left to the zombies they do', () => {
     const lost = (isSafe: boolean) => {
       const w = make()
