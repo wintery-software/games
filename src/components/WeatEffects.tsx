@@ -77,15 +77,9 @@ function EffectIcon({ kind, left, span, side }: { kind: EffectKind; left: number
 const AID = '救护站'
 const signed = (v: number) => `${v > 0 ? '+' : '−'}${Math.abs(v)}`
 
-<<<<<<< HEAD
-/** What it does, how long it has left, and what ends it. */
-function factsOf(kind: EffectKind, left: number | null): FactRow[] {
-  const { isGood, health, least, rest, isLame, isNumb, isProof } = effectOf(kind)
-=======
 /** What it does, how long it has left (if someone is under it), and what ends it. */
 export function factsOf(kind: EffectKind, left?: number | null): FactRow[] {
-  const { isGood, health, least, rest, isLame, isNumb } = effectOf(kind)
->>>>>>> cab8ef5
+  const { isGood, health, least, rest, isLame, isNumb, isProof } = effectOf(kind)
   const cures = GEAR_KINDS.filter((g) => {
     const gear = gearOf(g)
     return 'cures' in gear && gear.cures?.includes(kind)
@@ -95,12 +89,8 @@ export function factsOf(kind: EffectKind, left?: number | null): FactRow[] {
     ...(rest ? [['体力恢复', `${signed(Math.round((rest - 1) * 100))}%`] as const] : []),
     ...(isLame ? [['移动', '无法疾跑'] as const] : []),
     ...(isNumb ? [['移动', '骨折时仍可疾跑'] as const] : []),
-<<<<<<< HEAD
     ...(isProof ? [['伤害', '免疫，攻击后失效'] as const] : []),
-    ['剩余时间', left === null ? '治愈前持续' : clockText(Math.ceil(left))],
-=======
     ...(left === undefined ? [] : [['剩余时间', left === null ? '治愈前持续' : clockText(Math.ceil(left))] as const]),
->>>>>>> cab8ef5
     ...(isGood ? [] : [['治疗', [...cures, AID].join('、')] as const]),
   ]
 }
