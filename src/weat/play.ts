@@ -7,13 +7,13 @@ import { type CarInfo, makeOf, outOfCar } from './cars'
 import type { Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
 import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { doingsOf, type Doing } from './doings'
-import { carryOf, paceOf, type WearPlace, type Worn } from './clothes'
+import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import { doorAt, doorsOf, type Door } from './doors'
-import { EFFECT_KINDS, effectOf, isLame, restOf, type EffectKind } from './effectKinds'
+import { EFFECT_KINDS, effectOf, isLame, type EffectKind } from './effectKinds'
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
-import { countOf, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, kgOf, move, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
+import { countOf, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, move, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { bodyOf, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import type { Gun } from './guns'
@@ -36,6 +36,7 @@ import { wayIn } from './spot'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
 import { canRun, rested, spend, strain, type Gait, type Stamina } from './stamina'
+import { pace, rest } from './stats'
 import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { weatTuning } from './tuning'
@@ -1001,6 +1002,7 @@ export class Play {
     }
     const held: GearKind | null = n.by === this.me?.id ? this.inHand : n.by ? (this.players.get(n.by)?.model.userData.held ?? null) : null
     if (isBlade(held)) this.sound('strike-blade', z.x, z.y, z.z)
+    else if (n.by && isFists(held)) this.sound('strike-fist', z.x, z.y, z.z)
     else this.sound('strike', z.x, z.y, z.z, Math.min(1, 0.55 + n.damage / 90))
   }
   private addZombie(z: ZombieInfoNow) {
@@ -1582,6 +1584,7 @@ export class Play {
     const w = weaponAt([held && { kind: held, n: 1 }], 0)
     this.stage.effects.sweep(p.x, p.y + 0.95, p.z, facing, w.reach, (w.arcDeg * Math.PI) / 180)
     if (isBlade(held)) this.sound('swing-blade', p.x, p.y, p.z)
+    else if (isFists(held)) this.sound('swing-fist', p.x, p.y, p.z)
     else this.sound('swing', p.x, p.y, p.z, Math.min(1, 0.5 + w.kg / 4))
     model?.userData.motion.swing(swingingOf(held), w.kg, facing)
   }
@@ -1750,7 +1753,7 @@ export class Play {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * paceWith(kgOf(this.own.pack), carryOf(this.own.worn)) * paceOf(this.own.worn) * (this.isBeset(me) ? HELD_K : 1)
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * pace(this.own).value * (this.isBeset(me) ? HELD_K : 1)
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
@@ -2103,10 +2106,14 @@ export class Play {
     this.stage.redden(z.model, z.redS > 0)
   }
 
+  /** How many times as fast stamina comes back where the player is. */
+  get restsHere() {
+    return this.room?.plan.rests ?? 1
+  }
   private tire(gait: Gait, dt: number) {
     const was = this.stamina.left
     if (this.being.isTireless) return
-    spend(this.stamina, gait, dt, restOf(this.own.effects) * (this.room?.plan.rests ?? 1))
+    spend(this.stamina, gait, dt, rest(this.own, this.restsHere).value)
     if (this.stamina.left !== was) this.hears.stamina(this.stamina)
   }
 
