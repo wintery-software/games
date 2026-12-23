@@ -1,0 +1,71 @@
+import { MeshBasicMaterial, Vector3 } from 'three'
+import { describe, expect, test } from 'vitest'
+
+import { BONES, figureOf } from '@/weat/figure'
+import { stepOn } from '@/weat/gait'
+import { Motion } from '@/weat/motion'
+import { personGeometry } from '@/weat/personModel'
+import { WALK_V } from '@/weat/walk'
+import { ZOMBIE_KINDS, type ZombieKind } from '@/weat/zombies'
+
+const DT = 1 / 60
+/** Someone who goes at `v` (m/s, by the time), told of `events` as their times come: each frame, how each bone is turned, and where the feet are. */
+function seen(kind: ZombieKind | null, s: number, v: (t: number) => number, events: [number, (m: Motion) => void][] = [], deadAt = Infinity) {
+  const motion = new Motion(kind, 3)
+  const { mesh, bones } = figureOf(personGeometry('abc'), new MeshBasicMaterial())
+  const me = { stride: 0, step: 0 }
+  const left = [...events]
+  let z = 0
+  return Array.from({ length: Math.round(s / DT) }, (_, i) => {
+    const t = i * DT
+    while (left[0] && t >= left[0][0]) left.shift()![1](motion)
+    z += v(t) * DT
+    stepOn(me, v(t) * DT, DT)
+    motion.step(DT, { facing: 0, vx: 0, vz: v(t), vy: 0, stride: me.stride, step: t < deadAt ? me.step : 0, leap: 0, isAfter: 0.5, deadS: t < deadAt ? null : t - deadAt })
+    motion.bend(bones, null)
+    mesh.position.z = z
+    mesh.updateMatrixWorld(true)
+    return { bones: BONES.map((n) => bones[n].quaternion.clone()), feet: [bones.footR, bones.footL].map((b) => b.getWorldPosition(new Vector3())) }
+  })
+}
+/** The most a bone turns from one frame to the next (rad). */
+const most = (frames: ReturnType<typeof seen>) => Math.max(...frames.slice(1).flatMap((f, i) => f.bones.map((q, n) => q.angleTo(frames[i].bones[n]))))
+
+describe('a body', () => {
+  test('steps with its feet staying where they are put', () => {
+    const frames = seen(null, 4, () => WALK_V).slice(120)
+    let put = 0
+    for (const side of [0, 1])
+      frames.slice(1).forEach(({ feet }, i) => {
+        const [now, was] = [feet[side], frames[i].feet[side]]
+        if (now.y > 0.075 || was.y > 0.075) return
+        put++
+        expect(Math.abs(now.z - was.z)).toBeLessThan(WALK_V * DT * 0.35)
+      })
+    expect(put).toBeGreaterThan(40)
+  })
+  test('goes from one thing it does into the next with no jump, also broken off halfway', () => {
+    const swings = [1, 1.2, 1.29, 1.7].map((t): [number, (m: Motion) => void] => [t, (m) => m.swing('across', 1)])
+    const frames = seen(null, 4, (t) => (t < 2 ? 0 : WALK_V), [...swings, [1.9, (m) => m.stop()], [2.2, (m) => m.pickUp()], [2.3, (m) => m.strike(0, -1, 1)], [2.4, (m) => m.reload(1)]])
+    expect(most(frames)).toBeLessThan(0.75)
+  })
+  test('sits down, lies down and eats with no jump, and gets up again', () => {
+    for (const seatH of [0.46, null]) {
+      const k = (t: number) => (t < 1 ? 0 : t < 3 ? Math.min(1, (t - 1) / 0.7) : Math.max(0, 1 - (t - 3) / 0.6))
+      const rest = Array.from({ length: 240 }, (_, i): [number, (m: Motion) => void] => [i * DT, (m) => void (m.rest = { seatH, k: k(i * DT) ** 2 * (3 - 2 * k(i * DT)) })])
+      const frames = seen(null, 4, () => 0, [...rest, [1.9, (m) => m.use(1, true)] as [number, (m: Motion) => void], [2.5, (m) => m.stopUse()] as [number, (m: Motion) => void]].sort((a, b) => a[0] - b[0]))
+      expect(most(frames)).toBeLessThan(0.75)
+      for (const f of frames) for (const q of f.bones) expect(Number.isFinite(q.x + q.y + q.z + q.w)).toBe(true)
+    }
+  })
+  test.each(ZOMBIE_KINDS)('of a %s goes, strikes, is struck and falls with no jump', (kind) => {
+    const frames = seen(kind, 5, (t) => (t < 2 ? 1.2 : 0), [[2, (m) => m.blow('strike', 0.5)], [2.2, (m) => m.strike(0, -1, 1)], [3, (m) => m.blow('strike', 0.5)], [3.2, (m) => m.strike(0, 1, 1)]], 3.2)
+    for (const f of frames) for (const q of f.bones) expect(Number.isFinite(q.x + q.y + q.z + q.w)).toBe(true)
+    expect(most(frames)).toBeLessThan(0.75)
+  })
+  test('comes to rest where it stands, and is never quite still', () => {
+    const frames = seen(null, 6, (t) => (t < 2 ? WALK_V : 0)).slice(300)
+    expect(most(frames)).toBeLessThan(0.01)
+    expect(most(frames)).toBeGreaterThan(0)
+  })
+})

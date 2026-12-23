@@ -1,5 +1,5 @@
 // A player's stamina: running uses it up, swinging a weapon and walking too, and it comes back while they stand. What
-// is spent wears down how much there can be (`most`), which only sleep gives back, little by little. The server keeps it; the page goes
+// is spent wears down how much there can be (`most`), which only rest gives back, little by little: sleep, or, far slower, a seat. The server keeps it; the page goes
 // by the same numbers until it hears.
 
 export const STAMINA_MAX = 100
@@ -46,6 +46,11 @@ export function sleepOn(s: Stamina, sleptS: number, dt: number) {
   s.most = Math.min(STAMINA_MAX, s.most + k * (STAMINA_MAX - MOST_MIN))
   delete s.waitS
   addStamina(s, k * STAMINA_MAX)
+}
+/** Sat down, what there can be comes back too, only so many times slower than asleep. */
+const SIT_TIMES = 5
+export function sitOn(s: Stamina, dt: number) {
+  s.most = Math.min(STAMINA_MAX, s.most + (dt * (STAMINA_MAX - MOST_MIN)) / (SLEEP_S - DOZE_S) / SIT_TIMES)
 }
 /** So much less, as far as there is any; it wears. */
 function take(s: Stamina, n: number) {

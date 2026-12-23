@@ -99,7 +99,8 @@ const cook: Act = (p, { make }, host) => {
 
 const sleep: Act = (p, _ask, host) => {
   if (isRested(p.stamina)) return host.no('体力充沛，无需休息')
-  host.sleep()
+  host.rest('sleep')
 }
+const sit: Act = (_p, _ask, host) => host.rest('sit')
 
-export const HOME_ACTS: Record<string, Act> = { cupboard: store('cupboard'), fridge: store('fridge'), dress: store('dress'), cook, sleep }
+export const HOME_ACTS: Record<string, Act> = { cupboard: store('cupboard'), fridge: store('fridge'), dress: store('dress'), cook, sleep, sit }
