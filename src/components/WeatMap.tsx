@@ -193,7 +193,7 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
 
   return (
     <>
-      <canvas ref={canvas} className="block size-full cursor-grab touch-none select-none active:cursor-grabbing" {...hears} />
+      <canvas ref={canvas} className="block size-full touch-none select-none" {...hears} />
       <Coordinates play={play} className="absolute top-(--edge-t) left-(--edge-l)" />
       {/* (On the same ground as the buttons that turn it: bare, as in other panels, they would be lost on the map.) */}
       <div className="absolute top-(--edge-t) right-(--edge-r) flex gap-2">

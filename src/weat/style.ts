@@ -23,6 +23,8 @@ export const CONTROL = 'rounded-2xl'
 export const GROUND = 'bg-popover text-popover-foreground ring-1 ring-foreground/10'
 /** Only told, over the world: a name, a number. */
 export const LABEL = `rounded-lg ${GROUND} px-2 py-1 text-[13px] leading-4 font-medium whitespace-nowrap tabular-nums`
+/** One of the LABELs in the corner at the top left: smaller held sideways, to fit the column. */
+export const CORNER = 'landscape-phone:px-1.5 landscape-phone:py-0.5 landscape-phone:text-[11px] landscape-phone:leading-4'
 
 /** Words with no ground, over the world: a line of the ground's colour round each letter. */
 export const OVER = 'text-popover-foreground [-webkit-text-stroke:3px_var(--popover)] [paint-order:stroke_fill]'
