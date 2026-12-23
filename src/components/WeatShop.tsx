@@ -62,10 +62,10 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
   const left = leftAt(shop, kind, sold)
   const most = Math.min(BUY_MAX, left, Math.floor(own.coins / price), Math.floor(roomFor(own.pack, kind) / boxOf(kind)))
   const n = Math.max(1, Math.min(many, most))
-  const lack = !left ? '售罄' : own.coins < price ? '金币不足' : !most ? '背包空间不足' : null
+  const lack = !left ? '售罄' : own.coins < price ? '金币不足' : !most ? '背包已满' : null
 
   return (
-    <GlassDialogContent className="flex h-[min(82dvh,620px)] w-[min(94vw,760px)] flex-col max-sm:px-3 sm:max-w-none landscape-phone:h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
+    <GlassDialogContent className="flex h-[min(82dvh,620px)] w-[min(94vw,820px)] flex-col max-sm:px-3 sm:max-w-none landscape-phone:h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
       <div className="flex shrink-0 items-center gap-3">
         <div className="mr-auto min-w-0">
           <GlassDialogTitle className="truncate">{placeOfId(shop.id)?.name}</GlassDialogTitle>
@@ -99,7 +99,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
             )
           })}
         </div>
-        <div className="flex shrink-0 flex-col gap-3 sm:w-60 landscape-phone:w-60 landscape-phone:gap-2">
+        <div className="flex shrink-0 flex-col gap-3 sm:w-72 landscape-phone:w-72 landscape-phone:gap-2">
           <div className="flex items-baseline gap-3">
             <span className="mr-auto text-[17px] leading-6 font-semibold">{nameOf(kind)}</span>
             <span className="text-muted-foreground text-[13px] tabular-nums">库存 {left}</span>

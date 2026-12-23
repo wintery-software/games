@@ -1,15 +1,15 @@
 // The guns' models and their rounds' (guns.ts), of their real sizes (m), the small ones a little larger. A gun is held
-// as a weapon is (gearModel.ts): its barrel up from the hand, its sights to the back (−z), its butt and trigger below.
+// as a weapon is (gearModel.ts): its barrel up from the hand, its sights to the back (−z), its butt and trigger below. (Lighter than they are, to be told from what is behind them.)
 
 import type { AmmoKind, GunKind } from './guns'
 import type { Builder } from './model'
 
-const BLACK = '#26292d'
-const GREY = '#4a5058'
-const BLUED = '#3a4450'
+const BLACK = '#565e67'
+const GREY = '#8a949d'
+const BLUED = '#6d7986'
 const STEEL = '#aeb8c0'
 const BRASS = '#c99a45'
-const WALNUT = '#7a4e2c'
+const WALNUT = '#94602f'
 
 const box = (b: Builder, w: number, h: number, d: number, c: string, y: number, z = 0, x = 0) => b.box(w, h, d, c, x, y, z, 0, 0)
 /** A long gun: its stock behind the hand, its fore-end and barrel before it. */

@@ -53,6 +53,7 @@ const FALL_V = 7
 const BUDGET_MAX = 9
 /** How much of each material the dev panel gives. */
 const FILL_N = 999
+const FILL_COINS = 5000
 const SHELL_ENERGY = 15
 const SHELL_EVERY_S = 1.5
 const SHELL_REACH = 26
@@ -486,8 +487,11 @@ export class World {
     } else if (m.do === 'fill') {
       for (const k of MATERIAL_KEYS) p.bag[k] = Math.max(p.bag[k] ?? 0, FILL_N)
       Object.assign(p, { bombs: BOMBS_MAX, health: HEALTH_MAX, stamina: rested(), effects: {}, isMoved: true })
-      // (One of each thing there is; what there is no room for, not.)
-      if (!this.rules.isBuildable) for (const k of GEAR_KINDS) if (!p.pack.some((s) => s?.kind === k)) addToPack(p.pack, newStack(k, this.now(), 5))
+      // (One of each, of what there is to fight and heal with, as far as there is room; the rest is bought.)
+      if (!this.rules.isBuildable) {
+        p.coins = Math.max(p.coins, FILL_COINS)
+        for (const is of ['gun', 'ammo', 'medicine', 'weapon']) for (const k of GEAR_KINDS) if (gearOf(k).is === is && !p.pack.some((s) => s?.kind === k)) addToPack(p.pack, newStack(k, this.now(), is === 'ammo' ? 40 : 5))
+      }
       this.packNew(p)
     } else if (m.do === 'be' && isFiniteAll(m.speed)) {
       p.isSafe = !!m.isSafe
