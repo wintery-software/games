@@ -4,6 +4,7 @@ import { type Kept, World } from '@/weat/game'
 import { countOf, load, newPack, newStack } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
 import { GUNS, type GunKind } from '@/weat/guns'
+import { slideIn } from '@/weat/hear'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { VILLAGE } from './weatVillage'
@@ -153,4 +154,12 @@ describe('filling it', () => {
     load(pack, 1)
     expect([pack[1]!.loaded, countOf(pack, 'shells')]).toEqual([4, 0])
   })
+})
+
+test("a pistol's slide is heard to go home just before it can be fired, and its magazine never before it is dropped", () => {
+  const { reloadS } = GUNS.pistol
+  expect(slideIn(reloadS)).toBeCloseTo(0.82)
+  // (As quick as an affix and the attribute make it, too.)
+  expect(slideIn(reloadS * 0.7)).toBeCloseTo(0.31)
+  expect(slideIn(0.5)).toBe(0)
 })
