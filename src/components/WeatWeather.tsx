@@ -14,10 +14,10 @@ const NIGHT_ICONS = { ...ICONS, clear: Moon02Icon, cloudy: MoonCloudIcon }
 export function WeatherNow({ weather: { kind, temperature } }: { weather: Weather }) {
   return (
     <GlassPopover tempo="default">
-      {/* (Small, as the coordinates over it; a finger has the room round it too.) */}
+      {/* (One with the coordinates over it, as wide as the map.) */}
       <GlassPopoverTrigger
         aria-label={`天气：${WEATHERS[kind]} ${temperature}°C`}
-        className="pointer-events-auto relative !h-6 !min-w-0 gap-1 rounded-lg border-0 !bg-slate-950/70 !px-1.5 text-[12px] leading-4 font-medium text-white tabular-nums before:absolute before:-inset-x-3 before:-top-1 before:-bottom-4 [&_svg]:!size-4"
+        className="!h-7 w-full !min-w-0 gap-1.5 !rounded-none border-0 !bg-transparent !px-0 !text-[11px] leading-4 !font-normal text-white [&_svg]:!size-3.5"
       >
         <HugeiconsIcon icon={(isNight(Date.now()) ? NIGHT_ICONS : ICONS)[kind]} />
         {temperature}°C
