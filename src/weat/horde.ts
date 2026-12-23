@@ -44,6 +44,8 @@ type Host = {
   tell: (news: News) => void
   /** One is dead: by whom (null: no one's doing). */
   slain: (z: Zombie, by: string | null) => void
+  /** One burst there, so far round. */
+  burst: (x: number, y: number, z: number, r: number) => void
 }
 
 const R = 0.24
@@ -87,6 +89,9 @@ const FALL_V = 7
 export const SNEAK_TIMES = 2
 const PUSH_FADE = 7
 const APART = 0.55
+/** Farther than this from all, out of sight, it comes on so fast (m/s), so that no one waits a minute for the first. */
+const UNSEEN_R = 27
+const UNSEEN_V = 2
 
 // ── The way to someone ──
 
@@ -285,6 +290,18 @@ export class Horde {
     this.noise(p, g.heard)
     return ends
   }
+  /** One struck by no one's hand (a car): so hard, and thrown so fast. */
+  knock(z: Zombie, damage: number, push: { x: number; z: number }) {
+    const { mass } = zombieOf(z.kind)
+    Object.assign(z.push, { x: push.x / mass, z: push.z / mass })
+    z.stunS = Math.max(z.stunS, 0.9 / mass)
+    if (z.blow?.what !== 'burst') z.blow = null
+    this.strike(z, damage, null)
+  }
+  /** One moved aside by so much, where there is room. */
+  shove(z: Zombie, dx: number, dz: number) {
+    this.step(z, dx, dz, 0)
+  }
   private strike(z: Zombie, damage: number, by: string | null) {
     z.health -= damage
     if (by) this.know(z, by)
@@ -301,6 +318,7 @@ export class Horde {
     const { burst } = zombieOf(z.kind)
     if (!burst) return
     this.host.tell({ t: 'burst', x: round(z.x), y: round(z.y), z: round(z.z), r: burst.r })
+    this.host.burst(z.x, z.y, z.z, burst.r)
     const hard = (p: Point) => Math.max(0, 1 - Math.hypot(p.x - z.x, p.y - z.y, p.z - z.z) / (burst.r + 0.6)) ** 0.7
     for (const p of this.host.prey()) {
       if (!hard(p)) continue
@@ -433,9 +451,9 @@ export class Horde {
     }
     const [dx, dz] = [z.goal.x - z.x, z.goal.z - z.z]
     // (Far from all, it comes at its own pace: they are not met one by one a minute apart.)
-    const isFar = all.every((p) => Math.hypot(p.x - z.x, p.z - z.z) > 34)
-    const { v, strollV } = zombieOf(z.kind)
-    if (Math.hypot(dx, dz) > 0.4 && this.go(z, dx, dz, isFar ? Math.max(strollV, v * 0.8) : strollV, dt)) return
+    const isFar = all.every((p) => Math.hypot(p.x - z.x, p.z - z.z) > UNSEEN_R)
+    const { strollV } = zombieOf(z.kind)
+    if (Math.hypot(dx, dz) > 0.4 && this.go(z, dx, dz, isFar ? Math.max(strollV, UNSEEN_V) : strollV, dt)) return
     z.goal = null
     z.restS = isFar ? 0.3 : 1 + rnd() * 4
   }

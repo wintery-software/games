@@ -221,7 +221,7 @@ export default function Weat() {
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
-      // (Over the open pack a number puts the thing picked there: WeatPack.tsx.)
+      // (Over the open pack a number picks its place there too: WeatPack.tsx.)
       if (slot) return isBagOpen && !RULES.isBuildable ? undefined : setAt(+slot[1] - 1)
       if (e.code === 'KeyB' && !isMapOpen) setIsBagOpen(!isBagOpen)
       else if (e.code === 'KeyM' && !isBagOpen) setIsMapOpen(!isMapOpen)
@@ -722,7 +722,7 @@ function Fell({ fallen: { id, cause, life }, onRise }: { fallen: Fallen; onRise:
     <GlassDialogContent className="w-[min(92vw,400px)]">
       <div>
         <GlassDialogTitle className="text-[28px] leading-9 font-semibold">您已倒下</GlassDialogTitle>
-        <GlassDialogDescription>{causeText(cause, id)}</GlassDialogDescription>
+        <GlassDialogDescription>{causeText(cause, id)}{!RULES.isBuildable && '，随身物品和金币已掉落在原地'}</GlassDialogDescription>
       </div>
       <dl className={cn('grid gap-x-6 gap-y-3', RULES.isBuildable ? 'grid-cols-2 landscape-phone:grid-cols-4' : 'grid-cols-3')}>
         {rows.map(([what, n]) => (

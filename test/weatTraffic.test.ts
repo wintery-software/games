@@ -1,0 +1,286 @@
+// The cars people flee in, on the land itself: along its real streets, round whoever is in their way.
+
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+
+import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
+import { beforeAll, describe, expect, test } from 'vitest'
+
+import { CAR_L, CAR_W, outOfCar, sizeOf } from '@/weat/cars'
+import { World } from '@/weat/game'
+import { cornerOf, Grid, HEIGHT, SIZE } from '@/weat/grid'
+import { LAND_URL, readLand } from '@/weat/land'
+import LANES from '@/weat/lanes.json'
+import { Builder, car } from '@/weat/model'
+import type { News } from '@/weat/net'
+import { Sandbox } from '@/weat/sandbox'
+import { type Car, CARS_MAX, type Lane, ramHarm } from '@/weat/traffic'
+import { PLAYER_R } from '@/weat/walk'
+
+const lanes: readonly Lane[] = LANES
+const land = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
+const NOON = Date.UTC(2026, 11, 21, 20)
+const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
+let sandbox: Sandbox
+beforeAll(async () => {
+  sandbox = await Sandbox.make(variant)
+})
+
+const make = (seed = 3, hasZombies = false) => new World(sandbox, land, undefined, seeded(seed), () => NOON, undefined, { isBuildable: false, hasZombies, hasCars: true })
+function put(w: World, x: number, z: number, id = 'a') {
+  const p = w.join(id, id)
+  Object.assign(p, { x, z, y: w.grid.floorUnder(x, z, HEIGHT), sparedUntil: 0 })
+  return p
+}
+function run(w: World, s: number, each?: () => void) {
+  const news: News[] = []
+  for (let i = 0; i < s * 10; i++) {
+    each?.()
+    w.tick(0.1)
+    news.push(...w.drain().all.news)
+  }
+  return news
+}
+/** The longest straight lane, driven fast: where it is so far along, and `side` to the right of it. */
+const long = lanes
+  .map((l, i) => ({ i, l, far: Math.hypot(l.at.at(-2)! - l.at[0], l.at.at(-1)! - l.at[1]), way: lengthOf(l) }))
+  .filter(({ far, way, l }) => !l.isTurn && far > way * 0.9998)
+  .sort((a, b) => b.far - a.far)[0]
+function lengthOf({ at }: Lane) {
+  let far = 0
+  for (let i = 2; i < at.length; i += 2) far += Math.hypot(at[i] - at[i - 2], at[i + 1] - at[i - 1])
+  return far
+}
+const along = (s: number, side = 0) => {
+  const [x0, z0, x1, z1] = [long.l.at[0], long.l.at[1], long.l.at.at(-2)!, long.l.at.at(-1)!]
+  const [dx, dz] = [(x1 - x0) / long.far, (z1 - z0) / long.far]
+  return { x: x0 + dx * s - dz * side, z: z0 + dz * s + dx * side }
+}
+/** No other comes. */
+const alone = (w: World) => Object.assign(w.traffic, { come: () => {} })
+
+describe('the lanes', () => {
+  test('each leads into others, or out of the area', () => {
+    for (const { at, to } of lanes) {
+      const [x, z] = at.slice(-2)
+      if (to.length) for (const j of to) expect(Math.hypot(lanes[j].at[0] - x, lanes[j].at[1] - z)).toBeLessThan(0.6)
+      else expect(Math.min(x, z, SIZE - x, SIZE - z)).toBeLessThan(8)
+    }
+  })
+  test('none has a step in it, and all that stands in one is driven round', () => {
+    const grid = new Grid(land.chunk)
+    const steps: string[] = []
+    const blocked = new Set<number>()
+    lanes.forEach(({ at }, lane) => {
+      let y = grid.floorUnder(at[0], at[1], HEIGHT)
+      for (let i = 2; i < at.length; i += 2) {
+        const [x0, z0, x1, z1] = at.slice(i - 2, i + 2)
+        const far = Math.hypot(x1 - x0, z1 - z0)
+        for (let s = 0; s < far; s += 0.5) {
+          const [ux, uz] = [(x1 - x0) / far, (z1 - z0) / far]
+          const [x, z] = [x0 + ux * s, z0 + uz * s]
+          const floor = grid.floorUnder(x, z, y + 1.1)
+          if (Math.abs(floor - y) > 0.55) steps.push(`${lane}: ${x} ${z}`)
+          y = floor
+          for (const side of [-0.5, 0, 0.5]) if (grid.floorUnder(x - uz * side * 1.4, z + ux * side * 1.4, y + 1.4) > y + 0.55) blocked.add(lane)
+        }
+      }
+    })
+    expect(steps).toEqual([])
+    expect(blocked.size).toBeLessThan(4)
+    for (const lane of blocked) {
+      const w = make()
+      alone(w)
+      put(w, lanes[lane].at[0], lanes[lane].at[1]).sparedUntil = Infinity
+      const c = w.traffic.add(lane)
+      const far = lengthOf(lanes[lane])
+      run(w, 60, () => c.s < far && w.traffic.all.has(c.id) && expect(w.grid.isBlocked(c.x - 0.6, c.y + 0.6, c.z - 0.6, c.x + 0.6, c.y + 1.4, c.z + 0.6), `${lane}: ${c.x} ${c.z}`).toBe(false))
+    }
+  })
+})
+
+describe('the traffic', () => {
+  test('comes and goes out of sight, drives on, and keeps on the ground and apart', () => {
+    const w = make(5)
+    const p = put(w, along(long.far / 2, 9).x, along(long.far / 2, 9).z)
+    w.dev('a', { do: 'be', isSafe: true, speed: 1 })
+    let [ticks, cars, far, met] = [0, 0, 0, 0]
+    const was = new Map<Car, { x: number; z: number }>()
+    const news = run(w, 240, () => {
+      const all = [...w.traffic.all.values()]
+      ticks++
+      cars += all.length
+      for (const c of all) {
+        const last = was.get(c)
+        if (last) {
+          far += Math.hypot(c.x - last.x, c.z - last.z)
+          expect(Math.hypot(c.x - last.x, c.z - last.z)).toBeLessThan(3)
+        } else expect(Math.hypot(c.x - p.x, c.z - p.z)).toBeGreaterThan(70)
+        was.set(c, { x: c.x, z: c.z })
+        expect(Math.abs(c.y - w.grid.floorUnder(c.x, c.z, c.y + 1))).toBeLessThan(0.75)
+        for (const o of all) if (o.id > c.id && outOfCar({ x: o.x, y: o.y, z: o.z }, CAR_W * 0.4, 1, c, 0.9)) met++
+      }
+    })
+    const n = cars / ticks
+    expect(n).toBeGreaterThan(3)
+    expect(n).toBeLessThanOrEqual(CARS_MAX)
+    // (On the way most of the time.)
+    expect(far / cars / 0.1).toBeGreaterThan(4)
+    expect(met / cars).toBeLessThan(0.01)
+    expect(news.filter((t) => t.t === 'car').length).toBeGreaterThan(8)
+    expect(news.filter((t) => t.t === 'carGone').length).toBeGreaterThan(4)
+  })
+  test('leaves at the end of its road', () => {
+    const w = make()
+    alone(w)
+    const out = lanes.findIndex((l) => !l.to.length)
+    const [x, z] = lanes[out].at.slice(-2)
+    put(w, x, z).sparedUntil = Infinity
+    // (Even one put down at the very end of it.)
+    w.traffic.add(out, Math.floor(lengthOf(lanes[out])) - 1)
+    const news = run(w, 3)
+    expect(news.some((n) => n.t === 'carGone')).toBe(true)
+    expect(w.traffic.all.size).toBe(0)
+  })
+  test('steers round a zombie', () => {
+    const w = make()
+    alone(w)
+    put(w, along(40, 12).x, along(40, 12).z)
+    const at = along(45)
+    const z = w.horde.add('walker', at.x, w.grid.floorUnder(at.x, at.z, HEIGHT), at.z)
+    const c = w.traffic.add(long.i, 0)
+    let side = 0
+    const news = run(w, 9, () => (side = Math.max(side, Math.abs(c.side))))
+    expect(news.some((n) => n.t === 'ram' || n.t === 'zombieHurt')).toBe(false)
+    expect(z.health).toBeGreaterThan(0)
+    expect(side).toBeGreaterThan(1)
+    expect(c.s).toBeGreaterThan(55)
+  })
+  test('runs into one it sees too late, and hurts and throws it', () => {
+    const w = make()
+    alone(w)
+    put(w, along(40, 14).x, along(40, 14).z)
+    const c = w.traffic.add(long.i, 0)
+    let z: ReturnType<World['horde']['add']> | null = null
+    let thrown = 0
+    const news = run(w, 6, () => {
+      if (!z && c.s > 25) {
+        const at = along(c.s + 7, c.side)
+        z = w.horde.add('brute', at.x, w.grid.floorUnder(at.x, at.z, HEIGHT), at.z)
+      }
+      if (z) thrown = Math.max(thrown, Math.hypot(z.push.x, z.push.z))
+    })
+    expect(news.some((n) => n.t === 'ram')).toBe(true)
+    expect(news.some((n) => n.t === 'zombieHurt' && n.damage > 20)).toBe(true)
+    expect(thrown).toBeGreaterThan(2)
+  })
+  test('goes through a crowd right across the road, slower for each it runs into', () => {
+    const w = make()
+    alone(w)
+    put(w, along(40, 14).x, along(40, 14).z)
+    for (let side = -7; side <= 7; side += 0.7) {
+      const at = along(45, side)
+      w.horde.add('walker', at.x, w.grid.floorUnder(at.x, at.z, HEIGHT), at.z)
+    }
+    const c = w.traffic.add(long.i, 0)
+    let least = Infinity
+    const news = run(w, 12, () => c.s > 20 && (least = Math.min(least, c.v)))
+    expect(news.filter((n) => n.t === 'ram').length).toBeGreaterThan(0)
+    expect(least).toBeLessThan(long.l.v * 0.65)
+    expect(c.s).toBeGreaterThan(60)
+  })
+  test('does not stop for a player: goes round them, or throws them down', () => {
+    const w = make()
+    alone(w)
+    const p = put(w, along(45).x, along(45).z)
+    let c = w.traffic.add(long.i, 0)
+    let news = run(w, 8, () => Object.assign(p, along(45)))
+    expect(c.s).toBeGreaterThan(55)
+    expect(news.some((n) => n.t === 'honk')).toBe(true)
+    // (Stepped out right before it.)
+    w.traffic.all.clear()
+    c = w.traffic.add(long.i, 0)
+    news = run(w, 8, () => c.s < 43 && Object.assign(p, along(c.s + 3.6, c.side)))
+    expect(news.some((n) => n.t === 'ram')).toBe(true)
+    expect(news.some((n) => n.t === 'thrown' && n.id === 'a')).toBe(true)
+    const [harm] = news.flatMap((n) => (n.t === 'hurt' ? n.damage : []))
+    expect(harm).toBeGreaterThan(20)
+    expect(harm).toBeLessThan(90)
+  })
+  test('does no harm to one who has just come in', () => {
+    const w = make()
+    alone(w)
+    const p = put(w, along(45).x, along(45).z)
+    p.sparedUntil = Infinity
+    const c = w.traffic.add(long.i, 0)
+    run(w, 8, () => c.s < 43 && Object.assign(p, along(c.s + 3.6, c.side)))
+    expect(p.health).toBe(100)
+  })
+  test('one stops behind another', () => {
+    const w = make()
+    alone(w)
+    put(w, along(40, 14).x, along(40, 14).z)
+    const slow = w.traffic.add(long.i, 30)
+    const fast = w.traffic.add(long.i, 0)
+    run(w, 5, () => Object.assign(slow, { v: 0, vTo: 0, thinkAt: Infinity, stuckS: 0 }))
+    const gap = Math.hypot(fast.x - slow.x, fast.z - slow.z)
+    // (Behind it, or past it at its side.)
+    expect(outOfCar({ x: fast.x, y: fast.y, z: fast.z }, CAR_W * 0.4, 1, slow, 0.95)).toBeNull()
+    expect(gap).toBeGreaterThan(CAR_W)
+  })
+})
+
+test('the way out of a car is the shorter one, and only for what is in it', () => {
+  const car = { x: 10, y: 5, z: 10, facing: Math.PI / 2, look: 12 }
+  // (Along x.)
+  expect(outOfCar({ x: 10, y: 5, z: 10 + CAR_W / 2 }, 0.25, 1.7, car)!.z).toBeCloseTo(0.25)
+  expect(outOfCar({ x: 10 + CAR_L / 2, y: 5, z: 10 }, 0.25, 1.7, car)!.x).toBeCloseTo(0.25)
+  expect(outOfCar({ x: 10, y: 5, z: 12 }, 0.25, 1.7, car)).toBeNull()
+  expect(outOfCar({ x: 10, y: 7, z: 10 }, 0.25, 1.7, car)).toBeNull()
+  expect(ramHarm(1)).toBe(0)
+  expect(ramHarm(12)).toBeGreaterThan(40)
+  expect(ramHarm(12)).toBeLessThan(100)
+})
+
+describe('a parked car is in the way as it is drawn', () => {
+  const grid = new Grid(land.chunk)
+  const cars = Array.from({ length: 64 * 64 }, (_, c) => cornerOf(c)).flatMap(([x, z]) => grid.carsNear(x + 8, z + 8).slice(0, 1))
+  const at = (car: (typeof cars)[number], along: number, across: number) => ({ x: car.x + car.sin * along + car.cos * across, z: car.z + car.cos * along - car.sin * across })
+  test('there are both kinds of them, every way round', () => {
+    expect(cars.length).toBeGreaterThan(30)
+    expect(new Set(cars.map((c) => c.size.h)).size).toBe(2)
+    expect(new Set(cars.map((c) => Math.round(Math.atan2(c.sin, c.cos) * 4))).size).toBeGreaterThan(5)
+  })
+  test('no one stands in it, and one may stand right against it', () => {
+    const r = PLAYER_R
+    for (const car of cars) {
+      const { w, l, hood, h } = car.size
+      const y = car.y + 0.02
+      const isIn = (p: { x: number; z: number }) => grid.isBlocked(p.x - r, y, p.z - r, p.x + r, y + 1.7, p.z + r)
+      for (let along = -l / 2 + 0.05; along <= l / 2 - 0.05; along += 0.3) for (const across of [-w / 2 + 0.05, 0, w / 2 - 0.05]) expect(isIn(at(car, along, across))).toBe(true)
+      // (Clear of it by the corner of a player's own square, there is nothing of it there. Nor of another car, or a wall?)
+      const clear = r * Math.SQRT2 + 0.02
+      for (const side of [-1, 1]) {
+        const p = at(car, 0, side * (w / 2 + clear))
+        if (grid.carsNear(p.x - r, p.z - r, p.x + r, p.z + r).length < 2 && Math.abs(grid.floorUnder(p.x, p.z, y) - car.y) < 0.1) expect(outOfCar({ ...p, y }, r, 1.7, { ...car, facing: Math.atan2(car.sin, car.cos), look: h > 1.5 ? 12 : 0 })).toBeNull()
+      }
+      expect(grid.floorUnder(car.x, car.z, car.y + h + 0.1)).toBeCloseTo(car.y + h)
+      const front = at(car, l / 2 - 0.3, 0)
+      expect(grid.floorUnder(front.x, front.z, car.y + h + 0.1)).toBeCloseTo(car.y + hood)
+    }
+  })
+  test('it is as large as its model', () => {
+    for (const look of [0, 5, 12, 15]) {
+      const b = new Builder(1)
+      car(b, look)
+      const g = b.geometry()
+      g.computeBoundingBox()
+      const { min, max } = g.boundingBox!
+      const { w, l, h } = sizeOf(look)
+      expect(Math.abs(max.x - w / 2)).toBeLessThan(0.05)
+      expect(Math.abs(max.z - l / 2)).toBeLessThan(0.05)
+      expect(Math.abs(min.z + l / 2)).toBeLessThan(0.05)
+      expect(Math.abs(max.y - h)).toBeLessThan(0.05)
+    }
+  })
+})

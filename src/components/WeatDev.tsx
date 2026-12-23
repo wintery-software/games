@@ -102,6 +102,17 @@ export default function WeatDev({ play }: { play: Play }) {
           {RULES.isBuildable ? '补满材料与炸弹' : '补满状态、装备与金币'}
         </Button>
       </section>
+      <Separator />
+      <section className="flex flex-col gap-3">
+        <h2 className="font-medium">前方爆炸</h2>
+        <div className="flex flex-wrap gap-2">
+          {BLASTS.map(([name, r]) => (
+            <Button key={name} variant="secondary" size="sm" onClick={() => play.ask({ do: 'blast', r })}>
+              {name}
+            </Button>
+          ))}
+        </div>
+      </section>
       {RULES.hasZombies && (
         <>
           <Separator />
@@ -120,6 +131,9 @@ export default function WeatDev({ play }: { play: Play }) {
     </>
   )
 }
+
+/** The explosions to set off, by how far each reaches (m). */
+const BLASTS = [['小', 1.6], ['中', 2.7], ['大', 4.5]] as const
 
 const first = (v: number | readonly number[]) => (typeof v === 'number' ? v : v[0])
 

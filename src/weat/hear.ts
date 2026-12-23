@@ -15,7 +15,7 @@ export type Ground = Stuff | 'snow' | 'water'
 export const DAY_BIRDS = ['crow', 'pigeon', 'collared-dove', 'mourning-dove', 'finch', 'sparrow', 'jay', 'chaffinch'] as const
 export const NIGHT_BIRDS = ['horned-owl', 'screech-owl'] as const
 export type Bird = (typeof DAY_BIRDS)[number] | (typeof NIGHT_BIRDS)[number]
-export type Sound = `${'step' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | 'swing' | 'strike' | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | 'reload' | `gun-${GunKind}` | `bird-${Bird}`
+export type Sound = `${'step' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | 'swing' | 'strike' | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | 'reload' | 'car' | 'horn' | 'ram' | `gun-${GunKind}` | `bird-${Bird}`
 /** What goes on all the time, each from 0 (not heard) to 1. */
 export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number }
 export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0 }
@@ -39,14 +39,15 @@ const WATER_FAR = 9
 const WIND_V = 9
 /** How often what is round the player is looked at (s). */
 const AROUND_EVERY_S = 0.25
-/** A sheep bleats after so long, somewhere between (s). */
-const BLEAT_S = [120, 300] as const
-/** What is round the player comes only once in some minutes, one thing at a time: a bird calls once, or the wind blows for so long (s); and then it is quiet for so long, somewhere between (s). Only the rain goes on as long as it falls. */
+/** What is round the player comes only once in some minutes, one thing at a time: a bird calls once, or a sheep near bleats, or the wind blows for so long (s); and then it is quiet for so long, somewhere between (s). Only the rain goes on as long as it falls. */
 const WIND_S = [8, 11] as const
 const QUIET_S = [180, 360] as const
 /** So often it is the wind and not a bird, when there is a wind to hear (m/s). */
 const WIND_SHARE = 0.3
 const WIND_V_MIN = 3
+/** And so often a sheep, when one is so near (units). */
+const SHEEP_SHARE = 0.3
+const SHEEP_FAR = 16
 /** A bird is so far off, somewhere between (units). */
 const BIRD_FAR = [5, 22] as const
 /** Day birds call in at least so much of the day's light, owls in at most so much; at dusk and dawn, neither. */
@@ -92,7 +93,6 @@ const between = ([least, most]: readonly [number, number]) => least + Math.rando
 export class Ears {
   private feet = new WeakMap<object, { n: number; isUp: boolean; isWet: boolean; vy: number }>()
   private legs = new WeakMap<object, number>()
-  private bleats = new WeakMap<object, number>()
   private lookS = 0
   /** How long it is quiet yet, and how long the wind is heard yet (s). (Quiet at first.) */
   private quietS = between(QUIET_S)
@@ -127,21 +127,20 @@ export class Ears {
       if (m.goingS > 0 && this.legs.has(m) && this.legs.get(m) !== n) this.sound('leg', m.x, m.y, m.z)
       this.legs.set(m, n)
     }
-    for (const s of sheep) {
-      const left = (this.bleats.get(s) ?? Math.random() * BLEAT_S[1]) - dt
-      this.bleats.set(s, left > 0 ? left : between(BLEAT_S))
-      if (left <= 0) this.sound('sheep', s.x, s.y, s.z)
-    }
     this.windS -= dt
     if ((this.quietS -= dt) <= 0) {
-      const isWind = air.windV >= WIND_V_MIN && Math.random() < WIND_SHARE
+      const share = Math.random()
+      const isWind = air.windV >= WIND_V_MIN && share < WIND_SHARE
+      const near = share > 1 - SHEEP_SHARE ? [...sheep].filter((q) => Math.hypot(q.x - me.x, q.y - me.y, q.z - me.z) < SHEEP_FAR) : []
       this.windS = isWind ? between(WIND_S) : 0
       this.quietS = between(QUIET_S) + this.windS
-      if (!isWind) this.bird(me, air)
+      const bleater = near[Math.floor(Math.random() * near.length)]
+      if (bleater) this.sound('sheep', bleater.x, bleater.y, bleater.z)
+      else if (!isWind) this.bird(me, air)
     }
     if ((this.lookS -= dt) > 0) return
     this.lookS = AROUND_EVERY_S
-    const near = (part: 'wheel' | 'propeller') => Math.max(0, ...machines.filter((m) => (m.goingS > 0 || part === 'propeller') && m.pieces.some((p) => kindOf(p[3]) === part)).map((m) => (1 - Math.hypot(m.x - me.x, m.y - me.y, m.z - me.z) / MACHINE_FAR) * (m.goingS > 0 ? 1 : 0.6)))
+    const near = (part: 'wheel' | 'propeller') => Math.max(0, ...machines.filter((m) => m.goingS > 0 && m.pieces.some((p) => kindOf(p[3]) === part)).map((m) => 1 - Math.hypot(m.x - me.x, m.y - me.y, m.z - me.z) / MACHINE_FAR))
     this.around({
       rain: air.rain,
       wind: this.windS > 0 ? Math.min(1, air.windV / WIND_V) * 0.8 + air.storm * 0.2 : 0,
