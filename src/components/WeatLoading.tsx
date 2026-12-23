@@ -2,6 +2,7 @@ import { type Ref, useEffect, useRef } from 'react'
 
 import { cn } from 'cn'
 import { sceneReady } from '@/layouts/curtain'
+import { BAR, BODY, MARK } from '@/weat/style'
 
 /** How long it takes to go (ms). */
 const GO_MS = 450
@@ -28,13 +29,13 @@ export default function Loading({ of, bar, trouble, isOver, onGone }: { of: () =
     return () => clearTimeout(t)
   }, [isOver, onGone])
   return (
-    <div className={cn('fixed inset-0 z-40 grid place-items-center bg-[#0f1720] transition-opacity ease-out', isOver && 'pointer-events-none opacity-0')} style={{ transitionDuration: `${GO_MS}ms` }}>
+    <div className={cn('dark fixed inset-0 z-40 grid place-items-center bg-[#0f1720] transition-opacity ease-out', isOver && 'pointer-events-none opacity-0')} style={{ transitionDuration: `${GO_MS}ms` }}>
       <div className="relative flex flex-col items-center gap-6">
         <img ref={logo} src="/icons/weat/logo.png" width={888} height={687} alt="Weat" draggable={false} className="h-auto w-[min(72vw,360px)] landscape-phone:w-[260px]" />
-        <div className="boot-track">
-          <div ref={bar} role="progressbar" aria-label="加载" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} className="h-full -translate-x-full rounded-full bg-sky-300 transition-[translate] duration-200 ease-out" />
+        <div className={cn(BAR, 'relative h-[3px] w-24')}>
+          <div ref={bar} role="progressbar" aria-label="加载" aria-valuemin={0} aria-valuemax={100} aria-valuenow={0} className={cn(MARK, 'h-full -translate-x-full bg-sky-300 transition-[translate] duration-200 ease-out')} />
         </div>
-        {trouble && <p role="alert" className="absolute top-full mt-4 text-[15px] whitespace-nowrap text-slate-300">{trouble}</p>}
+        {trouble && <p role="alert" className={cn(BODY, 'absolute top-full mt-4 whitespace-nowrap text-foreground')}>{trouble}</p>}
       </div>
     </div>
   )
