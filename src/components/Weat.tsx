@@ -52,7 +52,7 @@ import type { DevConfig } from '@/shared/tunable'
 import { refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
-import { namePartsOf } from '@/weat/gear'
+import { gunAt, namePartsOf } from '@/weat/gear'
 import { healthMost } from '@/weat/stats'
 import { QUALITY_COLORS } from '@/weat/quality'
 import { FIRST_AREA } from '@/weat/grid'
@@ -75,6 +75,8 @@ import { weatTuning } from '@/weat/tuning'
 // itself uses what is in hand, one of the hotbar's nine; the stick, or the keyboard, walks.
 
 const PAD: PadLayout = { stick: { ...STICK_DEFAULTS, ways: 8, runPx: 48 }, buttons: RULES.isBuildable ? ['jump'] : ['attack', 'jump'], buttonLayout: 'row', leastHoldMs: LEAST_HOLD_MS }
+/** With a gun in hand. */
+const GUN_PAD: PadLayout = { ...PAD, buttons: ['fire', 'jump', 'reload'] }
 /** At the wheel of a car. */
 const DRIVING_PAD: PadLayout = { ...PAD, buttons: ['brake', 'getOut'] }
 /** Where a thumb calls the stick up: shares of the screen, from its lower left. */
@@ -381,7 +383,8 @@ function Game() {
   const onHold = useCallback<PadHold>(
     (action, isDown) => {
       if (action === 'jump') return isDown ? play?.jump() : undefined
-      if (action === 'attack') return play?.setAttack(isDown)
+      if (action === 'attack' || action === 'fire') return play?.setAttack(isDown)
+      if (action === 'reload') return isDown ? play?.reload() : undefined
       if (action === 'brake') return play?.setBrake(isDown)
       if (action === 'getOut') return isDown ? play?.getOut() : undefined
       if (action === 'run') return play?.setRun(isDown)
@@ -418,7 +421,7 @@ function Game() {
       ro.disconnect()
     }
   }, [sideways, isNarrow, shown.isReady])
-  const pad = usePad(shown.drives ? DRIVING_PAD : PAD, onHold, zone)
+  const pad = usePad(shown.drives ? DRIVING_PAD : gunAt(shown.own.pack, shown.own.hand) ? GUN_PAD : PAD, onHold, zone)
 
   // The world under a finger or the mouse.
   const pointOf = (e: React.PointerEvent) => {
@@ -591,8 +594,8 @@ function Game() {
             {pad.bottomRight?.upright}
           </div>
         ),
-        // (Side by side, as wide as the hotbar over them: the column has no room for one over the other.)
-        sideways: pad.bottomRight && <div className="[&>div]:flex-row-reverse [&>div]:gap-2">{pad.bottomRight.sideways}</div>,
+        // (Two side by side, as wide as what is over them, a third over the first.)
+        sideways: pad.bottomRight && <div className="w-26 [&>div]:flex-row-reverse [&>div]:flex-wrap-reverse [&>div]:gap-2">{pad.bottomRight.sideways}</div>,
       }}
       footAlign={isNarrow ? 'under' : 'end'}
       isFootHidden={isAway}
