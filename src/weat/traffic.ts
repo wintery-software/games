@@ -134,6 +134,19 @@ function dotsOf({ at, v }: Lane) {
   return dots
 }
 
+/** How far (x, z) is from the middle of the nearest lane there is (m). */
+export function farOfLane(x: number, z: number, lanes: readonly Lane[] = LANES) {
+  let least = Infinity
+  for (const { at } of lanes)
+    for (let i = 2; i < at.length; i += 2) {
+      const [ax, az] = [at[i - 2], at[i - 1]]
+      const [dx, dz] = [at[i] - ax, at[i + 1] - az]
+      const k = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1)
+      least = Math.min(least, (ax + dx * k - x) ** 2 + (az + dz * k - z) ** 2)
+    }
+  return Math.sqrt(least)
+}
+
 export class Traffic {
   all = new Map<number, Car>()
   private time = 0

@@ -41,13 +41,13 @@ export type PictureOf = (kind: GearKind) => string | undefined
 
 export const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', className)} />
 
-/** One place of the pack: its thing, how many, and how worn. `isDragged`: its thing is away, dragged; `isUnder`: one dragged is over it. All else of it is in its tip (`isTapped`: a finger's tap shows it). */
-export function Slot({ stack, i, isOn, isDragged = false, isUnder = false, isNumbered, pictureOf, onPick, tipSide, isTapped = false }: { stack: Stack | null; i: number; isOn: boolean; isDragged?: boolean; isUnder?: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void; tipSide?: 'top' | 'left'; isTapped?: boolean }) {
+/** One place of the pack: its thing, how many, and how worn. `isDragged`: its thing is away, dragged; `isUnder`: one dragged is over it. All else of it is in its tip. */
+export function Slot({ stack, i, place = i, isOn, isDragged = false, isUnder = false, isNumbered, pictureOf, onPick, tipSide }: { stack: Stack | null; i: number; /** Its name to what drags it, where it is not one of the pack. */ place?: Place; isOn: boolean; isDragged?: boolean; isUnder?: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void; tipSide?: 'top' | 'left' }) {
   const gear = stack && gearOf(stack.kind)
   const wear = gear?.is === 'weapon' || gear?.is === 'gun' ? (stack!.left ?? gear.hits) / gear.hits : 1
   return (
-    <Tip side={tipSide} isTapped={isTapped} content={gear && <Details name={gear.name} facts={factsOf(stack!, gear)} />}>
-      <GlassButtonGroupItem data-place={i} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 rounded-xl !px-0', isOn && CHOSEN, isUnder && UNDER)} onClick={onPick}>
+    <Tip side={tipSide} isTapped={false} content={gear && <Details name={gear.name} facts={factsOf(stack!, gear)} />}>
+      <GlassButtonGroupItem data-place={place} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 rounded-xl !px-0', stack && 'touch-none', isOn && CHOSEN, isUnder && UNDER)} onClick={onPick}>
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('size-9', isSpoiled(stack, Date.now()) && 'grayscale', isDragged && 'opacity-30')} />}
         {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', stack.loaded !== undefined && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
@@ -61,45 +61,48 @@ export function Slot({ stack, i, isOn, isDragged = false, isUnder = false, isNum
   )
 }
 
-/** The nine things at hand, the one in hand lit; `end`, one more cell after them. A finger's tap takes one in hand, and on the one in hand tells of it (a gun is filled by it instead). */
+/** The nine things at hand, the one in hand lit; `end`, one more cell after them. The one in hand pressed again is put away (Play.pressHand). */
 export function PackBar({ own, isNumbered, pictureOf, onTake, tipSide, className, end }: { own: Own; isNumbered: boolean; pictureOf: PictureOf; onTake: (slot: number) => void; tipSide?: 'top' | 'left'; className?: string; end?: ReactNode }) {
   return (
     <GlassButtonGroup size="lg" aria-label="道具栏" className={cn('grid grid-cols-9 gap-0 overflow-hidden', className)}>
       {own.pack.slice(0, HAND_SLOTS).map((stack, i) => (
-        <Slot key={i} {...{ stack, i, isNumbered, pictureOf, tipSide }} isOn={i === own.hand} isTapped={i === own.hand && !(stack && gearOf(stack.kind).is === 'gun')} onPick={() => onTake(i)} />
+        <Slot key={i} {...{ stack, i, isNumbered, pictureOf, tipSide }} isOn={i === own.hand} onPick={() => onTake(i)} />
       ))}
       {end}
     </GlassButtonGroup>
   )
 }
 
-/** A place things are dragged from and to: one of the pack, one on the body, or anywhere on the figure (`worn`). */
-type Place = number | WearPlace | 'worn'
+/** A place things are dragged from and to: one of the pack, one of a store beside it, one on the body, or anywhere on the figure (`worn`). */
+export type Place = number | `store${number}` | WearPlace | 'worn'
+/** Where a thing let go of goes. */
+export type Goal = Exclude<Place, 'worn'>
+export const storeIndexOf = (place: Place) => (typeof place === 'string' && place.startsWith('store') ? +place.slice(5) : null)
 /** The place at this point of the open pack, or under this element. */
 const placeOf = (at: Element | null): Place | null => {
   const place = at?.closest<HTMLElement>('[role=dialog] [data-place]')?.dataset.place
   return place === undefined ? null : /^\d+$/.test(place) ? +place : (place as Place)
 }
-const kindAt = ({ pack, worn }: Own, place: Place) => (typeof place === 'number' ? pack[place]?.kind : place === 'worn' ? undefined : worn[place])
+export const kindAt = ({ pack, worn }: Own, place: Place): GearKind | undefined => (typeof place === 'number' ? pack[place]?.kind : worn[place as WearPlace])
 /** Where what is taken from one place goes when let go of over another; null: nowhere. Clothes let go of on the figure go where they are worn. */
-function goalOf(own: Own, from: Place, over: Place | null): number | WearPlace | null {
+export function goalOf(own: Own, from: Place, over: Place | null): Goal | null {
   if (over === null || over === from) return null
   if (typeof over === 'number') return over
   const kind = typeof from === 'number' ? own.pack[from]?.kind : undefined
   return kind && isClothing(kind) ? CLOTHES[kind].place : null
 }
 
-/** The things of the open pack and what is worn, dragged from place to place by the mouse or a finger: `from`, the place of the one dragged; `under`, where it would go; `dragged`, its picture, to be drawn. */
-function usePackDrag(own: Own, pictureOf: PictureOf, onDrop: (from: Place, to: number | WearPlace) => void) {
+/** The things of the open pack and what is worn, dragged from place to place by the mouse or a finger: `from`, the place of the one dragged; `under`, where it would go; `dragged`, its picture, to be drawn. `has`: what is in a place, and where it goes. */
+export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) => GearKind | undefined; goalOf: (from: Place, over: Place | null) => Goal | null; onDrop: (from: Place, to: Goal) => void }) {
   const [from, setFrom] = useState<Place | null>(null)
   const [under, setUnder] = useState<Place | null>(null)
   const picture = useRef<HTMLDivElement>(null)
-  const now = useRef({ own, onDrop })
-  now.current = { own, onDrop }
+  const now = useRef(has)
+  now.current = has
   useEffect(() => {
     let press: { id: number; place: Place; x: number; y: number; isDrag: boolean } | null = null
     let hasDragged = false
-    const goalAt = (e: PointerEvent, from: Place) => goalOf(now.current.own, from, placeOf(document.elementFromPoint(e.clientX, e.clientY)))
+    const goalAt = (e: PointerEvent, from: Place) => now.current.goalOf(from, placeOf(document.elementFromPoint(e.clientX, e.clientY)))
     const follow = (e: PointerEvent) => {
       if (picture.current) picture.current.style.translate = `${e.clientX}px ${e.clientY}px`
     }
@@ -112,7 +115,7 @@ function usePackDrag(own: Own, pictureOf: PictureOf, onDrop: (from: Place, to: n
       if (press) return
       hasDragged = false
       const place = placeOf(e.target as Element)
-      if (place !== null && !e.button && kindAt(now.current.own, place)) press = { id: e.pointerId, place, x: e.clientX, y: e.clientY, isDrag: false }
+      if (place !== null && !e.button && now.current.kindAt(place)) press = { id: e.pointerId, place, x: e.clientX, y: e.clientY, isDrag: false }
     }
     const onMove = (e: PointerEvent) => {
       if (e.pointerId !== press?.id) return
@@ -151,7 +154,7 @@ function usePackDrag(own: Own, pictureOf: PictureOf, onDrop: (from: Place, to: n
       removeEventListener('click', onClick, true)
     }
   }, [])
-  const kind = from === null ? undefined : kindAt(own, from)
+  const kind = from === null ? undefined : has.kindAt(from)
   const dragged = createPortal(
     <div ref={picture} aria-hidden className="pointer-events-none fixed top-0 left-0 z-[100]">
       {kind && <Picture src={pictureOf(kind)} className="size-12 -translate-x-1/2 -translate-y-1/2" />}
@@ -176,7 +179,7 @@ export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: P
         return (
           <GlassButtonGroup key={place} size="lg" aria-label={WEAR_NAMES[place]} className="w-full overflow-hidden">
             <Tip isTapped={false} side={side ? 'right' : 'left'} content={kind && <Details name={gearOf(kind).name} facts={factsOf({ kind, n: 1 }, gearOf(kind))} />}>
-              <GlassButtonGroupItem data-place={place} aria-label={kind ? `${WEAR_NAMES[place]}：${gearOf(kind).name}` : WEAR_NAMES[place]} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 rounded-2xl !px-0', on === place && CHOSEN, drag?.under === place && UNDER)} onClick={() => onPick(place)}>
+              <GlassButtonGroupItem data-place={place} aria-label={kind ? `${WEAR_NAMES[place]}：${gearOf(kind).name}` : WEAR_NAMES[place]} aria-pressed={on === place} disabled={!kind} className={cn('w-full min-w-0 rounded-2xl !px-0', kind && 'touch-none', on === place && CHOSEN, drag?.under === place && UNDER)} onClick={() => onPick(place)}>
                 {kind ? <Picture src={pictureOf(kind)} className={cn('size-9', drag?.from === place && 'opacity-30')} /> : <span className="text-[12px] font-normal">{WEAR_NAMES[place]}</span>}
               </GlassButtonGroupItem>
             </Tip>
@@ -186,7 +189,7 @@ export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: P
     </div>
   ))
   return (
-    <div role="group" aria-label="穿戴" data-place="worn" className="mx-auto flex h-40 w-48 shrink-0 touch-none items-stretch justify-between self-start">
+    <div role="group" aria-label="穿戴" data-place="worn" className="mx-auto flex h-40 w-48 shrink-0 items-stretch justify-between self-start">
       {left}
       <Picture src={figure} className="h-40 w-20" />
       {right}
@@ -196,27 +199,27 @@ export function WornSlots({ play, worn, on, pictureOf, onPick, drag }: { play: P
 
 /** All that is carried, and what is worn: one picked shows what it is, and is used or thrown away; any is dragged from place to place. */
 export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; play: Play; isNumbered: boolean; pictureOf: PictureOf }) {
-  const [at, setAt] = useState(own.hand)
+  const [at, setAt] = useState(Math.max(0, own.hand))
   /** What is worn there is picked, and nothing of the pack. */
   const [wornAt, setWornAt] = useState<WearPlace | null>(null)
   const on = wornAt && own.worn[wornAt] ? wornAt : null
   const stack: Stack | null = on ? { kind: own.worn[on]!, n: 1 } : own.pack[at]
   const gear = stack && gearOf(stack.kind)
   const pickAt = (i: number) => (setWornAt(null), setAt(i))
-  const move = (from: Place, to: number | WearPlace) => {
+  const move = (from: Place, to: Goal) => {
     if (typeof from === 'number') {
-      if (typeof to !== 'number') return play.wear(from), setWornAt(to)
+      if (typeof to !== 'number') return play.wear(from), setWornAt(to as WearPlace)
       play.moveGear(from, to)
       return pickAt(to)
     }
-    if (from === 'worn' || typeof to !== 'number') return
-    play.undress(from, to)
+    if (typeof to !== 'number') return
+    play.undress(from as WearPlace, to)
     // (Among other things it goes to the first empty place: World.undress.)
     const there = own.pack[to]
     const isTaken = there && !(isClothing(there.kind) && CLOTHES[there.kind].place === from)
     pickAt(isTaken ? Math.max(0, own.pack.indexOf(null)) : to)
   }
-  const drag = usePackDrag(own, pictureOf, move)
+  const drag = usePackDrag(pictureOf, { kindAt: (place) => kindAt(own, place), goalOf: (from, over) => goalOf(own, from, over), onDrop: move })
   /** The place the mouse was last moved over, until a number picks another. */
   const pointed = useRef<Place | null>(null)
   useEffect(() => {
@@ -250,7 +253,7 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
     return () => removeEventListener('keydown', onKey)
   }, [play])
   const slots = (from: number, to: number) => (
-    <GlassButtonGroup size="lg" aria-label={from ? '背包' : '道具栏'} className="grid h-auto w-full shrink-0 touch-none grid-cols-9 gap-0 overflow-hidden">
+    <GlassButtonGroup size="lg" aria-label={from ? '背包' : '道具栏'} className="grid h-auto w-full shrink-0 grid-cols-9 gap-0 overflow-hidden">
       {own.pack.slice(from, to).map((s, k) => (
         <Slot key={from + k} stack={s} i={from + k} isOn={!on && from + k === at} isDragged={from + k === drag.from} isUnder={from + k === drag.under} isNumbered={isNumbered && !from} pictureOf={pictureOf} onPick={() => pickAt(from + k)} />
       ))}

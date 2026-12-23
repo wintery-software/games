@@ -11,7 +11,7 @@ import { carryOf, paceOf, type WearPlace, type Worn } from './clothes'
 import { doorAt, doorsOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isLame, restOf, type EffectKind } from './effectKinds'
 import { stepOn } from './gait'
-import { gearOf, gunAt, HAND_SLOTS, isBlade, kgOf, move, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
+import { countOf, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, kgOf, move, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { bodyOf, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import type { Gun } from './guns'
@@ -1463,6 +1463,18 @@ export class Play {
   /** When the gun in hand is filled again (ms), by this page's clock. */
   private loadedAt = 0
   private reloadAskedAt = -Infinity
+  /** What is in hand put away, or, with empty hands, what is in that place of the pack taken in hand. */
+  turnHand(slot: number) {
+    if (slot !== this.own.hand) this.takeInHand(slot)
+    else if (this.own.pack[slot]) this.takeInHand(NO_SLOT)
+  }
+  /** The thing in hand pressed on the screen: a gun there is something to fill with is filled, all else put away. */
+  pressHand() {
+    const { pack, hand } = this.own
+    const g = gunAt(pack, hand)
+    if (g && performance.now() >= this.loadedAt && pack[hand]!.loaded! < g.holds && countOf(pack, g.ammo)) this.reload()
+    else this.turnHand(hand)
+  }
   /** The gun in hand filled from the pack. */
   reload() {
     const now = performance.now()
