@@ -4,7 +4,7 @@ import { DISHES } from '@/weat/dishes'
 import { type Kept, type Player, World } from '@/weat/game'
 import { DAY_MS, GEAR, gearOf, isSpoiled, newStack, stackOf, swingCost, type Food, type GearKind, type Stack } from '@/weat/gear'
 import { gearModel } from '@/weat/gearModel'
-import { chilled, STORES, warmed, type CookShows, type StoreShows } from '@/weat/home'
+import { chilled, freshness, STORES, warmed, type CookShows, type StoreShows } from '@/weat/home'
 import { RECIPES } from '@/weat/recipes'
 import { entryOf, FLOOR_Y, originOf } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
@@ -62,7 +62,7 @@ describe('all of it put away at once', () => {
     expect((shows as StoreShows).slots.flatMap((s) => (s ? [[s.kind, s.n]] : []))).toEqual([['eggs', 6], ['water', 2]])
     expect(p.pack.flatMap((s) => (s ? [s.kind] : []))).toEqual(['knife'])
     expect(no).toEqual([])
-    expect(ask('fridge', { putAll: true }).no).toEqual(['背包中没有食物'])
+    expect(ask('fridge', { putAll: true }).no).toEqual(['背包内无食物'])
   })
   test('of what does not fit nothing is lost', () => {
     const { p, ask } = make()
@@ -107,6 +107,18 @@ describe('the cold', () => {
     const potato = newStack('potato', NOW)
     expect(chilled(potato, NOW)).toEqual(potato)
   })
+  test('is told of by the time left, there and out of it', () => {
+    const later = NOW + (roomDays * DAY_MS) / 2
+    const [out, cold] = [freshness(eggs, later, false)!, freshness(chilled(eggs, later), later, true)!]
+    expect(out.isCold).toBe(false)
+    expect(cold.isCold).toBe(true)
+    expect(out.share).toBeCloseTo(0.5)
+    expect(cold.share).toBeCloseTo(0.5)
+    expect(cold.leftMs / out.leftMs).toBeCloseTo(fridgeDays / roomDays, 3)
+    expect(freshness(newStack('potato', NOW), NOW, true)).toMatchObject({ share: 1, isCold: false })
+    expect(freshness(eggs, eggs.until! + 1, false)).toMatchObject({ leftMs: 0, share: 0 })
+    expect(freshness(newStack('knife', NOW), NOW, false)).toBeNull()
+  })
 })
 
 describe('the stores', () => {
@@ -133,9 +145,9 @@ describe('the stores', () => {
     p.pack[0] = newStack('knife', NOW)
     p.pack[1] = newStack('apple', NOW)
     p.pack[2] = newStack('cap', NOW)
-    expect(ask('cupboard', { put: 0 }).no).toEqual(['橱柜只能存放食物'])
-    expect(ask('fridge', { put: 2 }).no).toEqual(['冰箱只能存放食物'])
-    expect(ask('dress', { put: 1 }).no).toEqual(['衣柜只能存放衣物'])
+    expect(ask('cupboard', { put: 0 }).no).toEqual(['橱柜仅可存放食物'])
+    expect(ask('fridge', { put: 2 }).no).toEqual(['冰箱仅可存放食物'])
+    expect(ask('dress', { put: 1 }).no).toEqual(['衣柜仅可存放衣物'])
     expect(p.pack.slice(0, 3).map((s) => s?.kind)).toEqual(['knife', 'apple', 'cap'])
     ask('dress', { put: 2 })
     expect(p.store!.dress[0]).toMatchObject({ kind: 'cap', n: 1 })
