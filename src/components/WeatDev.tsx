@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { Check, Copy, RotateCcw, X } from 'lucide-react'
+import { Check, Copy, LocateFixed, RotateCcw, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -7,9 +7,9 @@ import { Separator } from '@/components/ui/separator'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { type Place, useMapSheet } from '@/components/useWeatMap'
 import { PACE_MAX } from '@/weat/day'
 import { altitudeOf } from '@/weat/geo'
-import { SIZE } from '@/weat/grid'
 import { namesAt } from '@/weat/places'
 import type { Play } from '@/weat/play'
 import { WEATHER_KEYS, WEATHERS, type WeatherKind } from '@/weat/weather'
@@ -153,20 +153,34 @@ function Row({ name, id, isOwn, onBack, value, children }: { name: string; id?: 
 /** Two taps so near each other, in time (ms) and place (px), are one double tap. */
 const DOUBLE_TAP_MS = 350
 const DOUBLE_TAP_PX = 24
+/** How large the map is at first (CSS pixels to a metre): the streets round the player. */
+const OPEN_SCALE = 0.6
 
-/** The land from above: a tap tells of the place, two go there. */
+/** The land from above: dragged and zoomed as the player's is; a tap tells of the place, two go there. */
 function MapSection({ play, state, act }: { play: Play; state: State; act: (what: () => void) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [place, setPlace] = useState<{ x: number; z: number } | null>(null)
+  const [place, setPlace] = useState<Place | null>(null)
   const tapped = useRef({ at: -Infinity, x: 0, y: 0 })
   const land = play.whole
-  useEffect(() => {
-    canvas.current!.getContext('2d')!.drawImage(play.mapCanvas, 0, 0)
-  }, [play, play.map.version])
-  const go = (to: { x: number; z: number }) => act(() => play.ask({ do: 'go', ...to }))
-  const dot = (key: string, at: { x: number; z: number }, className: string) => (
-    <span key={key} className={`pointer-events-none absolute size-2.5 -translate-1/2 rounded-full border-2 border-white ${className}`} style={{ left: `${(at.x / SIZE) * 100}%`, top: `${(at.z / SIZE) * 100}%` }} />
-  )
+  const go = (to: Place) => act(() => play.ask({ do: 'go', ...to }))
+  const { goTo, hears } = useMapSheet(play, canvas, {
+    turn: 0,
+    openScale: OPEN_SCALE,
+    arrowPx: 8,
+    marks: [...state.others.map(({ x, z }) => ({ x, z, color: '#64748b' })), ...(state.look ? [{ ...state.look, color: '#f59e0b' }] : []), ...(place ? [{ ...place, color: '#ef4444' }] : [])],
+    onTap: (to, x, y, timeMs) => {
+      const was = tapped.current
+      const isDouble = timeMs - was.at < DOUBLE_TAP_MS && Math.hypot(x - was.x, y - was.y) < DOUBLE_TAP_PX
+      tapped.current = { at: isDouble ? -Infinity : timeMs, x, y }
+      setPlace(to)
+      if (isDouble) go(to)
+    },
+  })
+  const toBirthplace = ({ x, z }: Place) => {
+    const to = { x: x + 0.5, z: z + 0.5 }
+    go(to)
+    goTo(to)
+  }
   return (
     <section className="flex flex-col gap-3">
       <div className="flex h-7 items-center justify-between">
@@ -176,28 +190,17 @@ function MapSection({ play, state, act }: { play: Play; state: State; act: (what
             回到角色
           </Button>
         ) : (
-          <Button variant="secondary" size="sm" disabled={!land} onClick={() => land && go({ x: land.birthplace.x + 0.5, z: land.birthplace.z + 0.5 })}>
+          <Button variant="secondary" size="sm" disabled={!land} onClick={() => land && toBirthplace(land.birthplace)}>
             前往出生点
           </Button>
         )}
       </div>
-      <div
-        className="relative aspect-square w-full cursor-crosshair overflow-hidden rounded-lg bg-muted"
-        onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect()
-          const [x, z] = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map((k) => Math.min(SIZE - 1, Math.max(0, k * SIZE)))
-          const was = tapped.current
-          const isDouble = e.timeStamp - was.at < DOUBLE_TAP_MS && Math.hypot(e.clientX - was.x, e.clientY - was.y) < DOUBLE_TAP_PX
-          tapped.current = { at: isDouble ? -Infinity : e.timeStamp, x: e.clientX, y: e.clientY }
-          setPlace({ x, z })
-          if (isDouble) go({ x, z })
-        }}
-      >
-        <canvas ref={canvas} width={SIZE} height={SIZE} className="size-full" />
-        {state.others.map((p) => dot(p.id, p, 'bg-slate-500'))}
-        {state.look && dot('look', state.look, 'bg-amber-500')}
-        {dot('me', state.at, 'bg-sky-500')}
-        {place && dot('place', place, 'bg-red-500')}
+      {/* (Lower on a phone held sideways, to leave the panel something to be scrolled by.) */}
+      <div className="relative aspect-square w-full overflow-hidden rounded-lg bg-muted landscape-phone:aspect-video">
+        <canvas ref={canvas} aria-label="地图" className="block size-full cursor-crosshair touch-none active:cursor-grabbing" {...hears} />
+        <Button variant="secondary" size="icon-sm" className="absolute right-2 bottom-2" aria-label="角色位置" onClick={() => goTo(null)}>
+          <LocateFixed />
+        </Button>
       </div>
       {place && (
         <>
