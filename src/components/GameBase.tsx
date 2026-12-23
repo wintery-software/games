@@ -360,7 +360,7 @@ function SettingsMenu({
             open={isOpen}
             onOpenChange={cover}
             sections={[
-              { key: 'sound', name: '声音', icon: VolumeHighIcon, content: <SoundSettings hasMusic={music} /> },
+              { key: 'sound', name: '声音', icon: VolumeHighIcon, content: <SoundSettings /> },
               ...sections,
               ...(user ? [{ key: 'account', name: '账号', icon: UserIcon, content: <AccountSettings /> }] : []),
             ]}
