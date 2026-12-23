@@ -10,9 +10,11 @@ import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldLeg
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Switch as PlainSwitch } from '@/components/ui/switch'
 import Rename from '@/components/Rename'
+import { useInstalled } from '@/components/installed'
 import { useScene } from '@/components/Scenes'
 import { useNav } from '@/components/useNav'
 import { useSettings } from '@/components/useSettings'
+import { refresh } from '@/shared/newVersion'
 import type { Look } from '@/shared/settings'
 
 // The settings screen, from the button at the end of every menu's bar (Bar.tsx): the look of the controls, the
@@ -78,6 +80,7 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
   const [settings, change] = useSettings()
   const { user } = useAccount()
   const isAdmin = useIsAdmin()
+  const isInstalled = useInstalled()
   return (
     <div className="flex h-dvh flex-col bg-background">
       <div aria-hidden className="h-(--bar) shrink-0" />
@@ -116,6 +119,19 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
                 </Field>
               </FieldGroup>
             </FieldSet>
+            {isInstalled && (
+              <>
+                <FieldSeparator />
+                <FieldSet>
+                  <FieldLegend>应用</FieldLegend>
+                  <Field orientation="horizontal">
+                    <Button variant="outline" onClick={() => void refresh()}>
+                      刷新
+                    </Button>
+                  </Field>
+                </FieldSet>
+              </>
+            )}
             <FieldSeparator />
             <FieldSet>
               <FieldLegend>账号</FieldLegend>
@@ -176,6 +192,7 @@ function GlassSettings({ onRename }: { onRename: () => void }) {
   const [settings, change] = useSettings()
   const { user } = useAccount()
   const isAdmin = useIsAdmin()
+  const isInstalled = useInstalled()
   return (
     <div className="relative isolate flex h-dvh flex-col overflow-hidden">
       <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[#040303]/70" />
@@ -201,6 +218,15 @@ function GlassSettings({ onRename }: { onRename: () => void }) {
               <Switch label="" checked={settings.effects} onChange={(v) => change({ effects: v })} />
             </Row>
           </Group>
+          {isInstalled && (
+            <Group>
+              <Row name="应用">
+                <GlassButton size="lg" onClick={() => void refresh()}>
+                  刷新
+                </GlassButton>
+              </Row>
+            </Group>
+          )}
           {user === null && (
             <Group>
               <Row name="账号">
