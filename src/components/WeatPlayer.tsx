@@ -14,6 +14,7 @@ import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import { REST_GAIN, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { cover, guard, loadMost, loadOf, pace, type Part, rest } from '@/weat/stats'
+import { BODY, NAME, NOTE, PANEL } from '@/weat/style'
 import { RUN_K, WALK_V } from '@/weat/walk'
 
 // The player themselves, on the screen: the figure in what it wears, and every number that goes for them now, each with
@@ -31,7 +32,7 @@ const toneOf = (v: number, usual = 1) => (Math.abs(v - usual) < 0.005 ? '' : v >
 type PlayerProps = { own: Own; play: Play; stamina: RefObject<Stamina>; pictureOf: PictureOf; onPack: () => void }
 /** The player's dialog. What is in it is there only while it is open. */
 export const PlayerDialog = (props: PlayerProps) => (
-  <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,680px)] max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
+  <GlassDialogContent className={PANEL}>
     <Player {...props} />
   </GlassDialogContent>
 )
@@ -94,7 +95,7 @@ function InHand({ own: { pack, hand }, isTired, pictureOf }: { own: Own; isTired
   const isArmed = !!gun || weapon.hits < Infinity
   return (
     <div className="border-border flex flex-col gap-1.5 border-t pt-3 landscape-phone:pt-2">
-      <div className="flex h-8 items-center gap-2 text-[15px] font-semibold">
+      <div className={cn('flex h-8 items-center gap-2', NAME)}>
         {isArmed && <Picture src={pictureOf(pack[hand]!.kind)} className="size-8" />}
         {name}
       </div>
@@ -124,8 +125,8 @@ const Rows = ({ children }: { children: ReactNode }) => <div className="grid gri
 function Row({ name, value, tone, facts = [] }: { name: string; value: string; tone?: string; facts?: readonly FactRow[] }) {
   return (
     <Tip content={facts.length ? <Details name={name} facts={facts} /> : undefined}>
-      <div className="flex h-8 items-center justify-between gap-2 text-[15px] whitespace-nowrap landscape-phone:h-7">
-        <span className="text-muted-foreground text-[13px]">{name}</span>
+      <div className={cn('flex h-8 items-center justify-between gap-2 whitespace-nowrap landscape-phone:h-7', BODY)}>
+        <span className={NOTE}>{name}</span>
         <span className={cn('font-medium tabular-nums', tone)}>{value}</span>
       </div>
     </Tip>
