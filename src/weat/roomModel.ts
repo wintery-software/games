@@ -54,7 +54,7 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
   from(inside, () => {
     inside.box(W + WALL_T * 2, 0.3, D + WALL_T * 2, look.trim, W / 2, -0.32, D / 2, 0, 0)
     // (Under the boards, of their colour: nothing shows between two.)
-    inside.box(W, 0.012, D, look.floor, W / 2, -0.018, D / 2, 0, 0)
+    inside.part('flat', look.floor, W / 2, -0.01, D / 2, W, 1, D, 0, 0, 0, 0, 0)
     if (look.laid === 'plain') inside.part('flat', look.floor, W / 2, 0, D / 2, W, 1, D, 0, 0, 0, 0, 0)
     else if (look.laid === 'boards')
       for (let z = 0; z < D; z += BOARD_W)

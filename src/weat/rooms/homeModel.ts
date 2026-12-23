@@ -294,7 +294,7 @@ const FIXTURES: Record<string, Make> = {
     b.tube(WHITE, 0.17, 0.57, 0.12, 0.045, 0.1)
     b.tube(BLACK, 0.24, 0.02, -0.28, 0.15, 0.04)
     b.tube(BLACK, 0.24, 0.72, -0.28, 0.02, 1.4)
-    b.part('stump', LAMP, 0.24, 1.5, -0.28, 0.2, 0.28, 0.2, 0, 0, 0, 0.7, 0)
+    b.part('stump', LAMP, 0.24, 1.5, -0.28, 0.2, 0.28, 0.2, 0, 0, 0, 1.2, 0)
   },
   boxes: (b) => {
     // What they could carry home: boxes, tins, and boards left over from the window.
@@ -332,12 +332,12 @@ const FIXTURES: Record<string, Make> = {
   // ── The bedroom ──
   nightstand: (b) => {
     const z = -0.24
-    legs(b, 0.44, 0.38, 0.16, 0.045, WALNUT_DARK, 0.14, z)
-    put(b, 0.5, 0.38, 0.42, WALNUT, 0.14, 0.14, z)
-    for (const y of [0.17, 0.35]) put(b, 0.44, 0.14, 0.02, OAK_DARK, 0.14, y, z + 0.215), put(b, 0.1, 0.03, 0.03, STEEL, 0.14, y + 0.06, z + 0.23)
-    b.tube(BLUE_DARK, 0.18, 0.62, z - 0.04, 0.07, 0.2)
-    b.part('stump', LAMP, 0.18, 0.84, z - 0.04, 0.17, 0.24, 0.17, 0, 0, 0, 0.75, 0)
-    put(b, 0.17, 0.04, 0.12, RUST, 0.02, 0.52, z + 0.1, 0.3)
+    legs(b, 0.44, 0.38, 0.16, 0.045, WALNUT_DARK, -0.2, z)
+    put(b, 0.5, 0.38, 0.42, WALNUT, -0.2, 0.14, z)
+    for (const y of [0.17, 0.35]) put(b, 0.44, 0.14, 0.02, OAK_DARK, -0.2, y, z + 0.215), put(b, 0.1, 0.03, 0.03, STEEL, -0.2, y + 0.06, z + 0.23)
+    b.tube(BLUE_DARK, -0.16, 0.62, z - 0.04, 0.07, 0.2)
+    b.part('stump', LAMP, -0.16, 0.84, z - 0.04, 0.17, 0.24, 0.17, 0, 0, 0, 1.2, 0)
+    put(b, 0.17, 0.04, 0.12, RUST, -0.32, 0.52, z + 0.1, 0.3)
   },
   bed: (b) => {
     put(b, 1.72, 0.2, 1.96, WALNUT, 0, 0.1, 0)
@@ -346,13 +346,13 @@ const FIXTURES: Record<string, Make> = {
     put(b, 1.66, 0.4, 0.03, WALNUT_DARK, 0, 0.58, -0.9)
     put(b, 1.6, 0.24, 1.82, WHITE, 0, 0.3, 0.02)
     // The duvet, down both sides and turned back at one corner; a blanket at the foot.
-    put(b, 1.72, 0.09, 1.2, '#c9cfc4', 0, 0.52, 0.34)
+    put(b, 1.76, 0.09, 1.23, '#c9cfc4', 0, 0.52, 0.355)
     for (const i of [-1, 1]) put(b, 0.05, 0.3, 1.2, '#bcc3b7', i * 0.85, 0.26, 0.34)
     put(b, 1.72, 0.3, 0.05, '#bcc3b7', 0, 0.27, 0.93)
     put(b, 1.72, 0.1, 0.24, LINEN, 0, 0.53, -0.28)
-    put(b, 1.78, 0.03, 0.42, BLUE, 0, 0.61, 0.58)
+    put(b, 1.81, 0.03, 0.42, BLUE, 0, 0.61, 0.58)
     for (const i of [-1, 1]) put(b, 0.03, 0.3, 0.42, BLUE, i * 0.885, 0.32, 0.58)
-    for (const z of [0.42, 0.74]) put(b, 1.785, 0.033, 0.045, LINEN, 0, 0.61, z)
+    for (const z of [0.42, 0.74]) put(b, 1.82, 0.033, 0.045, LINEN, 0, 0.61, z)
     for (const i of [-1, 1]) {
       b.part('box', WHITE, i * 0.4, 0.68, -0.72, 0.68, 0.15, 0.4, 0.5, i * 0.05, 0, 0, 0)
       b.part('box', i < 0 ? '#c9cfc4' : LINEN, i * 0.38, 0.66, -0.52, 0.58, 0.14, 0.34, 0.42, i * -0.08, 0, 0, 0)
@@ -432,7 +432,7 @@ const FIXTURES: Record<string, Make> = {
     b.tube('#c9a56c', -0.38, 0.91, z + 0.05, 0.04, 0.12)
     // The mirror over it, that goes on up from the low wall.
     from(b, WALLED_BACK, 0.72, 0.72, 0.04, WALNUT, 0, 1.0)
-    from(b, WALLED_BACK + 0.035, 0.62, 0.62, 0.015, '#b3c8cc', 0, 1.05)
+    from(b, WALLED_BACK + 0.035, 0.62, 0.62, 0.015, '#8ea9b2', 0, 1.05)
   },
   toilet: (b) => {
     from(b, WALLED_BACK, 0.46, 0.38, 0.2, WHITE, 0, 0.4)
