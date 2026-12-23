@@ -5,6 +5,7 @@ import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassDialog, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
+import { ShopPanel } from '@/components/WeatShop'
 import type { GearKind } from '@/weat/gear'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
@@ -30,7 +31,9 @@ export type PanelProps = {
  */
 export type Panel = { is: 'dialog' | 'beside'; View: (props: PanelProps) => ReactNode }
 
-export const PANELS: Record<string, Panel> = {}
+export const PANELS: Record<string, Panel> = {
+  shop: { is: 'dialog', View: ShopPanel },
+}
 
 /** Uses the thing one is at. */
 export function UseButton({ near, onUse, className }: { near: Fixture; onUse: () => void; className?: string }) {

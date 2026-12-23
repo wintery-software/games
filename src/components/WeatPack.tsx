@@ -13,7 +13,7 @@ import type { Play } from '@/weat/play'
 // they are under (EffectChips). What each thing is and does is weat/gear.ts's.
 
 /** The one chosen among several, under the mouse too. */
-const CHOSEN = `${ACCENT} hover:bg-sky-200 dark:hover:bg-sky-300`
+export const CHOSEN = `${ACCENT} hover:bg-sky-200 dark:hover:bg-sky-300`
 /** A count lies over its thing's picture: edged, to be read on any. */
 const COUNT = '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--secondary)]'
 const COUNT_CHOSEN = '[-webkit-text-stroke-color:var(--color-sky-200)] dark:[-webkit-text-stroke-color:var(--color-sky-300)]'
@@ -168,9 +168,9 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
 }
 
 /** What a thing is good for, in numbers. */
-export function Facts({ stack }: { stack: Stack }) {
+export function Facts({ stack, className = 'sm:grid-cols-4 landscape-phone:grid-cols-7' }: { stack: Stack; className?: string }) {
   return (
-    <dl className="grid grid-cols-3 gap-x-4 gap-y-2 text-[15px] sm:grid-cols-4 landscape-phone:grid-cols-7">
+    <dl className={cn('grid grid-cols-3 gap-x-4 gap-y-2 text-[15px]', className)}>
       {factsOf(stack, gearOf(stack.kind)).map(([name, value]) => (
         <div key={name} className="min-w-0">
           <dt className="text-muted-foreground text-[12px] leading-4">{name}</dt>

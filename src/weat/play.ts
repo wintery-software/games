@@ -588,6 +588,11 @@ export class Play {
     this.link.send({ t: 'act', fixture, ask })
   }
 
+  /** Coins change hands, heard where the player is. */
+  heardCoins() {
+    if (this.me) this.sound('coins', this.me.x, this.me.y, this.me.z)
+  }
+
   /** Up again: the controls are the player's once more. */
   private getUp() {
     if (this.fallen) this.hears.fell(null), this.hears.stamina((this.stamina = rested()))
