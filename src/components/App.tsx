@@ -10,6 +10,7 @@ import PuzzlesMenu from '@/components/PuzzlesMenu'
 import FlashMenu, { flashSeriesScreen } from '@/components/FlashMenu'
 import Console from '@/components/Console'
 import { canPlaySignedOut, go, held, onGo, screenOf, SCREENS, SITE_ICON, type Cover } from '@/components/nav'
+import NewVersion from '@/components/NewVersion'
 import { preloadAll } from '@/components/preload'
 import { GAMES as FLASH_GAMES, hrefOf, SERIES as FLASH_SERIES, seriesHrefOf } from '@/flash/games'
 import { Scenes, SceneSet, type SceneWish } from '@/components/Scenes'
@@ -18,6 +19,7 @@ import SignIn from '@/components/SignIn'
 import { uiSound } from '@/components/uiSound'
 import WorldLineToaster from '@/components/WorldLineToaster'
 import { booted, fontsReady } from '@/layouts/boot'
+import { watchVersion } from '@/shared/newVersion'
 
 // Every page of the site is this: the screen for the address, changed in place when the address
 // changes (nav.ts), so the page is loaded once and its sound, code and shaders stay.
@@ -100,6 +102,9 @@ function dress(path: string) {
   if (glow) glow.style.display = game ? 'none' : ''
   for (const m of document.querySelectorAll('meta[name=theme-color]')) m.setAttribute('content', color)
 }
+
+/** The screens for tools, not players: they are not told of a new version. */
+const TOOLS = ['/admin/', '/cards/gandengyan/manager/']
 
 let keys = 0
 
@@ -197,6 +202,7 @@ export default function App({ path }: { path: string }) {
       }
       addEventListener('scene-ready', onReady)
     })
+    const unwatch = watchVersion()
     let live = true
     const t = window.setTimeout(booted, 8000)
     // (Signed out, no game is made to draw: the sign-in dialog is the first screen.)
@@ -208,6 +214,7 @@ export default function App({ path }: { path: string }) {
     })
     return () => {
       live = false
+      unwatch()
       off()
       removeEventListener('popstate', onPop)
       clearTimeout(t)
@@ -268,6 +275,8 @@ export default function App({ path }: { path: string }) {
       {client && scenesOn && <Scenes shown={SCREENS[frontPath].game ? null : wish} onDrawn={() => scenesDrawn.current()} />}
       {/* A random world line made aside: said on whatever screen is up. */}
       {client && <WorldLineToaster />}
+      {/* A new version of the site, said on a menu; on a game's screen by GameBase. */}
+      {client && !SCREENS[frontPath].game && !TOOLS.includes(frontPath) && <NewVersion when={{ isBusy: () => !!asking }} at={0} className="mt-[calc(var(--bar)-env(safe-area-inset-top,0px)+8px)]" />}
       <div className="grid">
         {shown.map((s) => {
           const p = pathOf(s.url)

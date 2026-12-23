@@ -1050,6 +1050,7 @@ export default function EightBall() {
       bottomRight={bottomRight}
       // Online, the room is held for this player while they are gone; a game here, against the computer or two at one
       // screen, is not kept: quitting it is all there is.
+      refresh={{ isBusy: () => started && !over }}
       inGame={vs === 'online' ? { quit, away: true } : started && !over ? { quit: () => goTo('/billiards/'), away: false } : null}
       onCover={(o) => match.current?.setCovered(o)}
     >

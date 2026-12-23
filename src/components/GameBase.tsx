@@ -10,7 +10,8 @@ import { useLandscapePhone, useNarrow } from '@/components/layout'
 import Rename from '@/components/Rename'
 import ReportProblem, { type ReportPlace, screenFacts } from '@/components/ReportProblem'
 import { watchGame } from '@/components/reportFacts'
-import { go, SCREENS, screenOf } from '@/components/nav'
+import { go, held, SCREENS, screenOf } from '@/components/nav'
+import NewVersion, { type RefreshWhen } from '@/components/NewVersion'
 import { share } from '@/components/share'
 import { useCoarse } from '@/components/useCoarse'
 import { useSettings } from '@/components/useSettings'
@@ -22,6 +23,8 @@ import type { DevConfig } from '@/shared/tunable'
 
 /** Between the game's top row and the status under it (px). */
 const STATUS_GAP = 12
+/** The row of the new version's button (NewVersion.tsx), with the gap under it (px): the status stands under it. */
+const NEW_VERSION_H = 48
 
 /** An online room: its code, and the link that brings another player into it. */
 /** A room to share: its code and link; `icon`: on a narrow screen, the share icon alone (to leave the bar's middle room). */
@@ -61,6 +64,10 @@ export type InGame = { quit: () => void; away: boolean }
  * then the game's own items (`menu`), then 遇到问题, a report of a problem met in the game (ReportProblem.tsx), sent
  * with what the page knows then and what the game adds (`report`), and last the account. `onCover` hears a menu open over the game, and close.
  *
+ * With a new version of the site, the button that refreshes the page (NewVersion.tsx), where the status is. The page
+ * refreshes by itself when the game has nothing on: `refresh` says when; a game that does not say has something on while
+ * it holds its screen (`holdScreen`, nav.ts: a hand being played) or would be given up by leaving it. `refreshClass`: its row's own.
+ *
  * The game's own things go in six places (Places), each in both its forms: in the top bar after the way back
  * (`topLeft`), in its middle (`top`), and before the room's code and the settings (`topRight`); in the bar at
  * the foot, at its left, middle and right (`bottomLeft`, `bottom`, `bottomRight`; a game keeps clear of its
@@ -86,6 +93,8 @@ export default function GameBase({
   footAlign = 'center',
   isFootHidden = false,
   inGame,
+  refresh,
+  refreshClass,
   report,
   onCover,
   children,
@@ -101,6 +110,8 @@ export default function GameBase({
   isFootHidden?: boolean
   /** Always given, so no game forgets it: null with nothing in progress. */
   inGame: InGame | null
+  refresh?: RefreshWhen
+  refreshClass?: string
   report?: ReportPlace
   onCover?: (open: boolean) => void
   children: ReactNode
@@ -114,6 +125,7 @@ export default function GameBase({
   // How smoothly the game draws, how it is played, and the page's errors, for a report of a problem.
   useEffect(watchGame, [])
   const [at, setAt] = useState(16)
+  const [isNewVersionShown, setIsNewVersionShown] = useState(false)
   // The bar's foot, var(--bar), and the safe area's, read off an element that stands between them: --bar is a
   // calc(), not a number to parse. The toaster stands below the safe area by itself, so it is taken off.
   const barProbe = useRef<HTMLDivElement>(null)
@@ -133,7 +145,7 @@ export default function GameBase({
   return (
     <>
       <div ref={barProbe} aria-hidden className="pointer-events-none invisible fixed top-[env(safe-area-inset-top,0px)] left-0 h-[calc(var(--bar)-env(safe-area-inset-top,0px))] w-0" />
-      <GlassToaster side="top" align="center" offset={at} maxVisible={1} labels={{ less: '收起', clear: '清除' }} gather={false} className="pointer-events-none">
+      <GlassToaster side="top" align="center" offset={at + (isNewVersionShown ? NEW_VERSION_H : 0)} maxVisible={1} labels={{ less: '收起', clear: '清除' }} gather={false} className="pointer-events-none">
         {() => (
           <GlassToast className="pointer-events-none [&>button[aria-label=Close]]:hidden">
             <GlassToastTitle />
@@ -141,6 +153,7 @@ export default function GameBase({
         )}
       </GlassToaster>
       {children}
+      <NewVersion when={refresh ?? { isBusy: () => !!held() || (!!inGame && !inGame.away) }} at={at} className={refreshClass} onShown={setIsNewVersionShown} />
       {topLeft && <BarStart>{form(topLeft)}</BarStart>}
       {top && <BarMiddle>{form(top)}</BarMiddle>}
       {(bottomLeft || bottom || bottomRight) &&

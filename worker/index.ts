@@ -14,6 +14,7 @@
 // And the reports of a problem met in a game (worker/reports.ts), and the admin screen's own requests
 // (worker/admin.ts).
 
+import { APP } from '../src/config/app'
 import { isCode, newCode } from '../src/shared/codes'
 import { FIRST_AREA } from '../src/weat/grid'
 import { handleAdmin, type AdminEnv } from './admin'
@@ -64,6 +65,8 @@ export default {
       if (!env.DEV_SETTINGS_SERVER) return new Response('Not found', { status: 404 })
       return fetch(new Request(env.DEV_SETTINGS_SERVER + url.pathname, request))
     }
+    // A page that no longer speaks the server's language is let into no room (it refreshes: src/shared/newVersion.ts). One of before this was asked speaks the first.
+    if (url.pathname.endsWith('/ws') && Number(url.searchParams.get('protocol') ?? 1) !== APP.protocol) return new Response('Refresh the page', { status: 426 })
     // Everything here is for players signed in.
     const user = await userOf(request, env)
     if (!user) return new Response('Signed out', { status: 401 })

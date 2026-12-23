@@ -2,6 +2,8 @@
 // WebSocket that comes back when it drops. Each game's room on the server is at /api/<game> (worker/index.ts).
 
 import { account } from '@/components/account'
+import { APP } from '@/config/app'
+import { linkBack, linkRefused } from '@/shared/newVersion'
 
 /** This player's id: their account's (the server knows it by the sign-in cookie, worker/auth.ts). */
 export function userId() {
@@ -63,6 +65,8 @@ export class Link<In extends { t: string }, Out> {
   private retry = 0
   private timer = 0
   private closed = false
+  /** It has been up. */
+  private wasUp = false
   /** The room said no for good (no such room, full, or this player opened it elsewhere), or it was ended. */
   private refused = false
 
@@ -100,11 +104,15 @@ export class Link<In extends { t: string }, Out> {
   }
 
   private open() {
-    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${this.api}/${this.code}/ws${this.query}`
+    const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${this.api}/${this.code}/ws${this.query}${this.query ? '&' : '?'}protocol=${APP.protocol}`
     const ws = new WebSocket(url)
     this.ws = ws
+    let isUp = false
     ws.onopen = () => {
       this.retry = 0
+      isUp = true
+      if (this.wasUp) linkBack()
+      this.wasUp = true
       this.onLink(true)
     }
     ws.onmessage = (e) => {
@@ -119,6 +127,7 @@ export class Link<In extends { t: string }, Out> {
       this.ws = null
       if (this.closed || this.refused) return
       this.onLink(false)
+      if (!isUp) linkRefused()
       this.timer = window.setTimeout(() => this.open(), Math.min(5000, 400 * 2 ** this.retry++))
     }
   }

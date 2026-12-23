@@ -115,7 +115,10 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
     deadline.current = seconds && !heldNow.current && !fresh.length ? performance.now() + seconds * 1000 : null
   }, [])
 
+  /** A move of the level made: it would be lost. */
+  const isBegun = useRef(false)
   const onRest = useCallback(({ moves, won }: { moves: number; won: boolean }) => {
+    isBegun.current = moves > 0
     if (!won) return
     // Passed: on to the next level, or after the last back to the puzzles (unless the set takes over).
     const i = now.current.level
@@ -124,6 +127,7 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
     paused.current = null
     if (course.onPassed?.(i, moves, stage.current?.way ?? [])) return
     if (i + 1 >= levels.length) return go(course.back)
+    isBegun.current = false
     setLevel(i + 1)
     stage.current?.setLevel(levels[i + 1], i + 1)
   }, [])
@@ -150,6 +154,7 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
   /** A level chosen before the game: it comes in. */
   const pick = (i: number) => {
     setPicking(false)
+    isBegun.current = false
     setLevel(i)
     now.current.level = i
     deadline.current = null
@@ -503,6 +508,7 @@ export default function Anycube({ course = ANYCUBE }: { course?: Course }) {
     <GameBase
       dev={DEV_CONFIG}
       inGame={null}
+      refresh={{ isBusy: () => isBegun.current || deadline.current !== null || !!asking }}
       report={{ kinds: ['progress'], about: () => ({ course: course.id, level: level + 1, levels: levels.length }) }}
       top={{ upright: where, sideways: whereSideways }}
       // (Up in the top bar, the player asked: at the foot, by the turns, it was too easily hit.)
