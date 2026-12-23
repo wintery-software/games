@@ -1,0 +1,255 @@
+import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
+import { beforeAll, describe, expect, test } from 'vitest'
+import { HEALTH_MAX, type Rules } from '@/weat/day'
+import { type Effects, give, isLame, restOf } from '@/weat/effectKinds'
+import { type Kept, World } from '@/weat/game'
+import { addTo, GEAR, gearOf, HEAVY_KG, isSpoiled, move, newPack, newStack, paceWith, type Pack, PACK_SLOTS, swingCost, weaponAt } from '@/weat/gear'
+import { chunkOf, HEIGHT } from '@/weat/grid'
+import { cellOf } from '@/weat/kinds'
+import type { FromWorld, News } from '@/weat/net'
+import { Sandbox } from '@/weat/sandbox'
+import { STAMINA_MAX } from '@/weat/stamina'
+import { dropOf, nextKind, ZOMBIE_KINDS, zombieOf } from '@/weat/zombies'
+import { VILLAGE } from './weatVillage'
+
+let sandbox: Sandbox
+beforeAll(async () => {
+  sandbox = await Sandbox.make(variant)
+})
+const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
+const NOON = Date.UTC(2026, 11, 21, 20)
+const LOCKED: Rules = { isBuildable: false, hasZombies: true }
+/** The land left as it is; and nothing comes by itself, but where a test asks for it. */
+const make = (kept?: Kept, rules: Rules = { ...LOCKED, hasZombies: false }) => new World(sandbox, VILLAGE, kept, seeded(), () => NOON, undefined, rules)
+function run(w: World, s: number, each?: () => void) {
+  const news: News[] = []
+  const told: FromWorld[] = []
+  for (let i = 0; i < s * 10; i++) {
+    each?.()
+    w.tick(0.1)
+    const d = w.drain()
+    news.push(...d.all.news)
+    told.push(...d.each.map((e) => e.msg))
+  }
+  return { news, told }
+}
+const has = (news: News[], t: News['t']) => news.some((n) => n.t === t)
+function put(w: World, x: number, z: number) {
+  const p = w.join('a', '甲')
+  Object.assign(p, { x, z, y: w.grid.floorUnder(x, z, HEIGHT), facing: 0, sparedUntil: 0 })
+  return p
+}
+const zombieAt = (w: World, kind: (typeof ZOMBIE_KINDS)[number], x: number, z: number) => w.horde.add(kind, x, w.grid.floorUnder(x, z, HEIGHT), z)
+/** Open, level ground of the village. */
+const [X, Z] = [47.5, 47.5]
+
+describe('the land is left as it is', () => {
+  test('what was built and broken before is gone, and kept no more', () => {
+    const built = (kept?: Kept) => make(kept, { isBuildable: true, hasZombies: false })
+    const was = built()
+    const p = put(was, X, Z)
+    const at = { x: 47, y: p.y - 1, z: 48 }
+    for (let i = 0; i < 4; i++) was.tick(0.2), was.hear('a', { t: 'dig', ...at })
+    was.hear('a', { t: 'dig', ...at })
+    expect(was.grid.get(at.x, at.y, at.z)).toBe(0)
+    const kept = was.save() as Kept
+    const c = `chunk:${chunkOf(at.x, at.z)}`
+    expect(kept[c]).toBeInstanceOf(Uint8Array)
+    expect(built(structuredClone(kept)).grid.get(at.x, at.y, at.z)).toBe(0)
+    const w = make(structuredClone(kept))
+    expect(w.grid.get(at.x, at.y, at.z)).not.toBe(0)
+    expect(w.save()[c]).toBeNull()
+  })
+  test('it is not dug, built on or blown up', () => {
+    const w = make()
+    const p = put(w, X, Z)
+    const y = p.y
+    const before = [w.grid.get(47, y - 1, 48), w.grid.get(47, y, 48)]
+    w.hear('a', { t: 'dig', x: 47, y: y - 1, z: 48 })
+    w.hear('a', { t: 'put', x: 47, y, z: 48, cell: cellOf('brick') })
+    w.hear('a', { t: 'bomb', x: X, y: y + 0.4, z: Z + 1 })
+    const { news } = run(w, 6)
+    expect([w.grid.get(47, y - 1, 48), w.grid.get(47, y, 48)]).toEqual(before)
+    expect(has(news, 'blast')).toBe(false)
+    expect(p.health).toBe(HEALTH_MAX)
+  })
+  test('health does not come back by itself', () => {
+    const w = make()
+    const p = put(w, X, Z)
+    p.health = 40
+    run(w, 60)
+    expect(p.health).toBe(40)
+  })
+})
+
+describe('fighting', () => {
+  const locked = () => make(undefined, LOCKED)
+  test('a zombie comes, strikes, and is killed for coins', () => {
+    const w = locked()
+    const p = put(w, X, Z)
+    w.horde.clear(p, 999)
+    zombieAt(w, 'walker', X, Z + 6)
+    const first = run(w, 12)
+    expect(has(first.news, 'zombieBlow')).toBe(true)
+    expect(p.health).toBeLessThan(HEALTH_MAX)
+    p.isSafe = true
+    const left = p.pack[0]!.left!
+    const { news, told } = run(w, 12, () => {
+      const z = [...w.horde.all.values()].sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]
+      if (z) w.hear('a', { t: 'swing', facing: Math.atan2(z.x - p.x, z.z - p.z) })
+    })
+    expect(has(news, 'zombieDied')).toBe(true)
+    expect(p.coins).toBeGreaterThanOrEqual(zombieOf('walker').coins)
+    expect(p.life.slain).toBeGreaterThan(0)
+    expect(told.some((m) => m.t === 'got' && m.coins)).toBe(true)
+    expect(p.pack[0]!.left).toBeLessThan(left)
+  })
+  test('a swing strikes what is before one and in reach, no more', () => {
+    const w = locked()
+    const p = put(w, X, Z)
+    w.horde.clear(p, 999)
+    const [near, far, back] = [zombieAt(w, 'walker', X, Z + 1), zombieAt(w, 'walker', X, Z + 3), zombieAt(w, 'walker', X, Z - 1)]
+    expect(w.horde.swing(p, 0, GEAR.knife, 1)).toBe(1)
+    const full = zombieOf('walker').health
+    expect(near.health).toBeLessThan(full)
+    expect([far.health, back.health]).toEqual([full, full])
+  })
+  test('it comes round a wall', () => {
+    const w = locked()
+    const p = put(w, X, Z)
+    w.horde.clear(p, 999)
+    p.isSafe = true
+    const y = p.y
+    for (let x = 43; x <= 51; x++) for (const h of [0, 1, 2]) w.grid.set(x, y + h, 50, cellOf('brick'))
+    const z = zombieAt(w, 'walker', X, Z + 5)
+    w.horde.noise(p, 99)
+    run(w, 25, () => w.horde.noise(p, 99))
+    expect(Math.hypot(z.x - p.x, z.z - p.z)).toBeLessThan(1.6)
+  })
+  test('they come by themselves near someone, never close by', () => {
+    const w = locked()
+    const p = put(w, 8.5, 55.5)
+    p.isSafe = true
+    const came = run(w, 60).news.flatMap((n) => (n.t === 'zombie' ? [Math.hypot(n.zombie.x - p.x, n.zombie.z - p.z)] : []))
+    expect(came.length).toBeGreaterThan(0)
+    expect(Math.min(...came)).toBeGreaterThan(40)
+  })
+  test('a weapon worn through breaks, and the next is fists', () => {
+    const w = locked()
+    const p = put(w, X, Z)
+    w.horde.clear(p, 999)
+    p.pack[0]!.left = 1
+    zombieAt(w, 'brute', X, Z + 1)
+    w.hear('a', { t: 'swing', facing: 0 })
+    expect(p.pack[0]).toBeNull()
+    expect(weaponAt(p.pack, 0).name).toBe('拳头')
+  })
+  test('a death costs some coins, not what is carried', () => {
+    const w = locked()
+    const p = put(w, X, Z)
+    Object.assign(p, { coins: 100, health: 1, effects: { bleeding: 60 } })
+    run(w, 4)
+    expect(p.isDown).toBe(true)
+    expect(p.coins).toBe(90)
+    expect(p.effects).toEqual({})
+    expect(p.pack[0]?.kind).toBe('knife')
+  })
+})
+
+describe('what is carried', () => {
+  test('one begins with a small knife alone', () => {
+    const w = make()
+    const p = put(w, X, Z)
+    expect(p.pack.filter(Boolean).map((s) => s!.kind)).toEqual(['knife'])
+  })
+  test('goes on others of its kind, then in the first empty place, and what does not fit is left', () => {
+    const pack = newPack(NOON)
+    expect(addTo(pack, newStack('water', NOON, 7))).toBe(0)
+    expect(pack.slice(1, 3).map((s) => s?.n)).toEqual([5, 2])
+    const full: Pack = Array.from({ length: PACK_SLOTS }, () => newStack('knife', NOON))
+    expect(addTo(full, newStack('water', NOON, 3))).toBe(3)
+  })
+  test('is moved, two alike put together as old as the older', () => {
+    const pack = newPack(NOON)
+    pack[1] = newStack('apple', NOON, 2)
+    pack[2] = newStack('apple', NOON - 86_400_000, 2)
+    move(pack, 1, 2)
+    expect([pack[1], pack[2]?.n]).toEqual([null, 4])
+    expect(pack[2]!.until).toBe(newStack('apple', NOON - 86_400_000).until)
+    move(pack, 0, 2)
+    expect(pack[0]?.kind).toBe('apple')
+  })
+  test('food heals, ends what it can, is not wasted, and goes bad', () => {
+    const w = make()
+    const p = put(w, X, Z)
+    p.pack[1] = newStack('bandage', NOON, 2)
+    w.hear('a', { t: 'use', slot: 1 })
+    expect(p.pack[1]!.n).toBe(2)
+    Object.assign(p, { health: 50, effects: { bleeding: 20 } })
+    w.hear('a', { t: 'use', slot: 1 })
+    expect(p.pack[1]!.n).toBe(1)
+    expect(p.health).toBe(60)
+    expect(p.effects.bleeding).toBeUndefined()
+    expect(isSpoiled(newStack('sandwich', NOON), NOON + 5 * 3_600_000)).toBe(true)
+    expect(isSpoiled(newStack('cannedBeans', NOON), NOON + 365 * 86_400_000)).toBe(false)
+  })
+  test('a heavy load slows one', () => {
+    expect(paceWith(1)).toBe(1)
+    expect(paceWith(HEAVY_KG)).toBeCloseTo(0.7)
+    expect(swingCost(GEAR.sledgehammer)).toBeGreaterThan(swingCost(GEAR.knife) * 5)
+  })
+  test('what was thrown away can be picked up again', () => {
+    const w = make()
+    const p = put(w, X, Z)
+    w.hear('a', { t: 'discard', slot: 0 })
+    expect(p.pack[0]).toBeNull()
+    const [d] = w.drops.values()
+    run(w, 4)
+    expect(p.pack[0]).toBeNull()
+    p.x += 3
+    run(w, 1)
+    Object.assign(p, { x: d.x, z: d.z })
+    run(w, 1)
+    expect(p.pack[0]?.kind).toBe('knife')
+  })
+  test('one from before all this has a knife and full stamina', () => {
+    const w = make()
+    put(w, X, Z)
+    const { pack: _, hand: _h, coins: _c, effects: _e, stamina: _s, ...old } = w.leave('a')!
+    const p = w.join('a', '甲', old)
+    expect(p).toMatchObject({ coins: 0, effects: {}, stamina: { left: STAMINA_MAX } })
+    expect(p.pack[0]?.kind).toBe('knife')
+  })
+})
+
+describe('what one is under', () => {
+  test('a broken leg does not run, but for a painkiller; energy brings stamina back faster', () => {
+    const e: Effects = {}
+    give(e, 'fracture', 60)
+    expect(isLame(e)).toBe(true)
+    give(e, 'numb', 60)
+    expect(isLame(e)).toBe(false)
+    expect(restOf({ energized: 5 })).toBe(2)
+  })
+  test('an infection stays till it is cured, and does not kill', () => {
+    const w = make()
+    const p = put(w, X, Z)
+    Object.assign(p, { health: 26, effects: { infection: null } })
+    run(w, 60)
+    expect(p.effects.infection).toBeNull()
+    expect(p.health).toBeGreaterThan(24)
+  })
+})
+
+describe('the kinds', () => {
+  test('each can come in time, and leaves only what there is', () => {
+    const rnd = seeded(9)
+    const seen = new Set(Array.from({ length: 4000 }, () => nextKind(1200, true, rnd)))
+    expect([...seen].sort()).toEqual([...ZOMBIE_KINDS].sort())
+    expect(new Set(Array.from({ length: 300 }, () => nextKind(0, false, rnd))).has('brute')).toBe(false)
+    for (const k of ZOMBIE_KINDS) for (let i = 0; i < 100; i++) {
+      const d = dropOf(k, NOON, rnd)
+      if (d) expect(gearOf(d.kind).name).toBeTruthy()
+    }
+  })
+})

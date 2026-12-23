@@ -8,10 +8,11 @@ import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { type Place, useMapSheet } from '@/components/useWeatMap'
-import { PACE_MAX } from '@/weat/day'
+import { PACE_MAX, RULES } from '@/weat/day'
 import { altitudeOf } from '@/weat/geo'
 import { namesAt } from '@/weat/places'
 import type { Play } from '@/weat/play'
+import { ZOMBIE_KINDS, zombieOf } from '@/weat/zombies'
 import { WEATHER_KEYS, WEATHERS, type WeatherKind } from '@/weat/weather'
 
 // Weat's own part of the dev panel (DevPanel.tsx), in shadcn/ui as the rest of it: where the player is and what the
@@ -98,9 +99,24 @@ export default function WeatDev({ play }: { play: Play }) {
           <Slider id="weat-dev-speed" min={1} max={PACE_MAX} step={1} value={[speed]} onValueChange={(v) => act(() => play.ask({ do: 'be', isSafe, speed: first(v) }))} />
         </Row>
         <Button variant="secondary" size="sm" className="self-start" onClick={() => play.ask({ do: 'fill' })}>
-          补满材料与炸弹
+          {RULES.isBuildable ? '补满材料与炸弹' : '补满状态与装备'}
         </Button>
       </section>
+      {RULES.hasZombies && (
+        <>
+          <Separator />
+          <section className="flex flex-col gap-3">
+            <h2 className="font-medium">生成丧尸</h2>
+            <div className="flex flex-wrap gap-2">
+              {ZOMBIE_KINDS.map((kind) => (
+                <Button key={kind} variant="secondary" size="sm" onClick={() => play.ask({ do: 'zombie', kind })}>
+                  {zombieOf(kind).name}
+                </Button>
+              ))}
+            </div>
+          </section>
+        </>
+      )}
     </>
   )
 }

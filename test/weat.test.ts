@@ -4,7 +4,7 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { HEALTH_MAX, THROW_REACH } from '@/weat/day'
+import { HEALTH_MAX, type Rules, THROW_REACH } from '@/weat/day'
 import { World, type Kept } from '@/weat/game'
 import { MIDDLE, toLatLon, toWorld } from '@/weat/geo'
 import { chunkOf, fromText, Grid, HEIGHT, packChunk, SIZE, toText, unpackChunk, WATER_Y } from '@/weat/grid'
@@ -32,7 +32,9 @@ beforeAll(async () => {
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
 /** Noon there, on the shortest day of a year: day, as every world here has it unless it says otherwise. */
 const NOON = Date.UTC(2026, 11, 21, 20)
-const make = (kept?: Kept, now = () => NOON) => new World(sandbox, VILLAGE, kept, seeded(), now)
+/** Built in, and no zombies about. */
+const BUILT: Rules = { isBuildable: true, hasZombies: false }
+const make = (kept?: Kept, now = () => NOON, rules = BUILT) => new World(sandbox, VILLAGE, kept, seeded(), now, undefined, rules)
 /** Runs the world on for `s` seconds; all that was told, and what each player was told alone. */
 function run(w: World, s: number, each?: () => void) {
   const news: News[] = []
@@ -556,7 +558,7 @@ describe('what players do', () => {
     w.setCell(50, 12, 50, cellOf('brick'))
     const kept = structuredClone(w.save())
     const player = w.leave('a')
-    const other = new World(sandbox, { ...VILLAGE, id: 'other' }, kept, seeded(), () => NOON)
+    const other = new World(sandbox, { ...VILLAGE, id: 'other' }, kept, seeded(), () => NOON, undefined, BUILT)
     expect(other.grid.get(50, 12, 50)).toBe(0)
     expect(other.save()[`chunk:${chunkOf(50, 50)}`]).toBeNull()
     const again = other.join('a', '甲', player)
@@ -604,7 +606,7 @@ describe('what players do', () => {
       for (let i = 0; i < cells.length; i++) up[i] = i % HEIGHT ? cells[i - 1] : cells[i]
       return up
     }
-    const next = new World(sandbox, { ...VILLAGE, id: 'other', chunk: raised, tablets: [] }, kept, seeded(), () => NOON, VILLAGE.chunk)
+    const next = new World(sandbox, { ...VILLAGE, id: 'other', chunk: raised, tablets: [] }, kept, seeded(), () => NOON, VILLAGE.chunk, BUILT)
     for (const y of [0, 1, 2]) expect(next.grid.get(50, ground + 1 + y, 50)).toBe(cellOf('brick'))
     // (A hole as deep as it was, open from its top.)
     for (const y of [0, 1, 2]) expect(next.grid.get(60, other - y, 50)).toBe(0)
@@ -613,7 +615,7 @@ describe('what players do', () => {
     expect(again[`chunk:${chunkOf(50, 50)}`]).toBeInstanceOf(Uint8Array)
     expect(again.meta).toMatchObject({ land: 'other' })
     // (Kept once so, it is this land's own from then on.)
-    expect(new World(sandbox, { ...VILLAGE, id: 'other', chunk: raised }, structuredClone(again), seeded(), () => NOON).grid.get(50, ground + 1, 50)).toBe(cellOf('brick'))
+    expect(new World(sandbox, { ...VILLAGE, id: 'other', chunk: raised }, structuredClone(again), seeded(), () => NOON, undefined, BUILT).grid.get(50, ground + 1, 50)).toBe(cellOf('brick'))
   })
   test('a car goes whole, whichever part of it is broken', () => {
     const w = make()
@@ -959,15 +961,15 @@ describe('stamina', () => {
   }
   test('running uses it up, and rest brings it all back', () => {
     const s = rested()
-    expect(after(s, true, 2).left).toBeCloseTo(60)
+    expect(after(s, true, 10).left).toBeCloseTo(60)
     expect(canRun(s)).toBe(true)
-    expect(after(s, true, 4).left).toBe(0)
+    expect(after(s, true, 16).left).toBe(0)
     expect(canRun(s)).toBe(false)
-    expect(after(s, false, 10)).toEqual({ left: STAMINA_MAX, isTired: false })
+    expect(after(s, false, 34)).toEqual({ left: STAMINA_MAX, isTired: false })
   })
   test('run out, one runs again only once some is back', () => {
-    const s = after(rested(), true, 6)
-    expect(canRun(after(s, false, 1))).toBe(false)
+    const s = after(rested(), true, 26)
+    expect(canRun(after(s, false, 6))).toBe(false)
     expect(canRun(after(s, false, 1))).toBe(true)
   })
 })
