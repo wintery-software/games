@@ -10,12 +10,12 @@ import type { Around, Bird, Ground, Sound, Stuff } from './hear'
 import sheet from './sounds.json'
 
 /** The file with the short sounds, and the one with the birds'; and where each lies in its own: [from, how long] (s). */
-const SHEET = 'weat/sounds.mp3'
-const BIRD_SHEET = 'weat/bird-calls.mp3'
+const SHEET = `weat/${sheet.files.clips}`
+const BIRD_SHEET = `weat/${sheet.files.birds}`
 export const CUTS: Record<string, number[][]> = { ...sheet.clips, ...sheet.birds }
 
-/** How a sound is played: how loud close by, how far off it is heard (units), how fast, and of which recordings: its own by name in the sheet, another's there (`of`), or a file; and how long after one the next may be (ms), when not `APART_MS`. (`sheet`: when it is not the one all are in; `isClear`: heard as it is while all else is slow and dull.) */
-type Way = { gain: number; heard: number; rate?: number; of?: string; file?: string; sheet?: string; apartMs?: number; isClear?: boolean }
+/** How a sound is played: how loud close by, how far off it is heard (units), how fast, and of which recordings: its own by name in the sheet, another's there (`of`), or a file; `isPickup`: of these only so many are heard at once (`PICKUPS`). (`sheet`: when it is not the one all are in; `isClear`: heard as it is while all else is slow and dull.) */
+type Way = { gain: number; heard: number; rate?: number; of?: string; file?: string; sheet?: string; isPickup?: boolean; isClear?: boolean }
 const STUFFS: Stuff[] = ['plant', 'earth', 'sand', 'stone', 'wood', 'metal', 'glass']
 /** A step, walking: only just heard (the user's wish, 2026-12-22), and on all ground about as loud to the ear (which hears a dull thud less than a crunch). */
 const STEP_GAIN: Record<Ground, number> = { stone: 0.04, asphalt: 0.051, wet: 0.018, plant: 0.015, dry: 0.023, earth: 0.049, gravel: 0.037, sand: 0.018, wood: 0.091, metal: 0.051, glass: 0.044, snow: 0.012, water: 0.023 }
@@ -66,9 +66,9 @@ export const WAYS: Record<Sound, Way> = {
   slain: { gain: 0.5, heard: 20 },
   spit: { gain: 0.3, heard: 20 },
   burst: { gain: 0.6, heard: 34 },
-  // (Many picked up at once: one after another, never one over another.)
-  pick: { gain: 0.36, heard: 8, apartMs: 240 },
-  coins: { gain: 0.25, heard: 8, apartMs: 240 },
+  // (Coins are picked up as anything else is.)
+  pick: { gain: 0.28, heard: 8, isPickup: true },
+  coins: { gain: 0.28, heard: 8, isPickup: true, of: 'pick' },
   eat: { gain: 0.3, heard: 8 },
   treat: { gain: 0.3, heard: 8 },
   reload: { file: 'weat/reload.mp3', gain: 0.35, heard: 10 },
@@ -102,6 +102,8 @@ const HEARD_MIN = 0.02
 
 /** The least time between two of the same (ms): a wall dug fast is not a hundred at once. */
 const APART_MS = 70
+/** Of a heap picked up at once only the first few are heard, one after another: how many, how far apart, and after how long a pause the next is a new one (ms). */
+const PICKUPS = { most: 2, apartMs: 200, pauseMs: 400 }
 /** Above this it is softened (Hz): no sharp highs. */
 const SOFT_HZ = 4500
 
@@ -122,6 +124,16 @@ const playing = new Map<AudioBufferSourceNode, number>()
 const buffers = new Map<string, AudioBuffer>()
 const asked = new Map<string, Promise<AudioBuffer | null>>()
 const played = new Map<Sound, { at: number; cut: number }>()
+const heap = { heard: 0, heardAt: -Infinity, askedAt: -Infinity }
+/** Whether one more thing picked up now is heard. */
+export function isPickupHeard(now: number) {
+  if (now - heap.askedAt > PICKUPS.pauseMs) heap.heard = 0
+  heap.askedAt = now
+  if (heap.heard >= PICKUPS.most || now - heap.heardAt < PICKUPS.apartMs) return false
+  heap.heard++
+  heap.heardAt = now
+  return true
+}
 
 function fetched(c: AudioContext, file: string) {
   let is = asked.get(file)
@@ -184,7 +196,8 @@ export function playSound(name: Sound, far: number, k = 1) {
   const buffer = buffers.get(fileOf(way))
   const now = performance.now()
   const last = played.get(name)
-  if (!buffer || (last && now - last.at < (way.apartMs ?? APART_MS))) return
+  if (!buffer || (last && now - last.at < APART_MS)) return
+  if (way.isPickup && !isPickupHeard(now)) return
   // Any of its recordings but the last one played.
   const cuts = way.file ? null : CUTS[way.of ?? name]
   let cut = 0
