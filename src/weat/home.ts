@@ -42,4 +42,3 @@ export type StoreShows = { slots: Pack }
 export type CookAsk = { make: string }
 /** How much there is to cook with, of each thing: in the pack, the cupboard and the fridge together; and what was just made. */
 export type CookShows = { has: Partial<Record<GearKind, number>>; made?: GearKind }
-export type SleepShows = { isRested: true }

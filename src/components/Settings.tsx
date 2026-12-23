@@ -69,7 +69,7 @@ export default function Settings() {
   return (
     <>
       {useGlass() ? <GlassSettings onRename={() => setRenaming(true)} /> : <PlainSettings onRename={() => setRenaming(true)} />}
-      {user && <Rename open={renaming} username={user.username} onClose={() => setRenaming(false)} />}
+      {user && <Rename open={renaming} name={user.name} onOpen={() => {}} onClose={() => setRenaming(false)} />}
     </>
   )
 }
@@ -139,15 +139,15 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
                       <FieldLabel>用户名</FieldLabel>
                       <FieldDescription className="truncate">@{user.username}</FieldDescription>
                     </FieldContent>
-                    <Button variant="outline" data-nav onClick={onRename}>
-                      修改
-                    </Button>
                   </Field>
                   <Field orientation="horizontal">
                     <FieldContent>
                       <FieldLabel>昵称</FieldLabel>
                       <FieldDescription className="truncate">{user.name}</FieldDescription>
                     </FieldContent>
+                    <Button variant="outline" data-nav onClick={onRename}>
+                      修改
+                    </Button>
                   </Field>
                   <Field orientation="horizontal">
                     <FieldContent>
@@ -222,13 +222,13 @@ function GlassSettings({ onRename }: { onRename: () => void }) {
             <>
               <Group>
                 <Row name="用户名">
-                  <span className="max-w-[40vw] truncate text-[16px] text-slate-400">@{user.username}</span>
+                  <span className="max-w-[40vw] truncate pr-3 text-[16px] text-slate-400">@{user.username}</span>
+                </Row>
+                <Row name="昵称">
+                  <span className="max-w-[40vw] truncate text-[16px] text-slate-400">{user.name}</span>
                   <GlassButton size="lg" data-nav onClick={onRename}>
                     修改
                   </GlassButton>
-                </Row>
-                <Row name="昵称">
-                  <span className="max-w-[40vw] truncate pr-3 text-[16px] text-slate-400">{user.name}</span>
                 </Row>
                 <Row name="总筹码">
                   <span className="truncate text-[16px] text-slate-400 tabular-nums">{user.totalChips.toLocaleString('zh-CN')}</span>

@@ -3,16 +3,15 @@
 //
 //   GET  /api/me                              { user: { id, username, name, chips, totalChips, claims } | null, google, dev }
 //   POST /api/auth/dev                        { username }: on a local server only, signed in by username alone
-//   POST /api/me/username                     { username }: a new username; 409 if another account has it, 429
-//                                             within USERNAME_DAYS of the last one chosen
-//   POST /api/auth/passkey/new                { name }: options for a new passkey (a new account, or
-//                                             another passkey for the one signed in)
+//   POST /api/me/name                         { name }: a new name
+//   POST /api/auth/passkey/new                { username, name }: options for a new passkey (a new account, 409
+//                                             if another has the username; or another passkey for the one signed in)
 //   POST /api/auth/passkey/new/verify         { ticket, response }
 //   POST /api/auth/passkey/sign-in            options for signing in with any passkey of this site
 //   POST /api/auth/passkey/sign-in/verify     { ticket, response }
 //   GET  /api/auth/google?back=/path          to Google, and back to /api/auth/google/callback, then to `back`
 //                                             (with ?signin=new for one with no account yet)
-//   POST /api/auth/google/new                 { name }: the new account, for the one just back from Google
+//   POST /api/auth/google/new                 { username, name }: the new account, for the one just back from Google
 //   POST /api/auth/sign-out
 
 import {
@@ -44,8 +43,8 @@ const SITE = 'https://games.wintery.io'
 const PASSKEY_DOMAIN = 'wintery.io'
 
 /**
- * `id`: a UUID, never changed. `username`: unique on the site, for finding a player; `name`: shown at the tables, shared by
- * any number, chosen as the account is made and never changed. `totalChips`: its own and those at its tables' seats (worker/seats.ts). `claims`: how many times the account has been given chips again (worker/seats.ts, claim).
+ * `id`: a UUID, never changed. `username`: unique on the site, for finding a player, chosen as the account is made and never
+ * changed; `name`: shown at the tables, shared by any number. `totalChips`: its own and those at its tables' seats. `claims`: how many times the account has been given chips again (worker/seats.ts, claim).
  */
 export type User = { id: string; username: string; name: string; chips: number; totalChips: number; claims: number }
 const USER_COLUMNS = 'u.id, u.username, u.name, u.chips, u.chips + COALESCE((SELECT SUM(chips) FROM seats WHERE user_id = u.id), 0) AS totalChips, u.claims'
@@ -109,13 +108,19 @@ export function cleanName(raw: unknown) {
 
 /** A username: a letter, then 2 to 15 letters, digits or underscores, in lowercase. */
 const USERNAME = /^[a-z][a-z0-9_]{2,15}$/
-/** How long after choosing a username the account may choose another (its first, given at the start, is no choice). */
-const USERNAME_DAYS = 30
 
 /** A username as given, in lowercase; null if it will not do. */
 export function cleanUsername(raw: unknown) {
   const username = typeof raw === 'string' ? raw.trim().toLowerCase() : ''
   return USERNAME.test(username) ? username : null
+}
+
+/** The username a new account asks for, or the answer that it will not do or is taken. (The unique column is what keeps two accounts from one.) */
+async function freeUsername(env: AuthEnv, raw: unknown) {
+  const username = cleanUsername(raw)
+  if (!username) return bad('username')
+  const isTaken = USERNAME_RESERVED.test(username) || (await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first())
+  return isTaken ? bad('taken', 409) : username
 }
 
 const userById = (env: AuthEnv, id: string) => env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ?`).bind(id).first<User>()
@@ -138,26 +143,10 @@ async function signIn(origin: string, env: AuthEnv, userId: string) {
   return setCookie(origin, COOKIE, token, SESSION_DAYS * 86400)
 }
 
-/** How many digits follow the `u` of a new account's username. */
-const USERNAME_DIGITS = 9
-
-/** A username for a new account: `u`, then USERNAME_DIGITS random digits, the first not 0. */
-export function newUsername() {
-  const [n] = crypto.getRandomValues(new Uint32Array(1))
-  const low = 10 ** (USERNAME_DIGITS - 1)
-  return `u${low + (n % (9 * low))}`
-}
-
-/** A new account (its username one of its own until the player chooses one); its id. */
-async function newUser(env: AuthEnv, name: string, id: string = crypto.randomUUID()) {
-  // One statement each: the unique column, not a look first, keeps a username another account has out; a new one is
-  // drawn until one is free.
-  for (;;) {
-    const done = await env.DB.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (username) DO NOTHING RETURNING id')
-      .bind(id, newUsername(), name, now())
-      .first<{ id: string }>()
-    if (done) return id
-  }
+/** A new account; its id. */
+async function newUser(env: AuthEnv, username: string, name: string, id: string = crypto.randomUUID()) {
+  await env.DB.prepare('INSERT INTO users (id, username, name, created_at) VALUES (?, ?, ?, ?)').bind(id, username, name, now()).run()
+  return id
 }
 
 async function newTicket(env: AuthEnv, kind: string, challenge: string, data: object) {
@@ -185,7 +174,7 @@ const bad = (why = 'bad request', status = 400) => json({ error: why }, { status
 export async function handleAuth(request: Request, env: AuthEnv): Promise<Response | null> {
   const url = new URL(request.url)
   const path = url.pathname
-  if (!path.startsWith('/api/auth/') && path !== '/api/me' && path !== '/api/me/username') return null
+  if (!path.startsWith('/api/auth/') && path !== '/api/me' && path !== '/api/me/name') return null
   // A POST only from the site's own pages (cookies are SameSite=Lax; this closes the rest).
   const origin = await siteOrigin(request, env)
   if (!origin) return bad('origin', 403)
@@ -211,23 +200,13 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     return json({ user }, { headers: { 'Set-Cookie': await signIn(origin, env, user.id) } })
   }
 
-  if (path === '/api/me/username' && request.method === 'POST') {
+  if (path === '/api/me/name' && request.method === 'POST') {
     const user = await userOf(request, env)
     if (!user) return bad('signed out', 401)
-    const username = cleanUsername(((await request.json().catch(() => ({}))) as { username?: unknown }).username)
-    if (!username) return bad('username')
-    // One statement: the unique column, not a look first, keeps two accounts from taking the same one, and the time
-    // in it keeps a second change within USERNAME_DAYS out.
-    let done
-    try {
-      done = await env.DB.prepare('UPDATE users SET username = ?1, username_changed_at = ?2 WHERE id = ?3 AND (username_changed_at IS NULL OR username_changed_at <= ?2 - ?4) RETURNING id')
-        .bind(username, now(), user.id, USERNAME_DAYS * 86400_000)
-        .first()
-    } catch {
-      return bad('taken', 409)
-    }
-    if (!done) return bad('soon', 429)
-    return json({ user: { ...user, username } })
+    const name = cleanName(((await request.json().catch(() => ({}))) as { name?: unknown }).name)
+    if (!name) return bad('name')
+    await env.DB.prepare('UPDATE users SET name = ? WHERE id = ?').bind(name, user.id).run()
+    return json({ user: { ...user, name } })
   }
 
   if (path === '/api/auth/sign-out' && request.method === 'POST') {
@@ -240,7 +219,9 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
 
   if (path === '/api/auth/passkey/new' && request.method === 'POST') {
     const user = await userOf(request, env)
-    const body = (await request.json().catch(() => ({}))) as { name?: unknown }
+    const body = (await request.json().catch(() => ({}))) as { username?: unknown; name?: unknown }
+    const username = user ? user.username : await freeUsername(env, body.username)
+    if (username instanceof Response) return username
     const name = user ? user.name : cleanName(body.name)
     if (!name) return bad('name')
     // The account the passkey is for: the one signed in, or a new one made once it is verified.
@@ -256,7 +237,7 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
       excludeCredentials: (existing?.results ?? []).map((p) => ({ id: p.id, transports: p.transports ? (p.transports.split(',') as AuthenticatorTransport[]) : undefined })),
       authenticatorSelection: { residentKey: 'required', userVerification: 'preferred' },
     })
-    const ticket = await newTicket(env, 'passkey-new', options.challenge, { userId, name, existing: user ? '1' : '' })
+    const ticket = await newTicket(env, 'passkey-new', options.challenge, { userId, username, name, existing: user ? '1' : '' })
     return json({ ticket, options })
   }
 
@@ -278,7 +259,7 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
       const user = await userOf(request, env)
       if (!user || user.id !== userId) return bad('signed out', 401)
     } else {
-      await newUser(env, t.data.name, userId)
+      await newUser(env, t.data.username, t.data.name, userId)
     }
     await env.DB.prepare('INSERT INTO passkeys (id, user_id, public_key, counter, transports, created_at) VALUES (?, ?, ?, ?, ?, ?)')
       .bind(credential.id, userId, isoBase64URL.fromBuffer(credential.publicKey), credential.counter, credential.transports?.join(',') ?? null, now())
@@ -384,7 +365,7 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
     if (!claims?.sub || claims.aud !== env.GOOGLE_CLIENT_ID || !['https://accounts.google.com', 'accounts.google.com'].includes(claims.iss ?? '') || (claims.exp ?? 0) * 1000 < now()) return failed('google')
     let userId = (await env.DB.prepare('SELECT user_id FROM google WHERE sub = ?').bind(claims.sub).first<{ user_id: string }>())?.user_id
     if (!userId) {
-      // Signed in already (with a passkey): Google is added to that account; else a new account, once the page has asked its name.
+      // Signed in already (with a passkey): Google is added to that account; else a new account, once the page has asked its username and name.
       userId = (await userOf(request, env))?.id
       if (!userId) return failed('new', { 'Set-Cookie': setCookie(t.origin, GOOGLE_NEW_COOKIE, await newTicket(env, 'google-new', claims.sub, {}), TICKET_MS / 1000) })
       await env.DB.prepare('INSERT INTO google (sub, user_id) VALUES (?, ?)').bind(claims.sub, userId).run()
@@ -396,11 +377,14 @@ export async function handleAuth(request: Request, env: AuthEnv): Promise<Respon
   }
 
   if (path === '/api/auth/google/new' && request.method === 'POST') {
-    const name = cleanName(((await request.json().catch(() => ({}))) as { name?: unknown }).name)
+    const body = (await request.json().catch(() => ({}))) as { username?: unknown; name?: unknown }
+    const username = await freeUsername(env, body.username)
+    if (username instanceof Response) return username
+    const name = cleanName(body.name)
     if (!name) return bad('name')
     const t = await takeTicket(env, 'google-new', cookie(request, GOOGLE_NEW_COOKIE))
     if (!t) return bad('ticket', 410)
-    const userId = await newUser(env, name)
+    const userId = await newUser(env, username, name)
     await env.DB.prepare('INSERT INTO google (sub, user_id) VALUES (?, ?)').bind(t.challenge, userId).run()
     return json({ user: await userById(env, userId) }, { headers: { 'Set-Cookie': await signIn(origin, env, userId) } })
   }

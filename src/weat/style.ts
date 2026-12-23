@@ -2,9 +2,9 @@
 //
 // Shapes. Everything is a rounded rectangle, of one of three radii (`.weat` in global.css sets them, for the kit's
 // controls too): a panel's, 20 px (a dialog, a popover, a card beside a thing: the kit's own shape); a control's,
-// 12 px, CONTROL (a button, a cell, a menu, a tip, the small map); a label's, 8 px, LABEL (what only tells: a name, a
-// number, the readings). A mark in one of them, a bar or a badge, is MARK. Round is only what turns: the stick, and
-// the hand that sweeps a status's time away.
+// 12 px, CONTROL (a button, a cell, a menu, a tip); a label's, 8 px, LABEL (what only tells: a name, a
+// number, the readings). A mark in one of them, a bar or a badge, is MARK. Round is only what turns: the stick,
+// the small map (she asked for it round), and the hand that sweeps a status's time away.
 // Ground. All that lies over the world is on GROUND, a panel's own: dark, opaque, a thin light line round it. A button
 // is the kit's, on its own grey, over the world and in a panel alike: `w-12 !px-0` with an icon alone, 40 px in a
 // panel. No other grounds, no white, no slate.

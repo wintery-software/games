@@ -7,13 +7,14 @@ import { boundsOfArea, isInArea } from './places'
 import type { Place, Side } from './rooms'
 import { floorAt, isBlockedAt } from './walk'
 
-/** A way in: the middle of its foot, the way it faces (out of the building), and how wide it is. */
-export type Door = { place: string; x: number; y: number; z: number; nx: number; nz: number; w: number }
+/** A way in: the middle of its foot, the way it faces (out of the building), how wide it is, and how high where it is drawn (m). */
+export type Door = { place: string; x: number; y: number; z: number; nx: number; nz: number; w: number; h?: number }
 
 const FACES: Record<Side, [x: number, z: number]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] }
-/** One is at a door from so far before it to so far in (m), and stands so far before it, come out. */
-const BEFORE = 0.8
+/** A door is at hand from so far before it to so far in, and so far past either side of it (m): in a hurry, too. One stands so far before it, come out. */
+const BEFORE = 2.2
 const BEHIND = 1.8
+const PAST = 0.7
 const COME_OUT = 1.7
 /** How far a way in may be over or under who comes to it. */
 const LEVEL = 1.6
@@ -37,22 +38,29 @@ export function doorsOf(land: Land, places: readonly Place[]): Door[] {
           const w = Math.hypot(p.bx - p.ax, p.bz - p.az)
           const [nx, nz] = [-(p.bz - p.az) / w, (p.bx - p.ax) / w]
           const [x, z] = [ox + (p.ax + p.bx) / 2, oz + (p.az + p.bz) / 2]
-          if (isInArea(place.area!, x - nx, z - nz)) told.push({ place: place.id, x, y: p.y, z, nx, nz, w })
+          if (isInArea(place.area!, x - nx, z - nz)) told.push({ place: place.id, x, y: p.y, z, nx, nz, w, h: p.h })
         }
       }
     return told
   })
 }
 
-/** The way in someone is at. */
+/** Whether someone on the land might go to it: no farther off than this (m). */
+const ABOUT_R = 14
+export const isAbout = (d: Door, at: { x: number; z: number }) => Math.hypot(d.x - at.x, d.z - at.z) < ABOUT_R
+/** Before it, where one goes to use it. */
+export const beforeOf = ({ x, z, nx, nz }: Door) => ({ x: x + nx * COME_OUT, z: z + nz * COME_OUT })
+/** The way in at hand to someone: the nearest. */
 export function doorAt(doors: readonly Door[], at: { x: number; y: number; z: number }, slack = 0): Door | null {
-  return (
-    doors.find((d) => {
-      const [dx, dz] = [at.x - d.x, at.z - d.z]
-      const out = dx * d.nx + dz * d.nz
-      return out < BEFORE + slack && out > -BEHIND - slack && Math.abs(dx * d.nz - dz * d.nx) < d.w / 2 + slack && (d.y < 0 || Math.abs(at.y - d.y) < LEVEL + slack)
-    }) ?? null
-  )
+  let [best, least]: [Door | null, number] = [null, Infinity]
+  for (const d of doors) {
+    const [dx, dz] = [at.x - d.x, at.z - d.z]
+    const out = dx * d.nx + dz * d.nz
+    if (out > BEFORE + slack || out < -BEHIND - slack || Math.abs(dx * d.nz - dz * d.nx) > d.w / 2 + PAST + slack || (d.y >= 0 && Math.abs(at.y - d.y) > LEVEL + slack)) continue
+    const far = Math.hypot(dx, dz)
+    if (far < least) [best, least] = [d, far]
+  }
+  return best
 }
 /** Where one stands, come out of a door, and the way they face; null where there is no room. */
 export function outOf(grid: Grid, d: Door) {

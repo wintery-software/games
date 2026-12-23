@@ -5,7 +5,7 @@ import { useSyncExternalStore } from 'react'
 
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 
-/** `username`: unique on the site; `name`: shown at the tables. `totalChips`: its own and those at its tables. `claims`: how many times the account has been given chips again (领取; CLAIMS at most). */
+/** `username`: unique on the site, never changed; `name`: shown at the tables. `totalChips`: its own and those at its tables' seats. `claims`: how many times the account has been given chips again (领取; CLAIMS at most). */
 export type User = { id: string; username: string; name: string; chips: number; totalChips: number; claims: number }
 type State = { user: User | null; google: boolean; dev?: boolean; asking?: Asking | null; isSkipped?: boolean }
 /** A game asked for while signed out: where it is, and what opens it once signed in. */
@@ -86,7 +86,12 @@ const post = (path: string, body: object = {}) =>
   fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, origin: location.origin }) })
 
 /** What went wrong signing in, for the page to say; null when the person cancelled. */
-export type Failure = 'unknown' | 'failed' | 'name' | 'username' | null
+export type Failure = 'unknown' | 'failed' | 'name' | 'username' | 'taken' | null
+
+/** Why the server makes no account: its username or its name will not do, or another has the username. */
+async function refusal(res: Response): Promise<Failure> {
+  return res.status === 409 ? 'taken' : res.status === 400 ? ((await res.json()) as { error: 'name' | 'username' }).error : 'failed'
+}
 
 function failure(e: unknown): Failure {
   // The system's own sheet, closed or timed out: nothing to say.
@@ -108,11 +113,11 @@ export async function signInWithPasskey(): Promise<Failure | 'ok'> {
   }
 }
 
-/** A new passkey: a new account by this name, or (signed in) another way into this one. */
-export async function createPasskey(name?: string): Promise<Failure | 'ok'> {
+/** A new account, with a passkey made for it. */
+export async function createPasskey(username: string, name: string): Promise<Failure | 'ok'> {
   try {
-    const start = await post('/api/auth/passkey/new', { name })
-    if (start.status === 400) return 'name'
+    const start = await post('/api/auth/passkey/new', { username, name })
+    if (!start.ok) return await refusal(start)
     const { ticket, options } = await start.json()
     const response = await startRegistration({ optionsJSON: options })
     const res = await post('/api/auth/passkey/new/verify', { ticket, response })
@@ -124,12 +129,11 @@ export async function createPasskey(name?: string): Promise<Failure | 'ok'> {
   }
 }
 
-/** Back from Google with no account yet: a new one by this name. */
-export async function createWithGoogle(name: string): Promise<Failure | 'ok'> {
+/** A new account, for the one just back from Google. */
+export async function createWithGoogle(username: string, name: string): Promise<Failure | 'ok'> {
   try {
-    const res = await post('/api/auth/google/new', { name })
-    if (res.status === 400) return 'name'
-    if (!res.ok) return 'failed'
+    const res = await post('/api/auth/google/new', { username, name })
+    if (!res.ok) return await refusal(res)
     set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
     return 'ok'
   } catch {
@@ -160,12 +164,12 @@ export async function signOut() {
   set({ user: null, google: state?.google ?? false })
 }
 
-/** The account's username changed: 'ok', or why not ('bad': it will not do; 'taken': another account has it; 'soon': changed less than 30 days ago). */
-export async function rename(username: string): Promise<'ok' | 'bad' | 'taken' | 'soon'> {
-  const res = await post('/api/me/username', { username }).catch(() => null)
-  if (!res?.ok) return res?.status === 409 ? 'taken' : res?.status === 429 ? 'soon' : 'bad'
+/** The account's name changed; false if it will not do. */
+export async function rename(name: string) {
+  const res = await post('/api/me/name', { name }).catch(() => null)
+  if (!res?.ok) return false
   set({ user: ((await res.json()) as { user: User }).user, google: state?.google ?? false })
-  return 'ok'
+  return true
 }
 
 /** The card game of this page, as the Worker names it (the dev panel's chips are its seat's, worker/seats.ts); '' for none. */
