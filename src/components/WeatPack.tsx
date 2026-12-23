@@ -13,7 +13,7 @@ import type { Play } from '@/weat/play'
 // they are under (EffectChips). What each thing is and does is weat/gear.ts's.
 
 /** The one chosen among several, under the mouse too. */
-const CHOSEN = `${ACCENT} hover:bg-sky-200 dark:hover:bg-sky-300`
+export const CHOSEN = `${ACCENT} hover:bg-sky-200 dark:hover:bg-sky-300`
 /** A count lies over its thing's picture: edged, to be read on any. */
 const COUNT = '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--secondary)]'
 const COUNT_CHOSEN = '[-webkit-text-stroke-color:var(--color-sky-200)] dark:[-webkit-text-stroke-color:var(--color-sky-300)]'
@@ -36,7 +36,7 @@ export type PictureOf = (kind: GearKind) => string | undefined
 export const Picture = ({ src, className }: { src?: string; className?: string }) => src && <img src={src} alt="" draggable={false} className={cn('pointer-events-none max-w-full object-contain [image-rendering:pixelated]', className)} />
 
 /** One place of the pack: its thing, how many, and how worn. */
-function Slot({ stack, i, isOn, isNumbered, pictureOf, onPick }: { stack: Stack | null; i: number; isOn: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void }) {
+export function Slot({ stack, i, isOn, isNumbered, pictureOf, onPick }: { stack: Stack | null; i: number; isOn: boolean; isNumbered: boolean; pictureOf: PictureOf; onPick: () => void }) {
   const gear = stack && gearOf(stack.kind)
   const wear = gear?.is === 'weapon' ? (stack!.left ?? gear.hits) / gear.hits : 1
   return (
@@ -66,7 +66,7 @@ export function PackBar({ own, isNumbered, pictureOf, onTake, className, end }: 
 }
 
 /** What is worn, place by place: an empty one says which it is. */
-function WornSlots({ worn, on, pictureOf, onPick }: { worn: Worn; on: WearPlace | null; pictureOf: PictureOf; onPick: (place: WearPlace) => void }) {
+export function WornSlots({ worn, on, pictureOf, onPick }: { worn: Worn; on: WearPlace | null; pictureOf: PictureOf; onPick: (place: WearPlace) => void }) {
   return (
     <GlassButtonGroup size="lg" aria-label="穿戴" className="grid h-auto w-full shrink-0 grid-cols-6 gap-0 self-start overflow-hidden sm:grid-cols-2 landscape-phone:grid-cols-2">
       {WEAR_PLACES.map((place) => {

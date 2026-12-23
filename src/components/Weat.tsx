@@ -151,9 +151,10 @@ export default function Weat() {
           heart.current?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: BEAT_MS, easing: 'ease-out' })
         },
         // (Many times a second: written to the bar itself.)
-        stamina: ({ left, isTired }) => {
+        stamina: ({ left, most, isTired }) => {
           const share = `${(left / STAMINA_MAX) * 100}`
           stamina.current?.style.setProperty('--left', `${share}%`)
+          stamina.current?.style.setProperty('--worn', `${100 - (most / STAMINA_MAX) * 100}%`)
           stamina.current?.toggleAttribute('data-tired', isTired)
           stamina.current?.setAttribute('aria-valuenow', `${Math.round(+share)}`)
         },
@@ -332,6 +333,7 @@ export default function Weat() {
           </Meter>
           <Meter label="体力" icon={FlashIcon} barRef={stamina} className="text-amber-300">
             <div className={cn(FILL, 'bg-amber-400 group-data-tired:bg-amber-400/45')} />
+            <div className={WORN} />
           </Meter>
         </div>
         {RULES.isBuildable ? (
@@ -610,6 +612,8 @@ const TOUCHES = [
 
 /** A meter's bar, as wide as the meter's `--left`. */
 const FILL = 'absolute inset-y-0 left-0 w-(--left) rounded-full'
+/** The end of the bar that is not to be had until one has slept. */
+const WORN = 'absolute inset-y-0 right-0 w-(--worn,0%) bg-slate-950/70 bg-[repeating-linear-gradient(135deg,transparent_0_3px,rgb(255_255_255/0.28)_3px_5px)]'
 
 /** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill. One that changes with every picture is written to by `barRef`. */
 function Meter({ label, icon, iconRef, barRef, className, share = 1, children }: { label: string; icon: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className: string; share?: number; children: ReactNode }) {

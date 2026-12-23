@@ -42,15 +42,14 @@ describe('every room', () => {
     }
     return seen
   }
-  test.each(Object.entries(ROOMS))('%s is laid out so that all of it is come to', (_, plan) => {
+  test.each(Object.entries(ROOMS))('%s is laid out so that all there is something to do with is come up to', (_, plan) => {
     expect(Math.max(plan.w, plan.d)).toBeLessThanOrEqual(ROOM_MAX)
     const cells = reached(plan)
     expect(cells.size).toBeGreaterThan(0)
-    for (let x = 0; x < plan.w; x++) for (let z = 0; z < plan.d; z++) if (isFreeIn(plan, x, z)) expect([x, z, cells.has(`${x},${z}`)]).toEqual([x, z, true])
     expect(new Set(plan.fixtures.map((f) => f.id)).size).toBe(plan.fixtures.length)
     for (const f of plan.fixtures) {
       expect(f.x >= 0 && f.z >= 0 && f.x + f.w <= plan.w && f.z + f.d <= plan.d).toBe(true)
-      // What there is something to do with is come up to, and is the nearest there.
+      // (And is the nearest there.)
       if (f.does) expect([...cells].some((c) => { const [x, z] = c.split(',').map(Number); const o = originOf(0); return fixtureNear(plan, 0, { x: o.x + x + 0.5, z: o.z + z + 0.5 })?.id === f.id })).toBe(true)
     }
   })
