@@ -162,6 +162,8 @@ const DIG_EVERY_MS = 170
 const PUT_EVERY_MS = 230
 /** How long a finger rests before a tap turns into a held one (ms). */
 const HOLD_MS = 260
+/** Things are begun to be used no sooner than this after one another (ms): a little over what the server lets by (USE_EVERY_S, game.ts). */
+const USE_AGAIN_MS = 350
 const BUBBLE_S = 4
 /** What a player says stays over them so long, and longer for each character of it, up to so long (s). */
 const SPEECH_S = 4
@@ -458,6 +460,13 @@ export class Play {
   /** The attack button is held; when the last swing was (ms), and until when one faces its way. */
   private isAttacking = false
   private swungAt = -Infinity
+  /** Food and medicine are used only for as long as what began it is held (the settings). */
+  isHeldToUse = false
+  /** What was pressed to use something is still held: which place of the pack, and when the server is to be asked for it (ms; Infinity: it has been). Nothing else is done by it until it is let go. */
+  private useHeld: { slot: number; askAt: number } | null = null
+  private useAskedAt = -Infinity
+  /** The pack's own button for it is held. */
+  private isUseButton = false
   /** When they were last struck, or had one of them near and after them (ms). */
   private beset = -Infinity
   /** The swing the ground has jolted for (its `swungAt`). */
@@ -2170,12 +2179,38 @@ export class Play {
     const kind = this.own.pack[slot]?.kind
     if (!kind || !this.me) return
     const use = this.uses.get(this.me.id)
-    if (use?.end && use.slot === slot) return
+    // (By holding it is asked for again even so: it may be broken off already, and not yet heard of.)
+    if (use?.end && use.slot === slot && !this.isHeldToUse) return
+    this.useAskedAt = performance.now()
     this.link.send({ t: 'use', slot })
   }
   /** And broken off. */
   stopConsuming() {
     this.link.send({ t: 'useStop' })
+  }
+  /** Begun by something that is held down. */
+  private consumeHeld(slot: number, now: number) {
+    this.useHeld = { slot, askAt: this.isHeldToUse ? Math.max(now, this.useAskedAt + USE_AGAIN_MS) : now }
+    this.keepUsing(now)
+  }
+  /** Once a frame, and as the page is left: asked for when it is time; and, let go too soon, broken off. */
+  private keepUsing(now: number) {
+    const held = this.useHeld
+    if (!held) return
+    if (this.press || this.isAttacking || this.isUseButton) {
+      if (now < held.askAt) return
+      held.askAt = Infinity
+      return this.consume(held.slot)
+    }
+    this.useHeld = null
+    if (this.isHeldToUse && held.askAt === Infinity) this.stopConsuming()
+  }
+  /** The pack's own button for using what is in a place, held or let go. */
+  setUse(slot: number | null) {
+    if ((slot !== null) === this.isUseButton) return
+    this.isUseButton = slot !== null
+    if (slot !== null) this.consumeHeld(slot, performance.now())
+    else this.keepUsing(performance.now())
   }
   private begun({ id, kind, slot, s, goneS = 0 }: Uses) {
     const isMe = id === this.me?.id
@@ -2342,7 +2377,8 @@ export class Play {
   private letPointersGo() {
     this.letCameraGo()
     this.press = this.click = null
-    this.isAttacking = false
+    this.isAttacking = this.isUseButton = false
+    this.keepUsing(performance.now())
     this.pointers.clear()
     this.setMenu(null)
   }
@@ -2430,7 +2466,9 @@ export class Play {
     if (this.press?.id !== id) return
     if (isCancelled) return void (this.press = null)
     // A finger puts or throws a thing where it is lifted, having seen it there; it digs as it rests.
-    if (!this.press.isHeld || (this.press.isTouch && this.press.hand.what !== 'pickaxe')) {
+    // (A tap is no use of what is used by holding.)
+    const isTooShort = this.isHeldToUse && !!this.inHand && isRemedy(gearOf(this.inHand))
+    if ((!this.press.isHeld && !isTooShort) || (this.press.isTouch && this.press.hand.what !== 'pickaxe')) {
       const now = performance.now()
       const frame = RULES.isBuildable ? this.framed(this.press, this.press.hand) : null
       this.act(now)
@@ -2536,8 +2574,8 @@ export class Play {
 
   /** What is in hand put to use: a weapon swung at a point of the page (null: at whatever is nearest), over and over while it is held; food begun to be eaten, once a press. */
   private wield(now: number, point: { x: number; y: number } | null, isFirst: boolean) {
-    // (Held on as the last of it is eaten, a press does not get them up.)
-    if (this.resting && !isFirst) return
+    // (Held on once something is eaten, a press does not get them up, nor strike with what is then in hand.)
+    if ((this.resting || this.useHeld) && !isFirst) return
     if (!this.isDining && this.rouse()) return
     const { me } = this
     if (!me || this.fallen || this.isFloored || this.isAway) return
@@ -2546,7 +2584,7 @@ export class Play {
     if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo', 'material'].includes(gearOf(pack[hand].kind).is))) return
     const gear = pack[hand] && gearIn(pack[hand])
     if (gear?.is === 'gun') return this.shoot(now, point, gear)
-    if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') return isFirst ? this.consume(hand) : undefined
+    if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') return isFirst ? this.consumeHeld(hand, now) : undefined
     const w = weaponAt(pack, hand)
     if (now - this.swungAt < (w.everyS * 1000) / swinging(this.own, this.stamina.isTired).value) return
     this.swungAt = now
@@ -3088,6 +3126,7 @@ export class Play {
       if (this.press?.isHeld && !(this.press.isTouch && this.press.hand.what !== 'pickaxe')) this.act(now)
     }
     if (this.isAttacking) this.wield(now, null, false)
+    this.keepUsing(now)
     const point = this.press ?? this.hover
     if (this.tapped && now > this.tapped.until && !this.errand) this.tapped = null
     this.stage.frame(isStill || !RULES.isBuildable ? null : point ? this.framed(point, this.press?.hand ?? this.hand) : this.tapped && { ...this.tapped.frame, cell: undefined })

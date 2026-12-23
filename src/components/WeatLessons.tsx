@@ -9,6 +9,7 @@ import { PAD_BUTTONS } from '@/components/Pad'
 import { useMap } from '@/components/useWeatMap'
 import { CHANNEL_COLOURS } from '@/components/WeatChat'
 import { useLandscapePhone } from '@/components/layout'
+import { useSettings } from '@/components/useSettings'
 import { Keyed } from '@/components/WeatKey'
 import { Needle } from '@/components/WeatMap'
 import { PackBar, type PictureOf, Slot } from '@/components/WeatPack'
@@ -36,17 +37,19 @@ const IN_FRIDGE: GearKind[] = ['apple', 'water', 'sandwich', 'soda']
 
 /** As large as there is room for it. */
 export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boolean; pictureOf: PictureOf }) {
-  const [lesson, setLesson] = useState(LESSONS[0])
+  const [at, setAt] = useState(LESSONS[0])
+  const [{ useBy }] = useSettings()
+  const lesson: Lesson = useBy === 'hold' ? { ...at, ...at.byHolding } : at
   const isSideways = useLandscapePhone()
   return (
     <div className="flex flex-1 flex-col gap-4 landscape-phone:grid landscape-phone:grid-cols-[1.2fr_1fr]">
       <div className="relative min-h-56 w-full flex-1 overflow-hidden rounded-2xl bg-secondary landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
       <div className="flex flex-col gap-4 landscape-phone:gap-2">
         {/* (As tall for a short one as for a long one: nothing under it moves.) */}
-        <p className={cn(BODY, 'min-h-24 whitespace-pre-line landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? ((isSideways && lesson.sideways) || lesson.touch) : <Keyed text={lesson.keys} />}</p>
+        <p className={cn(BODY, 'min-h-36 whitespace-pre-line landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? ((isSideways && lesson.sideways) || lesson.touch) : <Keyed text={lesson.keys} />}</p>
         <div role="group" aria-label="操作" className="grid grid-cols-6 gap-2 landscape-phone:mt-auto landscape-phone:grid-cols-4">
           {LESSONS.map((l) => (
-            <GlassButton key={l.key} aria-pressed={l === lesson} className={cn('min-w-0 !px-1', l === lesson && CHOSEN)} onClick={() => setLesson(l)}>
+            <GlassButton key={l.key} aria-pressed={l === at} className={cn('min-w-0 !px-1', l === at && CHOSEN)} onClick={() => setAt(l)}>
               {l.title}
             </GlassButton>
           ))}
@@ -95,7 +98,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [land, isTouch])
-  useEffect(() => scene.current?.teach(lesson.script), [lesson, land, isTouch])
+  useEffect(() => scene.current?.teach(lesson.script), [lesson.script, land, isTouch])
   const has = (what: Lesson['has'][number]) => lesson.has.includes(what)
   const own = { ...NOTHING, pack: shown.pack, hand: shown.hand }
   const isGun = !!gunAt(shown.pack, shown.hand)
@@ -107,7 +110,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
   const slots = (stacks: (Stack | null)[], from: number) => (
     <GlassButtonGroup size="lg" className="grid h-auto w-full grid-cols-9 gap-0 overflow-hidden">
       {stacks.map((stack, k) => (
-        <Slot key={k} stack={stack} i={from + k} isOn={false} drag={{ from: shown.dragged, under: null }} isNumbered={!isTouch && !from} pictureOf={pictureOf} onPick={() => {}} />
+        <Slot key={k} stack={stack} i={from + k} isOn={shown.picked.includes(from + k)} drag={{ from: shown.dragged, under: null }} isNumbered={!isTouch && !from} pictureOf={pictureOf} onPick={() => {}} />
       ))}
     </GlassButtonGroup>
   )
@@ -166,7 +169,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
                   <Fill s={shown.fillS} />
                 </div>
               )}
-              <PackBar own={own} using={null} isNumbered={!isTouch} pictureOf={pictureOf} onTake={() => {}} className="w-full" />
+              <PackBar own={own} using={shown.using} isNumbered={!isTouch} pictureOf={pictureOf} onTake={() => {}} className="w-full" />
             </div>
           )}
         </div>
