@@ -56,7 +56,7 @@ export type InGame = { quit: () => void; away: boolean }
  * shares first, then the settings and actions the game hands it.
  *
  * In the top bar, the same in every game: the way back (the bar's own with nothing in progress, `inGame`
- * null; else a menu to quit the game, or to step away from it); at the end the room's code to share (`room`, while others may still join),
+ * null; else a menu to quit the game, or to step away from it; for a screen with `isBackInMenu`, nav.ts, none: 退出游戏 is in the settings menu); at the end the room's code to share (`room`, while others may still join),
  * then the settings menu: the player's settings every game shares (`music` for a game that has music),
  * then the game's own items (`menu`), then 遇到问题, a report of a problem met in the game (ReportProblem.tsx), sent
  * with what the page knows then and what the game adds (`report`), and last the account. `onCover` hears a menu open over the game, and close.
@@ -104,6 +104,7 @@ export default function GameBase({
 } & Places) {
   const [settings] = useSettings()
   const sideways = useLandscapePhone()
+  const { isBackInMenu, parent = '/' } = SCREENS[screenOf(location.pathname) ?? '/'] ?? {}
   const form = (f?: Forms) => (f ? (sideways ? f.sideways : f.upright) : null)
   // The 3D camera leans with the phone, in every game.
   useTilt(TILT_ENABLED && settings.tilt)
@@ -145,7 +146,7 @@ export default function GameBase({
         ) : (
           <Foot left={form(bottomLeft)} middle={form(bottom)} right={form(bottomRight)} lift={footLift} align={footAlign} />
         ))}
-      {inGame && (
+      {inGame && !isBackInMenu && (
         <BarBack>
           <LeaveMenu inGame={inGame} onCover={onCover} />
         </BarBack>
@@ -156,6 +157,7 @@ export default function GameBase({
         <SettingsMenu
           music={music}
           onCover={onCover}
+          onQuit={isBackInMenu ? (inGame?.quit ?? (() => go(parent))) : undefined}
           report={report}
           game={() => ({ ...screenFacts(screenOf(location.pathname) ?? location.pathname), room: room?.code ?? null, isInGame: !!inGame, url: location.pathname + location.search, sinceLoadS: Math.round(performance.now() / 1000) })}
         >
@@ -300,12 +302,15 @@ function LeaveMenu({ inGame, onCover }: { inGame: InGame; onCover?: (open: boole
 function SettingsMenu({
   music,
   onCover,
+  onQuit,
   report,
   game,
   children,
 }: {
   music: boolean
   onCover?: (open: boolean) => void
+  /** The way out of a game whose bar has none. */
+  onQuit?: () => void
   report?: ReportPlace
   game: () => Record<string, unknown>
   children?: ReactNode
@@ -341,6 +346,14 @@ function SettingsMenu({
             <>
               <GlassMenuSeparator />
               {children}
+            </>
+          )}
+          {onQuit && (
+            <>
+              <GlassMenuSeparator />
+              <GlassMenuItem value="quit" destructive onSelect={onQuit}>
+                退出游戏
+              </GlassMenuItem>
             </>
           )}
           {user && (

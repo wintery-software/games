@@ -9,14 +9,15 @@ import { GAMES as FLASH_GAMES, hrefOf, parentOf, SERIES as FLASH_SERIES, seriesH
  * The screens, by path: each one's page title; its name in the top bar (Bar.tsx), if it shows one;
  * the screen its back button goes up to; whether it is a game (no menu glow), and one played signed out too
  * (`canPlaySignedOut`: the Flash games, which keep nothing on the site's side: their sign-in may be skipped); whether it is a menu deeper than the
- * rooms (`isMenu`: a Flash series', with the settings as a room has them); and the page's colour.
+ * rooms (`isMenu`: a Flash series', with the settings as a room has them); whether it has no back button, its
+ * settings menu quitting it instead (`isBackInMenu`); and the page's colour.
  *
  * The colour is the page's own and the browser's round it: on an iPhone, an app on the home screen
  * draws nothing under the status bar, which takes the page's colour (WebKit bug 317153). So it is the
  * colour the screen's picture has at its top edge, and the two meet without a line: a menu's own top
  * (ConsoleMenu.tsx), the top of a game's scene as it is drawn.
  */
-export const SCREENS: Record<string, { title: string; name?: string; parent?: string; game?: boolean; canPlaySignedOut?: boolean; isMenu?: boolean; color: string }> = {
+export const SCREENS: Record<string, { title: string; name?: string; parent?: string; game?: boolean; canPlaySignedOut?: boolean; isMenu?: boolean; isBackInMenu?: boolean; color: string }> = {
   '/': { title: 'Games', color: '#040303' },
   '/billiards/': { title: '台球 · Games', name: '台球', parent: '/', color: '#040303' },
   '/cards/': { title: '棋牌 · Games', name: '棋牌', parent: '/', color: '#040303' },
@@ -36,7 +37,7 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   // On the dev server only (CardRoomMenu.tsx).
   '/cards/gandengyan/manager/': { title: '卡牌管理器 · Games', name: '卡牌管理器', parent: '/cards/', color: '#040303' },
   // The world everyone shares (weat/). (Its bar holds the player's state in the middle instead.)
-  '/weat/': { title: 'Weat · Games', parent: '/', game: true, color: '#0f1720' },
+  '/weat/': { title: 'Weat · Games', parent: '/', game: true, isBackInMenu: true, color: '#0f1720' },
   // The Flash games (flash/games.json), and the series' menus they are in.
   ...Object.fromEntries(FLASH_SERIES.map((s) => [seriesHrefOf(s), { title: `${s.name} · Games`, name: s.name, parent: '/flash/', isMenu: true, color: '#040303' }])),
   ...Object.fromEntries(FLASH_GAMES.map((g) => [hrefOf(g), { title: `${g.name} · Games`, name: g.name, parent: parentOf(g), game: true, canPlaySignedOut: true, color: '#000000' }])),
