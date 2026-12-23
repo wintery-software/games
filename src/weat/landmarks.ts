@@ -1,5 +1,5 @@
-// What the player's map names: every building there is a room in, by the name it goes by (rooms/all.ts), and what else one
-// looks for in the town.
+// What the player's map names: the buildings there is something to do in, those of a name anyone knows (rooms/all.ts), and
+// what else one looks for in the town. A small business no one has heard of is not on it, though there is a room in it.
 
 import { FACES } from './doors'
 import { middleOfArea } from './places'
@@ -26,6 +26,8 @@ const KINDS: Record<string, [LandmarkKind, number]> = {
   bank: ['bank', 3],
   clinic: ['clinic', 3],
 }
+/** Of these there is always a mark: one lives there, buys, is treated or finds the best there is. */
+const USED: ReadonlySet<string | null> = new Set(['home', 'station', 'guns', 'aid', 'police'])
 /** The flats' own way in, where it is not simply the door nearest to their middle: the leasing office's, on the street. */
 const WAYS_IN: Record<string, { x: number; z: number }> = { orlo: { x: 542.4, z: 503 } }
 
@@ -45,7 +47,7 @@ const landmark = (id: string, kind: LandmarkKind, rank: number, x: number, z: nu
 
 /** The first ones are shown first, where there is no room for all. */
 export const LANDMARKS: readonly Landmark[] = [
-  ...PLACES.map(landmarkOf),
+  ...PLACES.flatMap((p) => (p.isKnown || USED.has(p.room) ? [landmarkOf(p)] : [])),
   // (Its house, and the platform before that.)
   landmark('station', 'station', 1, 549, 857, 'Santa Clara Caltrain Station', { x: 542.5, z: 848.5 }),
   // (The way on foot under the railway, at both its ends: scripts/weat_under.py.)
