@@ -33,7 +33,7 @@ function Searching({ s, onDone }: { s: number; onDone: () => void }) {
   return (
     <div role="progressbar" aria-label="搜索" className={cn(GROUND, 'absolute grid size-12 -translate-1/2 place-items-center rounded-full')}>
       <HugeiconsIcon icon={Search01Icon} className="size-5" />
-      <UseRing using={{ s, from }} className="!size-12 [&>:first-child]:stroke-foreground/15 [&>:last-child]:stroke-sky-300" />
+      <UseRing using={{ s, from }} className="!size-12 [&>:first-child]:stroke-foreground/15 [&>:last-child]:stroke-highlight" />
     </div>
   )
 }

@@ -110,11 +110,11 @@ function Plate({ name, mate, isHere, onOpen }: { name: string; mate?: Mate; isHe
       <span className={cn(CONTROL, GROUND, 'flex h-9.5 w-32 flex-col justify-center gap-1 px-2')}>
         <span className="flex items-center justify-between gap-2 text-[13px] leading-4 font-medium">
           <span className="min-w-0 truncate">{name}</span>
-          {isHere ? mate && <span className={cn(SMALL, share < LOW && 'text-red-400')}>{mate.health}</span> : <span className={NOTE}>离线</span>}
+          {isHere ? mate && <span className={cn(SMALL, share < LOW && 'text-destructive')}>{mate.health}</span> : <span className={NOTE}>离线</span>}
         </span>
         {isHere && (
           <span className={cn(BAR, 'block h-1.5')}>
-            <span className="block h-full bg-red-500 transition-[width] duration-150 ease-out" style={{ width: `${share * 100}%` }} />
+            <span className="block h-full bg-danger transition-[width] duration-150 ease-out" style={{ width: `${share * 100}%` }} />
           </span>
         )}
       </span>

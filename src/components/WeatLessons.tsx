@@ -171,14 +171,14 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
           )}
         </div>
         {pointers.map((p, i) => (
-          <div key={i} ref={p} className="group absolute top-0 left-0 text-white opacity-0 drop-shadow-md">
+          <div key={i} ref={p} className="group absolute top-0 left-0 text-foreground opacity-0 drop-shadow-md">
             {dragged && !i && <img src={pictureOf(dragged.kind)} alt="" className="absolute size-9 max-w-none -translate-1/2 [image-rendering:pixelated]" />}
-            <span className="absolute hidden size-9 -translate-1/2 rounded-full border-2 border-white bg-white/40 group-data-two:block" />
+            <span className="absolute hidden size-9 -translate-1/2 rounded-full border-2 border-foreground bg-foreground/40 group-data-two:block" />
             {!i && (
               <HugeiconsIcon
                 icon={isTouch ? Touch05Icon : Cursor01Icon}
                 size={isTouch ? 38 : 26}
-                className={cn('absolute transition-transform duration-100 group-data-down:scale-85 group-data-two:hidden', isTouch ? '-top-0.5 -left-3.5 origin-top' : '-top-1 -left-1 origin-top-left [&_path]:fill-white [&_path]:stroke-slate-950')}
+                className={cn('absolute transition-transform duration-100 group-data-down:scale-85 group-data-two:hidden', isTouch ? '-top-0.5 -left-3.5 origin-top' : '-top-1 -left-1 origin-top-left [&_path]:fill-foreground [&_path]:stroke-shade')}
               />
             )}
           </div>
@@ -193,9 +193,9 @@ const Panel = ({ children }: { children: ReactNode }) => <div className={cn(GROU
 
 function Stick({ at }: { at: LessonShown['stick'] }) {
   return (
-    <span className="relative size-20 rounded-full bg-slate-950/40">
-      <span className={cn('absolute top-1/2 left-1/2 size-9 -translate-1/2 rounded-full bg-secondary transition-[translate] duration-150', at && 'bg-sky-200 dark:bg-sky-300')} style={at ? { translate: `calc(-50% + ${at[0] * STICK_PX}px) calc(-50% - ${at[1] * STICK_PX}px)` } : undefined} />
-      {at && <HugeiconsIcon icon={Touch05Icon} size={38} className="absolute top-1/2 left-1/2 text-white drop-shadow-md transition-[translate] duration-150" style={{ translate: `calc(-14px + ${at[0] * STICK_PX}px) ${-at[1] * STICK_PX}px` }} />}
+    <span className="relative size-20 rounded-full bg-shade/40">
+      <span className={cn('absolute top-1/2 left-1/2 size-9 -translate-1/2 rounded-full bg-secondary transition-[translate] duration-150', at && 'bg-chosen')} style={at ? { translate: `calc(-50% + ${at[0] * STICK_PX}px) calc(-50% - ${at[1] * STICK_PX}px)` } : undefined} />
+      {at && <HugeiconsIcon icon={Touch05Icon} size={38} className="absolute top-1/2 left-1/2 text-foreground drop-shadow-md transition-[translate] duration-150" style={{ translate: `calc(-14px + ${at[0] * STICK_PX}px) ${-at[1] * STICK_PX}px` }} />}
     </span>
   )
 }
@@ -251,7 +251,7 @@ function ChatNow({ channel, text, said }: NonNullable<LessonShown['chat']>) {
 function Fill({ s }: { s: number }) {
   const bar = useRef<HTMLDivElement>(null)
   useEffect(() => void bar.current?.animate([{ width: '0%' }, { width: '100%' }], { duration: s * 1000, fill: 'forwards' }), [s])
-  return <div ref={bar} className="h-full w-0 bg-sky-300" />
+  return <div ref={bar} className="h-full w-0 bg-highlight" />
 }
 
 /** The small map in its corner, turned as the lesson's camera is; `isOpen`, all of the picture. */

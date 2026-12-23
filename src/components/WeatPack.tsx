@@ -33,17 +33,17 @@ type Drag = { from: Place | null; under: Place | null }
 const dragOver = (place: Place, drag?: Drag) => (!drag || drag.from === null ? null : drag.under === place ? 'here' : 'elsewhere')
 /** A count lies over its thing's picture: edged, to be read on any. */
 const COUNT = '[paint-order:stroke_fill] [-webkit-text-stroke:3px_var(--secondary)]'
-const COUNT_CHOSEN = '[-webkit-text-stroke-color:var(--color-sky-200)] dark:[-webkit-text-stroke-color:var(--color-sky-300)]'
+const COUNT_CHOSEN = '[-webkit-text-stroke-color:var(--chosen)]'
 /** What is dark is seen on a dark place by the light edge round its picture. */
-const EDGE = 'drop-shadow-[0_0_1px_rgb(255_255_255/0.7),0_0_1px_rgb(255_255_255/0.5)]'
+const EDGE = 'drop-shadow-[0_0_1px_color-mix(in_oklab,var(--foreground)_70%,transparent),0_0_1px_color-mix(in_oklab,var(--foreground)_50%,transparent)]'
 /** Under so much of what it lasts a weapon's bar, or a food's, is red; a food's under so much, amber. */
 const WORN = 0.25
 const STALE = 0.5
 /** A food with more than this of its time left has no bar yet. */
 const FRESH = 0.99
 /** The time a food has left, while the fridge makes it longer. */
-const COLD_TEXT = 'text-sky-700 dark:text-sky-300'
-const COLD_BAR = 'bg-sky-400'
+const COLD_TEXT = 'text-highlight'
+const COLD_BAR = 'bg-cold'
 /** The time food has left is read again so often. */
 const LOOK_AGAIN_MS = 30_000
 const MINUTE_MS = 60_000
@@ -67,8 +67,8 @@ export function UseRing({ using: { s, from }, className }: { using: Pick<Using, 
   const circle = { cx: 20, cy: 20, r: RING.r, strokeWidth: RING.width, fill: 'none', pathLength: 1 }
   return (
     <svg viewBox={RING.viewBox} aria-hidden className={cn('pointer-events-none absolute top-1/2 left-1/2 !size-10 max-w-full -translate-1/2 -rotate-90', className)}>
-      <circle {...circle} className="stroke-slate-950/25" />
-      <circle ref={arc} {...circle} className="stroke-sky-500 [stroke-dasharray:1]" />
+      <circle {...circle} className="stroke-shade/25" />
+      <circle ref={arc} {...circle} className="stroke-using [stroke-dasharray:1]" />
     </svg>
   )
 }
@@ -90,13 +90,13 @@ function barOf(stack: Stack, now: number, isInFridge: boolean): { share: number;
   const gear = gearIn(stack)
   if (gear.is === 'weapon' || gear.is === 'gun') {
     const share = stack.left === undefined ? 1 : stack.left / gear.hits
-    return share < 1 ? { share, colour: share < WORN ? 'bg-red-500' : 'bg-emerald-500' } : null
+    return share < 1 ? { share, colour: share < WORN ? 'bg-danger' : 'bg-unworn' } : null
   }
   const fresh = freshness(stack, now, isInFridge)
   if (!fresh) return null
   const { share, isCold } = fresh
   if (isCold) return { share, colour: COLD_BAR }
-  return share < FRESH ? { share, colour: share < WORN ? 'bg-red-500' : share < STALE ? 'bg-amber-400' : 'bg-emerald-500' } : null
+  return share < FRESH ? { share, colour: share < WORN ? 'bg-danger' : share < STALE ? 'bg-warning' : 'bg-unworn' } : null
 }
 
 /** One place of the pack: its thing, how many, how worn or how fresh, and how far through using it one is. `drag`: what is dragged from it, or over it. All else of it is in its tip. */
@@ -114,8 +114,8 @@ export function Slot({ stack, i, place = i, isOn, drag, isInFridge = false, isNu
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn(SMALL, 'absolute right-1 bottom-1', (bar || stack.loaded !== undefined) && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
         {using?.slot === i && <UseRing using={using} />}
         {bar && (
-          <span className={cn(BAR, 'absolute inset-x-1.5 bottom-1 h-[3px]', isOn && 'bg-slate-950/40')}>
-            <span className={cn('block h-full', bar.colour, isOn && bar.colour === COLD_BAR && 'bg-sky-700')} style={{ width: `${bar.share * 100}%` }} />
+          <span className={cn(BAR, 'absolute inset-x-1.5 bottom-1 h-[3px]', isOn && 'bg-shade/40')}>
+            <span className={cn('block h-full', bar.colour, isOn && bar.colour === COLD_BAR && 'bg-cold-chosen')} style={{ width: `${bar.share * 100}%` }} />
           </span>
         )}
       </GlassButtonGroupItem>
@@ -479,7 +479,7 @@ export function Load({ own }: { own: Sheet }) {
   const over = overload(own)
   return (
     <>
-      <span className={!over ? '' : over < 0.5 ? 'text-amber-600 dark:text-amber-400' : over < 1 ? 'text-destructive' : 'font-bold text-destructive'}>{loadOf(own).toFixed(1)}</span> / {loadMost(own).value} kg
+      <span className={!over ? '' : over < 0.5 ? 'text-warning' : over < 1 ? 'text-destructive' : 'font-bold text-destructive'}>{loadOf(own).toFixed(1)}</span> / {loadMost(own).value} kg
     </>
   )
 }

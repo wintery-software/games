@@ -1,6 +1,7 @@
 import { ApartmentIcon, BankIcon, BlockedIcon, Briefcase01Icon, FirstAidKitIcon, FuelStationIcon, GunIcon, Home09Icon, PoliceBadgeIcon, Restaurant01Icon, StethoscopeIcon, Store01Icon, Train01Icon, WalkingIcon, WarehouseIcon, Wrench01Icon } from '@hugeicons/core-free-icons'
 import type { IconSvgElement } from '@hugeicons/react'
 
+import { colourOf } from '@/components/colours'
 import type { LandmarkKind } from '@/weat/landmarks'
 
 // The kit's icons as a canvas draws them, for Weat's map: each as one path, on a square of 24, to be drawn as a line.
@@ -28,20 +29,8 @@ const ICONS: Record<LandmarkKind, IconSvgElement> = {
   shut: BlockedIcon,
 }
 /** Each trade's own colour, white on it to be read; what is no business, or shut, has none. */
-const COLORS: Partial<Record<LandmarkKind, string>> = {
-  fuel: '#a16207',
-  guns: '#7f1d1d',
-  aid: '#dc2626',
-  police: '#1d4ed8',
-  food: '#ea580c',
-  garage: '#64748b',
-  warehouse: '#78553a',
-  office: '#6d28d9',
-  bank: '#4d7c0f',
-  clinic: '#db2777',
-  store: '#0e7490',
-}
-export const colorOf = (kind: LandmarkKind) => COLORS[kind]
+const COLOURED: readonly LandmarkKind[] = ['fuel', 'guns', 'aid', 'police', 'food', 'garage', 'warehouse', 'office', 'bank', 'clinic', 'store']
+export const colorOf = (kind: LandmarkKind) => (COLOURED.includes(kind) ? colourOf(`map-${kind}`) : undefined)
 const paths = new Map<LandmarkKind, Path2D>()
 /** (Made as it is first drawn: a server has none.) */
 export function pathOf(kind: LandmarkKind) {

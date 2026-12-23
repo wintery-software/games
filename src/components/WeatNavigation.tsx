@@ -55,7 +55,7 @@ export function Navigator({ play, leads, className }: { play: Play; leads: Leadi
     const isPlanning = leads.is === 'planning'
     return (
       <div role="status" className={cn(plate, NAME)}>
-        <HugeiconsIcon icon={isPlanning ? Loading03Icon : leads.is === 'walk' ? WalkingIcon : Location01Icon} className={cn('size-7 shrink-0 text-sky-300', isPlanning && 'animate-spin')} />
+        <HugeiconsIcon icon={isPlanning ? Loading03Icon : leads.is === 'walk' ? WalkingIcon : Location01Icon} className={cn('size-7 shrink-0 text-highlight', isPlanning && 'animate-spin')} />
         {isPlanning ? '正在规划路线' : leads.is === 'none' ? '无可用路线' : leads.is === 'walk' ? '请步行前往目的地' : '已到达目的地'}
       </div>
     )
@@ -63,7 +63,7 @@ export function Navigator({ play, leads, className }: { play: Play; leads: Leadi
   const { turn, name, then } = leads
   return (
     <div role="status" aria-label="导航" className={plate}>
-      <Sign turn={turn} className="size-9 text-sky-300" />
+      <Sign turn={turn} className="size-9 text-highlight" />
       <div className="flex min-w-0 flex-col">
         <span ref={far} className={FIGURE} />
         <span className={cn(NAME, WHOLE, 'leading-5')}>{name ?? NAMES[turn]}</span>

@@ -42,6 +42,7 @@ import { Details, FreePoints, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
 import { HandBar, PackBar, PackDialog, type PictureOf } from '@/components/WeatPack'
+import { QUALITY_TEXT } from '@/components/weatQuality'
 import { keepNoFocus, placeLook, PLACES } from '@/components/weatPlace'
 import { MateDialog, PlayerDialog } from '@/components/WeatPlayer'
 import { Online, TeamPlates } from '@/components/WeatTeam'
@@ -57,7 +58,6 @@ import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way }
 import { RULES } from '@/weat/day'
 import { gunAt, namePartsOf } from '@/weat/gear'
 import { healthMost } from '@/weat/stats'
-import { QUALITY_COLORS } from '@/weat/quality'
 import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
@@ -88,7 +88,7 @@ const DRIVING_PAD: PadLayout = { ...PAD, buttons: ['brake', 'getOut'] }
 const ZONE_UPRIGHT = { w: 0.42, h: 0.28 }
 const ZONE_SIDEWAYS = { w: 0.32, h: 0.62 }
 /** The stick lies over the world: seen through. */
-const SEEN_THROUGH = '[&_[data-slot=card]]:bg-slate-950/40'
+const SEEN_THROUGH = '[&_[data-slot=card]]:bg-shade/40'
 /** How long the red of a blow takes to go, the heart to beat at it, and the picture to come out of the dark after a fall (ms). */
 const HURT_MS = 700
 const BEAT_MS = 380
@@ -102,7 +102,7 @@ const LOW_HEALTH = 30
 const NAME_MS = 1600
 /** How long the loading screen waits for a new player to say whether the page may know where they are (ms). */
 const ASK_MOST_MS = 20_000
-const EDGES = 'bg-[radial-gradient(ellipse_at_center,transparent_52%,rgb(185_28_28/0.75)_100%)]'
+const EDGES = 'bg-[radial-gradient(ellipse_at_center,transparent_52%,color-mix(in_oklab,var(--struck)_75%,transparent)_100%)]'
 const ROUND = 'w-12 !px-0'
 const WAY: Record<Way, [number, number]> = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] }
 /** How much nearer or farther a turn of the wheel is, to a pixel of it; a line of it (px), as some browsers count; and the most one turn counts for (px). */
@@ -549,19 +549,19 @@ function Game() {
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isColumn && 'w-26')}>
         {!isColumn && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : `bottom-full mb-2 ${OVER_BAR}`)}>
-          {handWord && <span style={{ color: QUALITY_COLORS[inHand?.q ?? 0] ?? undefined }}>{handWord}</span>}
+          {handWord && <span className={QUALITY_TEXT[inHand?.q ?? 0]}>{handWord}</span>}
           {handName}
         </span>
         <div ref={filling} role="status" aria-label="装填" className={cn(MARK, GROUND, 'pointer-events-none absolute h-1.5 w-24 overflow-hidden opacity-0', isColumn ? 'top-1/2 right-full mt-5 mr-2' : `bottom-full mb-9 ${OVER_BAR}`)}>
-          <div className="h-full w-0 bg-sky-300" />
+          <div className="h-full w-0 bg-highlight" />
         </div>
         <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
-          <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / healthMost(shown.own).value} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" value={`${shown.own.health} / ${healthMost(shown.own).value}`} facts={healthFacts(shown.own.effects)} />}>
-            <div className={cn(FILL, 'bg-red-100 transition-[width] delay-300 duration-500 ease-out')} />
-            <div className={cn(FILL, 'bg-red-500 transition-[width] duration-150 ease-out')} />
+          <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-destructive" share={shown.own.health / healthMost(shown.own).value} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" value={`${shown.own.health} / ${healthMost(shown.own).value}`} facts={healthFacts(shown.own.effects)} />}>
+            <div className={cn(FILL, 'bg-health-lost transition-[width] delay-300 duration-500 ease-out')} />
+            <div className={cn(FILL, 'bg-danger transition-[width] duration-150 ease-out')} />
           </Meter>
-          <Meter label="体力" icon={FlashIcon} barRef={stamina} className="text-amber-300" tipSide={isColumn ? 'left' : 'top'} details={<StaminaDetails now={staminaNow} />}>
-            <div className={cn(FILL, 'bg-amber-400 group-data-tired:bg-amber-400/45')} />
+          <Meter label="体力" icon={FlashIcon} barRef={stamina} className="text-stamina-icon" tipSide={isColumn ? 'left' : 'top'} details={<StaminaDetails now={staminaNow} />}>
+            <div className={cn(FILL, 'bg-stamina group-data-tired:bg-stamina/45')} />
             <div className={WORN} />
           </Meter>
           {coins()}
@@ -569,10 +569,10 @@ function Game() {
         {shown.drives && (
           <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
             <Meter label="车况" share={shown.drives.health} tipSide={isColumn ? 'left' : 'top'} details={<Details name="车况" facts={[['当前', percentOf(shown.drives.health)]]} />}>
-              <div className={cn(FILL, 'bg-slate-300 transition-[width] duration-150 ease-out')} />
+              <div className={cn(FILL, 'bg-vehicle transition-[width] duration-150 ease-out')} />
             </Meter>
             <Meter label="油量" share={shown.drives.fuel} tipSide={isColumn ? 'left' : 'top'} details={<Details name="油量" facts={[['当前', percentOf(shown.drives.fuel)]]} />}>
-              <div className={cn(FILL, 'bg-sky-400 transition-[width] duration-500 ease-out')} />
+              <div className={cn(FILL, 'bg-fuel transition-[width] duration-500 ease-out')} />
             </Meter>
           </div>
         )}
@@ -650,7 +650,7 @@ function Game() {
     >
       <div
         ref={box}
-        className="fixed inset-0 touch-none overflow-hidden bg-[#0f1720] select-none"
+        className="fixed inset-0 touch-none overflow-hidden bg-world select-none"
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
           // (The others move the camera as they are dragged: play.ts.)
@@ -672,14 +672,14 @@ function Game() {
         <div ref={red} className={cn('pointer-events-none absolute inset-0 opacity-0', EDGES)} />
         <div ref={words} data-keyed={pad.isShown ? undefined : ''} inert={isAway} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
         {/* Asleep: slowly darker, never all black. */}
-        <div className={cn('pointer-events-none absolute inset-0 bg-slate-950 transition-opacity ease-in-out', shown.isAsleep ? 'opacity-80 duration-[4000ms]' : 'opacity-0 duration-700')} />
+        <div className={cn('pointer-events-none absolute inset-0 bg-shade transition-opacity ease-in-out', shown.isAsleep ? 'opacity-80 duration-[4000ms]' : 'opacity-0 duration-700')} />
         {/* (Under the lift, whose foot is no lower than this on any screen.) */}
         {ride && (
           <div className={cn('dark pointer-events-none absolute inset-x-4 top-[86%] transition-opacity duration-300', ride === 'out' && 'opacity-0')}>
             <WeatTip isOne />
           </div>
         )}
-        <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
+        <div ref={dark} className="pointer-events-none absolute inset-0 bg-shade opacity-0" />
       </div>
       {play && shown.isReady && <Guide play={play} isHidden={isAway} />}
       {/* What of the page is clear, for a room to lie in: beside the small map, or, upright, under it. */}
@@ -841,7 +841,7 @@ const OVER_BAR = 'left-1/2 -translate-x-1/2 max-sm:right-[176px] max-sm:left-aut
 const FILL = 'absolute inset-y-0 left-0 w-(--left)'
 /** The end of the bar that is not to be had until one has rested: striped, a line where it begins; it draws back as one sleeps or sits. */
 const WORN =
-  'absolute inset-y-0 right-0 w-(--worn,0%) bg-neutral-800 bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--color-amber-400)_3px_4.5px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
+  'absolute inset-y-0 right-0 w-(--worn,0%) bg-secondary bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--stamina)_3px_4.5px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
 
 /** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill; `icon`: what tells which it is, else its name does. One that changes with every picture is written to by `barRef`. `details`: its tip. */
 function Meter({ label, icon, iconRef, barRef, className, share = 1, details, tipSide, children }: { label: string; icon?: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className?: string; share?: number; details: ReactNode; tipSide: 'top' | 'left'; children: ReactNode }) {
@@ -892,7 +892,7 @@ function Hotbar({ slots, at, own, pictureOf, isNumbered, onTake, className, end 
           <GlassButtonGroupItem key={i} aria-label={itemName(item)} aria-pressed={i === at} aria-keyshortcuts={`${i + 1}`} className={cn('relative w-full min-w-0', placeLook(i === at))} onMouseDown={keepNoFocus} onClick={() => onTake(i)}>
             <Picture src={pictureOf(item)} className={cn('size-9 max-w-full object-contain', left === 0 && 'grayscale')} />
             {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
-            {left !== null && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', COUNT, i === at ? '[-webkit-text-stroke-color:var(--color-sky-200)] dark:[-webkit-text-stroke-color:var(--color-sky-300)]' : left === 0 && 'text-red-400')}>{left}</span>}
+            {left !== null && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', COUNT, i === at ? '[-webkit-text-stroke-color:var(--chosen)]' : left === 0 && 'text-destructive')}>{left}</span>}
           </GlassButtonGroupItem>
         )
       })}

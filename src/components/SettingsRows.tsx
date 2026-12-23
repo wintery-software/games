@@ -100,7 +100,7 @@ export function AccountSettings() {
           </GlassButton>
         </span>
       </SettingsRow>
-      <GlassButton className="mt-3 text-red-600 dark:text-red-400" onClick={() => void signOut()}>
+      <GlassButton className="mt-3 text-destructive" onClick={() => void signOut()}>
         退出登录
       </GlassButton>
       {/* (In the dialog it is opened from, or a press on it would be one outside of that one, and close it.) */}
