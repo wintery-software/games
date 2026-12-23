@@ -48,6 +48,7 @@ import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
 import { raised, readS, type Told } from './rows'
 import { unpackScar, withPits, type Scar } from './scar'
+import { wayDowntown } from './downtown'
 import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
 import { shadowsOf, Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
@@ -55,7 +56,7 @@ import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
 import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
-import { effort, pace, rest, swinging } from './stats'
+import { effort, pace, rest, stepEffort, swinging } from './stats'
 import { Through } from './through'
 import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
@@ -68,6 +69,8 @@ import { Link } from '@/shared/online'
 import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
+/** A room, who in it is the player, and its zombies, for its map. */
+export type RoomNow = { plan: RoomPlan; slot: number; me: { x: number; z: number; facing: number }; zombies: { x: number; z: number }[] }
 /** What the controls show. */
 export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
 /** One in the list of who is in the world. */
@@ -333,6 +336,8 @@ const SMOOTH_MOST_N = 40
 /** However little has come, no one waits longer than this once the world has answered (ms). */
 const LOAD_MOST_MS = 25_000
 const LAND_AGAIN_MS = 3000
+/** Nor for the server to put them where they come in (ms). */
+const PUT_MOST_MS = 3000
 
 type Speed = { vx: number; vy: number; vz: number }
 const STILL: Speed = { vx: 0, vy: 0, vz: 0 }
@@ -676,6 +681,8 @@ export class Play {
     else this.trouble = text
   }
   private queue: FromWorld[] | null = null
+  /** (ms.) */
+  private heldUntil = 0
   private async heard(m: FromWorld) {
     if (m.t === 'pong') {
       if (m.at === this.pingAt) this.pingAt = null
@@ -801,6 +808,7 @@ export class Play {
     this.turn(dt, now)
     this.smooth = { n: dt * 1000 < SMOOTH_MS ? this.smooth.n + 1 : 0, all: this.smooth.all + 1 }
     if (this.smooth.n < SMOOTH_N && this.smooth.all < SMOOTH_MOST_N) return
+    if (now < this.heldUntil) return
     this.isIn = true
     this.stage.isCovered = false
     this.link.send({ t: 'here' })
@@ -920,6 +928,7 @@ export class Play {
       if (this.wheel) Object.assign(this.wheel, { x: m.x, y: m.y, z: m.z, facing: m.facing, tilt: m.tilt, v: 0, floors: undefined })
     } else if (m.t === 'back') {
       this.passing = null
+      this.heldUntil = 0
       // (Out of a car, they stand beside it.)
       this.leaveWheel()
       if (this.me) {
@@ -2254,8 +2263,23 @@ export class Play {
   /** Into the world by a road near a place on the earth; whether that is on the map. */
   arrive(spot: LatLon) {
     const road = this.land && wayIn(this.land.roads, toWorld(spot))
+    return this.comeInBy(road)
+  }
+  /** Whether the world has downtown (downtown.ts); and into it there, by any of its roads. */
+  get hasDowntown() {
+    return !!this.land && wayDowntown(this.land.roads) !== null
+  }
+  arriveDowntown() {
+    return this.comeInBy(this.land && wayDowntown(this.land.roads))
+  }
+  private comeInBy(road: number | null) {
+    this.hold(road === null ? 0 : PUT_MOST_MS)
     if (road !== null) this.link.send({ t: 'arrive', road })
     return road !== null
+  }
+  /** The loading screen stays for so long at most: where they come in is not known yet. */
+  hold(ms: number) {
+    this.heldUntil = performance.now() + ms
   }
   open(id: string) {
     this.link.send({ t: 'open', id })
@@ -2836,7 +2860,7 @@ export class Play {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * pace(this.own).value * (this.isBeset(me) ? HELD_K : 1) * (this.usedBy(me.id) ? USING_PACE : 1)
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed * pace(this.own, this.stamina.left).value * (this.isBeset(me) ? HELD_K : 1) * (this.usedBy(me.id) ? USING_PACE : 1)
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
@@ -3098,6 +3122,14 @@ export class Play {
     const at = this.room?.out ?? this.me
     return this.me && { x: at!.x, z: at!.z, facing: this.me.facing, turn: this.stage.turning.at }
   }
+  /** The room the player is in, as it is now; null: they are out on the land. */
+  roomNow(): RoomNow | null {
+    const { room, me } = this
+    // (On the way in or out they are not in it, or not any more.)
+    if (!room || !me || me.x < ROOMS_X || slotAt(me.x, me.z) !== room.slot) return null
+    const zombies = [...this.zombies.values()].filter((z) => z.x >= ROOMS_X && slotAt(z.x, z.z) === room.slot).map(({ x, z }) => ({ x, z }))
+    return { plan: room.plan, slot: room.slot, me: { x: me.x, z: me.z, facing: me.facing }, zombies }
+  }
   /** Where the player last fell; null: they have not, or have been back there since. */
   get fellAt() {
     return this.own.fellAt
@@ -3312,7 +3344,7 @@ export class Play {
     if (this.resting?.how === 'sleep') return sleepOn(this.stamina, this.resting.s, dt), this.hears.stamina(this.stamina)
     if (this.resting) sitOn(this.stamina, dt)
     if (this.being.isTireless) return
-    spend(this.stamina, gait, dt, rest(this.own, this.restsHere).value, effort(this.own).value)
+    spend(this.stamina, gait, dt, rest(this.own, this.restsHere).value, stepEffort(this.own).value)
     if (this.stamina.left !== was) this.hears.stamina(this.stamina)
   }
 

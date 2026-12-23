@@ -17,6 +17,7 @@ import { canReach } from '@/weat/reach'
 import { Sandbox } from '@/weat/sandbox'
 import { EXAMPLES, type View } from '@/weat/script'
 import { CUTS, pickupIn, WAYS } from '@/weat/sound'
+import { PLAN, wayDowntown } from '@/weat/downtown'
 import { wayIn } from '@/weat/spot'
 import { canRun, rested, spend, STAMINA_MAX } from '@/weat/stamina'
 import { dayAt, isNight, minutesAt, moonlightAt, sunAt, sunlightAt, timeAt, wayToSun } from '@/weat/sun'
@@ -431,6 +432,12 @@ describe('what players do', () => {
     expect(p).toMatchObject({ isDown: false, health: HEALTH_MAX, life: { dug: 0, felled: 0 } })
   })
 
+  test('who will not tell where they are comes in downtown, by any of its roads, once the world has it', () => {
+    expect(wayDowntown([[10, 10], [4607, 0], [5632, 0], [5000, 768]])).toBe(null)
+    const roads = [[10, 10], [4608, -256], [5000, 768], [5631, 767]] as const
+    expect([0, 0.49, 0.5, 0.99].map((v) => wayDowntown(roads, () => v))).toEqual([1, 1, 3, 3])
+    for (const [x, y] of [...PLAN.places, ...PLAN.names.map(([, x, y]) => [x, y])]) expect(Math.min(x, y, 1 - x, 1 - y)).toBeGreaterThan(0)
+  })
   test('one comes in by a road near where they are on the earth', () => {
     const w = make()
     const p = put(w, 'a', 47.5, 52.5)

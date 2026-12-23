@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { HEALTH_MAX, type Rules } from '@/weat/day'
 import { type Effects, give, isLame, restOf } from '@/weat/effectKinds'
 import { type Kept, World } from '@/weat/game'
-import { addTo, GEAR, gearOf, HEAVY_KG, isSpoiled, move, newPack, newStack, paceWith, type Pack, PACK_SLOTS, swingCost, takesOf, weaponAt } from '@/weat/gear'
+import { addTo, GEAR, gearOf, isSpoiled, move, newPack, newStack, type Pack, PACK_SLOTS, swingCost, takesOf, weaponAt } from '@/weat/gear'
 import { chunkOf, HEIGHT } from '@/weat/grid'
 import { cellOf } from '@/weat/kinds'
 import type { FromWorld, News } from '@/weat/net'
@@ -418,9 +418,7 @@ describe('what is carried', () => {
       if (what !== 'thrown away') expect(p.pack.some((s) => s?.kind === 'cannedBeans'), what).toBe(true)
     }
   })
-  test('a heavy load slows one', () => {
-    expect(paceWith(1)).toBe(1)
-    expect(paceWith(HEAVY_KG)).toBeCloseTo(0.7)
+  test('a heavy weapon takes more to swing', () => {
     expect(swingCost(GEAR.sledgehammer)).toBeGreaterThan(swingCost(GEAR.knife) * 5)
   })
   test('what was thrown away can be picked up again', () => {

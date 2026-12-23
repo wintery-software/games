@@ -8,16 +8,63 @@ const WAIT_MS = 15_000
 /** A place the browser knew this long ago will do. */
 const OLD_MS = 5 * 60_000
 
-/** The place now, from the browser, which asks the player the first time; 'refused' if they say no, 'unknown' if it cannot tell. */
-export const askSpot = () =>
-  new Promise<LatLon | 'refused' | 'unknown'>((resolve) => {
-    if (!navigator.geolocation) return resolve('unknown')
+type Asked = LatLon | 'refused' | 'unknown'
+
+/** The place now, from the browser, which asks the player the first time; 'refused' if they said no, now or before, 'unknown' if it cannot tell, or was only waved away. */
+export async function askSpot(): Promise<Asked> {
+  if (!navigator.geolocation) return 'unknown'
+  const told = await new Promise<LatLon | number>((resolve) =>
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => resolve({ lat: coords.latitude, lon: coords.longitude }),
-      (e) => resolve(e.code === e.PERMISSION_DENIED ? 'refused' : 'unknown'),
+      (e) => resolve(e.code),
       { enableHighAccuracy: true, maximumAge: OLD_MS, timeout: WAIT_MS },
-    )
-  })
+    ),
+  )
+  if (typeof told !== 'number') return told
+  if (told === DENIED) return (await isAnswered()) ? 'refused' : 'unknown'
+  // (Chrome's time runs while its question waits for an answer: it is still on the screen, and is heard on.)
+  if (told === TIMEOUT && !(await isAnswered())) return askSpot()
+  return 'unknown'
+}
+
+/** What a GeolocationPositionError's code says. */
+const DENIED = 1
+const TIMEOUT = 3
+
+const permission = () => navigator.permissions?.query({ name: 'geolocation' }).catch(() => undefined)
+
+/** With no place told: whether the player has answered the browser's question. Chrome says that it may not know when
+ * its question is only shut, too, but may then ask again ('prompt'). Safari's cannot be shut without an answer, and it and
+ * Firefox may go on saying 'prompt' after a no as well: there one is always taken to have been given. A no to the whole
+ * browser, in the system's settings, is not told from one to the page. */
+async function isAnswered() {
+  // (Only Chrome and those made of it have it.)
+  const isChrome = 'userAgentData' in navigator
+  return !isChrome || (await permission())?.state !== 'prompt'
+}
+
+/** Hears once the page may know the place after all, as in the browser's settings, where the browser tells of it; gives what ends that. */
+export function onAllowed(hear: () => void) {
+  const gone = new AbortController()
+  void permission()?.then((p) => p?.addEventListener('change', () => p.state === 'granted' && hear(), { signal: gone.signal }))
+  return () => gone.abort()
+}
+
+/** Where the browser is told that the page may know the place, by its makers' own names for each step. */
+export function stepsToAllow(): string[] {
+  const { userAgent: ua, maxTouchPoints } = navigator
+  // (An iPad says it is a Mac.)
+  if (/iPhone|iPad/.test(ua) || (/Macintosh/.test(ua) && maxTouchPoints > 1)) return ['设置', 'App', /CriOS/.test(ua) ? 'Chrome' : /FxiOS/.test(ua) ? 'Firefox' : 'Safari 浏览器', '位置']
+  if (/Firefox/.test(ua)) return ['设置', '隐私与安全', '位置']
+  if (/Android/.test(ua)) return ['更多', '网站控件', '权限', '位置信息']
+  if ('userAgentData' in navigator) return ['查看网站信息', '网站设置', '位置信息']
+  return ['Safari 浏览器', '设置', '网站', '位置']
+}
+
+/** Kept in this tab while a new player has yet to be put anywhere: refreshed meanwhile, the page asks again. */
+const ASKING = 'games:weat-asking'
+export const isAsking = () => sessionStorage.getItem(ASKING) !== null
+export const setAsking = (is: boolean) => (is ? sessionStorage.setItem(ASKING, '1') : sessionStorage.removeItem(ASKING))
 
 /** How far from where they are one comes in (units): not at their door. */
 const NEAR = 25

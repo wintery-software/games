@@ -40,7 +40,7 @@ describe('levels', () => {
 })
 
 describe('what points do', () => {
-  const full = (kind: AttributeKind) => ({ pack: [], worn: {}, effects: {}, points: { [kind]: POINTS_MAX } })
+  const full = (kind: AttributeKind) => ({ pack: [], worn: {}, effects: {}, health: 130, points: { [kind]: POINTS_MAX } })
   test('all ten on one', () => {
     expect(melee(full('strength'), false).value).toBeCloseTo(1.2)
     expect(loadMost(full('strength')).value).toBe(20)
@@ -52,7 +52,7 @@ describe('what points do', () => {
     expect(reloading(full('marksmanship')).value).toBeCloseTo(0.8)
   })
   test('what makes a number more adds up, what makes it less is taken after', () => {
-    expect(rest({ effects: { energized: 9, infection: null }, points: { physique: 10 } }, 3).value).toBeCloseTo((1 + 0.4 + 1) * 0.5 * 3)
+    expect(rest({ health: 130, effects: { energized: 9, infection: null }, points: { physique: 10 } }, 3).value).toBeCloseTo((1 + 0.4 + 1) * 0.5 * 3)
   })
   test('what a dish gives adds to what the points do', () => {
     const one = { pack: [], worn: {}, effects: { strong: 9, hearty: 9 }, powers: { strong: 0.15, hearty: 6 }, points: { strength: 10 } }
