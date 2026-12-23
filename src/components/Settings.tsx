@@ -61,20 +61,20 @@ const LOOK_ITEMS = (['plain', 'glass'] as const).map((l) => ({ value: l, label: 
 
 export default function Settings() {
   const { user } = useAccount()
-  const [renaming, setRenaming] = useState(false)
+  const [renaming, setRenaming] = useState<'name' | 'username' | null>(null)
   const front = useContext(Front)
   // Behind it, the home screen's first scene, at rest.
   useScene('pool', true)
   useNav('/', front)
   return (
     <>
-      {useGlass() ? <GlassSettings onRename={() => setRenaming(true)} /> : <PlainSettings onRename={() => setRenaming(true)} />}
-      {user && <Rename open={renaming} username={user.username} onClose={() => setRenaming(false)} />}
+      {useGlass() ? <GlassSettings onRename={setRenaming} /> : <PlainSettings onRename={setRenaming} />}
+      {user && <Rename field={renaming ?? 'name'} open={!!renaming} name={user[renaming ?? 'name']} onOpen={() => {}} onClose={() => setRenaming(null)} />}
     </>
   )
 }
 
-function PlainSettings({ onRename }: { onRename: () => void }) {
+function PlainSettings({ onRename }: { onRename: (field: 'name' | 'username') => void }) {
   const [settings, change] = useSettings()
   const { user } = useAccount()
   const isAdmin = useIsAdmin()
@@ -139,15 +139,20 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
                       <FieldLabel>用户名</FieldLabel>
                       <FieldDescription className="truncate">@{user.username}</FieldDescription>
                     </FieldContent>
-                    <Button variant="outline" data-nav onClick={onRename}>
-                      修改
-                    </Button>
+                    {!user.usernameChangedAt && (
+                      <Button variant="outline" data-nav onClick={() => onRename('username')}>
+                        修改
+                      </Button>
+                    )}
                   </Field>
                   <Field orientation="horizontal">
                     <FieldContent>
                       <FieldLabel>昵称</FieldLabel>
                       <FieldDescription className="truncate">{user.name}</FieldDescription>
                     </FieldContent>
+                    <Button variant="outline" data-nav onClick={() => onRename('name')}>
+                      修改
+                    </Button>
                   </Field>
                   {isAdmin && (
                     <Field orientation="horizontal">
@@ -174,7 +179,7 @@ function PlainSettings({ onRename }: { onRename: () => void }) {
   )
 }
 
-function GlassSettings({ onRename }: { onRename: () => void }) {
+function GlassSettings({ onRename }: { onRename: (field: 'name' | 'username') => void }) {
   const [settings, change] = useSettings()
   const { user } = useAccount()
   const isAdmin = useIsAdmin()
@@ -216,13 +221,18 @@ function GlassSettings({ onRename }: { onRename: () => void }) {
             <>
               <Group>
                 <Row name="用户名">
-                  <span className="max-w-[40vw] truncate text-[16px] text-slate-400">@{user.username}</span>
-                  <GlassButton size="lg" data-nav onClick={onRename}>
-                    修改
-                  </GlassButton>
+                  <span className={`max-w-[40vw] truncate text-[16px] text-slate-400 ${user.usernameChangedAt ? 'pr-3' : ''}`}>@{user.username}</span>
+                  {!user.usernameChangedAt && (
+                    <GlassButton size="lg" data-nav onClick={() => onRename('username')}>
+                      修改
+                    </GlassButton>
+                  )}
                 </Row>
                 <Row name="昵称">
-                  <span className="max-w-[40vw] truncate pr-3 text-[16px] text-slate-400">{user.name}</span>
+                  <span className="max-w-[40vw] truncate text-[16px] text-slate-400">{user.name}</span>
+                  <GlassButton size="lg" data-nav onClick={() => onRename('name')}>
+                    修改
+                  </GlassButton>
                 </Row>
                 {isAdmin && (
                   <Row name="管理后台">

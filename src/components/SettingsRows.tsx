@@ -1,7 +1,8 @@
-import { type ReactNode, useId } from 'react'
+import { type ReactNode, useId, useState } from 'react'
 
 import { signOut, useAccount } from '@/components/account'
 import { GlassButton, Switch } from '@/components/kit'
+import Rename from '@/components/Rename'
 import { useSettings } from '@/components/useSettings'
 
 // What a game's settings are laid out in, in a dialog: groups of rows, each its name and its control; and the groups
@@ -52,15 +53,23 @@ export function SoundSettings({ hasMusic }: { hasMusic: boolean }) {
   )
 }
 
-/** The account signed in: its name, and the way out of it. */
+/** The account signed in: its name, to be changed, and the way out of it. */
 export function AccountSettings() {
   const { user } = useAccount()
+  const [isRenaming, setIsRenaming] = useState(false)
   if (!user) return null
   return (
-    <SettingsRow name={user.name}>
-      <GlassButton className="shrink-0 text-red-600 dark:text-red-400" onClick={() => void signOut()}>
-        退出登录
-      </GlassButton>
-    </SettingsRow>
+    <>
+      <SettingsRow name={user.name}>
+        <span className="flex shrink-0 gap-2">
+          <GlassButton onClick={() => setIsRenaming(true)}>修改昵称</GlassButton>
+          <GlassButton className="text-red-600 dark:text-red-400" onClick={() => void signOut()}>
+            退出登录
+          </GlassButton>
+        </span>
+      </SettingsRow>
+      {/* (In the dialog it is opened from, or a press on it would be one outside of that one, and close it.) */}
+      <Rename open={isRenaming} name={user.name} onOpen={() => {}} onClose={() => setIsRenaming(false)} />
+    </>
   )
 }
