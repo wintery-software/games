@@ -42,6 +42,8 @@ export const SCREENS: Record<string, { title: string; name?: string; parent?: st
   '/cards/gandengyan/manager/': { title: '卡牌管理器 · Games', name: '卡牌管理器', parent: '/cards/', color: '#040303' },
   // The world everyone shares (weat/). (Its bar holds the player's state in the middle instead.)
   '/weat/': { title: 'Weat · Games', parent: '/', game: true, isBackInMenu: true, icon: '/icons/weat/icon.png', color: '#0f1720' },
+  // What Weat tells, edited: on a test server only (WeatAdmin.tsx).
+  '/weat/admin/': { title: 'Weat 后台 · Games', name: 'Weat 后台', parent: '/admin/', color: '#040303' },
   // The Flash games (flash/games.json), and the series' menus they are in.
   ...Object.fromEntries(FLASH_SERIES.map((s) => [seriesHrefOf(s), { title: `${s.name} · Games`, name: s.name, parent: '/flash/', isMenu: true, color: '#040303' }])),
   ...Object.fromEntries(FLASH_GAMES.map((g) => [hrefOf(g), { title: `${g.name} · Games`, name: g.name, parent: parentOf(g), game: true, canPlaySignedOut: true, color: '#000000' }])),
