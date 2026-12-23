@@ -5,6 +5,7 @@ import { DISH_MODELS } from './dishModel'
 import { GEAR, type GearKind } from './gear'
 import { CLOTHES_MODELS, GROCERY_MODELS } from './groceryModel'
 import { Builder } from './model'
+import type { DropKind } from './net'
 
 const WOOD = '#a9773f'
 const WOOD_DARK = '#6d4526'
@@ -101,11 +102,17 @@ const MODELS: Record<GearKind, (b: Builder) => void> = {
   ...CLOTHES_MODELS,
 }
 
+/** Coins, a few on a small heap. */
+const coins = (b: Builder) => {
+  for (const [x, z, n] of [[0, 0, 5], [0.17, 0.05, 3], [-0.1, 0.15, 2], [-0.06, -0.17, 3]]) for (let i = 0; i < n; i++) b.tube(i % 2 ? '#d9a32e' : '#f0c24a', x + (i % 3) * 0.012, 0.02 + i * 0.04, z, 0.09, 0.036)
+}
+
 /** A thing by itself, for the hand and the ground. */
-export function gearModel(kind: GearKind) {
+export function gearModel(kind: DropKind) {
   const b = new Builder(kind.length)
-  MODELS[kind](b)
+  if (kind === 'coins') coins(b)
+  else MODELS[kind](b)
   return b.geometry()
 }
 /** How long it is, and how far under the hand it begins: what its picture is taken by. */
-export const isLong = (kind: GearKind) => GEAR[kind].is === 'weapon'
+export const isLong = (kind: DropKind) => kind !== 'coins' && GEAR[kind].is === 'weapon'

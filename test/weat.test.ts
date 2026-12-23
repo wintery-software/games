@@ -73,7 +73,8 @@ describe('the land', () => {
   test('is made as it is looked at, and let go', () => {
     const grid = new Grid(VILLAGE.chunk)
     expect(grid.held).toBe(0)
-    expect(grid.floorUnder(47.5, 47.5, HEIGHT)).toBeGreaterThan(WATER_Y)
+    // (In the middle of a square: near its edge, a car of the next may reach in.)
+    expect(grid.floorUnder(40.5, 40.5, HEIGHT)).toBeGreaterThan(WATER_Y)
     expect(grid.held).toBe(1)
     grid.free(() => true)
     expect(grid.held).toBe(0)
@@ -919,15 +920,17 @@ describe('what is heard', () => {
     now({}, [walker])
     expect(sounds.filter((s) => !s.startsWith('bird-'))).toEqual(['leg'])
     walker.goingS = 0
-    expect(now({}, [walker]).wheels).toBe(0)
+    walker.pieces.push([0, 1, 0, cellOf('propeller')])
+    expect(now({}, [walker])).toMatchObject({ wheels: 0, propeller: 0 })
   })
   /** Ten hours of it, a second at a time: what is round the player, and each bird that calls, and when (s). */
   const hours = (over: Partial<typeof air>) => {
     const arounds: Around[] = []
     const birds: { name: string; s: number }[] = []
     let s = 0
+    const grid = new Grid()
     const ears = new Ears((name) => name.startsWith('bird-') && birds.push({ name: name.slice(5), s }), (a) => arounds.push(a))
-    for (; s < 36_000; s++) ears.turn(1, { x: 10, y: 8, z: 10 }, new Grid(), [], [], { ...air, ...over })
+    for (; s < 36_000; s++) ears.turn(1, { x: 10, y: 8, z: 10 }, grid, [], [], { ...air, ...over })
     return { arounds, birds }
   }
   test('the wind and the birds come once in some minutes, never two together; the rain goes on', () => {
@@ -941,6 +944,14 @@ describe('what is heard', () => {
     // The wind is not heard for long.
     expect(arounds.filter((a) => a.wind).length).toBeLessThanOrEqual(winds.length * 12)
     expect(hours({ rain: 1, storm: 1 }).arounds.every((a) => a.rain === 1)).toBe(true)
+  })
+  test('a flock near is no louder than the rest: one bleat, in its turn', () => {
+    const bleats: number[] = []
+    let s = 0
+    const ears = new Ears((name) => (name === 'sheep' || name.startsWith('bird-')) && bleats.push(s), () => {})
+    const flock = Array.from({ length: 12 }, (_, i) => ({ x: 8 + i / 2, y: 8, z: 12 }))
+    for (; s < 36_000; s++) ears.turn(1, { x: 10, y: 8, z: 10 }, new Grid(), [], flock, air)
+    for (let i = 1; i < bleats.length; i++) expect(bleats[i] - bleats[i - 1]).toBeGreaterThanOrEqual(178)
   })
   test('many kinds of bird by day, owls alone by night, none at dusk or in the rain', () => {
     const day = hours({}).birds.map((b) => b.name)

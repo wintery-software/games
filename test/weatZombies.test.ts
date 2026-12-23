@@ -144,15 +144,58 @@ describe('fighting', () => {
     expect(p.pack[0]).toBeNull()
     expect(weaponAt(p.pack, 0).name).toBe('拳头')
   })
-  test('a death costs some coins, not what is carried', () => {
-    const w = locked()
-    const p = put(w, X, Z)
-    Object.assign(p, { coins: 100, health: 1, effects: { bleeding: 60 } })
-    run(w, 4)
-    expect(p.isDown).toBe(true)
-    expect(p.coins).toBe(90)
-    expect(p.effects).toEqual({})
-    expect(p.pack[0]?.kind).toBe('knife')
+  describe('a death', () => {
+    const fall = (w: World) => {
+      const p = put(w, X, Z)
+      p.pack[1] = newStack('water', NOON, 3)
+      p.pack[4] = newStack('bat', NOON)
+      p.pack[4]!.left = 7
+      Object.assign(p, { coins: 100, hand: 4, health: 1, effects: { bleeding: 60 } })
+      run(w, 4)
+      expect(p.isDown).toBe(true)
+      return p
+    }
+    const lying = (w: World) => [...w.drops.values()].map((d) => [d.kind, d.n]).sort()
+    const ALL = [['bat', 1], ['coins', 100], ['knife', 1], ['water', 3]]
+
+    test('leaves all they had where they fell, and they begin again with a knife', () => {
+      const w = locked()
+      const p = fall(w)
+      expect(lying(w)).toEqual(ALL)
+      for (const d of w.drops.values()) expect(Math.hypot(d.x - X, d.z - Z)).toBeLessThan(2.5)
+      expect(p).toMatchObject({ coins: 0, hand: 0, effects: {} })
+      expect(p.pack.filter(Boolean).map((s) => s!.kind)).toEqual(['knife'])
+    })
+    test('is kept at once, and what was left is there again after a restart, to be taken up as it was', () => {
+      const w = locked()
+      const p = put(w, X, Z)
+      w.save()
+      fall(w)
+      expect(w.isMarked).toBe(true)
+      const kept = structuredClone(w.save()) as Kept
+      expect(kept['player:a']).toMatchObject({ coins: 0 })
+      const again = make(kept)
+      expect(lying(again)).toEqual(ALL)
+      const q = again.join('a', '甲', w.leave('a'))
+      expect(again.hello(q).drops.every((d) => d.of === p.id)).toBe(true)
+      for (const d of [...again.drops.values()]) Object.assign(q, { x: d.x, y: d.y, z: d.z, sparedUntil: Infinity }), run(again, 0.2)
+      expect(again.drops.size).toBe(0)
+      expect(q.coins).toBe(100)
+      expect(q.pack.find((s) => s?.kind === 'bat')?.left).toBe(7)
+      const gone = again.save()
+      for (const key of Object.keys(kept).filter((k) => k.startsWith('drop:'))) expect(gone[key]).toBeNull()
+    })
+    test('leaves it for a day of the earth', () => {
+      let now = NOON
+      const w = new World(sandbox, VILLAGE, undefined, seeded(), () => now, undefined, { ...LOCKED, hasZombies: false })
+      fall(w)
+      now += 23 * 3_600_000
+      run(w, 1)
+      expect(w.drops.size).toBe(4)
+      now += 2 * 3_600_000
+      run(w, 1)
+      expect(w.drops.size).toBe(0)
+    })
   })
 })
 

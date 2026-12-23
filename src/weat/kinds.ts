@@ -64,6 +64,9 @@ export const GROWTHS = {
   car: { id: 54, name: '汽车', hits: 5, gives: { iron: 6, glass: 2 }, tough: 5 },
   carBody: { id: 55, name: '汽车', hits: 5, gives: { iron: 6, glass: 2 }, tough: 5 },
   palm: { id: 56, name: '棕榈', hits: 3, gives: { wood: 4 }, tough: 2 },
+  /** A plane at the airfield (planes.ts): drawn from its middle; what else of it is over a cell is `planeBody`. Nothing takes one apart. */
+  plane: { id: 57, name: '飞机', hits: Infinity, gives: {}, tough: Infinity },
+  planeBody: { id: 58, name: '飞机', hits: Infinity, gives: {}, tough: Infinity },
 } as const satisfies Record<string, { id: number; name: string; hits: number; gives: Partial<Record<Material, number>>; tough: number }>
 export type Growth = keyof typeof GROWTHS
 
@@ -90,9 +93,11 @@ export const isGrowth = (k: unknown): k is Growth => isKeyOf(GROWTHS, k)
 /** What stands on a trunk, its crown over it. */
 export const isTree = (k: unknown) => k === 'tree' || k === 'pine' || k === 'palm'
 /** What grows, of those. */
-export const isPlant = (k: unknown) => isGrowth(k) && !isCar(k)
+export const isPlant = (k: unknown) => isGrowth(k) && !isCar(k) && !isPlane(k)
 /** A parked car, any cell of it. */
 export const isCar = (k: unknown) => k === 'car' || k === 'carBody'
+/** A plane, any cell of it. */
+export const isPlane = (k: unknown) => k === 'plane' || k === 'planeBody'
 export const isShape = (k: unknown): k is Shape => isKeyOf(SHAPES, k)
 
 export const AIR = 0
@@ -103,7 +108,7 @@ export const DRY_GRASS = 1 | (3 << 9)
 export const isGrass = (cell: number) => plainOf(cell) === GRASS || plainOf(cell) === DRY_GRASS
 /**
  * What the land's own things have besides, in the bits a player's never use: how tall a tree stands and how wide its
- * crown is (m; 0: a small one), and which way a car faces, or where from a `carBody` the car's middle is.
+ * crown is (m; 0: a small one), and which way a car or a plane faces, or where from a `carBody` the car's middle is.
  */
 export const treeOf = (cell: number) => ({ h: cell >> 11, r: 0.8 + ((cell >> 6) & 7) * 0.8 })
 /** Which of its looks a tree has: 0, an old one's thick crown; 1, a young street tree's, light and open. */

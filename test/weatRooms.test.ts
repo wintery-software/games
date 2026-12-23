@@ -128,15 +128,22 @@ describe('in and out', () => {
     expect(q.z - originOf(q.inside!.slot).z).toBeCloseTo(at.z)
     expect(again.hello(q).inside?.out.x).toBeCloseTo(X)
   })
-  test('one who falls in a room is up again on the land', () => {
+  test('one who falls in a room is up again on the land, and what was on them lies outside its door', () => {
     const w = make()
     const p = put(w, 'a')
     w.hear('a', { t: 'claim' })
+    p.worn = { head: 'cap' as never }
+    p.coins = 5
+    p.store!.cupboard[0] = { kind: 'bread', n: 1 }
     p.effects = { bleeding: 60 }
     p.health = 0.01
     w.tick(0.1)
     expect(p.isDown).toBe(true)
     expect(w.playerKept(p).inRoom).toBeUndefined()
+    expect([...w.drops.values()].map((d) => d.kind).sort()).toEqual(['cap', 'coins', 'knife'])
+    for (const d of w.drops.values()) expect(Math.hypot(d.x - X, d.z - Z)).toBeLessThan(3)
+    expect(p.worn).toEqual({})
+    expect(p.store!.cupboard[0]).toMatchObject({ kind: 'bread' })
     w.hear('a', { t: 'rise' })
     expect(p.inside).toBeNull()
     expect(p.x).toBeLessThan(ROOMS_X)
