@@ -9,7 +9,7 @@ import { drive, DRIVE_ZOOM, stickWheel, type Driven, type Wheel } from './drivin
 import { stepOn } from './gait'
 import { gearOf, newStack, type GearKind, type Pack, PACK_SLOTS, type Stack, weaponAt } from './gear'
 import { Grid, HEIGHT } from './grid'
-import { MUZZLE_H } from './horde'
+import { MUZZLE_H } from './shot'
 import { doingsOf } from './doings'
 import type { Land } from './land'
 import { NORTH_TURN } from './map'
