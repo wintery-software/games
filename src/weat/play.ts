@@ -35,6 +35,7 @@ import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText,
 import { counted, LAND_URL, landFrom, type Land } from './land'
 import { solidsOf } from './solids'
 import { LandMap, NORTH_TURN } from './map'
+import { upClear } from './names'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
 import { homeFloorOf, Ride } from './ride'
@@ -1327,6 +1328,8 @@ export class Play {
   private putPin(e: HTMLElement, pin: { thing: string; x: number; y: number }) {
     const at = this.thingOnPage(pin.thing)
     if (!at) return
+    // (What stands beside the thing keeps clear of its name, however long.)
+    e.style.setProperty('--name', `${this.lit?.id === pin.thing && this.litName ? this.litName.offsetWidth / 2 : 0}px`)
     const { clientWidth, clientHeight } = this.words
     // (How far what is in it reaches from it, each way.)
     const parts = [...e.children].map((c) => c.getBoundingClientRect())
@@ -2865,7 +2868,7 @@ export class Play {
       if (!d.hop && r < namedR) (named = d), (namedR = r)
     }
     // (Of a heap, one name alone: more would lie over each other.)
-    if (named) this.setWord(named.label, named.x, named.y + 0.75, named.z)
+    if (named) this.nameDrop(named)
     for (const s of this.sheep.values()) {
       const slow = 1 - Math.exp(-dt * 8)
       const step = Math.hypot(s.tx - s.x, s.tz - s.z)
@@ -3208,6 +3211,16 @@ export class Play {
     return false
   }
 
+  /** The name of what lies on the ground, over all that is said of the thing at hand where they would meet. */
+  private nameDrop(d: DropHere) {
+    const { x, y } = this.stage.toPage(d.x, d.y + 0.75, d.z)
+    this.putWord(d.label, x, y)
+    const said = [this.litName, this.wayOut, ...[...this.pins.keys()].flatMap((e) => [...e.children])].filter((e) => !!e && (e as HTMLElement).style.visibility !== 'hidden')
+    if (!said.length || d.label.style.visibility === 'hidden') return
+    const up = upClear(d.label.getBoundingClientRect(), said.map((e) => e!.getBoundingClientRect()).filter((b) => b.width), NAMES_APART_PX)
+    if (up) this.putWord(d.label, x, y - up)
+  }
+
   private setWord(e: HTMLElement, x: number, y: number, z: number) {
     const p = this.stage.toPage(x, y, z)
     this.putWord(e, p.x, p.y)
@@ -3247,6 +3260,8 @@ export function causeText({ what, by, kind, effect, gear }: Cause, id: string, m
 
 /** How far over a thing its name is (px); and in it the key that uses it, where there is a keyboard. */
 const NAME_OVER_PX = 6
+/** And how far apart two names are at the least (px). */
+const NAMES_APART_PX = 4
 const MATE = '!text-sky-300'
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
