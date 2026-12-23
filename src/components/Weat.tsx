@@ -154,7 +154,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, drives: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, picture: AUTO_STEPS[0], others: [] })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, drives: null, claims: null, shows: {}, mates: new Map(), team: NO_TEAM, picture: AUTO_STEPS[0], people: [] })
   const [slots, setSlots] = useState(() => readHotbar(localStorage.getItem(HOTBAR_KEY)))
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -680,7 +680,7 @@ function Game() {
         <div className="pointer-events-none fixed top-[calc(var(--bar)-48px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 flex h-12 items-center gap-1.5 landscape-phone:gap-1 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[max(12px,env(safe-area-inset-left))] landscape-phone:h-auto landscape-phone:flex-col landscape-phone:items-start">
           {shown.isReady && !isLoading && (
             <div inert={isAway} className={cn('pointer-events-auto', HIDING)}>
-              <Online {...{ play, count: shown.count, team: shown.team, others: shown.others }} isOpen={isOnlineOpen && !isAway} onOpenChange={setIsOnlineOpen} />
+              <Online {...{ play, count: shown.count, team: shown.team, people: shown.people, id: play.myId }} isOpen={isOnlineOpen && !isAway} onOpenChange={setIsOnlineOpen} />
             </div>
           )}
           <Readings play={play} className="landscape-phone:flex-col landscape-phone:px-1.5 landscape-phone:py-0.5 landscape-phone:text-[11px]" />
