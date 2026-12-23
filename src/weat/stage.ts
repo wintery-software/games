@@ -23,11 +23,12 @@ import { gearModel, isLong } from './gearModel'
 import type { Item } from './hotbar'
 import { kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
-import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, idHash, legModel, itemModel, sheepModel } from './model'
+import { BLADES_Y, bladesModel, bombModel, buildCell, Builder, idHash, legModel, itemModel, sheepModel, type Pane } from './model'
 import { holdOf, Motion, type Going } from './motion'
 import { boundsOf, type Piece } from './machine'
 import { NORTH_TURN } from './map'
 import { personGeometry } from './personModel'
+import { Outside } from './outside'
 import { buildRoom, WALL_WAYS } from './roomModel'
 import type { RoomPlan, Side } from './rooms'
 import type { Scar } from './scar'
@@ -89,6 +90,17 @@ const ROOM_LIGHTS = {
   warm: { sun: 1.5, sunColor: '#ffe2ba', air: 1.45, airColor: '#ffeeda', groundColor: '#9a8168', lamp: 12, glow: 1.2 },
   dim: { sun: 0.42, sunColor: '#b7c4ee', air: 0.75, airColor: '#7f8db8', groundColor: '#3b3a4e', lamp: 7, glow: 1.6 },
 } as const
+/** A room is as light by its windows as they are large: wholly so with so much of them open for each square unit of floor. */
+const PANES_EACH = 0.035
+/** Of the light in a room so lit, what is left when none comes in: from over it and from all round; and what its lamps give by day, when little is left to them. */
+const NO_DAY = { sun: 0.3, air: 0.42, lamp: 1 }
+const DAY_LAMP = 0.2
+/** The colour of the day in a room, from over it and from all round. */
+const DAY_COLOR = { sun: '#fff6e8', air: '#e6effa' }
+/** What comes in by a window, by each square unit of it, on a clear day: by the lights that are the cars' out on the land. */
+const PANE_LIGHT = 9
+const PANE_REACH = 9
+const PANE_RAD = 1.15
 const ROOM_LAMP_COLOR = '#ffd9a0'
 const LAMP_COLOR = '#ffab4f'
 const ROOM_LAMP_REACH = 7
@@ -108,6 +120,8 @@ const BEAMS = 3
 const BEAM_REACH = 22
 const BEAM_RAD = 0.48
 const BEAM = 150
+const BEAM_SOFT = 0.6
+const BEAM_COLOR = '#ffe6b8'
 const FIGURE_LAYER = 2
 /** The things in a room there is something to do with, each by itself: never drawn but for its outline, and met by the pointer. */
 const THING_LAYER = 3
@@ -169,7 +183,8 @@ export class Stage {
   private air = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
   private lamps = Array.from({ length: LAMPS }, () => new T.PointLight(LAMP_COLOR, 0, TUNED.lampReach, 1.6))
   /** What the cars nearest light before them by night. */
-  private beams = Array.from({ length: BEAMS }, () => new T.SpotLight('#ffe6b8', 0, BEAM_REACH, BEAM_RAD, 0.6, 1.1))
+  private beams = Array.from({ length: BEAMS }, () => new T.SpotLight(BEAM_COLOR, 0, BEAM_REACH, BEAM_RAD, BEAM_SOFT, 1.1))
+  private outside = new Outside()
   private cars = new Set<CarModel>()
   private landMaterial: T.MeshLambertMaterial
   private material: T.MeshLambertMaterial
@@ -201,7 +216,7 @@ export class Stage {
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; things: Map<string, { mesh: T.Mesh; box: T.Box3 }> } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; things: Map<string, { mesh: T.Mesh; box: T.Box3 }>; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
   /** Those that would be, were the camera turned. */
   private round: number[] = []
   private frames = 0
@@ -456,6 +471,10 @@ export class Stage {
     const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
     // (A wall not seen, being before what it is round, would leave its shadow behind.)
     for (const { mesh } of outer) mesh.castShadow = false
+    for (const { side, mesh } of outer) if (walls[side].panes.length) mesh.add(this.outside.mesh(walls[side].panes))
+    const lightOf = ({ w, h, open }: Pane) => w * h * open
+    const panes = [inside, ...Object.values(walls)].flatMap((b) => b.panes).sort((a, b) => lightOf(b) - lightOf(a))
+    const open = Math.min(1, panes.reduce((sum, p) => sum + lightOf(p), 0) / (room.plan.w * room.plan.d * PANES_EACH))
     const all = inside.geometry()
     const things = new Map([...parts].map(([id, [from, to]]) => {
       const g = new T.BufferGeometry()
@@ -470,9 +489,10 @@ export class Stage {
       mesh.visible = false
       return [id, { mesh, box }] as const
     }))
+    if (inside.panes.length) group.add(this.outside.mesh(inside.panes))
     group.add(this.mesh(all), ...outer.map((w) => w.mesh), ...[...things.values()].map((t) => t.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, lamps, things }
+    this.room = { light: room.plan.light, group, walls: outer, lamps, things, panes, open }
   }
   /** The thing in the room, with something to do with it, at a point of the page; or, by a finger, that is not so fine, the nearest no farther off than `slackPx`. */
   thingAt(px: number, py: number, slackPx = 0): string | null {
@@ -505,24 +525,32 @@ export class Stage {
   outlineThing(id: string | null) {
     for (const [k, { mesh }] of this.room?.things ?? []) mesh.visible = k === id
   }
-  private lightRoom({ light, walls, lamps }: NonNullable<Stage['room']>) {
+  /** The light in a room: its lamps', and what of the day comes in by its windows. */
+  private lightRoom({ light, walls, lamps, panes, open }: NonNullable<Stage['room']>) {
     for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * this.toCamera.x + WALL_WAYS[side][1] * this.toCamera.z > 0
     const k = ROOM_LIGHTS[light]
+    const { bright } = this.outside
+    const lit = (dark: number, day = 1) => 1 + open * (dark + (day - dark) * bright - 1)
     this.toSun.copy(FROM_CEILING)
     this.casts = { x: -FROM_CEILING.x / FROM_CEILING.y, z: -FROM_CEILING.z / FROM_CEILING.y }
-    this.sun.color.set(k.sunColor)
-    this.sun.intensity = k.sun
+    this.sun.color.set(k.sunColor).lerp(new T.Color(DAY_COLOR.sun), open * bright * 0.7)
+    this.sun.intensity = k.sun * lit(NO_DAY.sun)
     this.sun.shadow.intensity = 0.7
     this.sun.shadow.radius = 1.5
-    this.air.color.set(k.airColor)
+    this.air.color.set(k.airColor).lerp(new T.Color(DAY_COLOR.air), open * bright * 0.7)
     this.air.groundColor.set(k.groundColor)
-    this.air.intensity = k.air
+    this.air.intensity = k.air * lit(NO_DAY.air)
     this.glow.value = k.glow
     this.night.value = 0
     this.lamps.forEach((l, i) => {
-      l.intensity = lamps[i] ? k.lamp : 0
+      l.intensity = lamps[i] ? k.lamp * lit(NO_DAY.lamp, DAY_LAMP) : 0
       l.distance = ROOM_LAMP_REACH
       if (lamps[i]) l.position.set(...lamps[i])
+    })
+    this.beams.forEach((l, i) => {
+      l.intensity = 0
+      Object.assign(l, { distance: PANE_REACH, angle: PANE_RAD, penumbra: 1 })
+      if (panes[i]) this.outside.lightBy(l, panes[i], PANE_LIGHT)
     })
   }
 
@@ -838,6 +866,7 @@ export class Stage {
     for (const c of near) c.userData.lamps.visible = dark > 0
     this.beams.forEach((l, i) => {
       l.intensity = near[i] ? BEAM * dark : 0
+      Object.assign(l, { distance: BEAM_REACH, angle: BEAM_RAD, penumbra: BEAM_SOFT }).color.set(BEAM_COLOR)
       if (!near[i]) return
       near[i].updateMatrixWorld()
       near[i].localToWorld(l.position.set(0, 1.15, 2.3))
@@ -868,9 +897,13 @@ export class Stage {
     const figure = this.room ? null : this.figure
     this.veil.uniforms.veilLeft.value = TUNED.veil
     this.veil.move(dt, TUNED.veilSpeed, figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet, figure ? this.groundAt(figure.x, figure.z) : 0)
-    if (this.room) this.lightRoom(this.room)
-    else this.light(day, sun.height)
-    this.lightCars(this.room ? 1 : day)
+    if (this.room) {
+      this.outside.turn(dt, day, sun, this.sky.now)
+      this.lightRoom(this.room)
+    } else {
+      this.light(day, sun.height)
+      this.lightCars(day)
+    }
     const slow = dt * this.pace
     this.effects.move(slow)
     const half = { w: this.camera.right, h: this.camera.top }

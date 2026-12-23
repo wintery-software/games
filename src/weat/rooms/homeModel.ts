@@ -486,9 +486,11 @@ const FIXTURES: Record<string, Make> = {
 
 // ── What hangs on the outer walls ──
 
+/** So much of the light comes in between the boards. */
+const BOARDED_OPEN = 0.15
 /** A window `w` wide, its curtains drawn aside; or boarded up from inside. */
 const glazed = (w: number, h: number, y: number, curtain: string | null, isBoarded = false) => (b: Builder) => {
-  b.part('box', isBoarded ? '#5d7280' : '#a9c3cf', 0, y + h / 2, 0.012, w, h, 0.02, 0, 0, 0, isBoarded ? 0 : 0.3, 0)
+  b.pane(w, h, 0, y, 0.022, isBoarded ? BOARDED_OPEN : 1)
   for (const i of [-1, 1]) put(b, 0.07, h + 0.14, 0.05, TRIM, i * (w / 2 + 0.035), y - 0.07, 0.025)
   put(b, w, 0.07, 0.05, TRIM, 0, y + h, 0.025)
   put(b, 0.05, h, 0.04, TRIM, 0, y, 0.025)
