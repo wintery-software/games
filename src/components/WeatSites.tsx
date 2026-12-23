@@ -10,7 +10,7 @@ import { GearName } from '@/components/WeatGearName'
 import type { Panel, PanelProps } from '@/components/WeatRoom'
 import { billsOf } from '@/weat/medical'
 import type { SearchShown } from '@/weat/siteActs'
-import { BAR, CONTROL, GROUND, PANEL_SMALL } from '@/weat/style'
+import { BAR, CONTROL, GROUND, PANEL_SMALL, WHOLE } from '@/weat/style'
 
 // What is done in the places left behind (weat/siteActs.ts), on the screen: a box searched, beside the controls, while
 // the world goes on; and the doctor's bill at the aid station.
@@ -64,7 +64,7 @@ function SearchView({ shows, ask, pictureOf }: PanelProps) {
           {now.got.map(({ kind, n, q }, i) => (
             <span key={i} className="flex items-center gap-2">
               <Picture src={pictureOf(kind)} className="size-6" />
-              <span className="min-w-0 flex-1 truncate">
+              <span className={cn(WHOLE, 'flex-1')}>
                 <GearName stack={{ kind, q }} />
               </span>
               <span className="tabular-nums">×{n}</span>

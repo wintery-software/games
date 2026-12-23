@@ -34,6 +34,8 @@ export const FIGURE = 'text-[20px] leading-7 font-semibold whitespace-nowrap tab
 export const NAME = 'text-[15px] leading-6 font-semibold'
 export const BODY = 'text-[15px] leading-6'
 export const NOTE = 'text-[13px] leading-4 text-muted-foreground tabular-nums'
+/** A thing's name where there may be little room for it: all of it, on as many lines as it takes, broken between its words. */
+export const WHOLE = 'min-w-0 break-keep wrap-anywhere whitespace-normal'
 export const SMALL = 'text-[11px] leading-none font-semibold tabular-nums'
 
 /** A panel's width and room: one that asks or tells one thing, and one that holds things. On a phone it is nearly all of the screen. */
