@@ -58,6 +58,7 @@ import { loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
 import { BAR, BODY, FIGURE, GROUND, LABEL, MARK, PANEL_SMALL } from '@/weat/style'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
+import { nextTip } from '@/weat/tips'
 import { weatTuning } from '@/weat/tuning'
 
 // Weat's screen: the world (weat/play.ts), full screen, and the controls over it. A finger or the mouse on the world
@@ -235,7 +236,7 @@ function Game() {
 
   useReconnecting(!shown.isUp)
   useEffect(() => {
-    if (shown.held) notify('已被抓起，按跳跃挣脱', 4000)
+    if (shown.held) notify('按跳跃挣脱', 4000)
   }, [shown.held])
   useEffect(() => {
     if (play) Object.assign(play, { isAutoJump: settings.autoJump }, RULES.isBuildable && { hand })
@@ -816,28 +817,25 @@ const COMING = 'transition-opacity duration-1000 ease-out starting:opacity-0'
 /** Words with no ground of their own, over a picture that may be light under them. */
 const EDGED = '[text-shadow:0_0_2px_rgb(0_0_0/0.8),0_1px_10px_rgb(0_0_0/0.8)]'
 
-/** A life ended: how, and what it came to. Once the fall is over, straight over the picture of it, which leaves the room (`closeUp` in play.ts): below the one who fell, or, on a phone held sideways, to their right. */
+/** A life ended: how, what it came to, and how to make the next one longer. Once the fall is over, straight over the picture of it, which leaves the room (`closeUp` in play.ts): below the one who fell, or, on a phone held sideways, to their right. */
 function Fell({ fallen: { id, cause, life }, isRising, onRise }: { fallen: Fallen; isRising: boolean; onRise: () => void }) {
   const [isReady, setIsReady] = useState(false)
+  const [tip] = useState(() => nextTip())
   useEffect(() => {
     const t = setTimeout(() => setIsReady(true), FELL_DEAD_MS)
     return () => clearTimeout(t)
   }, [])
-  const rows = RULES.isBuildable
-    ? [['存活', spanText(life.s)], ['挖掘', life.dug], ['放置', life.put], ['击倒', life.felled]]
-    : [['存活', spanText(life.s)], ['击杀', life.slain], ['获得金币', life.coins]]
+  const lived = [['死因', causeText(cause, id)], ['存活', spanText(life.s)]]
+  const rows = [...lived, ...(RULES.isBuildable ? [['挖掘', life.dug], ['放置', life.put], ['击倒', life.felled]] : [['击杀', life.slain], ['获得金币', life.coins]])]
   return (
     <section aria-labelledby="weat-fell" className={cn('pointer-events-none fixed inset-0 z-10 transition-opacity duration-300', isRising && 'opacity-0')}>
       <div className={cn(COMING, 'absolute inset-0 bg-linear-to-b from-black/25 via-black/55 via-45% to-black/75 landscape-phone:bg-linear-to-r')} />
       <div className={cn(EDGED, 'absolute inset-x-4 top-[44%] flex flex-col items-center gap-5 text-center text-foreground landscape-phone:inset-y-0 landscape-phone:right-[max(16px,env(safe-area-inset-right))] landscape-phone:left-[36%] landscape-phone:justify-center landscape-phone:gap-4')}>
         <div role="alert" className={COMING}>
           <h2 id="weat-fell" className="text-[56px] leading-tight font-bold tracking-[0.12em] text-red-500 indent-[0.12em] sm:text-[80px] landscape-phone:text-[56px]">
-            你已倒下
+            你死了
           </h2>
-          <p className={cn(BODY, 'mt-1')}>
-            {causeText(cause, id)}
-            {!RULES.isBuildable && '，随身物品和金币已掉落在原地'}
-          </p>
+          {!RULES.isBuildable && <p className={cn(BODY, 'mt-1 text-foreground/80')}>{tip}</p>}
         </div>
         <dl className={cn(COMING, 'flex flex-wrap justify-center gap-x-10 gap-y-3 delay-500')}>
           {rows.map(([what, n]) => (

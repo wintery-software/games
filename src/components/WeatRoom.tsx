@@ -104,7 +104,7 @@ export function ClaimDialog({ name, onClaim, onClose }: { name: string | null; o
           <GlassDialogTitle>认领公寓</GlassDialogTitle>
           <GlassDialogDescription>{name}</GlassDialogDescription>
         </div>
-        <p className="text-[15px] leading-6">认领后即为你唯一的家，可从任意公寓的入口或车库进入。</p>
+        <p className="text-[15px] leading-6">认领后即为你唯一的家<br />可从任意公寓的入口或车库进入</p>
         <GlassDialogFooter>
           <GlassDialogClose>取消</GlassDialogClose>
           <GlassButton size="md" material="tinted" className={ACCENT} onClick={onClaim}>
