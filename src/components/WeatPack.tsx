@@ -440,7 +440,7 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer, onCodex }: Pa
         {(gear || many.length > 1) && (
           <>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className={NAME}>{stack ? <GearName stack={stack} /> : `已选取 ${many.length} 项`}</span>
+              <span className={NAME}>{stack ? <GearName stack={stack} /> : <><span className={WORDS}>已选取</span> {many.length} 项</>}</span>
               <div className="ml-auto flex gap-2">
                 {on ? (
                   <GlassButton size="md" aria-keyshortcuts="F" onClick={useIt}>
