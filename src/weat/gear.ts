@@ -11,14 +11,15 @@ import { graded, QUALITIES, type Quality } from './quality'
 
 /** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. */
 export type Weapon = { is: 'weapon'; name: string; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean }
-/** `gives`: an effect, for so long (s). `cures`: those it ends. */
-type Remedy = { name: string; kg: number; health: number; stamina: number; gives?: Partial<Record<EffectKind, number>>; cures?: readonly EffectKind[]; stack: number }
+/** `gives`: an effect, for so long (s). `cures`: those it ends. `takesS`: how long it takes to eat, drink or put on (s); without it, by its weight (`takesOf`). */
+type Remedy = { name: string; kg: number; health: number; stamina: number; takesS?: number; gives?: Partial<Record<EffectKind, number>>; cures?: readonly EffectKind[]; stack: number }
 export type Food = Remedy & { is: 'food'; roomDays: number; fridgeDays: number }
-export type Medicine = Remedy & { is: 'medicine' }
+/** `isSwallowed`: taken by mouth, not put on. */
+export type Medicine = Remedy & { is: 'medicine'; isSwallowed?: boolean }
 export type Gear = Weapon | Gun | Ammo | Food | Medicine | Clothing
 
 const weapon = (name: string, damage: number, reach: number, arcDeg: number, everyS: number, hits: number, kg: number, push: number, most: number, isSharp = false): Weapon => ({ is: 'weapon', name, damage, reach, arcDeg, everyS, hits, kg, push, most, isSharp })
-const medicine = (name: string, kg: number, health: number, more: Partial<Remedy> = {}): Medicine => ({ is: 'medicine', name, kg, health, stamina: 0, stack: 5, ...more })
+const medicine = (name: string, kg: number, health: number, more: Partial<Medicine> = {}): Medicine => ({ is: 'medicine', name, kg, health, stamina: 0, stack: 5, ...more })
 
 export const GEAR = {
   knife: weapon('小刀', 15, 1.25, 70, 0.42, 160, 0.15, 0.25, 1, true),
@@ -37,22 +38,22 @@ export const GEAR = {
   sledgehammer: weapon('大锤', 64, 1.75, 120, 1.55, 180, 5, 2, 5),
   ram: weapon('破门锤', 78, 1.5, 70, 2.1, 260, 16, 3, 3),
 
-  water: food('瓶装水', 0.5, 0, 22, 730, 730, { cures: ['poison'] }),
-  soda: food('汽水', 0.36, 0, 18, 270, 270, { gives: { energized: 45 } }),
-  sportsDrink: food('运动饮料', 0.6, 0, 35, 270, 270, { gives: { energized: 120 }, cures: ['poison'] }),
-  energyBar: food('能量棒', 0.06, 4, 22, 180, 180, { stack: 10 }),
-  chips: food('薯片', 0.1, 3, 10, 60, 60),
-  jerky: food('牛肉干', 0.1, 9, 16, 365, 365, { stack: 10 }),
-  cannedBeans: food('豆子罐头', 0.45, 14, 24, 1095, 1095, { gives: { fed: 90 } }),
-  bread: food('面包', 0.5, 10, 16, 5, 14, { gives: { fed: 60 } }),
-  apple: food('苹果', 0.2, 8, 8, 7, 42, { cures: ['poison'] }),
-  sandwich: food('三明治', 0.25, 18, 22, 0.17, 3, { gives: { fed: 120 } }),
+  water: food('瓶装水', 0.5, 0, 22, 730, 730, { takesS: 3, cures: ['poison'] }),
+  soda: food('汽水', 0.36, 0, 18, 270, 270, { takesS: 3.5, gives: { energized: 45 } }),
+  sportsDrink: food('运动饮料', 0.6, 0, 35, 270, 270, { takesS: 4, gives: { energized: 120 }, cures: ['poison'] }),
+  energyBar: food('能量棒', 0.06, 4, 22, 180, 180, { takesS: 2.5, stack: 10 }),
+  chips: food('薯片', 0.1, 3, 10, 60, 60, { takesS: 5 }),
+  jerky: food('牛肉干', 0.1, 9, 16, 365, 365, { takesS: 6, stack: 10 }),
+  cannedBeans: food('豆子罐头', 0.45, 14, 24, 1095, 1095, { takesS: 8, gives: { fed: 90 } }),
+  bread: food('面包', 0.5, 10, 16, 5, 14, { takesS: 7, gives: { fed: 60 } }),
+  apple: food('苹果', 0.2, 8, 8, 7, 42, { takesS: 4.5, cures: ['poison'] }),
+  sandwich: food('三明治', 0.25, 18, 22, 0.17, 3, { takesS: 5.5, gives: { fed: 120 } }),
 
-  bandage: medicine('绷带', 0.05, 10, { cures: ['bleeding'], stack: 10 }),
-  firstAidKit: medicine('急救包', 0.6, 55, { cures: ['bleeding', 'poison'], stack: 3 }),
-  painkiller: medicine('止痛药', 0.03, 0, { gives: { numb: 240 }, stack: 10 }),
-  splint: medicine('夹板', 0.3, 0, { cures: ['fracture'] }),
-  antibiotics: medicine('抗生素', 0.03, 0, { cures: ['infection'], stack: 10 }),
+  bandage: medicine('绷带', 0.05, 10, { takesS: 4, cures: ['bleeding'], stack: 10 }),
+  firstAidKit: medicine('急救包', 0.6, 55, { takesS: 9, cures: ['bleeding', 'poison'], stack: 3 }),
+  painkiller: medicine('止痛药', 0.03, 0, { takesS: 1.5, isSwallowed: true, gives: { numb: 240 }, stack: 10 }),
+  splint: medicine('夹板', 0.3, 0, { takesS: 7, cures: ['fracture'] }),
+  antibiotics: medicine('抗生素', 0.03, 0, { takesS: 1.5, isSwallowed: true, cures: ['infection'], stack: 10 }),
 
   ...GROCERIES,
   ...DISHES,
@@ -75,6 +76,14 @@ export function gearIn({ kind, q = 0 }: Pick<Stack, 'kind' | 'q'>): Gear {
   if (!gradedAll.has(key)) gradedAll.set(key, graded(gearOf(kind), q))
   return gradedAll.get(key)!
 }
+/** How long one of it takes to eat, drink or put on (s): its own time; or, with none given, longer the heavier it is, to half a second. */
+export const takesOf = (gear: Food | Medicine) => gear.takesS ?? Math.min(TAKES_S_MAX, Math.round((2 + gear.kg * 8) * 2) / 2)
+const TAKES_S_MAX = 9
+/** Meanwhile one does not run, and walks only so fast. */
+export const USING_PACE = 0.5
+export const isRemedy = (gear: Gear): gear is Food | Medicine => gear.is === 'food' || gear.is === 'medicine'
+/** It goes to the mouth. */
+export const isSwallowed = (gear: Food | Medicine) => gear.is === 'food' || !!gear.isSwallowed
 
 /** What cuts, and sounds of it. (An axe is sharp too, but it chops: it is heard as what is heavy is.) */
 const BLADES: readonly GearKind[] = ['knife', 'kitchenKnife', 'machete', 'katana']
