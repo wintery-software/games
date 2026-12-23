@@ -10,6 +10,7 @@ import { EFFECT_KINDS, effectOf, give, isLame, restOf, type EffectKind, type Eff
 import { addTo as addToPack, FISTS, GEAR_KINDS, gearOf, HAND_SLOTS, isSpoiled, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, TIRED_TIMES, weaponAt, type Pack, type Stack } from './gear'
 import { chunkOf, CHUNKS, Grid, HEIGHT, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
+import { withAidStation } from './aidStation'
 import { carry } from './carry'
 import { Horde, isZombieKind, type Prey } from './horde'
 import { bareLand, type Land } from './land'
@@ -162,7 +163,7 @@ export class World {
     was?: (c: number) => Uint16Array,
     readonly rules: Rules = RULES,
   ) {
-    const land = (this.land = rules.isBuildable ? made : bareLand(made))
+    const land = (this.land = rules.isBuildable ? made : withAidStation(bareLand(made)))
     this.horde = new Horde({
       grid: () => this.grid,
       roads: land.roads,
