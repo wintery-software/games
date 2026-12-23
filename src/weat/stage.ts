@@ -1113,14 +1113,16 @@ export class Stage {
     this.night.value = TUNED.windows * (1 - day)
     const isUnder = isCovered(this.grid, Math.floor(this.look.x), this.look.y, Math.floor(this.look.z))
     // The nearest lamps give their light; the rest only glow. (Not those under a roof, but for one who is under it too: they would light the top of it.)
-    const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).filter((l) => !l.isIndoors || isUnder).map(({ at: p }) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day }))
+    const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).filter((l) => !l.isIndoors || isUnder).map(({ at: p, isIndoors }) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day, color: isIndoors ? ROOM_LAMP_COLOR : LAMP_COLOR }))
     // (Fires too: theirs is seen by day as well, a little.)
-    const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: at.distanceToSquared(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day) }))
+    const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: at.distanceToSquared(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day), color: LAMP_COLOR }))
     const near = [...lamps, ...fires].sort((a, b) => a.far - b.far)
     this.lamps.forEach((l, i) => {
       l.intensity = near[i] && near[i].far < 700 ? TUNED.lamp * near[i].k : 0
       l.distance = TUNED.lampReach
-      if (near[i]) l.position.copy(near[i].p).addScaledVector(this.toCamera, 0.6)
+      if (!near[i]) return
+      l.position.copy(near[i].p).addScaledVector(this.toCamera, 0.6)
+      l.color.set(near[i].color)
     })
   }
 

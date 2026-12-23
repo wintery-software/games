@@ -376,6 +376,14 @@ const PART_MODELS: Record<Part, Make> = {
   },
 }
 
+/** How long a tube on a ceiling is, along z (scripts/weat_under.py puts them so far apart). */
+const TUBE_L = 4
+/** A lamp of another make: one length of a row of tubes along a ceiling, over it and the cells after it. */
+const tube: Make = (b) => {
+  b.box(0.3, 0.05, TUBE_L, '#8b8f92', 0, 0.86, TUBE_L / 2 - 0.5, 0, 0)
+  b.part('box', '#fff6e2', 0, 0.8, TUBE_L / 2 - 0.5, 0.2, 0.12, TUBE_L - 0.12, 0, 0, 0, 1.7, 0)
+}
+
 const crystal: Make = (b) => {
   for (let i = 0; i < 6; i++) b.part('rock', '#6d6876', b.span(-0.35, 0.35), 0.1, b.span(-0.35, 0.35), b.span(0.14, 0.24), 0.16, 0.2, b.rnd() * 3, b.rnd() * 3, 0, 0, 0.12)
   for (const [x, z, h, r, t] of [[0, 0, 1.1, 0.19, 0], [0.26, 0.1, 0.75, 0.13, -0.35], [-0.26, 0.05, 0.8, 0.13, 0.35], [0.05, 0.28, 0.6, 0.11, 0.1], [-0.1, -0.26, 0.7, 0.12, 0.15]])
@@ -565,7 +573,8 @@ export function buildCell(b: Builder, cell: number, x: number, y: number, z: num
   const facing = facingOf(cell)
   b.in(x + 0.5, y, z + 0.5, (facing * Math.PI) / 2, () => {
     if (isPart(kind)) {
-      PART_MODELS[kind](b)
+      if (kind === 'lamp' && shapeOf(cell) !== 'block') tube(b)
+      else PART_MODELS[kind](b)
       if (kind === 'propeller' && !o.bare) b.in(0, BLADES_Y, 0, 0.4, () => bladesModel(b))
     } else if (!isMaterial(kind)) b.in(0, 0, 0, b.rnd() * 6, () => (b.rootHere(1), (kind === 'bush' ? bush : wheat)(b)), b.span(0.9, 1.15))
     else {
