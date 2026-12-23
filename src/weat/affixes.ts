@@ -6,7 +6,7 @@
 import { effectOf, powerOn, type EffectKind } from './effectKinds'
 import type { Food, Gear, GearKind, Weapon } from './gear'
 import type { Gun } from './guns'
-import type { Quality } from './quality'
+import { QUALITIES, rollQuality, type Quality } from './quality'
 
 type Armed = Weapon | Gun
 /** `from` to `to`, by steps of `step`: how much of it one may have. `fits`: whether a weapon may have it at that quality; `text`: what it does, of so much, told as `many` (`12%`, or its bounds). */
@@ -85,11 +85,29 @@ export const affixesMost = (is: Gear['is'], q: Quality = 0) => (is === 'weapon' 
 /** Those a weapon may still be given, besides the ones it is to keep. */
 export const openTo = (is: Armed['is'], q: Quality, kept: readonly Affix[]) => WEAPON_IDS.filter((id) => WEAPON_AFFIXES[id].fits(is, q) && !kept.some((a) => a.id === id))
 
-const roll = (id: AffixId, rnd: () => number): Affix => {
+/** One of which there is no more or less is always of this quality. */
+const EVEN_QUALITY: Quality = 1
+/** The better qualities are so many times as common, at each step up, as among things found (quality.ts). */
+const AFFIX_LUCK = 2
+/** From the least to the most of it there may be, in how many steps. */
+const stepsOf = (id: AffixId) => {
   const { from, to, step = 0.01 } = boundsOf(id)
-  return { id, by: +(Math.round((from + (to - from) * rnd()) / step) * step).toFixed(2) }
+  return { from, step, n: Math.round((to - from) / step) }
+}
+const qualityAt = (i: number, n: number): Quality => (n ? (Math.min(QUALITIES.length - 1, Math.max(0, Math.floor((i * QUALITIES.length) / n))) as Quality) : EVEN_QUALITY)
+/** How good one is: a fifth of its bounds for each quality, the best at the top. */
+export function affixQuality({ id, by }: Affix): Quality {
+  const { from, step, n } = stepsOf(id)
+  return qualityAt(Math.round((by - from) / step), n)
 }
 const pick = <T>(all: readonly T[], rnd: () => number) => all[Math.min(all.length - 1, Math.floor(rnd() * all.length))]
+/** First how good it is, then how much of it there is, of what that quality may have. */
+const roll = (id: AffixId, rnd: () => number): Affix => {
+  const { from, step, n } = stepsOf(id)
+  const q = n ? rollQuality(AFFIX_LUCK, rnd) : EVEN_QUALITY
+  const at = pick(Array.from({ length: n + 1 }, (_, i) => i).filter((i) => qualityAt(i, n) === q), rnd)
+  return { id, by: +(from + at * step).toFixed(2) }
+}
 /** One more for a weapon that has `kept`. */
 export const rollWeaponAffix = (is: Armed['is'], q: Quality, kept: readonly Affix[], rnd: () => number) => roll(pick(openTo(is, q, kept), rnd), rnd)
 /** All a dish has: the first of what it is mostly made of, the rest as they come. */

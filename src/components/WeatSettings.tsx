@@ -8,7 +8,7 @@ import { SettingsChoice, SettingsGroup, SettingsSwitch } from '@/components/Sett
 import { useSettings } from '@/components/useSettings'
 import { MapSources } from '@/components/WeatSources'
 import type { Play } from '@/weat/play'
-import { shadowsOf } from '@/weat/stage'
+import type { PictureQuality } from '@/weat/autoPicture'
 import { LABEL } from '@/weat/style'
 
 // Weat's own settings (GameBase shows them in its panel), and what 显示 puts in the corner
@@ -32,9 +32,9 @@ const SHADOW = [
   { key: 'high', name: '高' },
 ] as const
 
-/** Weat's own settings, by kind. `pad`: how the pad's ways are held, where there is a pad; `lessons`: how it is played. */
-export const weatSettings = ({ pad, lessons }: { pad?: ReactNode; lessons: ReactNode }): SettingsSection[] => [
-  { key: 'display', name: '显示', icon: ComputerIcon, content: <Display /> },
+/** Weat's own settings, by kind. `picture`: how finely the world is drawn now; `pad`: how the pad's ways are held, where there is a pad; `lessons`: how it is played. */
+export const weatSettings = ({ picture, pad, lessons }: { picture: PictureQuality; pad?: ReactNode; lessons: ReactNode }): SettingsSection[] => [
+  { key: 'display', name: '显示', icon: ComputerIcon, content: <Display picture={picture} /> },
   {
     key: 'control',
     name: '控制',
@@ -50,13 +50,16 @@ export const weatSettings = ({ pad, lessons }: { pad?: ReactNode; lessons: React
   { key: 'map', name: '地图数据', icon: MapsIcon, content: <MapSources /> },
 ]
 
-function Display() {
+function Display({ picture }: { picture: PictureQuality }) {
   const [settings, change] = useSettings()
+  const isAuto = settings.isPictureAuto
   return (
     <div>
       <SettingsGroup name="画质">
-        <SettingsChoice name="清晰度" options={SHARPNESS} value={settings.sharpness} onChange={(sharpness) => change({ sharpness })} />
-        <SettingsChoice name="阴影" options={SHADOW} value={shadowsOf(settings.shadows)} onChange={(shadows) => change({ shadows })} />
+        {/* (Taken over, it is as the game had it: nothing changes until something is picked.) */}
+        <SettingsSwitch name="自动" isOn={isAuto} onChange={(on) => change(on ? { isPictureAuto: true } : { isPictureAuto: false, ...picture })} />
+        <SettingsChoice name="清晰度" options={SHARPNESS} disabled={isAuto} value={picture.sharpness} onChange={(sharpness) => change({ sharpness })} />
+        <SettingsChoice name="阴影" options={SHADOW} disabled={isAuto} value={picture.shadows} onChange={(shadows) => change({ shadows })} />
       </SettingsGroup>
       <SettingsGroup name="性能">
         {DISPLAY.map(({ key, name }) => (

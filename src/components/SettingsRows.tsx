@@ -31,12 +31,12 @@ export function SettingsSwitch({ name, isOn, onChange }: { name: string; isOn: b
 }
 
 /** A row with one of a few to pick, all of them seen. */
-export function SettingsChoice<K extends string>({ name, options, value, onChange }: { name: string; options: readonly { key: K; name: string }[]; value: K; onChange: (value: K) => void }) {
+export function SettingsChoice<K extends string>({ name, options, disabled, value, onChange }: { name: string; options: readonly { key: K; name: string }[]; disabled?: boolean; value: K; onChange: (value: K) => void }) {
   return (
     <SettingsRow name={name}>
       <GlassButtonGroup aria-label={name}>
         {options.map(({ key, name }) => (
-          <GlassButtonGroupItem key={key} aria-pressed={key === value} className={cn('px-4', key === value && CHOSEN)} onClick={() => onChange(key)}>
+          <GlassButtonGroupItem key={key} disabled={disabled} aria-pressed={key === value} className={cn('px-4', key === value && CHOSEN)} onClick={() => onChange(key)}>
             {name}
           </GlassButtonGroupItem>
         ))}
