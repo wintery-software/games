@@ -2,7 +2,7 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { carryOf, CLOTHES, coverOf, guardOf, paceOf, WEAR_PLACES } from '@/weat/clothes'
 import { type Player, World } from '@/weat/game'
-import { gearOf, isSpoiled, newStack, PACK_SLOTS, paceWith, roomFor, stackOf } from '@/weat/gear'
+import { gearOf, HAND_SLOTS, isSpoiled, newStack, PACK_SLOTS, paceWith, roomFor, stackOf } from '@/weat/gear'
 import { GROCERIES } from '@/weat/groceries'
 import type { FromWorld } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
@@ -57,7 +57,7 @@ describe('clothes', () => {
     expect(p.pack[3]?.kind).toBe('cap')
     w.hear('a', { t: 'undress', place: 'feet', slot: 4 })
     expect(p.pack[4]?.kind).toBe('bat')
-    expect(p.pack[0]?.kind).toBe('sneakers')
+    expect(p.pack[HAND_SLOTS + 1]?.kind).toBe('sneakers')
     expect(p.worn).toEqual({ head: 'beanie' })
   })
   test('what is not worn is not put on, nor from nowhere', () => {

@@ -6,7 +6,7 @@ import { keptAside } from './aside'
 import { levelOf, type AttributeKind } from './attributes'
 import { CAR_HEALTH, spotOf } from './carHarm'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
-import { drive, powerOf, type Driven, type Wheel } from './driving'
+import { drive, DRIVE_ZOOM, powerOf, stickWheel, type Driven, type Wheel } from './driving'
 import type { CarAim, Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, Uses, ZombieInfoNow } from './net'
 import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
@@ -35,6 +35,7 @@ import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText,
 import { counted, LAND_URL, landFrom, type Land } from './land'
 import { solidsOf } from './solids'
 import { LandMap, NORTH_TURN } from './map'
+import { upClear } from './names'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
 import { homeFloorOf, Ride } from './ride'
@@ -44,6 +45,7 @@ import type { Clear } from './roomView'
 import { entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isInReach, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
+import { raised, type Told } from './rows'
 import { unpackScar, withPits, type Scar } from './scar'
 import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
@@ -132,12 +134,8 @@ const FIGHT_MS = 10_000
 /** The camera as it was, kept in the tab over a refresh. */
 const VIEW_KEPT = 'games:weat-view'
 
-/** The world is seen from so much farther off by one who drives, and so far ahead of the car for each m/s (m). */
-const DRIVE_ZOOM = 0.7
+/** One who drives sees so far ahead of the car for each m/s (m). */
 const AHEAD_S = 0.42
-/** With the stick, a car turns as hard as it goes for being so far off its way (1/rad); pushed farther behind it than this (rad), it backs up. */
-const STICK_STEER = 1.8
-const STICK_BACK = 2.2
 /** It runs into something so hard (m/s) that it is told; and so many of these are a whole jolt. */
 const CRASH_V = 2.5
 const CRASH_JOLT_V = 18
@@ -159,6 +157,9 @@ const RED_S = 0.22
 /** Whom nothing hurts for now is seen and unseen in turn, each for so long (ms). */
 const BLINK_MS = 110
 const LOSS_S = 1
+/** A word told among others: its size, and how far up out of their way it is. And how fast it goes there. */
+type Row = Pick<Told, 'w' | 'h' | 'up'>
+const ROW_UP_K = 14
 /** How long one faces the way it went, at the least and the most (ms); and how near the pointer a zombie is meant (px). */
 const FACE_MS = 320
 const FACE_MAX_MS = 900
@@ -512,7 +513,7 @@ export class Play {
   private isCatchingUp = false
   /** How fast the player goes now (m/s). */
   private going = { x: 0, z: 0 }
-  private losses: { x: number; y: number; z: number; s: number; word: HTMLElement }[] = []
+  private losses: { x: number; y: number; z: number; s: number; word: HTMLElement; row?: Row }[] = []
   private seen = { x: 0, y: 0, z: 0 }
   /** What the camera looks at before it is moved aside: the player, or the room they are in. */
   private lookedAt = { x: 0, z: 0 }
@@ -1327,6 +1328,8 @@ export class Play {
   private putPin(e: HTMLElement, pin: { thing: string; x: number; y: number }) {
     const at = this.thingOnPage(pin.thing)
     if (!at) return
+    // (What stands beside the thing keeps clear of its name, however long.)
+    e.style.setProperty('--name', `${this.lit?.id === pin.thing && this.litName ? this.litName.offsetWidth / 2 : 0}px`)
     const { clientWidth, clientHeight } = this.words
     // (How far what is in it reaches from it, each way.)
     const parts = [...e.children].map((c) => c.getBoundingClientRect())
@@ -1677,7 +1680,7 @@ export class Play {
   }
   /** So many of something to the player's good, up from there; in its quality's colour. */
   private gain(word: HTMLElement, x: number, y: number, z: number) {
-    this.losses.push({ x, y, z, s: 0, word })
+    this.losses.push({ x, y, z, s: 0, word, row: { w: word.offsetWidth, h: word.offsetHeight, up: null } })
   }
   private zombieHurt(n: Extract<News, { t: 'zombieHurt' }>) {
     const z = this.zombies.get(n.id)
@@ -1694,7 +1697,7 @@ export class Play {
     this.stage.effects.gore(z.x, z.y + h * 0.55, z.z, n.damage)
     // (The player's own blows are counted. A swing through several jolts the ground once.)
     if (n.by === this.me?.id) {
-      this.gain(this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : BLOW, `${n.damage}`), z.x + (Math.random() - 0.5) * 0.4, z.y + h + 0.35, z.z)
+      this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : BLOW, `${n.damage}`) })
       if (!isWound && this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500), (this.joltedFor = this.swungAt)
     }
     if (!isWound) this.landed(n.by, { x: z.x, y: z.y, z: z.z, damage: n.damage })
@@ -1783,11 +1786,7 @@ export class Play {
     const isBraking = this.isBraking || !!key('Space')
     const push = Math.hypot(this.way.x, this.way.y)
     if (!push) return { gas: key('KeyW', 'ArrowUp') - key('KeyS', 'ArrowDown'), steer: key('KeyA', 'ArrowLeft') - key('KeyD', 'ArrowRight'), isBraking }
-    const off = turnTo(0, Math.atan2(x, z) - d.facing, 1)
-    // (Backing up, its back goes that way.)
-    const isBack = Math.abs(off) > STICK_BACK
-    const steer = isBack ? -turnTo(0, off + Math.PI, 1) : off
-    return { gas: Math.min(1, push) * (isBack ? -1 : 1), steer: Math.max(-1, Math.min(1, steer * STICK_STEER)), isBraking }
+    return { ...stickWheel(d, x, z, push), isBraking }
   }
   /** Whether they give gas at the wheel: the engine sounds of it. */
   private isPulling = false
@@ -1809,9 +1808,7 @@ export class Play {
     this.link.send({ t: 'drive', x: +d.x.toFixed(3), y: +y.toFixed(3), z: +d.z.toFixed(3), facing: +facing.toFixed(3), tilt: +tilt.toFixed(3), v: +v.toFixed(2), ...(isHit && { hit: { v: +hit.v.toFixed(2), car: hit.car } }) })
   }
   private putCar(c: CarHere) {
-    c.model.userData.brakes.visible = c.brakeS > 0
-    c.model.position.set(c.x, c.y, c.z)
-    c.model.rotation.set(c.tilt, c.facing, 0)
+    this.stage.putCar(c.model, c, c.brakeS > 0)
   }
   /** The car someone drives, as it is drawn. */
   private carOf(id: string) {
@@ -2873,7 +2870,7 @@ export class Play {
       if (!d.hop && r < namedR) (named = d), (namedR = r)
     }
     // (Of a heap, one name alone: more would lie over each other.)
-    if (named) this.setWord(named.label, named.x, named.y + 0.75, named.z)
+    if (named) this.nameDrop(named)
     for (const s of this.sheep.values()) {
       const slow = 1 - Math.exp(-dt * 8)
       const step = Math.hypot(s.tx - s.x, s.tz - s.z)
@@ -2909,14 +2906,23 @@ export class Play {
       this.setWord(t.bubble, (m?.x ?? t.x) + 0.5, (m?.y ?? t.y) + top, (m?.z ?? t.z) + 0.5)
     }
 
+    const rows: { row: Row; x: number; y: number; word: HTMLElement }[] = []
     for (const l of [...this.losses]) {
       l.s += dt
       const k = l.s / LOSS_S
       // Up fast, then slower, and gone.
-      this.setWord(l.word, l.x, l.y + 1.1 * (1 - (1 - k) ** 3), l.z)
+      const y = l.y + 1.1 * (1 - (1 - k) ** 3)
+      if (l.row) rows.push({ row: l.row, word: l.word, ...this.stage.toPage(l.x, y, l.z) })
+      else this.setWord(l.word, l.x, y, l.z)
       l.word.style.opacity = String(Math.min(1, (1 - k) * 3))
       if (k >= 1) l.word.remove(), this.losses.splice(this.losses.indexOf(l), 1)
     }
+    // (Many picked up at once are told one over another.)
+    raised(rows.map(({ row, x, y }) => ({ ...row, x, y }))).forEach((up, i) => {
+      const { row, word, x, y } = rows[i]
+      row.up = row.up === null ? up : row.up + (up - row.up) * Math.min(1, dt * ROW_UP_K)
+      this.putWord(word, x, y - row.up)
+    })
 
     if (this.press) {
       if (!this.press.isHeld && now - this.press.at > HOLD_MS) this.press.isHeld = true
@@ -3216,6 +3222,16 @@ export class Play {
     return false
   }
 
+  /** The name of what lies on the ground, over all that is said of the thing at hand where they would meet. */
+  private nameDrop(d: DropHere) {
+    const { x, y } = this.stage.toPage(d.x, d.y + 0.75, d.z)
+    this.putWord(d.label, x, y)
+    const said = [this.litName, this.wayOut, ...[...this.pins.keys()].flatMap((e) => [...e.children])].filter((e) => !!e && (e as HTMLElement).style.visibility !== 'hidden')
+    if (!said.length || d.label.style.visibility === 'hidden') return
+    const up = upClear(d.label.getBoundingClientRect(), said.map((e) => e!.getBoundingClientRect()).filter((b) => b.width), NAMES_APART_PX)
+    if (up) this.putWord(d.label, x, y - up)
+  }
+
   private setWord(e: HTMLElement, x: number, y: number, z: number) {
     const p = this.stage.toPage(x, y, z)
     this.putWord(e, p.x, p.y)
@@ -3255,6 +3271,8 @@ export function causeText({ what, by, kind, effect, gear }: Cause, id: string, m
 
 /** How far over a thing its name is (px); and in it the key that uses it, where there is a keyboard. */
 const NAME_OVER_PX = 6
+/** And how far apart two names are at the least (px). */
+const NAMES_APART_PX = 4
 const MATE = '!text-sky-300'
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */

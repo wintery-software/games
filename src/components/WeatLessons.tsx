@@ -41,7 +41,7 @@ export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boo
       <div className="flex flex-col gap-4 landscape-phone:gap-2">
         {/* (As tall for a short one as for a long one: nothing under it moves.) */}
         <p className={cn(BODY, 'min-h-24 whitespace-pre-line landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? lesson.touch : lesson.keys}</p>
-        <div role="group" aria-label="操作" className="grid grid-cols-5 gap-2 landscape-phone:mt-auto">
+        <div role="group" aria-label="操作" className="grid grid-cols-6 gap-2 landscape-phone:mt-auto landscape-phone:grid-cols-4">
           {LESSONS.map((l) => (
             <GlassButton key={l.key} aria-pressed={l === lesson} className={cn('min-w-0 !px-1', l === lesson && CHOSEN)} onClick={() => setLesson(l)}>
               {l.title}
@@ -134,6 +134,9 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
               {has('stick') && <Stick at={shown.stick} />}
               <span className="flex-1" />
               {has('bag') && !shown.panel && button('bag', Backpack01Icon)}
+              {/* (The game's too are there only at the wheel.) */}
+              {has('car') && shown.isDriving && button('getOut', PAD_BUTTONS.getOut.icon)}
+              {has('car') && shown.isDriving && button('brake', PAD_BUTTONS.brake.icon)}
               {has('jump') && button('jump', PAD_BUTTONS.jump.icon)}
               {has('attack') && button('attack', PAD_BUTTONS.attack.icon)}
             </div>

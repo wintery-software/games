@@ -863,6 +863,12 @@ export class Stage {
     this.cars.add(g)
     return g
   }
+  /** A car where it is; `isBraking`: its brake lamps lit. */
+  putCar(g: CarModel, { x, y, z, facing, tilt }: { x: number; y: number; z: number; facing: number; tilt: number }, isBraking: boolean) {
+    g.userData.brakes.visible = isBraking
+    g.position.set(x, y, z)
+    g.rotation.set(tilt, facing, 0)
+  }
   /** A car as it is, harmed so. */
   harmCar(g: CarModel, look: number, id: number, harm: CarHarm) {
     const seen = seenHarm(harm)
