@@ -58,11 +58,14 @@ export class Builder {
   private at: number[] = []
   private normal: number[] = []
   private color: number[] = []
+  /** The cell of the tree each point is of, along x and z; −1: of none. */
+  private stem: number[] = []
   private stack = [new T.Matrix4()]
   private seed: number
   /** The leaves of what is built, that are drawn apart (foliage.ts); and the tree those to come are on. */
   readonly foliage: Foliage
   private root: Root = { x: 0, y: 0, z: 0, tall: 1, turn: 0 }
+  private isTree = false
 
   /** `foliage`: where its leaves go, if they are to go with others'. */
   constructor(seed = 1, foliage = new Foliage()) {
@@ -92,6 +95,7 @@ export class Builder {
       v.fromArray(s.normal, i * 3).applyMatrix3(n3).normalize()
       this.normal.push(v.x, v.y, v.z)
       this.color.push(r * j, g * j, b * j, 1 - glow / 2.55)
+      this.stem.push(this.isTree ? Math.floor(this.root.x) : -1, this.isTree ? Math.floor(this.root.z) : -1)
     }
   }
   /** A box standing on y. */
@@ -121,6 +125,7 @@ export class Builder {
   rootHere(tall: number) {
     v.set(0, 0, 0).applyMatrix4(this.stack.at(-1)!)
     this.root = { x: v.x, y: v.y, z: v.z, tall, turn: this.rnd() }
+    this.isTree = true
   }
   /** A spray of leaves, its middle at (x, y, z), that faces `out` (foliage.ts); `up`: the way its picture's top points, any way if not said. */
   spray(kind: Spray, c: string, x: number, y: number, z: number, size: number, out: readonly [number, number, number], loose: number, bough: number, up?: readonly [number, number, number]) {
@@ -133,7 +138,7 @@ export class Builder {
 
   /** All of another's shapes, as they stand. */
   add(b: Builder) {
-    for (const [mine, theirs] of [[this.at, b.at], [this.normal, b.normal], [this.color, b.color]]) for (let i = 0; i < theirs.length; i++) mine.push(theirs[i])
+    for (const [mine, theirs] of [[this.at, b.at], [this.normal, b.normal], [this.color, b.color], [this.stem, b.stem]]) for (let i = 0; i < theirs.length; i++) mine.push(theirs[i])
   }
 
   geometry() {
@@ -141,6 +146,7 @@ export class Builder {
     g.setAttribute('position', new T.BufferAttribute(new Float32Array(this.at), 3))
     g.setAttribute('normal', new T.BufferAttribute(Int8Array.from(this.normal, (n) => Math.round(n * 127)), 3, true))
     g.setAttribute('color', new T.BufferAttribute(Uint8Array.from(this.color, (c) => Math.max(0, Math.min(255, Math.round(c * 255)))), 4, true))
+    g.setAttribute('stem', new T.BufferAttribute(Int16Array.from(this.stem), 2))
     return g
   }
 }

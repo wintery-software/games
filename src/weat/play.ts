@@ -8,7 +8,7 @@ import { Ears, stuffOf, type Around, type Sound } from './hear'
 import { Fingers } from './fingers'
 import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isInside, placeOf, SIZE, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
-import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, treeOf, type Facing, type Shape } from './kinds'
+import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, isTree, treeOf, type Facing, type Shape } from './kinds'
 import { LAND_URL, landFrom, type Land } from './land'
 import { LandMap, NORTH_UP } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
@@ -708,7 +708,7 @@ export class Play {
       const cell = this.grid.get(x, q, z)
       if (!cell) continue
       const kind = kindOf(cell)
-      return (kind === 'tree' || kind === 'pine') && y - q < (treeOf(cell).h || 3) ? q : undefined
+      return isTree(kind) && y - q < (treeOf(cell).h || 3) ? q : undefined
     }
     return undefined
   }
