@@ -43,13 +43,14 @@ const DOOR = '#7a5638'
 const MAT = '#4b5563'
 
 /** A room's parts: what is always seen, and each outer wall, seen only from inside. */
-export type RoomParts = { inside: Builder; walls: Record<Side, Builder>; lamps: [number, number, number][] }
+export type RoomParts = { inside: Builder; walls: Record<Side, Builder>; lamps: [number, number, number][]; /** Of what there is something to do with, by its id: which points of `inside` are its own, from one to before another. */ things: Map<string, readonly [from: number, to: number]> }
 
 export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
   const look = LOOKS[plan.look]
   const { x: ox, z: oz } = originOf(slot)
   const { w: W, d: D, h: H, door } = plan
   const inside = new Builder(slot + 5)
+  const things: RoomParts['things'] = new Map()
   const walls = Object.fromEntries(SIDES.map((s) => [s, new Builder(slot + 6)])) as Record<Side, Builder>
   const from = (b: Builder, f: () => void) => b.in(ox, FLOOR_Y, oz, 0, f)
 
@@ -71,7 +72,9 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
     }
     for (const f of plan.fixtures) {
       const isAcross = f.faces === 'east' || f.faces === 'west'
+      const from = inside.count
       inside.in(f.x + f.w / 2, 0, f.z + f.d / 2, TURN[f.faces], () => look.fixture(inside, f, isAcross ? f.d : f.w, isAcross ? f.w : f.d))
+      if (f.does) things.set(f.id, [from, inside.count])
     }
     look.more?.(inside, plan)
   })
@@ -113,7 +116,7 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
     const [x, z] = isAcross ? [mid, door.side === 'north' ? 0.4 : D - 0.4] : [door.side === 'west' ? 0.4 : W - 0.4, mid]
     inside.box(isAcross ? door.w * 0.85 : 0.55, 0.025, isAcross ? 0.55 : door.w * 0.85, MAT, x, 0, z, 0, 0)
   })
-  return { inside, walls, lamps: (look.lamps ?? []).map(([x, y, z]) => [ox + x, FLOOR_Y + y, oz + z]) }
+  return { inside, walls, things, lamps: (look.lamps ?? []).map(([x, y, z]) => [ox + x, FLOOR_Y + y, oz + z]) }
 }
 
 /** The way each outer wall looks: into the room. */

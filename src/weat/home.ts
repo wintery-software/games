@@ -26,7 +26,7 @@ function elsewhere(s: Stack, now: number, from: 'roomDays' | 'fridgeDays', to: '
  * What each thing at home is asked (net.ts `act`'s `ask`; with none, only to show what it has), and what it then shows.
  * A store: one place of the pack put in, or one of its own taken out (`to`: into this empty place there), or moved to another of its own. (In a changing room, which keeps nothing, `slots` is empty.)
  */
-export type StoreAsk = { put: number; to?: number } | { take: number; to?: number } | { move: number; to: number }
+export type StoreAsk = { put: number; to?: number } | { take: number; to?: number } | { move: number; to: number } | { /** All of the pack that it keeps. */ putAll: true }
 export type StoreShows = { slots: Pack }
 export type CookAsk = { make: string }
 /** How much there is to cook with, of each thing: in the pack, the cupboard and the fridge together; and what was just made. */

@@ -17,7 +17,7 @@ const TAKES = { cupboard: ['food', '食物'], fridge: ['food', '食物'], dress:
 const storeOf = (p: Player) => (p.store ??= newStore())
 
 /** A whole stack from one place to another, as much of it as fits, into the empty place `goal` if it is one; `as`: what becomes of it on the way. Whether any did. */
-function carryOver(from: Pack, at: number, to: Pack, now: number, as: (s: Stack, now: number) => Stack, goal: unknown) {
+function carryOver(from: Pack, at: number, to: Pack, now: number, as: (s: Stack, now: number) => Stack, goal?: unknown) {
   const s = from[at]!
   if (Number.isInteger(goal) && to[goal as number] === null) {
     to[goal as number] = as(s, now)
@@ -30,7 +30,7 @@ function carryOver(from: Pack, at: number, to: Pack, now: number, as: (s: Stack,
   return true
 }
 
-const store = (kind: StoreKind): Act => (p, { put, take, move, to }, host) => {
+const store = (kind: StoreKind): Act => (p, { put, putAll, take, move, to }, host) => {
   // (A changing room keeps nothing: there one only looks at what one wears.)
   if (!planOf(host.place.id)?.isPrivate) return host.show({ slots: [] } satisfies StoreShows)
   const slots = storeOf(p)[kind]
@@ -43,6 +43,11 @@ const store = (kind: StoreKind): Act => (p, { put, take, move, to }, host) => {
     if (gearOf(p.pack[put]!.kind).is !== is) host.no(`${name}只能存放${what}`)
     else if (carryOver(p.pack, put, slots, host.now, isCold ? chilled : as, to)) host.packNew()
     else host.no(`${name}已满`)
+  } else if (putAll === true) {
+    const all = p.pack.flatMap((s, i) => (s && gearOf(s.kind).is === is ? [i] : []))
+    if (all.filter((i) => carryOver(p.pack, i, slots, host.now, isCold ? chilled : as)).length) host.packNew()
+    if (!all.length) host.no(`背包中没有${what}`)
+    else if (all.some((i) => p.pack[i])) host.no(`${name}已满`)
   } else if (isIn(slots, take)) {
     if (carryOver(slots, take, p.pack, host.now, isCold ? warmed : as, to)) host.packNew()
     else host.no('背包已满')
