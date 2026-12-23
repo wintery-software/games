@@ -34,6 +34,7 @@ import WeatDev from '@/components/WeatDev'
 import { Details } from '@/components/WeatDetails'
 import { EffectIcons } from '@/components/WeatEffects'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
+import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { WeatherNow } from '@/components/WeatWeather'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
@@ -345,7 +346,7 @@ function Game() {
   const inHand = shown.own.pack[at]
   const handName = RULES.isBuildable ? itemName(hand) : inHand ? gearOf(inHand.kind).name : '空手'
   const bagCell = (
-    <GlassButtonGroupItem aria-label="背包" className="w-full min-w-0" onClick={() => setIsBagOpen(true)}>
+    <GlassButtonGroupItem aria-label="背包" className={cn('w-full min-w-0', placeLook(false))} onMouseDown={keepNoFocus} onClick={() => setIsBagOpen(true)}>
       <HugeiconsIcon icon={Backpack01Icon} />
     </GlassButtonGroupItem>
   )
@@ -686,7 +687,7 @@ function Hotbar({ slots, at, own, pictureOf, isNumbered, onTake, className, end 
       {slots.map((item, i) => {
         const left = leftOf(item, own)
         return (
-          <GlassButtonGroupItem key={i} aria-label={itemName(item)} aria-pressed={i === at} aria-keyshortcuts={`${i + 1}`} className={cn('relative w-full min-w-0', i === at && CHOSEN)} onClick={() => onTake(i)}>
+          <GlassButtonGroupItem key={i} aria-label={itemName(item)} aria-pressed={i === at} aria-keyshortcuts={`${i + 1}`} className={cn('relative w-full min-w-0', placeLook(i === at))} onMouseDown={keepNoFocus} onClick={() => onTake(i)}>
             <Picture src={pictureOf(item)} className={cn('size-9 max-w-full object-contain', left === 0 && 'grayscale')} />
             {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
             {left !== null && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', COUNT, i === at ? '[-webkit-text-stroke-color:var(--color-sky-200)] dark:[-webkit-text-stroke-color:var(--color-sky-300)]' : left === 0 && 'text-red-400')}>{left}</span>}
