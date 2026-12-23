@@ -346,6 +346,8 @@ export class World {
     const was = this.players.get(id)
     if (was) {
       was.isNew = false
+      // (As the dev panel of a page just opened has them: one come back asks for its own again.)
+      Object.assign(was, { isSafe: false, isTireless: false, pace: 1 })
       if (was.isDown) this.rise(was)
       return was
     }
