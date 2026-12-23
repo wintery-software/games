@@ -86,6 +86,11 @@ export const WAYS: Record<Sound, Way> = {
   'engine-start': { file: 'weat/engine-start.mp3', gain: 0.3, heard: 24 },
   'engine-stop': { file: 'weat/engine-stop.mp3', gain: 0.26, heard: 20 },
   'tyre-burst': { file: 'weat/tyre-burst.mp3', gain: 0.6, heard: 36 },
+  // (The doors of shops and garages: scripts/weat-door-sounds.mjs.)
+  'door-open': { file: 'weat/door-open.mp3', gain: 0.24, heard: 12 },
+  'door-shut': { file: 'weat/door-shut.mp3', gain: 0.24, heard: 12 },
+  'shutter-up': { file: 'weat/shutter-up.mp3', gain: 0.28, heard: 18 },
+  'shutter-down': { file: 'weat/shutter-down.mp3', gain: 0.28, heard: 18 },
   ...each('horn', [...MAKES], (m) => HORNS[m].short),
   ...(Object.fromEntries(MAKES.map((m) => [`horn-${m}-long`, HORNS[m].long])) as Record<`horn-${Make}-long`, Way>),
   ram: { file: 'anycube/impact.mp3', gain: 0.5, heard: 30, rate: 0.75 },
