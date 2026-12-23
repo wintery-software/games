@@ -18,7 +18,7 @@ export const TOLD_S = 3.6
 const ASIDE_K = 3.2
 
 /** A body is on the ground after so long (s), comes up from it once more by so much (of a quarter turn), and for so long (s). */
-const DOWN_S = 0.72
+export const DOWN_S = 0.72
 const BOUNCE = 0.05
 const BOUNCE_S = 0.18
 /** How soon its limbs are out of what they did (s), and at rest on the ground (1/s). */
@@ -65,7 +65,7 @@ export class Falling {
 }
 
 /** A body on its way down: since when (s), the way it faced and the way it comes to face (rad), and whether it falls on its face. */
-export type Body = { s: number; from: number; to: number; isForward: boolean; hasLanded: boolean }
+export type Body = { s: number; from: number; to: number; isForward: boolean; hasLanded: boolean; /** Off their feet already as they died: they lie as that has them (motion.ts). */ isLaid?: boolean }
 
 /** The ways round `away` a body is let fall, the nearest first (rad). */
 const WAYS = [0, 0.5, -0.5, 1, -1, 1.6, -1.6, 2.3, -2.3, PI]

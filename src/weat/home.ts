@@ -1,6 +1,7 @@
 // What a player keeps at home (rooms/home.ts), and what is done there: what the page and the server both go by.
 
 import { DAY_MS, gearOf, isSpoiled, type Food, type GearKind, type Pack, type Stack } from './gear'
+import type { Quality } from './quality'
 
 /** Where things are kept at home, by the fixture's `does`; and how many places each has. */
 export const STORES = { cupboard: 18, fridge: 18, dress: 18 } as const
@@ -40,6 +41,5 @@ export function freshness(s: Stack, now: number, isInFridge: boolean): { leftMs:
 export type StoreAsk = { put: number; to?: number } | { take: number; to?: number } | { move: number; to: number } | { /** All of the pack that it keeps. */ putAll: true }
 export type StoreShows = { slots: Pack }
 export type CookAsk = { make: string }
-/** How much there is to cook with, of each thing: in the pack, the cupboard and the fridge together; and what was just made. */
-export type CookShows = { has: Partial<Record<GearKind, number>>; made?: GearKind }
-export type SleepShows = { isRested: true }
+/** How much there is to cook with, of each thing: in the pack, the cupboard and the fridge together; and what was just made, and how good. */
+export type CookShows = { has: Partial<Record<GearKind, number>>; made?: GearKind; q?: Quality }

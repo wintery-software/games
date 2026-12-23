@@ -14,6 +14,7 @@ import wasm from '../node_modules/@jitl/quickjs-ng-wasmfile-release-sync/dist/em
 import { isUserId } from '../src/shared/codes'
 import { World, type Kept, type Player } from '../src/weat/game'
 import { LAND_URL, landFrom, squaresFrom } from '../src/weat/land'
+import { RUIN } from '../src/weat/ruin'
 import type { ToWorld } from '../src/weat/net'
 import { Sandbox } from '../src/weat/sandbox'
 import { CODE_MAX } from '../src/weat/script'
@@ -52,7 +53,8 @@ export class WeatArea extends DurableObject<Env> {
       const land = await landFrom(await env.ASSETS.fetch(`https://assets${LAND_URL}`))
       const last = (meta as { land?: string } | undefined)?.land
       // (Not here any more: the world begins again.)
-      const was = last && last !== land.id ? await env.ASSETS.fetch(`https://assets/weat/${last}`).then(squaresFrom).catch(() => undefined) : undefined
+      // (Its file, whatever was laid over it: ruin.ts.)
+      const was = last && last !== `${land.id}+${RUIN}` ? await env.ASSETS.fetch(`https://assets/weat/${last.split('+')[0]}`).then(squaresFrom).catch(() => undefined) : undefined
       this.world = new World(sandbox, land, kept, undefined, undefined, was)
       const known = await ctx.storage.get<{ place?: string; weather: Weather; at: number }>('weather')
       // (Of another place: asked for anew.)

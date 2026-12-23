@@ -9,6 +9,8 @@ import { drawBox, drawPiece, drawSlope, isWhole, slopeAt, topKey, type Face, typ
 import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, isTree, kindOf, sinkOf, toneOf, treeOf } from './kinds'
 import { fbm, hash, noise, type Line } from './land'
 import { buildCell, Builder, hasModel } from './model'
+import type { Grime, Stand } from './ruin'
+import { isSpill, lookOfStand, SPILLS } from './ruinModel'
 import { deepAt, dustAt, groundReader, markOn, type Made, type Scar } from './scar'
 import { fineTile, tileAt, tileOf, TILE_VARIANTS } from './tiles'
 
@@ -32,12 +34,12 @@ export type Crown = { at: T.Vector3; r: number; up: number }
 /** Room for one square's sides, used again for each, and made larger as one needs it. */
 let room = roomFor(4096)
 function roomFor(quads: number) {
-  return { quads, at: new Float32Array(quads * 12), normal: new Int8Array(quads * 12), uv: new Uint16Array(quads * 8), color: new Uint16Array(quads * 12) }
+  return { quads, at: new Float32Array(quads * 12), normal: new Int8Array(quads * 12), uv: new Uint16Array(quads * 8), color: new Uint16Array(quads * 12), soil: new Uint8Array(quads * 16) }
 }
 function widen() {
   const was = room
   room = roomFor(was.quads * 2)
-  for (const k of ['at', 'normal', 'uv', 'color'] as const) room[k].set(was[k])
+  for (const k of ['at', 'normal', 'uv', 'color', 'soil'] as const) room[k].set(was[k])
 }
 
 /** Where the middle of a tree's crown is, of its height. */
@@ -48,7 +50,7 @@ export type Tones = { all: readonly Tone[]; trims: Trims }
 /** (The ground slopes from one height to the next, so much at most.) */
 const SLOPE_MOST = 0.55
 
-export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], fine: FineSquare | null = null, tones: Tones | null = null, made: Omit<Made, 'get'> | null = null): ChunkModel {
+export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], fine: FineSquare | null = null, tones: Tones | null = null, made: Omit<Made, 'get'> | null = null, stands: readonly Stand[] = [], grime: Grime | null = null): ChunkModel {
   const [x0, z0] = cornerOf(c)
   const cells = grid.chunk(c)!
   // (Within the square straight from its cells: it is asked for many thousand times.)
@@ -69,12 +71,23 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
   const crowns: Crown[] = []
   const b = new Builder(c + 1)
   const E = 0.002
+  /** How much dirt (0) and soot (1) lies at a place on the ground (soil.ts lays them). */
+  const soilAt = (x: number, z: number, which: 0 | 1) => {
+    const [u, v] = [Math.max(0, Math.min(CHUNK, x - x0)), Math.max(0, Math.min(CHUNK, z - z0))]
+    const [i, k] = [Math.min(CHUNK - 1, Math.floor(u)), Math.min(CHUNK - 1, Math.floor(v))]
+    const [fu, fv] = [u - i, v - k]
+    const at = (i * (CHUNK + 1) + k) * 2 + which
+    const next = at + (CHUNK + 1) * 2
+    return ((grime![at] * (1 - fv) + grime![at + 2] * fv) * (1 - fu) + (grime![next] * (1 - fv) + grime![next + 2] * fv) * fu) * 255
+  }
   const face: Face = (at, face, tone, uv, variant, k) => {
+    const isSoiled = !!grime && face[1] > 0.6
     if (n === room.quads) widen()
     const t = tileAt(fineTile(tone.tile), variant)
     const [i12, i8] = [n * 12, n * 8]
     const K = (65535 / TINT_MAX) * k
     for (let i = 0; i < 4; i++) {
+      for (const j of [0, 1] as const) room.soil[n * 16 + i * 4 + j] = isSoiled ? soilAt(at[i * 3], at[i * 3 + 2], j) : 0
       for (let j = 0; j < 3; j++) {
         room.at[i12 + i * 3 + j] = at[i * 3 + j]
         room.normal[i12 + i * 3 + j] = Math.round(face[j] * 127)
@@ -194,6 +207,7 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
           const t = tileAt(tileOf(shown, isTop), Math.floor(hash(x * 5 + s, z * 7 + y * 3) * TILE_VARIANTS))
           if (n === room.quads) widen()
           const { at, normal, uv, color } = room
+          room.soil.fill(0, n * 16, n * 16 + 16)
           const [i12, i8] = [n * 12, n * 8]
           for (let i = 0; i < 4; i++) {
             const p = side.at[i]
@@ -226,6 +240,25 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
       if (toneOf(under)) drawBox(face, box, slope(x0 + x + 0.5, z0 + z + 0.5, top) - top + box.y, tones.all, x0, z0)
     }
   if (fine && tones) for (const p of fine.slopes) if (toneOf(get(x0 + p.under[0], p.under[1], z0 + p.under[2]))) drawSlope(face, p, tones.all, x0, z0)
+  /** How high the ground is drawn at a place about the height `y`, for what lies on it; null: something stands there. */
+  const lieAt = (y: number) => (x: number, z: number) => {
+    const [i, k] = [Math.floor(x), Math.floor(z)]
+    if (!isInside(i, 0, k)) return null
+    let up = Math.min(HEIGHT - 2, Math.ceil(y) + 1)
+    while (up > 0 && !get(i, up, k)) up--
+    const cell = get(i, up, k)
+    const top = up + heightOf(cell)
+    return !toneOf(cell) || hasModel(cell) || Math.abs(top - y) > 1 ? null : slope(x, z, top)
+  }
+  for (const s of stands) {
+    const [i, j, k] = s.under
+    // (Gone with the ground under it, as solids.ts has it.)
+    if (!toneOf(getNow(i, j, k))) continue
+    const one = new Builder(s.seed, b.foliage)
+    if (isSpill(s.kind)) SPILLS[s.kind].lay(one, s.x, s.z, s.turn, lieAt(s.y))
+    else one.in(s.x, slope(s.x, s.z, s.y), s.z, s.turn, () => lookOfStand(s.kind as Exclude<Stand['kind'], keyof typeof SPILLS>).draw(one))
+    b.add(one)
+  }
   for (const l of lines) paint(b, l, x0, z0, get, slope, lowerBy)
   if (scar) strew(b, scar, x0, z0, (x, z) => { const was = ground?.at(x, z); return was ? was.length - 1 + heightOf(was[was.length - 1]) : null }, slope)
   const land = new T.BufferGeometry()
@@ -233,6 +266,7 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
   land.setAttribute('normal', new T.BufferAttribute(room.normal.slice(0, n * 12), 3, true))
   land.setAttribute('uv', new T.BufferAttribute(room.uv.slice(0, n * 8), 2, true))
   land.setAttribute('color', new T.BufferAttribute(room.color.slice(0, n * 12), 3, true))
+  if (grime) land.setAttribute('soil', new T.BufferAttribute(room.soil.slice(0, n * 16), 4, true))
   const index = n * 4 > 65535 ? new Uint32Array(n * 6) : new Uint16Array(n * 6)
   for (let i = 0; i < n; i++) index.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6)
   land.setIndex(new T.BufferAttribute(index, 1))
