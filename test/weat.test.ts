@@ -568,7 +568,7 @@ describe('what players do', () => {
     const ground = w.grid.floorUnder(50.5, 50.5, HEIGHT)
     const other = w.grid.floorUnder(60.5, 50.5, HEIGHT)
     for (const y of [0, 1, 2]) w.setCell(50, ground + y, 50, cellOf('brick'))
-    w.setCell(60, other - 1, 50, 0)
+    for (const y of [1, 2, 3]) w.setCell(60, other - y, 50, 0)
     const kept = structuredClone(w.save())
     // The same place, a cell higher all over.
     const raised = (c: number) => {
@@ -579,8 +579,9 @@ describe('what players do', () => {
     }
     const next = new World(sandbox, { ...VILLAGE, id: 'other', chunk: raised, tablets: [] }, kept, seeded(), () => NOON, VILLAGE.chunk)
     for (const y of [0, 1, 2]) expect(next.grid.get(50, ground + 1 + y, 50)).toBe(cellOf('brick'))
-    expect(next.grid.get(60, other, 50)).toBe(0)
-    expect(next.grid.get(60, other - 1, 50)).not.toBe(0)
+    // (A hole as deep as it was, open from its top.)
+    for (const y of [0, 1, 2]) expect(next.grid.get(60, other - y, 50)).toBe(0)
+    expect(next.grid.get(60, other - 3, 50)).not.toBe(0)
     const again = next.save()
     expect(again[`chunk:${chunkOf(50, 50)}`]).toBeInstanceOf(Uint8Array)
     expect(again.meta).toMatchObject({ land: 'other' })
