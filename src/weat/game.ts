@@ -19,6 +19,7 @@ import { Horde, isZombieKind, type Prey } from './horde'
 import { Indoors, type InRoom, type KeptIn } from './indoors'
 import { Traffic } from './traffic'
 import type { Land } from './land'
+import { solidsOf } from './solids'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
 import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
 import { canReach } from './reach'
@@ -236,7 +237,7 @@ export class World {
       if (c >= CHUNKS * CHUNKS) return this.indoors.chunk(c)
       const packed = this.packed.get(c)
       return packed ? unpackChunk(packed) : land.chunk(c)
-    })
+    }, solidsOf(land))
     const meta = kept?.meta as { time: number; ids: number; land?: string; isLeft?: boolean } | undefined
     if (meta) (this.time = meta.time), (this.ids = meta.ids)
     // (Of what was made of the land while players could, nothing is left once they no longer can: only what has happened to it since.)
