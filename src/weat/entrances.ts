@@ -9,6 +9,7 @@ import { drawBox, drawPiece, drawSlope, type Face, type FineSquare, openingOf, t
 import { CHUNK, CHUNKS, Grid, HEIGHT } from './grid'
 import type { Land } from './land'
 import { Builder } from './model'
+import { drawSign, SIGNS } from './signs'
 import { weatTuning } from './tuning'
 
 const TUNED = weatTuning.values
@@ -115,6 +116,7 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
       front(LAMP, 2, -half * 0.6, half * 0.6, OPEN_H - 0.3, OPEN_H - 0.16, OVER * 2)
     }
     shine(d, y, squares)
+    if (d.place in SIGNS) drawSign(model, SIGNS[d.place], y)
     shines.push({ x: d.x, y, z: d.z, nx: d.nx, nz: d.nz, w: d.w })
   }
 
