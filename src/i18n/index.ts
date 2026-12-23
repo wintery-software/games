@@ -1,10 +1,13 @@
 import { createElement, Fragment, isValidElement, type ReactNode, useSyncExternalStore } from 'react'
-import { createTranslator, type ICUArgs, type ICUTags, type MessageKeys, type NestedKeyOf, type NestedValueOf } from 'use-intl/core'
+import { createTranslator } from 'use-intl/core'
 
 import { settingsNow, watchSettings } from '@/components/useSettings'
 import en from './en'
+import type { Args, ArgsRich, Key, Said } from './keys'
 import { isLocale, type Locale, localeFor, SOURCE_LOCALE } from './locales'
 import zhCN from './zh-CN'
+
+export type { Key, Said } from './keys'
 
 // What the site says, in each of its languages (use-intl, with ICU messages: https://next-intl.dev/docs/usage/translations).
 //
@@ -17,27 +20,16 @@ import zhCN from './zh-CN'
 //
 // `t` is called while drawing, never kept: a text made once at the top of a module stays in the language it was made in.
 // When the language changes the whole page is drawn again (App.tsx); what draws text itself, outside React, hears of it
-// by `onLocale`. The server says keys, not text (`Said`): the page puts them into words (`textOf`).
+// by `onLocale`. The server says keys, not text (`said`, keys.ts): the page puts them into words (`textOf`).
 //
 // test/i18n.test.ts fails on a key a language lacks, and on text written in the code.
 
 const MESSAGES = { 'zh-CN': zhCN, en } as const
-type Messages = typeof zhCN
-
-/** Every message's key. */
-export type Key = MessageKeys<Messages, NestedKeyOf<Messages>>
-type At<K extends string> = Extract<NestedValueOf<Messages, K>, string>
-
-type Values<M extends string> = ICUArgs<M, { ICUArgument: string | number; ICUNumberArgument: number; ICUDateArgument: Date }>
-type RichValues<M extends string> = ICUArgs<M, { ICUArgument: ReactNode; ICUNumberArgument: number; ICUDateArgument: Date }> & Omit<ICUTags<M, (inside: ReactNode) => ReactNode>, 'v'>
-/** (Of a key that may be one of several, what any of them takes.) */
-type All<T> = (T extends unknown ? (v: T) => void : never) extends (v: infer A) => void ? A : never
-type ArgsOf<V> = Partial<V> extends V ? [values?: V] : [values: { [K in keyof V]: V[K] }]
 
 type Translate = {
-  <K extends Key>(key: K, ...args: ArgsOf<All<Values<At<K>>>>): string
+  <K extends Key>(key: K, ...args: Args<K, string | number>): string
   /** For the page: a value may be anything drawn, <v>…</v> is a value in the default text colour (its words round it are muted by what they are in), and any other tag is given as a function. */
-  rich: <K extends Key>(key: K, ...args: ArgsOf<All<RichValues<At<K>>>>) => ReactNode
+  rich: <K extends Key>(key: K, ...args: ArgsRich<K>) => ReactNode
   /** Whether there is such a message: for a key made of what is not known here. */
   has: (key: string) => key is Key
 }
@@ -99,3 +91,6 @@ export const t = Object.assign((key: string, values?: object) => translators[loc
 
 /** Several things named one after another. */
 export const listOf = (words: readonly string[]) => words.join(t('shared.list.comma'))
+
+/** What the server said, in words. */
+export const textOf = ([key, values = {}]: Said): string => (t as (key: Key, values: object) => string)(key, Object.fromEntries(Object.entries(values).map(([name, v]) => [name, typeof v === 'object' ? textOf(v) : v])))

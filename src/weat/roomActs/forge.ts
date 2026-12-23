@@ -32,7 +32,7 @@ export const forge: Act = (p, { slot, look, do: what, nth }, host) => {
   if (!canForge(s) || lookOf(s) !== look) return show()
   if (what === 'scrap') {
     const pack = scrapped(p.pack, slot as number)
-    if (!pack) return host.no('背包已满'), show()
+    if (!pack) return host.no('weat.no.packFull'), show()
     p.pack = pack
     host.packNew()
     return show({ parts: scrapOf(s) })
@@ -40,7 +40,7 @@ export const forge: Act = (p, { slot, look, do: what, nth }, host) => {
   const affixes = s.affixes ?? []
   const at = what === 'add' && isOpen(s) ? affixes.length : what === 'reset' && affixes[nth as number] ? (nth as number) : null
   if (at === null) return show()
-  if (partsIn(p.pack) < AFFIX_COST[at]) return host.no('零件不足'), show()
+  if (partsIn(p.pack) < AFFIX_COST[at]) return host.no('weat.no.parts'), show()
   const kept = affixes.filter((_, i) => i !== at)
   const affix = rollWeaponAffix(gearIn(s).is as 'weapon' | 'gun', s.q ?? 0, kept, host.rnd)
   p.pack[slot as number] = withThese(s, [...affixes.slice(0, at), affix, ...affixes.slice(at + 1)])

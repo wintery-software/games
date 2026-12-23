@@ -1,18 +1,18 @@
 // The shops still open (shops.ts), inside: each boarded up and barred, with its shelves to buy from.
 
 import type { Fixture, Place, RoomPlan, Side } from '../rooms'
-import { SHELF_NAMES, type Shelf } from '../shops'
+import { SHELVES, type Shelf } from '../shops'
 
 /** Something that only stands there. */
 export const thing = (kind: string, id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `${kind}-${id}`, kind, x, z, w, d, faces })
 /** A shelf to buy from: `of`, what is on it. (Its id begins with it: `shelfIn`.) */
-export const shelf = (kind: string, of: Shelf, id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `${of}-${id}`, kind, x, z, w, d, faces, name: SHELF_NAMES[of], does: 'shop' })
+export const shelf = (kind: string, of: Shelf, id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `${of}-${id}`, kind, x, z, w, d, faces, name: `weat.kind.${of}`, does: 'shop' })
 /** A till, behind its bars: all the shop has. */
-const till = (id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `till-${id}`, kind: 'till', x, z, w, d, faces, name: '收银台', does: 'shop' })
+const till = (id: string, x: number, z: number, w: number, d: number, faces: Side): Fixture => ({ id: `till-${id}`, kind: 'till', x, z, w, d, faces, name: 'weat.thing.till', does: 'shop' })
 /** What is on a shelf, by its id; null: a till. */
 export const shelfIn = (id: string): Shelf | null => {
   const of = id.split('-')[0]
-  return Object.hasOwn(SHELF_NAMES, of) ? (of as Shelf) : null
+  return (SHELVES as readonly string[]).includes(of) ? (of as Shelf) : null
 }
 
 /** The booth of the petrol station's keepers, among its pumps: glass on every side, what works the pumps under it; now it sells what they had. */

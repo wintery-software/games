@@ -11,7 +11,6 @@ export type ShopKind = (typeof SHOP_KINDS)[number]
 /** The shelves a shop's goods stand on. */
 export const SHELVES = ['fresh', 'food', 'drink', 'medicine', 'gun', 'ammo', 'weapon', 'clothing', 'material'] as const
 export type Shelf = (typeof SHELVES)[number]
-export const SHELF_NAMES: Record<Shelf, string> = { fresh: '生鲜', food: '食品', drink: '饮料', medicine: '药品', gun: '枪械', ammo: '弹药', weapon: '武器', clothing: '服装', material: '材料' }
 
 /** (`id`: the place's, rooms/shops.ts.) */
 export type Shop = { id: string; kind: ShopKind }

@@ -5,7 +5,7 @@
 import { MIDDLE, turned } from './geo'
 
 /** The place on earth whose weather the world has: the middle of its map. */
-export const PLACE = { name: '圣克拉拉', latitude: +MIDDLE.lat.toFixed(4), longitude: +MIDDLE.lon.toFixed(4) }
+export const PLACE = { name: 'Santa Clara', latitude: +MIDDLE.lat.toFixed(4), longitude: +MIDDLE.lon.toFixed(4) }
 /** Whose data they are, in the words its licence asks for (https://open-meteo.com/en/licence). */
 export const SOURCE = { text: 'Weather data by Open-Meteo.com', url: 'https://open-meteo.com/' }
 

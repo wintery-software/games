@@ -1,0 +1,48 @@
+// The screens of what is carried, worn, kept, made, bought and found.
+
+export default {
+  pack: {
+    title: '背包',
+    hotbar: '道具栏',
+    inHand: '手中道具',
+    worn: '穿戴',
+    empty: '空',
+    /** A place on the body and what is worn there, read out. */
+    wornThere: '{place}：{thing}',
+    picked: '已选取 {n} 项',
+    use: '使用',
+    stop: '取消',
+    putOn: '穿上',
+    takeOff: '脱下',
+    discard: '丢弃',
+    affixes: '词条',
+  },
+  codex: { title: '图鉴', locked: '未解锁' },
+  store: { takeOut: '取出', putIn: '存入' },
+  cook: { cook: '烹饪', dishes: '菜品', ingredients: '食材', made: '已完成{dish}：{affixes}' },
+  forge: {
+    parts: '零件',
+    partsMore: '零件 +{n}',
+    partsHave: '零件 {n}/{cost}',
+    noWeapons: '背包内无武器',
+    weapons: '武器',
+    scrap: '拆解',
+    scrapSure: '确认拆解',
+    random: '随机词条',
+    add: '强化',
+    reset: '重置',
+  },
+  shop: {
+    restock: '{n} 分钟后补货',
+    shelves: '货架',
+    stock: '库存 {n}',
+    left: '剩余 <v>{n}</v>',
+    soldOut: '售罄',
+    amount: '数量',
+    fewer: '减少',
+    more: '增加',
+    buy: '购买 {price}',
+  },
+  site: { searching: '搜索', broken: '搜索中断', empty: '空', treatment: '治疗', treat: '治疗', treatFor: '治疗{what}', wounds: '外伤', noTreatment: '无需治疗' },
+  claim: { title: '认领公寓', text: '认领后即为你唯一的家<br></br>可从任意公寓的入口或车库进入', claim: '认领' },
+} as const

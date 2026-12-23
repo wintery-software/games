@@ -60,7 +60,7 @@ const treatAct: Act = (p, ask, host) => {
   // (Asked for nothing: come to see what there is.)
   if (ask.what === undefined) return
   if (treat(p, ask.what)) host.ownNew()
-  else if (p.health < healthMost(p).value || Object.keys(p.effects).length) host.no('金币不足')
+  else if (p.health < healthMost(p).value || Object.keys(p.effects).length) host.no('weat.no.coins')
 }
 
 export const SITE_ACTS: Record<string, Act> = { search, treat: treatAct }

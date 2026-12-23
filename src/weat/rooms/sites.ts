@@ -3,7 +3,7 @@
 // out (rooms.ts). What is found in them: ../loot.ts; what is done in them: ../siteActs.ts.
 
 import { AID_DOORS } from '../aidStation'
-import { boxOf, type BoxKind } from '../loot'
+import type { BoxKind } from '../loot'
 import type { Fixture, Place, RoomPlan, Side } from '../rooms'
 import type { ZombieKind } from '../zombies'
 import { shelf, thing } from './shops'
@@ -21,7 +21,7 @@ const officers: Haunt = { n: [7, 9], kinds: { walker: 45, riot: 32, runner: 14, 
 
 export const AID_ID = 'aid'
 export const SITES: readonly Site[] = [
-  { id: AID_ID, room: 'aid', name: '军方临时救护站', doors: AID_DOORS.map(({ x, z }) => ({ x, z, faces: 'south', w: 2 })) },
+  { id: AID_ID, room: 'aid', doors: AID_DOORS.map(({ x, z }) => ({ x, z, faces: 'south', w: 2 })) },
   { id: 'police', room: 'police', name: 'Santa Clara Police Department', area: 'Santa Clara Police Department', haunt: officers },
   { id: 'mcdonalds', room: 'mcdonalds', name: 'McDonald’s', area: "McDonald's", isKnown: true, haunt: some },
   { id: 'fiorillos', room: 'restaurant', name: 'Fiorillo’s', area: 'Fiorillo’s', haunt: some },
@@ -44,7 +44,7 @@ export const SITES: readonly Site[] = [
 /** A thing that only stands there. */
 const stand = (kind: string, x: number, z: number, w: number, d: number, faces: Side = 'south'): Fixture => ({ id: `${kind}-${x}-${z}`, kind, x, z, w, d, faces })
 /** One that is searched. */
-const box = (kind: BoxKind, x: number, z: number, w: number, d: number, faces: Side = 'south'): Fixture => ({ ...stand(kind, x, z, w, d, faces), name: boxOf(kind).name, does: 'search' })
+const box = (kind: BoxKind, x: number, z: number, w: number, d: number, faces: Side = 'south'): Fixture => ({ ...stand(kind, x, z, w, d, faces), name: `weat.thing.${kind}`, does: 'search' })
 /** What is walked over. */
 const flat = (kind: string, x: number, z: number, w: number, d: number): Fixture => ({ ...stand(kind, x, z, w, d), isFlat: true })
 const wall = (x: number, z: number, w: number, d: number) => ({ x, z, w, d })
@@ -56,7 +56,7 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
     door: { side: 'south', at: 6, w: 2 },
     walls: [wall(14, 0, 1, 5)],
     fixtures: [
-      { ...stand('doctor', 5, 2, 4, 1), name: '军医', does: 'treat' },
+      { ...stand('doctor', 5, 2, 4, 1), name: 'weat.thing.doctor', does: 'treat' },
       stand('supplies', 5, 0, 4, 1),
       ...[0, 3, 11].map((x) => stand('cot', x, 0, 1, 2)),
       ...[0, 2, 11, 13].map((x) => stand('cot', x, 5, 1, 2, 'north')),
@@ -64,8 +64,8 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
       // Past the partition: what the army took over from the stores that shut, given out for coins.
       shelf('stores', 'food', 'one', 15, 0, 3, 1, 'south'), shelf('stores', 'medicine', 'one', 18, 0, 2, 1, 'south'), shelf('stores', 'drink', 'one', 20, 0, 2, 1, 'south'), shelf('cooler', 'fresh', 'one', 22, 0, 3, 1, 'south'),
       shelf('rail', 'clothing', 'one', 16, 3, 3, 1, 'south'), shelf('folded', 'clothing', 'two', 20, 3, 2, 1, 'south'), shelf('shoes', 'clothing', 'three', 24, 2, 1, 3, 'west'),
-      { ...thing('issue', 'one', 16, 6, 4, 1, 'south'), name: '物资供应处', does: 'shop' },
-      { ...thing('fitting', 'one', 23, 6, 2, 2, 'west'), name: '更衣处', does: 'dress' }, thing('mirror', 'one', 24, 5, 1, 1, 'west'),
+      { ...thing('issue', 'one', 16, 6, 4, 1, 'south'), name: 'weat.thing.supplies', does: 'shop' },
+      { ...thing('fitting', 'one', 23, 6, 2, 2, 'west'), name: 'weat.thing.fittingRoom', does: 'dress' }, thing('mirror', 'one', 24, 5, 1, 1, 'west'),
     ],
   },
   // After its own tour: the lobby with the desk in its arch and the stairs; behind the desk the records, and dispatch. To the

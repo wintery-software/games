@@ -1,16 +1,16 @@
-// What a weapon, a gun or a dish has besides its quality (词条): each a name and one number, by chance within its bounds.
+// What a weapon, a gun or a dish has besides its quality (词条): each one number, by chance within its bounds.
 // A weapon is given them at the workbench at home (roomActs/forge.ts), a dish as it is cooked (roomActs/home.ts); what
 // is found or bought has none. The page and the server go by the same: `withAffixes` puts them into a thing's own
 // numbers, after its quality (gear.ts gearIn).
 
-import { effectOf, powerOn, type EffectKind } from './effectKinds'
+import type { EffectKind } from './effectKinds'
 import type { Food, Gear, GearKind, Weapon } from './gear'
 import type { Gun } from './guns'
 import { QUALITIES, rollQuality, type Quality } from './quality'
 
 type Armed = Weapon | Gun
-/** `from` to `to`, by steps of `step`: how much of it one may have. `fits`: whether a weapon may have it at that quality; `text`: what it does, of so much, told as `many` (`12%`, or its bounds). */
-type WeaponAffix = { name: string; from: number; to: number; fits: (is: Armed['is'], q: Quality) => boolean; text: (many: string, is: Armed['is']) => string; on: <T extends Armed>(gear: T, by: number) => T }
+/** `from` to `to`, by steps of `step`: how much of it one may have. `fits`: whether a weapon may have it at that quality. */
+type WeaponAffix = { from: number; to: number; fits: (is: Armed['is'], q: Quality) => boolean; on: <T extends Armed>(gear: T, by: number) => T }
 const any = () => true
 const melee = (is: Armed['is']) => is === 'weapon'
 const gun = (is: Armed['is']) => is === 'gun'
@@ -20,20 +20,20 @@ const onGun = (change: (g: Gun, by: number) => Partial<Gun>) => <T extends Armed
 const neat = (v: number) => +v.toFixed(2)
 
 const WEAPON_AFFIXES = {
-  sharp: { name: '锋利', from: 0.08, to: 0.15, fits: any, text: (n) => `伤害 +${n}`, on: (g, by) => ({ ...g, damage: Math.max(g.damage + 1, Math.round(g.damage * (1 + by))) }) },
-  quick: { name: '轻巧', from: 0.06, to: 0.12, fits: any, text: (n, is) => `${is === 'gun' ? '射击' : '攻击'}速度 +${n}`, on: (g, by) => ({ ...g, everyS: g.everyS / (1 + by) }) },
+  sharp: { from: 0.08, to: 0.15, fits: any, on: (g, by) => ({ ...g, damage: Math.max(g.damage + 1, Math.round(g.damage * (1 + by))) }) },
+  quick: { from: 0.06, to: 0.12, fits: any, on: (g, by) => ({ ...g, everyS: g.everyS / (1 + by) }) },
   // (The best are never worn anyway.)
-  sturdy: { name: '耐用', from: 0.3, to: 0.6, fits: (_, q) => q < 4, text: (n) => `耐久度 +${n}`, on: (g, by) => ({ ...g, hits: Math.round(g.hits * (1 + by)) }) },
-  critical: { name: '暴击', from: 0.08, to: 0.15, fits: any, text: (n) => `${n} 几率造成双倍伤害`, on: (g, by) => ({ ...g, critical: by }) },
-  bounty: { name: '赏金', from: 0.2, to: 0.4, fits: any, text: (n) => `击杀金币 +${n}`, on: (g, by) => ({ ...g, bounty: by }) },
-  rending: { name: '放血', from: 0.15, to: 0.3, fits: melee, text: (n) => `${n} 几率使丧尸流血`, on: onWeapon((_, by) => ({ rending: by })) },
-  stunning: { name: '震慑', from: 0.1, to: 0.2, fits: melee, text: (n) => `${n} 几率使丧尸停顿 ${STUN_S} 秒`, on: onWeapon((_, by) => ({ stunning: by })) },
-  long: { name: '加长', from: 0.1, to: 0.2, fits: melee, text: (n) => `攻击距离 +${n}`, on: onWeapon((w, by) => ({ reach: neat(w.reach * (1 + by)) })) },
-  easy: { name: '省力', from: 0.15, to: 0.3, fits: melee, text: (n) => `体力消耗 −${n}`, on: onWeapon((_, by) => ({ easy: by })) },
-  steady: { name: '精准', from: 0.2, to: 0.4, fits: gun, text: (n) => `散布 −${n}`, on: onGun((g, by) => ({ spreadDeg: neat(g.spreadDeg * (1 - by)) })) },
-  deft: { name: '快装', from: 0.15, to: 0.3, fits: gun, text: (n) => `装填时间 −${n}`, on: onGun((g, by) => ({ reloadS: neat(g.reloadS * (1 - by)) })) },
-  roomy: { name: '扩容', from: 0.2, to: 0.4, fits: gun, text: (n) => `装弹量 +${n}`, on: onGun((g, by) => ({ holds: Math.max(g.holds + 1, Math.round(g.holds * (1 + by))) })) },
-  silent: { name: '消音', from: 0.3, to: 0.5, fits: gun, text: (n) => `声响范围 −${n}`, on: onGun((g, by) => ({ heard: Math.round(g.heard * (1 - by)) })) },
+  sturdy: { from: 0.3, to: 0.6, fits: (_, q) => q < 4, on: (g, by) => ({ ...g, hits: Math.round(g.hits * (1 + by)) }) },
+  critical: { from: 0.08, to: 0.15, fits: any, on: (g, by) => ({ ...g, critical: by }) },
+  bounty: { from: 0.2, to: 0.4, fits: any, on: (g, by) => ({ ...g, bounty: by }) },
+  rending: { from: 0.15, to: 0.3, fits: melee, on: onWeapon((_, by) => ({ rending: by })) },
+  stunning: { from: 0.1, to: 0.2, fits: melee, on: onWeapon((_, by) => ({ stunning: by })) },
+  long: { from: 0.1, to: 0.2, fits: melee, on: onWeapon((w, by) => ({ reach: neat(w.reach * (1 + by)) })) },
+  easy: { from: 0.15, to: 0.3, fits: melee, on: onWeapon((_, by) => ({ easy: by })) },
+  steady: { from: 0.2, to: 0.4, fits: gun, on: onGun((g, by) => ({ spreadDeg: neat(g.spreadDeg * (1 - by)) })) },
+  deft: { from: 0.15, to: 0.3, fits: gun, on: onGun((g, by) => ({ reloadS: neat(g.reloadS * (1 - by)) })) },
+  roomy: { from: 0.2, to: 0.4, fits: gun, on: onGun((g, by) => ({ holds: Math.max(g.holds + 1, Math.round(g.holds * (1 + by))) })) },
+  silent: { from: 0.3, to: 0.5, fits: gun, on: onGun((g, by) => ({ heard: Math.round(g.heard * (1 - by)) })) },
 } satisfies Record<string, WeaponAffix>
 export type WeaponAffixId = keyof typeof WEAPON_AFFIXES
 const WEAPON_IDS = Object.keys(WEAPON_AFFIXES) as WeaponAffixId[]
@@ -46,14 +46,14 @@ export const BLEED_HARM = 3
 export const BLEED_S = 8
 
 /** What a dish does besides: an effect for so long (s), or (`fuller`) its own, for longer. `step`: in kilograms it goes by halves. */
-type FoodAffix = { name: string; from: number; to: number; step?: number; gives?: EffectKind; s?: number; cures?: readonly EffectKind[] }
+type FoodAffix = { from: number; to: number; step?: number; gives?: EffectKind; s?: number; cures?: readonly EffectKind[] }
 const MINUTE_S = 60
-const gives = (kind: EffectKind, minutes: number, from = 0, to = 0, more: Partial<FoodAffix> = {}): FoodAffix => ({ name: effectOf(kind).name, from, to, gives: kind, s: minutes * MINUTE_S, ...more })
+const gives = (kind: EffectKind, minutes: number, from = 0, to = 0, more: Partial<FoodAffix> = {}): FoodAffix => ({ from, to, gives: kind, s: minutes * MINUTE_S, ...more })
 const FOOD_AFFIXES = {
   strong: gives('strong', 5, 0.1, 0.2),
   tough: gives('tough', 5, 0.1, 0.2),
   tireless: gives('tireless', 8, 0.15, 0.3),
-  filling: { name: '饱腹', from: 0.5, to: 1 },
+  filling: { from: 0.5, to: 1 },
   refreshing: gives('refreshed', 5, 0, 0, { cures: ['poison'] }),
   hearty: gives('hearty', 8, 5, 10, { step: 0.5 }),
 } satisfies Record<string, FoodAffix>
@@ -75,8 +75,9 @@ export type AffixId = WeaponAffixId | FoodAffixId
 /** One that a thing has, and how much of it: a share, or kilograms; 0 where there is no more or less of it. */
 export type Affix = { id: AffixId; by: number }
 const isFoodAffix = (id: AffixId): id is FoodAffixId => Object.hasOwn(FOOD_AFFIXES, id)
-const boundsOf = (id: AffixId): { name: string; from: number; to: number; step?: number } => (isFoodAffix(id) ? FOOD_AFFIXES[id] : WEAPON_AFFIXES[id])
-export const affixName = (id: AffixId) => boundsOf(id).name
+export const boundsOf = (id: AffixId): { from: number; to: number; step?: number } => (isFoodAffix(id) ? FOOD_AFFIXES[id] : WEAPON_AFFIXES[id])
+/** The effect one gives, and for how long. */
+export const affixGives = (id: AffixId): Pick<FoodAffix, 'gives' | 's'> => (isFoodAffix(id) ? (FOOD_AFFIXES[id] as FoodAffix) : {})
 
 /** The most a thing may have, by its quality. */
 const WEAPON_MOST = [1, 2, 3, 4, 5] as const
@@ -128,16 +129,6 @@ function withFoodAffix(food: Food, id: FoodAffixId, by: number): Food {
   return { ...food, gives: { ...food.gives, [kind!]: s }, ...(by && { powers: { ...food.powers, [kind!]: by } }), ...(cures.length && { cures: [...new Set([...(food.cures ?? []), ...cures])] }) }
 }
 
-const share = (v: number) => `${Math.round(v * 100)}%`
-/** What it does; with no `by`, between which bounds. (No number breaks from its unit.) */
-export const affixText = (id: AffixId, is: Gear['is'], by?: number) => toldOf(id, is, by).replace(/(?<=\d) /g, '\u00a0')
-function toldOf(id: AffixId, is: Gear['is'], by?: number): string {
-  const { from, to } = boundsOf(id)
-  if (!isFoodAffix(id)) return WEAPON_AFFIXES[id].text(by === undefined ? `${Math.round(from * 100)}~${share(to)}` : share(by), is === 'gun' ? 'gun' : 'weapon')
-  if (id === 'filling') return `${effectOf('fed').name}时间 +${by === undefined ? `${from * 100}~${share(to)}` : share(by)}`
-  const { gives: kind, s }: FoodAffix = FOOD_AFFIXES[id]
-  return `${powerOn(kind!, by ?? [from, to])!.join(to ? ' ' : '')}，${s! / MINUTE_S} 分钟`
-}
 /** How strong a dish makes an effect: between which bounds; none: it is as it is. */
 export function powerBounds(kind: EffectKind): readonly [from: number, to: number] | undefined {
   const by = FOOD_IDS.map((id): FoodAffix => FOOD_AFFIXES[id]).find((a) => a.gives === kind)

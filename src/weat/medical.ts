@@ -11,15 +11,15 @@ const FEES: Partial<Record<EffectKind, number>> = { bleeding: 150, poison: 120, 
 const COINS_A_HEALTH = 2
 
 export type Treatment = EffectKind | 'wounds'
-export type Bill = { what: Treatment; name: string; coins: number }
+export type Bill = { what: Treatment; coins: number }
 
 type Patient = { effects: Effects; health: number; points?: Points }
 /** What someone may be treated for now, the worst first. */
 export function billsOf({ effects, health, points }: Patient): Bill[] {
-  const bills: Bill[] = EFFECT_KINDS.filter((k) => k in effects && !effectOf(k).isGood).map((k) => ({ what: k, name: effectOf(k).name, coins: FEES[k] ?? 0 }))
+  const bills: Bill[] = EFFECT_KINDS.filter((k) => k in effects && !effectOf(k).isGood).map((k) => ({ what: k, coins: FEES[k] ?? 0 }))
   bills.sort((a, b) => b.coins - a.coins)
   const lost = healthMost({ points }).value - Math.ceil(health)
-  if (lost > 0) bills.push({ what: 'wounds', name: '外伤', coins: lost * COINS_A_HEALTH })
+  if (lost > 0) bills.push({ what: 'wounds', coins: lost * COINS_A_HEALTH })
   return bills
 }
 

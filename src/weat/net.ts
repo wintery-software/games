@@ -1,5 +1,6 @@
 // What the page and the world on the server say to each other (worker/weat.ts), as JSON.
 
+import type { Said } from '../i18n/keys'
 import type { AttributeKind, Points } from './attributes'
 import type { CarHarm } from './carHarm'
 import type { CarInfo } from './cars'
@@ -158,9 +159,11 @@ export type FromWorld =
   | { t: 'gotUp'; isRested: boolean }
   /** A code stone's code, opened; and again after it is run (`isRun`), with what went wrong. */
   | { t: 'code'; id: string; code: string; owner: string; isOn: boolean; error: string | null; log: string[]; isRun: boolean }
-  | { t: 'no'; text: string }
-  /** Said by a player, or, with no `id`, told of them (`甲 加入队伍`); only those who hear it are sent it. */
-  | { t: 'chat'; channel: Channel; id: string | null; name: string; text: string }
+  | { t: 'no'; said: Said }
+  /** Said by a player; only those who hear it are sent it. */
+  | { t: 'chat'; channel: Channel; id: string; name: string; text: string }
+  /** Told in a channel, by no one. */
+  | { t: 'note'; channel: Channel; said: Said }
   | ({ t: 'team' } & TeamNow)
   /** One of the player's team is so now: told as it changes, and as either comes into the team. */
   | ({ t: 'mate' } & Mate)

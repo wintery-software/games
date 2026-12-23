@@ -20,7 +20,7 @@ import { EFFECT_KINDS, effectOf, isLame, isProof, type EffectKind } from './effe
 import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
 import { Navigation, type Leading, type Word } from './navigation'
-import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, namePartsOf, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
+import { countOf, gearIn, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, isRemedy, isSwallowed, move, swingCost, USING_PACE, weaponAt, type GearKind, type Stack } from './gear'
 import { isLandscapePhone } from '@/components/layout'
 import { Bathing } from './bathing'
 import { bodyOf, DOWN_S, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
@@ -230,7 +230,7 @@ const UP_S = 0.6
 const STEP_UP = 0.22
 /** What moves them, by the keyboard. */
 const GO_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']
-const GET_UP: Record<Rest, Doing> = { sleep: { name: '起床' }, sit: { name: '起身' } }
+const GET_UP: Record<Rest, Doing> = { sleep: { name: 'weat.do.getUp' }, sit: { name: 'weat.do.standUp' } }
 /** How high over a head the ring of what is eaten is (m): over the name, where there is one; and how long it takes to go (s). */
 const RING_UP = 0.3
 const RING_OVER_NAME = 0.72
@@ -264,7 +264,7 @@ const DOORS_EVERY_MS = 300
 const DOOR_LEAST_H = 2.1
 /** The land's doors, as things there is something to do with: each by its place among them. */
 const DOOR_ID = /^door:(\d+)$/
-const doorThing = (d: Door, i: number): Fixture => ({ id: `door:${i}`, kind: 'door', x: d.x, z: d.z, w: 0, d: 0, faces: 'south', name: placeOfId(d.place)?.name, does: 'enter' })
+const doorThing = (d: Door, i: number): Fixture => ({ id: `door:${i}`, kind: 'door', x: d.x, z: d.z, w: 0, d: 0, faces: 'south', place: d.place, does: 'enter' })
 /** Neither day birds nor owls are heard in a room: the light between day and night (hear.ts). */
 const INDOOR_DAY = 0.45
 /** Thrown by a car, one slows so soon (1/s), is off the ground so fast (m/s), and has no way of their own while faster than this (m/s). */
@@ -692,9 +692,9 @@ export class Play {
   private isEnded = false
   private askForLand = () => landed((share) => (this.landShare = share))
   /** What keeps them out: in the place of the world, if they are not in it yet. */
-  private fail(text: string) {
-    if (this.isIn) this.hears.said(text)
-    else this.trouble = text
+  private fail(why: Trouble) {
+    if (this.isIn) this.hears.said(t(why))
+    else this.trouble = why
   }
   private queue: FromWorld[] | null = null
   /** (ms.) */
@@ -714,14 +714,14 @@ export class Play {
           this.land = await landing
           this.trouble = null
         } catch {
-          this.trouble = '地图加载失败，请检查网络'
+          this.trouble = 'weat.world.landFailed'
           await new Promise((r) => setTimeout(r, LAND_AGAIN_MS))
           if (this.isEnded) return
           if (this.landing === landing) this.landing = this.askForLand()
         }
       }
       if (this.isEnded) return
-      if (m.land !== this.land.id) return this.hears.outdated(), this.fail('世界已更新，请刷新页面')
+      if (m.land !== this.land.id) return this.hears.outdated(), this.fail('weat.world.outdated')
       this.hello(m, this.land)
       const queue = this.queue ?? []
       this.queue = null
@@ -922,7 +922,7 @@ export class Play {
     } else if (m.t === 'own') {
       const { t: _t, ...own } = m
       const { level } = levelOf(own.xp)
-      if (this.me && level > levelOf(this.own.xp).level) this.gain(this.word(LEVEL, `等级 ${level}`), this.me.x, this.me.y + 2.6, this.me.z)
+      if (this.me && level > levelOf(this.own.xp).level) this.gain(this.word(LEVEL, t('weat.world.levelUp', { n: level })), this.me.x, this.me.y + 2.6, this.me.z)
       this.own = own
       // (What the fallen wore lies on the ground by now, but they are seen in it until they are up.)
       if (own.health > 0) this.dressMe(own.worn)
@@ -974,12 +974,12 @@ export class Play {
     } else if (m.t === 'rests') this.settleIn(m.fixture, m.how)
     else if (m.t === 'gotUp') {
       this.arise()
-      if (m.isRested) this.hears.said('体力已完全恢复')
+      if (m.isRested) this.hears.said(t('weat.world.rested'))
     } else if (m.t === 'shows') this.shows = { ...this.shows, [m.fixture]: m.what }, this.hears.shown({ shows: this.shows })
     else if (m.t === 'code') this.hears.opened(m)
     else if (m.t === 'fell') this.fellBy = { cause: m.cause, life: m.life }
-    else if (m.t === 'no') this.hears.said(m.text)
-    else if (m.t === 'error') this.fail('已在其他页面进入')
+    else if (m.t === 'no') this.hears.said(textOf(m.said))
+    else if (m.t === 'error') this.fail('weat.world.elsewhere')
     else if (m.t === 'chat') {
       this.hears.chat(m)
       this.speak(m.id, m.text)
@@ -1046,7 +1046,7 @@ export class Play {
       const t = this.tablets.get(n.id)
       if (t) (t.bubble.textContent = n.text), (t.bubble.hidden = false), (t.bubbleS = BUBBLE_S), this.sound('say', t.machine?.x ?? t.x, t.machine?.y ?? t.y, t.machine?.z ?? t.z)
     } else if (n.t === 'came') {
-      if (n.player.id !== this.me?.id && !this.players.has(n.player.id)) this.addPlayer(n.player), n.player.isFolk || this.said(`${n.player.name} 进入世界`)
+      if (n.player.id !== this.me?.id && !this.players.has(n.player.id)) this.addPlayer(n.player), n.player.isFolk || this.said(t('weat.world.came', { name: n.player.name }))
       this.hears.shown({ count: this.countPlayers(), people: this.people() })
     } else if (n.t === 'went') {
       const p = this.players.get(n.id)
@@ -1287,7 +1287,7 @@ export class Play {
     this.errand = null
     this.shows = {}
     this.wayOut?.remove()
-    this.wayOut = this.room && this.word(LABEL, '出口')
+    this.wayOut = this.room && this.word(LABEL, t('weat.thing.exit'))
     // (It has no place before they can move: in a lift, only after the ride.)
     if (this.wayOut) this.wayOut.style.visibility = 'hidden'
     this.leaveThings()
@@ -1385,8 +1385,8 @@ export class Play {
     this.stage.outlineThing(lit?.id ?? null)
     this.litName?.remove()
     this.litName = this.litKey = null
-    if (!lit?.name) return
-    this.litName = this.word(LABEL, lit.name)
+    if (!lit?.name && !lit?.place) return
+    this.litName = this.word(LABEL, thingName(lit))
     this.litKey = document.createElement('kbd')
     this.litKey.className = KEY_OF_NAME
     this.litKey.textContent = 'F'
@@ -1414,7 +1414,7 @@ export class Play {
       const part = Math.abs(c.x - me.x) < 4 && Math.abs(c.z - me.z) < 4 && partAt(c, me)
       if (!part) continue
       const id = `${part} ${c.id}`
-      return this.near?.id === id ? this.near : { id, kind: part === 'seat' ? part : 'carTrunk', does: part === 'seat' ? 'drive' : 'search', name: part === 'seat' ? '汽车' : BOXES.trunk.name, x: c.x, z: c.z, w: 0, d: 0, faces: 'south' }
+      return this.near?.id === id ? this.near : { id, kind: part === 'seat' ? part : 'carTrunk', does: part === 'seat' ? 'drive' : 'search', name: part === 'seat' ? 'weat.thing.car' : 'weat.thing.trunk', x: c.x, z: c.z, w: 0, d: 0, faces: 'south' }
     }
     return null
   }
@@ -1522,7 +1522,7 @@ export class Play {
   /** In or out by a door; at flats, with no home yet, they are asked first whether to live there. */
   private goThrough(thing: Fixture) {
     const place = placeOfId(this.doorOf(thing)?.place ?? '')
-    if (place && planOf(place.id).isPrivate && !this.own.flat) return this.hears.shown({ claims: place.name })
+    if (place && planOf(place.id).isPrivate && !this.own.flat) return this.hears.shown({ claims: place.id })
     this.sendMe()
     this.link.send({ t: thing.does as 'enter' | 'leave' })
     // (At once here; the server's word follows.)
@@ -1819,9 +1819,23 @@ export class Play {
     z.bar?.remove()
     this.zombies.delete(z.id)
   }
+  private dropWord = (d: Pick<Drop, 'kind' | 'q' | 'n'>) => (d.kind === 'coins' ? this.word(LABEL, t('weat.world.coins', { times: timesText(d.n) })) : this.gearWord(LABEL, { kind: d.kind, q: d.q, n: d.n }))
+  /** The words that stay over things, in another language now. */
+  private reword = () => {
+    const { lit } = this
+    this.setLit(null)
+    this.setLit(lit)
+    if (this.wayOut) this.wayOut.textContent = t('weat.thing.exit')
+    for (const d of this.drops.values()) {
+      const label = this.dropWord(d)
+      label.style.cssText = d.label.style.cssText
+      d.label.remove()
+      d.label = label
+    }
+  }
   private addDrop(d: Drop) {
     if (this.drops.has(d.id)) return
-    const label = d.kind === 'coins' ? this.word(LABEL, `金币${timesText(d.n)}`) : this.gearWord(LABEL, { kind: d.kind, q: d.q, n: d.n })
+    const label = this.dropWord(d)
     label.style.visibility = 'hidden'
     const model = this.stage.lying(d.kind, d.q)
     model.position.set(d.x, d.y + 0.05, d.z)
@@ -2760,7 +2774,7 @@ export class Play {
       // One a tap.
       this.press = null
       if (this.own.bombs > 0) this.link.send({ t: 'bomb', ...this.throwAt(a) })
-      else this.hears.said('炸弹用完，稍后自动补充')
+      else this.hears.said(t('weat.world.noBombs'))
       return
     }
     if (this.isStone(a)) {
@@ -2771,11 +2785,11 @@ export class Play {
     // (From where they are now: the server goes by it.)
     this.sendMe()
     if (hand.what === 'pickaxe') return this.link.send({ t: 'dig', x: a.x, y: a.y, z: a.z, body: a.body })
-    if (a.body) return isFirst ? this.hears.said('机器上的东西由代码搭建') : undefined
+    if (a.body) return isFirst ? this.hears.said(t('weat.world.byCode')) : undefined
     const { kind } = hand
     const lack = lackOf(this.own.bag, costOf(kind))
     if (lack) {
-      if (isFirst) this.hears.said(`还差${bagText(lack)}`)
+      if (isFirst) this.hears.said(t('weat.no.lacking', { things: bagText(lack) }))
       this.press = null
       return
     }
@@ -3516,20 +3530,22 @@ export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack
 
 /** What `id` fell to, by its name alone; `me`: the player at this page. */
 export function causeText({ what, by, kind, effect }: Cause, id: string, me?: string) {
-  if (what === 'zombie') return kind ? zombieOf(kind).name : '丧尸'
-  if (what === 'car' || what === 'carBlast') return '汽车'
-  if (what === 'effect') return effect ? effectOf(effect).name : '伤势'
-  if (by) return by.id === id ? '自己' : by.id === me ? '你' : by.name
-  return what === 'cannon' ? '机器' : what === 'fall' ? '坠落' : what === 'powder' ? '火药桶' : '炸弹'
+  if (what === 'zombie') return kind ? zombieName(kind) : t('weat.cause.zombie')
+  if (what === 'car' || what === 'carBlast') return t('weat.cause.car')
+  if (what === 'effect') return effect ? effectName(effect) : t('weat.cause.wounds')
+  if (by) return by.id === id ? t('weat.cause.self') : by.id === me ? t('weat.cause.you') : by.name
+  return t(`weat.cause.${what === 'cannon' ? 'machine' : what === 'fall' || what === 'powder' ? what : 'bomb'}`)
 }
 /** The same as a line of what happened to `name`. */
 export function deathText(name: string, cause: Cause, id: string, me?: string) {
   const { what, by } = cause
-  if (what === 'effect') return `${name} 因${causeText(cause, id, me)}倒下`
-  if (what === 'fall' && !by) return `${name} 从高处坠落`
-  // (A name of a player's own stands apart, as the one before it does.)
-  const isNamed = by && by.id !== id && by.id !== me
-  return isNamed ? `${name} 被 ${by.name} 击倒` : `${name} 被${causeText(cause, id, me)}击倒`
+  if (what === 'effect') return t('weat.died.ofEffect', { name, cause: causeText(cause, id, me) })
+  if (what === 'fall' && !by) return t('weat.died.fell', { name })
+  if (by && what !== 'zombie' && what !== 'car' && what !== 'carBlast') {
+    if (by.id === id) return t('weat.died.bySelf', { name })
+    return by.id === me ? t('weat.died.byYou', { name }) : t('weat.died.byPlayer', { name, by: by.name })
+  }
+  return t('weat.died.byThing', { name, by: causeText(cause, id, me) })
 }
 
 /** How far over a thing its name is (px); and in it the key that uses it, where there is a keyboard. */
