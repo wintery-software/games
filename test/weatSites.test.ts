@@ -30,8 +30,9 @@ describe('the places left behind', () => {
     expect(doors.length).toBeGreaterThan(0)
     expect(doors.some((d) => outOf(grid, d))).toBe(true)
   })
-  test('the aid station is near where one comes into the world', () => {
-    const [door] = doorsOf(land, [SITES[0]])
+  test('the aid station is near where one comes into the world, and there is one of it', () => {
+    const [door, ...more] = doorsOf(land, [SITES[0]])
+    expect(more).toEqual([])
     expect(Math.hypot(door.x - land.birthplace.x, door.z - land.birthplace.z)).toBeLessThan(30)
   })
 })
@@ -127,7 +128,7 @@ describe('searching', () => {
 
 describe('the aid station', () => {
   test('it ends what nothing else does, for coins', () => {
-    const p = { effects: { virus: null, bleeding: 12, fed: 30 } as Effects, health: 60, coins: 100 }
+    const p = { effects: { virus: null, bleeding: 12, fed: 30 } as Effects, health: 60, coins: billsOf({ effects: { virus: null }, health: HEALTH_MAX })[0].coins + 10 }
     expect(Object.values(GEAR).some((g) => 'cures' in g && (g.cures as readonly string[])?.includes('virus'))).toBe(false)
     expect(effectOf('virus').isLasting).toBe(true)
     expect(billsOf(p).map((b) => b.what)).toEqual(['virus', 'bleeding', 'wounds'])
