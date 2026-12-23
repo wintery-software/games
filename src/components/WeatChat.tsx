@@ -1,14 +1,15 @@
 import { type FormEvent, type KeyboardEvent as KeyPress, type Ref, useCallback, useEffect, useRef, useState } from 'react'
-import { UserMultipleIcon, BubbleChatIcon } from '@hugeicons/core-free-icons'
+import { BubbleChatIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
-import { ACCENT } from '@/components/accent'
+import { ACCENT, CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent, GlassDialogFooter, GlassInput } from '@/components/kit'
 import { notify } from '@/components/status'
 import { type Channel, CHANNEL_NAMES, CHANNELS, CHAT_BURST, CHAT_EVERY_S, CHAT_MAX, cleanText, isChannel, Pace, TOO_OFTEN } from '@/weat/chat'
 import type { Play, Said } from '@/weat/play'
+import { BODY, CONTROL, GROUND, NOTE, PANEL_SMALL } from '@/weat/style'
 import { TEAM_MAX, type TeamNow } from '@/weat/teams'
 
 // What players say to one another in Weat (weat/chat.ts), in the corner at the lower left: the last lines, which go
@@ -23,7 +24,7 @@ const RECENT_MS = 60_000
 const SHOWN_MS = 10_000
 const CHANNEL_KEY = 'games:weat-chat-channel'
 const COLOURS: Record<Channel, string> = { team: 'text-sky-300', near: 'text-emerald-300', city: 'text-amber-300' }
-const PANE = 'rounded-2xl bg-slate-950/60 text-[13px] leading-5 text-white'
+const PANE = `${CONTROL} ${GROUND} text-[13px] leading-5`
 
 let keys = 0
 
@@ -126,7 +127,7 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, isTou
     <div inert={isHidden} className={cn('pointer-events-none fixed flex flex-col items-start gap-2 transition-opacity duration-500 ease-out inert:opacity-0', isOpen ? 'z-30' : 'z-10', className)}>
       {invite && (
         <div role="alertdialog" aria-label="组队邀请" className={cn(PANE, 'pointer-events-auto flex max-w-full items-center gap-2 py-1.5 pr-1.5 pl-3')}>
-          <span className="min-w-0 truncate">{invite.name} 邀请您组队</span>
+          <span className="min-w-0 truncate">{invite.name} 邀请组队</span>
           <GlassButton className="ml-1 shrink-0" onClick={() => play.answer(invite.id, false)}>
             拒绝
           </GlassButton>
@@ -142,20 +143,20 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, isTou
           onSubmit={send}
           onMouseDown={(e) => !(e.target as HTMLElement).closest('input') && e.preventDefault()}
           onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && document.hasFocus() && onClose()}
-          className={cn(PANE, 'pointer-events-auto flex w-full flex-col gap-2 bg-slate-950/75 p-2')}
+          className={cn(PANE, 'pointer-events-auto flex w-full flex-col gap-2 p-2')}
         >
           <Lines lines={shown} className="h-40 flex-col-reverse overflow-y-auto overscroll-contain landscape-phone:h-20" />
           <div className="flex flex-col gap-2 landscape-phone:flex-row">
             <div className="flex items-center gap-2">
               <GlassButtonGroup aria-label="频道" className="grid min-w-36 flex-1 grid-cols-3">
                 {CHANNELS.map((c) => (
-                  <GlassButtonGroupItem key={c} tabIndex={-1} aria-pressed={c === channel} disabled={!open.includes(c)} className={cn('w-full', COLOURS[c], c === channel && 'bg-white/15 hover:bg-white/15')} onClick={() => choose(c)}>
+                  <GlassButtonGroupItem key={c} tabIndex={-1} aria-pressed={c === channel} disabled={!open.includes(c)} className={cn('w-full', c === channel ? CHOSEN : COLOURS[c])} onClick={() => choose(c)}>
                     {CHANNEL_NAMES[c]}
                   </GlassButtonGroupItem>
                 ))}
               </GlassButtonGroup>
-              <GlassButton tabIndex={-1} aria-label="组队" aria-keyshortcuts="T" className="w-10 !px-0" onClick={onTeam}>
-                <HugeiconsIcon icon={UserMultipleIcon} />
+              <GlassButton tabIndex={-1} aria-keyshortcuts="T" onClick={onTeam}>
+                组队
               </GlassButton>
             </div>
             <GlassInput
@@ -204,14 +205,14 @@ export function TeamDialog({ play, team, others }: { play: Play; team: TeamNow; 
   const rest = others.filter((o) => !members.some((m) => m.id === o.id))
   const isFull = members.length >= TEAM_MAX
   return (
-    <GlassDialogContent className="flex max-h-[82dvh] w-[min(92vw,400px)] flex-col landscape-phone:max-h-[calc(100dvh-1rem)]">
+    <GlassDialogContent className={cn(PANEL_SMALL, 'flex max-h-[82dvh] flex-col landscape-phone:max-h-[calc(100dvh-1rem)]')}>
       <DialogHead title="队伍" />
       <div className="flex min-h-0 flex-col gap-4 overflow-y-auto overscroll-contain">
         {members.length > 0 && (
           <People title={`队员 ${members.length} / ${TEAM_MAX}`}>
             {members.map((m) => (
               <Person key={m.id} name={m.name}>
-                {!m.isHere && <span className="text-muted-foreground text-[13px]">离线</span>}
+                {!m.isHere && <span className={NOTE}>离线</span>}
               </Person>
             ))}
           </People>
@@ -232,7 +233,7 @@ export function TeamDialog({ play, team, others }: { play: Play; team: TeamNow; 
               </Person>
             ))
           ) : (
-            <li className="text-muted-foreground flex h-10 items-center text-[15px]">暂无其他玩家</li>
+            <li className={cn(BODY, 'text-muted-foreground')}>暂无</li>
           )}
         </People>
       </div>
@@ -250,7 +251,7 @@ export function TeamDialog({ play, team, others }: { play: Play; team: TeamNow; 
 function People({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-1.5">
-      <h3 className="text-muted-foreground text-[13px] leading-4 tabular-nums">{title}</h3>
+      <h3 className={NOTE}>{title}</h3>
       <ul className="flex flex-col gap-2">{children}</ul>
     </section>
   )
@@ -258,7 +259,7 @@ function People({ title, children }: { title: string; children: React.ReactNode 
 
 function Person({ name, children }: { name: string; children: React.ReactNode }) {
   return (
-    <li className="flex min-h-10 items-center justify-between gap-3 text-[15px]">
+    <li className={cn(BODY, 'flex min-h-10 items-center justify-between gap-3')}>
       <span className="min-w-0 truncate">{name}</span>
       {children}
     </li>
