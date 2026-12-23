@@ -3,13 +3,14 @@ import { MinusSignIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
-import { ACCENT, CHOSEN } from '@/components/accent'
+import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent } from '@/components/kit'
 import { useNews } from '@/components/useNews'
 import { Coins } from '@/components/WeatCoins'
 import { Facts, Picture } from '@/components/WeatPack'
 import type { PanelProps } from '@/components/WeatRoom'
+import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { gearOf, newStack, roomFor, type GearKind } from '@/weat/gear'
 import { placeOfId } from '@/weat/rooms/all'
 import { shelfIn } from '@/weat/rooms/shops'
@@ -69,7 +70,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
       {shelves.length > 1 && (
         <GlassButtonGroup size="md" aria-label="货架" className="flex w-full shrink-0">
           {shelves.map((s) => (
-            <GlassButtonGroupItem key={s} aria-pressed={s === at} className={cn('min-w-0 flex-1 !px-0', s === at && CHOSEN)} onClick={() => (setShelf(s), setPicked(null), setMany(1))}>
+            <GlassButtonGroupItem key={s} aria-pressed={s === at} className={cn('min-w-0 flex-1 !px-0', placeLook(s === at))} onMouseDown={keepNoFocus} onClick={() => (setShelf(s), setPicked(null), setMany(1))}>
               {SHELF_NAMES[s]}
             </GlassButtonGroupItem>
           ))}
@@ -80,7 +81,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
           {here.map((k) => {
             const isLeft = leftAt(shop, k, sold)
             return (
-              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col gap-0.5 !px-1 py-2', k === kind && CHOSEN)} onClick={() => (setPicked(k), setMany(1))}>
+              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col gap-0.5 !px-1 py-2', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => (setPicked(k), setMany(1))}>
                 <Picture src={pictureOf(k)} className={cn('size-10', !isLeft && 'grayscale')} />
                 <span className="max-w-full truncate text-[13px] leading-4">{nameOf(k)}</span>
                 <span className="flex max-w-full items-center gap-1.5 text-[13px] leading-4 font-normal tabular-nums">
