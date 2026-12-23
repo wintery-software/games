@@ -12,11 +12,12 @@ import { buildChunk, TINT_MAX, type ChunkModel, type Crown } from './chunk'
 import { Effects } from './effects'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, SIZE, WATER_Y, type Grid } from './grid'
 import type { Item } from './hotbar'
-import { kindOf } from './kinds'
+import { kindOf, sinkOf } from './kinds'
 import type { Land } from './land'
 import { ARM_X, BLADES_Y, bladesModel, bombModel, buildCell, Builder, legModel, itemModel, LEG_H, LEG_X, personModels, sheepModel, SHOULDER_H } from './model'
 import { boundsOf, type Piece } from './machine'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
+import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
 import { FIRST_WAY, Turning } from './turning'
 import { weatTuning } from './tuning'
@@ -39,6 +40,8 @@ const BUILD_MS = 5
 /** Squares this far out of the picture (units) are drawn ahead, and those farther than that are let go. */
 const AHEAD = 10
 const LEAVE = 56
+/** The sky knows the land so far round the player each way (units): half of its own COVER, less a square. */
+const COVER_R = 112
 const RAISED = Math.PI / 6
 /** From an item to where its own picture is taken from. */
 const ITEM_VIEW = new T.Vector3(Math.cos(RAISED) * Math.SQRT1_2, Math.sin(RAISED), Math.cos(RAISED) * Math.SQRT1_2)
@@ -46,12 +49,20 @@ const ITEM_VIEW = new T.Vector3(Math.cos(RAISED) * Math.SQRT1_2, Math.sin(RAISED
 const RISES = 1 / Math.tan(RAISED)
 /** Squares only a turn of the camera would bring into the picture are drawn one in so many frames, while no other waits. */
 const ROUND_EVERY = 4
-const SUN = new T.Vector3(-17, 42, 25).normalize()
+/** Where light comes from that is not the sun's: the moon's, and an item's own picture's. */
+const FROM_ABOVE = new T.Vector3(-17, 42, 25).normalize()
+/** The sun is drawn no lower than this (degrees), and shadows are followed no farther (units): as far as they would be are they no more told apart. */
+const SUN_LOW_DEG = 3
+const SHADOW_L_MAX = 120
+/** Nothing in the picture lies lower (y): shadows fall no farther than to here. */
+const LOWEST_Y = 8
+/** At its best the sun stands so high (its y); lower, it is let shine so many times as bright at most, as an eye would get used to it. */
+const SUN_HIGH = 0.8
+const SUN_MORE_MAX = 1.15
 const LAMPS = 6
 const NEAR = 1
 const FAR = 380
 const CAMERA_FAR = 180
-const SUN_FAR = 170
 
 /** What is drawn apart: the land, for what of it is seen through; and the player, for their outline. */
 const VEIL_LAYER = 1
@@ -100,7 +111,11 @@ export class Stage {
   private post: T.ShaderMaterial
   private quad = new T.Scene()
   private quadCamera = new T.OrthographicCamera()
+  /** The sun; by night, the moon. */
   private sun = new T.DirectionalLight('#ffe9c4', 3.4)
+  /** The way to it, and how far a shadow falls for each unit of height (along x and z). */
+  private toSun = FROM_ABOVE.clone()
+  private casts = { x: 0, z: 0 }
   private air = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
   private lamps = Array.from({ length: LAMPS }, () => new T.PointLight('#ffab4f', 0, TUNED.lampReach, 1.6))
   private landMaterial: T.MeshLambertMaterial
@@ -123,6 +138,8 @@ export class Stage {
   private figureTarget: T.WebGLRenderTarget
   private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; lamps: T.Vector3[]; crowns: Crown[] }>()
   private stale = new Set<number>()
+  /** Those the sky knows the height of. */
+  private covered = new Set<number>()
   private inView: number[] = []
   /** Those that would be, were the camera turned. */
   private round: number[] = []
@@ -179,8 +196,7 @@ export class Stage {
     this.sun.castShadow = true
     const isCoarse = matchMedia('(pointer: coarse)').matches
     this.sun.shadow.mapSize.setScalar(isCoarse ? 2048 : 4096)
-    this.sun.shadow.camera.near = 1
-    this.sun.shadow.camera.far = SUN_FAR * 2
+    this.sun.shadow.camera.near = 0
     this.water = new T.Mesh(new T.PlaneGeometry(SIZE, SIZE), new T.MeshPhongMaterial({ color: '#2f86a8', transparent: true, opacity: 0.8, normalMap: waves(), shininess: 60, specular: '#2c464e' }))
     this.water.rotation.x = -Math.PI / 2
     this.water.position.set(SIZE / 2, WATER_Y, SIZE / 2)
@@ -247,15 +263,15 @@ export class Stage {
   private outOf(c: number) {
     const [x, z] = cornerOf(c)
     const top = this.land?.topOf(c) ?? HEIGHT
-    // (Its shadow falls to +x −z.)
-    const [x1, z0] = [x + CHUNK + top * 0.45, z - top * 0.65]
-    const z1 = z + CHUNK
-    const least = (v: T.Vector3) => Math.min(v.x * x, v.x * x1) + Math.min(v.z * z0, v.z * z1)
-    const most = (v: T.Vector3) => Math.max(v.x * x, v.x * x1) + Math.max(v.z * z0, v.z * z1)
-    const [low, high] = [least(this.right), most(this.right)]
-    const [foot, head] = [least(this.up), most(this.up) + top * this.up.y]
+    const high = Math.min(Math.max(0, top - LOWEST_Y), SHADOW_L_MAX / Math.hypot(this.casts.x, this.casts.z))
+    const reach = (v: T.Vector3) => {
+      const shadow = (v.x * this.casts.x + v.z * this.casts.z) * high
+      return [Math.min(v.x, 0) * CHUNK + Math.min(v.z, 0) * CHUNK + v.x * x + v.z * z + Math.min(shadow, 0), Math.max(v.x, 0) * CHUNK + Math.max(v.z, 0) * CHUNK + v.x * x + v.z * z + Math.max(shadow, 0)]
+    }
+    const [left, right] = reach(this.right)
+    const [foot, head] = reach(this.up)
     const [u, v] = [this.look.dot(this.right), this.look.dot(this.up)]
-    return Math.max(0, low - u - this.camera.right, u - this.camera.right - high, foot - v - this.camera.top, v - this.camera.top - head)
+    return Math.max(0, left - u - this.camera.right, u - this.camera.right - right, foot - v - this.camera.top, v - this.camera.top - head - top * this.up.y)
   }
   /** The same, whichever way the camera is turned. */
   private outOfRound(c: number) {
@@ -267,7 +283,7 @@ export class Stage {
   }
   /** Which squares are in the picture, or nearly, the nearest first; those long out of it are let go. */
   private survey() {
-    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top), Math.round(this.turning.at * 30)].join()
+    const at = [Math.round(this.look.x / 4), Math.round(this.look.y / 4), Math.round(this.look.z / 4), Math.round(this.camera.right), Math.round(this.camera.top), Math.round(this.turning.at * 30), Math.round(this.casts.x * 20), Math.round(this.casts.z * 20)].join()
     if (at === this.viewed) return
     this.viewed = at
     this.inView = []
@@ -280,7 +296,17 @@ export class Stage {
       else if (!this.outOfRound(c)) this.round.push(c)
     }
     for (const list of [this.inView, this.round]) list.sort((a, b) => this.farOf(a) - this.farOf(b))
-    for (const c of [...this.chunks.keys()]) if (this.outOf(c) > LEAVE && this.outOfRound(c) > LEAVE) this.drop(c)
+    for (const c of [...this.chunks.keys()]) {
+      if (this.outOf(c) > LEAVE && this.outOfRound(c) > LEAVE) this.drop(c)
+      else this.cover(c)
+    }
+  }
+  /** Tells the sky how high a drawn square stands, while it is near: of those farther off, there only for their shadows, it has no room to know. */
+  private cover(c: number) {
+    const [x, z] = cornerOf(c)
+    const isNear = Math.max(Math.abs(x + CHUNK / 2 - this.look.x), Math.abs(z + CHUNK / 2 - this.look.z)) < COVER_R
+    if (!isNear) this.covered.delete(c)
+    else if (!this.covered.has(c)) this.covered.add(c), this.sky.square(this.grid, c)
   }
   /** Draws the squares come into view, and those that have changed, the nearest first, for so long (ms). */
   private renew(most: number) {
@@ -290,11 +316,10 @@ export class Stage {
       return [[8, 8], [-1, 8], [CHUNK, 8], [8, -1], [8, CHUNK]].every(([dx, dz]) => x + dx < 0 || z + dz < 0 || x + dx >= SIZE || z + dz >= SIZE || this.grid.isKnown(x + dx, z + dz))
     }
     const isPut = (c: number) => {
-      const isNew = !this.chunks.has(c)
-      if ((!isNew && !this.stale.has(c)) || !isKnown(c)) return false
+      if ((this.chunks.has(c) && !this.stale.has(c)) || !isKnown(c)) return false
       this.stale.delete(c)
-      if (isNew) this.sky.square(this.grid, c)
       this.put(c, buildChunk(this.grid, c, this.land?.linesOf(c)))
+      this.cover(c)
       return true
     }
     let isBusy = false
@@ -325,6 +350,7 @@ export class Stage {
     if (!was) return
     for (const m of [was.land, was.things]) this.scene.remove(m), m.geometry.dispose()
     this.chunks.delete(c)
+    this.covered.delete(c)
   }
 
   // ── What moves ──
@@ -441,7 +467,7 @@ export class Stage {
       this.scene.add(mesh)
       this.ghost = { cell, mesh }
     }
-    this.ghost.mesh.position.set(at.x, at.y, at.z)
+    this.ghost.mesh.position.set(at.x, at.y - sinkOf(cell, (down) => this.grid.get(at.x, at.y - down, at.z)), at.z)
   }
 
   // ── The picture ──
@@ -490,19 +516,37 @@ export class Stage {
     this.sun.shadow.camera.updateProjectionMatrix()
   }
 
-  /** How bright it is: 1 by day, 0 by night. */
-  private light(day: number) {
-    this.sun.shadow.bias = TUNED.shadowBias
-    this.sun.shadow.normalBias = TUNED.shadowNormalBias
+  /** The sun where it is; once it has set, the moon's light, which casts no shadow. */
+  private turnSun({ height, azimuth }: { height: number; azimuth: number }) {
+    const isUp = sunlightAt(height) > 0
+    if (isUp) this.toSun.set(...wayToSun({ height: Math.max(SUN_LOW_DEG, height), azimuth }))
+    else this.toSun.copy(FROM_ABOVE)
+    const { x, y, z } = this.toSun
+    this.casts = isUp ? { x: -x / y, z: -z / y } : { x: 0, z: 0 }
+  }
+  /** `day`: how bright it is, 1 by day, 0 by night; `height`: the sun's (degrees). */
+  private light(day: number, height: number) {
     const mix = (a: string, b: string) => new T.Color(a).lerp(new T.Color(b), day)
-    this.sun.color = mix('#9db2ff', '#ffe9c4')
-    this.sun.intensity = TUNED.sunNight + (TUNED.sunDay - TUNED.sunNight) * day
+    const sunlight = sunlightAt(height)
+    if (sunlight) {
+      this.sun.color.set('#ff9a55').lerp(new T.Color('#ffe9c4'), Math.min(1, Math.max(0, height / 24)))
+      this.sun.intensity = TUNED.sunDay * sunlight * Math.min(SUN_MORE_MAX, Math.sqrt(SUN_HIGH / this.toSun.y))
+    } else {
+      this.sun.color.set('#9db2ff')
+      this.sun.intensity = TUNED.sunNight * moonlightAt(height)
+    }
     this.air.color = mix('#6f86d2', '#b9d2f2')
     this.air.groundColor = mix('#34385c', '#b09a72')
     this.air.intensity = TUNED.airNight + (TUNED.airDay - TUNED.airNight) * day
     // Clouds before the sun: less of its light, more of the grey sky's.
     const { cloud, rain, snow, storm } = this.sky.now
     const dull = cloud * cloud
+    // Its shadows are cast by what comes straight from it: through clouds, rain and fog the less of it does, and the wider the part of the sky it comes from.
+    const { shadow } = this.sun
+    const { fog } = this.sky.now
+    const veiled = T.MathUtils.smoothstep(cloud, 0.3, 0.9)
+    shadow.intensity = sunlight ? (1 - 0.85 * veiled) * (1 - 0.6 * Math.max(rain, snow, storm)) * (1 - 0.85 * fog) : 0
+    shadow.radius = 1 + ((TUNED.shadowSoft * Math.max(veiled, fog)) / (2 * shadow.camera.right)) * shadow.mapSize.x
     this.sun.intensity *= 1 - dull * (0.42 + 0.18 * day) - 0.16 * Math.max(rain, storm) * day
     this.sun.color.lerp(mix('#9fb0dc', '#e8edf3'), dull * 0.8)
     this.air.color.lerp(mix('#7484b4', '#c5cfda'), dull * 0.7)
@@ -527,17 +571,18 @@ export class Stage {
   }
 
   /** Draws the world as it is now, looking at (x, y, z); `keys`: which way they turn it (turning.ts); `isMet`: whether something that moves is on the way from a point to the camera. */
-  draw(x: number, y: number, z: number, day: number, dt: number, keys = 0, isMet: (p: Point, d: Point) => boolean = () => false) {
+  draw(x: number, y: number, z: number, day: number, sun: { height: number; azimuth: number }, dt: number, keys = 0, isMet: (p: Point, d: Point) => boolean = () => false) {
     this.approach(dt)
     const isTurned = this.turning.step(dt, keys)
     if (isTurned) this.orient()
     this.soft.value += ((isTurned ? 1 : 0) - this.soft.value) * (1 - Math.exp(-dt * (isTurned ? SOFT_K : CRISP_K)))
     this.look.set(x, y, z)
+    this.turnSun(sun)
     this.survey()
     this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)
     this.veil.uniforms.veilLeft.value = TUNED.veil
-    this.veil.move(dt, TUNED.veilSpeed, this.figure, this.right, this.grid, (x, z) => (this.chunks.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet)
-    this.light(day)
+    this.veil.move(dt, TUNED.veilSpeed, this.figure, this.right, this.grid, (x, z) => (this.covered.has(chunkOf(x, z)) ? this.sky.topAt(x, z) : 0), () => this.crowns(), isMet)
+    this.light(day, sun.height)
     this.effects.move(dt)
     const half = { w: this.camera.right, h: this.camera.top }
     this.sky.move(dt, this.look, half, this.unit, day)
@@ -569,6 +614,8 @@ export class Stage {
     wave.offset.x += dt * 0.012
     wave.offset.y += dt * 0.007
     this.gl.info.reset()
+    // (By night nothing asks where the shadows are; but the map is there from the start.)
+    this.gl.shadowMap.autoUpdate = this.sun.shadow.intensity > 0 || !this.sun.shadow.map
     this.gl.setRenderTarget(this.target)
     this.gl.render(this.scene, this.camera)
     this.reveal()
@@ -603,18 +650,27 @@ export class Stage {
     if (this.figure) this.gl.render(this.scene, this.camera)
     this.scene.overrideMaterial = null
     this.camera.layers.set(0)
-    this.gl.shadowMap.autoUpdate = true
     this.scene.background = background
   }
 
   /** The sun over what is looked at, moved by whole pixels of its shadow map, so the shadows' edges keep still. */
   private shine(at: T.Vector3) {
-    const side = new T.Vector3(0, 1, 0).cross(SUN).normalize()
-    const over = new T.Vector3().crossVectors(SUN, side)
-    const step = (this.sun.shadow.camera.right * 2) / this.sun.shadow.mapSize.x
-    const [a, b, c] = [side, over, SUN].map((v) => at.dot(v))
-    this.sun.target.position.set(0, 0, 0).addScaledVector(side, Math.round(a / step) * step).addScaledVector(over, Math.round(b / step) * step).addScaledVector(SUN, c)
-    this.sun.position.copy(this.sun.target.position).addScaledVector(SUN, SUN_FAR)
+    const { toSun } = this
+    const { shadow, target, position } = this.sun
+    const r = shadow.camera.right
+    const side = new T.Vector3(0, 1, 0).cross(toSun).normalize()
+    const over = new T.Vector3().crossVectors(toSun, side)
+    const step = (r * 2) / shadow.mapSize.x
+    const [a, b, c] = [side, over, toSun].map((v) => at.dot(v))
+    target.position.set(0, 0, 0).addScaledVector(side, Math.round(a / step) * step).addScaledVector(over, Math.round(b / step) * step).addScaledVector(toSun, c)
+    // (So far off that all whose shadow is followed is before it.)
+    const far = Math.ceil(r + Math.min((HEIGHT - LOWEST_Y) / toSun.y, SHADOW_L_MAX / Math.hypot(toSun.x, toSun.z) + HEIGHT))
+    position.copy(target.position).addScaledVector(toSun, far)
+    shadow.bias = TUNED.shadowBias / (far + r)
+    shadow.normalBias = TUNED.shadowNormalBias
+    if (shadow.camera.far === far + r) return
+    shadow.camera.far = far + r
+    shadow.camera.updateProjectionMatrix()
   }
 
   /** The ground jolts: `k` from 0 to 1. */
@@ -645,7 +701,7 @@ export class Stage {
     const scene = new T.Scene()
     const mesh = new T.Mesh(itemModel(item), this.material)
     const sun = new T.DirectionalLight('#ffe9c4', 3.2)
-    sun.position.copy(SUN)
+    sun.position.copy(FROM_ABOVE)
     scene.add(mesh, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
     const { r, y } = item.what === 'pickaxe' ? { r: 0.8, y: 0.5 } : item.what === 'bomb' ? { r: 0.5, y: 0.36 } : item.kind === 'tablet' ? { r: 1.12, y: 0.8 } : { r: 0.88, y: item.shape === 'slab' ? 0.3 : 0.5 }
     const camera = new T.OrthographicCamera(-r, r, r, -r, 0.1, 20)

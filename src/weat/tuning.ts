@@ -13,8 +13,10 @@ const KNOBS = {
   lampReach: { group: '灯光', label: '灯 · 照射距离 (m)', value: 14, min: 2, max: 40, step: 1 },
   windows: { group: '灯光', label: '窗内灯光 · 亮度', value: 3.4, min: 0, max: 8, step: 0.1 },
 
-  shadowBias: { group: '阴影', label: '深度偏移', value: -0.0003, min: -0.003, max: 0.001, step: 0.00001 },
+  shadowBias: { group: '阴影', label: '深度偏移 (m)', value: -0.06, min: -0.5, max: 0.1, step: 0.01 },
   shadowNormalBias: { group: '阴影', label: '法线偏移', value: 0.05, min: 0, max: 0.5, step: 0.01 },
+
+  shadowSoft: { group: '阴影', label: '阴天 · 边缘柔化 (m)', value: 0.6, min: 0, max: 3, step: 0.05 },
 
   unitPx: { group: '镜头', label: '电脑 · 每米 (CSS px)', value: 34, min: 12, max: 80, step: 1 },
   phoneUnitPx: { group: '镜头', label: '手机 · 每米 (CSS px)', value: 26, min: 12, max: 80, step: 1 },

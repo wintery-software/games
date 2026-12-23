@@ -10,7 +10,7 @@ import { MIDDLE, toLatLon, toWorld } from '@/weat/geo'
 import { chunkOf, fromText, Grid, HEIGHT, packChunk, SIZE, toText, unpackChunk, WATER_Y } from '@/weat/grid'
 import { Ears, groundAt, stuffOf, waterNear, type Around } from '@/weat/hear'
 import { HOTBAR_DEFAULT, HOTBAR_SLOTS, itemName, keyOf, placeItem, readHotbar, type Item } from '@/weat/hotbar'
-import { cellOf, countOf, GRASS, kindOf, MATERIAL_KEYS } from '@/weat/kinds'
+import { cellOf, countOf, GRASS, kindOf, MATERIAL_KEYS, sinkOf } from '@/weat/kinds'
 import { bodiesOf, partsOf, piecesOf, type Piece } from '@/weat/machine'
 import type { FromWorld, News } from '@/weat/net'
 import { canReach } from '@/weat/reach'
@@ -19,8 +19,8 @@ import { EXAMPLES, type View } from '@/weat/script'
 import { CUTS, WAYS } from '@/weat/sound'
 import { wayIn } from '@/weat/spot'
 import { canRun, rested, spend, STAMINA_MAX } from '@/weat/stamina'
-import { dayAt, isNight, minutesAt, timeAt } from '@/weat/sun'
 import { CHEST_H, PLAYER_R, RUN_K, walk, WALK_V, type Walker } from '@/weat/walk'
+import { dayAt, isNight, minutesAt, moonlightAt, sunAt, sunlightAt, timeAt, wayToSun } from '@/weat/sun'
 import { sampleOf, weatherFrom } from '@/weat/weather'
 import { VILLAGE } from './weatVillage'
 
@@ -867,5 +867,47 @@ describe('stamina', () => {
     const s = after(rested(), true, 6)
     expect(canRun(after(s, false, 1))).toBe(false)
     expect(canRun(after(s, false, 1))).toBe(true)
+  })
+})
+
+describe('shadows', () => {
+  // (Santa Clara keeps eight hours behind in winter, seven in summer.)
+  const winter = (h: number, m: number) => sunAt(Date.UTC(2026, 11, 21, h + 8, m))
+  const summer = (h: number, m: number) => sunAt(Date.UTC(2026, 5, 21, h + 7, m))
+  test('fall from the sun where it stands over the place', () => {
+    // Its highest: 90° less the latitude, and the earth's tilt less or more; in the south.
+    expect(winter(12, 6).height).toBeCloseTo(29.2, 0)
+    expect(summer(13, 10).height).toBeCloseTo(76.1, 0)
+    expect(winter(12, 6).azimuth).toBeCloseTo(180, -0.5)
+    // It rises in the south-east in winter, and sets in the south-west; in summer, in the north-east and north-west.
+    expect(winter(7, 18).height).toBeCloseTo(-0.8, 0)
+    expect(winter(7, 18).azimuth).toBeCloseTo(119, -0.5)
+    expect(winter(16, 54).azimuth).toBeCloseTo(241, -0.5)
+    expect(summer(5, 48).azimuth).toBeCloseTo(60, -0.5)
+  })
+  test('go the way of the map: at noon, to the north', () => {
+    const [x, y, z] = wayToSun({ height: 30, azimuth: 180 })
+    expect(Math.hypot(x, y, z)).toBeCloseTo(1)
+    expect(y).toBeCloseTo(0.5)
+    const north = toWorld({ lat: MIDDLE.lat + 0.001, lon: MIDDLE.lon })
+    const [dx, dz] = [north.x - SIZE / 2, north.z - SIZE / 2]
+    expect((-x * dx - z * dz) / Math.hypot(x, z) / Math.hypot(dx, dz)).toBeCloseTo(1, 3)
+  })
+  test('are the sun’s alone: it gives no light once it has set, and the moon none before', () => {
+    expect(sunlightAt(40)).toBe(1)
+    expect(sunlightAt(-1)).toBe(0)
+    expect(moonlightAt(0)).toBe(0)
+    expect(moonlightAt(-8)).toBe(1)
+    for (let h = -10; h < 60; h += 0.5) expect(Math.min(sunlightAt(h), moonlightAt(h))).toBe(0)
+  })
+  test('begin at a thing’s foot: on half a cube it stands half a cube lower', () => {
+    const over = (...down: number[]) => (n: number) => down[n - 1] ?? 0
+    const [half, whole, post] = [cellOf('dirt', 'slab'), cellOf('dirt'), cellOf('iron', 'pillar')]
+    expect(sinkOf(cellOf('tree'), over(half, whole))).toBe(0.5)
+    expect(sinkOf(cellOf('tree'), over(whole))).toBe(0)
+    // A lamp goes down with all of its post.
+    expect(sinkOf(cellOf('lamp'), over(post, post, half))).toBe(0.5)
+    // A wall's own blocks stay as they are.
+    expect(sinkOf(cellOf('glass'), over(half))).toBe(0)
   })
 })
