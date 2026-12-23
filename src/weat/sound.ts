@@ -5,6 +5,7 @@
 // Ylmir (OpenGameArt, CC0), 26 s of it, its end laid over its start, softened.
 
 import { audio, onAudio } from '@/components/audio'
+import { bytes } from '@/layouts/files'
 import { MAKES, type Make } from './cars'
 import type { Around, Bird, Ground, Sound, Stuff } from './hear'
 import sheet from './sounds.json'
@@ -119,8 +120,10 @@ const SLOWS_S = 0.3
 const WAKES_S = 0.25
 
 /** `out`: where the world's sounds go, through `dull`; `clear`: where one goes that is no part of it. */
-let chain: { c: AudioContext; out: AudioNode; clear: AudioNode; dull: BiquadFilterNode; far: GainNode; loops: Map<keyof Around, GainNode | null> } | null = null
+let chain: { c: AudioContext; out: AudioNode; clear: AudioNode; loud: GainNode; dull: BiquadFilterNode; far: GainNode; loops: Map<keyof Around, GainNode | null> } | null = null
 let isSlow = false
+/** How loud all of it is, 0 to 1, as the player has it. */
+let volume = 1
 /** The world's, playing now, and how fast each is played. */
 const playing = new Map<AudioBufferSourceNode, number>()
 /** What is decoded belongs to no context, and is kept. */
@@ -140,8 +143,7 @@ export function pickupIn(now: number) {
 function fetched(c: AudioContext, file: string) {
   let is = asked.get(file)
   if (!is) {
-    is = fetch(`/sounds/${file}`)
-      .then((r) => r.arrayBuffer())
+    is = bytes(`/sounds/${file}`)
       .then((b) => c.decodeAudioData(b))
       .then((b) => (buffers.set(file, b), b))
       .catch(() => (asked.delete(file), null))
@@ -156,7 +158,9 @@ function chainOf(c: AudioContext) {
   soft.type = 'lowpass'
   soft.frequency.value = SOFT_HZ
   const even = c.createDynamicsCompressor()
-  soft.connect(even).connect(c.destination)
+  const loud = c.createGain()
+  loud.gain.value = volume
+  soft.connect(even).connect(loud).connect(c.destination)
   const dull = c.createBiquadFilter()
   dull.type = 'lowpass'
   dull.frequency.value = isSlow ? SLOW_HZ : SOFT_HZ * 2
@@ -164,13 +168,18 @@ function chainOf(c: AudioContext) {
   far.gain.value = isSlow ? SLOW_GAIN : 1
   dull.connect(far).connect(soft)
   playing.clear()
-  return (chain = { c, out: dull, clear: soft, dull, far, loops: new Map() })
+  return (chain = { c, out: dull, clear: soft, loud, dull, far, loops: new Map() })
 }
 /** One of the world's begins, so fast; slower while the world is slow. */
 function begin(source: AudioBufferSourceNode, rate: number) {
   source.playbackRate.value = rate * (isSlow ? SLOW_RATE : 1)
   playing.set(source, rate)
   source.addEventListener('ended', () => playing.delete(source))
+}
+/** How loud the player has it, 0 to 100: evenly to the ear, which hears half of what is there as nearly all of it. */
+export function setVolume(percent: number) {
+  volume = (percent / 100) ** 2
+  if (chain && chain.c.state !== 'closed') chain.loud.gain.setTargetAtTime(volume, chain.c.currentTime, 0.03)
 }
 /** The world slows about the player, and all of its sounds with it, those that play too; or is as it was. */
 export function slowSounds(is: boolean) {
@@ -184,6 +193,10 @@ export function slowSounds(is: boolean) {
   for (const [source, rate] of playing) source.playbackRate.setTargetAtTime(rate * (is ? SLOW_RATE : 1), now, s)
 }
 
+/** Fetches them all, that they are there once there is sound to play. */
+export const fetchSounds = () => {
+  for (const w of Object.values(WAYS)) void bytes(`/sounds/${fileOf(w)}`).catch(() => {})
+}
 /** Loads them once there is sound to play; returns what stops waiting for it. */
 export const loadSounds = () =>
   onAudio((c) => {

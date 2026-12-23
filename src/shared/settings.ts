@@ -12,6 +12,9 @@ export type Settings = {
   look: Look
   music: boolean
   effects: boolean
+  /** How loud each is while it is on, 1 to 100, where a game lets it be set (Weat). */
+  musicVolume: number
+  effectsVolume: number
   /** After-contact lines: where the object ball goes, and the cue ball off it. The aim line and the ghost ball always show. Online, the room's creator sets it for both players. */
   assist: boolean
   /** Letting go of the power slider does not strike; a button does. Against stray touches. */
@@ -42,7 +45,7 @@ const KEY = 'games:settings'
 const LOOK_KEY = 'games:look'
 
 /** Before the player has chosen anything (and off the browser, where nothing is kept). */
-export const DEFAULTS: Settings = { look: 'plain', music: true, effects: true, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true, isFpsShown: false, isLatencyShown: false }
+export const DEFAULTS: Settings = { look: 'plain', music: true, effects: true, musicVolume: 100, effectsVolume: 100, assist: true, shootButton: false, tilt: true, clockOn: true, clock: 30, level: 'normal', pad: 'stick', autoJump: true, isFpsShown: false, isLatencyShown: false }
 
 export function loadSettings(): Settings {
   // The single sound switch there was before.
@@ -54,6 +57,7 @@ export function loadSettings(): Settings {
     if (!(CLOCKS as readonly number[]).includes(s.clock)) s.clock = 30
     if (!LEVELS.includes(s.level)) s.level = 'normal'
     if (!LOOKS.includes(s.look)) s.look = DEFAULTS.look
+    for (const k of ['musicVolume', 'effectsVolume'] as const) if (!(s[k] >= 1 && s[k] <= 100)) s[k] = DEFAULTS[k]
     if (!PAD_STYLES.includes(s.pad)) s.pad = 'stick'
     return s
   } catch {

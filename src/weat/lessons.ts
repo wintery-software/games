@@ -1,10 +1,12 @@
 // How Weat is played, a lesson for each thing one does: what it says to one with a keyboard and a mouse, and to one
 // with a phone; the keys it shows; and what is done, over and over, on its little stage (lessonPlay.ts).
 
+import type { Channel } from './chat'
 import { gearOf, NO_SLOT } from './gear'
 import type { Gun } from './guns'
 import { type Script, thing } from './lessonPlay'
 import { NORTH_TURN } from './map'
+import { DRAG_RAD } from './turning'
 
 export type Lesson = {
   key: string
@@ -14,7 +16,7 @@ export type Lesson = {
   /** The keys and the mouse's buttons, row by row as they lie; '': a gap as wide as a key. */
   caps: string[][]
   /** What of the screen is shown over the picture. */
-  has: ('bar' | 'bag' | 'stick' | 'jump' | 'attack' | 'map')[]
+  has: ('bar' | 'bag' | 'stick' | 'jump' | 'attack' | 'map' | 'chat')[]
   script: Script
 }
 
@@ -175,11 +177,17 @@ const camera: Script = function* (t) {
     for (const [cap, way] of [['Q', 1], ['E', -1]] as const) {
       t.show({ held: [cap] })
       t.turnKeys = way
-      yield 0.7
+      yield 0.4 // no further: past it a building stands before the player
       t.turnKeys = 0
       t.show({ held: [] })
       yield 0.35
     }
+    t.show({ held: ['右键'] })
+    yield* t.during(0.8, (k) => (t.point([{ x: x - drag * k, y }], true), t.turnTo(NORTH_TURN + drag * k * DRAG_RAD)))
+    yield* t.during(0.8, (k) => (t.point([{ x: x - drag * (1 - k), y }], true), t.turnTo(NORTH_TURN + drag * (1 - k) * DRAG_RAD)))
+    t.show({ held: [] })
+    t.point([{ x, y }])
+    yield 0.35
     t.show({ held: ['中键'] })
     yield* t.during(0.8, (k) => (t.point([{ x: x - drag * k, y }], true), t.lookAside(-drag * k)))
     yield* t.during(0.8, (k) => (t.point([{ x: x - drag * (1 - k), y }], true), t.lookAside(-drag * (1 - k))))
@@ -217,6 +225,29 @@ const map: Script = function* (t) {
   yield AGAIN_S
 }
 
+const SAID = '在公园集合'
+const chat: Script = function* (t) {
+  t.place([0, 0], [0, -1])
+  const write = (channel: Channel, text: string | null, said: string | null = null) => t.show({ chat: { channel, text, said } })
+  yield 0.6
+  yield* t.press('回车', 'chat', () => write('near', ''))
+  yield 0.6
+  yield* t.press('Tab', 'channel', () => write('city', ''))
+  t.point(null)
+  yield 0.4
+  for (let i = 1; i <= SAID.length; i++) {
+    write('city', SAID.slice(0, i))
+    yield 0.16
+  }
+  yield 0.4
+  t.show({ held: ['回车'] })
+  yield 0.12
+  write('city', null, SAID)
+  yield 0.2
+  t.show({ held: [] })
+  yield 1.8
+}
+
 export const LESSONS: Lesson[] = [
   { key: 'move', title: '行走', keys: '按 W A S D 或方向键行走，同时按住 Shift 疾跑。', touch: '推动左下角的摇杆行走，推到边缘疾跑。', caps: [['W', ''], ['Shift', 'A', 'S', 'D']], has: ['stick'], script: move },
   { key: 'jump', title: '跳跃', keys: '按空格键跳跃。', touch: '点按跳跃按钮。', caps: [['空格']], has: ['jump', 'attack'], script: jump },
@@ -225,6 +256,7 @@ export const LESSONS: Lesson[] = [
   { key: 'reload', title: '装填', keys: '按 R 装填手中的枪械。', touch: '点按道具栏中手持的枪械。', caps: [['左键', 'R']], has: ['bar', 'attack'], script: reload },
   { key: 'pack', title: '背包', keys: '按 B 打开背包。拖动道具可移动位置；将光标移到道具上，按 Ctrl 和 1 至 9 可放入道具栏。按 C 打开人物，按 J 打开图鉴。', touch: '点按背包按钮打开背包，拖动道具可移动位置。在背包中点按“人物”打开人物，点按书本按钮打开图鉴。', caps: [['B', '左键', 'Ctrl', '3']], has: ['bag'], script: pack },
   { key: 'indoors', title: '室内', keys: '靠近门或室内物品后按 F，或用鼠标右键点按。', touch: '点按门或室内物品。', caps: [['F']], has: [], script: indoors },
-  { key: 'camera', title: '镜头', keys: '滚动鼠标滚轮缩放。按住 Q 或 E，或按住鼠标右键拖动，可旋转镜头。按住鼠标中键拖动，可移动镜头。', touch: '双指张开或捏合可缩放，转动可旋转镜头，同向拖动可移动镜头。', caps: [['滚轮', 'Q', 'E', '中键']], has: [], script: camera },
+  { key: 'camera', title: '镜头', keys: '滚动鼠标滚轮缩放。按住 Q 或 E，或按住鼠标右键拖动，可旋转镜头。按住鼠标中键拖动，可移动镜头。', touch: '双指张开或捏合可缩放，转动可旋转镜头，同向拖动可移动镜头。', caps: [['滚轮', 'Q', 'E', '右键', '中键']], has: [], script: camera },
   { key: 'map', title: '地图', keys: '按 M 打开地图。在地图上点按地点图标，或在任意位置点按鼠标右键，放置标记，再点按标记将其删除。点按指南针，镜头转回正北。', touch: '点按小地图打开地图。在地图上点按地点图标，或长按任意位置，放置标记，再点按标记将其删除。点按指南针，镜头转回正北。', caps: [['M', '左键']], has: ['map'], script: map },
+  { key: 'chat', title: '聊天', keys: '按回车键打开聊天，再按一次发送。按 Tab 键切换频道：队伍、附近（500 米内）、本地（全城）。按 T 打开队伍。', touch: '点按聊天按钮打开聊天。频道分为队伍、附近（500 米内）和本地（全城）。点按“组队”打开队伍。', caps: [['回车', 'Tab']], has: ['chat'], script: chat },
 ]
