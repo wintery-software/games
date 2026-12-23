@@ -665,9 +665,9 @@ function Game() {
 
       {!isLoadingGone && <Loading of={() => canvas.current!} bar={loaded} trouble={trouble} isOver={!isLoading} onGone={() => setIsLoadingGone(true)} />}
 
-      {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu), and over it: it keeps the place of the way back. */}
+      {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
       {play && (
-        <div className="pointer-events-none fixed top-[calc(var(--bar)-48px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-31 flex h-12 items-center gap-1.5 landscape-phone:gap-1 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[max(12px,env(safe-area-inset-left))] landscape-phone:h-auto landscape-phone:flex-col landscape-phone:items-start">
+        <div className="pointer-events-none fixed top-[calc(var(--bar)-48px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 flex h-12 items-center gap-1.5 landscape-phone:gap-1 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[max(12px,env(safe-area-inset-left))] landscape-phone:h-auto landscape-phone:flex-col landscape-phone:items-start">
           {shown.isReady && !isLoading && (
             <div inert={isAway} className={cn('pointer-events-auto', HIDING)}>
               <Online {...{ play, count: shown.count, team: shown.team, others: shown.others }} isOpen={isOnlineOpen && !isAway} onOpenChange={setIsOnlineOpen} />
