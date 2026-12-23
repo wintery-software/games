@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpDoubleIcon, Backpack01Icon, Coins01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, Backpack01Icon, BarrelIcon, Car01Icon, Coins01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -58,6 +58,8 @@ import { weatTuning } from '@/weat/tuning'
 // itself uses what is in hand, one of the hotbar's nine; the stick, or the keyboard, walks.
 
 const PAD: PadLayout = { stick: { ...STICK_DEFAULTS, ways: 8, runPx: 48 }, buttons: RULES.isBuildable ? ['jump'] : ['attack', 'jump'], buttonLayout: 'row', leastHoldMs: LEAST_HOLD_MS }
+/** At the wheel of a car. */
+const DRIVING_PAD: PadLayout = { ...PAD, buttons: ['brake', 'getOut'] }
 /** Where a thumb calls the stick up: shares of the screen, from its lower left. */
 const ZONE_UPRIGHT = { w: 0.42, h: 0.28 }
 const ZONE_SIDEWAYS = { w: 0.32, h: 0.62 }
@@ -120,7 +122,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, menu: null, claims: null, shows: {} })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, menu: null, drives: null, claims: null, shows: {} })
   const [slots, setSlots] = useState(loadHotbar)
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -272,6 +274,8 @@ function Game() {
     (action, isDown) => {
       if (action === 'jump') return isDown ? play?.jump() : undefined
       if (action === 'attack') return play?.setAttack(isDown)
+      if (action === 'brake') return play?.setBrake(isDown)
+      if (action === 'getOut') return isDown ? play?.getOut() : undefined
       if (action === 'run') return play?.setRun(isDown)
       if (!(action in WAY)) return
       const way = action as Way
@@ -306,7 +310,7 @@ function Game() {
       ro.disconnect()
     }
   }, [sideways, isNarrow, shown.isReady])
-  const pad = usePad(PAD, onHold, zone)
+  const pad = usePad(shown.drives ? DRIVING_PAD : PAD, onHold, zone)
 
   // The world under a finger or the mouse.
   const pointOf = (e: React.PointerEvent) => {
@@ -384,6 +388,16 @@ function Game() {
             <div className={WORN} />
           </Meter>
         </div>
+        {shown.drives && (
+          <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
+            <Meter label="车况" icon={Car01Icon} className="text-slate-200" share={shown.drives.health} tipSide={isColumn ? 'left' : 'top'} details={<Details name="车况" facts={[['当前', percentOf(shown.drives.health)]]} />}>
+              <div className={cn(FILL, 'bg-slate-300 transition-[width] duration-150 ease-out')} />
+            </Meter>
+            <Meter label="油量" icon={BarrelIcon} className="text-sky-300" share={shown.drives.fuel} tipSide={isColumn ? 'left' : 'top'} details={<Details name="油量" facts={[['当前', percentOf(shown.drives.fuel)]]} />}>
+              <div className={cn(FILL, 'bg-sky-400 transition-[width] duration-500 ease-out')} />
+            </Meter>
+          </div>
+        )}
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
@@ -617,6 +631,7 @@ const KEYS = [
   ...(RULES.isBuildable ? [] : [['人物', 'C']]),
   ...(RULES.isBuildable ? [] : [['放入道具栏', '在背包中按 Ctrl + 1 至 9，或拖动']]),
   ['使用室内物品', '靠近后按 F，或右键点按物品'],
+  ...(RULES.isBuildable ? [] : [['上车、下车', '靠近无人汽车的前门后按 F'], ['驾驶', 'W A S D，空格刹车']]),
   ['地图', 'M'],
   ['缩放', '鼠标滚轮'],
   ['旋转镜头', '按住 Q 或 E，或按住鼠标中键拖动'],
@@ -632,6 +647,7 @@ const TOUCHES = [
   ...(RULES.isBuildable ? [['使用道具', '点按或按住画面']] : [['攻击或使用道具', '攻击按钮，或点按画面']]),
   ...(RULES.isBuildable ? [] : [['装填', '点按手中的枪械']]),
   ['使用室内物品', '点按物品'],
+  ...(RULES.isBuildable ? [] : [['上车', '靠近无人汽车的前门后点按汽车'], ['驾驶', '左下角摇杆']]),
   ['缩放', '双指张开或捏合'],
   ['旋转镜头', '双指转动'],
   ['移动镜头', '双指同向拖动'],
@@ -662,6 +678,8 @@ function Meter({ label, icon, iconRef, barRef, className, share = 1, details, ti
     </Tip>
   )
 }
+
+const percentOf = (share: number) => `${Math.ceil(share * 100)}%`
 
 /** How often the numbers of an open tip are read (ms). */
 const TIP_EVERY_MS = 200

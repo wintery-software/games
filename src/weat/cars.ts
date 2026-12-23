@@ -1,7 +1,7 @@
 // The cars, parked (kinds.ts `car`) and those people flee in, as the server moves them (traffic.ts) and the page shows
 // them: how large each is, the same as it is drawn (model.ts), and what is in its way.
 
-import type { CarHarm } from './carHarm'
+import { SEAT, type CarHarm } from './carHarm'
 
 /** A car's body: across, long and high (m); up to `hood` all along it, and higher from `from` to `to`, its cabin (from its middle, its front to +). */
 export type CarSize = { w: number; l: number; h: number; hood: number; from: number; to: number }
@@ -64,6 +64,24 @@ export function highOver(car: ParkedCar, x: number, z: number) {
   const { w, l, h, hood, from, to } = car.size
   if (Math.abs(along) > l / 2 || Math.abs(dx * car.cos - dz * car.sin) > w / 2) return 0
   return along > from && along < to ? h : hood
+}
+/** A car no one is in is used from so near its door, or its back (m), once it goes no faster than this (m/s). */
+const DOOR_R = 1.1
+const TRUNK_R = 1.25
+const USED_V = 0.8
+/** What of a car someone is at: a door in the front, to drive it; or its trunk. */
+export function partAt(c: CarInfo, p: Point): 'seat' | 'trunk' | null {
+  const { harm } = c
+  if (harm.isWreck || harm.burnS || (harm.driver !== 'out' && harm.driver !== 'dead') || Math.abs(c.v) > USED_V || Math.abs(p.y - c.y) > 1.2) return null
+  const { along, across } = ofCar(c, p)
+  const { l, w } = sizeOf(c.look)
+  if (Math.hypot(along + l / 2, Math.max(0, Math.abs(across) - w / 3)) < TRUNK_R && along < 0.15 - l / 2) return 'trunk'
+  return Math.abs(across) - w / 2 < DOOR_R && Math.abs(along - SEAT.along) < DOOR_R ? 'seat' : null
+}
+/** Where that is, for its name and what there is to do with it (`y`: over the ground). */
+export function partPlace(c: CarInfo, part: 'seat' | 'trunk') {
+  const { l, h, hood } = sizeOf(c.look)
+  return { ...inCar(c, part === 'seat' ? SEAT.along : -l / 2 + 0.35, 0), y: c.y, high: part === 'seat' ? h : hood }
 }
 /** A gun held on whoever drives a car is seen by them so far off (m). */
 export const HOLD_UP_R = 13
