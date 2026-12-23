@@ -1072,9 +1072,11 @@ export class Play {
     this.link.send({ t: 'wear', slot })
     if (this.me) this.sound('pick', this.me.x, this.me.y, this.me.z)
   }
-  undress(place: WearPlace) {
-    this.link.send({ t: 'undress', place })
+  undress(place: WearPlace, slot?: number) {
+    this.link.send({ t: 'undress', place, slot })
   }
+  /** The player's own figure in what they have on, for the pack. */
+  myPicture = () => (this.me ? this.stage.personPicture(this.me.id, this.own.worn) : undefined)
   /** What the player's own figure is drawn in. */
   private dressed = ''
   private dressMe(worn: Worn) {

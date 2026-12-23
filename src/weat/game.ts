@@ -499,7 +499,7 @@ export class World {
     }
     if (m.t === 'discard') return this.discard(p, m.slot)
     if (m.t === 'wear') return this.wear(p, m.slot)
-    if (m.t === 'undress') return this.undress(p, m.place)
+    if (m.t === 'undress') return this.undress(p, m.place, m.slot)
     if (m.t === 'enter') return this.indoors.enter(p)
     if (m.t === 'leave') return this.indoors.leave(p)
     if (m.t === 'claim') return this.indoors.claim(p)
@@ -702,11 +702,15 @@ export class World {
     p.pack[slot] = was ? newStack(was, this.now()) : null
     this.wornNew(p)
   }
-  private undress(p: Here, place: unknown) {
+  /** What is worn there taken off, into that place of the pack if it is empty; another thing for the same part of the body there is put on in its stead. */
+  private undress(p: Here, place: unknown, slot: unknown) {
     const at = WEAR_PLACES.find((q) => q === place)
     const was = at && p.worn[at]
     if (!was) return
-    if (addToPack(p.pack, newStack(was, this.now()))) return this.no(p, '背包已满')
+    const there = isSlot(slot) ? p.pack[slot] : null
+    if (there && isClothing(there.kind) && CLOTHES[there.kind].place === at) return this.wear(p, slot as number)
+    if (isSlot(slot) && !there) p.pack[slot] = newStack(was, this.now())
+    else if (addToPack(p.pack, newStack(was, this.now()))) return this.no(p, '背包已满')
     const { [at]: _was, ...worn } = p.worn
     p.worn = worn
     this.wornNew(p)
