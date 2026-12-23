@@ -79,7 +79,7 @@ const signed = (v: number) => `${v > 0 ? '+' : '−'}${Math.abs(v)}`
 
 /** What it does, how long it has left, and what ends it. */
 function factsOf(kind: EffectKind, left: number | null): FactRow[] {
-  const { isGood, health, least, rest, isLame, isNumb } = effectOf(kind)
+  const { isGood, health, least, rest, isLame, isNumb, isProof } = effectOf(kind)
   const cures = GEAR_KINDS.filter((g) => {
     const gear = gearOf(g)
     return 'cures' in gear && gear.cures?.includes(kind)
@@ -89,6 +89,7 @@ function factsOf(kind: EffectKind, left: number | null): FactRow[] {
     ...(rest ? [['体力恢复', `${signed(Math.round((rest - 1) * 100))}%`] as const] : []),
     ...(isLame ? [['移动', '无法疾跑'] as const] : []),
     ...(isNumb ? [['移动', '骨折时仍可疾跑'] as const] : []),
+    ...(isProof ? [['伤害', '免疫，攻击后失效'] as const] : []),
     ['剩余时间', left === null ? '治愈前持续' : clockText(Math.ceil(left))],
     ...(isGood ? [] : [['治疗', [...cures, AID].join('、')] as const]),
   ]

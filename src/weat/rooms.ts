@@ -49,7 +49,7 @@ export type RoomPlan = {
   /** Walls inside, over whole cells. */
   walls: { x: number; z: number; w: number; d: number }[]
   fixtures: Fixture[]
-  /** No zombie comes after who is in it. */
+  /** No zombie comes into it or after who is in it, and no player strikes another there. */
   isSafe: boolean
   /** Each player has one of their own, alone in it. (Else whoever is in it is in the same one.) */
   isPrivate: boolean

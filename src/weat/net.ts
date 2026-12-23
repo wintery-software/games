@@ -12,8 +12,8 @@ import type { Weather } from './weather'
 import type { ZombieKind } from './zombies'
 
 export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: GearKind | null; worn: Worn }
-/** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; a car; or what they were under (effectKinds.ts). */
-export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'car' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; effect?: EffectKind }
+/** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; another player, with what in hand (none: bare hands); a car; or what they were under (effectKinds.ts). */
+export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'player' | 'car' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; gear?: GearKind; effect?: EffectKind }
 /** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many zombies, and what those brought in. */
 export type Life = { s: number; dug: number; put: number; felled: number; slain: number; coins: number }
 export type ZombieInfoNow = { id: number; kind: ZombieKind; x: number; y: number; z: number; facing: number; health: number }
@@ -48,8 +48,8 @@ export type News =
   | { t: 'say'; id: string; text: string }
   | { t: 'came'; player: PlayerInfo }
   | { t: 'went'; id: string }
-  /** A player lost so much health, here; and, with none left, fell here. */
-  | { t: 'hurt'; id: string; x: number; y: number; z: number; damage: number }
+  /** A player lost so much health, here (`by`: struck by that player); and, with none left, fell here. */
+  | { t: 'hurt'; id: string; x: number; y: number; z: number; damage: number; by?: string }
   | { t: 'died'; id: string; x: number; y: number; z: number; cause: Cause }
   /** They are up again, where they came in. */
   | { t: 'rose'; id: string; x: number; y: number; z: number }
@@ -85,6 +85,8 @@ export type News =
   | { t: 'knocked'; id: string | number; x: number; z: number; s: number }
   /** They are dragged along under a car; or, `car` null, lie where they are again: up in `s`. */
   | { t: 'under'; id: string | number; car: number | null; s: number }
+  /** A player is thrown, this fast; `isLow`: pushed along the ground, by a blow. */
+  | { t: 'thrown'; id: string; x: number; z: number; isLow?: boolean }
 
 /** Where everything that moves is: [id, x, y, z, …]. Only what has moved since the last. */
 export type Moves = {
