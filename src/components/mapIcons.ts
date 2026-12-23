@@ -27,12 +27,10 @@ const ICONS: Record<LandmarkKind, IconSvgElement> = {
   store: Store01Icon,
   shut: BlockedIcon,
 }
-/** Each trade's own colour, white on it to be read; what is no business has none. */
+/** Each trade's own colour, white on it to be read; what is no business, or shut, has none. */
 const COLORS: Partial<Record<LandmarkKind, string>> = {
-  market: '#15803d',
   fuel: '#a16207',
   guns: '#7f1d1d',
-  clothes: '#a21caf',
   aid: '#dc2626',
   police: '#1d4ed8',
   food: '#ea580c',
