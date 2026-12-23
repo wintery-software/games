@@ -7,7 +7,7 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
 import { CAR_HEALTH, unharmed } from '@/weat/carHarm'
-import { inCar, sizeOf } from '@/weat/cars'
+import { inCar, ofCar, outOfCar, sizeOf } from '@/weat/cars'
 import { burnt, crashCost, drive, DRIVE_V, FILL_S, isAtPumps, powerOf, type Driven, type Wheel } from '@/weat/driving'
 import { World } from '@/weat/game'
 import { HEIGHT } from '@/weat/grid'
@@ -103,6 +103,55 @@ describe('getting in and out', () => {
     board(w, c)
     expect(p.drives).toBe(c.id)
     expect([...w.drops.values()].some((d) => d.kind === 'coins')).toBe(true)
+  })
+  /** Cars that stand around a place in this one's own frame: so far along it and across it, and turned so. */
+  const hem = (w: World, c: Car, at: [along: number, across: number, turn: number][]) =>
+    at.map(([along, across, turn], i) => {
+      const o = w.traffic.add(long.i, i * 8)
+      const q = inCar(c, along, across)
+      Object.assign(o, { ...q, y: w.grid.floorUnder(q.x, q.z, c.y + 1), facing: c.facing + turn, look: 0, v: 0, vTo: 0, way: [], thinkAt: Infinity })
+      o.harm.driver = 'out'
+      return o
+    })
+  const isInAny = (w: World, p: { x: number; y: number; z: number }) => [...w.traffic.all.values()].some((c) => outOfCar(p, 0.2, 1.7, c))
+  /** The pocket at its left: one car beside it, one across at either end. */
+  const POCKET: [number, number, number][] = [[0, sizeOf(0).w + 0.8, 0], [sizeOf(0).l / 2 + 1.1, 1.4, Math.PI / 2], [-sizeOf(0).l / 2 - 1.1, 1.4, Math.PI / 2]]
+  test('where cars stand close at one side, they get out at the other', () => {
+    const { w, c, p } = scene()
+    board(w, c)
+    hem(w, c, POCKET)
+    w.hear('a', { t: 'alight' })
+    expect(ofCar(c, p).across).toBeLessThan(-1)
+    expect(isInAny(w, p)).toBe(false)
+  })
+  test('with cars all round it, they get out past them', () => {
+    const { w, c, p } = scene()
+    board(w, c)
+    hem(w, c, [...POCKET, [0, -sizeOf(0).w - 0.8, 0], [sizeOf(0).l / 2 + 1.1, -1.4, Math.PI / 2], [-sizeOf(0).l / 2 - 1.1, -1.4, Math.PI / 2]])
+    w.hear('a', { t: 'alight' })
+    expect(isInAny(w, p)).toBe(false)
+    expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeGreaterThan(2)
+    expect(Math.hypot(p.x - c.x, p.z - c.z)).toBeLessThan(9)
+  })
+  test('shut in between cars, they are let out after a few seconds, and not where there is a way', () => {
+    const { w, c, p } = scene()
+    p.sparedUntil = Infinity
+    const cars = hem(w, c, POCKET)
+    const at = inCar(c, 0.1, sizeOf(0).w / 2 + 0.4)
+    stand(w, p, at)
+    const run = (s: number) => { for (let i = 0; i < s * 10; i++) w.tick(0.1) }
+    run(2)
+    expect([p.x, p.z]).toEqual([at.x, at.z])
+    w.drain()
+    run(3)
+    expect(isInAny(w, p)).toBe(false)
+    expect(Math.hypot(p.x - at.x, p.z - at.z)).toBeGreaterThan(1)
+    expect(w.drain().each.some((e) => e.to === 'a' && e.msg.t === 'back')).toBe(true)
+    // (One of them gone: there is a way.)
+    w.traffic.all.delete(cars[1].id)
+    stand(w, p, at)
+    run(6)
+    expect([p.x, p.z]).toEqual([at.x, at.z])
   })
   test('out of one that goes fast they are thrown down, and it rolls on without them', () => {
     const { w, c, p } = scene()
