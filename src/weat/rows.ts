@@ -18,3 +18,10 @@ export function raised(words: readonly Told[]): number[] {
   }
   return ups
 }
+
+/** How long words stay (s): one alone; what each further row adds; and the longest. */
+const ALONE_S = 1
+const ROW_S = 0.5
+const LONGEST_S = 4
+/** How long `rows` of them, there at one time, take to read (s). */
+export const readS = (rows: number) => Math.min(LONGEST_S, ALONE_S + ROW_S * (rows - 1))
