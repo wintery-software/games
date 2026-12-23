@@ -80,6 +80,8 @@ type TabletHere = TabletInfo & { machine: Machine | null; label: HTMLElement; bu
 type BombHere = { model: T.Mesh; at: number; x: number; y: number; z: number; /** Where it is thrown from, how long it flies and has flown (s). */ from: [number, number, number]; flightS: number; flownS: number }
 type Aim = { x: number; y: number; z: number; nx: number; ny: number; nz: number; far: number; body?: string; cell: number; /** Seen through what is before it. */ isBehind?: boolean }
 
+/** A `ping` unanswered for so long is asked again (ms). */
+const PING_LOST_MS = 5000
 const SEND_EVERY_MS = 100
 const DIG_EVERY_MS = 170
 const PUT_EVERY_MS = 230
@@ -313,6 +315,10 @@ export class Play {
   /** The dev panel's, on this page alone: somewhere else to look at, and a time kept to (minutes into the day there). */
   look: { x: number; z: number } | null = null
   clock: number | null = null
+  /** How long the server's last answer to a `ping` took, there and back (ms); null: none yet on this link. */
+  latencyMs: number | null = null
+  /** When the `ping` not yet answered was asked. */
+  private pingAt: number | null = null
   /** The dev panel's, told to the server: hurt by nothing, and so many times as fast; and, for this page to see to, never tired. */
   private being = { isSafe: false, isTireless: false, speed: 1 }
 
@@ -329,10 +335,21 @@ export class Play {
     this.map = new LandMap(this.cellsKnown, (c) => this.land?.linesOf(c) ?? [], (pixels, x, z) => sheet.putImageData(new ImageData(pixels, CHUNK, CHUNK), x, z))
     this.landing = landed()
     this.ears = new Ears((name, x, y, z, k) => this.sound(name, x, y, z, k), hears.around)
-    this.link = new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), (isUp) => hears.shown({ isUp }))
+    this.link = new Link<FromWorld, ToWorld>('/api/weat', area, (m) => void this.heard(m), (isUp) => {
+      this.latencyMs = this.pingAt = null
+      hears.shown({ isUp })
+    })
     addEventListener('keydown', this.onKey)
     addEventListener('keyup', this.onKey)
     addEventListener('blur', this.letGo)
+  }
+
+  /** Asks the server how far it is: `latencyMs`, once it has answered. One question at a time. */
+  ping() {
+    const now = performance.now()
+    if (this.pingAt !== null && now - this.pingAt < PING_LOST_MS) return
+    this.pingAt = now
+    this.link.send({ t: 'ping', at: now })
   }
 
   start() {
@@ -362,6 +379,11 @@ export class Play {
 
   private queue: FromWorld[] | null = null
   private async heard(m: FromWorld) {
+    if (m.t === 'pong') {
+      if (m.at === this.pingAt) this.pingAt = null
+      this.latencyMs = performance.now() - m.at
+      return
+    }
     if (m.t === 'hello') {
       // (What comes while the land is on its way waits for it.)
       this.queue = []

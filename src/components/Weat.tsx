@@ -28,6 +28,7 @@ import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { settingsNow, useSettings } from '@/components/useSettings'
+import { AdvancedSettings, Readings } from '@/components/WeatAdvanced'
 import { Minimap, WholeMap } from '@/components/WeatMap'
 import WeatDev from '@/components/WeatDev'
 import { EffectIcons } from '@/components/WeatEffects'
@@ -128,6 +129,7 @@ function Game() {
   const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isWeatherOpen, setIsWeatherOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
+  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false)
   const [isSourcesOpen, setIsSourcesOpen] = useState(false)
   const [code, setCode] = useState<Opened | null>(null)
   const [fallen, setFallen] = useState<Fallen | null>(null)
@@ -145,7 +147,7 @@ function Game() {
     play.askThing(near.id)
     if (PANELS[near.does!]?.is === 'dialog') setUsing(near.id)
   }, [near, play])
-  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || !!code
+  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || isAdvancedOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -196,7 +198,7 @@ function Game() {
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
-          if (is) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setIsMapOpen(false), setIsSourcesOpen(false), setCode(null), setUsing(null)
+          if (is) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setIsMapOpen(false), setIsSourcesOpen(false), setIsAdvancedOpen(false), setCode(null), setUsing(null)
         },
       },
       areaOf(),
@@ -460,6 +462,9 @@ function Game() {
           <GlassMenuItem value="help" onSelect={() => setIsHelpOpen(true)}>
             操作方式
           </GlassMenuItem>
+          <GlassMenuItem value="advanced" onSelect={() => setIsAdvancedOpen(true)}>
+            高级设置
+          </GlassMenuItem>
         </>
       }
     >
@@ -492,6 +497,13 @@ function Game() {
         </div>
       )}
 
+      {/* In the corner at the top left, level with the bar, which has nothing there (nav.ts, isBackInMenu). */}
+      {play && (
+        <Readings
+          play={play}
+          className="fixed top-[calc(var(--bar)-48px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 flex h-12 items-center landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[max(12px,env(safe-area-inset-left))] landscape-phone:h-auto"
+        />
+      )}
       {/* Under the settings at the top right; held sideways, where there are none, in the corner by the column. */}
       {play && shown.isReady && (
         <Minimap
@@ -603,6 +615,10 @@ function Game() {
             <GlassDialogClose>关闭</GlassDialogClose>
           </GlassDialogFooter>
         </GlassDialogContent>
+      </GlassDialog>
+
+      <GlassDialog open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen}>
+        <AdvancedSettings />
       </GlassDialog>
 
       {/* (Only the button ends it: nothing pressed in the fight closes it by chance.) */}
