@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Backpack01Icon, BubbleChatIcon, Cancel01Icon, Cursor01Icon, Touch05Icon } from '@hugeicons/core-free-icons'
+import { Backpack01Icon, BubbleChatIcon, Cancel01Icon, Cursor01Icon, Maximize01Icon, Touch05Icon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -268,8 +268,11 @@ function SmallMap({ play, turnOf, isOpen }: { play: Play; turnOf: () => number; 
   }
   useMap(play, canvas, next, null, 8)
   return (
-    <div className={cn('absolute z-10 transition-[top,right,width,height] duration-250 ease-out', isOpen ? 'top-0 right-0 size-full' : 'top-2 right-2 size-24')}>
-      <canvas ref={canvas} data-place="map" className={cn('block size-full bg-popover', !isOpen && `${CONTROL} ring-1 ring-foreground/10`)} />
+    <div className={cn('absolute z-10 transition-[top,right,width,height] duration-250 ease-out', isOpen ? 'top-3 right-3 size-[calc(100%-24px)]' : 'top-2 right-2 size-24')}>
+      <canvas ref={canvas} data-place="map" className={cn('block size-full bg-popover ring-1 ring-foreground/10', CONTROL)} />
+      <span className={cn(CONTROL, 'absolute top-2 right-13 flex size-9 items-center justify-center bg-secondary text-secondary-foreground', !isOpen && 'opacity-0')}>
+        <HugeiconsIcon icon={Maximize01Icon} className="size-5" />
+      </span>
       <span data-place="close" className={cn(CONTROL, 'absolute top-2 right-2 flex size-9 items-center justify-center bg-secondary text-secondary-foreground', !isOpen && 'opacity-0')}>
         <HugeiconsIcon icon={Cancel01Icon} className="size-5" />
       </span>
