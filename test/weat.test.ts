@@ -16,7 +16,7 @@ import type { FromWorld, News } from '@/weat/net'
 import { canReach } from '@/weat/reach'
 import { Sandbox } from '@/weat/sandbox'
 import { EXAMPLES, type View } from '@/weat/script'
-import { CUTS, isPickupHeard, WAYS } from '@/weat/sound'
+import { CUTS, pickupIn, WAYS } from '@/weat/sound'
 import { wayIn } from '@/weat/spot'
 import { canRun, rested, spend, STAMINA_MAX } from '@/weat/stamina'
 import { dayAt, isNight, minutesAt, moonlightAt, sunAt, sunlightAt, timeAt, wayToSun } from '@/weat/sun'
@@ -867,11 +867,15 @@ describe('what is heard', () => {
   test('there is a recording for every sound', () => {
     for (const [name, way] of Object.entries(WAYS)) expect(way.file || CUTS[way.of ?? name]?.length, name).toBeTruthy()
   })
-  test('of a heap picked up at once only two are heard, apart', () => {
-    const heard = Array.from({ length: 20 }, (_, i) => i * 75).filter((ms) => isPickupHeard(ms))
-    expect(heard).toEqual([0, 225])
-    // After a pause, the next is heard again.
-    expect(isPickupHeard(20 * 75 + 500)).toBe(true)
+  test('of a heap picked up at once each is heard, just after the one before, and soon all are', () => {
+    const heap = Array.from({ length: 20 }, () => pickupIn(0))
+    const at = heap.map((p) => p.lateMs)
+    expect(at[0]).toBe(0)
+    for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1]).toBeGreaterThanOrEqual(30)
+    expect(at.at(-1)!).toBeLessThan(1000)
+    expect(heap.slice(1).every((p) => p.k < 1)).toBe(true)
+    // One by one, each is heard at once, and in full.
+    expect([2000, 2200, 2400].map(pickupIn)).toEqual([{ lateMs: 0, k: 1 }, { lateMs: 0, k: 1 }, { lateMs: 0, k: 1 }])
   })
   test('a foot falls on what is under it', () => {
     const grid = flat()
