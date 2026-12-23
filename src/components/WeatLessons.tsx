@@ -1,13 +1,15 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Backpack01Icon, Cancel01Icon, Cursor01Icon, Touch05Icon, TriangleIcon } from '@hugeicons/core-free-icons'
+import { Backpack01Icon, BubbleChatIcon, Cancel01Icon, Cursor01Icon, Touch05Icon, TriangleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { ACCENT, CHOSEN } from '@/components/accent'
-import { GlassButton, GlassButtonGroup } from '@/components/kit'
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem } from '@/components/kit'
 import { PAD_BUTTONS } from '@/components/Pad'
 import { useMap } from '@/components/useWeatMap'
+import { CHANNEL_COLOURS } from '@/components/WeatChat'
 import { PackBar, type PictureOf, Slot } from '@/components/WeatPack'
+import { CHANNEL_NAMES, CHANNELS } from '@/weat/chat'
 import { type GearKind, HAND_SLOTS, type Stack } from '@/weat/gear'
 import type { Land } from '@/weat/land'
 import { type Control, LESSON_REST, LessonPlay, type LessonShown, thing } from '@/weat/lessonPlay'
@@ -38,9 +40,9 @@ export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boo
       <div className="flex flex-col gap-4 landscape-phone:gap-2">
         {/* (As tall for a short one as for a long one: nothing under it moves.) */}
         <p className={cn(BODY, 'min-h-12 max-sm:min-h-18 landscape-phone:min-h-0 landscape-phone:leading-5')}>{isTouch ? lesson.touch : lesson.keys}</p>
-        <div role="group" aria-label="操作" className="grid grid-cols-3 gap-2 landscape-phone:mt-auto">
+        <div role="group" aria-label="操作" className="grid grid-cols-5 gap-2 landscape-phone:mt-auto">
           {LESSONS.map((l) => (
-            <GlassButton key={l.key} aria-pressed={l === lesson} className={cn('min-w-0 !px-2', l === lesson && CHOSEN)} onClick={() => setLesson(l)}>
+            <GlassButton key={l.key} aria-pressed={l === lesson} className={cn('min-w-0 !px-1', l === lesson && CHOSEN)} onClick={() => setLesson(l)}>
               {l.title}
             </GlassButton>
           ))}
@@ -124,8 +126,10 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
           </Panel>
         )}
         <div className="absolute inset-x-2 bottom-2 flex flex-col items-center gap-2">
+          {shown.chat && <ChatNow {...shown.chat} />}
           {isTouch && (
             <div className="flex w-full items-end gap-3">
+              {has('chat') && shown.chat === null && button('chat', BubbleChatIcon)}
               {has('stick') && <Stick at={shown.stick} />}
               <span className="flex-1" />
               {has('bag') && !shown.panel && button('bag', Backpack01Icon)}
@@ -206,6 +210,31 @@ function Thing({ name, x, y, top, doings, isKeyed }: NonNullable<LessonShown['th
         </span>
       ))}
     </>
+  )
+}
+
+/** The chat as it is open, or what was said in it, as in the game (WeatChat.tsx). */
+function ChatNow({ channel, text, said }: NonNullable<LessonShown['chat']>) {
+  if (text === null)
+    return (
+      <p className={cn(CONTROL, GROUND, 'self-start px-3 py-1.5 text-[13px] leading-5')}>
+        <span className={CHANNEL_COLOURS[channel]}>[{CHANNEL_NAMES[channel]}] 玩家</span>：{said}
+      </p>
+    )
+  return (
+    <div className={cn(CONTROL, GROUND, 'animate-in fade-in flex w-full max-w-80 flex-col gap-2 self-start p-2 duration-150')}>
+      <GlassButtonGroup className="grid w-full grid-cols-3">
+        {CHANNELS.map((c) => (
+          <GlassButtonGroupItem key={c} data-place={c === 'city' ? 'channel' : undefined} disabled={c === 'team'} className={cn('w-full', c === channel ? CHOSEN : CHANNEL_COLOURS[c])}>
+            {CHANNEL_NAMES[c]}
+          </GlassButtonGroupItem>
+        ))}
+      </GlassButtonGroup>
+      <span className={cn(CONTROL, BODY, 'flex h-10 items-center bg-secondary px-3')}>
+        {text}
+        <span className="ml-px h-5 w-px animate-pulse bg-current" />
+      </span>
+    </div>
   )
 }
 
