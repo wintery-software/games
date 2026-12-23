@@ -134,6 +134,19 @@ export const OVER_ROOF_H = PARAPET_H + COPING_H
 /** How deep the sides of a way in go. */
 const DOOR_DEEP = 0.9
 
+/** What of a way in is open, from its left foot (m): from and to, from how high and how high; null: it is none. */
+export function openingOf(p: Piece): { from: number; to: number; foot: number; top: number } | null {
+  const W = Math.hypot(p.bx - p.ax, p.bz - p.az)
+  if (p.kind === 'door') {
+    const w = Math.min(1.5, (Math.max(W - 0.4, W * 0.88) - Math.min(0.4, W * 0.12)) * 0.6)
+    return { from: (W - w) / 2, to: (W + w) / 2, foot: 0, top: Math.min(2.1, p.h - 0.4) }
+  }
+  if (p.kind === 'gate') return { from: 0, to: W, foot: 0, top: Math.min(p.h - 0.35, 3.1) }
+  if (p.kind === 'garage') return { from: 0.1, to: W - 0.1, foot: 0, top: p.h > 5 ? p.h - 1.1 : Math.min(p.h - 0.3, 3.6) }
+  if (p.kind === 'dock') return { from: (W - 2.7) / 2, to: (W + 2.7) / 2, foot: 1.1, top: Math.min(p.h - 0.2, 3.8) }
+  return null
+}
+
 /** Draws one piece of a wall, `x0` and `z0` being its square's corner. */
 export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: Trims, x0: number, z0: number) {
   const [wall, frame] = [tones[p.tone], tones[p.trim]]
@@ -204,6 +217,9 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     front(0, W, 0, v0, 0, wall)
     front(0, W, v1, p.h, 0, wall)
     lid(0, W, -0.12, 0, v0, wall)
+    // (Its ends stand back in the wall, as a thin bar where the next one goes on.)
+    side(0, -0.12, 0, v0, v1, 1, frame)
+    side(W, -0.12, 0, v0, v1, -1, frame)
     pane(0, W, v0, v1, 0.12, Math.max(1, Math.round(W / 1.5)), 0)
   } else if (kind === 'fins') {
     // All glass, with thin blades across it that keep the sun off.
@@ -218,8 +234,7 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     block(0, 0.09, 0, p.h, -0.06, 0.5, wall)
   } else if (kind === 'dock') {
     // Where lorries are unloaded: a shutter as high over the ground as their floors, and what they back against.
-    const [a, b] = [(W - 2.7) / 2, (W + 2.7) / 2]
-    const top = Math.min(p.h - 0.2, 3.8)
+    const { from: a, to: b, top } = openingOf(p)!
     round(a, b, 1.1, top, 0.2)
     front(a, b, 1.1, top, -0.2, trims.shutter)
     block(a - 0.35, a, 1.1, top + 0.3, 0, 0.3, trims.louvre)
@@ -298,13 +313,13 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     front(u0, u1, v0, p.h - 0.6, -0.14, trims.louvre)
   } else if (kind === 'garage') {
     // A shutter, as high as it may be.
-    const top = p.h > 5 ? p.h - 1.1 : Math.min(p.h - 0.3, 3.6)
+    const { top } = openingOf(p)!
     round(0.1, W - 0.1, 0, top, 0.3)
     front(0.1, W - 0.1, 0, top, -0.3, trims.shutter)
     block(0, W, top, top + 0.25, 0, 0.12, trims.frame)
   } else if (kind === 'gate') {
     // A way in for cars, open all across, a beam over it.
-    const top = Math.min(p.h - 0.35, 3.1)
+    const { top } = openingOf(p)!
     front(0, W, top + 0.3, p.h, 0, wall)
     side(0, -DOOR_DEEP, 0, 0, top, 1, wall)
     side(W, -DOOR_DEEP, 0, 0, top, -1, wall)
@@ -314,14 +329,15 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
   } else {
     // A way in: glass from side to side and over it, and open in the middle, where its leaves have slid aside.
     const [u0, u1] = [Math.min(0.4, W * 0.12), Math.max(W - 0.4, W * 0.88)]
-    const w = Math.min(1.5, (u1 - u0) * 0.6)
-    const [a, b, top] = [(W - w) / 2, (W + w) / 2, Math.min(2.1, p.h - 0.4)]
+    const { from: a, to: b, top } = openingOf(p)!
     round(u0, u1, 0, p.h - 0.35, 0.2)
-    pane(u0, a, 0, top, 0.2, 1, 0, true)
-    pane(b, u1, 0, top, 0.2, 1, 0, true)
-    pane(u0, u1, top, p.h - 0.35, 0.2, lights(u1 - u0), 0, true)
+    // (No light is behind one that is shut: entrances.ts.)
+    const isLit = !p.isShut
+    pane(u0, a, 0, top, 0.2, 1, 0, isLit)
+    pane(b, u1, 0, top, 0.2, 1, 0, isLit)
+    pane(u0, u1, top, p.h - 0.35, 0.2, lights(u1 - u0), 0, isLit)
     // (Shut, its two leaves meet in the middle.)
-    if (p.isShut) pane(a, b, 0, top, 0.24, 2, 0, false)
+    if (p.isShut) pane(a, b, 0, top, 0.24, 2, 0, false), lid(a, b, -0.24, -0.2, 0.01, wall)
     side(a, p.isShut ? -0.24 : -DOOR_DEEP, -0.2, 0, top, 1, trims.frame)
     side(b, p.isShut ? -0.24 : -DOOR_DEEP, -0.2, 0, top, -1, trims.frame)
   }
