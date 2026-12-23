@@ -2,6 +2,7 @@ import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 import { HEALTH_MAX } from '@/weat/day'
 import { doorAt, outOf, type Door } from '@/weat/doors'
+import { newStack, type Pack } from '@/weat/gear'
 import { type Kept, World } from '@/weat/game'
 import { chunkOf, CHUNKS, HEIGHT, ROOMS_X } from '@/weat/grid'
 import type { FromWorld } from '@/weat/net'
@@ -32,6 +33,17 @@ function make(kept?: Kept, place = HOME) {
 const put = (w: World, id: string, z = Z - 2) => Object.assign(w.join(id, id), { x: X, z, y: w.grid.floorUnder(X, z, HEIGHT) })
 const told = (w: World) => (w.tick(0.1), w.drain().each.map((e) => e.msg))
 const inRoom = (all: FromWorld[]) => all.filter((m) => m.t === 'room')
+
+describe('all put in at once', () => {
+  test('is off with nothing of its kind in the pack', () => {
+    const offs = (does: string, pack: Pack) => doingsOf(ROOMS.home.fixtures.find((f) => f.does === does)!, ROOMS.home, pack).map((d) => !!d.isOff)
+    for (const does of ['fridge', 'cupboard']) {
+      expect(offs(does, [null, newStack('knife', 0)])).toEqual([false, true])
+      expect(offs(does, [null, newStack('eggs', 0)])).toEqual([false, false])
+    }
+    expect(offs('dress', [newStack('eggs', 0)])).toEqual([false, true])
+  })
+})
 
 describe('every room', () => {
   // The cells one can walk to from the door.
