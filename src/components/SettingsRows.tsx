@@ -32,7 +32,8 @@ export function SettingsSwitch({ name, isOn, onChange }: { name: string; isOn: b
 export function SettingsSlider({ name, value, onChange }: { name: string; value: number; onChange: (value: number) => void }) {
   return (
     <SettingsRow name={name}>
-      <span role="group" aria-label={name} className="flex max-w-80 flex-1 items-center gap-3 [&>:first-child]:!w-full">
+      {/* (The arrows are the slider's own, not the panel's.) */}
+      <span role="group" aria-label={name} onKeyDown={(e) => e.key.startsWith('Arrow') && e.stopPropagation()} className="flex max-w-80 flex-1 items-center gap-3 [&>:first-child]:!w-full">
         <RangeSlider label="" showValue={false} value={value} onChange={onChange} />
         <span className="w-8 shrink-0 text-right tabular-nums">{value}</span>
       </span>
