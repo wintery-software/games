@@ -44,6 +44,7 @@ import type { Clear } from './roomView'
 import { entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isInReach, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
+import { raised, type Told } from './rows'
 import { unpackScar, withPits, type Scar } from './scar'
 import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
@@ -159,6 +160,9 @@ const RED_S = 0.22
 /** Whom nothing hurts for now is seen and unseen in turn, each for so long (ms). */
 const BLINK_MS = 110
 const LOSS_S = 1
+/** A word told among others: its size, and how far up out of their way it is. And how fast it goes there. */
+type Row = Pick<Told, 'w' | 'h' | 'up'>
+const ROW_UP_K = 14
 /** How long one faces the way it went, at the least and the most (ms); and how near the pointer a zombie is meant (px). */
 const FACE_MS = 320
 const FACE_MAX_MS = 900
@@ -512,7 +516,7 @@ export class Play {
   private isCatchingUp = false
   /** How fast the player goes now (m/s). */
   private going = { x: 0, z: 0 }
-  private losses: { x: number; y: number; z: number; s: number; word: HTMLElement }[] = []
+  private losses: { x: number; y: number; z: number; s: number; word: HTMLElement; row?: Row }[] = []
   private seen = { x: 0, y: 0, z: 0 }
   /** What the camera looks at before it is moved aside: the player, or the room they are in. */
   private lookedAt = { x: 0, z: 0 }
@@ -1677,7 +1681,7 @@ export class Play {
   }
   /** So many of something to the player's good, up from there; in its quality's colour. */
   private gain(word: HTMLElement, x: number, y: number, z: number) {
-    this.losses.push({ x, y, z, s: 0, word })
+    this.losses.push({ x, y, z, s: 0, word, row: { w: word.offsetWidth, h: word.offsetHeight, up: null } })
   }
   private zombieHurt(n: Extract<News, { t: 'zombieHurt' }>) {
     const z = this.zombies.get(n.id)
@@ -1694,7 +1698,7 @@ export class Play {
     this.stage.effects.gore(z.x, z.y + h * 0.55, z.z, n.damage)
     // (The player's own blows are counted. A swing through several jolts the ground once.)
     if (n.by === this.me?.id) {
-      this.gain(this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : BLOW, `${n.damage}`), z.x + (Math.random() - 0.5) * 0.4, z.y + h + 0.35, z.z)
+      this.losses.push({ x: z.x + (Math.random() - 0.5) * 0.4, y: z.y + h + 0.35, z: z.z, s: 0, word: this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : BLOW, `${n.damage}`) })
       if (!isWound && this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500), (this.joltedFor = this.swungAt)
     }
     if (!isWound) this.landed(n.by, { x: z.x, y: z.y, z: z.z, damage: n.damage })
@@ -2901,14 +2905,23 @@ export class Play {
       this.setWord(t.bubble, (m?.x ?? t.x) + 0.5, (m?.y ?? t.y) + top, (m?.z ?? t.z) + 0.5)
     }
 
+    const rows: { row: Row; x: number; y: number; word: HTMLElement }[] = []
     for (const l of [...this.losses]) {
       l.s += dt
       const k = l.s / LOSS_S
       // Up fast, then slower, and gone.
-      this.setWord(l.word, l.x, l.y + 1.1 * (1 - (1 - k) ** 3), l.z)
+      const y = l.y + 1.1 * (1 - (1 - k) ** 3)
+      if (l.row) rows.push({ row: l.row, word: l.word, ...this.stage.toPage(l.x, y, l.z) })
+      else this.setWord(l.word, l.x, y, l.z)
       l.word.style.opacity = String(Math.min(1, (1 - k) * 3))
       if (k >= 1) l.word.remove(), this.losses.splice(this.losses.indexOf(l), 1)
     }
+    // (Many picked up at once are told one over another.)
+    raised(rows.map(({ row, x, y }) => ({ ...row, x, y }))).forEach((up, i) => {
+      const { row, word, x, y } = rows[i]
+      row.up = row.up === null ? up : row.up + (up - row.up) * Math.min(1, dt * ROW_UP_K)
+      this.putWord(word, x, y - row.up)
+    })
 
     if (this.press) {
       if (!this.press.isHeld && now - this.press.at > HOLD_MS) this.press.isHeld = true

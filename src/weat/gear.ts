@@ -6,7 +6,7 @@ import { type Affix, withAffixes } from './affixes'
 import { CLOTHES, type Clothing } from './clothes'
 import { DISHES } from './dishes'
 import type { EffectKind, Powers } from './effectKinds'
-import { food, GROCERIES } from './groceries'
+import { food, GROCERIES, TO_COOK } from './groceries'
 import { AMMO, GUNS, type Ammo, type Gun } from './guns'
 import { graded, QUALITIES, qualityWord, type Quality } from './quality'
 
@@ -144,8 +144,15 @@ export const affixKey = ({ affixes = [] }: Like) => affixes.map(({ id, by }) => 
 /** How many of a kind, of that quality, there is room for. */
 export const roomFor = (pack: Pack, kind: GearKind, q: Quality = 0) => pack.reduce((n, s) => n + (!s ? stackOf(kind) : isAlike(s, { kind, q }) ? Math.max(0, stackOf(kind) - s.n) : 0), 0)
 
-/** Puts it in, on others like it first, then in the first empty place; how many of it there was no room for. `now`: with it, what is good goes on nothing spoiled. */
-export function addTo(pack: Pack, stack: Stack, now?: number): number {
+/** What one wants at hand: weapons, medicine, and what is eaten or drunk as it is. */
+const isForHand = (kind: GearKind) => ['weapon', 'gun', 'medicine', 'food'].includes(gearOf(kind).is) && !Object.hasOwn(TO_COOK, kind)
+/** The empty place of a pack a thing goes to by itself: at hand what one wants there, all else behind, while there is room; -1: none. */
+export function placeFor(pack: Pack, kind: GearKind) {
+  const behind = isForHand(kind) ? -1 : pack.indexOf(null, HAND_SLOTS)
+  return behind < 0 ? pack.indexOf(null) : behind
+}
+/** Puts it in, on others like it first, then in an empty place (`placeFor`; in a store, which is no pack, the first); how many of it there was no room for. `now`: with it, what is good goes on nothing spoiled. */
+export function addTo(pack: Pack, stack: Stack, now?: number, isStore = false): number {
   const most = stackOf(stack.kind)
   let { n } = stack
   if (most > 1)
@@ -159,7 +166,7 @@ export function addTo(pack: Pack, stack: Stack, now?: number): number {
       if (stack.until !== undefined) s.until = Math.min(s.until ?? Infinity, stack.until)
     }
   while (n > 0) {
-    const at = pack.indexOf(null)
+    const at = isStore ? pack.indexOf(null) : placeFor(pack, stack.kind)
     if (at < 0) return n
     pack[at] = { ...stack, n: Math.min(n, most) }
     n -= pack[at].n
