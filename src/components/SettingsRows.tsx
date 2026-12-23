@@ -1,7 +1,8 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 
 import { signOut, useAccount } from '@/components/account'
 import { GlassButton, Switch } from '@/components/kit'
+import Rename from '@/components/Rename'
 import { useSettings } from '@/components/useSettings'
 
 // The rows a game's settings are made of (SettingsPanel.tsx), each its name and its control; and the settings every game
@@ -37,15 +38,28 @@ export function SoundSettings({ hasMusic }: { hasMusic: boolean }) {
   )
 }
 
-/** The account signed in: its name, and the way out of it. */
+/** The account signed in: its username, which stays; its nickname, which may be changed; and the way out of it. */
 export function AccountSettings() {
   const { user } = useAccount()
+  const [isRenaming, setIsRenaming] = useState(false)
   if (!user) return null
   return (
-    <SettingsRow name={user.name}>
-      <GlassButton className="shrink-0 text-red-600 dark:text-red-400" onClick={() => void signOut()}>
+    <div>
+      <SettingsRow name="用户名">
+        <span className="text-muted-foreground min-w-0 truncate">@{user.username}</span>
+      </SettingsRow>
+      <SettingsRow name="昵称">
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="text-muted-foreground min-w-0 truncate">{user.name}</span>
+          <GlassButton className="shrink-0" onClick={() => setIsRenaming(true)}>
+            修改昵称
+          </GlassButton>
+        </span>
+      </SettingsRow>
+      <GlassButton className="mt-3 text-red-600 dark:text-red-400" onClick={() => void signOut()}>
         退出登录
       </GlassButton>
-    </SettingsRow>
+      <Rename open={isRenaming} name={user.name} onOpen={() => {}} onClose={() => setIsRenaming(false)} />
+    </div>
   )
 }

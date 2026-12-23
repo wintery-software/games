@@ -144,6 +144,7 @@ const indoors: Script = function* (t) {
     yield* t.press([], 'thing', () => t.light('fridge', true))
     yield 0.6
     yield* t.press([], 'doing', () => t.light('fridge'))
+    t.point(null)
     yield* goTo()
     open()
   } else {
@@ -209,7 +210,7 @@ const map: Script = function* (t) {
   yield* t.press('M', 'close', () => t.show({ panel: null }))
   yield 0.4
   // Turned away, and back to north by the compass.
-  yield* t.during(0.6, (k) => t.turnTo(NORTH_TURN + 1.1 * k))
+  yield* t.during(0.6, (k) => t.turnTo(NORTH_TURN + 0.7 * k))
   yield 0.2
   yield* t.move('compass', 0.6)
   yield* t.click(() => t.faceNorth())

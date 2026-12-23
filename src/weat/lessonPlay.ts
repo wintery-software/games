@@ -18,7 +18,7 @@ import { type PersonModel, Stage, type ZombieModel } from './stage'
 import { GRAVITY, JUMP_V, RUN_K, WALK_V } from './walk'
 import { zombieOf } from './zombies'
 
-/** Where on the land it is played: level and open, bushes and trees behind (units, from the birthplace). */
+/** Where on the land it is played: a street by the park, level and with nothing in the way (units, from the birthplace). */
 const SPOT = { x: 46, z: -28 }
 const ZOOM = 1.6
 const DAY = { height: 46, azimuth: 205 }
@@ -380,9 +380,10 @@ export class LessonPlay {
     const { me, stage } = this
     // (Nothing is done until there is ground to do it on.)
     if (stage.isWhole && this.steps && (this.waitS -= dt) <= 0) {
-      const step = this.steps.next()
-      if (step.done) this.again()
-      else this.waitS = step.value
+      let step = this.steps.next()
+      // (Its first step at once: no frame of the one between two rounds, out of doors.)
+      if (step.done) this.again(), (step = this.steps.next())
+      this.waitS = step.value || 0
     }
     const was = { x: me.x, z: me.z }
     const v = WALK_V * (this.isRunning ? RUN_K : 1) * dt
