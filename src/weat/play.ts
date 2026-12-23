@@ -134,6 +134,8 @@ const STAMINA_OFF = 6
 /** A fallen player is drawn so large: from head to foot, such a share of the picture's shorter side; but no less than so many times as large as before. */
 const FALLEN_SHARE = 0.34
 const FALLEN_TIMES_MIN = 1.4
+/** The marked place shows where it is within an oval round the middle, clear of all that lies over the world; beyond it, on its rim, the way it lies: how far it reaches each way, of the page's width and height. */
+const WAY_IN = { wide: [0.4, 0.3], upright: [0.4, 0.18], sideways: [0.24, 0.3] }
 /** The picture makes room for the words by such a share of its height, or, on a phone held sideways, of its width. */
 const FALLEN_UP = 0.27
 const FALLEN_LEFT = 0.32
@@ -272,6 +274,7 @@ export class Play {
   private menu: Fixture | null = null
   /** What stands on the page at a thing in the room, and where it was put last (px). */
   private pins = new Map<HTMLElement, { thing: string; x: number; y: number }>()
+  private wayHeard: ((way: { x: number; y: number; far: number } | null) => void) | null = null
   private wayOut: HTMLElement | null = null
   /** The door they are at, and when it was last asked to let them through (ms): not again and again while they stand in it. */
   private door: Door | null = null
@@ -834,6 +837,7 @@ export class Play {
     if (at && this.litName) this.putWord(this.litName, at.x, at.top - NAME_OVER_PX)
     if (this.litKey) this.litKey.hidden = this.lit !== this.near || !!this.menu
     for (const [e, pin] of this.pins) this.putPin(e, pin)
+    this.tellWay()
   }
   private setLit(lit: Fixture | null) {
     if (this.lit === lit) return
@@ -2027,6 +2031,30 @@ export class Play {
   get fellAt() {
     return this.own.fellAt
   }
+  /** The place marked on the map; null: none, or they have come there. */
+  get mark() {
+    return this.own.mark
+  }
+  setMark(at: { x: number; z: number } | null) {
+    this.own = { ...this.own, mark: at }
+    this.link.send({ t: 'mark', at })
+  }
+  /** Tells, with every picture, where on the page the marked place is, or the way to it, and how far (m); null: none to show. Until the answer is called. */
+  followMark(hear: NonNullable<Play['wayHeard']>) {
+    this.wayHeard = hear
+    return () => void (this.wayHeard = null)
+  }
+  private tellWay() {
+    const { mark } = this
+    const me = this.where()
+    if (!mark || !me || this.room) return this.wayHeard?.(null)
+    const { clientWidth: w, clientHeight: h } = this.words
+    const p = this.stage.toPage(mark.x, this.seen.y, mark.z)
+    const [x, y] = [p.x - w / 2, p.y - h / 2]
+    const [rx, ry] = isLandscapePhone() ? WAY_IN.sideways : h > w ? WAY_IN.upright : WAY_IN.wide
+    const over = Math.max(1, Math.hypot(x / (w * rx), y / (h * ry)))
+    this.wayHeard?.({ x: w / 2 + x / over, y: h / 2 + y / over, far: Math.hypot(mark.x - me.x, mark.z - me.z) })
+  }
   /** Where the zombies near the player are. */
   zombiesNear(r: number) {
     const at = this.where()
@@ -2234,7 +2262,7 @@ const isBlink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 1
 
 /** The land as it is played on. */
 const landed = () => fetch(LAND_URL).then(landFrom).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
-export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, worn: {}, fellAt: null, flat: null }
+export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, worn: {}, fellAt: null, mark: null, flat: null }
 
 /** How `id` fell, after their name; `me`: the player at this page. */
 export function causeText({ what, by, kind, effect, gear }: Cause, id: string, me?: string) {

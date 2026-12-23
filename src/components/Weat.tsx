@@ -29,7 +29,7 @@ import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { settingsNow, useSettings } from '@/components/useSettings'
 import { AdvancedSettings, Readings } from '@/components/WeatAdvanced'
-import { Minimap, WholeMap } from '@/components/WeatMap'
+import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
 import { Details } from '@/components/WeatDetails'
@@ -489,6 +489,7 @@ function Game() {
         <div ref={words} data-keyed={pad.isShown ? undefined : ''} inert={isFalling} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
+      {play && shown.isReady && <Guide play={play} isHidden={isFalling} />}
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isFalling && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (
@@ -632,6 +633,7 @@ const KEYS = [
   ['使用室内物品', '靠近后按 F，或右键点按物品'],
   ...(RULES.isBuildable ? [] : [['图鉴', 'J']]),
   ['地图', 'M'],
+  ['地图标记', '在地图上点按鼠标右键，再点按标记删除'],
   ['缩放', '鼠标滚轮'],
   ['旋转镜头', '按住 Q 或 E，或按住鼠标中键拖动'],
   ['移动镜头', '按住鼠标右键拖动'],
@@ -650,6 +652,7 @@ const TOUCHES = [
   ['旋转镜头', '双指转动'],
   ['移动镜头', '双指同向拖动'],
   ['地图', '点按右上角小地图'],
+  ['地图标记', '在地图上长按，再点按标记删除'],
   ...(RULES.isBuildable ? [['代码碑', '点按']] : []),
 ]
 
