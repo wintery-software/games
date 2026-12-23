@@ -97,7 +97,7 @@ export const GOODS: Record<Shelf, readonly Good[]> = {
       box(b, 0.055, 0.16, 0.19, PAPER, x, y + 0.05, z)
     },
   ],
-  gun: [stood(GUN_MODELS.shotgun), stood(GUN_MODELS.huntingRifle), stood(GUN_MODELS.rimfireRifle)],
+  gun: [stood(GUN_MODELS.shotgun), stood(GUN_MODELS.huntingRifle), stood(GUN_MODELS.rimfireRifle), stood(GUN_MODELS.t3x), stood(GUN_MODELS.ar15), stood(GUN_MODELS.ak47)],
   ammo: [carton(['#3b7a57', '#3b62a8', '#7d3a8a', '#b5342c'], ['#f1ece2'], 0.2, 0.13, 0.15), carton(['#2b2f33', '#4a5a48'], ['#c2352b', '#e2b23a'], 0.24, 0.16, 0.17)],
   weapon: [long(WOOD, STEEL), long('#d9b23c', '#c2352b'), long(BLACK, STEEL), long('#c2352b', '#c2352b'), carton(['#4a5a48', '#5b6470'], ['#e2b23a'], 0.34, 0.26, 0.3)],
   clothing: [
