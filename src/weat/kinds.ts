@@ -159,6 +159,22 @@ export const isTiledSlab = (cell: number) => {
   return ((cell >> 6) & 7) === 1 && (id === 1 || id === 2 || (id > 11 && id < 19))
 }
 
+/** What stands on what is under it, and is not one piece with what is beside it: on half a cube, it stands half a cube lower. */
+const isStood = (cell: number) => {
+  const kind = kindOf(cell)
+  if (!kind) return false
+  if (!isMaterial(kind)) return true
+  const shape = shapeOf(cell)
+  return shape === 'pillar' || shape === 'wall' || (shape === 'block' && kind === 'crystal')
+}
+/** How much lower than its cell a thing is drawn: `below`: the cell so many under it. */
+export function sinkOf(cell: number, below: (down: number) => number) {
+  if (!isStood(cell)) return 0
+  let down = 1
+  while (isStood(below(down))) down++
+  return heightOf(below(down)) === 0.5 ? 0.5 : 0
+}
+
 /** Adds `more` to a bag, `times` over (less than 0: takes it). */
 export function addTo(bag: Bag, more: Bag, times = 1) {
   for (const [k, n] of Object.entries(more) as [Material, number][]) {

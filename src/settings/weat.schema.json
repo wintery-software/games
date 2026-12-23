@@ -58,11 +58,11 @@
       "multipleOf": 0.1
     },
     "shadowBias": {
-      "description": "阴影 · 深度偏移（默认 -0.0003）",
+      "description": "阴影 · 深度偏移 (m)（默认 -0.06）",
       "type": "number",
-      "minimum": -0.003,
-      "maximum": 0.001,
-      "multipleOf": 1e-05
+      "minimum": -0.5,
+      "maximum": 0.1,
+      "multipleOf": 0.01
     },
     "shadowNormalBias": {
       "description": "阴影 · 法线偏移（默认 0.05）",
@@ -70,6 +70,13 @@
       "minimum": 0,
       "maximum": 0.5,
       "multipleOf": 0.01
+    },
+    "shadowSoft": {
+      "description": "阴影 · 阴天 · 边缘柔化 (m)（默认 0.6）",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "multipleOf": 0.05
     },
     "leafSway": {
       "description": "树叶 · 摇晃 · 幅度（默认 1）",

@@ -5,7 +5,7 @@
 import * as T from 'three'
 
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, type Grid } from './grid'
-import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, isTree, kindOf, treeOf } from './kinds'
+import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, isTree, kindOf, sinkOf, treeOf } from './kinds'
 import { fbm, hash, noise, type Line } from './land'
 import { buildCell, Builder, hasModel } from './model'
 import { tileAt, tileOf, TILE_VARIANTS } from './tiles'
@@ -58,14 +58,15 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = []): 
         if (!cell) continue
         if (hasModel(cell)) {
           const one = new Builder(hash(x * 97 + y, z * 89) + 0.001, b.foliage)
-          buildCell(one, cell, x, y, z)
+          const foot = y - sinkOf(cell, (down) => (y < down ? 0 : cells[column + y - down]))
+          buildCell(one, cell, x, foot, z)
           b.add(one)
           const kind = kindOf(cell)
-          if (kind === 'lamp') lamps.push(new T.Vector3(x + 0.5, y + 0.5, z + 0.5))
+          if (kind === 'lamp') lamps.push(new T.Vector3(x + 0.5, foot + 0.5, z + 0.5))
           if (isTree(kind)) {
             const { h, r } = treeOf(cell)
             const tall = h || 3
-            crowns.push({ at: new T.Vector3(x + 0.5, y + tall * CROWN_AT, z + 0.5), r: h ? r : 1, up: tall * (1 - CROWN_AT) })
+            crowns.push({ at: new T.Vector3(x + 0.5, foot + tall * CROWN_AT, z + 0.5), r: h ? r : 1, up: tall * (1 - CROWN_AT) })
           }
           continue
         }
