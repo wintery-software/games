@@ -92,11 +92,14 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
                 </span>
                 <span className="mt-auto flex max-w-full flex-wrap items-center justify-center gap-x-1.5 text-[13px] leading-4 font-normal tabular-nums">
                   <Coins n={priceAt(shop.kind, k, q)} />
-                  <span>
-                    {/* (In the colour of what it is on: the one chosen is light.) */}
-                    <span className="opacity-70">{isLeft ? '剩余' : '售罄'}</span>
-                    {isLeft > 0 && ` ${isLeft}`}
-                  </span>
+                  {/* (In the colour of what it is on: the one chosen is light.) */}
+                  {isLeft ? (
+                    <span>
+                      <span className="opacity-70">剩余</span> {isLeft}
+                    </span>
+                  ) : (
+                    <span className={k === kind ? 'text-chosen-destructive' : 'text-destructive'}>售罄</span>
+                  )}
                 </span>
               </GlassButton>
             )
@@ -108,7 +111,7 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
               <GearName stack={{ kind, q: quality }} />
               {boxText(kind)}
             </span>
-            <span className={NOTE}>剩余 <span className={VALUE}>{left}</span></span>
+            <span className={NOTE}>{left ? <>剩余 <span className={VALUE}>{left}</span></> : <span className="text-destructive">售罄</span>}</span>
           </div>
           <div className="min-h-0 sm:flex-1 landscape-phone:flex-1 landscape-phone:overflow-y-auto">
             <Facts stack={newStack(kind, now, 1, quality)} className="sm:grid-cols-2 landscape-phone:grid-cols-3" />

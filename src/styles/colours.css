@@ -8,6 +8,8 @@
   --chosen: var(--color-sky-200);
   --chosen-lit: var(--color-sky-300);
   --chosen-foreground: var(--color-sky-950);
+  /* `destructive`, to be read on it. */
+  --chosen-destructive: var(--color-red-700);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -98,6 +100,7 @@
   --color-chosen: var(--chosen);
   --color-chosen-lit: var(--chosen-lit);
   --color-chosen-foreground: var(--chosen-foreground);
+  --color-chosen-destructive: var(--chosen-destructive);
   --color-highlight: var(--highlight);
   --color-good: var(--good);
   --color-warning: var(--warning);
