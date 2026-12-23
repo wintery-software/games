@@ -86,7 +86,7 @@ describe('the lanes', () => {
       }
     })
     expect(steps).toEqual([])
-    expect(blocked.size).toBeLessThan(4)
+    expect(blocked.size).toBeLessThan(lanes.length * 0.01)
     for (const lane of blocked) {
       const w = make()
       alone(w)
