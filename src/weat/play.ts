@@ -2,7 +2,7 @@
 // there), everyone and everything else brought smoothly to where the server says, and what a tap on the world does.
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
-import { type CarInfo, outOfCar } from './cars'
+import { type CarInfo, makeOf, outOfCar } from './cars'
 import type { Cause, DevAsk, Drop, FromWorld, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
 import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { effectOf, isLame, restOf } from './effectKinds'
@@ -109,7 +109,12 @@ const BRAKE_S = 0.35
 const PASS_V = 6
 const PASS_R = 15
 const PASS_EVERY_MS = 12_000
-const HORN_EVERY_MS = 9000
+/** After one driver's horn no other's is heard for so long (ms): the street is never loud with them. One about to run into the player is heard sooner. What one driver presses again within so long is all one; each press is a little quieter. */
+const HORN_EVERY_MS = 20_000
+const HORN_NEAR_EVERY_MS = 6000
+const HORN_NEAR_R = 24
+const HORN_AGAIN_MS = 3500
+const HORN_AGAIN_K = 0.8
 /** The blow is heard just after the blast that dealt it (ms). */
 const HURT_LATE_MS = 90
 /** After a finger's tap, how long the cell it did something to stays framed (ms): the finger was over it. */
@@ -201,7 +206,8 @@ export class Play {
   /** How fast the player is thrown. */
   private thrown = { x: 0, z: 0 }
   private passedAt = -Infinity
-  private hornAt = -Infinity
+  /** The horn heard last: whose, when, and how loud it was. */
+  private horn = { id: -1, at: -Infinity, k: 1 }
   /** The attack button is held; when the last swing was (ms), and until when one faces its way. */
   private isAttacking = false
   private swungAt = -Infinity
@@ -515,8 +521,7 @@ export class Play {
     else if (n.t === 'carGone') this.carGone(n.id)
     else if (n.t === 'honk') {
       const c = this.cars.get(n.id)
-      const now = performance.now()
-      if (c && now - this.hornAt > HORN_EVERY_MS) (this.hornAt = now), this.sound('horn', c.x, c.y, c.z)
+      if (c) this.honked(c, n.isLong)
     } else if (n.t === 'ram') this.sound('ram', n.x, n.y, n.z, Math.min(1, 0.3 + n.v / 16))
     else if (n.t === 'thrown') {
       if (n.id === this.me?.id) (this.thrown = { x: n.x, z: n.z }), Object.assign(this.me, { vy: THROWN_UP_V, isGrounded: false }), (this.errand = null)
@@ -595,6 +600,18 @@ export class Play {
   private addCar(c: CarInfo) {
     if (this.cars.has(c.id)) return
     this.cars.set(c.id, { ...c, tx: c.x, ty: c.y, tz: c.z, tf: c.facing, tt: c.tilt, model: this.stage.car(c.look), brakeS: 0, isPassed: false })
+  }
+  /** A driver sounds the horn: heard, unless the street has been loud enough for now. */
+  private honked(c: CarInfo, isLong: boolean) {
+    if (!this.me) return
+    const now = performance.now()
+    const [dx, dz] = [this.me.x - c.x, this.me.z - c.z]
+    const isAgain = c.id === this.horn.id && now - this.horn.at < HORN_AGAIN_MS
+    // (Before it, and near.)
+    const isAtMe = Math.hypot(dx, dz) < HORN_NEAR_R && dx * Math.sin(c.facing) + dz * Math.cos(c.facing) > Math.hypot(dx, dz) * 0.9
+    if (!isAgain && now - this.horn.at < (isAtMe ? HORN_NEAR_EVERY_MS : HORN_EVERY_MS)) return
+    this.horn = { id: c.id, at: now, k: isAgain ? this.horn.k * HORN_AGAIN_K : 1 }
+    this.sound(`horn-${makeOf(c.look)}${isLong ? '-long' : ''}`, c.x, c.y, c.z, this.horn.k)
   }
   private carGone(id: number) {
     const c = this.cars.get(id)
