@@ -2,6 +2,7 @@
 // from open maps and measurements, by scripts/weat-map.py, and is a file of its own (public/weat); a square of it is
 // unpacked as it is needed. From then on the area is what its players made of it.
 
+import { readFine, tonesFrom, type FineSquare, type Tone, type Trims } from './fine'
 import { CHUNKS, unpackChunk } from './grid'
 import type { EXAMPLES } from './script'
 import FILE from './land.json'
@@ -31,14 +32,19 @@ export type Land = {
   /** How high the highest thing in a square reaches. */
   topOf: (c: number) => number
   linesOf: (c: number) => Line[]
+  /** What of a square is drawn finer than its cells (fine.ts), and in which tones; whether anything is. */
+  fineOf: (c: number) => FineSquare | null
+  isFine: (c: number) => boolean
+  tones: Tone[]
+  trims: Trims
 }
-type Meta = Pick<Land, 'birthplace' | 'pasture' | 'sheep' | 'tablets' | 'roads'>
+type Meta = Pick<Land, 'birthplace' | 'pasture' | 'sheep' | 'tablets' | 'roads'> & { tones: [string, number][]; /** Which of them a building's own parts are in. */ trims: Record<keyof Trims, number> }
 
 const LINE_BYTES = 7
 
 /**
  * The land out of its file (unzipped): how long its description is, the description (JSON), a byte for each square of
- * how high it reaches; then, for its cells and for its lines, where each square's begin and where the last ends, and
+ * how high it reaches; then, for its cells, for its lines and for what is drawn finer, where each square's begin and where the last ends, and
  * they themselves. (Numbers of four bytes, the least first.)
  */
 export function readLand(bytes: Uint8Array): Land {
@@ -55,11 +61,17 @@ export function readLand(bytes: Uint8Array): Land {
   }
   const cells = part()
   const lines = part()
+  const fine = part()
+  const tones = tonesFrom(meta.tones)
   return {
     ...meta,
+    tones,
+    trims: Object.fromEntries(Object.entries(meta.trims).map(([k, i]) => [k, tones[i]])) as Trims,
     id: FILE.file,
     chunk: (c) => unpackChunk(cells(c)),
     topOf: (c) => tops[c],
+    fineOf: (c) => readFine(fine(c)),
+    isFine: (c) => fine(c).length > 0,
     linesOf: (c) => {
       const b = lines(c)
       return Array.from({ length: b.length / LINE_BYTES }, (_, i) => {

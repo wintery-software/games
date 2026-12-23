@@ -4,7 +4,7 @@
 import * as T from 'three'
 
 import type { Item } from './hotbar'
-import { cellOf, facingOf, headingOf, isMaterial, isPart, isTiledSlab, kindOf, lookOf, shapeOf, treeOf, type Material, type Part } from './kinds'
+import { cellOf, facingOf, headingOf, isMaterial, isPart, isTiledSlab, isTree, kindOf, lookOf, shapeOf, treeOf, type Material, type Part } from './kinds'
 import { hash } from './land'
 
 const TAU = Math.PI * 2
@@ -420,11 +420,11 @@ export function buildCell(b: Builder, cell: number, x: number, y: number, z: num
   const kind = kindOf(cell)
   if (!kind || kind === 'carBody') return
   if (kind === 'car') return b.in(x + 0.5, y, z + 0.5, headingOf(cell), () => car(b, lookOf(cell)))
-  if (kind === 'tree' || kind === 'pine') {
+  if (isTree(kind)) {
     const { h, r } = treeOf(cell)
     // (One with no size of its own is a young one.)
-    const [H, R] = h ? [h, r] : [b.span(2.4, 3.1), kind === 'tree' ? 1.05 : 0.92]
-    return b.in(x + 0.5, y, z + 0.5, b.rnd() * 6, () => (kind === 'tree' ? tree : pine)(b, H, R))
+    const [H, R] = h ? [h, r] : [b.span(2.4, 3.1), kind === 'pine' ? 0.92 : 1.05]
+    return b.in(x + 0.5, y, z + 0.5, b.rnd() * 6, () => (kind === 'pine' ? pine : tree)(b, H, R))
   }
   const facing = facingOf(cell)
   b.in(x + 0.5, y, z + 0.5, (facing * Math.PI) / 2, () => {

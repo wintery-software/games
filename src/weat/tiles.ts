@@ -5,6 +5,7 @@
 
 import * as T from 'three'
 
+import { FINE_TILES, type FineTile } from './fine'
 import { kindOf } from './kinds'
 import { hash, noise } from './land'
 
@@ -156,10 +157,29 @@ const DRAW: Record<Tile, (x: number, y: number, s: number) => Pixel> = {
 }
 DRAW.dirt = ((bare) => (x: number, y: number, s: number) => (s >= VARIANTS ? { c: PATH[Math.floor(noise(x * 0.3 + s * 40, y * 0.3) * 1.9 + hash(x, y + s) * 1.05)], h: noise(x * 0.3 + s * 40, y * 0.3) * 1.2 } : bare(x, y, s)))(DRAW.dirt)
 
+const grey = (k: number) => [1, 1, 1].map(() => Math.round(Math.max(0, Math.min(1, k)) * 255))
+/** The tiles of what is drawn finer (fine.ts): nearly white, for its tones to colour them. */
+const FINE: Record<FineTile, (x: number, y: number, s: number) => Pixel> = {
+  smooth: (x, y, s) => ({ c: grey(0.965 + noise(x * 0.13 + s * 40, y * 0.13) * 0.014 + hash(x + s * 31, y) * 0.012), h: 1 }),
+  lawn: (x, y, s) => ({ c: grey(0.84 + noise(x * 0.2 + s * 40, y * 0.2) * 0.1 + hash(x + s * 91, y) * 0.06), h: hash(x + s * 91, y) * 0.4 }),
+  grit: (x, y, s) => ({ c: grey(0.78 + hash((x + s * 40) >> 1, y >> 1) * 0.14 + noise(x * 0.16 + s * 40, y * 0.16) * 0.08), h: hash((x + s * 40) >> 1, y >> 1) * 0.7 }),
+  flags: (x, y, s) => ({ c: grey(x < 1 || y < 1 ? 0.84 : 0.945 + noise(x * 0.13 + s * 40, y * 0.13) * 0.03 + hash(x + s * 31, y) * 0.015), h: 1 }),
+  bond: (x, y, s) => {
+    const row = Math.floor(y / 4)
+    const u = x + (row % 2) * 4
+    if (y % 4 < 1) return { c: grey(0.86), h: 0.7 }
+    return { c: grey((u % 8 < 1 ? 0.87 : 0.9) + hash((u >> 3) % 4 + s * 7, row) * 0.09), h: 1 }
+  },
+  slats: (x, y) => ({ c: grey(y % 4 < 1.5 ? 0.55 : 0.95), h: y % 4 < 1.5 ? 0 : 1.2 }),
+  pane: (x, y, s) => ({ c: PANE[Math.floor(noise((x + y) * 0.09 + s * 5, s * 9) * 2.99)], h: 1, glow: s === 1 ? LAMPLIGHT : 0 }),
+}
+const PANE = tones('#4a5e6b', '#55697a', '#40525e')
+
 const LOOK_KEYS = Object.keys(LOOKS) as Look[]
-/** The paths' trodden dirt has a column of its own, after the others; the town's materials come after that. */
+/** The paths' trodden dirt has a column of its own, after the others; the town's materials come after that, and then those of what is drawn finer. */
 const PATH_COLUMN = TILES.length
-const COLUMNS = PATH_COLUMN + 1 + LOOK_KEYS.length * 4
+const FINE_COLUMN = PATH_COLUMN + 1 + LOOK_KEYS.length * 4
+const COLUMNS = FINE_COLUMN + FINE_TILES.length
 const W = COLUMNS * TILE_PX
 const H = VARIANTS * TILE_PX
 
@@ -174,7 +194,7 @@ export function makeTiles() {
   for (let t = 0; t < COLUMNS; t++)
     for (let s = 0; s < VARIANTS; s++) {
       const look = t - PATH_COLUMN - 1
-      const draw = (x: number, y: number) => (look >= 0 ? drawLook(LOOK_KEYS[look >> 2], look & 3, x, y, s) : t === PATH_COLUMN ? DRAW.dirt(x, y, s + VARIANTS) : DRAW[TILES[t]](x, y, s))
+      const draw = (x: number, y: number) => (t >= FINE_COLUMN ? FINE[FINE_TILES[t - FINE_COLUMN]](x, y, s) : look >= 0 ? drawLook(LOOK_KEYS[look >> 2], look & 3, x, y, s) : t === PATH_COLUMN ? DRAW.dirt(x, y, s + VARIANTS) : DRAW[TILES[t]](x, y, s))
       for (let y = 0; y < TILE_PX; y++)
         for (let x = 0; x < TILE_PX; x++) {
           const p = draw(x, y)
@@ -216,6 +236,8 @@ export function tileOf(cell: number, isTop: boolean): number {
   if (tile === 'dirt' && isTop && facing === 0) return PATH_COLUMN
   return TILES.indexOf(tile)
 }
+/** Where a tile of what is drawn finer is. */
+export const fineTile = (k: FineTile) => FINE_COLUMN + FINE_TILES.indexOf(k)
 /** The colour of a cell's top from far off (red, green, blue: 0 to 255); null for what has no tile of its own here. */
 export function farTone(cell: number): readonly number[] | null {
   const kind = kindOf(cell)

@@ -282,5 +282,5 @@ export const VILLAGE: Land = {
   roads: [[40.5, 25.5], [62.5, 49.5]],
   chunk: (c) => made.grid.chunk(c)!.slice(),
   topOf: () => HIGH,
-  linesOf: () => [],
+  linesOf: () => [], fineOf: () => null, isFine: () => false, tones: [], trims: {} as Land['trims'],
 }

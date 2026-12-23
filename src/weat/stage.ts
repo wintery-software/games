@@ -8,9 +8,9 @@
 
 import * as T from 'three'
 
-import { buildChunk, TINT_MAX, type ChunkModel, type Crown } from './chunk'
+import { buildChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
 import { Effects } from './effects'
-import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, SIZE, WATER_Y, type Grid } from './grid'
+import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
 import type { Item } from './hotbar'
 import { kindOf } from './kinds'
 import type { Land } from './land'
@@ -39,6 +39,8 @@ const BUILD_MS = 5
 /** Squares this far out of the picture (units) are drawn ahead, and those farther than that are let go. */
 const AHEAD = 10
 const LEAVE = 56
+/** How far a piece of a wall drawn finer than its cells reaches over them (fine.ts). */
+const PIECE_REACH = 6
 const RAISED = Math.PI / 6
 /** From an item to where its own picture is taken from. */
 const ITEM_VIEW = new T.Vector3(Math.cos(RAISED) * Math.SQRT1_2, Math.sin(RAISED), Math.cos(RAISED) * Math.SQRT1_2)
@@ -129,6 +131,7 @@ export class Stage {
   private frames = 0
   private viewed = ''
   private land: Land | null = null
+  private tones: Tones | null = null
   private water: T.Mesh<T.PlaneGeometry, T.MeshPhongMaterial>
   private mark = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1.03, 1, 1.03).translate(0, 0.025, 0)), new T.LineBasicMaterial({ color: '#e0f2fe' }))
   private markMaterials = { here: this.mark.material, far: new T.LineBasicMaterial({ color: '#e0f2fe', transparent: true, opacity: 0.35 }), no: new T.LineBasicMaterial({ color: '#f87171' }) }
@@ -233,6 +236,7 @@ export class Stage {
   setGrid(grid: Grid, land: Land) {
     this.grid = grid
     this.land = land
+    this.tones = land.tones.length ? { all: land.tones, trims: land.trims } : null
     for (const c of [...this.chunks.keys()]) this.drop(c)
     this.stale.clear()
     this.viewed = ''
@@ -242,6 +246,8 @@ export class Stage {
     this.veil.touch()
     this.sky.column(this.grid, x, z)
     for (const [dx, dz] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) if (x + dx >= 0 && z + dz >= 0 && x + dx < SIZE && z + dz < SIZE) this.stale.add(chunkOf(x + dx, z + dz))
+    // (A piece of a wall lies over cells of more than one.)
+    for (const dx of [-PIECE_REACH, 0, PIECE_REACH]) for (const dz of [-PIECE_REACH, 0, PIECE_REACH]) if (isInside(x + dx, 0, z + dz) && this.land?.isFine(chunkOf(x + dx, z + dz))) this.stale.add(chunkOf(x + dx, z + dz))
   }
   /** How far out of the picture a square is (units), with all that stands on it and its shadow: 0, in it. */
   private outOf(c: number) {
@@ -294,7 +300,7 @@ export class Stage {
       if ((!isNew && !this.stale.has(c)) || !isKnown(c)) return false
       this.stale.delete(c)
       if (isNew) this.sky.square(this.grid, c)
-      this.put(c, buildChunk(this.grid, c, this.land?.linesOf(c)))
+      this.put(c, buildChunk(this.grid, c, this.land?.linesOf(c), this.land?.fineOf(c), this.tones))
       return true
     }
     let isBusy = false
@@ -718,25 +724,26 @@ function waves() {
   return t
 }
 
-/** The small picture, finished: what hides the player laid over it, and their outline; fog, thickest low on the land and drifting with the wind; an ink line where a thing stands well in front of what is behind it, and few colours, dithered between. */
+/** The small picture, finished: what hides the player laid over it, and their outline; fog, thickest low on the land and drifting with the wind; an ink line where a thing stands well in front of what is behind it (not where the ground only falls away, or by a kerb's height), and few colours, quiet ones, dithered between. */
 const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure;uniform vec2 px,drift;uniform float fog,isLaid,outline;uniform vec3 fogColor,eye,across,up,toCamera;
 float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
 const mat3 A=mat3(.4122,.2119,.0883,.5363,.6807,.2817,.0514,.1074,.6300),B=mat3(.2105,1.978,.0259,.7936,-2.4286,.7828,-.0041,.4506,-.8087);
 float d(vec2 o){return texture2D(z,u+o*px).r*${(FAR - NEAR).toFixed(1)};}
+float bend(vec2 o){return d(o)+d(-o)-2.*texture2D(z,u).r*${(FAR - NEAR).toFixed(1)};}
 float bayer(vec2 p){ivec2 i=ivec2(mod(p,4.));int m[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);return (float(m[i.y*4+i.x])+.5)/16.-.5;}
 float e(vec2 o){return texture2D(veilZ,u+o*px).r*${(FAR - NEAR).toFixed(1)};}
 float g(vec2 o){return texture2D(figure,u+o*px).a;}
 vec3 low(vec3 c){return c/(1.+max(0.,max(c.r,max(c.g,c.b))-1.));}
 void main(){vec3 c=low(texture2D(t,u).rgb);
-float here=d(vec2(0.)),far=max(max(d(vec2(1.,0.)),d(vec2(-1.,0.))),d(vec2(0.,1.)));if(far-here>.8)c*=.5;
+float here=d(vec2(0.)),far=max(max(d(vec2(1.,0.)),d(vec2(-1.,0.))),d(vec2(0.,1.)));if(far-here>.8&&max(bend(vec2(1.,0.)),bend(vec2(0.,1.)))>1.1)c*=.55;
 float me=isLaid>0.||outline>0.?g(vec2(0.)):0.;
 if(isLaid>0.){vec4 v=texture2D(veil,u);float w=e(vec2(0.));if(v.a>0.&&w<here){v.rgb=low(v.rgb);if(max(max(e(vec2(1.,0.)),e(vec2(-1.,0.))),e(vec2(0.,1.)))-w>.8)v.rgb*=.5;
 c=here>${(FAR - NEAR - 1).toFixed(1)}?v.rgb*.5:mix(v.rgb,c,mix(v.a,1.,me*.7));}}
 if(outline>0.&&me<.5){float o=0.;for(float i=-3.;i<=3.;i++)for(float j=-3.;j<=3.;j++)if(i*i+j*j<=outline*outline+.5)o=max(o,g(vec2(i,j)));c=mix(c,vec3(.2,.65,.97),o);}
 if(fog>.01){vec2 s=u*2.-1.;vec3 w=eye+across*s.x+up*s.y-toCamera*(here+${NEAR.toFixed(1)});
 vec2 q=w.xz+drift;float k=n(q*.11)*.6+n(q*.27+7.)*.3+n(q*.6)*.1;c=mix(c,fogColor,clamp(fog*(.1+exp(-max(0.,w.y-6.5)*.2)*(smoothstep(.2,.8,k)*.75)),0.,.7));}
-vec3 l=B*pow(max(A*c,0.),vec3(1./3.));float b=bayer(gl_FragCoord.xy);l.yz*=1.08;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;
+vec3 l=B*pow(max(A*c,0.),vec3(1./3.));float b=bayer(gl_FragCoord.xy);l.yz*=.93;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;
 vec3 m=mat3(1.,1.,1.,.3963,-.1056,-.0894,.2158,-.0639,-1.2915)*l;m=m*m*m;
 c=mat3(4.0767,-1.2685,-.0042,-3.3077,2.6098,-.7034,.2309,-.3413,1.7076)*m;gl_FragColor=vec4(clamp(c,0.,1.),1.);
 #include <colorspace_fragment>

@@ -5,10 +5,11 @@
 import * as T from 'three'
 
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, type Grid } from './grid'
-import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, kindOf, treeOf } from './kinds'
+import { drawBox, drawPiece, isWhole, slopeAt, topKey, type Face, type FineSquare, type Tone, type Trims } from './fine'
+import { DRY_GRASS, GRASS, heightOf, isCube, isMaterial, isTiledSlab, isTree, kindOf, toneOf, treeOf } from './kinds'
 import { fbm, hash, noise, type Line } from './land'
 import { buildCell, Builder, hasModel } from './model'
-import { tileAt, tileOf, TILE_VARIANTS } from './tiles'
+import { fineTile, tileAt, tileOf, TILE_VARIANTS } from './tiles'
 
 /** The sides that can be seen: up, and the four round. (Never the one below.) */
 const SIDES = [
@@ -19,6 +20,8 @@ const SIDES = [
   { n: [0, 0, -1], at: [[1, 0, 0], [0, 0, 0], [0, 1, 0], [1, 1, 0]] },
 ] as const
 const UV = [[0, 0], [1, 0], [1, 1], [0, 1]]
+/** Which of the file's sides (fine.ts) each of those is. */
+const FILE_SIDE = [-1, 0, 1, 2, 3]
 /** The land's colours are kept over this, to go a little over 1 (the material's own colour puts it back: stage.ts). */
 export const TINT_MAX = 1.5
 
@@ -28,7 +31,7 @@ export type Crown = { at: T.Vector3; r: number; up: number }
 /** Room for one square's sides, used again for each, and made larger as one needs it. */
 let room = roomFor(4096)
 function roomFor(quads: number) {
-  return { quads, at: new Float32Array(quads * 12), normal: new Int8Array(quads * 12), uv: new Uint16Array(quads * 8), color: new Uint8Array(quads * 12) }
+  return { quads, at: new Float32Array(quads * 12), normal: new Int8Array(quads * 12), uv: new Uint16Array(quads * 8), color: new Uint16Array(quads * 12) }
 }
 function widen() {
   const was = room
@@ -39,7 +42,12 @@ function widen() {
 /** Where the middle of a tree's crown is, of its height. */
 const CROWN_AT = 0.6
 
-export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = []): ChunkModel {
+/** The land's tones, and those among them a building's own parts are in. */
+export type Tones = { all: readonly Tone[]; trims: Trims }
+/** (The ground slopes from one height to the next, so much at most.) */
+const SLOPE_MOST = 0.55
+
+export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], fine: FineSquare | null = null, tones: Tones | null = null): ChunkModel {
   const [x0, z0] = cornerOf(c)
   const cells = grid.chunk(c)!
   // (Within the square straight from its cells: it is asked for many thousand times.)
@@ -48,6 +56,48 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = []): 
   const lamps: T.Vector3[] = []
   const crowns: Crown[] = []
   const b = new Builder(c + 1)
+  const E = 0.002
+  const face: Face = (at, face, tone, uv, variant, k) => {
+    if (n === room.quads) widen()
+    const t = tileAt(fineTile(tone.tile), variant)
+    const [i12, i8] = [n * 12, n * 8]
+    const K = (65535 / TINT_MAX) * k
+    for (let i = 0; i < 4; i++) {
+      for (let j = 0; j < 3; j++) {
+        room.at[i12 + i * 3 + j] = at[i * 3 + j]
+        room.normal[i12 + i * 3 + j] = Math.round(face[j] * 127)
+        room.color[i12 + i * 3 + j] = Math.min(65535, tone.color[j] * K)
+      }
+      room.uv[i8 + i * 2] = (t.u + t.w * (uv[i * 2] * (1 - 2 * E) + E)) * 65535
+      room.uv[i8 + i * 2 + 1] = (t.v + t.h * (uv[i * 2 + 1] * (1 - 2 * E) + E)) * 65535
+    }
+    n++
+  }
+  // What is drawn finer than its cells, of which they are all still there; and the open sides it covers.
+  const covered = fine?.pieces.length ? new Uint8Array(CHUNK * CHUNK * HEIGHT) : null
+  if (fine && tones && covered)
+    for (const p of fine.pieces) {
+      if (!isWhole(p, get, x0, z0)) continue
+      if (!p.isElsewhere) drawPiece(face, p, tones.all, tones.trims, x0, z0)
+      for (let i = 0; i < p.over.length; i += 3) {
+        const [x, z] = [p.over[i], p.over[i + 1]]
+        if (x >= 0 && z >= 0 && x < CHUNK && z < CHUNK) for (let y = p.y; y < p.y + p.h; y++) covered[(x * CHUNK + z) * HEIGHT + y] |= 1 << p.over[i + 2]
+      }
+    }
+  /** How high the ground is drawn at a place, where a cell's top is at `y`. */
+  const slope = (x: number, z: number, y: number) => {
+    const at = slopeAt(fine, x - x0, z - z0)
+    return at !== null && Math.abs(at - y) <= SLOPE_MOST ? at : y
+  }
+  /** Whether the ground goes on from a top at `y` to the one beside it, a half step up or down. */
+  const isGoingOn = (x: number, y: number, z: number, bx: number, bz: number) => {
+    if (!fine?.high || slopeAt(fine, x + 0.5 - x0, z + 0.5 - z0) === null || Math.abs(slopeAt(fine, x + 0.5 - x0, z + 0.5 - z0)! - y) > SLOPE_MOST) return false
+    for (const top of [y, y - 0.5]) {
+      const cell = get(bx, Math.ceil(top) - 1, bz)
+      if (toneOf(cell) && heightOf(cell) === top - Math.ceil(top) + 1 && (isCube(cell) || isTiledSlab(cell))) return true
+    }
+    return false
+  }
   for (let x = x0; x < x0 + CHUNK; x++)
     for (let z = z0; z < z0 + CHUNK; z++) {
       const column = inChunk(x, 0, z)
@@ -58,11 +108,12 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = []): 
         if (!cell) continue
         if (hasModel(cell)) {
           const one = new Builder(hash(x * 97 + y, z * 89) + 0.001)
-          buildCell(one, cell, x, y, z)
+          const foot = !isMaterial(kindOf(cell)) && kindOf(cell) !== 'lamp' && toneOf(get(x, y - 1, z)) ? slope(x + 0.5, z + 0.5, y) : y
+          buildCell(one, cell, x, foot, z)
           b.add(one)
           const kind = kindOf(cell)
           if (kind === 'lamp') lamps.push(new T.Vector3(x + 0.5, y + 0.5, z + 0.5))
-          if (kind === 'tree' || kind === 'pine') {
+          if (isTree(kind)) {
             const { h, r } = treeOf(cell)
             const tall = h || 3
             crowns.push({ at: new T.Vector3(x + 0.5, y + tall * CROWN_AT, z + 0.5), r: h ? r : 1, up: tall * (1 - CROWN_AT) })
@@ -71,12 +122,35 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = []): 
         }
         const high = isTiledSlab(cell) ? 0.5 : 1
         const above = get(x, y + 1, z)
+        const tone = tones?.all[toneOf(cell)]
         for (let s = 0; s < SIDES.length; s++) {
           const side = SIDES[s]
           const beside = s ? get(x + side.n[0], y, z + side.n[2]) : above
           if (s || high === 1 ? isCube(beside) || ((!s || high < 1) && isTiledSlab(beside)) : false) continue
-          // (Grass under a cube is bare on its sides.)
           const isTop = s === 0
+          if (tone && toneOf(cell)) {
+            const variant = Math.floor(hash(x * 5 + s, z * 7 + y * 3) * TILE_VARIANTS)
+            const k = 0.97 + noise(x * 0.4, z * 0.4 + y * 0.7) * 0.06
+            if (!isTop) {
+              if (covered && covered[column + y] & (1 << FILE_SIDE[s])) continue
+              if (!isCube(above) && isGoingOn(x, y + high, z, x + side.n[0], z + side.n[2])) continue
+              face(side.at.flatMap((p) => [x + p[0], y + p[1] * high, z + p[2]]), side.n, tone, UV.flat(), variant, k)
+              continue
+            }
+            const patches = fine?.tops.get(topKey(x, z, y + high))
+            const whole = [0, 1, 1, 1, 1, 0, 0, 0]
+            const top = (at: number[], t: Tone, over: number) => {
+              const m = at.length / 2
+              for (let i = 1; i < m - 1; i += 2) {
+                const corners = [0, i, i + 1, Math.min(i + 2, m - 1)]
+                face(corners.flatMap((j) => [x + at[j * 2], slope(x + at[j * 2], z + at[j * 2 + 1], y + high) + over, z + at[j * 2 + 1]]), [0, 1, 0], t, corners.flatMap((j) => [Math.max(0, Math.min(1, at[j * 2])), Math.max(0, Math.min(1, 1 - at[j * 2 + 1]))]), variant, k)
+              }
+            }
+            if (!patches?.some((p) => !p.isPaint)) top(whole, tone, 0)
+            for (const p of patches ?? []) top(p.at, tones!.all[p.tone], p.isPaint ? 0.012 : 0)
+            continue
+          }
+          // (Grass under a cube is bare on its sides.)
           const isGreen = (cell & ~(7 << 6)) === GRASS
           const shown = (isGreen || cell === DRY_GRASS) && !isTop && isCube(above) ? 1 : cell
           const t = tileAt(tileOf(shown, isTop), Math.floor(hash(x * 5 + s, z * 7 + y * 3) * TILE_VARIANTS))
@@ -96,7 +170,7 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = []): 
             uv[i8 + i * 2] = (t.u + t.w * (UV[i][0] * (1 - 2 * e) + e)) * 65535
             uv[i8 + i * 2 + 1] = (t.v + t.h * ((isTop ? UV[i][1] : 1 - (1 - UV[i][1]) * high) * (1 - 2 * e) + e)) * 65535
             const k = greens[p[0] + p[2] * 2]
-            const K = 255 / TINT_MAX
+            const K = 65535 / TINT_MAX
             if (isGreen && shown !== 1) (color[j] = (0.82 + k * 0.42) * K), (color[j + 1] = (0.9 + k * 0.2) * K), (color[j + 2] = (0.72 + k * 0.4) * K)
             else color[j] = color[j + 1] = color[j + 2] = (0.92 + noise((x + p[0]) * 0.4, (z + p[2]) * 0.4 + (y + p[1]) * 0.7) * 0.16) * K
           }
@@ -104,6 +178,11 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = []): 
         }
         if (!above && (cell === GRASS || cell === DRY_GRASS)) grow(b, x, y + high, z, cell === DRY_GRASS)
       }
+    }
+  if (fine && tones)
+    for (const box of fine.boxes) {
+      const [x, y, z] = box.under
+      if (toneOf(get(x0 + x, y, z0 + z))) drawBox(face, box, slope(x0 + x + 0.5, z0 + z + 0.5, y + 1) - (y + 1) + box.y, tones.all, x0, z0)
     }
   for (const l of lines) paint(b, l, x0, z0, get)
   const land = new T.BufferGeometry()
