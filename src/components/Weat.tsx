@@ -252,7 +252,8 @@ function Game() {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
       // (Over the open pack a number picks its place there too: WeatPack.tsx.)
-      if (slot) return isBagOpen && !RULES.isBuildable ? undefined : setAt(+slot[1] - 1)
+      if (slot && !RULES.isBuildable) return isBagOpen ? undefined : play?.turnHand(+slot[1] - 1)
+      if (slot) return setAt(+slot[1] - 1)
       if (e.code === 'KeyB' && !isMapOpen) setIsBagOpen(!isBagOpen)
       else if (e.code === 'KeyM' && !isBagOpen) setIsMapOpen(!isMapOpen)
       else if (e.code === 'KeyF' && !isBagOpen && !isMapOpen) play?.useNear()
@@ -381,7 +382,7 @@ function Game() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
-          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.reload() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
+          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
         )}
       </div>
     )
@@ -646,6 +647,7 @@ const KEYS = [
   ['疾跑', '按住 Shift'],
   ['跳跃', '空格'],
   ['选取道具', '1 至 9'],
+  ...(RULES.isBuildable ? [] : [['收起道具', '再按一次当前数字']]),
   [RULES.isBuildable ? '使用道具' : '攻击或使用道具', '鼠标左键'],
   ...(RULES.isBuildable ? [] : [['装填', 'R']]),
   ['背包', 'B'],
@@ -661,6 +663,7 @@ const TOUCHES = [
   ['行走', '左下角摇杆'],
   ['疾跑', '摇杆推到边缘'],
   ['选取道具', '点按道具栏'],
+  ...(RULES.isBuildable ? [] : [['收起道具', '再点按一次']]),
   ...(RULES.isBuildable ? [] : [['移动道具', '在背包中拖动']]),
   ...(RULES.isBuildable ? [['使用道具', '点按或按住画面']] : [['攻击或使用道具', '攻击按钮，或点按画面']]),
   ...(RULES.isBuildable ? [] : [['装填', '点按手中的枪械']]),
