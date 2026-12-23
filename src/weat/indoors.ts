@@ -8,6 +8,7 @@ import type { Horde } from './horde'
 import type { Land } from './land'
 import type { FromWorld, Inside, News } from './net'
 import { comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
+import { isInArea } from './places'
 import { ROOM_ACTS } from './roomActs'
 import { cellsFarIn, entryOf, FLOOR_Y, isInReach, isLeaving, originOf, roomChunk, slotAt, type Fixture, type Place, type RoomAt, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
@@ -76,6 +77,16 @@ export class Indoors {
     private host: Host,
   ) {
     this.doors = doorsOf(land, PLACES)
+  }
+
+  /** Where one stands before each way into the building over a point of the land, the nearest first; none: it has no room. */
+  outsNear = (at: { x: number; z: number }) => {
+    const farOf = (p: { x: number; z: number }) => Math.hypot(p.x - at.x, p.z - at.z)
+    const ways = this.doors.filter((d) => {
+      const { area } = placeOfId(d.place)!
+      return !!area && isInArea(area, at.x, at.z)
+    })
+    return ways.flatMap((d) => outOf(this.host.grid(), d) ?? []).sort((a, b) => farOf(a) - farOf(b))
   }
 
   planFor = (p: Here): RoomPlan | null => (p.inside && !p.isDown ? planOf(p.inside.place) : null)

@@ -612,6 +612,13 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
       }
     }
 
+    // What burns at the foot of a column of smoke, if that is on the ground.
+    for (const { x, z } of COLUMNS) {
+      if (!isMine(x, z) || topAt(x, z) === null) continue
+      put('rubble', x, z)
+      for (const [kind, r] of [['tyres', 1.5], ['tyres', 2], ['bricks', 2.5], ['ash', 2]] as const) for (let tries = 0; tries < 4 && !put(kind, ...by(x, z, r)); tries++);
+    }
+
     // What happened here: a few things that belong together, and more of them the worse it was.
     for (let n = some(k * 2.1); n > 0; n--) {
       const [x, z] = anywhere()

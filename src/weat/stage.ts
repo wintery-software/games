@@ -1102,7 +1102,7 @@ export class Stage {
         this.fires.choose([...[...this.burning.values()].flat(), ...this.alight.values()], this.land?.columns ?? [], this.look)
         this.sky.ash = this.land?.columns ? struckAt(this.look.x, this.look.z) : 0
       }
-      this.fires.move(slow, this.sky.now.wind, day)
+      this.fires.move(slow, this.sky.now.wind, day, (x, y, z) => this.veil.leftAt(x, y, z))
     }
     this.sky.move(slow, this.look, half, this.unit, day)
     this.shake = Math.max(0, this.shake - dt * 1.6)

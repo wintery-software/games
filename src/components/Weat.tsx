@@ -30,7 +30,7 @@ import { useCoarse } from '@/components/useCoarse'
 import { settingsNow, useSettings } from '@/components/useSettings'
 import { Chat, ChatButton, TeamDialog, useChat } from '@/components/WeatChat'
 import { Lessons } from '@/components/WeatLessons'
-import { Minimap, WholeMap } from '@/components/WeatMap'
+import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
 import { WeatTip } from '@/components/WeatTip'
@@ -49,17 +49,18 @@ import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { HEALTH_MAX, RULES } from '@/weat/day'
-import { gearIn } from '@/weat/gear'
+import { namePartsOf } from '@/weat/gear'
 import { QUALITY_COLORS } from '@/weat/quality'
 import { FIRST_AREA } from '@/weat/grid'
 import { HOTBAR_KEY, type Item, itemName, keyOf, placeItem, readHotbar } from '@/weat/hotbar'
 import { bagText, costOf, countOf, isMaterial, MATERIAL_KEYS, nameOf, PART_KEYS, type Shape, SHAPE_KEYS, SHAPES } from '@/weat/kinds'
 import type { Own } from '@/weat/net'
+import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
 import { causeText, type Fallen, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot } from '@/weat/spot'
-import { fetchSounds, loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
+import { fetchSounds, loadSounds, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, FIGURE, GROUND, LABEL, MARK } from '@/weat/style'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
@@ -98,7 +99,7 @@ const WHEEL_PX_MAX = 120
 const PINCH_TIMES = 6
 
 /** The dev panel, in a button's shape, as it is one when shut, clear of the small map: at the left; on a phone held upright, under it and what is under it. */
-const DEV_AT = '!rounded-2xl [--dev-top:calc(var(--bar)+12px)] left-2 max-sm:[--dev-top:calc(var(--bar)+196px)] landscape-phone:[--dev-top:8px] landscape-phone:left-[calc(var(--side)+8px)]'
+const DEV_AT = '!rounded-2xl [--dev-top:calc(var(--bar)+12px)] left-2 max-sm:[--dev-top:calc(var(--bar)+196px)] landscape-phone:[--dev-top:8px] landscape-phone:left-[calc(var(--side)+8px)] max-sm:[body:has([data-chat])_&]:invisible landscape-phone:[body:has([data-chat])_&]:invisible'
 
 /** The area played in: the birthplace; another only for a test (`?area=`). */
 const areaOf = () => new URLSearchParams(location.search).get('area') ?? FIRST_AREA
@@ -116,12 +117,21 @@ function Game() {
   // Always plain: the picture under the controls moves with every step.
   useForcedLook('plain')
   useLayoutEffect(() => {
-    document.documentElement.classList.add('weat')
-    return () => document.documentElement.classList.remove('weat')
+    const root = document.documentElement
+    root.classList.add('weat')
+    layPointers(root)
+    const unwatch = watchDisabled()
+    return () => {
+      root.classList.remove('weat')
+      unwatch()
+      holdPointer(null)
+    }
   }, [])
   const sideways = useLandscapePhone()
   const isNarrow = useNarrow() && !sideways
   const [settings] = useSettings()
+  const volume = settings.effects ? settings.effectsVolume : 0
+  useEffect(() => setVolume(volume), [volume])
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const words = useRef<HTMLDivElement>(null)
@@ -409,7 +419,7 @@ function Game() {
   }, [at])
 
   const inHand = shown.own.pack[at]
-  const handName = RULES.isBuildable ? itemName(hand) : inHand ? gearIn(inHand).name : '空手'
+  const [handWord, handName] = RULES.isBuildable ? ['', itemName(hand)] : inHand ? namePartsOf(inHand) : ['', '空手']
   const bagCell = (
     <GlassButtonGroupItem aria-label="背包" className={cn('w-full min-w-0', placeLook(false))} onMouseDown={keepNoFocus} onClick={() => setIsBagOpen(true)}>
       <HugeiconsIcon icon={Backpack01Icon} />
@@ -439,7 +449,8 @@ function Game() {
       <div ref={hotbar} className="relative flex flex-col gap-1.5">
         {!isColumn && <EffectIcons effects={shown.own.effects} spans={shown.own.spans} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
-          <span style={{ color: QUALITY_COLORS[inHand?.q ?? 0] ?? undefined }}>{handName}</span>
+          {handWord && <span style={{ color: QUALITY_COLORS[inHand?.q ?? 0] ?? undefined }}>{handWord}</span>}
+          {handName}
         </span>
         <div ref={filling} role="status" aria-label="装填" className={cn(MARK, GROUND, 'pointer-events-none absolute h-1.5 w-24 overflow-hidden opacity-0', isColumn ? 'top-1/2 right-full mt-5 mr-2' : 'bottom-full left-1/2 mb-9 -translate-x-1/2')}>
           <div className="h-full w-0 bg-sky-300" />
@@ -568,6 +579,7 @@ function Game() {
         )}
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
+      {play && shown.isReady && <Guide play={play} isHidden={isFalling} />}
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (
@@ -615,7 +627,6 @@ function Game() {
           onClose={() => setIsChatOpen(false)}
           onTeam={() => setIsTeamOpen(true)}
           isHidden={isAway}
-          isTouch={isTouched}
           className={cn(
             'left-[max(12px,env(safe-area-inset-left))] landscape-phone:left-[calc(var(--side)+8px)]',
             chat.isOpen && isTouched
@@ -637,9 +648,7 @@ function Game() {
       <GlassDialog open={isPlayerOpen} onOpenChange={setIsPlayerOpen}>
         {play && <PlayerDialog {...{ play, own: shown.own, stamina: staminaNow, pictureOf: gearPictureOf }} onPack={() => (setIsPlayerOpen(false), setIsBagOpen(true))} />}
       </GlassDialog>
-      <GlassDialog open={isCodexOpen} onOpenChange={setIsCodexOpen}>
-        {play && <CodexDialog {...{ play, codex: shown.codex, pictureOf: gearPictureOf }} />}
-      </GlassDialog>
+      {play && <CodexDialog open={isCodexOpen} onOpenChange={setIsCodexOpen} {...{ play, codex: shown.codex, pictureOf: gearPictureOf }} />}
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
           <DialogHead title="背包" />

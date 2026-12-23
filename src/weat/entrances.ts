@@ -181,7 +181,7 @@ export class Entrances {
   private shines: Shine[] = []
 
   constructor(isPhone: boolean) {
-    this.lights = Array.from({ length: isPhone ? LIGHTS_ON_PHONE : LIGHTS }, () => new T.SpotLight('#ffb45e', 0, REACH, 0.9, 0.55, 1.2))
+    this.lights = Array.from({ length: isPhone ? LIGHTS_ON_PHONE : LIGHTS }, () => new T.SpotLight('#ffb45e', 0, REACH, 0.9, 1, 1.2))
     this.group.add(...this.lights, ...this.lights.map((l) => l.target))
   }
   set(land: Land, doors: readonly Door[], material: T.Material, layer: number) {
@@ -204,7 +204,7 @@ export class Entrances {
       if (!at) return
       const { x, y, z, nx, nz, w } = at.s
       l.position.set(x - nx * 0.6, y + 2, z - nz * 0.6)
-      l.target.position.set(x + nx * 2.4, y, z + nz * 2.4)
+      l.target.position.set(x + nx * 1.7, y, z + nz * 1.7)
       l.angle = Math.min(1.15, Math.atan((w / 2 + 0.6) / 2))
     })
   }

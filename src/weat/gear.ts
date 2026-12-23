@@ -7,7 +7,7 @@ import { DISHES } from './dishes'
 import type { EffectKind } from './effectKinds'
 import { food, GROCERIES } from './groceries'
 import { AMMO, GUNS, type Ammo, type Gun } from './guns'
-import { graded, QUALITIES, type Quality } from './quality'
+import { graded, QUALITIES, qualityWord, type Quality } from './quality'
 
 /** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. */
 export type Weapon = { is: 'weapon'; name: string; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean }
@@ -75,6 +75,12 @@ export function gearIn({ kind, q = 0 }: Pick<Stack, 'kind' | 'q'>): Gear {
   const key = `${kind}/${q}`
   if (!gradedAll.has(key)) gradedAll.set(key, graded(gearOf(kind), q))
   return gradedAll.get(key)!
+}
+/** Its name in two: its quality's word, which alone has the quality's colour ('' for the plainest), and all after it. */
+export function namePartsOf(stack: Pick<Stack, 'kind' | 'q'>): [word: string, rest: string] {
+  const gear = gearIn(stack)
+  const word = gear === gearOf(stack.kind) || !isGraded(stack.kind) ? '' : qualityWord(gear.is, stack.q!)
+  return [word, gear.name.slice(word.length)]
 }
 /** How long one of it takes to eat, drink or put on (s): its own time; or, with none given, longer the heavier it is, to half a second. */
 export const takesOf = (gear: Food | Medicine) => gear.takesS ?? Math.min(TAKES_S_MAX, Math.round((2 + gear.kg * 8) * 2) / 2)
