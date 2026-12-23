@@ -432,10 +432,10 @@ describe('what players do', () => {
     expect(p).toMatchObject({ isDown: false, health: HEALTH_MAX, life: { dug: 0, felled: 0 } })
   })
 
-  test('who will not tell where they are comes in downtown, by any of its roads, once the world has it', () => {
+  test('who will not tell where they are comes in downtown, by any of its roads where one can begin, once the world has it', () => {
     expect(wayDowntown([[10, 10], [4607, 0], [5632, 0], [5000, 768]])).toBe(null)
-    const roads = [[10, 10], [4608, -256], [5000, 768], [5631, 767]] as const
-    expect([0, 0.49, 0.5, 0.99].map((v) => wayDowntown(roads, () => v))).toEqual([1, 1, 3, 3])
+    const roads = [[10, 10], [4608, -256], [4650, 700], [5631, 767]] as const
+    expect([0, 0.49, 0.5, 0.99].map((v) => wayDowntown(roads, () => v))).toEqual([1, 1, 2, 2])
     for (const [x, y] of [...PLAN.places, ...PLAN.names.map(([, x, y]) => [x, y])]) expect(Math.min(x, y, 1 - x, 1 - y)).toBeGreaterThan(0)
   })
   test('one comes in by a road near where they are on the earth', () => {
@@ -457,10 +457,12 @@ describe('what players do', () => {
     expect(w.hello(w.join('a', '甲', kept)).isNew).toBe(false)
   })
   test('the way in is not at the door, but not far; off the map there is none', () => {
-    const roads: [number, number][] = [[100, 100], [130, 100], [160, 100], [400, 400]]
-    const drawn = new Set(Array.from({ length: 50 }, (_, i) => wayIn(roads, { x: 100, z: 100 }, () => i / 50)))
+    const roads: [number, number][] = [[560, 500], [590, 500], [620, 500], [560, 780], [530, 200]]
+    const drawn = new Set(Array.from({ length: 50 }, (_, i) => wayIn(roads, { x: 560, z: 500 }, () => i / 50)))
     expect(drawn).toEqual(new Set([1, 2]))
-    expect(wayIn(roads, { x: 600, z: 600 }, () => 0)).toBe(3)
+    expect(wayIn(roads, { x: 700, z: 800 }, () => 0)).toBe(3)
+    // From a worse zone, the nearest one can begin in.
+    expect(wayIn(roads, { x: 530, z: 230 }, () => 0)).toBe(0)
     for (const [x, z] of [[50, -1], [50, PART_SIZE], [NaN, 5]]) expect(wayIn(roads, { x, z })).toBeNull()
   })
 

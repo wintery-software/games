@@ -45,7 +45,7 @@ export const ZONES = {
   station: { name: 'Santa Clara Station', from: 4, to: 6, most: 10, at: [720, 930], line: [[-60, RAILWAY_Z], [1024, RAILWAY_Z], [1024, 1024], [-103, 1024], [-77, 899]] },
   reed: { name: 'Reed Street', from: 5, to: 7, most: 12, at: [-590, 480], line: [[-1024, 108], [-940, 42], ...DE_LA_CRUZ, ...DE_LA_CRUZ_SOUTH, [-77, 899], [-103, 1024], [-1024, 1024]] },
   university: { name: 'San José State University', from: 6, to: 8, most: 12, at: [5400, -90], line: [[5231, -256], [5632, -256], ...back(FOURTH), [5103, -1]] },
-  airport: { name: 'San José Mineta International Airport', from: 9, to: 12, most: 16, at: [-300, -560], line: [...DE_LA_CRUZ_NORTH, ...MARTIN, ...AVIATION, [1024, -1024]] },
+  airport: { name: 'San José Mineta International Airport', from: 9, to: 12, most: 16, at: [-300, -560], line: [...DE_LA_CRUZ_NORTH, ...MARTIN, ...AVIATION, [1024, 0], [0, 0], [0, -1024]] },
   central: { name: 'Central Expressway', from: 8, to: 11, most: 15, at: [-1330, -330], line: [...CENTRAL, [-1024, 0], [-1024, 108], [-940, 42], ...back(DE_LA_CRUZ_NORTH.slice(3))] },
   duane: { name: 'Duane Avenue', from: 11, to: 14, most: 18, at: [-2330, -470], line: [...DE_LA_CRUZ_NORTH.slice(0, 4), ...CENTRAL, [-3072, 0], ...BAYSHORE] },
   bayshore: { name: 'Bayshore Freeway', from: 13, to: 16, most: 20, at: [-2560, -860], line: [...BAYSHORE, [-3072, -1024]] },

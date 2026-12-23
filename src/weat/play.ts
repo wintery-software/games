@@ -3388,6 +3388,7 @@ export class Play {
     const isDark = !this.room && dayAt(this.now) < DARK_DAY
     const near = 1 - Math.exp(-dt * 11)
     const people = [...(this.fallen ? [] : [this.me!]), ...[...this.players.values()].filter((p) => !p.isDown)]
+    const levels: { word: HTMLElement; x: number; y: number; far: number }[] = []
     for (const z of this.zombies.values()) {
       const [fromX, fromY, fromZ] = [z.x, z.y, z.z]
       if (z.isGone) this.gather(z, dt)
@@ -3405,14 +3406,24 @@ export class Play {
       this.comeDown(z.model)
       this.stage.outline(z.model, Math.hypot(z.x - this.me!.x, z.z - this.me!.z) < OUTLINE_R ? (isDark ? 'foeInDark' : 'foe') : null)
       z.barS -= dt
-      if (z.barS > 0 || Math.hypot(z.x - this.me!.x, z.z - this.me!.z) < LEVEL_R) {
+      const far = Math.hypot(z.x - this.me!.x, z.z - this.me!.z)
+      if (z.barS > 0 || far < LEVEL_R) {
         z.bar ??= this.zombieBar(z.level)
         const [word, bar] = z.bar.children as unknown as HTMLElement[]
         word.toggleAttribute('data-hard', isHard(z.level, this.level))
         bar.hidden = z.barS <= 0
         ;(bar.firstChild as HTMLElement).style.width = `${(z.health / zombieOf(z.kind, z.level).health) * 100}%`
-        this.setWord(z.bar, z.x, z.y + zombieOf(z.kind, z.level).h + 0.2, z.z)
+        const { x, y } = this.stage.toPage(z.x, z.y + zombieOf(z.kind, z.level).h + 0.2, z.z)
+        this.putWord(z.bar, x, y)
+        levels.push({ word, x, y: bar.hidden ? y : y - LEVEL_UP_PX, far: bar.hidden ? far : far - LEVEL_R })
       } else if (z.bar) z.bar.remove(), (z.bar = null)
+    }
+    // (In a crowd, those being hurt and then the nearest are told: no level lies over another.)
+    const told: typeof levels = []
+    for (const one of levels.sort((a, b) => a.far - b.far)) {
+      const isClear = told.every((o) => Math.abs(o.x - one.x) >= LEVEL_W_PX || Math.abs(o.y - one.y) >= LEVEL_H_PX)
+      one.word.classList.toggle('invisible', !isClear)
+      if (isClear) told.push(one)
     }
     for (const z of [...this.dead]) {
       z.deadS! += dt
@@ -3556,6 +3567,10 @@ const MATE = '!text-sky-300'
 const OUTLINE_R = 10
 /** So near, a zombie's level is told over it (m). */
 const LEVEL_R = 12
+/** The room its words take, and how far they are up over a bar (px). */
+const LEVEL_W_PX = 50
+const LEVEL_H_PX = 14
+const LEVEL_UP_PX = 10
 const CAR_OUTLINE_R = 20
 const DARK_DAY = 0.3
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
