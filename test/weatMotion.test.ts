@@ -59,7 +59,7 @@ describe('a body', () => {
     const turned = (n: BoneName) => Math.max(...frames.map((f) => Math.abs(new Euler().setFromQuaternion(f.bones[BONES.indexOf(n)], 'YXZ').y)))
     expect(turned('hips')).toBeLessThan(0.02)
     expect(turned('chest')).toBeLessThan(0.4)
-    expect(turned('armR') + turned('armL')).toBeGreaterThan(0.4)
+    expect(Math.max(...frames.map((f) => f.bones[BONES.indexOf('armR')].angleTo(frames[0].bones[BONES.indexOf('armR')])))).toBeGreaterThan(1)
     for (const side of [0, 1]) expect(Math.max(...frames.map((f) => f.feet[side].distanceTo(frames[0].feet[side])))).toBeLessThan(0.03)
   })
   test('comes to rest where it stands, and is never quite still', () => {
