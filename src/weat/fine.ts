@@ -1,6 +1,6 @@
-// What of the land is drawn finer than its cells, where it is told by hand (scripts/weat_block.py): the true edges of
-// what covers the ground and the roofs, the lines painted on it, its slope, the walls of its buildings with their
-// windows and balconies, and small things that stand about. All of it lies over the land's own cells, and each part
+// What of the land is drawn finer than its cells (scripts/weat_fine.py): the true edges of what covers the ground and
+// the roofs, the lines painted on it, its slope, the walls of its buildings with their windows and balconies, roofs
+// that slope, and small things that stand about. All of it lies over the land's own cells, and each part
 // is there only while the cells it lies over are: they alone are walked on, dug and built against.
 
 import { Color } from 'three'
@@ -10,10 +10,10 @@ import { toneOf } from './kinds'
 import { hash } from './land'
 
 /** The tiles it is laid with (tiles.ts), in the order the file knows them by. */
-export const FINE_TILES = ['smooth', 'lawn', 'grit', 'flags', 'bond', 'slats', 'pane'] as const
+export const FINE_TILES = ['smooth', 'lawn', 'grit', 'flags', 'bond', 'slats', 'pane', 'ribs', 'shingle', 'clay', 'solar'] as const
 export type FineTile = (typeof FINE_TILES)[number]
 /** How much of a wall one tile covers (m); those not here are stretched over all of a face. */
-const TILE_M: Partial<Record<FineTile, number>> = { bond: 2, slats: 1 }
+const TILE_M: Partial<Record<FineTile, number>> = { bond: 2, slats: 1, ribs: 1 }
 
 /** A colour of the land's own, and the tile it is laid with. */
 export type Tone = { color: readonly [r: number, g: number, b: number]; tile: FineTile }
@@ -21,11 +21,13 @@ export const tonesFrom = (list: readonly [string, number][]): Tone[] => list.map
 
 /** A piece of a cell's top, by its corners (x and z by turns, from the cell's own corner); or of what is painted on it. */
 type Patch = { tone: number; isPaint: boolean; at: number[] }
-const PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door', 'gate'] as const
+const PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door', 'gate', 'panel', 'open', 'ribbon', 'fins', 'dock', 'sash', 'hangar', 'blades'] as const
 /** A storey's height of one bay of a wall: from its left foot to its right one, as it is seen from outside. */
 type Piece = { kind: (typeof PIECES)[number]; /** Drawn with another square: here it only covers cells. */ isElsewhere: boolean; tone: number; trim: number; flags: number; ax: number; az: number; bx: number; bz: number; y: number; h: number; /** The open sides of the cells it covers, x, z and which side by turns. */ over: number[] }
 type Box = { x: number; z: number; y: number; w: number; d: number; h: number; tone: number; turn: number; under: [x: number, y: number, z: number] }
-export type FineSquare = { /** How high the ground is at its cells' corners (0: not known). */ high: Float32Array | null; tops: Map<number, Patch[]>; pieces: Piece[]; boxes: Box[] }
+/** A face that lies as it likes, a roof's slope or a wall under it: its corners (x, y, z, and where in its tile each is), and the cell it is there with. */
+type Slope = { tone: number; under: [x: number, y: number, z: number]; at: number[]; uv: number[] }
+export type FineSquare = { /** How high the ground is at its cells' corners (0: not known). */ high: Float32Array | null; tops: Map<number, Patch[]>; pieces: Piece[]; boxes: Box[]; slopes: Slope[] }
 
 const HAS = { parapet: 1, infill: 2, belt: 4, ground: 8, awning: 16, innerA: 32, innerB: 64 }
 const STEP = 80
@@ -66,7 +68,17 @@ export function readFine(b: Uint8Array): FineSquare | null {
     i += 14
     return box
   })
-  return { high, tops, pieces, boxes }
+  const slopes = Array.from({ length: count() }, (): Slope => {
+    const n = b[i + 1]
+    const slope: Slope = { tone: b[i], under: [b[i + 2], b[i + 3], b[i + 4]], at: [], uv: [] }
+    i += 5
+    for (let j = 0; j < n; j++, i += 8) {
+      slope.at.push(v.getInt16(i, true) / STEP, v.getUint16(i + 2, true) / 256, v.getInt16(i + 4, true) / STEP)
+      slope.uv.push(b[i + 6] / 255, b[i + 7] / 255)
+    }
+    return slope
+  })
+  return { high, tops, pieces, boxes, slopes }
 }
 
 /** How high the ground is at a place in a square (from its corner), as it slopes; null where that is not known. */
@@ -88,9 +100,12 @@ const FULL = [0, 0, 1, 0, 1, 1, 0, 1]
 /** The names of the tones a wall's own parts are in, by their places in the land's. */
 export type Trims = { glass: Tone; coping: Tone; louvre: Tone; shutter: Tone; frame: Tone; metal: Tone; bronze: Tone; bay: Tone }
 
+/** Whether a cell a piece covers, at a height, is open from the first: a way in, and the air over the edge of a floor of parked cars. */
+const isOpen = (p: Piece, y: number) => p.kind === 'door' || p.kind === 'gate' || (p.kind === 'open' && y > p.y && y < p.y + p.h - 1)
+
 /** Whether the cells a piece covers are all the land's own still. */
 export const isWhole = (p: Piece, get: (x: number, y: number, z: number) => number, x0: number, z0: number) => {
-  for (let i = 0; i < p.over.length; i += 3) for (let y = p.y; y < p.y + p.h; y++) if (!toneOf(get(x0 + p.over[i], y, z0 + p.over[i + 1])) && p.kind !== 'door' && p.kind !== 'gate') return false
+  for (let i = 0; i < p.over.length; i += 3) for (let y = p.y; y < p.y + p.h; y++) if (!toneOf(get(x0 + p.over[i], y, z0 + p.over[i + 1])) && !isOpen(p, y)) return false
   return true
 }
 
@@ -159,6 +174,63 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
 
   const kind = p.kind
   if (kind === 'blank') front(0, W, 0, p.h, 0, wall)
+  else if (kind === 'panel') {
+    // A slab of concrete stood up, with the joint between it and the one before it.
+    front(0, 0.05, 0, p.h, 0, frame)
+    front(0.05, W, 0, p.h, 0, wall)
+  } else if (kind === 'open') {
+    // The edge of a floor where cars stand: a low wall, the air over it, and the beam of the floor over that.
+    front(0, W, 0, 0.5, 0, wall)
+    lid(0, W, -0.3, 0, 0.5, wall)
+    front(0, W, p.h - 1, p.h, 0, wall)
+    if (!(p.flags & HAS.infill)) block(-0.3, 0.3, 0, p.h, -0.3, 0.12, wall)
+  } else if (kind === 'ribbon') {
+    // Glass from one end of the wall to the other, over a band of it.
+    const [v0, v1] = [p.h > 3 ? 1 : 0.75, p.h - 0.5]
+    front(0, W, 0, v0, 0, wall)
+    front(0, W, v1, p.h, 0, wall)
+    lid(0, W, -0.12, 0, v0, wall)
+    pane(0, W, v0, v1, 0.12, Math.max(1, Math.round(W / 1.5)), 0)
+  } else if (kind === 'fins') {
+    // All glass, with thin blades across it that keep the sun off.
+    front(0, W, 0, 0.5, -0.04, frame)
+    pane(0, W, 0.5, p.h - 0.1, 0.06, Math.max(1, Math.round(W / 1.5)), 0)
+    front(0, W, p.h - 0.1, p.h, -0.04, frame)
+    for (const v of [0.06, p.h - 0.9]) block(0, W, v, v + 0.09, -0.06, 0.42, wall)
+  } else if (kind === 'blades') {
+    // All glass from one storey to the next, with a blade up it at the side of each bay.
+    front(0, W, 0, 0.35, -0.04, frame)
+    pane(0, W, 0.35, p.h, 0.06, Math.max(1, Math.round(W / 1.5)), 0)
+    block(0, 0.09, 0, p.h, -0.06, 0.5, wall)
+  } else if (kind === 'dock') {
+    // Where lorries are unloaded: a shutter as high over the ground as their floors, and what they back against.
+    const [a, b] = [(W - 2.7) / 2, (W + 2.7) / 2]
+    const top = Math.min(p.h - 0.2, 3.8)
+    round(a, b, 1.1, top, 0.2)
+    front(a, b, 1.1, top, -0.2, trims.shutter)
+    block(a - 0.35, a, 1.1, top + 0.3, 0, 0.3, trims.louvre)
+    block(b, b + 0.35, 1.1, top + 0.3, 0, 0.3, trims.louvre)
+    block(a - 0.35, b + 0.35, top, top + 0.35, 0, 0.3, trims.louvre)
+    block(a, b, 0.8, 1.08, 0, 0.18, trims.louvre)
+  } else if (kind === 'sash') {
+    // A tall window of small panes in a painted casing.
+    const w = Math.min(1.15, W * 0.6)
+    const [u0, u1, v0, v1] = [(W - w) / 2, (W + w) / 2, 0.8, Math.min(p.h - 0.4, 2.9)]
+    round(u0, u1, v0, v1, 0.1)
+    pane(u0, u1, v0, v1, 0.1, 3, 0.5)
+    for (const u of [u0 - 0.16, u1]) block(u, u + 0.16, v0 - 0.12, v1 + 0.16, 0, 0.07, frame)
+    block(u0 - 0.24, u1 + 0.24, v1, v1 + 0.18, 0, 0.09, frame)
+    block(u0 - 0.24, u1 + 0.24, v0 - 0.16, v0, 0, 0.12, frame)
+  } else if (kind === 'hangar') {
+    // One leaf of a door as wide as what it lets in.
+    const top = p.h - 1.2
+    front(0, W, top, p.h, 0, wall)
+    side(0, -0.18, 0, 0, top, 1, wall)
+    side(W, -0.18, 0, 0, top, -1, wall)
+    front(0, W, 0, top, seed < 0.5 ? -0.18 : -0.1, frame)
+    block(0, W, top, top + 0.22, 0, 0.2, trims.metal)
+    if (top > 4) pane(W / 2 - 0.5, W / 2 + 0.5, top - 1.6, top - 0.8, 0.06, 1, 0)
+  }
   else if (kind === 'window' || kind === 'narrow') {
     const w = kind === 'narrow' ? Math.min(0.95, W * 0.6) : Math.min(2.2, W * 0.62)
     const [u0, u1] = [(W - w) / 2, (W + w) / 2]
@@ -264,4 +336,19 @@ export function drawBox(face: Face, b: Box, y: number, tones: readonly Tone[], x
   face([...at(w, 0, d), ...at(w, 0, -d), ...at(w, b.h, -d), ...at(w, b.h, d)], [c, 0, s], t, FULL, 0, 1)
   face([...at(-w, 0, -d), ...at(-w, 0, d), ...at(-w, b.h, d), ...at(-w, b.h, -d)], [-c, 0, -s], t, FULL, 0, 1)
   face([...at(-w, b.h, d), ...at(w, b.h, d), ...at(w, b.h, -d), ...at(-w, b.h, -d)], [0, 1, 0], t, FULL, 0, 1)
+}
+
+/** Draws a face that lies as it likes. */
+export function drawSlope(face: Face, p: Slope, tones: readonly Tone[], x0: number, z0: number) {
+  const m = p.at.length / 3
+  const at = (i: number) => [x0 + p.at[i * 3], p.at[i * 3 + 1], z0 + p.at[i * 3 + 2]] as const
+  const [a, b, c] = [at(0), at(1), at(2)]
+  const [u, v] = [b.map((x, i) => x - a[i]), c.map((x, i) => x - a[i])]
+  const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]
+  const l = Math.hypot(...n) || 1
+  const variant = Math.floor(hash(Math.round(a[0] * 9), Math.round(a[2] * 9 + a[1])) * 4)
+  for (let i = 1; i < m - 1; i += 2) {
+    const corners = [0, i, i + 1, Math.min(i + 2, m - 1)]
+    face(corners.flatMap((j) => at(j)), [n[0] / l, n[1] / l, n[2] / l], tones[p.tone], corners.flatMap((j) => [p.uv[j * 2], p.uv[j * 2 + 1]]), variant, 1)
+  }
 }

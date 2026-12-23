@@ -1,4 +1,4 @@
-// What of the land is drawn finer than its cells (src/weat/fine.ts, made by scripts/weat_block.py): its file read, and
+// What of the land is drawn finer than its cells (src/weat/fine.ts, made by scripts/weat_town.py and weat_block.py): its file read, and
 // a wall drawn only while the cells it covers are the land's own.
 
 import { readFileSync } from 'node:fs'
@@ -22,6 +22,19 @@ test('is read whole, and all it names is there', () => {
       expect(land.tones[p.tone]).toBeDefined()
       expect(land.tones[p.trim]).toBeDefined()
       expect(p.h).toBeGreaterThan(0)
+    }
+})
+
+test('no top told by its pieces is left bare: together they cover some of it', () => {
+  const areaOf = (at: number[]) => {
+    let sum = 0
+    for (let i = 0; i < at.length; i += 2) sum += at[i] * at[(i + 3) % at.length] - at[(i + 2) % at.length] * at[i + 1]
+    return Math.abs(sum) / 2
+  }
+  for (const { fine } of squares)
+    for (const pieces of fine!.tops.values()) {
+      const solid = pieces.filter((p) => !p.isPaint)
+      if (solid.length) expect(solid.reduce((sum, p) => sum + areaOf(p.at), 0)).toBeGreaterThan(0.02)
     }
 })
 

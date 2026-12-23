@@ -10,7 +10,7 @@ from shapely import affinity
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
-from weat_fine import Fine, Tones, polygons, coverage
+from weat_fine import Tones, polygons, coverage
 
 def tones_of(cell):
     return Tones({
@@ -37,6 +37,14 @@ def tones_of(cell):
         'play': ('#c7aa7c', 'grit', cell('sand')),
         'wall': ('#d2cabd', 'smooth', cell('plaster', 0)),
         'scrub': ('#838558', 'lawn', cell('dirt', 3)),
+        'lot': ('#5f6369', 'smooth', cell('asphalt', 1)),
+        'apron': ('#83837f', 'smooth', cell('asphalt', 2)),
+        'pale': ('#b3aea2', 'smooth', cell('concrete', 0)),
+        'ballast': ('#8b857d', 'grit', cell('gravel', 0)),
+        'path': ('#b9a27e', 'grit', cell('gravel', 1)),
+        'roofGrey': ('#a9a9a4', 'smooth', cell('concrete', 1)),
+        'roofTan': ('#c2b79f', 'grit', cell('gravel', 2)),
+        'roofDark': ('#63605c', 'grit', cell('gravel', 0)),
     }, {
         'brickRed': ('#93604a', 'bond'), 'brickBrown': ('#97826f', 'bond'), 'brickGrey': ('#a0927f', 'bond'), 'brickLight': ('#b5a898', 'bond'),
         'brickTan': ('#c39d6c', 'bond'), 'brickRust': ('#a2593f', 'bond'),
@@ -45,6 +53,10 @@ def tones_of(cell):
         'frame': ('#303338', 'smooth'), 'bronze': ('#4a4039', 'smooth'), 'coping': ('#5a5b5e', 'smooth'), 'glass': ('#ffffff', 'pane'), 'louvre': ('#5b5e62', 'slats'), 'shutter': ('#77787a', 'slats'),
         'metal': ('#b9bdc0', 'smooth'), 'unit': ('#d4d6d6', 'smooth'), 'fan': ('#7c8085', 'smooth'), 'timber': ('#a67c4f', 'smooth'), 'canvas': ('#e4dfd3', 'smooth'),
         'white': ('#e3e2da', 'smooth'), 'yellow': ('#d99f3c', 'smooth'), 'redKerb': ('#b2503f', 'smooth'), 'green': ('#58a05f', 'smooth'), 'pads': ('#dcae45', 'grit'), 'planter': ('#8b8780', 'smooth'),
+        'wallWhite': ('#dfdcd3', 'smooth'), 'wallSand': ('#cbbd9f', 'smooth'), 'wallGrey': ('#b1b2ae', 'smooth'), 'wallSlate': ('#83898e', 'smooth'), 'wallTaupe': ('#a3978a', 'smooth'), 'wallBlue': ('#7d8f9d', 'smooth'), 'wallClay': ('#a8755c', 'smooth'), 'joint': ('#8f8b83', 'smooth'),
+        'ribWhite': ('#e2e2dc', 'ribs'), 'ribSand': ('#cfc4ab', 'ribs'), 'ribGrey': ('#a7adb0', 'ribs'), 'ribBlue': ('#6d8599', 'ribs'), 'screen': ('#b9b8b2', 'slats'), 'skylight': ('#c9d6dc', 'smooth'),
+        'shingleBrown': ('#8a7058', 'shingle'), 'shingleGrey': ('#7d7a75', 'shingle'), 'shingleTeal': ('#5b8580', 'shingle'), 'clay': ('#b87a5a', 'clay'), 'solar': ('#5d7290', 'solar'), 'trimWood': ('#6b5a4a', 'smooth'),
+        'board': ('#6d5151', 'ribs'), 'boardYellow': ('#d6a552', 'ribs'), 'trimYellow': ('#dcb161', 'smooth'),
     })
 
 # ── The buildings ──
@@ -473,7 +485,7 @@ def garage(fine, cells, model, rng, tools):
         for x, z in mine: cells[x, z, y - 1] = floor_cell
     return n
 
-LETTERS = {'P': '1110 1001 1110 1000 1000', 'A': '0110 1001 1111 1001 1001', 'R': '1110 1001 1110 1010 1001', 'K': '1001 1010 1100 1010 1001', 'I': '1 1 1 1 1', 'N': '1001 1101 1011 1001 1001', 'G': '0111 1000 1011 1001 0111'}
+LETTERS = {' ': '00 00 00 00 00', 'S': '0111 1000 0110 0001 1110', 'T': '111 010 010 010 010', 'C': '0111 1000 1000 1000 0111', 'L': '100 100 100 100 111', 'P': '1110 1001 1110 1000 1000', 'A': '0110 1001 1111 1001 1001', 'R': '1110 1001 1110 1010 1001', 'K': '1001 1010 1100 1010 1001', 'I': '1 1 1 1 1', 'N': '1001 1101 1011 1001 1001', 'G': '0111 1000 1011 1001 0111'}
 
 def sign(fine, text, x, z, y, model, dot=0.12):
     """Letters that stand out over a way in, as they are read by who comes to it."""
@@ -522,12 +534,11 @@ def street_things(fine, level):
 
 # ── All of it ──
 
-def make(cells, lines, meta, level, tools):
-    """Makes the block anew in the land's cells: what is drawn over them is given back, and the lines left outside it."""
+def make(fine, cells, lines, meta, level, tools, town):
+    """Makes the block anew in the land's cells, over what the `town` round it has there: its edge goes on into the rest."""
     nd, cell = tools['nd'], tools['cell']
     rng = np.random.default_rng(11)
-    tones = tones_of(cell)
-    fine = Fine(tones)
+    tones = fine.tones
     R, S, layers, paint, isle = ground()
     models = [orlo(), alba()]
     s, c = coverage(R)
@@ -566,7 +577,9 @@ def make(cells, lines, meta, level, tools):
     at = {(int(x), int(z)): round(level[x, z] * 2) for x, z in np.argwhere(free)}
     # (To the edge of its last cells.)
     land = unary_union([shapely_box(x, z) for x, z in np.argwhere(mine & ~nd.binary_erosion(mine, iterations=3))] + [R])
-    layers[0] = ('walk', land)
+    near = lambda gs: [(n, g) for n, g in ((n, g.intersection(land)) for n, g in gs) if not g.is_empty]
+    layers = [*near(town['layers']), *layers]
+    paint = [*near((n, g.difference(R)) for n, g in town['paint'] if g.intersects(land)), *paint]
     cover = fine.lay(land.difference(unary_union(whole).buffer(-0.06, join_style='mitre')), layers, at, paint, unary_union(whole))
     for (x, z), y2 in at.items():
         v = tones.cells[cover.get((x, z), 'walk')]
@@ -575,21 +588,6 @@ def make(cells, lines, meta, level, tools):
         c[:f - 4], c[f - 4:f - 1] = tools['stone'], cell('dirt')
         c[f - 1] = v
         if y2 % 2: c[f] = v | 1 << 6
-    # The ground's own slope, from corner to corner of its cells.
-    fine.corners = np.full((SIZE_ + 1, SIZE_ + 1), np.nan)
-    smooth = nd.gaussian_filter(level, 1.1)
-    P = np.pad(smooth, 1, mode='edge')
-    corner = (P[:-1, :-1] + P[1:, :-1] + P[:-1, 1:] + P[1:, 1:]) / 4
-    F = np.pad(mine, 1)
-    all_in = F[:-1, :-1] & F[1:, :-1] & F[:-1, 1:] & F[1:, 1:]
-    some_in = F[:-1, :-1] | F[1:, :-1] | F[:-1, 1:] | F[1:, 1:]
-    Q = np.pad(level, 1, mode='edge')
-    outer = np.stack([np.where(f_, np.nan, q_) for f_, q_ in ((F[:-1, :-1], Q[:-1, :-1]), (F[1:, :-1], Q[1:, :-1]), (F[:-1, 1:], Q[:-1, 1:]), (F[1:, 1:], Q[1:, 1:]))])
-    with np.errstate(all='ignore'):
-        import warnings; warnings.simplefilter('ignore')
-        rim = np.nanmax(outer, 0)
-    fine.corners[some_in] = np.where(all_in, corner, rim)[some_in]
-
     # What grows.
     def top_of(x, z): return tops[(x, z)] if (x, z) in tops else None
     def stand(x, z, value, on=None):
@@ -655,7 +653,6 @@ def make(cells, lines, meta, level, tools):
     meta['roads'] = [p for p in meta['roads'] if not mine[p[0], p[1]] or not built[p[0], p[1]] and clear(*p)]
     meta['sheep'] = [q for q in meta['sheep'] if not cells[math.floor(q['x']), math.floor(q['z']), math.ceil(level[math.floor(q['x']), math.floor(q['z'])])]]
     print('block: tones', len(tones.list), 'trees', n, 'cars', cars, 'tops', len(fine.tops), 'pieces', len(fine.pieces), 'boxes', len(fine.boxes), 'sheep', len(meta['sheep']))
-    return fine, mine
 
 SIZE_ = 1024
 

@@ -1,7 +1,8 @@
 """What makes a part of Weat's land finer than its cells (src/weat/fine.ts): surfaces with their true edges, painted
 lines, sloping ground, and buildings with a skin of real walls, windows and balconies over their cells.
 
-A part of it is told by hand, in shapes (weat_block.py). Everything here is drawn over the land's own cells, which keep
+It is told in shapes: a block of it by hand (weat_block.py), the rest out of what the map and the lidar have, and the
+buildings there are photographs of after those (weat_town.py). Everything here is drawn over the land's own cells, which keep
 what one walks on, digs and builds against; whatever is drawn over a cell goes as that cell does.
 """
 import math, struct
@@ -16,9 +17,9 @@ from shapely.ops import unary_union
 SIZE, HEIGHT, CHUNK = 1024, 64, 16
 # Points are kept in steps of 1/80 m.
 STEP = 80
-TILES = ['smooth', 'lawn', 'grit', 'flags', 'bond', 'slats', 'pane']
-PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door', 'gate']
-CODES = {'-': 'blank', 'w': 'window', 'n': 'narrow', 'g': 'glass', 'b': 'balcony', 'r': 'shop', 'l': 'louvre', 'd': 'garage', 'D': 'door', 'G': 'gate'}
+TILES = ['smooth', 'lawn', 'grit', 'flags', 'bond', 'slats', 'pane', 'ribs', 'shingle', 'clay', 'solar']
+PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door', 'gate', 'panel', 'open', 'ribbon', 'fins', 'dock', 'sash', 'hangar', 'blades']
+CODES = {'-': 'blank', 'w': 'window', 'n': 'narrow', 'g': 'glass', 'b': 'balcony', 'r': 'shop', 'l': 'louvre', 'd': 'garage', 'D': 'door', 'G': 'gate', 'p': 'panel', 'o': 'open', 'i': 'ribbon', 'f': 'fins', 'k': 'dock', 's': 'sash', 'h': 'hangar', 'v': 'blades'}
 SIDES = ((1, 0), (0, 1), (-1, 0), (0, -1))
 PARAPET, INFILL, BELT, GROUND, AWNING, INNER_A, INNER_B = 1, 2, 4, 8, 16, 32, 64
 
@@ -52,13 +53,30 @@ def convex(p):
     n = len(c)
     turns = [(c[(i + 1) % n][0] - c[i][0]) * (c[(i + 2) % n][1] - c[(i + 1) % n][1]) - (c[(i + 1) % n][1] - c[i][1]) * (c[(i + 2) % n][0] - c[(i + 1) % n][0]) for i in range(n)]
     if not p.interiors and all(t < 1e-6 for t in turns): return [c]
-    return [list(orient(t, -1).exterior.coords)[:-1] for t in polygons(shapely.constrained_delaunay_triangles(p))]
+    return joined([list(orient(t, -1).exterior.coords)[:-1] for t in polygons(shapely.constrained_delaunay_triangles(p))])
 
-def coverage(g, K=8):
-    """How much of each cell a shape covers: where it begins, and a grid of it."""
+def joined(parts):
+    """Shapes side by side, put together wherever two of them make one that is still convex."""
+    of = {(c[i - 1], c[i]): k for k, c in enumerate(parts) for i in range(len(c))}
+    turn = lambda a, b, c: (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+    for (a, b), k in list(of.items()):
+        k, o = of.get((a, b)), of.get((b, a))
+        if k is None or o is None or k == o: continue
+        c, d = parts[k], parts[o]
+        i, j = c.index(b), d.index(a)
+        c, d = c[i:] + c[:i], d[j:] + d[:j]          # b … a, and a … b
+        if len(c) + len(d) > 12 or turn(c[-2], a, d[1]) > 1e-7 or turn(d[-2], b, c[1]) > 1e-7: continue
+        both = c + d[1:-1]
+        parts[k], parts[o] = both, None
+        del of[(a, b)], of[(b, a)]
+        for i in range(len(both)): of[(both[i - 1], both[i])] = k
+    return [c for c in parts if c]
+
+def coverage(g, K=8, size=SIZE):
+    """How much of each cell a shape covers, on a grid `size` wide: where it begins, and a grid of it."""
     from PIL import Image, ImageDraw
     x0, z0, x1, z1 = g.bounds
-    x0, z0, x1, z1 = int(x0) - 1, int(z0) - 1, int(x1) + 2, int(z1) + 2
+    x0, z0, x1, z1 = max(0, int(x0) - 1), max(0, int(z0) - 1), min(size, int(x1) + 2), min(size, int(z1) + 2)
     im = Image.new('L', ((x1 - x0) * K, (z1 - z0) * K))
     d = ImageDraw.Draw(im)
     q = lambda ring: [((x - x0) * K - 0.5, (z - z0) * K - 0.5) for x, z in ring.coords]
@@ -74,35 +92,49 @@ class Fine:
         self.tops = defaultdict(list)      # (x, z, y2) -> [(tone, isPaint, points)]
         self.pieces = []
         self.boxes = []
+        self.slopes = []
         self.corners = None                # (x, z) of the cells' corners -> height
 
     # ── Surfaces ──
 
-    def lay(self, domain, layers, mine, paint=(), under=None):
+    def lay(self, domain, layers, mine, paint=(), under=None, within=None):
         """
         Lays shapes, each over those before it, on the cells of `mine` (a set of (x, z) -> twice the height of their
         tops): what each cell is mostly of is given back, and those of more than one are drawn as the shapes are. What
         lies over the edge of `mine` is drawn with the cell beside it. Each goes on a little `under` what stands there.
+        `within`: only what is in a square of them (x0, z0, x1, z1).
         """
         if under is not None: layers = [(name, g.union(g.buffer(0.1).intersection(under))) for name, g in layers]
         left = domain
         parts = defaultdict(list)
         for name, g in reversed(layers):
             if left.is_empty: break
-            parts[name].append(left.intersection(g))
-            left = left.difference(g)
+            # (Cut on the grid its points are kept on: two that meet have the same points along their edge.)
+            g = MultiPolygon(polygons(g))
+            parts[name].append(MultiPolygon(polygons(shapely.intersection(left, g, grid_size=1 / STEP))))
+            left = MultiPolygon(polygons(shapely.difference(left, g, grid_size=1 / STEP)))
         shapes, names = [], []
         for name, gs in parts.items():
-            for p in polygons(shapely.set_precision(unary_union(gs), 1 / STEP)):
-                if p.area > 0.002: shapes.append(p); names.append(name)
+            for p in polygons(shapely.union_all(gs, grid_size=1 / STEP)):
+                if p.area > 0.0004: shapes.append(p); names.append(name)
         near = {}
-        for (x, z) in mine:
+        if within:
+            x0, z0, x1, z1 = within
+            spots = []
+            for x in range(x0, x1):
+                for z in range(z0, z1):
+                    if (x, z) in mine: spots.append((x, z)); continue
+                    beside = [(abs(dx) + abs(dz), x + dx, z + dz) for dx in (-1, 0, 1) for dz in (-1, 0, 1) if (x + dx, z + dz) in mine]
+                    if beside: near[(x, z)] = min(beside)
+        else: spots = list(mine)
+        for (x, z) in () if within else mine:
             for dx in (-1, 0, 1):
                 for dz in (-1, 0, 1):
                     at = (x + dx, z + dz)
                     if at in mine or at in near and abs(dx) + abs(dz) > near[at][0]: continue
                     near[at] = (abs(dx) + abs(dz), x, z)
-        spots = [*mine, *near]
+        spots = [*spots, *near]
+        if not spots: return {}
         boxes = shapely.box([s[0] for s in spots], [s[1] for s in spots], [s[0] + 1 for s in spots], [s[1] + 1 for s in spots])
         whole = {}
         found = self.met(shapes, boxes)
@@ -111,15 +143,19 @@ class Fine:
         for b, s, g in found:
             spot = spots[b]
             if g is None:
-                if spot in mine: whole[spot] = names[s]; continue
+                if spot in mine:
+                    whole[spot] = names[s]
+                    # (What no cell is of is drawn over all of it.)
+                    if names[s] not in self.tones.cells: self.tops[(*spot, mine[spot])].append((self.tones[names[s]], False, convex(boxes[b])[0]))
+                    continue
                 g = boxes[b]
             a = g.area
-            if a < 0.0015: continue
+            if a < 0.0003: continue
             mixed[spot].append((names[s], g))
             if spot in mine and a > most.get(spot, (0,))[0]: most[spot] = (a, names[s])
         for spot, gs in mixed.items():
             owner = spot if spot in mine else near[spot][1:]
-            if spot in mine and len({n for n, _ in gs}) == 1 and sum(g.area for _, g in gs) > 0.995: continue
+            if spot in mine and gs[0][0] in self.tones.cells and len({n for n, _ in gs}) == 1 and sum(g.area for _, g in gs) > 0.995: whole[spot] = gs[0][0]; continue
             for name, g in gs:
                 for p in polygons(g):
                     for c in convex(p): self.tops[(*owner, mine[owner])].append((self.tones[name], False, c))
@@ -128,6 +164,27 @@ class Fine:
             key = (*spot, mine[spot])
             if key in self.tops and not any(not f and all(-1e-6 <= px - spot[0] <= 1 + 1e-6 and -1e-6 <= pz - spot[1] <= 1 + 1e-6 for px, pz in c) for _, f, c in self.tops[key]):
                 self.tops[key].append((self.tones[name], False, convex(box(spot[0], spot[1], spot[0] + 1, spot[1] + 1))[0]))
+        # (Two that meet have the same points along where they do: the ground is not flat, and a point only one has is a gap.)
+        for key in {(*(q if q in mine else near[q][1:]), ) for q in mixed}:
+            key = (*key, mine[key])
+            gs = self.tops[key]
+            rings = [[(round(x * STEP), round(z * STEP)) for x, z in c] for _, _, c in gs]
+            points = {q for r in rings for q in r}
+            for i, r in enumerate(rings):
+                out = []
+                for k, a in enumerate(r):
+                    b = r[(k + 1) % len(r)]
+                    if a == b: continue
+                    out.append(a)
+                    dx, dz = b[0] - a[0], b[1] - a[1]
+                    n = dx * dx + dz * dz
+                    between = []
+                    for q in points:
+                        t = (q[0] - a[0]) * dx + (q[1] - a[1]) * dz
+                        if 0 < t < n and abs((q[0] - a[0]) * dz - (q[1] - a[1]) * dx) <= 0.75 * math.sqrt(n) and q != a and q != b: between.append((t, q))
+                    out += [q for _, q in sorted(between)]
+                gs[i] = (gs[i][0], gs[i][1], [(x / STEP, z / STEP) for x, z in out])
+            self.tops[key] = [g for g in gs if len(g[2]) > 2]
         shapes, names = [], []
         for name, g in paint:
             for p in polygons(g.intersection(domain)): shapes.append(p); names.append(name)
@@ -161,6 +218,7 @@ class Fine:
         storeys, and strips along its walls that say what each stretch of them is.
         """
         base, storeys = model['base'], model['storeys']
+        plain = model.get('plain', 'roof')
         masses = [(g if isinstance(g, (Polygon, MultiPolygon)) else Polygon(g).buffer(0), top) for g, top in model['masses']]
         by_top = defaultdict(list)
         over = Polygon()
@@ -168,6 +226,8 @@ class Fine:
             by_top[top].append(g.difference(over))
             over = over.union(g)
         parts = {top: unary_union(gs).buffer(0.02, join_style='mitre').buffer(-0.02, join_style='mitre') for top, gs in by_top.items()}
+        # (A thread of one along another's side is nothing.)
+        parts = {top: q for top, g in parts.items() if not (q := g.buffer(-0.05, join_style='mitre').buffer(0.05, join_style='mitre')).is_empty}
         whole = unary_union(list(parts.values())).buffer(0.02, join_style='mitre').buffer(-0.02, join_style='mitre')
         s, cover = coverage(whole)
         x0, z0 = s[0].start, s[1].start
@@ -184,22 +244,27 @@ class Fine:
         P = np.pad(T, 1)
         lowest = np.min([P[1 + dx:P.shape[0] - 1 + dx, 1 + dz:P.shape[1] - 1 + dz] for dx in (-1, 0, 1) for dz in (-1, 0, 1)], 0)
         floors = [f for f in storeys if f < max(parts)]
+        # (A hall is one room, whatever its walls show; a lid has nothing under it but its posts.)
+        if model.get('is_hall'): floors = floors[:1]
+        is_lid = model.get('is_lid')
         wall = self.tones.cells['wall']
-        level[s][m] = base
-        cells[s][m] = 0
+        if not is_lid:
+            level[s][m] = base
+            cells[s][m] = 0
         for x, z in np.argwhere(m):
             c = cells[x + x0, z + z0]
+            if is_lid: c[base + T[x, z] - 1] = self.tones.cells[plain]; continue
             c[:base - 4], c[base - 4:base] = tools['stone'], tools['floor']
             t = T[x, z]
             for f in floors:
                 if 0 < f < t: c[base + f - 1] = tools['floor']
             if lowest[x, z] < t: c[base + lowest[x, z] - (1 if lowest[x, z] else 0):base + t] = wall
-            c[base + t - 1] = self.tones.cells['roof']
+            c[base + t - 1] = self.tones.cells[plain]
         # The way from floor to floor.
-        lived = [f for f in floors if f < model['roof']]
+        lived = [] if is_lid else [f for f in floors if f < model['roof']]
         rooms = [m & (T - f >= 2) for f in lived]
         inner = tools['nd'].binary_erosion(m, np.ones((3, 3)))
-        tools['stairs'](cells, m, [base + f for f in lived] + [base + model['roof']], 0, rooms, x0, z0, tools['nd'], tools['floor'], True)
+        if lived and not model.get('is_hall') and not model.get('no_stairs'): tools['stairs'](cells, m, [base + f for f in lived] + ([base + model['roof']] if not model.get('is_pitched') else []), 0, rooms, x0, z0, tools['nd'], tools['floor'], True)
         for k, f in enumerate(lived):
             up = [g for g in storeys if g > f][0] if any(g > f for g in storeys) else model['roof']
             for x, z in np.argwhere(rooms[k] & inner):
@@ -212,10 +277,10 @@ class Fine:
             # (A little under the walls that stand on it, and a little short of its own edge: no gap is seen by either.)
             lower = unary_union([h for t, h in parts.items() if t < top])
             domain = g.buffer(0.06, join_style='mitre').intersection(whole.buffer(-0.012, join_style='mitre')).difference(lower.buffer(0.012, join_style='mitre'))
-            layers = [('roof', g.buffer(1)), *model['roofs'].get(top, [])]
+            layers = [(plain, g.buffer(1)), *model['roofs'].get(top, [])]
             for (x, z), name in self.lay(domain, layers, mine, under=domain.difference(g)).items():
                 # (Open where the stairs come out.)
-                if cells[x, z, base + top - 1]: cells[x, z, base + top - 1] = self.tones.cells[name]
+                if cells[x, z, base + top - 1]: cells[x, z, base + top - 1] = self.tones.cells.get(name, self.tones.cells[plain])
         self.skin(cells, model, parts, T, x0, z0)
         for b in model.get('boxes', ()): self.box(*b)
         return whole, {(int(x + x0), int(z + z0)): int(T[x, z]) for x, z in np.argwhere(m)}
@@ -276,38 +341,48 @@ class Fine:
         for j, w in enumerate(walls):
             for i, f in enumerate(storeys[:-1]):
                 y0, y1 = max(f, w['low']), min(storeys[i + 1], w['high'])
+                if model.get('is_lid') and f != storeys[-2]: continue
                 if y0 >= y1 or not w['first'] <= i < w['last']: continue
                 kind, tone, flags, trim = self.look(w, i, y0, y1, model)
                 columns = sorted(bound.get((j, i), ()))
+                if kind in ('door', 'gate') and not columns: kind = 'blank'
                 if kind == 'garage':
                     # A shutter goes up through all the storeys its bay is of.
                     if i > w['first']: continue
-                    y1 = storeys[w['last']]
+                    if w['last'] < len(storeys): y1 = storeys[w['last']]
                 extra = []
+                if kind == 'open':
+                    # The air over the edge of a floor cars stand on: a low wall under it.
+                    for x, z, k in columns:
+                        cells[x, z, base + y0] = self.tones.cells['wall'] | 1 << 6
+                        cells[x, z, base + y0 + 1:base + y1 - 1] = 0
                 if kind in ('door', 'gate'):
                     # A way in: through every cell of the wall there.
                     clear = 2 if kind == 'door' else min(3, y1 - y0)
                     for x, z, k in columns:
                         is_wall = cells[x, z, base + y0] & 63 == self.tones.cells['wall'] & 63
                         for d in range(3):
-                            if d and not cells[x - SIDES[k][0] * d, z - SIDES[k][1] * d, base + y0]: break
                             X, Z = x - SIDES[k][0] * d, z - SIDES[k][1] * d
+                            if not (0 <= X < SIZE and 0 <= Z < SIZE) or d and not cells[X, Z, base + y0]: break
                             if (cells[X, Z, base + y0] & 63) == (self.tones.cells['wall'] & 63): cells[X, Z, base + y0:base + y0 + clear] = 0
                         if not is_wall: continue
                         cells[x, z, base + y0 - 1] = self.tones.cells['walk' if kind == 'door' else 'bay']
                         # (The walls beside it reach a little out before the wall as it is drawn: their sides are not seen.)
                         for q, (dx, dz) in enumerate(SIDES):
-                            if dx * SIDES[k][0] + dz * SIDES[k][1] == 0 and cells[x - dx, z - dz, base + y0] & 63 == self.tones.cells['wall'] & 63: extra.append((x - dx, z - dz, q))
+                            if dx * SIDES[k][0] + dz * SIDES[k][1] == 0 and 0 <= x - dx < SIZE and 0 <= z - dz < SIZE and cells[x - dx, z - dz, base + y0] & 63 == self.tones.cells['wall'] & 63: extra.append((x - dx, z - dz, q))
                 self.pieces.append(dict(kind=PIECES.index(kind), tone=self.tones[tone], trim=self.tones[trim], flags=flags, a=w['a'], b=w['b'], y=base + y0, h=y1 - y0, columns=[*columns, *extra]))
 
         # (What a way in was cut through is no longer another wall's.)
         doors = {(x, z, p['y']): p for p in self.pieces if PIECES[p['kind']] in ('door', 'gate') for x, z, _ in p['columns']}
         for p in self.pieces:
             if PIECES[p['kind']] in ('door', 'gate'): continue
+            if PIECES[p['kind']] == 'open':
+                p['columns'] = [c for c in p['columns'] if cells[c[0], c[1], p['y']] and cells[c[0], c[1], p['y'] + p['h'] - 1]]
+                continue
             whole = [c for c in p['columns'] if cells[c[0], c[1], p['y']:p['y'] + p['h']].all()]
-            for c in p['columns']:
-                near = [doors.get((c[0] + i, c[1] + j, p['y'])) for i in range(-2, 3) for j in range(-2, 3)]
-                if c not in whole: next((d for d in near if d), p)['columns'].append(c)
+            for c in set(p['columns']) - set(whole):
+                near = next((d for i in range(-2, 3) for j in range(-2, 3) if (d := doors.get((c[0] + i, c[1] + j, p['y'])))), None)
+                if near: near['columns'].append(c)
             p['columns'] = whole
 
     def stretch(self, a, b, top, top_at, model, is_foot=False):
@@ -333,7 +408,7 @@ class Fine:
         if best:
             for at, _ in bays: cuts.add(at - best[2])
         else:
-            n = max(1, round(l / 3.8))
+            n = max(1, round(l / model.get('bay', 3.8)))
             for k in range(1, n): cuts.add(l * k / n)
         # Where what stands before it goes up or down.
         beside = lambda d: top_at(Point(a[0] + ux * d + nx * 0.3, a[1] + uz * d + nz * 0.3))
@@ -367,7 +442,7 @@ class Fine:
         is_base = i < n and s.get('base')
         code = s['base'][0] if is_base else s['bay']
         tone = s['base'][1] if is_base else s['attic'] if s.get('attic') and is_top and w['high'] - w['low'] > 3 else s['wall']
-        flags = (PARAPET | w.get('corner', 0) if is_top else 0) | (GROUND if y0 == 0 else 0)
+        flags = (PARAPET | w.get('corner', 0) if is_top and model.get('has_parapet', True) else 0) | (GROUND if y0 == 0 else 0)
         if s.get('infill') and not is_base and not is_top: flags |= INFILL
         if is_base and i == n - 1 and s.get('base'): flags |= BELT
         if is_base and s.get('awning') and i == 0: flags |= AWNING
@@ -378,7 +453,33 @@ class Fine:
         if kind == 'shop' and y0 > 0 and not is_base: kind = 'window'
         if y1 - y0 < 2 or w['w'] < 1.0: kind = 'blank'
         elif w['w'] < 2 and kind == 'window': kind = 'narrow'
+        if kind == 'dock' and (y0 != w['low'] or y1 - y0 < 3 or w['w'] < 3.6): kind = 'blank'
+        if kind == 'hangar' and y0 != w['low']: kind = 'blank'
         return kind, tone, flags, s.get('trim', 'frame')
+
+    # ── What lies as it likes ──
+
+    def slope(self, shape, place, tone, under, out=(0, 1, 0), tile=0.0, grid=4.0):
+        """
+        A face told flat, in metres across it and up it: `place` says where a point of it is (x, y, z), `out` which way
+        it faces, `tile` how much of it a tile covers (0: a tile is stretched over each piece). It is cut up, and each
+        piece is there only with the cell `under` its middle.
+        """
+        step = tile or grid
+        x0, y0, x1, y1 = shape.bounds
+        i0, i1, k0, k1 = math.floor(x0 / step + 1e-6), math.ceil(x1 / step - 1e-6), math.floor(y0 / step + 1e-6), math.ceil(y1 / step - 1e-6)
+        for i in range(i0, i1):
+            for k in range(k0, k1):
+                for p in polygons(shape.intersection(box(i * step, k * step, (i + 1) * step, (k + 1) * step))):
+                    if p.area < 0.003: continue
+                    for c in convex(p):
+                        at = [place(u, v) for u, v in c]
+                        uv = [(u / step - i, v / step - k) for u, v in c]
+                        a, b, d = (np.array(q) for q in at[:3])
+                        if np.cross(b - a, d - a) @ np.array(out) < 0: at, uv = at[::-1], uv[::-1]
+                        mid = np.mean(at, 0)
+                        cell = under(mid[0], mid[2])
+                        if cell: self.slopes.append((self.tones[tone], at, uv, cell))
 
     # ── What stands about ──
 
@@ -389,9 +490,9 @@ class Fine:
     # ── The file (src/weat/fine.ts) ──
 
     def bytes(self):
-        """Each square's: its ground's heights, its tops, its walls' pieces, and its boxes."""
+        """Each square's: its ground's heights, its tops, its walls' pieces, its boxes, and its slopes."""
         n = SIZE // CHUNK
-        tops, pieces, boxes = ([[] for _ in range(n * n)] for _ in range(3))
+        tops, pieces, boxes, slopes = ([[] for _ in range(n * n)] for _ in range(4))
         of = lambda x, z: int(x) // CHUNK * n + int(z) // CHUNK
         for (x, z, y2), gs in sorted(self.tops.items()):
             out = bytearray([(x % CHUNK) << 4 | z % CHUNK, y2, len(gs)])
@@ -413,17 +514,21 @@ class Fine:
             c = of(ux, uz)
             x0, z0 = c // n * CHUNK, c % n * CHUNK
             boxes[c].append(struct.pack('<hhHBBBBBBBB', round((x - x0) * STEP), round((z - z0) * STEP), round(y * 256), min(255, round(w * 16)), min(255, round(d * 16)), min(255, round(h * 16)), tone, round(turn / math.pi * 256) % 256, ux - x0, uy, uz - z0))
+        for tone, at, uv, (ux, uy, uz) in self.slopes:
+            c = of(ux, uz)
+            x0, z0 = c // n * CHUNK, c % n * CHUNK
+            slopes[c].append(struct.pack('<BBBBB', tone, len(at), ux - x0, uy, uz - z0) + b''.join(struct.pack('<hHhBB', round((x - x0) * STEP), round(y * 256), round((z - z0) * STEP), *(min(255, max(0, round(t * 255))) for t in q)) for (x, y, z), q in zip(at, uv)))
         out = []
         for c in range(n * n):
             X, Z = c // n * CHUNK, c % n * CHUNK
             high = self.corners[X:X + CHUNK + 1, Z:Z + CHUNK + 1]
             has = np.isfinite(high).any()
-            if not (has or tops[c] or pieces[c] or boxes[c]): out.append(b''); continue
+            if not (has or tops[c] or pieces[c] or boxes[c] or slopes[c]): out.append(b''); continue
             b = bytes([1 if has else 0])
             if has:
                 full = np.zeros((CHUNK + 1, CHUNK + 1))
                 full[:high.shape[0], :high.shape[1]] = np.nan_to_num(high, nan=0)
                 b += np.round(full * 256).astype('<u2').tobytes()
-            for part in (tops[c], pieces[c], boxes[c]): b += struct.pack('<H', len(part)) + b''.join(part)
+            for part in (tops[c], pieces[c], boxes[c], slopes[c]): b += struct.pack('<H', len(part)) + b''.join(part)
             out.append(b)
         return out
