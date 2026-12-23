@@ -310,9 +310,9 @@ function drawScarred(face: Face, s: Scar, x: number, z: number, x0: number, z0: 
         const chance = hash(px, pz)
         const deep = deepAt(s, mx, mz)
         // (Its broken edge is as it happens to break; what is thrown up round it is earth too.)
-        const isEarth = deep > BROKEN_DEEP * (0.6 + 0.9 * chance) || deep < -0.03 - chance * 0.05
-        if (isEarth && p.isPaint) continue
         const dust = Math.min(1, dustAt(s, mx, mz) * (0.75 + 0.5 * hash(px + 31, pz + 7)))
+        const isEarth = deep > BROKEN_DEEP * (0.6 + 0.9 * chance) || deep < -0.03 - chance * 0.05 || dust > 0.42 + 0.5 * chance
+        if (isEarth && p.isPaint) continue
         const pick = Math.floor(hash(px + 5, pz + 11) * 3)
         const under = isEarth ? EARTH[pick] : p.tone.color
         const hides = dust * (isEarth ? 0.3 : DUST_HIDES)
