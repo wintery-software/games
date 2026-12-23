@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { Backpack01Icon, Cancel01Icon, Cursor01Icon, Touch05Icon, TriangleIcon } from '@hugeicons/core-free-icons'
+import { Backpack01Icon, BubbleChatIcon, Cancel01Icon, Cursor01Icon, Touch05Icon, TriangleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -7,7 +7,9 @@ import { ACCENT, CHOSEN } from '@/components/accent'
 import { GlassButton, GlassButtonGroup } from '@/components/kit'
 import { PAD_BUTTONS } from '@/components/Pad'
 import { useMap } from '@/components/useWeatMap'
+import { COLOURS } from '@/components/WeatChat'
 import { PackBar, type PictureOf, Slot } from '@/components/WeatPack'
+import { CHANNEL_NAMES, CHANNELS } from '@/weat/chat'
 import { type GearKind, HAND_SLOTS, type Stack } from '@/weat/gear'
 import type { Land } from '@/weat/land'
 import { type Control, LESSON_REST, LessonPlay, type LessonShown, thing } from '@/weat/lessonPlay'
@@ -123,12 +125,14 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
             {slots([...IN_FRIDGE.map((k) => thing(k)), ...Array<null>(HAND_SLOTS - IN_FRIDGE.length).fill(null)], HAND_SLOTS)}
           </Panel>
         )}
+        {shown.chat && <Chat {...shown.chat} />}
         <div className="absolute inset-x-2 bottom-2 flex flex-col items-center gap-2">
           {isTouch && (
             <div className="flex w-full items-end gap-3">
               {has('stick') && <Stick at={shown.stick} />}
               <span className="flex-1" />
               {has('bag') && !shown.panel && button('bag', Backpack01Icon)}
+              {has('chat') && !shown.chat && button('chat', BubbleChatIcon)}
               {has('jump') && button('jump', PAD_BUTTONS.jump.icon)}
               {has('attack') && button('attack', PAD_BUTTONS.attack.icon)}
             </div>
@@ -177,6 +181,30 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
 
 /** One of the game's panels, come up over the picture. */
 const Panel = ({ children }: { children: ReactNode }) => <div className={cn(GROUND, 'animate-in fade-in zoom-in-95 absolute inset-x-2 top-1/2 flex -translate-y-[62%] flex-col gap-2 rounded-3xl p-2 shadow-lg duration-150')}>{children}</div>
+
+/** The chat (WeatChat.tsx): written in, or its line once sent. */
+function Chat({ channel, text, isSent }: NonNullable<LessonShown['chat']>) {
+  return (
+    <Panel>
+      {isSent ? (
+        <p className={cn(BODY, 'px-1')}>
+          <span className={COLOURS[channel]}>[{CHANNEL_NAMES[channel]}] 您</span>：{text}
+        </p>
+      ) : (
+        <>
+          <span className="grid grid-cols-3 rounded-2xl bg-secondary text-center text-sm font-medium">
+            {CHANNELS.map((c) => (
+              <span key={c} data-place={c} className={cn('rounded-2xl py-2', c === channel ? CHOSEN : COLOURS[c])}>
+                {CHANNEL_NAMES[c]}
+              </span>
+            ))}
+          </span>
+          <span className={cn(BODY, 'min-h-10 rounded-2xl bg-input/50 px-3 py-2 ring-1 ring-ring')}>{text}</span>
+        </>
+      )}
+    </Panel>
+  )
+}
 
 function Stick({ at }: { at: LessonShown['stick'] }) {
   return (

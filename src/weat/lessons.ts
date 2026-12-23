@@ -14,7 +14,7 @@ export type Lesson = {
   /** The keys and the mouse's buttons, row by row as they lie; '': a gap as wide as a key. */
   caps: string[][]
   /** What of the screen is shown over the picture. */
-  has: ('bar' | 'bag' | 'stick' | 'jump' | 'attack' | 'map')[]
+  has: ('bar' | 'bag' | 'stick' | 'jump' | 'attack' | 'map' | 'chat')[]
   script: Script
 }
 
@@ -217,6 +217,26 @@ const map: Script = function* (t) {
   yield AGAIN_S
 }
 
+const chat: Script = function* (t) {
+  t.place([0, 0], [0, -1])
+  yield 0.6
+  yield* t.press('回车', 'chat', () => t.show({ chat: { channel: 'near', text: '', isSent: false } }))
+  yield 0.6
+  yield* t.press('Tab', 'city', () => t.show({ chat: { channel: 'city', text: '', isSent: false } }))
+  yield 0.5
+  const said = '有人吗'
+  for (let i = 1; i <= said.length; i++) {
+    t.show({ chat: { channel: 'city', text: said.slice(0, i), isSent: false } })
+    yield 0.25
+  }
+  yield 0.4
+  const send = () => t.show({ chat: { channel: 'city', text: said, isSent: true } })
+  // (On a phone, by a key of its own keyboard.)
+  if (t.isTouch) t.point(null), send()
+  else yield* t.press('回车', 'chat', send)
+  yield AGAIN_S + 1
+}
+
 export const LESSONS: Lesson[] = [
   { key: 'move', title: '行走', keys: '按 W A S D 或方向键行走，同时按住 Shift 疾跑。', touch: '推动左下角的摇杆行走，推到边缘疾跑。', caps: [['W', ''], ['Shift', 'A', 'S', 'D']], has: ['stick'], script: move },
   { key: 'jump', title: '跳跃', keys: '按空格键跳跃。', touch: '点按跳跃按钮。', caps: [['空格']], has: ['jump', 'attack'], script: jump },
@@ -227,4 +247,5 @@ export const LESSONS: Lesson[] = [
   { key: 'indoors', title: '室内', keys: '靠近门或室内物品后按 F，或用鼠标右键点按。', touch: '点按门或室内物品。', caps: [['F']], has: [], script: indoors },
   { key: 'camera', title: '镜头', keys: '滚动鼠标滚轮缩放。按住 Q 或 E，或按住鼠标右键拖动，可旋转镜头。按住鼠标中键拖动，可移动镜头。', touch: '双指张开或捏合可缩放，转动可旋转镜头，同向拖动可移动镜头。', caps: [['滚轮', 'Q', 'E', '中键']], has: [], script: camera },
   { key: 'map', title: '地图', keys: '按 M 打开地图。点按指南针，镜头转回正北。', touch: '点按小地图打开地图。点按指南针，镜头转回正北。', caps: [['M', '左键']], has: ['map'], script: map },
+  { key: 'chat', title: '聊天', keys: '按回车键聊天，再按一次发送，按 Esc 取消。按 Tab 切换频道：队伍、附近（500 米内）、本地（全城）。按 T 打开队伍，邀请其他玩家。', touch: '点按聊天按钮聊天，频道分为队伍、附近（500 米内）和本地（全城）。点按“组队”邀请其他玩家。', caps: [['Tab', 'T', '回车']], has: ['chat'], script: chat },
 ]
