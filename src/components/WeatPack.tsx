@@ -86,7 +86,7 @@ export function Slot({ stack, i, place = i, isOn, isDragged = false, isUnder = f
   return (
     <Tip side={tipSide} isTapped={false} content={gear && <Details name={gear.name} tone={QUALITY_TEXT[stack!.q ?? 0]} facts={factsOf(stack!, now, isInFridge)} />}>
       <GlassButtonGroupItem data-place={place} aria-label={gear ? gear.name : '空'} aria-pressed={isOn} aria-keyshortcuts={isNumbered ? `${i + 1}` : undefined} className={cn('relative w-full min-w-0 rounded-xl !px-0', stack && 'touch-none', isOn && CHOSEN, isUnder && UNDER)} onClick={onPick}>
-        {!!stack?.q && <span className={cn('absolute inset-1 rounded-lg ring-[1.5px] ring-inset', QUALITY_CELL[stack.q], isOn && 'bg-transparent')} />}
+        {!!stack?.q && <span className={cn('absolute inset-1 rounded-lg ring-[1.5px] ring-inset max-sm:inset-x-px', QUALITY_CELL[stack.q], isOn && 'bg-transparent')} />}
         {stack && <Picture src={pictureOf(stack.kind)} className={cn('relative size-9', isSpoiled(stack, now) && 'grayscale', isDragged && 'opacity-30')} />}
         {isNumbered && <span className="absolute top-1 left-1.5 text-[11px] leading-none font-medium tabular-nums opacity-70">{i + 1}</span>}
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', (bar || stack.loaded !== undefined) && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
