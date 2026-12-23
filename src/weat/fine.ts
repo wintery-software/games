@@ -101,10 +101,10 @@ export function slopeAt(square: FineSquare | null, x: number, z: number, y = 0):
   return sum
 }
 
-/** How high the ground of a square is as it was made: the middle of all its corners' heights; 0 where none is known. */
+/** How high the ground of a square is as it was made: as most of its corners are, or lower, by a ramp down from it; 0 where none is known. */
 export function groundOf(square: FineSquare | null) {
   const known = square?.high?.filter((y) => y > 0).sort()
-  return known?.length ? known[known.length >> 1] : 0
+  return known?.length ? known[Math.floor(known.length * 0.9)] : 0
 }
 
 /** Draws a face: its four corners (from the lower left, round to the upper left), the way it faces, and where in its tile each corner is. */

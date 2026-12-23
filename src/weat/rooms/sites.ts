@@ -1,0 +1,151 @@
+// The places the army and the city left behind, all where they really are: the aid station in the park, the police
+// station, and the shops and yards nobody came back to. Which building each is, and how the room behind its door is laid
+// out (rooms.ts). What is found in them: ../loot.ts; what is done in them: ../siteActs.ts.
+
+import { AID_DOORS } from '../aidStation'
+import { boxOf, type BoxKind } from '../loot'
+import type { Fixture, Place, RoomPlan, Side } from '../rooms'
+import type { ZombieKind } from '../zombies'
+
+/** How many zombies are in a room as it fills, from and to; and of which kinds, by shares. */
+type Haunt = { n: readonly [number, number]; kinds: Partial<Record<ZombieKind, number>> }
+export type Site = Place & { haunt?: Haunt }
+
+const USUAL: Haunt['kinds'] = { walker: 60, crawler: 22, runner: 10, screamer: 3 }
+const few: Haunt = { n: [0, 3], kinds: USUAL }
+const some: Haunt = { n: [2, 4], kinds: USUAL }
+const many: Haunt = { n: [4, 6], kinds: { ...USUAL, bloater: 10, brute: 4 } }
+/** Its own people, still in what they wore. */
+const officers: Haunt = { n: [5, 7], kinds: { walker: 45, riot: 32, runner: 14, crawler: 10 } }
+
+export const AID_ID = 'aid'
+export const SITES: readonly Site[] = [
+  { id: AID_ID, room: 'aid', name: '军方临时救护站', doors: AID_DOORS.map(({ x, z }) => ({ x, z, faces: 'south', w: 2 })) },
+  { id: 'police', room: 'police', name: '圣克拉拉警察局', area: 'Santa Clara Police Department', haunt: officers },
+  { id: 'mcdonalds', room: 'restaurant', name: '麦当劳', area: "McDonald's", haunt: some },
+  { id: 'fiorillos', room: 'restaurant', name: 'Fiorillo’s', area: 'Fiorillo’s', haunt: some },
+  { id: 'cramers', room: 'restaurant', name: 'Cramer’s Bagels', doors: [{ x: 579, z: 946, faces: 'east', w: 4 }], haunt: few },
+  { id: 'german-auto', room: 'garage', name: 'German Auto Body', area: 'German Auto Body', by: ['door', 'garage', 'gate'], haunt: some },
+  { id: 'collision', room: 'garage', name: '101 Collision Center', area: '101 Collision Center', by: ['door', 'garage', 'gate'], haunt: some },
+  { id: 'lexus', room: 'garage', name: 'Lexus 维修中心', area: 'Lexus of Stevens Creek', by: ['door', 'garage', 'gate'], haunt: many },
+  { id: 'masco', room: 'garage', name: 'Masco Sweepers', area: 'Masco Sweepers', by: ['door', 'garage', 'gate'], haunt: few },
+  { id: 'joseph-george', room: 'warehouse', name: 'Joseph George 仓库', area: 'Joseph George Distributor', by: ['door', 'garage', 'dock', 'gate'], haunt: many },
+  { id: 'att', room: 'office', name: 'AT&T', area: 'AT&T', haunt: some },
+  { id: 'city-lights', room: 'office', name: 'City Lights Limousines', area: 'City Lights Limousines', haunt: few },
+  { id: 'bank', room: 'bank', name: '美国银行', doors: [{ x: 598.5, z: 989, faces: 'north', w: 4 }], haunt: some },
+  { id: 'dental', room: 'clinic', name: 'Coleman 牙科诊所', doors: [{ x: 408.9, z: 539.5, faces: 'east', w: 3.6 }], haunt: few },
+  { id: 'si-bone', room: 'clinic', name: 'SI-BONE 医疗器械', doors: [{ x: 862.5, z: 917, faces: 'south', w: 4 }], haunt: some },
+  { id: 'airfield', room: 'store', name: 'Airfield Supply', area: 'Airfield Supply Company', haunt: some },
+]
+
+// ── The rooms ──
+
+/** A thing that only stands there. */
+const stand = (kind: string, x: number, z: number, w: number, d: number, faces: Side = 'south'): Fixture => ({ id: `${kind}-${x}-${z}`, kind, x, z, w, d, faces })
+/** One that is searched. */
+const box = (kind: BoxKind, x: number, z: number, w: number, d: number, faces: Side = 'south'): Fixture => ({ ...stand(kind, x, z, w, d, faces), name: boxOf(kind).name, does: 'search' })
+/** What is walked over. */
+const flat = (kind: string, x: number, z: number, w: number, d: number): Fixture => ({ ...stand(kind, x, z, w, d), isFlat: true })
+const wall = (x: number, z: number, w: number, d: number) => ({ x, z, w, d })
+const ruin = (plan: Pick<RoomPlan, 'w' | 'd' | 'door' | 'walls' | 'fixtures' | 'look'> & Partial<RoomPlan>): RoomPlan => ({ h: 3, isSafe: false, isPrivate: false, light: 'dim', ...plan })
+
+export const SITE_ROOMS: Record<string, RoomPlan> = {
+  aid: {
+    look: 'aid', w: 14, d: 8, h: 2.8, isSafe: true, isPrivate: false, light: 'bright',
+    door: { side: 'south', at: 6, w: 2 },
+    walls: [],
+    fixtures: [
+      { ...stand('doctor', 5, 2, 4, 1), name: '军医', does: 'treat' },
+      stand('supplies', 5, 0, 4, 1),
+      ...[0, 3, 11].map((x) => stand('cot', x, 0, 1, 2)),
+      ...[0, 2, 11, 13].map((x) => stand('cot', x, 5, 1, 2, 'north')),
+      stand('drip', 1, 0, 1, 1), stand('drip', 12, 0, 1, 1),
+    ],
+  },
+  // The desk one comes to; behind it the officers' room, evidence and equipment, and at the back the cells and lockers.
+  police: ruin({
+    look: 'police', w: 26, d: 19,
+    door: { side: 'south', at: 12, w: 2 },
+    walls: [wall(0, 12, 4, 1), wall(6, 12, 14, 1), wall(22, 12, 4, 1), wall(0, 5, 5, 1), wall(7, 5, 10, 1), wall(19, 5, 7, 1), wall(12, 6, 1, 2), wall(12, 10, 1, 2), wall(19, 6, 1, 2), wall(19, 10, 1, 2), wall(12, 0, 1, 5)],
+    fixtures: [
+      stand('counter', 8, 14, 10, 1), box('desk', 10, 13, 2, 1, 'north'),
+      ...[1, 23].map((x) => stand('bench', x, 17, 3, 1, 'north')), stand('barrier', 4, 15, 2, 1), stand('barrier', 20, 16, 2, 1),
+      box('desk', 1, 7, 2, 1), box('desk', 5, 7, 2, 1), box('desk', 1, 10, 2, 1), box('desk', 5, 10, 2, 1), stand('chairDown', 8, 8, 1, 1), box('locker', 10, 6, 2, 1),
+      box('evidence', 14, 6, 2, 1), box('evidence', 17, 11, 2, 1, 'north'), box('evidence', 14, 11, 3, 1, 'north'),
+      box('equipment', 21, 6, 2, 1), box('equipment', 24, 6, 2, 1), box('equipment', 24, 11, 2, 1, 'north'),
+      stand('bars', 0, 3, 4, 1), stand('bars', 7, 3, 5, 1), stand('bunk', 0, 0, 1, 2), stand('bunk', 9, 0, 2, 1),
+      box('locker', 13, 0, 2, 1), box('locker', 16, 0, 2, 1), box('locker', 19, 0, 2, 1), box('medicine', 23, 0, 2, 1), stand('bench', 15, 3, 3, 1),
+      flat('papers', 7, 8, 1, 1), flat('stain', 21, 9, 2, 1), flat('papers', 13, 16, 1, 1),
+    ],
+  }),
+  restaurant: ruin({
+    look: 'restaurant', w: 15, d: 12,
+    door: { side: 'south', at: 6, w: 2 },
+    walls: [wall(0, 4, 3, 1), wall(5, 4, 10, 1)],
+    fixtures: [
+      box('kitchen', 5, 0, 3, 1), box('kitchen', 9, 0, 3, 1), box('coldRoom', 13, 0, 2, 1), box('shelf', 0, 0, 1, 2, 'east'),
+      stand('counter', 6, 6, 5, 1), box('till', 11, 6, 1, 1),
+      stand('table', 1, 8, 2, 1), stand('table', 11, 9, 2, 1), stand('tableDown', 3, 10, 2, 1), stand('chairDown', 10, 10, 1, 1),
+      flat('papers', 6, 8, 1, 1), flat('stain', 8, 2, 1, 1),
+    ],
+  }),
+  garage: ruin({
+    look: 'garage', w: 18, d: 13,
+    door: { side: 'south', at: 8, w: 3 },
+    walls: [wall(13, 0, 1, 2), wall(13, 4, 1, 1), wall(13, 5, 5, 1)],
+    fixtures: [
+      stand('lift', 1, 4, 3, 5), stand('lift', 6, 3, 3, 5),
+      box('tools', 1, 0, 2, 1), box('tools', 5, 0, 2, 1), box('tools', 9, 0, 2, 1), box('crate', 15, 8, 2, 2, 'west'),
+      box('desk', 15, 0, 2, 1), box('locker', 17, 3, 1, 1, 'west'),
+      stand('tyres', 0, 11, 2, 2), stand('tyres', 16, 12, 2, 1), flat('stain', 11, 6, 2, 2), flat('papers', 14, 3, 1, 1),
+    ],
+  }),
+  warehouse: ruin({
+    look: 'warehouse', w: 24, d: 16, h: 4,
+    door: { side: 'south', at: 10, w: 3 },
+    walls: [],
+    fixtures: [
+      ...[2, 6, 14, 18].flatMap((x) => [stand('rack', x, 2, 2, 5), stand('rack', x, 9, 2, 4)]),
+      box('crate', 0, 0, 2, 2), box('crate', 10, 0, 2, 2), box('crate', 21, 0, 2, 2), box('crate', 0, 12, 2, 2, 'east'), box('crate', 22, 9, 2, 2, 'west'), box('crate', 10, 7, 2, 1),
+      box('desk', 21, 14, 2, 1, 'north'), box('tools', 4, 15, 2, 1, 'north'), flat('stain', 12, 4, 2, 1),
+    ],
+  }),
+  office: ruin({
+    look: 'office', w: 16, d: 11,
+    door: { side: 'south', at: 7, w: 2 },
+    walls: [wall(10, 0, 1, 2), wall(10, 4, 1, 1), wall(10, 5, 6, 1)],
+    fixtures: [
+      box('desk', 1, 1, 2, 1), box('desk', 5, 1, 2, 1), box('desk', 1, 5, 2, 1), box('desk', 5, 5, 2, 1), box('desk', 13, 1, 2, 1),
+      box('locker', 11, 0, 1, 1), stand('counter', 10, 8, 4, 1), stand('chairDown', 3, 3, 1, 1), stand('plant', 15, 10, 1, 1), stand('plant', 0, 10, 1, 1),
+      box('shelf', 15, 7, 1, 2, 'west'), flat('papers', 8, 3, 1, 1), flat('papers', 4, 8, 1, 1),
+    ],
+  }),
+  bank: ruin({
+    look: 'bank', w: 16, d: 11,
+    door: { side: 'south', at: 7, w: 2 },
+    walls: [wall(0, 3, 2, 1), wall(4, 3, 12, 1)],
+    fixtures: [
+      ...[5, 8, 11].map((x) => box('till', x, 5, 1, 1)), stand('counter', 6, 5, 2, 1), stand('counter', 9, 5, 2, 1), stand('counter', 12, 5, 2, 1),
+      box('desk', 6, 0, 2, 1), box('locker', 10, 0, 2, 1), box('evidence', 14, 0, 2, 1), stand('barrier', 4, 8, 2, 1), stand('plant', 15, 10, 1, 1), box('desk', 0, 7, 1, 2, 'east'), flat('papers', 9, 8, 1, 1),
+    ],
+  }),
+  clinic: ruin({
+    look: 'clinic', w: 14, d: 10,
+    door: { side: 'south', at: 6, w: 2 },
+    walls: [wall(0, 4, 2, 1), wall(4, 4, 6, 1), wall(12, 4, 2, 1), wall(6, 0, 1, 4)],
+    fixtures: [
+      box('medicine', 1, 0, 2, 1), box('medicine', 12, 0, 2, 1), box('medicine', 8, 0, 2, 1), stand('examBed', 4, 1, 1, 2), stand('examBed', 11, 1, 1, 2),
+      box('desk', 5, 6, 2, 1), stand('counter', 7, 6, 3, 1), stand('bench', 0, 8, 1, 2, 'east'), stand('bench', 13, 7, 1, 2, 'west'), stand('chairDown', 10, 8, 1, 1), flat('papers', 3, 7, 1, 1), flat('stain', 8, 2, 1, 1),
+    ],
+  }),
+  store: ruin({
+    look: 'store', w: 16, d: 12,
+    door: { side: 'south', at: 7, w: 2 },
+    walls: [wall(0, 2, 6, 1), wall(8, 2, 8, 1)],
+    fixtures: [
+      box('crate', 0, 0, 2, 1), box('locker', 13, 0, 2, 1),
+      box('shelf', 2, 4, 1, 4, 'east'), box('shelf', 5, 4, 1, 4, 'west'), stand('shelfDown', 10, 4, 1, 4), box('shelf', 13, 4, 1, 4, 'west'),
+      stand('counter', 11, 10, 3, 1), box('till', 14, 10, 1, 1), box('medicine', 8, 3, 1, 1), flat('papers', 7, 7, 1, 1), flat('stain', 8, 6, 1, 1),
+    ],
+  }),
+}

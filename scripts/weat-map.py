@@ -777,7 +777,7 @@ def make(folder):
 def block(folder):
     """All that is drawn finer than its cells (weat_town.py, and the part told by hand, weat_block.py), laid into the land `make` left in the folder; and the land's file."""
     from scipy import ndimage as nd
-    import weat_block, weat_town
+    import weat_block, weat_town, weat_under
     from weat_fine import Fine
     with open(f'{folder}/land.pickle', 'rb') as f: cells, lines, meta, level = pickle.load(f)
     tools = dict(nd=nd, cell=cell, tree=tree_cell, stairs=stairs, stone=STONE, floor=PALE, lamp=cell('lamp'))
@@ -785,7 +785,9 @@ def block(folder):
     ways, areas, nodes = read_map(folder)
     town = weat_town.make(fine, cells, lines, meta, level, tools, dict(ways=ways, areas=areas, nodes=nodes, width_of=width_of, WIDE=WIDE), np.load(f'{folder}/air.npy'), roofs(folder), weat_block.region())
     weat_block.make(fine, cells, lines, meta, level, tools, town)
+    corners = weat_under.make(fine, cells, lines, meta, level, tools)
     fine.corners = weat_town.slope_of(level, town['flat'], nd)
+    for (x, z), y in corners.items(): fine.corners[x, z] = y
     write(cells, lines, {**meta, 'tones': fine.tones.list, 'trims': {k: fine.tones[k] for k in ('glass', 'coping', 'louvre', 'shutter', 'frame', 'metal', 'bronze', 'bay')}}, fine.bytes())
 
 
@@ -1045,7 +1047,7 @@ def stairs(cells, m, floors, storey, rooms, x0, z0, nd, what, to_roof):
 # ── The file (src/weat/land.ts) ──
 
 # Lands a world may still be kept on: what its players made is carried over from them (src/weat/carry.ts).
-LANDS_BEFORE = ['0e12a83c3608.bin', '3301a62b48b1.bin', '292ca1652f5c.bin']
+LANDS_BEFORE = ['0e12a83c3608.bin', '3301a62b48b1.bin', '292ca1652f5c.bin', 'c499b5d18f8b.bin']
 
 def write(cells, lines, meta, fine):
     n = SIZE // CHUNK
