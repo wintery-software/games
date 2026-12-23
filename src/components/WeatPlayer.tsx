@@ -143,7 +143,7 @@ function Attribute({ kind, own, play }: { kind: AttributeKind; own: Own; play: P
   const n = own.points[kind] ?? 0
   const canAdd = canImprove(own, kind)
   return (
-    <div role="group" aria-label={name} className="flex h-40 w-52 shrink-0 flex-col gap-3">
+    <div role="group" aria-label={name} className="flex h-40 w-48 shrink-0 flex-col gap-3">
       <div className={cn('flex justify-between', NAME)}>
         {name}
         <span className="tabular-nums">{n} / {POINTS_MAX}</span>
