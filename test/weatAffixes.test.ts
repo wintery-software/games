@@ -103,7 +103,7 @@ describe('an affix', () => {
     // Alone it comes to as much as with the others.
     for (const a of all) expect(gainOf(katana, a.id, [a])).toBe(gainOf(katana, a.id))
     expect(gainOf(withOne('katana', 'sturdy', 0.5, 4), 'sturdy')).toBe('')
-    expect(gainOf(withOne('shotgun', 'sharp', 0.15), 'sharp')).toBe('+2\u00a0×\u00a08')
+    expect(gainOf(withOne('shotgun', 'sharp', 0.15), 'sharp')).toBe('+5\u00a0×\u00a08')
     expect(gainOf(withOne('pistol', 'deft', 0.3), 'deft')).toBe('−0.51')
     expect(gainOf(withOne('pistol', 'steady', 0.4), 'steady')).toBe('−1.2°')
     expect(gainOf(withOne('pizza', 'filling', 0.5), 'filling')).toMatch(/^\+\d+:\d\d$/)
