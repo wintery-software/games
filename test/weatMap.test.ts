@@ -130,5 +130,5 @@ test('a place is told by the smallest named thing it is in, and the street by it
   expect(namesAt(780, 540).area).toBe('Parking Structure 4')
   expect(namesAt(833, 344).street).toBe('Coleman Avenue')
   expect(namesAt(560, 640).street).toBeNull()
-  expect(altitudeOf(13.5)).toBe(17.5)
+  expect([altitudeOf(560, 13.5, 640), altitudeOf(5000, 7, 100)]).toEqual([17.5, 27])
 })

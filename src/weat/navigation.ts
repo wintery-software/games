@@ -11,7 +11,7 @@ export type Driving = Point & { y: number; facing: number; v: number }
 /** What they drive over: `wrecks`, the cars that stand about; `isAsMade`, whether nothing there has changed since the land was made. */
 export type Ground = { grid: Grid; wrecks: () => CarInfo[]; isAsMade?: (x: number, z: number) => boolean }
 /** What is told now. `then`: what comes right after the next turn. */
-export type Leading = { is: 'planning' } | { is: 'going'; turn: Turn; name: string | null; then: Turn | null } | { is: 'arrive' | 'walk' }
+export type Leading = { is: 'planning' | 'none' } | { is: 'going'; turn: Turn; name: string | null; then: Turn | null } | { is: 'arrive' | 'walk' }
 /** What is said, one after another: each a recording (voice.ts), or a street's name. */
 export type Word = 'planning' | 'start' | 'ahead300' | 'ahead200' | 'ahead100' | 'then' | 'there' | `turn-${Turn}` | { onto: string }
 type Hears = { shown: (is: Leading | null) => void; /** (None: what has not been said yet is not.) */ say: (words: Word[]) => void }
@@ -183,7 +183,7 @@ export class Navigation {
     this.at = this.most = this.offS = 0
     this.isOn = false
     this.step = -1
-    if (!this.route) return this.show(null)
+    if (!this.route) return this.show({ is: 'none' })
     if (isTold && this.isFirst) this.hears.say(['start'])
     this.isFirst = false
   }

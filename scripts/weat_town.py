@@ -16,7 +16,7 @@ from shapely.ops import unary_union
 
 from weat_fine import SIZE, coverage, ease, polygons
 from weat_block import ladder, rough, run, strip
-from weat_part import IS_FIRST, PAD, PART
+from weat_part import IS_FIRST, IS_PAVED, PAD, PART, risen
 
 # The photograph and the roofs' heights are kept so many to a metre.
 K = 2
@@ -66,7 +66,7 @@ def wild(photo, areas, nd):
         for p, o in zip(shapes, holes):
             rings = [p[a:b] for a, b in zip(o, o[1:])]
             found.append(Polygon(rings[0], rings[1:]).simplify(0.22))
-        out.append((name, unary_union([g.buffer(0) for g in found])))
+        out.append(('plaza' if IS_PAVED and name in ('dust', 'dirt', 'dry') else name, unary_union([g.buffer(0) for g in found])))
     return out
 
 SPLIT = 32
@@ -514,7 +514,7 @@ def build(fine, cells, level, town, photo, roof, about, tools, taken):
 def model_of(t, p, i, base, photo, roof, about, rng, nd):
     seen = survey(p, base, roof, nd)
     levels = float(t.get('building:levels') or 0)
-    if seen is None: parts, things = [dict(local=None, h=max(3, levels * 3.3 + 0.6 if levels else 4.5 if p.area > 40 else 3), area=p.area)], []
+    if seen is None: parts, things = [dict(local=None, h=max(3, float(risen(base + levels * 3.3 + 0.6)) - base if levels else 4.5 if p.area > 40 else 3), area=p.area)], []
     else: parts, things = seen['parts'], seen['things']
     parts.sort(key=lambda q: -q['area'])
     main = parts[0]
@@ -548,6 +548,8 @@ def model_of(t, p, i, base, photo, roof, about, rng, nd):
     storeys = [s for k, s in enumerate(storeys) if not k or s - storeys[k - 1] > 2 or s == masses[0][1]]
     storeys = [s for k, s in enumerate(storeys) if k + 1 == len(storeys) or storeys[k + 1] - s > 2 or not s]
     plain = roof_tone(photo, p)
+    # (Of the towers most are all of glass; so is what is told to be.)
+    about['window'] = 'g' if kind == 'office' and (main['h'] > 26 and i % 3 or t.get('building:material') == 'glass' or 'Rotunda' in t.get('name', '')) else None
     strips = facades(p, kind, masses[0][1], storeys_of(kind, masses[0][1]), tones, about, rng)
     for g, h in masses[1:]:
         if h > masses[0][1] + 2 and g.area > 150 and kind == 'office': strips += [dict(s, deep=1.0) for s in facades(g, 'office', h, storeys, tones, about, rng)]

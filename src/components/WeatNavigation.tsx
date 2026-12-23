@@ -56,7 +56,7 @@ export function Navigator({ play, leads, className }: { play: Play; leads: Leadi
     return (
       <div role="status" className={cn(plate, NAME)}>
         <HugeiconsIcon icon={isPlanning ? Loading03Icon : leads.is === 'walk' ? WalkingIcon : Location01Icon} className={cn('size-7 shrink-0 text-sky-300', isPlanning && 'animate-spin')} />
-        {isPlanning ? '正在规划路线' : leads.is === 'walk' ? '请步行前往目的地' : '已到达目的地'}
+        {isPlanning ? '正在规划路线' : leads.is === 'none' ? '无可用路线' : leads.is === 'walk' ? '请步行前往目的地' : '已到达目的地'}
       </div>
     )
   }

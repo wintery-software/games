@@ -54,7 +54,13 @@ PHRASES = {
 
 
 # Names that are read right only as they sound.
-SOUNDS = {'Rickabaugh Way': 'Rickabaw Way', 'West Brokaw Road': 'West Broh-kaw Road', 'Chastain Place': 'Chass-tain Place', 'Duane Avenue': 'Dwayne Avenue', 'Reed Street': 'Reid Street'}
+SOUNDS = {'Rickabaugh Way': 'Rickabaw Way', 'West Brokaw Road': 'West Broh-kaw Road', 'Chastain Place': 'Chass-tain Place', 'Duane Avenue': 'Dwayne Avenue', 'Reed Street': 'Reid Street', 'Notre Dame Avenue': 'Noter Dame Avenue'}
+ORDINALS = {'1st': 'First', '2nd': 'Second', '3rd': 'Third', '4th': 'Fourth', '5th': 'Fifth', '6th': 'Sixth', '7th': 'Seventh'}
+
+
+def sound(street):
+    """A street's name as it is to be spoken."""
+    return SOUNDS.get(street) or ' '.join(ORDINALS.get(w, w) for w in street.split())
 
 
 def said(text):
@@ -107,7 +113,7 @@ def trimmed(wav):
 def main():
     KEPT.mkdir(parents=True, exist_ok=True)
     streets = sorted({r['name'] for r in json.loads((ROOT / 'src/weat/roads.json').read_text()) if r.get('name')})
-    phrases = PHRASES | {f'onto {s}': f'进入 {SOUNDS.get(s, s)}。' for s in streets}
+    phrases = PHRASES | {f'onto {s}': f'进入 {sound(s)}。' for s in streets}
     file = lambda key: KEPT / f'{re.sub("[^A-Za-z0-9-]+", "_", key)}.wav'
     new = {k: t for k, t in phrases.items() if not file(k).exists()}
     if new:

@@ -291,7 +291,7 @@ function PlaceFacts({ play, x, z }: { play: Play; x: number; z: number }) {
       {street && <Fact name="道路" isWords>{street}</Fact>}
       <CopyFact name="经纬度" text={`${lat.toFixed(6)}, ${lon.toFixed(6)}`} />
       <CopyFact name="格子" text={`${cell.x}, ${isKnown ? y : '?'}, ${cell.z}`} />
-      {isKnown && <Fact name="海拔">{altitudeOf(y).toFixed(1)} m</Fact>}
+      {isKnown && <Fact name="海拔">{altitudeOf(cell.x, y, cell.z).toFixed(1)} m</Fact>}
       {isKnown && top && <Fact name="最上方" isWords>{top}</Fact>}
       <Fact name="区块">
         {chunk}{' '}

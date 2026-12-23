@@ -31,7 +31,7 @@ import { MUZZLE_H } from './horde'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
 import type { Engine } from './sound'
 import { Fingers } from './fingers'
-import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isInside, placeOf, isLand, LAND_PARTS, PART_SIZE, partAt as landPartAt, ROOMS_X, SQUARES, unpackChunk } from './grid'
+import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isAmongRooms, isInside, placeOf, isLand, LAND_PARTS, PART_SIZE, partAt as landPartAt, SQUARES, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
 import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, isTree, treeOf, type Facing, type Shape } from './kinds'
 import { counted, LAND_URL, landFrom, PICTURES, type Land } from './land'
@@ -1296,7 +1296,7 @@ export class Play {
   }
   private roomSquare(c: number) {
     const [x, z] = cornerOf(c)
-    return this.room && x >= ROOMS_X && slotAt(x, z) === this.room.slot ? roomChunk(this.room.plan, this.room.slot, c, LOOKS[this.room.plan.look].laid === 'boards' ? cellOf('wood') : undefined) : null
+    return this.room && isAmongRooms(x, z) && slotAt(x, z) === this.room.slot ? roomChunk(this.room.plan, this.room.slot, c, LOOKS[this.room.plan.look].laid === 'boards' ? cellOf('wood') : undefined) : null
   }
   private setNear(near: Fixture | null) {
     if (this.near === near) return
@@ -3137,8 +3137,8 @@ export class Play {
   roomNow(): RoomNow | null {
     const { room, me } = this
     // (On the way in or out they are not in it, or not any more.)
-    if (!room || !me || me.x < ROOMS_X || slotAt(me.x, me.z) !== room.slot) return null
-    const zombies = [...this.zombies.values()].filter((z) => z.x >= ROOMS_X && slotAt(z.x, z.z) === room.slot).map(({ x, z }) => ({ x, z }))
+    if (!room || !me || !isAmongRooms(me.x, me.z) || slotAt(me.x, me.z) !== room.slot) return null
+    const zombies = [...this.zombies.values()].filter((z) => isAmongRooms(z.x, z.z) && slotAt(z.x, z.z) === room.slot).map(({ x, z }) => ({ x, z }))
     return { plan: room.plan, slot: room.slot, me: { x: me.x, z: me.z, facing: me.facing }, zombies }
   }
   /** Where the player last fell; null: they have not, or have been back there since. */

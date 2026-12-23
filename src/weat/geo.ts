@@ -2,14 +2,15 @@
 // streets go along its cells: every cell has a latitude and a longitude of its own, one metre in it is one there, and
 // another area made the same way joins on edge to edge. (scripts/weat-map.py makes the land by the same numbers.)
 
-import { PART_SIZE } from './grid'
+import { LAND_PARTS, PART_SIZE, partAt } from './grid'
 
 /** The middle of the land's first part, in UTM metres; and how far x is turned from the east toward the south (z, from the south toward the west). */
 const CENTRE = { east: 594_362, north: 4_134_887 }
 const TURN_DEG = 31.88
 const ZONE_LONGITUDE = -123
-/** How high the sea is here (y). */
-const SEA_Y = -4
+/** How high the sea is (y): on each part of the land (LAND_PARTS), those not told as on the first. */
+const SEA_Y = [-4]
+SEA_Y[LAND_PARTS.findIndex(([x]) => x === 4608)] = -20
 
 // The ellipsoid (WGS 84), and Krüger's series for the transverse Mercator, good to well under a millimetre here.
 const A = 6_378_137
@@ -62,8 +63,8 @@ export function toLatLon(x: number, z: number): LatLon {
   return { lat: lat / RAD, lon: ZONE_LONGITUDE + Math.atan2(Math.sinh(b), Math.cos(a)) / RAD }
 }
 
-/** How high above the sea (m). */
-export const altitudeOf = (y: number) => y - SEA_Y
+/** How high above the sea a place on the land is (m). */
+export const altitudeOf = (x: number, y: number, z: number) => y - (SEA_Y[partAt(x, z)] ?? SEA_Y[0])
 
 /** The middle of the area: whose weather it has. */
 export const MIDDLE: LatLon = toLatLon(PART_SIZE / 2, PART_SIZE / 2)

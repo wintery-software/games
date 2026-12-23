@@ -103,184 +103,332 @@
   38.59,
   1.19
  ],
- "onto Central Expressway": [
+ "onto Carlysle Street": [
   40.03,
+  1.64
+ ],
+ "onto Central Expressway": [
+  41.92,
   1.77
  ],
  "onto Champions Way": [
-  42.05,
+  43.94,
   1.41
  ],
  "onto Chastain Place": [
-  43.71,
+  45.6,
   1.54
  ],
  "onto Civic Center Drive": [
-  45.5,
+  47.39,
   1.7
  ],
  "onto Coleman Avenue": [
-  47.45,
+  49.34,
   1.55
  ],
  "onto Comstock Street": [
-  49.25,
+  51.14,
   1.6
  ],
  "onto Corcoran Drive": [
-  51.1,
+  52.99,
   1.58
  ],
  "onto De La Cruz Boulevard": [
-  52.93,
+  54.82,
   2.1
  ],
  "onto Di Giulio Avenue": [
-  55.28,
+  57.17,
   1.7
  ],
  "onto Duane Avenue": [
-  57.23,
+  59.12,
   1.53
  ],
+ "onto East Saint James Street": [
+  60.9,
+  2.0
+ ],
+ "onto East Saint John Street": [
+  63.15,
+  1.95
+ ],
+ "onto East San Carlos Street": [
+  65.35,
+  2.22
+ ],
+ "onto East San Fernando Street": [
+  67.82,
+  2.23
+ ],
+ "onto East Santa Clara Street": [
+  70.3,
+  2.27
+ ],
  "onto El Camino Real": [
-  59.01,
+  72.82,
   1.74
  ],
  "onto George Street": [
-  61.0,
+  74.81,
   1.33
  ],
  "onto Grant Street": [
-  62.58,
+  76.39,
   1.34
  ],
  "onto Harrison Street": [
-  64.17,
+  77.98,
   1.62
  ],
  "onto Hicks Drive": [
-  66.04,
+  79.85,
   1.19
  ],
  "onto Jay Street": [
-  67.48,
+  81.29,
   1.26
  ],
  "onto Kenneth Street": [
-  68.99,
+  82.8,
   1.41
  ],
  "onto Lafayette Street": [
-  70.65,
+  84.46,
   1.58
  ],
  "onto Laurelwood Road": [
-  72.48,
+  86.29,
   1.53
  ],
  "onto Leonard Court": [
-  74.26,
+  88.07,
   1.39
  ],
  "onto Lewis Street": [
-  75.9,
+  89.71,
   1.37
  ],
+ "onto Lightson Street": [
+  91.33,
+  1.49
+ ],
  "onto Loveland Court": [
-  77.52,
+  93.07,
   1.53
  ],
  "onto Main Street": [
-  79.3,
+  94.85,
   1.23
  ],
  "onto Martin Avenue": [
-  80.78,
+  96.33,
   1.63
  ],
  "onto Mathew Street": [
-  82.66,
+  98.21,
   1.43
  ],
  "onto Memorex Drive": [
-  84.34,
+  99.89,
   1.59
  ],
  "onto Norman Avenue": [
-  86.18,
+  101.73,
   1.61
  ],
+ "onto North 1st Street": [
+  103.59,
+  1.74
+ ],
+ "onto North 2nd Street": [
+  105.58,
+  1.75
+ ],
+ "onto North 3rd Street": [
+  107.58,
+  1.62
+ ],
+ "onto North 4th Street": [
+  109.45,
+  1.6
+ ],
+ "onto North 5th Street": [
+  111.3,
+  1.63
+ ],
+ "onto North 6th Street": [
+  113.18,
+  1.67
+ ],
+ "onto North Almaden Avenue": [
+  115.1,
+  2.17
+ ],
+ "onto North Almaden Boulevard": [
+  117.52,
+  1.98
+ ],
+ "onto North Market Street": [
+  119.75,
+  1.75
+ ],
+ "onto North San Pedro Street": [
+  121.75,
+  1.91
+ ],
+ "onto Notre Dame Avenue": [
+  123.91,
+  1.79
+ ],
  "onto Palm Drive": [
-  88.04,
+  125.95,
   1.28
  ],
+ "onto Park Avenue": [
+  127.48,
+  1.3
+ ],
  "onto Parker Court": [
-  89.57,
+  129.03,
   1.41
  ],
  "onto Parker Street": [
-  91.23,
+  130.69,
   1.36
  ],
+ "onto Post Street": [
+  132.3,
+  1.38
+ ],
  "onto Railroad Avenue": [
-  92.84,
+  133.93,
   1.78
  ],
  "onto Raymond Street": [
-  94.87,
+  135.96,
   1.53
  ],
  "onto Reed Street": [
-  96.65,
+  137.74,
   1.3
  ],
  "onto Rickabaugh Way": [
-  98.2,
+  139.29,
   1.37
  ],
  "onto Robert Avenue": [
-  99.82,
+  140.91,
   1.61
  ],
  "onto Sanchez Place": [
-  101.68,
+  142.77,
   1.46
  ],
  "onto Scott Boulevard": [
-  103.39,
+  144.48,
   1.47
  ],
+ "onto Sharks Way": [
+  146.2,
+  1.29
+ ],
+ "onto South 1st Street": [
+  147.74,
+  1.67
+ ],
+ "onto South 2nd Street": [
+  149.66,
+  1.74
+ ],
+ "onto South 3rd Street": [
+  151.65,
+  1.7
+ ],
+ "onto South 4th Street": [
+  153.6,
+  1.68
+ ],
+ "onto South 5th Street": [
+  155.53,
+  1.75
+ ],
+ "onto South 6th Street": [
+  157.53,
+  1.79
+ ],
+ "onto South 7th Street": [
+  159.57,
+  1.7
+ ],
+ "onto South Almaden Avenue": [
+  161.52,
+  2.3
+ ],
+ "onto South Almaden Boulevard": [
+  164.07,
+  2.25
+ ],
+ "onto South Market Street": [
+  166.57,
+  1.77
+ ],
+ "onto South San Pedro Street": [
+  168.59,
+  2.16
+ ],
  "onto Space Park Drive": [
-  105.11,
+  171.0,
   1.56
  ],
  "onto The Alameda": [
-  106.92,
+  172.81,
   1.42
  ],
  "onto Thomas Road": [
-  108.59,
+  174.48,
   1.43
  ],
  "onto Walsh Avenue": [
-  110.27,
+  176.16,
   1.54
  ],
  "onto Warburton Avenue": [
-  112.06,
+  177.95,
   1.79
  ],
  "onto Washington Street": [
-  114.1,
+  179.99,
   1.55
  ],
  "onto West Brokaw Road": [
-  115.9,
+  181.79,
   1.92
  ],
+ "onto West Saint James Street": [
+  183.96,
+  2.32
+ ],
+ "onto West Saint John Street": [
+  186.53,
+  1.99
+ ],
+ "onto West San Carlos Street": [
+  188.77,
+  2.08
+ ],
+ "onto West San Fernando Street": [
+  191.1,
+  2.13
+ ],
+ "onto West Santa Clara Street": [
+  193.48,
+  2.22
+ ],
  "onto Wondo Way": [
-  118.07,
+  195.95,
   1.38
  ]
 }

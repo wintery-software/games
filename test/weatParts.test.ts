@@ -5,7 +5,7 @@ import { gunzipSync } from 'node:zlib'
 
 import { expect, test, vi } from 'vitest'
 
-import { CHUNK, chunkOf, cornerOf, isLand, LAND_PARTS, PART_SIZE, PART_SQUARES, PART_STEP, SQUARES } from '@/weat/grid'
+import { CHUNK, chunkOf, cornerOf, isJoined, isLand, isSomewhere, LAND_PARTS, PART_SIZE, PART_SQUARES, PART_STEP, ROOMS_X, SQUARES } from '@/weat/grid'
 import { LAND_URL, LAND_URLS, readLand, squaresOfLand } from '@/weat/land'
 import { PLACES } from '@/weat/rooms/all'
 
@@ -25,6 +25,9 @@ test('each square has one number, those of the first part what they always had',
   }
   for (const v of LAND_PARTS.flat()) expect(v % PART_STEP === 0).toBe(true)
   expect(isLand(-1, 1023) && isLand(-3072, -1024) && !isLand(-1025, 0) && !isLand(1, -1) && !isLand(1024, 5)).toBe(true)
+  // (Between downtown and the rooms there is nothing to stand on, and no way there from the rest.)
+  expect([isLand(4608, -256), isSomewhere(4607, 100), isSomewhere(5632, 100), isSomewhere(ROOMS_X, 100)]).toEqual([true, false, false, true])
+  expect([isJoined({ x: 5, z: 5 }, { x: -3000, z: -900 }), isJoined({ x: 5, z: 5 }, { x: 5000, z: 5 })]).toEqual([true, false])
 })
 
 test('a part comes as someone comes near it, and goes once they are far', async () => {

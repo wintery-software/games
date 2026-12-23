@@ -3,7 +3,7 @@
 
 import { doorAt, doorsOf, outOf, type Door } from './doors'
 import type { Here } from './game'
-import { CHUNK, cornerOf, ROOMS_X, SQUARES, type Grid } from './grid'
+import { CHUNK, cornerOf, isAmongRooms, SQUARES, type Grid } from './grid'
 import type { Horde } from './horde'
 import type { Land } from './land'
 import type { FromWorld, Inside, News } from './net'
@@ -101,7 +101,7 @@ export class Indoors {
   /** The cells of a square past the land's edge; null where there is no room. */
   chunk(c: number): Uint16Array | null {
     const [x, z] = cornerOf(c)
-    if (x < ROOMS_X) return null
+    if (!isAmongRooms(x, z)) return null
     const slot = slotAt(x + CHUNK / 2, z + CHUNK / 2)
     const plan = planOf(PLACES[slot]?.id ?? this.slots.get(slot)?.place ?? '')
     return plan ? roomChunk(plan, slot, c) : null
@@ -221,10 +221,10 @@ export class Indoors {
     if (this.othersIn(slot, p)) return
     this.slots.delete(slot)
     const { x, z } = originOf(slot)
-    const zombies = this.host.horde().clearIf((q) => slotAt(q.x, q.z) === slot && q.x >= ROOMS_X)
+    const zombies = this.host.horde().clearIf((q) => isAmongRooms(q.x, q.z) && slotAt(q.x, q.z) === slot)
     this.asleep.set(place, zombies.map((q) => ({ kind: q.kind, x: q.x - x, z: q.z - z })))
     // (What was laid down in a room of one's own is not for the next to have it.)
-    if (planOf(place).isPrivate) for (const d of this.host.drops.values()) if (d.x >= ROOMS_X && slotAt(d.x, d.z) === slot) d.until = 0
+    if (planOf(place).isPrivate) for (const d of this.host.drops.values()) if (isAmongRooms(d.x, d.z) && slotAt(d.x, d.z) === slot) d.until = 0
     this.host.grid().free((c) => c >= SQUARES && slotAt(cornerOf(c)[0], cornerOf(c)[1]) === slot)
   }
   private wake({ id, haunt }: Place, plan: RoomPlan, slot: number) {

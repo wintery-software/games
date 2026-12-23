@@ -14,7 +14,7 @@ export const FIRST_AREA = 'city'
 export const PART_SIZE = 1024
 export const HEIGHT = 64
 /** Which parts there are, each by its corner (multiples of PART_STEP). They need not touch. A new one goes last: the squares are numbered by them, and kept by their numbers. */
-export const LAND_PARTS: readonly (readonly [x: number, z: number])[] = [[0, 0], [-1024, 0], [-1024, -1024], [-2048, -1024], [-3072, -1024]]
+export const LAND_PARTS: readonly (readonly [x: number, z: number])[] = [[0, 0], [-1024, 0], [-1024, -1024], [-2048, -1024], [-3072, -1024], [4608, -256]]
 export const PART_STEP = 256
 /** From where to where any of it lies. */
 export const LAND_FROM = [0, 1].map((i) => Math.min(...LAND_PARTS.map((p) => p[i])))
@@ -26,6 +26,8 @@ export const PART_SQUARES = PART_CHUNKS ** 2
 export const SQUARES = LAND_PARTS.length * PART_SQUARES
 /** From here on, past the land's east edge, lie the rooms behind its doors (rooms.ts); between them and it there is nothing. */
 export const ROOMS_X = PART_SIZE + 128
+/** So far east they may go: there is land again beyond. */
+const ROOMS_TO = 4480
 /** And so far they go from north to south, from 0. */
 export const ROOMS_D = PART_SIZE
 /** The cells in one square. */
@@ -53,10 +55,22 @@ export function partAt(x: number, z: number) {
   const [i, k] = [Math.floor((x - FIRST_X) / PART_STEP), Math.floor((z - FIRST_Z) / PART_STEP)]
   return i >= 0 && k >= 0 && i < STEPS_X && k < STEPS_Z ? PART_AT[i * STEPS_Z + k] : -1
 }
+/** Which parts one gets to from which, without leaving the land: those that touch have one number. */
+const REACHED = LAND_PARTS.map((_, i) => i)
+for (const _ of LAND_PARTS)
+  LAND_PARTS.forEach(([x, z], i) =>
+    LAND_PARTS.forEach(([u, v], j) => {
+      const [dx, dz] = [Math.abs(x - u), Math.abs(z - v)]
+      if (Math.max(dx, dz) <= PART_SIZE && Math.min(dx, dz) < PART_SIZE) REACHED[i] = Math.min(REACHED[i], REACHED[j])
+    }),
+  )
+/** Whether one land leads from one place to another: some of it lies apart from the rest. */
+export const isJoined = (a: { x: number; z: number }, b: { x: number; z: number }) => REACHED[partAt(a.x, a.z)] === REACHED[partAt(b.x, b.z)]
 /** Whether there is land at (x, z). */
 export const isLand = (x: number, z: number) => partAt(x, z) >= 0
 export const isInside = (x: number, y: number, z: number) => y >= 0 && y < HEIGHT && isLand(x, z)
-const isAmongRooms = (x: number, z: number) => x >= ROOMS_X && z >= 0 && z < ROOMS_D
+/** Whether (x, z) is where the rooms lie. */
+export const isAmongRooms = (x: number, z: number) => x >= ROOMS_X && x < ROOMS_TO && z >= 0 && z < ROOMS_D
 /** Whether something may be at (x, z): on the land, or among the rooms. */
 export const isSomewhere = (x: number, z: number) => isLand(x, z) || isAmongRooms(x, z)
 /** The square of a place that is somewhere. */

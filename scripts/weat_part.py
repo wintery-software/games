@@ -11,3 +11,17 @@ IS_FIRST = PART == (0, 0)
 PART_SIZE = 1024
 PAD = 0 if IS_FIRST else 64
 SIZE = PART_SIZE + 2 * PAD
+
+# The height above the sea (m) that is y = 0: downtown lies higher than the rest, and its land as near y = 0 as there.
+SEA_Y = {(4608, -256): 20}.get(PART, 4)
+# There are 64 cells up. Where towers stand higher, what is over so many (y) is drawn closer together, by so much.
+CLOSER = {(4608, -256): (30, 0.44)}.get(PART)
+# Between buildings as close as downtown's, what looks bare from the air is paved.
+IS_PAVED = PART == (4608, -256)
+
+def risen(y):
+    """How high something is on the land, of how high it is over y = 0."""
+    if not CLOSER: return y
+    import numpy as np
+    from_, by = CLOSER
+    return np.where(y > from_, from_ + (y - from_) * by, y)

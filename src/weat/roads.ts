@@ -8,7 +8,7 @@
 // where what lies on it leaves no room for a car. What lies there is looked at only as a stretch comes up.
 
 import { outOfCar, type CarInfo } from './cars'
-import { HEIGHT, isInside, type Grid } from './grid'
+import { HEIGHT, isInside, isJoined, type Grid } from './grid'
 import { LANDMARKS } from './landmarks'
 import ROADS from './roads.json'
 import { streetAt } from './street'
@@ -184,6 +184,7 @@ export class Roads {
 
   /** The way from a car to a place, a little at a time (each step short); null: there is none. `shunned`: where not to go again; `wrecks`: cars that stand about; `isAsMade`: whether nothing has changed there since the land was made, when all of its streets are clear, and are not looked at. */
   *route(grid: Grid, from: Point & { y: number; facing: number }, to: Point, { shunned = [], wrecks = [], isAsMade = () => false }: { shunned?: readonly Point[]; wrecks?: readonly CarInfo[]; isAsMade?: (x: number, z: number) => boolean } = {}): Generator<void, Route | null> {
+    if (!isJoined(from, to)) return null
     const [ux, uz] = [Math.sin(from.facing), Math.cos(from.facing)]
     const out = yield* this.offRoad(grid, [{ ...from, s: 0 }], wrecks, to)
     const outs = (out.entries.length ? out.entries : this.straightTo(from, STREET_R)).map((e) => {

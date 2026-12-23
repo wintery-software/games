@@ -22,7 +22,7 @@ import gzip, hashlib, io, json, math, os, pickle, struct, sys
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
-from weat_part import IS_FIRST, PAD, PART, PART_SIZE, SIZE
+from weat_part import IS_FIRST, PAD, PART, PART_SIZE, risen, SEA_Y, SIZE
 from weat_fine import ease, ramp
 
 CENTRE = (594362, 4134887)
@@ -31,8 +31,6 @@ COS, SIN = math.cos(math.radians(TURN_DEG)), math.sin(math.radians(TURN_DEG))
 HEIGHT, CHUNK = 64, 16
 # Where a part's own first cell lies from the first part's middle.
 FROM = tuple(PART_SIZE / 2 - p + PAD for p in PART)
-# The height above the sea (m) that is y = 8 here.
-SEA_Y = 12 - 8
 ROOT = os.path.join(os.path.dirname(__file__), '..')
 MARGIN = 48
 
@@ -125,7 +123,7 @@ def roofs(folder):
     X, Z, H, C = np.load(f'{folder}/lidar.npy')
     q = (X >= 0) & (X < SIZE) & (Z >= 0) & (Z < SIZE) & (C == 6)
     top = np.full((SIZE * AIR, SIZE * AIR), -np.inf, np.float32)
-    np.maximum.at(top, ((X[q] * AIR).astype(int), (Z[q] * AIR).astype(int)), H[q] - SEA_Y)
+    np.maximum.at(top, ((X[q] * AIR).astype(int), (Z[q] * AIR).astype(int)), risen(H[q] - SEA_Y))
     top[~np.isfinite(top)] = np.nan
     return top
 
@@ -238,7 +236,7 @@ def make(folder):
     # ── How high it is ──
     X, Z, H, C = np.load(f'{folder}/lidar.npy')
     q = (X >= 0) & (X < SIZE) & (Z >= 0) & (Z < SIZE)
-    X, Z, H, C = X[q], Z[q], H[q] - SEA_Y, C[q]
+    X, Z, H, C = X[q], Z[q], risen(H[q] - SEA_Y), C[q]
     I = X.astype(np.int64) * SIZE + Z.astype(np.int64)
     def mean_of(m):
         n = np.bincount(I[m], minlength=SIZE * SIZE)
@@ -593,6 +591,10 @@ def make(folder):
                     c = p.interpolate(d)
                     line((c.x - ux * 1.5, c.y - uz * 1.5), (c.x + ux * 1.5, c.y + uz * 1.5), 0.55, 'white')
                     d += 1.2
+    # (Those of the trams lie in the street.)
+    for t, g, _ in ways:
+        if t.get('railway') in ('light_rail', 'tram') and not t.get('bridge') and not t.get('tunnel'):
+            for d in (-0.72, 0.72): along(beside_of(g, d), 0.09, 'rail')
     for t, g in rails:
         tops = walk_tops[of_layer(t) if t.get('bridge') else 0]
         for d in (-0.72, 0.72): along(beside_of(g, d), 0.09, 'rail', tops=tops)
