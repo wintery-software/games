@@ -49,7 +49,7 @@ import { survivorsLand } from './shut'
 import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
 import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
-import { pace, rest } from './stats'
+import { effort, pace, rest } from './stats'
 import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { trunkNear } from './trunks'
@@ -796,7 +796,7 @@ export class Play {
       this.stamina = { ...this.stamina, left: isOff ? left : Math.min(most, (left + this.stamina.left) / 2), most, isTired }
       this.hears.stamina(this.stamina)
     } else if (m.t === 'got') {
-      this.gain(m.coins ? this.word(COINS, `+${m.coins}`) : this.gearWord(GOT, { kind: m.kind!, q: m.q, n: m.n! }), m.x, m.y + (m.coins ? 2.3 : 1.3), m.z)
+      this.gain(m.coins ? this.word(COINS, `+${m.coins}`) : this.gearWord(GOT, { kind: m.kind!, q: m.q, n: m.n! }), m.x, m.y + (m.coins ? 2.9 : 1.3), m.z)
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
       if (m.kind) this.me?.model?.userData.motion.pickUp()
     } else if (m.t === 'fuel') {
@@ -1513,19 +1513,19 @@ export class Play {
     const { h, mass, burst } = zombieOf(z.kind)
     const by = n.by === this.me?.id ? this.me : n.by ? this.players.get(n.by) : null
     // (As its blow is broken off: horde.ts.)
-    if (mass < 1.7 && !burst) z.model.userData.motion.stop(), (z.blowS = 0)
-    if (by) this.thrownBack(z.model, by, z, joltOf(n.damage) / Math.sqrt(mass))
+    const isWound = n.is === 'bleeding'
+    if ((mass < 1.7 || n.isStunned) && !burst && !isWound) z.model.userData.motion.stop(), (z.blowS = 0)
+    if (by && !isWound) this.thrownBack(z.model, by, z, joltOf(n.damage) / Math.sqrt(mass))
     z.health = n.health
     z.redS = RED_S * 0.6
     z.barS = BAR_S
     this.stage.effects.gore(z.x, z.y + h * 0.55, z.z, n.damage)
     // (The player's own blows are counted. A swing through several jolts the ground once.)
     if (n.by === this.me?.id) {
-      this.gain(this.word(BLOW, `${n.damage}`), z.x + (Math.random() - 0.5) * 0.4, z.y + h + 0.35, z.z)
-      if (this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500)
-      this.joltedFor = this.swungAt
+      this.gain(this.word(n.is === 'critical' ? CRITICAL : isWound ? WOUND : BLOW, `${n.damage}`), z.x + (Math.random() - 0.5) * 0.4, z.y + h + 0.35, z.z)
+      if (!isWound && this.joltedFor !== this.swungAt) this.stage.jolt(0.1 + n.damage / 500), (this.joltedFor = this.swungAt)
     }
-    this.landed(n.by, { x: z.x, y: z.y, z: z.z, damage: n.damage })
+    if (!isWound) this.landed(n.by, { x: z.x, y: z.y, z: z.z, damage: n.damage })
   }
   /** The sound of a blow that lands, by what whoever struck has in hand. */
   private landed(by: string | null, { x, y, z, damage }: { x: number; y: number; z: number; damage: number }) {
@@ -2223,10 +2223,10 @@ export class Play {
     if (!me || this.fallen || this.isFloored || this.lift) return
     const { pack, hand } = this.own
     // (At the wheel they have no hand free for a weapon.)
-    if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo'].includes(gearOf(pack[hand].kind).is))) return
+    if (this.wheel && (!pack[hand] || ['gun', 'weapon', 'ammo', 'material'].includes(gearOf(pack[hand].kind).is))) return
     const gear = pack[hand] && gearIn(pack[hand])
     if (gear?.is === 'gun') return this.shoot(now, point, gear)
-    if (gear && gear.is !== 'weapon' && gear.is !== 'ammo') return isFirst ? this.consume(hand) : undefined
+    if (gear && gear.is !== 'weapon' && gear.is !== 'ammo' && gear.is !== 'material') return isFirst ? this.consume(hand) : undefined
     const w = weaponAt(pack, hand)
     if (now - this.swungAt < w.everyS * 1000 * (this.stamina.isTired ? TIRED_TIMES : 1)) return
     this.swungAt = now
@@ -2237,7 +2237,7 @@ export class Play {
     this.facedUntil = now + Math.min(FACE_MAX_MS, Math.max(FACE_MS, w.everyS * 1000 + 80))
     this.sendMe()
     this.link.send({ t: 'swing', facing: +facing.toFixed(3) })
-    if (!this.being.isTireless) strain(this.stamina, swingCost(w)), this.hears.stamina(this.stamina)
+    if (!this.being.isTireless) strain(this.stamina, swingCost(w) * effort(this.own).value), this.hears.stamina(this.stamina)
     this.swept(me, me.model, this.inHand, facing)
   }
   private shoot(now: number, point: { x: number; y: number } | null, g: Gun) {
@@ -2968,7 +2968,7 @@ export class Play {
     if (this.resting?.how === 'sleep') return sleepOn(this.stamina, this.resting.s, dt), this.hears.stamina(this.stamina)
     if (this.resting) sitOn(this.stamina, dt)
     if (this.being.isTireless) return
-    spend(this.stamina, gait, dt, rest(this.own, this.restsHere).value)
+    spend(this.stamina, gait, dt, rest(this.own, this.restsHere).value, effort(this.own).value)
     if (this.stamina.left !== was) this.hears.stamina(this.stamina)
   }
 
@@ -3022,7 +3022,7 @@ const isBlink = (now: number) => Math.floor(now / BLINK_MS) % 2 === 1
 
 /** The land as it is played on; `hears`: how much of its file has come (0 to 1). */
 const landed = (hears: (share: number) => void) => fetch(LAND_URL).then((answer) => landFrom(counted(answer, hears))).then((land) => (RULES.isBuildable ? land : survivorsLand(land)))
-export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, worn: {}, fellAt: null, mark: null, flat: null }
+export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack: [], hand: 0, coins: 0, effects: {}, spans: {}, powers: {}, worn: {}, fellAt: null, mark: null, flat: null }
 
 /** How `id` fell, after their name; `me`: the player at this page. */
 export function causeText({ what, by, kind, effect, gear }: Cause, id: string, me?: string) {
@@ -3048,6 +3048,9 @@ const BUBBLE = `max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 tex
 /** What a blow of the player's takes off one of them; what they gain by it; what they pick up. */
 const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-white [paint-order:stroke_fill] [-webkit-text-stroke:3px_#0f172a]'
 const timesText = (n: number) => (n > 1 ? ` ×${n}` : '')
+/** And one that did twice the harm; and what a wound goes on doing. */
+const CRITICAL = 'text-[26px] font-bold leading-none tabular-nums text-amber-300 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#7c2d12]'
+const WOUND = 'text-[14px] font-bold leading-none tabular-nums text-red-300 [paint-order:stroke_fill] [-webkit-text-stroke:3px_#450a0a]'
 const COINS = 'text-[20px] font-bold leading-none tabular-nums text-amber-300 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#451a03]'
 const GOT = 'text-[15px] font-semibold leading-none text-white [paint-order:stroke_fill] [-webkit-text-stroke:4px_#0f172a]'
 const BAR = `h-1.5 w-11 overflow-hidden ${MARK} ${GROUND} p-px`

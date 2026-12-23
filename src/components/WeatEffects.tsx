@@ -6,7 +6,8 @@ import { cn } from 'cn'
 import { GlassButton, Tip } from '@/components/kit'
 import { clockText, Details, type FactRow, rateText } from '@/components/WeatDetails'
 import { effectIcon } from '@/weat/effectIcons'
-import { effectOf, EFFECT_KINDS, shareLeft, type EffectKind, type Effects, type Spans } from '@/weat/effectKinds'
+import { powerBounds } from '@/weat/affixes'
+import { effectOf, EFFECT_KINDS, powerOn, shareLeft, type EffectKind, type Effects, type Powers, type Spans } from '@/weat/effectKinds'
 import { GEAR_KINDS, gearOf } from '@/weat/gear'
 import { MARK } from '@/weat/style'
 
@@ -27,7 +28,7 @@ const sweep = (left: number) => {
 }
 
 /** Those the player is under, each counted down here from what the server last said. */
-export function EffectIcons({ effects, spans, tipSide = 'top', className }: { effects: Effects; spans: Spans; tipSide?: 'top' | 'bottom'; className?: string }) {
+export function EffectIcons({ own: { effects, spans, powers }, tipSide = 'top', className }: { own: { effects: Effects; spans: Spans; powers: Powers }; tipSide?: 'top' | 'bottom'; className?: string }) {
   const kinds = EFFECT_KINDS.filter((k) => k in effects)
   const isTurning = kinds.some((k) => effects[k] !== null)
   const [gone, setGone] = useState(0)
@@ -45,7 +46,7 @@ export function EffectIcons({ effects, spans, tipSide = 'top', className }: { ef
         const left = effects[k] === null ? null : Math.max(0, effects[k]! - gone)
         return (
           <li key={k} className="flex animate-in duration-200 fade-in-0 zoom-in-75">
-            <EffectIcon kind={k} left={left} span={spans[k]} side={tipSide} />
+            <EffectIcon kind={k} left={left} span={spans[k]} power={powers[k]} side={tipSide} />
           </li>
         )
       })}
@@ -53,11 +54,11 @@ export function EffectIcons({ effects, spans, tipSide = 'top', className }: { ef
   )
 }
 
-function EffectIcon({ kind, left, span, side }: { kind: EffectKind; left: number | null; span?: number; side: 'top' | 'bottom' }) {
+function EffectIcon({ kind, left, span, power, side }: { kind: EffectKind; left: number | null; span?: number; power?: number; side: 'top' | 'bottom' }) {
   const { name, isGood } = effectOf(kind)
   const share = shareLeft(left, span)
   return (
-    <Tip side={side} content={<Details name={name} facts={factsOf(kind, left)} />}>
+    <Tip side={side} content={<Details name={name} facts={factsOf(kind, left, power)} />}>
       {/* (The button is larger than its picture, for a finger.) */}
       <GlassButton size="lg" aria-label={name} className="w-11 bg-transparent !px-0 hover:bg-transparent aria-expanded:bg-transparent">
         <span className={cn('relative size-9 rounded-lg ring-[1.5px]', isGood ? 'ring-emerald-400' : 'ring-red-400')}>
@@ -81,8 +82,9 @@ export const healthFacts = (effects: Effects): FactRow[] => EFFECT_KINDS.flatMap
 const AID = '救护站'
 const signed = (v: number) => `${v > 0 ? '+' : '−'}${Math.abs(v)}`
 
-/** What it does, how long it has left (if someone is under it), and what ends it. */
-export function factsOf(kind: EffectKind, left?: number | null): FactRow[] {
+/** What it does (`power`: of so much; none: between which bounds), how long it has left (if someone is under it), and what ends it. */
+export function factsOf(kind: EffectKind, left?: number | null, power?: number): FactRow[] {
+  const does = powerOn(kind, power ?? powerBounds(kind) ?? 0)
   const { isGood, health, least, rest, isLame, isNumb, isProof } = effectOf(kind)
   const cures = GEAR_KINDS.filter((g) => {
     const gear = gearOf(g)
@@ -94,6 +96,7 @@ export function factsOf(kind: EffectKind, left?: number | null): FactRow[] {
     ...(isLame ? [['疾跑', '0%'] as const] : []),
     ...(isNumb ? [['疾跑', '100%'] as const] : []),
     ...(isProof ? [['伤害减免', '100%'] as const] : []),
+    ...(does ? [does] : []),
     ...(left === undefined ? [] : [['剩余时间', left === null ? '∞' : clockText(Math.ceil(left))] as const]),
     ...(isGood ? [] : [['治疗', [...cures, AID].join('、')] as const]),
   ]

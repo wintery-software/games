@@ -449,7 +449,7 @@ function Game() {
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
       <div ref={hotbar} className={cn('relative flex flex-col gap-1.5', isColumn && 'w-26')}>
-        {!isColumn && <EffectIcons effects={shown.own.effects} spans={shown.own.spans} className="-my-1.5 -ml-1" />}
+        {!isColumn && <EffectIcons own={shown.own} className="-my-1.5 -ml-1" />}
         <span ref={name} className={cn(LABEL, 'pointer-events-none absolute opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
           {handWord && <span style={{ color: QUALITY_COLORS[inHand?.q ?? 0] ?? undefined }}>{handWord}</span>}
           {handName}
@@ -621,7 +621,7 @@ function Game() {
       )}
       {/* (Held sideways, beside the small map; else over the meters.) */}
       {sideways && shown.isReady && !isAway && (
-        <EffectIcons effects={shown.own.effects} spans={shown.own.spans} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
+        <EffectIcons own={shown.own} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
       )}
       {/* In the corner at the lower left: beside the hotbar where there is room, else over it, and over the stick. Written with the screen's own keyboard, at the top, clear of it. */}
       {play && shown.isReady && (

@@ -2,21 +2,24 @@
 // page and the server go by the same. Shelf lives are the real ones (USDA FoodKeeper), in days, in a room and in a
 // fridge: the world's days are the earth's own.
 
+import { type Affix, withAffixes } from './affixes'
 import { CLOTHES, type Clothing } from './clothes'
 import { DISHES } from './dishes'
-import type { EffectKind } from './effectKinds'
+import type { EffectKind, Powers } from './effectKinds'
 import { food, GROCERIES } from './groceries'
 import { AMMO, GUNS, type Ammo, type Gun } from './guns'
 import { graded, QUALITIES, qualityWord, type Quality } from './quality'
 
-/** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. */
-export type Weapon = { is: 'weapon'; name: string; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean }
-/** `gives`: an effect, for so long (s). `cures`: those it ends. `takesS`: how long it takes to eat, drink or put on (s); without it, by its weight (`takesOf`). */
-type Remedy = { name: string; kg: number; health: number; stamina: number; takesS?: number; gives?: Partial<Record<EffectKind, number>>; cures?: readonly EffectKind[]; stack: number }
+/** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. By its affixes (affixes.ts): `critical`, how often it does twice the harm; `rending` and `stunning`, how often it leaves a zombie bleeding, or standing; `bounty`, so much more a kill with it brings in; `easy`, so much less it takes to swing (shares). */
+export type Weapon = { is: 'weapon'; name: string; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean; critical?: number; bounty?: number; rending?: number; stunning?: number; easy?: number }
+/** `gives`: an effect, for so long (s), and `powers`, how strong, of one that may be more or less so. `cures`: those it ends. `takesS`: how long it takes to eat, drink or put on (s); without it, by its weight (`takesOf`). */
+type Remedy = { name: string; kg: number; health: number; stamina: number; takesS?: number; gives?: Partial<Record<EffectKind, number>>; powers?: Powers; cures?: readonly EffectKind[]; stack: number }
 export type Food = Remedy & { is: 'food'; roomDays: number; fridgeDays: number }
 /** `isSwallowed`: taken by mouth, not put on. */
 export type Medicine = Remedy & { is: 'medicine'; isSwallowed?: boolean }
-export type Gear = Weapon | Gun | Ammo | Food | Medicine | Clothing
+/** What weapons are made better with: taken out of others at the workbench. */
+export type Material = { is: 'material'; name: string; kg: number; stack: number }
+export type Gear = Weapon | Gun | Ammo | Food | Medicine | Clothing | Material
 
 const weapon = (name: string, damage: number, reach: number, arcDeg: number, everyS: number, hits: number, kg: number, push: number, most: number, isSharp = false): Weapon => ({ is: 'weapon', name, damage, reach, arcDeg, everyS, hits, kg, push, most, isSharp })
 const medicine = (name: string, kg: number, health: number, more: Partial<Medicine> = {}): Medicine => ({ is: 'medicine', name, kg, health, stamina: 0, stack: 5, ...more })
@@ -60,6 +63,8 @@ export const GEAR = {
   ...CLOTHES,
   ...GUNS,
   ...AMMO,
+
+  parts: { is: 'material', name: '零件', kg: 0.02, stack: 100 },
 } satisfies Record<string, Gear>
 
 export type GearKind = keyof typeof GEAR
@@ -69,8 +74,14 @@ export const GEAR_KINDS = Object.keys(GEAR) as GearKind[]
 /** Weapons, guns and food are of one quality or another (quality.ts); water is water. */
 export const isGraded = (kind: GearKind) => ['weapon', 'gun', 'food'].includes(gearOf(kind).is) && kind !== 'water'
 const gradedAll = new Map<string, Gear>()
-/** Some of a thing as it is, by its quality: its name, and all it does. */
-export function gearIn({ kind, q = 0 }: Pick<Stack, 'kind' | 'q'>): Gear {
+const affixedAll = new WeakMap<readonly Affix[], Gear>()
+/** Some of a thing as it is, by its quality and its affixes: its name, and all it does. */
+export function gearIn({ kind, q, affixes }: Pick<Stack, 'kind' | 'q' | 'affixes'>): Gear {
+  if (!affixes?.length) return gradedIn(kind, q)
+  if (!affixedAll.has(affixes)) affixedAll.set(affixes, withAffixes(gradedIn(kind, q), affixes))
+  return affixedAll.get(affixes)!
+}
+function gradedIn(kind: GearKind, q: Quality = 0): Gear {
   if (!q || !QUALITIES.includes(q)) return gearOf(kind)
   const key = `${kind}/${q}`
   if (!gradedAll.has(key)) gradedAll.set(key, graded(gearOf(kind), q))
@@ -78,7 +89,7 @@ export function gearIn({ kind, q = 0 }: Pick<Stack, 'kind' | 'q'>): Gear {
 }
 /** Its name in two: its quality's word, which alone has the quality's colour ('' for the plainest), and all after it. */
 export function namePartsOf(stack: Pick<Stack, 'kind' | 'q'>): [word: string, rest: string] {
-  const gear = gearIn(stack)
+  const gear = gradedIn(stack.kind, stack.q)
   const word = gear === gearOf(stack.kind) || !isGraded(stack.kind) ? '' : qualityWord(gear.is, stack.q!)
   return [word, gear.name.slice(word.length)]
 }
@@ -105,8 +116,8 @@ export const stackOf = (kind: GearKind) => {
   return 'stack' in gear ? gear.stack : 1
 }
 
-/** Some of one thing: a weapon with how many hits it has left (none told: it is never worn), a gun with how many shots and how many rounds in it; food with when it goes bad (ms, as Date.now). `q`: its quality; none: the plainest. */
-export type Stack = { kind: GearKind; n: number; q?: Quality; left?: number; loaded?: number; until?: number }
+/** Some of one thing: a weapon with how many hits it has left (none told: it is never worn), a gun with how many shots and how many rounds in it; food with when it goes bad (ms, as Date.now). `q`: its quality; none: the plainest. `affixes`: what it has besides (affixes.ts), never changed in place. */
+export type Stack = { kind: GearKind; n: number; q?: Quality; affixes?: readonly Affix[]; left?: number; loaded?: number; until?: number }
 export type Pack = (Stack | null)[]
 /** The first nine are at hand, on the keys 1 to 9. */
 export const PACK_SLOTS = 27
@@ -115,8 +126,8 @@ export const HAND_SLOTS = 9
 export const NO_SLOT = -1
 export const DAY_MS = 86_400_000
 
-export const newStack = (kind: GearKind, now: number, n = 1, quality: Quality = 0): Stack => {
-  const what = { kind, ...(quality && isGraded(kind) && { q: quality }) }
+export const newStack = (kind: GearKind, now: number, n = 1, quality: Quality = 0, affixes: readonly Affix[] = []): Stack => {
+  const what = { kind, ...(quality && isGraded(kind) && { q: quality }), ...(affixes.length && { affixes }) }
   const gear = gearIn(what)
   if (gear.is === 'weapon' || gear.is === 'gun') return { ...what, n: 1, ...(gear.hits < Infinity && { left: gear.hits }), ...(gear.is === 'gun' && { loaded: 0 }) }
   return gear.is === 'food' ? { ...what, n, until: now + gear.roomDays * DAY_MS } : { ...what, n }
@@ -126,8 +137,10 @@ export const newPack = (now: number): Pack => [newStack('knife', now), ...Array<
 
 export const isSpoiled = (s: Stack, now: number) => s.until !== undefined && now > s.until
 
-/** Whether two go in one place: of one kind, and as good as each other. */
-const isAlike = (a: Pick<Stack, 'kind' | 'q'>, b: Pick<Stack, 'kind' | 'q'>) => a.kind === b.kind && (a.q ?? 0) === (b.q ?? 0)
+/** Whether two go in one place: of one kind, and as good as each other in all they do. */
+type Like = Pick<Stack, 'kind' | 'q' | 'affixes'>
+const isAlike = (a: Like, b: Like) => a.kind === b.kind && (a.q ?? 0) === (b.q ?? 0) && affixKey(a) === affixKey(b)
+export const affixKey = ({ affixes = [] }: Like) => affixes.map(({ id, by }) => `${id} ${by}`).join()
 /** How many of a kind, of that quality, there is room for. */
 export const roomFor = (pack: Pack, kind: GearKind, q: Quality = 0) => pack.reduce((n, s) => n + (!s ? stackOf(kind) : isAlike(s, { kind, q }) ? Math.max(0, stackOf(kind) - s.n) : 0), 0)
 
@@ -202,7 +215,7 @@ export function load(pack: Pack, at: number) {
 }
 
 /** What a swing takes of one's stamina. */
-export const swingCost = (w: Weapon) => 0.1 + w.kg * 0.3
+export const swingCost = (w: Weapon) => (0.1 + w.kg * 0.3) * (1 - (w.easy ?? 0))
 
 /** Tired out, one is so many times as slow to swing again. */
 export const TIRED_TIMES = 1.35
