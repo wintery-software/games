@@ -5,6 +5,8 @@ import { useSyncExternalStore } from 'react'
 
 import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 
+import { leavingPage } from '@/shared/keepPage'
+
 /** `username`: unique on the site, never changed; `name`: shown at the tables. `totalChips`: its own and those at its tables' seats. `claims`: how many times the account has been given chips again (领取; CLAIMS at most). */
 export type User = { id: string; username: string; name: string; chips: number; totalChips: number; claims: number }
 type State = { user: User | null; google: boolean; dev?: boolean; asking?: Asking | null; isSkipped?: boolean }
@@ -156,6 +158,7 @@ export async function signInAsDev(username: string): Promise<Failure | 'ok'> {
 
 /** To Google and back, signed in (or, signed in already, with Google added to the account): to `back`, or this page. */
 export function signInWithGoogle(back = location.pathname + location.search) {
+  leavingPage()
   location.assign(`/api/auth/google?back=${encodeURIComponent(back)}&origin=${encodeURIComponent(location.origin)}`)
 }
 
