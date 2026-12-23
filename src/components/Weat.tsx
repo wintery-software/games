@@ -16,7 +16,6 @@ import {
   GlassDialogDescription,
   GlassDialogFooter,
   GlassDialogTitle,
-  GlassMenuItem,
   GlassSelect,
   GlassTextarea,
   Tip,
@@ -28,14 +27,14 @@ import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { settingsNow, useSettings } from '@/components/useSettings'
-import { AdvancedSettings, Readings } from '@/components/WeatAdvanced'
-import { LessonsDialog } from '@/components/WeatLessons'
+import { Lessons } from '@/components/WeatLessons'
 import { Minimap, WholeMap } from '@/components/WeatMap'
 import WeatDev from '@/components/WeatDev'
 import { Details } from '@/components/WeatDetails'
 import { EffectIcons } from '@/components/WeatEffects'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
+import { Readings, weatSettings } from '@/components/WeatSettings'
 import { WeatherNow } from '@/components/WeatWeather'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
@@ -129,9 +128,8 @@ function Game() {
   const [lastShape, setLastShape] = useState<Shape>('block')
   const shape = hand.what === 'block' && isMaterial(hand.kind) ? hand.shape : lastShape
   const [isBagOpen, setIsBagOpen] = useState(false)
-  const [isHelpOpen, setIsHelpOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
-  const [isAdvancedOpen, setIsAdvancedOpen] = useState(false)
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [code, setCode] = useState<Opened | null>(null)
   const [fallen, setFallen] = useState<Fallen | null>(null)
   /** From the blow a player falls by until they are up again. */
@@ -143,7 +141,7 @@ function Game() {
   const { near } = shown
   const panel = near?.does ? PANELS[near.does] : undefined
   const isUsing = !!near && using === near.id && panel?.is === 'dialog'
-  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isMapOpen || isAdvancedOpen || !!code
+  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isMapOpen || isSettingsOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -196,7 +194,7 @@ function Game() {
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
-          if (is) setIsBagOpen(false), setIsHelpOpen(false), setIsMapOpen(false), setIsAdvancedOpen(false), setCode(null), setUsing(null)
+          if (is) setIsBagOpen(false), setIsMapOpen(false), setCode(null), setUsing(null)
         },
       },
       areaOf(),
@@ -427,17 +425,8 @@ function Game() {
       }}
       footAlign={isNarrow ? 'under' : 'end'}
       isFootHidden={isFalling}
-      isMenuBrief
-      menu={
-        <>
-          <GlassMenuItem value="help" onSelect={() => setIsHelpOpen(true)}>
-            操作方式
-          </GlassMenuItem>
-          <GlassMenuItem value="advanced" onSelect={() => setIsAdvancedOpen(true)}>
-            高级设置
-          </GlassMenuItem>
-        </>
-      }
+      settings={play ? weatSettings({ pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
+      onCover={setIsSettingsOpen}
     >
       <div
         ref={box}
@@ -543,14 +532,6 @@ function Game() {
         }}
         onClose={() => setShown((was) => ({ ...was, claims: null }))}
       />
-
-      <GlassDialog open={isHelpOpen} onOpenChange={setIsHelpOpen}>
-        {play && <LessonsDialog play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} />}
-      </GlassDialog>
-
-      <GlassDialog open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen}>
-        <AdvancedSettings pad={pad.setting} />
-      </GlassDialog>
 
       {/* (Only the button ends it: nothing pressed in the fight closes it by chance.) */}
       <GlassDialog open={!!fallen && !isRising} onOpenChange={() => {}}>

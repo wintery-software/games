@@ -12,7 +12,7 @@ const MAP_SOURCES = [
  * (https://osmfoundation.org/wiki/Licence/Attribution_Guidelines, computer games); the whole map (WeatMap.tsx) has it on it too.
  */
 export const MapSources = () => (
-  <ul className="mt-2 flex flex-col gap-2 text-[15px]">
+  <ul className="flex flex-col gap-3 text-[15px]">
     {MAP_SOURCES.map(({ text, url }) => (
       <li key={url}>
         <a href={url} target="_blank" rel="noreferrer" className="underline underline-offset-2">

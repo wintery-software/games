@@ -1,26 +1,11 @@
-import { type ReactNode, useId } from 'react'
+import type { ReactNode } from 'react'
 
 import { signOut, useAccount } from '@/components/account'
 import { GlassButton, Switch } from '@/components/kit'
 import { useSettings } from '@/components/useSettings'
 
-// What a game's settings are laid out in, in a dialog: groups of rows, each its name and its control; and the groups
-// every game shares, the sound and the account.
-
-/** Rows that belong together, under their `name`. */
-export function SettingsGroup({ name, children }: { name?: string; children: ReactNode }) {
-  const id = useId()
-  return (
-    <div role="group" aria-labelledby={name && id}>
-      {name && (
-        <h3 id={id} className="text-muted-foreground text-[13px] font-medium">
-          {name}
-        </h3>
-      )}
-      {children}
-    </div>
-  )
-}
+// The rows a game's settings are made of (SettingsPanel.tsx), each its name and its control; and the settings every game
+// shares, the sound and the account.
 
 /** One row: its name at the leading edge, its control at the trailing one. */
 export function SettingsRow({ name, children }: { name: ReactNode; children?: ReactNode }) {
@@ -45,10 +30,10 @@ export function SettingsSwitch({ name, isOn, onChange }: { name: string; isOn: b
 export function SoundSettings({ hasMusic }: { hasMusic: boolean }) {
   const [settings, change] = useSettings()
   return (
-    <>
+    <div>
       {hasMusic && <SettingsSwitch name="音乐" isOn={settings.music} onChange={(music) => change({ music })} />}
       <SettingsSwitch name="音效" isOn={settings.effects} onChange={(effects) => change({ effects })} />
-    </>
+    </div>
   )
 }
 

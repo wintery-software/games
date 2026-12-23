@@ -4,8 +4,7 @@ import { HugeiconsIcon, type IconSvgElement } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
-import { DialogHead } from '@/components/DialogHead'
-import { GlassButton, GlassButtonGroup, GlassDialogContent, GlassDialogDescription } from '@/components/kit'
+import { GlassButton, GlassButtonGroup } from '@/components/kit'
 import { PAD_BUTTONS } from '@/components/Pad'
 import { useMap } from '@/components/useWeatMap'
 import { CHOSEN, PackBar, type PictureOf, Slot } from '@/components/WeatPack'
@@ -29,28 +28,24 @@ const SMALL_MAP_SCALE = 1.1
 const OPEN_MAP_SCALE = 0.7
 const IN_FRIDGE: GearKind[] = ['apple', 'water', 'sandwich', 'soda']
 
-export function LessonsDialog({ play, isTouch, pictureOf }: { play: Play; isTouch: boolean; pictureOf: PictureOf }) {
+/** As large as there is room for it. */
+export function Lessons({ play, isTouch, pictureOf }: { play: Play; isTouch: boolean; pictureOf: PictureOf }) {
   const [lesson, setLesson] = useState(LESSONS[0])
   return (
-    <GlassDialogContent className="w-[min(92vw,480px)] sm:max-w-none landscape-phone:w-[min(92vw,720px)]">
-      <DialogHead title="操作方式" />
-      <div className="flex flex-col gap-4 landscape-phone:grid landscape-phone:h-[min(72dvh,320px)] landscape-phone:grid-cols-[1.15fr_1fr]">
-        <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-slate-900 landscape-phone:aspect-auto landscape-phone:h-full">
-          {play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}
-        </div>
-        <div className="flex min-h-0 flex-col gap-4 landscape-phone:gap-3">
-          {/* (As tall for a short one as for a long one: nothing under it moves.) */}
-          <GlassDialogDescription className="min-h-18 text-[15px] leading-6 text-foreground landscape-phone:min-h-0">{isTouch ? lesson.touch : lesson.keys}</GlassDialogDescription>
-          <div role="group" aria-label="操作" className="grid grid-cols-3 gap-2 landscape-phone:mt-auto">
-            {LESSONS.map((l) => (
-              <GlassButton key={l.key} aria-pressed={l === lesson} className={cn(l === lesson && CHOSEN)} onClick={() => setLesson(l)}>
-                {l.title}
-              </GlassButton>
-            ))}
-          </div>
+    <div className="flex flex-1 flex-col gap-4 landscape-phone:grid landscape-phone:grid-cols-[1.2fr_1fr]">
+      <div className="relative min-h-56 w-full flex-1 overflow-hidden rounded-2xl bg-slate-900 landscape-phone:min-h-0">{play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}</div>
+      <div className="flex flex-col gap-4 landscape-phone:gap-2">
+        {/* (As tall for a short one as for a long one: nothing under it moves.) */}
+        <p className="min-h-12 text-[15px] leading-6 max-sm:min-h-18 landscape-phone:min-h-0 landscape-phone:text-[14px] landscape-phone:leading-5">{isTouch ? lesson.touch : lesson.keys}</p>
+        <div role="group" aria-label="操作" className="grid grid-cols-3 gap-2 landscape-phone:mt-auto">
+          {LESSONS.map((l) => (
+            <GlassButton key={l.key} aria-pressed={l === lesson} className={cn('min-w-0 !px-2', l === lesson && CHOSEN)} onClick={() => setLesson(l)}>
+              {l.title}
+            </GlassButton>
+          ))}
         </div>
       </div>
-    </GlassDialogContent>
+    </div>
   )
 }
 
