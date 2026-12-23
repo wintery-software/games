@@ -258,5 +258,5 @@ export const LESSONS: Lesson[] = [
   { key: 'indoors', title: '室内', keys: '靠近门或室内物品后按 F，或用鼠标右键点按。', touch: '点按门或室内物品。', caps: [['F']], has: [], script: indoors },
   { key: 'camera', title: '镜头', keys: '滚动鼠标滚轮缩放。按住 Q 或 E，或按住鼠标右键拖动，可旋转镜头。按住鼠标中键拖动，可移动镜头。', touch: '双指张开或捏合可缩放，转动可旋转镜头，同向拖动可移动镜头。', caps: [['滚轮', 'Q', 'E', '右键', '中键']], has: [], script: camera },
   { key: 'map', title: '地图', keys: '按 M 打开地图。点按指南针，镜头转回正北。', touch: '点按小地图打开地图。点按指南针，镜头转回正北。', caps: [['M', '左键']], has: ['map'], script: map },
-  { key: 'chat', title: '聊天', keys: '按回车键打开聊天，按 Tab 键切换频道，再按回车键发送。按 T 打开队伍。', touch: '点按聊天按钮打开聊天，选取频道，输入后发送。点按“组队”打开队伍。', caps: [['回车', 'Tab']], has: ['chat'], script: chat },
+  { key: 'chat', title: '聊天', keys: '按回车键打开聊天，再按一次发送。按 Tab 键切换频道：队伍、附近（500 米内）、本地（全城）。按 T 打开队伍。', touch: '点按聊天按钮打开聊天。频道分为队伍、附近（500 米内）和本地（全城）。点按“组队”打开队伍。', caps: [['回车', 'Tab']], has: ['chat'], script: chat },
 ]
