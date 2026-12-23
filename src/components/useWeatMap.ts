@@ -1,7 +1,7 @@
 import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'react'
 import { Location01Icon, SkullIcon } from '@hugeicons/core-free-icons'
 
-import { partsOf, pathOf } from '@/components/mapIcons'
+import { colorOf, partsOf, pathOf } from '@/components/mapIcons'
 import { SIZE } from '@/weat/grid'
 import { type Landmark, landmarksOf } from '@/weat/landmarks'
 import { fromMap, headingOnMap, NORTH_UP, northOnMap, toMap } from '@/weat/map'
@@ -125,22 +125,22 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
 
   /** A place's icon on its plate. */
   const badge = (kind: Landmark['kind'], px: number, py: number, size: number) => {
-    const [half, isOwn] = [size / 2, kind === 'home']
+    const [half, isHome] = [size / 2, kind === 'home']
     g.save()
     g.translate(px, py)
     g.beginPath()
     g.roundRect(-half, -half, size, size, size / 3)
-    g.fillStyle = isOwn ? OWN : GROUND
+    g.fillStyle = isHome ? OWN : (colorOf(kind) ?? GROUND)
     g.fill()
     g.lineWidth = 1
-    g.strokeStyle = isOwn ? GROUND : 'rgb(255 255 255 / 0.3)'
+    g.strokeStyle = isHome ? GROUND : 'rgb(255 255 255 / 0.5)'
     g.stroke()
     const icon = (size * 0.68) / 24
     g.scale(icon, icon)
     g.translate(-12, -12)
     g.lineJoin = g.lineCap = 'round'
     g.lineWidth = 2
-    g.strokeStyle = isOwn ? GROUND : INK
+    g.strokeStyle = isHome ? GROUND : INK
     g.stroke(pathOf(kind))
     g.restore()
   }
@@ -170,11 +170,11 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
   } else {
     // Those near by, the first in rank where two would lie over each other; the player's home always, if only the way it lies.
     const there: [number, number][] = []
-    for (const { kind, x, z } of landmarks) {
+    for (const { id, kind, x, z } of landmarks) {
       const [px, py] = at(x, z)
       const rim = w / 2 - SMALL_BADGE_PX / 2 - 2
       const over = Math.max(1, Math.hypot(px, py) / rim)
-      if ((over > 1 && kind !== 'home') || there.some(([a, b]) => Math.hypot(px - a, py - b) < SMALL_BADGE_PX + 2)) continue
+      if ((over > 1 && id !== play.flat) || there.some(([a, b]) => Math.hypot(px - a, py - b) < SMALL_BADGE_PX + 2)) continue
       there.push([px / over, py / over])
       badge(kind, px / over, py / over, SMALL_BADGE_PX)
     }

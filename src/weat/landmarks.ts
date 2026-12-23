@@ -54,8 +54,10 @@ export const LANDMARKS: readonly Landmark[] = [
   landmark('underpass-west', 'underpass', 2, 456.5, 852.5),
 ].sort((a, b) => a.rank - b.rank)
 
-/** As one player has them: the building they live in is their home, and comes before all. */
+const FREE_HOMES: readonly Landmark[] = LANDMARKS.map((l): Landmark => (l.kind === 'flats' ? { ...l, kind: 'home', rank: 0 } : l)).sort((a, b) => a.rank - b.rank)
+/** As one player has them: the building they live in is their home, and comes before all; who has none yet sees a home wherever they may have one. */
 export const landmarksOf = (flat: string | null): readonly Landmark[] => {
+  if (!flat) return FREE_HOMES
   const home = LANDMARKS.find((l) => l.id === flat)
   return home ? [{ ...home, kind: 'home', rank: 0 }, ...LANDMARKS.filter((l) => l !== home)] : LANDMARKS
 }
