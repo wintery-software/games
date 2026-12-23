@@ -12,10 +12,9 @@ import type { WearPlace } from '@/weat/clothes'
 import { type GearKind, gearOf, newStack, type Pack, type Stack } from '@/weat/gear'
 import type { CookShows, SleepShows, StoreShows } from '@/weat/home'
 import { RECIPES } from '@/weat/recipes'
+import { NAME, NOTE, PANEL } from '@/weat/style'
 
 // The panels of the things at home (weat/home.ts): where things are kept, the stove and the bed.
-
-const PANEL = 'max-h-[82dvh] w-[min(94vw,680px)] overflow-y-auto max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3'
 
 /** The places in a row. */
 const ROW = 9
@@ -62,7 +61,7 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
   const packPlaces = [...its, ...places(own.pack, (s) => !s).slice(0, ROW - (its.length % ROW))]
   const grid = (title: string, name: 'store' | 'pack', pack: Pack, shown: number[]) => (
     <section className="flex min-w-0 flex-col gap-1.5">
-      {name === 'pack' && <h3 className="text-muted-foreground text-[13px] leading-4">{title}</h3>}
+      {name === 'pack' && <h3 className={NOTE}>{title}</h3>}
       <GlassButtonGroup size="lg" aria-label={title} className="grid h-auto min-h-12 w-full shrink-0 grid-cols-9 gap-0 overflow-hidden">
         {shown.map((i) => {
           const s = pack[i]
@@ -87,7 +86,7 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
         {at && stack && gear && (
           <>
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-[17px] leading-6 font-semibold">{gear.name}</span>
+              <span className={NAME}>{gear.name}</span>
               <div className="flex gap-2">
                 {at.in === 'worn' && <GlassButton size="md" onClick={() => play.undress(at.place)}>脱下</GlassButton>}
                 {at.in === 'pack' && gear.is === 'clothing' && <GlassButton size="md" onClick={() => play.wear(at.i)}>穿上</GlassButton>}
@@ -136,7 +135,7 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
         {recipe && (
           <div className="flex min-w-0 flex-col gap-3">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[17px] leading-6 font-semibold">{gearOf(recipe.makes).name}</span>
+              <span className={NAME}>{gearOf(recipe.makes).name}</span>
               <Do isOff={!isReady(recipe)} onDo={() => ask({ make: recipe.id })}>烹饪</Do>
             </div>
             <ul aria-label="食材" className="flex flex-wrap gap-x-4 gap-y-1.5">

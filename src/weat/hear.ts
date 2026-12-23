@@ -18,13 +18,13 @@ export const NIGHT_BIRDS = ['horned-owl', 'screech-owl'] as const
 export type Bird = (typeof DAY_BIRDS)[number] | (typeof NIGHT_BIRDS)[number]
 export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | 'reload' | 'car' | `horn-${Make}` | `horn-${Make}-long` | 'ram' | `gun-${GunKind}` | `bird-${Bird}`
 /** What goes on all the time, each from 0 (not heard) to 1. */
-export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number }
-export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0 }
+export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number; shower: number }
+export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0, shower: 0 }
 
 type Place = { x: number; y: number; z: number }
 type Walking = Place & { stride: number }
 type MachineNear = Place & { far: number; goingS: number; pieces: readonly Piece[] }
-type Air = { day: number; rain: number; snow: number; storm: number; white: number; windV: number }
+type Air = { day: number; rain: number; snow: number; storm: number; white: number; windV: number; /** A shower's water, 0 to 1. */ shower?: number }
 
 /** Of the ground, so much is white before a foot falls on snow. */
 const SNOW_WHITE = 0.5
@@ -161,6 +161,7 @@ export class Ears {
       water: waterNear(grid, me),
       wheels: near('wheel'),
       propeller: near('propeller'),
+      shower: air.shower ?? 0,
     })
   }
 

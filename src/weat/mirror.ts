@@ -27,12 +27,15 @@ const GLASS_T = 0.004
 const ASIDE = 0.12
 /** How soon it is there, and gone (1/s). */
 const COME_K = 14
+/** How soon steam mists it over, and how slowly it is clear again (1/s). */
+const MIST_K = 0.7
+const CLEAR_K = 0.12
 
 /** The picture's own ink lines (stage.ts), in what is seen in the glass. */
 const GLASS = /* glsl */ `
 uniform sampler2D seen, seenZ;
 uniform ivec2 corner;
-uniform float far, opacity;
+uniform float far, opacity, mist;
 ivec2 at;
 float d(ivec2 o) { return texelFetch(seenZ, clamp(at + o, ivec2(0), textureSize(seenZ, 0) - 1), 0).r * far; }
 void main() {
@@ -40,7 +43,11 @@ void main() {
   vec3 c = texelFetch(seen, at, 0).rgb;
   float here = d(ivec2(0)), l = d(ivec2(-1, 0)), r = d(ivec2(1, 0)), over = d(ivec2(0, 1)), under = d(ivec2(0, -1));
   if (max(max(l, r), over) - here > .8 && max(l + r, over + under) - 2. * here > 1.1) c *= .55;
-  gl_FragColor = vec4(c * vec3(.84, .91, .93) + vec3(.012, .017, .019), opacity);
+  c = c * vec3(.84, .91, .93) + vec3(.012, .017, .019);
+  // Misted over, thinner here and there.
+  vec2 p = vec2(at) * .11;
+  float thin = .5 + .25 * sin(p.x * 1.7 + 2. * sin(p.y * 1.3)) + .25 * sin(p.y * 2.3 + 1.5 * sin(p.x * .9 + 2.));
+  gl_FragColor = vec4(mix(c, vec3(.5, .57, .58), mist * mix(.9, .62, thin)), opacity);
 }`
 
 /** The picture as the stage draws it: where its camera is and which ways it looks, how far it reaches to each side (units), and small pixels to a unit. */
@@ -56,6 +63,7 @@ export class Mirror {
   private normal = new T.Vector3()
   private corners: T.Vector3[]
   private there = 0
+  private mist = 0
 
   /** (`frame`: a material of its own, that can be seen through.) */
   constructor(
@@ -71,7 +79,7 @@ export class Mirror {
     for (const i of [-1, 1]) b.box(0.05, 0.05, Math.sin(plan.lean) * h, FRAME_BACK, i * w * 0.36, 0.02, (-Math.sin(plan.lean) * h) / 2 - 0.02, 0, 0)
     const back = new T.Mesh(b.geometry(), frame)
     back.receiveShadow = true
-    this.glass = new T.Mesh(new T.PlaneGeometry(w, h).translate(0, h / 2, 0), new T.ShaderMaterial({ uniforms: { seen: { value: this.target.texture }, seenZ: { value: this.target.depthTexture }, corner: { value: new T.Vector2() }, far: { value: REACH }, opacity: { value: 0 } }, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: GLASS, transparent: true }))
+    this.glass = new T.Mesh(new T.PlaneGeometry(w, h).translate(0, h / 2, 0), new T.ShaderMaterial({ uniforms: { seen: { value: this.target.texture }, seenZ: { value: this.target.depthTexture }, corner: { value: new T.Vector2() }, far: { value: REACH }, opacity: { value: 0 }, mist: { value: 0 } }, vertexShader: 'void main(){gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: GLASS, transparent: true }))
     this.group.add(back, this.glass)
     this.group.position.set(plan.x, plan.y, plan.z)
     this.group.rotation.set(-plan.lean, FACES[plan.faces], 0, 'YXZ')
@@ -82,8 +90,10 @@ export class Mirror {
     this.camera.matrixAutoUpdate = this.camera.matrixWorldAutoUpdate = false
   }
 
-  /** On by `dt` s, for a player who is there: whether it is in the picture, and to be drawn (`draw`). */
-  turn(dt: number, view: View, player: { x: number; z: number } | null) {
+  /** On by `dt` s, for a player who is there, with so much steam (0 to 1) about: whether it is in the picture, and to be drawn (`draw`). */
+  turn(dt: number, view: View, player: { x: number; z: number } | null, steam = 0) {
+    this.mist += (steam > this.mist ? (steam - this.mist) * MIST_K : -this.mist * CLEAR_K) * dt
+    this.glass.material.uniforms.mist.value = this.mist
     const { by } = this.plan
     const isBy = !!player && player.x > by.x && player.x < by.x + by.w && player.z > by.z && player.z < by.z + by.d
     const facing = this.normal.dot(view.toCamera)
