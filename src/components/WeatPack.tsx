@@ -170,7 +170,7 @@ export function PackDialog({ own, play, isNumbered, pictureOf }: { own: Own; pla
 /** What a thing is good for, in numbers. */
 export function Facts({ stack }: { stack: Stack }) {
   return (
-    <dl className="grid grid-cols-3 gap-x-4 gap-y-2 text-[15px] sm:grid-cols-4 landscape-phone:grid-cols-6">
+    <dl className="grid grid-cols-3 gap-x-4 gap-y-2 text-[15px] sm:grid-cols-4 landscape-phone:grid-cols-7">
       {factsOf(stack, gearOf(stack.kind)).map(([name, value]) => (
         <div key={name} className="min-w-0">
           <dt className="text-muted-foreground text-[12px] leading-4">{name}</dt>
@@ -199,7 +199,7 @@ function factsOf(stack: Stack, gear: Gear): [string, string][] {
       ['耐久度', `${stack.left ?? gear.hits} / ${gear.hits}`],
       weight,
       ['击退', `${gear.push} m`],
-      ['命中上限', `${gear.most}`],
+      ['同时命中', `${gear.most} 个`],
     ]
   if (gear.is === 'clothing') return [...clothingFacts(gear), weight]
   const gives = Object.entries(gear.gives ?? {}) as [EffectKind, number][]

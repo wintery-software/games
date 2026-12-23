@@ -2,7 +2,6 @@
 // only from someone at that thing. Each kind of room has its acts in a file of its own.
 
 import type { Player } from './game'
-import type { FromWorld } from './net'
 import type { Fixture, Place } from './rooms'
 import { shopAct } from './shopActs'
 
@@ -18,9 +17,9 @@ export type ActHost = {
   packNew: () => void
   ownNew: () => void
   tellStamina: () => void
-  /** To this player alone: a refusal in words; or a message. */
+  /** To this player alone: a refusal in words; or what the thing has to show, for its panel (components/WeatRoom.tsx). */
   no: (text: string) => void
-  say: (msg: FromWorld) => void
+  show: (what: unknown) => void
   /** What is kept of this room, for everyone (a shelf half taken): an object, told that it is changed by `stateNew`. */
   state: Record<string, unknown>
   stateNew: () => void

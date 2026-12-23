@@ -20,7 +20,7 @@ function at(shop = COSTCO, now = NOW, state: Record<string, unknown> = {}) {
   const no: string[] = []
   const shown: ShopShows[] = []
   let kept = 0
-  const host = { now, place: SHOP_PLACES.find((q) => q.id === shop.id)!, state, no: (t: string) => no.push(t), say: (m: { what: ShopShows }) => shown.push(structuredClone(m.what)), stateNew: () => kept++, packNew: () => {}, ownNew: () => {} } as unknown as ActHost
+  const host = { now, place: SHOP_PLACES.find((q) => q.id === shop.id)!, state, no: (t: string) => no.push(t), show: (what: ShopShows) => shown.push(structuredClone(what)), stateNew: () => kept++, packNew: () => {}, ownNew: () => {} } as unknown as ActHost
   return { p, no, shown, state, buy: (kind: unknown, n: unknown) => shopAct(p, { kind, n }, host), look: () => shopAct(p, {}, host), kept: () => kept }
 }
 /** Something there is enough of, that stacks. */

@@ -78,7 +78,7 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; worn: Worn }
+export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; worn: Worn; /** The building they have their home in; null: none yet. */ flat: string | null }
 
 /** The room a player is in, and where on the land its door is; null: they are on the land. */
 export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
@@ -99,7 +99,7 @@ export type FromWorld =
   /** The player is in a room now, or, null, out on the land again; and where. */
   | ({ t: 'room'; x: number; y: number; z: number; facing: number } & Inside)
   /** What the thing they use in a room has to show (`act`), for its panel. */
-  | { t: 'shows'; does: string; what: unknown }
+  | { t: 'shows'; fixture: string; what: unknown }
   /** A code stone's code, opened; and again after it is run (`isRun`), with what went wrong. */
   | { t: 'code'; id: string; code: string; owner: string; isOn: boolean; error: string | null; log: string[]; isRun: boolean }
   | { t: 'no'; text: string }
@@ -139,6 +139,8 @@ export type ToWorld =
   | { t: 'undress'; place: WearPlace }
   /** In at the door they are at, or out of the room by its own. */
   | { t: 'enter' }
+  /** To live in the flats whose door they are at, and in. */
+  | { t: 'claim' }
   | { t: 'leave' }
   /** Something done with the thing in the room they are at (roomActs.ts). */
   | { t: 'act'; fixture: string; ask?: Record<string, unknown> }

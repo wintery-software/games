@@ -9,7 +9,7 @@ export const shopAct: Act = (p, { kind, n }, host) => {
   const shop = shopOf(host.place.id)
   if (!shop) return
   const sold = soldNow(host.state.sold as Sold | undefined, host.now)
-  const show = (bought?: ShopShows['bought']) => host.say({ t: 'shows', does: 'shop', what: { shop: shop.id, sold, bought } satisfies ShopShows })
+  const show = (bought?: ShopShows['bought']) => host.show({ shop: shop.id, sold, bought } satisfies ShopShows)
   if (kind === undefined) return show()
   if (!isGear(kind) || !Number.isInteger(n) || (n as number) < 1 || (n as number) > BUY_MAX) return
   const many = n as number
