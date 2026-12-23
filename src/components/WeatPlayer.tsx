@@ -1,7 +1,8 @@
 import { type ReactNode, type RefObject, useEffect, useState } from 'react'
 import { cn } from 'cn'
 
-import { GlassButton, GlassDialogClose, GlassDialogContent, GlassDialogTitle, Tip } from '@/components/kit'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassButton, GlassDialogContent, Tip } from '@/components/kit'
 import { Details, type FactRow } from '@/components/WeatDetails'
 import { EffectIcons } from '@/components/WeatEffects'
 import { loadText, percentText, Picture, type PictureOf, rateText, WornSlots } from '@/components/WeatPack'
@@ -46,13 +47,11 @@ export function PlayerDialog({ own, play, stamina, pictureOf, onPack }: { own: O
   })
   return (
     <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,680px)] max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
-      <div className="flex items-center gap-3">
-        <GlassDialogTitle className="mr-auto">人物</GlassDialogTitle>
+      <DialogHead title="人物">
         <GlassButton size="md" onClick={onPack}>
           背包
         </GlassButton>
-        <GlassDialogClose>关闭</GlassDialogClose>
-      </div>
+      </DialogHead>
       <div className="grid gap-x-8 gap-y-4 sm:grid-cols-[12rem_1fr] landscape-phone:grid-cols-[12rem_1fr]">
         <div className="flex flex-col items-center gap-3">
           <WornSlots play={play} worn={own.worn} on={null} pictureOf={pictureOf} />

@@ -1,0 +1,88 @@
+// What stands about on the land and is drawn as it lies, at whatever slant (fine.ts, its boxes: benches, posts, rails, the
+// planks of the tower in the park): in the way as it is drawn, and stood on. The land's cells know nothing of it.
+
+import { CHUNK, CHUNKS, chunkOf, cornerOf } from './grid'
+import type { Land } from './land'
+
+/** From its foot `y` to its `top`, about its middle: `w` and `d`, half of it along its turn (cos, sin) and across; gone with the cell `under` it. */
+export type Solid = { x: number; z: number; y: number; top: number; cos: number; sin: number; w: number; d: number; under: readonly [x: number, y: number, z: number] }
+export type Solids = { /** All that reaches over the cell of (x, z). */ at: (x: number, z: number) => readonly Solid[] }
+
+/** What is smaller than this every way (m) is in no one's way: letters, pebbles. */
+const LEAST = 0.35
+/** The tower's planks stand closer than anyone is wide: what is within them is full too, or who got in never got out. */
+const TOWER = { x: 487, z: 534.6, side: 3, h: 5, under: [487, 13, 534] } as const
+
+const solidOf = (x: number, z: number, y: number, w: number, d: number, h: number, turn: number, under: Solid['under']): Solid => ({ x, z, y, top: y + h, cos: Math.cos(turn), sin: Math.sin(turn), w: w / 2, d: d / 2, under })
+const TOWER_FULL = [0, Math.PI / 4].map((turn) => solidOf(TOWER.x, TOWER.z, TOWER.under[1], TOWER.side, TOWER.side, TOWER.h, turn, TOWER.under))
+
+export const isOver = (s: Solid, x: number, z: number) => {
+  const [dx, dz] = [x - s.x, z - s.z]
+  return Math.abs(dx * s.cos + dz * s.sin) <= s.w && Math.abs(dz * s.cos - dx * s.sin) <= s.d
+}
+/** Whether any of it is in the box from (x0, z0) to (x1, z1). (Two such are apart only if they are along a side of one of them.) */
+export function meets(s: Solid, x0: number, z0: number, x1: number, z1: number) {
+  const [w, d] = [(x1 - x0) / 2, (z1 - z0) / 2]
+  const [dx, dz] = [(x0 + x1) / 2 - s.x, (z0 + z1) / 2 - s.z]
+  const [cos, sin] = [Math.abs(s.cos), Math.abs(s.sin)]
+  return (
+    Math.abs(dx) < w + s.w * cos + s.d * sin &&
+    Math.abs(dz) < d + s.w * sin + s.d * cos &&
+    Math.abs(dx * s.cos + dz * s.sin) < s.w + w * cos + d * sin &&
+    Math.abs(dz * s.cos - dx * s.sin) < s.d + w * sin + d * cos
+  )
+}
+
+const NONE: readonly Solid[] = []
+const made = new WeakMap<Land, Solids>()
+
+/** A land's: a square's is made as it is first asked for. */
+export function solidsOf(land: Land): Solids {
+  const known = made.get(land)
+  if (known) return known
+  const own = new Map<number, Solid[]>()
+  const ownOf = (c: number) => {
+    let all = own.get(c)
+    if (all) return all
+    const [x0, z0] = cornerOf(c)
+    all = land.isFine(c)
+      ? land.fineOf(c)!.boxes.filter((b) => Math.max(b.w, b.d, b.h) >= LEAST).map((b) => solidOf(x0 + b.x, z0 + b.z, b.y, b.w, b.d, b.h, b.turn, [x0 + b.under[0], b.under[1], z0 + b.under[2]]))
+      : []
+    if (c === chunkOf(TOWER.under[0], TOWER.under[2]) && all.length) all.push(...TOWER_FULL)
+    own.set(c, all)
+    return all
+  }
+  /** For each square, what reaches over each of its cells; null: nothing over any. */
+  const squares = new Map<number, Map<number, Solid[]> | null>()
+  const squareOf = (c: number) => {
+    const was = squares.get(c)
+    if (was !== undefined) return was
+    const [x0, z0] = cornerOf(c)
+    const cells = new Map<number, Solid[]>()
+    // (What stands on a square beside it may reach over it.)
+    for (let i = Math.floor(c / CHUNKS) - 1; i <= Math.floor(c / CHUNKS) + 1; i++)
+      for (let k = (c % CHUNKS) - 1; k <= (c % CHUNKS) + 1; k++) {
+        if (i < 0 || k < 0 || i >= CHUNKS || k >= CHUNKS) continue
+        for (const s of ownOf(i * CHUNKS + k)) {
+          const [rx, rz] = [s.w * Math.abs(s.cos) + s.d * Math.abs(s.sin), s.w * Math.abs(s.sin) + s.d * Math.abs(s.cos)]
+          for (let x = Math.max(x0, Math.floor(s.x - rx)); x <= Math.min(x0 + CHUNK - 1, Math.floor(s.x + rx)); x++)
+            for (let z = Math.max(z0, Math.floor(s.z - rz)); z <= Math.min(z0 + CHUNK - 1, Math.floor(s.z + rz)); z++) {
+              if (!meets(s, x, z, x + 1, z + 1)) continue
+              const at = (x - x0) * CHUNK + z - z0
+              cells.set(at, [...(cells.get(at) ?? []), s])
+            }
+        }
+      }
+    const square = cells.size ? cells : null
+    squares.set(c, square)
+    return square
+  }
+  const solids: Solids = {
+    at: (x, z) => {
+      if (x < 0 || z < 0 || x >= CHUNKS * CHUNK || z >= CHUNKS * CHUNK) return NONE
+      return squareOf(chunkOf(x, z))?.get((x & (CHUNK - 1)) * CHUNK + (z & (CHUNK - 1))) ?? NONE
+    },
+  }
+  made.set(land, solids)
+  return solids
+}

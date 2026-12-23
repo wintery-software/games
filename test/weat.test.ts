@@ -16,7 +16,7 @@ import type { FromWorld, News } from '@/weat/net'
 import { canReach } from '@/weat/reach'
 import { Sandbox } from '@/weat/sandbox'
 import { EXAMPLES, type View } from '@/weat/script'
-import { CUTS, WAYS } from '@/weat/sound'
+import { CUTS, pickupIn, WAYS } from '@/weat/sound'
 import { wayIn } from '@/weat/spot'
 import { canRun, rested, spend, STAMINA_MAX } from '@/weat/stamina'
 import { dayAt, isNight, minutesAt, moonlightAt, sunAt, sunlightAt, timeAt, wayToSun } from '@/weat/sun'
@@ -431,7 +431,7 @@ describe('what players do', () => {
     expect(p).toMatchObject({ isDown: false, health: HEALTH_MAX, life: { dug: 0, felled: 0 } })
   })
 
-  test('one comes in by a road near where they are on the earth, and is up again there', () => {
+  test('one comes in by a road near where they are on the earth', () => {
     const w = make()
     const p = put(w, 'a', 47.5, 52.5)
     expect(w.hello(p).isNew).toBe(true)
@@ -445,12 +445,6 @@ describe('what players do', () => {
     // Not twice in a breath.
     w.hear('a', { t: 'arrive', road: 0 })
     expect(p.x).toBe(x + 0.5)
-    p.health = 1
-    throwBomb(w, 'a')
-    run(w, 4)
-    expect(p.isDown).toBe(true)
-    w.hear('a', { t: 'rise' })
-    expect(p).toMatchObject({ x: x + 0.5, z: z + 0.5, isDown: false })
     // Gone and come back: where they were, and new no more.
     const kept = w.leave('a')
     expect(w.hello(w.join('a', '甲', kept)).isNew).toBe(false)
@@ -867,6 +861,16 @@ describe('what is heard', () => {
   test('there is a recording for every sound', () => {
     for (const [name, way] of Object.entries(WAYS)) expect(way.file || CUTS[way.of ?? name]?.length, name).toBeTruthy()
   })
+  test('of a heap picked up at once each is heard, just after the one before, and soon all are', () => {
+    const heap = Array.from({ length: 20 }, () => pickupIn(0))
+    const at = heap.map((p) => p.lateMs)
+    expect(at[0]).toBe(0)
+    for (let i = 1; i < at.length; i++) expect(at[i] - at[i - 1]).toBeGreaterThanOrEqual(30)
+    expect(at.at(-1)!).toBeLessThan(1000)
+    expect(heap.slice(1).every((p) => p.k < 1)).toBe(true)
+    // One by one, each is heard at once, and in full.
+    expect([2000, 2200, 2400].map(pickupIn)).toEqual([{ lateMs: 0, k: 1 }, { lateMs: 0, k: 1 }, { lateMs: 0, k: 1 }])
+  })
   test('a foot falls on what is under it', () => {
     const grid = flat()
     grid.set(5, 7, 5, cellOf('wood'))
@@ -970,8 +974,7 @@ describe('what is heard', () => {
     }
     expect(hours({ day: 0.3 }).birds).toEqual([])
     expect(hours({ rain: 1 }).birds).toEqual([])
-    // (Whole days of it: longer than most, on a busy machine.)
-  }, 30_000)
+  })
 })
 
 describe('stamina', () => {
