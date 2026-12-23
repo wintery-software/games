@@ -34,6 +34,7 @@ import { unpackScar, type Scar } from './scar'
 import { wayIn } from './spot'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
+import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
 import { canRun, rested, spend, strain, type Gait, type Stamina } from './stamina'
 import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
@@ -778,7 +779,7 @@ export class Play {
     this.knockedAt = -Infinity
     this.shows = {}
     this.wayOut?.remove()
-    this.wayOut = this.room && this.word(NAME, '出口')
+    this.wayOut = this.room && this.word(LABEL, '出口')
     this.leaveThings()
     this.hears.shown({ claims: null, shows: this.shows })
   }
@@ -826,9 +827,9 @@ export class Play {
     this.litName?.remove()
     this.litName = this.litKey = null
     if (!lit?.name) return
-    this.litName = this.word(NAME, lit.name)
+    this.litName = this.word(LABEL, lit.name)
     this.litKey = document.createElement('kbd')
-    this.litKey.className = KEY
+    this.litKey.className = KEY_OF_NAME
     this.litKey.textContent = 'F'
     this.litName.append(this.litKey)
   }
@@ -1011,7 +1012,7 @@ export class Play {
   }
   private addDrop(d: Drop) {
     if (this.drops.has(d.id)) return
-    const label = this.word(NAME, `${d.kind === 'coins' ? '金币' : gearOf(d.kind).name}${d.n > 1 ? ` ×${d.n}` : ''}`)
+    const label = this.word(LABEL, `${d.kind === 'coins' ? '金币' : gearOf(d.kind).name}${d.n > 1 ? ` ×${d.n}` : ''}`)
     label.style.visibility = 'hidden'
     const model = this.stage.lying(d.kind)
     model.position.set(d.x, d.y + 0.05, d.z)
@@ -1138,7 +1139,7 @@ export class Play {
     return e
   }
   private addPlayer(p: PlayerInfo) {
-    this.players.set(p.id, { ...p, body: null, leftS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, model: this.stage.person(p.id), label: this.word(NAME, p.name) })
+    this.players.set(p.id, { ...p, body: null, leftS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, model: this.stage.person(p.id), label: this.word(LABEL, p.name) })
     this.stage.hold(this.players.get(p.id)!.model, p.holds)
     if (Object.keys(p.worn).length) this.stage.dress(this.players.get(p.id)!.model, p.id, p.worn)
   }
@@ -1147,7 +1148,7 @@ export class Play {
   }
   private setTablet(t: TabletInfo) {
     const was = this.tablets.get(t.id)
-    const here: TabletHere = { ...t, machine: was?.machine ?? null, label: was?.label ?? this.word(NAME), bubble: was?.bubble ?? this.word(BUBBLE), bubbleS: was?.bubbleS ?? 0 }
+    const here: TabletHere = { ...t, machine: was?.machine ?? null, label: was?.label ?? this.word(LABEL), bubble: was?.bubble ?? this.word(BUBBLE), bubbleS: was?.bubbleS ?? 0 }
     if (!was) here.bubble.hidden = true
     here.label.textContent = t.owner
     if (here.machine && JSON.stringify(here.machine.pieces) !== JSON.stringify(t.body?.pieces)) {
@@ -2068,7 +2069,7 @@ export class Play {
       z.barS -= dt
       if (z.barS > 0) {
         z.bar ??= this.word(BAR)
-        if (!z.bar.firstChild) z.bar.append(Object.assign(document.createElement('div'), { className: 'h-full rounded-full bg-red-500' }))
+        if (!z.bar.firstChild) z.bar.append(Object.assign(document.createElement('div'), { className: 'h-full bg-red-500' }))
         ;(z.bar.firstChild as HTMLElement).style.width = `${(z.health / zombieOf(z.kind).health) * 100}%`
         this.setWord(z.bar, z.x, z.y + zombieOf(z.kind).h + 0.2, z.z)
       } else if (z.bar) z.bar.remove(), (z.bar = null)
@@ -2172,13 +2173,12 @@ export function causeText({ what, by, kind, effect }: Cause, id: string, me?: st
 
 /** How far over a thing its name is (px); and in it the key that uses it, where there is a keyboard. */
 const NAME_OVER_PX = 6
-const KEY = 'ml-1.5 hidden rounded-[4px] bg-white/25 px-1 font-sans text-[11px] font-semibold group-data-keyed/words:inline-block'
-const NAME = 'rounded-full bg-slate-950/55 px-2 py-0.5 text-[12px] leading-4 text-white'
+const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
 const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-red-500 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#450a0a]'
-const BUBBLE = 'max-w-60 !whitespace-normal rounded-2xl bg-white px-3 py-1.5 text-[14px] leading-5 text-slate-900 shadow-lg w-max'
+const BUBBLE = `max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 text-[15px] leading-5 shadow-lg w-max`
 /** What a blow of the player's takes off one of them; what they gain by it; what they pick up. */
 const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-white [paint-order:stroke_fill] [-webkit-text-stroke:3px_#0f172a]'
 const COINS = 'text-[20px] font-bold leading-none tabular-nums text-amber-300 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#451a03]'
 const GOT = 'text-[15px] font-semibold leading-none text-white [paint-order:stroke_fill] [-webkit-text-stroke:4px_#0f172a]'
-const BAR = 'h-1.5 w-11 overflow-hidden rounded-full bg-slate-950/70 p-px'
+const BAR = `h-1.5 w-11 overflow-hidden ${MARK} ${GROUND} p-px`

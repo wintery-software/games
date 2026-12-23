@@ -9,6 +9,7 @@ import { AccountSettings, SettingsGroup, SettingsSwitch, SoundSettings } from '@
 import { useSettings } from '@/components/useSettings'
 import { MapSources } from '@/components/WeatSources'
 import type { Play } from '@/weat/play'
+import { LABEL, PANEL_SMALL } from '@/weat/style'
 
 // Weat's advanced settings, a dialog opened from the settings menu, with all there is to set, so that the menu is short;
 // and what its 显示 group puts on the screen: the frame rate and the latency, small, in the corner. The account and the
@@ -27,7 +28,7 @@ export function AdvancedSettings({ pad }: { pad?: ReactNode }) {
   const [settings, change] = useSettings()
   const { user } = useAccount()
   return (
-    <GlassDialogContent className="w-[min(92vw,400px)]">
+    <GlassDialogContent className={PANEL_SMALL}>
       <DialogHead title="高级设置" />
       <SettingsGroup name="声音">
         <SoundSettings hasMusic={false} />
@@ -71,7 +72,7 @@ export function Readings({ play, className }: { play: Play; className?: string }
   if (!isShown) return null
   return (
     <div className={cn('pointer-events-none', className)}>
-      <div className="flex flex-col rounded-lg bg-slate-950/60 px-1.5 py-1 text-right text-[11px] leading-4 font-medium whitespace-nowrap text-white tabular-nums">
+      <div className={cn(LABEL, 'flex flex-col text-right')}>
         {isFpsShown && <span aria-label="帧率">{figure(now.fps)} FPS</span>}
         {isLatencyShown && <span aria-label="延迟">{figure(now.latencyMs)} ms</span>}
       </div>

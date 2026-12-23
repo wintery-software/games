@@ -363,7 +363,7 @@ export function GlassPopoverClose({ variant = 'quiet', className = '', ...rest }
 /** How long the mouse rests on a control before its tip shows (ms); on to its neighbour, the next shows at once. */
 const TIP_DELAY_MS = 150
 /** The popover's colours, for the tooltip's reversed ones: dark over a game, as all else there; its arrow (the one thing in it that has a side) too. */
-const TIP = 'bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/15 [&>[data-side]]:bg-popover [&>[data-side]]:fill-popover'
+const TIP = 'rounded-2xl bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10 [&>[data-side]]:bg-popover [&>[data-side]]:fill-popover'
 /** Controls side by side whose tips take turns. */
 export const TipGroup = ({ children }: { children: ReactNode }) => <TooltipProvider delay={TIP_DELAY_MS}>{children}</TooltipProvider>
 
