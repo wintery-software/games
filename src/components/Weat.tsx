@@ -1,4 +1,5 @@
 import { type CSSProperties, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ArrowUpDoubleIcon, Backpack01Icon, Coins01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
@@ -28,8 +29,10 @@ import { useForcedLook } from '@/components/look'
 import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
+import { useCoarse } from '@/components/useCoarse'
 import { settingsNow, useSettings } from '@/components/useSettings'
 import { AdvancedSettings, Readings } from '@/components/WeatAdvanced'
+import { Chat, ChatButton, TeamDialog, useChat } from '@/components/WeatChat'
 import { Minimap, WholeMap } from '@/components/WeatMap'
 import WeatDev from '@/components/WeatDev'
 import { Details } from '@/components/WeatDetails'
@@ -52,6 +55,7 @@ import { LAND_URL } from '@/weat/land'
 import { askSpot } from '@/weat/spot'
 import { loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
+import { NO_TEAM } from '@/weat/teams'
 import { weatTuning } from '@/weat/tuning'
 import { PLACE, SOURCE, WEATHERS } from '@/weat/weather'
 
@@ -119,7 +123,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, claims: null, shows: {} })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, claims: null, shows: {}, team: NO_TEAM, others: [] })
   const [slots, setSlots] = useState(loadHotbar)
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -134,6 +138,10 @@ function Game() {
   const [isWeatherOpen, setIsWeatherOpen] = useState(false)
   const [isMapOpen, setIsMapOpen] = useState(false)
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false)
+  const [isTeamOpen, setIsTeamOpen] = useState(false)
+  const chat = useChat()
+  const { setIsOpen: setIsChatOpen, hear: hearChat } = chat
+  const isTouched = useCoarse()
   const [isSourcesOpen, setIsSourcesOpen] = useState(false)
   const [code, setCode] = useState<Opened | null>(null)
   const [fallen, setFallen] = useState<Fallen | null>(null)
@@ -151,7 +159,7 @@ function Game() {
     play.askThing(near.id)
     if (PANELS[near.does!]?.is === 'dialog') setUsing(near.id)
   }, [near, play])
-  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || isAdvancedOpen || !!code
+  const isCovered = isFalling || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || isAdvancedOpen || isTeamOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -166,6 +174,7 @@ function Game() {
           } else setCode(o)
         },
         said: (text) => notify(text),
+        chat: hearChat,
         sound: (name, far, k) => {
           if (settingsNow().effects) playSound(name, far, k)
         },
@@ -203,7 +212,7 @@ function Game() {
         falling: (is) => {
           setIsFalling(is)
           slowSounds(is)
-          if (is) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setIsMapOpen(false), setIsSourcesOpen(false), setIsAdvancedOpen(false), setCode(null), setUsing(null)
+          if (is) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setIsMapOpen(false), setIsSourcesOpen(false), setIsAdvancedOpen(false), setIsTeamOpen(false), setIsChatOpen(false), setCode(null), setUsing(null)
         },
       },
       areaOf(),
@@ -259,12 +268,33 @@ function Game() {
       if (slot) return isBagOpen && !RULES.isBuildable ? undefined : setAt(+slot[1] - 1)
       if (e.code === 'KeyB' && !isMapOpen) setIsBagOpen(!isBagOpen)
       else if (e.code === 'KeyM' && !isBagOpen) setIsMapOpen(!isMapOpen)
+      else if (e.code === 'KeyT' && !isBagOpen && !isMapOpen) setIsTeamOpen(true)
       else if (e.code === 'KeyF' && !isBagOpen && !isMapOpen) use()
       else if (e.code === 'KeyR' && !isBagOpen && !isMapOpen) play?.reload()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
   }, [isBagOpen, isMapOpen, isCovered, setAt, use, play])
+
+  // Enter opens the chat, whatever was pressed last with the mouse; a button come to with Tab it presses, as ever.
+  const isTabbed = useRef(false)
+  useEffect(() => {
+    const onDown = () => void (isTabbed.current = false)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Tab') isTabbed.current = true
+      if (e.key !== 'Enter' || e.isComposing || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isCovered || !shown.isReady) return
+      const el = e.target as HTMLElement | null
+      if (el?.closest?.('input, textarea, [role=dialog], [role=menu]') || (isTabbed.current && el?.closest?.('button, a'))) return
+      e.preventDefault()
+      setIsChatOpen(true)
+    }
+    addEventListener('pointerdown', onDown, true)
+    addEventListener('keydown', onKey)
+    return () => {
+      removeEventListener('pointerdown', onDown, true)
+      removeEventListener('keydown', onKey)
+    }
+  }, [isCovered, shown.isReady, setIsChatOpen])
 
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
 
@@ -359,6 +389,8 @@ function Game() {
       <HugeiconsIcon icon={Backpack01Icon} />
     </GlassButton>
   )
+  // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
+  const chatButton = shown.isReady && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
   const panelProps: PanelProps | null = near && play && { fixture: near, own: shown.own, play, shows: shown.shows[near.id], ask: (what) => play.askThing(near.id, what), onClose: () => setUsing(null), pictureOf: gearPictureOf }
   const useButton = near && <UseButton near={near} onUse={use} />
   /** The hotbar at the foot; held sideways, in two columns, the bag its last cell. */
@@ -409,12 +441,14 @@ function Game() {
       inGame={{ quit: () => go('/'), away: false }}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       top={{ upright: state(true), sideways: state(false) }}
-      bottomLeft={pad.bottomLeft && { ...pad.bottomLeft, upright: <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> }}
+      topLeft={{ upright: null, sideways: <div inert={isFalling} className={HIDING}>{chatButton}</div> }}
+      bottomLeft={{ upright: pad.bottomLeft ? <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> : !isNarrow && chatButton, sideways: null }}
       bottom={{
         upright: (
           <div className="flex items-end gap-2">
             {bar(isNarrow ? 'w-[calc(100vw-1.5rem)]' : 'w-108')}
             {!isNarrow && bagButton}
+            {!isNarrow && pad.isShown && chatButton}
             {!isNarrow && useButton}
           </div>
         ),
@@ -440,7 +474,12 @@ function Game() {
         upright: (
           <div className="flex flex-col items-end gap-3">
             {isNarrow && useButton}
-            {isNarrow && bagButton}
+            {isNarrow && (
+              <div className="flex gap-3">
+                {chatButton}
+                {bagButton}
+              </div>
+            )}
             {pad.bottomRight?.upright}
           </div>
         ),
@@ -457,6 +496,9 @@ function Game() {
           </GlassMenuCheckboxItem>
           <GlassMenuItem value="arrive" onSelect={() => void arrive(true)}>
             前往当前位置
+          </GlassMenuItem>
+          <GlassMenuItem value="team" onSelect={() => setIsTeamOpen(true)}>
+            队伍
           </GlassMenuItem>
           <GlassMenuItem value="weather" onSelect={() => setIsWeatherOpen(true)}>
             天气
@@ -523,6 +565,25 @@ function Game() {
       {sideways && shown.isReady && (
         <EffectIcons effects={shown.own.effects} spans={shown.own.spans} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
       )}
+      {/* In the corner at the lower left: beside the hotbar where there is room, else over it, and over the stick. Written with the screen's own keyboard, at the top, clear of it. */}
+      {play && shown.isReady && (
+        <Chat
+          {...{ play, lines: chat.lines, isOpen: chat.isOpen, team: shown.team, isUp: shown.isUp }}
+          onClose={() => setIsChatOpen(false)}
+          onTeam={() => setIsTeamOpen(true)}
+          isHidden={isFalling}
+          isTouch={isTouched}
+          className={cn(
+            'left-[max(12px,env(safe-area-inset-left))] landscape-phone:left-[calc(var(--side)+8px)]',
+            chat.isOpen && isTouched
+              ? 'top-[calc(var(--bar)+8px)] w-[min(480px,calc(100vw-24px))] landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:w-[min(520px,calc(100vw-var(--side)-var(--end)-16px))]'
+              : cn('bottom-[calc(var(--foot)+8px)] w-[min(320px,calc(100vw-24px))]', sideways && (pad.isShown ? 'bottom-[164px] w-60' : 'bottom-3 w-60'), !pad.isShown && !sideways && (chat.isOpen ? 'min-[1320px]:bottom-5' : 'min-[1320px]:bottom-[76px]')),
+          )}
+        />
+      )}
+      <GlassDialog open={isTeamOpen} onOpenChange={setIsTeamOpen}>
+        {play && <TeamDialog {...{ play, team: shown.team, others: shown.others }} />}
+      </GlassDialog>
       <GlassDialog open={isMapOpen} onOpenChange={setIsMapOpen}>
         {play && <WholeMap play={play} />}
       </GlassDialog>
@@ -667,6 +728,8 @@ const KEYS = [
   ...(RULES.isBuildable ? [] : [['放入道具栏', '在背包中按 Ctrl + 1 至 9，或拖动']]),
   ['使用室内物品', 'F'],
   ['地图', 'M'],
+  ['聊天', '回车键，Tab 键切换频道'],
+  ['队伍', 'T'],
   ['缩放', '鼠标滚轮'],
   ['旋转镜头', '按住 Q 或 E，或按住鼠标中键拖动'],
   ['移动镜头', '按住鼠标右键拖动'],
@@ -683,6 +746,7 @@ const TOUCHES = [
   ['旋转镜头', '双指转动'],
   ['移动镜头', '双指同向拖动'],
   ['地图', '点按右上角小地图'],
+  ['聊天', '点按聊天按钮'],
   ...(RULES.isBuildable ? [['代码碑', '点按']] : []),
 ]
 
