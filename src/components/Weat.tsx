@@ -252,6 +252,8 @@ function Game() {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
       // (Over the open pack a number picks its place there too: WeatPack.tsx.)
+      // (Beside a thing's open menu a number picks of that.)
+      if (slot && play?.pickDoing(+slot[1] - 1)) return
       if (slot && !RULES.isBuildable) return isBagOpen ? undefined : play?.turnHand(+slot[1] - 1)
       if (slot) return setAt(+slot[1] - 1)
       if (e.code === 'KeyB' && !isMapOpen) setIsBagOpen(!isBagOpen)
@@ -652,7 +654,8 @@ const KEYS = [
   ...(RULES.isBuildable ? [] : [['装填', 'R']]),
   ['背包', 'B'],
   ...(RULES.isBuildable ? [] : [['放入道具栏', '在背包中按 Ctrl + 1 至 9，或拖动']]),
-  ['使用室内物品', '靠近后按 F，或右键点按物品'],
+  ['进出门、使用室内物品', '靠近后按 F，或点按鼠标右键'],
+  ['选择操作', '1 至 9，或按 F 选择第一项'],
   ['地图', 'M'],
   ['缩放', '鼠标滚轮'],
   ['旋转镜头', '按住 Q 或 E，或按住鼠标中键拖动'],
@@ -667,7 +670,7 @@ const TOUCHES = [
   ...(RULES.isBuildable ? [] : [['移动道具', '在背包中拖动']]),
   ...(RULES.isBuildable ? [['使用道具', '点按或按住画面']] : [['攻击或使用道具', '攻击按钮，或点按画面']]),
   ...(RULES.isBuildable ? [] : [['装填', '点按手中的枪械']]),
-  ['使用室内物品', '点按物品'],
+  ['进出门、使用室内物品', '点按门或物品'],
   ['缩放', '双指张开或捏合'],
   ['旋转镜头', '双指转动'],
   ['移动镜头', '双指同向拖动'],

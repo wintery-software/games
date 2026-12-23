@@ -62,7 +62,7 @@ const ringAt = (i: number, n: number) => {
   return n === 1 ? 0 : -over + (i / (n - 1)) * (Math.PI + over * 2)
 }
 
-/** What there is to do with a thing, in a ring round it. `isKeyed`: with the key that does the first of it. */
+/** What there is to do with a thing, in a ring round it. `isKeyed`: with the key that does each (a number does the first too). */
 export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture; isKeyed: boolean }) {
   const doings = play.doingsWith(thing)
   /** (A tap that opened the menu ends in a click on whatever has come under the finger: only what is pressed anew is meant.) */
@@ -80,12 +80,12 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
               material={i ? 'clear' : 'tinted'}
               className={`${i ? '' : ACCENT} pointer-events-auto rounded-full shadow-lg transition-[opacity,scale] duration-200 ease-out starting:scale-75 starting:opacity-0 motion-reduce:transition-none`}
               style={{ transitionDelay: `${i * RING_EACH_MS}ms` }}
-              aria-keyshortcuts={i ? undefined : 'F'}
+              aria-keyshortcuts={i ? `${i + 1}` : 'F 1'}
               onPointerDown={() => void (isPressed.current = true)}
               onClick={(e) => (isPressed.current || !e.detail) && play.do(thing, doing)}
             >
               {doing.name}
-              {!i && isKeyed && <kbd className="rounded-[4px] bg-sky-950/15 px-1 font-sans text-[12px]">F</kbd>}
+              {isKeyed && <kbd className={`${i ? 'bg-current/15' : 'bg-sky-950/15'} rounded-[4px] px-1 font-sans text-[12px]`}>{i ? i + 1 : 'F'}</kbd>}
             </GlassButton>
           </div>
         )

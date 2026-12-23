@@ -6,7 +6,7 @@ import { type Kept, World } from '@/weat/game'
 import { chunkOf, CHUNKS, HEIGHT, ROOMS_X } from '@/weat/grid'
 import type { FromWorld } from '@/weat/net'
 import { doingsOf } from '@/weat/doings'
-import { entryOf, fixtureNear, FLOOR_Y, isFreeIn, originOf, ROOM_MAX, wayToThing, type RoomPlan } from '@/weat/rooms'
+import { cellsFarIn, entryOf, exitOf, fixtureNear, FLOOR_Y, isFreeIn, isLeaving, originOf, ROOM_MAX, wayToThing, type RoomPlan } from '@/weat/rooms'
 import { PLACES, planOf, ROOMS } from '@/weat/rooms/all'
 import { SHOP_ROOMS } from '@/weat/rooms/shops'
 import { SHOP_LOOKS } from '@/weat/rooms/shopsModel'
@@ -113,18 +113,45 @@ describe('in and out', () => {
     w.hear('a', { t: 'me', x: x + 40, y: FLOOR_Y, z, facing: 0, isMoving: true })
     expect(p.x).toBeCloseTo(x)
     // Not out from the middle of it.
-    w.hear('a', { t: 'leave' })
     p.z = z - 2
     w.hear('a', { t: 'leave' })
     expect(p.inside).not.toBeNull()
-    p.z = z + 1.1
+    // (By its door, not through it.)
+    expect(w.grid.isBlocked(x - 0.1, FLOOR_Y, z + 1.1, x + 0.1, FLOOR_Y + 1, z + 1.3)).toBe(true)
+    p.z = z
     w.hear('a', { t: 'leave' })
     expect(p.inside).toBeNull()
     expect(p.x).toBeCloseTo(X)
     expect(p.z).toBeCloseTo(Z - 0.3)
     expect(inRoom(told(w)).at(-1)).toMatchObject({ room: null })
-    // Not at the door any more: it does not take them in again.
-    expect(doorAt(w.indoors.doors, p)).toBeNull()
+    // Beside the door still, and out until they ask to go in again.
+    for (let i = 0; i < 20; i++) w.tick(0.1)
+    expect(p.inside).toBeNull()
+    expect(doorAt(w.indoors.doors, p)).toBe(w.indoors.doors[0])
+    w.hear('a', { t: 'enter' })
+    expect(p.inside?.place).toBe(HOME)
+  })
+  test('of doors side by side the nearest is at hand, from a few steps off, and none from across the street', () => {
+    const door = (x: number): Door => ({ place: `${x}`, x, y: 5, z: 10, nx: 0, nz: 1, w: 1.4 })
+    const doors = [door(10), door(12)]
+    const at = (x: number, z: number, y = 5) => doorAt(doors, { x, y, z })?.place
+    expect(at(10.8, 11)).toBe('10')
+    expect(at(11.2, 11)).toBe('12')
+    expect(at(10, 12)).toBe('10')
+    for (const [x, z, y] of [[10, 14, 5], [15, 11, 5], [10, 11, 9]]) expect(at(x, z, y)).toBeUndefined()
+  })
+  test('the way out of every room is at hand as one comes in, and led to from all over it', () => {
+    for (const plan of Object.values(ROOMS)) {
+      const exit = exitOf(plan)
+      const withExit = { ...plan, fixtures: [...plan.fixtures, exit] }
+      const o = originOf(1)
+      expect(doingsOf(exit, plan)).toHaveLength(1)
+      expect(fixtureNear(withExit, 1, entryOf(plan, 1))?.id).toBe('exit')
+      expect(isLeaving(plan, 1, entryOf(plan, 1))).toBe(true)
+      const far = cellsFarIn(plan, 5).at(-1)!
+      const way = wayToThing(withExit, 1, { x: o.x + far[0] + 0.5, z: o.z + far[1] + 0.5 }, exit)
+      expect(fixtureNear(withExit, 1, way!.at(-1)!)?.id).toBe('exit')
+    }
   })
   test('each has their own home; it is safe, and mends them slowly, but cures nothing', () => {
     const w = make()
