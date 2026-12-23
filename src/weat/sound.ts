@@ -80,11 +80,22 @@ export const WAYS: Record<Sound, Way> = {
   // (A pistol's: its magazine dropped; and the next one put in and the slide racked, as `slideIn` (hear.ts) has it.)
   'reload-pistol-drop': { file: 'weat/reload-pistol-drop.mp3', gain: 0.7, heard: 10 },
   'reload-pistol': { file: 'weat/reload-pistol.mp3', gain: 0.3, heard: 10 },
+  // (A rifle's and a submachine gun's, the same way; and that of one with a bolt worked by hand.)
+  'reload-rifle-out': { file: 'weat/reload-rifle-out.mp3', gain: 0.18, heard: 10 },
+  'reload-rifle': { file: 'weat/reload-rifle.mp3', gain: 0.3, heard: 10 },
+  'reload-bolt-out': { file: 'weat/reload-bolt-out.mp3', gain: 0.26, heard: 10 },
+  'reload-bolt': { file: 'weat/reload-bolt.mp3', gain: 0.3, heard: 10 },
   'gun-rimfireRifle': { file: 'weat/gun-rimfireRifle.mp3', gain: 0.35, heard: 45 },
   'gun-pistol': { file: 'weat/gun-pistol.mp3', gain: 0.5, heard: 60 },
   'gun-revolver': { file: 'weat/gun-revolver.mp3', gain: 0.6, heard: 65 },
   'gun-shotgun': { file: 'weat/gun-shotgun.mp3', gain: 0.65, heard: 70 },
   'gun-huntingRifle': { file: 'weat/gun-huntingRifle.mp3', gain: 0.65, heard: 80 },
+  'gun-t3x': { file: 'weat/gun-t3x.mp3', gain: 0.62, heard: 80 },
+  'gun-ar15': { file: 'weat/gun-ar15.mp3', gain: 0.55, heard: 72 },
+  'gun-ddm4': { file: 'weat/gun-ddm4.mp3', gain: 0.55, heard: 72 },
+  'gun-ak47': { file: 'weat/gun-ak47.mp3', gain: 0.62, heard: 76 },
+  'gun-mcx': { file: 'weat/gun-mcx.mp3', gain: 0.4, heard: 40 },
+  'gun-mp5': { file: 'weat/gun-mp5.mp3', gain: 0.42, heard: 50 },
   // (Those of a car someone drives: scripts/weat-engine-sounds.mjs. As it goes, it is `playEngines`.)
   'engine-start': { file: 'weat/engine-start.mp3', gain: 0.3, heard: 24 },
   'engine-stop': { file: 'weat/engine-stop.mp3', gain: 0.26, heard: 20 },

@@ -16,7 +16,7 @@ import { carry } from './carry'
 import { Chat } from './chat'
 import { cityOf } from './cities'
 import { CLOTHES, coverOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
-import { STRAY_RUN, STRAY_WALK, type GunKind } from './guns'
+import { ON_PLAYERS, STRAY_RUN, STRAY_WALK, type GunKind } from './guns'
 import { powerBounds } from './affixes'
 import { Folk, packOf, type One } from './folk'
 import { type CodexEntry, meet, metBy } from './codex'
@@ -131,6 +131,8 @@ const SPOILED_CHANCE = 0.5
 const SPOILED_S = 25
 /** A swing may come so much sooner than its time: the page's clock is not the server's. */
 const EARLY_K = 0.85
+/** A shot may come so much sooner than that (s), for the world goes by in steps and two sent apart may be heard at once; the next then waits as much longer. */
+const SHOT_EARLY_S = 0.15
 const STAMINA_EVERY_S = 1
 /** Not heard of for so long (s), one no longer runs. */
 const HEARD_S = 0.5
@@ -1044,6 +1046,7 @@ export class World {
     this.news.push({ t: 'thrown', id: p.id, x: round(push.x * BLOW_V), z: round(push.z * BLOW_V), isLow: true })
     this.folk.struck(p.id, by.id, { x: push.x * BLOW_V, z: push.z * BLOW_V })
     const held = by.pack[by.hand]?.kind ?? null
+    if (!p.isFolk && gunAt(by.pack, by.hand)) damage *= ON_PLAYERS
     this.hurt(p, damage * (1 - guard(p).value), { what: 'player', by: { id: by.id, name: by.name }, gear: isFists(held) ? undefined : held! })
   }
   private swing(p: Here, facing: number) {
@@ -1069,10 +1072,10 @@ export class World {
   }
   private shoot(p: Here, facing: number, aim?: CarAim) {
     const g = gunAt(p.pack, p.hand)
-    if (!g || !isFiniteAll(facing) || p.reload || this.time - p.swungAt < g.everyS * EARLY_K) return
+    if (!g || !isFiniteAll(facing) || p.reload || this.time - p.swungAt < g.everyS * EARLY_K - SHOT_EARLY_S) return
     const stack = p.pack[p.hand]!
     if (!stack.loaded) return this.reload(p)
-    p.swungAt = this.time
+    p.swungAt = Math.max(this.time, p.swungAt + g.everyS * EARLY_K)
     this.stopUse(p)
     this.attacks(p)
     p.facing = facing
