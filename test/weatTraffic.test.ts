@@ -154,7 +154,25 @@ describe('the traffic', () => {
     expect(side).toBeGreaterThan(1)
     expect(c.s).toBeGreaterThan(55)
   })
-  test('stops before a crowd right across the road, then pushes slowly through', () => {
+  test('runs into one it sees too late, and hurts and throws it', () => {
+    const w = make()
+    alone(w)
+    put(w, along(40, 14).x, along(40, 14).z)
+    const c = w.traffic.add(long.i, 0)
+    let z: ReturnType<World['horde']['add']> | null = null
+    let thrown = 0
+    const news = run(w, 6, () => {
+      if (!z && c.s > 25) {
+        const at = along(c.s + 7, c.side)
+        z = w.horde.add('brute', at.x, w.grid.floorUnder(at.x, at.z, HEIGHT), at.z)
+      }
+      if (z) thrown = Math.max(thrown, Math.hypot(z.push.x, z.push.z))
+    })
+    expect(news.some((n) => n.t === 'ram')).toBe(true)
+    expect(news.some((n) => n.t === 'zombieHurt' && n.damage > 20)).toBe(true)
+    expect(thrown).toBeGreaterThan(2)
+  })
+  test('goes through a crowd right across the road, slower for each it runs into', () => {
     const w = make()
     alone(w)
     put(w, along(40, 14).x, along(40, 14).z)
@@ -164,10 +182,10 @@ describe('the traffic', () => {
     }
     const c = w.traffic.add(long.i, 0)
     let least = Infinity
-    const news = run(w, 25, () => c.s > 20 && (least = Math.min(least, c.v)))
-    expect(least).toBeLessThan(0.7)
-    expect(news.some((n) => n.t === 'ram')).toBe(false)
-    expect(c.s).toBeGreaterThan(50)
+    const news = run(w, 12, () => c.s > 20 && (least = Math.min(least, c.v)))
+    expect(news.filter((n) => n.t === 'ram').length).toBeGreaterThan(0)
+    expect(least).toBeLessThan(long.l.v * 0.65)
+    expect(c.s).toBeGreaterThan(60)
   })
   test('does not stop for a player: goes round them, or throws them down', () => {
     const w = make()
