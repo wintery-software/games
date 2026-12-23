@@ -2,8 +2,8 @@ import { type ReactNode, type RefObject, useEffect, useState } from 'react'
 import { cn } from 'cn'
 
 import { DialogHead } from '@/components/DialogHead'
-import { ACCENT } from '@/components/accent'
-import { GlassButton, GlassDialogContent, GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger, Tip } from '@/components/kit'
+import { ACCENT, CHOSEN } from '@/components/accent'
+import { GlassButton, GlassDialogContent, Tip } from '@/components/kit'
 import { Coins } from '@/components/WeatCoins'
 import { Details, type FactRow, rateText as perSecond, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
@@ -48,6 +48,7 @@ function Player({ own, play, stamina, pictureOf, onPack }: PlayerProps) {
     return () => clearInterval(timer)
   }, [stamina])
 
+  const [chosen, setChosen] = useState<AttributeKind | null>(null)
   const load = loadMost(own)
   const isHeavy = loadOf(own) > load.value
   const speed = pace(own)
@@ -63,15 +64,21 @@ function Player({ own, play, stamina, pictureOf, onPack }: PlayerProps) {
       </DialogHead>
       <div className="grid gap-x-8 gap-y-4 max-sm:gap-y-3 sm:grid-cols-[12rem_1fr] landscape-phone:grid-cols-[12rem_1fr]">
         <div className="flex flex-col items-center gap-3">
-          <WornSlots play={play} worn={own.worn} on={null} pictureOf={pictureOf} />
+          {chosen ? <Attribute kind={chosen} {...{ own, play }} /> : <WornSlots play={play} worn={own.worn} on={null} pictureOf={pictureOf} />}
           <EffectIcons own={own} className="w-48 justify-center" />
           <Level own={own} play={play} />
         </div>
         <div className="flex min-w-0 flex-col gap-3 max-sm:gap-2 landscape-phone:gap-2">
           <div className="grid grid-cols-4 gap-2">
-            {ATTRIBUTE_KINDS.map((kind) => (
-              <Attribute key={kind} {...{ kind, own, play }} />
-            ))}
+            {ATTRIBUTE_KINDS.map((kind) => {
+              const isOn = kind === chosen
+              return (
+                <GlassButton key={kind} size="lg" aria-pressed={isOn} className={cn('w-full min-w-0 gap-1.5 !px-0 tabular-nums', isOn && CHOSEN)} onClick={() => setChosen(isOn ? null : kind)}>
+                  <span className={cn(NOTE, isOn && 'text-current')}>{ATTRIBUTES[kind].name}</span>
+                  <span className={cn(!isOn && canImprove(own, kind) && 'text-sky-300')}>{own.points[kind] ?? 0}</span>
+                </GlassButton>
+              )
+            })}
           </div>
           <Rows>
             <Row name="血量" value={`${own.health} / ${health.value}`} facts={[...(health.parts.length ? [['基础', `${HEALTH_MAX}`] as const] : []), ...health.parts.map(([name, by]) => [name, `+${by}`] as const), ...healthFacts(own.effects)]} />
@@ -129,44 +136,38 @@ const GAINS: Record<keyof Gains, readonly [name: string, text: (v: number) => st
   stray: ['散布', shareText],
   reload: ['装填时间', shareText],
 }
-/** An attribute and the points on it; pressed, what they do, what one more would, and that one put on it. */
+const canImprove = ({ xp, points }: Own, kind: AttributeKind) => freePoints(xp, points) > 0 && (points[kind] ?? 0) < POINTS_MAX
+/** The attribute chosen, in the figure's place, so the numbers it changes stay in sight: what its points do, what one more would, and that one put on it. */
 function Attribute({ kind, own, play }: { kind: AttributeKind; own: Own; play: Play }) {
   const { name, each } = ATTRIBUTES[kind]
   const n = own.points[kind] ?? 0
-  const free = freePoints(own.xp, own.points)
-  const canAdd = free > 0 && n < POINTS_MAX
+  const canAdd = canImprove(own, kind)
   return (
-    <GlassPopover tempo="default">
-      <GlassPopoverTrigger aria-label={`${name} ${n}`} className="w-full min-w-0 gap-1.5 !px-0 tabular-nums">
-        <span className={NOTE}>{name}</span>
-        <span className={cn(canAdd && 'text-sky-300')}>{n}</span>
-      </GlassPopoverTrigger>
-      <GlassPopoverContent className="w-56">
-        <GlassPopoverTitle className="flex justify-between">
-          {name}
-          <span className="tabular-nums">{n} / {POINTS_MAX}</span>
-        </GlassPopoverTitle>
-        <dl className={cn('flex flex-col gap-1', BODY)}>
-          {(Object.entries(each) as [keyof Gains, number][]).map(([what, by]) => {
-            const [title, text] = GAINS[what]
-            return (
-              <div key={what} className="flex items-center justify-between gap-2 whitespace-nowrap tabular-nums">
-                <dt className={NOTE}>{title}</dt>
-                <dd>
-                  {signed(by, text(Math.abs(by * n)))}
-                  {canAdd && <span className="text-sky-300"> → {signed(by, text(Math.abs(by * (n + 1))))}</span>}
-                </dd>
-              </div>
-            )
-          })}
-        </dl>
-        {canAdd && (
-          <GlassButton size="md" material="tinted" className={cn('w-full', ACCENT)} onClick={() => play.improve(kind)}>
-            加点（{free}）
-          </GlassButton>
-        )}
-      </GlassPopoverContent>
-    </GlassPopover>
+    <div role="group" aria-label={name} className="flex h-40 w-48 shrink-0 flex-col gap-3">
+      <div className={cn('flex justify-between', NAME)}>
+        {name}
+        <span className="tabular-nums">{n} / {POINTS_MAX}</span>
+      </div>
+      <dl className={cn('flex flex-col gap-1', BODY)}>
+        {(Object.entries(each) as [keyof Gains, number][]).map(([what, by]) => {
+          const [title, text] = GAINS[what]
+          return (
+            <div key={what} className="flex items-center justify-between gap-2 whitespace-nowrap tabular-nums">
+              <dt className={NOTE}>{title}</dt>
+              <dd>
+                {signed(by, text(Math.abs(by * n)))}
+                {canAdd && <span className="text-sky-300"> → {signed(by, text(Math.abs(by * (n + 1))))}</span>}
+              </dd>
+            </div>
+          )
+        })}
+      </dl>
+      {canAdd && (
+        <GlassButton size="md" material="tinted" className={cn('mt-auto w-full', ACCENT)} onClick={() => play.improve(kind)}>
+          加点（{freePoints(own.xp, own.points)}）
+        </GlassButton>
+      )}
+    </div>
   )
 }
 
