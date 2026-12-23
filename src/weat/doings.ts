@@ -2,10 +2,12 @@
 // itself: with one thing to do it is done at once, several are picked from (components/WeatRoom.tsx, ThingMenu). What
 // each of them then does is the thing's act on the server (roomActs.ts).
 
+import type { Pack } from './gear'
+import { isKeptIn, type StoreKind } from './home'
 import type { Fixture, RoomPlan } from './rooms'
 
-/** `ask`: what is asked of the thing's act; nothing: what it does by itself. */
-export type Doing = { name: string; ask?: Record<string, unknown> }
+/** `ask`: what is asked of the thing's act; nothing: what it does by itself. `isOff`: there is nothing to do it with now. */
+export type Doing = { name: string; ask?: Record<string, unknown>; isOff?: boolean }
 
 /** By a fixture's `does`, the first what it is there for. */
 const DOINGS: Record<string, readonly Doing[]> = {
@@ -28,5 +30,10 @@ const DOINGS: Record<string, readonly Doing[]> = {
 /** (A shop's changing room keeps nothing.) */
 const CHANGE: readonly Doing[] = [{ name: '更衣' }]
 
-/** `plan`: the room the thing is in; none: out on the land, where the doors are. */
-export const doingsOf = ({ does }: Fixture, plan?: RoomPlan): readonly Doing[] => (does === 'dress' && !plan?.isPrivate ? CHANGE : ((does && DOINGS[does]) || []))
+/** `plan`: the room the thing is in; none: out on the land, where the doors are. `pack`: what the player has with them. */
+export function doingsOf({ does }: Fixture, plan?: RoomPlan, pack?: Pack): readonly Doing[] {
+  if (does === 'dress' && !plan?.isPrivate) return CHANGE
+  const doings = (does && DOINGS[does]) || []
+  if (!pack) return doings
+  return doings.map((doing) => (doing.ask?.putAll && !pack.some((s) => s && isKeptIn(does as StoreKind, s.kind)) ? { ...doing, isOff: true } : doing))
+}

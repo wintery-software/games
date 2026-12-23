@@ -135,6 +135,7 @@ function Game() {
   const volume = settings.effects ? settings.effectsVolume : 0
   useEffect(() => setVolume(volume), [volume])
   const box = useRef<HTMLDivElement>(null)
+  const clear = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const words = useRef<HTMLDivElement>(null)
   const red = useRef<HTMLDivElement>(null)
@@ -279,6 +280,20 @@ function Game() {
       made.end()
     }
   }, [])
+
+  useEffect(() => {
+    if (!play) return
+    const el = clear.current!
+    const tell = () => {
+      const { left, top, right, bottom } = el.getBoundingClientRect()
+      const page = box.current!.getBoundingClientRect()
+      play.setClear({ left: left - page.left, top: top - page.top, right: page.right - right, bottom: page.bottom - bottom })
+    }
+    const ro = new ResizeObserver(tell)
+    ro.observe(el)
+    ro.observe(box.current!)
+    return () => ro.disconnect()
+  }, [play])
 
   useReconnecting(!shown.isUp)
   useEffect(() => {
@@ -612,6 +627,11 @@ function Game() {
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
       {play && shown.isReady && <Guide play={play} isHidden={isAway} />}
+      {/* What of the page is clear, for a room to lie in: beside the small map, or, upright, under it. */}
+      <div
+        ref={clear}
+        className="pointer-events-none invisible fixed top-[calc(var(--bar)+8px)] right-[calc(max(4vw,20px,env(safe-area-inset-right))+204px)] bottom-[calc(var(--foot,0px)+8px)] left-[max(12px,env(safe-area-inset-left))] portrait:top-[calc(var(--bar)+216px)] portrait:right-3 portrait:max-sm:top-[calc(var(--bar)+188px)] portrait:max-sm:right-2 portrait:max-sm:left-2 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+44px)] landscape-phone:bottom-2 landscape-phone:left-[calc(var(--side)+8px)]"
+      />
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (

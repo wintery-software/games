@@ -170,7 +170,9 @@ export function openingOf(p: Piece): { from: number; to: number; foot: number; t
     return { from: (W - w) / 2, to: (W + w) / 2, foot: 0, top: Math.min(2.1, p.h - 0.4) }
   }
   if (p.kind === 'door') {
-    const w = Math.min(1.5, (Math.max(W - 0.4, W * 0.88) - Math.min(0.4, W * 0.12)) * 0.6)
+    const all = Math.max(W - 0.4, W * 0.88) - Math.min(0.4, W * 0.12)
+    // (In a narrow one hardly any glass is left beside it: it is still as wide as who goes in.)
+    const w = Math.min(1.5, Math.max(all * 0.6, Math.min(0.8, all - 0.12)))
     return { from: (W - w) / 2, to: (W + w) / 2, foot: 0, top: Math.min(2.1, p.h - 0.4) }
   }
   if (p.kind === 'gate') return { from: 0, to: W, foot: 0, top: Math.min(p.h - 0.35, 3.1) }

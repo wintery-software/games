@@ -9,10 +9,13 @@ import { expect, test } from 'vitest'
 import { CHUNKS, Grid, HEIGHT, SIZE } from '@/weat/grid'
 import { kindOf } from '@/weat/kinds'
 import { LAND_URL, readLand } from '@/weat/land'
+import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
-import { floorAt, isBlockedAt } from '@/weat/walk'
+import { floorAt, isBlockedAt, walk } from '@/weat/walk'
 
 const land = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
+/** With what those who came through the war have put on it. */
+const lived = survivorsLand(land)
 const CLIMB = 1.01
 const DROP = 3
 
@@ -57,7 +60,7 @@ test('is whole, and all of it is reached on foot', () => {
 }, 30_000)
 
 test('has a way under the railway, walked by its stairs and by its ramps, with no jump or climb', () => {
-  const grid = new Grid(land.chunk, solidsOf(land))
+  const grid = new Grid(lived.chunk, solidsOf(lived))
   const [station, platform, road, under] = [[503.5, 853.5], [502.5, 825.5], [416.5, 797.5], [484.5, 840.5]]
   const isThere = (seen: Set<number>, [x, z]: number[], isDown = false) => [...seen].some((at) => Math.floor(at / HEIGHT / 2) === Math.floor(x) * SIZE + Math.floor(z) && (at % (HEIGHT * 2)) / 2 < 14 === isDown)
   // (Not over the tracks: nowhere between them but in it.)
@@ -70,4 +73,15 @@ test('has a way under the railway, walked by its stairs and by its ramps, with n
     const seen = walked(grid, { x: station[0], z: station[1] }, 0.51, 0.51, isIn, 0.25)
     for (const [place, isDown] of [[under, true], [platform, false], [road, false]] as const) expect([place, isThere(seen, place, isDown)]).toEqual([place, true])
   }
+})
+
+test('has stairs there on which one gets on, pressing into the wall beside them', () => {
+  const grid = new Grid(lived.chunk, solidsOf(lived))
+  for (const z of [853.2, 854.6, 825, 826.5])
+    for (const slant of [0, -0.2, -0.4, -1]) {
+      const w = { x: 488.5, y: 12, z, vy: 0, isGrounded: true, on: null }
+      const l = Math.hypot(1, slant)
+      for (let t = 0; t < 15 && w.x < 501.5; t += 1 / 60) walk(w, 1 / l, slant / l, false, false, 1 / 60, grid, [], { gravity: 1, speed: 1 })
+      expect([z, slant, w.x >= 501.5]).toEqual([z, slant, true])
+    }
 })
