@@ -15,13 +15,14 @@ import { carry } from './carry'
 import { CLOTHES, coverOf, guardOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
 import { STRAY_RUN, STRAY_WALK, type GunKind } from './guns'
 import { newStore, type HomeKept } from './home'
-import { Horde, isZombieKind, type Prey } from './horde'
+import { inCar } from './cars'
+import { Horde, isZombieKind, MUZZLE_H, type Prey } from './horde'
 import { Indoors, type InRoom, type KeptIn } from './indoors'
 import { Traffic } from './traffic'
 import type { Land } from './land'
 import { solidsOf } from './solids'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
-import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
+import type { CarAim, Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
 import { canReach } from './reach'
 import { riseNear } from './rising'
 import type { Turn } from './sandbox'
@@ -116,6 +117,12 @@ const UPROOT_DEEP = 0.2
 const KIT: Bag = { dirt: 20, wood: 80, stone: 40, brick: 40, straw: 30, glass: 12, iron: 50, steel: 6, alloy: 2, crystal: 8, sand: 6 }
 /** What clothes keep off. */
 const WOUNDS: ReadonlySet<EffectKind> = new Set(['bleeding', 'fracture', 'infection'])
+/** A car blows up, so far round, so hard of a bomb's. */
+const CAR_BLAST_R = 3
+const CAR_BLAST_FORCE = 0.85
+/** An explosion throws one off their feet from so much of it on (0 to 1), and so fast (m/s). */
+const BLAST_DOWN = 0.2
+const BLAST_V = 11
 /** What one off their feet may still ask for. */
 const FLOORED_MAY: ReadonlySet<ToWorld['t']> = new Set(['hand', 'move', 'open'])
 /** Whose the first code stones are. */
@@ -209,6 +216,7 @@ export class World {
       // (Not where it is safe, nor just up again.)
       foes: (by) => this.standing().filter((p) => p.id !== by && !isProof(p.effects) && !this.indoors.planFor(p)?.isSafe),
       strike: (id, by, damage, push) => this.struck(this.players.get(id)!, this.players.get(by)!, damage, push),
+      car: (from, x, z, rise, range) => this.traffic.inWay(from, x, z, rise, range),
       // (What they wear takes off some of it.)
       hurt: (id, damage, cause) => { const p = this.players.get(id)!; this.hurt(p, damage * (1 - guardOf(p.worn)), cause) },
       give: (id, effect, s) => { const p = this.players.get(id)!; if (!WOUNDS.has(effect) || rnd() >= coverOf(p.worn)) this.give(p, effect, s) },
@@ -226,6 +234,7 @@ export class World {
       ram: (id, damage, push, downS) => this.ram(this.players.get(id)!, damage, push, downS),
       pin: (who, car, s) => ('kind' in who ? (this.horde.all.has(who.id) && this.horde.pin(who, car, s), true) : this.pin(who.id, car, s)),
       drag: (who, to, facing, damage) => ('kind' in who ? this.horde.drag(who, to, facing, damage) : this.drag(who.id, to, damage)),
+      blow: (x, y, z, by) => this.blast(x, y, z, CAR_BLAST_R, by, { what: 'carBlast', by: null }, { force: CAR_BLAST_FORCE }),
       tell: (news) => this.news.push(news),
     })
     this.indoors = new Indoors(land, {
@@ -506,7 +515,7 @@ export class World {
     if (this.isFloored(p) && !FLOORED_MAY.has(m.t)) return
     if (m.t === 'arrive') return this.arrive(p, m.road)
     if (m.t === 'swing') return this.swing(p, m.facing)
-    if (m.t === 'shoot') return this.shoot(p, m.facing)
+    if (m.t === 'shoot') return this.shoot(p, m.facing, m.aim)
     if (m.t === 'reload') return this.reload(p)
     if (m.t === 'hand') return this.takeInHand(p, m.slot)
     if (m.t === 'use') return this.use(p, m.slot)
@@ -658,7 +667,9 @@ export class World {
     // (Where they face is theirs to tell: a swing goes to one side of it.)
     this.news.push({ t: 'swing', id: p.id, facing: round(facing) })
     if (!p.isTireless) strain(p.stamina, swingCost(w)), this.tellStamina(p)
-    if (!this.horde.swing(p, facing, w, isTired ? TIRED_K : 1) || w === FISTS) return
+    const k = isTired ? TIRED_K : 1
+    const isCarStruck = !p.inside && this.traffic.struckBy(p, facing, w, k)
+    if ((!this.horde.swing(p, facing, w, k) && !isCarStruck) || w === FISTS) return
     // A blow that lands wears it.
     const stack = p.pack[p.hand]!
     if (--stack.left! > 0) return this.ownNew(p)
@@ -666,7 +677,7 @@ export class World {
     this.no(p, `${w.name}已损坏`)
     this.packNew(p)
   }
-  private shoot(p: Here, facing: number) {
+  private shoot(p: Here, facing: number, aim?: CarAim) {
     const g = gunAt(p.pack, p.hand)
     if (!g || !isFiniteAll(facing) || p.reload || this.time - p.swungAt < g.everyS * EARLY_K) return
     const stack = p.pack[p.hand]!
@@ -676,7 +687,12 @@ export class World {
     p.facing = facing
     p.isMoved = true
     stack.loaded--
-    const ends = this.horde.shoot(p, facing, g, p.isRunning ? STRAY_RUN : p.isMoving ? STRAY_WALK : 1)
+    // (At a place of a car, wherever that is by now.)
+    const car = aim && isFiniteAll(aim.along, aim.across, aim.high) && !p.inside ? this.traffic.all.get(aim.car) : undefined
+    const at = car && inCar(car, Math.max(-3, Math.min(3, aim!.along)), Math.max(-1, Math.min(1, aim!.across)))
+    if (at) facing = Math.atan2(at.x - p.x, at.z - p.z)
+    const rise = at ? (car!.y + Math.max(0.1, Math.min(2, aim!.high)) - p.y - MUZZLE_H) / Math.max(1, Math.hypot(at.x - p.x, at.z - p.z)) : 0
+    const ends = this.horde.shoot(p, facing, g, p.isRunning ? STRAY_RUN : p.isMoving ? STRAY_WALK : 1, rise)
     this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]) })
     if (--stack.left! > 0) return this.ownNew(p)
     p.pack[p.hand] = null
@@ -973,12 +989,12 @@ export class World {
   }
   private isFloored = (p: Here) => p.under !== null || this.time < p.flooredUntil
   /** A car runs into them: thrown, they are farther on at once than they could walk; and off their feet for `downS`. */
-  private ram(p: Here, damage: number, push: { x: number; z: number }, downS: number) {
+  private ram(p: Here, damage: number, push: { x: number; z: number }, downS: number, cause: Cause = { what: 'car', by: null }) {
     p.budget = BUDGET_MAX * p.pace
     if (downS) p.reload = null
     if (downS) p.flooredUntil = Math.max(p.flooredUntil, this.time + downS)
     this.news.push({ t: 'knocked', id: p.id, x: round(push.x), z: round(push.z), s: round(downS) })
-    this.hurt(p, damage, { what: 'car', by: null })
+    this.hurt(p, damage, cause)
   }
   /** Dragged under a car from now on, or let go of (null) and down for `s` more; whether they are. */
   private pin(id: string, car: number | null, s: number) {
@@ -1124,8 +1140,15 @@ export class World {
     if (bomber && Object.keys(won).length) addTo(bomber.bag, won), this.ownNew(bomber)
     for (const p of this.standing()) {
       const d = Math.hypot(p.x - x, p.y + 0.5 - y, p.z - z)
-      if (d < r + 1) this.hurt(p, 85 * (o.force ?? 1) * (1 - d / (r + 1.2)), cause)
+      if (d >= r + 1) continue
+      const k = (o.force ?? 1) * (1 - d / (r + 1.2))
+      // (Thrown off their feet, away from it.)
+      const far = Math.hypot(p.x - x, p.z - z) || 1
+      if (k > BLAST_DOWN && !p.isSafe && !p.inside && this.time >= p.sparedUntil) this.ram(p, 85 * k, { x: ((p.x - x) / far) * BLAST_V * k, z: ((p.z - z) / far) * BLAST_V * k }, 1.4 + k, cause)
+      else this.hurt(p, 85 * k, cause)
     }
+    this.horde.blast(x, y, z, r, o.force ?? 1, by)
+    this.traffic.blast(x, y, z, r, o.force ?? 1, by)
     for (const s of this.sheep) if (!s.backAt && Math.hypot(s.x - x, s.y + 0.4 - y, s.z - z) < r * 0.9) this.killSheep(s)
     for (const t of [...this.tablets.values()]) {
       if (!t.body || t.id === o.spares) continue

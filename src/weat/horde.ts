@@ -49,6 +49,8 @@ type Host = {
   /** The other players someone's weapon may strike; and one of them struck by it, and thrown so far (m). */
   foes: (by: string) => (Point & { id: string })[]
   strike: (id: string, by: string, damage: number, push: { x: number; z: number }) => void
+  /** The first car a shot from there comes to, going (x, z) and up by `rise` for each metre: how far, and what it does to it. */
+  car: (from: Point, x: number, z: number, rise: number, range: number) => { far: number; hit: (damage: number, by: string) => void } | null
   hurt: (id: string, damage: number, cause: Cause) => void
   give: (id: string, effect: EffectKind, s: number) => void
   tell: (news: News) => void
@@ -104,6 +106,9 @@ const PUSH_FADE = 7
 /** Knocked off its feet, it slides on so much farther; and is so much longer down than a man. */
 const SLIDE_FADE = 3.3
 const DOWN_TIMES = 1.35
+/** What an explosion does to one at its middle, and how fast it throws it (m/s). */
+const BLAST_HARM = 150
+const BLAST_V = 11
 const APART = 0.55
 /** Farther than this from all, out of sight, it comes on so fast (m/s), so that no one waits a minute for the first. */
 const UNSEEN_R = 27
@@ -284,8 +289,8 @@ export class Horde {
     this.noise(p, HEAR_BLOW_R)
     return struck.length
   }
-  /** A gun fired by someone at `p` toward `facing`, straying `stray` times as far as it does: where each of its pellets ends. */
-  shoot(p: Point & { id: string }, facing: number, g: Gun, stray: number): Point[] {
+  /** A gun fired by someone at `p` toward `facing`, and up by `rise` for each metre, straying `stray` times as far as it does: where each of its pellets ends. */
+  shoot(p: Point & { id: string }, facing: number, g: Gun, stray: number, rise = 0): Point[] {
     const grid = this.host.grid()
     const from = { x: p.x, y: p.y + MUZZLE_H, z: p.z }
     const bodies = this.bodiesFor(p.id)
@@ -294,9 +299,11 @@ export class Horde {
       // (More of them near the middle than far out.)
       const way = facing + (this.host.rnd() - this.host.rnd()) * stray * g.spreadDeg * (Math.PI / 180)
       const [fx, fz] = [Math.sin(way), Math.cos(way)]
+      const up = rise + ((this.host.rnd() - this.host.rnd()) * stray * g.spreadDeg * (Math.PI / 180)) / 2
+      const car = this.host.car(from, fx, fz, up, g.range)
       const inWay = bodies
         .map((body) => ({ body, far: (body.at.x - p.x) * fx + (body.at.z - p.z) * fz, off: Math.abs((body.at.x - p.x) * fz - (body.at.z - p.z) * fx) }))
-        .filter(({ body, far, off }) => far > -R && far < g.range && off < R + AIM_HELP && Math.abs(body.at.y - p.y) < SHOT_RISE)
+        .filter(({ body, far, off }) => far > -R && far < Math.min(g.range, car?.far ?? Infinity) && off < R + AIM_HELP && Math.abs(body.at.y - p.y) < SHOT_RISE)
         .sort((a, b) => a.far - b.far)
       let left = g.through
       for (const { body, far } of inWay) {
@@ -309,9 +316,14 @@ export class Horde {
         struck.set(body, { damage: (was?.damage ?? 0) + damage, fx, fz })
         if (!--left) return at
       }
+      const at = (far: number) => ({ x: p.x + fx * far, y: from.y + up * far, z: p.z + fz * far })
+      if (car && isOpen(grid, from, at(car.far))) {
+        car.hit(g.damage * (0.85 + this.host.rnd() * 0.3) * (1 - Math.max(0, car.far / g.range - 0.5)), p.id)
+        return at(car.far)
+      }
       let far = 0.5
-      while (far < g.range && isOpen(grid, from, { x: p.x + fx * far, y: from.y, z: p.z + fz * far })) far += 0.5
-      return { x: p.x + fx * far, y: from.y, z: p.z + fz * far }
+      while (far < g.range && isOpen(grid, from, { ...at(far), y: from.y })) far += 0.5
+      return { ...at(far), y: from.y }
     })
     for (const [body, { damage, fx, fz }] of struck) {
       const thrown = g.push * Math.min(1, damage / (g.damage * g.pellets * 0.6))
@@ -329,8 +341,8 @@ export class Horde {
     this.noise(p, g.heard)
     return ends
   }
-  /** One struck by no one's hand (a car): so hard, and thrown so fast; knocked off its feet for `downS`, if that is any. */
-  knock(z: Zombie, damage: number, push: { x: number; z: number }, downS = 0) {
+  /** One struck by no one's hand (a car, an explosion of someone's doing): so hard, and thrown so fast; knocked off its feet for `downS`, if that is any. */
+  knock(z: Zombie, damage: number, push: { x: number; z: number }, downS = 0, by: string | null = null) {
     const { mass } = zombieOf(z.kind)
     Object.assign(z.push, { x: push.x / mass, z: push.z / mass })
     z.stunS = Math.max(z.stunS, 0.9 / mass)
@@ -340,7 +352,16 @@ export class Horde {
       z.fade = SLIDE_FADE
       this.host.tell({ t: 'knocked', id: z.id, x: round(z.push.x), z: round(z.push.z), s: round(z.downS) })
     }
-    this.strike(z, damage, null)
+    this.strike(z, damage, by)
+  }
+  /** An explosion there, reaching so far, `force` of a bomb's: they are hurt, and thrown from it. */
+  blast(x: number, y: number, z: number, r: number, force: number, by: string | null) {
+    for (const o of [...this.all.values()]) {
+      const k = force * (1 - Math.hypot(o.x - x, o.y + 0.5 - y, o.z - z) / (r + 1.2))
+      if (k <= 0 || !this.all.has(o.id)) continue
+      const far = Math.hypot(o.x - x, o.z - z) || 1
+      this.knock(o, BLAST_HARM * k, { x: ((o.x - x) / far) * BLAST_V * k, z: ((o.z - z) / far) * BLAST_V * k }, k > 0.2 ? 1.4 + k : 0, by)
+    }
   }
   /** One dragged under a car from now on; or let go of (null), down for `s` more. */
   pin(z: Zombie, car: number | null, s: number) {

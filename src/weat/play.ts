@@ -2267,6 +2267,7 @@ export const NOTHING: Own = { bag: {}, bombs: 0, health: 100, heldBy: null, pack
 export function causeText({ what, by, kind, effect, gear }: Cause, id: string, me?: string) {
   if (what === 'zombie') return kind ? `被${zombieOf(kind).name}${zombieOf(kind).burst ? '炸倒' : '击倒'}` : '被击倒'
   if (what === 'car') return '被汽车撞倒'
+  if (what === 'carBlast') return '被爆炸的汽车炸倒'
   if (what === 'effect') return effect ? `因${effectOf(effect).name}倒下` : '倒下'
   const whose = !by ? '' : by.id === id ? '自己' : by.id === me ? '您' : by.name
   if (what === 'player') return `被${whose}${gear ? `用${gearOf(gear).name}` : '徒手'}击倒`

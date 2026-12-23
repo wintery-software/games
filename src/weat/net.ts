@@ -1,5 +1,6 @@
 // What the page and the world on the server say to each other (worker/weat.ts), as JSON.
 
+import type { CarHarm } from './carHarm'
 import type { CarInfo } from './cars'
 import type { WearPlace, Worn } from './clothes'
 import type { EffectKind, Effects, Spans } from './effectKinds'
@@ -12,8 +13,8 @@ import type { Weather } from './weather'
 import type { ZombieKind } from './zombies'
 
 export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: GearKind | null; worn: Worn }
-/** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; another player, with what in hand (none: bare hands); a car; or what they were under (effectKinds.ts). */
-export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'player' | 'car' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; gear?: GearKind; effect?: EffectKind }
+/** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; another player, with what in hand (none: bare hands); a car, or one that blew up; or what they were under (effectKinds.ts). */
+export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'player' | 'car' | 'carBlast' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; gear?: GearKind; effect?: EffectKind }
 /** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many zombies, and what those brought in. */
 export type Life = { s: number; dug: number; put: number; felled: number; slain: number; coins: number }
 export type ZombieInfoNow = { id: number; kind: ZombieKind; x: number; y: number; z: number; facing: number; health: number }
@@ -81,6 +82,8 @@ export type News =
   | { t: 'carGone'; id: number }
   | { t: 'honk'; id: number; isLong: boolean }
   | { t: 'ram'; x: number; y: number; z: number; v: number }
+  /** A car is struck here, and is now so. */
+  | { t: 'carHarm'; id: number; harm: CarHarm; x: number; y: number; z: number }
   /** A player (a name) or a zombie (a number) is knocked off their feet and thrown, this fast: up again in `s`. */
   | { t: 'knocked'; id: string | number; x: number; z: number; s: number }
   /** They are dragged along under a car; or, `car` null, lie where they are again: up in `s`. */
@@ -142,6 +145,8 @@ export type DevAsk =
   /** A zombie of a kind, close by. */
   | { do: 'zombie'; kind: ZombieKind }
 
+export type CarAim = { car: number; along: number; across: number; high: number }
+
 export type ToWorld =
   | { t: 'me'; x: number; y: number; z: number; facing: number; isMoving: boolean; isRunning?: boolean }
   /** To see squares, those that have changed. */
@@ -157,7 +162,7 @@ export type ToWorld =
   /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use; moved to another; or laid down. */
   | { t: 'swing'; facing: number }
   /** The gun in hand fired that way; or filled from the pack. */
-  | { t: 'shoot'; facing: number }
+  | { t: 'shoot'; facing: number; /** At that place of a car: so far to its front and its left from its middle, and so high. */ aim?: CarAim }
   | { t: 'reload' }
   | { t: 'hand'; slot: number }
   | { t: 'use'; slot: number }
