@@ -43,6 +43,8 @@ type Host = {
   tell: (news: News) => void
   /** One is dead: by whom (null: no one's doing). */
   slain: (z: Zombie, by: string | null) => void
+  /** One burst there, so far round. */
+  burst: (x: number, y: number, z: number, r: number) => void
 }
 
 const R = 0.24
@@ -82,6 +84,9 @@ const FALL_V = 7
 export const SNEAK_TIMES = 2
 const PUSH_FADE = 7
 const APART = 0.55
+/** Farther than this from all, out of sight, it comes on so fast (m/s), so that no one waits a minute for the first. */
+const UNSEEN_R = 27
+const UNSEEN_V = 2
 
 // ── The way to someone ──
 
@@ -264,6 +269,7 @@ export class Horde {
     const { burst } = zombieOf(z.kind)
     if (!burst) return
     this.host.tell({ t: 'burst', x: round(z.x), y: round(z.y), z: round(z.z), r: burst.r })
+    this.host.burst(z.x, z.y, z.z, burst.r)
     const hard = (p: Point) => Math.max(0, 1 - Math.hypot(p.x - z.x, p.y - z.y, p.z - z.z) / (burst.r + 0.6)) ** 0.7
     for (const p of this.host.prey()) {
       if (!hard(p)) continue
@@ -396,9 +402,9 @@ export class Horde {
     }
     const [dx, dz] = [z.goal.x - z.x, z.goal.z - z.z]
     // (Far from all, it comes at its own pace: they are not met one by one a minute apart.)
-    const isFar = all.every((p) => Math.hypot(p.x - z.x, p.z - z.z) > 34)
-    const { v, strollV } = zombieOf(z.kind)
-    if (Math.hypot(dx, dz) > 0.4 && this.go(z, dx, dz, isFar ? Math.max(strollV, v * 0.8) : strollV, dt)) return
+    const isFar = all.every((p) => Math.hypot(p.x - z.x, p.z - z.z) > UNSEEN_R)
+    const { strollV } = zombieOf(z.kind)
+    if (Math.hypot(dx, dz) > 0.4 && this.go(z, dx, dz, isFar ? Math.max(strollV, UNSEEN_V) : strollV, dt)) return
     z.goal = null
     z.restS = isFar ? 0.3 : 1 + rnd() * 4
   }
