@@ -23,7 +23,8 @@
 // Each is softened above 5 kHz, starts on its sound, fades out, and is as loud as the others.
 
 import { spawnSync } from 'node:child_process'
-import { readdirSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const from = process.argv[2]
@@ -76,8 +77,6 @@ const CLIPS = {
   slain: many('mud', 'mud_03*.8', 'mud_05*.8', 'mud_04*.85'),
   spit: many('water', 'slime_04', 'slime_06'),
   burst: many('water', 'slime_09*.6', 'slime_13*.6'),
-  pick: many('sfx2', 'sfx100v2_items_01*.8', 'sfx100v2_items_02*.8'),
-  coins: many('sfx', 'key_open_01*.8', 'key_open_02*.8'),
   eat: many('sfx', 'paper_01', 'paper_02'),
   treat: many('sfx', 'paper_03*.85', 'paper_04*.85'),
 }
@@ -105,6 +104,9 @@ const LAYERED = {
   'step-wood': [0, 1, 2, 3, 4].map((i) => [[`impact/footstep_wood_00${i}`, 1], [`sfx2/sfx100v2_footstep_wood_0${(i % 4) + 1}*.9`, 0.35, 0.004]]),
   'step-metal': [0, 1, 2, 3, 4].map((i) => [[`impact/footstep_concrete_00${i}*.85`, 1], [`impact/impact_plate_light_00${i}*.7`, 0.4]]),
   'step-glass': [0, 1, 2, 3, 4].map((i) => [[`impact/footstep_concrete_00${i}*1.1`, 1], [`impact/impact_glass_light_00${i}*.7`, 0.2]]),
+
+  // A thing picked up, or coins: a dull knock, low, short and soft. (The user's wish, 2026-12-22: never sharp.)
+  pick: [0, 1, 2, 3, 4].map((i) => [[`impact/impact_wood_medium_00${i}@0-.09*.8`, 1], [`impact/impact_wood_heavy_00${i}@0-.09*.9`, 0.5]]),
 
   // A blade: only the air it parts; and as it strikes, itself, the blow and the flesh. (The user's choice, 2026-12-22.)
   'swing-blade': ['1.25', '1.4', '1.1'].map((rate) => [[`sfx2/sfx100v2_air_03@0-.28*${rate}`, 1]]),
@@ -196,10 +198,10 @@ function loudOf(a) {
   for (let i = 0; i < a.length; i += w) loud = Math.max(loud, rms(a, i, Math.min(a.length, i + w * 5)))
   return loud
 }
-/** More than one at once (LAYERED). A blade keeps more of its highs (Hz). */
-const BLADE_SOFT_HZ = 6500
+/** More than one at once (LAYERED). Of some, other pitches are kept (Hz): a blade's highs, and none of what is picked up. */
+const LAYERED_BAND = { 'swing-blade': [60, 6500], 'strike-blade': [60, 6500], pick: [50, 700] }
 function layered(name, layers) {
-  const parts = layers.map(([spec, k, late = 0]) => ({ a: clip(spec, isSwelling(name, spec), name.endsWith('-blade') ? [60, BLADE_SOFT_HZ] : undefined, false), k, at: Math.round(late * RATE) }))
+  const parts = layers.map(([spec, k, late = 0]) => ({ a: clip(spec, isSwelling(name, spec), LAYERED_BAND[name], false), k, at: Math.round(late * RATE) }))
   const all = new Float32Array(Math.max(...parts.map((p) => p.at + p.a.length)))
   for (const { a, k, at } of parts) a.forEach((v, i) => (all[at + i] += v * k))
   return scale(all, LOUD / loudOf(all))
@@ -264,4 +266,7 @@ for (const [name, l] of Object.entries(LOOPS)) {
   save(scale(out, LOOP_LOUD / rms(out)), `${name}.mp3`, '56k')
   loops[name] = [LOOP_SPARE_S, +(LOOP_SPARE_S + n / RATE).toFixed(3)]
 }
-writeFileSync(JSON_OUT, `${JSON.stringify({ clips, birds, loops }, null, 1).replace(/\[\s+([\d.]+),\s+([\d.]+)\s+\]/g, '[$1, $2]')}\n`)
+/** Where each sound lies goes with the one file it lies in: the page asks for that very file, never one it kept from before. */
+const versionOf = (file) => createHash('sha256').update(readFileSync(join(OUT, file))).digest('hex').slice(0, 8)
+const files = { clips: `sounds.mp3?v=${versionOf('sounds.mp3')}`, birds: `bird-calls.mp3?v=${versionOf('bird-calls.mp3')}` }
+writeFileSync(JSON_OUT, `${JSON.stringify({ files, clips, birds, loops }, null, 1).replace(/\[\s+([\d.]+),\s+([\d.]+)\s+\]/g, '[$1, $2]')}\n`)

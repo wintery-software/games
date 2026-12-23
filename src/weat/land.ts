@@ -6,7 +6,7 @@ import { readFine, tonesFrom, type FineSquare, type Tone, type Trims } from './f
 import { chunkOf, CHUNKS, inChunk, unpackChunk } from './grid'
 import type { EXAMPLES } from './script'
 import FILE from './land.json'
-import { parkPlanes } from './planes'
+import { parkPlanes } from './parkPlanes'
 
 /** Where the land's file is. Its name is of what is in it: another land has another. */
 export const LAND_URL = `/weat/${FILE.file}`

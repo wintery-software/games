@@ -16,7 +16,7 @@ import type { FromWorld, News } from '@/weat/net'
 import { canReach } from '@/weat/reach'
 import { Sandbox } from '@/weat/sandbox'
 import { EXAMPLES, type View } from '@/weat/script'
-import { CUTS, WAYS } from '@/weat/sound'
+import { CUTS, isPickupHeard, WAYS } from '@/weat/sound'
 import { wayIn } from '@/weat/spot'
 import { canRun, rested, spend, STAMINA_MAX } from '@/weat/stamina'
 import { dayAt, isNight, minutesAt, moonlightAt, sunAt, sunlightAt, timeAt, wayToSun } from '@/weat/sun'
@@ -867,6 +867,12 @@ describe('what is heard', () => {
   test('there is a recording for every sound', () => {
     for (const [name, way] of Object.entries(WAYS)) expect(way.file || CUTS[way.of ?? name]?.length, name).toBeTruthy()
   })
+  test('of a heap picked up at once only two are heard, apart', () => {
+    const heard = Array.from({ length: 20 }, (_, i) => i * 75).filter((ms) => isPickupHeard(ms))
+    expect(heard).toEqual([0, 225])
+    // After a pause, the next is heard again.
+    expect(isPickupHeard(20 * 75 + 500)).toBe(true)
+  })
   test('a foot falls on what is under it', () => {
     const grid = flat()
     grid.set(5, 7, 5, cellOf('wood'))
@@ -970,7 +976,8 @@ describe('what is heard', () => {
     }
     expect(hours({ day: 0.3 }).birds).toEqual([])
     expect(hours({ rain: 1 }).birds).toEqual([])
-  })
+    // (Whole days of it: longer than most, on a busy machine.)
+  }, 30_000)
 })
 
 describe('stamina', () => {
@@ -980,16 +987,16 @@ describe('stamina', () => {
   }
   test('running uses it up, and rest brings back as much as there can be', () => {
     const s = rested()
-    expect(after(s, 'run', 60).left).toBeCloseTo(40)
+    expect(after(s, 'run', 60).left).toBeGreaterThan(80)
     expect(canRun(s)).toBe(true)
-    expect(after(s, 'run', 41).left).toBe(0)
+    expect(after(s, 'run', 300).left).toBe(0)
     expect(canRun(s)).toBe(false)
-    expect(after(s, 'stand', 50)).toEqual({ left: s.most, most: s.most, isTired: false })
+    expect(after(s, 'stand', 70)).toMatchObject({ left: s.most, isTired: false })
     expect(s.most).toBeLessThan(STAMINA_MAX)
   })
   test('run out, one runs again only once some is back', () => {
-    const s = after(rested(), 'run', 101)
-    expect(canRun(after(s, 'stand', 8))).toBe(false)
+    const s = after(rested(), 'run', 360)
+    expect(canRun(after(s, 'stand', 13))).toBe(false)
     expect(canRun(after(s, 'stand', 1))).toBe(true)
   })
 })

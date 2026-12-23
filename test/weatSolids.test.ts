@@ -5,14 +5,14 @@ import { gunzipSync } from 'node:zlib'
 
 import { expect, test } from 'vitest'
 
-import { withAidStation } from '@/weat/aidStation'
-import { cellOf } from '@/weat/kinds'
 import { CHUNKS, Grid, HEIGHT } from '@/weat/grid'
-import { bareLand, LAND_URL, readLand } from '@/weat/land'
+import { cellOf } from '@/weat/kinds'
+import { LAND_URL, readLand } from '@/weat/land'
 import { meets, solidsOf } from '@/weat/solids'
+import { survivorsLand } from '@/weat/shut'
 import { floorAt, isBlockedAt, PLAYER_R, walk, type Walker } from '@/weat/walk'
 
-const land = withAidStation(bareLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))))
+const land = survivorsLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))
 const solids = solidsOf(land)
 const gridOf = () => new Grid(land.chunk, solids)
 const RULES = { gravity: 1, speed: 1 }
