@@ -1,5 +1,5 @@
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Cancel01Icon, Gps01Icon, Location01Icon, Maximize01Icon, Minimize01Icon, RotateCcwIcon, RotateCwIcon, TriangleIcon } from '@hugeicons/core-free-icons'
+import { ArrowExpand01Icon, ArrowShrink02Icon, Cancel01Icon, Gps01Icon, Location01Icon, RotateCcwIcon, RotateCwIcon, TriangleIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassCard, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
@@ -207,7 +207,7 @@ function Sheet({ play, isFull, onSize }: { play: Play; isFull: boolean; /** To a
       {/* (On the same ground as the buttons that turn it: bare, as in other panels, they would be lost on the map.) */}
       <div className="absolute top-(--edge-t) right-(--edge-r) flex gap-2">
         <GlassButton aria-label={isFull ? '缩小' : '放大'} className="w-10 !px-0" onClick={onSize}>
-          <HugeiconsIcon icon={isFull ? Minimize01Icon : Maximize01Icon} />
+          <HugeiconsIcon icon={isFull ? ArrowShrink02Icon : ArrowExpand01Icon} />
         </GlassButton>
         <GlassDialogClose data-head-close="" aria-label="关闭" className="w-10 !px-0">
           <HugeiconsIcon icon={Cancel01Icon} />
