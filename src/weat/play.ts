@@ -6,7 +6,7 @@ import { type CarInfo, outOfCar } from './cars'
 import type { Cause, DevAsk, Drop, FromWorld, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
 import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { effectOf, isLame, restOf } from './effectKinds'
-import { gearOf, HAND_SLOTS, kgOf, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
+import { gearOf, HAND_SLOTS, kgOf, move, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
 import { Fingers } from './fingers'
 import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isInside, placeOf, SIZE, unpackChunk } from './grid'
@@ -759,8 +759,14 @@ export class Play {
     this.link.send({ t: 'use', slot })
     this.sound(gearOf(kind).is === 'food' ? 'eat' : 'treat', this.me.x, this.me.y, this.me.z)
   }
+  /** Moved here at once, as the server will. */
   moveGear(from: number, to: number) {
     this.link.send({ t: 'move', from, to })
+    const pack = structuredClone(this.own.pack)
+    move(pack, from, to)
+    this.own = { ...this.own, pack }
+    if (this.me?.model) this.stage.hold(this.me.model, this.inHand)
+    this.hears.shown({ own: this.own })
   }
   discard(slot: number) {
     this.link.send({ t: 'discard', slot })
