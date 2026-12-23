@@ -34,6 +34,7 @@ import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
 import { Fell } from '@/components/WeatFell'
 import { Key } from '@/components/WeatKey'
+import { RefusedDialog } from '@/components/WeatRefused'
 import { WeatTip } from '@/components/WeatTip'
 import { Coins } from '@/components/WeatCoins'
 import { Details, FreePoints, StaminaText } from '@/components/WeatDetails'
@@ -64,7 +65,7 @@ import { holdPointer, layPointers, watchDisabled } from '@/weat/pointers'
 import { type Fallen, NOT_PLAYED, NOTHING, type Opened, Play, type Shown } from '@/weat/play'
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
-import { askSpot } from '@/weat/spot'
+import { askSpot, isAsking, setAsking } from '@/weat/spot'
 import { fetchSounds, loadSounds, playEngines, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, GROUND, LABEL, MARK } from '@/weat/style'
 import { AUTO_STEPS } from '@/weat/autoPicture'
@@ -97,6 +98,8 @@ const HIDING = 'transition-opacity duration-500 ease-out inert:opacity-0'
 const LOW_HEALTH = 30
 /** How long the name of the thing just taken in hand is shown (ms). */
 const NAME_MS = 1600
+/** How long the loading screen waits for a new player to say whether the page may know where they are (ms). */
+const ASK_MOST_MS = 20_000
 const EDGES = 'bg-[radial-gradient(ellipse_at_center,transparent_52%,rgb(185_28_28/0.75)_100%)]'
 const ROUND = 'w-12 !px-0'
 const WAY: Record<Way, [number, number]> = { up: [0, 1], down: [0, -1], left: [-1, 0], right: [1, 0] }
@@ -196,8 +199,10 @@ function Game() {
   const [ride, setRide] = useState<'on' | 'out' | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const loaded = useRef<HTMLDivElement>(null)
+  /** Told that they come in downtown, for they will not tell where they are. */
+  const [isRefused, setIsRefused] = useState(false)
   const isAway = isFalling || !!ride
-  const isCovered = isLoading || isAway || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || (isMateOpen && !!mate) || !!code
+  const isCovered = isLoading || isAway || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || (isMateOpen && !!mate) || !!code || isRefused
 
   useEffect(() => {
     const made = new Play(
@@ -320,10 +325,22 @@ function Game() {
     play?.setCovered(isCovered)
   }, [play, isCovered])
 
-  // The first time, into the world where they are on the earth, if that is on the map.
+  // The first time, into the world where they are on the earth, if that is on the map; downtown, if they will not tell (once the map has it, and they know).
+  const ask = useCallback(async () => {
+    const spot = await askSpot()
+    const isTold = spot === 'refused' && play!.hasDowntown
+    setIsRefused(isTold)
+    if (isTold) return play!.hold(Infinity)
+    setAsking(false)
+    if (typeof spot === 'string') play!.hold(0)
+    else play!.arrive(spot)
+  }, [play])
   useEffect(() => {
-    if (play && shown.isReady && shown.isNew) void askSpot().then((spot) => typeof spot !== 'string' && play.arrive(spot))
-  }, [play, shown.isReady, shown.isNew])
+    if (!play || !shown.isReady || !(shown.isNew || isAsking())) return
+    setAsking(true)
+    play.hold(ASK_MOST_MS)
+    void ask()
+  }, [play, ask, shown.isReady, shown.isNew])
 
   // The keyboard's own: what is in hand, and the bag, the map and the codex, open or not. (Walking and jumping are the game's: play.ts.)
   useEffect(() => {
@@ -378,7 +395,7 @@ function Game() {
     if (sideways) style.setProperty('--dev-fps-line-top', 'calc(100dvh - 28px - env(safe-area-inset-bottom))')
     return () => ['--dev-fps-column-top', '--dev-fps-line-top'].forEach((name) => style.removeProperty(name))
   }, [plates, sideways])
-  const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
+  const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} onRefused={() => setIsRefused(true)} /> }), [play])
 
   /** Into the dark; over once it is. */
   const dusk = () => dark.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUSK_MS, easing: 'ease-in-out', fill: 'forwards' }).finished
@@ -769,6 +786,16 @@ function Game() {
           setShown((was) => ({ ...was, claims: null }))
         }}
         onClose={() => setShown((was) => ({ ...was, claims: null }))}
+      />
+
+      <RefusedDialog
+        open={isRefused}
+        onAllowed={ask}
+        onEnter={() => {
+          setAsking(false)
+          setIsRefused(false)
+          play?.arriveDowntown()
+        }}
       />
 
       {fallen && <Fell fallen={fallen} isRising={isRising} onRise={rise} />}
