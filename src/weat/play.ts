@@ -2735,7 +2735,9 @@ export class Play {
       if (this.body) middle = this.fallOn(me.model, this.body, dt)
       const { x, z } = me.model.position
       this.using(me.id, x, me.y + PLAYER_H + RING_UP - (me.model.userData.motion.rest?.k ?? 0) * SEATED_DOWN, z, dt)
-      this.stage.show(this.passing?.isInside ? null : { model: me.model, x, y: me.y, z, isGrounded: me.isGrounded })
+      // (In a wall that faces the camera, they are not seen through it; one that faces away stays open till the door in it is shut.)
+      const isWalledIn = this.passing?.isInside && (this.passing.isWaiting || this.stage.isFaced(this.passing.passage.gate))
+      this.stage.show(isWalledIn ? null : { model: me.model, x, y: me.y, z, isGrounded: me.isGrounded })
     }
 
     if (!isStill) this.reachThings(now)

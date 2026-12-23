@@ -424,6 +424,8 @@ export class Stage {
   setEntrances(doors: readonly Door[]) {
     if (this.tones && this.land) this.entrances.set(this.land, doors, this.thingsMaterial, VEIL_LAYER)
   }
+  /** Whether what faces so is seen from the front. */
+  isFaced = ({ nx, nz }: { nx: number; nz: number }) => nx * this.toCamera.x + nz * this.toCamera.z > 0
   /** What opens in one of those ways in, by its place among them. */
   frameOf = (door: number) => this.entrances.gates[door]?.frame ?? null
   /** How far each door is open now, by its place among the ways in, or the room's own (0 to 1): the rest are shut. */

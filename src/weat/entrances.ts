@@ -33,7 +33,7 @@ const OVER = 0.012
 const SIGN_TONES: Record<string, string> = { dba63f: '#ffc247', e3e2da: '#ffeccb', cf2a3c: '#ff4a55', '2563a6': '#4b9cf0' }
 /** A sign over a door: so high over its foot, no farther out, its middle no farther to a side than the door's edge and this (m); its letters no farther apart. */
 const SIGN = { from: 1.8, to: 9, out: 2.6, aside: 1.2, gap: 1 }
-const [WALL, FLOOR, LAMP, GLASS] = ['#ffc27a', '#c98f58', '#fff3d6', '#ffd292']
+const [WALL, FENDER, FLOOR, LAMP, GLASS] = ['#ffc27a', '#a8744a', '#c98f58', '#fff3d6', '#ffd292']
 
 /** Where a door's light comes from: over the middle of its foot, the way it faces, and how wide it is. */
 export type Shine = { x: number; y: number; z: number; nx: number; nz: number; w: number }
@@ -88,6 +88,8 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
       const deep = -Math.max(back + 0.04, clear(at, from, to, top, isGate ? GATE_D : HALL_D))
       const k = isGate ? 0.75 : 1
       front(WALL, k, from, to, foot, top, deep)
+      // (Where cars go in, what they would run against is of another colour.)
+      if (isGate) front(FENDER, k * 0.6, from, to, foot, foot + 0.9, deep + OVER), front(LAMP, 0.5, from, to, foot + 0.9, foot + 0.98, deep + OVER)
       const lamps = isGate ? Math.max(1, Math.round((to - from) / 2.6)) : 1
       const each = (to - from) / lamps
       for (let i = 0; i < lamps; i++) front(LAMP, 2, from + each * (i + 0.2), from + each * (i + 0.8), top - 0.3, top - 0.16, deep + OVER)
