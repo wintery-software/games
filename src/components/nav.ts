@@ -4,6 +4,7 @@
 // to another screen is a button that calls `go`.
 
 import { GAMES as FLASH_GAMES, hrefOf, parentOf, SERIES as FLASH_SERIES, seriesHrefOf } from '@/flash/games'
+import { refreshByItself } from '@/shared/newVersion'
 
 /** The site's own icon. */
 export const SITE_ICON = '/favicon.svg'
@@ -122,6 +123,9 @@ export function go(href: string, cover?: Cover) {
     h.ask()
     return
   }
+  // To a menu, or from one, with a new version of the site about: the browser loads it, all of it new.
+  const from = screenOf(location.pathname)
+  if (!(from && SCREENS[from].game && SCREENS[path].game) && refreshByItself({ to: to + url.hash, leave: () => cover?.done })) return
   // Back to the screen just before this one (a back button): the browser's own step back, so that
   // its back button does not then lead into the screen just left.
   if (!cover && (history.state as Entry | null)?.from === to) {

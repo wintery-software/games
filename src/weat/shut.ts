@@ -27,12 +27,20 @@ type Way = { x: number; z: number; y: number; high: number; /** How far in (cell
 export function shutLand(land: Land, open: readonly Door[]): Land {
   const dark = cellOf('stone') | (land.tones.indexOf(land.trims.bay) << 11)
   const isOpen = (x: number, z: number) => open.some((d) => Math.hypot(d.x - x, d.z - z) < d.w / 2 + SAME)
-  /** A square as it is drawn, its ways in with nothing behind them shut. */
+  /** A square as it is drawn, its ways in with nothing behind them shut, and those with a shutter that goes up known. */
   const fineOf: Land['fineOf'] = (c) => {
     const fine = land.fineOf(c)
     if (!fine) return fine
     const [x0, z0] = cornerOf(c)
-    return { ...fine, pieces: fine.pieces.map((p) => ((p.kind === 'door' || p.kind === 'gate') && !isOpen(x0 + (p.ax + p.bx) / 2, z0 + (p.az + p.bz) / 2) ? { ...p, isShut: true } : p)) }
+    return {
+      ...fine,
+      pieces: fine.pieces.map((p) => {
+        const isLikeDoor = p.kind === 'door' || p.kind === 'gate'
+        if (!isLikeDoor && p.kind !== 'garage' && p.kind !== 'dock') return p
+        if (isOpen(x0 + (p.ax + p.bx) / 2, z0 + (p.az + p.bz) / 2) === isLikeDoor) return p
+        return { ...p, ...(isLikeDoor ? { isShut: true } : { isWayIn: true }) }
+      }),
+    }
   }
   /** The columns of a square's ways in that are to be filled, from the wall's face inward; they may lie in the next square. */
   const known = new Map<number, Way[]>()
