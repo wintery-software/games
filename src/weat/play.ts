@@ -15,6 +15,7 @@ import { stepOn } from './gait'
 import { swingingOf, SWING_SIDE } from './motion'
 import { countOf, gearOf, gunAt, HAND_SLOTS, NO_SLOT, isBlade, isFists, move, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
 import { isLandscapePhone } from '@/components/layout'
+import { Bathing } from './bathing'
 import { bodyOf, Falling, lands, poseOf, TOLD_S, type Body } from './falling'
 import type { Gun } from './guns'
 import { MUZZLE_H } from './horde'
@@ -342,6 +343,8 @@ export class Play {
   private zoom = 1
   /** The zoom out on the land, kept while in a room. */
   private zoomOut = 1
+  /** The bath they are in: how far from where they stand they are drawn (units), and how fast they go there. */
+  private bath: { id: string; bathing: Bathing; x: number; z: number; went: { x: number; z: number } } | null = null
   /** A code stone too far off to open, or a thing in the room something is to be done with: walked to first. */
   private errand: { aim: Aim; hand: Item; stuckS: number } | { thing: Fixture; doing: Doing; way: { x: number; z: number }[]; stuckS: number } | null = null
   private isDrawn = false
@@ -736,6 +739,7 @@ export class Play {
     this.before = { zoom: this.zoom, turn: this.stage.turning.at, round: 0 }
     this.later = []
     this.errand = this.press = this.fingers = this.drag = null
+    this.endBath()
     this.isBack = true
     // Nothing is at hand any more, no door is asked of, no gun is being filled.
     this.leaveThings()
@@ -783,6 +787,7 @@ export class Play {
     if (this.room) this.zoomTo(Math.max(this.zoomOut, this.stage.zoomOf(this.room.plan)))
     else if (wasIn) this.zoomTo(this.zoomOut)
     this.grid.free((c) => c >= CHUNKS * CHUNKS)
+    this.endBath()
     this.stage.setRoom(this.room)
     this.door = null
     this.knockedAt = -Infinity
@@ -823,7 +828,7 @@ export class Play {
     this.pointed = plan.fixtures.find((f) => f.id === id) ?? null
     this.stage.canvas.style.cursor = this.pointed ? 'pointer' : ''
     const errand = this.errand && 'thing' in this.errand ? this.errand.thing : null
-    this.setLit(this.menu ?? errand ?? this.pointed ?? this.near)
+    this.setLit(this.bath ? null : this.menu ?? errand ?? this.pointed ?? this.near)
     const at = this.lit && this.stage.thingOnPage(this.lit.id)
     if (at && this.litName) this.putWord(this.litName, at.x, at.top - NAME_OVER_PX)
     if (this.litKey) this.litKey.hidden = this.lit !== this.near || !!this.menu
@@ -895,8 +900,38 @@ export class Play {
     me.facing = facingTo(thing, this.room!.slot, me)
     this.used = { thing, pointed: this.pointed }
     this.setNear(thing)
+    if (thing.does === 'bathe') return this.bathe(thing)
     this.askThing(thing.id, ask)
     this.hears.using(thing.id)
+  }
+  /** Into the bath: only to be seen (bathing.ts). They stand by it all the while, and are drawn in it. */
+  private bathe(thing: Fixture) {
+    if (this.bath || !this.stage.inBath(thing.id)) return
+    this.bath = { id: thing.id, bathing: new Bathing(), x: 0, z: 0, went: { x: 0, z: 0 } }
+    this.stage.bath = this.bath
+  }
+  /** One who bathes, on by `dt`: where they are drawn, and the way they face. */
+  private turnBath(bath: NonNullable<Play['bath']>, dt: number) {
+    const { me, stage } = this
+    const at = stage.inBath(bath.id)
+    bath.bathing.step(dt)
+    if (!me?.model || !at || bath.bathing.isOver) return this.endBath()
+    const { inside, up, isLeaving } = bath.bathing
+    const over = Math.atan2(at.x - me.x, at.z - me.z)
+    if (!isLeaving) me.facing = inside < 0.6 ? over : at.facing
+    else if (!this.wasMoving) me.facing = over + Math.PI
+    const [x, z] = [(at.x - me.x) * inside, (at.z - me.z) * inside]
+    // (Their legs go with it, from the next frame on.)
+    bath.went = dt && !this.wasMoving ? { x: (x - bath.x) / dt, z: (z - bath.z) / dt } : { x: 0, z: 0 }
+    Object.assign(bath, { x, z })
+    me.model.position.x += x
+    me.model.position.z += z
+    me.model.position.y += up
+    me.model.userData.grip.visible = inside < 0.3
+  }
+  private endBath() {
+    this.bath = this.stage.bath = null
+    if (this.me?.model) this.me.model.userData.grip.visible = true
   }
   /** A press on a point of the page that did not move: the menu of the thing there; on none, an open one is shut. */
   private pressThing({ x, y, isTouch }: { x: number; y: number; isTouch: boolean }) {
@@ -1773,6 +1808,7 @@ export class Play {
     if (Math.hypot(this.thrown.x, this.thrown.z) > THROWN_V_MIN) (dx = 0), (dz = 0)
     const was = { x: me.x, y: me.y, z: me.z, vy: me.vy, onY: me.on ? (this.tablets.get(me.on)?.machine?.dy ?? 0) : 0 }
     const isMoving = !!(dx || dz)
+    if (this.bath && (isMoving || this.isJump || this.isAttacking)) this.bath.bathing.leave()
     const isRunning = isMoving && !isStill && (this.isPushed || !!key('ShiftLeft', 'ShiftRight')) && canRun(this.stamina) && !isLame(this.own.effects)
     if (!isStill) {
       const rules = { gravity: 1, speed: 1 }
@@ -1815,7 +1851,8 @@ export class Play {
     const went = Math.hypot(me.x - was.x, me.z - was.z)
     if (!isFallen && dt) this.going = { x: (me.x - was.x) / dt, z: (me.z - was.z) / dt }
     if (this.errand) this.errand.stuckS = went < WALK_V * dt * 0.2 ? this.errand.stuckS + dt : 0
-    stepOn(me, isStill ? 0 : went, dt)
+    const drawn = this.bath?.went ?? { x: 0, z: 0 }
+    stepOn(me, isStill ? 0 : went + Math.hypot(drawn.x, drawn.z) * dt, dt)
     // (Against a wall, no one runs.)
     this.tire(!isMoving || went <= WALK_V * dt * 0.1 ? 'stand' : isRunning ? 'run' : 'walk', dt)
     const white = this.stage.sky.white.value
@@ -1837,7 +1874,8 @@ export class Play {
     let middle = { x: 0, z: 0 }
     if (me.model) {
       me.model.position.set(me.x, me.y - this.rise, me.z)
-      this.stage.move(me.model, { facing: me.facing, vx: dt ? (me.x - was.x) / dt : 0, vz: dt ? (me.z - was.z) / dt : 0, vy: me.vy, stride: me.stride, step: me.step, leap: this.leap }, dt)
+      this.stage.move(me.model, { facing: me.facing, vx: (dt ? (me.x - was.x) / dt : 0) + drawn.x, vz: (dt ? (me.z - was.z) / dt : 0) + drawn.z, vy: me.vy, stride: me.stride, step: me.step, leap: this.leap }, dt)
+      if (this.bath) this.turnBath(this.bath, dt)
       this.redS = Math.max(0, this.redS - clockDt)
       this.stage.redden(me.model, this.redS > 0)
       me.model.visible = !(isProof(this.own.effects) && isBlink(now))
@@ -1940,7 +1978,7 @@ export class Play {
     this.stage.frame(isStill || !RULES.isBuildable ? null : point ? this.framed(point, this.press?.hand ?? this.hand) : this.tapped && { ...this.tapped.frame, cell: undefined })
     const day = dayAt(this.now)
     const machines = [...this.tablets.values()].flatMap((t) => t.machine ?? [])
-    this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), air)
+    this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), { ...air, shower: this.bath?.bathing.water })
 
     // The camera follows them, evenly.
     const eye = 1 - Math.exp(-clockDt * weatTuning.values.follow)
