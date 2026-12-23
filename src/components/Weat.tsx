@@ -334,12 +334,15 @@ function Game() {
   // The first time, into the world where they are on the earth, if that is on the map; downtown, if they will not tell (once the map has it, and they know).
   const ask = useCallback(async () => {
     const spot = await askSpot()
-    const isTold = spot === 'refused' && play!.hasDowntown
-    setIsRefused(isTold)
-    if (isTold) return play!.hold(Infinity)
+    if (spot === 'refused' && play!.hasDowntown) {
+      play!.hold(Infinity)
+      return setIsRefused(true)
+    }
     setAsking(false)
-    if (typeof spot === 'string') play!.hold(0)
-    else play!.arrive(spot)
+    // (What they are told already stays until they choose, but for the place itself.)
+    if (typeof spot === 'string') return play!.hold(0)
+    setIsRefused(false)
+    play!.arrive(spot)
   }, [play])
   useEffect(() => {
     if (!play || !shown.isReady || !(shown.isNew || isAsking())) return

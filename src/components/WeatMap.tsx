@@ -13,7 +13,7 @@ import { GROUND, LABEL, SMALL } from '@/weat/style'
 // Weat's map: a small one, round, always in the corner, of what is round the player; and the whole of it, opened from there,
 // to drag, to turn and to zoom. Both show the picture the game keeps of the area (weat/map.ts), and its places on it
 // (weat/landmarks.ts), with their names on the whole one: the small one turned as the
-// camera is, with a compass that turns it back; the whole one with north up.
+// camera is, with a compass that turns it back; the whole one with north up. In a room the small one shows the room.
 
 /** How much is seen on the small map: CSS pixels to a metre. */
 const SMALL_SCALE = 1.1
@@ -24,7 +24,7 @@ const NORTH_COS = 0.9998
 /** So near the middle of the pin (px), it is the pin that is pressed. */
 const PIN_R_PX = 22
 
-/** What is round the player, in a circle; pressed, the whole map opens. At its rim the compass: pressed, the camera turns back to north (`onNorth`; none, no compass). On a plate at its foot, where the player is, and `children`. (`className` gives its width.) */
+/** What is round the player, in a circle, or the room they are in; pressed, the whole map opens. At its rim the compass: pressed, the camera turns back to north (`onNorth`; none, no compass). On a plate at its foot, where the player is, and `children`. (`className` gives its width.) */
 export function Minimap({ play, className, isHidden = false, onOpen, onNorth, children }: { play: Play; className?: string; /** Out of sight for a while. */ isHidden?: boolean; onOpen: () => void; onNorth?: () => void; children?: ReactNode }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const needle = useRef<HTMLSpanElement>(null)
@@ -38,7 +38,7 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
     const at = toLatLon(x, z)
     write(lat.current, at.lat.toFixed(PLACE_DIGITS))
     write(lon.current, at.lon.toFixed(PLACE_DIGITS))
-    return { x, z, scale: SMALL_SCALE, turn }
+    return { x, z, scale: SMALL_SCALE, turn, room: play.roomNow() }
   }
   useMap(play, canvas, next, null, 7)
   return (
