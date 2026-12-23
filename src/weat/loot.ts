@@ -18,8 +18,8 @@ export const BOXES = {
   desk: { name: '办公桌', s: 3, finds: [0, 1], coins: [0, 12], shares: { energyBar: 6, painkiller: 5, chips: 4, chocolate: 4, coldBrew: 4, golfClub: 1.5, daypack: 1 } },
   medicine: { name: '药柜', s: 5, finds: [1, 3], shares: { bandage: 12, painkiller: 9, splint: 5, antibiotics: 5, firstAidKit: 3 } },
   locker: { name: '储物柜', s: 4, finds: [0, 2], coins: [0, 15], shares: { baton: 5, bandage: 6, water: 5, energyBar: 6, bat: 3, sportsDrink: 3, painkiller: 3, pistolRounds: 3, hoodie: 3, jeans: 2, sneakers: 2, daypack: 2, leatherJacket: 1 } },
-  evidence: { name: '证物柜', luck: 1.6, s: 7, finds: [1, 2], coins: [10, 60], shares: { machete: 6, katana: 2.5, bat: 6, crowbar: 5, kitchenKnife: 5, sledgehammer: 2, painkiller: 4, revolver: 2, magnumRounds: 3 } },
-  equipment: { name: '警用装备柜', luck: 1.9, s: 9, finds: [2, 3], shares: { baton: 10, stunBaton: 7, ram: 2.5, firstAidKit: 7, stabVest: 7, bandage: 5, fireAxe: 2, splint: 3, pistol: 3, shotgun: 1.5, pistolRounds: 8, shells: 5 } },
+  evidence: { name: '证物柜', luck: 1.6, s: 7, finds: [1, 2], coins: [10, 60], shares: { machete: 6, katana: 2.5, bat: 6, crowbar: 5, kitchenKnife: 5, sledgehammer: 2, painkiller: 4, revolver: 2, magnumRounds: 3, ak47: 0.7, shortRifleRounds: 1.5 } },
+  equipment: { name: '警用装备柜', luck: 1.9, s: 9, finds: [2, 3], shares: { baton: 10, stunBaton: 7, ram: 2.5, firstAidKit: 7, stabVest: 7, bandage: 5, fireAxe: 2, splint: 3, pistol: 3, shotgun: 1.5, ar15: 0.8, mp5: 0.6, pistolRounds: 8, shells: 5, carbineRounds: 3 } },
   // (A car's, by the way: gone through by others before, more often than not.)
   trunk: { name: '后备箱', s: 3, finds: [0, 1], coins: [0, 6], shares: { water: 8, soda: 4, chips: 4, energyBar: 4, cannedBeans: 3, bandage: 5, painkiller: 2, firstAidKit: 0.6, wrench: 5, crowbar: 3, bat: 2, golfClub: 1.5, shovel: 1.5, sneakers: 1.5, hoodie: 2, daypack: 1.5, hikingPack: 0.4, pistolRounds: 1 } },
   // (That of one still driven until just now: packed to flee.)

@@ -16,16 +16,28 @@ export type Ground = Stuff | 'dry' | 'gravel' | 'asphalt' | 'wet' | 'snow' | 'wa
 export const DAY_BIRDS = ['crow', 'pigeon', 'collared-dove', 'mourning-dove', 'finch', 'sparrow', 'jay', 'chaffinch'] as const
 export const NIGHT_BIRDS = ['horned-owl', 'screech-owl'] as const
 export type Bird = (typeof DAY_BIRDS)[number] | (typeof NIGHT_BIRDS)[number]
-export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | 'reload' | `reload-pistol${'' | '-drop'}` | `horn-${Make}` | `horn-${Make}-long` | 'ram' | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | 'engine-start' | 'engine-stop' | 'tyre-burst' | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}`
+export type Sound = `${'step' | 'run' | 'jump' | 'land'}-${Ground}` | `${'hit' | 'break' | 'put'}-${Stuff}` | 'splash' | 'fuse' | 'blast' | 'shot' | 'thunder' | 'hurt' | 'death' | 'fall' | 'rise' | 'leg' | 'sheep' | 'say' | 'start' | `${'swing' | 'strike'}${'' | '-blade' | '-fist'}` | 'slain' | 'spit' | 'burst' | 'pick' | 'coins' | 'eat' | 'treat' | 'reload' | `reload-pistol${'' | '-drop'}` | `reload-${'rifle' | 'bolt'}${'' | '-out'}` | `horn-${Make}` | `horn-${Make}-long` | 'ram' | 'lift-shut' | 'lift-ding' | 'lift-open' | `gun-${GunKind}` | `bird-${Bird}` | 'engine-start' | 'engine-stop' | 'tyre-burst' | `door-${'open' | 'shut'}` | `shutter-${'up' | 'down'}`
 /** What goes on all the time, each from 0 (not heard) to 1. */
 export type Around = { rain: number; wind: number; water: number; wheels: number; propeller: number; shower: number; /** The lift one rides. */ lift: number }
 export const SILENT: Around = { rain: 0, wind: 0, water: 0, wheels: 0, propeller: 0, shower: 0, lift: 0 }
 
-/** How long a pistol's next magazine and its slide are heard (s), and how soon after them it can be fired. */
-const SLIDE_S = 0.78
+/** A gun whose magazine is changed: the old one heard to go; and the next one put in and the slide or the bolt racked, and how long that is heard (s). */
+export type Change = { out: Sound; in: Sound; inS: number }
+const change = (of: 'rifle' | 'bolt', inS: number): Change => ({ out: `reload-${of}-out`, in: `reload-${of}`, inS })
+export const CHANGES = {
+  pistol: { out: 'reload-pistol-drop', in: 'reload-pistol', inS: 0.78 },
+  mp5: change('rifle', 0.77),
+  ar15: change('rifle', 0.77),
+  ddm4: change('rifle', 0.77),
+  mcx: change('rifle', 0.77),
+  ak47: change('rifle', 0.77),
+  t3x: change('bolt', 0.99),
+} satisfies Partial<Record<GunKind, Change>>
+export const changeOf = (kind: string | null | undefined): Change | undefined => (CHANGES as Record<string, Change>)[kind ?? '']
+/** How soon after it is racked it can be fired (s). */
 const SLIDE_REST_S = 0.1
-/** For a pistol that is filled in `s`: how long after its magazine is dropped the next one is put in, so that the slide is heard to go home just before it can be fired. */
-export const slideIn = (s: number) => Math.max(0, s - SLIDE_S - SLIDE_REST_S)
+/** For a gun that is filled in `s`: how long after its magazine is out the next one is put in, so that the slide is heard to go home just before it can be fired. */
+export const slideIn = (s: number, { inS }: Change = CHANGES.pistol) => Math.max(0, s - inS - SLIDE_REST_S)
 
 type Place = { x: number; y: number; z: number }
 type Walking = Place & { stride: number }
