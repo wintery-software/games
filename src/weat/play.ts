@@ -44,6 +44,7 @@ import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
+import { cursorOf, holdPointer, type Pointer } from './pointers'
 import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
 import { canRun, rested, sitOn, sleepOn, spend, strain, type Gait, type Stamina } from './stamina'
 import { pace, rest } from './stats'
@@ -349,6 +350,8 @@ export class Play {
   private near: Fixture | null = null
   /** The one under the mouse, whether near or not; the one that is lit and named, and its name; and the one whose menu is open. */
   private pointed: Fixture | null = null
+  /** The mouse's pointer over the world; null: the plain one. */
+  private pointer: Pointer | null = null
   /** The one put to use last, and what was pointed at then: it stays the one at hand till they walk, or point at another. */
   private used: { thing: Fixture; pointed: Fixture | null } | null = null
   private lit: Fixture | null = null
@@ -1094,7 +1097,6 @@ export class Play {
     this.setLit(null)
     this.pointed = this.click = this.used = null
     this.isPointing = false
-    this.stage.canvas.style.cursor = ''
   }
   private point(x: number, y: number) {
     if (x !== this.hover?.x || y !== this.hover.y) this.isPointing = true
@@ -1112,7 +1114,6 @@ export class Play {
   private light() {
     const { hover } = this
     this.pointed = hover && this.isPointing && !this.drag ? this.pick(hover.x, hover.y) : null
-    this.stage.canvas.style.cursor = this.pointed ? 'pointer' : ''
     const errand = this.errand && 'thing' in this.errand ? this.errand.thing : null
     this.setLit(this.bath || this.resting?.how === 'sleep' ? null : (this.menu ?? errand ?? this.pointed ?? (this.resting ? null : this.near)))
     const at = this.lit && this.thingOnPage(this.lit.id)
@@ -1120,6 +1121,28 @@ export class Play {
     if (this.litKey) this.litKey.hidden = this.lit !== this.near || !!this.menu
     if (this.wayOut && this.lit?.does === 'leave') this.wayOut.style.visibility = 'hidden'
     for (const [e, pin] of this.pins) this.putPin(e, pin)
+  }
+  /** What the mouse's pointer is, by what a press would do where it is. */
+  private turnPointer() {
+    const { hover, pointed } = this
+    let pointer: Pointer | null = null
+    if (this.drag && !this.click) pointer = 'shut'
+    else if (hover && this.me && !this.fallen && !RULES.isBuildable) {
+      const { pack, hand } = this.own
+      // (At the wheel they have no hand free for a weapon.)
+      const canStrike = !this.room?.plan.isSafe && !this.wheel
+      const strike = gunAt(pack, hand) ? 'sight' : 'attack'
+      const foe = !canStrike ? null : this.meant(hover, weaponAt(pack, hand).reach)
+      const isZombie = !!foe && 'kind' in foe
+      if (isZombie) pointer = strike
+      else if (pointed) pointer = 'use'
+      else if (canStrike && (foe || strike === 'sight')) pointer = strike
+    }
+    if (pointer === this.pointer) return
+    // (A drag of the camera may pass over the controls.)
+    if (pointer === 'shut' || this.pointer === 'shut') holdPointer(pointer === 'shut' ? pointer : null)
+    this.pointer = pointer
+    this.stage.canvas.style.cursor = cursorOf(pointer)
   }
   /** The thing at a point of the page, or the door: not one seen from behind, through its wall, unless it is at hand. */
   private pick(x: number, y: number, slackPx = 0): Fixture | null {
@@ -2544,6 +2567,7 @@ export class Play {
 
     if (!isStill) this.reachThings(now)
     if (!isFallen) this.light()
+    this.turnPointer()
 
     // Everyone and everything else.
     const near = 1 - Math.exp(-dt * 12)
