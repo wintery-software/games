@@ -161,7 +161,7 @@ export type ToWorld =
   | { t: 'discard'; slot: number }
   /** What is in a place of the pack put on; what is worn in a place taken off. */
   | { t: 'wear'; slot: number }
-  | { t: 'undress'; place: WearPlace }
+  | { t: 'undress'; place: WearPlace; /** Where in the pack it goes; none, or taken: the first empty place. */ slot?: number }
   /** In at the door they are at, or out of the room by its own. */
   | { t: 'enter' }
   /** To live in the flats whose door they are at, and in. */
