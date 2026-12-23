@@ -2,6 +2,7 @@
 
 import type { CarHarm } from './carHarm'
 import type { CarInfo } from './cars'
+import type { Channel } from './chat'
 import type { WearPlace, Worn } from './clothes'
 import type { CodexEntry } from './codex'
 import type { EffectKind, Effects, Spans } from './effectKinds'
@@ -10,6 +11,7 @@ import type { GunKind } from './guns'
 import type { Bag } from './kinds'
 import type { Piece } from './machine'
 import type { RoomAt } from './rooms'
+import type { TeamNow } from './teams'
 import type { Weather } from './weather'
 import type { ZombieKind } from './zombies'
 
@@ -133,6 +135,9 @@ export type FromWorld =
   /** A code stone's code, opened; and again after it is run (`isRun`), with what went wrong. */
   | { t: 'code'; id: string; code: string; owner: string; isOn: boolean; error: string | null; log: string[]; isRun: boolean }
   | { t: 'no'; text: string }
+  /** Said by a player, or, with no `id`, told of them (`甲 加入队伍`); only those who hear it are sent it. */
+  | { t: 'chat'; channel: Channel; id: string | null; name: string; text: string }
+  | ({ t: 'team' } & TeamNow)
   /** A `ping` answered, with the time it was asked at. */
   | { t: 'pong'; at: number }
   | { t: 'error'; code: string }
@@ -194,6 +199,11 @@ export type ToWorld =
   | { t: 'run'; id: string; code: string }
   | { t: 'stop'; id: string }
   | { t: 'raze'; id: string }
+  | { t: 'chat'; channel: Channel; text: string }
+  /** To ask a player into one's team; to answer whoever has asked; to be out of it. */
+  | { t: 'invite'; id: string }
+  | { t: 'answer'; id: string; isYes: boolean }
+  | { t: 'quitTeam' }
   /** To be answered at once, for how long the way there and back takes: `at`, the page's own time (ms). Heard by worker/weat.ts, not by the world. */
   | { t: 'ping'; at: number }
   | ({ t: 'dev' } & DevAsk)

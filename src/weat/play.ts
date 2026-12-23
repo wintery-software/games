@@ -7,6 +7,7 @@ import { CAR_HEALTH, spotOf } from './carHarm'
 import { type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import { drive, powerOf, type Driven, type Wheel } from './driving'
 import type { CarAim, Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
+import type { Channel } from './chat'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { doingsOf, type Doing } from './doings'
 import type { WearPlace, Worn } from './clothes'
@@ -37,6 +38,7 @@ import { entryOf, facingTo, fixtureNear, FLOOR_Y, isInReach, isLeaving, roomChun
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { unpackScar, withPits, type Scar } from './scar'
 import { wayIn } from './spot'
+import { NO_TEAM, type TeamNow } from './teams'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type CarModel, type MachineModel, type PersonModel, type ZombieModel } from './stage'
 import { survivorsLand } from './shut'
 import { CONTROL, GROUND, KEY, LABEL, MARK } from './style'
@@ -52,11 +54,14 @@ import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
 /** What the controls show. */
-export type Shown = { /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; /** The thing in the room they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown> }
+export type Shown = { /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; /** The thing in the room they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** The others in the world. */ others: { id: string; name: string }[] }
+export type Said = Omit<Extract<FromWorld, { t: 'chat' }>, 't'>
 export type Hearing = {
   shown: (s: Partial<Shown>) => void
   opened: (o: Opened) => void
   said: (text: string) => void
+  /** A message in one of the channels, the player's own too. */
+  chat: (m: Said) => void
   /** One is heard, so far off (units), so hard (0 to 1). */
   sound: (name: Sound, far: number, k?: number) => void
   /** What goes on round the player now. */
@@ -314,6 +319,7 @@ export class Play {
   private link: Link<FromWorld, ToWorld>
   private me: (Walker & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null }) | null = null
   private own: Own = NOTHING
+  private team = NO_TEAM
   private codex: readonly CodexEntry[] = []
   private players = new Map<string, Person>()
   private sheep = new Map<string, SheepHere>()
@@ -543,7 +549,7 @@ export class Play {
     this.leaveWheel()
     this.stage.hold(model, this.inHand)
     if (this.being.isSafe || this.being.isTireless || this.being.speed !== 1) this.ask({ do: 'be', ...this.being })
-    this.hears.shown({ own: this.own, codex: (this.codex = m.codex), isNew: m.isNew, isReady: true, isUp: true, count: this.countPlayers(), held: !!this.own.heldBy })
+    this.hears.shown({ own: this.own, codex: (this.codex = m.codex), isNew: m.isNew, isReady: true, isUp: true, count: this.countPlayers(), others: this.others(), held: !!this.own.heldBy })
   }
 
   private take(m: FromWorld) {
@@ -635,6 +641,13 @@ export class Play {
     else if (m.t === 'code') this.hears.opened(m)
     else if (m.t === 'fell') this.fellBy = { cause: m.cause, life: m.life }
     else if (m.t === 'no') this.hears.said(m.text)
+    else if (m.t === 'chat') this.hears.chat(m)
+    else if (m.t === 'team') {
+      const { t: _t, ...team } = m
+      this.team = team
+      for (const id of this.players.keys()) this.nameMate(id)
+      this.hears.shown({ team })
+    }
     else if (m.t === 'error') this.hears.said('已在其他页面进入')
   }
 
@@ -686,11 +699,11 @@ export class Play {
       if (t) (t.bubble.textContent = n.text), (t.bubble.hidden = false), (t.bubbleS = BUBBLE_S), this.sound('say', t.machine?.x ?? t.x, t.machine?.y ?? t.y, t.machine?.z ?? t.z)
     } else if (n.t === 'came') {
       if (n.player.id !== this.me?.id && !this.players.has(n.player.id)) this.addPlayer(n.player), n.player.isFolk || this.said(`${n.player.name} 进入世界`)
-      this.hears.shown({ count: this.countPlayers() })
+      this.hears.shown({ count: this.countPlayers(), others: this.others() })
     } else if (n.t === 'went') {
       const p = this.players.get(n.id)
       if (p) this.stage.remove(p.model), p.label.remove(), this.players.delete(n.id)
-      this.hears.shown({ count: this.countPlayers() })
+      this.hears.shown({ count: this.countPlayers(), others: this.others() })
     } else if (n.t === 'hurt') this.hurt(n)
     else if (n.t === 'swing') {
       const p = this.players.get(n.id)
@@ -1450,10 +1463,28 @@ export class Play {
     return e
   }
   private countPlayers = () => 1 + [...this.players.values()].filter((p) => !p.isFolk).length
+  private others = () => [...this.players].filter(([, p]) => !p.isFolk).map(([id, { name }]) => ({ id, name }))
+  /** A mate's name is in the team's colour. */
+  private nameMate(id: string) {
+    this.players.get(id)!.label.classList.toggle(MATE, this.team.members.some((m) => m.id === id))
+  }
+  say(channel: Channel, text: string) {
+    this.link.send({ t: 'chat', channel, text })
+  }
+  invite(id: string) {
+    this.link.send({ t: 'invite', id })
+  }
+  answer(id: string, isYes: boolean) {
+    this.link.send({ t: 'answer', id, isYes })
+  }
+  quitTeam() {
+    this.link.send({ t: 'quitTeam' })
+  }
   private addPlayer(p: PlayerInfo) {
     this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, model: this.stage.person(p.id), label: this.word(LABEL, p.isFolk ? '' : p.name) })
     this.stage.hold(this.players.get(p.id)!.model, p.holds)
     if (Object.keys(p.worn).length) this.stage.dress(this.players.get(p.id)!.model, p.id, p.worn)
+    this.nameMate(p.id)
   }
   private addSheep(id: string, x: number, y: number, z: number, facing: number) {
     this.sheep.set(id, { x, y, z, tx: x, ty: y, tz: z, facing, tf: facing, leftS: 0, stride: 0, step: 0, isMoving: false, model: this.stage.sheep() })
@@ -2578,6 +2609,7 @@ export function causeText({ what, by, kind, effect, gear }: Cause, id: string, m
 
 /** How far over a thing its name is (px); and in it the key that uses it, where there is a keyboard. */
 const NAME_OVER_PX = 6
+const MATE = '!text-sky-300'
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
 const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-red-500 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#450a0a]'

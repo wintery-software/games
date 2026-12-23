@@ -12,6 +12,7 @@ import { groundOf } from './fine'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
 import { carry } from './carry'
+import { Chat } from './chat'
 import { CLOTHES, coverOf, guardOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
 import { STRAY_RUN, STRAY_WALK, type GunKind } from './guns'
 import { Folk, packOf, type One } from './folk'
@@ -37,6 +38,7 @@ import { survivorsLand } from './shut'
 import { addStamina, canRun, rested, resumed, spend, strain, type Gait, type Stamina } from './stamina'
 import { isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
+import { type Team, Teams } from './teams'
 import { FAIR, type Weather } from './weather'
 import { dropOf, zombieOf } from './zombies'
 
@@ -189,6 +191,8 @@ export class World {
   readonly indoors: Indoors
   readonly traffic: Traffic
   readonly folk: Folk
+  readonly teams: Teams
+  readonly chat: Chat<Here>
   drops = new Map<number, Lying>()
   private bombs: Bomb[] = []
   private shells: Shell[] = []
@@ -231,8 +235,8 @@ export class World {
       roads: land.roads,
       rnd,
       prey: () => this.everyone().filter((p) => !this.indoors.planFor(p)?.isSafe).map(this.preyOf),
-      // (Not where it is safe, nor just up again.)
-      foes: (by) => this.everyone().filter((p) => p.id !== by && p.drives === null && !isProof(p.effects) && !this.indoors.planFor(p)?.isSafe),
+      // (Not where it is safe, nor just up again; nor one's own team.)
+      foes: (by) => this.everyone().filter((p) => p.id !== by && !this.teams.isMate(by, p.id) && p.drives === null && !isProof(p.effects) && !this.indoors.planFor(p)?.isSafe),
       strike: (id, by, damage, push) => this.struck(this.someone(id)!, this.someone(by)!, damage, push),
       car: (from, x, z, rise, range) => this.traffic.inWay(from, x, z, rise, range),
       // (What they wear takes off some of it.)
@@ -249,11 +253,11 @@ export class World {
       zombies: () => this.horde.all.values(),
       knock: (z, damage, push, downS, by) => (this.runsInto(by), this.horde.knock(z, damage, push, downS, by)),
       shove: (z, dx, dz) => this.horde.shove(z, dx, dz),
-      ram: (id, damage, push, downS, by) => (this.runsInto(by), this.ram(this.someone(id)!, damage, push, downS, { what: 'car', by: this.nameOf(by) })),
-      hurt: (id, damage, by) => { const p = this.someone(id); if (p) this.hurt(p, damage, { what: by ? 'player' : 'car', by: this.nameOf(by) }) },
+      ram: (id, damage, push, downS, by) => (this.runsInto(by), this.ram(this.someone(id)!, this.isOwnMate(id, by) ? 0 : damage, push, downS, { what: 'car', by: this.nameOf(by) })),
+      hurt: (id, damage, by) => { const p = this.someone(id); if (p && !this.isOwnMate(id, by)) this.hurt(p, damage, { what: by ? 'player' : 'car', by: this.nameOf(by) }) },
       alight: (id) => this.alight(this.players.get(id)!),
       pin: (who, car, s) => ('kind' in who ? (this.horde.all.has(who.id) && this.horde.pin(who, car, s), true) : this.pin(who.id, car, s)),
-      drag: (who, to, facing, damage, by) => ('kind' in who ? this.horde.drag(who, to, facing, damage, by) : this.drag(who.id, to, damage, by)),
+      drag: (who, to, facing, damage, by) => ('kind' in who ? this.horde.drag(who, to, facing, damage, by) : this.drag(who.id, to, this.isOwnMate(who.id, by) ? 0 : damage, by)),
       blow: (x, y, z, by) => this.blast(x, y, z, CAR_BLAST_R, by, { what: 'carBlast', by: null }, { force: CAR_BLAST_FORCE }),
       out: (c, mood, by) => this.getOut(c, mood, by),
       tell: (news) => this.news.push(news),
@@ -286,6 +290,15 @@ export class World {
       tellStamina: (p) => this.tellStamina(p),
       keep: (place) => this.dirty.add(`room:${place}`),
     })
+    this.teams = new Teams(Object.entries(kept ?? {}).flatMap(([key, value]) => (key.startsWith('team:') ? [value as Team] : [])), {
+      players: this.players,
+      time: () => this.time,
+      now: this.now,
+      newId: () => String(this.ids++),
+      say: (to, msg) => this.say(to, msg),
+      keep: (id) => this.dirty.add(`team:${id}`),
+    })
+    this.chat = new Chat<Here>({ players: this.players, isMate: this.teams.isMate, time: () => this.time, say: (to, msg) => this.say(to, msg) })
     for (const [key, value] of Object.entries(kept ?? {})) if (key.startsWith('room:')) this.indoors.states.set(key.slice(5), value as Record<string, unknown>)
     this.grid = new Grid((c) => {
       if (c >= CHUNKS * CHUNKS) return this.indoors.chunk(c)
@@ -366,6 +379,8 @@ export class World {
         if (p) kept[key] = structuredClone(this.playerKept(p))
       } else if (what === 'room') {
         kept[key] = structuredClone(this.indoors.states.get(id))
+      } else if (what === 'team') {
+        kept[key] = structuredClone(this.teams.all.get(id)) ?? null
       } else if (what === 'drop') {
         const d = this.drops.get(+id)
         kept[key] = d ? ({ x: d.x, y: d.y, z: d.z, stack: { ...d.stack }, until: d.until, of: d.of } satisfies LyingKept) : null
@@ -407,6 +422,7 @@ export class World {
       Object.assign(was, { isSafe: false, isTireless: false, pace: 1 })
       if (was.isDown) this.rise(was)
       this.alight(was, 'stands')
+      this.teams.came(was)
       return was
     }
     const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
@@ -423,6 +439,7 @@ export class World {
     if (!isNew) this.indoors.back(p, kept?.inRoom)
     this.dirty.add(`player:${id}`)
     this.news.push({ t: 'came', player: this.infoOf(p) })
+    this.teams.came(p)
     return p
   }
   /** Where one stands who gets out of a car. */
@@ -448,6 +465,8 @@ export class World {
     this.players.delete(id)
     this.dirty.delete(`player:${id}`)
     this.news.push({ t: 'went', id })
+    this.teams.went(id)
+    this.chat.gone()
     const keep = this.playerKept(p)
     if (p.inside) this.indoors.gone(p, p.inside)
     return keep
@@ -516,6 +535,8 @@ export class World {
   private standing = () => [...this.players.values()].filter((p) => !p.isDown)
   /** Those, and the ones out of their cars. */
   private everyone = () => [...this.standing(), ...[...this.folk.all.values()].map((o) => o.p).filter((p) => !p.isDown)]
+  /** Whether one is of the other's team: a car they drive knocks them over, and does them no harm. */
+  private isOwnMate = (id: string, by: string | null) => !!by && by !== id && this.teams.isMate(by, id)
   private someone = (id: string) => this.players.get(id) ?? this.folk.all.get(id)?.p
   ownOf = (p: Here): Own => ({ bag: p.bag, bombs: p.bombs, health: p.isDown ? 0 : Math.ceil(p.health), heldBy: p.heldBy, pack: p.pack, hand: p.hand, coins: p.coins, worn: p.worn, fellAt: p.fellAt ?? null, flat: p.flat ?? null, spans: p.spans ?? {}, effects: Object.fromEntries(Object.entries(p.effects).map(([k, s]) => [k, s === null ? null : round(s)])) })
   private preyOf = (p: Here): Prey => ({ id: p.id, x: p.x, y: p.y, z: p.z, isMoving: p.isMoving, isRunning: p.isRunning, livedS: p.life.s, isSpared: this.time < p.sparedUntil, isFolk: p.isFolk, ...(p.drives !== null && { car: this.traffic.all.get(p.drives) }) })
@@ -565,6 +586,8 @@ export class World {
       return
     }
     if (m.t === 'rise') return p.isDown ? this.rise(p) : undefined
+    if (m.t === 'chat') return this.chat.hear(p, m.channel, m.text)
+    if (m.t === 'invite' || m.t === 'answer' || m.t === 'quitTeam') return this.teams.hear(p, m)
     if (p.isDown) return
     if (m.t === 'me') return this.moved(p, m)
     // (Off their feet, they do nothing but look through what they have.)
@@ -1838,6 +1861,7 @@ export class World {
     if (this.rules.hasCars) this.traffic.tick(dt, night), this.folk.tick(dt)
     for (const { p } of this.folk.all.values()) if (p.reload && !p.isDown) this.reloaded(p)
     this.pickUp()
+    this.teams.tick()
     for (const s of this.sheep) this.moveSheep(s, dt)
     for (const b of [...this.bombs]) {
       const floor = this.grid.floorUnder(b.x, b.z, b.y + 0.01)
