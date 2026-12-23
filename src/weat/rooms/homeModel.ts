@@ -430,9 +430,6 @@ const FIXTURES: Record<string, Make> = {
     b.tube(BLUE, 0.38, 0.92, z, 0.045, 0.14)
     b.beam([0.38, 0.96, z], [0.41, 1.1, z], 0.025, RUST)
     b.tube('#c9a56c', -0.38, 0.91, z + 0.05, 0.04, 0.12)
-    // The mirror over it, that goes on up from the low wall.
-    from(b, WALLED_BACK, 0.72, 0.72, 0.04, WALNUT, 0, 1.0)
-    from(b, WALLED_BACK + 0.035, 0.62, 0.62, 0.015, '#8ea9b2', 0, 1.05)
   },
   toilet: (b) => {
     from(b, WALLED_BACK, 0.46, 0.38, 0.2, WHITE, 0, 0.4)
@@ -632,4 +629,6 @@ export const HOME_LOOK: RoomLook = {
     [8.6, 2, 2.4],
     [7.6, 2.2, 7.6],
   ],
+  // Over the basin and on past it: the camera stands to a side, and so does whoever is seen in it.
+  mirrors: [{ x: 8, y: 1.12, z: 6.42, faces: 'south', w: 1.9, h: 0.95, lean: 0.21, by: { x: 5.9, z: 6.1, w: 4.1, d: 3 } }],
 }

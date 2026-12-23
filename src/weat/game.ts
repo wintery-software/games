@@ -629,8 +629,7 @@ export class World {
     if (this.time - p.swungAt < w.everyS * (isTired ? TIRED_TIMES : 1) * EARLY_K) return
     p.swungAt = this.time
     p.sparedUntil = 0
-    p.facing = facing
-    p.isMoved = true
+    // (Where they face is theirs to tell: a swing goes to one side of it.)
     this.news.push({ t: 'swing', id: p.id, facing: round(facing) })
     if (!p.isTireless) strain(p.stamina, swingCost(w)), this.tellStamina(p)
     if (!this.horde.swing(p, facing, w, isTired ? TIRED_K : 1) || w === FISTS) return
