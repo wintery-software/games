@@ -36,13 +36,13 @@ export class Effects {
   private puffs: (Puff | null)[] = Array(PUFFS).fill(null)
   private nextBit = 0
   private nextPuff = 0
-  private lights = Array.from({ length: LIGHTS }, () => new T.PointLight('#ffb060', 0, 14, 1.4))
+  readonly lights = Array.from({ length: LIGHTS }, () => new T.PointLight('#ffb060', 0, 14, 1.4))
   private shells: Shell[] = []
   private shellGeometry = new T.IcosahedronGeometry(0.16, 1)
   private shellMaterial = new T.MeshLambertMaterial({ color: '#2b2f36' })
   private spitGeometry = new T.IcosahedronGeometry(0.13, 0)
   private spitMaterial = new T.MeshLambertMaterial({ color: BILE[0], emissive: BILE[1], emissiveIntensity: 0.5 })
-  private sweeps = Array.from({ length: SWEEPS }, () => ({ mesh: new T.Mesh(new T.BufferGeometry(), new T.MeshBasicMaterial({ color: '#f4f8fb', transparent: true, side: T.DoubleSide, depthWrite: false })), age: SWEEP_S }))
+  private sweeps = Array.from({ length: SWEEPS }, () => ({ mesh: new T.Mesh(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(9, 3)), new T.MeshBasicMaterial({ color: '#f4f8fb', transparent: true, side: T.DoubleSide, depthWrite: false })), age: SWEEP_S }))
   private traces = Array.from({ length: TRACES }, () => ({ mesh: new T.Mesh(new T.BoxGeometry(1, 1, 1), new T.MeshBasicMaterial({ color: '#ffe9ae', transparent: true, depthWrite: false })), age: TRACE_S }))
   private nextTrace = 0
   private m = new T.Matrix4()
@@ -156,6 +156,13 @@ export class Effects {
       const r = 0.55 + Math.random() * 0.25
       this.puff(false, x + Math.cos(a) * r, y + 0.03, z + Math.sin(a) * r, 0.5, 0.035 + Math.random() * 0.035, 0.3 + Math.random() * 0.15, '#7d7364')
     }
+  }
+  /** One of all there is that is not there till something happens, at once. */
+  all(x: number, y: number, z: number) {
+    this.sweep(x, y, z, 0, 1, 1)
+    this.shot([x, y, z], [[x, y, z + 1]])
+    this.spit([x, y, z], [x, y, z], 1)
+    this.shell([x, y, z], [x, y, z], 1)
   }
   /** Nothing flies any more: it is somewhere else that is looked at. */
   clear() {

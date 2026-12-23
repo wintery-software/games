@@ -13,7 +13,7 @@ export function DialogHead({ title, note, onBack, children }: { title: ReactNode
           <HugeiconsIcon icon={ArrowLeft01Icon} className="size-5" />
         </GlassButton>
       )}
-      <div className="mr-auto min-w-0">
+      <div className="mr-auto flex min-w-0 flex-col gap-1">
         <GlassDialogTitle className="truncate">{title}</GlassDialogTitle>
         {note}
       </div>
