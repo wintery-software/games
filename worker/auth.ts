@@ -119,7 +119,7 @@ export function cleanUsername(raw: unknown) {
 async function freeUsername(env: AuthEnv, raw: unknown) {
   const username = cleanUsername(raw)
   if (!username) return bad('username')
-  const isTaken = USERNAME_RESERVED.test(username) || (await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first())
+  const isTaken = await env.DB.prepare('SELECT 1 FROM users WHERE username = ?').bind(username).first()
   return isTaken ? bad('taken', 409) : username
 }
 
