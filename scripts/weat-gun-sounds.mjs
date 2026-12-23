@@ -13,7 +13,7 @@
 //
 // The rifles, the submachine gun and how they are filled are from the USC and Sunset Editorial sound effects libraries
 // (CC0), https://archive.org/details/SSE_Library_GUNS (GUN….wav, without the names' `_CS_USC`, `;` and `,`, a `_` for
-// each space) and https://archive.org/details/Red_Library_Guns_Misc (R30-21, named in the same way).
+// each space) and https://archive.org/details/Red_Library_Guns_Misc (R….wav, named in the same way).
 
 import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
@@ -26,7 +26,7 @@ if (!from) throw new Error('node scripts/weat-gun-sounds.mjs <folder of recordin
 const OUT = new URL('../public/sounds/weat/', import.meta.url).pathname
 const RATE = 44100
 
-/** Each: the parts it is put together of, one after the other: [recording, from, to (s), how fast it is played, how loud (1 if not said)]. */
+/** Each: the parts it is put together of, one after the other: [recording, from, to (s), how fast it is played, how loud (1 if not said), when (s): with that said, it lies over the others]. */
 const CUTS = {
   'gun-rimfireRifle': [['0438', 0, 0.42, 1.35]],
   'gun-pistol': [['0438', 0, 0.55, 1.1]],
@@ -40,16 +40,30 @@ const CUTS = {
   'gun-ak47': [['GUNRif_30_30_rifle_shots.wav', 3.94, 4.5, 1]],
   'gun-mcx': [['R30-21-Pistol_or_Rifle_Single_Shots.wav', 6.415, 7, 0.9]],
   'gun-mp5': [['GUNAuto_Tommy_gun_busts_machine_gun.wav', 1.945, 2.36, 1.12]],
+  // (Pistols and what fires fast: each short and dry, that one shot is over before the next.)
+  'gun-p320': [['2854', 0.055, 0.25, 1.3, 0.35, 0], ['R30-21-Pistol_or_Rifle_Single_Shots.wav', 2.545, 3, 1.08, 1, 0]],
+  'gun-p365': [['GUNRif_Very_sharp_small_rifle_fire.wav', 2.075, 2.42, 1.22]],
+  'gun-pdp': [['R09-71-Rapid_Gun_Shots.wav', 1.493, 1.9, 0.84]],
+  'gun-glock18': [['R09-71-Rapid_Gun_Shots.wav', 0.542, 0.76, 1.08]],
+  'gun-staccato': [['R09-71-Rapid_Gun_Shots.wav', 1.935, 2.32, 1.1]],
+  'gun-vector': [['R09-71-Rapid_Gun_Shots.wav', 0.795, 1.02, 0.84]],
+  'gun-sr25': [['0397', 1.01, 1.62, 1.18, 1, 0], ['GUNRif_Very_sharp_small_rifle_fire.wav', 0.015, 0.4, 0.8, 0.8, 0]],
+  'gun-m14': [['2854', 0.055, 0.4, 0.75, 0.7, 0], ['GUNRif_Active_rifle_fire.wav', 0.965, 1.6, 0.92, 0.7, 0]],
+  'gun-svd': [['GUNRif_Rifle_shots_hollow_reverb.wav', 5.055, 5.72, 0.95]],
+  'gun-axmc': [['0397', 1, 1.75, 0.8], ['GUNMech_Cocking_bolt_action_rifle_indoors.wav', 2.34, 2.84, 1, 0.2]],
+  'gun-m82': [['2854', 0.055, 0.45, 0.55, 1, 0], ['0397', 1.01, 1.72, 0.6, 1, 0]],
+  // (A crack, and what is loose rattles.)
+  'gun-burst': [['R23-27-Rifle_Blast.wav', 2.205, 2.5, 1.25], ['R28-36-Handling_and_Rattling_Rifle.wav', 1.17, 1.75, 1.1, 0.5]],
   reload: [['1990', 0.28, 0.75, 1], ['1991', 0.2, 0.7, 1], ['1984', 0.02, 0.45, 1]],
 }
 
 for (const [name, parts] of Object.entries(CUTS).filter(isWanted)) {
   const args = parts.flatMap(([n]) => ['-i', fileOf(n)])
-  const chains = parts.map(([, a, z, k, loud = 1], i) => {
+  const chains = parts.map(([, a, z, k, loud = 1, at = 0], i) => {
     const s = (z - a) / k
-    return `[${i}]atrim=${a}:${z},asetpts=PTS-STARTPTS,aformat=channel_layouts=mono,aresample=${RATE},asetrate=${Math.round(RATE * k)},aresample=${RATE},afade=t=out:st=${(s * 0.35).toFixed(3)}:d=${(s * 0.65).toFixed(3)}:curve=qsin,volume=${loud}[p${i}]`
+    return `[${i}]atrim=${a}:${z},asetpts=PTS-STARTPTS,aformat=channel_layouts=mono,aresample=${RATE},asetrate=${Math.round(RATE * k)},aresample=${RATE},afade=t=out:st=${(s * 0.35).toFixed(3)}:d=${(s * 0.65).toFixed(3)}:curve=qsin,volume=${loud}${at ? `,adelay=${at * 1000}` : ''}[p${i}]`
   })
-  const filter = `${chains.join(';')};${parts.map((_, i) => `[p${i}]`).join('')}concat=n=${parts.length}:v=0:a=1,lowpass=f=5000,acompressor=threshold=-14dB:ratio=3:attack=1:release=60,loudnorm=I=-18:TP=-2,aresample=${RATE}`
+  const filter = `${chains.join(';')};${parts.map((_, i) => `[p${i}]`).join('')}${parts[0][5] === undefined ? `concat=n=${parts.length}:v=0:a=1` : `amix=inputs=${parts.length}:normalize=0`},lowpass=f=5000,acompressor=threshold=-14dB:ratio=3:attack=1:release=60,loudnorm=I=-18:TP=-2,aresample=${RATE}`
   const { status, stderr } = spawnSync('ffmpeg', ['-y', '-v', 'error', ...args, '-filter_complex', filter, '-ac', '1', '-b:a', '96k', join(OUT, `${name}.mp3`)], { encoding: 'utf8' })
   if (status) throw new Error(`${name}: ${stderr}`)
 }
@@ -66,12 +80,18 @@ for (const [name, [at, s]] of Object.entries(PISTOL).filter(isWanted)) {
 /** A magazine changed: its parts one after the other, each whole, [recording, from, to (s)], the loudest as loud as in the others. */
 const CLIP = 'GUNMech_Loading_a_clip_into_a_rifle.wav'
 const BOLT = 'GUNMech_Cocking_bolt_action_rifle_indoors.wav'
+const CLOSE = 'R12-24-Rifle_Cocking_Close.wav'
+const LARGE = 'R11-50-Cocking_Rifle.wav'
 const PEAK_DB = -3
 const FILLED = {
   'reload-rifle-out': [[CLIP, 1.375, 1.57]],
   'reload-rifle': [[CLIP, 4.58, 5], [CLIP, 5.65, 6]],
   'reload-bolt-out': [[BOLT, 0.19, 0.8]],
   'reload-bolt': [[CLIP, 4.58, 5], [BOLT, 2.33, 2.9]],
+  'reload-marksman-out': [[CLOSE, 0.12, 0.42]],
+  'reload-marksman': [[CLIP, 4.58, 5], [CLOSE, 2.15, 2.62]],
+  'reload-heavy-out': [[LARGE, 1.74, 2.25]],
+  'reload-heavy': [[CLIP, 4.58, 5], [LARGE, 5.22, 5.98]],
 }
 for (const [name, parts] of Object.entries(FILLED).filter(isWanted)) {
   const chains = parts.map(([, a, z], i) => `[${i}]atrim=${a}:${z},asetpts=PTS-STARTPTS,aformat=channel_layouts=mono,aresample=${RATE},afade=t=in:d=0.004,afade=t=out:st=${(z - a - 0.06).toFixed(3)}:d=0.06[p${i}]`)

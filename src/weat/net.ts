@@ -82,7 +82,7 @@ export type News =
   | Uses
   | { t: 'used'; id: string; isDone: boolean }
   /** A player fires their gun: where each of its pellets ends (x, y, z); or begins to fill it, for so long. */
-  | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][] }
+  | { t: 'shoots'; id: string; kind: GunKind; facing: number; ends: [number, number, number][]; /** It burst in the hand (guns.ts `BURST`). */ isBurst?: true }
   | { t: 'reloads'; id: string; s: number }
   | { t: 'wears'; id: string; worn: Worn }
   /** A zombie comes; is gone (let go, far from all); begins its blow, which lands in `s`; is struck; dies. */
