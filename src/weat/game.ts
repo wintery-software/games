@@ -19,7 +19,7 @@ import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInf
 import { canReach } from './reach'
 import type { Turn } from './sandbox'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
-import { addStamina, canRun, rested, spend, STAMINA_MAX, type Stamina } from './stamina'
+import { addStamina, canRun, rested, spend, strain, STAMINA_MAX, type Stamina } from './stamina'
 import { isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
 import { FAIR, type Weather } from './weather'
@@ -99,7 +99,7 @@ const KIT: Bag = { dirt: 20, wood: 80, stone: 40, brick: 40, straw: 30, glass: 1
 /** Whose the first code stones are. */
 export const NOBODY = { id: 'nobody', name: '无名氏' }
 
-export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; stamina: Stamina; /** The land they were in: put down in another, they begin at its birthplace. */ land?: string }
+export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; pack: Pack; hand: number; coins: number; effects: Effects; stamina: Stamina; /** The land they were in: it may have been made again since. */ land?: string }
 /** `home`: where they came in (one of the land's `roads`; null: the birthplace), not kept; `arrivedAt`: when; `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
 type Here = Player & { fallFrom: number; droppedBy: Cause['by']; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; isTireless: boolean; pace: number; isRunning: boolean; heardAt: number; swungAt: number; usedAt: number; sparedUntil: number; /** What of their stamina they were last told. */ toldStamina: number }
 /** `by`: whoever threw it away and has not gone from it yet. */
@@ -117,6 +117,8 @@ export type Runner = { start(id: string, code: string, view: View): Turn; step(i
 /** What is kept of a world, by key; a square's cells packed, and only of one that is not as the land began. */
 export type Kept = Record<string, unknown>
 
+/** How far off one is put who cannot stand where they were (cells). */
+const NEAR_MOST = 12
 const newLife = (): Life => ({ s: 0, dug: 0, put: 0, felled: 0, slain: 0, coins: 0 })
 const round = (v: number) => Math.round(v * 100) / 100
 const isSlot = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < PACK_SLOTS
@@ -293,11 +295,11 @@ export class World {
       return was
     }
     const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
-    const isNew = kept?.land !== this.land.id
-    const at = { ...own, ...(kept && !isNew ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }
+    const isNew = !kept
+    const at = { ...own, ...(kept ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }
     const p: Here = { id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, usedAt: -99, sparedUntil: this.time + SPARED_S, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, stamina: kept?.stamina ?? rested() }
-    // (What was built where they stood: on top of it.)
-    if (this.isIn(p.x, p.y, p.z)) p.y = this.grid.floorUnder(p.x, p.z, HEIGHT)
+    // (Built on since, or the land made again: as near to where they were as they can stand.)
+    if (kept?.land !== this.land.id || this.isIn(p.x, p.y, p.z)) Object.assign(p, this.nearTo(p))
     p.fallFrom = p.y
     this.players.set(id, p)
     this.dirty.add(`player:${id}`)
@@ -313,6 +315,20 @@ export class World {
     this.dirty.delete(`player:${id}`)
     this.news.push({ t: 'went', id })
     return this.playerKept(p)
+  }
+  /** The nearest place to `at` where one can stand, on the same floor if there is one; with none about, on top of all that is there. */
+  private nearTo({ x, y, z }: Point): Point {
+    for (let r = 0; r <= NEAR_MOST; r++)
+      for (let dx = -r; dx <= r; dx++)
+        for (let dz = -r; dz <= r; dz++) {
+          if (Math.max(Math.abs(dx), Math.abs(dz)) !== r) continue
+          const [nx, nz] = r ? [Math.floor(x) + dx + 0.5, Math.floor(z) + dz + 0.5] : [x, z]
+          for (const up of [0.5, 1, 2, 3]) {
+            const floor = this.grid.floorUnder(nx, nz, y + up)
+            if (!this.isIn(nx, floor, nz)) return { x: nx, y: floor, z: nz }
+          }
+        }
+    return { x, z, y: this.grid.floorUnder(x, z, HEIGHT) }
   }
   /** Where a player comes in, and is up again after a fall. */
   private homeOf({ home }: Pick<Here, 'home'>) {
@@ -511,7 +527,7 @@ export class World {
     p.facing = facing
     p.isMoved = true
     this.news.push({ t: 'swing', id: p.id, facing: round(facing) })
-    if (!p.isTireless) addStamina(p.stamina, -swingCost(w)), this.tellStamina(p)
+    if (!p.isTireless) strain(p.stamina, swingCost(w)), this.tellStamina(p)
     if (!this.horde.swing(p, facing, w, isTired ? TIRED_K : 1) || w === FISTS) return
     // A blow that lands wears it.
     const stack = p.pack[p.hand]!
