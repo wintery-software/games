@@ -381,19 +381,27 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
   )
 }
 
+/** Each fact under its name; and, of those in `gains`, how much of it is its affixes' doing. */
+export const FactGrid = ({ facts, gains, className }: { facts: readonly FactRow[]; gains?: ReadonlyMap<string, string>; className?: string }) => (
+  <dl className={cn('grid grid-cols-3 gap-x-4 gap-y-2 text-[15px]', className)}>
+    {facts.map(([name, value, colour]) => (
+      <div key={name} className="min-w-0">
+        <dt className={NOTE}>{name}</dt>
+        <dd className={cn('leading-5 tabular-nums', colour)}>
+          {value}
+          {gains?.has(name) && <span className="text-[13px] whitespace-nowrap text-emerald-600 dark:text-emerald-400"> ({gains.get(name)})</span>}
+        </dd>
+      </div>
+    ))}
+  </dl>
+)
+
 /** What a thing is good for, in numbers. */
 export function Facts({ stack, isInFridge, className = 'sm:grid-cols-4 landscape-phone:grid-cols-7' }: { stack: Stack; isInFridge?: boolean; className?: string }) {
   const now = useFoodClock(stack)
   return (
     <div className="flex flex-col gap-3 landscape-phone:gap-2">
-      <dl className={cn('grid grid-cols-3 gap-x-4 gap-y-2 text-[15px]', className)}>
-        {factsOf(stack, now, isInFridge).map(([name, value, colour]) => (
-          <div key={name} className="min-w-0">
-            <dt className={NOTE}>{name}</dt>
-            <dd className={cn('leading-5 tabular-nums', colour)}>{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <FactGrid facts={factsOf(stack, now, isInFridge)} className={className} />
       <AffixList affixes={stack.affixes} is={gearOf(stack.kind).is} />
     </div>
   )
@@ -476,6 +484,20 @@ export function factsOf(stack: Stack, now = Date.now(), isInFridge = false): Fac
     ...(fresh ? [['保质期', lifeText(fresh.leftMs), fresh.isCold ? COLD_TEXT : undefined] as const] : gear.is === 'food' ? [['保质期', longText(gear.roomDays * DAY_MS)] as const] : []),
     weight,
   ]
+}
+/** How much of a weapon's or a gun's numbers is its affixes' doing, by the fact's name (`factsOf`); of those they leave as they are, nothing. */
+export function gainsOf(stack: Stack): Map<string, string> {
+  const [now, bare] = [gearIn(stack), gearIn({ kind: stack.kind, q: stack.q })]
+  const numbers = (gear: Gear): [string, number][] =>
+    gear.is === 'weapon'
+      ? [['伤害', gear.damage], ['攻击距离', gear.reach], ['攻击速度', 1 / gear.everyS], ['耐久度', gear.hits]]
+      : gear.is === 'gun'
+        ? [['伤害', gear.damage], ['射击速度', 1 / gear.everyS], ['装弹量', gear.holds], ['装填', gear.reloadS], ['声响范围', gear.heard], ['耐久度', gear.hits]]
+        : []
+  const were = new Map(numbers(bare))
+  // (Of the numbers as they are told, to two places. What never wears out is ∞ either way.)
+  const by = numbers(now).map(([name, v]) => [name, v === were.get(name) ? 0 : +(+v.toFixed(2) - +were.get(name)!.toFixed(2)).toFixed(2)] as const)
+  return new Map(by.filter(([, more]) => more).map(([name, more]) => [name, `${more > 0 ? '+' : '−'}${Math.abs(more)}`]))
 }
 /** How long food has left. */
 const lifeText = (ms: number) => (ms <= 0 ? '已变质' : `剩余 ${longText(ms)}`)
