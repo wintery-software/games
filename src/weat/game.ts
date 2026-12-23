@@ -7,7 +7,7 @@
 
 import { HEALTH_MAX, OPEN_REACH, PACE_MAX, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH, type Rules } from './day'
 import { EFFECT_KINDS, effectOf, give, isLame, isProof, restOf, type EffectKind, type Effects, type Spans } from './effectKinds'
-import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearOf, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, TIRED_K, TIRED_TIMES, weaponAt, type Pack, type Stack } from './gear'
+import { addTo as addToPack, countOf, FISTS, GEAR_KINDS, gearIn, gearOf, gunAt, HAND_SLOTS, isFists, isRemedy, NO_SLOT, isSpoiled, load, move, newPack, newStack, PACK_SLOTS, swingCost, takeOne, takesOf, TIRED_K, TIRED_TIMES, weaponAt, type Pack, type Stack } from './gear'
 import { groundOf } from './fine'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, Grid, HEIGHT, inChunk, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
 import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
@@ -24,6 +24,7 @@ import type { Land } from './land'
 import { solidsOf } from './solids'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
 import type { Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld, Uses } from './net'
+import { isQuality } from './quality'
 import { canReach } from './reach'
 import { reachableNear, riseNear } from './rising'
 import type { Turn } from './sandbox'
@@ -160,7 +161,7 @@ const round = (v: number) => Math.round(v * 100) / 100
 /** Never kept: who goes and comes back to the world has it no more. */
 const withoutProof = ({ proof: _, ...effects }: Effects): Effects => effects
 const isSlot = (i: unknown): i is number => Number.isInteger(i) && (i as number) >= 0 && (i as number) < PACK_SLOTS
-const dropInfo = ({ id, kind, n, x, y, z, of }: Lying): Drop => ({ id, kind, n, x, y, z, of })
+const dropInfo = ({ id, kind, n, stack, x, y, z, of }: Lying): Drop => ({ id, kind, n, q: 'q' in stack ? stack.q : undefined, x, y, z, of })
 const isFiniteAll = (...v: unknown[]) => v.every((x) => typeof x === 'number' && Number.isFinite(x))
 
 export class World {
@@ -625,6 +626,11 @@ export class World {
       delete p.effects[m.effect]
       if (isFiniteAll(m.s)) give(p.effects, m.effect, m.s as number, p.spans)
       this.ownNew(p)
+    } else if (m.do === 'quality' && isQuality(m.q)) {
+      const s = p.pack[p.hand]
+      if (!s) return
+      p.pack[p.hand] = newStack(s.kind, this.now(), s.n, m.q)
+      this.packNew(p)
     } else if (m.do === 'zombie' && isZombieKind(m.kind)) {
       const [x, z] = [p.x + Math.sin(p.facing) * 7, p.z + Math.cos(p.facing) * 7]
       if (isInside(Math.floor(x), 0, Math.floor(z))) this.horde.add(m.kind, x, this.grid.floorUnder(x, z, p.y + 3), z)
@@ -734,7 +740,7 @@ export class World {
     if (!this.horde.swing(p, facing, w, isTired ? TIRED_K : 1) || w === FISTS) return
     // A blow that lands wears it.
     const stack = p.pack[p.hand]!
-    if (--stack.left! > 0) return this.ownNew(p)
+    if (stack.left === undefined || --stack.left > 0) return this.ownNew(p)
     p.pack[p.hand] = null
     this.no(p, `${w.name}已损坏`)
     this.packNew(p)
@@ -752,7 +758,7 @@ export class World {
     stack.loaded--
     const ends = this.horde.shoot(p, facing, g, p.isRunning ? STRAY_RUN : p.isMoving ? STRAY_WALK : 1)
     this.news.push({ t: 'shoots', id: p.id, kind: stack.kind as GunKind, facing: round(facing), ends: ends.map((e) => [round(e.x), round(e.y), round(e.z)]) })
-    if (--stack.left! > 0) return this.ownNew(p)
+    if (stack.left === undefined || --stack.left > 0) return this.ownNew(p)
     p.pack[p.hand] = null
     this.no(p, `${g.name}已损坏`)
     this.packNew(p)
@@ -778,7 +784,7 @@ export class World {
   private use(p: Here, slot: number) {
     const s = isSlot(slot) && p.pack[slot]
     if (!s || this.uses.get(p.id)?.stack === s || this.time - p.usedAt < USE_EVERY_S) return
-    const gear = gearOf(s.kind)
+    const gear = gearIn(s)
     if (gear.is === 'clothing') return this.wear(p, slot)
     if (gear.is === 'weapon' || gear.is === 'gun' || gear.is === 'ammo') return
     const cures = (gear.cures ?? []).filter((k) => k in p.effects)
@@ -801,7 +807,7 @@ export class World {
     const u = this.uses.get(p.id)
     if (!u) return
     const { slot, stack: s } = u
-    const gear = gearOf(s.kind)
+    const gear = gearIn(s)
     if (p.pack[slot] !== s || !isRemedy(gear)) return this.stopUse(p)
     if (this.time < u.at) return
     const cures = (gear.cures ?? []).filter((k) => k in p.effects)
@@ -920,7 +926,7 @@ export class World {
       const left = p ? this.take(p, d.stack) : d.stack.n
       if (p && left < d.stack.n) {
         const n = d.stack.n - left
-        this.say(p.id, { t: 'got', ...(d.kind === 'coins' ? { coins: n } : { kind: d.kind, n }), x: d.x, y: d.y, z: d.z })
+        this.say(p.id, { t: 'got', ...(d.kind === 'coins' ? { coins: n } : { kind: d.kind, n, q: dropInfo(d).q }), x: d.x, y: d.y, z: d.z })
         this.packNew(p)
         d.stack.n = d.n = left
         this.dirty.add(`drop:${d.id}`)

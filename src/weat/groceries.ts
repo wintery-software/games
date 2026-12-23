@@ -30,6 +30,7 @@ export const GROCERIES = {
   tunaCan: food('金枪鱼罐头', 0.15, 14, 18, 1095, 1095, { takesS: 5.5, gives: { fed: 60 } }),
   soupCan: food('浓汤罐头', 0.4, 16, 22, 730, 730, { takesS: 7, gives: { fed: 90 } }),
   hotDogs: food('热狗肠', 0.4, 14, 20, COLD, 14, { takesS: 5, gives: { fed: 60 } }),
+  duckNeck: food('鸭脖', 0.25, 12, 18, 1, 7, { takesS: 6, gives: { energized: 90 } }),
   // To be cooked.
   eggs: food('鸡蛋', 0.06, 4, 6, COLD, 35, { takesS: 2, ...HALF_RAW, stack: 12 }),
   potato: food('土豆', 0.25, 2, 6, 45, 14, { takesS: 6, ...HALF_RAW }),

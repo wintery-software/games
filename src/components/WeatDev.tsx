@@ -14,6 +14,7 @@ import { EFFECT_KINDS, effectOf, type EffectKind } from '@/weat/effectKinds'
 import { altitudeOf } from '@/weat/geo'
 import { namesAt } from '@/weat/places'
 import type { Play } from '@/weat/play'
+import { QUALITIES, qualityWord } from '@/weat/quality'
 import { ZOMBIE_KINDS, zombieOf } from '@/weat/zombies'
 import { WEATHER_KEYS, WEATHERS, type WeatherKind } from '@/weat/weather'
 
@@ -128,6 +129,17 @@ export default function WeatDev({ play }: { play: Play }) {
       </section>
       {RULES.hasZombies && (
         <>
+          <Separator />
+          <section className="flex flex-col gap-3">
+            <h2 className="font-medium">手中物品的品质</h2>
+            <div className="flex flex-wrap gap-2">
+              {QUALITIES.map((q) => (
+                <Button key={q} variant="secondary" size="sm" onClick={() => play.ask({ do: 'quality', q })}>
+                  {qualityWord('weapon', q)}
+                </Button>
+              ))}
+            </div>
+          </section>
           <Separator />
           <section className="flex flex-col gap-3">
             <h2 className="font-medium">生成丧尸</h2>
