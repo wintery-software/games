@@ -23,8 +23,9 @@ const DOOR_NEAR = 0.3
 const COME_IN = 1.5
 /** How near a thing in a room one comes to use it (cells, from its edge). */
 export const USE_R = 1.3
-/** A thing one stands beside counts as so much farther than one whose face one stands before (cells). */
-const BESIDE = 0.7
+/** Of several within reach: one behind or at the side of who stands there counts as so much farther than one they face, and one whose own face they stand before as so much nearer (cells). */
+const UNFACED = 1.2
+const BEFORE = 0.3
 
 export type Side = 'north' | 'east' | 'south' | 'west'
 /** The way each side of a room faces: into it. */
@@ -47,7 +48,9 @@ export type RoomPlan = {
   /** The way out: in which wall, from which cell of it (along x or z), and how wide. */
   door: { side: Side; at: number; w: number }
   /** Walls inside, over whole cells. */
-  walls: { x: number; z: number; w: number; d: number }[]
+  walls: Area[]
+  /** Thin ones, that share their cells with what stands against them: they stop no one by themselves, but nothing is reached through them. */
+  thinWalls?: readonly Area[]
   fixtures: Fixture[]
   /** No zombie comes after who is in it. */
   isSafe: boolean
@@ -117,15 +120,55 @@ const isBefore = (f: Fixture, x: number, z: number) => {
   if (isAcross ? x < f.x || x > f.x + f.w : z < f.z || z > f.z + f.d) return false
   return { north: z <= f.z, south: z >= f.z + f.d, west: x <= f.x, east: x >= f.x + f.w }[f.faces]
 }
-/** The nearest thing within reach there is something to do with; before one thing and beside another, the one. */
-export function fixtureNear(plan: RoomPlan, slot: number, at: { x: number; z: number }, slack = 0): Fixture | null {
-  const { x, z } = originOf(slot)
+const between = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v))
+/** The point of an area nearest to (x, z). */
+const nearestOf = (a: Area, x: number, z: number) => ({ x: between(x, a.x, a.x + a.w), z: between(z, a.z, a.z + a.d) })
+/** Whether a straight line from one point to another meets an area, its edge too. */
+function isCrossed(a: Area, from: { x: number; z: number }, to: { x: number; z: number }) {
+  let [first, last] = [0, 1]
+  for (const [p, q, low, high] of [[from.x, to.x, a.x, a.x + a.w], [from.z, to.z, a.z, a.z + a.d]]) {
+    if (p === q) {
+      if (p < low || p > high) return false
+      continue
+    }
+    const [s, t] = [(low - p) / (q - p), (high - p) / (q - p)]
+    first = Math.max(first, Math.min(s, t))
+    last = Math.min(last, Math.max(s, t))
+  }
+  return first <= last
+}
+/** Whether a thing in a room is within reach of who stands there, from whichever side of it, and through no wall. */
+export function isInReach(plan: RoomPlan, slot: number, at: { x: number; z: number }, f: Fixture, slack = 0) {
+  const o = originOf(slot)
+  const from = { x: at.x - o.x, z: at.z - o.z }
+  if (farFrom(f, from.x, from.z) >= USE_R + slack) return false
+  const to = nearestOf(f, from.x, from.z)
+  return ![...plan.walls, ...(plan.thinWalls ?? [])].some((wall) => isCrossed(wall, from, to))
+}
+/** The way to face from (x, z) to look at a thing: at what of it is nearest. */
+export function facingTo(f: Fixture, slot: number, at: { x: number; z: number }) {
+  const o = originOf(slot)
+  const [x, z] = [at.x - o.x, at.z - o.z]
+  const to = farFrom(f, x, z) ? nearestOf(f, x, z) : { x: f.x + f.w / 2, z: f.z + f.d / 2 }
+  return Math.atan2(to.x - x, to.z - z)
+}
+/** How far who faces `facing` is turned from an area, 0 to 1 (a quarter turn, or more): from what of it is nearest and from what is most before them, half each. */
+function turnedFrom(a: Area, x: number, z: number, facing: number) {
+  if (!farFrom(a, x, z)) return 0
+  const angleTo = (px: number, pz: number) => Math.abs(Math.atan2(Math.sin(Math.atan2(px - x, pz - z) - facing), Math.cos(Math.atan2(px - x, pz - z) - facing)))
+  const ahead = { x: x + Math.sin(facing) * USE_R * 2, z: z + Math.cos(facing) * USE_R * 2 }
+  const least = isCrossed(a, { x, z }, ahead) ? 0 : Math.min(...[a.x, a.x + a.w].flatMap((px) => [a.z, a.z + a.d].map((pz) => angleTo(px, pz))))
+  const near = nearestOf(a, x, z)
+  return Math.min(1, (least + angleTo(near.x, near.z)) / Math.PI)
+}
+/** The thing within reach there is something to do with; of several, the one who stands there faces (`facing`, where it is known), or the nearest. */
+export function fixtureNear(plan: RoomPlan, slot: number, at: { x: number; z: number; facing?: number }): Fixture | null {
+  const o = originOf(slot)
+  const [x, z] = [at.x - o.x, at.z - o.z]
   let [best, least]: [Fixture | null, number] = [null, Infinity]
   for (const f of plan.fixtures) {
-    if (!f.does) continue
-    const far = farFrom(f, at.x - x, at.z - z)
-    if (far >= USE_R + slack) continue
-    const rank = far + (isBefore(f, at.x - x, at.z - z) ? 0 : BESIDE)
+    if (!f.does || !isInReach(plan, slot, at, f)) continue
+    const rank = farFrom(f, x, z) - (isBefore(f, x, z) ? BEFORE : 0) + (at.facing === undefined ? 0 : UNFACED * turnedFrom(f, x, z, at.facing))
     if (rank < least) [best, least] = [f, rank]
   }
   return best
@@ -156,7 +199,7 @@ export function wayToThing(plan: RoomPlan, slot: number, at: { x: number; z: num
   const from = [clamp(at.x - o.x, plan.w), clamp(at.z - o.z, plan.d)]
   const cells: number[][] = [from]
   const cameFrom = new Map<string, number[] | null>([[from.join(), null]])
-  const isThere = (c: number[]) => fixtureNear(plan, slot, middle(c))?.id === f.id
+  const isThere = (c: number[]) => isInReach(plan, slot, middle(c), f)
   let end: number[] | null = null
   let beside: number[] | null = null
   for (const c of cells) {
