@@ -172,7 +172,9 @@ describe('the traffic', () => {
     news = run(w, 8, () => c.s < 43 && Object.assign(p, along(c.s + 3.6, c.side)))
     expect(news.some((n) => n.t === 'ram')).toBe(true)
     expect(news.some((n) => n.t === 'thrown' && n.id === 'a')).toBe(true)
-    expect(p.health).toBeLessThan(80)
+    const [harm] = news.flatMap((n) => (n.t === 'hurt' ? n.damage : []))
+    expect(harm).toBeGreaterThan(20)
+    expect(harm).toBeLessThan(90)
   })
   test('does no harm to one who has just come in', () => {
     const w = make()

@@ -492,7 +492,7 @@ const wheat: Make = (b) => {
 }
 const CAR_COLOURS = ['#e9eaea', '#26292d', '#8c9298', '#b9bec2', '#4a5058', '#f2f2ef', '#7a2a2c', '#2f4d78'] as const
 /** A car, its front to +z, 4.6 m long and 1.8 m wide, in one of the looks (kinds.ts lookOf): colours, and a car or a taller one. */
-const car = (b: Builder, look: number) => {
+export const car = (b: Builder, look: number) => {
   const c = CAR_COLOURS[look % 8]
   const isTall = look >= 12
   const [w, l, h] = isTall ? [1.86, 4.7, 1.72] : [1.8, 4.6, 1.44]
