@@ -30,6 +30,7 @@ const STALE = 0.5
 const FRESH = 0.99
 /** The time a food has left, while the fridge makes it longer. */
 const COLD_TEXT = 'text-sky-700 dark:text-sky-300'
+const COLD_BAR = 'bg-sky-400'
 /** The time food has left is read again so often. */
 const LOOK_AGAIN_MS = 30_000
 const MINUTE_MS = 60_000
@@ -72,7 +73,7 @@ function barOf(stack: Stack, now: number, isInFridge: boolean): { share: number;
   const fresh = freshness(stack, now, isInFridge)
   if (!fresh) return null
   const { share, isCold } = fresh
-  if (isCold) return { share, colour: 'bg-sky-400' }
+  if (isCold) return { share, colour: COLD_BAR }
   return share < FRESH ? { share, colour: share < WORN ? 'bg-red-500' : share < STALE ? 'bg-amber-400' : 'bg-emerald-500' } : null
 }
 
@@ -89,7 +90,7 @@ export function Slot({ stack, i, place = i, isOn, isDragged = false, isUnder = f
         {stack && (stack.n > 1 || stack.loaded !== undefined) && <span className={cn('absolute right-1 bottom-1 text-[11px] leading-none font-semibold tabular-nums', (bar || stack.loaded !== undefined) && 'bottom-2', COUNT, isOn && COUNT_CHOSEN)}>{stack.loaded ?? stack.n}</span>}
         {bar && (
           <span className="absolute inset-x-1.5 bottom-1 h-[3px] overflow-hidden rounded-full bg-slate-950/40">
-            <span className={cn('block h-full rounded-full', bar.colour)} style={{ width: `${bar.share * 100}%` }} />
+            <span className={cn('block h-full rounded-full', bar.colour, isOn && bar.colour === COLD_BAR && 'bg-sky-700')} style={{ width: `${bar.share * 100}%` }} />
           </span>
         )}
       </GlassButtonGroupItem>
