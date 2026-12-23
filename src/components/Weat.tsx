@@ -34,8 +34,8 @@ import { Lessons } from '@/components/WeatLessons'
 import { Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
-import { Details } from '@/components/WeatDetails'
-import { EffectIcons } from '@/components/WeatEffects'
+import { Details, StaminaText } from '@/components/WeatDetails'
+import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
 import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { PlayerDialog } from '@/components/WeatPlayer'
@@ -129,7 +129,7 @@ function Game() {
   /** As last heard, for its tip. */
   const staminaNow = useRef(rested())
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, menu: null, claims: null, shows: {}, team: NO_TEAM, others: [] })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, codex: [], isUp: true, isReady: false, count: 1, held: false, weather: null, using: null, isAsleep: false, near: null, menu: null, claims: null, shows: {}, team: NO_TEAM, others: [] })
   const [slots, setSlots] = useState(loadHotbar)
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -244,7 +244,7 @@ function Game() {
   }, [play, hand, settings.autoJump])
   useEffect(() => keepHotbar(slots), [slots])
   useEffect(() => {
-    if (isCovered) play?.letGo()
+    play?.setCovered(isCovered)
   }, [play, isCovered])
 
   // The first time, into the world where they are on the earth, if that is on the map.
@@ -258,6 +258,8 @@ function Game() {
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || (!isBagOpen && !isPlayerOpen && !isCodexOpen && !isMapOpen && (isCovered || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]')))) return
       const slot = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
       // (Over the open pack a number picks its place there too: WeatPack.tsx.)
+      // (Beside a thing's open menu a number picks of that.)
+      if (slot && play?.pickDoing(+slot[1] - 1)) return
       if (slot && !RULES.isBuildable) return isBagOpen ? undefined : play?.turnHand(+slot[1] - 1)
       if (slot) return setAt(+slot[1] - 1)
       const isInPanel = isBagOpen || isPlayerOpen || isCodexOpen
@@ -418,7 +420,7 @@ function Game() {
           <div className="h-full w-0 bg-sky-300" />
         </div>
         <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
-          <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / HEALTH_MAX} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" facts={[['当前', `${shown.own.health} / ${HEALTH_MAX}`]]} />}>
+          <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / HEALTH_MAX} tipSide={isColumn ? 'left' : 'top'} details={<Details name="血量" value={`${shown.own.health} / ${HEALTH_MAX}`} facts={healthFacts(shown.own.effects)} />}>
             <div className={cn(FILL, 'bg-red-100 transition-[width] delay-300 duration-500 ease-out')} />
             <div className={cn(FILL, 'bg-red-500 transition-[width] duration-150 ease-out')} />
           </Meter>
@@ -430,7 +432,7 @@ function Game() {
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
-          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
+          <PackBar {...{ own: shown.own, using: shown.using, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.pressHand() : setAt(i))} tipSide={isColumn ? 'left' : 'top'} end={isColumn && bagCell} />
         )}
       </div>
     )
@@ -521,6 +523,8 @@ function Game() {
         <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && !isFalling && shown.own.health < LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
         <div ref={red} className={cn('pointer-events-none absolute inset-0 opacity-0', EDGES)} />
         <div ref={words} data-keyed={pad.isShown ? undefined : ''} inert={isFalling} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
+        {/* Asleep: slowly darker, never all black. */}
+        <div className={cn('pointer-events-none absolute inset-0 bg-slate-950 transition-opacity ease-in-out', shown.isAsleep ? 'opacity-80 duration-[4000ms]' : 'opacity-0 duration-700')} />
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
       {/* At the thing in the room they use, or press on. */}
@@ -585,7 +589,7 @@ function Game() {
       </GlassDialog>
 
       <GlassDialog open={isBagOpen && !RULES.isBuildable} onOpenChange={setIsBagOpen}>
-        {play && <PackDialog {...{ play, own: shown.own, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} onPlayer={() => (setIsBagOpen(false), setIsPlayerOpen(true))} />}
+        {play && <PackDialog {...{ play, own: shown.own, using: shown.using, isNumbered: !pad.isShown, pictureOf: gearPictureOf }} onPlayer={() => (setIsBagOpen(false), setIsPlayerOpen(true))} />}
       </GlassDialog>
       <GlassDialog open={isPlayerOpen} onOpenChange={setIsPlayerOpen}>
         {play && <PlayerDialog {...{ play, own: shown.own, stamina: staminaNow, pictureOf: gearPictureOf }} onPack={() => (setIsPlayerOpen(false), setIsBagOpen(true))} />}
@@ -655,9 +659,9 @@ function Game() {
 
 /** A meter's bar, as wide as the meter's `--left`. */
 const FILL = 'absolute inset-y-0 left-0 w-(--left)'
-/** The end of the bar that is not to be had until one has slept: striped, a line where it begins; it draws back slowly after a sleep. */
+/** The end of the bar that is not to be had until one has rested: striped, a line where it begins; it draws back as one sleeps or sits. */
 const WORN =
-  'absolute inset-y-0 right-0 w-(--worn,0%) bg-neutral-700 bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--color-neutral-400)_2px_4px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
+  'absolute inset-y-0 right-0 w-(--worn,0%) bg-neutral-800 bg-[repeating-linear-gradient(135deg,transparent_0_3px,var(--color-amber-400)_3px_4.5px)] shadow-[-1.5px_0_0_var(--popover)] transition-[width] duration-1000 ease-out'
 
 /** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill. One that changes with every picture is written to by `barRef`. `details`: its tip. */
 function Meter({ label, icon, iconRef, barRef, className, share = 1, details, tipSide, children }: { label: string; icon: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className: string; share?: number; details: ReactNode; tipSide: 'top' | 'left'; children: ReactNode }) {
@@ -686,8 +690,7 @@ function StaminaDetails({ now }: { now: RefObject<Stamina> }) {
     const timer = setInterval(() => setShown({ ...now.current }), TIP_EVERY_MS)
     return () => clearInterval(timer)
   }, [now])
-  const worn = STAMINA_MAX - Math.round(most)
-  return <Details name="体力" facts={[['当前', `${Math.round(left)} / ${STAMINA_MAX - worn}`], ...(worn ? [['损耗', `${worn}，睡眠后恢复`] as const] : [])]} />
+  return <Details name="体力" value={<StaminaText left={left} most={most} />} />
 }
 
 function State({ icon, label, isUpright, children }: { icon: typeof FavouriteIcon; label: string; isUpright: boolean; children: ReactNode }) {

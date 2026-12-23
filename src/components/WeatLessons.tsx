@@ -157,7 +157,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
                   <Fill s={shown.fillS} />
                 </div>
               )}
-              <PackBar own={own} isNumbered={!isTouch} pictureOf={pictureOf} onTake={() => {}} className="w-full" />
+              <PackBar own={own} using={null} isNumbered={!isTouch} pictureOf={pictureOf} onTake={() => {}} className="w-full" />
             </div>
           )}
         </div>

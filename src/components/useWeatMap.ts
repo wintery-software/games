@@ -132,10 +132,10 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
     g.stroke()
   }
 
-  // Where they last fell; on the small map, off it, at the edge it is beyond.
+  // Where they last fell; on the small map, which is round, off it, at the rim, the way it lies.
   if (play.fellAt) {
     const [px, py] = at(play.fellAt.x, play.fellAt.z)
-    const over = isNamed ? 1 : Math.max(1, Math.abs(px) / (w / 2 - SKULL_PX / 2 - 2), Math.abs(py) / (h / 2 - SKULL_PX / 2 - 2))
+    const over = isNamed ? 1 : Math.max(1, Math.hypot(px, py) / (w / 2 - SKULL_PX / 2 - 2))
     g.save()
     g.translate(px / over, py / over)
     g.scale(SKULL_PX / 24, SKULL_PX / 24)
