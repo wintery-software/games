@@ -30,7 +30,7 @@ import { LandMap, NORTH_TURN } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
 import { LOOKS } from './roomModel'
-import { entryOf, fixtureNear, FLOOR_Y, isLeaving, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
+import { entryOf, facingTo, fixtureNear, FLOOR_Y, isInReach, isLeaving, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { unpackScar, type Scar } from './scar'
 import { wayIn } from './spot'
@@ -263,6 +263,8 @@ export class Play {
   private near: Fixture | null = null
   /** The one under the mouse, whether near or not; the one that is lit and named, and its name; and the one whose menu is open. */
   private pointed: Fixture | null = null
+  /** The one put to use last, and what was pointed at then: it stays the one at hand till they walk, or point at another. */
+  private used: { thing: Fixture; pointed: Fixture | null } | null = null
   private lit: Fixture | null = null
   private litName: HTMLElement | null = null
   private litKey: HTMLElement | null = null
@@ -808,7 +810,7 @@ export class Play {
     this.setNear(null)
     this.setMenu(null)
     this.setLit(null)
-    this.pointed = this.click = null
+    this.pointed = this.click = this.used = null
     this.stage.canvas.style.cursor = ''
   }
   private setMenu(menu: Fixture | null) {
@@ -881,15 +883,24 @@ export class Play {
   do(thing: Fixture, doing: Doing) {
     this.setMenu(null)
     if (!this.room || !this.me || this.fallen) return
-    if (this.near?.id === thing.id) return this.doNow(thing, doing)
+    if (this.isAtHand(thing)) return this.doNow(thing, doing)
     const way = wayToThing(this.room.plan, this.room.slot, this.me, thing)
     if (way) this.errand = { thing, doing, way, stuckS: 0 }
   }
+  private isAtHand = (thing: Fixture) => this.near?.id === thing.id || (!!this.room && isInReach(this.room.plan, this.room.slot, this.me!, thing))
+  /** Of the things in the room within reach: the one in use, else the one pointed at, else the one they face. */
+  private thingAtHand({ plan, slot }: NonNullable<Play['room']>) {
+    const { used, pointed } = this
+    if (used && ((pointed && pointed !== used.pointed) || !isInReach(plan, slot, this.me!, used.thing))) this.used = null
+    if (this.used) return this.used.thing
+    return pointed && isInReach(plan, slot, this.me!, pointed) ? pointed : fixtureNear(plan, slot, this.me!)
+  }
   private doNow(thing: Fixture, { ask }: Doing) {
     const me = this.me!
+    me.facing = facingTo(thing, this.room!.slot, me)
+    this.used = { thing, pointed: this.pointed }
+    this.setNear(thing)
     if (thing.does === 'bathe') return this.bathe(thing)
-    const o = originOf(this.room!.slot)
-    me.facing = Math.atan2(o.x + thing.x + thing.w / 2 - me.x, o.z + thing.z + thing.d / 2 - me.z)
     this.askThing(thing.id, ask)
     this.hears.using(thing.id)
   }
@@ -939,7 +950,7 @@ export class Play {
     if (this.room) {
       const { plan, slot } = this.room
       if (isLeaving(plan, slot, me)) knock('leave')
-      this.setNear(fixtureNear(plan, slot, me))
+      this.setNear(this.thingAtHand(this.room))
       const { x, z, facing } = entryOf(plan, slot)
       if (this.wayOut) this.setWord(this.wayOut, x - Math.sin(facing) * 1.2, FLOOR_Y + 0.5, z - Math.cos(facing) * 1.2)
       return
@@ -1774,9 +1785,10 @@ export class Play {
       const e = this.errand
       if ('thing' in e) {
         while (e.way.length && Math.hypot(e.way[0].x - me.x, e.way[0].z - me.z) < CAME_R) e.way.shift()
-        if (this.near?.id === e.thing.id && e.way.length < 2) (this.errand = null), this.doNow(e.thing, e.doing)
-        else if (!e.way.length || e.stuckS > STUCK_S) this.errand = null
-        else {
+        if (!e.way.length || e.stuckS > STUCK_S) {
+          this.errand = null
+          if (this.isAtHand(e.thing)) this.doNow(e.thing, e.doing)
+        } else {
           const [ex, ez] = [e.way[0].x - me.x, e.way[0].z - me.z]
           const far = Math.hypot(ex, ez)
           ;[dx, dz] = [ex / far, ez / far]
@@ -1792,7 +1804,7 @@ export class Play {
         else [dx, dz] = [ex / far, ez / far]
       }
     }
-    if (push) this.setMenu(null)
+    if (push) this.setMenu(null), (this.used = null)
     if (Math.hypot(this.thrown.x, this.thrown.z) > THROWN_V_MIN) (dx = 0), (dz = 0)
     const was = { x: me.x, y: me.y, z: me.z, vy: me.vy, onY: me.on ? (this.tablets.get(me.on)?.machine?.dy ?? 0) : 0 }
     const isMoving = !!(dx || dz)
