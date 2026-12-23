@@ -544,9 +544,9 @@ export class Play {
     this.link.send({ t: 'ping', at: now })
   }
 
-  /** In a fight, fallen in one, or at a wheel: not to be disturbed. */
+  /** In a fight, fallen in one, at a wheel, or in a lift: not to be disturbed. */
   get isBusy() {
-    return !!this.fallen || !!this.wheel || performance.now() - Math.max(this.swungAt, this.beset) < FIGHT_MS
+    return !!this.fallen || !!this.wheel || !!this.lift || performance.now() - Math.max(this.swungAt, this.beset) < FIGHT_MS
   }
   /** The page is about to be refreshed: out of the world, which keeps their place; the picture stays as it is, and the camera is as it was when they are back. */
   leave() {

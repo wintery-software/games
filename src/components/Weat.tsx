@@ -178,6 +178,7 @@ function Game() {
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingGone, setIsLoadingGone] = useState(false)
   /** In a lift: nothing but it is there (play.ts, `riding`). */
+  const leaving = useRef<() => unknown>(() => {})
   const [ride, setRide] = useState<'on' | 'out' | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const loaded = useRef<HTMLDivElement>(null)
@@ -218,7 +219,11 @@ function Game() {
         },
         entered: () => (setIsLoading(false), fetchSounds()),
         outdated: () => refreshByItself({ isNeeded: true }),
-        riding: setRide,
+        riding: (ride) => {
+          setRide(ride)
+          // (The ride is a loading too: refreshed in place of it.)
+          if (ride === 'on') refreshByItself({ leave: () => leaving.current() })
+        },
         hurt: (damage) => {
           const deep = Math.min(1, 0.45 + damage / 90)
           red.current?.animate([{ opacity: deep }, { opacity: deep * 0.8, offset: 0.2 }, { opacity: 0 }], { duration: HURT_MS, easing: 'ease-out' })
@@ -348,6 +353,7 @@ function Game() {
     await dusk()?.catch(() => {})
     play?.leave()
   }
+  leaving.current = leave
 
   // The pad.
   const ways = useRef(new Set<Way>())
