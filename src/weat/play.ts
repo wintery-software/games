@@ -9,6 +9,7 @@ import { OPEN_REACH, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { carryOf, paceOf, type WearPlace, type Worn } from './clothes'
 import { doorAt, doorsOf, type Door } from './doors'
 import { EFFECT_KINDS, effectOf, isLame, restOf, type EffectKind } from './effectKinds'
+import { stepOn } from './gait'
 import { gearOf, gunAt, HAND_SLOTS, isBlade, kgOf, move, paceWith, swingCost, TIRED_TIMES, weaponAt, type GearKind } from './gear'
 import type { Gun } from './guns'
 import { MUZZLE_H } from './horde'
@@ -157,9 +158,6 @@ const MAP_DRAW_MS = 2
 /** How fast a step up is risen to, and the pose of a jump taken (1/s). */
 const RISE_K = 14
 const LEAP_K = 18
-/** How long a step is (units): so much, and longer the faster one goes (for each unit a second). */
-const STEP_L = 0.43
-const STEP_K = 0.16
 
 /** The mouse's buttons that move the camera and turn it as they are dragged (`PointerEvent.buttons`), and how far a drag turns it (rad for each pixel). */
 const MOVE_BUTTON = 2
@@ -175,15 +173,6 @@ const UNTURNED: Shape[] = ['block', 'slab', 'pillar']
 const FAR_OFF = 20
 
 const toward = (a: number, b: number, k: number) => a + (b - a) * k
-/** One's step, and how far along the stride (rad; half a turn a step) one is, having gone `went` more in `dt`. */
-function stepOn(s: { stride: number; step: number }, went: number, dt: number) {
-  const v = went / Math.max(dt, 1e-3)
-  const step = STEP_L + STEP_K * Math.min(v, WALK_V * RUN_K)
-  s.stride += (went / step) * Math.PI
-  s.step = toward(s.step, v > 0.1 ? step : 0, 1 - Math.exp(-dt * STEP_EASE))
-}
-/** How soon the legs are in it, and at rest again (1/s). */
-const STEP_EASE = 14
 const turnTo = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * k
 
 export class Play {
