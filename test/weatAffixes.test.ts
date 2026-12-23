@@ -5,6 +5,7 @@ import { type Effects, give, type Powers } from '@/weat/effectKinds'
 import { AFFIX_COST, lookOf, partsIn, scrapOf, type ForgeShows } from '@/weat/forge'
 import { type Player, World } from '@/weat/game'
 import { addTo, gearIn, gearOf, newStack, PACK_SLOTS, swingCost, type Food, type Pack, type Stack, type Weapon } from '@/weat/gear'
+import { gainOf } from '@/weat/gains'
 import { HEIGHT } from '@/weat/grid'
 import type { Gun } from '@/weat/guns'
 import type { CookShows } from '@/weat/home'
@@ -93,6 +94,20 @@ describe('an affix', () => {
         for (let i = 0; i < TIMES; i++) many[affixQuality(rollWeaponAffix(is, q, [], rnd))]++
         for (const [i, share] of [0.468, 0.243, 0.169, 0.082, 0.037].entries()) expect(Math.abs(many[i] / TIMES - share), `${is} ${q}: ${i}`).toBeLessThan(0.015)
       }
+  })
+  test('comes to so much in the numbers of the thing that has it, as the thing goes by', () => {
+    const all: Affix[] = [{ id: 'sharp', by: 0.15 }, { id: 'quick', by: 0.12 }, { id: 'long', by: 0.2 }, { id: 'critical', by: 0.15 }]
+    const katana = newStack('katana', NOW, 1, 4, all)
+    expect(all.map(({ id }) => gainOf(katana, id))).toEqual(['+12', '+0.17', '+0.39', ''])
+    expect((gearIn(katana) as Weapon).damage - (gearIn({ kind: 'katana', q: 4 }) as Weapon).damage).toBe(12)
+    // Alone it comes to as much as with the others.
+    for (const a of all) expect(gainOf(katana, a.id, [a])).toBe(gainOf(katana, a.id))
+    expect(gainOf(withOne('katana', 'sturdy', 0.5, 4), 'sturdy')).toBe('')
+    expect(gainOf(withOne('shotgun', 'sharp', 0.15), 'sharp')).toBe('+2\u00a0×\u00a08')
+    expect(gainOf(withOne('pistol', 'deft', 0.3), 'deft')).toBe('−0.51')
+    expect(gainOf(withOne('pistol', 'steady', 0.4), 'steady')).toBe('−1.2°')
+    expect(gainOf(withOne('pizza', 'filling', 0.5), 'filling')).toMatch(/^\+\d+:\d\d$/)
+    expect(gainOf(withOne('burger', 'strong', 0.2), 'strong')).toBe('')
   })
   test('is told apart in the pack', () => {
     const pack = empty()
