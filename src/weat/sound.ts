@@ -77,6 +77,9 @@ export const WAYS: Record<Sound, Way> = {
   eat: { gain: 0.3, heard: 8 },
   treat: { gain: 0.3, heard: 8 },
   reload: { file: 'weat/reload.mp3', gain: 0.35, heard: 10 },
+  // (A pistol's: its magazine dropped; and the next one put in and the slide racked, as `slideIn` (hear.ts) has it.)
+  'reload-pistol-drop': { file: 'weat/reload-pistol-drop.mp3', gain: 0.7, heard: 10 },
+  'reload-pistol': { file: 'weat/reload-pistol.mp3', gain: 0.3, heard: 10 },
   'gun-rimfireRifle': { file: 'weat/gun-rimfireRifle.mp3', gain: 0.35, heard: 45 },
   'gun-pistol': { file: 'weat/gun-pistol.mp3', gain: 0.5, heard: 60 },
   'gun-revolver': { file: 'weat/gun-revolver.mp3', gain: 0.6, heard: 65 },
