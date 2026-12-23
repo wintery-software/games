@@ -548,9 +548,10 @@ describe('what players do', () => {
     const grid = new Grid(() => unpackChunk(fromText(answer.chunks[0][1])))
     expect([grid.get(50, 12, 50), grid.get(50, 13, 50)]).toEqual([cellOf('brick'), cellOf('stone')])
   })
-  test('begins again on another land, and its players at its birthplace, with what they had', () => {
+  test('begins again on another land, and its players where they were, with what they had', () => {
     const w = make()
     const p = put(w, 'a', 20.5, 50.5)
+    const at = { x: p.x, y: p.y, z: p.z }
     p.bag = { iron: 3 }
     w.setCell(50, 12, 50, cellOf('brick'))
     const kept = structuredClone(w.save())
@@ -559,8 +560,34 @@ describe('what players do', () => {
     expect(other.grid.get(50, 12, 50)).toBe(0)
     expect(other.save()[`chunk:${chunkOf(50, 50)}`]).toBeNull()
     const again = other.join('a', '甲', player)
-    expect(Math.hypot(again.x - VILLAGE.birthplace.x, again.z - VILLAGE.birthplace.z)).toBeLessThan(4)
-    expect(again.bag).toEqual({ iron: 3 })
+    expect(again).toMatchObject({ ...at, bag: { iron: 3 } })
+    // Only who was never here is new, to be asked where on the earth they are.
+    expect(other.hello(again).isNew).toBe(false)
+    expect(other.hello(other.join('b', '乙')).isNew).toBe(true)
+  })
+  test('one comes back where they were last, or as near as they can stand', () => {
+    const w = make()
+    const world = w.save()
+    const back = (land = VILLAGE, change?: (w: World) => void) => {
+      const next = new World(sandbox, land, structuredClone(world), seeded(), () => NOON)
+      change?.(next)
+      return next.join('a', '甲', kept)
+    }
+    put(w, 'a', 20.5, 50.5)
+    const kept = w.leave('a')!
+    const { x, y, z } = kept
+    expect(back()).toMatchObject({ x, y, z })
+    // A block where they stood: on it. A tower: beside it.
+    expect(back(VILLAGE, (n) => n.grid.set(20, y, 50, cellOf('brick')))).toMatchObject({ x, y: y + 1, z })
+    const beside = back(VILLAGE, (n) => { for (let i = 0; i < 9; i++) n.grid.set(20, y + i, 50, cellOf('brick')) })
+    expect(Math.hypot(beside.x - x, beside.z - z)).toBeLessThan(2)
+    expect(Math.abs(beside.y - y)).toBeLessThanOrEqual(1)
+    // The same place made again, two cells higher.
+    const raised = (c: number) => {
+      const cells = VILLAGE.chunk(c)
+      return cells.map((_, i) => cells[i - (i % HEIGHT < 2 ? i % HEIGHT : 2)])
+    }
+    expect(back({ ...VILLAGE, id: 'other', chunk: raised })).toMatchObject({ x, y: y + 2, z })
   })
   test('what players made is carried over to another make of the same land, as high over its ground', () => {
     const w = make()
