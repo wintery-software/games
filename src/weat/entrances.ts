@@ -10,7 +10,7 @@ import { CHUNK, cornerOf, Grid, HEIGHT, squaresIn } from './grid'
 import type { Land } from './land'
 import { Gate, type Frame, type GateLook } from './gateModel'
 import { Builder } from './model'
-import { drawSign, SHUT_SIGNS, SIGNS } from './signs'
+import { drawSign, SHUT_SIGNS, SIGNS, WALL_SIGNS } from './signs'
 import { weatTuning } from './tuning'
 
 const TUNED = weatTuning.values
@@ -169,8 +169,9 @@ export function entranceModel(land: Land, doors: readonly Door[]): { model: Buil
   return { model, shines, frames }
 }
 
-/** The signs on the stores that are shut, unlit. */
-export function drawShutSigns(model: Builder, land: Land) {
+/** The signs on the stores that are shut, unlit, and the letters on the land's buildings. */
+export function drawWallSigns(model: Builder, land: Land) {
+  for (const sign of WALL_SIGNS) drawSign(model, sign, sign.foot)
   const grid = new Grid(land.chunk)
   for (const sign of Object.values(SHUT_SIGNS).flat()) {
     const [[ax, az], [bx, bz]] = sign.wall
@@ -206,7 +207,7 @@ export class Entrances {
     if (this.mesh) this.group.remove(this.mesh)
     for (const g of this.gates) this.group.remove(g.group), g.end()
     const { model, shines, frames } = entranceModel(land, doors)
-    drawShutSigns(model, land)
+    drawWallSigns(model, land)
     const hex = ({ color }: Tone) => `#${new T.Color().fromArray(color).getHexString()}`
     const look: GateLook = { frame: hex(land.trims.frame), slat: hex(land.trims.shutter), glass: GLASS }
     this.gates = frames.map((f) => new Gate(f, f.isSolid ? { ...look, boards: hex(land.trims.coping) } : look, (g) => {
