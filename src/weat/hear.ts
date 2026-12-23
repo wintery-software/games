@@ -39,11 +39,13 @@ const WIND_V = 9
 /** How often what is round the player is looked at (s). */
 const AROUND_EVERY_S = 0.25
 /** A sheep bleats after so long, somewhere between (s). */
-const BLEAT_S = [14, 50] as const
-/** What is round the player comes only now and then: a bird calls once, or the wind blows for so long, and then it is quiet for so long, somewhere between (s). Only the rain goes on as long as it falls. */
-const WIND_S = [10, 14] as const
-const QUIET_S = [60, 150] as const
-const OWL_QUIET_S = [180, 420] as const
+const BLEAT_S = [120, 300] as const
+/** What is round the player comes only once in some minutes, one thing at a time: a bird calls once, or the wind blows for so long (s); and then it is quiet for so long, somewhere between (s). Only the rain goes on as long as it falls. */
+const WIND_S = [8, 11] as const
+const QUIET_S = [180, 360] as const
+/** So often it is the wind and not a bird, when there is a wind to hear (m/s). */
+const WIND_SHARE = 0.3
+const WIND_V_MIN = 3
 /** A bird is so far off, somewhere between (units). */
 const BIRD_FAR = [5, 22] as const
 /** Day birds call in at least so much of the day's light, owls in at most so much; at dusk and dawn, neither. */
@@ -91,9 +93,9 @@ export class Ears {
   private legs = new WeakMap<object, number>()
   private bleats = new WeakMap<object, number>()
   private lookS = 0
-  /** (Quiet at first, so that not all are heard on coming in.) */
-  private wind = { isHeard: false, leftS: between(QUIET_S) * Math.random() }
-  private birdS = between(QUIET_S) * Math.random()
+  /** How long it is quiet yet, and how long the wind is heard yet (s). (Quiet at first.) */
+  private quietS = between(QUIET_S)
+  private windS = 0
   private lastBird: Bird | null = null
 
   constructor(
@@ -129,14 +131,19 @@ export class Ears {
       this.bleats.set(s, left > 0 ? left : between(BLEAT_S))
       if (left <= 0) this.sound('sheep', s.x, s.y, s.z)
     }
-    if ((this.wind.leftS -= dt) <= 0) (this.wind.isHeard = !this.wind.isHeard), (this.wind.leftS = between(this.wind.isHeard ? WIND_S : QUIET_S))
-    if ((this.birdS -= dt) <= 0) this.bird(me, air)
+    this.windS -= dt
+    if ((this.quietS -= dt) <= 0) {
+      const isWind = air.windV >= WIND_V_MIN && Math.random() < WIND_SHARE
+      this.windS = isWind ? between(WIND_S) : 0
+      this.quietS = between(QUIET_S) + this.windS
+      if (!isWind) this.bird(me, air)
+    }
     if ((this.lookS -= dt) > 0) return
     this.lookS = AROUND_EVERY_S
     const near = (part: 'wheel' | 'propeller') => Math.max(0, ...machines.filter((m) => (m.goingS > 0 || part === 'propeller') && m.pieces.some((p) => kindOf(p[3]) === part)).map((m) => (1 - Math.hypot(m.x - me.x, m.y - me.y, m.z - me.z) / MACHINE_FAR) * (m.goingS > 0 ? 1 : 0.6)))
     this.around({
       rain: air.rain,
-      wind: this.wind.isHeard ? Math.min(1, air.windV / WIND_V) * 0.8 + air.storm * 0.2 : 0,
+      wind: this.windS > 0 ? Math.min(1, air.windV / WIND_V) * 0.8 + air.storm * 0.2 : 0,
       water: waterNear(grid, me),
       wheels: near('wheel'),
       propeller: near('propeller'),
@@ -146,7 +153,6 @@ export class Ears {
   /** One bird calls, of those about at this hour, but not the one heard last; in the wet, none. */
   private bird(me: Place, air: Air) {
     const isNight = air.day <= NIGHT_MAX
-    this.birdS = between(isNight ? OWL_QUIET_S : QUIET_S)
     const calm = (1 - Math.max(air.rain, air.storm, air.snow) * 1.6) * (1 - air.white * 0.6)
     if (calm <= 0 || (!isNight && air.day < DAY_MIN)) return
     const about = (isNight ? NIGHT_BIRDS : DAY_BIRDS).filter((b) => b !== this.lastBird)

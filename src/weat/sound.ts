@@ -20,8 +20,8 @@ const STUFFS: Stuff[] = ['plant', 'earth', 'sand', 'stone', 'wood', 'metal', 'gl
 const STEP_K: Partial<Record<Ground, number>> = { plant: 0.7, metal: 0.6, water: 0.8, snow: 0.9 }
 const each = <K extends string, V extends string>(verb: V, of: K[], way: (k: K) => Way) => Object.fromEntries(of.map((k) => [`${verb}-${k}`, way(k)])) as Record<`${V}-${K}`, Way>
 
-/** (The ear hears low calls less.) */
-const BIRD_GAIN: Record<Bird, number> = { crow: 0.15, pigeon: 0.26, 'collared-dove': 0.22, 'mourning-dove': 0.22, finch: 0.12, sparrow: 0.1, jay: 0.1, chaffinch: 0.12, 'horned-owl': 0.32, 'screech-owl': 0.2 }
+/** Quiet, all of them. (The ear hears low calls less.) */
+const BIRD_GAIN: Record<Bird, number> = { crow: 0.1, pigeon: 0.18, 'collared-dove': 0.15, 'mourning-dove': 0.15, finch: 0.08, sparrow: 0.07, jay: 0.07, chaffinch: 0.08, 'horned-owl': 0.22, 'screech-owl': 0.14 }
 
 export const WAYS: Record<Sound, Way> = {
   ...each('step', GROUNDS, (g) => ({ gain: 0.15 * (STEP_K[g] ?? 1), heard: 14 })),
