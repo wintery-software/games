@@ -443,7 +443,7 @@ class Fine:
         is_top = y1 == w['high']
         n = s.get('low', 2)
         is_base = i < n and s.get('base')
-        code = s['base'][0] if is_base else s['bay']
+        code = s['base'][0][min(i, len(s['base'][0]) - 1)] if is_base else s['bay']
         tone = s['base'][1] if is_base else s['attic'] if s.get('attic') and is_top and w['high'] - w['low'] > 3 else s['wall']
         flags = (PARAPET | w.get('corner', 0) if is_top and model.get('has_parapet', True) else 0) | (GROUND if y0 == 0 else 0)
         if s.get('infill') and not is_base and not is_top: flags |= INFILL
