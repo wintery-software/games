@@ -29,6 +29,8 @@ const POINTS = [[PLAYER_H - 0.15, 0], [CHEST_H, 0], [0.6, 0], [CHEST_H, PLAYER_R
 
 /** Where a building is seen through from, over its foot, over the floor the player is on, and over the ceiling. */
 const CUT = { foot: 0.05, floor: 0.15, ceiling: 0.02, out: 0.6 }
+/** The same over the floor, of what stands on it (a car): all of it. */
+const THING_FLOOR = -0.01
 /** Whether a column, all of it, is before the player: `place` is anywhere in it. */
 const isBefore = (place: string) => `dot(floor(${place}) + .5 - veilMe.xz, normalize(veilWay.xz)) > .5`
 const CAP_COLOR = '#8b909a'
@@ -354,7 +356,7 @@ export const veilIn = (hasTrees: boolean) => /* glsl */ `
   }`}
   if (i > 0) {
     vec3 b = veilBuilt[i];
-    bool isBefore = ${isBefore('of')} && vPlace.y > veilStorey.x + ${CUT.floor};
+    bool isBefore = ${isBefore('of')} && vPlace.y > veilStorey.x + ${hasTrees ? THING_FLOOR : CUT.floor};
     if (b.z > .5 ? isBefore || vPlace.y > veilStorey.y + ${CUT.ceiling} : vPlace.y > b.y + ${CUT.foot}) veiled = b.x * (1. - veilLeft * (b.z > .5 ? ${OVERHEAD_K} : 1.));
   }
   ${hasTrees ? `for (int j = 0; j < ${TREES_MAX}; j++) if (veilTreesK[j] > 0. && vPlace.y > veilTrees[j].z + .05 && distance(vStem + .5, veilTrees[j].xy) < .1) veiled = max(veiled, veilTreesK[j] * (1. - veilLeft));` : ''}

@@ -21,7 +21,7 @@ export const tonesFrom = (list: readonly [string, number][]): Tone[] => list.map
 
 /** A piece of a cell's top, by its corners (x and z by turns, from the cell's own corner); or of what is painted on it. */
 type Patch = { tone: number; isPaint: boolean; at: number[] }
-const PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door'] as const
+const PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door', 'gate'] as const
 /** A storey's height of one bay of a wall: from its left foot to its right one, as it is seen from outside. */
 type Piece = { kind: (typeof PIECES)[number]; /** Drawn with another square: here it only covers cells. */ isElsewhere: boolean; tone: number; trim: number; flags: number; ax: number; az: number; bx: number; bz: number; y: number; h: number; /** The open sides of the cells it covers, x, z and which side by turns. */ over: number[] }
 type Box = { x: number; z: number; y: number; w: number; d: number; h: number; tone: number; turn: number; under: [x: number, y: number, z: number] }
@@ -86,11 +86,11 @@ export type Face = (at: readonly number[], n: readonly [number, number, number],
 
 const FULL = [0, 0, 1, 0, 1, 1, 0, 1]
 /** The names of the tones a wall's own parts are in, by their places in the land's. */
-export type Trims = { glass: Tone; coping: Tone; louvre: Tone; shutter: Tone; frame: Tone; metal: Tone; bronze: Tone }
+export type Trims = { glass: Tone; coping: Tone; louvre: Tone; shutter: Tone; frame: Tone; metal: Tone; bronze: Tone; bay: Tone }
 
 /** Whether the cells a piece covers are all the land's own still. */
 export const isWhole = (p: Piece, get: (x: number, y: number, z: number) => number, x0: number, z0: number) => {
-  for (let i = 0; i < p.over.length; i += 3) for (let y = p.y; y < p.y + p.h; y++) if (!toneOf(get(x0 + p.over[i], y, z0 + p.over[i + 1])) && p.kind !== 'door') return false
+  for (let i = 0; i < p.over.length; i += 3) for (let y = p.y; y < p.y + p.h; y++) if (!toneOf(get(x0 + p.over[i], y, z0 + p.over[i + 1])) && p.kind !== 'door' && p.kind !== 'gate') return false
   return true
 }
 
@@ -205,11 +205,23 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     pane(u0, u1, v0, p.h - 0.55, 0.22, Math.max(2, Math.round((u1 - u0) / 1.05)), 0.72, seed < 0.7)
   } else if (kind === 'louvre') {
     const [u0, u1] = [Math.min(0.5, W * 0.16), Math.max(W - 0.5, W * 0.84)]
-    round(u0, u1, 0.9, p.h - 0.6, 0.14)
-    front(u0, u1, 0.9, p.h - 0.6, -0.14, trims.louvre)
+    const v0 = has(HAS.ground) ? 0.3 : 0.9
+    round(u0, u1, v0, p.h - 0.6, 0.14)
+    front(u0, u1, v0, p.h - 0.6, -0.14, trims.louvre)
   } else if (kind === 'garage') {
-    round(0.5, W - 0.5, 0, Math.min(p.h - 0.3, 2.9), 0.5)
-    front(0.5, W - 0.5, 0, Math.min(p.h - 0.3, 2.9), -0.5, trims.shutter)
+    // A shutter, as high as it may be.
+    const top = p.h > 5 ? p.h - 1.1 : Math.min(p.h - 0.3, 3.6)
+    round(0.1, W - 0.1, 0, top, 0.3)
+    front(0.1, W - 0.1, 0, top, -0.3, trims.shutter)
+    block(0, W, top, top + 0.25, 0, 0.12, trims.frame)
+  } else if (kind === 'gate') {
+    // A way in for cars, open all across, a beam over it.
+    const top = Math.min(p.h - 0.35, 3.1)
+    front(0, W, top + 0.3, p.h, 0, wall)
+    side(0, -DOOR_DEEP, 0, 0, top, 1, wall)
+    side(W, -DOOR_DEEP, 0, 0, top, -1, wall)
+    block(0, W, top, top + 0.3, 0, 0.16, trims.frame)
+    lid(0, W, -1.2, 0.04, 0.01, trims.bay)
   } else {
     // A way in: glass from side to side and over it, and open in the middle, where its leaves have slid aside.
     const [u0, u1] = [Math.min(0.4, W * 0.12), Math.max(W - 0.4, W * 0.88)]

@@ -17,8 +17,8 @@ SIZE, HEIGHT, CHUNK = 1024, 64, 16
 # Points are kept in steps of 1/80 m.
 STEP = 80
 TILES = ['smooth', 'lawn', 'grit', 'flags', 'bond', 'slats', 'pane']
-PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door']
-CODES = {'-': 'blank', 'w': 'window', 'n': 'narrow', 'g': 'glass', 'b': 'balcony', 'r': 'shop', 'l': 'louvre', 'd': 'garage', 'D': 'door'}
+PIECES = ['blank', 'window', 'narrow', 'glass', 'balcony', 'shop', 'louvre', 'garage', 'door', 'gate']
+CODES = {'-': 'blank', 'w': 'window', 'n': 'narrow', 'g': 'glass', 'b': 'balcony', 'r': 'shop', 'l': 'louvre', 'd': 'garage', 'D': 'door', 'G': 'gate'}
 SIDES = ((1, 0), (0, 1), (-1, 0), (0, -1))
 PARAPET, INFILL, BELT, GROUND, AWNING, INNER_A, INNER_B = 1, 2, 4, 8, 16, 32, 64
 
@@ -237,7 +237,10 @@ class Fine:
                     turns = [-u[1] * v[0] + u[0] * v[1] > 0.2 for u, v in zip(ways, ways[1:] + ways[:1])]
                     was = None
                     for k, (a, b) in enumerate(zip(c, c[1:])):
-                        some = self.stretch(a, b, top, top_at, model)
+                        some, foot = self.stretch(a, b, top, top_at, model), self.stretch(a, b, top, top_at, model, True)
+                        # (One way in for cars may lie under more than one bay.)
+                        for v, w in reversed(list(zip(foot, foot[1:]))):
+                            if v['style']['bay'] == w['style']['bay'] == 'G' and v['b'] == w['a']: v['b'], v['w'] = w['b'], v['w'] + w['w']; foot.remove(w)
                         if not some: continue
                         if turns[k - 1]: some[0]['corner'] = INNER_A
                         if turns[k]: some[-1]['corner'] = some[-1].get('corner', 0) | INNER_B
@@ -245,13 +248,14 @@ class Fine:
                         if was and math.dist(a, b) < 1.5:
                             for w in some: w['style'] = w['style'] or was
                         was = some[-1]['style']
-                        walls += some
+                        walls += some + foot
         # Which of the cells' open sides each is over.
         A = np.array([w['a'] for w in walls]); B = np.array([w['b'] for w in walls])
         L = np.hypot(*(B - A).T)
         U = (B - A) / L[:, None]
         N = np.stack([-U[:, 1], U[:, 0]], 1)
         low, high = np.array([w['low'] for w in walls]), np.array([w['high'] for w in walls])
+        first, last = np.array([w['first'] for w in walls]), np.array([w['last'] for w in walls])
         bound = defaultdict(set)
         P = np.pad(T, 1)
         for x, z in np.argwhere(T):
@@ -266,42 +270,48 @@ class Fine:
                 for i, f in enumerate(storeys[:-1]):
                     y0, y1 = max(f, beside), min(storeys[i + 1], T[x, z])
                     if y0 >= y1: continue
-                    r = rate + np.where((low < y1) & (high > y0), 0, 9)
+                    r = rate + np.where((low < y1) & (high > y0) & (first <= i) & (last > i), 0, 9)
                     j = int(r.argmin())
                     if r[j] < 2.2: bound[(j, i)].add((int(x + x0), int(z + z0), k))
         for j, w in enumerate(walls):
             for i, f in enumerate(storeys[:-1]):
                 y0, y1 = max(f, w['low']), min(storeys[i + 1], w['high'])
-                if y0 >= y1: continue
+                if y0 >= y1 or not w['first'] <= i < w['last']: continue
                 kind, tone, flags, trim = self.look(w, i, y0, y1, model)
                 columns = sorted(bound.get((j, i), ()))
+                if kind == 'garage':
+                    # A shutter goes up through all the storeys its bay is of.
+                    if i > w['first']: continue
+                    y1 = storeys[w['last']]
                 extra = []
-                if kind == 'door':
+                if kind in ('door', 'gate'):
                     # A way in: through every cell of the wall there.
+                    clear = 2 if kind == 'door' else min(3, y1 - y0)
                     for x, z, k in columns:
                         is_wall = cells[x, z, base + y0] & 63 == self.tones.cells['wall'] & 63
                         for d in range(3):
                             if d and not cells[x - SIDES[k][0] * d, z - SIDES[k][1] * d, base + y0]: break
                             X, Z = x - SIDES[k][0] * d, z - SIDES[k][1] * d
-                            if (cells[X, Z, base + y0] & 63) == (self.tones.cells['wall'] & 63): cells[X, Z, base + y0:base + y0 + 2] = 0
+                            if (cells[X, Z, base + y0] & 63) == (self.tones.cells['wall'] & 63): cells[X, Z, base + y0:base + y0 + clear] = 0
                         if not is_wall: continue
-                        cells[x, z, base + y0 - 1] = self.tones.cells['walk']
+                        cells[x, z, base + y0 - 1] = self.tones.cells['walk' if kind == 'door' else 'bay']
                         # (The walls beside it reach a little out before the wall as it is drawn: their sides are not seen.)
                         for q, (dx, dz) in enumerate(SIDES):
                             if dx * SIDES[k][0] + dz * SIDES[k][1] == 0 and cells[x - dx, z - dz, base + y0] & 63 == self.tones.cells['wall'] & 63: extra.append((x - dx, z - dz, q))
                 self.pieces.append(dict(kind=PIECES.index(kind), tone=self.tones[tone], trim=self.tones[trim], flags=flags, a=w['a'], b=w['b'], y=base + y0, h=y1 - y0, columns=[*columns, *extra]))
 
         # (What a way in was cut through is no longer another wall's.)
-        doors = {(x, z, p['y']): p for p in self.pieces if PIECES[p['kind']] == 'door' for x, z, _ in p['columns']}
+        doors = {(x, z, p['y']): p for p in self.pieces if PIECES[p['kind']] in ('door', 'gate') for x, z, _ in p['columns']}
         for p in self.pieces:
-            if PIECES[p['kind']] == 'door': continue
+            if PIECES[p['kind']] in ('door', 'gate'): continue
             whole = [c for c in p['columns'] if cells[c[0], c[1], p['y']:p['y'] + p['h']].all()]
             for c in p['columns']:
                 near = [doors.get((c[0] + i, c[1] + j, p['y'])) for i in range(-2, 3) for j in range(-2, 3)]
                 if c not in whole: next((d for d in near if d), p)['columns'].append(c)
             p['columns'] = whole
 
-    def stretch(self, a, b, top, top_at, model):
+    def stretch(self, a, b, top, top_at, model, is_foot=False):
+        """The bays of a length of wall; `is_foot`: only those that stand at the foot of others and are not as wide (`foot`)."""
         l = math.hypot(b[0] - a[0], b[1] - a[1])
         if l < 0.05: return []
         ux, uz = (b[0] - a[0]) / l, (b[1] - a[1]) / l
@@ -317,9 +327,11 @@ class Fine:
             off, along = mx * -vz + mz * vx, mx * vx + mz * vz
             if -s.get('deep', 5.5) < off < 3 and -0.5 < along < L + 0.5 and (best is None or abs(off) < best[0]):
                 best = (abs(off), s, (a[0] - ax) * vx + (a[1] - az) * vz)
+        bays = best[1]['foot' if is_foot else 'bays'] if best else []
+        if is_foot and not any(r for _, r in bays): return []
         cuts = {0.0, l}
         if best:
-            for at, _ in best[1]['bays']: cuts.add(at - best[2])
+            for at, _ in bays: cuts.add(at - best[2])
         else:
             n = max(1, round(l / 3.8))
             for k in range(1, n): cuts.add(l * k / n)
@@ -341,8 +353,10 @@ class Fine:
             low = beside(mid)
             if low >= top: continue
             style = None
-            if best: style = next((r for at, r in reversed(best[1]['bays']) if at - best[2] <= mid + 1e-6), None)
-            out.append(dict(a=(a[0] + ux * c, a[1] + uz * c), b=(a[0] + ux * e, a[1] + uz * e), low=low, high=top, style=style, w=e - c))
+            if best: style = next((r for at, r in reversed(bays) if at - best[2] <= mid + 1e-6), None)
+            if is_foot and not style: continue
+            high = style['high'] if style and style.get('high') else 0
+            out.append(dict(first=0 if is_foot else high, last=high if is_foot else 99, a=(a[0] + ux * c, a[1] + uz * c), b=(a[0] + ux * e, a[1] + uz * e), low=low, high=top, style=style, w=e - c))
         return out
 
     def look(self, w, i, y0, y1, model):
@@ -359,7 +373,8 @@ class Fine:
         if is_base and s.get('awning') and i == 0: flags |= AWNING
         kind = CODES[code]
         if kind == 'door' and y0 != w['low']: kind = 'window'
-        if kind == 'garage' and y0 != w['low']: kind = 'louvre'
+        if kind == 'gate' and y0 != w['low']: kind = 'blank'
+        if kind == 'garage' and y0 != w['low'] and w['last'] == 99: kind = 'louvre'
         if kind == 'shop' and y0 > 0 and not is_base: kind = 'window'
         if y1 - y0 < 2 or w['w'] < 1.0: kind = 'blank'
         elif w['w'] < 2 and kind == 'window': kind = 'narrow'

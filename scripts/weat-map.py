@@ -733,7 +733,7 @@ def block(folder):
     import weat_block
     with open(f'{folder}/land.pickle', 'rb') as f: cells, lines, meta, level = pickle.load(f)
     fine, _ = weat_block.make(cells, lines, meta, level, dict(nd=nd, cell=cell, tree=tree_cell, stairs=stairs, stone=STONE, floor=PALE, lamp=cell('lamp')))
-    write(cells, lines, {**meta, 'tones': fine.tones.list, 'trims': {k: fine.tones[k] for k in ('glass', 'coping', 'louvre', 'shutter', 'frame', 'metal', 'bronze')}}, fine.bytes())
+    write(cells, lines, {**meta, 'tones': fine.tones.list, 'trims': {k: fine.tones[k] for k in ('glass', 'coping', 'louvre', 'shutter', 'frame', 'metal', 'bronze', 'bay')}}, fine.bytes())
 
 
 def mode_filter(a, nd):
@@ -992,7 +992,7 @@ def stairs(cells, m, floors, storey, rooms, x0, z0, nd, what, to_roof):
 # ── The file (src/weat/land.ts) ──
 
 # Lands a world may still be kept on: what its players made is carried over from them (src/weat/carry.ts).
-LANDS_BEFORE = ['0e12a83c3608.bin', '3301a62b48b1.bin']
+LANDS_BEFORE = ['0e12a83c3608.bin', '3301a62b48b1.bin', '292ca1652f5c.bin']
 
 def write(cells, lines, meta, fine):
     n = SIZE // CHUNK

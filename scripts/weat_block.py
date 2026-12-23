@@ -42,22 +42,30 @@ def tones_of(cell):
         'brickTan': ('#c39d6c', 'bond'), 'brickRust': ('#a2593f', 'bond'),
         'rust': ('#9e6450', 'smooth'), 'dark': ('#4b4c50', 'smooth'), 'charcoal': ('#3d3f43', 'smooth'), 'cream': ('#dcd6c8', 'smooth'),
         'peach': ('#c3957a', 'smooth'), 'grey': ('#7e8083', 'smooth'), 'brown': ('#806d60', 'smooth'), 'stucco': ('#cdc5b6', 'smooth'), 'rose': ('#b28f80', 'smooth'),
-        'frame': ('#303338', 'smooth'), 'bronze': ('#4a4039', 'smooth'), 'coping': ('#5a5b5e', 'smooth'), 'glass': ('#ffffff', 'pane'), 'louvre': ('#5b5e62', 'slats'), 'shutter': ('#a9a9a6', 'slats'),
+        'frame': ('#303338', 'smooth'), 'bronze': ('#4a4039', 'smooth'), 'coping': ('#5a5b5e', 'smooth'), 'glass': ('#ffffff', 'pane'), 'louvre': ('#5b5e62', 'slats'), 'shutter': ('#77787a', 'slats'),
         'metal': ('#b9bdc0', 'smooth'), 'unit': ('#d4d6d6', 'smooth'), 'fan': ('#7c8085', 'smooth'), 'timber': ('#a67c4f', 'smooth'), 'canvas': ('#e4dfd3', 'smooth'),
         'white': ('#e3e2da', 'smooth'), 'yellow': ('#d99f3c', 'smooth'), 'redKerb': ('#b2503f', 'smooth'), 'green': ('#58a05f', 'smooth'), 'pads': ('#dcae45', 'grit'), 'planter': ('#8b8780', 'smooth'),
     })
 
 # ── The buildings ──
 
-def run(w, bays, wall, attic=None, base=None, low=2, infill=False, trim='frame', awning=False):
-    """A stretch of wall `w` wide: its openings from left to right (weat_fine.CODES), what it is of, over its base."""
-    return dict(w=w, bays=bays, wall=wall, attic=attic, base=base, low=low, infill=infill, trim=trim, awning=awning)
+def run(w, bays, wall, attic=None, base=None, low=2, infill=False, trim='frame', awning=False, foot=None, high=1):
+    """
+    A stretch of wall `w` wide: its openings from left to right (weat_fine.CODES), what it is of, over its base.
+    `foot`: what its lowest `high` storeys are instead, each part of it with a width of its own.
+    """
+    return dict(foot=foot, high=high if foot else 0, w=w, bays=bays, wall=wall, attic=attic, base=base, low=low, infill=infill, trim=trim, awning=awning)
 
 def strip(a, b, runs, deep=5.5):
     length = math.hypot(b[0] - a[0], b[1] - a[1])
     k = length / sum(r['w'] for r in runs)
-    bays, at = [], 0.0
+    bays, foot, at = [], [], 0.0
     for r in runs:
+        d = at
+        for w, c in r['foot'] or ():
+            foot.append((d, dict(r, bay=c, awning=r['awning'] and c not in 'Gd-', base=(c, (r['base'] or (0, r['wall']))[1]))))
+            d += r['w'] * k * w / sum(w for w, _ in r['foot'])
+        if not r['foot']: foot.append((at, None))
         n = len(r['bays'])
         base = r['base'] and r['base'][0]
         for i, c in enumerate(r['bays']):
@@ -65,7 +73,7 @@ def strip(a, b, runs, deep=5.5):
             if base: style['base'] = (base[i * len(base) // n], r['base'][1])
             bays.append((at + r['w'] * k * i / n, style))
         at += r['w'] * k
-    return dict(a=a, b=b, bays=bays, deep=deep)
+    return dict(a=a, b=b, bays=bays, foot=foot, deep=deep)
 
 RED, BROWN, LIGHT, GREY = 'brickRed', 'brickBrown', 'brickLight', 'brickGrey'
 
@@ -85,7 +93,10 @@ def orlo():
         strip((543.3, 401.1), (522.5, 413.5), [run(12.6, 'www', LIGHT, attic='dark', base=('lll', LIGHT)), run(10.9, 'www', LIGHT, base=('lll', LIGHT))]),
         strip((522.5, 413.5), (506, 423.3), [run(16, 'llll', 'charcoal')]),
         strip((506, 423.3), (451.5, 455.6), [run(15.7, 'wwww', RED, base=('llll', RED)), run(2, '-', 'dark'), run(3.8, '-n', 'dark'), run(3.6, 'b', 'dark'), run(15.8, 'wwww', BROWN, base=('llll', RED)), run(3.6, 'b', 'dark'), run(15.9, 'wwww', BROWN, attic='dark', base=('wwww', RED)), run(4.4, 'gg', 'dark', base=('rr', RED))]),
-        strip((577, 501.5), (577, 401), [run(5.6, 'bn', 'dark', base=('rr', RED), awning=True), run(19.2, 'wwwww', 'rust', base=('rrrrr', RED), infill=True, awning=True), run(7.9, 'bw', 'dark', base=('dw', GREY)), run(18.7, 'wwwww', GREY, attic='dark', base=('wwwww', GREY), awning=True), run(5.8, '-n', 'rose'), run(20.2, 'wwwww', GREY, base=('dwwwd', GREY)), run(3, 'b', 'dark'), run(12, 'www', GREY, base=('www', GREY)), run(6.5, 'gb', 'dark', base=('rr', LIGHT))]),
+        strip((577, 501.5), (577, 401), [run(5.6, 'bn', 'dark', base=('rr', RED), awning=True), run(19.2, 'wwwww', 'rust', base=('rrrrr', RED), infill=True, awning=True), run(7.9, 'bw', 'dark', base=('--', 'dark'), foot=[(7.9, 'G')]),
+            run(18.7, 'wwwww', GREY, attic='dark', base=('wwwww', GREY), awning=True, foot=[(0.9, '-'), (6.4, 'l'), (1, '-'), (2.6, 'l'), (1, '-'), (6.2, 'l'), (0.6, '-')]), run(5.8, '-n', 'rose'),
+            run(20.2, 'wwwww', GREY, base=('wwwww', GREY), awning=True, foot=[(1.2, '-'), (6.4, 'l'), (1.2, '-'), (2.3, 'l'), (7.8, 'G'), (1.3, '-')]), run(3, 'b', 'dark', foot=[(3, 'l')]),
+            run(12, 'www', GREY, base=('www', GREY), foot=[(1.4, '-'), (5.7, 'd'), (1.2, '-'), (2.7, 'w'), (1, '-')], high=2), run(6.5, 'gb', 'dark', base=('Dr', LIGHT))]),
         strip((449.6, 501.8), (577, 501.5), [run(20.2, 'bwwww', RED, base=('rrrrr', RED), awning=True), run(7.4, 'l', RED), run(31, 'rrrrrrrr', RED, awning=True), run(8.3, 'gg', 'dark', base=('gg', 'dark')), run(15.7, 'wwww', BROWN, base=('rrDr', BROWN), awning=True), run(3, 'b', 'dark'), run(15.7, 'wwww', BROWN, attic='dark', base=('rrrr', BROWN), awning=True), run(1.6, '-', 'dark'), run(5.4, 'n-', 'rust'), run(3.7, 'w', 'dark'), run(15, 'wwwb', 'rust', base=('rrDr', RED), awning=True)]),
         strip((449.6, 455.6), (449.6, 502), [run(6, 'gb', 'dark', base=('rr', RED)), run(19.2, 'wwwww', BROWN, base=('lllll', RED)), run(5.4, 'b', 'dark'), run(3.7, '-', BROWN), run(2.4, 'n', 'dark'), run(8.4, 'ww', RED, base=('ll', RED))]),
         strip((469.4, 501.9), (468.7, 468.9), [run(9, 'bw', RED), run(3.6, 'b', 'dark'), run(19.2, 'wDwww', 'rust')], 2),
@@ -124,7 +135,10 @@ def orlo():
         ([(552.4, 495.2), (557.8, 495.2), (557.8, 501.6), (552.4, 501.6)], 26),
         ([(568, 443.7), (572.4, 443.7), (572.4, 450), (568, 450)], 26),
         ([(572.4, 443.7), (577.6, 443.7), (577.6, 450), (572.4, 450)], 3)]
-    return dict(base=12, storeys=[0, 3, 7, 10, 13, 17, 20, 23], roof=23, masses=masses, strips=strips, roofs=roofs, style=run(1, 'w', 'dark') | dict(bay='w'), outline=Polygon(podium))
+    return dict(base=12, storeys=[0, 3, 7, 10, 13, 17, 20, 23], roof=23, masses=masses, strips=strips, roofs=roofs, style=run(1, 'w', 'dark') | dict(bay='w'), outline=Polygon(podium), garage=dict(
+        room=Polygon([(452, 489), (452, 462), (506, 428), (524, 416.5), (545, 404), (561, 404), (574, 424), (574, 477), (559, 477), (559, 489)]), floors=[0, 3],
+        rows=[(495.5, 430.9, 561, 441.3, 0), (479, 449, 561, 459.4, 0), (452, 466.7, 553, 477.1, 0), (452, 484.4, 531, 489.4, 0), (516.8, 418, 545, 423.6, 0), (568.4, 433, 574, 443.8, 1), (568.4, 450.6, 574, 467.6, 1)],
+        ramp=((576, 472.7), (563, 472.7), 7.4, 0, 3), signs=[((577.1, 472.7), 2.98), ((577.1, 429.3), 2.98)]))
 
 def alba():
     outer = box(604.5, 446.4, 692, 588.2)
@@ -135,9 +149,9 @@ def alba():
     TAN = 'brickTan'
     strips = [
         strip((604.5, 446.4), (604.5, 588.2), [run(4.4, 'gb', 'dark', base=('rr', TAN)), run(4.6, 'nw', 'dark'), run(4, '-', 'brown'), run(2.4, 'n', 'dark'), run(12.1, 'wwww', 'brown', base=('rrrr', TAN)), run(3.4, 'b', 'dark'), run(30.1, 'wwwwwwww', 'cream', attic='grey', base=('rrrrrrrr', TAN), infill=True, awning=True), run(4, 'w', 'grey'), run(5.7, 'n-', TAN), run(2.4, 'n', 'grey'), run(8.4, 'ww', 'cream', base=('rD', TAN), infill=True), run(23.6, 'rrrrrr', TAN, awning=True), run(8.6, 'ww', 'peach', base=('ww', 'peach'), infill=True), run(2.1, 'n', 'dark'), run(4, 'n', TAN), run(3.5, 'b', 'dark'), run(12.5, 'www', 'peach', base=('rrr', TAN), infill=True, awning=True), run(3.1, 'g', 'dark', base=('r', TAN))]),
-        strip((604.5, 588.2), (692, 588.2), [run(3.6, 'g', 'dark', base=('r', TAN)), run(12.2, 'www', 'peach', base=('rrr', TAN), infill=True, awning=True), run(5.6, 'bw', 'dark', base=('rD', TAN)), run(23, 'wwwwww', 'peach', attic='dark', base=('rrrrrr', TAN), infill=True, awning=True), run(5, 'b', 'dark'), run(4, 'n', TAN), run(6.4, 'ww', 'dark', base=('dw', TAN)), run(15.7, 'wwww', 'peach', base=('llll', TAN), infill=True), run(2.3, 'n', 'dark'), run(8.6, 'wb', 'peach', base=('ll', TAN))]),
-        strip((692, 588.2), (692, 446.4), [run(21, 'wwwwww', 'rust', base=('llllll', TAN)), run(3.7, 'b', 'dark'), run(15.7, 'wwww', 'rust', base=('llll', TAN), infill=True), run(7.7, 'wb', 'dark', base=('dw', TAN)), run(7, '-n', TAN), run(15.6, 'wwww', 'cream', base=('llll', TAN), infill=True), run(6, 'b', 'dark'), run(15.7, 'wwww', 'cream', attic='grey', base=('llll', TAN), infill=True), run(8.4, 'ww', 'dark', base=('ld', TAN)), run(30, 'wwwwwwww', 'cream', base=('llllllll', TAN), infill=True), run(8.4, 'wwb', 'grey', base=('lll', TAN))]),
-        strip((692, 446.4), (604.5, 446.4), [run(7.1, 'wb', 'grey', base=('ll', TAN)), run(30.2, 'wwwwwwww', 'cream', base=('llllwwww', TAN), infill=True), run(6.9, 'ww', 'grey', base=('dD', TAN)), run(15.6, 'wwww', 'brown', base=('wwww', TAN)), run(3.5, 'b', 'dark'), run(17.7, 'nnnnnnnn', 'brown', base=('rrrrrrrr', TAN)), run(5.2, 'gb', 'dark', base=('rr', TAN))]),
+        strip((604.5, 588.2), (692, 588.2), [run(3.6, 'g', 'dark', base=('r', TAN)), run(12.2, 'www', 'peach', base=('rrr', TAN), infill=True, awning=True), run(5.6, 'bw', 'dark', base=('rD', TAN)), run(23, 'wwwwww', 'peach', attic='dark', base=('rrrrrr', TAN), infill=True, awning=True, foot=[(4.4, 'r'), (4.4, 'r'), (4.4, 'r'), (4.4, 'r'), (0.6, '-'), (4.8, 'G')]), run(5, 'b', 'dark', foot=[(5, 'G')]), run(4, 'n', TAN), run(6.4, 'ww', 'dark', base=('Dr', TAN)), run(15.7, 'wwww', 'peach', base=('llll', TAN), infill=True), run(2.3, 'n', 'dark'), run(8.6, 'wb', 'peach', base=('ll', TAN), foot=[(1.5, '-'), (5.9, 'G'), (1.2, '-')])]),
+        strip((692, 588.2), (692, 446.4), [run(21, 'wwwwww', 'rust', base=('llllll', TAN)), run(3.7, 'b', 'dark'), run(15.7, 'wwww', 'rust', base=('llll', TAN), infill=True), run(7.7, 'wb', 'dark', base=('ll', TAN)), run(7, '-n', TAN), run(15.6, 'wwww', 'cream', base=('llll', TAN), infill=True), run(6, 'b', 'dark'), run(15.7, 'wwww', 'cream', attic='grey', base=('llll', TAN), infill=True), run(8.4, 'ww', 'dark', base=('l-', TAN)), run(30, 'wwwwwwww', 'cream', base=('llllllll', TAN), infill=True), run(8.4, 'wwb', 'grey', base=('lll', TAN))]),
+        strip((692, 446.4), (604.5, 446.4), [run(7.1, 'wb', 'grey', base=('ll', TAN)), run(30.2, 'wwwwwwww', 'cream', base=('rDllllll', TAN), infill=True), run(6.9, 'ww', 'grey', base=('--', TAN)), run(15.6, 'wwww', 'brown', base=('lrDr', TAN)), run(3.5, 'b', 'dark'), run(17.7, 'nnnnnnnn', 'brown', base=('nnnnnnnn', TAN), foot=[(1.3, '-'), (6.4, 'G'), (1.2, '-'), (4.2, 'l'), (1.4, '-'), (3.2, 'l')]), run(5.2, 'gb', 'dark', base=('rr', TAN))]),
         # The wells, and the court of the pool.
         *[s for x0, x1 in ((623.8, 639.3), (657.5, 672.8)) for s in (
             strip((x0, 510.2), (x0, 465.7), [run(14, 'wwww', 'grey'), run(16.5, 'wwDww', 'cream', infill=True), run(14, 'wwww', 'grey')], 2),
@@ -161,7 +175,10 @@ def alba():
     masses = [(podium, 8), (seven, 24), *[(p, 21) for p in sixth],
         (box(605.8, 511.8, 608.9, 518.4), 28), (box(604.5, 455.5, 613.6, 459.1), 28), (box(604.5, 565.6, 613.6, 568.4), 25),
         (box(673.4, 446.4, 676.5, 451.3), 28), (box(682.9, 532, 686.5, 539.5), 28), (box(655.7, 578.9, 658.8, 588.2), 28)]
-    return dict(base=13, storeys=[0, 4, 8, 11, 14, 18, 21, 24], roof=24, masses=masses, strips=strips, roofs=roofs, style=run(1, 'w', 'grey') | dict(bay='w'), outline=podium)
+    return dict(base=13, storeys=[0, 4, 8, 11, 14, 18, 21, 24], roof=24, masses=masses, strips=strips, roofs=roofs, style=run(1, 'w', 'grey') | dict(bay='w'), outline=podium, garage=dict(
+        room=Polygon([(622, 449), (689, 449), (689, 584), (675, 584), (675, 575), (645, 575), (645, 566), (622, 566)]), floors=[0, 4],
+        rows=[(653.5, 459.5, 678, 469.3, 0), (645, 476.8, 678, 487, 0), (629, 494.8, 678, 505, 0), (629, 511.8, 678, 522, 0), (629, 530.4, 644, 540.6, 0), (654, 530.4, 678, 540.6, 0), (629, 547.4, 644, 557.6, 0), (654, 547.4, 678, 557.6, 0), (614.5, 449, 620, 517, 1), (684, 456, 689.6, 528, 1), (684, 541, 689.6, 570, 1)],
+        ramp=((649.3, 575), (649.3, 535), 7, 0, 4), signs=[((649.3, 588.3), 3.42), ((623.6, 446.3), 3.42)]))
 
 # ── The streets ──
 
@@ -243,6 +260,9 @@ def streets():
     wondo = Polygon([(431, 576.5), (563, 576.5), (571, 578), (579, 581), (585, 582), (592, 584), (592, 587), (597, 591), (606, 596), (620, 597.5), (703, 597.5), (703, 605), (615, 605), (603, 603.5), (592, 600), (582, 595), (576, 590), (568, 585.5), (560, 584), (431, 584)]).buffer(0)
     return dict(road=unary_union([coleman, brokaw]).buffer(1).buffer(-1), street=unary_union([chastain, rickabaugh, corcoran]).buffer(1.6).buffer(-1.6), lane=wondo)
 
+# Where cars cross the walks to their garages, and lorries to where they are unloaded.
+DRIVES = [box(576, 468.9, 588, 476.7), box(576, 425.4, 588, 433.2), box(576, 413.6, 588, 419.8), box(620.2, 438.6, 626.8, 447.4), box(643.6, 587.2, 654.2, 598.6), box(684.6, 587.2, 691.4, 598.6)]
+
 BAYS = [((476, 511.7), (506, 511.7), 5, 2.3, -1), ((521, 511.7), (578, 511.7), 9, 2.3, -1), ((448, 519.5), (506, 519.5), 9, 2.6, 1), ((446, 584), (463, 584), 3, 2.6, 1), ((487, 584), (546, 584), 9, 2.6, 1)]
 
 def region():
@@ -275,10 +295,12 @@ def ground():
     layers += [('plaza', unary_union([box(577.2, 474, 586.6, 505), box(560, 502, 586, 505.4)])), ('plaza', box(577, 404, 581, 470).intersection(R))]
     layers += [('bed', box(577.6, a, 580.4, b)) for a, b in ((429.6, 437), (439.4, 447), (450.4, 458), (460.4, 468.6), (417, 424.6))]
     layers += [('bed', box(583.6, a, 586.4, b)) for a, b in ((434, 440), (447, 453), (456, 462), (478, 484), (492, 498))]
+    layers += [('bay', unary_union(DRIVES))]
     # Round the second.
     layers += [('bed', box(595.4, a, 598, b)) for a, b in ((450, 458), (464, 474), (481, 492), (498, 504), (530, 540), (546, 556), (562, 572))]
     layers += [('bed', box(a, 588.6, b, 590.4)) for a, b in ((612, 624), (630, 648), (668, 690))] + [('bed', box(692.6, a, 696.6, b)) for a, b in ((448, 484), (494, 531), (541, 586))] + [('bed', box(a, 441, b, 445.4)) for a, b in ((607, 644), (656, 690))]
     layers += [('bed', Polygon([(604, 592.6), (612, 593.4), (622, 594.6), (690, 594.6), (690, 596), (620, 596), (606, 594.4)]))]
+    layers += [('bay', unary_union(DRIVES))]
     # The park: a lawn in the middle, beds round it, where children play, and the paths.
     park = Polygon([(443, 526), (580.4, 526), (580.6, 555), (579.6, 570), (573, 571), (443, 570.4)])
     lawn = Polygon(curve([(464, 556), (471, 551.5), (479, 547.6), (487, 546.4), (496, 548.6), (507, 552), (517, 551.4), (526, 550), (536, 554), (545, 559.6), (550, 565), (546, 567.6), (500, 568.2), (467, 567.6), (462.6, 562), (464, 556)]))
@@ -299,7 +321,7 @@ def ground():
         bays.append(Polygon([(a[0] - 2, a[1]), (a[0], z[1]), (b[0], z[1]), (b[0] + 2, b[1])]))
     paved = unary_union([asphalt, *bays])
     isle = Polygon(curve([*ISLAND, ISLAND[0]]))
-    kerb = lambda g: g.boundary.buffer(0.17)
+    kerb = lambda g: g.boundary.buffer(0.17).difference(unary_union(DRIVES).buffer(-0.1))
     layers += [('bay', b) for b in bays] + [('road', S['road']), ('street', S['street'].difference(S['road'])), ('lane', S['lane'].difference(S['road']).difference(S['street'].buffer(0.01)))]
     layers += [('crossing', box(587, 431.6, 599, 439.4)), ('crossing', box(587.4, 511.6, 594.6, 519.6)), ('bay', Polygon([(481, 422.5), (505, 408.4), (506.6, 411.0), (482.6, 425.1)]).intersection(asphalt))]
     layers += [('walk', g) for g in islands] + [('dirt', isle)]
@@ -396,6 +418,87 @@ def furniture(fine, bases):
         for i in (-1, 1):
             for k in (-1, 1): put(x + i * w * 0.45, z + k * d * 0.45, base + y, 0.16, 0.16, 2.6, 'bronze')
         for i in range(int(w / 0.5) + 1): put(x - w / 2 + i * 0.5, z, base + y + 2.6, 0.2, d + 0.5, 0.14, 'timber', 0, (math.floor(x), base + y - 1, math.floor(z)))
+
+def garage(fine, cells, model, rng, tools):
+    """Where the cars of a building stand: its storeys' floors with their marked places, cars in some, and the way up."""
+    g, base, cell, nd = model['garage'], model['base'], tools['cell'], tools['nd']
+    floor_cell = fine.tones.cells['bay']
+    solid = lambda v: v and (v & 63) != cell('lamp') & 63
+    (ax, az), (bx, bz), wide, low, high = g['ramp']
+    long = math.hypot(bx - ax, bz - az)
+    ux, uz = (bx - ax) / long, (bz - az) / long
+    slope = affinity.rotate(box(ax, az - wide / 2, ax + long, az + wide / 2), math.degrees(math.atan2(uz, ux)), origin=(ax, az))
+    n = 0
+    s, a = coverage(slope)
+    on_slope = {(int(x) + s[0].start, int(z) + s[1].start) for x, z in np.argwhere(a >= 0.5)}
+    for x, z in on_slope:
+        d = ((x + 0.5 - ax) * ux + (z + 0.5 - az) * uz) / long
+        up = min(2 * (high - low), math.ceil(d * 2 * (high - low)))
+        c = cells[x, z]
+        c[base + low:base + high + 2] = 0
+        c[base + low:base + low + up // 2] = floor_cell
+        if up % 2: c[base + low + up // 2] = floor_cell | 1 << 6
+    for storey, f in enumerate(g['floors']):
+        s, a = coverage(g['room'])
+        y = base + f
+        mine = {}
+        for x, z in np.argwhere(a >= 0.5):
+            x, z = int(x) + s[0].start, int(z) + s[1].start
+            if (x, z) not in on_slope and cells[x, z, y - 1] == tools['floor'] and not cells[x, z, y]: mine[(x, z)] = 2 * y
+        lines = []
+        for x0, z0, x1, z1, across in g['rows']:
+            row = box(x0, z0, x1, z1)
+            l, deep = (z1 - z0, x1 - x0) if across else (x1 - x0, z1 - z0)
+            both = deep > 8
+            k = round(l / 2.65)
+            for i in range(k + 1):
+                d = l * i / k
+                lines.append(box(x0, z0 + d - 0.05, x1, z0 + d + 0.05) if across else box(x0 + d - 0.05, z0, x0 + d + 0.05, z1))
+                if i % 3 == 1 and both:
+                    x, z = (math.floor((x0 + x1) / 2), math.floor(z0 + d)) if across else (math.floor(x0 + d), math.floor((z0 + z1) / 2))
+                    if (x, z) in mine:
+                        h = 0
+                        while not cells[x, z, y + h] and h < 6: h += 1
+                        cells[x, z, y:y + h] = cell('concrete', 0, 'pillar')
+            if both: lines.append(box(x0, (z0 + z1) / 2 - 0.05, x1, (z0 + z1) / 2 + 0.05) if not across else box((x0 + x1) / 2 - 0.05, z0, (x0 + x1) / 2 + 0.05, z1))
+            for i in range(k):
+                for side in ((0.26, 0.74) if both else (0.5,)):
+                    if rng.random() > 0.4: continue
+                    d, e = l * (i + 0.5) / k, deep * side
+                    x, z = (x0 + e, z0 + d) if across else (x0 + d, z0 + e)
+                    if affinity.scale(slope, 1.3, 1.3).contains(Point(x, z)): continue
+                    n += park(cells, x, z, math.radians((90 if across else 0) + (180 if rng.random() < 0.4 else 0)), int(rng.choice(8, p=[0.24, 0.17, 0.14, 0.14, 0.12, 0.05, 0.06, 0.08])) | (8 if rng.random() < 0.48 else 0), tools, y)
+        floor = unary_union([shapely_box(x, z) for x, z in mine])
+        fine.lay(floor, [('bay', floor)], mine, [('white', unary_union(lines))])
+        for x, z in mine: cells[x, z, y - 1] = floor_cell
+    return n
+
+LETTERS = {'P': '1110 1001 1110 1000 1000', 'A': '0110 1001 1111 1001 1001', 'R': '1110 1001 1110 1010 1001', 'K': '1001 1010 1100 1010 1001', 'I': '1 1 1 1 1', 'N': '1001 1101 1011 1001 1001', 'G': '0111 1000 1011 1001 0111'}
+
+def sign(fine, text, x, z, y, model, dot=0.12):
+    """Letters that stand out over a way in, as they are read by who comes to it."""
+    ring = model['outline'].exterior
+    d = ring.project(Point(x, z))
+    p, q = ring.interpolate(d - 0.5), ring.interpolate(d + 0.5)
+    ux, uz = q.x - p.x, q.y - p.y
+    # (From the left to the right of who sees it from outside.)
+    if model['outline'].contains(Point(x + -uz * 0.6, z + ux * 0.6)): ux, uz = -ux, -uz
+    nx, nz = -uz, ux
+    wide = sum(len(LETTERS[c].split()[0]) + 1 for c in text) - 1
+    at = -wide / 2
+    inner = (math.floor(x - nx * 0.6), math.floor(y) + 1, math.floor(z - nz * 0.6))
+    for c in text:
+        lines = LETTERS[c].split()
+        for i, line in enumerate(lines):
+            k = 0
+            while k < len(line):
+                if line[k] == '0': k += 1; continue
+                e = k
+                while e < len(line) and line[e] == '1': e += 1
+                u = (at + (k + e) / 2) * dot
+                fine.box(x + ux * u + nx * 0.14, z + uz * u + nz * 0.14, y + (4 - i) * dot, (e - k) * dot, 0.1, dot, 'white', math.atan2(uz, ux), inner)
+                k = e
+        at += len(lines[0]) + 1
 
 def street_things(fine, level):
     """Benches, bins, signals, and what stands in the park."""
@@ -503,7 +606,7 @@ def make(cells, lines, meta, level, tools):
         l = math.hypot(b[0] - a[0], b[1] - a[1])
         for i in range(int(l / gap) + 1):
             x, z = a[0] + (b[0] - a[0]) * i * gap / l + rng.uniform(-0.3, 0.3), a[1] + (b[1] - a[1]) * i * gap / l + rng.uniform(-0.3, 0.3)
-            if S['road'].contains(Point(x, z)) or S['street'].contains(Point(x, z)): continue
+            if S['road'].contains(Point(x, z)) or S['street'].contains(Point(x, z)) or any(g.buffer(0.8).contains(Point(x, z)) for g in DRIVES): continue
             n += stand(x, z, tree(h + rng.uniform(-0.8, 0.8), r, look))
     for x, z in PALMS: stand(x, z, tree(9 + rng.uniform(-1, 1), 1.6, 0, 'palm'), True)
     for x, z, h in COURT_TREES: stand(x, z, tree(h, 1.6, 1), True)
@@ -521,7 +624,7 @@ def make(cells, lines, meta, level, tools):
             x, z = a[0] + (b[0] - a[0]) * (i + 0.5) / k, a[1] + (b[1] - a[1]) * (i + 0.5) / k
             cars += park(cells, x, z, math.radians(way + (180 if rng.random() < 0.3 else 0)), int(rng.choice(8, p=[0.24, 0.17, 0.14, 0.14, 0.12, 0.05, 0.06, 0.08])) | (8 if rng.random() < 0.48 else 0), tools)
     # The street lights.
-    lamps = [(461, 436.6), (489, 420.4), (519.6, 402.2), (548, 386.4), (443.6, 474), (442, 498), (460, 522), (488, 522), (516.6, 522), (546, 522), (574, 522), (535, 508.4), (563, 508.4), (585.8, 430), (585.8, 457), (585.8, 486), (597, 446), (597, 476), (597, 508), (597, 540), (597, 574), (585.4, 534), (585.4, 560), (462, 574.4), (500, 574.4), (538, 574.4), (622, 595), (656, 595), (688, 595), (630, 430.8), (664, 430.8), (694, 474), (694, 512), (694, 556), (612, 363.6), (646, 361.2), (680, 360.6)]
+    lamps = [(461, 436.6), (489, 420.4), (519.6, 402.2), (548, 386.4), (443.6, 474), (442, 498), (460, 522), (488, 522), (516.6, 522), (546, 522), (574, 522), (535, 508.4), (563, 508.4), (585.8, 439.4), (585.8, 457), (585.8, 486), (597, 446), (597, 476), (597, 508), (597, 540), (597, 574), (585.4, 534), (585.4, 560), (462, 574.4), (500, 574.4), (538, 574.4), (622, 595), (656, 595), (688, 595), (630, 430.8), (664, 430.8), (694, 474), (694, 512), (694, 556), (612, 363.6), (646, 361.2), (680, 360.6)]
     for x, z in lamps:
         x, z = math.floor(x), math.floor(z)
         y = int(np.flatnonzero(cells[x, z])[-1]) + 1
@@ -529,6 +632,9 @@ def make(cells, lines, meta, level, tools):
         cells[x, z, y:y + 5] = cell('steel', 0, 'pillar')
         cells[x, z, y + 5] = cell('lamp')
     furniture(fine, [m['base'] for m in models])
+    for m in models:
+        cars += garage(fine, cells, m, rng, tools)
+        for (x, z), y in m['garage']['signs']: sign(fine, 'PARKING', x, z, m['base'] + y, m)
     street_things(fine, lambda x, z: float(level[math.floor(x), math.floor(z)]))
     # What the land begins with stands on the new ground.
     for t in meta['tablets']:
@@ -555,11 +661,11 @@ SIZE_ = 1024
 
 def shapely_box(x, z): return box(x, z, x + 1, z + 1)
 
-def park(cells, x, z, way, look, tools):
+def park(cells, x, z, way, look, tools, y=None):
     X, Z = math.floor(x), math.floor(z)
     ux, uz = math.sin(way), math.cos(way)
     found = [(i, k) for i in range(X - 3, X + 4) for k in range(Z - 3, Z + 4) if abs((i - X) * ux + (k - Z) * uz) < 2.35 and abs((i - X) * uz - (k - Z) * ux) < 0.95]
-    y = int(np.flatnonzero(cells[X, Z])[-1]) + 1
+    if y is None: y = int(np.flatnonzero(cells[X, Z])[-1]) + 1
     if any(cells[i, k, y] or not cells[i, k, y - 1] for i, k in found): return False
     for i, k in found: cells[i, k, y] = 55 | (X - i + 3) << 6 | (Z - k + 3) << 9
     cells[X, Z, y] = 54 | look << 6 | (round(way * 16 / math.pi) % 32) << 11
