@@ -2,6 +2,7 @@ import { type ReactNode, type RefObject, useEffect, useState } from 'react'
 import { cn } from 'cn'
 
 import { DialogHead } from '@/components/DialogHead'
+import { useUprightPhone } from '@/components/layout'
 import { ACCENT } from '@/components/accent'
 import { GlassButton, GlassDialogContent, GlassPopover, GlassPopoverContent, GlassPopoverTitle, GlassPopoverTrigger, Tip } from '@/components/kit'
 import { Coins } from '@/components/WeatCoins'
@@ -129,19 +130,25 @@ const GAINS: Record<keyof Gains, readonly [name: string, text: (v: number) => st
   stray: ['散布', shareText],
   reload: ['装填时间', shareText],
 }
+/** Between two attributes, and between them and what a press on one shows (px): their row's `gap-2`. */
+const GAP_PX = 8
+/** Where that is shown, for the attribute at `nth`: beside them all, over the figure, or on a phone held upright over them, so the numbers it changes are always in sight. */
+const besideAll = (nth: number) =>
+  ({ align: 'end', sideOffset: ({ anchor }: { anchor: { height: number } }) => -anchor.height, alignOffset: ({ anchor }: { anchor: { width: number } }) => (nth + 1) * (anchor.width + GAP_PX) }) as const
 /** An attribute and the points on it; pressed, what they do, what one more would, and that one put on it. */
 function Attribute({ kind, own, play }: { kind: AttributeKind; own: Own; play: Play }) {
   const { name, each } = ATTRIBUTES[kind]
   const n = own.points[kind] ?? 0
   const free = freePoints(own.xp, own.points)
   const canAdd = free > 0 && n < POINTS_MAX
+  const isUpright = useUprightPhone()
   return (
     <GlassPopover tempo="default">
       <GlassPopoverTrigger aria-label={`${name} ${n}`} className="w-full min-w-0 gap-1.5 !px-0 tabular-nums">
         <span className={NOTE}>{name}</span>
         <span className={cn(canAdd && 'text-sky-300')}>{n}</span>
       </GlassPopoverTrigger>
-      <GlassPopoverContent className="w-56">
+      <GlassPopoverContent className="w-56" {...(isUpright ? { side: 'top', sideOffset: GAP_PX } : besideAll(ATTRIBUTE_KINDS.indexOf(kind)))}>
         <GlassPopoverTitle className="flex justify-between">
           {name}
           <span className="tabular-nums">{n} / {POINTS_MAX}</span>
