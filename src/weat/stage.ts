@@ -8,7 +8,8 @@
 
 import * as T from 'three'
 
-import { carParts, isCarPart } from './carModel'
+import { carParts, harmedParts, isCarPart, seenHarm } from './carModel'
+import type { CarHarm } from './carHarm'
 import type { Worn } from './clothes'
 import { buildChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
 import { Effects } from './effects'
@@ -148,8 +149,8 @@ type Swing = { legs: { mesh: T.Mesh; phase: number }[]; blades: T.Mesh[] }
 type Figure = { mesh: T.SkinnedMesh; bones: Bones; legs: T.Object3D[]; arms: T.Object3D[]; motion: Motion }
 export type PersonModel = T.Group & { userData: Figure & { grip: T.Group; held: GearKind | null } }
 export type ZombieModel = T.Group & { userData: Figure }
-/** `lamps`, lit by night; `brakes`, as it slows. */
-export type CarModel = T.Group & { userData: { lamps: T.Mesh; brakes: T.Mesh } }
+/** `lamps`, lit by night; `brakes`, as it slows; `seen`: how it was last seen harmed (carModel.ts). */
+export type CarModel = T.Group & { userData: { body: T.Mesh; lamps: T.Mesh; brakes: T.Mesh; seen: string } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
 export class Stage {
@@ -158,6 +159,8 @@ export class Stage {
   /** What burns, of the squares drawn and of those farther off; those near are chosen anew so often. */
   private fires: Fires
   private burning = new Map<number, Fire[]>()
+  /** Cars that burn, or did. */
+  private alight = new Map<CarModel, Fire>()
   private choseS = 0
   /** (The world is first seen with north up.) */
   readonly turning = new Turning(NORTH_TURN)
@@ -655,14 +658,33 @@ export class Stage {
   car(look: number): CarModel {
     const g = new T.Group() as CarModel
     const { body, lamps, brakes } = carParts(look)
-    g.userData = { lamps: this.mesh(lamps), brakes: this.mesh(brakes) }
+    g.userData = { body: this.mesh(body), lamps: this.mesh(lamps), brakes: this.mesh(brakes), seen: '' }
     g.userData.brakes.visible = false
-    g.add(this.mesh(body), g.userData.lamps, g.userData.brakes)
+    g.add(g.userData.body, g.userData.lamps, g.userData.brakes)
     // (Its nose down the way it goes, whichever that is.)
     g.rotation.order = 'YXZ'
     this.scene.add(g)
     this.cars.add(g)
     return g
+  }
+  /** A car as it is, harmed so. */
+  harmCar(g: CarModel, look: number, id: number, harm: CarHarm) {
+    const seen = seenHarm(harm)
+    if (seen === g.userData.seen) return
+    g.userData.seen = seen
+    const parts = harmedParts(look, id, harm)
+    for (const k of ['body', 'lamps', 'brakes'] as const) {
+      const m = g.userData[k]
+      if (!isCarPart(m.geometry)) m.geometry.dispose()
+      m.geometry = parts[k]
+    }
+  }
+  /** One burns, so much of it flame; null: it does not. */
+  burnCar(g: CarModel, flame: number | null) {
+    if (flame === null) return void this.alight.delete(g)
+    const { x, y, z } = g.position
+    const [sin, cos] = [Math.sin(g.rotation.y), Math.cos(g.rotation.y)]
+    this.alight.set(g, { x: x + sin * 1.4, y: y + 0.7, z: z + cos * 1.4, size: 0.9, isColumn: false, flame })
   }
   sheep() {
     const m = this.mesh(this.sheepGeometry)
@@ -715,6 +737,7 @@ export class Stage {
   remove(o: T.Object3D) {
     this.scene.remove(o)
     this.cars.delete(o as CarModel)
+    this.alight.delete(o as CarModel)
     o.traverse((m) => {
       if (m instanceof T.SkinnedMesh) m.skeleton.dispose()
       if (m instanceof T.Mesh && ![this.sheepGeometry, this.bombGeometry, this.legGeometry, this.bladesGeometry, ...this.gear.values()].includes(m.geometry) && !isShared(m.geometry) && !isCarPart(m.geometry)) m.geometry.dispose()
@@ -864,7 +887,7 @@ export class Stage {
   /** The cars' lamps, once it is dark. */
   private lightCars(day: number) {
     const dark = T.MathUtils.smoothstep(1 - day, 0.35, 0.8)
-    const near = [...this.cars].sort((a, b) => a.position.distanceToSquared(this.look) - b.position.distanceToSquared(this.look))
+    const near = [...this.cars].filter((c) => c.userData.seen !== 'wreck').sort((a, b) => a.position.distanceToSquared(this.look) - b.position.distanceToSquared(this.look))
     for (const c of near) c.userData.lamps.visible = dark > 0
     this.beams.forEach((l, i) => {
       l.intensity = near[i] ? BEAM * dark : 0
@@ -908,7 +931,7 @@ export class Stage {
       this.choseS -= dt
       if (this.choseS <= 0) {
         this.choseS = CHOOSE_EVERY_S
-        this.fires.choose([...this.burning.values()].flat(), this.land?.columns ?? [], this.look)
+        this.fires.choose([...[...this.burning.values()].flat(), ...this.alight.values()], this.land?.columns ?? [], this.look)
         this.sky.ash = this.land?.columns ? struckAt(this.look.x, this.look.z) : 0
       }
       this.fires.move(slow, this.sky.now.wind)

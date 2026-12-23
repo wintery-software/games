@@ -3,8 +3,9 @@
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
 import { keptAside } from './aside'
-import { type CarInfo, DRAG_AT, DRAG_K, inCar, makeOf, ofCar, outOfCar } from './cars'
-import type { Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
+import { CAR_HEALTH, spotOf } from './carHarm'
+import { type CarInfo, DRAG_AT, DRAG_K, inCar, makeOf, ofCar, outOfCar, sizeOf } from './cars'
+import type { CarAim, Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { doingsOf, type Doing } from './doings'
 import type { WearPlace, Worn } from './clothes'
@@ -80,7 +81,7 @@ type Person = Mover & { name: string; health: number; model: PersonModel; label:
 type ZombieHere = Mover & { id: number; kind: ZombieKind; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
-type CarHere = CarInfo & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isPassed: boolean; isGone?: boolean }
+type CarHere = CarInfo & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isPassed: boolean; isGone?: boolean; bar: HTMLElement | null; barS: number; fumeS: number }
 type SheepHere = Mover & { model: T.Mesh }
 type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: number; dx: number; dy: number; dz: number; far: number; pieces: NonNullable<TabletInfo['body']>['pieces']; model: MachineModel; goingS: number }
 type TabletHere = TabletInfo & { machine: Machine | null; label: HTMLElement; bubble: HTMLElement; bubbleS: number }
@@ -117,6 +118,10 @@ const MEANT_R = 1.6
 const DEAD_S = 3
 const SINK_S = 0.6
 const BAR_S = 3
+/** With so much of its health gone smoke comes from under a car's hood. */
+const FUMES_AT = 0.5
+/** The pointer this near one who stands by a car means them, not the car (px). */
+const MEANT_BY_CAR_PX = 16
 /** Its arms are out for someone so near (m). */
 const AFTER_R = 12
 /** So near one of them, one gets on so much more slowly. */
@@ -545,7 +550,7 @@ export class Play {
     }
     for (const [id, x, y, z, f, tilt, v] of m.cars) {
       const c = this.cars.get(id)
-      if (c) Object.assign(c, { tx: x, ty: y, tz: z, tf: f, tt: tilt, v, brakeS: v < c.v - BRAKE_V || v < 0.3 ? BRAKE_S : c.brakeS })
+      if (c) Object.assign(c, { tx: x, ty: y, tz: z, tf: f, tt: tilt, v, brakeS: c.harm.driver === 'in' && (v < c.v - BRAKE_V || v < 0.3) ? BRAKE_S : c.brakeS })
     }
   }
   private told(m: Exclude<FromWorld, { t: 'tick' }>) {
@@ -699,7 +704,8 @@ export class Play {
     else if (n.t === 'honk') {
       const c = this.cars.get(n.id)
       if (c) this.honked(c, n.isLong)
-    } else if (n.t === 'ram') this.sound('ram', n.x, n.y, n.z, Math.min(1, 0.3 + n.v / 16))
+    } else if (n.t === 'carHarm') this.carHarmed(n)
+    else if (n.t === 'ram') this.sound('ram', n.x, n.y, n.z, Math.min(1, 0.3 + n.v / 16))
     else if (n.t === 'knocked') this.knocked(n)
     else if (n.t === 'under') this.caught(n)
     else if (n.t === 'thrown') {
@@ -1113,7 +1119,40 @@ export class Play {
   }
   private addCar(c: CarInfo) {
     if (this.cars.has(c.id)) return
-    this.cars.set(c.id, { ...c, tx: c.x, ty: c.y, tz: c.z, tf: c.facing, tt: c.tilt, model: this.stage.car(c.look), brakeS: 0, isPassed: false })
+    this.cars.set(c.id, { ...c, tx: c.x, ty: c.y, tz: c.z, tf: c.facing, tt: c.tilt, model: this.stage.car(c.look), brakeS: 0, isPassed: false, bar: null, barS: 0, fumeS: 0 })
+    this.stage.harmCar(this.cars.get(c.id)!.model, c.look, c.id, c.harm)
+  }
+  /** A car struck: what of it is broken by that is seen and heard. */
+  private carHarmed({ id, harm, x, y, z }: Extract<News, { t: 'carHarm' }>) {
+    const c = this.cars.get(id)
+    if (!c) return
+    const was = c.harm
+    c.harm = harm
+    this.stage.harmCar(c.model, c.look, id, harm)
+    if (harm.isWreck || this.isCatchingUp) return void (c.barS = 0)
+    c.barS = BAR_S
+    const { effects } = this.stage
+    if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('break-glass', x, y, z)
+    else effects.sparks(x, y, z, was.health - harm.health), this.sound('hit-metal', x, y, z)
+    if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('fuse', x, y, z, 0.6)
+  }
+  /** What hangs over a car, and goes up from it, for the state it is in. */
+  private turnHarm(c: CarHere, dt: number) {
+    const { harm } = c
+    const lost = 1 - harm.health / CAR_HEALTH
+    this.stage.burnCar(c.model, harm.isWreck ? 0.35 : harm.burnS ? 1 : null)
+    if (!harm.isWreck && lost > FUMES_AT && (c.fumeS -= dt) < 0) {
+      const k = (lost - FUMES_AT) / (1 - FUMES_AT)
+      c.fumeS = 0.22 - 0.14 * k
+      const at = inCar(c, 1.6, 0)
+      this.stage.effects.fume(at.x, c.y + 0.95, at.z, k)
+    }
+    if ((c.barS -= dt) > 0) {
+      c.bar ??= this.word(BAR)
+      if (!c.bar.firstChild) c.bar.append(Object.assign(document.createElement('div'), { className: 'h-full rounded-full bg-red-500' }))
+      ;(c.bar.firstChild as HTMLElement).style.width = `${(1 - lost) * 100}%`
+      this.setWord(c.bar, c.x, c.y + sizeOf(c.look).h + 0.3, c.z)
+    } else if (c.bar) c.bar.remove(), (c.bar = null)
   }
   /** A driver sounds the horn: heard, unless the street has been loud enough for now. */
   private honked(c: CarInfo, isLong: boolean) {
@@ -1129,7 +1168,7 @@ export class Play {
   }
   private carGone(id: number) {
     const c = this.cars.get(id)
-    if (c) this.stage.remove(c.model), this.cars.delete(id)
+    if (c) c.bar?.remove(), this.stage.remove(c.model), this.cars.delete(id)
   }
   private dropGone(id: number) {
     const d = this.drops.get(id)
@@ -1589,12 +1628,13 @@ export class Play {
     const { pack, hand } = this.own
     if (!pack[hand]!.loaded) return this.reload()
     this.swungAt = now
+    const aim = this.carAt(point)
     const facing = this.wayTo(point, g.range * AIM_FAR) ?? me.facing
     me.facing = facing
     this.swungTo = null
     this.facedUntil = now + FACE_MS * 2
     this.sendMe()
-    this.link.send({ t: 'shoot', facing: +facing.toFixed(4) })
+    this.link.send({ t: 'shoot', facing: +facing.toFixed(4), ...(aim && { aim }) })
     me.model?.userData.motion.shoot(SHOT_S, kickOf(g))
   }
   /** When the gun in hand is filled again (ms), by this page's clock. */
@@ -1641,10 +1681,10 @@ export class Play {
     if (isMe) (this.loadedAt = performance.now() + n.s * 1000), this.hears.reload(n.s)
   }
   /** The zombie or the player the pointer is on or by; or, with no point, the nearest zombie in reach, or, with none, the nearest player. */
-  private meant(point: { x: number; y: number } | null, reach: number) {
+  private meant(point: { x: number; y: number } | null, reach: number, px = MEANT_PX) {
     const me = this.me!
     let best: { x: number; z: number } | null = null
-    let near = point ? MEANT_PX : reach + MEANT_R
+    let near = point ? px : reach + MEANT_R
     const look = (z: { x: number; y: number; z: number }, h: number) => {
       const far = Math.hypot(z.x - me.x, z.z - me.z)
       if (far > Math.max(12, reach) || Math.abs(z.y - me.y) > 3) return
@@ -1656,10 +1696,23 @@ export class Play {
     if ((point || !best) && !this.room?.plan.isSafe) for (const p of this.players.values()) if (!p.isDown && !p.proofS) look(p, PLAYER_H)
     return best as { x: number; z: number } | null
   }
+  /** The place of a car the pointer is on, if it is on one, and no one is meant who stands by it. */
+  private carAt(point: { x: number; y: number } | null): CarAim | null {
+    if (!point || this.room || this.meant(point, 0, MEANT_BY_CAR_PX)) return null
+    const { o, d } = this.stage.ray(point.x, point.y)
+    let best: (CarAim & { far: number }) | null = null
+    for (const c of this.cars.values()) {
+      if (c.harm.isWreck) continue
+      const at = spotOf(c.look, { ...ofCar(c, o), high: o.y - c.y }, { ...ofCar({ x: 0, z: 0, facing: c.facing }, d), high: d.y })
+      if (at && at.far < (best?.far ?? Infinity)) best = { car: c.id, ...at }
+    }
+    return best && { car: best.car, along: +best.along.toFixed(2), across: +best.across.toFixed(2), high: +best.high.toFixed(2) }
+  }
   /** The way to strike: at what the pointer is on or by (`meant`), or over the ground it is on; or, with no point, at the nearest in reach. */
   private wayTo(point: { x: number; y: number } | null, reach: number) {
     const me = this.me!
-    const best = this.meant(point, reach)
+    const aim = this.carAt(point)
+    const best = aim ? inCar(this.cars.get(aim.car)!, aim.along, aim.across) : this.meant(point, reach)
     if (best) return Math.atan2(best.x - me.x, best.z - me.z)
     if (!point) return null
     const { o, d } = this.stage.ray(point.x, point.y)
@@ -2143,6 +2196,7 @@ export class Play {
       c.model.userData.brakes.visible = c.brakeS > 0
       c.model.position.set(c.x, c.y, c.z)
       c.model.rotation.set(c.tilt, c.facing, 0)
+      this.turnHarm(c, dt)
       const far = Math.hypot(c.x - me.x, c.z - me.z)
       if (far > PASS_R * 2) c.isPassed = false
       if (c.isPassed || c.v < PASS_V || far > PASS_R || now - this.passedAt < PASS_EVERY_MS) continue

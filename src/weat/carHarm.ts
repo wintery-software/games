@@ -18,6 +18,9 @@ export const unharmed = (): CarHarm => ({ health: CAR_HEALTH, flat: 0, glass: 0,
 
 /** Where the driver sits, from a car's middle: to its front, and to its left (m). */
 export const SEAT = { along: 0.1, across: 0.38 }
+/** How high their head is, and the middle of a wheel (m). */
+const HEAD_Y = 1.13
+const WHEEL_Y = 0.33
 /** One at the wheel is struck by what passes so near (m); through a window that was whole, so much of the harm is left. */
 const DRIVER_R = 0.34
 export const THROUGH_GLASS = 0.6
@@ -72,4 +75,28 @@ export function strikeOf(look: number, from: Spot, way: Spot, range: number): St
   const near = (SEAT.along - from.along) * way.along + (SEAT.across - from.across) * way.across
   const off = Math.abs((SEAT.along - from.along) * way.across - (SEAT.across - from.across) * way.along)
   return { far: cabin.into, part: 'pane', at: PANES.indexOf(cabin.edge), isAtDriver: off < DRIVER_R && near > cabin.into - DRIVER_R && highAt(Math.max(cabin.into, near)) > hood - 0.35 }
+}
+
+/** Someone who points at a wheel this near its middle means it (m); and at the front of the cabin, whoever drives. */
+const WHEEL_MEANT_R = 0.55
+const DRIVER_MEANT = 0.5
+/** The place of a car a line of sight comes to first, from a spot and on by `way`, as the car has them: a tyre, or the driver's head, where one is meant. */
+export function spotOf(look: number, from: Spot, way: Spot): (Spot & { far: number }) | null {
+  const { w, l, h, hood, from: back, to: front } = sizeOf(look)
+  /** Into a part of it, between two heights. */
+  const into = (r: ReturnType<typeof through>, low: number, high: number) => {
+    if (!r) return null
+    const [a, b] = Math.abs(way.high) < 1e-9 ? [-Infinity, Infinity] : [(low - from.high) / way.high, (high - from.high) / way.high].sort((p, q) => p - q)
+    const far = Math.max(r.into, a)
+    return far < Math.min(r.out, b) ? far : null
+  }
+  const cabin = into(through(from, way, back, front, w / 2 - PANE_IN), hood, h)
+  const body = into(through(from, way, -l / 2, l / 2, w / 2), 0, hood)
+  const far = Math.min(cabin ?? Infinity, body ?? Infinity)
+  if (far === Infinity) return null
+  const at = { along: from.along + way.along * far, across: from.across + way.across * far, high: from.high + way.high * far, far }
+  if (far === cabin) return Math.abs(at.along - SEAT.along - 0.1) < DRIVER_MEANT ? { ...SEAT, high: HEAD_Y, far } : { ...at, high: Math.min(at.high, h - 0.15) }
+  const wheel = Math.abs(Math.abs(at.along) - AXLE)
+  if (Math.abs(at.across) > w / 2 - 0.02 && Math.hypot(wheel, at.high - WHEEL_Y) < WHEEL_MEANT_R) return { along: Math.sign(at.along) * AXLE, across: at.across, high: WHEEL_Y, far }
+  return at
 }

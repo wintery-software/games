@@ -6,7 +6,8 @@ import { gunzipSync } from 'node:zlib'
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { CAR_HEALTH, PANES, SEAT, strikeOf } from '@/weat/carHarm'
+import { CAR_HEALTH, PANES, SEAT, spotOf, strikeOf, unharmed, type CarHarm } from '@/weat/carHarm'
+import { harmedParts, seenHarm } from '@/weat/carModel'
 import { AXLE, inCar, sizeOf } from '@/weat/cars'
 import { World } from '@/weat/game'
 import type { GearKind } from '@/weat/gear'
@@ -177,4 +178,44 @@ test('a bat dents it, as much as it would hurt anyone', () => {
   expect(c.harm.health).toBeLessThan(CAR_HEALTH - 5)
   expect(c.harm.health).toBeGreaterThan(CAR_HEALTH - 80)
   expect(news.some((m) => m.t === 'carHarm')).toBe(true)
+})
+
+describe('what is pointed at on a car', () => {
+  /** Looked at from above its left, down on a place of it. */
+  const at = (along: number, across: number, high: number) => {
+    const way = { along: 0, across: -0.8, high: -0.6 }
+    return spotOf(0, { along, across: across + 8, high: high + 6 }, way)
+  }
+  test('a wheel, the head of whoever drives, and any other place as it is', () => {
+    const { w } = sizeOf(0)
+    expect(at(AXLE + 0.2, w / 2, 0.4)).toMatchObject({ along: AXLE, high: 0.33 })
+    expect(at(-AXLE, w / 2, 0.3)).toMatchObject({ along: -AXLE, high: 0.33 })
+    expect(at(SEAT.along, SEAT.across, 1.44)).toMatchObject(SEAT)
+    expect(at(-1.2, 0, 1.44)!.along).toBeCloseTo(-1.2)
+    expect(at(0, w / 2, 0.6)).toMatchObject({ along: 0 })
+    expect(at(0, w / 2, 0.6)!.high).toBeCloseTo(0.6)
+    expect(at(4, 0, 0.5)).toBeNull()
+  })
+  test('what is meant there is struck there, from every side of it', () => {
+    for (let a = 0; a < 16; a++) {
+      const from = { along: Math.sin((a * Math.PI) / 8) * 9, across: Math.cos((a * Math.PI) / 8) * 9, high: 1.05 }
+      const to = { ...SEAT, high: at(SEAT.along, SEAT.across, 1.44)!.high }
+      const far = Math.hypot(to.along - from.along, to.across - from.across)
+      expect(strikeOf(0, from, { along: (to.along - from.along) / far, across: (to.across - from.across) / far, high: (to.high - from.high) / far }, 40), `${a}`).toMatchObject({ part: 'pane', isAtDriver: true })
+    }
+  })
+})
+
+test('one that has been harmed is drawn so: only what is seen builds it anew', () => {
+  const whole = unharmed()
+  expect(seenHarm(whole)).toBe('')
+  expect(seenHarm({ ...whole, health: CAR_HEALTH - 10 })).toBe('')
+  const states: CarHarm[] = [{ ...whole, flat: 5 }, { ...whole, glass: 4 }, { ...whole, health: 100 }, { ...whole, driver: 'dead' }, { ...whole, driver: 'out' }, { health: 0, flat: 15, glass: 15, driver: 'dead', burnS: 0, isWreck: true }]
+  expect(new Set(states.map(seenHarm)).size).toBe(states.length)
+  for (const look of [0, 12, 40])
+    for (const s of states) {
+      const { body, lamps } = harmedParts(look, 7, s)
+      expect(body.attributes.position.count).toBeGreaterThan(300)
+      expect(lamps.attributes.position.count > 0).toBe(!s.isWreck)
+    }
 })
