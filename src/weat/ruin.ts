@@ -21,7 +21,7 @@ import { armOf, SIGNALS, SIGNALS_BEFORE } from './signals'
 import { harmFrom, type Harm } from './wreckModel'
 
 /** This make of it: another has another number, and what players' explosions have done is carried over to it (carry.ts). */
-export const RUIN = 2
+export const RUIN = 1
 
 /** Something that stands or lies there: where its middle is, on the ground at `y`, and the cell it is there with. */
 export type Stand = { kind: StandKind | SpillKind; x: number; y: number; z: number; turn: number; seed: number; under: readonly [x: number, y: number, z: number]; /** A traffic light: which of them (signals.ts). */ signal?: number }
