@@ -9,6 +9,7 @@ import type { GearKind } from '@/weat/gear'
 import type { Own } from '@/weat/net'
 import type { Play } from '@/weat/play'
 import type { Fixture } from '@/weat/rooms'
+import { KEY, PANEL_SMALL } from '@/weat/style'
 
 // What there is to do with the things in the rooms behind the map's doors (weat/rooms.ts), on the screen: the menu
 // round a thing, and its panel. Each kind of room has its panels in a file of its own.
@@ -78,14 +79,14 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
             <GlassButton
               size="lg"
               material={i ? 'clear' : 'tinted'}
-              className={`${i ? '' : ACCENT} pointer-events-auto rounded-full shadow-lg transition-[opacity,scale] duration-200 ease-out starting:scale-75 starting:opacity-0 motion-reduce:transition-none`}
+              className={`${i ? '' : ACCENT} pointer-events-auto shadow-lg transition-[opacity,scale] duration-200 ease-out starting:scale-75 starting:opacity-0 motion-reduce:transition-none`}
               style={{ transitionDelay: `${i * RING_EACH_MS}ms` }}
               aria-keyshortcuts={i ? undefined : 'F'}
               onPointerDown={() => void (isPressed.current = true)}
               onClick={(e) => (isPressed.current || !e.detail) && play.do(thing, doing)}
             >
               {doing.name}
-              {!i && isKeyed && <kbd className="rounded-[4px] bg-sky-950/15 px-1 font-sans text-[12px]">F</kbd>}
+              {!i && isKeyed && <kbd className={KEY}>F</kbd>}
             </GlassButton>
           </div>
         )
@@ -98,7 +99,7 @@ export function ThingMenu({ play, thing, isKeyed }: { play: Play; thing: Fixture
 export function ClaimDialog({ name, onClaim, onClose }: { name: string | null; onClaim: () => void; onClose: () => void }) {
   return (
     <GlassDialog open={!!name} onOpenChange={(on) => !on && onClose()}>
-      <GlassDialogContent className="w-[min(92vw,400px)]">
+      <GlassDialogContent className={PANEL_SMALL}>
         <div>
           <GlassDialogTitle>认领公寓</GlassDialogTitle>
           <GlassDialogDescription>{name}</GlassDialogDescription>

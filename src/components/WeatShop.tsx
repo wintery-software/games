@@ -1,30 +1,27 @@
 import { useEffect, useState } from 'react'
-import { Coins01Icon, MinusSignIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
+import { MinusSignIcon, PlusSignIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassDialogContent } from '@/components/kit'
-import { CHOSEN, Facts, Picture } from '@/components/WeatPack'
+import { useNews } from '@/components/useNews'
+import { Coins } from '@/components/WeatCoins'
+import { Facts, Picture } from '@/components/WeatPack'
 import type { PanelProps } from '@/components/WeatRoom'
+import { keepNoFocus, placeLook } from '@/components/weatPlace'
 import { gearOf, newStack, roomFor, type GearKind } from '@/weat/gear'
 import { placeOfId } from '@/weat/rooms/all'
 import { shelfIn } from '@/weat/rooms/shops'
 import { boxOf, BUY_MAX, goodsOf, leftAt, nextTruckAt, priceAt, SHELF_NAMES, SHELVES, shelfOf, shopOf, soldNow, type Shelf, type ShopAsk, type ShopShows } from '@/weat/shops'
+import { NAME, NOTE, PANEL, PANEL_SMALL } from '@/weat/style'
 
 // The shelves of a shop (weat/shops.ts), on the screen: what stands on each, what it costs and how much of it is left;
 // one picked is bought, so many at once.
 
 const MINUTE_MS = 60_000
 const LOOK_AGAIN_MS = 1000
-
-const Coins = ({ n, className }: { n: number; className?: string }) => (
-  <span className={cn('inline-flex items-center gap-1 tabular-nums', className)} aria-label={`${n} 金币`}>
-    <HugeiconsIcon icon={Coins01Icon} className="size-3.5" />
-    {n}
-  </span>
-)
 
 /** (What comes by the box: with how many in it.) */
 const nameOf = (k: GearKind) => (boxOf(k) > 1 ? `${gearOf(k).name} ×${boxOf(k)}` : gearOf(k).name)
@@ -45,13 +42,13 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
     const timer = setInterval(() => setNow(Date.now()), LOOK_AGAIN_MS)
     return () => clearInterval(timer)
   }, [])
-  useEffect(() => {
+  useNews(shows, () => {
     if (!bought) return
     play.heardCoins()
     setMany(1)
-  }, [bought])
+  })
 
-  if (!shop) return <GlassDialogContent className="w-[min(94vw,400px)]"><DialogHead title={fixture.name} /></GlassDialogContent>
+  if (!shop) return <GlassDialogContent className={PANEL_SMALL}><DialogHead title={fixture.name} /></GlassDialogContent>
 
   const goods = goodsOf(shop.kind)
   const shelves = SHELVES.filter((s) => goods.some((k) => shelfOf(k) === s))
@@ -66,14 +63,14 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
   const lack = !left ? '售罄' : own.coins < price ? '金币不足' : !most ? '背包已满' : null
 
   return (
-    <GlassDialogContent className="flex h-[min(82dvh,620px)] w-[min(94vw,820px)] flex-col max-sm:px-3 sm:max-w-none landscape-phone:h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3">
-      <DialogHead title={placeOfId(shop.id)?.name} note={<p className="text-muted-foreground text-[13px] tabular-nums">{Math.ceil((truckAt - now) / MINUTE_MS)} 分钟后补货</p>}>
+    <GlassDialogContent className={cn(PANEL, 'flex h-[min(82dvh,620px)] w-[min(94vw,820px)] flex-col landscape-phone:h-[calc(100dvh-1rem)]')}>
+      <DialogHead title={placeOfId(shop.id)?.name} note={<p className={NOTE}>{Math.ceil((truckAt - now) / MINUTE_MS)} 分钟后补货</p>}>
         <Coins n={own.coins} className="text-[15px] font-semibold" />
       </DialogHead>
       {shelves.length > 1 && (
         <GlassButtonGroup size="md" aria-label="货架" className="flex w-full shrink-0">
           {shelves.map((s) => (
-            <GlassButtonGroupItem key={s} aria-pressed={s === at} className={cn('min-w-0 flex-1 rounded-xl !px-0', s === at && CHOSEN)} onClick={() => (setShelf(s), setPicked(null), setMany(1))}>
+            <GlassButtonGroupItem key={s} aria-pressed={s === at} className={cn('min-w-0 flex-1 !px-0', placeLook(s === at))} onMouseDown={keepNoFocus} onClick={() => (setShelf(s), setPicked(null), setMany(1))}>
               {SHELF_NAMES[s]}
             </GlassButtonGroupItem>
           ))}
@@ -84,10 +81,10 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
           {here.map((k) => {
             const isLeft = leftAt(shop, k, sold)
             return (
-              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col gap-0.5 !px-1 py-2', k === kind && CHOSEN)} onClick={() => (setPicked(k), setMany(1))}>
+              <GlassButton key={k} size="lg" aria-pressed={k === kind} className={cn('!h-auto min-w-0 flex-col gap-0.5 !px-1 py-2', placeLook(k === kind))} onMouseDown={keepNoFocus} onClick={() => (setPicked(k), setMany(1))}>
                 <Picture src={pictureOf(k)} className={cn('size-10', !isLeft && 'grayscale')} />
                 <span className="max-w-full truncate text-[13px] leading-4">{nameOf(k)}</span>
-                <span className="flex max-w-full items-center gap-1.5 text-[12px] leading-4 font-normal tabular-nums">
+                <span className="flex max-w-full items-center gap-1.5 text-[13px] leading-4 font-normal tabular-nums">
                   <Coins n={priceAt(shop.kind, k)} />
                   <span className="opacity-70">{isLeft ? `余 ${isLeft}` : '售罄'}</span>
                 </span>
@@ -97,8 +94,8 @@ export function ShopPanel({ fixture, own, play, shows, ask, pictureOf }: PanelPr
         </div>
         <div className="flex shrink-0 flex-col gap-3 sm:w-72 landscape-phone:w-72 landscape-phone:gap-2">
           <div className="flex items-baseline gap-3">
-            <span className="mr-auto text-[17px] leading-6 font-semibold">{nameOf(kind)}</span>
-            <span className="text-muted-foreground text-[13px] tabular-nums">库存 {left}</span>
+            <span className={cn(NAME, 'mr-auto')}>{nameOf(kind)}</span>
+            <span className={NOTE}>库存 {left}</span>
           </div>
           <div className="min-h-0 sm:flex-1 landscape-phone:flex-1 landscape-phone:overflow-y-auto">
             <Facts stack={newStack(kind, now)} className="sm:grid-cols-2 landscape-phone:grid-cols-3" />
