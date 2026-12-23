@@ -164,7 +164,7 @@ export default function GameBase({
           {menu}
         </SettingsMenu>
       </BarEnd>
-      {DEV_PANEL_ENABLED && dev && <DevPanel config={{ ...dev, tunables: [renderingTuning, ...dev.tunables] }} />}
+      {DEV_PANEL_ENABLED && dev && <DevPanel config={{ ...dev, tunables: dev.without?.includes('rendering') ? dev.tunables : [renderingTuning, ...dev.tunables] }} />}
     </>
   )
 }

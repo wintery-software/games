@@ -15,7 +15,8 @@ import type { DevConfig, Tunable } from '@/shared/tunable'
 
 // The dev server's panel, the same for every game (GameBase puts it up), in shadcn/ui, as it is not a game's own
 // screen: the settings every game shares and the game's own (see tunable.ts), each changing the picture as it is
-// moved; saved into their files in src/settings, or put back to the defaults there; and the game's own actions.
+// moved; saved into their files in src/settings, or put back to the defaults there; and the game's own actions and
+// sections (Weat's: WeatDev.tsx).
 // Never on the built site.
 
 type Values = Record<string, Record<string, number>>
@@ -58,21 +59,22 @@ const read = (tunables: Tunable[]): Values => Object.fromEntries(tunables.map((t
 
 /** The same settings and actions, in a config made afresh (GameBase makes one each time it draws). */
 const sameConfig = (a: DevConfig, b: DevConfig) => {
-  const same = <T,>(x: T[] = [], y: T[] = []) => x.length === y.length && x.every((v, i) => v === y[i])
-  return same(a.tunables, b.tunables) && same(a.actions, b.actions)
+  const same = <T,>(x: readonly T[] = [], y: readonly T[] = []) => x.length === y.length && x.every((v, i) => v === y[i])
+  return same(a.tunables, b.tunables) && same(a.actions, b.actions) && a.sections === b.sections && same(a.without, b.without)
 }
 
 // Drawn again only when its own settings or actions change: not with every change of the game under it.
 export default memo(DevPanel, (a, b) => sameConfig(a.config, b.config))
 
 function DevPanel({ config }: { config: DevConfig }) {
-  const { tunables, actions = [] } = config
+  const { tunables, actions = [], sections, without = [] } = config
   const [open, setOpen] = useState(false)
   const [values, setValues] = useState(() => read(tunables))
   const [, setSaved] = useState(0)
   const [status, setStatus] = useState('')
   const [fps, setFps] = useState(fpsShown)
-  const { user } = useAccount()
+  const { user: account } = useAccount()
+  const user = without.includes('chips') ? null : account
   const [amount, setAmount] = useState('')
   const [chipsStatus, setChipsStatus] = useState('')
   const [changing, setChanging] = useState(false)
@@ -111,8 +113,8 @@ function DevPanel({ config }: { config: DevConfig }) {
   // The chips where they are now (at a table, the seat's), and the fewest the game being played needs, each time the
   // panel opens.
   useEffect(() => {
-    if (open) void readChips().then((f) => f !== null && setFloor(f))
-  }, [open])
+    if (open && user) void readChips().then((f) => f !== null && setFloor(f))
+  }, [open, !user])
 
   /** The number typed: a whole number of chips, 0 or more, in thousands, millions or billions too (5K, 2.5M, 10B); null for anything else. */
   const typed = chipsTyped(amount)
@@ -273,6 +275,8 @@ function DevPanel({ config }: { config: DevConfig }) {
             </section>
           )}
           {user && <Separator />}
+          {sections}
+          {sections && <Separator />}
           <div className="flex flex-wrap items-center gap-2">
             <Button size="sm" disabled={!unsaved.length} title="写入 src/settings 中的 JSON 文件" onClick={() => void save(tunables.filter((t) => keys(t).some((k) => values[t.name][k] !== t.saved[k])))}>
               保存

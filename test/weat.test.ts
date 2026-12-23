@@ -4,13 +4,13 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
 import { beforeAll, describe, expect, test } from 'vitest'
 
-import { HEALTH_MAX, isNight, THROW_REACH } from '@/weat/day'
+import { HEALTH_MAX, THROW_REACH } from '@/weat/day'
 import { World, type Kept } from '@/weat/game'
 import { MIDDLE, toLatLon, toWorld } from '@/weat/geo'
 import { chunkOf, fromText, Grid, HEIGHT, packChunk, SIZE, toText, unpackChunk, WATER_Y } from '@/weat/grid'
 import { Ears, groundAt, stuffOf, waterNear, type Around } from '@/weat/hear'
 import { HOTBAR_DEFAULT, HOTBAR_SLOTS, itemName, keyOf, placeItem, readHotbar, type Item } from '@/weat/hotbar'
-import { cellOf, countOf, GRASS, kindOf } from '@/weat/kinds'
+import { cellOf, countOf, GRASS, kindOf, MATERIAL_KEYS } from '@/weat/kinds'
 import { bodiesOf, partsOf, piecesOf, type Piece } from '@/weat/machine'
 import type { FromWorld, News } from '@/weat/net'
 import { canReach } from '@/weat/reach'
@@ -19,6 +19,7 @@ import { EXAMPLES, type View } from '@/weat/script'
 import { CUTS, WAYS } from '@/weat/sound'
 import { wayIn } from '@/weat/spot'
 import { canRun, rested, spend, STAMINA_MAX } from '@/weat/stamina'
+import { dayAt, isNight, minutesAt, timeAt } from '@/weat/sun'
 import { CHEST_H, RUN_K, walk, WALK_V, type Walker } from '@/weat/walk'
 import { sampleOf, weatherFrom } from '@/weat/weather'
 import { VILLAGE } from './weatVillage'
@@ -29,7 +30,9 @@ beforeAll(async () => {
 })
 
 const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
-const make = (kept?: Kept) => new World(sandbox, VILLAGE, kept, seeded())
+/** Noon there, on the shortest day of a year: day, as every world here has it unless it says otherwise. */
+const NOON = Date.UTC(2026, 11, 21, 20)
+const make = (kept?: Kept, now = () => NOON) => new World(sandbox, VILLAGE, kept, seeded(), now)
 /** Runs the world on for `s` seconds; all that was told, and what each player was told alone. */
 function run(w: World, s: number, each?: () => void) {
   const news: News[] = []
@@ -298,7 +301,36 @@ describe('what players do', () => {
     }
     const harm = (r: ReturnType<typeof fall>) => r.news.filter((n) => n.t === 'hurt').map((n) => n.damage)
 
-    test('hurts by how high it was: not up to 3 units, then more for each, and one of 15 ends a life', () => {
+    test('does what the dev panel asks, only by its own way in', () => {
+    const w = make()
+    const p = put(w, 'a', 60, 60)
+    run(w, 0.2)
+    // (As a player's word, on any server: nothing.)
+    const was = { x: p.x, bag: { ...p.bag } }
+    w.hear('a', { t: 'dev', do: 'go', x: 80.5, z: 40.5 })
+    w.hear('a', { t: 'dev', do: 'fill' })
+    expect({ x: p.x, bag: p.bag }).toEqual(was)
+    for (const [x, z] of [[-1, 5], [5, 1e6], [NaN, 5]]) w.dev('a', { do: 'go', x, z })
+    expect(p.x).toBe(60)
+    w.dev('a', { do: 'go', x: 80.5, z: 40.5 })
+    expect([p.x, p.z, p.y]).toEqual([80.5, 40.5, w.grid.floorUnder(80.5, 40.5, HEIGHT)])
+    expect(run(w, 0.1).told).toContainEqual({ to: 'a', msg: { t: 'back', x: p.x, y: p.y, z: p.z } })
+    w.dev('a', { do: 'fill' })
+    expect(MATERIAL_KEYS.every((k) => p.bag[k]! >= 999)).toBe(true)
+    // Ten times as fast, and hurt by nothing; and as anyone again.
+    w.dev('a', { do: 'be', isSafe: true, speed: 99 })
+    run(w, 2)
+    w.hear('a', { t: 'me', x: p.x + 30, y: w.grid.floorUnder(p.x + 30, p.z, HEIGHT), z: p.z, facing: 0, isMoving: true })
+    expect(p.x).toBe(110.5)
+    throwBomb(w, 'a')
+    run(w, 4)
+    expect(p.health).toBe(HEALTH_MAX)
+    w.dev('a', { do: 'be', isSafe: false, speed: 1 })
+    throwBomb(w, 'a')
+    run(w, 2.5)
+    expect(p.health).toBeLessThan(HEALTH_MAX)
+  })
+  test('hurts by how high it was: not up to 3 units, then more for each, and one of 15 ends a life', () => {
       expect(harm(fall(3))).toEqual([])
       expect(harm(fall(5))).toEqual([17])
       expect(harm(fall(9))).toEqual([50])
@@ -523,7 +555,7 @@ describe('what players do', () => {
     w.setCell(50, 12, 50, cellOf('brick'))
     const kept = structuredClone(w.save())
     const player = w.leave('a')
-    const other = new World(sandbox, { ...VILLAGE, id: 'other' }, kept, seeded())
+    const other = new World(sandbox, { ...VILLAGE, id: 'other' }, kept, seeded(), () => NOON)
     expect(other.grid.get(50, 12, 50)).toBe(0)
     expect(other.save()[`chunk:${chunkOf(50, 50)}`]).toBeNull()
     const again = other.join('a', '甲', player)
@@ -549,7 +581,32 @@ describe('what players do', () => {
     expect((performance.now() - t0) / 100).toBeLessThan(10)
   })
   test('night comes, and day', () => {
-    expect([10, 300, 500, 550].map(isNight)).toEqual([false, false, true, false])
+    // The sun there rises at 7:18 and sets at 16:55 on the 22nd of December, and at 5:48 and 20:32 on the 21st of June.
+    const at = (day: string, clock: string) => {
+      const [h, m] = clock.split(':').map(Number)
+      return timeAt(Date.parse(`${day}T20:00Z`), h * 60 + m)
+    }
+    for (const [day, up, down] of [['2026-12-22', '7:18', '16:55'], ['2026-06-21', '5:48', '20:32']]) {
+      const [rise, set] = [at(day, up), at(day, down)]
+      expect([rise - 3 * 60_000, rise + 3 * 60_000, set - 3 * 60_000, set + 3 * 60_000].map(isNight)).toEqual([true, false, false, true])
+      expect([at(day, '0:30'), at(day, '12:00'), at(day, '23:30')].map(dayAt)).toEqual([0, 1, 0])
+      expect(dayAt(set)).toBeGreaterThan(0.2)
+      expect(dayAt(set)).toBeLessThan(0.7)
+    }
+    expect(minutesAt(at('2026-06-21', '20:32'))).toBe(20 * 60 + 32)
+    // The code stones hear of it.
+    let now = at('2026-12-22', '16:50')
+    const w = make(undefined, () => now)
+    const p = put(w, 'a', 47.5, 47.5)
+    expect(w.hello(p).now).toBe(now)
+    const stone = [...w.tablets.values()][0]
+    Object.assign(p, { x: stone.x + 1.5, z: stone.z + 1.5 })
+    w.hear('a', { t: 'run', id: stone.id, code: `on('night', () => { log('夜'); log(world.isNight) })` })
+    run(w, 1)
+    expect(stone.log).toEqual([])
+    now += 10 * 60_000
+    run(w, 1)
+    expect(stone.log).toEqual(['夜', 'true'])
   })
 })
 

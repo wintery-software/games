@@ -4,15 +4,16 @@
 //
 // There is no owning anything: whoever stands near may dig, blow up, or take over whatever is there.
 
-import { HEALTH_MAX, isNight, OPEN_REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
+import { HEALTH_MAX, OPEN_REACH, PACE_MAX, RULE_R, THROW_LIFT, THROW_REACH } from './day'
 import { chunkOf, CHUNKS, Grid, HEIGHT, indexOf, isInside, packChunk, SIZE, toText, unpackChunk, WATER_Y } from './grid'
-import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, toughOf, type Bag } from './kinds'
+import { addTo, bagText, cellOf, costOf, givesOf, heightOf, hitsOf, isCell, isGrowth, isMaterial, isCar, isPlant, kindOf, lackOf, middleOf, CAR_R, MATERIAL_KEYS, toughOf, type Bag } from './kinds'
 import type { Land } from './land'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
-import type { Cause, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
+import type { Cause, DevAsk, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld } from './net'
 import { canReach } from './reach'
 import type { Turn } from './sandbox'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
+import { isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
 import { FAIR, type Weather } from './weather'
 
@@ -40,6 +41,8 @@ const RIDE_LAG = 0.9
 const FALL_V = 7
 /** How far a player may have gone since they were last heard of, at most: a link that stops for a second does not put a runner back. */
 const BUDGET_MAX = 9
+/** How much of each material the dev panel gives. */
+const FILL_N = 999
 const SHELL_ENERGY = 15
 const SHELL_EVERY_S = 1.5
 const SHELL_REACH = 26
@@ -67,7 +70,7 @@ export const NOBODY = { id: 'nobody', name: '无名氏' }
 
 export type Player = { id: string; name: string; x: number; y: number; z: number; facing: number; isMoving: boolean; health: number; bag: Bag; bombs: number; life: Life; /** The land they were in: put down in another, they begin at its birthplace. */ land?: string }
 /** `home`: where they came in (one of the land's `roads`; null: the birthplace), not kept; `arrivedAt`: when; `fallFrom`: the highest they have been since they last stood on something; `droppedBy`: whose machine let them go up there. */
-type Here = Player & { fallFrom: number; droppedBy: Cause['by']; hurtAt: number; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number }
+type Here = Player & { fallFrom: number; droppedBy: Cause['by']; hurtAt: number; bombAt: number; dugAt: number; budget: number; heldBy: string | null; freeAt: number; isMoved: boolean; isOwnNew: boolean; isDown: boolean; isNew: boolean; home: number | null; arrivedAt: number; /** As the dev panel has them (`dev`). */ isSafe: boolean; pace: number }
 type Sheep = { id: string; x: number; y: number; z: number; facing: number; goal: { x: number; z: number } | null; restS: number; heldBy: string | null; backAt: number; isMoved: boolean }
 type Bomb = { id: string; x: number; y: number; z: number; vy: number; at: number; r: number; by: string | null; what: Cause['what'] }
 type Shell = { x: number; y: number; z: number; vx: number; vy: number; vz: number; at: number; from: string; by: string }
@@ -116,6 +119,8 @@ export class World {
     readonly land: Land,
     kept?: Kept,
     private rnd: () => number = Math.random,
+    /** The time on the earth (ms): what day and night go by. (`time` is the world's own, which stands still with no one there.) */
+    private now: () => number = Date.now,
   ) {
     this.grid = new Grid((c) => {
       const packed = this.packed.get(c)
@@ -140,7 +145,7 @@ export class World {
       this.dirty.add('sheep')
       this.dirty.add('meta')
     }
-    this.wasNight = isNight(this.time)
+    this.wasNight = isNight(this.now())
     this.news = []
     this.changed.clear()
   }
@@ -215,7 +220,7 @@ export class World {
     const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
     const isNew = kept?.land !== this.land.id
     const at = { ...own, ...(kept && !isNew ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }
-    const p: Here = { id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, hurtAt: -99, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, life: at.life ?? newLife() }
+    const p: Here = { id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, hurtAt: -99, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, pace: 1, life: at.life ?? newLife() }
     // (What was built where they stood: on top of it.)
     if (this.isIn(p.x, p.y, p.z)) p.y = this.grid.floorUnder(p.x, p.z, HEIGHT)
     p.fallFrom = p.y
@@ -274,6 +279,7 @@ export class World {
       isNew: p.isNew,
       own: this.ownOf(p),
       time: this.time,
+      now: this.now(),
       weather: this.weather,
       players: [...this.players.values()].filter((q) => q !== p).map(this.infoOf),
       tablets: [...this.tablets.values()].map(this.tabletInfo),
@@ -331,6 +337,25 @@ export class World {
       this.dropTablet(t)
     } else this.sayCode(p, t, false)
     this.ownNew(p)
+  }
+
+  /** What the dev panel asks (net.ts DevAsk). On a dev machine only: whoever calls this sees to that. */
+  dev(id: string, m: DevAsk) {
+    const p = this.players.get(id)
+    if (!p || p.isDown) return
+    if (m.do === 'go') {
+      if (!isFiniteAll(m.x, m.z) || !isInside(Math.floor(m.x), 0, Math.floor(m.z))) return
+      this.letGo(p.id)
+      this.placeAt(p, { x: m.x, z: m.z, y: this.grid.floorUnder(m.x, m.z, HEIGHT) })
+    } else if (m.do === 'fill') {
+      for (const k of MATERIAL_KEYS) p.bag[k] = Math.max(p.bag[k] ?? 0, FILL_N)
+      Object.assign(p, { bombs: BOMBS_MAX, health: HEALTH_MAX, isMoved: true })
+      this.ownNew(p)
+    } else if (m.do === 'be' && isFiniteAll(m.speed)) {
+      p.isSafe = !!m.isSafe
+      if (p.isSafe) Object.assign(p, { health: HEALTH_MAX, isMoved: true }), this.ownNew(p)
+      p.pace = Math.min(PACE_MAX, Math.max(1, m.speed))
+    }
   }
 
   private moved(p: Here, m: Extract<ToWorld, { t: 'me' }>) {
@@ -444,7 +469,7 @@ export class World {
   }
 
   private hurt(p: Here, damage: number, cause: Cause) {
-    if (damage <= 0) return
+    if (damage <= 0 || p.isSafe) return
     const at = { x: round(p.x), y: round(p.y), z: round(p.z) }
     this.news.push({ t: 'hurt', id: p.id, ...at, damage: Math.ceil(Math.min(damage, p.health)) })
     p.health -= damage
@@ -708,7 +733,7 @@ export class World {
     t.heard = []
     return {
       time: round(this.time),
-      isNight: isNight(this.time),
+      isNight: isNight(this.now()),
       weather: this.weather.kind,
       tablet: { x: t.x + 0.5, y: t.y, z: t.z + 0.5 },
       owner: { kind: 'player', id: t.ownerId, name: t.owner },
@@ -862,7 +887,7 @@ export class World {
     const b = t.body!
     const parts = partsOf(b.pieces)
     const most = ENERGY_MAX + (parts.battery ?? 0) * BATTERY_ENERGY
-    b.energy = Math.min(most, b.energy + (ENERGY_A_S + (isNight(this.time) ? 0 : (parts.solar ?? 0) * SOLAR_ENERGY_A_S)) * dt)
+    b.energy = Math.min(most, b.energy + (ENERGY_A_S + (isNight(this.now()) ? 0 : (parts.solar ?? 0) * SOLAR_ENERGY_A_S)) * dt)
     const was = [b.x, b.y, b.z]
     if (b.mode === 'fly' && ((parts.propeller ?? 0) * LIFT < b.pieces.length || b.energy < 1)) b.mode = 'rest'
     if (b.mode === 'walk' && !parts.leg && !parts.wheel) b.mode = 'rest'
@@ -1007,7 +1032,7 @@ export class World {
 
   tick(dt: number) {
     this.time += dt
-    const night = isNight(this.time)
+    const night = isNight(this.now())
     if (night !== this.wasNight) {
       this.wasNight = night
       for (const t of this.tablets.values()) t.heard.push({ name: night ? 'night' : 'day' })
@@ -1017,7 +1042,7 @@ export class World {
       p.life.s += dt
       const speed = Math.max(1, ...[...this.tablets.values()].filter((t) => t.speed !== 1 && Math.hypot(t.x - p.x, t.z - p.z) < RULE_R + 2).map((t) => t.speed))
       // (More than a run: what they stand on may carry them.)
-      p.budget = Math.min(BUDGET_MAX, p.budget + (WALK_V * RUN_K * speed * 1.1 + FLY_V) * dt)
+      p.budget = Math.min(BUDGET_MAX * p.pace, p.budget + (WALK_V * RUN_K * speed * p.pace * 1.1 + FLY_V) * dt)
       if (p.bombs < BOMBS_MAX && this.time - p.bombAt > BOMB_S) {
         p.bombs++
         p.bombAt = this.time

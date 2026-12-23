@@ -16,10 +16,12 @@ import { anycubeTuning } from '@/puzzles/anycube/tuning'
 import { gandengyanTuning } from '@/cards/gandengyan/tuning'
 import { RENDERING_KEYS, RIG_KEYS, renderingTuning } from '@/shared/rendering'
 import { billiardsTuning } from '@/billiards/tuning'
+import { weatTuning } from '@/weat/tuning'
 import { type Knob, type Tunable, schemaFor, tunable } from '@/shared/tunable'
 import { SETTINGS_DIR, checkSettings, settings, settingsAjv } from '../scripts/settings.mjs'
 
-const ALL: Tunable[] = [renderingTuning, billiardsTuning, blackjackTuning, doudizhuTuning, anycubeTuning, gandengyanTuning]
+const ALL: Tunable[] = [renderingTuning, billiardsTuning, blackjackTuning, doudizhuTuning, anycubeTuning, gandengyanTuning, weatTuning]
+/** The games lit by the shared rig. */
 const GAMES: Tunable[] = [billiardsTuning, blackjackTuning, doudizhuTuning, anycubeTuning, gandengyanTuning]
 const read = (dir: string, file: string) => JSON.parse(readFileSync(join(dir, file), 'utf8'))
 const validator = (t: Tunable) => settingsAjv().compile(read(SETTINGS_DIR, `${t.name}.schema.json`))

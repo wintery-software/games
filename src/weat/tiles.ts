@@ -213,6 +213,15 @@ export function tileOf(cell: number, isTop: boolean): number {
   if (tile === 'dirt' && isTop && facing === 0) return PATH_COLUMN
   return TILES.indexOf(tile)
 }
+/** The colour of a cell's top from far off (red, green, blue: 0 to 255); null for what has no tile of its own here. */
+export function farTone(cell: number): readonly number[] | null {
+  const kind = kindOf(cell)
+  const facing = (cell >> 9) & 3
+  if (kind === 'window') return rgb(LOOKS.concrete[2][0])
+  if (isLook(kind)) return rgb(LOOKS[kind][facing][0])
+  if (kind === 'dirt') return [PATH, GRASS, SOIL, DRY][facing][0]
+  return null
+}
 /** Where a tile lies in the picture: its lower left corner and its size. */
 export const tileAt = (tile: number, variant: number) => ({ u: (tile * TILE_PX) / W, v: (variant * TILE_PX) / H, w: TILE_PX / W, h: TILE_PX / H })
 export const TILE_VARIANTS = VARIANTS

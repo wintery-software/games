@@ -27,6 +27,8 @@ import { go } from '@/components/nav'
 import { type PadZone, usePad } from '@/components/Pad'
 import { notify, useReconnecting } from '@/components/status'
 import { settingsNow, useSettings } from '@/components/useSettings'
+import WeatDev from '@/components/WeatDev'
+import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { HEALTH_MAX } from '@/weat/day'
@@ -41,7 +43,8 @@ import { LAND_URL } from '@/weat/land'
 import { askSpot } from '@/weat/spot'
 import { loadSounds, playSound, setAround } from '@/weat/sound'
 import { STAMINA_MAX } from '@/weat/stamina'
-import { PLACE, SOURCE, WEATHER_KEYS, WEATHERS } from '@/weat/weather'
+import { weatTuning } from '@/weat/tuning'
+import { PLACE, SOURCE, WEATHERS } from '@/weat/weather'
 
 // Weat's screen: the world (weat/play.ts), full screen, and the controls over it. A finger or the mouse on the world
 // itself uses what is in hand, one of the hotbar's nine; the stick, or the keyboard, walks.
@@ -195,7 +198,7 @@ export default function Weat() {
     return () => removeEventListener('keydown', onKey)
   }, [isBagOpen, isCovered])
 
-  const dev = useMemo<DevConfig>(() => ({ tunables: [], actions: play ? WEATHER_KEYS.map((k) => ({ label: WEATHERS[k], title: '只在本页显示', run: () => play.tryWeather(k) })) : [] }), [play])
+  const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
 
   // The pad.
   const ways = useRef(new Set<Way>())

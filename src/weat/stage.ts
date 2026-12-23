@@ -19,11 +19,11 @@ import { boundsOf, type Piece } from './machine'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { makeTiles } from './tiles'
 import { Turning } from './turning'
+import { weatTuning } from './tuning'
 
-/** How large the world is drawn: CSS pixels to a unit, on a computer and on a phone. */
-const UNIT_PX = 34
-const PHONE_UNIT_PX = 26
-/** The farthest and the nearest it is seen from, times that. */
+const TUNED = weatTuning.values
+
+/** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts). */
 export const ZOOM_MIN = 0.45
 export const ZOOM_MAX = 2
 /** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
@@ -38,11 +38,6 @@ const BUILD_MS = 5
 /** Squares this far out of the picture (units) are drawn ahead, and those farther than that are let go. */
 const AHEAD = 10
 const LEAVE = 56
-/** What stands before the player, and hides them, is cut open round them, so far (units; farther with a roof over them), and so fast (1/s). */
-const CUT_R = 4.6
-const CUT_INDOORS_R = 8
-const CUT_K = 9
-
 /** No tree farther than this (units, along x or z) stands before anyone. */
 const CROWN_FAR = 34
 
@@ -94,7 +89,7 @@ export class Stage {
   private quadCamera = new T.OrthographicCamera()
   private sun = new T.DirectionalLight('#ffe9c4', 3.4)
   private air = new T.HemisphereLight('#b9d2f2', '#b09a72', 1.5)
-  private lamps = Array.from({ length: LAMPS }, () => new T.PointLight('#ffab4f', 0, 14, 1.6))
+  private lamps = Array.from({ length: LAMPS }, () => new T.PointLight('#ffab4f', 0, TUNED.lampReach, 1.6))
   private landMaterial: T.MeshLambertMaterial
   private material: T.MeshLambertMaterial
   /** Someone just struck. */
@@ -136,6 +131,7 @@ export class Stage {
   /** Where the camera's whole pixels are counted from, across and up (small pixels), and what the canvas was moved by. */
   private base = { u: 0, v: 0 }
   private rest = { u: 0, v: 0 }
+  private untune: () => void
 
   constructor(
     readonly canvas: HTMLCanvasElement,
@@ -160,8 +156,6 @@ export class Stage {
     this.sun.castShadow = true
     const isCoarse = matchMedia('(pointer: coarse)').matches
     this.sun.shadow.mapSize.setScalar(isCoarse ? 2048 : 4096)
-    this.sun.shadow.bias = -0.0003
-    this.sun.shadow.normalBias = 0.05
     this.sun.shadow.camera.near = 1
     this.sun.shadow.camera.far = SUN_FAR * 2
     this.water = new T.Mesh(new T.PlaneGeometry(SIZE, SIZE), new T.MeshPhongMaterial({ color: '#2f86a8', transparent: true, opacity: 0.8, normalMap: waves(), shininess: 60, specular: '#2c464e' }))
@@ -175,6 +169,9 @@ export class Stage {
     this.target = new T.WebGLRenderTarget(2, 2, { type: T.HalfFloatType, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
     this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
+    this.untune = weatTuning.on((k) => {
+      if (k === 'unitPx' || k === 'phoneUnitPx') this.fit()
+    })
   }
 
   /** A material that gives off its own colour where its alpha is under a half, and a lamp's light at night where it is under 1 (tiles.ts); that snow lies on; and that is cut open where it hides the player. */
@@ -402,7 +399,7 @@ export class Stage {
   /** Opens what stands between the camera and the player, whose feet are at (x, y, z), or lets it close. */
   openTo(x: number, y: number, z: number, isHidden: boolean, isIndoors: boolean) {
     this.cut.me.value.set(x, y + PERSON_H / 2, z)
-    this.cut.to = !isHidden ? 0 : isIndoors ? CUT_INDOORS_R : CUT_R
+    this.cut.to = !isHidden ? 0 : isIndoors ? TUNED.cutIndoorsR : TUNED.cutR
   }
   /** A cell framed: the one to be dug, or the one something is about to be put in (`cell`: what), shown there. */
   frame(at: { x: number; y: number; z: number; look: 'here' | 'far' | 'no'; cell?: number; isBehind?: boolean } | null) {
@@ -456,7 +453,7 @@ export class Stage {
   /** Small pixels to a unit, at a zoom of 1. */
   private get unitAt1() {
     const isPhone = Math.min(this.css.w, this.css.h) < 540
-    return ((isPhone ? PHONE_UNIT_PX : UNIT_PX) * this.dpr) / this.scale
+    return ((isPhone ? TUNED.phoneUnitPx : TUNED.unitPx) * this.dpr) / this.scale
   }
   private fit() {
     this.unit = this.unitAt1 * this.zoom
@@ -471,12 +468,14 @@ export class Stage {
 
   /** How bright it is: 1 by day, 0 by night. */
   private light(day: number) {
+    this.sun.shadow.bias = TUNED.shadowBias
+    this.sun.shadow.normalBias = TUNED.shadowNormalBias
     const mix = (a: string, b: string) => new T.Color(a).lerp(new T.Color(b), day)
     this.sun.color = mix('#9db2ff', '#ffe9c4')
-    this.sun.intensity = 1.05 + 2.35 * day
+    this.sun.intensity = TUNED.sunNight + (TUNED.sunDay - TUNED.sunNight) * day
     this.air.color = mix('#6f86d2', '#b9d2f2')
     this.air.groundColor = mix('#34385c', '#b09a72')
-    this.air.intensity = 1 + 0.85 * day
+    this.air.intensity = TUNED.airNight + (TUNED.airDay - TUNED.airNight) * day
     // Clouds before the sun: less of its light, more of the grey sky's.
     const { cloud, rain, snow, storm } = this.sky.now
     const dull = cloud * cloud
@@ -486,11 +485,12 @@ export class Stage {
     this.air.intensity *= 1 + 0.12 * dull * day - 0.34 * storm + 0.1 * snow
     ;(this.post.uniforms.fogColor.value as T.Color).copy(mix('#1d2740', '#aebfcb').multiplyScalar(1 - 0.45 * Math.max(rain, storm)))
     this.glow.value = 1.7 - 0.85 * day
-    this.night.value = 3.4 * (1 - day)
+    this.night.value = TUNED.windows * (1 - day)
     // The nearest lamps give their light; the rest only glow.
     const near = [...this.chunks.values()].flatMap((c) => c.lamps).map((p) => ({ p, far: p.distanceToSquared(this.look) })).sort((a, b) => a.far - b.far)
     this.lamps.forEach((l, i) => {
-      l.intensity = near[i] && near[i].far < 700 ? 26 * (1 - day) : 0
+      l.intensity = near[i] && near[i].far < 700 ? TUNED.lamp * (1 - day) : 0
+      l.distance = TUNED.lampReach
       if (near[i]) l.position.copy(near[i].p).addScaledVector(this.toCamera, 0.6)
     })
   }
@@ -510,7 +510,7 @@ export class Stage {
     this.look.set(x, y, z)
     this.survey()
     this.renew(this.isWhole ? BUILD_MS : FIRST_BUILD_MS)
-    this.cut.r.value += (this.cut.to - this.cut.r.value) * (1 - Math.exp(-dt * CUT_K))
+    this.cut.r.value += (this.cut.to - this.cut.r.value) * (1 - Math.exp(-dt * TUNED.cutSpeed))
     this.light(day)
     this.effects.move(dt)
     const half = { w: this.camera.right, h: this.camera.top }
@@ -613,8 +613,13 @@ export class Stage {
   get triangles() {
     return this.gl.info.render.triangles
   }
+  /** For the dev panel: what the picture takes. */
+  get load() {
+    return { triangles: this.triangles, calls: this.gl.info.render.calls, squares: this.chunks.size }
+  }
 
   end() {
+    this.untune()
     this.sky.end()
     this.scene.traverse((o) => {
       if (o instanceof T.Mesh || o instanceof T.LineSegments) o.geometry.dispose()

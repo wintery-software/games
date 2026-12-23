@@ -2,20 +2,22 @@
 // there), everyone and everything else brought smoothly to where the server says, and what a tap on the world does.
 // It draws with the stage; the controls round it are React's (components/Weat.tsx), told what they show by `on`.
 
-import type { Cause, FromWorld, Life, News, Own, TabletInfo, ToWorld } from './net'
-import { DAY_S, isNight, NIGHT_S, OPEN_REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
+import type { Cause, DevAsk, FromWorld, Life, News, Own, TabletInfo, ToWorld } from './net'
+import { OPEN_REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
 import { chunkOf, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, isInside, placeOf, SIZE, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
 import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, treeOf, type Facing, type Shape } from './kinds'
 import { LAND_URL, landFrom, type Land } from './land'
-import { type LatLon, NORTH_TURN, toWorld } from './geo'
+import { type LatLon, NORTH_TURN, toLatLon, toWorld } from './geo'
 import { canReach } from './reach'
 import { wayIn } from './spot'
 import { Stage, ZOOM_MAX, ZOOM_MIN, type MachineModel, type PersonModel } from './stage'
 import { tonesOf } from './model'
 import { canRun, rested, spend, type Stamina } from './stamina'
 import { CHEST_H, floorAt, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
+import { dayAt, minutesAt, timeAt } from './sun'
+import { weatTuning } from './tuning'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { Link } from '@/shared/online'
 import type * as T from 'three'
@@ -131,6 +133,8 @@ export class Play {
   private tablets = new Map<string, TabletHere>()
   private bombs = new Map<string, BombHere>()
   private time = 60
+  /** How far the server's clock is ahead of this device's (ms). */
+  private aheadMs = 0
   private raf = 0
   private last = 0
   private sentAt = 0
@@ -164,8 +168,15 @@ export class Play {
   private fallen: (Partial<Fallen> & { s: number; isTold: boolean }) | null = null
   private losses: { x: number; y: number; z: number; s: number; word: HTMLElement }[] = []
   private seen = { x: 0, y: 0, z: 0 }
-  /** On a dev machine: somewhere else to look at, not where the player is. */
+  /** The weather there is, and one looked at instead of it (the dev panel's). */
+  private weather: Weather | null = null
+  private tried: WeatherKind | null = null
+  /** The dev panel's, on this page alone: somewhere else to look at, and a time kept to (minutes into the day there). */
   look: { x: number; z: number } | null = null
+  clock: number | null = null
+  /** The dev panel's, told to the server: hurt by nothing, and so many times as fast; and, for this page to see to, never tired. */
+  private being = { isSafe: false, speed: 1 }
+  private isTireless = false
 
   constructor(
     private canvas: HTMLCanvasElement,
@@ -250,6 +261,7 @@ export class Play {
     })
     this.stage.setGrid(this.grid, land)
     this.time = m.time
+    this.aheadMs = m.now - Date.now()
     this.getUp()
     this.setWeather(m.weather, true)
     const model = this.me?.model ?? this.stage.person(m.you.id)
@@ -259,6 +271,7 @@ export class Play {
     for (const p of m.players) this.addPlayer(p)
     for (const t of m.tablets) this.setTablet(t)
     for (const s of m.sheep) this.addSheep(...s)
+    if (this.being.isSafe || this.being.speed !== 1) this.ask({ do: 'be', ...this.being })
     this.hears.shown({ own: this.own, isNew: m.isNew, isReady: true, isUp: true, count: this.players.size + 1, held: !!this.own.heldBy })
   }
 
@@ -384,6 +397,10 @@ export class Play {
     else if (n.id === this.me?.id) (this.redS = RED_S), this.stage.jolt(0.2 + n.damage / 200), this.hears.hurt(n.damage)
   }
   private setWeather(weather: Weather, isNow: boolean) {
+    this.weather = weather
+    if (!this.tried) this.showWeather(weather, isNow)
+  }
+  private showWeather(weather: Weather, isNow: boolean) {
     this.stage.sky.set(weather, isNow)
     this.hears.shown({ weather })
   }
@@ -392,12 +409,48 @@ export class Play {
     const far = this.me ? Math.hypot(this.me.x - x, this.me.z - z) : 0
     setTimeout(() => this.sound('thunder', x, y, z), (far / THUNDER_V) * 1000)
   }
-  /** On a dev machine: a weather to look at, on this page alone, until the server's next. */
-  tryWeather(kind: WeatherKind) {
-    this.setWeather(sampleOf(kind), true)
+
+  // ── The dev panel's (components/WeatDev.tsx) ──
+
+  /** A weather to look at, on this page alone; null: the one there is. */
+  tryWeather(kind: WeatherKind | null) {
+    this.tried = kind
+    if (kind) this.showWeather(sampleOf(kind), true)
+    else if (this.weather) this.showWeather(this.weather, true)
     const me = this.me
     if (me && kind === 'storm') this.bolt(me.x + 5, this.grid.floorUnder(me.x + 5, me.z - 2, HEIGHT), me.z - 2)
   }
+  ask(what: DevAsk) {
+    if (what.do === 'be') this.being = { isSafe: what.isSafe, speed: what.speed }
+    if (what.do === 'go') this.look = null
+    this.link.send({ t: 'dev', ...what })
+  }
+  setTireless(isTireless: boolean) {
+    this.isTireless = isTireless
+    if (isTireless) this.hears.stamina((this.stamina = rested()))
+  }
+  /** The land as it began, once it has come. */
+  get whole() {
+    return this.land
+  }
+  /** What the panel shows, as it is now; null before the world is there. */
+  state() {
+    const me = this.me
+    if (!me) return null
+    return {
+      at: { x: me.x, y: me.y, z: me.z, ...toLatLon(me.x, me.z) },
+      others: [...this.players].map(([id, { x, z }]) => ({ id, x, z })),
+      clock: minutesAt(this.now),
+      isClockKept: this.clock !== null,
+      weather: this.tried ?? this.weather?.kind ?? null,
+      isWeatherTried: !!this.tried,
+      look: this.look,
+      ...this.being,
+      isTireless: this.isTireless,
+      ...this.stage.load,
+    }
+  }
+
   private sound(name: Sound, x: number, y: number, z: number, k?: number) {
     if (this.me) this.hears.sound(name, Math.hypot(this.me.x - x, this.me.y - y, this.me.z - z), k)
   }
@@ -803,7 +856,7 @@ export class Play {
       const rules = { gravity: 1, speed: 1 }
       for (const t of this.tablets.values()) if ((t.gravity !== 1 || t.speed !== 1) && Math.hypot(t.x + 0.5 - me.x, t.z + 0.5 - me.z) < RULE_R) (rules.gravity *= t.gravity), (rules.speed *= t.speed)
       rules.gravity = Math.min(3, Math.max(0.1, rules.gravity))
-      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1)
+      rules.speed = Math.min(3, Math.max(0.3, rules.speed)) * (isRunning ? RUN_K : 1) * this.being.speed
       const on = me.on ? this.tablets.get(me.on)?.machine : null
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
@@ -813,7 +866,7 @@ export class Play {
       if (isBlockedAt(this.grid, boxes, me.x, me.y + 0.02, me.z)) this.pushOut(boxes)
       boxes = this.boxesNear(me.x, me.y, me.z)
       // (In small steps, so a slow frame walks through nothing.)
-      const steps = Math.max(1, Math.ceil(dt / 0.02))
+      const steps = Math.max(1, Math.ceil((dt / 0.02) * this.being.speed))
       for (let i = 0; i < steps; i++) walk(me, dx, dz, this.isJump && i === 0, this.isAutoJump, dt / steps, this.grid, boxes, rules)
       if (isMoving && !on) me.facing = turnTo(me.facing, Math.atan2(dx, dz), 1 - Math.exp(-dt * 16))
       else if (isMoving) me.facing = Math.atan2(dx, dz)
@@ -922,16 +975,17 @@ export class Play {
     if (this.tapped && now > this.tapped.until && !this.errand) this.tapped = null
     this.stage.frame(isStill ? null : point ? this.framed(point, this.press?.hand ?? this.hand) : this.tapped && { ...this.tapped.frame, cell: undefined })
     const { rain, snow, storm, wind } = this.stage.sky.now
+    const day = dayAt(this.now)
     const machines = [...this.tablets.values()].flatMap((t) => t.machine ?? [])
-    this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), { day: this.day(), rain, snow, storm, white, windV: wind.length() })
+    this.ears.turn(dt, me, this.grid, machines, this.sheep.values(), { day, rain, snow, storm, white, windV: wind.length() })
 
     // The camera follows them, evenly.
-    const eye = 1 - Math.exp(-dt * 9)
+    const eye = 1 - Math.exp(-dt * weatTuning.values.follow)
     if (!isFallen && Math.hypot(me.x - this.seen.x, me.z - this.seen.z) > 12) Object.assign(this.seen, { x: me.x, y: me.y, z: me.z })
     if (!isFallen) this.seen = { x: toward(this.seen.x, me.x, eye), y: toward(this.seen.y, me.y, 1 - Math.exp(-dt * 5)), z: toward(this.seen.z, me.z, eye) }
     if (this.look) this.seen = { ...this.look, y: this.grid.floorUnder(this.look.x, this.look.z, HEIGHT) }
     this.askLand(now)
-    this.stage.draw(this.seen.x, this.seen.y + CHEST_H, this.seen.z, this.day(), dt, key('KeyQ') - key('KeyE'))
+    this.stage.draw(this.seen.x, this.seen.y + CHEST_H, this.seen.z, day, dt, key('KeyQ') - key('KeyE'))
     if (!this.isDrawn && this.stage.isWhole) {
       this.isDrawn = true
       dispatchEvent(new CustomEvent('scene-ready', { detail: this.canvas }))
@@ -948,7 +1002,7 @@ export class Play {
     const me = this.me!
     this.grid.free((c) => {
       const [x, z] = cornerOf(c)
-      const isFar = Math.hypot(x - me.x, z - me.z) > FORGET_FAR
+      const isFar = Math.min(Math.hypot(x - me.x, z - me.z), Math.hypot(x - this.seen.x, z - this.seen.z)) > FORGET_FAR
       if (isFar && this.changed.has(c)) this.changed.set(c, null)
       return isFar
     })
@@ -956,15 +1010,14 @@ export class Play {
 
   private tire(isRunning: boolean, dt: number) {
     const was = this.stamina.left
-    spend(this.stamina, isRunning, dt)
+    spend(this.stamina, isRunning && !this.isTireless, dt)
     if (this.stamina.left !== was) this.hears.stamina(this.stamina)
   }
 
-  /** 1 by day, 0 by night, and between at dusk and dawn. */
-  private day() {
-    const t = this.time % DAY_S
-    const until = isNight(this.time) ? Math.min(t - (DAY_S - NIGHT_S), DAY_S - t) : 0
-    return 1 - Math.min(1, until / 14)
+  /** The time day and night go by (ms). */
+  private get now() {
+    const now = Date.now() + this.aheadMs
+    return this.clock === null ? now : timeAt(now, this.clock)
   }
 
   /** A machine has come into them: along with it, or up onto it. */
