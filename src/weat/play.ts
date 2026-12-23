@@ -736,6 +736,7 @@ export class Play {
     else if (m.t === 'code') this.hears.opened(m)
     else if (m.t === 'fell') this.fellBy = { cause: m.cause, life: m.life }
     else if (m.t === 'no') this.hears.said(m.text)
+    else if (m.t === 'error') this.fail('已在其他页面进入')
     else if (m.t === 'chat') this.hears.chat(m)
     else if (m.t === 'team') {
       const { t: _t, ...team } = m
@@ -743,7 +744,6 @@ export class Play {
       for (const id of this.players.keys()) this.nameMate(id)
       this.hears.shown({ team })
     }
-    else if (m.t === 'error') this.fail('已在其他页面进入')
   }
 
   private setScar(c: number, scar?: string) {
