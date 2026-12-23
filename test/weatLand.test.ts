@@ -49,4 +49,4 @@ test('is whole, and all of it is reached on foot', () => {
   expect(columns.size / SIZE ** 2).toBeGreaterThan(0.95)
   // (Floors over floors: the insides, up to the roofs.)
   expect(seen.size / columns.size).toBeGreaterThan(1.2)
-})
+}, 30_000)

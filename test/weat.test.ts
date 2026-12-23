@@ -706,6 +706,25 @@ describe('walking', () => {
     expect(s.x).toBeGreaterThan(44)
     expect(s.y).toBeGreaterThanOrEqual(7)
   })
+  test('out of a narrow pit by its one step, whichever way they press toward it, walking or running', () => {
+    const { grid } = make()
+    for (let x = 40; x < 50; x++) for (let z = 40; z < 50; z++) for (let y = 5; y < HEIGHT; y++) grid.set(x, y, z, y < 10 ? cellOf('stone') : 0)
+    // Two deep, and one deep beside it.
+    for (const [x, y] of [[45, 9], [45, 8], [44, 9]]) grid.set(x, y, 45, 0)
+    for (const speed of [1, RUN_K])
+      for (const isAuto of [true, false])
+        for (let slant = -60; slant <= 60; slant += 15)
+          for (const x of [45.3, 45.5, 45.7]) {
+            const p: Walker = { x, y: 8, z: 45.5, vy: 0, isGrounded: true, on: null }
+            const [dx, dz] = [-Math.cos((slant * Math.PI) / 180), Math.sin((slant * Math.PI) / 180)]
+            let isOut = false
+            for (let i = 0; i < 120 && !isOut; i++) {
+              walk(p, dx, dz, !isAuto, isAuto, 1 / 60, grid, [], { gravity: 1, speed })
+              isOut = p.isGrounded && p.y > 8.99
+            }
+            expect(isOut, `${speed} ${isAuto} ${slant} ${x}`).toBe(true)
+          }
+  })
   test('not up two, and never into a wall', () => {
     const w = make()
     const { grid } = w
