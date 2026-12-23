@@ -10,6 +10,7 @@ import PuzzlesMenu from '@/components/PuzzlesMenu'
 import FlashMenu, { flashSeriesScreen } from '@/components/FlashMenu'
 import Console from '@/components/Console'
 import { canPlaySignedOut, go, held, onGo, screenOf, SCREENS, SITE_ICON, type Cover } from '@/components/nav'
+import { useNarrow } from '@/components/layout'
 import NewVersion from '@/components/NewVersion'
 import { preloadAll } from '@/components/preload'
 import { GAMES as FLASH_GAMES, hrefOf, SERIES as FLASH_SERIES, seriesHrefOf } from '@/flash/games'
@@ -114,6 +115,7 @@ export default function App({ path }: { path: string }) {
   const menus = useRef(new Map<string, number>(SCREENS[pathOf(path)].game ? [] : [[pathOf(path), 0]]))
   // The screen being made under a launch's black.
   const [next, setNext] = useState<Shown | null>(null)
+  const isNarrow = useNarrow()
   // The games are made only in the browser.
   const [client, setClient] = useState(false)
   const boxes = useRef(new Map<number, HTMLDivElement>())
@@ -275,8 +277,8 @@ export default function App({ path }: { path: string }) {
       {client && scenesOn && <Scenes shown={SCREENS[frontPath].game ? null : wish} onDrawn={() => scenesDrawn.current()} />}
       {/* A random world line made aside: said on whatever screen is up. */}
       {client && <WorldLineToaster />}
-      {/* A new version of the site, said on a menu; on a game's screen by GameBase. */}
-      {client && !SCREENS[frontPath].game && !TOOLS.includes(frontPath) && <NewVersion when={{ isBusy: () => !!asking, row: 'mt-[calc(var(--bar)-env(safe-area-inset-top,0px)+8px)]' }} at={0} />}
+      {/* A new version of the site, said on a menu, in the bar, or where that has no room for it just under it; on a game's screen by GameBase. */}
+      {client && !SCREENS[frontPath].game && !TOOLS.includes(frontPath) && <NewVersion when={{ isBusy: () => !!asking, ...(isNarrow ? { row: 'mt-[calc(var(--bar)-env(safe-area-inset-top,0px)-4px)] pr-2' } : { row: 'mt-[calc(var(--bar)-env(safe-area-inset-top,0px)-48px)]', size: 'lg' }) }} at={0} />}
       <div className="grid">
         {shown.map((s) => {
           const p = pathOf(s.url)

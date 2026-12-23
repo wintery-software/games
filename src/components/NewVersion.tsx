@@ -16,9 +16,10 @@ export type RefreshWhen = {
   isEndless?: boolean
   /** What the screen does before the page goes. */
   leave?: () => unknown
-  /** Classes of its own for the button's row, and for the button. */
+  /** Classes of its own for the button's row, and for the button; and the button's height, that of the row it is in. */
   row?: string
   button?: string
+  size?: 'md' | 'lg'
 }
 
 const TURN_MS = 500
@@ -106,7 +107,7 @@ export default function NewVersion({ when, at, onShown }: { when: RefreshWhen; a
         onTransitionRun={(e) => followGlass(e.currentTarget)}
         className="pointer-events-auto transition-[opacity,translate] duration-300 ease-out inert:pointer-events-none inert:-translate-y-3 inert:opacity-0"
       >
-        <GlassButton size="md" material="clear" className={when.button} aria-label="有新版本，刷新" onClick={() => void refresh({ leave: when.leave })}>
+        <GlassButton size={when.size ?? 'md'} material="clear" className={when.button} aria-label="有新版本，刷新" onClick={() => void refresh({ leave: when.leave })}>
           <span aria-hidden className="font-normal text-muted-foreground">
             有新版本
           </span>
