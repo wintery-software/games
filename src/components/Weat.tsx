@@ -56,7 +56,7 @@ import { causeText, type Fallen, NOTHING, type Opened, Play, type Shown } from '
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot } from '@/weat/spot'
-import { loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
+import { loadSounds, playEngines, playSound, setAround, slowSounds } from '@/weat/sound'
 import { BAR, FIGURE, GROUND, LABEL, MARK, NOTE, PANEL_SMALL } from '@/weat/style'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
@@ -180,6 +180,7 @@ function Game() {
           if (settingsNow().effects) playSound(name, far, k)
         },
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
+        engines: (running) => playEngines(settingsNow().effects ? running : []),
         using: setUsing,
         moved: () => void dark.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DAWN_MS, easing: 'ease-out' }),
         hurt: (damage) => {
@@ -231,6 +232,7 @@ function Game() {
       ro.disconnect()
       unload()
       setAround(SILENT)
+      playEngines([])
       slowSounds(false)
       made.end()
     }

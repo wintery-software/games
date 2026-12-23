@@ -25,6 +25,7 @@ import { QUALITY_COLORS, type Quality } from './quality'
 import { BOXES } from './loot'
 import { MUZZLE_H } from './horde'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
+import type { Engine } from './sound'
 import { Fingers } from './fingers'
 import { CHUNK, chunkOf, CHUNK_CELLS, CHUNKS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isInside, placeOf, ROOMS_X, SIZE, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
@@ -73,6 +74,8 @@ export type Hearing = {
   sound: (name: Sound, far: number, k?: number) => void
   /** What goes on round the player now. */
   around: (a: Around) => void
+  /** The engines that run about the player now, every frame. */
+  engines: (running: readonly Engine[]) => void
   /** The player is somewhere else at once. */
   moved: () => void
   /** A thing in the room is put to use, by its id. */
@@ -100,7 +103,7 @@ type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone:
 type ZombieHere = Mover & { id: number; kind: ZombieKind; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
-type CarHere = CarInfo & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isPassed: boolean; isGone?: boolean; bar: HTMLElement | null; barS: number; fumeS: number }
+type CarHere = CarInfo & { tx: number; ty: number; tz: number; tf: number; tt: number; model: CarModel; brakeS: number; isGone?: boolean; bar: HTMLElement | null; barS: number; fumeS: number }
 type SheepHere = Mover & { model: T.Mesh }
 type Machine = { x: number; y: number; z: number; tx: number; ty: number; tz: number; dx: number; dy: number; dz: number; far: number; pieces: NonNullable<TabletInfo['body']>['pieces']; model: MachineModel; goingS: number }
 type TabletHere = TabletInfo & { machine: Machine | null; label: HTMLElement; bubble: HTMLElement; bubbleS: number }
@@ -215,10 +218,6 @@ const THROWN_V_MIN = 1.5
 /** A car slower than it was by this much (m/s) between two words of the server brakes: its lamps are lit so long (s). */
 const BRAKE_V = 0.25
 const BRAKE_S = 0.35
-/** One going by is heard from this speed on (m/s), so near (m), one in so long at the most (ms); and a horn. */
-const PASS_V = 6
-const PASS_R = 15
-const PASS_EVERY_MS = 12_000
 /** After one driver's horn no other's is heard for so long (ms): the street is never loud with them. One about to run into the player is heard sooner. What one driver presses again within so long is all one; each press is a little quieter. */
 const HORN_EVERY_MS = 20_000
 const HORN_NEAR_EVERY_MS = 6000
@@ -371,7 +370,6 @@ export class Play {
   private wheel: (Driven & { id: number }) | null = null
   private fuel = 1
   private isBraking = false
-  private passedAt = -Infinity
   /** The horn heard last: whose, when, and how loud it was. */
   private horn = { id: -1, at: -Infinity, k: 1 }
   /** The attack button is held; when the last swing was (ms), and until when one faces its way. */
@@ -657,6 +655,7 @@ export class Play {
       this.sound(m.coins ? 'coins' : 'pick', m.x, m.y, m.z)
       if (m.kind) this.me?.model?.userData.motion.pickUp()
     } else if (m.t === 'fuel') {
+      if (!m.left && this.fuel && this.wheel) this.sound('engine-stop', this.wheel.x, this.wheel.y, this.wheel.z)
       this.fuel = m.left
       this.tellWheel()
     } else if (m.t === 'carBack') {
@@ -1388,7 +1387,7 @@ export class Play {
   }
   private addCar(c: CarInfo) {
     if (this.cars.has(c.id)) return
-    this.cars.set(c.id, { ...c, tx: c.x, ty: c.y, tz: c.z, tf: c.facing, tt: c.tilt, model: this.stage.car(c.look), brakeS: 0, isPassed: false, bar: null, barS: 0, fumeS: 0 })
+    this.cars.set(c.id, { ...c, tx: c.x, ty: c.y, tz: c.z, tf: c.facing, tt: c.tilt, model: this.stage.car(c.look), brakeS: 0, bar: null, barS: 0, fumeS: 0 })
     this.stage.harmCar(this.cars.get(c.id)!.model, c.look, c.id, c.harm)
   }
   /** A car struck: what of it is broken by that is seen and heard. */
@@ -1396,6 +1395,7 @@ export class Play {
     const c = this.cars.get(id)
     if (!c) return
     const was = c.harm
+    const isOn = this.isRunning(c)
     c.harm = harm
     this.stage.harmCar(c.model, c.look, id, harm)
     if (harm.who && harm.who === this.me?.id) this.takeWheel(c)
@@ -1406,7 +1406,8 @@ export class Play {
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('break-glass', x, y, z)
     else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound('hit-metal', x, y, z)
     if (harm.driver !== was.driver && harm.driver !== 'dead') this.sound('put-metal', c.x, c.y + 1, c.z)
-    if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('fuse', x, y, z, 0.6)
+    if (harm.driver !== was.driver && !harm.burnS && (harm.driver === 'player' ? harm.who !== this.me?.id || this.fuel > 0 : isOn)) this.sound(harm.driver === 'player' ? 'engine-start' : 'engine-stop', c.x, c.y + 1, c.z)
+    if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('tyre-burst', x, y, z)
   }
   // ── At the wheel ──
 
@@ -1446,10 +1447,13 @@ export class Play {
     const steer = isBack ? -turnTo(0, off + Math.PI, 1) : off
     return { gas: Math.min(1, push) * (isBack ? -1 : 1), steer: Math.max(-1, Math.min(1, steer * STICK_STEER)), isBraking }
   }
+  /** Whether they give gas at the wheel: the engine sounds of it. */
+  private isPulling = false
   private driveOn(dt: number, now: number, x: number, z: number, isKnown: boolean) {
     const d = this.wheel!
     const c = this.cars.get(d.id)!
     const wheel = this.steered(d, x, z)
+    this.isPulling = !!wheel.gas && !wheel.isBraking && wheel.gas * d.v >= 0
     // (Not on before the ground there has come.)
     const hit = isKnown && dt ? drive(d, c.look, wheel, powerOf(c.harm, this.fuel), dt, this.grid, [...this.cars.values()].filter((o) => o !== c)) : { v: 0, car: null }
     const { y, facing, tilt, v } = d
@@ -2307,7 +2311,7 @@ export class Play {
       this.stage.work(m.model, m.far, m.goingS > 0, now * 0.03)
     }
 
-    this.turnCars(dt, now)
+    this.turnCars(dt)
 
     const { fallen } = this
     const isFallen = !!fallen
@@ -2664,7 +2668,7 @@ export class Play {
       if (out) go(out.x, out.z)
     }
   }
-  private turnCars(dt: number, now: number) {
+  private turnCars(dt: number) {
     const me = this.me!
     const near = 1 - Math.exp(-dt * 10)
     for (const c of this.cars.values()) {
@@ -2684,14 +2688,11 @@ export class Play {
       c.brakeS = Math.max(0, c.brakeS - dt)
       this.putCar(c)
       this.turnHarm(c, dt)
-      const far = Math.hypot(c.x - me.x, c.z - me.z)
-      if (far > PASS_R * 2) c.isPassed = false
-      if (c.isPassed || c.v < PASS_V || far > PASS_R || now - this.passedAt < PASS_EVERY_MS) continue
-      c.isPassed = true
-      this.passedAt = now
-      this.sound('car', c.x, c.y, c.z)
     }
+    this.hears.engines([...this.cars.values()].filter(this.isRunning).map((c) => ({ id: c.id, v: c.v, isPulling: c.id === this.wheel?.id && this.isPulling, far: Math.hypot(c.x - me.x, c.z - me.z) })))
   }
+  /** Whether its engine runs: with someone in it, until it burns; the player's own, as long as it has fuel. */
+  private isRunning = ({ id, harm }: CarHere) => (harm.driver === 'in' || harm.driver === 'player') && !harm.isWreck && !harm.burnS && (id !== this.wheel?.id || this.fuel > 0)
   private turnZombies(dt: number) {
     const near = 1 - Math.exp(-dt * 11)
     const people = [...(this.fallen ? [] : [this.me!]), ...[...this.players.values()].filter((p) => !p.isDown)]
