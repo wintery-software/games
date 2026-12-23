@@ -76,7 +76,6 @@ const turnTo = (a: number, b: number, k: number) => a + Math.atan2(Math.sin(b - 
 const ease = (k: number) => k * k * (3 - 2 * k)
 
 export class LessonPlay {
-  paused = false
   readonly stage: Stage
   /** The keys that turn the camera now, as Stage.draw takes them. */
   turnKeys = 0
@@ -172,7 +171,7 @@ export class LessonPlay {
     const at = this.across([right, up])
     const way = this.across(facing)
     Object.assign(this.me, { x: this.home.x + at.x, z: this.home.z + at.z, facing: Math.atan2(way.x, way.z) })
-    this.me.y = this.me.floor = this.floorAt(this.me)
+    this.me.y = this.me.floor = this.grid.floorUnder(this.me.x, this.me.z, HEIGHT)
   }
   /** Walks some way of the picture for so long (s); `cap`, the key it is by. */
   *go(way: Way, s: number, cap: string, isRunning = false) {
@@ -339,7 +338,7 @@ export class LessonPlay {
       this.raf = requestAnimationFrame(turn)
       this.dt = Math.min(FRAME_S_MAX, (now - this.last) / 1000)
       this.last = now
-      if (!this.paused) this.frame(this.dt)
+      this.frame(this.dt)
     }
     this.raf = requestAnimationFrame(turn)
   }
@@ -358,7 +357,7 @@ export class LessonPlay {
     return { x: x * right + z * up, z: z * right - x * up }
   }
   private floorAt({ x, z }: { x: number; z: number }) {
-    return this.isIndoors ? FLOOR_Y : this.grid.floorUnder(x, z, this.me.y ? this.me.y + 0.6 : HEIGHT)
+    return this.isIndoors ? FLOOR_Y : this.grid.floorUnder(x, z, this.me.y + 0.6)
   }
 
   private frame(dt: number) {

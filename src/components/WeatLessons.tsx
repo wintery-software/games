@@ -5,7 +5,6 @@ import { cn } from 'cn'
 
 import { GlassButton, GlassButtonGroup, GlassDialogClose, GlassDialogContent, GlassDialogDescription, GlassDialogFooter, GlassDialogTitle } from '@/components/kit'
 import { PAD_BUTTONS } from '@/components/Pad'
-import { useSceneCanvas } from '@/components/useSceneCanvas'
 import { useMap } from '@/components/useWeatMap'
 import { CHOSEN, PackBar, type PictureOf, Slot } from '@/components/WeatPack'
 import { type GearKind, HAND_SLOTS, type Stack } from '@/weat/gear'
@@ -35,7 +34,7 @@ export function LessonsDialog({ play, isTouch, pictureOf }: { play: Play; isTouc
       <GlassDialogTitle className="sr-only">操作方式</GlassDialogTitle>
       <div className="flex flex-col gap-4 landscape-phone:grid landscape-phone:h-[min(82dvh,340px)] landscape-phone:grid-cols-[1.15fr_1fr]">
         <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-slate-900 landscape-phone:aspect-auto landscape-phone:h-full">
-          {play.land && <Picture key={`${isTouch}`} {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}
+          {play.land && <Picture {...{ play, land: play.land, lesson, isTouch, pictureOf }} />}
         </div>
         <div className="flex min-h-0 flex-col gap-4 landscape-phone:gap-3">
           {/* (As tall for a short one as for a long one: nothing under it moves.) */}
@@ -60,30 +59,42 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
   const [shown, setShown] = useState<LessonShown>(LESSON_REST)
   const box = useRef<HTMLDivElement>(null)
   const pointers = [useRef<HTMLDivElement>(null), useRef<HTMLDivElement>(null)]
-  const { ref, scene } = useSceneCanvas(
-    (canvas) =>
-      new LessonPlay(canvas, land, isTouch, {
-        show: setShown,
-        point: (points, isDown) =>
-          pointers.forEach(({ current: el }, i) => {
-            if (!el) return
-            const at = points?.[i]
-            el.style.opacity = at ? '1' : '0'
-            el.toggleAttribute('data-down', isDown)
-            el.toggleAttribute('data-two', points?.length === 2)
-            if (at) el.style.translate = `${at.x}px ${at.y}px`
-          }),
-        placeOf: (name) => {
-          const [el, over] = [box.current?.querySelector(`[data-place="${name}"]`), box.current?.getBoundingClientRect()]
-          if (!el || !over) return null
-          const r = el.getBoundingClientRect()
-          return { x: r.left + r.width / 2 - over.left, y: r.top + r.height / 2 - over.top }
-        },
-      }),
-    (t) => t.end(),
-    false,
-  )
-  useEffect(() => scene.current?.teach(lesson.script), [lesson, scene])
+  const canvas = useRef<HTMLCanvasElement>(null)
+  const scene = useRef<LessonPlay | null>(null)
+  useEffect(() => {
+    const el = box.current!
+    const made = new LessonPlay(canvas.current!, land, isTouch, {
+      show: setShown,
+      point: (points, isDown) =>
+        pointers.forEach(({ current: p }, i) => {
+          if (!p) return
+          const at = points?.[i]
+          p.style.opacity = at ? '1' : '0'
+          p.toggleAttribute('data-down', isDown)
+          p.toggleAttribute('data-two', points?.length === 2)
+          if (at) p.style.translate = `${at.x}px ${at.y}px`
+        }),
+      placeOf: (name) => {
+        const thing = el.querySelector(`[data-place="${name}"]`)?.getBoundingClientRect()
+        const over = el.getBoundingClientRect()
+        return thing ? { x: thing.left + thing.width / 2 - over.left, y: thing.top + thing.height / 2 - over.top } : null
+      },
+    })
+    scene.current = made
+    // (The stage sizes the canvas by itself, a little over the box.)
+    const fit = () => made.resize(el.clientWidth, el.clientHeight)
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    made.start()
+    return () => {
+      ro.disconnect()
+      made.end()
+      scene.current = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [land, isTouch])
+  useEffect(() => scene.current?.teach(lesson.script), [lesson, land, isTouch])
   const has = (what: Lesson['has'][number]) => lesson.has.includes(what)
   const own = { ...NOTHING, pack: shown.pack, hand: shown.hand }
   const button = (control: Control, icon: IconSvgElement) => (
@@ -101,7 +112,7 @@ function Picture({ play, land, lesson, isTouch, pictureOf }: { play: Play; land:
   const dragged = shown.dragged === null ? null : shown.pack[shown.dragged]
   return (
     <div ref={box} role="img" aria-label={lesson.title} className="absolute inset-0 select-none">
-      <canvas ref={ref} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
+      <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
       <div inert className="absolute inset-0">
         {has('map') && <SmallMap play={play} turnOf={() => scene.current?.stage.turning.at ?? 0} isOpen={shown.panel === 'map'} />}
         {shown.panel === 'pack' && (
