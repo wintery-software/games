@@ -10,6 +10,7 @@ import { carryOf, CLOTHES, coverOf, guardOf, paceOf, WEAR_PLACES, type Clothing,
 import { HEALTH_MAX } from './day'
 import { EFFECT_KINDS, effectOf, type EffectKind, isNumb, powerOf, type Effects, type Powers } from './effectKinds'
 import { kgOf, LIGHT_KG, TIRED_K, TIRED_TIMES, type Pack } from './gear'
+import { STRAY_RUN, STRAY_WALK } from './guns'
 import { STAMINA_MAX } from './stamina'
 
 export type Self = { pack: Pack; /** All that is carried (kg), where the whole pack is not told: a mate's (net.ts). */ kg?: number; health: number; worn: Worn; effects: Effects; /** How strong some of the effects are. */ powers?: Powers; points?: Points }
@@ -116,3 +117,5 @@ export function swinging({ points }: Pointed, isTired: boolean): Stat {
 /** So many times as far as a gun's own a shot strays, and as long it takes to fill. */
 export const straying = ({ points }: Pointed) => times(points, 'stray')
 export const reloading = ({ points }: Pointed) => times(points, 'reload')
+/** So many times as far as a gun's own a shot strays from one who stands, walks or runs. */
+export const strayNow = (self: Pointed, { isMoving, isRunning }: { isMoving: boolean; isRunning: boolean }) => (isRunning ? STRAY_RUN : isMoving ? STRAY_WALK : 1) * straying(self).value
