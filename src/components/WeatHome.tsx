@@ -2,9 +2,10 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { cn } from 'cn'
 
 import { ACCENT } from '@/components/accent'
-import { GlassButton, GlassButtonGroup, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassButton, GlassButtonGroup, GlassDialogContent } from '@/components/kit'
 import { notify } from '@/components/status'
-import { CHOSEN, Facts, Picture, Slot, WornSlots } from '@/components/WeatPack'
+import { CHOSEN, Facts, goalOf, kindAt, Picture, Slot, storeIndexOf, usePackDrag, WornSlots, type Goal, type Place } from '@/components/WeatPack'
 import type { PanelProps } from '@/components/WeatRoom'
 import type { WearPlace } from '@/weat/clothes'
 import { type GearKind, gearOf, newStack, type Pack, type Stack } from '@/weat/gear'
@@ -15,18 +16,9 @@ import { RECIPES } from '@/weat/recipes'
 
 const PANEL = 'max-h-[82dvh] w-[min(94vw,680px)] overflow-y-auto max-sm:px-3 sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)] landscape-phone:gap-2 landscape-phone:py-3'
 
-function Head({ title }: { title?: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <GlassDialogTitle>{title}</GlassDialogTitle>
-      <GlassDialogClose>关闭</GlassDialogClose>
-    </div>
-  )
-}
-
 type At = { in: 'store' | 'pack'; i: number } | { in: 'worn'; place: WearPlace }
 
-/** The cupboard, the fridge or the wardrobe beside the pack: one picked goes from the one to the other. (With the wardrobe, what is worn too; a changing room keeps nothing.) */
+/** The cupboard, the fridge or the wardrobe beside the pack: one picked, or dragged, goes from the one to the other. (With the wardrobe, what is worn too; a changing room keeps nothing.) */
 export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: PanelProps) {
   const slots = (shows as StoreShows | undefined)?.slots ?? []
   const isWardrobe = fixture.does === 'dress'
@@ -34,26 +26,51 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
   const kind = at?.in === 'worn' ? own.worn[at.place] : undefined
   const stack: Stack | null = !at ? null : at.in === 'worn' ? (kind ? { kind, n: 1 } : null) : ((at.in === 'store' ? slots : own.pack)[at.i] ?? null)
   const gear = stack && gearOf(stack.kind)
-  const isKept = gear?.is === (isWardrobe ? 'clothing' : 'food') && slots.length > 0
+  const keeps = (k: GearKind) => slots.length > 0 && gearOf(k).is === (isWardrobe ? 'clothing' : 'food')
+  const isKept = !!stack && keeps(stack.kind)
+  const drag = usePackDrag(pictureOf, {
+    kindAt: (place) => {
+      const i = storeIndexOf(place)
+      return i === null ? kindAt(own, place) : slots[i]?.kind
+    },
+    goalOf(from, over) {
+      if (over === null || over === from) return null
+      const toStore = storeIndexOf(over) !== null
+      if (storeIndexOf(from) !== null) return toStore || typeof over === 'number' ? (over as Goal) : null
+      if (!toStore) return goalOf(own, from, over)
+      return typeof from === 'number' && own.pack[from] && keeps(own.pack[from].kind) ? (over as Goal) : null
+    },
+    onDrop(from: Place, to: Goal) {
+      const [taken, put] = [storeIndexOf(from), storeIndexOf(to)]
+      setAt(null)
+      if (taken !== null) return put === null ? ask({ take: taken, to }) : ask({ move: taken, to: put })
+      if (put !== null) return ask({ put: from, to: put })
+      if (typeof from !== 'number') return play.undress(from as WearPlace, to as number)
+      if (typeof to === 'number') play.moveGear(from, to)
+      else play.wear(from)
+    },
+  })
   const grid = (title: string, name: 'store' | 'pack', pack: Pack) => (
     <section className="flex min-w-0 flex-col gap-1.5">
       {name === 'pack' && <h3 className="text-muted-foreground text-[13px] leading-4">{title}</h3>}
       <GlassButtonGroup size="lg" aria-label={title} className="grid h-auto w-full shrink-0 grid-cols-9 gap-0 overflow-hidden">
-        {pack.map((s, i) => (
-          <Slot key={i} stack={s} i={i} isNumbered={false} isOn={!!s && at?.in === name && at.i === i} pictureOf={pictureOf} onPick={() => setAt({ in: name, i })} />
-        ))}
+        {pack.map((s, i) => {
+          const place: Place = name === 'store' ? `store${i}` : i
+          return <Slot key={i} {...{ stack: s, i, place, pictureOf }} isNumbered={false} isOn={!!s && at?.in === name && at.i === i} isDragged={drag.from === place} isUnder={drag.under === place} onPick={() => setAt({ in: name, i })} />
+        })}
       </GlassButtonGroup>
     </section>
   )
   return (
     <GlassDialogContent className={PANEL}>
-      <Head title={fixture.name} />
-      <div className={cn('grid gap-3 landscape-phone:gap-2', isWardrobe && 'sm:grid-cols-[1fr_6.5rem] landscape-phone:grid-cols-[1fr_6.5rem]')}>
+      <DialogHead title={fixture.name} />
+      {drag.dragged}
+      <div className={cn('grid gap-3 landscape-phone:gap-2', isWardrobe && 'sm:grid-cols-[1fr_12rem] landscape-phone:grid-cols-[1fr_12rem]')}>
         <div className="grid min-w-0 content-start gap-3 landscape-phone:gap-2">
           {slots.length > 0 && grid(fixture.name ?? '', 'store', slots)}
           {grid('背包', 'pack', own.pack)}
         </div>
-        {isWardrobe && <WornSlots worn={own.worn} on={at?.in === 'worn' ? at.place : null} pictureOf={pictureOf} onPick={(place) => setAt({ in: 'worn', place })} />}
+        {isWardrobe && <WornSlots play={play} worn={own.worn} on={at?.in === 'worn' ? at.place : null} pictureOf={pictureOf} onPick={(place) => setAt({ in: 'worn', place })} drag={drag} />}
       </div>
       <div className="flex min-h-28 flex-col gap-3 landscape-phone:min-h-16 landscape-phone:gap-2">
         {at && stack && gear && (
@@ -97,7 +114,7 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
   }, [shows])
   return (
     <GlassDialogContent className={PANEL}>
-      <Head title={fixture.name} />
+      <DialogHead title={fixture.name} />
       <div className="grid gap-4 sm:grid-cols-[1fr_1fr] landscape-phone:grid-cols-[1fr_1fr] landscape-phone:gap-3">
         <div role="group" aria-label="菜品" className="grid max-h-[34dvh] auto-rows-min grid-cols-2 gap-2 overflow-y-auto sm:max-h-[56dvh] sm:grid-cols-1 landscape-phone:max-h-[calc(100dvh-6.5rem)] landscape-phone:grid-cols-1">
           {(order ?? []).map((r) => (

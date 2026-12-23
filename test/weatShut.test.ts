@@ -13,6 +13,7 @@ import { Grid, HEIGHT, SIZE } from '@/weat/grid'
 import { LAND_URL, readLand } from '@/weat/land'
 import { PLACES } from '@/weat/rooms/all'
 import { survivorsLand } from '@/weat/shut'
+import { solidsOf } from '@/weat/solids'
 import { floorAt, isBlockedAt } from '@/weat/walk'
 
 const made = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
@@ -21,7 +22,7 @@ const land = survivorsLand(made)
 const CANOPY_MOST = 400
 
 test('no one gets into a building on the land itself, and every door with a room behind it is come to', () => {
-  const grid = new Grid(land.chunk)
+  const grid = new Grid(land.chunk, solidsOf(land))
   const keyOf = (x: number, y: number, z: number) => (x * SIZE + z) * HEIGHT * 2 + Math.round(y * 2)
   const placeOf = (at: number): [x: number, y: number, z: number] => [Math.floor(at / HEIGHT / 2 / SIZE) + 0.5, (at % (HEIGHT * 2)) / 2, (Math.floor(at / HEIGHT / 2) % SIZE) + 0.5]
   /** Each place come to, and the last in the open on the way there (its own, in the open). */

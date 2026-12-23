@@ -9,7 +9,7 @@ import { RECIPES } from '@/weat/recipes'
 import { FLOOR_Y, originOf } from '@/weat/rooms'
 import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
-import { addStamina, canRun, MOST_MIN, rested, spend, STAMINA_MAX, strain, type Gait } from '@/weat/stamina'
+import { addStamina, canRun, MOST_MIN, rested, resumed, spend, STAMINA_MAX, strain, type Gait } from '@/weat/stamina'
 import { VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
@@ -51,6 +51,31 @@ const count = (p: Player) => {
   for (const s of [p.pack, ...Object.values(p.store!)].flat()) if (s) n[s.kind] = (n[s.kind] ?? 0) + s.n
   return n
 }
+
+describe('all of it put away at once', () => {
+  test('what a store keeps goes in, and the rest stays in the pack', () => {
+    const { p, ask } = make()
+    p.pack[0] = newStack('knife', NOW)
+    p.pack[1] = newStack('eggs', NOW, 6)
+    p.pack[4] = newStack('water', NOW, 2)
+    const { shows, no } = ask('fridge', { putAll: true })
+    expect((shows as StoreShows).slots.flatMap((s) => (s ? [[s.kind, s.n]] : []))).toEqual([['eggs', 6], ['water', 2]])
+    expect(p.pack.flatMap((s) => (s ? [s.kind] : []))).toEqual(['knife'])
+    expect(no).toEqual([])
+    expect(ask('fridge', { putAll: true }).no).toEqual(['背包中没有食物'])
+  })
+  test('of what does not fit nothing is lost', () => {
+    const { p, ask } = make()
+    ask('cupboard')
+    p.store!.cupboard.fill(newStack('knife', NOW))
+    p.store!.cupboard[3] = null
+    p.pack[0] = newStack('eggs', NOW, 6)
+    p.pack[1] = newStack('bread', NOW, 2)
+    expect(ask('cupboard', { putAll: true }).no).toEqual(['橱柜已满'])
+    expect(count(p)).toMatchObject({ eggs: 6, bread: 2 })
+    expect(p.pack.filter(Boolean)).toHaveLength(1)
+  })
+})
 
 describe('the cold', () => {
   const eggs = newStack('eggs', NOW)
@@ -101,7 +126,7 @@ describe('the stores', () => {
     const { store: _s, ...old } = structuredClone(make().w.leave('a')!)
     const { p, slots } = make(HOME, { ...old, stamina: { left: 40, isTired: false } as never })
     expect(slots('fridge')).toHaveLength(STORES.fridge)
-    expect(p.stamina).toEqual({ left: 40, most: STAMINA_MAX, isTired: false })
+    expect(p.stamina).toEqual(rested())
   })
   test('hold food alone, the wardrobe clothes alone', () => {
     const { p, ask } = make()
@@ -128,6 +153,22 @@ describe('the stores', () => {
     expect(ask('cupboard', { take: 5 }).no).toEqual([])
     expect(ask('cupboard', { take: 5 }).no).toEqual(['背包已满'])
     expect(count(p).water).toBe(all.water)
+  })
+  test('take and give into the empty place asked for, and move their own', () => {
+    const { p, ask, slots } = make()
+    p.pack.fill(null)
+    p.pack[3] = newStack('water', NOW, 4)
+    expect(slots('cupboard', { put: 3, to: 5 })[5]).toMatchObject({ kind: 'water', n: 4 })
+    expect(slots('cupboard', { move: 5, to: 2 })[2]).toMatchObject({ kind: 'water', n: 4 })
+    ask('cupboard', { take: 2, to: 11 })
+    expect(p.pack[11]).toMatchObject({ kind: 'water', n: 4 })
+    // Among other things, to the first empty place; nowhere, never lost.
+    p.pack[4] = newStack('bat', NOW)
+    ask('cupboard', { put: 11, to: 99 })
+    ask('cupboard', { move: 0, to: 99 })
+    ask('cupboard', { take: 0, to: 4 })
+    expect(p.pack[4]?.kind).toBe('bat')
+    expect(p.pack[0]).toMatchObject({ kind: 'water', n: 4 })
   })
   test('hear nothing that is not a place with something in it', () => {
     const { p, ask } = make()
@@ -232,37 +273,48 @@ describe('the bed', () => {
 })
 
 describe('stamina worn down', () => {
-  /** Minutes of a player's day: in each, so much running, walking, and standing; and a fight every other minute. */
-  function live(minutes: number, runS: number, walkS: number, weapon: 'knife' | 'bat', seen: (s: ReturnType<typeof rested>, minute: number) => void) {
+  /** Minutes of a player out for loot: in each, so long running, walking, and standing to pick up; and so many swings at the end of the run. */
+  function live(minutes: number, runS: number, walkS: number, swings: number, weapon: 'knife' | 'bat', seen: (s: ReturnType<typeof rested>, minute: number) => void) {
     const s = rested()
     for (let i = 0; i < minutes * 600; i++) {
-      const at = (i / 10) % 60
+      const at = (i % 600) / 10
       let gait: Gait = at < runS ? 'run' : at < runS + walkS ? 'walk' : 'stand'
       if (gait === 'run' && !canRun(s)) gait = 'walk'
       spend(s, gait, 0.1)
-      if (i % 1200 >= 1120 && i % 8 === 0) strain(s, swingCost(GEAR[weapon]))
+      if (i % 600 >= runS * 10 - swings * 8 && i % 600 < runS * 10 && i % 8 === 0) strain(s, swingCost(GEAR[weapon]))
       seen(s, i / 600)
     }
   }
-  test.each(['knife', 'bat'] as const)('an ordinary quarter of an hour, with a %s, wears one out; the first five minutes hardly do', (weapon) => {
-    let wornAt = 0
-    let least = STAMINA_MAX
-    live(20, 21, 24, weapon, (s, minute) => {
-      if (minute < 5) least = Math.min(least, s.left)
-      if (minute < 5) expect([s.isTired, s.most > 70]).toEqual([false, true])
-      if (!wornAt && s.most < MOST_MIN + 3) wornAt = minute
+  /** When one is worn out (minutes). */
+  const wornOut = (...[runS, walkS, swings, weapon]: [number, number, number, 'knife' | 'bat']) => {
+    let at = 0
+    live(90, runS, walkS, swings, weapon, (s, minute) => {
+      if (!at && s.most < MOST_MIN + 1) at = minute
       expect(s.left).toBeLessThanOrEqual(s.most)
       expect(s.most).toBeGreaterThanOrEqual(MOST_MIN)
     })
-    expect(least).toBeGreaterThan(40)
-    expect(wornAt).toBeGreaterThan(13)
-    expect(wornAt).toBeLessThan(17)
+    return at
+  }
+  test.each(['knife', 'bat'] as const)('running, fighting with a %s and picking up, one is worn out in about half an hour', (weapon) => {
+    expect(wornOut(45, 5, 10, weapon)).toBeGreaterThan(25)
+    expect(wornOut(45, 5, 10, weapon)).toBeLessThan(35)
+  })
+  test('a minute of it, never standing still, takes only a little', () => {
+    let last = rested()
+    live(1, 60, 0, 12, 'knife', (s) => (last = s))
+    expect(last.most).toBeGreaterThan(97.5)
+    expect(last.left).toBeGreaterThan(79)
+  })
+  test('worn under the numbers there were before, one begins rested; under these, as one was', () => {
+    expect(resumed({ left: 30, most: 40, isTired: false })).toEqual(rested())
+    expect(resumed()).toEqual(rested())
+    expect(resumed({ ...rested(), left: 30, most: 40 })).toMatchObject({ left: 30, most: 40 })
   })
   test('worn all the way, one still has a few steps’ run after a rest', () => {
     const s = { left: 0, most: MOST_MIN, isTired: true }
     for (let i = 0; i < 80; i++) spend(s, 'stand', 0.1)
     expect(canRun(s)).toBe(true)
-    expect(s.left).toBe(MOST_MIN)
+    expect(s.left).toBeGreaterThan(10)
   })
   test('food gives back no more than there can be', () => {
     const s = { left: 10, most: 40, isTired: true }

@@ -45,6 +45,21 @@ describe('clothes', () => {
     expect(p.worn).toEqual({})
     expect(p.pack[7]).toMatchObject({ kind: 'cap' })
   })
+  test('taken off into a place of the pack, they go there if it is empty, or change with their like', () => {
+    const { w, p } = make()
+    p.worn = { head: 'cap', body: 'tee', feet: 'sneakers' }
+    p.pack.fill(null)
+    p.pack[3] = newStack('beanie', NOON)
+    p.pack[4] = newStack('bat', NOON)
+    w.hear('a', { t: 'undress', place: 'body', slot: 9 })
+    expect(p.pack[9]?.kind).toBe('tee')
+    w.hear('a', { t: 'undress', place: 'head', slot: 3 })
+    expect(p.pack[3]?.kind).toBe('cap')
+    w.hear('a', { t: 'undress', place: 'feet', slot: 4 })
+    expect(p.pack[4]?.kind).toBe('bat')
+    expect(p.pack[0]?.kind).toBe('sneakers')
+    expect(p.worn).toEqual({ head: 'beanie' })
+  })
   test('what is not worn is not put on, nor from nowhere', () => {
     const { w, p } = make()
     p.pack[0] = newStack('bat', NOON)
