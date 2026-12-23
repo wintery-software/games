@@ -3,7 +3,8 @@
 // each made (land.ts) as something first looks at it: no one ever needs all of it at once.
 
 import { CAR_L, CAR_W, highOver, type ParkedCar, sizeOf } from './cars'
-import { GROWTHS, headingOf, heightOf, isCube, lookOf, sinkOf } from './kinds'
+import { GROWTHS, headingOf, heightOf, isCube, isPlaneCell, lookOf, sinkOf } from './kinds'
+import { PARKED, planeOf, PLANES, spansOver, type PlaneKind } from './planes'
 
 /** The area every player comes into first, by its name in /api/weat/<area>. */
 export const FIRST_AREA = 'city'
@@ -40,9 +41,17 @@ const isCarCell = (cell: number) => (cell & 63) === CAR || (cell & 63) === CAR_B
 const CAR_FAR = Math.hypot(CAR_L, CAR_W) / 2
 /** Of what is asked whether something is in it, a place at least so often is looked at (m): each way of a player's own. */
 const LOOK_EVERY = 0.51
+/** How far under the top of a plane one's feet may be and still be on it (m): its top is round, and its wings slope. */
+const SOFT = 0.04
+const PLANES_AT = PARKED.map(({ kind, x, z }) => ({ x: Math.floor(x), z: Math.floor(z), far: Math.hypot(PLANES[kind].l, PLANES[kind].span) / 2 }))
+/** Whether what is in a cell is in the way as it is drawn, not as its cell is: cars and planes. */
+const isShaped = (cell: number) => isCarCell(cell) || isPlaneCell(cell)
+type ParkedPlane = { kind: PlaneKind; x: number; y: number; z: number; sin: number; cos: number }
+/** From where to where something of a plane is over a place. */
+const spansAt = (p: ParkedPlane, x: number, z: number) => spansOver(p.kind, (x - p.x) * p.sin + (z - p.z) * p.cos, (x - p.x) * p.cos - (z - p.z) * p.sin)
 
 export class Grid {
-  /** The cars parked in a square, by its cells. A car is in the way as it stands and is drawn, not as the cells it is held in. */
+  /** The cars parked in a square, by its cells. A car is in the way as it stands and is drawn, not as the cells it is held in; so is a plane. */
   private cars = new WeakMap<Uint16Array, ParkedCar[]>()
   private chunks: (Uint16Array | null)[] = Array(CHUNKS * CHUNKS).fill(null)
 
@@ -111,6 +120,24 @@ export class Grid {
     return near
   }
 
+  /** The planes that reach into the box from (x0, z0) to (x1, z1), or nearly. */
+  planesNear(x0: number, z0: number, x1 = x0, z1 = z0): ParkedPlane[] {
+    const near: ParkedPlane[] = []
+    for (const { x, z, far } of PLANES_AT) {
+      if (x + 0.5 < x0 - far || x + 0.5 > x1 + far || z + 0.5 < z0 - far || z + 0.5 > z1 + far) continue
+      const cells = this.chunk(chunkOf(x, z))
+      const column = inChunk(x, 0, z)
+      for (let y = 0; cells && y < HEIGHT; y++) {
+        const cell = cells[column + y]
+        if ((cell & 63) !== GROWTHS.plane.id) continue
+        const turn = headingOf(cell)
+        near.push({ kind: planeOf(cell).kind, x: x + 0.5, y: y - sinkOf(cell, (down) => cells[column + y - down]), z: z + 0.5, sin: Math.sin(turn), cos: Math.cos(turn) })
+        break
+      }
+    }
+    return near
+  }
+
   /** How high the highest thing in the column of (x, z) at or under `from` reaches, to stand on: 0 at the lowest. */
   floorUnder(x: number, z: number, from: number) {
     const cx = Math.floor(x)
@@ -121,13 +148,14 @@ export class Grid {
     const column = inChunk(cx, 0, cz)
     let floor = 0
     for (let y = Math.min(HEIGHT - 1, Math.floor(from + 1e-6)); y >= 0 && !floor; y--) {
-      const h = isCarCell(cells[column + y]) ? 0 : heightOf(cells[column + y])
+      const h = isShaped(cells[column + y]) ? 0 : heightOf(cells[column + y])
       if (h && y + h <= from + 1e-6) floor = y + h
     }
     for (const car of this.carsNear(x, z)) {
       const h = highOver(car, x, z)
       for (const top of [car.y + h, car.y + Math.min(h, car.size.hood)]) if (h && top <= from + 1e-6) floor = Math.max(floor, top)
     }
+    for (const p of this.planesNear(x, z)) for (const [, to] of spansAt(p, x, z)) if (p.y + to <= from + 1e-6) floor = Math.max(floor, p.y + to)
     return floor
   }
 
@@ -141,15 +169,19 @@ export class Grid {
         if (!cells) return true
         const column = inChunk(x, 0, z)
         for (let y = Math.floor(y0 + e); y <= Math.min(HEIGHT - 1, Math.floor(y1 - e)); y++) {
-          const h = isCarCell(cells[column + y]) ? 0 : heightOf(cells[column + y])
+          const h = isShaped(cells[column + y]) ? 0 : heightOf(cells[column + y])
           if (h && y0 + e < y + h) return true
         }
       }
-    for (const car of this.carsNear(x0, z0, x1, z1)) {
-      if (y1 - e <= car.y || y0 + e >= car.y + car.size.h) continue
+    // (0: it is not over that place. Whoever stands lower than its wheels, beside its kerb, is not in it.)
+    const isUnder = (h: number, y: number) => h > 0 && y0 + e < y + h
+    const isAnyAt = (isIn: (x: number, z: number) => boolean) => {
       const [n, m] = [Math.ceil((x1 - x0) / LOOK_EVERY), Math.ceil((z1 - z0) / LOOK_EVERY)]
-      for (let i = 0; i <= n; i++) for (let k = 0; k <= m; k++) if (y0 + e < car.y + highOver(car, x0 + e + ((x1 - x0 - 2 * e) * i) / (n || 1), z0 + e + ((z1 - z0 - 2 * e) * k) / (m || 1))) return true
+      for (let i = 0; i <= n; i++) for (let k = 0; k <= m; k++) if (isIn(x0 + e + ((x1 - x0 - 2 * e) * i) / (n || 1), z0 + e + ((z1 - z0 - 2 * e) * k) / (m || 1))) return true
+      return false
     }
+    for (const car of this.carsNear(x0, z0, x1, z1)) if (y1 - e > car.y && y0 + e < car.y + car.size.h && isAnyAt((x, z) => isUnder(highOver(car, x, z), car.y))) return true
+    for (const p of this.planesNear(x0, z0, x1, z1)) if (isAnyAt((x, z) => spansAt(p, x, z).some(([from, to]) => y1 - e > p.y + from && y0 + SOFT < p.y + to))) return true
     return false
   }
 

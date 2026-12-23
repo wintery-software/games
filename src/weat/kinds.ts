@@ -98,6 +98,8 @@ export const isPlant = (k: unknown) => isGrowth(k) && !isCar(k) && !isPlane(k)
 export const isCar = (k: unknown) => k === 'car' || k === 'carBody'
 /** A plane, any cell of it. */
 export const isPlane = (k: unknown) => k === 'plane' || k === 'planeBody'
+/** The same of a cell. */
+export const isPlaneCell = (cell: number) => (cell & 63) === GROWTHS.plane.id || (cell & 63) === GROWTHS.planeBody.id
 export const isShape = (k: unknown): k is Shape => isKeyOf(SHAPES, k)
 
 export const AIR = 0

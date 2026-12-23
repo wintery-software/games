@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { type Place, useMapSheet } from '@/components/useWeatMap'
 import { PACE_MAX, RULES } from '@/weat/day'
+import { EFFECT_KINDS, effectOf, type EffectKind } from '@/weat/effectKinds'
 import { altitudeOf } from '@/weat/geo'
 import { namesAt } from '@/weat/places'
 import type { Play } from '@/weat/play'
@@ -104,6 +105,17 @@ export default function WeatDev({ play }: { play: Play }) {
       </section>
       <Separator />
       <section className="flex flex-col gap-3">
+        <h2 className="font-medium">增益与减益</h2>
+        <ToggleGroup multiple aria-label="增益与减益" variant="outline" size="sm" className="flex-wrap" value={state.effects} onValueChange={(on) => act(() => play.setEffects(on as EffectKind[], EFFECT_TRY_S))}>
+          {EFFECT_KINDS.map((k) => (
+            <ToggleGroupItem key={k} value={k}>
+              {effectOf(k).name}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </section>
+      <Separator />
+      <section className="flex flex-col gap-3">
         <h2 className="font-medium">前方爆炸</h2>
         <div className="flex flex-wrap gap-2">
           {BLASTS.map(([name, r]) => (
@@ -132,6 +144,8 @@ export default function WeatDev({ play }: { play: Play }) {
   )
 }
 
+/** An effect given from here lasts so long (s). */
+const EFFECT_TRY_S = 60
 /** The explosions to set off, by how far each reaches (m). */
 const BLASTS = [['小', 1.6], ['中', 2.7], ['大', 4.5]] as const
 

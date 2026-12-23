@@ -15,6 +15,11 @@ export const AXLE = 1.4
 /** The bodies there are (model.ts `car`), and what is tied to a roof (0: nothing). */
 export const BODIES = 16
 export const LOADS = 4
+/** Where a car was made, each with a horn of its own (sound.ts): by its body, so that one that looks the same sounds the same. As many of each as on the streets here. */
+export const MAKES = ['japanese', 'american', 'german', 'korean'] as const
+export type Make = (typeof MAKES)[number]
+const MAKE_OF: Make[] = ['japanese', 'american', 'japanese', 'german', 'korean', 'japanese', 'american', 'german', 'japanese', 'korean', 'japanese', 'german', 'american', 'japanese', 'american', 'japanese']
+export const makeOf = (look: number) => MAKE_OF[look % BODIES]
 
 /** `y`: the ground under its middle; `tilt`: how far its nose is down (rad); `v`: how fast it goes (m/s). */
 export type CarInfo = { id: number; look: number; x: number; y: number; z: number; facing: number; tilt: number; v: number }

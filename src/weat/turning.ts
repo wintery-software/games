@@ -42,6 +42,13 @@ export class Turning {
   letGo() {
     this.isHeld = false
   }
+  /** At an angle at once, at rest. */
+  put(rad: number) {
+    this.at = this.to = rad
+    this.v = 0
+    this.from = this.glide = null
+    this.isHeld = false
+  }
   /** Turns by itself to an angle, the short way round. */
   face(rad: number) {
     const far = Math.atan2(Math.sin(rad - this.at), Math.cos(rad - this.at))
