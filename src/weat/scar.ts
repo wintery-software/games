@@ -7,8 +7,8 @@
 
 import { slopeAt, type FineSquare } from './fine'
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, WATER_Y } from './grid'
-import { cellOf, heightOf, isCar, isMaterial, isTree, kindOf, toneOf } from './kinds'
-import { noise } from './land'
+import { cellOf, heightOf, isCar, isMaterial, isPlant, isTree, kindOf, toneOf } from './kinds'
+import { noise, type Land } from './land'
 
 /** Points to a metre, and along a square's side, its far edge's (the next square's first) with them. */
 const POINTS = 2
@@ -102,6 +102,25 @@ export function lowered(made: Uint16Array, deep: number) {
   cells.fill(0, whole)
   if (to > whole) cells[whole] = DIRT_SLAB
   else cells[whole - 1] = DIRT
+  return cells
+}
+
+/** A square's cells as the land has them, the pits it was made with dug (ruin.ts). */
+export function withPits(land: Pick<Land, 'chunk' | 'fineOf' | 'pitsOf'>, c: number) {
+  const cells = land.chunk(c)
+  const scar = land.pitsOf?.(c)
+  if (!scar) return cells
+  const fine = land.fineOf(c)
+  for (let x = 0; x < CHUNK; x++)
+    for (let z = 0; z < CHUNK; z++) {
+      const column = inChunk(x, 0, z)
+      const n = groundIn(cells, fine, x, z)
+      const deep = n ? deepAt(scar, x + 0.5, z + 0.5) : 0
+      if (deep <= 0) continue
+      const now = lowered(cells.slice(column, column + n), deep)
+      cells.set(now, column)
+      if (now[n - 1] === 0 && isPlant(kindOf(cells[column + n]))) cells[column + n] = 0
+    }
   return cells
 }
 

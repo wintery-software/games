@@ -8,9 +8,10 @@ import type { Horde } from './horde'
 import type { Land } from './land'
 import type { FromWorld, Inside } from './net'
 import { ROOM_ACTS } from './roomActs'
-import { cellsFarIn, entryOf, FLOOR_Y, isInReach, isLeaving, originOf, roomChunk, slotAt, type Place, type RoomAt, type RoomPlan } from './rooms'
+import { cellsFarIn, entryOf, FLOOR_Y, isInReach, isLeaving, originOf, roomChunk, slotAt, type Fixture, type Place, type RoomAt, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import type { Rest } from './spots'
+import { trunkNear, trunksPlace } from './trunks'
 import { pick, type ZombieKind } from './zombies'
 
 export type InRoom = RoomAt & { /** Where they stand once out of it again. */ out: { x: number; y: number; z: number; facing: number } }
@@ -157,16 +158,26 @@ export class Indoors {
     this.asleep.delete(id)
   }
 
+  /** The thing they are at, by its id, and what it is kept with: one of the room's, or out on the land a wreck's trunk. */
+  private thingAt(p: Here, id: unknown): { fixture: Fixture; place: Pick<Place, 'id'> } | null {
+    if (p.isDown) return null
+    if (!p.inside) {
+      const trunk = typeof id === 'string' && trunkNear(this.host.grid(), p, id, SLACK)?.trunk
+      return trunk ? { fixture: trunk, place: { id: trunksPlace(trunk) } } : null
+    }
+    const plan = planOf(p.inside.place)
+    const fixture = plan.fixtures.find((f) => f.id === id)
+    return fixture && isInReach(plan, p.inside.slot, p, fixture, SLACK) ? { fixture, place: placeOfId(p.inside.place)! } : null
+  }
   /** Something done with the thing they are at. */
   act(p: Here, id: unknown, ask: unknown) {
-    const plan = this.planFor(p)
-    const fixture = plan?.fixtures.find((f) => f.id === id)
-    if (!plan || !fixture?.does || !isInReach(plan, p.inside!.slot, p, fixture, SLACK)) return
-    const place = placeOfId(p.inside!.place)!
+    const at = this.thingAt(p, id)
+    if (!at) return
+    const { fixture, place } = at
     const { host } = this
     const state = this.states.get(place.id) ?? {}
     this.states.set(place.id, state)
-    ROOM_ACTS[fixture.does]?.(p, ask && typeof ask === 'object' ? (ask as Record<string, unknown>) : {}, {
+    if (fixture.does) ROOM_ACTS[fixture.does]?.(p, ask && typeof ask === 'object' ? (ask as Record<string, unknown>) : {}, {
       time: host.time(),
       now: host.now(),
       rnd: host.rnd,
