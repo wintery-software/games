@@ -264,7 +264,7 @@ export class Play {
   isAutoJump = true
   /** What is in hand: what a tap on the world uses. */
   hand: Item = { what: 'pickaxe' }
-  private land: Land | null = null
+  land: Land | null = null
   private landing: Promise<Land>
   private grid = new Grid(() => null)
   /** The area from above, as it is known, on a canvas a pixel to a cell. */
