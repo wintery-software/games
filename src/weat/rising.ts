@@ -26,8 +26,10 @@ const CLIMB = 1.01
 /** The ground is level to so much round where they stand (m). */
 const LEVEL = 0.51
 
+type Roads = readonly (readonly [number, number])[]
+
 /** The height of the ground at a cell's middle, if one can stand there under the open sky, on the ground itself (not on a roof, a car, a plane or a wall) and dry; else null. */
-function groundAt(grid: Grid, x: number, z: number): number | null {
+export function groundAt(grid: Grid, x: number, z: number): number | null {
   const y = grid.floorUnder(x, z, HEIGHT)
   if (y < WATER_Y || isBlockedAt(grid, [], x, y, z)) return null
   for (let dx = -1; dx <= 1; dx++)
@@ -41,13 +43,20 @@ function groundAt(grid: Grid, x: number, z: number): number | null {
 }
 
 /** Whether one gets from there to the nearest of the `roads` on foot. */
-function isWayOut(grid: Grid, roads: readonly (readonly [number, number])[], from: Point) {
+function isWayOut(grid: Grid, roads: Roads, from: Point) {
+  const steps = wayOut(grid, roads, from, new Set(), WAY_CELLS)
+  for (;;) {
+    const { done, value } = steps.next()
+    if (done) return value
+  }
+}
+/** The same, a cell at a time. `seen`: the cells already found to have no way there; those looked at are added. */
+function* wayOut(grid: Grid, roads: Roads, from: Point, seen: Set<string>, cells: number): Generator<void, boolean> {
   let to = roads[0]
   const farOf = (x: number, z: number, [rx, rz] = to) => Math.hypot(rx + 0.5 - x, rz + 0.5 - z)
   for (const road of roads) if (farOf(from.x, from.z, road) < farOf(from.x, from.z)) to = road
   // (The cells nearest to it first, by whole metres.)
   const open: Point[][] = []
-  const seen = new Set<string>()
   const come = (p: Point) => {
     const key = `${p.x},${p.y},${p.z}`
     if (seen.has(key)) return
@@ -55,10 +64,11 @@ function isWayOut(grid: Grid, roads: readonly (readonly [number, number])[], fro
     ;(open[Math.floor(farOf(p.x, p.z))] ??= []).push(p)
   }
   come(from)
-  for (let n = 0; n < WAY_CELLS; n++) {
+  for (let n = 0; n < cells; n++) {
     const p = open.find((ring) => ring?.length)?.pop()
     if (!p) return false
     if (farOf(p.x, p.z) < 1) return true
+    yield
     for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const [x, z] = [p.x + dx, p.z + dz]
       if (!isInside(Math.floor(x), 0, Math.floor(z))) continue
@@ -77,11 +87,11 @@ function isStreet(grid: Grid, { x, y, z }: Point) {
 
 type Flat = { x: number; z: number }
 /** Where someone who fell at `at` is up again; null: nowhere about can one stand. */
-export function riseNear(grid: Grid, roads: readonly (readonly [number, number])[], zombies: readonly Flat[], at: Flat, rnd: () => number): Point | null {
+export function riseNear(grid: Grid, roads: Roads, zombies: readonly Flat[], at: Flat, rnd: () => number): Point | null {
   // (On a street only where there is nothing else.)
   return drawn(grid, roads, zombies, at, rnd, (p) => !isStreet(grid, p)) ?? drawn(grid, roads, zombies, at, rnd, () => true)
 }
-function drawn(grid: Grid, roads: readonly (readonly [number, number])[], zombies: readonly Flat[], at: Flat, rnd: () => number, isFit: (p: Point) => boolean): Point | null {
+function drawn(grid: Grid, roads: Roads, zombies: readonly Flat[], at: Flat, rnd: () => number, isFit: (p: Point) => boolean): Point | null {
   let best: { p: Point; quiet: number } | null = null
   for (let tries = 0, good = 0; tries < TRIES && good < GOOD_MAX; tries++) {
     // (Anywhere in the circle as likely as anywhere else.)
@@ -96,4 +106,34 @@ function drawn(grid: Grid, roads: readonly (readonly [number, number])[], zombie
     if (!best || quiet > best.quiet) best = { p: { x, y, z }, quiet }
   }
   return best?.p ?? null
+}
+
+/** How far about a place marked on the map somewhere to stand is looked for (m); so near it (m), the mark can stay as it is; and over so many cells the way there is. */
+const NEAR_MAX = 90
+const AS_IS_R = 3
+const MARK_CELLS = 3000
+/** A place marked on the map, moved to where one can come: out of a building to its nearest door, if it has a way in, else to the nearest open ground. In small steps: it may take a second in all. */
+export function* reachableNear(grid: Grid, roads: Roads, doorsOf: (at: Flat) => Point[], at: Flat): Generator<void, Flat> {
+  const seen = new Set<string>()
+  function* stands(x: number, z: number) {
+    yield
+    const y = isInside(Math.floor(x), 0, Math.floor(z)) ? groundAt(grid, x, z) : null
+    return y !== null && (yield* wayOut(grid, roads, { x, y, z }, seen, MARK_CELLS))
+  }
+  const [x0, z0] = [Math.floor(at.x) + 0.5, Math.floor(at.z) + 0.5]
+  for (let r = 0; r <= NEAR_MAX; r++) {
+    let best: Flat | null = null
+    for (let dx = -r; dx <= r; dx++)
+      for (let dz = -r; dz <= r; dz += Math.abs(dx) === r ? 1 : 2 * r) {
+        const p = { x: x0 + dx, z: z0 + dz }
+        if ((!best || Math.hypot(dx, dz) < Math.hypot(best.x - x0, best.z - z0)) && (yield* stands(p.x, p.z))) best = p
+        if (!r) break
+      }
+    if (best) return Math.hypot(best.x - at.x, best.z - at.z) < AS_IS_R ? at : best
+    if (r === 1) {
+      // (Not one on a terrace or a deck, with no way up to it.)
+      for (const door of doorsOf(at)) if (yield* wayOut(grid, roads, door, new Set(), MARK_CELLS)) return door
+    }
+  }
+  return at
 }

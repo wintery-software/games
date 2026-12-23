@@ -112,7 +112,7 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; spans: Spans; worn: Worn; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
+export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; spans: Spans; worn: Worn; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
 
 /** The room a player is in, and where on the land its door is; null: they are on the land. */
 export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
@@ -178,6 +178,8 @@ export type ToWorld =
   | { t: 'me'; x: number; y: number; z: number; facing: number; isMoving: boolean; isRunning?: boolean }
   /** To see squares, those that have changed. */
   | { t: 'look'; chunks: number[] }
+  /** A place marked on their map, instead of the one before; null: none. */
+  | { t: 'mark'; at: { x: number; z: number } | null }
   | { t: 'dig'; x: number; y: number; z: number; body?: string }
   | { t: 'put'; x: number; y: number; z: number; cell: number }
   /** A bomb thrown at a point. */
@@ -186,6 +188,8 @@ export type ToWorld =
   /** To come in at one of the roads' places (land.ts `roads`), and again there after each fall. */
   | { t: 'arrive'; road: number }
   | { t: 'rise' }
+  /** The page has loaded what is round the player: they are in the world from now on. */
+  | { t: 'here' }
   /** What is in hand swung that way; another place of the pack in hand; one of what is in a place eaten or put to use, which takes its time, and that broken off; moved to another; or laid down. */
   | { t: 'swing'; facing: number }
   /** The gun in hand fired that way; or filled from the pack. */

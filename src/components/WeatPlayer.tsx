@@ -60,13 +60,13 @@ function Player({ own, play, stamina, pictureOf, onPack }: PlayerProps) {
           背包
         </GlassButton>
       </DialogHead>
-      <div className="grid gap-x-8 gap-y-4 sm:grid-cols-[12rem_1fr] landscape-phone:grid-cols-[12rem_1fr]">
+      <div className="grid gap-x-8 gap-y-4 max-sm:gap-y-3 sm:grid-cols-[12rem_1fr] landscape-phone:grid-cols-[12rem_1fr]">
         <div className="flex flex-col items-center gap-3">
           <WornSlots play={play} worn={own.worn} on={null} pictureOf={pictureOf} />
           <EffectIcons effects={own.effects} spans={own.spans} className="w-48 justify-center" />
           <Level own={own} play={play} />
         </div>
-        <div className="flex min-w-0 flex-col gap-3 landscape-phone:gap-2">
+        <div className="flex min-w-0 flex-col gap-3 max-sm:gap-2 landscape-phone:gap-2">
           <div className="grid grid-cols-4 gap-2">
             {ATTRIBUTE_KINDS.map((kind) => (
               <Attribute key={kind} {...{ kind, own, play }} />

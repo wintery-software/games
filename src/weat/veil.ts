@@ -21,6 +21,8 @@ const LEAST_H = 1.6
 /** How far toward the camera something may stand and still hide them. */
 const SIGHT = 110
 const LINGER_S = 0.25
+/** What is so near a wall is on it (units). */
+const ON_WALL = 0.7
 const LOOK_EVERY_S = 0.08
 /** How high a storey is at most: over it all is seen through, for a player with a roof over them. */
 const STOREY_H = 3.5
@@ -117,6 +119,14 @@ export function wayAt(grid: Pick<Grid, 'get'>, me: { x: number; z: number }, foo
   return { columns: [...columns], open, low: Math.min(...met.values()) }
 }
 
+function capsOf(at: number[], normal: number[], cap: number[]) {
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
+  g.setAttribute('normal', new T.Float32BufferAttribute(normal, 3))
+  g.setAttribute('cap', new T.Float32BufferAttribute(cap, 1))
+  return g
+}
+
 export class Veil {
   /** Which building stands in each column: 0, none; or its place in `built`. */
   private at = new Uint8Array(SPAN * SPAN)
@@ -156,7 +166,7 @@ export class Veil {
   constructor(private toCamera: T.Vector3) {
     this.uniforms.veilAt.value.wrapS = this.uniforms.veilAt.value.wrapT = T.RepeatWrapping
     this.uniforms.veilOpen.value.wrapS = this.uniforms.veilOpen.value.wrapT = T.RepeatWrapping
-    this.caps = new T.Mesh(new T.BufferGeometry(), new T.MeshLambertMaterial({ color: CAP_COLOR }))
+    this.caps = new T.Mesh(capsOf([0, 0, 0], [0, 1, 0], [CAP.all]), new T.MeshLambertMaterial({ color: CAP_COLOR }))
     this.caps.frustumCulled = false
     this.caps.receiveShadow = true
     this.caps.material.onBeforeCompile = (s) => {
@@ -175,6 +185,15 @@ export class Veil {
   /** Whether anything is seen through now. */
   get isOn() {
     return this.buildings.some((b) => b && b.k > 0) || this.trees.some((t) => t && t.k > 0)
+  }
+  /** How much is left (0 to 1) of what is on a building's wall or roof at a place: it goes with the building as that is seen through. */
+  leftAt(x: number, y: number, z: number) {
+    let k = 0
+    for (const [dx, dz] of [[0, 0], [ON_WALL, 0], [-ON_WALL, 0], [0, ON_WALL], [0, -ON_WALL]]) {
+      const b = this.buildings[this.at[slotOf(Math.floor(x + dx), Math.floor(z + dz))]]
+      if (b && y > b.foot + LEAST_H) k = Math.max(k, b.k)
+    }
+    return 1 - k
   }
   /** The land has changed: what stands on it is found again. */
   touch() {
@@ -270,13 +289,10 @@ export class Veil {
         }
       }
     })
-    // (With nothing to see it is still drawn, a point: its shader is ready when there is.)
+    // (With nothing to see it is still drawn, a point.)
     if (!at.length) face(Array<number>(12).fill(0), 0, 1, 0, CAP.all)
     this.caps.geometry.dispose()
-    const g = (this.caps.geometry = new T.BufferGeometry())
-    g.setAttribute('position', new T.Float32BufferAttribute(at, 3))
-    g.setAttribute('normal', new T.Float32BufferAttribute(normal, 3))
-    g.setAttribute('cap', new T.Float32BufferAttribute(cap, 1))
+    this.caps.geometry = capsOf(at, normal, cap)
   }
 
   /** Whether they are in a way under the ground that was made with the land, and not in a hole someone dug. */

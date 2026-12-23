@@ -32,12 +32,12 @@ export function FreePoints({ own, className = '-top-1 -right-1' }: { own: Pick<O
   return n > 0 && <span className={cn('absolute min-w-4 bg-sky-300 px-1 py-0.5 text-center text-sky-950', MARK, SMALL, className)}>{n}</span>
 }
 
-/** `value`: what it comes to, beside its name; `tone`: the colour of its name. */
-export function Details({ name, value, facts = [], tone }: { name: string; tone?: string; value?: ReactNode; facts?: readonly FactRow[] }) {
+/** `value`: what it comes to, beside its name. */
+export function Details({ name, value, facts = [] }: { name: ReactNode; value?: ReactNode; facts?: readonly FactRow[] }) {
   return (
     <div className="flex flex-col gap-1 py-1 text-left">
       <span className="flex justify-between gap-3 text-[15px] leading-5 font-semibold">
-        <span className={tone}>{name}</span>
+        <span>{name}</span>
         {value !== undefined && <span className="font-medium whitespace-nowrap tabular-nums">{value}</span>}
       </span>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px] leading-[18px] empty:hidden">
