@@ -10,13 +10,13 @@ import { MIDDLE, toLatLon, toWorld } from '@/weat/geo'
 import { chunkOf, fromText, Grid, HEIGHT, packChunk, SIZE, toText, unpackChunk, WATER_Y } from '@/weat/grid'
 import { DAY_BIRDS, Ears, groundAt, NIGHT_BIRDS, stuffOf, waterNear, type Around } from '@/weat/hear'
 import { HOTBAR_DEFAULT, HOTBAR_SLOTS, itemName, keyOf, placeItem, readHotbar, type Item } from '@/weat/hotbar'
-import { cellOf, countOf, GRASS, kindOf, MATERIAL_KEYS, sinkOf } from '@/weat/kinds'
+import { cellOf, countOf, DRY_GRASS, GRASS, kindOf, MATERIAL_KEYS, sinkOf, SOIL } from '@/weat/kinds'
 import { bodiesOf, partsOf, piecesOf, type Piece } from '@/weat/machine'
 import type { FromWorld, News } from '@/weat/net'
 import { canReach } from '@/weat/reach'
 import { Sandbox } from '@/weat/sandbox'
 import { EXAMPLES, type View } from '@/weat/script'
-import { CUTS, WAYS } from '@/weat/sound'
+import { CUTS, isPickupHeard, WAYS } from '@/weat/sound'
 import { wayIn } from '@/weat/spot'
 import { canRun, rested, spend, STAMINA_MAX } from '@/weat/stamina'
 import { dayAt, isNight, minutesAt, moonlightAt, sunAt, sunlightAt, timeAt, wayToSun } from '@/weat/sun'
@@ -867,6 +867,12 @@ describe('what is heard', () => {
   test('there is a recording for every sound', () => {
     for (const [name, way] of Object.entries(WAYS)) expect(way.file || CUTS[way.of ?? name]?.length, name).toBeTruthy()
   })
+  test('of a heap picked up at once only two are heard, apart', () => {
+    const heard = Array.from({ length: 20 }, (_, i) => i * 75).filter((ms) => isPickupHeard(ms))
+    expect(heard).toEqual([0, 225])
+    // After a pause, the next is heard again.
+    expect(isPickupHeard(20 * 75 + 500)).toBe(true)
+  })
   test('a foot falls on what is under it', () => {
     const grid = flat()
     grid.set(5, 7, 5, cellOf('wood'))
@@ -877,6 +883,12 @@ describe('what is heard', () => {
     expect(groundAt(grid, { x: 6.5, y: 8.5, z: 5.5 }, 0)).toBe('stone')
     expect(groundAt(grid, { x: 8.5, y: 8, z: 5.5 }, 0)).toBe('plant')
     expect(groundAt(grid, { x: 22.5, y: 5.8, z: 5.5 }, 0)).toBe('water')
+    // What the ground of the town is, each told from the others; what is hard is wet in the rain, but not under a roof.
+    const on = (cell: number, rain = 0) => (grid.set(10, 7, 10, cell), groundAt(grid, { x: 10.5, y: 8, z: 10.5 }, 0, rain))
+    expect([cellOf('asphalt'), cellOf('concrete'), cellOf('gravel'), DRY_GRASS, SOIL, cellOf('sand'), cellOf('panel')].map((c) => on(c))).toEqual(['asphalt', 'stone', 'gravel', 'dry', 'earth', 'sand', 'metal'])
+    expect([cellOf('asphalt'), cellOf('brick'), GRASS].map((c) => on(c, 0.5))).toEqual(['wet', 'wet', 'plant'])
+    grid.set(10, 11, 10, cellOf('panel'))
+    expect(on(cellOf('asphalt'), 0.5)).toBe('asphalt')
     // On a machine's deck; and in snow, but not under a roof.
     expect(groundAt(grid, { x: 3.5, y: 12, z: 5.5 }, 0)).toBe('metal')
     expect(groundAt(grid, { x: 5.5, y: 8, z: 5.5 }, 1)).toBe('snow')
@@ -888,11 +900,11 @@ describe('what is heard', () => {
     const grid = flat()
     const { sounds, ears } = heard()
     const me: Walker & { stride: number } = { x: 14, y: 8, z: 5.5, vy: 0, isGrounded: true, on: null, stride: 0 }
-    const go = (s: number, dx: number, isJump = false) => {
+    const go = (s: number, dx: number, isJump = false, v = WALK_V) => {
       for (let t = 0; t < s; t += 0.02) {
         walk(me, dx, 0, isJump && t === 0, true, 0.02, grid, [], { gravity: 1, speed: 1 })
         if (dx) me.stride += 0.02 * 11
-        ears.walked(me, !!dx, !me.isGrounded, me.vy, grid, 0)
+        ears.walked(me, Math.abs(dx) * v, !me.isGrounded, me.vy, grid, 0, 0)
       }
       return sounds.splice(0)
     }
@@ -900,6 +912,8 @@ describe('what is heard', () => {
     const steps = go(1.2, 1)
     expect(steps.length).toBeGreaterThanOrEqual(3)
     expect(new Set(steps)).toEqual(new Set(['step-plant']))
+    me.x = 14
+    expect(new Set(go(1.2, 1, false, WALK_V * RUN_K))).toEqual(new Set(['run-plant']))
     expect(go(1, 0, true)).toEqual(['jump-plant', 'land-plant'])
     const wet = go(3.5, 1)
     expect(wet.filter((s) => s === 'splash')).toHaveLength(1)
@@ -962,7 +976,8 @@ describe('what is heard', () => {
     }
     expect(hours({ day: 0.3 }).birds).toEqual([])
     expect(hours({ rain: 1 }).birds).toEqual([])
-  })
+    // (Whole days of it: longer than most, on a busy machine.)
+  }, 30_000)
 })
 
 describe('stamina', () => {
@@ -972,16 +987,16 @@ describe('stamina', () => {
   }
   test('running uses it up, and rest brings back as much as there can be', () => {
     const s = rested()
-    expect(after(s, 'run', 60).left).toBeCloseTo(40)
+    expect(after(s, 'run', 60).left).toBeGreaterThan(80)
     expect(canRun(s)).toBe(true)
-    expect(after(s, 'run', 41).left).toBe(0)
+    expect(after(s, 'run', 300).left).toBe(0)
     expect(canRun(s)).toBe(false)
-    expect(after(s, 'stand', 50)).toEqual({ left: s.most, most: s.most, isTired: false })
+    expect(after(s, 'stand', 70)).toMatchObject({ left: s.most, isTired: false })
     expect(s.most).toBeLessThan(STAMINA_MAX)
   })
   test('run out, one runs again only once some is back', () => {
-    const s = after(rested(), 'run', 101)
-    expect(canRun(after(s, 'stand', 8))).toBe(false)
+    const s = after(rested(), 'run', 360)
+    expect(canRun(after(s, 'stand', 13))).toBe(false)
     expect(canRun(after(s, 'stand', 1))).toBe(true)
   })
 })

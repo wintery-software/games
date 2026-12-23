@@ -11,6 +11,7 @@ from shapely.ops import unary_union
 
 from weat_fine import polygons
 from weat_block import park, run, strip
+from weat_costco import COSTCO
 
 STYLE = lambda wall: run(1, '-', wall) | dict(bay='-')
 
@@ -97,9 +98,9 @@ def screen(x0, z0, x1, z1, y, h=2.2, tone='screen'):
 def umbrellas(spots, tone='canvas'):
     """Where one sits in the shade: a table under a square of canvas."""
     def lay(fine, cells, model, high, tools):
-        y = model['base']
         for i, (x, z) in enumerate(spots):
-            at = (math.floor(x), y - 1, math.floor(z))
+            at = (math.floor(x), model['base'] - 1, math.floor(z))
+            y = at[1] + (0.5 if (cells[at[0], at[2], at[1]] >> 6) & 7 == 1 else 1)
             turn = (i * 37 % 90) * math.pi / 180
             fine.box(x, z, y, 0.07, 0.07, 2.5, 'metal', 0, at)
             fine.box(x, z, y + 0.7, 0.95, 0.95, 0.06, 'timber', turn, at)
@@ -346,8 +347,10 @@ NEAR = dict(
     # What a roof that slopes is laid with.
     tiles={},
     models={941651813: highline, 1075452741: pavilion, 941651814: commons, 1075452749: plant, 997047340: structure4,
-        95542838: depot, 368341771: tower, 614129592: control, 353731031: shelter, 353731032: shelter, 353731034: shelter, 407637623: shelter, 407637624: shelter, 407637625: shelter},
+        95542838: depot, 368341771: tower, 614129592: control, 353731031: shelter, 353731032: shelter, 353731034: shelter, 407637623: shelter, 407637624: shelter, 407637625: shelter, **COSTCO['models']},
     # What lies on the ground, over what the map has.
-    ground=[*highline_ground()],
+    ground=[*highline_ground(), *COSTCO['ground']()],
+    # What is painted on that, and where nothing else is.
+    paint=COSTCO['paint'](), bare=COSTCO['bare'](),
     gone=(),
 )

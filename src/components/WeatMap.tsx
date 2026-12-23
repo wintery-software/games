@@ -4,6 +4,8 @@ import { HugeiconsIcon } from '@hugeicons/react'
 
 import { GlassButton, GlassCard, GlassDialogClose, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
 import { useMap, useMapSheet } from '@/components/useWeatMap'
+import { cn } from '@/lib/utils'
+import { toLatLon } from '@/weat/geo'
 import { mapTurnOf, NORTH_UP, northOnMap } from '@/weat/map'
 import type { Play } from '@/weat/play'
 
@@ -14,20 +16,26 @@ import type { Play } from '@/weat/play'
 /** How much is seen on the small map: CSS pixels to a metre; and on the whole one as it opens, at least. */
 const SMALL_SCALE = 1.1
 const OPEN_SCALE = 0.5
+/** The player's latitude and longitude to so many digits: a cell, a metre, is told from the next. */
+const PLACE_DIGITS = 5
 
-/** What is round the player; pressed, the whole map opens. At its corner the compass: pressed, the camera turns back to north (`onNorth`; none, no compass). */
-export function Minimap({ play, className, onOpen, onNorth }: { play: Play; className?: string; onOpen: () => void; onNorth?: () => void }) {
+/** What is round the player; pressed, the whole map opens. At its corner the compass: pressed, the camera turns back to north (`onNorth`; none, no compass). Under it, where the player is. */
+export function Minimap({ play, className, isHidden = false, onOpen, onNorth }: { play: Play; className?: string; /** Out of sight for a while. */ isHidden?: boolean; onOpen: () => void; onNorth?: () => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const needle = useRef<HTMLSpanElement>(null)
+  const [lat, lon] = [useRef<HTMLSpanElement>(null), useRef<HTMLSpanElement>(null)]
   const next = () => {
     const { x, z, turn: cameraTurn } = play.where()!
     const turn = mapTurnOf(cameraTurn)
     if (needle.current) needle.current.style.rotate = `${northOnMap(turn).toFixed(3)}rad`
+    const at = toLatLon(x, z)
+    write(lat.current, at.lat.toFixed(PLACE_DIGITS))
+    write(lon.current, at.lon.toFixed(PLACE_DIGITS))
     return { x, z, scale: SMALL_SCALE, turn }
   }
   useMap(play, canvas, next, false, 7)
   return (
-    <div className={className}>
+    <div inert={isHidden} className={cn('transition-opacity duration-500 ease-out inert:opacity-0', className)}>
       <GlassCard className="size-full gap-0 overflow-hidden rounded-2xl border-2 border-slate-950/70 bg-slate-950 p-0 ring-0">
         <button type="button" aria-label="地图" aria-keyshortcuts="M" className="block size-full cursor-pointer" onClick={onOpen}>
           <canvas ref={canvas} className="block size-full" />
@@ -42,8 +50,17 @@ export function Minimap({ play, className, onOpen, onNorth }: { play: Play; clas
           </span>
         </GlassButton>
       )}
+      {/* (On one line under the large map, on two under a phone's; clear of the compass.) */}
+      <p className="pointer-events-none absolute top-full right-0 mt-1.5 flex max-w-[calc(100%-28px)] flex-wrap justify-end gap-x-1.5 rounded-lg bg-slate-950/70 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-white">
+        <span ref={lat} />
+        <span ref={lon} />
+      </p>
     </div>
   )
+}
+
+function write(el: HTMLElement | null, text: string) {
+  if (el && el.textContent !== text) el.textContent = text
 }
 
 /** The whole map, in a dialog. */

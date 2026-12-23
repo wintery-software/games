@@ -56,12 +56,28 @@ export function floorAt(grid: Grid, boxes: Boxes, x: number, z: number, from: nu
   let y = 0
   let on: string | null = null
   for (const cx of [x - r, x + r]) for (const cz of [z - r, z + r]) y = Math.max(y, grid.floorUnder(cx, cz, from))
+  // (By all of them: what is in their way by its edge is under them by it.)
+  const wide = Math.max(r, PLAYER_R)
+  y = Math.max(y, grid.solidUnder(x - wide, z - wide, x + wide, z + wide, from))
   for (const b of boxes)
     if (b.x < x + r && b.x + 1 > x - r && b.z < z + r && b.z + 1 > z - r && b.y + b.h <= from + 0.05 && b.y + b.h > y) {
       y = b.y + b.h
       on = b.id
     }
   return { y, on }
+}
+
+/** How far off room is looked for, for someone in what is solid (m). */
+const FREE_R = 1.5
+/** For someone in what is solid, whom no step gets out: the nearest place with room for them, up a step at the most; null: none so near. */
+export function freeNear(grid: Grid, boxes: Boxes, { x, y, z }: { x: number; y: number; z: number }) {
+  for (let r = 0.05; r <= FREE_R; r += 0.05)
+    for (let k = 0; k < 16; k++) {
+      const [nx, nz] = [x + Math.sin((k * Math.PI) / 8) * r, z + Math.cos((k * Math.PI) / 8) * r]
+      const ny = Math.max(y, floorAt(grid, boxes, nx, nz, y + STRIDE_UP, PLAYER_R).y)
+      if (!isBlockedAt(grid, boxes, nx, ny, nz)) return { x: nx, y: ny, z: nz }
+    }
+  return null
 }
 
 /** Moves a player on: (dx, dz) is the way they press (a length of 1 at most); `isAuto`: a step up is climbed with no jump asked for. */

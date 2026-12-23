@@ -6,6 +6,11 @@
 //   node scripts/weat-sounds.mjs <folder>
 //
 // The folder holds the recordings, each pack unpacked in a folder of its own:
+//   impact/    Kenney's "Impact Sounds", https://kenney.nl/assets/impact-sounds (its files named as in the Godot copy of it)
+//   steps2/    "Different steps on wood, stone, leaves, gravel and mud", https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
+//   rpg/       "80 CC0 RPG SFX", https://opengameart.org/content/80-cc0-rpg-sfx
+//   thwack/    "Thwack Sounds", https://opengameart.org/content/thwack-sounds
+//   meat/      "Ripping into Meat", https://opengameart.org/content/ripping-into-meat
 //   steps/     "Fantozzi's Footsteps (Grass/Sand & Stone)", https://opengameart.org/content/fantozzis-footsteps-grasssand-stone
 //   sfx/       "100 CC0 SFX", https://opengameart.org/content/100-cc0-sfx
 //   sfx2/      "100 CC0 SFX #2", https://opengameart.org/content/100-cc0-sfx-2
@@ -18,7 +23,8 @@
 // Each is softened above 5 kHz, starts on its sound, fades out, and is as loud as the others.
 
 import { spawnSync } from 'node:child_process'
-import { readdirSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const from = process.argv[2]
@@ -35,14 +41,7 @@ const LOOP_LOUD = 0.1
 /** `pack/name`, or `pack/name@from-to` (s) for a part of it, or `pack/name*rate` to play it slower. */
 const many = (pack, ...names) => names.map((n) => `${pack}/${n}`)
 const CLIPS = {
-  'step-plant': many('bsb', '1253@2.75-3.4', '1253@3.84-4.4', '1253@4.77-5.35', '1253@5.7-6.35', '1253@10.62-11.2', '1253@14.52-15.15'),
   'step-snow': many('bsb', '2890@0.3-0.8', '2890@2.64-3.2', '2890@3.88-4.4', '2890@5.04-5.6', '2890@6.24-6.8', '2890@7.41-7.95'),
-  'step-earth': many('steps', 'Fantozzi-SandL1*.85', 'Fantozzi-SandL3*.85', 'Fantozzi-SandR1*.85', 'Fantozzi-SandR3*.85'),
-  'step-sand': many('steps', 'Fantozzi-SandL1', 'Fantozzi-SandL2', 'Fantozzi-SandL3', 'Fantozzi-SandR1', 'Fantozzi-SandR2', 'Fantozzi-SandR3'),
-  'step-stone': many('steps', 'Fantozzi-StoneL1', 'Fantozzi-StoneL2', 'Fantozzi-StoneL3', 'Fantozzi-StoneR1', 'Fantozzi-StoneR2', 'Fantozzi-StoneR3'),
-  'step-wood': many('sfx2', 'sfx100v2_footstep_wood_01', 'sfx100v2_footstep_wood_02', 'sfx100v2_footstep_wood_03', 'sfx100v2_footstep_wood_04'),
-  'step-metal': [...many('material', 'metal_hit_03*.9', 'metal_sheet_05*.8'), ...many('sfx', 'metal_03', 'metal_01')],
-  'step-glass': many('steps', 'Fantozzi-StoneL1*1.15', 'Fantozzi-StoneR1*1.15', 'Fantozzi-StoneR2*1.15'),
   'step-water': [...many('water', 'splash_13', 'splash_14', 'splash_11'), ...many('sfx', 'splash_01', 'splash_02')],
   splash: many('water', 'splash_04', 'splash_08', 'splash_03'),
 
@@ -78,10 +77,44 @@ const CLIPS = {
   slain: many('mud', 'mud_03*.8', 'mud_05*.8', 'mud_04*.85'),
   spit: many('water', 'slime_04', 'slime_06'),
   burst: many('water', 'slime_09*.6', 'slime_13*.6'),
-  pick: many('sfx2', 'sfx100v2_items_01*.8', 'sfx100v2_items_02*.8'),
-  coins: many('sfx', 'key_open_01*.8', 'key_open_02*.8'),
   eat: many('sfx', 'paper_01', 'paper_02'),
   treat: many('sfx', 'paper_03*.85', 'paper_04*.85'),
+}
+/**
+ * Sounds of more than one recording at once: of each, how loud, and how much later than the first it begins (s). A
+ * foot is a soft sole as it falls, and what is under it: it is that, and how long it goes on, that tells one ground
+ * from another.
+ */
+const LAYERED = {
+  // Concrete, brick and tile: a short, dry tap.
+  'step-stone': [0, 1, 2, 3, 4].map((i) => [[`impact/footstep_concrete_00${i}*1.05`, 1], [`steps/Fantozzi-Stone${['L1', 'R1', 'L2', 'R2', 'L3'][i]}`, 0.36, 0.004]]),
+  // Asphalt: duller, and rough.
+  'step-asphalt': [0, 1, 2, 3, 4].map((i) => [[`impact/footstep_concrete_00${i}*.7`, 1], [`steps/Fantozzi-Sand${['L1', 'R1', 'L2', 'R2', 'L3'][i]}*.55`, 0.32, 0.012]]),
+  // The same in the rain.
+  'step-wet': [0, 1, 2, 3, 4].map((i) => [[`impact/footstep_concrete_00${i}*.8`, 0.7], [`sfx2/sfx100v2_footstep_wet_0${(i % 3) + 1}*${[0.8, 0.8, 0.8, 0.68, 0.7][i]}`, 0.8, 0.008]]),
+  // Lawn: a soft brush. Grass gone dry: it crackles.
+  'step-plant': ['2.75-3.4', '3.84-4.4', '4.77-5.35', '5.7-6.35', '10.62-11.2', '14.52-15.15'].map((at, i) => [[`bsb/1253@${at}`, 1], [`impact/footstep_grass_00${i % 5}@0-.25*.7`, 0.4]]),
+  'step-dry': [0, 1, 2, 3, 4].map((i) => [[`impact/footstep_grass_00${i}@0-.25*.75`, 0.6], [`steps2/leaves0${(i % 2) + 1}*${[0.6, 0.62, 0.7, 0.54, 0.52][i]}`, 1, 0.006]]),
+  // Bare earth: a dull thud, hardly anything over it.
+  'step-earth': [0, 1, 2, 3, 4].map((i) => [[`impact/footstep_grass_00${i}@0-.2*.58`, 1], [`steps2/mud02*${[0.6, 0.66, 0.55, 0.7, 0.62][i]}`, 0.07, 0.01]]),
+  // Gravel and bark: it crunches, and goes on.
+  'step-gravel': ['L1', 'R1', 'L2', 'R2', 'L3', 'R3'].map((of, i) => [[`steps2/gravel*${[0.9, 1, 0.82, 1.06, 0.95, 0.87][i]}`, 0.9], [`steps/Fantozzi-Sand${of}*.9`, 0.6, 0.02], [`impact/footstep_concrete_00${i % 5}*.7`, 0.4]]),
+  'step-sand': ['L1', 'R1', 'L2', 'R2', 'L3', 'R3'].map((of) => [[`steps/Fantozzi-Sand${of}*.6`, 1]]),
+  // Boards: hollow.
+  'step-wood': [0, 1, 2, 3, 4].map((i) => [[`impact/footstep_wood_00${i}`, 1], [`sfx2/sfx100v2_footstep_wood_0${(i % 4) + 1}*.9`, 0.35, 0.004]]),
+  'step-metal': [0, 1, 2, 3, 4].map((i) => [[`impact/footstep_concrete_00${i}*.85`, 1], [`impact/impact_plate_light_00${i}*.7`, 0.4]]),
+  'step-glass': [0, 1, 2, 3, 4].map((i) => [[`impact/footstep_concrete_00${i}*1.1`, 1], [`impact/impact_glass_light_00${i}*.7`, 0.2]]),
+
+  // A thing picked up, or coins: a dull knock, low, short and soft. (The user's wish, 2026-12-22: never sharp.)
+  pick: [0, 1, 2, 3, 4].map((i) => [[`impact/impact_wood_medium_00${i}@0-.09*.8`, 1], [`impact/impact_wood_heavy_00${i}@0-.09*.9`, 0.5]]),
+
+  // A blade: only the air it parts; and as it strikes, itself, the blow and the flesh. (The user's choice, 2026-12-22.)
+  'swing-blade': ['1.25', '1.4', '1.1'].map((rate) => [[`sfx2/sfx100v2_air_03@0-.28*${rate}`, 1]]),
+  'strike-blade': [
+    [['rpg/blade_01@0-.3*.9', 0.45], ['thwack/thwack-06@0-.3*.9', 0.8, 0.015], ['meat/rippingintomeat_0@24.18-24.42*1.1', 0.7, 0.03]],
+    [['rpg/blade_02@0-.3*.9', 0.45], ['thwack/thwack-10@0-.3*.85', 0.8, 0.015], ['meat/rippingintomeat_0@14.84-15.06*1.1', 0.7, 0.03]],
+    [['rpg/blade_03@0-.3*.9', 0.45], ['thwack/thwack-06@0-.3*.8', 0.8, 0.015], ['meat/rippingintomeat_0@1.84-2.06*1.1', 0.7, 0.03]],
+  ],
 }
 /** The bomb's fuse: the one short recording, end over start, for as long as it burns. */
 const FUSE = { of: 'fuse/fuse_0', s: 2.2, overS: 0.14 }
@@ -140,10 +173,10 @@ function scale(a, k) {
   const by = Math.min(k, 0.95 / most)
   return a.map((v) => v * by)
 }
-/** Steps that swell slowly (grass, snow) start nearer their loudest, and end sooner: the foot is heard as it falls. */
-const isSwelling = (name) => name === 'step-plant' || name === 'step-snow'
+/** A sound that swells slowly (grass, snow) starts nearer its loudest, and ends sooner: the foot is heard as it falls. */
+const isSwelling = (name, of) => name === 'step-snow' || (name === 'step-plant' && of.startsWith('bsb/'))
 const STEP_S = 0.36
-function clip(spec, isShort, band) {
+function clip(spec, isShort, band, isBird = !!band) {
   const [, of, part, rate] = spec.match(/^([^@*]+)(?:@([\d.-]+))?(?:\*([\d.]+))?$/)
   const [at, to] = part?.split('-').map(Number) ?? []
   const a = read(of, { at, s: to - at, rate: rate ? Number(rate) : 1, low: band?.[0], soft: band?.[1] })
@@ -154,11 +187,24 @@ function clip(spec, isShort, band) {
   const last = Math.min(a.length, isShort ? first + STEP_S * RATE : Infinity, (parts.findLastIndex((v) => v > top * 0.03) + 2) * w)
   const cut = a.slice(first, last)
   // (A bird comes in and goes out softly, and the air it was recorded in with it.)
-  const [rise, fade] = [RATE * (isShort ? 0.012 : band ? 0.05 : 0.004), Math.min(RATE * (isShort ? 0.16 : band ? 0.3 : 0.06), cut.length / 2)]
+  const [rise, fade] = [RATE * (isShort ? 0.012 : isBird ? 0.05 : 0.004), Math.min(RATE * (isShort ? 0.16 : isBird ? 0.3 : 0.06), cut.length / 2)]
   for (let i = 0; i < cut.length; i++) cut[i] *= Math.min(1, i / rise, (cut.length - 1 - i) / fade)
+  return scale(cut, LOUD / loudOf(cut))
+}
+/** The loudest 50 ms of it. */
+function loudOf(a) {
+  const w = Math.round(RATE * 0.01)
   let loud = 0
-  for (let i = 0; i < cut.length; i += w) loud = Math.max(loud, rms(cut, i, Math.min(cut.length, i + w * 5)))
-  return scale(cut, LOUD / loud)
+  for (let i = 0; i < a.length; i += w) loud = Math.max(loud, rms(a, i, Math.min(a.length, i + w * 5)))
+  return loud
+}
+/** More than one at once (LAYERED). Of some, other pitches are kept (Hz): a blade's highs, and none of what is picked up. */
+const LAYERED_BAND = { 'swing-blade': [60, 6500], 'strike-blade': [60, 6500], pick: [50, 700] }
+function layered(name, layers) {
+  const parts = layers.map(([spec, k, late = 0]) => ({ a: clip(spec, isSwelling(name, spec), LAYERED_BAND[name], false), k, at: Math.round(late * RATE) }))
+  const all = new Float32Array(Math.max(...parts.map((p) => p.at + p.a.length)))
+  for (const { a, k, at } of parts) a.forEach((v, i) => (all[at + i] += v * k))
+  return scale(all, LOUD / loudOf(all))
 }
 /** `b` laid on from sample `at`, over what is there, one out as the other comes in. */
 function over(a, b, at) {
@@ -173,7 +219,8 @@ function over(a, b, at) {
 }
 const save = (a, file, bits) => ffmpeg(['-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', '-', '-b:a', bits, join(OUT, file)], Buffer.from(a.buffer, a.byteOffset, a.byteLength))
 
-const all = Object.entries(CLIPS).map(([name, specs]) => [name, specs.map((c) => clip(c, isSwelling(name)))])
+const all = Object.entries(CLIPS).map(([name, specs]) => [name, specs.map((c) => clip(c, isSwelling(name, c)))])
+for (const [name, clips] of Object.entries(LAYERED)) all.push([name, clips.map((layers) => layered(name, layers))])
 {
   const one = read(FUSE.of, {})
   let a = one
@@ -219,4 +266,7 @@ for (const [name, l] of Object.entries(LOOPS)) {
   save(scale(out, LOOP_LOUD / rms(out)), `${name}.mp3`, '56k')
   loops[name] = [LOOP_SPARE_S, +(LOOP_SPARE_S + n / RATE).toFixed(3)]
 }
-writeFileSync(JSON_OUT, `${JSON.stringify({ clips, birds, loops }, null, 1).replace(/\[\s+([\d.]+),\s+([\d.]+)\s+\]/g, '[$1, $2]')}\n`)
+/** Where each sound lies goes with the one file it lies in: the page asks for that very file, never one it kept from before. */
+const versionOf = (file) => createHash('sha256').update(readFileSync(join(OUT, file))).digest('hex').slice(0, 8)
+const files = { clips: `sounds.mp3?v=${versionOf('sounds.mp3')}`, birds: `bird-calls.mp3?v=${versionOf('bird-calls.mp3')}` }
+writeFileSync(JSON_OUT, `${JSON.stringify({ files, clips, birds, loops }, null, 1).replace(/\[\s+([\d.]+),\s+([\d.]+)\s+\]/g, '[$1, $2]')}\n`)

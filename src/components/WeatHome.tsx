@@ -48,12 +48,12 @@ export function StoreDialog({ fixture, own, play, shows, ask, pictureOf }: Panel
   return (
     <GlassDialogContent className={PANEL}>
       <Head title={fixture.name} />
-      <div className={cn('grid gap-3 landscape-phone:gap-2', isWardrobe && 'sm:grid-cols-[1fr_6.5rem] landscape-phone:grid-cols-[1fr_6.5rem]')}>
+      <div className={cn('grid gap-3 landscape-phone:gap-2', isWardrobe && 'sm:grid-cols-[1fr_12rem] landscape-phone:grid-cols-[1fr_12rem]')}>
         <div className="grid min-w-0 content-start gap-3 landscape-phone:gap-2">
           {slots.length > 0 && grid(fixture.name ?? '', 'store', slots)}
           {grid('背包', 'pack', own.pack)}
         </div>
-        {isWardrobe && <WornSlots worn={own.worn} on={at?.in === 'worn' ? at.place : null} pictureOf={pictureOf} onPick={(place) => setAt({ in: 'worn', place })} />}
+        {isWardrobe && <WornSlots play={play} worn={own.worn} on={at?.in === 'worn' ? at.place : null} pictureOf={pictureOf} onPick={(place) => setAt({ in: 'worn', place })} />}
       </div>
       <div className="flex min-h-28 flex-col gap-3 landscape-phone:min-h-16 landscape-phone:gap-2">
         {at && stack && gear && (
@@ -124,7 +124,7 @@ export function CookDialog({ fixture, shows, ask, pictureOf }: PanelProps) {
                 </li>
               ))}
             </ul>
-            <Facts stack={newStack(recipe.makes, Date.now(), recipe.n)} />
+            <Facts stack={newStack(recipe.makes, Date.now(), recipe.n)} className="sm:grid-cols-3 landscape-phone:grid-cols-3" />
           </div>
         )}
       </div>

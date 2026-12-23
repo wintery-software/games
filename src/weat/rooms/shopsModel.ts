@@ -572,8 +572,8 @@ const board = (b: Builder, c: string, trim: string, x: number, y: number, z: num
   box(b, w, 0.07, 0.06, trim, x, y, z)
 }
 
-export const SHOP_LOOKS: Record<'warehouse' | 'station' | 'guns' | 'clothes', RoomLook> = {
-  warehouse: {
+export const SHOP_LOOKS: Record<'market' | 'station' | 'guns' | 'clothes', RoomLook> = {
+  market: {
     floor: '#b3aea4',
     wall: '#c9ced1',
     trim: '#7b858d',

@@ -331,7 +331,9 @@ class Fine:
                 along = ((q - A) * U).sum(1)
                 off = np.abs(((q - A) * N).sum(1))
                 away = np.maximum(0, np.maximum(-along, along - L))
-                rate = np.hypot(off, away) + np.where(N @ np.array([dx, dz]) > 0.3, 0, 9)
+                faces = N @ np.array([dx, dz])
+                # (The side of a step in the cells, where a wall goes a little askew, is under that wall too.)
+                rate = np.hypot(off, away) + np.where(faces > 0.3, 0, np.where((faces > 1e-3) & (off < 1.2) & (away < 0.6), 1, 9))
                 for i, f in enumerate(storeys[:-1]):
                     y0, y1 = max(f, beside), min(storeys[i + 1], T[x, z])
                     if y0 >= y1: continue
@@ -341,7 +343,8 @@ class Fine:
         for j, w in enumerate(walls):
             for i, f in enumerate(storeys[:-1]):
                 y0, y1 = max(f, w['low']), min(storeys[i + 1], w['high'])
-                if model.get('is_lid') and f != storeys[-2]: continue
+                # (A lid's own edge, and what hangs down from it.)
+                if model.get('is_lid') and f < model.get('hangs', storeys[-2]): continue
                 if y0 >= y1 or not w['first'] <= i < w['last']: continue
                 kind, tone, flags, trim = self.look(w, i, y0, y1, model)
                 columns = sorted(bound.get((j, i), ()))
@@ -486,7 +489,7 @@ class Fine:
     # ── What stands about ──
 
     def box(self, x, z, y, w, d, h, tone, turn=0.0, under=None):
-        """A box standing at a height, `w` across its turn and `d` along it; `under`: the cell it stands on."""
+        """A box standing at a height, `w` across its turn and `d` along it; `under`: the cell it stands on. (`y` is where its foot is: on half a cube, half a cube lower than on a whole one.)"""
         self.boxes.append((x, z, y, w, d, h, self.tones[tone], turn, under or (math.floor(x), math.ceil(y) - 1, math.floor(z))))
 
     # ── The file (src/weat/fine.ts) ──
