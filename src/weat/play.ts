@@ -42,6 +42,7 @@ import { pace, rest } from './stats'
 import { CHEST_H, floorAt, freeNear, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { weatTuning } from './tuning'
+import { DRAG_RAD } from './turning'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { zombieOf, type ZombieKind } from './zombies'
 import { Link } from '@/shared/online'
@@ -195,10 +196,9 @@ const MAP_DRAW_MS = 2
 const RISE_K = 14
 const LEAP_K = 18
 
-/** The mouse's buttons that move the camera and turn it as they are dragged (`PointerEvent.buttons`), and how far a drag turns it (rad for each pixel). */
-const MOVE_BUTTON = 2
-const TURN_BUTTON = 4
-const DRAG_RAD = 0.005
+/** The mouse's buttons that turn the camera and move it as they are dragged, the right and the middle one (`PointerEvent.buttons`). */
+const TURN_BUTTON = 2
+const MOVE_BUTTON = 4
 /** A press that moves no farther than this is one on what is under it, not a drag (px): the mouse's, and a finger's; and a finger beside a thing by so much means it. */
 const CLICK_PX = 5
 const TAP_PX = 14
@@ -331,7 +331,7 @@ export class Play {
   private press: { id: number; x: number; y: number; at: number; isHeld: boolean; isTouch: boolean; hand: Item; doneAt: number } | null = null
   /** Two fingers on the world; or the mouse dragging it: where it was last. */
   private fingers: Fingers | null = null
-  private drag: { x: number; y: number } | null = null
+  private drag: { x: number; y: number; isMove: boolean } | null = null
   /** A press on the world that is, unless it moves, one on the thing in the room under it. */
   private click: { x: number; y: number; isTouch: boolean } | null = null
   /** How far from the player the camera has been moved to look elsewhere; whether it is on its way back. */
@@ -1392,7 +1392,7 @@ export class Play {
   /** Another of the mouse's buttons than the left is pressed; `isRight`: the right one, that means the thing under it unless it is dragged. */
   dragFrom(x: number, y: number, isRight: boolean) {
     if (this.fallen) return
-    this.drag = { x, y }
+    this.drag = { x, y, isMove: !isRight }
     if (isRight) this.click = { x, y, isTouch: false }
   }
   /** `buttons`: the mouse's, held. */
@@ -1401,12 +1401,13 @@ export class Play {
       if (!isTouch) this.hover = { x, y }
       if (Math.hypot(x - this.click.x, y - this.click.y) <= (isTouch ? TAP_PX : CLICK_PX)) return
       this.click = null
-      if (this.drag) this.drag = { x, y }
+      if (this.drag) Object.assign(this.drag, { x, y })
     }
     if (!isTouch) {
-      if (this.drag && buttons & MOVE_BUTTON) this.moveCamera(x - this.drag.x, y - this.drag.y)
+      const isMove = !!(buttons & MOVE_BUTTON)
+      if (this.drag && isMove) this.moveCamera(x - this.drag.x, y - this.drag.y)
       else if (this.drag && buttons & TURN_BUTTON) this.stage.turning.by((this.drag.x - x) * DRAG_RAD)
-      if (buttons & (MOVE_BUTTON | TURN_BUTTON)) this.drag = { x, y }
+      if (buttons & (MOVE_BUTTON | TURN_BUTTON)) this.drag = { x, y, isMove }
       else if (this.drag) this.letCameraGo()
     }
     if (!isTouch) this.hover = { x, y }
@@ -1990,9 +1991,9 @@ export class Play {
     const room = fallen ? this.closeUp(fallen) : { x: 0, z: 0 }
     this.askForMap(now)
     this.askLand(now)
-    // Moved aside, it comes back as they go on.
+    // Moved aside, it comes back as they go on; turned the while, too.
     if (isMoving || !me.isGrounded) this.isBack = true
-    if (this.isBack && !this.drag && !this.fingers) {
+    if (this.isBack && !this.drag?.isMove && !this.fingers) {
       const left = Math.exp(-clockDt * BACK_K)
       for (const k of ['x', 'z'] as const) {
         const pull = this.asideV[k] + BACK_K * this.aside[k]

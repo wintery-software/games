@@ -482,6 +482,8 @@ function Game() {
         onPointerCancel={(e) => play?.pointerUp(e.pointerId, true)}
         onPointerLeave={() => play?.pointerOut()}
         onContextMenu={(e) => e.preventDefault()}
+        // (Nor does the middle button scroll the page.)
+        onMouseDown={(e) => e.button === 1 && e.preventDefault()}
       >
         <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
         {/* Struck: red comes in from the edges; near the end of one's health it stays. */}
@@ -634,8 +636,8 @@ const KEYS = [
   ...(RULES.isBuildable ? [] : [['图鉴', 'J']]),
   ['地图', 'M'],
   ['缩放', '鼠标滚轮'],
-  ['旋转镜头', '按住 Q 或 E，或按住鼠标中键拖动'],
-  ['移动镜头', '按住鼠标右键拖动'],
+  ['旋转镜头', '按住 Q 或 E，或按住鼠标右键拖动'],
+  ['移动镜头', '按住鼠标中键拖动'],
   ...(RULES.isBuildable ? [['代码碑', '点按']] : []),
 ]
 const TOUCHES = [
