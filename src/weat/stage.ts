@@ -117,6 +117,8 @@ const ROOM_LIGHTS = {
   warm: { sun: 1.5, sunColor: '#ffe2ba', air: 1.45, airColor: '#ffeeda', groundColor: '#9a8168', lamp: 12, glow: 1.2 },
   dim: { sun: 0.42, sunColor: '#b7c4ee', air: 0.75, airColor: '#7f8db8', groundColor: '#3b3a4e', lamp: 7, glow: 1.6 },
 } as const
+/** How much light a window lets in: as much as it is open. */
+const openingOf = ({ w, h, open }: Pane) => w * h * open
 /** A room is as light by its windows as they are large: wholly so with so much of them open for each square unit of floor. */
 const PANES_EACH = 0.035
 /** Of the light in a room so lit, what is left when none comes in: from over it and from all round; and what its lamps give by day, when little is left to them. */
@@ -126,6 +128,8 @@ const DAY_LAMP = 0.2
 const DAY_COLOR = { sun: '#fff6e8', air: '#e6effa' }
 /** What comes in by a window, by each square unit of it, on a clear day: by the lights that are the cars' out on the land. */
 const PANE_LIGHT = 9
+/** No more than one so large (square units) lights the floor before it: by a larger one the same light comes from more of the wall, which one lamp in its middle cannot do. */
+const PANE_MOST = 1.6
 const PANE_REACH = 9
 const PANE_RAD = 1.15
 const ROOM_LAMP_COLOR = '#ffd9a0'
@@ -635,9 +639,8 @@ export class Stage {
     // (A wall not seen, being before what it is round, would leave its shadow behind.)
     for (const { mesh } of outer) mesh.castShadow = false
     for (const { side, mesh } of outer) if (walls[side].panes.length) mesh.add(this.outside.mesh(walls[side].panes))
-    const lightOf = ({ w, h, open }: Pane) => w * h * open
-    const panes = [inside, ...Object.values(walls)].flatMap((b) => b.panes).sort((a, b) => lightOf(b) - lightOf(a))
-    const open = Math.min(1, panes.reduce((sum, p) => sum + lightOf(p), 0) / (room.plan.w * room.plan.d * PANES_EACH))
+    const panes = [inside, ...Object.values(walls)].flatMap((b) => b.panes).sort((a, b) => openingOf(b) - openingOf(a))
+    const open = Math.min(1, panes.reduce((sum, p) => sum + openingOf(p), 0) / (room.plan.w * room.plan.d * PANES_EACH))
     const all = inside.geometry()
     const partOf = (whole: T.BufferGeometry, [from, to]: readonly [number, number]) => {
       const g = new T.BufferGeometry()
@@ -770,7 +773,7 @@ export class Stage {
     this.beams.forEach((l, i) => {
       l.intensity = 0
       Object.assign(l, { distance: PANE_REACH, angle: PANE_RAD, penumbra: 1 })
-      if (panes[i]) this.outside.lightBy(l, panes[i], PANE_LIGHT)
+      if (panes[i]) this.outside.lightBy(l, panes[i], PANE_LIGHT * Math.min(1, PANE_MOST / openingOf(panes[i])))
     })
   }
 

@@ -118,6 +118,11 @@ export type Moves = {
 /** What a player has: only they are told. */
 export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; spans: Spans; powers: Powers; worn: Worn; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The place they have marked on the map, until they come there. */ mark: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null; /** Their experience, all of it, and the points they have put on their attributes. */ xp: number; points: Points }
 
+/** What a player's own screen tells of how they are (components/WeatPlayer.tsx). */
+export type Sheet = Pick<Own, 'health' | 'pack' | 'hand' | 'effects' | 'spans' | 'powers' | 'worn' | 'xp' | 'points'> & { kg?: number }
+/** The same of a mate: of their pack only what is in their hand, and what all of it weighs. */
+export type Mate = Sheet & { id: string }
+
 /** The room a player is in, and where on the land its door is; null: they are on the land. */
 export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
 
@@ -153,6 +158,8 @@ export type FromWorld =
   /** Said by a player, or, with no `id`, told of them (`甲 加入队伍`); only those who hear it are sent it. */
   | { t: 'chat'; channel: Channel; id: string | null; name: string; text: string }
   | ({ t: 'team' } & TeamNow)
+  /** One of the player's team is so now: told as it changes, and as either comes into the team. */
+  | ({ t: 'mate' } & Mate)
   /** A `ping` answered, with the time it was asked at. */
   | { t: 'pong'; at: number }
   | { t: 'error'; code: string }

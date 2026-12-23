@@ -289,5 +289,5 @@ export const LESSONS: Lesson[] = [
   { key: 'drive', title: '驾驶', keys: '靠近空车后按 [F] 上车，再按一次下车\n按 [W] 前进，按 [S] 减速或倒车\n按 [A] 或 [D] 转向\n按 [空格] 刹车', touch: '靠近空车后点按车身上车\n向行驶方向推动摇杆\n按住刹车按钮刹车\n点按下车按钮下车', caps: [['W', ''], ['F', '空格', 'A', 'S', 'D']], has: ['stick', 'car'], script: driving },
   { key: 'camera', title: '镜头', keys: '滚动 [鼠标滚轮] 缩放\n按住 [Q] 或 [E] 旋转镜头\n按住 [鼠标右键] 拖动旋转镜头\n按住 [鼠标中键] 拖动移动镜头', touch: '双指张开或捏合缩放\n双指转动旋转镜头\n双指同向拖动移动镜头', caps: [['滚轮', 'Q', 'E', '右键', '中键']], has: [], script: camera },
   { key: 'map', title: '地图', keys: '按 [M] 打开地图\n点按地点图标或用 [鼠标右键] 放置标记\n点按标记将其删除\n点按指南针使镜头转回正北', touch: '点按小地图打开地图\n点按地点图标或长按地图放置标记\n点按标记将其删除\n点按指南针使镜头转回正北', caps: [['M', '左键']], has: ['map'], script: map },
-  { key: 'chat', title: '聊天', keys: '按 [回车] 打开聊天\n再按一次发送\n按 [Tab] 切换队伍、附近、本地频道\n按 [T] 打开队伍', touch: '点按聊天按钮打开聊天\n频道分为队伍、附近和本地\n点按“组队”打开队伍', caps: [['回车', 'Tab']], has: ['chat'], script: chat },
+  { key: 'chat', title: '聊天', keys: '按 [回车] 打开聊天\n再按一次发送\n按 [Tab] 切换队伍、附近、本地频道\n按 [T] 邀请其他玩家组队', touch: '点按聊天按钮打开聊天\n频道分为队伍、附近和本地\n点按左上角的在线人数邀请其他玩家组队', caps: [['回车', 'Tab']], has: ['chat'], script: chat },
 ]
