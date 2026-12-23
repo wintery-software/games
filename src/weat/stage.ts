@@ -89,7 +89,7 @@ const VEIL_LAYER = 1
 const BEAMS = 3
 const BEAM_REACH = 22
 const BEAM_RAD = 0.48
-const BEAM = 60
+const BEAM = 150
 const FIGURE_LAYER = 2
 
 /**
@@ -756,8 +756,8 @@ export class Stage {
       l.intensity = near[i] ? BEAM * dark : 0
       if (!near[i]) return
       near[i].updateMatrixWorld()
-      near[i].localToWorld(l.position.set(0, 0.75, 2.2))
-      near[i].localToWorld(l.target.position.set(0, 0, 10))
+      near[i].localToWorld(l.position.set(0, 1.15, 2.3))
+      near[i].localToWorld(l.target.position.set(0, 0, 9))
     })
   }
 

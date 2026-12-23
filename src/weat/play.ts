@@ -1420,8 +1420,11 @@ export class Play {
     const near = 1 - Math.exp(-dt * 10)
     for (const c of this.cars.values()) {
       // (Driven on between two words of the server, so it is not always behind where it is.)
-      c.tx += Math.sin(c.tf) * c.v * dt
-      c.tz += Math.cos(c.tf) * c.v * dt
+      const [onX, onZ] = [Math.sin(c.tf) * c.v * dt, Math.cos(c.tf) * c.v * dt]
+      c.tx += onX
+      c.tz += onZ
+      c.x += onX
+      c.z += onZ
       Object.assign(c, { x: toward(c.x, c.tx, near), y: toward(c.y, c.ty, near), z: toward(c.z, c.tz, near), facing: turnTo(c.facing, c.tf, near), tilt: toward(c.tilt, c.tt, near) })
       if (Math.hypot(c.tx - c.x, c.tz - c.z) > 8) Object.assign(c, { x: c.tx, y: c.ty, z: c.tz, facing: c.tf })
       c.brakeS = Math.max(0, c.brakeS - dt)
