@@ -147,6 +147,18 @@ export type ZombieModel = T.Group & { userData: Figure }
 export type CarModel = T.Group & { userData: { lamps: T.Mesh; brakes: T.Mesh } }
 export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 
+/** What a picture of a thing by itself is drawn on, and the thing in the light it is drawn in. */
+const pictureTarget = (w: number, h: number) => new T.WebGLRenderTarget(w, h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
+function pictureScene(o: T.Object3D) {
+  const scene = new T.Scene()
+  const sun = new T.DirectionalLight('#ffe9c4', 3.2)
+  sun.position.copy(FROM_ABOVE)
+  scene.add(o, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
+  return scene
+}
+/** A mesh, or points, or lines: what has a shape and a material. */
+const isDrawable = (o: T.Object3D): o is T.Mesh => 'geometry' in o && 'material' in o
+
 export class Stage {
   readonly scene = new T.Scene()
   readonly effects: Effects
@@ -981,14 +993,26 @@ export class Stage {
     things.material = this.thingsMaterial
     this.redden(hurt, true)
     const leaves = tree.foliage.geometry()
-    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, ...(leaves ? [this.leaves.mesh(leaves)] : []))
-    this.scene.add(this.samples)
+    const leafy = leaves && this.leaves.mesh(leaves)
+    this.samples.add(new T.Mesh(land, this.landMaterial), things, one, hurt, ...(leafy ? [leafy] : []))
     this.effects.all(0, 0, 0)
-    // (A shader is of what it draws to, too: the picture's own, then the screen.)
+    // As they are for their shadows, and as the figure; and by themselves.
+    const body = (m: T.Material) => figureOf(one.userData.mesh.geometry, m).mesh
+    const [apart, alone] = [new T.Group(), new T.Group()]
+    apart.add(new T.Mesh(things.geometry, new T.MeshDepthMaterial()), body(this.bodyShadow), new T.Mesh(things.geometry, this.flat), body(this.flat))
+    if (leafy?.customDepthMaterial) apart.add(new T.Mesh(leafy.geometry, leafy.customDepthMaterial))
+    alone.add(new T.Mesh(things.geometry, this.material), body(this.bodyMaterial))
+    // (A shader is of what it draws to, too: a picture of a thing, the world's own, then the screen.)
+    const target = pictureTarget(1, 1)
+    this.gl.setRenderTarget(target)
+    const all = [this.gl.compileAsync(pictureScene(alone), this.camera)]
+    this.scene.add(this.samples)
     this.gl.setRenderTarget(this.target)
-    const world = this.gl.compileAsync(this.scene, this.camera)
+    all.push(this.gl.compileAsync(this.scene, this.camera), this.gl.compileAsync(apart, this.camera, this.scene))
     this.gl.setRenderTarget(null)
-    await Promise.all([world, this.gl.compileAsync(this.quad, this.quadCamera)])
+    all.push(this.gl.compileAsync(this.quad, this.quadCamera))
+    await Promise.all(all)
+    target.dispose()
   }
   /** How much of what `compile` asked for is made (0 to 1). */
   get compiled() {
@@ -1006,26 +1030,25 @@ export class Stage {
     }
     for (const kind of [...GEAR_KINDS, 'coins'] as const) yield put(this.gearGeometry(kind))
   }
-  /** Draws all there is once, in sight or not, every way it is ever drawn: the graphics card has it all from then on. */
-  rehearse() {
+  /** Draws all there is once, in sight or not, every way it is ever drawn, so that the graphics card has it all from then on: with each step those of one kind, and how many steps of all are done by then (0 to 1). */
+  *rehearse() {
     const { scene } = this
     this.samples.position.copy(this.look)
     this.samples.traverse((o) => (o.layers.enable(VEIL_LAYER), o.layers.enable(FIGURE_LAYER)))
-    const [hidden, culled]: T.Object3D[][] = [[], []]
+    // (What is drawn with one shader, whichever thing it is of.)
+    const kinds = new Map<string, T.Mesh[]>()
     scene.traverse((o) => {
-      if (!o.visible) hidden.push(o)
-      if (o.frustumCulled) culled.push(o)
+      if (!isDrawable(o)) return
+      const key = [o.material].flat().map((m) => m.uuid).join() + [o.type, !!o.customDepthMaterial, o.castShadow, Object.keys(o.geometry.attributes)].join()
+      kinds.set(key, [...(kinds.get(key) ?? []), o])
     })
-    for (const o of hidden) o.visible = true
-    for (const o of culled) o.frustumCulled = false
-    this.gl.shadowMap.autoUpdate = true
-    this.gl.setRenderTarget(this.target)
-    this.gl.render(scene, this.camera)
-    this.drawApart(true, false, true)
+    let done = 0
+    for (const some of kinds.values()) {
+      this.drawOnly(new Set(some))
+      yield ++done / (kinds.size + 1)
+    }
     this.gl.setRenderTarget(null)
     this.gl.render(this.quad, this.quadCamera)
-    for (const o of hidden) o.visible = false
-    for (const o of culled) o.frustumCulled = true
     this.effects.clear()
     scene.remove(this.samples)
     this.samples.traverse((o) => o instanceof T.SkinnedMesh && o.skeleton.dispose())
@@ -1033,6 +1056,21 @@ export class Stage {
     // (Those by themselves, in a light of their own, too.)
     this.gearPicture('bat')
     this.personPicture('', {})
+  }
+  /** These, in sight or not, drawn as they are, through the veil and as the figure; and nothing else. */
+  private drawOnly(some: ReadonlySet<T.Object3D>) {
+    const were: [T.Object3D, boolean, boolean, number][] = []
+    this.scene.traverse((o) => {
+      were.push([o, o.visible, o.frustumCulled, o.layers.mask])
+      o.visible = true
+      o.frustumCulled = false
+      if (isDrawable(o) && !some.has(o)) o.layers.disableAll()
+    })
+    this.gl.shadowMap.autoUpdate = true
+    this.gl.setRenderTarget(this.target)
+    this.gl.render(this.scene, this.camera)
+    this.drawApart(true, false, true)
+    for (const [o, isVisible, isCulled, mask] of were) (o.visible = isVisible), (o.frustumCulled = isCulled), (o.layers.mask = mask)
   }
 
   /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. */
@@ -1151,11 +1189,8 @@ export class Stage {
   }
   /** `r`: half the height of what is seen; `h` and `w`: the picture's pixels. */
   private pictureOf(mesh: T.Object3D, middle: T.Vector3, r: number, h: number, w = h, view = ITEM_VIEW) {
-    const target = new T.WebGLRenderTarget(w, h, { type: T.UnsignedByteType, colorSpace: T.SRGBColorSpace })
-    const scene = new T.Scene()
-    const sun = new T.DirectionalLight('#ffe9c4', 3.2)
-    sun.position.copy(FROM_ABOVE)
-    scene.add(mesh, sun, new T.HemisphereLight('#b9d2f2', '#b09a72', 1.6))
+    const target = pictureTarget(w, h)
+    const scene = pictureScene(mesh)
     const camera = new T.OrthographicCamera((-r * w) / h, (r * w) / h, r, -r, 0.1, 20)
     camera.position.copy(middle).addScaledVector(view, 8)
     camera.lookAt(middle)

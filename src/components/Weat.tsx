@@ -38,6 +38,8 @@ import { PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
 import { PlayerDialog } from '@/components/WeatPlayer'
 import { AtThing, ClaimDialog, PANELS, type PanelProps, ThingMenu } from '@/components/WeatRoom'
 import { WeatherNow } from '@/components/WeatWeather'
+import { holdPreload } from '@/components/preload'
+import { prepareUiSound } from '@/components/uiSound'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { refreshByItself } from '@/shared/newVersion'
@@ -53,7 +55,7 @@ import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { GROUND } from '@/weat/style'
 import { askSpot } from '@/weat/spot'
-import { loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
+import { fetchSounds, loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { weatTuning } from '@/weat/tuning'
 
@@ -186,7 +188,7 @@ function Game() {
           loaded.current?.setAttribute('aria-valuenow', `${Math.round(share * 100)}`)
           setTrouble(trouble)
         },
-        entered: () => setIsLoading(false),
+        entered: () => (setIsLoading(false), fetchSounds()),
         outdated: () => refreshByItself({ isNeeded: true }),
         hurt: (damage) => {
           const deep = Math.min(1, 0.45 + damage / 90)
@@ -227,11 +229,15 @@ function Game() {
     const ro = new ResizeObserver(fit)
     ro.observe(el)
     const unload = loadSounds()
+    // (Nor is anything of the other games' fetched, or made, while this one is played.)
+    const release = holdPreload()
+    prepareUiSound()
     made.start()
     setPlay(made)
     return () => {
       ro.disconnect()
       unload()
+      release()
       setAround(SILENT)
       slowSounds(false)
       made.end()
