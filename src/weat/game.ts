@@ -26,7 +26,7 @@ import type { Turn } from './sandbox'
 import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, packScar, pitOf, squaresOf, unpackScar, type GroundReader, type Pit, type Scar } from './scar'
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
 import { survivorsLand } from './shut'
-import { addStamina, canRun, rested, spend, strain, type Gait, type Stamina } from './stamina'
+import { addStamina, canRun, rested, resumed, spend, strain, type Gait, type Stamina } from './stamina'
 import { isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
 import { FAIR, type Weather } from './weather'
@@ -352,7 +352,7 @@ export class World {
     const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
     const isNew = !kept
     const at = { ...own, ...(kept ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }
-    const p: Here = { inside: null, flat: kept?.flat ?? null, store: kept?.store ?? newStore(), id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, reload: null, usedAt: -99, sparedUntil: this.time + SPARED_S, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, spans: kept?.spans ?? {}, stamina: { ...rested(), ...kept?.stamina }, worn: kept?.worn ?? {} }
+    const p: Here = { inside: null, flat: kept?.flat ?? null, store: kept?.store ?? newStore(), id, name, x: at.x, y: at.y, z: at.z, facing: at.facing, isMoving: false, health: at.health, bag: at.bag, bombs: at.bombs, fallFrom: 0, droppedBy: null, bombAt: 0, dugAt: 0, budget: 3, heldBy: null, freeAt: 0, isMoved: true, isOwnNew: false, isDown: false, isNew, home: null, arrivedAt: -ARRIVE_EVERY_S, isSafe: false, isTireless: false, pace: 1, isRunning: false, heardAt: 0, swungAt: -99, reload: null, usedAt: -99, sparedUntil: this.time + SPARED_S, toldStamina: -1, life: { ...newLife(), ...at.life }, pack: kept?.pack ?? newPack(this.now()), hand: kept?.hand ?? 0, coins: kept?.coins ?? 0, effects: kept?.effects ?? {}, spans: kept?.spans ?? {}, stamina: resumed(kept?.stamina), worn: kept?.worn ?? {} }
     // (Built on since, or the land made again: as near to where they were as they can stand.)
     if (kept && kept.land !== this.land.id) Object.assign(p, this.outdoors(p))
     if (kept?.land !== this.land.id || this.isIn(p.x, p.y, p.z)) Object.assign(p, this.nearTo(p))

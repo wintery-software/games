@@ -9,7 +9,7 @@ import { planOf } from '../rooms/all'
 import { rested, STAMINA_MAX, strain } from '../stamina'
 
 /** What cooking takes of one's stamina. */
-const COOK_COST = 2
+const COOK_COST = 0.6
 
 /** What each store takes, in the words of a refusal. */
 const TAKES = { cupboard: ['food', '食物'], fridge: ['food', '食物'], dress: ['clothing', '衣物'] } as const
