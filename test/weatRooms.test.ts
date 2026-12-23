@@ -53,6 +53,14 @@ describe('every room', () => {
       if (f.does) expect([...cells].some((c) => { const [x, z] = c.split(',').map(Number); const o = originOf(0); return fixtureNear(plan, 0, { x: o.x + x + 0.5, z: o.z + z + 0.5 })?.id === f.id })).toBe(true)
     }
   })
+  test('at home, what one stands before is what is at hand, whatever is beside one', () => {
+    const o = originOf(0)
+    const before = { north: [0.5, 0, 0, -0.5], south: [0.5, 1, 0, 0.5], west: [0, 0.5, -0.5, 0], east: [1, 0.5, 0.5, 0] }
+    for (const f of ROOMS.home.fixtures.filter((f) => f.does)) {
+      const [kx, kz, dx, dz] = before[f.faces]
+      expect(fixtureNear(ROOMS.home, 0, { x: o.x + f.x + f.w * kx + dx, z: o.z + f.z + f.d * kz + dz })?.id).toBe(f.id)
+    }
+  })
   test('has a building, known by one name', () => {
     expect(new Set(PLACES.map((p) => p.id)).size).toBe(PLACES.length)
     for (const p of PLACES) expect(ROOMS[p.room]).toBeDefined()
@@ -120,18 +128,22 @@ describe('in and out', () => {
     expect(q.z - originOf(q.inside!.slot).z).toBeCloseTo(at.z)
     expect(again.hello(q).inside?.out.x).toBeCloseTo(X)
   })
-  test('one who falls in a room is up again on the land', () => {
+  test('one who falls in a room is up again on the land, and what was on them lies outside its door', () => {
     const w = make()
     const p = put(w, 'a')
     w.hear('a', { t: 'claim' })
+    p.worn = { head: 'cap' as never }
+    p.coins = 5
+    p.store!.cupboard[0] = { kind: 'bread', n: 1 }
     p.effects = { bleeding: 60 }
     p.health = 0.01
     w.tick(0.1)
     expect(p.isDown).toBe(true)
     expect(w.playerKept(p).inRoom).toBeUndefined()
-    // (What they had lies before the door, not in the room.)
-    expect(w.drops.size).toBeGreaterThan(0)
-    for (const d of w.drops.values()) expect(Math.hypot(d.x - X, d.z - (Z - 0.3))).toBeLessThan(2.5)
+    expect([...w.drops.values()].map((d) => d.kind).sort()).toEqual(['cap', 'coins', 'knife'])
+    for (const d of w.drops.values()) expect(Math.hypot(d.x - X, d.z - Z)).toBeLessThan(3)
+    expect(p.worn).toEqual({})
+    expect(p.store!.cupboard[0]).toMatchObject({ kind: 'bread' })
     w.hear('a', { t: 'rise' })
     expect(p.inside).toBeNull()
     expect(p.x).toBeLessThan(ROOMS_X)

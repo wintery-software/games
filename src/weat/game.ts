@@ -310,8 +310,7 @@ export class World {
       } else if (what === 'drop') {
         const d = this.drops.get(+id)
         kept[key] = d ? ({ x: d.x, y: d.y, z: d.z, stack: { ...d.stack }, until: d.until, of: d.of } satisfies LyingKept) : null
-      } else if (what === 'room') kept[key] = this.indoors.states.get(id)
-      else if (what === 'sheep') kept.sheep = this.sheep.map((s) => [round(s.x), round(s.y), round(s.z)])
+      } else if (what === 'sheep') kept.sheep = this.sheep.map((s) => [round(s.x), round(s.y), round(s.z)])
     }
     this.dirty.clear()
     this.isMarked = false
@@ -718,7 +717,7 @@ export class World {
   private relay(id: number, { stack, x, y, z, until, of }: LyingKept, isSameLand: boolean) {
     this.drops.set(id, { id, kind: stack.kind, n: stack.n, x, y: isSameLand ? y : round(this.grid.floorUnder(x, z, y + 1)), z, stack, until, from: 0, of })
   }
-  /** All that is on someone who falls, on the ground round where they are, for whoever comes for it; they have what one begins with. */
+  /** All that is on someone who falls, what they wear too, on the ground round where they are (in a room, outside its door), for whoever comes for it; they have what one begins with. What they keep at home stays there. */
   private spill(p: Here) {
     const all: Laid[] = [...p.pack.filter((s) => s !== null), ...Object.values(p.worn).map((kind) => newStack(kind, this.now()))]
     if (p.coins) all.unshift({ kind: 'coins', n: p.coins })
@@ -953,6 +952,8 @@ export class World {
   private ground = () => groundReader({ chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: (c) => this.scars.get(c) ?? null, get: (x, y, z) => this.grid.get(x, y, z) })
   /** An explosion's pit and dust left on the ground, for good. */
   private scar(x: number, y: number, z: number, pit: Pit) {
+    // (A room's floor takes none.)
+    if (!isInside(x, y, z)) return
     const ground = this.ground()
     const squares = squaresOf(x, z, pit).filter((c) => {
       const s = this.scars.get(c) ?? newScar()

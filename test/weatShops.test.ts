@@ -27,9 +27,12 @@ function at(shop = COSTCO, now = NOW, state: Record<string, unknown> = {}) {
 /** Something there is enough of, that stacks. */
 const good = goodsOf('market').find((k) => broughtTo(COSTCO, k, truckOf(NOW)) >= 5 && stackOf(k) >= 5)!
 
+/** The police's own: only found. */
+const UNSOLD = ['stunBaton', 'ram']
+
 describe('what is on the shelves', () => {
   test('the market sells all there is but guns and what is cooked at home, each other shop only its own', () => {
-    expect(goodsOf('market')).toEqual(GEAR_KINDS.filter((k) => !(k in DISHES) && !['gun', 'ammo'].includes(shelfOf(k))))
+    expect(goodsOf('market')).toEqual(GEAR_KINDS.filter((k) => !(k in DISHES) && !UNSOLD.includes(k) && !['gun', 'ammo'].includes(shelfOf(k))))
     expect(goodsOf('guns')).toEqual(expect.arrayContaining(GEAR_KINDS.filter((k) => ['gun', 'ammo'].includes(shelfOf(k)))))
     for (const { kind } of SHOPS) for (const k of goodsOf(kind)) expect(priceAt(kind, k), k).toBeGreaterThan(0)
     expect(goodsOf('clothes').every((k) => shelfOf(k) === 'clothing')).toBe(true)

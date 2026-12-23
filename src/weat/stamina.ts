@@ -6,11 +6,11 @@ export const STAMINA_MAX = 100
 /** The least `most` is ever worn down to: tired out, one still walks, strikes, and runs a few steps. */
 export const MOST_MIN = 15
 /** What running and walking use, and what comes back to who stands, in a second. */
-const RUN_COST = 1.2
+const RUN_COST = 1
 const WALK_COST = 0.05
-const REST_GAIN = 2
+const REST_GAIN = 2.4
 /** The share of what is spent that `most` loses: of a fresh one, and of one worn all the way. */
-const WEAR = [0.1, 0.36] as const
+const WEAR = [0.1, 0.4] as const
 /** Run out of it, one runs again only with so much back, or with this share of `most`: not a step at a time. */
 const TIRED_UNTIL = 20
 const TIRED_SHARE = 0.6
