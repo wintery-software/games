@@ -15,6 +15,7 @@ import { Effects } from './effects'
 import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
+import { footAt, type Foot } from './gait'
 import type { GearKind } from './gear'
 import type { DropKind } from './net'
 import { gearModel, isLong } from './gearModel'
@@ -185,6 +186,7 @@ export class Stage {
   private isRevealReady = false
   private figure: { model: PersonModel; x: number; y: number; z: number; isGrounded: boolean } | null = null
   private flat = new T.MeshBasicMaterial()
+  private foot: Foot = { z: 0, y: 0, down: 0 }
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
   private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: T.Vector3[]; crowns: Crown[] }>()
@@ -573,7 +575,7 @@ export class Stage {
   shamble(z: ZombieModel, o: { at: number; step: number; isAfter: number; blow: number; what: string; down: number; t: number }) {
     const { kind, lean, legs, arms, body } = z.userData
     const mix = T.MathUtils.lerp
-    const s = Math.sin(o.at) * Math.asin(Math.min(0.75, o.step / 2 / LEG_H))
+    const s = -Math.cos(o.at) * Math.asin(Math.min(0.6, o.step / 2 / LEG_H))
     // (Up as it winds up, down hard at its end.)
     const lift = o.blow ? (o.blow < 0.7 ? o.blow / 0.7 : 1 - (o.blow - 0.7) / 0.3) : 0
     const sway = Math.sin(o.t * 1.7) * 0.06
@@ -589,9 +591,8 @@ export class Stage {
       if (o.down) lean.rotation.y = o.down * 2.6
       return
     }
-    legs[0].rotation.x = s
     // (One leg drags.)
-    legs[1].rotation.x = -s * (kind === 'runner' ? 1 : 0.6)
+    this.walkLegs(legs, o.at, o.step / z.scale.y, 1 - o.down, kind === 'runner' ? 1 : 0.15)
     const isRunning = kind === 'runner' && o.isAfter > 0.5
     const reach = isRunning ? -0.9 : -1.35
     const swing = isRunning ? s * 1.1 : 0
@@ -623,12 +624,24 @@ export class Stage {
   stride(p: PersonModel, at: number, step: number, leap = 0) {
     // In the air (`leap`, 0 to 1): one leg forward, one back, the arms thrown up.
     const mix = (a: number, b: number) => a + (b - a) * leap
-    const s = Math.sin(at) * Math.asin(Math.min(0.8, step / 2 / LEG_H))
-    p.userData.legs[0].rotation.x = mix(s, -0.95)
-    p.userData.legs[1].rotation.x = mix(-s, 0.6)
-    p.userData.arms[0].rotation.x = mix(-s, -2.1)
-    p.userData.arms[1].rotation.x = mix(s, -1.5)
-    p.userData.body.position.y = Math.abs(Math.cos(at)) * 0.05 * step * (1 - leap)
+    const s = -Math.cos(at) * Math.asin(Math.min(0.6, step / 2 / LEG_H))
+    const { legs, arms, body } = p.userData
+    this.walkLegs(legs, at, step, 1 - leap, 1)
+    legs[0].rotation.x += -0.95 * leap
+    legs[1].rotation.x += 0.6 * leap
+    arms[0].rotation.x = mix(-s, -2.1)
+    arms[1].rotation.x = mix(s, -1.5)
+    body.position.y = (1 - Math.abs(Math.cos(at))) * 0.03 * step * (1 - leap)
+  }
+  /** Legs from the hips to where each foot is (gait.ts), `k` (0 to 1) of it; `lift`: how high the left foot goes, of the right's. */
+  private walkLegs(legs: T.Object3D[], at: number, step: number, k: number, lift: number) {
+    legs.forEach((leg, i) => {
+      footAt(at, i ? 1 : 0, step, this.foot, i ? lift : 1)
+      const [z, h] = [this.foot.z * k, LEG_H - this.foot.y * k]
+      leg.rotation.x = -Math.atan2(z, h)
+      // (A leg has no knee: it is as long as it need be.)
+      leg.scale.y = Math.hypot(z, h) / LEG_H
+    })
   }
   /** Red all over, or as they are. */
   redden(p: PersonModel | ZombieModel, isHurt: boolean) {
