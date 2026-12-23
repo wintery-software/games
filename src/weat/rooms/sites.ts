@@ -22,20 +22,20 @@ export const AID_ID = 'aid'
 export const SITES: readonly Site[] = [
   { id: AID_ID, room: 'aid', name: '军方临时救护站', doors: AID_DOORS.map(({ x, z }) => ({ x, z, faces: 'south', w: 2 })) },
   { id: 'police', room: 'police', name: '圣克拉拉警察局', area: 'Santa Clara Police Department', haunt: officers },
-  { id: 'mcdonalds', room: 'restaurant', name: '麦当劳', area: "McDonald's", haunt: some },
+  { id: 'mcdonalds', room: 'restaurant', name: 'McDonald’s', area: "McDonald's", haunt: some },
   { id: 'fiorillos', room: 'restaurant', name: 'Fiorillo’s', area: 'Fiorillo’s', haunt: some },
   { id: 'cramers', room: 'restaurant', name: 'Cramer’s Bagels', doors: [{ x: 579, z: 946, faces: 'east', w: 4 }], haunt: few },
   { id: 'german-auto', room: 'garage', name: 'German Auto Body', area: 'German Auto Body', by: ['door', 'garage', 'gate'], haunt: some },
   { id: 'collision', room: 'garage', name: '101 Collision Center', area: '101 Collision Center', by: ['door', 'garage', 'gate'], haunt: some },
-  { id: 'lexus', room: 'garage', name: 'Lexus 维修中心', area: 'Lexus of Stevens Creek', by: ['door', 'garage', 'gate'], haunt: many },
+  { id: 'lexus', room: 'garage', name: 'Lexus of Stevens Creek', area: 'Lexus of Stevens Creek', by: ['door', 'garage', 'gate'], haunt: many },
   { id: 'masco', room: 'garage', name: 'Masco Sweepers', area: 'Masco Sweepers', by: ['door', 'garage', 'gate'], haunt: few },
-  { id: 'joseph-george', room: 'warehouse', name: 'Joseph George 仓库', area: 'Joseph George Distributor', by: ['door', 'garage', 'dock', 'gate'], haunt: many },
+  { id: 'joseph-george', room: 'warehouse', name: 'Joseph George Distributor', area: 'Joseph George Distributor', by: ['door', 'garage', 'dock', 'gate'], haunt: many },
   { id: 'att', room: 'office', name: 'AT&T', area: 'AT&T', haunt: some },
   { id: 'city-lights', room: 'office', name: 'City Lights Limousines', area: 'City Lights Limousines', haunt: few },
-  { id: 'bank', room: 'bank', name: '美国银行', doors: [{ x: 598.5, z: 989, faces: 'north', w: 4 }], haunt: some },
-  { id: 'dental', room: 'clinic', name: 'Coleman 牙科诊所', doors: [{ x: 408.9, z: 539.5, faces: 'east', w: 3.6 }], haunt: few },
-  { id: 'si-bone', room: 'clinic', name: 'SI-BONE 医疗器械', doors: [{ x: 862.5, z: 917, faces: 'south', w: 4 }], haunt: some },
-  { id: 'airfield', room: 'store', name: 'Airfield Supply', area: 'Airfield Supply Company', haunt: some },
+  { id: 'bank', room: 'bank', name: 'Bank of America', doors: [{ x: 598.5, z: 989, faces: 'north', w: 4 }], haunt: some },
+  { id: 'dental', room: 'clinic', name: 'Coleman Family Dental', doors: [{ x: 408.9, z: 539.5, faces: 'east', w: 3.6 }], haunt: few },
+  { id: 'si-bone', room: 'clinic', name: 'SI-BONE', doors: [{ x: 862.5, z: 917, faces: 'south', w: 4 }], haunt: some },
+  { id: 'airfield', room: 'store', name: 'Airfield Supply Company', area: 'Airfield Supply Company', haunt: some },
 ]
 
 // ── The rooms ──
