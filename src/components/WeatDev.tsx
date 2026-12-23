@@ -9,6 +9,7 @@ import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { type Place, useMapSheet } from '@/components/useWeatMap'
 import { MapButtons } from '@/components/WeatMap'
+import { LEVEL_MAX } from '@/weat/attributes'
 import { PACE_MAX, RULES } from '@/weat/day'
 import { EFFECT_KINDS, effectOf, type EffectKind } from '@/weat/effectKinds'
 import { altitudeOf } from '@/weat/geo'
@@ -100,6 +101,9 @@ export default function WeatDev({ play }: { play: Play }) {
         <Choice name="无限体力" id="weat-dev-tireless" isOn={state.isTireless} onChange={(on) => act(() => play.setTireless(on))} />
         <Row name="移动速度" id="weat-dev-speed" isOwn={speed !== 1} onBack={() => act(() => play.ask({ do: 'be', isSafe, speed: 1 }))} value={`${speed} 倍`}>
           <Slider id="weat-dev-speed" min={1} max={PACE_MAX} step={1} value={[speed]} onValueChange={(v) => act(() => play.ask({ do: 'be', isSafe, speed: first(v) }))} />
+        </Row>
+        <Row name="等级" id="weat-dev-level" isOwn={state.level !== 1} onBack={() => act(() => play.ask({ do: 'level', level: 1 }))} value={`${state.level}`}>
+          <Slider id="weat-dev-level" min={1} max={LEVEL_MAX} step={1} value={[state.level]} onValueChange={(v) => act(() => play.ask({ do: 'level', level: first(v) }))} />
         </Row>
         <Button variant="secondary" size="sm" className="self-start" onClick={() => play.ask({ do: 'fill' })}>
           {RULES.isBuildable ? '补满材料与炸弹' : '补满状态、装备与金币'}
