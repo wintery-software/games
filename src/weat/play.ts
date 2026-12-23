@@ -39,6 +39,7 @@ import { canReach } from './reach'
 import { homeFloorOf, Ride } from './ride'
 import { ringIn } from './ring'
 import { LOOKS } from './roomModel'
+import type { Clear } from './roomView'
 import { entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isInReach, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
@@ -202,6 +203,8 @@ const WAY_IN = { wide: [0.4, 0.3], upright: [0.4, 0.18], sideways: [0.24, 0.3] }
 /** The picture makes room for the words by such a share of its height, or, on a phone held sideways, of its width. */
 const FALLEN_UP = 0.27
 const FALLEN_LEFT = 0.32
+/** A room moves so fast to what is clear of the page as that changes (1/s). */
+const CLEAR_K = 8
 /** Someone who falls goes on as they went, so much of their speed; and from one of them so near (m), or from what threw them faster than this (m/s). */
 const FALLEN_KEEP = 0.7
 const FELLED_R = 3.5
@@ -452,6 +455,11 @@ export class Play {
   private zoom = 1
   /** The zoom out on the land, kept while in a room. */
   private zoomOut = 1
+  /** The zoom a room was given; one the player chooses is kept. */
+  private roomZoom = 0
+  /** What of the page is kept clear of in a room; and as it is now, on its way there. */
+  private clear: Clear = { left: 0, top: 0, right: 0, bottom: 0 }
+  private clearNow: Clear | null = null
   /** The bath they are in: how far from where they stand they are drawn (units), and how fast they go there. */
   private bath: { id: string; bathing: Bathing; x: number; z: number; went: { x: number; z: number } } | null = null
   /** A code stone too far off to open, or a thing in the room something is to be done with: walked to first. */
@@ -489,6 +497,8 @@ export class Play {
   private going = { x: 0, z: 0 }
   private losses: { x: number; y: number; z: number; s: number; word: HTMLElement }[] = []
   private seen = { x: 0, y: 0, z: 0 }
+  /** What the camera looks at before it is moved aside: the player, or the room they are in. */
+  private lookedAt = { x: 0, z: 0 }
   /** The weather there is, and one looked at instead of it (the dev panel's). */
   private weather: Weather | null = null
   private tried: WeatherKind | null = null
@@ -1114,9 +1124,9 @@ export class Play {
     const plan = inside && planOf(inside.place)
     const wasIn = !!this.room
     this.room = inside && plan ? { ...inside, plan: { ...plan, fixtures: [...plan.fixtures, exitOf(plan)] } } : null
-    // A room is small: one comes nearer to it, and out on the land the zoom is what it was.
+    // All of one's home is seen; any other room, as large as that or as the land was. And out on the land again, the zoom is what it was.
     if (this.room && !wasIn) this.zoomOut = this.zoom
-    if (this.room) this.zoomTo(Math.max(this.zoomOut, this.stage.zoomOf(this.room.plan)))
+    if (this.room) this.fitRoom()
     else if (wasIn) this.zoomTo(this.zoomOut)
     this.grid.free((c) => c >= CHUNKS * CHUNKS)
     this.endBath()
@@ -1131,6 +1141,17 @@ export class Play {
     if (this.wayOut) this.wayOut.style.visibility = 'hidden'
     this.leaveThings()
     this.hears.shown({ claims: null, shows: this.shows })
+  }
+  private fitRoom() {
+    const { plan } = this.room!
+    const whole = this.stage.zoomOf(plan, this.clear)
+    this.zoomTo(plan.isPrivate ? whole : Math.max(this.zoomOut, whole))
+    this.roomZoom = this.zoom
+  }
+  /** What of the page is clear, for a room to lie in. */
+  setClear(clear: Clear) {
+    this.clear = clear
+    if (this.room && this.zoom === this.roomZoom) this.fitRoom()
   }
   private roomSquare(c: number) {
     const [x, z] = cornerOf(c)
@@ -2016,7 +2037,7 @@ export class Play {
   private moveCamera(x: number, y: number) {
     if (!x && !y) return
     const by = this.stage.overGround(x, y)
-    this.aside = keptAside({ x: this.aside.x - by.x, z: this.aside.z - by.z }, this.seen, this.room)
+    this.aside = keptAside({ x: this.aside.x - by.x, z: this.aside.z - by.z }, this.lookedAt, this.room)
     this.isBack = false
     this.asideV = { x: 0, z: 0 }
   }
@@ -2749,7 +2770,8 @@ export class Play {
     const low = this.body ? poseOf(this.body).down * (CHEST_H - 0.3) : 0
     this.seen = { x: toward(this.seen.x, me.x + middle.x, eye), y: toward(this.seen.y, me.y - low, 1 - Math.exp(-clockDt * 5)), z: toward(this.seen.z, me.z + middle.z, eye) }
     if (this.look) this.seen = { ...this.look, y: this.grid.floorUnder(this.look.x, this.look.z, HEIGHT) }
-    const room = fallen ? this.closeUp(fallen) : { x: 0, z: 0 }
+    const by = fallen ? this.closeUp(fallen) : { x: 0, z: 0 }
+    this.lookedAt = this.middleAt(clockDt, fallen?.near ?? 0)
     this.askForMap(now)
     this.askLand(now)
     // Moved aside, it comes back as they go on; turned the while, too.
@@ -2763,13 +2785,23 @@ export class Play {
       }
     }
     this.stage.turnSignals(Date.now() + this.aheadMs)
-    this.stage.draw(this.seen.x + this.aside.x + room.x, this.seen.y + CHEST_H, this.seen.z + this.aside.z + room.z, day, this.sun(), clockDt, isFallen ? 0 : key('KeyQ') - key('KeyE'), this.isMachineMet)
+    this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, isFallen ? 0 : key('KeyQ') - key('KeyE'), this.isMachineMet)
     if (this.darkAt !== null && (this.stage.isWhole || performance.now() - this.darkAt > DARK_MOST_MS)) {
       this.darkAt = null
       this.stage.isCovered = false
       this.hears.moved(false)
     }
     if (this.stage.isResting) this.map.renew(MAP_DRAW_MS)
+  }
+  /** In a room the camera shows the room, but for as `near` as it has come to one who falls. */
+  private middleAt(dt: number, near: number) {
+    const { seen, clear } = this
+    if (!this.room || this.look) return (this.clearNow = null), { x: seen.x, z: seen.z }
+    const k = this.clearNow ? 1 - Math.exp(-dt * CLEAR_K) : 1
+    const now = (this.clearNow ??= { ...clear })
+    for (const side of ['left', 'top', 'right', 'bottom'] as const) now[side] = toward(now[side], clear[side], k)
+    const at = this.stage.lookInto(this.room, { ...seen, y: seen.y + CHEST_H }, now)
+    return { x: toward(at.x, seen.x, near), z: toward(at.z, seen.z, near) }
   }
   private sun = () => sunAt(Math.floor(this.now / SUN_EVERY_MS) * SUN_EVERY_MS)
 
