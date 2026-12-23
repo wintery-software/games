@@ -19,7 +19,7 @@ import { tonesOf } from './model'
 import { canRun, rested, spend, type Stamina } from './stamina'
 import { CHEST_H, floorAt, isBlockedAt, PLAYER_H, PLAYER_R, RUN_K, walk, WALK_V, type Boxes, type Walker } from './walk'
 import { FIRST_WAY } from './turning'
-import { dayAt, minutesAt, timeAt } from './sun'
+import { dayAt, minutesAt, sunAt, timeAt } from './sun'
 import { weatTuning } from './tuning'
 import { sampleOf, type Weather, type WeatherKind } from './weather'
 import { Link } from '@/shared/online'
@@ -84,6 +84,8 @@ const ASK_MAX = 64
 /** What has changed is asked for to be on the map, too, so far round the player (units), or everywhere while the whole map is open: so often (ms). The map is drawn for so long at most in a frame (ms). */
 const MAP_NEAR = 110
 const MAP_ASK_EVERY_MS = 250
+/** The sun moves on in the picture so often (ms). */
+const SUN_EVERY_MS = 5000
 const MAP_DRAW_MS = 2
 /** How fast a step up is risen to, and the pose of a jump taken (1/s). */
 const RISE_K = 14
@@ -1045,7 +1047,7 @@ export class Play {
         this.asideV[k] = (this.asideV[k] - BACK_K * pull * dt) * left
       }
     }
-    this.stage.draw(this.seen.x + this.aside.x, this.seen.y + CHEST_H, this.seen.z + this.aside.z, day, dt, key('KeyQ') - key('KeyE'), this.isMachineMet)
+    this.stage.draw(this.seen.x + this.aside.x, this.seen.y + CHEST_H, this.seen.z + this.aside.z, day, sunAt(Math.floor(this.now / SUN_EVERY_MS) * SUN_EVERY_MS), dt, key('KeyQ') - key('KeyE'), this.isMachineMet)
     if (!this.isDrawn && this.stage.isWhole) {
       this.isDrawn = true
       dispatchEvent(new CustomEvent('scene-ready', { detail: this.canvas }))

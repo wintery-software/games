@@ -6,7 +6,7 @@ import * as T from 'three'
 
 import { CHUNK, chunkOf, cornerOf, HEIGHT, inChunk, isInside, type Grid } from './grid'
 import { drawBox, drawPiece, isWhole, slopeAt, topKey, type Face, type FineSquare, type Tone, type Trims } from './fine'
-import { DRY_GRASS, GRASS, heightOf, isCube, isMaterial, isTiledSlab, isTree, kindOf, toneOf, treeOf } from './kinds'
+import { DRY_GRASS, GRASS, heightOf, isCube, isTiledSlab, isTree, kindOf, sinkOf, toneOf, treeOf } from './kinds'
 import { fbm, hash, noise, type Line } from './land'
 import { buildCell, Builder, hasModel } from './model'
 import { fineTile, tileAt, tileOf, TILE_VARIANTS } from './tiles'
@@ -89,6 +89,13 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
     const at = slopeAt(fine, x - x0, z - z0)
     return at !== null && Math.abs(at - y) <= SLOPE_MOST ? at : y
   }
+  /** Where a thing's foot is drawn: on the slope of finely drawn ground, or on half a cube. */
+  const footOf = (cell: number, x: number, y: number, z: number) => {
+    let down = 1
+    while (hasModel(get(x, y - down, z))) down++
+    const under = get(x, y - down, z)
+    return toneOf(under) ? slope(x + 0.5, z + 0.5, y - down + heightOf(under)) + down - 1 : y - sinkOf(cell, (n) => get(x, y - n, z))
+  }
   /** Whether the ground goes on from a top at `y` to the one beside it, a half step up or down. */
   const isGoingOn = (x: number, y: number, z: number, bx: number, bz: number) => {
     if (!fine?.high || slopeAt(fine, x + 0.5 - x0, z + 0.5 - z0) === null || Math.abs(slopeAt(fine, x + 0.5 - x0, z + 0.5 - z0)! - y) > SLOPE_MOST) return false
@@ -108,15 +115,15 @@ export function buildChunk(grid: Grid, c: number, lines: readonly Line[] = [], f
         if (!cell) continue
         if (hasModel(cell)) {
           const one = new Builder(hash(x * 97 + y, z * 89) + 0.001)
-          const foot = !isMaterial(kindOf(cell)) && kindOf(cell) !== 'lamp' && toneOf(get(x, y - 1, z)) ? slope(x + 0.5, z + 0.5, y) : y
+          const foot = footOf(cell, x, y, z)
           buildCell(one, cell, x, foot, z)
           b.add(one)
           const kind = kindOf(cell)
-          if (kind === 'lamp') lamps.push(new T.Vector3(x + 0.5, y + 0.5, z + 0.5))
+          if (kind === 'lamp') lamps.push(new T.Vector3(x + 0.5, foot + 0.5, z + 0.5))
           if (isTree(kind)) {
             const { h, r } = treeOf(cell)
             const tall = h || 3
-            crowns.push({ at: new T.Vector3(x + 0.5, y + tall * CROWN_AT, z + 0.5), r: h ? r : 1, up: tall * (1 - CROWN_AT) })
+            crowns.push({ at: new T.Vector3(x + 0.5, foot + tall * CROWN_AT, z + 0.5), r: h ? r : 1, up: tall * (1 - CROWN_AT) })
           }
           continue
         }

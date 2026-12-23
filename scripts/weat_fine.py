@@ -195,10 +195,11 @@ class Fine:
             if lowest[x, z] < t: c[base + lowest[x, z] - (1 if lowest[x, z] else 0):base + t] = wall
             c[base + t - 1] = self.tones.cells['roof']
         # The way from floor to floor.
-        rooms = [m & (T - f >= 2) for f in floors]
+        lived = [f for f in floors if f < model['roof']]
+        rooms = [m & (T - f >= 2) for f in lived]
         inner = tools['nd'].binary_erosion(m, np.ones((3, 3)))
-        tools['stairs'](cells, m, [base + f for f in floors] + [base + model['roof']], 0, rooms, x0, z0, tools['nd'], tools['floor'], True)
-        for k, f in enumerate(floors):
+        tools['stairs'](cells, m, [base + f for f in lived] + [base + model['roof']], 0, rooms, x0, z0, tools['nd'], tools['floor'], True)
+        for k, f in enumerate(lived):
             up = [g for g in storeys if g > f][0] if any(g > f for g in storeys) else model['roof']
             for x, z in np.argwhere(rooms[k] & inner):
                 y = base + min(up, T[x, z]) - 2
@@ -208,7 +209,9 @@ class Fine:
             mine = {(int(x + x0), int(z + z0)): 2 * (base + top) for x, z in np.argwhere(T == top)}
             if not mine: continue
             layers = [('roof', g.buffer(1)), *model['roofs'].get(top, [])]
-            for (x, z), name in self.lay(g, layers, mine).items(): cells[x, z, base + top - 1] = self.tones.cells[name]
+            for (x, z), name in self.lay(g, layers, mine).items():
+                # (Open where the stairs come out.)
+                if cells[x, z, base + top - 1]: cells[x, z, base + top - 1] = self.tones.cells[name]
         self.skin(cells, model, parts, T, x0, z0)
         for b in model.get('boxes', ()): self.box(*b)
         return whole, {(int(x + x0), int(z + z0)): int(T[x, z]) for x, z in np.argwhere(m)}
