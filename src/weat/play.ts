@@ -28,7 +28,7 @@ import type { Gun } from './guns'
 import { QUALITY_COLORS } from './quality'
 import { BOXES } from './loot'
 import { MUZZLE_H } from './horde'
-import { changeOf, Ears, slideIn, stuffOf, type Around, type Sound } from './hear'
+import { changeOf, Ears, fillingOf, stuffOf, type Around, type Sound } from './hear'
 import type { Engine } from './sound'
 import { Fingers } from './fingers'
 import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isAmongRooms, isInside, placeOf, isLand, LAND_PARTS, PART_SIZE, partAt as landPartAt, SQUARES, unpackChunk } from './grid'
@@ -2639,17 +2639,18 @@ export class Play {
     this.sound(`gun-${n.kind}`, p.x, p.y, p.z)
     if (isMe) this.stage.jolt(Math.min(0.35, (g.damage * g.pellets) / 860))
   }
-  /** The guns whose next magazine is still to be heard put in, by whose, which, and when (`time`). */
-  private slides = new Map<string, { kind: string; at: number }>()
-  /** Those that are due are heard, unless whoever it was has broken off. */
-  private slide() {
-    for (const [id, { kind, at }] of this.slides) {
-      if (this.time < at) continue
-      this.slides.delete(id)
+  /** The guns that are being filled: by whose, which, and what is still to be heard of it, and when (`time`). */
+  private fillings = new Map<string, { kind: string; due: { sound: Sound; at: number }[] }>()
+  /** What of them is due is heard, unless whoever it was has broken off. */
+  private fill() {
+    for (const [id, { kind, due }] of this.fillings) {
+      if (due.length && this.time < due[0].at) continue
+      const next = due.shift()
+      if (!due.length) this.fillings.delete(id)
       const isMe = id === this.me?.id
       const p = isMe ? this.me! : this.players.get(id)
-      if (!p || (isMe ? this.fallen || performance.now() > this.loadedAt : (p as Person).isDown || (p as Person).holds !== kind)) continue
-      this.sound(changeOf(kind)!.in, p.x, p.y, p.z)
+      if (!p || (isMe ? this.fallen || performance.now() > this.loadedAt : (p as Person).isDown || (p as Person).holds !== kind)) this.fillings.delete(id)
+      else if (next) this.sound(next.sound, p.x, p.y, p.z)
     }
   }
   private reloading(n: Extract<News, { t: 'reloads' }>) {
@@ -2658,10 +2659,8 @@ export class Play {
     if (!p) return
     const kind = isMe ? this.inHand : (p as Person).holds
     const change = changeOf(kind)
-    if (change) {
-      this.sound(change.out, p.x, p.y, p.z)
-      this.slides.set(n.id, { kind: kind!, at: this.time + slideIn(n.s, change) })
-    } else this.slides.delete(n.id), this.sound('reload', p.x, p.y, p.z)
+    if (change) this.fillings.set(n.id, { kind: kind!, due: fillingOf(change, n.s).map(({ sound, at }) => ({ sound, at: this.time + at })) })
+    else this.fillings.delete(n.id)
     p.model?.userData.motion.reload(n.s)
     if (isMe) (this.loadedAt = performance.now() + n.s * 1000), this.hears.reload(n.s)
   }
@@ -2816,7 +2815,7 @@ export class Play {
     this.stage.pace = clockDt ? dt / clockDt : 1
     this.time += dt
     while (this.fallen && this.later[0]?.at <= this.fallen.worldS) this.see(this.later.shift()!.m)
-    this.slide()
+    this.fill()
     // The machines first: what they do moves who stands on them.
     const k = 1 - Math.exp(-dt * 10)
     for (const t of this.tablets.values()) {
