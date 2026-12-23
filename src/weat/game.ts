@@ -30,7 +30,7 @@ import { Traffic, type Car } from './traffic'
 import type { Land } from './land'
 import { solidsOf } from './solids'
 import { bodiesOf, boundsOf, isClear, LIFT, partsOf, piecesOf, standingY, worthOf, type Piece } from './machine'
-import type { CarAim, Cause, DevAsk, Drop, Life, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld, Uses } from './net'
+import type { CarAim, Cause, DevAsk, Drop, Life, Mate, Moves, News, Own, PlayerInfo, TabletInfo, FromWorld, ToWorld, Uses } from './net'
 import { isQuality } from './quality'
 import { canReach } from './reach'
 import { reachableNear, riseNear } from './rising'
@@ -40,7 +40,7 @@ import { burstPitOf, deepAt, ease, groundReader, hold, lowered, mark, newScar, p
 import { CODE_MAX, EXAMPLES, type Ask, type PieceAsk, type Point, type Seen, type View } from './script'
 import { survivorsLand } from './shut'
 import { addStamina, canRun, type Gait, isRested, rested, resumed, sitOn, sleepOn, spend, type Stamina, strain } from './stamina'
-import { effort, guard, healthMost, melee, might, reloading, rest, straying, swinging } from './stats'
+import { effort, guard, healthMost, loadOf, melee, might, reloading, rest, straying, swinging } from './stats'
 import { isNight } from './sun'
 import { CHEST_H, fallHarm, floorAt, isWetAt, PLAYER_H, PLAYER_R, RUN_K, WALK_V, type Boxes } from './walk'
 import { type Team, Teams } from './teams'
@@ -227,6 +227,8 @@ export class World {
   readonly traffic: Traffic
   readonly folk: Folk
   readonly teams: Teams
+  /** Whose team has changed since the last time: their mates are told anew how they are. */
+  private mateNew = new Set<string>()
   readonly chat: Chat<Here>
   drops = new Map<number, Lying>()
   private bombs: Bomb[] = []
@@ -337,7 +339,11 @@ export class World {
       now: this.now,
       newId: () => String(this.ids++),
       say: (to, msg) => this.say(to, msg),
-      keep: (id) => this.dirty.add(`team:${id}`),
+      keep: (id) => {
+        this.dirty.add(`team:${id}`)
+        // (Those in it now are told how the others are.)
+        for (const { id: member } of this.teams.all.get(id)?.members ?? []) this.mateNew.add(member)
+      },
     })
     this.chat = new Chat<Here>({ players: this.players, isMate: this.teams.isMate, time: () => this.time, say: (to, msg) => this.say(to, msg) })
     for (const [key, value] of Object.entries(kept ?? {})) if (key.startsWith('room:')) this.indoors.states.set(key.slice(5), value as Record<string, unknown>)
@@ -635,6 +641,11 @@ export class World {
   private isOwnMate = (id: string, by: string | null) => !!by && by !== id && this.teams.isMate(by, id)
   private someone = (id: string) => this.players.get(id) ?? this.folk.all.get(id)?.p
   ownOf = (p: Here): Own => ({ bag: p.bag, bombs: p.bombs, health: p.isDown ? 0 : Math.ceil(p.health), heldBy: p.heldBy, pack: p.pack, hand: p.hand, coins: p.coins, worn: p.worn, fellAt: p.fellAt ?? null, mark: p.mark ?? null, flat: p.flat ?? null, xp: p.xp, points: p.points, spans: p.spans ?? {}, powers: p.powers ?? {}, effects: Object.fromEntries(Object.entries(p.effects).map(([k, s]) => [k, s === null ? null : round(s)])) })
+  /** What their mates are told of them. */
+  private mateOf(p: Here): Mate {
+    const { health, pack, hand, effects, spans, powers, worn, xp, points } = this.ownOf(p)
+    return { id: p.id, health, pack: [pack[hand] ?? null], hand: 0, kg: round(loadOf(p)), effects, spans, powers, worn, xp, points }
+  }
   private preyOf = (p: Here): Prey => ({ id: p.id, x: p.x, y: p.y, z: p.z, isMoving: p.isMoving, isRunning: p.isRunning, livedS: p.life.s, isSpared: this.time < p.sparedUntil || isGuarded(p), isFolk: p.isFolk, ...(p.drives !== null && { car: this.traffic.all.get(p.drives) }) })
   tabletInfo = (t: Live): TabletInfo => ({ id: t.id, x: t.x, y: t.y, z: t.z, owner: t.owner, isOn: t.isOn, gravity: t.gravity, speed: t.speed, body: t.body && { x: round(t.body.x), y: round(t.body.y), z: round(t.body.z), pieces: t.body.pieces } })
 
@@ -2131,9 +2142,13 @@ export class World {
       const isAway = this.time < p.rideUntil
       if (p.isMoved && !isAway) moves.players.push([p.id, round(p.x), round(p.y), round(p.z), round(p.facing), p.isMoving ? 1 : 0, Math.ceil(p.health)])
       if (p.isOwnNew) this.toEach.push({ to: p.id, msg: { t: 'own', ...this.ownOf(p) } })
+      const mates = p.isOwnNew || this.mateNew.has(p.id) ? this.teams.matesOf(p.id) : []
+      const mate = mates.length ? this.mateOf(p) : null
+      for (const to of mates) this.say(to, { t: 'mate', ...mate! })
       p.isMoved &&= isAway
       p.isOwnNew = false
     }
+    this.mateNew.clear()
     for (const s of this.sheep) if (s.isMoved && !s.backAt) (s.isMoved = false), moves.sheep.push([s.id, round(s.x), round(s.y), round(s.z), round(s.facing)])
     for (const t of this.tablets.values()) if (t.body?.isMoved) (t.body.isMoved = false), moves.bodies.push([t.id, round(t.body.x), round(t.body.y), round(t.body.z)])
     for (const z of this.horde.all.values()) if (z.isMoved) (z.isMoved = false), moves.zombies.push([z.id, round(z.x), round(z.y), round(z.z), round(z.facing)])

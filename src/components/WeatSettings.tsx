@@ -1,6 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { ComputerIcon, GameController03Icon, MapsIcon, PlayCircleIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
-import { HugeiconsIcon } from '@hugeicons/react'
+import { ComputerIcon, GameController03Icon, MapsIcon, PlayCircleIcon } from '@hugeicons/core-free-icons'
 import { cn } from 'cn'
 
 import { fpsNow } from '@/components/reportFacts'
@@ -12,8 +11,8 @@ import type { Play } from '@/weat/play'
 import { shadowsOf } from '@/weat/stage'
 import { LABEL } from '@/weat/style'
 
-// Weat's own settings (GameBase shows them in its panel), and the corner of the screen: how many are in the world, and what
-// 显示 puts there, the frame rate and the latency; and how finely the picture is drawn.
+// Weat's own settings (GameBase shows them in its panel), and what 显示 puts in the corner
+// of the screen, the frame rate and the latency; and how finely the picture is drawn.
 
 /** How often the figures are new (ms). */
 const READ_EVERY_MS = 1000
@@ -72,8 +71,8 @@ function Climbing() {
   return <SettingsSwitch name="自动攀爬" isOn={settings.autoJump} onChange={(autoJump) => change({ autoJump })} />
 }
 
-/** What the corner tells of the world, not of the player: how many are in it (`count`; null: not to be told now), and the figures the player has asked to see. */
-export function Readings({ play, count, className }: { play: Play; count: number | null; className?: string }) {
+/** The figures the player has asked to see. */
+export function Readings({ play, className }: { play: Play; className?: string }) {
   const [{ isFpsShown, isLatencyShown }] = useSettings()
   const [now, setNow] = useState<{ fps: number | null; latencyMs: number | null }>({ fps: null, latencyMs: null })
   const isShown = isFpsShown || isLatencyShown
@@ -87,19 +86,11 @@ export function Readings({ play, count, className }: { play: Play; count: number
     const timer = setInterval(read, READ_EVERY_MS)
     return () => clearInterval(timer)
   }, [play, isShown, isLatencyShown])
-  if (!isShown && count === null) return null
+  if (!isShown) return null
   return (
-    <div className={cn('pointer-events-none', className)}>
-      <div className={cn(LABEL, 'flex flex-col text-right')}>
-        {count !== null && (
-          <span aria-label="在线人数" className="flex items-center justify-end gap-1">
-            <HugeiconsIcon icon={UserMultipleIcon} className="size-3.5" />
-            {count}
-          </span>
-        )}
-        {isFpsShown && <span aria-label="帧率">{figure(now.fps)} FPS</span>}
-        {isLatencyShown && <span aria-label="延迟">{figure(now.latencyMs)} ms</span>}
-      </div>
+    <div className={cn(LABEL, 'pointer-events-none flex gap-x-2 text-right', className)}>
+      {isFpsShown && <span aria-label="帧率">{figure(now.fps)} FPS</span>}
+      {isLatencyShown && <span aria-label="延迟">{figure(now.latencyMs)} ms</span>}
     </div>
   )
 }

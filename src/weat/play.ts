@@ -7,7 +7,7 @@ import { levelOf, type AttributeKind } from './attributes'
 import { CAR_HEALTH, spotOf } from './carHarm'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import { drive, DRIVE_ZOOM, powerOf, stickWheel, type Driven, type Wheel } from './driving'
-import type { CarAim, Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, Uses, ZombieInfoNow } from './net'
+import type { CarAim, Cause, DevAsk, Drop, FromWorld, Inside, Life, Mate, News, Own, PlayerInfo, TabletInfo, ToWorld, Uses, ZombieInfoNow } from './net'
 import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
@@ -68,7 +68,10 @@ import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
 /** What the controls show. */
-export type Shown = { /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** The others in the world. */ others: { id: string; name: string }[] }
+export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** The others in the world. */ others: { id: string; name: string }[] }
+/** What the keys pressed in are its own, not the game's: but for a panel played beside (`data-beside`). */
+export const NOT_PLAYED = 'input, textarea, [role=dialog]:not([data-beside]), [role=menu]'
+type Speech = { word: HTMLElement; leftS: number; row: Row }
 export type Said = Omit<Extract<FromWorld, { t: 'chat' }>, 't'>
 /** What the player is eating or putting to use: from which place of the pack, how long it takes (s), and since when (ms, as performance.now). */
 export type Using = { slot: number; s: number; from: number }
@@ -113,7 +116,7 @@ export type Fallen = { id: string; cause: Cause; life: Life }
 type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; leftS: number; stride: number; step: number; leap?: number; isMoving: boolean; under?: Under | null }
 /** Dragged along under a car, there in it. */
 type Under = { car: number; along: number; across: number }
-type Person = Mover & { id: string; holds: GearKind | null; name: string; isFolk?: true; health: number; model: PersonModel; label: HTMLElement; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
+type Person = Mover & { id: string; holds: GearKind | null; name: string; isFolk?: true; health: number; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
 /** What someone is eating or putting to use; `end`: ends its ring, and is null once it is over, `overS` ago (s). */
 type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone: boolean) => void) | null; overS: number }
 type ZombieHere = Mover & { id: number; kind: ZombieKind; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
@@ -149,6 +152,15 @@ const PUT_EVERY_MS = 230
 /** How long a finger rests before a tap turns into a held one (ms). */
 const HOLD_MS = 260
 const BUBBLE_S = 4
+/** What a player says stays over them so long, and longer for each character of it, up to so long (s). */
+const SPEECH_S = 4
+const SPEECH_EACH_S = 0.08
+const SPEECH_MOST_S = 10
+/** And lies so far over their name's foot; over the player's own head, which has no name, its point just clear of it (px). */
+const SPEECH_OVER_NAME_PX = 34
+const SPEECH_OVER_HEAD_PX = 6
+/** How far its point comes out of it (px). */
+const SPEECH_POINT_PX = 6
 const STUCK_S = 0.5
 /** What struck someone is the nearest of them, so near (m). */
 const STRUCK_R = 3
@@ -161,6 +173,7 @@ const LOSS_S = 1
 const FADE_S = 0.33
 /** A word told among others: its size, and how far up out of their way it is. And how fast it goes there. */
 type Row = Pick<Told, 'w' | 'h' | 'up'>
+type Raised = { row: Row; x: number; y: number; word: HTMLElement }
 const ROW_UP_K = 14
 /** How long one faces the way it went, at the least and the most (ms); and how near the pointer a zombie is meant (px). */
 const FACE_MS = 320
@@ -394,6 +407,9 @@ export class Play {
   private me: (Walker & { id: string; name: string; facing: number; stride: number; step: number; model: PersonModel | null }) | null = null
   private own: Own = NOTHING
   private team = NO_TEAM
+  private mates: ReadonlyMap<string, Mate> = new Map()
+  /** What the player has just said, over their head. */
+  private speech: Speech | null = null
   private codex: readonly CodexEntry[] = []
   private players = new Map<string, Person>()
   private sheep = new Map<string, SheepHere>()
@@ -661,7 +677,7 @@ export class Play {
     // Come back after the link dropped: all of it anew.
     for (const id of [...this.uses.keys()]) this.over(id, false)
     this.uses.clear()
-    for (const p of this.players.values()) this.stage.remove(p.model), p.label.remove()
+    for (const p of this.players.values()) this.stage.remove(p.model), p.label.remove(), p.speech?.word.remove()
     for (const s of this.sheep.values()) this.stage.remove(s.model)
     for (const id of [...this.tablets.keys()]) this.dropTablet(id)
     for (const z of [...this.zombies.values(), ...this.dead]) this.stage.remove(z.model), z.bar?.remove()
@@ -899,12 +915,20 @@ export class Play {
     else if (m.t === 'fell') this.fellBy = { cause: m.cause, life: m.life }
     else if (m.t === 'no') this.hears.said(m.text)
     else if (m.t === 'error') this.fail('已在其他页面进入')
-    else if (m.t === 'chat') this.hears.chat(m)
+    else if (m.t === 'chat') {
+      this.hears.chat(m)
+      this.speak(m.id, m.text)
+    } else if (m.t === 'mate') {
+      const { t: _t, ...mate } = m
+      this.mates = new Map(this.mates).set(mate.id, mate)
+      this.hears.shown({ mates: this.mates })
+    }
     else if (m.t === 'team') {
       const { t: _t, ...team } = m
       this.team = team
       for (const id of this.players.keys()) this.nameMate(id)
-      this.hears.shown({ team })
+      this.mates = new Map([...this.mates].filter(([id]) => team.members.some((o) => o.id === id && o.isHere)))
+      this.hears.shown({ team, mates: this.mates })
     }
   }
 
@@ -960,7 +984,7 @@ export class Play {
     } else if (n.t === 'went') {
       const p = this.players.get(n.id)
       this.over(n.id, false)
-      if (p) this.stage.remove(p.model), p.label.remove(), this.players.delete(n.id)
+      if (p) this.stage.remove(p.model), p.label.remove(), p.speech?.word.remove(), this.players.delete(n.id)
       this.hears.shown({ count: this.countPlayers(), others: this.others() })
     } else if (n.t === 'hurt') this.hurt(n)
     else if (n.t === 'swing') {
@@ -1966,11 +1990,40 @@ export class Play {
     e.append(`${rest}${timesText(some.n)}`)
     return e
   }
+  get myId() {
+    return this.me?.id ?? ''
+  }
   private countPlayers = () => 1 + [...this.players.values()].filter((p) => !p.isFolk).length
   private others = () => [...this.players].filter(([, p]) => !p.isFolk).map(([id, { name }]) => ({ id, name }))
   /** A mate's name is in the team's colour. */
   private nameMate(id: string) {
     this.players.get(id)!.label.classList.toggle(MATE, this.team.members.some((m) => m.id === id))
+  }
+  /** What a player says, over their head for a while: over their name, in it; in place of what they said before. */
+  private speak(id: string | null, text: string) {
+    const p = id === null ? undefined : this.players.get(id)
+    const isMe = !!id && id === this.me?.id
+    if (!p && !isMe) return
+    const word = this.word(SPEECH)
+    const line = document.createElement('span')
+    line.className = SPEECH_TEXT
+    line.textContent = text
+    word.append(line)
+    const speech: Speech = { word, row: { w: word.offsetWidth, h: word.offsetHeight + SPEECH_POINT_PX, up: null }, leftS: Math.min(SPEECH_MOST_S, SPEECH_S + [...text].length * SPEECH_EACH_S) }
+    if (isMe) this.speech?.word.remove(), (this.speech = speech)
+    else if (p) p.speech?.word.remove(), (p.speech = speech)
+  }
+  /** Goes on by `dt` s, over that place, so far over it on the page (px); null: they are not to be seen. Gives what is left of it; `said`: those to be placed, clear of one another. */
+  private speakOn(speech: Speech | null, at: { x: number; y: number; z: number } | null, up: number, dt: number, said: { speech: Speech; x: number; y: number }[]) {
+    if (!speech) return null
+    speech.leftS -= dt
+    if (speech.leftS <= 0) return speech.word.remove(), null
+    if (at) {
+      const { x, y } = this.stage.toPage(at.x, at.y, at.z)
+      said.push({ speech, x, y: y - up })
+    } else speech.word.style.visibility = 'hidden'
+    speech.word.style.opacity = String(Math.min(1, speech.leftS / FADE_S))
+    return speech
   }
   say(channel: Channel, text: string) {
     this.link.send({ t: 'chat', channel, text })
@@ -1985,7 +2038,7 @@ export class Play {
     this.link.send({ t: 'quitTeam' })
   }
   private addPlayer(p: PlayerInfo) {
-    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, model: this.stage.person(p.id), label: this.word(LABEL, p.isFolk ? '' : p.name) })
+    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, speech: null, model: this.stage.person(p.id), label: this.word(LABEL, p.isFolk ? '' : p.name) })
     this.stage.hold(this.players.get(p.id)!.model, p.holds)
     if (Object.keys(p.worn).length) this.stage.dress(this.players.get(p.id)!.model, p.id, p.worn)
     this.nameMate(p.id)
@@ -2127,8 +2180,8 @@ export class Play {
   resetPoints() {
     this.link.send({ t: 'resetPoints' })
   }
-  /** The player's own figure in what they have on, for the pack. */
-  myPicture = () => (this.me ? this.stage.personPicture(this.me.id, this.own.worn) : undefined)
+  /** A player's figure in that: their own, or another's. */
+  figureIn = (worn: Worn, id = this.me?.id) => (id === undefined ? undefined : this.stage.personPicture(id, worn))
   /** What the player's own figure is drawn in. */
   private dressed = ''
   private dressMe(worn: Worn) {
@@ -2218,7 +2271,7 @@ export class Play {
 
   private onKey = (e: KeyboardEvent) => {
     const isDown = e.type === 'keydown'
-    if (isDown && (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.('input, textarea, [role=dialog], [role=menu]'))) return
+    if (isDown && (e.ctrlKey || e.metaKey || e.altKey || (e.target as HTMLElement | null)?.closest?.(NOT_PLAYED))) return
     const key = e.code
     // (From a sleep, at any key; F is the menu's: useNear.)
     if (isDown && !e.repeat && key !== 'KeyF' && (this.resting?.how === 'sleep' || GO_KEYS.includes(key)) && this.rouse() && key === 'Space') return e.preventDefault()
@@ -2826,6 +2879,8 @@ export class Play {
 
     // Everyone and everything else.
     const near = 1 - Math.exp(-dt * 12)
+    /** What is being said now, and over whom. */
+    const said: Parameters<typeof this.speakOn>[4] = []
     for (const [id, p] of this.players) {
       const [fromX, fromY, fromZ] = [p.x, p.y, p.z]
       glide(p, dt)
@@ -2856,10 +2911,14 @@ export class Play {
       const car = this.carOf(id)
       if (car) p.model.visible = false
       this.stage.outline(p.model, !p.isDown && Math.hypot(p.x - me.x, p.z - me.z) < OUTLINE_R ? 'other' : null)
-      if (p.isDown || p.passing?.isHidden) p.label.style.visibility = 'hidden'
-      else if (car) this.setWord(p.label, car.x, car.y + sizeOf(car.look).h + 0.45, car.z)
-      else this.setWord(p.label, p.x, p.y + PLAYER_H + 0.25, p.z)
+      const over = p.isDown || p.passing?.isHidden ? null : car ? { x: car.x, y: car.y + sizeOf(car.look).h + 0.45, z: car.z } : { x: p.x, y: p.y + PLAYER_H + 0.25, z: p.z }
+      if (over) this.setWord(p.label, over.x, over.y, over.z)
+      else p.label.style.visibility = 'hidden'
+      p.speech = this.speakOn(p.speech, over, SPEECH_OVER_NAME_PX, dt, said)
     }
+    const mine = this.carOf(me.id)
+    this.speech = this.speakOn(this.speech, mine ? { x: mine.x, y: mine.y + sizeOf(mine.look).h + 0.1, z: mine.z } : { x: me.x, y: me.y - this.rise + PLAYER_H + 0.1, z: me.z }, SPEECH_OVER_HEAD_PX, dt, said)
+    this.rowsUp(said.map(({ speech, x, y }) => ({ row: speech.row, word: speech.word, x, y })), dt)
     this.turnZombies(dt)
     let named: DropHere | null = null
     let namedR = DROP_NAME_R
@@ -2912,7 +2971,7 @@ export class Play {
       this.setWord(t.bubble, (m?.x ?? t.x) + 0.5, (m?.y ?? t.y) + top, (m?.z ?? t.z) + 0.5)
     }
 
-    const rows: { row: Row; x: number; y: number; word: HTMLElement }[] = []
+    const rows: Raised[] = []
     for (const l of [...this.losses]) {
       l.s += dt
       const k = Math.min(1, l.s / LOSS_S)
@@ -2924,11 +2983,7 @@ export class Play {
       if (l.s >= l.lastsS) l.word.remove(), this.losses.splice(this.losses.indexOf(l), 1)
     }
     // (Many picked up at once are told one over another.)
-    raised(rows.map(({ row, x, y }) => ({ ...row, x, y }))).forEach((up, i) => {
-      const { row, word, x, y } = rows[i]
-      row.up = row.up === null ? up : row.up + (up - row.up) * Math.min(1, dt * ROW_UP_K)
-      this.putWord(word, x, y - row.up)
-    })
+    this.rowsUp(rows, dt)
 
     if (this.press) {
       if (!this.press.isHeld && now - this.press.at > HOLD_MS) this.press.isHeld = true
@@ -3243,6 +3298,14 @@ export class Play {
     if (up) this.putWord(d.label, x, y - up)
   }
 
+  /** Words that would lie over each other, one over another. */
+  private rowsUp(rows: Raised[], dt: number) {
+    raised(rows.map(({ row, x, y }) => ({ ...row, x, y }))).forEach((up, i) => {
+      const { row, word, x, y } = rows[i]
+      row.up = row.up === null ? up : row.up + (up - row.up) * Math.min(1, dt * ROW_UP_K)
+      this.putWord(word, x, y - row.up)
+    })
+  }
   private setWord(e: HTMLElement, x: number, y: number, z: number) {
     const p = this.stage.toPage(x, y, z)
     this.putWord(e, p.x, p.y)
@@ -3296,6 +3359,9 @@ const DARK_DAY = 0.3
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
 const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-red-500 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#450a0a]'
+/** What a player says: over them, with a point to it, and no longer than four lines (all of it is in the chat). */
+const SPEECH = `z-10 w-max max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 text-[15px] leading-5 after:absolute after:top-full after:left-1/2 after:size-2.5 after:-translate-1/2 after:rotate-45 after:border-r after:border-b after:border-foreground/10 after:bg-popover`
+const SPEECH_TEXT = 'line-clamp-4 wrap-anywhere'
 const BUBBLE = `max-w-60 !whitespace-normal ${CONTROL} ${GROUND} px-3 py-1.5 text-[15px] leading-5 shadow-lg w-max`
 /** What a blow of the player's takes off one of them; what they gain by it; what they pick up. */
 const BLOW = 'text-[17px] font-bold leading-none tabular-nums text-white [paint-order:stroke_fill] [-webkit-text-stroke:3px_#0f172a]'

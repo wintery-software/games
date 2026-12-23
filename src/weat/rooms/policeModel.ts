@@ -391,14 +391,14 @@ export const POLICE: Record<string, Make> = {
 
 // ── Its floors, and what is on its walls ──
 
-const SLATE = ['#474c4e', '#52585a', '#3f4446', '#5a5c58']
-const CARPET = '#5b6470'
+const SLATE = ['#747b7e', '#80878a', '#6a7174', '#8a8c86']
+const CARPET = '#7a8594'
 const TILE = '#9b9a92'
 const REST = laidIn([
   { at: [13, 18, 31, 28], c: null },
   { at: [13, 0, 31, 10], c: CARPET }, { at: [0, 11, 12, 18], c: CARPET }, { at: [13, 11, 31, 18], c: '#8d8a80' },
   { at: [1, 20, 11, 27], c: '#b9b3a4', by: 0.03 }, { at: [0, 19, 12, 28], c: '#6f8fa6', by: 0.03 },
-  { at: [32, 0, 44, 10], c: '#6e6f6d' }, { at: [32, 19, 44, 28], c: '#232528', by: 0.06 },
+  { at: [32, 0, 44, 10], c: '#6e6f6d' }, { at: [32, 19, 44, 28], c: '#505459', by: 0.06 },
 ], { c: TILE, by: 0.035 })
 /** The rooms' floors: slate laid aslant in the lobby within a border of squares, carpet, vinyl with a blue edge, rubber. */
 export const floors = (b: Builder, plan: RoomPlan) => {

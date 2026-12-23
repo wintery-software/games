@@ -10,7 +10,7 @@ import { HEALTH_MAX } from './day'
 import { EFFECT_KINDS, effectOf, type EffectKind, powerOf, type Effects, type Powers } from './effectKinds'
 import { HEAVY_KG, kgOf, LIGHT_KG, paceWith, TIRED_K, TIRED_TIMES, type Pack } from './gear'
 
-export type Self = { pack: Pack; worn: Worn; effects: Effects; /** How strong some of the effects are. */ powers?: Powers; points?: Points }
+export type Self = { pack: Pack; /** All that is carried (kg), where the whole pack is not told: a mate's (net.ts). */ kg?: number; worn: Worn; effects: Effects; /** How strong some of the effects are. */ powers?: Powers; points?: Points }
 type Under = Pick<Self, 'effects' | 'powers'>
 /** One thing a number is made of, and what it does to it: kilograms, or a share more or less. */
 export type Part = readonly [name: string, by: number]
@@ -38,19 +38,19 @@ export const healthMost = ({ points }: Pointed): Stat => ({ value: HEALTH_MAX + 
 const powerPart = (self: Under, k: EffectKind, sign = 1): Part[] => (powerOf(self, k) ? [[effectOf(k).name, powerOf(self, k) * sign]] : [])
 
 /** So much is carried (kg). */
-export const loadOf = ({ pack }: Pick<Self, 'pack'>) => kgOf(pack)
+export const loadOf = ({ pack, kg }: Pick<Self, 'pack' | 'kg'>) => kg ?? kgOf(pack)
 type Eased = Under & Pick<Self, 'worn' | 'points'>
 const easeOf = (self: Eased) => carryOf(self.worn) + gainOf(self.points, 'load') + powerOf(self, 'hearty')
 /** So much is carried with ease (kg): with more, one goes slower. */
 export const loadMost = (self: Eased): Stat => ({ value: LIGHT_KG + easeOf(self), parts: [...pointsOn(self.points, 'load'), ...partsOf(self.worn, 'carryKg'), ...powerPart(self, 'hearty')] })
 /** How far what one carries is past what goes with ease: 0, not at all (to the 0.1 kg it is told in); 1, as far as it slows one. */
-export const overload = (self: Eased & Pick<Self, 'pack'>) => {
+export const overload = (self: Eased & Pick<Self, 'pack' | 'kg'>) => {
   const over = +loadOf(self).toFixed(1) - loadMost(self).value
   return over < 0.05 ? 0 : Math.min(1, over / (HEAVY_KG - LIGHT_KG))
 }
 /** How many times as fast as of oneself one goes. */
-export function pace(self: Eased & Pick<Self, 'pack'>): Stat {
-  const slowed = paceWith(kgOf(self.pack), easeOf(self))
+export function pace(self: Eased & Pick<Self, 'pack' | 'kg'>): Stat {
+  const slowed = paceWith(loadOf(self), easeOf(self))
   return { value: slowed * (paceOf(self.worn) + gainOf(self.points, 'pace')), parts: [...(slowed < 1 ? [['负重', slowed - 1] as const] : []), ...pointsOn(self.points, 'pace'), ...partsOf(self.worn, 'pace')] }
 }
 /** The share of a blow, and of the wounds one would leave, that what is worn, and what one is under, keeps off. */
