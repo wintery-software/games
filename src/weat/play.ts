@@ -2031,7 +2031,7 @@ export class Play {
   }
   /** The attack button, held or let go. */
   setAttack(isDown: boolean) {
-    if (isDown && this.rouse()) return
+    if (isDown && !this.isDining && this.rouse()) return
     this.isAttacking = isDown
     if (isDown) this.wield(performance.now(), null, true)
   }
@@ -2044,6 +2044,10 @@ export class Play {
     this.link.send({ t: 'hand', slot })
     if (this.me?.model) this.stage.hold(this.me.model, this.myHand)
     this.hears.shown({ own: this.own })
+  }
+  /** On a seat, with something in hand to eat or put to use: they stay on it for that. */
+  private get isDining() {
+    return this.resting?.how === 'sit' && !!this.inHand && isRemedy(gearOf(this.inHand))
   }
   /** One of what is in a place of the pack, begun to be eaten or put to use. */
   consume(slot: number) {
@@ -2243,7 +2247,9 @@ export class Play {
       return
     }
     // On a thing in the room, or a door, a finger presses that, unless one of them stands there; so does the mouse where none ever does. Beside an open menu a press only shuts it.
-    const isThing = (isTouch ? !(this.me && this.meant({ x, y }, 0)) : !!this.room?.plan.isSafe) && !!this.pick(x, y, isTouch ? THING_SLACK_PX : 0)
+    const thing = (isTouch ? !(this.me && this.meant({ x, y }, 0)) : !!this.room?.plan.isSafe) && this.pick(x, y, isTouch ? THING_SLACK_PX : 0)
+    // (With food in hand, the mouse on the seat they are on, or the table at it, is for the food.)
+    const isThing = !!thing && !(!isTouch && this.isDining && thing.id === this.resting?.thing.id)
     const isCar = isTouch && !this.wheel && this.isOnCar(x, y)
     if (this.menu || isThing || isCar) return void (this.click = { x, y, isTouch })
     this.press = { id, x, y, at: performance.now(), isHeld: !isTouch, isTouch, hand: this.hand, doneAt: 0 }
@@ -2399,7 +2405,9 @@ export class Play {
 
   /** What is in hand put to use: a weapon swung at a point of the page (null: at whatever is nearest), over and over while it is held; food begun to be eaten, once a press. */
   private wield(now: number, point: { x: number; y: number } | null, isFirst: boolean) {
-    if (this.rouse()) return
+    // (Held on as the last of it is eaten, a press does not get them up.)
+    if (this.resting && !isFirst) return
+    if (!this.isDining && this.rouse()) return
     const { me } = this
     if (!me || this.fallen || this.isFloored || this.isAway) return
     const { pack, hand } = this.own
@@ -2847,6 +2855,7 @@ export class Play {
       // (At a wheel, they are seen in the car: carModel.ts.)
       const car = this.carOf(id)
       if (car) p.model.visible = false
+      this.stage.outline(p.model, !p.isDown && Math.hypot(p.x - me.x, p.z - me.z) < OUTLINE_R ? 'other' : null)
       if (p.isDown || p.passing?.isHidden) p.label.style.visibility = 'hidden'
       else if (car) this.setWord(p.label, car.x, car.y + sizeOf(car.look).h + 0.45, car.z)
       else this.setWord(p.label, p.x, p.y + PLAYER_H + 0.25, p.z)
@@ -3101,6 +3110,7 @@ export class Play {
     for (const c of this.cars.values()) {
       // (Their own is moved here: driveOn.)
       if (c.id === this.wheel?.id) {
+        this.stage.outline(c.model, 'own')
         this.turnHarm(c, dt)
         continue
       }
@@ -3114,6 +3124,7 @@ export class Play {
       if (Math.hypot(c.tx - c.x, c.tz - c.z) > 8) Object.assign(c, { x: c.tx, y: c.ty, z: c.tz, facing: c.tf })
       c.brakeS = Math.max(0, c.brakeS - dt)
       this.putCar(c)
+      this.stage.outline(c.model, this.isRunning(c) && Math.hypot(c.x - me.x, c.z - me.z) < CAR_OUTLINE_R ? 'foe' : null)
       this.turnHarm(c, dt)
     }
     this.hears.engines([...this.cars.values()].filter(this.isRunning).map((c) => ({ id: c.id, v: c.v, isPulling: c.id === this.wheel?.id && this.isPulling, far: Math.hypot(c.x - me.x, c.z - me.z) })))
@@ -3138,6 +3149,7 @@ export class Play {
       z.blowS -= dt
       this.poseZombie(z, speedOf(z, fromX, fromY, fromZ, dt), dt)
       this.comeDown(z.model)
+      this.stage.outline(z.model, Math.hypot(z.x - this.me!.x, z.z - this.me!.z) < OUTLINE_R ? 'foe' : null)
       z.barS -= dt
       if (z.barS > 0) {
         z.bar ??= this.word(BAR)
@@ -3148,6 +3160,7 @@ export class Play {
     }
     for (const z of [...this.dead]) {
       z.deadS! += dt
+      this.stage.outline(z.model, null)
       z.redS = Math.max(0, z.redS - dt)
       // (Thrown on by the blow that ended it.)
       Object.assign(z, { x: toward(z.x, z.tx, near), z: toward(z.z, z.tz, near) })
@@ -3271,6 +3284,9 @@ const NAME_OVER_PX = 6
 /** And how far apart two names are at the least (px). */
 const NAMES_APART_PX = 4
 const MATE = '!text-sky-300'
+/** Zombies and people so near are outlined where a building seen through covers them; and cars on their way, that come faster (m). */
+const OUTLINE_R = 18
+const CAR_OUTLINE_R = 36
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
 const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-red-500 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#450a0a]'

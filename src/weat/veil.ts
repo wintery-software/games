@@ -24,6 +24,8 @@ const LINGER_S = 0.25
 /** What is so near a wall is on it (units). */
 const ON_WALL = 0.7
 const LOOK_EVERY_S = 0.08
+/** How far what stands on a roof sinks, more than it is high. */
+const SINK_H = 12
 /** How high a storey is at most: over it all is seen through, for a player with a roof over them. */
 const STOREY_H = 3.5
 /** Where on the player it is asked whether something hides them: how high, and how far to the right. */
@@ -443,12 +445,20 @@ const OVERHEAD_K = 0.45
 export const VEIL_PARS = /* glsl */ `
 uniform sampler2D veilAt, veilOpen; uniform vec3 veilBuilt[${BUILDINGS_MAX + 1}], veilMe, veilWay; uniform vec3 veilTrees[${TREES_MAX}]; uniform float veilTreesK[${TREES_MAX}], isVeil, veilLeft; uniform vec2 veilStorey;
 float veiled = 0.;`
+/** For the shadow of the land: what stands on a roof sinks into the building as that is seen through, and its shadow with it. (Straight down, so that a corner of it past the roof's edge draws nothing out over the ground.) */
+export const ROOF_SINKS_PARS = `attribute vec3 soil; uniform sampler2D veilAt; uniform vec3 veilBuilt[${BUILDINGS_MAX + 1}];`
+export const ROOF_SINKS = /* glsl */ `
+if (soil.z > .5) {
+  vec3 b = veilBuilt[int(texture2D(veilAt, (modelMatrix * vec4(transformed, 1.)).xz / ${SPAN.toFixed(1)}).r * 255. + .5)];
+  if (b.z < 1.5) transformed.y -= b.x * ${SINK_H.toFixed(1)};
+}`
 /** `hasTrees`: a tree's trunk and limbs are in it, each point with the cell its tree is in (`vStem`): of a tree, all is seen through or nothing. */
 export const veilIn = (hasTrees: boolean) => /* glsl */ `
 {
   vec3 n = normalize((vec4(vNormal, 0.) * viewMatrix).xyz);
   vec2 of = vPlace.xz - n.xz * .02;
   int i = int(texture2D(veilAt, of / ${SPAN.toFixed(1)}).r * 255. + .5);
+  ${hasTrees ? '' : 'bool isOnRoof = i > 0 && vSoil.z > .5;'}
   ${hasTrees ? '' : `// (What a wall has standing out from its cells, a balcony or an awning, is of the building it is on.)
   for (int j = 0; j < 8 && i == 0; j++) {
     vec2 by = of + ${OUT} * vec2(cos(float(j) * .7854), sin(float(j) * .7854));
@@ -472,6 +482,8 @@ export const veilIn = (hasTrees: boolean) => /* glsl */ `
     vec3 b = veilBuilt[i];
     bool isBefore = ${isBefore('of')} && vPlace.y > veilStorey.x + ${hasTrees ? THING_FLOOR : CUT.floor};
     if (b.z > .5 ? isBefore || vPlace.y > veilStorey.y + ${CUT.ceiling} : vPlace.y > b.y + ${CUT.foot}) veiled = b.x * (1. - veilLeft * (b.z > .5 ? ${OVERHEAD_K} : 1.));
+    ${hasTrees ? '' : `// (What stands on its roof goes altogether, a grain at a time: it tells nothing of the building, and dark on a light roof it would hide more than all the rest.)
+    if (isOnRoof && veiled > 0. && fract(52.9829 * fract(dot(floor(gl_FragCoord.xy), vec2(.06711, .00584)))) < b.x) discard;`}
   }
   ${hasTrees ? `for (int j = 0; j < ${TREES_MAX}; j++) if (veilTreesK[j] > 0. && vPlace.y > veilTrees[j].z + .05 && distance(vStem + .5, veilTrees[j].xy) < .1) veiled = max(veiled, veilTreesK[j] * (1. - veilLeft));` : ''}
   if ((veiled > 0.) != (isVeil > .5)) discard;

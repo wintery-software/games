@@ -11,8 +11,8 @@ import { AffixLine, AffixList, Picture } from '@/components/WeatPack'
 import type { PanelProps } from '@/components/WeatRoom'
 import { affixesMost, openTo } from '@/weat/affixes'
 import { AFFIX_COST, canForge, lookOf, partsIn, scrapOf, type ForgeAsk, type ForgeShows } from '@/weat/forge'
-import { gearIn, gearOf } from '@/weat/gear'
-import { BODY, NAME, NOTE, PANEL } from '@/weat/style'
+import { gearOf } from '@/weat/gear'
+import { BODY, NAME, NOTE, PANEL, WHOLE } from '@/weat/style'
 
 /** The workbench at home (weat/forge.ts): the weapons in the pack, and of one picked its affixes, those it has and those there is room for, each with what it costs in parts of those there are; and all it may yet be given. */
 export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps) {
@@ -45,9 +45,9 @@ export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps)
         <div className="grid gap-4 sm:grid-cols-[2fr_3fr] landscape-phone:grid-cols-[2fr_3fr] landscape-phone:gap-3">
           <div role="group" aria-label="武器" className="grid max-h-[26dvh] auto-rows-min grid-cols-2 gap-2 overflow-y-auto sm:max-h-[56dvh] sm:grid-cols-1 landscape-phone:max-h-[calc(100dvh-6.5rem)] landscape-phone:grid-cols-1">
             {slots.map((i) => (
-              <GlassButton key={i} size="lg" aria-pressed={i === slot} className={cn('min-w-0 shrink-0 justify-start gap-2 !pr-3 !pl-1.5', i === slot && CHOSEN)} onClick={() => (setPicked(i), setScraps(null))}>
+              <GlassButton key={i} size="lg" aria-pressed={i === slot} className={cn('!h-auto min-h-12 min-w-0 shrink-0 justify-start gap-2 py-1 !pr-3 !pl-1.5', i === slot && CHOSEN)} onClick={() => (setPicked(i), setScraps(null))}>
                 <Picture src={pictureOf(own.pack[i]!.kind)} className="size-9" />
-                <span className="truncate">{i === slot ? gearIn(own.pack[i]!).name : <GearName stack={own.pack[i]!} />}</span>
+                <span className={cn(WHOLE, 'text-left leading-5')}><GearName stack={own.pack[i]!} isPlain={i === slot} /></span>
               </GlassButton>
             ))}
           </div>

@@ -53,7 +53,7 @@ import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
 import { FIRST_WAY, Turning } from './turning'
 import { weatTuning } from './tuning'
-import { Veil, veilIn, VEIL_PARS } from './veil'
+import { ROOF_SINKS, ROOF_SINKS_PARS, Veil, veilIn, VEIL_PARS } from './veil'
 import { wreck } from './wreckModel'
 import { buildOf, isShared, LOOKS, zombieGeometry } from './zombieModel'
 import { ZOMBIE_KINDS, zombieOf, type ZombieKind } from './zombies'
@@ -151,6 +151,12 @@ const BEAM_COLOR = '#ffe6b8'
 const FIGURE_LAYER = 2
 /** The things there is something to do with, in a room or the doors out on the land, each by itself: never drawn but for its outline, and met by the pointer. */
 const THING_LAYER = 3
+/** Who and what else is outlined where a building seen through covers them, and in what colour (linear): the player's own car as they are, what may harm them, and the other people. */
+const OUTLINES = { own: FIGURE_LAYER, foe: 4, other: 5 } as const
+export type Outline = keyof typeof OUTLINES
+const OUTLINE_COLORS = { own: [0.2, 0.65, 0.97], foe: [1, 0.13, 0.07], other: [0.4, 0.95, 0.3] } as const
+/** What the outlined are drawn with, for the finished picture to tell by its alpha: the player, or a thing (1), over all others, whoever is before them; or one outlined only where covered. */
+const flatOf = (who: Outline) => new T.MeshBasicMaterial({ color: new T.Color(...OUTLINE_COLORS[who]), opacity: who === 'own' ? 1 : 0.5, blending: T.NoBlending, depthTest: who !== 'own' })
 
 /**
  * A tile's colour or relief: the pixel of it that is met, or, by `soft`, the middle of the four round it that a small
@@ -256,6 +262,7 @@ export class Stage {
   private bodyMaterial: T.MeshLambertMaterial
   private hurtMaterial: T.MeshLambertMaterial
   private bodyShadow = new T.MeshDepthMaterial()
+  private landShadow = new T.MeshDepthMaterial({ side: T.DoubleSide })
   private leaves: LeafMaterials
   private glow = { value: 1 }
   /** How brightly the lamps behind the windows burn. */
@@ -267,7 +274,10 @@ export class Stage {
   private ground = { c: -1, y: 0 }
   private isVeil = { value: 0 }
   private figure: { model: PersonModel; x: number; y: number; z: number; isGrounded: boolean } | null = null
-  private flat = new T.MeshBasicMaterial()
+  private flat = flatOf('own')
+  private flats = { foe: flatOf('foe'), other: flatOf('other') }
+  /** The zombies, people and cars that are outlined now, and as what. */
+  private outlined = new Map<T.Object3D, Outline>()
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
   private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: Lamp[]; crowns: Crown[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[] }>()
@@ -349,6 +359,11 @@ export class Stage {
     for (const m of [this.material, this.thingsMaterial, this.bodyMaterial, this.hurtMaterial]) m.shadowSide = T.FrontSide
     // (The far walls of a building too: no thread of sun gets through where two pieces of its near ones meet.)
     this.landMaterial.shadowSide = T.DoubleSide
+    this.landShadow.onBeforeCompile = (s) => {
+      const { veilAt, veilBuilt } = this.veil.uniforms
+      Object.assign(s.uniforms, { veilAt, veilBuilt })
+      s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${ROOF_SINKS_PARS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${ROOF_SINKS}`)
+    }
     this.leaves = new LeafMaterials({ white: this.sky.white, cover: this.sky.cover }, this.veil, this.isVeil, { pars: SNOW_PARS, lies: SNOW_LIES })
     this.legGeometry = this.geometryOf(legModel)
     this.bladesGeometry = this.geometryOf(bladesModel)
@@ -377,7 +392,7 @@ export class Stage {
     // (All of them: with others, the land would take shaders of its own there.)
     for (const l of [this.sun, this.air, ...this.lamps, ...this.beams, ...this.effects.lights, ...this.entrances.lights]) l.layers.enable(VEIL_LAYER)
     this.sky.group.traverse((o) => o instanceof T.Light && o.layers.enable(VEIL_LAYER))
-    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, share: { value: 1 }, figure: { value: this.figureTarget.texture }, outline: { value: 0 }, drain: { value: 0 }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false, transparent: true })
+    this.post = new T.ShaderMaterial({ uniforms: { t: { value: this.target.texture }, z: { value: this.target.depthTexture }, veil: { value: this.veilTarget.texture }, veilZ: { value: this.veilTarget.depthTexture }, isLaid: { value: 0 }, share: { value: 1 }, figure: { value: this.figureTarget.texture }, figureZ: { value: this.figureTarget.depthTexture }, outline: { value: 0 }, covered: { value: 0 }, drain: { value: 0 }, px: { value: new T.Vector2() }, fog: { value: 0 }, fogColor: { value: new T.Color() }, eye: { value: new T.Vector3() }, across: { value: new T.Vector3() }, up: { value: new T.Vector3() }, toCamera: { value: this.toCamera }, drift: { value: new T.Vector2() } }, vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: POST, depthTest: false, transparent: true })
     this.quad.add(new T.Mesh(new T.PlaneGeometry(2, 2), this.post))
     this.untune = weatTuning.on((k) => {
       if (k === 'unitPx' || k === 'phoneUnitPx') this.fit()
@@ -558,6 +573,7 @@ export class Stage {
     this.drop(c)
     const land = new T.Mesh(model.land, this.landMaterial)
     land.castShadow = land.receiveShadow = true
+    land.customDepthMaterial = this.landShadow
     const things = this.mesh(model.things)
     things.material = this.thingsMaterial
     const leaves = model.leaves && this.leaves.mesh(model.leaves)
@@ -779,6 +795,8 @@ export class Stage {
     if (!isLong(kind)) m.scale.setScalar(0.55)
     // (Seen through walls with whoever holds it.)
     if (p === this.figure?.model) m.layers.enable(FIGURE_LAYER)
+    const outline = this.outlined.get(p)
+    if (outline) m.layers.enable(OUTLINES[outline])
     p.userData.grip.add(m)
   }
   private gearGeometry(kind: DropKind) {
@@ -940,6 +958,7 @@ export class Stage {
     this.scene.remove(o)
     this.cars.delete(o as CarModel)
     this.alight.delete(o as CarModel)
+    this.outlined.delete(o)
     o.traverse((m) => {
       if (m instanceof T.SkinnedMesh) m.skeleton.dispose()
       if (m instanceof T.Mesh && ![this.sheepGeometry, this.bombGeometry, this.legGeometry, this.bladesGeometry, ...this.gear.values()].includes(m.geometry) && !isShared(m.geometry) && !isCarPart(m.geometry)) m.geometry.dispose()
@@ -953,6 +972,17 @@ export class Stage {
       figure?.model.traverse((o) => o.layers.enable(FIGURE_LAYER))
     }
     this.figure = figure
+  }
+  /** Has someone, or a car, outlined where what is seen through covers them; null: not any more. */
+  outline(o: T.Object3D, as: Outline | null) {
+    const was = this.outlined.get(o) ?? null
+    if (was === as) return
+    o.traverse((m) => {
+      if (was) m.layers.disable(OUTLINES[was])
+      if (as) m.layers.enable(OUTLINES[as])
+    })
+    if (as) this.outlined.set(o, as)
+    else this.outlined.delete(o)
   }
   private *crowns() {
     for (const { crowns } of this.chunks.values()) yield* crowns
@@ -1276,7 +1306,7 @@ export class Stage {
     // As they are for their shadows, and as the figure; and by themselves.
     const body = (m: T.Material) => figureOf(one.userData.mesh.geometry, m).mesh
     const [apart, alone] = [new T.Group(), new T.Group()]
-    apart.add(new T.Mesh(things.geometry, new T.MeshDepthMaterial()), body(this.bodyShadow), new T.Mesh(things.geometry, this.flat), body(this.flat))
+    apart.add(new T.Mesh(things.geometry, new T.MeshDepthMaterial()), new T.Mesh(land, this.landShadow), body(this.bodyShadow), new T.Mesh(things.geometry, this.flat), body(this.flat))
     if (leafy?.customDepthMaterial) apart.add(new T.Mesh(leafy.geometry, leafy.customDepthMaterial))
     alone.add(new T.Mesh(things.geometry, this.material), body(this.bodyMaterial))
     // (A shader is of what it draws to, too: a picture of a thing, the world's own, then the screen.)
@@ -1370,17 +1400,18 @@ export class Stage {
 
   /** What hides the player, and the player themselves, drawn apart, for the finished picture to lay over the rest. */
   private reveal() {
-    const { isLaid, outline } = this.post.uniforms
+    const { isLaid, outline, covered } = this.post.uniforms
     const isOn = this.veil.isOn
     const isThing = [...this.things.values()].some((t) => t.mesh.visible)
     const isFigure = !this.room && !!this.figure && (isOn || this.veil.isHidden)
     const isHidden = isThing || (this.veil.isHidden && !!this.figure)
     isLaid.value = isOn ? 1 : 0
     outline.value = isThing ? THING_OUTLINE_PX : isHidden ? TUNED.outlinePx : 0
+    covered.value = isOn ? TUNED.outlinePx : 0
     // (Hidden by the very wall whose door it is, the player is outlined with it.)
     if (isOn || isHidden) this.drawApart(isOn, [...(isThing ? [THING_LAYER] : []), ...(isFigure || (!isThing && this.figure) ? [FIGURE_LAYER] : [])])
   }
-  /** `outlined`: the layers of what is drawn round: a thing there is something to do with, whoever is the figure. */
+  /** `outlined`: the layers of what is drawn round, seen through or not: a thing there is something to do with, whoever is the figure. */
   private drawApart(isOn: boolean, outlined: readonly number[]) {
     const { background } = this.scene
     this.scene.background = null
@@ -1393,11 +1424,19 @@ export class Stage {
       this.gl.render(this.scene, this.camera)
       this.isVeil.value = 0
     }
-    this.scene.overrideMaterial = this.flat
-    this.camera.layers.disableAll()
-    for (const layer of outlined) this.camera.layers.enable(layer)
     this.gl.setRenderTarget(this.figureTarget)
-    if (outlined.length) this.gl.render(this.scene, this.camera)
+    this.gl.clear()
+    this.gl.autoClear = false
+    const outline = (material: T.Material, layers: readonly number[]) => {
+      this.scene.overrideMaterial = material
+      this.camera.layers.disableAll()
+      for (const layer of layers) this.camera.layers.enable(layer)
+      this.gl.render(this.scene, this.camera)
+    }
+    const others = isOn ? new Set(this.outlined.values()) : null
+    for (const who of ['foe', 'other'] as const) if (others?.has(who)) outline(this.flats[who], [OUTLINES[who]])
+    if (outlined.length) outline(this.flat, outlined)
+    this.gl.autoClear = true
     this.scene.overrideMaterial = null
     this.camera.layers.set(0)
     this.scene.background = background
@@ -1570,6 +1609,7 @@ export class Stage {
     })
     for (const g of this.gear.values()) g.dispose()
     for (const t of [this.veilTarget, this.figureTarget]) t.dispose()
+    for (const m of [this.flat, ...Object.values(this.flats)]) m.dispose()
     this.veil.caps.geometry.dispose()
     this.veil.caps.material.dispose()
     this.leaves.end()
@@ -1603,7 +1643,7 @@ function waves() {
 /** Among leaves a line is drawn only where they stand so far before what is behind them (units): round a bough, not round each leaf. */
 const LEAF_LINE = 2.4
 /** The small picture, finished: what hides the player laid over it, and their outline; fog, thickest low on the land and drifting with the wind; for one who has fallen, the colours gone (`drain`) and the edges dark; an ink line where a thing stands well in front of what is behind it (not where the ground only falls away, or by a kerb's height), and few colours, quiet ones, dithered between. */
-const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure;uniform vec2 px,drift;uniform float fog,isLaid,outline,drain,share;uniform vec3 fogColor,eye,across,up,toCamera;
+const POST = `varying vec2 u;uniform sampler2D t,z,veil,veilZ,figure,figureZ;uniform vec2 px,drift;uniform float fog,isLaid,outline,covered,drain,share;uniform vec3 fogColor,eye,across,up,toCamera;
 float h(vec2 p){p=fract(p*vec2(123.34,345.45));p+=dot(p,p+34.345);return fract(p.x*p.y);}
 float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1.,0.)),f.x),mix(h(i+vec2(0.,1.)),h(i+vec2(1.,1.)),f.x),f.y);}
 const mat3 A=mat3(.4122,.2119,.0883,.5363,.6807,.2817,.0514,.1074,.6300),B=mat3(.2105,1.978,.0259,.7936,-2.4286,.7828,-.0041,.4506,-.8087);
@@ -1611,14 +1651,15 @@ float d(vec2 o){return texture2D(z,u+o*px).r*${(FAR - NEAR).toFixed(1)};}
 float bend(vec2 o){return d(o)+d(-o)-2.*texture2D(z,u).r*${(FAR - NEAR).toFixed(1)};}
 float bayer(vec2 p){ivec2 i=ivec2(mod(p,4.));int m[16]=int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5);return (float(m[i.y*4+i.x])+.5)/16.-.5;}
 float e(vec2 o){return texture2D(veilZ,u+o*px).r*${(FAR - NEAR).toFixed(1)};}
-float g(vec2 o){return texture2D(figure,u+o*px).a;}
+vec4 g(vec2 o){return texture2D(figure,u+o*px);}
+bool isCovered(vec2 o){float w=d(o);return texture2D(veil,u+o*px).a>0.&&e(o)<w&&texture2D(figureZ,u+o*px).r*${(FAR - NEAR).toFixed(1)}<w+.3;}
 vec3 low(vec3 c){return c/(1.+max(0.,max(c.r,max(c.g,c.b))-1.));}
 void main(){vec4 seen=texture2D(t,u);vec3 c=low(seen.rgb);
 float here=d(vec2(0.)),far=max(max(d(vec2(1.,0.)),d(vec2(-1.,0.))),d(vec2(0.,1.)));if(far-here>(seen.a<.6?${LEAF_LINE}:.8)&&max(bend(vec2(1.,0.)),bend(vec2(0.,1.)))>1.1)c*=.55;
-float me=isLaid>0.||outline>0.?g(vec2(0.)):0.;
+float who=isLaid>0.||outline>0.?g(vec2(0.)).a:0.,me=who>.9||who>.3&&isLaid>0.&&isCovered(vec2(0.))?1.:0.;
 if(isLaid>0.){vec4 v=texture2D(veil,u);float w=e(vec2(0.));if(v.a>0.&&w<here){v.rgb=low(v.rgb);if(max(max(e(vec2(1.,0.)),e(vec2(-1.,0.))),e(vec2(0.,1.)))-w>.8)v.rgb*=.5;
 c=here>${(FAR - NEAR - 1).toFixed(1)}?v.rgb*.5:mix(v.rgb,c,mix(v.a,1.,me*.7));}}
-if(outline>0.&&me<.5){float o=0.;for(float i=-3.;i<=3.;i++)for(float j=-3.;j<=3.;j++)if(i*i+j*j<=outline*outline+.5)o=max(o,g(vec2(i,j)));c=mix(c,vec3(.2,.65,.97),o);}
+if((outline>0.||covered>0.)&&who<.9){vec3 line;float o=0.;for(float i=-3.;i<=3.;i++)for(float j=-3.;j<=3.;j++){float r=i*i+j*j-.5;if(r>max(outline*outline,covered*covered))continue;vec4 q=g(vec2(i,j));if(q.a>.9&&r<=outline*outline)o=1.,line=q.rgb;else if(o<.5&&q.a>.3&&q.a<.9&&who<.3&&r<=covered*covered&&isCovered(vec2(i,j)))o=.5,line=q.rgb;}if(o>0.)c=line;}
 if(fog>.01){vec2 s=u*2.-1.;vec3 w=eye+across*s.x+up*s.y-toCamera*(here+${NEAR.toFixed(1)});
 vec2 q=w.xz+drift;float k=n(q*.11)*.6+n(q*.27+7.)*.3+n(q*.6)*.1;c=mix(c,fogColor,clamp(fog*(.1+exp(-max(0.,w.y-6.5)*.2)*(smoothstep(.2,.8,k)*.75)),0.,.7));}
 vec3 l=B*pow(max(A*c,0.),vec3(1./3.));if(drain>0.){l.yz*=1.-.9*drain;l.x*=1.-drain*(.04+.45*smoothstep(.45,1.35,length(u*2.-1.)));}float b=bayer(gl_FragCoord.xy);l.yz*=.93;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;

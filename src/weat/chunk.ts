@@ -107,6 +107,8 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
     const next = at + (CHUNK + 1) * 2
     return ((grime![at] * (1 - fv) + grime![at + 2] * fv) * (1 - fu) + (grime![next] * (1 - fv) + grime![next + 2] * fv) * fu) * 255
   }
+  /** What is drawn now stands on a roof: `soil` tells that too (veil.ts). */
+  let isOnRoof = false
   const face: Face = (at, face, tone, uv, variant, k) => {
     const isSoiled = !!grime && face[1] > 0.6
     if (n === room.quads) widen()
@@ -115,6 +117,7 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
     const K = (65535 / TINT_MAX) * k
     for (let i = 0; i < 4; i++) {
       for (const j of [0, 1] as const) room.soil[n * 16 + i * 4 + j] = isSoiled ? soilAt(at[i * 3], at[i * 3 + 2], j) : 0
+      room.soil[n * 16 + i * 4 + 2] = isOnRoof ? 255 : 0
       for (let j = 0; j < 3; j++) {
         room.at[i12 + i * 3 + j] = at[i * 3 + j]
         room.normal[i12 + i * 3 + j] = Math.round(face[j] * 127)
@@ -268,8 +271,12 @@ export function* buildingChunk(...[grid, c, lines = [], fine = null, tones = nul
       // (Gone with the ground an explosion took from under it: solids.ts has it so too.)
       const under = getNow(x0 + x, y, z0 + z)
       const top = y + heightOf(under)
+      // (Not what stands on the ground against a wall, a corner of it in the building's own cells.)
+      const [cos, sin] = [Math.cos(box.turn) / 2, Math.sin(box.turn) / 2]
+      isOnRoof = [[0, 0], [1, 1], [1, -1], [-1, 1], [-1, -1]].every(([u, o]) => !isCovered(grid, Math.floor(x0 + box.x + cos * box.w * u - sin * box.d * o), y, Math.floor(z0 + box.z + sin * box.w * u + cos * box.d * o)))
       if (toneOf(under)) drawBox(face, box, slope(x0 + x + 0.5, z0 + z + 0.5, top) - top + box.y, tones.all, x0, z0)
     }
+  isOnRoof = false
   if (fine && tones) for (const p of fine.slopes) if (toneOf(get(x0 + p.under[0], p.under[1], z0 + p.under[2]))) drawSlope(face, p, tones.all, x0, z0)
   /** How high the ground is drawn at a place about the height `y`, for what lies on it; null: something stands there. */
   const lieAt = (y: number) => (x: number, z: number) => {
