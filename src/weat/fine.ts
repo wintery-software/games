@@ -98,6 +98,9 @@ export const isWhole = (p: Piece, get: (x: number, y: number, z: number) => numb
 const BACK = 0.16
 const FRAME = 0.09
 const PARAPET_H = 0.75
+const COPING_H = 0.1
+/** How far a finely drawn wall goes up over its roof. */
+export const OVER_ROOF_H = PARAPET_H + COPING_H
 
 /** How deep the sides of a way in go. */
 const DOOR_DEEP = 0.9
@@ -230,11 +233,11 @@ export function drawPiece(face: Face, p: Piece, tones: readonly Tone[], trims: T
     const [a, b] = [has(HAS.innerA) ? -t : 0, W + (has(HAS.innerB) ? t : 0)]
     front(0, W, p.h - 0.06, p.h + PARAPET_H, 0, wall)
     face([...at(b, p.h, -t), ...at(a, p.h, -t), ...at(a, p.h + PARAPET_H, -t), ...at(b, p.h + PARAPET_H, -t)], [-nx, 0, -nz], tones[p.tone], FULL, 0, 1)
-    lid(a, b, -t - 0.05, 0.08, p.h + PARAPET_H + 0.1, trims.coping)
-    front(0, W, p.h + PARAPET_H, p.h + PARAPET_H + 0.1, 0.08, trims.coping)
-    side(a, -t - 0.05, 0.08, p.h + PARAPET_H, p.h + PARAPET_H + 0.1, -1, trims.coping)
-    side(b, -t - 0.05, 0.08, p.h + PARAPET_H, p.h + PARAPET_H + 0.1, 1, trims.coping)
-    face([...at(b, p.h + PARAPET_H, -t - 0.05), ...at(a, p.h + PARAPET_H, -t - 0.05), ...at(a, p.h + PARAPET_H + 0.1, -t - 0.05), ...at(b, p.h + PARAPET_H + 0.1, -t - 0.05)], [-nx, 0, -nz], trims.coping, FULL, 0, 1)
+    lid(a, b, -t - 0.05, 0.08, p.h + PARAPET_H + COPING_H, trims.coping)
+    front(0, W, p.h + PARAPET_H, p.h + PARAPET_H + COPING_H, 0.08, trims.coping)
+    side(a, -t - 0.05, 0.08, p.h + PARAPET_H, p.h + PARAPET_H + COPING_H, -1, trims.coping)
+    side(b, -t - 0.05, 0.08, p.h + PARAPET_H, p.h + PARAPET_H + COPING_H, 1, trims.coping)
+    face([...at(b, p.h + PARAPET_H, -t - 0.05), ...at(a, p.h + PARAPET_H, -t - 0.05), ...at(a, p.h + PARAPET_H + COPING_H, -t - 0.05), ...at(b, p.h + PARAPET_H + COPING_H, -t - 0.05)], [-nx, 0, -nz], trims.coping, FULL, 0, 1)
   }
 }
 

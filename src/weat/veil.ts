@@ -6,7 +6,8 @@ import * as T from 'three'
 
 import { type Grid, HEIGHT, SIZE } from './grid'
 import type { Crown } from './chunk'
-import { heightOf, isCar, isGrowth, kindOf } from './kinds'
+import { OVER_ROOF_H } from './fine'
+import { heightOf, isCar, isGrowth, kindOf, toneOf } from './kinds'
 import { CHEST_H, PLAYER_H, PLAYER_R } from './walk'
 
 /** The columns kept, round the player: so many each way (they repeat, as the sky's `cover` does). */
@@ -27,7 +28,7 @@ const STOREY_H = 3.5
 const POINTS = [[PLAYER_H - 0.15, 0], [CHEST_H, 0], [0.6, 0], [CHEST_H, PLAYER_R], [CHEST_H, -PLAYER_R]] as const
 
 /** Where a building is seen through from, over its foot, over the floor the player is on, and over the ceiling. */
-const CUT = { foot: 0.05, floor: 0.15, ceiling: 0.02 }
+const CUT = { foot: 0.05, floor: 0.15, ceiling: 0.02, out: 0.6 }
 /** Whether a column, all of it, is before the player: `place` is anywhere in it. */
 const isBefore = (place: string) => `dot(floor(${place}) + .5 - veilMe.xz, normalize(veilWay.xz)) > .5`
 const CAP_COLOR = '#8b909a'
@@ -246,6 +247,14 @@ export class Veil {
         this.see(x, z, least, me, grid, topAt, was)
         return false
       })
+      // (What a finely drawn wall goes up over its roof is not in the cells: met by looking so much lower.)
+      if (isMain)
+        grid.hit(p.x + d.x * 0.45, p.y + d.y * 0.45 - OVER_ROOF_H, p.z + d.z * 0.45, d.x, d.y, d.z, SIGHT, undefined, ({ x, y, z }) => {
+          if (!toneOf(grid.get(x, y, z)) || grid.get(x, y + 1, z) || topAt(x, z) < least) return false
+          isHidden = true
+          this.see(x, z, least, me, grid, topAt, was)
+          return false
+        })
     })
     for (const crown of crowns)
       if (points.slice(0, 2).some((p) => isUnder(crown, p, d))) {
@@ -290,7 +299,8 @@ export class Veil {
     if (i < 0) return
     const found = buildingAt(topAt, x, z, least, me)
     const { columns } = found
-    this.buildings[i] = { columns, foot: this.floorOf(found, grid), k: was?.buildings[was.at[slotOf(x, z)]]?.k ?? 0, seenAt: this.time }
+    // (What of it is lower than their feet hides nothing of them: it stays.)
+    this.buildings[i] = { columns, foot: this.floorOf({ columns, foot: Math.max(found.foot, this.foot) }, grid), k: was?.buildings[was.at[slotOf(x, z)]]?.k ?? 0, seenAt: this.time }
     this.fill(i, columns)
   }
   private fill(i: number, columns: number[]) {
@@ -317,6 +327,9 @@ export function isUnder({ at, r, up }: Crown, p: Place, d: Place) {
   return along > 0 && Math.hypot(dx - along * ax, dy - along * ay, dz - along * az) < r
 }
 
+/** How far what stands out from a wall reaches from its cells. */
+const OUT = 1.45
+
 /** How much of what is over a player's ceiling is left, of what is left of the rest: they are in the middle of it. */
 const OVERHEAD_K = 0.45
 
@@ -331,10 +344,17 @@ float veiled = 0.;`
 export const veilIn = (hasTrees: boolean) => /* glsl */ `
 {
   vec3 n = normalize((vec4(vNormal, 0.) * viewMatrix).xyz);
-  int i = int(texture2D(veilAt, (vPlace.xz - n.xz * .02) / ${SPAN.toFixed(1)}).r * 255. + .5);
+  vec2 of = vPlace.xz - n.xz * .02;
+  int i = int(texture2D(veilAt, of / ${SPAN.toFixed(1)}).r * 255. + .5);
+  ${hasTrees ? '' : `// (What a wall has standing out from its cells, a balcony or an awning, is of the building it is on.)
+  for (int j = 0; j < 8 && i == 0; j++) {
+    vec2 by = of + ${OUT} * vec2(cos(float(j) * .7854), sin(float(j) * .7854));
+    int near = int(texture2D(veilAt, by / ${SPAN.toFixed(1)}).r * 255. + .5);
+    if (near > 0 && vPlace.y > veilBuilt[near].y + ${CUT.out}) i = near, of = by;
+  }`}
   if (i > 0) {
     vec3 b = veilBuilt[i];
-    bool isBefore = ${isBefore('vPlace.xz - n.xz * .02')} && vPlace.y > veilStorey.x + ${CUT.floor};
+    bool isBefore = ${isBefore('of')} && vPlace.y > veilStorey.x + ${CUT.floor};
     if (b.z > .5 ? isBefore || vPlace.y > veilStorey.y + ${CUT.ceiling} : vPlace.y > b.y + ${CUT.foot}) veiled = b.x * (1. - veilLeft * (b.z > .5 ? ${OVERHEAD_K} : 1.));
   }
   ${hasTrees ? `for (int j = 0; j < ${TREES_MAX}; j++) if (veilTreesK[j] > 0. && vPlace.y > veilTrees[j].z + .05 && distance(vStem + .5, veilTrees[j].xy) < .1) veiled = max(veiled, veilTreesK[j] * (1. - veilLeft));` : ''}
