@@ -1,6 +1,7 @@
 // Plays the world's sounds, quieter the farther off they are, and what goes on round the player (rain, wind,
 // water, machines), each going round and turned up and down as told. All are real recordings: some the other games
-// already have, the rest cut by scripts/weat-sounds.mjs, which names their sources; the rain is "Rain (loopable)" by
+// already have, the rest cut by scripts/weat-sounds.mjs, which names their sources (the cars' by
+// scripts/weat-car-sounds.mjs); the rain is "Rain (loopable)" by
 // Ylmir (OpenGameArt, CC0), 26 s of it, its end laid over its start, softened.
 
 import { audio, onAudio } from '@/components/audio'
@@ -53,6 +54,10 @@ export const WAYS: Record<Sound, Way> = {
   coins: { gain: 0.25, heard: 8 },
   eat: { gain: 0.3, heard: 8 },
   treat: { gain: 0.3, heard: 8 },
+  // (The cars': quiet, and one in some while at the most (play.ts).)
+  car: { file: 'weat/car-pass.mp3', gain: 0.3, heard: 34 },
+  horn: { file: 'weat/car-horn.mp3', gain: 0.22, heard: 44 },
+  ram: { file: 'anycube/impact.mp3', gain: 0.5, heard: 30, rate: 0.75 },
   ...each('bird', Object.keys(BIRD_GAIN) as Bird[], (b) => ({ gain: BIRD_GAIN[b], heard: 40, sheet: BIRD_SHEET })),
 }
 

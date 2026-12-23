@@ -6,6 +6,7 @@ import { readFine, tonesFrom, type FineSquare, type Tone, type Trims } from './f
 import { chunkOf, CHUNKS, inChunk, unpackChunk } from './grid'
 import type { EXAMPLES } from './script'
 import FILE from './land.json'
+import { parkPlanes } from './planes'
 
 /** Where the land's file is. Its name is of what is in it: another land has another. */
 export const LAND_URL = `/weat/${FILE.file}`
@@ -31,6 +32,8 @@ export type Land = {
   chunk: (c: number) => Uint16Array
   /** How high the highest thing in a square reaches. */
   topOf: (c: number) => number
+  /** How far what stands in a square is drawn out over its edges (m): a plane's wings (planes.ts). */
+  wideOf?: (c: number) => number
   linesOf: (c: number) => Line[]
   /** What of a square is drawn finer than its cells (fine.ts), and in which tones; whether anything is. */
   fineOf: (c: number) => FineSquare | null
@@ -107,8 +110,8 @@ const unzipped = async (answer: Response) => {
   if (!answer.ok || !answer.body) throw new Error(`no land: ${answer.status}`)
   return new Uint8Array(await new Response(answer.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())
 }
-/** The land out of what its address answered. */
-export const landFrom = async (answer: Response): Promise<Land> => readLand(await unzipped(answer))
+/** The land out of what its address answered, with the planes that stand on it. */
+export const landFrom = async (answer: Response): Promise<Land> => parkPlanes(readLand(await unzipped(answer)))
 /** Only the squares of one, of whatever make it is. */
 export async function squaresFrom(answer: Response): Promise<Land['chunk']> {
   const cells = openLand(await unzipped(answer)).part()

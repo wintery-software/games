@@ -7,7 +7,7 @@ import * as T from 'three'
 import { type Grid, HEIGHT, SIZE } from './grid'
 import type { Crown } from './chunk'
 import { OVER_ROOF_H } from './fine'
-import { heightOf, isCar, isGrowth, kindOf, toneOf } from './kinds'
+import { heightOf, isCar, isGrowth, isPlane, kindOf, toneOf } from './kinds'
 import { CHEST_H, PLAYER_H, PLAYER_R } from './walk'
 
 /** The columns kept, round the player: so many each way (they repeat, as the sky's `cover` does). */
@@ -244,9 +244,9 @@ export class Veil {
       if (isMain && isMet(p, d)) isHidden = true
       grid.hit(p.x + d.x * 0.45, p.y + d.y * 0.45, p.z + d.z * 0.45, d.x, d.y, d.z, SIGHT, undefined, ({ x, y, z }) => {
         const kind = kindOf(grid.get(x, y, z))
-        if (isGrowth(kind) && !isCar(kind)) return false
+        if (isGrowth(kind) && !isCar(kind) && !isPlane(kind)) return false
         if (isMain) isHidden = true
-        if (isCar(kind) || kind === 'dirt' || kind === 'sand' || topAt(x, z) < least) return false
+        if (isCar(kind) || isPlane(kind) || kind === 'dirt' || kind === 'sand' || topAt(x, z) < least) return false
         this.see(x, z, least, me, grid, topAt, was)
         return false
       })

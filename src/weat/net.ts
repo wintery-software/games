@@ -1,5 +1,6 @@
 // What the page and the world on the server say to each other (worker/weat.ts), as JSON.
 
+import type { CarInfo } from './cars'
 import type { EffectKind, Effects } from './effectKinds'
 import type { GearKind, Pack } from './gear'
 import type { Bag } from './kinds'
@@ -8,8 +9,8 @@ import type { Weather } from './weather'
 import type { ZombieKind } from './zombies'
 
 export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: GearKind | null }
-/** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; or what they were under (effectKinds.ts). */
-export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; effect?: EffectKind }
+/** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; a car; or what they were under (effectKinds.ts). */
+export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'car' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; effect?: EffectKind }
 /** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many zombies, and what those brought in. */
 export type Life = { s: number; dug: number; put: number; felled: number; slain: number; coins: number }
 export type ZombieInfoNow = { id: number; kind: ZombieKind; x: number; y: number; z: number; facing: number; health: number }
@@ -67,6 +68,13 @@ export type News =
   | { t: 'burst'; x: number; y: number; z: number; r: number }
   | { t: 'drop'; drop: Drop }
   | { t: 'dropGone'; id: number }
+  /** A car comes along a road; is gone, far from all; sounds its horn; runs into someone or something here, so fast. */
+  | { t: 'car'; car: CarInfo }
+  | { t: 'carGone'; id: number }
+  | { t: 'honk'; id: number }
+  | { t: 'ram'; x: number; y: number; z: number; v: number }
+  /** A player is thrown, this fast. */
+  | { t: 'thrown'; id: string; x: number; z: number }
 
 /** Where everything that moves is: [id, x, y, z, …]. Only what has moved since the last. */
 export type Moves = {
@@ -74,13 +82,14 @@ export type Moves = {
   sheep: [id: string, x: number, y: number, z: number, facing: number][]
   bodies: [id: string, x: number, y: number, z: number][]
   zombies: [id: number, x: number, y: number, z: number, facing: number][]
+  cars: [id: number, x: number, y: number, z: number, facing: number, tilt: number, v: number][]
 }
 
 /** What a player has: only they are told. */
 export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects }
 
 export type FromWorld =
-  | { t: 'hello'; you: PlayerInfo; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[] }
+  | { t: 'hello'; you: PlayerInfo; /** Never here before: at the birthplace. */ isNew: boolean; own: Own; /** Which land it is, and the squares of it (grid.ts chunkOf) that are no longer as it began. */ land: string; changed: number[]; time: number; /** The time on the earth (ms). */ now: number; weather: Weather; players: PlayerInfo[]; tablets: TabletInfo[]; sheep: Moves['sheep']; zombies: ZombieInfoNow[]; drops: Drop[]; cars: CarInfo[] }
   | ({ t: 'tick'; time: number; news: News[] } & Moves)
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string, scar?: string][] }
