@@ -1,5 +1,7 @@
 // The guns a survivor may buy, and what is loaded in them: those a shop in California may sell over its counter, none
 // with more than ten rounds in it. The page and the server go by the same; how a shot goes is horde.ts's (`shoot`).
+// Each is made after a real one that sells well, neither the cheapest of its sort nor the dearest: its number is the real
+// one's, the maker's name before it is not, so that it is known and no one's trade mark is used.
 
 /**
  * `damage`: of each of its `pellets`; past half of `range` (m) it falls off, to half. `spreadDeg`: how far a shot may
@@ -22,11 +24,11 @@ export type AmmoKind = keyof typeof AMMO
 
 const gun = (name: string, ammo: AmmoKind, o: Omit<Gun, 'is' | 'name' | 'ammo' | 'pellets' | 'through' | 'isLong'> & Partial<Pick<Gun, 'pellets' | 'through' | 'isLong'>>): Gun => ({ is: 'gun', name, ammo, pellets: 1, through: 1, isLong: true, ...o })
 export const GUNS = {
-  rimfireRifle: gun('.22 步枪', 'rimfireRounds', { kg: 2.3, damage: 17, range: 26, spreadDeg: 1.5, everyS: 0.32, holds: 10, reloadS: 2.2, push: 0.2, hits: 900, heard: 18 }),
-  pistol: gun('9 mm 手枪', 'pistolRounds', { kg: 0.75, damage: 26, range: 20, spreadDeg: 3, everyS: 0.3, holds: 10, reloadS: 1.7, push: 0.4, hits: 700, heard: 32, isLong: false }),
-  revolver: gun('.357 左轮手枪', 'magnumRounds', { kg: 1.1, damage: 52, range: 22, spreadDeg: 2.5, everyS: 0.6, holds: 6, reloadS: 3, push: 0.8, hits: 800, heard: 38, isLong: false }),
-  shotgun: gun('泵动霰弹枪', 'shells', { kg: 3.3, damage: 13, pellets: 8, range: 14, spreadDeg: 9, everyS: 0.95, holds: 5, reloadS: 3.2, push: 1.6, hits: 500, heard: 42 }),
-  huntingRifle: gun('.308 猎枪', 'rifleRounds', { kg: 3.6, damage: 115, range: 40, spreadDeg: 0.6, everyS: 1.4, holds: 5, reloadS: 3, through: 3, push: 1.2, hits: 500, heard: 50 }),
+  rimfireRifle: gun('Roger 10/22 步枪', 'rimfireRounds', { kg: 2.3, damage: 17, range: 26, spreadDeg: 1.5, everyS: 0.32, holds: 10, reloadS: 2.2, push: 0.2, hits: 900, heard: 18 }),
+  pistol: gun('Block 19 手枪', 'pistolRounds', { kg: 0.75, damage: 26, range: 20, spreadDeg: 3, everyS: 0.3, holds: 10, reloadS: 1.7, push: 0.4, hits: 700, heard: 32, isLong: false }),
+  revolver: gun('Smyth 686 左轮手枪', 'magnumRounds', { kg: 1.1, damage: 52, range: 22, spreadDeg: 2.5, everyS: 0.6, holds: 6, reloadS: 3, push: 0.8, hits: 800, heard: 38, isLong: false }),
+  shotgun: gun('Lemington 870 霰弹枪', 'shells', { kg: 3.3, damage: 13, pellets: 8, range: 14, spreadDeg: 9, everyS: 0.95, holds: 5, reloadS: 3.2, push: 1.6, hits: 500, heard: 42 }),
+  huntingRifle: gun('Manchester 70 猎枪', 'rifleRounds', { kg: 3.6, damage: 115, range: 40, spreadDeg: 0.6, everyS: 1.4, holds: 5, reloadS: 3, through: 3, push: 1.2, hits: 500, heard: 50 }),
 } satisfies Record<string, Gun>
 export type GunKind = keyof typeof GUNS
 

@@ -21,7 +21,7 @@ const NOW = Date.UTC(2026, 11, 22, 20)
 const HOUR_MS = DAY_MS / 24
 const [X, Z] = [47.5, 47.5]
 const HOME = PLACES.find((p) => planOf(p.id).isPrivate)!.id
-const FITTING = PLACES.find((p) => !planOf(p.id).isPrivate && planOf(p.id).fixtures.some((f) => f.does === 'dress'))!.id
+const FITTING = PLACES.find((p) => !planOf(p.id)?.isPrivate && planOf(p.id)?.fixtures.some((f) => f.does === 'dress'))!.id
 
 /** Someone in a room (their home, unless told), with nothing in their pack; and what they are shown and refused as they ask. */
 function make(place = HOME, kept?: Player) {

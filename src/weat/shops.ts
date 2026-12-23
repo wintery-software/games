@@ -6,7 +6,7 @@ import { GEAR_KINDS, gearOf, isGraded, type GearKind } from './gear'
 import { hash } from './land'
 import { PRICE_TIMES, rollQuality, type Quality } from './quality'
 
-export const SHOP_KINDS = ['market', 'station', 'guns', 'clothes'] as const
+export const SHOP_KINDS = ['relief', 'station', 'guns'] as const
 export type ShopKind = (typeof SHOP_KINDS)[number]
 /** The shelves a shop's goods stand on. */
 export const SHELVES = ['fresh', 'food', 'drink', 'medicine', 'gun', 'ammo', 'weapon', 'clothing', 'material'] as const
@@ -16,14 +16,13 @@ export const SHELF_NAMES: Record<Shelf, string> = { fresh: '生鲜', food: '食�
 /** (`id`: the place's, rooms/shops.ts.) */
 export type Shop = { id: string; kind: ShopKind }
 /**
- * Costco and its petrol station are where they really are. There is no gun shop and no clothes shop on this square
- * kilometre: they are in a shop that stands empty there, and in the row of shops at Coleman Avenue.
+ * The large stores are shut (rooms/shops.ts): what they had, the army gives out at its aid station, for coins. Costco's
+ * petrol station is where it really is. There is no gun shop on this square kilometre: it is in a shop that stands empty.
  */
 export const SHOPS: readonly Shop[] = [
-  { id: 'costco', kind: 'market' },
+  { id: 'aid', kind: 'relief' },
   { id: 'costco-gas', kind: 'station' },
   { id: 'coleman-guns', kind: 'guns' },
-  { id: 'coleman-clothes', kind: 'clothes' },
 ]
 export const shopOf = (id: unknown) => SHOPS.find((s) => s.id === id)
 
@@ -34,7 +33,7 @@ export function shelfOf(kind: GearKind): Shelf {
   return is !== 'food' ? is : FRESH.includes(kind) ? 'fresh' : DRINKS.includes(kind) ? 'drink' : 'food'
 }
 
-/** What each costs in coins, at the market. (A walker brings in five: zombies.ts.) What has no price is not sold. */
+/** What each costs in coins, at the aid station. (A walker brings in five: zombies.ts.) What has no price is not sold. */
 const PRICES: Partial<Record<GearKind, number>> = {
   water: 6, soda: 7, sportsDrink: 14, orangeJuice: 14, coldBrew: 16,
   energyBar: 8, chips: 6, cookies: 9, chocolate: 10, jerky: 14, bread: 12, sandwich: 20, cereal: 14, peanutButter: 20, cannedBeans: 18, soupCan: 20, tunaCan: 18, rice: 10, pasta: 9,
@@ -43,7 +42,8 @@ const PRICES: Partial<Record<GearKind, number>> = {
   bandage: 14, painkiller: 24, splint: 26, antibiotics: 60, firstAidKit: 85,
   knife: 18, kitchenKnife: 30, fryingPan: 45, wrench: 65, baton: 75, bat: 90, golfClub: 80, crowbar: 110, shovel: 120, machete: 190, fireAxe: 280, sledgehammer: 340, katana: 520,
   cap: 15, beanie: 18, bikeHelmet: 60, motorHelmet: 170, tee: 15, hoodie: 45, denimJacket: 90, leatherJacket: 220, stabVest: 320, jeans: 50, joggers: 45, workPants: 95, sneakers: 110, hikingBoots: 130, workBoots: 120, daypack: 90, hikingPack: 260,
-  rimfireRifle: 360, pistol: 420, revolver: 520, shotgun: 640, huntingRifle: 880,
+  // (A gun is what the real one is in a shop there, in dollars, at the end of 2026; and no shop asks more or less for it.)
+  rimfireRifle: 360, pistol: 600, revolver: 850, shotgun: 530, huntingRifle: 1170,
   rimfireRounds: 14, pistolRounds: 16, magnumRounds: 26, shells: 18, rifleRounds: 24,
 }
 
@@ -51,17 +51,16 @@ const PRICES: Partial<Record<GearKind, number>> = {
 const BOX: Partial<Record<GearKind, number>> = { rimfireRounds: 25, pistolRounds: 10, magnumRounds: 10, shells: 5, rifleRounds: 5 }
 export const boxOf = (kind: GearKind) => BOX[kind] ?? 1
 
-/** What each kind of shop sells, how many times the market's price it asks, and how many times as much of each it has. */
+/** What each kind of shop sells, how many times that price it asks, and how many times as much of each it has. */
 const TRADE: Record<ShopKind, { dear: number; plenty: number; sells: (kind: GearKind) => boolean }> = {
-  // (Anything there is, but guns.)
-  market: { dear: 1, plenty: 1, sells: (k) => !['gun', 'ammo'].includes(gearOf(k).is) },
+  // (All one lives on; nothing to fight with.)
+  relief: { dear: 1, plenty: 1, sells: (k) => ['food', 'medicine', 'clothing'].includes(gearOf(k).is) && k !== 'stabVest' },
   station: { dear: 1.4, plenty: 0.5, sells: (k) => ['drink', 'food'].includes(shelfOf(k)) && !['rice', 'pasta', 'cereal'].includes(k) || ['banana', 'apple', 'hotDogs', 'milk', 'bandage', 'painkiller', 'cap'].includes(k) },
   guns: { dear: 0.85, plenty: 1.5, sells: (k) => ['gun', 'ammo'].includes(shelfOf(k)) || (shelfOf(k) === 'weapon' && !['fryingPan', 'golfClub', 'wrench', 'kitchenKnife'].includes(k)) || k === 'stabVest' },
-  clothes: { dear: 0.8, plenty: 1.5, sells: (k) => shelfOf(k) === 'clothing' && k !== 'stabVest' },
 }
 
 export const goodsOf = (kind: ShopKind): GearKind[] => GEAR_KINDS.filter((k) => PRICES[k] !== undefined && TRADE[kind].sells(k))
-export const priceAt = (kind: ShopKind, good: GearKind, q: Quality = 0) => Math.max(1, Math.round((PRICES[good] ?? 0) * TRADE[kind].dear * PRICE_TIMES[q]))
+export const priceAt = (kind: ShopKind, good: GearKind, q: Quality = 0) => Math.max(1, Math.round((PRICES[good] ?? 0) * (gearOf(good).is === 'gun' ? 1 : TRADE[kind].dear) * PRICE_TIMES[q]))
 
 /** From one truck to the next. */
 export const TRUCK_EVERY_MS = 30 * 60_000

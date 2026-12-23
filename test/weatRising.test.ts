@@ -118,9 +118,9 @@ describe('up again near where one fell', () => {
     }
     const { birthplace } = land
     expect(put(birthplace.x + 0.5, birthplace.z + 0.5)).toEqual({ x: birthplace.x + 0.5, z: birthplace.z + 0.5 })
-    const [x0, z0, x1, z1] = boundsOfArea('Costco')!
+    const [x0, z0, x1, z1] = boundsOfArea('Lexus of Stevens Creek')!
     const door = put((x0 + x1) / 2, (z0 + z1) / 2)
-    const doors = doorsOf(land, PLACES).filter((d) => d.place === 'costco')
+    const doors = doorsOf(land, PLACES).filter((d) => d.place === 'lexus')
     expect(Math.min(...doors.map((d) => far(d, door)))).toBeLessThan(2.5)
     // (The door nearest to there is on a deck, eight metres up.)
     const alba = put(626.6, 559.38)

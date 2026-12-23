@@ -14,7 +14,7 @@ import { billsOf, treat } from '@/weat/medical'
 import type { ActHost } from '@/weat/roomActs'
 import { ROOM_ACTS } from '@/weat/roomActs'
 import { entryOf, FLOOR_Y, fixtureNear, originOf, ROOM_MAX, roomChunk, type RoomPlan } from '@/weat/rooms'
-import { ROOMS } from '@/weat/rooms/all'
+import { planOf } from '@/weat/rooms/all'
 import { SITE_ROOMS, SITES } from '@/weat/rooms/sites'
 import type { SearchShown } from '@/weat/siteActs'
 
@@ -25,13 +25,14 @@ describe('the places left behind', () => {
   const land = withAidStation(bareLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))))
   const grid = new Grid((c) => land.chunk(c))
   test.each(SITES.map((s) => [s.name, s] as const))('%s has a way in from the street', (_, site) => {
-    expect(ROOMS[site.room]).toBeDefined()
+    expect(planOf(site.id)).toBeDefined()
     const doors = doorsOf(land, [site])
     expect(doors.length).toBeGreaterThan(0)
     expect(doors.some((d) => outOf(grid, d))).toBe(true)
   })
-  test('the aid station is near where one comes into the world', () => {
-    const [door] = doorsOf(land, [SITES[0]])
+  test('the aid station is near where one comes into the world, and there is one of it', () => {
+    const [door, ...more] = doorsOf(land, [SITES[0]])
+    expect(more).toEqual([])
     expect(Math.hypot(door.x - land.birthplace.x, door.z - land.birthplace.z)).toBeLessThan(30)
   })
 })
@@ -127,7 +128,7 @@ describe('searching', () => {
 
 describe('the aid station', () => {
   test('it ends what nothing else does, for coins', () => {
-    const p = { effects: { virus: null, bleeding: 12, fed: 30 } as Effects, health: 60, coins: 100 }
+    const p = { effects: { virus: null, bleeding: 12, fed: 30 } as Effects, health: 60, coins: billsOf({ effects: { virus: null }, health: HEALTH_MAX })[0].coins + 10 }
     expect(Object.values(GEAR).some((g) => 'cures' in g && (g.cures as readonly string[])?.includes('virus'))).toBe(false)
     expect(effectOf('virus').isLasting).toBe(true)
     expect(billsOf(p).map((b) => b.what)).toEqual(['virus', 'bleeding', 'wounds'])
