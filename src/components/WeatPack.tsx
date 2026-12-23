@@ -24,7 +24,7 @@ import type { Play, Using } from '@/weat/play'
 import { holdPointer } from '@/weat/pointers'
 import { goRound, RING } from '@/weat/ring'
 import { loadMost, loadOf, overload } from '@/weat/stats'
-import { BAR, KEY, MARK, NAME, NOTE, PANEL, SMALL, WORDS } from '@/weat/style'
+import { BAR, KEY, LABEL, MARK, NAME, NOTE, PANEL, SMALL, WORDS } from '@/weat/style'
 
 // What a survivor carries, on the screen: the nine things at hand (PackBar) and all of the pack (PackDialog).
 // What each thing is and does is weat/gear.ts's.
@@ -168,6 +168,8 @@ const placeOf = (at: Element | null): Place | null => {
   return place === undefined ? null : /^\d+$/.test(place) ? +place : (place as Place)
 }
 export const kindAt = ({ pack, worn }: Own, place: Place): GearKind | undefined => (typeof place === 'number' ? pack[place]?.kind : worn[place as WearPlace])
+/** Whether this point of the page is outside of the open pack. */
+const isOutside = (e: PointerEvent) => document.elementFromPoint(e.clientX, e.clientY)?.closest('[role=dialog]') === null
 /** Where what is taken from one place goes when let go of over another; null: nowhere. Clothes let go of on the figure go where they are worn. */
 export function goalOf(own: Own, from: Place, over: Place | null): Goal | null {
   if (over === null || over === from) return null
@@ -177,9 +179,10 @@ export function goalOf(own: Own, from: Place, over: Place | null): Goal | null {
 }
 
 /** The things of the open pack and what is worn, dragged from place to place by the mouse or a finger: `from`, the place of the one dragged; `under`, where it would go; `dragged`, its picture, to be drawn. `has`: what is in a place, and where it goes. */
-export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) => GearKind | undefined; goalOf: (from: Place, over: Place | null) => Goal | null; onDrop: (from: Place, to: Goal) => void; /** How many go with the one dragged from there, itself too. */ countAt?: (from: Place) => number }) {
+export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) => GearKind | undefined; goalOf: (from: Place, over: Place | null) => Goal | null; onDrop: (from: Place, to: Goal) => void; /** How many go with the one dragged from there, itself too. */ countAt?: (from: Place) => number; /** Let go of outside of the pack, where that throws it away. */ onOut?: (from: Place) => void }) {
   const [from, setFrom] = useState<Place | null>(null)
   const [under, setUnder] = useState<Place | null>(null)
+  const [isOut, setIsOut] = useState(false)
   const picture = useRef<HTMLDivElement>(null)
   const now = useRef(has)
   now.current = has
@@ -194,6 +197,7 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
       press = null
       setFrom(null)
       setUnder(null)
+      setIsOut(false)
       holdPointer(null)
     }
     const onDown = (e: PointerEvent) => {
@@ -212,6 +216,7 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
       const to = goalAt(e, press.place)
       const over = placeOf(document.elementFromPoint(e.clientX, e.clientY))
       setUnder(to)
+      setIsOut(!!now.current.onOut && isOutside(e))
       holdPointer(to === null && over !== null && over !== press.place ? 'no' : 'shut')
       follow(e)
     }
@@ -219,10 +224,18 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
       if (e.pointerId !== press?.id) return
       const to = press.isDrag ? goalAt(e, press.place) : null
       if (to !== null) now.current.onDrop(press.place, to)
+      else if (press.isDrag && isOutside(e)) now.current.onOut?.(press.place)
       end()
     }
     const onCancel = (e: PointerEvent) => void (e.pointerId === press?.id && end())
-    // (The click that ends a drag picks nothing.)
+    // Escape leaves all as it was, and the pack open.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !press?.isDrag) return
+      e.stopPropagation()
+      e.preventDefault()
+      end()
+    }
+    // (The click that ends a drag picks nothing, nor shuts the pack where it is outside of it.)
     const onClick = (e: globalThis.MouseEvent) => {
       if (!hasDragged) return
       hasDragged = false
@@ -234,12 +247,14 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
     addEventListener('pointerup', onUp, true)
     addEventListener('pointercancel', onCancel, true)
     addEventListener('click', onClick, true)
+    addEventListener('keydown', onKey, true)
     return () => {
       removeEventListener('pointerdown', onDown, true)
       removeEventListener('pointermove', onMove, true)
       removeEventListener('pointerup', onUp, true)
       removeEventListener('pointercancel', onCancel, true)
       removeEventListener('click', onClick, true)
+      removeEventListener('keydown', onKey, true)
       holdPointer(null)
     }
   }, [])
@@ -249,6 +264,8 @@ export function usePackDrag(pictureOf: PictureOf, has: { kindAt: (place: Place) 
     <div ref={picture} aria-hidden className="pointer-events-none fixed top-0 left-0 z-[100]">
       {kind && <Picture src={pictureOf(kind)} className="size-12 -translate-x-1/2 -translate-y-1/2" />}
       {n > 1 && <span className={cn(MARK, ACCENT, SMALL, 'absolute top-2 left-2 px-1 py-0.5')}>{n}</span>}
+      {/* (Over it, for a finger hides what is under.) */}
+      {isOut && <span className={cn(LABEL, 'absolute -top-7 left-0 -translate-x-1/2 -translate-y-full text-destructive')}>丢弃</span>}
     </div>,
     document.body,
   )
@@ -340,7 +357,18 @@ function Pack({ own, using, play, isNumbered, pictureOf, onPlayer }: PackProps) 
     const isTaken = there && !(isClothing(there.kind) && CLOTHES[there.kind].place === from)
     pickAt(isTaken ? Math.max(0, placeFor(own.pack, own.worn[from as WearPlace]!)) : to)
   }
-  const drag = usePackDrag(pictureOf, { kindAt: (place) => kindAt(own, place), goalOf: (from, over) => (typeof over === 'number' && goesWith(from)?.includes(over) ? null : goalOf(own, from, over)), onDrop: move, countAt: (from) => goesWith(from)?.length ?? 1 })
+  /** Dragged out of the pack. What is worn is taken off for it, if there is an empty place. */
+  const throwOut = (from: Place) => {
+    if (typeof from === 'number') {
+      const thrown = goesWith(from) ?? [from]
+      for (const i of thrown) play.discard(i)
+      return setPicked(picked.filter((i) => !thrown.includes(i)))
+    }
+    const free = own.pack.indexOf(null)
+    play.undress(from as WearPlace, free < 0 ? undefined : free)
+    if (free >= 0) play.discard(free)
+  }
+  const drag = usePackDrag(pictureOf, { kindAt: (place) => kindAt(own, place), goalOf: (from, over) => (typeof over === 'number' && goesWith(from)?.includes(over) ? null : goalOf(own, from, over)), onDrop: move, countAt: (from) => goesWith(from)?.length ?? 1, onOut: throwOut })
   const dragged: Drag = { from: drag.from, under: drag.under, others: (drag.from !== null && goesWith(drag.from)) || undefined }
   /** The place the mouse was last moved over, until a number picks another. */
   const pointed = useRef<Place | null>(null)
