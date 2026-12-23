@@ -1,4 +1,5 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { ChevronDown, ChevronUp, RotateCcw } from 'lucide-react'
 
 import { changeChips, readChips, resetClaims, useAccount } from '@/components/account'
@@ -66,7 +67,15 @@ const sameConfig = (a: DevConfig, b: DevConfig) => {
 }
 
 // Drawn again only when its own settings or actions change: not with every change of the game under it.
-export default memo(DevPanel, (a, b) => sameConfig(a.config, b.config))
+// It is the page's own, not the game's: the pad's ground, which is the page's too, would lie over it (Pad.tsx).
+export default memo(function OnPage(props: { config: DevConfig }) {
+  const isInBrowser = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  )
+  return isInBrowser && createPortal(<DevPanel {...props} />, document.body)
+}, (a, b) => sameConfig(a.config, b.config))
 
 function DevPanel({ config }: { config: DevConfig }) {
   const { tunables, actions = [], sections, without = [], at = AT } = config
@@ -194,7 +203,7 @@ function DevPanel({ config }: { config: DevConfig }) {
       ref={panel}
       // shadcn/ui, dark: not a game's screen. Opaque, with no blur or shadow, and contained, so that what changes in it
       // is drawn again alone over the 3D scene.
-      className={`shadcn dark fixed z-[60] flex w-[min(320px,calc(100vw-16px))] flex-col rounded-xl border bg-card text-sm text-card-foreground [contain:layout_paint] ${pos ? '' : `top-(--dev-top) ${at}`}`}
+      className={`shadcn dark fixed z-40 flex w-[min(320px,calc(100vw-16px))] flex-col rounded-xl border bg-card text-sm text-card-foreground [contain:layout_paint] ${pos ? '' : `top-(--dev-top) ${at}`}`}
       style={pos ? place(pos) : { maxHeight: `calc(100dvh - var(--dev-top) - env(safe-area-inset-bottom) - ${EDGE_PX}px)` }}
       // The game's keys (arrows nudge the aim) stay off while a slider has them.
       onKeyDown={(e) => e.stopPropagation()}
