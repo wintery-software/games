@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { addTo, HAND_SLOTS, newPack, newStack, PACK_SLOTS, type GearKind, type Pack } from '@/weat/gear'
+import { addTo, HAND_SLOTS, move, movesTogether, newPack, newStack, PACK_SLOTS, type GearKind, type Pack } from '@/weat/gear'
 import { raised, readS } from '@/weat/rows'
 
 const NOW = Date.UTC(2026, 11, 23, 20)
@@ -52,5 +52,24 @@ describe('words told in one place', () => {
   test('the more there are, the longer they stay, up to a point', () => {
     expect([1, 2, 6].map(readS)).toEqual([1, 1.5, 3.5])
     expect(readS(40)).toBe(readS(10))
+  })
+})
+
+describe('several things picked in the pack', () => {
+  const packOf = (at: Record<number, GearKind>): Pack => Array.from({ length: PACK_SLOTS }, (_, i) => (at[i] ? newStack(at[i], 0) : null))
+  const moved = (pack: Pack, picked: number[], from: number, to: number) => {
+    for (const m of movesTogether(pack, picked, from, to)) move(pack, m.from, m.to)
+    return Object.fromEntries(pack.flatMap((s, i) => (s ? [[i, s.kind]] : [])))
+  }
+  test('go together to the empty places after the one they are let go of on', () => {
+    expect(moved(packOf({ 0: 'knife', 1: 'apple', 2: 'water', 11: 'bat' }), [2, 0, 1], 0, 10)).toEqual({ 10: 'knife', 11: 'bat', 12: 'apple', 13: 'water' })
+  })
+  test('only the one dragged takes a place that is taken, and gives its own', () => {
+    expect(moved(packOf({ 0: 'knife', 1: 'apple', 10: 'bat' }), [0, 1], 1, 10)).toEqual({ 1: 'bat', 10: 'apple', 11: 'knife' })
+  })
+  test('go to the places before it once there are none after, and stay where there is none at all', () => {
+    expect(moved(packOf({ 0: 'knife', 1: 'apple' }), [0, 1], 0, PACK_SLOTS - 1)).toEqual({ [PACK_SLOTS - 1]: 'knife', [PACK_SLOTS - 2]: 'apple' })
+    const full = packOf(Object.fromEntries(Array.from({ length: PACK_SLOTS }, (_, i) => [i, i ? 'knife' : 'bat'])))
+    expect(movesTogether(full, [0, 1], 0, 5)).toEqual([{ from: 0, to: 5 }])
   })
 })
