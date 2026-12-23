@@ -193,23 +193,23 @@ const MODELS: Record<string, Make> = {
   }),
   cot,
   drip: (b) => {
-    b.tube(STEEL, 0, 0.9, 0, 0.018, 1.8)
-    for (let i = 0; i < 4; i++) b.beam([0, 0.05, 0], [Math.cos(i * 1.57) * 0.25, 0.03, Math.sin(i * 1.57) * 0.25], 0.03, STEEL)
-    b.box(0.3, 0.02, 0.02, STEEL, 0, 1.78, 0, 0, 0)
+    b.box(0.05, 1.8, 0.05, STEEL, 0, 0, 0, 0, 0)
+    for (let i = 0; i < 4; i++) b.beam([0, 0.05, 0], [Math.cos(i * 1.57) * 0.25, 0.03, Math.sin(i * 1.57) * 0.25], 0.05, STEEL)
+    b.box(0.34, 0.05, 0.05, STEEL, 0, 1.78, 0, 0, 0)
     for (const x of [-0.12, 0.12]) b.box(0.11, 0.2, 0.04, '#cfe3e6', x, 1.55, 0, 0, 0)
   },
   supplies: (b, w, d) => shelves(b, w, d, 1.6, 4, OLIVE, 0.8, (x, y, z) => (b.rnd() < 0.5 ? b.box(0.2, 0.2, 0.24, b.pick(['#e8e6dd', '#4d5a38', '#e8e6dd']), x, y, z) : b.tube('#b9d9de', x, y + 0.09, z, 0.05, 0.18))),
   doctor: (b, w, d) => {
-    // A folding table with a cloth, a lamp and instruments; and the army's doctor behind it.
-    b.box(w - 0.3, 0.05, d - 0.35, WHITE, 0, 0.74, 0.12, 0, 0)
-    b.box(w - 0.3, 0.42, 0.02, WHITE, 0, 0.34, d / 2 - 0.05, 0, 0)
-    for (const x of [-1, 1]) b.box(0.05, 0.74, 0.5, STEEL, x * (w / 2 - 0.35), 0, 0.12, 0, 0)
+    // A folding table with a cloth, instruments and a kit; and the army's doctor at its end.
+    b.box(w - 1, 0.05, d - 0.35, WHITE, -0.35, 0.74, 0.12, 0, 0)
+    b.box(w - 1, 0.42, 0.02, WHITE, -0.35, 0.34, d / 2 - 0.05, 0, 0)
+    for (const x of [-1, 1]) b.box(0.05, 0.74, 0.5, STEEL, -0.35 + x * (w / 2 - 0.6), 0, 0.12, 0, 0)
     b.box(0.5, 0.05, 0.3, STEEL, -1.1, 0.79, 0.1, 0.1, 0)
     for (let i = 0; i < 4; i++) b.box(0.02, 0.012, 0.18, STEEL_DARK, -1.25 + i * 0.09, 0.84, 0.1, 0.1, 0)
-    b.box(0.34, 0.24, 0.2, OLIVE, 1.15, 0.79, 0.05, -0.2, 0)
-    b.box(0.16, 0.05, 0.01, WHITE, 1.13, 0.89, 0.157, -0.2, 0)
-    b.box(0.05, 0.16, 0.01, WHITE, 1.13, 0.835, 0.157, -0.2, 0)
-    b.in(0, 0, -0.32, 0, () => {
+    b.box(0.34, 0.24, 0.2, OLIVE, 0.6, 0.79, 0.05, -0.2, 0)
+    b.box(0.16, 0.05, 0.01, WHITE, 0.58, 0.89, 0.157, -0.2, 0)
+    b.box(0.05, 0.16, 0.01, WHITE, 0.58, 0.835, 0.157, -0.2, 0)
+    b.in(w / 2 - 0.4, 0, 0.1, 0, () => {
       for (const x of [-0.08, 0.08]) b.box(0.14, 0.88, 0.16, OLIVE, x, 0, 0, 0, 0)
       b.box(0.34, 0.6, 0.22, '#eceeea', 0, 0.8, 0, 0, 0)
       for (const s of [-1, 1]) (b.beam([s * 0.21, 1.36, 0], [s * 0.2, 1, 0.16], 0.1, '#eceeea'), b.box(0.08, 0.08, 0.1, '#d9a57c', s * 0.2, 0.94, 0.2, 0, 0))
@@ -246,9 +246,15 @@ const litter = (b: Builder, plan: RoomPlan) => {
 const fixture: RoomLook['fixture'] = (b, f, w, d) => MODELS[f.kind]?.(b, w, d)
 const left = (look: Omit<RoomLook, 'fixture' | 'more'>): RoomLook => ({ ...look, fixture, more: litter })
 
+/** A white cross on the wall across from the way in. */
+const cross = (b: Builder, plan: RoomPlan) => {
+  b.box(0.32, 1.1, 0.03, WHITE, plan.w - 4.6, 1.2, 0.02, 0, 0)
+  b.box(1.1, 0.32, 0.03, WHITE, plan.w - 4.6, 1.59, 0.02, 0, 0)
+}
+
 /** The looks of the rooms of rooms/sites.ts. (Where no one is left, a lamp or two still burn.) */
 export const SITE_LOOKS: Record<string, RoomLook> = {
-  aid: { floor: '#7d7f63', wall: '#666e49', trim: '#4a5136', laid: 'plain', fixture, lamps: [[3.5, 2.4, 4], [7, 2.4, 4], [10.5, 2.4, 4]] },
+  aid: { floor: '#7d7f63', wall: '#666e49', trim: '#4a5136', laid: 'plain', fixture, more: cross, lamps: [[3.5, 2.4, 4], [7, 2.4, 4], [10.5, 2.4, 4]] },
   police: left({ floor: '#a7adb0', wall: '#c3c8ca', trim: '#2f4668', laid: 1, lamps: [[13, 2.6, 15.5], [4, 2.6, 8.5], [16, 2.6, 8.5], [22.5, 2.6, 8.5], [6, 2.6, 2.5], [18, 2.6, 2.5]] }),
   restaurant: left({ floor: '#b7a08a', wall: '#d2bf9b', trim: '#8d3a2c', laid: 0.5, lamps: [[8, 2.6, 8], [9, 2.6, 2]] }),
   garage: left({ floor: '#8b8c89', wall: '#b9bcb8', trim: '#3f6a94', laid: 'plain', lamps: [[5, 2.7, 6], [15, 2.6, 2.5]] }),
