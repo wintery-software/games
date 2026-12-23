@@ -7,7 +7,7 @@ import * as T from 'three'
 import { type Grid, HEIGHT, SIZE } from './grid'
 import type { Crown } from './chunk'
 import { heightOf, isCar, isGrowth, kindOf } from './kinds'
-import { CHEST_H, PLAYER_H } from './walk'
+import { CHEST_H, PLAYER_H, PLAYER_R } from './walk'
 
 /** The columns kept, round the player: so many each way (they repeat, as the sky's `cover` does). */
 const SPAN = 256
@@ -24,7 +24,7 @@ const LOOK_EVERY_S = 0.08
 /** How high a storey is at most: over it all is seen through, for a player with a roof over them. */
 const STOREY_H = 3.5
 /** Where on the player it is asked whether something hides them: how high, and how far to the right. */
-const POINTS = [[PLAYER_H - 0.15, 0], [CHEST_H, 0], [0.6, 0], [CHEST_H, 0.3], [CHEST_H, -0.3]] as const
+const POINTS = [[PLAYER_H - 0.15, 0], [CHEST_H, 0], [0.6, 0], [CHEST_H, PLAYER_R], [CHEST_H, -PLAYER_R]] as const
 /** A crown is a little wider than the ball it is taken for. */
 const CROWN_K = 1.25
 

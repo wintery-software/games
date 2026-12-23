@@ -910,7 +910,7 @@ export class Play {
       let boxes = this.boxesNear(me.x, me.y, me.z)
       if (on) {
         const [x, y, z] = [me.x + on.dx, me.y + on.dy, me.z + on.dz]
-        if (!this.grid.isBlocked(x - 0.3, y + 0.05, z - 0.3, x + 0.3, y + PLAYER_H, z + 0.3)) Object.assign(me, { x, y, z })
+        if (!this.grid.isBlocked(x - PLAYER_R, y + 0.05, z - PLAYER_R, x + PLAYER_R, y + PLAYER_H, z + PLAYER_R)) Object.assign(me, { x, y, z })
       }
       if (isBlockedAt(this.grid, boxes, me.x, me.y + 0.02, me.z)) this.pushOut(boxes)
       boxes = this.boxesNear(me.x, me.y, me.z)
@@ -1108,7 +1108,7 @@ export class Play {
     const me = this.me!
     for (const b of boxes) {
       const m = this.tablets.get(b.id)!.machine!
-      if (!(b.x < me.x + 0.3 && b.x + 1 > me.x - 0.3 && b.z < me.z + 0.3 && b.z + 1 > me.z - 0.3 && b.y < me.y + PLAYER_H && b.y + b.h > me.y + 0.02)) continue
+      if (!(b.x < me.x + PLAYER_R && b.x + 1 > me.x - PLAYER_R && b.z < me.z + PLAYER_R && b.z + 1 > me.z - PLAYER_R && b.y < me.y + PLAYER_H && b.y + b.h > me.y + 0.02)) continue
       const [x, z] = [me.x + m.dx * 1.2, me.z + m.dz * 1.2]
       if (!isBlockedAt(this.grid, boxes, x, me.y + 0.02, z)) return Object.assign(me, { x, z })
       const top = floorAt(this.grid, boxes, me.x, me.z, me.y + 2.2).y
