@@ -16,7 +16,7 @@ import type { FromWorld, News } from '@/weat/net'
 import { canReach } from '@/weat/reach'
 import { Sandbox } from '@/weat/sandbox'
 import { EXAMPLES, type View } from '@/weat/script'
-import { CUTS, WAYS } from '@/weat/sound'
+import { CUTS, isPickupHeard, WAYS } from '@/weat/sound'
 import { wayIn } from '@/weat/spot'
 import { canRun, rested, spend, STAMINA_MAX } from '@/weat/stamina'
 import { dayAt, isNight, minutesAt, moonlightAt, sunAt, sunlightAt, timeAt, wayToSun } from '@/weat/sun'
@@ -866,6 +866,12 @@ describe('what is heard', () => {
 
   test('there is a recording for every sound', () => {
     for (const [name, way] of Object.entries(WAYS)) expect(way.file || CUTS[way.of ?? name]?.length, name).toBeTruthy()
+  })
+  test('of a heap picked up at once only two are heard, apart', () => {
+    const heard = Array.from({ length: 20 }, (_, i) => i * 75).filter((ms) => isPickupHeard(ms))
+    expect(heard).toEqual([0, 225])
+    // After a pause, the next is heard again.
+    expect(isPickupHeard(20 * 75 + 500)).toBe(true)
   })
   test('a foot falls on what is under it', () => {
     const grid = flat()
