@@ -676,6 +676,10 @@ export class Stage {
   get triangles() {
     return this.gl.info.render.triangles
   }
+  /** Whether a square is among what is drawn. */
+  isDrawn(c: number) {
+    return this.chunks.has(c)
+  }
   /** For the dev panel: what the picture takes. */
   get load() {
     return { triangles: this.triangles, calls: this.gl.info.render.calls, squares: this.chunks.size }

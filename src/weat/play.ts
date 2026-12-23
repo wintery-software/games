@@ -6,9 +6,9 @@ import type { Cause, DevAsk, FromWorld, Life, News, Own, TabletInfo, ToWorld } f
 import { OPEN_REACH, RULE_R, THROW_LIFT, THROW_REACH } from './day'
 import { Ears, stuffOf, type Around, type Sound } from './hear'
 import { Fingers } from './fingers'
-import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, isInside, placeOf, SIZE, unpackChunk } from './grid'
+import { CHUNK, chunkOf, CHUNK_CELLS, cornerOf, FIRST_AREA, fromText, Grid, HEIGHT, type Hit, inChunk, isInside, placeOf, SIZE, unpackChunk } from './grid'
 import type { Block, Item } from './hotbar'
-import { costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, treeOf, type Facing, type Shape } from './kinds'
+import { cellName, costOf, FACINGS, isMaterial, kindOf, lackOf, cellOf, bagText, heightOf, isGrowth, treeOf, type Facing, type Shape } from './kinds'
 import { LAND_URL, landFrom, type Land } from './land'
 import { LandMap, NORTH_UP } from './map'
 import { type LatLon, toLatLon, toWorld } from './geo'
@@ -470,6 +470,24 @@ export class Play {
       isTireless: this.isTireless,
       ...this.stage.load,
     }
+  }
+
+  /** What the panel tells of a place on its map: as far as it is known here. */
+  placeAt(x: number, z: number) {
+    const [cx, cz] = [Math.floor(x), Math.floor(z)]
+    const c = chunkOf(cx, cz)
+    const isChanged = this.changed.has(c)
+    const isLoaded = this.grid.has(c)
+    const isKnown = isLoaded || !isChanged || !!this.changed.get(c)
+    // (What is not known is asked for.)
+    if (!isKnown) this.wanted.add(c)
+    const cells = this.cellsKnown(c)
+    const column = inChunk(cx, 0, cz)
+    let top = HEIGHT - 1
+    while (top > 0 && !cells[column + top]) top--
+    let y = top
+    while (y > 0 && !heightOf(cells[column + y])) y--
+    return { x: cx, z: cz, ...toLatLon(cx + 0.5, cz + 0.5), y: isGrowth(kindOf(cells[column + y])) ? y : y + heightOf(cells[column + y]), top: cells[column + top] ? cellName(cells[column + top]) : null, chunk: c, isDrawn: this.stage.isDrawn(c), isLoaded, isChanged, isKnown }
   }
 
   private sound(name: Sound, x: number, y: number, z: number, k?: number) {

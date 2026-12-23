@@ -1,5 +1,5 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
-import { RotateCcw } from 'lucide-react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
+import { Check, Copy, RotateCcw, X } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
@@ -8,7 +8,9 @@ import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { PACE_MAX } from '@/weat/day'
+import { altitudeOf } from '@/weat/geo'
 import { SIZE } from '@/weat/grid'
+import { namesAt } from '@/weat/places'
 import type { Play } from '@/weat/play'
 import { WEATHER_KEYS, WEATHERS, type WeatherKind } from '@/weat/weather'
 
@@ -105,11 +107,12 @@ export default function WeatDev({ play }: { play: Play }) {
 
 const first = (v: number | readonly number[]) => (typeof v === 'number' ? v : v[0])
 
-function Fact({ name, children }: { name: string; children: ReactNode }) {
+/** A number, or (`isWords`) a name. */
+function Fact({ name, isWords, children }: { name: string; isWords?: boolean; children: ReactNode }) {
   return (
     <>
       <dt className="text-muted-foreground">{name}</dt>
-      <dd className="text-right font-mono select-text">{children}</dd>
+      <dd className={`text-right select-text ${isWords ? '' : 'font-mono'}`}>{children}</dd>
     </>
   )
 }
@@ -147,33 +150,33 @@ function Row({ name, id, isOwn, onBack, value, children }: { name: string; id?: 
   )
 }
 
-/** The land from above: a tap goes there, or looks there. */
+/** Two taps so near each other, in time (ms) and place (px), are one double tap. */
+const DOUBLE_TAP_MS = 350
+const DOUBLE_TAP_PX = 24
+
+/** The land from above: a tap tells of the place, two go there. */
 function MapSection({ play, state, act }: { play: Play; state: State; act: (what: () => void) => void }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const [use, setUse] = useState<'go' | 'look'>('go')
+  const [place, setPlace] = useState<{ x: number; z: number } | null>(null)
+  const tapped = useRef({ at: -Infinity, x: 0, y: 0 })
   const land = play.whole
   useEffect(() => {
     canvas.current!.getContext('2d')!.drawImage(play.mapCanvas, 0, 0)
   }, [play, play.map.version])
-  const to = (x: number, z: number) => act(() => (use === 'go' ? play.ask({ do: 'go', x, z }) : (play.look = { x, z })))
+  const go = (to: { x: number; z: number }) => act(() => play.ask({ do: 'go', ...to }))
   const dot = (key: string, at: { x: number; z: number }, className: string) => (
     <span key={key} className={`pointer-events-none absolute size-2.5 -translate-1/2 rounded-full border-2 border-white ${className}`} style={{ left: `${(at.x / SIZE) * 100}%`, top: `${(at.z / SIZE) * 100}%` }} />
   )
   return (
     <section className="flex flex-col gap-3">
-      <h2 className="font-medium">地图</h2>
-      <div className="flex items-center gap-2">
-        <ToggleGroup aria-label="点按地图" variant="outline" size="sm" value={[use]} onValueChange={([v]) => v && setUse(v as typeof use)}>
-          <ToggleGroupItem value="go">传送</ToggleGroupItem>
-          <ToggleGroupItem value="look">查看</ToggleGroupItem>
-        </ToggleGroup>
-        <span className="flex-1" />
+      <div className="flex h-7 items-center justify-between">
+        <h2 className="font-medium">地图</h2>
         {state.look ? (
           <Button variant="secondary" size="sm" onClick={() => act(() => (play.look = null))}>
             回到角色
           </Button>
         ) : (
-          <Button variant="secondary" size="sm" disabled={!land} onClick={() => land && act(() => play.ask({ do: 'go', x: land.birthplace.x + 0.5, z: land.birthplace.z + 0.5 }))}>
+          <Button variant="secondary" size="sm" disabled={!land} onClick={() => land && go({ x: land.birthplace.x + 0.5, z: land.birthplace.z + 0.5 })}>
             前往出生点
           </Button>
         )}
@@ -183,14 +186,83 @@ function MapSection({ play, state, act }: { play: Play; state: State; act: (what
         onClick={(e) => {
           const r = e.currentTarget.getBoundingClientRect()
           const [x, z] = [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height].map((k) => Math.min(SIZE - 1, Math.max(0, k * SIZE)))
-          to(x, z)
+          const was = tapped.current
+          const isDouble = e.timeStamp - was.at < DOUBLE_TAP_MS && Math.hypot(e.clientX - was.x, e.clientY - was.y) < DOUBLE_TAP_PX
+          tapped.current = { at: isDouble ? -Infinity : e.timeStamp, x: e.clientX, y: e.clientY }
+          setPlace({ x, z })
+          if (isDouble) go({ x, z })
         }}
       >
         <canvas ref={canvas} width={SIZE} height={SIZE} className="size-full" />
         {state.others.map((p) => dot(p.id, p, 'bg-slate-500'))}
         {state.look && dot('look', state.look, 'bg-amber-500')}
         {dot('me', state.at, 'bg-sky-500')}
+        {place && dot('place', place, 'bg-red-500')}
       </div>
+      {place && (
+        <>
+          <PlaceFacts play={play} {...place} />
+          <div className="flex gap-2">
+            <Button size="sm" onClick={() => go(place)}>
+              传送
+            </Button>
+            <Button variant="secondary" size="sm" onClick={() => act(() => (play.look = place))}>
+              查看
+            </Button>
+          </div>
+        </>
+      )}
     </section>
+  )
+}
+
+/** What is known of a place on the map. */
+function PlaceFacts({ play, x, z }: { play: Play; x: number; z: number }) {
+  const { lat, lon, y, top, chunk, isDrawn, isLoaded, isChanged, isKnown, ...cell } = play.placeAt(x, z)
+  const { area, street } = useMemo(() => namesAt(cell.x + 0.5, cell.z + 0.5), [cell.x, cell.z])
+  return (
+    <dl className="grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1">
+      {area && <Fact name="地点" isWords>{area}</Fact>}
+      {street && <Fact name="道路" isWords>{street}</Fact>}
+      <CopyFact name="经纬度" text={`${lat.toFixed(6)}, ${lon.toFixed(6)}`} />
+      <CopyFact name="格子" text={`${cell.x}, ${isKnown ? y : '?'}, ${cell.z}`} />
+      {isKnown && <Fact name="海拔">{altitudeOf(y).toFixed(1)} m</Fact>}
+      {isKnown && top && <Fact name="最上方" isWords>{top}</Fact>}
+      <Fact name="区块">
+        {chunk}{' '}
+        <span className="font-sans">
+          {isDrawn ? '已绘制' : isLoaded ? '已加载' : '未加载'}
+          {isChanged && '，有改动'}
+        </span>
+      </Fact>
+    </dl>
+  )
+}
+
+/** The same, to copy: by a tap on it. */
+function CopyFact({ name, text }: { name: string; text: string }) {
+  const [copied, setCopied] = useState<{ text: string; isDone: boolean } | null>(null)
+  const Icon = copied?.text !== text ? Copy : copied.isDone ? Check : X
+  return (
+    <>
+      <dt className="text-muted-foreground">{name}</dt>
+      <dd className="flex justify-end">
+        <Button
+          variant="ghost"
+          size="xs"
+          className="-mr-2 font-mono"
+          aria-label={`复制${name}`}
+          onClick={() =>
+            void navigator.clipboard.writeText(text).then(
+              () => setCopied({ text, isDone: true }),
+              () => setCopied({ text, isDone: false }),
+            )
+          }
+        >
+          {text}
+          <Icon />
+        </Button>
+      </dd>
+    </>
   )
 }

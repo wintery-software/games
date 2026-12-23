@@ -8,6 +8,8 @@ import { SIZE } from './grid'
 const CENTRE = { east: 594_362, north: 4_134_887 }
 const TURN_DEG = 31.88
 const ZONE_LONGITUDE = -123
+/** How high the sea is here (y). */
+const SEA_Y = -4
 
 // The ellipsoid (WGS 84), and Krüger's series for the transverse Mercator, good to well under a millimetre here.
 const A = 6_378_137
@@ -59,6 +61,9 @@ export function toLatLon(x: number, z: number): LatLon {
   const lat = TO_LATITUDE.reduce((v, d, i) => v + d * Math.sin(2 * (i + 1) * chi), chi)
   return { lat: lat / RAD, lon: ZONE_LONGITUDE + Math.atan2(Math.sinh(b), Math.cos(a)) / RAD }
 }
+
+/** How high above the sea (m). */
+export const altitudeOf = (y: number) => y - SEA_Y
 
 /** The middle of the area: whose weather it has. */
 export const MIDDLE: LatLon = toLatLon(SIZE / 2, SIZE / 2)
