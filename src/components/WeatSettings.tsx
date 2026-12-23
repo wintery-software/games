@@ -36,7 +36,7 @@ export const weatSettings = ({ pad, lessons }: { pad?: ReactNode; lessons: React
     ),
   },
   { key: 'lessons', name: '操作方式', icon: BookOpen01Icon, content: lessons },
-  { key: 'map', name: '地图', icon: MapsIcon, content: <MapSources /> },
+  { key: 'map', name: '地图数据', icon: MapsIcon, content: <MapSources /> },
 ]
 
 function Display() {
