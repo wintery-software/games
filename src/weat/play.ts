@@ -1175,7 +1175,7 @@ export class Play {
     const { hover, pointed } = this
     let pointer: Pointer | null = null
     if (this.drag && !this.click) pointer = 'shut'
-    else if (hover && this.me && !this.fallen && !RULES.isBuildable) {
+    else if (hover && this.me && !this.fallen && !this.lift && !RULES.isBuildable) {
       const { pack, hand } = this.own
       // (At the wheel they have no hand free for a weapon.)
       const canStrike = !this.room?.plan.isSafe && !this.wheel
