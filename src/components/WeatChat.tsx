@@ -54,8 +54,7 @@ function keptChannel(): Channel {
   return 'near'
 }
 
-/** `isTouch`: it is written with the screen's own keyboard, and the field stays open for the next line. */
-export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, isTouch, onTeam, className }: { play: Play; lines: Line[]; isOpen: boolean; onClose: () => void; team: TeamNow; /** The link is up: what is written now is heard. */ isUp: boolean; isHidden: boolean; isTouch: boolean; onTeam: () => void; className: string }) {
+export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, onTeam, className }: { play: Play; lines: Line[]; isOpen: boolean; onClose: () => void; team: TeamNow; /** The link is up: what is written now is heard. */ isUp: boolean; isHidden: boolean; onTeam: () => void; className: string }) {
   const [chosen, setChosen] = useState(keptChannel)
   const [text, setText] = useState('')
   const field = useRef<HTMLInputElement>(null)
@@ -90,6 +89,14 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, isTou
     pressed.current.clear()
     play.letGo()
   }, [isOpen, play])
+  // A press anywhere else gives the keys back to the player: the stick's and the buttons' too, which leave the focus where it is.
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!isOpen) return
+    const onDown = (e: PointerEvent) => void (box.current?.contains(e.target as Node) || onClose())
+    addEventListener('pointerdown', onDown, true)
+    return () => removeEventListener('pointerdown', onDown, true)
+  }, [isOpen, onClose])
 
   const send = (e?: FormEvent) => {
     e?.preventDefault()
@@ -101,7 +108,7 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, isTou
       play.say(channel, said)
     }
     setText('')
-    if (!isTouch || !said) onClose()
+    onClose()
   }
   const onKeyDown = (e: KeyPress<HTMLInputElement>) => {
     // (The keys of an input method choosing its characters are its own; 229 is Safari's word for them.)
@@ -123,9 +130,9 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, isTou
 
   const invite = team.invites[0]
   const shown = isOpen ? lines : lines.filter((l) => l.at > (last?.at ?? 0) - RECENT_MS)
-  // (Over the room where a thumb calls the stick up, whose touches the lines let through; opened, over the dev panel too.)
+  // (Over the room where a thumb calls the stick up, whose touches the lines let through.)
   return (
-    <div inert={isHidden} className={cn('pointer-events-none fixed flex flex-col items-start gap-2 transition-opacity duration-500 ease-out inert:opacity-0', isOpen ? 'z-45' : 'z-30', className)}>
+    <div ref={box} inert={isHidden} className={cn('pointer-events-none fixed z-30 flex flex-col items-start gap-2 transition-opacity duration-500 ease-out inert:opacity-0', className)}>
       {invite && (
         <div role="alertdialog" aria-label="组队邀请" className={cn(PANE, 'pointer-events-auto flex max-w-full items-center gap-2 py-1.5 pr-1.5 pl-3')}>
           <span className="min-w-0 truncate">{invite.name}</span>
@@ -141,6 +148,7 @@ export function Chat({ play, lines, isOpen, onClose, team, isUp, isHidden, isTou
       {isOpen ? (
         // (A press on anything of it but the field leaves the field its focus: losing it closes it.)
         <form
+          data-chat=""
           aria-label="聊天"
           onSubmit={send}
           onMouseDown={(e) => !(e.target as HTMLElement).closest('input') && e.preventDefault()}
