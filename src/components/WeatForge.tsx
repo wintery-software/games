@@ -1,0 +1,79 @@
+import { useState } from 'react'
+import { cn } from 'cn'
+
+import { ACCENT, CHOSEN } from '@/components/accent'
+import { DialogHead } from '@/components/DialogHead'
+import { GlassButton, GlassDialogContent } from '@/components/kit'
+import { notify } from '@/components/status'
+import { useNews } from '@/components/useNews'
+import { GearName } from '@/components/WeatGearName'
+import { AffixLine, Picture } from '@/components/WeatPack'
+import type { PanelProps } from '@/components/WeatRoom'
+import { affixesMost } from '@/weat/affixes'
+import { AFFIX_COST, canForge, lookOf, partsIn, scrapOf, type ForgeAsk, type ForgeShows } from '@/weat/forge'
+import { gearIn, gearOf } from '@/weat/gear'
+import { BODY, NAME, NOTE, PANEL } from '@/weat/style'
+
+/** The workbench at home (weat/forge.ts): the weapons in the pack, and of one picked its affixes, those it has and those there is room for, each with what it costs in parts. */
+export function ForgeDialog({ fixture, own, shows, ask, pictureOf }: PanelProps) {
+  const came = (shows ?? {}) as ForgeShows
+  const slots = own.pack.flatMap((s, i) => (canForge(s) ? [i] : []))
+  const [picked, setPicked] = useState(own.hand)
+  const slot = slots.includes(picked) ? picked : slots[0]
+  const stack = own.pack[slot]
+  /** Asked to be taken apart, as it was then: pressed once more, it is. */
+  const [scraps, setScraps] = useState<string | null>(null)
+  useNews(shows, () => came.parts && notify(`零件 +${came.parts}`))
+
+  const parts = partsIn(own.pack)
+  const look = stack ? lookOf(stack) : ''
+  const { is } = stack ? gearOf(stack.kind) : { is: 'weapon' as const }
+  const affixes = stack?.affixes ?? []
+  const asks = (what: Pick<ForgeAsk, 'do'> & { nth?: number }) => (setScraps(null), ask({ slot, look, ...what }))
+  const isSure = scraps === `${slot} ${look}`
+  return (
+    <GlassDialogContent className={PANEL}>
+      <DialogHead title={fixture.name}>
+        <span className={NOTE}>零件 {parts}</span>
+      </DialogHead>
+      {!stack && <p className={cn(BODY, 'text-muted-foreground')}>背包内无武器</p>}
+      {stack && (
+        <div className="grid gap-4 sm:grid-cols-[2fr_3fr] landscape-phone:grid-cols-[2fr_3fr] landscape-phone:gap-3">
+          <div role="group" aria-label="武器" className="grid max-h-[26dvh] auto-rows-min grid-cols-2 gap-2 overflow-y-auto sm:max-h-[56dvh] sm:grid-cols-1 landscape-phone:max-h-[calc(100dvh-6.5rem)] landscape-phone:grid-cols-1">
+            {slots.map((i) => (
+              <GlassButton key={i} size="lg" aria-pressed={i === slot} className={cn('min-w-0 shrink-0 justify-start gap-2 !pr-3 !pl-1.5', i === slot && CHOSEN)} onClick={() => (setPicked(i), setScraps(null))}>
+                <Picture src={pictureOf(own.pack[i]!.kind)} className="size-9" />
+                <span className="truncate">{i === slot ? gearIn(own.pack[i]!).name : <GearName stack={own.pack[i]!} />}</span>
+              </GlassButton>
+            ))}
+          </div>
+          <div className="flex min-w-0 flex-col gap-3 landscape-phone:gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className={NAME}>
+                <GearName stack={stack} />
+              </span>
+              <GlassButton size="md" className="text-destructive" onClick={() => (isSure ? asks({ do: 'scrap' }) : setScraps(`${slot} ${look}`))}>
+                {isSure ? '确认拆解' : '拆解'} +{scrapOf(stack)}
+              </GlassButton>
+            </div>
+            <ol aria-label="词条" className="flex flex-col gap-1">
+              {AFFIX_COST.slice(0, affixesMost(is, stack.q)).map((cost, i) => {
+                const affix = affixes[i]
+                const isNext = i === affixes.length
+                return (
+                  <li key={affix ? `${i} ${affix.id} ${affix.by}` : i} className={cn(BODY, 'flex min-h-10 items-center gap-3', i === came.nth && affix?.id === came.affix?.id && 'animate-in duration-300 fade-in-0 zoom-in-95')}>
+                    <span className="mr-auto min-w-0 leading-5">{affix ? <AffixLine {...affix} is={is} /> : <span className="text-muted-foreground">空</span>}</span>
+                    <span className={cn('shrink-0 tabular-nums', parts < cost ? 'text-destructive' : 'text-muted-foreground')}>零件 {cost}</span>
+                    <GlassButton size="md" material={isNext ? 'tinted' : undefined} className={cn('shrink-0', isNext && ACCENT)} disabled={parts < cost || i > affixes.length} onClick={() => asks(affix ? { do: 'reset', nth: i } : { do: 'add' })}>
+                      {affix ? '重置' : '强化'}
+                    </GlassButton>
+                  </li>
+                )
+              })}
+            </ol>
+          </div>
+        </div>
+      )}
+    </GlassDialogContent>
+  )
+}

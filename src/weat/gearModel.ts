@@ -112,6 +112,18 @@ const MODELS: Record<GearKind, (b: Builder) => void> = {
   },
   antibiotics: (b) => (b.box(0.36, 0.22, 0.1, '#eef1f3', 0, 0, 0, 0, 0), b.box(0.365, 0.07, 0.105, '#3a83c0', 0, 0.02, 0, 0, 0), cross(b, 0.155, 0.055, 0.09, '#3a83c0')),
 
+  // A toothed wheel, a bolt and its nut.
+  parts: (b) => {
+    const [x, z] = [-0.06, -0.04]
+    for (let i = 0; i < 8; i++) b.box(0.07, 0.07, 0.09, STEEL_DARK, x + Math.sin((i * Math.PI) / 4) * 0.17, 0, z + Math.cos((i * Math.PI) / 4) * 0.17, (i * Math.PI) / 4, 0)
+    b.tube(STEEL, x, 0.045, z, 0.155, 0.09)
+    b.tube(RUBBER, x, 0.092, z, 0.06, 0.012)
+    b.beam([0.06, 0.05, 0.24], [0.27, 0.05, 0.1], 0.055, '#c9a05c')
+    b.beam([0.26, 0.055, 0.107], [0.3, 0.055, 0.08], 0.11, '#a9773f')
+    b.tube(STEEL, 0.2, 0.04, -0.12, 0.07, 0.08)
+    b.tube(RUBBER, 0.2, 0.082, -0.12, 0.032, 0.012)
+  },
+
   ...GROCERY_MODELS,
   ...DISH_MODELS,
   ...CLOTHES_MODELS,

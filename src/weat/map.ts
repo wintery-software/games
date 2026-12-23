@@ -7,7 +7,6 @@ import { isCar, isMaterial, isPlane, isTree, kindOf, treeOf } from './kinds'
 import { turned } from './geo'
 import type { Line } from './land'
 import { TONES } from './model'
-import STREETS from './streets.json'
 import { farTone } from './tiles'
 import { FIRST_WAY } from './turning'
 
@@ -172,7 +171,5 @@ export const fromMap = (right: number, down: number, turn: number): [x: number, 
 export const headingOnMap = (facing: number, turn: number) => Math.PI + turn - facing
 export const northOnMap = (turn: number) => turn - NORTH_UP
 
-/** The streets' names: where the middle of each goes, and the way its street runs (rad, from x toward z). The longest street's first. */
-export const STREET_NAMES = STREETS.map(({ name, x, z, turn }) => ({ name, x, z, along: (turn * Math.PI) / 180 }))
 /** How far a street's name is turned on a map turned so: along its street, and never upside down. */
 export const nameTurn = (along: number, turn: number) => Math.atan(Math.tan(along + turn))
