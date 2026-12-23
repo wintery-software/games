@@ -2751,6 +2751,7 @@ export class Play {
         this.asideV[k] = (this.asideV[k] - BACK_K * pull * clockDt) * left
       }
     }
+    this.stage.turnSignals(Date.now() + this.aheadMs)
     this.stage.draw(this.seen.x + this.aside.x + room.x, this.seen.y + CHEST_H, this.seen.z + this.aside.z + room.z, day, this.sun(), clockDt, isFallen ? 0 : key('KeyQ') - key('KeyE'), this.isMachineMet)
     if (this.darkAt !== null && (this.stage.isWhole || performance.now() - this.darkAt > DARK_MOST_MS)) {
       this.darkAt = null
