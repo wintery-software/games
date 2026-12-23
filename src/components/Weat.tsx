@@ -1,6 +1,6 @@
 import { type CSSProperties, type ReactNode, type Ref, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowUpDoubleIcon, Backpack01Icon, BarrelIcon, BookOpen01Icon, Car01Icon, Coins01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserIcon, UserMultipleIcon } from '@hugeicons/core-free-icons'
+import { ArrowUpDoubleIcon, Backpack01Icon, BarrelIcon, BookOpen01Icon, Car01Icon, FavouriteIcon, FlashIcon, PunchIcon, UserIcon } from '@hugeicons/core-free-icons'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { cn } from 'cn'
 
@@ -11,7 +11,6 @@ import {
   GlassButton,
   GlassButtonGroup,
   GlassButtonGroupItem,
-  GlassCard,
   GlassDialog,
   GlassDialogContent,
   GlassDialogDescription,
@@ -34,6 +33,7 @@ import { Guide, Minimap, WholeMap } from '@/components/WeatMap'
 import { CodexDialog } from '@/components/WeatCodex'
 import WeatDev from '@/components/WeatDev'
 import { WeatTip } from '@/components/WeatTip'
+import { Coins } from '@/components/WeatCoins'
 import { Details, FreePoints, StaminaText } from '@/components/WeatDetails'
 import { EffectIcons, healthFacts } from '@/components/WeatEffects'
 import Loading from '@/components/WeatLoading'
@@ -481,6 +481,14 @@ function Game() {
     </GlassButton>
   )
   const panelProps: PanelProps | null = near && play && { fixture: near, own: shown.own, play, shows: shown.shows[near.id], ask: (what) => play.askThing(near.id, what), onClose: () => setUsing(null), pictureOf: gearPictureOf }
+  const coins = (className = 'relative') =>
+    !RULES.isBuildable && (
+      <Tip side="top" content={<Details name="金币" value={shown.own.coins} />}>
+        <div className={cn('flex items-center before:absolute before:inset-x-0 before:-inset-y-1.5', LABEL, className)}>
+          <Coins n={shown.own.coins} />
+        </div>
+      </Tip>
+    )
   /** The hotbar at the foot; held sideways, in two columns, the bag its last cell. */
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
@@ -502,6 +510,7 @@ function Game() {
             <div className={cn(FILL, 'bg-amber-400 group-data-tired:bg-amber-400/45')} />
             <div className={WORN} />
           </Meter>
+          {!isColumn && coins()}
         </div>
         {shown.drives && (
           <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
@@ -521,13 +530,6 @@ function Game() {
         )}
       </div>
     )
-  const state = (isUpright: boolean) =>
-    shown.isReady && !isLoading && (
-      <GlassCard inert={isAway} className={cn(LABEL, HIDING, 'w-fit items-center', isUpright ? 'flex-row gap-3 px-2.5 py-1.5' : 'flex-col gap-2 px-2 py-2')}>
-        <State icon={UserMultipleIcon} label="在线人数" isUpright={isUpright}>{shown.count}</State>
-        {!RULES.isBuildable && <State icon={Coins01Icon} label="金币" isUpright={isUpright}>{shown.own.coins}</State>}
-      </GlassCard>
-    )
 
   return (
     <GameBase
@@ -542,8 +544,7 @@ function Game() {
         button: GROUND,
       }}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
-      top={{ upright: state(true), sideways: state(false) }}
-      topLeft={{ upright: null, sideways: <div inert={isAway} className={HIDING}>{chatButton}</div> }}
+      topLeft={{ upright: null, sideways: <div inert={isAway} className={cn(HIDING, 'mt-2')}>{chatButton}</div> }}
       topRight={{ upright: codexButton, sideways: codexButton }}
       bottomLeft={{ upright: pad.bottomLeft ? <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> : !isNarrow && chatButton, sideways: null }}
       bottom={{
@@ -653,6 +654,7 @@ function Game() {
       {play && (
         <Readings
           play={play}
+          count={shown.isReady && !isLoading && !isAway ? shown.count : null}
           className="fixed top-[calc(var(--bar)-48px)] left-[max(4vw,20px,env(safe-area-inset-left))] z-10 flex h-12 items-center landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:left-[max(12px,env(safe-area-inset-left))] landscape-phone:h-auto"
         />
       )}
@@ -672,6 +674,8 @@ function Game() {
       {sideways && shown.isReady && !isAway && (
         <EffectIcons own={shown.own} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
       )}
+      {/* (Held sideways the column is full: at the foot beside it. Else after the meters.) */}
+      {sideways && shown.isReady && !isAway && coins('fixed right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] bottom-[max(8px,env(safe-area-inset-bottom))] z-10')}
       {/* In the corner at the lower left: beside the hotbar where there is room, else over it, and over the stick. Written with the screen's own keyboard, at the top, clear of it. */}
       {play && shown.isReady && (
         <Chat
@@ -794,15 +798,6 @@ function StaminaDetails({ now }: { now: RefObject<Stamina> }) {
     return () => clearInterval(timer)
   }, [now])
   return <Details name="体力" value={<StaminaText left={left} most={most} />} />
-}
-
-function State({ icon, label, isUpright, children }: { icon: typeof FavouriteIcon; label: string; isUpright: boolean; children: ReactNode }) {
-  return (
-    <span className={cn('flex items-center', isUpright ? 'gap-1' : 'flex-col gap-0.5')} aria-label={label}>
-      <HugeiconsIcon icon={icon} className="size-4" />
-      {children}
-    </span>
-  )
 }
 
 /** How many of an item the player has left to use; null: it is not used up. */
