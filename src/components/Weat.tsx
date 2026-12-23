@@ -770,7 +770,7 @@ function Fell({ fallen: { id, cause, life }, onRise }: { fallen: Fallen; onRise:
         <GlassDialogTitle className={FIGURE}>您已倒下</GlassDialogTitle>
         <GlassDialogDescription>{causeText(cause, id)}{!RULES.isBuildable && '，随身物品和金币已掉落在原地'}</GlassDialogDescription>
       </div>
-      <dl className={cn('grid gap-x-6 gap-y-3', RULES.isBuildable ? 'grid-cols-2 landscape-phone:grid-cols-4' : 'grid-cols-3')}>
+      <dl className={cn('grid gap-x-6 gap-y-3', RULES.isBuildable ? 'grid-cols-2 landscape-phone:grid-cols-4' : 'grid-cols-[auto_auto_auto] justify-between')}>
         {rows.map(([what, n]) => (
           <div key={what}>
             <dt className={NOTE}>{what}</dt>
