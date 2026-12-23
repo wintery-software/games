@@ -1,0 +1,36 @@
+// What is done with the things in the rooms (rooms.ts: a fixture's `does`), on the server: an act by each name, heard
+// only from someone at that thing. Each kind of room has its acts in a file of its own.
+
+import type { Player } from './game'
+import { HOME_ACTS } from './roomActs/home'
+import type { Fixture, Place } from './rooms'
+import { shopAct } from './shopActs'
+import { SITE_ACTS } from './siteActs'
+
+/** What an act may do in the world. What it changes of the player, it says it has (`packNew`, `ownNew`). */
+export type ActHost = {
+  /** The world's own time (s), the earth's (ms), and chance. */
+  time: number
+  now: number
+  rnd: () => number
+  place: Place
+  fixture: Fixture
+  /** Their pack or what is in hand is another; their health, coins, effects or what they own is. */
+  packNew: () => void
+  ownNew: () => void
+  tellStamina: () => void
+  /** To this player alone: a refusal in words; or what the thing has to show, for its panel (components/WeatRoom.tsx). */
+  no: (text: string) => void
+  show: (what: unknown) => void
+  /** What is kept of this room, for everyone (a shelf half taken): an object, told that it is changed by `stateNew`. */
+  state: Record<string, unknown>
+  stateNew: () => void
+}
+/** `ask`: what the page sent with it, not to be trusted. */
+export type Act = (p: Player, ask: Record<string, unknown>, host: ActHost) => void
+
+export const ROOM_ACTS: Record<string, Act> = {
+  ...SITE_ACTS,
+  shop: shopAct,
+  ...HOME_ACTS,
+}

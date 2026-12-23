@@ -30,6 +30,7 @@ import { settingsNow, useSettings } from '@/components/useSettings'
 import { Minimap, WholeMap } from '@/components/WeatMap'
 import WeatDev from '@/components/WeatDev'
 import { EffectChips, PackBar, PackDialog, useGearPictures } from '@/components/WeatPack'
+import { ClaimDialog, PANELS, type PanelProps, UseButton } from '@/components/WeatRoom'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
@@ -95,9 +96,10 @@ export default function Weat() {
   const red = useRef<HTMLDivElement>(null)
   const dark = useRef<HTMLDivElement>(null)
   const heart = useRef<HTMLSpanElement>(null)
+  const filling = useRef<HTMLDivElement>(null)
   const stamina = useRef<HTMLDivElement>(null)
   const [play, setPlay] = useState<Play | null>(null)
-  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null })
+  const [shown, setShown] = useState<Shown>({ isNew: false, own: NOTHING, isUp: true, isReady: false, count: 1, held: false, weather: null, near: null, claims: null, shows: {} })
   const [slots, setSlots] = useState(loadHotbar)
   const [slotAt, setSlotAt] = useState(0)
   const hand = slots[slotAt]
@@ -114,7 +116,17 @@ export default function Weat() {
   const [isSourcesOpen, setIsSourcesOpen] = useState(false)
   const [code, setCode] = useState<Opened | null>(null)
   const [fallen, setFallen] = useState<Fallen | null>(null)
-  const isCovered = !!fallen || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || !!code
+  /** The thing in a room whose panel is open: only while one is at it. */
+  const [using, setUsing] = useState<string | null>(null)
+  const { near } = shown
+  const panel = near?.does ? PANELS[near.does] : undefined
+  const isUsing = !!near && using === near.id && panel?.is === 'dialog'
+  const use = useCallback(() => {
+    if (!near || !play) return
+    play.askThing(near.id)
+    if (PANELS[near.does!]?.is === 'dialog') setUsing(near.id)
+  }, [near, play])
+  const isCovered = !!fallen || isUsing || !!shown.claims || isBagOpen || isHelpOpen || isWeatherOpen || isMapOpen || isSourcesOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -140,15 +152,23 @@ export default function Weat() {
           heart.current?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.6)' }, { transform: 'scale(1)' }], { duration: BEAT_MS, easing: 'ease-out' })
         },
         // (Many times a second: written to the bar itself.)
-        stamina: ({ left, isTired }) => {
+        stamina: ({ left, most, isTired }) => {
           const share = `${(left / STAMINA_MAX) * 100}`
           stamina.current?.style.setProperty('--left', `${share}%`)
+          stamina.current?.style.setProperty('--worn', `${100 - (most / STAMINA_MAX) * 100}%`)
           stamina.current?.toggleAttribute('data-tired', isTired)
           stamina.current?.setAttribute('aria-valuenow', `${Math.round(+share)}`)
         },
+        reload: (s) => {
+          const el = filling.current
+          el?.getAnimations({ subtree: true }).forEach((a) => a.cancel())
+          if (!s || !el) return
+          el.animate([{ opacity: 1 }, { opacity: 1 }], { duration: s * 1000 })
+          el.firstElementChild!.animate([{ width: '0%' }, { width: '100%' }], { duration: s * 1000 })
+        },
         fell: (f) => {
           setFallen(f)
-          if (f) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setIsMapOpen(false), setIsSourcesOpen(false), setCode(null)
+          if (f) setIsBagOpen(false), setIsHelpOpen(false), setIsWeatherOpen(false), setIsMapOpen(false), setIsSourcesOpen(false), setCode(null), setUsing(null)
           // Back at the birthplace: out of the dark.
           if (!f) dark.current?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: DAWN_MS, easing: 'ease-out' })
         },
@@ -205,10 +225,12 @@ export default function Weat() {
       if (slot) return isBagOpen && !RULES.isBuildable ? undefined : setAt(+slot[1] - 1)
       if (e.code === 'KeyB' && !isMapOpen) setIsBagOpen(!isBagOpen)
       else if (e.code === 'KeyM' && !isBagOpen) setIsMapOpen(!isMapOpen)
+      else if (e.code === 'KeyF' && !isBagOpen && !isMapOpen) use()
+      else if (e.code === 'KeyR' && !isBagOpen && !isMapOpen) play?.reload()
     }
     addEventListener('keydown', onKey)
     return () => removeEventListener('keydown', onKey)
-  }, [isBagOpen, isMapOpen, isCovered, setAt])
+  }, [isBagOpen, isMapOpen, isCovered, setAt, use, play])
 
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
 
@@ -297,6 +319,8 @@ export default function Weat() {
       <HugeiconsIcon icon={Backpack01Icon} />
     </GlassButton>
   )
+  const panelProps: PanelProps | null = near && play && { fixture: near, own: shown.own, play, shows: shown.shows[near.id], ask: (what) => play.askThing(near.id, what), onClose: () => setUsing(null), pictureOf: gearPictureOf }
+  const useButton = near && <UseButton near={near} onUse={use} />
   /** The hotbar at the foot; held sideways, in two columns, the bag its last cell. */
   const bar = (className: string, isColumn = false) =>
     shown.isReady && (
@@ -305,6 +329,15 @@ export default function Weat() {
         <span ref={name} className={cn('pointer-events-none absolute rounded-full bg-slate-950/60 px-2.5 py-1 text-[13px] leading-4 font-medium whitespace-nowrap text-white opacity-0', isColumn ? 'top-1/2 right-full mr-2 -translate-y-1/2' : 'bottom-full left-1/2 mb-2 -translate-x-1/2')}>
           {handName}
         </span>
+        <div ref={filling} role="status" aria-label="装填" className={cn('pointer-events-none absolute h-1.5 w-24 overflow-hidden rounded-full bg-slate-950/60 opacity-0', isColumn ? 'top-1/2 right-full mt-5 mr-2' : 'bottom-full left-1/2 mb-9 -translate-x-1/2')}>
+          <div className="h-full w-0 rounded-full bg-sky-300" />
+        </div>
+        {panel?.is === 'beside' && panelProps && (
+          <div className={cn('absolute z-10', isColumn ? 'right-full bottom-14 mr-2' : isNarrow && pad.isShown ? 'right-15 bottom-full mb-38' : 'bottom-full left-1/2 mb-10 -translate-x-1/2')}>
+            <panel.View key={near!.id} {...panelProps} />
+          </div>
+        )}
+        {isColumn && useButton && <div className="absolute right-full bottom-0 mr-2">{useButton}</div>}
         <div className={cn('flex gap-1.5', isColumn && 'flex-col')}>
           <Meter label="血量" icon={FavouriteIcon} iconRef={heart} className="text-red-400" share={shown.own.health / HEALTH_MAX}>
             <div className={cn(FILL, 'bg-red-100 transition-[width] delay-300 duration-500 ease-out')} />
@@ -312,12 +345,13 @@ export default function Weat() {
           </Meter>
           <Meter label="体力" icon={FlashIcon} barRef={stamina} className="text-amber-300">
             <div className={cn(FILL, 'bg-amber-400 group-data-tired:bg-amber-400/45')} />
+            <div className={WORN} />
           </Meter>
         </div>
         {RULES.isBuildable ? (
           <Hotbar {...{ slots, at, own: shown.own, pictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
         ) : (
-          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={setAt} end={isColumn && bagCell} />
+          <PackBar {...{ own: shown.own, pictureOf: gearPictureOf, className }} isNumbered={!pad.isShown} onTake={(i) => (i === at ? play?.reload() : setAt(i))} end={isColumn && bagCell} />
         )}
       </div>
     )
@@ -341,6 +375,7 @@ export default function Weat() {
           <div className="flex items-end gap-2">
             {bar(isNarrow ? 'w-[calc(100vw-1.5rem)]' : 'w-108')}
             {!isNarrow && bagButton}
+            {!isNarrow && useButton}
           </div>
         ),
         sideways: (
@@ -364,6 +399,7 @@ export default function Weat() {
       bottomRight={{
         upright: (
           <div className="flex flex-col items-end gap-3">
+            {isNarrow && useButton}
             {isNarrow && bagButton}
             {pad.bottomRight?.upright}
           </div>
@@ -466,6 +502,18 @@ export default function Weat() {
         </GlassDialogContent>
       </GlassDialog>
 
+      <GlassDialog open={isUsing} onOpenChange={(on) => !on && setUsing(null)}>
+        {isUsing && panel && panelProps && <panel.View key={near!.id} {...panelProps} />}
+      </GlassDialog>
+      <ClaimDialog
+        name={shown.claims}
+        onClaim={() => {
+          play?.claim()
+          setShown((was) => ({ ...was, claims: null }))
+        }}
+        onClose={() => setShown((was) => ({ ...was, claims: null }))}
+      />
+
       <GlassDialog open={isHelpOpen} onOpenChange={setIsHelpOpen}>
         <GlassDialogContent className="w-[min(92vw,400px)]">
           <GlassDialogTitle>操作方式</GlassDialogTitle>
@@ -554,7 +602,9 @@ const KEYS = [
   ['跳跃', '空格'],
   ['选取道具', '1 至 9'],
   [RULES.isBuildable ? '使用道具' : '攻击或使用道具', '鼠标左键'],
+  ...(RULES.isBuildable ? [] : [['装填', 'R']]),
   ['背包', 'B'],
+  ['使用室内物品', 'F'],
   ['地图', 'M'],
   ['缩放', '鼠标滚轮'],
   ['旋转镜头', '按住 Q 或 E，或按住鼠标中键拖动'],
@@ -566,6 +616,7 @@ const TOUCHES = [
   ['疾跑', '摇杆推到边缘'],
   ['选取道具', '点按道具栏'],
   ...(RULES.isBuildable ? [['使用道具', '点按或按住画面']] : [['攻击或使用道具', '攻击按钮，或点按画面']]),
+  ...(RULES.isBuildable ? [] : [['装填', '点按手中的枪械']]),
   ['缩放', '双指张开或捏合'],
   ['旋转镜头', '双指转动'],
   ['移动镜头', '双指同向拖动'],
@@ -575,6 +626,9 @@ const TOUCHES = [
 
 /** A meter's bar, as wide as the meter's `--left`. */
 const FILL = 'absolute inset-y-0 left-0 w-(--left) rounded-full'
+/** The end of the bar that is not to be had until one has slept: striped, a line where it begins; it draws back slowly after a sleep. */
+const WORN =
+  'absolute inset-y-0 right-0 w-(--worn,0%) bg-slate-700 bg-[repeating-linear-gradient(135deg,transparent_0_2px,var(--color-slate-400)_2px_4px)] shadow-[-1.5px_0_0_var(--color-slate-950)] transition-[width] duration-1000 ease-out'
 
 /** How much is left of something (`share`, 0 to 1), as a bar: `children`, its fill. One that changes with every picture is written to by `barRef`. */
 function Meter({ label, icon, iconRef, barRef, className, share = 1, children }: { label: string; icon: typeof FavouriteIcon; iconRef?: Ref<HTMLSpanElement>; barRef?: Ref<HTMLDivElement>; className: string; share?: number; children: ReactNode }) {

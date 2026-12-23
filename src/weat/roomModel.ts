@@ -1,0 +1,120 @@
+// How the rooms behind the map's doors look (rooms.ts), for the page alone. The floor, the walls and the way out are
+// drawn here, from the room's plan; what stands in it, by its look: each kind of room has its own, in a file beside
+// its plan.
+
+import { Builder } from './model'
+import { FLOOR_Y, type Fixture, originOf, type RoomPlan, type Side } from './rooms'
+import { HOME_LOOK } from './rooms/homeModel'
+import { SHOP_LOOKS } from './rooms/shopsModel'
+import { SITE_LOOKS } from './rooms/siteModel'
+
+/** `floor` and `wall`: their colours, `trim`: of what runs along the walls' feet. */
+export type RoomLook = {
+  floor: string
+  wall: string
+  trim: string
+  /** How the floor is laid: in boards, in squares so large (m), or all of a piece. */
+  laid: 'boards' | 'plain' | number
+  /** Drawn standing on the floor about its middle, its front toward +z: `w` across its front, `d` deep. */
+  fixture: (b: Builder, f: Fixture, w: number, d: number) => void
+  /** Anything more that lies or hangs in it, from the room's corner. */
+  more?: (b: Builder, plan: RoomPlan) => void
+  /** What hangs on its outer walls, and is seen only with them: `at`, its middle along the wall (x or z, from the room's corner); drawn there from the floor up, into the room toward +z. */
+  hung?: readonly { side: Side; at: number; model: (b: Builder) => void }[]
+  /** Where its lamps are, from the room's corner (at most LAMPS of stage.ts give their light). */
+  lamps?: readonly [x: number, y: number, z: number][]
+}
+
+export const LOOKS: Record<string, RoomLook> = {
+  home: HOME_LOOK,
+  ...SHOP_LOOKS,
+  ...SITE_LOOKS,
+}
+
+const SIDES: Side[] = ['north', 'east', 'south', 'west']
+/** The turn that brings +z to face each side. */
+const TURN: Record<Side, number> = { south: 0, east: Math.PI / 2, north: Math.PI, west: -Math.PI / 2 }
+const WALL_T = 0.16
+/** The walls inside a room are drawn so low, to see over. */
+const INNER_H = 1.15
+const DOOR_H = 2.1
+const BOARD_W = 0.25
+const DOOR = '#7a5638'
+const MAT = '#4b5563'
+
+/** A room's parts: what is always seen, and each outer wall, seen only from inside. */
+export type RoomParts = { inside: Builder; walls: Record<Side, Builder>; lamps: [number, number, number][] }
+
+export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
+  const look = LOOKS[plan.look]
+  const { x: ox, z: oz } = originOf(slot)
+  const { w: W, d: D, h: H, door } = plan
+  const inside = new Builder(slot + 5)
+  const walls = Object.fromEntries(SIDES.map((s) => [s, new Builder(slot + 6)])) as Record<Side, Builder>
+  const from = (b: Builder, f: () => void) => b.in(ox, FLOOR_Y, oz, 0, f)
+
+  from(inside, () => {
+    inside.box(W + WALL_T * 2, 0.3, D + WALL_T * 2, look.trim, W / 2, -0.32, D / 2, 0, 0)
+    // (Under the boards, of their colour: nothing shows between two.)
+    inside.part('flat', look.floor, W / 2, -0.01, D / 2, W, 1, D, 0, 0, 0, 0, 0)
+    if (look.laid === 'plain') inside.part('flat', look.floor, W / 2, 0, D / 2, W, 1, D, 0, 0, 0, 0, 0)
+    else if (look.laid === 'boards')
+      for (let z = 0; z < D; z += BOARD_W)
+        for (let x = -inside.rnd() * 1.6; x < W; x += 1.6) {
+          const [a, b] = [Math.max(0, x), Math.min(W, x + 1.6)]
+          if (b > a) inside.part('flat', look.floor, (a + b) / 2, 0, z + BOARD_W / 2, b - a, 1, BOARD_W, 0, 0, 0, 0, 0.07)
+        }
+    else for (let x = 0; x < W; x += look.laid) for (let z = 0; z < D; z += look.laid) inside.part('flat', look.floor, x + look.laid / 2, 0, z + look.laid / 2, look.laid, 1, look.laid, 0, 0, 0, 0, 0.035)
+    for (const a of plan.walls) {
+      inside.box(a.w, INNER_H, a.d, look.wall, a.x + a.w / 2, 0, a.z + a.d / 2, 0, 0)
+      inside.box(a.w + 0.04, 0.06, a.d + 0.04, look.trim, a.x + a.w / 2, INNER_H, a.z + a.d / 2, 0, 0)
+    }
+    for (const f of plan.fixtures) {
+      const isAcross = f.faces === 'east' || f.faces === 'west'
+      inside.in(f.x + f.w / 2, 0, f.z + f.d / 2, TURN[f.faces], () => look.fixture(inside, f, isAcross ? f.d : f.w, isAcross ? f.w : f.d))
+    }
+    look.more?.(inside, plan)
+  })
+  for (const side of SIDES) {
+    const b = walls[side]
+    const isAcross = side === 'north' || side === 'south'
+    const long = isAcross ? W : D
+    from(b, () => {
+      // (Along the wall from its middle, facing into the room.)
+      const [cx, cz] = [isAcross ? W / 2 : side === 'west' ? 0 : W, isAcross ? (side === 'north' ? 0 : D) : D / 2]
+      b.in(cx, 0, cz, TURN[({ north: 'south', south: 'north', east: 'west', west: 'east' } as const)[side]], () => {
+        // (Turned so, its own x runs against the room's along the south and the west walls.)
+        const flip = side === 'south' || side === 'west' ? -1 : 1
+        // (The north and the south walls go on round the corners.)
+        const over = isAcross ? WALL_T : 0
+        const run = (a: number, z: number, y: number, h: number) => {
+          if (z <= a) return
+          const [p, q] = [a ? a : -over, z < long ? z : long + over]
+          b.box(q - p, h, WALL_T, look.wall, flip * ((p + q) / 2 - long / 2), y, -WALL_T / 2, 0, 0)
+          if (!y) b.box(z - a, 0.1, 0.03, look.trim, flip * ((a + z) / 2 - long / 2), 0, 0.015, 0, 0)
+        }
+        for (const { at, model } of look.hung?.filter((h) => h.side === side) ?? []) b.in(flip * (at - long / 2), 0, 0, 0, () => model(b))
+        if (side !== door.side) return run(0, long, 0, H)
+        run(0, door.at, 0, H)
+        run(door.at + door.w, long, 0, H)
+        run(door.at, door.at + door.w, DOOR_H, H - DOOR_H)
+        const at = flip * (door.at + door.w / 2 - long / 2)
+        b.box(door.w, DOOR_H, 0.06, DOOR, at, 0, -WALL_T + 0.03, 0, 0)
+        for (const s of [-1, 1]) b.box(0.07, DOOR_H + 0.07, WALL_T + 0.04, look.trim, at + s * (door.w / 2 + 0.035), 0, -WALL_T / 2, 0, 0)
+        b.box(door.w + 0.14, 0.07, WALL_T + 0.04, look.trim, at, DOOR_H, -WALL_T / 2, 0, 0)
+        b.part('ball', '#d6b25e', at + door.w * 0.38, 1, -WALL_T + 0.1, 0.045)
+      })
+    })
+  }
+  // The mat before the way out: seen when its wall is not.
+  from(inside, () => {
+    const isAcross = door.side === 'north' || door.side === 'south'
+    const mid = door.at + door.w / 2
+    const [x, z] = isAcross ? [mid, door.side === 'north' ? 0.4 : D - 0.4] : [door.side === 'west' ? 0.4 : W - 0.4, mid]
+    inside.box(isAcross ? door.w * 0.85 : 0.55, 0.025, isAcross ? 0.55 : door.w * 0.85, MAT, x, 0, z, 0, 0)
+  })
+  return { inside, walls, lamps: (look.lamps ?? []).map(([x, y, z]) => [ox + x, FLOOR_Y + y, oz + z]) }
+}
+
+/** The way each outer wall looks: into the room. */
+export const WALL_WAYS: Record<Side, [x: number, z: number]> = { north: [0, 1], east: [-1, 0], south: [0, -1], west: [1, 0] }
