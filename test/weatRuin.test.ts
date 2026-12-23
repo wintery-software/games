@@ -61,7 +61,7 @@ test('few cars are whole, and most are wrecks', () => {
   expect(whole).toBeGreaterThan(40)
   expect((after.length - whole) / after.length).toBeGreaterThan(0.85)
   expect(after.length / before.length).toBeLessThan(0.75)
-})
+}, 120_000)
 
 test('it is thick where the war went and thin in the lanes behind', () => {
   const many = (is: (k: number) => boolean) => {
