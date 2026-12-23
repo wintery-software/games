@@ -11,7 +11,7 @@ import { t } from '@/i18n'
 import { type Shadows, SHADOWS, type Sharpness, SHARPNESSES, USE_BY, type UseBy } from '@/shared/settings'
 import type { Play } from '@/weat/play'
 import type { PictureQuality } from '@/weat/autoPicture'
-import { LABEL } from '@/weat/style'
+import { CORNER, LABEL } from '@/weat/style'
 
 // Weat's own settings (GameBase shows them in its panel), and what 显示 puts in the corner
 // of the screen, the frame rate and the latency; and how finely the picture is drawn.
@@ -88,7 +88,7 @@ export function Readings({ play, className }: { play: Play; className?: string }
   }, [play, isShown, isLatencyShown])
   if (!isShown) return null
   return (
-    <div className={cn(LABEL, 'pointer-events-none flex gap-x-2 text-right', className)}>
+    <div className={cn(LABEL, CORNER, 'pointer-events-none flex gap-x-2 text-right', className)}>
       {isFpsShown && <span aria-label={t('weat.settings.fps')}>{figure(now.fps)} FPS</span>}
       {isLatencyShown && <span aria-label={t('weat.settings.latency')}>{figure(now.latencyMs)} ms</span>}
     </div>
