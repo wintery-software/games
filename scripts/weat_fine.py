@@ -331,7 +331,9 @@ class Fine:
                 along = ((q - A) * U).sum(1)
                 off = np.abs(((q - A) * N).sum(1))
                 away = np.maximum(0, np.maximum(-along, along - L))
-                rate = np.hypot(off, away) + np.where(N @ np.array([dx, dz]) > 0.3, 0, 9)
+                faces = N @ np.array([dx, dz])
+                # (The side of a step in the cells, where a wall goes a little askew, is under that wall too.)
+                rate = np.hypot(off, away) + np.where(faces > 0.3, 0, np.where((faces > 1e-3) & (off < 1.2) & (away < 0.6), 1, 9))
                 for i, f in enumerate(storeys[:-1]):
                     y0, y1 = max(f, beside), min(storeys[i + 1], T[x, z])
                     if y0 >= y1: continue
@@ -341,7 +343,8 @@ class Fine:
         for j, w in enumerate(walls):
             for i, f in enumerate(storeys[:-1]):
                 y0, y1 = max(f, w['low']), min(storeys[i + 1], w['high'])
-                if model.get('is_lid') and f != storeys[-2]: continue
+                # (A lid's own edge, and what hangs down from it.)
+                if model.get('is_lid') and f < model.get('hangs', storeys[-2]): continue
                 if y0 >= y1 or not w['first'] <= i < w['last']: continue
                 kind, tone, flags, trim = self.look(w, i, y0, y1, model)
                 columns = sorted(bound.get((j, i), ()))
@@ -475,9 +478,10 @@ class Fine:
                     for c in convex(p):
                         at = [place(u, v) for u, v in c]
                         uv = [(u / step - i, v / step - k) for u, v in c]
-                        a, b, d = (np.array(q) for q in at[:3])
-                        if np.cross(b - a, d - a) @ np.array(out) < 0: at, uv = at[::-1], uv[::-1]
                         mid = np.mean(at, 0)
+                        # (Its first three corners may lie on one line: all of them say which way it faces.)
+                        faces = sum(np.cross(np.array(a) - mid, np.array(b) - mid) for a, b in zip(at, at[1:] + at[:1]))
+                        if faces @ np.array(out) < 0: at, uv = at[::-1], uv[::-1]
                         cell = under(mid[0], mid[2])
                         if cell: self.slopes.append((self.tones[tone], at, uv, cell))
 
