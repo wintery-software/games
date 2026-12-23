@@ -6,7 +6,7 @@ import { cn } from 'cn'
 import { CHOSEN } from '@/components/accent'
 import { DialogHead } from '@/components/DialogHead'
 import { GlassButtonGroup, GlassButtonGroupItem, GlassDialog, GlassDialogContent, GlassDialogTitle } from '@/components/kit'
-import { useLandscapePhone, useNarrow } from '@/components/layout'
+import { useUprightPhone } from '@/components/layout'
 
 // A dialog in two panes, as a car's screen or a tablet has its settings: at the left the kinds of what it holds, at the
 // right those of the kind chosen. A game's settings (SettingsPanel.tsx) and Weat's codex (WeatCodex.tsx) are each one. A
@@ -31,7 +31,7 @@ function step(box: HTMLElement, by: number) {
 
 /** `note`: told beside the title. */
 export function PanesDialog({ open, onOpenChange, title, note, sections, deeds = [] }: { open: boolean; onOpenChange: (open: boolean) => void; title: string; note?: ReactNode; sections: PaneSection[]; deeds?: PaneDeed[] }) {
-  const isOnePane = useNarrow() && !useLandscapePhone()
+  const isOnePane = useUprightPhone()
   const [key, setKey] = useState(sections[0].key)
   /** In one pane: whether it is the chosen kind's own, not the kinds'. */
   const [isIn, setIsIn] = useState(false)

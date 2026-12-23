@@ -14,7 +14,7 @@ import { BODIES, LOADS, type ParkedCar } from './cars'
 import type { Worn } from './clothes'
 import type { Bathing } from './bathing'
 import { BathModel, headOf } from './bathModel'
-import { buildingChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
+import { buildingChunk, isCovered, TINT_MAX, type ChunkModel, type Crown, type Lamp, type Tones } from './chunk'
 import type { Door } from './doors'
 import { Effects } from './effects'
 import { Entrances } from './entrances'
@@ -39,12 +39,14 @@ import { NORTH_TURN } from './map'
 import { personGeometry } from './personModel'
 import { Outside } from './outside'
 import { HOME_FLOORS, Ride } from './ride'
-import { buildRoom, DOOR_H, WALL_WAYS } from './roomModel'
+import { Gate } from './gateModel'
+import { buildRoom, DOOR, DOOR_H, WALL_WAYS } from './roomModel'
 import { QUALITY_COLORS, type Quality } from './quality'
 import { entryOf, type Fixture, type RoomPlan, type Side } from './rooms'
 import { harmAt, struckAt, type Fire } from './ruin'
 import type { Scar } from './scar'
 import { SOIL_PARS, SOIL_VERTEX, SOILED } from './soil'
+import { lightOf, type SignalLight } from './signals'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
 import { makeTiles, TILE_GRID, TILE_PX } from './tiles'
@@ -269,13 +271,13 @@ export class Stage {
   private flat = new T.MeshBasicMaterial()
   private veilTarget: T.WebGLRenderTarget
   private figureTarget: T.WebGLRenderTarget
-  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: T.Vector3[]; crowns: Crown[] }>()
+  private chunks = new Map<number, { land: T.Mesh; things: T.Mesh; leaves: T.Mesh | null; lamps: Lamp[]; crowns: Crown[]; signals: { crossing: number; way: 0 | 1; lit: Record<SignalLight, T.Mesh> }[] }>()
   private stale = new Set<number>()
   /** Those the sky knows the height of. */
   private covered = new Set<number>()
   private inView: number[] = []
   /** The room looked into, instead of the land. */
-  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
+  private room: { light: RoomPlan['light']; group: T.Group; walls: { mesh: T.Mesh; side: Side }[]; /** Its door, and the wall that is in. */ door: Gate; doorIn: Side; lamps: [number, number, number][]; mirrors: Mirror[]; baths: BathModel[]; /** Those the most light comes in by first; and how much of the room's light is theirs (0 to 1). */ panes: Pane[]; open: number } | null = null
   /** What there is something to do with now, by its id: of the room; or on the land the doors near, and the wreck at hand. */
   private things = new Map<string, Thing>()
   private wreckId: string | null = null
@@ -429,6 +431,15 @@ export class Stage {
   setEntrances(doors: readonly Door[]) {
     if (this.tones && this.land) this.entrances.set(this.land, doors, this.thingsMaterial, VEIL_LAYER)
   }
+  /** Whether what faces so is seen from the front. */
+  isFaced = ({ nx, nz }: { nx: number; nz: number }) => nx * this.toCamera.x + nz * this.toCamera.z > 0
+  /** What opens in one of those ways in, by its place among them. */
+  frameOf = (door: number) => this.entrances.gates[door]?.frame ?? null
+  /** How far each door is open now, by its place among the ways in, or the room's own (0 to 1): the rest are shut. */
+  openDoors(open: ReadonlyMap<number | 'room', number>) {
+    this.entrances.gates.forEach((g, i) => g.open(open.get(i) ?? 0))
+    this.room?.door.open(open.get('room') ?? 0)
+  }
   /** A cell changed: its square, and any other whose sides it opens or hides, are drawn again. */
   touch(x: number, z: number) {
     this.veil.touch()
@@ -553,15 +564,32 @@ export class Stage {
     const leaves = model.leaves && this.leaves.mesh(model.leaves)
     for (const m of [land, things, leaves]) if (m) (m.matrixAutoUpdate = false), m.layers.enable(VEIL_LAYER), this.scene.add(m)
     this.veil.touch()
-    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns })
+    const signals = model.signals.map(({ crossing, way, lit }) => {
+      const burning = (light: SignalLight) => {
+        const m = new T.Mesh(lit[light], this.material)
+        m.visible = m.matrixAutoUpdate = false
+        this.scene.add(m)
+        return m
+      }
+      return { crossing, way, lit: { red: burning('red'), yellow: burning('yellow'), green: burning('green') } }
+    })
+    this.chunks.set(c, { land, things, leaves, lamps: model.lamps, crowns: model.crowns, signals })
   }
   private drop(c: number) {
     const was = this.chunks.get(c)
     if (!was) return
-    for (const m of [was.land, was.things, was.leaves]) if (m) this.scene.remove(m), m.geometry.dispose()
+    for (const m of [was.land, was.things, was.leaves, ...was.signals.flatMap((s) => Object.values(s.lit))]) if (m) this.scene.remove(m), m.geometry.dispose()
     this.chunks.delete(c)
     this.burning.delete(c)
     this.covered.delete(c)
+  }
+
+  /** The traffic lights change, as they are at a time (ms). */
+  turnSignals(ms: number) {
+    for (const { signals } of this.chunks.values()) for (const { crossing, way, lit } of signals) {
+      const now = lightOf(crossing, way, ms)
+      for (const light of ['red', 'yellow', 'green'] as const) lit[light].visible = !this.room && light === now
+    }
   }
 
   /** A room to be looked into; null: the land again, which is kept as it was drawn. */
@@ -574,7 +602,7 @@ export class Stage {
     this.fires.group.visible = this.water.visible = !room
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
     if (!room) return
-    const { inside, walls, lamps, mirrors: hung, baths: places, things: parts } = buildRoom(room.plan, room.slot)
+    const { inside, walls, lamps, mirrors: hung, baths: places, things: parts, door: frame } = buildRoom(room.plan, room.slot)
     const group = new T.Group()
     const outer = (Object.keys(walls) as Side[]).map((side) => ({ side, mesh: this.mesh(walls[side].geometry()) }))
     // (A wall not seen, being before what it is round, would leave its shadow behind.)
@@ -607,9 +635,10 @@ export class Stage {
     if (inside.panes.length) group.add(this.outside.mesh(inside.panes))
     const mirrors = hung.map((m) => new Mirror(m, this.glowing(new T.MeshLambertMaterial({ vertexColors: true, transparent: true }), 'vColor.a', 'vColor.rgb')))
     const baths = places.map((p) => new BathModel(p, (g) => this.mesh(g)))
-    group.add(this.mesh(all), ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
+    const door = new Gate(frame, { frame: DOOR, boards: DOOR }, (g) => this.mesh(g))
+    group.add(this.mesh(all), door.group, ...mirrors.map((m) => m.group), ...baths.map((m) => m.group), ...outer.map((w) => w.mesh))
     this.scene.add(group)
-    this.room = { light: room.plan.light, group, walls: outer, lamps, mirrors, baths, panes, open }
+    this.room = { light: room.plan.light, group, walls: outer, door, doorIn: room.plan.door.side, lamps, mirrors, baths, panes, open }
   }
   /** The wreck out on the land whose trunk is at hand (trunks.ts): the whole of it is outlined, its name is over the trunk; null: none. */
   setWreck(at: { trunk: Fixture; car: ParkedCar } | null) {
@@ -685,8 +714,9 @@ export class Stage {
     for (const [k, { mesh }] of this.things) mesh.visible = k === id
   }
   /** Those of a room's outer walls that are seen from there, and what hangs on them. */
-  private openTo({ walls }: NonNullable<Stage['room']>, toCamera: T.Vector3) {
+  private openTo({ walls, door, doorIn }: NonNullable<Stage['room']>, toCamera: T.Vector3) {
     for (const { mesh, side } of walls) mesh.visible = WALL_WAYS[side][0] * toCamera.x + WALL_WAYS[side][1] * toCamera.z > 0
+    door.group.visible = walls.find((w) => w.side === doorIn)!.mesh.visible
     for (const { hung } of this.things.values()) if (hung) hung.mesh.visible = walls.find((w) => w.side === hung.side)!.mesh.visible
   }
   /** The light in a room: its lamps', and what of the day comes in by its windows. */
@@ -1039,8 +1069,9 @@ export class Stage {
     ;(this.post.uniforms.fogColor.value as T.Color).copy(mix('#1d2740', '#aebfcb').multiplyScalar(1 - 0.45 * Math.max(rain, storm)))
     this.glow.value = 1.7 - 0.85 * day
     this.night.value = TUNED.windows * (1 - day)
-    // The nearest lamps give their light; the rest only glow.
-    const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).map((p) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day }))
+    const isUnder = isCovered(this.grid, Math.floor(this.look.x), this.look.y, Math.floor(this.look.z))
+    // The nearest lamps give their light; the rest only glow. (Not those under a roof, but for one who is under it too: they would light the top of it.)
+    const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).filter((l) => !l.isIndoors || isUnder).map(({ at: p }) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day }))
     // (Fires too: theirs is seen by day as well, a little.)
     const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: at.distanceToSquared(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day) }))
     const near = [...lamps, ...fires].sort((a, b) => a.far - b.far)

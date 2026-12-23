@@ -41,7 +41,7 @@ test('the letters over a door shine with it, those over a shut one do not', () =
   expect(entranceModel(land, []).model.count).toBe(0)
 })
 
-/** ORLO's ways in as they are there: nine doors and three garages (x, z), and how far down a stair one is (m). */
+/** ORLO's ways in as they are there: ten doors and three garages (x, z), and how far down a stair one is (m). */
 const ORLO: [x: number, z: number, down?: number][] = [[469.6, 499.7, 2], [483.9, 501.7], [498.2, 501.7], [509.1, 498.3], [529.7, 501.7], [542.4, 501.6], [552.2, 501.6], [573.9, 401], [577, 410.1], [574.4, 443.7, 1], [577, 415.5], [577, 428], [577, 472.6]]
 
 test('ORLO is gone into where it is there, and nowhere else', () => {
@@ -73,4 +73,22 @@ test('its stairs are walked down to the door, and up again', () => {
     way.toReversed().forEach(go)
     expect(w.y).toBeCloseTo(12, 0)
   }
+})
+
+test('in every door hangs what opens in it: as large as its opening, at its own height', () => {
+  const { frames } = entranceModel(land, doors)
+  expect(frames).toHaveLength(doors.length)
+  const wide: unknown[] = []
+  for (const [i, f] of frames.entries()) {
+    const d = doors[i]
+    const name = `${d.place} ${d.x.toFixed(1)},${d.z.toFixed(1)}`
+    expect(Math.hypot(f.x - d.x, f.z - d.z), name).toBeLessThan(1.4)
+    if (d.y >= 0) expect(f.y - f.rise, name).toBe(d.y)
+    expect(f.w, name).toBeGreaterThan(0.7)
+    expect(f.h, name).toBeGreaterThan(1.8)
+    expect(Math.sin(f.turn) * d.nx + Math.cos(f.turn) * d.nz, name).toBeGreaterThan(0.95)
+    // (No leaf is as wide as a car.)
+    if (d.kind === 'pull' && f.w > 3) wide.push([name, f.w])
+  }
+  expect(wide).toEqual([])
 })

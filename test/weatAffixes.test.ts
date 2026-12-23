@@ -16,7 +16,7 @@ import { PLACES, planOf } from '@/weat/rooms/all'
 import { Sandbox } from '@/weat/sandbox'
 import { effort, guard, loadMost, might, pace } from '@/weat/stats'
 import { zombieOf } from '@/weat/zombies'
-import { VILLAGE } from './weatVillage'
+import { through, VILLAGE } from './weatVillage'
 
 let sandbox: Sandbox
 beforeAll(async () => {
@@ -124,11 +124,12 @@ describe('a dish', () => {
 const HOME = PLACES.find((p) => planOf(p.id).isPrivate)!.id
 function atHome(rnd = seeded()) {
   const w = new World(sandbox, VILLAGE, undefined, rnd, () => NOW, undefined, { isBuildable: false, hasZombies: false })
-  w.indoors.doors = [{ place: HOME, x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2 }]
+  w.indoors.doors = [{ place: HOME, x: X, z: Z - 2, y: -1, nx: 0, nz: 1, w: 2, kind: 'pull' }]
   const p = w.join('a', 'a')
   Object.assign(p, { x: X, z: Z - 2, y: w.grid.floorUnder(X, Z - 2, 40) })
   p.pack.fill(null)
   w.hear('a', { t: 'claim' })
+  through(w, p)
   w.drain()
   const ask = (does: string, asked?: Record<string, unknown>) => {
     const f = planOf(HOME).fixtures.find((g) => g.does === does)!

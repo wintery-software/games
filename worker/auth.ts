@@ -25,6 +25,8 @@ import {
 } from '@simplewebauthn/server'
 import { isoBase64URL, isoUint8Array } from '@simplewebauthn/server/helpers'
 
+import { NAME_MAX, USERNAME } from '../src/shared/account'
+
 export interface AuthEnv {
   DB: D1Database
   GOOGLE_CLIENT_ID?: string
@@ -54,8 +56,6 @@ const COOKIE = 'sid'
 const GOOGLE_NEW_COOKIE = 'gnew'
 const SESSION_DAYS = 365
 const TICKET_MS = 10 * 60_000
-/** A name: 1 to 12 characters, none of them control characters. */
-export const NAME_MAX = 12
 
 const now = () => Date.now()
 
@@ -105,9 +105,6 @@ export function cleanName(raw: unknown) {
   const n = [...name].length
   return n >= 1 && n <= NAME_MAX ? name : null
 }
-
-/** A username: a letter, then 2 to 15 letters, digits or underscores, in lowercase. */
-const USERNAME = /^[a-z][a-z0-9_]{2,15}$/
 
 /** Usernames no player may take, so none passes for the site or its admins (a local server's dev sign-in may: admin.ts). */
 const USERNAME_RESERVED = /^(root$|admin|wintery)/

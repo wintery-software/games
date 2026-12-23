@@ -4,11 +4,12 @@
 import { CHUNK, CHUNKS, cornerOf, type Grid, HEIGHT } from './grid'
 import type { Land } from './land'
 import { boundsOfArea, isInArea } from './places'
+import type { GateKind } from './passage'
 import type { Place, Side } from './rooms'
 import { floorAt, isBlockedAt } from './walk'
 
-/** A way in: the middle of its foot, the way it faces (out of the building), how wide it is, and how high where it is drawn (m). */
-export type Door = { place: string; x: number; y: number; z: number; nx: number; nz: number; w: number; h?: number }
+/** A way in: the middle of its foot, the way it faces (out of the building), how wide it is, and how high where it is drawn (m); and what opens in it. */
+export type Door = { place: string; kind: GateKind; x: number; y: number; z: number; nx: number; nz: number; w: number; h?: number }
 
 export const FACES: Record<Side, [x: number, z: number]> = { north: [0, -1], east: [1, 0], south: [0, 1], west: [-1, 0] }
 /** A door is at hand from so far before it to so far in, and so far past either side of it (m): in a hurry, too. One stands so far before it, come out. */
@@ -21,9 +22,9 @@ const LEVEL = 1.6
 
 export function doorsOf(land: Land, places: readonly Place[]): Door[] {
   return places.flatMap((place) => {
-    const told = (place.doors ?? []).map(({ x, z, faces, w }): Door => {
+    const told = (place.doors ?? []).map(({ x, z, faces, w, kind = 'pull' }): Door => {
       const [nx, nz] = typeof faces === 'string' ? FACES[faces] : faces
-      return { place: place.id, x, z, y: -1, nx, nz, w }
+      return { place: place.id, kind, x, z, y: -1, nx, nz, w }
     })
     const bounds = place.area && boundsOfArea(place.area)
     if (!bounds) return told
@@ -38,7 +39,7 @@ export function doorsOf(land: Land, places: readonly Place[]): Door[] {
           const w = Math.hypot(p.bx - p.ax, p.bz - p.az)
           const [nx, nz] = [-(p.bz - p.az) / w, (p.bx - p.ax) / w]
           const [x, z] = [ox + (p.ax + p.bx) / 2, oz + (p.az + p.bz) / 2]
-          if (isInArea(place.area!, x - nx, z - nz)) told.push({ place: place.id, x, y: p.y, z, nx, nz, w, h: p.h })
+          if (isInArea(place.area!, x - nx, z - nz)) told.push({ place: place.id, kind: p.kind === 'door' ? 'pull' : 'shutter', x, y: p.y, z, nx, nz, w, h: p.h })
         }
       }
     return told
