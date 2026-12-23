@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { describe, expect, test } from 'vitest'
+import { DISHES } from '@/weat/dishes'
 import { doorsOf, outOf } from '@/weat/doors'
 import type { Player } from '@/weat/game'
 import { GEAR_KINDS, newStack, PACK_SLOTS, stackOf } from '@/weat/gear'
@@ -27,8 +28,8 @@ function at(shop = COSTCO, now = NOW, state: Record<string, unknown> = {}) {
 const good = goodsOf('market').find((k) => broughtTo(COSTCO, k, truckOf(NOW)) >= 5 && stackOf(k) >= 5)!
 
 describe('what is on the shelves', () => {
-  test('the market sells all there is, each other shop only its own', () => {
-    expect(goodsOf('market').length).toBe(GEAR_KINDS.length)
+  test('the market sells all there is but what is cooked at home, each other shop only its own', () => {
+    expect(goodsOf('market')).toEqual(GEAR_KINDS.filter((k) => !(k in DISHES)))
     for (const { kind } of SHOPS) for (const k of goodsOf(kind)) expect(priceAt(kind, k), k).toBeGreaterThan(0)
     expect(goodsOf('clothes').every((k) => shelfOf(k) === 'clothing')).toBe(true)
     expect(goodsOf('guns')).toContain('stabVest')

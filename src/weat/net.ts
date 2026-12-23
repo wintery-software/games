@@ -89,7 +89,7 @@ export type FromWorld =
   /** Squares asked for (`look`), as they are now, packed; one not among them is as the land began. */
   | { t: 'land'; chunks: [c: number, cells: string][] }
   | ({ t: 'own' } & Own)
-  | { t: 'stamina'; left: number; isTired: boolean }
+  | { t: 'stamina'; left: number; /** As much as there can be for now. */ most: number; isTired: boolean }
   /** So many coins, or so much of a thing, have come to the player, from there. */
   | { t: 'got'; coins?: number; kind?: GearKind; n?: number; x: number; y: number; z: number }
   /** The player has fallen: how, and the life it ended. They are up again when they ask (`rise`). */

@@ -2,6 +2,7 @@
 // only from someone at that thing. Each kind of room has its acts in a file of its own.
 
 import type { Player } from './game'
+import { HOME_ACTS } from './roomActs/home'
 import type { Fixture, Place } from './rooms'
 import { shopAct } from './shopActs'
 
@@ -29,4 +30,5 @@ export type Act = (p: Player, ask: Record<string, unknown>, host: ActHost) => vo
 
 export const ROOM_ACTS: Record<string, Act> = {
   shop: shopAct,
+  ...HOME_ACTS,
 }

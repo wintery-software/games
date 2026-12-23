@@ -1,6 +1,7 @@
 // The models of what a survivor carries (gear.ts), of their real sizes (m), the small ones a little larger, to be told
 // apart. A weapon stands on its grip: the hand holds it at the middle of the world, and it goes up from there.
 
+import { DISH_MODELS } from './dishModel'
 import { GEAR, type GearKind } from './gear'
 import { CLOTHES_MODELS, GROCERY_MODELS } from './groceryModel'
 import { Builder } from './model'
@@ -96,6 +97,7 @@ const MODELS: Record<GearKind, (b: Builder) => void> = {
   antibiotics: (b) => (b.box(0.36, 0.22, 0.1, '#eef1f3', 0, 0, 0, 0, 0), b.box(0.365, 0.07, 0.105, '#3a83c0', 0, 0.02, 0, 0, 0), cross(b, 0.155, 0.055, 0.09, '#3a83c0')),
 
   ...GROCERY_MODELS,
+  ...DISH_MODELS,
   ...CLOTHES_MODELS,
 }
 

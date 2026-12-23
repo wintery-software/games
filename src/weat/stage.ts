@@ -38,6 +38,8 @@ const TUNED = weatTuning.values
 /** The farthest and the nearest the world is seen from, times the size it is drawn at (tuning.ts). */
 export const ZOOM_MIN = 0.85
 export const ZOOM_MAX = 2
+/** How much of the screen a room takes as one comes into it. */
+const ROOM_SHARE = 0.7
 /** How fast the picture comes to the zoom asked for (1/s); left alone so long (s), it settles on whole small pixels to a unit. */
 const ZOOM_K = 13
 const ZOOM_REST_S = 0.18
@@ -703,6 +705,12 @@ export class Stage {
   setZoom(zoom: number) {
     this.zoomTo = zoom
     this.zoomRestS = 0
+  }
+  /** The zoom at which a room takes most of the screen, whichever way it is turned. */
+  zoomOf({ w, d, h }: RoomPlan) {
+    const across = Math.hypot(w, d)
+    const [wide, high] = [this.target.width / this.unitAt1, this.target.height / this.unitAt1]
+    return Math.min((wide * ROOM_SHARE) / across, (high * ROOM_SHARE) / (across * Math.sin(RAISED) + h * Math.cos(RAISED)))
   }
   private approach(dt: number) {
     this.zoomRestS += dt
