@@ -55,6 +55,8 @@ export const LEFT_ALONE = [
   [180, 653, 203, 695],
   // Before the gun shop's door.
   [-2206, -743, -2189, -728],
+  // Where one drives in from the edge of the map.
+  [-1022, 88, -996, 114],
 ] as const
 /** These walls stay as they are too, up to so high over the ground (m). */
 export const WALLS_ALONE = [

@@ -14,9 +14,9 @@ from shapely import affinity
 from shapely.geometry import LineString, MultiPolygon, Point, Polygon, box
 from shapely.ops import unary_union
 
-from weat_fine import SIZE, coverage, polygons
+from weat_fine import SIZE, coverage, ease, polygons
 from weat_block import ladder, rough, run, strip
-from weat_part import PAD, PART
+from weat_part import IS_FIRST, PAD, PART
 
 # The photograph and the roofs' heights are kept so many to a metre.
 K = 2
@@ -870,11 +870,12 @@ def make(fine, cells, lines, meta, level, tools, town, photo, roof, block):
         w = np.clip((9 - d) / 7, 0, 1)
         target[q] = np.where(w > weight[q], base, target[q])
         weight[q] = np.maximum(weight[q], w)
-    streets = np.zeros_like(skip)
     new = np.where(weight > 0, np.round((level * (1 - weight) + target * weight) * 2) / 2, level)
     far = nd.distance_transform_edt(~skip)
     new[far < 3] = level[far < 3]
     round_it(new)
+    streets = meta.pop('streets', None)
+    if not IS_FIRST: ease(new, streets & ~skip)
     moved = int((new != level).sum())
     settle(cells, left, meta, level, new, skip)
     say('levelled', moved)

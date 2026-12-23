@@ -61,8 +61,8 @@ def make(folders):
     from shapely.geometry import LineString, Point
     ways, rules = read(folders)
     land = json.load(open(os.path.join(wm.ROOT, 'src/weat/land.json')))
-    parts = {(0, 0), *((p['x'], p['z']) for p in land.get('parts', []))}
-    has = lambda x, z: (math.floor(x / PART), math.floor(z / PART)) in parts
+    parts = [(0, 0), *((p['x'], p['z']) for p in land.get('parts', []))]
+    has = lambda x, z: any(a <= x < a + PART and b <= z < b + PART for a, b in parts)
     inside = lambda p: all(has(p[0] + a, p[1] + b) for a in (-EDGE, EDGE) for b in (-EDGE, EDGE))
     key = lambda p: (round(p[0], 1), round(p[1], 1))
     met = defaultdict(int)

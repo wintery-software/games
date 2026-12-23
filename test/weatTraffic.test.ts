@@ -11,7 +11,7 @@ import LANES from '@/weat/lanes.json'
 import { Builder, car } from '@/weat/model'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
-import { type Car, CARS_MAX, dotsOf, type Lane, ramHarm, streetAt } from '@/weat/traffic'
+import { type Car, CARS_MAX, dotsOf, type Lane, laneAt, ramHarm } from '@/weat/traffic'
 import { freeNear, isBlockedAt, PLAYER_R, walk } from '@/weat/walk'
 import { isInFirstPart, wholeLand } from './weatWholeLand'
 
@@ -71,7 +71,7 @@ describe('the lanes', () => {
     const blocked = new Set<number>()
     const dots = lanes.map(dotsOf)
     lanes.forEach(({ at }, lane) => {
-      let y = streetAt(grid, lanes, dots, lane, 0)
+      let y = laneAt(grid, lanes, dots, lane, 0)
       for (let i = 2; i < at.length; i += 2) {
         const [x0, z0, x1, z1] = at.slice(i - 2, i + 2)
         const far = Math.hypot(x1 - x0, z1 - z0)

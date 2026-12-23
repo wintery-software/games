@@ -23,6 +23,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(__file__))
 from weat_part import IS_FIRST, PAD, PART, PART_SIZE, SIZE
+from weat_fine import ease, ramp
 
 CENTRE = (594362, 4134887)
 TURN_DEG = 31.88
@@ -352,12 +353,6 @@ def make(folder):
         by = np.zeros(SIZE)
         by[PAD:edge] = east[0] - level[edge - 1, PAD:edge]
         for i in range(24): level[edge - 1 - i] = np.round((level[edge - 1 - i] + by * (1 - i / 24)) * 2) / 2
-    # (A street has no step of a whole cell in it, which no car gets up: only of half a one.)
-    if not IS_FIRST:
-        for _ in range(12):
-            for axis, by in ((0, 1), (0, -1), (1, 1), (1, -1)):
-                up = level - np.roll(level, by, axis)
-                level[street & np.roll(street, by, axis) & (up > 0.5) & (up <= 1.5)] -= 0.5
     platforms = []
     for t, g, _ in areas:
         if t.get('railway') == 'platform':
@@ -438,22 +433,7 @@ def make(folder):
     for k, a, h, _ in seen: by.setdefault(k, []).append((a, h))
     for k, v in by.items(): print(' ', k, len(v), 'median height', np.median([h for _, h in v]))
 
-    # ── The ground, up to its height ──
-    full = np.floor(level).astype(int)
-    half = level - full >= 0.5
-    yy = np.arange(HEIGHT)
-    solid = yy[None, None, :] < full[..., None]
-    cells[solid & (cells == 0)] = DIRT
-    cells[(yy[None, None, :] < full[..., None] - 4)] = STONE
-    xs, zs = np.mgrid[0:SIZE, 0:SIZE]
-    free = ~built
-    surface = np.where(half, full, full - 1)
-    # (Under paving, what it is laid on; a slab of it lies on a block of the same.)
-    cells[xs[free], zs[free], full[free] - 1] = np.where(half[free] & np.isin(cover[free], GREENS), DIRT, cover[free])
-    q = free & half
-    cells[xs[q], zs[q], full[q]] = cover[q] | SLAB
-
-    # ── The bridge ──
+    # ── Where the bridges are, and how high ──
     # (Each is told by its layer: where one goes over another, the lower is as high under it as it is beside it.)
     of_layer = lambda t: int(t['layer']) if t.get('layer', '').isdigit() else 1
     railways = [(t, g) for t, g in rails if t.get('bridge')]
@@ -471,17 +451,40 @@ def make(folder):
     for l in sorted({l for l, _, _ in decks}):
         # (Two halves of a street side by side are on one bridge.)
         masks[l] = cells_of([unary_union([b for k, b, _ in decks if k == l]).buffer(1.3, join_style='mitre').buffer(-1.3, join_style='mitre')])
+    highs = {}
+    for l, mask in masks.items():
+        over = nd.binary_dilation(np.logical_or.reduce([masks[k] for k in masks if k > l] or [np.zeros_like(mask)]), iterations=2)
+        seen_ = np.where(mask & ~over, deck_z, np.nan)
+        highs[l] = np.round(nd.gaussian_filter(filled(seen_), 1.5) * 2) / 2
+        mask &= nd.binary_dilation(np.isfinite(seen_), iterations=3) | over
+    if not IS_FIRST:
+        ups = [np.where(mask & (highs[l] - level >= 0.6), highs[l], np.nan) for l, mask in masks.items()]
+        ease(level, street & ~np.logical_or.reduce([np.isfinite(d) for d in ups] or [np.zeros_like(street)]))
+        for d in ups: ramp(level, street, d)
+
+    # ── The ground, up to its height ──
+    full = np.floor(level).astype(int)
+    half = level - full >= 0.5
+    yy = np.arange(HEIGHT)
+    solid = yy[None, None, :] < full[..., None]
+    cells[solid & (cells == 0)] = DIRT
+    cells[(yy[None, None, :] < full[..., None] - 4)] = STONE
+    xs, zs = np.mgrid[0:SIZE, 0:SIZE]
+    free = ~built
+    surface = np.where(half, full, full - 1)
+    # (Under paving, what it is laid on; a slab of it lies on a block of the same.)
+    cells[xs[free], zs[free], full[free] - 1] = np.where(half[free] & np.isin(cover[free], GREENS), DIRT, cover[free])
+    q = free & half
+    cells[xs[q], zs[q], full[q]] = cover[q] | SLAB
+
+    # ── The bridges ──
     deck = np.zeros((SIZE, SIZE), bool)
     walk_tops = {0: level}
     walk_top = level
     # The walls along their edges, in pieces a metre long: from where to where, and how high the bridge is there.
     bridge_walls = []
     for l, mask in masks.items():
-        over = nd.binary_dilation(np.logical_or.reduce([masks[k] for k in masks if k > l] or [np.zeros_like(mask)]), iterations=2)
-        seen = np.where(mask & ~over, deck_z, np.nan)
-        dz = nd.gaussian_filter(filled(seen), 1.5)
-        mask &= nd.binary_dilation(np.isfinite(seen), iterations=3) | over
-        high = np.round(dz * 2) / 2
+        high = highs[l]
         is_up_there = mask & (high - level >= 0.6)
         for x, z in zip(*np.nonzero(is_up_there)):
             d = high[x, z]
@@ -849,6 +852,7 @@ def make(folder):
     print('ways in', len(ways_in), 'lines', len(lines))
     meta['roads'] = ways_in
     meta['bridgeWalls'] = bridge_walls
+    meta['streets'] = street & ~deck
     with open(f'{folder}/land.pickle', 'wb') as f: pickle.dump((cells, lines, meta, level), f)
     block(folder)
 

@@ -1,4 +1,4 @@
-import { chunkOf, CHUNK_CELLS, Grid, inChunk, WATER_Y } from '@/weat/grid'
+import { chunkOf, CHUNK_CELLS, Grid, inChunk } from '@/weat/grid'
 import { cellOf } from '@/weat/kinds'
 import type { Road, Route } from '@/weat/roads'
 
@@ -11,8 +11,8 @@ export function whole(work: Generator<void, Route | null>) {
     if (done) return value ?? null
   }
 }
-/** Bare ground, clear of the water; `walls`: more of it, from (x0, z0) to (x1, z1), three high. */
-export const FLOOR = Math.ceil(WATER_Y) + 1
+/** Bare ground; `walls`: more of it, from (x0, z0) to (x1, z1), three high. */
+export const FLOOR = 8
 export function ground(walls: [number, number, number, number][] = []) {
   return new Grid((c) => {
     const cells = new Uint16Array(CHUNK_CELLS)

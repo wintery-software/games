@@ -74,6 +74,26 @@ def joined(parts):
         for i in range(len(both)): of[(both[i - 1], both[i])] = k
     return [c for c in parts if c]
 
+def ease(level, street):
+    """A street has no step of a whole cell in it, which no car gets up, only of half a one: what is too high is lowered."""
+    for _ in range(12):
+        for axis, by in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            up = level - np.roll(level, by, axis)
+            level[street & np.roll(street, by, axis) & (up > 0.5) & (up <= 1.5)] -= 0.5
+
+def ramp(level, street, deck):
+    """Beside a bridge a street goes up to it, by half a cell at a time (`deck`: how high the bridge is, NaN off it)."""
+    raised = np.isfinite(deck)
+    m = street & ~raised
+    beside = np.where(raised, deck, level)
+    for _ in range(12):
+        for axis, by in ((0, 1), (0, -1), (1, 1), (1, -1)):
+            up = np.roll(beside, by, axis) - beside
+            q = m & np.roll(raised, by, axis) & (up > 0.5) & (up <= 2.5)
+            beside[q] += 0.5
+            raised |= q
+    level[m] = beside[m]
+
 def coverage(g, K=8, size=SIZE):
     """How much of each cell a shape covers, on a grid `size` wide: where it begins, and a grid of it."""
     from PIL import Image, ImageDraw

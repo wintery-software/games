@@ -54,7 +54,7 @@ PHRASES = {
 
 
 # Names that are read right only as they sound.
-SOUNDS = {'Rickabaugh Way': 'Rickabaw Way', 'West Brokaw Road': 'West Broh-kaw Road', 'Chastain Place': 'Chass-tain Place'}
+SOUNDS = {'Rickabaugh Way': 'Rickabaw Way', 'West Brokaw Road': 'West Broh-kaw Road', 'Chastain Place': 'Chass-tain Place', 'Duane Avenue': 'Dwayne Avenue', 'Reed Street': 'Reid Street'}
 
 
 def said(text):

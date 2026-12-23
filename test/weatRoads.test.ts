@@ -1,9 +1,6 @@
-import { readFileSync } from 'node:fs'
-import { gunzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 
 import { Grid, HEIGHT } from '@/weat/grid'
-import { LAND_URL, readLand } from '@/weat/land'
 import { LANDMARKS } from '@/weat/landmarks'
 import { Roads, type Road, type Route } from '@/weat/roads'
 import ROADS from '@/weat/roads.json'
@@ -11,6 +8,7 @@ import { withPits } from '@/weat/scar'
 import { survivorsLand } from '@/weat/shut'
 import { solidsOf } from '@/weat/solids'
 import { BLOCK, FLOOR, ground, whole } from './weatStreets'
+import { wholeLand } from './weatWholeLand'
 
 const told = (r: Route | null) => r?.steps.map((s) => `${s.turn}${s.name ? ` ${s.name}` : ''}`)
 
@@ -42,7 +40,7 @@ describe('the way by car', () => {
   })
 })
 
-describe('the streets of the map', () => {
+describe('the streets of the map', async () => {
   it('lead on into streets that begin where they end', () => {
     for (const r of ROADS as Road[]) {
       const [x, z] = r.at.slice(-2)
@@ -52,7 +50,7 @@ describe('the streets of the map', () => {
       }
     }
   })
-  const land = survivorsLand(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))
+  const land = survivorsLand(await wholeLand())
   const grid = new Grid((c) => withPits(land, c), solidsOf(land))
   const roads = new Roads()
   const from = { x: 387, z: 172, y: grid.floorUnder(387, 172, HEIGHT), facing: 1.2 }
@@ -63,7 +61,7 @@ describe('the streets of the map', () => {
   })
   it('lead to the places there are', () => {
     expect(by('mcdonalds').steps.map((s) => s.name).slice(0, 2)).toEqual(['West Brokaw Road', 'Coleman Avenue'])
-    for (const id of ['costco', 'costco-gas', 'orlo', 'alba', 'aid', 'coleman-guns']) expect(by(id).steps.at(-1)!.turn, id).toBe('arrive')
+    for (const id of ['costco', 'costco-gas', 'orlo', 'alba', 'aid', 'reeds']) expect(by(id).steps.at(-1)!.turn, id).toBe('arrive')
   })
   it('lead as near as a car gets to what is across the railway', () => {
     for (const id of ['police', 'station']) expect(by(id).steps.at(-1)!.turn, id).toBe('walk')

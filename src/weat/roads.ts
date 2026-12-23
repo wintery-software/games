@@ -8,9 +8,10 @@
 // where what lies on it leaves no room for a car. What lies there is looked at only as a stretch comes up.
 
 import { outOfCar, type CarInfo } from './cars'
-import { HEIGHT, isInside, WATER_Y, type Grid } from './grid'
+import { HEIGHT, isInside, type Grid } from './grid'
 import { LANDMARKS } from './landmarks'
 import ROADS from './roads.json'
+import { streetAt } from './street'
 
 /** The last is `arrive`, or `walk`: a car gets no nearer. */
 export type Turn = 'left' | 'right' | 'keepLeft' | 'keepRight' | 'back' | 'straight' | 'arrive' | 'walk'
@@ -267,12 +268,18 @@ export class Roads {
     if (!isInside(Math.floor(x), 0, Math.floor(z))) return null
     if (!grid.isKnown(x, z)) return y
     const floor = grid.floorUnder(x, z, Math.min(HEIGHT, y + KERB))
-    if (floor < y - DROP || floor < WATER_Y - 0.6) return null
+    if (floor < y - DROP || floor < grid.waterY - 0.6) return null
     for (const q of ACROSS) {
       const [bx, bz] = [x - uz * q, z + ux * q]
       if (grid.isKnown(bx - HALF, bz - HALF) && grid.isKnown(bx + HALF, bz + HALF) && grid.isBlocked(bx - HALF, floor + KERB, bz - HALF, bx + HALF, floor + CAR_H, bz + HALF)) return null
     }
     return wrecks.some((c) => Math.abs(c.x - x) < 5 && Math.abs(c.z - z) < 5 && outOfCar({ x, y: floor, z }, 0.9, 1, c)) ? null : floor
+  }
+
+  /** How high the street is there, with a bridge over it too. */
+  private streetAt(grid: Grid, n: number, i: number) {
+    const { dots, to } = this.stretches[n]
+    return streetAt(grid, [...dots.slice(i), ...(to[0] ? this.stretches[to[0].to].dots : [])], dots.slice(0, i + 1).reverse())
   }
 
   /** What it takes along a stretch, to each of its places (s). */
@@ -292,7 +299,7 @@ export class Roads {
           wasShut = false
           continue
         }
-        y ??= grid.isKnown(x, z) ? grid.floorUnder(x, z, HEIGHT) : null
+        y ??= grid.isKnown(x, z) ? this.streetAt(grid, n, i) : null
         let more = 0
         if (y !== null) {
           const at: number = y
