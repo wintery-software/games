@@ -8,7 +8,7 @@ import { AUTO_STEPS, AutoPicture, type PictureQuality } from './autoPicture'
 import { CAR_HEALTH, spotOf } from './carHarm'
 import { CAR_PART, type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, partAt, partPlace, sizeOf } from './cars'
 import { drive, DRIVE_ZOOM, powerOf, stickWheel, type Driven, type Wheel } from './driving'
-import type { CarAim, Cause, DevAsk, Drop, FromWorld, Inside, Life, Mate, News, Own, PlayerInfo, TabletInfo, ToWorld, Uses, ZombieInfoNow } from './net'
+import type { CarAim, Cause, DevAsk, Drop, FromWorld, Inside, Life, Mate, News, Own, PlayerInfo, Profile, TabletInfo, ToWorld, Uses, ZombieInfoNow } from './net'
 import type { Channel } from './chat'
 import { comeIntoRoom, comeOut, gateOf, goIn, leaveRoom, roomGate, type Way } from './passage'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
@@ -69,7 +69,9 @@ import type * as T from 'three'
 
 export type Opened = Extract<FromWorld, { t: 'code' }>
 /** What the controls show. */
-export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** The others in the world. */ others: { id: string; name: string }[] }
+export type Shown = { /** How each of their team is who is here, by their id. */ mates: ReadonlyMap<string, Mate>; /** Never here before. */ isNew: boolean; own: Own; /** What they have met. */ codex: readonly CodexEntry[]; isUp: boolean; isReady: boolean; count: number; held: boolean; weather: Weather | null; using: Using | null; isAsleep: boolean; /** The thing in the room, or the door, they may use now. */ near: Fixture | null; /** The one whose menu is open (doings.ts). */ menu: Fixture | null; /** The car they drive: what is left of it and in its tank, of a whole and a full one; null: none. */ drives: { health: number; fuel: number } | null; /** The flats at whose door they are, with no home yet: what they are called. */ claims: string | null; /** What each thing they used here has to show, by its id. */ shows: Record<string, unknown>; /** Their team, and who has asked whom. */ team: TeamNow; /** How finely the world is drawn now. */ picture: PictureQuality; /** Who is in the world, oneself first. */ people: Listed[] }
+/** One in the list of who is in the world. */
+export type Listed = { id: string; name: string } & Partial<Profile>
 /** What the keys pressed in are its own, not the game's: but for a panel played beside (`data-beside`). */
 export const NOT_PLAYED = 'input, textarea, [role=dialog]:not([data-beside]), [role=menu]'
 type Speech = { word: HTMLElement; leftS: number; row: Row }
@@ -117,7 +119,7 @@ export type Fallen = { id: string; cause: Cause; life: Life }
 type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; leftS: number; stride: number; step: number; leap?: number; isMoving: boolean; under?: Under | null }
 /** Dragged along under a car, there in it. */
 type Under = { car: number; along: number; across: number }
-type Person = Mover & { id: string; holds: GearKind | null; name: string; isFolk?: true; health: number; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
+type Person = Mover & { id: string; holds: GearKind | null; name: string; isFolk?: true; profile?: Profile; health: number; model: PersonModel; label: HTMLElement; /** What they have just said, over their name. */ speech: Speech | null; redS: number; isDown: boolean; /** On their way through a door. */ passing?: Through | null; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
 /** What someone is eating or putting to use; `end`: ends its ring, and is null once it is over, `overS` ago (s). */
 type UseHere = { kind: GearKind; slot: number; ring: HTMLElement; end: ((isDone: boolean) => void) | null; overS: number }
 type ZombieHere = Mover & { id: number; kind: ZombieKind; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
@@ -411,6 +413,7 @@ export class Play {
   private own: Own = NOTHING
   private team = NO_TEAM
   private mates: ReadonlyMap<string, Mate> = new Map()
+  private myProfile: Profile | undefined
   /** What the player has just said, over their head. */
   private speech: Speech | null = null
   private codex: readonly CodexEntry[] = []
@@ -738,6 +741,7 @@ export class Play {
     this.setWeather(m.weather, true)
     const model = this.me?.model ?? this.stage.person(m.you.id)
     this.me = { id: m.you.id, name: m.you.name, x: m.you.x, y: m.you.y, z: m.you.z, vy: 0, isGrounded: true, on: null, facing: m.you.facing, stride: 0, step: 0, model }
+    this.myProfile = m.you.profile
     this.seen = { x: m.you.x, y: m.you.y, z: m.you.z }
     this.own = m.own
     this.dressMe(m.own.worn)
@@ -751,7 +755,7 @@ export class Play {
     this.stage.hold(model, this.inHand)
     for (const u of m.uses) this.begun(u)
     if (this.being.isSafe || this.being.isTireless || this.being.speed !== 1) this.ask({ do: 'be', ...this.being })
-    this.hears.shown({ own: this.own, codex: (this.codex = m.codex), isNew: m.isNew, isReady: true, isUp: true, count: this.countPlayers(), others: this.others(), held: !!this.own.heldBy })
+    this.hears.shown({ own: this.own, codex: (this.codex = m.codex), isNew: m.isNew, isReady: true, isUp: true, count: this.countPlayers(), people: this.people(), held: !!this.own.heldBy })
     this.saidAt ||= performance.now()
     // (Come back, the land is drawn anew.)
     if (this.isIn) this.link.send({ t: 'here' }), this.cover(true)
@@ -1002,12 +1006,17 @@ export class Play {
       if (t) (t.bubble.textContent = n.text), (t.bubble.hidden = false), (t.bubbleS = BUBBLE_S), this.sound('say', t.machine?.x ?? t.x, t.machine?.y ?? t.y, t.machine?.z ?? t.z)
     } else if (n.t === 'came') {
       if (n.player.id !== this.me?.id && !this.players.has(n.player.id)) this.addPlayer(n.player), n.player.isFolk || this.said(`${n.player.name} 进入世界`)
-      this.hears.shown({ count: this.countPlayers(), others: this.others() })
+      this.hears.shown({ count: this.countPlayers(), people: this.people() })
     } else if (n.t === 'went') {
       const p = this.players.get(n.id)
       this.over(n.id, false)
       if (p) this.stage.remove(p.model), p.label.remove(), p.speech?.word.remove(), this.players.delete(n.id)
-      this.hears.shown({ count: this.countPlayers(), others: this.others() })
+      this.hears.shown({ count: this.countPlayers(), people: this.people() })
+    } else if (n.t === 'profile') {
+      const p = this.players.get(n.id)
+      if (p) p.profile = n.profile
+      else if (n.id === this.me?.id) this.myProfile = n.profile
+      this.hears.shown({ people: this.people() })
     } else if (n.t === 'hurt') this.hurt(n)
     else if (n.t === 'swing') {
       const p = this.players.get(n.id)
@@ -2016,7 +2025,7 @@ export class Play {
     return this.me?.id ?? ''
   }
   private countPlayers = () => 1 + [...this.players.values()].filter((p) => !p.isFolk).length
-  private others = () => [...this.players].filter(([, p]) => !p.isFolk).map(([id, { name }]) => ({ id, name }))
+  private people = (): Listed[] => [...(this.me ? [{ id: this.me.id, name: this.me.name, ...this.myProfile }] : []), ...[...this.players].filter(([, p]) => !p.isFolk).map(([id, { name, profile }]) => ({ id, name, ...profile }))]
   /** A mate's name is in the team's colour. */
   private nameMate(id: string) {
     this.players.get(id)!.label.classList.toggle(MATE, this.team.members.some((m) => m.id === id))
