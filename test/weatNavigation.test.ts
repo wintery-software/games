@@ -89,6 +89,15 @@ describe('leading a driver', () => {
     expect(d.n.version).toBeGreaterThan(before)
     expect(d.shown[d.shown.length - 1]).toMatchObject({ name: 'West Lane' })
   })
+  it('says a turn once, though they roll back a little after it', () => {
+    const d = drive({ x: 200, z: 198 })
+    d.go(3)
+    while (d.car.z < 120) d.go(0.1)
+    const n = d.said.length
+    d.go(1, (car) => (car.z -= 1.4))
+    d.go(3)
+    expect(d.said).toHaveLength(n)
+  })
   it('ends as they get out, or take the mark away', () => {
     for (const end of [{ isAtWheel: false }, { mark: null }]) {
       const d = drive({ x: 200, z: 198 })

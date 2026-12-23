@@ -392,15 +392,16 @@ function Game() {
     }
   }, [isCovered, shown.isReady, setIsChatOpen])
 
-  // (The dev panel's frame rate: upright under the team's plates, which are 44 px one from the next; held sideways at the foot, where nothing of the game is.)
+  // (The dev panel's frame rate: upright under how a driver is led, 96 px at the most, and the team's plates, which are 44 px one from the next; held sideways at the foot, where nothing of the game is.)
   const plates = Math.max(0, shown.team.members.length - 1)
+  const isLed = !!shown.leads
   useEffect(() => {
     if (!DEV_PANEL_ENABLED) return
     const { style } = document.documentElement
-    style.setProperty('--dev-fps-column-top', `calc(var(--bar) + ${plates ? 14 + 44 * plates : 60}px)`)
+    style.setProperty('--dev-fps-column-top', `calc(var(--bar) + ${Math.max(60, 14 + 44 * plates + (isLed ? 96 : 0))}px)`)
     if (sideways) style.setProperty('--dev-fps-line-top', 'calc(100dvh - 28px - env(safe-area-inset-bottom))')
     return () => ['--dev-fps-column-top', '--dev-fps-line-top'].forEach((name) => style.removeProperty(name))
-  }, [plates, sideways])
+  }, [plates, isLed, sideways])
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} onRefused={() => setIsRefused(true)} /> }), [play])
 
   /** Into the dark; over once it is. */

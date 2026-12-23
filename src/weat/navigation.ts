@@ -206,7 +206,8 @@ export class Navigation {
     if ((isBack || this.offS > OFF_S) && !this.work) return this.plan(now, car, ground)
 
     let i = steps.findIndex((s) => s.at + TURNED_M > at)
-    if (i < 0) i = steps.length - 1
+    // (What has been done is not to be done again, though they roll back a little.)
+    i = i < 0 ? steps.length - 1 : Math.max(i, this.step)
     const step = steps[i]
     this.left = Math.max(0, step.at - at)
     const soon = soonAt(car.v)
