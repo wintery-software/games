@@ -2,6 +2,7 @@
 // drawn here, from the room's plan; what stands in it, by its look: each kind of room has its own, in a file beside
 // its plan.
 
+import type { BathPlace } from './bathModel'
 import type { MirrorPlan } from './mirror'
 import { Builder } from './model'
 import { FLOOR_Y, type Fixture, originOf, type RoomPlan, type Side } from './rooms'
@@ -46,7 +47,7 @@ const DOOR = '#7a5638'
 const MAT = '#4b5563'
 
 /** A room's parts: what is always seen, and each outer wall, seen only from inside. */
-export type RoomParts = { inside: Builder; walls: Record<Side, Builder>; lamps: [number, number, number][]; mirrors: MirrorPlan[]; /** Of what there is something to do with, by its id: which points of `inside` are its own, from one to before another; and of a wall, where a part of it hangs there. */ things: Map<string, { own: Points; hung?: { side: Side; own: Points } }> }
+export type RoomParts = { inside: Builder; walls: Record<Side, Builder>; lamps: [number, number, number][]; mirrors: MirrorPlan[]; baths: BathPlace[]; /** Of what there is something to do with, by its id: which points of `inside` are its own, from one to before another; and of a wall, where a part of it hangs there. */ things: Map<string, { own: Points; hung?: { side: Side; own: Points } }> }
 type Points = readonly [from: number, to: number]
 
 export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
@@ -55,6 +56,7 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
   const { w: W, d: D, h: H, door } = plan
   const inside = new Builder(slot + 5)
   const things: RoomParts['things'] = new Map()
+  const baths: BathPlace[] = []
   const walls = Object.fromEntries(SIDES.map((s) => [s, new Builder(slot + 6)])) as Record<Side, Builder>
   const from = (b: Builder, f: () => void) => b.in(ox, FLOOR_Y, oz, 0, f)
 
@@ -80,6 +82,7 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
       const from = inside.count
       inside.in(f.x + f.w / 2, 0, f.z + f.d / 2, TURN[f.faces], () => look.fixture(inside, f, isAcross ? f.d : f.w, isAcross ? f.w : f.d))
       if (f.does) things.set(f.id, { own: [from, inside.count] })
+      if (f.does === 'bathe') baths.push({ id: f.id, x: ox + f.x + f.w / 2, y: FLOOR_Y, z: oz + f.z + f.d / 2, turn: TURN[f.faces], w: isAcross ? f.d : f.w, d: isAcross ? f.w : f.d })
     }
     look.more?.(inside, plan)
   })
@@ -126,7 +129,7 @@ export function buildRoom(plan: RoomPlan, slot: number): RoomParts {
     const [x, z] = isAcross ? [mid, door.side === 'north' ? 0.4 : D - 0.4] : [door.side === 'west' ? 0.4 : W - 0.4, mid]
     inside.box(isAcross ? door.w * 0.85 : 0.55, 0.025, isAcross ? 0.55 : door.w * 0.85, MAT, x, 0, z, 0, 0)
   })
-  return { inside, walls, things, lamps: (look.lamps ?? []).map(([x, y, z]) => [ox + x, FLOOR_Y + y, oz + z]), mirrors: (look.mirrors ?? []).map((m) => ({ ...m, x: ox + m.x, y: FLOOR_Y + m.y, z: oz + m.z, by: { ...m.by, x: ox + m.by.x, z: oz + m.by.z } })) }
+  return { inside, walls, things, baths, lamps: (look.lamps ?? []).map(([x, y, z]) => [ox + x, FLOOR_Y + y, oz + z]), mirrors: (look.mirrors ?? []).map((m) => ({ ...m, x: ox + m.x, y: FLOOR_Y + m.y, z: oz + m.z, by: { ...m.by, x: ox + m.by.x, z: oz + m.by.z } })) }
 }
 
 /** The way each outer wall looks: into the room. */
