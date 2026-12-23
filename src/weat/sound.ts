@@ -1,7 +1,7 @@
 // Plays the world's sounds, quieter the farther off they are, and what goes on round the player (rain, wind,
 // water, machines), each going round and turned up and down as told. All are real recordings: some the other games
 // already have, the rest cut by scripts/weat-sounds.mjs, which names their sources (the cars' by
-// scripts/weat-car-sounds.mjs, an engine's by scripts/weat-engine-sounds.mjs); the rain is "Rain (loopable)" by
+// scripts/weat-car-sounds.mjs, an engine's by scripts/weat-engine-sounds.mjs, a lift's by scripts/weat-lift-sounds.mjs); the rain is "Rain (loopable)" by
 // Ylmir (OpenGameArt, CC0), 26 s of it, its end laid over its start, softened.
 
 import { audio, onAudio } from '@/components/audio'
@@ -87,6 +87,10 @@ export const WAYS: Record<Sound, Way> = {
   'tyre-burst': { file: 'weat/tyre-burst.mp3', gain: 0.6, heard: 36 },
   ...each('horn', [...MAKES], (m) => HORNS[m].short),
   ...(Object.fromEntries(MAKES.map((m) => [`horn-${m}-long`, HORNS[m].long])) as Record<`horn-${Make}-long`, Way>),
+  // (In a lift, heard by who rides it alone: scripts/weat-lift-sounds.mjs.)
+  'lift-shut': { file: 'weat/lift-shut.mp3', gain: 0.32, heard: 10 },
+  'lift-ding': { file: 'weat/lift-ding.mp3', gain: 0.22, heard: 10 },
+  'lift-open': { file: 'weat/lift-open.mp3', gain: 0.32, heard: 10 },
   ram: { file: 'anycube/impact.mp3', gain: 0.5, heard: 30, rate: 0.75 },
   ...each('bird', Object.keys(BIRD_GAIN) as Bird[], (b) => ({ gain: BIRD_GAIN[b], heard: 40, sheet: BIRD_SHEET })),
 }
@@ -103,6 +107,7 @@ const LOOPS: Record<keyof Around, { file: string; gain: number; turnS: number; r
   shower: { file: 'weat/shower.mp3', gain: 0.3, turnS: 0.25, at: [0.5, 5.3] },
   // (A small propeller's, slowed to a big one's.)
   propeller: { file: 'weat/propeller.mp3', gain: 0.35, turnS: 0.3, rate: 0.55, at: sheet.loops.propeller },
+  lift: { file: 'weat/lift.mp3', gain: 0.3, turnS: 0.12, at: [0.5, 11] },
 }
 /** Under this it is not heard, and its recording not fetched for it. */
 const HEARD_MIN = 0.02

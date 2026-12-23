@@ -176,9 +176,12 @@ function Game() {
   /** Until the world round them is there to be seen, and they are in it; and while the loading screen goes. */
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingGone, setIsLoadingGone] = useState(false)
+  /** In a lift: nothing but it is there (play.ts, `riding`). */
+  const [ride, setRide] = useState<'on' | 'out' | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const loaded = useRef<HTMLDivElement>(null)
-  const isCovered = isLoading || isFalling || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || isTeamOpen || !!code
+  const isAway = isFalling || !!ride
+  const isCovered = isLoading || isAway || isUsing || !!shown.claims || isBagOpen || isPlayerOpen || isCodexOpen || isMapOpen || isSettingsOpen || isTeamOpen || !!code
 
   useEffect(() => {
     const made = new Play(
@@ -211,6 +214,7 @@ function Game() {
           setTrouble(trouble)
         },
         entered: () => (setIsLoading(false), fetchSounds()),
+        riding: setRide,
         hurt: (damage) => {
           const deep = Math.min(1, 0.45 + damage / 90)
           red.current?.animate([{ opacity: deep }, { opacity: deep * 0.8, offset: 0.2 }, { opacity: 0 }], { duration: HURT_MS, easing: 'ease-out' })
@@ -431,7 +435,7 @@ function Game() {
   // (At once: a phone shows its keyboard only for a field that takes the focus within the press.)
   const chatButton = shown.isReady && <ChatButton className={chat.isOpen ? 'invisible' : ''} onOpen={() => flushSync(() => setIsChatOpen(true))} />
   const codexButton = shown.isReady && !RULES.isBuildable && (
-    <GlassButton size="lg" aria-label="图鉴" aria-keyshortcuts="J" inert={isFalling} className={cn(ROUND, HIDING)} onClick={() => setIsCodexOpen(true)}>
+    <GlassButton size="lg" aria-label="图鉴" aria-keyshortcuts="J" inert={isAway} className={cn(ROUND, HIDING)} onClick={() => setIsCodexOpen(true)}>
       <HugeiconsIcon icon={BookOpen01Icon} />
     </GlassButton>
   )
@@ -483,7 +487,7 @@ function Game() {
     )
   const state = (isUpright: boolean) =>
     shown.isReady && !isLoading && (
-      <GlassCard inert={isFalling} className={cn(LABEL, HIDING, 'w-fit items-center', isUpright ? 'flex-row gap-3 px-2.5 py-1.5' : 'flex-col gap-2 px-2 py-2')}>
+      <GlassCard inert={isAway} className={cn(LABEL, HIDING, 'w-fit items-center', isUpright ? 'flex-row gap-3 px-2.5 py-1.5' : 'flex-col gap-2 px-2 py-2')}>
         <State icon={UserMultipleIcon} label="在线人数" isUpright={isUpright}>{shown.count}</State>
         {!RULES.isBuildable && <State icon={Coins01Icon} label="金币" isUpright={isUpright}>{shown.own.coins}</State>}
       </GlassCard>
@@ -495,7 +499,7 @@ function Game() {
       inGame={{ quit: () => go('/'), away: false }}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       top={{ upright: state(true), sideways: state(false) }}
-      topLeft={{ upright: null, sideways: <div inert={isFalling} className={HIDING}>{chatButton}</div> }}
+      topLeft={{ upright: null, sideways: <div inert={isAway} className={HIDING}>{chatButton}</div> }}
       topRight={{ upright: codexButton, sideways: codexButton }}
       bottomLeft={{ upright: pad.bottomLeft ? <div className={SEEN_THROUGH}>{pad.bottomLeft.upright}</div> : !isNarrow && chatButton, sideways: null }}
       bottom={{
@@ -541,7 +545,7 @@ function Game() {
         sideways: pad.bottomRight && <div className="[&>div]:flex-row-reverse [&>div]:gap-2">{pad.bottomRight.sideways}</div>,
       }}
       footAlign={isNarrow ? 'under' : 'end'}
-      isFootHidden={isFalling}
+      isFootHidden={isAway}
       settings={play ? weatSettings({ pad: pad.setting, lessons: <Lessons play={play} isTouch={pad.isShown} pictureOf={gearPictureOf} /> }) : []}
       onCover={setIsSettingsOpen}
     >
@@ -565,16 +569,22 @@ function Game() {
       >
         <canvas ref={canvas} className="absolute top-0 left-0 max-w-none [image-rendering:pixelated]" />
         {/* Struck: red comes in from the edges; near the end of one's health it stays. */}
-        <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && !isFalling && shown.own.health < LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
+        <div className={cn('pointer-events-none absolute inset-0 transition-opacity duration-500', EDGES, shown.isReady && !isAway && shown.own.health < LOW_HEALTH ? 'opacity-45' : 'opacity-0')} />
         <div ref={red} className={cn('pointer-events-none absolute inset-0 opacity-0', EDGES)} />
-        <div ref={words} data-keyed={pad.isShown ? undefined : ''} inert={isFalling} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
+        <div ref={words} data-keyed={pad.isShown ? undefined : ''} inert={isAway} className={cn('group/words pointer-events-none absolute inset-0 overflow-hidden inert:delay-300', HIDING)} />
         {/* Asleep: slowly darker, never all black. */}
         <div className={cn('pointer-events-none absolute inset-0 bg-slate-950 transition-opacity ease-in-out', shown.isAsleep ? 'opacity-80 duration-[4000ms]' : 'opacity-0 duration-700')} />
+        {/* (Under the lift, whose foot is no lower than this on any screen.) */}
+        {ride && (
+          <div className={cn('dark pointer-events-none absolute inset-x-4 top-[86%] transition-opacity duration-300', ride === 'out' && 'opacity-0')}>
+            <WeatTip isOne />
+          </div>
+        )}
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
       {play && shown.isReady && <Guide play={play} isHidden={isFalling} />}
       {/* At the thing in the room they use, or press on. */}
-      {play && shown.menu && !isFalling && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
+      {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (
         <AtThing key={near!.id} play={play} thing={near!.id}>
           <div className="absolute left-12 w-max -translate-y-1/2">
@@ -583,7 +593,7 @@ function Game() {
         </AtThing>
       )}
       {pad.sidewaysStick && sideways && (
-        <div ref={column} inert={isFalling} className={cn(HIDING, 'fixed bottom-0 left-[var(--side)] pb-[max(12px,env(safe-area-inset-bottom))] pl-3', SEEN_THROUGH)}>
+        <div ref={column} inert={isAway} className={cn(HIDING, 'fixed bottom-0 left-[var(--side)] pb-[max(12px,env(safe-area-inset-bottom))] pl-3', SEEN_THROUGH)}>
           {pad.sidewaysStick}
         </div>
       )}
@@ -601,7 +611,7 @@ function Game() {
       {play && shown.isReady && (
         <Minimap
           play={play}
-          isHidden={isFalling}
+          isHidden={isAway}
           className="fixed top-[calc(var(--bar)+12px)] right-[max(4vw,20px,env(safe-area-inset-right))] z-10 w-40 max-sm:w-26 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px)] landscape-phone:w-24"
           onOpen={() => setIsMapOpen(true)}
           onNorth={() => play.faceNorth()}
@@ -610,7 +620,7 @@ function Game() {
         </Minimap>
       )}
       {/* (Held sideways, beside the small map; else over the meters.) */}
-      {sideways && shown.isReady && (
+      {sideways && shown.isReady && !isAway && (
         <EffectIcons effects={shown.own.effects} spans={shown.own.spans} tipSide="bottom" className="fixed top-[max(2px,calc(env(safe-area-inset-top)-6px))] right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+8px)] z-10 flex-row-reverse flex-nowrap" />
       )}
       {/* In the corner at the lower left: beside the hotbar where there is room, else over it, and over the stick. Written with the screen's own keyboard, at the top, clear of it. */}
@@ -619,7 +629,7 @@ function Game() {
           {...{ play, lines: chat.lines, isOpen: chat.isOpen, team: shown.team, isUp: shown.isUp }}
           onClose={() => setIsChatOpen(false)}
           onTeam={() => setIsTeamOpen(true)}
-          isHidden={isFalling}
+          isHidden={isAway}
           className={cn(
             'left-[max(12px,env(safe-area-inset-left))] landscape-phone:left-[calc(var(--side)+8px)]',
             chat.isOpen && isTouched
