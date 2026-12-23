@@ -60,7 +60,7 @@ import { causeText, type Fallen, NOTHING, type Opened, Play, type Shown } from '
 import { CODE_MAX, type Example, EXAMPLES, GUIDE } from '@/weat/script'
 import { SILENT } from '@/weat/hear'
 import { askSpot } from '@/weat/spot'
-import { fetchSounds, loadSounds, playSound, setAround, slowSounds } from '@/weat/sound'
+import { fetchSounds, loadSounds, playSound, setAround, setVolume, slowSounds } from '@/weat/sound'
 import { BAR, FIGURE, GROUND, LABEL, MARK } from '@/weat/style'
 import { rested, STAMINA_MAX, type Stamina } from '@/weat/stamina'
 import { NO_TEAM } from '@/weat/teams'
@@ -130,6 +130,8 @@ function Game() {
   const sideways = useLandscapePhone()
   const isNarrow = useNarrow() && !sideways
   const [settings] = useSettings()
+  const volume = settings.effects ? settings.effectsVolume : 0
+  useEffect(() => setVolume(volume), [volume])
   const box = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const words = useRef<HTMLDivElement>(null)
@@ -635,9 +637,7 @@ function Game() {
       <GlassDialog open={isPlayerOpen} onOpenChange={setIsPlayerOpen}>
         {play && <PlayerDialog {...{ play, own: shown.own, stamina: staminaNow, pictureOf: gearPictureOf }} onPack={() => (setIsPlayerOpen(false), setIsBagOpen(true))} />}
       </GlassDialog>
-      <GlassDialog open={isCodexOpen} onOpenChange={setIsCodexOpen}>
-        {play && <CodexDialog {...{ play, codex: shown.codex, pictureOf: gearPictureOf }} />}
-      </GlassDialog>
+      {play && <CodexDialog open={isCodexOpen} onOpenChange={setIsCodexOpen} {...{ play, codex: shown.codex, pictureOf: gearPictureOf }} />}
       <GlassDialog open={isBagOpen && RULES.isBuildable} onOpenChange={setIsBagOpen}>
         <GlassDialogContent className="max-h-[78dvh] w-[min(94vw,560px)] sm:max-w-none landscape-phone:max-h-[calc(100dvh-1rem)]">
           <DialogHead title="背包" />
