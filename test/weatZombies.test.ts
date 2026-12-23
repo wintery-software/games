@@ -1,11 +1,12 @@
 import variant from '@jitl/quickjs-ng-wasmfile-release-sync'
-import { beforeAll, describe, expect, test } from 'vitest'
+import { beforeAll, beforeEach, describe, expect, test } from 'vitest'
 import { HEALTH_MAX, type Rules } from '@/weat/day'
 import { type Effects, give, isLame, restOf } from '@/weat/effectKinds'
 import { type Kept, World } from '@/weat/game'
 import { addTo, GEAR, gearOf, isSpoiled, move, newPack, newStack, type Pack, PACK_SLOTS, swingCost, takesOf, weaponAt } from '@/weat/gear'
 import { chunkOf, HEIGHT } from '@/weat/grid'
 import { cellOf } from '@/weat/kinds'
+import { isLyingSeen, LIES_MS } from '@/weat/lying'
 import type { FromWorld, News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
 import { STAMINA_MAX } from '@/weat/stamina'
@@ -313,16 +314,83 @@ describe('fighting', () => {
       again.hear(q.id, { t: 'mark', at: null })
       expect(q.mark).toBeNull()
     })
-    test('leaves it for a day of the earth', () => {
+    describe('leaves it for ten minutes of the earth', () => {
       let now = NOON
-      const w = new World(sandbox, VILLAGE, undefined, seeded(), () => now, undefined, { ...LOCKED, hasZombies: false })
-      fall(w)
-      now += 23 * 3_600_000
-      run(w, 1)
-      expect(w.drops.size).toBe(4)
-      now += 2 * 3_600_000
-      run(w, 1)
-      expect(w.drops.size).toBe(0)
+      const at = (kept?: Kept) => new World(sandbox, VILLAGE, kept, seeded(), () => now, undefined, { ...LOCKED, hasZombies: false })
+      beforeEach(() => void (now = NOON))
+
+      test('and then it is gone, and the place is marked no more', () => {
+        const w = at()
+        const p = fall(w)
+        expect(w.hello(p).drops.every((d) => d.goesAt === NOON + LIES_MS)).toBe(true)
+        now += LIES_MS - 1
+        run(w, 1)
+        expect(w.drops.size).toBe(4)
+        expect(p.fellAt).not.toBeNull()
+        w.drain()
+        now += 1
+        // (One who stands there as it goes has none of it.)
+        Object.assign(p, { isDown: false, x: X, z: Z, y: w.grid.floorUnder(X, Z, 20), sparedUntil: Infinity })
+        w.tick(0.1)
+        expect(w.drops.size).toBe(0)
+        expect(p).toMatchObject({ fellAt: null, coins: 0 })
+        const gone = w.drain().all.news.filter((n) => n.t === 'dropGone')
+        expect(gone).toHaveLength(4)
+        expect(gone.some((n) => n.isTaken)).toBe(false)
+      })
+      test('over a restart, with no one in the world', () => {
+        const w = at()
+        fall(w)
+        const kept = structuredClone(w.save()) as Kept
+        const player = w.leave('a')
+        now += LIES_MS - 1000
+        expect(at(structuredClone(kept)).join('a', '甲', structuredClone(player)).fellAt).not.toBeNull()
+        now += 1000
+        const again = at(kept)
+        const q = again.join('a', '甲', player)
+        expect(again.hello(q)).toMatchObject({ drops: [], own: { fellAt: null } })
+        run(again, 0.2)
+        const saved = again.save()
+        const keys = Object.keys(kept).filter((k) => k.startsWith('drop:'))
+        expect(keys).toHaveLength(4)
+        for (const key of keys) expect(saved[key]).toBeNull()
+      })
+      test('and what was kept before there was such an end, for ten minutes from then on', () => {
+        const w = at()
+        fall(w)
+        const kept = structuredClone(w.save()) as Kept
+        for (const [key, d] of Object.entries(kept)) if (key.startsWith('drop:')) delete (d as { laidAt?: number }).laidAt, Object.assign(d as object, { until: NOON + 24 * 3_600_000 })
+        now += 3 * 3_600_000
+        const again = at(kept)
+        now += LIES_MS - 1000
+        // (Started again meanwhile, it is not longer.)
+        const once = at({ ...kept, ...(structuredClone(again.save()) as Kept) })
+        run(once, 0.2)
+        expect(once.drops.size).toBe(4)
+        now += 1000
+        run(once, 0.2)
+        expect(once.drops.size).toBe(0)
+      })
+      test('and the place is marked no more once others have taken it all', () => {
+        const w = at()
+        const p = fall(w)
+        const q = w.join('b', '乙')
+        expect(p.fellAt).not.toBeNull()
+        for (const d of [...w.drops.values()]) {
+          Object.assign(q, { x: d.x, y: d.y, z: d.z, sparedUntil: Infinity })
+          run(w, 0.2)
+        }
+        expect(w.drops.size).toBe(0)
+        expect(p.fellAt).toBeNull()
+      })
+    })
+    test('what lies there blinks as it is about to go, quicker and quicker, and not before', () => {
+      const seen = Array.from({ length: 6000 }, (_, i) => isLyingSeen(60_000 - i * 10))
+      expect(seen.slice(0, 3000).every(Boolean)).toBe(true)
+      const blinks = (from: number, to: number) => seen.slice(from, to).filter((s, i) => i && !s && seen[from + i - 1]).length
+      expect(blinks(3000, 3500)).toBeGreaterThan(3)
+      expect(blinks(5500, 6000)).toBeGreaterThan(blinks(3000, 3500) * 2)
+      expect(blinks(5500, 6000)).toBeLessThanOrEqual(15)
     })
   })
 })
