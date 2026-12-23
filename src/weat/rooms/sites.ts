@@ -21,7 +21,7 @@ const officers: Haunt = { n: [5, 7], kinds: { walker: 45, riot: 32, runner: 14, 
 export const AID_ID = 'aid'
 export const SITES: readonly Site[] = [
   { id: AID_ID, room: 'aid', name: '军方临时救护站', doors: AID_DOORS.map(({ x, z }) => ({ x, z, faces: 'south', w: 2 })) },
-  { id: 'police', room: 'police', name: '圣克拉拉警察局', area: 'Santa Clara Police Department', haunt: officers },
+  { id: 'police', room: 'police', name: 'Santa Clara Police Department', area: 'Santa Clara Police Department', haunt: officers },
   { id: 'mcdonalds', room: 'restaurant', name: 'McDonald’s', area: "McDonald's", haunt: some },
   { id: 'fiorillos', room: 'restaurant', name: 'Fiorillo’s', area: 'Fiorillo’s', haunt: some },
   { id: 'cramers', room: 'restaurant', name: 'Cramer’s Bagels', doors: [{ x: 579, z: 946, faces: 'east', w: 4 }], haunt: few },

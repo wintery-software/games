@@ -3,10 +3,10 @@ import { beforeAll, describe, expect, test } from 'vitest'
 import { ATTRIBUTE_KINDS, type AttributeKind, freePoints, LEVEL_MAX, levelOf, POINTS_MAX, resetCost, XP_MAX, xpAt } from '@/weat/attributes'
 import { HEALTH_MAX } from '@/weat/day'
 import { type Kept, type Player, World } from '@/weat/game'
-import { GEAR, newStack } from '@/weat/gear'
+import { GEAR, newStack, TIRED_K } from '@/weat/gear'
 import { HEIGHT } from '@/weat/grid'
 import { Sandbox } from '@/weat/sandbox'
-import { healthMost, loadMost, melee, pace, reloading, rest, straying, swinging } from '@/weat/stats'
+import { healthMost, loadMost, melee, might, pace, reloading, rest, straying, swinging } from '@/weat/stats'
 import { ZOMBIES } from '@/weat/zombies'
 import { VILLAGE } from './weatVillage'
 
@@ -53,6 +53,14 @@ describe('what points do', () => {
   })
   test('what makes a number more adds up, what makes it less is taken after', () => {
     expect(rest({ effects: { energized: 9, infection: null }, points: { physique: 10 } }, 3).value).toBeCloseTo((1 + 0.4 + 1) * 0.5 * 3)
+  })
+  test('what a dish gives adds to what the points do', () => {
+    const one = { pack: [], worn: {}, effects: { strong: 9, hearty: 9 }, powers: { strong: 0.15, hearty: 6 }, points: { strength: 10 } }
+    expect(melee(one, false)).toEqual({ value: expect.closeTo(1.35), parts: [['力量', 0.2], ['强壮', 0.15]] })
+    expect(melee(one, true).value).toBeCloseTo(1.35 * TIRED_K)
+    expect(loadMost(one).value).toBe(10 + 10 + 6)
+    // A gun shoots no harder for a strong arm.
+    expect(might(one).value).toBeCloseTo(1.15)
   })
 })
 

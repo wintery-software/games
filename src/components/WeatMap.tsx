@@ -11,7 +11,8 @@ import type { Play } from '@/weat/play'
 import { GROUND, LABEL, SMALL } from '@/weat/style'
 
 // Weat's map: a small one, round, always in the corner, of what is round the player; and the whole of it, opened from there,
-// to drag, to turn and to zoom. Both show the picture the game keeps of the area (weat/map.ts): the small one turned as the
+// to drag, to turn and to zoom. Both show the picture the game keeps of the area (weat/map.ts), and its places on it
+// (weat/landmarks.ts), with their names on the whole one: the small one turned as the
 // camera is, with a compass that turns it back; the whole one with north up.
 
 /** How much is seen on the small map: CSS pixels to a metre. */
@@ -35,7 +36,7 @@ export function Minimap({ play, className, isHidden = false, onOpen, onNorth, ch
     write(lon.current, at.lon.toFixed(PLACE_DIGITS))
     return { x, z, scale: SMALL_SCALE, turn }
   }
-  useMap(play, canvas, next, false, 7)
+  useMap(play, canvas, next, null, 7)
   return (
     <div inert={isHidden} className={cn('transition-opacity duration-500 ease-out inert:opacity-0', className)}>
       <button type="button" aria-label="地图" aria-keyshortcuts="M" className={cn('block aspect-square w-full cursor-pointer rounded-full p-[3px]', GROUND)} onClick={onOpen}>
@@ -131,16 +132,20 @@ export function Guide({ play, isHidden = false }: { play: Play; isHidden?: boole
   )
 }
 
-/** The map itself: dragged, and zoomed by the wheel or by two fingers; the right button, or a finger held, marks a place, and the mark pressed is gone. */
+/** The map itself: dragged, and zoomed by the wheel or by two fingers; the right button, or a finger held, marks a place, as a press on a place's icon does at its door, and the mark pressed is gone. */
 function Sheet({ play }: { play: Play }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     play.isMapOpen = true
     return () => void (play.isMapOpen = false)
   }, [play])
-  const { spin, hears, buttons, pointOn } = useMapSheet(play, canvas, {
+  const { spin, hears, buttons, pointOn, landmarkAt } = useMapSheet(play, canvas, {
     arrowPx: 10,
-    onTap: (_, x, y) => isPin(x, y) && play.setMark(null),
+    onTap: (_, x, y) => {
+      if (isPin(x, y)) return play.setMark(null)
+      const place = landmarkAt(x, y)
+      if (place) play.setMark(place.to)
+    },
     onHold: (to, x, y) => play.setMark(isPin(x, y) ? null : to),
   })
   const isPin = (x: number, y: number) => {

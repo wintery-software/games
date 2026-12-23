@@ -27,8 +27,8 @@ function at(shop = COSTCO, now = NOW, state: Record<string, unknown> = {}) {
 /** Something there is enough of, that stacks. */
 const good = goodsOf('market').find((k) => broughtTo(COSTCO, k, truckOf(NOW)) >= 5 && !qualityOf(COSTCO, k, truckOf(NOW)) && stackOf(k) >= 5)!
 
-/** The police's own: only found. */
-const UNSOLD = ['stunBaton', 'ram']
+/** The police's own, only found; and what comes of a weapon taken apart. */
+const UNSOLD = ['stunBaton', 'ram', 'parts']
 
 describe('what is on the shelves', () => {
   test('the market sells all there is but guns and what is cooked at home, each other shop only its own', () => {

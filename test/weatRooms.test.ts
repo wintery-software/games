@@ -162,6 +162,8 @@ describe('in and out', () => {
     expect(p.x).toBeCloseTo(X)
     expect(p.z).toBeCloseTo(Z - 0.3)
     expect(inRoom(told(w)).at(-1)).toMatchObject({ room: null })
+    // (Down by the lift, until their page says they are out of it.)
+    w.hear('a', { t: 'here' })
     // Beside the door still, and out until they ask to go in again.
     for (let i = 0; i < 20; i++) w.tick(0.1)
     expect(p.inside).toBeNull()

@@ -1,8 +1,11 @@
 import { type MouseEvent, type PointerEvent, type RefObject, useEffect, useMemo, useRef } from 'react'
 import { Location01Icon, SkullIcon } from '@hugeicons/core-free-icons'
 
+import { partsOf, pathOf } from '@/components/mapIcons'
 import { SIZE } from '@/weat/grid'
-import { fromMap, headingOnMap, nameTurn, NORTH_UP, northOnMap, STREET_NAMES, toMap } from '@/weat/map'
+import { type Landmark, landmarksOf } from '@/weat/landmarks'
+import { fromMap, headingOnMap, NORTH_UP, northOnMap, toMap } from '@/weat/map'
+import { BADGE_PX, LINE_PX, type MapNames, NAME_PX, namesOn, SMALL_BADGE_PX } from '@/weat/mapNames'
 import type { Play } from '@/weat/play'
 import { DRAG_RAD } from '@/weat/turning'
 
@@ -25,7 +28,8 @@ const PINCH_TIMES = 6
 const GLIDE_K = 12
 const TURN_EACH = Math.PI / 4
 const TURN_V = 2.2
-const NAME_PX = 12
+/** So near the middle of a place's icon (px), it is pressed. */
+const BADGE_R_PX = 20
 const MARK_R_PX = 4
 /** A zombie, red; those within so far of the player are shown (m). */
 const ZOMBIE = '#ef4444'
@@ -33,25 +37,39 @@ const ZOMBIE_R_PX = 3
 const ZOMBIES_R = 100
 /** Where the player last fell: a white skull so large (drawn on a square of 24). */
 const SKULL_PX = 22
-const [SKULL, ...SKULL_FACE] = SkullIcon.map(([, { d }]) => String(d))
+const [SKULL, ...SKULL_FACE] = partsOf(SkullIcon)
 /** The place marked: a pin so large, its point on the place. */
 export const PIN_PX = 26
-const [PIN, PIN_EYE] = Location01Icon.map(([, { d }]) => String(d))
+const [PIN, PIN_EYE] = partsOf(Location01Icon)
 
-const OUTLINE = '#0f172a'
+/** The ground of all that lies over the map (style.ts), and what is on it; and the player's own things: the mark, their home. */
+const GROUND = '#171717'
+const INK = '#fff'
+const OWN = '#7dd3fc'
 
 export type Place = { x: number; z: number }
 /** A dot on the map. */
 export type Mark = Place & { color: string }
 
-/** Draws a view of the map on `canvas` with every frame it has changed in. `next`: the view now, before each. */
-export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, next: (dt: number, w: number, h: number) => View | null, isNamed: boolean, arrowPx: number, marks: Mark[] = []) {
+/** Draws a view of the map on `canvas` with every frame it has changed in. `next`: the view now, before each. `names`: what is written on it is kept there; none, for the small map: nothing is written on that. */
+export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, next: (dt: number, w: number, h: number) => View | null, names: RefObject<MapNames | null> | null, arrowPx: number, marks: Mark[] = []) {
   const now = useRef({ next, marks })
   now.current = { next, marks }
   useEffect(() => {
     const el = canvas.current!
     const g = el.getContext('2d')!
     let [w, h, raf, last, was] = [0, 0, 0, performance.now(), '']
+    let [landmarks, flat, laid] = [landmarksOf(play.flat), play.flat, '']
+    const font = `600 ${NAME_PX}px ${getComputedStyle(document.body).fontFamily}`
+    const widths = new Map<string, number>()
+    const widthOf = (text: string) => {
+      const known = widths.get(text)
+      if (known !== undefined) return known
+      g.font = font
+      const { width } = g.measureText(text)
+      widths.set(text, width)
+      return width
+    }
     const ro = new ResizeObserver(() => {
       ;[w, h] = [el.clientWidth, el.clientHeight]
       was = ''
@@ -65,20 +83,24 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       const view = w && h && me && now.current.next(dt, w, h)
       if (!view) return
       const zombies = play.zombiesNear(ZOMBIES_R)
-      const is = [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
+      const is = [view.x, view.z, view.scale, view.turn * 10, me.x, me.z, me.facing].map((v) => v.toFixed(2)).join() + play.map.version + `${play.flat},${play.fellAt?.x},${play.fellAt?.z},${play.mark?.x},${play.mark?.z}` + zombies.map((z) => [z.x.toFixed(1), z.z.toFixed(1)].join()).join() + now.current.marks.map((m) => [m.x.toFixed(2), m.z.toFixed(2), m.color].join())
       if (is === was) return
       was = is
       const dpr = devicePixelRatio
       if (el.width !== Math.round(w * dpr)) el.width = Math.round(w * dpr)
       if (el.height !== Math.round(h * dpr)) el.height = Math.round(h * dpr)
-      draw(g, play, view, me, w, h, dpr, isNamed, arrowPx, now.current.marks, zombies)
+      if (play.flat !== flat) [landmarks, flat, laid] = [landmarksOf(play.flat), play.flat, '']
+      const as = `${view.scale},${view.turn}`
+      if (names && as !== laid) (names.current = namesOn(landmarks, view.scale, view.turn, widthOf)), (laid = as)
+      g.font = font
+      draw(g, play, view, me, w, h, dpr, names?.current ?? null, landmarks, arrowPx, now.current.marks, zombies)
     }
     raf = requestAnimationFrame(turn)
     return () => (cancelAnimationFrame(raf), ro.disconnect())
-  }, [play, canvas, isNamed, arrowPx])
+  }, [play, canvas, names, arrowPx])
 }
 
-function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, w: number, h: number, dpr: number, isNamed: boolean, arrowPx: number, marks: Mark[], zombies: Place[]) {
+function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: number; z: number; facing: number }, w: number, h: number, dpr: number, names: MapNames | null, landmarks: readonly Landmark[], arrowPx: number, marks: Mark[], zombies: Place[]) {
   g.setTransform(dpr, 0, 0, dpr, 0, 0)
   g.clearRect(0, 0, w, h)
   g.translate(w / 2, h / 2)
@@ -92,30 +114,60 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
   g.restore()
   const at = (x: number, z: number) => toMap((x - view.x) * view.scale, (z - view.z) * view.scale, view.turn)
 
-  if (isNamed) {
-    g.font = `600 ${NAME_PX}px ${getComputedStyle(document.body).fontFamily}`
+  /** A place's icon on its plate. */
+  const badge = (kind: Landmark['kind'], px: number, py: number, size: number) => {
+    const [half, isOwn] = [size / 2, kind === 'home']
+    g.save()
+    g.translate(px, py)
+    g.beginPath()
+    g.roundRect(-half, -half, size, size, size / 3)
+    g.fillStyle = isOwn ? OWN : GROUND
+    g.fill()
+    g.lineWidth = 1
+    g.strokeStyle = isOwn ? GROUND : 'rgb(255 255 255 / 0.3)'
+    g.stroke()
+    const icon = (size * 0.68) / 24
+    g.scale(icon, icon)
+    g.translate(-12, -12)
+    g.lineJoin = g.lineCap = 'round'
+    g.lineWidth = 2
+    g.strokeStyle = isOwn ? GROUND : INK
+    g.stroke(pathOf(kind))
+    g.restore()
+  }
+  if (names) {
+    const [ox, oy] = at(0, 0)
+    const isSeen = (x: number, y: number, r: number) => Math.abs(x + ox) < w / 2 + r && Math.abs(y + oy) < h / 2 + r
     g.textAlign = 'center'
     g.textBaseline = 'middle'
     g.lineJoin = 'round'
     g.lineWidth = 3
-    g.strokeStyle = 'rgb(15 23 42 / 0.85)'
-    g.fillStyle = '#fff'
-    // Each name as a row of points: one that would come over another, already there, is left out.
-    const taken: [number, number][] = []
-    for (const { name, x, z, along } of STREET_NAMES) {
-      const turn = nameTurn(along, view.turn)
-      const [px, py] = at(x, z)
-      const half = g.measureText(name).width / 2
-      const points: [number, number][] = []
-      for (let d = -half; d <= half; d += NAME_PX / 2) points.push([px + Math.cos(turn) * d, py + Math.sin(turn) * d])
-      if (points.some(([a, b]) => taken.some(([c, d]) => Math.hypot(a - c, b - d) < NAME_PX * 1.4))) continue
-      taken.push(...points)
+    g.strokeStyle = GROUND
+    g.fillStyle = INK
+    const write = (text: string, x: number, y: number) => (g.strokeText(text, x, y), g.fillText(text, x, y))
+    for (const { name, x, y, turn, w: wide } of names.streets) {
+      if (!isSeen(x, y, wide)) continue
       g.save()
-      g.translate(px, py)
+      g.translate(x + ox, y + oy)
       g.rotate(turn)
-      g.strokeText(name, 0, 0)
-      g.fillText(name, 0, 0)
+      write(name, 0, 0)
       g.restore()
+    }
+    for (const { of, x, y, text } of names.places) {
+      if (!isSeen(x, y, 200)) continue
+      badge(of.kind, x + ox, y + oy, BADGE_PX)
+      text?.lines.forEach((line, i) => write(line, text.x + ox, text.y + oy + (i - (text.lines.length - 1) / 2) * LINE_PX))
+    }
+  } else {
+    // Those near by, the first in rank where two would lie over each other; the player's home always, if only the way it lies.
+    const there: [number, number][] = []
+    for (const { kind, x, z } of landmarks) {
+      const [px, py] = at(x, z)
+      const rim = w / 2 - SMALL_BADGE_PX / 2 - 2
+      const over = Math.max(1, Math.hypot(px, py) / rim)
+      if ((over > 1 && kind !== 'home') || there.some(([a, b]) => Math.hypot(px - a, py - b) < SMALL_BADGE_PX + 2)) continue
+      there.push([px / over, py / over])
+      badge(kind, px / over, py / over, SMALL_BADGE_PX)
     }
   }
 
@@ -141,13 +193,13 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
 
   /** An icon of the kit (on a square of 24), filled and outlined; on the small map, which is round, off it, at the rim, the way it lies. */
   const sign = (px: number, py: number, size: number, shape: string, color: string, inside: () => void) => {
-    const over = isNamed ? 1 : Math.max(1, Math.hypot(px, py) / (w / 2 - size / 2 - 2))
+    const over = names ? 1 : Math.max(1, Math.hypot(px, py) / (w / 2 - size / 2 - 2))
     g.save()
     g.translate(px / over, py / over)
     g.scale(size / 24, size / 24)
     g.translate(-12, -12)
     g.lineJoin = g.lineCap = 'round'
-    g.strokeStyle = OUTLINE
+    g.strokeStyle = GROUND
     g.lineWidth = 4
     g.stroke(new Path2D(shape))
     g.fillStyle = color
@@ -165,8 +217,8 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
   }
   if (play.mark) {
     const [px, py] = at(play.mark.x, play.mark.z)
-    sign(px, py - PIN_PX / 2, PIN_PX, PIN, '#7dd3fc', () => {
-      g.fillStyle = OUTLINE
+    sign(px, py - PIN_PX / 2, PIN_PX, PIN, OWN, () => {
+      g.fillStyle = GROUND
       g.fill(new Path2D(PIN_EYE))
     })
   }
@@ -192,8 +244,8 @@ function draw(g: CanvasRenderingContext2D, play: Play, view: View, me: { x: numb
  * The map as a sheet, north up at first: dragged by a finger or the mouse's left or middle button, turned by its right one
  * (as the camera is: play.ts), and zoomed by the wheel or by two fingers. `openScale`: how large it is at first (none: as
  * large as fills the canvas with the land, round its middle); `onTap`: a tap on the land, with where on the canvas it was;
- * `onHold`: a finger held there, or the mouse's right button clicked. Gives what the canvas hears, the
- * way to a place, or (null) to the player, and what its buttons do (MapButtons).
+ * `onHold`: a finger held there, or the mouse's right button clicked. Gives what the canvas hears, what
+ * is at a point of it, the way to a place, or (null) to the player, and what its buttons do (MapButtons).
  */
 export function useMapSheet(
   play: Play,
@@ -201,6 +253,7 @@ export function useMapSheet(
   { openScale, arrowPx, marks, onTap, onHold }: { openScale?: number; arrowPx: number; marks?: Mark[]; onTap?: (to: Place, x: number, y: number, timeMs: number) => void; onHold?: (to: Place, x: number, y: number) => void },
 ) {
   const view = useRef<View | null>(null)
+  const names = useRef<MapNames | null>(null)
   const goal = useRef<Place | 'player' | null>(null)
   /** How far it is to be turned; and, by a key held, which way it goes on turning. */
   const turn = useRef(NORTH_UP)
@@ -237,7 +290,7 @@ export function useMapSheet(
       v.scale = clamp(v.scale, leastFor(w, h), SCALE_MAX)
       return v
     },
-    true,
+    names,
     arrowPx,
     marks,
   )
@@ -295,6 +348,17 @@ export function useMapSheet(
       const [v, el] = [view.current!, canvas.current!]
       const [x, y] = toMap((to.x - v.x) * v.scale, (to.z - v.z) * v.scale, v.turn)
       return { x: el.clientWidth / 2 + x, y: el.clientHeight / 2 + y }
+    },
+    /** The place whose icon, or whose name, is at a point of the canvas (px). */
+    landmarkAt: (x: number, y: number): Landmark | null => {
+      const [v, el] = [view.current, canvas.current]
+      if (!v || !el) return null
+      const [ox, oy] = toMap(-v.x * v.scale, -v.z * v.scale, v.turn)
+      const [px, py] = [x - el.clientWidth / 2 - ox, y - el.clientHeight / 2 - oy]
+      const places = names.current?.places ?? []
+      const far = (p: (typeof places)[number]) => Math.hypot(p.x - px, p.y - py)
+      const [nearest] = places.filter((p) => far(p) < BADGE_R_PX).sort((a, b) => far(a) - far(b))
+      return (nearest ?? places.find(({ text: t }) => t && Math.abs(px - t.x) < t.w / 2 && Math.abs(py - t.y) < (t.lines.length * LINE_PX) / 2))?.of ?? null
     },
     goTo: (to: Place | null) => void (goal.current = to ?? 'player'),
     /** By a key held: 1 the way a clock goes, -1 the other, 0 no more. */

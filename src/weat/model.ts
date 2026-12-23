@@ -106,8 +106,8 @@ export class Builder {
       this.stem.push(this.isTree ? Math.floor(this.root.x) : -1, this.isTree ? Math.floor(this.root.z) : -1)
     }
   }
-  /** Faces of its own, three corners each, and which way each corner faces; in one colour. */
-  faces(c: string, at: readonly number[], normal: readonly number[]) {
+  /** Faces of its own, three corners each, and which way each corner faces; in one colour, `glow` as of a part. */
+  faces(c: string, at: readonly number[], normal: readonly number[], glow = 0) {
     m.copy(this.stack.at(-1)!)
     n3.getNormalMatrix(m)
     const [r, g, b] = rgbOf(c)
@@ -116,7 +116,7 @@ export class Builder {
       this.at.push(v.x, v.y, v.z)
       v.fromArray(normal as number[], i).applyMatrix3(n3).normalize()
       this.normal.push(v.x, v.y, v.z)
-      this.color.push(r, g, b, 1)
+      this.color.push(r, g, b, 1 - glow / 2.55)
       this.stem.push(-1, -1)
     }
   }

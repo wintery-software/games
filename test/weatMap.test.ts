@@ -5,7 +5,9 @@ import { expect, test } from 'vitest'
 import { altitudeOf, turned } from '@/weat/geo'
 import { CHUNK, CHUNK_CELLS, cornerOf, inChunk } from '@/weat/grid'
 import { cellOf, GRASS } from '@/weat/kinds'
-import { fromMap, headingOnMap, LandMap, mapTurnOf, nameTurn, NORTH_UP, northOnMap, STREET_NAMES, toMap } from '@/weat/map'
+import { landmarksOf } from '@/weat/landmarks'
+import { fromMap, headingOnMap, LandMap, mapTurnOf, NORTH_UP, northOnMap, toMap } from '@/weat/map'
+import { BADGE_PX, LINE_PX, NAME_PX, namesOn } from '@/weat/mapNames'
 import { namesAt } from '@/weat/places'
 
 /** A flat meadow, 9 deep, with `more` on it; and the map of it, as [red, green, blue] at a place. */
@@ -79,9 +81,33 @@ test('the arrow points where the player faces', () => {
   }
 })
 
-test("a street's name is never upside down", () => {
-  expect(STREET_NAMES.length).toBeGreaterThan(10)
-  for (const { along } of STREET_NAMES) for (let turn = -4; turn < 4; turn += 0.3) expect(Math.abs(nameTurn(along, turn))).toBeLessThanOrEqual(Math.PI / 2)
+test('what is written on the map lies over nothing else, however large it is and however turned', () => {
+  const all = landmarksOf('orlo')
+  const widthOf = (text: string) => text.length * 7
+  const corners = ({ x, y, w, h, turn = 0 }: { x: number; y: number; w: number; h: number; turn?: number }) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, k]) => [x + ((i * w) / 2) * Math.cos(turn) - ((k * h) / 2) * Math.sin(turn), y + ((i * w) / 2) * Math.sin(turn) + ((k * h) / 2) * Math.cos(turn)])
+  /** Points all over a box. */
+  const dots = (b: Parameters<typeof corners>[0]) => {
+    const [a, c, , d] = corners(b)
+    return Array.from({ length: 21 }, (_, i) => [0, 0.5, 1].map((k) => [a[0] + ((c[0] - a[0]) * i) / 20 + (d[0] - a[0]) * k, a[1] + ((c[1] - a[1]) * i) / 20 + (d[1] - a[1]) * k])).flat()
+  }
+  const isIn = (b: Parameters<typeof corners>[0], [px, py]: number[]) => {
+    const [right, down] = toMap(px - b.x, py - b.y, -(b.turn ?? 0))
+    return Math.abs(right) < b.w / 2 && Math.abs(down) < b.h / 2
+  }
+  for (const scale of [0.3, 0.92, 1.66, 4])
+    for (const turn of [NORTH_UP, 0.4, 2, -1.1]) {
+      const { places, streets } = namesOn(all, scale, turn, widthOf)
+      const boxes = [...places.map(({ x, y }) => ({ x, y, w: BADGE_PX, h: BADGE_PX })), ...places.flatMap(({ text: t }) => (t ? [{ x: t.x, y: t.y, w: t.w, h: t.lines.length * LINE_PX }] : [])), ...streets.map(({ x, y, w, turn }) => ({ x, y, w, h: NAME_PX, turn }))]
+      boxes.forEach((a, i) => boxes.forEach((b, k) => i !== k && expect(dots(a).some((d) => isIn(b, d))).toBe(false)))
+      // Their home is always there, and with its name; no street's name is upside down.
+      expect(places[0]).toMatchObject({ of: { id: 'orlo', kind: 'home' }, text: { lines: expect.anything() } })
+      for (const s of streets) expect(Math.abs(s.turn)).toBeLessThanOrEqual(Math.PI / 2)
+      expect(new Set(streets.map((s) => s.name)).size).toBeGreaterThan(scale > 0.5 ? 4 : 0)
+    }
+  // Larger, more of it; and all of the places in the end.
+  const shown = [0.3, 0.92, 1.66, 6].map((scale) => namesOn(all, scale, NORTH_UP, widthOf).places.length)
+  expect(shown).toEqual([...shown].sort((a, b) => a - b))
+  expect(shown[3]).toBe(all.length)
 })
 
 test('a place is told by the smallest named thing it is in, and the street by it', () => {
