@@ -32,13 +32,21 @@ describe('where a thing goes by itself', () => {
 })
 
 describe('words told in one place', () => {
-  const word = (x: number, y: number, w = 60) => ({ x, y, w, h: 15 })
+  const word = (x: number, y: number, up: number | null = null) => ({ x, y, w: 60, h: 15, up })
   test('lie one over another, the last where it is told', () => {
-    const words = [word(100, 200), word(110, 204), word(95, 198), word(105, 201)]
+    const words = [word(100, 200), word(110, 200), word(95, 198), word(105, 200)]
     const ups = raised(words)
     expect(ups[3]).toBe(0)
     const feet = words.map((w, i) => w.y - ups[i]).sort((a, b) => a - b)
     for (let i = 1; i < feet.length; i++) expect(feet[i] - feet[i - 1]).toBeGreaterThanOrEqual(15)
+  })
+  test('none goes past another as more are told under them', () => {
+    // (The coins are told higher up; what is under them is pushed up by the last, and pushes them.)
+    const [rice, coins] = [word(100, 180, 0), word(100, 160, 0)]
+    const [riceUp, coinsUp, knifeUp] = raised([rice, coins, word(100, 190)])
+    expect(knifeUp).toBe(0)
+    expect(180 - riceUp).toBeLessThan(190 - 15)
+    expect(160 - coinsUp).toBeLessThan(180 - riceUp - 15)
   })
   test('those far apart stay where they are', () => expect(raised([word(100, 200), word(300, 200), word(100, 100)])).toEqual([0, 0, 0]))
 })

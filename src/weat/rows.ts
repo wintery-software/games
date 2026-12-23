@@ -1,22 +1,20 @@
 // Words told over the world in one place at one time: none over another.
 
-/** On the page (px): the middle of its foot, and its size. */
-export type Told = { x: number; y: number; w: number; h: number }
+/** On the page (px): the middle of its foot, its size, and how far up out of the way it is now (null: only just told). */
+export type Told = { x: number; y: number; w: number; h: number; up: number | null }
 const GAP_PX = 4
 
-/** How far up each has to go (px) to lie over none told after it. (`words`: the oldest first.) */
+/** How far up each has to go (px) to lie clear of those under it, in the order they lie in now: none goes past another. (`words`: the oldest first, which of two at one height is the upper.) */
 export function raised(words: readonly Told[]): number[] {
-  const placed: Told[] = []
   const ups = words.map(() => 0)
-  for (let i = words.length - 1; i >= 0; i--) {
-    const word = { ...words[i] }
-    for (;;) {
-      const under = placed.find((p) => Math.abs(p.x - word.x) < (p.w + word.w) / 2 + GAP_PX && word.y > p.y - p.h - GAP_PX && p.y > word.y - word.h - GAP_PX)
-      if (!under) break
-      word.y = under.y - under.h - GAP_PX
-    }
-    placed.push(word)
-    ups[i] = words[i].y - word.y
+  const placed: { x: number; w: number; top: number }[] = []
+  const seenAt = (i: number) => words[i].y - (words[i].up ?? 0)
+  for (const i of [...words.keys()].sort((a, b) => seenAt(b) - seenAt(a) || b - a)) {
+    const { x, y, w, h } = words[i]
+    const under = placed.filter((p) => Math.abs(p.x - x) < (p.w + w) / 2 + GAP_PX)
+    const foot = Math.min(y, ...under.map((p) => p.top - GAP_PX))
+    ups[i] = y - foot
+    placed.push({ x, w, top: foot - h })
   }
   return ups
 }

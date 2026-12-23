@@ -42,7 +42,7 @@ import { LOOKS } from './roomModel'
 import { entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isInReach, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
-import { raised } from './rows'
+import { raised, type Told } from './rows'
 import { unpackScar, withPits, type Scar } from './scar'
 import { wayIn } from './spot'
 import { NO_TEAM, type TeamNow } from './teams'
@@ -147,8 +147,8 @@ const RED_S = 0.22
 /** Whom nothing hurts for now is seen and unseen in turn, each for so long (ms). */
 const BLINK_MS = 110
 const LOSS_S = 1
-/** A word told in a row with others: its size, and how far it is up out of the way of those told after it (px); null: not placed yet. And how fast it goes there. */
-type Row = { w: number; h: number; up: number | null }
+/** A word told among others: its size, and how far up out of their way it is. And how fast it goes there. */
+type Row = Pick<Told, 'w' | 'h' | 'up'>
 const ROW_UP_K = 14
 /** How long one faces the way it went, at the least and the most (ms); and how near the pointer a zombie is meant (px). */
 const FACE_MS = 320
