@@ -7,9 +7,9 @@
  * `damage`: of each of its `pellets`; past half of `range` (m) it falls off, to half. `spreadDeg`: how far a shot may
  * stray, standing still. `through`: how many one shot goes through. `holds`: rounds, and `reloadS` to fill it.
  * `hits`: how many shots it lasts. `heard`: how far off a shot is (m).
- * `critical` and `bounty`: as a weapon's (gear.ts).
+ * `critical`, `rending` and `bounty`: as a weapon's (gear.ts).
  */
-export type Gun = { is: 'gun'; name: string; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; isLong: boolean; critical?: number; bounty?: number }
+export type Gun = { is: 'gun'; name: string; kg: number; ammo: AmmoKind; damage: number; pellets: number; range: number; spreadDeg: number; everyS: number; holds: number; reloadS: number; through: number; push: number; hits: number; heard: number; isLong: boolean; critical?: number; rending?: number; bounty?: number }
 export type Ammo = { is: 'ammo'; name: string; kg: number; stack: number }
 
 const ammo = (name: string, kg: number, stack: number): Ammo => ({ is: 'ammo', name, kg, stack })

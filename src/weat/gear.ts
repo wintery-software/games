@@ -10,7 +10,7 @@ import { food, GROCERIES, TO_COOK } from './groceries'
 import { AMMO, GUNS, type Ammo, type Gun } from './guns'
 import { graded, QUALITIES, qualityWord, type Quality } from './quality'
 
-/** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. By its affixes (affixes.ts): `critical`, how often it does twice the harm; `rending` and `stunning`, how often it leaves a zombie bleeding, or standing; `bounty`, so much more a kill with it brings in; `easy`, so much less it takes to swing (shares). */
+/** `damage`: to health, of 100. `reach` (m) and `arcDeg`: what a swing covers. `everyS`: from one swing to the next. `hits`: how many it lasts. `push`: how far it throws one back (m). `most`: how many it strikes at once: a long one sweeps through all it can, a short one strikes one. By its affixes (affixes.ts): `critical`, how often it does twice the harm; `rending` and `stunning`, how often it leaves a zombie bleeding, or standing; `bounty`, so much more a kill with it brings in; `easy`, so much less it takes to swing, or more where it is less than none (shares). */
 export type Weapon = { is: 'weapon'; name: string; damage: number; reach: number; arcDeg: number; everyS: number; hits: number; kg: number; push: number; most: number; isSharp: boolean; critical?: number; bounty?: number; rending?: number; stunning?: number; easy?: number }
 /** `gives`: an effect, for so long (s), and `powers`, how strong, of one that may be more or less so. `cures`: those it ends. `takesS`: how long it takes to eat, drink or put on (s); without it, by its weight (`takesOf`). */
 type Remedy = { name: string; kg: number; health: number; stamina: number; takesS?: number; gives?: Partial<Record<EffectKind, number>>; powers?: Powers; cures?: readonly EffectKind[]; stack: number }
@@ -132,6 +132,11 @@ export const newStack = (kind: GearKind, now: number, n = 1, quality: Quality = 
   if (gear.is === 'weapon' || gear.is === 'gun') return { ...what, n: 1, ...(gear.hits < Infinity && { left: gear.hits }), ...(gear.is === 'gun' && { loaded: 0 }) }
   return gear.is === 'food' ? { ...what, n, until: now + gear.roomDays * DAY_MS } : { ...what, n }
 }
+/** A weapon with these affixes in place of its own, and as worn as it was: the same share left of what it lasts. */
+export function withThese(s: Stack, affixes: readonly Affix[], lasted = (gearIn(s) as Weapon | Gun).hits): Stack {
+  const { hits } = gearIn({ ...s, affixes }) as Weapon | Gun
+  return { ...s, affixes, ...(s.left !== undefined && { left: Math.max(1, Math.min(hits, Math.round((s.left / lasted) * hits))) }) }
+}
 /** What a survivor begins with. */
 export const newPack = (now: number): Pack => [newStack('knife', now), ...Array<null>(PACK_SLOTS - 1).fill(null)]
 
@@ -211,7 +216,7 @@ export function takeOne(pack: Pack, at: number) {
   if (s && --s.n < 1) pack[at] = null
 }
 
-export const kgOf = (pack: Pack) => pack.reduce((kg, s) => kg + (s ? gearOf(s.kind).kg * s.n : 0), 0)
+export const kgOf = (pack: Pack) => pack.reduce((kg, s) => kg + (s ? gearIn(s).kg * s.n : 0), 0)
 /** So much (kg) is carried with ease, of oneself. */
 export const LIGHT_KG = 10
 

@@ -18,6 +18,7 @@ import { cityOf } from './cities'
 import { CLOTHES, coverOf, isClothing, type Worn, WEAR_PLACES } from './clothes'
 import { ON_PLAYERS, STRAY_RUN, STRAY_WALK, type GunKind } from './guns'
 import { powerBounds } from './affixes'
+import { renewAffixes } from './oldAffixes'
 import { Folk, packOf, type One } from './folk'
 import { type CodexEntry, meet, metBy } from './codex'
 import { newStore, type HomeKept } from './home'
@@ -289,6 +290,7 @@ export class World {
     readonly rules: Rules = RULES,
   ) {
     const land = (this.land = rules.isBuildable ? made : survivorsLand(made))
+    for (const [key, value] of Object.entries(kept ?? {})) if (/^(room|drop):/.test(key)) renewAffixes(value)
     this.horde = new Horde({
       grid: () => this.grid,
       roads: land.roads,
@@ -493,6 +495,7 @@ export class World {
       this.teams.came(was)
       return was
     }
+    renewAffixes(kept)
     const own = kept ?? { facing: 0, health: HEALTH_MAX, bag: { ...KIT }, bombs: BOMBS_MAX, life: undefined }
     const isNew = !kept
     const at = { ...own, ...(kept ? { x: kept.x, y: kept.y, z: kept.z } : this.birthplace()) }

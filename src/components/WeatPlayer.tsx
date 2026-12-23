@@ -219,7 +219,7 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
           <Row name="射击速度" value={rateText(gun.everyS)} />
           <Row name="射程" value={`${gun.range} m`} />
           <Row name="散布" value={`${+spread.toFixed(1)}°`} facts={[['行走', `${+(spread * STRAY_WALK).toFixed(1)}°`], ['疾跑', `${+(spread * STRAY_RUN).toFixed(1)}°`], ...shares(wide.parts)]} />
-          <Row name="装填" value={`${+(gun.reloadS * slow.value).toFixed(1)} 秒`} facts={shares(slow.parts)} />
+          <Row name="装填时间" value={`${+(gun.reloadS * slow.value).toFixed(1)} 秒`} facts={shares(slow.parts)} />
         </Rows>
       ) : (
         <Rows>
@@ -229,7 +229,7 @@ function InHand({ of, isTired, pictureOf }: { of: Sheet; isTired: boolean; pictu
           <Row name="体力消耗" value={`${+(swingCost(weapon) * eased.value).toFixed(2)}`} tone={toneOf(2 - eased.value)} facts={shares(eased.parts)} />
         </Rows>
       )}
-      {isArmed && <AffixList affixes={pack[hand]!.affixes} is={gun ? 'gun' : 'weapon'} stack={pack[hand]!} className="grid-cols-1!" />}
+      {isArmed && <AffixList affixes={pack[hand]!.affixes} stack={pack[hand]!} className="grid-cols-1!" />}
     </div>
   )
 }

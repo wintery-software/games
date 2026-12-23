@@ -348,6 +348,7 @@ export class Horde {
       const push = (thrown * PUSH_FADE) / mass
       Object.assign(z.push, { x: fx * push, z: fz * push })
       z.stunS = Math.max(z.stunS, (0.12 + g.push * 0.2) / mass)
+      if (this.happens(g.rending)) z.bleeds = { s: BLEED_S, nextS: BLEED_EVERY_S, by: p.id, bounty: g.bounty }
       this.strike(z, harm, p.id, { bounty: g.bounty, ...(isCritical && { is: 'critical' }) })
     }
     this.noise(p, g.heard)
