@@ -5,6 +5,7 @@
 // Ylmir (OpenGameArt, CC0), 26 s of it, its end laid over its start, softened.
 
 import { audio, onAudio } from '@/components/audio'
+import { MAKES, type Make } from './cars'
 import type { Around, Bird, Ground, Sound, Stuff } from './hear'
 import sheet from './sounds.json'
 
@@ -24,6 +25,15 @@ const each = <K extends string, V extends string>(verb: V, of: K[], way: (k: K) 
 /** Quiet, all of them. (The ear hears low calls less.) */
 const BIRD_GAIN: Record<Bird, number> = { crow: 0.1, pigeon: 0.18, 'collared-dove': 0.15, 'mourning-dove': 0.15, finch: 0.08, sparrow: 0.07, jay: 0.07, chaffinch: 0.08, 'horned-owl': 0.22, 'screech-owl': 0.14 }
 
+/** A car's horn by where it was made, pressed for a moment and held. (One recording for all until each has its own.) */
+const HORN: Way = { file: 'weat/car-horn.mp3', gain: 0.22, heard: 44 }
+const HORNS: Record<Make, { short: Way; long: Way }> = {
+  japanese: { short: HORN, long: HORN },
+  american: { short: { ...HORN, rate: 0.86 }, long: { ...HORN, rate: 0.86 } },
+  german: { short: { ...HORN, rate: 0.93 }, long: { ...HORN, rate: 0.93 } },
+  korean: { short: { ...HORN, rate: 1.06 }, long: { ...HORN, rate: 1.06 } },
+}
+
 export const WAYS: Record<Sound, Way> = {
   ...each('step', GROUNDS, (g) => ({ gain: STEP_GAIN[g], heard: 6 })),
   // (Running, a foot falls harder, and is off again sooner.)
@@ -40,7 +50,9 @@ export const WAYS: Record<Sound, Way> = {
   blast: { file: 'cards/bomb.mp3', gain: 0.75, heard: 45 },
   shot: { file: 'anycube/impact.mp3', gain: 0.45, heard: 28 },
   hurt: { file: 'cards/minion-hit.mp3', gain: 0.75, heard: 20 },
-  fall: { file: 'cards/minion-die.mp3', gain: 0.8, heard: 26 },
+  // (The blow one falls by, heard by them alone; and a body meeting the ground: scripts/weat-fall-sounds.mjs.)
+  death: { file: 'weat/death.mp3', gain: 1, heard: 10, isClear: true },
+  fall: { file: 'weat/body-fall.mp3', gain: 0.6, heard: 26, isClear: true },
   rise: { file: 'anycube/portal.mp3', gain: 0.22, heard: 16 },
   thunder: { file: 'cards/vfx-lightning.mp3', gain: 0.6, heard: 70 },
   leg: { gain: 0.3, heard: 22 },
@@ -67,7 +79,8 @@ export const WAYS: Record<Sound, Way> = {
   'gun-huntingRifle': { file: 'weat/gun-huntingRifle.mp3', gain: 0.65, heard: 80 },
   // (The cars': quiet, and one in some while at the most (play.ts).)
   car: { file: 'weat/car-pass.mp3', gain: 0.3, heard: 34 },
-  horn: { file: 'weat/car-horn.mp3', gain: 0.22, heard: 44 },
+  ...each('horn', [...MAKES], (m) => HORNS[m].short),
+  ...(Object.fromEntries(MAKES.map((m) => [`horn-${m}-long`, HORNS[m].long])) as Record<`horn-${Make}-long`, Way>),
   ram: { file: 'anycube/impact.mp3', gain: 0.5, heard: 30, rate: 0.75 },
   ...each('bird', Object.keys(BIRD_GAIN) as Bird[], (b) => ({ gain: BIRD_GAIN[b], heard: 40, sheet: BIRD_SHEET })),
 }
@@ -94,7 +107,19 @@ const PICKUPS = { apartMs: 60, nearMs: 35, longMs: 450, soundMs: 110, gain: 0.7 
 /** Above this it is softened (Hz): no sharp highs. */
 const SOFT_HZ = 4500
 
-let chain: { c: AudioContext; out: AudioNode; loops: Map<keyof Around, GainNode | null> } | null = null
+/** For one who has fallen the world sounds as slow as it looks: so much lower, dull above so much (Hz), and quieter (what is clear, only a little lower); how soon, and how soon it is as it was (s). */
+const SLOW_RATE = 0.5
+const SLOW_HZ = 480
+const CLEAR_RATE = 0.8
+const SLOW_GAIN = 0.8
+const SLOWS_S = 0.3
+const WAKES_S = 0.25
+
+/** `out`: where the world's sounds go, through `dull`; `clear`: where one goes that is no part of it. */
+let chain: { c: AudioContext; out: AudioNode; clear: AudioNode; dull: BiquadFilterNode; far: GainNode; loops: Map<keyof Around, GainNode | null> } | null = null
+let isSlow = false
+/** The world's, playing now, and how fast each is played. */
+const playing = new Map<AudioBufferSourceNode, number>()
 /** What is decoded belongs to no context, and is kept. */
 const buffers = new Map<string, AudioBuffer>()
 const asked = new Map<string, Promise<AudioBuffer | null>>()
@@ -129,7 +154,31 @@ function chainOf(c: AudioContext) {
   soft.frequency.value = SOFT_HZ
   const even = c.createDynamicsCompressor()
   soft.connect(even).connect(c.destination)
-  return (chain = { c, out: soft, loops: new Map() })
+  const dull = c.createBiquadFilter()
+  dull.type = 'lowpass'
+  dull.frequency.value = isSlow ? SLOW_HZ : SOFT_HZ * 2
+  const far = c.createGain()
+  far.gain.value = isSlow ? SLOW_GAIN : 1
+  dull.connect(far).connect(soft)
+  playing.clear()
+  return (chain = { c, out: dull, clear: soft, dull, far, loops: new Map() })
+}
+/** One of the world's begins, so fast; slower while the world is slow. */
+function begin(source: AudioBufferSourceNode, rate: number) {
+  source.playbackRate.value = rate * (isSlow ? SLOW_RATE : 1)
+  playing.set(source, rate)
+  source.addEventListener('ended', () => playing.delete(source))
+}
+/** The world slows about the player, and all of its sounds with it, those that play too; or is as it was. */
+export function slowSounds(is: boolean) {
+  if (is === isSlow) return
+  isSlow = is
+  if (!chain || chain.c.state === 'closed') return
+  const { c, dull, far } = chain
+  const [now, s] = [c.currentTime, is ? SLOWS_S : WAKES_S]
+  dull.frequency.setTargetAtTime(is ? SLOW_HZ : SOFT_HZ * 2, now, s)
+  far.gain.setTargetAtTime(is ? SLOW_GAIN : 1, now, s)
+  for (const [source, rate] of playing) source.playbackRate.setTargetAtTime(rate * (is ? SLOW_RATE : 1), now, s)
 }
 
 /** Loads them once there is sound to play; returns what stops waiting for it. */
@@ -153,12 +202,15 @@ export function playSound(name: Sound, far: number, k = 1) {
   let cut = 0
   if (cuts && cuts.length > 1) cut = last ? (last.cut + 1 + Math.floor(Math.random() * (cuts.length - 1))) % cuts.length : Math.floor(Math.random() * cuts.length)
   played.set(name, { at: now, cut })
+  const { out } = chainOf(c)
   const source = c.createBufferSource()
   source.buffer = buffer
-  source.playbackRate.value = (way.rate ?? 1) * (0.94 + Math.random() * 0.12)
+  const rate = (way.rate ?? 1) * (0.94 + Math.random() * 0.12)
+  if (way.isClear) source.playbackRate.value = rate * (isSlow ? CLEAR_RATE : 1)
+  else begin(source, rate)
   const gain = c.createGain()
   gain.gain.value = way.gain * k * many * (1 - far / way.heard) ** 1.6
-  source.connect(gain).connect(chainOf(c).out)
+  source.connect(gain).connect(way.isClear ? chain!.clear : out)
   const at = c.currentTime + lateMs / 1000
   if (cuts) source.start(at, cuts[cut][0], cuts[cut][1] + 0.05)
   else source.start(at)
@@ -179,7 +231,7 @@ export function setAround(a: Around) {
         if (!buffer) return loops.delete(name)
         const source = c.createBufferSource()
         Object.assign(source, { buffer, loop: true, loopStart: l.at[FROM], loopEnd: l.at[TO] })
-        source.playbackRate.value = l.rate ?? 1
+        begin(source, l.rate ?? 1)
         const gain = c.createGain()
         gain.gain.value = 0
         source.connect(gain).connect(out)

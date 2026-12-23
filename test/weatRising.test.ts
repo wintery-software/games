@@ -1,0 +1,90 @@
+import { readFileSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { describe, expect, test } from 'vitest'
+import { doorsOf } from '@/weat/doors'
+import { World } from '@/weat/game'
+import { Grid, HEIGHT, SIZE, WATER_Y } from '@/weat/grid'
+import { LAND_URL, readLand } from '@/weat/land'
+import { parkPlanes } from '@/weat/parkPlanes'
+import { riseNear, RISE_R } from '@/weat/rising'
+import { PLACES, planOf } from '@/weat/rooms/all'
+import { survivorsLand } from '@/weat/shut'
+import { solidsOf } from '@/weat/solids'
+import { PLAYER_H, PLAYER_R } from '@/weat/walk'
+
+const seeded = (seed = 3) => () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32
+const made = parkPlanes(readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`)))))
+const land = survivorsLand(made)
+const grid = new Grid(land.chunk, solidsOf(land))
+const isFree = (p: { x: number; y: number; z: number }) => !grid.isBlocked(p.x - PLAYER_R, p.y, p.z - PLAYER_R, p.x + PLAYER_R, p.y + PLAYER_H, p.z + PLAYER_R)
+const far = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z)
+
+describe('up again near where one fell', () => {
+  test('wherever that was: not far, by lot, on the open ground and dry', () => {
+    const rnd = seeded()
+    for (let i = 0; i < 80; i++) {
+      // (The corners and edges of the land too, and the middle of a building.)
+      const at = i < 4 ? { x: i & 1 ? 2 : SIZE - 2, z: i & 2 ? 2 : SIZE - 2 } : { x: rnd() * SIZE, z: rnd() * SIZE }
+      const p = riseNear(grid, land.roads, [], at, rnd)!
+      expect(p, `${at.x}, ${at.z}`).not.toBeNull()
+      expect(far(p, at)).toBeLessThanOrEqual(RISE_R)
+      expect(isFree(p)).toBe(true)
+      expect(p.y).toBe(grid.floorUnder(p.x, p.z, HEIGHT))
+      expect(p.y).toBeGreaterThanOrEqual(WATER_Y)
+    }
+    const { birthplace } = land
+    const all = Array.from({ length: 40 }, () => riseNear(grid, land.roads, [], birthplace, rnd)!)
+    expect(new Set(all.map((p) => `${p.x},${p.z}`)).size).toBeGreaterThan(35)
+    expect(all.some((p) => far(p, birthplace) < 100)).toBe(true)
+    expect(all.some((p) => far(p, birthplace) > 150)).toBe(true)
+  }, 60_000)
+  test('away from the zombies, or as far as there is to go', () => {
+    const { x, z } = land.birthplace
+    const rnd = seeded(5)
+    const mob = Array.from({ length: 60 }, () => ({ x: x + (rnd() - 0.5) * 400, z: z + (rnd() - 0.5) * 400 }))
+    for (let i = 0; i < 10; i++) {
+      const p = riseNear(grid, land.roads, mob, land.birthplace, rnd)!
+      expect(Math.min(...mob.map((q) => far(p, q)))).toBeGreaterThan(14)
+    }
+  }, 60_000)
+
+  const none = { start: () => ({ asks: [], error: null }), step: () => ({ asks: [], error: null }), end: () => {} } as never
+  const make = () => new World(none, made, undefined, seeded(), () => Date.UTC(2026, 11, 21, 20), undefined, { isBuildable: false, hasZombies: false })
+  /** They fall, from high up. */
+  function fall(w: World, id: string) {
+    const p = w.players.get(id)!
+    p.health = 1
+    p.fallFrom = p.y + 30
+    w.hear(id, { t: 'me', x: p.x, y: p.y, z: p.z, facing: 0, isMoving: false })
+    return p
+  }
+  test('in the world: near where they fell, and in the same place if they go before they are up', () => {
+    const w = make()
+    const p = w.join('a', '甲')
+    const at = { x: p.x, z: p.z }
+    fall(w, 'a')
+    expect(p.isDown).toBe(true)
+    const place = { x: p.x, z: p.z }
+    expect(far(place, at)).toBeLessThanOrEqual(RISE_R)
+    expect(far(place, at)).toBeGreaterThan(5)
+    const kept = structuredClone(w.playerKept(p))
+    w.hear('a', { t: 'rise' })
+    expect(p).toMatchObject({ ...place, isDown: false })
+    expect(isFree(p)).toBe(true)
+    expect(make().join('a', '甲', kept)).toMatchObject(place)
+  })
+  test('fallen in a room, near its door', () => {
+    const w = make()
+    const p = w.join('a', '甲')
+    const door = doorsOf(land, PLACES).find((d) => !planOf(d.place).isPrivate)!
+    Object.assign(p, { x: door.x + door.nx * 0.5, y: Math.max(door.y, grid.floorUnder(door.x + door.nx, door.z + door.nz, HEIGHT)), z: door.z + door.nz * 0.5 })
+    w.hear('a', { t: 'enter' })
+    expect(p.inside).not.toBeNull()
+    fall(w, 'a')
+    expect(p.isDown).toBe(true)
+    w.hear('a', { t: 'rise' })
+    expect(p.inside).toBeNull()
+    expect(far(p, door)).toBeLessThanOrEqual(RISE_R + 2)
+    expect(isFree(p)).toBe(true)
+  })
+})

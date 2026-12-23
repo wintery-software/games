@@ -2,7 +2,7 @@
 // tail of real thickness, engines, propellers and wheels, each in its own plain colours.
 
 import type { Builder } from './model'
-import { planeOf, PLANES, type Livery, type PlaneKind, type PlaneShape } from './planes'
+import { isHighWing, planeOf, PLANES, ringsOf, SLICE, TAIL_T, tailOf, wheelsOf, WING_T, type Livery, type PlaneKind, type PlaneShape } from './planes'
 
 type Point = readonly [x: number, y: number, z: number]
 type Loop = Point[]
@@ -63,16 +63,8 @@ function skin(b: Builder, loops: Loop[], toneOf: (i: number, k: number) => strin
 
 const ringAt = (x: number, y: number, z: number, w: number, h = w): Loop => Array.from({ length: SIDES }, (_, k) => [x + Math.cos((k / SIDES) * Math.PI * 2) * w, y + Math.sin((k / SIDES) * Math.PI * 2) * h, z])
 
-/** The body: along it from the nose (0) to the tail (1), how thick it is, and how much its middle is lowered or raised (both times its half width). */
-const JET: [at: number, k: number, up: number][] = [
-  [0, 0.05, -0.3], [0.012, 0.28, -0.27], [0.035, 0.52, -0.2], [0.065, 0.72, -0.13], [0.09, 0.84, -0.08], [0.125, 0.95, -0.02], [0.16, 1, 0], [0.62, 1, 0], [0.72, 0.94, 0.05], [0.81, 0.77, 0.18], [0.9, 0.5, 0.36], [0.97, 0.25, 0.5], [1, 0.1, 0.56],
-]
-const LITTLE: typeof JET = [
-  [0, 0.45, -0.15], [0.03, 0.72, -0.13], [0.16, 0.86, -0.1], [0.2, 0.9, -0.05], [0.27, 1.04, 0.14], [0.45, 1.06, 0.16], [0.56, 0.9, 0.12], [0.7, 0.62, 0.12], [0.85, 0.4, 0.16], [1, 0.14, 0.24],
-]
 function body(b: Builder, kind: PlaneKind, { l, r, y }: PlaneShape, paint: (typeof PAINTS)[Livery]) {
-  const rings = kind === 'small' ? LITTLE : JET
-  const loops = rings.map(([at, k, up]) => ringAt(0, y + up * r, l / 2 - at * l, k * r))
+  const loops = ringsOf(kind).map(([at, k, up]) => ringAt(0, y + up * r, l / 2 - at * l, k * r))
   // (Its sides go round from the right by the top: 0–7 over the middle, 8–15 under it.)
   const isPane = (i: number, k: number) => (kind === 'small' ? (i === 3 && k > 0 && k < 7) || (i === 4 && (k < 2 || (k > 5 && k < 8))) : (i === 3 && k >= 1 && k <= 6) || (i === 4 && (k === 1 || k === 6)))
   skin(b, loops, (i, k) => (isPane(i, k) ? GLASS : (k === 15 || k === 8) && i > 1 ? paint.line : paint.body), true)
@@ -86,14 +78,15 @@ function body(b: Builder, kind: PlaneKind, { l, r, y }: PlaneShape, paint: (type
 }
 
 /** A slice of a wing: thick near its front, thin behind. `at`: its front edge; `out`: the way it is thick. */
-const slice = (at: Point, deep: number, thick: number, out: 'y' | 'x'): Loop => [[0, 0], [0.12, 0.38], [0.4, 0.5], [1, 0.06], [1, -0.06], [0.4, -0.38], [0.12, -0.3]].map(([back, up]) => (out === 'y' ? [at[0], at[1] + up * thick, at[2] - back * deep] : [at[0] + up * thick, at[1], at[2] - back * deep]))
+const slice = (at: Point, deep: number, thick: number, out: 'y' | 'x'): Loop => [...SLICE.map(([back, up]) => [back, up]), ...SLICE.slice(1).map(([back, , down]) => [back, down]).reverse()].map(([back, up]) => (out === 'y' ? [at[0], at[1] + up * thick, at[2] - back * deep] : [at[0] + up * thick, at[1], at[2] - back * deep]))
 
 function wings(b: Builder, kind: PlaneKind, s: PlaneShape, paint: (typeof PAINTS)[Livery]) {
   const { wing, fin, tail, span, r, y } = s
   const half = span / 2
-  const isOver = wing.y > y + r * 0.9
+  const isOver = isHighWing(s)
+  const { y: top, front, deep, back, tip: narrow } = tailOf(s)
   for (const side of [-1, 1]) {
-    const at = (k: number): Loop => slice([side * half * k, wing.y + wing.up * k, wing.z - wing.back * k], wing.root + (wing.tip - wing.root) * k, (wing.root + (wing.tip - wing.root) * k) * 0.13, 'y')
+    const at = (k: number): Loop => slice([side * half * k, wing.y + wing.up * k, wing.z - wing.back * k], wing.root + (wing.tip - wing.root) * k, (wing.root + (wing.tip - wing.root) * k) * WING_T, 'y')
     skin(b, [at(isOver ? 0 : 0.04), at(0.5), at(1)], () => paint.wing)
     // The tips of a jet's wings turned up.
     if (kind === 'large' || kind === 'middling') {
@@ -103,16 +96,13 @@ function wings(b: Builder, kind: PlaneKind, s: PlaneShape, paint: (typeof PAINTS
     }
     if (isOver) b.beam([side * r * 0.9, y - r * 0.55, wing.z - 0.5], [side * half * 0.48, wing.y - 0.02, wing.z - 0.6], 0.08, paint.wing)
     // The tail's own.
-    const top = tail.isT ? fin.top - 0.12 : y + r * 0.25
-    const front = tail.isT ? fin.z - fin.back + 0.25 : fin.z - 0.1
-    const deep = tail.isT ? fin.tip * 0.92 : fin.root * 0.85
-    const of = (k: number): Loop => slice([(side * tail.span * k) / 2, top, front - deep * 0.55 * k], deep * (1 - 0.5 * k), deep * (1 - 0.5 * k) * 0.1, 'y')
+    const of = (k: number): Loop => slice([(side * tail.span * k) / 2, top, front - deep * back * k], deep * (1 - narrow * k), deep * (1 - narrow * k) * TAIL_T, 'y')
     skin(b, [of(0), of(1)], () => paint.body)
   }
   skin(b, [slice([0, y + r * 0.35, fin.z + 0.35], fin.root * 1.12, 0.3, 'x'), slice([0, y + r * 1.1, fin.z - 0.25], fin.root * 0.96, 0.26, 'x'), slice([0, fin.top, fin.z - fin.back], fin.tip, 0.17, 'x')], () => paint.tail)
 }
 
-function engines(b: Builder, kind: PlaneKind, { engine, y, r, wing }: PlaneShape, paint: (typeof PAINTS)[Livery]) {
+function engines(b: Builder, kind: PlaneKind, { engine, r }: PlaneShape, paint: (typeof PAINTS)[Livery]) {
   const { x, y: ey, z, r: er, l, propR } = engine
   for (const side of x ? [-1, 1] : [1]) {
     const at = (k: number, w: number) => ringAt(side * x, ey, z + l * (0.5 - k), er * w)
@@ -138,13 +128,10 @@ function engines(b: Builder, kind: PlaneKind, { engine, y, r, wing }: PlaneShape
       b.part('box', '#33373b', side * x + Math.sin(way) * propR * 0.55, ey + Math.cos(way) * propR * 0.55, nose + 0.06, 0.15, propR * 0.9, 0.05, 0, 0.35, -way, 0, 0)
     }
   }
-  // The wheels: one leg before, one under each wing.
+  // The wheels.
   const isLittle = kind === 'small'
-  const w = kind === 'large' ? 0.42 : kind === 'middling' ? 0.34 : isLittle ? 0.2 : 0.27
-  const front = kind === 'small' ? 2.5 : (PLANES[kind].l / 2) * 0.76
-  const main = wing.z - wing.root * 0.72
-  const wide = kind === 'large' ? 2.3 : kind === 'middling' ? 1.7 : x && propR ? x : 1.25
-  for (const [lx, lz, top, n] of [[0, front, y - r * 0.7, isLittle ? 1 : 2], [-wide, main, isLittle ? y - r * 0.6 : wing.y, isLittle ? 1 : 2], [wide, main, isLittle ? y - r * 0.6 : wing.y, isLittle ? 1 : 2]]) {
+  const { size: w, legs } = wheelsOf(kind)
+  for (const { x: lx, z: lz, top, n } of legs) {
     b.beam([isLittle ? lx * 0.35 : lx, top, lz], [lx, w, lz], 0.1, METAL)
     for (let i = 0; i < n; i++) b.part('tube', RUBBER, lx + (n > 1 ? (i - 0.5) * w * 0.9 : 0), w * 0.9, lz, w * 0.9, w * 0.55, w * 0.9, 0, 0, Math.PI / 2, 0, 0)
   }

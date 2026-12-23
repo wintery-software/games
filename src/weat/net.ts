@@ -79,7 +79,7 @@ export type News =
   /** A car comes along a road; is gone, far from all; sounds its horn; runs into someone or something here, so fast. */
   | { t: 'car'; car: CarInfo }
   | { t: 'carGone'; id: number }
-  | { t: 'honk'; id: number }
+  | { t: 'honk'; id: number; isLong: boolean }
   | { t: 'ram'; x: number; y: number; z: number; v: number }
   /** A player is thrown, this fast. */
   | { t: 'thrown'; id: string; x: number; z: number }
@@ -94,7 +94,7 @@ export type Moves = {
 }
 
 /** What a player has: only they are told. */
-export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; spans: Spans; worn: Worn; /** The building they have their home in; null: none yet. */ flat: string | null }
+export type Own = { bag: Bag; bombs: number; health: number; heldBy: string | null; pack: Pack; /** The place in the pack that is in hand. */ hand: number; coins: number; effects: Effects; spans: Spans; worn: Worn; /** Where they last fell; null: they have not, or have been back there since. */ fellAt: { x: number; z: number } | null; /** The building they have their home in; null: none yet. */ flat: string | null }
 
 /** The room a player is in, and where on the land its door is; null: they are on the land. */
 export type Inside = { room: (RoomAt & { out: { x: number; z: number } }) | null }
@@ -119,6 +119,8 @@ export type FromWorld =
   /** A code stone's code, opened; and again after it is run (`isRun`), with what went wrong. */
   | { t: 'code'; id: string; code: string; owner: string; isOn: boolean; error: string | null; log: string[]; isRun: boolean }
   | { t: 'no'; text: string }
+  /** A `ping` answered, with the time it was asked at. */
+  | { t: 'pong'; at: number }
   | { t: 'error'; code: string }
 
 /** What the dev panel asks: heard on a dev machine's server only (worker/weat.ts). */
@@ -159,7 +161,7 @@ export type ToWorld =
   | { t: 'discard'; slot: number }
   /** What is in a place of the pack put on; what is worn in a place taken off. */
   | { t: 'wear'; slot: number }
-  | { t: 'undress'; place: WearPlace }
+  | { t: 'undress'; place: WearPlace; /** Where in the pack it goes; none, or taken: the first empty place. */ slot?: number }
   /** In at the door they are at, or out of the room by its own. */
   | { t: 'enter' }
   /** To live in the flats whose door they are at, and in. */
@@ -171,4 +173,6 @@ export type ToWorld =
   | { t: 'run'; id: string; code: string }
   | { t: 'stop'; id: string }
   | { t: 'raze'; id: string }
+  /** To be answered at once, for how long the way there and back takes: `at`, the page's own time (ms). Heard by worker/weat.ts, not by the world. */
+  | { t: 'ping'; at: number }
   | ({ t: 'dev' } & DevAsk)

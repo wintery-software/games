@@ -93,13 +93,14 @@ def ground_of(cells, x, z, base):
     """How high the ground is before a building, which may stand a little over it."""
     return next((y for y in range(base, base - 3, -1) if cells[x, z, y - 1]), base)
 
-def boxes(*list_, at=None):
-    """Boxes that stand on the ground (at `at`, not each on its own): (x, z, how high from it, wide, deep, high, tone[, turn])."""
+def boxes(*list_, at=None, hangs=False):
+    """Boxes that stand on the ground (at `at`, not each on its own), or hang so high over it if it were level: (x, z, how high from it, wide, deep, high, tone[, turn])."""
     def lay(fine, cells, model, high, tools):
         for x, z, y, w, d, h, tone, *turn in list_:
             X, Z = (math.floor(v) for v in at or (x, z))
             foot = ground_of(cells, X, Z, model['base'])
-            fine.box(x, z, foot + y, w, d, h, tone, turn[0] if turn else 0, (X, foot - 1, Z))
+            is_half = (cells[X, Z, foot - 1] >> 6) & 7 == 1
+            fine.box(x, z, foot + y - (0.5 if is_half and not hangs else 0), w, d, h, tone, turn[0] if turn else 0, (X, foot - 1, Z))
     return lay
 
 def solid(x0, z0, x1, z1, y0, y1, value=('steel', 0, 'pillar')):
@@ -320,7 +321,7 @@ def station(p, base, about):
         *skirt(corners), *[band(b, a, 2.55, 0.36, RED, out=0.06) for a, b in zip(corners, corners[1:] + corners[:1])],
         boxes((187.6, 700.4, 0, 1.6, 0.9, 1.5, RED), (201.6, 697.4, 0, 2.6, 1.7, 1.3, 'grey'), *[(196.6 + i * 0.35, 699.6, 0, 0.09, 0.09, 4.2, 'metal') for i in range(3)]),
         bollards([(204.4 + i * 1.6, 695.4) for i in range(8)] + [(221.6, 677), (221.6, 694.6), (203.6, 696.6), (200, 695.6), (199, 699.2)])])
-    lid = dict(base=base, storeys=[0, 4], roof=5, masses=[(roof, 5)], strips=[], roofs={}, style=PLAIN('wallWhite'), is_lid=True, has_parapet=False, plain='roof', after=[*after, boxes(*small, *lamps), *cells_])
+    lid = dict(base=base, storeys=[0, 4], roof=5, masses=[(roof, 5)], strips=[], roofs={}, style=PLAIN('wallWhite'), is_lid=True, has_parapet=False, plain='roof', after=[*after, boxes(*small), boxes(*lamps, hangs=True), *cells_])
     return [lid, house]
 
 # ── The ground ──

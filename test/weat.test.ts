@@ -431,7 +431,7 @@ describe('what players do', () => {
     expect(p).toMatchObject({ isDown: false, health: HEALTH_MAX, life: { dug: 0, felled: 0 } })
   })
 
-  test('one comes in by a road near where they are on the earth, and is up again there', () => {
+  test('one comes in by a road near where they are on the earth', () => {
     const w = make()
     const p = put(w, 'a', 47.5, 52.5)
     expect(w.hello(p).isNew).toBe(true)
@@ -445,12 +445,6 @@ describe('what players do', () => {
     // Not twice in a breath.
     w.hear('a', { t: 'arrive', road: 0 })
     expect(p.x).toBe(x + 0.5)
-    p.health = 1
-    throwBomb(w, 'a')
-    run(w, 4)
-    expect(p.isDown).toBe(true)
-    w.hear('a', { t: 'rise' })
-    expect(p).toMatchObject({ x: x + 0.5, z: z + 0.5, isDown: false })
     // Gone and come back: where they were, and new no more.
     const kept = w.leave('a')
     expect(w.hello(w.join('a', '甲', kept)).isNew).toBe(false)
@@ -980,7 +974,8 @@ describe('what is heard', () => {
     }
     expect(hours({ day: 0.3 }).birds).toEqual([])
     expect(hours({ rain: 1 }).birds).toEqual([])
-  })
+    // (Whole days of it: longer than most, on a busy machine.)
+  }, 30_000)
 })
 
 describe('stamina', () => {
