@@ -27,6 +27,11 @@ export type Zombie = Point & {
   /** Thrown back, this fast; and for so long it does nothing. */
   push: { x: number; z: number }
   stunS: number
+  /** How soon it comes to a stop, thrown (1/s). */
+  fade: number
+  /** Knocked off its feet: for so long yet (s); and the car it is dragged under. */
+  downS: number
+  under: number | null
   /** Its blow under way: when it lands, on whom, and what it is; and when it may strike again. */
   blow: { at: number; what: 'strike' | 'spit' | 'burst' | 'scream'; to: string } | null
   readyAt: number
@@ -91,6 +96,9 @@ export const SNEAK_TIMES = 2
 const SWEEP_K = 0.85
 const ASIDE_FAR = 0.6
 const PUSH_FADE = 7
+/** Knocked off its feet, it slides on so much farther; and is so much longer down than a man. */
+const SLIDE_FADE = 3.3
+const DOWN_TIMES = 1.35
 const APART = 0.55
 /** Farther than this from all, out of sight, it comes on so fast (m/s), so that no one waits a minute for the first. */
 const UNSEEN_R = 27
@@ -194,7 +202,7 @@ export class Horde {
   infoOf = (z: Zombie): ZombieInfoNow => ({ id: z.id, kind: z.kind, x: round(z.x), y: round(z.y), z: round(z.z), facing: round(z.facing), health: Math.ceil(z.health) })
 
   add(kind: ZombieKind, x: number, y: number, z: number): Zombie {
-    const one: Zombie = { id: this.ids++, kind, x, y, z, facing: this.host.rnd() * 6, health: zombieOf(kind).health, prey: null, knownAt: 0, lookAt: this.time + this.host.rnd() * LOOK_EVERY_S, goal: null, restS: this.host.rnd() * 2, push: { x: 0, z: 0 }, stunS: 0, blow: null, readyAt: 0, screamAt: 0, stuckS: 0, isMoved: false }
+    const one: Zombie = { id: this.ids++, kind, x, y, z, facing: this.host.rnd() * 6, health: zombieOf(kind).health, prey: null, knownAt: 0, lookAt: this.time + this.host.rnd() * LOOK_EVERY_S, goal: null, restS: this.host.rnd() * 2, push: { x: 0, z: 0 }, stunS: 0, fade: PUSH_FADE, downS: 0, under: null, blow: null, readyAt: 0, screamAt: 0, stuckS: 0, isMoved: false }
     this.all.set(one.id, one)
     this.host.tell({ t: 'zombie', zombie: this.infoOf(one) })
     return one
@@ -299,13 +307,33 @@ export class Horde {
     this.noise(p, g.heard)
     return ends
   }
-  /** One struck by no one's hand (a car): so hard, and thrown so fast. */
-  knock(z: Zombie, damage: number, push: { x: number; z: number }) {
+  /** One struck by no one's hand (a car): so hard, and thrown so fast; knocked off its feet for `downS`, if that is any. */
+  knock(z: Zombie, damage: number, push: { x: number; z: number }, downS = 0) {
     const { mass } = zombieOf(z.kind)
     Object.assign(z.push, { x: push.x / mass, z: push.z / mass })
     z.stunS = Math.max(z.stunS, 0.9 / mass)
     if (z.blow?.what !== 'burst') z.blow = null
+    if (downS) {
+      z.downS = Math.max(z.downS, downS * DOWN_TIMES)
+      z.fade = SLIDE_FADE
+      this.host.tell({ t: 'knocked', id: z.id, x: round(z.push.x), z: round(z.push.z), s: round(z.downS) })
+    }
     this.strike(z, damage, null)
+  }
+  /** One dragged under a car from now on; or let go of (null), down for `s` more. */
+  pin(z: Zombie, car: number | null, s: number) {
+    z.under = car
+    z.downS = car === null ? s * DOWN_TIMES : Infinity
+    z.push = { x: 0, z: 0 }
+    z.blow = null
+    this.host.tell({ t: 'under', id: z.id, car, s: car === null ? round(z.downS) : 0 })
+  }
+  /** Dragged there, and hurt so much by it; whether there is anything left to drag. */
+  drag(z: Zombie, to: Point, facing: number, damage: number) {
+    if (this.all.get(z.id) !== z) return false
+    Object.assign(z, to, { facing, isMoved: true })
+    if (damage) this.strike(z, damage, null)
+    return z.health > 0
   }
   /** One moved aside by so much, where there is room. */
   shove(z: Zombie, dx: number, dz: number) {
@@ -386,13 +414,15 @@ export class Horde {
 
   private turn(z: Zombie, all: Prey[], night: boolean, dt: number) {
     const info = zombieOf(z.kind)
+    if (z.under !== null) return
     this.fall(z, dt)
     if (z.push.x || z.push.z) {
       this.step(z, z.push.x * dt, z.push.z * dt, 0)
-      const left = Math.exp(-dt * PUSH_FADE)
+      const left = Math.exp(-dt * z.fade)
       Object.assign(z.push, Math.hypot(z.push.x, z.push.z) < 0.15 ? { x: 0, z: 0 } : { x: z.push.x * left, z: z.push.z * left })
-    }
+    } else z.fade = PUSH_FADE
     if (z.blow) return this.blow(z, all)
+    if (z.downS > 0) return void (z.downS -= dt)
     if ((z.stunS -= dt) > 0) return
     z.stunS = 0
     if (this.time >= z.lookAt) (z.lookAt = this.time + LOOK_EVERY_S), this.look(z, all, night)
@@ -506,7 +536,9 @@ export class Horde {
   /** None stands in another, nor in someone. */
   private part(prey: Prey[]) {
     const all = [...this.all.values()]
-    const from = (z: Zombie, p: Point, k: number) => {
+    const from = (z: Zombie, p: Point & { downS?: number }, k: number) => {
+      // (Over one that lies there, the others go on.)
+      if (z.downS > 0 || p.downS! > 0) return
       const [dx, dz] = [z.x - p.x, z.z - p.z]
       const far = Math.hypot(dx, dz)
       if (far >= APART || Math.abs(z.y - p.y) > 1) return

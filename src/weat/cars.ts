@@ -21,6 +21,20 @@ export type Make = (typeof MAKES)[number]
 const MAKE_OF: Make[] = ['japanese', 'american', 'japanese', 'german', 'korean', 'japanese', 'american', 'german', 'japanese', 'korean', 'japanese', 'german', 'american', 'japanese', 'american', 'japanese']
 export const makeOf = (look: number) => MAKE_OF[look % BODIES]
 
+/** Someone under a car lies so far behind its middle, once dragged there, and that soon (1/s). */
+export const DRAG_AT = -1.85
+export const DRAG_K = 4
+/** Where in the world a place in a car is: so far to its front, so far to its side. */
+export const inCar = (c: { x: number; z: number; facing: number }, along: number, across: number) => {
+  const [sin, cos] = [Math.sin(c.facing), Math.cos(c.facing)]
+  return { x: c.x + sin * along + cos * across, z: c.z + cos * along - sin * across }
+}
+/** Where in a car a place in the world is. */
+export const ofCar = (c: { x: number; z: number; facing: number }, p: { x: number; z: number }) => {
+  const [sin, cos, dx, dz] = [Math.sin(c.facing), Math.cos(c.facing), p.x - c.x, p.z - c.z]
+  return { along: dx * sin + dz * cos, across: dx * cos - dz * sin }
+}
+
 /** `y`: the ground under its middle; `tilt`: how far its nose is down (rad); `v`: how fast it goes (m/s). */
 export type CarInfo = { id: number; look: number; x: number; y: number; z: number; facing: number; tilt: number; v: number }
 type Point = { x: number; y: number; z: number }

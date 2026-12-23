@@ -30,6 +30,8 @@ const smooth = (a: number, b: number, v: number) => {
   return k * k * (3 - 2 * k)
 }
 const turnOf = (a: number, b: number) => atan2(sin(b - a), cos(b - a))
+/** How far over what topples is, `k` of the time it takes: ever faster. */
+const toppled = (k: number) => 0.12 * k + 0.88 * k ** 2.5
 
 // ── What they do ──
 
@@ -194,6 +196,11 @@ const SHUFFLE_MAX = 0.3
 const TOPPLE_S = 0.62
 const BOUNCE = 0.045
 const BOUNCE_S = 0.2
+/** One knocked down gets up again in so long (s): the last of the time it is down for. */
+export const GET_UP_S = 0.9
+/** Thrown, its middle is off the ground so high (units), and for so long (s). */
+const LOFT = 0.42
+const LOFT_S = 0.5
 
 export type Going = {
   /** Where it faces, and how fast it goes along x and z, and up (rad, units/s). */
@@ -254,6 +261,8 @@ export class Motion {
   private isMirrored: boolean
   /** The way a dead one falls: on its face (1), or on its back (−1); and how. */
   private fallWay = 0
+  /** Knocked off its feet: for how long (s), when it begins to get up, how high it was thrown (0 to 1), and whether it has come down. */
+  private floored: { s: number; upAt: number; loft: number; hasLanded: boolean } | null = null
 
   /** `kind`: of zombie; null: a person. `seed`: no two alike. */
   constructor(
@@ -307,7 +316,7 @@ export class Motion {
   strike(x: number, z: number, k: number) {
     const [s, c] = [sin(this.yaw), cos(this.yaw)]
     const [front, left] = [x * s + z * c, x * c - z * s]
-    if (k > 0) this.fallWay = front > 0.2 ? 1 : -1
+    if (k > 0 && !this.floored) this.fallWay = front > 0.2 ? 1 : -1
     this.push('chestPitch', 10 * front * k)
     this.push('chestRoll', -8 * left * k)
     this.push('chestYaw', (this.seed > 0.5 ? 4 : -4) * k)
@@ -317,6 +326,45 @@ export class Motion {
     this.push('hipX', 1.2 * left * k)
     this.push('hipY', -1.2 * k)
     for (const side of ['R', 'L'] as const) this.push(`out${side}`, 7 * k), this.push(`arm${side}`, 5 * -front * k), this.push(`elbow${side}`, 5 * k)
+  }
+  /** Knocked off its feet, the way (x, z) goes in the world: up again in `s`. `loft`: how high it is thrown, 0 to 1. */
+  knock(x: number, z: number, s: number, loft = 0) {
+    const upAt = max(TOPPLE_S, s - GET_UP_S)
+    this.stop()
+    const f = this.floored
+    // (Down already, it stays there longer; half up, it falls from where it is.)
+    if (f && f.s < f.upAt) return void (f.upAt = max(f.upAt, f.s + upAt - TOPPLE_S))
+    const v = hypot(x, z) || 1
+    if (!f) this.strike(x / v, z / v, 1)
+    let from = 0
+    while (f && from < 1 && toppled(from) < this.over) from += 0.02
+    this.floored = { s: from * TOPPLE_S, upAt, loft: f ? 0 : loft, hasLanded: false }
+  }
+  /** Held down where it lies, until told (`free`). */
+  pin() {
+    if (this.floored) this.floored.upAt = Infinity
+  }
+  /** Let go: up again in `s`. */
+  free(s: number) {
+    if (this.floored) this.floored.upAt = this.floored.s + max(0, s - GET_UP_S)
+  }
+  /** On its feet at once. */
+  stand() {
+    this.floored = null
+    this.over = this.limp = this.give = 0
+  }
+  get isFloored() {
+    return !!this.floored
+  }
+  /** How far over it is, 0 to 1; and whether on its face. */
+  get lying() {
+    return { over: this.over, isOnFace: this.fallWay > 0 }
+  }
+  /** Knocked down, it meets the ground now. */
+  lands() {
+    const f = this.floored
+    if (!f || f.hasLanded || f.s < TOPPLE_S) return false
+    return (f.hasLanded = true)
   }
   private push(joint: Joint, v: number) {
     this.hitV[J[joint]] += v
@@ -361,7 +409,8 @@ export class Motion {
     this.aside(dt)
     p[J.headYaw] -= (p[J.hipYaw] + p[J.chestYaw] - facing) * 0.8
     this.done(dt)
-    if (isDead) this.fall(o.deadS!)
+    if (this.floored) this.down(dt, this.floored, isDead)
+    else if (isDead) this.fall(o.deadS!)
     this.hang(dt)
   }
   private turn(dt: number, o: Going) {
@@ -646,16 +695,42 @@ export class Motion {
   private limp = 0
   private give = 0
   private fall(s: number) {
-    const { pose: p, seed } = this
-    const isCrawler = this.kind === 'crawler'
     const k = min(1, s / TOPPLE_S)
     const after = s - TOPPLE_S
-    this.over = 0.12 * k + 0.88 * k ** 2.5 - (after > 0 && after < BOUNCE_S ? BOUNCE * sin((after / BOUNCE_S) * PI) : 0)
+    this.over = toppled(k) - (after > 0 && after < BOUNCE_S ? BOUNCE * sin((after / BOUNCE_S) * PI) : 0)
     this.limp = smooth(0, 0.3, k)
     this.give = sin(min(1, k * 1.05) * PI)
+    this.lie(k, 1 - exp(-max(0, after) * 8))
+  }
+  /** One knocked down: it falls, lies there, and gets up; dead, it does not. */
+  private down(dt: number, f: NonNullable<Motion['floored']>, isDead: boolean) {
+    f.s += dt
+    const p = this.pose
+    const u = isDead ? 0 : (f.s - f.upAt) / GET_UP_S
+    if (u >= 1) return this.stand()
+    if (u <= 0) {
+      this.fall(f.s)
+      const up = min(1, f.s / LOFT_S)
+      p[J.hipY] += f.loft * LOFT * 4 * up * (1 - up)
+      return
+    }
+    // (Its knees under it first, then up off its hands: slow to begin and to end.)
+    const k = 1 - smooth(0, 1, u)
+    this.over = k
+    this.limp = 1 - smooth(0.45, 1, u)
+    this.give = sin(u * PI)
+    this.lie(k, k)
+    const to = (n: Joint, v: number) => (p[J[n]] = mix(p[J[n]], v, this.limp * this.give))
+    if (this.kind === 'crawler') return
+    if (this.fallWay > 0) to('chestPitch', -0.45), to('headPitch', -0.4), to('armR', 1.35), to('armL', 1.2), to('elbowR', 0.35), to('elbowL', 0.5)
+    else to('chestPitch', 0.85), to('headPitch', 0.35), to('armR', -0.7), to('armL', 0.7), to('elbowR', 0.2), to('elbowL', 0.5)
+  }
+  /** Its joints as it topples, `k` of the way, and comes to rest on the ground, 0 to 1. */
+  private lie(k: number, rest: number) {
+    const { pose: p, seed } = this
+    const isCrawler = this.kind === 'crawler'
     const way = this.fallWay || (seed > 0.6 ? 1 : -1)
     this.fallWay = way
-    const rest = 1 - exp(-max(0, after) * 8)
     const to = (n: Joint, v: number) => (p[J[n]] = mix(p[J[n]], v, this.limp))
     to('headYaw', (seed - 0.5) * 1.4 * rest)
     to('chestYaw', (seed - 0.5) * 0.5 * k)

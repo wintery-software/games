@@ -81,8 +81,10 @@ export type News =
   | { t: 'carGone'; id: number }
   | { t: 'honk'; id: number; isLong: boolean }
   | { t: 'ram'; x: number; y: number; z: number; v: number }
-  /** A player is thrown, this fast. */
-  | { t: 'thrown'; id: string; x: number; z: number }
+  /** A player (a name) or a zombie (a number) is knocked off their feet and thrown, this fast: up again in `s`. */
+  | { t: 'knocked'; id: string | number; x: number; z: number; s: number }
+  /** They are dragged along under a car; or, `car` null, lie where they are again: up in `s`. */
+  | { t: 'under'; id: string | number; car: number | null; s: number }
 
 /** Where everything that moves is: [id, x, y, z, …]. Only what has moved since the last. */
 export type Moves = {
