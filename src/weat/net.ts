@@ -14,8 +14,9 @@ export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | '
 /** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many zombies, and what those brought in. */
 export type Life = { s: number; dug: number; put: number; felled: number; slain: number; coins: number }
 export type ZombieInfoNow = { id: number; kind: ZombieKind; x: number; y: number; z: number; facing: number; health: number }
-/** Something lying on the ground. */
-export type Drop = { id: number; kind: GearKind; n: number; x: number; y: number; z: number }
+export type DropKind = GearKind | 'coins'
+/** Something lying on the ground. `of`: whoever it was on as they fell. */
+export type Drop = { id: number; kind: DropKind; n: number; x: number; y: number; z: number; of?: string }
 /** A code stone as everyone sees it: whose, whether its code runs, the rules it sets round it, and its machine. */
 export type TabletInfo = {
   id: string

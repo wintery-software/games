@@ -15,6 +15,7 @@ import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
 import type { GearKind } from './gear'
+import type { DropKind } from './net'
 import { gearModel, isLong } from './gearModel'
 import type { Item } from './hotbar'
 import { kindOf, sinkOf } from './kinds'
@@ -191,7 +192,7 @@ export class Stage {
   private ghostMaterial: T.MeshLambertMaterial
   private sheepGeometry = sheepModel()
   private bombGeometry = bombModel()
-  private gear = new Map<GearKind, T.BufferGeometry>()
+  private gear = new Map<DropKind, T.BufferGeometry>()
   private legGeometry: T.BufferGeometry
   private bladesGeometry: T.BufferGeometry
   /** The canvas's size on the page, a small pixel's in the screen's, and small pixels to a unit. */
@@ -447,7 +448,7 @@ export class Stage {
     if (p === this.figure?.model) m.layers.enable(FIGURE_LAYER)
     p.userData.grip.add(m)
   }
-  private gearGeometry(kind: GearKind) {
+  private gearGeometry(kind: DropKind) {
     let g = this.gear.get(kind)
     if (!g) this.gear.set(kind, (g = gearModel(kind)))
     return g
@@ -532,7 +533,7 @@ export class Stage {
     body.scale.set(fat, 1, fat)
   }
   /** A thing lying on the ground. */
-  lying(kind: GearKind) {
+  lying(kind: DropKind) {
     const g = new T.Group()
     const m = this.mesh(this.gearGeometry(kind))
     if (isLong(kind)) (m.rotation.z = Math.PI / 2 - 0.08), m.position.set(0.3, 0.06, 0)

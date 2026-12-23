@@ -93,6 +93,8 @@ const HELD_R = 0.75
 const HELD_K = 0.6
 /** The name of what lies there is shown so near (m). */
 const DROP_NAME_R = 5
+/** What was lost in one fall lies no farther apart than this (m). */
+const SPILT_R = 8
 /** The page's own count of stamina, off by more than this, is set to the server's at once. */
 const STAMINA_OFF = 6
 const FALLEN_S = 1.1
@@ -194,6 +196,7 @@ export class Play {
   private zombies = new Map<number, ZombieHere>()
   private dead: ZombieHere[] = []
   private drops = new Map<number, DropHere>()
+  spilt: { x: number; z: number }[] = []
   private cars = new Map<number, CarHere>()
   /** How fast the player is thrown. */
   private thrown = { x: 0, z: 0 }
@@ -582,12 +585,12 @@ export class Play {
   }
   private addDrop(d: Drop) {
     if (this.drops.has(d.id)) return
-    const gear = gearOf(d.kind)
-    const label = this.word(NAME, `${gear.name}${d.n > 1 ? ` ×${d.n}` : ''}`)
+    const label = this.word(NAME, `${d.kind === 'coins' ? '金币' : gearOf(d.kind).name}${d.n > 1 ? ` ×${d.n}` : ''}`)
     label.style.visibility = 'hidden'
     const model = this.stage.lying(d.kind)
     model.position.set(d.x, d.y + 0.05, d.z)
     this.drops.set(d.id, { ...d, model, label, t: d.id })
+    if (d.of === this.me?.id) this.countSpilt()
   }
   private addCar(c: CarInfo) {
     if (this.cars.has(c.id)) return
@@ -603,6 +606,12 @@ export class Play {
     this.stage.remove(d.model)
     d.label.remove()
     this.drops.delete(id)
+    if (d.of) this.countSpilt()
+  }
+  /** Where what the player had on them as they fell still lies: a place for each fall. */
+  private countSpilt() {
+    this.spilt = []
+    for (const d of this.drops.values()) if (d.of === this.me?.id && !this.spilt.some((s) => Math.hypot(s.x - d.x, s.z - d.z) < SPILT_R)) this.spilt.push({ x: d.x, z: d.z })
   }
   private setWeather(weather: Weather, isNow: boolean) {
     this.weather = weather
