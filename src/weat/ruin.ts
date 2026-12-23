@@ -50,6 +50,9 @@ const DOOR_FREE = 5
 /** Round where someone may come into the world (m). */
 const COME_IN_FREE = 2.2
 const STEP = 0.4
+/** So high stands what is put along the streets, and no higher than this over the land's lowest. */
+const LAMP_H = 7
+const LAMPS_TOP = 24
 /** Squares kept as they were made: no more than this many. */
 const KEPT = 160
 /** The roads' tones are the land's darkest greys: no redder than blue by more than this, and no lighter than that. */
@@ -219,23 +222,26 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     const [sin, cos] = [Math.sin(line.turn), Math.cos(line.turn)]
     const isArmy = line.kind === 'army'
     /** `u`: across the street; `v`: along it. */
-    const put = (kind: StandKind | SpillKind, u: number, v: number, turn = 0) => {
+    const put = (kind: StandKind | SpillKind, u: number, v: number, turn = 0): boolean => {
       const [x, z] = [line.x + u * cos + v * sin, line.z - u * sin + v * cos]
-      if (isSpill(kind)) return void (topAt(x, z) !== null && !isIn(LEFT_ALONE, x, z) && made.stands.push(standAt(kind, x, z, line.turn + turn)))
+      if (isSpill(kind)) return topAt(x, z) !== null && !isIn(LEFT_ALONE, x, z) && made.stands.push(standAt(kind, x, z, line.turn + turn)) > 0
       const rect = rectOf(kind, x, z, line.turn + turn)
-      if (!isLevel(rect)) return
+      if (!isLevel(rect)) return false
       if (lookOfStand(kind).solids) {
-        if (isKeptOpen(rect) || made.rects.some((r) => [...placesIn(rect)].some(([a, b]) => farFromRect(a, b, r) < 0.15))) return
-        if (!leavesWay([...made.rects, rect], x, z)) return
+        if (isKeptOpen(rect) || made.rects.some((r) => [...placesIn(rect)].some(([a, b]) => farFromRect(a, b, r) < 0.15))) return false
+        if (!leavesWay([...made.rects, rect], x, z)) return false
         made.rects.push(rect)
       }
-      made.stands.push(standAt(kind, x, z, line.turn + turn))
+      return made.stands.push(standAt(kind, x, z, line.turn + turn)) > 0
     }
+    /** The first of the places by the street, from here on outwards and along it, that has room for it. */
+    const park = (kind: StandKind, u: number, v: number, turn: number) => { for (let along = 0; along < 5; along++) for (let out = 0; out < 6; out++) if (put(kind, u + Math.sign(u) * out * 1.5, v + Math.sign(v) * along * 3, turn)) return }
     // Two rows, one open where the other is not: a car had to go slowly round them.
     for (const [v, from] of [[-5, -10], [5, -8.4]] as const) for (let u = from; u <= 10; u += 3.15) put(isArmy ? 'barrier' : rnd() < 0.5 ? 'trestle' : 'barrier', u * (v < 0 ? 1 : -1), v + (rnd() - 0.5) * 0.5, (rnd() - 0.5) * 0.3)
     for (const [u, v, turn] of [[-6.8, 0, 0], [6.8, 1, 0], [-8.4, 1.4, Math.PI / 2], [8.4, -0.6, Math.PI / 2], [-6.4, -8, 0.3], [6.6, 9, -0.2]] as const) put('sandbags', u, v, turn)
     for (const [u, v] of [[-10, -7.5], [10, 7.5], [-13, -7], [13, 7], [-7, 12], [7, -12]] as const) put('wire', u, v, (rnd() - 0.5) * 0.5)
-    for (const [u, v, turn] of isArmy ? [[8, -14, 0.1], [-8, 15, 3], [9.5, 14, 0.2]] as const : []) put(rnd() < 0.55 ? 'truck' : 'humvee', u, v, turn)
+    // What they came in, and a bus for those they were to take away.
+    for (const [kind, u, v, turn] of isArmy ? [['truck', 4, -13, 0.12], ['humvee', -4, 13, 3], ['truck', 5, 16, 0.2]] as const : [['bus', 4, -15, 0.08], ['humvee', -4, 13, 3]] as const) park(kind, u, v, turn)
     for (const [u, v] of [[-13, 3], [13, -3], [-15, -4], [15, 5]] as const) put('tent', u, v, u < 0 ? Math.PI / 2 : -Math.PI / 2)
     for (const [u, v] of [[-10, 5], [10.5, 2], [-9, -2.5], [9, -6]] as const) put('crates', u, v, rnd() * 3)
     put('sign', -5.4, -13, Math.PI), put('sign', 5.4, 13)
@@ -504,7 +510,7 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
         const chance = hash(Math.round(x * 5) + p.y, Math.round(z * 5))
         if (harm.glass === 'burnt' && p.kind !== 'blank' && p.kind !== 'panel' && chance < 0.03 + k * 0.045) fires.push({ x: x + nx * 0.25, y: p.y + 1.1, z: z + nz * 0.25, size: 0.7 + chance * 6, isColumn: false, flame: 0.5 + ((chance * 97) % 0.5) })
         if (p.y > base) continue
-        if (harm.soot > 0.45 && chance < 0.4) put('rubble', x + nx * 2.1, z + nz * 2.1, Math.atan2(nx, nz) + rnd() - 0.5)
+        if (harm.soot > 0.45 && chance < 0.45) for (const far of [1.7, 2.3, 3.1]) if (put('rubble', x + nx * far, z + nz * far, Math.atan2(nx, nz) + (rnd() - 0.5) * 0.2)) break
         if (harm.soot > 0.25 && chance < 0.6) put('bricks', x + nx * 2.2, z + nz * 2.2)
         else if (harm.glass === 'broken' && chance < 0.75) put('glass', x + nx * 1.2, z + nz * 1.2)
         if (harm.holes > 6 && chance < 0.7) put('casings', x + nx * (4 + rnd() * 5), z + nz * (4 + rnd() * 5))
@@ -569,7 +575,8 @@ export function withRuin(land: Land, doors: readonly Door[]): Land {
     ...land,
     id: `${land.id}+${RUIN}`,
     chunk: (c) => withCars(c, land.chunk(c)),
-    topOf: (c) => Math.max(land.topOf(c), ways.has(c) ? 22 : 0),
+    // (A lamp or a traffic light may stand by any street.)
+    topOf: (c) => Math.max(land.topOf(c), ways.has(c) ? Math.min(land.topOf(c) + LAMP_H, LAMPS_TOP) : 0),
     fineOf: (c) => {
       const fine = land.fineOf(c)
       return fine?.pieces.length ? { ...fine, pieces: wallsOf(c, fine) } : fine

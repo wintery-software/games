@@ -12,6 +12,7 @@ import { carParts, isCarPart } from './carModel'
 import type { Worn } from './clothes'
 import { buildChunk, TINT_MAX, type ChunkModel, type Crown, type Tones } from './chunk'
 import { Effects } from './effects'
+import { Fires } from './fires'
 import { groundOf } from './fine'
 import { LeafMaterials } from './foliage'
 import { CHUNK, chunkOf, CHUNKS, cornerOf, HEIGHT, isInside, SIZE, WATER_Y, type Grid } from './grid'
@@ -31,6 +32,7 @@ import { NORTH_TURN } from './map'
 import { personGeometry } from './personModel'
 import { buildRoom, WALL_WAYS } from './roomModel'
 import type { RoomPlan, Side } from './rooms'
+import { struckAt, type Fire } from './ruin'
 import type { Scar } from './scar'
 import { Sky, SNOW_LIES, SNOW_PARS } from './sky'
 import { moonlightAt, sunlightAt, wayToSun } from './sun'
@@ -92,6 +94,10 @@ const ROOM_LIGHTS = {
 } as const
 const ROOM_LAMP_COLOR = '#ffd9a0'
 const LAMP_COLOR = '#ffab4f'
+/** A fire's light for a lamp's, by night and by day; and how often the nearest are chosen (s). */
+const FIRE_NIGHT = 1.5
+const FIRE_DAY = 0.5
+const CHOOSE_EVERY_S = 0.4
 const ROOM_LAMP_REACH = 7
 const FROM_CEILING = new T.Vector3(-0.42, 1, 0.3).normalize()
 /** How high the middle of a body that lies is (units). */
@@ -149,6 +155,10 @@ export type MachineModel = T.Group & { userData: Swing & { pieces: Piece[] } }
 export class Stage {
   readonly scene = new T.Scene()
   readonly effects: Effects
+  /** What burns, of the squares drawn and of those farther off; those near are chosen anew so often. */
+  private fires: Fires
+  private burning = new Map<number, Fire[]>()
+  private choseS = 0
   /** (The world is first seen with north up.) */
   readonly turning = new Turning(NORTH_TURN)
   /** From what is looked at to the camera, and the picture's right and up, in the world, as it is turned now. */
@@ -268,6 +278,7 @@ export class Stage {
     this.scene.background = new T.Color('#0f1d27')
     this.sun.castShadow = true
     const isCoarse = matchMedia('(pointer: coarse)').matches
+    this.fires = new Fires(isCoarse)
     this.sun.shadow.mapSize.setScalar(isCoarse ? 2048 : 4096)
     this.sun.shadow.camera.near = 0
     this.water = new T.Mesh(new T.PlaneGeometry(SIZE, SIZE), new T.MeshPhongMaterial({ color: '#2f86a8', transparent: true, opacity: 0.8, normalMap: waves(), shininess: 60, specular: '#2c464e' }))
@@ -276,7 +287,7 @@ export class Stage {
     this.water.receiveShadow = true
     this.mark.visible = false
     this.mark.renderOrder = 9
-    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.water, this.mark, this.effects.group, this.sky.group, this.veil.caps)
+    this.scene.add(this.sun, this.sun.target, this.air, ...this.lamps, ...this.beams, ...this.beams.map((l) => l.target), this.water, this.mark, this.effects.group, this.fires.group, this.sky.group, this.veil.caps)
 
     const target = (type: T.TextureDataType) => new T.WebGLRenderTarget(2, 2, { type, minFilter: T.NearestFilter, magFilter: T.NearestFilter, depthTexture: new T.DepthTexture(2, 2, T.FloatType) })
     this.target = target(T.HalfFloatType)
@@ -410,7 +421,9 @@ export class Stage {
     const isPut = (c: number) => {
       if ((this.chunks.has(c) && !this.stale.has(c)) || !isKnown(c)) return false
       this.stale.delete(c)
-      this.put(c, buildChunk(this.grid, c, this.land?.linesOf(c), this.land?.fineOf(c), this.tones, this.land && { chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: this.scarOf }))
+      this.put(c, buildChunk(this.grid, c, this.land?.linesOf(c), this.land?.fineOf(c), this.tones, this.land && { chunk: this.land.chunk, fineOf: this.land.fineOf, scarOf: this.scarOf }, this.land?.standsOf?.(c)))
+      const fires = this.land?.firesOf?.(c)
+      if (fires?.length) this.burning.set(c, fires)
       this.cover(c)
       return true
     }
@@ -442,6 +455,7 @@ export class Stage {
     if (!was) return
     for (const m of [was.land, was.things, was.leaves]) if (m) this.scene.remove(m), m.geometry.dispose()
     this.chunks.delete(c)
+    this.burning.delete(c)
     this.covered.delete(c)
   }
 
@@ -449,7 +463,7 @@ export class Stage {
   setRoom(room: { plan: RoomPlan; slot: number } | null) {
     if (this.room) this.scene.remove(this.room.group), this.room.group.traverse((o) => o instanceof T.Mesh && o.geometry.dispose()), this.room.mirrors.forEach((m) => m.end())
     this.room = null
-    this.sky.group.visible = this.water.visible = !room
+    this.sky.group.visible = this.fires.group.visible = this.water.visible = !room
     for (const l of this.lamps) l.color.set(room ? ROOM_LAMP_COLOR : LAMP_COLOR)
     if (!room) return
     const { inside, walls, lamps, mirrors: hung, things: parts } = buildRoom(room.plan, room.slot)
@@ -836,9 +850,12 @@ export class Stage {
     this.glow.value = 1.7 - 0.85 * day
     this.night.value = TUNED.windows * (1 - day)
     // The nearest lamps give their light; the rest only glow.
-    const near = [...this.chunks.values()].flatMap((c) => c.lamps).map((p) => ({ p, far: p.distanceToSquared(this.look) })).sort((a, b) => a.far - b.far)
+    const lamps = [...this.chunks.values()].flatMap((c) => c.lamps).map((p) => ({ p, far: p.distanceToSquared(this.look), k: 1 - day }))
+    // (Fires too: theirs is seen by day as well, a little.)
+    const fires = [...this.fires.lights()].map(({ at, k }) => ({ p: at, far: at.distanceToSquared(this.look), k: k * (FIRE_NIGHT + (FIRE_DAY - FIRE_NIGHT) * day) }))
+    const near = [...lamps, ...fires].sort((a, b) => a.far - b.far)
     this.lamps.forEach((l, i) => {
-      l.intensity = near[i] && near[i].far < 700 ? TUNED.lamp * (1 - day) : 0
+      l.intensity = near[i] && near[i].far < 700 ? TUNED.lamp * near[i].k : 0
       l.distance = TUNED.lampReach
       if (near[i]) l.position.copy(near[i].p).addScaledVector(this.toCamera, 0.6)
     })
@@ -887,6 +904,15 @@ export class Stage {
     const slow = dt * this.pace
     this.effects.move(slow)
     const half = { w: this.camera.right, h: this.camera.top }
+    if (!this.room) {
+      this.choseS -= dt
+      if (this.choseS <= 0) {
+        this.choseS = CHOOSE_EVERY_S
+        this.fires.choose([...this.burning.values()].flat(), this.land?.columns ?? [], this.look)
+        this.sky.ash = this.land?.columns ? struckAt(this.look.x, this.look.z) : 0
+      }
+      this.fires.move(slow, this.sky.now.wind)
+    }
     this.sky.move(slow, this.look, half, this.unit, day)
     this.shake = Math.max(0, this.shake - dt * 1.6)
     const s = this.shake * this.shake * 0.5

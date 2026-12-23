@@ -41,6 +41,7 @@ export const LEFT_ALONE = [
   [536, 500, 549, 512],
   [147, 587, 168, 608],
   [164, 628, 171, 662],
+  [180, 653, 203, 695],
 ] as const
 /** These walls stay as they are too, up to so high over the ground (m). */
 export const WALLS_ALONE = [

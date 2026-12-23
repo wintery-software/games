@@ -114,14 +114,13 @@ export function wreck(b: Builder, look: number, harm: Harm = {}) {
       b.beam([s * (wide / 2 + 0.03), WAIST_Y - 0.04, -0.36], [s * (wide / 2 - 0.03), top - 0.04, -0.36], 0.08, c())
       b.beam([s * (wide / 2 + 0.03), WAIST_Y - 0.04, rear + 0.05], [s * (wide / 2 - 0.03), top - 0.04, roof[0]], 0.1, c())
       const gone = isBurnt ? 1 : s > 0 ? glass.left : glass.right
-      const pane = (z0: number, z1: number, lean: number) => {
+      const pane = (z0: number, z1: number) => {
         if (gone < 0.5) b.part('box', GLASS, s * (wide / 2 + 0.005), WAIST_Y + cab / 2, (z0 + z1) / 2, 0.03, cab, z1 - z0, 0, 0, s * 0.05, 0, 0)
         // (A little of it still stands along the sill.)
         else if (!isBurnt) for (let z = z0 + 0.1; z < z1 - 0.05; z += 0.22) if (b.rnd() < 0.6) b.part('box', GLASS, s * (wide / 2 + 0.01), WAIST_Y + 0.04, z, 0.02, b.span(0.08, 0.22), 0.12, b.span(-0.5, 0.5), 0, 0, 0, 0)
-        void lean
       }
-      pane(-0.3, DASH - 0.34, 0)
-      pane(roof[0] + 0.06, -0.42, 0)
+      pane(-0.3, DASH - 0.34)
+      pane(roof[0] + 0.06, -0.42)
     }
     const slant = (z0: number, z1: number, gone: number) => {
       const [dy, dz] = [top - 0.05 - WAIST_Y, z1 - z0]
