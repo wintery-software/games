@@ -4,7 +4,7 @@
 
 import { keptAside } from './aside'
 import { CAR_HEALTH, spotOf } from './carHarm'
-import { type CarInfo, DRAG_AT, DRAG_K, inCar, makeOf, ofCar, outOfCar, sizeOf } from './cars'
+import { type CarInfo, DRAG_AT, DRAG_K, HOLD_UP_R, inCar, makeOf, ofCar, outOfCar, sizeOf } from './cars'
 import type { CarAim, Cause, DevAsk, Drop, FromWorld, Inside, Life, News, Own, PlayerInfo, TabletInfo, ToWorld, ZombieInfoNow } from './net'
 import { OPEN_REACH, PROOF_S, RULE_R, RULES, THROW_LIFT, THROW_REACH } from './day'
 import { doingsOf, type Doing } from './doings'
@@ -77,7 +77,7 @@ export type Fallen = { id: string; cause: Cause; life: Life }
 type Mover = { x: number; y: number; z: number; tx: number; ty: number; tz: number; facing: number; tf: number; leftS: number; stride: number; step: number; leap?: number; isMoving: boolean; under?: Under | null }
 /** Dragged along under a car, there in it. */
 type Under = { car: number; along: number; across: number }
-type Person = Mover & { name: string; health: number; model: PersonModel; label: HTMLElement; redS: number; isDown: boolean; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
+type Person = Mover & { name: string; isFolk?: true; health: number; model: PersonModel; label: HTMLElement; redS: number; isDown: boolean; /** Theirs, seen to fall. */ body: Body | null; /** What they wear once they are up again. */ wornNext?: Worn | null; /** Just up again: nothing hurts them for so long yet (s). */ proofS: number }
 type ZombieHere = Mover & { id: number; kind: ZombieKind; health: number; model: ZombieModel; redS: number; /** How far its arms are out for someone, 0 to 1. */ isAfter: number; /** Until its blow has landed (s). */ blowS: number; bar: HTMLElement | null; barS: number; /** Dead: for how long (s). */ deadS: number | null; /** Let go by the server, and still seen by a player who has fallen. */ isGone?: boolean }
 type DropHere = Drop & { model: T.Group; label: HTMLElement; t: number; /** On its way out of whoever fell: from where, and for how long (s). */ hop: { x: number; y: number; z: number; s: number } | null; /** How long it has lain (s). */ lainS: number }
 /** `t…`: where it is by the last word of the server, driven on since; `isBraking`: until when its brake lamps are lit (s). */
@@ -120,6 +120,9 @@ const SINK_S = 0.6
 const BAR_S = 3
 /** With so much of its health gone smoke comes from under a car's hood. */
 const FUMES_AT = 0.5
+/** With no pointer, a gun is on whoever drives a car this straight before them; and it is held up anew so often (ms). */
+const HOLD_UP_COS = 0.88
+const HOLD_UP_EVERY_MS = 250
 /** The pointer this near one who stands by a car means them, not the car (px). */
 const MEANT_BY_CAR_PX = 16
 /** Its arms are out for someone so near (m). */
@@ -511,7 +514,7 @@ export class Play {
     for (const c of m.cars) this.addCar(c)
     this.stage.hold(model, this.inHand)
     if (this.being.isSafe || this.being.isTireless || this.being.speed !== 1) this.ask({ do: 'be', ...this.being })
-    this.hears.shown({ own: this.own, isNew: m.isNew, isReady: true, isUp: true, count: this.players.size + 1, held: !!this.own.heldBy })
+    this.hears.shown({ own: this.own, isNew: m.isNew, isReady: true, isUp: true, count: this.countPlayers(), held: !!this.own.heldBy })
   }
 
   private take(m: FromWorld) {
@@ -644,12 +647,12 @@ export class Play {
       const t = this.tablets.get(n.id)
       if (t) (t.bubble.textContent = n.text), (t.bubble.hidden = false), (t.bubbleS = BUBBLE_S), this.sound('say', t.machine?.x ?? t.x, t.machine?.y ?? t.y, t.machine?.z ?? t.z)
     } else if (n.t === 'came') {
-      if (n.player.id !== this.me?.id && !this.players.has(n.player.id)) this.addPlayer(n.player), this.said(`${n.player.name} 进入世界`)
-      this.hears.shown({ count: this.players.size + 1 })
+      if (n.player.id !== this.me?.id && !this.players.has(n.player.id)) this.addPlayer(n.player), n.player.isFolk || this.said(`${n.player.name} 进入世界`)
+      this.hears.shown({ count: this.countPlayers() })
     } else if (n.t === 'went') {
       const p = this.players.get(n.id)
       if (p) this.stage.remove(p.model), p.label.remove(), this.players.delete(n.id)
-      this.hears.shown({ count: this.players.size + 1 })
+      this.hears.shown({ count: this.countPlayers() })
     } else if (n.t === 'hurt') this.hurt(n)
     else if (n.t === 'swing') {
       const p = this.players.get(n.id)
@@ -1130,10 +1133,11 @@ export class Play {
     c.harm = harm
     this.stage.harmCar(c.model, c.look, id, harm)
     if (harm.isWreck || this.isCatchingUp) return void (c.barS = 0)
-    c.barS = BAR_S
+    if (harm.health < was.health) c.barS = BAR_S
     const { effects } = this.stage
     if (harm.glass & ~was.glass) effects.shatter(x, y, z), this.sound('break-glass', x, y, z)
-    else effects.sparks(x, y, z, was.health - harm.health), this.sound('hit-metal', x, y, z)
+    else if (harm.health < was.health) effects.sparks(x, y, z, was.health - harm.health), this.sound('hit-metal', x, y, z)
+    if (harm.driver === 'out' && was.driver === 'in') this.sound('put-metal', c.x, c.y + 1, c.z)
     if (harm.flat & ~was.flat) effects.dust(x, y - 0.2, z), this.sound('fuse', x, y, z, 0.6)
   }
   /** What hangs over a car, and goes up from it, for the state it is in. */
@@ -1225,7 +1229,7 @@ export class Play {
     if (!me) return null
     return {
       at: { x: me.x, y: me.y, z: me.z, ...toLatLon(me.x, me.z) },
-      others: [...this.players].map(([id, { x, z }]) => ({ id, x, z })),
+      others: [...this.players].filter(([, p]) => !p.isFolk).map(([id, { x, z }]) => ({ id, x, z })),
       clock: minutesAt(this.now),
       isClockKept: this.clock !== null,
       weather: this.tried ?? this.weather?.kind ?? null,
@@ -1266,8 +1270,9 @@ export class Play {
     this.words.append(e)
     return e
   }
+  private countPlayers = () => 1 + [...this.players.values()].filter((p) => !p.isFolk).length
   private addPlayer(p: PlayerInfo) {
-    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, model: this.stage.person(p.id), label: this.word(NAME, p.name) })
+    this.players.set(p.id, { ...p, body: null, leftS: 0, proofS: 0, tx: p.x, ty: p.y, tz: p.z, tf: p.facing, stride: 0, step: 0, isMoving: false, redS: 0, model: this.stage.person(p.id), label: this.word(NAME, p.isFolk ? '' : p.name) })
     this.stage.hold(this.players.get(p.id)!.model, p.holds)
     if (Object.keys(p.worn).length) this.stage.dress(this.players.get(p.id)!.model, p.id, p.worn)
   }
@@ -1637,6 +1642,35 @@ export class Play {
     this.link.send({ t: 'shoot', facing: +facing.toFixed(4), ...(aim && { aim }) })
     me.model?.userData.motion.shoot(SHOT_S, kickOf(g))
   }
+  /** The car whose driver they have their gun on, and when that was last shown (ms). */
+  private aimsAt: { car: number | null; at: number } = { car: null, at: 0 }
+  /** A gun in hand is held on whoever drives the car the pointer is on, or, with no pointer, the nearest before them: held out at them, and told. */
+  private holdUp(now: number, isMoving: boolean) {
+    const me = this.me!
+    let on: CarHere | null = null
+    if (!this.fallen && !this.isFloored && !this.room && now >= this.loadedAt && gunAt(this.own.pack, this.own.hand)) {
+      const can = (c: CarHere) => c.harm.driver === 'in' && Math.hypot(c.x - me.x, c.z - me.z) < HOLD_UP_R
+      const at = this.press ?? this.hover
+      const pointed = this.carAt(at)
+      if (at) on = (pointed && this.cars.get(pointed.car)) ?? null
+      else
+        for (const c of this.cars.values()) {
+          const [dx, dz] = [c.x - me.x, c.z - me.z]
+          const far = Math.hypot(dx, dz)
+          if (dx * Math.sin(me.facing) + dz * Math.cos(me.facing) > far * HOLD_UP_COS && far < (on ? Math.hypot(on.x - me.x, on.z - me.z) : Infinity)) on = c
+        }
+      if (on && !can(on)) on = null
+    }
+    const car = on?.id ?? null
+    if (car !== this.aimsAt.car) this.link.send({ t: 'aim', car })
+    else if (!on || now - this.aimsAt.at < HOLD_UP_EVERY_MS) return void (on && !isMoving && now >= this.facedUntil && this.turnTo(on))
+    this.aimsAt = { car, at: now }
+    if (on) me.model?.userData.motion.shoot((HOLD_UP_EVERY_MS / 1000) * 1.6, 0)
+  }
+  private turnTo({ x, z }: { x: number; z: number }) {
+    const me = this.me!
+    me.facing = turnTo(me.facing, Math.atan2(x - me.x, z - me.z), 0.25)
+  }
   /** When the gun in hand is filled again (ms), by this page's clock. */
   private loadedAt = 0
   private reloadAskedAt = -Infinity
@@ -1923,6 +1957,7 @@ export class Play {
       this.shoved(dt, boxes)
     } else if (this.under) Object.assign(me, this.dragged(this.under, me.model, dt), { vy: 0, isGrounded: true })
     this.isJump = false
+    this.holdUp(now, isMoving)
     // Up a slab, or lifted by a machine come under them, in one frame: drawn rising to it.
     const up = me.y - was.y - was.onY
     if (up > 0.2 && me.vy <= 0 && up < 2.5) this.rise += up
@@ -2312,7 +2347,7 @@ export class Play {
   /** Where the player is, for a report of a problem. */
   about() {
     const me = this.me
-    return me ? { at: [me.x, me.y, me.z].map((v) => +v.toFixed(1)).join(' '), players: this.players.size + 1, triangles: this.stage.triangles } : {}
+    return me ? { at: [me.x, me.y, me.z].map((v) => +v.toFixed(1)).join(' '), players: this.countPlayers(), triangles: this.stage.triangles } : {}
   }
 }
 

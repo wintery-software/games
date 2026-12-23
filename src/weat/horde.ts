@@ -12,7 +12,7 @@ import { nextKind, zombieOf, ZOMBIE_KINDS, type ZombieKind } from './zombies'
 
 type Point = { x: number; y: number; z: number }
 /** Someone they may go for. `livedS`: how long they have lived; `isSpared`: just come, and let be. */
-export type Prey = Point & { id: string; isMoving: boolean; isRunning: boolean; livedS: number; isSpared: boolean }
+export type Prey = Point & { id: string; isMoving: boolean; isRunning: boolean; livedS: number; isSpared: boolean; /** No player: none come for them. */ isFolk?: boolean }
 export type Zombie = Point & {
   id: number
   kind: ZombieKind
@@ -411,7 +411,7 @@ export class Horde {
   tick(dt: number, night: boolean) {
     this.time += dt
     const prey = this.host.prey()
-    this.come(prey, night)
+    this.come(prey.filter((p) => !p.isFolk), night)
     for (const id of this.fields.keys()) if (!prey.some((p) => p.id === id)) this.fields.delete(id)
     for (const z of [...this.all.values()]) if (this.all.has(z.id)) this.turn(z, prey, night, dt)
     this.part(prey)

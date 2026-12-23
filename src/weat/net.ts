@@ -12,7 +12,7 @@ import type { RoomAt } from './rooms'
 import type { Weather } from './weather'
 import type { ZombieKind } from './zombies'
 
-export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: GearKind | null; worn: Worn }
+export type PlayerInfo = { id: string; name: string; x: number; y: number; z: number; facing: number; health: number; /** Fallen, and not yet up again. */ isDown: boolean; /** What they have in hand. */ holds: GearKind | null; worn: Worn; /** One of those out of a car (folk.ts), no player. */ isFolk?: true }
 /** What felled a player: a bomb, a powder keg, a machine's cannon or a fall, and whose (null: no one's; a fall is that of the machine that dropped them); a zombie, of which kind; another player, with what in hand (none: bare hands); a car, or one that blew up; or what they were under (effectKinds.ts). */
 export type Cause = { what: 'bomb' | 'powder' | 'cannon' | 'fall' | 'zombie' | 'player' | 'car' | 'carBlast' | 'effect'; by: { id: string; name: string } | null; kind?: ZombieKind; gear?: GearKind; effect?: EffectKind }
 /** A player's life so far: how long (s, while in the world), and what they dug, put down, whom they felled, how many zombies, and what those brought in. */
@@ -164,6 +164,8 @@ export type ToWorld =
   /** The gun in hand fired that way; or filled from the pack. */
   | { t: 'shoot'; facing: number; /** At that place of a car: so far to its front and its left from its middle, and so high. */ aim?: CarAim }
   | { t: 'reload' }
+  /** The gun in hand held on whoever drives a car, from now on; or on no one (null). */
+  | { t: 'aim'; car: number | null }
   | { t: 'hand'; slot: number }
   | { t: 'use'; slot: number }
   | { t: 'move'; from: number; to: number }

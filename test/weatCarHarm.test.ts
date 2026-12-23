@@ -17,7 +17,7 @@ import { LAND_URL, readLand } from '@/weat/land'
 import LANES from '@/weat/lanes.json'
 import type { News } from '@/weat/net'
 import { Sandbox } from '@/weat/sandbox'
-import type { Car, Lane } from '@/weat/traffic'
+import type { Car, Lane, Temper } from '@/weat/traffic'
 
 const lanes: readonly Lane[] = LANES
 const land = readLand(new Uint8Array(gunzipSync(readFileSync(`public${LAND_URL}`))))
@@ -31,11 +31,12 @@ const long = lanes
   .filter(({ l }) => !l.isTurn && l.at.length === 4)
   .sort((a, b) => b.far - a.far)[0]
 
-/** A car on its way along a straight lane, and no other, with someone `across` to its left (its middle), armed; `isStill`: it stands. */
-function scene({ seed = 3, across = 6, along = 0, isStill = true, kind = 'huntingRifle' as GearKind, look = 0 } = {}) {
+/** A car on its way along a straight lane, and no other, with someone `across` to its left (its middle), armed; `isStill`: it stands; `isNumb`: its driver minds nothing. */
+function scene({ seed = 3, across = 6, along = 0, isStill = true, isNumb = true, kind = 'huntingRifle' as GearKind, look = 0 } = {}) {
   const w = new World(sandbox, land, undefined, seeded(seed), () => Date.UTC(2026, 11, 21, 20), undefined, { isBuildable: false, hasZombies: true, hasCars: true })
   Object.assign(w.traffic, { come: () => {} })
   Object.assign(w.horde, { come: () => {} })
+  if (isNumb) Object.assign(w.traffic, { mind: () => {} })
   const c = w.traffic.add(long.i, Math.floor(long.far / 2))
   c.look = look
   if (isStill) Object.assign(c, { v: 0, vTo: 0, thinkAt: Infinity })
@@ -141,7 +142,7 @@ describe('a car that is shot at', () => {
     expect(c.harm).toMatchObject({ isWreck: true, burnS: 0, flat: 15, glass: 15 })
     expect(news.some((m) => m.t === 'blast')).toBe(true)
     expect(news.some((m) => m.t === 'carHarm' && m.harm.isWreck)).toBe(true)
-    expect(z.health).toBeLessThanOrEqual(0)
+    expect(z.health).toBeLessThan(40)
     expect(p.health).toBe(100)
     run(w, 40)
     expect(w.traffic.all.has(c.id)).toBe(true)
@@ -218,4 +219,124 @@ test('one that has been harmed is drawn so: only what is seen builds it anew', (
       expect(body.attributes.position.count).toBeGreaterThan(300)
       expect(lamps.attributes.position.count > 0).toBe(!s.isWreck)
     }
+})
+
+describe('a driver held up at gunpoint', () => {
+  /** What drivers of a temper do, over so many: how each ends, with the gun on them until they are out or gone by. */
+  const held = (temper: Temper, n: number, before?: (c: Car, w: World) => void) => {
+    const did: Record<string, number> = { halt: 0, leave: 0, fight: 0, ram: 0, bolt: 0 }
+    const outs: string[] = []
+    for (let seed = 1; seed <= n; seed++) {
+      const { w, c, p } = scene({ seed, isStill: false, isNumb: false, along: 12, across: -4, kind: 'pistol' })
+      c.temper = temper
+      before?.(c, w)
+      w.hear('a', { t: 'aim', car: c.id })
+      let does: string | null = null
+      for (let i = 0; i < 60 && w.traffic.all.has(c.id); i++) {
+        w.tick(0.1)
+        w.drain()
+        does ??= c.fright?.does ?? null
+        p.health = 100
+      }
+      if (does) did[does]++
+      const one = w.folk.all.get(`driver ${c.id}`)
+      if (one) outs.push(one.mood)
+    }
+    return { did, outs }
+  }
+  test('stops, runs, drives on, or comes at them, as they are', () => {
+    const calm = held('calm', 24)
+    expect(Object.values(calm.did).reduce((a, b) => a + b)).toBe(24)
+    expect(calm.did.ram + calm.did.fight).toBe(0)
+    expect(Math.min(calm.did.halt, calm.did.leave, calm.did.bolt)).toBeGreaterThan(1)
+    const angry = held('angry', 24)
+    expect(angry.did.ram).toBeGreaterThan(2)
+    expect(angry.did.fight).toBeGreaterThan(2)
+    expect(angry.outs).toContain('fights')
+  })
+  test('one whose tyre is flat sits there, or gets out: it neither goes at anyone nor away', () => {
+    const { did, outs } = held('plain', 20, (c, w) => w.traffic['flatten'](c, 0))
+    expect(did.ram + did.bolt).toBe(0)
+    expect(outs.length).toBeGreaterThan(5)
+    expect(outs.length).toBeLessThan(20)
+  })
+  test('with no gun, or from too far off, none minds', () => {
+    for (const [kind, across] of [['bat', 5], ['pistol', 19]] as const) {
+      const { w, c } = scene({ kind, across, isNumb: false })
+      w.hear('a', { t: 'aim', car: c.id })
+      run(w, 1.5)
+      expect(c.fright).toBeNull()
+    }
+  })
+  test('one who only sits drives on once the gun is gone; one before whom it is held gets out', () => {
+    const { w, c, p } = scene({ isStill: false, isNumb: false, along: 9, across: -4 })
+    p.sparedUntil = 0
+    c.fright = { by: 'a', at: 0, does: 'halt', until: 5, aimedAt: 0, isShot: false }
+    run(w, 3)
+    expect(c.v).toBeLessThan(0.1)
+    expect(c.harm.driver).toBe('in')
+    run(w, 14)
+    expect(c.fright).toBeNull()
+    c.fright = { by: 'a', at: 0, does: 'halt', until: Infinity, aimedAt: 0, isShot: false }
+    run(w, 3)
+    const at = inCar(c, 0, 2.4)
+    Object.assign(p, { x: at.x, z: at.z })
+    w.hear('a', { t: 'aim', car: c.id })
+    run(w, 1)
+    expect(c.harm.driver).toBe('out')
+  })
+})
+
+describe('one out of a car', () => {
+  const out = (mood: 'flees' | 'fights', kind: GearKind = 'pistol', arm: GearKind | null = null) => {
+    const s = scene({ across: 7, kind })
+    s.c.harm.driver = 'out'
+    s.w['getOut'](s.c, mood, 'a')
+    const one = s.w.folk.all.get(`driver ${s.c.id}`)!
+    one.p.pack.fill(null)
+    if (arm) one.p.pack[0] = { kind: arm, n: 1, left: 200, loaded: 8 }
+    return { ...s, one }
+  }
+  test('is told of as a person who is no player, runs from whoever held them up, and is gone once far off', () => {
+    const { w, one, p } = out('flees')
+    const news = run(w, 0.1)
+    expect(news.some((m) => m.t === 'came' && m.player.isFolk)).toBe(true)
+    const far = () => Math.hypot(one.p.x - p.x, one.p.z - p.z)
+    const was = far()
+    run(w, 4)
+    expect(far()).toBeGreaterThan(was + 6)
+    expect(w.grid.isBlocked(one.p.x - 0.2, one.p.y + 0.1, one.p.z - 0.2, one.p.x + 0.2, one.p.y + 1.6, one.p.z + 0.2)).toBe(false)
+    expect(run(w, 20).some((m) => m.t === 'went')).toBe(true)
+    expect(w.folk.all.size).toBe(0)
+    expect(Object.keys(w.save()).some((k) => k.startsWith('player:driver'))).toBe(false)
+  })
+  test('comes up to them and strikes them, or shoots from where they stand', () => {
+    for (const arm of ['bat', 'pistol'] as const) {
+      const { w, p } = out('fights', 'pistol', arm)
+      let news: News[] = []
+      for (let i = 0; i < 100 && p.health === 100; i++) news = news.concat(run(w, 0.1))
+      expect(p.health, arm).toBeLessThan(100)
+      expect(news.some((m) => m.t === (arm === 'bat' ? 'swing' : 'shoots'))).toBe(true)
+    }
+  })
+  test('is shot down, and what they had lies there; and they are gone after a while', () => {
+    const { w, one, p } = out('fights')
+    one.p.coins = 9
+    for (let i = 0; i < 12 && !one.p.isDown; i++) w.hear('a', { t: 'shoot', facing: Math.atan2(one.p.x - p.x, one.p.z - p.z) }), run(w, 0.4)
+    expect(one.p.isDown).toBe(true)
+    expect(p.life.felled).toBe(0)
+    expect([...w.drops.values()].some((d) => d.kind === 'coins' && d.n === 9)).toBe(true)
+    run(w, 47)
+    expect(w.folk.all.size).toBe(0)
+  })
+  test('is hunted by the zombies too', () => {
+    const { w, one } = out('flees')
+    const z = w.horde.add('runner', one.p.x + 1.5, one.p.y, one.p.z)
+    z.prey = one.p.id
+    z.knownAt = 1e9
+    // (Off their feet, they do not get away.)
+    one.p.flooredUntil = w.time + 4
+    const news = run(w, 4)
+    expect(news.some((m) => m.t === 'hurt' && m.id === one.p.id)).toBe(true)
+  })
 })

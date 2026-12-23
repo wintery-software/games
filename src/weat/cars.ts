@@ -65,3 +65,5 @@ export function highOver(car: ParkedCar, x: number, z: number) {
   if (Math.abs(along) > l / 2 || Math.abs(dx * car.cos - dz * car.sin) > w / 2) return 0
   return along > from && along < to ? h : hood
 }
+/** A gun held on whoever drives a car is seen by them so far off (m). */
+export const HOLD_UP_R = 13
