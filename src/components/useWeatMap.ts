@@ -5,7 +5,7 @@ import { partsOf, pathOf } from '@/components/mapIcons'
 import { SIZE } from '@/weat/grid'
 import { type Landmark, landmarksOf } from '@/weat/landmarks'
 import { fromMap, headingOnMap, NORTH_UP, northOnMap, toMap } from '@/weat/map'
-import { BADGE_PX, LINE_PX, type MapNames, NAME_PX, namesOn, SMALL_BADGE_PX } from '@/weat/mapNames'
+import { BADGE_PX, LINE_PX, type MapNames, NAME_PX, namesOn, type Over, SMALL_BADGE_PX } from '@/weat/mapNames'
 import type { Play } from '@/weat/play'
 import { DRAG_RAD } from '@/weat/turning'
 
@@ -28,6 +28,7 @@ const PINCH_TIMES = 6
 const GLIDE_K = 12
 const TURN_EACH = Math.PI / 4
 const TURN_V = 2.2
+const OVER_STEP_PX = 4
 /** So near the middle of a place's icon (px), it is pressed. */
 const BADGE_R_PX = 20
 const MARK_R_PX = 4
@@ -90,8 +91,16 @@ export function useMap(play: Play, canvas: RefObject<HTMLCanvasElement | null>, 
       if (el.width !== Math.round(w * dpr)) el.width = Math.round(w * dpr)
       if (el.height !== Math.round(h * dpr)) el.height = Math.round(h * dpr)
       if (play.flat !== flat) [landmarks, flat, laid] = [landmarksOf(play.flat), play.flat, '']
-      const as = `${view.scale},${view.turn}`
-      if (names && as !== laid) (names.current = namesOn(landmarks, view.scale, view.turn, widthOf)), (laid = as)
+      if (names) {
+        // What lies over the names, to a few pixels: they are laid out anew only once it has gone so far.
+        const over = (p: Place, r: number, up = 0): Over => {
+          const [x, y] = toMap(p.x * view.scale, p.z * view.scale, view.turn)
+          return { x: Math.round(x / OVER_STEP_PX) * OVER_STEP_PX, y: Math.round((y - up) / OVER_STEP_PX) * OVER_STEP_PX, r }
+        }
+        const overs = [over(me, arrowPx), ...(play.mark ? [over(play.mark, PIN_PX / 2, PIN_PX / 2)] : []), ...(play.fellAt ? [over(play.fellAt, SKULL_PX / 2)] : [])]
+        const as = JSON.stringify([view.scale, view.turn, overs])
+        if (as !== laid) (names.current = namesOn(landmarks, view.scale, view.turn, widthOf, overs)), (laid = as)
+      }
       g.font = font
       draw(g, play, view, me, w, h, dpr, names?.current ?? null, landmarks, arrowPx, now.current.marks, zombies)
     }

@@ -40,6 +40,7 @@ import { canReach } from './reach'
 import { homeFloorOf, Ride } from './ride'
 import { ringIn } from './ring'
 import { LOOKS } from './roomModel'
+import type { Clear } from './roomView'
 import { entryOf, exitOf, facingTo, fixtureNear, FLOOR_Y, isInReach, originOf, roomChunk, slotAt, wayToThing, type Fixture, type RoomPlan } from './rooms'
 import { PLACES, placeOfId, planOf } from './rooms/all'
 import { spotsOf, type Rest, type Spot } from './spots'
@@ -81,12 +82,14 @@ export type Hearing = {
   around: (a: Around) => void
   /** The engines that run about the player now, every frame. */
   engines: (running: readonly Engine[]) => void
-  /** The player is somewhere else at once: it is dark (`isDark`; in so long, ms), until that is there to be seen. */
-  moved: (isDark: boolean, inMs?: number) => void
+  /** The player is somewhere else at once: it is dark (`isDark`; in so long, ms), until that is there to be seen; `isBack`: come back after the link dropped. */
+  moved: (isDark: boolean, how?: { inMs?: number; isBack?: boolean }) => void
   /** Before they are in the world: how much of what they will see is there (0 to 1), and what has gone wrong, if anything has. */
   loading: (share: number, trouble: string | null) => void
   /** They are in the world, and see it. */
   entered: () => void
+  /** The page is of another land than the server's: only a refresh gets them in. */
+  outdated: () => void
   /** They ride a lift: it is all that is seen (`on`), goes (`out`), and they are out of it (null). */
   riding: (ride: 'on' | 'out' | null) => void
   /** A thing in the room is put to use, by its id. */
@@ -124,6 +127,11 @@ type Aim = { x: number; y: number; z: number; nx: number; ny: number; nz: number
 /** On their way through a door, and the server says nothing of it for so long: they never went (s). In by it, and nothing comes of that: the same. */
 const UNSURE_S = 1.2
 const NOWHERE_S = 4
+/** One who has struck, been struck, or had one of them after them is fighting, for so long after (ms). */
+const FIGHT_MS = 10_000
+/** The camera as it was, kept in the tab over a refresh. */
+const VIEW_KEPT = 'games:weat-view'
+
 /** The world is seen from so much farther off by one who drives, and so far ahead of the car for each m/s (m). */
 const DRIVE_ZOOM = 0.7
 const AHEAD_S = 0.42
@@ -207,6 +215,8 @@ const WAY_IN = { wide: [0.4, 0.3], upright: [0.4, 0.18], sideways: [0.24, 0.3] }
 /** The picture makes room for the words by such a share of its height, or, on a phone held sideways, of its width. */
 const FALLEN_UP = 0.27
 const FALLEN_LEFT = 0.32
+/** A room moves so fast to what is clear of the page as that changes (1/s). */
+const CLEAR_K = 8
 /** Someone who falls goes on as they went, so much of their speed; and from one of them so near (m), or from what threw them faster than this (m/s). */
 const FALLEN_KEEP = 0.7
 const FELLED_R = 3.5
@@ -411,6 +421,8 @@ export class Play {
   /** The attack button is held; when the last swing was (ms), and until when one faces its way. */
   private isAttacking = false
   private swungAt = -Infinity
+  /** When they were last struck, or had one of them near and after them (ms). */
+  private beset = -Infinity
   /** The swing the ground has jolted for (its `swungAt`). */
   private joltedFor = -Infinity
   private facedUntil = 0
@@ -457,6 +469,11 @@ export class Play {
   private zoom = 1
   /** The zoom out on the land, kept while in a room. */
   private zoomOut = 1
+  /** The zoom a room was given; one the player chooses is kept. */
+  private roomZoom = 0
+  /** What of the page is kept clear of in a room; and as it is now, on its way there. */
+  private clear: Clear = { left: 0, top: 0, right: 0, bottom: 0 }
+  private clearNow: Clear | null = null
   /** The bath they are in: how far from where they stand they are drawn (units), and how fast they go there. */
   private bath: { id: string; bathing: Bathing; x: number; z: number; went: { x: number; z: number } } | null = null
   /** A code stone too far off to open, or a thing in the room something is to be done with: walked to first. */
@@ -497,6 +514,8 @@ export class Play {
   private going = { x: 0, z: 0 }
   private losses: { x: number; y: number; z: number; s: number; word: HTMLElement }[] = []
   private seen = { x: 0, y: 0, z: 0 }
+  /** What the camera looks at before it is moved aside: the player, or the room they are in. */
+  private lookedAt = { x: 0, z: 0 }
   /** The weather there is, and one looked at instead of it (the dev panel's). */
   private weather: Weather | null = null
   private tried: WeatherKind | null = null
@@ -541,6 +560,29 @@ export class Play {
     if (this.pingAt !== null && now - this.pingAt < PING_LOST_MS) return
     this.pingAt = now
     this.link.send({ t: 'ping', at: now })
+  }
+
+  /** In a fight, fallen in one, at a wheel, or in a lift: not to be disturbed. */
+  get isBusy() {
+    return !!this.fallen || !!this.wheel || !!this.lift || !!this.passing || performance.now() - Math.max(this.swungAt, this.beset) < FIGHT_MS
+  }
+  /** The page is about to be refreshed: out of the world, which keeps their place; the picture stays as it is, and the camera is as it was when they are back. */
+  leave() {
+    cancelAnimationFrame(this.raf)
+    this.link.close()
+    try {
+      sessionStorage.setItem(VIEW_KEPT, JSON.stringify({ zoom: this.room ? this.zoomOut : this.zoom, turn: this.stage.turning.at }))
+    } catch {}
+  }
+  /** The camera as it was before a refresh. */
+  private viewAgain() {
+    try {
+      const { zoom, turn } = JSON.parse(sessionStorage.getItem(VIEW_KEPT) ?? '{}')
+      sessionStorage.removeItem(VIEW_KEPT)
+      if (!Number.isFinite(zoom) || !Number.isFinite(turn)) return
+      this.zoomTo(zoom)
+      this.stage.settle(this.zoom, turn)
+    } catch {}
   }
 
   start() {
@@ -601,7 +643,7 @@ export class Play {
         }
       }
       if (this.isEnded) return
-      if (m.land !== this.land.id) return this.fail('世界已更新，请刷新页面')
+      if (m.land !== this.land.id) return this.hears.outdated(), this.fail('世界已更新，请刷新页面')
       this.hello(m, this.land)
       const queue = this.queue ?? []
       this.queue = null
@@ -644,6 +686,7 @@ export class Play {
     this.stage.setEntrances(this.doors)
     this.later = []
     this.getUp()
+    if (!this.me) this.viewAgain()
     this.alight()
     this.passing = null
     this.throughs.clear()
@@ -670,7 +713,7 @@ export class Play {
     this.hears.shown({ own: this.own, codex: (this.codex = m.codex), isNew: m.isNew, isReady: true, isUp: true, count: this.countPlayers(), others: this.others(), held: !!this.own.heldBy })
     this.saidAt ||= performance.now()
     // (Come back, the land is drawn anew.)
-    if (this.isIn) this.link.send({ t: 'here' }), this.cover()
+    if (this.isIn) this.link.send({ t: 'here' }), this.cover(true)
   }
 
   // ── Before they are in it ──
@@ -708,11 +751,11 @@ export class Play {
     this.hears.entered()
   }
   /** They are somewhere else: dark, until that is there to be seen. */
-  private cover() {
+  private cover(isBack = false) {
     if (!this.isIn) return
     this.darkAt = performance.now()
     this.stage.isCovered = true
-    this.hears.moved(true)
+    this.hears.moved(true, { isBack })
   }
 
   /** Into the lift: up to their home, or down from it. */
@@ -1132,9 +1175,9 @@ export class Play {
     const plan = inside && planOf(inside.place)
     const wasIn = !!this.room
     this.room = inside && plan ? { ...inside, plan: { ...plan, fixtures: [...plan.fixtures, exitOf(plan)] } } : null
-    // A room is small: one comes nearer to it, and out on the land the zoom is what it was.
+    // All of one's home is seen; any other room, as large as that or as the land was. And out on the land again, the zoom is what it was.
     if (this.room && !wasIn) this.zoomOut = this.zoom
-    if (this.room) this.zoomTo(Math.max(this.zoomOut, this.stage.zoomOf(this.room.plan)))
+    if (this.room) this.fitRoom()
     else if (wasIn) this.zoomTo(this.zoomOut)
     this.grid.free((c) => c >= CHUNKS * CHUNKS)
     this.endBath()
@@ -1150,6 +1193,17 @@ export class Play {
     if (this.wayOut) this.wayOut.style.visibility = 'hidden'
     this.leaveThings()
     this.hears.shown({ claims: null, shows: this.shows })
+  }
+  private fitRoom() {
+    const { plan } = this.room!
+    const whole = this.stage.zoomOf(plan, this.clear)
+    this.zoomTo(plan.isPrivate ? whole : Math.max(this.zoomOut, whole))
+    this.roomZoom = this.zoom
+  }
+  /** What of the page is clear, for a room to lie in. */
+  setClear(clear: Clear) {
+    this.clear = clear
+    if (this.room && this.zoom === this.roomZoom) this.fitRoom()
   }
   private roomSquare(c: number) {
     const [x, z] = cornerOf(c)
@@ -1286,7 +1340,7 @@ export class Play {
   /** What there is to do with a thing. */
   doingsWith(thing: Fixture): readonly Doing[] {
     if (this.resting?.thing.id === thing.id) return [GET_UP[this.resting.how]]
-    return doingsOf(thing, this.room?.plan)
+    return doingsOf(thing, this.room?.plan, this.own.pack)
   }
   /** The thing at hand put to use: what there is to do with it done, or its menu opened; with its menu open, the first of it. */
   useNear() {
@@ -1306,6 +1360,7 @@ export class Play {
   }
   /** Something done with a thing in the room, or a door; from too far off, they walk to it first. */
   do(thing: Fixture, doing: Doing) {
+    if (doing.isOff) return
     // (Something else asked for from a seat: up, and to it.)
     if (this.rouse() && Object.values(GET_UP).includes(doing)) return
     this.setMenu(null)
@@ -1452,7 +1507,7 @@ export class Play {
     Object.assign(me, at, { vy: 0, isGrounded: true, facing: turnTo(me.facing, facing, 1 - Math.exp(-dt * 16)) })
     const isByLift = passage.way === 'leave' ? this.room?.plan.isPrivate : typeof g.door === 'number' && planOf(this.doors[g.door].place).isPrivate
     // (Darker as it shuts behind them; the lift does that by itself.)
-    if (isIn && !isByLift && !g.isDimmed && g.t >= passage.shuts) (g.isDimmed = true), this.hears.moved(true, (passage.takes - passage.shuts) * 1000)
+    if (isIn && !isByLift && !g.isDimmed && g.t >= passage.shuts) (g.isDimmed = true), this.hears.moved(true, { inMs: (passage.takes - passage.shuts) * 1000 })
     if (isIn || !g.isThere) return
     this.passing = null
     this.sendMe()
@@ -1613,7 +1668,7 @@ export class Play {
     else if (who) for (const z of this.zombies.values()) if (Math.hypot(z.x - who.x, z.z - who.z) < near) (from = z), (near = Math.hypot(z.x - who.x, z.z - who.z))
     if (who) this.thrownBack(who.model, from ?? { x: who.x + Math.sin(who.facing), z: who.z + Math.cos(who.facing) }, who, joltOf(n.damage * 1.6))
     if (p) p.redS = RED_S
-    else if (n.id === this.me?.id) (this.redS = RED_S), this.stage.jolt(0.2 + n.damage / 200), this.hears.hurt(n.damage)
+    else if (n.id === this.me?.id) (this.redS = RED_S), (this.beset = performance.now()), this.stage.jolt(0.2 + n.damage / 200), this.hears.hurt(n.damage)
   }
   /** Someone struck from there: how their body takes it. */
   private thrownBack(model: PersonModel | ZombieModel | null, from: { x: number; z: number }, at: { x: number; z: number }, k: number) {
@@ -2129,7 +2184,7 @@ export class Play {
   private moveCamera(x: number, y: number) {
     if (!x && !y) return
     const by = this.stage.overGround(x, y)
-    this.aside = keptAside({ x: this.aside.x - by.x, z: this.aside.z - by.z }, this.seen, this.room)
+    this.aside = keptAside({ x: this.aside.x - by.x, z: this.aside.z - by.z }, this.lookedAt, this.room)
     this.isBack = false
     this.asideV = { x: 0, z: 0 }
   }
@@ -2875,7 +2930,8 @@ export class Play {
     const low = this.body ? poseOf(this.body).down * (CHEST_H - 0.3) : 0
     this.seen = { x: toward(this.seen.x, me.x + middle.x, eye), y: toward(this.seen.y, me.y - low, 1 - Math.exp(-clockDt * 5)), z: toward(this.seen.z, me.z + middle.z, eye) }
     if (this.look) this.seen = { ...this.look, y: this.grid.floorUnder(this.look.x, this.look.z, HEIGHT) }
-    const room = fallen ? this.closeUp(fallen) : { x: 0, z: 0 }
+    const by = fallen ? this.closeUp(fallen) : { x: 0, z: 0 }
+    this.lookedAt = this.middleAt(clockDt, fallen?.near ?? 0)
     this.askForMap(now)
     this.askLand(now)
     // Moved aside, it comes back as they go on; turned the while, too.
@@ -2889,13 +2945,23 @@ export class Play {
       }
     }
     this.stage.turnSignals(Date.now() + this.aheadMs)
-    this.stage.draw(this.seen.x + this.aside.x + room.x, this.seen.y + CHEST_H, this.seen.z + this.aside.z + room.z, day, this.sun(), clockDt, isFallen ? 0 : key('KeyQ') - key('KeyE'), this.isMachineMet)
+    this.stage.draw(this.lookedAt.x + this.aside.x + by.x, this.seen.y + CHEST_H, this.lookedAt.z + this.aside.z + by.z, day, this.sun(), clockDt, isFallen ? 0 : key('KeyQ') - key('KeyE'), this.isMachineMet)
     if (this.darkAt !== null && (this.stage.isWhole || performance.now() - this.darkAt > DARK_MOST_MS)) {
       this.darkAt = null
       this.stage.isCovered = false
       this.hears.moved(false)
     }
     if (this.stage.isResting) this.map.renew(MAP_DRAW_MS)
+  }
+  /** In a room the camera shows the room, but for as `near` as it has come to one who falls. */
+  private middleAt(dt: number, near: number) {
+    const { seen, clear } = this
+    if (!this.room || this.look) return (this.clearNow = null), { x: seen.x, z: seen.z }
+    const k = this.clearNow ? 1 - Math.exp(-dt * CLEAR_K) : 1
+    const now = (this.clearNow ??= { ...clear })
+    for (const side of ['left', 'top', 'right', 'bottom'] as const) now[side] = toward(now[side], clear[side], k)
+    const at = this.stage.lookInto(this.room, { ...seen, y: seen.y + CHEST_H }, now)
+    return { x: toward(at.x, seen.x, near), z: toward(at.z, seen.z, near) }
   }
   private sun = () => sunAt(Math.floor(this.now / SUN_EVERY_MS) * SUN_EVERY_MS)
 
@@ -3060,6 +3126,7 @@ export class Play {
       stepOn(z, Math.min(Math.hypot(z.x - fromX, z.z - fromZ), 6 * dt), dt)
       const isAfter = !z.model.userData.motion.isFloored && (z.blowS > 0 || people.some((p) => { const [dx, dz] = [p.x - z.x, p.z - z.z]; const far = Math.hypot(dx, dz); return far < AFTER_R && dx * Math.sin(z.facing) + dz * Math.cos(z.facing) > far * 0.6 }))
       z.isAfter = toward(z.isAfter, isAfter ? 1 : 0, 1 - Math.exp(-dt * 6))
+      if (isAfter && this.me && Math.hypot(this.me.x - z.x, this.me.z - z.z) < AFTER_R) this.beset = performance.now()
       z.blowS -= dt
       this.poseZombie(z, speedOf(z, fromX, fromY, fromZ, dt), dt)
       this.comeDown(z.model)

@@ -9,6 +9,8 @@ export const STORES = { cupboard: 18, fridge: 18, dress: 18 } as const
 export type StoreKind = keyof typeof STORES
 /** Kept of a player, with the rest of them. */
 export type HomeKept = Record<StoreKind, Pack>
+/** What goes in each. */
+export const isKeptIn = (store: StoreKind, kind: GearKind) => gearOf(kind).is === (store === 'dress' ? 'clothing' : 'food')
 const empty = (kind: StoreKind): Pack => Array<null>(STORES[kind]).fill(null)
 export const newStore = (): HomeKept => ({ cupboard: empty('cupboard'), fridge: empty('fridge'), dress: empty('dress') })
 

@@ -47,6 +47,7 @@ import { holdPreload } from '@/components/preload'
 import { prepareUiSound } from '@/components/uiSound'
 import { DEV_PANEL_ENABLED } from '@/shared/devTools'
 import type { DevConfig } from '@/shared/tunable'
+import { refreshByItself } from '@/shared/newVersion'
 import { LEAST_HOLD_MS, type PadHold, type PadLayout, STICK_DEFAULTS, type Way } from '@/shared/pad'
 import { RULES } from '@/weat/day'
 import { namePartsOf } from '@/weat/gear'
@@ -134,6 +135,7 @@ function Game() {
   const volume = settings.effects ? settings.effectsVolume : 0
   useEffect(() => setVolume(volume), [volume])
   const box = useRef<HTMLDivElement>(null)
+  const clear = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const words = useRef<HTMLDivElement>(null)
   const red = useRef<HTMLDivElement>(null)
@@ -178,6 +180,7 @@ function Game() {
   const [isLoading, setIsLoading] = useState(true)
   const [isLoadingGone, setIsLoadingGone] = useState(false)
   /** In a lift: nothing but it is there (play.ts, `riding`). */
+  const leaving = useRef<() => unknown>(() => {})
   const [ride, setRide] = useState<'on' | 'out' | null>(null)
   const [trouble, setTrouble] = useState<string | null>(null)
   const loaded = useRef<HTMLDivElement>(null)
@@ -204,9 +207,11 @@ function Game() {
         around: (a) => setAround(settingsNow().effects ? a : SILENT),
         engines: (running) => playEngines(settingsNow().effects ? running : []),
         using: setUsing,
-        moved: (isDark, inMs = 0) => {
+        moved: (isDark, { inMs = 0, isBack = false } = {}) => {
           dark.current?.getAnimations().forEach((a) => a.cancel())
           dark.current?.animate([{ opacity: isDark && inMs ? 0 : 1 }, { opacity: isDark ? 1 : 0 }], { duration: isDark ? inMs : DAWN_MS, easing: isDark ? 'ease-in' : 'ease-out', fill: 'forwards' })
+          // (A new version: in the dark they are in anyway, once through a door or up again; or back after the link dropped, unless in a fight. Not as it only grows dark: the server has not let them through yet.)
+          if (isDark && !inMs && !(isBack && made.isBusy)) refreshByItself({ leave: () => made.leave() })
         },
         // (With every frame: written to the bar itself.)
         loading: (share, trouble) => {
@@ -215,7 +220,12 @@ function Game() {
           setTrouble(trouble)
         },
         entered: () => (setIsLoading(false), fetchSounds()),
-        riding: setRide,
+        outdated: () => refreshByItself({ isNeeded: true }),
+        riding: (ride) => {
+          setRide(ride)
+          // (The ride is a loading too: refreshed in place of it.)
+          if (ride === 'on') refreshByItself({ leave: () => leaving.current() })
+        },
         hurt: (damage) => {
           const deep = Math.min(1, 0.45 + damage / 90)
           red.current?.animate([{ opacity: deep }, { opacity: deep * 0.8, offset: 0.2 }, { opacity: 0 }], { duration: HURT_MS, easing: 'ease-out' })
@@ -270,6 +280,20 @@ function Game() {
       made.end()
     }
   }, [])
+
+  useEffect(() => {
+    if (!play) return
+    const el = clear.current!
+    const tell = () => {
+      const { left, top, right, bottom } = el.getBoundingClientRect()
+      const page = box.current!.getBoundingClientRect()
+      play.setClear({ left: left - page.left, top: top - page.top, right: page.right - right, bottom: page.bottom - bottom })
+    }
+    const ro = new ResizeObserver(tell)
+    ro.observe(el)
+    ro.observe(box.current!)
+    return () => ro.disconnect()
+  }, [play])
 
   useReconnecting(!shown.isUp)
   useEffect(() => {
@@ -334,11 +358,18 @@ function Game() {
 
   const dev = useMemo<DevConfig>(() => ({ tunables: [weatTuning], without: ['chips', 'rendering'], at: DEV_AT, sections: DEV_PANEL_ENABLED && play && <WeatDev play={play} /> }), [play])
 
+  /** Into the dark; over once it is. */
+  const dusk = () => dark.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUSK_MS, easing: 'ease-in-out', fill: 'forwards' }).finished
   const rise = () => {
     setIsRising(true)
-    const dusk = dark.current?.animate([{ opacity: 0 }, { opacity: 1 }], { duration: DUSK_MS, easing: 'ease-in-out', fill: 'forwards' })
-    void dusk?.finished.then(() => play?.askRise(), () => {})
+    void dusk()?.then(() => play?.askRise(), () => {})
   }
+  /** Out of the world, for the page to be refreshed. */
+  const leave = async () => {
+    await dusk()?.catch(() => {})
+    play?.leave()
+  }
+  leaving.current = leave
 
   // The pad.
   const ways = useRef(new Set<Way>())
@@ -502,6 +533,14 @@ function Game() {
     <GameBase
       dev={dev}
       inGame={{ quit: () => go('/'), away: false }}
+      refresh={{
+        isBusy: () => !play || isLoading || play.isBusy,
+        isEndless: true,
+        leave,
+        // (Held upright, in the middle of what the small map leaves.)
+        row: 'max-sm:pr-[calc(max(4vw,20px,env(safe-area-inset-right))+104px)] landscape-phone:pr-0',
+        button: GROUND,
+      }}
       report={{ kinds: ['connection', 'progress'], about: () => play?.about() ?? {} }}
       top={{ upright: state(true), sideways: state(false) }}
       topLeft={{ upright: null, sideways: <div inert={isAway} className={HIDING}>{chatButton}</div> }}
@@ -588,6 +627,11 @@ function Game() {
         <div ref={dark} className="pointer-events-none absolute inset-0 bg-slate-950 opacity-0" />
       </div>
       {play && shown.isReady && <Guide play={play} isHidden={isAway} />}
+      {/* What of the page is clear, for a room to lie in: beside the small map, or, upright, under it. */}
+      <div
+        ref={clear}
+        className="pointer-events-none invisible fixed top-[calc(var(--bar)+8px)] right-[calc(max(4vw,20px,env(safe-area-inset-right))+204px)] bottom-[calc(var(--foot,0px)+8px)] left-[max(12px,env(safe-area-inset-left))] portrait:top-[calc(var(--bar)+216px)] portrait:right-3 portrait:max-sm:top-[calc(var(--bar)+188px)] portrait:max-sm:right-2 portrait:max-sm:left-2 landscape-phone:top-[max(8px,env(safe-area-inset-top))] landscape-phone:right-[calc(max(12px,env(safe-area-inset-right))+104px+12px+96px+44px)] landscape-phone:bottom-2 landscape-phone:left-[calc(var(--side)+8px)]"
+      />
       {/* At the thing in the room they use, or press on. */}
       {play && shown.menu && !isAway && <ThingMenu key={shown.menu.id} play={play} thing={shown.menu} isKeyed={!pad.isShown} />}
       {play && panel?.is === 'beside' && panelProps && !shown.menu && (

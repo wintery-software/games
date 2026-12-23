@@ -5,7 +5,8 @@ import { Fingers } from '../src/weat/fingers'
 import { turned } from '../src/weat/geo'
 import { SIZE } from '../src/weat/grid'
 import { NORTH_TURN, NORTH_UP } from '../src/weat/map'
-import { entryOf } from '../src/weat/rooms'
+import { entryOf, FLOOR_Y, originOf } from '../src/weat/rooms'
+import { lookInto, middleFor, sizeOfRoom } from '../src/weat/roomView'
 import { ROOMS } from '../src/weat/rooms/all'
 import { Turning } from '../src/weat/turning'
 
@@ -123,5 +124,42 @@ describe('the camera moved aside', () => {
       expect(Math.abs(by.x)).toBeLessThanOrEqual(plan.w)
       expect(Math.abs(by.z)).toBeLessThanOrEqual(plan.d)
     }
+  })
+})
+
+describe('a room looked into', () => {
+  const RAISED = Math.PI / 6
+  const waysAt = (turn: number) => {
+    const [sin, cos] = [Math.sin(turn), Math.cos(turn)]
+    return { right: { x: cos, y: 0, z: -sin }, up: { x: -sin * Math.sin(RAISED), y: Math.cos(RAISED), z: -cos * Math.sin(RAISED) } }
+  }
+  const dot = (a: { x: number; y: number; z: number }, b: typeof a) => a.x * b.x + a.y * b.y + a.z * b.z
+
+  it.each(Object.entries(ROOMS))('lies all of it in what is clear of the page, wherever the player is: %s', (_, plan) => {
+    const { w, h } = sizeOfRoom(plan, RAISED)
+    // (More is clear at the left and the top than at the right and the foot.)
+    const free = { left: -w * 0.7, right: w * 0.31, bottom: -h * 0.4, top: h * 0.61 }
+    const o = { ...originOf(5), y: FLOOR_Y }
+    for (let turn = 0; turn < 6.3; turn += 0.35) {
+      const { right, up } = waysAt(turn)
+      for (const [x, z] of [[0, 0], [plan.w, 0], [plan.w / 2, plan.d]]) {
+        const at = { x: o.x + x, y: o.y + 1, z: o.z + z }
+        const eye = { ...lookInto(plan, o, at, right, up, free), y: at.y }
+        for (const cx of [0, plan.w]) for (const cz of [0, plan.d]) for (const cy of [0, plan.h]) {
+          const p = { x: o.x + cx - eye.x, y: o.y + cy - eye.y, z: o.z + cz - eye.z }
+          expect(dot(p, right)).toBeGreaterThan(free.left)
+          expect(dot(p, right)).toBeLessThan(free.right)
+          expect(dot(p, up)).toBeGreaterThan(free.bottom)
+          expect(dot(p, up)).toBeLessThan(free.top)
+        }
+      }
+    }
+  })
+  it('goes after the player when it is larger, and leaves nothing of the page unused', () => {
+    expect(middleFor(50, 0, 100, -10, 10)).toBe(50)
+    expect(middleFor(0, 0, 100, -10, 10)).toBe(10)
+    expect(middleFor(100, 0, 100, -10, 10)).toBe(90)
+    // (The same from either side of just as large.)
+    expect(middleFor(3, 0, 20, -4, 16)).toBeCloseTo(middleFor(18, 0, 20.000001, -4, 16.000001))
   })
 })
