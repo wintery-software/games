@@ -237,7 +237,7 @@ describe('the stove', () => {
     expect((ask('cook').shows as CookShows).has).toEqual({ rice: 2, onion: 1, eggs: 6 })
     const { shows, no, stamina } = ask('cook', { make: 'friedRice' })
     expect(no).toEqual([])
-    expect(shows).toEqual({ has: { rice: 1, eggs: 4 }, made: 'friedRice' })
+    expect(shows).toMatchObject({ has: { rice: 1, eggs: 4 }, made: 'friedRice', q: p.pack[2]?.q ?? 0 })
     expect(stamina).toMatchObject({ left: p.stamina.left })
     expect(p.stamina.left).toBeLessThan(STAMINA_MAX)
     expect(count(p)).toEqual({ rice: 1, onion: 1, eggs: 4, friedRice: 2 })

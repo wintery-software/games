@@ -8,7 +8,7 @@ export const WAYS = ['up', 'right', 'down', 'left'] as const
 export type Way = (typeof WAYS)[number]
 
 /** What a button does: its name and icon follow from it (components/Pad.tsx). */
-export const BUTTON_ACTIONS = ['fire', 'attack', 'skill', 'guard', 'special', 'swap', 'reload', 'interact', 'restart', 'jump', 'bomb', 'pause', 'confirm', 'cancel'] as const
+export const BUTTON_ACTIONS = ['fire', 'attack', 'skill', 'guard', 'special', 'swap', 'reload', 'interact', 'restart', 'jump', 'brake', 'getOut', 'bomb', 'pause', 'confirm', 'cancel'] as const
 export type ButtonAction = (typeof BUTTON_ACTIONS)[number]
 
 /** Anything the pad holds: one of the stick's ways or a button's action. */
