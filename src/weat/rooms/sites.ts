@@ -61,7 +61,7 @@ export const SITE_ROOMS: Record<string, RoomPlan> = {
       ...[0, 3, 11].map((x) => stand('cot', x, 0, 1, 2)),
       ...[0, 2, 11, 13].map((x) => stand('cot', x, 5, 1, 2, 'north')),
       stand('drip', 1, 0, 1, 1), stand('drip', 12, 0, 1, 1),
-      // The tent beside it: what the army took over from the stores that shut, given out for coins.
+      // Past the partition: what the army took over from the stores that shut, given out for coins.
       shelf('stores', 'food', 'one', 15, 0, 3, 1, 'south'), shelf('stores', 'medicine', 'one', 18, 0, 2, 1, 'south'), shelf('stores', 'drink', 'one', 20, 0, 2, 1, 'south'), shelf('cooler', 'fresh', 'one', 22, 0, 3, 1, 'south'),
       shelf('rail', 'clothing', 'one', 16, 3, 3, 1, 'south'), shelf('folded', 'clothing', 'two', 20, 3, 2, 1, 'south'), shelf('shoes', 'clothing', 'three', 24, 2, 1, 3, 'west'),
       { ...thing('issue', 'one', 16, 6, 4, 1, 'south'), name: '物资供应处', does: 'shop' },

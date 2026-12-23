@@ -1,4 +1,4 @@
-// The army's aid station: two tents on the lawn of the park by the birthplace, a wall of sandbags before them. (The
+// The army's aid station, the only one on the map: a tent on the lawn of the park by the birthplace, a wall of sandbags before it. (The
 // county put a Federal Medical Station up in the convention centre in 2020; the map has no hospital of its own.) It is
 // laid over the land, which has none, by the page and the server alike: cells to walk against, drawn finer than they are.
 
@@ -12,7 +12,6 @@ import type { Land } from './land'
 /** Each tent, inside one square of the land: its corner, so wide and so deep (m). */
 const TENTS = [
   { x: 498, z: 553, w: 12, d: 6 },
-  { x: 514, z: 553, w: 12, d: 6 },
 ] as const
 /** Where the ground's own top cell is, here half a cube; and how high the walls and the ridge are over that cell's foot. */
 const GROUND_Y = 13
@@ -22,7 +21,7 @@ const RIDGE_H = 4.5
 const EAVE = 0.35
 /** Where the sandbags lie, and where they are two high: along the front, open before each way in. */
 const BAGS_Z = 563
-const BAGS: readonly (readonly [from: number, to: number])[] = [[497, 501], [507, 516], [523, 527]]
+const BAGS: readonly (readonly [from: number, to: number])[] = [[497, 501], [507, 511]]
 /** Where one goes in: the front of each tent, its middle. */
 export const AID_DOORS = TENTS.map((t) => ({ x: t.x + t.w / 2, z: t.z + t.d + 0.6 }))
 

@@ -3187,6 +3187,7 @@ export class Play {
   /** Whether its engine runs: with someone in it, until it burns; the player's own, as long as it has fuel. */
   private isRunning = ({ id, harm }: CarHere) => (harm.driver === 'in' || harm.driver === 'player') && !harm.isWreck && !harm.burnS && (id !== this.wheel?.id || this.fuel > 0)
   private turnZombies(dt: number) {
+    const isDark = !this.room && dayAt(this.now) < DARK_DAY
     const near = 1 - Math.exp(-dt * 11)
     const people = [...(this.fallen ? [] : [this.me!]), ...[...this.players.values()].filter((p) => !p.isDown)]
     for (const z of this.zombies.values()) {
@@ -3204,7 +3205,7 @@ export class Play {
       z.blowS -= dt
       this.poseZombie(z, speedOf(z, fromX, fromY, fromZ, dt), dt)
       this.comeDown(z.model)
-      this.stage.outline(z.model, Math.hypot(z.x - this.me!.x, z.z - this.me!.z) < OUTLINE_R ? 'foe' : null)
+      this.stage.outline(z.model, Math.hypot(z.x - this.me!.x, z.z - this.me!.z) < OUTLINE_R ? (isDark ? 'foeInDark' : 'foe') : null)
       z.barS -= dt
       if (z.barS > 0) {
         z.bar ??= this.word(BAR)
@@ -3351,9 +3352,10 @@ const NAME_OVER_PX = 6
 /** And how far apart two names are at the least (px). */
 const NAMES_APART_PX = 4
 const MATE = '!text-sky-300'
-/** Zombies and people so near are outlined where a building seen through covers them; and cars on their way, that come faster (m). */
-const OUTLINE_R = 18
-const CAR_OUTLINE_R = 36
+/** Zombies and people so near are outlined where a building seen through covers them; and cars on their way, that come faster (m). With less daylight than so much (sun.ts `dayAt`), the zombies are wherever they stand. */
+const OUTLINE_R = 10
+const CAR_OUTLINE_R = 20
+const DARK_DAY = 0.3
 const KEY_OF_NAME = `${KEY} ml-1.5 hidden group-data-keyed/words:inline-block`
 /** What was lost, over who lost it. */
 const LOSS = 'text-[22px] font-bold leading-none tabular-nums text-red-500 [paint-order:stroke_fill] [-webkit-text-stroke:4px_#450a0a]'

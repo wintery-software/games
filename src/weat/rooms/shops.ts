@@ -15,59 +15,70 @@ export const shelfIn = (id: string): Shelf | null => {
   return Object.hasOwn(SHELF_NAMES, of) ? (of as Shelf) : null
 }
 
-/** A petrol station's shop: one room, the till caged. */
+/** The booth of the petrol station's keepers, among its pumps: glass on every side, what works the pumps under it; now it sells what they had. */
 const STATION: RoomPlan = {
   look: 'station',
-  w: 12,
-  d: 9,
-  h: 3,
+  w: 11,
+  d: 8,
+  h: 2.8,
   door: { side: 'south', at: 5, w: 2 },
   walls: [],
   fixtures: [
-    ...[1, 4].map((x, i) => shelf('cooler', 'drink', `cold${i}`, x, 0, 3, 1, 'south')),
-    shelf('cooler', 'fresh', 'cold', 7, 0, 3, 1, 'south'),
-    shelf('shelf', 'food', 'one', 2, 3, 4, 1, 'south'),
-    shelf('shelf', 'food', 'two', 2, 5, 4, 1, 'south'),
-    till('one', 9, 3, 1, 4, 'west'),
-    thing('coffee', 'bar', 0, 2, 1, 2, 'east'),
-    shelf('stand', 'medicine', 'stand', 0, 5, 1, 1, 'east'),
-    thing('ice', 'chest', 0, 7, 1, 2, 'east'),
-    thing('boards', 'south', 2, 8, 2, 1, 'north'),
-    thing('sandbags', 'south', 8, 8, 2, 1, 'north'),
+    shelf('cooler', 'drink', 'cold', 0, 0, 3, 1, 'south'),
+    shelf('cooler', 'fresh', 'cold', 3, 0, 2, 1, 'south'),
+    thing('pumpDesk', 'one', 6, 0, 4, 1, 'south'),
+    shelf('shelf', 'food', 'one', 2, 2, 4, 1, 'south'),
+    shelf('shelf', 'food', 'two', 2, 4, 4, 1, 'south'),
+    till('one', 9, 2, 1, 3, 'west'),
+    shelf('stand', 'medicine', 'stand', 0, 2, 1, 1, 'east'),
+    thing('extinguishers', 'one', 0, 4, 1, 1, 'east'),
+    thing('cones', 'one', 10, 7, 1, 1, 'north'),
+    thing('sandbags', 'south', 0, 7, 3, 1, 'north'),
   ],
   isSafe: true,
   isPrivate: false,
   light: 'bright',
 }
 
-/** A gun shop with a range of three lanes beside it. */
+/** So many cells of the gun shop's room, from the north, are its range: 25 yards, and the lanes' booths. */
+export const RANGE_D = 23
+/**
+ * Reed's: its shop, the long guns stood along one wall over lit trays of pistols with the glass counters before them;
+ * and, through the wall, its range of twenty lanes of 25 yards.
+ */
 const GUNS: RoomPlan = {
   look: 'guns',
-  w: 20,
-  d: 12,
+  w: 30,
+  d: 38,
   h: 3.2,
-  door: { side: 'east', at: 8, w: 2 },
+  door: { side: 'east', at: 31, w: 2 },
   walls: [
-    // Between the shop and the range; open at its end.
-    { x: 9, z: 0, w: 1, d: 8 },
+    { x: 0, z: 27, w: 25, d: 1 },
+    { x: 27, z: 27, w: 3, d: 1 },
   ],
   fixtures: [
-    ...[11, 14].map((x) => shelf('gunwall', 'gun', `wall${x}`, x, 0, 3, 1, 'south')),
-    shelf('gunwall', 'weapon', 'wall17', 17, 0, 2, 1, 'south'),
-    shelf('showcase', 'gun', 'case', 11, 2, 3, 1, 'south'),
-    shelf('showcase', 'ammo', 'case', 14, 2, 3, 1, 'south'),
-    till('one', 17, 2, 2, 1, 'south'),
-    shelf('stand', 'clothing', 'vests', 11, 6, 2, 1, 'south'),
-    thing('safe', 'one', 19, 4, 1, 1, 'west'),
-    thing('safe', 'two', 19, 5, 1, 1, 'west'),
-    thing('workbench', 'one', 13, 11, 3, 1, 'north'),
-    thing('sandbags', 'door', 17, 11, 2, 1, 'north'),
-    // The range: its lanes run north.
-    ...[1, 4, 7].map((x) => thing('target', `${x}`, x, 0, 1, 1, 'south')),
-    // (A way round them, to the targets.)
-    ...[0, 3].map((x) => thing('booth', `${x}`, x, 8, 3, 1, 'south')),
-    thing('booth', '6', 6, 8, 2, 1, 'south'),
-    thing('boards', 'west', 0, 10, 1, 2, 'east'),
+    // The range: two lanes to each.
+    ...Array.from({ length: 10 }, (_, i) => thing('lanes', `${i * 2 + 1}`, i * 3, RANGE_D, 3, 1, 'south')),
+    ...[3, 13].map((x) => thing('gunBench', `${x}`, x, 26, 5, 1, 'north')),
+    thing('brass', 'one', 21, 26, 1, 1, 'north'),
+    // The counter, and the wall behind it.
+    ...[2, 5, 8, 11].map((x) => shelf('gunwall', 'gun', `wall${x}`, x, 28, 3, 1, 'south')),
+    shelf('gunwall', 'weapon', 'wall14', 14, 28, 3, 1, 'south'),
+    shelf('showcase', 'gun', 'case', 3, 30, 4, 1, 'south'),
+    shelf('showcase', 'gun', 'case7', 7, 30, 4, 1, 'south'),
+    shelf('showcase', 'ammo', 'case', 11, 30, 4, 1, 'south'),
+    till('one', 15, 30, 2, 1, 'south'),
+    // What else is sold, and what is mended.
+    thing('gridwall', 'one', 18, 28, 3, 1, 'south'),
+    thing('gridwall', 'two', 21, 28, 3, 1, 'south'),
+    shelf('stand', 'clothing', 'vests', 21, 31, 2, 1, 'south'),
+    thing('rounds', 'one', 13, 33, 3, 1, 'south'),
+    thing('rounds', 'two', 8, 33, 3, 1, 'south'),
+    ...[4, 5, 6].map((x) => thing('safe', `${x}`, x, 37, 1, 1, 'north')),
+    thing('workbench', 'one', 0, 33, 1, 3, 'east'),
+    thing('boards', 'south', 11, 37, 2, 1, 'north'),
+    thing('boards', 'south2', 16, 37, 2, 1, 'north'),
+    thing('sandbags', 'door', 29, 34, 1, 2, 'west'),
   ],
   isSafe: true,
   isPrivate: false,

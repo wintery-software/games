@@ -158,12 +158,13 @@ const BEAM_COLOR = '#ffe6b8'
 const FIGURE_LAYER = 2
 /** The things there is something to do with, in a room or the doors out on the land, each by itself: never drawn but for its outline, and met by the pointer. */
 const THING_LAYER = 3
-/** Who and what else is outlined where a building seen through covers them, and in what colour (linear): the player's own car as they are, what may harm them, and the other people. */
-const OUTLINES = { own: FIGURE_LAYER, foe: 4, other: 5 } as const
+/** Who and what else is outlined where a building seen through covers them, and in what colour (linear): the player's own car as they are, what may harm them, and the other people; and a foe in the dark, in plain sight too. */
+const OUTLINES = { own: FIGURE_LAYER, foe: 4, other: 5, foeInDark: 6 } as const
 export type Outline = keyof typeof OUTLINES
-const OUTLINE_COLORS = { own: [0.2, 0.65, 0.97], foe: [1, 0.13, 0.07], other: [0.4, 0.95, 0.3] } as const
-/** What the outlined are drawn with, for the finished picture to tell by its alpha: the player, or a thing (1), over all others, whoever is before them; or one outlined only where covered. */
-const flatOf = (who: Outline) => new T.MeshBasicMaterial({ color: new T.Color(...OUTLINE_COLORS[who]), opacity: who === 'own' ? 1 : 0.5, blending: T.NoBlending, depthTest: who !== 'own' })
+const FOE = [1, 0.13, 0.07] as const
+const OUTLINE_COLORS = { own: [0.2, 0.65, 0.97], foe: FOE, other: [0.4, 0.95, 0.3], foeInDark: FOE } as const
+/** What the outlined are drawn with, for the finished picture to tell by its alpha: the player, or a thing (1), over all others, whoever is before them; one outlined only where covered (0.5); or there and where seen (0.7). */
+const flatOf = (who: Outline) => new T.MeshBasicMaterial({ color: new T.Color(...OUTLINE_COLORS[who]), opacity: who === 'own' ? 1 : who === 'foeInDark' ? 0.7 : 0.5, blending: T.NoBlending, depthTest: who !== 'own' })
 
 /**
  * A tile's colour or relief: the pixel of it that is met, or, by `soft`, the middle of the four round it that a small
@@ -282,7 +283,7 @@ export class Stage {
   private isVeil = { value: 0 }
   private figure: { model: PersonModel; x: number; y: number; z: number; isGrounded: boolean } | null = null
   private flat = flatOf('own')
-  private flats = { foe: flatOf('foe'), other: flatOf('other') }
+  private flats = { foe: flatOf('foe'), other: flatOf('other'), foeInDark: flatOf('foeInDark') }
   /** The zombies, people and cars that are outlined now, and as what. */
   private outlined = new Map<T.Object3D, Outline>()
   private veilTarget: T.WebGLRenderTarget
@@ -983,7 +984,7 @@ export class Stage {
     }
     this.figure = figure
   }
-  /** Has someone, or a car, outlined where what is seen through covers them; null: not any more. */
+  /** Has someone, or a car, outlined where what is seen through covers them (`foeInDark`: and where they are seen); null: not any more. */
   outline(o: T.Object3D, as: Outline | null) {
     const was = this.outlined.get(o) ?? null
     if (was === as) return
@@ -1432,11 +1433,12 @@ export class Stage {
     const isHidden = isThing || (this.veil.isHidden && !!this.figure)
     isLaid.value = isOn ? 1 : 0
     outline.value = isThing ? THING_OUTLINE_PX : isHidden ? TUNED.outlinePx : 0
-    covered.value = isOn ? TUNED.outlinePx : 0
+    const isInDark = !this.room && [...this.outlined.values()].includes('foeInDark')
+    covered.value = isOn || isInDark ? TUNED.outlinePx : 0
     // (Hidden by the very wall whose door it is, the player is outlined with it.)
     const others = isOn ? [...this.chunks].filter(([c]) => !this.veil.isIn(c)).flatMap(([, { land, things, leaves }]) => (leaves ? [land, things, leaves] : [land, things])) : []
     for (const m of others) m.visible = false
-    if (isOn || isHidden) this.drawApart(isOn, [...(isThing ? [THING_LAYER] : []), ...(isFigure || (!isThing && this.figure) ? [FIGURE_LAYER] : [])])
+    if (isOn || isHidden || isInDark) this.drawApart(isOn, [...(isThing ? [THING_LAYER] : []), ...(isFigure || (!isThing && this.figure) ? [FIGURE_LAYER] : [])])
     for (const m of others) m.visible = true
   }
   /** `outlined`: the layers of what is drawn round, seen through or not: a thing there is something to do with, whoever is the figure. */
@@ -1461,8 +1463,8 @@ export class Stage {
       for (const layer of layers) this.camera.layers.enable(layer)
       this.gl.render(this.scene, this.camera)
     }
-    const others = isOn ? new Set(this.outlined.values()) : null
-    for (const who of ['foe', 'other'] as const) if (others?.has(who)) outline(this.flats[who], [OUTLINES[who]])
+    const others = new Set(this.outlined.values())
+    for (const who of ['foe', 'other', 'foeInDark'] as const) if (others.has(who) && (isOn || who === 'foeInDark')) outline(this.flats[who], [OUTLINES[who]])
     if (outlined.length) outline(this.flat, outlined)
     this.gl.autoClear = true
     this.scene.overrideMaterial = null
@@ -1681,13 +1683,14 @@ float bayer(vec2 p){ivec2 i=ivec2(mod(p,4.));int m[16]=int[16](0,8,2,10,12,4,14,
 float e(vec2 o){return texture2D(veilZ,u+o*px).r*${(FAR - NEAR).toFixed(1)};}
 vec4 g(vec2 o){return texture2D(figure,u+o*px);}
 bool isCovered(vec2 o){float w=d(o);return texture2D(veil,u+o*px).a>0.&&e(o)<w&&texture2D(figureZ,u+o*px).r*${(FAR - NEAR).toFixed(1)}<w+.3;}
+bool isShown(vec2 o,float a){return isLaid>0.&&isCovered(o)||a>.6&&texture2D(figureZ,u+o*px).r*${(FAR - NEAR).toFixed(1)}<d(o)+.3;}
 vec3 low(vec3 c){return c/(1.+max(0.,max(c.r,max(c.g,c.b))-1.));}
 void main(){vec4 seen=texture2D(t,u);vec3 c=low(seen.rgb);
 float here=d(vec2(0.)),far=max(max(d(vec2(1.,0.)),d(vec2(-1.,0.))),d(vec2(0.,1.)));if(far-here>(seen.a<.6?${LEAF_LINE}:.8)&&max(bend(vec2(1.,0.)),bend(vec2(0.,1.)))>1.1)c*=.55;
-float who=isLaid>0.||outline>0.?g(vec2(0.)).a:0.,me=who>.9||who>.3&&isLaid>0.&&isCovered(vec2(0.))?1.:0.;
+float who=isLaid>0.||outline>0.||covered>0.?g(vec2(0.)).a:0.,me=who>.9||who>.3&&isLaid>0.&&isCovered(vec2(0.))?1.:0.;
 if(isLaid>0.){vec4 v=texture2D(veil,u);float w=e(vec2(0.));if(v.a>0.&&w<here){v.rgb=low(v.rgb);if(max(max(e(vec2(1.,0.)),e(vec2(-1.,0.))),e(vec2(0.,1.)))-w>.8)v.rgb*=.5;
 c=here>${(FAR - NEAR - 1).toFixed(1)}?v.rgb*.5:mix(v.rgb,c,mix(v.a,1.,me*.7));}}
-if((outline>0.||covered>0.)&&who<.9){vec3 line;float o=0.;for(float i=-3.;i<=3.;i++)for(float j=-3.;j<=3.;j++){float r=i*i+j*j-.5;if(r>max(outline*outline,covered*covered))continue;vec4 q=g(vec2(i,j));if(q.a>.9&&r<=outline*outline)o=1.,line=q.rgb;else if(o<.5&&q.a>.3&&q.a<.9&&who<.3&&r<=covered*covered&&isCovered(vec2(i,j)))o=.5,line=q.rgb;}if(o>0.)c=line;}
+if((outline>0.||covered>0.)&&who<.9){vec3 line;float o=0.;for(float i=-3.;i<=3.;i++)for(float j=-3.;j<=3.;j++){float r=i*i+j*j-.5;if(r>max(outline*outline,covered*covered))continue;vec4 q=g(vec2(i,j));if(q.a>.9&&r<=outline*outline)o=1.,line=q.rgb;else if(o<.5&&q.a>.3&&q.a<.9&&who<.3&&r<=covered*covered&&isShown(vec2(i,j),q.a))o=.5,line=q.rgb;}if(o>0.)c=line;}
 if(fog>.01){vec2 s=u*2.-1.;vec3 w=eye+across*s.x+up*s.y-toCamera*(here+${NEAR.toFixed(1)});
 vec2 q=w.xz+drift;float k=n(q*.11)*.6+n(q*.27+7.)*.3+n(q*.6)*.1;c=mix(c,fogColor,clamp(fog*(.1+exp(-max(0.,w.y-6.5)*.2)*(smoothstep(.2,.8,k)*.75)),0.,.7));}
 vec3 l=B*pow(max(A*c,0.),vec3(1./3.));if(drain>0.){l.yz*=1.-.9*drain;l.x*=1.-drain*(.04+.45*smoothstep(.45,1.35,length(u*2.-1.)));}float b=bayer(gl_FragCoord.xy);l.yz*=.93;l.x=(floor(l.x*26.+.5+b*.4))/26.;l.yz=floor(l.yz*55.+.5+b*.2)/55.;

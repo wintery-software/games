@@ -5,10 +5,10 @@ import type { Points } from './attributes'
 import { EFFECT_KINDS, effectOf, type EffectKind, type Effects } from './effectKinds'
 import { healthMost } from './stats'
 
-/** Coins for each. */
-const FEES: Partial<Record<EffectKind, number>> = { bleeding: 8, poison: 10, infection: 35, fracture: 40, trauma: 60, virus: 90 }
-/** So much health for a coin. */
-const HEALTH_A_COIN = 2
+/** Coins for each: about a tenth of what an emergency room there bills one without insurance, so what one can treat oneself is far cheaper. */
+const FEES: Partial<Record<EffectKind, number>> = { bleeding: 150, poison: 120, infection: 240, fracture: 250, trauma: 300, virus: 360 }
+/** So many coins for a point of health. */
+const COINS_A_HEALTH = 2
 
 export type Treatment = EffectKind | 'wounds'
 export type Bill = { what: Treatment; name: string; coins: number }
@@ -19,7 +19,7 @@ export function billsOf({ effects, health, points }: Patient): Bill[] {
   const bills: Bill[] = EFFECT_KINDS.filter((k) => k in effects && !effectOf(k).isGood).map((k) => ({ what: k, name: effectOf(k).name, coins: FEES[k] ?? 0 }))
   bills.sort((a, b) => b.coins - a.coins)
   const lost = healthMost({ points }).value - Math.ceil(health)
-  if (lost > 0) bills.push({ what: 'wounds', name: '外伤', coins: Math.ceil(lost / HEALTH_A_COIN) })
+  if (lost > 0) bills.push({ what: 'wounds', name: '外伤', coins: lost * COINS_A_HEALTH })
   return bills
 }
 
